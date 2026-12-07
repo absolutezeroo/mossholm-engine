@@ -59,6 +59,27 @@ Option retenue : **1**.
 - Test de déterminisme : même ensemble de packs ⇒ même `content_hash`.
 - À remettre en cause si l'instantané dépasse quelques Mio (il faudrait alors un envoi par morceaux ou un mécanisme à la « Known Packs »).
 
+## Amendement du 2026-12-07 : un état `Session` à nous, le joueur créé après `Ready`
+
+> Direction approuvée par l'utilisateur le 2026-12-07 : il a demandé le serveur, le réseau et la génération procédurale, et fait confiance à la recherche (`reports/Serveur réseau et génération procédurale.md`). Statut toujours « Proposé ».
+
+Constat, lu dans le code source de lightyear au tag `0.31.0` (vérifié le 2026-12-07) : **lightyear n'a pas de phase de pré-jeu**. Le cycle de vie passe par des observateurs : `On<Add<LinkOf>>` (nouveau lien), `On<Add<Connected>>` (connexion valide), puis `Disconnected`. L'exemple officiel insiste pour réagir à `Connected`, « *because there is no guarantee that the connection request we received was valid* ». Son `ProtocolCheckPlugin` ne déconnecte pas (ADR 0003, amendement du même jour).
+
+Décision : le handshake se fait en deux étages.
+1. **Format** : `PROTOCOL_VERSION` entre dans le `protocol_id` de netcode, qui refuse un client incompatible avant la connexion (ADR 0003).
+2. **Contenu, notre état `Session`** *(prévu)*, composant posé par le serveur sur l'entité du lien :
+   - sur `Add<Connected>`, la session passe à `AwaitingContent` et le serveur annonce son `content_hash` sur le channel de pré-jeu (`OrderedReliable`, ADR 0003) ;
+   - le client répond depuis son cache ou demande le `RegistrySnapshot`, le vérifie (hash recalculé) puis envoie `Ready` ;
+   - seulement alors, le serveur crée l'entité joueur (`Replicate`, `PredictionTarget` pour son propriétaire, `ControlledBy`) et commence la diffusion des chunks (ADR 0014). Le client ne reçoit donc jamais une entité ou un chunk qu'il ne sait pas encore décoder ;
+   - tout écart produit un refus typé puis un `Disconnect` du seul client fautif (à vérifier par un test à deux clients, à cause du bug #1812 de 0.31.0) ;
+   - avant `Ready`, tout message hors pré-jeu est rejeté et compté (INV-02) ; un client qui reste en pré-jeu au-delà d'un délai borné est déconnecté (délai à fixer).
+
+Cela tranche le point « channel dédié ou messages de pré-jeu » : messages de pré-jeu sur le channel de pré-jeu.
+
+**Écart temporaire assumé (étape N7 du plan)** : tant que le `RegistrySnapshot` n'existe pas (étape N8), le client compare le hash de **son pack local** au hash annoncé, et le serveur le refuse en cas d'écart. C'est contraire à la règle « en jeu en réseau, le registre du client vient uniquement de l'instantané » ci-dessus, et cela prend fin avec l'étape N8, où le client cesse de lire le pack local en réseau.
+
+Confirmation : même contenu ⇒ même hash ; hash différent ⇒ déconnexion, l'autre client reste connecté ; aucune entité répliquée avant `Ready` (tests en mémoire, étape N7).
+
 ## Avantages et inconvénients des options
 
 ### 2. Le client lit ses propres packs
@@ -71,7 +92,7 @@ Option retenue : **1**.
 
 ## Points à confirmer et références
 
-- **Non vérifié** : la manière dont lightyear 0.31 gère des données de handshake personnalisées et un état de pré-jeu avant la réplication. À lire avant l'étape C4 ; peut faire préférer des messages de pré-jeu à un channel dédié.
+- ~~**Non vérifié** : la manière dont lightyear 0.31 gère des données de handshake personnalisées et un état de pré-jeu avant la réplication.~~ Vérifié le 2026-12-07 : lightyear n'en fournit pas (voir l'amendement ci-dessous).
 - Algorithme de hash : BLAKE3 proposé (`blake3` 1.8.9, vérifié sur crates.io le 2026-12-07) ; SHA-256 (`sha2` 0.11.3, vérifié le même jour) reste acceptable. À confirmer.
 - Plafonds exacts (taille décompressée, longueur de nom) : à fixer à l'étape C3.
 - Taille réelle d'un instantané de quelques centaines de blocs : estimation, à mesurer.

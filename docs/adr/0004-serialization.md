@@ -40,6 +40,11 @@ Règles de versionnage (INV-06) :
   - Précisé par l'ADR 0007 (2026-12-07) : l'exemple « 1/256 » est trop grossier. La simulation utilise des `i32` en 1/4096 de bloc, transmis tels quels (coordonnées monde, varint postcard), et le yaw des inputs est un `u16`.
 - Un test golden (insta) des octets de chaque variante détecte tout changement de format involontaire.
 
+**Note du 2026-12-07** (rapport `reports/Serveur réseau et génération procédurale.md` ; direction approuvée par l'utilisateur le 2026-12-07, qui a demandé le serveur, le réseau et la génération procédurale et fait confiance à la recherche) :
+- Confirmé dans le code de lightyear 0.31.0 : sa sérialisation par défaut est postcard via serde. Nos messages s'enregistrent sans adaptateur ; lightyear ajoute son propre en-tête (identifiant de message, channel), que nos goldens ne couvrent pas.
+- Les types de `game_voxel` qui vont sur le fil (`BlockPos`, `ChunkPos`, `BlockId`, `Face`) reçoivent `Serialize`/`Deserialize` (serde, sans Bevy : INV-11 respecté). Ils sont alors réutilisés tels quels dans `game_protocol` au lieu d'être recopiés. Leur encodage postcard entre dans les goldens : réordonner leurs champs est un changement de format (INV-06).
+- Les octets d'un chunk ne passent pas par serde : ils gardent le codec de l'ADR 0005 et sont transportés comme une charge opaque bornée (ADR 0005, note du même jour ; ADR 0014).
+
 > Résumé : dans le contexte d'un protocole binaire non auto-descriptif, face au risque de désynchronisation silencieuse, nous choisissons postcard avec version explicite et tests golden pour rester simples et compatibles avec les bibliothèques, en acceptant de gérer nous-mêmes la compatibilité, sans évolution de schéma.
 
 ### Conséquences

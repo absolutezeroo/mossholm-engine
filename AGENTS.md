@@ -42,12 +42,13 @@ Dépendances autorisées : uniquement vers la gauche du tableau (vérifié par `
 |---|---|---|---|
 | `game_voxel` | coordonnées, `BlockId`, registre de blocs, chunks à palette, meshing, AO | — | Bevy |
 | `game_protocol` | messages, `PROTOCOL_VERSION`, codec | `game_voxel` | Bevy, I/O |
-| `game_content` *(prévu)* | packs, manifestes, validation, attribution des ids, hash de contenu | `game_voxel` | Bevy, I/O |
+| `game_content` | packs, manifestes, validation, attribution des ids, hash de contenu | `game_voxel` | Bevy, I/O |
+| `game_worldgen` | génération du monde, pure et seedée (ADR 0015) | `game_voxel`, `game_content` | Bevy, I/O ; seul `game_server` l'utilise |
 | `game_sim` | simulation déterministe `FixedUpdate` | `game_voxel`, `game_protocol`, `game_content` | réseau, rendu, horloge murale |
 | `game_net` | enregistrement channels/messages/réplication | `game_protocol`, `game_sim` | rendu |
 | `game_persistence` | SQL, migrations, objets transactionnels | `game_protocol`, `game_voxel` | Bevy |
 | `game_server` (bin) | autorité, validation, AOI, streaming de chunks | tous sauf client | rendu (`wgpu`, `bevy_render`) |
-| `game_client` (bin) | rendu toon, input, prédiction | tous sauf persistence/server | `sqlx`, `game_persistence` |
+| `game_client` (bin) | rendu toon, input, prédiction | tous sauf persistence/server/worldgen | `sqlx`, `game_persistence`, `game_worldgen` |
 | `xtask` (bin) | automatisation | std seulement | — |
 
 Chaque crate a son propre `AGENTS.md` avec ses règles : lis-le avant de modifier le crate.
@@ -86,6 +87,7 @@ Le détail et la manière dont chaque règle est vérifiée sont dans `docs/INVA
 - Désactiver un lint sans `#[expect(clippy::…, reason = "…")]`, affaiblir un test pour le faire passer, relancer un test instable jusqu'au vert.
 - Lire ou afficher `.env`, `secrets/`, des jetons ou des mots de passe ; journaliser des données personnelles.
 - `git push --force`, réécrire l'historique, publier des crates.
+- Rendre un serveur joignable au-delà de la machine locale ou du réseau local avant la barrière de sécurité X1 (lightyear 0.31.0 a des failles connues, ADR 0003, INV-20).
 - Faire de grosses refontes non demandées. En cas de doute sur une règle, demander plutôt que deviner.
 
 ## Skills (procédures détaillées)

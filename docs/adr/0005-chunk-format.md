@@ -42,6 +42,7 @@ enum ChunkStorage {
 - `ChunkRevision(u32)` : incrémentée à chaque modification.
 - Encodage (`ChunkStorage::encode`/`decode`, `crates/game_voxel/src/chunk/codec.rs`), entiers little-endian : `u8 CHUNK_FORMAT_VERSION`, `u8` tag (0 Uniform, 1 Paletted, 2 Direct), puis `u16` bloc (Uniform), ou `u16` longueur de palette n ∈ 2..=256 + n × `u16` + 512 × bits × `u64` (bits déduits de n, pas transmis), ou 32 768 × `u16` (Direct). Le décodage valide tout (version, tag, longueur exacte, doublons de palette, index < n) et renvoie une erreur typée, jamais de panique. Après `compact()`, l'encodage est canonique : mêmes blocs, mêmes octets. Golden : snapshots insta de `chunk/codec.rs`.
 - Réseau : chunk encodé, compressé en lz4 pour l'anneau proche et en zstd pour le lointain. Le serveur met en cache les octets compressés par `(ChunkPos, ChunkRevision)`. Les éditions passent par de petits messages fiables qui portent la révision. En cas de désynchronisation, on renvoie le chunk complet.
+  - Remis en cause par la note du 2026-12-07 ci-dessous (codec unique choisi par un bench).
 - Disque : même encodage + zstd, avec une version de format de sauvegarde propre. Conteneur : fichier de régions façon Anvil (32×32 chunks) ou table `(x, y, z) -> blob` (ADR 0006).
 - Meshing : on échantillonne le chunk avec une bordure d'un voxel (34³). On commence avec un greedy mesher maison (masques `u64`) sur 34³, car `binary-greedy-meshing` n'accepte **que** du 62³. Le crate sera évalué plus tard en maillant des blocs de 2×2×2 chunks, si un bench le justifie.
 
@@ -54,6 +55,17 @@ enum ChunkStorage {
 - Les coordonnées négatives exigent `div_euclid`/`rem_euclid` partout.
 - **Précision des positions** : Bevy utilise des `f32`. À 32 768 blocs du centre, la précision est d'environ 0,004 bloc. Le monde v1 est borné à X, Z ∈ [−32 768, 32 768) et Y ∈ [−512, 512) (32 chunks de haut), constantes `WORLD_HALF_EXTENT`, `WORLD_MIN_Y`, `WORLD_MAX_Y` de `game_voxel` (décidé le 2026-12-07 ; ±65 536 était pile au plafond recommandé pour du `f32`, sans marge). Toute position venue du réseau ou du disque est vérifiée par `is_in_world`. Au-delà, il faudra un recentrage d'origine (*origin rebasing*) via un nouvel ADR.
   - Nuancé par l'ADR 0007 (2026-12-07) : la simulation est en entiers (1/4096 de bloc), donc cette justification `f32` ne vaut plus que pour le **rendu**. La borne du monde reste inchangée.
+
+### Note du 2026-12-07 : un seul codec, choisi par la mesure ; décompression bornée
+
+> Rapport `reports/Serveur réseau et génération procédurale.md` ; direction approuvée par l'utilisateur le 2026-12-07 (il a demandé le serveur, le réseau et la génération procédurale, et fait confiance à la recherche). Le choix du codec reste ouvert jusqu'au bench de l'étape S4, qui amendera de nouveau cet ADR.
+
+- **Un seul codec, pas de partage lz4 (proche) / zstd (lointain).** Le serveur compresse une fois par `(ChunkPos, ChunkRevision)` et partage les mêmes octets entre tous les destinataires : le ratio compte plus que le coût CPU, et deux codecs doublent la surface de test et de fuzz pour un gain non démontré. Aucun benchmark public ne porte sur des chunks 32³ à palette. Le choix se fera par un **bench divan (étape S4)** sur la sortie réelle de `encode()` : lz4 (`lz4_flex` 0.14.2, Rust pur), zstd (`zstd` 0.14.5, libzstd en C), zstd avec dictionnaire (versions vérifiées sur crates.io le 2026-12-07). zstd niveau 1 à 3 est le défaut probable (sur Silesia, zstd −1 a un ratio de 2,896 contre 2,101 pour lz4, selon le README de zstd ; « *dictionary gains are mostly effective in the first few KB* »).
+- **Octet de codec** en tête de `ChunkPayload::Encoded` *(prévu)* : il garde la porte ouverte à un autre codec ou à un dictionnaire. Un dictionnaire, s'il est retenu, se versionne comme un format.
+- **Chunks uniformes jamais compressés** : `ChunkPayload::Uniform(BlockId)` (ADR 0014).
+- **Décompression toujours bornée.** La taille maximale d'un chunk encodé se déduit du codec : **65 538 octets** pour `Direct` (version, tag, 32 768 × `u16`), qui majore `Paletted` (2 + 2 + 256 × 2 + 512 × 8 × 8 = 33 284). Le client refuse toute taille déclarée supérieure **avant d'allouer**, décompresse dans un tampon de cette capacité (`zstd::bulk::decompress(data, capacity)` ou `lz4_flex::block::decompress_into(input, output)`, signatures vérifiées sur docs.rs le 2026-12-07 ; comportement exact au-delà de la capacité à confirmer par un test), puis passe par `ChunkStorage::decode`, qui valide déjà tout. Une cible de fuzz couvre la chaîne complète (décompression puis décodage).
+- **`ChunkRevision` est absente du code au 2026-12-07** (la carte de `docs/ARCHITECTURE.md` la citait comme existante) : elle est ajoutée avec le protocole d'édition (ADR 0014, étape N6).
+- La compression intégrée de lightyear reste désactivée (ADR 0003, amendement du même jour).
 
 ### Confirmation
 

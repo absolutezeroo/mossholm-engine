@@ -7,15 +7,17 @@ Tant qu'un ADR est « Proposé », la décision est une recommandation : valide-
 | N° | Titre | Statut |
 |---|---|---|
 | 0001 | [Workspace Cargo plat à manifeste virtuel](0001-workspace-layout.md) | Proposé |
-| 0002 | [Serveur autoritaire à pas fixe de 30 Hz](0002-authoritative-server-tick-rate.md) | Proposé |
-| 0003 | [Pile réseau : lightyear 0.31](0003-networking-stack.md) | Proposé |
-| 0004 | [Sérialisation : postcard, bitcode pour le chemin chaud](0004-serialization.md) | Proposé |
-| 0005 | [Format de chunk : 32³ à palette](0005-chunk-format.md) | Proposé |
+| 0002 | [Serveur autoritaire à pas fixe de 30 Hz](0002-authoritative-server-tick-rate.md) | Proposé (amendé le 2026-12-07) |
+| 0003 | [Pile réseau : lightyear 0.31](0003-networking-stack.md) | Proposé (amendé le 2026-12-07) |
+| 0004 | [Sérialisation : postcard, bitcode pour le chemin chaud](0004-serialization.md) | Proposé (amendé le 2026-12-07) |
+| 0005 | [Format de chunk : 32³ à palette](0005-chunk-format.md) | Proposé (amendé le 2026-12-07) |
 | 0006 | [Persistance : PostgreSQL via sqlx, transactions d'objets](0006-persistence.md) | Proposé |
 | 0007 | [Simulation en virgule fixe à 1/4096 de bloc, sans fonctions transcendantes](0007-simulation-en-virgule-fixe.md) | Proposé |
 | 0008 | [Contrôleur de personnage cinématique maison, sans moteur physique](0008-controleur-cinematique-maison.md) | Proposé |
 | 0009 | [Contenu piloté par les données, `BlockId` = id de la table nom→id du monde](0009-contenu-pilote-par-les-donnees.md) | Proposé |
 | 0010 | [Crate `game_content`, pur et sans Bevy, pour les packs, les ids et le hash de contenu](0010-crate-game-content.md) | Proposé |
 | 0011 | [Packs à manifeste `pack.ron`, ordre topologique départagé par l'id, namespace imposé](0011-packs-et-manifeste.md) | Proposé |
-| 0012 | [Le serveur envoie au client un instantané du registre vérifié par hash, jamais du code](0012-synchronisation-du-contenu.md) | Proposé |
+| 0012 | [Le serveur envoie au client un instantané du registre vérifié par hash, jamais du code](0012-synchronisation-du-contenu.md) | Proposé (amendé le 2026-12-07) |
 | 0013 | [Scripts de mods en Wasm côté serveur, sur wasmtime, avec un contrat WIT (component model)](0013-runtime-de-script-wasmtime-et-component-model.md) | Proposé |
+| 0014 | [Chunks poussés par le serveur sur un channel `World` fiable ordonné, éditions acquittées par `seq` et vérifiées par révision](0014-chunks-pousses-par-le-serveur.md) | Proposé |
+| 0015 | [Crate `game_worldgen` pur, sans Bevy, déterministe à partir de la seed](0015-crate-game-worldgen.md) | Proposé |
