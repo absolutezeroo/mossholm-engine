@@ -4,6 +4,7 @@
 //! visible surface. Output is plain vertex arrays; `game_client` turns them into a Bevy `Mesh`.
 
 use crate::chunk::storage::BlockId;
+use crate::registry::{BlockFlags, BlockRegistry};
 use crate::spatial::coords::{BlockPos, ChunkPos, LocalPos};
 
 /// Edge of the padded sample: the chunk plus one block of each neighbour.
@@ -71,12 +72,6 @@ const FACES: [([i32; 3], [i32; 3], [i32; 3]); 6] = [
     ([0, 0, -1], [0, 1, 0], [1, 0, 0]),
 ];
 
-// ponytail: every non-air block is an opaque cube until a block registry exists
-// (water, glass and foliage need their own culling rules).
-fn is_opaque(block: BlockId) -> bool {
-    block != BlockId::AIR
-}
-
 fn add(a: [i32; 3], b: [i32; 3]) -> [i32; 3] {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
@@ -94,20 +89,26 @@ fn vertex_ao(side1: bool, side2: bool, corner: bool) -> u8 {
     }
 }
 
-pub fn mesh_naive(padded: &PaddedChunk) -> ChunkMesh {
+/// Meshes every non-air block of `padded` as a cube. A face is hidden only by an
+/// [`BlockFlags::OPAQUE`] neighbour, and only opaque blocks darken the AO, so a non-opaque
+/// block (glass) shows the faces behind it. Ids missing from `registry` are opaque.
+// ponytail: two touching non-opaque blocks keep their shared faces (glass walls show inner
+// faces); add a "same block culls itself" rule when glass or water arrive.
+pub fn mesh_naive(padded: &PaddedChunk, registry: &BlockRegistry) -> ChunkMesh {
+    let opaque = |p: [i32; 3]| registry.is(padded.get(p), BlockFlags::OPAQUE);
     let mut mesh = ChunkMesh::default();
     for local in LocalPos::all() {
         let p = [local.x(), local.y(), local.z()].map(i32::from);
         let block = padded.get(p);
-        if !is_opaque(block) {
+        if block == BlockId::AIR {
             continue;
         }
         for (normal, u, v) in FACES {
             let front = add(p, normal);
-            if is_opaque(padded.get(front)) {
+            if opaque(front) {
                 continue;
             }
-            let solid = |offset: [i32; 3]| is_opaque(padded.get(add(front, offset)));
+            let solid = |offset: [i32; 3]| opaque(add(front, offset));
             let ao = |su: i32, sv: i32| {
                 let (du, dv) = (scale(u, su), scale(v, sv));
                 vertex_ao(solid(du), solid(dv), solid(add(du, dv)))
@@ -141,21 +142,45 @@ pub fn mesh_naive(padded: &PaddedChunk) -> ChunkMesh {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::BTreeSet;
+    use crate::registry::{AIR_NAME, BlockDef};
+    use std::collections::BTreeMap;
 
     const STONE: BlockId = BlockId(1);
+    /// Not opaque: hides nothing behind it.
+    const GLASS: BlockId = BlockId(2);
+    /// Past the end of the test registry.
+    const UNKNOWN: BlockId = BlockId(99);
 
-    /// Meshes chunk (0,0,0) of a world made of the given solid blocks.
-    fn mesh_of(solid: &[[i32; 3]]) -> ChunkMesh {
-        let solid: BTreeSet<[i32; 3]> = solid.iter().copied().collect();
+    fn registry() -> BlockRegistry {
+        let def = |name: &str, flags: BlockFlags| BlockDef {
+            name: name.to_owned(),
+            flags,
+            color: [0, 0, 0],
+        };
+        BlockRegistry::new(vec![
+            def(AIR_NAME, BlockFlags::default()),
+            def("test:stone", BlockFlags::SOLID.union(BlockFlags::OPAQUE)),
+            def("test:glass", BlockFlags::SOLID),
+        ])
+        .unwrap()
+    }
+
+    /// Meshes chunk (0,0,0) of a world made of the given blocks, air elsewhere.
+    fn mesh_blocks(blocks: &[([i32; 3], BlockId)]) -> ChunkMesh {
+        let blocks: BTreeMap<[i32; 3], BlockId> = blocks.iter().copied().collect();
         let padded = PaddedChunk::sample(ChunkPos::new(0, 0, 0), |p| {
-            if solid.contains(&[p.x, p.y, p.z]) {
-                STONE
-            } else {
-                BlockId::AIR
-            }
+            blocks
+                .get(&[p.x, p.y, p.z])
+                .copied()
+                .unwrap_or(BlockId::AIR)
         });
-        mesh_naive(&padded)
+        mesh_naive(&padded, &registry())
+    }
+
+    /// Meshes chunk (0,0,0) of a world made of stone at the given positions.
+    fn mesh_of(stone: &[[i32; 3]]) -> ChunkMesh {
+        let blocks: Vec<_> = stone.iter().map(|&p| (p, STONE)).collect();
+        mesh_blocks(&blocks)
     }
 
     fn quads(mesh: &ChunkMesh) -> usize {
@@ -266,5 +291,38 @@ mod tests {
             uses, 1,
             "the dark corner should belong to a single triangle"
         );
+    }
+
+    #[test]
+    fn non_opaque_block_does_not_hide_its_neighbour_face() {
+        let mesh = mesh_blocks(&[([5, 5, 5], STONE), ([6, 5, 5], GLASS)]);
+        // Stone keeps its six faces (glass hides nothing); glass loses the one against stone.
+        let stone_faces = mesh.blocks.iter().filter(|&&b| b == STONE).count() / 4;
+        let glass_faces = mesh.blocks.iter().filter(|&&b| b == GLASS).count() / 4;
+        assert_eq!((stone_faces, glass_faces), (6, 5));
+        // Nor does it darken the AO of the stone faces around it.
+        let above = mesh_blocks(&[([5, 5, 5], STONE), ([6, 6, 5], GLASS)]);
+        assert!(
+            above
+                .blocks
+                .iter()
+                .zip(&above.ao)
+                .all(|(&b, &ao)| b != STONE || ao == 3)
+        );
+        assert_counter_clockwise(&mesh);
+    }
+
+    #[test]
+    fn unknown_id_is_meshed_and_occludes_like_an_opaque_block() {
+        let unknown = mesh_blocks(&[([5, 5, 5], STONE), ([6, 5, 5], UNKNOWN)]);
+        assert_eq!(
+            quads(&unknown),
+            quads(&mesh_of(&[[5, 5, 5], [6, 5, 5]])),
+            "shared face hidden on both sides"
+        );
+        assert!(unknown.blocks.contains(&UNKNOWN));
+        let unknown_ao = mesh_blocks(&[([5, 5, 5], STONE), ([6, 6, 5], UNKNOWN)]);
+        let stone_ao = mesh_of(&[[5, 5, 5], [6, 6, 5]]);
+        assert_eq!(unknown_ao.ao, stone_ao.ao);
     }
 }

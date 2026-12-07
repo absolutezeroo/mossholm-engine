@@ -1,33 +1,18 @@
 //! Block edit rules (break / place), shared by client prediction and the authoritative server.
 //!
-//! [`try_edit`] is pure and deterministic: same world, edit, players and tick give the same
-//! result. It does **not** check reach or line of sight: those need the eye position and a
-//! raycast, so the client checks them while aiming and the server re-checks them from its own
-//! eye position before calling this function.
+//! [`try_edit`] is pure and deterministic: same world, registry, edit, players and tick give
+//! the same result. Block properties (breakable, placeable, solid) come from the registry.
+//!
+//! It does **not** check reach or line of sight: those need the eye position and a raycast,
+//! so the client checks them while aiming and the server re-checks them from its own eye
+//! position before calling this function.
 
-use game_voxel::{Aabb, BlockId, BlockPos, Face};
+use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Face};
 
 use crate::{Tick, VoxelWorld};
 
 /// Minimum number of ticks between two accepted edits of one player (200 ms at 30 Hz).
 pub const EDIT_COOLDOWN_TICKS: u32 = 6;
-
-/// Reserved unbreakable block.
-///
-/// Temporary: replace with a `diggable` flag once a block registry exists.
-pub const BEDROCK: BlockId = BlockId(u16::MAX);
-
-/// Whether `block` can be broken. Placeholder until a block registry exists.
-pub const fn is_breakable(block: BlockId) -> bool {
-    block.0 != BEDROCK.0
-}
-
-/// Whether a player may place `block`: never air, never an unbreakable block (a client could
-/// otherwise build indestructible walls). Temporary until a block registry and the inventory
-/// check exist; unknown ids cannot be rejected yet.
-pub const fn is_placeable(block: BlockId) -> bool {
-    block.0 != BlockId::AIR.0 && is_breakable(block)
-}
 
 /// A player's intent: always a targeted block (and face), never a claimed world position.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -78,6 +63,8 @@ pub enum EditError {
     BreakAir,
     #[error("block is unbreakable")]
     Unbreakable,
+    #[error("block {0:?} is not in the block registry")]
+    UnknownBlock(BlockId),
     #[error("block {0:?} cannot be placed")]
     NotPlaceable(BlockId),
     #[error("no solid block to place against")]
@@ -90,10 +77,17 @@ pub enum EditError {
 
 /// Applies `edit` at tick `now` if every rule passes.
 ///
+/// Rules, from `registry`: only [`BlockFlags::BREAKABLE`] blocks break; only registered
+/// [`BlockFlags::PLACEABLE`] blocks are placed, against a [`BlockFlags::SOLID`] block, into an
+/// air cell. Ids missing from the registry behave as [`BlockFlags::UNKNOWN_BLOCK`]: solid,
+/// never broken.
+///
 /// `players` are the colliders of **all** players, the editor included. Standing exactly on
 /// the boundary of the target cell is allowed ([`Aabb::overlaps`] is strict).
+// ponytail: only air is replaceable; add a `REPLACEABLE` flag when tall grass or water arrive.
 pub fn try_edit(
     world: &mut VoxelWorld,
+    registry: &BlockRegistry,
     edit: Edit,
     players: &[Aabb],
     cooldown: &mut EditCooldown,
@@ -108,7 +102,7 @@ pub fn try_edit(
             if old == BlockId::AIR {
                 return Err(EditError::BreakAir);
             }
-            if !is_breakable(old) {
+            if !registry.is(old, BlockFlags::BREAKABLE) {
                 return Err(EditError::Unbreakable);
             }
             (block, BlockId::AIR)
@@ -118,15 +112,16 @@ pub fn try_edit(
             face,
             block,
         } => {
-            if !is_placeable(block) {
+            if registry.name(block).is_none() {
+                return Err(EditError::UnknownBlock(block));
+            }
+            if !registry.is(block, BlockFlags::PLACEABLE) {
                 return Err(EditError::NotPlaceable(block));
             }
-            // Solid = not air until a block registry exists.
-            if loaded_block(world, against)? == BlockId::AIR {
+            if !registry.is(loaded_block(world, against)?, BlockFlags::SOLID) {
                 return Err(EditError::NoSupport);
             }
             let pos = face.neighbor(against);
-            // Replaceable = air until a block registry exists.
             if loaded_block(world, pos)? != BlockId::AIR {
                 return Err(EditError::Occupied);
             }
@@ -153,13 +148,25 @@ fn loaded_block(world: &VoxelWorld, pos: BlockPos) -> Result<BlockId, EditError>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_app::{BEDROCK, FLOWER, STONE, UNKNOWN, test_registry};
     use game_voxel::{ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos, WORLD_MAX_Y};
 
-    const STONE: BlockId = BlockId(1);
     const U: i32 = SUB_BLOCK_UNITS;
     const NOW: Tick = Tick(100);
 
-    /// Chunk (0,0,0) loaded, all air except a stone floor at y = 0 and bedrock at (0,0,1).
+    /// `try_edit` with the test registry.
+    fn try_edit(
+        world: &mut VoxelWorld,
+        edit: Edit,
+        players: &[Aabb],
+        cooldown: &mut EditCooldown,
+        now: Tick,
+    ) -> Result<Applied, EditError> {
+        super::try_edit(world, test_registry(), edit, players, cooldown, now)
+    }
+
+    /// Chunk (0,0,0) loaded, all air except a stone floor at y = 0 with bedrock at (0,0,1),
+    /// a flower at (3,1,0) and an unknown id at (0,0,2).
     fn world() -> VoxelWorld {
         let mut world = VoxelWorld::default();
         world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
@@ -169,15 +176,21 @@ mod tests {
             }
         }
         world.set_block(BlockPos::new(0, 0, 1), BEDROCK);
+        world.set_block(BlockPos::new(0, 0, 2), UNKNOWN);
+        world.set_block(BlockPos::new(3, 1, 0), FLOWER);
         world
     }
 
-    fn place_on_floor(x: i32, z: i32) -> Edit {
+    fn place(against: BlockPos, block: BlockId) -> Edit {
         Edit::Place {
-            against: BlockPos::new(x, 0, z),
+            against,
             face: Face::PosY,
-            block: STONE,
+            block,
         }
+    }
+
+    fn place_on_floor(x: i32, z: i32) -> Edit {
+        place(BlockPos::new(x, 0, z), STONE)
     }
 
     /// 0.6 x 1.8 x 0.6 player with feet at `feet` (sub-block units).
@@ -301,17 +314,65 @@ mod tests {
     }
 
     #[test]
-    fn place_unbreakable_rejected() {
-        let edit = Edit::Place {
-            against: BlockPos::new(2, 0, 2),
-            face: Face::PosY,
-            block: BEDROCK,
-        };
+    fn place_unplaceable_rejected() {
         assert_rejected(
-            edit,
+            place(BlockPos::new(2, 0, 2), BEDROCK),
             &[],
             EditCooldown::default(),
             EditError::NotPlaceable(BEDROCK),
+        );
+    }
+
+    #[test]
+    fn place_unknown_id_rejected() {
+        assert_rejected(
+            place(BlockPos::new(2, 0, 2), UNKNOWN),
+            &[],
+            EditCooldown::default(),
+            EditError::UnknownBlock(UNKNOWN),
+        );
+    }
+
+    #[test]
+    fn place_against_non_solid_block_rejected() {
+        assert_rejected(
+            place(BlockPos::new(3, 1, 0), STONE),
+            &[],
+            EditCooldown::default(),
+            EditError::NoSupport,
+        );
+    }
+
+    #[test]
+    fn place_against_unknown_id_and_non_solid_placeable_accepted() {
+        // Unknown ids are solid, so they support; a non-solid block can still be placed.
+        let mut w = world();
+        let mut cd = EditCooldown::default();
+        let applied = try_edit(
+            &mut w,
+            place(BlockPos::new(0, 0, 2), FLOWER),
+            &[],
+            &mut cd,
+            NOW,
+        );
+        assert_eq!(
+            applied,
+            Ok(Applied {
+                pos: BlockPos::new(0, 1, 2),
+                old: BlockId::AIR,
+                new: FLOWER
+            })
+        );
+    }
+
+    #[test]
+    fn place_into_non_air_cell_rejected() {
+        // Against (3,0,0) on +Y: the cell (3,1,0) holds a flower, not air.
+        assert_rejected(
+            place(BlockPos::new(3, 0, 0), STONE),
+            &[],
+            EditCooldown::default(),
+            EditError::Occupied,
         );
     }
 
@@ -377,14 +438,17 @@ mod tests {
 
     #[test]
     fn break_unbreakable_rejected() {
-        assert_rejected(
-            Edit::Break {
-                block: BlockPos::new(0, 0, 1),
-            },
-            &[],
-            EditCooldown::default(),
-            EditError::Unbreakable,
-        );
+        // Bedrock (flags without BREAKABLE) and an unknown id (never breakable).
+        for z in [1, 2] {
+            assert_rejected(
+                Edit::Break {
+                    block: BlockPos::new(0, 0, z),
+                },
+                &[],
+                EditCooldown::default(),
+                EditError::Unbreakable,
+            );
+        }
     }
 
     #[test]

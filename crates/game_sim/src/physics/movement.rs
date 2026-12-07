@@ -7,8 +7,8 @@ use bevy::prelude::*;
 use game_protocol::MoveInput;
 use game_voxel::SubBlockPos;
 
-use crate::VoxelWorld;
 use crate::physics::player::{MoveState, PlayerState, step_player};
+use crate::{Blocks, VoxelWorld};
 
 /// Simulated feet position (center of the bottom face of the box), in 1/4096 of a block.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
@@ -59,6 +59,7 @@ fn save_prev_pos(mut players: Query<'_, '_, (&SimPos, &mut PrevSimPos)>) {
 /// matter. Sort by a stable id here once they do (pushing, placing blocks on each other).
 fn move_players(
     world: Res<'_, VoxelWorld>,
+    blocks: Res<'_, Blocks>,
     mut players: Query<'_, '_, (&PlayerInput, &mut SimPos, &mut SimVel, &mut MoveState)>,
 ) {
     for (input, mut pos, mut vel, mut movement) in &mut players {
@@ -67,7 +68,7 @@ fn move_players(
             vel: vel.0,
             movement: *movement,
         };
-        step_player(&mut state, input.0, &world);
+        step_player(&mut state, input.0, &world, &blocks);
         // `set_if_neq`: a frozen or resting player does not trigger change detection.
         pos.set_if_neq(SimPos(state.pos));
         vel.set_if_neq(SimVel(state.vel));
@@ -81,7 +82,7 @@ mod tests {
 
     use super::*;
     use crate::physics::player::tests::{floor_world, input, scripted_input};
-    use crate::test_app::{sim_app, sim_app_shuffled};
+    use crate::test_app::{sim_app, sim_app_shuffled, test_registry};
 
     const U: i32 = SUB_BLOCK_UNITS;
 
@@ -126,7 +127,7 @@ mod tests {
         };
         (0..ticks)
             .map(|tick| {
-                step_player(&mut state, script(tick), &world);
+                step_player(&mut state, script(tick), &world, test_registry());
                 state
             })
             .collect()

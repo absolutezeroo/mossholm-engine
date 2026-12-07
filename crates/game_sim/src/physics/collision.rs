@@ -2,7 +2,7 @@
 //!
 //! Pure functions, no Bevy: the client prediction and the server run exactly this code.
 
-use game_voxel::{Aabb, BlockId, SubBlockPos};
+use game_voxel::{Aabb, BlockFlags, BlockRegistry, SubBlockPos};
 
 use crate::VoxelWorld;
 
@@ -28,11 +28,17 @@ pub struct MoveResult {
 /// so the box slides along walls. A box already overlapping a block (e.g. a block placed on it)
 /// ignores that block and can walk out of it.
 ///
-/// If any cell of the swept region is unknown (chunk not loaded), the box does not move at all
-/// (`frozen`): an unloaded chunk is never read as air.
+/// Blocks with [`BlockFlags::SOLID`] in `registry` collide, as full cubes; ids missing from
+/// it are solid. If any cell of the swept region is unknown (chunk not loaded), the box does
+/// not move at all (`frozen`): an unloaded chunk is never read as air.
 ///
 /// Cost grows with the swept volume: callers bound `delta` (terminal velocity).
-pub fn move_aabb(world: &VoxelWorld, aabb: Aabb, delta: SubBlockPos) -> MoveResult {
+pub fn move_aabb(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    aabb: Aabb,
+    delta: SubBlockPos,
+) -> MoveResult {
     let swept = Aabb {
         min: SubBlockPos::new(
             aabb.min.x + delta.x.min(0),
@@ -57,7 +63,7 @@ pub fn move_aabb(world: &VoxelWorld, aabb: Aabb, delta: SubBlockPos) -> MoveResu
                     ..MoveResult::default()
                 };
             }
-            Some(block) if is_solid(block) => solids.push(Aabb::block(cell)),
+            Some(block) if registry.is(block, BlockFlags::SOLID) => solids.push(Aabb::block(cell)),
             Some(_) => {}
         }
     }
@@ -95,11 +101,6 @@ pub fn move_aabb(world: &VoxelWorld, aabb: Aabb, delta: SubBlockPos) -> MoveResu
         }
     }
     result
-}
-
-/// Solid for collisions. Every non-air block is a full cube for now.
-fn is_solid(block: BlockId) -> bool {
-    block != BlockId::AIR
 }
 
 #[derive(Clone, Copy)]
@@ -151,10 +152,15 @@ mod tests {
     use game_voxel::{BlockPos, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS};
 
     use super::*;
+    use crate::test_app::{FLOWER, STONE, UNKNOWN, test_registry};
     use crate::{PLAYER_HALF_WIDTH, PLAYER_HEIGHT, TERMINAL_FALL_SPEED, player_aabb};
 
     const U: i32 = SUB_BLOCK_UNITS;
-    const STONE: BlockId = BlockId(1);
+
+    /// `move_aabb` with the test registry.
+    fn move_aabb(world: &VoxelWorld, aabb: Aabb, delta: SubBlockPos) -> MoveResult {
+        super::move_aabb(world, test_registry(), aabb, delta)
+    }
 
     /// Air world with chunks `-1..=0` loaded on every axis (64³ blocks around the origin).
     fn air_world() -> VoxelWorld {
@@ -364,5 +370,16 @@ mod tests {
         let r = move_aabb(&world, aabb, feet(300, 0, 0));
         assert!(!r.hit_x);
         assert_eq!(r.moved.x, 300);
+    }
+
+    #[test]
+    fn only_solid_blocks_collide_and_unknown_ids_are_solid() {
+        let start = feet(U / 2, U / 3, U / 2);
+        for (block, solid) in [(STONE, true), (UNKNOWN, true), (FLOWER, false)] {
+            let mut world = air_world();
+            world.set_block(BlockPos::new(0, -1, 0), block);
+            let r = move_aabb(&world, player_aabb(start), feet(0, -U, 0));
+            assert_eq!(r.hit_y, solid, "{block:?}");
+        }
     }
 }

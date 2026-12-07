@@ -11,10 +11,7 @@ mod world;
 #[cfg(test)]
 mod test_app;
 
-pub use edit::{
-    Applied, BEDROCK, EDIT_COOLDOWN_TICKS, Edit, EditCooldown, EditError, is_breakable,
-    is_placeable, try_edit,
-};
+pub use edit::{Applied, EDIT_COOLDOWN_TICKS, Edit, EditCooldown, EditError, try_edit};
 pub use physics::collision::{MoveResult, move_aabb};
 pub use physics::movement::{PlayerInput, PrevSimPos, SimPos, SimVel, player_bundle};
 pub use physics::player::{
@@ -22,7 +19,7 @@ pub use physics::player::{
     JUMP_VELOCITY, MoveState, PLAYER_HALF_WIDTH, PLAYER_HEIGHT, PlayerState, SNEAK_ACCEL,
     SPRINT_ACCEL, TERMINAL_FALL_SPEED, VERTICAL_DRAG, WALK_ACCEL, player_aabb, step_player,
 };
-pub use world::VoxelWorld;
+pub use world::{Blocks, VoxelWorld};
 
 use bevy::prelude::*;
 
@@ -46,6 +43,10 @@ pub enum SimSet {
     Movement,
 }
 
+/// Fixed rate, `Tick`, an empty `VoxelWorld` and the gameplay systems.
+///
+/// The app must insert the [`Blocks`] resource itself (the content is data, not code): the
+/// movement systems read it and fail on the first tick if it is missing.
 pub struct SimPlugin;
 
 impl Plugin for SimPlugin {

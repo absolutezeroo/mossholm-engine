@@ -2,8 +2,16 @@
 
 use std::collections::BTreeMap;
 
-use bevy::prelude::Resource;
-use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkStorage};
+use bevy::prelude::{Deref, Resource};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage};
+
+/// The block registry as a simulation resource: every block property the simulation reads
+/// (solid, breakable, placeable) comes from here, never from hard-coded ids.
+///
+/// `SimPlugin` does not insert it: the app provides the registry built from its content
+/// packs (server) or received from the server (client) before the first tick.
+#[derive(Resource, Deref, Clone, PartialEq, Eq, Debug)]
+pub struct Blocks(pub BlockRegistry);
 
 /// Loaded chunks. A missing chunk is *unknown*, never air: the controller freezes entities there.
 ///
