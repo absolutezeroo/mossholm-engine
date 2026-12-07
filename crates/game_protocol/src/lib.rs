@@ -5,13 +5,14 @@
 #![warn(clippy::indexing_slicing)]
 
 mod input;
+mod world;
 
 pub use input::MoveInput;
-
-// Placeholder: remove once the crate actually uses this dependency.
-use game_voxel as _;
+pub use world::{
+    ChunkPayload, EncodedChunk, MAX_CHUNK_PAYLOAD_LEN, PayloadTooLarge, WorldToClient,
+};
 
 /// Protocol version exchanged during the handshake. Any wire format change (adding, removing
 /// or reordering a variant or field) increments this value and adds an entry to
 /// `PROTOCOL_CHANGELOG.md`. Checked by `cargo xtask protocol-check`.
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;

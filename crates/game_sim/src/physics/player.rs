@@ -13,6 +13,7 @@
 use bevy::prelude::Component;
 use game_protocol::MoveInput;
 use game_voxel::{Aabb, BlockRegistry, SubBlockPos};
+use serde::{Deserialize, Serialize};
 
 use crate::VoxelWorld;
 use crate::physics::collision::move_aabb;
@@ -59,8 +60,9 @@ pub const JUMP_BUFFER_TICKS: u8 = 4;
 pub const INV_SQRT_2: i32 = 46_341;
 
 /// Movement state besides position and velocity. Everything that influences the next tick
-/// lives here (never in a `Local` or a timer), so a rollback restores it.
-#[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+/// lives here (never in a `Local` or a timer), so a rollback restores it: it is replicated and
+/// predicted along with `SimPos` and `SimVel`.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
 pub struct MoveState {
     /// The last tick ended standing on a block.
     pub on_ground: bool,

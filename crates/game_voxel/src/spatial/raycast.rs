@@ -3,10 +3,14 @@
 //! Aiming is client-side presentation, so this works in `f32`. The rules that matter for the
 //! game (place position, reach) are recomputed in integers from the returned [`RayHit`].
 
+use serde::{Deserialize, Serialize};
+
 use crate::BlockPos;
 
 /// One of the six faces of a block, named after its outward normal.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
+///
+/// Serialized by variant index: the variant order is part of the wire format.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Serialize, Deserialize)]
 pub enum Face {
     NegX,
     PosX,

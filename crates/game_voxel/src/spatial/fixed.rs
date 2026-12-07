@@ -7,6 +7,8 @@
 //!
 //! An `i32` covers ±2^19 blocks, 16 times the world bounds ([`crate::WORLD_HALF_EXTENT`]).
 
+use serde::{Deserialize, Serialize};
+
 use crate::BlockPos;
 
 /// Number of fractional bits of a sub-block coordinate.
@@ -17,7 +19,9 @@ pub const SUB_BLOCK_UNITS: i32 = 1 << SUB_BLOCK_SHIFT;
 /// Position in 1/4096 of a block. Also used as a displacement in the same unit.
 ///
 /// `Ord` is lexicographic on `(x, y, z)`; it only exists to give collections a deterministic order.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Default)]
+#[derive(
+    Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Default, Serialize, Deserialize,
+)]
 pub struct SubBlockPos {
     pub x: i32,
     pub y: i32,

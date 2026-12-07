@@ -13,8 +13,7 @@ workspace = true
 [dependencies]
 game_voxel.workspace = true
 serde.workspace = true
-# Uncomment on first real use (an unused dependency triggers cargo::unused_dependencies):
-# thiserror.workspace = true
+thiserror.workspace = true
 # postcard: dev-only until the crate has its own codec (ClientMessage/ServerMessage, step 12).
 
 [dev-dependencies]

@@ -3030,6 +3030,7 @@ dependencies = [
  "postcard",
  "proptest",
  "serde",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3050,6 +3051,7 @@ dependencies = [
  "bevy",
  "game_protocol",
  "game_voxel",
+ "serde",
  "thiserror 2.0.21",
 ]
 
@@ -3059,6 +3061,7 @@ version = "0.0.0"
 dependencies = [
  "insta",
  "proptest",
+ "serde",
  "thiserror 2.0.21",
 ]
 

@@ -6,12 +6,14 @@
 use bevy::prelude::*;
 use game_protocol::MoveInput;
 use game_voxel::SubBlockPos;
+use serde::{Deserialize, Serialize};
 
 use crate::physics::player::{MoveState, PlayerState, step_player};
 use crate::{Blocks, VoxelWorld};
 
 /// Simulated feet position (center of the bottom face of the box), in 1/4096 of a block.
-#[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+/// Replicated and predicted: a mismatch is detected by exact `PartialEq`.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
 pub struct SimPos(pub SubBlockPos);
 
 /// [`SimPos`] at the start of the current tick, for render interpolation. On a teleport or a
@@ -19,8 +21,8 @@ pub struct SimPos(pub SubBlockPos);
 #[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub struct PrevSimPos(pub SubBlockPos);
 
-/// Simulated velocity, in 1/4096 of a block per tick.
-#[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+/// Simulated velocity, in 1/4096 of a block per tick. Replicated and predicted.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
 pub struct SimVel(pub SubBlockPos);
 
 /// Movement input applied at the next tick. Written before `FixedUpdate` (client: sampled
