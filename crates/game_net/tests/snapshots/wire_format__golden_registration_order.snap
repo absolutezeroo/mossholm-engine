@@ -1,0 +1,23 @@
+---
+source: crates/game_net/tests/wire_format.rs
+expression: server
+---
+channels:
+  0: lightyear_sync::ping::PingChannel UnorderedUnreliable
+  1: lightyear_replication::metadata::MetadataChannel UnorderedReliable
+  2: lightyear_replication::channels::RepliconUpdatesChannel OrderedReliable
+  3: lightyear_replication::channels::RepliconMutationsChannel UnorderedUnreliable
+  4: lightyear_replication::channels::RepliconMutationAcksChannel OrderedReliable
+  5: game_net::protocol::WorldChannel OrderedReliable
+  6: lightyear_inputs::InputChannel UnorderedUnreliable
+messages:
+  0: lightyear_sync::ping::message::Ping
+  1: lightyear_sync::ping::message::Pong
+  2: lightyear::protocol::ProtocolCheck
+  3: lightyear_replication::metadata::SenderMetadata
+  4: game_protocol::world::WorldToClient
+  5: lightyear_inputs::input_message::InputMessage<lightyear_inputs_native::input_message::NativeStateSequence<game_net::input::MoveAction>>
+components:
+  0: game_sim::physics::movement::SimPos
+  1: game_sim::physics::movement::SimVel
+  2: game_sim::physics::player::MoveState
