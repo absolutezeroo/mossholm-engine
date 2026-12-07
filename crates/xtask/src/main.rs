@@ -7,8 +7,10 @@
 //! - `cargo xtask sync-skills [--check]`: copies `.agents/skills` to `.claude/skills`
 //!   (or checks that they are identical).
 //! - `cargo xtask protocol-check [base]`: if a wire format golden snapshot
-//!   ([`WIRE_SNAPSHOTS`]) changed or was deleted since `base` (default `origin/main`),
-//!   requires a `PROTOCOL_VERSION` bump and a changelog entry.
+//!   ([`WIRE_SNAPSHOTS`]) changed or was deleted since `base` (default `origin/main`), or was
+//!   added along with a change to a wire source ([`WIRE_SOURCES`]), requires a
+//!   `PROTOCOL_VERSION` bump and a changelog entry; a golden added alone (new coverage)
+//!   requires the changelog entry only.
 //!
 //! Deliberately dependency-free.
 #![allow(clippy::print_stdout, clippy::print_stderr)]
@@ -320,8 +322,8 @@ const WIRE_SOURCES: &[&str] = &[
 ];
 
 /// Splits `git diff --name-status` output into (added, changed) paths. A changed, deleted or
-/// renamed golden proves a format change; an added one may only add coverage of an existing
-/// format, so it is reported but does not by itself require a bump.
+/// renamed golden proves a format change; an added one is a new format only if a wire source
+/// changed too (otherwise it is new coverage of the current format).
 fn split_name_status(name_status: &str) -> (Vec<&str>, Vec<&str>) {
     let mut added = Vec::new();
     let mut changed = Vec::new();
@@ -355,21 +357,17 @@ fn protocol_check(base: &str) -> Result<()> {
     let snapshots = git_diff(&["--name-status"], &range, WIRE_SNAPSHOTS)?;
     let (added, wire_changed) = split_name_status(&snapshots);
     let sources = git_diff(&["--name-only"], &range, WIRE_SOURCES)?;
-    if !added.is_empty() {
-        eprintln!(
-            "xtask: note, new wire format golden(s): {}. If they record a new format (not just \
-             new coverage of the current one), increment PROTOCOL_VERSION.",
-            added.join(", ")
-        );
-    }
-    if wire_changed.is_empty() {
-        if !sources.trim().is_empty() {
+    let sources = sources.trim();
+    // A new golden next to a changed wire source is a new format (new message, component...).
+    // A new golden alone only covers the current format: the changelog must still say so.
+    let format_changed = !wire_changed.is_empty() || (!added.is_empty() && !sources.is_empty());
+    if !format_changed && added.is_empty() {
+        if !sources.is_empty() {
             eprintln!(
-                "xtask: warning, wire format sources changed without any change to the existing \
-                 golden snapshots ({}):\n{}\nIf the wire format changes, add/update the golden \
+                "xtask: warning, wire format sources changed without any change to the golden \
+                 snapshots ({}):\n{sources}\nIf the wire format changes, add/update the golden \
                  test then increment PROTOCOL_VERSION.",
-                WIRE_SNAPSHOTS.join(", "),
-                sources.trim()
+                WIRE_SNAPSHOTS.join(", ")
             );
         }
         println!("xtask: wire format unchanged since {base}");
@@ -385,23 +383,31 @@ fn protocol_check(base: &str) -> Result<()> {
         &["crates/game_protocol/PROTOCOL_CHANGELOG.md"],
     )?;
     let mut missing = Vec::new();
-    if !bumped {
+    if format_changed && !bumped {
         missing.push("increment PROTOCOL_VERSION");
     }
     if changelog.trim().is_empty() {
         missing.push("add an entry to crates/game_protocol/PROTOCOL_CHANGELOG.md");
     }
-    if missing.is_empty() {
-        println!("xtask: protocol change correctly versioned");
-        Ok(())
-    } else {
-        Err(format!(
-            "the wire format changed since {base}; you must: {}.\nChanged files:\n{}\n{}",
+    let goldens: Vec<&str> = wire_changed.iter().chain(&added).copied().collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "the wire format goldens changed since {base}; you must: {}.\nGoldens:\n{}\nWire \
+             sources:\n{sources}",
             missing.join(" and "),
-            wire_changed.join("\n"),
-            sources.trim()
-        ))
+            goldens.join("\n")
+        ));
     }
+    if format_changed {
+        println!("xtask: protocol change correctly versioned");
+    } else {
+        println!(
+            "xtask: new golden(s) only, documented in the changelog, no wire source changed: \
+             coverage of the current format (no PROTOCOL_VERSION bump required):\n{}",
+            goldens.join("\n")
+        );
+    }
+    Ok(())
 }
 
 #[cfg(test)]

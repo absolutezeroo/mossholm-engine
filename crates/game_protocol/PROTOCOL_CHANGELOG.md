@@ -3,7 +3,7 @@
 Une entree par incrément de `PROTOCOL_VERSION` (la plus recente en haut).
 Format : `## v<N> — AAAA-MM-JJ` puis la liste des changements sur le fil et l'ADR associe si besoin.
 
-Goldens du format (un snapshot modifié ou supprimé exige un incrément, vérifié par `cargo xtask protocol-check`) : `crates/game_protocol/tests/snapshots` (messages) et `crates/game_net/tests/snapshots` (composants répliqués, input, ordre d'enregistrement lightyear).
+Goldens du format (vérifiés par `cargo xtask protocol-check`) : un snapshot modifié ou supprimé, ou ajouté en même temps qu'une source du format, exige un incrément et une entrée ; un golden ajouté seul (couverture du format existant) exige une entrée ici. Dossiers : `crates/game_protocol/tests/snapshots` (messages) et `crates/game_net/tests/snapshots` (composants répliqués, input, ordre d'enregistrement lightyear).
 
 ## v2 — 2026-12-07
 
