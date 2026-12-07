@@ -1,8 +1,93 @@
 //! Networking glue shared by client and server: channels, messages, replicated components, inputs.
 //!
-//! The only crate that knows the networking library (ADR 0003); switching libraries must only
-//! touch this crate and the client/server plugin wiring.
+//! The only crate that knows the networking library (lightyear 0.31.0, ADR 0003); switching
+//! libraries must only touch this crate and the client/server plugin wiring.
+//!
+//! Wiring an app (order matters, lightyear builds the protocol after its own plugins):
+//! - client: `MinimalPlugins` (or `DefaultPlugins`), [`NetClientPlugin`], then
+//!   `SimPlugin.build().disable::<LocalTickPlugin>()`;
+//! - server: `MinimalPlugins`, [`NetServerPlugin`], then the same `SimPlugin` group.
+//!
+//! lightyear owns the tick (ADR 0002 amended): this crate copies its `LocalTimeline` into
+//! [`game_sim::Tick`], so `game_sim`'s own [`LocalTickPlugin`] must be disabled.
 
-// Placeholders: remove once the crate actually uses these dependencies.
-use game_protocol as _;
-use game_sim as _;
+mod input;
+mod protocol;
+mod tick;
+
+pub use input::{
+    LocalInputMarker, MAX_INPUT_MESSAGES_PER_FRAME, MoveAction, MoveActionState, MoveInputSequence,
+    RejectedInputs, WriteMoveInput, replicated_player,
+};
+pub use protocol::{PROTOCOL_ID, WORLD_CHANNEL_PRIORITY, WorldChannel, protocol_id};
+
+use bevy::prelude::*;
+use bevy::state::app::StatesPlugin;
+use game_sim::{LocalTickPlugin, TICK_DURATION};
+use lightyear::prelude::PredictionManager;
+use lightyear::prelude::client::ClientPlugins;
+use lightyear::prelude::server::ServerPlugins;
+
+/// Client side: lightyear's client plugins at [`TICK_DURATION`], the shared protocol, the tick
+/// and input bridges, and client-side prediction.
+pub struct NetClientPlugin;
+
+impl Plugin for NetClientPlugin {
+    fn build(&self, app: &mut App) {
+        add_states(app);
+        app.add_plugins(ClientPlugins {
+            tick_duration: TICK_DURATION,
+        })
+        .add_plugins(protocol::ProtocolPlugin)
+        // Prediction and rollback only run when this resource exists (lightyear 0.31.0,
+        // `PredictionManager` docs). Defaults: rollback checked per component with
+        // `PartialEq`, at most 20 ticks (667 ms at 30 Hz).
+        .insert_resource(PredictionManager::default());
+    }
+
+    fn finish(&self, app: &mut App) {
+        check_tick_owner(app);
+    }
+}
+
+/// Server side: lightyear's server plugins at [`TICK_DURATION`], the shared protocol, the tick
+/// and input bridges, and the input-target authorization (a client only drives the entities
+/// it controls, see [`replicated_player`]).
+pub struct NetServerPlugin;
+
+impl Plugin for NetServerPlugin {
+    fn build(&self, app: &mut App) {
+        add_states(app);
+        app.add_plugins(ServerPlugins {
+            tick_duration: TICK_DURATION,
+        })
+        .add_plugins(protocol::ProtocolPlugin);
+    }
+
+    fn finish(&self, app: &mut App) {
+        check_tick_owner(app);
+    }
+}
+
+/// lightyear 0.31.0 registers states (`init_state`): `DefaultPlugins` has `StatesPlugin`,
+/// `MinimalPlugins` (headless server, tests) does not.
+fn add_states(app: &mut App) {
+    if !app.is_plugin_added::<StatesPlugin>() {
+        app.add_plugins(StatesPlugin);
+    }
+}
+
+/// Two clocks would drift apart at the first rollback or resync (ADR 0002 amended): refuse to
+/// start rather than simulate with a wrong `Tick`.
+#[expect(
+    clippy::panic,
+    reason = "app wiring error caught at startup, never reachable from network input"
+)]
+fn check_tick_owner(app: &App) {
+    if app.is_plugin_added::<LocalTickPlugin>() {
+        panic!(
+            "game_net owns game_sim::Tick: add `SimPlugin.build().disable::<LocalTickPlugin>()`, \
+             not `SimPlugin`"
+        );
+    }
+}

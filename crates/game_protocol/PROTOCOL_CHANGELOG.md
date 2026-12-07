@@ -8,7 +8,8 @@ Format : `## v<N> — AAAA-MM-JJ` puis la liste des changements sur le fil et l'
 - Ajout de l'enum racine `WorldToClient` (serveur vers client, futur canal `World` fiable ordonné) : variante 0 `ChunkData { pos: ChunkPos, revision: ChunkRevision, payload: ChunkPayload }`, variante 1 `ChunkUnload { pos: ChunkPos }` (idempotent).
 - `ChunkPayload` : variante 0 `Uniform(BlockId)` (varint `u16`), variante 1 `Encoded(EncodedChunk)` = longueur varint + octets bruts de `ChunkStorage::encode` (`CHUNK_FORMAT_VERSION` 1, non compressés), au plus `MAX_CHUNK_PAYLOAD_LEN` = 65 538 octets, refusé au décodage avant allocation au-delà.
 - Types de `game_voxel` désormais sérialisables : `ChunkPos`/`BlockPos`/`SubBlockPos` (3 × `i32` zigzag varint, ordre x, y, z), `BlockId` (`u16` varint), `ChunkRevision` (`u32` varint), `Face` (index de variante, ordre NegX, PosX, NegY, PosY, NegZ, PosZ).
-- Pas encore enregistré dans `game_net`. Sémantique : rapport « Serveur réseau et génération procédurale » ; ADR de streaming à venir (étape N0) ; serde sur `game_voxel` : note à ajouter à l'ADR 0004.
+- Étape N3 (`game_net`, sans incrément : aucun build réseau n'existait avant) : premier enregistrement lightyear 0.31.0, dans cet ordre : channel `WorldChannel` (`OrderedReliable`, serveur vers client, priorité 0,5), message `WorldToClient`, composants répliqués et prédits `SimPos`, `SimVel`, `MoveState` (serde de `game_sim`), input `MoveAction` (= octets de `MoveInput`, `serde(transparent)`) via `InputPlugin`. netcode `protocol_id` = `0x564F584D << 32 | PROTOCOL_VERSION`. Désormais, changer ces composants ou cet ordre est un changement de format (incrément).
+- Sémantique : rapport « Serveur réseau et génération procédurale » ; ADR de streaming à venir (étape N0) ; serde sur `game_voxel` : note à ajouter à l'ADR 0004.
 
 ## v1 — 2026-12-07
 

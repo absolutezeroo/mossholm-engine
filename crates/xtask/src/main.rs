@@ -27,6 +27,11 @@ const FORBIDDEN_DEPS: &[(&str, &[&str])] = &[
         "game_server",
         &["wgpu", "bevy_render", "bevy_winit", "winit", "bevy_pbr"],
     ),
+    // The server depends on game_net: its lightyear features must not pull in rendering.
+    (
+        "game_net",
+        &["wgpu", "bevy_render", "bevy_winit", "winit", "bevy_pbr"],
+    ),
     // The client never talks to the database directly.
     ("game_client", &["game_persistence", "sqlx"]),
     // Pure crates stay Bevy-free (fast builds, fuzzable).

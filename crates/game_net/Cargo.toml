@@ -1,6 +1,6 @@
 [package]
 name = "game_net"
-description = "Shared networking glue: registers channels, messages, replicated components and inputs (lightyear or replicon, ADR 0003)."
+description = "Shared networking glue: registers channels, messages, replicated components and inputs (lightyear 0.31, ADR 0003)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,5 +13,24 @@ workspace = true
 [dependencies]
 game_protocol.workspace = true
 game_sim.workspace = true
-# lightyear.workspace = true        # ADR 0003 option A
-# bevy = { workspace = true }
+# Minimal lightyear features (names checked in lightyear 0.31.0's Cargo.toml). No
+# `interpolation` yet (remote players are smoothed at render time), no `compression_lz4`
+# (ADR 0003: its 64 KiB cap would stack on our chunk codec), nothing that renders.
+lightyear = { workspace = true, features = [
+    "std",
+    "client",
+    "server",
+    "netcode",
+    "udp",
+    "input_native",
+    "replication",
+    "prediction",
+] }
+# `bevy_state`: lightyear 0.31.0 (sync, prediction, replication) calls `init_state`.
+bevy = { workspace = true, features = ["std", "bevy_state"] }
+serde.workspace = true
+
+[dev-dependencies]
+# In-memory transport for the client + server tests (same process, manual time).
+lightyear = { workspace = true, features = ["crossbeam"] }
+game_voxel.workspace = true
