@@ -49,7 +49,7 @@ Option retenue : **3, `i32` en 1/4096 de bloc**.
 - Négatif : la borne d'une boîte est exclusive ; la dernière cellule couverte par un max `m` est `(m - 1) >> 12`, pas `m >> 12`.
 - ADR 0004 : la précision des positions quantifiées est 1/4096 de bloc, pas 1/256, et les positions ne sont pas relatives au chunk.
 - ADR 0005 : la justification `f32` de la borne du monde (±32 768 blocs) ne vaut plus que pour le **rendu**. La simulation n'en dépend plus ; la borne reste (rendu, `is_in_world`).
-- Code et agents : `INV-05` interdit les fonctions transcendantes dans `game_sim`. Les `disallowed-methods` correspondants s'ajoutent à `crates/game_sim/clippy.toml` (étape 5 du plan). Ne jamais activer `clippy::suboptimal_flops`, qui pousse vers `mul_add`.
+- Code et agents : `INV-05` interdit les fonctions transcendantes dans `game_sim`. Les `disallowed-methods` correspondants sont dans `crates/game_sim/clippy.toml`. Ne jamais activer `clippy::suboptimal_flops`, qui pousse vers `mul_add`.
 
 ### Confirmation
 
