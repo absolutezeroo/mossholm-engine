@@ -63,6 +63,12 @@ impl MeshQueue {
         }
     }
 
+    /// Chunk `pos` was unloaded: forget its pending, running and finished work. Neighbours
+    /// waiting for it leave the queue on their own (`next_ready`).
+    pub fn chunk_unloaded(&mut self, pos: ChunkPos) {
+        self.meshed_now(pos);
+    }
+
     /// `pos` was just meshed synchronously: any older async work on it is stale.
     pub fn meshed_now(&mut self, pos: ChunkPos) {
         self.pending.remove(&pos);
@@ -161,21 +167,13 @@ fn distance_sq(a: ChunkPos, b: ChunkPos) -> i64 {
 }
 
 pub fn plugin(app: &mut App) {
+    // Chunks are queued by whatever inserts them (`net::world_sync`).
     app.init_resource::<MeshQueue>()
-        .add_systems(Startup, queue_loaded_chunks)
         .add_systems(Update, run_meshing);
 }
 
-// ponytail: the demo world is loaded before startup; chunk streaming calls `chunk_loaded`
-// for each chunk it inserts.
-fn queue_loaded_chunks(world: Res<'_, VoxelWorld>, mut queue: ResMut<'_, MeshQueue>) {
-    for pos in world.chunk_positions() {
-        queue.chunk_loaded(pos);
-    }
-}
-
 /// Uploads what finished since the last frame, then fills the free task slots.
-fn run_meshing(
+pub(crate) fn run_meshing(
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
     players: Query<'_, '_, &Transform, With<LocalPlayer>>,
@@ -219,7 +217,6 @@ mod tests {
 
     use super::*;
     use crate::terrain::chunks::{self, ChunkEntities};
-    use crate::terrain::demo_world;
 
     const ORIGIN: ChunkPos = ChunkPos::new(0, 0, 0);
 
@@ -374,12 +371,38 @@ mod tests {
         assert!(uploads[0].1.is_empty(), "the older mesh must not be shown");
     }
 
+    /// Bumpy stone terrain crossing chunk borders (x and z in `-2..2`, y in `-1..=0`), in a
+    /// one-chunk shell of air, like the server's world.
+    fn bumpy_world(registry: &BlockRegistry) -> VoxelWorld {
+        let stone = registry.id_of("core:stone").expect("core:stone exists");
+        let mut world = VoxelWorld::default();
+        for cx in -3..=2 {
+            for cz in -3..=2 {
+                for cy in -2..=1 {
+                    let pos = ChunkPos::new(cx, cy, cz);
+                    let mut chunk = ChunkStorage::default();
+                    if (-2..2).contains(&cx) && (-2..2).contains(&cz) && (-1..=0).contains(&cy) {
+                        for local in LocalPos::all() {
+                            let p = pos.block(local);
+                            if p.y < (p.x * 7 + p.z * 13).rem_euclid(9) - 4 {
+                                chunk.set(local, stone);
+                            }
+                        }
+                        chunk.compact();
+                    }
+                    world.insert_chunk(pos, chunk);
+                }
+            }
+        }
+        world
+    }
+
     /// Headless app: the pipeline ends idle with a mesh entity for exactly the non-empty
     /// chunks whose neighbours are loaded, the meshes a synchronous pass would build.
     #[test]
     fn headless_app_meshes_exactly_the_chunks_with_loaded_neighbours() {
         let registry = crate::content::load_core_registry().expect("core content loads");
-        let world = demo_world::generate(2, &registry).expect("demo blocks exist");
+        let world = bumpy_world(&registry);
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .init_resource::<Assets<Mesh>>()
@@ -387,6 +410,10 @@ mod tests {
             .insert_resource(Blocks(registry.clone()))
             .insert_resource(world.clone())
             .add_plugins((chunks::plugin, plugin));
+        let mut queue = app.world_mut().resource_mut::<MeshQueue>();
+        for pos in world.chunk_positions() {
+            queue.chunk_loaded(pos);
+        }
 
         let start = Instant::now();
         let mut frames = 1;

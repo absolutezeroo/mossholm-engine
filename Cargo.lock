@@ -3777,6 +3777,7 @@ dependencies = [
  "game_protocol",
  "game_sim",
  "game_voxel",
+ "lightyear",
  "thiserror 2.0.21",
 ]
 

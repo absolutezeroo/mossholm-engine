@@ -107,7 +107,10 @@ Binaire headless.
 - Module `mods` *(prévu, ADR 0013)* : scripts Wasm des packs sur wasmtime, côté serveur seulement ; leurs commandes sont validées comme des intentions.
 
 ### `crates/game_client`
-Binaire Bevy.
+Binaire Bevy. Joue uniquement en réseau (`cargo run -p game_client --features dev`, après `cargo run -p game_server`) :
+- `net` : connexion (`connection` : `spawn_client(auth, transport)`, UDP aujourd'hui, transport en mémoire pour un serveur intégré plus tard ; `Authentication::Manual` avec la clé de dev seulement sous la feature `dev`), chunks reçus (`world_sync` : `WorldToClient` → vérifié et décodé → `VoxelWorld` → `MeshQueue`), joueurs répliqués (`players` : capsule, joueur local sur `Add<Predicted>`).
+- `player` : input échantillonné dans `MoveActionState` (set `WriteMoveInput`), caméra, visée, édition (locale seulement jusqu'à N6).
+- `terrain` : meshing async et entités de mesh des chunks ; `debug` : overlay F3 (dont l'état de connexion et le RTT).
 - `ClientPlugin` *(prévu)* : input, prédiction et interpolation (via `game_net`), meshing async des chunks (seulement quand les 26 voisins sont là, résultats périmés jetés, ADR 0014), `ToonMaterial` *(prévu)* (`ExtendedMaterial<StandardMaterial, ToonExt>`), contours, UI.
 
 ### `crates/xtask`

@@ -12,7 +12,9 @@ workspace = true
 
 [features]
 default = []
-# Fast incremental builds in dev (never ship with it):
+# Local development, never shipped: fast incremental builds (Bevy dynamic linking) and network
+# play with the public dev netcode key (`game_net::DEV_PRIVATE_KEY`, `Authentication::Manual`).
+# Without it, the client refuses to connect: real connect tokens do not exist yet.
 dev = ["bevy/dynamic_linking"]
 
 [dependencies]
@@ -24,5 +26,19 @@ game_content.workspace = true
 anyhow.workspace = true
 thiserror.workspace = true
 bevy = { workspace = true, default-features = true }
+# Client-side wiring only (UDP transport, netcode client, connection and prediction markers);
+# the protocol itself lives in game_net. Feature names from lightyear 0.31.0's Cargo.toml.
+lightyear = { workspace = true, features = [
+    "std",
+    "client",
+    "netcode",
+    "udp",
+    "replication",
+    "prediction",
+] }
 # bevy_mod_outline.workspace = true
 # bevy_vox_scene.workspace = true
+
+[dev-dependencies]
+# In-memory transport for the client + test server in one process (manual time).
+lightyear = { workspace = true, features = ["crossbeam", "server"] }

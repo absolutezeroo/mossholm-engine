@@ -1,49 +1,47 @@
-//! Local player: keyboard + camera yaw sampled into `MoveInput` before the fixed loop,
-//! simulated by `game_sim` at 30 Hz, drawn interpolated between ticks; block editing.
+//! Local player: keyboard + camera yaw sampled into the networked input at each tick, which
+//! game_net hands to `game_sim` (prediction) and sends to the server; drawn interpolated
+//! between ticks; block editing.
 //!
-//! System order follows Bevy's `physics_in_fixed_timestep` example: input before the fixed
-//! main loop, interpolation and camera after it.
+//! The local player entity comes from the server (`net::players` attaches [`LocalPlayer`]).
+//! System order follows Bevy's `physics_in_fixed_timestep` example: camera yaw before the
+//! fixed main loop, interpolation and camera after it.
 
 use bevy::{
     prelude::*,
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
+use game_net::{LocalInputMarker, MoveAction, MoveActionState, WriteMoveInput};
 use game_protocol::MoveInput;
 use game_sim::{
-    Blocks, Edit, EditCooldown, PlayerInput, PrevSimPos, SimPos, Tick, VoxelWorld, player_aabb,
-    player_bundle, try_edit,
+    Blocks, Edit, EditCooldown, PrevSimPos, SimPos, Tick, VoxelWorld, player_aabb, try_edit,
 };
-use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
+use game_voxel::{BlockFlags, BlockId, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
+use lightyear::prelude::is_in_rollback;
 
 use crate::player::aim::TargetedBlock;
-use crate::player::camera::{self, CameraTarget, OrbitCamera};
-use crate::terrain::chunks::{self, ChunkMeshes};
+use crate::player::camera::{self, OrbitCamera};
+use crate::terrain::chunks::ChunkMeshes;
 
 /// The locally controlled player.
 #[derive(Component)]
 pub struct LocalPlayer;
 
-/// A jump pressed between two ticks, kept until a tick has read it. Without it, a tap
-/// shorter than a tick (33 ms) could be missed.
+/// A jump pressed in a frame, kept until a tick has read it. Without it, a tap shorter than
+/// a tick (33 ms) could fall in a frame that runs no tick and be missed.
 #[derive(Resource, Default, Debug, PartialEq)]
 pub struct JumpLatch {
-    pressed_at: Option<Tick>,
+    pending: bool,
 }
 
 impl JumpLatch {
-    pub fn press(&mut self, now: Tick) {
-        self.pressed_at = Some(now);
+    pub fn press(&mut self) {
+        self.pending = true;
     }
 
-    pub fn is_pending(&self) -> bool {
-        self.pressed_at.is_some()
-    }
-
-    /// Called after the fixed loop: clears the latch once a tick has run since the press.
-    pub fn after_fixed_loop(&mut self, now: Tick) {
-        if self.pressed_at.is_some_and(|at| at != now) {
-            self.pressed_at = None;
-        }
+    /// Called by each tick's input sampling: whether a press is waiting, which this tick
+    /// consumes.
+    pub fn take(&mut self) -> bool {
+        std::mem::take(&mut self.pending)
     }
 }
 
@@ -60,86 +58,65 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<JumpLatch>()
         .init_resource::<LocalEditCooldown>()
         .init_resource::<SelectedBlock>()
-        .add_systems(Startup, spawn_player)
         .add_systems(
             RunFixedMainLoop,
             (
                 // Before `grab_cursor`, so the click that grabs the cursor edits nothing.
                 (select_block, edit_blocks).before(camera::grab_cursor),
-                sample_input.after(camera::mouse_look),
+                latch_jump,
             )
                 .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
         )
+        // Each tick, after this frame's camera yaw (`mouse_look`, before the fixed loop). Not
+        // during a rollback: lightyear replays the recorded input there, and sampling would
+        // consume the jump latch for a tick that is not sent.
+        .add_systems(
+            FixedPreUpdate,
+            write_move_input
+                .in_set(WriteMoveInput)
+                .run_if(not(is_in_rollback)),
+        )
         .add_systems(
             RunFixedMainLoop,
-            (clear_jump_latch, interpolate_player)
+            interpolate_player
                 .before(camera::follow_target)
                 .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
         );
 }
 
-fn spawn_player(
-    mut commands: Commands<'_, '_>,
-    mut meshes: ResMut<'_, Assets<Mesh>>,
-    mut materials: ResMut<'_, Assets<StandardMaterial>>,
-    world: Res<'_, VoxelWorld>,
-    blocks: Res<'_, Blocks>,
-) {
-    let ground = (-64..64)
-        .rev()
-        .find(|&y| chunks::is_solid(&world, &blocks, BlockPos::new(0, y, 0)) == Some(true))
-        .unwrap_or(0);
-    // Middle of the column, feet on top of the ground block.
-    let top = SubBlockPos::from_block(BlockPos::new(0, ground + 1, 0));
-    let feet = SubBlockPos::new(SUB_BLOCK_UNITS / 2, top.y, SUB_BLOCK_UNITS / 2);
-    commands.spawn((
-        LocalPlayer,
-        CameraTarget,
-        player_bundle(feet),
-        Transform::from_translation(to_vec3(feet)),
-        Visibility::default(),
-        children![(
-            // 0.6 wide, 1.8 tall: the player AABB of ADR 0008.
-            Mesh3d(meshes.add(Capsule3d::new(0.3, 1.2))),
-            MeshMaterial3d(materials.add(Color::srgb(0.95, 0.45, 0.3))),
-            Transform::from_xyz(0.0, 0.9, 0.0),
-        )],
-    ));
+fn latch_jump(keys: Res<'_, ButtonInput<KeyCode>>, mut latch: ResMut<'_, JumpLatch>) {
+    if keys.just_pressed(KeyCode::Space) {
+        latch.press();
+    }
 }
 
+/// This tick's input into the local player's networked input state: game_net copies it into
+/// `PlayerInput` for prediction, lightyear sends it to the server. A held jump is sent held
+/// at every tick; a tap at the first tick after it.
+///
 /// Keys are physical positions: W/A/S/D is Z/Q/S/D on an AZERTY keyboard.
-fn sample_input(
+fn write_move_input(
     keys: Res<'_, ButtonInput<KeyCode>>,
-    tick: Res<'_, Tick>,
     cameras: Query<'_, '_, &OrbitCamera>,
     mut latch: ResMut<'_, JumpLatch>,
-    mut players: Query<'_, '_, &mut PlayerInput, With<LocalPlayer>>,
+    mut players: Query<'_, '_, &mut MoveActionState, With<LocalInputMarker>>,
 ) {
-    let (Ok(orbit), Ok(mut input)) = (cameras.single(), players.single_mut()) else {
+    let (Ok(orbit), Ok(mut action)) = (cameras.single(), players.single_mut()) else {
         return;
     };
-    if keys.just_pressed(KeyCode::Space) {
-        latch.press(*tick);
-    }
+    let jump = latch.take() || keys.pressed(KeyCode::Space);
     let bit = |held: bool, button: u8| if held { button } else { 0 };
     let buttons = bit(keys.pressed(KeyCode::KeyW), MoveInput::FORWARD)
         | bit(keys.pressed(KeyCode::KeyS), MoveInput::BACK)
         | bit(keys.pressed(KeyCode::KeyA), MoveInput::LEFT)
         | bit(keys.pressed(KeyCode::KeyD), MoveInput::RIGHT)
-        | bit(
-            keys.pressed(KeyCode::Space) || latch.is_pending(),
-            MoveInput::JUMP,
-        )
+        | bit(jump, MoveInput::JUMP)
         | bit(keys.pressed(KeyCode::ShiftLeft), MoveInput::SPRINT)
         | bit(keys.pressed(KeyCode::ControlLeft), MoveInput::SNEAK);
-    input.0 = MoveInput {
+    action.0 = MoveAction(MoveInput {
         yaw: orbit.move_yaw(),
         buttons,
-    };
-}
-
-fn clear_jump_latch(tick: Res<'_, Tick>, mut latch: ResMut<'_, JumpLatch>) {
-    latch.after_fixed_loop(*tick);
+    });
 }
 
 /// Draws the player between its last two simulated positions, so motion is smooth at any
@@ -193,7 +170,9 @@ pub fn placeable_blocks(registry: &BlockRegistry) -> impl Iterator<Item = BlockI
 /// Left click breaks the targeted block, right click places the selected block against the
 /// targeted face. The rules (support, free cell, players, cooldown) are `game_sim::try_edit`,
 /// the same function the server will run; reach was already checked by the aiming.
-// ponytail: edits apply locally only; the network step sends them as intents to the server.
+// ponytail: edits apply to the client's world only until step N6 (edit intents validated by
+// the server): the server never sees them, so a chunk it sends again erases them, and walking
+// into a locally placed block mispredicts (the server corrects the player through it).
 #[expect(
     clippy::too_many_arguments,
     reason = "a Bevy system: each parameter is a resource it reads"
@@ -248,25 +227,52 @@ mod tests {
     use super::*;
 
     #[test]
-    fn short_tap_survives_until_a_tick_reads_it() {
+    fn a_tap_is_read_by_exactly_one_tick() {
         let mut latch = JumpLatch::default();
-        latch.press(Tick(5));
-        // Frame without a tick: still pending.
-        latch.after_fixed_loop(Tick(5));
-        assert!(latch.is_pending());
-        // A tick ran: consumed.
-        latch.after_fixed_loop(Tick(6));
-        assert!(!latch.is_pending());
+        latch.press();
+        // Frames without a tick read nothing: the press waits.
+        assert!(latch.take(), "the next tick jumps");
+        assert!(!latch.take(), "the tick after does not");
     }
 
+    /// During a rollback lightyear replays recorded inputs: sampling there would consume a
+    /// tap for a replayed tick that is never sent.
     #[test]
-    fn latch_survives_tick_wrap_around() {
-        let mut latch = JumpLatch::default();
-        latch.press(Tick(u32::MAX));
-        latch.after_fixed_loop(Tick(u32::MAX));
-        assert!(latch.is_pending());
-        latch.after_fixed_loop(Tick(0));
-        assert!(!latch.is_pending());
+    fn rollback_ticks_neither_sample_nor_consume_the_jump() {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<TargetedBlock>()
+            .add_plugins(plugin);
+        app.world_mut().spawn(OrbitCamera::default());
+        let player = app
+            .world_mut()
+            .spawn((MoveActionState::default(), LocalInputMarker::default()))
+            .id();
+        let jump = |app: &App| {
+            app.world()
+                .get::<MoveActionState>(player)
+                .unwrap()
+                .0
+                .0
+                .buttons
+                & MoveInput::JUMP
+        };
+        app.world_mut().resource_mut::<JumpLatch>().press();
+
+        app.insert_resource(lightyear::prelude::Rollback::FromState);
+        app.world_mut().run_schedule(FixedPreUpdate);
+        assert_eq!(jump(&app), 0, "not sampled during a rollback");
+        assert!(
+            app.world_mut().resource_mut::<JumpLatch>().take(),
+            "tap kept"
+        );
+
+        app.world_mut().resource_mut::<JumpLatch>().press();
+        app.world_mut()
+            .remove_resource::<lightyear::prelude::Rollback>();
+        app.world_mut().run_schedule(FixedPreUpdate);
+        assert_eq!(jump(&app), MoveInput::JUMP);
     }
 
     #[test]
