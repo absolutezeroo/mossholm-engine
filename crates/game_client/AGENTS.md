@@ -12,3 +12,4 @@ Le client affiche et prédit. Il ne décide de rien : tout ce qu'il calcule peut
 - Lancer en dev avec `cargo run -p game_client --features dev` (dynamic linking Bevy, jamais en release).
 - Tout changement visuel est accompagné, dans la PR, d'une capture avant/après.
 - Les API Bevy changent à chaque version mineure. Vérifie les noms dans la doc de Bevy 0.20 ou les exemples du dépôt à la bonne version, pas de mémoire.
+- **Contenu** : aucun bloc, couleur ou propriété codé en dur. Le client charge le pack `core` (`src/content.rs`, dossier `content/`, surchargeable par `VOXEL_CONTENT_DIR`) en attendant de recevoir l'instantané du registre du serveur (ADR 0012). Les couleurs viennent de `BlockRegistry::color`, la barre de blocs liste les blocs `PLACEABLE` dans l'ordre du registre (touches 1 à 9).

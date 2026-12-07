@@ -14,7 +14,7 @@ use bevy::{
 };
 use game_voxel::{BlockPos, raycast};
 
-use game_sim::VoxelWorld;
+use game_sim::{Blocks, VoxelWorld};
 
 use crate::terrain::chunks;
 
@@ -136,6 +136,7 @@ pub(crate) fn mouse_look(
 pub fn follow_target(
     time: Res<'_, Time>,
     world: Res<'_, VoxelWorld>,
+    blocks: Res<'_, Blocks>,
     mut cameras: Query<'_, '_, (&mut OrbitCamera, &mut Transform)>,
     mut targets: Query<
         '_,
@@ -158,7 +159,7 @@ pub fn follow_target(
         rotation * Vec3::X,
         rotation * Vec3::Y,
         orbit.zoom,
-        |p| chunks::is_solid(&world, p),
+        |p| chunks::is_solid(&world, &blocks, p),
     );
     // Smooth towards the zoom, but never stay behind a wall: pull in instantly.
     let t = 1.0 - (-DISTANCE_LAMBDA * time.delta_secs()).exp();

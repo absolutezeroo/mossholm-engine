@@ -13,12 +13,11 @@ use game_sim::{
     Blocks, Edit, EditCooldown, PlayerInput, PrevSimPos, SimPos, Tick, VoxelWorld, player_aabb,
     player_bundle, try_edit,
 };
-use game_voxel::{BlockId, BlockPos, SUB_BLOCK_UNITS, SubBlockPos};
+use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::{self, CameraTarget, OrbitCamera};
 use crate::terrain::chunks::{self, ChunkEntities, ChunkMaterial};
-use crate::terrain::demo_world::{DIRT, GRASS, SAND, STONE};
 
 /// The locally controlled player.
 #[derive(Component)]
@@ -49,8 +48,10 @@ impl JumpLatch {
 }
 
 /// Block placed by right click, chosen with keys 1 to 4.
-#[derive(Resource)]
-pub struct SelectedBlock(pub BlockId);
+/// Slot of the block placed by right click, among the placeable blocks of the loaded content
+/// in registry order; keys 1 to 9 pick it.
+#[derive(Resource, Default)]
+pub struct SelectedBlock(pub usize);
 
 #[derive(Resource, Default)]
 struct LocalEditCooldown(EditCooldown);
@@ -58,7 +59,7 @@ struct LocalEditCooldown(EditCooldown);
 pub fn plugin(app: &mut App) {
     app.init_resource::<JumpLatch>()
         .init_resource::<LocalEditCooldown>()
-        .insert_resource(SelectedBlock(STONE))
+        .init_resource::<SelectedBlock>()
         .add_systems(Startup, spawn_player)
         .add_systems(
             RunFixedMainLoop,
@@ -82,10 +83,11 @@ fn spawn_player(
     mut meshes: ResMut<'_, Assets<Mesh>>,
     mut materials: ResMut<'_, Assets<StandardMaterial>>,
     world: Res<'_, VoxelWorld>,
+    blocks: Res<'_, Blocks>,
 ) {
     let ground = (-64..64)
         .rev()
-        .find(|&y| chunks::is_solid(&world, BlockPos::new(0, y, 0)) == Some(true))
+        .find(|&y| chunks::is_solid(&world, &blocks, BlockPos::new(0, y, 0)) == Some(true))
         .unwrap_or(0);
     // Middle of the column, feet on top of the ground block.
     let top = SubBlockPos::from_block(BlockPos::new(0, ground + 1, 0));
@@ -157,16 +159,35 @@ pub fn to_vec3(pos: SubBlockPos) -> Vec3 {
     Vec3::new(pos.x as f32, pos.y as f32, pos.z as f32) / SUB_BLOCK_UNITS as f32
 }
 
-fn select_block(keys: Res<'_, ButtonInput<KeyCode>>, mut selected: ResMut<'_, SelectedBlock>) {
-    let choices = [
-        (KeyCode::Digit1, STONE),
-        (KeyCode::Digit2, DIRT),
-        (KeyCode::Digit3, GRASS),
-        (KeyCode::Digit4, SAND),
+fn select_block(
+    keys: Res<'_, ButtonInput<KeyCode>>,
+    blocks: Res<'_, Blocks>,
+    mut selected: ResMut<'_, SelectedBlock>,
+) {
+    const SLOTS: [KeyCode; 9] = [
+        KeyCode::Digit1,
+        KeyCode::Digit2,
+        KeyCode::Digit3,
+        KeyCode::Digit4,
+        KeyCode::Digit5,
+        KeyCode::Digit6,
+        KeyCode::Digit7,
+        KeyCode::Digit8,
+        KeyCode::Digit9,
     ];
-    if let Some(&(_, block)) = choices.iter().find(|(key, _)| keys.just_pressed(*key)) {
-        selected.0 = block;
+    if let Some(slot) = SLOTS.iter().position(|&key| keys.just_pressed(key)) {
+        selected.0 = slot;
+        if let Some(block) = placeable_blocks(&blocks).nth(slot) {
+            info!("Selected block: {}", blocks.name(block).unwrap_or("?"));
+        }
     }
+}
+
+/// Blocks the player may place, in registry order: the hotbar until there is an inventory.
+pub fn placeable_blocks(registry: &BlockRegistry) -> impl Iterator<Item = BlockId> + '_ {
+    (0..registry.len())
+        .filter_map(|i| u16::try_from(i).ok().map(BlockId))
+        .filter(|&id| registry.is(id, BlockFlags::PLACEABLE))
 }
 
 /// Left click breaks the targeted block, right click places the selected block against the
@@ -203,10 +224,13 @@ fn edit_blocks(
     } else if mouse.just_pressed(MouseButton::Right) {
         // No face when the ray starts inside a block: nothing to place against.
         let Some(face) = hit.face else { return };
+        let Some(block) = placeable_blocks(&blocks).nth(selected.0) else {
+            return;
+        };
         Edit::Place {
             against: hit.block,
             face,
-            block: selected.0,
+            block,
         }
     } else {
         return;

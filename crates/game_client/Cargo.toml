@@ -20,6 +20,9 @@ game_protocol.workspace = true
 game_voxel.workspace = true
 game_sim.workspace = true
 game_net.workspace = true
+game_content.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
 bevy = { workspace = true, default-features = true }
 # bevy_mod_outline.workspace = true
 # bevy_vox_scene.workspace = true

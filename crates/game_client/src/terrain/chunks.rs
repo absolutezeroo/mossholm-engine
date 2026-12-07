@@ -8,10 +8,9 @@ use bevy::{
 };
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkMesh, ChunkPos, PaddedChunk, mesh_naive,
+    BlockFlags, BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkMesh, ChunkPos, PaddedChunk,
+    mesh_naive,
 };
-
-use crate::terrain::demo_world::{DIRT, GRASS, SAND, STONE};
 
 /// Mesh entity of each chunk that has visible faces.
 #[derive(Resource, Default)]
@@ -76,14 +75,14 @@ pub fn remesh(
     match (entities.0.get(&pos), mesh.is_empty()) {
         (Some((_, handle)), false) => {
             // An `Index` id from `Assets::add` is always accepted.
-            let _ = meshes.insert(handle.id(), to_bevy_mesh(mesh));
+            let _ = meshes.insert(handle.id(), to_bevy_mesh(mesh, registry));
         }
         (Some(&(entity, _)), true) => {
             commands.entity(entity).despawn();
             entities.0.remove(&pos);
         }
         (None, false) => {
-            let handle = meshes.add(to_bevy_mesh(mesh));
+            let handle = meshes.add(to_bevy_mesh(mesh, registry));
             let origin = Vec3::new(pos.x as f32, pos.y as f32, pos.z as f32) * CHUNK_SIZE as f32;
             let entity = commands
                 .spawn((
@@ -103,13 +102,21 @@ pub fn block_or_air(world: &VoxelWorld, pos: BlockPos) -> BlockId {
     world.block(pos).unwrap_or(BlockId::AIR)
 }
 
-/// Solidity for raycasts: `None` (unknown) in an unloaded chunk, so rays stop there.
-// ponytail: every non-air block is solid until the block registry carries the property.
-pub fn is_solid(world: &VoxelWorld, pos: BlockPos) -> Option<bool> {
+/// Whether `pos` stops movement and the camera: `None` (unknown) in an unloaded chunk, so
+/// rays stop there.
+pub fn is_solid(world: &VoxelWorld, registry: &BlockRegistry, pos: BlockPos) -> Option<bool> {
+    world
+        .block(pos)
+        .map(|block| registry.is(block, BlockFlags::SOLID))
+}
+
+/// Whether the crosshair can select `pos`: any block but air (a flower is targetable even if
+/// it is not solid). `None` in an unloaded chunk.
+pub fn is_targetable(world: &VoxelWorld, pos: BlockPos) -> Option<bool> {
     world.block(pos).map(|block| block != BlockId::AIR)
 }
 
-fn to_bevy_mesh(mesh: ChunkMesh) -> Mesh {
+fn to_bevy_mesh(mesh: ChunkMesh, registry: &BlockRegistry) -> Mesh {
     let colors: Vec<[f32; 4]> = mesh
         .blocks
         .iter()
@@ -117,7 +124,7 @@ fn to_bevy_mesh(mesh: ChunkMesh) -> Mesh {
         .map(|(&block, &ao)| {
             // Soft AO curve for the cartoon look (see the toon-rendering skill).
             let light = 0.55 + 0.45 * f32::from(ao) / 3.0;
-            let [r, g, b, _] = block_color(block).to_linear().to_f32_array();
+            let [r, g, b, _] = block_color(registry, block).to_linear().to_f32_array();
             [r * light, g * light, b * light, 1.0]
         })
         .collect();
@@ -131,13 +138,12 @@ fn to_bevy_mesh(mesh: ChunkMesh) -> Mesh {
     .with_inserted_indices(Indices::U32(mesh.indices))
 }
 
-// ponytail: hard-coded colours until the block registry carries them.
-fn block_color(block: BlockId) -> Color {
-    match block {
-        GRASS => Color::srgb(0.45, 0.78, 0.33),
-        DIRT => Color::srgb(0.58, 0.42, 0.27),
-        STONE => Color::srgb(0.55, 0.57, 0.62),
-        SAND => Color::srgb(0.93, 0.85, 0.6),
-        _ => Color::srgb(1.0, 0.0, 1.0),
-    }
+/// Colour from the block's content definition; magenta for an id without definition
+/// (removed pack), so missing content is obvious.
+fn block_color(registry: &BlockRegistry, block: BlockId) -> Color {
+    registry
+        .color(block)
+        .map_or(Color::srgb(1.0, 0.0, 1.0), |[r, g, b]| {
+            Color::srgb_u8(r, g, b)
+        })
 }

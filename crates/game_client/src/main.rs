@@ -1,12 +1,12 @@
 //! Bevy game client: cartoon voxel rendering, input, local player prediction,
 //! interpolation of remote entities. The client never decides the world state.
 
+mod content;
 mod player;
 mod terrain;
 
 use bevy::prelude::*;
 use game_sim::{Blocks, SimPlugin};
-use game_voxel::RegistryError;
 
 use player::camera::OrbitCamera;
 
@@ -15,12 +15,14 @@ use game_net as _;
 
 const SKY: Color = Color::srgb(0.55, 0.78, 0.95);
 
-fn main() -> Result<(), RegistryError> {
+fn main() -> anyhow::Result<()> {
+    let registry = content::load_core_registry()?;
+    let world = terrain::demo_world::generate(4, &registry)?;
     App::new()
         .add_plugins((DefaultPlugins, SimPlugin))
-        .insert_resource(Blocks(terrain::demo_world::registry()?))
+        .insert_resource(Blocks(registry))
         // After SimPlugin, which inits an empty world.
-        .insert_resource(terrain::demo_world::generate(4))
+        .insert_resource(world)
         .add_plugins((terrain::chunks::plugin, player::plugin))
         .insert_resource(ClearColor(SKY))
         .insert_resource(GlobalAmbientLight {

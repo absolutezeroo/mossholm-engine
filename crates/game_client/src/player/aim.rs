@@ -42,7 +42,7 @@ fn update_target(
         camera.translation,
         *camera.forward(),
         target.translation + Vec3::Y * EYE_HEIGHT,
-        |p| chunks::is_solid(&world, p),
+        |p| chunks::is_targetable(&world, p),
     );
 }
 

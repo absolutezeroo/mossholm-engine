@@ -4,40 +4,35 @@
 //! the world it plays in (the server is authoritative).
 
 use game_sim::VoxelWorld;
-use game_voxel::{
-    AIR_NAME, BlockDef, BlockFlags, BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos,
-    ChunkStorage, LocalPos, RegistryError,
-};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, ChunkStorage, LocalPos};
 
-pub const GRASS: BlockId = BlockId(1);
-pub const DIRT: BlockId = BlockId(2);
-pub const STONE: BlockId = BlockId(3);
-pub const SAND: BlockId = BlockId(4);
+/// Blocks the demo terrain is made of, resolved by name from the loaded content.
+struct DemoBlocks {
+    grass: BlockId,
+    dirt: BlockId,
+    stone: BlockId,
+    sand: BlockId,
+}
 
-/// Registry matching the ids above, in id order.
-// ponytail: hard-coded demo content until the client receives the registry from the server
-// (later content steps).
-pub fn registry() -> Result<BlockRegistry, RegistryError> {
-    let block = BlockFlags::SOLID
-        .union(BlockFlags::OPAQUE)
-        .union(BlockFlags::BREAKABLE)
-        .union(BlockFlags::PLACEABLE);
-    let def = |name: &str, flags: BlockFlags| BlockDef {
-        name: name.to_owned(),
-        flags,
-        color: [0, 0, 0],
-    };
-    BlockRegistry::new(vec![
-        def(AIR_NAME, BlockFlags::default()),
-        def("core:grass", block),
-        def("core:dirt", block),
-        def("core:stone", block),
-        def("core:sand", block),
-    ])
+#[derive(Debug, thiserror::Error)]
+#[error("the demo terrain needs block `{0}`, which no loaded pack defines")]
+pub struct MissingBlock(&'static str);
+
+impl DemoBlocks {
+    fn resolve(registry: &BlockRegistry) -> Result<Self, MissingBlock> {
+        let id = |name: &'static str| registry.id_of(name).ok_or(MissingBlock(name));
+        Ok(Self {
+            grass: id("core:grass")?,
+            dirt: id("core:dirt")?,
+            stone: id("core:stone")?,
+            sand: id("core:sand")?,
+        })
+    }
 }
 
 /// Chunks with x and z in `-radius..radius`, y in `-2..2`.
-pub fn generate(radius: i32) -> VoxelWorld {
+pub fn generate(radius: i32, registry: &BlockRegistry) -> Result<VoxelWorld, MissingBlock> {
+    let blocks = DemoBlocks::resolve(registry)?;
     let mut world = VoxelWorld::default();
     for cx in -radius..radius {
         for cz in -radius..radius {
@@ -45,7 +40,7 @@ pub fn generate(radius: i32) -> VoxelWorld {
                 let pos = ChunkPos::new(cx, cy, cz);
                 let mut storage = ChunkStorage::default();
                 for local in LocalPos::all() {
-                    let block = terrain(pos.block(local));
+                    let block = terrain(pos.block(local), &blocks);
                     if block != BlockId::AIR {
                         storage.set(local, block);
                     }
@@ -55,11 +50,11 @@ pub fn generate(radius: i32) -> VoxelWorld {
             }
         }
     }
-    world
+    Ok(world)
 }
 
 /// Rolling hills from a few sines: deterministic and dependency-free.
-fn terrain(pos: BlockPos) -> BlockId {
+fn terrain(pos: BlockPos, blocks: &DemoBlocks) -> BlockId {
     let (x, z) = (pos.x as f32, pos.z as f32);
     let height = (9.0 * (x / 29.0).sin()
         + 7.0 * (z / 23.0).cos()
@@ -67,10 +62,10 @@ fn terrain(pos: BlockPos) -> BlockId {
         + 2.0 * ((x - 2.0 * z) / 7.0).cos()) as i32;
     match pos.y {
         y if y > height => BlockId::AIR,
-        y if y == height && height < -8 => SAND,
-        y if y == height => GRASS,
-        y if y > height - 4 => DIRT,
-        _ => STONE,
+        y if y == height && height < -8 => blocks.sand,
+        y if y == height => blocks.grass,
+        y if y > height - 4 => blocks.dirt,
+        _ => blocks.stone,
     }
 }
 
