@@ -93,6 +93,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 ## Pièges fréquents
 
 - Variante insérée au milieu, champ réordonné : aucun test de compilation ne le voit. Seul le golden le détecte.
+- Composant répliqué ou prédit par lightyear (`SimPos`, `SimVel`, `MoveState`…) ou ordre d'enregistrement dans `game_net/src/protocol.rs` : ce sont aussi des formats sur le fil, couverts par les goldens de `crates/game_net/tests/wire_format.rs`. Un champ ajouté ou un enregistrement déplacé change ces snapshots et exige l'incrément de `PROTOCOL_VERSION` (vérifié par `cargo xtask protocol-check`).
 - `Vec<T>`/`String` non bornés : un client envoie 100 Mo et le serveur alloue. Toujours borner **au décodage**.
 - `usize`/`isize` : taille dépendante de la plateforme, à proscrire.
 - Positions `f32` envoyées telles quelles : bande passante et triche (NaN, téléportation). Quantifier et valider.
