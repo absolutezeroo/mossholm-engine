@@ -3,27 +3,46 @@
 use std::sync::LazyLock;
 
 use divan::{Bencher, black_box};
-use game_voxel::ChunkPos;
+use game_voxel::{BlockRegistry, ChunkPos};
 use game_worldgen::WorldGenerator;
 
 #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
-static GENERATOR: LazyLock<WorldGenerator> = LazyLock::new(|| {
-    let registry = game_content::load_core_pack(
+static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(|| {
+    game_content::load_core_pack(
         include_str!("../../../content/core/pack.ron"),
         include_str!("../../../content/core/blocks.ron"),
     )
-    .expect("the core pack loads");
-    WorldGenerator::new(42, &registry).expect("the core pack has the worldgen blocks")
+    .expect("the core pack loads")
 });
+
+#[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
+fn new_generator() -> WorldGenerator {
+    WorldGenerator::new(42, &REGISTRY).expect("the core pack has the worldgen blocks")
+}
+
+/// Shared generator: its column cache is warm after the first iteration.
+static GENERATOR: LazyLock<WorldGenerator> = LazyLock::new(new_generator);
 
 fn main() {
     divan::main();
 }
 
-/// Mixed chunks crossing the surface (heightmap, layers, `set` per voxel, `compact`).
+/// Mixed chunks crossing the surface, column data cached (layers, `set` per voxel, `compact`).
 #[divan::bench(args = [ChunkPos::new(0, 0, 0), ChunkPos::new(-4, 0, 0)])]
 fn surface(bencher: Bencher<'_, '_>, pos: ChunkPos) {
     bencher.bench(|| GENERATOR.generate_chunk(black_box(pos)));
+}
+
+/// Same, on a fresh generator: includes the column data (climate, splines, biomes) that the
+/// 32 vertical chunks of a column share. The generator is dropped outside the timing.
+#[divan::bench(args = [ChunkPos::new(0, 0, 0), ChunkPos::new(-4, 0, 0)])]
+fn surface_cold(bencher: Bencher<'_, '_>, pos: ChunkPos) {
+    bencher
+        .with_inputs(new_generator)
+        .bench_local_values(|generator| {
+            let chunk = generator.generate_chunk(black_box(pos));
+            (generator, chunk)
+        });
 }
 
 /// Uniform chunks: global early exit (high air, deep stone) and per-column early exit.

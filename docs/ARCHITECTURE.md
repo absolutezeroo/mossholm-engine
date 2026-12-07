@@ -70,7 +70,7 @@ Logique pure du contenu, sans Bevy ni I/O ; dépend de `game_voxel` seulement.
 ### `crates/game_worldgen` *(prévu, ADR 0015)*
 Génération du monde, pure et seedée, sans Bevy ni I/O ; dépend de `game_voxel` et de `game_content`. Seul `game_server` l'utilise : le client ne régénère jamais rien.
 - `generate_chunk(&WorldGen, ChunkPos) -> ChunkStorage` *(prévus)* : même seed + même contenu = mêmes octets, quel que soit l'ordre de génération.
-- Climat 2D par colonne → splines → densité 3D en bande de surface (treillis 4×8×4), `ColumnData` *(prévu)* partagée par `Arc`, sortie anticipée `Uniform`, features tirées par cellules hashées (splitmix64, sels par nom).
+- Climat 2D par colonne → splines → densité 3D en bande de surface (treillis 4×8×4), `ColumnData` partagée par `Arc` (cache borné), sortie anticipée `Uniform`, features tirées par cellules hashées (splitmix64, sels par nom).
 - Bruit : `fastnoise-lite` derrière une façade interne. Réglages et biomes dans `worldgen.ron` du pack `core`.
 - Goldens des hashes de chunks (insta) sous Linux et Windows.
 

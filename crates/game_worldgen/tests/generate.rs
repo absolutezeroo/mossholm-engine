@@ -1,5 +1,5 @@
 //! Generation tests through the public API: golden hashes, determinism, continuity,
-//! order independence, early exits.
+//! order independence, early exits, biomes.
 
 use std::collections::BTreeMap;
 
@@ -7,11 +7,14 @@ use game_voxel::{
     BlockDef, BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, LocalPos,
     WORLD_MAX_Y, WORLD_MIN_Y,
 };
-use game_worldgen::{MissingBlock, WorldGenerator};
+use game_worldgen::{Biome, MissingBlock, WorldGenerator};
 
 const SEED: u64 = 42;
-/// Largest height difference between neighbouring columns at this noise frequency.
-const MAX_STEP: i32 = 3;
+/// Largest height difference between neighbouring columns anywhere (mountains: 6 measured
+/// over about a million columns with seed 42).
+const MAX_STEP: i32 = 8;
+/// Same in plains and across biome borders: no cliff (3 measured).
+const GENTLE_STEP: i32 = 4;
 
 /// Fixed ids, independent of the `core` pack's order, so goldens only move when generation
 /// does: air 0, stone 1, dirt 2, grass 3, sand 4, bedrock 5.
@@ -60,22 +63,27 @@ fn chunk_hash(chunk: &ChunkStorage) -> u64 {
 /// review of the diff. A mismatch on one OS only means float drift (fastnoise-lite).
 /// `(chunk, FNV-1a 64 of encode())`.
 const GOLDEN: &[((i32, i32, i32), u64)] = &[
-    // Surface chunks around the origin, sharing borders along x, y and z.
-    ((0, 0, 0), 0x1CE891A7B0ECF256),
-    ((1, 0, 0), 0xACE9B7846CE9441A),
-    ((0, 0, 1), 0x3344644762332B62),
-    ((0, 1, 0), 0x7E61A19E67C64BB0),
+    // Surface chunks around the origin (plains and desert), sharing borders along x and z.
+    ((0, 0, 0), 0x948224B226F24E17),
+    ((1, 0, 0), 0x4334DBE83154B090),
+    ((0, 0, 1), 0x699ED2450268A474),
+    // Mountains crossing a vertical chunk border (surface from 25 to 69).
+    ((3, 1, -9), 0xC96843285D07708C),
+    ((3, 2, -9), 0x392E8373D1BF4DA3),
+    // Desert, and a plains/mountains border.
+    ((2, 0, -2), 0xA63E48CF366E7471),
+    ((-4, 0, 1), 0x5C4F30248018A7CE),
     // Below every surface of its columns: uniform stone from the per-column early exit.
     ((0, -1, 0), 0xAD2E3077479B3A8D),
-    // Negative coordinates, sand (surface at or below sea level).
-    ((-1, 0, -1), 0x963792604F8E167F),
-    ((-1, 0, 0), 0x3642316DDF9E31DE),
-    ((-4, 0, 0), 0x3C2A56D208238454),
-    ((-8, -1, 0), 0x7A625AAE9E56E05F),
-    ((-7, 0, 5), 0xF80FB2FAC127005A),
+    // Negative coordinates, sand (surface at or below sea level), a sea floor.
+    ((-1, 0, -1), 0xA638AD1A2437EA30),
+    ((-1, 0, 0), 0xBAB92D7A4E716E65),
+    ((-4, 0, 0), 0x0441613D84906861),
+    ((-2, -1, 4), 0x0E4D9D8DA09B805B),
+    ((-7, 0, 5), 0xD08F6F6392FE003A),
     // Near the world's horizontal edges.
-    ((-1024, 0, -1024), 0x3A810D6BB0BAC7FE),
-    ((1023, 0, 1023), 0x60F72FD56F7C9D56),
+    ((-1024, 0, -1024), 0x6F28FF40D2CBF66C),
+    ((1023, 0, 1023), 0xEEA56028DC98ABE8),
     // Deep stone, high air, bedrock floor.
     ((0, -8, 0), 0xAD2E3077479B3A8D),
     ((0, 8, 0), 0xAD2ACA7747985764),
@@ -182,10 +190,10 @@ fn surface_row(generator: &WorldGenerator, x0: i32, z: i32) -> Vec<i32> {
             .or_insert_with(|| generator.generate_chunk(chunk));
         chunk.get(local) != BlockId::AIR
     };
-    // Surface heights stay within -24..=56 (BASE_HEIGHT 16 ± AMPLITUDE 40).
+    // Surface heights stay within -120..=120 (splines' ranges).
     (x0..x0 + 64)
         .map(|x| {
-            (-64..64)
+            (-128..128)
                 .rev()
                 .find(|&y| solid(BlockPos::new(x, y, z)))
                 .unwrap()
@@ -202,6 +210,91 @@ fn surface_is_continuous_across_chunk_borders() {
         let tops = surface_row(&generator, x0, z);
         let steps: Vec<i32> = tops.windows(2).map(|w| (w[1] - w[0]).abs()).collect();
         assert!(steps.iter().all(|&s| s <= MAX_STEP), "steps {steps:?}");
+        // The column API agrees with the generated chunks.
+        let heights: Vec<i32> = (x0..x0 + 64)
+            .map(|x| generator.column(x, z).height)
+            .collect();
+        assert_eq!(tops, heights);
+    }
+}
+
+#[test]
+fn height_is_continuous_across_biome_borders_and_gentle_in_plains() {
+    let generator = generator(SEED);
+    let (mut borders, mut plains) = (0, 0);
+    // Rows through the plains, desert and mountains around the origin (see GOLDEN).
+    for z in (-320..320).step_by(8) {
+        let row: Vec<_> = (-320..320).map(|x| generator.column(x, z)).collect();
+        for w in row.windows(2) {
+            let step = (w[1].height - w[0].height).abs();
+            assert!(step <= MAX_STEP, "{w:?}");
+            let border = w[0].biome != w[1].biome;
+            let in_plains = w[0].biome == Biome::Plains && w[1].biome == Biome::Plains;
+            if border || in_plains {
+                assert!(step <= GENTLE_STEP, "{w:?}");
+            }
+            borders += usize::from(border);
+            plains += usize::from(in_plains);
+        }
+    }
+    assert!(
+        borders > 100 && plains > 1000,
+        "{borders} borders, {plains} plains"
+    );
+}
+
+#[test]
+fn biomes_choose_the_surface_blocks() {
+    let generator = generator(SEED);
+    let mut chunks = BTreeMap::new();
+    let mut seen = [0; 3];
+    // Plains, desert and mountains all occur within 160 blocks of the origin.
+    for x in (-160..160).step_by(5) {
+        for z in (-160..160).step_by(5) {
+            let column = generator.column(x, z);
+            // air 0, stone 1, dirt 2, grass 3, sand 4.
+            let expected = match column.biome {
+                _ if column.height <= 1 => BlockId(4),
+                Biome::Plains => BlockId(3),
+                Biome::Desert => BlockId(4),
+                Biome::Mountains => BlockId(1),
+            };
+            let (chunk, local) = BlockPos::new(x, column.height, z).split();
+            let chunk = chunks
+                .entry(chunk)
+                .or_insert_with(|| generator.generate_chunk(chunk));
+            assert_eq!(chunk.get(local), expected, "{column:?}");
+            seen[column.biome as usize] += 1;
+        }
+    }
+    assert!(seen.iter().all(|&n| n > 0), "every biome occurs: {seen:?}");
+}
+
+#[test]
+fn concurrent_generation_gives_the_same_chunks() {
+    let positions: Vec<ChunkPos> = (-2..2)
+        .flat_map(|x| (-1..2).flat_map(move |y| (-2..2).map(move |z| ChunkPos::new(x, y, z))))
+        .collect();
+    let alone: Vec<_> = positions
+        .iter()
+        .map(|&pos| generator(SEED).generate_chunk(pos))
+        .collect();
+    let shared = generator(SEED);
+    let results: Vec<Vec<ChunkStorage>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..4)
+            .map(|_| {
+                scope.spawn(|| {
+                    positions
+                        .iter()
+                        .map(|&p| shared.generate_chunk(p))
+                        .collect()
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    for result in results {
+        assert_eq!(result, alone);
     }
 }
 
