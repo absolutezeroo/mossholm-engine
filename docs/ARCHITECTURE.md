@@ -67,7 +67,7 @@ Logique pure du contenu, sans Bevy ni I/O ; dépend de `game_voxel` seulement.
 - Ordre de chargement des packs, attribution des ids `assign_ids` *(prévu)*, construction des `BlockDef` (substituts inconnus compris), `content_hash` *(prévu, ADR 0012)*.
 - Les binaires lisent les fichiers et lui passent des `&str`.
 
-### `crates/game_worldgen` *(prévu, ADR 0015)*
+### `crates/game_worldgen` (ADR 0015, 0016)
 Génération du monde, pure et seedée, sans Bevy ni I/O ; dépend de `game_voxel` et de `game_content`. Seul `game_server` l'utilise : le client ne régénère jamais rien.
 - `generate_chunk(&WorldGen, ChunkPos) -> ChunkStorage` *(prévus)* : même seed + même contenu + même carte globale = mêmes octets, quel que soit l'ordre de génération.
 - Carte globale grossière (ADR 0016) : `GlobalMap::compute` *(prévu)*, code pur du crate. Grille d'un nœud pour 64 blocs sur tout le monde, hauteurs entières, priority-flood, récepteurs D8, accumulation de flux. Chaque chunk la lit en lecture seule (`Arc<GlobalMap>`) pour les rivières, les lacs et les grands lieux ; le crate ne la lit ni ne l'écrit sur disque.
