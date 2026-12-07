@@ -15,6 +15,7 @@ Simulation partagée : le serveur l'exécute pour faire autorité, le client l'e
 - Éditions de blocs : toutes les règles (appui `SOLID`, case libre = air, chunk chargé, dans le monde, joueur dedans, `BREAKABLE`, id connu et `PLACEABLE`, cooldown en ticks) passent par `edit::try_edit`, fonction pure appelée à l'identique par la prédiction client et par le serveur. Ne pas dupliquer ces règles ailleurs. La portée et la ligne de vue n'y sont **pas** : l'appelant les vérifie (le serveur depuis l'œil serveur).
 - La logique qui ne doit **pas** être prédite (loot, dégâts finaux, économie) va dans `game_server`, pas ici.
 - Un système peut retourner `Result`, et c'est préférable à `unwrap`. `Query::single()` retourne un `Result` : gérer le cas vide.
+- **Tick** : `SimPlugin` est un groupe de plugins ; `LocalTickPlugin` avance `Tick` en `FixedFirst`. Quand lightyear pilote le temps (ADR 0002 amendé), `game_net` ajoute `SimPlugin.build().disable::<LocalTickPlugin>()` et recopie `LocalTimeline` dans `Tick`. `TICK_DURATION` est dérivé de `TICK_HZ`.
 - Tests : App headless via `test_app::sim_app()` (`MinimalPlugins` + `SimPlugin`, `TimeUpdateStrategy::FixedTimesteps(1)` : un `app.update()` = exactement un tick), N appels à `app.update()`, assertions sur l'état. Vérifier aussi l'ordre avec `test_app::sim_app_shuffled(seed)` sur plusieurs seeds (feature `debug` de Bevy, activée en dev-dependency).
 
 Procédure : skill `add-gameplay-system`.
