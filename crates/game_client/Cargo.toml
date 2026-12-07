@@ -13,14 +13,13 @@ workspace = true
 [features]
 default = []
 # Fast incremental builds in dev (never ship with it):
-# dev = ["bevy/dynamic_linking"]
-dev = []
+dev = ["bevy/dynamic_linking"]
 
 [dependencies]
 game_protocol.workspace = true
 game_voxel.workspace = true
 game_sim.workspace = true
 game_net.workspace = true
-# bevy = { workspace = true, default-features = true }
+bevy = { workspace = true, default-features = true, features = ["free_camera"] }
 # bevy_mod_outline.workspace = true
 # bevy_vox_scene.workspace = true
