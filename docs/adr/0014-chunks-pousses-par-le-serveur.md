@@ -55,7 +55,7 @@ Option retenue : **1**.
 **Éditions : `seq` par joueur, révision par chunk.**
 - Le client envoie `EditRequest { seq: u32, edit }` sur le channel d'intentions client (fiable ordonné, ADR 0003). `seq` est local au client et croissant.
 - Le serveur valide (seau à jetons, `is_in_world`, chunk chargé, portée mesurée depuis l'œil **serveur** + 1 bloc, `try_edit` avec tous les joueurs, `BlockId` vérifié par le registre), applique, puis répond `EditAck { seq, result }`. En cas de refus, l'accusé porte le **bloc réel**, que le client remet en place.
-- Chaque chunk porte une `ChunkRevision(u32)` (prévue par l'ADR 0005, **absente du code au 2026-12-07**), incrémentée à chaque modification. Chaque `BlockChanged` porte la nouvelle révision.
+- Chaque chunk porte une `ChunkRevision(u32)` (prévue par l'ADR 0005, type ajouté dans `game_voxel` à l'étape N2), incrémentée à chaque modification. Chaque `BlockChanged` porte la nouvelle révision.
 - Le serveur n'envoie un `BlockChanged` qu'aux clients dont l'ensemble `sent` contient le chunk. Un chunk encore en file sera lu à sa dernière révision au moment de son envoi.
 - Côté client, une révision reçue doit valoir `locale + 1`. Grâce au channel unique, un trou est un bug : il est journalisé et entraîne une déconnexion (le client se reconnecte et recharge proprement).
 - La prédiction des éditions par le client (éditions en attente jusqu'à l'`EditAck`) vit **hors de `FixedMain`**, car le rollback de lightyear rejoue tout `FixedMain` (ADR 0002, amendement du 2026-12-07).
@@ -79,7 +79,7 @@ Option retenue : **1**.
 - Négatif : état par client (`queued` / `in_flight` / `sent`) à maintenir côté serveur, et règles de fenêtre à tester.
 - Code et agents :
   - nouveaux messages dans `game_protocol` (`WorldToClient`, `ChunkPayload`, `ChunkAck`, `EditRequest`, `EditAck`, `BlockChanged`), chacun avec `PROTOCOL_VERSION` + 1, entrée au changelog, golden, proptest et cible de fuzz (INV-06) ;
-  - `ChunkRevision` à ajouter dans `game_voxel` ;
+  - `ChunkRevision` : ajoutée dans `game_voxel` (étape N2) ;
   - nouvel invariant INV-18 (le client ne nomme jamais un chunk) dans `docs/INVARIANTS.md` ;
   - `crates/game_server/AGENTS.md` et `crates/game_net/AGENTS.md` mis à jour ;
   - termes ajoutés à `docs/GLOSSARY.md` (cylindre d'intérêt, hystérésis, fenêtre en vol, `ChunkAck`, `seq` d'édition, `EditAck`).

@@ -1,7 +1,7 @@
 //! World streaming (server -> client, reliable ordered `World` channel).
 //!
 //! The server pushes chunks; the client never names a chunk it wants. See
-//! `reports/Serveur réseau et génération procédurale.md` (the streaming ADR is plan step N0).
+//! ADR 0014 (server-pushed chunks, `World` channel) and ADR 0003 (amended).
 //! Not registered in `game_net` yet.
 
 use std::fmt;
@@ -23,6 +23,9 @@ pub const MAX_CHUNK_PAYLOAD_LEN: usize = MAX_ENCODED_CHUNK_LEN;
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum WorldToClient {
     /// Full content of a chunk, at `revision`. Replaces any copy the client holds.
+    ///
+    /// Decoding does not validate `pos` nor block ids: the receiver checks
+    /// `ChunkPos::is_in_world` and resolves ids against its registry before storing.
     ChunkData {
         pos: ChunkPos,
         revision: ChunkRevision,

@@ -127,6 +127,19 @@ fn forged_layout_matches_the_real_one() {
 #[test]
 fn payload_over_the_bound_is_rejected() {
     let bytes = raw_chunk_data(MAX_CHUNK_PAYLOAD_LEN + 1);
+    // The bound rejects it (a custom serde error), not some unrelated layout error.
+    assert_eq!(
+        postcard::from_bytes::<WorldToClient>(&bytes),
+        Err(postcard::Error::SerdeDeCustom)
+    );
+}
+
+#[test]
+fn huge_declared_length_is_rejected_without_allocating() {
+    // ChunkData, pos (0, 0, 0), revision 0, Encoded, length near u64::MAX, then 3 bytes.
+    let mut bytes = vec![0, 0, 0, 0, 0, 1];
+    bytes.extend([0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01]);
+    bytes.extend([1, 2, 3]);
     assert!(postcard::from_bytes::<WorldToClient>(&bytes).is_err());
 }
 
