@@ -49,7 +49,7 @@ enum ChunkStorage {
 - Mémoire : environ 0,5 octet par voxel en paletté. 1000 chunks chargés représentent environ 16 Mo de voxels. Ce sont les maillages qui dominent. (Extrapolation des chiffres Roblox, à mesurer.)
 - Une édition en bordure oblige à remailler jusqu'à 8 chunks (le sien et 7 voisins, en coin). Une édition au milieu, 1 seul.
 - Les coordonnées négatives exigent `div_euclid`/`rem_euclid` partout.
-- **Précision des positions** : Bevy utilise des `f32`. À ±65 536 blocs du centre, la précision est d'environ 0,004 bloc, ce qui est acceptable. Le monde v1 est limité à ±65 536 blocs horizontalement. Au-delà, il faudra un recentrage d'origine (*origin rebasing*) via un nouvel ADR.
+- **Précision des positions** : Bevy utilise des `f32`. À 32 768 blocs du centre, la précision est d'environ 0,004 bloc. Le monde v1 est borné à X, Z ∈ [−32 768, 32 768) et Y ∈ [−512, 512) (32 chunks de haut), constantes `WORLD_HALF_EXTENT`, `WORLD_MIN_Y`, `WORLD_MAX_Y` de `game_voxel` (décidé le 2026-12-07 ; ±65 536 était pile au plafond recommandé pour du `f32`, sans marge). Toute position venue du réseau ou du disque est vérifiée par `is_in_world`. Au-delà, il faudra un recentrage d'origine (*origin rebasing*) via un nouvel ADR.
 
 ### Confirmation
 

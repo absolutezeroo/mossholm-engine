@@ -2,7 +2,7 @@
 
 Données voxel pures, sans Bevy : c'est ce qui permet des tests et benchs rapides. Le format est fixé par `docs/adr/0005-chunk-format.md`.
 
-- **Coordonnées** : `BlockPos` (i32, monde), `ChunkPos` (i32, monde / 32), `LocalPos` (0..32). Les conversions passent **toujours** par `div_euclid`/`rem_euclid` (ou `>> 5` / `& 31`), jamais par `/` et `%`, qui sont faux pour les négatifs (-1 / 32 == 0). Toute conversion a un test sur des coordonnées négatives.
+- **Coordonnées** : `BlockPos` (i32, monde), `ChunkPos` (i32, monde / 32), `LocalPos` (0..32). Les conversions passent **toujours** par `div_euclid`/`rem_euclid` (ou `>> 5` / `& 31`), jamais par `/` et `%`, qui sont faux pour les négatifs (-1 / 32 == 0). Ces conversions sont confinées à `BlockPos::split` et `ChunkPos::block` (`src/coords.rs`) : ailleurs, appelle-les. Toute conversion a un test sur des coordonnées négatives. Bornes du monde : `is_in_world` (ADR 0005).
 - **Ordre d'index** dans un chunk : `x + z * 32 + y * 32 * 32`, en `u16` (32³ = 32768 valeurs). Ne pas changer sans ADR (format disque et réseau).
 - **Stockage** : enum `ChunkStorage { Uniform, Paletted, Direct }`. La largeur en bits suit la taille de la palette. Après des éditions, la palette se compacte. Les invariants de stockage sont testés par proptest (aller-retour, `get(set(x)) == x`).
 - **Meshing** : on échantillonne le chunk avec une bordure d'un voxel (34³), donc il faut que les voisins soient chargés. L'AO suit la formule 0fps. On ne fusionne en greedy que les faces dont l'AO est identique à chaque sommet. Le diagonal est inversé selon l'AO.

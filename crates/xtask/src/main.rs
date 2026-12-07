@@ -259,7 +259,7 @@ fn compare_dirs(a: &Path, b: &Path) -> Result<Vec<String>> {
             (Ok(x), Ok(y)) if x == y => {}
             (Ok(_), Ok(_)) => diffs.push(format!("content differs: {}", rel.display())),
             (Ok(_), Err(_)) => {
-                diffs.push(format!("missing from .claude/skills: {}", rel.display()))
+                diffs.push(format!("missing from .claude/skills: {}", rel.display()));
             }
             (Err(_), _) => diffs.push(format!("missing from .agents/skills: {}", rel.display())),
         }
