@@ -31,7 +31,9 @@ game_worldgen = { path = "crates/game_worldgen" }
 bevy = { version = "0.20", default-features = false }
 
 # --- Networking (ADR 0003, status Proposed: keep only ONE of the two stacks) ---
-lightyear = "0.31"                # option A (recommended): prediction/rollback/interpolation built in
+# option A (recommended): prediction/rollback/interpolation built in. No default features:
+# each crate enables only what it needs (game_net, ADR 0003).
+lightyear = { version = "0.31", default-features = false }
 bevy_replicon = "0.45"            # option B: replication only, backend to pick
 bevy_replicon_renet = "0.21"      # option B, UDP + netcode backend
 aeronet_replicon = "0.22"         # option B, WebTransport/WebSocket/Steam backend

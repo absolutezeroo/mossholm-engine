@@ -1,0 +1,165 @@
+//! Movement input: lightyear's `ActionState` on the wire, `game_sim::PlayerInput` in the
+//! simulation.
+
+use bevy::ecs::entity::{EntityMapper, MapEntities};
+use bevy::prelude::*;
+use game_protocol::MoveInput;
+use game_sim::PlayerInput;
+use lightyear::input::input_message::{InputMessage, InputTarget};
+use lightyear::prelude::client::input::InputSystems as ClientInputSystems;
+use lightyear::prelude::input::native::{ActionState, InputMarker, NativeStateSequence};
+use lightyear::prelude::server::input::InputSystems as ServerInputSystems;
+use lightyear::prelude::{
+    Controlled, ControlledBy, Lifetime, MessageReceiver, NetworkTarget, PeerId, Predicted,
+    PredictionTarget, Replicate, ReplicationSystems,
+};
+use serde::{Deserialize, Serialize};
+
+/// [`MoveInput`] as a lightyear input. Not a new wire type: `serde(transparent)` keeps the
+/// bytes of `MoveInput`. It exists because lightyear's `InputPlugin` requires Bevy traits
+/// (`MapEntities`, `Reflect`) that `game_protocol` (no Bevy) cannot implement, and the orphan
+/// rule forbids implementing them here on `MoveInput` itself.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize, Reflect)]
+#[serde(transparent)]
+#[reflect(opaque)]
+pub struct MoveAction(pub MoveInput);
+
+impl MapEntities for MoveAction {
+    /// No entity inside: nothing to map.
+    fn map_entities<E: EntityMapper>(&mut self, _entity_mapper: &mut E) {}
+}
+
+/// The input component lightyear networks. On the client, write this tick's input into the
+/// local player's one (filter `With<LocalInputMarker>`) in [`WriteMoveInput`]; on the server,
+/// lightyear fills it with the input the client sent for the tick being simulated.
+pub type MoveActionState = ActionState<MoveAction>;
+
+/// Marks the entity whose [`MoveActionState`] this client sends. Inserted automatically on
+/// the predicted entity the server gave this client control of ([`replicated_player`]).
+pub type LocalInputMarker = InputMarker<MoveAction>;
+
+/// lightyear's input message payload for [`MoveAction`] (input validators are generic over it).
+pub type MoveInputSequence = NativeStateSequence<MoveAction>;
+
+/// Client, `FixedPreUpdate`: write this tick's [`MoveInput`] into the local player's
+/// [`MoveActionState`] here. Runs before lightyear buffers it for sending and before the copy
+/// into `PlayerInput`. During a rollback, lightyear replaces it with the recorded input.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct WriteMoveInput;
+
+/// Server: the replication components of a player entity driven by the client at
+/// `owner_link` (its `ClientOf` link entity). `owner` must be that link's `RemoteId`, or one
+/// client predicts what another controls. Insert it with the `game_sim::player_bundle`.
+///
+/// **Required for input authorization**: the server drops every input whose target is not in
+/// the sender's `ControlledBy` set (`authorize_controlled_targets`, registered by
+/// `NetServerPlugin`). Without it, the owner's own inputs are dropped too.
+///
+/// The entity is replicated to every client (others see it, without prediction) and
+/// predicted by its owner only. Despawned when the owner disconnects.
+pub fn replicated_player(owner_link: Entity, owner: PeerId) -> impl Bundle {
+    (
+        Replicate::to_clients(NetworkTarget::All),
+        PredictionTarget::to_clients(NetworkTarget::Single(owner)),
+        ControlledBy {
+            owner: owner_link,
+            lifetime: Lifetime::SessionBased,
+        },
+    )
+}
+
+/// Server: most input messages accepted from one client per server frame; the excess (the
+/// oldest) is dropped and counted in [`RejectedInputs`]. An honest client sends one message
+/// per client frame, each repeating its last 5 ticks, so dropping old ones loses nothing: 16
+/// covers a client rendering up to 16 frames per server frame (480 fps against 30 Hz).
+pub const MAX_INPUT_MESSAGES_PER_FRAME: usize = 16;
+
+/// Server, on a client's link entity: input messages dropped by the rate limit since it
+/// connected. Inserted on the first rejection.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct RejectedInputs(pub u32);
+
+/// Server input validator (INV-02), before lightyear's `authorize_controlled_targets`:
+/// - bounds the work per client and frame ([`MAX_INPUT_MESSAGES_PER_FRAME`]);
+/// - drops `InputTarget::PreSpawned` targets: lightyear's check lets them all through, and
+///   no entity we spawn is pre-spawned.
+pub(crate) fn validate_inputs(
+    mut commands: Commands<'_, '_>,
+    mut links: Query<
+        '_,
+        '_,
+        (
+            Entity,
+            &mut MessageReceiver<InputMessage<MoveInputSequence>>,
+            Option<&mut RejectedInputs>,
+        ),
+    >,
+) {
+    for (link, mut receiver, rejected) in &mut links {
+        let mut excess = receiver
+            .num_messages()
+            .saturating_sub(MAX_INPUT_MESSAGES_PER_FRAME);
+        let dropped = u32::try_from(excess).unwrap_or(u32::MAX);
+        receiver.retain_messages(|message| {
+            message
+                .inputs
+                .retain(|data| matches!(data.target, InputTarget::Entity(_)));
+            if excess > 0 {
+                excess -= 1;
+                return false;
+            }
+            true
+        });
+        if dropped > 0 {
+            match rejected {
+                Some(mut rejected) => rejected.0 = rejected.0.saturating_add(dropped),
+                None => {
+                    commands.entity(link).insert(RejectedInputs(dropped));
+                }
+            }
+        }
+    }
+}
+
+pub(crate) fn plugin(app: &mut App) {
+    app.configure_sets(
+        FixedPreUpdate,
+        WriteMoveInput.in_set(ClientInputSystems::WriteClientInputs),
+    )
+    .add_systems(
+        PreUpdate,
+        mark_local_input.after(ReplicationSystems::Receive),
+    )
+    // FixedPreUpdate runs before FixedUpdate, hence before `SimSet::Input`.
+    .add_systems(
+        FixedPreUpdate,
+        copy_action_to_player_input
+            .after(ClientInputSystems::BufferClientInputs)
+            .after(ServerInputSystems::UpdateActionState),
+    );
+}
+
+/// Client: the entity this client controls and predicts sends its input. On the server,
+/// nothing matches (`Controlled` and `Predicted` only exist on receivers).
+fn mark_local_input(
+    mut commands: Commands<'_, '_>,
+    new_players: Query<
+        '_,
+        '_,
+        Entity,
+        (With<Controlled>, With<Predicted>, Without<LocalInputMarker>),
+    >,
+) {
+    for entity in &new_players {
+        commands.entity(entity).insert(LocalInputMarker::default());
+    }
+}
+
+/// The tick's input, as lightyear resolved it (client: sampled, or recorded during a
+/// rollback; server: received for this tick, or the last one repeated if missing), becomes
+/// the simulation's input.
+fn copy_action_to_player_input(mut players: Query<'_, '_, (&MoveActionState, &mut PlayerInput)>) {
+    for (action, mut input) in &mut players {
+        input.set_if_neq(PlayerInput(action.0.0));
+    }
+}

@@ -12,6 +12,10 @@ ignore = [
     # no safe upgrade available. Client only; fonts are shipped by us, not received from
     # the network. Revisit on each Bevy upgrade.
     { id = "RUSTSEC-2026-0192", reason = "unmaintained, transitive via bevy_text, no safe upgrade; client-only, trusted fonts" },
+    # chrono: unmaintained (no safe upgrade), pulled by lightyear_core 0.31.0 for a signed
+    # duration type only (`chrono::TimeDelta` in `time.rs`; no parsing, no time zones).
+    # Revisit when lightyear moves to 0.31.1+ (barrier X1).
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained, transitive via lightyear_core, no safe upgrade; TimeDelta arithmetic only" },
 ]
 
 [licenses]

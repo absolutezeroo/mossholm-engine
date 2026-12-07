@@ -83,8 +83,9 @@ Simulation déterministe partagée.
 
 ### `crates/game_net`
 Colle avec la bibliothèque réseau.
-- `ProtocolPlugin` *(prévu)* enregistre les channels (carte de l'ADR 0003, amendement du 2026-12-07 : inputs, pré-jeu, `World`, intentions client), un enum de messages par couple (channel, sens) dans un ordre fixe, les composants répliqués / prédits / interpolés et le type d'input `MoveInput`.
-- Recopie `LocalTimeline` → `game_sim::Tick` en `FixedFirst` et `ActionState<MoveInput>` → `PlayerInput` en `FixedPreUpdate` (ADR 0002).
+- `NetClientPlugin` / `NetServerPlugin` : plugins lightyear au pas `TICK_DURATION` puis le protocole (`protocol.rs`) : channel `WorldChannel` (`WorldToClient`), `SimPos`/`SimVel`/`MoveState` répliqués et prédits, input `MoveAction` (enveloppe de `MoveInput`), `authorize_controlled_targets`, `PROTOCOL_ID` pour netcode. Pré-jeu et intentions client *(prévus)* avec leurs messages.
+- Recopie `LocalTimeline` → `game_sim::Tick` en `FixedFirst` (`tick.rs`) et `ActionState<MoveAction>` → `PlayerInput` en `FixedPreUpdate` (`input.rs`, ADR 0002). `replicated_player` : composants de réplication d'un joueur (`ControlledBy`), à poser par le serveur.
+- Tests client + serveur en mémoire : `tests/client_server.rs`.
 - C'est le seul crate qui importe lightyear (ou replicon, ADR 0003).
 
 ### `crates/game_persistence`

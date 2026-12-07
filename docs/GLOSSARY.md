@@ -112,6 +112,10 @@ Quand un nouveau terme apparaît dans le code ou un ADR, ajoute-le ici.
 | **Component model / WIT** | Component model : standard Wasm de composants aux interfaces typées. WIT : langage qui décrit ces interfaces (le contrat hôte ↔ mod, versionné, `api_version`). wit-bindgen génère les liaisons dans le langage du mod (Rust, C/C++, C#, Go…). | WIT ≈ un fichier `.proto` ou une interface COM ; wit-bindgen ≈ le générateur de stubs. |
 | **WASI** | Interfaces système standard pour Wasm (fichiers, horloges, aléa, réseau). Non fourni aux mods : au plus quelques bouchons inoffensifs. | — |
 | **Fuel / `StoreLimits`** | Fuel : budget d'instructions d'un appel, déterministe ; épuisé, il arrête le mod (trap). `StoreLimits` : plafonds mémoire et tables du `Store` d'un mod. | Un quota CPU et mémoire par plugin. |
+| **Pièce** (*part*) | Modèle interchangeable du personnage modulaire (visage, coiffure, haut, bas, bottes…), dans `content/core/models/humanoid/<catégorie>/`. Ses meshes s'accrochent aux os du corps du même nom ; elle liste dans `hides` les régions du corps qu'elle remplace (`characters/humanoid.ron`, skill `voxel-character-art`). | Un composant visuel enfichable, comme un skin d'avatar. |
+| **Région** | Partie nommée du personnage, rattachée à un os (`torso`, `thigh_r`, `hair`…). Un mesh porte le nom de sa région ; une pièce masque des régions du corps nu. | — |
+| **Couleur-clé** / **slot de teinte** | Couleur exacte d'une texture de personnage qui signifie « slot `shirt`, nuance 0,85 » au lieu d'une couleur finale. Au rendu, le client la remplace par la couleur de palette choisie par le joueur × la nuance. Les slots sont `skin`, `hair`, `eyes`, `shirt`, `pants`, `boots`. | Un placeholder de style qu'on remplit avec un thème. |
+| **Ancre** (*attach point*) | Os vide où s'accroche un équipement : `head_slot` (couvre-chef), `back_slot` (cape, sac), `item_r`/`item_l` (objet tenu, origine au centre de la prise). | — |
 
 ## ECS / Bevy
 
