@@ -122,6 +122,15 @@ impl MeshQueue {
             .collect()
     }
 
+    /// Chunks (pending, being meshed, meshed and waiting for upload), for the debug overlay.
+    pub fn counts(&self) -> (usize, usize, usize) {
+        (
+            self.pending.len(),
+            self.in_flight.len(),
+            self.finished.len(),
+        )
+    }
+
     /// Nothing pending, meshing or waiting for upload.
     #[cfg(test)]
     pub fn is_idle(&self) -> bool {
