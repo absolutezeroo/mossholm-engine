@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 
+use bevy::prelude::Resource;
 use game_voxel::{BlockId, BlockPos, CHUNK_SIZE, ChunkPos, ChunkStorage, LocalPos};
 
 pub const GRASS: BlockId = BlockId(1);
@@ -12,6 +13,7 @@ pub const DIRT: BlockId = BlockId(2);
 pub const STONE: BlockId = BlockId(3);
 pub const SAND: BlockId = BlockId(4);
 
+#[derive(Resource)]
 pub struct DemoWorld {
     pub chunks: HashMap<ChunkPos, ChunkStorage>,
 }
@@ -39,12 +41,20 @@ impl DemoWorld {
         Self { chunks }
     }
 
-    /// Unloaded chunks read as air.
-    pub fn block(&self, pos: BlockPos) -> BlockId {
+    /// `None` for an unloaded chunk.
+    pub fn try_block(&self, pos: BlockPos) -> Option<BlockId> {
         let (chunk, local) = pos.split();
-        self.chunks
-            .get(&chunk)
-            .map_or(BlockId::AIR, |storage| storage.get(local))
+        self.chunks.get(&chunk).map(|storage| storage.get(local))
+    }
+
+    /// Unloaded chunks read as air (fine for meshing, not for collision or aiming).
+    pub fn block(&self, pos: BlockPos) -> BlockId {
+        self.try_block(pos).unwrap_or(BlockId::AIR)
+    }
+
+    /// Solidity for raycasts: `None` (unknown) for an unloaded chunk, so rays stop there.
+    pub fn is_solid(&self, pos: BlockPos) -> Option<bool> {
+        self.try_block(pos).map(|block| block != BlockId::AIR)
     }
 }
 

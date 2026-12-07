@@ -1,17 +1,16 @@
 //! Bevy game client: cartoon voxel rendering, input, local player prediction,
 //! interpolation of remote entities. The client never decides the world state.
 
+mod aim;
+mod camera;
 mod demo_world;
 
 use bevy::{
-    asset::RenderAssetUsages,
-    camera_controller::free_camera::{FreeCamera, FreeCameraPlugin},
-    mesh::Indices,
-    prelude::*,
-    render::render_resource::PrimitiveTopology,
+    asset::RenderAssetUsages, mesh::Indices, prelude::*, render::render_resource::PrimitiveTopology,
 };
-use game_voxel::{BlockId, CHUNK_SIZE, ChunkMesh, PaddedChunk, mesh_naive};
+use game_voxel::{BlockId, BlockPos, CHUNK_SIZE, ChunkMesh, PaddedChunk, mesh_naive};
 
+use camera::{CameraTarget, OrbitCamera};
 use demo_world::{DIRT, DemoWorld, GRASS, SAND, STONE};
 
 // Placeholders: remove once the crate actually uses these dependencies.
@@ -23,26 +22,26 @@ const SKY: Color = Color::srgb(0.55, 0.78, 0.95);
 
 fn main() {
     App::new()
-        .add_plugins((DefaultPlugins, FreeCameraPlugin))
+        .add_plugins((DefaultPlugins, camera::plugin, aim::plugin))
         .insert_resource(ClearColor(SKY))
+        .insert_resource(DemoWorld::generate(4))
         .insert_resource(GlobalAmbientLight {
             color: Color::WHITE,
             brightness: 600.0,
             ..default()
         })
-        .add_systems(Startup, (spawn_camera_and_light, spawn_demo_chunks))
+        .add_systems(
+            Startup,
+            (spawn_camera_and_light, spawn_demo_chunks, spawn_target),
+        )
         .run();
 }
 
 fn spawn_camera_and_light(mut commands: Commands<'_, '_>) {
     commands.spawn((
         Camera3d::default(),
-        Transform::from_xyz(0.0, 40.0, 70.0).looking_at(Vec3::ZERO, Vec3::Y),
-        FreeCamera {
-            walk_speed: 15.0,
-            run_speed: 60.0,
-            ..default()
-        },
+        // Placed every frame by `camera::follow_target`.
+        OrbitCamera::default(),
         DistanceFog {
             color: SKY,
             falloff: FogFalloff::Linear {
@@ -68,8 +67,8 @@ fn spawn_demo_chunks(
     mut commands: Commands<'_, '_>,
     mut meshes: ResMut<'_, Assets<Mesh>>,
     mut materials: ResMut<'_, Assets<StandardMaterial>>,
+    world: Res<'_, DemoWorld>,
 ) {
-    let world = DemoWorld::generate(4);
     // One material for every chunk, so draws can be batched.
     let material = materials.add(StandardMaterial {
         base_color: Color::WHITE,
@@ -89,6 +88,32 @@ fn spawn_demo_chunks(
             Transform::from_translation(origin),
         ));
     }
+}
+
+// ponytail: a still capsule standing on the terrain at x = z = 0, so the camera and aiming have
+// something to follow; the next step moves it with the game_sim player controller.
+fn spawn_target(
+    mut commands: Commands<'_, '_>,
+    mut meshes: ResMut<'_, Assets<Mesh>>,
+    mut materials: ResMut<'_, Assets<StandardMaterial>>,
+    world: Res<'_, DemoWorld>,
+) {
+    let ground = (-64..64)
+        .rev()
+        .find(|&y| world.is_solid(BlockPos::new(0, y, 0)) == Some(true))
+        .unwrap_or(0);
+    commands.spawn((
+        CameraTarget,
+        // Feet on top of the ground block, in the middle of the column.
+        Transform::from_xyz(0.5, (ground + 1) as f32, 0.5),
+        Visibility::default(),
+        children![(
+            // 0.6 wide, 1.8 tall: the player AABB of ADR 0008.
+            Mesh3d(meshes.add(Capsule3d::new(0.3, 1.2))),
+            MeshMaterial3d(materials.add(Color::srgb(0.95, 0.45, 0.3))),
+            Transform::from_xyz(0.0, 0.9, 0.0),
+        )],
+    ));
 }
 
 fn to_bevy_mesh(mesh: ChunkMesh) -> Mesh {
