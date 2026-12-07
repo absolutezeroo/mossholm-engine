@@ -50,7 +50,7 @@ game_voxel, game_content ◀── game_worldgen ◀── game_server (seulemen
 ### `crates/game_voxel`
 Données voxel pures, sans Bevy.
 - Coordonnées : `BlockPos`, `ChunkPos`, `LocalPos`. Blocs : `BlockId`.
-- Registre de blocs (ADR 0009) : `BlockRegistry` (tables plates indexées par `BlockId`), `BlockDef`, `BlockFlags`, `AIR_NAME` (`core:air` = `BlockId::AIR`).
+- Registre de blocs (ADR 0009) : `BlockRegistry` (tables plates indexées par `BlockId`), `BlockDef`, `BlockFlags` (dont `LIQUID` *(prévu, ADR 0017)* pour l'eau statique), `AIR_NAME` (`core:air` = `BlockId::AIR`).
 - Stockage : `ChunkStorage` (Uniform / Paletted / Direct) et `ChunkRevision` *(prévu, ADR 0005 et 0014)*.
 - Meshing : `mesh_chunk` *(prévu)* prend un `PaddedChunk` 34³ et produit des quads par direction, avec l'AO.
 - Format : ADR 0005.
@@ -69,7 +69,8 @@ Logique pure du contenu, sans Bevy ni I/O ; dépend de `game_voxel` seulement.
 
 ### `crates/game_worldgen` *(prévu, ADR 0015)*
 Génération du monde, pure et seedée, sans Bevy ni I/O ; dépend de `game_voxel` et de `game_content`. Seul `game_server` l'utilise : le client ne régénère jamais rien.
-- `generate_chunk(&WorldGen, ChunkPos) -> ChunkStorage` *(prévus)* : même seed + même contenu = mêmes octets, quel que soit l'ordre de génération.
+- `generate_chunk(&WorldGen, ChunkPos) -> ChunkStorage` *(prévus)* : même seed + même contenu + même carte globale = mêmes octets, quel que soit l'ordre de génération.
+- Carte globale grossière (ADR 0016) : `GlobalMap::compute` *(prévu)*, code pur du crate. Grille d'un nœud pour 64 blocs sur tout le monde, hauteurs entières, priority-flood, récepteurs D8, accumulation de flux. Chaque chunk la lit en lecture seule (`Arc<GlobalMap>`) pour les rivières, les lacs et les grands lieux ; le crate ne la lit ni ne l'écrit sur disque.
 - Climat 2D par colonne → splines → densité 3D en bande de surface (treillis 4×8×4), `ColumnData` partagée par `Arc` (cache borné), sortie anticipée `Uniform`, features tirées par cellules hashées (splitmix64, sels par nom).
 - Bruit : `fastnoise-lite` derrière une façade interne. Réglages et biomes dans `worldgen.ron` du pack `core`.
 - Goldens des hashes de chunks (insta) sous Linux et Windows.
@@ -104,6 +105,7 @@ Binaire headless.
 - Streaming (ADR 0014) : cylindre d'intérêt avec hystérésis par client, état `queued` / `in_flight` / `sent`, fenêtre en vol réglée par `ChunkAck`, cache des chunks compressés par `(ChunkPos, ChunkRevision)` ; génération (`game_worldgen`) et compression dans `AsyncComputeTaskPool`, DB via tokio.
 - Éditions : `EditRequest { seq }` validée, `EditAck`, `BlockChanged` diffusé aux clients qui ont le chunk.
 - Contenu : découverte des packs de `content/`, table d'ids du monde, `BlockRegistry`, instantané du registre envoyé aux clients (ADR 0009, 0012).
+- Carte globale (ADR 0016) : au démarrage, avant d'ouvrir le socket, charge la carte persistée du monde ou la calcule (`game_worldgen`) puis l'écrit ; refuse de démarrer si la clé (seed, réglages, version) diffère. Jamais envoyée en entier au client.
 - Module `mods` *(prévu, ADR 0013)* : scripts Wasm des packs sur wasmtime, côté serveur seulement ; leurs commandes sont validées comme des intentions.
 
 ### `crates/game_client`
