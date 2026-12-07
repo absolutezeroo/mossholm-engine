@@ -1,0 +1,208 @@
+//! Wire format tests for `WorldToClient`: round-trip, golden bytes, maximum size, rejection.
+
+use game_protocol::{
+    ChunkPayload, EncodedChunk, MAX_CHUNK_PAYLOAD_LEN, PayloadTooLarge, WorldToClient,
+};
+use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage};
+use proptest::prelude::*;
+use serde::Serialize;
+
+/// Largest encoded message: variant (1) + 3 × i32 varint (5 each) + u32 varint (5) +
+/// payload variant (1) + length varint of 65 538 (3) + 65 538 bytes.
+const MAX_ENCODED_SIZE: usize = 1 + 15 + 5 + 1 + 3 + MAX_CHUNK_PAYLOAD_LEN;
+
+#[expect(
+    clippy::unwrap_used,
+    reason = "test helper outside #[test]: encoding into a Vec cannot fail"
+)]
+fn encode<T: Serialize>(msg: &T) -> Vec<u8> {
+    postcard::to_stdvec(msg).unwrap()
+}
+
+#[expect(
+    clippy::unwrap_used,
+    reason = "test helper outside #[test]: the length is checked by the caller"
+)]
+fn encoded(bytes: Vec<u8>) -> ChunkPayload {
+    ChunkPayload::Encoded(EncodedChunk::try_from(bytes).unwrap())
+}
+
+fn chunk_pos() -> impl Strategy<Value = ChunkPos> {
+    (any::<i32>(), any::<i32>(), any::<i32>()).prop_map(|(x, y, z)| ChunkPos { x, y, z })
+}
+
+fn message() -> impl Strategy<Value = WorldToClient> {
+    let payload = prop_oneof![
+        any::<u16>().prop_map(|b| ChunkPayload::Uniform(BlockId(b))),
+        proptest::collection::vec(any::<u8>(), 0..512).prop_map(encoded),
+    ];
+    prop_oneof![
+        (chunk_pos(), any::<u32>(), payload).prop_map(|(pos, rev, payload)| {
+            WorldToClient::ChunkData {
+                pos,
+                revision: ChunkRevision(rev),
+                payload,
+            }
+        }),
+        chunk_pos().prop_map(|pos| WorldToClient::ChunkUnload { pos }),
+    ]
+}
+
+proptest! {
+    /// Every value survives the round trip and fits in `MAX_ENCODED_SIZE` bytes.
+    #[test]
+    fn roundtrip(msg in message()) {
+        let bytes = encode(&msg);
+        prop_assert!(bytes.len() <= MAX_ENCODED_SIZE);
+        prop_assert_eq!(postcard::from_bytes::<WorldToClient>(&bytes).unwrap(), msg);
+    }
+}
+
+fn max_chunk_data(payload: ChunkPayload) -> WorldToClient {
+    WorldToClient::ChunkData {
+        pos: ChunkPos {
+            x: i32::MIN,
+            y: i32::MIN,
+            z: i32::MIN,
+        },
+        revision: ChunkRevision(u32::MAX),
+        payload,
+    }
+}
+
+#[test]
+fn largest_message_round_trips_at_max_size() {
+    let msg = max_chunk_data(encoded(vec![0xab; MAX_CHUNK_PAYLOAD_LEN]));
+    let bytes = encode(&msg);
+    assert_eq!(bytes.len(), MAX_ENCODED_SIZE);
+    assert_eq!(postcard::from_bytes::<WorldToClient>(&bytes).unwrap(), msg);
+}
+
+#[test]
+fn oversized_payload_cannot_be_built() {
+    assert_eq!(
+        EncodedChunk::try_from(vec![0; MAX_CHUNK_PAYLOAD_LEN + 1]),
+        Err(PayloadTooLarge {
+            len: MAX_CHUNK_PAYLOAD_LEN + 1
+        })
+    );
+}
+
+/// Same layout as `WorldToClient`, but with an unbounded payload: lets a test forge what a
+/// hostile or buggy sender could put on the wire.
+#[derive(Serialize)]
+enum RawWorldToClient {
+    ChunkData {
+        pos: ChunkPos,
+        revision: ChunkRevision,
+        payload: RawPayload,
+    },
+}
+
+#[derive(Serialize)]
+enum RawPayload {
+    #[expect(dead_code, reason = "only here to keep the variant index of `Encoded`")]
+    Uniform(BlockId),
+    Encoded(Vec<u8>),
+}
+
+fn raw_chunk_data(len: usize) -> Vec<u8> {
+    encode(&RawWorldToClient::ChunkData {
+        pos: ChunkPos { x: -1, y: 2, z: -3 },
+        revision: ChunkRevision(9),
+        payload: RawPayload::Encoded(vec![0x5a; len]),
+    })
+}
+
+#[test]
+fn forged_layout_matches_the_real_one() {
+    let real = WorldToClient::ChunkData {
+        pos: ChunkPos { x: -1, y: 2, z: -3 },
+        revision: ChunkRevision(9),
+        payload: encoded(vec![0x5a; MAX_CHUNK_PAYLOAD_LEN]),
+    };
+    assert_eq!(raw_chunk_data(MAX_CHUNK_PAYLOAD_LEN), encode(&real));
+}
+
+#[test]
+fn payload_over_the_bound_is_rejected() {
+    let bytes = raw_chunk_data(MAX_CHUNK_PAYLOAD_LEN + 1);
+    assert!(postcard::from_bytes::<WorldToClient>(&bytes).is_err());
+}
+
+#[test]
+fn declared_length_past_the_input_is_rejected() {
+    // ChunkData, pos (0, 0, 0), revision 0, Encoded, length 1000, then only 3 bytes.
+    let bytes = [0, 0, 0, 0, 0, 1, 0xe8, 0x07, 1, 2, 3];
+    assert!(postcard::from_bytes::<WorldToClient>(&bytes).is_err());
+}
+
+#[test]
+fn truncated_message_is_an_error_not_a_panic() {
+    let bytes = encode(&max_chunk_data(encoded(vec![7; 40])));
+    for cut in 0..bytes.len() {
+        assert!(postcard::from_bytes::<WorldToClient>(&bytes[..cut]).is_err());
+    }
+}
+
+#[test]
+fn unknown_variants_are_rejected() {
+    // WorldToClient variant 2 does not exist.
+    assert!(postcard::from_bytes::<WorldToClient>(&[2, 0, 0, 0]).is_err());
+    // ChunkPayload variant 2 does not exist.
+    assert!(postcard::from_bytes::<WorldToClient>(&[0, 0, 0, 0, 0, 2, 0]).is_err());
+}
+
+/// Golden bytes: if this snapshot changes, the wire format changed. Bump PROTOCOL_VERSION,
+/// add a PROTOCOL_CHANGELOG.md entry, and have a human review the snapshot.
+#[test]
+fn golden_wire_format() {
+    let cases = [
+        (
+            "uniform air at origin",
+            WorldToClient::ChunkData {
+                pos: ChunkPos::default(),
+                revision: ChunkRevision(0),
+                payload: ChunkPayload::Uniform(BlockId::AIR),
+            },
+        ),
+        (
+            "uniform block 300 at negative pos",
+            WorldToClient::ChunkData {
+                pos: ChunkPos {
+                    x: -1,
+                    y: -16,
+                    z: 1023,
+                },
+                revision: ChunkRevision(200),
+                payload: ChunkPayload::Uniform(BlockId(300)),
+            },
+        ),
+        (
+            "encoded uniform chunk",
+            WorldToClient::ChunkData {
+                pos: ChunkPos { x: 2, y: 0, z: -2 },
+                revision: ChunkRevision(1),
+                payload: encoded(ChunkStorage::Uniform(BlockId(5)).encode()),
+            },
+        ),
+        (
+            "unload",
+            WorldToClient::ChunkUnload {
+                pos: ChunkPos {
+                    x: -1024,
+                    y: 15,
+                    z: 7,
+                },
+            },
+        ),
+    ];
+    let dump: String = cases
+        .iter()
+        .map(|(name, msg)| {
+            let hex: Vec<String> = encode(msg).iter().map(|b| format!("{b:02x}")).collect();
+            format!("{name}: {}\n", hex.join(" "))
+        })
+        .collect();
+    insta::assert_snapshot!(dump);
+}

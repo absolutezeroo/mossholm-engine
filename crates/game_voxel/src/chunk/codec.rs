@@ -24,6 +24,11 @@ use crate::spatial::coords::CHUNK_VOLUME;
 /// Bump it on any layout change, and keep decoding the old versions stored on disk.
 pub const CHUNK_FORMAT_VERSION: u8 = 1;
 
+/// Largest output of [`ChunkStorage::encode`]: a `Direct` chunk (version, tag, one `u16` per
+/// voxel), 65 538 bytes. `Paletted` is at most 33 284 bytes (256 entries, 8 bits per voxel).
+/// Receivers reject a longer payload before allocating.
+pub const MAX_ENCODED_CHUNK_LEN: usize = 2 + CHUNK_VOLUME * 2;
+
 const TAG_UNIFORM: u8 = 0;
 const TAG_PALETTED: u8 = 1;
 const TAG_DIRECT: u8 = 2;
@@ -222,6 +227,18 @@ mod tests {
             BlockId(if i < 3 { 0x0a00 + i as u16 } else { 0 })
         }));
         insta::assert_snapshot!(hexdump(&s.encode()));
+    }
+
+    #[test]
+    fn max_encoded_len_is_a_direct_chunk() {
+        assert_eq!(MAX_ENCODED_CHUNK_LEN, 65_538);
+        let direct = ChunkStorage::Direct(direct_from(|i| BlockId(i as u16)));
+        assert_eq!(direct.encode().len(), MAX_ENCODED_CHUNK_LEN);
+        // Largest paletted form: 256 distinct blocks, 8 bits per voxel.
+        let mut paletted = ChunkStorage::Direct(direct_from(|i| BlockId((i % 256) as u16)));
+        paletted.compact();
+        assert!(matches!(paletted, ChunkStorage::Paletted(_)));
+        assert_eq!(paletted.encode().len(), 33_284);
     }
 
     fn header(tag: u8) -> Vec<u8> {

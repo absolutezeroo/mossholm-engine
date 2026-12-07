@@ -4,15 +4,27 @@
 //! [`ChunkStorage::compact`] shrinks it back; callers run it before saving or sending,
 //! never on every edit.
 
+use serde::{Deserialize, Serialize};
+
 use crate::spatial::coords::{CHUNK_VOLUME, LocalPos};
 
 /// Block type in the global registry. `0` is air.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Default)]
+#[derive(
+    Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Default, Serialize, Deserialize,
+)]
 pub struct BlockId(pub u16);
 
 impl BlockId {
     pub const AIR: Self = Self(0);
 }
+
+/// Version of a chunk's content, incremented on every block change (ADR 0005). The server
+/// caches encoded bytes per `(ChunkPos, ChunkRevision)`; the client checks that the revisions
+/// it receives for a chunk follow each other.
+///
+/// Wraps after 2^32 edits of one chunk: compare with `wrapping_sub`, not `<`.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
+pub struct ChunkRevision(pub u32);
 
 /// Above this many distinct blocks, a chunk is stored [`ChunkStorage::Direct`].
 pub(crate) const MAX_PALETTE: usize = 256;

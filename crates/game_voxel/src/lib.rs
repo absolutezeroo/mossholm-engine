@@ -9,8 +9,8 @@ mod mesher;
 mod registry;
 mod spatial;
 
-pub use chunk::codec::{CHUNK_FORMAT_VERSION, DecodeError};
-pub use chunk::storage::{BlockId, ChunkStorage, Paletted};
+pub use chunk::codec::{CHUNK_FORMAT_VERSION, DecodeError, MAX_ENCODED_CHUNK_LEN};
+pub use chunk::storage::{BlockId, ChunkRevision, ChunkStorage, Paletted};
 pub use mesher::{ChunkMesh, PaddedChunk, mesh_naive};
 pub use registry::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry, RegistryError, is_valid_name};
 pub use spatial::coords::{

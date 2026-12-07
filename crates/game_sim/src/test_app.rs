@@ -44,8 +44,14 @@ fn build_test_registry() -> BlockRegistry {
 /// `MinimalPlugins` + `SimPlugin`, primed so that every following `app.update()` runs
 /// `FixedMain` exactly once.
 pub(crate) fn sim_app() -> App {
+    sim_app_from(SimPlugin)
+}
+
+/// Same as [`sim_app`] with a custom simulation plugin group, e.g.
+/// `SimPlugin.build().disable::<LocalTickPlugin>()`.
+pub(crate) fn sim_app_from(sim: impl PluginGroup) -> App {
     let mut app = App::new();
-    app.add_plugins((MinimalPlugins, SimPlugin))
+    app.add_plugins((MinimalPlugins, sim))
         .insert_resource(Blocks(test_registry().clone()))
         // Advance virtual time by exactly one timestep per update (Bevy 0.20.1).
         .insert_resource(TimeUpdateStrategy::FixedTimesteps(1));

@@ -21,13 +21,22 @@ pub use physics::player::{
 };
 pub use world::{Blocks, VoxelWorld};
 
+use std::time::Duration;
+
+use bevy::app::PluginGroupBuilder;
 use bevy::prelude::*;
 
 /// Simulation rate in ticks per second (ADR 0002). Gameplay constants are expressed per tick:
 /// changing this value means re-deriving all of them.
 pub const TICK_HZ: u32 = 30;
 
-/// Number of fixed steps simulated so far. Advanced in `FixedFirst`, so systems in
+/// Length of one tick, derived from [`TICK_HZ`] (33 333 333 ns at 30 Hz). This is the
+/// `Time<Fixed>` timestep set by [`SimPlugin`]; the network layer must use the same value
+/// for its own tick duration.
+pub const TICK_DURATION: Duration = Duration::from_nanos(1_000_000_000 / TICK_HZ as u64);
+
+/// Number of fixed steps simulated so far. Advanced in `FixedFirst` (by [`LocalTickPlugin`],
+/// or copied from the network timeline when that plugin is disabled), so systems in
 /// `FixedUpdate` see the number of the step being simulated (the first step is `Tick(1)`).
 ///
 /// Wraps after about 4.5 years at 30 Hz: compare ticks with `wrapping_sub`, not `<`.
@@ -43,20 +52,45 @@ pub enum SimSet {
     Movement,
 }
 
-/// Fixed rate, `Tick`, an empty `VoxelWorld` and the gameplay systems.
+/// Fixed rate, `Tick`, an empty `VoxelWorld`, the gameplay systems, and the local clock that
+/// advances `Tick` ([`LocalTickPlugin`]).
+///
+/// It is a plugin group: when the network layer owns the tick (lightyear's timeline, which
+/// also steps during rollbacks and can jump on resync), it adds
+/// `SimPlugin.build().disable::<LocalTickPlugin>()` and writes `Tick` itself in `FixedFirst`.
 ///
 /// The app must insert the [`Blocks`] resource itself (the content is data, not code): the
 /// movement systems read it and fail on the first tick if it is missing.
 pub struct SimPlugin;
 
-impl Plugin for SimPlugin {
+impl PluginGroup for SimPlugin {
+    fn build(self) -> PluginGroupBuilder {
+        PluginGroupBuilder::start::<Self>()
+            .add(SimCorePlugin)
+            .add(LocalTickPlugin)
+    }
+}
+
+/// Everything in [`SimPlugin`] except advancing the tick.
+struct SimCorePlugin;
+
+impl Plugin for SimCorePlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(Time::<Fixed>::from_hz(f64::from(TICK_HZ)))
+        app.insert_resource(Time::<Fixed>::from_duration(TICK_DURATION))
             .init_resource::<Tick>()
             .init_resource::<VoxelWorld>()
             .configure_sets(FixedUpdate, (SimSet::Input, SimSet::Movement).chain())
-            .add_systems(FixedFirst, advance_tick)
             .add_plugins(physics::movement::plugin);
+    }
+}
+
+/// Advances [`Tick`] by one at each fixed step. Part of [`SimPlugin`]; disable it when the
+/// network layer drives the tick.
+pub struct LocalTickPlugin;
+
+impl Plugin for LocalTickPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(FixedFirst, advance_tick);
     }
 }
 
@@ -67,7 +101,7 @@ fn advance_tick(mut tick: ResMut<'_, Tick>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_app::{sim_app, sim_app_shuffled};
+    use crate::test_app::{sim_app, sim_app_from, sim_app_shuffled};
 
     #[test]
     fn tick_advances_once_per_update() {
@@ -92,6 +126,54 @@ mod tests {
         let app = sim_app();
         let step = app.world().resource::<Time<Fixed>>().timestep();
         assert_eq!(step, Time::<Fixed>::from_hz(30.0).timestep());
+    }
+
+    #[test]
+    fn tick_duration_is_derived_from_tick_hz() {
+        assert_eq!(TICK_DURATION, Duration::from_nanos(33_333_333));
+        // Truncated to the nanosecond: TICK_HZ ticks fall short of one second by < TICK_HZ ns.
+        let shortfall = Duration::from_secs(1) - TICK_DURATION * TICK_HZ;
+        assert!(shortfall < Duration::from_nanos(u64::from(TICK_HZ)));
+        let app = sim_app();
+        assert_eq!(
+            app.world().resource::<Time<Fixed>>().timestep(),
+            TICK_DURATION
+        );
+    }
+
+    #[derive(Resource, Default)]
+    struct FixedSteps(u32);
+
+    fn count_fixed_steps(mut steps: ResMut<'_, FixedSteps>) {
+        steps.0 += 1;
+    }
+
+    #[test]
+    fn tick_is_frozen_without_local_tick_plugin() {
+        let mut app = sim_app_from(SimPlugin.build().disable::<LocalTickPlugin>());
+        app.init_resource::<FixedSteps>()
+            .add_systems(FixedUpdate, count_fixed_steps)
+            // Written by the network layer in the real app.
+            .insert_resource(Tick(41));
+        for _ in 0..5 {
+            app.update();
+        }
+        assert_eq!(*app.world().resource::<Tick>(), Tick(41));
+        // The rest of the simulation still runs once per update.
+        assert_eq!(app.world().resource::<FixedSteps>().0, 5);
+    }
+
+    #[test]
+    fn tick_advances_with_local_tick_plugin() {
+        let mut app = sim_app();
+        app.init_resource::<FixedSteps>()
+            .add_systems(FixedUpdate, count_fixed_steps)
+            .insert_resource(Tick(41));
+        for _ in 0..5 {
+            app.update();
+        }
+        assert_eq!(*app.world().resource::<Tick>(), Tick(46));
+        assert_eq!(app.world().resource::<FixedSteps>().0, 5);
     }
 
     /// Records which set ran, to check the chain survives schedule shuffling.

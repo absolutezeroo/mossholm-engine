@@ -5,6 +5,8 @@
 //! The arithmetic shift `>>` rounds towards negative infinity on signed integers, so
 //! `>> 5` and `& 31` are correct for negative coordinates.
 
+use serde::{Deserialize, Serialize};
+
 /// Edge length of a chunk, in blocks.
 pub const CHUNK_SIZE: i32 = 32;
 const CHUNK_SHIFT: u32 = 5;
@@ -23,7 +25,9 @@ pub const WORLD_MAX_Y: i32 = 512;
 /// Position of a block in world space.
 ///
 /// `Ord` is lexicographic on `(x, y, z)`; it only exists to give collections a deterministic order.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Default)]
+#[derive(
+    Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Default, Serialize, Deserialize,
+)]
 pub struct BlockPos {
     pub x: i32,
     pub y: i32,
@@ -31,7 +35,9 @@ pub struct BlockPos {
 }
 
 /// Position of a chunk: world block position divided by [`CHUNK_SIZE`], rounded down.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Default)]
+#[derive(
+    Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Default, Serialize, Deserialize,
+)]
 pub struct ChunkPos {
     pub x: i32,
     pub y: i32,
