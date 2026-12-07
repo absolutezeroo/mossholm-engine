@@ -12,6 +12,8 @@ use game_worldgen::WorldGenerator;
 
 /// Block column players spawn on.
 const SPAWN_COLUMN: (i32, i32) = (0, 0);
+/// Generated chunk layers under the layer of the lowest column top (see `ServerWorld::generate`).
+const BELOW_SURFACE_LAYERS: i32 = 3;
 
 /// Every chunk of the world as its `ChunkData` message, built once and cloned for each client
 /// (AGENTS.md: serialize each chunk once per revision).
@@ -52,13 +54,16 @@ impl ServerWorld {
 
         let mut voxels = VoxelWorld::default();
         let mut messages = Vec::new();
+        // Inside the island every layer is the generated terrain, from BELOW_SURFACE_LAYERS
+        // under the lowest column top: air (caves under overhangs, W3) never goes deeper than
+        // 2 x 26 = 52 blocks under a column top (game_worldgen density band), so the bottom
+        // layer is solid stone and every layer above it has its 26 neighbours. Only the
+        // horizontal ring around the island is air filler.
         for x in -radius - 1..=radius {
             for z in -radius - 1..=radius {
-                for y in layers.start() - 1..=layers.end() + 1 {
+                for y in layers.start() - BELOW_SURFACE_LAYERS..=layers.end() + 1 {
                     let pos = ChunkPos::new(x, y, z);
-                    let inside = (-radius..radius).contains(&x)
-                        && (-radius..radius).contains(&z)
-                        && layers.contains(&y);
+                    let inside = (-radius..radius).contains(&x) && (-radius..radius).contains(&z);
                     let chunk = if inside {
                         generator.generate_chunk(pos)
                     } else {
@@ -120,15 +125,31 @@ mod tests {
     }
 
     /// Regression guard (same bug as the client demo world): anything the player can stand
-    /// on must be drawable, so every chunk holding blocks has its 26 neighbours loaded.
+    /// on must be drawable, so every chunk holding blocks has its 26 neighbours loaded. The
+    /// one exception is the bottom layer, which must be buried: solid all the way through,
+    /// so no face of it can ever be seen.
     #[test]
     fn every_chunk_with_blocks_has_its_neighbours() {
         let world = ServerWorld::generate(&generator(), 2).unwrap();
         let loaded: Vec<_> = world.voxels.chunk_positions().collect();
+        let bottom = loaded.iter().map(|pos| pos.y).min().unwrap();
         for &pos in &loaded {
-            let has_blocks = LocalPos::all()
-                .any(|local| world.voxels.block(pos.block(local)) != Some(BlockId::AIR));
-            if !has_blocks {
+            let blocks: Vec<_> = LocalPos::all()
+                .map(|local| world.voxels.block(pos.block(local)))
+                .collect();
+            if pos.y == bottom {
+                let inside = (-2..2).contains(&pos.x) && (-2..2).contains(&pos.z);
+                if inside {
+                    assert!(
+                        blocks
+                            .iter()
+                            .all(|&b| b.is_some() && b != Some(BlockId::AIR)),
+                        "bottom layer {pos:?} is not buried: it has air"
+                    );
+                }
+                continue;
+            }
+            if blocks.iter().all(|&b| b == Some(BlockId::AIR)) {
                 continue;
             }
             for dx in -1..=1 {
@@ -141,6 +162,31 @@ mod tests {
                         );
                     }
                 }
+            }
+        }
+    }
+
+    /// Regression: only the layers holding column tops were generated, the rest of the
+    /// island's column was filled with air. The stone just below the surface layers, and the
+    /// ground under an overhang (lower than any column top, W3), were sent as air: invisible
+    /// holes. Inside the island, every loaded chunk must be the generator's chunk.
+    #[test]
+    fn island_chunks_are_the_generated_terrain_not_air_filler() {
+        let generator = generator();
+        let radius = 2;
+        let world = ServerWorld::generate(&generator, radius).unwrap();
+        for pos in world.voxels.chunk_positions() {
+            let inside = (-radius..radius).contains(&pos.x) && (-radius..radius).contains(&pos.z);
+            if !inside {
+                continue;
+            }
+            let expected = generator.generate_chunk(pos);
+            for local in LocalPos::all() {
+                assert_eq!(
+                    world.voxels.block(pos.block(local)),
+                    Some(expected.get(local)),
+                    "{pos:?} differs from the generated terrain at {local:?}"
+                );
             }
         }
     }
