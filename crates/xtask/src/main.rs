@@ -34,6 +34,19 @@ const FORBIDDEN_DEPS: &[(&str, &[&str])] = &[
     ("game_voxel", &["bevy", "bevy_ecs", "bevy_app"]),
     ("game_persistence", &["bevy", "bevy_ecs", "bevy_app"]),
     ("game_content", &["bevy", "bevy_ecs", "bevy_app"]),
+    // World generation is a pure function: no engine, no network, no rendering.
+    (
+        "game_worldgen",
+        &[
+            "bevy",
+            "bevy_ecs",
+            "bevy_app",
+            "lightyear",
+            "bevy_replicon",
+            "wgpu",
+            "bevy_render",
+        ],
+    ),
     // The simulation knows neither networking nor rendering.
     (
         "game_sim",

@@ -23,6 +23,7 @@ game_sim = { path = "crates/game_sim" }
 game_net = { path = "crates/game_net" }
 game_persistence = { path = "crates/game_persistence" }
 game_content = { path = "crates/game_content" }
+game_worldgen = { path = "crates/game_worldgen" }
 
 # --- Engine ---
 # default-features = false at workspace level: features are ADDITIVE, each crate adds
@@ -52,7 +53,9 @@ binary-greedy-meshing = "0.6"     # requires 62^3 chunks (64^3 with padding) -> 
 bevy_mod_outline = "0.14"
 bevy_vox_scene = "0.24"
 dot_vox = "5.2"
-fastnoise-lite = "1.1"
+# 1.1.1 (2024-03-05) is the latest on crates.io (checked 2026-12-07), MIT, only dep num-traits.
+# Used only by game_worldgen, behind its `noise` facade.
+fastnoise-lite = "1.1.1"
 
 # --- Async / server ---
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
@@ -69,7 +72,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] } # VERIFY
 # --- Tests / bench ---
 proptest = "1"                    # VERIFY
 insta = "1"                       # VERIFY
-divan = "0.1"                     # VERIFY (alternative: criterion)
+divan = "0.1.21"                  # latest on crates.io 2026-12-07, MIT OR Apache-2.0 (alternative: criterion)
 rand_chacha = "0.9"               # VERIFY (seedable deterministic RNG for game_sim)
 
 [workspace.lints.rust]
