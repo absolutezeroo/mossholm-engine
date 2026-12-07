@@ -32,7 +32,7 @@ Option retenue : **PostgreSQL via sqlx** pour les données relationnelles. **SQL
 - **Write-behind** (toutes les 30 à 120 s, plus à la déconnexion ou au changement de zone) : position, stats, instantané d'inventaire.
 - **Chunks** : chaque chunk modifié est marqué comme sale et écrit en arrière-plan, par intervalle et au déchargement (blob zstd au format de l'ADR 0005). Seuls les chunks modifiés sont stockés : le reste se régénère depuis la seed.
 - **Non persisté** : PNJ et mobs (régénérés).
-- Objets : `ItemId` unique (séquence ou UUID). Les objets ne sont **pas** stockés dans les blobs de chunk (un objet au sol est une ligne SQL), pour éviter les dupes entre deux sauvegardes faites à des moments différents.
+- Objets : `ItemId` unique (séquence ou UUID). Le **type** d'un objet est stocké par son nom namespacé (`text`, par exemple `core:stone`), jamais par un id numérique (précisé par l'ADR 0009, 2026-12-07). Les objets ne sont **pas** stockés dans les blobs de chunk (un objet au sol est une ligne SQL), pour éviter les dupes entre deux sauvegardes faites à des moments différents.
 - Accès : `game_persistence` expose une façade async. Le serveur lui parle par channels (tâches tokio), jamais depuis un système du tick.
 
 > Résumé : dans le contexte d'une économie de MMO gérée par un dev solo, face au risque de dupes et de blocage du tick, nous choisissons PostgreSQL et des transactions strictes pour les objets, plus du write-behind pour le reste, afin d'obtenir intégrité et fluidité, en acceptant un serveur de base de données à faire tourner (Docker en dev).

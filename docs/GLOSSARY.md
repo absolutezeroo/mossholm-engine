@@ -39,7 +39,7 @@ Quand un nouveau terme apparaît dans le code ou un ADR, ajoute-le ici.
 | **Quantification** | Réduire la précision avant l'envoi (position en virgule fixe 1/4096 de bloc, angle sur 16 bits, ADR 0007) pour gagner de la bande passante. Le serveur simule sur les valeurs quantifiées pour rester cohérent avec le client. | — |
 | **Priority accumulator** | Chaque entité accumule de la priorité à chaque tick. On envoie celles qui ont le plus de priorité tant que le budget d'octets le permet, puis on remet leur compteur à zéro. Aucune entité n'est oubliée longtemps. | — |
 | **Channel** | Voie logique d'une connexion, avec sa fiabilité : *non fiable* (inputs, état), *fiable ordonné* (chat, inventaire, éditions de blocs), *fiable séparé* (chunks). | Plusieurs files de messages avec des garanties différentes. |
-| **Handshake** | Échange initial : jeton de connexion, puis `PROTOCOL_VERSION`. Une version différente entraîne un rejet propre. | — |
+| **Handshake** | Échange initial : jeton de connexion, puis `PROTOCOL_VERSION`, puis le hash de contenu (ADR 0012). Une version différente entraîne un rejet propre. | — |
 | **`PROTOCOL_VERSION`** | Entier incrémenté à chaque changement du format sur le fil. | Version de contrat d'API. |
 | **Connect token** | Jeton court, signé, délivré par le service de login après authentification. Le serveur de jeu n'accepte que les connexions qui présentent un jeton valide (modèle netcode.io). | Un JWT à courte durée. |
 | **Réplication** | Mécanisme (lightyear / replicon) qui synchronise des composants ECS du serveur vers les clients. | — |
@@ -49,7 +49,7 @@ Quand un nouveau terme apparaît dans le code ou un ADR, ajoute-le ici.
 
 | Terme | Définition | Repère C#/.NET |
 |---|---|---|
-| **Voxel / bloc** | Une case du monde. Contenu : un `BlockId` (`u16`, registre global des types de blocs). | — |
+| **Voxel / bloc** | Une case du monde. Contenu : un `BlockId` (`u16`), id du type de bloc dans la table nom→id du monde (ADR 0009). | — |
 | **Chunk** | Cube de 32×32×32 blocs (ADR 0005). C'est l'unité de stockage, de réseau, de meshing et de persistance. Position : `ChunkPos` (i32, coordonnées monde divisées par 32). | — |
 | **`BlockPos` / `LocalPos`** | Position d'un bloc en coordonnées monde (i32) / à l'intérieur de son chunk (0..32). Conversion par `div_euclid`/`rem_euclid` (attention aux négatifs). | — |
 | **Palette** | Liste locale à un chunk des `BlockId` présents. Chaque voxel stocke un petit index dans cette liste au lieu du `BlockId` complet. | Une table de dictionnaire + des index, comme un `enum` compact. |
@@ -71,6 +71,29 @@ Quand un nouveau terme apparaît dans le code ou un ADR, ajoute-le ici.
 | **Zone / instance / shard / layer** | Découpages du monde ou des joueurs entre processus ou copies : zone fixe par processus, instance (donjon privé), shard/layer (copie d'une zone surchargée). | Partitionnement de silos. |
 | **AABB** | *Axis-aligned bounding box* : boîte alignée sur les axes, décrite par un min et un max. Le joueur est une AABB de 0,6 × 1,8 × 0,6 bloc. Max exclusif : la dernière cellule couverte par un max `m` est `(m - 1) >> 12`. | `Rectangle` en 3D. |
 | **Contrôleur cinématique** / **balayage par axe** | Mouvement calculé à la main, sans moteur physique (ADR 0008) : le déplacement de l'AABB est réduit contre les blocs solides un axe à la fois (Y, puis l'horizontal dominant, puis l'autre). Seule la composante bloquée s'annule, d'où le glissement le long des murs. Dans un chunk non chargé, l'entité est **gelée**. | — |
+
+## Contenu et mods
+
+| Terme | Définition | Repère C#/.NET |
+|---|---|---|
+| **Pack** | Dossier `content/<id>/` de contenu : un manifeste `pack.ron` et des fichiers de définitions RON (blocs, plus tard objets, recettes), éventuellement des scripts serveur (ADR 0011). Le jeu de base est le pack **`core`**, chargé par le même code que les mods. | Un paquet NuGet de contenu. |
+| **Manifeste** (`pack.ron`) | Fiche d'un pack : `id` (qui sert de namespace), `version` semver, `name`, `depends`, `optional_depends`, `api_version`. | Le `.csproj`/`.nuspec` d'un paquet. |
+| **Nom namespacé** | Identité stable d'un bloc ou d'un objet : `namespace:path` (`core:stone`), parties en `[a-z0-9_]`, namespace = id du pack. C'est ce qui est écrit dans les fichiers et en base SQL. | Un nom de type pleinement qualifié. |
+| **Registre de blocs** | `BlockRegistry` (`game_voxel`) : tables plates indexées par `BlockId` (nom, drapeaux, couleur), construites au chargement puis immuables. | Un dictionnaire en lecture seule chargé au démarrage. |
+| **Drapeaux de bloc** | `BlockFlags(u8)` : `SOLID`, `OPAQUE`, `BREAKABLE`, `PLACEABLE`, `UNKNOWN`. Seule chose que `game_sim` et le mesher lisent d'un bloc. | Un `[Flags] enum`. |
+| **Table d'ids du monde** | Table nom→id persistée par monde (`block_names`), en ajout seulement : un nom garde son id pour toujours, un id n'est jamais réutilisé, `core:air` = 0. Ses ids **sont** les `BlockId` (ADR 0009). | Une table de clés de substitution en `IDENTITY` jamais réutilisées. |
+| **Bloc inconnu** (substitut) | Définition donnée à un nom de la table dont le pack a disparu : solide, opaque, ni cassable ni plaçable, magenta, même nom et même id. Remettre le pack restaure le bloc. | — |
+| **Alias** | Redirection `"ancien:nom" -> "nouveau:nom"` pour renommer un bloc sans changer son id (prévu). | `[TypeForwardedTo]`. |
+| **Surcharge** | Redéfinition entière d'un nom d'un autre pack, permise seulement avec une dépendance dure sur ce pack ; le dernier pack chargé gagne (ADR 0011). | — |
+| **Ordre de chargement** | Tri topologique des packs selon leurs dépendances, départagé par l'id du pack : même ensemble de packs, même ordre, mêmes ids nouveaux. | — |
+| **Hash de contenu** | `content_hash` : BLAKE3 (proposé) de l'encodage canonique des définitions dans l'ordre des ids. Il identifie un contenu, indépendamment de `PROTOCOL_VERSION` (ADR 0012). | Un ETag du contenu. |
+| **Instantané du registre** | `RegistrySnapshot` : définitions envoyées par le serveur au client, compressées, bornées, vérifiées par le hash de contenu et mises en cache par hash. Le client prend ses drapeaux là, jamais dans ses propres fichiers. | — |
+| **Mod / script** | Pack qui ajoute du comportement par du code Wasm exécuté **côté serveur uniquement** (ADR 0013). Le serveur n'envoie jamais de code au client. | Un plugin, mais réellement isolé (ce que n'offre pas un `AssemblyLoadContext`). |
+| **Hook / commande de mod** | Hook : fonction exportée par un mod, appelée par l'hôte sur un événement (`on-block-broken`). Commande : ce que le hook renvoie (`set-block`…) ; le serveur la valide comme une intention client avant de l'appliquer. | Un gestionnaire d'événement qui renvoie des commandes. |
+| **WebAssembly (Wasm)** | Format de bytecode portable exécuté dans un bac à sable. Runtime retenu : wasmtime (compilateur Cranelift). | Un IL exécuté dans un sandbox. |
+| **Component model / WIT** | Component model : standard Wasm de composants aux interfaces typées. WIT : langage qui décrit ces interfaces (le contrat hôte ↔ mod, versionné, `api_version`). wit-bindgen génère les liaisons dans le langage du mod (Rust, C/C++, C#, Go…). | WIT ≈ un fichier `.proto` ou une interface COM ; wit-bindgen ≈ le générateur de stubs. |
+| **WASI** | Interfaces système standard pour Wasm (fichiers, horloges, aléa, réseau). Non fourni aux mods : au plus quelques bouchons inoffensifs. | — |
+| **Fuel / `StoreLimits`** | Fuel : budget d'instructions d'un appel, déterministe ; épuisé, il arrête le mod (trap). `StoreLimits` : plafonds mémoire et tables du `Store` d'un mod. | Un quota CPU et mémoire par plugin. |
 
 ## ECS / Bevy
 

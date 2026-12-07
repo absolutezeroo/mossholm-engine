@@ -33,6 +33,7 @@ Option retenue : **3**.
 
 Crates :
 - `game_voxel`, `game_protocol` (sans Bevy) ;
+- `game_content` (sans Bevy ni I/O, dépend de `game_voxel` seulement) : ajouté par l'ADR 0010 (2026-12-07) ;
 - `game_sim` (Bevy ECS sans rendu) ;
 - `game_net` (colle réseau) ;
 - `game_persistence` (sans Bevy) ;

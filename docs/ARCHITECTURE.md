@@ -41,11 +41,14 @@ Le workspace est plat, avec un manifeste virtuel ; chaque dossier `crates/<nom>`
 game_voxel ◀── game_protocol ◀── game_sim ◀── game_net ◀── game_server, game_client
      ▲               ▲                                          │
      └──────── game_persistence ◀───────────────────────────────┘ (serveur seulement)
+
+game_voxel ◀── game_content ◀── game_sim, game_server, game_client      (ADR 0010)
 ```
 
 ### `crates/game_voxel`
 Données voxel pures, sans Bevy.
 - Coordonnées : `BlockPos`, `ChunkPos`, `LocalPos`. Blocs : `BlockId`.
+- Registre de blocs (ADR 0009) : `BlockRegistry` (tables plates indexées par `BlockId`), `BlockDef`, `BlockFlags`, `AIR_NAME` (`core:air` = `BlockId::AIR`).
 - Stockage : `ChunkStorage` (Uniform / Paletted / Direct) et `ChunkRevision`.
 - Meshing : `mesh_chunk` *(prévu)* prend un `PaddedChunk` 34³ et produit des quads par direction, avec l'AO.
 - Format : ADR 0005.
@@ -55,6 +58,12 @@ Format sur le fil, sans Bevy ni I/O.
 - `PROTOCOL_VERSION`, `MoveInput` (input de mouvement d'un tick : `yaw: u16`, `buttons: u8`), `ClientMessage` / `ServerMessage` *(prévu)*, `DecodeError` *(prévu)*.
 - Positions sur le fil : les `i32` en 1/4096 de bloc de la simulation, transmis tels quels (ADR 0007). Identifiants réseau : `NetEntityId`, `PlayerId`, `ItemId` *(prévus)*.
 - Historique : `PROTOCOL_CHANGELOG.md`.
+
+### `crates/game_content` *(prévu, ADR 0010)*
+Logique pure du contenu, sans Bevy ni I/O ; dépend de `game_voxel` seulement.
+- Parsing RON des manifestes `pack.ron` et des définitions, validation qui collecte toutes les erreurs (ADR 0009, 0011).
+- Ordre de chargement des packs, attribution des ids `assign_ids` *(prévu)*, construction des `BlockDef` (substituts inconnus compris), `content_hash` *(prévu, ADR 0012)*.
+- Les binaires lisent les fichiers et lui passent des `&str`.
 
 ### `crates/game_sim`
 Simulation déterministe partagée.
@@ -77,6 +86,8 @@ Base de données (ADR 0006).
 ### `crates/game_server`
 Binaire headless.
 - `ServerPlugin` *(prévu)* : validation des intentions, `RateLimiter` *(prévu)*, AOI (grille de régions), file de streaming de chunks priorisée par distance, cache des chunks sérialisés par `(ChunkPos, ChunkRevision)`, pont vers les tâches tokio.
+- Contenu : découverte des packs de `content/`, table d'ids du monde, `BlockRegistry`, instantané du registre envoyé aux clients (ADR 0009, 0012).
+- Module `mods` *(prévu, ADR 0013)* : scripts Wasm des packs sur wasmtime, côté serveur seulement ; leurs commandes sont validées comme des intentions.
 
 ### `crates/game_client`
 Binaire Bevy.
@@ -87,6 +98,8 @@ Automatisation : `ci`, `check`, `deps-check`, `sync-skills`, `protocol-check`.
 
 ### Hors crates
 - `docs/adr/` : les décisions et leur pourquoi.
+- `content/` *(prévu)* : les packs de contenu, dont `content/core/` (jeu de base, ADR 0011).
+- `wit/` *(prévu)* : le contrat WIT versionné entre le serveur et les mods (ADR 0013).
 - `.agents/skills/` : procédures pour les agents IA (copie dans `.claude/skills/`).
 - `fuzz/` *(prévu, hors workspace, nightly)* : cibles cargo-fuzz des décodeurs.
 
@@ -96,7 +109,8 @@ Liste complète et moyens de vérification : `docs/INVARIANTS.md`. Les plus stru
 
 - `game_sim` ne dépend **pas** du réseau, du rendu, de l'horloge murale ni de la DB.
 - `game_server` ne dépend **pas** de `wgpu`/`bevy_render`. `game_client` ne dépend **pas** de `game_persistence`.
-- `game_protocol` et `game_voxel` ne dépendent **pas** de Bevy.
+- `game_protocol`, `game_voxel` et `game_content` ne dépendent **pas** de Bevy ; `game_content` ne fait **pas** d'I/O.
+- Le serveur n'envoie **jamais** de code au client ; le code de mod ne tourne **pas** dans `game_sim` ni côté client.
 - Le client n'écrit **jamais** l'état autoritaire. Le serveur ne fait **jamais** confiance à une valeur fournie par le client sans validation.
 - Aucun `bevy::Entity` ne sort du processus (réseau ou disque).
 - Aucun appel bloquant dans un système exécuté pendant le tick.

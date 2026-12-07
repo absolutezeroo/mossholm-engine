@@ -37,6 +37,7 @@ enum ChunkStorage {
 ```
 
 - `BlockId(u16)` : registre global, `BlockId(0)` = air (`BlockId::AIR`).
+  - Précisé par l'ADR 0009 (2026-12-07) : « registre global » signifie l'id du bloc dans la **table nom→id du monde**, persistée et en ajout seulement (jamais d'id réutilisé, `core:air` = 0). Le codec et les palettes ne changent pas.
 - Compaction : `set` ne fait que grandir la représentation ; `compact()` reconstruit la forme minimale et canonique (palette triée par `BlockId`, largeur minimale, `Uniform` si un seul bloc). Appelée avant sauvegarde et avant envoi, jamais à chaque édition. Index local en `u16`, ordre `x + z*32 + y*32*32`.
 - `ChunkRevision(u32)` : incrémentée à chaque modification.
 - Encodage (`ChunkStorage::encode`/`decode`, `crates/game_voxel/src/chunk/codec.rs`), entiers little-endian : `u8 CHUNK_FORMAT_VERSION`, `u8` tag (0 Uniform, 1 Paletted, 2 Direct), puis `u16` bloc (Uniform), ou `u16` longueur de palette n ∈ 2..=256 + n × `u16` + 512 × bits × `u64` (bits déduits de n, pas transmis), ou 32 768 × `u16` (Direct). Le décodage valide tout (version, tag, longueur exacte, doublons de palette, index < n) et renvoie une erreur typée, jamais de panique. Après `compact()`, l'encodage est canonique : mêmes blocs, mêmes octets. Golden : snapshots insta de `chunk/codec.rs`.
