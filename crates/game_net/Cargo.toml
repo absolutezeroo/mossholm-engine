@@ -34,3 +34,6 @@ serde.workspace = true
 # In-memory transport for the client + server tests (same process, manual time).
 lightyear = { workspace = true, features = ["crossbeam"] }
 game_voxel.workspace = true
+# Golden wire-format snapshots (`tests/wire_format.rs`): lightyear serializes with postcard.
+insta.workspace = true
+postcard.workspace = true

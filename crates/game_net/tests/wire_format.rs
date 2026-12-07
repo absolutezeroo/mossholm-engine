@@ -1,0 +1,124 @@
+//! Golden wire format of what `game_net` puts on the wire besides `game_protocol`'s messages:
+//! the replicated `game_sim` components (lightyear serializes them with postcard), the input
+//! type, and lightyear's registration order (channels, messages and components are numbered
+//! in that order, and the type names are hashed into lightyear's protocol check).
+//!
+//! If a snapshot here changes, the wire format changed: bump `PROTOCOL_VERSION`, add a
+//! `PROTOCOL_CHANGELOG.md` entry, and have a human review the snapshot
+//! (`cargo xtask protocol-check` enforces it).
+
+#![expect(
+    clippy::unwrap_used,
+    reason = "test helpers outside #[test]: encoding fixed-size values into a Vec cannot fail"
+)]
+
+use bevy::prelude::*;
+use game_net::{MoveAction, NetClientPlugin, NetServerPlugin};
+use game_protocol::MoveInput;
+use game_sim::{MoveState, SimPos, SimVel};
+use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
+use lightyear::prelude::{ChannelRegistry, ComponentRegistry, MessageRegistry};
+use serde::Serialize;
+
+fn hex<T: Serialize>(value: &T) -> String {
+    let bytes = postcard::to_stdvec(value).unwrap();
+    let hex: Vec<String> = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    hex.join(" ")
+}
+
+/// Representative positions: origin, one block, negative coordinates (zigzag), and the
+/// `i32` extremes (5-byte varints).
+const POSITIONS: [SubBlockPos; 5] = [
+    SubBlockPos::new(0, 0, 0),
+    SubBlockPos::new(SUB_BLOCK_UNITS, 64 * SUB_BLOCK_UNITS, -SUB_BLOCK_UNITS),
+    SubBlockPos::new(-1, -64, 63),
+    SubBlockPos::new(-123_456_789, 2_000, -2_049),
+    SubBlockPos::new(i32::MAX, i32::MIN, -i32::MAX),
+];
+
+#[test]
+fn golden_component_bytes() {
+    let mut dump = String::new();
+    for pos in POSITIONS {
+        dump += &format!("SimPos({pos:?}) -> {}\n", hex(&SimPos(pos)));
+    }
+    for vel in POSITIONS {
+        dump += &format!("SimVel({vel:?}) -> {}\n", hex(&SimVel(vel)));
+    }
+    let states = [
+        MoveState::default(),
+        MoveState {
+            on_ground: true,
+            coyote_ticks: 3,
+            jump_buffer_ticks: 4,
+            prev_buttons: MoveInput::FORWARD | MoveInput::JUMP,
+        },
+        MoveState {
+            on_ground: true,
+            coyote_ticks: u8::MAX,
+            jump_buffer_ticks: u8::MAX,
+            prev_buttons: u8::MAX,
+        },
+    ];
+    for state in states {
+        dump += &format!("{state:?} -> {}\n", hex(&state));
+    }
+    let inputs = [
+        MoveInput::default(),
+        MoveInput {
+            yaw: 128,
+            buttons: MoveInput::FORWARD | MoveInput::SPRINT,
+        },
+        MoveInput {
+            yaw: u16::MAX,
+            buttons: u8::MAX,
+        },
+    ];
+    for input in inputs {
+        // `serde(transparent)`: the input lightyear sends is exactly a `MoveInput`.
+        assert_eq!(hex(&MoveAction(input)), hex(&input));
+        dump += &format!("MoveAction({input:?}) -> {}\n", hex(&MoveAction(input)));
+    }
+    insta::assert_snapshot!(dump);
+}
+
+/// Every type lightyear numbers, in net id order, as `ProtocolPlugin` (after lightyear's own
+/// plugins) actually registered it. Read from the registries, so it cannot drift from the code.
+fn registration_order(mut app: App) -> String {
+    app.finish();
+    app.cleanup();
+    let world = app.world();
+    // Net ids are dense from 0: stop at the first unknown one.
+    let ids = || 0..=u16::MAX;
+    let mut dump = String::from("channels:\n");
+    let channels = world.resource::<ChannelRegistry>();
+    let map = channels.kind_map();
+    for (id, kind) in ids().map_while(|id| map.kind(id).map(|k| (id, *k))) {
+        let mode = format!("{:?}", channels.settings(kind).unwrap().mode);
+        let mode = mode.split('(').next().unwrap();
+        dump += &format!("  {id}: {} {mode}\n", map.name(&kind).unwrap());
+    }
+    dump += "messages:\n";
+    let map = &world.resource::<MessageRegistry>().kind_map;
+    for (id, kind) in ids().map_while(|id| map.kind(id).map(|k| (id, k))) {
+        dump += &format!("  {id}: {}\n", map.name(kind).unwrap());
+    }
+    dump += "components:\n";
+    let map = &world.resource::<ComponentRegistry>().kind_map;
+    for (id, kind) in ids().map_while(|id| map.kind(id).map(|k| (id, k))) {
+        dump += &format!("  {id}: {}\n", map.name(kind).unwrap());
+    }
+    dump
+}
+
+#[test]
+fn golden_registration_order() {
+    let mut server = App::new();
+    server.add_plugins((MinimalPlugins, NetServerPlugin));
+    let mut client = App::new();
+    client.add_plugins((MinimalPlugins, NetClientPlugin));
+    let server = registration_order(server);
+    // Both peers must number everything identically, or they decode each other's ids wrongly.
+    assert_eq!(registration_order(client), server);
+    insta::assert_snapshot!(server);
+}

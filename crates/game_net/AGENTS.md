@@ -19,6 +19,7 @@ Seul crate qui connaît la bibliothèque réseau (lightyear 0.31.0, ADR 0003). C
 - Types enregistrés : messages de `game_protocol`, composants de `game_sim`. Ici seulement des adaptateurs sans format propre (`MoveAction`) et des marqueurs de channel.
 - Répliquer un composant, c'est l'envoyer à tous les clients qui voient l'entité. Vérifie qu'il ne contient pas de donnée privée (inventaire d'un autre joueur, position cachée).
 - Tests : `tests/client_server.rs` (client + serveur en mémoire via `CrossbeamIo`, temps manuel, un `step()` = un tick). Pas de mode hôte (#1816).
+- **Goldens du format** : `tests/wire_format.rs` fige les octets postcard de `SimPos`, `SimVel`, `MoveState`, `MoveAction` (égal à `MoveInput`) et l'ordre d'enregistrement lightyear (channels, messages, composants, lus dans les registres, client = serveur ; les noms de type entrent dans le hash du `ProtocolCheck` de lightyear). Un snapshot modifié ou supprimé dans `tests/snapshots/` (ou ajouté avec un changement de `protocol.rs` ou des composants) = `PROTOCOL_VERSION` + 1 et entrée de changelog (`cargo xtask protocol-check`). Renommer ou déplacer un type enregistré change aussi le format.
 - La doc docs.rs de lightyear 0.31 n'a pas été générée : vérifie les API dans les sources du registre cargo (`~/.cargo/registry/src/*/lightyear*-0.31.0`).
 
 Procédures : skills `add-network-message` et `netcode-prediction`.
