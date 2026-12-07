@@ -1,0 +1,24 @@
+[package]
+name = "game_worldgen"
+description = "Pure, deterministic procedural world generation: seed + block registry -> chunks. No Bevy, no I/O."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+game_voxel.workspace = true
+fastnoise-lite.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+game_content.workspace = true
+divan.workspace = true
+
+[[bench]]
+name = "generate"
+harness = false
