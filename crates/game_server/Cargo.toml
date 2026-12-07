@@ -30,3 +30,4 @@ anyhow.workspace = true
 [dev-dependencies]
 # In-memory transport and a client for the client + server tests (same process, manual time).
 lightyear = { workspace = true, features = ["client", "crossbeam", "prediction"] }
+proptest.workspace = true
