@@ -4,7 +4,7 @@
 //! [`ChunkStorage::compact`] shrinks it back; callers run it before saving or sending,
 //! never on every edit.
 
-use crate::coords::{CHUNK_VOLUME, LocalPos};
+use crate::spatial::coords::{CHUNK_VOLUME, LocalPos};
 
 /// Block type in the global registry. `0` is air.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Default)]

@@ -51,6 +51,8 @@ Dépendances autorisées : uniquement vers la gauche du tableau (vérifié par `
 
 Chaque crate a son propre `AGENTS.md` avec ses règles : lis-le avant de modifier le crate.
 
+**Organisation des fichiers** : dans chaque crate, les modules sont rangés par domaine dans des sous-dossiers (`game_sim/src/physics/`, `game_voxel/src/chunk/`…), au style Rust 2018 : `physics.rs` déclare les sous-modules de `physics/` (jamais de `mod.rs`, imposé par `clippy::mod_module_files`). Un domaine qui gagne un deuxième fichier devient un dossier ; pas de dossier vide « pour plus tard ». Côté Bevy, un plugin par fichier.
+
 ## Invariants non négociables
 
 Le détail et la manière dont chaque règle est vérifiée sont dans `docs/INVARIANTS.md`.

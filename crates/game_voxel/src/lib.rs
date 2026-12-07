@@ -4,19 +4,16 @@
 //!
 //! Format and conventions: `docs/adr/0005-chunk-format.md`, rules: `crates/game_voxel/AGENTS.md`.
 
-mod codec;
-mod coords;
-mod fixed;
+mod chunk;
 mod mesher;
-mod raycast;
-mod storage;
+mod spatial;
 
-pub use codec::{CHUNK_FORMAT_VERSION, DecodeError};
-pub use coords::{
+pub use chunk::codec::{CHUNK_FORMAT_VERSION, DecodeError};
+pub use chunk::storage::{BlockId, ChunkStorage, Paletted};
+pub use mesher::{ChunkMesh, PaddedChunk, mesh_naive};
+pub use spatial::coords::{
     BlockPos, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, LocalPos, WORLD_HALF_EXTENT, WORLD_MAX_Y,
     WORLD_MIN_Y,
 };
-pub use fixed::{Aabb, SUB_BLOCK_SHIFT, SUB_BLOCK_UNITS, SubBlockPos};
-pub use mesher::{ChunkMesh, PaddedChunk, mesh_naive};
-pub use raycast::{Face, RayHit, raycast};
-pub use storage::{BlockId, ChunkStorage, Paletted};
+pub use spatial::fixed::{Aabb, SUB_BLOCK_SHIFT, SUB_BLOCK_UNITS, SubBlockPos};
+pub use spatial::raycast::{Face, RayHit, raycast};

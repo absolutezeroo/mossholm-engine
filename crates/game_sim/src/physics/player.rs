@@ -15,8 +15,8 @@ use game_protocol::MoveInput;
 use game_voxel::{Aabb, SubBlockPos};
 
 use crate::VoxelWorld;
-use crate::collision::move_aabb;
-use crate::trig::{Q16_ONE, cos_q16, sin_q16};
+use crate::physics::collision::move_aabb;
+use crate::physics::trig::{Q16_ONE, cos_q16, sin_q16};
 
 /// Half of the player box width on X and Z: 0.6 block wide = 2457.6 units, rounded to 2458.
 pub const PLAYER_HALF_WIDTH: i32 = 1229;

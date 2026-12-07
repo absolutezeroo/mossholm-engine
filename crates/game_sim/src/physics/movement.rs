@@ -8,7 +8,7 @@ use game_protocol::MoveInput;
 use game_voxel::SubBlockPos;
 
 use crate::VoxelWorld;
-use crate::player::{MoveState, PlayerState, step_player};
+use crate::physics::player::{MoveState, PlayerState, step_player};
 
 /// Simulated feet position (center of the bottom face of the box), in 1/4096 of a block.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
@@ -80,7 +80,7 @@ mod tests {
     use game_voxel::SUB_BLOCK_UNITS;
 
     use super::*;
-    use crate::player::tests::{floor_world, input, scripted_input};
+    use crate::physics::player::tests::{floor_world, input, scripted_input};
     use crate::test_app::{sim_app, sim_app_shuffled};
 
     const U: i32 = SUB_BLOCK_UNITS;

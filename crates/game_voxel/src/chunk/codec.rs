@@ -17,8 +17,8 @@
 //! [`ChunkStorage::decode`] validates everything and never panics: the bytes may come
 //! from a client or a corrupted file.
 
-use crate::coords::CHUNK_VOLUME;
-use crate::storage::{BlockId, ChunkStorage, MAX_PALETTE, Paletted, bits_for};
+use crate::chunk::storage::{BlockId, ChunkStorage, MAX_PALETTE, Paletted, bits_for};
+use crate::spatial::coords::CHUNK_VOLUME;
 
 /// Version of the chunk byte format, independent of `PROTOCOL_VERSION`.
 /// Bump it on any layout change, and keep decoding the old versions stored on disk.
@@ -168,9 +168,9 @@ impl Reader<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::coords::LocalPos;
-    use crate::storage::direct_from;
-    use crate::storage::tests::{apply, edits};
+    use crate::chunk::storage::direct_from;
+    use crate::chunk::storage::tests::{apply, edits};
+    use crate::spatial::coords::LocalPos;
     use core::fmt::Write as _;
     use proptest::prelude::*;
 

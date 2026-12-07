@@ -9,7 +9,7 @@ use bevy::{
 use game_sim::VoxelWorld;
 use game_voxel::{BlockId, BlockPos, CHUNK_SIZE, ChunkMesh, ChunkPos, PaddedChunk, mesh_naive};
 
-use crate::demo_world::{DIRT, GRASS, SAND, STONE};
+use crate::terrain::demo_world::{DIRT, GRASS, SAND, STONE};
 
 /// Mesh entity of each chunk that has visible faces.
 #[derive(Resource, Default)]

@@ -1,5 +1,5 @@
 ---
-source: crates/game_voxel/src/codec.rs
+source: crates/game_voxel/src/chunk/codec.rs
 expression: hexdump(&s.encode())
 ---
 000000: 01 01 03 00 00 00 07 00 02 01 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00

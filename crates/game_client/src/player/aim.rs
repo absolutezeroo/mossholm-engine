@@ -5,10 +5,10 @@
 use bevy::prelude::*;
 use game_voxel::{BlockPos, RayHit, raycast};
 
-use crate::camera::{CameraTarget, EYE_HEIGHT, OrbitCamera};
+use crate::player::camera::{CameraTarget, EYE_HEIGHT, OrbitCamera};
 use game_sim::VoxelWorld;
 
-use crate::chunks;
+use crate::terrain::chunks;
 
 /// Max distance from the eye to the closest point of a targeted block, in blocks.
 pub const REACH: f32 = 5.0;
@@ -24,7 +24,7 @@ pub fn plugin(app: &mut App) {
             // After the camera has been placed for this frame.
             update_target
                 .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop)
-                .after(crate::camera::follow_target),
+                .after(crate::player::camera::follow_target),
         )
         .add_systems(Update, draw_target);
 }

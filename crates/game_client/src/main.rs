@@ -1,16 +1,13 @@
 //! Bevy game client: cartoon voxel rendering, input, local player prediction,
 //! interpolation of remote entities. The client never decides the world state.
 
-mod aim;
-mod camera;
-mod chunks;
-mod demo_world;
 mod player;
+mod terrain;
 
 use bevy::prelude::*;
 use game_sim::SimPlugin;
 
-use camera::OrbitCamera;
+use player::camera::OrbitCamera;
 
 // Placeholder: remove once the crate actually uses this dependency.
 use game_net as _;
@@ -21,8 +18,8 @@ fn main() {
     App::new()
         .add_plugins((DefaultPlugins, SimPlugin))
         // After SimPlugin, which inits an empty world.
-        .insert_resource(demo_world::generate(4))
-        .add_plugins((chunks::plugin, camera::plugin, aim::plugin, player::plugin))
+        .insert_resource(terrain::demo_world::generate(4))
+        .add_plugins((terrain::chunks::plugin, player::plugin))
         .insert_resource(ClearColor(SKY))
         .insert_resource(GlobalAmbientLight {
             color: Color::WHITE,

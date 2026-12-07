@@ -87,6 +87,8 @@ mem_forget = "warn"
 match_wildcard_for_single_variants = "warn"
 semicolon_if_nothing_returned = "warn"
 undocumented_unsafe_blocks = "warn"
+# Module layout: `foo.rs` + `foo/bar.rs` (Rust 2018 style), never `foo/mod.rs`.
+mod_module_files = "warn"
 # Usual noise from Bevy systems.
 type_complexity = "allow"
 too_many_arguments = "allow"

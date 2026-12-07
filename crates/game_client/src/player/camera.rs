@@ -16,7 +16,7 @@ use game_voxel::{BlockPos, raycast};
 
 use game_sim::VoxelWorld;
 
-use crate::chunks;
+use crate::terrain::chunks;
 
 /// Eye (and camera pivot) height above the target's feet, in blocks.
 pub const EYE_HEIGHT: f32 = 1.62;

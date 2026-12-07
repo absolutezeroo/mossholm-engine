@@ -3,8 +3,8 @@
 //! It is the reference implementation: the future greedy mesher must produce the same
 //! visible surface. Output is plain vertex arrays; `game_client` turns them into a Bevy `Mesh`.
 
-use crate::coords::{BlockPos, ChunkPos, LocalPos};
-use crate::storage::BlockId;
+use crate::chunk::storage::BlockId;
+use crate::spatial::coords::{BlockPos, ChunkPos, LocalPos};
 
 /// Edge of the padded sample: the chunk plus one block of each neighbour.
 const PADDED: i32 = 34;

@@ -1,5 +1,5 @@
 ---
-source: crates/game_voxel/src/codec.rs
+source: crates/game_voxel/src/chunk/codec.rs
 expression: "hexdump(&ChunkStorage::Uniform(BlockId(5)).encode())"
 ---
 000000: 01 00 05 00
