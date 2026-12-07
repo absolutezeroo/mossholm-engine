@@ -12,3 +12,5 @@ Tant qu'un ADR est « Proposé », la décision est une recommandation : valide-
 | 0004 | [Sérialisation : postcard, bitcode pour le chemin chaud](0004-serialization.md) | Proposé |
 | 0005 | [Format de chunk : 32³ à palette](0005-chunk-format.md) | Proposé |
 | 0006 | [Persistance : PostgreSQL via sqlx, transactions d'objets](0006-persistence.md) | Proposé |
+| 0007 | [Simulation en virgule fixe à 1/4096 de bloc, sans fonctions transcendantes](0007-simulation-en-virgule-fixe.md) | Proposé |
+| 0008 | [Contrôleur de personnage cinématique maison, sans moteur physique](0008-controleur-cinematique-maison.md) | Proposé |

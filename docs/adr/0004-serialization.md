@@ -37,6 +37,7 @@ Règles de versionnage (INV-06) :
 - postcard encode l'**index** de variante et l'**ordre** des champs. On ajoute les variantes à la fin, on ne réordonne jamais, et toute modification incrémente la version.
 - `#[serde(default)]` et `Option` n'offrent **aucune** compatibilité ascendante avec postcard.
 - Pas de `usize` sur le fil. Les positions sont quantifiées : coordonnées en virgule fixe (par exemple 1/256 de bloc, relatives au chunk), angles sur 8 à 16 bits. Le serveur simule sur les valeurs quantifiées.
+  - Précisé par l'ADR 0007 (2026-12-07) : l'exemple « 1/256 » est trop grossier. La simulation utilise des `i32` en 1/4096 de bloc, transmis tels quels (coordonnées monde, varint postcard), et le yaw des inputs est un `u16`.
 - Un test golden (insta) des octets de chaque variante détecte tout changement de format involontaire.
 
 > Résumé : dans le contexte d'un protocole binaire non auto-descriptif, face au risque de désynchronisation silencieuse, nous choisissons postcard avec version explicite et tests golden pour rester simples et compatibles avec les bibliothèques, en acceptant de gérer nous-mêmes la compatibilité, sans évolution de schéma.
