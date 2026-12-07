@@ -11,7 +11,8 @@ mod world;
 mod test_app;
 
 pub use edit::{
-    Applied, BEDROCK, EDIT_COOLDOWN_TICKS, Edit, EditCooldown, EditError, is_breakable, try_edit,
+    Applied, BEDROCK, EDIT_COOLDOWN_TICKS, Edit, EditCooldown, EditError, is_breakable,
+    is_placeable, try_edit,
 };
 pub use world::VoxelWorld;
 

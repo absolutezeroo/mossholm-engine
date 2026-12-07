@@ -22,6 +22,13 @@ pub const fn is_breakable(block: BlockId) -> bool {
     block.0 != BEDROCK.0
 }
 
+/// Whether a player may place `block`: never air, never an unbreakable block (a client could
+/// otherwise build indestructible walls). Temporary until a block registry and the inventory
+/// check exist; unknown ids cannot be rejected yet.
+pub const fn is_placeable(block: BlockId) -> bool {
+    block.0 != BlockId::AIR.0 && is_breakable(block)
+}
+
 /// A player's intent: always a targeted block (and face), never a claimed world position.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Edit {
@@ -71,8 +78,8 @@ pub enum EditError {
     BreakAir,
     #[error("block is unbreakable")]
     Unbreakable,
-    #[error("cannot place air")]
-    PlaceAir,
+    #[error("block {0:?} cannot be placed")]
+    NotPlaceable(BlockId),
     #[error("no solid block to place against")]
     NoSupport,
     #[error("target cell is occupied")]
@@ -111,8 +118,8 @@ pub fn try_edit(
             face,
             block,
         } => {
-            if block == BlockId::AIR {
-                return Err(EditError::PlaceAir);
+            if !is_placeable(block) {
+                return Err(EditError::NotPlaceable(block));
             }
             // Solid = not air until a block registry exists.
             if loaded_block(world, against)? == BlockId::AIR {
@@ -285,7 +292,27 @@ mod tests {
             face: Face::PosY,
             block: BlockId::AIR,
         };
-        assert_rejected(edit, &[], EditCooldown::default(), EditError::PlaceAir);
+        assert_rejected(
+            edit,
+            &[],
+            EditCooldown::default(),
+            EditError::NotPlaceable(BlockId::AIR),
+        );
+    }
+
+    #[test]
+    fn place_unbreakable_rejected() {
+        let edit = Edit::Place {
+            against: BlockPos::new(2, 0, 2),
+            face: Face::PosY,
+            block: BEDROCK,
+        };
+        assert_rejected(
+            edit,
+            &[],
+            EditCooldown::default(),
+            EditError::NotPlaceable(BEDROCK),
+        );
     }
 
     #[test]
