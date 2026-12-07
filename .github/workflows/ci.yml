@@ -1,0 +1,80 @@
+# CI : format, lint, tests, dépendances, règles d'architecture.
+# Versions des actions à vérifier à l'installation (checkout, rust-cache, install-action).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0          # l'incrémental ralentit la CI et gonfle le cache
+  CARGO_PROFILE_TEST_DEBUG: 0   # debuginfo inutile pour les tests en CI
+  SQLX_OFFLINE: "true"          # sqlx::query! compile depuis .sqlx/ (cargo sqlx prepare --workspace)
+  INSTA_UPDATE: "no"            # un snapshot divergent fait échouer les tests
+
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install   # lit rust-toolchain.toml
+      - run: cargo fmt --all --check
+
+  clippy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Dépendances système de Bevy (client)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Dépendances système de Bevy (client)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - run: cargo nextest run --workspace --locked --profile ci --no-tests=pass
+      # nextest n'exécute pas les doctests.
+      - run: cargo test --doc --workspace --locked
+
+  deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - run: cargo deny check
+
+  architecture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0              # protocol-check compare avec la branche cible
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Règles de dépendances entre crates (INV-11)
+        run: cargo xtask deps-check
+      - name: Skills .agents et .claude identiques
+        run: cargo xtask sync-skills --check
+      - name: Format réseau versionné (INV-06)
+        if: github.event_name == 'pull_request'
+        run: cargo xtask protocol-check "origin/${{ github.base_ref }}"

@@ -1,0 +1,22 @@
+[package]
+name = "game_protocol"
+description = "Client<->server network messages, versioning and codec. No Bevy."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+game_voxel.workspace = true
+# Uncomment on first real use (an unused dependency triggers cargo::unused_dependencies):
+# serde.workspace = true
+# postcard.workspace = true
+# thiserror.workspace = true
+
+[dev-dependencies]
+# proptest.workspace = true
+# insta.workspace = true

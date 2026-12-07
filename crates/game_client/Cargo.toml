@@ -1,0 +1,26 @@
+[package]
+name = "game_client"
+description = "Bevy client: toon rendering, input, prediction/interpolation, UI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# Fast incremental builds in dev (never ship with it):
+# dev = ["bevy/dynamic_linking"]
+dev = []
+
+[dependencies]
+game_protocol.workspace = true
+game_voxel.workspace = true
+game_sim.workspace = true
+game_net.workspace = true
+# bevy = { workspace = true, default-features = true }
+# bevy_mod_outline.workspace = true
+# bevy_vox_scene.workspace = true

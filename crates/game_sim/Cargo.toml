@@ -1,0 +1,21 @@
+[package]
+name = "game_sim"
+description = "Shared deterministic simulation (server + client prediction): FixedUpdate components and systems."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+game_protocol.workspace = true
+game_voxel.workspace = true
+# Bevy ECS only, never rendering. Feature names to verify for Bevy 0.20.
+# bevy = { workspace = true, features = ["bevy_log", "bevy_state"] }
+# rand_chacha.workspace = true
+
+[dev-dependencies]
+# proptest.workspace = true

@@ -1,0 +1,37 @@
+[alias]
+# `cargo xtask <command>`: automation in Rust rather than shell scripts.
+xtask = "run --quiet --package xtask --"
+
+# Supply-chain safety delay (stabilized in Rust 1.100): a version published less than
+# 3 days ago is not selected by the resolver.
+# One-off exception: CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update <crate> --precise <v>
+[registry]
+global-min-publish-age = "3 days"
+
+# ---------------------------------------------------------------------------
+# Fast linking (Bevy setup guide). Uncomment ONE section for your OS.
+# ---------------------------------------------------------------------------
+# Linux + lld:
+# [target.x86_64-unknown-linux-gnu]
+# linker = "clang"
+# rustflags = ["-C", "link-arg=-fuse-ld=lld"]
+#
+# Linux + mold (up to 5x faster than lld, Linux only):
+# [target.x86_64-unknown-linux-gnu]
+# linker = "clang"
+# rustflags = ["-C", "link-arg=-fuse-ld=mold"]
+#
+# Windows (MSVC):
+# [target.x86_64-pc-windows-msvc]
+# linker = "rust-lld.exe"
+#
+# macOS: the default linker (ld-prime) is already faster than lld, change nothing.
+#
+# Cranelift (nightly only, ~30% less compile time on our code, never for shipping):
+#   rustup component add rustc-codegen-cranelift-preview --toolchain nightly
+#   then in Cargo.toml:    [profile.dev] codegen-backend = "cranelift"
+#                          [profile.dev.package."*"] codegen-backend = "llvm"
+#
+# Bevy dynamic_linking: `cargo run -p game_client --features dev` (client crate feature).
+# On Windows, combine it with the deps opt-level (already in Cargo.toml), otherwise you get
+# "too many exported symbols". NEVER ship with it.

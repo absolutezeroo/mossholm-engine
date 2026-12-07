@@ -1,0 +1,14 @@
+# game_client : règles locales
+
+Le client affiche et prédit. Il ne décide de rien : tout ce qu'il calcule peut être écrasé par le serveur.
+
+- Le client prédit seulement le joueur local, avec le code de `game_sim`. Les autres entités sont interpolées. Ne jamais « réparer » une divergence côté client en modifiant l'état serveur reçu : il faut trouver la source de non-déterminisme (skill `netcode-prediction`).
+- Les mises à jour de chunks sont bornées par frame :
+  - le meshing passe par `AsyncComputeTaskPool` ;
+  - un résultat dont la révision est périmée est jeté ;
+  - un chunk n'est maillé qu'une fois ses voisins prêts.
+- Rendu : un **seul** matériau toon partagé par tous les chunks (sinon il n'y a plus de batching). Les contours du terrain sont faits en post-process et ceux des personnages avec `bevy_mod_outline`. Détails : skill `toon-rendering`.
+- Pas de dépendance à `game_persistence` ni à `sqlx`. Pas de secret dans le binaire.
+- Lancer en dev avec `cargo run -p game_client --features dev` (dynamic linking Bevy, jamais en release).
+- Tout changement visuel est accompagné, dans la PR, d'une capture avant/après.
+- Les API Bevy changent à chaque version mineure. Vérifie les noms dans la doc de Bevy 0.20 ou les exemples du dépôt à la bonne version, pas de mémoire.

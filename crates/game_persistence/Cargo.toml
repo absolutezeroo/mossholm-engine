@@ -1,0 +1,19 @@
+[package]
+name = "game_persistence"
+description = "Persistence: SQL migrations, transactional item operations, chunk storage. No Bevy."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+game_protocol.workspace = true
+game_voxel.workspace = true
+# sqlx.workspace = true             # + "postgres" or "sqlite" feature (ADR 0006)
+# tokio.workspace = true
+# thiserror.workspace = true
+# zstd.workspace = true

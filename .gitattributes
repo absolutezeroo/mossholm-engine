@@ -1,0 +1,5 @@
+# LF line endings everywhere (required for the bash hook scripts on Windows).
+* text=auto eol=lf
+*.png binary
+*.vox binary
+*.ktx2 binary

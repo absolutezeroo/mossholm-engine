@@ -1,0 +1,124 @@
+# Architecture
+
+Ce document décrit le projet à grande échelle : on y trouve la carte du pays, pas l'atlas de chaque région. Il ne change que lorsque la structure change, ce qui devrait arriver une ou deux fois par an.
+Les types sont cités **par leur nom**, sans lien : utilise la recherche de symbole (rust-analyzer, `grep`).
+Les noms marqués *(prévu)* n'existent pas encore. Ce sont les noms à utiliser quand on les crée.
+
+## Vue d'ensemble
+
+Un MMORPG voxel au style cartoon. Le monde est une grille de blocs découpée en chunks de 32³. Il est édité par les joueurs et simulé par **un serveur autoritaire**.
+
+```
+                 inputs (non fiable, numérotés par tick)
+   ┌──────────┐  intentions (fiable : casser bloc, utiliser objet)   ┌──────────────┐
+   │  client  │ ───────────────────────────────────────────────────▶ │   serveur    │
+   │ (Bevy)   │                                                      │ (Bevy        │
+   │          │ ◀─────────────────────────────────────────────────── │  headless)   │
+   └──────────┘  état répliqué (deltas, AOI), éditions de blocs,     └──────┬───────┘
+     prédit le joueur local,  chunks compressés (channel dédié)             │ channels
+     interpole les autres                                                    ▼
+                                                                    tâches tokio : DB,
+                                                                    compression, worldgen
+```
+
+Le cycle d'un tick serveur (30 Hz proposé, ADR 0002) :
+
+1. Drainer les messages reçus. Chaque intention est validée ; un rejet est compté.
+2. Appliquer les inputs du tick N.
+3. Exécuter `SimPlugin` en `FixedUpdate`.
+4. Exécuter la logique serveur uniquement (loot, économie).
+5. Calculer l'AOI de chaque client.
+6. Répliquer les changements visibles et pousser les chunks dans la limite du budget de bande passante.
+7. Envoyer les écritures persistantes par channel aux tâches async, sans jamais attendre.
+
+Côté client, `game_sim` tourne sur les mêmes ticks pour **prédire** le joueur local. À la réception de l'état serveur, le client réconcilie en rejouant les inputs non acquittés. Les autres entités sont **interpolées** dans le passé.
+
+## Carte du code
+
+Le workspace est plat, avec un manifeste virtuel ; chaque dossier `crates/<nom>` porte le nom de son crate (ADR 0001). Les dépendances ne vont que dans un sens, vérifié par `cargo xtask deps-check` :
+
+```
+game_voxel ◀── game_protocol ◀── game_sim ◀── game_net ◀── game_server, game_client
+     ▲               ▲                                          │
+     └──────── game_persistence ◀───────────────────────────────┘ (serveur seulement)
+```
+
+### `crates/game_voxel`
+Données voxel pures, sans Bevy.
+- Coordonnées : `BlockPos`, `ChunkPos`, `LocalPos`. Blocs : `BlockId`.
+- Stockage : `ChunkStorage` (Uniform / Paletted / Direct) et `ChunkRevision`.
+- Meshing : `mesh_chunk` *(prévu)* prend un `PaddedChunk` 34³ et produit des quads par direction, avec l'AO.
+- Format : ADR 0005.
+
+### `crates/game_protocol`
+Format sur le fil, sans Bevy ni I/O.
+- `PROTOCOL_VERSION`, `ClientMessage` / `ServerMessage` *(prévu)*, `PlayerInput` *(prévu)*, `DecodeError` *(prévu)*.
+- Types quantifiés : `NetPos` *(prévu)*. Identifiants réseau : `NetEntityId`, `PlayerId`, `ItemId` *(prévus)*.
+- Historique : `PROTOCOL_CHANGELOG.md`.
+
+### `crates/game_sim`
+Simulation déterministe partagée.
+- Point d'entrée : `SimPlugin` *(prévu)*, qui ajoute les systèmes en `FixedUpdate`, groupés dans les ensembles `SimSet` *(prévu)*.
+- Ressources : `Tick`, `SimRng` *(prévus)*.
+- Composants de gameplay partagés : position, vitesse, santé…
+- Cœur du code commun client/serveur. Ne connaît ni le réseau ni le rendu.
+
+### `crates/game_net`
+Colle avec la bibliothèque réseau.
+- `ProtocolPlugin` *(prévu)* enregistre les channels, les messages, les composants répliqués / prédits / interpolés et le type d'input.
+- C'est le seul crate qui importe lightyear (ou replicon, ADR 0003).
+
+### `crates/game_persistence`
+Base de données (ADR 0006).
+- `migrations/` (sqlx), `PersistenceHandle` *(prévu)* : façade async appelée par channel.
+- Opérations d'objets transactionnelles (`transfer_item` *(prévu)*), table d'audit `item_events`.
+- Stockage des chunks modifiés : blobs zstd.
+
+### `crates/game_server`
+Binaire headless.
+- `ServerPlugin` *(prévu)* : validation des intentions, `RateLimiter` *(prévu)*, AOI (grille de régions), file de streaming de chunks priorisée par distance, cache des chunks sérialisés par `(ChunkPos, ChunkRevision)`, pont vers les tâches tokio.
+
+### `crates/game_client`
+Binaire Bevy.
+- `ClientPlugin` *(prévu)* : input, prédiction et interpolation (via `game_net`), meshing async des chunks, `ToonMaterial` *(prévu)* (`ExtendedMaterial<StandardMaterial, ToonExt>`), contours, UI.
+
+### `crates/xtask`
+Automatisation : `ci`, `check`, `deps-check`, `sync-skills`, `protocol-check`.
+
+### Hors crates
+- `docs/adr/` : les décisions et leur pourquoi.
+- `.agents/skills/` : procédures pour les agents IA (copie dans `.claude/skills/`).
+- `fuzz/` *(prévu, hors workspace, nightly)* : cibles cargo-fuzz des décodeurs.
+
+## Invariants d'architecture
+
+Liste complète et moyens de vérification : `docs/INVARIANTS.md`. Les plus structurants, souvent formulés comme une **absence** :
+
+- `game_sim` ne dépend **pas** du réseau, du rendu, de l'horloge murale ni de la DB.
+- `game_server` ne dépend **pas** de `wgpu`/`bevy_render`. `game_client` ne dépend **pas** de `game_persistence`.
+- `game_protocol` et `game_voxel` ne dépendent **pas** de Bevy.
+- Le client n'écrit **jamais** l'état autoritaire. Le serveur ne fait **jamais** confiance à une valeur fournie par le client sans validation.
+- Aucun `bevy::Entity` ne sort du processus (réseau ou disque).
+- Aucun appel bloquant dans un système exécuté pendant le tick.
+
+## Préoccupations transverses
+
+- **Erreurs** :
+  - `thiserror` dans les bibliothèques, `anyhow` dans les binaires et `xtask` ;
+  - les systèmes Bevy retournent `Result` ;
+  - le serveur installe un gestionnaire d'erreurs qui journalise et compte, au lieu de planter.
+- **Logs et métriques** :
+  - `tracing` avec des champs structurés (`tick`, `player_id`, `chunk`) ;
+  - les niveaux `trace`/`debug` sont retirés à la compilation en distribution ;
+  - métriques serveur : durée du tick, octets par client, rejets par type.
+- **Temps** :
+  - la simulation ne connaît que `Tick` et le `dt` fixe ;
+  - l'horloge murale ne sert qu'aux timers « réels » (enchères, réinitialisations), côté serveur.
+- **Identifiants** : newtypes partout (`PlayerId`, `ItemId`, `ChunkPos`, `Tick`), pour qu'on ne puisse pas mélanger les espaces de coordonnées ou d'identifiants.
+- **Tests** : pyramide décrite dans la skill `testing-strategy`.
+  - unitaires et proptest dans les crates purs ;
+  - App headless pour `game_sim` et le serveur ;
+  - client et serveur dans le même processus, sur transport mémoire, pour les tests réseau ;
+  - bots et netem pour la charge.
+- **Configuration** : fichiers TOML chargés au démarrage, valeurs par défaut sûres. Secrets en variables d'environnement, jamais commités.
+- **Montées de version** : Bevy sort une version majeure tous les 3 à 5 mois. Bevy et tout son écosystème montent ensemble, dans une PR dédiée (skill `bevy-upgrade`).

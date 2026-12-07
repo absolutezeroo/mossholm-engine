@@ -1,0 +1,36 @@
+/target
+/fuzz/target
+/fuzz/artifacts
+/fuzz/coverage
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+/secrets/
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Local data
+/saves/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+
+# Profiling
+*.tracy
+perf.data*
+flamegraph.svg
+dhat-heap.json
+*.profraw
+
+# insta snapshots pending review (never commit)
+*.snap.new
+*.pending-snap
+
+# IDE
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store

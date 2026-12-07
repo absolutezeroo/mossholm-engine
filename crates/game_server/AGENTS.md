@@ -1,0 +1,20 @@
+# game_server : règles locales
+
+Binaire headless exposé à Internet. Il fait autorité sur tout l'état du monde.
+
+- **Chaque message client passe par une validation** avant de toucher l'état. Il faut vérifier :
+  - la session liée à la connexion (jamais un identifiant fourni par le client) ;
+  - la propriété ;
+  - la portée et la ligne de vue ;
+  - les cooldowns, mesurés côté serveur ;
+  - l'état (mort, en échange…) ;
+  - le débit (token bucket par connexion et par type de message).
+  - Checklist : skill `server-authority-review`.
+- Un message invalide entraîne un rejet typé, un compteur et un log `debug` (pas de log `warn` à chaque paquet : c'est un vecteur de DoS). Au-delà d'un seuil, le client est déconnecté. Jamais de panique.
+- Aucun travail non borné déclenché par un client : demande de chunk limitée à la distance de vue, files par client bornées (on lâche ou on déconnecte en cas de débordement).
+- Le tick (30 Hz proposé, ADR 0002) ne bloque jamais :
+  - la DB, la compression de chunks et la génération de monde passent par `AsyncComputeTaskPool` ou des tâches tokio, avec des channels drainés une fois par tick ;
+  - on sérialise chaque chunk une fois par révision, puis on réutilise le résultat pour tous les clients.
+- Pas de dépendance de rendu (`cargo xtask deps-check`). Bevy sans features par défaut.
+- Fournir un gestionnaire d'erreurs Bevy explicite (log avec contexte + métrique) : une panique dans un système ne doit pas tuer le serveur.
+- Logs via `tracing` avec des champs structurés (`player_id`, `tick`). Jamais de mot de passe, de jeton ni d'IP en clair dans les logs `info`.

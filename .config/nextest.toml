@@ -1,0 +1,8 @@
+# cargo-nextest configuration. CI profile: `cargo nextest run --profile ci`.
+[profile.default]
+slow-timeout = { period = "30s", terminate-after = 4 }
+
+[profile.ci]
+fail-fast = false
+# No retries: a flaky test must be fixed or quarantined, not hidden.
+retries = 0

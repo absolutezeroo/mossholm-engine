@@ -1,0 +1,4 @@
+# Bevy tracks the latest stable Rust: bump this channel on every Bevy upgrade.
+[toolchain]
+channel = "1.100"
+components = ["rustfmt", "clippy"]

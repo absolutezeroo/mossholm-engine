@@ -1,0 +1,103 @@
+# Glossaire
+
+Termes du projet, expliqués en français. La colonne « Repère C#/.NET » propose une analogie pour quelqu'un qui vient de C# et d'Orleans. C'est une analogie, pas une équivalence.
+Quand un nouveau terme apparaît dans le code ou un ADR, ajoute-le ici.
+
+## Simulation et temps
+
+| Terme | Définition | Repère C#/.NET |
+|---|---|---|
+| **Tick** | Un pas de simulation du serveur. À 30 Hz (ADR 0002), un tick dure environ 33,3 ms. Représenté par le newtype `Tick(u32)`. Tout ce qui est daté dans le jeu l'est en ticks. | Un `Update()` à pas fixe, comme `FixedUpdate` dans Unity. |
+| **TPS** | Ticks par seconde : la fréquence de simulation (30 proposé). À distinguer de la fréquence d'envoi réseau et des FPS du client. | — |
+| **Pas fixe** (*fixed timestep*) | La simulation avance toujours du même `dt`, quel que soit le temps réel écoulé. C'est une condition du déterminisme. Dans Bevy : schedule `FixedUpdate`, ressource `Time<Fixed>`. | Une boucle avec un `dt` constant au lieu de `Stopwatch.Elapsed`. |
+| **Déterminisme** | Même état de départ + mêmes inputs + même seed = même état d'arrivée, bit pour bit. Indispensable pour la prédiction, le rejeu et des tests stables. | — |
+| **TiDi** (*Time Dilation*) | Technique d'EVE Online : sous forte charge, le serveur ralentit le temps du jeu au lieu de perdre des ticks. Option de secours envisagée. | — |
+
+## Autorité, réseau et netcode
+
+| Terme | Définition | Repère C#/.NET |
+|---|---|---|
+| **Serveur autoritaire** | Seul le serveur décide de l'état du monde. Les clients sont des « spectateurs privilégiés » qui envoient des intentions. | Le grain Orleans est la source de vérité, le client ne fait qu'appeler ses méthodes. |
+| **Intention** (*intent*) | Demande d'action envoyée par le client (« casser le bloc en (x,y,z) avec l'outil du slot 3 »). Le serveur la valide ou la rejette. Jamais un résultat (« le bloc est cassé, j'ai gagné 1 pierre »). | Un appel de méthode de grain avec validation, plutôt qu'un `SetState()`. |
+| **Input** | État des commandes du joueur pour un tick (direction, saut, visée), numéroté par tick, envoyé sur un channel non fiable et redondant. | — |
+| **Prédiction client** | Le client applique tout de suite ses propres inputs avec le code de `game_sim`, sans attendre le serveur, pour masquer la latence. Seul le joueur local est prédit. | Une mise à jour optimiste de l'UI. |
+| **Réconciliation** | À la réception de l'état serveur pour le tick N, le client repart de cet état et rejoue ses inputs non encore acquittés (N+1…). Si la prédiction était juste, rien ne bouge. | Un rebase des opérations locales sur la version serveur. |
+| **Rollback** | Revenir à un état passé puis re-simuler jusqu'au présent. C'est le mécanisme de la réconciliation (lightyear le fournit). | — |
+| **Misprediction** / correction | Écart entre la prédiction et l'état serveur. Fréquente, c'est le signe d'un non-déterminisme ou d'une logique serveur seule mal placée. Les corrections visibles s'appellent du *rubber-banding*. | — |
+| **Interpolation** | Les entités distantes sont affichées un peu dans le passé (1 ou 2 snapshots de retard), en interpolant entre deux états reçus, pour un mouvement fluide. | — |
+| **Extrapolation** | Prolonger le mouvement au-delà du dernier état reçu. On l'évite autant que possible, car elle se trompe souvent. | — |
+| **Lag compensation** | Pour valider un tir ou un coup, le serveur « rembobine » les autres entités au moment que voyait le client, dans une fenêtre plafonnée. | — |
+| **Jitter buffer** | Petit tampon (quelques ticks) qui absorbe l'irrégularité d'arrivée des paquets. | — |
+| **RTT** | *Round-trip time* : aller-retour réseau en ms. | `ping`. |
+| **Snapshot** | État complet (ou partiel) d'un ensemble d'entités à un tick donné. | — |
+| **Delta** / réplication par changements | N'envoyer que ce qui a changé depuis le dernier état acquitté par le client. | — |
+| **Quantification** | Réduire la précision avant l'envoi (position en virgule fixe 1/256 de bloc, angle sur 8 à 16 bits) pour gagner de la bande passante. Le serveur simule sur les valeurs quantifiées pour rester cohérent avec le client. | — |
+| **Priority accumulator** | Chaque entité accumule de la priorité à chaque tick. On envoie celles qui ont le plus de priorité tant que le budget d'octets le permet, puis on remet leur compteur à zéro. Aucune entité n'est oubliée longtemps. | — |
+| **Channel** | Voie logique d'une connexion, avec sa fiabilité : *non fiable* (inputs, état), *fiable ordonné* (chat, inventaire, éditions de blocs), *fiable séparé* (chunks). | Plusieurs files de messages avec des garanties différentes. |
+| **Handshake** | Échange initial : jeton de connexion, puis `PROTOCOL_VERSION`. Une version différente entraîne un rejet propre. | — |
+| **`PROTOCOL_VERSION`** | Entier incrémenté à chaque changement du format sur le fil. | Version de contrat d'API. |
+| **Connect token** | Jeton court, signé, délivré par le service de login après authentification. Le serveur de jeu n'accepte que les connexions qui présentent un jeton valide (modèle netcode.io). | Un JWT à courte durée. |
+| **Réplication** | Mécanisme (lightyear / replicon) qui synchronise des composants ECS du serveur vers les clients. | — |
+| **Golden test** | Test qui compare les octets encodés d'un message à une référence commitée. S'il change, le format a changé. | Un test d'approbation (*ApprovalTests*). |
+
+## Monde et voxels
+
+| Terme | Définition | Repère C#/.NET |
+|---|---|---|
+| **Voxel / bloc** | Une case du monde. Contenu : un `BlockId` (`u16`, registre global des types de blocs). | — |
+| **Chunk** | Cube de 32×32×32 blocs (ADR 0005). C'est l'unité de stockage, de réseau, de meshing et de persistance. Position : `ChunkPos` (i32, coordonnées monde divisées par 32). | — |
+| **`BlockPos` / `LocalPos`** | Position d'un bloc en coordonnées monde (i32) / à l'intérieur de son chunk (0..32). Conversion par `div_euclid`/`rem_euclid` (attention aux négatifs). | — |
+| **Palette** | Liste locale à un chunk des `BlockId` présents. Chaque voxel stocke un petit index dans cette liste au lieu du `BlockId` complet. | Une table de dictionnaire + des index, comme un `enum` compact. |
+| **Bit-packing** | Stocker chaque index de palette sur juste assez de bits (1, 2, 4, 8…) selon la taille de la palette. | `BitArray`. |
+| **Chunk uniforme** | Chunk rempli d'un seul bloc (air, pierre) : stocké comme une seule valeur. | — |
+| **Révision de chunk** | Compteur (`ChunkRevision`) incrémenté à chaque modification. Il sert à invalider caches et maillages, et à détecter un client désynchronisé. | ETag. |
+| **Meshing** | Transformation des voxels d'un chunk en triangles affichables. | — |
+| **Face culling** | Ne générer que les faces visibles (voisin transparent ou vide). | — |
+| **Greedy meshing** | Fusionner les faces adjacentes identiques en grands quads. *Binary greedy meshing* : variante très rapide à base de masques de bits. | — |
+| **AO** (*ambient occlusion*) | Assombrissement des coins et des creux. Pour les voxels, il est calculé par sommet à partir de 3 voisins (formule 0fps, 4 niveaux). | — |
+| **Remesh** | Recalculer le maillage d'un chunk après une modification. Une édition en bordure oblige à remailler aussi les voisins (jusqu'à 7 en coin). | — |
+| **Chunk rembourré** (*padded*) | Copie du chunk avec une bordure d'un bloc prise chez les voisins (34³), nécessaire pour l'AO et le culling aux bords. | — |
+| **LOD** | *Level of detail* : version simplifiée des chunks lointains. | — |
+| **AOI** (*Area of Interest*) | Zone autour d'un joueur dans laquelle il reçoit les entités et les chunks. Elle est calculée sur une grille de régions. | Filtre d'abonnement (*pub/sub*). |
+| **Région** | Cellule grossière de la grille spatiale (par exemple 512 blocs) qui sert à suivre quelles entités sont près de qui. | — |
+| **Distance de vue / de simulation** | Ce qui est envoyé au client / ce qui est simulé par le serveur. Ce sont deux réglages distincts. | — |
+| **Worldgen** | Génération procédurale du terrain à partir d'une seed (bruit, biomes, grottes, structures). Elle est faite côté serveur, hors du tick. | — |
+| **Zone / instance / shard / layer** | Découpages du monde ou des joueurs entre processus ou copies : zone fixe par processus, instance (donjon privé), shard/layer (copie d'une zone surchargée). | Partitionnement de silos. |
+
+## ECS / Bevy
+
+| Terme | Définition | Repère C#/.NET |
+|---|---|---|
+| **ECS** | *Entity Component System* : les entités sont des identifiants, les composants des données, les systèmes des fonctions qui traitent toutes les entités ayant certains composants. | Pas de classes avec comportement : des tables de données et des requêtes, un peu comme LINQ sur des tableaux. |
+| **Entity** | Identifiant d'objet dans un `World` Bevy, local au processus et réutilisable. Ne jamais l'envoyer sur le réseau ni le persister. | — |
+| **Component** | Donnée attachée à une entité (`#[derive(Component)]`). | Un POCO. |
+| **Resource** | Donnée globale unique du `World` (`Res<T>`, `ResMut<T>`). | Un singleton injecté. |
+| **System** | Fonction Rust dont les paramètres (`Query`, `Res`, `Commands`…) disent à Bevy ce qu'elle lit et écrit. Bevy parallélise automatiquement les systèmes qui ne se gênent pas. | Un service sans état appelé à chaque frame. |
+| **Plugin** | Regroupement de systèmes, ressources et configuration (`SimPlugin`, `ServerPlugin`). | Une méthode d'extension `services.AddXxx()`. |
+| **Schedule / SystemSet** | Schedule : liste de systèmes exécutés ensemble (`Update`, `FixedUpdate`). SystemSet : groupe nommé de systèmes pour ordonner en bloc. | — |
+| **Commands** | File de modifications structurelles (spawn, despawn, insertion de composants) appliquées plus tard, à un point de synchronisation. | Un *unit of work*. |
+| **Message / Event / Observer** | Communication entre systèmes. Les noms ont changé selon les versions de Bevy : vérifie dans la doc 0.20 avant d'utiliser. | Les événements C#. |
+| **Headless** | Application Bevy sans fenêtre ni rendu (serveur, tests, bots). | Un *worker service*. |
+
+## Persistance et économie
+
+| Terme | Définition | Repère C#/.NET |
+|---|---|---|
+| **Write-behind** | État vivant en mémoire, écrit en base par lots, de façon asynchrone (position, stats toutes les 30 à 120 s, plus à la déconnexion). | `WriteStateAsync` différé d'Orleans. |
+| **Opération transactionnelle** | Transfert d'objet ou de monnaie fait en une seule transaction SQL. | `TransactionScope`. |
+| **Dupe** | Duplication illégitime d'objets, souvent causée par un crash entre deux écritures ou par un message rejoué. | — |
+| **Clé d'idempotence** | Identifiant unique d'une opération : la rejouer ne l'exécute pas deux fois. | — |
+| **Migration** | Script SQL versionné qui fait évoluer le schéma. Une migration commitée ne se modifie jamais. | Migrations EF Core. |
+| **`item_events`** | Journal append-only des mouvements d'objets, pour l'audit et l'enquête sur les dupes. | Table d'audit / event store. |
+
+## Outillage
+
+| Terme | Définition | Repère C#/.NET |
+|---|---|---|
+| **Workspace Cargo** | Ensemble de crates partageant un `Cargo.lock` et un dossier `target/`. | Une solution `.sln`. |
+| **Crate** | Unité de compilation (bibliothèque ou binaire). | Un projet `.csproj`. |
+| **xtask** | Crate binaire d'automatisation lancé par `cargo xtask <commande>`. | Un projet d'outillage ou des scripts de build en C#. |
+| **ADR** | *Architecture Decision Record* : une décision, son contexte et ses conséquences (`docs/adr/`). | — |
+| **Skill** | Dossier `SKILL.md` qui décrit une procédure pour un agent IA, chargé seulement quand il est pertinent. | — |
+| **proptest / insta / nextest** | Tests de propriétés (entrées générées) / tests snapshot / exécuteur de tests parallèle. | FsCheck / Verify / un runner parallèle. |
+| **netem / clumsy** | Outils qui simulent latence, perte et gigue (Linux `tc netem`, Windows clumsy). | — |

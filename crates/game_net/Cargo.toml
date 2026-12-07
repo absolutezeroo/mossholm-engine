@@ -1,0 +1,17 @@
+[package]
+name = "game_net"
+description = "Shared networking glue: registers channels, messages, replicated components and inputs (lightyear or replicon, ADR 0003)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+game_protocol.workspace = true
+game_sim.workspace = true
+# lightyear.workspace = true        # ADR 0003 option A
+# bevy = { workspace = true }

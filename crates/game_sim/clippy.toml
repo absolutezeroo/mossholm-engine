@@ -1,0 +1,18 @@
+# REPLACES the root clippy.toml for this crate (no merging): root keys copied over.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-dbg-in-tests = true
+allow-print-in-tests = true
+
+# Simulation determinism (INV-05): same input + same seed => same state.
+disallowed-methods = [
+    { path = "std::time::Instant::now", reason = "deterministic simulation: use Tick / Time<Fixed>" },
+    { path = "std::time::SystemTime::now", reason = "deterministic simulation: use Tick / Time<Fixed>" },
+    { path = "std::thread::sleep", reason = "never block inside the simulation" },
+]
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "non-deterministic iteration order: use BTreeMap or sort by a stable id" },
+    { path = "std::collections::HashSet", reason = "non-deterministic iteration order: use BTreeSet or sort by a stable id" },
+]

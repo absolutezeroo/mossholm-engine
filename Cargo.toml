@@ -1,0 +1,111 @@
+# Virtual workspace (no [package] at the root) -- see docs/adr/0001-workspace-layout.md
+# Versions from the 2026-12-07 survey. Lines marked "VERIFY" were not confirmed by a
+# primary source: check them on crates.io before using them.
+
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# cargo-fuzz targets live outside the workspace (nightly toolchain).
+exclude = ["fuzz"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+# --- Internal crates (the layering rule is in ARCHITECTURE.md) ---
+game_protocol = { path = "crates/game_protocol" }
+game_voxel = { path = "crates/game_voxel" }
+game_sim = { path = "crates/game_sim" }
+game_net = { path = "crates/game_net" }
+game_persistence = { path = "crates/game_persistence" }
+
+# --- Engine ---
+# default-features = false at workspace level: features are ADDITIVE, each crate adds
+# its own (the server must never pull in bevy_render/wgpu).
+bevy = { version = "0.20", default-features = false }
+
+# --- Networking (ADR 0003, status Proposed: keep only ONE of the two stacks) ---
+lightyear = "0.31"                # option A (recommended): prediction/rollback/interpolation built in
+bevy_replicon = "0.45"            # option B: replication only, backend to pick
+bevy_replicon_renet = "0.21"      # option B, UDP + netcode backend
+aeronet_replicon = "0.22"         # option B, WebTransport/WebSocket/Steam backend
+
+# --- Serialization / compression (ADR 0004, 0005) ---
+serde = { version = "1", features = ["derive"] }
+postcard = { version = "1.2", default-features = false, features = ["use-std"] }
+bitcode = "0.6"                   # hot path only, after measuring
+zstd = "0.14"
+lz4_flex = "0.14"
+# bincode: UNMAINTAINED (3.0.0 is a "tombstone" release), banned in deny.toml.
+
+# --- Voxel / rendering ---
+binary-greedy-meshing = "0.6"     # requires 62^3 chunks (64^3 with padding) -> see ADR 0005
+bevy_mod_outline = "0.14"
+bevy_vox_scene = "0.24"
+dot_vox = "5.2"
+fastnoise-lite = "1.1"
+
+# --- Async / server ---
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
+flume = "0.12"
+crossbeam-channel = "0.5"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "macros", "migrate"] } # VERIFY version + features (postgres or sqlite, ADR 0006)
+
+# --- Errors / logging ---
+thiserror = "2"                   # VERIFY
+anyhow = "1"                      # VERIFY
+tracing = "0.1"                   # VERIFY
+tracing-subscriber = { version = "0.3", features = ["env-filter"] } # VERIFY
+
+# --- Tests / bench ---
+proptest = "1"                    # VERIFY
+insta = "1"                       # VERIFY
+divan = "0.1"                     # VERIFY (alternative: criterion)
+rand_chacha = "0.9"               # VERIFY (seedable deterministic RNG for game_sim)
+
+[workspace.lints.rust]
+unsafe_code = "forbid"            # see docs/INVARIANTS.md INV-07 for the exception process
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+# No panics on server/protocol paths (allowed in tests via clippy.toml).
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"             # use `tracing`
+await_holding_lock = "warn"
+large_stack_arrays = "warn"
+mem_forget = "warn"
+match_wildcard_for_single_variants = "warn"
+semicolon_if_nothing_returned = "warn"
+undocumented_unsafe_blocks = "warn"
+# Usual noise from Bevy systems.
+type_complexity = "allow"
+too_many_arguments = "allow"
+
+[profile.dev]
+debug = "line-tables-only"        # usable backtraces, lighter build
+
+[profile.dev.package."*"]
+opt-level = 3                     # fast Bevy in debug, our code still compiles fast
+
+# Profiling: release + symbols (see the performance-profiling skill).
+[profile.profiling]
+inherits = "release"
+debug = true
+
+# Distribution. No panic = "abort": on the server, a panic in a system must be caught
+# by Bevy's error handler, not kill the process.
+[profile.dist]
+inherits = "release"
+lto = "thin"
+codegen-units = 1
+strip = true

@@ -1,0 +1,23 @@
+[package]
+name = "game_server"
+description = "Authoritative headless server (Bevy without rendering)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+game_protocol.workspace = true
+game_voxel.workspace = true
+game_sim.workspace = true
+game_net.workspace = true
+game_persistence.workspace = true
+# bevy = { workspace = true, features = ["bevy_log"] }   # NEVER a rendering feature (checked by `cargo xtask deps-check`)
+# tokio.workspace = true
+# flume.workspace = true
+# tracing.workspace = true
+# anyhow.workspace = true
