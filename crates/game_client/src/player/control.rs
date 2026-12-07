@@ -17,7 +17,7 @@ use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS, 
 
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::{self, CameraTarget, OrbitCamera};
-use crate::terrain::chunks::{self, ChunkEntities, ChunkMaterial};
+use crate::terrain::chunks::{self, ChunkMeshes};
 
 /// The locally controlled player.
 #[derive(Component)]
@@ -208,15 +208,12 @@ fn edit_blocks(
     mut cooldown: ResMut<'_, LocalEditCooldown>,
     mut world: ResMut<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
-    mut commands: Commands<'_, '_>,
-    mut meshes: ResMut<'_, Assets<Mesh>>,
-    material: Option<Res<'_, ChunkMaterial>>,
-    mut entities: ResMut<'_, ChunkEntities>,
+    mut chunks: ChunkMeshes<'_, '_>,
 ) {
     let grabbed = windows
         .single()
         .is_ok_and(|cursor| cursor.grab_mode != CursorGrabMode::None);
-    let (Some(hit), Some(material), true) = (targeted.0, material, grabbed) else {
+    let (Some(hit), true) = (targeted.0, grabbed) else {
         return;
     };
     let edit = if mouse.just_pressed(MouseButton::Left) {
@@ -240,16 +237,9 @@ fn edit_blocks(
         // ponytail: a refused edit is silent until there is UI feedback.
         return;
     };
+    // Synchronous, so the edit shows in this frame on every chunk it touches.
     for chunk in applied.pos.chunks_to_remesh() {
-        chunks::remesh(
-            chunk,
-            &world,
-            &blocks,
-            &mut commands,
-            &mut meshes,
-            &material,
-            &mut entities,
-        );
+        chunks.remesh_now(chunk, &world, &blocks);
     }
 }
 

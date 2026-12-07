@@ -17,13 +17,17 @@ const SKY: Color = Color::srgb(0.55, 0.78, 0.95);
 
 fn main() -> anyhow::Result<()> {
     let registry = content::load_core_registry()?;
-    let world = terrain::demo_world::generate(4, &registry)?;
+    let world = terrain::demo_world::generate(5, &registry)?;
     App::new()
         .add_plugins((DefaultPlugins, SimPlugin))
         .insert_resource(Blocks(registry))
         // After SimPlugin, which inits an empty world.
         .insert_resource(world)
-        .add_plugins((terrain::chunks::plugin, player::plugin))
+        .add_plugins((
+            terrain::chunks::plugin,
+            terrain::meshing::plugin,
+            player::plugin,
+        ))
         .insert_resource(ClearColor(SKY))
         .insert_resource(GlobalAmbientLight {
             color: Color::WHITE,

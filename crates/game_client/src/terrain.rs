@@ -2,3 +2,4 @@
 
 pub mod chunks;
 pub mod demo_world;
+pub mod meshing;
