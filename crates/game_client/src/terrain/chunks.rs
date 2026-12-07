@@ -1,20 +1,31 @@
-//! Chunk meshes: one entity per non-empty chunk, all sharing one material, rebuilt when an
-//! edit touches them.
+//! Chunk meshes: one entity per non-empty chunk, all sharing one material. Built off the main
+//! thread as chunks load ([`super::meshing`]), rebuilt synchronously when an edit touches them.
 
 use std::collections::HashMap;
 
 use bevy::{
-    asset::RenderAssetUsages, mesh::Indices, prelude::*, render::render_resource::PrimitiveTopology,
+    asset::RenderAssetUsages, ecs::system::SystemParam, mesh::Indices, prelude::*,
+    render::render_resource::PrimitiveTopology,
 };
-use game_sim::{Blocks, VoxelWorld};
+use game_sim::VoxelWorld;
 use game_voxel::{
     BlockFlags, BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkMesh, ChunkPos, PaddedChunk,
     mesh_naive,
 };
 
+use super::meshing::{MeshQueue, neighbours_ready};
+
 /// Mesh entity of each chunk that has visible faces.
 #[derive(Resource, Default)]
 pub struct ChunkEntities(HashMap<ChunkPos, (Entity, Handle<Mesh>)>);
+
+#[cfg(test)]
+impl ChunkEntities {
+    /// Chunks that currently have a mesh entity.
+    pub fn positions(&self) -> impl Iterator<Item = ChunkPos> + '_ {
+        self.0.keys().copied()
+    }
+}
 
 /// The material shared by every chunk, so draws can be batched.
 #[derive(Resource)]
@@ -22,82 +33,86 @@ pub struct ChunkMaterial(Handle<StandardMaterial>);
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<ChunkEntities>()
-        .add_systems(Startup, mesh_all_chunks);
+        .add_systems(Startup, create_material);
 }
 
-// ponytail: meshes every chunk synchronously at startup (freezes the first frame); async
-// meshing with a per-frame upload budget comes with chunk streaming.
-fn mesh_all_chunks(
+fn create_material(
     mut commands: Commands<'_, '_>,
-    mut meshes: ResMut<'_, Assets<Mesh>>,
     mut materials: ResMut<'_, Assets<StandardMaterial>>,
-    mut entities: ResMut<'_, ChunkEntities>,
-    world: Res<'_, VoxelWorld>,
-    blocks: Res<'_, Blocks>,
 ) {
-    let material = ChunkMaterial(materials.add(StandardMaterial {
+    commands.insert_resource(ChunkMaterial(materials.add(StandardMaterial {
         base_color: Color::WHITE,
         perceptual_roughness: 1.0,
         reflectance: 0.1,
         ..default()
-    }));
-    let positions: Vec<ChunkPos> = world.chunk_positions().collect();
-    for pos in positions {
-        remesh(
-            pos,
-            &world,
-            &blocks,
-            &mut commands,
-            &mut meshes,
-            &material,
-            &mut entities,
+    })));
+}
+
+/// Everything that puts chunk meshes in the scene: used by the async upload and by edits.
+#[derive(SystemParam)]
+pub struct ChunkMeshes<'w, 's> {
+    commands: Commands<'w, 's>,
+    meshes: ResMut<'w, Assets<Mesh>>,
+    material: Option<Res<'w, ChunkMaterial>>,
+    entities: ResMut<'w, ChunkEntities>,
+    pub(super) queue: ResMut<'w, MeshQueue>,
+}
+
+impl ChunkMeshes<'_, '_> {
+    /// Rebuilds the mesh of chunk `pos` now, on the main thread: an edit remeshes its chunk
+    /// and the neighbours it touches in the same frame, so they never show a seam. Cancels
+    /// any async mesh of `pos`, which was sampled before the edit. A chunk whose neighbours
+    /// are not all loaded keeps no mesh (its border faces and AO would be wrong).
+    pub fn remesh_now(&mut self, pos: ChunkPos, world: &VoxelWorld, registry: &BlockRegistry) {
+        if !neighbours_ready(world, pos) {
+            return;
+        }
+        self.queue.meshed_now(pos);
+        let mesh = mesh_naive(
+            &PaddedChunk::sample(pos, |p| block_or_air(world, p)),
+            registry,
         );
+        self.apply(pos, mesh, registry);
     }
-    commands.insert_resource(material);
-}
 
-/// Rebuilds the mesh of chunk `pos` in place: the new mesh replaces the old one in the same
-/// frame, so neighbours remeshed together never show a seam.
-pub fn remesh(
-    pos: ChunkPos,
-    world: &VoxelWorld,
-    registry: &BlockRegistry,
-    commands: &mut Commands<'_, '_>,
-    meshes: &mut Assets<Mesh>,
-    material: &ChunkMaterial,
-    entities: &mut ChunkEntities,
-) {
-    // Unloaded neighbours read as air: border faces show until they load.
-    let mesh = mesh_naive(
-        &PaddedChunk::sample(pos, |p| block_or_air(world, p)),
-        registry,
-    );
-    match (entities.0.get(&pos), mesh.is_empty()) {
-        (Some((_, handle)), false) => {
-            // An `Index` id from `Assets::add` is always accepted.
-            let _ = meshes.insert(handle.id(), to_bevy_mesh(mesh, registry));
+    /// Shows `mesh` as the mesh of chunk `pos`, replacing the previous one in place.
+    pub fn apply(&mut self, pos: ChunkPos, mesh: ChunkMesh, registry: &BlockRegistry) {
+        match (self.entities.0.get(&pos), mesh.is_empty()) {
+            (Some((_, handle)), false) => {
+                // An `Index` id from `Assets::add` is always accepted.
+                let _ = self
+                    .meshes
+                    .insert(handle.id(), to_bevy_mesh(mesh, registry));
+            }
+            (Some(&(entity, _)), true) => {
+                self.commands.entity(entity).despawn();
+                self.entities.0.remove(&pos);
+            }
+            (None, false) => {
+                // Created at startup, before any mesh is ready.
+                let Some(material) = &self.material else {
+                    return;
+                };
+                let handle = self.meshes.add(to_bevy_mesh(mesh, registry));
+                let origin =
+                    Vec3::new(pos.x as f32, pos.y as f32, pos.z as f32) * CHUNK_SIZE as f32;
+                let entity = self
+                    .commands
+                    .spawn((
+                        Mesh3d(handle.clone()),
+                        MeshMaterial3d(material.0.clone()),
+                        Transform::from_translation(origin),
+                    ))
+                    .id();
+                self.entities.0.insert(pos, (entity, handle));
+            }
+            (None, true) => {}
         }
-        (Some(&(entity, _)), true) => {
-            commands.entity(entity).despawn();
-            entities.0.remove(&pos);
-        }
-        (None, false) => {
-            let handle = meshes.add(to_bevy_mesh(mesh, registry));
-            let origin = Vec3::new(pos.x as f32, pos.y as f32, pos.z as f32) * CHUNK_SIZE as f32;
-            let entity = commands
-                .spawn((
-                    Mesh3d(handle.clone()),
-                    MeshMaterial3d(material.0.clone()),
-                    Transform::from_translation(origin),
-                ))
-                .id();
-            entities.0.insert(pos, (entity, handle));
-        }
-        (None, true) => {}
     }
 }
 
-/// Unloaded chunks read as air: fine for meshing, never for collision or aiming.
+/// Unloaded chunks read as air: only for chunks outside the world (meshing waits for loaded
+/// neighbours), never for collision or aiming.
 pub fn block_or_air(world: &VoxelWorld, pos: BlockPos) -> BlockId {
     world.block(pos).unwrap_or(BlockId::AIR)
 }

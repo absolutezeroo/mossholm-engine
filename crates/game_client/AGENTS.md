@@ -3,10 +3,11 @@
 Le client affiche et prédit. Il ne décide de rien : tout ce qu'il calcule peut être écrasé par le serveur.
 
 - Le client prédit seulement le joueur local, avec le code de `game_sim`. Les autres entités sont interpolées. Ne jamais « réparer » une divergence côté client en modifiant l'état serveur reçu : il faut trouver la source de non-déterminisme (skill `netcode-prediction`).
-- Les mises à jour de chunks sont bornées par frame :
-  - le meshing passe par `AsyncComputeTaskPool` ;
-  - un résultat dont la révision est périmée est jeté ;
-  - un chunk n'est maillé qu'une fois ses voisins prêts.
+- Les mises à jour de chunks sont bornées par frame (`src/terrain/meshing.rs`) :
+  - le meshing passe par `AsyncComputeTaskPool`, au plus « cœurs − 1 » tâches en vol, le plus proche du joueur d'abord, et `UPLOAD_BUDGET` maillages téléversés par frame ;
+  - un résultat périmé est jeté : une nouvelle tâche ou un remaillage synchrone du même chunk annule l'ancienne tâche (lâcher une `Task` l'annule) et efface son résultat non téléversé ;
+  - un chunk n'est maillé qu'une fois ses 26 voisins chargés (ou hors du monde) : la couronne extérieure de la zone chargée ne l'est jamais. Le code qui insère un chunk appelle `MeshQueue::chunk_loaded`.
+  - Les éditions restent synchrones (`ChunkMeshes::remesh_now`), pour que le chunk et ses voisins changent dans la même frame.
 - Rendu : un **seul** matériau toon partagé par tous les chunks (sinon il n'y a plus de batching). Les contours du terrain sont faits en post-process et ceux des personnages avec `bevy_mod_outline`. Détails : skill `toon-rendering`.
 - Pas de dépendance à `game_persistence` ni à `sqlx`. Pas de secret dans le binaire.
 - Lancer en dev avec `cargo run -p game_client --features dev` (dynamic linking Bevy, jamais en release).
