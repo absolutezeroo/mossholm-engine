@@ -33,6 +33,7 @@ const FORBIDDEN_DEPS: &[(&str, &[&str])] = &[
     ("game_protocol", &["bevy", "bevy_ecs", "bevy_app"]),
     ("game_voxel", &["bevy", "bevy_ecs", "bevy_app"]),
     ("game_persistence", &["bevy", "bevy_ecs", "bevy_app"]),
+    ("game_content", &["bevy", "bevy_ecs", "bevy_app"]),
     // The simulation knows neither networking nor rendering.
     (
         "game_sim",

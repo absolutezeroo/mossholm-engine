@@ -22,6 +22,7 @@ game_voxel = { path = "crates/game_voxel" }
 game_sim = { path = "crates/game_sim" }
 game_net = { path = "crates/game_net" }
 game_persistence = { path = "crates/game_persistence" }
+game_content = { path = "crates/game_content" }
 
 # --- Engine ---
 # default-features = false at workspace level: features are ADDITIVE, each crate adds
@@ -40,6 +41,10 @@ postcard = { version = "1.2", default-features = false, features = ["use-std"] }
 bitcode = "0.6"                   # hot path only, after measuring
 zstd = "0.14"
 lz4_flex = "0.14"
+# Content packs (report "Contenu modulaire et mods voxel"). Versions checked on the crates.io
+# API on 2026-12-07: ron 0.12.3 (2026-10-28), semver 1.0.28 (2026-04-04), both MIT OR Apache-2.0.
+ron = "0.12.3"
+semver = { version = "1.0.28", features = ["serde"] }
 # bincode: UNMAINTAINED (3.0.0 is a "tombstone" release), banned in deny.toml.
 
 # --- Voxel / rendering ---

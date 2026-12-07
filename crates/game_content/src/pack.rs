@@ -1,0 +1,130 @@
+//! `pack.ron`: what a pack is, which version, and what it needs.
+
+use semver::{Version, VersionReq};
+use serde::Deserialize;
+
+use crate::{ContentError, ParseError, parse_ron};
+
+/// Id of the base game pack. It defines `core:air` and every other built-in block.
+pub const CORE_PACK_ID: &str = "core";
+
+/// Contents of `pack.ron`.
+///
+/// ```ron
+/// (
+///     id: "my_mod",
+///     version: "1.2.0",
+///     api_version: 1,
+///     depends: [(id: "core", version: "^0.1")],
+/// )
+/// ```
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PackManifest {
+    /// Also the namespace of everything the pack defines (`id:thing`).
+    pub id: String,
+    pub version: Version,
+    /// Version of the host API scripts are written against, distinct from `PROTOCOL_VERSION`.
+    pub api_version: u32,
+    #[serde(default)]
+    pub depends: Vec<Dependency>,
+}
+
+/// A hard dependency on another pack, within a semver range.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Dependency {
+    pub id: String,
+    pub version: VersionReq,
+}
+
+/// Parses `pack.ron`. Syntax, types, missing and unknown fields and bad semver are reported
+/// here, with their position; the id rules are checked by [`crate::validate`].
+pub fn parse_manifest(src: &str) -> Result<PackManifest, ParseError> {
+    parse_ron(src)
+}
+
+/// `[a-z0-9_]+`: exactly what a namespace may be in a block name.
+pub fn is_valid_pack_id(id: &str) -> bool {
+    // Reuse the block-name rule so a valid pack id always makes valid `id:path` names.
+    game_voxel::is_valid_name(&format!("{id}:x"))
+}
+
+impl PackManifest {
+    pub(crate) fn check(&self, errors: &mut Vec<ContentError>) {
+        if !is_valid_pack_id(&self.id) {
+            errors.push(ContentError::InvalidPackId(self.id.clone()));
+        }
+        for dep in &self.depends {
+            if !is_valid_pack_id(&dep.id) {
+                errors.push(ContentError::InvalidDependencyId(dep.id.clone()));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_a_full_manifest() {
+        let m = parse_manifest(
+            r#"(id: "my_mod", version: "1.2.0", api_version: 3,
+                depends: [(id: "core", version: "^0.1")])"#,
+        )
+        .unwrap();
+        assert_eq!(m.id, "my_mod");
+        assert_eq!(m.version, Version::new(1, 2, 0));
+        assert_eq!(m.api_version, 3);
+        assert_eq!(m.depends.len(), 1);
+        assert!(m.depends[0].version.matches(&Version::new(0, 1, 7)));
+        assert!(!m.depends[0].version.matches(&Version::new(0, 2, 0)));
+    }
+
+    #[test]
+    fn depends_defaults_to_empty() {
+        let m = parse_manifest(r#"(id: "core", version: "0.1.0", api_version: 1)"#).unwrap();
+        assert!(m.depends.is_empty());
+    }
+
+    #[test]
+    fn missing_field_is_rejected() {
+        let err = parse_manifest(r#"(id: "core", version: "0.1.0")"#).unwrap_err();
+        assert!(err.message.contains("api_version"), "{err}");
+    }
+
+    #[test]
+    fn unknown_field_is_rejected_with_position() {
+        let err =
+            parse_manifest("(\n    id: \"core\",\n    version: \"0.1.0\",\n    api_versoin: 1,\n)")
+                .unwrap_err();
+        assert!(err.message.contains("api_versoin"), "{err}");
+        assert_eq!(err.line, 4, "{err}");
+    }
+
+    #[test]
+    fn bad_semver_is_rejected_with_position() {
+        // Semver errors come through serde, so they carry the position of the bad string.
+        for (src, line) in [
+            ("(\n id: \"core\",\n version: \"1.0\",\n api_version: 1)", 3),
+            (
+                "(\n id: \"m\",\n version: \"1.0.0\",\n api_version: 1,\n depends: [(id: \"core\", version: \">>1\")])",
+                5,
+            ),
+        ] {
+            let err = parse_manifest(src).unwrap_err();
+            assert_eq!(err.line, line, "{err}");
+        }
+    }
+
+    #[test]
+    fn pack_ids() {
+        for ok in ["core", "my_mod", "mod2"] {
+            assert!(is_valid_pack_id(ok), "{ok}");
+        }
+        for bad in ["", "Core", "my-mod", "a:b", "my mod"] {
+            assert!(!is_valid_pack_id(bad), "{bad}");
+        }
+    }
+}
