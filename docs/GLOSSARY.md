@@ -12,6 +12,11 @@ Quand un nouveau terme apparaît dans le code ou un ADR, ajoute-le ici.
 | **Pas fixe** (*fixed timestep*) | La simulation avance toujours du même `dt`, quel que soit le temps réel écoulé. C'est une condition du déterminisme. Dans Bevy : schedule `FixedUpdate`, ressource `Time<Fixed>`. | Une boucle avec un `dt` constant au lieu de `Stopwatch.Elapsed`. |
 | **Déterminisme** | Même état de départ + mêmes inputs + même seed = même état d'arrivée, bit pour bit. Indispensable pour la prédiction, le rejeu et des tests stables. | — |
 | **TiDi** (*Time Dilation*) | Technique d'EVE Online : sous forte charge, le serveur ralentit le temps du jeu au lieu de perdre des ticks. Option de secours envisagée. | — |
+| **Virgule fixe** / **sub-block** | Représentation d'un nombre fractionnaire par un entier à échelle fixe. Dans `game_sim`, positions et vitesses sont des `i32` en 1/4096 de bloc (`SubBlockPos`, `SUB_BLOCK_SHIFT = 12`, ADR 0007) : `>> 12` donne le bloc, en arrondissant vers −∞. Calcul exact et identique sur toute plateforme. | Comme stocker des montants en centimes dans un `long` au lieu d'un `double`. |
+| **Q16** | Facteur en virgule fixe multiplié par 65 536 (traînée, élan, 1/√2). `(v * f) >> 16` applique le facteur, calculé en `i64` pour éviter le débordement. | — |
+| **Fonction transcendante** | `sin`, `cos`, `atan2`, `powf`, `exp`… Leur résultat flottant dépend de la libm de la plateforme : interdites dans `game_sim` (INV-05), remplacées par une table de sinus entière. | `Math.Sin` qui ne donnerait pas le même dernier bit sur x64 et ARM. |
+| **Front** (*edge*) | Passage d'un bouton de relâché à appuyé entre deux ticks. La simulation le calcule en comparant l'input du tick au `prev_buttons` de l'état, si bien qu'un input perdu ou dupliqué ne crée pas de saut fantôme. | — |
+| **Coyote time** / **tampon de saut** | Aides de ressenti : sauter quelques ticks après avoir quitté le bord, ou appuyer un peu avant d'atterrir. Ce sont des compteurs en ticks dans l'état simulé, jamais des minuteries. | — |
 
 ## Autorité, réseau et netcode
 
@@ -19,7 +24,7 @@ Quand un nouveau terme apparaît dans le code ou un ADR, ajoute-le ici.
 |---|---|---|
 | **Serveur autoritaire** | Seul le serveur décide de l'état du monde. Les clients sont des « spectateurs privilégiés » qui envoient des intentions. | Le grain Orleans est la source de vérité, le client ne fait qu'appeler ses méthodes. |
 | **Intention** (*intent*) | Demande d'action envoyée par le client (« casser le bloc en (x,y,z) avec l'outil du slot 3 »). Le serveur la valide ou la rejette. Jamais un résultat (« le bloc est cassé, j'ai gagné 1 pierre »). | Un appel de méthode de grain avec validation, plutôt qu'un `SetState()`. |
-| **Input** | État des commandes du joueur pour un tick (direction, saut, visée), numéroté par tick, envoyé sur un channel non fiable et redondant. | — |
+| **Input** | État des commandes du joueur pour un tick (direction, saut, visée), numéroté par tick, envoyé sur un channel non fiable et redondant. Pour le mouvement : `MoveInput { yaw: u16, buttons: u8 }` (`game_protocol`), où toute combinaison de bits est valide. | — |
 | **Prédiction client** | Le client applique tout de suite ses propres inputs avec le code de `game_sim`, sans attendre le serveur, pour masquer la latence. Seul le joueur local est prédit. | Une mise à jour optimiste de l'UI. |
 | **Réconciliation** | À la réception de l'état serveur pour le tick N, le client repart de cet état et rejoue ses inputs non encore acquittés (N+1…). Si la prédiction était juste, rien ne bouge. | Un rebase des opérations locales sur la version serveur. |
 | **Rollback** | Revenir à un état passé puis re-simuler jusqu'au présent. C'est le mécanisme de la réconciliation (lightyear le fournit). | — |
@@ -31,7 +36,7 @@ Quand un nouveau terme apparaît dans le code ou un ADR, ajoute-le ici.
 | **RTT** | *Round-trip time* : aller-retour réseau en ms. | `ping`. |
 | **Snapshot** | État complet (ou partiel) d'un ensemble d'entités à un tick donné. | — |
 | **Delta** / réplication par changements | N'envoyer que ce qui a changé depuis le dernier état acquitté par le client. | — |
-| **Quantification** | Réduire la précision avant l'envoi (position en virgule fixe 1/256 de bloc, angle sur 8 à 16 bits) pour gagner de la bande passante. Le serveur simule sur les valeurs quantifiées pour rester cohérent avec le client. | — |
+| **Quantification** | Réduire la précision avant l'envoi (position en virgule fixe 1/4096 de bloc, angle sur 16 bits, ADR 0007) pour gagner de la bande passante. Le serveur simule sur les valeurs quantifiées pour rester cohérent avec le client. | — |
 | **Priority accumulator** | Chaque entité accumule de la priorité à chaque tick. On envoie celles qui ont le plus de priorité tant que le budget d'octets le permet, puis on remet leur compteur à zéro. Aucune entité n'est oubliée longtemps. | — |
 | **Channel** | Voie logique d'une connexion, avec sa fiabilité : *non fiable* (inputs, état), *fiable ordonné* (chat, inventaire, éditions de blocs), *fiable séparé* (chunks). | Plusieurs files de messages avec des garanties différentes. |
 | **Handshake** | Échange initial : jeton de connexion, puis `PROTOCOL_VERSION`. Une version différente entraîne un rejet propre. | — |
@@ -64,6 +69,8 @@ Quand un nouveau terme apparaît dans le code ou un ADR, ajoute-le ici.
 | **Distance de vue / de simulation** | Ce qui est envoyé au client / ce qui est simulé par le serveur. Ce sont deux réglages distincts. | — |
 | **Worldgen** | Génération procédurale du terrain à partir d'une seed (bruit, biomes, grottes, structures). Elle est faite côté serveur, hors du tick. | — |
 | **Zone / instance / shard / layer** | Découpages du monde ou des joueurs entre processus ou copies : zone fixe par processus, instance (donjon privé), shard/layer (copie d'une zone surchargée). | Partitionnement de silos. |
+| **AABB** | *Axis-aligned bounding box* : boîte alignée sur les axes, décrite par un min et un max. Le joueur est une AABB de 0,6 × 1,8 × 0,6 bloc. Max exclusif : la dernière cellule couverte par un max `m` est `(m - 1) >> 12`. | `Rectangle` en 3D. |
+| **Contrôleur cinématique** / **balayage par axe** | Mouvement calculé à la main, sans moteur physique (ADR 0008) : le déplacement de l'AABB est réduit contre les blocs solides un axe à la fois (Y, puis l'horizontal dominant, puis l'autre). Seule la composante bloquée s'annule, d'où le glissement le long des murs. Dans un chunk non chargé, l'entité est **gelée**. | — |
 
 ## ECS / Bevy
 

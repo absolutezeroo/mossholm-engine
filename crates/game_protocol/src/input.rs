@@ -1,0 +1,92 @@
+//! Per-tick player inputs (client -> server, unreliable and redundant channel).
+
+use serde::{Deserialize, Serialize};
+
+/// Movement intent for one simulation tick (ADR 0008).
+///
+/// Every value is valid: any `yaw` and any bit pattern of `buttons` decodes to a legal input,
+/// so the *value* needs no validation beyond decoding. The server must still apply at most one
+/// input per server tick (deduplicated by tick number, future or stale ticks rejected) and rate
+/// limit the sender, otherwise extra inputs per tick become a speed hack. There are no
+/// floats on the wire, hence no NaN or infinity, and the client predicts with exactly the bytes
+/// the server simulates. Encoded size: at most 4 bytes with postcard (varint `u16` + `u8`).
+///
+/// Wire format: field order is part of the protocol. Adding a field (e.g. analog
+/// `move_x: i8, move_z: i8`) goes at the end and bumps `PROTOCOL_VERSION`.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
+pub struct MoveInput {
+    /// Camera heading sampled for this tick (not the pitch). The full `u16` range maps to one
+    /// turn, `[0, 2π)`: one unit is `2π / 65536` rad. `0` faces −Z and the angle grows
+    /// counter-clockwise seen from above (right-handed rotation around +Y, the same sense as
+    /// Bevy's `Quat::from_rotation_y`). The simulation turns it into a direction with an integer
+    /// sine table, never with `f32::sin` (ADR 0007).
+    pub yaw: u16,
+    /// Held buttons, one bit each: see the associated constants ([`MoveInput::FORWARD`]...).
+    /// Bit 7 is unused: the simulation masks `buttons` with [`MoveInput::ALL_BUTTONS`] before use
+    /// (so toggling it cannot fake an edge). Giving it a meaning is a semantic change (protocol
+    /// bump).
+    pub buttons: u8,
+}
+
+impl MoveInput {
+    /// Move forward (towards `yaw`).
+    pub const FORWARD: u8 = 1 << 0;
+    /// Move backward.
+    pub const BACK: u8 = 1 << 1;
+    /// Strafe left.
+    pub const LEFT: u8 = 1 << 2;
+    /// Strafe right.
+    pub const RIGHT: u8 = 1 << 3;
+    /// Jump, sent as **held** (not as a press event). The simulation detects the rising edge by
+    /// comparing with the previous tick's buttons stored in its state, so a lost or duplicated
+    /// input cannot create a phantom jump.
+    pub const JUMP: u8 = 1 << 4;
+    /// Sprint (its legality, e.g. stamina, is decided by the simulation).
+    pub const SPRINT: u8 = 1 << 5;
+    /// Sneak / crouch.
+    pub const SNEAK: u8 = 1 << 6;
+    /// Union of every defined button bit.
+    pub const ALL_BUTTONS: u8 = 0b0111_1111;
+
+    /// Returns `true` if every bit of `button` is held (`button` is one of the constants above,
+    /// or several of them OR-ed together).
+    pub const fn pressed(self, button: u8) -> bool {
+        self.buttons & button == button
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn button_bits_are_distinct_and_leave_bit_7_free() {
+        let all = [
+            MoveInput::FORWARD,
+            MoveInput::BACK,
+            MoveInput::LEFT,
+            MoveInput::RIGHT,
+            MoveInput::JUMP,
+            MoveInput::SPRINT,
+            MoveInput::SNEAK,
+        ];
+        let union = all.iter().fold(0u8, |acc, b| {
+            assert_eq!(b.count_ones(), 1);
+            assert_eq!(acc & b, 0, "overlapping bit {b:#010b}");
+            acc | b
+        });
+        assert_eq!(union, MoveInput::ALL_BUTTONS);
+    }
+
+    #[test]
+    fn pressed_checks_all_requested_bits() {
+        let input = MoveInput {
+            yaw: 0,
+            buttons: MoveInput::FORWARD | MoveInput::JUMP,
+        };
+        assert!(input.pressed(MoveInput::FORWARD));
+        assert!(input.pressed(MoveInput::FORWARD | MoveInput::JUMP));
+        assert!(!input.pressed(MoveInput::BACK));
+        assert!(!input.pressed(MoveInput::FORWARD | MoveInput::SPRINT));
+    }
+}

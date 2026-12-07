@@ -59,7 +59,7 @@ Le détail et la manière dont chaque règle est vérifiée sont dans `docs/INVA
 2. **Ne jamais faire confiance au client.** Chaque message entrant est borné (taille, plage, NaN), soumis à un débit maximal, et vérifié (propriété, portée, cooldown) côté serveur. Voir la skill `server-authority-review`.
 3. **Pas de `unwrap`/`expect`/`panic!`** dans `game_protocol`, `game_server`, `game_persistence` hors tests, et pas d'indexation `[i]` sur des données venues du réseau (`.get(i)`). Une entrée invalide donne une erreur typée et, si besoin, une déconnexion.
 4. **Pas de `unsafe`** (`unsafe_code = "forbid"` dans le workspace). Exception seulement dans un crate dédié créé via un ADR.
-5. **Simulation déterministe** dans `game_sim` : pas d'horloge murale, pas de RNG non seedé, pas d'itération de `HashMap`, pas d'I/O. Même entrée + même seed = même état.
+5. **Simulation déterministe** dans `game_sim` : pas d'horloge murale, pas de RNG non seedé, pas d'itération de `HashMap`, pas d'I/O. Même entrée + même seed = même état. Positions en `i32` à 1/4096 de bloc, pas de `sin`/`cos`/`atan2`/`powf`/`exp`/`mul_add` (ADR 0007).
 6. **Changement de format réseau = `PROTOCOL_VERSION` + 1, entrée dans `PROTOCOL_CHANGELOG.md`, test golden mis à jour.** Pour un nouveau channel ou un changement de sémantique, il faut en plus un ADR. Variantes d'enum ajoutées **à la fin** uniquement (postcard encode l'index).
 7. **Opérations d'objets/monnaie = une seule transaction SQL.** Jamais « retirer de A » puis « ajouter à B » en deux écritures.
 8. **Rien de bloquant dans le tick** (DB, fichiers, compression lourde) : passer par des tâches async ou des channels.

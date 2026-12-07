@@ -41,6 +41,7 @@ Option retenue : **2 à 30 Hz**.
 - `Tick(u32)` : à 30 Hz, le compteur déborde au bout d'environ 4,5 ans de fonctionnement continu. Acceptable, mais les comparaisons se font avec `wrapping_sub` si on veut être robuste.
 - Surcharge : en cas de dépassement du budget de tick, on préfère un ralentissement contrôlé (façon TiDi) à une file de ticks qui s'allonge. Le mécanisme reste à concevoir quand le besoin apparaîtra.
 - Les timers que les joueurs comparent à une montre réelle (enchères, événements) utilisent l'horloge murale côté serveur, pas les ticks.
+- Les constantes de gameplay de `game_sim` (gravité, traînée, accélération, vitesse de saut, cooldowns, coyote time) sont exprimées **par tick** (ADR 0007). Changer les 30 Hz oblige à toutes les redériver : une traînée `d` devient `d^(30/H)`, une accélération en blocs/tick² est multipliée par `(30/H)²`. (Ajouté le 2026-12-07.)
 
 ### Confirmation
 

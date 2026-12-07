@@ -52,8 +52,8 @@ Données voxel pures, sans Bevy.
 
 ### `crates/game_protocol`
 Format sur le fil, sans Bevy ni I/O.
-- `PROTOCOL_VERSION`, `ClientMessage` / `ServerMessage` *(prévu)*, `PlayerInput` *(prévu)*, `DecodeError` *(prévu)*.
-- Types quantifiés : `NetPos` *(prévu)*. Identifiants réseau : `NetEntityId`, `PlayerId`, `ItemId` *(prévus)*.
+- `PROTOCOL_VERSION`, `MoveInput` (input de mouvement d'un tick : `yaw: u16`, `buttons: u8`), `ClientMessage` / `ServerMessage` *(prévu)*, `DecodeError` *(prévu)*.
+- Positions sur le fil : les `i32` en 1/4096 de bloc de la simulation, transmis tels quels (ADR 0007). Identifiants réseau : `NetEntityId`, `PlayerId`, `ItemId` *(prévus)*.
 - Historique : `PROTOCOL_CHANGELOG.md`.
 
 ### `crates/game_sim`
