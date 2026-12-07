@@ -1,6 +1,7 @@
-//! Per-column terrain: climate → splines → surface height, plus the biome. Computed once
-//! per 32×32 chunk column (`ColumnData`) and shared by `Arc` between its 32 vertical chunks
-//! through a bounded cache.
+//! Per-column terrain: climate → splines → W2 surface height and density shape, then the 3D
+//! density lattice and the actual top solid block, plus the biome. Computed once per 32×32
+//! chunk column (`ColumnData`) and shared by `Arc` between its 32 vertical chunks through a
+//! bounded cache.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -9,6 +10,7 @@ use game_voxel::{CHUNK_SIZE, ChunkPos, LocalPos};
 
 use crate::biome::{self, Biome};
 use crate::climate::{Climate, ClimateNoise};
+use crate::density::{DensityNoise, Lattice, LatticeColumn, Shape};
 use crate::hash;
 use crate::noise::Noise2d;
 use crate::spline::Spline;
@@ -16,7 +18,7 @@ use crate::spline::Spline;
 /// Block columns in a chunk column.
 pub(crate) const COLUMNS: usize = (CHUNK_SIZE * CHUNK_SIZE) as usize;
 
-/// Chunk columns kept by the cache: about 24 KiB each, so about 24 MiB in all.
+/// Chunk columns kept by the cache: about 32 KiB each (lattice included), so about 32 MiB.
 // ponytail: fixed guess; ADR 0015 leaves the size to be measured with the streaming radius.
 const CACHE_CAPACITY: usize = 1024;
 
@@ -33,7 +35,8 @@ const BASE_HEIGHT: [(f32, f32); 7] = [
 ];
 
 /// Erosion → height of the detail relief (blocks above and below the base): mountains at
-/// low erosion, flat plains at high erosion. W3 reuses it as the density's squash factor.
+/// low erosion, flat plains at high erosion. It also scales the 3D density's amplitude
+/// (`density::Shape`).
 const ROUGHNESS: [(f32, f32); 5] = [
     (-1.0, 72.0),
     (-0.45, 48.0),
@@ -45,24 +48,40 @@ const ROUGHNESS: [(f32, f32); 5] = [
 /// Generated data of one block column.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Column {
-    /// y of the top solid block.
+    /// y of the top solid block, after the 3D density (overhangs included).
     pub height: i32,
     pub biome: Biome,
     pub climate: Climate,
 }
 
-/// The block columns of one chunk column, with their height bounds for the early exits.
+/// The block columns of one chunk column, with their bounds for the early exits.
 pub(crate) struct ColumnData {
     /// `COLUMNS` entries, indexed like `LocalPos::index` in the y = 0 layer (x + 32 z).
     pub(crate) columns: Box<[Column]>,
-    pub(crate) lowest: i32,
+    /// Density shape of each column, same indexing.
+    pub(crate) shapes: Box<[Shape]>,
+    /// Noise lattice covering every column's density band.
+    pub(crate) lattice: Lattice,
+    /// Every column is solid at and below this y (lowest air block of any column - 1).
+    pub(crate) solid_up_to: i32,
+    /// Highest top solid block: everything above is air.
     pub(crate) highest: i32,
+}
+
+impl ColumnData {
+    /// Solid or air at block `(x, y, z)` of this chunk column; `i` is the column's index.
+    /// One block at a time: generation interpolates whole columns (`Lattice::column`).
+    #[cfg(test)]
+    pub(crate) fn is_solid(&self, i: usize, x: i32, y: i32, z: i32) -> bool {
+        self.shapes[i].is_solid(y, || self.lattice.sample(x, y, z))
+    }
 }
 
 /// Pure function of the seed: block column → `Column`.
 pub(crate) struct ColumnSampler {
     climate: ClimateNoise,
     detail: Noise2d,
+    density: DensityNoise,
     base_height: Spline<7>,
     roughness: Spline<5>,
 }
@@ -77,52 +96,88 @@ impl ColumnSampler {
                 1.0 / 128.0,
                 4,
             ),
+            density: DensityNoise::new(seed),
             base_height: Spline::new(BASE_HEIGHT),
             roughness: Spline::new(ROUGHNESS),
         }
     }
 
-    pub(crate) fn sample(&self, x: i32, z: i32) -> Column {
+    /// Climate and density shape of the block column `(x, z)` (no 3D noise yet).
+    pub(crate) fn sample(&self, x: i32, z: i32) -> (Climate, Shape) {
         let climate = self.climate.sample(x, z);
         let base = self.base_height.sample(climate.continentalness);
-        let relief = self.detail.sample(x, z) * self.roughness.sample(climate.erosion);
-        Column {
-            // Within `height_bounds`, so the cast is lossless. `floor` is exact.
-            height: (base + relief).floor() as i32,
-            biome: biome::nearest(&climate),
-            climate,
-        }
+        let roughness = self.roughness.sample(climate.erosion);
+        let relief = self.detail.sample(x, z) * roughness;
+        // Within `height_bounds`, so the cast is lossless. `floor` is exact.
+        let surface = (base + relief).floor() as i32;
+        (climate, Shape::new(surface, roughness))
     }
 
-    /// Bounds of every column's height, from the splines' ranges: the base is within the
-    /// base spline's control values, the detail noise within `[-1, 1]`. Float rounding is
-    /// monotone, so the bounds computed the same way hold for every rounded sample.
+    /// `(lo, hi)`: in every column, blocks at or below `lo` are solid and blocks above `hi`
+    /// are air. From the splines' ranges: the base is within the base spline's control
+    /// values and the detail noise within `[-1, 1]`, which bounds the W2 surface; the
+    /// density band adds at most the largest `reach` on each side. Float rounding is
+    /// monotone, so the bounds computed the same way hold for every sample.
     pub(crate) fn height_bounds(&self) -> (i32, i32) {
         let (base_lo, base_hi) = self.base_height.range();
         let (rough_lo, rough_hi) = self.roughness.range();
         let relief = rough_lo.abs().max(rough_hi.abs());
+        let reach = Shape::new(0, rough_hi).reach;
         (
-            (base_lo - relief).floor() as i32,
-            (base_hi + relief).floor() as i32,
+            (base_lo - relief).floor() as i32 - reach,
+            (base_hi + relief).floor() as i32 + reach,
         )
     }
 
     fn chunk_column(&self, cx: i32, cz: i32) -> ColumnData {
         let chunk = ChunkPos::new(cx, 0, cz);
-        let columns: Box<[Column]> = LocalPos::all()
+        let samples: Vec<_> = LocalPos::all()
             .take(COLUMNS)
             .map(|local| {
                 let block = chunk.block(local);
-                self.sample(block.x, block.z)
+                (block.x, block.z, self.sample(block.x, block.z))
             })
             .collect();
-        let heights = columns.iter().map(|c| c.height);
+        let shapes: Box<[Shape]> = samples.iter().map(|&(_, _, (_, shape))| shape).collect();
+        let lo = shapes.iter().map(Shape::band_bottom).min().unwrap_or(0);
+        let hi = shapes.iter().map(Shape::band_top).max().unwrap_or(0);
+        let lattice = Lattice::new(&self.density, cx, cz, lo, hi);
+        let mut solid_up_to = i32::MAX;
+        let mut noise = LatticeColumn::default();
+        let columns: Box<[Column]> = samples
+            .iter()
+            .map(|&(x, z, (climate, shape))| {
+                lattice.column(x, z, shape.band_bottom(), shape.band_top(), &mut noise);
+                // Lowest air block, so the stone early exit is as tight as in W2. The band
+                // top + 1 is always air.
+                let air = (shape.band_bottom()..=shape.band_top() + 1)
+                    .find(|&y| !shape.is_solid(y, || noise.sample(y)))
+                    .unwrap_or(shape.band_top() + 1);
+                solid_up_to = solid_up_to.min(air - 1);
+                Column {
+                    height: top_block(&shape, |y| noise.sample(y)),
+                    biome: biome::nearest(&climate),
+                    climate,
+                }
+            })
+            .collect();
         ColumnData {
-            lowest: heights.clone().min().unwrap_or(i32::MIN),
-            highest: heights.max().unwrap_or(i32::MAX),
+            solid_up_to,
+            highest: columns.iter().map(|c| c.height).max().unwrap_or(i32::MAX),
             columns,
+            shapes,
+            lattice,
         }
     }
+}
+
+/// The top solid block of a column: the highest solid block of the band, or the block
+/// under the band (always solid).
+fn top_block(shape: &Shape, noise: impl Fn(i32) -> f32) -> i32 {
+    (shape.band_bottom()..=shape.band_top())
+        .rev()
+        .find(|&y| shape.is_solid(y, || noise(y)))
+        .unwrap_or(shape.band_bottom() - 1)
 }
 
 /// Bounded map `(cx, cz)` → `Arc<ColumnData>`, shared by every generating thread.
@@ -181,15 +236,59 @@ mod tests {
     }
 
     #[test]
-    fn heights_stay_within_the_bounds() {
+    fn bands_stay_within_the_bounds() {
         let sampler = ColumnSampler::new(7);
         let (lo, hi) = sampler.height_bounds();
-        assert_eq!((lo, hi), (-120, 120));
+        // W2's -120..=120 widened by the largest reach, ceil(72² × 0.005) = 26.
+        assert_eq!((lo, hi), (-146, 146));
         for i in -200..200 {
             // Spread over a large area to meet many climates.
-            let column = sampler.sample(i * 331, i * -197);
-            assert!((lo..=hi).contains(&column.height), "{column:?}");
+            let (_, shape) = sampler.sample(i * 331, i * -197);
+            assert!(
+                lo < shape.band_bottom() && shape.band_top() <= hi,
+                "{shape:?}"
+            );
         }
+    }
+
+    /// Top blocks stay in their band, and the lattice's solid/air choice matches the
+    /// per-voxel evaluation almost everywhere: with the noise error bounded by
+    /// `density::tests::TOLERANCE` (0.08), only voxels whose density is within
+    /// `amplitude × 0.08` (at most 2.1 blocks) of 0 can flip. Measured: 0.47% of band voxels
+    /// over 1600 chunk columns (seed 42); the bound below leaves headroom.
+    #[test]
+    fn lattice_matches_the_per_voxel_density_almost_everywhere() {
+        let sampler = ColumnSampler::new(42);
+        let cache = ColumnCache::default();
+        let (mut moved, mut band, mut flipped) = (0, 0, 0);
+        // Mountains (3, -9), plains and desert, a plains/mountains border (-4, 1).
+        for (cx, cz) in [(0, 0), (3, -9), (3, -8), (-4, 1), (2, -2)] {
+            let data = cache.get(&sampler, cx, cz);
+            assert!(data.solid_up_to < data.highest);
+            for (i, (column, shape)) in data.columns.iter().zip(&data.shapes).enumerate() {
+                assert!(data.solid_up_to <= column.height, "{shape:?}");
+                let (x, z) = (cx * 32 + (i % 32) as i32, cz * 32 + (i / 32) as i32);
+                assert!(
+                    (shape.band_bottom()..=data.solid_up_to).all(|y| data.is_solid(i, x, y, z))
+                );
+                assert!(shape.band_bottom() - 1 <= column.height, "{shape:?}");
+                assert!(column.height <= shape.band_top(), "{shape:?}");
+                moved += usize::from(column.height != shape.surface);
+                for y in shape.band_bottom()..=shape.band_top() {
+                    let full = shape.is_solid(y, || sampler.density.sample(x, y, z));
+                    flipped += usize::from(data.is_solid(i, x, y, z) != full);
+                    band += 1;
+                }
+            }
+        }
+        assert!(
+            flipped * 100 <= band,
+            "{flipped} of {band} band voxels differ"
+        );
+        assert!(
+            moved > 500,
+            "the density moves the surface of {moved} columns"
+        );
     }
 
     #[test]
@@ -205,5 +304,6 @@ mod tests {
         let again = cache.get(&sampler, 0, 0);
         assert!(!Arc::ptr_eq(&first, &again), "evicted then recomputed");
         assert_eq!(first.columns, again.columns);
+        assert_eq!(first.shapes, again.shapes);
     }
 }

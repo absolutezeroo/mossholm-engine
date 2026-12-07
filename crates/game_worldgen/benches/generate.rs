@@ -28,14 +28,14 @@ fn main() {
 }
 
 /// Mixed chunks crossing the surface, column data cached (layers, `set` per voxel, `compact`).
-#[divan::bench(args = [ChunkPos::new(0, 0, 0), ChunkPos::new(-4, 0, 0)])]
+#[divan::bench(args = [ChunkPos::new(0, 0, 0), ChunkPos::new(-4, 0, 0), ChunkPos::new(3, 1, -9)])]
 fn surface(bencher: Bencher<'_, '_>, pos: ChunkPos) {
     bencher.bench(|| GENERATOR.generate_chunk(black_box(pos)));
 }
 
 /// Same, on a fresh generator: includes the column data (climate, splines, biomes) that the
 /// 32 vertical chunks of a column share. The generator is dropped outside the timing.
-#[divan::bench(args = [ChunkPos::new(0, 0, 0), ChunkPos::new(-4, 0, 0)])]
+#[divan::bench(args = [ChunkPos::new(0, 0, 0), ChunkPos::new(-4, 0, 0), ChunkPos::new(3, 1, -9)])]
 fn surface_cold(bencher: Bencher<'_, '_>, pos: ChunkPos) {
     bencher
         .with_inputs(new_generator)
