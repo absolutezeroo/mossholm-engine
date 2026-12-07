@@ -1,0 +1,434 @@
+//! Block edit rules (break / place), shared by client prediction and the authoritative server.
+//!
+//! [`try_edit`] is pure and deterministic: same world, edit, players and tick give the same
+//! result. It does **not** check reach or line of sight: those need the eye position and a
+//! raycast, so the client checks them while aiming and the server re-checks them from its own
+//! eye position before calling this function.
+
+use game_voxel::{Aabb, BlockId, BlockPos, Face};
+
+use crate::{Tick, VoxelWorld};
+
+/// Minimum number of ticks between two accepted edits of one player (200 ms at 30 Hz).
+pub const EDIT_COOLDOWN_TICKS: u32 = 6;
+
+/// Reserved unbreakable block.
+///
+/// Temporary: replace with a `diggable` flag once a block registry exists.
+pub const BEDROCK: BlockId = BlockId(u16::MAX);
+
+/// Whether `block` can be broken. Placeholder until a block registry exists.
+pub const fn is_breakable(block: BlockId) -> bool {
+    block.0 != BEDROCK.0
+}
+
+/// A player's intent: always a targeted block (and face), never a claimed world position.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Edit {
+    /// Break `block`.
+    Break { block: BlockPos },
+    /// Place `block` against `face` of `against`, i.e. at `face.neighbor(against)`.
+    Place {
+        against: BlockPos,
+        face: Face,
+        block: BlockId,
+    },
+}
+
+/// Per-player edit cooldown. Only accepted edits arm it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct EditCooldown {
+    last_edit: Option<Tick>,
+}
+
+impl EditCooldown {
+    /// Whether an edit is allowed at `now`. `wrapping_sub` keeps it correct across the tick
+    /// wrap-around.
+    pub fn is_ready(self, now: Tick) -> bool {
+        self.last_edit
+            .is_none_or(|last| now.0.wrapping_sub(last.0) >= EDIT_COOLDOWN_TICKS)
+    }
+}
+
+/// An accepted edit: callers remesh `pos.chunks_to_remesh()`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Applied {
+    pub pos: BlockPos,
+    pub old: BlockId,
+    pub new: BlockId,
+}
+
+/// Why an edit was rejected. The world and the cooldown are left unchanged.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]
+pub enum EditError {
+    #[error("edit cooldown not elapsed")]
+    Cooldown,
+    #[error("block {0:?} is outside the world")]
+    OutOfWorld(BlockPos),
+    #[error("chunk of block {0:?} is not loaded")]
+    NotLoaded(BlockPos),
+    #[error("cannot break air")]
+    BreakAir,
+    #[error("block is unbreakable")]
+    Unbreakable,
+    #[error("cannot place air")]
+    PlaceAir,
+    #[error("no solid block to place against")]
+    NoSupport,
+    #[error("target cell is occupied")]
+    Occupied,
+    #[error("a player is in the target cell")]
+    ObstructedByPlayer,
+}
+
+/// Applies `edit` at tick `now` if every rule passes.
+///
+/// `players` are the colliders of **all** players, the editor included. Standing exactly on
+/// the boundary of the target cell is allowed ([`Aabb::overlaps`] is strict).
+pub fn try_edit(
+    world: &mut VoxelWorld,
+    edit: Edit,
+    players: &[Aabb],
+    cooldown: &mut EditCooldown,
+    now: Tick,
+) -> Result<Applied, EditError> {
+    if !cooldown.is_ready(now) {
+        return Err(EditError::Cooldown);
+    }
+    let (pos, new) = match edit {
+        Edit::Break { block } => {
+            let old = loaded_block(world, block)?;
+            if old == BlockId::AIR {
+                return Err(EditError::BreakAir);
+            }
+            if !is_breakable(old) {
+                return Err(EditError::Unbreakable);
+            }
+            (block, BlockId::AIR)
+        }
+        Edit::Place {
+            against,
+            face,
+            block,
+        } => {
+            if block == BlockId::AIR {
+                return Err(EditError::PlaceAir);
+            }
+            // Solid = not air until a block registry exists.
+            if loaded_block(world, against)? == BlockId::AIR {
+                return Err(EditError::NoSupport);
+            }
+            let pos = face.neighbor(against);
+            // Replaceable = air until a block registry exists.
+            if loaded_block(world, pos)? != BlockId::AIR {
+                return Err(EditError::Occupied);
+            }
+            let cell = Aabb::block(pos);
+            if players.iter().any(|p| p.overlaps(cell)) {
+                return Err(EditError::ObstructedByPlayer);
+            }
+            (pos, block)
+        }
+    };
+    let old = world.set_block(pos, new).ok_or(EditError::NotLoaded(pos))?;
+    cooldown.last_edit = Some(now);
+    Ok(Applied { pos, old, new })
+}
+
+/// Block at `pos`, which must be in the world and loaded.
+fn loaded_block(world: &VoxelWorld, pos: BlockPos) -> Result<BlockId, EditError> {
+    if !pos.is_in_world() {
+        return Err(EditError::OutOfWorld(pos));
+    }
+    world.block(pos).ok_or(EditError::NotLoaded(pos))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use game_voxel::{ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos, WORLD_MAX_Y};
+
+    const STONE: BlockId = BlockId(1);
+    const U: i32 = SUB_BLOCK_UNITS;
+    const NOW: Tick = Tick(100);
+
+    /// Chunk (0,0,0) loaded, all air except a stone floor at y = 0 and bedrock at (0,0,1).
+    fn world() -> VoxelWorld {
+        let mut world = VoxelWorld::default();
+        world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+        for x in 0..4 {
+            for z in 0..4 {
+                world.set_block(BlockPos::new(x, 0, z), STONE);
+            }
+        }
+        world.set_block(BlockPos::new(0, 0, 1), BEDROCK);
+        world
+    }
+
+    fn place_on_floor(x: i32, z: i32) -> Edit {
+        Edit::Place {
+            against: BlockPos::new(x, 0, z),
+            face: Face::PosY,
+            block: STONE,
+        }
+    }
+
+    /// 0.6 x 1.8 x 0.6 player with feet at `feet` (sub-block units).
+    fn player(feet: SubBlockPos) -> Aabb {
+        Aabb::from_feet(feet, U * 3 / 10, U * 18 / 10)
+    }
+
+    /// Runs `edit` on a fresh world and checks it is rejected with `expected`, leaving the
+    /// world and the cooldown unchanged.
+    fn assert_rejected(edit: Edit, players: &[Aabb], cooldown: EditCooldown, expected: EditError) {
+        let mut w = world();
+        let mut cd = cooldown;
+        assert_eq!(try_edit(&mut w, edit, players, &mut cd, NOW), Err(expected));
+        assert_eq!(w, world(), "world changed on rejection");
+        assert_eq!(cd, cooldown, "cooldown changed on rejection");
+    }
+
+    #[test]
+    fn break_accepted() {
+        let mut w = world();
+        let mut cd = EditCooldown::default();
+        let pos = BlockPos::new(2, 0, 2);
+        let applied = try_edit(&mut w, Edit::Break { block: pos }, &[], &mut cd, NOW);
+        assert_eq!(
+            applied,
+            Ok(Applied {
+                pos,
+                old: STONE,
+                new: BlockId::AIR
+            })
+        );
+        assert_eq!(w.block(pos), Some(BlockId::AIR));
+        assert!(!cd.is_ready(NOW));
+    }
+
+    #[test]
+    fn place_accepted() {
+        let mut w = world();
+        let mut cd = EditCooldown::default();
+        let applied = try_edit(&mut w, place_on_floor(2, 2), &[], &mut cd, NOW);
+        let pos = BlockPos::new(2, 1, 2);
+        assert_eq!(
+            applied,
+            Ok(Applied {
+                pos,
+                old: BlockId::AIR,
+                new: STONE
+            })
+        );
+        assert_eq!(w.block(pos), Some(STONE));
+    }
+
+    #[test]
+    fn place_accepted_with_player_on_cell_boundary() {
+        // Target cell (2,1,2): one player standing on top of it, one touching its +X face.
+        let on_top = player(SubBlockPos::new(2 * U + U / 2, 2 * U, 2 * U + U / 2));
+        let beside = player(SubBlockPos::new(3 * U + U * 3 / 10, U, 2 * U + U / 2));
+        let mut w = world();
+        let mut cd = EditCooldown::default();
+        assert!(
+            try_edit(
+                &mut w,
+                place_on_floor(2, 2),
+                &[on_top, beside],
+                &mut cd,
+                NOW
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn place_rejected_when_player_inside() {
+        // Standing on the floor at (2,1,2), and one sub-block unit into the +X face.
+        let inside = player(SubBlockPos::new(2 * U + U / 2, U, 2 * U + U / 2));
+        let grazing = player(SubBlockPos::new(3 * U + U * 3 / 10 - 1, U, 2 * U + U / 2));
+        for p in [inside, grazing] {
+            assert_rejected(
+                place_on_floor(2, 2),
+                &[p],
+                EditCooldown::default(),
+                EditError::ObstructedByPlayer,
+            );
+        }
+    }
+
+    #[test]
+    fn place_rejected_in_mid_air() {
+        let edit = Edit::Place {
+            against: BlockPos::new(2, 5, 2),
+            face: Face::PosX,
+            block: STONE,
+        };
+        assert_rejected(edit, &[], EditCooldown::default(), EditError::NoSupport);
+    }
+
+    #[test]
+    fn place_rejected_on_occupied_cell() {
+        // Against (1,0,2) on +X: the cell (2,0,2) is stone.
+        let edit = Edit::Place {
+            against: BlockPos::new(1, 0, 2),
+            face: Face::PosX,
+            block: STONE,
+        };
+        assert_rejected(edit, &[], EditCooldown::default(), EditError::Occupied);
+    }
+
+    #[test]
+    fn place_air_rejected() {
+        let edit = Edit::Place {
+            against: BlockPos::new(2, 0, 2),
+            face: Face::PosY,
+            block: BlockId::AIR,
+        };
+        assert_rejected(edit, &[], EditCooldown::default(), EditError::PlaceAir);
+    }
+
+    #[test]
+    fn place_rejected_when_target_chunk_not_loaded() {
+        // Against (0,0,0) on -X: the cell (-1,0,0) is in chunk (-1,0,0), not loaded.
+        let edit = Edit::Place {
+            against: BlockPos::new(0, 0, 0),
+            face: Face::NegX,
+            block: STONE,
+        };
+        let expected = EditError::NotLoaded(BlockPos::new(-1, 0, 0));
+        assert_rejected(edit, &[], EditCooldown::default(), expected);
+    }
+
+    #[test]
+    fn break_rejected_when_chunk_not_loaded() {
+        let pos = BlockPos::new(40, 0, 0);
+        assert_rejected(
+            Edit::Break { block: pos },
+            &[],
+            EditCooldown::default(),
+            EditError::NotLoaded(pos),
+        );
+    }
+
+    #[test]
+    fn edits_rejected_out_of_world() {
+        // Top of the world: the support is the last row, the target cell is just above it.
+        let mut w = world();
+        let top = BlockPos::new(0, WORLD_MAX_Y - 1, 0);
+        let top_chunk = top.chunk();
+        w.insert_chunk(top_chunk, ChunkStorage::Uniform(STONE));
+        w.insert_chunk(
+            ChunkPos::new(0, top_chunk.y + 1, 0),
+            ChunkStorage::default(),
+        );
+        let before = w.clone();
+        let mut cd = EditCooldown::default();
+        let above = Face::PosY.neighbor(top);
+        let place = Edit::Place {
+            against: top,
+            face: Face::PosY,
+            block: STONE,
+        };
+        let out = Edit::Break { block: above };
+        for (edit, expected) in [
+            (place, EditError::OutOfWorld(above)),
+            (out, EditError::OutOfWorld(above)),
+        ] {
+            assert_eq!(try_edit(&mut w, edit, &[], &mut cd, NOW), Err(expected));
+            assert_eq!(w, before);
+        }
+        // `neighbor` wraps at the i32 limits: still out of world, no panic.
+        let wrap = Edit::Place {
+            against: BlockPos::new(i32::MAX, 0, 0),
+            face: Face::PosX,
+            block: STONE,
+        };
+        let expected = EditError::OutOfWorld(BlockPos::new(i32::MAX, 0, 0));
+        assert_rejected(wrap, &[], EditCooldown::default(), expected);
+    }
+
+    #[test]
+    fn break_unbreakable_rejected() {
+        assert_rejected(
+            Edit::Break {
+                block: BlockPos::new(0, 0, 1),
+            },
+            &[],
+            EditCooldown::default(),
+            EditError::Unbreakable,
+        );
+    }
+
+    #[test]
+    fn break_air_rejected() {
+        assert_rejected(
+            Edit::Break {
+                block: BlockPos::new(2, 3, 2),
+            },
+            &[],
+            EditCooldown::default(),
+            EditError::BreakAir,
+        );
+    }
+
+    #[test]
+    fn cooldown_rejects_until_elapsed() {
+        let mut w = world();
+        let mut cd = EditCooldown::default();
+        assert!(try_edit(&mut w, place_on_floor(1, 1), &[], &mut cd, NOW).is_ok());
+        let (armed, before) = (cd, w.clone());
+        for dt in 0..EDIT_COOLDOWN_TICKS {
+            let now = Tick(NOW.0 + dt);
+            assert_eq!(
+                try_edit(&mut w, place_on_floor(2, 2), &[], &mut cd, now),
+                Err(EditError::Cooldown),
+                "dt = {dt}"
+            );
+            assert_eq!((cd, &w), (armed, &before), "dt = {dt}");
+        }
+        let ready = Tick(NOW.0 + EDIT_COOLDOWN_TICKS);
+        assert!(try_edit(&mut w, place_on_floor(2, 2), &[], &mut cd, ready).is_ok());
+    }
+
+    #[test]
+    fn cooldown_survives_tick_wrap_around() {
+        let mut w = world();
+        let mut cd = EditCooldown::default();
+        let last = Tick(u32::MAX - 2);
+        assert!(try_edit(&mut w, place_on_floor(1, 1), &[], &mut cd, last).is_ok());
+        // u32::MAX - 2 + 5 wraps to 2: still 1 tick short.
+        let early = Tick(last.0.wrapping_add(EDIT_COOLDOWN_TICKS - 1));
+        assert_eq!(early, Tick(2));
+        let before = w.clone();
+        assert_eq!(
+            try_edit(&mut w, place_on_floor(2, 2), &[], &mut cd, early),
+            Err(EditError::Cooldown)
+        );
+        assert_eq!(w, before);
+        let ready = Tick(last.0.wrapping_add(EDIT_COOLDOWN_TICKS));
+        assert!(try_edit(&mut w, place_on_floor(2, 2), &[], &mut cd, ready).is_ok());
+    }
+
+    #[test]
+    fn same_edits_give_same_world() {
+        let run = || {
+            let mut w = world();
+            let mut cd = EditCooldown::default();
+            let edits = [
+                place_on_floor(1, 1),
+                Edit::Break {
+                    block: BlockPos::new(2, 0, 2),
+                },
+                place_on_floor(3, 3),
+            ];
+            let results: Vec<_> = edits
+                .iter()
+                .enumerate()
+                .map(|(i, &e)| try_edit(&mut w, e, &[], &mut cd, Tick(NOW.0 + 3 * i as u32)))
+                .collect();
+            (w, cd, results)
+        };
+        assert_eq!(run(), run());
+    }
+}

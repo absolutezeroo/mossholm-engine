@@ -9,6 +9,7 @@ Simulation partagée : le serveur l'exécute pour faire autorité, le client l'e
   - Itérer dans un ordre stable (tri par identifiant) quand l'ordre influe sur le résultat.
 - Tous les systèmes de gameplay tournent en `FixedUpdate`, groupés dans des `SystemSet` (`SimSet::Input`, `SimSet::Movement`, `SimSet::Combat`, …). L'ordre est **explicite** (`.chain()`, `.after()`). Bevy 0.20 utilise un ordre « faible » dans certains schedules intégrés.
 - Pas de réseau, de rendu, d'I/O ni de base de données ici : `game_net`, `game_server` et `game_client` s'y branchent par des plugins.
+- Éditions de blocs : toutes les règles (appui, case libre, chunk chargé, dans le monde, joueur dedans, cassable, cooldown en ticks) passent par `edit::try_edit`, fonction pure appelée à l'identique par la prédiction client et par le serveur. Ne pas dupliquer ces règles ailleurs. La portée et la ligne de vue n'y sont **pas** : l'appelant les vérifie (le serveur depuis l'œil serveur).
 - La logique qui ne doit **pas** être prédite (loot, dégâts finaux, économie) va dans `game_server`, pas ici.
 - Un système peut retourner `Result`, et c'est préférable à `unwrap`. `Query::single()` retourne un `Result` : gérer le cas vide.
 - Tests : App headless via `test_app::sim_app()` (`MinimalPlugins` + `SimPlugin`, `TimeUpdateStrategy::FixedTimesteps(1)` : un `app.update()` = exactement un tick), N appels à `app.update()`, assertions sur l'état. Vérifier aussi l'ordre avec `test_app::sim_app_shuffled(seed)` sur plusieurs seeds (feature `debug` de Bevy, activée en dev-dependency).
