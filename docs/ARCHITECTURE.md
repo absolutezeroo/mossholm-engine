@@ -86,7 +86,8 @@ Colle avec la bibliothèque réseau.
 - `NetClientPlugin` / `NetServerPlugin` : plugins lightyear au pas `TICK_DURATION` puis le protocole (`protocol.rs`) : channel `WorldChannel` (`WorldToClient`), `SimPos`/`SimVel`/`MoveState` répliqués et prédits, input `MoveAction` (enveloppe de `MoveInput`), `authorize_controlled_targets`, `PROTOCOL_ID` pour netcode. Pré-jeu et intentions client *(prévus)* avec leurs messages.
 - Recopie `LocalTimeline` → `game_sim::Tick` en `FixedFirst` (`tick.rs`) et `ActionState<MoveAction>` → `PlayerInput` en `FixedPreUpdate` (`input.rs`, ADR 0002). `replicated_player` : composants de réplication d'un joueur (`ControlledBy`), à poser par le serveur.
 - Tests client + serveur en mémoire : `tests/client_server.rs`.
-- C'est le seul crate qui importe lightyear (ou replicon, ADR 0003).
+- `DEFAULT_SERVER_PORT` et `DEV_PRIVATE_KEY` (clé netcode de développement) : partagés par les deux binaires.
+- C'est le seul crate qui définit le protocole lightyear (ou replicon, ADR 0003). Les binaires n'importent lightyear que pour le câblage : transport, netcode, observateurs de lien.
 
 ### `crates/game_persistence`
 Base de données (ADR 0006).
@@ -96,7 +97,10 @@ Base de données (ADR 0006).
 
 ### `crates/game_server`
 Binaire headless.
-- `ServerPlugin` *(prévu)* : validation des intentions, `RateLimiter` *(prévu)*, état de `Session` par lien (pré-jeu, ADR 0012), joueur créé après `Ready`.
+- Bibliothèque + binaire. `main.rs` : réglages (`config.rs`, variables `VOXEL_*`, barrière X1 sur l'adresse), pack `core`, génération du monde, socket UDP + serveur netcode. Le reste est testable en mémoire (`tests/connection.rs`).
+- `ServerPlugin` : `NetServerPlugin`, `SimPlugin` sans `LocalTickPlugin`, cycle de vie client (`session.rs`) : `ReplicationSender` sur chaque nouveau lien, joueur créé et monde entier poussé sur `WorldChannel` à `Connected` (étape N4 ; après `Ready` à l'étape N7), joueur supprimé par lightyear à la déconnexion (`Lifetime::SessionBased`).
+- `ServerWorld` (`world.rs`) : petit monde généré au démarrage, de façon synchrone, entouré d'une coquille d'air d'un chunk ; messages `ChunkData` construits une fois ; point d'apparition.
+- À venir : validation des intentions, `RateLimiter` *(prévu)*, état de `Session` par lien (pré-jeu, ADR 0012).
 - Streaming (ADR 0014) : cylindre d'intérêt avec hystérésis par client, état `queued` / `in_flight` / `sent`, fenêtre en vol réglée par `ChunkAck`, cache des chunks compressés par `(ChunkPos, ChunkRevision)` ; génération (`game_worldgen`) et compression dans `AsyncComputeTaskPool`, DB via tokio.
 - Éditions : `EditRequest { seq }` validée, `EditAck`, `BlockChanged` diffusé aux clients qui ont le chunk.
 - Contenu : découverte des packs de `content/`, table d'ids du monde, `BlockRegistry`, instantané du registre envoyé aux clients (ADR 0009, 0012).

@@ -16,8 +16,17 @@ game_voxel.workspace = true
 game_sim.workspace = true
 game_net.workspace = true
 game_persistence.workspace = true
-# bevy = { workspace = true, features = ["bevy_log"] }   # NEVER a rendering feature (checked by `cargo xtask deps-check`)
-# tokio.workspace = true
-# flume.workspace = true
-# tracing.workspace = true
-# anyhow.workspace = true
+game_content.workspace = true
+game_worldgen.workspace = true
+# NEVER a rendering feature (checked by `cargo xtask deps-check`). `bevy_log`: LogPlugin.
+bevy = { workspace = true, features = ["std", "bevy_log"] }
+# Server-side wiring only (UDP endpoint, netcode server, link observers); the protocol itself
+# lives in game_net. Same feature names as game_net's (lightyear 0.31.0's Cargo.toml).
+lightyear = { workspace = true, features = ["std", "server", "netcode", "udp", "replication"] }
+thiserror.workspace = true
+# Only `main` (binary): startup errors.
+anyhow.workspace = true
+
+[dev-dependencies]
+# In-memory transport and a client for the client + server tests (same process, manual time).
+lightyear = { workspace = true, features = ["client", "crossbeam", "prediction"] }
