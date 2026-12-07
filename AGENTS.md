@@ -40,9 +40,10 @@ Dépendances autorisées : uniquement vers la gauche du tableau (vérifié par `
 
 | Crate | Rôle | Peut dépendre de | Interdit |
 |---|---|---|---|
-| `game_voxel` | coordonnées, `BlockId`, chunks à palette, meshing, AO | — | Bevy |
+| `game_voxel` | coordonnées, `BlockId`, registre de blocs, chunks à palette, meshing, AO | — | Bevy |
 | `game_protocol` | messages, `PROTOCOL_VERSION`, codec | `game_voxel` | Bevy, I/O |
-| `game_sim` | simulation déterministe `FixedUpdate` | `game_voxel`, `game_protocol` | réseau, rendu, horloge murale |
+| `game_content` *(prévu)* | packs, manifestes, validation, attribution des ids, hash de contenu | `game_voxel` | Bevy, I/O |
+| `game_sim` | simulation déterministe `FixedUpdate` | `game_voxel`, `game_protocol`, `game_content` | réseau, rendu, horloge murale |
 | `game_net` | enregistrement channels/messages/réplication | `game_protocol`, `game_sim` | rendu |
 | `game_persistence` | SQL, migrations, objets transactionnels | `game_protocol`, `game_voxel` | Bevy |
 | `game_server` (bin) | autorité, validation, AOI, streaming de chunks | tous sauf client | rendu (`wgpu`, `bevy_render`) |
@@ -66,6 +67,7 @@ Le détail et la manière dont chaque règle est vérifiée sont dans `docs/INVA
 7. **Opérations d'objets/monnaie = une seule transaction SQL.** Jamais « retirer de A » puis « ajouter à B » en deux écritures.
 8. **Rien de bloquant dans le tick** (DB, fichiers, compression lourde) : passer par des tâches async ou des channels.
 9. **Identifiants réseau/persistés = nos newtypes** (`PlayerId`, `ItemId`, `ChunkPos`…), jamais `bevy::Entity`.
+10. **Contenu en données, code de mod côté serveur.** Blocs et objets viennent des packs (`core` compris) ; seul `BlockId::AIR` est figé et un id du monde n'est jamais réutilisé. Le serveur n'envoie jamais de code au client (ADR 0009 à 0013).
 
 ## Definition of done
 
