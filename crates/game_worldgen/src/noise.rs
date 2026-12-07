@@ -29,3 +29,19 @@ impl Noise2d {
         self.0.get_noise_2d(x as f32, z as f32).clamp(-1.0, 1.0)
     }
 }
+
+/// 3D fractal (fBm) OpenSimplex2 noise, in `[-1, 1]`. fastnoise-lite's default 3D
+/// transform for OpenSimplex2 is a rotation by `+ - *` only (`transform_noise_coordinate_3d`).
+pub(crate) struct Noise3d(FastNoiseLite);
+
+impl Noise3d {
+    pub(crate) fn fbm(seed: u64, frequency: f32, octaves: i32) -> Self {
+        Self(Noise2d::fbm(seed, frequency, octaves).0)
+    }
+
+    /// Clamped like [`Noise2d::sample`]. Callers pass block coordinates, possibly scaled by
+    /// an exact factor (a power of two).
+    pub(crate) fn sample(&self, x: f32, y: f32, z: f32) -> f32 {
+        self.0.get_noise_3d(x, y, z).clamp(-1.0, 1.0)
+    }
+}

@@ -10,10 +10,13 @@ use game_voxel::{
 use game_worldgen::{Biome, MissingBlock, WorldGenerator};
 
 const SEED: u64 = 42;
-/// Largest height difference between neighbouring columns anywhere (mountains: 6 measured
-/// over about a million columns with seed 42).
-const MAX_STEP: i32 = 8;
-/// Same in plains and across biome borders: no cliff (3 measured).
+/// Largest difference of top solid block between neighbouring columns anywhere. The W2
+/// surface steps by at most 8 (6 measured over about a million columns with seed 42), and
+/// the 3D density keeps the top within 26 blocks of it (mountains' reach), so overhang lips
+/// and cliffs step by at most 8 + 2 × 26 (36 measured over 1.6 million columns). A seam
+/// between chunks would still show as a jump of a hundred blocks or more.
+const MAX_STEP: i32 = 60;
+/// Same in plains and across biome borders: no cliff (3 measured in W2, 4 with the density).
 const GENTLE_STEP: i32 = 4;
 
 /// Fixed ids, independent of the `core` pack's order, so goldens only move when generation
@@ -65,29 +68,32 @@ fn chunk_hash(chunk: &ChunkStorage) -> u64 {
 const GOLDEN: &[((i32, i32, i32), u64)] = &[
     // Surface chunks around the origin (plains and desert), sharing borders along x and z.
     ((0, 0, 0), 0x948224B226F24E17),
-    ((1, 0, 0), 0x4334DBE83154B090),
-    ((0, 0, 1), 0x699ED2450268A474),
-    // Mountains crossing a vertical chunk border (surface from 25 to 69).
-    ((3, 1, -9), 0xC96843285D07708C),
-    ((3, 2, -9), 0x392E8373D1BF4DA3),
+    ((1, 0, 0), 0x05343E8C3A44ADDD),
+    ((0, 0, 1), 0x0E9B54C20756C1EA),
+    // Mountains crossing a vertical chunk border.
+    ((3, 1, -9), 0xE0B861C58D5CCCA4),
+    ((3, 2, -9), 0xE0445C183525F635),
     // Desert, and a plains/mountains border.
     ((2, 0, -2), 0xA63E48CF366E7471),
-    ((-4, 0, 1), 0x5C4F30248018A7CE),
+    ((-4, 0, 1), 0x3131DDF4A8E47645),
     // Below every surface of its columns: uniform stone from the per-column early exit.
     ((0, -1, 0), 0xAD2E3077479B3A8D),
     // Negative coordinates, sand (surface at or below sea level), a sea floor.
-    ((-1, 0, -1), 0xA638AD1A2437EA30),
+    ((-1, 0, -1), 0x5536A5DEA16FB838),
     ((-1, 0, 0), 0xBAB92D7A4E716E65),
     ((-4, 0, 0), 0x0441613D84906861),
-    ((-2, -1, 4), 0x0E4D9D8DA09B805B),
+    ((-2, -1, 4), 0xA99FF587164534F2),
     ((-7, 0, 5), 0xD08F6F6392FE003A),
     // Near the world's horizontal edges.
     ((-1024, 0, -1024), 0x6F28FF40D2CBF66C),
-    ((1023, 0, 1023), 0xEEA56028DC98ABE8),
+    ((1023, 0, 1023), 0x67163B301EC902FA),
     // Deep stone, high air, bedrock floor.
     ((0, -8, 0), 0xAD2E3077479B3A8D),
     ((0, 8, 0), 0xAD2ACA7747985764),
     ((-3, -16, 2), 0x769D94786E369ED2),
+    // W3: mountain overhangs (air under the top block of column (-966, 240)).
+    ((-31, 0, 7), 0xF324F74DA2789F6D),
+    ((-31, -1, 7), 0x099752F605E15D30),
 ];
 
 #[test]
@@ -163,20 +169,22 @@ fn same_seed_gives_same_bytes_and_other_seed_differs() {
 
 #[test]
 fn generation_order_does_not_matter() {
-    let pos = ChunkPos::new(-2, 0, 3);
-    let alone = generator(SEED).generate_chunk(pos);
-    let busy = generator(SEED);
-    for dy in [1, -1, 0] {
-        for dz in [1, -1, 0] {
-            for dx in [0, 1, -1] {
-                let neighbour = ChunkPos::new(pos.x + dx, pos.y + dy, pos.z + dz);
-                if neighbour != pos {
-                    busy.generate_chunk(neighbour);
+    // Plains, and mountains with overhangs (3D density lattice).
+    for pos in [ChunkPos::new(-2, 0, 3), ChunkPos::new(-31, 0, 7)] {
+        let alone = generator(SEED).generate_chunk(pos);
+        let busy = generator(SEED);
+        for dy in [1, -1, 0] {
+            for dz in [1, -1, 0] {
+                for dx in [0, 1, -1] {
+                    let neighbour = ChunkPos::new(pos.x + dx, pos.y + dy, pos.z + dz);
+                    if neighbour != pos {
+                        busy.generate_chunk(neighbour);
+                    }
                 }
             }
         }
+        assert_eq!(alone, busy.generate_chunk(pos));
     }
-    assert_eq!(alone, busy.generate_chunk(pos));
 }
 
 /// Top solid block of each column `(x, z)` for `x` in `x0..x0 + 64`, read from generated chunks.
@@ -190,10 +198,10 @@ fn surface_row(generator: &WorldGenerator, x0: i32, z: i32) -> Vec<i32> {
             .or_insert_with(|| generator.generate_chunk(chunk));
         chunk.get(local) != BlockId::AIR
     };
-    // Surface heights stay within -120..=120 (splines' ranges).
+    // Top blocks stay within -146..=146 (splines' ranges plus the density band).
     (x0..x0 + 64)
         .map(|x| {
-            (-128..128)
+            (-160..160)
                 .rev()
                 .find(|&y| solid(BlockPos::new(x, y, z)))
                 .unwrap()
@@ -205,8 +213,9 @@ fn surface_row(generator: &WorldGenerator, x0: i32, z: i32) -> Vec<i32> {
 fn surface_is_continuous_across_chunk_borders() {
     let generator = generator(SEED);
     // Each row starts on a chunk border, so step 31 crosses the next border. A seam (wrong
-    // offset, wrong column index) would show as a jump of tens of blocks.
-    for (x0, z) in [(-32, 5), (0, -17), (96, 40), (-4096, -4000)] {
+    // offset, wrong column index) would show as a jump of tens of blocks. (64, -270) crosses
+    // the mountains of chunk column (3, -9), where the density lattice matters most.
+    for (x0, z) in [(-32, 5), (0, -17), (96, 40), (64, -270), (-4096, -4000)] {
         let tops = surface_row(&generator, x0, z);
         let steps: Vec<i32> = tops.windows(2).map(|w| (w[1] - w[0]).abs()).collect();
         assert!(steps.iter().all(|&s| s <= MAX_STEP), "steps {steps:?}");
@@ -272,9 +281,11 @@ fn biomes_choose_the_surface_blocks() {
 
 #[test]
 fn concurrent_generation_gives_the_same_chunks() {
-    let positions: Vec<ChunkPos> = (-2..2)
+    let mut positions: Vec<ChunkPos> = (-2..2)
         .flat_map(|x| (-1..2).flat_map(move |y| (-2..2).map(move |z| ChunkPos::new(x, y, z))))
         .collect();
+    // Mountains with overhangs.
+    positions.extend([ChunkPos::new(-31, 0, 7), ChunkPos::new(-31, -1, 7)]);
     let alone: Vec<_> = positions
         .iter()
         .map(|&pos| generator(SEED).generate_chunk(pos))
