@@ -11,7 +11,9 @@ Binaire headless exposé à Internet. Il fait autorité sur tout l'état du mond
   - le débit (token bucket par connexion et par type de message).
   - Checklist : skill `server-authority-review`.
 - Un message invalide entraîne un rejet typé, un compteur et un log `debug` (pas de log `warn` à chaque paquet : c'est un vecteur de DoS). Au-delà d'un seuil, le client est déconnecté. Jamais de panique.
-- Aucun travail non borné déclenché par un client : demande de chunk limitée à la distance de vue, files par client bornées (on lâche ou on déconnecte en cas de débordement).
+- Aucun travail non borné déclenché par un client : le client ne demande **jamais** un chunk, le serveur les pousse dans le cylindre d'intérêt (INV-18, ADR 0014) ; `ChunkAck` borné au nombre de chunks en vol et limité en débit ; files par client bornées (on lâche ou on déconnecte en cas de débordement).
+- Pré-jeu (ADR 0012) : l'entité joueur n'est créée qu'après `Ready` ; avant, tout message hors pré-jeu est rejeté et compté.
+- Aucun serveur joignable hors de la machine ou du réseau local avant la barrière X1 (INV-20).
 - Le tick (30 Hz proposé, ADR 0002) ne bloque jamais :
   - la DB, la compression de chunks et la génération de monde passent par `AsyncComputeTaskPool` ou des tâches tokio, avec des channels drainés une fois par tick ;
   - on sérialise chaque chunk une fois par révision, puis on réutilise le résultat pour tous les clients.

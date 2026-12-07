@@ -14,11 +14,12 @@ Un MMORPG voxel au style cartoon. Le monde est une grille de blocs découpée en
    │  client  │ ───────────────────────────────────────────────────▶ │   serveur    │
    │ (Bevy)   │                                                      │ (Bevy        │
    │          │ ◀─────────────────────────────────────────────────── │  headless)   │
-   └──────────┘  état répliqué (deltas, AOI), éditions de blocs,     └──────┬───────┘
-     prédit le joueur local,  chunks compressés (channel dédié)             │ channels
+   └──────────┘  état répliqué (deltas, AOI), chunks poussés et      └──────┬───────┘
+     prédit le joueur local,  éditions (channel `World`, ADR 0014)          │ tâches
      interpole les autres                                                    ▼
-                                                                    tâches tokio : DB,
-                                                                    compression, worldgen
+                                                              AsyncComputeTaskPool :
+                                                              worldgen, compression ;
+                                                              tokio : DB
 ```
 
 Le cycle d'un tick serveur (30 Hz proposé, ADR 0002) :
@@ -43,13 +44,14 @@ game_voxel ◀── game_protocol ◀── game_sim ◀── game_net ◀─�
      └──────── game_persistence ◀───────────────────────────────┘ (serveur seulement)
 
 game_voxel ◀── game_content ◀── game_sim, game_server, game_client      (ADR 0010)
+game_voxel, game_content ◀── game_worldgen ◀── game_server (seulement)  (ADR 0015)
 ```
 
 ### `crates/game_voxel`
 Données voxel pures, sans Bevy.
 - Coordonnées : `BlockPos`, `ChunkPos`, `LocalPos`. Blocs : `BlockId`.
 - Registre de blocs (ADR 0009) : `BlockRegistry` (tables plates indexées par `BlockId`), `BlockDef`, `BlockFlags`, `AIR_NAME` (`core:air` = `BlockId::AIR`).
-- Stockage : `ChunkStorage` (Uniform / Paletted / Direct) et `ChunkRevision`.
+- Stockage : `ChunkStorage` (Uniform / Paletted / Direct) et `ChunkRevision` *(prévu, ADR 0005 et 0014)*.
 - Meshing : `mesh_chunk` *(prévu)* prend un `PaddedChunk` 34³ et produit des quads par direction, avec l'AO.
 - Format : ADR 0005.
 
@@ -59,22 +61,30 @@ Format sur le fil, sans Bevy ni I/O.
 - Positions sur le fil : les `i32` en 1/4096 de bloc de la simulation, transmis tels quels (ADR 0007). Identifiants réseau : `NetEntityId`, `PlayerId`, `ItemId` *(prévus)*.
 - Historique : `PROTOCOL_CHANGELOG.md`.
 
-### `crates/game_content` *(prévu, ADR 0010)*
+### `crates/game_content` (ADR 0010)
 Logique pure du contenu, sans Bevy ni I/O ; dépend de `game_voxel` seulement.
 - Parsing RON des manifestes `pack.ron` et des définitions, validation qui collecte toutes les erreurs (ADR 0009, 0011).
 - Ordre de chargement des packs, attribution des ids `assign_ids` *(prévu)*, construction des `BlockDef` (substituts inconnus compris), `content_hash` *(prévu, ADR 0012)*.
 - Les binaires lisent les fichiers et lui passent des `&str`.
 
+### `crates/game_worldgen` *(prévu, ADR 0015)*
+Génération du monde, pure et seedée, sans Bevy ni I/O ; dépend de `game_voxel` et de `game_content`. Seul `game_server` l'utilise : le client ne régénère jamais rien.
+- `generate_chunk(&WorldGen, ChunkPos) -> ChunkStorage` *(prévus)* : même seed + même contenu = mêmes octets, quel que soit l'ordre de génération.
+- Climat 2D par colonne → splines → densité 3D en bande de surface (treillis 4×8×4), `ColumnData` *(prévu)* partagée par `Arc`, sortie anticipée `Uniform`, features tirées par cellules hashées (splitmix64, sels par nom).
+- Bruit : `fastnoise-lite` derrière une façade interne. Réglages et biomes dans `worldgen.ron` du pack `core`.
+- Goldens des hashes de chunks (insta) sous Linux et Windows.
+
 ### `crates/game_sim`
 Simulation déterministe partagée.
 - Point d'entrée : `SimPlugin` *(prévu)*, qui ajoute les systèmes en `FixedUpdate`, groupés dans les ensembles `SimSet` *(prévu)*.
-- Ressources : `Tick`, `SimRng` *(prévus)*.
+- Ressources : `Tick` (avec le réseau, recopié depuis `LocalTimeline` de lightyear par `game_net`, ADR 0002), `SimRng` *(prévu)*.
 - Contrôleur du joueur (ADR 0008) : fonctions pures `move_aabb` (balayage AABB par axe, `collision.rs`) et `step_player` (`player.rs`, constantes par tick), table de sinus entière (`trig.rs`) ; composants `SimPos`, `PrevSimPos`, `SimVel`, `MoveState`, `PlayerInput` et systèmes en `SimSet::Movement` (`movement.rs`).
 - Cœur du code commun client/serveur. Ne connaît ni le réseau ni le rendu.
 
 ### `crates/game_net`
 Colle avec la bibliothèque réseau.
-- `ProtocolPlugin` *(prévu)* enregistre les channels, les messages, les composants répliqués / prédits / interpolés et le type d'input.
+- `ProtocolPlugin` *(prévu)* enregistre les channels (carte de l'ADR 0003, amendement du 2026-12-07 : inputs, pré-jeu, `World`, intentions client), un enum de messages par couple (channel, sens) dans un ordre fixe, les composants répliqués / prédits / interpolés et le type d'input `MoveInput`.
+- Recopie `LocalTimeline` → `game_sim::Tick` en `FixedFirst` et `ActionState<MoveInput>` → `PlayerInput` en `FixedPreUpdate` (ADR 0002).
 - C'est le seul crate qui importe lightyear (ou replicon, ADR 0003).
 
 ### `crates/game_persistence`
@@ -85,13 +95,15 @@ Base de données (ADR 0006).
 
 ### `crates/game_server`
 Binaire headless.
-- `ServerPlugin` *(prévu)* : validation des intentions, `RateLimiter` *(prévu)*, AOI (grille de régions), file de streaming de chunks priorisée par distance, cache des chunks sérialisés par `(ChunkPos, ChunkRevision)`, pont vers les tâches tokio.
+- `ServerPlugin` *(prévu)* : validation des intentions, `RateLimiter` *(prévu)*, état de `Session` par lien (pré-jeu, ADR 0012), joueur créé après `Ready`.
+- Streaming (ADR 0014) : cylindre d'intérêt avec hystérésis par client, état `queued` / `in_flight` / `sent`, fenêtre en vol réglée par `ChunkAck`, cache des chunks compressés par `(ChunkPos, ChunkRevision)` ; génération (`game_worldgen`) et compression dans `AsyncComputeTaskPool`, DB via tokio.
+- Éditions : `EditRequest { seq }` validée, `EditAck`, `BlockChanged` diffusé aux clients qui ont le chunk.
 - Contenu : découverte des packs de `content/`, table d'ids du monde, `BlockRegistry`, instantané du registre envoyé aux clients (ADR 0009, 0012).
 - Module `mods` *(prévu, ADR 0013)* : scripts Wasm des packs sur wasmtime, côté serveur seulement ; leurs commandes sont validées comme des intentions.
 
 ### `crates/game_client`
 Binaire Bevy.
-- `ClientPlugin` *(prévu)* : input, prédiction et interpolation (via `game_net`), meshing async des chunks, `ToonMaterial` *(prévu)* (`ExtendedMaterial<StandardMaterial, ToonExt>`), contours, UI.
+- `ClientPlugin` *(prévu)* : input, prédiction et interpolation (via `game_net`), meshing async des chunks (seulement quand les 26 voisins sont là, résultats périmés jetés, ADR 0014), `ToonMaterial` *(prévu)* (`ExtendedMaterial<StandardMaterial, ToonExt>`), contours, UI.
 
 ### `crates/xtask`
 Automatisation : `ci`, `check`, `deps-check`, `sync-skills`, `protocol-check`.
@@ -114,6 +126,8 @@ Liste complète et moyens de vérification : `docs/INVARIANTS.md`. Les plus stru
 - Le client n'écrit **jamais** l'état autoritaire. Le serveur ne fait **jamais** confiance à une valeur fournie par le client sans validation.
 - Aucun `bevy::Entity` ne sort du processus (réseau ou disque).
 - Aucun appel bloquant dans un système exécuté pendant le tick.
+- Le client ne nomme **jamais** un chunk : le serveur choisit ce qu'il envoie (INV-18). Aucune décompression sans plafond (INV-19).
+- `game_worldgen` ne dépend **pas** de Bevy, et `game_client` ne dépend **pas** de `game_worldgen`.
 
 ## Préoccupations transverses
 

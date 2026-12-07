@@ -1,0 +1,115 @@
+---
+status: Proposé
+date: 2026-12-07
+decision-makers: <toi>
+consulted: agent Claude (rapport `reports/Serveur réseau et génération procédurale.md`, notes `research_notes/Serveur réseau et génération procédurale/chunk_streaming.md` et `lightyear.md`)
+---
+
+# ADR-0014 : Chunks poussés par le serveur sur un channel `World` fiable ordonné, éditions acquittées par `seq` et vérifiées par révision
+
+> Direction approuvée par l'utilisateur le 2026-12-07 : il a demandé le serveur, le réseau et la génération procédurale, et fait confiance à la recherche. Statut laissé à « Proposé » : à passer en « Accepté » après relecture.
+
+## Contexte et problème
+
+La boucle réseau (étapes N4 à N6 du plan, puis S1 à S5) oblige le serveur à envoyer le monde au client et à diffuser les éditions de blocs. Les ADR 0003 et 0005 n'en donnaient qu'une esquisse (« channel fiable séparé pour les chunks », « petits messages fiables qui portent la révision »). Il reste à décider qui choisit les chunks envoyés, dans quel ordre et à quel débit, comment une édition se place par rapport au chunk qu'elle touche, comment le client confirme ou annule ses éditions prédites, et comment le client maille sans bloquer. C'est un nouveau channel avec une sémantique nouvelle : un ADR est obligatoire (INV-06).
+
+Les chunks ne sont **pas** des entités répliquées : passer par la réplication de bevy_replicon enverrait un composant de dizaines de Kio par chunk et contournerait le cache d'octets compressés de l'ADR 0005. Ils passent par nos messages (`game_protocol`) et par **notre** AOI ; lightyear ne fournit que la fiabilité, la fragmentation et la priorité.
+
+## Facteurs de décision
+
+- Autorité (INV-01, INV-02) : un client ne doit jamais pouvoir faire travailler le serveur sur un chunk de son choix.
+- Travail et mémoire bornés côté serveur, tick jamais bloqué (INV-09).
+- Ordre correct entre un chunk et les éditions qui le touchent, sans tampon compliqué côté client.
+- Bande passante : la majorité des chunks d'un monde de 32 couches sont uniformes (air ou pierre).
+- Simplicité pour un développeur solo : une seule file à raisonner, des règles testables par des fonctions pures.
+
+## Options envisagées
+
+1. **Poussée par le serveur, un seul channel `World` fiable ordonné** (données de chunk, déchargements, changements de bloc, accusés d'édition), fenêtre de chunks en vol réglée par un `ChunkAck` cumulatif.
+2. Poussée par le serveur, deux channels (données de chunk d'un côté, éditions de l'autre, comme l'esquisse de l'ADR 0003), le client mettant en tampon les éditions arrivées avant leur chunk, selon la révision.
+3. Tirage par le client (modèle Veloren : `TerrainChunkRequest`), le serveur vérifiant la distance puis jetant les demandes hors portée.
+4. Chunks comme entités répliquées par lightyear/replicon.
+
+## Décision
+
+Option retenue : **1**.
+
+**Qui choisit : le serveur, toujours.**
+- Il n'existe **pas** de message `RequestChunk`. Les seules entrées client du streaming sont la position du joueur, déjà validée par la simulation, et `ChunkAck { count: u16 }`.
+- Comme le channel est ordonné, un compteur cumulatif suffit : « j'ai reçu `count` chunks de plus ». Le serveur borne `count` au nombre de chunks réellement en vol, compte l'excédent (comme `m_excess_gotblocks` de Luanti) et limite le débit des accusés. L'accusé ne sert qu'au **contrôle de flux** : la retransmission relève de lightyear.
+
+**Zone d'intérêt : un cylindre avec hystérésis.**
+- Ensemble voulu : cylindre de rayon horizontal `R` et de demi-hauteur `H < R` (en chunks) autour du chunk du joueur, coupé aux bornes du monde (Y ∈ [−512, 512), soit 32 couches). Valeurs de départ proposées : `R = 8`, `H = 4`, environ 1 810 chunks contre 4 913 pour le cube équivalent (calcul de l'agent, non sourcé). À régler par la mesure.
+- On charge dans le cylindre `(R, H)` et on décharge hors du cylindre `(R + 2, H + 2)`, pour qu'un joueur qui longe une bordure ne provoque pas d'allers-retours.
+- L'ensemble voulu n'est recalculé **que lorsque le joueur change de chunk**.
+- Ordre d'envoi : du plus proche au plus lointain par distance au carré ; les égalités se départagent par l'ordre de `ChunkPos`. L'ordre est donc déterministe et testable.
+- Déchargement : message `ChunkUnload { pos }` explicite et idempotent (décharger un chunk absent n'est pas une erreur).
+- État par client côté serveur : `queued` / `in_flight` / `sent`.
+
+**Fenêtre en vol.** Le serveur n'envoie un nouveau chunk que si la fenêtre n'est pas pleine. Départ : fenêtre fixe à la Luanti (par exemple 32 chunks ou 256 Kio en vol, valeurs à mesurer). Le pilotage adaptatif à la Minecraft (débit demandé par le client) viendra seulement si les mesures le demandent.
+
+**Chunks uniformes envoyés presque gratuitement.** Chez nous, un chunk absent signifie « inconnu » et le contrôleur y gèle le joueur (ADR 0008) : on doit donc envoyer aussi les chunks d'air. `ChunkStorage::Uniform(id)` part comme `ChunkPayload::Uniform(BlockId)` (position, révision, deux octets), **sans compression**. Les autres partent en `ChunkPayload::Encoded(..)`, borné (taille et codec : ADR 0005, amendement du 2026-12-07).
+
+**Un seul channel `World`, serveur → client, `OrderedReliable`, priorité basse.** Il transporte `ChunkData { pos, revision, payload }`, `ChunkUnload { pos }`, `BlockChanged { pos, block, revision }` et `EditAck { seq, result }`, dans un enum dédié à ce couple (channel, sens). Le client ne voit donc jamais une édition avant son chunk. On accepte le blocage en tête de file : un accusé d'édition peut attendre derrière les chunks en vol ; la fenêtre borne ce délai et la priorité basse du channel laisse passer les mouvements devant. On ne séparera les channels que si une mesure montre une latence d'édition gênante (un nouvel ADR, alors).
+
+**Éditions : `seq` par joueur, révision par chunk.**
+- Le client envoie `EditRequest { seq: u32, edit }` sur le channel d'intentions client (fiable ordonné, ADR 0003). `seq` est local au client et croissant.
+- Le serveur valide (seau à jetons, `is_in_world`, chunk chargé, portée mesurée depuis l'œil **serveur** + 1 bloc, `try_edit` avec tous les joueurs, `BlockId` vérifié par le registre), applique, puis répond `EditAck { seq, result }`. En cas de refus, l'accusé porte le **bloc réel**, que le client remet en place.
+- Chaque chunk porte une `ChunkRevision(u32)` (prévue par l'ADR 0005, **absente du code au 2026-12-07**), incrémentée à chaque modification. Chaque `BlockChanged` porte la nouvelle révision.
+- Le serveur n'envoie un `BlockChanged` qu'aux clients dont l'ensemble `sent` contient le chunk. Un chunk encore en file sera lu à sa dernière révision au moment de son envoi.
+- Côté client, une révision reçue doit valoir `locale + 1`. Grâce au channel unique, un trou est un bug : il est journalisé et entraîne une déconnexion (le client se reconnecte et recharge proprement).
+- La prédiction des éditions par le client (éditions en attente jusqu'à l'`EditAck`) vit **hors de `FixedMain`**, car le rollback de lightyear rejoue tout `FixedMain` (ADR 0002, amendement du 2026-12-07).
+
+**Serveur : rien de lourd dans le tick.** Génération, encodage et compression tournent dans `AsyncComputeTaskPool` ; les `Task` sont relevées sans attente par `bevy::tasks::futures::check_ready`. Des plafonds par joueur et un plafond global de tâches empêchent un joueur rapide d'affamer les autres. Les octets compressés sont mis en cache par `(ChunkPos, ChunkRevision)` et partagés par `Arc<[u8]>` entre tous les destinataires. tokio reste réservé aux I/O de `game_persistence`. Tant que la persistance n'existe pas : un chunk de révision 0 se décharge après un délai de grâce (Luanti : 29 s), puisqu'on peut le régénérer ; un chunk modifié reste en mémoire.
+
+**Client : maillage hors du thread principal.**
+- Le thread principal copie l'échantillon 34³ (`PaddedChunk::sample`) puis lance une tâche de maillage qui renvoie des tableaux de sommets bruts ; le `Mesh` Bevy est construit sur le thread principal, sous un budget de N téléversements par frame.
+- Une tâche ne se lance que lorsque **les 26 voisins sont présents ou hors du monde** (sinon AO et faces de bordure fausses). La couronne extérieure de l'AOI sert donc de données sans jamais être maillée.
+- Chaque tâche porte la révision de son chunk ; un résultat périmé, ou destiné à un chunk déchargé, est jeté.
+- Le remaillage déclenché par une édition reste synchrone, sur au plus 8 chunks (`ChunkPos::chunks_to_remesh`), pour que le chunk et ses voisins changent dans la même frame.
+
+> Résumé : dans le contexte d'un serveur autoritaire qui diffuse un monde voxel éditable, face au risque qu'un client fasse travailler le serveur ou voie une édition avant son chunk, nous choisissons de pousser les chunks dans un cylindre d'intérêt avec hystérésis, sur un seul channel fiable ordonné réglé par une fenêtre et un accusé cumulatif, avec des éditions acquittées par `seq` et vérifiées par révision, pour obtenir un streaming borné, déterministe et sans tampon de réordonnancement, en acceptant un blocage en tête de file entre chunks et éditions.
+
+### Conséquences
+
+- Positif : aucun message client ne nomme un chunk ; le travail serveur dépend de la position validée, pas des demandes du client.
+- Positif : le client n'a jamais à réordonner chunks et éditions ; la révision ne sert qu'à vérifier et à indexer le cache.
+- Positif : les chunks uniformes, majoritaires, coûtent quelques octets.
+- Négatif : blocage en tête de file sur le channel `World` (latence d'édition sous fort streaming), à mesurer.
+- Négatif : état par client (`queued` / `in_flight` / `sent`) à maintenir côté serveur, et règles de fenêtre à tester.
+- Code et agents :
+  - nouveaux messages dans `game_protocol` (`WorldToClient`, `ChunkPayload`, `ChunkAck`, `EditRequest`, `EditAck`, `BlockChanged`), chacun avec `PROTOCOL_VERSION` + 1, entrée au changelog, golden, proptest et cible de fuzz (INV-06) ;
+  - `ChunkRevision` à ajouter dans `game_voxel` ;
+  - nouvel invariant INV-18 (le client ne nomme jamais un chunk) dans `docs/INVARIANTS.md` ;
+  - `crates/game_server/AGENTS.md` et `crates/game_net/AGENTS.md` mis à jour ;
+  - termes ajoutés à `docs/GLOSSARY.md` (cylindre d'intérêt, hystérésis, fenêtre en vol, `ChunkAck`, `seq` d'édition, `EditAck`).
+
+### Confirmation
+
+- Fonctions pures testées par proptest (étape S1) : aucun chunk hors du monde ; pas d'allers-retours en longeant une bordure ; ordre déterministe.
+- Étape S2 : la fenêtre n'est jamais dépassée ; un accusé excédentaire est ignoré et compté ; le flot d'accusés est limité.
+- Étape N6 : un test de rejet par règle de validation d'édition ; édition acceptée vue par un second client ; refus ⇒ bloc restauré ; revue par le sous-agent `reviewer`.
+- Étape S3 : App headless où le tick ne bloque pas pendant la génération ; cache invalidé par une édition ; plafonds respectés.
+- Étape S5 : test pur de la règle « voisins prêts » ; contrôle visuel sans trou ni AO faux en bordure.
+- À remettre en cause si la latence d'un `EditAck` sous streaming dépasse un seuil gênant (à fixer, par exemple 200 ms en p95 sur réseau local), ce qui justifierait un channel séparé pour les éditions.
+
+## Avantages et inconvénients des options
+
+### 2. Deux channels
+- Pour : une édition ne patiente jamais derrière les chunks.
+- Contre : une édition peut arriver avant son chunk ; le client doit mettre en tampon par révision, plus de code et plus de cas à tester, pour un gain non mesuré.
+
+### 3. Tirage par le client
+- Pour : le client règle lui-même son débit.
+- Contre : le client nomme les chunks ; chaque demande doit être validée et limitée, et un client modifié peut viser le terrain lointain (Luanti ignore même le FOV de zoom déclaré par le client pour cette raison).
+
+### 4. Chunks comme entités répliquées
+- Pour : aucun protocole à écrire.
+- Contre : composants de dizaines de Kio, pas de cache d'octets compressés partagé, pas de contrôle de l'ordre ni de la fenêtre.
+
+## Points à confirmer et références
+
+- Valeurs de `R`, `H`, de la fenêtre et du budget de téléversement : à mesurer (bots, `LinkConditionerConfig`).
+- **Non vérifié** : lâcher (*drop*) une `Task` de bevy_tasks l'annule (sémantique générale d'async-task, non relue).
+- Persister tous les chunks générés ou régénérer les chunks intacts : futur ADR de persistance (le crate `game_worldgen`, ADR 0015, rend la régénération possible).
+- Sources (consultées le 2026-12-07) : minecraft.wiki *Java Edition protocol/Packets* (Chunk Batch Received, Acknowledge Block Change, Unload Chunk, Set Center Chunk) ; Luanti `src/server/clientiface.cpp` et `builtin/settingtypes.txt` (50 blocs en vol par client, `m_excess_gotblocks`, 29 s) ; Veloren `server/src/sys/msg/terrain.rs`, `chunk_serialize.rs`, `chunk_send.rs` ; docs.rs `bevy_tasks::futures::check_ready` (0.20.1).

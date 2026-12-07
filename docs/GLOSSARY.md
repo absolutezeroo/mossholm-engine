@@ -17,6 +17,7 @@ Quand un nouveau terme apparaît dans le code ou un ADR, ajoute-le ici.
 | **Fonction transcendante** | `sin`, `cos`, `atan2`, `powf`, `exp`… Leur résultat flottant dépend de la libm de la plateforme : interdites dans `game_sim` (INV-05), remplacées par une table de sinus entière. | `Math.Sin` qui ne donnerait pas le même dernier bit sur x64 et ARM. |
 | **Front** (*edge*) | Passage d'un bouton de relâché à appuyé entre deux ticks. La simulation le calcule en comparant l'input du tick au `prev_buttons` de l'état, si bien qu'un input perdu ou dupliqué ne crée pas de saut fantôme. | — |
 | **Coyote time** / **tampon de saut** | Aides de ressenti : sauter quelques ticks après avoir quitté le bord, ou appuyer un peu avant d'atterrir. Ce sont des compteurs en ticks dans l'état simulé, jamais des minuteries. | — |
+| **`LocalTimeline`** | Ressource de lightyear qui porte **le** tick quand le réseau est branché. Elle avance en `FixedFirst`, y compris pendant un rollback, et peut sauter de plusieurs ticks lors d'une resynchronisation d'horloge. `game_net` en recopie la valeur dans `game_sim::Tick` (ADR 0002). Ses réglages en ticks sont pensés pour 60 Hz : à 30 Hz, ils durent deux fois plus longtemps. | — |
 
 ## Autorité, réseau et netcode
 
@@ -38,8 +39,16 @@ Quand un nouveau terme apparaît dans le code ou un ADR, ajoute-le ici.
 | **Delta** / réplication par changements | N'envoyer que ce qui a changé depuis le dernier état acquitté par le client. | — |
 | **Quantification** | Réduire la précision avant l'envoi (position en virgule fixe 1/4096 de bloc, angle sur 16 bits, ADR 0007) pour gagner de la bande passante. Le serveur simule sur les valeurs quantifiées pour rester cohérent avec le client. | — |
 | **Priority accumulator** | Chaque entité accumule de la priorité à chaque tick. On envoie celles qui ont le plus de priorité tant que le budget d'octets le permet, puis on remet leur compteur à zéro. Aucune entité n'est oubliée longtemps. | — |
-| **Channel** | Voie logique d'une connexion, avec sa fiabilité : *non fiable* (inputs, état), *fiable ordonné* (chat, inventaire, éditions de blocs), *fiable séparé* (chunks). | Plusieurs files de messages avec des garanties différentes. |
-| **Handshake** | Échange initial : jeton de connexion, puis `PROTOCOL_VERSION`, puis le hash de contenu (ADR 0012). Une version différente entraîne un rejet propre. | — |
+| **Channel** | Voie logique d'une connexion, avec sa fiabilité et sa priorité. Carte actuelle (ADR 0003) : inputs, pré-jeu, `World`, intentions client, plus la réplication d'entités. Un enum de messages par couple (channel, sens). | Plusieurs files de messages avec des garanties différentes. |
+| **Handshake** | Échange initial : jeton de connexion, puis `PROTOCOL_VERSION` (porté par le `protocol_id` de netcode), puis le hash de contenu (ADR 0012). Une version différente entraîne un rejet avant la connexion. | — |
+| **Pré-jeu** / **`Session`** | Phase entre la connexion et l'entrée en jeu, gérée par notre propre composant `Session` (lightyear n'en a pas) : annonce du hash de contenu, instantané du registre si besoin, puis `Ready`. Le serveur ne crée l'entité joueur et n'envoie de chunks qu'après `Ready` (ADR 0012). | Un état « en cours d'authentification » avant d'ouvrir la session applicative. |
+| **Barrière X1** | Règle de déploiement : aucun serveur joignable hors de la machine ou du réseau local tant que lightyear n'inclut pas ses correctifs de sécurité (#1808, #1812, #1818). Étape X1 du plan (INV-20, ADR 0003). | Un *go/no-go* de mise en production. |
+| **Channel `World`** | Channel serveur → client, fiable ordonné, de priorité basse, qui porte données de chunk, déchargements, changements de bloc et accusés d'édition. Une seule file : le client ne voit jamais une édition avant son chunk (ADR 0014). | — |
+| **Streaming poussé** | Le serveur choisit seul les chunks qu'il envoie, du plus proche au plus lointain ; le client ne demande jamais un chunk (INV-18). L'inverse, *tiré*, laisse le client demander (Veloren). | Un flux serveur (*server push*) plutôt que des requêtes du client. |
+| **Fenêtre en vol** | Nombre maximal de chunks envoyés mais pas encore accusés par un client. Le serveur n'envoie plus rien quand elle est pleine : c'est le contrôle de flux du streaming. | Le `MaxDegreeOfParallelism` d'un pipeline, ou une fenêtre TCP. |
+| **`ChunkAck`** | Accusé cumulatif du client (« j'ai reçu `count` chunks de plus »). Sert seulement au contrôle de flux (la retransmission relève de lightyear). Borné au nombre de chunks en vol ; l'excédent est compté. | — |
+| **`seq` d'édition** / **`EditAck`** | Numéro croissant, local au client, porté par chaque `EditRequest`. Le serveur le renvoie dans `EditAck` (accepté, ou refusé avec le bloc réel) ; le client abandonne alors sa prédiction. | Un identifiant de corrélation requête/réponse. |
+| **`BlockChanged`** | Message diffusé aux clients qui ont reçu le chunk : position, nouveau bloc, nouvelle révision du chunk. | — |
 | **`PROTOCOL_VERSION`** | Entier incrémenté à chaque changement du format sur le fil. | Version de contrat d'API. |
 | **Connect token** | Jeton court, signé, délivré par le service de login après authentification. Le serveur de jeu n'accepte que les connexions qui présentent un jeton valide (modèle netcode.io). | Un JWT à courte durée. |
 | **Réplication** | Mécanisme (lightyear / replicon) qui synchronise des composants ECS du serveur vers les clients. | — |
@@ -56,7 +65,7 @@ Quand un nouveau terme apparaît dans le code ou un ADR, ajoute-le ici.
 | **Bit-packing** | Stocker chaque index de palette sur juste assez de bits (1, 2, 4, 8…) selon la taille de la palette. | `BitArray`. |
 | **Compaction** | Reconstruction de la palette d'un chunk sans les entrées devenues inutiles, à la largeur minimale. Forme canonique : mêmes blocs, mêmes octets. | Un `TrimExcess()` déterministe. |
 | **Chunk uniforme** | Chunk rempli d'un seul bloc (air, pierre) : stocké comme une seule valeur. | — |
-| **Révision de chunk** | Compteur (`ChunkRevision`) incrémenté à chaque modification. Il sert à invalider caches et maillages, et à détecter un client désynchronisé. | ETag. |
+| **Révision de chunk** | Compteur (`ChunkRevision`, prévu) incrémenté à chaque modification et porté par chaque `BlockChanged`. Il sert à invalider caches et maillages, et à détecter un client désynchronisé : le client attend toujours `révision locale + 1` (ADR 0014). | ETag. |
 | **Meshing** | Transformation des voxels d'un chunk en triangles affichables. | — |
 | **Face culling** | Ne générer que les faces visibles (voisin transparent ou vide). | — |
 | **Greedy meshing** | Fusionner les faces adjacentes identiques en grands quads. *Binary greedy meshing* : variante très rapide à base de masques de bits. | — |
@@ -64,10 +73,19 @@ Quand un nouveau terme apparaît dans le code ou un ADR, ajoute-le ici.
 | **Remesh** | Recalculer le maillage d'un chunk après une modification. Une édition en bordure oblige à remailler aussi les voisins (jusqu'à 7 en coin). | — |
 | **Chunk rembourré** (*padded*) | Copie du chunk avec une bordure d'un bloc prise chez les voisins (34³), nécessaire pour l'AO et le culling aux bords. | — |
 | **LOD** | *Level of detail* : version simplifiée des chunks lointains. | — |
-| **AOI** (*Area of Interest*) | Zone autour d'un joueur dans laquelle il reçoit les entités et les chunks. Elle est calculée sur une grille de régions. | Filtre d'abonnement (*pub/sub*). |
+| **AOI** (*Area of Interest*) | Zone autour d'un joueur dans laquelle il reçoit les entités et les chunks. Pour les chunks : un cylindre d'intérêt (ADR 0014). Pour les entités : visibilité par distance. | Filtre d'abonnement (*pub/sub*). |
+| **Cylindre d'intérêt** | Forme de l'AOI des chunks : rayon horizontal `R`, demi-hauteur `H < R` (en chunks), coupé aux bornes du monde. Recalculé seulement quand le joueur change de chunk. | — |
+| **Hystérésis** | Écart entre le seuil de chargement et celui de déchargement (charger à `R`, décharger au-delà de `R + 2`), pour qu'un joueur qui longe une bordure ne provoque pas d'allers-retours. | Le *debounce* d'un événement. |
 | **Région** | Cellule grossière de la grille spatiale (par exemple 512 blocs) qui sert à suivre quelles entités sont près de qui. | — |
 | **Distance de vue / de simulation** | Ce qui est envoyé au client / ce qui est simulé par le serveur. Ce sont deux réglages distincts. | — |
-| **Worldgen** | Génération procédurale du terrain à partir d'une seed (bruit, biomes, grottes, structures). Elle est faite côté serveur, hors du tick. | — |
+| **Worldgen** | Génération procédurale du terrain à partir d'une seed (bruit, biomes, grottes, structures). Elle est faite côté serveur seulement, hors du tick, par le crate pur `game_worldgen` (ADR 0015). Contrat : même seed + même contenu = mêmes octets. | — |
+| **Climat** | Valeurs de bruit 2D par colonne (continentalness, érosion, température, humidité) qui pilotent la forme du terrain et le choix du biome. | — |
+| **Biome** | Type de région choisi par le point climatique le plus proche (diagramme de Voronoi). Il ne choisit que les couches de surface ; la forme du terrain reste continue aux frontières. | — |
+| **Spline** | Courbe définie par des points de contrôle (ici en Hermite cubique) qui transforme une valeur de climat en hauteur cible ou en facteur d'écrasement. Ses points sont des données du pack. | Une courbe d'animation à clés. |
+| **Densité** | Champ 3D : un voxel est solide si la densité y est positive. Permet surplombs et falaises. Évaluée sur un treillis grossier (4×8×4) puis interpolée. | — |
+| **Sortie anticipée** | Le générateur renvoie directement un chunk uniforme (air au-dessus de la surface maximale de la colonne, pierre sous la minimale) sans évaluer de bruit 3D. | Un *early return*. |
+| **Feature tirée** | Objet de décor (arbre, rocher) placé sans dépendre de l'ordre de génération : chaque chunk recalcule les candidats des cellules voisines (hash de la seed, du nom de la feature et de la cellule) et n'écrit que ses propres voxels. | Une fonction pure appelée par chaque consommateur, plutôt qu'un événement poussé. |
+| **Golden de chunk** | Hash des octets de chunks générés à des positions fixes, figé en snapshot insta et vérifié en CI : il détecte toute dérive du générateur (code, flottants, plateforme). | Un test d'approbation. |
 | **Zone / instance / shard / layer** | Découpages du monde ou des joueurs entre processus ou copies : zone fixe par processus, instance (donjon privé), shard/layer (copie d'une zone surchargée). | Partitionnement de silos. |
 | **AABB** | *Axis-aligned bounding box* : boîte alignée sur les axes, décrite par un min et un max. Le joueur est une AABB de 0,6 × 1,8 × 0,6 bloc. Max exclusif : la dernière cellule couverte par un max `m` est `(m - 1) >> 12`. | `Rectangle` en 3D. |
 | **Contrôleur cinématique** / **balayage par axe** | Mouvement calculé à la main, sans moteur physique (ADR 0008) : le déplacement de l'AABB est réduit contre les blocs solides un axe à la fois (Y, puis l'horizontal dominant, puis l'autre). Seule la composante bloquée s'annule, d'où le glissement le long des murs. Dans un chunk non chargé, l'entité est **gelée**. | — |
