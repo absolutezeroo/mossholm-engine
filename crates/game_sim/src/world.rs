@@ -36,6 +36,11 @@ impl VoxelWorld {
     pub fn remove_chunk(&mut self, pos: ChunkPos) -> Option<ChunkStorage> {
         self.chunks.remove(&pos)
     }
+
+    /// Positions of the loaded chunks, in `ChunkPos` order.
+    pub fn chunk_positions(&self) -> impl Iterator<Item = ChunkPos> + '_ {
+        self.chunks.keys().copied()
+    }
 }
 
 #[cfg(test)]

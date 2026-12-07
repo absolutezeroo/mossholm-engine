@@ -6,7 +6,9 @@ use bevy::prelude::*;
 use game_voxel::{BlockPos, RayHit, raycast};
 
 use crate::camera::{CameraTarget, EYE_HEIGHT, OrbitCamera};
-use crate::demo_world::DemoWorld;
+use game_sim::VoxelWorld;
+
+use crate::chunks;
 
 /// Max distance from the eye to the closest point of a targeted block, in blocks.
 pub const REACH: f32 = 5.0;
@@ -28,7 +30,7 @@ pub fn plugin(app: &mut App) {
 }
 
 fn update_target(
-    world: Res<'_, DemoWorld>,
+    world: Res<'_, VoxelWorld>,
     cameras: Query<'_, '_, &Transform, With<OrbitCamera>>,
     targets: Query<'_, '_, &Transform, With<CameraTarget>>,
     mut targeted: ResMut<'_, TargetedBlock>,
@@ -40,7 +42,7 @@ fn update_target(
         camera.translation,
         *camera.forward(),
         target.translation + Vec3::Y * EYE_HEIGHT,
-        |p| world.is_solid(p),
+        |p| chunks::is_solid(&world, p),
     );
 }
 

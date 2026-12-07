@@ -14,7 +14,9 @@ use bevy::{
 };
 use game_voxel::{BlockPos, raycast};
 
-use crate::demo_world::DemoWorld;
+use game_sim::VoxelWorld;
+
+use crate::chunks;
 
 /// Eye (and camera pivot) height above the target's feet, in blocks.
 pub const EYE_HEIGHT: f32 = 1.62;
@@ -64,7 +66,6 @@ impl Default for OrbitCamera {
 
 impl OrbitCamera {
     /// Camera yaw in the `game_protocol::MoveInput::yaw` convention.
-    #[expect(dead_code, reason = "read by MoveInput sampling in the next step")]
     pub fn move_yaw(&self) -> u16 {
         yaw_to_u16(self.yaw)
     }
@@ -91,7 +92,7 @@ pub fn plugin(app: &mut App) {
 }
 
 /// Left click grabs and hides the cursor, Escape (or losing focus) releases it.
-fn grab_cursor(
+pub(crate) fn grab_cursor(
     mut windows: Query<'_, '_, (&Window, &mut CursorOptions), With<PrimaryWindow>>,
     mouse: Res<'_, ButtonInput<MouseButton>>,
     keys: Res<'_, ButtonInput<KeyCode>>,
@@ -109,7 +110,7 @@ fn grab_cursor(
     }
 }
 
-fn mouse_look(
+pub(crate) fn mouse_look(
     windows: Query<'_, '_, &CursorOptions, With<PrimaryWindow>>,
     motion: Res<'_, AccumulatedMouseMotion>,
     scroll: Res<'_, AccumulatedMouseScroll>,
@@ -134,7 +135,7 @@ fn mouse_look(
 
 pub fn follow_target(
     time: Res<'_, Time>,
-    world: Res<'_, DemoWorld>,
+    world: Res<'_, VoxelWorld>,
     mut cameras: Query<'_, '_, (&mut OrbitCamera, &mut Transform)>,
     mut targets: Query<
         '_,
@@ -157,7 +158,7 @@ pub fn follow_target(
         rotation * Vec3::X,
         rotation * Vec3::Y,
         orbit.zoom,
-        |p| world.is_solid(p),
+        |p| chunks::is_solid(&world, p),
     );
     // Smooth towards the zoom, but never stay behind a wall: pull in instantly.
     let t = 1.0 - (-DISTANCE_LAMBDA * time.delta_secs()).exp();
