@@ -60,7 +60,7 @@ pub struct ChunkMeshes<'w, 's> {
     meshes: ResMut<'w, Assets<Mesh>>,
     material: Option<Res<'w, ChunkMaterial>>,
     entities: ResMut<'w, ChunkEntities>,
-    pub(super) queue: ResMut<'w, MeshQueue>,
+    pub(crate) queue: ResMut<'w, MeshQueue>,
 }
 
 impl ChunkMeshes<'_, '_> {
@@ -78,6 +78,19 @@ impl ChunkMeshes<'_, '_> {
             registry,
         );
         self.apply(pos, mesh, registry);
+    }
+
+    /// Chunk `pos` was unloaded: removes its mesh and drops its queued or running work.
+    /// Neighbours keep their meshes (their faces against it stay drawn).
+    // ponytail: a kept neighbour mesh can no longer be rebuilt (edits and async results need
+    // all 26 neighbours), so an edit there stays invisible; drop neighbour meshes on unload if
+    // streaming (S1, S2) makes it visible.
+    pub fn unload(&mut self, pos: ChunkPos) {
+        self.queue.chunk_unloaded(pos);
+        if let Some((entity, _)) = self.entities.0.remove(&pos) {
+            // The mesh asset goes with the last handle, dropped with the map entry.
+            self.commands.entity(entity).despawn();
+        }
     }
 
     /// Shows `mesh` as the mesh of chunk `pos`, replacing the previous one in place.

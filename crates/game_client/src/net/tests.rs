@@ -1,0 +1,408 @@
+//! The client's network systems against a test server in one process: lightyear's in-memory
+//! crossbeam transport, manual time, one `step()` = one tick on both apps, client first (the
+//! harness of `crates/game_net/tests/client_server.rs`). No rendering: meshes are assets only.
+//!
+//! The server side is game_net's plugin plus hand-sent messages, so the tests can send what a
+//! correct server never would (invalid chunks).
+
+use std::net::{Ipv4Addr, SocketAddr};
+
+use bevy::platform::time::Instant;
+use bevy::prelude::*;
+use bevy::time::TimeUpdateStrategy;
+use game_net::{NetClientPlugin, NetServerPlugin, PROTOCOL_ID, WorldChannel, replicated_player};
+use game_protocol::{ChunkPayload, EncodedChunk, WorldToClient};
+use game_sim::{
+    Blocks, LocalTickPlugin, PlayerInput, PrevSimPos, SimPlugin, SimPos, TICK_DURATION, VoxelWorld,
+    player_bundle,
+};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkRevision, SubBlockPos};
+use lightyear::crossbeam::CrossbeamIo;
+use lightyear::prelude::client::LocalTimelineSync;
+use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
+use lightyear::prelude::{
+    Authentication, Connected, Link, LinkOf, Linked, MessageSender, NetworkTarget, PeerAddr,
+    PeerId, Replicate, ReplicationSender,
+};
+
+use crate::player::camera::CameraTarget;
+use crate::player::control::LocalPlayer;
+use crate::terrain::chunks::{self, ChunkEntities};
+use crate::terrain::meshing::{self, MeshQueue};
+
+const KEY: [u8; 32] = [3; 32];
+const SERVER_ADDR: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 5000);
+const CLIENT_ID: u64 = 9;
+const MAX_STEPS: usize = 600;
+
+struct Net {
+    server: App,
+    client: App,
+    client_entity: Entity,
+    /// The client's link entity in `server`.
+    link: Entity,
+    now: Instant,
+    registry: BlockRegistry,
+}
+
+impl Net {
+    /// A started test server and the client app, connected and synchronized.
+    fn new() -> Self {
+        Self::with_client(|_| {})
+    }
+
+    /// Same, with `extra` plugins and resources in the client app (before it is finished).
+    fn with_client(extra: impl FnOnce(&mut App)) -> Self {
+        let now = Instant::now();
+        let registry = crate::content::load_core_registry().expect("core content loads");
+        let sim = || SimPlugin.build().disable::<LocalTickPlugin>();
+
+        let mut server = App::new();
+        server
+            .add_plugins((MinimalPlugins, NetServerPlugin))
+            .add_plugins(sim())
+            .insert_resource(Blocks(registry.clone()));
+        server.finish();
+        server.cleanup();
+        let server_entity = server
+            .world_mut()
+            .spawn(NetcodeServer::new(NetcodeConfig {
+                protocol_id: PROTOCOL_ID,
+                private_key: KEY,
+                // Crossbeam has no socket address to check tokens against.
+                server_addr_check: false,
+                ..default()
+            }))
+            .id();
+        server
+            .world_mut()
+            .resource_mut::<Time<Real>>()
+            .update_with_instant(now);
+        server.world_mut().trigger(Start {
+            entity: server_entity,
+        });
+        server.world_mut().flush();
+
+        // The client as `main` builds it, minus window, rendering, input and camera.
+        let mut client = App::new();
+        client
+            .add_plugins((MinimalPlugins, NetClientPlugin))
+            .add_plugins(sim())
+            .insert_resource(Blocks(registry.clone()))
+            .init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<StandardMaterial>>()
+            .add_plugins((super::plugin, chunks::plugin, meshing::plugin));
+        extra(&mut client);
+        client.finish();
+        client.cleanup();
+        let (client_io, server_io) = CrossbeamIo::new_pair();
+        let auth = Authentication::Manual {
+            server_addr: SERVER_ADDR,
+            client_id: CLIENT_ID,
+            private_key: KEY,
+            protocol_id: PROTOCOL_ID,
+        };
+        // The same entry point as the UDP client, on another transport.
+        let client_entity = {
+            let world = client.world_mut();
+            let mut commands = world.commands();
+            let entity = super::connection::spawn_client(&mut commands, auth, client_io).unwrap();
+            world.flush();
+            entity
+        };
+        // What the server's UDP endpoint spawns for a new remote address.
+        let link = server
+            .world_mut()
+            .spawn((
+                LinkOf {
+                    endpoint: server_entity,
+                },
+                Link::default(),
+                PeerAddr(SocketAddr::new(
+                    std::net::IpAddr::V4(Ipv4Addr::LOCALHOST),
+                    6000,
+                )),
+                Linked,
+                server_io,
+                ReplicationSender,
+            ))
+            .id();
+        client
+            .world_mut()
+            .resource_mut::<Time<Real>>()
+            .update_with_instant(now);
+
+        let mut net = Self {
+            server,
+            client,
+            client_entity,
+            link,
+            now,
+            registry,
+        };
+        net.step_until(|net| {
+            net.client
+                .world()
+                .get::<Connected>(net.client_entity)
+                .is_some()
+                && net.server.world().get::<Connected>(net.link).is_some()
+                && net
+                    .client
+                    .world()
+                    .resource::<LocalTimelineSync>()
+                    .is_synced()
+        });
+        net
+    }
+
+    fn step(&mut self) {
+        self.now += TICK_DURATION;
+        for app in [&mut self.client, &mut self.server] {
+            app.insert_resource(TimeUpdateStrategy::ManualInstant(self.now));
+            app.update();
+        }
+    }
+
+    fn step_until(&mut self, mut done: impl FnMut(&mut Self) -> bool) {
+        for _ in 0..MAX_STEPS {
+            if done(&mut *self) {
+                return;
+            }
+            self.step();
+        }
+        panic!("condition not reached after {MAX_STEPS} steps");
+    }
+
+    fn send(&mut self, messages: impl IntoIterator<Item = WorldToClient>) {
+        let mut sender = self
+            .server
+            .world_mut()
+            .get_mut::<MessageSender<WorldToClient>>(self.link)
+            .unwrap();
+        for message in messages {
+            sender.send::<WorldChannel>(message);
+        }
+    }
+
+    fn client_world(&self) -> &VoxelWorld {
+        self.client.world().resource::<VoxelWorld>()
+    }
+
+    fn block(&self, name: &str) -> BlockId {
+        self.registry.id_of(name).unwrap()
+    }
+}
+
+fn uniform(pos: ChunkPos, block: BlockId) -> WorldToClient {
+    WorldToClient::ChunkData {
+        pos,
+        revision: ChunkRevision(0),
+        payload: ChunkPayload::Uniform(block),
+    }
+}
+
+const CENTER: ChunkPos = ChunkPos::new(0, 0, 0);
+
+/// `CENTER` holds one stone block (encoded), its 26 neighbours are air (uniform).
+fn one_block_world(stone: BlockId) -> Vec<WorldToClient> {
+    let mut chunk = game_voxel::ChunkStorage::default();
+    chunk.set(BlockPos::new(5, 5, 5).split().1, stone);
+    let mut messages = vec![WorldToClient::ChunkData {
+        pos: CENTER,
+        revision: ChunkRevision(0),
+        payload: ChunkPayload::Encoded(EncodedChunk::try_from(chunk.encode()).unwrap()),
+    }];
+    for dx in -1..=1 {
+        for dy in -1..=1 {
+            for dz in -1..=1 {
+                if (dx, dy, dz) != (0, 0, 0) {
+                    messages.push(uniform(ChunkPos::new(dx, dy, dz), BlockId::AIR));
+                }
+            }
+        }
+    }
+    messages
+}
+
+#[test]
+fn received_chunks_are_stored_meshed_and_unloaded() {
+    let mut net = Net::new();
+    let stone = net.block("core:stone");
+    net.send(one_block_world(stone));
+    net.step_until(|net| {
+        net.client
+            .world()
+            .resource::<ChunkEntities>()
+            .positions()
+            .any(|pos| pos == CENTER)
+    });
+    assert_eq!(net.client_world().chunk_positions().count(), 27);
+    assert_eq!(
+        net.client_world().block(BlockPos::new(5, 5, 5)),
+        Some(stone)
+    );
+    // The air chunks around it have no faces, hence no mesh; nothing is left to do.
+    assert_eq!(net.client.world().resource::<ChunkEntities>().len(), 1);
+    assert_eq!(
+        net.client.world().resource::<MeshQueue>().counts(),
+        (0, 0, 0)
+    );
+
+    net.send([WorldToClient::ChunkUnload { pos: CENTER }]);
+    net.step_until(|net| net.client_world().chunk_positions().count() == 26);
+    assert_eq!(net.client_world().block(BlockPos::new(5, 5, 5)), None);
+    assert_eq!(net.client.world().resource::<ChunkEntities>().len(), 0);
+    let meshes = net
+        .client
+        .world_mut()
+        .query::<&Mesh3d>()
+        .iter(net.client.world())
+        .count();
+    assert_eq!(meshes, 0, "the mesh entity is despawned");
+}
+
+#[test]
+fn invalid_chunks_are_dropped_and_the_stream_goes_on() {
+    let mut net = Net::new();
+    let unknown = BlockId(u16::try_from(net.registry.len()).unwrap());
+    let marker = ChunkPos::new(3, 0, 0);
+    net.send([
+        uniform(ChunkPos::new(0, -10_000, 0), BlockId::AIR),
+        uniform(ChunkPos::new(1, 0, 0), unknown),
+        WorldToClient::ChunkData {
+            pos: ChunkPos::new(2, 0, 0),
+            revision: ChunkRevision(0),
+            payload: ChunkPayload::Encoded(EncodedChunk::try_from(vec![0xFF; 100]).unwrap()),
+        },
+        // Unloading an unknown chunk is not an error (ADR 0014).
+        WorldToClient::ChunkUnload {
+            pos: ChunkPos::new(4, 0, 0),
+        },
+        // Same ordered channel: once it is stored, the ones before it were handled.
+        uniform(marker, BlockId::AIR),
+    ]);
+    net.step_until(|net| net.client_world().chunk_positions().count() > 0);
+    let stored: Vec<_> = net.client_world().chunk_positions().collect();
+    assert_eq!(stored, [marker]);
+}
+
+#[test]
+fn the_predicted_player_becomes_the_local_player() {
+    let mut net = Net::new();
+    let feet = SubBlockPos::new(100, 200, 300);
+    let link = net.link;
+    let server_world = net.server.world_mut();
+    server_world.spawn((
+        player_bundle(feet),
+        replicated_player(link, PeerId::Netcode(CLIENT_ID)),
+    ));
+    // Another client's player: replicated to us, not predicted.
+    server_world.spawn((
+        player_bundle(SubBlockPos::new(0, 0, 0)),
+        Replicate::to_clients(NetworkTarget::All),
+    ));
+
+    let players = |net: &mut Net| {
+        net.client
+            .world_mut()
+            .query_filtered::<Entity, With<SimPos>>()
+            .iter(net.client.world())
+            .collect::<Vec<_>>()
+    };
+    net.step_until(|net| players(net).len() == 2);
+    let world = net.client.world_mut();
+    let mut local = world.query_filtered::<(
+        Entity,
+        &PrevSimPos,
+        &Transform,
+        &Children,
+    ), (
+        With<LocalPlayer>,
+        With<CameraTarget>,
+        With<PlayerInput>,
+    )>();
+    let (local_entity, prev, transform, children) = local.single(world).unwrap();
+    assert_eq!(prev.0, feet, "drawn from where it is, not from the origin");
+    assert_eq!(transform.translation, crate::player::control::to_vec3(feet));
+    assert_eq!(children.len(), 1, "one capsule");
+
+    let remote = players(&mut net)
+        .into_iter()
+        .find(|&e| e != local_entity)
+        .unwrap();
+    let world = net.client.world();
+    assert!(world.get::<Transform>(remote).is_some() && world.get::<Children>(remote).is_some());
+    assert!(world.get::<LocalPlayer>(remote).is_none());
+    assert!(
+        world.get::<PlayerInput>(remote).is_none(),
+        "only the local player is simulated on the client"
+    );
+}
+
+/// Steps the apps and checks the client simulated exactly one tick: the input checks below
+/// read the input of that tick.
+fn one_tick(net: &mut Net) {
+    let tick = |net: &Net| net.client.world().resource::<game_sim::Tick>().0;
+    let before = tick(net);
+    net.step();
+    assert_eq!(tick(net), before.wrapping_add(1), "one tick per step");
+}
+
+/// The sampled input reaches the local player's networked input: a tap released before any
+/// tick read the key (jump latch) jumps exactly once, a held jump is sent at every tick.
+#[test]
+fn input_is_written_for_the_local_player() {
+    use game_net::{LocalInputMarker, MoveActionState};
+    use game_protocol::MoveInput;
+
+    use crate::player::camera::OrbitCamera;
+    use crate::player::control::JumpLatch;
+
+    let mut net = Net::with_client(|app| {
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<crate::player::aim::TargetedBlock>()
+            .add_plugins(crate::player::control::plugin);
+        app.world_mut().spawn(OrbitCamera::default());
+    });
+    let link = net.link;
+    net.server.world_mut().spawn((
+        player_bundle(SubBlockPos::new(0, 0, 0)),
+        replicated_player(link, PeerId::Netcode(CLIENT_ID)),
+    ));
+    let find = |net: &mut Net| {
+        net.client
+            .world_mut()
+            .query_filtered::<Entity, With<LocalInputMarker>>()
+            .iter(net.client.world())
+            .next()
+    };
+    net.step_until(|net| find(net).is_some());
+    let player = find(&mut net).unwrap();
+
+    // Pressed and released between two ticks: only the latch remembers it.
+    net.client.world_mut().resource_mut::<JumpLatch>().press();
+    one_tick(&mut net);
+    let buttons = |net: &Net| {
+        net.client
+            .world()
+            .get::<MoveActionState>(player)
+            .unwrap()
+            .0
+            .0
+            .buttons
+    };
+    assert_eq!(buttons(&net) & MoveInput::JUMP, MoveInput::JUMP);
+    one_tick(&mut net);
+    assert_eq!(buttons(&net) & MoveInput::JUMP, 0, "a tap jumps once");
+
+    // Held: sent at every tick.
+    net.client
+        .world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Space);
+    for _ in 0..3 {
+        one_tick(&mut net);
+        assert_eq!(buttons(&net) & MoveInput::JUMP, MoveInput::JUMP);
+    }
+}

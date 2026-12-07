@@ -12,6 +12,8 @@ use bevy::{
 use game_protocol::PROTOCOL_VERSION;
 use game_sim::{Blocks, MoveState, SimPos, SimVel, TICK_HZ, Tick, VoxelWorld};
 use game_voxel::{Face, RayHit, SUB_BLOCK_UNITS, SubBlockPos};
+use lightyear::prelude::client::Client;
+use lightyear::prelude::{Connected, Connecting, PingManager};
 
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::OrbitCamera;
@@ -87,6 +89,22 @@ fn toggle(
     }
 }
 
+/// The client entity's connection state, for [`connection_line`].
+type ConnectionQuery<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Has<Connected>,
+        Has<Connecting>,
+        Option<&'static PingManager>,
+    ),
+    With<Client>,
+>;
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a Bevy system: each parameter is a resource it reads"
+)]
 fn update_text(
     diagnostics: Res<'_, DiagnosticsStore>,
     players: Query<'_, '_, (&SimPos, &SimVel, &MoveState), With<LocalPlayer>>,
@@ -97,6 +115,7 @@ fn update_text(
     chunk_entities: Res<'_, ChunkEntities>,
     queue: Res<'_, MeshQueue>,
     tick: Res<'_, Tick>,
+    connections: ConnectionQuery<'_, '_>,
     mut panels: Query<'_, '_, &mut Text, With<OverlayPanel>>,
 ) {
     let smoothed = |path| diagnostics.get(path).and_then(|d| d.smoothed());
@@ -139,10 +158,36 @@ fn update_text(
         "Mesh queue: {pending} pending, {in_flight} in flight, {finished} finished"
     ));
     lines.push(format!("Tick: {}  Protocol: v{PROTOCOL_VERSION}", tick.0));
+    lines.push(match connections.single() {
+        Ok((true, _, ping)) => {
+            connection_line(ConnectionState::Connected, ping.map(PingManager::rtt))
+        }
+        Ok((false, true, _)) => connection_line(ConnectionState::Connecting, None),
+        _ => connection_line(ConnectionState::Disconnected, None),
+    });
 
     let text = lines.join("\n");
     for mut panel in &mut panels {
         panel.0.clone_from(&text);
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ConnectionState {
+    Connecting,
+    Connected,
+    Disconnected,
+}
+
+/// Connection state, with the round-trip time lightyear's clock sync measures (pings).
+pub fn connection_line(state: ConnectionState, rtt: Option<std::time::Duration>) -> String {
+    match (state, rtt) {
+        (ConnectionState::Connected, Some(rtt)) => {
+            format!("Server: connected  RTT: {} ms", rtt.as_millis())
+        }
+        (ConnectionState::Connected, None) => "Server: connected".to_owned(),
+        (ConnectionState::Connecting, _) => "Server: connecting".to_owned(),
+        (ConnectionState::Disconnected, _) => "Server: disconnected".to_owned(),
     }
 }
 
@@ -324,6 +369,17 @@ mod tests {
             "On ground: yes  Coyote: 3  Jump buffer: 0"
         );
         assert_eq!(facing_line(16_384), "Facing: W (yaw 16384, 90.0 deg)");
+        assert_eq!(
+            connection_line(
+                ConnectionState::Connected,
+                Some(std::time::Duration::from_micros(12_700))
+            ),
+            "Server: connected  RTT: 12 ms"
+        );
+        assert_eq!(
+            connection_line(ConnectionState::Connecting, None),
+            "Server: connecting"
+        );
     }
 
     #[test]

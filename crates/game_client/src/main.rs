@@ -3,28 +3,38 @@
 
 mod content;
 mod debug;
+mod net;
 mod player;
 mod terrain;
 
 use bevy::prelude::*;
-use game_sim::{Blocks, SimPlugin};
+use game_net::NetClientPlugin;
+use game_sim::{Blocks, LocalTickPlugin, SimPlugin};
 
+use net::connection::{ServerConnection, ServerTarget, authentication};
 use player::camera::OrbitCamera;
-
-// Placeholder: remove once the crate actually uses this dependency.
-use game_net as _;
 
 const SKY: Color = Color::srgb(0.55, 0.78, 0.95);
 
 fn main() -> anyhow::Result<()> {
+    // Before opening a window: a bad setting or a build that cannot authenticate stops here.
+    // A set but non-Unicode variable reads as "", which no setting accepts: never a silent
+    // fallback to the default.
+    let target = ServerTarget::from_env(|name| match std::env::var(name) {
+        Err(std::env::VarError::NotPresent) => None,
+        value => Some(value.unwrap_or_default()),
+    })?;
+    let auth = authentication(&target)?;
     let registry = content::load_core_registry()?;
-    let world = terrain::demo_world::generate(4, &registry)?;
     App::new()
-        .add_plugins((DefaultPlugins, SimPlugin))
+        // lightyear owns the tick: game_sim's own clock is off (game_net's wiring order).
+        .add_plugins((DefaultPlugins, NetClientPlugin))
+        .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>())
+        // ponytail: the local core pack until the server sends its registry (steps N7, N8).
         .insert_resource(Blocks(registry))
-        // After SimPlugin, which inits an empty world.
-        .insert_resource(world)
+        .insert_resource(ServerConnection { target, auth })
         .add_plugins((
+            net::plugin,
             terrain::chunks::plugin,
             terrain::meshing::plugin,
             player::plugin,
