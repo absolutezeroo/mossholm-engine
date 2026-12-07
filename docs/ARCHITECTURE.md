@@ -60,7 +60,7 @@ Format sur le fil, sans Bevy ni I/O.
 Simulation déterministe partagée.
 - Point d'entrée : `SimPlugin` *(prévu)*, qui ajoute les systèmes en `FixedUpdate`, groupés dans les ensembles `SimSet` *(prévu)*.
 - Ressources : `Tick`, `SimRng` *(prévus)*.
-- Composants de gameplay partagés : position, vitesse, santé…
+- Contrôleur du joueur (ADR 0008) : fonctions pures `move_aabb` (balayage AABB par axe, `collision.rs`) et `step_player` (`player.rs`, constantes par tick), table de sinus entière (`trig.rs`) ; composants `SimPos`, `PrevSimPos`, `SimVel`, `MoveState`, `PlayerInput` et systèmes en `SimSet::Movement` (`movement.rs`).
 - Cœur du code commun client/serveur. Ne connaît ni le réseau ni le rendu.
 
 ### `crates/game_net`

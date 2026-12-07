@@ -4,22 +4,30 @@
 //! unseeded RNG, `HashMap` iteration, transcendental float functions
 //! (see `crates/game_sim/clippy.toml`).
 
+mod collision;
 mod edit;
+mod movement;
+mod player;
+mod trig;
 mod world;
 
 #[cfg(test)]
 mod test_app;
 
+pub use collision::{MoveResult, move_aabb};
 pub use edit::{
     Applied, BEDROCK, EDIT_COOLDOWN_TICKS, Edit, EditCooldown, EditError, is_breakable,
     is_placeable, try_edit,
 };
+pub use movement::{PlayerInput, PrevSimPos, SimPos, SimVel, player_bundle};
+pub use player::{
+    AIR_ACCEL, AIR_MOMENTUM, COYOTE_TICKS, GRAVITY, GROUND_MOMENTUM, JUMP_BUFFER_TICKS,
+    JUMP_VELOCITY, MoveState, PLAYER_HALF_WIDTH, PLAYER_HEIGHT, PlayerState, SNEAK_ACCEL,
+    SPRINT_ACCEL, TERMINAL_FALL_SPEED, VERTICAL_DRAG, WALK_ACCEL, player_aabb, step_player,
+};
 pub use world::VoxelWorld;
 
 use bevy::prelude::*;
-
-// Placeholder: remove once the crate actually uses this dependency.
-use game_protocol as _;
 
 /// Simulation rate in ticks per second (ADR 0002). Gameplay constants are expressed per tick:
 /// changing this value means re-deriving all of them.
@@ -49,7 +57,8 @@ impl Plugin for SimPlugin {
             .init_resource::<Tick>()
             .init_resource::<VoxelWorld>()
             .configure_sets(FixedUpdate, (SimSet::Input, SimSet::Movement).chain())
-            .add_systems(FixedFirst, advance_tick);
+            .add_systems(FixedFirst, advance_tick)
+            .add_plugins(movement::plugin);
     }
 }
 
