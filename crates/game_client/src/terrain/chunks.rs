@@ -19,9 +19,14 @@ use super::meshing::{MeshQueue, neighbours_ready};
 #[derive(Resource, Default)]
 pub struct ChunkEntities(HashMap<ChunkPos, (Entity, Handle<Mesh>)>);
 
-#[cfg(test)]
 impl ChunkEntities {
+    /// Number of chunks that currently have a mesh entity.
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
     /// Chunks that currently have a mesh entity.
+    #[cfg(test)]
     pub fn positions(&self) -> impl Iterator<Item = ChunkPos> + '_ {
         self.0.keys().copied()
     }

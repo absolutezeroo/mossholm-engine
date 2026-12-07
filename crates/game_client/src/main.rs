@@ -2,6 +2,7 @@
 //! interpolation of remote entities. The client never decides the world state.
 
 mod content;
+mod debug;
 mod player;
 mod terrain;
 
@@ -27,6 +28,7 @@ fn main() -> anyhow::Result<()> {
             terrain::chunks::plugin,
             terrain::meshing::plugin,
             player::plugin,
+            debug::plugin,
         ))
         .insert_resource(ClearColor(SKY))
         .insert_resource(GlobalAmbientLight {

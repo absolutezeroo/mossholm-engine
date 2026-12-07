@@ -1,0 +1,372 @@
+//! F3 debug overlay, like Minecraft's: a text panel in the top-left corner with performance,
+//! player, target and world state. Hidden by default; while hidden, only the F3 check runs.
+//!
+//! Facing convention (same as Minecraft): north is -Z, east is +X, south is +Z, west is -X.
+//! The camera yaw (`MoveInput` convention, 0 looks towards -Z) grows counterclockwise seen
+//! from above: N, W, S, E.
+
+use bevy::{
+    diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
+    prelude::*,
+};
+use game_protocol::PROTOCOL_VERSION;
+use game_sim::{Blocks, MoveState, SimPos, SimVel, TICK_HZ, Tick, VoxelWorld};
+use game_voxel::{Face, RayHit, SUB_BLOCK_UNITS, SubBlockPos};
+
+use crate::player::aim::TargetedBlock;
+use crate::player::camera::OrbitCamera;
+use crate::player::control::LocalPlayer;
+use crate::terrain::chunks::ChunkEntities;
+use crate::terrain::meshing::MeshQueue;
+
+const FONT_SIZE: f32 = 14.0;
+const BACKGROUND: Color = Color::srgba(0.0, 0.0, 0.0, 0.55);
+
+/// Whether the overlay is shown; F3 toggles it.
+#[derive(Resource, Default, PartialEq)]
+pub struct OverlayShown(pub bool);
+
+/// The overlay's text node.
+#[derive(Component)]
+struct OverlayPanel;
+
+pub fn plugin(app: &mut App) {
+    if !app.is_plugin_added::<FrameTimeDiagnosticsPlugin>() {
+        app.add_plugins(FrameTimeDiagnosticsPlugin::default());
+    }
+    app.init_resource::<OverlayShown>()
+        .add_systems(Startup, spawn_panel)
+        .add_systems(
+            Update,
+            // Chained: the text is filled in the very frame the panel appears.
+            (
+                toggle,
+                update_text.run_if(resource_equals(OverlayShown(true))),
+            )
+                .chain(),
+        );
+}
+
+fn spawn_panel(mut commands: Commands<'_, '_>) {
+    commands.spawn((
+        OverlayPanel,
+        // Bevy's default font is a FiraMono subset: monospace, ASCII only.
+        Text::new(""),
+        TextFont {
+            font_size: FontSize::Px(FONT_SIZE),
+            ..default()
+        },
+        TextColor(Color::WHITE),
+        BackgroundColor(BACKGROUND),
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(4),
+            left: px(4),
+            padding: UiRect::all(px(6)),
+            ..default()
+        },
+        Visibility::Hidden,
+    ));
+}
+
+fn toggle(
+    keys: Res<'_, ButtonInput<KeyCode>>,
+    mut shown: ResMut<'_, OverlayShown>,
+    mut panels: Query<'_, '_, &mut Visibility, With<OverlayPanel>>,
+) {
+    if !keys.just_pressed(KeyCode::F3) {
+        return;
+    }
+    shown.0 = !shown.0;
+    for mut visibility in &mut panels {
+        *visibility = if shown.0 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+    }
+}
+
+fn update_text(
+    diagnostics: Res<'_, DiagnosticsStore>,
+    players: Query<'_, '_, (&SimPos, &SimVel, &MoveState), With<LocalPlayer>>,
+    cameras: Query<'_, '_, &OrbitCamera>,
+    targeted: Res<'_, TargetedBlock>,
+    blocks: Res<'_, Blocks>,
+    world: Res<'_, VoxelWorld>,
+    chunk_entities: Res<'_, ChunkEntities>,
+    queue: Res<'_, MeshQueue>,
+    tick: Res<'_, Tick>,
+    mut panels: Query<'_, '_, &mut Text, With<OverlayPanel>>,
+) {
+    let smoothed = |path| diagnostics.get(path).and_then(|d| d.smoothed());
+    let mut lines = vec![
+        fps_line(
+            smoothed(&FrameTimeDiagnosticsPlugin::FPS),
+            smoothed(&FrameTimeDiagnosticsPlugin::FRAME_TIME),
+        ),
+        String::new(),
+    ];
+
+    match players.single() {
+        Ok((pos, vel, movement)) => {
+            lines.extend(position_lines(pos.0));
+            lines.push(velocity_line(vel.0));
+            lines.push(movement_line(movement));
+        }
+        Err(_) => lines.push("Player: none".to_owned()),
+    }
+    if let Ok(orbit) = cameras.single() {
+        lines.push(facing_line(orbit.move_yaw()));
+    }
+
+    let name = targeted
+        .0
+        .and_then(|hit| world.block(hit.block))
+        .and_then(|id| blocks.name(id));
+    lines.push(target_line(targeted.0, name));
+    lines.push(String::new());
+
+    let (pending, in_flight, finished) = queue.counts();
+    // ponytail: walks every loaded chunk each frame; fine at debug time, keep a count in
+    // `VoxelWorld` if chunk streaming makes the world large.
+    lines.push(format!(
+        "Chunks: {} loaded, {} meshed",
+        world.chunk_positions().count(),
+        chunk_entities.len()
+    ));
+    lines.push(format!(
+        "Mesh queue: {pending} pending, {in_flight} in flight, {finished} finished"
+    ));
+    lines.push(format!("Tick: {}  Protocol: v{PROTOCOL_VERSION}", tick.0));
+
+    let text = lines.join("\n");
+    for mut panel in &mut panels {
+        panel.0.clone_from(&text);
+    }
+}
+
+/// Fixed-point coordinate (1/4096 block) to blocks.
+pub fn to_blocks(units: i32) -> f64 {
+    f64::from(units) / f64::from(SUB_BLOCK_UNITS)
+}
+
+/// Velocity in 1/4096 block per tick to blocks per second.
+pub fn blocks_per_second(units_per_tick: i32) -> f64 {
+    to_blocks(units_per_tick) * f64::from(TICK_HZ)
+}
+
+/// Cardinal direction faced at `yaw` (`MoveInput` convention): each covers ±45 degrees.
+pub fn cardinal(yaw: u16) -> &'static str {
+    // Shifted by an eighth of a turn so that each quadrant is centred on its direction.
+    match (u32::from(yaw) + 8192) / 16384 % 4 {
+        0 => "N",
+        1 => "W",
+        2 => "S",
+        _ => "E",
+    }
+}
+
+/// Yaw in degrees, counterclockwise from north seen from above.
+pub fn yaw_degrees(yaw: u16) -> f64 {
+    f64::from(yaw) * 360.0 / 65_536.0
+}
+
+/// Face name with its axis, following the facing convention of this module.
+pub fn face_name(face: Face) -> &'static str {
+    match face {
+        Face::NegX => "west (-X)",
+        Face::PosX => "east (+X)",
+        Face::NegY => "down (-Y)",
+        Face::PosY => "up (+Y)",
+        Face::NegZ => "north (-Z)",
+        Face::PosZ => "south (+Z)",
+    }
+}
+
+pub fn fps_line(fps: Option<f64>, frame_ms: Option<f64>) -> String {
+    let fps = fps.map_or_else(|| "?".to_owned(), |v| format!("{v:.0}"));
+    let ms = frame_ms.map_or_else(|| "?".to_owned(), |v| format!("{v:.2}"));
+    format!("FPS: {fps} ({ms} ms)")
+}
+
+/// Exact position, then the block, chunk and position inside the chunk.
+pub fn position_lines(pos: SubBlockPos) -> [String; 2] {
+    let block = pos.block();
+    let (chunk, local) = block.split();
+    [
+        format!(
+            "XYZ: {:.2} / {:.2} / {:.2}",
+            to_blocks(pos.x),
+            to_blocks(pos.y),
+            to_blocks(pos.z)
+        ),
+        format!(
+            "Block: {} {} {}  Chunk: {} {} {}  Local: {} {} {}",
+            block.x,
+            block.y,
+            block.z,
+            chunk.x,
+            chunk.y,
+            chunk.z,
+            local.x(),
+            local.y(),
+            local.z()
+        ),
+    ]
+}
+
+pub fn velocity_line(vel: SubBlockPos) -> String {
+    format!(
+        "Velocity: {:.2} / {:.2} / {:.2} blocks/s",
+        blocks_per_second(vel.x),
+        blocks_per_second(vel.y),
+        blocks_per_second(vel.z)
+    )
+}
+
+pub fn movement_line(movement: &MoveState) -> String {
+    format!(
+        "On ground: {}  Coyote: {}  Jump buffer: {}",
+        if movement.on_ground { "yes" } else { "no" },
+        movement.coyote_ticks,
+        movement.jump_buffer_ticks
+    )
+}
+
+pub fn facing_line(yaw: u16) -> String {
+    format!(
+        "Facing: {} (yaw {yaw}, {:.1} deg)",
+        cardinal(yaw),
+        yaw_degrees(yaw)
+    )
+}
+
+/// `name`: the targeted block's registry name, if known.
+pub fn target_line(hit: Option<RayHit>, name: Option<&str>) -> String {
+    let Some(hit) = hit else {
+        return "Target: none".to_owned();
+    };
+    let face = hit.face.map_or("inside", face_name);
+    let b = hit.block;
+    format!(
+        "Target: {} {} {}  Face: {face}  {}",
+        b.x,
+        b.y,
+        b.z,
+        name.unwrap_or("?")
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use game_voxel::BlockPos;
+
+    use super::*;
+
+    #[test]
+    fn fixed_point_to_blocks_handles_negatives() {
+        assert_eq!(to_blocks(4096), 1.0);
+        assert_eq!(to_blocks(-2048), -0.5);
+        assert_eq!(to_blocks(-1), -1.0 / 4096.0);
+    }
+
+    #[test]
+    fn velocity_is_converted_to_blocks_per_second() {
+        // 4096/30 units per tick = 1 block per second at 30 Hz.
+        assert_eq!(blocks_per_second(4096), 30.0);
+        assert_eq!(blocks_per_second(-2048), -15.0);
+    }
+
+    #[test]
+    fn cardinal_follows_minus_z_is_north() {
+        assert_eq!(cardinal(0), "N");
+        assert_eq!(cardinal(16_384), "W"); // looks towards -X
+        assert_eq!(cardinal(32_768), "S"); // +Z
+        assert_eq!(cardinal(49_152), "E"); // +X
+        // Boundaries: 45 degrees either side of north.
+        assert_eq!(cardinal(8191), "N");
+        assert_eq!(cardinal(8192), "W");
+        assert_eq!(cardinal(57_344), "N");
+        assert_eq!(cardinal(57_343), "E");
+        assert_eq!(cardinal(u16::MAX), "N");
+    }
+
+    #[test]
+    fn yaw_degrees_spans_a_turn() {
+        assert_eq!(yaw_degrees(0), 0.0);
+        assert_eq!(yaw_degrees(16_384), 90.0);
+        assert_eq!(yaw_degrees(32_768), 180.0);
+    }
+
+    #[test]
+    fn position_lines_split_negative_coordinates() {
+        // x = -0.5 is in block -1, chunk -1, local 31.
+        let [xyz, block] = position_lines(SubBlockPos::new(-2048, 65 * 4096, 40 * 4096 + 1024));
+        assert_eq!(xyz, "XYZ: -0.50 / 65.00 / 40.25");
+        assert_eq!(block, "Block: -1 65 40  Chunk: -1 2 1  Local: 31 1 8");
+    }
+
+    #[test]
+    fn lines_are_formatted() {
+        assert_eq!(fps_line(Some(143.7), Some(6.958)), "FPS: 144 (6.96 ms)");
+        assert_eq!(fps_line(None, None), "FPS: ? (? ms)");
+        assert_eq!(
+            velocity_line(SubBlockPos::new(4096, 0, -2048)),
+            "Velocity: 30.00 / 0.00 / -15.00 blocks/s"
+        );
+        assert_eq!(
+            movement_line(&MoveState {
+                on_ground: true,
+                coyote_ticks: 3,
+                ..MoveState::default()
+            }),
+            "On ground: yes  Coyote: 3  Jump buffer: 0"
+        );
+        assert_eq!(facing_line(16_384), "Facing: W (yaw 16384, 90.0 deg)");
+    }
+
+    #[test]
+    fn target_line_shows_block_face_and_name() {
+        let hit = RayHit {
+            block: BlockPos::new(3, 64, -7),
+            face: Some(Face::PosY),
+            distance: 2.0,
+        };
+        assert_eq!(
+            target_line(Some(hit), Some("core:grass")),
+            "Target: 3 64 -7  Face: up (+Y)  core:grass"
+        );
+        let inside = RayHit { face: None, ..hit };
+        assert_eq!(
+            target_line(Some(inside), None),
+            "Target: 3 64 -7  Face: inside  ?"
+        );
+        assert_eq!(target_line(None, None), "Target: none");
+    }
+
+    #[test]
+    fn f3_toggles_the_panel() {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<OverlayShown>()
+            .add_systems(Startup, spawn_panel)
+            .add_systems(Update, toggle);
+        app.update();
+        let visibility = |app: &mut App| {
+            *app.world_mut()
+                .query_filtered::<&Visibility, With<OverlayPanel>>()
+                .single(app.world())
+                .unwrap()
+        };
+        assert_eq!(visibility(&mut app), Visibility::Hidden);
+
+        for expected in [Visibility::Inherited, Visibility::Hidden] {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            keys.press(KeyCode::F3);
+            app.update();
+            assert_eq!(visibility(&mut app), expected);
+        }
+    }
+}
