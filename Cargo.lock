@@ -854,6 +854,7 @@ dependencies = [
  "indexmap",
  "log",
  "nonmax",
+ "rand",
  "serde",
  "slotmap",
  "smallvec",
@@ -2960,6 +2961,7 @@ dependencies = [
 name = "game_sim"
 version = "0.0.0"
 dependencies = [
+ "bevy",
  "game_protocol",
  "game_voxel",
 ]

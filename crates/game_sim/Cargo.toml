@@ -13,9 +13,12 @@ workspace = true
 [dependencies]
 game_protocol.workspace = true
 game_voxel.workspace = true
-# Bevy ECS only, never rendering. Feature names to verify for Bevy 0.20.
-# bevy = { workspace = true, features = ["bevy_log", "bevy_state"] }
+# Bevy without default features always brings bevy_app, bevy_ecs and bevy_time (checked in
+# bevy_internal 0.20.1). `std` is the only feature needed: never a rendering feature here.
+bevy = { workspace = true, features = ["std"] }
 # rand_chacha.workspace = true
 
 [dev-dependencies]
+# `debug` exposes `ScheduleBuildSettings::shuffle_seed` for the schedule-shuffle tests.
+bevy = { workspace = true, features = ["debug"] }
 # proptest.workspace = true
