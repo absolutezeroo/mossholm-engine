@@ -9,6 +9,7 @@
 
 mod config;
 mod session;
+pub mod streaming;
 mod world;
 
 pub use config::{

@@ -3839,6 +3839,7 @@ dependencies = [
  "game_voxel",
  "game_worldgen",
  "lightyear",
+ "proptest",
  "thiserror 2.0.21",
 ]
 
