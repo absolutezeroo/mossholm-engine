@@ -30,22 +30,30 @@ impl DemoBlocks {
     }
 }
 
-/// Chunks with x and z in `-radius..radius`, y in `-2..2`.
+/// Terrain chunks with x and z in `-radius..radius`, y in `-2..2`, wrapped in a one-chunk
+/// shell of air. Meshing waits for all 26 neighbours of a chunk; without the shell, the edge
+/// of the island would be loaded (walkable) but never drawn. Chunk streaming will give the
+/// same margin by sending one ring more than the client draws.
 pub fn generate(radius: i32, registry: &BlockRegistry) -> Result<VoxelWorld, MissingBlock> {
     let blocks = DemoBlocks::resolve(registry)?;
     let mut world = VoxelWorld::default();
-    for cx in -radius..radius {
-        for cz in -radius..radius {
-            for cy in -2..2 {
+    for cx in -radius - 1..=radius {
+        for cz in -radius - 1..=radius {
+            for cy in -3..=2 {
                 let pos = ChunkPos::new(cx, cy, cz);
+                let in_terrain = (-radius..radius).contains(&cx)
+                    && (-radius..radius).contains(&cz)
+                    && (-2..2).contains(&cy);
                 let mut storage = ChunkStorage::default();
-                for local in LocalPos::all() {
-                    let block = terrain(pos.block(local), &blocks);
-                    if block != BlockId::AIR {
-                        storage.set(local, block);
+                if in_terrain {
+                    for local in LocalPos::all() {
+                        let block = terrain(pos.block(local), &blocks);
+                        if block != BlockId::AIR {
+                            storage.set(local, block);
+                        }
                     }
+                    storage.compact();
                 }
-                storage.compact();
                 world.insert_chunk(pos, storage);
             }
         }
@@ -70,3 +78,28 @@ fn terrain(pos: BlockPos, blocks: &DemoBlocks) -> BlockId {
 }
 
 const _: () = assert!(CHUNK_SIZE == 32, "demo terrain assumes 32³ chunks");
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::terrain::meshing::neighbours_ready;
+
+    /// Regression: the outer ring of the demo island was loaded (walkable) but never meshed,
+    /// because meshing waits for all 26 neighbours. Anything the player can stand on must be
+    /// visible.
+    #[test]
+    fn every_chunk_with_blocks_can_be_meshed() {
+        let registry = crate::content::load_core_registry().expect("core content loads");
+        let world = generate(2, &registry).expect("demo blocks exist");
+        for pos in world.chunk_positions() {
+            let has_blocks =
+                LocalPos::all().any(|local| world.block(pos.block(local)) != Some(BlockId::AIR));
+            if has_blocks {
+                assert!(
+                    neighbours_ready(&world, pos),
+                    "{pos:?} holds blocks but can never be meshed"
+                );
+            }
+        }
+    }
+}
