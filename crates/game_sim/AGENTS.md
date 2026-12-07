@@ -7,6 +7,8 @@ Simulation partagée : le serveur l'exécute pour faire autorité, le client l'e
   - Le monde vu par la simulation est la ressource `VoxelWorld` : `block()` renvoie `None` pour un chunk non chargé, qui veut dire « inconnu », jamais « air ».
   - Le temps, c'est le `Tick` et le `dt` fixe de `Time<Fixed>`. Le hasard vient d'une ressource RNG seedée (ChaCha) et jamais de `thread_rng`.
   - Itérer dans un ordre stable (tri par identifiant) quand l'ordre influe sur le résultat.
+- Unités : positions en 1/4096 de bloc, vitesses en 1/4096 de bloc **par tick**, facteurs en Q16. Les constantes de `player.rs` sont exprimées par tick à 30 Hz : changer `TICK_HZ` oblige à toutes les redériver. Traînée sur la valeur absolue (`>> 16` sur un négatif reste bloqué à −1). Direction depuis le yaw : `trig::sin_q16`/`cos_q16`, jamais `f32::sin`.
+- La logique de mouvement vit dans des fonctions pures (`move_aabb`, `step_player`) ; les systèmes ECS ne font que copier les composants dans `PlayerState` et retour. Tout état qui influe sur le tick suivant (coyote, tampon de saut, `prev_buttons`) est dans `MoveState`, jamais dans un `Local`.
 - Tous les systèmes de gameplay tournent en `FixedUpdate`, groupés dans des `SystemSet` (`SimSet::Input`, `SimSet::Movement`, `SimSet::Combat`, …). L'ordre est **explicite** (`.chain()`, `.after()`). Bevy 0.20 utilise un ordre « faible » dans certains schedules intégrés.
 - Pas de réseau, de rendu, d'I/O ni de base de données ici : `game_net`, `game_server` et `game_client` s'y branchent par des plugins.
 - La logique qui ne doit **pas** être prédite (loot, dégâts finaux, économie) va dans `game_server`, pas ici.

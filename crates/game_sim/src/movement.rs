@@ -1,0 +1,180 @@
+//! ECS wiring of the player controller: components and the `SimSet::Movement` systems.
+//!
+//! The simulation never touches `Transform`: it writes [`SimPos`]. The client renders by
+//! interpolating between [`PrevSimPos`] and [`SimPos`] with the fixed-step overstep fraction.
+
+use bevy::prelude::*;
+use game_protocol::MoveInput;
+use game_voxel::SubBlockPos;
+
+use crate::VoxelWorld;
+use crate::player::{MoveState, PlayerState, step_player};
+
+/// Simulated feet position (center of the bottom face of the box), in 1/4096 of a block.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub struct SimPos(pub SubBlockPos);
+
+/// [`SimPos`] at the start of the current tick, for render interpolation. On a teleport or a
+/// respawn, set it equal to `SimPos`, or the model crosses the map in one frame.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub struct PrevSimPos(pub SubBlockPos);
+
+/// Simulated velocity, in 1/4096 of a block per tick.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub struct SimVel(pub SubBlockPos);
+
+/// Movement input applied at the next tick. Written before `FixedUpdate` (client: sampled
+/// input; server: the input received for this tick); kept as-is when nothing new arrives.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub struct PlayerInput(pub MoveInput);
+
+/// Components of a simulated player standing at `feet`, at rest.
+pub fn player_bundle(feet: SubBlockPos) -> impl Bundle {
+    (
+        SimPos(feet),
+        PrevSimPos(feet),
+        SimVel::default(),
+        MoveState::default(),
+        PlayerInput::default(),
+    )
+}
+
+/// Registers the movement systems in `SimSet::Movement`.
+pub(crate) fn plugin(app: &mut App) {
+    app.add_systems(
+        FixedUpdate,
+        (save_prev_pos, move_players)
+            .chain()
+            .in_set(crate::SimSet::Movement),
+    );
+}
+
+fn save_prev_pos(mut players: Query<'_, '_, (&SimPos, &mut PrevSimPos)>) {
+    for (pos, mut prev) in &mut players {
+        prev.0 = pos.0;
+    }
+}
+
+/// Players do not interact with each other yet, so the (unspecified) query order does not
+/// matter. Sort by a stable id here once they do (pushing, placing blocks on each other).
+fn move_players(
+    world: Res<'_, VoxelWorld>,
+    mut players: Query<'_, '_, (&PlayerInput, &mut SimPos, &mut SimVel, &mut MoveState)>,
+) {
+    for (input, mut pos, mut vel, mut movement) in &mut players {
+        let mut state = PlayerState {
+            pos: pos.0,
+            vel: vel.0,
+            movement: *movement,
+        };
+        step_player(&mut state, input.0, &world);
+        // `set_if_neq`: a frozen or resting player does not trigger change detection.
+        pos.set_if_neq(SimPos(state.pos));
+        vel.set_if_neq(SimVel(state.vel));
+        movement.set_if_neq(state.movement);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use game_voxel::SUB_BLOCK_UNITS;
+
+    use super::*;
+    use crate::player::tests::{floor_world, input, scripted_input};
+    use crate::test_app::{sim_app, sim_app_shuffled};
+
+    const U: i32 = SUB_BLOCK_UNITS;
+
+    /// Spawns one player at `feet`, runs `ticks` ticks feeding `script`, and returns the
+    /// `(SimPos, SimVel, MoveState)` after every tick.
+    fn run_ecs(
+        mut app: App,
+        feet: SubBlockPos,
+        ticks: u32,
+        script: impl Fn(u32) -> MoveInput,
+    ) -> Vec<PlayerState> {
+        app.insert_resource(floor_world());
+        let player = app.world_mut().spawn(player_bundle(feet)).id();
+        let mut states = Vec::new();
+        for tick in 0..ticks {
+            app.world_mut()
+                .entity_mut(player)
+                .insert(PlayerInput(script(tick)));
+            let before = *app.world().get::<SimPos>(player).unwrap();
+            app.update();
+            let world = app.world();
+            assert_eq!(world.get::<PrevSimPos>(player).unwrap().0, before.0);
+            states.push(PlayerState {
+                pos: world.get::<SimPos>(player).unwrap().0,
+                vel: world.get::<SimVel>(player).unwrap().0,
+                movement: *world.get::<MoveState>(player).unwrap(),
+            });
+        }
+        states
+    }
+
+    /// The same script through the pure function.
+    fn run_pure(
+        feet: SubBlockPos,
+        ticks: u32,
+        script: impl Fn(u32) -> MoveInput,
+    ) -> Vec<PlayerState> {
+        let world = floor_world();
+        let mut state = PlayerState {
+            pos: feet,
+            ..PlayerState::default()
+        };
+        (0..ticks)
+            .map(|tick| {
+                step_player(&mut state, script(tick), &world);
+                state
+            })
+            .collect()
+    }
+
+    #[test]
+    fn ecs_matches_step_player() {
+        let feet = SubBlockPos::new(U / 2, 2 * U, U / 2); // starts in the air, falls first
+        let ecs = run_ecs(sim_app(), feet, 300, scripted_input);
+        assert_eq!(ecs, run_pure(feet, 300, scripted_input));
+        assert!(ecs.iter().any(|s| s.movement.on_ground));
+    }
+
+    #[test]
+    fn ecs_is_stable_under_schedule_shuffle() {
+        let feet = SubBlockPos::new(0, 0, 0);
+        let expected = run_ecs(sim_app(), feet, 120, scripted_input);
+        for seed in [1, 7, 42, 1234, 99_999] {
+            assert_eq!(
+                run_ecs(sim_app_shuffled(seed), feet, 120, scripted_input),
+                expected,
+                "seed {seed}"
+            );
+        }
+    }
+
+    #[test]
+    fn ecs_runs_are_deterministic() {
+        let feet = SubBlockPos::new(-U, 0, 3 * U);
+        let script = |tick: u32| scripted_input(tick.wrapping_mul(7));
+        assert_eq!(
+            run_ecs(sim_app(), feet, 300, script),
+            run_ecs(sim_app(), feet, 300, script)
+        );
+    }
+
+    #[test]
+    fn walking_forward_moves_along_minus_z() {
+        let states = run_ecs(sim_app(), SubBlockPos::new(0, 0, 0), 30, |_| {
+            input(0, MoveInput::FORWARD)
+        });
+        let last = states.last().unwrap();
+        assert_eq!(last.pos.x, 0);
+        assert_eq!(last.pos.y, 0);
+        assert!(
+            last.pos.z < -3 * U,
+            "≈ 4.3 blocks in one second: {}",
+            last.pos.z
+        );
+    }
+}
