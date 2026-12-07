@@ -110,6 +110,6 @@ Option retenue : **1**.
 ## Points à confirmer et références
 
 - Valeurs de `R`, `H`, de la fenêtre et du budget de téléversement : à mesurer (bots, `LinkConditionerConfig`).
-- **Non vérifié** : lâcher (*drop*) une `Task` de bevy_tasks l'annule (sémantique générale d'async-task, non relue).
+- **Vérifié (étape S5)** : lâcher (*drop*) une `Task` de bevy_tasks l'annule (`impl Drop for Task` appelle `set_canceled` dans async-task 4.8.0, réexporté par bevy_tasks 0.20.1).
 - Persister tous les chunks générés ou régénérer les chunks intacts : futur ADR de persistance (le crate `game_worldgen`, ADR 0015, rend la régénération possible).
 - Sources (consultées le 2026-12-07) : minecraft.wiki *Java Edition protocol/Packets* (Chunk Batch Received, Acknowledge Block Change, Unload Chunk, Set Center Chunk) ; Luanti `src/server/clientiface.cpp` et `builtin/settingtypes.txt` (50 blocs en vol par client, `m_excess_gotblocks`, 29 s) ; Veloren `server/src/sys/msg/terrain.rs`, `chunk_serialize.rs`, `chunk_send.rs` ; docs.rs `bevy_tasks::futures::check_ready` (0.20.1).
