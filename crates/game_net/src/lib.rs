@@ -11,18 +11,17 @@
 //! lightyear owns the tick (ADR 0002 amended): this crate copies its `LocalTimeline` into
 //! [`game_sim::Tick`], so `game_sim`'s own [`LocalTickPlugin`] must be disabled.
 
+mod connection;
 mod input;
 mod protocol;
 mod tick;
 
+pub use connection::{DEFAULT_SERVER_PORT, DEV_PRIVATE_KEY};
 pub use input::{
     LocalInputMarker, MAX_INPUT_MESSAGES_PER_FRAME, MoveAction, MoveActionState, MoveInputSequence,
     RejectedInputs, WriteMoveInput, replicated_player,
 };
-pub use protocol::{
-    DEFAULT_SERVER_PORT, DEV_PRIVATE_KEY, PROTOCOL_ID, WORLD_CHANNEL_PRIORITY, WorldChannel,
-    protocol_id,
-};
+pub use protocol::{PROTOCOL_ID, WORLD_CHANNEL_PRIORITY, WorldChannel, protocol_id};
 
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
