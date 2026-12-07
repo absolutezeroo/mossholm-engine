@@ -4,8 +4,10 @@
 //! Format and conventions: `docs/adr/0005-chunk-format.md`, rules: `crates/game_voxel/AGENTS.md`.
 
 mod coords;
+mod storage;
 
 pub use coords::{
     BlockPos, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, LocalPos, WORLD_HALF_EXTENT, WORLD_MAX_Y,
     WORLD_MIN_Y,
 };
+pub use storage::{BlockId, ChunkStorage, Paletted};

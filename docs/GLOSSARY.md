@@ -49,6 +49,7 @@ Quand un nouveau terme apparaît dans le code ou un ADR, ajoute-le ici.
 | **`BlockPos` / `LocalPos`** | Position d'un bloc en coordonnées monde (i32) / à l'intérieur de son chunk (0..32). Conversion par `div_euclid`/`rem_euclid` (attention aux négatifs). | — |
 | **Palette** | Liste locale à un chunk des `BlockId` présents. Chaque voxel stocke un petit index dans cette liste au lieu du `BlockId` complet. | Une table de dictionnaire + des index, comme un `enum` compact. |
 | **Bit-packing** | Stocker chaque index de palette sur juste assez de bits (1, 2, 4, 8…) selon la taille de la palette. | `BitArray`. |
+| **Compaction** | Reconstruction de la palette d'un chunk sans les entrées devenues inutiles, à la largeur minimale. Forme canonique : mêmes blocs, mêmes octets. | Un `TrimExcess()` déterministe. |
 | **Chunk uniforme** | Chunk rempli d'un seul bloc (air, pierre) : stocké comme une seule valeur. | — |
 | **Révision de chunk** | Compteur (`ChunkRevision`) incrémenté à chaque modification. Il sert à invalider caches et maillages, et à détecter un client désynchronisé. | ETag. |
 | **Meshing** | Transformation des voxels d'un chunk en triangles affichables. | — |

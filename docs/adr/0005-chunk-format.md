@@ -36,7 +36,8 @@ enum ChunkStorage {
 }
 ```
 
-- `BlockId(u16)` : registre global. Index local en `u16`, ordre `x + z*32 + y*32*32`.
+- `BlockId(u16)` : registre global, `BlockId(0)` = air (`BlockId::AIR`).
+- Compaction : `set` ne fait que grandir la représentation ; `compact()` reconstruit la forme minimale et canonique (palette triée par `BlockId`, largeur minimale, `Uniform` si un seul bloc). Appelée avant sauvegarde et avant envoi, jamais à chaque édition. Index local en `u16`, ordre `x + z*32 + y*32*32`.
 - `ChunkRevision(u32)` : incrémentée à chaque modification.
 - Réseau : chunk sérialisé (palette + indices bit-packés), compressé en lz4 pour l'anneau proche et en zstd pour le lointain. Le serveur met en cache les octets compressés par `(ChunkPos, ChunkRevision)`. Les éditions passent par de petits messages fiables qui portent la révision. En cas de désynchronisation, on renvoie le chunk complet.
 - Disque : même encodage + zstd, avec une version de format de sauvegarde propre. Conteneur : fichier de régions façon Anvil (32×32 chunks) ou table `(x, y, z) -> blob` (ADR 0006).
