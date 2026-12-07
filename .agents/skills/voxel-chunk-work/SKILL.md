@@ -71,9 +71,10 @@ Quand le bloc `p` change (côté serveur : validé ; côté client : reçu ou pr
 
 ## 6. Réseau et disque
 
-- Sérialisation : `ChunkStorage::encode` (`palette + data`, les bits se déduisent de la taille de la palette ; disposition exacte dans `src/chunk/codec.rs` et l'ADR 0005), après `compact()` pour des octets canoniques, puis lz4 (anneau proche, latence) ou zstd (lointain, disque).
+- Sérialisation : `ChunkStorage::encode` (`palette + data`, les bits se déduisent de la taille de la palette ; disposition exacte dans `src/chunk/codec.rs` et l'ADR 0005), après `compact()` pour des octets canoniques. Un chunk uniforme part en `ChunkPayload::Uniform`, sans compression. Sinon un seul codec (choisi par le bench de l'étape S4, ADR 0005 amendé), identifié par un octet de codec ; la décompression est toujours bornée à 65 538 octets avant d'allouer (INV-19).
 - Le serveur sérialise et compresse **une fois** par `(ChunkPos, ChunkRevision)` et réutilise les octets pour tous les clients. Le travail se fait hors du tick.
-- Éditions : petits messages fiables `{ pos, block, revision }`. Si le client constate un trou de révision, il redemande le chunk complet.
+- Le serveur **pousse** les chunks (cylindre d'intérêt avec hystérésis, fenêtre en vol, `ChunkAck` cumulatif) : le client ne nomme jamais un chunk (INV-18, ADR 0014).
+- Éditions : `EditRequest { seq }` → `EditAck`, puis `BlockChanged { pos, block, revision }` diffusé sur le channel `World` fiable ordonné, le même que les chunks : une édition n'arrive jamais avant son chunk. Un trou de révision signale un bug ; le serveur renvoie alors le chunk complet (ADR 0014).
 - Le format disque a sa propre version, distincte de `PROTOCOL_VERSION`.
 
 ## 7. Tests et benchs

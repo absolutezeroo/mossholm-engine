@@ -14,6 +14,12 @@ Décision : `docs/adr/0003-networking-stack.md` (lightyear 0.31, statut Proposé
 2. Le serveur applique l'input du tick N au tick N (jitter buffer de quelques ticks). Un input manquant est remplacé par le dernier connu.
 3. Le serveur réplique l'état autoritaire avec le dernier tick d'input traité.
 4. Le client reçoit l'état du tick N, revient à cet état (rollback), rejoue ses inputs N+1… jusqu'au présent et compare le résultat à sa prédiction. Si la prédiction était juste, rien ne change visiblement.
+
+Spécificités lightyear 0.31 (vérifiées dans ses sources, ADR 0002 et 0003 amendés) :
+- **lightyear possède le tick** : `LocalTimeline` avance en `FixedFirst`, y compris pendant un rollback, et peut sauter lors d'une resynchronisation. `game_net` recopie sa valeur dans `game_sim::Tick` ; `SimPlugin` n'avance pas son propre tick quand lightyear le pilote. `tick_duration` est dérivé de `TICK_HZ` (30 Hz ; le défaut de lightyear est 60 Hz), donc tous ses réglages comptés en ticks durent deux fois plus longtemps.
+- **Inputs** : `MoveInput` passe par `InputPlugin::<MoveInput>` (`ActionState`), recopié dans `PlayerInput`. Enregistrer **toujours** `authorize_controlled_targets` (sinon un client peut piloter l'entité d'un autre).
+- **Mispredictions** : comparées par `PartialEq` par défaut, exact sur nos composants entiers (`SimPos`, `SimVel`, `MoveState`).
+- **Pré-jeu** : pas de phase intégrée ; notre état `Session` (hash de contenu, instantané du registre, `Ready`) précède la création du joueur (ADR 0012 amendé).
 5. Les autres entités sont **interpolées** entre deux états reçus, affichées un peu dans le passé (1 ou 2 intervalles d'envoi), sans prédiction.
 
 Le serveur applique en plus une lag compensation : pour valider un coup, il rembobine les cibles au moment que voyait le client, dans une fenêtre plafonnée.

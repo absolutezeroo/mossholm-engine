@@ -16,7 +16,7 @@ Réponds par écrit (dans la PR) à ces questions :
 | Direction : client vers serveur, ou serveur vers client ? | Client vers serveur = **entrée hostile**, étape 4 obligatoire avec la skill `server-authority-review`. |
 | Intention ou état ? | Le client n'envoie **jamais** un état résultant (« j'ai ramassé l'objet »), seulement une intention (« je veux ramasser l'objet 42 »). |
 | Fréquence ? | Chaque tick → channel non fiable, taille minimale, quantification. Rare → fiable ordonné. |
-| Perte acceptable ? | Inputs : oui, ils sont rendus redondants. Inventaire, chat, éditions de blocs : non → fiable ordonné. Chunks → channel dédié. |
+| Perte acceptable ? | Inputs : oui, ils sont rendus redondants. Inventaire, chat : non → fiable ordonné. Chunks, déchargements, `BlockChanged` et `EditAck` → channel `World` fiable ordonné (ADR 0003 amendé, ADR 0014). |
 | Taille maximale encodée ? | Moins de 1200 octets (seuil de fragmentation). Sinon, revoir la conception, ou passer par le channel des chunks. |
 | Nouveau channel ou changement de fiabilité ? | Il faut un ADR (skill `write-adr`). |
 
