@@ -3,9 +3,11 @@
 //!
 //! Format and conventions: `docs/adr/0005-chunk-format.md`, rules: `crates/game_voxel/AGENTS.md`.
 
+mod codec;
 mod coords;
 mod storage;
 
+pub use codec::{CHUNK_FORMAT_VERSION, DecodeError};
 pub use coords::{
     BlockPos, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, LocalPos, WORLD_HALF_EXTENT, WORLD_MAX_Y,
     WORLD_MIN_Y,

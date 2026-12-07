@@ -71,7 +71,7 @@ Quand le bloc `p` change (côté serveur : validé ; côté client : reçu ou pr
 
 ## 6. Réseau et disque
 
-- Sérialisation : `palette + bits + data`, puis lz4 (anneau proche, latence) ou zstd (lointain, disque).
+- Sérialisation : `ChunkStorage::encode` (`palette + data`, les bits se déduisent de la taille de la palette ; disposition exacte dans `codec.rs` et l'ADR 0005), après `compact()` pour des octets canoniques, puis lz4 (anneau proche, latence) ou zstd (lointain, disque).
 - Le serveur sérialise et compresse **une fois** par `(ChunkPos, ChunkRevision)` et réutilise les octets pour tous les clients. Le travail se fait hors du tick.
 - Éditions : petits messages fiables `{ pos, block, revision }`. Si le client constate un trou de révision, il redemande le chunk complet.
 - Le format disque a sa propre version, distincte de `PROTOCOL_VERSION`.

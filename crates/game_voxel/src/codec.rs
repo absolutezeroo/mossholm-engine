@@ -1,0 +1,343 @@
+//! Byte encoding of [`ChunkStorage`], shared by the network and the disk (ADR 0005).
+//!
+//! Layout, all integers little-endian:
+//!
+//! ```text
+//! u8   CHUNK_FORMAT_VERSION
+//! u8   layout tag: 0 = Uniform, 1 = Paletted, 2 = Direct
+//! Uniform:  u16 block
+//! Paletted: u16 palette length n (2..=256), n × u16 blocks,
+//!           CHUNK_VOLUME × bits / 64 × u64 packed indices (bits derived from n)
+//! Direct:   CHUNK_VOLUME × u16 blocks
+//! ```
+//!
+//! Voxels are in storage index order `x + z*32 + y*1024`. In Paletted, voxel `i`'s index
+//! starts at bit `(i * bits) % 64` of word `(i * bits) / 64`, least significant bit first.
+//!
+//! [`ChunkStorage::decode`] validates everything and never panics: the bytes may come
+//! from a client or a corrupted file.
+
+use crate::coords::CHUNK_VOLUME;
+use crate::storage::{BlockId, ChunkStorage, MAX_PALETTE, Paletted, bits_for};
+
+/// Version of the chunk byte format, independent of `PROTOCOL_VERSION`.
+/// Bump it on any layout change, and keep decoding the old versions stored on disk.
+pub const CHUNK_FORMAT_VERSION: u8 = 1;
+
+const TAG_UNIFORM: u8 = 0;
+const TAG_PALETTED: u8 = 1;
+const TAG_DIRECT: u8 = 2;
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum DecodeError {
+    #[error("unsupported chunk format version {0}")]
+    UnsupportedVersion(u8),
+    #[error("unknown chunk layout tag {0}")]
+    UnknownLayout(u8),
+    #[error("chunk data ends early")]
+    UnexpectedEnd,
+    #[error("{0} trailing bytes after the chunk data")]
+    TrailingBytes(usize),
+    #[error("palette length {0} is outside 2..=256")]
+    InvalidPaletteLength(usize),
+    #[error("block {0:?} appears twice in the palette")]
+    DuplicatePaletteEntry(BlockId),
+    #[error("voxel {voxel} points past the end of the palette")]
+    IndexOutOfPalette { voxel: usize },
+}
+
+impl ChunkStorage {
+    /// Encodes the storage as is. Run [`ChunkStorage::compact`] first to get the canonical
+    /// bytes (equal chunks give equal bytes), e.g. before caching or saving them.
+    pub fn encode(&self) -> Vec<u8> {
+        let mut out = vec![CHUNK_FORMAT_VERSION];
+        match self {
+            Self::Uniform(block) => {
+                out.push(TAG_UNIFORM);
+                out.extend(block.0.to_le_bytes());
+            }
+            Self::Paletted(p) => {
+                out.push(TAG_PALETTED);
+                // At most MAX_PALETTE (256) entries, so the length fits in u16.
+                out.extend((p.palette.len() as u16).to_le_bytes());
+                out.extend(p.palette.iter().flat_map(|b| b.0.to_le_bytes()));
+                out.extend(p.data.iter().flat_map(|w| w.to_le_bytes()));
+            }
+            Self::Direct(blocks) => {
+                out.push(TAG_DIRECT);
+                out.extend(blocks.iter().flat_map(|b| b.0.to_le_bytes()));
+            }
+        }
+        out
+    }
+
+    /// Decodes and validates bytes produced by [`ChunkStorage::encode`].
+    ///
+    /// Accepts non-compacted forms too (unsorted palette, unused entries, Direct with few
+    /// blocks): call [`ChunkStorage::compact`] if you need the canonical form.
+    /// Block ids are not checked against the block registry: that is the caller's job.
+    pub fn decode(bytes: &[u8]) -> Result<Self, DecodeError> {
+        let mut r = Reader(bytes);
+        let version = r.u8()?;
+        if version != CHUNK_FORMAT_VERSION {
+            return Err(DecodeError::UnsupportedVersion(version));
+        }
+        let storage = match r.u8()? {
+            TAG_UNIFORM => Self::Uniform(r.block()?),
+            TAG_PALETTED => Self::Paletted(decode_paletted(&mut r)?),
+            TAG_DIRECT => {
+                let blocks = (0..CHUNK_VOLUME)
+                    .map(|_| r.block())
+                    .collect::<Result<Vec<_>, _>>()?;
+                // collect succeeded, so there are exactly CHUNK_VOLUME blocks.
+                let blocks = blocks
+                    .into_boxed_slice()
+                    .try_into()
+                    .map_err(|_| DecodeError::UnexpectedEnd)?;
+                Self::Direct(blocks)
+            }
+            tag => return Err(DecodeError::UnknownLayout(tag)),
+        };
+        match r.0.len() {
+            0 => Ok(storage),
+            extra => Err(DecodeError::TrailingBytes(extra)),
+        }
+    }
+}
+
+fn decode_paletted(r: &mut Reader<'_>) -> Result<Paletted, DecodeError> {
+    let len = usize::from(r.u16()?);
+    if !(2..=MAX_PALETTE).contains(&len) {
+        return Err(DecodeError::InvalidPaletteLength(len));
+    }
+    let palette = (0..len).map(|_| r.block()).collect::<Result<Vec<_>, _>>()?;
+    let mut sorted = palette.clone();
+    sorted.sort_unstable();
+    if let Some(dup) = sorted.windows(2).find_map(|w| match w {
+        [a, b] if a == b => Some(*a),
+        _ => None,
+    }) {
+        return Err(DecodeError::DuplicatePaletteEntry(dup));
+    }
+
+    let bits = bits_for(len);
+    let words = CHUNK_VOLUME * usize::from(bits) / 64;
+    let data = (0..words).map(|_| r.u64()).collect::<Result<Vec<_>, _>>()?;
+    // `data` has exactly the length `read` expects, so indexing inside it cannot go out of bounds.
+    let p = Paletted {
+        palette,
+        bits,
+        data,
+    };
+    match (0..CHUNK_VOLUME).find(|&i| p.read(i) >= len) {
+        Some(voxel) => Err(DecodeError::IndexOutOfPalette { voxel }),
+        None => Ok(p),
+    }
+}
+
+/// Cursor over untrusted bytes: every read is bounds-checked, nothing indexes.
+struct Reader<'a>(&'a [u8]);
+
+impl Reader<'_> {
+    fn array<const N: usize>(&mut self) -> Result<[u8; N], DecodeError> {
+        let (head, rest) = self
+            .0
+            .split_first_chunk::<N>()
+            .ok_or(DecodeError::UnexpectedEnd)?;
+        self.0 = rest;
+        Ok(*head)
+    }
+
+    fn u8(&mut self) -> Result<u8, DecodeError> {
+        Ok(u8::from_le_bytes(self.array()?))
+    }
+
+    fn u16(&mut self) -> Result<u16, DecodeError> {
+        Ok(u16::from_le_bytes(self.array()?))
+    }
+
+    fn u64(&mut self) -> Result<u64, DecodeError> {
+        Ok(u64::from_le_bytes(self.array()?))
+    }
+
+    fn block(&mut self) -> Result<BlockId, DecodeError> {
+        self.u16().map(BlockId)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::coords::LocalPos;
+    use crate::storage::direct_from;
+    use crate::storage::tests::{apply, edits};
+    use core::fmt::Write as _;
+    use proptest::prelude::*;
+
+    fn at(x: u16, y: u16, z: u16) -> LocalPos {
+        LocalPos::new(x, y, z).unwrap()
+    }
+
+    /// `xxd -a`-style dump: 32 bytes per line, runs of identical lines collapsed to `*`.
+    fn hexdump(bytes: &[u8]) -> String {
+        let mut out = String::new();
+        let mut prev: Option<&[u8]> = None;
+        let mut collapsed = false;
+        for (n, line) in bytes.chunks(32).enumerate() {
+            if prev == Some(line) {
+                if !collapsed {
+                    out.push_str("*\n");
+                    collapsed = true;
+                }
+                continue;
+            }
+            collapsed = false;
+            prev = Some(line);
+            let hex: Vec<String> = line.iter().map(|b| format!("{b:02x}")).collect();
+            writeln!(out, "{:06x}: {}", n * 32, hex.join(" ")).unwrap();
+        }
+        writeln!(out, "{} bytes", bytes.len()).unwrap();
+        out
+    }
+
+    /// Golden bytes: a change here is a disk and wire format change. Bump
+    /// CHUNK_FORMAT_VERSION, then review the snapshot with `cargo insta review`.
+    #[test]
+    fn golden_uniform() {
+        insta::assert_snapshot!(hexdump(&ChunkStorage::Uniform(BlockId(5)).encode()));
+    }
+
+    #[test]
+    fn golden_paletted() {
+        let mut s = ChunkStorage::default();
+        s.set(at(0, 0, 0), BlockId(7));
+        s.set(at(31, 31, 31), BlockId(0x0102));
+        s.compact();
+        insta::assert_snapshot!(hexdump(&s.encode()));
+    }
+
+    #[test]
+    fn golden_direct() {
+        let s = ChunkStorage::Direct(direct_from(|i| {
+            BlockId(if i < 3 { 0x0a00 + i as u16 } else { 0 })
+        }));
+        insta::assert_snapshot!(hexdump(&s.encode()));
+    }
+
+    fn header(tag: u8) -> Vec<u8> {
+        vec![CHUNK_FORMAT_VERSION, tag]
+    }
+
+    #[test]
+    fn rejects_bad_header_and_lengths() {
+        let decode = ChunkStorage::decode;
+        assert_eq!(decode(&[]), Err(DecodeError::UnexpectedEnd));
+        assert_eq!(
+            decode(&[99, 0, 0, 0]),
+            Err(DecodeError::UnsupportedVersion(99))
+        );
+        assert_eq!(decode(&header(7)), Err(DecodeError::UnknownLayout(7)));
+        assert_eq!(
+            decode(&header(TAG_UNIFORM)),
+            Err(DecodeError::UnexpectedEnd)
+        );
+
+        let mut extra = ChunkStorage::Uniform(BlockId(1)).encode();
+        extra.push(0);
+        assert_eq!(decode(&extra), Err(DecodeError::TrailingBytes(1)));
+
+        let mut s = ChunkStorage::default();
+        s.set(LocalPos::new(1, 2, 3).unwrap(), BlockId(9));
+        for storage in [s, ChunkStorage::Direct(direct_from(|_| BlockId(1)))] {
+            let mut extra = storage.encode();
+            extra.push(0);
+            assert_eq!(decode(&extra), Err(DecodeError::TrailingBytes(1)));
+        }
+
+        let mut truncated = ChunkStorage::Direct(direct_from(|_| BlockId(1))).encode();
+        truncated.pop();
+        assert_eq!(decode(&truncated), Err(DecodeError::UnexpectedEnd));
+    }
+
+    #[test]
+    fn rejects_bad_palettes() {
+        let paletted = |palette: &[u16], data: &[u64]| {
+            let mut bytes = header(TAG_PALETTED);
+            bytes.extend((palette.len() as u16).to_le_bytes());
+            bytes.extend(palette.iter().flat_map(|b| b.to_le_bytes()));
+            bytes.extend(data.iter().flat_map(|w| w.to_le_bytes()));
+            ChunkStorage::decode(&bytes)
+        };
+        let two_bits = |first_word: u64| {
+            let mut data = vec![0u64; CHUNK_VOLUME * 2 / 64];
+            data[0] = first_word;
+            data
+        };
+
+        assert_eq!(
+            paletted(&[], &[]),
+            Err(DecodeError::InvalidPaletteLength(0))
+        );
+        let full: Vec<u16> = (0..256).collect();
+        assert!(paletted(&full, &vec![0; CHUNK_VOLUME * 8 / 64]).is_ok());
+        assert_eq!(
+            paletted(&[1], &[]),
+            Err(DecodeError::InvalidPaletteLength(1))
+        );
+        let big: Vec<u16> = (0..257).collect();
+        assert_eq!(
+            paletted(&big, &[]),
+            Err(DecodeError::InvalidPaletteLength(257))
+        );
+        assert_eq!(
+            paletted(&[4, 9, 4], &two_bits(0)),
+            Err(DecodeError::DuplicatePaletteEntry(BlockId(4)))
+        );
+        // Voxel 1 holds index 3 (bits 2..4) but the palette has 3 entries.
+        assert_eq!(
+            paletted(&[4, 9, 6], &two_bits(0b11_00)),
+            Err(DecodeError::IndexOutOfPalette { voxel: 1 })
+        );
+        assert!(paletted(&[4, 9, 6], &two_bits(0b10_00)).is_ok());
+    }
+
+    proptest! {
+        #[test]
+        fn round_trips(edits in edits(), compact in any::<bool>()) {
+            let (mut storage, _) = apply(&edits);
+            if compact {
+                storage.compact();
+            }
+            prop_assert_eq!(ChunkStorage::decode(&storage.encode()), Ok(storage));
+        }
+
+        /// Corrupted input never panics, and anything accepted re-encodes to the same bytes
+        /// (one byte string per `ChunkStorage` value; equal *contents* only share bytes
+        /// after `compact`).
+        #[test]
+        fn corrupted_input_is_rejected_or_exact(
+            edits in edits(),
+            flips in prop::collection::vec((any::<prop::sample::Index>(), any::<u8>()), 1..4),
+            cut in any::<prop::sample::Index>(),
+            truncate in any::<bool>(),
+        ) {
+            let (storage, _) = apply(&edits);
+            let mut bytes = storage.encode();
+            for (pos, value) in flips {
+                let i = pos.index(bytes.len());
+                bytes[i] = value;
+            }
+            if truncate {
+                bytes.truncate(cut.index(bytes.len()));
+            }
+            if let Ok(decoded) = ChunkStorage::decode(&bytes) {
+                prop_assert_eq!(decoded.encode(), bytes);
+            }
+        }
+
+        #[test]
+        fn random_bytes_never_panic(bytes in prop::collection::vec(any::<u8>(), 0..64)) {
+            let _ = ChunkStorage::decode(&bytes);
+        }
+    }
+}

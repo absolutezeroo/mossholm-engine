@@ -15,7 +15,7 @@ impl BlockId {
 }
 
 /// Above this many distinct blocks, a chunk is stored [`ChunkStorage::Direct`].
-const MAX_PALETTE: usize = 256;
+pub(crate) const MAX_PALETTE: usize = 256;
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum ChunkStorage {
@@ -31,10 +31,10 @@ pub enum ChunkStorage {
 /// size and `data` always holds exactly [`CHUNK_VOLUME`] indices.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Paletted {
-    palette: Vec<BlockId>,
+    pub(crate) palette: Vec<BlockId>,
     /// 1, 2, 4 or 8: a power of two, so an index never straddles two `u64` words.
-    bits: u8,
-    data: Vec<u64>,
+    pub(crate) bits: u8,
+    pub(crate) data: Vec<u64>,
 }
 
 impl Default for ChunkStorage {
@@ -124,12 +124,7 @@ impl ChunkStorage {
 impl Paletted {
     /// Packs `index_of(i)` for every voxel `i`, at the smallest width that fits `palette`.
     fn new(palette: Vec<BlockId>, mut index_of: impl FnMut(usize) -> usize) -> Self {
-        let bits = match palette.len() {
-            0..=2 => 1,
-            3..=4 => 2,
-            5..=16 => 4,
-            _ => 8,
-        };
+        let bits = bits_for(palette.len());
         let mut p = Self {
             palette,
             bits,
@@ -144,7 +139,7 @@ impl Paletted {
         p
     }
 
-    fn read(&self, i: usize) -> usize {
+    pub(crate) fn read(&self, i: usize) -> usize {
         let bit = i * usize::from(self.bits);
         let mask = (1u64 << self.bits) - 1;
         // The mask keeps at most 8 bits, so the cast is lossless.
@@ -160,12 +155,22 @@ impl Paletted {
     }
 }
 
+/// Smallest index width (1, 2, 4 or 8 bits) for a palette of `len` entries.
+pub(crate) fn bits_for(len: usize) -> u8 {
+    match len {
+        0..=2 => 1,
+        3..=4 => 2,
+        5..=16 => 4,
+        _ => 8,
+    }
+}
+
 /// Builds the array on the heap: `Box::new([..; CHUNK_VOLUME])` would first put 64 KiB on the stack.
 #[expect(
     clippy::expect_used,
     reason = "the Vec has exactly CHUNK_VOLUME elements, the conversion cannot fail"
 )]
-fn direct_from(block_at: impl Fn(usize) -> BlockId) -> Box<[BlockId; CHUNK_VOLUME]> {
+pub(crate) fn direct_from(block_at: impl Fn(usize) -> BlockId) -> Box<[BlockId; CHUNK_VOLUME]> {
     let blocks: Vec<BlockId> = (0..CHUNK_VOLUME).map(block_at).collect();
     blocks
         .into_boxed_slice()
@@ -174,7 +179,7 @@ fn direct_from(block_at: impl Fn(usize) -> BlockId) -> Box<[BlockId; CHUNK_VOLUM
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use proptest::prelude::*;
 
@@ -250,13 +255,13 @@ mod tests {
 
     /// Edits as (voxel index, block). The alphabet size picks which layouts get exercised:
     /// 2 stays at 1 bit, 16 reaches 4-8 bits, 400 usually reaches Direct.
-    fn edits() -> impl Strategy<Value = Vec<(usize, BlockId)>> {
+    pub(crate) fn edits() -> impl Strategy<Value = Vec<(usize, BlockId)>> {
         prop_oneof![Just(2u16), Just(16), Just(400)].prop_flat_map(|alphabet| {
             prop::collection::vec((0..CHUNK_VOLUME, (0..alphabet).prop_map(BlockId)), 0..800)
         })
     }
 
-    fn apply(edits: &[(usize, BlockId)]) -> (ChunkStorage, Vec<BlockId>) {
+    pub(crate) fn apply(edits: &[(usize, BlockId)]) -> (ChunkStorage, Vec<BlockId>) {
         let mut storage = ChunkStorage::default();
         let mut model = vec![BlockId::AIR; CHUNK_VOLUME];
         for &(i, block) in edits {
