@@ -2989,6 +2989,7 @@ dependencies = [
  "bevy",
  "game_protocol",
  "game_voxel",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

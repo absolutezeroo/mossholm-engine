@@ -4,11 +4,15 @@
 //! unseeded RNG, `HashMap` iteration, transcendental float functions
 //! (see `crates/game_sim/clippy.toml`).
 
+mod edit;
 mod world;
 
 #[cfg(test)]
 mod test_app;
 
+pub use edit::{
+    Applied, BEDROCK, EDIT_COOLDOWN_TICKS, Edit, EditCooldown, EditError, is_breakable, try_edit,
+};
 pub use world::VoxelWorld;
 
 use bevy::prelude::*;
