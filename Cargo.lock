@@ -3827,11 +3827,17 @@ dependencies = [
 name = "game_server"
 version = "0.0.0"
 dependencies = [
+ "anyhow",
+ "bevy",
+ "game_content",
  "game_net",
  "game_persistence",
  "game_protocol",
  "game_sim",
  "game_voxel",
+ "game_worldgen",
+ "lightyear",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

@@ -19,7 +19,10 @@ pub use input::{
     LocalInputMarker, MAX_INPUT_MESSAGES_PER_FRAME, MoveAction, MoveActionState, MoveInputSequence,
     RejectedInputs, WriteMoveInput, replicated_player,
 };
-pub use protocol::{PROTOCOL_ID, WORLD_CHANNEL_PRIORITY, WorldChannel, protocol_id};
+pub use protocol::{
+    DEFAULT_SERVER_PORT, DEV_PRIVATE_KEY, PROTOCOL_ID, WORLD_CHANNEL_PRIORITY, WorldChannel,
+    protocol_id,
+};
 
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
