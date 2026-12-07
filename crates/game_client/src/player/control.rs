@@ -10,7 +10,7 @@ use bevy::{
 };
 use game_protocol::MoveInput;
 use game_sim::{
-    Edit, EditCooldown, PlayerInput, PrevSimPos, SimPos, Tick, VoxelWorld, player_aabb,
+    Blocks, Edit, EditCooldown, PlayerInput, PrevSimPos, SimPos, Tick, VoxelWorld, player_aabb,
     player_bundle, try_edit,
 };
 use game_voxel::{BlockId, BlockPos, SUB_BLOCK_UNITS, SubBlockPos};
@@ -186,6 +186,7 @@ fn edit_blocks(
     players: Query<'_, '_, &SimPos>,
     mut cooldown: ResMut<'_, LocalEditCooldown>,
     mut world: ResMut<'_, VoxelWorld>,
+    blocks: Res<'_, Blocks>,
     mut commands: Commands<'_, '_>,
     mut meshes: ResMut<'_, Assets<Mesh>>,
     material: Option<Res<'_, ChunkMaterial>>,
@@ -211,7 +212,7 @@ fn edit_blocks(
         return;
     };
     let bodies: Vec<_> = players.iter().map(|pos| player_aabb(pos.0)).collect();
-    let Ok(applied) = try_edit(&mut world, edit, &bodies, &mut cooldown.0, *tick) else {
+    let Ok(applied) = try_edit(&mut world, &blocks, edit, &bodies, &mut cooldown.0, *tick) else {
         // ponytail: a refused edit is silent until there is UI feedback.
         return;
     };
@@ -219,6 +220,7 @@ fn edit_blocks(
         chunks::remesh(
             chunk,
             &world,
+            &blocks,
             &mut commands,
             &mut meshes,
             &material,

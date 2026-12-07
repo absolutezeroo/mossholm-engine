@@ -12,7 +12,7 @@
 
 use bevy::prelude::Component;
 use game_protocol::MoveInput;
-use game_voxel::{Aabb, SubBlockPos};
+use game_voxel::{Aabb, BlockRegistry, SubBlockPos};
 
 use crate::VoxelWorld;
 use crate::physics::collision::move_aabb;
@@ -96,8 +96,14 @@ pub const fn player_aabb(feet: SubBlockPos) -> Aabb {
 ///   buffered for [`JUMP_BUFFER_TICKS`], if the player is on the ground or left it less than
 ///   [`COYOTE_TICKS`] ago; holding JUMP never jumps again;
 /// - if the move touches an unloaded chunk, the tick is a no-op (the player freezes, its state
-///   is unchanged).
-pub fn step_player(state: &mut PlayerState, input: MoveInput, world: &VoxelWorld) {
+///   is unchanged);
+/// - collisions follow the `SOLID` flag of `registry` (see [`move_aabb`]).
+pub fn step_player(
+    state: &mut PlayerState,
+    input: MoveInput,
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+) {
     let mut next = *state;
     let buttons = input.buttons & MoveInput::ALL_BUTTONS;
     let held = |button: u8| buttons & button != 0;
@@ -140,7 +146,7 @@ pub fn step_player(state: &mut PlayerState, input: MoveInput, world: &VoxelWorld
     }
 
     // Collision.
-    let result = move_aabb(world, player_aabb(next.pos), next.vel);
+    let result = move_aabb(world, registry, player_aabb(next.pos), next.vel);
     if result.frozen {
         return;
     }
@@ -208,10 +214,15 @@ pub(crate) mod tests {
     use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS};
 
     use super::*;
+    use crate::test_app::{STONE, test_registry};
 
     const U: i32 = SUB_BLOCK_UNITS;
-    const STONE: BlockId = BlockId(1);
     const NONE: u8 = 0;
+
+    /// `step_player` with the test registry.
+    fn step_player(state: &mut PlayerState, input: MoveInput, world: &VoxelWorld) {
+        super::step_player(state, input, world, test_registry());
+    }
 
     /// Chunks `-1..=0` on every axis loaded, stone floor with its top face at `y = 0`.
     pub(crate) fn floor_world() -> VoxelWorld {

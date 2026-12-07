@@ -6,8 +6,10 @@ use std::collections::HashMap;
 use bevy::{
     asset::RenderAssetUsages, mesh::Indices, prelude::*, render::render_resource::PrimitiveTopology,
 };
-use game_sim::VoxelWorld;
-use game_voxel::{BlockId, BlockPos, CHUNK_SIZE, ChunkMesh, ChunkPos, PaddedChunk, mesh_naive};
+use game_sim::{Blocks, VoxelWorld};
+use game_voxel::{
+    BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkMesh, ChunkPos, PaddedChunk, mesh_naive,
+};
 
 use crate::terrain::demo_world::{DIRT, GRASS, SAND, STONE};
 
@@ -32,6 +34,7 @@ fn mesh_all_chunks(
     mut materials: ResMut<'_, Assets<StandardMaterial>>,
     mut entities: ResMut<'_, ChunkEntities>,
     world: Res<'_, VoxelWorld>,
+    blocks: Res<'_, Blocks>,
 ) {
     let material = ChunkMaterial(materials.add(StandardMaterial {
         base_color: Color::WHITE,
@@ -44,6 +47,7 @@ fn mesh_all_chunks(
         remesh(
             pos,
             &world,
+            &blocks,
             &mut commands,
             &mut meshes,
             &material,
@@ -58,13 +62,17 @@ fn mesh_all_chunks(
 pub fn remesh(
     pos: ChunkPos,
     world: &VoxelWorld,
+    registry: &BlockRegistry,
     commands: &mut Commands<'_, '_>,
     meshes: &mut Assets<Mesh>,
     material: &ChunkMaterial,
     entities: &mut ChunkEntities,
 ) {
     // Unloaded neighbours read as air: border faces show until they load.
-    let mesh = mesh_naive(&PaddedChunk::sample(pos, |p| block_or_air(world, p)));
+    let mesh = mesh_naive(
+        &PaddedChunk::sample(pos, |p| block_or_air(world, p)),
+        registry,
+    );
     match (entities.0.get(&pos), mesh.is_empty()) {
         (Some((_, handle)), false) => {
             // An `Index` id from `Assets::add` is always accepted.

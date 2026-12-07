@@ -5,7 +5,8 @@ mod player;
 mod terrain;
 
 use bevy::prelude::*;
-use game_sim::SimPlugin;
+use game_sim::{Blocks, SimPlugin};
+use game_voxel::RegistryError;
 
 use player::camera::OrbitCamera;
 
@@ -14,9 +15,10 @@ use game_net as _;
 
 const SKY: Color = Color::srgb(0.55, 0.78, 0.95);
 
-fn main() {
+fn main() -> Result<(), RegistryError> {
     App::new()
         .add_plugins((DefaultPlugins, SimPlugin))
+        .insert_resource(Blocks(terrain::demo_world::registry()?))
         // After SimPlugin, which inits an empty world.
         .insert_resource(terrain::demo_world::generate(4))
         .add_plugins((terrain::chunks::plugin, player::plugin))
@@ -28,6 +30,7 @@ fn main() {
         })
         .add_systems(Startup, spawn_camera_and_light)
         .run();
+    Ok(())
 }
 
 fn spawn_camera_and_light(mut commands: Commands<'_, '_>) {

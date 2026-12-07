@@ -4,12 +4,37 @@
 //! the world it plays in (the server is authoritative).
 
 use game_sim::VoxelWorld;
-use game_voxel::{BlockId, BlockPos, CHUNK_SIZE, ChunkPos, ChunkStorage, LocalPos};
+use game_voxel::{
+    AIR_NAME, BlockDef, BlockFlags, BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos,
+    ChunkStorage, LocalPos, RegistryError,
+};
 
 pub const GRASS: BlockId = BlockId(1);
 pub const DIRT: BlockId = BlockId(2);
 pub const STONE: BlockId = BlockId(3);
 pub const SAND: BlockId = BlockId(4);
+
+/// Registry matching the ids above, in id order.
+// ponytail: hard-coded demo content until the client receives the registry from the server
+// (later content steps).
+pub fn registry() -> Result<BlockRegistry, RegistryError> {
+    let block = BlockFlags::SOLID
+        .union(BlockFlags::OPAQUE)
+        .union(BlockFlags::BREAKABLE)
+        .union(BlockFlags::PLACEABLE);
+    let def = |name: &str, flags: BlockFlags| BlockDef {
+        name: name.to_owned(),
+        flags,
+        color: [0, 0, 0],
+    };
+    BlockRegistry::new(vec![
+        def(AIR_NAME, BlockFlags::default()),
+        def("core:grass", block),
+        def("core:dirt", block),
+        def("core:stone", block),
+        def("core:sand", block),
+    ])
+}
 
 /// Chunks with x and z in `-radius..radius`, y in `-2..2`.
 pub fn generate(radius: i32) -> VoxelWorld {
