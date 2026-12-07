@@ -1,5 +1,5 @@
-# CI : format, lint, tests, dépendances, règles d'architecture.
-# Versions des actions à vérifier à l'installation (checkout, rust-cache, install-action).
+# CI: format, lint, tests, dependencies, architecture rules.
+# Action versions to check when installing (checkout, rust-cache, install-action).
 name: CI
 
 on:
@@ -16,34 +16,41 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  CARGO_INCREMENTAL: 0          # l'incrémental ralentit la CI et gonfle le cache
-  CARGO_PROFILE_TEST_DEBUG: 0   # debuginfo inutile pour les tests en CI
-  SQLX_OFFLINE: "true"          # sqlx::query! compile depuis .sqlx/ (cargo sqlx prepare --workspace)
-  INSTA_UPDATE: "no"            # un snapshot divergent fait échouer les tests
+  CARGO_INCREMENTAL: 0          # incremental builds slow CI down and bloat the cache
+  CARGO_PROFILE_TEST_DEBUG: 0   # no debuginfo needed for CI tests
+  SQLX_OFFLINE: "true"          # sqlx::query! compiles from .sqlx/ (cargo sqlx prepare --workspace)
+  INSTA_UPDATE: "no"            # a diverging snapshot fails the tests
 
 jobs:
   fmt:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: rustup toolchain install   # lit rust-toolchain.toml
+      - run: rustup toolchain install   # reads rust-toolchain.toml
       - run: cargo fmt --all --check
 
   clippy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Dépendances système de Bevy (client)
+      - name: Bevy system dependencies (client)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   test:
-    runs-on: ubuntu-latest
+    # Linux and Windows: golden tests (chunk encoding, generated chunk hashes, wire format)
+    # must give the same bytes on both (ADR 0015).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
-      - name: Dépendances système de Bevy (client)
+      - name: Bevy system dependencies (client)
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -51,7 +58,7 @@ jobs:
         with:
           tool: cargo-nextest
       - run: cargo nextest run --workspace --locked --profile ci --no-tests=pass
-      # nextest n'exécute pas les doctests.
+      # nextest does not run doctests.
       - run: cargo test --doc --workspace --locked
 
   deny:
@@ -68,13 +75,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 0              # protocol-check compare avec la branche cible
+          fetch-depth: 0              # protocol-check diffs against the target branch
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - name: Règles de dépendances entre crates (INV-11)
+      - name: Dependency rules between crates (INV-11)
         run: cargo xtask deps-check
-      - name: Skills .agents et .claude identiques
+      - name: Skills in .agents and .claude are identical
         run: cargo xtask sync-skills --check
-      - name: Format réseau versionné (INV-06)
+      - name: Versioned wire format (INV-06)
         if: github.event_name == 'pull_request'
         run: cargo xtask protocol-check "origin/${{ github.base_ref }}"
