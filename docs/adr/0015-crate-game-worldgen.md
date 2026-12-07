@@ -49,6 +49,7 @@ Options retenues : **1, a, i**.
 
 **Déterminisme.**
 - Contrat : **même seed + même contenu = mêmes octets de chunk**, quel que soit l'ordre de génération. L'identité d'un monde comprend donc la seed et les versions des packs ; changer de pack ne modifie que les chunks générés ensuite.
+  - Amendé par l'ADR 0016 (2026-12-07) : un chunk est une fonction pure de (seed, position, contenu, **carte globale**). La carte globale grossière est elle-même une fonction pure de la seed et des réglages, calculée au démarrage du serveur, persistée et lue en lecture seule.
 - Les flottants sont permis (le serveur seul génère), mais seulement `+ − × ÷` et `sqrt` : pas de fonctions transcendantes (`sin`, `cos`, `powf`, `exp`…), dont la précision « *varies by platform, Rust version, and can even differ within the same execution* » (doc de `f32`). Les splines sont en Hermite cubique (arithmétique de base).
 - Hash de position : un splitmix64 écrit dans le crate (une dizaine de lignes, sans dépendance). `std::hash::DefaultHasher` est exclu (algorithme non garanti stable d'une version de Rust à l'autre ; fait connu, **non revérifié**). Pas d'itération de `HashMap`.
 - Les sels de hash viennent du **nom** de la feature (`core:oak_tree`), jamais d'un index de registre : ajouter un pack ne rebat pas les autres features.
@@ -61,6 +62,7 @@ Options retenues : **1, a, i**.
 - Une `ColumnData` *(prévu)* par colonne (climat, biome, hauteur min/max) est calculée une fois et partagée par `Arc` entre les chunks verticaux, avec un cache LRU indexé par `(cx, cz)`.
 - **Sortie anticipée** : `Uniform(air)` si le chunk est entièrement au-dessus du maximum de la colonne plus l'amplitude 3D, `Uniform(pierre)` s'il est entièrement en dessous, sans évaluer de bruit 3D.
 - Hors du premier jet : grottes, aquifères, minerais, érosion simulée (une pré-passe globale contredirait « un chunk = une fonction pure »).
+  - Levé par l'ADR 0016 (2026-12-07) pour la pré-passe globale : elle devient une entrée en lecture seule de chaque chunk, qui reste indépendant de l'ordre de génération.
 
 **Features tirées, jamais poussées.** Pour une feature de rayon maximal `R`, le monde est découpé en cellules ; le candidat de chaque cellule dérive de `hash(seed, sel(nom), cx, cz)`. Le chunk C parcourt les cellules dont l'empreinte (position ± `R`) le recoupe, recalcule au besoin la hauteur de surface voisine avec les fonctions pures de colonne (jamais en lisant les chunks voisins), puis **n'écrit que ses propres voxels**. Les conflits se règlent par priorité de feature puis par hash, jamais par « qui a généré en premier ».
 
