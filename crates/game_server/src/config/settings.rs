@@ -20,7 +20,7 @@ use super::key::{NetcodeKey, ReadFile, load_key};
 use super::{Exposure, check_exposure, env};
 use crate::edit::{EDIT_BURST, EDIT_REFILL_TICKS, EditLimits, MAX_EDIT_REQUESTS_PER_FRAME};
 use crate::streaming::{
-    DEFAULT_WINDOW, Interest, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS, MAX_WINDOW,
+    DEFAULT_WINDOW, Interest, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS, MAX_WINDOW, StreamingLimits,
 };
 
 /// Version of the `server.ron` format. A file with another version is refused (migrations
@@ -33,11 +33,11 @@ pub const DEFAULT_BIND_ADDR: SocketAddr =
 pub const DEFAULT_SEED: u64 = 0x564F_584D_0000_0001;
 /// Default world radius in chunks (x and z in `-radius..radius`).
 pub const DEFAULT_WORLD_RADIUS: i32 = 4;
-/// Code ceiling of the world radius: generation runs synchronously at startup and every chunk
-/// is pushed to every client at once (no interest area before step S2).
+/// Code ceiling of the world radius: generation runs synchronously at startup and the whole
+/// world stays in memory (no generation on demand before step S3).
 pub const MAX_WORLD_RADIUS: i32 = 16;
-/// Code ceiling (and default) of simultaneous connections: every connection queues the whole
-/// world until the streaming window (S2), this bounds that memory.
+/// Code ceiling (and default) of simultaneous connections, to measure with bots: each one
+/// holds a chunk stream (bounded by the interest cylinder and the in-flight window).
 pub const MAX_PLAYERS: usize = 16;
 /// Default log filter (`tracing` `EnvFilter` syntax).
 const DEFAULT_LOG_FILTER: &str = "info";
@@ -344,6 +344,14 @@ impl ServerConfig {
         .unwrap_or_default()
     }
 
+    /// The streaming cylinder and window (validated by `load`).
+    pub fn streaming_limits(&self) -> StreamingLimits {
+        StreamingLimits {
+            interest: self.interest(),
+            window: self.streaming_window.value,
+        }
+    }
+
     pub fn edit_limits(&self) -> EditLimits {
         EditLimits {
             burst: self.edit_burst.value,
@@ -411,7 +419,7 @@ impl ServerConfig {
             "streaming_radius",
             &format!(
                 "Horizontal radius of the chunks sent around a player, in chunks.\n\
-                 Range: 2 to {MAX_STREAMING_RADIUS} (code ceiling). Used from chunk streaming (S2)."
+                 Range: 2 to {MAX_STREAMING_RADIUS} (code ceiling)."
             ),
             &Interest::DEFAULT.radius(),
         )
@@ -419,7 +427,7 @@ impl ServerConfig {
             "streaming_half_height",
             &format!(
                 "Vertical half-height of the chunks sent around a player, in chunks.\n\
-                 Range: 1 to {MAX_HALF_HEIGHT} (code ceiling). Used from chunk streaming (S2)."
+                 Range: 1 to {MAX_HALF_HEIGHT} (code ceiling)."
             ),
             &Interest::DEFAULT.half_height(),
         )
@@ -427,7 +435,7 @@ impl ServerConfig {
             "streaming_window",
             &format!(
                 "Chunks sent and not yet acknowledged per client.\n\
-                 Range: 1 to {MAX_WINDOW} (code ceiling). Used from chunk streaming (S2)."
+                 Range: 1 to {MAX_WINDOW} (code ceiling)."
             ),
             &DEFAULT_WINDOW,
         )

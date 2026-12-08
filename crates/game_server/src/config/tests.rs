@@ -244,8 +244,16 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
         assert!(errors.to_string().contains("out of range"), "{errors}");
     }
     // The cylinder of a lowered setting.
-    let config = config(Some("(streaming_radius: 4, streaming_half_height: 2)"), &[]);
+    let config = config(
+        Some("(streaming_radius: 4, streaming_half_height: 2, streaming_window: 9)"),
+        &[],
+    );
     assert_eq!(config.interest(), Interest::new(4, 2).unwrap());
+    let limits = config.streaming_limits();
+    assert_eq!(
+        (limits.interest, limits.window),
+        (Interest::new(4, 2).unwrap(), 9)
+    );
     // Below the lower bound that keeps `Interest::drawn` non-empty.
     assert!(load(Some("(streaming_radius: 1)"), &[]).is_err());
 }

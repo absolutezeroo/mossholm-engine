@@ -1,16 +1,18 @@
 //! Chunks and block changes pushed by the server (ADR 0014) into the client's `VoxelWorld`
 //! and the meshing queue, and the acks that settle the client's predicted edits. The client
-//! never asks for a chunk; it stores what it receives, after checking it.
+//! never asks for a chunk; it stores what it receives, after checking it, and acknowledges
+//! how many it received (`ChunkAck`, the server's flow control).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use bevy::prelude::*;
-use game_protocol::{ChunkPayload, EditResult, WorldToClient};
+use game_net::IntentChannel;
+use game_protocol::{ChunkPayload, ClientIntent, EditResult, WorldToClient};
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{
     BlockId, BlockRegistry, ChunkPos, ChunkRevision, ChunkStorage, DecodeError, LocalPos,
 };
-use lightyear::prelude::MessageReceiver;
+use lightyear::prelude::{MessageReceiver, MessageSender};
 
 use crate::net::edits::PredictedEdits;
 
@@ -110,8 +112,18 @@ impl RevisionCheck {
 /// unload forgets the chunk. A block change is checked (revision, world bounds, known id)
 /// and shown unless a predicted edit covers the cell; an edit ack ends predictions and puts
 /// back the server's block where none is left. Edited chunks are remeshed synchronously.
+///
+/// Every `ChunkData` received, valid or not, is acknowledged: one `ChunkAck` per frame with
+/// their count, so the server's in-flight window never leaks a slot.
 pub(crate) fn apply_world_messages(
-    mut receivers: Query<'_, '_, &mut MessageReceiver<WorldToClient>>,
+    mut receivers: Query<
+        '_,
+        '_,
+        (
+            &mut MessageReceiver<WorldToClient>,
+            Option<&mut MessageSender<ClientIntent>>,
+        ),
+    >,
     mut world: ResMut<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
     mut revisions: ResMut<'_, ChunkRevisions>,
@@ -122,8 +134,12 @@ pub(crate) fn apply_world_messages(
     let mut remesh = BTreeSet::new();
     // A plain `&mut`, not the `ResMut` wrapper: lets the borrow checker split its fields.
     let revisions = &mut *revisions;
-    for mut receiver in &mut receivers {
+    for (mut receiver, sender) in &mut receivers {
+        let mut received_chunks = 0_usize;
         for message in receiver.receive() {
+            if matches!(message, WorldToClient::ChunkData { .. }) {
+                received_chunks += 1;
+            }
             match message {
                 WorldToClient::ChunkData {
                     pos,
@@ -204,6 +220,11 @@ pub(crate) fn apply_world_messages(
                 }
             }
         }
+        if let Some(mut sender) = sender {
+            for count in chunk_acks(received_chunks) {
+                sender.send::<IntentChannel>(ClientIntent::ChunkAck { count });
+            }
+        }
     }
     for pos in remesh {
         chunks.remesh_now(pos, &world, &blocks);
@@ -220,9 +241,27 @@ pub(crate) fn apply_world_messages(
     }
 }
 
+/// The `ChunkAck` counts acknowledging `received` chunks: one ack, split only past
+/// `u16::MAX` (never with the server's window of at most 256), none for zero.
+fn chunk_acks(mut received: usize) -> impl Iterator<Item = u16> {
+    std::iter::from_fn(move || {
+        let count = u16::try_from(received).unwrap_or(u16::MAX);
+        received -= usize::from(count);
+        (count > 0).then_some(count)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use game_protocol::EncodedChunk;
+
+    #[test]
+    fn chunk_acks_cover_the_count_once() {
+        assert_eq!(chunk_acks(0).count(), 0);
+        assert_eq!(chunk_acks(7).collect::<Vec<_>>(), [7]);
+        let big: Vec<_> = chunk_acks(usize::from(u16::MAX) * 2 + 3).collect();
+        assert_eq!(big, [u16::MAX, u16::MAX, 3]);
+    }
 
     #[test]
     fn revisions_must_follow_each_other() {

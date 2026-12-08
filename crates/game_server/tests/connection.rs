@@ -8,6 +8,7 @@
     reason = "test harness outside #[test] functions: a failure must abort the test"
 )]
 
+use std::collections::BTreeSet;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
@@ -15,22 +16,24 @@ use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use game_net::{
-    DEV_PRIVATE_KEY, LocalInputMarker, MoveAction, MoveActionState, NetClientPlugin, PROTOCOL_ID,
-    WriteMoveInput,
+    DEV_PRIVATE_KEY, IntentChannel, LocalInputMarker, MoveAction, MoveActionState, NetClientPlugin,
+    PROTOCOL_ID, WriteMoveInput,
 };
-use game_protocol::{ChunkPayload, MoveInput, WorldToClient};
+use game_protocol::{ChunkPayload, ClientIntent, MoveInput, WorldToClient};
+use game_server::streaming::{ChunkStream, Interest, StreamingLimits};
 use game_server::{ServerPlugin, ServerWorld, SpawnPoint};
 use game_sim::{
     Blocks, LocalTickPlugin, PlayerInput, PrevSimPos, SimPlugin, SimPos, TICK_DURATION, VoxelWorld,
 };
-use game_voxel::{BlockRegistry, ChunkStorage, LocalPos};
+use game_voxel::{BlockRegistry, ChunkPos, ChunkStorage, LocalPos, SUB_BLOCK_UNITS, SubBlockPos};
 use game_worldgen::WorldGenerator;
 use lightyear::crossbeam::CrossbeamIo;
 use lightyear::prelude::client::{Client, Connect, Disconnect, LocalTimelineSync, NetcodeClient};
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 use lightyear::prelude::{
-    Authentication, Connected, Controlled, Link, LinkOf, Linked, MessageReceiver, MessageRegistry,
-    PeerAddr, PingConfig, PingManager, Predicted, ReplicationReceiver,
+    Authentication, Connected, Controlled, ControlledBy, Link, LinkOf, Linked, MessageReceiver,
+    MessageRegistry, MessageSender, PeerAddr, PingConfig, PingManager, Predicted,
+    ReplicationReceiver,
 };
 
 const SERVER_ADDR: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 5000);
@@ -61,8 +64,15 @@ struct Net {
 }
 
 impl Net {
-    /// A started server with a small generated world and one connected, synchronized client.
+    /// A started server with a small generated world and one connected, synchronized client
+    /// that acknowledges every chunk it receives.
     fn new() -> Self {
+        Self::with(StreamingLimits::default(), true)
+    }
+
+    /// Same, with the server's streaming `limits`, the client acknowledging chunks if
+    /// `auto_ack`.
+    fn with(limits: StreamingLimits, auto_ack: bool) -> Self {
         let now = Instant::now();
         let registry = registry();
 
@@ -72,7 +82,9 @@ impl Net {
         ServerWorld::generate(&generator, RADIUS)
             .unwrap()
             .insert_into(&mut server);
-        server.insert_resource(Blocks(registry.clone()));
+        server
+            .insert_resource(Blocks(registry.clone()))
+            .insert_resource(limits);
         server.finish();
         server.cleanup();
         let server_entity = server
@@ -99,7 +111,10 @@ impl Net {
             .add_plugins((MinimalPlugins, NetClientPlugin))
             .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>())
             .insert_resource(Blocks(registry))
-            .init_resource::<Received>()
+            .insert_resource(Received {
+                auto_ack,
+                ..default()
+            })
             .add_systems(Update, drain_world_messages);
         client.finish();
         client.cleanup();
@@ -198,6 +213,66 @@ impl Net {
         panic!("condition not reached after {MAX_STEPS} steps");
     }
 
+    /// Server: the chunk of the spawn point.
+    fn spawn_chunk(&self) -> ChunkPos {
+        self.server
+            .world()
+            .resource::<SpawnPoint>()
+            .0
+            .block()
+            .chunk()
+    }
+
+    /// Server: its world's chunks in the cylinder `interest` around `centre`.
+    fn wanted(&self, interest: Interest, centre: ChunkPos) -> BTreeSet<ChunkPos> {
+        let world = self.server.world().resource::<VoxelWorld>();
+        interest
+            .wanted(centre)
+            .into_iter()
+            .filter(|&pos| world.chunk(pos).is_some())
+            .collect()
+    }
+
+    /// Server: the client's chunk stream.
+    fn stream(&self) -> ChunkStream {
+        self.server
+            .world()
+            .get::<ChunkStream>(self.link)
+            .unwrap()
+            .clone()
+    }
+
+    /// Client: what it holds (received and not unloaded) and how many `ChunkData` it got.
+    fn received(&self) -> (BTreeSet<ChunkPos>, usize) {
+        let received = self.client.world().resource::<Received>();
+        (received.held(), received.chunk_data())
+    }
+
+    /// Client: sends `ChunkAck`s with these counts, in one frame.
+    fn ack(&mut self, counts: &[u16]) {
+        let mut sender = self
+            .client
+            .world_mut()
+            .get_mut::<MessageSender<ClientIntent>>(self.client_entity)
+            .unwrap();
+        for &count in counts {
+            sender.send::<IntentChannel>(ClientIntent::ChunkAck { count });
+        }
+    }
+
+    /// Server: moves the client's player to `feet` (an admin teleport).
+    fn teleport(&mut self, feet: SubBlockPos) {
+        let link = self.link;
+        let world = self.server.world_mut();
+        let player = world
+            .query::<(Entity, &ControlledBy)>()
+            .iter(world)
+            .find(|(_, owner)| owner.owner == link)
+            .map(|(player, _)| player)
+            .unwrap();
+        world.get_mut::<SimPos>(player).unwrap().0 = feet;
+    }
+
     /// Server: the player entities (those with a simulated position).
     fn server_players(&mut self) -> Vec<(Entity, SimPos)> {
         self.server
@@ -230,33 +305,80 @@ impl Net {
 
 /// World messages received by the client so far.
 #[derive(Resource, Default)]
-struct Received(Vec<WorldToClient>);
+struct Received {
+    messages: Vec<WorldToClient>,
+    /// Acknowledge the chunks of each frame, as the real client does.
+    auto_ack: bool,
+}
+
+impl Received {
+    /// The chunks the client holds: received and not unloaded since.
+    fn held(&self) -> BTreeSet<ChunkPos> {
+        let mut held = BTreeSet::new();
+        for message in &self.messages {
+            match message {
+                WorldToClient::ChunkData { pos, .. } => {
+                    held.insert(*pos);
+                }
+                WorldToClient::ChunkUnload { pos } => {
+                    held.remove(pos);
+                }
+                _ => {}
+            }
+        }
+        held
+    }
+
+    fn chunk_data(&self) -> usize {
+        self.messages
+            .iter()
+            .filter(|m| matches!(m, WorldToClient::ChunkData { .. }))
+            .count()
+    }
+
+    fn unloads(&self) -> usize {
+        self.messages
+            .iter()
+            .filter(|m| matches!(m, WorldToClient::ChunkUnload { .. }))
+            .count()
+    }
+}
 
 /// lightyear clears unread messages in `Last`: read them during the frame.
 fn drain_world_messages(
-    mut receivers: Query<'_, '_, &mut MessageReceiver<WorldToClient>>,
+    mut receivers: Query<
+        '_,
+        '_,
+        (
+            &mut MessageReceiver<WorldToClient>,
+            &mut MessageSender<ClientIntent>,
+        ),
+    >,
     mut received: ResMut<'_, Received>,
 ) {
-    for mut receiver in &mut receivers {
-        received.0.extend(receiver.receive());
+    for (mut receiver, mut sender) in &mut receivers {
+        let before = received.chunk_data();
+        received.messages.extend(receiver.receive());
+        let count = u16::try_from(received.chunk_data() - before).unwrap();
+        if received.auto_ack && count > 0 {
+            sender.send::<IntentChannel>(ClientIntent::ChunkAck { count });
+        }
     }
 }
 
 #[test]
-fn client_receives_every_chunk_and_its_own_player() {
+fn client_receives_its_chunks_nearest_first_and_its_own_player() {
     let mut net = Net::new();
-    let expected: Vec<_> = net
-        .server
-        .world()
-        .resource::<VoxelWorld>()
-        .chunk_positions()
-        .collect();
-    net.step_until(|net| net.client.world().resource::<Received>().0.len() >= expected.len());
+    let centre = net.spawn_chunk();
+    let expected: Vec<_> = net.wanted(Interest::DEFAULT, centre).into_iter().collect();
+    net.step_until(|net| {
+        net.client.world().resource::<Received>().messages.len() >= expected.len()
+    });
 
     let server_world = net.server.world().resource::<VoxelWorld>().clone();
-    let received = &net.client.world().resource::<Received>().0;
+    let received = &net.client.world().resource::<Received>().messages;
     assert_eq!(received.len(), expected.len(), "one message per chunk");
-    let mut positions = Vec::new();
+    let mut positions: Vec<ChunkPos> = Vec::new();
     for message in received {
         let WorldToClient::ChunkData { pos, payload, .. } = message else {
             panic!("unexpected {message:?}");
@@ -271,8 +393,16 @@ fn client_receives_every_chunk_and_its_own_player() {
         );
         positions.push(*pos);
     }
+    let distance = |pos: &ChunkPos| game_server::streaming::distance_squared(centre, *pos);
+    assert!(
+        positions.is_sorted_by_key(distance),
+        "nearest first: {positions:?}"
+    );
     positions.sort();
-    assert_eq!(positions, expected, "every chunk of the world, once");
+    assert_eq!(
+        positions, expected,
+        "every chunk of the world in the cylinder, once"
+    );
 
     let player = net.own_player();
     let spawn = net.server.world().resource::<SpawnPoint>().0;
@@ -358,4 +488,98 @@ fn disconnect_despawns_the_player() {
         net.server.world().get_entity(net.link).is_err(),
         "the link is gone too"
     );
+}
+
+/// ADR 0014, step S2: the window is never exceeded, an ack frees at most the chunks in flight
+/// (the excess is counted and ignored), and a flood of acks in one frame is bounded.
+#[test]
+fn window_is_never_exceeded_and_excess_acks_are_ignored() {
+    let limits = StreamingLimits {
+        interest: Interest::DEFAULT,
+        window: 4,
+    };
+    let mut net = Net::with(limits, false);
+    net.steps(20);
+    assert_eq!(net.received().1, 4, "4 chunks, then nothing without an ack");
+    assert_eq!(net.stream().chunks().in_flight_len(), 4);
+
+    net.ack(&[2]);
+    net.steps(20);
+    assert_eq!(net.received().1, 6, "2 slots freed, 2 more chunks");
+    assert_eq!(net.stream().chunks().in_flight_len(), 4);
+
+    // 4 in flight: 996 of this ack are excess. It cannot open the window wider.
+    net.ack(&[1000]);
+    net.steps(20);
+    let stream = net.stream();
+    assert_eq!(stream.excess_acks, 996);
+    assert_eq!(stream.acked, 6);
+    assert_eq!(net.received().1, 10);
+    assert_eq!(stream.chunks().in_flight_len(), 4);
+
+    // A flood of acks: at most a window of them is read per frame, every ack past the
+    // chunks in flight is wasted, and the window still holds.
+    net.ack(&[1; 50]);
+    net.steps(20);
+    let flooded = net.stream();
+    assert_eq!(flooded.acked, 10);
+    assert_eq!(
+        (flooded.excess_acks - stream.excess_acks) + flooded.dropped_acks,
+        46
+    );
+    assert!(flooded.dropped_acks > 0, "per-frame cap");
+    assert_eq!(flooded.chunks().in_flight_len(), 4);
+    assert_eq!(net.received().1, 14);
+}
+
+/// ADR 0014, step S2: leaving the spawn chunk unloads what leaves the retained cylinder
+/// (R + 2) and keeps the rest (hysteresis); coming back streams the unloaded chunks again.
+#[test]
+fn crossing_chunks_streams_and_unloads_with_hysteresis() {
+    let interest = Interest::new(2, 1).unwrap();
+    let mut net = Net::with(
+        StreamingLimits {
+            interest,
+            window: 8,
+        },
+        true,
+    );
+    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let home = net.spawn_chunk();
+    let first = net.wanted(interest, home);
+    assert!(first.len() > 8, "several windows");
+    net.step_until(|net| net.received().0 == first);
+
+    // Four chunks east, out of the generated world (x <= 1): the player freezes there, no
+    // chunk exists to send, the far side of the island is unloaded, the near side is kept.
+    let east = ChunkPos::new(home.x + 4, home.y, home.z);
+    let block = SUB_BLOCK_UNITS * 32;
+    net.teleport(SubBlockPos::new(spawn.x + 4 * block, spawn.y, spawn.z));
+    let retained = interest.retained();
+    let kept: BTreeSet<_> = first
+        .iter()
+        .copied()
+        .filter(|&pos| retained.contains(east, pos))
+        .collect();
+    assert!(!kept.is_empty() && kept.len() < first.len());
+    assert!(
+        kept.iter().all(|&pos| !interest.contains(east, pos)),
+        "kept only by the hysteresis"
+    );
+    let unloaded = first.len() - kept.len();
+    net.step_until(|net| net.received().0 == kept);
+    assert_eq!(
+        net.client.world().resource::<Received>().unloads(),
+        unloaded
+    );
+    net.steps(10);
+    assert_eq!(net.received().0, kept, "nothing more");
+
+    // Back home: the unloaded chunks are queued and sent again, nearest first.
+    let sent = net.received().1;
+    net.teleport(spawn);
+    net.step_until(|net| net.received().0 == first);
+    assert_eq!(net.received().1, sent + unloaded);
+    let stream = net.stream();
+    assert_eq!((stream.excess_acks, stream.dropped_acks), (0, 0));
 }

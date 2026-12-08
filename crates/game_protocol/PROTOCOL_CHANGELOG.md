@@ -5,6 +5,13 @@ Format : `## v<N> — AAAA-MM-JJ` puis la liste des changements sur le fil et l'
 
 Goldens du format (vérifiés par `cargo xtask protocol-check`) : un snapshot modifié ou supprimé, ou ajouté en même temps qu'une source du format, exige un incrément et une entrée ; un golden ajouté seul (couverture du format existant) exige une entrée ici. Dossiers : `crates/game_protocol/tests/snapshots` (messages) et `crates/game_net/tests/snapshots` (composants répliqués, input, ordre d'enregistrement lightyear).
 
+## v4 — 2026-12-08
+
+- `ClientIntent`: variant appended at the end, 1 `ChunkAck { count: u16 }` (varint, at most 4 bytes encoded). Cumulative flow control of the server's in-flight chunk window over the ordered `World` channel: "I received `count` more `ChunkData`". Names no chunk (INV-18); the server frees at most the chunks in flight, counts the excess and caps the acks read per frame.
+- No new channel nor registration: `ChunkAck` travels on `IntentChannel`, already registered (v3); the `game_net` registration golden is unchanged.
+- Semantics unchanged from ADR 0014 (step S2): the server now sends only the interest cylinder, nearest first, within the window, and `ChunkUnload` past the hysteresis; `BlockChanged` only to clients holding the chunk; `EditResult::Rejected.actual` is also air when the editor was not sent the chunk.
+- Golden: `tests/snapshots/edit_messages__golden_wire_format.snap` (two `ChunkAck` lines added). Pending human review.
+
 ## v3 — 2026-12-08
 
 - Nouvel enum racine `ClientIntent` (client vers serveur, channel d'intentions fiable ordonné) : variante 0 `EditRequest { seq: u32, edit: Edit }`. Au plus 26 octets.

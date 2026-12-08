@@ -24,13 +24,13 @@
     // Range: 1 to 16 (code ceiling).
     world_radius: 4,
     // Horizontal radius of the chunks sent around a player, in chunks.
-    // Range: 2 to 32 (code ceiling). Used from chunk streaming (S2).
+    // Range: 2 to 32 (code ceiling).
     streaming_radius: 8,
     // Vertical half-height of the chunks sent around a player, in chunks.
-    // Range: 1 to 16 (code ceiling). Used from chunk streaming (S2).
+    // Range: 1 to 16 (code ceiling).
     streaming_half_height: 4,
     // Chunks sent and not yet acknowledged per client.
-    // Range: 1 to 256 (code ceiling). Used from chunk streaming (S2).
+    // Range: 1 to 256 (code ceiling).
     streaming_window: 32,
     // Movement input messages read per client and server frame (excess dropped).
     // Range: 1 to 16 (code ceiling).

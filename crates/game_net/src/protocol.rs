@@ -32,8 +32,8 @@ pub const PROTOCOL_ID: u64 = protocol_id(PROTOCOL_VERSION);
 /// edit acks; ADR 0014). Send with `MessageSender<WorldToClient>::send::<WorldChannel>`.
 pub struct WorldChannel;
 
-/// Client -> server, reliable ordered: `ClientIntent` only (edit requests; later `ChunkAck`
-/// and the other player intents, ADR 0003 amended). Default priority. Send with
+/// Client -> server, reliable ordered: `ClientIntent` only (edit requests, `ChunkAck`; later
+/// the other player intents, ADR 0003 amended). Default priority. Send with
 /// `MessageSender<ClientIntent>::send::<IntentChannel>` on the `Client` entity.
 pub struct IntentChannel;
 

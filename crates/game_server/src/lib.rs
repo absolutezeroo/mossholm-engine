@@ -32,14 +32,14 @@ use game_sim::{LocalTickPlugin, SimPlugin};
 // Placeholder: remove once the crate actually uses this dependency.
 use game_persistence as _;
 
-/// lightyear's server and the shared protocol, the simulation driven by lightyear's tick, and
-/// the client lifecycle (player spawn, world push).
+/// lightyear's server and the shared protocol, the simulation driven by lightyear's tick, the
+/// client lifecycle (player spawn), edits and chunk streaming.
 pub struct ServerPlugin;
 
 impl Plugin for ServerPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(NetServerPlugin)
             .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>())
-            .add_plugins((session::plugin, edit::plugin));
+            .add_plugins((session::plugin, edit::plugin, streaming::plugin));
     }
 }

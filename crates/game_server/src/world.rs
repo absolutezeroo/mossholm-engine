@@ -1,5 +1,7 @@
-//! The world the server simulates and sends: generated once at startup, then pushed whole to
-//! every client that connects.
+//! The world the server simulates and sends: generated once at startup, then streamed to each
+//! client around its player (`crate::streaming`).
+
+use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use game_protocol::{ChunkPayload, EncodedChunk, PayloadTooLarge, WorldToClient};
@@ -15,10 +17,21 @@ const SPAWN_COLUMN: (i32, i32) = (0, 0);
 /// Generated chunk layers under the layer of the lowest column top (see `ServerWorld::generate`).
 const BELOW_SURFACE_LAYERS: i32 = 3;
 
-/// Every chunk of the world as its `ChunkData` message, built once and cloned for each client
-/// (AGENTS.md: serialize each chunk once per revision).
+/// Every chunk of the world as its `ChunkData` message (at its latest revision), keyed by its
+/// position, built once and cloned for each client (AGENTS.md: serialize each chunk once per
+/// revision). A position without an entry is a chunk the server does not have.
 #[derive(Resource, Clone, Debug, Default)]
-pub struct ChunkMessages(pub Vec<WorldToClient>);
+pub struct ChunkMessages(pub BTreeMap<ChunkPos, WorldToClient>);
+
+impl ChunkMessages {
+    /// The revision of the cached chunk `pos`, if the server has it.
+    pub fn revision(&self, pos: ChunkPos) -> Option<ChunkRevision> {
+        match self.0.get(&pos)? {
+            WorldToClient::ChunkData { revision, .. } => Some(*revision),
+            _ => None,
+        }
+    }
+}
 
 /// Feet position of a newly spawned player.
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
@@ -38,7 +51,7 @@ impl ServerWorld {
     /// would be walkable but never drawn. Players spawn on [`SPAWN_COLUMN`].
     ///
     // ponytail: synchronous, at startup, the whole world at once. Step S3 moves generation to
-    // `AsyncComputeTaskPool` and S1 sends only the interest cylinder around each player.
+    // `AsyncComputeTaskPool`, on demand around the players.
     pub fn generate(generator: &WorldGenerator, radius: i32) -> Result<Self, PayloadTooLarge> {
         let blocks = -radius * CHUNK_SIZE..radius * CHUNK_SIZE;
         let (mut lowest, mut highest) = (i32::MAX, i32::MIN);
@@ -53,7 +66,7 @@ impl ServerWorld {
             BlockPos::new(0, lowest, 0).split().0.y..=BlockPos::new(0, highest, 0).split().0.y;
 
         let mut voxels = VoxelWorld::default();
-        let mut messages = Vec::new();
+        let mut messages = BTreeMap::new();
         // Inside the island every layer is the generated terrain, from BELOW_SURFACE_LAYERS
         // under the lowest column top: air (caves under overhangs, W3) never goes deeper than
         // 2 x 26 = 52 blocks under a column top (game_worldgen density band), so the bottom
@@ -69,7 +82,7 @@ impl ServerWorld {
                     } else {
                         ChunkStorage::Uniform(BlockId::AIR)
                     };
-                    messages.push(chunk_data(pos, &chunk)?);
+                    messages.insert(pos, chunk_data(pos, &chunk)?);
                     voxels.insert_chunk(pos, chunk);
                 }
             }
@@ -206,7 +219,7 @@ mod tests {
         let positions: Vec<_> = world.voxels.chunk_positions().collect();
         assert_eq!(world.messages.0.len(), positions.len());
         let (mut uniform, mut encoded) = (0, 0);
-        for message in &world.messages.0 {
+        for (key, message) in &world.messages.0 {
             let WorldToClient::ChunkData {
                 pos,
                 revision,
@@ -216,6 +229,7 @@ mod tests {
                 panic!("only ChunkData is sent: {message:?}");
             };
             assert_eq!(*revision, ChunkRevision(0));
+            assert_eq!(key, pos, "keyed by its position");
             let chunk = match payload {
                 ChunkPayload::Uniform(block) => {
                     uniform += 1;

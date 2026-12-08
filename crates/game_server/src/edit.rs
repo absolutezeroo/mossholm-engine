@@ -1,6 +1,8 @@
 //! Block edit requests (ADR 0014, INV-01/02): each `ClientIntent::EditRequest` is checked
 //! against the server's own state, applied through the shared rules (`game_sim::try_edit`),
-//! broadcast as `BlockChanged`, and answered with an `EditAck` on the `World` channel.
+//! sent as `BlockChanged` to the clients holding the chunk, and answered with an `EditAck` on
+//! the `World` channel. The intent reader [`handle_intents`] also hands each
+//! `ClientIntent::ChunkAck` to the link's [`ChunkStream`].
 //!
 //! Checks, in order (first failure wins, each a typed [`EditRejection`]):
 //! 1. rate: a token bucket per connection ([`EDIT_BURST`], one token per [`EDIT_REFILL_TICKS`]);
@@ -29,6 +31,7 @@ use game_voxel::{
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageReceiver, MessageSender};
 
+use crate::streaming::ChunkStream;
 use crate::world::{ChunkMessages, chunk_payload};
 
 /// Default edit requests one connection may send in a burst. An honest client sends at most
@@ -205,26 +208,23 @@ pub fn check_and_apply(
 }
 
 /// Bumps the revision of chunk `pos` in its cached `ChunkData` and re-encodes it from
-/// `world`, so a client that connects later gets the edited chunk. Returns the new revision,
-/// or `None` if the chunk has no cached message (never: `ServerWorld::generate` caches every
-/// chunk it loads).
-// ponytail: linear scan of the cache (a few thousand entries at most, about 10 µs) and a
-// re-encode per edit (no compression, a copy of the bit-packed data); key the cache by
-// `ChunkPos` and encode lazily with the S3 pipeline.
+/// `world`, so a client that gets the chunk later gets the edited chunk. Returns the new
+/// revision, or `None` if the chunk has no cached message (never: `ServerWorld::generate`
+/// caches every chunk it loads).
+// ponytail: a re-encode per edit (no compression, a copy of the bit-packed data); encode
+// lazily with the S3 pipeline.
 fn bump_cached_chunk(
     messages: &mut ChunkMessages,
     world: &VoxelWorld,
     pos: ChunkPos,
 ) -> Option<ChunkRevision> {
     let chunk = world.chunk(pos)?;
-    let (revision, payload) = messages.0.iter_mut().find_map(|message| match message {
-        WorldToClient::ChunkData {
-            pos: cached,
-            revision,
-            payload,
-        } if *cached == pos => Some((revision, payload)),
-        _ => None,
-    })?;
+    let WorldToClient::ChunkData {
+        revision, payload, ..
+    } = messages.0.get_mut(&pos)?
+    else {
+        return None;
+    };
     // An encoded chunk is at most `MAX_CHUNK_PAYLOAD_LEN` bytes by construction.
     *payload = chunk_payload(chunk).ok()?;
     revision.0 = revision.0.wrapping_add(1);
@@ -233,14 +233,15 @@ fn bump_cached_chunk(
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<EditLimits>()
-        .add_systems(Update, handle_edit_requests);
+        .add_systems(Update, handle_intents);
 }
 
-/// Reads every connected client's edit requests, applies the valid ones, broadcasts their
-/// `BlockChanged` to every connected client (today all of them hold every chunk), then sends
-/// each editor its acks. On the ordered `World` channel, an editor thus sees the change of
-/// its edit before the edit's ack.
-fn handle_edit_requests(
+/// Reads every connected client's intents. Chunk acks go to the link's [`ChunkStream`]
+/// ([`ChunkStream::ack`] bounds them). Edit requests: applies the valid ones, sends their
+/// `BlockChanged` to every connected client holding the chunk, then sends each editor its
+/// acks. On the ordered `World` channel, an editor thus sees the change of its edit before
+/// the edit's ack.
+pub(crate) fn handle_intents(
     mut links: Query<
         '_,
         '_,
@@ -250,7 +251,7 @@ fn handle_edit_requests(
     mut senders: Query<
         '_,
         '_,
-        &mut MessageSender<WorldToClient>,
+        (&mut MessageSender<WorldToClient>, Option<&mut ChunkStream>),
         (With<ClientOf>, With<Connected>),
     >,
     players: Query<'_, '_, (&SimPos, Option<&ControlledBy>)>,
@@ -273,36 +274,53 @@ fn handle_edit_requests(
             .iter()
             .find(|(_, owner)| owner.is_some_and(|o| o.owner == link))
             .map(|(pos, _)| pos.0);
-        for (i, message) in receiver.receive().enumerate() {
-            if i >= max_requests {
-                limiter.dropped = limiter.dropped.saturating_add(1);
-                continue;
-            }
+        let (mut requests, mut acks) = (0_usize, 0_usize);
+        for message in receiver.receive() {
             match message {
-                ClientIntent::EditRequest { seq, edit } => frame.request(
-                    &mut world,
-                    &blocks,
-                    &mut messages,
-                    &bodies,
-                    *tick,
-                    (link, editor, &mut limiter),
-                    seq,
-                    edit,
-                ),
+                ClientIntent::EditRequest { .. } if requests >= max_requests => {
+                    limiter.dropped = limiter.dropped.saturating_add(1);
+                }
+                ClientIntent::EditRequest { seq, edit } => {
+                    requests += 1;
+                    frame.request(
+                        &mut world,
+                        &blocks,
+                        &mut messages,
+                        &bodies,
+                        *tick,
+                        (link, editor, &mut limiter),
+                        seq,
+                        edit,
+                    );
+                }
+                ClientIntent::ChunkAck { count } => {
+                    // A link without a stream (not connected yet) has nothing in flight.
+                    if let Ok((_, Some(mut stream))) = senders.get_mut(link) {
+                        stream.ack(count, acks);
+                        acks += 1;
+                    }
+                }
             }
         }
     }
     // ponytail: no disconnection past a rejection threshold yet: lightyear 0.31.0 does not
     // reliably disconnect a single client (#1812, barrier X1). The counters are there for it.
     if !frame.changes.is_empty() {
-        for mut sender in &mut senders {
-            for change in &frame.changes {
+        for (mut sender, stream) in &mut senders {
+            for change in frame.changes_for(stream.as_deref()) {
                 sender.send::<WorldChannel>(change.clone());
             }
         }
     }
-    for (link, ack) in frame.acks(&world) {
-        if let Ok(mut sender) = senders.get_mut(link) {
+    let acks: Vec<_> = frame
+        .acks(&world, |link, chunk| {
+            senders
+                .get(link)
+                .is_ok_and(|(_, stream)| stream.is_some_and(|s| s.holds(chunk)))
+        })
+        .collect();
+    for (link, ack) in acks {
+        if let Ok((mut sender, _)) = senders.get_mut(link) {
             sender.send::<WorldChannel>(ack);
         }
     }
@@ -348,19 +366,39 @@ impl FrameEdits {
         self.acks.push((link, seq, rejected));
     }
 
+    /// The changes of the frame for a client with `stream`: those in chunks it holds (has
+    /// or is receiving). A queued chunk goes out later at its latest revision; a client
+    /// without a stream holds nothing.
+    fn changes_for<'a>(
+        &'a self,
+        stream: Option<&'a ChunkStream>,
+    ) -> impl Iterator<Item = &'a WorldToClient> + 'a {
+        self.changes.iter().filter(move |change| match change {
+            WorldToClient::BlockChanged { pos, .. } => stream.is_some_and(|s| s.holds(pos.chunk())),
+            _ => false,
+        })
+    }
+
     /// The acks, sent after every change of the frame. A refusal's `actual` is read from
     /// `world` after the whole frame: an edit accepted later in the frame on the same cell
-    /// reaches the client before this ack, so the ack must carry that edit's block.
+    /// reaches the client before this ack, so the ack must carry that edit's block. It is air
+    /// unless the editor holds the chunk (`holds(link, chunk)`): a client is never told about
+    /// a chunk it was not sent.
     fn acks<'a>(
         &'a self,
         world: &'a VoxelWorld,
+        holds: impl Fn(Entity, ChunkPos) -> bool + 'a,
     ) -> impl Iterator<Item = (Entity, WorldToClient)> + 'a {
         self.acks.iter().map(move |&(link, seq, rejected)| {
             let result = match rejected {
                 None => EditResult::Accepted,
                 Some(pos) => EditResult::Rejected {
                     pos,
-                    actual: world.block(pos).unwrap_or(BlockId::AIR),
+                    actual: if holds(link, pos.chunk()) {
+                        world.block(pos).unwrap_or(BlockId::AIR)
+                    } else {
+                        BlockId::AIR
+                    },
                 },
             };
             (link, WorldToClient::EditAck { seq, result })

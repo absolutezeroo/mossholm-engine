@@ -90,8 +90,8 @@ fn main() -> anyhow::Result<()> {
         NetcodeConfig {
             protocol_id: PROTOCOL_ID,
             private_key: config.netcode_key(),
-            // ponytail: every connection queues the whole world (no window before S2);
-            // `max_players` (at most `MAX_PLAYERS`) bounds that memory. Default is 256.
+            // `max_players` (at most `MAX_PLAYERS`) bounds the per-connection state (chunk
+            // stream, limiters). lightyear's default is 256.
             max_clients: config.max_players.value,
             ..default()
         },
