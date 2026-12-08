@@ -13,7 +13,6 @@ workspace = true
 [dependencies]
 thiserror.workspace = true
 serde.workspace = true
-# binary-greedy-meshing.workspace = true   # see ADR 0005 (62^3 size required)
 # lz4_flex.workspace = true
 # zstd.workspace = true
 

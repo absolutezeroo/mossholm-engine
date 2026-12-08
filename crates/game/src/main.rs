@@ -11,12 +11,13 @@ fn main() -> anyhow::Result<()> {
     // `VOXEL_SERVER_CONFIG` if any (solo needs no file).
     let loaded = game_server::load_integrated(&game_server::process_env)?;
     let config = loaded.config;
-    // Read once, for both sides.
-    let (registry, worldgen) = game_server::load_core_pack(&config.content_dir.value)?;
+    // Read once, for both sides, from the server's `content_dir` (the client's models too).
+    let content_dir = config.content_dir.value.clone();
+    let (registry, worldgen) = game_server::load_core_pack(&content_dir)?;
     // The client app first: it sets up logging for both apps (the server app has no
     // `LogPlugin`), and Bevy's task pools are process-wide, so its settings apply to both.
-    let humanoid = game_client::content::load_humanoid()?;
-    let mut client = game_client::build_app(registry.clone(), humanoid);
+    let humanoid = game_client::content::load_humanoid(&content_dir)?;
+    let mut client = game_client::build_app(registry.clone(), humanoid, &content_dir);
     for warning in &loaded.warnings {
         warn!("{warning}");
     }

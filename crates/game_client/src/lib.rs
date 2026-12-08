@@ -11,6 +11,8 @@ pub mod net;
 mod player;
 mod terrain;
 
+use std::path::Path;
+
 use bevy::prelude::*;
 use game_content::CharacterDef;
 use game_net::NetClientPlugin;
@@ -43,14 +45,14 @@ impl Plugin for ClientCorePlugin {
 
 /// The windowed client: `DefaultPlugins` (logging included), [`ClientCorePlugin`], input,
 /// camera, characters and debug UI. It connects once the caller inserts a [`ServerConnection`].
-pub fn build_app(registry: BlockRegistry, humanoid: CharacterDef) -> App {
-    // Characters: models load through the asset server, rooted at the content dir.
-    let asset_root = AssetPlugin {
-        file_path: content::content_dir().to_string_lossy().into_owned(),
-        ..default()
-    };
+/// `content_dir` is the folder the content was read from: the asset server (character
+/// models) is rooted there, so blocks and models always come from the same packs.
+pub fn build_app(registry: BlockRegistry, humanoid: CharacterDef, content_dir: &Path) -> App {
     let mut app = App::new();
-    app.add_plugins((DefaultPlugins.set(asset_root), ClientCorePlugin))
+    app.add_plugins((
+        DefaultPlugins.set(asset_plugin(content_dir)),
+        ClientCorePlugin,
+    ))
         .add_plugins(character::CharacterPlugin(humanoid))
         // ponytail: the local core pack until the server sends its registry (steps N7, N8).
         .insert_resource(Blocks(registry))
@@ -63,6 +65,19 @@ pub fn build_app(registry: BlockRegistry, humanoid: CharacterDef) -> App {
         })
         .add_systems(Startup, spawn_camera_and_light);
     app
+}
+
+/// The asset server rooted at `content_dir`, made absolute: `std::fs` resolves a relative
+/// path against the working directory, Bevy's `FileAssetReader` (bevy_asset 0.20.1) against
+/// `BEVY_ASSET_ROOT`, else the `CARGO_MANIFEST_DIR` that `cargo run` sets, else the
+/// executable's folder. An absolute path replaces that base (`Path::join`).
+fn asset_plugin(content_dir: &Path) -> AssetPlugin {
+    // `absolute` fails only on an empty path, which then stays Bevy's base folder.
+    let content_dir = std::path::absolute(content_dir).unwrap_or_else(|_| content_dir.into());
+    AssetPlugin {
+        file_path: content_dir.to_string_lossy().into_owned(),
+        ..default()
+    }
 }
 
 fn spawn_camera_and_light(mut commands: Commands<'_, '_>) {
@@ -87,4 +102,18 @@ fn spawn_camera_and_light(mut commands: Commands<'_, '_>) {
         },
         Transform::from_xyz(0.0, 0.0, 0.0).looking_to(Vec3::new(-0.4, -1.0, -0.6), Vec3::Y),
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A relative `content_dir` (`VOXEL_CONTENT_DIR=content`) roots the asset server where
+    /// `std::fs` read the blocks, the working directory, not Bevy's base folder.
+    #[test]
+    fn a_relative_content_dir_roots_the_asset_server_in_the_working_directory() {
+        let plugin = asset_plugin(Path::new("relative_content"));
+        let expected = std::env::current_dir().unwrap().join("relative_content");
+        assert_eq!(Path::new(&plugin.file_path), expected);
+    }
 }

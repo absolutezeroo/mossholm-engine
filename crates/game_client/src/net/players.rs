@@ -1,7 +1,8 @@
 //! Player entities replicated by the server, made visible. Every player becomes a
-//! [`Character`] (modular voxel model, see `crate::character`); the one this client predicts (`Predicted`: the server predicts a player for its owner only)
-//! becomes the local player: simulated by game_sim, followed by the camera, drawn
-//! interpolated between ticks. The others are drawn at their last replicated position.
+//! [`Character`] (modular voxel model, see `crate::character`); the one this client predicts
+//! (`Predicted`: the server predicts a player for its owner only) becomes the local player:
+//! simulated by game_sim, followed by the camera, drawn interpolated between ticks. The others
+//! are drawn at their last replicated position.
 
 use bevy::prelude::*;
 use game_sim::{PlayerInput, PrevSimPos, SimPos};
@@ -35,10 +36,11 @@ fn show_player(
 }
 
 /// The predicted player this client controls is ours (only players are predicted today, but
-/// a predicted projectile must not become the camera target): game_sim moves it (`PlayerInput`, filled from the input
-/// lightyear sends, see `player::control`), the camera follows it, and it is drawn between
-/// `PrevSimPos` and `SimPos`. `PrevSimPos` needs no rollback registration: `save_prev_pos`
-/// rewrites it at the start of every tick, replayed ticks included.
+/// a predicted projectile must not become the camera target): game_sim moves it
+/// (`PlayerInput`, filled from the input lightyear sends, see `player::control`), the camera
+/// follows it, and it is drawn between `PrevSimPos` and `SimPos`. `PrevSimPos` needs no
+/// rollback registration: `save_prev_pos` rewrites it at the start of every tick, replayed
+/// ticks included.
 fn attach_local_player(
     trigger: On<'_, '_, Add<Predicted>>,
     players: Query<'_, '_, &SimPos, With<Controlled>>,

@@ -52,15 +52,16 @@ game_client, game_server ◀── game (only crate that depends on both)     (A
 Pure voxel data, without Bevy.
 - Coordinates: `BlockPos`, `ChunkPos`, `LocalPos`. Blocks: `BlockId`.
 - Block registry (ADR 0009): `BlockRegistry` (flat tables indexed by `BlockId`), `BlockDef`, `BlockFlags` (including `LIQUID` *(planned, ADR 0017)* for static water), `AIR_NAME` (`core:air` = `BlockId::AIR`).
-- Storage: `ChunkStorage` (Uniform / Paletted / Direct) and `ChunkRevision` *(planned, ADR 0005 and 0014)*.
-- Meshing: `mesh_chunk` *(planned)* takes a 34³ `PaddedChunk` and produces quads per direction, with AO.
+- Storage: `ChunkStorage` (Uniform / Paletted / Direct), its versioned codec (`encode` / `decode`, `CHUNK_FORMAT_VERSION`), and `ChunkRevision` (ADR 0005 and 0014).
+- Meshing: `mesh_naive` takes a 34³ `PaddedChunk` and the registry and produces one quad per visible face, with AO; a greedy mesher *(planned)* must produce the same visible surface.
+- Spatial: `SubBlockPos` and `Aabb` (1/4096 of a block, ADR 0007), `raycast` (client aiming), world bounds `is_in_world`.
 - Format: ADR 0005.
 
 ### `crates/game_protocol`
 Wire format, without Bevy or I/O.
 - `ChunkData` will carry the biome ids of its column (`BiomeId` *(planned)*, paletted 32 × 32 plane, ADR 0019).
-- `PROTOCOL_VERSION`, `MoveInput` (movement input for one tick: `yaw: u16`, `buttons: u8`), `ClientMessage` / `ServerMessage` *(planned)*, `DecodeError` *(planned)*.
-- Positions on the wire: the simulation's `i32` in 1/4096 of a block, sent as is (ADR 0007). Network identifiers: `NetEntityId`, `PlayerId`, `ItemId` *(planned)*.
+- `PROTOCOL_VERSION`, `MoveInput` (movement input for one tick: `yaw: u16`, `buttons: u8`), one message enum per (channel, direction): `WorldToClient` (`world.rs`, chunks and edits pushed by the server) and `ClientIntent` (`edit.rs`, `EditRequest`). Pre-game messages *(planned, ADR 0012)*.
+- Positions on the wire: the simulation's `i32` in 1/4096 of a block, sent as is (ADR 0007). Network identifiers: `NetEntityId`, `PlayerId`, `ItemId` *(all planned)*.
 - History: `PROTOCOL_CHANGELOG.md`.
 
 ### `crates/game_content` (ADR 0010)
@@ -84,7 +85,7 @@ World generation, pure and seeded, without Bevy or I/O; depends on `game_voxel` 
 
 ### `crates/game_sim`
 Shared deterministic simulation.
-- Entry point: `SimPlugin` *(planned)*, which adds the systems in `FixedUpdate`, grouped in the `SimSet` sets *(planned)*.
+- Entry point: `SimPlugin` (a plugin group), which adds the systems in `FixedUpdate`, grouped in the `SimSet` sets.
 - Resources: `Tick` (with networking, copied from lightyear's `LocalTimeline` by `game_net`, ADR 0002), `SimRng` *(planned)*.
 - Player controller (ADR 0008): pure functions `move_aabb` (per-axis AABB sweep, `collision.rs`) and `step_player` (`player.rs`, per-tick constants), integer sine table (`trig.rs`); components `SimPos`, `PrevSimPos`, `SimVel`, `MoveState`, `PlayerInput` and systems in `SimSet::Movement` (`movement.rs`).
 - Core of the code shared by client and server. Knows neither networking nor rendering.
@@ -99,8 +100,9 @@ Glue with the networking library.
 
 ### `crates/game_persistence`
 Database (ADR 0006): SQLite, one file per world, for solo, LAN and dedicated server (amendment of 2026-12-08); writes serialized through one write connection.
-- `migrations/` (sqlx), `PersistenceHandle` *(planned)*: async facade called over a channel.
-- Transactional item operations (`transfer_item` *(planned)*), `item_events` audit table.
+- Empty today (a placeholder `lib.rs` and an empty `migrations/`): everything below is *(planned)*.
+- `migrations/` (sqlx), `PersistenceHandle`: async facade called over a channel.
+- Transactional item operations (`transfer_item`), `item_events` audit table.
 - Storage of modified chunks: zstd blobs.
 
 ### `crates/game_server`
@@ -112,17 +114,17 @@ Headless binary.
 - Upcoming: per-link `Session` state (pre-game, ADR 0012).
 - Streaming (`streaming.rs`, ADR 0014): interest cylinder with per-client hysteresis (`Interest`), `queued` / `in_flight` / `sent` state (`ClientChunks`, pure), the `ChunkStream` component on each link, recentred when the player changes chunk (`ChunkUnload` past `R + 2`), in-flight window freed by `ChunkAck` (a hint) and a per-link byte budget per tick (the real bound), throttling on abusive acks (step S2). Upcoming (S3): cache of compressed chunks keyed by `(ChunkPos, ChunkRevision)`, generation (`game_worldgen`) and compression in `AsyncComputeTaskPool`, DB via tokio.
 - Edits (`edit.rs`): `EditRequest { seq }` validated (per-link token bucket, world bounds, chunk loaded, reach from the server-side eye, `try_edit`), chunk revision and cached `ChunkData` updated, `BlockChanged` to the connected clients holding the chunk, then `EditAck`. `handle_intents` is the single reader of `ClientIntent` and hands `ChunkAck` to the link's `ChunkStream`.
-- Content: discovery of packs in `content/`, world id table, `BlockRegistry`, registry snapshot sent to clients (ADR 0009, 0012).
-- Global map (ADR 0016): at startup, before opening the socket, loads the world's persisted map or computes it (`game_worldgen`) then writes it; refuses to start if the key (seed, settings, version) differs. Never sent whole to the client.
+- Content: the `core` pack is loaded from `content/` into a `BlockRegistry` (`startup::load_core_pack`); discovery of every pack, the world id table and the registry snapshot sent to clients are *(planned, ADR 0009, 0012)*.
+- Global map *(planned, ADR 0016)*: at startup, before opening the socket, loads the world's persisted map or computes it (`game_worldgen`) then writes it; refuses to start if the key (seed, settings, version) differs. Never sent whole to the client.
 - `mods` module *(planned, ADR 0013)*: Wasm scripts from packs on wasmtime, server side only; their commands are validated like intents.
 
 ### `crates/game_client`
-Bevy library and thin network binary. Always plays through the network stack, the integrated server of `game` included. Library: `build_app(registry)` (windowed app) and `ClientCorePlugin` (network, prediction, chunks, meshing; headless-testable). Binary: UDP client (`cargo run -p game_client --features dev`, after `cargo run -p game_server`), which retries the connection with a capped backoff until the first success:
+Bevy library and thin network binary. Always plays through the network stack, the integrated server of `game` included. Library: `build_app(registry, humanoid, content_dir)` (windowed app; its asset server is rooted at the `content_dir` the content was read from) and `ClientCorePlugin` (network, prediction, chunks, meshing; headless-testable). Binary: UDP client (`cargo run -p game_client --features dev`, after `cargo run -p game_server`), which retries the connection with a capped backoff until the first success:
 - `net`: connection (`connection`: a `ServerConnection { auth, transport }` resource starts it, `Transport::Udp` or `Transport::InProcess(CrossbeamIo)`, then `spawn_client(auth, transport)`; `Authentication::Manual` with the dev key only under the `dev` feature, a per-session key in `game`), received chunks (`world_sync`: `WorldToClient` → checked and decoded → `VoxelWorld` → `MeshQueue`, one `ChunkAck` per frame, `ChunkUnload`), replicated players (`players`: `Character` marker, local player on `Add<Predicted>`).
 - `character`: modular voxel characters (report "Optimized modular voxel characters", step 1): skeleton glb per player via `WorldAssetRoot`, default parts as rigid children of the bones, covered body regions hidden, one shared `AnimationGraph` driven by `SimVel`/`MoveState`, facing the movement. Models load through the asset server rooted at the content dir.
 - `player`: input sampled into `MoveActionState` (`WriteMoveInput` set), camera, aiming, edits predicted then sent to the server.
-- `terrain`: async meshing and chunk mesh entities; biome tinting *(planned, ADR 0019)*: per-column biome plane, blended once per column into a 33 × 33 corner lattice, multiplied into `ATTRIBUTE_COLOR`; `debug`: F3 overlay (including connection state and RTT).
-- `ClientPlugin` *(planned)*: input, prediction and interpolation (via `game_net`), async chunk meshing (only when all 26 neighbors are present, stale results discarded, ADR 0014), `ToonMaterial` *(planned)* (`ExtendedMaterial<StandardMaterial, ToonExt>`), outlines, UI.
+- `terrain`: async meshing (a chunk only once its 26 neighbors are present, stale results discarded) and chunk mesh entities; biome tinting *(planned, ADR 0019)*: per-column biome plane, blended once per column into a 33 × 33 corner lattice, multiplied into `ATTRIBUTE_COLOR`; `debug`: F3 overlay (including connection state and RTT).
+- *(planned)*: `ToonMaterial` (`ExtendedMaterial<StandardMaterial, ToonExt>`), outlines, UI, interpolation of remote players (today displayed at their replicated `SimPos`).
 
 ### `crates/game`
 The player's binary (`cargo run -p game`): the only crate that depends on both `game_client` and `game_server`. `src/integrated.rs`:
@@ -136,7 +138,7 @@ Automation: `ci`, `check`, `deps-check`, `sync-skills`, `protocol-check`, `confi
 ### Outside crates
 - `docs/adr/`: decisions and their rationale.
 - `config/`: committed default configuration files (`server.ron.example`), generated from the code (ADR 0020).
-- `content/` *(planned)*: content packs, including `content/core/` (base game, ADR 0011).
+- `content/`: content packs, today `content/core/` only (base game, ADR 0011): `pack.ron`, `blocks/<name>.ron`, `worldgen.ron`, `characters/`, `models/`, `assets/` (textures, ADR 0022).
 - `wit/` *(planned)*: the versioned WIT contract between the server and mods (ADR 0013).
 - `.agents/skills/`: procedures for AI agents (copy in `.claude/skills/`).
 - `fuzz/` *(planned, outside the workspace, nightly)*: cargo-fuzz targets for the decoders.
@@ -174,5 +176,5 @@ Full list and how they are checked: `docs/INVARIANTS.md`. The most structural on
   - headless App for `game_sim` and the server;
   - client and server in the same process, over in-memory transport, for network tests;
   - bots and netem for load.
-- **Configuration**: TOML files loaded at startup, safe defaults. Secrets in environment variables, never committed.
+- **Configuration** (ADR 0020, INV-22): RON files per scope, loaded and validated once at startup (code default < file < allowlisted `VOXEL_*` variable < command line), safe defaults. Secrets in dedicated environment variables or files, never in a config file or a log.
 - **Version upgrades**: Bevy ships a major version every 3 to 5 months. Bevy and its whole ecosystem are upgraded together, in a dedicated PR (`bevy-upgrade` skill).

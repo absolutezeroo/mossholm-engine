@@ -11,6 +11,8 @@ use crate::{ContentError, LoadError, ParseError, parse_ron};
 
 /// At most this many colours per palette: a palette choice is a `u8` index.
 pub const MAX_PALETTE_COLORS: usize = 256;
+// The validation message spells it out ("at most 256 colours", `&'static str`).
+const _: () = assert!(MAX_PALETTE_COLORS == 256);
 
 /// Contents of a character file. Shortened example (`content/core/characters/humanoid.ron`
 /// has every field):

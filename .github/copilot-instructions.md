@@ -1,15 +1,16 @@
-<!-- Pour les surfaces Copilot qui ne lisent pas AGENTS.md (chat sur GitHub.com, Visual Studio).
-L'agent cloud Copilot, Copilot CLI et VS Code lisent déjà AGENTS.md : ce fichier n'en est qu'un résumé. -->
+<!-- For the Copilot surfaces that do not read AGENTS.md (chat on GitHub.com, Visual Studio).
+The Copilot cloud agent, Copilot CLI and VS Code already read AGENTS.md: this file is only a summary of it. -->
 
-# Instructions Copilot
+# Copilot instructions
 
-La source de vérité est `AGENTS.md` à la racine, avec les `AGENTS.md` de chaque crate. Résumé :
+The source of truth is the root `AGENTS.md`, with each crate's `AGENTS.md`. Summary:
 
-- MMORPG voxel en Rust 2024 : client Bevy 0.20, serveur Bevy headless **autoritaire**, simulation partagée `game_sim` **déterministe**.
-- Vérifier avec `cargo clippy --workspace --all-targets -- -D warnings` et `cargo nextest run --workspace`.
-- Ne jamais faire confiance au client : chaque message est borné, limité en débit et validé côté serveur.
-- Pas de `unwrap`/`expect`/`panic!` dans `game_protocol`, `game_server`, `game_persistence` hors tests. Pas de `unsafe`.
-- Tout changement de format réseau : `PROTOCOL_VERSION` + 1, `PROTOCOL_CHANGELOG.md`, test golden. Variantes ajoutées à la fin.
-- Transferts d'objets ou de monnaie : une seule transaction SQL. Migrations commitées jamais modifiées.
-- Procédures détaillées : `.agents/skills/*/SKILL.md`. Décisions : `docs/adr/`.
-- Répondre en français. Identifiants de code en anglais.
+- Voxel MMORPG in Rust 2024: Bevy 0.20 client, **authoritative** headless Bevy server, **deterministic** shared simulation `game_sim`.
+- Check with `cargo clippy --workspace --all-targets --locked -- -D warnings` and `cargo nextest run --workspace --locked`; full local CI: `cargo xtask ci`.
+- Never trust the client: every message is bounded, rate-limited and validated on the server side.
+- No `unwrap`/`expect`/`panic!` in `game_protocol`, `game_server`, `game_persistence` outside tests. No `unsafe`.
+- Any wire format change: `PROTOCOL_VERSION` + 1, `PROTOCOL_CHANGELOG.md`, golden test. Variants added at the end.
+- Item or currency transfers: a single SQL transaction. Committed migrations are never modified.
+- Every tunable in a validated config file (ADR 0020); no new `std::env::var` outside the config layer.
+- Detailed procedures: `.agents/skills/*/SKILL.md`. Decisions: `docs/adr/`.
+- Everything written into the repository is in English (code, comments, docs); answer the developer in French.

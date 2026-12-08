@@ -12,9 +12,10 @@ fn main() -> anyhow::Result<()> {
         value => Some(value.unwrap_or_default()),
     })?;
     let auth = authentication(&target)?;
+    let content_dir = content::content_dir();
     let registry = content::load_core_registry()?;
-    let humanoid = content::load_humanoid()?;
-    game_client::build_app(registry, humanoid)
+    let humanoid = content::load_humanoid(&content_dir)?;
+    game_client::build_app(registry, humanoid, &content_dir)
         .insert_resource(ServerConnection {
             auth,
             transport: Transport::Udp(target.server),

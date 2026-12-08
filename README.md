@@ -11,7 +11,7 @@ AGENTS.md                      instructions shared by all agents (< 150 lines)
 CLAUDE.md                      "@AGENTS.md" + a few lines specific to Claude Code
 crates/<crate>/AGENTS.md       local per-crate rules (read by Codex, Copilot...)
 crates/<crate>/CLAUDE.md       "@AGENTS.md" so that Claude Code also loads the local rules
-.agents/skills/<name>/         12 skills (SKILL.md + references/ + scripts/): SOURCE OF TRUTH
+.agents/skills/<name>/         13 skills (SKILL.md + references/ + scripts/): SOURCE OF TRUTH
 .claude/skills/<name>/         identical copy for Claude Code (which does not read .agents/)
 .claude/settings.json          permissions (allow/ask/deny) + hooks
 .claude/hooks/*.sh             bash hooks (active); *.ps1 = PowerShell variants (inactive)
@@ -21,16 +21,16 @@ crates/<crate>/CLAUDE.md       "@AGENTS.md" so that Claude Code also loads the l
 docs/ARCHITECTURE.md           code map (matklad style), invariants, cross-cutting concerns
 docs/INVARIANTS.md             non-negotiable rules and HOW each one is checked
 docs/GLOSSARY.md               vocabulary (tick, AOI, palette, reconciliation...) with C#/.NET pointers
-docs/adr/                      MADR template + 6 initial ADRs with status "Proposed"
+docs/adr/                      MADR template + the ADRs (index: docs/adr/README.md)
 docs/agents/EVALS.md           reference tasks to measure the effect of the instructions
 Cargo.toml                     virtual workspace, resolver 3, workspace.dependencies, workspace.lints
-crates/*                       skeletons (Cargo.toml + documented lib.rs/main.rs), no game code
-crates/xtask                   cargo xtask ci | check | deps-check | sync-skills | protocol-check
+crates/*                       the game's crates (map: AGENTS.md, docs/ARCHITECTURE.md)
+crates/xtask                   cargo xtask ci | check | deps-check | sync-skills | protocol-check | config-template
 rustfmt.toml, clippy.toml, deny.toml, rust-toolchain.toml, .cargo/config.toml, .config/nextest.toml
 .gitignore, .gitattributes     LF enforced (essential for bash scripts on Windows)
 ```
 
-### The 12 skills
+### The 13 skills
 
 | Skill | Used for |
 |---|---|
@@ -46,6 +46,7 @@ rustfmt.toml, clippy.toml, deny.toml, rust-toolchain.toml, .cargo/config.toml, .
 | `bevy-upgrade` | upgrading Bevy and its ecosystem |
 | `performance-profiling` | budgets, Tracy/puffin, before/after benchmarks |
 | `testing-strategy` | which test to write, nextest, proptest, insta, headless, bots, netem |
+| `voxel-character-art` | low poly voxel characters and accessories, Blockbench export |
 
 The skills follow the Agent Skills specification:
 - `name` in lowercase with hyphens, identical to the folder name;
@@ -138,7 +139,7 @@ An instruction in AGENTS.md remains a **recommendation**: the model may not foll
 ## Limitations and unverified points
 
 - **lightyear 0.31**: the docs.rs documentation was not generated (the latest online docs are 0.30.1). The skills ask to check the API in the local docs (`cargo doc -p lightyear --open`).
-- The versions marked `VERIFY` in `Cargo.toml` (sqlx, thiserror, anyhow, tracing, proptest, insta, divan, rand_chacha) were not confirmed by the survey.
+- The versions marked `VERIFY` in `Cargo.toml` (thiserror, anyhow, proptest, insta, and the commented-out sqlx and rand_chacha) were not confirmed by the survey.
 - The exact format of `deny.toml` (v2 schema) and the GitHub Actions versions are to be confirmed on the first run.
 - The PowerShell variants of the hooks are not tested. The Copilot and VS Code skill folders are not verified.
 - The skeleton was compiled and run through clippy with the toolchain available at creation time (Rust 1.97, `rust-version` lowered for the occasion), without external dependencies. With Rust 1.100, the `cargo::unused_dependencies` lint is added.

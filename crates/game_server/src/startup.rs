@@ -63,9 +63,10 @@ pub fn load_core_pack(content_dir: &Path) -> anyhow::Result<(BlockRegistry, Worl
 /// [`game_content::load_core_pack`], which validates the names: every entry except dotfiles
 /// (editor swap files), a subfolder as `name/` so that it is reported, **sorted by name**
 /// (`read_dir` order is unspecified).
-// ponytail: `game_client::content` has a twin of these lines (the client may not depend on
-// the server and `game_content` does no I/O); it goes away when the client receives the
-// registry from the server (ADR 0012).
+// ponytail: same lines as `read_block_files` in `game_client::content` and in
+// `game_worldgen`'s `worldmap` example (the client may not depend on the server and
+// `game_content` does no I/O); keep the three identical, each has the same test. The client's
+// goes away once it receives the registry from the server (ADR 0012).
 fn read_block_files(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
     let mut files = Vec::new();
     for entry in std::fs::read_dir(dir).with_context(|| format!("listing {}", dir.display()))? {
