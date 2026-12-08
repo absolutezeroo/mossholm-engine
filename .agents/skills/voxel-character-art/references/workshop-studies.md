@@ -160,3 +160,23 @@ Batch 2 confirms the batch 1 ranges across all well-rated models:
 3. **Metal gets more painted lighting than fabric**: lighter top and lightened edges. Fabric keeps soft occlusion and neutral edges.
 4. **Glowing parts go in a separate emissive map** (in Bevy, the material's `emissive_texture`), never in the base colour alone.
 5. **The outline** is the darkest colour of the material's ramp, never black.
+
+### Visual pass on batch 2 (Blockbench)
+
+- **Tyrannosaurus Rex** (`octopuslab/tyrannosaurus-rex`, CC BY), a skeleton: the spine and tail are a chain of
+  small repeated cubes that shrink and rotate a little more at each step, so the curve tapers without any curved
+  mesh. The ribs are thin planes whose curve comes from alpha-cut pixels. The claws are near-black: a dark value
+  at the extremities reads the contact points against the pale bone. The skull carries the painted detail
+  density (teeth, sockets).
+- **Fallen Angel** (`blookyroad/fallen-angel`, CC BY), a deliberately "glitch" style (pure saturated blue, red
+  and black: an intentional exception to the no-pure-black rule, not a model to follow for colour). Its wings
+  are two large planes per side (upper and lower), mirrored and tilted out from the back, with a jagged
+  silhouette made by alpha cut-outs.
+
+**Takeaways (visual pass, batch 2)**:
+1. A curved organic form (tail, spine, tentacle, ponytail) is a chain of small segments that taper and rotate
+   step by step; each segment is a bone if it must move.
+2. Thin curved shapes (ribs, feathers, membranes, wing edges) are planes with alpha cut-outs, not voxel stairs.
+3. Wings: two planes per side mirrored on the back anchor, tilted out, with a jagged cut-out edge; the
+   bigger the wing, the more it must stay within the character's readable silhouette.
+4. Put a dark value at the extremities (claws, boots, gloves) to read the contact points.
