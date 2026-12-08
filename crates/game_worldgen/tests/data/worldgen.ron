@@ -1,0 +1,72 @@
+// FROZEN copy of content/core/worldgen.ron (version 1): the golden chunk hashes of
+// tests/generate.rs were computed with these settings. Do not tune here: tune the shipped
+// file. Change this copy only for an intentional change of generation, together with the
+// goldens and with human review.
+(
+    version: 1,
+    // Columns whose top block is at most `sea_level + 1` get sand.
+    sea_level: 0,
+    // fBm noises. `period`: wavelength of the first octave in blocks (frequency = 1/period).
+    // `salt`: name hashed into the world seed; every noise needs its own.
+    noises: (
+        continentalness: (salt: "core:continentalness", period: 1024.0, octaves: 3, gain: 0.5, lacunarity: 2.0),
+        erosion: (salt: "core:erosion", period: 512.0, octaves: 3, gain: 0.5, lacunarity: 2.0),
+        temperature: (salt: "core:temperature", period: 1024.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+        humidity: (salt: "core:humidity", period: 1024.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+        // 2D relief, scaled by `roughness`.
+        detail: (salt: "core:height", period: 128.0, octaves: 4, gain: 0.5, lacunarity: 2.0),
+        // 3D density band (overhangs). One octave: the 4x8x4 lattice cannot follow a second.
+        density: (salt: "core:density", period: 48.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
+    ),
+    // Monotone cubic splines (no overshoot): x strictly increasing, flat beyond the ends.
+    splines: (
+        // Continentalness -> base surface height: deep ocean, shelf, shore, low land, hills.
+        base_height: (
+            input: continentalness,
+            points: [
+                (x: -1.0, y: -48.0),
+                (x: -0.45, y: -32.0),
+                (x: -0.2, y: -6.0),
+                (x: -0.05, y: 4.0),
+                (x: 0.15, y: 10.0),
+                (x: 0.45, y: 28.0),
+                (x: 1.0, y: 48.0),
+            ],
+        ),
+        // Erosion -> height of the detail relief: mountains at low erosion, plains at high.
+        roughness: (
+            input: erosion,
+            points: [
+                (x: -1.0, y: 72.0),
+                (x: -0.45, y: 48.0),
+                (x: -0.15, y: 16.0),
+                (x: 0.15, y: 6.0),
+                (x: 1.0, y: 3.0),
+            ],
+        ),
+    ),
+    // amplitude = roughness^2 x amplitude_scale (26 blocks at roughness 72, < 0.5 in plains);
+    // y_scale 0.5 stretches the 3D noise vertically (cliffs rather than blobs).
+    density: (amplitude_scale: 0.005, y_scale: 0.5),
+    // Nearest climate point wins (ties: first listed). A biome only picks surface blocks.
+    biomes: [
+        (
+            name: "core:plains",
+            climate: (temperature: 0.0, humidity: 0.1, erosion: 0.2),
+            top: "core:grass",
+            filler: "core:dirt",
+        ),
+        (
+            name: "core:desert",
+            climate: (temperature: 0.45, humidity: -0.4, erosion: 0.2),
+            top: "core:sand",
+            filler: "core:sand",
+        ),
+        (
+            name: "core:mountains",
+            climate: (temperature: -0.1, humidity: 0.0, erosion: -0.5),
+            top: "core:stone",
+            filler: "core:stone",
+        ),
+    ],
+)

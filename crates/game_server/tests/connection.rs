@@ -37,6 +37,11 @@ const SERVER_ADDR: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::L
 const MAX_STEPS: usize = 600;
 const RADIUS: i32 = 1;
 
+fn worldgen(registry: &BlockRegistry) -> game_content::WorldgenSettings {
+    game_content::load_worldgen(include_str!("../../../content/core/worldgen.ron"), registry)
+        .unwrap()
+}
+
 fn registry() -> BlockRegistry {
     game_content::load_core_pack(
         include_str!("../../../content/core/pack.ron"),
@@ -63,7 +68,7 @@ impl Net {
 
         let mut server = App::new();
         server.add_plugins((MinimalPlugins, ServerPlugin));
-        let generator = WorldGenerator::new(7, &registry).unwrap();
+        let generator = WorldGenerator::new(7, &worldgen(&registry), &registry).unwrap();
         ServerWorld::generate(&generator, RADIUS)
             .unwrap()
             .insert_into(&mut server);

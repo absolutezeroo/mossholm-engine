@@ -1,50 +1,28 @@
-//! Biomes: the nearest climate point in a small table (Voronoi, as in Luanti). A biome only
-//! picks the surface layers; the terrain shape comes from continuous noise and splines, so
-//! it stays seamless across biome borders.
+//! Biomes: the nearest climate point in a small table (Voronoi, as in Luanti), read from
+//! `worldgen.ron`. A biome only picks the surface layers; the terrain shape comes from
+//! continuous noise and splines, so it stays seamless across biome borders.
 
+use game_content::BiomeSettings;
 use game_voxel::{BlockId, BlockRegistry};
 
-use crate::{MissingBlock, block_id, climate::Climate};
+use crate::climate::Climate;
+use crate::{WorldGenError, block_id};
 
-/// Biome of a column. The discriminant indexes `BIOMES`.
+/// Biome of a column: its index in the settings' biome table (at most
+/// `game_content::MAX_BIOMES`). Its name: [`crate::WorldGenerator::biome_name`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Biome {
-    Plains,
-    Desert,
-    Mountains,
-}
+pub struct Biome(pub u8);
 
-struct BiomeDef {
-    biome: Biome,
-    /// Climate point: `(temperature, humidity, erosion)`. Continentalness only shapes the
-    /// height; shores and sea floors get sand from the sea-level rule.
-    point: [f32; 3],
-    /// Top block, then the filler blocks under it, by name.
-    top: &'static str,
-    filler: &'static str,
-}
+/// Climate point of a biome: `(temperature, humidity, erosion)`. Continentalness only
+/// shapes the height; shores and sea floors get sand from the sea-level rule.
+pub(crate) type Point = [f32; 3];
 
-/// In `Biome` order. W4 moves this table to `worldgen.ron`.
-const BIOMES: [BiomeDef; 3] = [
-    BiomeDef {
-        biome: Biome::Plains,
-        point: [0.0, 0.1, 0.2],
-        top: "core:grass",
-        filler: "core:dirt",
-    },
-    BiomeDef {
-        biome: Biome::Desert,
-        point: [0.45, -0.4, 0.2],
-        top: "core:sand",
-        filler: "core:sand",
-    },
-    BiomeDef {
-        biome: Biome::Mountains,
-        point: [-0.1, 0.0, -0.5],
-        top: "core:stone",
-        filler: "core:stone",
-    },
-];
+pub(crate) fn points(biomes: &[BiomeSettings]) -> Box<[Point]> {
+    biomes
+        .iter()
+        .map(|b| [b.climate.temperature, b.climate.humidity, b.climate.erosion])
+        .collect()
+}
 
 /// Surface blocks of one biome, resolved in the registry.
 #[derive(Clone, Copy)]
@@ -53,40 +31,36 @@ pub(crate) struct Layers {
     pub(crate) filler: BlockId,
 }
 
-/// Every biome's layers, indexed by `Biome as usize`.
+/// Every biome's layers, in settings order (`Biome(i)` is entry `i`).
 pub(crate) fn resolve_layers(
+    biomes: &[BiomeSettings],
     registry: &BlockRegistry,
-) -> Result<[Layers; BIOMES.len()], MissingBlock> {
-    let mut layers = [Layers {
-        top: BlockId::AIR,
-        filler: BlockId::AIR,
-    }; BIOMES.len()];
-    for (out, def) in layers.iter_mut().zip(&BIOMES) {
-        *out = Layers {
-            top: block_id(registry, def.top)?,
-            filler: block_id(registry, def.filler)?,
-        };
-    }
-    Ok(layers)
+) -> Result<Box<[Layers]>, WorldGenError> {
+    biomes
+        .iter()
+        .map(|b| {
+            Ok(Layers {
+                top: block_id(registry, &b.top)?,
+                filler: block_id(registry, &b.filler)?,
+            })
+        })
+        .collect()
 }
 
 /// The biome whose climate point is nearest (squared Euclidean distance); on a tie, the
 /// first in the table, so the choice is deterministic.
-pub(crate) fn nearest(climate: &Climate) -> Biome {
+pub(crate) fn nearest(points: &[Point], climate: &Climate) -> Biome {
     let at = [climate.temperature, climate.humidity, climate.erosion];
-    let mut best = (f32::INFINITY, Biome::Plains);
-    for def in &BIOMES {
-        let d: f32 = def
-            .point
-            .iter()
-            .zip(at)
-            .map(|(p, c)| (p - c) * (p - c))
-            .sum();
+    let mut best = (f32::INFINITY, 0);
+    for (i, point) in points.iter().enumerate() {
+        let d: f32 = point.iter().zip(at).map(|(p, c)| (p - c) * (p - c)).sum();
         if d < best.0 {
-            best = (d, def.biome);
+            best = (d, i);
         }
     }
-    best.1
+    // At most `MAX_BIOMES` (256) entries (`game_content::validate_worldgen`, run by
+    // `WorldGenerator::new`), so the index fits.
+    Biome(u8::try_from(best.1).unwrap_or(u8::MAX))
 }
 
 #[cfg(test)]
@@ -94,23 +68,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn table_is_in_biome_order() {
-        for (i, def) in BIOMES.iter().enumerate() {
-            assert_eq!(def.biome as usize, i);
-        }
-    }
-
-    #[test]
     fn each_point_selects_its_own_biome() {
-        for def in &BIOMES {
-            let [temperature, humidity, erosion] = def.point;
+        let points = points(&crate::tests::settings().biomes);
+        assert_eq!(points.len(), 3);
+        for (i, &[temperature, humidity, erosion]) in points.iter().enumerate() {
             let climate = Climate {
                 continentalness: 0.0,
                 erosion,
                 temperature,
                 humidity,
             };
-            assert_eq!(nearest(&climate), def.biome);
+            assert_eq!(nearest(&points, &climate), Biome(i as u8));
         }
     }
 }

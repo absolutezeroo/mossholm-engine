@@ -121,7 +121,12 @@ mod tests {
             include_str!("../../../content/core/blocks.ron"),
         )
         .unwrap();
-        WorldGenerator::new(7, &registry).unwrap()
+        let worldgen = game_content::load_worldgen(
+            include_str!("../../../content/core/worldgen.ron"),
+            &registry,
+        )
+        .unwrap();
+        WorldGenerator::new(7, &worldgen, &registry).unwrap()
     }
 
     /// Regression guard (same bug as the client demo world): anything the player can stand

@@ -3,11 +3,12 @@
 
 use std::collections::BTreeMap;
 
+use game_content::WorldgenSettings;
 use game_voxel::{
     BlockDef, BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, LocalPos,
     WORLD_MAX_Y, WORLD_MIN_Y,
 };
-use game_worldgen::{Biome, MissingBlock, WorldGenerator};
+use game_worldgen::{WorldGenError, WorldGenerator};
 
 const SEED: u64 = 42;
 /// Largest difference of top solid block between neighbouring columns anywhere. The W2
@@ -50,9 +51,17 @@ fn floor_chunk() -> ChunkPos {
     BlockPos::new(0, WORLD_MIN_Y, 0).chunk()
 }
 
+/// Frozen copy of the settings the goldens were computed with: tuning the shipped
+/// `content/core/worldgen.ron` does not move them. Update both together only for an
+/// intentional change of generation, with human review.
+#[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
+fn settings() -> WorldgenSettings {
+    game_content::parse_worldgen(include_str!("data/worldgen.ron")).unwrap()
+}
+
 #[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
 fn generator(seed: u64) -> WorldGenerator {
-    WorldGenerator::new(seed, &full_registry()).unwrap()
+    WorldGenerator::new(seed, &settings(), &full_registry()).unwrap()
 }
 
 /// FNV-1a 64 of the canonical encoding: stable, and independent of the generator's own hash.
@@ -238,7 +247,9 @@ fn height_is_continuous_across_biome_borders_and_gentle_in_plains() {
             let step = (w[1].height - w[0].height).abs();
             assert!(step <= MAX_STEP, "{w:?}");
             let border = w[0].biome != w[1].biome;
-            let in_plains = w[0].biome == Biome::Plains && w[1].biome == Biome::Plains;
+            let is_plains =
+                |c: &game_worldgen::Column| generator.biome_name(c.biome) == Some("core:plains");
+            let in_plains = is_plains(&w[0]) && is_plains(&w[1]);
             if border || in_plains {
                 assert!(step <= GENTLE_STEP, "{w:?}");
             }
@@ -262,18 +273,19 @@ fn biomes_choose_the_surface_blocks() {
         for z in (-160..160).step_by(5) {
             let column = generator.column(x, z);
             // air 0, stone 1, dirt 2, grass 3, sand 4.
-            let expected = match column.biome {
+            let expected = match generator.biome_name(column.biome) {
                 _ if column.height <= 1 => BlockId(4),
-                Biome::Plains => BlockId(3),
-                Biome::Desert => BlockId(4),
-                Biome::Mountains => BlockId(1),
+                Some("core:plains") => BlockId(3),
+                Some("core:desert") => BlockId(4),
+                Some("core:mountains") => BlockId(1),
+                other => panic!("unexpected biome {other:?}"),
             };
             let (chunk, local) = BlockPos::new(x, column.height, z).split();
             let chunk = chunks
                 .entry(chunk)
                 .or_insert_with(|| generator.generate_chunk(chunk));
             assert_eq!(chunk.get(local), expected, "{column:?}");
-            seen[column.biome as usize] += 1;
+            seen[usize::from(column.biome.0)] += 1;
         }
     }
     assert!(seen.iter().all(|&n| n > 0), "every biome occurs: {seen:?}");
@@ -313,15 +325,15 @@ fn concurrent_generation_gives_the_same_chunks() {
 fn missing_required_block_is_a_typed_error() {
     let registry = registry(&["core:stone", "core:dirt", "core:grass"]);
     assert_eq!(
-        WorldGenerator::new(SEED, &registry).err(),
-        Some(MissingBlock("core:sand"))
+        WorldGenerator::new(SEED, &settings(), &registry).err(),
+        Some(WorldGenError::MissingBlock("core:sand".into()))
     );
 }
 
 #[test]
 fn bedrock_is_optional() {
     let registry = registry(&["core:stone", "core:dirt", "core:grass", "core:sand"]);
-    let generator = WorldGenerator::new(SEED, &registry).unwrap();
+    let generator = WorldGenerator::new(SEED, &settings(), &registry).unwrap();
     let floor = generator.generate_chunk(floor_chunk());
     assert_eq!(floor, ChunkStorage::Uniform(BlockId(1)));
 }
@@ -344,12 +356,44 @@ fn bedrock_floor_is_one_to_three_blocks_thick() {
     assert_eq!(thicknesses.len(), 3, "every thickness occurs");
 }
 
+/// The shipped pack (blocks and settings, whatever their tuning) builds a generator.
 #[test]
-fn core_pack_provides_every_block() {
+fn core_pack_provides_every_block_and_valid_settings() {
     let registry = game_content::load_core_pack(
         include_str!("../../../content/core/pack.ron"),
         include_str!("../../../content/core/blocks.ron"),
     )
     .unwrap();
-    assert!(WorldGenerator::new(SEED, &registry).is_ok());
+    let settings = game_content::load_worldgen(
+        include_str!("../../../content/core/worldgen.ron"),
+        &registry,
+    )
+    .unwrap();
+    assert!(WorldGenerator::new(SEED, &settings, &registry).is_ok());
+}
+
+/// Settings are validated by `new` too: unknown biome blocks and bad splines are typed
+/// errors, never a panic.
+#[test]
+fn invalid_settings_are_a_typed_error() {
+    let mut bad = settings();
+    bad.biomes[0].top = "core:snow".into();
+    bad.splines.base_height.points.reverse();
+    match WorldGenerator::new(SEED, &bad, &full_registry()) {
+        Err(WorldGenError::Invalid(errors)) => assert_eq!(errors.len(), 2, "{errors:?}"),
+        other => panic!("{:?}", other.err()),
+    }
+}
+
+/// Terrain that would reach beyond the world's height is refused.
+#[test]
+fn terrain_beyond_the_world_is_refused() {
+    let mut tall = settings();
+    for p in &mut tall.splines.base_height.points {
+        p.y *= 20.0;
+    }
+    assert!(matches!(
+        WorldGenerator::new(SEED, &tall, &full_registry()).err(),
+        Some(WorldGenError::OutOfWorld { .. })
+    ));
 }

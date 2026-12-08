@@ -2,7 +2,8 @@
 //! génération procédurale", Minecraft 1.18 reduced). Continentalness and erosion shape the
 //! terrain through splines; temperature, humidity and erosion pick the biome.
 
-use crate::hash;
+use game_content::{ClimateInput, Noises};
+
 use crate::noise::Noise2d;
 
 /// Climate of one block column. Every value is in `[-1, 1]`; fBm noise rarely goes beyond
@@ -17,6 +18,18 @@ pub struct Climate {
     pub humidity: f32,
 }
 
+impl Climate {
+    /// One value, by name (a spline's input).
+    pub fn get(&self, input: ClimateInput) -> f32 {
+        match input {
+            ClimateInput::Continentalness => self.continentalness,
+            ClimateInput::Erosion => self.erosion,
+            ClimateInput::Temperature => self.temperature,
+            ClimateInput::Humidity => self.humidity,
+        }
+    }
+}
+
 /// One salted noise per climate value. Low frequencies: climate changes over hundreds of
 /// blocks, so biomes and continents are large.
 pub(crate) struct ClimateNoise {
@@ -27,15 +40,12 @@ pub(crate) struct ClimateNoise {
 }
 
 impl ClimateNoise {
-    pub(crate) fn new(seed: u64) -> Self {
-        let noise = |salt: u64, frequency: f32, octaves: i32| {
-            Noise2d::fbm(hash::splitmix64(seed ^ salt), frequency, octaves)
-        };
+    pub(crate) fn new(seed: u64, noises: &Noises) -> Self {
         Self {
-            continentalness: noise(hash::salt("core:continentalness"), 1.0 / 1024.0, 3),
-            erosion: noise(hash::salt("core:erosion"), 1.0 / 512.0, 3),
-            temperature: noise(hash::salt("core:temperature"), 1.0 / 1024.0, 2),
-            humidity: noise(hash::salt("core:humidity"), 1.0 / 1024.0, 2),
+            continentalness: Noise2d::new(seed, &noises.continentalness),
+            erosion: Noise2d::new(seed, &noises.erosion),
+            temperature: Noise2d::new(seed, &noises.temperature),
+            humidity: Noise2d::new(seed, &noises.humidity),
         }
     }
 

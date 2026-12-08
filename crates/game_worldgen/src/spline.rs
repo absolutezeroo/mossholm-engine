@@ -6,27 +6,29 @@
 //! its two control values (no overshoot). The output range of a spline is therefore the
 //! range of its control values, which the generator's early exits rely on.
 
-/// A curve through `N` control points `(x, y)`, with `x` strictly increasing.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Spline<const N: usize> {
-    points: [(f32, f32); N],
+/// A curve through control points `(x, y)`, with `x` strictly increasing.
+#[derive(Clone, Debug)]
+pub(crate) struct Spline {
+    points: Box<[(f32, f32)]>,
     /// Tangent dy/dx at each control point.
-    slopes: [f32; N],
+    slopes: Box<[f32]>,
 }
 
-impl<const N: usize> Spline<N> {
-    /// `points` must have strictly increasing `x`.
-    // ponytail: not validated here, the tables live in code and a test checks them; W4
-    // (points read from `worldgen.ron`) validates them while loading the pack.
-    pub(crate) fn new(points: [(f32, f32); N]) -> Self {
+impl Spline {
+    /// `points` must be finite with strictly increasing `x`, which
+    /// `game_content::validate_worldgen` checks while loading `worldgen.ron`. Invalid points
+    /// give a wrong curve, never a panic.
+    pub(crate) fn new(points: impl IntoIterator<Item = (f32, f32)>) -> Self {
+        let points: Box<[(f32, f32)]> = points.into_iter().collect();
+        let n = points.len();
         let secant = |i: usize| {
             let ((x0, y0), (x1, y1)) = (points[i], points[i + 1]);
             (y1 - y0) / (x1 - x0)
         };
-        let mut slopes = [0.0; N];
+        let mut slopes = vec![0.0; n].into_boxed_slice();
         for (i, slope) in slopes.iter_mut().enumerate() {
             let before = (i > 0).then(|| secant(i - 1));
-            let after = (i + 1 < N).then(|| secant(i));
+            let after = (i + 1 < n).then(|| secant(i));
             *slope = match (before, after) {
                 (Some(d0), Some(d1)) => {
                     let h0 = points[i].0 - points[i - 1].0;
@@ -55,7 +57,7 @@ impl<const N: usize> Spline<N> {
         if x <= x_first {
             return y_first;
         }
-        for i in 1..N {
+        for i in 1..self.points.len() {
             let (x0, y0) = self.points[i - 1];
             let (x1, y1) = self.points[i];
             if x <= x1 {
@@ -101,7 +103,7 @@ mod tests {
         (-1536..=1536).map(|i| i as f32 / 1024.0)
     }
 
-    fn rising() -> Spline<6> {
+    fn rising() -> Spline {
         Spline::new([
             (-1.0, -40.0),
             (-0.3, -20.0),

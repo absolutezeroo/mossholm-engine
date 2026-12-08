@@ -12,12 +12,21 @@ workspace = true
 
 [dependencies]
 game_voxel.workspace = true
+# Settings types (`WorldgenSettings`, parsed from `worldgen.ron`) and their validation.
+game_content.workspace = true
 fastnoise-lite.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
-game_content.workspace = true
 divan.workspace = true
+# The `worldmap` example writes PNG maps; the library itself never does I/O.
+image.workspace = true
+
+# `cargo run -p game_worldgen --example worldmap -- --help`. `test = true`: its determinism
+# test runs with the other tests.
+[[example]]
+name = "worldmap"
+test = true
 
 [[bench]]
 name = "generate"

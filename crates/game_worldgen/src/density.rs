@@ -6,8 +6,8 @@
 //! ```
 //!
 //! `surface` is the W2 height of the column (its top solid block when the noise is 0) and
-//! `amplitude = roughness² × AMPLITUDE_SCALE` grows with the W2 roughness (the relief
-//! height): 26 blocks for the steepest mountains (roughness 72), 11.5 at 48, 1.3 at 16, and
+//! `amplitude = roughness² × amplitude_scale` (`worldgen.ron`, 0.005 in the `core` pack)
+//! grows with the W2 roughness (the relief height): 26 blocks for the steepest mountains (roughness 72), 11.5 at 48, 1.3 at 16, and
 //! below 0.5 in plains (roughness 3 to 6), where `|amplitude × noise| < 0.5` cannot change
 //! the sign of the density: plains keep their W2 surface exactly. Dividing by `amplitude`
 //! gives the usual form `(surface - y) * factor + noise`, with the squash factor
@@ -32,22 +32,10 @@
 //! density by at most `amplitude × 0.07` (under 2 blocks); about 0.5% of the band's voxels
 //! flip between solid and air.
 
+use game_content::NoiseSettings;
 use game_voxel::CHUNK_SIZE;
 
-use crate::hash;
 use crate::noise::Noise3d;
-
-/// `amplitude = roughness² × AMPLITUDE_SCALE`. Quadratic so mountains get overhangs while
-/// plains and biome borders stay as gentle as in W2.
-const AMPLITUDE_SCALE: f32 = 0.005;
-/// Horizontal frequency of the 3D noise: features about 48 blocks wide. One octave: a
-/// second one, at twice the frequency, adds detail that the lattice cannot follow.
-const FREQUENCY: f32 = 1.0 / 48.0;
-/// The noise is stretched vertically by 2 (y is halved before sampling, an exact
-/// operation): cliffs rather than blobs, and smoother along y, where the lattice is
-/// coarsest (unstretched, the interpolation error was 2.5 times larger).
-const Y_SCALE: f32 = 0.5;
-const OCTAVES: i32 = 1;
 
 /// Lattice cell, in blocks.
 const CELL_XZ: i32 = 4;
@@ -67,11 +55,13 @@ pub(crate) struct Shape {
 }
 
 impl Shape {
-    /// `roughness` is the W2 relief height (non-negative, at most 72).
-    pub(crate) fn new(surface: i32, roughness: f32) -> Self {
+    /// `roughness` is the W2 relief height (non-negative); `amplitude = roughness² × scale`,
+    /// quadratic so mountains get overhangs while plains and biome borders stay as gentle as
+    /// in W2.
+    pub(crate) fn new(surface: i32, roughness: f32, scale: f32) -> Self {
         // Monotone in `roughness >= 0`, also after rounding: the largest roughness gives the
         // largest reach (`ColumnSampler::height_bounds`).
-        let amplitude = roughness * roughness * AMPLITUDE_SCALE;
+        let amplitude = roughness * roughness * scale;
         Self {
             surface,
             amplitude,
@@ -108,20 +98,28 @@ impl Shape {
 }
 
 /// The salted 3D noise, evaluated at any block (the reference the lattice approximates).
-pub(crate) struct DensityNoise(Noise3d);
+/// In the `core` pack: features about 48 blocks wide, one octave (a second one, at twice the
+/// frequency, adds detail the lattice cannot follow), stretched vertically by 2 (`y_scale`
+/// 0.5): cliffs rather than blobs, and smoother along y, where the lattice is coarsest
+/// (unstretched, the interpolation error was 2.5 times larger).
+pub(crate) struct DensityNoise {
+    noise: Noise3d,
+    y_scale: f32,
+}
 
 impl DensityNoise {
-    pub(crate) fn new(seed: u64) -> Self {
-        Self(Noise3d::fbm(
-            hash::splitmix64(seed ^ hash::salt("core:density")),
-            FREQUENCY,
-            OCTAVES,
-        ))
+    pub(crate) fn new(seed: u64, settings: &NoiseSettings, y_scale: f32) -> Self {
+        Self {
+            noise: Noise3d::new(seed, settings),
+            y_scale,
+        }
     }
 
-    /// Block coordinates are exact in `f32` (|x| < 2^24), and so is `y * 0.5`.
+    /// Block coordinates are exact in `f32` (|x| < 2^24), and so is `y * 0.5` (a power of
+    /// two keeps `y * y_scale` exact).
     pub(crate) fn sample(&self, x: i32, y: i32, z: i32) -> f32 {
-        self.0.sample(x as f32, y as f32 * Y_SCALE, z as f32)
+        self.noise
+            .sample(x as f32, y as f32 * self.y_scale, z as f32)
     }
 }
 
@@ -237,6 +235,13 @@ mod tests {
     /// (seed 42), plus headroom. In blocks, the density moves by at most
     /// `amplitude × TOLERANCE`: 2.1 for the steepest mountains.
     pub(crate) const TOLERANCE: f32 = 0.08;
+    /// `amplitude_scale` of the frozen test settings.
+    const SCALE: f32 = 0.005;
+
+    fn density_noise(seed: u64) -> DensityNoise {
+        let settings = crate::tests::settings();
+        DensityNoise::new(seed, &settings.noises.density, settings.density.y_scale)
+    }
 
     fn lattice(noise: &DensityNoise, cx: i32, cz: i32) -> Lattice {
         Lattice::new(noise, cx, cz, -40, 40)
@@ -244,7 +249,7 @@ mod tests {
 
     #[test]
     fn lattice_is_exact_at_the_nodes() {
-        let noise = DensityNoise::new(7);
+        let noise = density_noise(7);
         for (cx, cz) in [(0, 0), (-1, 3), (5, -8)] {
             let lattice = lattice(&noise, cx, cz);
             for y in (-40..=40).filter(|y| y % CELL_Y == 0) {
@@ -260,7 +265,7 @@ mod tests {
 
     #[test]
     fn interpolation_error_is_bounded() {
-        let noise = DensityNoise::new(7);
+        let noise = density_noise(7);
         let mut worst = 0.0f32;
         for (cx, cz) in [(0, 0), (-1, 3), (5, -8), (40, 17), (-300, -2)] {
             let lattice = lattice(&noise, cx, cz);
@@ -279,7 +284,7 @@ mod tests {
 
     #[test]
     fn lattice_covers_its_range_including_cell_borders() {
-        let noise = DensityNoise::new(1);
+        let noise = density_noise(1);
         // `hi` on a layer, and a single block range.
         for (lo, hi) in [(-16, 16), (3, 3), (-9, -8), (5, 4)] {
             let lattice = Lattice::new(&noise, 2, -3, lo, hi);
@@ -297,7 +302,7 @@ mod tests {
         let noises = [-1.000_001, -1.0, -0.5, 0.0, 0.5, 1.0, 1.000_001];
         for surface in [-146, -7, 0, 1, 64, 146] {
             for roughness in [0.0, 3.0, 4.0, 5.7, 10.0, 16.0, 47.9, 60.0, 72.0] {
-                let shape = Shape::new(surface, roughness);
+                let shape = Shape::new(surface, roughness, SCALE);
                 assert!(shape.amplitude <= shape.reach as f32);
                 for y in surface - 40..=surface + 40 {
                     let inside = (shape.band_bottom()..=shape.band_top()).contains(&y);
@@ -315,11 +320,11 @@ mod tests {
 
     #[test]
     fn zero_noise_and_plains_give_the_w2_surface() {
-        let shape = Shape::new(10, 48.0);
+        let shape = Shape::new(10, 48.0, SCALE);
         let top = (-100..100).rev().find(|&y| shape.is_solid(y, || 0.0));
         assert_eq!(top, Some(10));
         // Plains roughness (at most 6): any noise keeps the W2 surface.
-        let plains = Shape::new(10, 6.0);
+        let plains = Shape::new(10, 6.0, SCALE);
         assert!(plains.amplitude < 0.5);
         for n in [-1.0, -0.3, 0.7, 1.0] {
             let top = (-100..100).rev().find(|&y| plains.is_solid(y, || n));

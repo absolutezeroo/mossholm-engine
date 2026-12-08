@@ -3,6 +3,7 @@
 use std::sync::LazyLock;
 
 use divan::{Bencher, black_box};
+use game_content::WorldgenSettings;
 use game_voxel::{BlockRegistry, ChunkPos};
 use game_worldgen::WorldGenerator;
 
@@ -16,8 +17,17 @@ static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(|| {
 });
 
 #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
+static SETTINGS: LazyLock<WorldgenSettings> = LazyLock::new(|| {
+    game_content::load_worldgen(
+        include_str!("../../../content/core/worldgen.ron"),
+        &REGISTRY,
+    )
+    .expect("the core worldgen settings load")
+});
+
+#[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
 fn new_generator() -> WorldGenerator {
-    WorldGenerator::new(42, &REGISTRY).expect("the core pack has the worldgen blocks")
+    WorldGenerator::new(42, &SETTINGS, &REGISTRY).expect("the core pack has the worldgen blocks")
 }
 
 /// Shared generator: its column cache is warm after the first iteration.

@@ -1,5 +1,6 @@
 //! Content packs: the base game and mods are directories of RON files (`pack.ron`,
-//! `blocks.ron`), loaded by the same code into a [`game_voxel::BlockRegistry`].
+//! `blocks.ron`), loaded by the same code into a [`game_voxel::BlockRegistry`], plus the
+//! world generator's settings (`worldgen.ron`, [`WorldgenSettings`]).
 //! Plan and format rationale: report "Contenu modulaire et mods voxel"; rules: `AGENTS.md`.
 //!
 //! No Bevy and no file I/O: every function takes the file *contents* as `&str`, the binaries
@@ -9,11 +10,17 @@
 
 mod blocks;
 mod pack;
+mod worldgen;
 
 pub use blocks::{BlockEntry, build_core_registry, load_core_pack, parse_blocks, validate};
 pub use pack::{CORE_PACK_ID, Dependency, PackManifest, is_valid_pack_id, parse_manifest};
 /// Re-exported so callers build and compare versions with the same `semver` as the manifest.
 pub use semver::{Version, VersionReq};
+pub use worldgen::{
+    BiomeClimate, BiomeSettings, ClimateInput, DensitySettings, MAX_BIOMES, MAX_OCTAVES,
+    NoiseSettings, Noises, SplinePoint, SplineSettings, Splines, WorldgenSettings, load_worldgen,
+    parse_worldgen, validate_worldgen,
+};
 
 use game_voxel::RegistryError;
 
@@ -43,6 +50,19 @@ pub enum ContentError {
     NotCore(String),
     #[error("the `{CORE_PACK_ID}` pack must define `{}`", game_voxel::AIR_NAME)]
     MissingAir,
+    /// `at` is the field's path in the file, such as `biomes[1].top`.
+    #[error("{at}: no loaded pack defines block `{name}`")]
+    UnknownBlock { at: String, name: String },
+    #[error("{at}: `{name}` is not a valid `namespace:path` id")]
+    InvalidId { at: String, name: String },
+    #[error("{at}: `{name}` is already used")]
+    DuplicateId { at: String, name: String },
+    #[error("{0}: must not be empty")]
+    EmptyTable(String),
+    #[error("{at}: x must strictly increase (point {index})")]
+    SplineNotIncreasing { at: String, index: usize },
+    #[error("{at}: expected {expected}")]
+    OutOfRange { at: String, expected: &'static str },
 }
 
 /// Why a pack could not become a registry. The `Display` names the file.
@@ -52,6 +72,8 @@ pub enum LoadError {
     Manifest(ParseError),
     #[error("blocks.ron:{0}")]
     Blocks(ParseError),
+    #[error("worldgen.ron:{0}")]
+    Worldgen(ParseError),
     #[error("{} content error(s):{}", .0.len(), bullet_list(.0))]
     Invalid(Vec<ContentError>),
     #[error(transparent)]

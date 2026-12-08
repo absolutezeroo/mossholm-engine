@@ -65,14 +65,16 @@ Format sur le fil, sans Bevy ni I/O.
 Logique pure du contenu, sans Bevy ni I/O ; dépend de `game_voxel` seulement.
 - Parsing RON des manifestes `pack.ron` et des définitions, validation qui collecte toutes les erreurs (ADR 0009, 0011).
 - Ordre de chargement des packs, attribution des ids `assign_ids` *(prévu)*, construction des `BlockDef` (substituts inconnus compris), `content_hash` *(prévu, ADR 0012)*.
+- `worldgen.ron` → `WorldgenSettings` (`load_worldgen`) : données simples (bruits, splines, densité, biomes), validées contre le registre ; `game_worldgen` en fait un générateur.
 - Les binaires lisent les fichiers et lui passent des `&str`.
 
-### `crates/game_worldgen` *(prévu, ADR 0015)*
+### `crates/game_worldgen` (ADR 0015)
 Génération du monde, pure et seedée, sans Bevy ni I/O ; dépend de `game_voxel` et de `game_content`. Seul `game_server` l'utilise : le client ne régénère jamais rien.
-- `generate_chunk(&WorldGen, ChunkPos) -> ChunkStorage` *(prévus)* : même seed + même contenu = mêmes octets, quel que soit l'ordre de génération.
+- `WorldGenerator::new(seed, &WorldgenSettings, &BlockRegistry)` puis `generate_chunk(ChunkPos) -> ChunkStorage` et `column(x, z)` : même seed + mêmes réglages + même registre = mêmes octets, quel que soit l'ordre de génération.
 - Climat 2D par colonne → splines → densité 3D en bande de surface (treillis 4×8×4), `ColumnData` partagée par `Arc` (cache borné), sortie anticipée `Uniform`, features tirées par cellules hashées (splitmix64, sels par nom).
 - Bruit : `fastnoise-lite` derrière une façade interne. Réglages et biomes dans `worldgen.ron` du pack `core`.
-- Goldens des hashes de chunks (insta) sous Linux et Windows.
+- Goldens des hashes de chunks (`tests/generate.rs`), calculés sur une copie gelée des réglages (`tests/data/worldgen.ron`).
+- Outil de carte : `cargo run --release -p game_worldgen --example worldmap -- --help` (PNG par couche : biomes, altitude ombrée, climat, coupe verticale ; `image` en dépendance de dev seulement).
 
 ### `crates/game_sim`
 Simulation déterministe partagée.
