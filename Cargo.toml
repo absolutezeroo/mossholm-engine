@@ -16,6 +16,9 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [workspace.dependencies]
+# Only dependencies some crate uses: cargo warns about an unused one
+# (`cargo::unused_workspace_dependencies`, kept on). A dependency an ADR plans for a later step
+# is a commented line pointing to it; uncomment it with its first user.
 # --- Internal crates (the layering rule is in ARCHITECTURE.md) ---
 game_protocol = { path = "crates/game_protocol" }
 game_voxel = { path = "crates/game_voxel" }
@@ -34,20 +37,20 @@ game_server = { path = "crates/game_server" }
 # its own (the server must never pull in bevy_render/wgpu).
 bevy = { version = "0.20", default-features = false }
 
-# --- Networking (ADR 0003, status Proposed: keep only ONE of the two stacks) ---
-# option A (recommended): prediction/rollback/interpolation built in. No default features:
-# each crate enables only what it needs (game_net, ADR 0003).
+# --- Networking (ADR 0003) ---
+# lightyear: prediction/rollback/interpolation built in. No default features: each crate
+# enables only what it needs (game_net, ADR 0003). The fallback (bevy_replicon + a backend) is
+# described in ADR 0003 with its versions; it is not declared here.
 lightyear = { version = "0.31", default-features = false }
-bevy_replicon = "0.45"            # option B: replication only, backend to pick
-bevy_replicon_renet = "0.21"      # option B, UDP + netcode backend
-aeronet_replicon = "0.22"         # option B, WebTransport/WebSocket/Steam backend
 
 # --- Serialization / compression (ADR 0004, 0005) ---
 serde = { version = "1", features = ["derive"] }
 postcard = { version = "1.2", default-features = false, features = ["use-std"] }
-bitcode = "0.6"                   # hot path only, after measuring
-zstd = "0.14"
-lz4_flex = "0.14"
+# bitcode: hot path only, after measuring (ADR 0004); not declared until then.
+# Chunk codec chosen by the step S4 bench (ADR 0005, note of 2026-12-07); zstd is also planned
+# for the registry snapshot (ADR 0012) and chunk blobs on disk (ADR 0006).
+# zstd = "0.14"
+# lz4_flex = "0.14"
 # Content packs (report "Contenu modulaire et mods voxel"). Versions checked on the crates.io
 # API on 2026-12-07: ron 0.12.3 (2026-10-28), semver 1.0.28 (2026-04-04), both MIT OR Apache-2.0.
 ron = "0.12.3"
@@ -55,10 +58,9 @@ semver = { version = "1.0.28", features = ["serde"] }
 # bincode: UNMAINTAINED (3.0.0 is a "tombstone" release), banned in deny.toml.
 
 # --- Voxel / rendering ---
-binary-greedy-meshing = "0.6"     # requires 62^3 chunks (64^3 with padding) -> see ADR 0005
-bevy_mod_outline = "0.14"
-bevy_vox_scene = "0.24"
-dot_vox = "5.2"
+# binary-greedy-meshing: requires 62^3 chunks, evaluated only if a bench justifies it (ADR 0005).
+# Character and object outlines (skill `toon-rendering`, game_client AGENTS.md).
+# bevy_mod_outline = "0.14"
 # 1.1.1 (2024-03-05) is the latest on crates.io (checked 2026-12-07), MIT, only dep num-traits.
 # Used only by game_worldgen, behind its `noise` facade.
 fastnoise-lite = "1.1.1"
@@ -68,16 +70,18 @@ fastnoise-lite = "1.1.1"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 
 # --- Async / server ---
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
-flume = "0.12"
 crossbeam-channel = "0.5"
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "macros", "migrate"] } # VERIFY version + features (postgres or sqlite, ADR 0006)
+# Persistence (ADR 0006, SQLite amendment of 2026-12-08; skill `persistence-change`): tokio
+# tasks behind a bounded flume channel. VERIFY the sqlx version and add its `sqlite` feature.
+# tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
+# flume = "0.12"
+# sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "macros", "migrate"] }
 
 # --- Errors / logging ---
 thiserror = "2"                   # VERIFY
 anyhow = "1"                      # VERIFY
-tracing = "0.1"                   # VERIFY
-tracing-subscriber = { version = "0.3", features = ["env-filter"] } # VERIFY
+# Logging: `bevy::log` re-exports `tracing` and its subscriber (LogPlugin). A Bevy-free crate
+# that logs (game_persistence) will declare `tracing = "0.1"` here.
 # Netcode key holder (ADR 0020): `Debug` prints `[REDACTED]`, zeroed on drop. 0.10.3 is the
 # latest on crates.io (checked 2026-12-08 with `cargo info`), Apache-2.0 OR MIT, only dep zeroize.
 secrecy = "0.10.3"
@@ -86,7 +90,8 @@ secrecy = "0.10.3"
 proptest = "1"                    # VERIFY
 insta = "1"                       # VERIFY
 divan = "0.1.21"                  # latest on crates.io 2026-12-07, MIT OR Apache-2.0 (alternative: criterion)
-rand_chacha = "0.9"               # VERIFY (seedable deterministic RNG for game_sim)
+# Seeded deterministic RNG for game_sim (`SimRng`, planned; game_sim AGENTS.md, INV-05). VERIFY.
+# rand_chacha = "0.9"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"            # see docs/INVARIANTS.md INV-07 for the exception process
