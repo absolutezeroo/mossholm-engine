@@ -45,6 +45,7 @@ game_voxel ◀── game_protocol ◀── game_sim ◀── game_net ◀─�
 
 game_voxel ◀── game_content ◀── game_sim, game_server, game_client      (ADR 0010)
 game_voxel, game_content ◀── game_worldgen ◀── game_server (seulement)  (ADR 0015)
+game_client, game_server ◀── game (seul crate qui dépend des deux)       (ADR 0018, prévu)
 ```
 
 ### `crates/game_voxel`
@@ -57,6 +58,7 @@ Données voxel pures, sans Bevy.
 
 ### `crates/game_protocol`
 Format sur le fil, sans Bevy ni I/O.
+- `ChunkData` portera les ids de biome de sa colonne (`BiomeId` *(prévu)*, plan 32 × 32 à palette, ADR 0019).
 - `PROTOCOL_VERSION`, `MoveInput` (input de mouvement d'un tick : `yaw: u16`, `buttons: u8`), `ClientMessage` / `ServerMessage` *(prévu)*, `DecodeError` *(prévu)*.
 - Positions sur le fil : les `i32` en 1/4096 de bloc de la simulation, transmis tels quels (ADR 0007). Identifiants réseau : `NetEntityId`, `PlayerId`, `ItemId` *(prévus)*.
 - Historique : `PROTOCOL_CHANGELOG.md`.
@@ -66,6 +68,7 @@ Logique pure du contenu, sans Bevy ni I/O ; dépend de `game_voxel` seulement.
 - Parsing RON des manifestes `pack.ron` et des définitions, validation qui collecte toutes les erreurs (ADR 0009, 0011).
 - Ordre de chargement des packs, attribution des ids `assign_ids` *(prévu)*, construction des `BlockDef` (substituts inconnus compris), `content_hash` *(prévu, ADR 0012)*.
 - Les binaires lisent les fichiers et lui passent des `&str`.
+- Teinte des biomes (ADR 0019) : champs `tint` / `tint_faces` des blocs, table de couleurs par biome `tints.ron` *(prévus)*, transmise au client dans l'instantané du registre.
 
 ### `crates/game_worldgen` (ADR 0015, 0016)
 Génération du monde, pure et seedée, sans Bevy ni I/O ; dépend de `game_voxel` et de `game_content`. Seul `game_server` l'utilise : le client ne régénère jamais rien.
@@ -91,7 +94,7 @@ Colle avec la bibliothèque réseau.
 - C'est le seul crate qui définit le protocole lightyear (ou replicon, ADR 0003). Les binaires n'importent lightyear que pour le câblage : transport, netcode, observateurs de lien.
 
 ### `crates/game_persistence`
-Base de données (ADR 0006).
+Base de données (ADR 0006) : SQLite, un fichier par monde, pour le solo, le LAN et le serveur dédié (amendement du 2026-12-08) ; écritures sérialisées par une connexion d'écriture.
 - `migrations/` (sqlx), `PersistenceHandle` *(prévu)* : façade async appelée par channel.
 - Opérations d'objets transactionnelles (`transfer_item` *(prévu)*), table d'audit `item_events`.
 - Stockage des chunks modifiés : blobs zstd.
@@ -109,11 +112,17 @@ Binaire headless.
 - Module `mods` *(prévu, ADR 0013)* : scripts Wasm des packs sur wasmtime, côté serveur seulement ; leurs commandes sont validées comme des intentions.
 
 ### `crates/game_client`
-Binaire Bevy. Joue uniquement en réseau (`cargo run -p game_client --features dev`, après `cargo run -p game_server`) :
+Bibliothèque Bevy (cible lib *prévue*, ADR 0018) et mince binaire réseau. Joue uniquement en réseau, y compris contre le serveur intégré de `game` (`cargo run -p game_client --features dev`, après `cargo run -p game_server`) :
 - `net` : connexion (`connection` : `spawn_client(auth, transport)`, UDP aujourd'hui, transport en mémoire pour un serveur intégré plus tard ; `Authentication::Manual` avec la clé de dev seulement sous la feature `dev`), chunks reçus (`world_sync` : `WorldToClient` → vérifié et décodé → `VoxelWorld` → `MeshQueue`), joueurs répliqués (`players` : capsule, joueur local sur `Add<Predicted>`).
 - `player` : input échantillonné dans `MoveActionState` (set `WriteMoveInput`), caméra, visée, édition (locale seulement jusqu'à N6).
-- `terrain` : meshing async et entités de mesh des chunks ; `debug` : overlay F3 (dont l'état de connexion et le RTT).
+- `terrain` : meshing async et entités de mesh des chunks ; teinte des biomes *(prévue, ADR 0019)* : plan de biomes par colonne, fondu une fois par colonne en treillis de coins 33 × 33, multiplié dans `ATTRIBUTE_COLOR` ; `debug` : overlay F3 (dont l'état de connexion et le RTT).
 - `ClientPlugin` *(prévu)* : input, prédiction et interpolation (via `game_net`), meshing async des chunks (seulement quand les 26 voisins sont là, résultats périmés jetés, ADR 0014), `ToonMaterial` *(prévu)* (`ExtendedMaterial<StandardMaterial, ToonExt>`), contours, UI.
+
+### `crates/game` *(prévu, ADR 0018)*
+Binaire du joueur : le seul crate qui dépend de `game_client` et de `game_server`.
+- `App` client sur le thread principal (construite en premier : elle fixe les pools de tâches et porte le seul `LogPlugin`) ; `App` serveur construite **dans** son propre thread (`App` n'est pas `Send`), reliée au client par `CrossbeamIo`, arrêtée par un drapeau puis `join()`.
+- Clé netcode aléatoire par session (jamais `DEV_PRIVATE_KEY`) ; jetons remis par l'hôte aux joueurs du LAN.
+- « Ouvrir au LAN » : `ServerUdpIo` lié à l'adresse LAN sur la même entité serveur, annonce multicast `239.255.86.79:45860` de TTL 1 ; pause de la simulation seule en solo quand aucun joueur du LAN n'est connecté.
 
 ### `crates/xtask`
 Automatisation : `ci`, `check`, `deps-check`, `sync-skills`, `protocol-check`.
@@ -130,14 +139,14 @@ Automatisation : `ci`, `check`, `deps-check`, `sync-skills`, `protocol-check`.
 Liste complète et moyens de vérification : `docs/INVARIANTS.md`. Les plus structurants, souvent formulés comme une **absence** :
 
 - `game_sim` ne dépend **pas** du réseau, du rendu, de l'horloge murale ni de la DB.
-- `game_server` ne dépend **pas** de `wgpu`/`bevy_render`. `game_client` ne dépend **pas** de `game_persistence`.
+- `game_server` ne dépend **pas** de `wgpu`/`bevy_render`. `game_client` ne dépend **pas** de `game_persistence` ni de `game_server` ; seul `game` dépend des deux (ADR 0018).
 - `game_protocol`, `game_voxel` et `game_content` ne dépendent **pas** de Bevy ; `game_content` ne fait **pas** d'I/O.
 - Le serveur n'envoie **jamais** de code au client ; le code de mod ne tourne **pas** dans `game_sim` ni côté client.
 - Le client n'écrit **jamais** l'état autoritaire. Le serveur ne fait **jamais** confiance à une valeur fournie par le client sans validation.
 - Aucun `bevy::Entity` ne sort du processus (réseau ou disque).
 - Aucun appel bloquant dans un système exécuté pendant le tick.
 - Le client ne nomme **jamais** un chunk : le serveur choisit ce qu'il envoie (INV-18). Aucune décompression sans plafond (INV-19).
-- `game_worldgen` ne dépend **pas** de Bevy, et `game_client` ne dépend **pas** de `game_worldgen`.
+- `game_worldgen` ne dépend **pas** de Bevy, et `game_client` ne dépend **pas** de `game_worldgen` : le client ne reçoit **jamais** la seed (INV-21).
 
 ## Préoccupations transverses
 

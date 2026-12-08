@@ -11,7 +11,7 @@ Tant qu'un ADR est « Proposé », la décision est une recommandation : valide-
 | 0003 | [Pile réseau : lightyear 0.31](0003-networking-stack.md) | Proposé (amendé le 2026-12-07) |
 | 0004 | [Sérialisation : postcard, bitcode pour le chemin chaud](0004-serialization.md) | Proposé (amendé le 2026-12-07) |
 | 0005 | [Format de chunk : 32³ à palette](0005-chunk-format.md) | Proposé (amendé le 2026-12-07) |
-| 0006 | [Persistance : PostgreSQL via sqlx, transactions d'objets](0006-persistence.md) | Proposé |
+| 0006 | [Persistance : SQLite, un fichier par monde, transactions d'objets](0006-persistence.md) | Proposé (amendé le 2026-12-08) |
 | 0007 | [Simulation en virgule fixe à 1/4096 de bloc, sans fonctions transcendantes](0007-simulation-en-virgule-fixe.md) | Proposé |
 | 0008 | [Contrôleur de personnage cinématique maison, sans moteur physique](0008-controleur-cinematique-maison.md) | Proposé |
 | 0009 | [Contenu piloté par les données, `BlockId` = id de la table nom→id du monde](0009-contenu-pilote-par-les-donnees.md) | Proposé (amendé le 2026-12-07) |
@@ -23,3 +23,5 @@ Tant qu'un ADR est « Proposé », la décision est une recommandation : valide-
 | 0015 | [Crate `game_worldgen` pur, sans Bevy, déterministe à partir de la seed](0015-crate-game-worldgen.md) | Proposé (amendé le 2026-12-07) |
 | 0016 | [Carte globale grossière calculée au démarrage du serveur, entrée en lecture seule de la génération des chunks](0016-carte-globale-grossiere-calculee-au-demarrage-du-serveur.md) | Proposé |
 | 0017 | [Eau statique, bloc `core:water` non solide posé par la génération, drapeau `LIQUID`](0017-eau-statique.md) | Proposé |
+| 0018 | [Serveur intégré pour le solo et le LAN, dans un binaire `game` qui assemble `game_client` et `game_server`](0018-serveur-integre-solo-et-lan.md) | Proposé |
+| 0019 | [Teinte des biomes : ids de biome par colonne dans `ChunkData`, fondu côté client dans la couleur de sommet](0019-teinte-des-biomes.md) | Proposé |

@@ -30,7 +30,7 @@ Montre la commande exécutée et sa sortie avant de dire « ça passe ».
 | Protocole versionné | `cargo xtask protocol-check origin/main` |
 | Licences / CVE | `cargo deny check` |
 | CI complète en local | `cargo xtask ci` |
-| Lancer | `cargo run -p game_server` puis `cargo run -p game_client --features dev` |
+| Lancer | `cargo run -p game_server` puis `cargo run -p game_client --features dev` (solo : `cargo run -p game`, quand le crate existera, ADR 0018) |
 
 Préfère `cargo xtask …` aux scripts shell : c'est le point d'entrée du dépôt.
 
@@ -47,8 +47,9 @@ Dépendances autorisées : uniquement vers la gauche du tableau (vérifié par `
 | `game_sim` | simulation déterministe `FixedUpdate` | `game_voxel`, `game_protocol`, `game_content` | réseau, rendu, horloge murale |
 | `game_net` | enregistrement channels/messages/réplication | `game_protocol`, `game_sim` | rendu |
 | `game_persistence` | SQL, migrations, objets transactionnels | `game_protocol`, `game_voxel` | Bevy |
-| `game_server` (bin) | autorité, validation, AOI, streaming de chunks | tous sauf client | rendu (`wgpu`, `bevy_render`) |
-| `game_client` (bin) | rendu toon, input, prédiction | tous sauf persistence/server/worldgen | `sqlx`, `game_persistence`, `game_worldgen` |
+| `game_server` (lib + bin) | autorité, validation, AOI, streaming de chunks | tous sauf client | rendu (`wgpu`, `bevy_render`), `game_client` |
+| `game_client` (lib + bin, ADR 0018) | rendu toon, input, prédiction | tous sauf persistence/server/worldgen | `sqlx`, `game_persistence`, `game_worldgen`, `game_server` |
+| `game` (bin, *prévu*, ADR 0018) | exécutable du joueur : client + serveur intégré (solo, ouvrir au LAN) | `game_client`, `game_server` (seul crate autorisé à dépendre des deux) | — |
 | `xtask` (bin) | automatisation | std seulement | — |
 
 Chaque crate a son propre `AGENTS.md` avec ses règles : lis-le avant de modifier le crate.

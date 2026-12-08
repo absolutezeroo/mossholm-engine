@@ -38,6 +38,7 @@ Crates :
 - `game_net` (colle réseau) ;
 - `game_persistence` (sans Bevy) ;
 - `game_server`, `game_client` (binaires) ;
+- `game` (binaire du joueur, client + serveur intégré ; `game_client` et `game_server` deviennent aussi des bibliothèques) : ajouté par l'ADR 0018 (2026-12-08) ;
 - `xtask`.
 
 > Résumé : dans le contexte d'un MMO client/serveur en Bevy, face au coût de compilation et au risque de couplage, nous choisissons un workspace plat à couches pour obtenir des frontières vérifiées et des itérations rapides, en acceptant un peu de cérémonie (un `Cargo.toml` par crate).
