@@ -45,9 +45,10 @@ fn read_core(file: &str) -> anyhow::Result<String> {
 /// [`game_content::load_core_pack`], which validates the names: every entry except dotfiles,
 /// a subfolder as `name/` so that it is reported, **sorted by name** (`read_dir` order is
 /// unspecified).
-// ponytail: twin of `read_block_files` in `game_server::startup` (the client may not depend on
-// the server and `game_content` does no I/O); it goes away once the client receives the
-// registry from the server (ADR 0012).
+// ponytail: same lines as `read_block_files` in `game_server::startup` and in
+// `game_worldgen`'s `worldmap` example (the client may not depend on the server and
+// `game_content` does no I/O); keep the three identical, each has the same test. This one goes
+// away once the client receives the registry from the server (ADR 0012).
 fn read_block_files(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
     let mut files = Vec::new();
     for entry in std::fs::read_dir(dir).with_context(|| format!("listing {}", dir.display()))? {
@@ -67,4 +68,48 @@ fn read_block_files(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
     }
     files.sort();
     Ok(files)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn block_listing_is_sorted_skips_dotfiles_and_reports_subfolders() {
+        let dir = std::env::temp_dir().join(format!("game_client_blocks_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("wood")).unwrap();
+        for (name, contents) in [
+            ("stone.ron", "s"),
+            (".stone.ron.swp", "x"),
+            ("air.ron", "a"),
+        ] {
+            std::fs::write(dir.join(name), contents).unwrap();
+        }
+        let files = read_block_files(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            files.unwrap(),
+            [
+                ("air.ron".to_owned(), "a".to_owned()),
+                ("stone.ron".to_owned(), "s".to_owned()),
+                ("wood/".to_owned(), String::new()),
+            ]
+        );
+    }
+
+    /// The client and the server read the same registry from the repository's `content/`.
+    #[test]
+    fn the_client_loads_the_registry_the_server_loads() {
+        let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+        let (server, _) = game_server::load_core_pack(content).unwrap();
+        let dir = content.join(CORE_PACK_ID);
+        let client = game_content::load_core_pack(
+            &dir.display().to_string(),
+            &std::fs::read_to_string(dir.join("pack.ron")).unwrap(),
+            &read_block_files(&dir.join("blocks")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(client, server);
+    }
 }

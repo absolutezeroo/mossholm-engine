@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 use std::error::Error;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use game_content::ClimateInput;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage};
@@ -119,16 +119,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let path = content.join(file);
         std::fs::read_to_string(&path).map_err(|e| format!("reading {}: {e}", path.display()))
     };
-    // Same listing as the binaries' (`game_server::startup`): dotfiles skipped, sorted.
-    let mut blocks = Vec::new();
-    for entry in std::fs::read_dir(content.join("blocks"))? {
-        let name = entry?.file_name().to_string_lossy().into_owned();
-        if !name.starts_with('.') {
-            let contents = read(&format!("blocks/{name}"))?;
-            blocks.push((name, contents));
-        }
-    }
-    blocks.sort();
+    let blocks = read_block_files(&content.join("blocks"))?;
     let pack_dir = content.display().to_string();
     let registry = game_content::load_core_pack(&pack_dir, &read("pack.ron")?, &blocks)?;
     let settings = game_content::load_worldgen(&read("worldgen.ron")?, &registry)?;
@@ -331,9 +322,62 @@ fn scale_color(c: [u8; 3], k: f32) -> [u8; 3] {
     c.map(|v| (f32::from(v) * k).round().clamp(0.0, 255.0) as u8)
 }
 
+/// The `(file name, contents)` pairs of a pack's `blocks/` folder, for
+/// [`game_content::load_core_pack`], which validates the names: every entry except dotfiles
+/// (editor swap files), a subfolder as `name/` so that it is reported, **sorted by name**
+/// (`read_dir` order is unspecified).
+// ponytail: same lines as `read_block_files` in `game_server::startup` and
+// `game_client::content` (an example cannot use the server, `game_content` does no I/O); keep
+// the three identical, each has the same test.
+fn read_block_files(dir: &Path) -> Result<Vec<(String, String)>, String> {
+    let listing = |e: std::io::Error| format!("listing {}: {e}", dir.display());
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(dir).map_err(listing)? {
+        let entry = entry.map_err(listing)?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        if path.is_dir() {
+            files.push((format!("{name}/"), String::new()));
+        } else {
+            let contents = std::fs::read_to_string(&path)
+                .map_err(|e| format!("reading {}: {e}", path.display()))?;
+            files.push((name, contents));
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn block_listing_is_sorted_skips_dotfiles_and_reports_subfolders() {
+        let dir = std::env::temp_dir().join(format!("worldmap_blocks_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("wood")).unwrap();
+        for (name, contents) in [
+            ("stone.ron", "s"),
+            (".stone.ron.swp", "x"),
+            ("air.ron", "a"),
+        ] {
+            std::fs::write(dir.join(name), contents).unwrap();
+        }
+        let files = read_block_files(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            files.unwrap(),
+            [
+                ("air.ron".to_owned(), "a".to_owned()),
+                ("stone.ron".to_owned(), "s".to_owned()),
+                ("wood/".to_owned(), String::new()),
+            ]
+        );
+    }
 
     fn fnv(bytes: &[u8]) -> u64 {
         bytes.iter().fold(0xCBF2_9CE4_8422_2325, |h, &b| {
