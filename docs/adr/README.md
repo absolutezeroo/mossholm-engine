@@ -16,7 +16,7 @@ Tant qu'un ADR est « Proposé », la décision est une recommandation : valide-
 | 0008 | [Contrôleur de personnage cinématique maison, sans moteur physique](0008-controleur-cinematique-maison.md) | Proposé |
 | 0009 | [Contenu piloté par les données, `BlockId` = id de la table nom→id du monde](0009-contenu-pilote-par-les-donnees.md) | Proposé (amendé le 2026-12-07) |
 | 0010 | [Crate `game_content`, pur et sans Bevy, pour les packs, les ids et le hash de contenu](0010-crate-game-content.md) | Proposé |
-| 0011 | [Packs à manifeste `pack.ron`, ordre topologique départagé par l'id, namespace imposé](0011-packs-et-manifeste.md) | Proposé (amended 2026-12-08: one file per definition) |
+| 0011 | [Packs à manifeste `pack.ron`, ordre topologique départagé par l'id, namespace imposé](0011-packs-et-manifeste.md) | Proposé (amendment of 2026-12-08, one file per definition: accepted) |
 | 0012 | [Le serveur envoie au client un instantané du registre vérifié par hash, jamais du code](0012-synchronisation-du-contenu.md) | Proposé (amendé le 2026-12-07) |
 | 0013 | [Scripts de mods en Wasm côté serveur, sur wasmtime, avec un contrat WIT (component model)](0013-runtime-de-script-wasmtime-et-component-model.md) | Proposé |
 | 0014 | [Chunks poussés par le serveur sur un channel `World` fiable ordonné, éditions acquittées par `seq` et vérifiées par révision](0014-chunks-pousses-par-le-serveur.md) | Proposé |
@@ -26,5 +26,5 @@ Tant qu'un ADR est « Proposé », la décision est une recommandation : valide-
 | 0018 | [Serveur intégré pour le solo et le LAN, dans un binaire `game` qui assemble `game_client` et `game_server`](0018-serveur-integre-solo-et-lan.md) | Proposé |
 | 0019 | [Teinte des biomes : ids de biome par colonne dans `ChunkData`, fondu côté client dans la couleur de sommet](0019-teinte-des-biomes.md) | Proposé |
 | 0020 | [Layered configuration in RON: server file, world settings locked at creation, client file](0020-layered-configuration.md) | Accepted |
-| 0021 | [Block definition model: one id per state, engine behaviours selected by data, fields split by consumer](0021-block-definition-model.md) | Proposed |
-| 0022 | [Block appearance: 32×32 texture array, client-side appearance files, three render buckets, box models](0022-block-appearance.md) | Proposed |
+| 0021 | [Block definition model: one id per state, engine behaviours selected by data, fields split by consumer](0021-block-definition-model.md) | Accepted |
+| 0022 | [Block appearance: 32×32 texture array, client-side appearance files, three render buckets, box models](0022-block-appearance.md) | Accepted |

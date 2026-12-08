@@ -74,6 +74,8 @@ Options retenues : **1 et V**.
 
 > Résumé : dans le contexte d'un monde voxel cartoon dont seul le serveur connaît les biomes, face au besoin d'herbe, de feuillage et d'eau qui changent de couleur selon le biome sans coutures ni surcoût réseau, nous choisissons d'envoyer les ids de biome par colonne, à palette, dans chaque `ChunkData`, de garder les couleurs par biome dans les packs, et de fondre une fois par colonne côté client dans un treillis de coins multiplié dans la couleur de sommet existante, pour obtenir une teinte réglable par les artistes et indépendante du protocole, en acceptant un incrément de protocole, un plan répété dans les chunks d'une même colonne et une fusion de faces limitée dans les bandes de fondu.
 
+**Amendment (2026-12-08, ADR 0022):** tint and AO are no longer multiplied together into `ATTRIBUTE_COLOR`: `COLOR.rgb` carries the blended biome tint and `COLOR.a` the AO, and a flag in `UV_1` tells the shader where the tint applies (tinted faces, overlay layer such as the grass side), so that only the overlay of a face can be tinted.
+
 ### Conséquences
 
 - Positif : le fil ne porte que des ids ; changer une couleur ne demande ni migration ni incrément de protocole (seulement un nouveau hash de contenu).

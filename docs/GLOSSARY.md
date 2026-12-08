@@ -132,6 +132,12 @@ When a new term appears in the code or in an ADR, add it here.
 | **Key colour** / **tint slot** | Exact colour in a character texture that means "slot `shirt`, shade 0.85" instead of a final colour. At render time, the client replaces it with the palette colour chosen by the player × the shade. The slots are `skin`, `hair`, `eyes`, `shirt`, `pants`, `boots`. | A style placeholder filled in with a theme. |
 | **Attach point** | Empty bone where equipment attaches: `head_slot` (headwear), `back_slot` (cape, bag), `item_r`/`item_l` (held item, origin at the centre of the grip). | — |
 
+| **Block state** | One combination of a block's `properties` (`facing`, `lit`…). Each state has its own `BlockId` (ADR 0021). | Enum value. |
+| **State key** | Persisted name of a state, `core:furnace[facing=north,lit=false]`, properties sorted by name (ADR 0021). | Serialized enum value. |
+| **Behaviour** | Engine-provided block logic chosen and parameterised by data (`orientable`, `falls`…), or a `script(..)` hook run on the server (ADR 0021). | Component / strategy. |
+| **Appearance file** | Client-side `assets/blocks/<name>.ron`: textures per face, overlay, variants, animation, model. A texture pack overrides it by path (ADR 0022). | Resource dictionary / skin. |
+| **Render bucket** | `opaque`, `cutout` or `translucent`: which of a chunk's up to three meshes a block's faces go to (ADR 0022). | Render queue. |
+
 ## ECS / Bevy
 
 | Term | Definition | C#/.NET analogy |
