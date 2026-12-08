@@ -70,6 +70,7 @@ The details, and how each rule is checked, are in `docs/INVARIANTS.md`.
 8. **Nothing blocking in the tick** (DB, files, heavy compression): go through async tasks or channels.
 9. **Network/persisted identifiers = our newtypes** (`PlayerId`, `ItemId`, `ChunkPos`…), never `bevy::Entity`.
 10. **Content as data, mod code on the server side.** Blocks and items come from packs (`core` included); only `BlockId::AIR` is fixed and a world id is never reused. The server never sends code to the client (ADR 0009 to 0013).
+11. **Every tunable in a validated config file** (ADR 0020, INV-22): code default < RON file of its scope (`server.ron`, world `world.ron` locked at creation, pack, client `settings.ron`) < allowlisted `VOXEL_*` variable < command line. Never a new `std::env::var` or a tunable `const` outside the config layer; no secret in a config file or a log.
 
 ## Definition of done
 
