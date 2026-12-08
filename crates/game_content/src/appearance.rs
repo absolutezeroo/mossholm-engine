@@ -27,6 +27,7 @@ const _: () = assert!(MAX_TEXTURE_LAYERS == 256);
 /// (
 ///     textures: top_bottom_side(top: "grass_top", bottom: "dirt", side: "dirt"),
 ///     tint: (faces: [up], color: "#9aa82e"),
+///     random_rotation: [up, down],
 /// )
 /// ```
 ///
@@ -39,6 +40,13 @@ pub struct AppearanceEntry {
     /// The faces multiplied by a tint colour (greyscale textures such as the grass top).
     #[serde(default)]
     pub tint: Option<Tint>,
+    /// `random_rotation: [up, down]`: faces turned by a random multiple of 90° chosen from the
+    /// block's position (ADR 0022 stage C), so a large flat surface does not show a grid.
+    /// Only for textures without an up direction: side faces with baked light from above or
+    /// a vertical pattern (log bark, grass side) must stay upright. Rotations only, no
+    /// mirroring, as Minecraft's random `y` rotations: a mirror would flip baked lighting.
+    #[serde(default)]
+    pub random_rotation: Option<Vec<FaceName>>,
 }
 
 /// Which texture goes on which face. Compass names follow Minecraft: north is -Z, south +Z,
@@ -281,7 +289,8 @@ fn texture_names<'a, S: AsRef<str>>(
     names
 }
 
-/// The rules serde cannot check: known texture names, a non-empty tint with a valid colour.
+/// The rules serde cannot check: known texture names, a non-empty tint with a valid colour, a
+/// non-empty rotation list.
 fn check_entry(
     file: &str,
     src: &str,
@@ -314,6 +323,12 @@ fn check_entry(
             });
         }
     }
+    if entry.random_rotation.as_ref().is_some_and(Vec::is_empty) {
+        errors.push(ContentError::EmptyTable(at(
+            "random_rotation:",
+            "random_rotation",
+        )));
+    }
 }
 
 /// A checked entry as mesher data.
@@ -334,6 +349,9 @@ fn resolve(entry: &AppearanceEntry, layer_of: &BTreeMap<&str, u16>) -> BlockAppe
             *flags = flags.union(FaceFlags::TINTED);
         }
         appearance.tint = parse_hex_color(&tint.color).unwrap_or([255; 3]);
+    }
+    for face in entry.random_rotation.iter().flatten() {
+        appearance.random_rotation[face.face() as usize] = true;
     }
     appearance
 }
@@ -401,10 +419,25 @@ mod tests {
             assert_eq!(grass.face(face).flags, FaceFlags::default(), "{face:?}");
         }
         assert_eq!(grass.tint, [0x9a, 0xa8, 0x2e]);
+        // Grass sides stay upright (dirt now, a grass overlay later).
+        assert_eq!(grass.random_rotation, rotating(&[Face::PosY, Face::NegY]));
         let log = resolved.blocks.get(registry.id_of("core:oak_log").unwrap());
         assert_eq!(log.face(Face::PosY).layer, layer("oak_log_top"));
         assert_eq!(log.face(Face::NegY).layer, layer("oak_log_top"));
         assert_eq!(log.face(Face::PosZ).layer, layer("oak_log_side"));
+        assert_eq!(log.random_rotation, [false; 6], "bark has a vertical grain");
+        let rotation_of = |name: &str| {
+            resolved
+                .blocks
+                .get(registry.id_of(name).unwrap())
+                .random_rotation
+        };
+        assert_eq!(rotation_of("core:dirt"), [true; 6]);
+        assert_eq!(
+            rotation_of("core:stone"),
+            rotating(&[Face::PosY, Face::NegY]),
+            "baked light from above: sides stay upright"
+        );
         // Every block but air is textured from the pack.
         for i in 1..registry.len() {
             let appearance = resolved.blocks.get(BlockId(u16::try_from(i).unwrap()));
@@ -485,6 +518,67 @@ mod tests {
             );
         }
         assert_eq!(a.tint, [0x78, 0xbc, 0x60]);
+    }
+
+    /// `random_rotation` as resolved: `true` on the given faces.
+    fn rotating(faces: &[Face]) -> [bool; 6] {
+        let mut rotation = [false; 6];
+        for &face in faces {
+            rotation[face as usize] = true;
+        }
+        rotation
+    }
+
+    #[test]
+    fn random_rotation_marks_only_the_listed_faces() {
+        let resolved = load(&[
+            (
+                "a.ron",
+                r#"(textures: all("stone"), random_rotation: [up, north, down])"#,
+            ),
+            B_STONE,
+        ])
+        .unwrap();
+        let a = resolved.blocks.get(BlockId(1));
+        assert_eq!(
+            a.random_rotation,
+            rotating(&[Face::PosY, Face::NegZ, Face::NegY])
+        );
+        // Default: nothing rotates, and rotation never touches layers or flags.
+        let b = resolved.blocks.get(BlockId(2));
+        assert_eq!(b.random_rotation, [false; 6]);
+        assert_eq!(a.faces, b.faces);
+    }
+
+    #[test]
+    fn bad_random_rotations_are_reported_with_their_line() {
+        let found = errors(&[
+            (
+                "a.ron",
+                "(
+    textures: all(\"stone\"),
+    random_rotation: [],
+)",
+            ),
+            (
+                "b.ron",
+                "(
+    textures: all(\"stone\"),
+    random_rotation: [up, top],
+)",
+            ),
+        ]);
+        let shown: Vec<String> = found.iter().map(ToString::to_string).collect();
+        assert_eq!(shown.len(), 2, "{shown:#?}");
+        assert_eq!(
+            shown[0],
+            "content/core/assets/blocks/a.ron:3: random_rotation: must not be empty"
+        );
+        assert!(
+            shown[1].starts_with("content/core/assets/blocks/b.ron:3:") && shown[1].contains("top"),
+            "{}",
+            shown[1]
+        );
     }
 
     #[test]

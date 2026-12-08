@@ -12,6 +12,7 @@ mod spatial;
 
 pub use appearance::{
     BlockAppearance, BlockAppearances, FaceFlags, FaceTexture, MISSING_TEXTURE_LAYER,
+    random_quarter_turns,
 };
 pub use chunk::codec::{CHUNK_FORMAT_VERSION, DecodeError, MAX_ENCODED_CHUNK_LEN};
 pub use chunk::storage::{BlockId, ChunkRevision, ChunkStorage, Paletted};
