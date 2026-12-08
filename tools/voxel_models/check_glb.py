@@ -6,7 +6,10 @@ Exit code 1 if any check fails. Checks, per .glb:
     made before Blockbench finished decoding the image: it then embeds an empty 16x16 texture);
   - every mesh node is named after a region and sits under that region's bone;
   - the sampler is NEAREST (9728) and only body.glb has animation clips;
-  - the triangle count matches the .bbmodel.
+  - the triangle count matches the .bbmodel;
+  - the clips have the .bbmodel's names and lengths;
+  - the .glb is not older than its .bbmodel (the builder rewrites a .bbmodel only when its
+    content changes, so an older .glb is a stale export).
 """
 import base64, io, json, os, re, struct, sys
 from PIL import Image
@@ -65,6 +68,20 @@ def check(path, region_bone):
     clips = len(gltf.get("animations", []))
     if (os.path.basename(path) == "body.glb") != (clips > 0):
         errors.append(f"{clips} animation clips (only body.glb may have clips)")
+
+    if os.path.getmtime(path) < os.path.getmtime(path[:-4] + ".bbmodel"):
+        errors.append("older than its .bbmodel: export it again")
+
+    clips = {}
+    for a in gltf.get("animations", []):
+        ends = [gltf["accessors"][s["input"]]["max"][0] for s in a["samplers"]]
+        clips[a["name"]] = max(ends) if ends else 0.0
+    expected_clips = {a["name"]: float(a["length"]) for a in src.get("animations", [])}
+    if set(clips) != set(expected_clips):
+        errors.append(f"clips {sorted(clips)} != source {sorted(expected_clips)}")
+    for name, length in expected_clips.items():
+        if name in clips and abs(clips[name] - length) > 0.05:
+            errors.append(f"clip {name!r} lasts {clips[name]:.3f} s, source {length:.3f} s")
 
     tris = sum(gltf["accessors"][p["indices"]]["count"] // 3 for m in gltf["meshes"] for p in m["primitives"])
     expected = sum(2 * len(e["faces"]) for e in src["elements"])

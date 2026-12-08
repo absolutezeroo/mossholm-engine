@@ -41,7 +41,9 @@ Details and sources are in two reports:
    - the name of each mesh (its region) and its parent (the region's bone);
    - the NEAREST sampler;
    - the clips, present only in `body.glb`;
-   - the triangle count.
+   - the triangle count;
+   - the clip names and lengths (same as the `.bbmodel`);
+   - freshness: a `.glb` older than its `.bbmodel` is a stale export. The builder rewrites a file only when its content changes, so this check is reliable.
 9. **Measure** the preview with `python -I tools/voxel_models/study.py target/voxel_models/humanoid_preview.bbmodel --out target/study/preview`. Compare against the ranges in the study sheets (`references/workshop-studies.md`), then compare by eye with a reference model open in Blockbench.
 
 ## Rules

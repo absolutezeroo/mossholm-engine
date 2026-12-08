@@ -18,6 +18,15 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SCRATCH = os.path.join(REPO, "target", "voxel_models")  # review-only preview, git-ignored
 os.makedirs(SCRATCH, exist_ok=True)
 CONTENT = os.path.join(REPO, "content", "core")
+def write_if_changed(path, text):
+    """Writes only when the content differs, so file dates tell check_glb.py whether a .glb
+    export is older than its source."""
+    if os.path.exists(path) and open(path, encoding="utf-8").read() == text:
+        return
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+
+
 NS = uuid.UUID("7d3c1f0e-5a4b-4c2d-9e8f-000000000000")
 uid = lambda s: str(uuid.uuid5(NS, s))
 hx = lambda c: tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
@@ -640,7 +649,12 @@ def airborne(lift):
 
 JUMP_START = keyed([(0.0, {}), (0.1, CROUCH), (0.2, TAKEOFF)])
 JUMP_LOOP = keyed([(0.0, airborne(0)), (0.3, airborne(6)), (0.6, airborne(0))])
-LAND = keyed([(0.0, airborne(0)), (0.08, CROUCH), (0.3, {})])
+# Land: absorb, overshoot slightly up, then settle (workshop study: ends of motions settle).
+SETTLE = {"root": {"position": (0, 0.4, 0)}, "body": {"rotation": (3, 0, 0)},
+          "leg_r": {"rotation": (-4, 0, 0)}, "leg_l": {"rotation": (-4, 0, 0)},
+          "shin_r": {"rotation": (-3, 0, 0)}, "shin_l": {"rotation": (-3, 0, 0)},
+          "arm_r": {"rotation": (5, 0, 4)}, "arm_l": {"rotation": (5, 0, -4)}}
+LAND = keyed([(0.0, airborne(0)), (0.08, CROUCH), (0.2, SETTLE), (0.35, {})])
 # Right arm only: layered over locomotion with a bone mask. Fast wind-up, a held beat at the top,
 # a snappy strike (contact at 0.24 s = the server's break tick) and a slower recovery.
 BREAK = keyed([
@@ -670,7 +684,7 @@ IDLE = keyed([
 SMOOTH_CLIPS = {"idle", "jump_start", "jump_loop", "land", "break"}  # few keys: catmullrom curves
 ANIMS = [("idle", 2.5, "loop", IDLE), ("walk", 0.45, "loop", sampled(0.45, walk)),
          ("run", 0.45, "loop", sampled(0.45, run)), ("jump_start", 0.2, "once", JUMP_START),
-         ("jump_loop", 0.6, "loop", JUMP_LOOP), ("land", 0.3, "once", LAND), ("break", 0.45, "loop", BREAK)]
+         ("jump_loop", 0.6, "loop", JUMP_LOOP), ("land", 0.35, "once", LAND), ("break", 0.45, "loop", BREAK)]
 
 # ------------------------------------------------------------------ build everything
 body = build_body()
@@ -689,8 +703,7 @@ for m in [body] + PARTS:
     rel = "body.bbmodel" if m is body else os.path.join(m.category, f"{m.name}.bbmodel")
     path = os.path.join(CONTENT, "models", "humanoid", rel)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump(doc, fh, indent=1)
+    write_if_changed(path, json.dumps(doc, indent=1))
     stats[rel] = (len(m.V), 2 * len(rects), size)
 
 # ------------------------------------------------------------------ humanoid.ron
@@ -732,8 +745,7 @@ lines += ["    },",
           "    ),", ")", ""]
 ron_path = os.path.join(CONTENT, "characters", "humanoid.ron")
 os.makedirs(os.path.dirname(ron_path), exist_ok=True)
-with open(ron_path, "w", encoding="utf-8") as fh:
-    fh.write("\n".join(lines))
+write_if_changed(ron_path, "\n".join(lines))
 
 # ------------------------------------------------------------------ preview: assembled + recoloured
 by_cat = {}
