@@ -139,7 +139,7 @@ An instruction in AGENTS.md remains a **recommendation**: the model may not foll
 ## Limitations and unverified points
 
 - **lightyear 0.31**: the docs.rs documentation was not generated (the latest online docs are 0.30.1). The skills ask to check the API in the local docs (`cargo doc -p lightyear --open`).
-- The versions marked `VERIFY` in `Cargo.toml` (sqlx, thiserror, anyhow, tracing, proptest, insta, divan, rand_chacha) were not confirmed by the survey.
+- The versions marked `VERIFY` in `Cargo.toml` (thiserror, anyhow, proptest, insta, and the commented-out sqlx and rand_chacha) were not confirmed by the survey.
 - The exact format of `deny.toml` (v2 schema) and the GitHub Actions versions are to be confirmed on the first run.
 - The PowerShell variants of the hooks are not tested. The Copilot and VS Code skill folders are not verified.
 - The skeleton was compiled and run through clippy with the toolchain available at creation time (Rust 1.97, `rust-version` lowered for the occasion), without external dependencies. With Rust 1.100, the `cargo::unused_dependencies` lint is added.
