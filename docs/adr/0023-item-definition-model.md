@@ -1,0 +1,75 @@
+---
+# Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
+status: Proposed
+date: 2026-12-08
+decision-makers: project owner
+consulted: research agents (reports/Item system.md, research_notes/Item system/)
+---
+
+# ADR-0023: Item definition model: one file per item type, optional sections, generated block items, name-keyed persistence, shared mining formula
+
+## Context and problem statement
+
+The game has blocks as data (ADR 0021, 0022) but no items. Tools exist as Blockbench models, and inventories, crafting, mining speed, drops and trading all need an item definition first. The choices to make now: where an item type is defined and with which fields, how block items relate to blocks, which identities exist (type versus held stack) and how they are persisted and sent, how mining time is computed so that client prediction and server validation agree, and what happens when a pack removes or renames an item.
+
+## Decision drivers
+
+- Same content rules as blocks: one validated file per definition, id from the path, every error reported with its file.
+- The client receives only what it renders or predicts; economy rules stay on the server.
+- Persisted items survive pack changes (never silently deleted).
+- One mining computation shared by prediction and validation (no mismatch, no "dig too fast" exploit).
+- YAGNI: sections arrive with the feature that uses them.
+
+## Considered options
+
+1. **Component-style definitions** (optional sections per concern), like Minecraft 1.20.5+ data components, Bedrock item components, Vintage Story collectibles and Veloren `ItemDef`.
+2. **Item classes in code** (a Rust enum of item kinds with fixed fields): rigid for mods, every new kind is a code change.
+3. **Scripted items** (Luanti `register_tool` in Lua): no data validation, code on the client excluded by ADR 0009/0013.
+
+## Decision
+
+Chosen option: **1**.
+
+> Summary: in the context of a data-driven, moddable MMO that needs items before inventories, crafting and mining, facing the choice between rigid item classes and composable definitions, we decided for one RON file per item type with optional sections, generated block items, name-keyed persistence with an in-memory type id, and one integer mining formula in `game_sim`, to keep items as moddable as blocks and mining exploit-free, accepting an unknown-item placeholder path to maintain.
+
+**Files.** `content/<pack>/items/<stem>.ron`, id `<pack>:<stem>` (ADR 0011 amendment rules: flat folder, `[a-z0-9_]+.ron`, errors name the file). Optional sections, each validated: `stack: (max: 99)` (default **99**, range 1..=999; any item with `durability` has `max: 1`), `durability: (max)`, `tool: (class, tier, speed)`, `weapon`, `consumable`, `equip: (slot)`, `places: "<block>"`, `fuel`, `rarity`, `tags`, `script(..)` hooks (ADR 0021 behaviour model, server-only). Appearance lives client-side in `assets/items/<stem>.ron` (ADR 0022 split): held model, icon override, display transforms (see Rendering below).
+
+**Block items.** Every placeable block gets a generated item with the same name (`places` = the block, icon and held model from the block appearance); a block file may opt out with `item: none`. An explicit `items/<stem>.ron` with the block's name overrides the generated item (pack override rules of ADR 0011 apply).
+
+**Identities.** The **type name** (`core:wooden_pickaxe`) is what files and SQL store. An **`ItemTypeId(u16)`** exists only in memory and on the wire, assigned at server start (sorted by name) and sent in the registry snapshot (ADR 0012); since items are never stored in chunk data, it needs no append-only world table and has no lifetime budget, unlike `BlockId` (ADR 0021). **`ItemId`** (ADR 0006, INV-08) identifies one persisted stack. Per-stack data is a **difference from the definition** (durability used, custom name, namespaced mod data), stored as JSON in SQL (ADR 0024) and sent on the wire as the same difference. Two stacks merge only when type and difference are equal and the total fits.
+
+**Mining.** A block declares `mining: (ticks, tool, tier, requires_tool)` (ADR 0021 "Mining" concern, amended here); a tool declares `tool: (class, tier, speed)`. Break time in ticks is computed by **one integer function in `game_sim`**: base ticks, divided by the tool speed when the class matches, multiplied by a wrong-tool penalty otherwise; a block whose `requires_tool` tier is not met breaks but drops nothing (harvest gate). The client predicts the crack overlay with it; the server rejects a break that arrives earlier than the function allows (minus a tolerance) and enforces a delay between breaks. Penalty, tolerance and delay are tunables (ADR 0020).
+
+**Unknown and renamed items.** Aliases declared in packs resolve renames at load; a persisted item whose type no longer exists becomes an **inert placeholder** that keeps its name and data and can be restored if the pack returns; permanent renames are SQL migrations. Nothing is ever deleted automatically.
+
+**Rendering (client).** `.bbmodel` is the source, binary `.glb` (Generic format) the runtime file. Items are modelled **upright**: 1 Blockbench unit = 1 voxel (1/32 block), head toward +Y, striking edge toward −Z, origin at the grip centre, 32 px per block texel density. Per-context display transforms (`hand`, `back`, `ground`, `icon`) live in the appearance file, with defaults per hold class (`tool`, `sword`, `polearm`, `block`, `flat`) and partial overrides per item; the default hand transform is a −90° rotation around X. Held items are rigid children of the `item_r` / `item_l` / `back_slot` bone entities. Block items are meshed from the block appearance with the terrain material. Icons are rendered at load into an atlas (orthographic render-to-texture), with an optional hand-drawn PNG per item. This **changes the held-item rule of the `voxel-character-art` skill** (which asks for models already posed in hand); the skill is updated with the first held-item step.
+
+**Design defaults recorded here** (project owner, 2026-12-08): slot inventory without weight, default stack 99, tools at zero durability become **broken and repairable** (never destroyed), tool tiers by speed plus harvest gate. Deferred until combat exists: personal versus group loot, death penalty (none in v1).
+
+### Consequences
+
+- Positive: items are as moddable and validated as blocks; mining cannot be predicted differently from how it is validated; pack changes never destroy player items.
+- Negative: generated block items and overrides add load-time rules; placeholders must be handled by every inventory path.
+- For code and agents: `game_content` gains `items/` loading and validation and block-item generation; the registry snapshot (ADR 0012) gains item types; `game_sim` gains the mining function; the six wooden tools are re-authored to the convention above before use; GLOSSARY gains *item type*, *item stack*, *block item*, *placeholder item*, *hold class*.
+
+### Confirmation
+
+- Tests: validation (unknown section field, durability with stack > 1, unknown block in `places`, file name rules), generated block items and overrides, mining function properties (tool faster than hand, wrong tool slower, gate drops nothing), placeholder round trip.
+- Reconsider if a pack needs per-instance data that does not fit a JSON difference, or if item types exceed 65,535.
+
+## Pros and cons of the options
+
+### 1. Component-style definitions (chosen)
+- Pro: proven at scale (Minecraft, Bedrock, Vintage Story, Veloren); composable; validated.
+- Con: optional sections need clear combination rules.
+
+### 2. Item classes in code
+- Con: every new kind of item is a code change; mods cannot add kinds.
+
+### 3. Scripted items
+- Con: no data validation; client-side code excluded.
+
+## Open points and references
+
+- Recipes and loot tables get their own records with steps I5 and I6.
+- Sources: `reports/Item system.md` and the notes in `research_notes/Item system/`.
