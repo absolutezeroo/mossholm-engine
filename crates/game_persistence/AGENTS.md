@@ -7,7 +7,7 @@ Accounts, characters, items, currency and modified chunks. A mistake here duplic
   - a committed migration is considered applied: never modify it, add a new one (the Claude hook blocks this, other agents must follow the same rule);
   - every migration has its `down`, tested.
 - **Every operation that changes the owner of an item or currency fits in a single transaction**:
-  - lock the rows (`SELECT … FOR UPDATE` under Postgres);
+  - serialize the write: SQLite has no row lock (ADR 0006, amendment of 2026-12-08), so all writes go through the single write connection, or a `BEGIN IMMEDIATE` transaction;
   - check ownership and quantities;
   - write the move and an audit row in `item_events`;
   - commit.
