@@ -1,5 +1,5 @@
-//! Player entities replicated by the server, made visible. Every player gets a capsule; the
-//! one this client predicts (`Predicted`: the server predicts a player for its owner only)
+//! Player entities replicated by the server, made visible. Every player becomes a
+//! [`Character`] (modular voxel model, see `crate::character`); the one this client predicts (`Predicted`: the server predicts a player for its owner only)
 //! becomes the local player: simulated by game_sim, followed by the camera, drawn
 //! interpolated between ticks. The others are drawn at their last replicated position.
 
@@ -7,11 +7,9 @@ use bevy::prelude::*;
 use game_sim::{PlayerInput, PrevSimPos, SimPos};
 use lightyear::prelude::{Controlled, Predicted};
 
+use crate::character::Character;
 use crate::player::camera::CameraTarget;
 use crate::player::control::{LocalPlayer, to_vec3};
-
-const LOCAL_COLOR: Color = Color::srgb(0.95, 0.45, 0.3);
-const REMOTE_COLOR: Color = Color::srgb(0.3, 0.55, 0.95);
 
 pub fn plugin(app: &mut App) {
     app.add_observer(show_player)
@@ -23,24 +21,16 @@ pub fn plugin(app: &mut App) {
 /// `SimPos` and `Predicted` together (bevy_replicon 0.45 `DeferredEntity`).
 fn show_player(
     trigger: On<'_, '_, Add<SimPos>>,
-    players: Query<'_, '_, (&SimPos, Has<Predicted>)>,
+    players: Query<'_, '_, &SimPos>,
     mut commands: Commands<'_, '_>,
-    mut meshes: ResMut<'_, Assets<Mesh>>,
-    mut materials: ResMut<'_, Assets<StandardMaterial>>,
 ) {
-    let Ok((pos, local)) = players.get(trigger.entity) else {
+    let Ok(pos) = players.get(trigger.entity) else {
         return;
     };
-    let color = if local { LOCAL_COLOR } else { REMOTE_COLOR };
     commands.entity(trigger.entity).insert((
         Transform::from_translation(to_vec3(pos.0)),
         Visibility::default(),
-        children![(
-            // 0.6 wide, 1.8 tall: the player AABB of ADR 0008.
-            Mesh3d(meshes.add(Capsule3d::new(0.3, 1.2))),
-            MeshMaterial3d(materials.add(color)),
-            Transform::from_xyz(0.0, 0.9, 0.0),
-        )],
+        Character,
     ));
 }
 

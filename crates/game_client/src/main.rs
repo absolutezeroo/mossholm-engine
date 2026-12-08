@@ -13,7 +13,8 @@ fn main() -> anyhow::Result<()> {
     })?;
     let auth = authentication(&target)?;
     let registry = content::load_core_registry()?;
-    game_client::build_app(registry)
+    let humanoid = content::load_humanoid()?;
+    game_client::build_app(registry, humanoid)
         .insert_resource(ServerConnection {
             auth,
             transport: Transport::Udp(target.server),

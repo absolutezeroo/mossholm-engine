@@ -4,6 +4,7 @@
 //! The binary `game_client` (standalone network client) and the `game` binary (client plus
 //! integrated server, ADR 0018) both assemble the app from here.
 
+mod character;
 pub mod content;
 mod debug;
 pub mod net;
@@ -11,6 +12,7 @@ mod player;
 mod terrain;
 
 use bevy::prelude::*;
+use game_content::CharacterDef;
 use game_net::NetClientPlugin;
 use game_sim::{Blocks, LocalTickPlugin, SimPlugin};
 use game_voxel::BlockRegistry;
@@ -40,10 +42,16 @@ impl Plugin for ClientCorePlugin {
 }
 
 /// The windowed client: `DefaultPlugins` (logging included), [`ClientCorePlugin`], input,
-/// camera and debug UI. It connects once the caller inserts a [`ServerConnection`].
-pub fn build_app(registry: BlockRegistry) -> App {
+/// camera, characters and debug UI. It connects once the caller inserts a [`ServerConnection`].
+pub fn build_app(registry: BlockRegistry, humanoid: CharacterDef) -> App {
+    // Characters: models load through the asset server, rooted at the content dir.
+    let asset_root = AssetPlugin {
+        file_path: content::content_dir().to_string_lossy().into_owned(),
+        ..default()
+    };
     let mut app = App::new();
-    app.add_plugins((DefaultPlugins, ClientCorePlugin))
+    app.add_plugins((DefaultPlugins.set(asset_root), ClientCorePlugin))
+        .add_plugins(character::CharacterPlugin(humanoid))
         // ponytail: the local core pack until the server sends its registry (steps N7, N8).
         .insert_resource(Blocks(registry))
         .add_plugins((player::plugin, debug::plugin))

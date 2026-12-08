@@ -1,6 +1,7 @@
 //! Content packs: the base game and mods are directories of RON files (`pack.ron`,
 //! `blocks.ron`), loaded by the same code into a [`game_voxel::BlockRegistry`], plus the
-//! world generator's settings (`worldgen.ron`, [`WorldgenSettings`]).
+//! world generator's settings (`worldgen.ron`, [`WorldgenSettings`]) and modular characters
+//! (`characters/<name>.ron`, [`CharacterDef`]).
 //! Plan and format rationale: report "Contenu modulaire et mods voxel"; rules: `AGENTS.md`.
 //!
 //! No Bevy and no file I/O: every function takes the file *contents* as `&str`, the binaries
@@ -12,11 +13,16 @@
 //! parsing and error collection, applied to `server.ron`, `world.ron` and `settings.ron`.
 
 mod blocks;
+mod character;
 pub mod config;
 mod pack;
 mod worldgen;
 
 pub use blocks::{BlockEntry, build_core_registry, load_core_pack, parse_blocks, validate};
+pub use character::{
+    CharacterDef, CharacterDefaults, KeyColor, MAX_PALETTE_COLORS, PartDef, load_character,
+    parse_character, validate_character,
+};
 pub use pack::{CORE_PACK_ID, Dependency, PackManifest, is_valid_pack_id, parse_manifest};
 /// Re-exported so callers build and compare versions with the same `semver` as the manifest.
 pub use semver::{Version, VersionReq};
@@ -67,6 +73,19 @@ pub enum ContentError {
     SplineNotIncreasing { at: String, index: usize },
     #[error("{at}: expected {expected}")]
     OutOfRange { at: String, expected: &'static str },
+    /// `kind` says what `name` should have named: a bone, a region, a tint slot, a part...
+    #[error("{at}: unknown {kind} `{name}`")]
+    UnknownName {
+        at: String,
+        kind: &'static str,
+        name: String,
+    },
+    #[error("{at}: missing entry for `{name}`")]
+    MissingEntry { at: String, name: String },
+    #[error("{at}: invalid colour `{value}`, expected `#rrggbb` (lowercase)")]
+    InvalidColor { at: String, value: String },
+    #[error("{at}: invalid model path `{path}`")]
+    InvalidPath { at: String, path: String },
 }
 
 /// Why a pack could not become a registry. The `Display` names the file.
@@ -78,6 +97,8 @@ pub enum LoadError {
     Blocks(ParseError),
     #[error("worldgen.ron:{0}")]
     Worldgen(ParseError),
+    #[error("character file:{0}")]
+    Character(ParseError),
     #[error("{} content error(s):{}", .0.len(), bullet_list(.0))]
     Invalid(Vec<ContentError>),
     #[error(transparent)]

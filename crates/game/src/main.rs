@@ -11,7 +11,8 @@ fn main() -> anyhow::Result<()> {
     let (registry, worldgen) = game_server::load_core_pack()?;
     // The client app first: it sets up logging for both apps (the server app has no
     // `LogPlugin`), and Bevy's task pools are process-wide, so its settings apply to both.
-    let mut client = game_client::build_app(registry.clone());
+    let humanoid = game_client::content::load_humanoid()?;
+    let mut client = game_client::build_app(registry.clone(), humanoid);
     let server = integrated::start(
         &mut client,
         integrated::WorldSettings {
