@@ -1,0 +1,9 @@
+---
+source: crates/game_protocol/tests/edit_messages.rs
+expression: dump
+---
+ClientIntent break at origin, seq 0: 00 00 00 00 00 00
+ClientIntent place block 300 on +Y of (-1, 64, 1023), seq 300: 00 ac 02 01 01 80 01 fe 0f 03 ac 02
+WorldToClient block (-2, 5, 7) changed to 3, revision 1: 02 03 0a 0e 03 01
+WorldToClient ack seq 300 accepted: 03 ac 02 00
+WorldToClient ack seq 1 rejected, (0, -1, 0) is block 2: 03 01 01 00 01 00 02
