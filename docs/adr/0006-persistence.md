@@ -51,6 +51,8 @@ Option retenue : **PostgreSQL via sqlx** pour les données relationnelles. **SQL
 - Test « crash simulé entre deux étapes » : aucune modification partielle visible.
 - Revue de chaque nouvelle opération d'objet (skill `persistence-change`).
 
+**Amendment (2026-12-08, English): ADR 0024** replaces the item part of this decision with an ordered item journal (ECS authoritative, one transaction per tick by a single writer, chunk edits that grant items in the same transaction). The "update the ECS only after commit" rule no longer applies to items.
+
 ## Amendement du 2026-12-08 : SQLite partout pour l'instant, un fichier par monde
 
 > Décision de l'utilisateur le 2026-12-08 : **SQLite partout pour l'instant** (un fichier par monde ; solo, LAN et petits serveurs dédiés partagent le code) ; PostgreSQL sera réévalué par un nouvel ADR si un serveur MMO à grande échelle l'exige. Statut toujours « Proposé ».

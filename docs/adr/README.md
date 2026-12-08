@@ -28,6 +28,6 @@ Tant qu'un ADR est « Proposé », la décision est une recommandation : valide-
 | 0020 | [Layered configuration in RON: server file, world settings locked at creation, client file](0020-layered-configuration.md) | Accepted |
 | 0021 | [Block definition model: one id per state, engine behaviours selected by data, fields split by consumer](0021-block-definition-model.md) | Accepted |
 | 0022 | [Block appearance: 32×32 texture array, client-side appearance files, three render buckets, box models](0022-block-appearance.md) | Accepted |
-| 0023 | [Item definition model: one file per item type, optional sections, generated block items, name-keyed persistence, shared mining formula](0023-item-definition-model.md) | Proposed |
-| 0024 | [Inventories authoritative in the ECS, persisted through one ordered item journal (amends ADR 0006)](0024-inventory-persistence-ordered-journal.md) | Proposed |
-| 0025 | [Inventory protocol: closed slot intents with expectations, server-computed results, slot deltas on a new `Ui` channel](0025-inventory-protocol.md) | Proposed |
+| 0023 | [Item definition model: one file per item type, optional sections, generated block items, name-keyed persistence, shared mining formula](0023-item-definition-model.md) | Accepted |
+| 0024 | [Inventories authoritative in the ECS, persisted through one ordered item journal (amends ADR 0006)](0024-inventory-persistence-ordered-journal.md) | Accepted |
+| 0025 | [Inventory protocol: closed slot intents with expectations, server-computed results, slot deltas on a new `Ui` channel](0025-inventory-protocol.md) | Accepted |

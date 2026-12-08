@@ -76,6 +76,8 @@ Chosen option: **1**, with a closed set of engine behaviours selected by data.
 ### 3. Scripted blocks
 - Con: no data validation, code on the client side forbidden by ADR 0009/0013.
 
+**Amendment (2026-12-08, ADR 0023):** the Mining concern takes the form `mining: (ticks, tool, tier, requires_tool)` on the block, evaluated with the tool's `tool: (class, tier, speed)` by one integer function in `game_sim`; a block may opt out of its generated block item with `item: none`.
+
 ## Open points and references
 
 - WIT shape of script parameter schemas (with ADR 0013 implementation).

@@ -91,6 +91,8 @@ Confirmation : même contenu ⇒ même hash ; hash différent ⇒ déconnexion, 
 - Pour : évite de transférer les données de `core` déjà connues du client.
 - Contre : optimisation inutile au départ, le cache par hash rend déjà les connexions suivantes gratuites.
 
+**Amendment (2026-12-08, English, ADR 0023):** the registry snapshot also carries item types (name, `ItemTypeId`, client-relevant sections: stack, durability max, tool, places, equip slot, timings); server-only sections (scripts, loot, fuel, economy) are never sent.
+
 ## Points à confirmer et références
 
 - ~~**Non vérifié** : la manière dont lightyear 0.31 gère des données de handshake personnalisées et un état de pré-jeu avant la réplication.~~ Vérifié le 2026-12-07 : lightyear n'en fournit pas (voir l'amendement ci-dessous).

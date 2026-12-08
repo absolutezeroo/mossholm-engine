@@ -166,6 +166,14 @@ When a new term appears in the code or in an ADR, add it here.
 | **Idempotency key** | Unique identifier of an operation: replaying it does not execute it twice. | — |
 | **Migration** | Versioned SQL script that evolves the schema. A committed migration is never modified. | EF Core migrations. |
 | **`item_events`** | Append-only log of item movements, for auditing and investigating dupes. | Audit table / event store. |
+| **Ordered item journal** | The tick's item operations (`ItemOp`), applied to the ECS by one server system then committed together, in game order, by a single writer, with the chunk edits that grant or consume items (ADR 0024). | Unit of work flushed per tick. |
+| **Item type / `ItemTypeId`** | An item definition (`content/<pack>/items/<stem>.ron`, ADR 0023), persisted by name; `ItemTypeId(u16)` is its in-memory and wire id, reassigned at each server start. | Class / type id. |
+| **Item stack / `ItemId`** | What a player holds: a type, a quantity and a difference from the definition (durability used, custom name, mod data); one persisted row with a never-reused `ItemId`. | Entity instance. |
+| **Block item** | The item form of a block, generated under the block's name (ADR 0023). | — |
+| **Placeholder item** | A persisted item whose type no longer exists: kept inert with its name and data, never deleted (ADR 0023). | — |
+| **Hold class** | Default display transforms of an item (`tool`, `sword`, `polearm`, `block`, `flat`), overridable per item (ADR 0023). | — |
+| **Slot action** | Closed enum of inventory intents carrying what the client expects in the slot; a mismatch is rejected and resynced (ADR 0025). | Command with optimistic concurrency check. |
+| **`Ui` channel** | Ordered reliable channel for inventory and container deltas, separate from `World` (ADR 0025). | — |
 
 ## Configuration
 
