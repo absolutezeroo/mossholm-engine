@@ -30,7 +30,7 @@ Show the command you ran and its output before saying "it passes".
 | Versioned protocol | `cargo xtask protocol-check origin/main` |
 | Default config files | `cargo xtask config-template` (check: `--check`) |
 | Licenses / CVEs | `cargo deny check` |
-| Full CI locally | `cargo xtask ci` |
+| Full CI locally | `cargo xtask ci` (fmt, clippy, nextest, doctests, deny, deps-check, sync-skills, config-template); `protocol-check` needs a base branch, run it separately |
 | Run | Single player (client + integrated server): `cargo run -p game`. Network: `cargo run -p game_server` then `cargo run -p game_client --features dev` (the client retries until the server answers) |
 
 Prefer `cargo xtask …` over shell scripts: it is the repository's entry point.
