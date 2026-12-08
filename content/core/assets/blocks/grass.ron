@@ -1,0 +1,7 @@
+// Appearance of `core:grass` (client side, ADR 0022). Format: `AppearanceEntry` in
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/.
+(
+    textures: top_bottom_side(top: "grass_top", bottom: "dirt", side: "dirt"),
+    // grass_top.png is greyscale: this default tint colours it until biome tint (ADR 0019).
+    tint: (faces: [up], color: "#9aa82e"),
+)

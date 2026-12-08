@@ -1,0 +1,3 @@
+// Appearance of `core:copper_ore` (client side, ADR 0022). Format: `AppearanceEntry` in
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/.
+(textures: all("copper_ore"))

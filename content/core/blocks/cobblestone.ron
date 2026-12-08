@@ -1,0 +1,2 @@
+// Block `core:cobblestone`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+(color: (119, 119, 123))

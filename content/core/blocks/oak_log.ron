@@ -1,0 +1,2 @@
+// Block `core:oak_log`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+(color: (158, 117, 69))

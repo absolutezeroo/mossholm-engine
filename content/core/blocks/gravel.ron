@@ -1,0 +1,2 @@
+// Block `core:gravel`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+(color: (115, 103, 92))
