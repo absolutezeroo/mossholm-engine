@@ -15,7 +15,10 @@
 //!   the default server configuration printed by `game_server --print-config-template`.
 //!
 //! Deliberately dependency-free.
-#![allow(clippy::print_stdout, clippy::print_stderr)]
+#![expect(
+    clippy::print_stdout,
+    reason = "a command-line tool: stdout is its output, there is no `tracing` subscriber"
+)]
 
 use std::collections::BTreeSet;
 use std::fs;
