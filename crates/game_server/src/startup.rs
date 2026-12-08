@@ -1,5 +1,5 @@
 //! Startup steps shared by the dedicated binary (`main.rs`) and the integrated server of the
-//! `game` binary (ADR 0018): content loading, world generation, the app's plugins, and the
+//! `game` binary (ADR 0018): content loading, the spawn area's generation, the app's plugins, and the
 //! started netcode server entity. Logging is the caller's: the dedicated binary adds
 //! `LogPlugin`, the integrated server relies on the client's.
 
@@ -24,7 +24,8 @@ use crate::{ServerConfig, ServerPlugin, ServerWorld};
 /// [`ServerPlugin`], then the limits of `config` as resources
 /// ([`EditLimits`](crate::edit::EditLimits),
 /// [`InputLimits`](game_net::InputLimits),
-/// [`StreamingLimits`](crate::streaming::StreamingLimits)). No `LogPlugin`, no transport.
+/// [`StreamingLimits`](crate::streaming::StreamingLimits),
+/// [`WorldLimits`](crate::WorldLimits)). No `LogPlugin`, no transport.
 pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mut App {
     // ponytail: no error metric yet; add a counter with the metrics endpoint.
     app.set_error_handler(bevy::ecs::error::error)
@@ -37,6 +38,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.edit_limits())
         .insert_resource(config.input_limits())
         .insert_resource(config.streaming_limits())
+        .insert_resource(config.world_limits())
 }
 
 /// Loads the base game content (`content_dir/core`): its blocks and its world generator
@@ -88,26 +90,28 @@ fn read_block_files(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
     Ok(files)
 }
 
-/// Generates the world of the configured seed and radius (see [`ServerWorld::generate`]) and
-/// logs how long it took. The seed is logged at `debug` only: it reveals the whole world.
+/// Builds the world generator of the configured seed, places the spawn point and generates
+/// the spawn area (see [`ServerWorld::new`]), synchronously, and logs how long it took. The
+/// rest of the world is generated on demand once the app runs. The seed is logged at `debug`
+/// only: it reveals the whole world.
 pub fn generate_world(
     config: &ServerConfig,
     registry: &BlockRegistry,
     worldgen: &WorldgenSettings,
 ) -> anyhow::Result<ServerWorld> {
-    let (seed, radius) = (config.seed.value, config.world_radius.value);
+    let (seed, radius) = (config.seed.value, config.spawn_pregen_radius.value);
     let started = Instant::now();
     let generator = WorldGenerator::new(seed, worldgen, registry)
         .context("world generator")?
         .with_column_cache(config.worldgen_column_cache.value);
-    let world = ServerWorld::generate(&generator, radius).context("generating the world")?;
+    let world = ServerWorld::new(generator, radius).context("generating the spawn area")?;
     debug!(seed, origin = %config.seed.origin, "world seed");
     info!(
         worldgen_version = worldgen.version,
-        radius,
+        spawn_pregen_radius = radius,
         chunks = world.messages.0.len(),
         elapsed_ms = started.elapsed().as_millis(),
-        "world generated"
+        "spawn area generated"
     );
     Ok(world)
 }

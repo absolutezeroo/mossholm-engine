@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use super::*;
-use crate::streaming::{ChunkState, Interest, StreamingLimits};
+use crate::streaming::{Availability, ChunkState, Interest, StreamingLimits};
 use crate::world::chunk_data;
 use game_protocol::ChunkPayload;
 use game_sim::PLAYER_HEIGHT;
@@ -437,7 +437,9 @@ fn stream_holding(centre: ChunkPos) -> ChunkStream {
         ..StreamingLimits::default()
     });
     stream.chunks_mut().set_centre(centre);
-    let sent = stream.chunks_mut().take_next(1, |_| Some(ChunkRevision(0)));
+    let sent = stream
+        .chunks_mut()
+        .take_next(1, |_| Availability::Ready(ChunkRevision(0)));
     assert_eq!(sent, [(centre, ChunkRevision(0))]);
     stream
 }

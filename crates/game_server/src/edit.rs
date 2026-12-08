@@ -209,11 +209,12 @@ pub fn check_and_apply(
 
 /// Bumps the revision of chunk `pos` in its cached `ChunkData` and re-encodes it from
 /// `world`, so a client that gets the chunk later gets the edited chunk. Returns the new
-/// revision, or `None` if the chunk has no cached message (never: `ServerWorld::generate`
-/// caches every chunk it loads).
-// ponytail: a re-encode per edit (no compression, a copy of the bit-packed data); encode
-// lazily with the S3 pipeline.
-fn bump_cached_chunk(
+/// revision, or `None` if the chunk has no cached message (never: a chunk is loaded into
+/// `VoxelWorld` and `ChunkMessages` together). A revision above 0 also keeps the chunk loaded
+/// (`world/unload.rs`): it can no longer be regenerated.
+// ponytail: a re-encode per edit (a copy of the bit-packed data, no compression yet); encode
+// lazily, on the next send, if edit bursts show up in profiles (compression: step S4).
+pub(crate) fn bump_cached_chunk(
     messages: &mut ChunkMessages,
     world: &VoxelWorld,
     pos: ChunkPos,

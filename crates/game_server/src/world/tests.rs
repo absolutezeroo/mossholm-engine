@@ -1,0 +1,434 @@
+//! The spawn area, then the on-demand pipeline on a headless app: the world's systems, plain
+//! entities holding a `ChunkStream` (what `session.rs` puts on a connected link), and a
+//! manual `Tick`. `stream_chunks` is not run: the streams' queues stay as set.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use game_sim::Tick;
+use game_voxel::{BlockId, LocalPos};
+
+use super::*;
+use crate::streaming::{ChunkStream, Interest, StreamingLimits, distance_squared};
+
+fn generator() -> WorldGenerator {
+    let registry = game_content::load_core_pack(
+        game_content::test_support::CORE_DIR,
+        game_content::test_support::CORE_MANIFEST,
+        game_content::test_support::CORE_BLOCK_FILES,
+    )
+    .unwrap();
+    let worldgen = game_content::load_worldgen(
+        include_str!("../../../../content/core/worldgen.ron"),
+        &registry,
+    )
+    .unwrap();
+    WorldGenerator::new(7, &worldgen, &registry).unwrap()
+}
+
+fn decode(message: &WorldToClient) -> ChunkStorage {
+    let WorldToClient::ChunkData { payload, .. } = message else {
+        panic!("only ChunkData is cached: {message:?}");
+    };
+    match payload {
+        ChunkPayload::Uniform(block) => ChunkStorage::Uniform(*block),
+        ChunkPayload::Encoded(bytes) => ChunkStorage::decode(bytes.as_bytes()).unwrap(),
+    }
+}
+
+#[test]
+fn spawn_stands_on_the_generated_surface() {
+    let world = ServerWorld::new(generator(), 1).unwrap();
+    let feet = world.spawn.0.block();
+    assert_eq!((feet.x, feet.z), SPAWN_COLUMN);
+    assert_eq!(world.voxels.block(feet), Some(BlockId::AIR));
+    let below = BlockPos::new(feet.x, feet.y - 1, feet.z);
+    let ground = world.voxels.block(below);
+    assert!(
+        ground.is_some_and(|b| b != BlockId::AIR),
+        "spawn on {ground:?}"
+    );
+}
+
+#[test]
+fn spawn_area_is_generated_cached_and_pinned() {
+    let generator = generator();
+    let reference = generator.generate_chunk(ChunkPos::new(0, 0, 0));
+    let world = ServerWorld::new(generator, 2).unwrap();
+    let centre = world.spawn.0.block().chunk();
+    let area = spawn_area(centre, 2);
+    // 13 columns (dx² + dz² <= 4) of 5 layers.
+    assert_eq!(area.len(), 13 * 5);
+    assert_eq!(world.voxels.chunk_positions().collect::<Vec<_>>(), area);
+    assert_eq!(world.messages.0.keys().copied().collect::<Vec<_>>(), area);
+    assert_eq!(world.spawn_area.iter().copied().collect::<Vec<_>>(), area);
+    let (mut uniform, mut encoded) = (0, 0);
+    for (&pos, message) in &world.messages.0 {
+        let WorldToClient::ChunkData {
+            pos: key,
+            revision,
+            payload,
+        } = message
+        else {
+            panic!("{message:?}");
+        };
+        assert_eq!((*key, *revision), (pos, ChunkRevision(0)));
+        match payload {
+            ChunkPayload::Uniform(_) => uniform += 1,
+            ChunkPayload::Encoded(_) => encoded += 1,
+        }
+        assert_eq!(Some(&decode(message)), world.voxels.chunk(pos), "{pos:?}");
+    }
+    assert!(
+        uniform > 0 && encoded > 0,
+        "{uniform} uniform, {encoded} encoded"
+    );
+    if let Some(chunk) = world.voxels.chunk(ChunkPos::new(0, 0, 0)) {
+        assert_eq!(chunk, &reference, "the generator's chunk");
+    }
+}
+
+#[test]
+fn spawn_area_shape_and_bounds() {
+    assert_eq!(
+        spawn_area(ChunkPos::new(5, 0, 5), 0),
+        [ChunkPos::new(5, 0, 5)]
+    );
+    assert!(spawn_area(ChunkPos::new(0, 0, 0), -1).is_empty());
+    // Clipped to the world: no layer above 15, no column past 1023.
+    let corner = spawn_area(ChunkPos::new(1023, 15, 1023), 2);
+    assert!(corner.iter().all(|p| p.is_in_world()));
+    assert_eq!(
+        corner.len(),
+        6 * 3,
+        "the 6 columns of the quarter disc, 3 layers"
+    );
+    // A radius over the ceiling is the ceiling.
+    assert_eq!(
+        spawn_area(ChunkPos::new(0, 0, 0), 1000),
+        spawn_area(ChunkPos::new(0, 0, 0), MAX_SPAWN_PREGEN_RADIUS)
+    );
+}
+
+/// Longest a gated generation call waits for its gate.
+const GATE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Opens on drop: a failed test never leaves pool threads blocked.
+struct Gate(Arc<AtomicBool>);
+
+impl Gate {
+    fn open(&self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
+impl Drop for Gate {
+    fn drop(&mut self) {
+        self.open();
+    }
+}
+
+/// A generator that waits for the gate, records each call, and returns a recognisable
+/// uniform chunk (the block id is the chunk's x, plus 1).
+fn gated() -> (ChunkGenerator, Gate, Arc<Mutex<Vec<ChunkPos>>>) {
+    let open = Arc::new(AtomicBool::new(false));
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let generator = ChunkGenerator::from_fn({
+        let (open, calls) = (Arc::clone(&open), Arc::clone(&calls));
+        move |pos: ChunkPos| {
+            // Bounded: if a task ever ran inline (a single-threaded pool), the tick that
+            // spawned it returns late and the test fails instead of hanging.
+            let deadline = Instant::now() + GATE_TIMEOUT;
+            while !open.load(Ordering::SeqCst) && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            calls.lock().unwrap().push(pos);
+            ChunkStorage::Uniform(BlockId(u16::try_from(pos.x.rem_euclid(1000)).unwrap() + 1))
+        }
+    });
+    (generator, Gate(open), calls)
+}
+
+fn app(generator: ChunkGenerator, limits: WorldLimits) -> App {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, plugin))
+        .insert_resource(limits)
+        .insert_resource(generator)
+        .init_resource::<VoxelWorld>()
+        .init_resource::<ChunkMessages>()
+        .init_resource::<Tick>();
+    app
+}
+
+const SMALL: Interest = match Interest::new(2, 1) {
+    Some(interest) => interest,
+    None => panic!("valid"),
+};
+
+/// A client stream centred on `centre`, as `stream_chunks` leaves it.
+fn add_stream(app: &mut App, interest: Interest, centre: ChunkPos) -> Entity {
+    let mut stream = ChunkStream::new(&StreamingLimits {
+        interest,
+        ..StreamingLimits::default()
+    });
+    stream.chunks_mut().set_centre(centre);
+    app.world_mut().spawn(stream).id()
+}
+
+fn move_stream(app: &mut App, stream: Entity, centre: ChunkPos) {
+    app.world_mut()
+        .get_mut::<ChunkStream>(stream)
+        .unwrap()
+        .chunks_mut()
+        .set_centre(centre);
+}
+
+/// One server frame: the tick advances, then the systems run.
+fn tick(app: &mut App) {
+    app.world_mut().resource_mut::<Tick>().0 += 1;
+    app.update();
+}
+
+fn loaded(app: &App) -> Vec<ChunkPos> {
+    app.world()
+        .resource::<VoxelWorld>()
+        .chunk_positions()
+        .collect()
+}
+
+fn in_progress(app: &App) -> usize {
+    app.world().resource::<ChunkGeneration>().in_progress_len()
+}
+
+/// Ticks until `done`, with a wall-clock deadline (generation runs on other threads).
+fn tick_until(app: &mut App, mut done: impl FnMut(&App) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while !done(app) {
+        assert!(Instant::now() < deadline, "not reached in time");
+        tick(app);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// INV-09: generation runs in tasks. While every task is blocked, ticks go on, the caps
+/// hold, and nothing is loaded; once they finish, results are loaded at the per-tick cap.
+#[test]
+fn ticks_go_on_while_generation_is_pending_and_caps_hold() {
+    let (generator, gate, calls) = gated();
+    let limits = WorldLimits {
+        generation_tasks_per_tick: 4,
+        generation_max_tasks: 10,
+        generation_results_per_tick: 3,
+        ..WorldLimits::default()
+    };
+    let mut app = app(generator, limits);
+    let origin = ChunkPos::new(0, 0, 0);
+    add_stream(&mut app, SMALL, origin);
+    let wanted = SMALL.wanted(origin);
+    assert!(wanted.len() > 10);
+
+    let mut previous = 0;
+    for frame in 1..=30 {
+        let started = Instant::now();
+        tick(&mut app);
+        assert!(
+            started.elapsed() < GATE_TIMEOUT,
+            "a tick waited for generation (is the `multi_threaded` feature of bevy on?)"
+        );
+        let running = in_progress(&app);
+        assert!(running <= 10, "in-flight cap: {running}");
+        assert!(running - previous <= 4, "per-tick cap");
+        previous = running;
+        if frame >= 3 {
+            assert_eq!(running, 10);
+        }
+    }
+    assert_eq!(app.world().resource::<Tick>().0, 30);
+    assert!(loaded(&app).is_empty(), "nothing loaded while blocked");
+    assert!(calls.lock().unwrap().is_empty());
+
+    gate.open();
+    let mut before = 0;
+    tick_until(&mut app, |app| {
+        let now = loaded(app).len();
+        assert!(now - before <= 3, "results per tick: {}", now - before);
+        before = now;
+        now == wanted.len()
+    });
+    let mut expected = wanted.clone();
+    expected.sort_unstable();
+    assert_eq!(loaded(&app), expected);
+    let messages = app.world().resource::<ChunkMessages>();
+    for &pos in &wanted {
+        assert_eq!(messages.revision(pos), Some(ChunkRevision(0)));
+    }
+    assert_eq!(calls.lock().unwrap().len(), wanted.len(), "each chunk once");
+    assert_eq!(in_progress(&app), 0);
+}
+
+/// With one task at a time, chunks are generated nearest to an interested client first
+/// (ties by `ChunkPos`), whatever the order of the streams.
+#[test]
+fn generation_is_nearest_first_across_clients() {
+    let (generator, gate, calls) = gated();
+    gate.open();
+    let limits = WorldLimits {
+        generation_tasks_per_tick: 1,
+        generation_max_tasks: 1,
+        ..WorldLimits::default()
+    };
+    let mut app = app(generator, limits);
+    let (a, b) = (ChunkPos::new(0, 0, 0), ChunkPos::new(3, 0, 0));
+    add_stream(&mut app, SMALL, b);
+    add_stream(&mut app, SMALL, a);
+    let mut expected: Vec<(i64, ChunkPos)> = Vec::new();
+    for centre in [a, b] {
+        for pos in SMALL.wanted(centre) {
+            expected.push((distance_squared(centre, pos), pos));
+        }
+    }
+    expected.sort_unstable_by_key(|&(d, p)| (p, d));
+    expected.dedup_by_key(|&mut (_, p)| p);
+    expected.sort_unstable();
+    let expected: Vec<ChunkPos> = expected.into_iter().map(|(_, p)| p).collect();
+    tick_until(&mut app, |app| loaded(app).len() == expected.len());
+    assert_eq!(*calls.lock().unwrap(), expected);
+}
+
+/// The world's bounds: a client at the corner of the world gets nothing generated outside.
+#[test]
+fn nothing_is_generated_outside_the_world() {
+    let (generator, gate, calls) = gated();
+    gate.open();
+    let mut app = app(generator, WorldLimits::default());
+    let corner = ChunkPos::new(1023, 15, -1024);
+    add_stream(&mut app, SMALL, corner);
+    let wanted = SMALL.wanted(corner);
+    tick_until(&mut app, |app| loaded(app).len() == wanted.len());
+    for _ in 0..10 {
+        tick(&mut app);
+    }
+    assert_eq!(calls.lock().unwrap().len(), wanted.len());
+    assert!(calls.lock().unwrap().iter().all(|p| p.is_in_world()));
+    assert!(loaded(&app).iter().all(|p| p.is_in_world()));
+    let generation = app.world().resource::<ChunkGeneration>();
+    assert!(generation.missing(ChunkPos::new(1024, 15, -1024)));
+    assert!(generation.missing(ChunkPos::new(1023, 16, -1024)));
+    assert!(!generation.missing(corner));
+}
+
+/// A task that finishes after its chunk was loaded (and edited) never replaces it.
+#[test]
+fn a_late_result_never_replaces_a_loaded_chunk() {
+    let (generator, gate, _) = gated();
+    let mut app = app(generator, WorldLimits::default());
+    let origin = ChunkPos::new(0, 0, 0);
+    add_stream(&mut app, SMALL, origin);
+    tick(&mut app);
+    assert!(
+        app.world()
+            .resource::<ChunkGeneration>()
+            .in_progress(origin)
+    );
+    // Loaded and edited meanwhile (no path does this today: the guard is defensive).
+    let edited = ChunkStorage::Uniform(BlockId(42));
+    let mut message = chunk_data(origin, &edited).unwrap();
+    if let WorldToClient::ChunkData { revision, .. } = &mut message {
+        *revision = ChunkRevision(3);
+    }
+    app.world_mut()
+        .resource_mut::<VoxelWorld>()
+        .insert_chunk(origin, edited.clone());
+    app.world_mut()
+        .resource_mut::<ChunkMessages>()
+        .0
+        .insert(origin, message);
+    gate.open();
+    tick_until(&mut app, |app| {
+        in_progress(app) == 0 && loaded(app).len() > 1
+    });
+    tick_until(&mut app, |app| in_progress(app) == 0);
+    assert_eq!(
+        app.world().resource::<VoxelWorld>().chunk(origin),
+        Some(&edited)
+    );
+    assert_eq!(
+        app.world().resource::<ChunkMessages>().revision(origin),
+        Some(ChunkRevision(3))
+    );
+}
+
+/// Unloading: once a client moves away, its old chunks are dropped after the delay, except
+/// pinned ones and edited ones (an edit's revision bump keeps the chunk). Coming back
+/// regenerates the dropped chunks through the pipeline, byte for byte identical.
+#[test]
+fn idle_unmodified_chunks_are_unloaded_after_the_delay_and_regenerated_identically() {
+    let delay = 20;
+    let limits = WorldLimits {
+        unload_delay_ticks: delay,
+        ..WorldLimits::default()
+    };
+    let mut app = app(ChunkGenerator::new(Arc::new(generator())), limits);
+    let home = ChunkPos::new(0, 2, 0);
+    let pinned = ChunkPos::new(0, 2, 1);
+    app.insert_resource(ChunkResidency::pinned([pinned].into_iter().collect()));
+    let stream = add_stream(&mut app, SMALL, home);
+    let first = SMALL.wanted(home);
+    tick_until(&mut app, |app| loaded(app).len() == first.len());
+    let original = app.world().resource::<ChunkMessages>().clone();
+
+    // An edit in `home`: the block changes, the cached message is re-encoded at revision 1.
+    let edited_block = home.block(LocalPos::new(1, 2, 3).unwrap());
+    app.world_mut()
+        .resource_scope(|world, mut messages: Mut<'_, ChunkMessages>| {
+            let mut voxels = world.resource_mut::<VoxelWorld>();
+            voxels.set_block(edited_block, BlockId(1));
+            crate::edit::bump_cached_chunk(&mut messages, &voxels, home)
+        })
+        .unwrap();
+
+    // Far away: the old cylinder is not even in the retained one.
+    let far = ChunkPos::new(40, 2, 0);
+    move_stream(&mut app, stream, far);
+    let unwanted: Vec<_> = first
+        .iter()
+        .copied()
+        .filter(|&p| p != home && p != pinned)
+        .collect();
+    // Not before the delay.
+    for _ in 0..delay - 1 {
+        tick(&mut app);
+    }
+    let world = app.world().resource::<VoxelWorld>();
+    assert!(
+        unwanted.iter().all(|&p| world.chunk(p).is_some()),
+        "too early"
+    );
+    tick_until(&mut app, |app| {
+        let world = app.world().resource::<VoxelWorld>();
+        unwanted.iter().all(|&p| world.chunk(p).is_none())
+    });
+    let world = app.world().resource::<VoxelWorld>();
+    assert_eq!(world.block(edited_block), Some(BlockId(1)), "edited: kept");
+    assert!(world.chunk(pinned).is_some(), "pinned: kept");
+    let messages = app.world().resource::<ChunkMessages>();
+    assert_eq!(messages.revision(home), Some(ChunkRevision(1)));
+    assert!(unwanted.iter().all(|&p| !messages.0.contains_key(&p)));
+    assert!(app.world().resource::<ChunkResidency>().unloaded >= unwanted.len() as u64);
+
+    // Back home: regenerated, identical bytes; the edit is still there.
+    move_stream(&mut app, stream, home);
+    tick_until(&mut app, |app| {
+        let world = app.world().resource::<VoxelWorld>();
+        first.iter().all(|&p| world.chunk(p).is_some())
+    });
+    let messages = app.world().resource::<ChunkMessages>();
+    for &pos in &unwanted {
+        assert_eq!(messages.0.get(&pos), original.0.get(&pos), "{pos:?}");
+    }
+    assert_eq!(
+        app.world().resource::<VoxelWorld>().block(edited_block),
+        Some(BlockId(1))
+    );
+}

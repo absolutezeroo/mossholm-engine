@@ -1,10 +1,11 @@
 //! The real server plugin and a lightyear client in one process, over the in-memory crossbeam
 //! transport with manual time: one `step()` = one `TICK_DURATION` on every app, clients first
-//! (same harness as `crates/game_net/tests/client_server.rs`).
+//! (same harness as `crates/game_net/tests/client_server.rs`). The world is generated on
+//! demand on Bevy's async compute threads, in real time: waits are bounded by a wall-clock
+//! deadline, not a step count.
 
 #![expect(
     clippy::unwrap_used,
-    clippy::panic,
     reason = "test harness outside #[test] functions: a failure must abort the test"
 )]
 
@@ -21,11 +22,12 @@ use game_net::{
 };
 use game_protocol::{ChunkPayload, ClientIntent, MoveInput, WorldToClient};
 use game_server::streaming::{ChunkStream, Interest, StreamingLimits, message_cost};
-use game_server::{ChunkMessages, ServerPlugin, ServerWorld, SpawnPoint};
+use game_server::world::{ChunkGeneration, ChunkResidency};
+use game_server::{ChunkMessages, ServerPlugin, ServerWorld, SpawnPoint, WorldLimits};
 use game_sim::{
     Blocks, LocalTickPlugin, PlayerInput, PrevSimPos, SimPlugin, SimPos, TICK_DURATION, VoxelWorld,
 };
-use game_voxel::{BlockRegistry, ChunkPos, ChunkStorage, LocalPos, SUB_BLOCK_UNITS, SubBlockPos};
+use game_voxel::{BlockRegistry, ChunkPos, ChunkStorage, LocalPos, SubBlockPos};
 use game_worldgen::WorldGenerator;
 use lightyear::crossbeam::CrossbeamIo;
 use lightyear::prelude::client::{Client, Connect, Disconnect, LocalTimelineSync, NetcodeClient};
@@ -37,8 +39,11 @@ use lightyear::prelude::{
 };
 
 const SERVER_ADDR: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 5000);
-const MAX_STEPS: usize = 600;
-const RADIUS: i32 = 1;
+/// Generous: generation runs unoptimized in test builds.
+const DEADLINE: Duration = Duration::from_secs(120);
+/// Spawn area: every chunk within distance² 2 of the spawn chunk is generated at startup, so
+/// the first windows of chunks never wait for generation.
+const PREGEN_RADIUS: i32 = 2;
 
 fn worldgen(registry: &BlockRegistry) -> game_content::WorldgenSettings {
     game_content::load_worldgen(include_str!("../../../content/core/worldgen.ron"), registry)
@@ -62,6 +67,9 @@ struct Net {
     /// Its link entity in `server`.
     link: Entity,
     now: Instant,
+    /// Server: the client's player is put back here before every step (a held position, so
+    /// that gravity never moves it to another chunk).
+    hold: Option<SubBlockPos>,
 }
 
 impl Net {
@@ -74,18 +82,24 @@ impl Net {
     /// Same, with the server's streaming `limits`, the client acknowledging chunks if
     /// `auto_ack`.
     fn with(limits: StreamingLimits, auto_ack: bool) -> Self {
+        Self::with_world(limits, WorldLimits::default(), auto_ack)
+    }
+
+    /// Same, with the server's on-demand generation and unloading `world` limits.
+    fn with_world(limits: StreamingLimits, world: WorldLimits, auto_ack: bool) -> Self {
         let now = Instant::now();
         let registry = registry();
 
         let mut server = App::new();
         server.add_plugins((MinimalPlugins, ServerPlugin));
         let generator = WorldGenerator::new(7, &worldgen(&registry), &registry).unwrap();
-        ServerWorld::generate(&generator, RADIUS)
+        ServerWorld::new(generator, PREGEN_RADIUS)
             .unwrap()
             .insert_into(&mut server);
         server
             .insert_resource(Blocks(registry.clone()))
-            .insert_resource(limits);
+            .insert_resource(limits)
+            .insert_resource(world);
         server.finish();
         server.cleanup();
         let server_entity = server
@@ -174,6 +188,7 @@ impl Net {
             client_entity,
             link,
             now,
+            hold: None,
         };
         net.step_until(|net| {
             net.client
@@ -191,6 +206,9 @@ impl Net {
     }
 
     fn step(&mut self) {
+        if let Some(feet) = self.hold {
+            self.teleport(feet);
+        }
         self.now += TICK_DURATION;
         for app in [&mut self.client, &mut self.server] {
             app.insert_resource(TimeUpdateStrategy::ManualInstant(self.now));
@@ -205,13 +223,20 @@ impl Net {
     }
 
     fn step_until(&mut self, mut done: impl FnMut(&mut Self) -> bool) {
-        for _ in 0..MAX_STEPS {
-            if done(&mut *self) {
-                return;
-            }
+        let deadline = std::time::Instant::now() + DEADLINE;
+        while !done(&mut *self) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "condition not reached after {DEADLINE:?}"
+            );
             self.step();
         }
-        panic!("condition not reached after {MAX_STEPS} steps");
+    }
+
+    /// Server: holds the client's player in the middle of chunk `pos` (see `hold`).
+    fn hold_in(&mut self, pos: ChunkPos) {
+        let block = pos.block(LocalPos::new(16, 16, 16).unwrap());
+        self.hold = Some(SubBlockPos::from_block(block));
     }
 
     /// Server: the chunk of the spawn point.
@@ -224,14 +249,18 @@ impl Net {
             .chunk()
     }
 
-    /// Server: its world's chunks in the cylinder `interest` around `centre`.
-    fn wanted(&self, interest: Interest, centre: ChunkPos) -> BTreeSet<ChunkPos> {
-        let world = self.server.world().resource::<VoxelWorld>();
-        interest
-            .wanted(centre)
-            .into_iter()
-            .filter(|&pos| world.chunk(pos).is_some())
-            .collect()
+    /// The cylinder `interest` around `centre`.
+    fn wanted(interest: Interest, centre: ChunkPos) -> BTreeSet<ChunkPos> {
+        interest.wanted(centre).into_iter().collect()
+    }
+
+    /// Server: whether chunk `pos` is loaded.
+    fn server_has(&self, pos: ChunkPos) -> bool {
+        self.server
+            .world()
+            .resource::<VoxelWorld>()
+            .chunk(pos)
+            .is_some()
     }
 
     /// Server: the client's chunk stream.
@@ -372,11 +401,21 @@ fn drain_world_messages(
     }
 }
 
+/// Every chunk of the cylinder, generated on demand beyond the spawn area, arrives once,
+/// strictly nearest first, equal to the server's.
 #[test]
 fn client_receives_its_chunks_nearest_first_and_its_own_player() {
-    let mut net = Net::new();
+    let interest = Interest::new(4, 2).unwrap();
+    let mut net = Net::with(
+        StreamingLimits {
+            interest,
+            ..StreamingLimits::default()
+        },
+        true,
+    );
     let centre = net.spawn_chunk();
-    let expected: Vec<_> = net.wanted(Interest::DEFAULT, centre).into_iter().collect();
+    let expected: Vec<_> = Net::wanted(interest, centre).into_iter().collect();
+    assert!(expected.len() > 13 * 5, "more than the spawn area");
     net.step_until(|net| {
         net.client.world().resource::<Received>().messages.len() >= expected.len()
     });
@@ -405,10 +444,7 @@ fn client_receives_its_chunks_nearest_first_and_its_own_player() {
         "nearest first: {positions:?}"
     );
     positions.sort();
-    assert_eq!(
-        positions, expected,
-        "every chunk of the world in the cylinder, once"
-    );
+    assert_eq!(positions, expected, "every chunk of the cylinder, once");
 
     let player = net.own_player();
     let spawn = net.server.world().resource::<SpawnPoint>().0;
@@ -540,10 +576,11 @@ fn window_is_never_exceeded_and_excess_acks_are_ignored() {
     assert_eq!(net.received().1, 14);
 }
 
-/// ADR 0014, step S2: leaving the spawn chunk unloads what leaves the retained cylinder
-/// (R + 2) and keeps the rest (hysteresis); coming back streams the unloaded chunks again.
+/// ADR 0014, steps S2 and S3: moving away from the spawn streams the chunks generated on
+/// demand around the new chunk and unloads what leaves the retained cylinder (R + 2), keeping
+/// the rest (hysteresis); coming back streams the unloaded chunks again.
 #[test]
-fn crossing_chunks_streams_and_unloads_with_hysteresis() {
+fn crossing_chunks_streams_generated_chunks_and_unloads_with_hysteresis() {
     let interest = Interest::new(2, 1).unwrap();
     let mut net = Net::with(
         StreamingLimits {
@@ -553,17 +590,17 @@ fn crossing_chunks_streams_and_unloads_with_hysteresis() {
         },
         true,
     );
-    let spawn = net.server.world().resource::<SpawnPoint>().0;
     let home = net.spawn_chunk();
-    let first = net.wanted(interest, home);
+    net.hold_in(home);
+    let first = Net::wanted(interest, home);
     assert!(first.len() > 8, "several windows");
     net.step_until(|net| net.received().0 == first);
 
-    // Four chunks east, out of the generated world (x <= 1): the player freezes there, no
-    // chunk exists to send, the far side of the island is unloaded, the near side is kept.
+    // Four chunks east, beyond the spawn area: generated on demand and sent, the far side of
+    // the old cylinder is unloaded, the near side is kept.
     let east = ChunkPos::new(home.x + 4, home.y, home.z);
-    let block = SUB_BLOCK_UNITS * 32;
-    net.teleport(SubBlockPos::new(spawn.x + 4 * block, spawn.y, spawn.z));
+    assert!(!net.server_has(east), "not generated yet");
+    net.hold_in(east);
     let retained = interest.retained();
     let kept: BTreeSet<_> = first
         .iter()
@@ -572,25 +609,96 @@ fn crossing_chunks_streams_and_unloads_with_hysteresis() {
         .collect();
     assert!(!kept.is_empty() && kept.len() < first.len());
     assert!(
-        kept.iter().all(|&pos| !interest.contains(east, pos)),
-        "kept only by the hysteresis"
+        kept.iter().any(|&pos| !interest.contains(east, pos)),
+        "some kept only by the hysteresis"
     );
+    let now_held: BTreeSet<_> = Net::wanted(interest, east).union(&kept).copied().collect();
     let unloaded = first.len() - kept.len();
-    net.step_until(|net| net.received().0 == kept);
+    net.step_until(|net| net.received().0 == now_held);
     assert_eq!(
         net.client.world().resource::<Received>().unloads(),
         unloaded
     );
     net.steps(10);
-    assert_eq!(net.received().0, kept, "nothing more");
+    assert_eq!(net.received().0, now_held, "nothing more");
 
-    // Back home: the unloaded chunks are queued and sent again, nearest first.
+    // Back home: the unloaded chunks are queued and sent again; the east side beyond the
+    // retained cylinder is unloaded.
     let sent = net.received().1;
-    net.teleport(spawn);
-    net.step_until(|net| net.received().0 == first);
+    net.hold_in(home);
+    let back: BTreeSet<_> = first
+        .union(
+            &Net::wanted(interest, east)
+                .into_iter()
+                .filter(|&pos| retained.contains(home, pos))
+                .collect(),
+        )
+        .copied()
+        .collect();
+    net.step_until(|net| net.received().0 == back);
     assert_eq!(net.received().1, sent + unloaded);
     let stream = net.stream();
     assert_eq!((stream.excess_acks, stream.dropped_acks), (0, 0));
+}
+
+/// Step S3: a player walking east, chunk after chunk, receives the chunks generated ahead of
+/// it, nearest first; the server drops the unmodified chunks no player wants after the delay
+/// (never those the client still holds, nor the pinned spawn area).
+#[test]
+fn walking_away_generates_ahead_and_unloads_behind() {
+    let interest = Interest::new(2, 1).unwrap();
+    let delay = 15;
+    let mut net = Net::with_world(
+        StreamingLimits {
+            interest,
+            ..StreamingLimits::default()
+        },
+        WorldLimits {
+            unload_delay_ticks: delay,
+            ..WorldLimits::default()
+        },
+        true,
+    );
+    let home = net.spawn_chunk();
+    let retained = interest.retained();
+    let mut held = BTreeSet::new();
+    for step in 0..=10 {
+        let here = ChunkPos::new(home.x + step, home.y, home.z);
+        net.hold_in(here);
+        let wanted = Net::wanted(interest, here);
+        net.step_until(|net| wanted.is_subset(&net.received().0));
+        held = net.received().0;
+        assert!(
+            held.iter().all(|&pos| retained.contains(here, pos)),
+            "the client holds only its retained cylinder"
+        );
+    }
+    let generated = net.server.world().resource::<ChunkGeneration>().generated;
+    assert!(
+        generated >= 10 * 3 * 3,
+        "a new slice of chunks per step: {generated}"
+    );
+
+    // Behind the player, beyond its retained cylinder and the spawn area: dropped once idle.
+    let end = ChunkPos::new(home.x + 10, home.y, home.z);
+    let behind: Vec<_> = Net::wanted(interest, home)
+        .into_iter()
+        .filter(|&pos| !retained.contains(end, pos))
+        .filter(|&pos| {
+            !net.server
+                .world()
+                .resource::<ChunkResidency>()
+                .is_pinned(pos)
+        })
+        .chain((3..6).map(|x| ChunkPos::new(home.x + x, home.y, home.z)))
+        .collect();
+    net.step_until(|net| behind.iter().all(|&pos| !net.server_has(pos)));
+    assert!(
+        held.iter().all(|&pos| net.server_has(pos)),
+        "what the client holds stays loaded"
+    );
+    assert!(net.server_has(home), "the spawn area is pinned");
+    assert!(net.server.world().resource::<ChunkResidency>().unloaded > 0);
 }
 
 /// A modified client acknowledges a full window every frame without reading anything: the
@@ -637,11 +745,16 @@ fn a_client_acking_everything_instantly_gets_the_byte_budget_then_is_throttled()
         assert!(sent <= budget + largest, "{sent} > {budget} + {largest}");
         let chunks = after.chunks();
         assert!(chunks.in_flight_len() <= usize::from(window));
-        // Stopped by the budget: chunks left to send and room in the window.
-        if !after.throttled()
-            && chunks.queued_len() > 0
-            && chunks.in_flight_len() < usize::from(window)
-        {
+        // Stopped by the budget: the next chunk is generated, and there is room in the
+        // window.
+        let next_ready = chunks.next_queued().is_some_and(|pos| {
+            net.server
+                .world()
+                .resource::<ChunkMessages>()
+                .revision(pos)
+                .is_some()
+        });
+        if !after.throttled() && next_ready && chunks.in_flight_len() < usize::from(window) {
             budget_bound += 1;
         }
         if before.throttled() {

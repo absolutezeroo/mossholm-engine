@@ -15,6 +15,18 @@ pub const DEFAULT_WINDOW: usize = 32;
 /// the bound that does not depend on the client.
 pub const MAX_WINDOW: usize = 256;
 
+/// Whether the server can send a chunk now, as [`ClientChunks::take_next`] asks it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Availability {
+    /// Loaded, cached at this revision: send it.
+    Ready(ChunkRevision),
+    /// Not generated yet (queued for generation or being generated): keep it queued and wait.
+    Pending,
+    /// The server will never have it (generation failed): forget it until the next centre
+    /// change.
+    Missing,
+}
+
 /// Where a chunk stands for one client.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ChunkState {
@@ -43,6 +55,9 @@ pub struct ClientChunks {
     /// Sent and not acknowledged, in send order: the channel is ordered, so a cumulative
     /// `ChunkAck { count }` acknowledges the `count` oldest.
     in_flight: VecDeque<ChunkPos>,
+    /// Every chunk of `queue` before this index is generated or being generated
+    /// ([`Self::to_generate`]): its scan resumes here instead of rescanning the queue.
+    generated_up_to: usize,
 }
 
 impl ClientChunks {
@@ -55,6 +70,7 @@ impl ClientChunks {
             chunks: BTreeMap::new(),
             queue: VecDeque::new(),
             in_flight: VecDeque::new(),
+            generated_up_to: 0,
         }
     }
 
@@ -72,6 +88,11 @@ impl ClientChunks {
 
     pub fn queued_len(&self) -> usize {
         self.queue.len()
+    }
+
+    /// The queued chunk sent next, if any.
+    pub fn next_queued(&self) -> Option<ChunkPos> {
+        self.queue.front().copied()
     }
 
     pub fn in_flight_len(&self) -> usize {
@@ -117,6 +138,7 @@ impl ClientChunks {
             }
         });
         self.queue.clear();
+        self.generated_up_to = 0;
         for pos in self.interest.wanted(centre) {
             if let Entry::Vacant(entry) = self.chunks.entry(pos) {
                 entry.insert(ChunkState::Queued);
@@ -127,37 +149,67 @@ impl ClientChunks {
     }
 
     /// Takes up to `max` queued chunks, nearest first, without exceeding the window, and marks
-    /// them in flight at `revision(pos)`. The caller sends one `ChunkData` per entry, in order.
+    /// them in flight at their revision. The caller sends one `ChunkData` per entry, in order.
     ///
-    /// `revision(pos)` is `None` when the server has no such chunk (outside the generated
-    /// world): it is dropped from the queue and forgotten, so the next centre change queues it
-    /// again. Each queued chunk is looked at once per centre: bounded work.
-    // ponytail: S3 (generation on demand) needs a third answer, "generating": keep the chunk
-    // queued (and skip it) instead of forgetting it.
+    /// Strictly nearest first: it stops at the first [`Availability::Pending`] chunk, which
+    /// stays queued (generation is prioritised by distance, so the head of the queue is
+    /// generated next). A [`Availability::Missing`] chunk is dropped from the queue and
+    /// forgotten, so the next centre change queues it again. Each call looks at most at the
+    /// chunks it sends, the missing ones and one pending: bounded work.
     pub fn take_next(
         &mut self,
         max: usize,
-        mut revision: impl FnMut(ChunkPos) -> Option<ChunkRevision>,
+        mut availability: impl FnMut(ChunkPos) -> Availability,
     ) -> Vec<(ChunkPos, ChunkRevision)> {
         let free = self.window.saturating_sub(self.in_flight.len());
         let count = max.min(free);
         let mut sent = Vec::new();
         while sent.len() < count {
-            let Some(pos) = self.queue.pop_front() else {
+            let Some(&pos) = self.queue.front() else {
                 break;
             };
-            match revision(pos) {
-                Some(rev) => {
+            match availability(pos) {
+                Availability::Pending => break,
+                Availability::Ready(rev) => {
                     self.chunks.insert(pos, ChunkState::InFlight(rev));
                     self.in_flight.push_back(pos);
                     sent.push((pos, rev));
                 }
-                None => {
+                Availability::Missing => {
                     self.chunks.remove(&pos);
                 }
             }
+            self.queue.pop_front();
+            self.generated_up_to = self.generated_up_to.saturating_sub(1);
         }
         sent
+    }
+
+    /// The queued chunks the server should generate next for this client: up to `max` of
+    /// them, nearest first, among those `handled` says are neither generated nor being
+    /// generated. Looks at `scan` queue entries at most, resuming after the queue's prefix
+    /// already handled (a handled chunk stays so while it is queued: it is in the interest,
+    /// so never unloaded, and a generation task always ends loaded or failed). Bounded work,
+    /// and the whole queue is scanned once per centre at most.
+    pub fn to_generate(
+        &mut self,
+        max: usize,
+        scan: usize,
+        mut handled: impl FnMut(ChunkPos) -> bool,
+    ) -> Vec<ChunkPos> {
+        let mut found = Vec::new();
+        let start = self.generated_up_to;
+        for (i, &pos) in self.queue.iter().enumerate().skip(start).take(scan) {
+            if found.len() >= max {
+                break;
+            }
+            if !handled(pos) {
+                found.push(pos);
+            } else if found.is_empty() {
+                self.generated_up_to = i + 1;
+            }
+        }
+        found
     }
 
     /// Frees window slots for `count` acknowledged chunks (oldest first). Returns the excess:
@@ -199,7 +251,9 @@ mod tests {
     fn drain(client: &mut ClientChunks) -> usize {
         let mut total = 0;
         loop {
-            let sent = client.take_next(usize::MAX, |_| Some(REV)).len();
+            let sent = client
+                .take_next(usize::MAX, |_| Availability::Ready(REV))
+                .len();
             if sent == 0 {
                 return total;
             }
@@ -215,12 +269,14 @@ mod tests {
         assert!(client.set_centre(origin).is_empty());
         assert_eq!(client.state(origin), Some(ChunkState::Queued));
 
-        let sent = client.take_next(10, |_| Some(REV));
+        let sent = client.take_next(10, |_| Availability::Ready(REV));
         assert_eq!(sent.len(), 2, "window of 2");
         assert_eq!(sent.first(), Some(&(origin, REV)), "nearest first");
         assert_eq!(client.state(origin), Some(ChunkState::InFlight(REV)));
         assert!(
-            client.take_next(10, |_| Some(REV)).is_empty(),
+            client
+                .take_next(10, |_| Availability::Ready(REV))
+                .is_empty(),
             "window full"
         );
 
@@ -235,8 +291,14 @@ mod tests {
         let origin = ChunkPos::new(0, 0, 0);
         client.set_centre(origin);
         let queued = client.queued_len();
-        // Only chunks with x >= 0 exist.
-        let exists = |pos: ChunkPos| (pos.x >= 0).then_some(REV);
+        // Chunks with x < 0 failed to generate.
+        let exists = |pos: ChunkPos| {
+            if pos.x >= 0 {
+                Availability::Ready(REV)
+            } else {
+                Availability::Missing
+            }
+        };
         let sent = client.take_next(10, exists);
         assert_eq!(sent.len(), 3, "the window is filled with existing chunks");
         assert!(sent.iter().all(|(pos, _)| pos.x >= 0));
@@ -256,17 +318,105 @@ mod tests {
         }
         assert_eq!(client.queued_len(), 0);
         assert!(total < queued, "missing chunks were not sent");
-        // A centre change queues the missing chunk again (S3 will generate it).
+        // A centre change queues the missing chunk again.
         client.set_centre(ChunkPos::new(1, 0, 0));
         client.set_centre(origin);
         assert_eq!(client.state(missing), Some(ChunkState::Queued));
+    }
+
+    /// A chunk not generated yet blocks the queue (nearest first, strictly) without being
+    /// dropped, and goes out once ready.
+    #[test]
+    fn a_pending_chunk_stays_queued_and_goes_out_when_ready() {
+        let mut client = ClientChunks::new(small(), 8);
+        let origin = ChunkPos::new(0, 0, 0);
+        client.set_centre(origin);
+        let queued = client.queued_len();
+        let order = small().wanted(origin);
+        let third = order[2];
+        let ready_but = |pending: Option<ChunkPos>| {
+            move |pos: ChunkPos| {
+                if Some(pos) == pending {
+                    Availability::Pending
+                } else {
+                    Availability::Ready(REV)
+                }
+            }
+        };
+        let sent = client.take_next(usize::MAX, ready_but(Some(third)));
+        assert_eq!(
+            sent.iter().map(|&(p, _)| p).collect::<Vec<_>>(),
+            order[..2],
+            "stops before the pending chunk"
+        );
+        assert_eq!(client.state(third), Some(ChunkState::Queued));
+        assert_eq!(client.queued_len(), queued - 2);
+        assert!(
+            client
+                .take_next(usize::MAX, ready_but(Some(third)))
+                .is_empty()
+        );
+        // Generated: it goes out first.
+        let sent = client.take_next(usize::MAX, ready_but(None));
+        assert_eq!(sent.first().map(|&(p, _)| p), Some(third));
+    }
+
+    #[test]
+    fn to_generate_is_nearest_first_bounded_and_resumes_after_the_handled_prefix() {
+        let mut client = ClientChunks::new(small(), 4);
+        let origin = ChunkPos::new(0, 0, 0);
+        client.set_centre(origin);
+        let order = small().wanted(origin);
+        let mut generated: BTreeSet<ChunkPos> = BTreeSet::new();
+        let mut looked = 0;
+        // Nothing generated: the nearest `max`.
+        let first = client.to_generate(3, 100, |p| {
+            looked += 1;
+            generated.contains(&p)
+        });
+        assert_eq!(first, order[..3]);
+        assert_eq!(looked, 3, "stops once `max` are found");
+        // The first five are generated: the scan skips them once, then resumes after them.
+        generated.extend(order[..5].iter().copied());
+        assert_eq!(
+            client.to_generate(2, 100, |p| generated.contains(&p)),
+            order[5..7]
+        );
+        let mut looked = 0;
+        let next = client.to_generate(1, 100, |p| {
+            looked += 1;
+            generated.contains(&p)
+        });
+        assert_eq!(next, order[5..6]);
+        assert_eq!(looked, 1, "the handled prefix is not scanned again");
+        // `scan` bounds the entries looked at, whatever is found.
+        generated.extend(order[5..20].iter().copied());
+        let mut looked = 0;
+        assert!(
+            client
+                .to_generate(5, 4, |p| {
+                    looked += 1;
+                    generated.contains(&p)
+                })
+                .is_empty()
+        );
+        assert_eq!(looked, 4);
+        // Sending from the head keeps the cursor on the same chunks.
+        let sent = client.take_next(2, |_| Availability::Ready(REV)).len();
+        assert_eq!(sent, 2);
+        let found = client.to_generate(1, usize::MAX, |p| generated.contains(&p));
+        assert_eq!(found, order[20..21]);
+        // A new centre rebuilds the queue: the scan starts over.
+        client.set_centre(ChunkPos::new(50, 0, 0));
+        let far = small().wanted(ChunkPos::new(50, 0, 0));
+        assert_eq!(client.to_generate(1, 1, |_| false), far[..1]);
     }
 
     #[test]
     fn same_centre_is_a_no_op() {
         let mut client = ClientChunks::new(small(), 4);
         client.set_centre(ChunkPos::new(0, 0, 0));
-        client.take_next(4, |_| Some(REV));
+        client.take_next(4, |_| Availability::Ready(REV));
         let queued = client.queued_len();
         assert!(client.set_centre(ChunkPos::new(0, 0, 0)).is_empty());
         assert_eq!(client.queued_len(), queued);
@@ -279,7 +429,7 @@ mod tests {
         let (a, b) = (ChunkPos::new(0, 0, 0), ChunkPos::new(500, 0, -500));
         client.set_centre(a);
         let sent: Vec<_> = client
-            .take_next(4, |_| Some(REV))
+            .take_next(4, |_| Availability::Ready(REV))
             .into_iter()
             .map(|(p, _)| p)
             .collect();
@@ -295,7 +445,9 @@ mod tests {
         let wanted = interest.wanted(b);
         assert_eq!(client.queued_len(), wanted.len());
         assert_eq!(
-            client.take_next(usize::MAX, |_| Some(REV)).len(),
+            client
+                .take_next(usize::MAX, |_| Availability::Ready(REV))
+                .len(),
             2,
             "2 slots still taken"
         );
@@ -309,10 +461,10 @@ mod tests {
         let mut client = ClientChunks::new(small(), 8);
         let (a, far) = (ChunkPos::new(0, 0, 0), ChunkPos::new(100, 0, 0));
         client.set_centre(a);
-        client.take_next(1, |_| Some(REV)); // `a` in flight
+        client.take_next(1, |_| Availability::Ready(REV)); // `a` in flight
         client.set_centre(far); // unloaded while in flight
         client.set_centre(a); // queued again
-        client.take_next(1, |_| Some(ChunkRevision(8)));
+        client.take_next(1, |_| Availability::Ready(ChunkRevision(8)));
         assert_eq!(client.in_flight_len(), 2);
         client.ack(1);
         assert_eq!(
@@ -358,7 +510,7 @@ mod tests {
                     }
                     Op::Take(max) => {
                         let before = client.in_flight_len();
-                        let sent = client.take_next(max, |_| Some(REV));
+                        let sent = client.take_next(max, |_| Availability::Ready(REV));
                         prop_assert!(sent.len() <= max);
                         for (pos, _) in &sent {
                             prop_assert!(pos.is_in_world());
@@ -407,7 +559,7 @@ mod tests {
             let interest = small();
             let mut client = ClientChunks::new(interest, 64);
             client.set_centre(first);
-            client.take_next(take, |_| Some(REV));
+            client.take_next(take, |_| Availability::Ready(REV));
             client.set_centre(second);
             let queued: BTreeSet<_> = interest
                 .wanted(second)
@@ -416,7 +568,7 @@ mod tests {
                 .collect();
             prop_assert_eq!(queued.len(), client.queued_len());
             // Same nearest-first order as `wanted`, deterministic.
-            let order: Vec<_> = client.take_next(usize::MAX, |_| Some(REV)).into_iter().map(|(p, _)| p).collect();
+            let order: Vec<_> = client.take_next(usize::MAX, |_| Availability::Ready(REV)).into_iter().map(|(p, _)| p).collect();
             let expected: Vec<_> = interest.wanted(second).into_iter().filter(|p| queued.contains(p)).take(order.len()).collect();
             prop_assert_eq!(order, expected);
         }
