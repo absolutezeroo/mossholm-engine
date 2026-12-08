@@ -20,8 +20,8 @@ use game_voxel::ChunkPos;
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
-use super::{ClientChunks, DEFAULT_WINDOW, Interest, MAX_WINDOW};
-use crate::world::ChunkMessages;
+use super::{Availability, ClientChunks, DEFAULT_WINDOW, Interest, MAX_WINDOW};
+use crate::world::{ChunkGeneration, ChunkMessages};
 
 /// Default bytes of chunk data a link may be sent per server tick (7.5 MiB/s at 30 Hz).
 /// Server setting `streaming_bytes_per_tick`.
@@ -129,7 +129,6 @@ impl ChunkStream {
         &self.chunks
     }
 
-    #[cfg(test)]
     pub(crate) fn chunks_mut(&mut self) -> &mut ClientChunks {
         &mut self.chunks
     }
@@ -185,9 +184,19 @@ impl ChunkStream {
     }
 
     /// One server tick of sending: refills the byte budget, then takes queued chunks, nearest
-    /// first, while the budget is positive and the window has room. Returns the messages to
-    /// send, in order.
-    pub fn next_messages(&mut self, messages: &ChunkMessages) -> Vec<WorldToClient> {
+    /// first, while the budget is positive and the window has room. A queued chunk not in the
+    /// cache is waited for (not generated yet), unless `missing` says the server will never
+    /// have it. Returns the messages to send, in order.
+    pub fn next_messages(
+        &mut self,
+        messages: &ChunkMessages,
+        missing: impl Fn(ChunkPos) -> bool,
+    ) -> Vec<WorldToClient> {
+        let availability = |pos| match messages.revision(pos) {
+            Some(revision) => Availability::Ready(revision),
+            None if missing(pos) => Availability::Missing,
+            None => Availability::Pending,
+        };
         let refill = self.refill();
         let cap = if self.throttled {
             refill
@@ -197,12 +206,11 @@ impl ChunkStream {
         self.budget = self.budget.saturating_add(refill).min(cap);
         let mut out = Vec::new();
         while self.budget > 0 {
-            let Some((pos, _)) = self.chunks.take_next(1, |pos| messages.revision(pos)).pop()
-            else {
+            let Some((pos, _)) = self.chunks.take_next(1, &availability).pop() else {
                 break;
             };
-            // Present: `take_next` only returns chunks `revision` found in the same cache. If
-            // not, the slot stays taken until an ack that will never come: say so loudly.
+            // Present: `take_next` only returns chunks `availability` found in the same cache.
+            // If not, the slot stays taken until an ack that will never come: say so loudly.
             let Some(message) = messages.0.get(&pos) else {
                 error!(?pos, "chunk in flight missing from the cache");
                 continue;
@@ -228,10 +236,11 @@ pub(crate) fn plugin(app: &mut App) {
 
 /// For every connected client: recentres its stream on its player's chunk (a no-op unless the
 /// player changed chunk), sends `ChunkUnload` for what left the retained cylinder, then sends
-/// the `ChunkData` its byte budget and window allow, nearest first. After `handle_intents`, so
-/// this frame's acks are counted first. A link without a player yet streams nothing. One
+/// the `ChunkData` its byte budget and window allow, nearest first, up to the first chunk not
+/// generated yet. After `handle_intents`, so this frame's acks are counted first, and after
+/// `collect_generated`, so chunks generated this frame go out at once. A link without a player yet streams nothing. One
 /// server frame is one tick (`add_server_plugins`).
-fn stream_chunks(
+pub(crate) fn stream_chunks(
     mut links: Query<
         '_,
         '_,
@@ -240,6 +249,7 @@ fn stream_chunks(
     >,
     players: Query<'_, '_, (&SimPos, &ControlledBy)>,
     messages: Res<'_, ChunkMessages>,
+    generation: Res<'_, ChunkGeneration>,
 ) {
     for (pos, owner) in &players {
         let Ok((link, mut stream, mut sender)) = links.get_mut(owner.owner) else {
@@ -262,7 +272,7 @@ fn stream_chunks(
         );
     }
     for (link, mut stream, mut sender) in &mut links {
-        let next = stream.next_messages(&messages);
+        let next = stream.next_messages(&messages, |pos| generation.missing(pos));
         if next.is_empty() {
             continue;
         }
@@ -332,7 +342,7 @@ mod tests {
         assert_eq!(
             stream
                 .chunks
-                .take_next(usize::MAX, |_| Some(ChunkRevision(0)))
+                .take_next(usize::MAX, |_| Availability::Ready(ChunkRevision(0)))
                 .len(),
             4
         );
@@ -353,7 +363,7 @@ mod tests {
         let mut stream = stream(2);
         stream
             .chunks
-            .take_next(usize::MAX, |_| Some(ChunkRevision(0)));
+            .take_next(usize::MAX, |_| Availability::Ready(ChunkRevision(0)));
         for nth in 0..5 {
             stream.ack(1, nth);
         }
@@ -391,7 +401,7 @@ mod tests {
         stream.chunks.set_centre(ChunkPos::new(0, 0, 0));
         let mut sent_per_tick = Vec::new();
         loop {
-            let sent = stream.next_messages(&cache);
+            let sent = stream.next_messages(&cache, |_| false);
             if sent.is_empty() {
                 break;
             }
@@ -423,7 +433,7 @@ mod tests {
             ..limits(MAX_WINDOW)
         });
         stream.chunks.set_centre(ChunkPos::new(0, 0, 0));
-        assert_eq!(stream.next_messages(&cache).len(), 16);
+        assert_eq!(stream.next_messages(&cache, |_| false).len(), 16);
         // 16 in flight: 9 excess, under the threshold.
         assert!(!stream.ack(25, 0));
         assert!(!stream.throttled());
@@ -433,7 +443,7 @@ mod tests {
         assert!(!stream.ack(0, 2), "already throttled");
         // From now on, a tick sends at most an eighth of the budget (plus one message).
         for _ in 0..3 {
-            let sent = stream.next_messages(&cache).len() as i64;
+            let sent = stream.next_messages(&cache, |_| false).len() as i64;
             assert!(sent * cost <= rate / THROTTLE_DIVISOR + cost, "{sent}");
         }
     }

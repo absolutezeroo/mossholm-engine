@@ -3,7 +3,7 @@
 //! every app (clients first). A predicted edit is accepted and seen by the other client, or
 //! rejected and rolled back.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::ops::RangeInclusive;
 use std::time::Duration;
@@ -14,7 +14,8 @@ use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use game_net::PROTOCOL_ID;
 use game_protocol::Edit;
-use game_server::streaming::StreamingLimits;
+use game_server::streaming::{Interest, StreamingLimits};
+use game_server::world::ChunkGenerator;
 use game_server::{ChunkMessages, ServerPlugin, ServerWorld, SpawnPoint, chunk_data};
 use game_sim::{Blocks, LocalTickPlugin, SimPlugin, SimPos, TICK_DURATION, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, SUB_BLOCK_UNITS};
@@ -35,8 +36,8 @@ use crate::terrain::{chunks, meshing};
 const KEY: [u8; 32] = [5; 32];
 const SERVER_ADDR: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 5000);
 const MAX_STEPS: usize = 600;
-/// Chunks x and z in -1..=1, y in -1..=1: stone below y = 1, air above.
-const CHUNKS: usize = 27;
+/// The spawn area: chunks x and z in -1..=1, y in -1..=1: stone below y = 1, air above.
+const SPAWN_AREA: RangeInclusive<i32> = -1..=1;
 /// In the spawn chunk, about 2 blocks from the spawn eye.
 const NEAR: BlockPos = BlockPos::new(2, 0, 0);
 /// In the spawn chunk too, but 20 blocks away: the client's rules accept breaking it (reach is
@@ -50,9 +51,27 @@ fn ping() -> PingManager {
     })
 }
 
-/// A flat world over chunk columns `xs` × `zs`: uniform stone chunks at y = -1, a one-block
-/// stone floor at y = 0 in the y = 0 chunks, uniform air at y = 1. Players spawn on the floor
-/// at (0.5, 1, 0.5).
+/// Chunk `pos` of an endless flat world: uniform stone below y = 0, a one-block stone floor at
+/// block y = 0 in the y = 0 chunks, uniform air above.
+fn flat_chunk(stone: BlockId, pos: ChunkPos) -> ChunkStorage {
+    match pos.y {
+        ..0 => ChunkStorage::Uniform(stone),
+        0 => {
+            let mut floor = ChunkStorage::default();
+            for x in 0..32 {
+                for z in 0..32 {
+                    floor.set(BlockPos::new(x, 0, z).split().1, stone);
+                }
+            }
+            floor
+        }
+        1.. => ChunkStorage::Uniform(BlockId::AIR),
+    }
+}
+
+/// An endless flat world ([`flat_chunk`]), generated on demand by the server, whose chunk
+/// columns `xs` × `zs`, layers -1 to 1, are its spawn area (generated at startup). Players
+/// spawn on the floor at (0.5, 1, 0.5).
 pub(super) fn flat_world(
     stone: BlockId,
     xs: RangeInclusive<i32>,
@@ -60,22 +79,15 @@ pub(super) fn flat_world(
 ) -> ServerWorld {
     let mut voxels = VoxelWorld::default();
     let mut messages = BTreeMap::new();
-    let mut floor = ChunkStorage::default();
-    for x in 0..32 {
-        for z in 0..32 {
-            floor.set(BlockPos::new(x, 0, z).split().1, stone);
-        }
-    }
+    let mut spawn_area = BTreeSet::new();
     for x in xs {
         for z in zs.clone() {
-            for (y, chunk) in [
-                (-1, ChunkStorage::Uniform(stone)),
-                (0, floor.clone()),
-                (1, ChunkStorage::Uniform(BlockId::AIR)),
-            ] {
+            for y in -1..=1 {
                 let pos = ChunkPos::new(x, y, z);
+                let chunk = flat_chunk(stone, pos);
                 messages.insert(pos, chunk_data(pos, &chunk).unwrap());
                 voxels.insert_chunk(pos, chunk);
+                spawn_area.insert(pos);
             }
         }
     }
@@ -84,6 +96,8 @@ pub(super) fn flat_world(
         voxels,
         messages: ChunkMessages(messages),
         spawn: SpawnPoint(SubBlockPos::new(u / 2, u, u / 2)),
+        generator: ChunkGenerator::from_fn(move |pos| flat_chunk(stone, pos)),
+        spawn_area,
     }
 }
 
@@ -96,19 +110,23 @@ pub(super) struct Game {
 }
 
 impl Game {
-    /// The server and two connected, synchronized clients holding the whole world.
+    /// The server and two connected, synchronized clients holding the spawn area (and the
+    /// rest of a small interest cylinder).
     fn new() -> Self {
         let mut game = Self::start(
-            |stone| flat_world(stone, -1..=1, -1..=1),
-            StreamingLimits::default(),
+            |stone| flat_world(stone, SPAWN_AREA, SPAWN_AREA),
+            StreamingLimits {
+                interest: Interest::new(2, 1).unwrap(),
+                ..StreamingLimits::default()
+            },
         );
         game.step_until(|game| {
             game.clients.iter().all(|(app, _)| {
-                app.world()
-                    .resource::<VoxelWorld>()
-                    .chunk_positions()
-                    .count()
-                    == CHUNKS
+                let world = app.world().resource::<VoxelWorld>();
+                let axis = || SPAWN_AREA.clone();
+                axis().all(|x| {
+                    axis().all(|y| axis().all(|z| world.chunk(ChunkPos::new(x, y, z)).is_some()))
+                })
             })
         });
         game

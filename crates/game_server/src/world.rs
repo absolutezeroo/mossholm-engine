@@ -1,25 +1,55 @@
-//! The world the server simulates and sends: generated once at startup, then streamed to each
-//! client around its player (`crate::streaming`).
+//! The world the server simulates and sends. Only the spawn area is generated at startup
+//! ([`ServerWorld::new`]); the rest is generated on demand around the players, off the tick
+//! (`generation.rs`), dropped from memory once no player has wanted it for a while if it was
+//! never modified (`unload.rs`), and streamed to each client around its player
+//! (`crate::streaming`).
+//!
+//! The loaded world is two resources kept in step: [`VoxelWorld`] (the blocks, read by the
+//! simulation and the edit rules) and [`ChunkMessages`] (each chunk as the `ChunkData`
+//! message sent to clients, at its latest revision). A chunk enters both at once (startup or
+//! a finished generation task) and leaves both at once (unload).
 
-use std::collections::BTreeMap;
+mod generation;
+mod unload;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Bound;
+use std::sync::Arc;
 
 use bevy::prelude::*;
 use game_protocol::{ChunkPayload, EncodedChunk, PayloadTooLarge, WorldToClient};
 use game_sim::VoxelWorld;
-use game_voxel::{
-    BlockId, BlockPos, CHUNK_SIZE, ChunkPos, ChunkRevision, ChunkStorage, SUB_BLOCK_UNITS,
-    SubBlockPos,
-};
+use game_voxel::{BlockPos, ChunkPos, ChunkRevision, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos};
 use game_worldgen::WorldGenerator;
 
-/// Block column players spawn on.
-const SPAWN_COLUMN: (i32, i32) = (0, 0);
-/// Generated chunk layers under the layer of the lowest column top (see `ServerWorld::generate`).
-const BELOW_SURFACE_LAYERS: i32 = 3;
+pub(crate) use generation::spawn_generation;
+pub use generation::{
+    ChunkGeneration, ChunkGenerator, DEFAULT_GENERATION_MAX_TASKS,
+    DEFAULT_GENERATION_RESULTS_PER_TICK, DEFAULT_GENERATION_TASKS_PER_TICK,
+    MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK,
+};
+pub use unload::{
+    ChunkResidency, DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
+    DEFAULT_UNLOAD_DELAY_TICKS, MAX_MODIFIED_CHUNKS, MAX_UNLOAD_DELAY_TICKS, ModifiedCaps,
+};
 
-/// Every chunk of the world as its `ChunkData` message (at its latest revision), keyed by its
+/// Block column players spawn on: the world origin.
+// ponytail: a constant; the world's own settings file (`world.ron`, step C2 of
+// `docs/specs/0020-configuration.md`) will hold it, next to the seed.
+const SPAWN_COLUMN: (i32, i32) = (0, 0);
+
+/// Default radius, in chunks, of the area generated at startup around the spawn chunk
+/// ([`spawn_area`]): wide enough that the client can draw the 3 x 3 chunk columns around a
+/// new player (each needs its 26 neighbours) without waiting for generation. Server setting
+/// `spawn_pregen_radius`.
+pub const DEFAULT_SPAWN_PREGEN_RADIUS: i32 = 3;
+/// Code ceiling of `spawn_pregen_radius`: generation at startup is synchronous (201 columns of
+/// 17 layers at 8).
+pub const MAX_SPAWN_PREGEN_RADIUS: i32 = 8;
+
+/// Every loaded chunk as its `ChunkData` message (at its latest revision), keyed by its
 /// position, built once and cloned for each client (AGENTS.md: serialize each chunk once per
-/// revision). A position without an entry is a chunk the server does not have.
+/// revision). A position without an entry is a chunk the server has not loaded.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct ChunkMessages(pub BTreeMap<ChunkPos, WorldToClient>);
 
@@ -37,75 +67,165 @@ impl ChunkMessages {
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct SpawnPoint(pub SubBlockPos);
 
-/// The generated world and what the server derives from it.
+/// The bounds of on-demand generation and unloading, from the server configuration
+/// (`ServerConfig::world_limits`). Each value is clamped to `1..=` its code ceiling when read.
+#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct WorldLimits {
+    /// Generation tasks started per server tick (`generation_tasks_per_tick`).
+    pub generation_tasks_per_tick: usize,
+    /// Generation tasks running or finished and not integrated yet, at most
+    /// (`generation_max_tasks`).
+    pub generation_max_tasks: usize,
+    /// Finished generation tasks integrated into the world per tick
+    /// (`generation_results_per_tick`).
+    pub generation_results_per_tick: usize,
+    /// Ticks an unmodified chunk stays loaded once no player wants it
+    /// (`chunk_unload_delay_ticks`).
+    pub unload_delay_ticks: u32,
+    /// Modified chunks kept in memory at most; an edit that would modify one more is refused
+    /// (`max_modified_chunks`).
+    pub max_modified_chunks: usize,
+    /// New chunks one connection may modify (`max_modified_chunks_per_client`).
+    pub max_modified_chunks_per_client: usize,
+}
+
+impl Default for WorldLimits {
+    fn default() -> Self {
+        Self {
+            generation_tasks_per_tick: DEFAULT_GENERATION_TASKS_PER_TICK,
+            generation_max_tasks: DEFAULT_GENERATION_MAX_TASKS,
+            generation_results_per_tick: DEFAULT_GENERATION_RESULTS_PER_TICK,
+            unload_delay_ticks: DEFAULT_UNLOAD_DELAY_TICKS,
+            max_modified_chunks: DEFAULT_MAX_MODIFIED_CHUNKS,
+            max_modified_chunks_per_client: DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
+        }
+    }
+}
+
+impl WorldLimits {
+    fn tasks_per_tick(&self) -> usize {
+        self.generation_tasks_per_tick
+            .clamp(1, MAX_GENERATION_TASKS_PER_TICK)
+    }
+
+    fn max_tasks(&self) -> usize {
+        self.generation_max_tasks.clamp(1, MAX_GENERATION_MAX_TASKS)
+    }
+
+    fn results_per_tick(&self) -> usize {
+        self.generation_results_per_tick
+            .clamp(1, MAX_GENERATION_RESULTS_PER_TICK)
+    }
+
+    fn unload_delay_ticks(&self) -> u32 {
+        self.unload_delay_ticks.clamp(1, MAX_UNLOAD_DELAY_TICKS)
+    }
+
+    /// Both caps, clamped to `1..=MAX_MODIFIED_CHUNKS`, the quota at most the global cap.
+    pub fn modified_caps(&self) -> ModifiedCaps {
+        let global = self.max_modified_chunks.clamp(1, MAX_MODIFIED_CHUNKS);
+        ModifiedCaps {
+            global,
+            per_client: self.max_modified_chunks_per_client.clamp(1, global),
+        }
+    }
+}
+
+pub(crate) fn plugin(app: &mut App) {
+    app.init_resource::<WorldLimits>()
+        .add_plugins((generation::plugin, unload::plugin));
+}
+
+/// The world at startup: the generator, the spawn point and the spawn area, generated.
 pub struct ServerWorld {
     pub voxels: VoxelWorld,
     pub messages: ChunkMessages,
     pub spawn: SpawnPoint,
+    pub generator: ChunkGenerator,
+    /// The chunks generated at startup, kept loaded for good (pinned) so that every new
+    /// player spawns on terrain at once, like Minecraft's spawn chunks.
+    pub spawn_area: BTreeSet<ChunkPos>,
 }
 
 impl ServerWorld {
-    /// Generates the chunks with x and z in `-radius..radius` and y covering the surface
-    /// heights of those columns, wrapped in a one-chunk shell of air. The client meshes a
-    /// chunk only once its 26 neighbours are loaded: without the shell, the edge of the world
-    /// would be walkable but never drawn. Players spawn on [`SPAWN_COLUMN`].
-    ///
-    // ponytail: synchronous, at startup, the whole world at once. Step S3 moves generation to
-    // `AsyncComputeTaskPool`, on demand around the players.
-    pub fn generate(generator: &WorldGenerator, radius: i32) -> Result<Self, PayloadTooLarge> {
-        let blocks = -radius * CHUNK_SIZE..radius * CHUNK_SIZE;
-        let (mut lowest, mut highest) = (i32::MAX, i32::MIN);
-        for x in blocks.clone() {
-            for z in blocks.clone() {
-                let height = generator.column(x, z).height;
-                lowest = lowest.min(height);
-                highest = highest.max(height);
-            }
-        }
-        let layers =
-            BlockPos::new(0, lowest, 0).split().0.y..=BlockPos::new(0, highest, 0).split().0.y;
-
-        let mut voxels = VoxelWorld::default();
-        let mut messages = BTreeMap::new();
-        // Inside the island every layer is the generated terrain, from BELOW_SURFACE_LAYERS
-        // under the lowest column top: air (caves under overhangs, W3) never goes deeper than
-        // 2 x 26 = 52 blocks under a column top (game_worldgen density band), so the bottom
-        // layer is solid stone and every layer above it has its 26 neighbours. Only the
-        // horizontal ring around the island is air filler.
-        for x in -radius - 1..=radius {
-            for z in -radius - 1..=radius {
-                for y in layers.start() - BELOW_SURFACE_LAYERS..=layers.end() + 1 {
-                    let pos = ChunkPos::new(x, y, z);
-                    let inside = (-radius..radius).contains(&x) && (-radius..radius).contains(&z);
-                    let chunk = if inside {
-                        generator.generate_chunk(pos)
-                    } else {
-                        ChunkStorage::Uniform(BlockId::AIR)
-                    };
-                    messages.insert(pos, chunk_data(pos, &chunk)?);
-                    voxels.insert_chunk(pos, chunk);
-                }
-            }
-        }
-
+    /// Puts the spawn point on top of the generated column [`SPAWN_COLUMN`], then generates
+    /// the [`spawn_area`] of `pregen_radius` around its chunk, synchronously. The rest of the
+    /// world is generated on demand.
+    pub fn new(generator: WorldGenerator, pregen_radius: i32) -> Result<Self, PayloadTooLarge> {
         let (x, z) = SPAWN_COLUMN;
         let surface = generator.column(x, z).height;
         let corner = SubBlockPos::from_block(BlockPos::new(x, surface + 1, z));
         // Centre of the block, standing on the surface.
         let half = SUB_BLOCK_UNITS / 2;
         let feet = SubBlockPos::new(corner.x + half, corner.y, corner.z + half);
+
+        let mut voxels = VoxelWorld::default();
+        let mut messages = BTreeMap::new();
+        let area = spawn_area(feet.block().chunk(), pregen_radius);
+        for &pos in &area {
+            let chunk = generator.generate_chunk(pos);
+            messages.insert(pos, chunk_data(pos, &chunk)?);
+            voxels.insert_chunk(pos, chunk);
+        }
         Ok(Self {
             voxels,
             messages: ChunkMessages(messages),
             spawn: SpawnPoint(feet),
+            generator: ChunkGenerator::new(Arc::new(generator)),
+            spawn_area: area.into_iter().collect(),
         })
     }
 
     pub fn insert_into(self, app: &mut App) {
         app.insert_resource(self.voxels)
             .insert_resource(self.messages)
-            .insert_resource(self.spawn);
+            .insert_resource(self.spawn)
+            .insert_resource(self.generator)
+            .insert_resource(ChunkResidency::pinned(self.spawn_area));
     }
+}
+
+/// The chunks generated at startup around the spawn chunk `centre`: those within `radius`
+/// horizontally (`dx² + dz² <= radius²`) and vertically (`|dy| <= radius`), in the world,
+/// in `ChunkPos` order. A negative radius is empty; one above [`MAX_SPAWN_PREGEN_RADIUS`]
+/// counts as that ceiling.
+pub fn spawn_area(centre: ChunkPos, radius: i32) -> Vec<ChunkPos> {
+    let radius = radius.min(MAX_SPAWN_PREGEN_RADIUS);
+    let mut area = Vec::new();
+    for dx in -radius..=radius {
+        for dz in -radius..=radius {
+            // At most 8² + 8²: no overflow.
+            if dx * dx + dz * dz > radius * radius {
+                continue;
+            }
+            for dy in -radius..=radius {
+                let pos = ChunkPos::new(
+                    centre.x.saturating_add(dx),
+                    centre.y.saturating_add(dy),
+                    centre.z.saturating_add(dz),
+                );
+                if pos.is_in_world() {
+                    area.push(pos);
+                }
+            }
+        }
+    }
+    area.sort_unstable();
+    area
+}
+
+/// The keys of `map` from the one after `cursor` to the last, then from the first: each key
+/// once. Successive calls that move the cursor to the last key handled go round robin, so no
+/// key waits for good behind a per-tick cap.
+fn round_robin<V>(
+    map: &BTreeMap<ChunkPos, V>,
+    cursor: Option<ChunkPos>,
+) -> impl Iterator<Item = ChunkPos> + '_ {
+    let after = cursor.map_or(Bound::Unbounded, Bound::Excluded);
+    map.range((after, Bound::Unbounded))
+        .chain(map.iter())
+        .map(|(&pos, _)| pos)
+        .take(map.len())
 }
 
 /// `chunk` at revision 0 as sent on the wire: a uniform chunk costs its block id, any other
@@ -128,140 +248,4 @@ pub(crate) fn chunk_payload(chunk: &ChunkStorage) -> Result<ChunkPayload, Payloa
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use game_voxel::LocalPos;
-
-    fn generator() -> WorldGenerator {
-        let registry = game_content::load_core_pack(
-            game_content::test_support::CORE_DIR,
-            game_content::test_support::CORE_MANIFEST,
-            game_content::test_support::CORE_BLOCK_FILES,
-        )
-        .unwrap();
-        let worldgen = game_content::load_worldgen(
-            include_str!("../../../content/core/worldgen.ron"),
-            &registry,
-        )
-        .unwrap();
-        WorldGenerator::new(7, &worldgen, &registry).unwrap()
-    }
-
-    /// Regression guard (same bug as the client demo world): anything the player can stand
-    /// on must be drawable, so every chunk holding blocks has its 26 neighbours loaded. The
-    /// one exception is the bottom layer, which must be buried: solid all the way through,
-    /// so no face of it can ever be seen.
-    #[test]
-    fn every_chunk_with_blocks_has_its_neighbours() {
-        let world = ServerWorld::generate(&generator(), 2).unwrap();
-        let loaded: Vec<_> = world.voxels.chunk_positions().collect();
-        let bottom = loaded.iter().map(|pos| pos.y).min().unwrap();
-        for &pos in &loaded {
-            let blocks: Vec<_> = LocalPos::all()
-                .map(|local| world.voxels.block(pos.block(local)))
-                .collect();
-            if pos.y == bottom {
-                let inside = (-2..2).contains(&pos.x) && (-2..2).contains(&pos.z);
-                if inside {
-                    assert!(
-                        blocks
-                            .iter()
-                            .all(|&b| b.is_some() && b != Some(BlockId::AIR)),
-                        "bottom layer {pos:?} is not buried: it has air"
-                    );
-                }
-                continue;
-            }
-            if blocks.iter().all(|&b| b == Some(BlockId::AIR)) {
-                continue;
-            }
-            for dx in -1..=1 {
-                for dy in -1..=1 {
-                    for dz in -1..=1 {
-                        let n = ChunkPos::new(pos.x + dx, pos.y + dy, pos.z + dz);
-                        assert!(
-                            loaded.contains(&n),
-                            "{pos:?} holds blocks, neighbour {n:?} missing"
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    /// Regression: only the layers holding column tops were generated, the rest of the
-    /// island's column was filled with air. The stone just below the surface layers, and the
-    /// ground under an overhang (lower than any column top, W3), were sent as air: invisible
-    /// holes. Inside the island, every loaded chunk must be the generator's chunk.
-    #[test]
-    fn island_chunks_are_the_generated_terrain_not_air_filler() {
-        let generator = generator();
-        let radius = 2;
-        let world = ServerWorld::generate(&generator, radius).unwrap();
-        for pos in world.voxels.chunk_positions() {
-            let inside = (-radius..radius).contains(&pos.x) && (-radius..radius).contains(&pos.z);
-            if !inside {
-                continue;
-            }
-            let expected = generator.generate_chunk(pos);
-            for local in LocalPos::all() {
-                assert_eq!(
-                    world.voxels.block(pos.block(local)),
-                    Some(expected.get(local)),
-                    "{pos:?} differs from the generated terrain at {local:?}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn one_message_per_chunk_and_they_decode_to_the_world() {
-        let world = ServerWorld::generate(&generator(), 1).unwrap();
-        let positions: Vec<_> = world.voxels.chunk_positions().collect();
-        assert_eq!(world.messages.0.len(), positions.len());
-        let (mut uniform, mut encoded) = (0, 0);
-        for (key, message) in &world.messages.0 {
-            let WorldToClient::ChunkData {
-                pos,
-                revision,
-                payload,
-            } = message
-            else {
-                panic!("only ChunkData is sent: {message:?}");
-            };
-            assert_eq!(*revision, ChunkRevision(0));
-            assert_eq!(key, pos, "keyed by its position");
-            let chunk = match payload {
-                ChunkPayload::Uniform(block) => {
-                    uniform += 1;
-                    ChunkStorage::Uniform(*block)
-                }
-                ChunkPayload::Encoded(bytes) => {
-                    encoded += 1;
-                    ChunkStorage::decode(bytes.as_bytes()).unwrap()
-                }
-            };
-            assert!(
-                LocalPos::all().all(|l| world.voxels.block(pos.block(l)) == Some(chunk.get(l))),
-                "{pos:?} decodes to other blocks"
-            );
-        }
-        assert!(
-            uniform > 0 && encoded > 0,
-            "{uniform} uniform, {encoded} encoded"
-        );
-    }
-
-    #[test]
-    fn spawn_stands_on_the_surface() {
-        let world = ServerWorld::generate(&generator(), 1).unwrap();
-        let feet = world.spawn.0.block();
-        assert_eq!(world.voxels.block(feet), Some(BlockId::AIR));
-        let below = BlockPos::new(feet.x, feet.y - 1, feet.z);
-        assert_ne!(world.voxels.block(below), Some(BlockId::AIR));
-        assert!(
-            world.voxels.block(below).is_some(),
-            "spawn above a loaded chunk"
-        );
-    }
-}
+mod tests;

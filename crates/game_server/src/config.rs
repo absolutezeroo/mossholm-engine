@@ -19,8 +19,8 @@ pub use disk::{DEFAULT_CONFIG_PATH, load_dedicated, load_integrated, process_env
 pub use exposure::{Exposure, ExposureError, check_exposure};
 pub use key::NetcodeKey;
 pub use settings::{
-    CONFIG_VERSION, DEFAULT_BIND_ADDR, DEFAULT_SEED, DEFAULT_WORLD_RADIUS, LoadedConfig,
-    MAX_PLAYERS, MAX_WORLD_RADIUS, ServerConfig, ServerConfigLayer, Sources,
+    CONFIG_VERSION, DEFAULT_BIND_ADDR, DEFAULT_SEED, LoadedConfig, MAX_PLAYERS, ServerConfig,
+    ServerConfigLayer, Sources,
 };
 
 /// The allowlisted environment variables (one per overridable field, ADR 0020).
@@ -36,7 +36,10 @@ pub mod env {
     pub const ALLOW_LAN: &str = "VOXEL_ALLOW_LAN";
     /// `seed` (`u64`, decimal).
     pub const SEED: &str = "VOXEL_SEED";
-    /// `world_radius`, in chunks.
+    /// `spawn_pregen_radius`, in chunks.
+    pub const SPAWN_PREGEN_RADIUS: &str = "VOXEL_SPAWN_PREGEN_RADIUS";
+    /// Deprecated alias of [`SPAWN_PREGEN_RADIUS`] (the radius of the finite world before
+    /// step S3), read with a warning for one release.
     pub const WORLD_RADIUS: &str = "VOXEL_WORLD_RADIUS";
     /// `content_dir`: the folder holding the content packs.
     pub const CONTENT_DIR: &str = "VOXEL_CONTENT_DIR";

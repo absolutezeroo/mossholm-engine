@@ -1,7 +1,7 @@
 // Server configuration (ADR 0020). Every value below is the code default.
 // Precedence: code default < this file < environment variable. Restart to apply.
 // Overrides: VOXEL_BIND_ADDR, VOXEL_ALLOW_LAN (1 or 0), VOXEL_SEED,
-// VOXEL_WORLD_RADIUS, VOXEL_CONTENT_DIR; this file's path: VOXEL_SERVER_CONFIG.
+// VOXEL_SPAWN_PREGEN_RADIUS, VOXEL_CONTENT_DIR; this file's path: VOXEL_SERVER_CONFIG.
 // Optional: content_dir: "path/to/content" (default: the content/ folder of the
 // repository this server was built from).
 // The netcode key is never written here: VOXEL_NETCODE_KEY (64 hex digits) or
@@ -20,9 +20,10 @@
     // World seed, used only when the world is created (regenerated at every start
     // until worlds are saved).
     seed: 6219286698157670401,
-    // World radius in chunks, used only when the world is created.
-    // Range: 1 to 16 (code ceiling).
-    world_radius: 4,
+    // Radius, in chunks, of the area around the spawn generated at startup and
+    // kept loaded (the rest of the world is generated on demand around the players).
+    // Range: 0 to 8 (code ceiling).
+    spawn_pregen_radius: 3,
     // Horizontal radius of the chunks sent around a player, in chunks.
     // Range: 2 to 32 (code ceiling).
     streaming_radius: 8,
@@ -57,6 +58,27 @@
     // Chunk columns the world generator keeps in memory (about 32 KiB each).
     // Range: 16 to 65536.
     worldgen_column_cache: 1024,
+    // Chunk generation tasks started per server tick.
+    // Range: 1 to 256 (code ceiling).
+    generation_tasks_per_tick: 64,
+    // Chunk generation tasks in flight at most (run off the tick, on Bevy's async
+    // compute threads). Range: 1 to 1024 (code ceiling).
+    generation_max_tasks: 128,
+    // Generated chunks loaded into the world per server tick.
+    // Range: 1 to 1024 (code ceiling).
+    generation_results_per_tick: 128,
+    // Server ticks (30 per second) an unmodified chunk no player wants stays in
+    // memory (modified chunks stay until worlds are saved).
+    // Range: 1 to 108000 (code ceiling).
+    chunk_unload_delay_ticks: 900,
+    // Edited chunks kept in memory at most (they cannot be unloaded until worlds
+    // are saved): past it, an edit that would modify one more chunk is refused.
+    // Range: 1 to 16384 (code ceiling).
+    max_modified_chunks: 4096,
+    // New chunks one connection may modify (its first edit of a chunk), so that
+    // one client cannot use up max_modified_chunks for everyone; a reconnection
+    // starts afresh. Range: 1 to max_modified_chunks.
+    max_modified_chunks_per_client: 1024,
     // Log filter, tracing EnvFilter syntax ("info", "info,game_server=debug").
     // RUST_LOG, when set, adds its directives on top (dedicated server only).
     log_filter: "info",

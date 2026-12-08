@@ -55,7 +55,7 @@ pub struct IntegratedServer {
 
 impl IntegratedServer {
     /// Raises the stop flag and waits for the server thread. A server still generating its
-    /// world finishes that first, then stops at its first frame.
+    /// spawn area finishes that first, then stops at its first frame.
     pub fn stop(self) -> anyhow::Result<()> {
         self.stop.store(true, Ordering::Relaxed);
         match self.thread.join() {
@@ -65,10 +65,11 @@ impl IntegratedServer {
     }
 }
 
-/// Starts the server thread (world generation, then the tick loop) and makes `client`
-/// connect to it once its netcode server is started: before that, connection requests would
-/// time out (netcode gives up after 3 s, a world takes longer to generate). If the thread
-/// ends before, the client exits with an error.
+/// Starts the server thread (spawn area generation, then the tick loop, which generates the
+/// rest of the world on demand) and makes `client` connect to it once its netcode server is
+/// started: before that, connection requests would time out (netcode gives up after 3 s,
+/// generation may take longer), and once it is, the chunks around the spawn are ready. If
+/// the thread ends before, the client exits with an error.
 ///
 /// Build the client app first (logging, task pools), then call this, then run it.
 pub fn start(client: &mut App, settings: WorldSettings) -> anyhow::Result<IntegratedServer> {

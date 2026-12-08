@@ -1,5 +1,5 @@
 //! End to end, in one process: the real server streams the chunks around each player (ADR 0014,
-//! step S2) and the real client acknowledges them. Moving the player streams the new chunks
+//! steps S2 and S3: generated on demand) and the real client acknowledges them. Moving the player streams the new chunks
 //! nearest first and unloads the far ones past the hysteresis, client meshes included.
 
 use std::collections::BTreeSet;
@@ -28,14 +28,9 @@ fn held(game: &Game) -> BTreeSet<ChunkPos> {
         .collect()
 }
 
-/// The server's world chunks inside the interest cylinder around `centre`.
-fn wanted(game: &Game, centre: ChunkPos) -> BTreeSet<ChunkPos> {
-    let world = game.server.world().resource::<VoxelWorld>();
-    interest()
-        .wanted(centre)
-        .into_iter()
-        .filter(|&pos| world.chunk(pos).is_some())
-        .collect()
+/// The interest cylinder around `centre`: the server generates what it lacks.
+fn wanted(centre: ChunkPos) -> BTreeSet<ChunkPos> {
+    interest().wanted(centre).into_iter().collect()
 }
 
 /// Every server-side stream: the window is never exceeded, no ack is ever in excess.
@@ -88,7 +83,7 @@ fn moving_the_player_streams_new_chunks_and_unloads_far_ones() {
         },
     );
     let origin = ChunkPos::new(0, 0, 0);
-    let first = wanted(&game, origin);
+    let first = wanted(origin);
     assert!(first.len() > 2 * WINDOW, "needs several windows: acks work");
     stream_until(&mut game, &first);
 
@@ -101,11 +96,11 @@ fn moving_the_player_streams_new_chunks_and_unloads_far_ones() {
         .iter()
         .copied()
         .filter(|&pos| retained.contains(east, pos))
-        .chain(wanted(&game, east))
+        .chain(wanted(east))
         .collect();
     stream_until(&mut game, &second);
     let kept = ChunkPos::new(-1, 0, 0);
-    assert!(second.contains(&kept) && !wanted(&game, east).contains(&kept));
+    assert!(second.contains(&kept) && !wanted(east).contains(&kept));
     assert!(!second.contains(&ChunkPos::new(-2, 0, 0)));
     assert!(second.contains(&ChunkPos::new(5, 0, 0)));
 
@@ -116,7 +111,7 @@ fn moving_the_player_streams_new_chunks_and_unloads_far_ones() {
         .iter()
         .copied()
         .filter(|&pos| retained.contains(far, pos))
-        .chain(wanted(&game, far))
+        .chain(wanted(far))
         .collect();
     stream_until(&mut game, &third);
     assert!(!third.contains(&kept));

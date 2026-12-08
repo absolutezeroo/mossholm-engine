@@ -15,6 +15,14 @@ use crate::streaming::{
     DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK, DEFAULT_WINDOW,
     Interest, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS,
 };
+use crate::world::{
+    DEFAULT_GENERATION_MAX_TASKS, DEFAULT_GENERATION_RESULTS_PER_TICK,
+    DEFAULT_GENERATION_TASKS_PER_TICK, DEFAULT_MAX_MODIFIED_CHUNKS,
+    DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT, DEFAULT_SPAWN_PREGEN_RADIUS,
+    DEFAULT_UNLOAD_DELAY_TICKS, MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK,
+    MAX_GENERATION_TASKS_PER_TICK, MAX_MODIFIED_CHUNKS, MAX_SPAWN_PREGEN_RADIUS,
+    MAX_UNLOAD_DELAY_TICKS, WorldLimits,
+};
 
 const PATH: &str = "server.ron";
 
@@ -69,7 +77,11 @@ fn defaults_without_any_source() {
     assert_eq!(config.bind_addr.origin, ConfigOrigin::Default);
     assert_eq!(config.exposure, Exposure::Loopback);
     assert_eq!(config.seed.value, DEFAULT_SEED);
-    assert_eq!(config.world_radius.value, DEFAULT_WORLD_RADIUS);
+    assert_eq!(
+        config.spawn_pregen_radius.value,
+        DEFAULT_SPAWN_PREGEN_RADIUS
+    );
+    assert_eq!(config.world_limits(), WorldLimits::default());
     assert_eq!(config.netcode_key(), DEV_PRIVATE_KEY);
     assert_eq!(config.interest(), Interest::DEFAULT);
     assert_eq!(config.edit_limits(), crate::edit::EditLimits::default());
@@ -78,12 +90,12 @@ fn defaults_without_any_source() {
 
 #[test]
 fn environment_overrides_the_file() {
-    let file = "(seed: 1, world_radius: 2, bind_addr: \"127.0.0.2:6000\", edit_burst: 3)";
+    let file = "(seed: 1, spawn_pregen_radius: 2, bind_addr: \"127.0.0.2:6000\", edit_burst: 3)";
     let config = config(Some(file), &[(env::SEED, "5")]);
     assert_eq!(config.seed.value, 5);
     assert_eq!(config.seed.origin, ConfigOrigin::Env { name: env::SEED });
-    assert_eq!(config.world_radius.value, 2);
-    assert_eq!(config.world_radius.origin, ConfigOrigin::file(PATH));
+    assert_eq!(config.spawn_pregen_radius.value, 2);
+    assert_eq!(config.spawn_pregen_radius.origin, ConfigOrigin::file(PATH));
     assert_eq!(config.bind_addr.value, addr("127.0.0.2:6000"));
     assert_eq!(config.edit_limits().burst, 3);
     // Not in the file: the default.
@@ -166,6 +178,68 @@ fn deprecated_address_variable_is_read_with_a_warning() {
     assert!(load(None, &[]).unwrap().warnings.is_empty());
 }
 
+/// `world_radius` (file) and `VOXEL_WORLD_RADIUS` were the finite world's radius before step
+/// S3: an old `server.ron` still loads, the value now sizes the spawn area, with a warning;
+/// the new names win.
+#[test]
+fn deprecated_world_radius_is_read_as_the_spawn_area_with_a_warning() {
+    let loaded = load(Some("(world_radius: 4)"), &[]).unwrap();
+    assert_eq!(loaded.config.spawn_pregen_radius.value, 4);
+    assert_eq!(
+        loaded.config.spawn_pregen_radius.origin,
+        ConfigOrigin::file(PATH)
+    );
+    let [warning] = loaded.warnings.as_slice() else {
+        panic!("expected one warning: {:?}", loaded.warnings);
+    };
+    assert!(
+        warning.contains("world_radius is deprecated") && warning.contains("spawn_pregen_radius"),
+        "{warning}"
+    );
+
+    let loaded = load(
+        Some("(world_radius: 4, spawn_pregen_radius: 1)"),
+        &[(env::WORLD_RADIUS, "2")],
+    )
+    .unwrap();
+    // The variable overrides the file; its old name still counts.
+    assert_eq!(loaded.config.spawn_pregen_radius.value, 2);
+    assert_eq!(loaded.warnings.len(), 2, "{:?}", loaded.warnings);
+    assert!(
+        loaded.warnings[0].contains("ignored"),
+        "{:?}",
+        loaded.warnings
+    );
+    assert!(loaded.warnings[1].contains(env::SPAWN_PREGEN_RADIUS));
+
+    let loaded = load(
+        Some("(world_radius: 4)"),
+        &[(env::WORLD_RADIUS, "2"), (env::SPAWN_PREGEN_RADIUS, "0")],
+    )
+    .unwrap();
+    assert_eq!(loaded.config.spawn_pregen_radius.value, 0);
+    assert_eq!(
+        loaded.config.spawn_pregen_radius.origin,
+        ConfigOrigin::Env {
+            name: env::SPAWN_PREGEN_RADIUS
+        }
+    );
+    assert!(
+        loaded.warnings[1].contains("ignored"),
+        "{:?}",
+        loaded.warnings
+    );
+    // An old radius above the new ceiling is an error, not a silent clamp, naming the key
+    // actually written.
+    let errors = load(Some("(world_radius: 16)"), &[]).unwrap_err();
+    assert!(errors.to_string().contains("never raise it"), "{errors}");
+    assert!(errors.to_string().contains("world_radius"), "{errors}");
+    let errors = load(None, &[(env::WORLD_RADIUS, "16")]).unwrap_err();
+    assert!(errors.to_string().contains("world_radius"), "{errors}");
+    let errors = load(Some("(spawn_pregen_radius: 16)"), &[]).unwrap_err();
+    assert!(!errors.to_string().contains("world_radius"), "{errors}");
+}
+
 #[test]
 fn solo_ignores_the_client_meaning_of_the_old_address_variable() {
     let vars = [(env::SERVER_ADDR, "192.168.1.10:5000")];
@@ -228,7 +302,19 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
     for (field, ceiling) in [
         ("streaming_radius", i64::from(MAX_STREAMING_RADIUS)),
         ("streaming_half_height", i64::from(MAX_HALF_HEIGHT)),
-        ("world_radius", i64::from(MAX_WORLD_RADIUS)),
+        (
+            "generation_tasks_per_tick",
+            MAX_GENERATION_TASKS_PER_TICK as i64,
+        ),
+        ("generation_max_tasks", MAX_GENERATION_MAX_TASKS as i64),
+        (
+            "generation_results_per_tick",
+            MAX_GENERATION_RESULTS_PER_TICK as i64,
+        ),
+        (
+            "chunk_unload_delay_ticks",
+            i64::from(MAX_UNLOAD_DELAY_TICKS),
+        ),
         ("max_players", MAX_PLAYERS as i64),
         (
             "max_input_messages_per_frame",
@@ -289,6 +375,79 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
     }
     // Below the lower bound that keeps `Interest::drawn` non-empty.
     assert!(load(Some("(streaming_radius: 1)"), &[]).is_err());
+    // The modified chunks caps: the quota is at most the global cap.
+    let max = MAX_MODIFIED_CHUNKS;
+    assert!(load(Some(&format!("(max_modified_chunks: {max})")), &[]).is_ok());
+    let errors = load(Some(&format!("(max_modified_chunks: {})", max + 1)), &[]).unwrap_err();
+    assert!(errors.to_string().contains("never raise it"), "{errors}");
+    let lowered = config(Some("(max_modified_chunks: 2)"), &[]);
+    assert_eq!(
+        lowered.max_modified_chunks_per_client.value, 2,
+        "an unset quota follows the lowered cap"
+    );
+    let errors = load(
+        Some("(max_modified_chunks: 2, max_modified_chunks_per_client: 3)"),
+        &[],
+    )
+    .unwrap_err();
+    assert!(
+        errors
+            .to_string()
+            .contains("max_modified_chunks_per_client")
+            && errors.to_string().contains("at most that"),
+        "{errors}"
+    );
+    let caps = config(
+        Some("(max_modified_chunks: 2, max_modified_chunks_per_client: 1)"),
+        &[],
+    )
+    .world_limits()
+    .modified_caps();
+    assert_eq!((caps.global, caps.per_client), (2, 1));
+    assert!(load(Some("(max_modified_chunks_per_client: 0)"), &[]).is_err());
+    // The spawn area may be a single chunk, not more than the ceiling.
+    let at_zero = config(Some("(spawn_pregen_radius: 0)"), &[]);
+    assert_eq!(at_zero.spawn_pregen_radius.value, 0);
+    assert!(
+        load(
+            Some(&at(
+                "spawn_pregen_radius",
+                i64::from(MAX_SPAWN_PREGEN_RADIUS)
+            )),
+            &[]
+        )
+        .is_ok()
+    );
+    let errors = load(
+        Some(&at(
+            "spawn_pregen_radius",
+            i64::from(MAX_SPAWN_PREGEN_RADIUS) + 1,
+        )),
+        &[],
+    )
+    .unwrap_err();
+    assert!(errors.to_string().contains("never raise it"), "{errors}");
+    assert!(load(Some("(spawn_pregen_radius: -1)"), &[]).is_err());
+    // The world limits, lowered.
+    let lowered = config(
+        Some(
+            "(generation_tasks_per_tick: 2, generation_max_tasks: 3, \
+             generation_results_per_tick: 4, chunk_unload_delay_ticks: 5, \
+             max_modified_chunks: 6, max_modified_chunks_per_client: 6)",
+        ),
+        &[],
+    );
+    assert_eq!(
+        lowered.world_limits(),
+        WorldLimits {
+            generation_tasks_per_tick: 2,
+            generation_max_tasks: 3,
+            generation_results_per_tick: 4,
+            unload_delay_ticks: 5,
+            max_modified_chunks: 6,
+            max_modified_chunks_per_client: 6,
+        }
+    );
 }
 
 #[test]
@@ -376,7 +535,9 @@ fn template_parses_back_to_the_defaults() {
             allow_lan: Some(false),
             max_players: Some(MAX_PLAYERS),
             seed: Some(DEFAULT_SEED),
-            world_radius: Some(DEFAULT_WORLD_RADIUS),
+            // Deprecated: never written.
+            world_radius: None,
+            spawn_pregen_radius: Some(DEFAULT_SPAWN_PREGEN_RADIUS),
             content_dir: None,
             streaming_radius: Some(Interest::DEFAULT.radius()),
             streaming_half_height: Some(Interest::DEFAULT.half_height()),
@@ -389,6 +550,12 @@ fn template_parses_back_to_the_defaults() {
             edit_refill_ticks: Some(EDIT_REFILL_TICKS),
             max_edit_requests_per_frame: Some(MAX_EDIT_REQUESTS_PER_FRAME),
             worldgen_column_cache: Some(DEFAULT_COLUMN_CACHE),
+            generation_tasks_per_tick: Some(DEFAULT_GENERATION_TASKS_PER_TICK),
+            generation_max_tasks: Some(DEFAULT_GENERATION_MAX_TASKS),
+            generation_results_per_tick: Some(DEFAULT_GENERATION_RESULTS_PER_TICK),
+            chunk_unload_delay_ticks: Some(DEFAULT_UNLOAD_DELAY_TICKS),
+            max_modified_chunks: Some(DEFAULT_MAX_MODIFIED_CHUNKS),
+            max_modified_chunks_per_client: Some(DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT),
             log_filter: Some("info".to_owned()),
         }
     );

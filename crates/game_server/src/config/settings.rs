@@ -24,6 +24,14 @@ use crate::streaming::{
     Interest, MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS,
     MAX_WINDOW, StreamingLimits,
 };
+use crate::world::{
+    DEFAULT_GENERATION_MAX_TASKS, DEFAULT_GENERATION_RESULTS_PER_TICK,
+    DEFAULT_GENERATION_TASKS_PER_TICK, DEFAULT_MAX_MODIFIED_CHUNKS,
+    DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT, DEFAULT_SPAWN_PREGEN_RADIUS,
+    DEFAULT_UNLOAD_DELAY_TICKS, MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK,
+    MAX_GENERATION_TASKS_PER_TICK, MAX_MODIFIED_CHUNKS, MAX_SPAWN_PREGEN_RADIUS,
+    MAX_UNLOAD_DELAY_TICKS, WorldLimits,
+};
 
 /// Version of the `server.ron` format. A file with another version is refused (migrations
 /// come with the first change of format, ADR 0020).
@@ -33,11 +41,6 @@ pub const DEFAULT_BIND_ADDR: SocketAddr =
     SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), DEFAULT_SERVER_PORT);
 /// Default world seed: any constant works, this one is just recognisable.
 pub const DEFAULT_SEED: u64 = 0x564F_584D_0000_0001;
-/// Default world radius in chunks (x and z in `-radius..radius`).
-pub const DEFAULT_WORLD_RADIUS: i32 = 4;
-/// Code ceiling of the world radius: generation runs synchronously at startup and the whole
-/// world stays in memory (no generation on demand before step S3).
-pub const MAX_WORLD_RADIUS: i32 = 16;
 /// Code ceiling (and default) of simultaneous connections, to measure with bots: each one
 /// holds a chunk stream (bounded by the interest cylinder and the in-flight window).
 pub const MAX_PLAYERS: usize = 16;
@@ -61,7 +64,10 @@ pub struct ServerConfigLayer {
     pub allow_lan: Option<bool>,
     pub max_players: Option<usize>,
     pub seed: Option<u64>,
+    /// Deprecated name of `spawn_pregen_radius` (the world was a finite island of this
+    /// radius before step S3): read with a warning, `spawn_pregen_radius` wins.
     pub world_radius: Option<i32>,
+    pub spawn_pregen_radius: Option<i32>,
     pub content_dir: Option<PathBuf>,
     pub streaming_radius: Option<i32>,
     pub streaming_half_height: Option<i32>,
@@ -74,6 +80,12 @@ pub struct ServerConfigLayer {
     pub edit_refill_ticks: Option<u32>,
     pub max_edit_requests_per_frame: Option<usize>,
     pub worldgen_column_cache: Option<usize>,
+    pub generation_tasks_per_tick: Option<usize>,
+    pub generation_max_tasks: Option<usize>,
+    pub generation_results_per_tick: Option<usize>,
+    pub chunk_unload_delay_ticks: Option<u32>,
+    pub max_modified_chunks: Option<usize>,
+    pub max_modified_chunks_per_client: Option<usize>,
     pub log_filter: Option<String>,
 }
 
@@ -89,10 +101,14 @@ pub struct ServerConfig {
     /// What `bind_addr` reaches, checked against INV-20 on the merged values.
     pub exposure: Exposure,
     pub max_players: Sourced<usize>,
-    // ponytail: seed and radius are used only when a world is created; the world is
-    // regenerated at every start until C2 moves them into the world's `world.ron`.
+    // ponytail: the seed is used only when a world is created; the world is regenerated at
+    // every start until C2 moves it into the world's `world.ron`.
     pub seed: Sourced<u64>,
-    pub world_radius: Sourced<i32>,
+    /// Radius, in chunks, of the spawn area generated at startup (`world::spawn_area`).
+    pub spawn_pregen_radius: Sourced<i32>,
+    /// Whether the file's value of `spawn_pregen_radius` came from its deprecated key
+    /// `world_radius` (for error messages).
+    pregen_from_world_radius: bool,
     pub content_dir: Sourced<PathBuf>,
     pub streaming_radius: Sourced<i32>,
     pub streaming_half_height: Sourced<i32>,
@@ -105,6 +121,12 @@ pub struct ServerConfig {
     pub edit_refill_ticks: Sourced<u32>,
     pub max_edit_requests_per_frame: Sourced<usize>,
     pub worldgen_column_cache: Sourced<usize>,
+    pub generation_tasks_per_tick: Sourced<usize>,
+    pub generation_max_tasks: Sourced<usize>,
+    pub generation_results_per_tick: Sourced<usize>,
+    pub chunk_unload_delay_ticks: Sourced<u32>,
+    pub max_modified_chunks: Sourced<usize>,
+    pub max_modified_chunks_per_client: Sourced<usize>,
     pub log_filter: Sourced<String>,
     pub netcode_key: Sourced<NetcodeKey>,
 }
@@ -202,11 +224,45 @@ impl ServerConfig {
                 env_override(lookup, "seed", env::SEED, errors),
             ],
         );
-        let world_radius = Sourced::resolve(
-            DEFAULT_WORLD_RADIUS,
+        // Deprecated names first, each source's new name wins over its old one.
+        let old_radius_env = env_override(lookup, "spawn_pregen_radius", env::WORLD_RADIUS, errors);
+        let new_radius_env = env_override(
+            lookup,
+            "spawn_pregen_radius",
+            env::SPAWN_PREGEN_RADIUS,
+            errors,
+        );
+        let renamed = "the world is generated on demand: it now only sizes the spawn area \
+                       generated at startup";
+        if layer.world_radius.is_some() {
+            warnings.push(format!(
+                "{file}: world_radius is deprecated, use spawn_pregen_radius ({renamed}){}",
+                if layer.spawn_pregen_radius.is_some() {
+                    "; both are set: world_radius is ignored"
+                } else {
+                    ""
+                }
+            ));
+        }
+        if lookup(env::WORLD_RADIUS).is_some() {
+            warnings.push(format!(
+                "{} is deprecated, use {} ({renamed}){}",
+                env::WORLD_RADIUS,
+                env::SPAWN_PREGEN_RADIUS,
+                if new_radius_env.is_some() {
+                    "; both are set: the old one is ignored"
+                } else {
+                    ""
+                }
+            ));
+        }
+        let spawn_pregen_radius = Sourced::resolve(
+            DEFAULT_SPAWN_PREGEN_RADIUS,
             [
                 file.attach(layer.world_radius),
-                env_override(lookup, "world_radius", env::WORLD_RADIUS, errors),
+                file.attach(layer.spawn_pregen_radius),
+                old_radius_env,
+                new_radius_env,
             ],
         );
         let content_dir = Sourced::resolve(
@@ -258,12 +314,49 @@ impl ServerConfig {
                 DEFAULT_COLUMN_CACHE,
                 layer.worldgen_column_cache,
             ),
+            generation_tasks_per_tick: from_file(
+                &file,
+                DEFAULT_GENERATION_TASKS_PER_TICK,
+                layer.generation_tasks_per_tick,
+            ),
+            generation_max_tasks: from_file(
+                &file,
+                DEFAULT_GENERATION_MAX_TASKS,
+                layer.generation_max_tasks,
+            ),
+            generation_results_per_tick: from_file(
+                &file,
+                DEFAULT_GENERATION_RESULTS_PER_TICK,
+                layer.generation_results_per_tick,
+            ),
+            chunk_unload_delay_ticks: from_file(
+                &file,
+                DEFAULT_UNLOAD_DELAY_TICKS,
+                layer.chunk_unload_delay_ticks,
+            ),
+            max_modified_chunks: from_file(
+                &file,
+                DEFAULT_MAX_MODIFIED_CHUNKS,
+                layer.max_modified_chunks,
+            ),
+            // Unset, the quota follows a lowered global cap: lowering one cap is enough.
+            max_modified_chunks_per_client: from_file(
+                &file,
+                DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT.min(
+                    layer
+                        .max_modified_chunks
+                        .unwrap_or(DEFAULT_MAX_MODIFIED_CHUNKS),
+                ),
+                layer.max_modified_chunks_per_client,
+            ),
             log_filter: from_file(&file, DEFAULT_LOG_FILTER.to_owned(), layer.log_filter),
             netcode_key: load_key(lookup, sources.read_secret_file, errors),
             bind_addr,
             allow_lan,
             seed,
-            world_radius,
+            spawn_pregen_radius,
+            pregen_from_world_radius: layer.world_radius.is_some()
+                && layer.spawn_pregen_radius.is_none(),
             content_dir,
         };
         config.validate(errors).map(|exposure| LoadedConfig {
@@ -274,11 +367,21 @@ impl ServerConfig {
 
     /// Every check on the merged values; `Some` exposure if nothing failed.
     fn validate(&self, errors: &mut ConfigErrors) -> Result<Exposure, ConfigErrors> {
+        // Named after the source's key: an old file's `world_radius: 12` must be findable.
+        let deprecated = match &self.spawn_pregen_radius.origin {
+            ConfigOrigin::Env { name } => *name == env::WORLD_RADIUS,
+            ConfigOrigin::File { .. } => self.pregen_from_world_radius,
+            _ => false,
+        };
         floor_and_ceiling(
-            "world_radius",
-            &self.world_radius,
-            1,
-            MAX_WORLD_RADIUS,
+            if deprecated {
+                "world_radius (deprecated name of spawn_pregen_radius)"
+            } else {
+                "spawn_pregen_radius"
+            },
+            &self.spawn_pregen_radius,
+            0,
+            MAX_SPAWN_PREGEN_RADIUS,
             errors,
         );
         floor_and_ceiling("max_players", &self.max_players, 1, MAX_PLAYERS, errors);
@@ -361,6 +464,59 @@ impl ServerConfig {
             COLUMN_CACHE_RANGE,
             errors,
         );
+        floor_and_ceiling(
+            "generation_tasks_per_tick",
+            &self.generation_tasks_per_tick,
+            1,
+            MAX_GENERATION_TASKS_PER_TICK,
+            errors,
+        );
+        floor_and_ceiling(
+            "generation_max_tasks",
+            &self.generation_max_tasks,
+            1,
+            MAX_GENERATION_MAX_TASKS,
+            errors,
+        );
+        floor_and_ceiling(
+            "generation_results_per_tick",
+            &self.generation_results_per_tick,
+            1,
+            MAX_GENERATION_RESULTS_PER_TICK,
+            errors,
+        );
+        floor_and_ceiling(
+            "chunk_unload_delay_ticks",
+            &self.chunk_unload_delay_ticks,
+            1,
+            MAX_UNLOAD_DELAY_TICKS,
+            errors,
+        );
+        floor_and_ceiling(
+            "max_modified_chunks",
+            &self.max_modified_chunks,
+            1,
+            MAX_MODIFIED_CHUNKS,
+            errors,
+        );
+        floor_and_ceiling(
+            "max_modified_chunks_per_client",
+            &self.max_modified_chunks_per_client,
+            1,
+            MAX_MODIFIED_CHUNKS,
+            errors,
+        );
+        // A quota above the global cap would never apply: say so rather than clamp.
+        if self.max_modified_chunks_per_client.value > self.max_modified_chunks.value {
+            errors.push(ConfigError {
+                field: "max_modified_chunks_per_client".to_owned(),
+                origin: self.max_modified_chunks_per_client.origin.clone(),
+                message: format!(
+                    "{} is above max_modified_chunks ({}): it must be at most that",
+                    self.max_modified_chunks_per_client.value, self.max_modified_chunks.value
+                ),
+            });
+        }
         if let Err(e) = EnvFilter::builder().parse(&self.log_filter.value) {
             errors.push(ConfigError {
                 field: "log_filter".to_owned(),
@@ -411,6 +567,18 @@ impl ServerConfig {
         }
     }
 
+    /// The bounds of on-demand generation and unloading (validated by `load`).
+    pub fn world_limits(&self) -> WorldLimits {
+        WorldLimits {
+            generation_tasks_per_tick: self.generation_tasks_per_tick.value,
+            generation_max_tasks: self.generation_max_tasks.value,
+            generation_results_per_tick: self.generation_results_per_tick.value,
+            unload_delay_ticks: self.chunk_unload_delay_ticks.value,
+            max_modified_chunks: self.max_modified_chunks.value,
+            max_modified_chunks_per_client: self.max_modified_chunks_per_client.value,
+        }
+    }
+
     pub fn edit_limits(&self) -> EditLimits {
         EditLimits {
             burst: self.edit_burst.value,
@@ -436,7 +604,7 @@ impl ServerConfig {
             "Server configuration (ADR 0020). Every value below is the code default.\n\
              Precedence: code default < this file < environment variable. Restart to apply.\n\
              Overrides: VOXEL_BIND_ADDR, VOXEL_ALLOW_LAN (1 or 0), VOXEL_SEED,\n\
-             VOXEL_WORLD_RADIUS, VOXEL_CONTENT_DIR; this file's path: VOXEL_SERVER_CONFIG.\n\
+             VOXEL_SPAWN_PREGEN_RADIUS, VOXEL_CONTENT_DIR; this file's path: VOXEL_SERVER_CONFIG.\n\
              Optional: content_dir: \"path/to/content\" (default: the content/ folder of the\n\
              repository this server was built from).\n\
              The netcode key is never written here: VOXEL_NETCODE_KEY (64 hex digits) or\n\
@@ -467,12 +635,13 @@ impl ServerConfig {
             &DEFAULT_SEED,
         )
         .field(
-            "world_radius",
+            "spawn_pregen_radius",
             &format!(
-                "World radius in chunks, used only when the world is created.\n\
-                 Range: 1 to {MAX_WORLD_RADIUS} (code ceiling)."
+                "Radius, in chunks, of the area around the spawn generated at startup and\n\
+                 kept loaded (the rest of the world is generated on demand around the players).\n\
+                 Range: 0 to {MAX_SPAWN_PREGEN_RADIUS} (code ceiling)."
             ),
-            &DEFAULT_WORLD_RADIUS,
+            &DEFAULT_SPAWN_PREGEN_RADIUS,
         )
         .field(
             "streaming_radius",
@@ -572,6 +741,55 @@ impl ServerConfig {
             &DEFAULT_COLUMN_CACHE,
         )
         .field(
+            "generation_tasks_per_tick",
+            &format!(
+                "Chunk generation tasks started per server tick.\n\
+                 Range: 1 to {MAX_GENERATION_TASKS_PER_TICK} (code ceiling)."
+            ),
+            &DEFAULT_GENERATION_TASKS_PER_TICK,
+        )
+        .field(
+            "generation_max_tasks",
+            &format!(
+                "Chunk generation tasks in flight at most (run off the tick, on Bevy's async\n\
+                 compute threads). Range: 1 to {MAX_GENERATION_MAX_TASKS} (code ceiling)."
+            ),
+            &DEFAULT_GENERATION_MAX_TASKS,
+        )
+        .field(
+            "generation_results_per_tick",
+            &format!(
+                "Generated chunks loaded into the world per server tick.\n\
+                 Range: 1 to {MAX_GENERATION_RESULTS_PER_TICK} (code ceiling)."
+            ),
+            &DEFAULT_GENERATION_RESULTS_PER_TICK,
+        )
+        .field(
+            "chunk_unload_delay_ticks",
+            &format!(
+                "Server ticks (30 per second) an unmodified chunk no player wants stays in\n\
+                 memory (modified chunks stay until worlds are saved).\n\
+                 Range: 1 to {MAX_UNLOAD_DELAY_TICKS} (code ceiling)."
+            ),
+            &DEFAULT_UNLOAD_DELAY_TICKS,
+        )
+        .field(
+            "max_modified_chunks",
+            &format!(
+                "Edited chunks kept in memory at most (they cannot be unloaded until worlds\n\
+                 are saved): past it, an edit that would modify one more chunk is refused.\n\
+                 Range: 1 to {MAX_MODIFIED_CHUNKS} (code ceiling)."
+            ),
+            &DEFAULT_MAX_MODIFIED_CHUNKS,
+        )
+        .field(
+            "max_modified_chunks_per_client",
+            "New chunks one connection may modify (its first edit of a chunk), so that\n\
+             one client cannot use up max_modified_chunks for everyone; a reconnection\n\
+             starts afresh. Range: 1 to max_modified_chunks.",
+            &DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
+        )
+        .field(
             "log_filter",
             "Log filter, tracing EnvFilter syntax (\"info\", \"info,game_server=debug\").\n\
              RUST_LOG, when set, adds its directives on top (dedicated server only).",
@@ -605,11 +823,11 @@ fn floor_and_ceiling<T: PartialOrd + Display + Copy>(
 /// reveals the whole world: `debug` level only) and the key shows only its origin.
 impl Display for ServerConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let lines: [(&str, &dyn Display); 18] = [
+        let lines: [(&str, &dyn Display); 24] = [
             ("bind_addr", &self.bind_addr),
             ("allow_lan", &self.allow_lan),
             ("max_players", &self.max_players),
-            ("world_radius", &self.world_radius),
+            ("spawn_pregen_radius", &self.spawn_pregen_radius),
             ("streaming_radius", &self.streaming_radius),
             ("streaming_half_height", &self.streaming_half_height),
             ("streaming_window", &self.streaming_window),
@@ -630,6 +848,18 @@ impl Display for ServerConfig {
                 &self.max_edit_requests_per_frame,
             ),
             ("worldgen_column_cache", &self.worldgen_column_cache),
+            ("generation_tasks_per_tick", &self.generation_tasks_per_tick),
+            ("generation_max_tasks", &self.generation_max_tasks),
+            (
+                "generation_results_per_tick",
+                &self.generation_results_per_tick,
+            ),
+            ("chunk_unload_delay_ticks", &self.chunk_unload_delay_ticks),
+            ("max_modified_chunks", &self.max_modified_chunks),
+            (
+                "max_modified_chunks_per_client",
+                &self.max_modified_chunks_per_client,
+            ),
             ("log_filter", &self.log_filter),
             (
                 "content_dir",

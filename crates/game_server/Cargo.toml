@@ -19,7 +19,10 @@ game_persistence.workspace = true
 game_content.workspace = true
 game_worldgen.workspace = true
 # NEVER a rendering feature (checked by `cargo xtask deps-check`). `bevy_log`: LogPlugin.
-bevy = { workspace = true, features = ["std", "bevy_log"] }
+# `multi_threaded`: real thread pools. Without it, bevy_tasks 0.20.1's `TaskPool::spawn` runs
+# the task inline, so chunk generation (`src/world/generation.rs`) would block the tick
+# (INV-09); the test `ticks_go_on_while_generation_is_pending_and_caps_hold` catches it.
+bevy = { workspace = true, features = ["std", "bevy_log", "multi_threaded"] }
 # Server-side wiring only (UDP endpoint, netcode server, link observers); the protocol itself
 # lives in game_net. Same feature names as game_net's (lightyear 0.31.0's Cargo.toml).
 lightyear = { workspace = true, features = ["std", "server", "netcode", "udp", "replication"] }

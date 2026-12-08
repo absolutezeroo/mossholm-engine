@@ -17,7 +17,7 @@ const DEADLINE: Duration = Duration::from_secs(120);
 fn started() -> (App, IntegratedServer) {
     let env = |name: &str| match name {
         "VOXEL_SEED" => Some("7".to_owned()),
-        "VOXEL_WORLD_RADIUS" => Some("1".to_owned()),
+        "VOXEL_SPAWN_PREGEN_RADIUS" => Some("1".to_owned()),
         _ => None,
     };
     let config = game_server::ServerConfig::from_env(&env).unwrap().config;
