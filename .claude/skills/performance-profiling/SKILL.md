@@ -1,80 +1,80 @@
 ---
 name: performance-profiling
-description: Décrit la démarche de mesure et d'optimisation des performances du MMO voxel. Couvre les budgets de temps (tick serveur, frame client), le profil cargo profiling, les spans tracing, Tracy et puffin, cargo flamegraph et perf, l'analyse d'allocations, les benchmarks divan ou criterion avec comparaison avant/après, les métriques serveur (durée du tick, octets par client) et les pièges propres à Bevy et aux voxels (remesh en rafale, matériaux par chunk, allocations dans les boucles chaudes). À utiliser pour un ralentissement, des saccades, une chute de FPS, un tick serveur trop long, une consommation mémoire ou de bande passante excessive, avant ou après une optimisation, ou pour ajouter un benchmark.
+description: Describes how to measure and optimize the performance of the voxel MMO. Covers time budgets (server tick, client frame), the cargo profiling profile, tracing spans, Tracy and puffin, cargo flamegraph and perf, allocation analysis, divan or criterion benchmarks with before/after comparison, server metrics (tick duration, bytes per client) and Bevy- and voxel-specific pitfalls (remesh bursts, per-chunk materials, allocations in hot loops). Use when facing a slowdown, stutter, an FPS drop, a server tick that is too long, excessive memory or bandwidth consumption, before or after an optimization, or to add a benchmark.
 ---
 
-# Mesurer et optimiser les performances
+# Measuring and optimizing performance
 
-Règle d'or : **pas d'optimisation sans mesure avant et après**, chiffres dans la PR. Une seule modification à la fois.
+Golden rule: **no optimization without a measurement before and after**, with the numbers in the PR. One change at a time.
 
-## 1. Budgets (à confirmer par l'utilisateur)
+## 1. Budgets (to be confirmed by the user)
 
-| Cible | Budget | Pourquoi |
+| Target | Budget | Why |
 |---|---|---|
-| Tick serveur à 30 Hz | 33,3 ms au maximum ; **p99 < 16 ms** avec la charge cible | marge pour les pics, la GC des chunks et la persistance |
-| Frame client à 60 FPS | 16,6 ms ; p99 < 20 ms | fluidité |
-| Meshing d'un chunk 32³ typique (release) | < 1 ms | streaming fluide |
-| Bande passante par client | à fixer (par exemple 256 kbit/s) | coût d'hébergement, joueurs à faible débit |
+| Server tick at 30 Hz | 33.3 ms at most; **p99 < 16 ms** under the target load | headroom for spikes, chunk GC and persistence |
+| Client frame at 60 FPS | 16.6 ms; p99 < 20 ms | smoothness |
+| Meshing a typical 32³ chunk (release) | < 1 ms | smooth streaming |
+| Bandwidth per client | to be set (for example 256 kbit/s) | hosting cost, low-bandwidth players |
 
-## 2. Construire pour mesurer
+## 2. Building to measure
 
-- **Jamais de mesure en debug.** Le profil dev compile notre code sans optimisation (seules les dépendances sont en `opt-level = 3`).
-- Profil dédié, déjà défini dans le `Cargo.toml` racine : `--profile profiling` (release + symboles).
+- **Never measure in debug.** The dev profile compiles our code without optimization (only dependencies are at `opt-level = 3`).
+- Dedicated profile, already defined in the root `Cargo.toml`: `--profile profiling` (release + symbols).
   ```sh
   cargo build -p game_server --profile profiling
   ```
-- Désactive `--features dev` (dynamic linking) pour les mesures du client.
+- Disable `--features dev` (dynamic linking) for client measurements.
 
-## 3. Outils (du plus simple au plus fin)
+## 3. Tools (from simplest to finest)
 
-1. **Spans `tracing`** sur les zones suspectes :
+1. **`tracing` spans** on suspicious areas:
    ```rust
    let _span = tracing::info_span!("mesh_chunk", ?chunk_pos).entered();
    ```
-   Bevy instrumente déjà ses systèmes. Il expose les spans à Tracy via une feature (`trace_tracy` d'après la veille, non vérifié pour la 0.20 : regarde la liste des features de Bevy 0.20).
-2. **Tracy** : capture de frames ou de ticks, durées par système, zones, allocations. C'est l'outil de base pour Bevy.
-3. **puffin** : profileur intégré à l'application, affichable dans une UI egui. Pratique en jeu.
-4. **`cargo flamegraph`** ou **`perf`** (Linux) : vue d'ensemble du CPU sur un scénario. Sous Windows : Superluminal ou le profileur de Visual Studio.
-5. **Allocations** : dhat (crate `dhat`, en build de profilage) ou heaptrack (Linux).
-6. **Diagnostics Bevy** : `FrameTimeDiagnosticsPlugin` côté client. Métriques maison côté serveur : histogramme de durée du tick, entités par région, octets par client et par seconde, file de chunks.
+   Bevy already instruments its systems. It exposes spans to Tracy through a feature (`trace_tracy` according to the survey, not verified for 0.20: check the Bevy 0.20 feature list).
+2. **Tracy**: frame or tick capture, per-system durations, zones, allocations. It is the base tool for Bevy.
+3. **puffin**: in-app profiler, viewable in an egui UI. Handy in game.
+4. **`cargo flamegraph`** or **`perf`** (Linux): CPU overview over a scenario. On Windows: Superluminal or the Visual Studio profiler.
+5. **Allocations**: dhat (`dhat` crate, in a profiling build) or heaptrack (Linux).
+6. **Bevy diagnostics**: `FrameTimeDiagnosticsPlugin` on the client. Custom metrics on the server: tick duration histogram, entities per region, bytes per client per second, chunk queue.
 
-Ces outils et leurs noms de features n'ont pas été vérifiés par la veille pour Bevy 0.20 : contrôle dans la doc avant d'ajouter une feature au `Cargo.toml`.
+These tools and their feature names were not verified by the survey for Bevy 0.20: check the docs before adding a feature to `Cargo.toml`.
 
-## 4. Procédure
+## 4. Procedure
 
-1. **Reproduire** : un scénario déterministe et rejouable. Côté serveur : N bots qui marchent, cassent des blocs et discutent (skill `testing-strategy`). Côté client : trajet de caméra scripté sur une seed fixe.
-2. **Mesurer la base** : p50, p99 et maximum sur au moins 30 s, avec la machine et le build notés.
-3. **Localiser** avec Tracy ou un flamegraph : quel système, quelle fonction, quelles allocations ?
-4. **Formuler une hypothèse** et ne changer **qu'une** chose.
-5. **Re-mesurer** dans les mêmes conditions. Garde le changement seulement si le gain dépasse le bruit (refais la mesure 3 fois).
-6. **Fixer le gain** : ajoute ou complète un bench (section 5) pour éviter les régressions. Mets les chiffres avant/après dans la PR.
+1. **Reproduce**: a deterministic, replayable scenario. Server side: N bots that walk, break blocks and chat (skill `testing-strategy`). Client side: scripted camera path on a fixed seed.
+2. **Measure the baseline**: p50, p99 and maximum over at least 30 s, with the machine and build noted.
+3. **Locate** with Tracy or a flamegraph: which system, which function, which allocations?
+4. **Form a hypothesis** and change **only one** thing.
+5. **Re-measure** under the same conditions. Keep the change only if the gain exceeds the noise (repeat the measurement 3 times).
+6. **Lock in the gain**: add or extend a bench (section 5) to prevent regressions. Put the before/after numbers in the PR.
 
 ## 5. Benchmarks
 
-- Dans les crates purs (`game_voxel`, `game_protocol`) : `benches/<nom>.rs` avec divan (ou criterion si on veut des statistiques poussées), en dev-dependency.
-- Exemples à avoir : meshing (terrain typique, chunk plein, damier pire cas), `set` et `get` de palette, sérialisation et compression d'un chunk, encodage des messages d'état.
-- Lancer :
+- In the pure crates (`game_voxel`, `game_protocol`): `benches/<name>.rs` with divan (or criterion if advanced statistics are wanted), as a dev-dependency.
+- Examples to have: meshing (typical terrain, full chunk, worst-case checkerboard), palette `set` and `get`, chunk serialization and compression, state message encoding.
+- Run:
   ```sh
   cargo bench -p game_voxel
-  cargo bench -p game_voxel -- mesh        # filtre
+  cargo bench -p game_voxel -- mesh        # filter
   ```
-- Les benchs sont bruités en CI partagée : compare en local, sur la même machine.
+- Benches are noisy on shared CI: compare locally, on the same machine.
 
-## 6. Pistes connues (voxel + Bevy)
+## 6. Known leads (voxel + Bevy)
 
-- **Remesh en rafale** : une édition remaille jusqu'à 8 chunks. Il faut une file avec déduplication, un plafond de jobs en vol et un budget d'upload par frame. Jette les résultats périmés.
-- **Matériaux** : un matériau ou un handle par chunk casse le batching. Il faut un seul matériau toon `#[bindless]` (skill `toon-rendering`).
-- **Changements ECS** : Bevy 0.20 apporte les ticks de changement par colonne (`#[component(summary_tick)]`), utiles pour sauter les chunks inchangés. Il y a aussi `despawn_all` pour les despawns en masse.
-- **Allocations** dans les boucles internes (meshing, sérialisation) : réutilise des buffers. Le trait `Allocator` stabilisé en Rust 1.100 permet des arènes pour `Vec`/`Box`.
-- **Serveur** : sérialiser et compresser chaque chunk une fois par révision, pas une fois par client. Génération de monde et compression hors du tick.
-- **Bande passante** : visibilité (AOI) et accumulateur de priorité. Quantification des positions.
-- **Culling** : les quads par direction permettent d'écarter les faces tournées dos à la caméra. L'occlusion culling de Bevy est expérimental : mesure avant de l'activer.
+- **Remesh bursts**: one edit remeshes up to 8 chunks. A deduplicating queue is needed, with a cap on in-flight jobs and a per-frame upload budget. Discard stale results.
+- **Materials**: one material or handle per chunk breaks batching. A single `#[bindless]` toon material is needed (skill `toon-rendering`).
+- **ECS changes**: Bevy 0.20 brings per-column change ticks (`#[component(summary_tick)]`), useful to skip unchanged chunks. There is also `despawn_all` for mass despawns.
+- **Allocations** in inner loops (meshing, serialization): reuse buffers. The `Allocator` trait stabilized in Rust 1.100 allows arenas for `Vec`/`Box`.
+- **Server**: serialize and compress each chunk once per revision, not once per client. World generation and compression outside the tick.
+- **Bandwidth**: visibility (AOI) and priority accumulator. Position quantization.
+- **Culling**: per-direction quads make it possible to discard faces turned away from the camera. Bevy's occlusion culling is experimental: measure before enabling it.
 
-## Pièges
+## Pitfalls
 
-- Mesurer en debug, ou avec `--features dev`.
-- Conclure sur une seule mesure, ou sur la moyenne au lieu du p99.
-- Optimiser à l'aveugle sans profil : on optimise rarement le vrai goulot.
-- Micro-optimiser une fonction qui pèse 1 % du tick.
-- Introduire de l'`unsafe` pour gagner en vitesse : interdit (INV-04). Il faudrait un ADR et un crate dédié.
-- Ajouter un cache sans invalidation par révision : bugs visuels ou désynchronisations.
+- Measuring in debug, or with `--features dev`.
+- Drawing conclusions from a single measurement, or from the mean instead of the p99.
+- Optimizing blindly without a profile: you rarely optimize the real bottleneck.
+- Micro-optimizing a function that accounts for 1 % of the tick.
+- Introducing `unsafe` to gain speed: forbidden (INV-04). It would require an ADR and a dedicated crate.
+- Adding a cache without per-revision invalidation: visual bugs or desynchronizations.

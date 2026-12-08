@@ -1,21 +1,21 @@
-# game_sim : règles locales
+# game_sim: local rules
 
-Simulation partagée : le serveur l'exécute pour faire autorité, le client l'exécute pour prédire le joueur local. Une divergence entre les deux se traduit par des corrections visibles (rubber-banding).
+Shared simulation: the server runs it to be authoritative, the client runs it to predict the local player. A divergence between the two shows up as visible corrections (rubber-banding).
 
-- **Déterminisme** : même état + mêmes inputs + même seed = même état suivant.
-  - Pas de `Instant::now`/`SystemTime::now`, ni de `HashMap`/`HashSet` std, ni de fonctions flottantes transcendantes (`sin`, `cos`, `atan2`, `powf`, `exp`, `ln`…, et `mul_add`) : leur résultat dépend de la libm de la plateforme. `sqrt` reste permis (arrondi exact IEEE). Ces règles sont appliquées par `crates/game_sim/clippy.toml` (`disallowed-methods`/`disallowed-types`).
-  - Le monde vu par la simulation est la ressource `VoxelWorld` : `block()` renvoie `None` pour un chunk non chargé, qui veut dire « inconnu », jamais « air ».
-  - Le temps, c'est le `Tick` et le `dt` fixe de `Time<Fixed>`. Le hasard vient d'une ressource RNG seedée (ChaCha) et jamais de `thread_rng`.
-  - Itérer dans un ordre stable (tri par identifiant) quand l'ordre influe sur le résultat.
-- Unités : positions en 1/4096 de bloc, vitesses en 1/4096 de bloc **par tick**, facteurs en Q16. Les constantes de `player.rs` sont exprimées par tick à 30 Hz : changer `TICK_HZ` oblige à toutes les redériver. Traînée sur la valeur absolue (`>> 16` sur un négatif reste bloqué à −1). Direction depuis le yaw : `trig::sin_q16`/`cos_q16`, jamais `f32::sin`.
-- La logique de mouvement vit dans des fonctions pures (`move_aabb`, `step_player`) ; les systèmes ECS ne font que copier les composants dans `PlayerState` et retour. Tout état qui influe sur le tick suivant (coyote, tampon de saut, `prev_buttons`) est dans `MoveState`, jamais dans un `Local`.
-- Tous les systèmes de gameplay tournent en `FixedUpdate`, groupés dans des `SystemSet` (`SimSet::Input`, `SimSet::Movement`, `SimSet::Combat`, …). L'ordre est **explicite** (`.chain()`, `.after()`). Bevy 0.20 utilise un ordre « faible » dans certains schedules intégrés.
-- Pas de réseau, de rendu, d'I/O ni de base de données ici : `game_net`, `game_server` et `game_client` s'y branchent par des plugins.
-- **Propriétés des blocs** : elles viennent de la ressource `Blocks` (un `BlockRegistry` de `game_voxel`), jamais d'ids ou de propriétés codés en dur. `SimPlugin` ne l'insère pas : l'application la fournit (contenu chargé ou reçu du serveur), les tests utilisent `test_app::test_registry()`. Les fonctions pures (`move_aabb`, `step_player`, `try_edit`) reçoivent le registre en paramètre explicite ; les systèmes lisent `Res<Blocks>`.
-- Éditions de blocs : toutes les règles (appui `SOLID`, case libre = air, chunk chargé, dans le monde, joueur dedans, `BREAKABLE`, id connu et `PLACEABLE`, cooldown en ticks) passent par `edit::try_edit`, fonction pure appelée à l'identique par la prédiction client et par le serveur. Ne pas dupliquer ces règles ailleurs. La portée et la ligne de vue n'y sont **pas** : l'appelant les vérifie (le serveur depuis l'œil serveur).
-- La logique qui ne doit **pas** être prédite (loot, dégâts finaux, économie) va dans `game_server`, pas ici.
-- Un système peut retourner `Result`, et c'est préférable à `unwrap`. `Query::single()` retourne un `Result` : gérer le cas vide.
-- **Tick** : `SimPlugin` est un groupe de plugins ; `LocalTickPlugin` avance `Tick` en `FixedFirst`. Quand lightyear pilote le temps (ADR 0002 amendé), `game_net` ajoute `SimPlugin.build().disable::<LocalTickPlugin>()` et recopie `LocalTimeline` dans `Tick`. `TICK_DURATION` est dérivé de `TICK_HZ`.
-- Tests : App headless via `test_app::sim_app()` (`MinimalPlugins` + `SimPlugin`, `TimeUpdateStrategy::FixedTimesteps(1)` : un `app.update()` = exactement un tick), N appels à `app.update()`, assertions sur l'état. Vérifier aussi l'ordre avec `test_app::sim_app_shuffled(seed)` sur plusieurs seeds (feature `debug` de Bevy, activée en dev-dependency).
+- **Determinism**: same state + same inputs + same seed = same next state.
+  - No `Instant::now`/`SystemTime::now`, no std `HashMap`/`HashSet`, no transcendental float functions (`sin`, `cos`, `atan2`, `powf`, `exp`, `ln`…, and `mul_add`): their result depends on the platform's libm. `sqrt` remains allowed (exact IEEE rounding). These rules are enforced by `crates/game_sim/clippy.toml` (`disallowed-methods`/`disallowed-types`).
+  - The world as seen by the simulation is the `VoxelWorld` resource: `block()` returns `None` for an unloaded chunk, which means "unknown", never "air".
+  - Time is the `Tick` and the fixed `dt` of `Time<Fixed>`. Randomness comes from a seeded RNG resource (ChaCha) and never from `thread_rng`.
+  - Iterate in a stable order (sorted by identifier) when the order affects the result.
+- Units: positions in 1/4096 of a block, velocities in 1/4096 of a block **per tick**, factors in Q16. The constants in `player.rs` are expressed per tick at 30 Hz: changing `TICK_HZ` requires rederiving all of them. Drag on the absolute value (`>> 16` on a negative value stays stuck at −1). Direction from yaw: `trig::sin_q16`/`cos_q16`, never `f32::sin`.
+- Movement logic lives in pure functions (`move_aabb`, `step_player`); ECS systems only copy components into `PlayerState` and back. Any state that affects the next tick (coyote, jump buffer, `prev_buttons`) is in `MoveState`, never in a `Local`.
+- All gameplay systems run in `FixedUpdate`, grouped in `SystemSet`s (`SimSet::Input`, `SimSet::Movement`, `SimSet::Combat`, …). Ordering is **explicit** (`.chain()`, `.after()`). Bevy 0.20 uses "weak" ordering in some built-in schedules.
+- No network, rendering, I/O or database here: `game_net`, `game_server` and `game_client` plug into it through plugins.
+- **Block properties**: they come from the `Blocks` resource (a `BlockRegistry` from `game_voxel`), never from hard-coded ids or properties. `SimPlugin` does not insert it: the application provides it (content loaded or received from the server), tests use `test_app::test_registry()`. Pure functions (`move_aabb`, `step_player`, `try_edit`) receive the registry as an explicit parameter; systems read `Res<Blocks>`.
+- Block edits: all rules (`SOLID` support, free cell = air, chunk loaded, inside the world, player inside, `BREAKABLE`, known and `PLACEABLE` id, cooldown in ticks) go through `edit::try_edit`, a pure function called identically by client prediction and by the server. Do not duplicate these rules elsewhere. Range and line of sight are **not** in it: the caller checks them (the server from the server-side eye).
+- Logic that must **not** be predicted (loot, final damage, economy) goes in `game_server`, not here.
+- A system can return `Result`, and that is preferable to `unwrap`. `Query::single()` returns a `Result`: handle the empty case.
+- **Tick**: `SimPlugin` is a plugin group; `LocalTickPlugin` advances `Tick` in `FixedFirst`. When lightyear drives time (ADR 0002 amended), `game_net` adds `SimPlugin.build().disable::<LocalTickPlugin>()` and copies `LocalTimeline` into `Tick`. `TICK_DURATION` is derived from `TICK_HZ`.
+- Tests: headless App via `test_app::sim_app()` (`MinimalPlugins` + `SimPlugin`, `TimeUpdateStrategy::FixedTimesteps(1)`: one `app.update()` = exactly one tick), N calls to `app.update()`, assertions on the state. Also check ordering with `test_app::sim_app_shuffled(seed)` over several seeds (Bevy `debug` feature, enabled as a dev-dependency).
 
-Procédure : skill `add-gameplay-system`.
+Procedure: skill `add-gameplay-system`.

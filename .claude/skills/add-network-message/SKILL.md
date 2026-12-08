@@ -1,103 +1,103 @@
 ---
 name: add-network-message
-description: Décrit pas à pas l'ajout ou la modification d'un message réseau client-serveur du MMO voxel. Couvre l'enum ClientMessage/ServerMessage dans game_protocol, le choix du channel (fiable ou non), les bornes et la quantification, l'incrément de PROTOCOL_VERSION et le changelog, l'enregistrement dans game_net (lightyear), la validation côté serveur, le traitement côté client, puis les tests (aller-retour proptest, golden insta des octets, taille maximale) et la cible de fuzz. À utiliser dès qu'une tâche ajoute ou change un paquet, un message, une RPC, un événement réseau, le handshake ou un champ sérialisé, ou touche crates/game_protocol.
+description: Covers, step by step, adding or modifying a client-server network message in the voxel MMO. Includes the ClientMessage/ServerMessage enum in game_protocol, the choice of channel (reliable or not), bounds and quantization, the PROTOCOL_VERSION bump and the changelog, registration in game_net (lightyear), server-side validation, client-side handling, then the tests (proptest round trip, insta golden of the bytes, maximum size) and the fuzz target. Use whenever a task adds or changes a packet, a message, an RPC, a network event, the handshake or a serialized field, or touches crates/game_protocol.
 ---
 
-# Ajouter ou modifier un message réseau
+# Add or modify a network message
 
-Un message traverse quatre crates : `game_protocol` (type et format), `game_net` (enregistrement), `game_server` (validation + effet), `game_client` (envoi ou affichage). Suis les étapes dans l'ordre. Les gabarits de code sont dans `references/code-templates.md`.
+A message crosses four crates: `game_protocol` (type and format), `game_net` (registration), `game_server` (validation + effect), `game_client` (sending or display). Follow the steps in order. The code templates are in `references/code-templates.md`.
 
-## 0. Avant de coder : qualifier le message
+## 0. Before coding: qualify the message
 
-Réponds par écrit (dans la PR) à ces questions :
+Answer these questions in writing (in the PR):
 
-| Question | Conséquence |
+| Question | Consequence |
 |---|---|
-| Direction : client vers serveur, ou serveur vers client ? | Client vers serveur = **entrée hostile**, étape 4 obligatoire avec la skill `server-authority-review`. |
-| Intention ou état ? | Le client n'envoie **jamais** un état résultant (« j'ai ramassé l'objet »), seulement une intention (« je veux ramasser l'objet 42 »). |
-| Fréquence ? | Chaque tick → channel non fiable, taille minimale, quantification. Rare → fiable ordonné. |
-| Perte acceptable ? | Inputs : oui, ils sont rendus redondants. Inventaire, chat : non → fiable ordonné. Chunks, déchargements, `BlockChanged` et `EditAck` → channel `World` fiable ordonné (ADR 0003 amendé, ADR 0014). |
-| Taille maximale encodée ? | Moins de 1200 octets (seuil de fragmentation). Sinon, revoir la conception, ou passer par le channel des chunks. |
-| Nouveau channel ou changement de fiabilité ? | Il faut un ADR (skill `write-adr`). |
+| Direction: client to server, or server to client? | Client to server = **hostile input**, step 4 is mandatory with the `server-authority-review` skill. |
+| Intent or state? | The client **never** sends a resulting state ("I picked up the item"), only an intent ("I want to pick up item 42"). |
+| Frequency? | Every tick → unreliable channel, minimal size, quantization. Rare → reliable ordered. |
+| Loss acceptable? | Inputs: yes, they are made redundant. Inventory, chat: no → reliable ordered. Chunks, unloads, `BlockChanged` and `EditAck` → `World` channel, reliable ordered (ADR 0003 amended, ADR 0014). |
+| Maximum encoded size? | Under 1200 bytes (fragmentation threshold). Otherwise, revisit the design, or go through the chunk channel. |
+| New channel or reliability change? | It needs an ADR (skill `write-adr`). |
 
-## 1. Définir le type dans `game_protocol`
+## 1. Define the type in `game_protocol`
 
-1. Ajoute la variante **à la fin** de l'enum racine (`ClientMessage` ou `ServerMessage`), ou crée une struct dédiée référencée par une nouvelle variante finale.
-   - postcard encode l'**index** de variante et l'**ordre** des champs : insérer au milieu ou réordonner corrompt silencieusement les échanges entre versions.
-2. Types de champs :
-   - identifiants : nos newtypes (`PlayerId`, `NetEntityId`, `ItemId`, `ChunkPos`), jamais `Entity` ni `usize` ;
-   - positions et angles : types quantifiés (`NetPos`, angle `u16`), pas de `f32` brut ;
-   - chaînes et listes : types bornés (`BoundedString<N>`, `BoundedVec<T, N>`) dont la désérialisation **rejette** un dépassement ;
-   - flottants inévitables : rejeter NaN et ±inf au décodage ;
-   - pas de `HashMap` (octets non reproductibles).
-3. Pas de `#[non_exhaustive]` sur l'enum racine, et pas de bras `_ =>` dans les `match` des handlers : ajouter une variante doit casser la compilation partout où elle doit être traitée.
-4. Documente la variante : direction, channel, fréquence attendue, ce que le serveur vérifie.
+1. Add the variant **at the end** of the root enum (`ClientMessage` or `ServerMessage`), or create a dedicated struct referenced by a new final variant.
+   - postcard encodes the variant **index** and the field **order**: inserting in the middle or reordering silently corrupts exchanges between versions.
+2. Field types:
+   - identifiers: our newtypes (`PlayerId`, `NetEntityId`, `ItemId`, `ChunkPos`), never `Entity` or `usize`;
+   - positions and angles: quantized types (`NetPos`, `u16` angle), no raw `f32`;
+   - strings and lists: bounded types (`BoundedString<N>`, `BoundedVec<T, N>`) whose deserialization **rejects** an overflow;
+   - unavoidable floats: reject NaN and ±inf on decode;
+   - no `HashMap` (non-reproducible bytes).
+3. No `#[non_exhaustive]` on the root enum, and no `_ =>` arm in the handlers' `match`: adding a variant must break compilation everywhere it needs to be handled.
+4. Document the variant: direction, channel, expected frequency, what the server checks.
 
-## 2. Versionner
+## 2. Version
 
-1. Incrémente `PROTOCOL_VERSION` (`crates/game_protocol/src/lib.rs`).
-2. Ajoute une entrée en tête de `crates/game_protocol/PROTOCOL_CHANGELOG.md` : `## vN — AAAA-MM-JJ`, liste des changements sur le fil, ADR éventuel.
-3. Même un ajout « compatible » demande un bump : postcard n'a pas d'évolution de schéma, et `#[serde(default)]` n'aide pas.
+1. Bump `PROTOCOL_VERSION` (`crates/game_protocol/src/lib.rs`).
+2. Add an entry at the top of `crates/game_protocol/PROTOCOL_CHANGELOG.md`: `## vN — YYYY-MM-DD`, list of on-the-wire changes, ADR if any.
+3. Even a "compatible" addition needs a bump: postcard has no schema evolution, and `#[serde(default)]` does not help.
 
-## 3. Enregistrer dans `game_net`
+## 3. Register in `game_net`
 
-- Enregistre le message et son channel dans le plugin de protocole partagé (`ProtocolPlugin`).
-- La doc docs.rs de lightyear 0.31 n'est pas générée : vérifie le nom exact des méthodes d'enregistrement avec `cargo doc -p lightyear --open` ou dans les exemples du dépôt lightyear au tag 0.31. **N'invente pas l'API.**
-- L'enregistrement doit être **identique** côté client et côté serveur. C'est pourquoi il vit dans `game_net`, partagé par les deux.
+- Register the message and its channel in the shared protocol plugin (`ProtocolPlugin`).
+- The docs.rs documentation for lightyear 0.31 is not generated: check the exact name of the registration methods with `cargo doc -p lightyear --open` or in the examples of the lightyear repository at tag 0.31. **Do not invent the API.**
+- Registration must be **identical** on the client and server sides. That is why it lives in `game_net`, shared by both.
 
-## 4. Handler serveur (client vers serveur)
+## 4. Server handler (client to server)
 
-Dans `game_server`, un système lit les messages reçus du tick et, pour chacun :
+In `game_server`, a system reads the messages received during the tick and, for each one:
 
-1. **Session** : l'acteur est déduit de la connexion, jamais d'un champ du message.
-2. **Débit** : token bucket par connexion et par type de message. Au-delà : rejet, compteur, puis déconnexion après un seuil.
-3. **Validation métier** : propriété, portée et ligne de vue, cooldown en ticks serveur, état (mort, en échange…), existence des cibles.
-4. **Effet** : modifie l'état via le chemin normal (`Commands`, événements de `game_sim`). Si un objet ou de la monnaie change de propriétaire : passe par `game_persistence` en transaction (skill `persistence-change`).
-5. **Rejet** : erreur typée (`ActionError::OutOfReach`…), compteur, log `debug`. Pas de `warn` à chaque paquet (DoS de logs). Pas de panique.
-6. Réponse éventuelle au client : un refus explicite si l'UI en a besoin (pour annuler une prédiction).
+1. **Session**: the actor is derived from the connection, never from a message field.
+2. **Rate**: token bucket per connection and per message type. Beyond it: reject, counter, then disconnect after a threshold.
+3. **Business validation**: ownership, reach and line of sight, cooldown in server ticks, state (dead, trading...), existence of targets.
+4. **Effect**: modify the state through the normal path (`Commands`, `game_sim` events). If an item or currency changes owner: go through `game_persistence` in a transaction (skill `persistence-change`).
+5. **Rejection**: typed error (`ActionError::OutOfReach`...), counter, `debug` log. No `warn` on every packet (log DoS). No panic.
+6. Optional reply to the client: an explicit refusal if the UI needs it (to cancel a prediction).
 
-Déroule ensuite la checklist de la skill `server-authority-review` sur ce handler.
+Then run the `server-authority-review` skill checklist on this handler.
 
-## 5. Côté client
+## 5. Client side
 
-- Envoi : depuis l'input ou l'UI, jamais en boucle non bornée.
-- Réception (serveur vers client) : traiter le message comme une **donnée** (le serveur est de confiance, mais un bug ne doit pas faire planter le client : `Result`, pas d'`unwrap`).
-- Si l'action est prédite localement (casser un bloc), prévoir l'annulation en cas de refus du serveur.
+- Sending: from input or UI, never in an unbounded loop.
+- Receiving (server to client): treat the message as **data** (the server is trusted, but a bug must not crash the client: `Result`, no `unwrap`).
+- If the action is predicted locally (breaking a block), plan for cancellation if the server refuses.
 
-## 6. Tests (obligatoires)
+## 6. Tests (mandatory)
 
-Dans `crates/game_protocol/tests/` :
+In `crates/game_protocol/tests/`:
 
-1. **Aller-retour proptest** : `decode(encode(m)) == m` pour toute valeur générée de la variante.
-2. **Golden des octets** (insta) : encodage d'une valeur fixe et représentative, snapshot dans `tests/snapshots/`. Si ce snapshot change, le format a changé : `cargo xtask protocol-check` exige alors le bump.
-3. **Taille maximale** : la valeur la plus grosse possible s'encode en moins de 1200 octets (ou la limite du channel).
-4. **Rejet** : longueur au-delà de la borne, NaN, index de variante inconnu, entrée tronquée. Le décodage retourne une erreur, sans paniquer.
+1. **Proptest round trip**: `decode(encode(m)) == m` for every generated value of the variant.
+2. **Byte golden** (insta): encoding of a fixed, representative value, snapshot in `tests/snapshots/`. If this snapshot changes, the format has changed: `cargo xtask protocol-check` then requires the bump.
+3. **Maximum size**: the largest possible value encodes in under 1200 bytes (or the channel limit).
+4. **Rejection**: length beyond the bound, NaN, unknown variant index, truncated input. Decoding returns an error, without panicking.
 
-Dans `game_server` : un test par règle de rejet du handler (hors portée, pas propriétaire, trop rapide…) et un test du cas nominal, sur une App headless.
+In `game_server`: one test per rejection rule of the handler (out of reach, not the owner, too fast...) and one test of the nominal case, on a headless App.
 
-Fuzz (nightly, hors workspace) : la cible `fuzz/fuzz_targets/decode_client_message.rs` couvre toute l'enum racine. Pour une nouvelle enum racine, ajoute une cible (gabarit dans `references/code-templates.md`), puis lance :
+Fuzz (nightly, outside the workspace): the `fuzz/fuzz_targets/decode_client_message.rs` target covers the whole root enum. For a new root enum, add a target (template in `references/code-templates.md`), then run:
 ```sh
 cargo +nightly fuzz run decode_client_message -- -max_total_time=60
 ```
 
-## 7. Vérification
+## 7. Verification
 
 ```sh
 cargo check -p game_protocol && cargo check -p game_net
 cargo nextest run -p game_protocol -p game_server
-cargo insta test --check -p game_protocol     # snapshot modifié : le signaler pour revue humaine
+cargo insta test --check -p game_protocol     # snapshot changed: flag it for human review
 cargo xtask protocol-check origin/main
 cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
-## Pièges fréquents
+## Common pitfalls
 
-- Variante insérée au milieu, champ réordonné : aucun test de compilation ne le voit. Seul le golden le détecte.
-- Composant répliqué ou prédit par lightyear (`SimPos`, `SimVel`, `MoveState`…) ou ordre d'enregistrement dans `game_net/src/protocol.rs` : ce sont aussi des formats sur le fil, couverts par les goldens de `crates/game_net/tests/wire_format.rs`. Un champ ajouté ou un enregistrement déplacé change ces snapshots et exige l'incrément de `PROTOCOL_VERSION` (vérifié par `cargo xtask protocol-check`).
-- `Vec<T>`/`String` non bornés : un client envoie 100 Mo et le serveur alloue. Toujours borner **au décodage**.
-- `usize`/`isize` : taille dépendante de la plateforme, à proscrire.
-- Positions `f32` envoyées telles quelles : bande passante et triche (NaN, téléportation). Quantifier et valider.
-- Le client envoie l'identifiant du joueur dans le message : le serveur doit l'ignorer et utiliser la session.
-- Un message qui déclenche un travail proportionnel à une valeur client (« envoie-moi les chunks dans un rayon de r ») : borner r côté serveur.
-- Oublier l'enregistrement d'un côté (client ou serveur) : l'erreur n'apparaît qu'à l'exécution. Le test d'intégration client + serveur la détecte.
-- Accepter un snapshot insta modifié sans le signaler : c'est un changement de contrat réseau.
+- Variant inserted in the middle, field reordered: no compile-time test sees it. Only the golden detects it.
+- Component replicated or predicted by lightyear (`SimPos`, `SimVel`, `MoveState`...) or registration order in `game_net/src/protocol.rs`: these are also wire formats, covered by the goldens in `crates/game_net/tests/wire_format.rs`. An added field or a moved registration changes these snapshots and requires bumping `PROTOCOL_VERSION` (checked by `cargo xtask protocol-check`).
+- Unbounded `Vec<T>`/`String`: a client sends 100 MB and the server allocates. Always bound **at decode time**.
+- `usize`/`isize`: platform-dependent size, forbidden.
+- `f32` positions sent as is: bandwidth and cheating (NaN, teleportation). Quantize and validate.
+- The client sends the player identifier in the message: the server must ignore it and use the session.
+- A message that triggers work proportional to a client value ("send me the chunks within a radius of r"): bound r on the server side.
+- Forgetting registration on one side (client or server): the error only shows up at runtime. The client + server integration test detects it.
+- Accepting a changed insta snapshot without flagging it: it is a change to the network contract.

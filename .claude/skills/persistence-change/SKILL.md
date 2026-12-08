@@ -1,45 +1,45 @@
 ---
 name: persistence-change
-description: Décrit pas à pas toute modification de la persistance du MMO, dont les nouvelles migrations sqlx (jamais modifier une migration commitée), requêtes vérifiées à la compilation et cache hors ligne .sqlx, opérations d'objets et de monnaie transactionnelles anti-duplication (verrous de ligne, audit item_events, clé d'idempotence), write-behind des positions et stats, sauvegarde des chunks modifiés, pont async entre le tick Bevy et la base, et tests de concurrence. À utiliser pour toucher crates/game_persistence, le schéma SQL, une table, une requête, l'inventaire en base, un échange, l'hôtel des ventes, la sauvegarde ou le chargement de personnage ou de monde, ou pour enquêter sur une duplication ou une perte d'objets.
+description: Describes step by step any change to the MMO's persistence, including new sqlx migrations (never modify a committed migration), compile-time checked queries and the .sqlx offline cache, transactional anti-duplication item and currency operations (row locks, item_events audit, idempotency key), write-behind of positions and stats, saving modified chunks, the async bridge between the Bevy tick and the database, and concurrency tests. Use when touching crates/game_persistence, the SQL schema, a table, a query, the inventory in the database, a trade, the auction house, character or world saving or loading, or when investigating item duplication or loss.
 ---
 
-# Modifier la persistance
+# Changing persistence
 
-Décision de référence : `docs/adr/0006-persistence.md` (PostgreSQL via sqlx proposé, SQLite possible : **vérifie lequel a été accepté** avant d'écrire du SQL spécifique). Règles locales : `crates/game_persistence/AGENTS.md`.
+Reference decision: `docs/adr/0006-persistence.md` (PostgreSQL via sqlx proposed, SQLite possible: **check which one was accepted** before writing engine-specific SQL). Local rules: `crates/game_persistence/AGENTS.md`.
 
-## 1. Classer la donnée
+## 1. Classify the data
 
-| Type de donnée | Quand l'écrire | Comment |
+| Data type | When to write it | How |
 |---|---|---|
-| Transfert d'objet ou de monnaie (échange, vente, craft consommant, courrier, ramassage) | **immédiatement** | une transaction, verrous, audit |
-| Position, stats, instantané d'inventaire non transactionnel | write-behind : toutes les 30 à 120 s, plus à la déconnexion ou au changement de zone | lot asynchrone |
-| Chunk modifié | marqué sale, écrit par intervalle et au déchargement | blob zstd (format ADR 0005) |
-| PNJ, mobs, état de simulation régénérable | jamais | régénéré |
+| Item or currency transfer (trade, sale, consuming craft, mail, pickup) | **immediately** | one transaction, locks, audit |
+| Position, stats, non-transactional inventory snapshot | write-behind: every 30 to 120 s, plus on disconnect or zone change | async batch |
+| Modified chunk | marked dirty, written periodically and on unload | zstd blob (ADR 0005 format) |
+| NPCs, mobs, regenerable simulation state | never | regenerated |
 
-Les objets au sol sont des lignes SQL, **pas** des données dans un blob de chunk. Sinon, un crash entre la sauvegarde du chunk et celle du joueur duplique ou perd l'objet.
+Items on the ground are SQL rows, **not** data in a chunk blob. Otherwise, a crash between saving the chunk and saving the player duplicates or loses the item.
 
-## 2. Ajouter une migration
+## 2. Adding a migration
 
-1. `cd crates/game_persistence && sqlx migrate add -r <verbe_objet>`. Cela crée `migrations/<horodatage>_<nom>.up.sql` et `.down.sql`.
-2. **Ne modifie jamais une migration déjà commitée**, même pour une faute de frappe : écris-en une nouvelle. Le hook Claude `protect-files` le bloque. Les autres agents doivent respecter la même règle.
-3. Le `up` est idempotent quand c'est raisonnable (`IF NOT EXISTS`). Le `down` défait exactement le `up`.
-4. Changement destructif (suppression ou renommage de colonne) en deux temps : ajouter et migrer les données d'abord, supprimer dans une migration ultérieure, une fois le code déployé.
-5. Contraintes en base plutôt que seulement dans le code : `NOT NULL`, `CHECK (quantity > 0)`, clés étrangères, `UNIQUE (item_id)`.
-6. Applique en local (commande soumise à confirmation) : `sqlx migrate run`, puis `sqlx migrate revert` et de nouveau `run`, pour tester le `down`.
+1. `cd crates/game_persistence && sqlx migrate add -r <verb_object>`. This creates `migrations/<timestamp>_<name>.up.sql` and `.down.sql`.
+2. **Never modify an already committed migration**, even for a typo: write a new one. The Claude `protect-files` hook blocks it. Other agents must follow the same rule.
+3. The `up` is idempotent when reasonable (`IF NOT EXISTS`). The `down` exactly undoes the `up`.
+4. Destructive change (dropping or renaming a column) in two steps: add and migrate the data first, drop in a later migration, once the code is deployed.
+5. Constraints in the database rather than only in code: `NOT NULL`, `CHECK (quantity > 0)`, foreign keys, `UNIQUE (item_id)`.
+6. Apply locally (command subject to confirmation): `sqlx migrate run`, then `sqlx migrate revert` and `run` again, to test the `down`.
 
-## 3. Requêtes
+## 3. Queries
 
-- `sqlx::query!` / `query_as!` vérifient le SQL à la compilation contre une base. La CI compile en `SQLX_OFFLINE=true` : après chaque ajout ou modification de requête, lance
+- `sqlx::query!` / `query_as!` check the SQL at compile time against a database. CI compiles with `SQLX_OFFLINE=true`: after each query addition or change, run
   ```sh
-  cargo sqlx prepare --workspace     # met à jour .sqlx/ (à committer)
+  cargo sqlx prepare --workspace     # updates .sqlx/ (to be committed)
   ```
-  Sinon la CI échoue avec une erreur de requête introuvable dans le cache.
-- Toujours des paramètres liés (`$1`, `?`). Jamais de `format!` pour construire du SQL.
-- Pagination et `LIMIT` sur toute requête pilotée par une action joueur.
+  Otherwise CI fails with a query-not-found-in-cache error.
+- Always bound parameters (`$1`, `?`). Never `format!` to build SQL.
+- Pagination and `LIMIT` on every query driven by a player action.
 
-## 4. Opération d'objet transactionnelle (gabarit)
+## 4. Transactional item operation (template)
 
-Exemple : transférer `item_id` de `from` vers `to`. Syntaxe Postgres ; sous SQLite, `BEGIN IMMEDIATE` et pas de `FOR UPDATE`.
+Example: transfer `item_id` from `from` to `to`. Postgres syntax; under SQLite, `BEGIN IMMEDIATE` and no `FOR UPDATE`.
 
 ```rust
 pub async fn transfer_item(
@@ -47,63 +47,63 @@ pub async fn transfer_item(
 ) -> Result<TransferOutcome, PersistenceError> {
     let mut tx = pool.begin().await?;
 
-    // 1. Idempotence : si cette opération a déjà été appliquée, ne rien refaire.
+    // 1. Idempotency: if this operation was already applied, do nothing again.
     if sqlx::query_scalar!("SELECT 1 FROM applied_operations WHERE op_id = $1", op.0)
         .fetch_optional(&mut *tx).await?.is_some()
     {
         return Ok(TransferOutcome::AlreadyApplied);
     }
-    // 2. Verrou + vérification de propriété dans la MÊME transaction.
+    // 2. Lock + ownership check in the SAME transaction.
     let owner = sqlx::query_scalar!("SELECT owner_id FROM items WHERE item_id = $1 FOR UPDATE", item.0)
         .fetch_optional(&mut *tx).await?
         .ok_or(PersistenceError::UnknownItem)?;
     if owner != from.0 { return Err(PersistenceError::NotOwner); }
-    // 3. Écriture + audit + marque d'idempotence.
+    // 3. Write + audit + idempotency marker.
     sqlx::query!("UPDATE items SET owner_id = $1 WHERE item_id = $2", to.0, item.0).execute(&mut *tx).await?;
     sqlx::query!("INSERT INTO item_events (op_id, item_id, from_id, to_id, kind) VALUES ($1,$2,$3,$4,'transfer')",
                  op.0, item.0, from.0, to.0).execute(&mut *tx).await?;
     sqlx::query!("INSERT INTO applied_operations (op_id) VALUES ($1)", op.0).execute(&mut *tx).await?;
 
-    tx.commit().await?;            // un drop sans commit = rollback automatique
+    tx.commit().await?;            // a drop without commit = automatic rollback
     Ok(TransferOutcome::Done)
 }
 ```
 
-Règles :
-- **Une** transaction couvre la vérification **et** l'écriture. Une vérification faite hors transaction (ou dans l'état ECS) puis une écriture plus tard, c'est une condition de course, donc un dupe.
-- Verrouille toujours les lignes dans le même ordre (par exemple par `item_id` croissant) pour éviter les interblocages lors des échanges à plusieurs objets.
-- Monnaie : entier (`BIGINT`, unité minimale), `CHECK (balance >= 0)`.
-- L'état ECS du serveur n'est mis à jour **qu'après** le commit réussi (le résultat revient par channel).
+Rules:
+- **One** transaction covers the check **and** the write. A check done outside the transaction (or in the ECS state) followed later by a write is a race condition, hence a dupe.
+- Always lock rows in the same order (for example by ascending `item_id`) to avoid deadlocks during multi-item trades.
+- Currency: integer (`BIGINT`, smallest unit), `CHECK (balance >= 0)`.
+- The server's ECS state is updated **only after** the successful commit (the result comes back through a channel).
 
-## 5. Pont entre le tick et la base
+## 5. Bridge between the tick and the database
 
-- `game_server` envoie une commande (`PersistenceCommand::TransferItem { op, … , reply }`) dans un channel borné (flume) vers une tâche tokio. Il ne fait **jamais** `block_on` dans un système Bevy.
-- La réponse revient par un autre channel, drainé une fois par tick, qui applique l'effet à l'ECS ou notifie le client.
-- Channel plein : refuser l'action (« serveur occupé ») plutôt que bloquer ou accumuler sans limite.
-- Write-behind : un système collecte périodiquement les entités sales et envoie un lot. La tâche écrit en une transaction par lot.
+- `game_server` sends a command (`PersistenceCommand::TransferItem { op, … , reply }`) over a bounded channel (flume) to a tokio task. It **never** calls `block_on` in a Bevy system.
+- The response comes back through another channel, drained once per tick, which applies the effect to the ECS or notifies the client.
+- Full channel: refuse the action ("server busy") rather than block or accumulate without limit.
+- Write-behind: a system periodically collects dirty entities and sends a batch. The task writes in one transaction per batch.
 
-## 6. Tests (obligatoires)
+## 6. Tests (mandatory)
 
-- `#[sqlx::test]` fournit une base de test isolée par test, migrations appliquées (vérifie la configuration pour le moteur choisi).
-- Pour chaque opération d'objet :
-  - cas nominal ;
-  - pas propriétaire, objet inconnu, quantité invalide ;
-  - **rejeu** de la même `OperationId`, qui ne doit produire aucun double effet ;
-  - **concurrence** : deux transferts simultanés du même objet vers deux destinataires (`tokio::join!`), exactement un succès, et l'audit contient une seule ligne ;
-  - **atomicité** : une erreur injectée entre deux écritures ne laisse aucune modification partielle.
-- Migrations : `up`, puis `down`, puis `up` sur une base vide, en CI si possible.
+- `#[sqlx::test]` provides an isolated test database per test, with migrations applied (check the configuration for the chosen engine).
+- For each item operation:
+  - nominal case;
+  - not the owner, unknown item, invalid quantity;
+  - **replay** of the same `OperationId`, which must produce no double effect;
+  - **concurrency**: two simultaneous transfers of the same item to two recipients (`tokio::join!`), exactly one success, and the audit contains a single row;
+  - **atomicity**: an error injected between two writes leaves no partial change.
+- Migrations: `up`, then `down`, then `up` on an empty database, in CI if possible.
 
 ```sh
 cargo nextest run -p game_persistence
-cargo sqlx prepare --workspace --check     # le cache .sqlx est à jour
+cargo sqlx prepare --workspace --check     # the .sqlx cache is up to date
 ```
 
-## Pièges
+## Pitfalls
 
-- Corriger une migration commitée « parce que ce n'est qu'en dev » : les bases déjà migrées divergent.
-- Oublier `cargo sqlx prepare` : la CI casse en mode hors ligne.
-- Deux sauvegardes séparées (retrait chez A, puis ajout chez B) : un crash entre les deux crée un dupe ou une perte.
-- Vérifier la propriété dans l'ECS puis écrire en base sans re-vérifier : condition de course.
-- Monnaie en `f64` : erreurs d'arrondi exploitables.
-- Appeler la base depuis un système du tick : un tick figé pour tout le serveur.
-- Journaliser un hachage de mot de passe ou un jeton au niveau `info`.
+- Fixing a committed migration "because it is only in dev": already migrated databases diverge.
+- Forgetting `cargo sqlx prepare`: CI breaks in offline mode.
+- Two separate saves (removal from A, then addition to B): a crash between the two creates a dupe or a loss.
+- Checking ownership in the ECS then writing to the database without re-checking: race condition.
+- Currency as `f64`: exploitable rounding errors.
+- Calling the database from a tick system: a frozen tick for the whole server.
+- Logging a password hash or a token at `info` level.

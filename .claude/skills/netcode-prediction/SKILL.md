@@ -1,85 +1,85 @@
 ---
 name: netcode-prediction
-description: Explique et outille la prédiction client, la réconciliation, l'interpolation et la lag compensation du MMO avec lightyear 0.31. Couvre le choix des composants prédits ou interpolés, les inputs numérotés par tick, le rejeu des inputs non acquittés, le lissage visuel des corrections, le diagnostic des mispredictions (sources de non-déterminisme), le budget de bande passante et la priorité, et les tests sous latence et perte simulées. À utiliser pour ajouter un composant répliqué, prédit ou interpolé, régler le délai d'interpolation ou d'input, corriger un rubber-banding, une saccade ou une désynchronisation, ou travailler sur game_net et la réplication.
+description: Explains and provides tooling for the MMO's client prediction, reconciliation, interpolation and lag compensation with lightyear 0.31. Covers choosing predicted or interpolated components, tick-numbered inputs, replaying unacknowledged inputs, visual smoothing of corrections, diagnosing mispredictions (sources of non-determinism), the bandwidth budget and priority, and tests under simulated latency and loss. Use when adding a replicated, predicted or interpolated component, tuning the interpolation or input delay, fixing rubber-banding, stutter or desynchronization, or working on game_net and replication.
 ---
 
-# Prédiction, réconciliation, interpolation
+# Prediction, reconciliation, interpolation
 
-Décision : `docs/adr/0003-networking-stack.md` (lightyear 0.31, statut Proposé). Concepts : `docs/GLOSSARY.md`.
-**La doc docs.rs de lightyear 0.31 n'a pas été générée** (la dernière doc en ligne est la 0.30.1). Les noms d'API se vérifient avec `cargo doc -p lightyear --open` ou dans les exemples du dépôt lightyear au tag 0.31. Notes et méthode : `references/lightyear-notes.md`.
+Decision: `docs/adr/0003-networking-stack.md` (lightyear 0.31, status Proposed). Concepts: `docs/GLOSSARY.md`.
+**The docs.rs documentation for lightyear 0.31 was not generated** (the latest online docs are for 0.30.1). Check API names with `cargo doc -p lightyear --open` or in the lightyear repository examples at the 0.31 tag. Notes and method: `references/lightyear-notes.md`.
 
-## 1. Le modèle (à garder en tête)
+## 1. The model (keep it in mind)
 
-1. Le client échantillonne l'input à chaque tick, l'envoie (non fiable, avec les N derniers inputs pour couvrir les pertes) et l'applique **tout de suite** au joueur local avec le code de `game_sim` (prédiction).
-2. Le serveur applique l'input du tick N au tick N (jitter buffer de quelques ticks). Un input manquant est remplacé par le dernier connu.
-3. Le serveur réplique l'état autoritaire avec le dernier tick d'input traité.
-4. Le client reçoit l'état du tick N, revient à cet état (rollback), rejoue ses inputs N+1… jusqu'au présent et compare le résultat à sa prédiction. Si la prédiction était juste, rien ne change visiblement.
+1. The client samples the input every tick, sends it (unreliable, with the last N inputs to cover losses) and applies it **immediately** to the local player with the `game_sim` code (prediction).
+2. The server applies the input of tick N at tick N (jitter buffer of a few ticks). A missing input is replaced by the last known one.
+3. The server replicates the authoritative state with the last processed input tick.
+4. The client receives the state of tick N, goes back to that state (rollback), replays its inputs N+1… up to the present and compares the result with its prediction. If the prediction was right, nothing visibly changes.
 
-Spécificités lightyear 0.31 (vérifiées dans ses sources, ADR 0002 et 0003 amendés) :
-- **lightyear possède le tick** : `LocalTimeline` avance en `FixedFirst`, y compris pendant un rollback, et peut sauter lors d'une resynchronisation. `game_net` recopie sa valeur dans `game_sim::Tick` ; `SimPlugin` n'avance pas son propre tick quand lightyear le pilote. `tick_duration` est dérivé de `TICK_HZ` (30 Hz ; le défaut de lightyear est 60 Hz), donc tous ses réglages comptés en ticks durent deux fois plus longtemps.
-- **Inputs** : `MoveInput` passe par `InputPlugin::<MoveInput>` (`ActionState`), recopié dans `PlayerInput`. Enregistrer **toujours** `authorize_controlled_targets` (sinon un client peut piloter l'entité d'un autre).
-- **Mispredictions** : comparées par `PartialEq` par défaut, exact sur nos composants entiers (`SimPos`, `SimVel`, `MoveState`).
-- **Pré-jeu** : pas de phase intégrée ; notre état `Session` (hash de contenu, instantané du registre, `Ready`) précède la création du joueur (ADR 0012 amendé).
-5. Les autres entités sont **interpolées** entre deux états reçus, affichées un peu dans le passé (1 ou 2 intervalles d'envoi), sans prédiction.
+lightyear 0.31 specifics (checked in its sources, ADR 0002 and 0003 amended):
+- **lightyear owns the tick**: `LocalTimeline` advances in `FixedFirst`, including during a rollback, and can jump during a resynchronization. `game_net` copies its value into `game_sim::Tick`; `SimPlugin` does not advance its own tick when lightyear drives it. `tick_duration` is derived from `TICK_HZ` (30 Hz; lightyear's default is 60 Hz), so all its settings counted in ticks last twice as long.
+- **Inputs**: `MoveInput` goes through `InputPlugin::<MoveInput>` (`ActionState`), copied into `PlayerInput`. **Always** register `authorize_controlled_targets` (otherwise a client can control another client's entity).
+- **Mispredictions**: compared with `PartialEq` by default, exact on our integer components (`SimPos`, `SimVel`, `MoveState`).
+- **Pre-game**: no built-in phase; our `Session` state (content hash, registry snapshot, `Ready`) comes before the player is created (ADR 0012 amended).
+5. Other entities are **interpolated** between two received states, displayed slightly in the past (1 or 2 send intervals), without prediction.
 
-Le serveur applique en plus une lag compensation : pour valider un coup, il rembobine les cibles au moment que voyait le client, dans une fenêtre plafonnée.
+The server also applies lag compensation: to validate a hit, it rewinds the targets to the moment the client was seeing, within a capped window.
 
-## 2. Que prédire, qu'interpoler ?
+## 2. What to predict, what to interpolate?
 
-| Entité ou donnée | Mode | Pourquoi |
+| Entity or data | Mode | Why |
 |---|---|---|
-| Position, vitesse et état de mouvement du joueur local | **prédit** | réactivité de la commande |
-| Cooldowns locaux, animation de lancement de sort | prédit (visuel), confirmé par le serveur | réactivité |
-| Autres joueurs, PNJ, mobs | **interpolé** | fluidité, pas de rollback coûteux sur des centaines d'entités |
-| Dégâts, mort, loot, inventaire | **jamais prédit** : on attend le serveur | sinon on affiche des choses fausses (« ne tue pas un personnage côté client avant confirmation ») |
-| Édition de bloc par le joueur local | prédite avec annulation si le serveur refuse | réactivité de la construction |
+| Local player's position, velocity and movement state | **predicted** | control responsiveness |
+| Local cooldowns, spell cast animation | predicted (visual), confirmed by the server | responsiveness |
+| Other players, NPCs, mobs | **interpolated** | smoothness, no costly rollback on hundreds of entities |
+| Damage, death, loot, inventory | **never predicted**: wait for the server | otherwise we display wrong things ("do not kill a character on the client before confirmation") |
+| Block edit by the local player | predicted, with cancellation if the server refuses | building responsiveness |
 
-Dans un MMO, la plupart des entités sont seulement interpolées. Le rollback de tout le monde coûte cher et rapporte peu.
+In an MMO, most entities are only interpolated. Rolling back everyone costs a lot and gains little.
 
-## 3. Procédure : rendre un composant prédit ou interpolé
+## 3. Procedure: make a component predicted or interpolated
 
-1. Le composant est défini dans `game_sim` (partagé). Il implémente les traits demandés par la bibliothèque (serde, `PartialEq` pour la détection de mispredictions).
-2. Le système qui le modifie tourne en `FixedUpdate` dans `game_sim` et ne dépend que d'inputs et d'état répliqué (skill `add-gameplay-system`).
-3. Dans `game_net`, enregistre le composant pour la réplication, avec le mode prédit **ou** interpolé selon le tableau. Méthodes de lightyear à vérifier dans la doc locale.
-4. Pour l'interpolation, fournis une fonction d'interpolation (lerp pour une position, slerp pour une rotation). Pour une donnée discrète (état d'animation), pas d'interpolation : on bascule à l'instant voulu.
-5. Correction visuelle : l'état logique est corrigé immédiatement, mais **l'affichage** (le `Transform` du modèle) converge vers lui en quelques frames, sans téléportation pour les petites erreurs. Au-delà d'un seuil (téléportation légitime), on accroche directement.
-6. Quantification : le serveur et le client simulent sur des valeurs quantifiées identiques (ADR 0004), sinon chaque réception produit une micro-correction.
+1. The component is defined in `game_sim` (shared). It implements the traits required by the library (serde, `PartialEq` for misprediction detection).
+2. The system that modifies it runs in `FixedUpdate` in `game_sim` and depends only on inputs and replicated state (skill `add-gameplay-system`).
+3. In `game_net`, register the component for replication, with the predicted **or** interpolated mode according to the table. Check the lightyear methods in the local docs.
+4. For interpolation, provide an interpolation function (lerp for a position, slerp for a rotation). For discrete data (animation state), no interpolation: switch at the intended instant.
+5. Visual correction: the logical state is corrected immediately, but **the display** (the model's `Transform`) converges to it over a few frames, without teleporting for small errors. Above a threshold (legitimate teleport), snap directly.
+6. Quantization: the server and the client simulate on identical quantized values (ADR 0004), otherwise each reception produces a micro-correction.
 
-## 4. Diagnostiquer des mispredictions (rubber-banding)
+## 4. Diagnosing mispredictions (rubber-banding)
 
-Instrumente d'abord : compteur de corrections par seconde et amplitude moyenne de l'erreur, affichés dans un overlay de debug. Puis cherche dans cet ordre :
+Instrument first: corrections per second counter and average error magnitude, shown in a debug overlay. Then look in this order:
 
-1. **Non-déterminisme dans `game_sim`** : horloge, RNG, ordre d'itération, `HashMap`, dépendance au framerate (système en `Update`). Le test de déterminisme (même scénario rejoué deux fois) doit passer.
-2. **Logique serveur seule qui modifie un composant prédit** : par exemple un ralentissement appliqué seulement côté serveur. Il faut soit le répliquer et le simuler aussi côté client, soit ne pas prédire ce composant.
-3. **Entrées différentes** : le client prédit avec un état du monde voxel différent (chunk pas encore reçu, édition non appliquée) et la collision diverge.
-4. **Quantification** appliquée d'un seul côté.
-5. **Ticks décalés** : input appliqué au mauvais tick (vérifie la synchronisation de tick de la bibliothèque, le délai d'input).
-6. Collisions avec des entités interpolées : elles sont dans le passé côté client, ce qui donne une divergence inévitable. On l'atténue en ne bloquant pas le mouvement local sur les entités interpolées.
+1. **Non-determinism in `game_sim`**: clock, RNG, iteration order, `HashMap`, framerate dependency (system in `Update`). The determinism test (same scenario replayed twice) must pass.
+2. **Server-only logic that modifies a predicted component**: for example a slowdown applied only on the server. Either replicate it and also simulate it on the client, or do not predict that component.
+3. **Different inputs**: the client predicts with a different voxel world state (chunk not received yet, edit not applied) and the collision diverges.
+4. **Quantization** applied on one side only.
+5. **Offset ticks**: input applied at the wrong tick (check the library's tick synchronization, the input delay).
+6. Collisions with interpolated entities: they are in the past on the client, which gives an unavoidable divergence. Mitigate it by not blocking local movement on interpolated entities.
 
-Ne « répare » jamais en ignorant l'état serveur ou en augmentant indéfiniment la tolérance de correction.
+Never "fix" by ignoring the server state or by increasing the correction tolerance indefinitely.
 
-## 5. Bande passante
+## 5. Bandwidth
 
-- Le défaut de replicon (renvoyer toutes les mutations non acquittées à chaque tick) ne passe pas à l'échelle : configure la visibilité (AOI par grille de régions) et le plafond de bande passante par client (priority accumulator de lightyear).
-- Priorités indicatives : joueur local et groupe très haut, combattants proches élevé, entités au repos et lointaines bas. Chaque entité accumule de la priorité tant qu'elle n'est pas envoyée, ce qui évite la famine.
-- Fréquence d'envoi décroissante avec la distance (chaque tick, puis tous les 2 à 4 ticks).
-- Mesure les octets par client et par seconde avec un test de bots (skill `testing-strategy`).
+- The replicon default (resend all unacknowledged mutations every tick) does not scale: configure visibility (AOI by region grid) and the per-client bandwidth cap (lightyear's priority accumulator).
+- Indicative priorities: local player and group very high, nearby combatants high, idle and distant entities low. Each entity accumulates priority as long as it is not sent, which prevents starvation.
+- Send rate decreasing with distance (every tick, then every 2 to 4 ticks).
+- Measure bytes per client per second with a bot test (skill `testing-strategy`).
 
 ## 6. Tests
 
-- Intégration client + serveur dans le même processus, sur transport mémoire : un input client produit le même état des deux côtés après N ticks.
-- Sous conditions dégradées (100 et 200 ms de RTT, gigue de ±20 ms, 1 à 10 % de perte) : l'erreur de prédiction reste bornée et le nombre de corrections par seconde reste sous un seuil. Outils : `tc netem` (Linux), clumsy (Windows), ou le conditionneur de lightyear s'il existe en 0.31 (non vérifié). Voir la skill `testing-strategy`.
-- Test de déterminisme de `game_sim` (rejeu) : c'est la meilleure assurance contre les mispredictions.
+- Client + server integration in the same process, over an in-memory transport: a client input produces the same state on both sides after N ticks.
+- Under degraded conditions (100 and 200 ms RTT, ±20 ms jitter, 1 to 10 % loss): the prediction error stays bounded and the number of corrections per second stays under a threshold. Tools: `tc netem` (Linux), clumsy (Windows), or lightyear's conditioner if it exists in 0.31 (not verified). See the skill `testing-strategy`.
+- `game_sim` determinism test (replay): it is the best insurance against mispredictions.
 
 ```sh
 cargo nextest run -p game_sim determinism
 cargo nextest run -p game_server --test netcode_integration
 ```
 
-## Pièges
+## Pitfalls
 
-- Prédire des entités distantes : coûteux et faux la plupart du temps.
-- Mettre l'état de prédiction dans des `Local<T>` ou des variables statiques : le rollback ne les restaure pas.
-- Afficher directement l'état logique corrigé : saccades à chaque correction. Il faut lisser l'affichage.
-- Délai d'interpolation trop court : entités qui sautent à chaque paquet perdu. Trop long : tout semble en retard. Règle-le par mesure.
-- Copier une API d'une version antérieure de lightyear (elle a été refondue sur replicon et aeronet) : vérifie à la version exacte.
+- Predicting remote entities: costly and wrong most of the time.
+- Putting prediction state in `Local<T>` or static variables: rollback does not restore them.
+- Displaying the corrected logical state directly: stutter on every correction. The display must be smoothed.
+- Interpolation delay too short: entities jump on every lost packet. Too long: everything feels late. Tune it by measurement.
+- Copying an API from an earlier lightyear version (it was rebuilt on replicon and aeronet): check against the exact version.

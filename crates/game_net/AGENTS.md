@@ -1,26 +1,26 @@
-# game_net : règles locales
+# game_net: local rules
 
-Seul crate qui connaît la bibliothèque réseau (lightyear 0.31.0, ADR 0003). Changer de bibliothèque ne doit toucher que ce crate et le câblage des plugins client/serveur.
+The only crate that knows the network library (lightyear 0.31.0, ADR 0003). Switching libraries must touch only this crate and the client/server plugin wiring.
 
-- Ce crate enregistre les channels, les messages, les composants répliqués, prédits ou interpolés, et le type d'input. Il ne contient **aucune** logique de gameplay.
-- **Câblage** : client = `NetClientPlugin`, serveur = `NetServerPlugin` (chacun ajoute les plugins lightyear au pas `TICK_DURATION`, puis le protocole : l'ordre compte). Les deux ajoutent ensuite `SimPlugin.build().disable::<LocalTickPlugin>()` ; garder `LocalTickPlugin` fait paniquer au démarrage (deux horloges).
-- **Features lightyear** : `std, client, server, netcode, udp, input_native, replication, prediction` (+ `crossbeam` en dev-dependency). Pas de `compression_lz4`, pas d'`interpolation` tant qu'on lisse au rendu, rien qui rend : `cargo xtask deps-check` interdit `wgpu`/`bevy_render`/`winit` sous `game_net`. La dépendance de workspace est en `default-features = false`.
-- Channels (ADR 0003, amendement du 2026-12-07) :
-  - inputs : `InputPlugin::<MoveAction>` (channel interne de lightyear) ;
-  - `WorldChannel`, serveur → client, fiable ordonné, priorité `WORLD_CHANNEL_PRIORITY` (0,5) : `WorldToClient` (ADR 0014) ;
-  - pré-jeu et intentions client : enregistrés avec leurs premiers messages (N6, N7).
-- Envoi : `MessageSender<M>::send::<Channel>(msg)` sur l'entité du lien (serveur : le `ClientOf` du client). Réception : `MessageReceiver<M>::receive()` dans la frame (`Update` convient) ; lightyear vide les messages non lus en `Last`.
-- Un enum de messages par couple (channel, sens), enregistrés **dans un ordre fixe** dans `protocol.rs` (channels, messages, composants, inputs) : lightyear numérote dans l'ordre d'enregistrement. On ajoute à la fin.
-- Un nouveau channel ou un changement de fiabilité demande un ADR.
-- `protocol_id` netcode = `PROTOCOL_ID` (« VOXM » + `PROTOCOL_VERSION`) des deux côtés.
-- `DEFAULT_SERVER_PORT` et `DEV_PRIVATE_KEY` : valeurs de développement partagées par les deux binaires (clé netcode publique, jamais pour un serveur exposé, INV-20).
-- **Tick** : `LocalTimeline` est la source de vérité ; `tick.rs` la recopie dans `game_sim::Tick` en `FixedFirst`, après `TimelineSystems::IncrementLocal`. Les réglages de lightyear en ticks doublent en temps réel à 30 Hz (ADR 0002).
-- **Inputs** : `MoveAction` enveloppe `MoveInput` (`serde(transparent)`, mêmes octets) parce que lightyear exige `MapEntities` + `Reflect` (règle d'orphelin). Client : écrire `MoveActionState` de l'entité `With<LocalInputMarker>` dans le set `WriteMoveInput` (`FixedPreUpdate`) ; le marqueur est posé tout seul sur l'entité `Controlled` + `Predicted`. Des deux côtés, `ActionState` est recopié dans `PlayerInput` en `FixedPreUpdate`, donc avant `SimSet::Input` (et rechargé pendant un rollback).
-- **Sécurité** (ADR 0003, INV-02) : le protocole enregistre deux validateurs d'inputs (serveur seulement) : le nôtre, `validate_inputs` (au plus `MAX_INPUT_MESSAGES_PER_FRAME` = 16 messages par client et par frame serveur, excédent compté dans `RejectedInputs` sur le lien ; cibles `PreSpawned` retirées, car lightyear les laisse toutes passer), puis `authorize_controlled_targets`. Le serveur **doit** créer chaque joueur avec `replicated_player(lien, RemoteId du lien)` (`ControlledBy`), sinon même ses propres inputs sont jetés. Un `protocol_id` différent n'obtient aucune réponse de netcode : le client finit en `ConnectionRequestTimedOut`, sans raison (vérifié par test). Garder `compression_lz4` désactivé ; aucun serveur joignable hors machine/LAN avant la barrière X1 (allocation de fragments sans plafond en 0.31.0).
-- Types enregistrés : messages de `game_protocol`, composants de `game_sim`. Ici seulement des adaptateurs sans format propre (`MoveAction`) et des marqueurs de channel.
-- Répliquer un composant, c'est l'envoyer à tous les clients qui voient l'entité. Vérifie qu'il ne contient pas de donnée privée (inventaire d'un autre joueur, position cachée).
-- Tests : `tests/client_server.rs` (client + serveur en mémoire via `CrossbeamIo`, temps manuel, un `step()` = un tick). Pas de mode hôte (#1816).
-- **Goldens du format** : `tests/wire_format.rs` fige les octets postcard de `SimPos`, `SimVel`, `MoveState`, `MoveAction` (égal à `MoveInput`) et l'ordre d'enregistrement lightyear (channels, messages, composants, lus dans les registres, client = serveur ; les noms de type entrent dans le hash du `ProtocolCheck` de lightyear). Un snapshot modifié ou supprimé dans `tests/snapshots/` (ou ajouté avec un changement de `protocol.rs` ou des composants) = `PROTOCOL_VERSION` + 1 et entrée de changelog (`cargo xtask protocol-check`). Renommer ou déplacer un type enregistré change aussi le format.
-- La doc docs.rs de lightyear 0.31 n'a pas été générée : vérifie les API dans les sources du registre cargo (`~/.cargo/registry/src/*/lightyear*-0.31.0`).
+- This crate registers channels, messages, replicated, predicted or interpolated components, and the input type. It contains **no** gameplay logic.
+- **Wiring**: client = `NetClientPlugin`, server = `NetServerPlugin` (each adds the lightyear plugins at the `TICK_DURATION` step, then the protocol: order matters). Both then add `SimPlugin.build().disable::<LocalTickPlugin>()`; keeping `LocalTickPlugin` panics at startup (two clocks).
+- **lightyear features**: `std, client, server, netcode, udp, input_native, replication, prediction` (+ `crossbeam` as a dev-dependency). No `compression_lz4`, no `interpolation` as long as we smooth at render time, nothing that renders: `cargo xtask deps-check` forbids `wgpu`/`bevy_render`/`winit` under `game_net`. The workspace dependency uses `default-features = false`.
+- Channels (ADR 0003, amendment of 2026-12-07):
+  - inputs: `InputPlugin::<MoveAction>` (lightyear's internal channel);
+  - `WorldChannel`, server → client, reliable ordered, priority `WORLD_CHANNEL_PRIORITY` (0.5): `WorldToClient` (ADR 0014);
+  - pre-game and client intents: registered with their first messages (N6, N7).
+- Sending: `MessageSender<M>::send::<Channel>(msg)` on the link entity (server: the client's `ClientOf`). Receiving: `MessageReceiver<M>::receive()` within the frame (`Update` works); lightyear clears unread messages in `Last`.
+- One message enum per (channel, direction) pair, registered **in a fixed order** in `protocol.rs` (channels, messages, components, inputs): lightyear numbers them in registration order. Add at the end.
+- A new channel or a change in reliability requires an ADR.
+- netcode `protocol_id` = `PROTOCOL_ID` ("VOXM" + `PROTOCOL_VERSION`) on both sides.
+- `DEFAULT_SERVER_PORT` and `DEV_PRIVATE_KEY`: development values shared by both binaries (public netcode key, never for an exposed server, INV-20).
+- **Tick**: `LocalTimeline` is the source of truth; `tick.rs` copies it into `game_sim::Tick` in `FixedFirst`, after `TimelineSystems::IncrementLocal`. lightyear settings expressed in ticks double in real time at 30 Hz (ADR 0002).
+- **Inputs**: `MoveAction` wraps `MoveInput` (`serde(transparent)`, same bytes) because lightyear requires `MapEntities` + `Reflect` (orphan rule). Client: write the `MoveActionState` of the `With<LocalInputMarker>` entity in the `WriteMoveInput` set (`FixedPreUpdate`); the marker is placed automatically on the `Controlled` + `Predicted` entity. On both sides, `ActionState` is copied into `PlayerInput` in `FixedPreUpdate`, so before `SimSet::Input` (and reloaded during a rollback).
+- **Security** (ADR 0003, INV-02): the protocol registers two input validators (server only): ours, `validate_inputs` (at most `MAX_INPUT_MESSAGES_PER_FRAME` = 16 messages per client and per server frame, excess counted in `RejectedInputs` on the link; `PreSpawned` targets removed, because lightyear lets them all through), then `authorize_controlled_targets`. The server **must** create each player with `replicated_player(link, RemoteId of the link)` (`ControlledBy`), otherwise even its own inputs are discarded. A different `protocol_id` gets no response from netcode: the client ends up in `ConnectionRequestTimedOut`, with no reason (checked by a test). Keep `compression_lz4` disabled; no server reachable outside the machine/LAN before the X1 gate (unbounded fragment allocation in 0.31.0).
+- Registered types: messages from `game_protocol`, components from `game_sim`. Here, only adapters without their own format (`MoveAction`) and channel markers.
+- Replicating a component means sending it to every client that sees the entity. Check that it contains no private data (another player's inventory, hidden position).
+- Tests: `tests/client_server.rs` (in-memory client + server via `CrossbeamIo`, manual time, one `step()` = one tick). No host mode (#1816).
+- **Format goldens**: `tests/wire_format.rs` freezes the postcard bytes of `SimPos`, `SimVel`, `MoveState`, `MoveAction` (equal to `MoveInput`) and the lightyear registration order (channels, messages, components, read from the registries, client = server; type names go into the hash of lightyear's `ProtocolCheck`). A snapshot modified or deleted in `tests/snapshots/` (or added along with a change to `protocol.rs` or to components) = `PROTOCOL_VERSION` + 1 and a changelog entry (`cargo xtask protocol-check`). Renaming or moving a registered type also changes the format.
+- The docs.rs documentation for lightyear 0.31 was not generated: check APIs in the cargo registry sources (`~/.cargo/registry/src/*/lightyear*-0.31.0`).
 
-Procédures : skills `add-network-message` et `netcode-prediction`.
+Procedures: skills `add-network-message` and `netcode-prediction`.

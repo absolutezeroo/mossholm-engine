@@ -1,35 +1,35 @@
-# Notes sur lightyear 0.31 (veille du 2026-12-07)
+# Notes on lightyear 0.31 (survey of 2026-12-07)
 
-## Ce qui est établi (crates.io et docs.rs)
+## What is established (crates.io and docs.rs)
 
-- lightyear 0.31.0, publié le 2026-10-21. Il dépend de `bevy_app`/`bevy_ecs` ^0.20 et cible « Bevy 0.20 (Rust 1.97.1 or newer) ».
-- La réplication repose sur **bevy_replicon** (réplication, gestion de l'intérêt, pré-spawn), et les entrées-sorties sur **aeronet** (WebSocket, WebTransport, Steam), plus UDP brut. Le crate `lightyear_aeronet` est publié avec la 0.31.
-- Fonctionnalités annoncées :
-  - prédiction client avec rollback ;
-  - interpolation par snapshots ;
-  - inputs mis en tampon à chaque tick (le tick serveur N traite l'input du tick N), protection contre la perte d'inputs, intégrations leafwing-input-manager et bevy-enhanced-input ;
-  - délai d'input configurable ;
-  - lag compensation (entités prédites contre entités interpolées) ;
-  - plafond de bande passante avec envoi par accumulation de priorité ;
-  - fragmentation au-delà d'environ 1200 octets ;
-  - postcard par défaut ;
-  - topologies client-serveur, P2P et hôte-client ; wasm via WebTransport.
-- **La build docs.rs de la 0.31.0 a échoué** : docs.rs affiche la 0.30.1.
+- lightyear 0.31.0, published on 2026-10-21. It depends on `bevy_app`/`bevy_ecs` ^0.20 and targets "Bevy 0.20 (Rust 1.97.1 or newer)".
+- Replication relies on **bevy_replicon** (replication, interest management, pre-spawn), and I/O on **aeronet** (WebSocket, WebTransport, Steam), plus raw UDP. The `lightyear_aeronet` crate is published with 0.31.
+- Announced features:
+  - client prediction with rollback;
+  - snapshot interpolation;
+  - inputs buffered every tick (server tick N processes the input of tick N), protection against input loss, leafwing-input-manager and bevy-enhanced-input integrations;
+  - configurable input delay;
+  - lag compensation (predicted entities against interpolated entities);
+  - bandwidth cap with priority-accumulation sending;
+  - fragmentation above about 1200 bytes;
+  - postcard by default;
+  - client-server, P2P and host-client topologies; wasm via WebTransport.
+- **The docs.rs build of 0.31.0 failed**: docs.rs shows 0.30.1.
 
-## Ce qui n'est pas vérifié
+## What is not verified
 
-- Le chiffrement et l'authentification de la couche netcode de lightyear.
-- La présence d'un conditionneur réseau intégré (latence/perte) en 0.31. Les versions antérieures en avaient un.
-- La forme actuelle de l'API des « rooms » ou de la visibilité, depuis le passage à replicon.
-- Les noms exacts des méthodes d'enregistrement (composants, messages, channels, inputs).
+- Encryption and authentication of lightyear's netcode layer.
+- Whether a built-in network conditioner (latency/loss) exists in 0.31. Earlier versions had one.
+- The current shape of the "rooms" or visibility API, since the move to replicon.
+- The exact names of the registration methods (components, messages, channels, inputs).
 
-## Méthode pour obtenir l'API exacte
+## Method to get the exact API
 
-1. Avec la dépendance activée dans `game_net` : `cargo doc -p lightyear --no-deps --open`. C'est la doc de la version **exacte** résolue dans `Cargo.lock`.
-2. Exemples du dépôt lightyear au tag correspondant à la version (`git checkout <tag>` dans un clone à part) : chercher l'exemple client-serveur le plus simple et l'exemple qui utilise la prédiction.
-3. Le code source local : `~/.cargo/registry/src/*/lightyear-0.31.*/`.
-4. Ne jamais compléter de mémoire une signature venant d'une ancienne version : lightyear a été restructuré au-dessus de replicon et d'aeronet.
+1. With the dependency enabled in `game_net`: `cargo doc -p lightyear --no-deps --open`. These are the docs for the **exact** version resolved in `Cargo.lock`.
+2. Examples from the lightyear repository at the tag matching the version (`git checkout <tag>` in a separate clone): look for the simplest client-server example and the example that uses prediction.
+3. The local source code: `~/.cargo/registry/src/*/lightyear-0.31.*/`.
+4. Never fill in from memory a signature coming from an old version: lightyear was restructured on top of replicon and aeronet.
 
-## Alternative (option B de l'ADR 0003)
+## Alternative (option B of ADR 0003)
 
-bevy_replicon 0.45 avec `bevy_replicon_renet` 0.21 (UDP + netcode) ou `aeronet_replicon` 0.22. La réplication va du serveur vers les clients seulement, et les clients envoient des messages. Visibilité par client (`AppVisibilityExt`). Priorités (`ReplicatePriority`, `PriorityMap`). Tick serveur en `FixedPostUpdate`, à 64 Hz par défaut (à ramener à 30 Hz via `Time<Fixed>`). **Pas** de prédiction ni d'interpolation intégrées (`bevy_replicon_snap` est abandonné depuis décembre 2024) : il faudrait les écrire dans `game_net`.
+bevy_replicon 0.45 with `bevy_replicon_renet` 0.21 (UDP + netcode) or `aeronet_replicon` 0.22. Replication goes from the server to the clients only, and clients send messages. Per-client visibility (`AppVisibilityExt`). Priorities (`ReplicatePriority`, `PriorityMap`). Server tick in `FixedPostUpdate`, at 64 Hz by default (to bring down to 30 Hz via `Time<Fixed>`). **No** built-in prediction or interpolation (`bevy_replicon_snap` has been abandoned since December 2024): they would have to be written in `game_net`.

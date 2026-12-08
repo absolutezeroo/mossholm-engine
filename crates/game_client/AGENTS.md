@@ -1,22 +1,22 @@
-# game_client : règles locales
+# game_client: local rules
 
-Le client affiche et prédit. Il ne décide de rien : tout ce qu'il calcule peut être écrasé par le serveur.
+The client displays and predicts. It decides nothing: everything it computes can be overwritten by the server.
 
-- Le client prédit seulement le joueur local, avec le code de `game_sim`. Les autres entités sont interpolées. Ne jamais « réparer » une divergence côté client en modifiant l'état serveur reçu : il faut trouver la source de non-déterminisme (skill `netcode-prediction`).
-- Les mises à jour de chunks sont bornées par frame (`src/terrain/meshing.rs`) :
-  - le meshing passe par `AsyncComputeTaskPool`, au plus « cœurs − 1 » tâches en vol, le plus proche du joueur d'abord, et `UPLOAD_BUDGET` maillages téléversés par frame ;
-  - un résultat périmé est jeté : une nouvelle tâche ou un remaillage synchrone du même chunk annule l'ancienne tâche (lâcher une `Task` l'annule) et efface son résultat non téléversé ;
-  - un chunk n'est maillé qu'une fois ses 26 voisins chargés (ou hors du monde) : la couronne extérieure de la zone chargée ne l'est jamais. Le code qui insère un chunk appelle `MeshQueue::chunk_loaded`.
-  - Les éditions restent synchrones (`ChunkMeshes::remesh_now`), pour que le chunk et ses voisins changent dans la même frame.
-- Rendu : un **seul** matériau toon partagé par tous les chunks (sinon il n'y a plus de batching). Les contours du terrain sont faits en post-process et ceux des personnages avec `bevy_mod_outline`. Détails : skill `toon-rendering`.
-- Pas de dépendance à `game_persistence` ni à `sqlx`. Pas de secret dans le binaire.
-- Lancer en dev avec `cargo run -p game_server` puis `cargo run -p game_client --features dev` (dynamic linking Bevy, jamais en release). Variables : `VOXEL_SERVER_ADDR` (`ip:port`, défaut `127.0.0.1:5000`), `VOXEL_CLIENT_ID` (`u64`, défaut aléatoire).
-- **Réseau** (`src/net/`) : le monde vient du serveur, le client n'en génère aucun.
-  - La feature `dev` est la seule à pouvoir se connecter (`Authentication::Manual` avec `game_net::DEV_PRIVATE_KEY`) ; sans elle, le client refuse de démarrer tant que les connect tokens n'existent pas. Ne jamais faire entrer la clé de dev dans une build sans `dev`.
-  - Le transport est un paramètre de `net::connection::spawn_client` : chunks, joueurs et input n'en dépendent pas (serveur intégré en mémoire prévu).
-  - Chaque `ChunkData` est vérifié (`is_in_world`, `ChunkStorage::decode` borné, ids connus du registre) ; invalide = log + abandon, jamais de panique.
-  - Le joueur local est l'entité `Predicted` (observer `Add<Predicted>`), les autres joueurs sont affichés à leur `SimPos` répliqué. L'input s'écrit dans `MoveActionState` (set `WriteMoveInput`, hors rollback), jamais directement dans `PlayerInput`.
-- Tout changement visuel est accompagné, dans la PR, d'une capture avant/après.
-- Les API Bevy changent à chaque version mineure. Vérifie les noms dans la doc de Bevy 0.20 ou les exemples du dépôt à la bonne version, pas de mémoire.
-- **Contenu** : aucun bloc, couleur ou propriété codé en dur. Le client charge le pack `core` (`src/content.rs`, dossier `content/`, surchargeable par `VOXEL_CONTENT_DIR`) en attendant de recevoir l'instantané du registre du serveur (ADR 0012). Les couleurs viennent de `BlockRegistry::color`, la barre de blocs liste les blocs `PLACEABLE` dans l'ordre du registre (touches 1 à 9).
-- **Debug** : F3 affiche/masque l'overlay de debug (`src/debug/overlay.rs`) ; masqué, il ne coûte rien.
+- The client predicts only the local player, using the `game_sim` code. Other entities are interpolated. Never "fix" a divergence on the client by modifying the received server state: find the source of non-determinism (skill `netcode-prediction`).
+- Chunk updates are bounded per frame (`src/terrain/meshing.rs`):
+  - meshing goes through `AsyncComputeTaskPool`, with at most "cores − 1" tasks in flight, nearest to the player first, and `UPLOAD_BUDGET` meshes uploaded per frame;
+  - a stale result is discarded: a new task or a synchronous remesh of the same chunk cancels the old task (dropping a `Task` cancels it) and clears its non-uploaded result;
+  - a chunk is meshed only once its 26 neighbors are loaded (or outside the world): the outer ring of the loaded area never is. The code that inserts a chunk calls `MeshQueue::chunk_loaded`.
+  - Edits stay synchronous (`ChunkMeshes::remesh_now`), so that the chunk and its neighbors change in the same frame.
+- Rendering: a **single** toon material shared by all chunks (otherwise there is no more batching). Terrain outlines are done in post-process and character outlines with `bevy_mod_outline`. Details: skill `toon-rendering`.
+- No dependency on `game_persistence` or `sqlx`. No secret in the binary.
+- Run in dev with `cargo run -p game_server` then `cargo run -p game_client --features dev` (Bevy dynamic linking, never in release). Variables: `VOXEL_SERVER_ADDR` (`ip:port`, default `127.0.0.1:5000`), `VOXEL_CLIENT_ID` (`u64`, random by default).
+- **Network** (`src/net/`): the world comes from the server, the client generates none of it.
+  - The `dev` feature is the only one able to connect (`Authentication::Manual` with `game_net::DEV_PRIVATE_KEY`); without it, the client refuses to start as long as connect tokens do not exist. Never let the dev key into a build without `dev`.
+  - The transport is a parameter of `net::connection::spawn_client`: chunks, players and input do not depend on it (in-memory integrated server planned).
+  - Each `ChunkData` is checked (`is_in_world`, bounded `ChunkStorage::decode`, ids known to the registry); invalid = log + drop, never a panic.
+  - The local player is the `Predicted` entity (observer `Add<Predicted>`), other players are displayed at their replicated `SimPos`. Input is written into `MoveActionState` (set `WriteMoveInput`, outside rollback), never directly into `PlayerInput`.
+- Every visual change comes with a before/after screenshot in the PR.
+- Bevy APIs change with every minor version. Check names in the Bevy 0.20 docs or in the repository examples at the right version, not from memory.
+- **Content**: no hard-coded block, color or property. The client loads the `core` pack (`src/content.rs`, `content/` folder, overridable with `VOXEL_CONTENT_DIR`) until it receives the registry snapshot from the server (ADR 0012). Colors come from `BlockRegistry::color`, the block bar lists `PLACEABLE` blocks in registry order (keys 1 to 9).
+- **Debug**: F3 shows/hides the debug overlay (`src/debug/overlay.rs`); hidden, it costs nothing.

@@ -1,3 +1,3 @@
 @AGENTS.md
 
-<!-- Claude Code ignore un AGENTS.md imbriqué quand un CLAUDE.md existe plus haut : cet import le charge à la demande. -->
+<!-- Claude Code ignores a nested AGENTS.md when a CLAUDE.md exists higher up: this import loads it on demand. -->
