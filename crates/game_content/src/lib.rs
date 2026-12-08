@@ -151,11 +151,14 @@ fn parse_hex_color(s: &str) -> Option<[u8; 3]> {
     Some([byte(0)?, byte(2)?, byte(4)?])
 }
 
-/// 1-based line of the first occurrence of `needle` in `src`: points a validation error (an
-/// unknown name, found after parsing) at its line, as serde does for syntax errors.
+/// 1-based line of the first occurrence of `needle` in `src`, comment lines skipped: points a
+/// validation error (an unknown name, found after parsing) at its line, as serde does for
+/// syntax errors.
+// ponytail: text search, not a span (`ron` 0.12 keeps no positions for values): a needle
+// repeated earlier on a code line points there; switch to spans if `ron` offers them.
 fn line_of(src: &str, needle: &str) -> Option<usize> {
     src.lines()
-        .position(|line| line.contains(needle))
+        .position(|line| !line.trim_start().starts_with("//") && line.contains(needle))
         .map(|i| i + 1)
 }
 

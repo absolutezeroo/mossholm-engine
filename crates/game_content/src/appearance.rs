@@ -305,7 +305,7 @@ fn check_entry(
     }
     if let Some(tint) = &entry.tint {
         if tint.faces.is_empty() {
-            errors.push(ContentError::EmptyTable(at("faces", "tint.faces")));
+            errors.push(ContentError::EmptyTable(at("tint:", "tint.faces")));
         }
         if parse_hex_color(&tint.color).is_none() {
             errors.push(ContentError::InvalidColor {
@@ -494,7 +494,8 @@ mod tests {
                 "a.ron",
                 "(\n    textures: top_bottom_side(\n        top: \"stone\",\n        bottom: \"dirt\",\n        side: \"cobble\",\n    ),\n)",
             ),
-            ("b.ron", r#"(textures: all("granite"))"#),
+            // The comment line naming it is skipped.
+            ("b.ron", "// \"granite\" soon\n(textures: all(\"granite\"))"),
         ]);
         assert_eq!(
             found,
@@ -505,7 +506,7 @@ mod tests {
                     name: "cobble".into(),
                 },
                 ContentError::UnknownName {
-                    at: "content/core/assets/blocks/b.ron:1: textures".into(),
+                    at: "content/core/assets/blocks/b.ron:2: textures".into(),
                     kind: "texture",
                     name: "granite".into(),
                 },
