@@ -315,8 +315,9 @@ fn forward_input_moves_the_player_on_the_server() {
     assert_eq!(pos.0.x, spawn.x);
 }
 
-/// INV-18: the client never names a chunk. The protocol has no client -> server message
-/// besides inputs; a new registration must be reviewed (ChunkAck: bounded, rate limited).
+/// INV-18: the client never names a chunk. The client -> server messages are the inputs and
+/// `ClientIntent` (edit requests: a targeted block, never a chunk to send); a new
+/// registration must be reviewed (ChunkAck: bounded, rate limited).
 #[test]
 fn no_message_lets_a_client_ask_for_a_chunk() {
     let net = Net::new();
@@ -338,6 +339,8 @@ fn no_message_lets_a_client_ask_for_a_chunk() {
             // Client -> server: movement inputs, validated by `validate_inputs` and
             // `authorize_controlled_targets`.
             "lightyear_inputs::input_message::InputMessage<lightyear_inputs_native::input_message::NativeStateSequence<game_net::input::MoveAction>>",
+            // Client -> server: edit intents, validated by `game_server::edit`.
+            "game_protocol::edit::ClientIntent",
         ],
         "{names:#?}"
     );

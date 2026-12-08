@@ -1,0 +1,355 @@
+//! Block edit requests (ADR 0014, INV-01/02): each `ClientIntent::EditRequest` is checked
+//! against the server's own state, applied through the shared rules (`game_sim::try_edit`),
+//! broadcast as `BlockChanged`, and answered with an `EditAck` on the `World` channel.
+//!
+//! Checks, in order (first failure wins, each a typed [`EditRejection`]):
+//! 1. rate: a token bucket per connection ([`EDIT_BURST`], one token per [`EDIT_REFILL_TICKS`]);
+//! 2. the connection has a player (the editor is the link's player, never a message field);
+//! 3. the targeted block and the changed cell are inside the world;
+//! 4. their chunks are loaded on the server (an edit never loads or generates anything);
+//! 5. reach: the closest point of the targeted block is within [`EDIT_REACH`] +
+//!    [`REACH_SLACK`] of the eye of the **server's** player position;
+//! 6. `try_edit` with every player's box and the per-connection cooldown, in server ticks.
+//!
+//! Line of sight is not checked: the client does not send a look direction, and the shared
+//! rules need a solid support anyway.
+// ponytail: no line-of-sight check (building through a 1-block wall within reach is
+// possible); add a DDA from the server eye to the targeted block if it is abused.
+
+use bevy::prelude::*;
+use game_net::WorldChannel;
+use game_protocol::{ClientIntent, Edit, EditResult, WorldToClient};
+use game_sim::{
+    Applied, Blocks, EDIT_COOLDOWN_TICKS, EDIT_REACH, EYE_HEIGHT, EditCooldown, EditError, SimPos,
+    Tick, VoxelWorld, player_aabb, try_edit,
+};
+use game_voxel::{
+    Aabb, BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkRevision, SUB_BLOCK_UNITS, SubBlockPos,
+};
+use lightyear::prelude::server::ClientOf;
+use lightyear::prelude::{Connected, ControlledBy, MessageReceiver, MessageSender};
+
+use crate::world::{ChunkMessages, chunk_payload};
+
+/// Edit requests one connection may send in a burst. An honest client sends at most one per
+/// [`EDIT_COOLDOWN_TICKS`] (its own cooldown), so a full bucket only absorbs network jitter.
+pub const EDIT_BURST: u32 = 10;
+
+/// Ticks per token added back to the bucket: the edit cooldown, so a client that respects it
+/// never runs dry.
+pub const EDIT_REFILL_TICKS: u32 = EDIT_COOLDOWN_TICKS;
+
+/// Edit requests read per connection and per server frame; the rest are dropped unanswered
+/// and counted (bounded work and bounded acks per frame, whatever a client floods). The
+/// client resolves a dropped request with the ack of a later one.
+pub const MAX_EDIT_REQUESTS_PER_FRAME: usize = 8;
+
+/// Reach tolerance on top of [`EDIT_REACH`], in 1/4096 block: one block, for latency and
+/// for the client measuring from its predicted position (Minecraft's 1-block precedent).
+pub const REACH_SLACK: i32 = SUB_BLOCK_UNITS;
+
+/// Why the server refused an edit. The world and the limiter's cooldown are unchanged.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]
+pub enum EditRejection {
+    #[error("edit rate limit exceeded")]
+    RateLimited,
+    #[error("the connection has no player")]
+    NoPlayer,
+    #[error("block {0:?} is outside the world")]
+    OutOfWorld(BlockPos),
+    #[error("chunk of block {0:?} is not loaded on the server")]
+    NotLoaded(BlockPos),
+    #[error("block {0:?} is out of reach")]
+    OutOfReach(BlockPos),
+    #[error(transparent)]
+    Rule(#[from] EditError),
+}
+
+/// Server, on each connected client's link entity: its edit rate limit, cooldown and
+/// counters. Inserted when the client connects.
+#[derive(Component, Clone, Debug)]
+pub struct EditLimiter {
+    tokens: u32,
+    refilled_at: Tick,
+    cooldown: EditCooldown,
+    /// Edits applied.
+    pub accepted: u32,
+    /// Edits refused (and answered with `EditResult::Rejected`).
+    pub rejected: u32,
+    /// Requests over [`MAX_EDIT_REQUESTS_PER_FRAME`], dropped unanswered.
+    pub dropped: u32,
+}
+
+impl EditLimiter {
+    /// A full bucket at `now`.
+    pub fn new(now: Tick) -> Self {
+        Self {
+            tokens: EDIT_BURST,
+            refilled_at: now,
+            cooldown: EditCooldown::default(),
+            accepted: 0,
+            rejected: 0,
+            dropped: 0,
+        }
+    }
+
+    /// Refills for the ticks elapsed since the last refill, then takes a token if any.
+    /// `wrapping_sub`: correct across the tick wrap-around.
+    fn take_token(&mut self, now: Tick) -> bool {
+        let refills = now.0.wrapping_sub(self.refilled_at.0) / EDIT_REFILL_TICKS;
+        if refills > 0 {
+            self.tokens = self.tokens.saturating_add(refills).min(EDIT_BURST);
+            self.refilled_at = Tick(
+                self.refilled_at
+                    .0
+                    .wrapping_add(refills.wrapping_mul(EDIT_REFILL_TICKS)),
+            );
+        }
+        let Some(left) = self.tokens.checked_sub(1) else {
+            return false;
+        };
+        self.tokens = left;
+        true
+    }
+}
+
+/// Whether the closest point of `block` is within `reach` (1/4096 block) of `eye`. Integer
+/// math: exact for in-world values; saturating, so any input gives an answer, never an
+/// overflow (a saturated distance is out of reach).
+pub fn within_reach(eye: [i64; 3], block: BlockPos, reach: i32) -> bool {
+    let unit = i64::from(SUB_BLOCK_UNITS);
+    let axis = |eye: i64, block: i32| {
+        let min = i64::from(block) * unit;
+        let d = eye.saturating_sub(eye.clamp(min, min + unit));
+        d.saturating_mul(d)
+    };
+    let distance_squared = axis(eye[0], block.x)
+        .saturating_add(axis(eye[1], block.y))
+        .saturating_add(axis(eye[2], block.z));
+    distance_squared <= i64::from(reach) * i64::from(reach)
+}
+
+/// The eye of a player whose feet are at `feet`.
+fn eye(feet: SubBlockPos) -> [i64; 3] {
+    [
+        i64::from(feet.x),
+        i64::from(feet.y) + i64::from(EYE_HEIGHT),
+        i64::from(feet.z),
+    ]
+}
+
+/// Checks `edit` from the player at `editor` (feet, `None` if the connection has none) and
+/// applies it to `world`. Pure: the whole rule set of the handler, testable without a network.
+pub fn check_and_apply(
+    world: &mut VoxelWorld,
+    registry: &BlockRegistry,
+    edit: Edit,
+    editor: Option<SubBlockPos>,
+    players: &[Aabb],
+    limiter: &mut EditLimiter,
+    now: Tick,
+) -> Result<Applied, EditRejection> {
+    if !limiter.take_token(now) {
+        return Err(EditRejection::RateLimited);
+    }
+    let editor = editor.ok_or(EditRejection::NoPlayer)?;
+    let (targeted, cell) = (edit.targeted(), edit.cell());
+    for pos in [targeted, cell] {
+        if !pos.is_in_world() {
+            return Err(EditRejection::OutOfWorld(pos));
+        }
+        if world.block(pos).is_none() {
+            return Err(EditRejection::NotLoaded(pos));
+        }
+    }
+    if !within_reach(eye(editor), targeted, EDIT_REACH + REACH_SLACK) {
+        return Err(EditRejection::OutOfReach(targeted));
+    }
+    Ok(try_edit(
+        world,
+        registry,
+        edit,
+        players,
+        &mut limiter.cooldown,
+        now,
+    )?)
+}
+
+/// Bumps the revision of chunk `pos` in its cached `ChunkData` and re-encodes it from
+/// `world`, so a client that connects later gets the edited chunk. Returns the new revision,
+/// or `None` if the chunk has no cached message (never: `ServerWorld::generate` caches every
+/// chunk it loads).
+// ponytail: linear scan of the cache (a few thousand entries at most, about 10 µs) and a
+// re-encode per edit (no compression, a copy of the bit-packed data); key the cache by
+// `ChunkPos` and encode lazily with the S3 pipeline.
+fn bump_cached_chunk(
+    messages: &mut ChunkMessages,
+    world: &VoxelWorld,
+    pos: ChunkPos,
+) -> Option<ChunkRevision> {
+    let chunk = world.chunk(pos)?;
+    let (revision, payload) = messages.0.iter_mut().find_map(|message| match message {
+        WorldToClient::ChunkData {
+            pos: cached,
+            revision,
+            payload,
+        } if *cached == pos => Some((revision, payload)),
+        _ => None,
+    })?;
+    // An encoded chunk is at most `MAX_CHUNK_PAYLOAD_LEN` bytes by construction.
+    *payload = chunk_payload(chunk).ok()?;
+    revision.0 = revision.0.wrapping_add(1);
+    Some(*revision)
+}
+
+pub(crate) fn plugin(app: &mut App) {
+    app.add_systems(Update, handle_edit_requests);
+}
+
+/// Reads every connected client's edit requests, applies the valid ones, broadcasts their
+/// `BlockChanged` to every connected client (today all of them hold every chunk), then sends
+/// each editor its acks. On the ordered `World` channel, an editor thus sees the change of
+/// its edit before the edit's ack.
+fn handle_edit_requests(
+    mut links: Query<
+        '_,
+        '_,
+        (Entity, &mut MessageReceiver<ClientIntent>, &mut EditLimiter),
+        With<ClientOf>,
+    >,
+    mut senders: Query<
+        '_,
+        '_,
+        &mut MessageSender<WorldToClient>,
+        (With<ClientOf>, With<Connected>),
+    >,
+    players: Query<'_, '_, (&SimPos, Option<&ControlledBy>)>,
+    mut world: ResMut<'_, VoxelWorld>,
+    mut messages: ResMut<'_, ChunkMessages>,
+    blocks: Res<'_, Blocks>,
+    tick: Res<'_, Tick>,
+) {
+    let bodies: Vec<Aabb> = players.iter().map(|(pos, _)| player_aabb(pos.0)).collect();
+    let mut frame = FrameEdits::default();
+    for (link, mut receiver, mut limiter) in &mut links {
+        if !receiver.has_messages() {
+            continue;
+        }
+        let editor = players
+            .iter()
+            .find(|(_, owner)| owner.is_some_and(|o| o.owner == link))
+            .map(|(pos, _)| pos.0);
+        for (i, message) in receiver.receive().enumerate() {
+            if i >= MAX_EDIT_REQUESTS_PER_FRAME {
+                limiter.dropped = limiter.dropped.saturating_add(1);
+                continue;
+            }
+            match message {
+                ClientIntent::EditRequest { seq, edit } => frame.request(
+                    &mut world,
+                    &blocks,
+                    &mut messages,
+                    &bodies,
+                    *tick,
+                    (link, editor, &mut limiter),
+                    seq,
+                    edit,
+                ),
+            }
+        }
+    }
+    // ponytail: no disconnection past a rejection threshold yet: lightyear 0.31.0 does not
+    // reliably disconnect a single client (#1812, barrier X1). The counters are there for it.
+    if !frame.changes.is_empty() {
+        for mut sender in &mut senders {
+            for change in &frame.changes {
+                sender.send::<WorldChannel>(change.clone());
+            }
+        }
+    }
+    for (link, ack) in frame.acks(&world) {
+        if let Ok(mut sender) = senders.get_mut(link) {
+            sender.send::<WorldChannel>(ack);
+        }
+    }
+}
+
+/// The outcome of one frame of edit requests: the changes to broadcast, then the acks.
+#[derive(Default)]
+struct FrameEdits {
+    changes: Vec<WorldToClient>,
+    /// `(link, seq, None)` if accepted, `(link, seq, Some(cell))` if rejected.
+    acks: Vec<(Entity, u32, Option<BlockPos>)>,
+}
+
+impl FrameEdits {
+    /// Checks and applies request `seq` of the connection `(link, editor feet, limiter)`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the handler's whole context, passed explicitly to stay testable"
+    )]
+    fn request(
+        &mut self,
+        world: &mut VoxelWorld,
+        registry: &BlockRegistry,
+        messages: &mut ChunkMessages,
+        players: &[Aabb],
+        now: Tick,
+        (link, editor, limiter): (Entity, Option<SubBlockPos>, &mut EditLimiter),
+        seq: u32,
+        edit: Edit,
+    ) {
+        let rejected = match check_and_apply(world, registry, edit, editor, players, limiter, now) {
+            Ok(applied) => {
+                limiter.accepted = limiter.accepted.saturating_add(1);
+                self.changes.extend(block_changed(messages, world, applied));
+                None
+            }
+            Err(rejection) => {
+                limiter.rejected = limiter.rejected.saturating_add(1);
+                debug!(?link, seq, ?edit, %rejection, "edit rejected");
+                Some(edit.cell())
+            }
+        };
+        self.acks.push((link, seq, rejected));
+    }
+
+    /// The acks, sent after every change of the frame. A refusal's `actual` is read from
+    /// `world` after the whole frame: an edit accepted later in the frame on the same cell
+    /// reaches the client before this ack, so the ack must carry that edit's block.
+    fn acks<'a>(
+        &'a self,
+        world: &'a VoxelWorld,
+    ) -> impl Iterator<Item = (Entity, WorldToClient)> + 'a {
+        self.acks.iter().map(move |&(link, seq, rejected)| {
+            let result = match rejected {
+                None => EditResult::Accepted,
+                Some(pos) => EditResult::Rejected {
+                    pos,
+                    actual: world.block(pos).unwrap_or(BlockId::AIR),
+                },
+            };
+            (link, WorldToClient::EditAck { seq, result })
+        })
+    }
+}
+
+/// The `BlockChanged` of an applied edit, with its chunk's new revision.
+fn block_changed(
+    messages: &mut ChunkMessages,
+    world: &VoxelWorld,
+    applied: Applied,
+) -> Option<WorldToClient> {
+    let Some(revision) = bump_cached_chunk(messages, world, applied.pos.chunk()) else {
+        error!(pos = ?applied.pos, "edited chunk has no cached message: change not broadcast");
+        return None;
+    };
+    Some(WorldToClient::BlockChanged {
+        pos: applied.pos,
+        block: applied.new,
+        revision,
+    })
+}
+
+#[cfg(test)]
+mod tests;

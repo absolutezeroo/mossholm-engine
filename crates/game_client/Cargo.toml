@@ -42,3 +42,6 @@ lightyear = { workspace = true, features = [
 [dev-dependencies]
 # In-memory transport for the client + test server in one process (manual time).
 lightyear = { workspace = true, features = ["crossbeam", "server"] }
+# The real server, in the same process, for the end-to-end edit tests (`net/tests/edits.rs`).
+# Test-only: `cargo xtask deps-check` checks normal dependencies, which never include it.
+game_server.workspace = true

@@ -24,6 +24,8 @@ game_net = { path = "crates/game_net" }
 game_persistence = { path = "crates/game_persistence" }
 game_content = { path = "crates/game_content" }
 game_worldgen = { path = "crates/game_worldgen" }
+# Dev-dependency of game_client only (in-process end-to-end tests); never a normal dependency.
+game_server = { path = "crates/game_server" }
 
 # --- Engine ---
 # default-features = false at workspace level: features are ADDITIVE, each crate adds

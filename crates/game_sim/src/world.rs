@@ -35,6 +35,11 @@ impl VoxelWorld {
         self.chunks.get_mut(&chunk).map(|c| c.set(local, block))
     }
 
+    /// Chunk `pos`, or `None` if it is not loaded.
+    pub fn chunk(&self, pos: ChunkPos) -> Option<&ChunkStorage> {
+        self.chunks.get(&pos)
+    }
+
     /// Loads a chunk, returning the one it replaces.
     pub fn insert_chunk(&mut self, pos: ChunkPos, chunk: ChunkStorage) -> Option<ChunkStorage> {
         self.chunks.insert(pos, chunk)

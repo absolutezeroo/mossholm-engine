@@ -7,25 +7,21 @@
 //! so the client checks them while aiming and the server re-checks them from its own eye
 //! position before calling this function.
 
-use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Face};
+pub use game_protocol::Edit;
+use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS};
 
 use crate::{Tick, VoxelWorld};
 
+/// Height of the eye above the feet, in 1/4096 block: 1.62 block (6635.52, rounded). Reach
+/// is measured from there, by the client's aiming and by the server.
+pub const EYE_HEIGHT: i32 = 6636;
+
+/// Max distance from the eye to the closest point of the targeted block, in 1/4096 block
+/// (5 blocks). The client aims within it; the server adds a slack for latency.
+pub const EDIT_REACH: i32 = 5 * SUB_BLOCK_UNITS;
+
 /// Minimum number of ticks between two accepted edits of one player (200 ms at 30 Hz).
 pub const EDIT_COOLDOWN_TICKS: u32 = 6;
-
-/// A player's intent: always a targeted block (and face), never a claimed world position.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Edit {
-    /// Break `block`.
-    Break { block: BlockPos },
-    /// Place `block` against `face` of `against`, i.e. at `face.neighbor(against)`.
-    Place {
-        against: BlockPos,
-        face: Face,
-        block: BlockId,
-    },
-}
 
 /// Per-player edit cooldown. Only accepted edits arm it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -149,7 +145,7 @@ fn loaded_block(world: &VoxelWorld, pos: BlockPos) -> Result<BlockId, EditError>
 mod tests {
     use super::*;
     use crate::test_app::{BEDROCK, FLOWER, STONE, UNKNOWN, test_registry};
-    use game_voxel::{ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos, WORLD_MAX_Y};
+    use game_voxel::{ChunkPos, ChunkStorage, Face, SubBlockPos, WORLD_MAX_Y};
 
     const U: i32 = SUB_BLOCK_UNITS;
     const NOW: Tick = Tick(100);

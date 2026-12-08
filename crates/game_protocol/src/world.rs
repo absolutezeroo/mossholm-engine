@@ -2,21 +2,22 @@
 //!
 //! The server pushes chunks; the client never names a chunk it wants. See
 //! ADR 0014 (server-pushed chunks, `World` channel) and ADR 0003 (amended).
-//! Not registered in `game_net` yet.
 
 use std::fmt;
 
-use game_voxel::{BlockId, ChunkPos, ChunkRevision, MAX_ENCODED_CHUNK_LEN};
+use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, MAX_ENCODED_CHUNK_LEN};
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+use crate::EditResult;
 
 /// Largest accepted [`EncodedChunk`]: the largest output of `ChunkStorage::encode`
 /// (65 538 bytes, a `Direct` chunk). A longer payload is rejected before allocating.
 pub const MAX_CHUNK_PAYLOAD_LEN: usize = MAX_ENCODED_CHUNK_LEN;
 
 /// Server -> client messages of the `World` channel. One reliable ordered channel carries
-/// chunk data and unloads (and later block changes), so the client never sees an edit before
-/// its chunk.
+/// chunk data, unloads, block changes and edit acks, so the client never sees an edit before
+/// its chunk, and sees the `BlockChanged` of its own edit before the edit's `EditAck`.
 ///
 /// Wire format: postcard encodes the variant index and the field order. Append new variants
 /// at the end only, and bump `PROTOCOL_VERSION`.
@@ -34,6 +35,17 @@ pub enum WorldToClient {
     /// The client may forget this chunk. Idempotent: unloading an unknown chunk is not an
     /// error.
     ChunkUnload { pos: ChunkPos },
+    /// Block `pos` is now `block`; its chunk is now at `revision`, which must be the client's
+    /// revision of that chunk + 1 (a gap is a bug). Sent to every client holding the chunk,
+    /// the editor included. Decoding does not validate `pos` nor `block` (see `ChunkData`).
+    BlockChanged {
+        pos: BlockPos,
+        block: BlockId,
+        revision: ChunkRevision,
+    },
+    /// The server's verdict on the client's `EditRequest` number `seq`. Acks come in request
+    /// order.
+    EditAck { seq: u32, result: EditResult },
 }
 
 /// Content of a chunk on the wire.

@@ -8,6 +8,7 @@
 //! [`ServerWorld`] (`insert_into`), then a started netcode server entity on any transport.
 
 mod config;
+pub mod edit;
 mod session;
 pub mod streaming;
 mod world;
@@ -33,6 +34,6 @@ impl Plugin for ServerPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(NetServerPlugin)
             .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>())
-            .add_plugins(session::plugin);
+            .add_plugins((session::plugin, edit::plugin));
     }
 }

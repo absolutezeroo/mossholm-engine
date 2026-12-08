@@ -1,11 +1,18 @@
-//! Chunks pushed by the server (ADR 0014) into the client's `VoxelWorld` and the meshing
-//! queue. The client never asks for a chunk; it stores what it receives, after checking it.
+//! Chunks and block changes pushed by the server (ADR 0014) into the client's `VoxelWorld`
+//! and the meshing queue, and the acks that settle the client's predicted edits. The client
+//! never asks for a chunk; it stores what it receives, after checking it.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use bevy::prelude::*;
-use game_protocol::{ChunkPayload, WorldToClient};
+use game_protocol::{ChunkPayload, EditResult, WorldToClient};
 use game_sim::{Blocks, VoxelWorld};
-use game_voxel::{BlockId, BlockRegistry, ChunkPos, ChunkStorage, DecodeError, LocalPos};
+use game_voxel::{
+    BlockId, BlockRegistry, ChunkPos, ChunkRevision, ChunkStorage, DecodeError, LocalPos,
+};
 use lightyear::prelude::MessageReceiver;
+
+use crate::net::edits::PredictedEdits;
 
 use crate::terrain::chunks::ChunkMeshes;
 use crate::terrain::meshing;
@@ -13,7 +20,9 @@ use crate::terrain::meshing;
 pub fn plugin(app: &mut App) {
     // Every frame: lightyear drops unread messages in `Last`. Before meshing, so a chunk
     // received this frame is queued this frame.
-    app.add_systems(Update, apply_world_messages.before(meshing::run_meshing));
+    app.init_resource::<ChunkRevisions>()
+        .init_resource::<PredictedEdits>()
+        .add_systems(Update, apply_world_messages.before(meshing::run_meshing));
 }
 
 /// A `ChunkData` the client refuses to store.
@@ -53,56 +62,184 @@ pub fn decode_chunk(
     }
 }
 
+/// The revision of every chunk the client holds, and the chunks known to have missed a
+/// change. A `BlockChanged` must carry the held revision + 1: the single ordered `World`
+/// channel makes a gap a server bug, never reordering.
+#[derive(Resource, Default, Debug)]
+pub struct ChunkRevisions {
+    held: HashMap<ChunkPos, ChunkRevision>,
+    /// Chunks that skipped a revision: their content may be wrong until the server sends them
+    /// again. The client never asks for a chunk (INV-18).
+    // ponytail: only logged and recorded; nothing resends the chunk yet. ADR 0014 wants a
+    // disconnection (reconnect = clean reload); step S2 can resend instead.
+    pub stale: HashSet<ChunkPos>,
+}
+
+impl ChunkRevisions {
+    #[cfg(test)]
+    pub fn get(&self, pos: ChunkPos) -> Option<ChunkRevision> {
+        self.held.get(&pos).copied()
+    }
+}
+
+/// What to do with a `BlockChanged` of revision `received` for a chunk held at `held`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RevisionCheck {
+    /// `held + 1`: apply.
+    Next,
+    /// Same or older (`received - held` is 0 or in the upper half of the `u32` circle): ignore.
+    Old,
+    /// Newer than `held + 1`: changes were missed. Apply it (it is the server's latest block
+    /// there) and mark the chunk stale.
+    Gap,
+}
+
+impl RevisionCheck {
+    pub fn of(held: ChunkRevision, received: ChunkRevision) -> Self {
+        match received.0.wrapping_sub(held.0) {
+            1 => Self::Next,
+            d if d == 0 || d > u32::MAX / 2 => Self::Old,
+            _ => Self::Gap,
+        }
+    }
+}
+
 /// Applies the server's world messages in order: a valid chunk replaces the client's copy
-/// and is queued for meshing with its neighbours; an invalid one is logged and dropped (the
-/// area stays unknown: players there freeze, never fall); an unload forgets the chunk.
-// ponytail: `revision` is not checked yet; edits and their revisions arrive with step N6.
+/// (and the predictions in it) and is queued for meshing with its neighbours; an invalid one
+/// is logged and dropped (the area stays unknown: players there freeze, never fall); an
+/// unload forgets the chunk. A block change is checked (revision, world bounds, known id)
+/// and shown unless a predicted edit covers the cell; an edit ack ends predictions and puts
+/// back the server's block where none is left. Edited chunks are remeshed synchronously.
 pub(crate) fn apply_world_messages(
     mut receivers: Query<'_, '_, &mut MessageReceiver<WorldToClient>>,
     mut world: ResMut<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
+    mut revisions: ResMut<'_, ChunkRevisions>,
+    mut predicted: ResMut<'_, PredictedEdits>,
     mut chunks: ChunkMeshes<'_, '_>,
 ) {
-    let (mut loaded, mut unloaded, mut dropped) = (0_usize, 0_usize, 0_usize);
+    let (mut loaded, mut unloaded, mut dropped, mut changed) = (0_usize, 0_usize, 0_usize, 0_usize);
+    let mut remesh = BTreeSet::new();
+    // A plain `&mut`, not the `ResMut` wrapper: lets the borrow checker split its fields.
+    let revisions = &mut *revisions;
     for mut receiver in &mut receivers {
         for message in receiver.receive() {
             match message {
-                WorldToClient::ChunkData { pos, payload, .. } => {
-                    match decode_chunk(pos, &payload, &blocks) {
-                        Ok(chunk) => {
-                            world.insert_chunk(pos, chunk);
-                            chunks.queue.chunk_loaded(pos);
-                            loaded += 1;
-                        }
-                        Err(error) => {
-                            debug!(?pos, %error, "chunk from the server dropped");
-                            dropped += 1;
-                        }
+                WorldToClient::ChunkData {
+                    pos,
+                    revision,
+                    payload,
+                } => match decode_chunk(pos, &payload, &blocks) {
+                    Ok(chunk) => {
+                        world.insert_chunk(pos, chunk);
+                        revisions.held.insert(pos, revision);
+                        revisions.stale.remove(&pos);
+                        predicted.chunk_replaced(pos);
+                        chunks.queue.chunk_loaded(pos);
+                        loaded += 1;
                     }
-                }
+                    Err(error) => {
+                        debug!(?pos, %error, "chunk from the server dropped");
+                        dropped += 1;
+                    }
+                },
                 WorldToClient::ChunkUnload { pos } => {
                     world.remove_chunk(pos);
+                    revisions.held.remove(&pos);
+                    revisions.stale.remove(&pos);
+                    predicted.chunk_replaced(pos);
                     chunks.unload(pos);
                     unloaded += 1;
+                }
+                WorldToClient::BlockChanged {
+                    pos,
+                    block,
+                    revision,
+                } => {
+                    let chunk = pos.chunk();
+                    let Some(held) = revisions.held.get_mut(&chunk) else {
+                        // Never sent by a correct server: it only sends changes of held chunks.
+                        debug!(?pos, "block change in a chunk the client does not hold");
+                        dropped += 1;
+                        continue;
+                    };
+                    match RevisionCheck::of(*held, revision) {
+                        RevisionCheck::Old => {
+                            debug!(?pos, ?revision, ?held, "old block change ignored");
+                            continue;
+                        }
+                        RevisionCheck::Gap => {
+                            warn!(
+                                ?chunk,
+                                ?revision,
+                                ?held,
+                                "missed chunk revisions: chunk marked stale"
+                            );
+                            revisions.stale.insert(chunk);
+                        }
+                        RevisionCheck::Next => {}
+                    }
+                    *held = revision;
+                    if usize::from(block.0) >= blocks.len() {
+                        debug!(?pos, ?block, "block change with an unknown id dropped");
+                        dropped += 1;
+                        continue;
+                    }
+                    if predicted.server_changed(pos, block) {
+                        world.set_block(pos, block);
+                        remesh.extend(pos.chunks_to_remesh());
+                    }
+                    changed += 1;
+                }
+                WorldToClient::EditAck { seq, result } => {
+                    for (pos, block) in predicted.acknowledge(seq, result) {
+                        if world.block(pos).is_some_and(|b| b != block) {
+                            world.set_block(pos, block);
+                            remesh.extend(pos.chunks_to_remesh());
+                        }
+                    }
+                    if let EditResult::Rejected { pos, actual } = result {
+                        debug!(seq, ?pos, ?actual, "edit rejected by the server");
+                    }
                 }
             }
         }
     }
-    // One line per frame, not per chunk: a faulty server cannot flood the log.
+    for pos in remesh {
+        chunks.remesh_now(pos, &world, &blocks);
+    }
+    // One line per frame, not per message: a faulty server cannot flood the log.
     if dropped > 0 {
         warn!(
             dropped,
-            "invalid chunks from the server dropped (details at debug level)"
+            "invalid world messages from the server dropped (details at debug level)"
         );
     }
-    if loaded + unloaded > 0 {
-        debug!(loaded, unloaded, "world messages applied");
+    if loaded + unloaded + changed > 0 {
+        debug!(loaded, unloaded, changed, "world messages applied");
     }
 }
 
 #[cfg(test)]
 mod tests {
     use game_protocol::EncodedChunk;
+
+    #[test]
+    fn revisions_must_follow_each_other() {
+        let check =
+            |held, received| RevisionCheck::of(ChunkRevision(held), ChunkRevision(received));
+        assert_eq!(check(0, 1), RevisionCheck::Next);
+        assert_eq!(check(u32::MAX, 0), RevisionCheck::Next, "wraps");
+        assert_eq!(check(5, 5), RevisionCheck::Old);
+        assert_eq!(check(5, 4), RevisionCheck::Old);
+        assert_eq!(
+            check(1, u32::MAX),
+            RevisionCheck::Old,
+            "older across the wrap"
+        );
+        assert_eq!(check(5, 7), RevisionCheck::Gap);
+        assert_eq!(check(u32::MAX, 3), RevisionCheck::Gap);
+    }
 
     use super::*;
 

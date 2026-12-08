@@ -69,7 +69,7 @@ When a new term appears in the code or in an ADR, add it here.
 | **Bit-packing** | Storing each palette index in just enough bits (1, 2, 4, 8...) depending on the palette size. | `BitArray`. |
 | **Compaction** | Rebuilding a chunk's palette without entries that are no longer used, at the minimal width. Canonical form: same blocks, same bytes. | A deterministic `TrimExcess()`. |
 | **Uniform chunk** | Chunk filled with a single block (air, stone): stored as a single value. | — |
-| **Chunk revision** | Counter (`ChunkRevision`, planned) incremented on every change and carried by each `BlockChanged`. It is used to invalidate caches and meshes, and to detect a desynchronized client: the client always expects `local revision + 1` (ADR 0014). | ETag. |
+| **Chunk revision** | Counter (`ChunkRevision`) incremented on every change and carried by each `BlockChanged`. It is used to invalidate caches and meshes, and to detect a desynchronized client: the client always expects `local revision + 1` (ADR 0014). | ETag. |
 | **Meshing** | Turning a chunk's voxels into renderable triangles. | — |
 | **Face culling** | Generating only visible faces (transparent or empty neighbour). | — |
 | **Greedy meshing** | Merging identical adjacent faces into large quads. *Binary greedy meshing*: a very fast variant based on bit masks. | — |

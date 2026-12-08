@@ -89,7 +89,7 @@ Shared deterministic simulation.
 
 ### `crates/game_net`
 Glue with the networking library.
-- `NetClientPlugin` / `NetServerPlugin`: lightyear plugins at the `TICK_DURATION` step, then the protocol (`protocol.rs`): `WorldChannel` channel (`WorldToClient`), `SimPos`/`SimVel`/`MoveState` replicated and predicted, `MoveAction` input (wrapper of `MoveInput`), `authorize_controlled_targets`, `PROTOCOL_ID` for netcode. Pre-game and client intents *(planned)* with their messages.
+- `NetClientPlugin` / `NetServerPlugin`: lightyear plugins at the `TICK_DURATION` step, then the protocol (`protocol.rs`): `WorldChannel` channel (`WorldToClient`), `SimPos`/`SimVel`/`MoveState` replicated and predicted, `MoveAction` input (wrapper of `MoveInput`), `authorize_controlled_targets`, `PROTOCOL_ID` for netcode. Intent channel `IntentChannel` (`ClientIntent`). Pre-game *(planned)* with its messages.
 - Copies `LocalTimeline` → `game_sim::Tick` in `FixedFirst` (`tick.rs`) and `ActionState<MoveAction>` → `PlayerInput` in `FixedPreUpdate` (`input.rs`, ADR 0002). `replicated_player`: replication components of a player (`ControlledBy`), to be inserted by the server.
 - In-memory client + server tests: `tests/client_server.rs`.
 - `DEFAULT_SERVER_PORT` and `DEV_PRIVATE_KEY` (development netcode key): shared by both binaries.
@@ -106,9 +106,9 @@ Headless binary.
 - Library + binary. `main.rs`: settings (`config.rs`, `VOXEL_*` variables, X1 gate on the address), `core` pack, world generation, UDP socket + netcode server. The rest is testable in memory (`tests/connection.rs`).
 - `ServerPlugin`: `NetServerPlugin`, `SimPlugin` without `LocalTickPlugin`, client lifecycle (`session.rs`): `ReplicationSender` on each new link, player created and whole world pushed on `WorldChannel` at `Connected` (step N4; after `Ready` at step N7), player removed by lightyear on disconnect (`Lifetime::SessionBased`).
 - `ServerWorld` (`world.rs`): small world generated synchronously at startup, surrounded by a one-chunk shell of air; `ChunkData` messages built once; spawn point.
-- Upcoming: intent validation, `RateLimiter` *(planned)*, per-link `Session` state (pre-game, ADR 0012).
+- Upcoming: per-link `Session` state (pre-game, ADR 0012).
 - Streaming (ADR 0014): interest cylinder with per-client hysteresis, `queued` / `in_flight` / `sent` state, in-flight window regulated by `ChunkAck`, cache of compressed chunks keyed by `(ChunkPos, ChunkRevision)`; generation (`game_worldgen`) and compression in `AsyncComputeTaskPool`, DB via tokio.
-- Edits: validated `EditRequest { seq }`, `EditAck`, `BlockChanged` broadcast to the clients that have the chunk.
+- Edits (`edit.rs`): `EditRequest { seq }` validated (per-link token bucket, world bounds, chunk loaded, reach from the server-side eye, `try_edit`), chunk revision and cached `ChunkData` updated, `BlockChanged` broadcast to connected clients (all of them have the whole world today), then `EditAck`.
 - Content: discovery of packs in `content/`, world id table, `BlockRegistry`, registry snapshot sent to clients (ADR 0009, 0012).
 - Global map (ADR 0016): at startup, before opening the socket, loads the world's persisted map or computes it (`game_worldgen`) then writes it; refuses to start if the key (seed, settings, version) differs. Never sent whole to the client.
 - `mods` module *(planned, ADR 0013)*: Wasm scripts from packs on wasmtime, server side only; their commands are validated like intents.
@@ -116,7 +116,7 @@ Headless binary.
 ### `crates/game_client`
 Bevy library (lib target *planned*, ADR 0018) and thin network binary. Plays only over the network, including against the integrated server of `game` (`cargo run -p game_client --features dev`, after `cargo run -p game_server`):
 - `net`: connection (`connection`: `spawn_client(auth, transport)`, UDP today, in-memory transport for an integrated server later; `Authentication::Manual` with the dev key only under the `dev` feature), received chunks (`world_sync`: `WorldToClient` → checked and decoded → `VoxelWorld` → `MeshQueue`), replicated players (`players`: capsule, local player on `Add<Predicted>`).
-- `player`: input sampled into `MoveActionState` (`WriteMoveInput` set), camera, aiming, editing (local only until N6).
+- `player`: input sampled into `MoveActionState` (`WriteMoveInput` set), camera, aiming, edits predicted then sent to the server.
 - `terrain`: async meshing and chunk mesh entities; biome tinting *(planned, ADR 0019)*: per-column biome plane, blended once per column into a 33 × 33 corner lattice, multiplied into `ATTRIBUTE_COLOR`; `debug`: F3 overlay (including connection state and RTT).
 - `ClientPlugin` *(planned)*: input, prediction and interpolation (via `game_net`), async chunk meshing (only when all 26 neighbors are present, stale results discarded, ADR 0014), `ToonMaterial` *(planned)* (`ExtendedMaterial<StandardMaterial, ToonExt>`), outlines, UI.
 
@@ -148,7 +148,7 @@ Full list and how they are checked: `docs/INVARIANTS.md`. The most structural on
 - No `bevy::Entity` leaves the process (network or disk).
 - No blocking call in a system run during the tick.
 - The client **never** names a chunk: the server chooses what it sends (INV-18). No decompression without a cap (INV-19).
-- `game_worldgen` does **not** depend on Bevy, and `game_client` does **not** depend on `game_worldgen`: the client **never** receives the seed (INV-21).
+- `game_worldgen` does **not** depend on Bevy, and `game_client` does **not** depend on `game_worldgen`: the client **never** receives the seed (INV-21). Test exception: `game_client` has `game_server` as a dev-dependency (in-memory end-to-end tests), never as a normal dependency (checked by `deps-check`).
 
 ## Cross-cutting concerns
 
