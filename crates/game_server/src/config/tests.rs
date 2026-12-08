@@ -1,0 +1,361 @@
+//! `ServerConfig` loading: precedence, every error at once with its source, the deprecated
+//! alias, the exposure barrier on merged values, ceilings, the secret key, the template.
+
+use std::io;
+use std::net::SocketAddr;
+use std::path::Path;
+
+use game_content::config::{ConfigErrors, ConfigOrigin, parse_layer};
+use game_net::{DEV_PRIVATE_KEY, MAX_INPUT_MESSAGES_PER_FRAME};
+use game_worldgen::DEFAULT_COLUMN_CACHE;
+
+use super::*;
+use crate::edit::{EDIT_BURST, EDIT_REFILL_TICKS, MAX_EDIT_REQUESTS_PER_FRAME};
+use crate::streaming::{DEFAULT_WINDOW, Interest, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS};
+
+const PATH: &str = "server.ron";
+
+fn lookup<'a>(vars: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+    move |name| {
+        vars.iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| (*value).to_owned())
+    }
+}
+
+fn no_secret_file(_: &Path) -> io::Result<String> {
+    Err(io::Error::new(
+        io::ErrorKind::NotFound,
+        "no file in this test",
+    ))
+}
+
+fn load(file: Option<&str>, vars: &[(&str, &str)]) -> Result<LoadedConfig, ConfigErrors> {
+    ServerConfig::load(&Sources {
+        file: file.map(|text| (PATH, text)),
+        env: &lookup(vars),
+        read_secret_file: &no_secret_file,
+    })
+}
+
+fn config(file: Option<&str>, vars: &[(&str, &str)]) -> ServerConfig {
+    match load(file, vars) {
+        Ok(loaded) => loaded.config,
+        Err(errors) => panic!("{errors}"),
+    }
+}
+
+/// `(field, origin)` of each error, in order.
+fn errors(file: Option<&str>, vars: &[(&str, &str)]) -> Vec<(String, String)> {
+    load(file, vars)
+        .unwrap_err()
+        .as_slice()
+        .iter()
+        .map(|e| (e.field.clone(), e.origin.to_string()))
+        .collect()
+}
+
+fn addr(s: &str) -> SocketAddr {
+    s.parse().unwrap()
+}
+
+#[test]
+fn defaults_without_any_source() {
+    let config = config(None, &[]);
+    assert_eq!(config.bind_addr.value, addr("127.0.0.1:5000"));
+    assert_eq!(config.bind_addr.origin, ConfigOrigin::Default);
+    assert_eq!(config.exposure, Exposure::Loopback);
+    assert_eq!(config.seed.value, DEFAULT_SEED);
+    assert_eq!(config.world_radius.value, DEFAULT_WORLD_RADIUS);
+    assert_eq!(config.netcode_key(), DEV_PRIVATE_KEY);
+    assert_eq!(config.interest(), Interest::DEFAULT);
+    assert_eq!(config.edit_limits(), crate::edit::EditLimits::default());
+    assert_eq!(config.input_limits(), game_net::InputLimits::default());
+}
+
+#[test]
+fn environment_overrides_the_file() {
+    let file = "(seed: 1, world_radius: 2, bind_addr: \"127.0.0.2:6000\", edit_burst: 3)";
+    let config = config(Some(file), &[(env::SEED, "5")]);
+    assert_eq!(config.seed.value, 5);
+    assert_eq!(config.seed.origin, ConfigOrigin::Env { name: env::SEED });
+    assert_eq!(config.world_radius.value, 2);
+    assert_eq!(config.world_radius.origin, ConfigOrigin::file(PATH));
+    assert_eq!(config.bind_addr.value, addr("127.0.0.2:6000"));
+    assert_eq!(config.edit_limits().burst, 3);
+    // Not in the file: the default.
+    assert_eq!(config.max_players.origin, ConfigOrigin::Default);
+}
+
+#[test]
+fn unknown_key_is_refused_with_its_position() {
+    // The netcode key in particular: a secret never goes in the file.
+    let file = "(\n    version: 1,\n    netcode_key: \"00\",\n)";
+    let errors = load(Some(file), &[]).unwrap_err();
+    let [error] = errors.as_slice() else {
+        panic!("expected one error: {errors}");
+    };
+    assert!(error.message.contains("netcode_key"), "{error}");
+    assert!(error.to_string().starts_with("server.ron:3:"), "{error}");
+}
+
+#[test]
+fn every_error_is_reported_at_once() {
+    let file = "(streaming_radius: 99, max_players: 0, log_filter: \"info,[[\")";
+    let found = errors(Some(file), &[(env::SEED, "abc"), (env::ALLOW_LAN, "true")]);
+    let fields: Vec<_> = found.iter().map(|(field, _)| field.as_str()).collect();
+    assert_eq!(
+        fields,
+        [
+            "allow_lan",
+            "seed",
+            "max_players",
+            "streaming_radius",
+            "log_filter"
+        ],
+        "{found:?}"
+    );
+    assert_eq!(found[1].1, "env VOXEL_SEED");
+    assert_eq!(found[2].1, PATH);
+}
+
+#[test]
+fn another_file_version_is_refused() {
+    assert_eq!(
+        errors(Some("(version: 2)"), &[]),
+        [("version".to_owned(), PATH.to_owned())]
+    );
+}
+
+#[test]
+fn deprecated_address_variable_is_read_with_a_warning() {
+    let loaded = load(None, &[(env::SERVER_ADDR, "127.0.0.3:5000")]).unwrap();
+    assert_eq!(loaded.config.bind_addr.value, addr("127.0.0.3:5000"));
+    assert_eq!(
+        loaded.config.bind_addr.origin,
+        ConfigOrigin::Env {
+            name: env::SERVER_ADDR
+        }
+    );
+    let [warning] = loaded.warnings.as_slice() else {
+        panic!("expected one warning: {:?}", loaded.warnings);
+    };
+    assert!(
+        warning.contains("deprecated") && warning.contains(env::BIND_ADDR),
+        "{warning}"
+    );
+
+    // Both set: the new name wins, the warning says the old one is ignored.
+    let loaded = load(
+        None,
+        &[
+            (env::SERVER_ADDR, "127.0.0.3:5000"),
+            (env::BIND_ADDR, "127.0.0.4:5000"),
+        ],
+    )
+    .unwrap();
+    assert_eq!(loaded.config.bind_addr.value, addr("127.0.0.4:5000"));
+    assert!(
+        loaded.warnings[0].contains("ignored"),
+        "{:?}",
+        loaded.warnings
+    );
+    assert!(load(None, &[]).unwrap().warnings.is_empty());
+}
+
+#[test]
+fn solo_ignores_the_client_meaning_of_the_old_address_variable() {
+    let vars = [(env::SERVER_ADDR, "192.168.1.10:5000")];
+    let loaded = load_integrated(&lookup(&vars)).unwrap();
+    assert_eq!(loaded.config.bind_addr.value, DEFAULT_BIND_ADDR);
+    assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+    // The dedicated server reads it, and refuses this LAN address without the flag.
+    assert!(load(None, &vars).is_err());
+}
+
+#[test]
+fn a_named_config_file_must_exist() {
+    let vars = [(env::SERVER_CONFIG, "does/not/exist/server.ron")];
+    for result in [
+        load_dedicated(&lookup(&vars)),
+        load_integrated(&lookup(&vars)),
+    ] {
+        let error = format!("{:#}", result.unwrap_err());
+        assert!(error.contains("does/not/exist/server.ron"), "{error}");
+    }
+    assert!(!Path::new("does/not/exist/server.ron").exists());
+}
+
+#[test]
+fn exposure_is_checked_on_the_merged_values() {
+    let lan = "(bind_addr: \"192.168.1.10:5000\")";
+    // LAN address from the file, no flag anywhere.
+    assert_eq!(
+        errors(Some(lan), &[]),
+        [("bind_addr".to_owned(), PATH.to_owned())]
+    );
+    // The flag from the environment allows it.
+    let config = config(Some(lan), &[(env::ALLOW_LAN, "1")]);
+    assert_eq!(config.exposure, Exposure::Lan);
+    // The file allows LAN, the environment takes it back.
+    let both = "(bind_addr: \"192.168.1.10:5000\", allow_lan: true)";
+    assert_eq!(config_exposure(Some(both), &[]), Some(Exposure::Lan));
+    assert_eq!(config_exposure(Some(both), &[(env::ALLOW_LAN, "0")]), None);
+    // A loopback file with every-interface or public addresses from the environment: always
+    // refused, LAN flag or not.
+    for bad in ["0.0.0.0:5000", "[::]:5000", "8.8.8.8:5000"] {
+        let vars = [(env::BIND_ADDR, bad), (env::ALLOW_LAN, "1")];
+        assert_eq!(
+            errors(Some("(allow_lan: true)"), &vars),
+            [("bind_addr".to_owned(), "env VOXEL_BIND_ADDR".to_owned())],
+            "{bad}"
+        );
+        // Through the deprecated name too.
+        assert!(load(None, &[(env::SERVER_ADDR, bad), (env::ALLOW_LAN, "1")]).is_err());
+    }
+}
+
+fn config_exposure(file: Option<&str>, vars: &[(&str, &str)]) -> Option<Exposure> {
+    load(file, vars).ok().map(|loaded| loaded.config.exposure)
+}
+
+#[test]
+fn a_setting_may_lower_a_ceiling_never_raise_it() {
+    let at = |field: &str, value: i64| format!("({field}: {value})");
+    for (field, ceiling) in [
+        ("streaming_radius", i64::from(MAX_STREAMING_RADIUS)),
+        ("streaming_half_height", i64::from(MAX_HALF_HEIGHT)),
+        ("world_radius", i64::from(MAX_WORLD_RADIUS)),
+        ("max_players", MAX_PLAYERS as i64),
+        (
+            "max_input_messages_per_frame",
+            MAX_INPUT_MESSAGES_PER_FRAME as i64,
+        ),
+        (
+            "max_edit_requests_per_frame",
+            MAX_EDIT_REQUESTS_PER_FRAME as i64,
+        ),
+    ] {
+        assert!(load(Some(&at(field, ceiling)), &[]).is_ok(), "{field}");
+        assert!(load(Some(&at(field, 2)), &[]).is_ok(), "{field}");
+        let errors = load(Some(&at(field, ceiling + 1)), &[]).unwrap_err();
+        assert!(errors.to_string().contains("never raise it"), "{errors}");
+        let errors = load(Some(&at(field, 0)), &[]).unwrap_err();
+        assert!(errors.to_string().contains("out of range"), "{errors}");
+    }
+    // The cylinder of a lowered setting.
+    let config = config(Some("(streaming_radius: 4, streaming_half_height: 2)"), &[]);
+    assert_eq!(config.interest(), Interest::new(4, 2).unwrap());
+    // Below the lower bound that keeps `Interest::drawn` non-empty.
+    assert!(load(Some("(streaming_radius: 1)"), &[]).is_err());
+}
+
+#[test]
+fn debug_and_display_never_show_the_key_nor_display_the_seed() {
+    let hex = "ab".repeat(32);
+    let config = config(None, &[(env::NETCODE_KEY, &hex), (env::SEED, "987654321")]);
+    assert_eq!(config.netcode_key(), [0xab; 32]);
+    let debug = format!("{config:?}");
+    // 0xab = 171: neither the hex text nor the bytes.
+    assert!(
+        !debug.contains("ab, ab") && !debug.contains("171"),
+        "{debug}"
+    );
+    assert!(!debug.to_lowercase().contains(&hex), "{debug}");
+    assert!(debug.contains("REDACTED"), "{debug}");
+    let display = config.to_string();
+    assert!(
+        !display.contains("171") && !display.contains(&hex),
+        "{display}"
+    );
+    assert!(
+        !display.contains("987654321"),
+        "the seed is debug only: {display}"
+    );
+    assert!(
+        display.contains("netcode_key = [REDACTED] (env VOXEL_NETCODE_KEY)"),
+        "{display}"
+    );
+}
+
+#[test]
+fn key_errors_never_echo_the_value() {
+    let found = load(None, &[(env::NETCODE_KEY, "secretzz")])
+        .unwrap_err()
+        .to_string();
+    assert!(!found.contains("secretzz"), "{found}");
+    assert!(found.contains("VOXEL_NETCODE_KEY"), "{found}");
+}
+
+#[test]
+fn key_from_a_file() {
+    let read = |path: &Path| -> io::Result<String> {
+        assert_eq!(path, Path::new("/run/secrets/key"));
+        Ok(format!("{}\n", "01".repeat(32)))
+    };
+    let load_with = |vars: &[(&str, &str)]| {
+        ServerConfig::load(&Sources {
+            file: None,
+            env: &lookup(vars),
+            read_secret_file: &read,
+        })
+    };
+    let loaded = load_with(&[(env::NETCODE_KEY_FILE, "/run/secrets/key")]).unwrap();
+    assert_eq!(loaded.config.netcode_key(), [1; 32]);
+    assert_eq!(
+        loaded.config.netcode_key.origin,
+        ConfigOrigin::Env {
+            name: env::NETCODE_KEY_FILE
+        }
+    );
+    // Both variables: ambiguous, refused.
+    let both = [
+        (env::NETCODE_KEY_FILE, "/run/secrets/key"),
+        (env::NETCODE_KEY, "01"),
+    ];
+    assert!(load_with(&both).is_err());
+    // An unreadable file names the path.
+    let found = load(None, &[(env::NETCODE_KEY_FILE, "/missing")])
+        .unwrap_err()
+        .to_string();
+    assert!(found.contains("/missing"), "{found}");
+}
+
+#[test]
+fn template_parses_back_to_the_defaults() {
+    let text = ServerConfig::template().unwrap();
+    let layer: ServerConfigLayer = parse_layer(&text, "server.ron.example").unwrap();
+    // Every field is present (a missing one would also resolve to its default, unnoticed),
+    // except the optional `content_dir`, whose default is a path of the build machine.
+    assert_eq!(
+        layer,
+        ServerConfigLayer {
+            version: Some(CONFIG_VERSION),
+            bind_addr: Some(DEFAULT_BIND_ADDR),
+            allow_lan: Some(false),
+            max_players: Some(MAX_PLAYERS),
+            seed: Some(DEFAULT_SEED),
+            world_radius: Some(DEFAULT_WORLD_RADIUS),
+            content_dir: None,
+            streaming_radius: Some(Interest::DEFAULT.radius()),
+            streaming_half_height: Some(Interest::DEFAULT.half_height()),
+            streaming_window: Some(DEFAULT_WINDOW),
+            max_input_messages_per_frame: Some(MAX_INPUT_MESSAGES_PER_FRAME),
+            edit_burst: Some(EDIT_BURST),
+            edit_refill_ticks: Some(EDIT_REFILL_TICKS),
+            max_edit_requests_per_frame: Some(MAX_EDIT_REQUESTS_PER_FRAME),
+            worldgen_column_cache: Some(DEFAULT_COLUMN_CACHE),
+            log_filter: Some("info".to_owned()),
+        }
+    );
+    // And loads to the same effective values as no file at all.
+    let (from_template, defaults) = (config(Some(&text), &[]), config(None, &[]));
+    let value = |line: &str| line.rsplit_once(" (").map(|(value, _)| value.to_owned());
+    let (a, b) = (from_template.to_string(), defaults.to_string());
+    assert_eq!(a.lines().count(), b.lines().count());
+    for (a, b) in a.lines().zip(b.lines()) {
+        assert_eq!(value(a), value(b));
+    }
+    assert_eq!(from_template.seed.value, defaults.seed.value);
+    assert_eq!(from_template.seed.origin, ConfigOrigin::file(PATH));
+}

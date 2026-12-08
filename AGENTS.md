@@ -28,6 +28,7 @@ Show the command you ran and its output before saying "it passes".
 | insta snapshots | `cargo insta test --check`; never run `cargo insta accept`: review is done by a human |
 | Dependency rules | `cargo xtask deps-check` |
 | Versioned protocol | `cargo xtask protocol-check origin/main` |
+| Default config files | `cargo xtask config-template` (check: `--check`) |
 | Licenses / CVEs | `cargo deny check` |
 | Full CI locally | `cargo xtask ci` |
 | Run | Single player (client + integrated server): `cargo run -p game`. Network: `cargo run -p game_server` then `cargo run -p game_client --features dev` (the client retries until the server answers) |

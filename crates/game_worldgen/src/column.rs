@@ -18,9 +18,12 @@ use crate::spline::Spline;
 /// Block columns in a chunk column.
 pub(crate) const COLUMNS: usize = (CHUNK_SIZE * CHUNK_SIZE) as usize;
 
-/// Chunk columns kept by the cache: about 32 KiB each (lattice included), so about 32 MiB.
-// ponytail: fixed guess; ADR 0015 leaves the size to be measured with the streaming radius.
-const CACHE_CAPACITY: usize = 1024;
+/// Default number of chunk columns kept by the cache: about 32 KiB each (lattice included),
+/// so about 32 MiB. The server's configuration may change it
+/// ([`crate::WorldGenerator::with_column_cache`]).
+// ponytail: default is a guess; ADR 0015 leaves the size to be measured with the streaming
+// radius.
+pub const DEFAULT_COLUMN_CACHE: usize = 1024;
 
 /// Generated data of one block column.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -191,8 +194,17 @@ fn top_block(shape: &Shape, noise: impl Fn(i32) -> f32) -> i32 {
 /// may compute the same column at once, and both get the same value (pure function).
 // ponytail: one global `Mutex` and FIFO eviction (not LRU). Upgrade to a sharded map or an
 // LRU crate if a profile shows contention or recomputation.
-#[derive(Default)]
-pub(crate) struct ColumnCache(Mutex<CacheInner>);
+pub(crate) struct ColumnCache {
+    inner: Mutex<CacheInner>,
+    /// Entries kept, at least 1.
+    capacity: usize,
+}
+
+impl Default for ColumnCache {
+    fn default() -> Self {
+        Self::new(DEFAULT_COLUMN_CACHE)
+    }
+}
 
 #[derive(Default)]
 struct CacheInner {
@@ -202,6 +214,14 @@ struct CacheInner {
 }
 
 impl ColumnCache {
+    /// Keeps at most `capacity` chunk columns (at least 1).
+    pub(crate) fn new(capacity: usize) -> Self {
+        Self {
+            inner: Mutex::default(),
+            capacity: capacity.max(1),
+        }
+    }
+
     pub(crate) fn get(&self, sampler: &ColumnSampler, cx: i32, cz: i32) -> Arc<ColumnData> {
         let key = (cx, cz);
         if let Some(data) = self.lock().map.get(&key) {
@@ -212,7 +232,7 @@ impl ColumnCache {
         if let Some(existing) = inner.map.get(&key) {
             return Arc::clone(existing);
         }
-        if inner.order.len() >= CACHE_CAPACITY
+        if inner.order.len() >= self.capacity
             && let Some(oldest) = inner.order.pop_front()
         {
             inner.map.remove(&oldest);
@@ -225,7 +245,7 @@ impl ColumnCache {
     /// A panic while holding the lock cannot leave a wrong entry (entries are inserted
     /// whole), so a poisoned cache is still usable.
     fn lock(&self) -> MutexGuard<'_, CacheInner> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -296,13 +316,14 @@ mod tests {
     #[test]
     fn cache_is_bounded_and_returns_the_computed_data() {
         let sampler = sampler(7);
-        let cache = ColumnCache::default();
+        const CAPACITY: usize = 16;
+        let cache = ColumnCache::new(CAPACITY);
         let first = cache.get(&sampler, 0, 0);
         assert!(Arc::ptr_eq(&first, &cache.get(&sampler, 0, 0)));
-        for cx in 1..=CACHE_CAPACITY as i32 {
+        for cx in 1..=CAPACITY as i32 {
             cache.get(&sampler, cx, 0);
         }
-        assert_eq!(cache.lock().map.len(), CACHE_CAPACITY);
+        assert_eq!(cache.lock().map.len(), CAPACITY);
         let again = cache.get(&sampler, 0, 0);
         assert!(!Arc::ptr_eq(&first, &again), "evicted then recomputed");
         assert_eq!(first.columns, again.columns);

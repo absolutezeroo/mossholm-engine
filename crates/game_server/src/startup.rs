@@ -3,13 +3,13 @@
 //! started netcode server entity. Logging is the caller's: the dedicated binary adds
 //! `LogPlugin`, the integrated server relies on the client's.
 
-use std::path::PathBuf;
+use std::path::Path;
 use std::time::Instant;
 
 use anyhow::Context as _;
 use bevy::app::ScheduleRunnerPlugin;
 // Not the prelude glob: its `Context` extension trait clashes with `anyhow::Context`.
-use bevy::log::info;
+use bevy::log::{debug, info};
 use bevy::prelude::{App, Bundle, Entity, MinimalPlugins, PluginGroup as _};
 use game_content::WorldgenSettings;
 use game_sim::TICK_DURATION;
@@ -17,32 +17,31 @@ use game_voxel::BlockRegistry;
 use game_worldgen::WorldGenerator;
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 
-use crate::{ServerPlugin, ServerWorld};
+use crate::{ServerConfig, ServerPlugin, ServerWorld};
 
 /// The server's plugins, one frame per tick when the app runs: an error handler that logs
 /// (a failing system or observer is never a crash, AGENTS.md), `MinimalPlugins` and
-/// [`ServerPlugin`]. No `LogPlugin`, no transport.
-pub fn add_server_plugins(app: &mut App) -> &mut App {
+/// [`ServerPlugin`], then the limits of `config` as resources
+/// ([`EditLimits`](crate::edit::EditLimits),
+/// [`InputLimits`](game_net::InputLimits)). No `LogPlugin`, no transport.
+pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mut App {
     // ponytail: no error metric yet; add a counter with the metrics endpoint.
-    app.set_error_handler(bevy::ecs::error::error).add_plugins((
-        // Without a wait, the runner spins a core at 100%.
-        MinimalPlugins.set(ScheduleRunnerPlugin::run_loop(TICK_DURATION)),
-        ServerPlugin,
-    ))
+    app.set_error_handler(bevy::ecs::error::error)
+        .add_plugins((
+            // Without a wait, the runner spins a core at 100%.
+            MinimalPlugins.set(ScheduleRunnerPlugin::run_loop(TICK_DURATION)),
+            ServerPlugin,
+        ))
+        // After the plugins, which initialize them to the defaults.
+        .insert_resource(config.edit_limits())
+        .insert_resource(config.input_limits())
 }
 
-/// Loads the base game content (`content/core`): its blocks and its world generator
-/// settings. The content dir defaults to the repo's `content/`; override it with
-/// `VOXEL_CONTENT_DIR`.
-pub fn load_core_pack() -> anyhow::Result<(BlockRegistry, WorldgenSettings)> {
-    // ponytail: moved from `main.rs` unchanged; move VOXEL_CONTENT_DIR into the layered
-    // configuration (ADR 0020, step C1).
-    let dir = std::env::var_os("VOXEL_CONTENT_DIR")
-        .map_or_else(
-            || PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")),
-            PathBuf::from,
-        )
-        .join("core");
+/// Loads the base game content (`content_dir/core`): its blocks and its world generator
+/// settings. `content_dir` is the server setting (`VOXEL_CONTENT_DIR`, default the repo's
+/// `content/`).
+pub fn load_core_pack(content_dir: &Path) -> anyhow::Result<(BlockRegistry, WorldgenSettings)> {
+    let dir = content_dir.join("core");
     let read = |file: &str| {
         let path = dir.join(file);
         std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))
@@ -54,18 +53,21 @@ pub fn load_core_pack() -> anyhow::Result<(BlockRegistry, WorldgenSettings)> {
     Ok((registry, worldgen))
 }
 
-/// Generates the world of `seed` (see [`ServerWorld::generate`]) and logs how long it took.
+/// Generates the world of the configured seed and radius (see [`ServerWorld::generate`]) and
+/// logs how long it took. The seed is logged at `debug` only: it reveals the whole world.
 pub fn generate_world(
-    seed: u64,
-    radius: i32,
+    config: &ServerConfig,
     registry: &BlockRegistry,
     worldgen: &WorldgenSettings,
 ) -> anyhow::Result<ServerWorld> {
+    let (seed, radius) = (config.seed.value, config.world_radius.value);
     let started = Instant::now();
-    let generator = WorldGenerator::new(seed, worldgen, registry).context("world generator")?;
+    let generator = WorldGenerator::new(seed, worldgen, registry)
+        .context("world generator")?
+        .with_column_cache(config.worldgen_column_cache.value);
     let world = ServerWorld::generate(&generator, radius).context("generating the world")?;
+    debug!(seed, origin = %config.seed.origin, "world seed");
     info!(
-        seed,
         worldgen_version = worldgen.version,
         radius,
         chunks = world.messages.0.len(),

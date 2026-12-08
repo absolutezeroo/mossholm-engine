@@ -1,0 +1,555 @@
+//! [`ServerConfig`]: every server setting with its default, range and source, merged from
+//! `server.ron` ([`ServerConfigLayer`]) and the allowlisted variables, validated once.
+
+use std::fmt::{self, Display};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::path::{Path, PathBuf};
+use std::str::FromStr;
+
+use bevy::log::tracing_subscriber::EnvFilter;
+use game_content::config::{
+    ConfigError, ConfigErrors, ConfigOrigin, EnvLookup, Sourced, Template, check_ceiling,
+    check_range, env_override, parse_layer,
+};
+use game_net::{DEFAULT_SERVER_PORT, InputLimits, MAX_INPUT_MESSAGES_PER_FRAME};
+use game_worldgen::DEFAULT_COLUMN_CACHE;
+use secrecy::ExposeSecret as _;
+use serde::Deserialize;
+
+use super::key::{NetcodeKey, ReadFile, load_key};
+use super::{Exposure, check_exposure, env};
+use crate::edit::{EDIT_BURST, EDIT_REFILL_TICKS, EditLimits, MAX_EDIT_REQUESTS_PER_FRAME};
+use crate::streaming::{
+    DEFAULT_WINDOW, Interest, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS, MAX_WINDOW,
+};
+
+/// Version of the `server.ron` format. A file with another version is refused (migrations
+/// come with the first change of format, ADR 0020).
+pub const CONFIG_VERSION: u32 = 1;
+/// Default bind address: this machine only.
+pub const DEFAULT_BIND_ADDR: SocketAddr =
+    SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), DEFAULT_SERVER_PORT);
+/// Default world seed: any constant works, this one is just recognisable.
+pub const DEFAULT_SEED: u64 = 0x564F_584D_0000_0001;
+/// Default world radius in chunks (x and z in `-radius..radius`).
+pub const DEFAULT_WORLD_RADIUS: i32 = 4;
+/// Code ceiling of the world radius: generation runs synchronously at startup and every chunk
+/// is pushed to every client at once (no interest area before step S2).
+pub const MAX_WORLD_RADIUS: i32 = 16;
+/// Code ceiling (and default) of simultaneous connections: every connection queues the whole
+/// world until the streaming window (S2), this bounds that memory.
+pub const MAX_PLAYERS: usize = 16;
+/// Default log filter (`tracing` `EnvFilter` syntax).
+const DEFAULT_LOG_FILTER: &str = "info";
+/// Proposed bounds, to measure with bots (ADR 0020 open points).
+const EDIT_BURST_RANGE: std::ops::RangeInclusive<u32> = 1..=1_000;
+const EDIT_REFILL_TICKS_RANGE: std::ops::RangeInclusive<u32> = 1..=3_000;
+/// About 512 KiB to 2 GiB of cached chunk columns (32 KiB each).
+const COLUMN_CACHE_RANGE: std::ops::RangeInclusive<usize> = 16..=65_536;
+
+/// One `server.ron` file: every field optional (missing = lower source or default), unknown
+/// keys refused with their position. No key for the netcode key: a secret never goes in it.
+#[derive(Default, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ServerConfigLayer {
+    pub version: Option<u32>,
+    pub bind_addr: Option<SocketAddr>,
+    pub allow_lan: Option<bool>,
+    pub max_players: Option<usize>,
+    pub seed: Option<u64>,
+    pub world_radius: Option<i32>,
+    pub content_dir: Option<PathBuf>,
+    pub streaming_radius: Option<i32>,
+    pub streaming_half_height: Option<i32>,
+    pub streaming_window: Option<usize>,
+    pub max_input_messages_per_frame: Option<usize>,
+    pub edit_burst: Option<u32>,
+    pub edit_refill_ticks: Option<u32>,
+    pub max_edit_requests_per_frame: Option<usize>,
+    pub worldgen_column_cache: Option<usize>,
+    pub log_filter: Option<String>,
+}
+
+/// The effective server configuration, each value with its source. `Debug` never shows the
+/// netcode key; `Display` (the start-up log) shows neither the key nor the seed.
+///
+/// Not a resource: the systems read the narrow resources derived from it ([`EditLimits`],
+/// [`InputLimits`], inserted by `add_server_plugins`), so the key never sits in the ECS world.
+#[derive(Debug)]
+pub struct ServerConfig {
+    pub bind_addr: Sourced<SocketAddr>,
+    pub allow_lan: Sourced<bool>,
+    /// What `bind_addr` reaches, checked against INV-20 on the merged values.
+    pub exposure: Exposure,
+    pub max_players: Sourced<usize>,
+    // ponytail: seed and radius are used only when a world is created; the world is
+    // regenerated at every start until C2 moves them into the world's `world.ron`.
+    pub seed: Sourced<u64>,
+    pub world_radius: Sourced<i32>,
+    pub content_dir: Sourced<PathBuf>,
+    pub streaming_radius: Sourced<i32>,
+    pub streaming_half_height: Sourced<i32>,
+    pub streaming_window: Sourced<usize>,
+    pub max_input_messages_per_frame: Sourced<usize>,
+    pub edit_burst: Sourced<u32>,
+    pub edit_refill_ticks: Sourced<u32>,
+    pub max_edit_requests_per_frame: Sourced<usize>,
+    pub worldgen_column_cache: Sourced<usize>,
+    pub log_filter: Sourced<String>,
+    pub netcode_key: Sourced<NetcodeKey>,
+}
+
+/// Where [`ServerConfig::load`] reads from.
+pub struct Sources<'a> {
+    /// `(path, contents)` of the configuration file, if any.
+    pub file: Option<(&'a str, &'a str)>,
+    pub env: EnvLookup<'a>,
+    /// Reads the file named by `VOXEL_NETCODE_KEY_FILE`.
+    pub read_secret_file: ReadFile<'a>,
+}
+
+/// A loaded configuration and the warnings to log once logging is up (deprecated names,
+/// template written).
+#[derive(Debug)]
+pub struct LoadedConfig {
+    pub config: ServerConfig,
+    pub warnings: Vec<String>,
+}
+
+/// `VOXEL_ALLOW_LAN`: `1` or `0`, anything else is an error (never a silent "no").
+struct Flag(bool);
+
+impl FromStr for Flag {
+    type Err = &'static str;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "1" => Ok(Self(true)),
+            "0" => Ok(Self(false)),
+            _ => Err("expected 1 or 0"),
+        }
+    }
+}
+
+/// The repository's `content/` of this build: the default content folder.
+fn default_content_dir() -> PathBuf {
+    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"))
+}
+
+impl ServerConfig {
+    /// Merges `sources` (default < file < environment) and validates the result, reporting
+    /// every error at once. Pure apart from `read_secret_file`.
+    pub fn load(sources: &Sources<'_>) -> Result<LoadedConfig, ConfigErrors> {
+        let mut errors = ConfigErrors::default();
+        let mut warnings = Vec::new();
+        let lookup = sources.env;
+        let (layer, file) = match sources.file {
+            None => (ServerConfigLayer::default(), ConfigOrigin::Default),
+            Some((path, text)) => {
+                let layer = parse_layer(text, path).unwrap_or_else(|e| {
+                    errors.push(e);
+                    ServerConfigLayer::default()
+                });
+                (layer, ConfigOrigin::file(path))
+            }
+        };
+        let errors = &mut errors;
+
+        let version = from_file(&file, CONFIG_VERSION, layer.version);
+        check_range("version", &version, CONFIG_VERSION..=CONFIG_VERSION, errors);
+
+        // The deprecated name first: the new one wins when both are set.
+        let old_addr = env_override(lookup, "bind_addr", env::SERVER_ADDR, errors);
+        let new_addr = env_override(lookup, "bind_addr", env::BIND_ADDR, errors);
+        if lookup(env::SERVER_ADDR).is_some() {
+            warnings.push(format!(
+                "{} is deprecated: use {}{}",
+                env::SERVER_ADDR,
+                env::BIND_ADDR,
+                if new_addr.is_some() {
+                    " (both are set: the old one is ignored)"
+                } else {
+                    ""
+                }
+            ));
+        }
+        let bind_addr = Sourced::resolve(
+            DEFAULT_BIND_ADDR,
+            [file.attach(layer.bind_addr), old_addr, new_addr],
+        );
+        let allow_lan = Sourced::resolve(
+            false,
+            [
+                file.attach(layer.allow_lan),
+                env_override::<Flag>(lookup, "allow_lan", env::ALLOW_LAN, errors)
+                    .map(|flag| Sourced::new(flag.value.0, flag.origin)),
+            ],
+        );
+        let seed = Sourced::resolve(
+            DEFAULT_SEED,
+            [
+                file.attach(layer.seed),
+                env_override(lookup, "seed", env::SEED, errors),
+            ],
+        );
+        let world_radius = Sourced::resolve(
+            DEFAULT_WORLD_RADIUS,
+            [
+                file.attach(layer.world_radius),
+                env_override(lookup, "world_radius", env::WORLD_RADIUS, errors),
+            ],
+        );
+        let content_dir = Sourced::resolve(
+            default_content_dir(),
+            [
+                file.attach(layer.content_dir),
+                env_override(lookup, "content_dir", env::CONTENT_DIR, errors),
+            ],
+        );
+        let config = Self {
+            exposure: Exposure::Loopback,
+            max_players: from_file(&file, MAX_PLAYERS, layer.max_players),
+            streaming_radius: from_file(&file, Interest::DEFAULT.radius(), layer.streaming_radius),
+            streaming_half_height: from_file(
+                &file,
+                Interest::DEFAULT.half_height(),
+                layer.streaming_half_height,
+            ),
+            streaming_window: from_file(&file, DEFAULT_WINDOW, layer.streaming_window),
+            max_input_messages_per_frame: from_file(
+                &file,
+                MAX_INPUT_MESSAGES_PER_FRAME,
+                layer.max_input_messages_per_frame,
+            ),
+            edit_burst: from_file(&file, EDIT_BURST, layer.edit_burst),
+            edit_refill_ticks: from_file(&file, EDIT_REFILL_TICKS, layer.edit_refill_ticks),
+            max_edit_requests_per_frame: from_file(
+                &file,
+                MAX_EDIT_REQUESTS_PER_FRAME,
+                layer.max_edit_requests_per_frame,
+            ),
+            worldgen_column_cache: from_file(
+                &file,
+                DEFAULT_COLUMN_CACHE,
+                layer.worldgen_column_cache,
+            ),
+            log_filter: from_file(&file, DEFAULT_LOG_FILTER.to_owned(), layer.log_filter),
+            netcode_key: load_key(lookup, sources.read_secret_file, errors),
+            bind_addr,
+            allow_lan,
+            seed,
+            world_radius,
+            content_dir,
+        };
+        config.validate(errors).map(|exposure| LoadedConfig {
+            config: Self { exposure, ..config },
+            warnings,
+        })
+    }
+
+    /// Every check on the merged values; `Some` exposure if nothing failed.
+    fn validate(&self, errors: &mut ConfigErrors) -> Result<Exposure, ConfigErrors> {
+        floor_and_ceiling(
+            "world_radius",
+            &self.world_radius,
+            1,
+            MAX_WORLD_RADIUS,
+            errors,
+        );
+        floor_and_ceiling("max_players", &self.max_players, 1, MAX_PLAYERS, errors);
+        floor_and_ceiling(
+            "streaming_radius",
+            &self.streaming_radius,
+            2,
+            MAX_STREAMING_RADIUS,
+            errors,
+        );
+        floor_and_ceiling(
+            "streaming_half_height",
+            &self.streaming_half_height,
+            1,
+            MAX_HALF_HEIGHT,
+            errors,
+        );
+        floor_and_ceiling(
+            "streaming_window",
+            &self.streaming_window,
+            1,
+            MAX_WINDOW,
+            errors,
+        );
+        floor_and_ceiling(
+            "max_input_messages_per_frame",
+            &self.max_input_messages_per_frame,
+            1,
+            MAX_INPUT_MESSAGES_PER_FRAME,
+            errors,
+        );
+        floor_and_ceiling(
+            "max_edit_requests_per_frame",
+            &self.max_edit_requests_per_frame,
+            1,
+            MAX_EDIT_REQUESTS_PER_FRAME,
+            errors,
+        );
+        check_range("edit_burst", &self.edit_burst, EDIT_BURST_RANGE, errors);
+        check_range(
+            "edit_refill_ticks",
+            &self.edit_refill_ticks,
+            EDIT_REFILL_TICKS_RANGE,
+            errors,
+        );
+        check_range(
+            "worldgen_column_cache",
+            &self.worldgen_column_cache,
+            COLUMN_CACHE_RANGE,
+            errors,
+        );
+        if let Err(e) = EnvFilter::builder().parse(&self.log_filter.value) {
+            errors.push(ConfigError {
+                field: "log_filter".to_owned(),
+                origin: self.log_filter.origin.clone(),
+                message: format!("invalid tracing filter: {e}"),
+            });
+        }
+        // INV-20 on the merged values: whichever source set them.
+        let exposure = check_exposure(self.bind_addr.value.ip(), self.allow_lan.value)
+            .unwrap_or_else(|e| {
+                errors.push(ConfigError {
+                    field: "bind_addr".to_owned(),
+                    origin: self.bind_addr.origin.clone(),
+                    message: e.to_string(),
+                });
+                Exposure::Loopback
+            });
+        std::mem::take(errors).into_result(exposure)
+    }
+
+    /// The defaults with the environment only (no file): tests and the integrated server
+    /// without `VOXEL_SERVER_CONFIG`.
+    pub fn from_env(lookup: EnvLookup<'_>) -> Result<LoadedConfig, ConfigErrors> {
+        Self::load(&Sources {
+            file: None,
+            env: lookup,
+            read_secret_file: &|path: &Path| std::fs::read_to_string(path),
+        })
+    }
+
+    /// The streaming cylinder (validated by `load`, so never the fallback).
+    pub fn interest(&self) -> Interest {
+        Interest::new(
+            self.streaming_radius.value,
+            self.streaming_half_height.value,
+        )
+        .unwrap_or_default()
+    }
+
+    pub fn edit_limits(&self) -> EditLimits {
+        EditLimits {
+            burst: self.edit_burst.value,
+            refill_ticks: self.edit_refill_ticks.value,
+            max_requests_per_frame: self.max_edit_requests_per_frame.value,
+        }
+    }
+
+    pub fn input_limits(&self) -> InputLimits {
+        InputLimits {
+            max_messages_per_frame: self.max_input_messages_per_frame.value,
+        }
+    }
+
+    /// The key bytes, for netcode only.
+    pub fn netcode_key(&self) -> [u8; 32] {
+        *self.netcode_key.value.expose_secret()
+    }
+
+    /// The commented default `server.ron`, which parses back to the defaults.
+    pub fn template() -> Result<String, ConfigErrors> {
+        Template::new(
+            "Server configuration (ADR 0020). Every value below is the code default.\n\
+             Precedence: code default < this file < environment variable. Restart to apply.\n\
+             Overrides: VOXEL_BIND_ADDR, VOXEL_ALLOW_LAN (1 or 0), VOXEL_SEED,\n\
+             VOXEL_WORLD_RADIUS, VOXEL_CONTENT_DIR; this file's path: VOXEL_SERVER_CONFIG.\n\
+             Optional: content_dir: \"path/to/content\" (default: the content/ folder of the\n\
+             repository this server was built from).\n\
+             The netcode key is never written here: VOXEL_NETCODE_KEY (64 hex digits) or\n\
+             VOXEL_NETCODE_KEY_FILE (a file holding them).",
+        )
+        .field("version", "Format version of this file.", &CONFIG_VERSION)
+        .field(
+            "bind_addr",
+            "UDP address to listen on. Loopback, or a private LAN address with allow_lan.\n\
+             0.0.0.0, :: and public addresses are always refused before the X1 gate (INV-20).",
+            &DEFAULT_BIND_ADDR,
+        )
+        .field(
+            "allow_lan",
+            "Allow a private LAN bind address (development only: lightyear 0.31.0 lets a\n\
+             connected client exhaust memory, never forward the port).",
+            &false,
+        )
+        .field(
+            "max_players",
+            &format!("Simultaneous connections. Range: 1 to {MAX_PLAYERS} (code ceiling)."),
+            &MAX_PLAYERS,
+        )
+        .field(
+            "seed",
+            "World seed, used only when the world is created (regenerated at every start\n\
+             until worlds are saved).",
+            &DEFAULT_SEED,
+        )
+        .field(
+            "world_radius",
+            &format!(
+                "World radius in chunks, used only when the world is created.\n\
+                 Range: 1 to {MAX_WORLD_RADIUS} (code ceiling)."
+            ),
+            &DEFAULT_WORLD_RADIUS,
+        )
+        .field(
+            "streaming_radius",
+            &format!(
+                "Horizontal radius of the chunks sent around a player, in chunks.\n\
+                 Range: 2 to {MAX_STREAMING_RADIUS} (code ceiling). Used from chunk streaming (S2)."
+            ),
+            &Interest::DEFAULT.radius(),
+        )
+        .field(
+            "streaming_half_height",
+            &format!(
+                "Vertical half-height of the chunks sent around a player, in chunks.\n\
+                 Range: 1 to {MAX_HALF_HEIGHT} (code ceiling). Used from chunk streaming (S2)."
+            ),
+            &Interest::DEFAULT.half_height(),
+        )
+        .field(
+            "streaming_window",
+            &format!(
+                "Chunks sent and not yet acknowledged per client.\n\
+                 Range: 1 to {MAX_WINDOW} (code ceiling). Used from chunk streaming (S2)."
+            ),
+            &DEFAULT_WINDOW,
+        )
+        .field(
+            "max_input_messages_per_frame",
+            &format!(
+                "Movement input messages read per client and server frame (excess dropped).\n\
+                 Range: 1 to {MAX_INPUT_MESSAGES_PER_FRAME} (code ceiling)."
+            ),
+            &MAX_INPUT_MESSAGES_PER_FRAME,
+        )
+        .field(
+            "edit_burst",
+            &format!(
+                "Block edits a client may send in a burst (token bucket size).\n\
+                 Range: {} to {}.",
+                EDIT_BURST_RANGE.start(),
+                EDIT_BURST_RANGE.end()
+            ),
+            &EDIT_BURST,
+        )
+        .field(
+            "edit_refill_ticks",
+            &format!(
+                "Server ticks (30 per second) per edit token given back.\n\
+                 Range: {} to {}.",
+                EDIT_REFILL_TICKS_RANGE.start(),
+                EDIT_REFILL_TICKS_RANGE.end()
+            ),
+            &EDIT_REFILL_TICKS,
+        )
+        .field(
+            "max_edit_requests_per_frame",
+            &format!(
+                "Edit requests read per client and server frame (excess dropped).\n\
+                 Range: 1 to {MAX_EDIT_REQUESTS_PER_FRAME} (code ceiling)."
+            ),
+            &MAX_EDIT_REQUESTS_PER_FRAME,
+        )
+        .field(
+            "worldgen_column_cache",
+            &format!(
+                "Chunk columns the world generator keeps in memory (about 32 KiB each).\n\
+                 Range: {} to {}.",
+                COLUMN_CACHE_RANGE.start(),
+                COLUMN_CACHE_RANGE.end()
+            ),
+            &DEFAULT_COLUMN_CACHE,
+        )
+        .field(
+            "log_filter",
+            "Log filter, tracing EnvFilter syntax (\"info\", \"info,game_server=debug\").\n\
+             RUST_LOG, when set, adds its directives on top (dedicated server only).",
+            &DEFAULT_LOG_FILTER,
+        )
+        .finish()
+    }
+}
+
+/// A field only the file can set (no environment variable): the file's value, else `default`.
+fn from_file<T>(file: &ConfigOrigin, default: T, value: Option<T>) -> Sourced<T> {
+    Sourced::resolve(default, [file.attach(value)])
+}
+
+/// `min <= value <= ceiling`; above the ceiling, the "never raise it" error.
+fn floor_and_ceiling<T: PartialOrd + Display + Copy>(
+    field: &str,
+    value: &Sourced<T>,
+    min: T,
+    ceiling: T,
+    errors: &mut ConfigErrors,
+) {
+    if value.value < min {
+        check_range(field, value, min..=ceiling, errors);
+    } else {
+        check_ceiling(field, value, ceiling, errors);
+    }
+}
+
+/// The start-up log: one `name = value (origin)` line per setting. The seed is left out (it
+/// reveals the whole world: `debug` level only) and the key shows only its origin.
+impl Display for ServerConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let lines: [(&str, &dyn Display); 15] = [
+            ("bind_addr", &self.bind_addr),
+            ("allow_lan", &self.allow_lan),
+            ("max_players", &self.max_players),
+            ("world_radius", &self.world_radius),
+            ("streaming_radius", &self.streaming_radius),
+            ("streaming_half_height", &self.streaming_half_height),
+            ("streaming_window", &self.streaming_window),
+            (
+                "max_input_messages_per_frame",
+                &self.max_input_messages_per_frame,
+            ),
+            ("edit_burst", &self.edit_burst),
+            ("edit_refill_ticks", &self.edit_refill_ticks),
+            (
+                "max_edit_requests_per_frame",
+                &self.max_edit_requests_per_frame,
+            ),
+            ("worldgen_column_cache", &self.worldgen_column_cache),
+            ("log_filter", &self.log_filter),
+            (
+                "content_dir",
+                &format_args!(
+                    "{} ({})",
+                    self.content_dir.value.display(),
+                    self.content_dir.origin
+                ),
+            ),
+            (
+                "netcode_key",
+                &format_args!("[REDACTED] ({})", self.netcode_key.origin),
+            ),
+        ];
+        for (i, (name, value)) in lines.iter().enumerate() {
+            if i > 0 {
+                f.write_str("\n")?;
+            }
+            write!(f, "  {name} = {value}")?;
+        }
+        Ok(())
+    }
+}

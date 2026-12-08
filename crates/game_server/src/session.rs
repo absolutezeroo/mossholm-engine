@@ -8,7 +8,7 @@ use game_sim::{Tick, player_bundle};
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, LinkOf, MessageSender, RemoteId, ReplicationSender};
 
-use crate::edit::EditLimiter;
+use crate::edit::{EditLimiter, EditLimits};
 use crate::world::{ChunkMessages, SpawnPoint};
 
 pub(crate) fn plugin(app: &mut App) {
@@ -40,6 +40,7 @@ fn spawn_player_and_send_world(
     chunks: Res<'_, ChunkMessages>,
     spawn: Res<'_, SpawnPoint>,
     tick: Res<'_, Tick>,
+    limits: Res<'_, EditLimits>,
     mut commands: Commands<'_, '_>,
 ) {
     let link = trigger.entity;
@@ -50,7 +51,9 @@ fn spawn_player_and_send_world(
     let player = commands
         .spawn((player_bundle(spawn.0), replicated_player(link, remote.0)))
         .id();
-    commands.entity(link).insert(EditLimiter::new(*tick));
+    commands
+        .entity(link)
+        .insert(EditLimiter::new(*tick, &limits));
     for message in &chunks.0 {
         sender.send::<WorldChannel>(message.clone());
     }

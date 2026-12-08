@@ -5,7 +5,8 @@
 //! `game` binary runs the same app on a thread with an in-memory link (integrated server,
 //! ADR 0018). This library holds what both share and everything a test can run in-process.
 //!
-//! Wiring: [`add_server_plugins`] (or `MinimalPlugins` + [`ServerPlugin`]), the
+//! Wiring: a [`ServerConfig`] ([`load_dedicated`] / [`load_integrated`]),
+//! [`add_server_plugins`] (or `MinimalPlugins` + [`ServerPlugin`] with default limits), the
 //! [`game_sim::Blocks`] resource, a [`ServerWorld`] (`insert_into`), then a started netcode
 //! server entity on any transport ([`start_netcode`]).
 
@@ -17,8 +18,9 @@ pub mod streaming;
 mod world;
 
 pub use config::{
-    ConfigError, DEFAULT_RADIUS, DEFAULT_SEED, Exposure, ExposureError, MAX_RADIUS, ServerConfig,
-    check_exposure, env,
+    CONFIG_VERSION, DEFAULT_BIND_ADDR, DEFAULT_CONFIG_PATH, DEFAULT_SEED, DEFAULT_WORLD_RADIUS,
+    Exposure, ExposureError, LoadedConfig, MAX_PLAYERS, MAX_WORLD_RADIUS, NetcodeKey, ServerConfig,
+    ServerConfigLayer, Sources, check_exposure, env, load_dedicated, load_integrated, process_env,
 };
 pub use startup::{add_server_plugins, generate_world, load_core_pack, start_netcode};
 pub use world::{ChunkMessages, ServerWorld, SpawnPoint, chunk_data};

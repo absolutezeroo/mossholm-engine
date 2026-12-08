@@ -10,6 +10,8 @@
 /secrets/
 CLAUDE.local.md
 .claude/settings.local.json
+# Written by the dedicated server on first start (template: config/server.ron.example).
+/server.ron
 
 # Local data
 /saves/

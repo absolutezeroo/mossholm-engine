@@ -1,7 +1,23 @@
 # game_server: local rules
 
-Run: `cargo run -p game_server` (listens on `127.0.0.1:5000`). Settings via environment variables (`src/config.rs`): `VOXEL_SERVER_ADDR`, `VOXEL_SEED`, `VOXEL_WORLD_RADIUS` (1 to 16, default 4), `VOXEL_NETCODE_KEY` (64 hex digits, default `game_net::DEV_PRIVATE_KEY`), `VOXEL_CONTENT_DIR`, `VOXEL_ALLOW_LAN=1` (explicit private LAN address; `0.0.0.0`, `::` and public addresses are always refused before the X1 gate). At most 16 simultaneous clients.
-Structure: library (`ServerPlugin`, `ServerWorld`, config, `startup.rs`) + `main.rs` (settings, UDP socket, `LogPlugin`). `startup.rs` is shared with the integrated server of the `game` binary (ADR 0018): `add_server_plugins` (error handler, `MinimalPlugins` at one frame per tick, `ServerPlugin`; **no** `LogPlugin`, the integrated server logs through the client's), `load_core_pack`, `generate_world`, `start_netcode(app, config, transport)`. Keep both binaries on these functions so the integrated server runs exactly the dedicated server's code. Never depend on `game_client`. In-memory client + server tests: `tests/connection.rs`.
+Run: `cargo run -p game_server` (listens on `127.0.0.1:5000`; writes `server.ron` in the working directory on first start). `game_server --print-config-template` prints the default file.
+
+Configuration (`src/config/`, ADR 0020, INV-22): code default < `server.ron` < allowlisted variable, validated once with every error listed (unknown key with its line and column), then the X1 exposure check (INV-20) on the **merged** bind address. All fields and ranges are in `config/server.ron.example` (generated, checked by `cargo xtask config-template --check`); a ceiling setting may lower the code constant, never raise it. Environment variables:
+
+| Variable | Field | Notes |
+|---|---|---|
+| `VOXEL_SERVER_CONFIG` | — | path of the file; must exist when set (only the default `server.ron` is created from the template; solo: optional) |
+| `VOXEL_BIND_ADDR` | `bind_addr` | default `127.0.0.1:5000`; `0.0.0.0`, `::` and public addresses always refused before X1 |
+| `VOXEL_SERVER_ADDR` | `bind_addr` | deprecated alias, read with a warning; `VOXEL_BIND_ADDR` wins; ignored by the integrated server (it is the client's "connect to") |
+| `VOXEL_ALLOW_LAN` | `allow_lan` | `1` or `0` (anything else is an error); allows an explicit private LAN address |
+| `VOXEL_SEED` | `seed` | logged at `debug` only; used when the world is created (C2 moves it to `world.ron`) |
+| `VOXEL_WORLD_RADIUS` | `world_radius` | 1 to `MAX_WORLD_RADIUS` (16), default 4; same note |
+| `VOXEL_CONTENT_DIR` | `content_dir` | default: the repository's `content/` of the build |
+| `VOXEL_NETCODE_KEY` / `VOXEL_NETCODE_KEY_FILE` | netcode key | 64 hex digits, or a file holding them; never in `server.ron`; held in `secrecy::SecretBox` (`Debug` redacted), default `game_net::DEV_PRIVATE_KEY` |
+
+File-only fields: `max_players` (≤ `MAX_PLAYERS` = 16), `streaming_radius`/`streaming_half_height`/`streaming_window` (≤ `MAX_STREAMING_RADIUS`, `MAX_HALF_HEIGHT`, `MAX_WINDOW`; used from S2 through `ServerConfig::interest`), `max_input_messages_per_frame`, `edit_burst`, `edit_refill_ticks`, `max_edit_requests_per_frame`, `worldgen_column_cache`, `log_filter` (`RUST_LOG` adds on top). `ServerConfig` is not a resource (it holds the key): systems read the narrow resources `add_server_plugins` inserts (`EditLimits`, `game_net::InputLimits`). Never a new `std::env::var` outside `src/config/`.
+
+Structure: library (`ServerPlugin`, `ServerWorld`, config, `startup.rs`) + `main.rs` (configuration, UDP socket, `LogPlugin`). `startup.rs` is shared with the integrated server of the `game` binary (ADR 0018): `add_server_plugins(app, &config)` (error handler, `MinimalPlugins` at one frame per tick, `ServerPlugin`, the config's limits; **no** `LogPlugin`, the integrated server logs through the client's), `load_core_pack(content_dir)`, `generate_world(&config, …)`, `start_netcode(app, config, transport)`. Keep both binaries on these functions so the integrated server runs exactly the dedicated server's code. Never depend on `game_client`. In-memory client + server tests: `tests/connection.rs`.
 
 Headless binary exposed to the Internet. It is authoritative over the entire world state.
 
@@ -20,7 +36,7 @@ Headless binary exposed to the Internet. It is authoritative over the entire wor
   - the client draws only `Interest::drawn()` (R − 2, H − 1), because it needs the 26 neighbors; unload only outside `retained()` (R + 2, H + 2);
   - order: squared distance then `ChunkPos`, never `HashMap` iteration;
   - `ClientChunks`: the queue is rebuilt (not extended) on every chunk change, and the in-flight window is never exceeded.
-- Edits (`src/edit.rs`, ADR 0014): `check_and_apply` is the whole rule, pure and tested rule by rule (`src/edit/tests.rs`): per-connection token bucket (`EDIT_BURST` = 10, one token every `EDIT_REFILL_TICKS` = 6 ticks), the connection's player, `is_in_world`, chunk loaded, reach from the **server-side** eye (`EDIT_REACH` + `REACH_SLACK` = 6 blocks, to the closest point of the target block), then `game_sim::try_edit` with all players' boxes and the connection's cooldown. At most `MAX_EDIT_REQUESTS_PER_FRAME` = 8 requests read per connection per frame (the rest is dropped without a reply and counted). Accepted: revision and cached `ChunkData` updated, `BlockChanged` to all connected clients, **then** `EditAck` to the editor (same ordered channel). Rejected: `EditAck` `Rejected` with the actual block, counter in `EditLimiter`, `debug` log. No line of sight nor disconnection on a threshold yet (`ponytail:` in the code, #1812).
+- Edits (`src/edit.rs`, ADR 0014): `check_and_apply` is the whole rule, pure and tested rule by rule (`src/edit/tests.rs`): per-connection token bucket (`EditLimits`, defaults `EDIT_BURST` = 10, one token every `EDIT_REFILL_TICKS` = 6 ticks), the connection's player, `is_in_world`, chunk loaded, reach from the **server-side** eye (`EDIT_REACH` + `REACH_SLACK` = 6 blocks, to the closest point of the target block), then `game_sim::try_edit` with all players' boxes and the connection's cooldown. At most `max_edit_requests_per_frame` (ceiling `MAX_EDIT_REQUESTS_PER_FRAME` = 8) requests read per connection per frame (the rest is dropped without a reply and counted). Accepted: revision and cached `ChunkData` updated, `BlockChanged` to all connected clients, **then** `EditAck` to the editor (same ordered channel). Rejected: `EditAck` `Rejected` with the actual block, counter in `EditLimiter`, `debug` log. No line of sight nor disconnection on a threshold yet (`ponytail:` in the code, #1812).
 - Pre-game (ADR 0012): the player entity is created only after `Ready`; before that, any message outside pre-game is rejected and counted.
 - No server reachable outside the machine or the local network before the X1 gate (INV-20).
 - The tick (30 Hz proposed, ADR 0002) never blocks:

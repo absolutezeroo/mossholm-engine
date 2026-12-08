@@ -4,19 +4,26 @@
 
 mod integrated;
 
-use game_server::{DEFAULT_RADIUS, DEFAULT_SEED};
+use bevy::log::{info, warn};
 
 fn main() -> anyhow::Result<()> {
+    // The server's configuration: defaults and `VOXEL_*` overrides, plus the file named by
+    // `VOXEL_SERVER_CONFIG` if any (solo needs no file).
+    let loaded = game_server::load_integrated(&game_server::process_env)?;
+    let config = loaded.config;
     // Read once, for both sides.
-    let (registry, worldgen) = game_server::load_core_pack()?;
+    let (registry, worldgen) = game_server::load_core_pack(&config.content_dir.value)?;
     // The client app first: it sets up logging for both apps (the server app has no
     // `LogPlugin`), and Bevy's task pools are process-wide, so its settings apply to both.
     let mut client = game_client::build_app(registry.clone());
+    for warning in &loaded.warnings {
+        warn!("{warning}");
+    }
+    info!("integrated server configuration:\n{config}");
     let server = integrated::start(
         &mut client,
         integrated::WorldSettings {
-            seed: DEFAULT_SEED,
-            radius: DEFAULT_RADIUS,
+            config,
             registry,
             worldgen,
         },
