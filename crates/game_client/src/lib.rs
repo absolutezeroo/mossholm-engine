@@ -11,6 +11,8 @@ pub mod net;
 mod player;
 mod terrain;
 
+use std::path::Path;
+
 use bevy::prelude::*;
 use game_content::CharacterDef;
 use game_net::NetClientPlugin;
@@ -43,10 +45,14 @@ impl Plugin for ClientCorePlugin {
 
 /// The windowed client: `DefaultPlugins` (logging included), [`ClientCorePlugin`], input,
 /// camera, characters and debug UI. It connects once the caller inserts a [`ServerConnection`].
-pub fn build_app(registry: BlockRegistry, humanoid: CharacterDef) -> App {
-    // Characters: models load through the asset server, rooted at the content dir.
+/// `content_dir` is the folder the content was read from: the asset server (character
+/// models) is rooted there, so blocks and models always come from the same packs.
+pub fn build_app(registry: BlockRegistry, humanoid: CharacterDef, content_dir: &Path) -> App {
+    // Absolute: Bevy resolves a relative asset root against the executable's (or the cargo
+    // manifest's) folder, `std::fs` against the working directory.
+    let content_dir = std::path::absolute(content_dir).unwrap_or_else(|_| content_dir.into());
     let asset_root = AssetPlugin {
-        file_path: content::content_dir().to_string_lossy().into_owned(),
+        file_path: content_dir.to_string_lossy().into_owned(),
         ..default()
     };
     let mut app = App::new();

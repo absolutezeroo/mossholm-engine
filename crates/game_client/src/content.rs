@@ -21,11 +21,16 @@ pub fn load_core_registry() -> anyhow::Result<BlockRegistry> {
     Ok(registry)
 }
 
-/// The modular humanoid of the core pack (`characters/humanoid.ron`). Its models are loaded
-/// later through Bevy's asset server, rooted at [`content_dir`].
-pub fn load_humanoid() -> anyhow::Result<CharacterDef> {
-    game_content::load_character(&read_core("characters/humanoid.ron")?)
-        .context("loading characters/humanoid.ron")
+/// The modular humanoid of the core pack (`<content_dir>/core/characters/humanoid.ron`). Its
+/// models are loaded later through Bevy's asset server, rooted at the same `content_dir`
+/// ([`build_app`](crate::build_app)).
+pub fn load_humanoid(content_dir: &Path) -> anyhow::Result<CharacterDef> {
+    let path = content_dir
+        .join(CORE_PACK_ID)
+        .join("characters/humanoid.ron");
+    let source =
+        std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+    game_content::load_character(&source).with_context(|| format!("loading {}", path.display()))
 }
 
 /// The directory holding the packs: the repo's `content/`, or `VOXEL_CONTENT_DIR`.
@@ -96,6 +101,17 @@ mod tests {
                 ("wood/".to_owned(), String::new()),
             ]
         );
+    }
+
+    /// The humanoid comes from the folder it is given (the `game` binary passes the server's
+    /// `content_dir`), not from the client's own default.
+    #[test]
+    fn the_humanoid_is_read_from_the_given_content_dir() {
+        let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+        load_humanoid(content).unwrap();
+        let missing = Path::new("no_such_content_dir");
+        let error = format!("{:#}", load_humanoid(missing).unwrap_err());
+        assert!(error.contains("no_such_content_dir"), "{error}");
     }
 
     /// The client and the server read the same registry from the repository's `content/`.
