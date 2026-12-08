@@ -1,4 +1,6 @@
-//! Procedural world generation: a pure function of (seed, block registry, chunk position).
+//! Procedural world generation: a pure function of (seed, settings, block registry, chunk
+//! position). The settings come from the content pack's `worldgen.ron`
+//! ([`game_content::WorldgenSettings`]).
 //! No Bevy, no I/O, no clock: chunks can be generated in any order, on any thread, and the
 //! same inputs always give the same bytes (checked by golden hashes). The only shared state
 //! is a cache of per-column data, itself a pure function of the seed.
@@ -27,13 +29,11 @@ pub use column::Column;
 use biome::Layers;
 use column::{COLUMNS, ColumnCache, ColumnData, ColumnSampler};
 use density::LatticeColumn;
+use game_content::{ContentError, WorldgenSettings};
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, ChunkStorage, LocalPos, WORLD_MIN_Y,
+    BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, ChunkStorage, LocalPos, WORLD_MAX_Y,
+    WORLD_MIN_Y,
 };
-
-/// Columns whose top block is at most `SEA_LEVEL + 1` get sand instead of their biome's
-/// layers.
-const SEA_LEVEL: i32 = 0;
 /// Surface layers: a solid block right under air is the top block, the next
 /// `SURFACE_DEPTH - 1` solid blocks under it are filler. Applies under every air gap, so the
 /// ground under an overhang gets its layers too.
@@ -45,13 +45,26 @@ const BEDROCK_TOP: i32 = WORLD_MIN_Y + BEDROCK_LAYERS - 1;
 /// Salts name each use of the seed (see `hash::salt`).
 const BEDROCK_SALT: u64 = hash::salt("core:bedrock");
 
-/// A block the generator needs is missing from the registry.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]
-#[error("world generation needs block `{0}`, which no loaded pack defines")]
-pub struct MissingBlock(pub &'static str);
+/// Why a generator could not be built.
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+pub enum WorldGenError {
+    /// A block the generator needs is missing from the registry.
+    #[error("world generation needs block `{0}`, which no loaded pack defines")]
+    MissingBlock(String),
+    /// The settings break a rule of `game_content::validate_worldgen`.
+    #[error("invalid world generation settings:{}", .0.iter().map(|e| format!("\n  - {e}")).collect::<String>())]
+    Invalid(Vec<ContentError>),
+    /// The splines and the density band reach beyond the world's height.
+    #[error(
+        "terrain spans y {lowest}..={highest}, beyond the world's {WORLD_MIN_Y}..{WORLD_MAX_Y}"
+    )]
+    OutOfWorld { lowest: i32, highest: i32 },
+}
 
-fn block_id(registry: &BlockRegistry, name: &'static str) -> Result<BlockId, MissingBlock> {
-    registry.id_of(name).ok_or(MissingBlock(name))
+fn block_id(registry: &BlockRegistry, name: &str) -> Result<BlockId, WorldGenError> {
+    registry
+        .id_of(name)
+        .ok_or_else(|| WorldGenError::MissingBlock(name.to_owned()))
 }
 
 /// Generates chunks for one world. Shareable across threads: generation only takes `&self`.
@@ -64,31 +77,53 @@ pub struct WorldGenerator {
     max_height: i32,
     columns: ColumnCache,
     blocks: Blocks,
+    /// Columns whose top block is at most `sea_level + 1` get sand instead of their
+    /// biome's layers.
+    sea_level: i32,
+    /// Biome names, indexed by `Biome`.
+    biome_names: Box<[String]>,
 }
 
 /// Blocks resolved by name once, so content packs decide the ids.
-#[derive(Clone, Copy)]
 struct Blocks {
     stone: BlockId,
     sand: BlockId,
     /// Optional: without it the world floor is stone.
     bedrock: Option<BlockId>,
-    /// Surface layers, indexed by `Biome as usize`.
-    biomes: [Layers; 3],
+    /// Surface layers, indexed by `Biome`.
+    biomes: Box<[Layers]>,
 }
 
 impl WorldGenerator {
-    /// Resolves `core:stone`, `core:sand` and every biome's surface blocks (`core:grass`,
-    /// `core:dirt`), all required, and `core:bedrock` (optional) in `registry`.
-    pub fn new(seed: u64, registry: &BlockRegistry) -> Result<Self, MissingBlock> {
+    /// Resolves `core:stone` and `core:sand` (required) and `core:bedrock` (optional) in
+    /// `registry`, then validates `settings` against it (`game_content::validate_worldgen`,
+    /// biome blocks included) and checks that the terrain fits in the world's height.
+    pub fn new(
+        seed: u64,
+        settings: &WorldgenSettings,
+        registry: &BlockRegistry,
+    ) -> Result<Self, WorldGenError> {
+        let stone = block_id(registry, "core:stone")?;
+        let sand = block_id(registry, "core:sand")?;
+        let errors = game_content::validate_worldgen(settings, registry);
+        if !errors.is_empty() {
+            return Err(WorldGenError::Invalid(errors));
+        }
         let blocks = Blocks {
-            stone: block_id(registry, "core:stone")?,
-            sand: block_id(registry, "core:sand")?,
+            stone,
+            sand,
             bedrock: registry.id_of("core:bedrock"),
-            biomes: biome::resolve_layers(registry)?,
+            biomes: biome::resolve_layers(&settings.biomes, registry)?,
         };
-        let sampler = ColumnSampler::new(seed);
+        let sampler = ColumnSampler::new(seed, settings);
         let (min_height, max_height) = sampler.height_bounds();
+        // Also bounds the size of the density lattice of a chunk column.
+        if min_height < WORLD_MIN_Y || max_height >= WORLD_MAX_Y {
+            return Err(WorldGenError::OutOfWorld {
+                lowest: min_height,
+                highest: max_height,
+            });
+        }
         Ok(Self {
             seed,
             sampler,
@@ -96,7 +131,16 @@ impl WorldGenerator {
             max_height,
             columns: ColumnCache::default(),
             blocks,
+            sea_level: settings.sea_level,
+            biome_names: settings.biomes.iter().map(|b| b.name.clone()).collect(),
         })
+    }
+
+    /// Name of a biome (`core:plains`), `None` for an index outside the settings' table.
+    pub fn biome_name(&self, biome: Biome) -> Option<&str> {
+        self.biome_names
+            .get(usize::from(biome.0))
+            .map(String::as_str)
     }
 
     /// Top solid block, biome and climate of the block column `(x, z)`.
@@ -189,12 +233,12 @@ impl WorldGenerator {
 
     /// Top and filler blocks of a column: sand near sea level, else its biome's.
     fn layers(&self, column: &Column) -> (BlockId, BlockId) {
-        let b = self.blocks;
-        if column.height <= SEA_LEVEL + 1 {
-            (b.sand, b.sand)
-        } else {
-            let layers = b.biomes[column.biome as usize];
-            (layers.top, layers.filler)
+        let b = &self.blocks;
+        match b.biomes.get(usize::from(column.biome.0)) {
+            Some(layers) if column.height > self.sea_level.saturating_add(1) => {
+                (layers.top, layers.filler)
+            }
+            _ => (b.sand, b.sand),
         }
     }
 
@@ -209,6 +253,11 @@ impl WorldGenerator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The frozen settings the golden hashes were computed with (`tests/data`).
+    pub(crate) fn settings() -> WorldgenSettings {
+        game_content::parse_worldgen(include_str!("../tests/data/worldgen.ron")).unwrap()
+    }
 
     fn generator() -> WorldGenerator {
         let defs = [
@@ -225,7 +274,7 @@ mod tests {
             color: [0; 3],
         })
         .collect();
-        WorldGenerator::new(42, &BlockRegistry::new(defs).unwrap()).unwrap()
+        WorldGenerator::new(42, &settings(), &BlockRegistry::new(defs).unwrap()).unwrap()
     }
 
     /// The early exits never change a chunk: every uniform chunk they return is what the

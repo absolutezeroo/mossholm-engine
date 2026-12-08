@@ -1,0 +1,375 @@
+//! Top-down PNG maps of the world generator, to tune `worldgen.ron` on pictures rather than
+//! on walks (report "Design génération procédurale voxel", step T1).
+//!
+//! ```text
+//! cargo run --release -p game_worldgen --example worldmap -- --seed 42 --layer height
+//! ```
+//!
+//! Every layer but `section` reads `WorldGenerator::column` only (no chunk is generated).
+//! Floats here are free of the generator's determinism rules: the picture is not the world.
+
+use std::collections::BTreeMap;
+use std::error::Error;
+use std::path::PathBuf;
+
+use game_content::ClimateInput;
+use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage};
+use game_worldgen::{Column, WorldGenerator};
+use image::{Rgb, RgbImage};
+
+const USAGE: &str = "\
+worldmap: top-down PNG map of a region of the world generator.
+
+  --seed N          world seed (default 42)
+  --center X,Z      block column at the centre of the image (default 0,0)
+  --size N          image side, in pixels (default 512)
+  --scale N         blocks per pixel (default 4)
+  --layer L         biome | height | continentalness | erosion | temperature | humidity |
+                    section (vertical cut along x through the centre, y = 0 in the middle)
+                    (default biome)
+  --out PATH        PNG to write (default worldmap-<layer>.png)
+  --content DIR     pack directory with pack.ron, blocks.ron, worldgen.ron
+                    (default the repo's content/core)";
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Layer {
+    Biome,
+    Height,
+    Climate(ClimateInput),
+    Section,
+}
+
+impl Layer {
+    fn parse(name: &str) -> Option<Self> {
+        Some(match name {
+            "biome" => Self::Biome,
+            "height" => Self::Height,
+            "continentalness" => Self::Climate(ClimateInput::Continentalness),
+            "erosion" => Self::Climate(ClimateInput::Erosion),
+            "temperature" => Self::Climate(ClimateInput::Temperature),
+            "humidity" => Self::Climate(ClimateInput::Humidity),
+            "section" => Self::Section,
+            _ => return None,
+        })
+    }
+}
+
+/// What to draw: `size × size` pixels of `scale × scale` blocks around `center`.
+#[derive(Clone, Copy, Debug)]
+struct View {
+    layer: Layer,
+    center: (i32, i32),
+    size: u32,
+    scale: u32,
+}
+
+impl View {
+    /// World coordinate of pixel `p` along an axis centred on `c`.
+    fn world(&self, c: i32, p: u32) -> i32 {
+        let half = i64::from(self.size / 2);
+        let offset = (i64::from(p) - half) * i64::from(self.scale);
+        // Clamped: a huge view saturates at the i32 range instead of wrapping.
+        (i64::from(c) + offset).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+    }
+}
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let mut seed = 42;
+    let mut view = View {
+        layer: Layer::Biome,
+        center: (0, 0),
+        size: 512,
+        scale: 4,
+    };
+    let mut layer_name = "biome".to_owned();
+    let mut out = None;
+    let mut content = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content/core"));
+
+    let mut args = std::env::args().skip(1);
+    while let Some(flag) = args.next() {
+        if flag == "--help" || flag == "-h" {
+            eprintln!("{USAGE}");
+            return Ok(());
+        }
+        let value = args
+            .next()
+            .ok_or(format!("{flag} needs a value\n\n{USAGE}"))?;
+        match flag.as_str() {
+            "--seed" => seed = value.parse()?,
+            "--center" => {
+                let (x, z) = value.split_once(',').ok_or("--center takes X,Z")?;
+                view.center = (x.trim().parse()?, z.trim().parse()?);
+            }
+            "--size" => view.size = value.parse()?,
+            "--scale" => view.scale = value.parse()?,
+            "--layer" => {
+                view.layer = Layer::parse(&value).ok_or(format!("unknown layer {value}"))?;
+                layer_name = value;
+            }
+            "--out" => out = Some(PathBuf::from(value)),
+            "--content" => content = PathBuf::from(value),
+            _ => return Err(format!("unknown option {flag}\n\n{USAGE}").into()),
+        }
+    }
+    if !(1..=8192).contains(&view.size) || !(1..=65536).contains(&view.scale) {
+        return Err("--size must be 1 to 8192 and --scale 1 to 65536".into());
+    }
+
+    let read = |file: &str| {
+        let path = content.join(file);
+        std::fs::read_to_string(&path).map_err(|e| format!("reading {}: {e}", path.display()))
+    };
+    let registry = game_content::load_core_pack(&read("pack.ron")?, &read("blocks.ron")?)?;
+    let settings = game_content::load_worldgen(&read("worldgen.ron")?, &registry)?;
+    let generator = WorldGenerator::new(seed, &settings, &registry)?;
+
+    let started = std::time::Instant::now();
+    let image = render(&generator, &registry, settings.sea_level, view);
+    let out = out.unwrap_or_else(|| PathBuf::from(format!("worldmap-{layer_name}.png")));
+    if let Some(dir) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir)?;
+    }
+    image.save(&out)?;
+    eprintln!(
+        "wrote {} ({layer_name}, seed {seed}, {} px at {} blocks/px around {:?}, {} ms)",
+        out.display(),
+        view.size,
+        view.scale,
+        view.center,
+        started.elapsed().as_millis()
+    );
+    Ok(())
+}
+
+fn render(
+    generator: &WorldGenerator,
+    registry: &BlockRegistry,
+    sea_level: i32,
+    view: View,
+) -> RgbImage {
+    match view.layer {
+        Layer::Section => section(generator, registry, sea_level, view),
+        _ => top_down(generator, sea_level, view),
+    }
+}
+
+fn top_down(generator: &WorldGenerator, sea_level: i32, view: View) -> RgbImage {
+    let n = view.size as usize;
+    let (cx, cz) = view.center;
+    let columns: Vec<Column> = (0..view.size)
+        .flat_map(|py| (0..view.size).map(move |px| (px, py)))
+        .map(|(px, py)| generator.column(view.world(cx, px), view.world(cz, py)))
+        .collect();
+    // Neighbours clamped at the image border.
+    let at = |px: usize, py: usize| &columns[py.min(n - 1) * n + px.min(n - 1)];
+    RgbImage::from_fn(view.size, view.size, |px, py| {
+        let (px, py) = (px as usize, py as usize);
+        let column = at(px, py);
+        let underwater = column.height <= sea_level;
+        let color = match view.layer {
+            Layer::Biome => {
+                let color = biome_color(generator.biome_name(column.biome).unwrap_or(""));
+                if underwater {
+                    mix(color, WATER, 0.5)
+                } else {
+                    color
+                }
+            }
+            Layer::Height => {
+                let h = |x: usize, y: usize| at(x, y).height as f32;
+                // Central differences, in blocks per block.
+                let step = 2.0 * view.scale as f32;
+                let dx = (h(px + 1, py) - h(px.saturating_sub(1), py)) / step;
+                let dz = (h(px, py + 1) - h(px, py.saturating_sub(1))) / step;
+                let shade = hillshade(dx, dz);
+                // Coastline: above the sea with a neighbour at or under it.
+                let coast = !underwater
+                    && [
+                        (px + 1, py),
+                        (px.saturating_sub(1), py),
+                        (px, py + 1),
+                        (px, py.saturating_sub(1)),
+                    ]
+                    .iter()
+                    .any(|&(x, y)| at(x, y).height <= sea_level);
+                if coast {
+                    COAST
+                } else {
+                    scale_color(height_color(column.height - sea_level), shade)
+                }
+            }
+            Layer::Climate(input) => diverging(column.climate.get(input)),
+            // Drawn by `section`, never here.
+            Layer::Section => MISSING,
+        };
+        Rgb(color)
+    })
+}
+
+/// Vertical cut: x across, y up, through the view's centre column `z`.
+fn section(
+    generator: &WorldGenerator,
+    registry: &BlockRegistry,
+    sea_level: i32,
+    view: View,
+) -> RgbImage {
+    let (cx, cz) = view.center;
+    let mut chunks: BTreeMap<ChunkPos, ChunkStorage> = BTreeMap::new();
+    RgbImage::from_fn(view.size, view.size, |px, py| {
+        // Pixel rows go down, y goes up: row size/2 is y = 0.
+        let y = -view.world(0, py);
+        let pos = BlockPos::new(view.world(cx, px), y, cz);
+        let (chunk, local) = pos.split();
+        let block = chunks
+            .entry(chunk)
+            .or_insert_with(|| generator.generate_chunk(chunk))
+            .get(local);
+        let color = if !pos.is_in_world() {
+            OUTSIDE
+        } else if block == BlockId::AIR {
+            if y <= sea_level { WATER } else { SKY }
+        } else {
+            registry.color(block).unwrap_or(MISSING)
+        };
+        Rgb(color)
+    })
+}
+
+const WATER: [u8; 3] = [52, 110, 190];
+const COAST: [u8; 3] = [20, 40, 90];
+const SKY: [u8; 3] = [200, 225, 250];
+/// Above or below the world's height.
+const OUTSIDE: [u8; 3] = [40, 40, 40];
+/// A block without a colour.
+const MISSING: [u8; 3] = [255, 0, 255];
+
+/// Fixed colours for the known biomes; others get a colour hashed from their name.
+fn biome_color(name: &str) -> [u8; 3] {
+    match name {
+        "core:plains" => [110, 190, 80],
+        "core:desert" => [230, 205, 130],
+        "core:mountains" => [140, 135, 130],
+        _ => {
+            // FNV-1a of the name: stable, so a biome keeps its colour between runs.
+            let h = name.bytes().fold(0x811C_9DC5_u32, |h, b| {
+                (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+            });
+            let [r, g, b, _] = h.to_le_bytes();
+            [r / 2 + 64, g / 2 + 64, b / 2 + 64]
+        }
+    }
+}
+
+/// Elevation ramp over the height above sea level: deep blue to light blue under water,
+/// then green, ochre, grey and white.
+fn height_color(h: i32) -> [u8; 3] {
+    const STOPS: [(f32, [u8; 3]); 7] = [
+        (-150.0, [10, 30, 80]),
+        (0.0, [90, 160, 220]),
+        (1.0, [90, 160, 70]),
+        (40.0, [170, 170, 90]),
+        (80.0, [150, 110, 80]),
+        (110.0, [140, 140, 140]),
+        (150.0, [250, 250, 250]),
+    ];
+    ramp(&STOPS, h as f32)
+}
+
+/// Blue (-1), white (0), red (+1).
+fn diverging(v: f32) -> [u8; 3] {
+    const STOPS: [(f32, [u8; 3]); 3] = [
+        (-1.0, [59, 76, 192]),
+        (0.0, [221, 221, 221]),
+        (1.0, [180, 4, 38]),
+    ];
+    ramp(&STOPS, v)
+}
+
+fn ramp(stops: &[(f32, [u8; 3])], v: f32) -> [u8; 3] {
+    let Some(&(_, first)) = stops.first() else {
+        return [0; 3];
+    };
+    let mut color = first;
+    for w in stops.windows(2) {
+        let ((x0, c0), (x1, c1)) = (w[0], w[1]);
+        if v >= x1 {
+            color = c1;
+        } else if v > x0 {
+            color = mix(c0, c1, (v - x0) / (x1 - x0));
+        }
+    }
+    color
+}
+
+/// Lambert shading of a surface with slopes `dx`, `dz`, lit from the north-west (top left).
+fn hillshade(dx: f32, dz: f32) -> f32 {
+    let normal = [-dx, 1.0, -dz];
+    let light = [-1.0, 1.5, -1.0];
+    let dot: f32 = normal.iter().zip(light).map(|(n, l)| n * l).sum();
+    let len = |v: [f32; 3]| v.iter().map(|c| c * c).sum::<f32>().sqrt();
+    let lambert = (dot / (len(normal) * len(light))).max(0.0);
+    0.35 + 0.65 * lambert
+}
+
+fn mix(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
+    let t = t.clamp(0.0, 1.0);
+    [0, 1, 2].map(|i| (f32::from(a[i]) + (f32::from(b[i]) - f32::from(a[i])) * t).round() as u8)
+}
+
+fn scale_color(c: [u8; 3], k: f32) -> [u8; 3] {
+    c.map(|v| (f32::from(v) * k).round().clamp(0.0, 255.0) as u8)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fnv(bytes: &[u8]) -> u64 {
+        bytes.iter().fold(0xCBF2_9CE4_8422_2325, |h, &b| {
+            (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01B3)
+        })
+    }
+
+    /// Every layer of a 64×64 map for a fixed seed: the same pixels twice (fresh generators,
+    /// so no cache is shared), and not a single flat colour.
+    #[test]
+    fn small_maps_are_deterministic() {
+        let registry = game_content::load_core_pack(
+            include_str!("../../../content/core/pack.ron"),
+            include_str!("../../../content/core/blocks.ron"),
+        )
+        .unwrap();
+        let settings = game_content::load_worldgen(
+            include_str!("../../../content/core/worldgen.ron"),
+            &registry,
+        )
+        .unwrap();
+        for name in [
+            "biome",
+            "height",
+            "continentalness",
+            "erosion",
+            "temperature",
+            "humidity",
+            "section",
+        ] {
+            let view = View {
+                layer: Layer::parse(name).unwrap(),
+                center: (-100, 50),
+                size: 64,
+                scale: 4,
+            };
+            let hashes: Vec<u64> = (0..2)
+                .map(|_| {
+                    let generator = WorldGenerator::new(42, &settings, &registry).unwrap();
+                    let image = render(&generator, &registry, settings.sea_level, view);
+                    assert_eq!(image.dimensions(), (64, 64));
+                    let first = image.get_pixel(0, 0);
+                    assert!(image.pixels().any(|p| p != first), "{name}: flat image");
+                    fnv(image.as_raw())
+                })
+                .collect();
+            assert_eq!(hashes[0], hashes[1], "{name}");
+        }
+    }
+}

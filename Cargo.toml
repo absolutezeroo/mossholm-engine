@@ -58,6 +58,10 @@ dot_vox = "5.2"
 # 1.1.1 (2024-03-05) is the latest on crates.io (checked 2026-12-07), MIT, only dep num-traits.
 # Used only by game_worldgen, behind its `noise` facade.
 fastnoise-lite = "1.1.1"
+# PNG maps of the world generator (game_worldgen's `worldmap` example, dev-dependency only).
+# 0.25.10 (2026-03-10) is the latest on crates.io (checked 2026-12-08), MIT OR Apache-2.0,
+# MSRV 1.88. PNG only: the defaults pull every format and rayon.
+image = { version = "0.25.10", default-features = false, features = ["png"] }
 
 # --- Async / server ---
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }

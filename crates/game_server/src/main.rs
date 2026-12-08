@@ -11,6 +11,7 @@ use bevy::log::LogPlugin;
 // Not the prelude glob: its `Context` extension trait clashes with `anyhow::Context`.
 use bevy::log::{info, warn};
 use bevy::prelude::{App, MinimalPlugins, PluginGroup as _, default};
+use game_content::WorldgenSettings;
 use game_net::PROTOCOL_ID;
 use game_server::{Exposure, ServerConfig, ServerPlugin, ServerWorld, env};
 use game_sim::{Blocks, TICK_DURATION};
@@ -56,12 +57,14 @@ fn main() -> anyhow::Result<()> {
         );
     }
 
-    let registry = load_core_registry()?;
+    let (registry, worldgen) = load_core_pack()?;
     let started = Instant::now();
-    let generator = WorldGenerator::new(config.seed, &registry).context("world generator")?;
+    let generator =
+        WorldGenerator::new(config.seed, &worldgen, &registry).context("world generator")?;
     let world = ServerWorld::generate(&generator, config.radius).context("generating the world")?;
     info!(
         seed = config.seed,
+        worldgen_version = worldgen.version,
         radius = config.radius,
         chunks = world.messages.0.len(),
         elapsed_ms = started.elapsed().as_millis(),
@@ -105,9 +108,10 @@ fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Loads the base game content (`content/core`). The content dir defaults to the repo's
-/// `content/`; override it with `VOXEL_CONTENT_DIR`.
-fn load_core_registry() -> anyhow::Result<BlockRegistry> {
+/// Loads the base game content (`content/core`): its blocks and its world generator
+/// settings. The content dir defaults to the repo's `content/`; override it with
+/// `VOXEL_CONTENT_DIR`.
+fn load_core_pack() -> anyhow::Result<(BlockRegistry, WorldgenSettings)> {
     let dir = std::env::var_os("VOXEL_CONTENT_DIR")
         .map_or_else(
             || PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")),
@@ -118,6 +122,9 @@ fn load_core_registry() -> anyhow::Result<BlockRegistry> {
         let path = dir.join(file);
         std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))
     };
-    game_content::load_core_pack(&read("pack.ron")?, &read("blocks.ron")?)
-        .context("loading the core content pack")
+    let registry = game_content::load_core_pack(&read("pack.ron")?, &read("blocks.ron")?)
+        .context("loading the core content pack")?;
+    let worldgen = game_content::load_worldgen(&read("worldgen.ron")?, &registry)
+        .context("loading the core world generator settings")?;
+    Ok((registry, worldgen))
 }

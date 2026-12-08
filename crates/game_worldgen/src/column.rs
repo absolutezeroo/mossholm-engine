@@ -6,12 +6,12 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use game_content::{ClimateInput, SplineSettings, WorldgenSettings};
 use game_voxel::{CHUNK_SIZE, ChunkPos, LocalPos};
 
 use crate::biome::{self, Biome};
 use crate::climate::{Climate, ClimateNoise};
 use crate::density::{DensityNoise, Lattice, LatticeColumn, Shape};
-use crate::hash;
 use crate::noise::Noise2d;
 use crate::spline::Spline;
 
@@ -21,29 +21,6 @@ pub(crate) const COLUMNS: usize = (CHUNK_SIZE * CHUNK_SIZE) as usize;
 /// Chunk columns kept by the cache: about 32 KiB each (lattice included), so about 32 MiB.
 // ponytail: fixed guess; ADR 0015 leaves the size to be measured with the streaming radius.
 const CACHE_CAPACITY: usize = 1024;
-
-/// Continentalness → base surface height (sea level is 0): deep ocean, shelf, shore, low
-/// land, inland hills.
-const BASE_HEIGHT: [(f32, f32); 7] = [
-    (-1.0, -48.0),
-    (-0.45, -32.0),
-    (-0.2, -6.0),
-    (-0.05, 4.0),
-    (0.15, 10.0),
-    (0.45, 28.0),
-    (1.0, 48.0),
-];
-
-/// Erosion → height of the detail relief (blocks above and below the base): mountains at
-/// low erosion, flat plains at high erosion. It also scales the 3D density's amplitude
-/// (`density::Shape`).
-const ROUGHNESS: [(f32, f32); 5] = [
-    (-1.0, 72.0),
-    (-0.45, 48.0),
-    (-0.15, 16.0),
-    (0.15, 6.0),
-    (1.0, 3.0),
-];
 
 /// Generated data of one block column.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -77,40 +54,68 @@ impl ColumnData {
     }
 }
 
-/// Pure function of the seed: block column → `Column`.
+/// A spline of one climate value.
+struct ClimateSpline {
+    input: ClimateInput,
+    spline: Spline,
+}
+
+impl ClimateSpline {
+    fn new(settings: &SplineSettings) -> Self {
+        Self {
+            input: settings.input,
+            spline: Spline::new(settings.points.iter().map(|p| (p.x, p.y))),
+        }
+    }
+
+    fn sample(&self, climate: &Climate) -> f32 {
+        self.spline.sample(climate.get(self.input))
+    }
+}
+
+/// Pure function of the seed and settings: block column → `Column`.
 pub(crate) struct ColumnSampler {
     climate: ClimateNoise,
+    /// 2D relief, scaled by the roughness.
     detail: Noise2d,
     density: DensityNoise,
-    base_height: Spline<7>,
-    roughness: Spline<5>,
+    /// `density.amplitude_scale` of the settings.
+    amplitude_scale: f32,
+    /// Base surface height (sea level is 0), from continentalness in the `core` pack.
+    base_height: ClimateSpline,
+    /// Height of the detail relief (blocks above and below the base), from erosion in the
+    /// `core` pack. It also scales the 3D density's amplitude (`density::Shape`).
+    roughness: ClimateSpline,
+    /// Biome climate points, in settings order.
+    biomes: Box<[biome::Point]>,
 }
 
 impl ColumnSampler {
-    pub(crate) fn new(seed: u64) -> Self {
+    pub(crate) fn new(seed: u64, settings: &WorldgenSettings) -> Self {
+        let noises = &settings.noises;
         Self {
-            climate: ClimateNoise::new(seed),
-            // Same salt and settings as the W1 heightmap, now scaled by the roughness.
-            detail: Noise2d::fbm(
-                hash::splitmix64(seed ^ hash::salt("core:height")),
-                1.0 / 128.0,
-                4,
-            ),
-            density: DensityNoise::new(seed),
-            base_height: Spline::new(BASE_HEIGHT),
-            roughness: Spline::new(ROUGHNESS),
+            climate: ClimateNoise::new(seed, noises),
+            detail: Noise2d::new(seed, &noises.detail),
+            density: DensityNoise::new(seed, &noises.density, settings.density.y_scale),
+            amplitude_scale: settings.density.amplitude_scale,
+            base_height: ClimateSpline::new(&settings.splines.base_height),
+            roughness: ClimateSpline::new(&settings.splines.roughness),
+            biomes: biome::points(&settings.biomes),
         }
     }
 
     /// Climate and density shape of the block column `(x, z)` (no 3D noise yet).
     pub(crate) fn sample(&self, x: i32, z: i32) -> (Climate, Shape) {
         let climate = self.climate.sample(x, z);
-        let base = self.base_height.sample(climate.continentalness);
-        let roughness = self.roughness.sample(climate.erosion);
+        let base = self.base_height.sample(&climate);
+        let roughness = self.roughness.sample(&climate);
         let relief = self.detail.sample(x, z) * roughness;
         // Within `height_bounds`, so the cast is lossless. `floor` is exact.
         let surface = (base + relief).floor() as i32;
-        (climate, Shape::new(surface, roughness))
+        (
+            climate,
+            Shape::new(surface, roughness, self.amplitude_scale),
+        )
     }
 
     /// `(lo, hi)`: in every column, blocks at or below `lo` are solid and blocks above `hi`
@@ -119,10 +124,10 @@ impl ColumnSampler {
     /// density band adds at most the largest `reach` on each side. Float rounding is
     /// monotone, so the bounds computed the same way hold for every sample.
     pub(crate) fn height_bounds(&self) -> (i32, i32) {
-        let (base_lo, base_hi) = self.base_height.range();
-        let (rough_lo, rough_hi) = self.roughness.range();
+        let (base_lo, base_hi) = self.base_height.spline.range();
+        let (rough_lo, rough_hi) = self.roughness.spline.range();
         let relief = rough_lo.abs().max(rough_hi.abs());
-        let reach = Shape::new(0, rough_hi).reach;
+        let reach = Shape::new(0, rough_hi, self.amplitude_scale).reach;
         (
             (base_lo - relief).floor() as i32 - reach,
             (base_hi + relief).floor() as i32 + reach,
@@ -156,7 +161,7 @@ impl ColumnSampler {
                 solid_up_to = solid_up_to.min(air - 1);
                 Column {
                     height: top_block(&shape, |y| noise.sample(y)),
-                    biome: biome::nearest(&climate),
+                    biome: biome::nearest(&self.biomes, &climate),
                     climate,
                 }
             })
@@ -228,16 +233,13 @@ impl ColumnCache {
 mod tests {
     use super::*;
 
-    #[test]
-    fn spline_tables_are_valid() {
-        assert!(Spline::new(BASE_HEIGHT).is_valid());
-        assert!(Spline::new(ROUGHNESS).is_valid());
-        assert!(ROUGHNESS.iter().all(|&(_, y)| y >= 0.0));
+    fn sampler(seed: u64) -> ColumnSampler {
+        ColumnSampler::new(seed, &crate::tests::settings())
     }
 
     #[test]
     fn bands_stay_within_the_bounds() {
-        let sampler = ColumnSampler::new(7);
+        let sampler = sampler(7);
         let (lo, hi) = sampler.height_bounds();
         // W2's -120..=120 widened by the largest reach, ceil(72² × 0.005) = 26.
         assert_eq!((lo, hi), (-146, 146));
@@ -258,7 +260,7 @@ mod tests {
     /// over 1600 chunk columns (seed 42); the bound below leaves headroom.
     #[test]
     fn lattice_matches_the_per_voxel_density_almost_everywhere() {
-        let sampler = ColumnSampler::new(42);
+        let sampler = sampler(42);
         let cache = ColumnCache::default();
         let (mut moved, mut band, mut flipped) = (0, 0, 0);
         // Mountains (3, -9), plains and desert, a plains/mountains border (-4, 1).
@@ -293,7 +295,7 @@ mod tests {
 
     #[test]
     fn cache_is_bounded_and_returns_the_computed_data() {
-        let sampler = ColumnSampler::new(7);
+        let sampler = sampler(7);
         let cache = ColumnCache::default();
         let first = cache.get(&sampler, 0, 0);
         assert!(Arc::ptr_eq(&first, &cache.get(&sampler, 0, 0)));
