@@ -10,8 +10,9 @@ use game_sim::VoxelWorld;
 
 use crate::terrain::chunks;
 
-/// Max distance from the eye to the closest point of a targeted block, in blocks.
-pub const REACH: f32 = 5.0;
+/// Max distance from the eye to the closest point of a targeted block, in blocks: the shared
+/// `game_sim::EDIT_REACH` (the server allows one more block).
+pub const REACH: f32 = game_sim::EDIT_REACH as f32 / game_voxel::SUB_BLOCK_UNITS as f32;
 
 /// Block under the crosshair and the face the ray entered through, if within reach.
 #[derive(Resource, Default)]

@@ -4,9 +4,11 @@
 //! This crate does not depend on Bevy and must never panic on network input.
 #![warn(clippy::indexing_slicing)]
 
+mod edit;
 mod input;
 mod world;
 
+pub use edit::{ClientIntent, Edit, EditResult};
 pub use input::MoveInput;
 pub use world::{
     ChunkPayload, EncodedChunk, MAX_CHUNK_PAYLOAD_LEN, PayloadTooLarge, WorldToClient,
@@ -15,4 +17,4 @@ pub use world::{
 /// Protocol version exchanged during the handshake. Any wire format change (adding, removing
 /// or reordering a variant or field) increments this value and adds an entry to
 /// `PROTOCOL_CHANGELOG.md`. Checked by `cargo xtask protocol-check`.
-pub const PROTOCOL_VERSION: u32 = 2;
+pub const PROTOCOL_VERSION: u32 = 3;

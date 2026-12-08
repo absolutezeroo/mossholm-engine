@@ -99,14 +99,18 @@ impl ServerWorld {
 /// its `encode()` bytes. `chunk` must be compacted (`generate_chunk` output is), or a uniform
 /// chunk stored as a palette would be sent encoded.
 pub fn chunk_data(pos: ChunkPos, chunk: &ChunkStorage) -> Result<WorldToClient, PayloadTooLarge> {
-    let payload = match chunk {
-        ChunkStorage::Uniform(block) => ChunkPayload::Uniform(*block),
-        other => ChunkPayload::Encoded(EncodedChunk::try_from(other.encode())?),
-    };
     Ok(WorldToClient::ChunkData {
         pos,
         revision: ChunkRevision(0),
-        payload,
+        payload: chunk_payload(chunk)?,
+    })
+}
+
+/// `chunk` as a `ChunkData` payload: its block id if uniform, else its `encode()` bytes.
+pub(crate) fn chunk_payload(chunk: &ChunkStorage) -> Result<ChunkPayload, PayloadTooLarge> {
+    Ok(match chunk {
+        ChunkStorage::Uniform(block) => ChunkPayload::Uniform(*block),
+        other => ChunkPayload::Encoded(EncodedChunk::try_from(other.encode())?),
     })
 }
 

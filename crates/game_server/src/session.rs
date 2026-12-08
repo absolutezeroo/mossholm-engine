@@ -4,10 +4,11 @@
 use bevy::prelude::*;
 use game_net::{WorldChannel, replicated_player};
 use game_protocol::WorldToClient;
-use game_sim::player_bundle;
+use game_sim::{Tick, player_bundle};
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, LinkOf, MessageSender, RemoteId, ReplicationSender};
 
+use crate::edit::EditLimiter;
 use crate::world::{ChunkMessages, SpawnPoint};
 
 pub(crate) fn plugin(app: &mut App) {
@@ -23,8 +24,9 @@ fn enable_replication(trigger: On<'_, '_, Add<LinkOf>>, mut commands: Commands<'
 
 /// On `Connected` (netcode accepted the connect token, so the `RemoteId` is the token's
 /// client id, never a value from a game packet): spawns the player, controlled and predicted
-/// by this client only, and pushes every chunk of the world on [`WorldChannel`]. The client
-/// never asks for chunks (INV-18).
+/// by this client only, gives the link its edit rate limiter, and pushes every chunk of the
+/// world (at its latest revision) on [`WorldChannel`]. The client never asks for chunks
+/// (INV-18).
 ///
 /// Disconnection needs no code: the player is `ControlledBy` this link with
 /// `Lifetime::SessionBased`, so lightyear despawns it when the link gets `Disconnected`.
@@ -37,6 +39,7 @@ fn spawn_player_and_send_world(
     mut links: Query<'_, '_, (&RemoteId, &mut MessageSender<WorldToClient>), With<ClientOf>>,
     chunks: Res<'_, ChunkMessages>,
     spawn: Res<'_, SpawnPoint>,
+    tick: Res<'_, Tick>,
     mut commands: Commands<'_, '_>,
 ) {
     let link = trigger.entity;
@@ -47,6 +50,7 @@ fn spawn_player_and_send_world(
     let player = commands
         .spawn((player_bundle(spawn.0), replicated_player(link, remote.0)))
         .id();
+    commands.entity(link).insert(EditLimiter::new(*tick));
     for message in &chunks.0 {
         sender.send::<WorldChannel>(message.clone());
     }

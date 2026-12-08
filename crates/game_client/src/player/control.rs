@@ -10,14 +10,16 @@ use bevy::{
     prelude::*,
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
-use game_net::{LocalInputMarker, MoveAction, MoveActionState, WriteMoveInput};
-use game_protocol::MoveInput;
+use game_net::{IntentChannel, LocalInputMarker, MoveAction, MoveActionState, WriteMoveInput};
+use game_protocol::{ClientIntent, MoveInput};
 use game_sim::{
     Blocks, Edit, EditCooldown, PrevSimPos, SimPos, Tick, VoxelWorld, player_aabb, try_edit,
 };
 use game_voxel::{BlockFlags, BlockId, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
-use lightyear::prelude::is_in_rollback;
+use lightyear::prelude::client::Client;
+use lightyear::prelude::{Connected, MessageSender, is_in_rollback};
 
+use crate::net::edits::PredictedEdits;
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::{self, OrbitCamera};
 use crate::terrain::chunks::ChunkMeshes;
@@ -52,7 +54,7 @@ impl JumpLatch {
 pub struct SelectedBlock(pub usize);
 
 #[derive(Resource, Default)]
-struct LocalEditCooldown(EditCooldown);
+pub struct LocalEditCooldown(EditCooldown);
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<JumpLatch>()
@@ -62,7 +64,7 @@ pub fn plugin(app: &mut App) {
             RunFixedMainLoop,
             (
                 // Before `grab_cursor`, so the click that grabs the cursor edits nothing.
-                (select_block, edit_blocks).before(camera::grab_cursor),
+                (select_block, edit_from_mouse.pipe(predict_edit)).before(camera::grab_cursor),
                 latch_jump,
             )
                 .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
@@ -168,54 +170,64 @@ pub fn placeable_blocks(registry: &BlockRegistry) -> impl Iterator<Item = BlockI
 }
 
 /// Left click breaks the targeted block, right click places the selected block against the
-/// targeted face. The rules (support, free cell, players, cooldown) are `game_sim::try_edit`,
-/// the same function the server will run; reach was already checked by the aiming.
-// ponytail: edits apply to the client's world only until step N6 (edit intents validated by
-// the server): the server never sees them, so a chunk it sends again erases them, and walking
-// into a locally placed block mispredicts (the server corrects the player through it).
-#[expect(
-    clippy::too_many_arguments,
-    reason = "a Bevy system: each parameter is a resource it reads"
-)]
-fn edit_blocks(
+/// targeted face: the edit for [`predict_edit`]. Reach was already checked by the aiming.
+fn edit_from_mouse(
     mouse: Res<'_, ButtonInput<MouseButton>>,
     windows: Query<'_, '_, &CursorOptions, With<PrimaryWindow>>,
     targeted: Res<'_, TargetedBlock>,
     selected: Res<'_, SelectedBlock>,
+    blocks: Res<'_, Blocks>,
+) -> Option<Edit> {
+    let grabbed = windows
+        .single()
+        .is_ok_and(|cursor| cursor.grab_mode != CursorGrabMode::None);
+    let hit = targeted.0.filter(|_| grabbed)?;
+    if mouse.just_pressed(MouseButton::Left) {
+        Some(Edit::Break { block: hit.block })
+    } else if mouse.just_pressed(MouseButton::Right) {
+        Some(Edit::Place {
+            against: hit.block,
+            // No face when the ray starts inside a block: nothing to place against.
+            face: hit.face?,
+            block: placeable_blocks(&blocks).nth(selected.0)?,
+        })
+    } else {
+        None
+    }
+}
+
+/// Predicts `edit`: applies it now if the shared rules (`game_sim::try_edit`, the function
+/// the server runs) accept it, remeshes, sends it as an `EditRequest`, and lets the server's
+/// ack settle it (`net::edits`). Without a connection, or with too many unanswered edits,
+/// nothing is edited.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a Bevy system: each parameter is a resource it uses"
+)]
+pub fn predict_edit(
+    In(edit): In<Option<Edit>>,
     tick: Res<'_, Tick>,
     players: Query<'_, '_, &SimPos>,
     mut cooldown: ResMut<'_, LocalEditCooldown>,
     mut world: ResMut<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
     mut chunks: ChunkMeshes<'_, '_>,
+    mut predicted: ResMut<'_, PredictedEdits>,
+    mut senders: Query<'_, '_, &mut MessageSender<ClientIntent>, (With<Client>, With<Connected>)>,
 ) {
-    let grabbed = windows
-        .single()
-        .is_ok_and(|cursor| cursor.grab_mode != CursorGrabMode::None);
-    let (Some(hit), true) = (targeted.0, grabbed) else {
+    let (Some(edit), Ok(mut sender)) = (edit, senders.single_mut()) else {
         return;
     };
-    let edit = if mouse.just_pressed(MouseButton::Left) {
-        Edit::Break { block: hit.block }
-    } else if mouse.just_pressed(MouseButton::Right) {
-        // No face when the ray starts inside a block: nothing to place against.
-        let Some(face) = hit.face else { return };
-        let Some(block) = placeable_blocks(&blocks).nth(selected.0) else {
-            return;
-        };
-        Edit::Place {
-            against: hit.block,
-            face,
-            block,
-        }
-    } else {
+    if predicted.is_full() {
         return;
-    };
+    }
     let bodies: Vec<_> = players.iter().map(|pos| player_aabb(pos.0)).collect();
     let Ok(applied) = try_edit(&mut world, &blocks, edit, &bodies, &mut cooldown.0, *tick) else {
         // ponytail: a refused edit is silent until there is UI feedback.
         return;
     };
+    let seq = predicted.predict(applied);
+    sender.send::<IntentChannel>(ClientIntent::EditRequest { seq, edit });
     // Synchronous, so the edit shows in this frame on every chunk it touches.
     for chunk in applied.pos.chunks_to_remesh() {
         chunks.remesh_now(chunk, &world, &blocks);

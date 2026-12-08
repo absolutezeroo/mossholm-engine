@@ -83,7 +83,7 @@ Simulation déterministe partagée.
 
 ### `crates/game_net`
 Colle avec la bibliothèque réseau.
-- `NetClientPlugin` / `NetServerPlugin` : plugins lightyear au pas `TICK_DURATION` puis le protocole (`protocol.rs`) : channel `WorldChannel` (`WorldToClient`), `SimPos`/`SimVel`/`MoveState` répliqués et prédits, input `MoveAction` (enveloppe de `MoveInput`), `authorize_controlled_targets`, `PROTOCOL_ID` pour netcode. Pré-jeu et intentions client *(prévus)* avec leurs messages.
+- `NetClientPlugin` / `NetServerPlugin` : plugins lightyear au pas `TICK_DURATION` puis le protocole (`protocol.rs`) : channel `WorldChannel` (`WorldToClient`), `SimPos`/`SimVel`/`MoveState` répliqués et prédits, input `MoveAction` (enveloppe de `MoveInput`), `authorize_controlled_targets`, `PROTOCOL_ID` pour netcode. Channel d'intentions `IntentChannel` (`ClientIntent`). Pré-jeu *(prévu)* avec ses messages.
 - Recopie `LocalTimeline` → `game_sim::Tick` en `FixedFirst` (`tick.rs`) et `ActionState<MoveAction>` → `PlayerInput` en `FixedPreUpdate` (`input.rs`, ADR 0002). `replicated_player` : composants de réplication d'un joueur (`ControlledBy`), à poser par le serveur.
 - Tests client + serveur en mémoire : `tests/client_server.rs`.
 - `DEFAULT_SERVER_PORT` et `DEV_PRIVATE_KEY` (clé netcode de développement) : partagés par les deux binaires.
@@ -100,16 +100,16 @@ Binaire headless.
 - Bibliothèque + binaire. `main.rs` : réglages (`config.rs`, variables `VOXEL_*`, barrière X1 sur l'adresse), pack `core`, génération du monde, socket UDP + serveur netcode. Le reste est testable en mémoire (`tests/connection.rs`).
 - `ServerPlugin` : `NetServerPlugin`, `SimPlugin` sans `LocalTickPlugin`, cycle de vie client (`session.rs`) : `ReplicationSender` sur chaque nouveau lien, joueur créé et monde entier poussé sur `WorldChannel` à `Connected` (étape N4 ; après `Ready` à l'étape N7), joueur supprimé par lightyear à la déconnexion (`Lifetime::SessionBased`).
 - `ServerWorld` (`world.rs`) : petit monde généré au démarrage, de façon synchrone, entouré d'une coquille d'air d'un chunk ; messages `ChunkData` construits une fois ; point d'apparition.
-- À venir : validation des intentions, `RateLimiter` *(prévu)*, état de `Session` par lien (pré-jeu, ADR 0012).
+- À venir : état de `Session` par lien (pré-jeu, ADR 0012).
 - Streaming (ADR 0014) : cylindre d'intérêt avec hystérésis par client, état `queued` / `in_flight` / `sent`, fenêtre en vol réglée par `ChunkAck`, cache des chunks compressés par `(ChunkPos, ChunkRevision)` ; génération (`game_worldgen`) et compression dans `AsyncComputeTaskPool`, DB via tokio.
-- Éditions : `EditRequest { seq }` validée, `EditAck`, `BlockChanged` diffusé aux clients qui ont le chunk.
+- Éditions (`edit.rs`) : `EditRequest { seq }` validée (seau à jetons par lien, monde, chunk chargé, portée depuis l'œil serveur, `try_edit`), révision du chunk et `ChunkData` en cache mis à jour, `BlockChanged` diffusé aux clients connectés (tous ont tout le monde aujourd'hui) puis `EditAck`.
 - Contenu : découverte des packs de `content/`, table d'ids du monde, `BlockRegistry`, instantané du registre envoyé aux clients (ADR 0009, 0012).
 - Module `mods` *(prévu, ADR 0013)* : scripts Wasm des packs sur wasmtime, côté serveur seulement ; leurs commandes sont validées comme des intentions.
 
 ### `crates/game_client`
 Binaire Bevy. Joue uniquement en réseau (`cargo run -p game_client --features dev`, après `cargo run -p game_server`) :
-- `net` : connexion (`connection` : `spawn_client(auth, transport)`, UDP aujourd'hui, transport en mémoire pour un serveur intégré plus tard ; `Authentication::Manual` avec la clé de dev seulement sous la feature `dev`), chunks reçus (`world_sync` : `WorldToClient` → vérifié et décodé → `VoxelWorld` → `MeshQueue`), joueurs répliqués (`players` : capsule, joueur local sur `Add<Predicted>`).
-- `player` : input échantillonné dans `MoveActionState` (set `WriteMoveInput`), caméra, visée, édition (locale seulement jusqu'à N6).
+- `net` : connexion (`connection` : `spawn_client(auth, transport)`, UDP aujourd'hui, transport en mémoire pour un serveur intégré plus tard ; `Authentication::Manual` avec la clé de dev seulement sous la feature `dev`), chunks reçus (`world_sync` : `WorldToClient` → vérifié et décodé → `VoxelWorld` → `MeshQueue`), joueurs répliqués (`players` : capsule, joueur local sur `Add<Predicted>`), éditions prédites (`edits` : en attente par `seq` jusqu'à l'`EditAck`) et révisions par chunk (`world_sync`).
+- `player` : input échantillonné dans `MoveActionState` (set `WriteMoveInput`), caméra, visée, édition prédite puis envoyée au serveur.
 - `terrain` : meshing async et entités de mesh des chunks ; `debug` : overlay F3 (dont l'état de connexion et le RTT).
 - `ClientPlugin` *(prévu)* : input, prédiction et interpolation (via `game_net`), meshing async des chunks (seulement quand les 26 voisins sont là, résultats périmés jetés, ADR 0014), `ToonMaterial` *(prévu)* (`ExtendedMaterial<StandardMaterial, ToonExt>`), contours, UI.
 
@@ -135,7 +135,7 @@ Liste complète et moyens de vérification : `docs/INVARIANTS.md`. Les plus stru
 - Aucun `bevy::Entity` ne sort du processus (réseau ou disque).
 - Aucun appel bloquant dans un système exécuté pendant le tick.
 - Le client ne nomme **jamais** un chunk : le serveur choisit ce qu'il envoie (INV-18). Aucune décompression sans plafond (INV-19).
-- `game_worldgen` ne dépend **pas** de Bevy, et `game_client` ne dépend **pas** de `game_worldgen`.
+- `game_worldgen` ne dépend **pas** de Bevy, et `game_client` ne dépend **pas** de `game_worldgen`. Exception de test : `game_client` a `game_server` en dev-dependency (tests de bout en bout en mémoire), jamais en dépendance normale (ce que vérifie `deps-check`).
 
 ## Préoccupations transverses
 

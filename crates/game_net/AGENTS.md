@@ -8,7 +8,8 @@ Seul crate qui connaît la bibliothèque réseau (lightyear 0.31.0, ADR 0003). C
 - Channels (ADR 0003, amendement du 2026-12-07) :
   - inputs : `InputPlugin::<MoveAction>` (channel interne de lightyear) ;
   - `WorldChannel`, serveur → client, fiable ordonné, priorité `WORLD_CHANNEL_PRIORITY` (0,5) : `WorldToClient` (ADR 0014) ;
-  - pré-jeu et intentions client : enregistrés avec leurs premiers messages (N6, N7).
+  - `IntentChannel`, client → serveur, fiable ordonné, priorité 1,0 : `ClientIntent` (`EditRequest`, puis `ChunkAck`) ; enregistré après l'input (v3) ;
+  - pré-jeu : enregistré avec ses premiers messages (N7).
 - Envoi : `MessageSender<M>::send::<Channel>(msg)` sur l'entité du lien (serveur : le `ClientOf` du client). Réception : `MessageReceiver<M>::receive()` dans la frame (`Update` convient) ; lightyear vide les messages non lus en `Last`.
 - Un enum de messages par couple (channel, sens), enregistrés **dans un ordre fixe** dans `protocol.rs` (channels, messages, composants, inputs) : lightyear numérote dans l'ordre d'enregistrement. On ajoute à la fin.
 - Un nouveau channel ou un changement de fiabilité demande un ADR.

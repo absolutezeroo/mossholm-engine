@@ -65,7 +65,7 @@ Quand un nouveau terme apparaît dans le code ou un ADR, ajoute-le ici.
 | **Bit-packing** | Stocker chaque index de palette sur juste assez de bits (1, 2, 4, 8…) selon la taille de la palette. | `BitArray`. |
 | **Compaction** | Reconstruction de la palette d'un chunk sans les entrées devenues inutiles, à la largeur minimale. Forme canonique : mêmes blocs, mêmes octets. | Un `TrimExcess()` déterministe. |
 | **Chunk uniforme** | Chunk rempli d'un seul bloc (air, pierre) : stocké comme une seule valeur. | — |
-| **Révision de chunk** | Compteur (`ChunkRevision`, prévu) incrémenté à chaque modification et porté par chaque `BlockChanged`. Il sert à invalider caches et maillages, et à détecter un client désynchronisé : le client attend toujours `révision locale + 1` (ADR 0014). | ETag. |
+| **Révision de chunk** | Compteur (`ChunkRevision`) incrémenté à chaque modification et porté par chaque `BlockChanged`. Il sert à invalider caches et maillages, et à détecter un client désynchronisé : le client attend toujours `révision locale + 1` (ADR 0014). | ETag. |
 | **Meshing** | Transformation des voxels d'un chunk en triangles affichables. | — |
 | **Face culling** | Ne générer que les faces visibles (voisin transparent ou vide). | — |
 | **Greedy meshing** | Fusionner les faces adjacentes identiques en grands quads. *Binary greedy meshing* : variante très rapide à base de masques de bits. | — |

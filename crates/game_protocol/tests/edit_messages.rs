@@ -1,0 +1,240 @@
+//! Wire format tests for block edits: `ClientIntent::EditRequest` (client -> server) and
+//! `WorldToClient::BlockChanged` / `WorldToClient::EditAck` (server -> client). Round-trip,
+//! golden bytes, maximum size, rejection.
+
+use game_protocol::{ClientIntent, Edit, EditResult, WorldToClient};
+use game_voxel::{BlockId, BlockPos, ChunkRevision, Face};
+use proptest::prelude::*;
+use serde::Serialize;
+
+/// Largest `ClientIntent`: variant (1) + seq u32 varint (5) + edit variant (1) +
+/// 3 × i32 varint (15) + face (1) + u16 varint (3).
+const MAX_INTENT_SIZE: usize = 1 + 5 + 1 + 15 + 1 + 3;
+/// Largest edit `WorldToClient`: `EditAck` = variant (1) + seq (5) + result variant (1) +
+/// pos (15) + block (3); `BlockChanged` = 1 + 15 + 3 + 5 is smaller.
+const MAX_EDIT_WORLD_SIZE: usize = 1 + 5 + 1 + 15 + 3;
+
+#[expect(
+    clippy::unwrap_used,
+    reason = "test helper outside #[test]: encoding into a Vec cannot fail"
+)]
+fn encode<T: Serialize>(msg: &T) -> Vec<u8> {
+    postcard::to_stdvec(msg).unwrap()
+}
+
+fn block_pos() -> impl Strategy<Value = BlockPos> {
+    (any::<i32>(), any::<i32>(), any::<i32>()).prop_map(|(x, y, z)| BlockPos::new(x, y, z))
+}
+
+fn face() -> impl Strategy<Value = Face> {
+    prop_oneof![
+        Just(Face::NegX),
+        Just(Face::PosX),
+        Just(Face::NegY),
+        Just(Face::PosY),
+        Just(Face::NegZ),
+        Just(Face::PosZ),
+    ]
+}
+
+fn edit() -> impl Strategy<Value = Edit> {
+    prop_oneof![
+        block_pos().prop_map(|block| Edit::Break { block }),
+        (block_pos(), face(), any::<u16>()).prop_map(|(against, face, b)| Edit::Place {
+            against,
+            face,
+            block: BlockId(b),
+        }),
+    ]
+}
+
+fn world_edit_message() -> impl Strategy<Value = WorldToClient> {
+    let result = prop_oneof![
+        Just(EditResult::Accepted),
+        (block_pos(), any::<u16>()).prop_map(|(pos, b)| EditResult::Rejected {
+            pos,
+            actual: BlockId(b),
+        }),
+    ];
+    prop_oneof![
+        (block_pos(), any::<u16>(), any::<u32>()).prop_map(|(pos, b, rev)| {
+            WorldToClient::BlockChanged {
+                pos,
+                block: BlockId(b),
+                revision: ChunkRevision(rev),
+            }
+        }),
+        (any::<u32>(), result).prop_map(|(seq, result)| WorldToClient::EditAck { seq, result }),
+    ]
+}
+
+proptest! {
+    #[test]
+    fn intent_roundtrip(seq in any::<u32>(), edit in edit()) {
+        let msg = ClientIntent::EditRequest { seq, edit };
+        let bytes = encode(&msg);
+        prop_assert!(bytes.len() <= MAX_INTENT_SIZE);
+        prop_assert_eq!(postcard::from_bytes::<ClientIntent>(&bytes).unwrap(), msg);
+    }
+
+    #[test]
+    fn world_edit_roundtrip(msg in world_edit_message()) {
+        let bytes = encode(&msg);
+        prop_assert!(bytes.len() <= MAX_EDIT_WORLD_SIZE);
+        prop_assert_eq!(postcard::from_bytes::<WorldToClient>(&bytes).unwrap(), msg);
+    }
+
+    /// Any input decodes to a value or an error, never a panic.
+    #[test]
+    fn arbitrary_bytes_never_panic(bytes in proptest::collection::vec(any::<u8>(), 0..40)) {
+        let _ = postcard::from_bytes::<ClientIntent>(&bytes);
+        let _ = postcard::from_bytes::<WorldToClient>(&bytes);
+    }
+}
+
+const MIN: BlockPos = BlockPos::new(i32::MIN, i32::MIN, i32::MIN);
+
+#[test]
+fn largest_messages_hit_the_max_size() {
+    let intent = ClientIntent::EditRequest {
+        seq: u32::MAX,
+        edit: Edit::Place {
+            against: MIN,
+            face: Face::PosZ,
+            block: BlockId(u16::MAX),
+        },
+    };
+    assert_eq!(encode(&intent).len(), MAX_INTENT_SIZE);
+    let ack = WorldToClient::EditAck {
+        seq: u32::MAX,
+        result: EditResult::Rejected {
+            pos: MIN,
+            actual: BlockId(u16::MAX),
+        },
+    };
+    assert_eq!(encode(&ack).len(), MAX_EDIT_WORLD_SIZE);
+    // Well under the 1200-byte fragmentation threshold: one packet each.
+    const { assert!(MAX_INTENT_SIZE < 1200 && MAX_EDIT_WORLD_SIZE < 1200) };
+}
+
+#[test]
+fn invalid_bytes_are_rejected() {
+    // ClientIntent variant 1 does not exist (yet).
+    assert!(postcard::from_bytes::<ClientIntent>(&[1, 0, 0, 0, 0, 0]).is_err());
+    // EditRequest, seq 0, Edit variant 2 does not exist.
+    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 2, 0, 0, 0]).is_err());
+    // EditRequest, seq 0, Place at (0, 0, 0), face 6 does not exist.
+    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 1, 0, 0, 0, 6, 1]).is_err());
+    // EditRequest, seq 0, Break, x = a 6-byte varint (overflows i32).
+    let overlong = [0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01, 0, 0];
+    assert!(postcard::from_bytes::<ClientIntent>(&overlong).is_err());
+    // EditAck, seq 0, EditResult variant 2 does not exist.
+    assert!(postcard::from_bytes::<WorldToClient>(&[3, 0, 2, 0, 0, 0, 0]).is_err());
+}
+
+#[test]
+fn truncated_messages_are_errors_not_panics() {
+    let intent = encode(&ClientIntent::EditRequest {
+        seq: 70_000,
+        edit: Edit::Place {
+            against: BlockPos::new(-5, 300, 1 << 20),
+            face: Face::NegZ,
+            block: BlockId(1000),
+        },
+    });
+    for cut in 0..intent.len() {
+        assert!(postcard::from_bytes::<ClientIntent>(&intent[..cut]).is_err());
+    }
+    let ack = encode(&WorldToClient::EditAck {
+        seq: 70_000,
+        result: EditResult::Rejected {
+            pos: BlockPos::new(-5, 300, 1 << 20),
+            actual: BlockId(1000),
+        },
+    });
+    for cut in 0..ack.len() {
+        assert!(postcard::from_bytes::<WorldToClient>(&ack[..cut]).is_err());
+    }
+}
+
+#[test]
+fn edit_cell_and_target() {
+    let against = BlockPos::new(1, 2, 3);
+    let place = Edit::Place {
+        against,
+        face: Face::NegY,
+        block: BlockId(4),
+    };
+    assert_eq!(place.targeted(), against);
+    assert_eq!(place.cell(), BlockPos::new(1, 1, 3));
+    let brk = Edit::Break { block: against };
+    assert_eq!((brk.targeted(), brk.cell()), (against, against));
+}
+
+fn hex<T: Serialize>(msg: &T) -> String {
+    let hex: Vec<String> = encode(msg).iter().map(|b| format!("{b:02x}")).collect();
+    hex.join(" ")
+}
+
+/// Golden bytes: if this snapshot changes, the wire format changed. Bump PROTOCOL_VERSION,
+/// add a PROTOCOL_CHANGELOG.md entry, and have a human review the snapshot.
+#[test]
+fn golden_wire_format() {
+    let intents = [
+        (
+            "break at origin, seq 0",
+            ClientIntent::EditRequest {
+                seq: 0,
+                edit: Edit::Break {
+                    block: BlockPos::new(0, 0, 0),
+                },
+            },
+        ),
+        (
+            "place block 300 on +Y of (-1, 64, 1023), seq 300",
+            ClientIntent::EditRequest {
+                seq: 300,
+                edit: Edit::Place {
+                    against: BlockPos::new(-1, 64, 1023),
+                    face: Face::PosY,
+                    block: BlockId(300),
+                },
+            },
+        ),
+    ];
+    let world = [
+        (
+            "block (-2, 5, 7) changed to 3, revision 1",
+            WorldToClient::BlockChanged {
+                pos: BlockPos::new(-2, 5, 7),
+                block: BlockId(3),
+                revision: ChunkRevision(1),
+            },
+        ),
+        (
+            "ack seq 300 accepted",
+            WorldToClient::EditAck {
+                seq: 300,
+                result: EditResult::Accepted,
+            },
+        ),
+        (
+            "ack seq 1 rejected, (0, -1, 0) is block 2",
+            WorldToClient::EditAck {
+                seq: 1,
+                result: EditResult::Rejected {
+                    pos: BlockPos::new(0, -1, 0),
+                    actual: BlockId(2),
+                },
+            },
+        ),
+    ];
+    let mut dump = String::new();
+    for (name, msg) in intents {
+        dump += &format!("ClientIntent {name}: {}\n", hex(&msg));
+    }
+    for (name, msg) in world {
+        dump += &format!("WorldToClient {name}: {}\n", hex(&msg));
+    }
+    insta::assert_snapshot!(dump);
+}

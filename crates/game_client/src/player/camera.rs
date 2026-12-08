@@ -19,7 +19,7 @@ use game_sim::{Blocks, VoxelWorld};
 use crate::terrain::chunks;
 
 /// Eye (and camera pivot) height above the target's feet, in blocks.
-pub const EYE_HEIGHT: f32 = 1.62;
+pub const EYE_HEIGHT: f32 = game_sim::EYE_HEIGHT as f32 / game_voxel::SUB_BLOCK_UNITS as f32;
 /// Radians per mouse count (same order as Bevy's `physics_in_fixed_timestep` example).
 const MOUSE_SENSITIVITY: f32 = 0.003;
 /// Pitch range; negative looks down.
