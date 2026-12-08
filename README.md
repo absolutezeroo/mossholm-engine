@@ -1,144 +1,144 @@
-# Kit agents IA pour un MMORPG voxel en Rust
+# AI agent kit for a voxel MMORPG in Rust
 
-Ce kit sert de point de départ à un dépôt de MMORPG voxel au style cartoon : client Bevy 0.20, serveur Bevy headless autoritaire, Rust 1.100 / edition 2024. Il vise à rendre les agents de code (Claude Code, Codex, GitHub Copilot, Cursor…) **fiables**. Pour cela, il leur donne les commandes exactes, les règles propres au projet et des procédures pas à pas. Surtout, il applique mécaniquement ce qui doit toujours être vrai : lints, CI, hooks, permissions.
+This kit is a starting point for the repository of a cartoon-style voxel MMORPG: Bevy 0.20 client, authoritative headless Bevy server, Rust 1.100 / edition 2024. It aims to make coding agents (Claude Code, Codex, GitHub Copilot, Cursor...) **reliable**. To do so, it gives them the exact commands, the project-specific rules and step-by-step procedures. Above all, it mechanically enforces what must always be true: lints, CI, hooks, permissions.
 
-> Une fois le kit installé, ce fichier peut être déplacé en `docs/agents/KIT.md`, et remplacé par le README de ton jeu.
+> Once the kit is installed, this file can be moved to `docs/agents/KIT.md` and replaced by your game's README.
 
-## Contenu
+## Contents
 
 ```
-AGENTS.md                      instructions communes à tous les agents (< 150 lignes)
-CLAUDE.md                      « @AGENTS.md » + quelques lignes propres à Claude Code
-crates/<crate>/AGENTS.md       règles locales par crate (lues par Codex, Copilot…)
-crates/<crate>/CLAUDE.md       « @AGENTS.md » pour que Claude Code charge aussi les règles locales
-.agents/skills/<nom>/          12 skills (SKILL.md + references/ + scripts/) : SOURCE DE VÉRITÉ
-.claude/skills/<nom>/          copie identique pour Claude Code (qui ne lit pas .agents/)
+AGENTS.md                      instructions shared by all agents (< 150 lines)
+CLAUDE.md                      "@AGENTS.md" + a few lines specific to Claude Code
+crates/<crate>/AGENTS.md       local per-crate rules (read by Codex, Copilot...)
+crates/<crate>/CLAUDE.md       "@AGENTS.md" so that Claude Code also loads the local rules
+.agents/skills/<name>/         12 skills (SKILL.md + references/ + scripts/): SOURCE OF TRUTH
+.claude/skills/<name>/         identical copy for Claude Code (which does not read .agents/)
 .claude/settings.json          permissions (allow/ask/deny) + hooks
-.claude/hooks/*.sh             hooks bash (actifs) ; *.ps1 = variantes PowerShell (inactives)
-.claude/agents/reviewer.md     sous-agent de revue en lecture seule
-.github/copilot-instructions.md  résumé pour les surfaces Copilot qui ignorent AGENTS.md
-.github/workflows/ci.yml       fmt, clippy -D warnings, nextest, doctests, cargo-deny, règles d'archi
-docs/ARCHITECTURE.md           carte du code (style matklad), invariants, préoccupations transverses
-docs/INVARIANTS.md             règles non négociables et COMMENT chacune est vérifiée
-docs/GLOSSARY.md               vocabulaire (tick, AOI, palette, réconciliation…) avec repères C#/.NET
-docs/adr/                      modèle MADR + 6 ADR initiaux au statut « Proposé »
-docs/agents/EVALS.md           tâches de référence pour mesurer l'effet des instructions
-Cargo.toml                     workspace virtuel, resolver 3, workspace.dependencies, workspace.lints
-crates/*                       squelettes (Cargo.toml + lib.rs/main.rs documentés), aucun code de jeu
+.claude/hooks/*.sh             bash hooks (active); *.ps1 = PowerShell variants (inactive)
+.claude/agents/reviewer.md     read-only review subagent
+.github/copilot-instructions.md  summary for the Copilot surfaces that ignore AGENTS.md
+.github/workflows/ci.yml       fmt, clippy -D warnings, nextest, doctests, cargo-deny, architecture rules
+docs/ARCHITECTURE.md           code map (matklad style), invariants, cross-cutting concerns
+docs/INVARIANTS.md             non-negotiable rules and HOW each one is checked
+docs/GLOSSARY.md               vocabulary (tick, AOI, palette, reconciliation...) with C#/.NET pointers
+docs/adr/                      MADR template + 6 initial ADRs with status "Proposed"
+docs/agents/EVALS.md           reference tasks to measure the effect of the instructions
+Cargo.toml                     virtual workspace, resolver 3, workspace.dependencies, workspace.lints
+crates/*                       skeletons (Cargo.toml + documented lib.rs/main.rs), no game code
 crates/xtask                   cargo xtask ci | check | deps-check | sync-skills | protocol-check
 rustfmt.toml, clippy.toml, deny.toml, rust-toolchain.toml, .cargo/config.toml, .config/nextest.toml
-.gitignore, .gitattributes     LF forcé (indispensable pour les scripts bash sous Windows)
+.gitignore, .gitattributes     LF enforced (essential for bash scripts on Windows)
 ```
 
-### Les 12 skills
+### The 12 skills
 
-| Skill | Sert à |
+| Skill | Used for |
 |---|---|
-| `rust-workspace-conventions` | crates, dépendances, erreurs, lints, idiomes Rust (repères C#) |
-| `add-network-message` | ajouter un message de bout en bout (protocole, version, validation, tests, fuzz) |
-| `add-gameplay-system` | système ECS déterministe dans `game_sim`, tests headless |
-| `voxel-chunk-work` | coordonnées, palette, meshing, AO, remesh des voisins, streaming |
-| `toon-rendering` | matériau toon (ExtendedMaterial), contours, palette, brouillard |
-| `server-authority-review` | checklist anti-triche pour tout chemin d'entrée client |
-| `persistence-change` | migrations sqlx, transactions d'objets anti-dupe, write-behind |
-| `netcode-prediction` | prédiction, réconciliation, interpolation (lightyear) |
-| `write-adr` | rédiger ou remplacer un ADR (script `new-adr.sh`) |
-| `bevy-upgrade` | montée de version de Bevy et de l'écosystème |
-| `performance-profiling` | budgets, Tracy/puffin, benchs avant/après |
-| `testing-strategy` | quel test écrire, nextest, proptest, insta, headless, bots, netem |
+| `rust-workspace-conventions` | crates, dependencies, errors, lints, Rust idioms (C# pointers) |
+| `add-network-message` | adding a message end to end (protocol, version, validation, tests, fuzz) |
+| `add-gameplay-system` | deterministic ECS system in `game_sim`, headless tests |
+| `voxel-chunk-work` | coordinates, palette, meshing, AO, neighbor remesh, streaming |
+| `toon-rendering` | toon material (ExtendedMaterial), outlines, palette, fog |
+| `server-authority-review` | anti-cheat checklist for every client input path |
+| `persistence-change` | sqlx migrations, anti-dupe item transactions, write-behind |
+| `netcode-prediction` | prediction, reconciliation, interpolation (lightyear) |
+| `write-adr` | writing or superseding an ADR (`new-adr.sh` script) |
+| `bevy-upgrade` | upgrading Bevy and its ecosystem |
+| `performance-profiling` | budgets, Tracy/puffin, before/after benchmarks |
+| `testing-strategy` | which test to write, nextest, proptest, insta, headless, bots, netem |
 
-Les skills respectent la spécification Agent Skills :
-- `name` en minuscules et tirets, identique au nom du dossier ;
-- `description` à la troisième personne, qui dit quoi **et** quand, en moins de 1024 caractères ;
-- corps de moins de 500 lignes, détails dans `references/` ;
-- seulement les champs standard `name` et `description`, pour rester portables entre outils.
+The skills follow the Agent Skills specification:
+- `name` in lowercase with hyphens, identical to the folder name;
+- `description` in the third person, saying what **and** when, in under 1024 characters;
+- body under 500 lines, details in `references/`;
+- only the standard `name` and `description` fields, to stay portable across tools.
 
-## Quel outil lit quoi
+## Which tool reads what
 
-| Outil | Instructions | Skills | Remarques |
+| Tool | Instructions | Skills | Notes |
 |---|---|---|---|
-| **Claude Code** | `CLAUDE.md` (qui importe `AGENTS.md`), puis `crates/*/CLAUDE.md` à la demande | `.claude/skills/` | Quand un CLAUDE.md existe, Claude Code **n'utilise pas** AGENTS.md directement, d'où l'import `@AGENTS.md` et les `CLAUDE.md` de crate. Il ne lit rien sous `.agents/`. Hooks et permissions : `.claude/settings.json`. |
-| **Codex** | `AGENTS.md` de la racine jusqu'au dossier courant, concaténés (plafond par défaut : **32 Kio**) | `.agents/skills/` (du dossier courant à la racine) | Vérifier : `codex --ask-for-approval never "Summarize the current instructions."` |
-| **GitHub Copilot** | agent cloud, revue de code et CLI : `AGENTS.md` (et CLAUDE.md) ; VS Code Chat : `AGENTS.md` ; chat GitHub.com et Visual Studio : **seulement** `.github/copilot-instructions.md` | Copilot et VS Code supportent les Agent Skills, mais les dossiers exacts n'ont pas été vérifiés (`.github/skills` ou `.claude/skills` selon la surface) | Si besoin, copier aussi les skills dans le dossier documenté par GitHub. |
-| **Cursor, Gemini CLI, Zed, Aider…** | `AGENTS.md` (Gemini : régler le fichier de contexte sur AGENTS.md ; Aider : `read: AGENTS.md`) | variable | — |
+| **Claude Code** | `CLAUDE.md` (which imports `AGENTS.md`), then `crates/*/CLAUDE.md` on demand | `.claude/skills/` | When a CLAUDE.md exists, Claude Code **does not use** AGENTS.md directly, hence the `@AGENTS.md` import and the crate `CLAUDE.md` files. It reads nothing under `.agents/`. Hooks and permissions: `.claude/settings.json`. |
+| **Codex** | `AGENTS.md` from the root down to the current folder, concatenated (default cap: **32 KiB**) | `.agents/skills/` (from the current folder up to the root) | Check: `codex --ask-for-approval never "Summarize the current instructions."` |
+| **GitHub Copilot** | cloud agent, code review and CLI: `AGENTS.md` (and CLAUDE.md); VS Code Chat: `AGENTS.md`; GitHub.com chat and Visual Studio: **only** `.github/copilot-instructions.md` | Copilot and VS Code support Agent Skills, but the exact folders have not been verified (`.github/skills` or `.claude/skills` depending on the surface) | If needed, also copy the skills into the folder documented by GitHub. |
+| **Cursor, Gemini CLI, Zed, Aider...** | `AGENTS.md` (Gemini: set the context file to AGENTS.md; Aider: `read: AGENTS.md`) | varies | — |
 
-## Installation dans un dépôt
+## Installing in a repository
 
-1. **Copier** le contenu du dossier `voxel-mmo-agents-kit/` à la racine du dépôt (fichiers cachés compris). Sous Windows, décompresser avec un outil qui conserve les fichiers commençant par un point.
-2. **Personnaliser** :
-   - nom du jeu et résumé dans `AGENTS.md` ;
-   - `decision-makers` dans les ADR ;
-   - budgets dans la skill `performance-profiling`.
-3. **Fins de ligne et droits** (important sous Windows) :
+1. **Copy** the contents of the `voxel-mmo-agents-kit/` folder to the root of the repository (hidden files included). On Windows, unzip with a tool that keeps files starting with a dot.
+2. **Customize**:
+   - game name and summary in `AGENTS.md`;
+   - `decision-makers` in the ADRs;
+   - budgets in the `performance-profiling` skill.
+3. **Line endings and permissions** (important on Windows):
    ```sh
    git add --renormalize .
    git update-index --chmod=+x .claude/hooks/*.sh .agents/skills/write-adr/scripts/*.sh .claude/skills/write-adr/scripts/*.sh
    ```
-4. **Outils** :
+4. **Tools**:
    ```sh
-   rustup toolchain install           # lit rust-toolchain.toml (1.100)
+   rustup toolchain install           # reads rust-toolchain.toml (1.100)
    cargo install cargo-nextest cargo-deny cargo-insta --locked
-   cargo install sqlx-cli --no-default-features --features rustls,postgres --locked   # selon l'ADR 0006
+   cargo install sqlx-cli --no-default-features --features rustls,postgres --locked   # per ADR 0006
    ```
-5. **Vérifier** que le squelette compile : `cargo xtask ci` (ou au minimum `cargo check --workspace`, puis `cargo xtask deps-check`).
-6. **Valider les ADR** (`docs/adr/`, statut « Proposé ») : passe chacun en « Accepté » ou modifie-le avant de construire dessus. Les points à trancher sont listés à la fin de chaque ADR.
-7. **Activer les dépendances** au fur et à mesure : décommenter les lignes des `Cargo.toml` de crate au premier usage réel.
-8. **Protéger `main`** sur GitHub : CI obligatoire, revue humaine avant fusion. C'est le dernier mot déterministe.
+5. **Check** that the skeleton compiles: `cargo xtask ci` (or at least `cargo check --workspace`, then `cargo xtask deps-check`).
+6. **Validate the ADRs** (`docs/adr/`, status "Proposed"): move each one to "Accepted" or change it before building on it. The open questions are listed at the end of each ADR.
+7. **Enable dependencies** as you go: uncomment the lines in the crate `Cargo.toml` files at the first real use.
+8. **Protect `main`** on GitHub: required CI, human review before merge. This is the final deterministic word.
 
 ### Windows
 
-- Claude Code exécute les hooks via bash : Git for Windows (Git Bash) doit être installé. Les scripts n'exigent ni `jq` ni Python : `jq` est utilisé s'il est présent, sinon `sed`.
-- Si bash n'est pas disponible, remplace dans `.claude/settings.json` chaque commande `bash "$CLAUDE_PROJECT_DIR/.claude/hooks/X.sh"` par
+- Claude Code runs the hooks through bash: Git for Windows (Git Bash) must be installed. The scripts require neither `jq` nor Python: `jq` is used if present, otherwise `sed`.
+- If bash is not available, replace in `.claude/settings.json` each command `bash "$CLAUDE_PROJECT_DIR/.claude/hooks/X.sh"` with
   `powershell -NoProfile -ExecutionPolicy Bypass -File "$CLAUDE_PROJECT_DIR/.claude/hooks/X.ps1"`.
-  Les variantes `.ps1` reprennent la même logique, mais **n'ont pas été testées** dans ce kit : essaie-les une fois avant de t'y fier.
-- Pas de liens symboliques dans le kit (droits administrateur nécessaires sous Windows, et Git les extrait en fichiers texte sans `core.symlinks`). C'est pourquoi les skills sont **copiées** et pourquoi `CLAUDE.md` importe `AGENTS.md`.
-- Linker rapide : voir les sections commentées de `.cargo/config.toml` (`rust-lld.exe` sous Windows).
+  The `.ps1` variants follow the same logic, but **have not been tested** in this kit: try them once before relying on them.
+- No symbolic links in the kit (administrator rights required on Windows, and Git checks them out as text files without `core.symlinks`). This is why the skills are **copied** and why `CLAUDE.md` imports `AGENTS.md`.
+- Fast linker: see the commented-out sections of `.cargo/config.toml` (`rust-lld.exe` on Windows).
 
-## Hooks et permissions Claude Code
+## Claude Code hooks and permissions
 
-| Mécanisme | Effet | Dérogation |
+| Mechanism | Effect | Override |
 |---|---|---|
-| `PreToolUse` → `protect-files.sh` | bloque (exit 2) Edit/Write sur `Cargo.lock`, les migrations SQL déjà commitées, `.github/workflows/`, `.claude/settings.json` et `.claude/hooks/`, la copie générée `.claude/skills/`, ainsi que `.env*`/`secrets/` | lancer Claude Code avec `CLAUDE_ALLOW_PROTECTED=lock,workflows,migrations,agent-config` (au choix). Les secrets ne sont jamais dérogeables. |
-| `PostToolUse` → `format-rust.sh` | `rustfmt` sur le `.rs` modifié (silencieux, n'échoue jamais) | — |
-| `Stop` → `stop-cargo-check.sh` | `cargo check --workspace --all-targets` si des `.rs`/`.toml` sont modifiés. En cas d'échec, exit 2 et les erreurs sont renvoyées à Claude, qui doit corriger. Claude Code abandonne après 8 blocages consécutifs. | `CLAUDE_SKIP_STOP_CHECK=1` |
-| `permissions.deny` | lecture et écriture de `.env*`/`secrets/`, `git push --force`, `rm -rf`, `cargo publish`, `sqlx database drop` | — (les règles deny s'appliquent dans tous les modes) |
-| `permissions.ask` | `cargo add/update/remove/install`, `cargo insta accept/review`, `sqlx migrate run/revert`, `git push`, `git reset --hard`… | — |
-| `permissions.allow` | commandes cargo de vérification (check, clippy, test, nextest, fmt, xtask, deny…) et git en lecture | — |
+| `PreToolUse` → `protect-files.sh` | blocks (exit 2) Edit/Write on `Cargo.lock`, already committed SQL migrations, `.github/workflows/`, `.claude/settings.json` and `.claude/hooks/`, the generated `.claude/skills/` copy, as well as `.env*`/`secrets/` | start Claude Code with `CLAUDE_ALLOW_PROTECTED=lock,workflows,migrations,agent-config` (any subset). Secrets can never be overridden. |
+| `PostToolUse` → `format-rust.sh` | `rustfmt` on the modified `.rs` (silent, never fails) | — |
+| `Stop` → `stop-cargo-check.sh` | `cargo check --workspace --all-targets` if `.rs`/`.toml` files are modified. On failure, exit 2 and the errors are sent back to Claude, which must fix them. Claude Code gives up after 8 consecutive blocks. | `CLAUDE_SKIP_STOP_CHECK=1` |
+| `permissions.deny` | reading and writing `.env*`/`secrets/`, `git push --force`, `rm -rf`, `cargo publish`, `sqlx database drop` | — (deny rules apply in every mode) |
+| `permissions.ask` | `cargo add/update/remove/install`, `cargo insta accept/review`, `sqlx migrate run/revert`, `git push`, `git reset --hard`... | — |
+| `permissions.allow` | cargo verification commands (check, clippy, test, nextest, fmt, xtask, deny...) and read-only git | — |
 
-Les hooks ne voient que les outils Edit/Write : une commande Bash peut contourner `protect-files`. C'est pour cela qu'il y a aussi des règles `deny`, et qu'il est conseillé d'activer le sandbox de Claude Code (`/sandbox`). Les règles `deny` d'un `settings.json` commité s'appliquent immédiatement. Les règles `allow` et les hooks attendent que le dossier soit marqué comme de confiance.
+Hooks only see the Edit/Write tools: a Bash command can bypass `protect-files`. This is why there are also `deny` rules, and why enabling the Claude Code sandbox (`/sandbox`) is recommended. The `deny` rules of a committed `settings.json` apply immediately. The `allow` rules and the hooks wait until the folder is marked as trusted.
 
-## Ce qui est appliqué mécaniquement, et ce qui ne l'est pas
+## What is mechanically enforced, and what is not
 
-Une instruction dans AGENTS.md reste une **recommandation** : le modèle peut ne pas la suivre. Le kit fait donc vérifier mécaniquement tout ce qui peut l'être :
+An instruction in AGENTS.md remains a **recommendation**: the model may not follow it. The kit therefore has everything that can be checked mechanically checked mechanically:
 
-- **Lints** (`[workspace.lints]`) : `unsafe_code = "forbid"`, `unwrap_used`/`expect_used`/`panic` en avertissement (bloquants via `-D warnings` en CI), `indexing_slicing` dans le protocole. `crates/game_sim/clippy.toml` interdit `Instant::now`, `SystemTime::now` et `HashMap`/`HashSet` (déterminisme).
-- **xtask** :
-  - `deps-check` : serveur sans rendu, client sans persistence, crates purs sans Bevy ;
-  - `protocol-check` : un golden de format modifié exige le bump de version et une entrée de changelog ;
-  - `sync-skills --check` : les deux copies des skills sont identiques.
-- **CI** : tout ce qui précède, plus fmt, nextest, doctests et cargo-deny (licences, CVE, `bincode` interdit).
-- **Hooks et permissions** : voir le tableau ci-dessus.
-- **Ne repose que sur la revue** (skill `server-authority-review`, sous-agent `reviewer`, toi) : la validation métier des messages clients, les transactions d'objets, l'absence de blocage dans le tick. `docs/INVARIANTS.md` indique pour chaque règle comment elle est vérifiée.
+- **Lints** (`[workspace.lints]`): `unsafe_code = "forbid"`, `unwrap_used`/`expect_used`/`panic` as warnings (blocking through `-D warnings` in CI), `indexing_slicing` in the protocol. `crates/game_sim/clippy.toml` forbids `Instant::now`, `SystemTime::now` and `HashMap`/`HashSet` (determinism).
+- **xtask**:
+  - `deps-check`: server without rendering, client without persistence, pure crates without Bevy;
+  - `protocol-check`: a modified format golden requires the version bump and a changelog entry;
+  - `sync-skills --check`: the two copies of the skills are identical.
+- **CI**: everything above, plus fmt, nextest, doctests and cargo-deny (licenses, CVEs, `bincode` forbidden).
+- **Hooks and permissions**: see the table above.
+- **Relies on review only** (`server-authority-review` skill, `reviewer` subagent, you): business validation of client messages, item transactions, no blocking in the tick. `docs/INVARIANTS.md` states for each rule how it is checked.
 
-## Maintenir le kit à jour
+## Keeping the kit up to date
 
-- **Skills** : modifier uniquement `.agents/skills/`, puis lancer `cargo xtask sync-skills`. La CI échoue si les copies divergent.
-- **Une correction demandée deux fois à un agent** : ajoute une ligne précise dans l'`AGENTS.md` concerné. Mieux encore, transforme-la en lint, test, hook ou règle `deny`.
-- **Taille** : garder `AGENTS.md` sous 150 lignes (Claude recommande moins de 200 lignes par fichier ; Codex plafonne la chaîne de fichiers à 32 Kio). Pas de majuscules ni de « IMPORTANT » à répétition : ça pousse le modèle à sur-appliquer la règle.
-- **Après chaque montée de Bevy** : mettre à jour les versions et les noms d'API dans AGENTS.md, les AGENTS.md de crate et les skills (skill `bevy-upgrade`).
-- **Deux fois par an** : relire `ARCHITECTURE.md`, `INVARIANTS.md` et les ADR. Avec Claude Code, `/doctor prompt-audit` signale les instructions obsolètes ou contradictoires.
-- **Mesurer** l'effet des changements d'instructions avec `docs/agents/EVALS.md`.
+- **Skills**: edit only `.agents/skills/`, then run `cargo xtask sync-skills`. CI fails if the copies diverge.
+- **A correction asked of an agent twice**: add a precise line to the relevant `AGENTS.md`. Better still, turn it into a lint, test, hook or `deny` rule.
+- **Size**: keep `AGENTS.md` under 150 lines (Claude recommends under 200 lines per file; Codex caps the file chain at 32 KiB). No capitals or repeated "IMPORTANT": it pushes the model to over-apply the rule.
+- **After each Bevy upgrade**: update the versions and API names in AGENTS.md, the crate AGENTS.md files and the skills (`bevy-upgrade` skill).
+- **Twice a year**: reread `ARCHITECTURE.md`, `INVARIANTS.md` and the ADRs. With Claude Code, `/doctor prompt-audit` flags obsolete or contradictory instructions.
+- **Measure** the effect of instruction changes with `docs/agents/EVALS.md`.
 
-## Ce que dit la recherche, et pourquoi le kit est court
+## What the research says, and why the kit is short
 
-- Gloaguen et al. (*Evaluating AGENTS.md*, ICLR 2026, arXiv:2602.11988) : les fichiers de contexte, rédigés par un LLM ou par des développeurs, n'ont **pas** amélioré en général le taux de réussite, et ont augmenté le coût d'inférence de plus de 20 %. Les vues d'ensemble du dépôt n'aidaient pas. Ce qui aide : documenter les **pratiques non standard** que l'agent ne peut pas deviner.
-- Lulla et al. (arXiv:2601.20404) : avec AGENTS.md, le temps d'exécution médian baisse de 28,6 % et les tokens de sortie de 16,6 %, pour un taux d'achèvement comparable.
-- Conclusion appliquée ici : AGENTS.md ne contient que les commandes, les invariants propres au projet, les pièges et des pointeurs. Les procédures longues sont dans des skills chargées seulement si nécessaire. Tout ce qui doit toujours arriver est confié à un mécanisme déterministe.
+- Gloaguen et al. (*Evaluating AGENTS.md*, ICLR 2026, arXiv:2602.11988): context files, whether written by an LLM or by developers, did **not** improve the success rate in general, and increased inference cost by more than 20%. Repository overviews did not help. What helps: documenting the **non-standard practices** the agent cannot guess.
+- Lulla et al. (arXiv:2601.20404): with AGENTS.md, median run time drops by 28.6% and output tokens by 16.6%, for a comparable completion rate.
+- Conclusion applied here: AGENTS.md contains only the commands, the project-specific invariants, the pitfalls and pointers. Long procedures live in skills loaded only when needed. Everything that must always happen is handed to a deterministic mechanism.
 
-## Limites et points non vérifiés
+## Limitations and unverified points
 
-- **lightyear 0.31** : la doc docs.rs n'a pas été générée (la dernière doc en ligne est la 0.30.1). Les skills demandent de vérifier l'API dans la doc locale (`cargo doc -p lightyear --open`).
-- Les versions marquées `VERIFY` dans `Cargo.toml` (sqlx, thiserror, anyhow, tracing, proptest, insta, divan, rand_chacha) n'ont pas été confirmées par la veille.
-- Le format exact de `deny.toml` (schéma v2) et les versions des actions GitHub sont à confirmer au premier lancement.
-- Les variantes PowerShell des hooks ne sont pas testées. Les dossiers de skills de Copilot et VS Code ne sont pas vérifiés.
-- Le squelette a été compilé et passé à clippy avec la toolchain disponible lors de la création (Rust 1.97, `rust-version` abaissé pour l'occasion), sans dépendances externes. Avec Rust 1.100, le lint `cargo::unused_dependencies` s'ajoute.
+- **lightyear 0.31**: the docs.rs documentation was not generated (the latest online docs are 0.30.1). The skills ask to check the API in the local docs (`cargo doc -p lightyear --open`).
+- The versions marked `VERIFY` in `Cargo.toml` (sqlx, thiserror, anyhow, tracing, proptest, insta, divan, rand_chacha) were not confirmed by the survey.
+- The exact format of `deny.toml` (v2 schema) and the GitHub Actions versions are to be confirmed on the first run.
+- The PowerShell variants of the hooks are not tested. The Copilot and VS Code skill folders are not verified.
+- The skeleton was compiled and run through clippy with the toolchain available at creation time (Rust 1.97, `rust-version` lowered for the occasion), without external dependencies. With Rust 1.100, the `cargo::unused_dependencies` lint is added.

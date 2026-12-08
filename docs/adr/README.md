@@ -25,3 +25,4 @@ Tant qu'un ADR est « Proposé », la décision est une recommandation : valide-
 | 0017 | [Eau statique, bloc `core:water` non solide posé par la génération, drapeau `LIQUID`](0017-eau-statique.md) | Proposé |
 | 0018 | [Serveur intégré pour le solo et le LAN, dans un binaire `game` qui assemble `game_client` et `game_server`](0018-serveur-integre-solo-et-lan.md) | Proposé |
 | 0019 | [Teinte des biomes : ids de biome par colonne dans `ChunkData`, fondu côté client dans la couleur de sommet](0019-teinte-des-biomes.md) | Proposé |
+| 0020 | [Layered configuration in RON: server file, world settings locked at creation, client file](0020-layered-configuration.md) | Accepted |

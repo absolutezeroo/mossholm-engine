@@ -1,94 +1,94 @@
 ---
 name: server-authority-review
-description: Fournit une checklist de revue anti-triche et sécurité pour tout chemin d'entrée client du serveur MMO. Elle couvre la session, les bornes et la validation des messages, le débit (token bucket), la portée et la ligne de vue, les cooldowns côté serveur, les machines d'état, le rejeu et l'idempotence, le travail non borné (DoS), les paniques, les fuites d'informations par la réplication et les opérations économiques. Elle produit un rapport de constats classés par gravité et les tests de rejet à écrire. À utiliser avant de terminer tout changement qui ajoute ou modifie un handler de message client, une intention de joueur, la validation de mouvement, l'édition de blocs, l'inventaire, l'échange, le chat ou l'authentification, ou sur demande d'audit de sécurité ou d'anti-cheat.
+description: Covers an anti-cheat and security review checklist for every client input path of the MMO server. It covers the session, message bounds and validation, rate limiting (token bucket), reach and line of sight, server-side cooldowns, state machines, replay and idempotence, unbounded work (DoS), panics, information leaks through replication, and economic operations. It produces a report of findings ranked by severity and the rejection tests to write. Use before finishing any change that adds or modifies a client message handler, a player intent, movement validation, block editing, inventory, trading, chat or authentication, or when asked for a security or anti-cheat audit.
 ---
 
-# Revue d'autorité serveur
+# Server authority review
 
-Principe : **un client modifié peut envoyer n'importe quel octet, à n'importe quel rythme, dans n'importe quel ordre.** Le serveur ne fait confiance qu'à son propre état. Les catégories détaillées (mouvement, blocs, inventaire, chat, combat, échange) sont dans `references/threat-checklist.md`.
+Principle: **a modified client can send any byte, at any rate, in any order.** The server trusts only its own state. The detailed categories (movement, blocks, inventory, chat, combat, trading) are in `references/threat-checklist.md`.
 
-Avec Claude Code, le sous-agent `reviewer` (`.claude/agents/reviewer.md`) applique cette checklist en lecture seule, avec un regard neuf : utilise-le en complément de ta propre passe.
+With Claude Code, the `reviewer` subagent (`.claude/agents/reviewer.md`) applies this checklist read-only, with fresh eyes: use it in addition to your own pass.
 
-## 1. Inventorier les chemins d'entrée
+## 1. Inventory the input paths
 
-1. Liste les variantes de `ClientMessage` ajoutées ou modifiées (`git diff` sur `crates/game_protocol`).
-2. Pour chacune, trouve le handler dans `game_server` et suis le flux : décodage, puis validation, puis effet sur l'état, puis persistance éventuelle, puis réplication vers les autres clients.
-3. Liste aussi les entrées indirectes : composants **répliqués du client vers le serveur** (il ne devrait pas y en avoir), inputs, handshake, reconnexion.
+1. List the `ClientMessage` variants that were added or modified (`git diff` on `crates/game_protocol`).
+2. For each one, find the handler in `game_server` and follow the flow: decoding, then validation, then effect on state, then persistence if any, then replication to the other clients.
+3. Also list the indirect inputs: components **replicated from the client to the server** (there should be none), inputs, handshake, reconnection.
 
-## 2. Checklist par chemin (chaque point : OK, KO ou sans objet)
+## 2. Checklist per path (each item: OK, KO or not applicable)
 
-**A. Décodage et bornes**
-- [ ] Taille du paquet plafonnée avant désérialisation.
-- [ ] Chaînes et listes bornées au décodage (`BoundedString`, `BoundedVec`).
-- [ ] Flottants : NaN et ±inf rejetés. Valeurs hors plage (angle, index de slot, quantité ≤ 0) rejetées.
-- [ ] Aucun `unwrap`, `expect`, `panic!` ni indexation `[i]` sur une donnée reçue.
+**A. Decoding and bounds**
+- [ ] Packet size capped before deserialization.
+- [ ] Strings and lists bounded at decode time (`BoundedString`, `BoundedVec`).
+- [ ] Floats: NaN and ±inf rejected. Out-of-range values (angle, slot index, quantity ≤ 0) rejected.
+- [ ] No `unwrap`, `expect`, `panic!` or `[i]` indexing on received data.
 
-**B. Identité et autorisation**
-- [ ] L'acteur est déduit de la **connexion ou session**, jamais d'un champ du message.
-- [ ] Propriété vérifiée (l'objet, l'entité ou le slot appartient bien à l'acteur).
-- [ ] Permission de zone ou de claim (bâtiment protégé, zone sûre).
+**B. Identity and authorization**
+- [ ] The actor is derived from the **connection or session**, never from a message field.
+- [ ] Ownership checked (the item, entity or slot really belongs to the actor).
+- [ ] Zone or claim permission (protected building, safe zone).
 
-**C. Plausibilité physique et temporelle**
-- [ ] Portée : distance entre la position **serveur** de l'acteur et la cible ≤ maximum (marge de lag explicite et documentée).
-- [ ] Ligne de vue si pertinent (pas d'action à travers les murs).
-- [ ] Cooldowns et durées mesurés en ticks serveur. Une durée annoncée par le client est ignorée.
-- [ ] Mouvement : déplacement par tick ≤ vitesse max × dt + tolérance, pas de traversée de voxels solides, gravité respectée.
+**C. Physical and temporal plausibility**
+- [ ] Reach: distance between the actor's **server** position and the target ≤ maximum (explicit and documented lag margin).
+- [ ] Line of sight where relevant (no actions through walls).
+- [ ] Cooldowns and durations measured in server ticks. A duration announced by the client is ignored.
+- [ ] Movement: displacement per tick ≤ max speed × dt + tolerance, no passing through solid voxels, gravity respected.
 
-**D. Machine d'état**
-- [ ] L'action est-elle permise dans l'état courant (mort, assis, en échange, en chargement, en téléportation) ?
-- [ ] Ordre : un message reçu « trop tôt » (avant le handshake, après la déconnexion logique) est rejeté.
+**D. State machine**
+- [ ] Is the action allowed in the current state (dead, sitting, trading, loading, teleporting)?
+- [ ] Order: a message received "too early" (before the handshake, after logical disconnection) is rejected.
 
-**E. Débit, rejeu, idempotence**
-- [ ] Token bucket par connexion **et** par type de message. Seuils documentés.
-- [ ] Un message rejoué (même numéro de séquence, même clé d'idempotence) ne produit pas deux fois l'effet.
-- [ ] Rejet : compteur et log `debug` ; déconnexion après un seuil ; pas de `warn` à chaque paquet.
+**E. Rate, replay, idempotence**
+- [ ] Token bucket per connection **and** per message type. Thresholds documented.
+- [ ] A replayed message (same sequence number, same idempotency key) does not produce the effect twice.
+- [ ] Rejection: counter and `debug` log; disconnection after a threshold; no `warn` on every packet.
 
-**F. Travail borné (anti-DoS)**
-- [ ] Aucune valeur client ne pilote une boucle, une allocation ou une requête DB sans plafond (rayon de chunks, nombre d'éléments, pagination).
-- [ ] Files par client bornées : en cas de débordement, on lâche ou on déconnecte, la mémoire ne grossit pas.
-- [ ] Aucune action client ne déclenche de travail bloquant dans le tick (DB, disque).
+**F. Bounded work (anti-DoS)**
+- [ ] No client value drives a loop, an allocation or a DB query without a cap (chunk radius, number of elements, pagination).
+- [ ] Per-client queues bounded: on overflow, drop or disconnect; memory does not grow.
+- [ ] No client action triggers blocking work in the tick (DB, disk).
 
-**G. Économie et persistance**
-- [ ] Tout transfert d'objet ou de monnaie tient dans **une** transaction (skill `persistence-change`).
-- [ ] Pas de fenêtre « retiré de A mais pas encore ajouté à B » observable ou exploitable par une déconnexion.
+**G. Economy and persistence**
+- [ ] Every item or currency transfer fits in **one** transaction (`persistence-change` skill).
+- [ ] No "removed from A but not yet added to B" window that is observable or exploitable through a disconnection.
 
-**H. Fuites d'information**
-- [ ] Les composants répliqués ne contiennent rien de privé (inventaire d'autrui, position d'un joueur invisible, loot non révélé).
-- [ ] La visibilité (AOI) filtre les entités hors de portée. Pas de wallhack possible par simple lecture du trafic.
-- [ ] Les messages d'erreur renvoyés au client ne révèlent pas d'information interne.
+**H. Information leaks**
+- [ ] Replicated components contain nothing private (someone else's inventory, position of an invisible player, unrevealed loot).
+- [ ] Visibility (AOI) filters out entities that are out of range. No wallhack possible by simply reading the traffic.
+- [ ] Error messages sent back to the client do not reveal internal information.
 
-**I. Logs et secrets**
-- [ ] Pas de mot de passe, jeton ni donnée personnelle dans les logs. IP seulement au niveau `debug`, ou hachée.
+**I. Logs and secrets**
+- [ ] No password, token or personal data in logs. IP only at `debug` level, or hashed.
 
-## 3. Tests à exiger
+## 3. Tests to require
 
-Pour chaque règle de validation, **un test de rejet** sur une App serveur headless : message construit à la main et envoyé au handler, puis assertion que l'état est inchangé et que le compteur de rejet a augmenté. Plus un test du cas nominal. Cas types :
+For each validation rule, **one rejection test** on a headless server App: a hand-built message sent to the handler, then an assertion that the state is unchanged and that the rejection counter went up. Plus one test of the nominal case. Typical cases:
 
-- hors portée ; pas propriétaire ; cooldown non écoulé ; état interdit ;
-- débit dépassé (N+1 messages dans la fenêtre) ;
-- rejeu du même message ;
-- valeurs extrêmes (NaN, i32::MIN, longueur max + 1).
+- out of reach; not the owner; cooldown not elapsed; forbidden state;
+- rate exceeded (N+1 messages in the window);
+- replay of the same message;
+- extreme values (NaN, i32::MIN, max length + 1).
 
-Fuzz du décodeur : voir la skill `add-network-message`.
+Decoder fuzzing: see the `add-network-message` skill.
 
-## 4. Format du rapport
+## 4. Report format
 
 ```markdown
-| Gravité | Emplacement | Problème | Scénario d'exploitation | Correction |
+| Severity | Location | Problem | Exploit scenario | Fix |
 |---|---|---|---|---|
-| bloquant | game_server/src/actions/break_block.rs:42 | portée non vérifiée | un client casse des blocs à 200 m | comparer à MAX_REACH depuis la position serveur |
+| blocker | game_server/src/actions/break_block.rs:42 | reach not checked | a client breaks blocks 200 m away | compare to MAX_REACH from the server position |
 ```
 
-Gravités :
-- **bloquant** : triche, dupe, crash ou DoS faciles ;
-- **important** : exploitable sous conditions ;
-- **mineur** : défense en profondeur.
+Severities:
+- **blocker**: easy cheat, dupe, crash or DoS;
+- **major**: exploitable under conditions;
+- **minor**: defense in depth.
 
-Puis la liste des points vérifiés sans problème. Ne fabrique pas de constat s'il n'y en a pas.
+Then the list of items checked with no problem. Do not make up a finding if there is none.
 
-## Pièges
+## Pitfalls
 
-- Valider côté client « pour l'UX » et oublier côté serveur : la validation client n'est qu'un confort.
-- Utiliser la position annoncée par le client pour vérifier la portée : c'est la position serveur qui compte.
-- Bannir automatiquement dès la première anomalie de mouvement : le lag produit des faux positifs. Corrige (snap-back), compte et journalise, puis sanctionne sur la répétition.
-- Penser qu'un message « rare » n'a pas besoin de limite de débit : c'est justement celui qu'on spamme.
+- Validating on the client "for UX" and forgetting the server side: client validation is only a convenience.
+- Using the position announced by the client to check reach: the server position is what counts.
+- Auto-banning on the first movement anomaly: lag produces false positives. Correct (snap-back), count and log, then sanction on repetition.
+- Thinking a "rare" message does not need a rate limit: that is exactly the one that gets spammed.

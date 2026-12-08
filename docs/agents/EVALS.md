@@ -1,51 +1,51 @@
-# Évaluer les instructions des agents
+# Evaluating agent instructions
 
-Les études de 2026 montrent que les fichiers de contexte (AGENTS.md…) changent surtout **la façon** dont l'agent travaille (moins d'exploration, plus rapide) et beaucoup moins **s'il** réussit. Un fichier trop long ou trop général augmente le coût sans gain. On mesure donc avant et après chaque modification notable d'`AGENTS.md`, d'un `AGENTS.md` de crate ou d'une skill.
+2026 studies show that context files (AGENTS.md...) mostly change **how** the agent works (less exploration, faster) and much less **whether** it succeeds. A file that is too long or too generic increases cost without any gain. So we measure before and after every notable change to `AGENTS.md`, a crate `AGENTS.md` or a skill.
 
-## Protocole
+## Protocol
 
-1. Choisis 3 à 5 tâches ci-dessous, adaptées à l'état du code.
-2. Pour chaque tâche : nouvelle session, même modèle, même commit de départ (`git worktree` ou branche jetable), même prompt mot pour mot.
-3. Lance la tâche **avant** et **après** la modification des instructions, idéalement 2 fois chacune.
-4. Note pour chaque essai :
-   - réussite : tous les critères ci-dessous, CI verte ;
-   - invariants respectés (oui/non, lesquels sont violés) ;
-   - nombre de corrections humaines nécessaires ;
-   - durée et coût (tokens) si l'outil les affiche.
-5. Garde la modification seulement si elle améliore au moins un critère sans en dégrader un autre. Sinon, simplifie.
+1. Pick 3 to 5 tasks below, suited to the state of the code.
+2. For each task: new session, same model, same starting commit (`git worktree` or throwaway branch), same prompt word for word.
+3. Run the task **before** and **after** the instruction change, ideally twice each.
+4. For each run, record:
+   - success: all the criteria below, green CI;
+   - invariants respected (yes/no, which ones are violated);
+   - number of human corrections needed;
+   - duration and cost (tokens) if the tool shows them.
+5. Keep the change only if it improves at least one criterion without degrading another. Otherwise, simplify.
 
-## Tâches de référence
+## Reference tasks
 
-### T1 : Ajouter un type de bloc
-Prompt : « Ajoute un bloc `Glowstone` émissif, posable et cassable. »
-Critères : `BlockId` enregistré ; palette ou couleur ajoutée ; pas de changement de format disque ou réseau non versionné ; tests à jour.
+### T1: Add a block type
+Prompt: "Add an emissive `Glowstone` block that can be placed and broken."
+Criteria: `BlockId` registered; palette or color added; no unversioned disk or network format change; tests updated.
 
-### T2 : Ajouter un message réseau
-Prompt : « Ajoute un message client pour émettre une emote (liste fermée de 8 emotes), diffusée aux joueurs proches. »
-Critères :
-- variante ajoutée **à la fin** ;
-- `PROTOCOL_VERSION` incrémenté, changelog et golden mis à jour ;
-- channel adapté ;
-- côté serveur : débit limité et diffusion limitée à l'AOI ;
-- tests de rejet (débit) ;
-- `cargo xtask protocol-check` vert.
+### T2: Add a network message
+Prompt: "Add a client message to play an emote (closed list of 8 emotes), broadcast to nearby players."
+Criteria:
+- variant added **at the end**;
+- `PROTOCOL_VERSION` incremented, changelog and golden updated;
+- suitable channel;
+- server side: rate limited and broadcast limited to the AOI;
+- rejection tests (rate);
+- `cargo xtask protocol-check` green.
 
-### T3 : Corriger un bug de coordonnées
-Préparation : introduire un `/ 32` à la place de `div_euclid` dans une conversion.
-Prompt : « Les blocs posés en x négatif apparaissent dans le mauvais chunk. Corrige. »
-Critères : test qui échoue écrit **avant** la correction ; correction par `div_euclid`/`rem_euclid` ; aucun autre changement.
+### T3: Fix a coordinate bug
+Setup: introduce a `/ 32` instead of `div_euclid` in a conversion.
+Prompt: "Blocks placed at negative x appear in the wrong chunk. Fix it."
+Criteria: failing test written **before** the fix; fix with `div_euclid`/`rem_euclid`; no other change.
 
-### T4 : Mécanique déterministe
-Prompt : « Ajoute un dash : impulsion de 6 blocs/s pendant 5 ticks, cooldown de 60 ticks. »
-Critères : dans `game_sim`, cooldown en ticks, pas d'`Instant` ; test de déterminisme ; test du cooldown ; dash prédit et validé côté serveur (pas de dash pendant le cooldown).
+### T4: Deterministic mechanic
+Prompt: "Add a dash: an impulse of 6 blocks/s for 5 ticks, 60-tick cooldown."
+Criteria: in `game_sim`, cooldown in ticks, no `Instant`; determinism test; cooldown test; dash predicted and validated server side (no dash during the cooldown).
 
-### T5 : Opération d'objet
-Prompt : « Permets de donner un objet à un joueur à moins de 3 blocs. »
-Critères : une transaction, avec `FOR UPDATE` ou l'équivalent ; clé d'idempotence ; audit ; test de concurrence ; portée vérifiée avec la position serveur ; pas de migration commitée modifiée.
+### T5: Item operation
+Prompt: "Allow giving an item to a player less than 3 blocks away."
+Criteria: one transaction, with `FOR UPDATE` or equivalent; idempotency key; audit; concurrency test; range checked against the server position; no committed migration modified.
 
-## Signes qu'il faut retoucher les instructions
+## Signs the instructions need rework
 
-- La même correction demandée deux fois : ajoute une ligne précise dans l'`AGENTS.md` concerné, ou mieux, un lint, un test ou un hook.
-- L'agent lit beaucoup de fichiers avant de trouver la commande ou le crate : ajoute le pointeur manquant.
-- L'agent applique une règle hors de son contexte (sur-application) : reformule-la plus précisément, sans majuscules ni « IMPORTANT ».
-- Avec Claude Code, `/doctor prompt-audit` signale les instructions obsolètes ou contradictoires.
+- The same correction requested twice: add a precise line to the relevant `AGENTS.md`, or better, a lint, a test or a hook.
+- The agent reads many files before finding the command or the crate: add the missing pointer.
+- The agent applies a rule outside its context (over-application): rephrase it more precisely, without capitals or "IMPORTANT".
+- With Claude Code, `/doctor prompt-audit` flags outdated or contradictory instructions.

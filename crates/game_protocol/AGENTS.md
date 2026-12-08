@@ -1,15 +1,15 @@
-# game_protocol : règles locales
+# game_protocol: local rules
 
-Ce crate décrit le format sur le fil. Il est lu par du code exposé à Internet : chaque octet entrant peut être hostile.
+This crate describes the wire format. It is read by code exposed to the Internet: every incoming byte can be hostile.
 
-- **Sans Bevy, sans I/O.** Seulement `serde`, `postcard`, `thiserror` et `game_voxel`. Doit rester fuzzable seul.
-- **Le décodage ne panique jamais** : pas de `unwrap`, `expect`, `panic!` ni d'indexation `[i]` (`clippy::indexing_slicing` activé). Il retourne `Result<_, DecodeError>`.
-- **Tout est borné** : `Vec`/`String` ont une longueur maximale vérifiée au décodage (pas de `Vec<T>` libre). Un message encodé tient en moins de 1200 octets, sauf les données de chunk qui passent par le channel dédié et sont fragmentées.
-- **Évolution** : postcard encode l'index de variante et l'ordre des champs. On ajoute les variantes **à la fin**, on ne réordonne rien, on ne supprime rien sans bump. Pas de `#[non_exhaustive]`. `#[serde(default)]` n'apporte **aucune** compatibilité avec postcard.
-- **Tout changement de format** : `PROTOCOL_VERSION` + 1, entrée dans `PROTOCOL_CHANGELOG.md`, test golden (`tests/snapshots/`) mis à jour. Vérification : `cargo xtask protocol-check origin/main`.
-- Pas de `usize`/`isize` sur le fil (taille dépendante de la plateforme), pas de `f32`/`f64` bruts pour les positions : on les quantifie (voir ADR 0004). Si un flottant est inévitable, on rejette NaN et ±inf.
-- Pas de `HashMap` dans un message : ordre non déterministe, donc octets non reproductibles.
-- Les identifiants sur le fil sont nos newtypes (`PlayerId`, `NetEntityId`, `ChunkPos`), jamais `Entity`.
+- **No Bevy, no I/O.** Only `serde`, `postcard`, `thiserror` and `game_voxel`. Must remain fuzzable on its own.
+- **Decoding never panics**: no `unwrap`, `expect`, `panic!` or `[i]` indexing (`clippy::indexing_slicing` enabled). It returns `Result<_, DecodeError>`.
+- **Everything is bounded**: `Vec`/`String` have a maximum length checked at decoding (no unbounded `Vec<T>`). An encoded message fits in under 1200 bytes, except chunk data, which goes through the dedicated channel and is fragmented.
+- **Evolution**: postcard encodes the variant index and the field order. Add variants **at the end**, reorder nothing, remove nothing without a bump. No `#[non_exhaustive]`. `#[serde(default)]` provides **no** compatibility with postcard.
+- **Any format change**: `PROTOCOL_VERSION` + 1, entry in `PROTOCOL_CHANGELOG.md`, golden test (`tests/snapshots/`) updated. Check: `cargo xtask protocol-check origin/main`.
+- No `usize`/`isize` on the wire (platform-dependent size), no raw `f32`/`f64` for positions: quantize them (see ADR 0004). If a float is unavoidable, reject NaN and ±inf.
+- No `HashMap` in a message: non-deterministic order, so non-reproducible bytes.
+- Identifiers on the wire are our newtypes (`PlayerId`, `NetEntityId`, `ChunkPos`), never `Entity`.
 
-Tests obligatoires pour chaque message : aller-retour proptest, golden des octets (insta), taille maximale encodée. Une cible fuzz `decode_*` existe pour chaque enum racine (`fuzz/`, nightly).
-Procédure complète : skill `add-network-message`.
+Mandatory tests for each message: proptest round trip, byte golden (insta), maximum encoded size. A `decode_*` fuzz target exists for each root enum (`fuzz/`, nightly).
+Full procedure: skill `add-network-message`.

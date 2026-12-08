@@ -1,73 +1,73 @@
 ---
 name: bevy-upgrade
-description: Décrit le déroulé d'une montée de version de Bevy (par exemple 0.20 vers 0.21) et de tout son écosystème dans le workspace du MMO. Couvre la vérification que lightyear/replicon, bevy_mod_outline, bevy_vox_scene et les autres crates sont compatibles, le bump groupé dans workspace.dependencies et rust-toolchain.toml, la checklist tirée du guide de migration officiel, la correction crate par crate de bas en haut, les tests avec mélange du schedule, la vérification visuelle et la mise à jour des docs et des skills qui citent des API. À utiliser quand l'utilisateur demande de passer à une nouvelle version de Bevy ou de l'écosystème, de mettre à jour les dépendances Bevy, ou quand une dépendance exige une version de Bevy plus récente.
+description: Covers the procedure for upgrading Bevy (for example 0.20 to 0.21) and its whole ecosystem in the MMO workspace. Includes checking that lightyear/replicon, bevy_mod_outline, bevy_vox_scene and the other crates are compatible, the grouped bump in workspace.dependencies and rust-toolchain.toml, the checklist drawn from the official migration guide, fixing crate by crate from the bottom up, tests with schedule shuffling, visual verification, and updating the docs and skills that quote APIs. Use when the user asks to move to a new version of Bevy or of the ecosystem, to update the Bevy dependencies, or when a dependency requires a newer Bevy version.
 ---
 
-# Monter de version Bevy
+# Upgrade Bevy
 
-Bevy sort une version majeure tous les 3 à 5 mois environ, chacune avec à peu près 80 points de migration (0.18 en janvier 2026, 0.19 vers juin 2026, 0.20 le 2026-10-08). Bevy suit la dernière version stable de Rust. Une montée de version se fait **dans une PR dédiée**, sans aucun changement fonctionnel.
+Bevy ships a major version roughly every 3 to 5 months, each with about 80 migration items (0.18 in January 2026, 0.19 around June 2026, 0.20 on 2026-10-08). Bevy tracks the latest stable Rust release. An upgrade is done **in a dedicated PR**, with no functional change at all.
 
-## 1. Pré-requis : l'écosystème est-il prêt ?
+## 1. Prerequisite: is the ecosystem ready?
 
-Pour chaque dépendance Bevy du `Cargo.toml` racine, vérifie sur crates.io (onglet *Dependencies* de la dernière version) qu'elle accepte la nouvelle version :
+For each Bevy dependency in the root `Cargo.toml`, check on crates.io (*Dependencies* tab of the latest version) that it accepts the new version:
 
-| Crate | Pourquoi c'est bloquant |
+| Crate | Why it is blocking |
 |---|---|
-| `lightyear` (ou `bevy_replicon` + backend) | réseau : pas de jeu sans lui |
-| `bevy_mod_outline` | contours |
-| `bevy_vox_scene` | modèles MagicaVoxel |
-| tout autre crate `bevy_*` ajouté depuis | — |
+| `lightyear` (or `bevy_replicon` + backend) | networking: no game without it |
+| `bevy_mod_outline` | outlines |
+| `bevy_vox_scene` | MagicaVoxel models |
+| any other `bevy_*` crate added since | — |
 
-Si un crate bloquant n'est pas prêt : **on attend**. Note la date dans la PR ou une issue, et ne fork pas sans ADR. Le réseau décide souvent du moment de la montée.
+If a blocking crate is not ready: **we wait**. Note the date in the PR or an issue, and do not fork without an ADR. Networking often decides the timing of the upgrade.
 
-## 2. Préparer
+## 2. Prepare
 
-1. Branche dédiée `chore/bevy-0.XX`, arbre propre, CI verte au départ.
-2. Lis les notes de version et le guide de migration officiel : `https://bevy.org/learn/migration-guides/0-AA-to-0-BB/`.
-3. Crée `docs/upgrades/bevy-0.BB.md` avec la liste des points du guide qui **nous concernent**. Pour chacun : `grep` dans le code (types renommés, méthodes supprimées), case à cocher, crate touché.
-4. Repère les changements de comportement silencieux (qui compilent mais changent le résultat), les plus dangereux. Exemples de la 0.20 : ordre faible dans des schedules intégrés, paniques routées vers le gestionnaire d'erreurs, shaders WESL.
+1. Dedicated branch `chore/bevy-0.XX`, clean tree, CI green at the start.
+2. Read the release notes and the official migration guide: `https://bevy.org/learn/migration-guides/0-AA-to-0-BB/`.
+3. Create `docs/upgrades/bevy-0.BB.md` with the list of guide items that **affect us**. For each one: `grep` in the code (renamed types, removed methods), checkbox, affected crate.
+4. Identify silent behavior changes (which compile but change the result), the most dangerous ones. Examples from 0.20: weak ordering in built-in schedules, panics routed to the error handler, WESL shaders.
 
-## 3. Faire le bump
+## 3. Do the bump
 
-1. Dans `[workspace.dependencies]`, monte **ensemble** `bevy` et tous les crates de l'écosystème.
-2. Monte `rust-toolchain.toml` si la nouvelle version de Bevy exige un Rust plus récent.
-3. `cargo update -p bevy` (et les autres) : la commande demande confirmation. Ne touche jamais `Cargo.lock` à la main.
-4. `cargo tree -d | head -50` : vérifie qu'il ne reste pas deux versions de Bevy, ce qui est le signe d'un crate de l'écosystème pas encore à jour.
+1. In `[workspace.dependencies]`, bump `bevy` and all the ecosystem crates **together**.
+2. Bump `rust-toolchain.toml` if the new Bevy version requires a newer Rust.
+3. `cargo update -p bevy` (and the others): the command asks for confirmation. Never touch `Cargo.lock` by hand.
+4. `cargo tree -d | head -50`: check that there are not two Bevy versions left, which is the sign of an ecosystem crate that is not up to date yet.
 
-## 4. Corriger de bas en haut
+## 4. Fix from the bottom up
 
-Ordre : `game_sim`, puis `game_net`, puis `game_server`, puis `game_client`. `game_voxel`, `game_protocol` et `game_persistence` sont sans Bevy et ne devraient pas bouger.
+Order: `game_sim`, then `game_net`, then `game_server`, then `game_client`. `game_voxel`, `game_protocol` and `game_persistence` have no Bevy and should not change.
 
-Pour chaque crate :
+For each crate:
 ```sh
 cargo check -p game_sim --all-targets 2>&1 | head -60
 ```
-- Corrige en suivant le guide, coche la checklist, commit par crate ou par thème.
-- Pas de refactor opportuniste, pas de `#[allow(deprecated)]` sans note dans la checklist.
-- Un nom d'API introuvable : cherche dans la doc locale (`cargo doc -p bevy --no-deps --open`) ou dans les exemples du dépôt Bevy au nouveau tag, pas de mémoire.
+- Fix following the guide, tick the checklist, commit per crate or per theme.
+- No opportunistic refactoring, no `#[allow(deprecated)]` without a note in the checklist.
+- An API name you cannot find: search the local docs (`cargo doc -p bevy --no-deps --open`) or the examples in the Bevy repository at the new tag, not from memory.
 
-## 5. Vérifier
+## 5. Verify
 
 ```sh
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo nextest run --workspace --locked
 cargo test --doc --workspace
-cargo xtask deps-check            # le serveur n'a pas récupéré de feature de rendu
+cargo xtask deps-check            # the server has not picked up a rendering feature
 ```
-- Tests de `game_sim` avec plusieurs seeds de mélange du schedule (feature `debug`) : la montée change souvent l'ordre implicite.
-- Lancement réel : `cargo run -p game_server`, puis `cargo run -p game_client --features dev`, connexion, déplacement, édition d'un bloc, contours, brouillard. Lis les logs du client : les erreurs de shader n'apparaissent qu'à l'exécution.
-- Comparatif de performance rapide (skill `performance-profiling`) : durée du tick serveur et temps de frame client, avant et après.
+- `game_sim` tests with several schedule shuffle seeds (`debug` feature): the upgrade often changes the implicit order.
+- Real launch: `cargo run -p game_server`, then `cargo run -p game_client --features dev`, connect, move, edit a block, outlines, fog. Read the client logs: shader errors only show up at runtime.
+- Quick performance comparison (skill `performance-profiling`): server tick duration and client frame time, before and after.
 
-## 6. Mettre à jour les connaissances
+## 6. Update the knowledge
 
-- `grep -rn "0\.20" AGENTS.md crates/*/AGENTS.md docs .agents/skills` : mets à jour les versions et les API citées.
-- Les skills qui nomment des API Bevy (`add-gameplay-system`, `toon-rendering`, `netcode-prediction`, `testing-strategy`) : corrige les noms, puis lance `cargo xtask sync-skills`.
-- ADR seulement si la montée impose un changement de décision (par exemple changer de bibliothèque réseau parce que lightyear ne suit pas).
+- `grep -rn "0\.20" AGENTS.md crates/*/AGENTS.md docs .agents/skills`: update the versions and the quoted APIs.
+- The skills that name Bevy APIs (`add-gameplay-system`, `toon-rendering`, `netcode-prediction`, `testing-strategy`): fix the names, then run `cargo xtask sync-skills`.
+- ADR only if the upgrade forces a change of decision (for example switching network library because lightyear does not keep up).
 
-## Pièges
+## Pitfalls
 
-- Monter Bevy sans attendre la bibliothèque réseau : deux versions de Bevy dans le graphe, erreurs de types incompréhensibles (« expected `bevy_ecs::Entity`, found `bevy_ecs::Entity` »).
-- Mélanger la montée avec des fonctionnalités : la PR devient impossible à relire et à annuler.
-- Se fier à un tutoriel ou à sa mémoire pour les noms d'API : ils changent à chaque version.
-- Oublier `rust-toolchain.toml` : la CI échoue sur une version de Rust trop ancienne.
-- Ne pas lancer le client : shaders cassés, matériau toon noir, alors que `cargo check` est vert.
+- Upgrading Bevy without waiting for the network library: two Bevy versions in the graph, incomprehensible type errors ("expected `bevy_ecs::Entity`, found `bevy_ecs::Entity`").
+- Mixing the upgrade with features: the PR becomes impossible to review and to revert.
+- Relying on a tutorial or on memory for API names: they change with every version.
+- Forgetting `rust-toolchain.toml`: CI fails on a Rust version that is too old.
+- Not launching the client: broken shaders, black toon material, while `cargo check` is green.

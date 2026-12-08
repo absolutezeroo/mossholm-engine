@@ -1,0 +1,97 @@
+---
+# Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
+status: Accepted
+date: 2026-12-08
+decision-makers: project owner
+consulted: research agents (reports/Configuration system.md)
+---
+
+# ADR-0020: Layered configuration in RON: server file, world settings locked at creation, client file
+
+## Context and problem statement
+
+Only environment variables are configurable today (`VOXEL_SERVER_ADDR`, `VOXEL_SEED`, `VOXEL_WORLD_RADIUS`, `VOXEL_NETCODE_KEY`, `VOXEL_ALLOW_LAN`, `VOXEL_CONTENT_DIR`, `VOXEL_CLIENT_ID`); about 90 other tunables are `const` values in the code (inventory: `research_notes/Configuration system/tunables_inventory.md`). The project rule is that every tunable lives in a validated file, with environment variables only as overrides. Chunk streaming (S2/S3), the integrated server (ADR 0018) and the coming settings menu all need a decision now: which scopes exist, which file holds what, in which order sources override each other, what happens on an invalid file, and where secrets live. `VOXEL_SERVER_ADDR` already means "bind" on the server and "connect to" on the client, which collides in the integrated `game` binary.
+
+## Decision drivers
+
+- Fail loudly: an invalid server or world setting must stop the start with every error listed, never fall back silently.
+- One format and one error reporting path, with line and column, as for content packs.
+- A world never changes generation behind the player's back: what shaped it is stored with it.
+- Client prediction must never diverge from the server because of a setting.
+- Secrets never in a config file, never in a log.
+
+## Considered options
+
+1. **Keep environment variables and constants.** No work, but no validation, no documentation, no world locking.
+2. **A layering crate** (`figment` 0.10.19, `config` 0.15.27, `confique` 0.5.0; versions verified on crates.io on 2026-12-08). `figment` has no RON provider and no release since 2024-05; `config` addresses values by loose string paths; `confique` is typed but reads only TOML/YAML/JSON5; all of them merge before deserializing and lose the file position of errors.
+3. **In-house layers on `ron` 0.12.3** (already a workspace dependency): each source parsed into an all-optional layer struct, layers merged, one validator producing the typed configuration.
+4. **Same as 3 with TOML** for server and client files (`toml` 1.2.3, `toml_edit` 0.25.21, verified 2026-12-08): editor schema validation and comment-preserving rewrites, at the cost of two formats in the project.
+
+## Decision
+
+Chosen option: **3, in-house layers on RON**, because it keeps one format and the line/column errors content packs already have, for very little code.
+
+> Summary: in the context of a server, an integrated server and a client that must all be configurable, facing tunables scattered in constants and environment variables, we decided for four scopes of RON files merged as typed layers and validated once, to get explicit, documented, failing-fast configuration, accepting a small in-house merge layer and no editor schema for RON.
+
+**Four scopes, never mixed:**
+
+| Scope | File | Contents (examples) | Changed |
+|---|---|---|---|
+| Server | `server.ron` (path overridable by `VOXEL_SERVER_CONFIG`) | bind address, LAN flag, player cap, streaming radius/half-height cap and window, rate limits, client timeout, worldgen cache size, log level | restart; a few marked `runtime` later |
+| World | `world.ron` inside the world directory, written once at creation | seed, world radius, snapshot of the effective `worldgen.ron` and its hash, worldgen algorithm version, content pack list and hash, spawn point, history of versions that opened it | **locked at creation** |
+| Content | packs (`content/<pack>/*.ron`), already in place | blocks, `worldgen.ron` (gains `SURFACE_DEPTH`, `BEDROCK_LAYERS`, bedrock salt, the block names still in `game_worldgen` code), later simulation rules | per world |
+| Client | `settings.ron` in the user config directory, written by the game | view distance (requested, capped by the server), sensitivity, zoom, keybindings, mesh budget, shadows, UI scale | in game |
+
+**Precedence:** code defaults < file < environment variables < command line. Environment variables are an **allowlist**: one `VOXEL_*` variable per overridable field, parsed with the field's own type, its error naming the variable. Each value records its source, and the start-up log prints the effective configuration with sources (secrets excluded).
+
+**Layers and validation:** each file is parsed with `ron` into a `*Layer` struct whose fields are all `Option`, with `#[serde(deny_unknown_fields)]`. Layers are merged, then **one** validation pass produces the typed config and collects **every** error (field path, file, line and column, or environment variable). Every field has a documented default, a range where it applies, and a scope (`world_creation`, `restart`, `runtime`). A commented default file is generated from the field docs (`cargo xtask config-template`, or on first start when the file is missing). Security checks (X1 exposure refusal, INV-20) run on the merged value, so no override can skip them.
+
+**Versioning:** each file has a `version` field. Old versions are migrated by infallible functions chained version by version (Veloren's `EditableSetting` model), then rewritten atomically after keeping a `.bak` copy.
+
+**Failure policy:** an invalid `server.ron` or `world.ron` stops the start with all errors. Starting an existing world with a different seed, radius or worldgen hash than its `world.ron` is an error (no silent regeneration). Only the client file recovers: a faulty value is reset to its default with a warning, and the file is rewritten.
+
+**Secrets:** the netcode key is never in a config file. It comes from `VOXEL_NETCODE_KEY` or a file named by `VOXEL_NETCODE_KEY_FILE`; it is required on a dedicated server and generated per session in solo (ADR 0018). It is held in a `secrecy` type (`Debug` prints `[REDACTED]`), and a test checks that no config `Debug` output contains it. The seed is no longer logged at `info` level.
+
+**Simulation rules are not settings.** The values client prediction depends on (player physics, edit cooldown, reach, eye height) are never a server-only setting. They are grouped in one `SimRules` value with a code default; making them pack data is a later step, sent as integers in the registry snapshot (ADR 0012) and covered by the content hash.
+
+**Stay in code:** `MAX_CHUNK_PAYLOAD_LEN` (INV-19), the X1 exposure refusal, the dev key outside `dev`, protocol and format constants, `TICK_HZ`, the density lattice shape, and the hard ceilings that bound server work (a setting may lower them, never raise them).
+
+**Address split:** `VOXEL_SERVER_ADDR` is replaced by `VOXEL_BIND_ADDR` (server) and `VOXEL_CONNECT_ADDR` (client); the old name is still read for one release with a deprecation warning.
+
+### Consequences
+
+- Positive: every tunable is documented in one place with its range and scope; worlds are reproducible; invalid configuration is reported at once, with positions; the integrated server and the dedicated server share one loading path.
+- Negative: a small in-house merge layer to maintain; RON has no editor schema; the client file written back by the game loses hand-written comments (it regenerates its own from the field docs).
+- For code and agents: new module (location decided in the implementation plan, likely a `config` folder in `game_content` for the shared layer helpers, the typed structs in each crate that owns them); `config.rs` in `game_server` rewritten on top of it; `game_worldgen/AGENTS.md` rule "constants in code" updated for the values moving to `worldgen.ron`; new INVARIANTS entry: "no tunable read from the environment outside the config layer".
+
+### Confirmation
+
+- Tests: precedence (default < file < env < CLI), every error collected with its position, unknown key refused, migration from each old version, world locking refusal, `Debug` without secret.
+- `cargo xtask config-template --check` in CI: the committed default files match the generated ones.
+- A grep check (xtask) that `std::env::var` appears only in the config layer.
+- Reconsider if the merge layer grows beyond a few hundred lines, or if hot reload of many settings becomes necessary.
+
+## Pros and cons of the options
+
+### 1. Keep environment variables and constants
+- Pro: nothing to write.
+- Con: no validation, no documentation, the world is not locked, tunables are invisible.
+
+### 2. A layering crate
+- Pro: maintained by others.
+- Con: no RON support in the typed options, loss of error positions, `figment` unmaintained.
+
+### 3. In-house layers on RON (chosen)
+- Pro: one format, existing error reporting, no new dependency except `secrecy`.
+- Con: code to maintain, no editor schema.
+
+### 4. In-house layers with TOML for server and client
+- Pro: editor validation (Taplo `#:schema`), comment-preserving rewrites (`toml_edit`).
+- Con: two formats and two error paths in the project.
+
+## Open points and references
+
+- Hot reload is out of scope here; when needed, pin `notify-debouncer-full` 0.7.0 (the version Bevy 0.20 `file_watcher` uses), signal from the watcher, parse on a task pool, swap at a tick boundary, keep the old config on failure.
+- The ranges of server settings are proposals until measured with bots.
+- User config directory: crate to choose at implementation (none in the workspace yet).
+- Sources: `reports/Configuration system.md`; Luanti `settingtypes.txt` and `map_settings_manager.cpp`; Minecraft `server.properties`, `level.dat`, `options.txt`; Veloren `settings/editable.rs`; Vintage Story world configuration; `ron` 0.12.3 errors; `secrecy` 0.10.3.

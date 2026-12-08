@@ -1,15 +1,15 @@
 @AGENTS.md
 
-<!-- Claude Code lit CLAUDE.md et non AGENTS.md quand les deux existent : l'import ci-dessus évite
-toute duplication. Pas de lien symbolique (Windows). Garder ce fichier court. -->
+<!-- Claude Code reads CLAUDE.md and not AGENTS.md when both exist: the import above avoids
+any duplication. No symbolic link (Windows). Keep this file short. -->
 
-## Spécifique à Claude Code
+## Claude Code specifics
 
-- Skills : `.claude/skills/`, qui est une copie de `.agents/skills/` (la source de vérité). Modifie `.agents/skills/` puis lance `cargo xtask sync-skills`. La CI vérifie que les deux sont identiques.
-- Hooks (`.claude/settings.json`) :
-  - après chaque Edit/Write d'un `.rs`, `rustfmt` est lancé automatiquement ;
-  - avant Edit/Write, `protect-files` bloque `Cargo.lock`, les migrations déjà commitées, `.github/workflows/`, `.env*`/`secrets/`, la config `.claude/` et la copie `.claude/skills/`. Si la tâche l'exige vraiment, demande à l'utilisateur ;
-  - en fin de tour, le hook Stop lance `cargo check --workspace --all-targets`. S'il te bloque, corrige l'erreur affichée au lieu de contourner le hook.
-- Les règles par crate sont dans `crates/<crate>/AGENTS.md`, importées par `crates/<crate>/CLAUDE.md` (chargé quand tu touches un fichier du crate).
-- Avant de déclarer terminé un changement qui touche un message client, un handler serveur ou la persistance, lance le sous-agent `reviewer` (`.claude/agents/reviewer.md`) pour une revue à froid.
-- Gros chantier (nouveau module : inventaire, échange, combat, streaming de chunks…) : commence par une recherche approfondie (skill `anthropic-skills:deep-research`) sur les bonnes pratiques et l'état de l'écosystème, présente la synthèse sourcée, puis passe en mode plan, écris le plan dans la PR ou dans un `SPEC.md`, puis implémente crate par crate. Si le contexte a été compacté, la tâche était probablement trop grosse : découpe-la.
+- Skills: `.claude/skills/`, which is a copy of `.agents/skills/` (the source of truth). Edit `.agents/skills/` then run `cargo xtask sync-skills`. CI checks that both are identical.
+- Hooks (`.claude/settings.json`):
+  - after each Edit/Write of a `.rs` file, `rustfmt` runs automatically;
+  - before Edit/Write, `protect-files` blocks `Cargo.lock`, already committed migrations, `.github/workflows/`, `.env*`/`secrets/`, the `.claude/` config and the `.claude/skills/` copy. If the task really requires it, ask the user;
+  - at the end of a turn, the Stop hook runs `cargo check --workspace --all-targets`. If it blocks you, fix the displayed error instead of working around the hook.
+- Per-crate rules are in `crates/<crate>/AGENTS.md`, imported by `crates/<crate>/CLAUDE.md` (loaded when you touch a file of the crate).
+- Before declaring done a change that touches a client message, a server handler or persistence, run the `reviewer` subagent (`.claude/agents/reviewer.md`) for a fresh-eyes review.
+- Large undertaking (new module: inventory, trading, combat, chunk streaming…): start with in-depth research (skill `anthropic-skills:deep-research`) on best practices and the state of the ecosystem, present the sourced synthesis, then switch to plan mode, write the plan in the PR or in a `SPEC.md`, then implement crate by crate. If the context was compacted, the task was probably too big: split it.

@@ -10,6 +10,7 @@
 //! server entity on any transport ([`start_netcode`]).
 
 mod config;
+pub mod edit;
 mod session;
 mod startup;
 pub mod streaming;
@@ -37,6 +38,6 @@ impl Plugin for ServerPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(NetServerPlugin)
             .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>())
-            .add_plugins(session::plugin);
+            .add_plugins((session::plugin, edit::plugin));
     }
 }

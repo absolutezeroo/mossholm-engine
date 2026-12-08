@@ -5,6 +5,8 @@
 //! The server side is game_net's plugin plus hand-sent messages, so the tests can send what a
 //! correct server never would (invalid chunks).
 
+mod edits;
+
 use std::net::{Ipv4Addr, SocketAddr};
 
 use bevy::platform::time::Instant;

@@ -11,7 +11,9 @@ mod world;
 #[cfg(test)]
 mod test_app;
 
-pub use edit::{Applied, EDIT_COOLDOWN_TICKS, Edit, EditCooldown, EditError, try_edit};
+pub use edit::{
+    Applied, EDIT_COOLDOWN_TICKS, EDIT_REACH, EYE_HEIGHT, Edit, EditCooldown, EditError, try_edit,
+};
 pub use physics::collision::{MoveResult, move_aabb};
 pub use physics::movement::{PlayerInput, PrevSimPos, SimPos, SimVel, player_bundle};
 pub use physics::player::{

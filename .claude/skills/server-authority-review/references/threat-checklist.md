@@ -1,76 +1,76 @@
-# Checklist par domaine
+# Checklist per domain
 
-Valeurs indicatives, à fixer dans la configuration serveur et à documenter : portée, vitesses, débits. Elles viennent de pratiques courantes (veille du 2026-12-07) et ne sont pas des normes.
+Indicative values, to be set in the server configuration and documented: reach, speeds, rates. They come from common practice (survey of 2026-12-07) and are not standards.
 
-## Sommaire
+## Contents
 
-1. Mouvement
-2. Édition de blocs
-3. Inventaire et objets
-4. Échange, commerce, courrier
+1. Movement
+2. Block editing
+3. Inventory and items
+4. Trading, commerce, mail
 5. Combat
-6. Chat et texte libre
-7. Connexion, authentification, session
-8. Streaming de chunks et AOI
+6. Chat and free text
+7. Connection, authentication, session
+8. Chunk streaming and AOI
 
-## 1. Mouvement
+## 1. Movement
 
-- Mode recommandé (ADR 0002) : le client envoie des inputs, le serveur simule. Si une position client est acceptée (mode dégradé), on la vérifie.
-- Déplacement par tick ≤ `vitesse_max × dt × (1 + tolérance)`. Tolérance pour le lag, pas pour la vitesse.
-- Collision : la trajectoire ne traverse pas de voxel solide (balayage, pas seulement le point d'arrivée).
-- Vol et gravité : temps en l'air borné hors capacité de vol. Chute appliquée côté serveur.
-- Violation : correction (snap-back vers la dernière position valide), compteur. Sanction seulement sur la répétition.
-- Téléportation légitime (portail, respawn) : seul le serveur l'initie, et elle remet à zéro les références de vérification.
+- Recommended mode (ADR 0002): the client sends inputs, the server simulates. If a client position is accepted (degraded mode), it is checked.
+- Displacement per tick ≤ `max_speed × dt × (1 + tolerance)`. Tolerance for lag, not for speed.
+- Collision: the trajectory does not pass through a solid voxel (sweep, not just the end point).
+- Flight and gravity: airtime bounded unless the player has a flight ability. Falling applied server-side.
+- Violation: correction (snap-back to the last valid position), counter. Sanction only on repetition.
+- Legitimate teleportation (portal, respawn): only the server initiates it, and it resets the verification references.
 
-## 2. Édition de blocs
+## 2. Block editing
 
-- Portée depuis l'œil **serveur** ≤ environ 5 à 6 blocs, plus une marge de lag fixe.
-- Ligne de vue : raycast voxel serveur de l'œil à la face visée.
-- Bloc cassable, outil présent dans le slot indiqué, durée de cassage écoulée **mesurée par le serveur** depuis le début de l'action.
-- Permission de zone (claims, zone sûre, propriété d'un bâtiment).
-- Pose : le bloc existe dans l'inventaire et il est consommé dans la même opération. Pas de pose dans une entité (joueur, mob).
-- Débit : token bucket (par exemple 10 éditions par seconde en rafale, 5 par seconde en continu).
-- Le message porte la `ChunkRevision` vue par le client. En cas de décalage, le serveur fait foi et renvoie l'état.
+- Reach from the **server** eye ≤ about 5 to 6 blocks, plus a fixed lag margin.
+- Line of sight: server voxel raycast from the eye to the targeted face.
+- Block is breakable, tool present in the given slot, break duration elapsed **as measured by the server** since the start of the action.
+- Zone permission (claims, safe zone, building ownership).
+- Placing: the block exists in the inventory and is consumed in the same operation. No placing inside an entity (player, mob).
+- Rate: token bucket (for example 10 edits per second in bursts, 5 per second sustained).
+- The message carries the `ChunkRevision` seen by the client. On mismatch, the server is authoritative and sends back the state.
 
-## 3. Inventaire et objets
+## 3. Inventory and items
 
-- Indices de slot dans les bornes, quantités > 0 et ≤ taille de pile.
-- Les objets sont identifiés par `ItemId` serveur, jamais créés à partir d'une description client.
-- Ramassage : l'objet au sol existe, il est dans la portée, et il n'a pas déjà été ramassé (transaction : un seul gagnant).
-- Craft : recette connue, ingrédients présents et consommés dans la **même** transaction que la création.
+- Slot indices within bounds, quantities > 0 and ≤ stack size.
+- Items are identified by a server `ItemId`, never created from a client description.
+- Pickup: the item on the ground exists, it is within reach, and it has not already been picked up (transaction: a single winner).
+- Crafting: known recipe, ingredients present and consumed in the **same** transaction as the creation.
 
-## 4. Échange, commerce, courrier
+## 4. Trading, commerce, mail
 
-- Échange en deux phases avec verrouillage. Toute modification de l'offre annule les acceptations.
-- Exécution atomique : une seule transaction avec `SELECT … FOR UPDATE` sur les objets et soldes concernés, puis vérification et écriture des deux côtés, avec audit `item_events`.
-- Clé d'idempotence par échange : un rejeu n'exécute rien.
-- Une déconnexion pendant l'échange l'annule proprement, sans état intermédiaire.
-- Hôtel des ventes et courrier : mêmes règles. La monnaie est un entier (centimes), jamais un flottant.
+- Two-phase trade with locking. Any change to the offer cancels the acceptances.
+- Atomic execution: a single transaction with `SELECT … FOR UPDATE` on the items and balances involved, then checking and writing both sides, with an `item_events` audit.
+- Idempotency key per trade: a replay executes nothing.
+- A disconnection during the trade cancels it cleanly, with no intermediate state.
+- Auction house and mail: same rules. Currency is an integer (cents), never a float.
 
 ## 5. Combat
 
-- Cible existante, visible (AOI) et dans la portée de la compétence.
-- Cooldowns et coûts (mana, endurance) vérifiés et débités côté serveur.
-- Dégâts calculés par le serveur. Le client ne propose jamais de valeur.
-- Lag compensation : rembobinage plafonné (par exemple 200 ms) pour ne pas toucher un joueur déjà à couvert.
+- Target exists, is visible (AOI) and within the ability's range.
+- Cooldowns and costs (mana, stamina) checked and deducted server-side.
+- Damage computed by the server. The client never proposes a value.
+- Lag compensation: capped rewind (for example 200 ms) so as not to hit a player who is already in cover.
 
-## 6. Chat et texte libre
+## 6. Chat and free text
 
-- Longueur bornée au décodage, UTF-8 valide, caractères de contrôle filtrés.
-- Débit (par exemple 1 message par seconde, rafale de 3) et anti-spam (répétitions).
-- Le texte affiché chez les autres est échappé (UI). Pas d'interprétation de balises venant d'un client.
+- Length bounded at decode time, valid UTF-8, control characters filtered.
+- Rate (for example 1 message per second, burst of 3) and anti-spam (repetitions).
+- Text shown to others is escaped (UI). No interpretation of markup coming from a client.
 
-## 7. Connexion, authentification, session
+## 7. Connection, authentication, session
 
-- Le service de login vérifie les identifiants (hachage argon2) et délivre un jeton court et signé (modèle netcode.io / connect token).
-- Le serveur de jeu n'accepte qu'un jeton valide, non expiré et non réutilisé. Il vérifie ensuite `PROTOCOL_VERSION`.
-- Une seule session active par compte (la nouvelle connexion expulse l'ancienne, ou elle est refusée : choix documenté).
-- Aucun message de gameplay avant la fin du handshake.
-- Délais d'inactivité, plafond de connexions par IP.
+- The login service checks credentials (argon2 hashing) and issues a short-lived signed token (netcode.io / connect token model).
+- The game server only accepts a token that is valid, not expired and not reused. It then checks `PROTOCOL_VERSION`.
+- Only one active session per account (the new connection kicks the old one, or it is refused: documented choice).
+- No gameplay message before the handshake is complete.
+- Idle timeouts, cap on connections per IP.
 
-## 8. Streaming de chunks et AOI
+## 8. Chunk streaming and AOI
 
-- Le client ne choisit pas les chunks : le serveur les pousse selon la position serveur et la distance de vue (plafonnée).
-- Une demande explicite (resynchronisation) est limitée en débit et doit viser un chunk dans la distance de vue.
-- Budget d'octets par client et par tick. Les chunks lointains attendent.
-- Les entités hors AOI ne sont pas répliquées, y compris les joueurs invisibles ou furtifs.
+- The client does not choose the chunks: the server pushes them based on the server position and the view distance (capped).
+- An explicit request (resynchronization) is rate-limited and must target a chunk within the view distance.
+- Byte budget per client and per tick. Distant chunks wait.
+- Entities outside the AOI are not replicated, including invisible or stealthed players.

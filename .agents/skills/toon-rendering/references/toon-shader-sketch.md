@@ -1,9 +1,9 @@
-# Esquisse du fragment shader toon
+# Toon fragment shader sketch
 
-Pseudo-code à intégrer dans le squelette de l'exemple officiel `shaders/extended_material` de Bevy **0.20** : imports WESL, structure d'entrée, accès aux lumières. Seule la partie « calcul de la couleur » est donnée ici. Les noms de fonctions Bevy sont à reprendre de l'exemple.
+Pseudo-code to integrate into the skeleton of Bevy's **0.20** official `shaders/extended_material` example: WESL imports, input structure, light access. Only the "color computation" part is given here. Take the Bevy function names from the example.
 
 ```wgsl
-// Uniformes de l'extension (binding 100, groupe du matériau : voir l'exemple 0.20)
+// Extension uniforms (binding 100, material group: see the 0.20 example)
 struct ToonExt {
     bands: u32,
     shadow_tint: vec4<f32>,
@@ -14,26 +14,26 @@ fn toon_shade(base: vec3<f32>, n: vec3<f32>, l: vec3<f32>, v: vec3<f32>,
               light_color: vec3<f32>, ao: f32, ext: ToonExt) -> vec3<f32> {
     let ndl = max(dot(n, l), 0.0);
 
-    // Bandes avec bord adouci (évite l'aliasing en escalier).
+    // Bands with a softened edge (avoids stair-step aliasing).
     let b = f32(ext.bands);
     let x = ndl * b;
     let band = (floor(x) + smoothstep(0.45, 0.55, fract(x))) / b;
 
-    // Ombre teintée : on mélange vers une teinte froide plutôt que vers le noir.
+    // Tinted shadow: blend toward a cool tint rather than toward black.
     let lit = base * light_color;
     let shadow = base * ext.shadow_tint.rgb;
     var c = mix(shadow, lit, band);
 
-    // Rim light côté éclairé seulement.
+    // Rim light on the lit side only.
     let rim = pow(1.0 - max(dot(n, v), 0.0), 3.0) * ext.rim_strength * step(0.01, ndl);
     c += rim * light_color;
 
-    // AO voxel remappé vers une courbe douce (0..3 -> 0.55..1.0).
+    // Voxel AO remapped to a soft curve (0..3 -> 0.55..1.0).
     let ao_factor = mix(0.55, 1.0, ao / 3.0);
     return c * ao_factor;
 }
 ```
 
-À ajuster en jeu : `bands` (2 = très graphique, 3 = plus doux), largeur du `smoothstep`, exposant du rim (2 à 5), plancher d'AO (0,5 à 0,7).
+To tune in game: `bands` (2 = very graphic, 3 = softer), `smoothstep` width, rim exponent (2 to 5), AO floor (0.5 to 0.7).
 
-Pour les ombres portées : commence par reprendre le facteur d'ombre que calcule le pipeline PBR de l'exemple, et quantifie-le avec la même fonction de bande. Ainsi les ombres portées et l'ombrage propre restent cohérents.
+For cast shadows: start by reusing the shadow factor computed by the example's PBR pipeline, and quantize it with the same band function. That way cast shadows and self-shading stay consistent.

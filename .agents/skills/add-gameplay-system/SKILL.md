@@ -1,41 +1,41 @@
 ---
 name: add-gameplay-system
-description: Décrit pas à pas l'ajout d'une mécanique de gameplay sous forme de système ECS Bevy 0.20 dans le MMO voxel. Le guide aide à choisir où le code doit vivre (game_sim partagé et prédit, game_server seul, ou game_client seul), à écrire des composants et systèmes déterministes en FixedUpdate avec un ordre explicite, à gérer le RNG seedé et le Tick, et à écrire les tests sur une App headless. À utiliser pour ajouter ou modifier un mouvement, un combat, une compétence, un cooldown, un buff, l'IA d'un PNJ, la physique, une règle de jeu, un composant ou un plugin, ou en cas de désynchronisation entre la prédiction client et le serveur.
+description: Covers, step by step, adding a gameplay mechanic as a Bevy 0.20 ECS system in the voxel MMO. The guide helps choose where the code should live (game_sim shared and predicted, game_server only, or game_client only), write deterministic components and systems in FixedUpdate with an explicit order, handle the seeded RNG and the Tick, and write tests on a headless App. Use when adding or modifying movement, combat, a skill, a cooldown, a buff, NPC AI, physics, a game rule, a component or a plugin, or when there is a desync between client prediction and the server.
 ---
 
-# Ajouter un système de gameplay
+# Add a gameplay system
 
-Référence d'architecture : `docs/ARCHITECTURE.md`. Règles locales : `crates/game_sim/AGENTS.md`. Les noms d'API Bevy cités ici datent de la 0.20 : vérifie-les dans la doc de cette version, car Bevy renomme souvent (Event/Message, `DespawnOnExit`…).
+Architecture reference: `docs/ARCHITECTURE.md`. Local rules: `crates/game_sim/AGENTS.md`. The Bevy API names quoted here are from 0.20: check them in the docs for that version, because Bevy renames things often (Event/Message, `DespawnOnExit`...).
 
-## 1. Choisir où vit le code
+## 1. Choose where the code lives
 
-| Si la logique… | Elle va dans | Exemples |
+| If the logic... | It goes in | Examples |
 |---|---|---|
-| doit être **prédite** par le client pour paraître instantanée, et dépend seulement d'inputs et d'état répliqué | `game_sim` | mouvement, saut, collision avec les voxels, animation de cooldown local |
-| décide d'un résultat que le client ne doit pas pouvoir influencer ou anticiper | `game_server` | dégâts finaux, loot, tirage aléatoire de récompense, économie, spawn de mobs, IA |
-| est purement visuelle | `game_client` | particules, sons, interpolation, UI |
+| must be **predicted** by the client to feel instant, and depends only on inputs and replicated state | `game_sim` | movement, jump, collision with voxels, local cooldown animation |
+| decides an outcome the client must not be able to influence or anticipate | `game_server` | final damage, loot, random reward roll, economy, mob spawning, AI |
+| is purely visual | `game_client` | particles, sounds, interpolation, UI |
 
-En cas de doute : serveur seul. Déplacer plus tard une logique vers `game_sim` pour la prédire est facile. L'inverse révèle souvent une faille.
+When in doubt: server only. Moving logic to `game_sim` later to predict it is easy. The reverse often reveals a vulnerability.
 
-## 2. Composants et ressources
+## 2. Components and resources
 
-1. Données seulement, petites et ciblées : `#[derive(Component, Debug, Clone, PartialEq)]`.
-2. Nos newtypes pour les identifiants et les grandeurs (`Tick`, `PlayerId`, `Health(u32)`).
-3. Si le composant doit être répliqué, prédit ou interpolé, enregistre-le dans `game_net` (skill `netcode-prediction`). Vérifie qu'il ne contient rien de privé, car il partira vers tous les clients qui voient l'entité.
-4. Les cooldowns se comptent en **ticks** (`ready_at: Tick`), pas en secondes flottantes ni en `Instant`.
+1. Data only, small and focused: `#[derive(Component, Debug, Clone, PartialEq)]`.
+2. Our newtypes for identifiers and quantities (`Tick`, `PlayerId`, `Health(u32)`).
+3. If the component must be replicated, predicted or interpolated, register it in `game_net` (skill `netcode-prediction`). Check that it contains nothing private, because it will be sent to every client that sees the entity.
+4. Cooldowns are counted in **ticks** (`ready_at: Tick`), not in floating-point seconds or `Instant`.
 
-## 3. Écrire le système (déterministe)
+## 3. Write the system (deterministic)
 
-Règles de `game_sim`, appliquées en partie par `crates/game_sim/clippy.toml` :
+`game_sim` rules, partly enforced by `crates/game_sim/clippy.toml`:
 
-- Temps : `Res<Time<Fixed>>` (`dt` constant) et la ressource `Tick`. Jamais `Instant::now()`, `SystemTime`, ni `Time<Real>`.
-- Hasard : ressource `SimRng` (ChaCha, seedée à partir de la seed du monde et du tick). Jamais `rand::thread_rng()`. Côté serveur seul, un RNG non partagé est acceptable si le résultat n'est pas prédit.
-- Ordre d'itération : l'ordre d'une `Query` n'est pas garanti stable. Si l'ordre influe sur le résultat (deux entités qui visent la même case), trie par identifiant stable avant de traiter.
-- Collections : `BTreeMap`/`BTreeSet`, ou `Vec` trié. Pas de `HashMap`/`HashSet` std.
-- Flottants : mêmes opérations dans le même ordre côté client et serveur. Évite `sin`/`cos`/`powf` dans la logique d'état prédite si une table ou une approximation suffit : leur précision peut varier selon la plateforme. Le serveur reste l'arbitre de toute façon.
-- Pas d'I/O, de réseau ni de logs coûteux. Pas de `unwrap` : le système retourne `Result`.
+- Time: `Res<Time<Fixed>>` (constant `dt`) and the `Tick` resource. Never `Instant::now()`, `SystemTime`, or `Time<Real>`.
+- Randomness: the `SimRng` resource (ChaCha, seeded from the world seed and the tick). Never `rand::thread_rng()`. On the server only, a non-shared RNG is acceptable if the result is not predicted.
+- Iteration order: the order of a `Query` is not guaranteed to be stable. If the order affects the result (two entities targeting the same cell), sort by stable identifier before processing.
+- Collections: `BTreeMap`/`BTreeSet`, or a sorted `Vec`. No std `HashMap`/`HashSet`.
+- Floats: same operations in the same order on client and server. Avoid `sin`/`cos`/`powf` in predicted state logic if a table or an approximation is enough: their precision can vary by platform. The server remains the arbiter anyway.
+- No I/O, no networking, no expensive logging. No `unwrap`: the system returns `Result`.
 
-Squelette :
+Skeleton:
 
 ```rust
 pub fn apply_movement(
@@ -52,7 +52,7 @@ pub fn apply_movement(
 }
 ```
 
-## 4. Enregistrer dans le plugin, avec un ordre explicite
+## 4. Register in the plugin, with an explicit order
 
 ```rust
 impl Plugin for SimPlugin {
@@ -63,27 +63,27 @@ impl Plugin for SimPlugin {
 }
 ```
 
-- Chaque système appartient à un `SimSet`. L'ordre entre ensembles est fixé par `configure_sets(...).chain()`.
-- Bevy 0.20 introduit l'ordre « faible » (`chain_weak`, `before_weak`, `after_weak`), et certains schedules intégrés l'utilisent. Si ton système dépend d'un autre sans conflit d'accès aux données, ajoute un `.after(...)` explicite.
-- Les `Commands` (spawn, insert) ne sont appliquées qu'au prochain point de synchronisation. Un système plus loin dans le même tick ne les voit pas forcément.
-- `Query::single()` retourne un `Result` : gère l'absence et le doublon.
+- Every system belongs to a `SimSet`. The order between sets is fixed by `configure_sets(...).chain()`.
+- Bevy 0.20 introduces "weak" ordering (`chain_weak`, `before_weak`, `after_weak`), and some built-in schedules use it. If your system depends on another one without a data access conflict, add an explicit `.after(...)`.
+- `Commands` (spawn, insert) are only applied at the next sync point. A system later in the same tick does not necessarily see them.
+- `Query::single()` returns a `Result`: handle the missing and duplicate cases.
 
-## 5. Côté serveur : brancher les intentions
+## 5. Server side: wire up the intents
 
-Si la mécanique est déclenchée par une action du joueur, l'intention arrive par un message validé par `game_server` (skill `add-network-message`, checklist `server-authority-review`), puis alimente l'état ou les événements que lit le système de `game_sim`. Le système de simulation ne lit jamais un message réseau directement.
+If the mechanic is triggered by a player action, the intent arrives through a message validated by `game_server` (skill `add-network-message`, checklist `server-authority-review`), then feeds the state or the events that the `game_sim` system reads. The simulation system never reads a network message directly.
 
-## 6. Tests (obligatoires)
+## 6. Tests (mandatory)
 
-Tests sur une App headless, dans `crates/game_sim/tests/` ou dans un module `#[cfg(test)]` :
+Tests on a headless App, in `crates/game_sim/tests/` or in a `#[cfg(test)]` module:
 
 ```rust
 fn sim_app() -> App {
     let mut app = App::new();
-    app.add_plugins(MinimalPlugins)          // sans fenêtre ni rendu
+    app.add_plugins(MinimalPlugins)          // no window, no rendering
        .add_plugins(SimPlugin)
        .insert_resource(SimRng::from_seed(42));
-    // Avancer le temps d'exactement un pas fixe par update :
-    // TimeUpdateStrategy::ManualDuration(dt) (vérifier le nom en 0.20).
+    // Advance time by exactly one fixed step per update:
+    // TimeUpdateStrategy::ManualDuration(dt) (check the name in 0.20).
     app
 }
 
@@ -96,25 +96,25 @@ fn player_moves_forward_one_tick() {
 }
 ```
 
-À tester systématiquement :
-- **Cas nominal et cas limites** (cooldown pas encore prêt, cible morte, valeur maximale).
-- **Déterminisme** : exécuter deux fois le même scénario (mêmes inputs, même seed, N ticks) et comparer l'état final complet. Ce test attrape la plupart des futures mispredictions.
-- **Ordre** : en CI, faire tourner les tests avec plusieurs seeds de mélange du schedule. C'est la feature `debug` de Bevy 0.20 avec le champ `shuffle_seed` de `ScheduleBuildSettings`. Un test qui casse sous le mélange révèle une dépendance d'ordre implicite : ajoute l'ordre explicite.
-- Propriétés (proptest) pour les fonctions pures extraites (formules de dégâts, collisions).
+Always test:
+- **Nominal case and edge cases** (cooldown not ready yet, dead target, maximum value).
+- **Determinism**: run the same scenario twice (same inputs, same seed, N ticks) and compare the full final state. This test catches most future mispredictions.
+- **Order**: in CI, run the tests with several schedule shuffle seeds. This is Bevy 0.20's `debug` feature with the `shuffle_seed` field of `ScheduleBuildSettings`. A test that breaks under shuffling reveals an implicit order dependency: add the explicit order.
+- Properties (proptest) for extracted pure functions (damage formulas, collisions).
 
-Commandes :
+Commands:
 
 ```sh
 cargo nextest run -p game_sim
-cargo nextest run -p game_sim movement::     # un groupe de tests
+cargo nextest run -p game_sim movement::     # a group of tests
 cargo clippy -p game_sim --all-targets -- -D warnings
 ```
 
-## Pièges
+## Pitfalls
 
-- Logique serveur seule placée dans `game_sim` : le client la prédit avec des données incomplètes, d'où des corrections permanentes.
-- Cooldown en `f32` secondes accumulé : il dérive. Utilise des ticks entiers.
-- Système ajouté en `Update` au lieu de `FixedUpdate` : il dépend du framerate et casse le déterminisme.
-- `Local<T>` ou `static` qui gardent un état caché : invisible pour la réplication et le rollback. Mets l'état dans des composants ou des ressources.
-- `LogPlugin` ne s'enregistre qu'une fois par processus : ne l'ajoute pas dans les Apps de test (`MinimalPlugins` ne l'inclut pas).
-- Nommage d'anciennes versions de Bevy copié depuis un tutoriel (`StateScoped`, `EventReader` selon les cas) : vérifie dans la doc 0.20.
+- Server-only logic placed in `game_sim`: the client predicts it with incomplete data, hence constant corrections.
+- Cooldown accumulated in `f32` seconds: it drifts. Use integer ticks.
+- System added in `Update` instead of `FixedUpdate`: it depends on the framerate and breaks determinism.
+- `Local<T>` or `static` holding hidden state: invisible to replication and rollback. Put the state in components or resources.
+- `LogPlugin` can only be registered once per process: do not add it in test Apps (`MinimalPlugins` does not include it).
+- Naming from old Bevy versions copied from a tutorial (`StateScoped`, `EventReader` depending on the case): check the 0.20 docs.

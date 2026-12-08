@@ -1,171 +1,180 @@
-# Glossaire
+# Glossary
 
-Termes du projet, expliqués en français. La colonne « Repère C#/.NET » propose une analogie pour quelqu'un qui vient de C# et d'Orleans. C'est une analogie, pas une équivalence.
-Quand un nouveau terme apparaît dans le code ou un ADR, ajoute-le ici.
+Project terms, explained here. The "C#/.NET analogy" column offers an analogy for someone coming from C# and Orleans. It is an analogy, not an equivalence.
+When a new term appears in the code or in an ADR, add it here.
 
-## Simulation et temps
+## Simulation and time
 
-| Terme | Définition | Repère C#/.NET |
+| Term | Definition | C#/.NET analogy |
 |---|---|---|
-| **Tick** | Un pas de simulation du serveur. À 30 Hz (ADR 0002), un tick dure environ 33,3 ms. Représenté par le newtype `Tick(u32)`. Tout ce qui est daté dans le jeu l'est en ticks. | Un `Update()` à pas fixe, comme `FixedUpdate` dans Unity. |
-| **TPS** | Ticks par seconde : la fréquence de simulation (30 proposé). À distinguer de la fréquence d'envoi réseau et des FPS du client. | — |
-| **Pas fixe** (*fixed timestep*) | La simulation avance toujours du même `dt`, quel que soit le temps réel écoulé. C'est une condition du déterminisme. Dans Bevy : schedule `FixedUpdate`, ressource `Time<Fixed>`. | Une boucle avec un `dt` constant au lieu de `Stopwatch.Elapsed`. |
-| **Déterminisme** | Même état de départ + mêmes inputs + même seed = même état d'arrivée, bit pour bit. Indispensable pour la prédiction, le rejeu et des tests stables. | — |
-| **TiDi** (*Time Dilation*) | Technique d'EVE Online : sous forte charge, le serveur ralentit le temps du jeu au lieu de perdre des ticks. Option de secours envisagée. | — |
-| **Virgule fixe** / **sub-block** | Représentation d'un nombre fractionnaire par un entier à échelle fixe. Dans `game_sim`, positions et vitesses sont des `i32` en 1/4096 de bloc (`SubBlockPos`, `SUB_BLOCK_SHIFT = 12`, ADR 0007) : `>> 12` donne le bloc, en arrondissant vers −∞. Calcul exact et identique sur toute plateforme. | Comme stocker des montants en centimes dans un `long` au lieu d'un `double`. |
-| **Q16** | Facteur en virgule fixe multiplié par 65 536 (traînée, élan, 1/√2). `(v * f) >> 16` applique le facteur, calculé en `i64` pour éviter le débordement. | — |
-| **Fonction transcendante** | `sin`, `cos`, `atan2`, `powf`, `exp`… Leur résultat flottant dépend de la libm de la plateforme : interdites dans `game_sim` (INV-05), remplacées par une table de sinus entière. | `Math.Sin` qui ne donnerait pas le même dernier bit sur x64 et ARM. |
-| **Front** (*edge*) | Passage d'un bouton de relâché à appuyé entre deux ticks. La simulation le calcule en comparant l'input du tick au `prev_buttons` de l'état, si bien qu'un input perdu ou dupliqué ne crée pas de saut fantôme. | — |
-| **Coyote time** / **tampon de saut** | Aides de ressenti : sauter quelques ticks après avoir quitté le bord, ou appuyer un peu avant d'atterrir. Ce sont des compteurs en ticks dans l'état simulé, jamais des minuteries. | — |
-| **`LocalTimeline`** | Ressource de lightyear qui porte **le** tick quand le réseau est branché. Elle avance en `FixedFirst`, y compris pendant un rollback, et peut sauter de plusieurs ticks lors d'une resynchronisation d'horloge. `game_net` en recopie la valeur dans `game_sim::Tick` (ADR 0002). Ses réglages en ticks sont pensés pour 60 Hz : à 30 Hz, ils durent deux fois plus longtemps. | — |
+| **Tick** | One server simulation step. At 30 Hz (ADR 0002), a tick lasts about 33.3 ms. Represented by the newtype `Tick(u32)`. Everything timestamped in the game is timestamped in ticks. | A fixed-step `Update()`, like `FixedUpdate` in Unity. |
+| **TPS** | Ticks per second: the simulation rate (30 proposed). Not to be confused with the network send rate or the client FPS. | — |
+| **Fixed timestep** | The simulation always advances by the same `dt`, whatever the real elapsed time. This is a precondition for determinism. In Bevy: the `FixedUpdate` schedule, the `Time<Fixed>` resource. | A loop with a constant `dt` instead of `Stopwatch.Elapsed`. |
+| **Determinism** | Same initial state + same inputs + same seed = same final state, bit for bit. Essential for prediction, replay and stable tests. | — |
+| **TiDi** (*Time Dilation*) | EVE Online technique: under heavy load, the server slows down game time instead of dropping ticks. A fallback option under consideration. | — |
+| **Fixed point** / **sub-block** | Representing a fractional number with a fixed-scale integer. In `game_sim`, positions and velocities are `i32` in 1/4096 of a block (`SubBlockPos`, `SUB_BLOCK_SHIFT = 12`, ADR 0007): `>> 12` gives the block, rounding towards −∞. Exact computation, identical on every platform. | Like storing amounts in cents in a `long` instead of a `double`. |
+| **Q16** | Fixed-point factor multiplied by 65,536 (drag, momentum, 1/√2). `(v * f) >> 16` applies the factor, computed in `i64` to avoid overflow. | — |
+| **Transcendental function** | `sin`, `cos`, `atan2`, `powf`, `exp`... Their floating-point result depends on the platform's libm: forbidden in `game_sim` (INV-05), replaced by an integer sine table. | A `Math.Sin` that would not give the same last bit on x64 and ARM. |
+| **Edge** | A button going from released to pressed between two ticks. The simulation computes it by comparing the tick's input with the state's `prev_buttons`, so a lost or duplicated input does not create a phantom jump. | — |
+| **Coyote time** / **jump buffer** | Feel aids: jumping a few ticks after leaving the ledge, or pressing slightly before landing. These are tick counters in the simulated state, never timers. | — |
+| **`LocalTimeline`** | lightyear resource that carries **the** tick when networking is active. It advances in `FixedFirst`, including during a rollback, and can jump several ticks during a clock resync. `game_net` copies its value into `game_sim::Tick` (ADR 0002). Its tick-based settings are designed for 60 Hz: at 30 Hz, they last twice as long. | — |
 
-## Autorité, réseau et netcode
+## Authority, networking and netcode
 
-| Terme | Définition | Repère C#/.NET |
+| Term | Definition | C#/.NET analogy |
 |---|---|---|
-| **Serveur autoritaire** | Seul le serveur décide de l'état du monde. Les clients sont des « spectateurs privilégiés » qui envoient des intentions. | Le grain Orleans est la source de vérité, le client ne fait qu'appeler ses méthodes. |
-| **Intention** (*intent*) | Demande d'action envoyée par le client (« casser le bloc en (x,y,z) avec l'outil du slot 3 »). Le serveur la valide ou la rejette. Jamais un résultat (« le bloc est cassé, j'ai gagné 1 pierre »). | Un appel de méthode de grain avec validation, plutôt qu'un `SetState()`. |
-| **Input** | État des commandes du joueur pour un tick (direction, saut, visée), numéroté par tick, envoyé sur un channel non fiable et redondant. Pour le mouvement : `MoveInput { yaw: u16, buttons: u8 }` (`game_protocol`), où toute combinaison de bits est valide. | — |
-| **Prédiction client** | Le client applique tout de suite ses propres inputs avec le code de `game_sim`, sans attendre le serveur, pour masquer la latence. Seul le joueur local est prédit. | Une mise à jour optimiste de l'UI. |
-| **Réconciliation** | À la réception de l'état serveur pour le tick N, le client repart de cet état et rejoue ses inputs non encore acquittés (N+1…). Si la prédiction était juste, rien ne bouge. | Un rebase des opérations locales sur la version serveur. |
-| **Rollback** | Revenir à un état passé puis re-simuler jusqu'au présent. C'est le mécanisme de la réconciliation (lightyear le fournit). | — |
-| **Misprediction** / correction | Écart entre la prédiction et l'état serveur. Fréquente, c'est le signe d'un non-déterminisme ou d'une logique serveur seule mal placée. Les corrections visibles s'appellent du *rubber-banding*. | — |
-| **Interpolation** | Les entités distantes sont affichées un peu dans le passé (1 ou 2 snapshots de retard), en interpolant entre deux états reçus, pour un mouvement fluide. | — |
-| **Extrapolation** | Prolonger le mouvement au-delà du dernier état reçu. On l'évite autant que possible, car elle se trompe souvent. | — |
-| **Lag compensation** | Pour valider un tir ou un coup, le serveur « rembobine » les autres entités au moment que voyait le client, dans une fenêtre plafonnée. | — |
-| **Jitter buffer** | Petit tampon (quelques ticks) qui absorbe l'irrégularité d'arrivée des paquets. | — |
-| **RTT** | *Round-trip time* : aller-retour réseau en ms. | `ping`. |
-| **Snapshot** | État complet (ou partiel) d'un ensemble d'entités à un tick donné. | — |
-| **Delta** / réplication par changements | N'envoyer que ce qui a changé depuis le dernier état acquitté par le client. | — |
-| **Quantification** | Réduire la précision avant l'envoi (position en virgule fixe 1/4096 de bloc, angle sur 16 bits, ADR 0007) pour gagner de la bande passante. Le serveur simule sur les valeurs quantifiées pour rester cohérent avec le client. | — |
-| **Priority accumulator** | Chaque entité accumule de la priorité à chaque tick. On envoie celles qui ont le plus de priorité tant que le budget d'octets le permet, puis on remet leur compteur à zéro. Aucune entité n'est oubliée longtemps. | — |
-| **Channel** | Voie logique d'une connexion, avec sa fiabilité et sa priorité. Carte actuelle (ADR 0003) : inputs, pré-jeu, `World`, intentions client, plus la réplication d'entités. Un enum de messages par couple (channel, sens). | Plusieurs files de messages avec des garanties différentes. |
-| **Handshake** | Échange initial : jeton de connexion, puis `PROTOCOL_VERSION` (porté par le `protocol_id` de netcode), puis le hash de contenu (ADR 0012). Une version différente entraîne un rejet avant la connexion. | — |
-| **Pré-jeu** / **`Session`** | Phase entre la connexion et l'entrée en jeu, gérée par notre propre composant `Session` (lightyear n'en a pas) : annonce du hash de contenu, instantané du registre si besoin, puis `Ready`. Le serveur ne crée l'entité joueur et n'envoie de chunks qu'après `Ready` (ADR 0012). | Un état « en cours d'authentification » avant d'ouvrir la session applicative. |
-| **Barrière X1** | Règle de déploiement : aucun serveur joignable hors de la machine ou du réseau local tant que lightyear n'inclut pas ses correctifs de sécurité (#1808, #1812, #1818). Étape X1 du plan (INV-20, ADR 0003). | Un *go/no-go* de mise en production. |
-| **Channel `World`** | Channel serveur → client, fiable ordonné, de priorité basse, qui porte données de chunk, déchargements, changements de bloc et accusés d'édition. Une seule file : le client ne voit jamais une édition avant son chunk (ADR 0014). | — |
-| **Streaming poussé** | Le serveur choisit seul les chunks qu'il envoie, du plus proche au plus lointain ; le client ne demande jamais un chunk (INV-18). L'inverse, *tiré*, laisse le client demander (Veloren). | Un flux serveur (*server push*) plutôt que des requêtes du client. |
-| **Fenêtre en vol** | Nombre maximal de chunks envoyés mais pas encore accusés par un client. Le serveur n'envoie plus rien quand elle est pleine : c'est le contrôle de flux du streaming. | Le `MaxDegreeOfParallelism` d'un pipeline, ou une fenêtre TCP. |
-| **`ChunkAck`** | Accusé cumulatif du client (« j'ai reçu `count` chunks de plus »). Sert seulement au contrôle de flux (la retransmission relève de lightyear). Borné au nombre de chunks en vol ; l'excédent est compté. | — |
-| **`seq` d'édition** / **`EditAck`** | Numéro croissant, local au client, porté par chaque `EditRequest`. Le serveur le renvoie dans `EditAck` (accepté, ou refusé avec le bloc réel) ; le client abandonne alors sa prédiction. | Un identifiant de corrélation requête/réponse. |
-| **`BlockChanged`** | Message diffusé aux clients qui ont reçu le chunk : position, nouveau bloc, nouvelle révision du chunk. | — |
-| **`PROTOCOL_VERSION`** | Entier incrémenté à chaque changement du format sur le fil. | Version de contrat d'API. |
-| **Connect token** | Jeton court, signé, délivré par le service de login après authentification. Le serveur de jeu n'accepte que les connexions qui présentent un jeton valide (modèle netcode.io). | Un JWT à courte durée. |
-| **Réplication** | Mécanisme (lightyear / replicon) qui synchronise des composants ECS du serveur vers les clients. | — |
-| **Serveur intégré** | Serveur du jeu qui tourne dans le processus du joueur, dans son propre `App` Bevy et son propre thread, relié au client par un transport en mémoire (crossbeam). Le solo passe par lui : même code serveur, même protocole, même prédiction qu'en réseau (ADR 0018). | Un *host* in-process, comme un serveur Kestrel lancé dans l'application de bureau. |
-| **Ouvrir au LAN** | Ajouter au serveur intégré un socket UDP lié à l'adresse du réseau local, pour que d'autres joueurs du LAN rejoignent la partie. Interdit au-delà du réseau local avant la barrière X1 (ADR 0018, INV-20). | — |
-| **Découverte LAN** | Annonce multicast UDP (groupe `239.255.86.79`, port 45860, TTL 1, toutes les 1,5 s) par laquelle une partie ouverte au LAN apparaît dans la liste des clients voisins. Datagramme borné et versionné, sans secret. | Le *service discovery* d'un réseau local (mDNS/Bonjour). |
-| **Clé de session** (netcode) | Clé privée netcode tirée au hasard à chaque lancement du serveur intégré. Le client local s'en sert sans qu'elle quitte le processus ; les joueurs du LAN reçoivent des jetons signés avec elle. Jamais la clé de dev publique. | Une clé de signature éphémère. |
-| **Golden test** | Test qui compare les octets encodés d'un message à une référence commitée. S'il change, le format a changé. | Un test d'approbation (*ApprovalTests*). |
+| **Authoritative server** | Only the server decides the state of the world. Clients are "privileged spectators" that send intents. | The Orleans grain is the source of truth; the client only calls its methods. |
+| **Intent** | Action request sent by the client ("break the block at (x,y,z) with the tool in slot 3"). The server validates or rejects it. Never a result ("the block is broken, I gained 1 stone"). | A grain method call with validation, rather than a `SetState()`. |
+| **Input** | State of the player's controls for one tick (direction, jump, aim), numbered by tick, sent on an unreliable, redundant channel. For movement: `MoveInput { yaw: u16, buttons: u8 }` (`game_protocol`), where every bit combination is valid. | — |
+| **Client prediction** | The client immediately applies its own inputs with the `game_sim` code, without waiting for the server, to hide latency. Only the local player is predicted. | An optimistic UI update. |
+| **Reconciliation** | On receiving the server state for tick N, the client restarts from that state and replays its not-yet-acknowledged inputs (N+1...). If the prediction was right, nothing moves. | A rebase of local operations onto the server version. |
+| **Rollback** | Going back to a past state then re-simulating up to the present. This is the reconciliation mechanism (lightyear provides it). | — |
+| **Misprediction** / correction | Difference between the prediction and the server state. Frequent mispredictions are a sign of non-determinism or of misplaced server-only logic. Visible corrections are called *rubber-banding*. | — |
+| **Interpolation** | Remote entities are displayed slightly in the past (1 or 2 snapshots behind), interpolating between two received states, for smooth movement. | — |
+| **Extrapolation** | Extending movement beyond the last received state. Avoided as much as possible, because it is often wrong. | — |
+| **Lag compensation** | To validate a shot or a hit, the server "rewinds" the other entities to the moment the client was seeing, within a capped window. | — |
+| **Jitter buffer** | Small buffer (a few ticks) that absorbs irregular packet arrival. | — |
+| **RTT** | *Round-trip time*: network round trip in ms. | `ping`. |
+| **Snapshot** | Full (or partial) state of a set of entities at a given tick. | — |
+| **Delta** / change-based replication | Sending only what changed since the last state acknowledged by the client. | — |
+| **Quantization** | Reducing precision before sending (position in 1/4096-block fixed point, 16-bit angle, ADR 0007) to save bandwidth. The server simulates on the quantized values to stay consistent with the client. | — |
+| **Priority accumulator** | Each entity accumulates priority every tick. The entities with the most priority are sent as long as the byte budget allows, then their counter is reset to zero. No entity is forgotten for long. | — |
+| **Channel** | Logical lane of a connection, with its own reliability and priority. Current map (ADR 0003): inputs, pre-game, `World`, client intents, plus entity replication. One message enum per (channel, direction) pair. | Several message queues with different guarantees. |
+| **Handshake** | Initial exchange: connect token, then `PROTOCOL_VERSION` (carried by netcode's `protocol_id`), then the content hash (ADR 0012). A different version leads to rejection before connecting. | — |
+| **Pre-game** / **`Session`** | Phase between connection and entering the game, handled by our own `Session` component (lightyear has none): content hash announcement, registry snapshot if needed, then `Ready`. The server creates the player entity and sends chunks only after `Ready` (ADR 0012). | An "authenticating" state before opening the application session. |
+| **X1 gate** | Deployment rule: no server reachable outside the local machine or local network until lightyear includes its security fixes (#1808, #1812, #1818). Step X1 of the plan (INV-20, ADR 0003). | A production go/no-go. |
+| **`World` channel** | Server → client channel, reliable ordered, low priority, that carries chunk data, unloads, block changes and edit acknowledgements. A single queue: the client never sees an edit before its chunk (ADR 0014). | — |
+| **Push streaming** | The server alone chooses which chunks it sends, from nearest to farthest; the client never requests a chunk (INV-18). The opposite, *pull*, lets the client request (Veloren). | A server push stream rather than client requests. |
+| **In-flight window** | Maximum number of chunks sent but not yet acknowledged by a client. The server stops sending when it is full: this is the streaming flow control. | A pipeline's `MaxDegreeOfParallelism`, or a TCP window. |
+| **`ChunkAck`** | Cumulative acknowledgement from the client ("I received `count` more chunks"). Used only for flow control (retransmission is lightyear's job). Bounded by the number of chunks in flight; the excess is counted. | — |
+| **Edit `seq`** / **`EditAck`** | Increasing number, local to the client, carried by each `EditRequest`. The server sends it back in `EditAck` (accepted, or refused with the actual block); the client then drops its prediction. | A request/response correlation id. |
+| **`BlockChanged`** | Message broadcast to the clients that received the chunk: position, new block, new chunk revision. | — |
+| **`PROTOCOL_VERSION`** | Integer incremented on every wire format change. | API contract version. |
+| **Connect token** | Short-lived, signed token issued by the login service after authentication. The game server only accepts connections that present a valid token (netcode.io model). | A short-lived JWT. |
+| **Replication** | Mechanism (lightyear / replicon) that synchronizes ECS components from the server to the clients. | — |
+| **Integrated server** | Game server running inside the player's process, in its own Bevy `App` and its own thread, connected to the client by an in-memory transport (crossbeam). Solo play goes through it: same server code, same protocol, same prediction as over the network (ADR 0018). | An in-process host, like a Kestrel server started inside the desktop application. |
+| **Open to LAN** | Adding to the integrated server a UDP socket bound to the local network address, so other players on the LAN can join the game. Forbidden beyond the local network before the X1 gate (ADR 0018, INV-20). | — |
+| **LAN discovery** | UDP multicast announcement (group `239.255.86.79`, port 45860, TTL 1, every 1.5 s) through which a game opened to LAN appears in the list of nearby clients. Bounded, versioned datagram, with no secret. | Local network service discovery (mDNS/Bonjour). |
+| **Session key** (netcode) | netcode private key drawn at random on each launch of the integrated server. The local client uses it without it leaving the process; LAN players receive tokens signed with it. Never the public dev key. | An ephemeral signing key. |
+| **Golden test** | Test that compares a message's encoded bytes with a committed reference. If it changes, the format has changed. | An approval test (*ApprovalTests*). |
 
-## Monde et voxels
+## World and voxels
 
-| Terme | Définition | Repère C#/.NET |
+| Term | Definition | C#/.NET analogy |
 |---|---|---|
-| **Voxel / bloc** | Une case du monde. Contenu : un `BlockId` (`u16`), id du type de bloc dans la table nom→id du monde (ADR 0009). | — |
-| **Chunk** | Cube de 32×32×32 blocs (ADR 0005). C'est l'unité de stockage, de réseau, de meshing et de persistance. Position : `ChunkPos` (i32, coordonnées monde divisées par 32). | — |
-| **`BlockPos` / `LocalPos`** | Position d'un bloc en coordonnées monde (i32) / à l'intérieur de son chunk (0..32). Conversion par `div_euclid`/`rem_euclid` (attention aux négatifs). | — |
-| **Palette** | Liste locale à un chunk des `BlockId` présents. Chaque voxel stocke un petit index dans cette liste au lieu du `BlockId` complet. | Une table de dictionnaire + des index, comme un `enum` compact. |
-| **Bit-packing** | Stocker chaque index de palette sur juste assez de bits (1, 2, 4, 8…) selon la taille de la palette. | `BitArray`. |
-| **Compaction** | Reconstruction de la palette d'un chunk sans les entrées devenues inutiles, à la largeur minimale. Forme canonique : mêmes blocs, mêmes octets. | Un `TrimExcess()` déterministe. |
-| **Chunk uniforme** | Chunk rempli d'un seul bloc (air, pierre) : stocké comme une seule valeur. | — |
-| **Révision de chunk** | Compteur (`ChunkRevision`, prévu) incrémenté à chaque modification et porté par chaque `BlockChanged`. Il sert à invalider caches et maillages, et à détecter un client désynchronisé : le client attend toujours `révision locale + 1` (ADR 0014). | ETag. |
-| **Meshing** | Transformation des voxels d'un chunk en triangles affichables. | — |
-| **Face culling** | Ne générer que les faces visibles (voisin transparent ou vide). | — |
-| **Greedy meshing** | Fusionner les faces adjacentes identiques en grands quads. *Binary greedy meshing* : variante très rapide à base de masques de bits. | — |
-| **AO** (*ambient occlusion*) | Assombrissement des coins et des creux. Pour les voxels, il est calculé par sommet à partir de 3 voisins (formule 0fps, 4 niveaux). | — |
-| **Remesh** | Recalculer le maillage d'un chunk après une modification. Une édition en bordure oblige à remailler aussi les voisins (jusqu'à 7 en coin). | — |
-| **Chunk rembourré** (*padded*) | Copie du chunk avec une bordure d'un bloc prise chez les voisins (34³), nécessaire pour l'AO et le culling aux bords. | — |
-| **LOD** | *Level of detail* : version simplifiée des chunks lointains. | — |
-| **AOI** (*Area of Interest*) | Zone autour d'un joueur dans laquelle il reçoit les entités et les chunks. Pour les chunks : un cylindre d'intérêt (ADR 0014). Pour les entités : visibilité par distance. | Filtre d'abonnement (*pub/sub*). |
-| **Cylindre d'intérêt** | Forme de l'AOI des chunks : rayon horizontal `R`, demi-hauteur `H < R` (en chunks), coupé aux bornes du monde. Recalculé seulement quand le joueur change de chunk. | — |
-| **Hystérésis** | Écart entre le seuil de chargement et celui de déchargement (charger à `R`, décharger au-delà de `R + 2`), pour qu'un joueur qui longe une bordure ne provoque pas d'allers-retours. | Le *debounce* d'un événement. |
-| **Région** | Cellule grossière de la grille spatiale (par exemple 512 blocs) qui sert à suivre quelles entités sont près de qui. | — |
-| **Distance de vue / de simulation** | Ce qui est envoyé au client / ce qui est simulé par le serveur. Ce sont deux réglages distincts. | — |
-| **Worldgen** | Génération procédurale du terrain à partir d'une seed (bruit, biomes, grottes, structures). Elle est faite côté serveur seulement, hors du tick, par le crate pur `game_worldgen` (ADR 0015). Contrat : même seed + même contenu = mêmes octets. | — |
-| **Climat** | Valeurs de bruit 2D par colonne (continentalness, érosion, température, humidité) qui pilotent la forme du terrain et le choix du biome. | — |
-| **Biome** | Type de région choisi par le point climatique le plus proche (diagramme de Voronoi). Il ne choisit que les couches de surface ; la forme du terrain reste continue aux frontières. | — |
-| **Spline** | Courbe définie par des points de contrôle (ici en Hermite cubique) qui transforme une valeur de climat en hauteur cible ou en facteur d'écrasement. Ses points sont des données du pack. | Une courbe d'animation à clés. |
-| **Densité** | Champ 3D : un voxel est solide si la densité y est positive. Permet surplombs et falaises. Évaluée sur un treillis grossier (4×8×4) puis interpolée. | — |
-| **Sortie anticipée** | Le générateur renvoie directement un chunk uniforme (air au-dessus de la surface maximale de la colonne, pierre sous la minimale) sans évaluer de bruit 3D. | Un *early return*. |
-| **Feature tirée** | Objet de décor (arbre, rocher) placé sans dépendre de l'ordre de génération : chaque chunk recalcule les candidats des cellules voisines (hash de la seed, du nom de la feature et de la cellule) et n'écrit que ses propres voxels. | Une fonction pure appelée par chaque consommateur, plutôt qu'un événement poussé. |
-| **Carte globale** (grossière) | Grille d'un nœud pour 64 blocs (1 024² nœuds) sur tout le monde borné, calculée une fois au démarrage du serveur à partir de la seed et des réglages, persistée, puis lue en lecture seule par chaque chunk : rivières, lacs, grands lieux, plus tard vue lointaine (ADR 0016). Jamais envoyée en entier au client. | Un cache calculé au démarrage, versionné par sa clé. |
-| **Priority-flood** | Remplissage des dépressions d'une grille de hauteurs : on part des exutoires (mer, bord du monde) et on sort les nœuds d'une file de priorité par hauteur croissante ; un nœud plus bas que celui qui l'atteint est relevé à sa hauteur. Les nœuds relevés forment les lacs. Clé (hauteur, index) pour un ordre unique. | Un Dijkstra sur les hauteurs. |
-| **D8** / **récepteur** | Routage de l'eau : chaque nœud s'écoule vers un seul de ses 8 voisins, le plus bas en pente, appelé son récepteur. Les rivières se rejoignent mais ne se séparent jamais. | Un pointeur `parent` dans un arbre. |
-| **Accumulation de flux** | Pour chaque nœud, la surface (en nœuds) qui s'écoule à travers lui, cumulée de l'amont vers l'aval le long des récepteurs. Au-delà d'un seuil, le nœud porte une rivière, dont la largeur croît avec la racine de cette surface. | Un `Aggregate` sur un arbre, des feuilles vers la racine. |
-| **Profil de creusement** | Abaissement du terrain autour d'une rivière, selon la distance au tracé : vallée, berges puis lit, chacun d'alpha `1 − d²/w²` (modèle ReTerraForged). Il ne fait que baisser le terrain. | — |
-| **Eau statique** | Bloc `core:water` posé par la génération seule (mer, lacs, rivières) et qui ne coule jamais. Non solide, traversé par la visée, rendu translucide, ni cassable ni plaçable (ADR 0017). | — |
-| **Teinte** / **canal de teinte** | Couleur qui multiplie la couleur de base d'un bloc selon le biome. Un bloc déclare un canal (`grass`, `foliage`, `water`, `dry_foliage` ou aucun) et, au besoin, les faces teintées (`top`) ; le biome donne la couleur de chaque canal dans `tints.ron` (ADR 0019). | Une variable de thème appliquée à un style de base. |
-| **`BiomeId`** / **plan de biomes** | Index d'un biome dans la table de teintes reçue par le client ; jamais persisté. Le plan de biomes : les 32 × 32 `BiomeId` d'une colonne de chunks, à palette, joint à chaque `ChunkData`. | — |
-| **Carte de couleurs** (*colormap*) | Texture qui donne une couleur selon le climat (température, humidité), comme `grass.png` de Minecraft. Chez nous, outil d'auteur facultatif converti en table au chargement ; rien sur le fil. | — |
-| **Fondu de biome** (*biome blend*) | Moyenne des couleurs de teinte sur un carré de (2r + 1)² colonnes autour de chaque point, pour des frontières de biome progressives. Calculé par le client une fois par colonne (flou en boîte séparable), r réglable en option de qualité. | Un flou gaussien/boîte sur une image. |
-| **Treillis de coins** | Grille 33 × 33 des couleurs fondues aux coins des blocs d'une colonne : chaque sommet du maillage y lit sa teinte, et deux colonnes voisines calculent les mêmes valeurs sur leur bord commun, d'où l'absence de couture. | — |
-| **Golden de chunk** | Hash des octets de chunks générés à des positions fixes, figé en snapshot insta et vérifié en CI : il détecte toute dérive du générateur (code, flottants, plateforme). | Un test d'approbation. |
-| **Zone / instance / shard / layer** | Découpages du monde ou des joueurs entre processus ou copies : zone fixe par processus, instance (donjon privé), shard/layer (copie d'une zone surchargée). | Partitionnement de silos. |
-| **AABB** | *Axis-aligned bounding box* : boîte alignée sur les axes, décrite par un min et un max. Le joueur est une AABB de 0,6 × 1,8 × 0,6 bloc. Max exclusif : la dernière cellule couverte par un max `m` est `(m - 1) >> 12`. | `Rectangle` en 3D. |
-| **Contrôleur cinématique** / **balayage par axe** | Mouvement calculé à la main, sans moteur physique (ADR 0008) : le déplacement de l'AABB est réduit contre les blocs solides un axe à la fois (Y, puis l'horizontal dominant, puis l'autre). Seule la composante bloquée s'annule, d'où le glissement le long des murs. Dans un chunk non chargé, l'entité est **gelée**. | — |
+| **Voxel / block** | One cell of the world. Content: a `BlockId` (`u16`), the id of the block type in the world's name→id table (ADR 0009). | — |
+| **Chunk** | Cube of 32×32×32 blocks (ADR 0005). It is the unit of storage, networking, meshing and persistence. Position: `ChunkPos` (i32, world coordinates divided by 32). | — |
+| **`BlockPos` / `LocalPos`** | Position of a block in world coordinates (i32) / inside its chunk (0..32). Converted with `div_euclid`/`rem_euclid` (watch out for negatives). | — |
+| **Palette** | Chunk-local list of the `BlockId`s present. Each voxel stores a small index into this list instead of the full `BlockId`. | A dictionary table + indices, like a compact `enum`. |
+| **Bit-packing** | Storing each palette index in just enough bits (1, 2, 4, 8...) depending on the palette size. | `BitArray`. |
+| **Compaction** | Rebuilding a chunk's palette without entries that are no longer used, at the minimal width. Canonical form: same blocks, same bytes. | A deterministic `TrimExcess()`. |
+| **Uniform chunk** | Chunk filled with a single block (air, stone): stored as a single value. | — |
+| **Chunk revision** | Counter (`ChunkRevision`) incremented on every change and carried by each `BlockChanged`. It is used to invalidate caches and meshes, and to detect a desynchronized client: the client always expects `local revision + 1` (ADR 0014). | ETag. |
+| **Meshing** | Turning a chunk's voxels into renderable triangles. | — |
+| **Face culling** | Generating only visible faces (transparent or empty neighbour). | — |
+| **Greedy meshing** | Merging identical adjacent faces into large quads. *Binary greedy meshing*: a very fast variant based on bit masks. | — |
+| **AO** (*ambient occlusion*) | Darkening of corners and crevices. For voxels, it is computed per vertex from 3 neighbours (0fps formula, 4 levels). | — |
+| **Remesh** | Recomputing a chunk's mesh after a change. An edit on a border also requires remeshing the neighbours (up to 7 at a corner). | — |
+| **Padded chunk** | Copy of the chunk with a one-block border taken from the neighbours (34³), needed for AO and culling at the edges. | — |
+| **LOD** | *Level of detail*: simplified version of distant chunks. | — |
+| **AOI** (*Area of Interest*) | Area around a player in which they receive entities and chunks. For chunks: an interest cylinder (ADR 0014). For entities: distance-based visibility. | Subscription filter (*pub/sub*). |
+| **Interest cylinder** | Shape of the chunk AOI: horizontal radius `R`, half-height `H < R` (in chunks), clipped to the world bounds. Recomputed only when the player changes chunk. | — |
+| **Hysteresis** | Gap between the load threshold and the unload threshold (load at `R`, unload beyond `R + 2`), so a player walking along a border does not cause back-and-forth. | Debouncing an event. |
+| **Region** | Coarse cell of the spatial grid (for example 512 blocks) used to track which entities are near whom. | — |
+| **View / simulation distance** | What is sent to the client / what is simulated by the server. These are two separate settings. | — |
+| **Worldgen** | Procedural generation of the terrain from a seed (noise, biomes, caves, structures). It runs server-side only, outside the tick, in the pure crate `game_worldgen` (ADR 0015). Contract: same seed + same content = same bytes. | — |
+| **Climate** | Per-column 2D noise values (continentalness, erosion, temperature, humidity) that drive the terrain shape and the biome choice. | — |
+| **Biome** | Region type chosen by the nearest climate point (Voronoi diagram). It only chooses the surface layers; the terrain shape stays continuous across borders. | — |
+| **Spline** | Curve defined by control points (here cubic Hermite) that maps a climate value to a target height or a squash factor. Its points are pack data. | A keyframed animation curve. |
+| **Density** | 3D field: a voxel is solid where the density is positive. Allows overhangs and cliffs. Evaluated on a coarse lattice (4×8×4) then interpolated. | — |
+| **Early exit** | The generator directly returns a uniform chunk (air above the column's maximum surface, stone below the minimum) without evaluating 3D noise. | An early return. |
+| **Pulled feature** | Decoration object (tree, rock) placed without depending on generation order: each chunk recomputes the candidates of the neighbouring cells (hash of the seed, the feature name and the cell) and writes only its own voxels. | A pure function called by each consumer, rather than a pushed event. |
+| **Global map** (coarse) | Grid of one node per 64 blocks (1,024² nodes) over the whole bounded world, computed once at server startup from the seed and the settings, persisted, then read-only for each chunk: rivers, lakes, major places, later the far view (ADR 0016). Never sent whole to the client. | A cache computed at startup, versioned by its key. |
+| **Priority-flood** | Filling the depressions of a height grid: start from the outlets (sea, world edge) and pop nodes from a priority queue in increasing height order; a node lower than the one reaching it is raised to its height. The raised nodes form the lakes. Key (height, index) for a unique order. | A Dijkstra over heights. |
+| **D8** / **receiver** | Water routing: each node drains to a single one of its 8 neighbours, the steepest downhill, called its receiver. Rivers merge but never split. | A `parent` pointer in a tree. |
+| **Flow accumulation** | For each node, the area (in nodes) that drains through it, summed from upstream to downstream along the receivers. Above a threshold, the node carries a river, whose width grows with the square root of that area. | An `Aggregate` over a tree, from the leaves to the root. |
+| **Carving profile** | Lowering of the terrain around a river, based on distance to the course: valley, banks then bed, each with alpha `1 − d²/w²` (ReTerraForged model). It only lowers the terrain. | — |
+| **Static water** | `core:water` block placed by generation only (sea, lakes, rivers) that never flows. Not solid, passed through by aiming, rendered translucent, neither breakable nor placeable (ADR 0017). | — |
+| **Tint** / **tint channel** | Colour that multiplies a block's base colour according to the biome. A block declares a channel (`grass`, `foliage`, `water`, `dry_foliage` or none) and, if needed, the tinted faces (`top`); the biome gives each channel's colour in `tints.ron` (ADR 0019). | A theme variable applied to a base style. |
+| **`BiomeId`** / **biome map** | Index of a biome in the tint table received by the client; never persisted. The biome map: the 32 × 32 `BiomeId`s of a chunk column, paletted, attached to each `ChunkData`. | — |
+| **Colormap** | Texture that gives a colour based on climate (temperature, humidity), like Minecraft's `grass.png`. For us, an optional authoring tool converted to a table at load time; nothing on the wire. | — |
+| **Biome blend** | Average of tint colours over a square of (2r + 1)² columns around each point, for gradual biome borders. Computed by the client once per column (separable box blur), r adjustable as a quality option. | A Gaussian/box blur on an image. |
+| **Corner lattice** | 33 × 33 grid of the blended colours at the block corners of a column: each mesh vertex reads its tint there, and two neighbouring columns compute the same values on their shared edge, hence no seam. | — |
+| **Chunk golden** | Hash of the bytes of chunks generated at fixed positions, frozen as an insta snapshot and checked in CI: it detects any drift of the generator (code, floats, platform). | An approval test. |
+| **Zone / instance / shard / layer** | Ways of splitting the world or the players across processes or copies: fixed zone per process, instance (private dungeon), shard/layer (copy of an overloaded zone). | Silo partitioning. |
+| **AABB** | *Axis-aligned bounding box*: box aligned with the axes, described by a min and a max. The player is an AABB of 0.6 × 1.8 × 0.6 blocks. Exclusive max: the last cell covered by a max `m` is `(m - 1) >> 12`. | A 3D `Rectangle`. |
+| **Kinematic controller** / **per-axis sweep** | Movement computed by hand, without a physics engine (ADR 0008): the AABB's displacement is clipped against solid blocks one axis at a time (Y, then the dominant horizontal axis, then the other). Only the blocked component is zeroed, hence sliding along walls. In an unloaded chunk, the entity is **frozen**. | — |
 
-## Contenu et mods
+## Content and mods
 
-| Terme | Définition | Repère C#/.NET |
+| Term | Definition | C#/.NET analogy |
 |---|---|---|
-| **Pack** | Dossier `content/<id>/` de contenu : un manifeste `pack.ron` et des fichiers de définitions RON (blocs, plus tard objets, recettes), éventuellement des scripts serveur (ADR 0011). Le jeu de base est le pack **`core`**, chargé par le même code que les mods. | Un paquet NuGet de contenu. |
-| **Manifeste** (`pack.ron`) | Fiche d'un pack : `id` (qui sert de namespace), `version` semver, `name`, `depends`, `optional_depends`, `api_version`. | Le `.csproj`/`.nuspec` d'un paquet. |
-| **Nom namespacé** | Identité stable d'un bloc ou d'un objet : `namespace:path` (`core:stone`), parties en `[a-z0-9_]`, namespace = id du pack. C'est ce qui est écrit dans les fichiers et en base SQL. | Un nom de type pleinement qualifié. |
-| **Registre de blocs** | `BlockRegistry` (`game_voxel`) : tables plates indexées par `BlockId` (nom, drapeaux, couleur), construites au chargement puis immuables. | Un dictionnaire en lecture seule chargé au démarrage. |
-| **Drapeaux de bloc** | `BlockFlags(u8)` : `SOLID`, `OPAQUE`, `BREAKABLE`, `PLACEABLE`, `UNKNOWN`, et `LIQUID` *(prévu, ADR 0017)* pour l'eau. Seule chose que `game_sim` et le mesher lisent d'un bloc. | Un `[Flags] enum`. |
-| **Table d'ids du monde** | Table nom→id persistée par monde (`block_names`), en ajout seulement : un nom garde son id pour toujours, un id n'est jamais réutilisé, `core:air` = 0. Ses ids **sont** les `BlockId` (ADR 0009). | Une table de clés de substitution en `IDENTITY` jamais réutilisées. |
-| **Bloc inconnu** (substitut) | Définition donnée à un nom de la table dont le pack a disparu : solide, opaque, ni cassable ni plaçable, magenta, même nom et même id. Remettre le pack restaure le bloc. | — |
-| **Alias** | Redirection `"ancien:nom" -> "nouveau:nom"` pour renommer un bloc sans changer son id (prévu). | `[TypeForwardedTo]`. |
-| **Surcharge** | Redéfinition entière d'un nom d'un autre pack, permise seulement avec une dépendance dure sur ce pack ; le dernier pack chargé gagne (ADR 0011). | — |
-| **Ordre de chargement** | Tri topologique des packs selon leurs dépendances, départagé par l'id du pack : même ensemble de packs, même ordre, mêmes ids nouveaux. | — |
-| **Hash de contenu** | `content_hash` : BLAKE3 (proposé) de l'encodage canonique des définitions dans l'ordre des ids. Il identifie un contenu, indépendamment de `PROTOCOL_VERSION` (ADR 0012). | Un ETag du contenu. |
-| **Instantané du registre** | `RegistrySnapshot` : définitions envoyées par le serveur au client, compressées, bornées, vérifiées par le hash de contenu et mises en cache par hash. Le client prend ses drapeaux là, jamais dans ses propres fichiers. | — |
-| **Mod / script** | Pack qui ajoute du comportement par du code Wasm exécuté **côté serveur uniquement** (ADR 0013). Le serveur n'envoie jamais de code au client. | Un plugin, mais réellement isolé (ce que n'offre pas un `AssemblyLoadContext`). |
-| **Hook / commande de mod** | Hook : fonction exportée par un mod, appelée par l'hôte sur un événement (`on-block-broken`). Commande : ce que le hook renvoie (`set-block`…) ; le serveur la valide comme une intention client avant de l'appliquer. | Un gestionnaire d'événement qui renvoie des commandes. |
-| **WebAssembly (Wasm)** | Format de bytecode portable exécuté dans un bac à sable. Runtime retenu : wasmtime (compilateur Cranelift). | Un IL exécuté dans un sandbox. |
-| **Component model / WIT** | Component model : standard Wasm de composants aux interfaces typées. WIT : langage qui décrit ces interfaces (le contrat hôte ↔ mod, versionné, `api_version`). wit-bindgen génère les liaisons dans le langage du mod (Rust, C/C++, C#, Go…). | WIT ≈ un fichier `.proto` ou une interface COM ; wit-bindgen ≈ le générateur de stubs. |
-| **WASI** | Interfaces système standard pour Wasm (fichiers, horloges, aléa, réseau). Non fourni aux mods : au plus quelques bouchons inoffensifs. | — |
-| **Fuel / `StoreLimits`** | Fuel : budget d'instructions d'un appel, déterministe ; épuisé, il arrête le mod (trap). `StoreLimits` : plafonds mémoire et tables du `Store` d'un mod. | Un quota CPU et mémoire par plugin. |
-| **Pièce** (*part*) | Modèle interchangeable du personnage modulaire (visage, coiffure, haut, bas, bottes…), dans `content/core/models/humanoid/<catégorie>/`. Ses meshes s'accrochent aux os du corps du même nom ; elle liste dans `hides` les régions du corps qu'elle remplace (`characters/humanoid.ron`, skill `voxel-character-art`). | Un composant visuel enfichable, comme un skin d'avatar. |
-| **Région** | Partie nommée du personnage, rattachée à un os (`torso`, `thigh_r`, `hair`…). Un mesh porte le nom de sa région ; une pièce masque des régions du corps nu. | — |
-| **Couleur-clé** / **slot de teinte** | Couleur exacte d'une texture de personnage qui signifie « slot `shirt`, nuance 0,85 » au lieu d'une couleur finale. Au rendu, le client la remplace par la couleur de palette choisie par le joueur × la nuance. Les slots sont `skin`, `hair`, `eyes`, `shirt`, `pants`, `boots`. | Un placeholder de style qu'on remplit avec un thème. |
-| **Ancre** (*attach point*) | Os vide où s'accroche un équipement : `head_slot` (couvre-chef), `back_slot` (cape, sac), `item_r`/`item_l` (objet tenu, origine au centre de la prise). | — |
+| **Pack** | Content folder `content/<id>/`: a `pack.ron` manifest and RON definition files (blocks, later items, recipes), possibly server scripts (ADR 0011). The base game is the **`core`** pack, loaded by the same code as mods. | A content NuGet package. |
+| **Manifest** (`pack.ron`) | A pack's descriptor: `id` (which serves as namespace), semver `version`, `name`, `depends`, `optional_depends`, `api_version`. | A package's `.csproj`/`.nuspec`. |
+| **Namespaced name** | Stable identity of a block or item: `namespace:path` (`core:stone`), parts in `[a-z0-9_]`, namespace = pack id. This is what is written in files and in the SQL database. | A fully qualified type name. |
+| **Block registry** | `BlockRegistry` (`game_voxel`): flat tables indexed by `BlockId` (name, flags, colour), built at load time then immutable. | A read-only dictionary loaded at startup. |
+| **Block flags** | `BlockFlags(u8)`: `SOLID`, `OPAQUE`, `BREAKABLE`, `PLACEABLE`, `UNKNOWN`, and `LIQUID` *(planned, ADR 0017)* for water. The only thing `game_sim` and the mesher read from a block. | A `[Flags] enum`. |
+| **World id table** | Per-world persisted name→id table (`block_names`), append-only: a name keeps its id forever, an id is never reused, `core:air` = 0. Its ids **are** the `BlockId`s (ADR 0009). | A table of `IDENTITY` surrogate keys that are never reused. |
+| **Unknown block** (placeholder) | Definition given to a name from the table whose pack has disappeared: solid, opaque, neither breakable nor placeable, magenta, same name and same id. Restoring the pack restores the block. | — |
+| **Alias** | Redirect `"old:name" -> "new:name"` to rename a block without changing its id (planned). | `[TypeForwardedTo]`. |
+| **Override** | Full redefinition of a name from another pack, allowed only with a hard dependency on that pack; the last loaded pack wins (ADR 0011). | — |
+| **Load order** | Topological sort of the packs by their dependencies, with ties broken by pack id: same set of packs, same order, same new ids. | — |
+| **Content hash** | `content_hash`: BLAKE3 (proposed) of the canonical encoding of the definitions in id order. It identifies a content set, independently of `PROTOCOL_VERSION` (ADR 0012). | An ETag of the content. |
+| **Registry snapshot** | `RegistrySnapshot`: definitions sent by the server to the client, compressed, bounded, verified by the content hash and cached by hash. The client takes its flags from there, never from its own files. | — |
+| **Mod / script** | Pack that adds behaviour through Wasm code executed **server-side only** (ADR 0013). The server never sends code to the client. | A plugin, but truly isolated (which an `AssemblyLoadContext` does not provide). |
+| **Hook / mod command** | Hook: function exported by a mod, called by the host on an event (`on-block-broken`). Command: what the hook returns (`set-block`...); the server validates it like a client intent before applying it. | An event handler that returns commands. |
+| **WebAssembly (Wasm)** | Portable bytecode format executed in a sandbox. Chosen runtime: wasmtime (Cranelift compiler). | IL executed in a sandbox. |
+| **Component model / WIT** | Component model: Wasm standard for components with typed interfaces. WIT: language that describes these interfaces (the host ↔ mod contract, versioned, `api_version`). wit-bindgen generates the bindings in the mod's language (Rust, C/C++, C#, Go...). | WIT ≈ a `.proto` file or a COM interface; wit-bindgen ≈ the stub generator. |
+| **WASI** | Standard system interfaces for Wasm (files, clocks, randomness, networking). Not provided to mods: at most a few harmless stubs. | — |
+| **Fuel / `StoreLimits`** | Fuel: deterministic instruction budget for a call; when exhausted, it stops the mod (trap). `StoreLimits`: memory and table caps of a mod's `Store`. | A CPU and memory quota per plugin. |
+| **Part** | Interchangeable model of the modular character (face, hairstyle, top, bottom, boots...), in `content/core/models/humanoid/<category>/`. Its meshes attach to the body bones of the same name; it lists in `hides` the body regions it replaces (`characters/humanoid.ron`, skill `voxel-character-art`). | A pluggable visual component, like an avatar skin. |
+| **Region** | Named part of the character, bound to a bone (`torso`, `thigh_r`, `hair`...). A mesh carries the name of its region; a part hides regions of the bare body. | — |
+| **Key colour** / **tint slot** | Exact colour in a character texture that means "slot `shirt`, shade 0.85" instead of a final colour. At render time, the client replaces it with the palette colour chosen by the player × the shade. The slots are `skin`, `hair`, `eyes`, `shirt`, `pants`, `boots`. | A style placeholder filled in with a theme. |
+| **Attach point** | Empty bone where equipment attaches: `head_slot` (headwear), `back_slot` (cape, bag), `item_r`/`item_l` (held item, origin at the centre of the grip). | — |
 
 ## ECS / Bevy
 
-| Terme | Définition | Repère C#/.NET |
+| Term | Definition | C#/.NET analogy |
 |---|---|---|
-| **ECS** | *Entity Component System* : les entités sont des identifiants, les composants des données, les systèmes des fonctions qui traitent toutes les entités ayant certains composants. | Pas de classes avec comportement : des tables de données et des requêtes, un peu comme LINQ sur des tableaux. |
-| **Entity** | Identifiant d'objet dans un `World` Bevy, local au processus et réutilisable. Ne jamais l'envoyer sur le réseau ni le persister. | — |
-| **Component** | Donnée attachée à une entité (`#[derive(Component)]`). | Un POCO. |
-| **Resource** | Donnée globale unique du `World` (`Res<T>`, `ResMut<T>`). | Un singleton injecté. |
-| **System** | Fonction Rust dont les paramètres (`Query`, `Res`, `Commands`…) disent à Bevy ce qu'elle lit et écrit. Bevy parallélise automatiquement les systèmes qui ne se gênent pas. | Un service sans état appelé à chaque frame. |
-| **Plugin** | Regroupement de systèmes, ressources et configuration (`SimPlugin`, `ServerPlugin`). | Une méthode d'extension `services.AddXxx()`. |
-| **Schedule / SystemSet** | Schedule : liste de systèmes exécutés ensemble (`Update`, `FixedUpdate`). SystemSet : groupe nommé de systèmes pour ordonner en bloc. | — |
-| **Commands** | File de modifications structurelles (spawn, despawn, insertion de composants) appliquées plus tard, à un point de synchronisation. | Un *unit of work*. |
-| **Message / Event / Observer** | Communication entre systèmes. Les noms ont changé selon les versions de Bevy : vérifie dans la doc 0.20 avant d'utiliser. | Les événements C#. |
-| **Headless** | Application Bevy sans fenêtre ni rendu (serveur, tests, bots). | Un *worker service*. |
+| **ECS** | *Entity Component System*: entities are identifiers, components are data, systems are functions that process all entities having certain components. | No classes with behaviour: data tables and queries, a bit like LINQ over arrays. |
+| **Entity** | Object identifier in a Bevy `World`, local to the process and reusable. Never send it over the network or persist it. | — |
+| **Component** | Data attached to an entity (`#[derive(Component)]`). | A POCO. |
+| **Resource** | Unique global data of the `World` (`Res<T>`, `ResMut<T>`). | An injected singleton. |
+| **System** | Rust function whose parameters (`Query`, `Res`, `Commands`...) tell Bevy what it reads and writes. Bevy automatically parallelizes systems that do not conflict. | A stateless service called every frame. |
+| **Plugin** | Bundle of systems, resources and configuration (`SimPlugin`, `ServerPlugin`). | A `services.AddXxx()` extension method. |
+| **Schedule / SystemSet** | Schedule: list of systems run together (`Update`, `FixedUpdate`). SystemSet: named group of systems for ordering them as a block. | — |
+| **Commands** | Queue of structural changes (spawn, despawn, component insertion) applied later, at a sync point. | A unit of work. |
+| **Message / Event / Observer** | Communication between systems. The names have changed across Bevy versions: check the 0.20 docs before using them. | C# events. |
+| **Headless** | Bevy application with no window and no rendering (server, tests, bots). | A worker service. |
 
-## Persistance et économie
+## Persistence and economy
 
-| Terme | Définition | Repère C#/.NET |
+| Term | Definition | C#/.NET analogy |
 |---|---|---|
-| **Write-behind** | État vivant en mémoire, écrit en base par lots, de façon asynchrone (position, stats toutes les 30 à 120 s, plus à la déconnexion). | `WriteStateAsync` différé d'Orleans. |
-| **Opération transactionnelle** | Transfert d'objet ou de monnaie fait en une seule transaction SQL. | `TransactionScope`. |
-| **Dupe** | Duplication illégitime d'objets, souvent causée par un crash entre deux écritures ou par un message rejoué. | — |
-| **Clé d'idempotence** | Identifiant unique d'une opération : la rejouer ne l'exécute pas deux fois. | — |
-| **Migration** | Script SQL versionné qui fait évoluer le schéma. Une migration commitée ne se modifie jamais. | Migrations EF Core. |
-| **`item_events`** | Journal append-only des mouvements d'objets, pour l'audit et l'enquête sur les dupes. | Table d'audit / event store. |
+| **Write-behind** | Live state in memory, written to the database in batches, asynchronously (position, stats every 30 to 120 s, plus on disconnect). | Orleans' deferred `WriteStateAsync`. |
+| **Transactional operation** | Item or currency transfer done in a single SQL transaction. | `TransactionScope`. |
+| **Dupe** | Illegitimate duplication of items, often caused by a crash between two writes or by a replayed message. | — |
+| **Idempotency key** | Unique identifier of an operation: replaying it does not execute it twice. | — |
+| **Migration** | Versioned SQL script that evolves the schema. A committed migration is never modified. | EF Core migrations. |
+| **`item_events`** | Append-only log of item movements, for auditing and investigating dupes. | Audit table / event store. |
 
-## Outillage
+## Configuration
 
-| Terme | Définition | Repère C#/.NET |
+| Term | Definition | C#/.NET analogy |
 |---|---|---|
-| **Workspace Cargo** | Ensemble de crates partageant un `Cargo.lock` et un dossier `target/`. | Une solution `.sln`. |
-| **Crate** | Unité de compilation (bibliothèque ou binaire). | Un projet `.csproj`. |
-| **xtask** | Crate binaire d'automatisation lancé par `cargo xtask <commande>`. | Un projet d'outillage ou des scripts de build en C#. |
-| **ADR** | *Architecture Decision Record* : une décision, son contexte et ses conséquences (`docs/adr/`). | — |
-| **Skill** | Dossier `SKILL.md` qui décrit une procédure pour un agent IA, chargé seulement quand il est pertinent. | — |
-| **proptest / insta / nextest** | Tests de propriétés (entrées générées) / tests snapshot / exécuteur de tests parallèle. | FsCheck / Verify / un runner parallèle. |
-| **netem / clumsy** | Outils qui simulent latence, perte et gigue (Linux `tc netem`, Windows clumsy). | — |
+| **Config scope** | Which file owns a setting, and when it may change (ADR 0020): server (`server.ron`, restart), world (`world.ron`, locked at creation), content (packs), client (`settings.ron`, in game). Scopes are never mixed. | Separate `appsettings.json` files per application, plus a per-database settings table. |
+| **Layer** | One source of configuration values, parsed into a `*Layer` struct whose fields are all `Option` (`None` = not set here): file, environment variables, command line. Layers are merged field by field by precedence, code default < file < environment < command line, then validated once (`game_content::config`). | One `IConfigurationProvider` of `ConfigurationBuilder`, but typed. |
+| **Origin** | Where a configuration value or error came from: `ConfigOrigin` (default, file with line and column when known, `VOXEL_*` variable, command-line flag), kept with the value in `Sourced<T>` for errors and the start-up log. | The provider name you see when debugging `IConfigurationRoot.GetDebugView()`. |
+| **Code ceiling** | Hard limit in code that bounds server work (`MAX_*`): a setting may lower it, never raise it (`check_ceiling`). | A hard-coded maximum on top of an options validator. |
+
+## Tooling
+
+| Term | Definition | C#/.NET analogy |
+|---|---|---|
+| **Cargo workspace** | Set of crates sharing a `Cargo.lock` and a `target/` folder. | A `.sln` solution. |
+| **Crate** | Compilation unit (library or binary). | A `.csproj` project. |
+| **xtask** | Binary automation crate run with `cargo xtask <command>`. | A tooling project or build scripts in C#. |
+| **ADR** | *Architecture Decision Record*: a decision, its context and its consequences (`docs/adr/`). | — |
+| **Skill** | `SKILL.md` folder that describes a procedure for an AI agent, loaded only when relevant. | — |
+| **proptest / insta / nextest** | Property tests (generated inputs) / snapshot tests / parallel test runner. | FsCheck / Verify / a parallel runner. |
+| **netem / clumsy** | Tools that simulate latency, loss and jitter (Linux `tc netem`, Windows clumsy). | — |

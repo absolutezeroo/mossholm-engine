@@ -1,48 +1,48 @@
-# Simuler un réseau dégradé
+# Simulating a degraded network
 
-aeronet n'intègre pas de conditionneur et recommande les outils du système : `tc` (Linux), dummynet (macOS), clumsy (Windows). La présence d'un conditionneur intégré à lightyear 0.31 n'est pas vérifiée : regarde sa doc locale avant de t'y fier.
+aeronet has no built-in conditioner and recommends the system tools: `tc` (Linux), dummynet (macOS), clumsy (Windows). Whether lightyear 0.31 has a built-in conditioner has not been verified: check its local docs before relying on it.
 
-## Linux : `tc netem`
+## Linux: `tc netem`
 
-Ces commandes demandent les droits root : elles sont soumises à confirmation, et à éviter sur une machine partagée. Exemple sur l'interface loopback, pour un client et un serveur locaux. Comme la loopback est traversée dans les deux sens, le RTT effectif vaut environ deux fois le délai configuré.
+These commands require root privileges: they require confirmation, and should be avoided on a shared machine. Example on the loopback interface, for a local client and server. Since the loopback is traversed in both directions, the effective RTT is about twice the configured delay.
 
 ```sh
-# 50 ms ±10 ms de délai (≈100 ms de RTT), 2 % de perte, 1 % de duplication, 5 % de réordonnancement
+# 50 ms ±10 ms delay (≈100 ms RTT), 2 % loss, 1 % duplication, 5 % reordering
 sudo tc qdisc add dev lo root netem delay 50ms 10ms distribution normal loss 2% duplicate 1% reorder 5% 50%
 
-# modifier en cours de test
+# change during the test
 sudo tc qdisc change dev lo root netem delay 100ms 20ms loss 5%
 
-# afficher, puis TOUJOURS nettoyer
+# show, then ALWAYS clean up
 tc qdisc show dev lo
 sudo tc qdisc del dev lo root
 ```
 
-Pour ne pas dégrader tout le loopback, on peut cibler le port UDP du serveur avec un `prio` qdisc et des filtres `u32`, ou faire tourner le serveur dans un namespace réseau ou un conteneur Docker et appliquer netem à son interface.
+To avoid degrading the whole loopback, you can target the server's UDP port with a `prio` qdisc and `u32` filters, or run the server in a network namespace or a Docker container and apply netem to its interface.
 
-## Windows : clumsy
+## Windows: clumsy
 
-1. Télécharger clumsy (outil open source basé sur WinDivert, qui demande les droits administrateur).
-2. Filtre : `udp and (udp.DstPort == <port_serveur> or udp.SrcPort == <port_serveur>)`.
-3. Cocher Lag (ms), Drop (%), Out of order, Duplicate, Throttle selon le scénario.
-4. Lancer le serveur et le client, puis activer clumsy pendant la session.
+1. Download clumsy (open source tool based on WinDivert, which requires administrator rights).
+2. Filter: `udp and (udp.DstPort == <server_port> or udp.SrcPort == <server_port>)`.
+3. Tick Lag (ms), Drop (%), Out of order, Duplicate, Throttle depending on the scenario.
+4. Start the server and the client, then enable clumsy during the session.
 
-## macOS : dummynet (`dnctl` + `pfctl`)
+## macOS: dummynet (`dnctl` + `pfctl`)
 
-Plus contraignant à configurer : voir la documentation système. Il est souvent plus simple d'utiliser Linux dans une VM ou un conteneur.
+More tedious to set up: see the system documentation. It is often simpler to use Linux in a VM or a container.
 
-## Matrice recommandée
+## Recommended matrix
 
-| Scénario | RTT | Gigue | Perte | Autres |
+| Scenario | RTT | Jitter | Loss | Other |
 |---|---|---|---|---|
-| Bon | 50 ms | ±5 ms | 0 % | — |
-| Moyen | 100 ms | ±20 ms | 1 % | réordonnancement 1 % |
-| Mauvais | 200 ms | ±40 ms | 5 % | duplication 1 % |
-| Très mauvais | 300 ms | ±60 ms | 10 % | rafales de perte |
+| Good | 50 ms | ±5 ms | 0 % | — |
+| Average | 100 ms | ±20 ms | 1 % | 1 % reordering |
+| Bad | 200 ms | ±40 ms | 5 % | 1 % duplication |
+| Very bad | 300 ms | ±60 ms | 10 % | loss bursts |
 
-## Quoi mesurer
+## What to measure
 
-- Corrections de prédiction par seconde et amplitude moyenne : elles doivent rester bornées et revenir à zéro après la fin des pertes.
-- Les channels fiables convergent (chat, inventaire, éditions de blocs : rien n'est perdu ni dupliqué).
-- Octets par seconde et par client, et mémoire des files côté serveur : pas de croissance continue.
-- Ressenti : l'interpolation des autres joueurs reste fluide, sans téléportations fréquentes.
+- Prediction corrections per second and average magnitude: they must stay bounded and return to zero after the losses end.
+- Reliable channels converge (chat, inventory, block edits: nothing is lost or duplicated).
+- Bytes per second per client, and server-side queue memory: no continuous growth.
+- Feel: interpolation of other players stays smooth, without frequent teleports.

@@ -1,65 +1,65 @@
-# Référence : AO par sommet et format des quads
+# Reference: per-vertex AO and quad format
 
-## AO « 0fps » (Mikola Lysenko, 2013)
+## "0fps" AO (Mikola Lysenko, 2013)
 
-Pour chaque sommet d'une face visible, on regarde trois voxels dans la couche **devant** la face : les deux voisins latéraux du sommet (`side1`, `side2`) et le voisin en diagonale (`corner`). Chacun vaut 1 s'il est opaque, 0 sinon.
+For each vertex of a visible face, look at three voxels in the layer **in front of** the face: the two side neighbors of the vertex (`side1`, `side2`) and the diagonal neighbor (`corner`). Each is 1 if opaque, 0 otherwise.
 
 ```text
 fn vertex_ao(side1: bool, side2: bool, corner: bool) -> u8 {
     if side1 && side2 { 0 } else { 3 - (side1 as u8 + side2 as u8 + corner as u8) }
 }
-// 0 = très sombre, 3 = non occlus. Seulement 4 cas à symétrie près.
+// 0 = very dark, 3 = not occluded. Only 4 cases up to symmetry.
 ```
 
-### Inversion de la diagonale (anisotropie)
+### Diagonal flip (anisotropy)
 
-Un quad a deux triangulations possibles. Pour éviter un dégradé asymétrique :
+A quad has two possible triangulations. To avoid an asymmetric gradient:
 
 ```text
-// a00, a01, a10, a11 : AO des 4 sommets
+// a00, a01, a10, a11: AO of the 4 vertices
 if a00 + a11 > a01 + a10 { triangulation (00,10,11) + (00,11,01) }
 else                     { triangulation (00,10,01) + (10,11,01) }
 ```
 
-Applique cette règle aussi aux quads fusionnés par le greedy.
+Apply this rule to quads merged by the greedy pass too.
 
-### Greedy et AO
+### Greedy and AO
 
-Deux faces ne fusionnent que si leurs **quatre** valeurs d'AO sont identiques, en plus du bloc et de l'éclairage. C'est le seul changement par rapport à un greedy sans AO.
+Two faces only merge if their **four** AO values are identical, in addition to the block and the lighting. This is the only change compared with a greedy pass without AO.
 
-### Style cartoon
+### Cartoon style
 
-Un AO fort donne un rendu « réaliste ». Pour le style toon, remappe vers une courbe plus douce dans le shader, par exemple `ao_factor = mix(0.55, 1.0, ao / 3.0)`, et teinte légèrement l'ombre en froid plutôt qu'en noir (skill `toon-rendering`).
+Strong AO gives a "realistic" look. For the toon style, remap to a softer curve in the shader, for example `ao_factor = mix(0.55, 1.0, ao / 3.0)`, and tint the shadow slightly cool rather than black (`toon-rendering` skill).
 
-## Format de quad compact (inspiré de binary-greedy-meshing)
+## Compact quad format (inspired by binary-greedy-meshing)
 
-Le crate `binary-greedy-meshing` produit `[Vec<u64>; 6]`, une liste par direction (Up, Down, Right, Left, Front, Back ; repère droit, Y vers le haut), avec :
+The `binary-greedy-meshing` crate produces `[Vec<u64>; 6]`, one list per direction (Up, Down, Right, Left, Front, Back; right-handed frame, Y up), with:
 
 ```text
 quad = (v_type << 32) | (h << 24) | (w << 18) | (z << 12) | (y << 6) | x
 ```
 
-Son README indique que l'instancing (vertex pulling : 6 sommets générés depuis `vertex_index`) est le moyen le plus rapide de les afficher.
+Its README says that instancing (vertex pulling: 6 vertices generated from `vertex_index`) is the fastest way to display them.
 
-Pour notre mesher 32³, un format équivalent tient en `u64` : position 5 bits × 3, w/h 5 bits × 2, bloc 16 bits, AO 2 bits × 4. Garde la séparation par direction, qui permet de sauter les faces tournées dos à la caméra.
+For our 32³ mesher, an equivalent format fits in a `u64`: position 5 bits × 3, w/h 5 bits × 2, block 16 bits, AO 2 bits × 4. Keep the per-direction split, which lets you skip faces turned away from the camera.
 
-Le chemin standard `Mesh` de Bevy oblige à décompresser en sommets (plus de mémoire). C'est acceptable pour commencer. Un pipeline à vertex pulling est une optimisation qui mérite un ADR et un bench.
+Bevy's standard `Mesh` path forces decompression into vertices (more memory). That is acceptable to start with. A vertex-pulling pipeline is an optimization that deserves an ADR and a bench.
 
-## Remesh : quels voisins ?
+## Remesh: which neighbors?
 
-Pour un bloc en position locale `(x, y, z)` :
+For a block at local position `(x, y, z)`:
 
 ```text
-dx ∈ {-1 si x == 0, +1 si x == 31} ∪ {0}
-dy ∈ {-1 si y == 0, +1 si y == 31} ∪ {0}
-dz ∈ {-1 si z == 0, +1 si z == 31} ∪ {0}
-chunks à remailler = { chunk + (dx, dy, dz) } pour toutes les combinaisons
+dx ∈ {-1 if x == 0, +1 if x == 31} ∪ {0}
+dy ∈ {-1 if y == 0, +1 if y == 31} ∪ {0}
+dz ∈ {-1 if z == 0, +1 if z == 31} ∪ {0}
+chunks to remesh = { chunk + (dx, dy, dz) } for all combinations
 ```
 
-Cela donne 1 (centre), 2 (face), 4 (arête) ou 8 (coin) chunks, soit le chunk du bloc et jusqu'à 7 voisins.
+This gives 1 (center), 2 (face), 4 (edge) or 8 (corner) chunks, i.e. the block's chunk and up to 7 neighbors.
 
-## Chiffres de référence (veille du 2026-12-07)
+## Reference figures (research of 2026-12-07)
 
-- binary-greedy-meshing : environ 600 µs par chunk 64³ avec transparence (Xeon E5-1650 v3). block-mesh « simple » : environ 4,5 ms.
-- Roblox : 32³ ; en mémoire, environ 0,49 octet par voxel en « row-packed » ; sur disque, 0,04 à 0,07 octet par voxel avec RLE et zstd/LZ4.
-- Veloren : échantillonne le chunk plus une bordure d'un bloc, remaille le voisinage 3×3, upload plafonné à 240 chunks par seconde.
+- binary-greedy-meshing: about 600 µs per 64³ chunk with transparency (Xeon E5-1650 v3). block-mesh "simple": about 4.5 ms.
+- Roblox: 32³; in memory, about 0.49 byte per voxel "row-packed"; on disk, 0.04 to 0.07 byte per voxel with RLE and zstd/LZ4.
+- Veloren: samples the chunk plus a one-block border, remeshes the 3×3 neighborhood, upload capped at 240 chunks per second.

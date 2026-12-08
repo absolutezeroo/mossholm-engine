@@ -2,7 +2,7 @@
 //! registered in a fixed order on both sides.
 
 use bevy::prelude::*;
-use game_protocol::{PROTOCOL_VERSION, WorldToClient};
+use game_protocol::{ClientIntent, PROTOCOL_VERSION, WorldToClient};
 use game_sim::{MoveState, SimPos, SimVel};
 use lightyear::prelude::input::native::InputPlugin;
 use lightyear::prelude::server::input::{InputValidationAppExt, authorize_controlled_targets};
@@ -28,9 +28,14 @@ pub const fn protocol_id(version: u32) -> u64 {
 /// authentication (connect token or, in dev, `Authentication::Manual`).
 pub const PROTOCOL_ID: u64 = protocol_id(PROTOCOL_VERSION);
 
-/// Server -> client, reliable ordered: `WorldToClient` only (chunks, unloads; later block
-/// changes and edit acks, ADR 0014). Send with `MessageSender<WorldToClient>::send::<WorldChannel>`.
+/// Server -> client, reliable ordered: `WorldToClient` only (chunks, unloads, block changes,
+/// edit acks; ADR 0014). Send with `MessageSender<WorldToClient>::send::<WorldChannel>`.
 pub struct WorldChannel;
+
+/// Client -> server, reliable ordered: `ClientIntent` only (edit requests; later `ChunkAck`
+/// and the other player intents, ADR 0003 amended). Default priority. Send with
+/// `MessageSender<ClientIntent>::send::<IntentChannel>` on the `Client` entity.
+pub struct IntentChannel;
 
 /// Priority of [`WorldChannel`] relative to lightyear's default of 1.0 (replication, inputs):
 /// under a bandwidth cap, chunk bulk yields to movement (ADR 0003 amended). Only ratios matter.
@@ -70,6 +75,16 @@ impl Plugin for ProtocolPlugin {
             .add_input_validator(
                 input::validate_inputs.before(authorize_controlled_targets::<MoveInputSequence>),
             );
+
+        // 5. Client intents (protocol v3), appended after everything above so no existing id
+        //    moves.
+        app.add_channel::<IntentChannel>(ChannelSettings {
+            mode: ChannelMode::OrderedReliable(ReliableSettings::default()),
+            ..default()
+        })
+        .add_direction(NetworkDirection::ClientToServer);
+        app.register_message::<ClientIntent>()
+            .add_direction(NetworkDirection::ClientToServer);
 
         app.add_plugins((tick::plugin, input::plugin));
     }

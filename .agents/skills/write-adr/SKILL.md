@@ -1,66 +1,66 @@
 ---
 name: write-adr
-description: Décrit la rédaction d'un Architecture Decision Record (ADR) au format MADR traduit dans docs/adr, ainsi que son remplacement ou sa dépréciation. Couvre le numéro suivant via un script, les sections contexte, facteurs, options, décision, conséquences et confirmation, le statut Proposé tant que l'utilisateur n'a pas validé, et la propagation des conséquences dans AGENTS.md, INVARIANTS.md et ARCHITECTURE.md. À utiliser quand une tâche introduit ou change un choix structurant (bibliothèque, format réseau ou disque, nouveau channel, nouveau crate, tick rate, base de données, exception à un invariant), quand un invariant doit changer, ou quand l'utilisateur demande de documenter une décision.
+description: Covers writing an Architecture Decision Record (ADR) in docs/adr following the MADR format, as well as superseding or deprecating one. Includes getting the next number via a script, the context, decision drivers, considered options, decision, consequences and confirmation sections, the Proposed status until the user has approved it, and propagating the consequences into AGENTS.md, INVARIANTS.md and ARCHITECTURE.md. Use when a task introduces or changes a structural choice (library, network or disk format, new channel, new crate, tick rate, database, exception to an invariant), when an invariant must change, or when the user asks to document a decision.
 ---
 
-# Rédiger un ADR
+# Writing an ADR
 
-Un ADR = **une** décision, son contexte et ses conséquences. Les ADR forment le journal des décisions : on comprend pourquoi le code est ainsi, même des mois plus tard. Les ADR existants et leur statut sont listés dans `docs/adr/README.md`.
+An ADR = **one** decision, its context and its consequences. ADRs form the decision log: you understand why the code is the way it is, even months later. Existing ADRs and their status are listed in `docs/adr/README.md`.
 
-## Quand en écrire un
+## When to write one
 
-Obligatoire pour :
-- choisir ou changer une bibliothèque structurante (réseau, base, rendu, sérialisation) ;
-- changer un format persistant ou réseau au-delà d'un simple ajout de message : nouveau channel, sémantique modifiée, format de chunk, ordre d'index ;
-- créer ou supprimer un crate, changer les règles de dépendances ;
-- toute exception à un invariant de `docs/INVARIANTS.md` (par exemple un crate `unsafe`) ;
-- changer le tick rate, la taille des chunks, le modèle d'autorité.
+Mandatory for:
+- choosing or changing a structural library (network, database, rendering, serialization);
+- changing a persistent or network format beyond simply adding a message: new channel, changed semantics, chunk format, index order;
+- creating or removing a crate, changing the dependency rules;
+- any exception to an invariant in `docs/INVARIANTS.md` (for example an `unsafe` crate);
+- changing the tick rate, the chunk size, the authority model.
 
-Pas besoin d'ADR pour un détail d'implémentation réversible en une PR.
+No ADR needed for an implementation detail that is reversible in one PR.
 
-## Procédure
+## Procedure
 
-1. Lis les ADR existants liés (`docs/adr/README.md`) : la décision est peut-être déjà prise, ou elle en remplace une.
-2. Crée le fichier depuis la racine du dépôt :
+1. Read the related existing ADRs (`docs/adr/README.md`): the decision may already be made, or it may supersede one.
+2. Create the file from the repository root:
    ```sh
-   bash .agents/skills/write-adr/scripts/new-adr.sh "Titre qui énonce la décision"
+   bash .agents/skills/write-adr/scripts/new-adr.sh "Title that states the decision"
    ```
-   Le script calcule le numéro suivant, crée `docs/adr/NNNN-slug.md` depuis `0000-template.md` et remplit la date. Sans bash : copie le modèle à la main avec le numéro suivant.
-3. Remplis les sections, en restant court (1 à 2 pages) :
-   - **Titre** : la décision, pas le problème (« Chunks de 32³ à palette », pas « Taille des chunks »).
-   - **Contexte et problème** : la force qui pousse à décider maintenant.
-   - **Facteurs de décision** : 3 à 5 critères concrets.
-   - **Options envisagées** : au moins 2 réelles, dont « ne rien changer » si pertinent. Versions et dates des crates, **vérifiées** sur crates.io : indique-le, ou marque « non vérifié ».
-   - **Décision** et **résumé en une phrase** (« dans le contexte de…, face à…, nous choisissons… pour obtenir…, en acceptant… »).
-   - **Conséquences** : positives, négatives, et ce qui change pour le code et les agents.
-   - **Confirmation** : comment on vérifie que la décision est appliquée (test, lint, `cargo xtask`, revue) et le critère mesurable qui la remettrait en cause.
-   - **Points à confirmer** : les questions ouvertes pour l'utilisateur.
-4. **Statut `Proposé`.** Un agent ne passe jamais un ADR en `Accepté` : c'est l'utilisateur qui valide.
-5. Ajoute la ligne dans le tableau de `docs/adr/README.md`.
-6. Propage les conséquences :
-   - une nouvelle règle « toujours / jamais » va dans `docs/INVARIANTS.md`, avec son moyen de vérification, et dans l'`AGENTS.md` concerné si un agent doit la connaître ;
-   - un nouveau crate ou une nouvelle frontière va dans `docs/ARCHITECTURE.md`, la carte de `AGENTS.md` et `FORBIDDEN_DEPS` dans `crates/xtask/src/main.rs` ;
-   - un nouveau terme va dans `docs/GLOSSARY.md` ;
-   - une procédure qui change met à jour la skill concernée (dans `.agents/skills/`, puis `cargo xtask sync-skills`).
+   The script computes the next number, creates `docs/adr/NNNN-slug.md` from `0000-template.md` and fills in the date. Without bash: copy the template by hand with the next number.
+3. Fill in the sections, keeping it short (1 to 2 pages):
+   - **Title**: the decision, not the problem ("Paletted 32³ chunks", not "Chunk size").
+   - **Context and problem statement**: the force that pushes for a decision now.
+   - **Decision drivers**: 3 to 5 concrete criteria.
+   - **Considered options**: at least 2 real ones, including "change nothing" if relevant. Crate versions and dates, **verified** on crates.io: say so, or mark "not verified".
+   - **Decision** and **one-sentence summary** ("in the context of…, facing…, we decided for… to achieve…, accepting…").
+   - **Consequences**: positive, negative, and what changes for the code and the agents.
+   - **Confirmation**: how we check that the decision is applied (test, lint, `cargo xtask`, review) and the measurable criterion that would call it into question.
+   - **Open questions**: the open questions for the user.
+4. **Status `Proposed`.** An agent never moves an ADR to `Accepted`: the user approves.
+5. Add the row to the table in `docs/adr/README.md`.
+6. Propagate the consequences:
+   - a new "always / never" rule goes into `docs/INVARIANTS.md`, with how it is checked, and into the relevant `AGENTS.md` if an agent needs to know it;
+   - a new crate or a new boundary goes into `docs/ARCHITECTURE.md`, the map in `AGENTS.md` and `FORBIDDEN_DEPS` in `crates/xtask/src/main.rs`;
+   - a new term goes into `docs/GLOSSARY.md`;
+   - a procedure that changes updates the relevant skill (in `.agents/skills/`, then `cargo xtask sync-skills`).
 
-## Remplacer ou déprécier
+## Superseding or deprecating
 
-- Un ADR `Accepté` ne se réécrit pas sur le fond. On crée un nouvel ADR qui le remplace, avec la mention « Remplace ADR-XXXX » dans le contexte.
-- L'ancien passe au statut `Remplacé par ADR-YYYY` (seule modification autorisée, avec la date).
-- Correction de forme (faute, lien mort) : autorisée sans nouvel ADR.
+- An `Accepted` ADR is not rewritten in substance. Create a new ADR that supersedes it, with the mention "Supersedes ADR-XXXX" in the context.
+- The old one moves to the status `Superseded by ADR-YYYY` (the only change allowed, with the date).
+- Form corrections (typo, dead link): allowed without a new ADR.
 
-## Vérification
+## Verification
 
 ```sh
-ls docs/adr/                       # numérotation continue, pas de doublon
-grep -n "status:" docs/adr/*.md    # statuts cohérents avec docs/adr/README.md
+ls docs/adr/                       # continuous numbering, no duplicates
+grep -n "status:" docs/adr/*.md    # statuses consistent with docs/adr/README.md
 ```
 
-Relis : la décision est-elle compréhensible sans avoir suivi la conversation ? Les options rejetées ont-elles une vraie raison ?
+Reread: is the decision understandable without having followed the conversation? Do the rejected options have a real reason?
 
-## Pièges
+## Pitfalls
 
-- ADR fleuve qui mélange plusieurs décisions : fais-en plusieurs.
-- Options de façade (une seule option réelle) : l'ADR perd sa valeur.
-- Oublier la propagation dans les fichiers lus par les agents : la décision reste invisible pour eux.
-- Mettre des chiffres de mémoire (versions, benchmarks) sans les marquer « non vérifié ».
+- Sprawling ADR that mixes several decisions: write several.
+- Token options (only one real option): the ADR loses its value.
+- Forgetting to propagate into the files agents read: the decision stays invisible to them.
+- Putting numbers from memory (versions, benchmarks) without marking them "not verified".
