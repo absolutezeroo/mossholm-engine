@@ -18,6 +18,9 @@ pub const MAX_OCTAVES: u32 = 16;
 pub const MAX_SURFACE_DEPTH: i32 = 32;
 /// At most this many bedrock layers: the floor stays inside the world's lowest chunk.
 pub const MAX_BEDROCK_LAYERS: i32 = 32;
+// The validation messages spell these bounds out ("1 to 32", `&'static str`): changing a
+// constant must change its message too.
+const _: () = assert!(MAX_SURFACE_DEPTH == 32 && MAX_BEDROCK_LAYERS == 32);
 
 /// Contents of `worldgen.ron`. Shortened example (the shipped file has every field):
 ///
