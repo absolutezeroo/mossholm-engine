@@ -31,7 +31,9 @@ Done as planned, with these choices: the client timeout stays lightyear's defaul
 - Atomic write (temp file + rename), `.bak` before a migration rewrite.
 - Tests: create then reopen gives identical chunks; reopening with another seed fails; tuning `content/core/worldgen.ron` does not change an existing world.
 
-## C3. Worldgen values still in code (`game_content` + `game_worldgen`)
+## C3. Worldgen values still in code (`game_content` + `game_worldgen`) (done)
+
+Done with these names: `default_block` (stone), `shore_block` (sand near sea level), `surface_depth` (1 to 32), `bedrock: Option<(block, max_layers, salt)>` (`max_layers` 1 to 32, salt unique among the noise salts; `None` replaces "no `core:bedrock` block in the registry" as the way to have no floor). Every block named must exist in the registry. The shipped file keeps `version: 1`: chunks do not change, and the goldens did not move.
 
 - `worldgen.ron` gains `surface_depth`, `bedrock_layers`, the bedrock salt name and the block names (stone, sand/filler defaults, bedrock); validation ranges; `version` bump of the shipped file.
 - The frozen copy `tests/data/worldgen.ron` gains the same values with the current constants: **goldens must not move** (proof that the move is a pure refactor).
