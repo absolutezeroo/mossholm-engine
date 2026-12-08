@@ -1,0 +1,6 @@
+// Block `core:bedrock`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+(
+    breakable: false,
+    placeable: false,
+    color: (48, 48, 52),
+)

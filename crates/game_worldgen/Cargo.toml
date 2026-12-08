@@ -19,6 +19,8 @@ thiserror.workspace = true
 
 [dev-dependencies]
 divan.workspace = true
+# The shipped `core` pack embedded (`game_content::test_support`), for tests and benches.
+game_content = { workspace = true, features = ["test-support"] }
 # The `worldmap` example writes PNG maps; the library itself never does I/O.
 image.workspace = true
 

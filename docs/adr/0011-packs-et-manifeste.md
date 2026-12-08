@@ -30,7 +30,7 @@ L'ADR 0009 regroupe le contenu en packs, le jeu de base étant le pack `core`. P
 
 Option retenue : **1**.
 
-- **Forme d'un pack** : un dossier `content/<id>/` contenant `pack.ron` et des fichiers de définitions (`blocks.ron`, plus tard `items.ron`, `recipes.ron`, et `scripts/` pour le code serveur de l'ADR 0013). Le pack `core` a exactement la même forme.
+- **Forme d'un pack** : un dossier `content/<id>/` contenant `pack.ron` et des fichiers de définitions (`blocks.ron`, *amended 2026-12-08: one file per definition, `blocks/<name>.ron`, see the end of this section*, plus tard `items.ron`, `recipes.ron`, et `scripts/` pour le code serveur de l'ADR 0013). Le pack `core` a exactement la même forme.
 - **Manifeste `pack.ron`** (`#[serde(deny_unknown_fields)]`) :
   - `id` : `[a-z][a-z0-9_]*`, sert aussi de namespace (`id:chose`) ; `core` est réservé au jeu de base ;
   - `version` : semver ;

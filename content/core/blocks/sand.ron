@@ -1,0 +1,2 @@
+// Block `core:sand`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+(color: (237, 217, 153))

@@ -28,7 +28,7 @@ worldmap: top-down PNG map of a region of the world generator.
                     section (vertical cut along x through the centre, y = 0 in the middle)
                     (default biome)
   --out PATH        PNG to write (default worldmap-<layer>.png)
-  --content DIR     pack directory with pack.ron, blocks.ron, worldgen.ron
+  --content DIR     pack directory with pack.ron, blocks/, worldgen.ron
                     (default the repo's content/core)";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -119,7 +119,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         let path = content.join(file);
         std::fs::read_to_string(&path).map_err(|e| format!("reading {}: {e}", path.display()))
     };
-    let registry = game_content::load_core_pack(&read("pack.ron")?, &read("blocks.ron")?)?;
+    // Same listing as the binaries' (`game_server::startup`): dotfiles skipped, sorted.
+    let mut blocks = Vec::new();
+    for entry in std::fs::read_dir(content.join("blocks"))? {
+        let name = entry?.file_name().to_string_lossy().into_owned();
+        if !name.starts_with('.') {
+            let contents = read(&format!("blocks/{name}"))?;
+            blocks.push((name, contents));
+        }
+    }
+    blocks.sort();
+    let pack_dir = content.display().to_string();
+    let registry = game_content::load_core_pack(&pack_dir, &read("pack.ron")?, &blocks)?;
     let settings = game_content::load_worldgen(&read("worldgen.ron")?, &registry)?;
     let generator = WorldGenerator::new(seed, &settings, &registry)?;
 
@@ -335,8 +346,9 @@ mod tests {
     #[test]
     fn small_maps_are_deterministic() {
         let registry = game_content::load_core_pack(
-            include_str!("../../../content/core/pack.ron"),
-            include_str!("../../../content/core/blocks.ron"),
+            game_content::test_support::CORE_DIR,
+            game_content::test_support::CORE_MANIFEST,
+            game_content::test_support::CORE_BLOCK_FILES,
         )
         .unwrap();
         let settings = game_content::load_worldgen(

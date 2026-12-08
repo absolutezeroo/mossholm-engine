@@ -1,0 +1,2 @@
+// Block `core:dirt`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+(color: (148, 107, 69))

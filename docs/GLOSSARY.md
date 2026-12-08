@@ -109,7 +109,7 @@ When a new term appears in the code or in an ADR, add it here.
 
 | Term | Definition | C#/.NET analogy |
 |---|---|---|
-| **Pack** | Content folder `content/<id>/`: a `pack.ron` manifest and RON definition files (blocks, later items, recipes), possibly server scripts (ADR 0011). The base game is the **`core`** pack, loaded by the same code as mods. | A content NuGet package. |
+| **Pack** | Content folder `content/<id>/`: a `pack.ron` manifest and RON definition files, one per definition in a folder per kind (`blocks/stone.ron` is `<id>:stone`; later items, recipes), possibly server scripts (ADR 0011). The base game is the **`core`** pack, loaded by the same code as mods. | A content NuGet package. |
 | **Manifest** (`pack.ron`) | A pack's descriptor: `id` (which serves as namespace), semver `version`, `name`, `depends`, `optional_depends`, `api_version`. | A package's `.csproj`/`.nuspec`. |
 | **Namespaced name** | Stable identity of a block or item: `namespace:path` (`core:stone`), parts in `[a-z0-9_]`, namespace = pack id. This is what is written in files and in the SQL database. | A fully qualified type name. |
 | **Block registry** | `BlockRegistry` (`game_voxel`): flat tables indexed by `BlockId` (name, flags, colour), built at load time then immutable. | A read-only dictionary loaded at startup. |

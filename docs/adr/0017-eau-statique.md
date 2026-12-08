@@ -39,7 +39,7 @@ Représentation dans le registre :
 
 Options retenues : **1 et b**.
 
-**Le bloc.** `core:water` dans `content/core/blocks.ron` : `solid: false`, `opaque: false`, `breakable: false`, `placeable: false`, `liquid: true`, couleur bleue. Il est posé **uniquement par la génération** et ne coule jamais. Aucun joueur ne le crée ni ne le détruit en v1.
+**Le bloc.** `core:water` dans `content/core/blocks/water.ron` (ADR 0011 amendment: one file per block) : `solid: false`, `opaque: false`, `breakable: false`, `placeable: false`, `liquid: true`, couleur bleue. Il est posé **uniquement par la génération** et ne coule jamais. Aucun joueur ne le crée ni ne le détruit en v1.
 
 **Le drapeau `LIQUID`** (`BlockFlags`, bit 5, `1 << 5` ; les bits 5 à 7 sont libres).
 - Pourquoi pas `OPAQUE` désactivé seul (a) : c'est déjà le cas du verre (bloc `test:glass` des tests du mailleur). Désactiver `OPAQUE` dit seulement « ne cache pas ses voisins et n'assombrit pas l'AO ». Cela ne dit ni « passe de rendu translucide », ni « la visée traverse », ni, plus tard, « on y nage » ou « un bloc posé le remplace ». Le moteur ne pourrait répondre qu'en testant le nom ou l'id `core:water`, ce qu'interdit INV-16.

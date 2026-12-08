@@ -1,0 +1,2 @@
+// Block `core:stone`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+(color: (140, 145, 158))

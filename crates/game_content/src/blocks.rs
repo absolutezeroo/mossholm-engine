@@ -1,28 +1,28 @@
-//! `blocks.ron`: block definitions, their validation, and the `core` registry.
+//! `blocks/<name>.ron`: block definitions (one per file), their validation, and the `core`
+//! registry.
 
 use std::collections::BTreeSet;
 
 use game_voxel::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry, is_valid_name};
 use serde::Deserialize;
 
-use crate::{CORE_PACK_ID, ContentError, LoadError, PackManifest, ParseError, parse_ron};
+use crate::{CORE_PACK_ID, ContentError, LoadError, PackManifest, parse_ron};
 
-/// One entry of `blocks.ron`, which is a list of them:
+/// One block, the contents of `blocks/<name>.ron` (ADR 0011, amendment of 2026-12-08):
 ///
 /// ```ron
-/// [
-///     (name: "core:stone", color: (140, 145, 158)),
-///     (name: "core:bedrock", breakable: false, placeable: false, color: (48, 48, 52)),
-/// ]
+/// // content/core/blocks/bedrock.ron: the block `core:bedrock`
+/// (breakable: false, placeable: false, color: (48, 48, 52))
 /// ```
 ///
-/// `name` is the full `namespace:path` name rather than a bare path: it is the same string
-/// as in the world's name table and in other packs' references, so it can be searched for,
-/// and a later override of another pack's block is written the same way.
+/// The full name is **derived from the path**, `<pack id>:<file stem>`, so the file has no
+/// `name` field (writing one is an unknown-field error): file and name can never disagree.
 /// Omitted flags default to a standard full cube (all `true`); `color` is required.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BlockEntry {
+    /// `namespace:path`, filled from the file name by [`load_core_pack`], never read.
+    #[serde(skip)]
     pub name: String,
     #[serde(default = "yes")]
     pub solid: bool,
@@ -54,9 +54,40 @@ impl BlockEntry {
     }
 }
 
-/// Parses `blocks.ron` (syntax, types, unknown fields). Rules are checked by [`validate`].
-pub fn parse_blocks(src: &str) -> Result<Vec<BlockEntry>, ParseError> {
-    parse_ron(src)
+/// The stem of a block file name, if it is `[a-z0-9_]+.ron`. Anything else is refused,
+/// including a path in a subfolder (`wood/oak.ron`), upper case, and extra dots
+/// (`stone.ron.bak`): no silent skip, and no case collision between file systems.
+fn block_stem(file_name: &str) -> Option<&str> {
+    // Same character rule as a block name's path part (and a pack id).
+    file_name
+        .strip_suffix(".ron")
+        .filter(|stem| is_valid_name(&format!("{CORE_PACK_ID}:{stem}")))
+}
+
+/// Parses every block file, deriving each name from its file name; returns the blocks that
+/// parsed and an error per bad file, naming it (`{pack_dir}/blocks/stone.ron:3:5: ...`).
+fn parse_block_files<S: AsRef<str>>(
+    pack: &PackManifest,
+    pack_dir: &str,
+    files: &[(S, S)],
+) -> (Vec<BlockEntry>, Vec<ContentError>) {
+    let (mut blocks, mut errors) = (Vec::new(), Vec::new());
+    for (path, src) in files {
+        let path = path.as_ref();
+        let file = format!("{pack_dir}/blocks/{path}");
+        let Some(stem) = block_stem(path) else {
+            errors.push(ContentError::InvalidFileName { file });
+            continue;
+        };
+        match parse_ron::<BlockEntry>(src.as_ref()) {
+            Ok(mut block) => {
+                block.name = format!("{}:{stem}", pack.id);
+                blocks.push(block);
+            }
+            Err(error) => errors.push(ContentError::Parse { file, error }),
+        }
+    }
+    (blocks, errors)
 }
 
 /// Checks the rules serde cannot, and returns **every** violation (empty = valid):
@@ -94,7 +125,17 @@ pub fn build_core_registry(
     pack: &PackManifest,
     blocks: &[BlockEntry],
 ) -> Result<BlockRegistry, LoadError> {
-    let mut errors = validate(pack, blocks);
+    build_core_registry_after(Vec::new(), pack, blocks)
+}
+
+/// [`build_core_registry`], reporting `errors` (found earlier, such as bad files) together
+/// with its own.
+fn build_core_registry_after(
+    mut errors: Vec<ContentError>,
+    pack: &PackManifest,
+    blocks: &[BlockEntry],
+) -> Result<BlockRegistry, LoadError> {
+    errors.extend(validate(pack, blocks));
     if pack.id != CORE_PACK_ID {
         errors.push(ContentError::NotCore(pack.id.clone()));
     } else if !blocks.iter().any(|b| b.name == AIR_NAME) {
@@ -109,22 +150,37 @@ pub fn build_core_registry(
     Ok(BlockRegistry::new(defs)?)
 }
 
-/// Parses, validates and builds the `core` registry from the contents of `pack.ron` and
-/// `blocks.ron`.
-pub fn load_core_pack(manifest: &str, blocks: &str) -> Result<BlockRegistry, LoadError> {
-    let pack = crate::parse_manifest(manifest).map_err(LoadError::Manifest)?;
-    let blocks = parse_blocks(blocks).map_err(LoadError::Blocks)?;
-    build_core_registry(&pack, &blocks)
+/// Parses, validates and builds the `core` registry from the contents of `pack.ron` and of
+/// the files of its `blocks/` folder. No I/O: the caller reads the disk.
+///
+/// - `pack_dir` is only used in messages (`content/core`): errors name
+///   `{pack_dir}/pack.ron` and `{pack_dir}/blocks/<path>`.
+/// - `block_files` holds `(path relative to blocks/, contents)` pairs. Every entry must be
+///   `[a-z0-9_]+.ron`: the caller passes everything it finds (a subfolder as `name/`), and a
+///   bad name is an error here, not a silent skip. The only exception is dotfiles (editor swap
+///   files, `.gitkeep`), which the caller leaves out of its listing.
+/// - Ids do not depend on the order of `block_files` (see [`build_core_registry`]); callers
+///   still sort them so that errors come in a stable order.
+/// - Every bad file and every rule violation is reported at once in [`LoadError::Invalid`].
+pub fn load_core_pack<S: AsRef<str>>(
+    pack_dir: &str,
+    manifest: &str,
+    block_files: &[(S, S)],
+) -> Result<BlockRegistry, LoadError> {
+    let pack = crate::parse_manifest(manifest).map_err(|error| LoadError::Manifest {
+        file: format!("{pack_dir}/pack.ron"),
+        error,
+    })?;
+    let (blocks, errors) = parse_block_files(&pack, pack_dir, block_files);
+    build_core_registry_after(errors, &pack, &blocks)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::parse_manifest;
+    use crate::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
     use game_voxel::BlockId;
-
-    const CORE_MANIFEST: &str = include_str!("../../../content/core/pack.ron");
-    const CORE_BLOCKS: &str = include_str!("../../../content/core/blocks.ron");
 
     fn core() -> PackManifest {
         parse_manifest(r#"(id: "core", version: "0.1.0", api_version: 1)"#).unwrap()
@@ -141,9 +197,16 @@ mod tests {
         }
     }
 
+    /// `load_core_pack` on the core manifest and `files`.
+    fn load(files: &[(&str, &str)]) -> Result<BlockRegistry, LoadError> {
+        load_core_pack(CORE_DIR, CORE_MANIFEST, files)
+    }
+
+    const AIR: (&str, &str) = ("air.ron", "(solid: false, color: (0, 0, 0))");
+
     #[test]
     fn shipped_core_pack_loads() {
-        let r = load_core_pack(CORE_MANIFEST, CORE_BLOCKS).unwrap();
+        let r = load(CORE_BLOCK_FILES).unwrap();
         let names: Vec<_> = (0..r.len())
             .map(|i| r.name(BlockId(u16::try_from(i).unwrap())).unwrap())
             .collect();
@@ -169,26 +232,125 @@ mod tests {
         assert_eq!(r.color(grass), Some([115, 199, 84]));
     }
 
+    /// The move from the single `blocks.ron` list to one file per block (ADR 0011 amendment,
+    /// step B0) changes no id, flag or colour: the registry equals the one built from the
+    /// last `blocks.ron`, whose entries are copied here in their file order.
     #[test]
-    fn flags_default_to_a_full_cube() {
-        let blocks = parse_blocks(r#"[(name: "core:x", color: (1, 2, 3))]"#).unwrap();
-        assert_eq!(blocks, [entry("core:x")]);
+    fn one_file_per_block_keeps_the_blocks_ron_registry() {
+        let full = |name: &str, color| BlockEntry {
+            color,
+            ..entry(name)
+        };
+        let old_blocks_ron = [
+            BlockEntry {
+                solid: false,
+                opaque: false,
+                breakable: false,
+                placeable: false,
+                ..full("core:air", [0, 0, 0])
+            },
+            full("core:stone", [140, 145, 158]),
+            full("core:dirt", [148, 107, 69]),
+            full("core:grass", [115, 199, 84]),
+            full("core:sand", [237, 217, 153]),
+            BlockEntry {
+                breakable: false,
+                placeable: false,
+                ..full("core:bedrock", [48, 48, 52])
+            },
+        ];
+        let before = build_core_registry(&core(), &old_blocks_ron).unwrap();
+        assert_eq!(load(CORE_BLOCK_FILES).unwrap(), before);
+        // Nor does the order of the listing matter.
+        let mut reversed = CORE_BLOCK_FILES.to_vec();
+        reversed.reverse();
+        assert_eq!(load(&reversed).unwrap(), before);
     }
 
     #[test]
-    fn misspelled_field_is_rejected_with_position() {
-        let err = parse_blocks("[\n  (name: \"core:x\", color: (1, 2, 3)),\n  (name: \"core:y\", sold: false, color: (1, 2, 3)),\n]")
-            .unwrap_err();
-        assert!(err.message.contains("sold"), "{err}");
-        assert_eq!(err.line, 3, "{err}");
-        let shown = LoadError::Blocks(err).to_string();
-        assert!(shown.starts_with("blocks.ron:3:"), "{shown}");
+    fn id_comes_from_the_file_name() {
+        let r = load(&[AIR, ("my_block_2.ron", "(color: (1, 2, 3))")]).unwrap();
+        assert_eq!(r.id_of("core:my_block_2"), Some(BlockId(1)));
+        assert_eq!(r.color(BlockId(1)), Some([1, 2, 3]));
+    }
+
+    #[test]
+    fn flags_default_to_a_full_cube() {
+        let block: BlockEntry = parse_ron("(color: (1, 2, 3))").unwrap();
+        assert_eq!(block, entry(""));
+    }
+
+    #[test]
+    fn a_name_field_is_rejected() {
+        let err = load(&[AIR, ("x.ron", r#"(name: "core:y", color: (1, 2, 3))"#)]).unwrap_err();
+        assert!(
+            err.to_string().contains("Unexpected field named `name`"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn parse_errors_name_their_file_and_position() {
+        let err = load(&[
+            AIR,
+            ("dirt.ron", "(color: (1, 2, 3), sold: false)"),
+            (
+                "stone.ron",
+                "// stone\n\n(\n    sold: false,\n    color: (1, 2, 3),\n)",
+            ),
+        ])
+        .unwrap_err();
+        let shown = err.to_string();
+        assert!(
+            shown.contains("\n  - content/core/blocks/dirt.ron:1:"),
+            "{shown}"
+        );
+        assert!(
+            shown
+                .contains("\n  - content/core/blocks/stone.ron:4:5: Unexpected field named `sold`"),
+            "{shown}"
+        );
+        assert!(shown.starts_with("2 content error(s)"), "{shown}");
     }
 
     #[test]
     fn missing_color_is_rejected() {
-        let err = parse_blocks(r#"[(name: "core:x")]"#).unwrap_err();
+        let err = parse_ron::<BlockEntry>("()").unwrap_err();
         assert!(err.message.contains("color"), "{err}");
+    }
+
+    #[test]
+    fn bad_file_names_are_all_reported() {
+        let bad = [
+            "Stone.ron",
+            "stone.RON",
+            "stone.json",
+            "stone.ron.bak",
+            "st-one.ron",
+            ".ron",
+            ".hidden.ron",
+            "wood/",
+            "wood/oak.ron",
+            "README",
+        ];
+        let mut files = vec![AIR];
+        files.extend(bad.iter().map(|&name| (name, "(color: (1, 2, 3))")));
+        let expected: Vec<_> = bad
+            .iter()
+            .map(|name| ContentError::InvalidFileName {
+                file: format!("content/core/blocks/{name}"),
+            })
+            .collect();
+        assert_eq!(load(&files), Err(LoadError::Invalid(expected)));
+    }
+
+    #[test]
+    fn manifest_errors_name_their_file() {
+        let err = load_core_pack(CORE_DIR, "(id: \"core\")", &[AIR]).unwrap_err();
+        assert!(
+            err.to_string().starts_with("content/core/pack.ron:1:"),
+            "{err}"
+        );
     }
 
     #[test]
