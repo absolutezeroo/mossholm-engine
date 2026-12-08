@@ -45,6 +45,13 @@ Option retenue : **1**.
 - **Écartés** : un champ `side` / requis-côté-client (le client ne charge jamais un pack : il reçoit l'instantané du serveur, ADR 0012) et une version réseau par pack (le hash de contenu détecte toute différence).
 - L'ensemble des packs chargés (id, version, hash) est enregistré dans `world_packs` (ADR 0009) ; un pack ajouté ou retiré depuis le dernier démarrage est journalisé.
 
+**Amendment (2026-12-08, step B0 of `reports/Block system.md`, status Proposed): one file per definition.**
+
+- Definitions live **one per file** in a folder per kind: `content/<pack>/blocks/<stem>.ron` (later `items/`, `recipes/`, `biomes/`…), replacing the single `blocks.ron` list. Sources: Minecraft data packs and Veloren assets, `research_notes/Content file layout/content_file_layout.md`.
+- The id is **derived from the path**: `<pack id>:<stem>`; the definition has no `name` field, so the two can never disagree. File stems match `[a-z0-9_]+` and end in `.ron`; any other file name (upper case, extra dots, backups such as `stone.ron.bak`) or a subfolder is a load error; dotfiles are ignored. This makes case collisions between Windows and Linux impossible.
+- The binaries list and **sort** the files (`read_dir` order is unspecified); `game_content` receives `(relative path, contents)` pairs and stays I/O-free. Every error names its file (`content/core/blocks/stone.ron:3:5`).
+- Id assignment is unchanged (air = 0, the rest sorted by name), so the move from `blocks.ron` changes no id. Subfolders inside ids (`core:wood/oak`), templates or variants, and the override rule above applied per file come later, each addable without breaking existing packs.
+
 > Résumé : dans le contexte de packs de contenu écrits par des tiers et chargés par le même code que le jeu de base, face au risque de conflits silencieux et d'ids non reproductibles, nous choisissons un manifeste RON de six champs, un ordre topologique départagé par l'id, un namespace imposé et des surcharges entières soumises à une dépendance dure, pour obtenir un chargement déterministe et des erreurs complètes, en acceptant de ne pas offrir de patchs fins au départ.
 
 ### Conséquences

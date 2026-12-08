@@ -1,0 +1,75 @@
+---
+# Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
+status: Proposed
+date: 2026-12-08
+decision-makers: project owner
+consulted: research agents (reports/Block system.md, research_notes/Block system/block_textures_models.md)
+---
+
+# ADR-0022: Block appearance: 32×32 texture array, client-side appearance files, three render buckets, box models
+
+## Context and problem statement
+
+Blocks are drawn with a flat vertex colour (`BlockRegistry::color`). Textures, per-face textures (grass top and side), random variants, animated textures (water, fire), transparency (leaves, glass, water), emissive faces and non-cube blocks (slabs, torches, crafting tables) all need a data format, a GPU storage and a meshing path. ADR 0019 (biome tint) blends a tint per vertex. Packs must stay data, texture packs must not change rules, and the terrain must keep one shared material per render phase for batching.
+
+## Decision drivers
+
+- Visual quality for a cartoon voxel style, consistent with the characters' 1/32-block grid.
+- Batching: the number of materials must not grow with the number of blocks.
+- Greedy meshing compatibility (textures repeat across merged faces).
+- Separation of gameplay (server, hashed) and appearance (client, overridable).
+- Portability (Vulkan, DX12, Metal; WebGPU limits as a guard).
+
+## Considered options
+
+1. **Texture array** (`texture_2d_array`), one layer per texture or animation frame.
+2. **2D atlas** with padding: bleeding at mips, no `Repeat` wrapping, so greedy quads need shader tricks.
+3. **One material per block type**: breaks batching.
+
+## Decision
+
+Chosen option: **1**.
+
+> Summary: in the context of a moddable cartoon voxel client, facing per-face, animated, transparent and non-cube blocks, we decided for a 32×32 sRGB texture array with CPU-built mipmaps, client-side appearance files separate from gameplay data, up to three meshes per chunk (opaque, cutout, translucent) and RON box models baked into chunk meshes, to keep batching and greedy meshing, accepting a layer-count limit and a translucent sort per chunk.
+
+**Textures.** PNG, **32×32**, sRGB, in `content/<pack>/textures/blocks/`; animated textures are vertical strips of 32×32 frames. All layers go into one `texture_2d_array` loaded through Bevy 0.20's array layout; the loader refuses a pack set exceeding the device's `max_texture_array_layers` (guard: 256, the WebGPU minimum) with a clear error. Mipmaps are built on the CPU at load, per layer (Bevy's GPU mip generator rejects `Rgba8UnormSrgb`). Filtering (nearest magnification versus linear + anisotropy with a texel-sharpening shader) is chosen by a prototype.
+
+**Appearance files.** Gameplay stays in `blocks/<name>.ron` (ADR 0021, synced and hashed). Appearance lives in `assets/blocks/<name>.ron`, client-side: per-face textures with shorthands (`all`, `top`/`bottom`/`side`, per face), an overlay layer (grass side), the faces the biome tint applies to, weighted random variants chosen by a position hash, animation frame time, emissive layer, optional model. A client texture pack overrides files by path; it never changes rules. Because a texture pack can make stone transparent (x-ray), the server must never send hidden ores once ores exist (Paper anti-xray model); that rule is added to `INVARIANTS.md` with the ores step.
+
+**Vertex data.** `UV_0` = tiling coordinates in block units (greedy quads repeat), `UV_1` = texture layer + flags (rounded in the shader), `COLOR.rgb` = biome tint, `COLOR.a` = AO; the shader applies the tint only where the flags say (overlay, tinted faces). This **amends ADR 0019** (tint and AO were to be multiplied together into `COLOR`). No custom vertex shader at first; Bevy's mesh compression and a packed vertex format are measured later.
+
+**Render buckets.** Each block declares `render: opaque | cutout | translucent` (gameplay file, because culling depends on it). A chunk gets up to three meshes sharing three material handles (`Opaque`, `Mask(0.5)`, `Blend`): batching holds in each phase. Translucent faces are sorted per chunk when needed (a mostly planar water surface needs none); order-independent transparency is an option to measure.
+
+**Non-cube blocks.** A model is a RON list of **element boxes** (`from`/`to` on the 1/16 grid, per-face texture and UV, `cullface`, 90° rotations from the block state), the Minecraft/Luanti concept, baked into the chunk mesh by the async mesher; authored in Blockbench ("Java Block/Item" format) and converted by an import tool. Each block exposes a 6-bit "this face fully hides its neighbour" mask for culling. glTF models are reserved for animated block entities (chest lid), outside chunk meshes.
+
+**Stages:** A textured cubes; B tint and overlay; C random variants and animated textures (our own wrapped time, Bevy's `globals.time` wraps hourly); D cutout and translucent buckets; E greedy meshing and mesh compression; F box models and the Blockbench importer; G only if measured (emissive masks, connected textures, packed vertex, client override packs).
+
+### Consequences
+
+- Positive: textures and models are data; texture packs are possible; batching and greedy meshing are preserved.
+- Negative: an import tool for Blockbench models; a layer limit; translucent sorting work.
+- For code and agents: the `toon-rendering` skill gains the texture array, buckets and vertex layout (and loses its outdated bindless note); the `voxel-chunk-work` skill gains box models and the face mask; ADR 0019 gets the amendment above; `voxel-character-art` and a new texture authoring section share the palette discipline.
+
+### Confirmation
+
+- Tests: appearance validation (missing texture, wrong size, non-power-of-two, layer overflow) with file names; mip generation; mesher output per bucket; box model culling.
+- A visual before/after per stage (screenshots in the PR, human review).
+- Prototype measurements before stage E: frame time and memory at 1,800 chunks, compressed versus plain vertices (cracks between chunks).
+
+## Pros and cons of the options
+
+### 1. Texture array (chosen)
+- Pro: no bleeding, `Repeat` works, one binding.
+- Con: same size for every layer, layer limit.
+
+### 2. Atlas
+- Pro: any texture size.
+- Con: bleeding at mips, no wrapping for greedy quads.
+
+### 3. Material per block
+- Con: one bind group per block type, batching lost.
+
+## Open points and references
+
+- Nearest versus linear + anisotropy, compression cracks, translucent cost: prototype.
+- Sources: `reports/Block system.md`; 0fps on atlases and AO; Bevy 0.20.1 `image_loader.rs`, `mip_generation`, `alpha.rs`, `mesh.rs`; Minecraft and Luanti block models; Faithful 32x guidelines; Paper anti-xray.
