@@ -35,10 +35,12 @@ lightyear = { workspace = true, features = [
     "udp",
     "replication",
     "prediction",
+    # `Transport::InProcess`: the in-memory link to the `game` binary's integrated server.
+    "crossbeam",
 ] }
 # bevy_mod_outline.workspace = true
 # bevy_vox_scene.workspace = true
 
 [dev-dependencies]
-# In-memory transport for the client + test server in one process (manual time).
-lightyear = { workspace = true, features = ["crossbeam", "server"] }
+# A test server in the same process as the client (crossbeam transport, manual time).
+lightyear = { workspace = true, features = ["server"] }

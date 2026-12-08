@@ -30,7 +30,7 @@ Montre la commande exécutée et sa sortie avant de dire « ça passe ».
 | Protocole versionné | `cargo xtask protocol-check origin/main` |
 | Licences / CVE | `cargo deny check` |
 | CI complète en local | `cargo xtask ci` |
-| Lancer | `cargo run -p game_server` puis `cargo run -p game_client --features dev` (solo : `cargo run -p game`, quand le crate existera, ADR 0018) |
+| Run | Single player (client + integrated server): `cargo run -p game`. Network: `cargo run -p game_server` then `cargo run -p game_client --features dev` (the client retries until the server answers) |
 
 Préfère `cargo xtask …` aux scripts shell : c'est le point d'entrée du dépôt.
 
@@ -49,7 +49,7 @@ Dépendances autorisées : uniquement vers la gauche du tableau (vérifié par `
 | `game_persistence` | SQL, migrations, objets transactionnels | `game_protocol`, `game_voxel` | Bevy |
 | `game_server` (lib + bin) | autorité, validation, AOI, streaming de chunks | tous sauf client | rendu (`wgpu`, `bevy_render`), `game_client` |
 | `game_client` (lib + bin, ADR 0018) | rendu toon, input, prédiction | tous sauf persistence/server/worldgen | `sqlx`, `game_persistence`, `game_worldgen`, `game_server` |
-| `game` (bin, *prévu*, ADR 0018) | exécutable du joueur : client + serveur intégré (solo, ouvrir au LAN) | `game_client`, `game_server` (seul crate autorisé à dépendre des deux) | — |
+| `game` (bin, ADR 0018) | player executable: client + integrated server on its own thread (single player; open to LAN planned) | `game_client`, `game_server` (the only crate allowed to depend on both) | being a dependency (binary only) |
 | `xtask` (bin) | automatisation | std seulement | — |
 
 Chaque crate a son propre `AGENTS.md` avec ses règles : lis-le avant de modifier le crate.

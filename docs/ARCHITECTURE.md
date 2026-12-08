@@ -45,7 +45,7 @@ game_voxel ◀── game_protocol ◀── game_sim ◀── game_net ◀─�
 
 game_voxel ◀── game_content ◀── game_sim, game_server, game_client      (ADR 0010)
 game_voxel, game_content ◀── game_worldgen ◀── game_server (seulement)  (ADR 0015)
-game_client, game_server ◀── game (seul crate qui dépend des deux)       (ADR 0018, prévu)
+game_client, game_server ◀── game (the only crate that depends on both)  (ADR 0018)
 ```
 
 ### `crates/game_voxel`
@@ -103,7 +103,7 @@ Base de données (ADR 0006) : SQLite, un fichier par monde, pour le solo, le LAN
 
 ### `crates/game_server`
 Binaire headless.
-- Bibliothèque + binaire. `main.rs` : réglages (`config.rs`, variables `VOXEL_*`, barrière X1 sur l'adresse), pack `core`, génération du monde, socket UDP + serveur netcode. Le reste est testable en mémoire (`tests/connection.rs`).
+- Library + binary. `main.rs`: settings (`config.rs`, `VOXEL_*` variables, X1 barrier on the address), UDP socket + netcode server. `startup.rs`, shared with the integrated server of `game`: plugins without `LogPlugin` (`add_server_plugins`), `core` pack loading, world generation, `start_netcode` on any transport. The rest is testable in memory (`tests/connection.rs`).
 - `ServerPlugin` : `NetServerPlugin`, `SimPlugin` sans `LocalTickPlugin`, cycle de vie client (`session.rs`) : `ReplicationSender` sur chaque nouveau lien, joueur créé et monde entier poussé sur `WorldChannel` à `Connected` (étape N4 ; après `Ready` à l'étape N7), joueur supprimé par lightyear à la déconnexion (`Lifetime::SessionBased`).
 - `ServerWorld` (`world.rs`) : petit monde généré au démarrage, de façon synchrone, entouré d'une coquille d'air d'un chunk ; messages `ChunkData` construits une fois ; point d'apparition.
 - À venir : validation des intentions, `RateLimiter` *(prévu)*, état de `Session` par lien (pré-jeu, ADR 0012).
@@ -114,17 +114,17 @@ Binaire headless.
 - Module `mods` *(prévu, ADR 0013)* : scripts Wasm des packs sur wasmtime, côté serveur seulement ; leurs commandes sont validées comme des intentions.
 
 ### `crates/game_client`
-Bibliothèque Bevy (cible lib *prévue*, ADR 0018) et mince binaire réseau. Joue uniquement en réseau, y compris contre le serveur intégré de `game` (`cargo run -p game_client --features dev`, après `cargo run -p game_server`) :
-- `net` : connexion (`connection` : `spawn_client(auth, transport)`, UDP aujourd'hui, transport en mémoire pour un serveur intégré plus tard ; `Authentication::Manual` avec la clé de dev seulement sous la feature `dev`), chunks reçus (`world_sync` : `WorldToClient` → vérifié et décodé → `VoxelWorld` → `MeshQueue`), joueurs répliqués (`players` : capsule, joueur local sur `Add<Predicted>`).
+Bevy library and thin network binary. Always plays through the network stack, the integrated server of `game` included. Library: `build_app(registry)` (windowed app) and `ClientCorePlugin` (network, prediction, chunks, meshing; headless-testable). Binary: UDP client (`cargo run -p game_client --features dev`, after `cargo run -p game_server`), which retries the connection with a capped backoff until the first success:
+- `net`: connection (`connection`: a `ServerConnection { auth, transport }` resource starts it, `Transport::Udp` or `Transport::InProcess(CrossbeamIo)`, then `spawn_client(auth, transport)`; `Authentication::Manual` with the dev key only under the `dev` feature, a per-session key in `game`), received chunks (`world_sync`: `WorldToClient` → checked and decoded → `VoxelWorld` → `MeshQueue`), replicated players (`players`: capsule, local player on `Add<Predicted>`).
 - `player` : input échantillonné dans `MoveActionState` (set `WriteMoveInput`), caméra, visée, édition (locale seulement jusqu'à N6).
 - `terrain` : meshing async et entités de mesh des chunks ; teinte des biomes *(prévue, ADR 0019)* : plan de biomes par colonne, fondu une fois par colonne en treillis de coins 33 × 33, multiplié dans `ATTRIBUTE_COLOR` ; `debug` : overlay F3 (dont l'état de connexion et le RTT).
 - `ClientPlugin` *(prévu)* : input, prédiction et interpolation (via `game_net`), meshing async des chunks (seulement quand les 26 voisins sont là, résultats périmés jetés, ADR 0014), `ToonMaterial` *(prévu)* (`ExtendedMaterial<StandardMaterial, ToonExt>`), contours, UI.
 
-### `crates/game` *(prévu, ADR 0018)*
-Binaire du joueur : le seul crate qui dépend de `game_client` et de `game_server`.
-- `App` client sur le thread principal (construite en premier : elle fixe les pools de tâches et porte le seul `LogPlugin`) ; `App` serveur construite **dans** son propre thread (`App` n'est pas `Send`), reliée au client par `CrossbeamIo`, arrêtée par un drapeau puis `join()`.
-- Clé netcode aléatoire par session (jamais `DEV_PRIVATE_KEY`) ; jetons remis par l'hôte aux joueurs du LAN.
-- « Ouvrir au LAN » : `ServerUdpIo` lié à l'adresse LAN sur la même entité serveur, annonce multicast `239.255.86.79:45860` de TTL 1 ; pause de la simulation seule en solo quand aucun joueur du LAN n'est connecté.
+### `crates/game`
+The player's binary (`cargo run -p game`): the only crate that depends on both `game_client` and `game_server`. `src/integrated.rs`:
+- Client `App` on the main thread (built first: it sets the task pools and holds the only `LogPlugin`); server `App` built **inside** its own thread named `server` (`App` is not `Send`), running the dedicated server's plugins at one frame per `TICK_DURATION`, linked to the client by `CrossbeamIo`. The client connects once the server thread reports its netcode server started (world generated); it exits with an error if the thread ends first. Window closed: stop flag, `AppExit` in the server app, `join()` from the client thread.
+- Random netcode key per session (`try_generate_key`, never `DEV_PRIVATE_KEY`), kept in memory; `server_addr_check: false` while the server only has the crossbeam link. *(planned)* tokens handed by the host to LAN players.
+- *(planned)* "Open to LAN": `ServerUdpIo` bound to the LAN address on the same server entity, multicast announce on `239.255.86.79:45860` with TTL 1; in solo, only the simulation pauses when no LAN player is connected.
 
 ### `crates/xtask`
 Automatisation : `ci`, `check`, `deps-check`, `sync-skills`, `protocol-check`.

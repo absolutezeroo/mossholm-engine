@@ -24,18 +24,38 @@ type Result<T> = std::result::Result<T, String>;
 
 /// Crates forbidden in the (normal) dependency tree of a given crate.
 const FORBIDDEN_DEPS: &[(&str, &[&str])] = &[
-    // The headless server must never pull in rendering or windowing.
+    // The headless server must never pull in rendering or windowing, nor the client. Only the
+    // `game` binary combines client and server (ADR 0018); being binary-only, it cannot be a
+    // dependency of anything.
     (
         "game_server",
-        &["wgpu", "bevy_render", "bevy_winit", "winit", "bevy_pbr"],
+        &[
+            "wgpu",
+            "bevy_render",
+            "bevy_winit",
+            "winit",
+            "bevy_pbr",
+            "game_client",
+            "game",
+        ],
     ),
     // The server depends on game_net: its lightyear features must not pull in rendering.
     (
         "game_net",
         &["wgpu", "bevy_render", "bevy_winit", "winit", "bevy_pbr"],
     ),
-    // The client never talks to the database directly.
-    ("game_client", &["game_persistence", "sqlx"]),
+    // The client never talks to the database directly, never generates terrain (INV-21) and
+    // never embeds the server (ADR 0018: only `game` assembles both).
+    (
+        "game_client",
+        &[
+            "game_persistence",
+            "sqlx",
+            "game_worldgen",
+            "game_server",
+            "game",
+        ],
+    ),
     // Pure crates stay Bevy-free (fast builds, fuzzable).
     ("game_protocol", &["bevy", "bevy_ecs", "bevy_app"]),
     ("game_voxel", &["bevy", "bevy_ecs", "bevy_app"]),
