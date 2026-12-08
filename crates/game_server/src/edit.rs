@@ -11,7 +11,9 @@
 //! 4. their chunks are loaded on the server (an edit never loads or generates anything);
 //! 5. reach: the closest point of the targeted block is within [`EDIT_REACH`] +
 //!    [`REACH_SLACK`] of the eye of the **server's** player position;
-//! 6. `try_edit` with every player's box and the per-connection cooldown, in server ticks.
+//! 6. the changed cell's chunk is already modified, or fewer than `max_modified_chunks` are
+//!    (modified chunks stay in memory until chunk persistence: `world/unload.rs`);
+//! 7. `try_edit` with every player's box and the per-connection cooldown, in server ticks.
 //!
 //! Line of sight is not checked: the client does not send a look direction, and the shared
 //! rules need a solid support anyway.
@@ -32,7 +34,7 @@ use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageReceiver, MessageSender};
 
 use crate::streaming::ChunkStream;
-use crate::world::{ChunkMessages, chunk_payload};
+use crate::world::{ChunkMessages, ChunkResidency, WorldLimits, chunk_payload};
 
 /// Default edit requests one connection may send in a burst. An honest client sends at most
 /// one per [`EDIT_COOLDOWN_TICKS`] (its own cooldown), so a full bucket only absorbs network
@@ -88,6 +90,8 @@ pub enum EditRejection {
     NotLoaded(BlockPos),
     #[error("block {0:?} is out of reach")]
     OutOfReach(BlockPos),
+    #[error("chunk {0:?} would be modified past the limit of modified chunks in memory")]
+    TooManyModifiedChunks(ChunkPos),
     #[error(transparent)]
     Rule(#[from] EditError),
 }
@@ -108,6 +112,9 @@ pub struct EditLimiter {
     pub rejected: u32,
     /// Requests over [`MAX_EDIT_REQUESTS_PER_FRAME`], dropped unanswered.
     pub dropped: u32,
+    /// Whether this connection was refused an edit for the modified chunks cap (logged once
+    /// per connection at `warn`, then at `debug`).
+    pub warned_modified_cap: bool,
 }
 
 impl EditLimiter {
@@ -122,6 +129,7 @@ impl EditLimiter {
             accepted: 0,
             rejected: 0,
             dropped: 0,
+            warned_modified_cap: false,
         }
     }
 
@@ -171,7 +179,13 @@ fn eye(feet: SubBlockPos) -> [i64; 3] {
 }
 
 /// Checks `edit` from the player at `editor` (feet, `None` if the connection has none) and
-/// applies it to `world`. Pure: the whole rule set of the handler, testable without a network.
+/// applies it to `world`. `may_modify(chunk)`: whether the server may hold one more modified
+/// chunk ([`ChunkResidency::may_modify`]). Pure: the whole rule set of the handler, testable
+/// without a network.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the whole rule set's inputs, passed explicitly to stay pure and testable"
+)]
 pub fn check_and_apply(
     world: &mut VoxelWorld,
     registry: &BlockRegistry,
@@ -180,6 +194,7 @@ pub fn check_and_apply(
     players: &[Aabb],
     limiter: &mut EditLimiter,
     now: Tick,
+    may_modify: impl Fn(ChunkPos) -> bool,
 ) -> Result<Applied, EditRejection> {
     if !limiter.take_token(now) {
         return Err(EditRejection::RateLimited);
@@ -197,6 +212,9 @@ pub fn check_and_apply(
     if !within_reach(eye(editor), targeted, EDIT_REACH + REACH_SLACK) {
         return Err(EditRejection::OutOfReach(targeted));
     }
+    if !may_modify(cell.chunk()) {
+        return Err(EditRejection::TooManyModifiedChunks(cell.chunk()));
+    }
     Ok(try_edit(
         world,
         registry,
@@ -210,8 +228,8 @@ pub fn check_and_apply(
 /// Bumps the revision of chunk `pos` in its cached `ChunkData` and re-encodes it from
 /// `world`, so a client that gets the chunk later gets the edited chunk. Returns the new
 /// revision, or `None` if the chunk has no cached message (never: a chunk is loaded into
-/// `VoxelWorld` and `ChunkMessages` together). A revision above 0 also keeps the chunk loaded
-/// (`world/unload.rs`): it can no longer be regenerated.
+/// `VoxelWorld` and `ChunkMessages` together). The caller has marked the chunk modified
+/// first ([`ChunkResidency::mark_modified`]), so it stays loaded whatever happens here.
 // ponytail: a re-encode per edit (a copy of the bit-packed data, no compression yet); encode
 // lazily, on the next send, if edit bursts show up in profiles (compression: step S4).
 pub(crate) fn bump_cached_chunk(
@@ -258,9 +276,11 @@ pub(crate) fn handle_intents(
     players: Query<'_, '_, (&SimPos, Option<&ControlledBy>)>,
     mut world: ResMut<'_, VoxelWorld>,
     mut messages: ResMut<'_, ChunkMessages>,
+    mut residency: ResMut<'_, ChunkResidency>,
     blocks: Res<'_, Blocks>,
     tick: Res<'_, Tick>,
     limits: Res<'_, EditLimits>,
+    world_limits: Res<'_, WorldLimits>,
 ) {
     let max_requests = limits
         .max_requests_per_frame
@@ -286,7 +306,11 @@ pub(crate) fn handle_intents(
                     frame.request(
                         &mut world,
                         &blocks,
-                        &mut messages,
+                        (
+                            &mut messages,
+                            &mut residency,
+                            world_limits.max_modified_chunks(),
+                        ),
                         &bodies,
                         *tick,
                         (link, editor, &mut limiter),
@@ -347,6 +371,8 @@ struct FrameEdits {
 
 impl FrameEdits {
     /// Checks and applies request `seq` of the connection `(link, editor feet, limiter)`.
+    /// `(messages, residency, max_modified)`: the cache to update and the modified chunks,
+    /// with their cap.
     #[expect(
         clippy::too_many_arguments,
         reason = "the handler's whole context, passed explicitly to stay testable"
@@ -355,21 +381,39 @@ impl FrameEdits {
         &mut self,
         world: &mut VoxelWorld,
         registry: &BlockRegistry,
-        messages: &mut ChunkMessages,
+        (messages, residency, max_modified): (&mut ChunkMessages, &mut ChunkResidency, usize),
         players: &[Aabb],
         now: Tick,
         (link, editor, limiter): (Entity, Option<SubBlockPos>, &mut EditLimiter),
         seq: u32,
         edit: Edit,
     ) {
-        let rejected = match check_and_apply(world, registry, edit, editor, players, limiter, now) {
+        let may_modify = |chunk| residency.may_modify(chunk, max_modified);
+        let result = check_and_apply(
+            world, registry, edit, editor, players, limiter, now, may_modify,
+        );
+        let rejected = match result {
             Ok(applied) => {
                 limiter.accepted = limiter.accepted.saturating_add(1);
+                // First: the edit is in `world`, the chunk must never be unloaded now.
+                residency.mark_modified(applied.pos.chunk());
                 self.changes.extend(block_changed(messages, world, applied));
                 None
             }
             Err(rejection) => {
                 limiter.rejected = limiter.rejected.saturating_add(1);
+                if matches!(rejection, EditRejection::TooManyModifiedChunks(_))
+                    && !limiter.warned_modified_cap
+                {
+                    // Once per connection: a `warn` per request would be a DoS vector.
+                    limiter.warned_modified_cap = true;
+                    warn!(
+                        ?link,
+                        modified = residency.modified_len(),
+                        max_modified,
+                        "modified chunks cap reached: edits of unmodified chunks refused"
+                    );
+                }
                 debug!(?link, seq, ?edit, %rejection, "edit rejected");
                 Some(edit.cell())
             }

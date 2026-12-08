@@ -71,6 +71,10 @@
     // memory (modified chunks stay until worlds are saved).
     // Range: 1 to 108000 (code ceiling).
     chunk_unload_delay_ticks: 900,
+    // Edited chunks kept in memory at most (they cannot be unloaded until worlds
+    // are saved): past it, an edit that would modify one more chunk is refused.
+    // Range: 1 to 16384 (code ceiling).
+    max_modified_chunks: 4096,
     // Log filter, tracing EnvFilter syntax ("info", "info,game_server=debug").
     // RUST_LOG, when set, adds its directives on top (dedicated server only).
     log_filter: "info",

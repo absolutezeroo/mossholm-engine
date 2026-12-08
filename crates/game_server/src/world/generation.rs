@@ -9,15 +9,17 @@
 //!   [`WorldLimits`]' per-tick and in-flight caps. A client never names a chunk (INV-18): its
 //!   queue is the server's interest cylinder around its validated position.
 //! - [`collect_generated`] (before `stream_chunks`): polls the tasks with `check_ready`
-//!   (never blocks), and loads at most a per-tick cap of results into `VoxelWorld` and
-//!   `ChunkMessages`. A result never replaces a loaded chunk, so a stale task can never undo
-//!   an edit.
+//!   (never blocks), resuming after the last chunk it loaded so that no finished task waits
+//!   forever behind the per-tick cap, and loads at most that cap of results into `VoxelWorld`
+//!   and `ChunkMessages`. A result never replaces a loaded chunk, so a stale task can never
+//!   undo an edit. A generator that panics fails its chunk, not the server.
 //!
 //! The generator is a pure function of the seed (ADR 0015): the same chunk comes out
 //! identical whatever the order or the thread, which is what makes unloading unmodified
 //! chunks safe (`unload.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -29,7 +31,7 @@ use game_sim::VoxelWorld;
 use game_voxel::{ChunkPos, ChunkStorage};
 use game_worldgen::WorldGenerator;
 
-use super::{ChunkMessages, WorldLimits, chunk_data};
+use super::{ChunkMessages, WorldLimits, chunk_data, round_robin};
 use crate::streaming::{ChunkStream, distance_squared};
 
 /// Default generation tasks started per server tick. Server setting
@@ -77,11 +79,38 @@ impl ChunkGenerator {
     }
 }
 
-/// What a generation task returns: the chunk, its `ChunkData` and how long it took.
+/// What a generation task returns: the chunk and its `ChunkData`, or why there are none, and
+/// how long it took.
 struct Generated {
-    chunk: ChunkStorage,
-    message: Result<WorldToClient, PayloadTooLarge>,
+    outcome: Result<(ChunkStorage, WorldToClient), GenerationError>,
     elapsed: Duration,
+}
+
+/// Why a chunk could not be generated. Both are bugs; the chunk is then never loaded.
+#[derive(Debug, thiserror::Error)]
+enum GenerationError {
+    #[error("the generator panicked")]
+    Panicked,
+    #[error(transparent)]
+    TooLarge(#[from] PayloadTooLarge),
+}
+
+/// Generates and encodes chunk `pos`. A panic in either is caught: on the server, a bug at
+/// some far coordinate must fail that chunk, not end the game (the panic hook still prints
+/// it). `AssertUnwindSafe`: after a panic, only the generator's column cache may be left
+/// behind, a memo of a pure function whose lock recovers from poisoning (`game_worldgen`).
+fn generate(generator: &ChunkGenerator, pos: ChunkPos) -> Generated {
+    let started = Instant::now();
+    let outcome = catch_unwind(AssertUnwindSafe(|| {
+        let chunk = generator.generate(pos);
+        chunk_data(pos, &chunk).map(|message| (chunk, message))
+    }))
+    .map_err(|_| GenerationError::Panicked)
+    .and_then(|encoded| encoded.map_err(GenerationError::from));
+    Generated {
+        outcome,
+        elapsed: started.elapsed(),
+    }
 }
 
 /// Generation in progress, failures and statistics.
@@ -90,9 +119,11 @@ pub struct ChunkGeneration {
     /// One task per chunk being generated (`BTreeMap`: polled in a deterministic order).
     tasks: BTreeMap<ChunkPos, Task<Generated>>,
     /// Chunks whose generation failed: never loaded, never retried, skipped by the streams.
-    /// Empty unless there is a bug (an encoded chunk always fits a payload, `game_voxel`'s
-    /// `MAX_ENCODED_CHUNK_LEN`), so it needs no bound.
+    /// Empty unless there is a bug (a panicking generator; an encoded chunk always fits a
+    /// payload, `game_voxel`'s `MAX_ENCODED_CHUNK_LEN`), and a subset of the world's chunks.
     failed: BTreeSet<ChunkPos>,
+    /// The last chunk `collect_generated` loaded: the next poll starts after it.
+    collect_cursor: Option<ChunkPos>,
     /// Chunks generated and loaded since startup.
     pub generated: u64,
     burst: Option<Burst>,
@@ -128,16 +159,8 @@ impl ChunkGeneration {
         let generator = generator.clone();
         // The pool exists once `TaskPoolPlugin` (in `MinimalPlugins`) is built; `get_or_init`
         // rather than `get`, which panics without it.
-        let task = AsyncComputeTaskPool::get_or_init(TaskPool::new).spawn(async move {
-            let started = Instant::now();
-            let chunk = generator.generate(pos);
-            let message = chunk_data(pos, &chunk);
-            Generated {
-                chunk,
-                message,
-                elapsed: started.elapsed(),
-            }
-        });
+        let task = AsyncComputeTaskPool::get_or_init(TaskPool::new)
+            .spawn(async move { generate(&generator, pos) });
         self.tasks.insert(pos, task);
         self.burst.get_or_insert_with(|| Burst {
             started: Instant::now(),
@@ -231,7 +254,9 @@ pub(crate) fn spawn_generation(
 }
 
 /// Loads the finished generation tasks, at most `generation_results_per_tick` per tick, in
-/// `ChunkPos` order; the others wait for the next tick. Never waits for a task.
+/// `ChunkPos` order from the chunk after the last one loaded (wrapping around), so a finished
+/// task never waits behind the cap for good; the others wait for the next tick. Never waits
+/// for a task.
 pub(crate) fn collect_generated(
     mut generation: ResMut<'_, ChunkGeneration>,
     mut world: ResMut<'_, VoxelWorld>,
@@ -239,20 +264,22 @@ pub(crate) fn collect_generated(
     limits: Res<'_, WorldLimits>,
 ) {
     let cap = limits.results_per_tick();
+    let generation = &mut *generation;
+    let order: Vec<ChunkPos> = round_robin(&generation.tasks, generation.collect_cursor).collect();
     let mut done = Vec::new();
-    for (&pos, task) in &mut generation.tasks {
+    for pos in order {
         if done.len() >= cap {
             break;
         }
         // Polls once; a finished task must not be polled again: removed below.
-        if let Some(generated) = check_ready(task) {
+        if let Some(generated) = generation.tasks.get_mut(&pos).and_then(check_ready) {
             done.push((pos, generated));
+            generation.collect_cursor = Some(pos);
         }
     }
     if done.is_empty() {
         return;
     }
-    let generation = &mut *generation;
     for (pos, generated) in done {
         generation.tasks.remove(&pos);
         if let Some(burst) = &mut generation.burst {
@@ -265,14 +292,14 @@ pub(crate) fn collect_generated(
             error!(?pos, "generated chunk already loaded: result dropped");
             continue;
         }
-        match generated.message {
-            Ok(message) => {
+        match generated.outcome {
+            Ok((chunk, message)) => {
                 messages.0.insert(pos, message);
-                world.insert_chunk(pos, generated.chunk);
+                world.insert_chunk(pos, chunk);
                 generation.generated = generation.generated.saturating_add(1);
             }
             Err(error) => {
-                error!(?pos, %error, "generated chunk does not fit a message: never loaded");
+                error!(?pos, %error, "chunk generation failed: chunk never loaded");
                 generation.failed.insert(pos);
             }
         }

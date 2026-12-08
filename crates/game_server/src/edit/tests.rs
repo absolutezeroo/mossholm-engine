@@ -5,9 +5,11 @@ use std::collections::BTreeMap;
 
 use super::*;
 use crate::streaming::{Availability, ChunkState, Interest, StreamingLimits};
+use crate::world::ChunkResidency;
 use crate::world::chunk_data;
 use game_protocol::ChunkPayload;
 use game_sim::PLAYER_HEIGHT;
+use game_voxel::LocalPos;
 use game_voxel::{ChunkStorage, Face, WORLD_MAX_Y};
 
 const U: i32 = SUB_BLOCK_UNITS;
@@ -70,6 +72,7 @@ impl Fixture {
             &players,
             limiter,
             NOW,
+            |_| true,
         )
     }
 
@@ -141,6 +144,7 @@ fn rate_limit_rejects_past_the_burst_then_refills() {
             &players,
             &mut limiter,
             now,
+            |_| true,
         )
     };
     assert!(run(later).is_ok());
@@ -200,6 +204,7 @@ fn connection_without_player_is_rejected() {
         &[],
         &mut EditLimiter::new(NOW, &EditLimits::default()),
         NOW,
+        |_| true,
     );
     assert_eq!(result, Err(EditRejection::NoPlayer));
     assert_eq!(f.world, before);
@@ -357,6 +362,143 @@ fn cached_chunk_gets_the_next_revision_and_the_edited_content() {
     );
 }
 
+/// Modified chunks cannot be unloaded before chunk persistence: past the cap, an edit that
+/// would modify one more chunk is refused (typed, counted, the world unchanged), while edits
+/// in chunks already modified keep working.
+#[test]
+fn the_modified_chunks_cap_refuses_new_chunks_only() {
+    let mut f = fixture();
+    // Two floor chunks within reach: (0, 0, 0) and (-1, 0, 0).
+    let (inside, other) = (BlockPos::new(3, 0, 0), BlockPos::new(-3, 0, 0));
+    let mut messages = ChunkMessages(
+        [inside.chunk(), other.chunk()]
+            .into_iter()
+            .map(|pos| (pos, chunk_data(pos, f.world.chunk(pos).unwrap()).unwrap()))
+            .collect(),
+    );
+    let mut residency = ChunkResidency::default();
+    let players = [player_aabb(f.feet)];
+    let link = Entity::from_raw_u32(1).unwrap();
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
+    let mut frame = FrameEdits::default();
+    let mut request = |frame: &mut FrameEdits,
+                       world: &mut VoxelWorld,
+                       residency: &mut ChunkResidency,
+                       limiter: &mut EditLimiter,
+                       now: Tick,
+                       block: BlockPos| {
+        frame.request(
+            world,
+            &f.registry,
+            (&mut messages, residency, 1),
+            &players,
+            now,
+            (link, Some(f.feet), limiter),
+            0,
+            Edit::Break { block },
+        );
+    };
+    // The first edit modifies a chunk: the cap of 1 is reached.
+    request(
+        &mut frame,
+        &mut f.world,
+        &mut residency,
+        &mut limiter,
+        NOW,
+        inside,
+    );
+    assert_eq!(limiter.accepted, 1);
+    assert!(residency.is_modified(inside.chunk()));
+    // Another chunk: refused, nothing changes, warned once.
+    let before = f.world.clone();
+    let later = Tick(NOW.0 + EDIT_REFILL_TICKS);
+    request(
+        &mut frame,
+        &mut f.world,
+        &mut residency,
+        &mut limiter,
+        later,
+        other,
+    );
+    assert_eq!((limiter.accepted, limiter.rejected), (1, 1));
+    assert_eq!(f.world, before);
+    assert!(!residency.is_modified(other.chunk()));
+    assert!(limiter.warned_modified_cap);
+    let pure = check_and_apply(
+        &mut f.world.clone(),
+        &f.registry,
+        Edit::Break { block: other },
+        Some(f.feet),
+        &players,
+        &mut EditLimiter::new(NOW, &EditLimits::default()),
+        NOW,
+        |chunk| residency.may_modify(chunk, 1),
+    );
+    assert_eq!(
+        pure,
+        Err(EditRejection::TooManyModifiedChunks(other.chunk()))
+    );
+    // The same chunk again: accepted.
+    let later = Tick(later.0 + EDIT_REFILL_TICKS);
+    let next = BlockPos::new(4, 0, 0);
+    request(
+        &mut frame,
+        &mut f.world,
+        &mut residency,
+        &mut limiter,
+        later,
+        next,
+    );
+    assert_eq!(limiter.accepted, 2);
+    assert_eq!(f.world.block(next), Some(BlockId::AIR));
+    assert_eq!(residency.modified_len(), 1);
+}
+
+/// Memory bound: a player walking over many chunks and editing one block in each never
+/// leaves more than the cap of modified chunks behind.
+#[test]
+fn edits_over_many_chunks_never_exceed_the_modified_chunks_cap() {
+    let mut f = fixture();
+    let cap = 4;
+    let mut messages = ChunkMessages::default();
+    let mut floor_chunks = Vec::new();
+    for x in -1..=1 {
+        for z in -1..=1 {
+            let pos = ChunkPos::new(x, 0, z);
+            messages
+                .0
+                .insert(pos, chunk_data(pos, f.world.chunk(pos).unwrap()).unwrap());
+            floor_chunks.push(pos);
+        }
+    }
+    let mut residency = ChunkResidency::default();
+    let link = Entity::from_raw_u32(1).unwrap();
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
+    let mut frame = FrameEdits::default();
+    let mut now = NOW;
+    for (i, &chunk) in floor_chunks.iter().enumerate() {
+        // The player walks to the chunk and breaks a floor block two blocks away.
+        let block = chunk.block(LocalPos::new(10, 0, 10).unwrap());
+        let feet = SubBlockPos::new((block.x - 2) * U + U / 2, U, block.z * U + U / 2);
+        frame.request(
+            &mut f.world,
+            &f.registry,
+            (&mut messages, &mut residency, cap),
+            &[player_aabb(feet)],
+            now,
+            (link, Some(feet), &mut limiter),
+            u32::try_from(i).unwrap(),
+            Edit::Break { block },
+        );
+        now = Tick(now.0 + EDIT_REFILL_TICKS);
+        assert!(residency.modified_len() <= cap);
+    }
+    assert_eq!(residency.modified_len(), cap);
+    assert_eq!(limiter.accepted, 4);
+    assert_eq!(limiter.rejected, 5, "every chunk past the cap");
+    assert_eq!(frame.changes.len(), 4);
+}
+
 /// Regression (review of N6): a refusal's ack is built after the whole frame. Here link A's
 /// edit of a cell is refused (out of reach), then link B's edit of the same cell is accepted
 /// in the same frame: B's `BlockChanged` reaches A before A's ack, so the ack must say air,
@@ -387,7 +529,7 @@ fn a_refusal_ack_carries_the_block_after_the_whole_frame() {
         frame.request(
             &mut f.world,
             &f.registry,
-            &mut messages,
+            (&mut messages, &mut ChunkResidency::default(), usize::MAX),
             &players,
             NOW,
             (link, Some(feet), limiter),
@@ -461,7 +603,7 @@ fn changes_and_acks_go_only_to_clients_holding_the_chunk() {
     frame.request(
         &mut f.world,
         &f.registry,
-        &mut messages,
+        (&mut messages, &mut ChunkResidency::default(), usize::MAX),
         &[player_aabb(f.feet)],
         NOW,
         (link, Some(f.feet), &mut limiter),

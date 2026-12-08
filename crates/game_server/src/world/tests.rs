@@ -2,6 +2,7 @@
 //! entities holding a `ChunkStream` (what `session.rs` puts on a connected link), and a
 //! manual `Tick`. `stream_chunks` is not run: the streams' queues stay as set.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -382,6 +383,8 @@ fn idle_unmodified_chunks_are_unloaded_after_the_delay_and_regenerated_identical
     let edited_block = home.block(LocalPos::new(1, 2, 3).unwrap());
     app.world_mut()
         .resource_scope(|world, mut messages: Mut<'_, ChunkMessages>| {
+            // As the edit handler does: marked modified first, then the cache bumped.
+            world.resource_mut::<ChunkResidency>().mark_modified(home);
             let mut voxels = world.resource_mut::<VoxelWorld>();
             voxels.set_block(edited_block, BlockId(1));
             crate::edit::bump_cached_chunk(&mut messages, &voxels, home)
@@ -430,5 +433,56 @@ fn idle_unmodified_chunks_are_unloaded_after_the_delay_and_regenerated_identical
     assert_eq!(
         app.world().resource::<VoxelWorld>().block(edited_block),
         Some(BlockId(1))
+    );
+}
+
+/// A generator bug (a panic) at one position fails that chunk only: the server goes on, the
+/// chunk is never loaded nor retried, and the streams skip it (`missing`).
+#[test]
+fn a_panicking_generator_fails_its_chunk_not_the_server() {
+    let origin = ChunkPos::new(0, 0, 0);
+    let broken = ChunkPos::new(1, 0, 0);
+    let generator = ChunkGenerator::from_fn(move |pos| {
+        assert_ne!(pos, broken, "worldgen bug");
+        ChunkStorage::Uniform(BlockId::AIR)
+    });
+    let mut app = app(generator, WorldLimits::default());
+    add_stream(&mut app, SMALL, origin);
+    let wanted = SMALL.wanted(origin);
+    tick_until(&mut app, |app| {
+        loaded(app).len() == wanted.len() - 1 && in_progress(app) == 0
+    });
+    for _ in 0..10 {
+        tick(&mut app);
+    }
+    assert!(!loaded(&app).contains(&broken));
+    assert_eq!(in_progress(&app), 0, "never retried");
+    assert!(app.world().resource::<ChunkGeneration>().missing(broken));
+}
+
+/// The round robin behind both per-tick caps (results loaded, chunks swept): each key once,
+/// starting after the cursor, even when the cursor key is gone. Without it, a finished task
+/// with a large `ChunkPos` could wait for good behind a stream of smaller ones.
+#[test]
+fn round_robin_starts_after_the_cursor_and_wraps() {
+    let map: BTreeMap<ChunkPos, ()> = (1..=5).map(|x| (ChunkPos::new(x, 0, 0), ())).collect();
+    let xs = |cursor: Option<i32>| -> Vec<i32> {
+        round_robin(&map, cursor.map(|x| ChunkPos::new(x, 0, 0)))
+            .map(|p| p.x)
+            .collect()
+    };
+    assert_eq!(xs(None), [1, 2, 3, 4, 5]);
+    assert_eq!(xs(Some(3)), [4, 5, 1, 2, 3]);
+    assert_eq!(xs(Some(5)), [1, 2, 3, 4, 5]);
+    assert_eq!(
+        xs(Some(0)),
+        [1, 2, 3, 4, 5],
+        "a cursor no longer in the map"
+    );
+    assert_eq!(xs(Some(9)), [1, 2, 3, 4, 5]);
+    assert!(
+        round_robin(&BTreeMap::<ChunkPos, ()>::new(), None)
+            .next()
+            .is_none()
     );
 }

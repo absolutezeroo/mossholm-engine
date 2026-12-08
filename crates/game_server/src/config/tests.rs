@@ -17,9 +17,10 @@ use crate::streaming::{
 };
 use crate::world::{
     DEFAULT_GENERATION_MAX_TASKS, DEFAULT_GENERATION_RESULTS_PER_TICK,
-    DEFAULT_GENERATION_TASKS_PER_TICK, DEFAULT_SPAWN_PREGEN_RADIUS, DEFAULT_UNLOAD_DELAY_TICKS,
-    MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK,
-    MAX_SPAWN_PREGEN_RADIUS, MAX_UNLOAD_DELAY_TICKS, WorldLimits,
+    DEFAULT_GENERATION_TASKS_PER_TICK, DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_SPAWN_PREGEN_RADIUS,
+    DEFAULT_UNLOAD_DELAY_TICKS, MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK,
+    MAX_GENERATION_TASKS_PER_TICK, MAX_MODIFIED_CHUNKS, MAX_SPAWN_PREGEN_RADIUS,
+    MAX_UNLOAD_DELAY_TICKS, WorldLimits,
 };
 
 const PATH: &str = "server.ron";
@@ -227,9 +228,15 @@ fn deprecated_world_radius_is_read_as_the_spawn_area_with_a_warning() {
         "{:?}",
         loaded.warnings
     );
-    // An old radius above the new ceiling is an error, not a silent clamp.
+    // An old radius above the new ceiling is an error, not a silent clamp, naming the key
+    // actually written.
     let errors = load(Some("(world_radius: 16)"), &[]).unwrap_err();
     assert!(errors.to_string().contains("never raise it"), "{errors}");
+    assert!(errors.to_string().contains("world_radius"), "{errors}");
+    let errors = load(None, &[(env::WORLD_RADIUS, "16")]).unwrap_err();
+    assert!(errors.to_string().contains("world_radius"), "{errors}");
+    let errors = load(Some("(spawn_pregen_radius: 16)"), &[]).unwrap_err();
+    assert!(!errors.to_string().contains("world_radius"), "{errors}");
 }
 
 #[test]
@@ -307,6 +314,7 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
             "chunk_unload_delay_ticks",
             i64::from(MAX_UNLOAD_DELAY_TICKS),
         ),
+        ("max_modified_chunks", MAX_MODIFIED_CHUNKS as i64),
         ("max_players", MAX_PLAYERS as i64),
         (
             "max_input_messages_per_frame",
@@ -394,7 +402,8 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
     let lowered = config(
         Some(
             "(generation_tasks_per_tick: 2, generation_max_tasks: 3, \
-             generation_results_per_tick: 4, chunk_unload_delay_ticks: 5)",
+             generation_results_per_tick: 4, chunk_unload_delay_ticks: 5, \
+             max_modified_chunks: 6)",
         ),
         &[],
     );
@@ -405,6 +414,7 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
             generation_max_tasks: 3,
             generation_results_per_tick: 4,
             unload_delay_ticks: 5,
+            max_modified_chunks: 6,
         }
     );
 }
@@ -513,6 +523,7 @@ fn template_parses_back_to_the_defaults() {
             generation_max_tasks: Some(DEFAULT_GENERATION_MAX_TASKS),
             generation_results_per_tick: Some(DEFAULT_GENERATION_RESULTS_PER_TICK),
             chunk_unload_delay_ticks: Some(DEFAULT_UNLOAD_DELAY_TICKS),
+            max_modified_chunks: Some(DEFAULT_MAX_MODIFIED_CHUNKS),
             log_filter: Some("info".to_owned()),
         }
     );

@@ -13,6 +13,7 @@ mod generation;
 mod unload;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Bound;
 use std::sync::Arc;
 
 use bevy::prelude::*;
@@ -27,7 +28,10 @@ pub use generation::{
     DEFAULT_GENERATION_RESULTS_PER_TICK, DEFAULT_GENERATION_TASKS_PER_TICK,
     MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK,
 };
-pub use unload::{ChunkResidency, DEFAULT_UNLOAD_DELAY_TICKS, MAX_UNLOAD_DELAY_TICKS};
+pub use unload::{
+    ChunkResidency, DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_UNLOAD_DELAY_TICKS, MAX_MODIFIED_CHUNKS,
+    MAX_UNLOAD_DELAY_TICKS,
+};
 
 /// Block column players spawn on: the world origin.
 // ponytail: a constant; the world's own settings file (`world.ron`, step C2 of
@@ -78,6 +82,9 @@ pub struct WorldLimits {
     /// Ticks an unmodified chunk stays loaded once no player wants it
     /// (`chunk_unload_delay_ticks`).
     pub unload_delay_ticks: u32,
+    /// Modified chunks kept in memory at most; an edit that would modify one more is refused
+    /// (`max_modified_chunks`).
+    pub max_modified_chunks: usize,
 }
 
 impl Default for WorldLimits {
@@ -87,6 +94,7 @@ impl Default for WorldLimits {
             generation_max_tasks: DEFAULT_GENERATION_MAX_TASKS,
             generation_results_per_tick: DEFAULT_GENERATION_RESULTS_PER_TICK,
             unload_delay_ticks: DEFAULT_UNLOAD_DELAY_TICKS,
+            max_modified_chunks: DEFAULT_MAX_MODIFIED_CHUNKS,
         }
     }
 }
@@ -108,6 +116,10 @@ impl WorldLimits {
 
     fn unload_delay_ticks(&self) -> u32 {
         self.unload_delay_ticks.clamp(1, MAX_UNLOAD_DELAY_TICKS)
+    }
+
+    pub(crate) fn max_modified_chunks(&self) -> usize {
+        self.max_modified_chunks.clamp(1, MAX_MODIFIED_CHUNKS)
     }
 }
 
@@ -192,6 +204,20 @@ pub fn spawn_area(centre: ChunkPos, radius: i32) -> Vec<ChunkPos> {
     }
     area.sort_unstable();
     area
+}
+
+/// The keys of `map` from the one after `cursor` to the last, then from the first: each key
+/// once. Successive calls that move the cursor to the last key handled go round robin, so no
+/// key waits for good behind a per-tick cap.
+fn round_robin<V>(
+    map: &BTreeMap<ChunkPos, V>,
+    cursor: Option<ChunkPos>,
+) -> impl Iterator<Item = ChunkPos> + '_ {
+    let after = cursor.map_or(Bound::Unbounded, Bound::Excluded);
+    map.range((after, Bound::Unbounded))
+        .chain(map.iter())
+        .map(|(&pos, _)| pos)
+        .take(map.len())
 }
 
 /// `chunk` at revision 0 as sent on the wire: a uniform chunk costs its block id, any other

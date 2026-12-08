@@ -26,9 +26,10 @@ use crate::streaming::{
 };
 use crate::world::{
     DEFAULT_GENERATION_MAX_TASKS, DEFAULT_GENERATION_RESULTS_PER_TICK,
-    DEFAULT_GENERATION_TASKS_PER_TICK, DEFAULT_SPAWN_PREGEN_RADIUS, DEFAULT_UNLOAD_DELAY_TICKS,
-    MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK,
-    MAX_SPAWN_PREGEN_RADIUS, MAX_UNLOAD_DELAY_TICKS, WorldLimits,
+    DEFAULT_GENERATION_TASKS_PER_TICK, DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_SPAWN_PREGEN_RADIUS,
+    DEFAULT_UNLOAD_DELAY_TICKS, MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK,
+    MAX_GENERATION_TASKS_PER_TICK, MAX_MODIFIED_CHUNKS, MAX_SPAWN_PREGEN_RADIUS,
+    MAX_UNLOAD_DELAY_TICKS, WorldLimits,
 };
 
 /// Version of the `server.ron` format. A file with another version is refused (migrations
@@ -82,6 +83,7 @@ pub struct ServerConfigLayer {
     pub generation_max_tasks: Option<usize>,
     pub generation_results_per_tick: Option<usize>,
     pub chunk_unload_delay_ticks: Option<u32>,
+    pub max_modified_chunks: Option<usize>,
     pub log_filter: Option<String>,
 }
 
@@ -102,6 +104,9 @@ pub struct ServerConfig {
     pub seed: Sourced<u64>,
     /// Radius, in chunks, of the spawn area generated at startup (`world::spawn_area`).
     pub spawn_pregen_radius: Sourced<i32>,
+    /// Whether the file's value of `spawn_pregen_radius` came from its deprecated key
+    /// `world_radius` (for error messages).
+    pregen_from_world_radius: bool,
     pub content_dir: Sourced<PathBuf>,
     pub streaming_radius: Sourced<i32>,
     pub streaming_half_height: Sourced<i32>,
@@ -118,6 +123,7 @@ pub struct ServerConfig {
     pub generation_max_tasks: Sourced<usize>,
     pub generation_results_per_tick: Sourced<usize>,
     pub chunk_unload_delay_ticks: Sourced<u32>,
+    pub max_modified_chunks: Sourced<usize>,
     pub log_filter: Sourced<String>,
     pub netcode_key: Sourced<NetcodeKey>,
 }
@@ -325,12 +331,19 @@ impl ServerConfig {
                 DEFAULT_UNLOAD_DELAY_TICKS,
                 layer.chunk_unload_delay_ticks,
             ),
+            max_modified_chunks: from_file(
+                &file,
+                DEFAULT_MAX_MODIFIED_CHUNKS,
+                layer.max_modified_chunks,
+            ),
             log_filter: from_file(&file, DEFAULT_LOG_FILTER.to_owned(), layer.log_filter),
             netcode_key: load_key(lookup, sources.read_secret_file, errors),
             bind_addr,
             allow_lan,
             seed,
             spawn_pregen_radius,
+            pregen_from_world_radius: layer.world_radius.is_some()
+                && layer.spawn_pregen_radius.is_none(),
             content_dir,
         };
         config.validate(errors).map(|exposure| LoadedConfig {
@@ -341,8 +354,18 @@ impl ServerConfig {
 
     /// Every check on the merged values; `Some` exposure if nothing failed.
     fn validate(&self, errors: &mut ConfigErrors) -> Result<Exposure, ConfigErrors> {
+        // Named after the source's key: an old file's `world_radius: 12` must be findable.
+        let deprecated = match &self.spawn_pregen_radius.origin {
+            ConfigOrigin::Env { name } => *name == env::WORLD_RADIUS,
+            ConfigOrigin::File { .. } => self.pregen_from_world_radius,
+            _ => false,
+        };
         floor_and_ceiling(
-            "spawn_pregen_radius",
+            if deprecated {
+                "world_radius (deprecated name of spawn_pregen_radius)"
+            } else {
+                "spawn_pregen_radius"
+            },
             &self.spawn_pregen_radius,
             0,
             MAX_SPAWN_PREGEN_RADIUS,
@@ -456,6 +479,13 @@ impl ServerConfig {
             MAX_UNLOAD_DELAY_TICKS,
             errors,
         );
+        floor_and_ceiling(
+            "max_modified_chunks",
+            &self.max_modified_chunks,
+            1,
+            MAX_MODIFIED_CHUNKS,
+            errors,
+        );
         if let Err(e) = EnvFilter::builder().parse(&self.log_filter.value) {
             errors.push(ConfigError {
                 field: "log_filter".to_owned(),
@@ -513,6 +543,7 @@ impl ServerConfig {
             generation_max_tasks: self.generation_max_tasks.value,
             generation_results_per_tick: self.generation_results_per_tick.value,
             unload_delay_ticks: self.chunk_unload_delay_ticks.value,
+            max_modified_chunks: self.max_modified_chunks.value,
         }
     }
 
@@ -711,6 +742,15 @@ impl ServerConfig {
             &DEFAULT_UNLOAD_DELAY_TICKS,
         )
         .field(
+            "max_modified_chunks",
+            &format!(
+                "Edited chunks kept in memory at most (they cannot be unloaded until worlds\n\
+                 are saved): past it, an edit that would modify one more chunk is refused.\n\
+                 Range: 1 to {MAX_MODIFIED_CHUNKS} (code ceiling)."
+            ),
+            &DEFAULT_MAX_MODIFIED_CHUNKS,
+        )
+        .field(
             "log_filter",
             "Log filter, tracing EnvFilter syntax (\"info\", \"info,game_server=debug\").\n\
              RUST_LOG, when set, adds its directives on top (dedicated server only).",
@@ -744,7 +784,7 @@ fn floor_and_ceiling<T: PartialOrd + Display + Copy>(
 /// reveals the whole world: `debug` level only) and the key shows only its origin.
 impl Display for ServerConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let lines: [(&str, &dyn Display); 22] = [
+        let lines: [(&str, &dyn Display); 23] = [
             ("bind_addr", &self.bind_addr),
             ("allow_lan", &self.allow_lan),
             ("max_players", &self.max_players),
@@ -776,6 +816,7 @@ impl Display for ServerConfig {
                 &self.generation_results_per_tick,
             ),
             ("chunk_unload_delay_ticks", &self.chunk_unload_delay_ticks),
+            ("max_modified_chunks", &self.max_modified_chunks),
             ("log_filter", &self.log_filter),
             (
                 "content_dir",
