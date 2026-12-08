@@ -1,142 +1,174 @@
 ---
 name: voxel-character-art
-description: Décrit la création et la revue des personnages et accessoires voxel low poly du MMO. Couvre le corps humanoïde modulaire, le visage, les coiffures, les vêtements, les couvre-chefs, les capes, les ailes, les sacs, les armes et les outils. Traite de la grille de 1/32 de bloc, de la silhouette, des couleurs-clés teintables, des pièces qui masquent des régions du corps, des ancres et de la convention de prise, des pivots et des clips d'animation, de l'export Blockbench vers glTF et de la checklist de qualité. À utiliser pour créer ou modifier un modèle de personnage, de PNJ, une pièce d'équipement ou un objet tenu, pour ajouter une coiffure ou une tenue, pour régler une animation de personnage, ou pour relire la qualité d'un modèle voxel.
+description: Covers the creation and review of the MMO's low poly voxel characters and accessories. Includes the modular humanoid body, the face, hairstyles, clothing, headwear, capes, wings, bags, weapons and tools. Deals with the 1/32-block grid, the silhouette, tintable key colors, parts that hide body regions, anchors and the grip convention, pivots and animation clips, the Blockbench to glTF export, and the quality checklist. Use when creating or modifying a character model, an NPC, a piece of equipment or a held item, when adding a hairstyle or an outfit, when tuning a character animation, or when reviewing the quality of a voxel model.
 ---
 
-# Personnages et accessoires voxel
+# Voxel characters and accessories
 
-**Direction artistique** :
-- **Style des modèles** : low poly voxel. Le toon est l'affaire du shader, pas du modèle.
-- **Niveau de détail visé** : celui d'un personnage voxel « pro ». La silhouette est sculptée en voxels (cheveux, nez, oreilles, poings, chaussures). Les plis et les coutures sont portés par la couleur. Comptez environ 1 000 triangles par personnage habillé.
-- **Personnage de base** : il ne porte que l'essentiel. L'équipement passe par des pièces et des ancres.
+**Art direction**:
+- **Model style**: low poly voxel. Toon is the shader's job, not the model's.
+- **Target level of detail**: that of a "pro" voxel character. The silhouette is sculpted in voxels (hair, nose, ears, fists, shoes). Folds and seams are carried by color. Count about 1,000 triangles per dressed character.
+- **Base character**: wears only the essentials. Equipment goes through parts and anchors.
 
-Le détail et les sources sont dans deux rapports :
-- `reports/Créer personnages voxel professionnels.md` : l'artisanat, avec les règles [D]/[I]/[P].
-- `reports/Personnages modulaires voxel optimisés.md` : la teinte, le batching, le LOD et l'animation dans Bevy 0.20.
-- `references/workshop-studies.md` : fiches d'étude de modèles du Blockbench Workshop (mesures, observations, règles), alimentées par `tools/voxel_models/study.py`.
+Details and sources are in two reports:
+- `reports/Professional voxel character craft.md`: the craft, with the [D]/[I]/[P] rules.
+- `reports/Optimized modular voxel characters.md`: tinting, batching, LOD and animation in Bevy 0.20.
+- `references/workshop-studies.md`: study sheets of Blockbench Workshop models (measurements, observations, rules), fed by `tools/voxel_models/study.py`.
 
-## Où sont les choses
+## Where things are
 
-| Quoi | Où |
+| What | Where |
 |---|---|
-| Générateur (source de vérité des voxels) | `tools/voxel_models/humanoid.py` |
-| Squelette, corps nu, clips | `content/core/models/humanoid/body.{bbmodel,glb}` |
-| Pièces | `content/core/models/humanoid/<catégorie>/<nom>.{bbmodel,glb}` |
-| Données (slots, couleurs-clés, palettes, pièces, `hides`) | `content/core/characters/humanoid.ron` (généré, ne pas éditer à la main) |
-| Aperçu assemblé et recoloré | `target/voxel_models/humanoid_preview.bbmodel` (ignoré par git) |
+| Generator (source of truth for voxels) | `tools/voxel_models/humanoid.py` |
+| Skeleton, bare body, clips | `content/core/models/humanoid/body.{bbmodel,glb}` |
+| Parts | `content/core/models/humanoid/<category>/<name>.{bbmodel,glb}` |
+| Data (slots, key colors, palettes, parts, `hides`) | `content/core/characters/humanoid.ron` (generated, do not edit by hand) |
+| Assembled and recolored preview | `target/voxel_models/humanoid_preview.bbmodel` (ignored by git) |
 
-## Démarche
+## Workflow
 
-1. **Brief** : une ligne de concept et 2 ou 3 références réelles. Jamais l'asset d'un autre jeu.
-2. **Lire le squelette.** Il y a 11 os : `root`, `body`, `head`, `arm_r`, `forearm_r`, `arm_l`, `forearm_l`, `leg_r`, `shin_r`, `leg_l` et `shin_l`. S'y ajoutent l'os secondaire `hair_tail` et 4 ancres : `head_slot`, `back_slot`, `item_r` et `item_l`. Ne jamais renommer ni reparenter un os, car les noms sont un contrat d'API : les clips et les masques de Bevy les adressent par chemin de noms.
-3. **Écrire la pièce dans le générateur.** Il faut une fonction `build_<nom>()` avec `Model(nom, catégorie, hides=[...])`. On bloque d'abord les grandes boîtes (silhouette), puis les couleurs, puis les détails.
-4. **Lancer le générateur** avec `python tools/voxel_models/humanoid.py`. Les asserts vérifient les collisions de couleurs-clés et les palettes ≤ 219.
-5. **Ajouter la pièce à `LOOKS`** dans l'aperçu, avec au moins une palette non par défaut.
-6. **Regarder.** Ouvrir l'aperçu dans Blockbench (MCP `blockbench` : `risky_eval` + `loadModelFile`, puis `set_camera_angle`) et faire des captures de face, de dos, de 3/4 et de profil. Vérifier aussi les poses `walk`, `run` et `break` sur `body.bbmodel`. Critiquer avec la checklist, corriger, puis recommencer : au moins deux passes avant de montrer quoi que ce soit.
-7. **Exporter chaque `.bbmodel` modifié en `.glb`** (codec `gltf`, binaire, textures embarquées). Les animations ne sont exportées que pour `body`, et l'option `armature` reste décochée.
-8. **Vérifier chaque `.glb`** avec un script : nom de chaque mesh = sa région, parent = l'os de la région, sampler NEAREST (9728), triangles dans le budget, clips présents uniquement dans `body.glb`.
+1. **Brief**: a one-line concept and 2 or 3 real-world references. Never another game's asset.
+2. **Read the skeleton.** There are 11 bones: `root`, `body`, `head`, `arm_r`, `forearm_r`, `arm_l`, `forearm_l`, `leg_r`, `shin_r`, `leg_l` and `shin_l`. On top of these come the secondary bone `hair_tail` and 4 anchors: `head_slot`, `back_slot`, `item_r` and `item_l`. Never rename or reparent a bone, because the names are an API contract: Bevy clips and masks address them by name path.
+3. **Write the part in the generator.** It needs a `build_<name>()` function with `Model(name, category, hides=[...])`. Block out the large boxes first (silhouette), then the colors, then the details.
+4. **Run the generator** with `python tools/voxel_models/humanoid.py`. The asserts check for key color collisions and palettes ≤ 219.
+5. **Add the part to `LOOKS`** in the preview, with at least one non-default palette.
+6. **Look.** Open the preview in Blockbench (MCP `blockbench`: `risky_eval` + `loadModelFile`, then `set_camera_angle`) and take front, back, 3/4 and profile captures. Also check the `walk`, `run` and `break` poses on `body.bbmodel`. Critique with the checklist, fix, then start again: at least two passes before showing anything.
+7. **Export each modified `.bbmodel` to `.glb`** (`gltf` codec, binary, embedded textures). Animations are exported only for `body`, and the `armature` option stays unchecked.
+   - After `loadModelFile`, wait until every texture is decoded (`t.img.complete && t.img.naturalWidth === t.width`) before `Codecs.gltf.compile`. Otherwise the glTF embeds an empty 16 × 16 texture, without any error.
+   - Hidden Blockbench window: compilation can hang. In that case, export with the MCP tool `export_model`, file by file, and never run two export loops in parallel.
+8. **Check each `.glb`** with `python -I tools/voxel_models/check_glb.py`. The script checks:
+   - the texture, identical to the `.bbmodel` on every opaque texel;
+   - the name of each mesh (its region) and its parent (the region's bone);
+   - the NEAREST sampler;
+   - the clips, present only in `body.glb`;
+   - the triangle count.
+9. **Measure** the preview with `python -I tools/voxel_models/study.py target/voxel_models/humanoid_preview.bbmodel --out target/study/preview`. Compare against the ranges in the study sheets (`references/workshop-studies.md`), then compare by eye with a reference model open in Blockbench.
 
-## Règles
+## Rules
 
-**Grille et silhouette**
-- 1 voxel = 1/32 de bloc = 0,5 unité Blockbench, avec un texel par face de voxel. Pas d'étirement, pas d'inflate, pas de rotation d'élément, pas de cube par voxel : le générateur fait un maillage glouton par région.
-- La symétrie se fait autour du plan x = 0 : les pièces symétriques ont une largeur **paire**, et le côté gauche est le miroir `x → -1 - x` du droit (`mirror(s)`). L'avant du personnage est −Z et son côté droit est +X.
-- Le personnage mesure environ 58 voxels, soit 4,5 à 5 têtes de haut (tête de 12 voxels). On différencie les morphologies par les grands rapports, jamais par des détails de moins de 2 voxels.
-- Garder au moins 1 voxel de vide entre le bras et le torse, et entre les jambes ou les bottes, dans la pose de repos. La silhouette en aplat noir doit se lire de face, de profil et de 3/4.
+**Grid and silhouette**
+- 1 voxel = 1/32 of a block = 0.5 Blockbench unit, with one texel per voxel face. No stretching, no inflate, no element rotation, no cube per voxel: the generator does a greedy mesh per region.
+- Symmetry is around the x = 0 plane: symmetric parts have an **even** width, and the left side is the mirror `x → -1 - x` of the right (`mirror(s)`). The character's front is −Z and its right side is +X.
+- The character is about 58 voxels tall, i.e. 4.5 to 5 heads (12-voxel head). Body types are differentiated by the major proportions, never by details smaller than 2 voxels.
+- Keep at least 1 voxel of empty space between arm and torso, and between the legs or boots, in the rest pose. The solid black silhouette must read from the front, in profile and at 3/4.
 
-**Visage et couleur**
-- Le visage est la zone la plus détaillée (pièce `face/*`). Les yeux sont un peu au-dessus de la mi-hauteur, avec un blanc, un iris et une paupière ; les sourcils sont épais ; le nez est en relief ; les oreilles sont en volume.
-- **Aucune lumière peinte.** Les nuances-clés s'emploient par rôle :
-  - 0,72 pour les creux (bouche, pupille, sourcils) ;
-  - 0,85 pour les plis et coutures ;
-  - 0,97 ou 1,03 pour une micro-variation **structurée** (mèches dans le sens des cheveux, environ 15 % des voxels au plus, jamais des pois) ;
-  - 1,16 pour les bords hauts de pli.
-- Ni `#000000` ni `#FFFFFF`. Chaque canal d'une couleur de palette reste ≤ 219, sinon la nuance 1,16 sature (le générateur le vérifie).
-- Est teintable tout ce qui est un choix du joueur : `skin`, `hair` (sourcils compris), `eyes`, `shirt`, `pants`, `boots`. Le reste est fixe : blanc des yeux, lacets, boucles, semelles, cuir des ceintures et des bracelets. Entre deux zones teintables, poser un séparateur fixe contrasté (ceinture, col, revers).
-- Concentrer le détail sur le visage, le buste, la ceinture et les mains, et laisser des zones calmes ailleurs.
+**Face and color**
+- The face is the most detailed area (`face/*` part). The eyes sit a little above mid-height, with a white, an iris and an eyelid; the eyebrows are thick; the nose is raised; the ears have volume.
+- **No painted directional light, but ambient occlusion.** The generator applies it per face (`occlude`):
+  - underside one step darker;
+  - bottom row of each region on the side faces slightly darker;
+  - top row slightly lighter.
 
-**Pièces et couches**
-- Une pièce = un `Model` dont chaque voxel appartient à une **région**. La région décide de l'os, et un mesh ne couvre jamais deux os.
-- **Masquer plutôt qu'empiler.** La pièce liste dans `hides` les régions du corps qu'elle remplace, et reprend leur volume à +0 ou +1 voxel.
-- **Pas de z-fighting.** Deux pièces ne doivent jamais avoir de faces coplanaires de même orientation. Un volume peut :
-  - en contenir un autre avec 1 voxel de retrait ;
-  - le traverser de part en part, comme une poignée dans le poing ;
-  - le toucher par des faces opposées.
+  Contact shadows by hand: under the belt, at hems, at cuffs.
+- **Shades as hue-shifted RGB multipliers** (`SHADES`). A player tint thus keeps cool shadows and warm highlights:
 
-  Pour vérifier, faire l'intersection des ensembles de voxels des pièces d'une même tenue : il ne doit rester que les recouvrements voulus (noyaux d'articulation, poignée).
-- Les cheveux ne pénètrent jamais le volume de la tête : ils l'enveloppent, à 3 voxels au plus sur les côtés et à l'arrière, et à 2 au plus au-dessus. Sous le pivot du cou (y = 43), rien n'est attaché à `head`. Ce qui pend (queue de cheval, longueurs, nattes) va dans la région `hair_tail`, que le client anime avec un ressort.
-- **Couvre-chefs.** Région `hat` sur l'os `head_slot` (y = 55, la surface du crâne). Un casque dépasse de 3 voxels au plus autour de la tête, un bord de chapeau de 4 au plus. Le couvre-chef déclare `hair_state`, l'état de cheveux qu'il impose :
-  - `covered_half` (chapeau) : les voxels `hair` à y ≥ 54 (`HAT_LINE`) sont retirés ;
-  - `covered_full` (casque fermé) : toute la région `hair` est retirée.
+  | Shade | RGB multiplier | Role |
+  |---|---|---|
+  | `DEEP` | ≈ 0.56 / 0.58 / 0.70 | hollows (mouth, pupil, eyebrows) |
+  | `DARK` | ≈ 0.75 / 0.77 / 0.86 | folds, seams, hems |
+  | `JLO`, `JHI` | ≈ 0.95 / 1.04 | structured micro-variation |
+  | `LIGHT` | ≈ 1.15 / 1.11 / 1.00 | upper fold edges |
+- **Measured targets** on the well-rated Workshop models, to check with `study.py` on the preview:
+  - value contrast (p95 − p5) ≥ 0.5 per character;
+  - undersides darker by 0.02 to 0.10;
+  - micro-detail on 10 to 20 % of pixels.
+- **Structured micro-detail, never random**: diagonal weave for cloth (`cloth()`), strands following the hair direction, edge trims. Skin stays smooth, with 4 % variation at most: beyond that, it looks blotchy.
+- **A single saturated accent color** on a calmer base, placed on 2 or 3 focal points (face, chest, held item).
+- **Per material**: cloth keeps soft occlusion and neutral edges. **Metal** gets more painted light: lighter top, lightened edges and bevels, outline in the darkest color of its ramp (never black). A plate or panel is beveled, light at the top left and dark at the bottom right, with a recessed frame.
+- **Value transitions** in bands with stepped edges (offset dashes), never with a straight line.
+- **Glowing parts** (runes, embers, magic eyes): in a separate emissive map (`emissive_texture` on the Bevy side), with a black background and only the glowing pixels painted.
+- Neither `#000000` nor `#FFFFFF`. Each channel of a palette color stays ≤ 219, otherwise the `LIGHT` shade saturates. A darkened fixed color must never land on a key color. The generator checks both points.
+- Everything that is a player choice is tintable: `skin`, `hair` (eyebrows included), `eyes`, `shirt`, `pants`, `boots`. The rest is fixed: eye whites, laces, buckles, soles, belt and bracer leather. Between two tintable areas, place a contrasting fixed separator (belt, collar, cuff).
+- Concentrate detail on the face, chest, belt and hands, and leave calm areas elsewhere.
 
-  Dans les deux cas, `hair_tail` reste. Chaque coiffure produit ses variantes `hair/<nom>@<état>` (fonction `hair_variant`), listées dans `states` de sa pièce dans le RON. On ne crée `covered_full` qu'à l'arrivée du premier casque.
-- **Capes, ailes et sacs.** Ils pivotent sur `back_slot`, à la surface de la couche de torse la plus épaisse. Une cape se fait en 2 ou 3 segments et s'arrête au-dessus du genou ; les ailes se font en sous-os miroirs. Un sac reste dans la largeur du corps et sous le sommet de la tête.
-- **Jupes et robes** : un morceau de hanche plus des pans par jambe, sinon les cuisses les transpercent.
-- **Budget de triangles** (régions masquées déduites, tenue la plus lourde ≤ 1 000) :
+**Parts and layers**
+- A part = a `Model` where each voxel belongs to a **region**. The region decides the bone, and a mesh never spans two bones.
+- **Hide rather than stack.** The part lists in `hides` the body regions it replaces, and takes over their volume at +0 or +1 voxel.
+- **No z-fighting.** Two parts must never have coplanar faces with the same orientation. A volume can:
+  - contain another with a 1-voxel inset;
+  - pass right through it, like a handle in the fist;
+  - touch it through opposite faces.
 
-  | Pièce | Triangles |
+  To check, intersect the voxel sets of the parts of the same outfit: only the intended overlaps must remain (joint cores, handle).
+- Hair never penetrates the head volume: it wraps around it, at most 3 voxels out on the sides and back, and at most 2 on top. Below the neck pivot (y = 43), nothing is attached to `head`. Whatever hangs (ponytail, long hair, braids) goes in the `hair_tail` region, which the client animates with a spring.
+- **Headwear.** `hat` region on the `head_slot` bone (y = 55, the skull surface). A helmet sticks out at most 3 voxels around the head, a hat brim at most 4. The headwear declares `hair_state`, the hair state it imposes:
+  - `covered_half` (hat): `hair` voxels at y ≥ 54 (`HAT_LINE`) are removed;
+  - `covered_full` (closed helmet): the whole `hair` region is removed.
+
+  In both cases, `hair_tail` stays. Each hairstyle produces its variants `hair/<name>@<state>` (function `hair_variant`), listed in `states` of its part in the RON. `covered_full` is only created when the first helmet arrives.
+- **Capes, wings and bags.** They pivot on `back_slot`, at the surface of the thickest torso layer. A cape is made of 2 or 3 segments and stops above the knee; wings are made of mirrored sub-bones. A bag stays within the body's width and below the top of the head.
+- **Skirts and dresses**: a hip piece plus one flap per leg, otherwise the thighs poke through.
+- **Triangle budget** (hidden regions deducted, heaviest outfit ≤ 1,000):
+
+  | Part | Triangles |
   |---|---|
-  | Visage | ≈ 100 |
-  | Cheveux | ≈ 150 à 230 |
-  | Haut | ≈ 250 |
-  | Bas | ≈ 80 à 130 |
-  | Bottes | ≈ 80 |
-  | Couvre-chef | ≈ 120 |
-  | Objet tenu | ≈ 120 |
-  | Dos | ≈ 100 |
+  | Face | ≈ 100 |
+  | Hair | ≈ 150 to 230 |
+  | Top | ≈ 250 |
+  | Bottom | ≈ 80 to 130 |
+  | Boots | ≈ 80 |
+  | Headwear | ≈ 120 |
+  | Held item | ≈ 120 |
+  | Back | ≈ 100 |
 
-  Les objets tenus comptent dans le budget. Le maillage glouton fusionne les quads sans tenir compte de la couleur : les détails de couleur sont donc gratuits, et seules les marches de géométrie coûtent. Un voxel isolé coûte une dizaine de triangles ; préférer des touffes de 2 × 2 ou plus.
+  Held items count toward the budget. The greedy mesh merges quads regardless of color: color details are therefore free, and only geometry steps cost. An isolated voxel costs about ten triangles; prefer clusters of 2 × 2 or more.
 
-**Objets tenus**
-- Ce sont des objets, pas des options d'apparence. On les range dans `content/core/models/items/<nom>.{bbmodel,glb}`, en dehors des `parts`, et l'équipement les accroche.
-- On les modélise dans l'espace du personnage, en région `item_r`, autour du pivot `item_r` (10, 19.5, −1.5). Le client accroche le même mesh à `item_l` : on le garde symétrique autour de x = 10.
-- L'origine est au centre de la prise. L'axe long pointe vers −Z quand le bras pend, et la tête ou le tranchant vers −Y. Le manche fait 2 à 3 voxels ; il est logé 1 voxel en retrait dans le poing et le traverse en Z.
-- Même densité que le personnage, jamais de mise à l'échelle, et pas de volume vide autour de l'objet. Longueur maximale : 0,6 × la taille du personnage à une main, 1,0 × à deux mains, 1,3 × pour une arme d'hast.
-- **Couleurs** : celles de l'équipement sont fixes, car une autre apparence est un autre objet. Les nuances d'une couleur fixe se calculent avec `shade(couleur, DARK)` (mêmes rôles 0,72, 0,85 et 1,16), jamais au jugé.
+**Held items**
+- These are items, not appearance options. They go in `content/core/models/items/<name>.{bbmodel,glb}`, outside the `parts`, and equipment attaches them.
+- They are modeled in character space, in the `item_r` region, around the `item_r` pivot (10, 19.5, −1.5). The client attaches the same mesh to `item_l`: keep it symmetric around x = 10.
+- The origin is at the center of the grip. The long axis points toward −Z when the arm hangs, and the head or blade toward −Y. The handle is 2 to 3 voxels thick; it sits 1 voxel inset inside the fist and passes through it along Z.
+- Same density as the character, never scaled, and no empty volume around the item. Maximum length: 0.6 × the character's height for one-handed, 1.0 × for two-handed, 1.3 × for a polearm.
+- **Colors**: equipment colors are fixed, because a different look is a different item. The shades of a fixed color are computed with `shade(color, DARK)` (same roles 0.72, 0.85 and 1.16), never by eye.
 
-**Rig et animation**
-- Les pivots sont au centre des articulations. Coudes et genoux ne tournent qu'en X, et ont un noyau de recouvrement côté enfant : 1 voxel de retrait par face, caché dans le parent au repos (voir `calf()` et `lower_arm()`). La pose de repos est à zéro.
-- Les clips se jouent sur place : aucune translation X/Z sur `root`. Le rebond vertical va sur `root`, parce que les jambes en sont les enfants. Il suit deux fois la fréquence de la foulée, le torse et la tête contre-tournent, et la vitesse de lecture se cale sur la vitesse réelle.
-- **Signes des rotations** : un +X sur un membre qui pend le porte vers l'avant (−Z), et un −X sur `body` le penche vers l'avant.
-- Anticipation courte, suivi plus long. L'image de contact de `break` doit coïncider avec le tick de cassage du serveur.
-- Le saut se compose de trois clips : `jump_start` (une fois), `jump_loop` (en boucle) et `land` (une fois). `break` ne touche que `arm_r` et `forearm_r`, et se superpose à la locomotion par des masques disjoints : un os n'est animé que par un seul clip actif à la fois.
-- Le mouvement secondaire (`hair_tail`, capes, objets pendants) est un ressort du second ordre côté client, appliqué après l'`AnimationGraph`. Il n'apparaît jamais dans les clips ni dans `game_sim`.
+**Rig and animation**
+- Pivots are at the center of the joints. Elbows and knees rotate only in X, and have an overlap core on the child side: 1-voxel inset per face, hidden inside the parent at rest (see `calf()` and `lower_arm()`). The rest pose is at zero.
+- Clips play in place: no X/Z translation on `root`. The vertical bounce goes on `root`, because the legs are its children. It follows twice the stride frequency, the torso and head counter-rotate, and the playback speed matches the actual speed.
+- **Rotation signs**: a +X on a hanging limb brings it forward (−Z), and a −X on `body` leans it forward.
+- **Idle**: a pose with attitude (head tilted and turned, asymmetric arms, duck feet) that breathes, with keys at irregular times and a near-hold (`IDLE`, `pose()`). Never a symmetric sine wave.
+- **Walk**: the forward arm tucks in front of the body (z), the torso rolls over the supporting leg, the head counter-rolls.
+- **Hits and `break`**: very short wind-up, hold, sharp strike, slower recovery. The `break` contact frame (0.24 s) must match the server's break tick.
+- Clips with few keys (jump, `break`, hits) are interpolated with catmullrom (`SMOOTH_CLIPS`), like most Workshop keys. Already sampled clips (walk, run, idle) stay linear.
+- The jump is made of three clips: `jump_start` (once), `jump_loop` (looping) and `land` (once). `break` only touches `arm_r` and `forearm_r`, and layers on top of locomotion through disjoint masks: a bone is animated by only one active clip at a time.
+- Secondary motion (`hair_tail`, capes, hanging items) is a second-order spring on the client side, applied after the `AnimationGraph`. It never appears in the clips or in `game_sim`.
 
-**Export Blockbench vers glTF**
-- Le mode de boucle n'est pas exporté : chaque canal d'un clip en boucle doit avoir des clés identiques à t = 0 et t = durée.
-- Pas plus de 180° entre deux clés, pas de Molang, `snapping` égal au taux d'échantillonnage. Les clés non linéaires sont rééchantillonnées à 24 images par seconde.
-- Option `armature` décochée tant que la mesure n'a pas justifié le passage au skinning (voir le rapport sur l'optimisation).
+**Blockbench to glTF export**
+- The loop mode is not exported: each channel of a looping clip must have identical keys at t = 0 and t = duration.
+- No more than 180° between two keys, no Molang, `snapping` equal to the sample rate. Non-linear keys are resampled at 24 frames per second.
+- `armature` option unchecked until measurement has justified switching to skinning (see the optimization report).
 
-## Checklist de revue
+## Review checklist
 
-**Automatique** (générateur et vérification des `.glb`)
-- [ ] Les 11 os, `hair_tail` et les 4 ancres existent, avec les bons parents, et aucun groupe inconnu.
-- [ ] Les `hides` ne citent que des régions de `humanoid.ron`, et chaque mesh porte le nom d'une région placée sous son os.
-- [ ] Chaque texel est une couleur-clé ou une couleur fixe. Les couleurs-clés sont uniques et les palettes ≤ 219.
-- [ ] Les triangles restent dans le budget de la catégorie et la tenue la plus lourde ≤ 1 000.
-- [ ] Rien sous y = 43 sur `head`, et `back_slot` est hors du torse le plus épais.
-- [ ] Intersection des voxels des pièces d'une même tenue : rien d'autre que les recouvrements voulus (noyaux d'articulation, poignée).
-- [ ] Les clips en boucle ont des clés égales aux deux bouts, sans translation X/Z sur `root`, et les clips n'existent que dans `body.glb`.
+**Automatic** (generator and `.glb` check)
+- [ ] The 11 bones, `hair_tail` and the 4 anchors exist, with the right parents, and no unknown group.
+- [ ] `hides` only lists regions from `humanoid.ron`, and each mesh is named after a region placed under its bone.
+- [ ] Each texel is a key color or a fixed color. Key colors are unique and palettes ≤ 219.
+- [ ] Triangles stay within the category budget and the heaviest outfit ≤ 1,000.
+- [ ] Nothing below y = 43 on `head`, and `back_slot` is outside the thickest torso.
+- [ ] Intersection of the voxels of the parts of the same outfit: nothing other than the intended overlaps (joint cores, handle).
+- [ ] Looping clips have equal keys at both ends, no X/Z translation on `root`, and clips exist only in `body.glb`.
 
-**Visuelle** (captures Blockbench, puis en jeu)
-- [ ] En aplat noir, de face, de profil et de 3/4 : le personnage se reconnaît, avec du vide entre bras et torse et entre les jambes.
-- [ ] En niveaux de gris, la peau, les cheveux, le haut, le bas et les bottes se distinguent, même avec les palettes les plus proches.
-- [ ] À 5 m, l'expression du visage se lit. À 10 et 20 m, les mains, les pieds, la coiffure et l'objet tenu se lisent, sans scintillement.
-- [ ] Ni pois ni bruit aléatoire : les variations suivent la matière (mèches, plis, coutures).
-- [ ] En `walk`, `run`, `jump_*` et `break` : pas de coin vide au coude ou au genou, pas de pièce transpercée, pas de cheveux dans le corps, pas de pieds qui glissent.
-- [ ] Chaque couvre-chef a été essayé avec chaque coiffure, et chaque haut avec et sans cape.
-- [ ] La pièce est cohérente avec les autres : même densité, mêmes rôles de nuances, même niveau de détail.
+**Visual** (Blockbench captures, then in game)
+- [ ] In solid black, from the front, in profile and at 3/4: the character is recognizable, with empty space between arms and torso and between the legs.
+- [ ] In grayscale, skin, hair, top, bottom and boots are distinguishable, even with the closest palettes.
+- [ ] At 5 m, the facial expression reads. At 10 and 20 m, the hands, feet, hairstyle and held item read, without flickering.
+- [ ] No polka dots or random noise: variations follow the material (strands, folds, seams).
+- [ ] In `walk`, `run`, `jump_*` and `break`: no empty corner at the elbow or knee, no part poking through, no hair inside the body, no sliding feet.
+- [ ] Each headwear has been tried with each hairstyle, and each top with and without a cape.
+- [ ] The part is consistent with the others: same density, same shade roles, same level of detail.
 
-## Erreurs déjà commises sur ce projet
+## Mistakes already made on this project
 
-| Symptôme | Cause | Règle |
+| Symptom | Cause | Rule |
 |---|---|---|
-| « Un truc de gamin de 2 ans » | Chibi à 2,5 têtes, aplats unis, visage en 4 pixels | 4,5 à 5 têtes, visage détaillé |
-| « Trop simple, manque de détails » | 22 grosses boîtes alignées sur une grille de 1/16 | Voxels de 1/32, silhouette sculptée, maillage glouton |
-| Rejet de la version peinte | Dégradés et reflets peints, alors qu'un shader éclaire | Aucune lumière peinte, les nuances ont un rôle |
-| « Pas d'armures » | Épaulettes et brassards sur le personnage de base | Le personnage de base reste basique, l'équipement passe par des pièces |
-| Taches « pépites de chocolat » | Motif pseudo-aléatoire de voxels sombres | Variation structurée en mèches |
-| Bras et bottes collés | Pas de vide dans la silhouette | Au moins 1 voxel de vide |
-| Casque flottant, cape dans le dos | Ancres posées au mauvais endroit | `head_slot` sur le crâne, `back_slot` hors du torse |
-| Cheveux longs dans le dos quand la tête bascule | Longueurs attachées à `head` sous le cou | Région `hair_tail` |
-| Highlights blancs sur les cheveux clairs | Couleur de palette > 219 | Canaux ≤ 219 |
+| "Looks like a 2-year-old made it" | Chibi at 2.5 heads, flat colors, 4-pixel face | 4.5 to 5 heads, detailed face |
+| "Too simple, lacks detail" | 22 big boxes aligned on a 1/16 grid | 1/32 voxels, sculpted silhouette, greedy mesh |
+| Painted version rejected | Painted gradients and highlights, while a shader does the lighting | No painted directional light, shades have a role |
+| Flat textures (contrast 0.21) | Shades too close, no occlusion | Wide RGB ramps, per-face occlusion, contrast ≥ 0.5 |
+| Blotchy skin | 12 % random variation on the skin | 4 % at most on the skin, relief comes from folds |
+| `.glb` without texture (empty 16 × 16) | Export started before the image was decoded | Wait for the texture, then run `check_glb.py` |
+| "No armor" | Pauldrons and bracers on the base character | The base character stays basic, equipment goes through parts |
+| "Chocolate chip" spots | Pseudo-random pattern of dark voxels | Structured variation in strands |
+| Arms and boots stuck together | No empty space in the silhouette | At least 1 voxel of empty space |
+| Floating helmet, cape inside the back | Anchors placed in the wrong spot | `head_slot` on the skull, `back_slot` outside the torso |
+| Long hair inside the back when the head tilts | Long hair attached to `head` below the neck | `hair_tail` region |
+| White highlights on light hair | Palette color > 219 | Channels ≤ 219 |
