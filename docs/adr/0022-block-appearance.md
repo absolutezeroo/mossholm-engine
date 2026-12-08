@@ -54,6 +54,14 @@ Chosen option: **1**.
 - **`color` stays in block definitions as the map colour** (`worldmap` example, future minimap); terrain rendering no longer reads it.
 - Water, leaves and short grass have textures but no block yet: they need the cutout and translucent buckets (stage D) and cross models (stage F).
 
+**Amendment (2026-12-08, first slice of stage C: random rotation):** large flat surfaces showed the texture grid.
+
+- **Syntax:** `random_rotation: [up, down]` in an appearance file lists the faces whose texture turns by a random multiple of 90° (validated face names, an empty list is an error, default none). Rotations only, no mirroring: Minecraft's random `y` rotations, and a mirror would flip the light baked into textures.
+- **Choice:** the mesher turns the face's UVs (never the AO, which stays on its geometric corner) by `game_voxel::random_quarter_turns(BlockPos)`, a fixed integer hash of the world position (murmur3 finalizer): the same per block whatever the chunk, session or platform, pinned by a test. No world seed: the look is purely visual, and the client must not learn the seed (it would predict ores).
+- **Core pack:** dirt, sand and gravel turn on every face (no up direction); stone, cobblestone, ores and bedrock only on top and bottom (stones shaded from above, walls keep one light direction); grass top and bottom (sides wait for the overlay); oak log never.
+- **Greedy meshing (stage E):** a randomly rotated face may merge only with faces of the same quarter turns, and must rotate inside each block cell; random rotation therefore cuts merging on those faces, unless the rotation moves to the shader (world-position hash). Decided with stage E.
+- Still to do in stage C: weighted texture variants, animated textures.
+
 ### Consequences
 
 - Positive: textures and models are data; texture packs are possible; batching and greedy meshing are preserved.

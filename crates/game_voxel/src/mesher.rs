@@ -4,7 +4,7 @@
 //! It is the reference implementation: the future greedy mesher must produce the same
 //! visible surface. Output is plain vertex arrays; `game_client` turns them into a Bevy `Mesh`.
 
-use crate::appearance::{BlockAppearances, FaceTexture};
+use crate::appearance::{BlockAppearances, FaceTexture, random_quarter_turns};
 use crate::chunk::storage::BlockId;
 use crate::registry::{BlockFlags, BlockRegistry};
 use crate::spatial::coords::{BlockPos, ChunkPos, LocalPos};
@@ -16,6 +16,8 @@ const PADDED: i32 = 34;
 /// A chunk plus a one-block border from its 26 neighbours (faces, edges, corners),
 /// enough for face culling and AO at the chunk borders.
 pub struct PaddedChunk {
+    /// World position of the chunk's block (0, 0, 0), for position-hashed texture rotation.
+    origin: BlockPos,
     blocks: Vec<BlockId>,
 }
 
@@ -37,7 +39,7 @@ impl PaddedChunk {
                 }
             }
         }
-        Self { blocks }
+        Self { origin, blocks }
     }
 
     /// `p` is chunk-local, each coordinate in `-1..=32`.
@@ -54,7 +56,10 @@ pub struct ChunkMesh {
     pub normals: Vec<[f32; 3]>,
     /// Texture coordinates in blocks (`0..1` on a naive quad, `0..w` on a future greedy one,
     /// tiled by a `Repeat` sampler). `u` goes right and `v` down on the texture as seen from
-    /// outside the face; on side faces `v` points down the world, so textures stand upright.
+    /// outside the face; on side faces `v` points down the world, so textures stand upright,
+    /// unless the face is randomly rotated ([`BlockAppearance::random_rotation`]).
+    ///
+    /// [`BlockAppearance::random_rotation`]: crate::BlockAppearance::random_rotation
     pub uvs: Vec<[f32; 2]>,
     /// Per-vertex ambient occlusion: 0 = fully occluded .. 3 = open.
     pub ao: Vec<u8>,
@@ -148,6 +153,22 @@ fn tex_coord(offset: [i32; 3], axis: [i32; 3]) -> f32 {
     (dot(offset, axis) + start) as f32
 }
 
+/// Turns the texture `quarter_turns` × 90° on the face (`uv` in `0..1`): a rotation, never a
+/// mirror, so `tex_u × tex_v = -normal` still holds. Only the UVs move: AO stays on its
+/// geometric corner.
+// ponytail: unit quads only. A greedy quad (stage E) of w × h blocks must rotate inside each
+// block cell (`(t, w - s)` would turn the whole quad, not each tile), and may merge only
+// faces with the same quarter turns, which random rotation makes rare: add the turns to the
+// merge key, or move the rotation to the shader from the world position.
+fn rotate_uv([s, t]: [f32; 2], quarter_turns: u8) -> [f32; 2] {
+    match quarter_turns % 4 {
+        0 => [s, t],
+        1 => [t, 1.0 - s],
+        2 => [1.0 - s, 1.0 - t],
+        _ => [1.0 - t, s],
+    }
+}
+
 /// 0fps vertex AO from the three blocks touching the vertex in the layer in front of the face.
 fn vertex_ao(side1: bool, side2: bool, corner: bool) -> u8 {
     if side1 && side2 {
@@ -160,7 +181,9 @@ fn vertex_ao(side1: bool, side2: bool, corner: bool) -> u8 {
 /// Meshes every non-air block of `padded` as a cube. A face is hidden only by an
 /// [`BlockFlags::OPAQUE`] neighbour, and only opaque blocks darken the AO, so a non-opaque
 /// block (glass) shows the faces behind it. Ids missing from `registry` are opaque. Each face
-/// takes its texture from `appearances` (the missing texture for an id without one).
+/// takes its texture from `appearances` (the missing texture for an id without one); a face
+/// listed in its `random_rotation` turns by [`random_quarter_turns`] of the block's world
+/// position, so the result is the same whichever chunk border the block sits on.
 // ponytail: two touching non-opaque blocks keep their shared faces (glass walls show inner
 // faces); add a "same block culls itself" rule when glass or water arrive.
 pub fn mesh_naive(
@@ -177,6 +200,12 @@ pub fn mesh_naive(
             continue;
         }
         let appearance = appearances.get(block);
+        let origin = padded.origin;
+        let block_turns = random_quarter_turns(BlockPos::new(
+            origin.x + p[0],
+            origin.y + p[1],
+            origin.z + p[2],
+        ));
         for &FaceAxes {
             face,
             u,
@@ -203,12 +232,17 @@ pub fn mesh_naive(
             // Fewer than 2^32 vertices per chunk (at most 6 faces × 4 × 32768).
             let first = mesh.positions.len() as u32;
             let texture = appearance.face(face);
+            let turns = if appearance.random_rotation[face as usize] {
+                block_turns
+            } else {
+                0
+            };
             for (corner, ao) in corners.into_iter().zip(aos) {
                 let offset = [corner[0] - p[0], corner[1] - p[1], corner[2] - p[2]];
                 mesh.positions.push(corner.map(|c| c as f32));
                 mesh.normals.push(normal.map(|c| c as f32));
-                mesh.uvs
-                    .push([tex_coord(offset, tex_u), tex_coord(offset, tex_v)]);
+                let uv = [tex_coord(offset, tex_u), tex_coord(offset, tex_v)];
+                mesh.uvs.push(rotate_uv(uv, turns));
                 mesh.ao.push(ao);
                 mesh.blocks.push(block);
                 mesh.textures.push(texture);
@@ -255,19 +289,32 @@ mod tests {
 
     /// Meshes chunk (0,0,0) of a world made of the given blocks, air elsewhere.
     fn mesh_blocks(blocks: &[([i32; 3], BlockId)]) -> ChunkMesh {
+        mesh_chunk(ChunkPos::new(0, 0, 0), blocks, &appearances(&[]))
+    }
+
+    /// Meshes `chunk` of a world made of the given blocks (world positions), air elsewhere.
+    fn mesh_chunk(
+        chunk: ChunkPos,
+        blocks: &[([i32; 3], BlockId)],
+        appearances: &BlockAppearances,
+    ) -> ChunkMesh {
         let blocks: BTreeMap<[i32; 3], BlockId> = blocks.iter().copied().collect();
-        let padded = PaddedChunk::sample(ChunkPos::new(0, 0, 0), |p| {
+        let padded = PaddedChunk::sample(chunk, |p| {
             blocks
                 .get(&[p.x, p.y, p.z])
                 .copied()
                 .unwrap_or(BlockId::AIR)
         });
-        mesh_naive(&padded, &registry(), &appearances())
+        mesh_naive(&padded, &registry(), appearances)
     }
 
-    /// Stone: layer `10 + face index` on each face, only the top tinted. Glass: layer 1.
-    fn appearances() -> BlockAppearances {
+    /// Stone: layer `10 + face index` on each face, only the top tinted, `rotating` faces
+    /// randomly rotated. Glass: layer 1.
+    fn appearances(rotating: &[Face]) -> BlockAppearances {
         let mut stone = BlockAppearance::MISSING;
+        for &face in rotating {
+            stone.random_rotation[face as usize] = true;
+        }
         for (i, face) in stone.faces.iter_mut().enumerate() {
             face.layer = 10 + i as u16;
         }
@@ -323,7 +370,20 @@ mod tests {
     #[test]
     fn textures_are_upright_and_unmirrored_on_every_face() {
         let mesh = mesh_of(&[[5, 5, 5]]);
-        for quad in 0..quads(&mesh) {
+        assert_unmirrored(&mesh, true);
+        // Up: image right is east (+X), image top is north (-Z).
+        let top: Vec<_> = (0..mesh.positions.len())
+            .filter(|&i| mesh.normals[i] == [0.0, 1.0, 0.0])
+            .map(|i| (mesh.uvs[i], mesh.positions[i]))
+            .collect();
+        assert!(top.contains(&([0.0, 0.0], [5.0, 6.0, 5.0])), "{top:?}");
+        assert!(top.contains(&([1.0, 1.0], [6.0, 6.0, 6.0])), "{top:?}");
+    }
+
+    /// For every quad: UVs cover the unit square and the texture is not mirrored seen from
+    /// outside; with `upright`, side faces also have image down = world down.
+    fn assert_unmirrored(mesh: &ChunkMesh, upright: bool) {
+        for quad in 0..quads(mesh) {
             let range = quad * 4..quad * 4 + 4;
             let at_uv = |uv: [f32; 2]| {
                 let i = range.clone().find(|&i| mesh.uvs[i] == uv).unwrap();
@@ -347,17 +407,76 @@ mod tests {
             let normal = mesh.normals[quad * 4];
             let face = face_of(normal);
             assert_eq!(cross, normal.map(|c| -c), "{face:?} is mirrored");
-            if normal[1] == 0.0 {
+            if upright && normal[1] == 0.0 {
                 assert_eq!(down, [0.0, -1.0, 0.0], "{face:?} is not upright");
             }
         }
-        // Up: image right is east (+X), image top is north (-Z).
-        let top: Vec<_> = (0..mesh.positions.len())
-            .filter(|&i| mesh.normals[i] == [0.0, 1.0, 0.0])
-            .map(|i| (mesh.uvs[i], mesh.positions[i]))
+    }
+
+    #[test]
+    fn each_quarter_turn_moves_the_four_corners_one_step() {
+        // Corners in order around the square: a quarter turn shifts each one step back,
+        // never swapping two neighbours (a mirror would).
+        let corners = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+        for turns in 0..8u8 {
+            for (i, &corner) in corners.iter().enumerate() {
+                let expected = corners[(i + 4 - usize::from(turns % 4)) % 4];
+                assert_eq!(rotate_uv(corner, turns), expected, "{turns} × {corner:?}");
+            }
+        }
+        assert_eq!(rotate_uv([0.0, 0.0], 1), [0.0, 1.0]);
+        assert_eq!(rotate_uv([1.0, 0.0], 1), [0.0, 0.0]);
+    }
+
+    #[test]
+    fn random_rotation_turns_only_the_listed_faces_by_the_position_hash() {
+        // Blocks in a negative chunk, a few apart (no shared faces or AO).
+        let chunk = ChunkPos::new(-1, 0, 2);
+        let origin = chunk.block(LocalPos::default());
+        let world: Vec<[i32; 3]> = (0..8)
+            .map(|i| [origin.x + 3 * i, origin.y + 4, origin.z + (5 * i) % 31])
             .collect();
-        assert!(top.contains(&([0.0, 0.0], [5.0, 6.0, 5.0])), "{top:?}");
-        assert!(top.contains(&([1.0, 1.0], [6.0, 6.0, 6.0])), "{top:?}");
+        let blocks: Vec<_> = world.iter().map(|&p| (p, STONE)).collect();
+        let turns_of = |p: [i32; 3]| random_quarter_turns(BlockPos::new(p[0], p[1], p[2]));
+        assert!(
+            world.iter().any(|&p| turns_of(p) != 0),
+            "test needs rotated blocks"
+        );
+
+        let rotating = [Face::PosY, Face::PosX];
+        let plain = mesh_chunk(chunk, &blocks, &appearances(&[]));
+        let turned = mesh_chunk(chunk, &blocks, &appearances(&rotating));
+        // Only the UVs change: same geometry, AO, diagonals, layers and flags.
+        assert_eq!(
+            ChunkMesh {
+                uvs: plain.uvs.clone(),
+                ..turned.clone()
+            },
+            plain
+        );
+        for i in 0..plain.uvs.len() {
+            let face = face_of(plain.normals[i]);
+            // The block of the vertex: the one whose cube contains the quad's centre.
+            let quad = i / 4 * 4;
+            let centre = (quad..quad + 4).fold([0.0; 3], |c, j| {
+                let p = plain.positions[j];
+                [c[0] + p[0] / 4.0, c[1] + p[1] / 4.0, c[2] + p[2] / 4.0]
+            });
+            let n = face.offset();
+            let local = [0, 1, 2].map(|a| (centre[a] - n[a] as f32 * 0.5).floor() as i32);
+            let p = [
+                origin.x + local[0],
+                origin.y + local[1],
+                origin.z + local[2],
+            ];
+            let expected = if rotating.contains(&face) {
+                rotate_uv(plain.uvs[i], turns_of(p))
+            } else {
+                plain.uvs[i]
+            };
+            assert_eq!(turned.uvs[i], expected, "{face:?} of {p:?}");
+        }
+        assert_unmirrored(&turned, false);
     }
 
     /// Meshes chunk (0,0,0) of a world made of stone at the given positions.

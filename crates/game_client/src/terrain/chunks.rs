@@ -193,6 +193,7 @@ mod tests {
                 flags: FaceFlags::TINTED,
             }; 6],
             tint: [255, 0, 0],
+            random_rotation: [false; 6],
         };
         let appearances = BlockAppearances::new(vec![BlockAppearance::MISSING, grass]);
         let mesh = ChunkMesh {
