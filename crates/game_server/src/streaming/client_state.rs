@@ -10,11 +10,9 @@ use super::interest::Interest;
 pub const DEFAULT_WINDOW: usize = 32;
 
 /// Code ceiling of the window (server setting `streaming_window`): at most 64 KiB per chunk
-/// message, so at most 16 MiB in flight per honest client. A client acking what it never
-/// received opens the window early: the server's memory is then bounded by the interest
-/// cylinder, not by the window.
-// ponytail: the window trusts the client's acks; bound the bytes lightyear still holds
-// unacknowledged on `WorldChannel` before exposure (X1).
+/// message, so at most 16 MiB in flight per honest client. The window is a flow-control hint
+/// (a client can ack what it never received); the per-link byte budget of `ChunkStream` is
+/// the bound that does not depend on the client.
 pub const MAX_WINDOW: usize = 256;
 
 /// Where a chunk stands for one client.

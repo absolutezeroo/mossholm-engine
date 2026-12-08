@@ -20,8 +20,8 @@ use game_net::{
     PROTOCOL_ID, WriteMoveInput,
 };
 use game_protocol::{ChunkPayload, ClientIntent, MoveInput, WorldToClient};
-use game_server::streaming::{ChunkStream, Interest, StreamingLimits};
-use game_server::{ServerPlugin, ServerWorld, SpawnPoint};
+use game_server::streaming::{ChunkStream, Interest, StreamingLimits, message_cost};
+use game_server::{ChunkMessages, ServerPlugin, ServerWorld, SpawnPoint};
 use game_sim::{
     Blocks, LocalTickPlugin, PlayerInput, PrevSimPos, SimPlugin, SimPos, TICK_DURATION, VoxelWorld,
 };
@@ -309,6 +309,8 @@ struct Received {
     messages: Vec<WorldToClient>,
     /// Acknowledge the chunks of each frame, as the real client does.
     auto_ack: bool,
+    /// A modified client: every frame, acknowledge this many chunks, received or not.
+    flood_ack: Option<u16>,
 }
 
 impl Received {
@@ -361,6 +363,9 @@ fn drain_world_messages(
         received.messages.extend(receiver.receive());
         let count = u16::try_from(received.chunk_data() - before).unwrap();
         if received.auto_ack && count > 0 {
+            sender.send::<IntentChannel>(ClientIntent::ChunkAck { count });
+        }
+        if let Some(count) = received.flood_ack {
             sender.send::<IntentChannel>(ClientIntent::ChunkAck { count });
         }
     }
@@ -495,8 +500,10 @@ fn disconnect_despawns_the_player() {
 #[test]
 fn window_is_never_exceeded_and_excess_acks_are_ignored() {
     let limits = StreamingLimits {
-        interest: Interest::DEFAULT,
         window: 4,
+        // Counted, not throttled: this test is about the window.
+        ack_abuse_threshold: 65_536,
+        ..StreamingLimits::default()
     };
     let mut net = Net::with(limits, false);
     net.steps(20);
@@ -541,6 +548,7 @@ fn crossing_chunks_streams_and_unloads_with_hysteresis() {
         StreamingLimits {
             interest,
             window: 8,
+            ..StreamingLimits::default()
         },
         true,
     );
@@ -582,4 +590,72 @@ fn crossing_chunks_streams_and_unloads_with_hysteresis() {
     assert_eq!(net.received().1, sent + unloaded);
     let stream = net.stream();
     assert_eq!((stream.excess_acks, stream.dropped_acks), (0, 0));
+}
+
+/// A modified client acknowledges a full window every frame without reading anything: the
+/// window no longer limits it, the server-side byte budget does (each tick sends at most the
+/// budget plus one chunk of overdraft, and some ticks stop on the budget with room left in the
+/// window), and its excess acks throttle the link to an eighth of the budget.
+#[test]
+fn a_client_acking_everything_instantly_gets_the_byte_budget_then_is_throttled() {
+    let (window, rate) = (8_u16, 4096_u64);
+    let mut net = Net::with(
+        StreamingLimits {
+            interest: Interest::DEFAULT,
+            window: usize::from(window),
+            bytes_per_tick: 4096,
+            burst_bytes: 4096,
+            ack_abuse_threshold: 40,
+        },
+        // No ack while connecting: at most a window is sent before the flood starts.
+        false,
+    );
+    let costs: Vec<u64> = net
+        .server
+        .world()
+        .resource::<ChunkMessages>()
+        .0
+        .values()
+        .map(|m| message_cost(m) as u64)
+        .collect();
+    let largest = *costs.iter().max().unwrap();
+    assert!(
+        costs.iter().sum::<u64>() > 10 * rate,
+        "the world outlasts the budget"
+    );
+    net.client.world_mut().resource_mut::<Received>().flood_ack = Some(window);
+    let mut before = net.stream();
+    assert!(!before.throttled());
+    let (mut budget_bound, mut throttled_bytes) = (0, 0);
+    for _ in 0..120 {
+        net.step();
+        let after = net.stream();
+        let sent = after.sent_bytes - before.sent_bytes;
+        let budget = if before.throttled() { rate / 8 } else { rate };
+        // At most the budget of one tick, plus one chunk of overdraft (never split).
+        assert!(sent <= budget + largest, "{sent} > {budget} + {largest}");
+        let chunks = after.chunks();
+        assert!(chunks.in_flight_len() <= usize::from(window));
+        // Stopped by the budget: chunks left to send and room in the window.
+        if !after.throttled()
+            && chunks.queued_len() > 0
+            && chunks.in_flight_len() < usize::from(window)
+        {
+            budget_bound += 1;
+        }
+        if before.throttled() {
+            throttled_bytes += sent;
+        }
+        before = after;
+    }
+    assert!(
+        budget_bound > 0,
+        "the budget, not the window, bounded a tick"
+    );
+    assert!(before.throttled(), "excess acks past the threshold");
+    assert!(before.excess_acks + before.dropped_acks >= 40);
+    assert!(
+        throttled_bytes > 0,
+        "a throttled link is slowed, not stopped"
+    );
 }

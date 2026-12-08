@@ -21,4 +21,7 @@ mod stream;
 pub use client_state::{ChunkState, ClientChunks, DEFAULT_WINDOW, MAX_WINDOW};
 pub use interest::{HYSTERESIS, Interest, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS, distance_squared};
 pub(crate) use stream::plugin;
-pub use stream::{ChunkStream, StreamingLimits};
+pub use stream::{
+    ChunkStream, DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK,
+    MAX_BURST_BYTES, MAX_BYTES_PER_TICK, StreamingLimits, THROTTLE_DIVISOR, message_cost,
+};

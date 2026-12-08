@@ -20,7 +20,9 @@ use super::key::{NetcodeKey, ReadFile, load_key};
 use super::{Exposure, check_exposure, env};
 use crate::edit::{EDIT_BURST, EDIT_REFILL_TICKS, EditLimits, MAX_EDIT_REQUESTS_PER_FRAME};
 use crate::streaming::{
-    DEFAULT_WINDOW, Interest, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS, MAX_WINDOW, StreamingLimits,
+    DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK, DEFAULT_WINDOW,
+    Interest, MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS,
+    MAX_WINDOW, StreamingLimits,
 };
 
 /// Version of the `server.ron` format. A file with another version is refused (migrations
@@ -46,6 +48,8 @@ const EDIT_BURST_RANGE: std::ops::RangeInclusive<u32> = 1..=1_000;
 const EDIT_REFILL_TICKS_RANGE: std::ops::RangeInclusive<u32> = 1..=3_000;
 /// About 512 KiB to 2 GiB of cached chunk columns (32 KiB each).
 const COLUMN_CACHE_RANGE: std::ops::RangeInclusive<usize> = 16..=65_536;
+/// An honest client has no excess ack: any threshold works, a huge one disables throttling.
+const ACK_ABUSE_THRESHOLD_RANGE: std::ops::RangeInclusive<u32> = 1..=65_536;
 
 /// One `server.ron` file: every field optional (missing = lower source or default), unknown
 /// keys refused with their position. No key for the netcode key: a secret never goes in it.
@@ -62,6 +66,9 @@ pub struct ServerConfigLayer {
     pub streaming_radius: Option<i32>,
     pub streaming_half_height: Option<i32>,
     pub streaming_window: Option<usize>,
+    pub streaming_bytes_per_tick: Option<usize>,
+    pub streaming_burst_bytes: Option<usize>,
+    pub streaming_ack_abuse_threshold: Option<u32>,
     pub max_input_messages_per_frame: Option<usize>,
     pub edit_burst: Option<u32>,
     pub edit_refill_ticks: Option<u32>,
@@ -90,6 +97,9 @@ pub struct ServerConfig {
     pub streaming_radius: Sourced<i32>,
     pub streaming_half_height: Sourced<i32>,
     pub streaming_window: Sourced<usize>,
+    pub streaming_bytes_per_tick: Sourced<usize>,
+    pub streaming_burst_bytes: Sourced<usize>,
+    pub streaming_ack_abuse_threshold: Sourced<u32>,
     pub max_input_messages_per_frame: Sourced<usize>,
     pub edit_burst: Sourced<u32>,
     pub edit_refill_ticks: Sourced<u32>,
@@ -216,6 +226,21 @@ impl ServerConfig {
                 layer.streaming_half_height,
             ),
             streaming_window: from_file(&file, DEFAULT_WINDOW, layer.streaming_window),
+            streaming_bytes_per_tick: from_file(
+                &file,
+                DEFAULT_BYTES_PER_TICK,
+                layer.streaming_bytes_per_tick,
+            ),
+            streaming_burst_bytes: from_file(
+                &file,
+                DEFAULT_BURST_BYTES,
+                layer.streaming_burst_bytes,
+            ),
+            streaming_ack_abuse_threshold: from_file(
+                &file,
+                DEFAULT_ACK_ABUSE_THRESHOLD,
+                layer.streaming_ack_abuse_threshold,
+            ),
             max_input_messages_per_frame: from_file(
                 &file,
                 MAX_INPUT_MESSAGES_PER_FRAME,
@@ -276,6 +301,37 @@ impl ServerConfig {
             &self.streaming_window,
             1,
             MAX_WINDOW,
+            errors,
+        );
+        floor_and_ceiling(
+            "streaming_bytes_per_tick",
+            &self.streaming_bytes_per_tick,
+            1,
+            MAX_BYTES_PER_TICK,
+            errors,
+        );
+        floor_and_ceiling(
+            "streaming_burst_bytes",
+            &self.streaming_burst_bytes,
+            1,
+            MAX_BURST_BYTES,
+            errors,
+        );
+        // The burst caps the budget: below the per-tick refill, it would silently lower it.
+        if self.streaming_burst_bytes.value < self.streaming_bytes_per_tick.value {
+            errors.push(ConfigError {
+                field: "streaming_burst_bytes".to_owned(),
+                origin: self.streaming_burst_bytes.origin.clone(),
+                message: format!(
+                    "{} is below streaming_bytes_per_tick ({}): it must be at least that",
+                    self.streaming_burst_bytes.value, self.streaming_bytes_per_tick.value
+                ),
+            });
+        }
+        check_range(
+            "streaming_ack_abuse_threshold",
+            &self.streaming_ack_abuse_threshold,
+            ACK_ABUSE_THRESHOLD_RANGE,
             errors,
         );
         floor_and_ceiling(
@@ -349,6 +405,9 @@ impl ServerConfig {
         StreamingLimits {
             interest: self.interest(),
             window: self.streaming_window.value,
+            bytes_per_tick: self.streaming_bytes_per_tick.value,
+            burst_bytes: self.streaming_burst_bytes.value,
+            ack_abuse_threshold: self.streaming_ack_abuse_threshold.value,
         }
     }
 
@@ -440,6 +499,33 @@ impl ServerConfig {
             &DEFAULT_WINDOW,
         )
         .field(
+            "streaming_bytes_per_tick",
+            &format!(
+                "Bytes of chunk data a client may be sent per server tick, whatever it\n\
+                 acknowledges: the real bound on what the server queues for it.\n\
+                 Range: 1 to {MAX_BYTES_PER_TICK} (code ceiling)."
+            ),
+            &DEFAULT_BYTES_PER_TICK,
+        )
+        .field(
+            "streaming_burst_bytes",
+            &format!(
+                "Unused per-tick budget a client may save up, in bytes.\n\
+                 Range: streaming_bytes_per_tick to {MAX_BURST_BYTES} (code ceiling)."
+            ),
+            &DEFAULT_BURST_BYTES,
+        )
+        .field(
+            "streaming_ack_abuse_threshold",
+            &format!(
+                "Excess plus dropped chunk acks after which a client's stream is throttled.\n\
+                 Range: {} to {}.",
+                ACK_ABUSE_THRESHOLD_RANGE.start(),
+                ACK_ABUSE_THRESHOLD_RANGE.end()
+            ),
+            &DEFAULT_ACK_ABUSE_THRESHOLD,
+        )
+        .field(
             "max_input_messages_per_frame",
             &format!(
                 "Movement input messages read per client and server frame (excess dropped).\n\
@@ -519,7 +605,7 @@ fn floor_and_ceiling<T: PartialOrd + Display + Copy>(
 /// reveals the whole world: `debug` level only) and the key shows only its origin.
 impl Display for ServerConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let lines: [(&str, &dyn Display); 15] = [
+        let lines: [(&str, &dyn Display); 18] = [
             ("bind_addr", &self.bind_addr),
             ("allow_lan", &self.allow_lan),
             ("max_players", &self.max_players),
@@ -527,6 +613,12 @@ impl Display for ServerConfig {
             ("streaming_radius", &self.streaming_radius),
             ("streaming_half_height", &self.streaming_half_height),
             ("streaming_window", &self.streaming_window),
+            ("streaming_bytes_per_tick", &self.streaming_bytes_per_tick),
+            ("streaming_burst_bytes", &self.streaming_burst_bytes),
+            (
+                "streaming_ack_abuse_threshold",
+                &self.streaming_ack_abuse_threshold,
+            ),
             (
                 "max_input_messages_per_frame",
                 &self.max_input_messages_per_frame,

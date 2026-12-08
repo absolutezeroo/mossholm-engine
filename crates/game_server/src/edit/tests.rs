@@ -433,6 +433,7 @@ fn stream_holding(centre: ChunkPos) -> ChunkStream {
     let mut stream = ChunkStream::new(&StreamingLimits {
         interest: Interest::new(2, 1).unwrap(),
         window: 1,
+        ..StreamingLimits::default()
     });
     stream.chunks_mut().set_centre(centre);
     let sent = stream.chunks_mut().take_next(1, |_| Some(ChunkRevision(0)));

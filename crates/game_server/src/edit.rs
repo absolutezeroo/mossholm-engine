@@ -296,7 +296,17 @@ pub(crate) fn handle_intents(
                 ClientIntent::ChunkAck { count } => {
                     // A link without a stream (not connected yet) has nothing in flight.
                     if let Ok((_, Some(mut stream))) = senders.get_mut(link) {
-                        stream.ack(count, acks);
+                        if stream.ack(count, acks) {
+                            // Once per link: a `warn` per packet would be a DoS vector.
+                            // ponytail: throttle, not disconnect: lightyear 0.31.0 does not
+                            // reliably disconnect a single client (#1812, barrier X1).
+                            warn!(
+                                ?link,
+                                excess_acks = stream.excess_acks,
+                                dropped_acks = stream.dropped_acks,
+                                "abusive chunk acks: chunk stream throttled"
+                            );
+                        }
                         acks += 1;
                     }
                 }

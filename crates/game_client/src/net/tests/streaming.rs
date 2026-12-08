@@ -84,6 +84,7 @@ fn moving_the_player_streams_new_chunks_and_unloads_far_ones() {
         StreamingLimits {
             interest: interest(),
             window: WINDOW,
+            ..StreamingLimits::default()
         },
     );
     let origin = ChunkPos::new(0, 0, 0);

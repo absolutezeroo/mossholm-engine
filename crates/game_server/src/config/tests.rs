@@ -11,7 +11,10 @@ use game_worldgen::DEFAULT_COLUMN_CACHE;
 
 use super::*;
 use crate::edit::{EDIT_BURST, EDIT_REFILL_TICKS, MAX_EDIT_REQUESTS_PER_FRAME};
-use crate::streaming::{DEFAULT_WINDOW, Interest, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS};
+use crate::streaming::{
+    DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK, DEFAULT_WINDOW,
+    Interest, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS,
+};
 
 const PATH: &str = "server.ron";
 
@@ -244,16 +247,46 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
         assert!(errors.to_string().contains("out of range"), "{errors}");
     }
     // The cylinder of a lowered setting.
-    let config = config(
+    let lowered = config(
         Some("(streaming_radius: 4, streaming_half_height: 2, streaming_window: 9)"),
         &[],
     );
-    assert_eq!(config.interest(), Interest::new(4, 2).unwrap());
-    let limits = config.streaming_limits();
+    assert_eq!(lowered.interest(), Interest::new(4, 2).unwrap());
+    let limits = lowered.streaming_limits();
     assert_eq!(
         (limits.interest, limits.window),
         (Interest::new(4, 2).unwrap(), 9)
     );
+    // The byte budget and the abuse threshold, with their bounds.
+    let budget = config(
+        Some(
+            "(streaming_bytes_per_tick: 1000, streaming_burst_bytes: 5000, \
+             streaming_ack_abuse_threshold: 3)",
+        ),
+        &[],
+    );
+    let limits = budget.streaming_limits();
+    assert_eq!(
+        (
+            limits.bytes_per_tick,
+            limits.burst_bytes,
+            limits.ack_abuse_threshold
+        ),
+        (1000, 5000, 3)
+    );
+    for (file, expected) in [
+        ("(streaming_bytes_per_tick: 0)", "out of range"),
+        ("(streaming_bytes_per_tick: 2097153)", "never raise it"),
+        ("(streaming_burst_bytes: 16777217)", "never raise it"),
+        ("(streaming_ack_abuse_threshold: 0)", "out of range"),
+        (
+            "(streaming_bytes_per_tick: 5000, streaming_burst_bytes: 4999)",
+            "must be at least",
+        ),
+    ] {
+        let errors = load(Some(file), &[]).unwrap_err();
+        assert!(errors.to_string().contains(expected), "{file}: {errors}");
+    }
     // Below the lower bound that keeps `Interest::drawn` non-empty.
     assert!(load(Some("(streaming_radius: 1)"), &[]).is_err());
 }
@@ -348,6 +381,9 @@ fn template_parses_back_to_the_defaults() {
             streaming_radius: Some(Interest::DEFAULT.radius()),
             streaming_half_height: Some(Interest::DEFAULT.half_height()),
             streaming_window: Some(DEFAULT_WINDOW),
+            streaming_bytes_per_tick: Some(DEFAULT_BYTES_PER_TICK),
+            streaming_burst_bytes: Some(DEFAULT_BURST_BYTES),
+            streaming_ack_abuse_threshold: Some(DEFAULT_ACK_ABUSE_THRESHOLD),
             max_input_messages_per_frame: Some(MAX_INPUT_MESSAGES_PER_FRAME),
             edit_burst: Some(EDIT_BURST),
             edit_refill_ticks: Some(EDIT_REFILL_TICKS),
