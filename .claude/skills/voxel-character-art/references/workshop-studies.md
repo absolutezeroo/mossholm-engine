@@ -201,3 +201,28 @@ Batch 2 confirms the batch 1 ranges across all well-rated models:
 3. **End of a motion** (landing, death, stopping): overshoot slightly, then settle, then hold.
 4. **State changes** (sit, stand up, draw weapon) are short one-shot clips around a loop, never a jump between two loops.
 5. **Feet peel** when they lift, so a planted foot never slides flat.
+
+### Visual pass on batch 1, second part (Blockbench)
+
+- **Brambleback** (`monkus/brambleback`, CC BY-SA, rated 5.0), a bark creature:
+  - the silhouette is hunched with one dominant shape: huge forearms ending in red claw fingers;
+  - three stacked materials: bark with vertical grain and dark crevices, green moss laid in patches on the back,
+    and red magma cracks running through the bark;
+  - branches and bark shards are cubes set at angles (95% rotated): that breaks the grid and reads organic;
+  - the red glow (the accent) sits on the back core, the face and the limb extremities.
+- **Diablo-like Fallen** (`eanncrod/diablolike-fallen`, CC BY), a demon in Minecraft proportions:
+  - its red skin carries random light and dark speckles across the whole body: a counter-example, it reads noisy
+    rather than detailed;
+  - the face is simple but readable: yellow eyes with a black pupil, a mouth with teeth;
+  - a brown and white loincloth and bone necklace contrast with the skin; the held mace sits diagonally and has
+    purple spikes, the complementary accent to the red body.
+
+**Takeaways (visual pass, batch 1 part 2)**:
+1. **Creature design**: one dominant shape (arms, jaw, horns) carries the silhouette; the rest stays smaller.
+2. **Material stacking** (bark + moss + glow; skin + cloth + bone) gives detail by contrast between materials,
+   not by noise inside one material.
+3. **Organic irregularity** comes from a few elements set at angles on top of a grid-aligned body, never from
+   rotating the body itself.
+4. **Random speckle over a whole surface reads as noise**: keep micro-detail structured (grain, strands,
+   seams) and leave calm areas.
+5. **A held object can carry the complementary accent** of the character's main colour.
