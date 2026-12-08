@@ -46,11 +46,43 @@ pub fn load_core_pack(content_dir: &Path) -> anyhow::Result<(BlockRegistry, Worl
         let path = dir.join(file);
         std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))
     };
-    let registry = game_content::load_core_pack(&read("pack.ron")?, &read("blocks.ron")?)
-        .context("loading the core content pack")?;
+    let registry = game_content::load_core_pack(
+        &dir.display().to_string(),
+        &read("pack.ron")?,
+        &read_block_files(&dir.join("blocks"))?,
+    )
+    .context("loading the core content pack")?;
     let worldgen = game_content::load_worldgen(&read("worldgen.ron")?, &registry)
         .context("loading the core world generator settings")?;
     Ok((registry, worldgen))
+}
+
+/// The `(file name, contents)` pairs of a pack's `blocks/` folder, for
+/// [`game_content::load_core_pack`], which validates the names: every entry except dotfiles
+/// (editor swap files), a subfolder as `name/` so that it is reported, **sorted by name**
+/// (`read_dir` order is unspecified).
+// ponytail: `game_client::content` has a twin of these lines (the client may not depend on
+// the server and `game_content` does no I/O); it goes away when the client receives the
+// registry from the server (ADR 0012).
+fn read_block_files(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(dir).with_context(|| format!("listing {}", dir.display()))? {
+        let entry = entry.with_context(|| format!("listing {}", dir.display()))?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        if path.is_dir() {
+            files.push((format!("{name}/"), String::new()));
+        } else {
+            let contents = std::fs::read_to_string(&path)
+                .with_context(|| format!("reading {}", path.display()))?;
+            files.push((name, contents));
+        }
+    }
+    files.sort();
+    Ok(files)
 }
 
 /// Generates the world of the configured seed and radius (see [`ServerWorld::generate`]) and
@@ -87,4 +119,43 @@ pub fn start_netcode(app: &mut App, config: NetcodeConfig, transport: impl Bundl
     world.trigger(Start { entity: server });
     world.flush();
     server
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use game_content::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
+
+    #[test]
+    fn the_repository_core_pack_loads_from_disk() {
+        let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+        let (registry, _) = load_core_pack(content).unwrap();
+        let embedded =
+            game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap();
+        assert_eq!(registry, embedded);
+    }
+
+    #[test]
+    fn block_listing_is_sorted_skips_dotfiles_and_reports_subfolders() {
+        let dir = std::env::temp_dir().join(format!("game_server_blocks_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("wood")).unwrap();
+        for (name, contents) in [
+            ("stone.ron", "s"),
+            (".stone.ron.swp", "x"),
+            ("air.ron", "a"),
+        ] {
+            std::fs::write(dir.join(name), contents).unwrap();
+        }
+        let files = read_block_files(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            files.unwrap(),
+            [
+                ("air.ron".to_owned(), "a".to_owned()),
+                ("stone.ron".to_owned(), "s".to_owned()),
+                ("wood/".to_owned(), String::new()),
+            ]
+        );
+    }
 }

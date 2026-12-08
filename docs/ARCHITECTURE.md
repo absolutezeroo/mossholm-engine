@@ -65,11 +65,11 @@ Wire format, without Bevy or I/O.
 
 ### `crates/game_content` (ADR 0010)
 Pure content logic, without Bevy or I/O; depends on `game_voxel` only.
-- RON parsing of `pack.ron` manifests and of definitions, validation that collects all errors (ADR 0009, 0011).
+- RON parsing of `pack.ron` manifests and of definitions, one file per definition (`blocks/<name>.ron`, id `<pack>:<name>` from the path, ADR 0011 amendment), validation that collects all errors and names each bad file (ADR 0009, 0011).
 - Pack load order, id assignment `assign_ids` *(planned)*, construction of `BlockDef`s (unknown placeholders included), `content_hash` *(planned, ADR 0012)*.
 - `worldgen.ron` → `WorldgenSettings` (`load_worldgen`): plain data (sea level, terrain and shore blocks, surface depth, bedrock floor, noises, splines, density, biomes), validated against the registry; `game_worldgen` turns it into a generator.
 - `characters/<name>.ron` → `CharacterDef` (`load_character`): skeleton, bones, regions, tint slots, key colours, palettes, parts with `hides`, defaults; model paths confined to the pack.
-- The binaries read the files and pass it `&str`s.
+- The binaries read the files and pass it `&str`s: for a folder of definitions, `(file name, contents)` pairs, dotfiles left out, sorted (`read_block_files` in `game_server::startup` and its twin in `game_client::content`). Feature `test-support`: the shipped `core` pack embedded with `include_str!`, for other crates' tests and benches.
 - `config` module (ADR 0020): shared helpers of the layered configuration. `parse_layer` (RON file → all-`Option` layer, unknown keys refused with line and column), `env_override` (one allowlisted `VOXEL_*` variable, error naming it), `Sourced<T>` / `ConfigOrigin` and `Sourced::resolve` (default < file < env < CLI), `ConfigErrors` (every error at once), `check_range` / `check_ceiling`, `Template` (commented default file from field docs and defaults). The typed configurations live in the crates that own them (`game_server`, `game_client`).
 - Biome tinting (ADR 0019): block fields `tint` / `tint_faces`, per-biome color table `tints.ron` *(planned)*, sent to the client in the registry snapshot.
 

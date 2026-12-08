@@ -1,6 +1,6 @@
 [package]
 name = "game_content"
-description = "Content packs: pack.ron manifests, RON block definitions, validation, BlockRegistry building. No Bevy, no file I/O."
+description = "Content packs: pack.ron manifests, RON block definitions (one file per block), validation, BlockRegistry building. No Bevy, no file I/O."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,6 +9,11 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[features]
+# `test_support`: the shipped `core` pack embedded with `include_str!`, for other crates'
+# tests and benches (dev-dependencies only).
+test-support = []
 
 [dependencies]
 game_voxel.workspace = true

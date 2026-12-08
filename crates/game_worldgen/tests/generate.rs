@@ -374,8 +374,9 @@ fn bedrock_floor_is_one_to_three_blocks_thick() {
 #[test]
 fn core_pack_provides_every_block_and_valid_settings() {
     let registry = game_content::load_core_pack(
-        include_str!("../../../content/core/pack.ron"),
-        include_str!("../../../content/core/blocks.ron"),
+        game_content::test_support::CORE_DIR,
+        game_content::test_support::CORE_MANIFEST,
+        game_content::test_support::CORE_BLOCK_FILES,
     )
     .unwrap();
     let settings = game_content::load_worldgen(

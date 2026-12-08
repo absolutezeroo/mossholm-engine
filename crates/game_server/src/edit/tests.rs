@@ -12,8 +12,9 @@ const NOW: Tick = Tick(1_000);
 
 fn registry() -> BlockRegistry {
     game_content::load_core_pack(
-        include_str!("../../../../content/core/pack.ron"),
-        include_str!("../../../../content/core/blocks.ron"),
+        game_content::test_support::CORE_DIR,
+        game_content::test_support::CORE_MANIFEST,
+        game_content::test_support::CORE_BLOCK_FILES,
     )
     .unwrap()
 }

@@ -1,5 +1,5 @@
-//! Content packs: the base game and mods are directories of RON files (`pack.ron`,
-//! `blocks.ron`), loaded by the same code into a [`game_voxel::BlockRegistry`], plus the
+//! Content packs: the base game and mods are directories of RON files (`pack.ron`, one
+//! `blocks/<name>.ron` per block), loaded by the same code into a [`game_voxel::BlockRegistry`], plus the
 //! world generator's settings (`worldgen.ron`, [`WorldgenSettings`]) and modular characters
 //! (`characters/<name>.ron`, [`CharacterDef`]).
 //! Plan and format rationale: report "Contenu modulaire et mods voxel"; rules: `AGENTS.md`.
@@ -16,9 +16,11 @@ mod blocks;
 mod character;
 pub mod config;
 mod pack;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 mod worldgen;
 
-pub use blocks::{BlockEntry, build_core_registry, load_core_pack, parse_blocks, validate};
+pub use blocks::{BlockEntry, build_core_registry, load_core_pack, validate};
 pub use character::{
     CharacterDef, CharacterDefaults, KeyColor, MAX_PALETTE_COLORS, PartDef, load_character,
     parse_character, validate_character,
@@ -87,15 +89,20 @@ pub enum ContentError {
     InvalidColor { at: String, value: String },
     #[error("{at}: invalid model path `{path}`")]
     InvalidPath { at: String, path: String },
+    /// `file` is the path shown to the user, such as `content/core/blocks/Stone.ron`.
+    #[error("{file}: invalid file name, expected `[a-z0-9_]+.ron` directly in the folder")]
+    InvalidFileName { file: String },
+    /// A syntax or type error in one file of a folder (`content/core/blocks/stone.ron:3:5`).
+    #[error("{file}:{error}")]
+    Parse { file: String, error: ParseError },
 }
 
 /// Why a pack could not become a registry. The `Display` names the file.
 #[derive(PartialEq, Eq, Debug, thiserror::Error)]
 pub enum LoadError {
-    #[error("pack.ron:{0}")]
-    Manifest(ParseError),
-    #[error("blocks.ron:{0}")]
-    Blocks(ParseError),
+    /// `file` is the path shown to the user, such as `content/core/pack.ron`.
+    #[error("{file}:{error}")]
+    Manifest { file: String, error: ParseError },
     #[error("worldgen.ron:{0}")]
     Worldgen(ParseError),
     #[error("character file:{0}")]

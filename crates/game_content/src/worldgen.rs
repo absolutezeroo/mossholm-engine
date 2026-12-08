@@ -368,11 +368,8 @@ mod tests {
     const CORE_WORLDGEN: &str = include_str!("../../../content/core/worldgen.ron");
 
     fn registry() -> BlockRegistry {
-        load_core_pack(
-            include_str!("../../../content/core/pack.ron"),
-            include_str!("../../../content/core/blocks.ron"),
-        )
-        .unwrap()
+        use crate::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
+        load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap()
     }
 
     fn core() -> WorldgenSettings {
