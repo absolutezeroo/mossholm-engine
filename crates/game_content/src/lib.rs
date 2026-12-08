@@ -7,8 +7,12 @@
 //! read the disk. Loading runs in two passes: serde checks syntax and types (errors carry a
 //! line and column), then [`validate`] checks the cross-cutting rules and reports every
 //! violation at once.
+//!
+//! [`config`] holds the shared helpers of the layered configuration (ADR 0020): the same RON
+//! parsing and error collection, applied to `server.ron`, `world.ron` and `settings.ron`.
 
 mod blocks;
+pub mod config;
 mod pack;
 mod worldgen;
 
@@ -80,14 +84,22 @@ pub enum LoadError {
     Registry(#[from] RegistryError),
 }
 
-fn bullet_list(errors: &[ContentError]) -> String {
+fn bullet_list<E: std::fmt::Display>(errors: &[E]) -> String {
     errors.iter().map(|e| format!("\n  - {e}")).collect()
 }
 
 /// Deserializes one RON document, mapping `ron`'s error to our own type so `ron` does not
 /// leak into the public API.
 fn parse_ron<T: serde::de::DeserializeOwned>(src: &str) -> Result<T, ParseError> {
-    ron::from_str(src).map_err(|e| ParseError {
+    parse_ron_with(&ron::Options::default(), src)
+}
+
+/// [`parse_ron`] with explicit `ron` options (configuration layers enable `implicit_some`).
+fn parse_ron_with<T: serde::de::DeserializeOwned>(
+    options: &ron::Options,
+    src: &str,
+) -> Result<T, ParseError> {
+    options.from_str(src).map_err(|e| ParseError {
         line: e.span.start.line,
         col: e.span.start.col,
         message: e.code.to_string(),

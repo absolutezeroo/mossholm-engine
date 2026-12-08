@@ -69,6 +69,7 @@ Pure content logic, without Bevy or I/O; depends on `game_voxel` only.
 - Pack load order, id assignment `assign_ids` *(planned)*, construction of `BlockDef`s (unknown placeholders included), `content_hash` *(planned, ADR 0012)*.
 - `worldgen.ron` → `WorldgenSettings` (`load_worldgen`): plain data (noises, splines, density, biomes), validated against the registry; `game_worldgen` turns it into a generator.
 - The binaries read the files and pass it `&str`s.
+- `config` module (ADR 0020): shared helpers of the layered configuration. `parse_layer` (RON file → all-`Option` layer, unknown keys refused with line and column), `env_override` (one allowlisted `VOXEL_*` variable, error naming it), `Sourced<T>` / `ConfigOrigin` and `Sourced::resolve` (default < file < env < CLI), `ConfigErrors` (every error at once), `check_range` / `check_ceiling`, `Template` (commented default file from field docs and defaults). The typed configurations live in the crates that own them (`game_server`, `game_client`).
 - Biome tinting (ADR 0019): block fields `tint` / `tint_faces`, per-biome color table `tints.ron` *(planned)*, sent to the client in the registry snapshot.
 
 ### `crates/game_worldgen` (ADR 0015, 0016)
