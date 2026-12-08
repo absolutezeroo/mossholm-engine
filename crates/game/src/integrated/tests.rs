@@ -15,7 +15,13 @@ use super::{IntegratedServer, WorldSettings, start};
 const DEADLINE: Duration = Duration::from_secs(120);
 
 fn started() -> (App, IntegratedServer) {
-    let (registry, worldgen) = game_server::load_core_pack().unwrap();
+    let env = |name: &str| match name {
+        "VOXEL_SEED" => Some("7".to_owned()),
+        "VOXEL_WORLD_RADIUS" => Some("1".to_owned()),
+        _ => None,
+    };
+    let config = game_server::ServerConfig::from_env(&env).unwrap().config;
+    let (registry, worldgen) = game_server::load_core_pack(&config.content_dir.value).unwrap();
     let mut client = App::new();
     client
         .add_plugins((MinimalPlugins, ClientCorePlugin))
@@ -25,8 +31,7 @@ fn started() -> (App, IntegratedServer) {
     let server = start(
         &mut client,
         WorldSettings {
-            seed: 7,
-            radius: 1,
+            config,
             registry,
             worldgen,
         },

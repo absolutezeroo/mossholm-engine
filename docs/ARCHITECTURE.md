@@ -105,7 +105,8 @@ Database (ADR 0006): SQLite, one file per world, for solo, LAN and dedicated ser
 
 ### `crates/game_server`
 Headless binary.
-- Library + binary. `main.rs`: settings (`config.rs`, `VOXEL_*` variables, X1 gate on the address), UDP socket + netcode server. `startup.rs`, shared with the integrated server of `game`: plugins without `LogPlugin` (`add_server_plugins`), `core` pack loading, world generation, `start_netcode` on any transport. The rest is testable in memory (`tests/connection.rs`).
+- Library + binary. `main.rs`: configuration, `LogPlugin` with the configured filter, UDP socket + netcode server; `--print-config-template` prints the default `server.ron`. `startup.rs`, shared with the integrated server of `game`: plugins without `LogPlugin` plus the configured limits as resources (`add_server_plugins`), `core` pack loading, world generation, `start_netcode` on any transport. The rest is testable in memory (`tests/connection.rs`).
+- Configuration (`config/`, ADR 0020): `ServerConfig` (each value `Sourced`), `ServerConfigLayer` (`server.ron`, unknown keys refused), `load` (pure: default < file < allowlisted `VOXEL_*`, every error at once, X1 exposure check on the merged bind address), `load_dedicated` / `load_integrated` (disk: `VOXEL_SERVER_CONFIG`, template written when missing on a dedicated server), netcode key from `VOXEL_NETCODE_KEY` / `VOXEL_NETCODE_KEY_FILE` in a `secrecy::SecretBox`, `template()` (committed as `config/server.ron.example`, `cargo xtask config-template --check`).
 - `ServerPlugin`: `NetServerPlugin`, `SimPlugin` without `LocalTickPlugin`, client lifecycle (`session.rs`): `ReplicationSender` on each new link, player created and whole world pushed on `WorldChannel` at `Connected` (step N4; after `Ready` at step N7), player removed by lightyear on disconnect (`Lifetime::SessionBased`).
 - `ServerWorld` (`world.rs`): small world generated synchronously at startup, surrounded by a one-chunk shell of air; `ChunkData` messages built once; spawn point.
 - Upcoming: per-link `Session` state (pre-game, ADR 0012).
@@ -130,10 +131,11 @@ The player's binary (`cargo run -p game`): the only crate that depends on both `
 - *(planned)* "Open to LAN": `ServerUdpIo` bound to the LAN address on the same server entity, multicast announcement `239.255.86.79:45860` with TTL 1; simulation paused only in solo when no LAN player is connected.
 
 ### `crates/xtask`
-Automation: `ci`, `check`, `deps-check`, `sync-skills`, `protocol-check`.
+Automation: `ci`, `check`, `deps-check`, `sync-skills`, `protocol-check`, `config-template [--check]` (runs `game_server --print-config-template`, so xtask stays std-only).
 
 ### Outside crates
 - `docs/adr/`: decisions and their rationale.
+- `config/`: committed default configuration files (`server.ron.example`), generated from the code (ADR 0020).
 - `content/` *(planned)*: content packs, including `content/core/` (base game, ADR 0011).
 - `wit/` *(planned)*: the versioned WIT contract between the server and mods (ADR 0013).
 - `.agents/skills/`: procedures for AI agents (copy in `.claude/skills/`).

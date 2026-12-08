@@ -23,6 +23,7 @@ use crossbeam_channel::{Receiver, Sender, TryRecvError};
 use game_client::{ServerConnection, Transport};
 use game_content::WorldgenSettings;
 use game_net::PROTOCOL_ID;
+use game_server::ServerConfig;
 use game_sim::Blocks;
 use game_voxel::BlockRegistry;
 use lightyear::crossbeam::CrossbeamIo;
@@ -37,9 +38,9 @@ const IN_MEMORY_ADDR: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr
 
 /// What the server thread needs to make its world.
 pub struct WorldSettings {
-    pub seed: u64,
-    /// In chunks, see `ServerWorld::generate`.
-    pub radius: i32,
+    /// Seed, world radius, limits. Its bind address and netcode key are not used: the link is
+    /// in memory and the key is generated per session.
+    pub config: ServerConfig,
     pub registry: BlockRegistry,
     pub worldgen: WorldgenSettings,
 }
@@ -147,15 +148,14 @@ fn run_server(
 ) -> anyhow::Result<()> {
     info!("integrated server thread started");
     let WorldSettings {
-        seed,
-        radius,
+        config,
         registry,
         worldgen,
     } = settings;
-    let world = game_server::generate_world(seed, radius, &registry, &worldgen)?;
+    let world = game_server::generate_world(&config, &registry, &worldgen)?;
 
     let mut app = App::new();
-    game_server::add_server_plugins(&mut app)
+    game_server::add_server_plugins(&mut app, &config)
         .insert_resource(StopFlag(stop))
         .add_systems(Update, exit_when_stopped)
         .insert_resource(Blocks(registry));

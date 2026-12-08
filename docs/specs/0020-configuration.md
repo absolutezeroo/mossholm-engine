@@ -14,7 +14,9 @@ Decision: `docs/adr/0020-layered-configuration.md`. Research: `reports/Configura
 - Template rendering: each config type exposes `fn template() -> String`, a commented RON file built from its field docs and defaults (hand-written per type through a small macro or a `const` table; no proc-macro dependency).
 - Tests: unknown key refused with its position, several errors reported at once, env parse error names the variable, precedence default < file < env < CLI on a toy layer.
 
-## C1. Server file (`game_server/src/config/`)
+## C1. Server file (`game_server/src/config/`) (done)
+
+Done as planned, with these choices: the client timeout stays lightyear's default (not a setting yet); the netcode key still defaults to the public dev key (the dev client signs its own tokens; required once the token backend exists); the streaming settings are validated and exposed (`ServerConfig::interest`, `streaming_window`) and wired by S2; `ServerConfig` is not an ECS resource (it holds the key): `add_server_plugins` inserts the derived `EditLimits` and `game_net::InputLimits`; the file has a `version: 1` field; `cargo xtask config-template` runs `game_server --print-config-template`, and `cargo xtask ci` checks it.
 
 - `ServerConfig` (bind address, allow LAN, max players, streaming radius/half-height/window caps, edit and input rate limits, client timeout, worldgen cache size, log level) and `ServerConfigLayer`; `server.ron` path from `VOXEL_SERVER_CONFIG` (default `server.ron` in the working directory, generated from the template if missing, with a log line).
 - `VOXEL_BIND_ADDR` replaces `VOXEL_SERVER_ADDR` (old name read with a deprecation warning); `check_exposure` (INV-20) runs on the merged value.

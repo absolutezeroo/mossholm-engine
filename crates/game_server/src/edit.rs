@@ -31,18 +31,42 @@ use lightyear::prelude::{Connected, ControlledBy, MessageReceiver, MessageSender
 
 use crate::world::{ChunkMessages, chunk_payload};
 
-/// Edit requests one connection may send in a burst. An honest client sends at most one per
-/// [`EDIT_COOLDOWN_TICKS`] (its own cooldown), so a full bucket only absorbs network jitter.
+/// Default edit requests one connection may send in a burst. An honest client sends at most
+/// one per [`EDIT_COOLDOWN_TICKS`] (its own cooldown), so a full bucket only absorbs network
+/// jitter. Server setting `edit_burst`.
 pub const EDIT_BURST: u32 = 10;
 
-/// Ticks per token added back to the bucket: the edit cooldown, so a client that respects it
-/// never runs dry.
+/// Default ticks per token added back to the bucket: the edit cooldown, so a client that
+/// respects it never runs dry. Server setting `edit_refill_ticks`.
 pub const EDIT_REFILL_TICKS: u32 = EDIT_COOLDOWN_TICKS;
 
 /// Edit requests read per connection and per server frame; the rest are dropped unanswered
 /// and counted (bounded work and bounded acks per frame, whatever a client floods). The
-/// client resolves a dropped request with the ack of a later one.
+/// client resolves a dropped request with the ack of a later one. Default and code ceiling
+/// of the server setting `max_edit_requests_per_frame` (it may lower it, never raise it).
 pub const MAX_EDIT_REQUESTS_PER_FRAME: usize = 8;
+
+/// The edit rate limits, from the server configuration (defaults: the constants above).
+/// A resource; each connection's [`EditLimiter`] copies it when the client connects.
+#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct EditLimits {
+    /// Bucket size, at least 1.
+    pub burst: u32,
+    /// Ticks per token added back, at least 1.
+    pub refill_ticks: u32,
+    /// Requests read per connection and frame, capped by [`MAX_EDIT_REQUESTS_PER_FRAME`].
+    pub max_requests_per_frame: usize,
+}
+
+impl Default for EditLimits {
+    fn default() -> Self {
+        Self {
+            burst: EDIT_BURST,
+            refill_ticks: EDIT_REFILL_TICKS,
+            max_requests_per_frame: MAX_EDIT_REQUESTS_PER_FRAME,
+        }
+    }
+}
 
 /// Reach tolerance on top of [`EDIT_REACH`], in 1/4096 block: one block, for latency and
 /// for the client measuring from its predicted position (Minecraft's 1-block precedent).
@@ -70,6 +94,9 @@ pub enum EditRejection {
 #[derive(Component, Clone, Debug)]
 pub struct EditLimiter {
     tokens: u32,
+    burst: u32,
+    /// At least 1 (a division).
+    refill_ticks: u32,
     refilled_at: Tick,
     cooldown: EditCooldown,
     /// Edits applied.
@@ -81,10 +108,12 @@ pub struct EditLimiter {
 }
 
 impl EditLimiter {
-    /// A full bucket at `now`.
-    pub fn new(now: Tick) -> Self {
+    /// A full bucket of `limits.burst` at `now`.
+    pub fn new(now: Tick, limits: &EditLimits) -> Self {
         Self {
-            tokens: EDIT_BURST,
+            tokens: limits.burst,
+            burst: limits.burst,
+            refill_ticks: limits.refill_ticks.max(1),
             refilled_at: now,
             cooldown: EditCooldown::default(),
             accepted: 0,
@@ -96,13 +125,13 @@ impl EditLimiter {
     /// Refills for the ticks elapsed since the last refill, then takes a token if any.
     /// `wrapping_sub`: correct across the tick wrap-around.
     fn take_token(&mut self, now: Tick) -> bool {
-        let refills = now.0.wrapping_sub(self.refilled_at.0) / EDIT_REFILL_TICKS;
+        let refills = now.0.wrapping_sub(self.refilled_at.0) / self.refill_ticks;
         if refills > 0 {
-            self.tokens = self.tokens.saturating_add(refills).min(EDIT_BURST);
+            self.tokens = self.tokens.saturating_add(refills).min(self.burst);
             self.refilled_at = Tick(
                 self.refilled_at
                     .0
-                    .wrapping_add(refills.wrapping_mul(EDIT_REFILL_TICKS)),
+                    .wrapping_add(refills.wrapping_mul(self.refill_ticks)),
             );
         }
         let Some(left) = self.tokens.checked_sub(1) else {
@@ -203,7 +232,8 @@ fn bump_cached_chunk(
 }
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(Update, handle_edit_requests);
+    app.init_resource::<EditLimits>()
+        .add_systems(Update, handle_edit_requests);
 }
 
 /// Reads every connected client's edit requests, applies the valid ones, broadcasts their
@@ -228,7 +258,11 @@ fn handle_edit_requests(
     mut messages: ResMut<'_, ChunkMessages>,
     blocks: Res<'_, Blocks>,
     tick: Res<'_, Tick>,
+    limits: Res<'_, EditLimits>,
 ) {
+    let max_requests = limits
+        .max_requests_per_frame
+        .min(MAX_EDIT_REQUESTS_PER_FRAME);
     let bodies: Vec<Aabb> = players.iter().map(|(pos, _)| player_aabb(pos.0)).collect();
     let mut frame = FrameEdits::default();
     for (link, mut receiver, mut limiter) in &mut links {
@@ -240,7 +274,7 @@ fn handle_edit_requests(
             .find(|(_, owner)| owner.is_some_and(|o| o.owner == link))
             .map(|(pos, _)| pos.0);
         for (i, message) in receiver.receive().enumerate() {
-            if i >= MAX_EDIT_REQUESTS_PER_FRAME {
+            if i >= max_requests {
                 limiter.dropped = limiter.dropped.saturating_add(1);
                 continue;
             }

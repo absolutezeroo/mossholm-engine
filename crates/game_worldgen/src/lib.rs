@@ -24,7 +24,7 @@ use std::sync::Arc;
 
 pub use biome::Biome;
 pub use climate::Climate;
-pub use column::Column;
+pub use column::{Column, DEFAULT_COLUMN_CACHE};
 
 use biome::Layers;
 use column::{COLUMNS, ColumnCache, ColumnData, ColumnSampler};
@@ -134,6 +134,14 @@ impl WorldGenerator {
             sea_level: settings.sea_level,
             biome_names: settings.biomes.iter().map(|b| b.name.clone()).collect(),
         })
+    }
+
+    /// The same generator with a column cache of `capacity` chunk columns (at least 1;
+    /// [`DEFAULT_COLUMN_CACHE`] otherwise). Changes memory and speed, never the output.
+    #[must_use]
+    pub fn with_column_cache(mut self, capacity: usize) -> Self {
+        self.columns = ColumnCache::new(capacity);
+        self
     }
 
     /// Name of a biome (`core:plains`), `None` for an index outside the settings' table.

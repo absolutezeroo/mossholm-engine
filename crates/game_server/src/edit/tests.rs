@@ -72,7 +72,7 @@ impl Fixture {
     /// `edit` is refused with `expected` and the world is unchanged.
     fn assert_rejected(&mut self, edit: Edit, expected: EditRejection) {
         let before = self.world.clone();
-        let mut limiter = EditLimiter::new(NOW);
+        let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
         assert_eq!(self.edit(edit, &mut limiter), Err(expected));
         assert_eq!(self.world, before, "world changed on rejection");
         assert_eq!(limiter.cooldown, EditCooldown::default(), "cooldown armed");
@@ -88,7 +88,7 @@ fn brk(x: i32, y: i32, z: i32) -> Edit {
 #[test]
 fn valid_break_and_place_are_applied() {
     let mut f = fixture();
-    let mut limiter = EditLimiter::new(NOW);
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
     let pos = BlockPos::new(3, 0, 0);
     let applied = f.edit(brk(3, 0, 0), &mut limiter).unwrap();
     assert_eq!(
@@ -97,7 +97,7 @@ fn valid_break_and_place_are_applied() {
     );
     assert_eq!(f.world.block(pos), Some(BlockId::AIR));
 
-    let mut limiter = EditLimiter::new(NOW);
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
     let place = Edit::Place {
         against: BlockPos::new(-2, 0, 0),
         face: Face::PosY,
@@ -111,7 +111,7 @@ fn valid_break_and_place_are_applied() {
 #[test]
 fn rate_limit_rejects_past_the_burst_then_refills() {
     let mut f = fixture();
-    let mut limiter = EditLimiter::new(NOW);
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
     // Every request takes a token, even one the rules refuse (breaking air here).
     for _ in 0..EDIT_BURST {
         assert_eq!(
@@ -144,8 +144,37 @@ fn rate_limit_rejects_past_the_burst_then_refills() {
 }
 
 #[test]
+fn configured_limits_size_and_refill_the_bucket() {
+    let limits = EditLimits {
+        burst: 2,
+        refill_ticks: 30,
+        ..EditLimits::default()
+    };
+    let mut limiter = EditLimiter::new(NOW, &limits);
+    assert!(limiter.take_token(NOW));
+    assert!(limiter.take_token(NOW));
+    assert!(!limiter.take_token(NOW));
+    assert!(!limiter.take_token(Tick(NOW.0 + 29)));
+    assert!(limiter.take_token(Tick(NOW.0 + 30)));
+    // A long pause refills up to the configured burst only.
+    let much_later = Tick(NOW.0 + 3_000);
+    assert!(limiter.take_token(much_later));
+    assert!(limiter.take_token(much_later));
+    assert!(!limiter.take_token(much_later));
+    // A zero refill period would divide by zero: clamped to 1.
+    let mut limiter = EditLimiter::new(
+        NOW,
+        &EditLimits {
+            refill_ticks: 0,
+            ..limits
+        },
+    );
+    assert!(limiter.take_token(Tick(NOW.0 + 1)));
+}
+
+#[test]
 fn bucket_survives_tick_wrap_around() {
-    let mut limiter = EditLimiter::new(Tick(u32::MAX - 1));
+    let mut limiter = EditLimiter::new(Tick(u32::MAX - 1), &EditLimits::default());
     for _ in 0..EDIT_BURST {
         assert!(limiter.take_token(Tick(u32::MAX - 1)));
     }
@@ -165,7 +194,7 @@ fn connection_without_player_is_rejected() {
         brk(3, 0, 0),
         None,
         &[],
-        &mut EditLimiter::new(NOW),
+        &mut EditLimiter::new(NOW, &EditLimits::default()),
         NOW,
     );
     assert_eq!(result, Err(EditRejection::NoPlayer));
@@ -212,7 +241,7 @@ fn reach_is_measured_from_the_server_eye_with_one_block_of_slack() {
     let mut f = fixture();
     // Eye at (0.5, 1 + 1.62, 0.5). Floor block (x, 0, 0): closest point (x, 1, 0.5), so the
     // distance is sqrt((x - 0.5)² + 1.62²); 6 blocks of reach + slack reaches x = 6, not 7.
-    let mut limiter = EditLimiter::new(NOW);
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
     assert!(f.edit(brk(6, 0, 0), &mut limiter).is_ok());
     let far = BlockPos::new(7, 0, 0);
     f.assert_rejected(Edit::Break { block: far }, EditRejection::OutOfReach(far));
@@ -249,7 +278,7 @@ fn shared_rules_are_applied_after_the_server_checks() {
         EditRejection::Rule(EditError::NotPlaceable(f.bedrock)),
     );
     // The cooldown is the connection's, in server ticks.
-    let mut limiter = EditLimiter::new(NOW);
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
     assert!(f.edit(brk(3, 0, 0), &mut limiter).is_ok());
     assert_eq!(
         f.edit(brk(4, 0, 0), &mut limiter),
@@ -339,7 +368,10 @@ fn a_refusal_ack_carries_the_block_after_the_whole_frame() {
         Entity::from_raw_u32(1).unwrap(),
         Entity::from_raw_u32(2).unwrap(),
     );
-    let (mut limiter_a, mut limiter_b) = (EditLimiter::new(NOW), EditLimiter::new(NOW));
+    let (mut limiter_a, mut limiter_b) = (
+        EditLimiter::new(NOW, &EditLimits::default()),
+        EditLimiter::new(NOW, &EditLimits::default()),
+    );
     let mut frame = FrameEdits::default();
     let edit = Edit::Break { block: cell };
     for (link, feet, limiter, seq) in [(a, f.feet, &mut limiter_a, 7), (b, near, &mut limiter_b, 9)]

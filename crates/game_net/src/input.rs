@@ -72,7 +72,27 @@ pub fn replicated_player(owner_link: Entity, owner: PeerId) -> impl Bundle {
 /// oldest) is dropped and counted in [`RejectedInputs`]. An honest client sends one message
 /// per client frame, each repeating its last 5 ticks, so dropping old ones loses nothing: 16
 /// covers a client rendering up to 16 frames per server frame (480 fps against 30 Hz).
+///
+/// The default of [`InputLimits`] and its code ceiling: the server configuration may lower
+/// it, never raise it (ADR 0020).
 pub const MAX_INPUT_MESSAGES_PER_FRAME: usize = 16;
+
+/// Server resource: the input rate limit [`validate_inputs`] applies. Initialized to the
+/// defaults by the protocol plugin; the server overwrites it from its configuration.
+#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct InputLimits {
+    /// Input messages accepted per client and server frame, capped by
+    /// [`MAX_INPUT_MESSAGES_PER_FRAME`] whatever this says.
+    pub max_messages_per_frame: usize,
+}
+
+impl Default for InputLimits {
+    fn default() -> Self {
+        Self {
+            max_messages_per_frame: MAX_INPUT_MESSAGES_PER_FRAME,
+        }
+    }
+}
 
 /// Server, on a client's link entity: input messages dropped by the rate limit since it
 /// connected. Inserted on the first rejection.
@@ -80,10 +100,12 @@ pub const MAX_INPUT_MESSAGES_PER_FRAME: usize = 16;
 pub struct RejectedInputs(pub u32);
 
 /// Server input validator (INV-02), before lightyear's `authorize_controlled_targets`:
-/// - bounds the work per client and frame ([`MAX_INPUT_MESSAGES_PER_FRAME`]);
+/// - bounds the work per client and frame ([`InputLimits`], at most
+///   [`MAX_INPUT_MESSAGES_PER_FRAME`]);
 /// - drops `InputTarget::PreSpawned` targets: lightyear's check lets them all through, and
 ///   no entity we spawn is pre-spawned.
 pub(crate) fn validate_inputs(
+    limits: Res<'_, InputLimits>,
     mut commands: Commands<'_, '_>,
     mut links: Query<
         '_,
@@ -95,10 +117,11 @@ pub(crate) fn validate_inputs(
         ),
     >,
 ) {
+    let max = limits
+        .max_messages_per_frame
+        .min(MAX_INPUT_MESSAGES_PER_FRAME);
     for (link, mut receiver, rejected) in &mut links {
-        let mut excess = receiver
-            .num_messages()
-            .saturating_sub(MAX_INPUT_MESSAGES_PER_FRAME);
+        let mut excess = receiver.num_messages().saturating_sub(max);
         let dropped = u32::try_from(excess).unwrap_or(u32::MAX);
         receiver.retain_messages(|message| {
             message
@@ -122,7 +145,7 @@ pub(crate) fn validate_inputs(
 }
 
 pub(crate) fn plugin(app: &mut App) {
-    app.configure_sets(
+    app.init_resource::<InputLimits>().configure_sets(
         FixedPreUpdate,
         WriteMoveInput.in_set(ClientInputSystems::WriteClientInputs),
     )

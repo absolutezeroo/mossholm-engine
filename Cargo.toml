@@ -78,6 +78,9 @@ thiserror = "2"                   # VERIFY
 anyhow = "1"                      # VERIFY
 tracing = "0.1"                   # VERIFY
 tracing-subscriber = { version = "0.3", features = ["env-filter"] } # VERIFY
+# Netcode key holder (ADR 0020): `Debug` prints `[REDACTED]`, zeroed on drop. 0.10.3 is the
+# latest on crates.io (checked 2026-12-08 with `cargo info`), Apache-2.0 OR MIT, only dep zeroize.
+secrecy = "0.10.3"
 
 # --- Tests / bench ---
 proptest = "1"                    # VERIFY

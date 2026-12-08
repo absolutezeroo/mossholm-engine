@@ -1,0 +1,94 @@
+//! The disk and process side of the configuration: where `server.ron` is, writing its
+//! template when it is missing, and the process environment. Start-up only, never in the tick.
+
+use std::env::VarError;
+use std::fs;
+use std::io::{ErrorKind, Write as _};
+use std::path::Path;
+
+use anyhow::Context as _;
+use game_content::config::EnvLookup;
+
+use super::{LoadedConfig, ServerConfig, Sources, env};
+
+/// Default path of the server configuration, relative to the working directory.
+pub const DEFAULT_CONFIG_PATH: &str = "server.ron";
+
+/// The process environment for [`EnvLookup`]. A set but non-Unicode variable reads as "",
+/// which no setting accepts: never a silent fallback to a default (the public dev key, for
+/// one).
+pub fn process_env(name: &str) -> Option<String> {
+    match std::env::var(name) {
+        Err(VarError::NotPresent) => None,
+        value => Some(value.unwrap_or_default()),
+    }
+}
+
+/// Dedicated server: reads `VOXEL_SERVER_CONFIG` (default [`DEFAULT_CONFIG_PATH`]). When the
+/// default file does not exist, writes the template there first (and says so in the
+/// warnings); a path named by the variable must exist (a typo never silently runs the
+/// defaults).
+pub fn load_dedicated(lookup: EnvLookup<'_>) -> anyhow::Result<LoadedConfig> {
+    let named = lookup(env::SERVER_CONFIG);
+    let path = named
+        .clone()
+        .unwrap_or_else(|| DEFAULT_CONFIG_PATH.to_owned());
+    let (text, created) = match fs::read_to_string(&path) {
+        Ok(text) => (text, false),
+        Err(e) if e.kind() == ErrorKind::NotFound && named.is_none() => {
+            let template = ServerConfig::template()?;
+            write_new(Path::new(&path), &template)?;
+            (template, true)
+        }
+        Err(e) => return Err(e).with_context(|| format!("reading {path}")),
+    };
+    let mut loaded = load_file(&path, &text, lookup)?;
+    if created {
+        loaded.warnings.insert(
+            0,
+            format!("{path} not found: wrote the default configuration there"),
+        );
+    }
+    Ok(loaded)
+}
+
+/// Integrated server (solo): no file needed. `VOXEL_SERVER_CONFIG`, when set, names a file
+/// that must exist (never created: the player did not ask for one). The deprecated
+/// `VOXEL_SERVER_ADDR` is ignored here: in a shell set up for `game_client` it means
+/// "connect to", and the in-memory server binds nothing.
+pub fn load_integrated(lookup: EnvLookup<'_>) -> anyhow::Result<LoadedConfig> {
+    let filtered = |name: &str| {
+        if name == env::SERVER_ADDR {
+            None
+        } else {
+            lookup(name)
+        }
+    };
+    let lookup: EnvLookup<'_> = &filtered;
+    match lookup(env::SERVER_CONFIG) {
+        None => Ok(ServerConfig::from_env(lookup)?),
+        Some(path) => {
+            let text = fs::read_to_string(&path)
+                .with_context(|| format!("reading {path} (named by {})", env::SERVER_CONFIG))?;
+            load_file(&path, &text, lookup)
+        }
+    }
+}
+
+fn load_file(path: &str, text: &str, lookup: EnvLookup<'_>) -> anyhow::Result<LoadedConfig> {
+    Ok(ServerConfig::load(&Sources {
+        file: Some((path, text)),
+        env: lookup,
+        read_secret_file: &|path: &Path| fs::read_to_string(path),
+    })?)
+}
+
+/// Creates `path` with `text`, never overwriting an existing file.
+fn write_new(path: &Path, text: &str) -> anyhow::Result<()> {
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .and_then(|mut file| file.write_all(text.as_bytes()))
+        .with_context(|| format!("writing the default configuration to {}", path.display()))
+}

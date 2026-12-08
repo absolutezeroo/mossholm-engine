@@ -9,6 +9,10 @@ use super::interest::Interest;
 /// Chunks sent but not yet acknowledged, at most (ADR 0014 starting value, to measure).
 pub const DEFAULT_WINDOW: usize = 32;
 
+/// Code ceiling of the window (server setting `streaming_window`): at most 64 KiB per chunk
+/// message, so at most 16 MiB queued per client.
+pub const MAX_WINDOW: usize = 256;
+
 /// Where a chunk stands for one client.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ChunkState {
@@ -40,11 +44,11 @@ pub struct ClientChunks {
 }
 
 impl ClientChunks {
-    /// `window`: chunks in flight at most (clamped to at least 1).
+    /// `window`: chunks in flight at most (clamped to `1..=MAX_WINDOW`).
     pub fn new(interest: Interest, window: usize) -> Self {
         Self {
             interest,
-            window: window.max(1),
+            window: window.clamp(1, MAX_WINDOW),
             centre: None,
             chunks: BTreeMap::new(),
             queue: VecDeque::new(),

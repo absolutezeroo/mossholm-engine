@@ -7,7 +7,7 @@ use game_voxel::ChunkPos;
 pub const HYSTERESIS: i32 = 2;
 
 /// Largest accepted horizontal radius, in chunks (~3 200 columns per layer).
-pub const MAX_RADIUS: i32 = 32;
+pub const MAX_STREAMING_RADIUS: i32 = 32;
 /// Largest accepted vertical half-height, in chunks: the world is 32 layers high.
 pub const MAX_HALF_HEIGHT: i32 = 16;
 
@@ -38,10 +38,13 @@ impl Interest {
         half_height: 4,
     };
 
-    /// `None` unless `2 <= radius <= MAX_RADIUS` and `1 <= half_height <= MAX_HALF_HEIGHT`:
+    /// `None` unless `2 <= radius <= MAX_STREAMING_RADIUS` and `1 <= half_height <= MAX_HALF_HEIGHT`:
     /// the lower bounds keep [`Interest::drawn`] non-empty.
     pub const fn new(radius: i32, half_height: i32) -> Option<Self> {
-        if 2 <= radius && radius <= MAX_RADIUS && 1 <= half_height && half_height <= MAX_HALF_HEIGHT
+        if 2 <= radius
+            && radius <= MAX_STREAMING_RADIUS
+            && 1 <= half_height
+            && half_height <= MAX_HALF_HEIGHT
         {
             Some(Self {
                 radius,
@@ -155,7 +158,7 @@ mod tests {
     fn new_rejects_out_of_range() {
         assert_eq!(Interest::new(1, 4), None);
         assert_eq!(Interest::new(8, 0), None);
-        assert_eq!(Interest::new(MAX_RADIUS + 1, 4), None);
+        assert_eq!(Interest::new(MAX_STREAMING_RADIUS + 1, 4), None);
         assert_eq!(Interest::new(8, MAX_HALF_HEIGHT + 1), None);
         assert_eq!(Interest::new(8, 4), Some(Interest::DEFAULT));
     }
