@@ -1,7 +1,10 @@
 //! One rejection test per handler rule (INV-02), plus the accepted path and the cache bump.
 //! The network path (two clients) is tested in `game_client`'s `net` tests.
 
+use std::collections::BTreeMap;
+
 use super::*;
+use crate::streaming::{ChunkState, Interest, StreamingLimits};
 use crate::world::chunk_data;
 use game_protocol::ChunkPayload;
 use game_sim::PLAYER_HEIGHT;
@@ -316,10 +319,11 @@ fn eye_is_above_the_feet_inside_the_player_box() {
 fn cached_chunk_gets_the_next_revision_and_the_edited_content() {
     let mut f = fixture();
     let pos = ChunkPos::new(0, 0, 0);
-    let mut messages = ChunkMessages(vec![
-        chunk_data(ChunkPos::new(5, 5, 5), &ChunkStorage::default()).unwrap(),
-        chunk_data(pos, f.world.chunk(pos).unwrap()).unwrap(),
-    ]);
+    let other = ChunkPos::new(5, 5, 5);
+    let mut messages = ChunkMessages(BTreeMap::from([
+        (other, chunk_data(other, &ChunkStorage::default()).unwrap()),
+        (pos, chunk_data(pos, f.world.chunk(pos).unwrap()).unwrap()),
+    ]));
     f.world.set_block(BlockPos::new(1, 2, 3), f.stone);
     for expected in 1..=2 {
         assert_eq!(
@@ -329,9 +333,9 @@ fn cached_chunk_gets_the_next_revision_and_the_edited_content() {
     }
     let WorldToClient::ChunkData {
         revision, payload, ..
-    } = &messages.0[1]
+    } = &messages.0[&pos]
     else {
-        panic!("not a ChunkData: {:?}", messages.0[1]);
+        panic!("not a ChunkData: {:?}", messages.0[&pos]);
     };
     assert_eq!(*revision, ChunkRevision(2));
     let ChunkPayload::Encoded(bytes) = payload else {
@@ -341,7 +345,7 @@ fn cached_chunk_gets_the_next_revision_and_the_edited_content() {
     assert_eq!(chunk.get(BlockPos::new(1, 2, 3).split().1), f.stone);
     // The other chunk is untouched; an uncached chunk gives no revision.
     assert!(matches!(
-        messages.0[0],
+        messages.0[&other],
         WorldToClient::ChunkData {
             revision: ChunkRevision(0),
             ..
@@ -362,7 +366,10 @@ fn a_refusal_ack_carries_the_block_after_the_whole_frame() {
     let mut f = fixture();
     let cell = BlockPos::new(20, 0, 0);
     let pos = cell.chunk();
-    let mut messages = ChunkMessages(vec![chunk_data(pos, f.world.chunk(pos).unwrap()).unwrap()]);
+    let mut messages = ChunkMessages(BTreeMap::from([(
+        pos,
+        chunk_data(pos, f.world.chunk(pos).unwrap()).unwrap(),
+    )]));
     let near = SubBlockPos::new(19 * U + U / 2, U, U / 2);
     let players = [player_aabb(f.feet), player_aabb(near)];
     let (a, b) = (
@@ -397,7 +404,7 @@ fn a_refusal_ack_carries_the_block_after_the_whole_frame() {
             revision: ChunkRevision(1)
         }]
     );
-    let acks: Vec<_> = frame.acks(&f.world).collect();
+    let acks: Vec<_> = frame.acks(&f.world, |_, _| true).collect();
     assert_eq!(
         acks,
         [
@@ -420,4 +427,80 @@ fn a_refusal_ack_carries_the_block_after_the_whole_frame() {
             ),
         ]
     );
+}
+
+/// A stream around chunk `centre` (radius 2, half-height 1) that was sent its nearest chunk.
+fn stream_holding(centre: ChunkPos) -> ChunkStream {
+    let mut stream = ChunkStream::new(&StreamingLimits {
+        interest: Interest::new(2, 1).unwrap(),
+        window: 1,
+        ..StreamingLimits::default()
+    });
+    stream.chunks_mut().set_centre(centre);
+    let sent = stream.chunks_mut().take_next(1, |_| Some(ChunkRevision(0)));
+    assert_eq!(sent, [(centre, ChunkRevision(0))]);
+    stream
+}
+
+/// ADR 0014: a `BlockChanged` goes only to the clients holding (having or receiving) its
+/// chunk, and a refusal's `actual` is air for an editor that does not hold the chunk.
+#[test]
+fn changes_and_acks_go_only_to_clients_holding_the_chunk() {
+    let mut f = fixture();
+    let cell = BlockPos::new(3, 0, 0);
+    let chunk = cell.chunk();
+    let mut messages = ChunkMessages(BTreeMap::from([(
+        chunk,
+        chunk_data(chunk, f.world.chunk(chunk).unwrap()).unwrap(),
+    )]));
+    let mut frame = FrameEdits::default();
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
+    let link = Entity::from_raw_u32(1).unwrap();
+    frame.request(
+        &mut f.world,
+        &f.registry,
+        &mut messages,
+        &[player_aabb(f.feet)],
+        NOW,
+        (link, Some(f.feet), &mut limiter),
+        0,
+        brk(3, 0, 0),
+    );
+    assert_eq!(frame.changes.len(), 1);
+
+    let holder = stream_holding(chunk);
+    // Queued only: it gets the chunk later, at its latest revision.
+    let queued = {
+        let mut s = stream_holding(ChunkPos::new(1, 0, 0));
+        assert_eq!(s.chunks().state(chunk), Some(ChunkState::Queued));
+        s.chunks_mut().ack(1);
+        s
+    };
+    let far = stream_holding(ChunkPos::new(50, 0, 0));
+    assert_eq!(frame.changes_for(Some(&holder)).count(), 1);
+    assert_eq!(frame.changes_for(Some(&queued)).count(), 0);
+    assert_eq!(frame.changes_for(Some(&far)).count(), 0);
+    assert_eq!(frame.changes_for(None).count(), 0);
+
+    // A refused edit of a stone cell: the actual block only for an editor holding it.
+    let stone_cell = BlockPos::new(4, 0, 0);
+    let mut frame = FrameEdits::default();
+    frame.acks.push((link, 9, Some(stone_cell)));
+    let actual = |holds: bool| {
+        let acks: Vec<_> = frame.acks(&f.world, |_, _| holds).collect();
+        match acks.as_slice() {
+            [
+                (
+                    _,
+                    WorldToClient::EditAck {
+                        result: EditResult::Rejected { actual, .. },
+                        ..
+                    },
+                ),
+            ] => *actual,
+            other => panic!("one rejected ack expected: {other:?}"),
+        }
+    };
+    assert_eq!(actual(true), f.stone);
+    assert_eq!(actual(false), BlockId::AIR);
 }

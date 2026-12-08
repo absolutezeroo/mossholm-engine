@@ -46,15 +46,20 @@ impl Edit {
 }
 
 /// Client -> server messages of the intent channel (reliable ordered). Rare, player-driven
-/// actions; the server rate limits each connection. Encoded size: at most 26 bytes.
+/// actions and stream acks; the server bounds and rate limits each connection. Encoded size:
+/// at most 26 bytes.
 ///
-/// Wire format: append variants at the end only (`ChunkAck` comes next, step S2), and bump
-/// `PROTOCOL_VERSION`.
+/// Wire format: append variants at the end only, and bump `PROTOCOL_VERSION`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum ClientIntent {
     /// Apply `edit`. `seq` is chosen by the client (increasing, wrapping) and only echoed in
     /// the `EditAck`: the server never trusts it for anything else.
     EditRequest { seq: u32, edit: Edit },
+    /// "I received `count` more `ChunkData` messages" (ADR 0014): flow control of the
+    /// server's in-flight window only. Cumulative over the ordered `World` channel, so it
+    /// names no chunk (INV-18); the server never frees more than it has in flight, and
+    /// counts the excess.
+    ChunkAck { count: u16 },
 }
 
 /// The server's verdict on one `EditRequest`.
@@ -64,7 +69,7 @@ pub enum EditResult {
     Accepted,
     /// Refused: `pos` is the cell the edit would have changed and `actual` the server's block
     /// there, which the client restores. `actual` is air when the server holds no block at
-    /// `pos` (outside the world or not loaded): the client holds none either, so it writes
-    /// nothing.
+    /// `pos` (outside the world or not loaded) or the client was not sent that chunk: the
+    /// client holds none either, so it writes nothing.
     Rejected { pos: BlockPos, actual: BlockId },
 }

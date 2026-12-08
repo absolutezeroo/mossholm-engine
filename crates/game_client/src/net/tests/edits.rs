@@ -3,7 +3,9 @@
 //! every app (clients first). A predicted edit is accepted and seen by the other client, or
 //! rejected and rolled back.
 
+use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::ops::RangeInclusive;
 use std::time::Duration;
 
 use bevy::ecs::system::RunSystemOnce;
@@ -11,7 +13,8 @@ use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use game_net::PROTOCOL_ID;
-use game_protocol::{Edit, WorldToClient};
+use game_protocol::Edit;
+use game_server::streaming::StreamingLimits;
 use game_server::{ChunkMessages, ServerPlugin, ServerWorld, SpawnPoint, chunk_data};
 use game_sim::{Blocks, LocalTickPlugin, SimPlugin, SimPos, TICK_DURATION, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, SUB_BLOCK_UNITS};
@@ -47,26 +50,31 @@ fn ping() -> PingManager {
     })
 }
 
-/// A flat world: uniform stone chunks at y = -1, a one-block stone floor at y = 0 in the
-/// y = 0 chunks, uniform air at y = 1. Players spawn on the floor at (0.5, 1, 0.5).
-fn flat_world(stone: BlockId) -> ServerWorld {
+/// A flat world over chunk columns `xs` × `zs`: uniform stone chunks at y = -1, a one-block
+/// stone floor at y = 0 in the y = 0 chunks, uniform air at y = 1. Players spawn on the floor
+/// at (0.5, 1, 0.5).
+pub(super) fn flat_world(
+    stone: BlockId,
+    xs: RangeInclusive<i32>,
+    zs: RangeInclusive<i32>,
+) -> ServerWorld {
     let mut voxels = VoxelWorld::default();
-    let mut messages = Vec::new();
+    let mut messages = BTreeMap::new();
     let mut floor = ChunkStorage::default();
     for x in 0..32 {
         for z in 0..32 {
             floor.set(BlockPos::new(x, 0, z).split().1, stone);
         }
     }
-    for x in -1..=1 {
-        for z in -1..=1 {
+    for x in xs {
+        for z in zs.clone() {
             for (y, chunk) in [
                 (-1, ChunkStorage::Uniform(stone)),
                 (0, floor.clone()),
                 (1, ChunkStorage::Uniform(BlockId::AIR)),
             ] {
                 let pos = ChunkPos::new(x, y, z);
-                messages.push(chunk_data(pos, &chunk).unwrap());
+                messages.insert(pos, chunk_data(pos, &chunk).unwrap());
                 voxels.insert_chunk(pos, chunk);
             }
         }
@@ -79,10 +87,10 @@ fn flat_world(stone: BlockId) -> ServerWorld {
     }
 }
 
-struct Game {
-    server: App,
+pub(super) struct Game {
+    pub(super) server: App,
     /// Each client app and its lightyear `Client` entity.
-    clients: [(App, Entity); 2],
+    pub(super) clients: [(App, Entity); 2],
     now: Instant,
     stone: BlockId,
 }
@@ -90,14 +98,38 @@ struct Game {
 impl Game {
     /// The server and two connected, synchronized clients holding the whole world.
     fn new() -> Self {
+        let mut game = Self::start(
+            |stone| flat_world(stone, -1..=1, -1..=1),
+            StreamingLimits::default(),
+        );
+        game.step_until(|game| {
+            game.clients.iter().all(|(app, _)| {
+                app.world()
+                    .resource::<VoxelWorld>()
+                    .chunk_positions()
+                    .count()
+                    == CHUNKS
+            })
+        });
+        game
+    }
+
+    /// The server with the world `world(stone)` and streaming `limits`, and two connected,
+    /// synchronized clients.
+    pub(super) fn start(
+        world: impl FnOnce(BlockId) -> ServerWorld,
+        limits: StreamingLimits,
+    ) -> Self {
         let now = Instant::now();
         let registry = crate::content::load_core_registry().expect("core content loads");
         let stone = registry.id_of("core:stone").unwrap();
 
         let mut server = App::new();
         server.add_plugins((MinimalPlugins, ServerPlugin));
-        flat_world(stone).insert_into(&mut server);
-        server.insert_resource(Blocks(registry.clone()));
+        world(stone).insert_into(&mut server);
+        server
+            .insert_resource(Blocks(registry.clone()))
+            .insert_resource(limits);
         server.finish();
         server.cleanup();
         let endpoint = server
@@ -129,13 +161,12 @@ impl Game {
                 let world = app.world();
                 world.get::<Connected>(*entity).is_some()
                     && world.resource::<LocalTimelineSync>().is_synced()
-                    && world.resource::<VoxelWorld>().chunk_positions().count() == CHUNKS
             })
         });
         game
     }
 
-    fn step(&mut self) {
+    pub(super) fn step(&mut self) {
         self.now += TICK_DURATION;
         for app in self
             .clients
@@ -148,7 +179,7 @@ impl Game {
         }
     }
 
-    fn step_until(&mut self, mut done: impl FnMut(&Self) -> bool) {
+    pub(super) fn step_until(&mut self, mut done: impl FnMut(&Self) -> bool) {
         for _ in 0..MAX_STEPS {
             if done(self) {
                 return;
@@ -172,7 +203,7 @@ impl Game {
     }
 
     /// Server: moves the player of netcode client `client_id` (an admin teleport).
-    fn teleport(&mut self, client_id: u64, feet: SubBlockPos) {
+    pub(super) fn teleport(&mut self, client_id: u64, feet: SubBlockPos) {
         let world = self.server.world_mut();
         let link = world
             .query::<(Entity, &RemoteId)>()
@@ -295,12 +326,7 @@ fn an_accepted_edit_is_seen_by_the_other_client() {
         .server
         .world()
         .resource::<ChunkMessages>()
-        .0
-        .iter()
-        .find_map(|m| match m {
-            WorldToClient::ChunkData { pos, revision, .. } if *pos == chunk => Some(*revision),
-            _ => None,
-        });
+        .revision(chunk);
     assert_eq!(cached, Some(ChunkRevision(1)));
 }
 

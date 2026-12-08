@@ -6,6 +6,7 @@
 //! correct server never would (invalid chunks).
 
 mod edits;
+mod streaming;
 
 use std::net::{Ipv4Addr, SocketAddr};
 

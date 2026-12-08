@@ -1,6 +1,6 @@
-//! Wire format tests for block edits: `ClientIntent::EditRequest` (client -> server) and
-//! `WorldToClient::BlockChanged` / `WorldToClient::EditAck` (server -> client). Round-trip,
-//! golden bytes, maximum size, rejection.
+//! Wire format tests for client intents (`ClientIntent::EditRequest`, `ClientIntent::ChunkAck`,
+//! client -> server) and block edits (`WorldToClient::BlockChanged` / `WorldToClient::EditAck`,
+//! server -> client). Round-trip, golden bytes, maximum size, rejection.
 
 use game_protocol::{ClientIntent, Edit, EditResult, WorldToClient};
 use game_voxel::{BlockId, BlockPos, ChunkRevision, Face};
@@ -9,7 +9,9 @@ use serde::Serialize;
 
 /// Largest `ClientIntent`: variant (1) + seq u32 varint (5) + edit variant (1) +
 /// 3 × i32 varint (15) + face (1) + u16 varint (3).
+/// `ChunkAck` = variant (1) + u16 varint (3) is smaller.
 const MAX_INTENT_SIZE: usize = 1 + 5 + 1 + 15 + 1 + 3;
+const MAX_CHUNK_ACK_SIZE: usize = 1 + 3;
 /// Largest edit `WorldToClient`: `EditAck` = variant (1) + seq (5) + result variant (1) +
 /// pos (15) + block (3); `BlockChanged` = 1 + 15 + 3 + 5 is smaller.
 const MAX_EDIT_WORLD_SIZE: usize = 1 + 5 + 1 + 15 + 3;
@@ -78,6 +80,14 @@ proptest! {
     }
 
     #[test]
+    fn chunk_ack_roundtrip(count in any::<u16>()) {
+        let msg = ClientIntent::ChunkAck { count };
+        let bytes = encode(&msg);
+        prop_assert!(bytes.len() <= MAX_CHUNK_ACK_SIZE);
+        prop_assert_eq!(postcard::from_bytes::<ClientIntent>(&bytes).unwrap(), msg);
+    }
+
+    #[test]
     fn world_edit_roundtrip(msg in world_edit_message()) {
         let bytes = encode(&msg);
         prop_assert!(bytes.len() <= MAX_EDIT_WORLD_SIZE);
@@ -105,6 +115,9 @@ fn largest_messages_hit_the_max_size() {
         },
     };
     assert_eq!(encode(&intent).len(), MAX_INTENT_SIZE);
+    let ack = ClientIntent::ChunkAck { count: u16::MAX };
+    assert_eq!(encode(&ack).len(), MAX_CHUNK_ACK_SIZE);
+    const { assert!(MAX_CHUNK_ACK_SIZE <= MAX_INTENT_SIZE) };
     let ack = WorldToClient::EditAck {
         seq: u32::MAX,
         result: EditResult::Rejected {
@@ -119,8 +132,12 @@ fn largest_messages_hit_the_max_size() {
 
 #[test]
 fn invalid_bytes_are_rejected() {
-    // ClientIntent variant 1 does not exist (yet).
-    assert!(postcard::from_bytes::<ClientIntent>(&[1, 0, 0, 0, 0, 0]).is_err());
+    // ClientIntent variant 2 does not exist (yet).
+    assert!(postcard::from_bytes::<ClientIntent>(&[2, 0, 0, 0, 0, 0]).is_err());
+    // ChunkAck, count = a 3-byte varint over u16::MAX (65 536).
+    assert!(postcard::from_bytes::<ClientIntent>(&[1, 0x80, 0x80, 0x04]).is_err());
+    // ChunkAck without its count.
+    assert!(postcard::from_bytes::<ClientIntent>(&[1]).is_err());
     // EditRequest, seq 0, Edit variant 2 does not exist.
     assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 2, 0, 0, 0]).is_err());
     // EditRequest, seq 0, Place at (0, 0, 0), face 6 does not exist.
@@ -201,6 +218,8 @@ fn golden_wire_format() {
                 },
             },
         ),
+        ("chunk ack of 1", ClientIntent::ChunkAck { count: 1 }),
+        ("chunk ack of 300", ClientIntent::ChunkAck { count: 300 }),
     ];
     let world = [
         (

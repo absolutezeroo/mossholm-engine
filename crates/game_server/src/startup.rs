@@ -23,7 +23,8 @@ use crate::{ServerConfig, ServerPlugin, ServerWorld};
 /// (a failing system or observer is never a crash, AGENTS.md), `MinimalPlugins` and
 /// [`ServerPlugin`], then the limits of `config` as resources
 /// ([`EditLimits`](crate::edit::EditLimits),
-/// [`InputLimits`](game_net::InputLimits)). No `LogPlugin`, no transport.
+/// [`InputLimits`](game_net::InputLimits),
+/// [`StreamingLimits`](crate::streaming::StreamingLimits)). No `LogPlugin`, no transport.
 pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mut App {
     // ponytail: no error metric yet; add a counter with the metrics endpoint.
     app.set_error_handler(bevy::ecs::error::error)
@@ -35,6 +36,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         // After the plugins, which initialize them to the defaults.
         .insert_resource(config.edit_limits())
         .insert_resource(config.input_limits())
+        .insert_resource(config.streaming_limits())
 }
 
 /// Loads the base game content (`content_dir/core`): its blocks and its world generator
