@@ -29,8 +29,8 @@ pub use generation::{
     MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK,
 };
 pub use unload::{
-    ChunkResidency, DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_UNLOAD_DELAY_TICKS, MAX_MODIFIED_CHUNKS,
-    MAX_UNLOAD_DELAY_TICKS,
+    ChunkResidency, DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
+    DEFAULT_UNLOAD_DELAY_TICKS, MAX_MODIFIED_CHUNKS, MAX_UNLOAD_DELAY_TICKS, ModifiedCaps,
 };
 
 /// Block column players spawn on: the world origin.
@@ -85,6 +85,8 @@ pub struct WorldLimits {
     /// Modified chunks kept in memory at most; an edit that would modify one more is refused
     /// (`max_modified_chunks`).
     pub max_modified_chunks: usize,
+    /// New chunks one connection may modify (`max_modified_chunks_per_client`).
+    pub max_modified_chunks_per_client: usize,
 }
 
 impl Default for WorldLimits {
@@ -95,6 +97,7 @@ impl Default for WorldLimits {
             generation_results_per_tick: DEFAULT_GENERATION_RESULTS_PER_TICK,
             unload_delay_ticks: DEFAULT_UNLOAD_DELAY_TICKS,
             max_modified_chunks: DEFAULT_MAX_MODIFIED_CHUNKS,
+            max_modified_chunks_per_client: DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
         }
     }
 }
@@ -118,8 +121,13 @@ impl WorldLimits {
         self.unload_delay_ticks.clamp(1, MAX_UNLOAD_DELAY_TICKS)
     }
 
-    pub(crate) fn max_modified_chunks(&self) -> usize {
-        self.max_modified_chunks.clamp(1, MAX_MODIFIED_CHUNKS)
+    /// Both caps, clamped to `1..=MAX_MODIFIED_CHUNKS`, the quota at most the global cap.
+    pub fn modified_caps(&self) -> ModifiedCaps {
+        let global = self.max_modified_chunks.clamp(1, MAX_MODIFIED_CHUNKS);
+        ModifiedCaps {
+            global,
+            per_client: self.max_modified_chunks_per_client.clamp(1, global),
+        }
     }
 }
 

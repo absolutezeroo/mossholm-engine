@@ -26,7 +26,8 @@ use crate::streaming::{
 };
 use crate::world::{
     DEFAULT_GENERATION_MAX_TASKS, DEFAULT_GENERATION_RESULTS_PER_TICK,
-    DEFAULT_GENERATION_TASKS_PER_TICK, DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_SPAWN_PREGEN_RADIUS,
+    DEFAULT_GENERATION_TASKS_PER_TICK, DEFAULT_MAX_MODIFIED_CHUNKS,
+    DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT, DEFAULT_SPAWN_PREGEN_RADIUS,
     DEFAULT_UNLOAD_DELAY_TICKS, MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK,
     MAX_GENERATION_TASKS_PER_TICK, MAX_MODIFIED_CHUNKS, MAX_SPAWN_PREGEN_RADIUS,
     MAX_UNLOAD_DELAY_TICKS, WorldLimits,
@@ -84,6 +85,7 @@ pub struct ServerConfigLayer {
     pub generation_results_per_tick: Option<usize>,
     pub chunk_unload_delay_ticks: Option<u32>,
     pub max_modified_chunks: Option<usize>,
+    pub max_modified_chunks_per_client: Option<usize>,
     pub log_filter: Option<String>,
 }
 
@@ -124,6 +126,7 @@ pub struct ServerConfig {
     pub generation_results_per_tick: Sourced<usize>,
     pub chunk_unload_delay_ticks: Sourced<u32>,
     pub max_modified_chunks: Sourced<usize>,
+    pub max_modified_chunks_per_client: Sourced<usize>,
     pub log_filter: Sourced<String>,
     pub netcode_key: Sourced<NetcodeKey>,
 }
@@ -336,6 +339,16 @@ impl ServerConfig {
                 DEFAULT_MAX_MODIFIED_CHUNKS,
                 layer.max_modified_chunks,
             ),
+            // Unset, the quota follows a lowered global cap: lowering one cap is enough.
+            max_modified_chunks_per_client: from_file(
+                &file,
+                DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT.min(
+                    layer
+                        .max_modified_chunks
+                        .unwrap_or(DEFAULT_MAX_MODIFIED_CHUNKS),
+                ),
+                layer.max_modified_chunks_per_client,
+            ),
             log_filter: from_file(&file, DEFAULT_LOG_FILTER.to_owned(), layer.log_filter),
             netcode_key: load_key(lookup, sources.read_secret_file, errors),
             bind_addr,
@@ -486,6 +499,24 @@ impl ServerConfig {
             MAX_MODIFIED_CHUNKS,
             errors,
         );
+        floor_and_ceiling(
+            "max_modified_chunks_per_client",
+            &self.max_modified_chunks_per_client,
+            1,
+            MAX_MODIFIED_CHUNKS,
+            errors,
+        );
+        // A quota above the global cap would never apply: say so rather than clamp.
+        if self.max_modified_chunks_per_client.value > self.max_modified_chunks.value {
+            errors.push(ConfigError {
+                field: "max_modified_chunks_per_client".to_owned(),
+                origin: self.max_modified_chunks_per_client.origin.clone(),
+                message: format!(
+                    "{} is above max_modified_chunks ({}): it must be at most that",
+                    self.max_modified_chunks_per_client.value, self.max_modified_chunks.value
+                ),
+            });
+        }
         if let Err(e) = EnvFilter::builder().parse(&self.log_filter.value) {
             errors.push(ConfigError {
                 field: "log_filter".to_owned(),
@@ -544,6 +575,7 @@ impl ServerConfig {
             generation_results_per_tick: self.generation_results_per_tick.value,
             unload_delay_ticks: self.chunk_unload_delay_ticks.value,
             max_modified_chunks: self.max_modified_chunks.value,
+            max_modified_chunks_per_client: self.max_modified_chunks_per_client.value,
         }
     }
 
@@ -751,6 +783,13 @@ impl ServerConfig {
             &DEFAULT_MAX_MODIFIED_CHUNKS,
         )
         .field(
+            "max_modified_chunks_per_client",
+            "New chunks one connection may modify (its first edit of a chunk), so that\n\
+             one client cannot use up max_modified_chunks for everyone; a reconnection\n\
+             starts afresh. Range: 1 to max_modified_chunks.",
+            &DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
+        )
+        .field(
             "log_filter",
             "Log filter, tracing EnvFilter syntax (\"info\", \"info,game_server=debug\").\n\
              RUST_LOG, when set, adds its directives on top (dedicated server only).",
@@ -784,7 +823,7 @@ fn floor_and_ceiling<T: PartialOrd + Display + Copy>(
 /// reveals the whole world: `debug` level only) and the key shows only its origin.
 impl Display for ServerConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let lines: [(&str, &dyn Display); 23] = [
+        let lines: [(&str, &dyn Display); 24] = [
             ("bind_addr", &self.bind_addr),
             ("allow_lan", &self.allow_lan),
             ("max_players", &self.max_players),
@@ -817,6 +856,10 @@ impl Display for ServerConfig {
             ),
             ("chunk_unload_delay_ticks", &self.chunk_unload_delay_ticks),
             ("max_modified_chunks", &self.max_modified_chunks),
+            (
+                "max_modified_chunks_per_client",
+                &self.max_modified_chunks_per_client,
+            ),
             ("log_filter", &self.log_filter),
             (
                 "content_dir",

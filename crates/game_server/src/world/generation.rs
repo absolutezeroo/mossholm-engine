@@ -34,21 +34,25 @@ use game_worldgen::WorldGenerator;
 use super::{ChunkMessages, WorldLimits, chunk_data, round_robin};
 use crate::streaming::{ChunkStream, distance_squared};
 
-/// Default generation tasks started per server tick. Server setting
+/// Default generation tasks started per server tick: about 1,900 chunks/s at 30 Hz. A task
+/// takes 0.1 to 0.5 ms in a release build (measured with `cargo run --release -p game`), so
+/// the 4 async compute threads absorb it; 16 made the per-tick cap the bottleneck (480
+/// chunks/s, a fresh 1,773-chunk cylinder in about 4 s). Server setting
 /// `generation_tasks_per_tick`.
-pub const DEFAULT_GENERATION_TASKS_PER_TICK: usize = 16;
+pub const DEFAULT_GENERATION_TASKS_PER_TICK: usize = 64;
 /// Code ceiling of `generation_tasks_per_tick`.
 pub const MAX_GENERATION_TASKS_PER_TICK: usize = 256;
 /// Default generation tasks in flight (running, queued in the pool, or finished and waiting
 /// to be integrated). A few per thread of Bevy's async compute pool (a quarter of the cores,
-/// at most 4 threads by default): enough to keep it busy, few enough that a queued task is
-/// never far behind the players' moves. Server setting `generation_max_tasks`.
-pub const DEFAULT_GENERATION_MAX_TASKS: usize = 32;
+/// at most 4 threads by default): two ticks of starts, enough to keep it busy, few enough
+/// that a queued task is never far behind the players' moves. Server setting
+/// `generation_max_tasks`.
+pub const DEFAULT_GENERATION_MAX_TASKS: usize = 128;
 /// Code ceiling of `generation_max_tasks`: bounds the memory of finished, not integrated
 /// chunks (at most 64 KiB each, twice: storage and encoded bytes).
 pub const MAX_GENERATION_MAX_TASKS: usize = 1024;
 /// Default finished tasks integrated per tick. Server setting `generation_results_per_tick`.
-pub const DEFAULT_GENERATION_RESULTS_PER_TICK: usize = 64;
+pub const DEFAULT_GENERATION_RESULTS_PER_TICK: usize = 128;
 /// Code ceiling of `generation_results_per_tick`.
 pub const MAX_GENERATION_RESULTS_PER_TICK: usize = 1024;
 /// Entries of one client's send queue looked at per tick when picking chunks to generate
@@ -251,6 +255,9 @@ pub(crate) fn spawn_generation(
     for (_, pos) in wanted.into_iter().take(free) {
         generation.start(pos, &generator);
     }
+    // Here, not after collecting: a burst ends with a tick that leaves nothing in flight,
+    // not with each tick that drains it and starts more.
+    generation.end_burst();
 }
 
 /// Loads the finished generation tasks, at most `generation_results_per_tick` per tick, in
@@ -304,5 +311,4 @@ pub(crate) fn collect_generated(
             }
         }
     }
-    generation.end_burst();
 }

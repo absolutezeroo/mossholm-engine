@@ -17,7 +17,8 @@ use crate::streaming::{
 };
 use crate::world::{
     DEFAULT_GENERATION_MAX_TASKS, DEFAULT_GENERATION_RESULTS_PER_TICK,
-    DEFAULT_GENERATION_TASKS_PER_TICK, DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_SPAWN_PREGEN_RADIUS,
+    DEFAULT_GENERATION_TASKS_PER_TICK, DEFAULT_MAX_MODIFIED_CHUNKS,
+    DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT, DEFAULT_SPAWN_PREGEN_RADIUS,
     DEFAULT_UNLOAD_DELAY_TICKS, MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK,
     MAX_GENERATION_TASKS_PER_TICK, MAX_MODIFIED_CHUNKS, MAX_SPAWN_PREGEN_RADIUS,
     MAX_UNLOAD_DELAY_TICKS, WorldLimits,
@@ -314,7 +315,6 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
             "chunk_unload_delay_ticks",
             i64::from(MAX_UNLOAD_DELAY_TICKS),
         ),
-        ("max_modified_chunks", MAX_MODIFIED_CHUNKS as i64),
         ("max_players", MAX_PLAYERS as i64),
         (
             "max_input_messages_per_frame",
@@ -375,6 +375,36 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
     }
     // Below the lower bound that keeps `Interest::drawn` non-empty.
     assert!(load(Some("(streaming_radius: 1)"), &[]).is_err());
+    // The modified chunks caps: the quota is at most the global cap.
+    let max = MAX_MODIFIED_CHUNKS;
+    assert!(load(Some(&format!("(max_modified_chunks: {max})")), &[]).is_ok());
+    let errors = load(Some(&format!("(max_modified_chunks: {})", max + 1)), &[]).unwrap_err();
+    assert!(errors.to_string().contains("never raise it"), "{errors}");
+    let lowered = config(Some("(max_modified_chunks: 2)"), &[]);
+    assert_eq!(
+        lowered.max_modified_chunks_per_client.value, 2,
+        "an unset quota follows the lowered cap"
+    );
+    let errors = load(
+        Some("(max_modified_chunks: 2, max_modified_chunks_per_client: 3)"),
+        &[],
+    )
+    .unwrap_err();
+    assert!(
+        errors
+            .to_string()
+            .contains("max_modified_chunks_per_client")
+            && errors.to_string().contains("at most that"),
+        "{errors}"
+    );
+    let caps = config(
+        Some("(max_modified_chunks: 2, max_modified_chunks_per_client: 1)"),
+        &[],
+    )
+    .world_limits()
+    .modified_caps();
+    assert_eq!((caps.global, caps.per_client), (2, 1));
+    assert!(load(Some("(max_modified_chunks_per_client: 0)"), &[]).is_err());
     // The spawn area may be a single chunk, not more than the ceiling.
     let at_zero = config(Some("(spawn_pregen_radius: 0)"), &[]);
     assert_eq!(at_zero.spawn_pregen_radius.value, 0);
@@ -403,7 +433,7 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
         Some(
             "(generation_tasks_per_tick: 2, generation_max_tasks: 3, \
              generation_results_per_tick: 4, chunk_unload_delay_ticks: 5, \
-             max_modified_chunks: 6)",
+             max_modified_chunks: 6, max_modified_chunks_per_client: 6)",
         ),
         &[],
     );
@@ -415,6 +445,7 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
             generation_results_per_tick: 4,
             unload_delay_ticks: 5,
             max_modified_chunks: 6,
+            max_modified_chunks_per_client: 6,
         }
     );
 }
@@ -524,6 +555,7 @@ fn template_parses_back_to_the_defaults() {
             generation_results_per_tick: Some(DEFAULT_GENERATION_RESULTS_PER_TICK),
             chunk_unload_delay_ticks: Some(DEFAULT_UNLOAD_DELAY_TICKS),
             max_modified_chunks: Some(DEFAULT_MAX_MODIFIED_CHUNKS),
+            max_modified_chunks_per_client: Some(DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT),
             log_filter: Some("info".to_owned()),
         }
     );

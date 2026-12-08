@@ -11,10 +11,18 @@
 //!
 //! Modified chunks are tracked here, not read from revisions: an edit marks its chunk before
 //! anything else, so no failure further on can let it be unloaded.
-// ponytail: a modified chunk stays in memory for good, at most `max_modified_chunks` of them
-// (past that, an edit that would modify one more is refused). Chunk persistence (the future
-// persistence ADR named in ADR 0014, `game_persistence`) saves them and lifts both: then any
-// idle chunk can be unloaded.
+//!
+//! Their number is capped twice (rules of `crate::edit`): each connection may modify at most
+//! `max_modified_chunks_per_client` new chunks (fairness: one client cannot use up the room
+//! of the others), and the server holds at most `max_modified_chunks` (the hard memory bound;
+//! reaching it is an operator alert, logged once). The quota lives on the connection
+//! (`EditLimiter`): a reconnecting player starts a fresh quota, its chunks stay counted
+//! against the global cap. Fairness is per connection, not per person: simultaneous or
+//! successive connections of one player (4 at the defaults) can fill the global cap, never
+//! exceed it.
+// ponytail: a modified chunk stays in memory for good, under both caps. Chunk persistence
+// (ADR 0006, `game_persistence`) saves them and lifts this: then any idle chunk can be
+// unloaded, and the quota can follow the player (`PlayerId`) rather than the connection.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -39,15 +47,30 @@ const SWEEP_PER_TICK: usize = 1024;
 pub const DEFAULT_MAX_MODIFIED_CHUNKS: usize = 4096;
 /// Code ceiling of `max_modified_chunks` (2 GiB at worst).
 pub const MAX_MODIFIED_CHUNKS: usize = 16_384;
+/// Default new chunks one connection may modify: a quarter of the default global cap, so at
+/// least four clients get their full quota. Server setting `max_modified_chunks_per_client`,
+/// at most `max_modified_chunks`.
+pub const DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT: usize = 1024;
+
+/// The two caps on modified chunks, clamped (`WorldLimits::modified_caps`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ModifiedCaps {
+    /// Modified chunks the server holds at most: the memory bound.
+    pub global: usize,
+    /// New chunks one connection may modify (first edit of a chunk), at most.
+    pub per_client: usize,
+}
 
 /// Which loaded chunks may be unloaded, and since when nobody wants them.
 #[derive(Resource, Default, Debug)]
 pub struct ChunkResidency {
     /// Never unloaded: the spawn area.
     pinned: BTreeSet<ChunkPos>,
-    /// Edited since loaded: never unloaded (until chunk persistence). At most the cap given
-    /// to [`Self::may_modify`], plus the edits of one frame.
+    /// Edited since loaded: never unloaded (until chunk persistence). At most
+    /// [`ModifiedCaps::global`].
     modified: BTreeSet<ChunkPos>,
+    /// Whether the global cap was reached (logged once: an operator alert).
+    warned_full: bool,
     /// Loaded, unmodified chunks seen unwanted, with the tick they were first seen so.
     idle_since: BTreeMap<ChunkPos, Tick>,
     /// The last chunk the sweep looked at.
@@ -69,9 +92,10 @@ impl ChunkResidency {
         self.pinned.contains(&pos)
     }
 
-    /// Records an edit of chunk `pos`: it is never unloaded from now on.
-    pub fn mark_modified(&mut self, pos: ChunkPos) {
-        self.modified.insert(pos);
+    /// Records an edit of chunk `pos`: it is never unloaded from now on. Returns whether it
+    /// was not modified before (the editor's quota counts it).
+    pub fn mark_modified(&mut self, pos: ChunkPos) -> bool {
+        self.modified.insert(pos)
     }
 
     pub fn is_modified(&self, pos: ChunkPos) -> bool {
@@ -82,9 +106,15 @@ impl ChunkResidency {
         self.modified.len()
     }
 
-    /// Whether an edit may modify chunk `pos`: it already is, or fewer than `max` chunks are.
-    pub fn may_modify(&self, pos: ChunkPos, max: usize) -> bool {
-        self.modified.contains(&pos) || self.modified.len() < max
+    /// Whether the global cap was reached at least once.
+    pub fn warned_full(&self) -> bool {
+        self.warned_full
+    }
+
+    /// Records that the global cap was reached. Returns `true` the first time only (the
+    /// caller logs the alert).
+    pub(crate) fn alert_full(&mut self) -> bool {
+        !std::mem::replace(&mut self.warned_full, true)
     }
 }
 
