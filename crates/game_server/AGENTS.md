@@ -1,7 +1,7 @@
 # game_server: local rules
 
 Run: `cargo run -p game_server` (listens on `127.0.0.1:5000`). Settings via environment variables (`src/config.rs`): `VOXEL_SERVER_ADDR`, `VOXEL_SEED`, `VOXEL_WORLD_RADIUS` (1 to 16, default 4), `VOXEL_NETCODE_KEY` (64 hex digits, default `game_net::DEV_PRIVATE_KEY`), `VOXEL_CONTENT_DIR`, `VOXEL_ALLOW_LAN=1` (explicit private LAN address; `0.0.0.0`, `::` and public addresses are always refused before the X1 gate). At most 16 simultaneous clients.
-Structure: library (`ServerPlugin`, `ServerWorld`, config) + `main.rs` (I/O: files, socket). In-memory client + server tests: `tests/connection.rs`.
+Structure: library (`ServerPlugin`, `ServerWorld`, config, `startup.rs`) + `main.rs` (settings, UDP socket, `LogPlugin`). `startup.rs` is shared with the integrated server of the `game` binary (ADR 0018): `add_server_plugins` (error handler, `MinimalPlugins` at one frame per tick, `ServerPlugin`; **no** `LogPlugin`, the integrated server logs through the client's), `load_core_pack`, `generate_world`, `start_netcode(app, config, transport)`. Keep both binaries on these functions so the integrated server runs exactly the dedicated server's code. Never depend on `game_client`. In-memory client + server tests: `tests/connection.rs`.
 
 Headless binary exposed to the Internet. It is authoritative over the entire world state.
 

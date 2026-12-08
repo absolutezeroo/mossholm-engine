@@ -45,7 +45,7 @@ game_voxel ◀── game_protocol ◀── game_sim ◀── game_net ◀─�
 
 game_voxel ◀── game_content ◀── game_sim, game_server, game_client      (ADR 0010)
 game_voxel, game_content ◀── game_worldgen ◀── game_server (only)       (ADR 0015)
-game_client, game_server ◀── game (only crate that depends on both)     (ADR 0018, planned)
+game_client, game_server ◀── game (only crate that depends on both)     (ADR 0018)
 ```
 
 ### `crates/game_voxel`
@@ -104,7 +104,7 @@ Database (ADR 0006): SQLite, one file per world, for solo, LAN and dedicated ser
 
 ### `crates/game_server`
 Headless binary.
-- Library + binary. `main.rs`: settings (`config.rs`, `VOXEL_*` variables, X1 gate on the address), `core` pack, world generation, UDP socket + netcode server. The rest is testable in memory (`tests/connection.rs`).
+- Library + binary. `main.rs`: settings (`config.rs`, `VOXEL_*` variables, X1 gate on the address), UDP socket + netcode server. `startup.rs`, shared with the integrated server of `game`: plugins without `LogPlugin` (`add_server_plugins`), `core` pack loading, world generation, `start_netcode` on any transport. The rest is testable in memory (`tests/connection.rs`).
 - `ServerPlugin`: `NetServerPlugin`, `SimPlugin` without `LocalTickPlugin`, client lifecycle (`session.rs`): `ReplicationSender` on each new link, player created and whole world pushed on `WorldChannel` at `Connected` (step N4; after `Ready` at step N7), player removed by lightyear on disconnect (`Lifetime::SessionBased`).
 - `ServerWorld` (`world.rs`): small world generated synchronously at startup, surrounded by a one-chunk shell of air; `ChunkData` messages built once; spawn point.
 - Upcoming: per-link `Session` state (pre-game, ADR 0012).
@@ -115,17 +115,17 @@ Headless binary.
 - `mods` module *(planned, ADR 0013)*: Wasm scripts from packs on wasmtime, server side only; their commands are validated like intents.
 
 ### `crates/game_client`
-Bevy library (lib target *planned*, ADR 0018) and thin network binary. Plays only over the network, including against the integrated server of `game` (`cargo run -p game_client --features dev`, after `cargo run -p game_server`):
-- `net`: connection (`connection`: `spawn_client(auth, transport)`, UDP today, in-memory transport for an integrated server later; `Authentication::Manual` with the dev key only under the `dev` feature), received chunks (`world_sync`: `WorldToClient` → checked and decoded → `VoxelWorld` → `MeshQueue`), replicated players (`players`: capsule, local player on `Add<Predicted>`).
+Bevy library and thin network binary. Always plays through the network stack, the integrated server of `game` included. Library: `build_app(registry)` (windowed app) and `ClientCorePlugin` (network, prediction, chunks, meshing; headless-testable). Binary: UDP client (`cargo run -p game_client --features dev`, after `cargo run -p game_server`), which retries the connection with a capped backoff until the first success:
+- `net`: connection (`connection`: a `ServerConnection { auth, transport }` resource starts it, `Transport::Udp` or `Transport::InProcess(CrossbeamIo)`, then `spawn_client(auth, transport)`; `Authentication::Manual` with the dev key only under the `dev` feature, a per-session key in `game`), received chunks (`world_sync`: `WorldToClient` → checked and decoded → `VoxelWorld` → `MeshQueue`), replicated players (`players`: capsule, local player on `Add<Predicted>`).
 - `player`: input sampled into `MoveActionState` (`WriteMoveInput` set), camera, aiming, edits predicted then sent to the server.
 - `terrain`: async meshing and chunk mesh entities; biome tinting *(planned, ADR 0019)*: per-column biome plane, blended once per column into a 33 × 33 corner lattice, multiplied into `ATTRIBUTE_COLOR`; `debug`: F3 overlay (including connection state and RTT).
 - `ClientPlugin` *(planned)*: input, prediction and interpolation (via `game_net`), async chunk meshing (only when all 26 neighbors are present, stale results discarded, ADR 0014), `ToonMaterial` *(planned)* (`ExtendedMaterial<StandardMaterial, ToonExt>`), outlines, UI.
 
-### `crates/game` *(planned, ADR 0018)*
-The player's binary: the only crate that depends on `game_client` and `game_server`.
-- Client `App` on the main thread (built first: it sets up the task pools and carries the only `LogPlugin`); server `App` built **inside** its own thread (`App` is not `Send`), linked to the client by `CrossbeamIo`, stopped by a flag then `join()`.
-- Random netcode key per session (never `DEV_PRIVATE_KEY`); tokens handed out by the host to LAN players.
-- "Open to LAN": `ServerUdpIo` bound to the LAN address on the same server entity, multicast announcement `239.255.86.79:45860` with TTL 1; simulation paused only in solo when no LAN player is connected.
+### `crates/game`
+The player's binary (`cargo run -p game`): the only crate that depends on both `game_client` and `game_server`. `src/integrated.rs`:
+- Client `App` on the main thread (built first: it sets the task pools and holds the only `LogPlugin`); server `App` built **inside** its own thread named `server` (`App` is not `Send`), running the dedicated server's plugins at one frame per `TICK_DURATION`, linked to the client by `CrossbeamIo`. The client connects once the server thread reports its netcode server started (world generated); it exits with an error if the thread ends first. Window closed: stop flag, `AppExit` in the server app, `join()` from the client thread.
+- Random netcode key per session (`try_generate_key`, never `DEV_PRIVATE_KEY`), kept in memory; `server_addr_check: false` while the server only has the crossbeam link. *(planned)* tokens handed by the host to LAN players.
+- *(planned)* "Open to LAN": `ServerUdpIo` bound to the LAN address on the same server entity, multicast announcement `239.255.86.79:45860` with TTL 1; simulation paused only in solo when no LAN player is connected.
 
 ### `crates/xtask`
 Automation: `ci`, `check`, `deps-check`, `sync-skills`, `protocol-check`.

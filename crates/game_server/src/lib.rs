@@ -1,15 +1,18 @@
 //! Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 //!
 //! It validates every client intent against its own state; see `crates/game_server/AGENTS.md`.
-//! The binary (`main.rs`) reads the settings and the content, generates the world, binds the
-//! UDP socket and runs the app; this library holds everything a test can run in-process.
+//! The binary (`main.rs`) reads the settings, binds the UDP socket and runs the app; the
+//! `game` binary runs the same app on a thread with an in-memory link (integrated server,
+//! ADR 0018). This library holds what both share and everything a test can run in-process.
 //!
-//! Wiring: `MinimalPlugins`, [`ServerPlugin`], the [`game_sim::Blocks`] resource, a
-//! [`ServerWorld`] (`insert_into`), then a started netcode server entity on any transport.
+//! Wiring: [`add_server_plugins`] (or `MinimalPlugins` + [`ServerPlugin`]), the
+//! [`game_sim::Blocks`] resource, a [`ServerWorld`] (`insert_into`), then a started netcode
+//! server entity on any transport ([`start_netcode`]).
 
 mod config;
 pub mod edit;
 mod session;
+mod startup;
 pub mod streaming;
 mod world;
 
@@ -17,6 +20,7 @@ pub use config::{
     ConfigError, DEFAULT_RADIUS, DEFAULT_SEED, Exposure, ExposureError, MAX_RADIUS, ServerConfig,
     check_exposure, env,
 };
+pub use startup::{add_server_plugins, generate_world, load_core_pack, start_netcode};
 pub use world::{ChunkMessages, ServerWorld, SpawnPoint, chunk_data};
 
 use bevy::prelude::*;

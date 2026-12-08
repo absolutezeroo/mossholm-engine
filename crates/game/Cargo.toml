@@ -1,0 +1,33 @@
+[package]
+name = "game"
+description = "The player's executable: the client plus, for single player, an integrated server on its own thread (ADR 0018)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The only crate allowed to depend on both (`cargo xtask deps-check`, ADR 0018).
+game_client.workspace = true
+game_server.workspace = true
+game_net.workspace = true
+game_sim.workspace = true
+game_voxel.workspace = true
+game_content.workspace = true
+# The window and rendering come from game_client (default features); the integrated server's
+# app itself only adds `MinimalPlugins`.
+bevy = { workspace = true, features = ["std"] }
+# The in-memory link between the two apps and the per-session netcode key.
+lightyear = { workspace = true, features = ["std", "client", "server", "netcode", "crossbeam"] }
+# "Server started" signal from the server thread to the client app (`Receiver` is `Sync`, so
+# it fits in a resource; a dropped sender means the server thread ended).
+crossbeam-channel.workspace = true
+anyhow.workspace = true
+
+[dev-dependencies]
+# The integration test checks the local player (`Controlled` + `Predicted`).
+lightyear = { workspace = true, features = ["prediction"] }

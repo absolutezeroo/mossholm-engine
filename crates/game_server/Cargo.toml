@@ -24,7 +24,7 @@ bevy = { workspace = true, features = ["std", "bevy_log"] }
 # lives in game_net. Same feature names as game_net's (lightyear 0.31.0's Cargo.toml).
 lightyear = { workspace = true, features = ["std", "server", "netcode", "udp", "replication"] }
 thiserror.workspace = true
-# Only `main` (binary): startup errors.
+# Startup errors only (`main.rs`, `startup.rs`: files, world generation), never in the tick.
 anyhow.workspace = true
 
 [dev-dependencies]
