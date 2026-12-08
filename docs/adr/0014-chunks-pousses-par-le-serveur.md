@@ -51,6 +51,7 @@ Option retenue : **1**.
 **Chunks uniformes envoyés presque gratuitement.** Chez nous, un chunk absent signifie « inconnu » et le contrôleur y gèle le joueur (ADR 0008) : on doit donc envoyer aussi les chunks d'air. `ChunkStorage::Uniform(id)` part comme `ChunkPayload::Uniform(BlockId)` (position, révision, deux octets), **sans compression**. Les autres partent en `ChunkPayload::Encoded(..)`, borné (taille et codec : ADR 0005, amendement du 2026-12-07).
 
 **Un seul channel `World`, serveur → client, `OrderedReliable`, priorité basse.** Il transporte `ChunkData { pos, revision, payload }`, `ChunkUnload { pos }`, `BlockChanged { pos, block, revision }` et `EditAck { seq, result }`, dans un enum dédié à ce couple (channel, sens). Le client ne voit donc jamais une édition avant son chunk. On accepte le blocage en tête de file : un accusé d'édition peut attendre derrière les chunks en vol ; la fenêtre borne ce délai et la priorité basse du channel laisse passer les mouvements devant. On ne séparera les channels que si une mesure montre une latence d'édition gênante (un nouvel ADR, alors).
+  - Complété par l'ADR 0019 (2026-12-08) : `ChunkData` portera aussi le plan de biomes (ids 32 × 32 à palette) de sa colonne, pour la teinte côté client.
 
 **Éditions : `seq` par joueur, révision par chunk.**
 - Le client envoie `EditRequest { seq: u32, edit }` sur le channel d'intentions client (fiable ordonné, ADR 0003). `seq` est local au client et croissant.
