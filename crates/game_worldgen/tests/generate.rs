@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use game_content::WorldgenSettings;
+use game_content::{ContentError, WorldgenSettings};
 use game_voxel::{
     BlockDef, BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, LocalPos,
     WORLD_MAX_Y, WORLD_MIN_Y,
@@ -321,19 +321,33 @@ fn concurrent_generation_gives_the_same_chunks() {
     }
 }
 
+/// Every block the settings name must exist: terrain, shore and bedrock blocks are
+/// checked like the biomes' (all errors at once).
 #[test]
-fn missing_required_block_is_a_typed_error() {
+fn missing_block_is_a_typed_error() {
     let registry = registry(&["core:stone", "core:dirt", "core:grass"]);
+    let unknown = |at: &str, name: &str| ContentError::UnknownBlock {
+        at: at.into(),
+        name: name.into(),
+    };
     assert_eq!(
         WorldGenerator::new(SEED, &settings(), &registry).err(),
-        Some(WorldGenError::MissingBlock("core:sand".into()))
+        Some(WorldGenError::Invalid(vec![
+            unknown("shore_block", "core:sand"),
+            unknown("bedrock.block", "core:bedrock"),
+            unknown("biomes[1].top", "core:sand"),
+            unknown("biomes[1].filler", "core:sand"),
+        ]))
     );
 }
 
+/// `bedrock: None` gives a stone floor, and no bedrock block is needed.
 #[test]
 fn bedrock_is_optional() {
     let registry = registry(&["core:stone", "core:dirt", "core:grass", "core:sand"]);
-    let generator = WorldGenerator::new(SEED, &settings(), &registry).unwrap();
+    let mut settings = settings();
+    settings.bedrock = None;
+    let generator = WorldGenerator::new(SEED, &settings, &registry).unwrap();
     let floor = generator.generate_chunk(floor_chunk());
     assert_eq!(floor, ChunkStorage::Uniform(BlockId(1)));
 }

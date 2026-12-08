@@ -13,6 +13,11 @@ use crate::{ContentError, LoadError, ParseError, parse_ron};
 pub const MAX_BIOMES: usize = 256;
 /// At most this many octaves per noise (cost grows linearly, detail vanishes beyond that).
 pub const MAX_OCTAVES: u32 = 16;
+/// At most this many surface blocks (top + filler) per column: the generator scans this far
+/// above each chunk to find the air that decides the layers.
+pub const MAX_SURFACE_DEPTH: i32 = 32;
+/// At most this many bedrock layers: the floor stays inside the world's lowest chunk.
+pub const MAX_BEDROCK_LAYERS: i32 = 32;
 
 /// Contents of `worldgen.ron`. Shortened example (the shipped file has every field):
 ///
@@ -20,6 +25,10 @@ pub const MAX_OCTAVES: u32 = 16;
 /// (
 ///     version: 1,
 ///     sea_level: 0,
+///     default_block: "core:stone",
+///     shore_block: "core:sand",
+///     surface_depth: 4,
+///     bedrock: Some((block: "core:bedrock", max_layers: 3, salt: "core:bedrock")),
 ///     noises: (
 ///         continentalness: (salt: "core:continentalness", period: 1024.0, octaves: 3, gain: 0.5, lacunarity: 2.0),
 ///         // erosion, temperature, humidity, detail, density: same shape
@@ -44,11 +53,33 @@ pub struct WorldgenSettings {
     pub version: u32,
     /// Columns whose top block is at most `sea_level + 1` get shore blocks (sand).
     pub sea_level: i32,
+    /// Solid terrain below the surface layers, by name.
+    pub default_block: String,
+    /// Top and filler of columns whose top block is at most `sea_level + 1`, by name.
+    pub shore_block: String,
+    /// A solid block right under air is its biome's `top`, the next `surface_depth - 1`
+    /// solid blocks its `filler`. 1 to [`MAX_SURFACE_DEPTH`].
+    pub surface_depth: i32,
+    /// World floor; `None` for none (the floor is then `default_block`).
+    pub bedrock: Option<BedrockSettings>,
     pub noises: Noises,
     pub splines: Splines,
     pub density: DensitySettings,
     /// Nearest climate point wins; on a tie, the first in this list.
     pub biomes: Vec<BiomeSettings>,
+}
+
+/// The world floor: 1 to `max_layers` blocks of `block` from the world's lowest y, the count
+/// chosen per column by a hash of the seed and `salt`.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BedrockSettings {
+    pub block: String,
+    /// 1 to [`MAX_BEDROCK_LAYERS`].
+    pub max_layers: i32,
+    /// Name hashed into the world seed (`core:bedrock`): renaming it changes the floor. Must
+    /// differ from every noise salt.
+    pub salt: String,
 }
 
 /// Every noise field of the generator. Two fields must never share a salt (they would be
@@ -164,8 +195,9 @@ pub fn parse_worldgen(src: &str) -> Result<WorldgenSettings, ParseError> {
 
 /// Checks what serde cannot and returns **every** violation (empty = valid): positive
 /// finite periods, octave counts, finite gains and lacunarities, unique salts and biome
-/// names, splines with points in strictly increasing `x`, non-negative roughness, biome
-/// blocks that exist in `registry`.
+/// names, splines with points in strictly increasing `x`, non-negative roughness, surface
+/// depth and bedrock layer ranges, blocks (terrain, bedrock, biomes) that exist in
+/// `registry`.
 #[must_use]
 pub fn validate_worldgen(
     settings: &WorldgenSettings,
@@ -174,6 +206,14 @@ pub fn validate_worldgen(
     let mut errors = Vec::new();
     let out_of_range = |errors: &mut Vec<ContentError>, at: String, expected: &'static str| {
         errors.push(ContentError::OutOfRange { at, expected });
+    };
+    let check_block = |errors: &mut Vec<ContentError>, at: String, name: &String| {
+        if registry.id_of(name).is_none() {
+            errors.push(ContentError::UnknownBlock {
+                at,
+                name: name.clone(),
+            });
+        }
     };
 
     let n = &settings.noises;
@@ -235,18 +275,37 @@ pub fn validate_worldgen(
         });
     }
 
+    if !(1..=MAX_SURFACE_DEPTH).contains(&settings.surface_depth) {
+        out_of_range(&mut errors, "surface_depth".into(), "1 to 32");
+    }
+    check_block(&mut errors, "default_block".into(), &settings.default_block);
+    check_block(&mut errors, "shore_block".into(), &settings.shore_block);
+    if let Some(bedrock) = &settings.bedrock {
+        if !(1..=MAX_BEDROCK_LAYERS).contains(&bedrock.max_layers) {
+            out_of_range(&mut errors, "bedrock.max_layers".into(), "1 to 32");
+        }
+        check_block(&mut errors, "bedrock.block".into(), &bedrock.block);
+    }
+
     let mut salts = BTreeSet::new();
-    for (field, noise) in noises {
-        let at = format!("noises.{field}.salt");
-        if !is_valid_name(&noise.salt) {
+    let bedrock_salt = settings
+        .bedrock
+        .as_ref()
+        .map(|b| ("bedrock.salt".to_owned(), &b.salt));
+    let all_salts = noises
+        .iter()
+        .map(|(field, noise)| (format!("noises.{field}.salt"), &noise.salt))
+        .chain(bedrock_salt);
+    for (at, salt) in all_salts {
+        if !is_valid_name(salt) {
             errors.push(ContentError::InvalidId {
                 at,
-                name: noise.salt.clone(),
+                name: salt.clone(),
             });
-        } else if !salts.insert(noise.salt.as_str()) {
+        } else if !salts.insert(salt.as_str()) {
             errors.push(ContentError::DuplicateId {
                 at,
-                name: noise.salt.clone(),
+                name: salt.clone(),
             });
         }
     }
@@ -284,14 +343,8 @@ pub fn validate_worldgen(
                 expected: "finite numbers",
             });
         }
-        for (what, block) in [("top", &biome.top), ("filler", &biome.filler)] {
-            if registry.id_of(block).is_none() {
-                errors.push(ContentError::UnknownBlock {
-                    at: at(what),
-                    name: block.clone(),
-                });
-            }
-        }
+        check_block(&mut errors, at("top"), &biome.top);
+        check_block(&mut errors, at("filler"), &biome.filler);
     }
     errors
 }
@@ -409,6 +462,93 @@ mod tests {
         );
         assert!(matches!(errors[6], ContentError::DuplicateId { .. }));
         assert!(matches!(errors[3], ContentError::EmptyTable(_)));
+    }
+
+    #[test]
+    fn terrain_fields_are_validated() {
+        let range = |at: &str| ContentError::OutOfRange {
+            at: at.into(),
+            expected: "1 to 32",
+        };
+        let unknown = |at: &str, name: &str| ContentError::UnknownBlock {
+            at: at.into(),
+            name: name.into(),
+        };
+        let mut s = core();
+        s.default_block = "core:stonee".into();
+        s.shore_block = "core:sandd".into();
+        s.surface_depth = 0;
+        assert_eq!(
+            validate_worldgen(&s, &registry()),
+            [
+                range("surface_depth"),
+                unknown("default_block", "core:stonee"),
+                unknown("shore_block", "core:sandd"),
+            ]
+        );
+        s = core();
+        s.surface_depth = MAX_SURFACE_DEPTH + 1;
+        assert_eq!(validate_worldgen(&s, &registry()), [range("surface_depth")]);
+        s.surface_depth = MAX_SURFACE_DEPTH;
+        assert_eq!(validate_worldgen(&s, &registry()), []);
+    }
+
+    #[test]
+    fn bedrock_is_validated() {
+        let mut s = core();
+        let bedrock = s.bedrock.as_mut().unwrap();
+        bedrock.block = "core:bedrok".into();
+        bedrock.max_layers = 0;
+        bedrock.salt = "core:height".into();
+        assert_eq!(
+            validate_worldgen(&s, &registry()),
+            [
+                ContentError::OutOfRange {
+                    at: "bedrock.max_layers".into(),
+                    expected: "1 to 32",
+                },
+                ContentError::UnknownBlock {
+                    at: "bedrock.block".into(),
+                    name: "core:bedrok".into(),
+                },
+                ContentError::DuplicateId {
+                    at: "bedrock.salt".into(),
+                    name: "core:height".into(),
+                },
+            ]
+        );
+        let bedrock = s.bedrock.as_mut().unwrap();
+        bedrock.block = "core:bedrock".into();
+        bedrock.max_layers = MAX_BEDROCK_LAYERS + 1;
+        bedrock.salt = "Bedrock".into();
+        assert_eq!(
+            validate_worldgen(&s, &registry()),
+            [
+                ContentError::OutOfRange {
+                    at: "bedrock.max_layers".into(),
+                    expected: "1 to 32",
+                },
+                ContentError::InvalidId {
+                    at: "bedrock.salt".into(),
+                    name: "Bedrock".into(),
+                },
+            ]
+        );
+        // No floor at all is valid.
+        s.bedrock = None;
+        assert_eq!(validate_worldgen(&s, &registry()), []);
+    }
+
+    #[test]
+    fn unknown_bedrock_field_is_rejected_with_position() {
+        let src = CORE_WORLDGEN.replacen("max_layers: 3", "max_layer: 3", 1);
+        let err = parse_worldgen(&src).unwrap_err();
+        assert!(err.message.contains("max_layer"), "{err}");
+        let line = CORE_WORLDGEN
+            .lines()
+            .position(|l| l.contains("max_layers: 3"))
+            .unwrap();
+        assert_eq!(err.line, line + 1, "{err}");
     }
 
     #[test]

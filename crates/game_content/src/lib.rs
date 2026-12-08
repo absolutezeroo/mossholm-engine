@@ -29,9 +29,10 @@ pub use pack::{CORE_PACK_ID, Dependency, PackManifest, is_valid_pack_id, parse_m
 /// Re-exported so callers build and compare versions with the same `semver` as the manifest.
 pub use semver::{Version, VersionReq};
 pub use worldgen::{
-    BiomeClimate, BiomeSettings, ClimateInput, DensitySettings, MAX_BIOMES, MAX_OCTAVES,
-    NoiseSettings, Noises, SplinePoint, SplineSettings, Splines, WorldgenSettings, load_worldgen,
-    parse_worldgen, validate_worldgen,
+    BedrockSettings, BiomeClimate, BiomeSettings, ClimateInput, DensitySettings,
+    MAX_BEDROCK_LAYERS, MAX_BIOMES, MAX_OCTAVES, MAX_SURFACE_DEPTH, NoiseSettings, Noises,
+    SplinePoint, SplineSettings, Splines, WorldgenSettings, load_worldgen, parse_worldgen,
+    validate_worldgen,
 };
 
 use game_voxel::RegistryError;

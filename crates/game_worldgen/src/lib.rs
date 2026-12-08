@@ -9,7 +9,7 @@
 //! column, four climate noises go through splines to a surface height and a roughness; a 3D
 //! density in a band around that surface, sampled on a coarse lattice, adds overhangs and
 //! small cliffs (`density`). The nearest climate point picks the biome, which picks the
-//! surface layers. Sand at and below sea level, and a bedrock floor. Runs on the server
+//! surface layers. Shore blocks at and below sea level, and a bedrock floor. Runs on the server
 //! only; clients receive chunks. Rules: `crates/game_worldgen/AGENTS.md`.
 
 mod biome;
@@ -34,16 +34,6 @@ use game_voxel::{
     BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, ChunkStorage, LocalPos, WORLD_MAX_Y,
     WORLD_MIN_Y,
 };
-/// Surface layers: a solid block right under air is the top block, the next
-/// `SURFACE_DEPTH - 1` solid blocks under it are filler. Applies under every air gap, so the
-/// ground under an overhang gets its layers too.
-const SURFACE_DEPTH: i32 = 4;
-/// Bedrock fills 1 to `BEDROCK_LAYERS` blocks from `WORLD_MIN_Y`, chosen per column.
-const BEDROCK_LAYERS: i32 = 3;
-const BEDROCK_TOP: i32 = WORLD_MIN_Y + BEDROCK_LAYERS - 1;
-
-/// Salts name each use of the seed (see `hash::salt`).
-const BEDROCK_SALT: u64 = hash::salt("core:bedrock");
 
 /// Why a generator could not be built.
 #[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
@@ -77,42 +67,77 @@ pub struct WorldGenerator {
     max_height: i32,
     columns: ColumnCache,
     blocks: Blocks,
-    /// Columns whose top block is at most `sea_level + 1` get sand instead of their
-    /// biome's layers.
+    /// Columns whose top block is at most `sea_level + 1` get the shore block instead of
+    /// their biome's layers.
     sea_level: i32,
+    /// Surface layers: a solid block right under air is the top block, the next
+    /// `surface_depth - 1` solid blocks under it are filler. Applies under every air gap, so
+    /// the ground under an overhang gets its layers too. 1 to 32 (validated).
+    surface_depth: i32,
     /// Biome names, indexed by `Biome`.
     biome_names: Box<[String]>,
 }
 
 /// Blocks resolved by name once, so content packs decide the ids.
 struct Blocks {
+    /// `default_block` of the settings.
     stone: BlockId,
+    /// `shore_block` of the settings.
     sand: BlockId,
     /// Optional: without it the world floor is stone.
-    bedrock: Option<BlockId>,
+    bedrock: Option<Bedrock>,
     /// Surface layers, indexed by `Biome`.
     biomes: Box<[Layers]>,
 }
 
+/// The world floor, resolved from `BedrockSettings`.
+#[derive(Clone, Copy)]
+struct Bedrock {
+    block: BlockId,
+    /// 1 to 32 (validated).
+    max_layers: i32,
+    /// Highest y bedrock can reach: `WORLD_MIN_Y + max_layers - 1`.
+    top: i32,
+    /// `hash::salt` of the settings' salt name.
+    salt: u64,
+}
+
+impl Bedrock {
+    /// Highest bedrock block of the column: `WORLD_MIN_Y` plus 0 to `max_layers - 1`.
+    fn top_at(self, seed: u64, x: i32, z: i32) -> i32 {
+        let h = hash::column(seed, self.salt, x, z);
+        // `max_layers` is 1 to 32 (validated), so the modulus is non-zero and the remainder
+        // fits in an `i32`.
+        WORLD_MIN_Y + (h % self.max_layers as u64) as i32
+    }
+}
+
 impl WorldGenerator {
-    /// Resolves `core:stone` and `core:sand` (required) and `core:bedrock` (optional) in
-    /// `registry`, then validates `settings` against it (`game_content::validate_worldgen`,
-    /// biome blocks included) and checks that the terrain fits in the world's height.
+    /// Validates `settings` against `registry` (`game_content::validate_worldgen`: every
+    /// block it names must exist), resolves those blocks and checks that the terrain fits in
+    /// the world's height.
     pub fn new(
         seed: u64,
         settings: &WorldgenSettings,
         registry: &BlockRegistry,
     ) -> Result<Self, WorldGenError> {
-        let stone = block_id(registry, "core:stone")?;
-        let sand = block_id(registry, "core:sand")?;
         let errors = game_content::validate_worldgen(settings, registry);
         if !errors.is_empty() {
             return Err(WorldGenError::Invalid(errors));
         }
+        let bedrock = match &settings.bedrock {
+            Some(b) => Some(Bedrock {
+                block: block_id(registry, &b.block)?,
+                max_layers: b.max_layers,
+                top: WORLD_MIN_Y + b.max_layers - 1,
+                salt: hash::salt(&b.salt),
+            }),
+            None => None,
+        };
         let blocks = Blocks {
-            stone,
-            sand,
-            bedrock: registry.id_of("core:bedrock"),
+            stone: block_id(registry, &settings.default_block)?,
+            sand: block_id(registry, &settings.shore_block)?,
+            bedrock,
             biomes: biome::resolve_layers(&settings.biomes, registry)?,
         };
         let sampler = ColumnSampler::new(seed, settings);
@@ -132,6 +157,7 @@ impl WorldGenerator {
             columns: ColumnCache::default(),
             blocks,
             sea_level: settings.sea_level,
+            surface_depth: settings.surface_depth,
             biome_names: settings.biomes.iter().map(|b| b.name.clone()).collect(),
         })
     }
@@ -166,13 +192,14 @@ impl WorldGenerator {
         }
         let y_min = pos.block(LocalPos::default()).y;
         let y_max = y_min + CHUNK_SIZE - 1;
-        let has_bedrock = self.blocks.bedrock.is_some() && y_min <= BEDROCK_TOP;
+        let depth = self.surface_depth;
+        let has_bedrock = self.blocks.bedrock.is_some_and(|b| y_min <= b.top);
         // Early exits from the global bounds, before touching any column. A block is stone
-        // when it and the `SURFACE_DEPTH` blocks above it are solid.
+        // when it and the `surface_depth` blocks above it are solid.
         if y_min > self.max_height {
             return air;
         }
-        if !has_bedrock && y_max + SURFACE_DEPTH <= self.min_height {
+        if !has_bedrock && y_max + depth <= self.min_height {
             return stone;
         }
 
@@ -181,7 +208,7 @@ impl WorldGenerator {
         if y_min > columns.highest {
             return air;
         }
-        if !has_bedrock && y_max + SURFACE_DEPTH <= columns.solid_up_to {
+        if !has_bedrock && y_max + depth <= columns.solid_up_to {
             return stone;
         }
         self.fill_chunk(pos, &columns)
@@ -193,34 +220,35 @@ impl WorldGenerator {
         let y_min = pos.block(LocalPos::default()).y;
         let y_max = y_min + CHUNK_SIZE - 1;
         let mut noise = LatticeColumn::default();
+        let surface_depth = self.surface_depth;
         for local in LocalPos::all().take(COLUMNS) {
             let i = local.index();
             let BlockPos { x, z, .. } = pos.block(local);
             let (top, filler) = self.layers(&columns.columns[i]);
             let shape = columns.shapes[i];
-            // Starting `SURFACE_DEPTH` blocks above the chunk sees every air block that
+            // Starting `surface_depth` blocks above the chunk sees every air block that
             // decides a layer inside it.
-            let y_top = y_max + SURFACE_DEPTH;
+            let y_top = y_max + surface_depth;
             let (lo, hi) = (y_min.max(shape.band_bottom()), y_top.min(shape.band_top()));
             if lo <= hi {
                 columns.lattice.column(x, z, lo, hi, &mut noise);
             }
-            // Solid blocks counted down from the last air block above (`SURFACE_DEPTH` when
+            // Solid blocks counted down from the last air block above (`surface_depth` when
             // there is none within reach).
-            let mut depth = SURFACE_DEPTH;
+            let mut depth = surface_depth;
             for y in (y_min..=y_top).rev() {
                 if !shape.is_solid(y, || noise.sample(y)) {
                     depth = 0;
                     continue;
                 }
-                depth = (depth + 1).min(SURFACE_DEPTH + 1);
+                depth = (depth + 1).min(surface_depth + 1);
                 if y > y_max {
                     continue;
                 }
                 let block = match self.blocks.bedrock {
-                    Some(bedrock) if y <= BEDROCK_TOP && y <= self.bedrock_top(x, z) => bedrock,
+                    Some(b) if y <= b.top && y <= b.top_at(self.seed, x, z) => b.block,
                     _ if depth == 1 => top,
-                    _ if depth <= SURFACE_DEPTH => filler,
+                    _ if depth <= surface_depth => filler,
                     _ => self.blocks.stone,
                 };
                 // `y - y_min` is in 0..32 and `local` is in the y = 0 layer.
@@ -239,7 +267,7 @@ impl WorldGenerator {
         self.columns.get(&self.sampler, chunk.x, chunk.z)
     }
 
-    /// Top and filler blocks of a column: sand near sea level, else its biome's.
+    /// Top and filler blocks of a column: the shore block near sea level, else its biome's.
     fn layers(&self, column: &Column) -> (BlockId, BlockId) {
         let b = &self.blocks;
         match b.biomes.get(usize::from(column.biome.0)) {
@@ -248,13 +276,6 @@ impl WorldGenerator {
             }
             _ => (b.sand, b.sand),
         }
-    }
-
-    /// Highest bedrock block of the column: `WORLD_MIN_Y` plus 0 to `BEDROCK_LAYERS - 1`.
-    fn bedrock_top(&self, x: i32, z: i32) -> i32 {
-        let h = hash::column(self.seed, BEDROCK_SALT, x, z);
-        // The remainder is below BEDROCK_LAYERS, so the cast is lossless.
-        WORLD_MIN_Y + (h % BEDROCK_LAYERS as u64) as i32
     }
 }
 
@@ -274,6 +295,7 @@ mod tests {
             "core:dirt",
             "core:grass",
             "core:sand",
+            "core:bedrock",
         ]
         .iter()
         .map(|name| game_voxel::BlockDef {
@@ -323,7 +345,7 @@ mod tests {
     }
 
     /// Surface layers follow the air above each block, under overhangs too: a solid block
-    /// right under air is the top block, one with air 2 to `SURFACE_DEPTH` blocks above is
+    /// right under air is the top block, one with air 2 to `surface_depth` blocks above is
     /// filler, any other solid block is stone.
     #[test]
     fn layers_follow_the_air_above_each_block() {
@@ -342,7 +364,7 @@ mod tests {
                 let p = pos.block(local);
                 let solid = |y| columns.is_solid(i, p.x, y, p.z);
                 let (top, filler) = generator.layers(&columns.columns[i]);
-                let expected = match (1..=SURFACE_DEPTH).find(|&d| !solid(p.y + d)) {
+                let expected = match (1..=generator.surface_depth).find(|&d| !solid(p.y + d)) {
                     _ if !solid(p.y) => BlockId::AIR,
                     Some(1) => top,
                     Some(_) => filler,
