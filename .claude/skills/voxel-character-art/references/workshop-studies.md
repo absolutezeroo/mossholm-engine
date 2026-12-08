@@ -180,3 +180,24 @@ Batch 2 confirms the batch 1 ranges across all well-rated models:
 3. Wings: two planes per side mirrored on the back anchor, tilted out, with a jagged cut-out edge; the
    bigger the wing, the more it must stay within the character's readable silhouette.
 4. Put a dark value at the extremities (claws, boots, gloves) to read the contact points.
+
+### Animations of batch 2 (keys read from the files)
+
+- **Purple Bat, fly** (1 s, catmullrom):
+  - the wing root sweeps about 115 degrees (z from -47 to +67);
+  - the wing tip (`wing2`) lags with offset, extra keys (0.25, 0.33, 0.375 s), so it bends the other way: follow-through;
+  - the body rises (+4) and pitches -10 on the downstroke, with a 1.2 stretch on the wing at the start of the stroke;
+  - the ears flop with the beat.
+- **Tyrannosaurus Rex**:
+  - walk 2 s, run 1.33 s: the foot peels (rotation up to 102 degrees, lifted +4.5) so it never slides flat; the second leg is the same keys shifted by half a cycle.
+  - neck and tail are procedural sines (Molang).
+  - attack 1.75 s: dip (torso -2.3 at 0.5 s), neck rears 45 degrees and **holds** (0.92 to 1.17 s), strike at 1.42 s, jaw opens 45 degrees just before; the tail counters with a chain delay (`tail1` peaks at 0.5 s, `tail2` at 0.75 s).
+  - death (hold): overshoot then settle (back 2.5 degrees then forward again) before the final pose.
+  - sit / sitUP are one-shot transition clips around a sitting loop.
+
+**Takeaways (animation, batch 2)**:
+1. **Wings**: a big root arc (about 110 degrees), the tip segment lagging and over-bending, the body bobbing up on the downstroke.
+2. **Chains** (tail, hair_tail, cape segments): each segment repeats the previous one's motion about 0.25 s later. For us the client spring does it, but baked clips follow the same rule.
+3. **End of a motion** (landing, death, stopping): overshoot slightly, then settle, then hold.
+4. **State changes** (sit, stand up, draw weapon) are short one-shot clips around a loop, never a jump between two loops.
+5. **Feet peel** when they lift, so a planted foot never slides flat.

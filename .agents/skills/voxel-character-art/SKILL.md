@@ -129,6 +129,8 @@ Details and sources are in two reports:
 - **Hits and `break`**: very short wind-up, hold, sharp strike, slower recovery. The `break` contact frame (0.24 s) must match the server's break tick.
 - Clips with few keys (jump, `break`, hits) are interpolated with catmullrom (`SMOOTH_CLIPS`), like most Workshop keys. Already sampled clips (walk, run, idle) stay linear.
 - The jump is made of three clips: `jump_start` (once), `jump_loop` (looping) and `land` (once). `break` only touches `arm_r` and `forearm_r`, and layers on top of locomotion through disjoint masks: a bone is animated by only one active clip at a time.
+- **Ends of motions and state changes**: a landing, a stop or a death overshoots slightly, settles, then holds. State changes (sit, stand up, draw a weapon) are short one-shot clips around a loop, never a jump between two loops. A lifting foot peels so a planted foot never slides flat.
+- **Wings and chains**: a wing root sweeps a big arc (about 110 degrees) while the tip lags and over-bends, and the body bobs up on the downstroke; each segment of a chain (tail, cape, hair) repeats the previous one's motion about 0.25 s later.
 - Secondary motion (`hair_tail`, capes, hanging items) is a second-order spring on the client side, applied after the `AnimationGraph`. It never appears in the clips or in `game_sim`.
 
 **Blockbench to glTF export**
