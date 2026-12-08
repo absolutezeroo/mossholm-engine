@@ -1,6 +1,7 @@
 //! Bevy game client: cartoon voxel rendering, input, local player prediction,
 //! interpolation of remote entities. The client never decides the world state.
 
+mod character;
 mod content;
 mod debug;
 mod net;
@@ -26,9 +27,16 @@ fn main() -> anyhow::Result<()> {
     })?;
     let auth = authentication(&target)?;
     let registry = content::load_core_registry()?;
+    // Characters: models load through the asset server, rooted at the content dir.
+    let humanoid = content::load_humanoid()?;
+    let asset_root = AssetPlugin {
+        file_path: content::content_dir().to_string_lossy().into_owned(),
+        ..default()
+    };
     App::new()
         // lightyear owns the tick: game_sim's own clock is off (game_net's wiring order).
-        .add_plugins((DefaultPlugins, NetClientPlugin))
+        .add_plugins((DefaultPlugins.set(asset_root), NetClientPlugin))
+        .add_plugins(character::CharacterPlugin(humanoid))
         .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>())
         // ponytail: the local core pack until the server sends its registry (steps N7, N8).
         .insert_resource(Blocks(registry))

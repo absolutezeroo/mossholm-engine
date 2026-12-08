@@ -1,6 +1,6 @@
 # game_content: local rules
 
-Loading content packs (`content/<pack>/pack.ron`, `blocks.ron`) into a `BlockRegistry`, and the generator settings (`worldgen.ron`, `load_worldgen`) into plain data types (`WorldgenSettings`), without any generation logic. Plan: `reports/Contenu modulaire et mods voxel.md` (steps A4, B1 and following).
+Loading content packs (`content/<pack>/pack.ron`, `blocks.ron`) into a `BlockRegistry`, and the generator settings (`worldgen.ron`, `load_worldgen`) into plain data types (`WorldgenSettings`), and modular characters (`characters/<name>.ron`, `load_character`) into `CharacterDef`, without any generation or assembly logic. Plan: `reports/Contenu modulaire et mods voxel.md` (steps A4, B1 and following).
 
 - **No Bevy, no I/O.** Functions receive file contents as `&str`; `game_server` and `game_client` are the ones that read the disk. Checked by `cargo xtask deps-check`.
 - **No `unwrap`/`expect`/`panic!`** outside tests: a mod pack is untrusted input. Every error is typed.

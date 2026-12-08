@@ -25,6 +25,7 @@ use lightyear::prelude::{
     PeerId, Replicate, ReplicationSender,
 };
 
+use crate::character::Character;
 use crate::player::camera::CameraTarget;
 use crate::player::control::LocalPlayer;
 use crate::terrain::chunks::{self, ChunkEntities};
@@ -311,27 +312,22 @@ fn the_predicted_player_becomes_the_local_player() {
     };
     net.step_until(|net| players(net).len() == 2);
     let world = net.client.world_mut();
-    let mut local = world.query_filtered::<(
-        Entity,
-        &PrevSimPos,
-        &Transform,
-        &Children,
-    ), (
+    let mut local = world.query_filtered::<(Entity, &PrevSimPos, &Transform), (
+        With<Character>,
         With<LocalPlayer>,
         With<CameraTarget>,
         With<PlayerInput>,
     )>();
-    let (local_entity, prev, transform, children) = local.single(world).unwrap();
+    let (local_entity, prev, transform) = local.single(world).unwrap();
     assert_eq!(prev.0, feet, "drawn from where it is, not from the origin");
     assert_eq!(transform.translation, crate::player::control::to_vec3(feet));
-    assert_eq!(children.len(), 1, "one capsule");
 
     let remote = players(&mut net)
         .into_iter()
         .find(|&e| e != local_entity)
         .unwrap();
     let world = net.client.world();
-    assert!(world.get::<Transform>(remote).is_some() && world.get::<Children>(remote).is_some());
+    assert!(world.get::<Transform>(remote).is_some() && world.get::<Character>(remote).is_some());
     assert!(world.get::<LocalPlayer>(remote).is_none());
     assert!(
         world.get::<PlayerInput>(remote).is_none(),

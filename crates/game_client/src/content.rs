@@ -4,23 +4,34 @@
 use std::path::PathBuf;
 
 use anyhow::Context as _;
+use game_content::{CORE_PACK_ID, CharacterDef};
 use game_voxel::BlockRegistry;
 
 /// Loads the base game content (`content/core`).
 // ponytail: the client reads the core pack itself until the server sends its registry snapshot
 // (ADR 0012); the content dir defaults to the repo's `content/`, override with VOXEL_CONTENT_DIR.
 pub fn load_core_registry() -> anyhow::Result<BlockRegistry> {
-    let dir = std::env::var_os("VOXEL_CONTENT_DIR")
-        .map_or_else(
-            || PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")),
-            PathBuf::from,
-        )
-        .join("core");
-    let read = |file: &str| {
-        let path = dir.join(file);
-        std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))
-    };
-    let registry = game_content::load_core_pack(&read("pack.ron")?, &read("blocks.ron")?)
+    let registry = game_content::load_core_pack(&read_core("pack.ron")?, &read_core("blocks.ron")?)
         .context("loading the core content pack")?;
     Ok(registry)
+}
+
+/// The modular humanoid of the core pack (`characters/humanoid.ron`). Its models are loaded
+/// later through Bevy's asset server, rooted at [`content_dir`].
+pub fn load_humanoid() -> anyhow::Result<CharacterDef> {
+    game_content::load_character(&read_core("characters/humanoid.ron")?)
+        .context("loading characters/humanoid.ron")
+}
+
+/// The directory holding the packs: the repo's `content/`, or `VOXEL_CONTENT_DIR`.
+pub fn content_dir() -> PathBuf {
+    std::env::var_os("VOXEL_CONTENT_DIR").map_or_else(
+        || PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")),
+        PathBuf::from,
+    )
+}
+
+fn read_core(file: &str) -> anyhow::Result<String> {
+    let path = content_dir().join(CORE_PACK_ID).join(file);
+    std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))
 }

@@ -68,6 +68,7 @@ Pure content logic, without Bevy or I/O; depends on `game_voxel` only.
 - RON parsing of `pack.ron` manifests and of definitions, validation that collects all errors (ADR 0009, 0011).
 - Pack load order, id assignment `assign_ids` *(planned)*, construction of `BlockDef`s (unknown placeholders included), `content_hash` *(planned, ADR 0012)*.
 - `worldgen.ron` → `WorldgenSettings` (`load_worldgen`): plain data (noises, splines, density, biomes), validated against the registry; `game_worldgen` turns it into a generator.
+- `characters/<name>.ron` → `CharacterDef` (`load_character`): skeleton, bones, regions, tint slots, key colours, palettes, parts with `hides`, defaults; model paths confined to the pack.
 - The binaries read the files and pass it `&str`s.
 - Biome tinting (ADR 0019): block fields `tint` / `tint_faces`, per-biome color table `tints.ron` *(planned)*, sent to the client in the registry snapshot.
 
@@ -115,7 +116,8 @@ Headless binary.
 
 ### `crates/game_client`
 Bevy library (lib target *planned*, ADR 0018) and thin network binary. Plays only over the network, including against the integrated server of `game` (`cargo run -p game_client --features dev`, after `cargo run -p game_server`):
-- `net`: connection (`connection`: `spawn_client(auth, transport)`, UDP today, in-memory transport for an integrated server later; `Authentication::Manual` with the dev key only under the `dev` feature), received chunks (`world_sync`: `WorldToClient` → checked and decoded → `VoxelWorld` → `MeshQueue`), replicated players (`players`: capsule, local player on `Add<Predicted>`).
+- `net`: connection (`connection`: `spawn_client(auth, transport)`, UDP today, in-memory transport for an integrated server later; `Authentication::Manual` with the dev key only under the `dev` feature), received chunks (`world_sync`: `WorldToClient` → checked and decoded → `VoxelWorld` → `MeshQueue`), replicated players (`players`: `Character` marker, local player on `Add<Predicted>`).
+- `character`: modular voxel characters (report "Optimized modular voxel characters", step 1): skeleton glb per player via `WorldAssetRoot`, default parts as rigid children of the bones, covered body regions hidden, one shared `AnimationGraph` driven by `SimVel`/`MoveState`, facing the movement. Models load through the asset server rooted at the content dir.
 - `player`: input sampled into `MoveActionState` (`WriteMoveInput` set), camera, aiming, editing (local only until N6).
 - `terrain`: async meshing and chunk mesh entities; biome tinting *(planned, ADR 0019)*: per-column biome plane, blended once per column into a 33 × 33 corner lattice, multiplied into `ATTRIBUTE_COLOR`; `debug`: F3 overlay (including connection state and RTT).
 - `ClientPlugin` *(planned)*: input, prediction and interpolation (via `game_net`), async chunk meshing (only when all 26 neighbors are present, stale results discarded, ADR 0014), `ToonMaterial` *(planned)* (`ExtendedMaterial<StandardMaterial, ToonExt>`), outlines, UI.
