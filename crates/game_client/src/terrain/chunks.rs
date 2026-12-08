@@ -2,6 +2,7 @@
 //! thread as chunks load ([`super::meshing`]), rebuilt synchronously when an edit touches them.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use bevy::{
     asset::RenderAssetUsages, ecs::system::SystemParam, mesh::Indices, prelude::*,
@@ -9,10 +10,11 @@ use bevy::{
 };
 use game_sim::VoxelWorld;
 use game_voxel::{
-    BlockFlags, BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkMesh, ChunkPos, PaddedChunk,
-    mesh_naive,
+    BlockAppearances, BlockFlags, BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkMesh,
+    ChunkPos, PaddedChunk, mesh_naive,
 };
 
+use super::material::TerrainMaterial;
 use super::meshing::{MeshQueue, neighbours_ready};
 
 /// Mesh entity of each chunk that has visible faces.
@@ -32,25 +34,20 @@ impl ChunkEntities {
     }
 }
 
-/// The material shared by every chunk, so draws can be batched.
+/// The material shared by every chunk, so draws can be batched. Created at startup by
+/// [`super::material`] in the windowed app; absent headless, where meshes are not drawn.
 #[derive(Resource)]
-pub struct ChunkMaterial(Handle<StandardMaterial>);
+pub struct ChunkMaterial(pub Handle<TerrainMaterial>);
+
+/// What each block looks like (texture layer and flags per face), shared with the meshing
+/// tasks. Empty by default: every block then shows the missing texture (headless tests);
+/// [`build_app`](crate::build_app) inserts the packs' appearances.
+#[derive(Resource, Default, Clone)]
+pub struct Appearances(pub Arc<BlockAppearances>);
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<ChunkEntities>()
-        .add_systems(Startup, create_material);
-}
-
-fn create_material(
-    mut commands: Commands<'_, '_>,
-    mut materials: ResMut<'_, Assets<StandardMaterial>>,
-) {
-    commands.insert_resource(ChunkMaterial(materials.add(StandardMaterial {
-        base_color: Color::WHITE,
-        perceptual_roughness: 1.0,
-        reflectance: 0.1,
-        ..default()
-    })));
+        .init_resource::<Appearances>();
 }
 
 /// Everything that puts chunk meshes in the scene: used by the async upload and by edits.
@@ -59,6 +56,7 @@ pub struct ChunkMeshes<'w, 's> {
     commands: Commands<'w, 's>,
     meshes: ResMut<'w, Assets<Mesh>>,
     material: Option<Res<'w, ChunkMaterial>>,
+    pub(crate) appearances: Res<'w, Appearances>,
     entities: ResMut<'w, ChunkEntities>,
     pub(crate) queue: ResMut<'w, MeshQueue>,
 }
@@ -76,8 +74,9 @@ impl ChunkMeshes<'_, '_> {
         let mesh = mesh_naive(
             &PaddedChunk::sample(pos, |p| block_or_air(world, p)),
             registry,
+            &self.appearances.0,
         );
-        self.apply(pos, mesh, registry);
+        self.apply(pos, mesh);
     }
 
     /// Chunk `pos` was unloaded: removes its mesh and drops its queued or running work.
@@ -94,35 +93,30 @@ impl ChunkMeshes<'_, '_> {
     }
 
     /// Shows `mesh` as the mesh of chunk `pos`, replacing the previous one in place.
-    pub fn apply(&mut self, pos: ChunkPos, mesh: ChunkMesh, registry: &BlockRegistry) {
+    pub fn apply(&mut self, pos: ChunkPos, mesh: ChunkMesh) {
         match (self.entities.0.get(&pos), mesh.is_empty()) {
             (Some((_, handle)), false) => {
                 // An `Index` id from `Assets::add` is always accepted.
                 let _ = self
                     .meshes
-                    .insert(handle.id(), to_bevy_mesh(mesh, registry));
+                    .insert(handle.id(), to_bevy_mesh(mesh, &self.appearances.0));
             }
             (Some(&(entity, _)), true) => {
                 self.commands.entity(entity).despawn();
                 self.entities.0.remove(&pos);
             }
             (None, false) => {
-                // Created at startup, before any mesh is ready.
-                let Some(material) = &self.material else {
-                    return;
-                };
-                let handle = self.meshes.add(to_bevy_mesh(mesh, registry));
+                let handle = self.meshes.add(to_bevy_mesh(mesh, &self.appearances.0));
                 let origin =
                     Vec3::new(pos.x as f32, pos.y as f32, pos.z as f32) * CHUNK_SIZE as f32;
-                let entity = self
+                let mut entity = self
                     .commands
-                    .spawn((
-                        Mesh3d(handle.clone()),
-                        MeshMaterial3d(material.0.clone()),
-                        Transform::from_translation(origin),
-                    ))
-                    .id();
-                self.entities.0.insert(pos, (entity, handle));
+                    .spawn((Mesh3d(handle.clone()), Transform::from_translation(origin)));
+                // Created at startup, before any mesh is ready; absent headless.
+                if let Some(material) = &self.material {
+                    entity.insert(MeshMaterial3d(material.0.clone()));
+                }
+                self.entities.0.insert(pos, (entity.id(), handle));
             }
             (None, true) => {}
         }
@@ -149,7 +143,12 @@ pub fn is_targetable(world: &VoxelWorld, pos: BlockPos) -> Option<bool> {
     world.block(pos).map(|block| block != BlockId::AIR)
 }
 
-fn to_bevy_mesh(mesh: ChunkMesh, registry: &BlockRegistry) -> Mesh {
+/// The vertex layout of `terrain.wesl` (ADR 0022, ADR 0019 as amended):
+/// - `UV_0`: the mesher's tiling coordinates;
+/// - `UV_1`: (texture layer, face flags) as floats, exact integers up to 2^24;
+/// - `COLOR`: rgb = the block's tint in linear light (applied only to faces flagged tinted),
+///   a = ambient occlusion light factor.
+fn to_bevy_mesh(mesh: ChunkMesh, appearances: &BlockAppearances) -> Mesh {
     let colors: Vec<[f32; 4]> = mesh
         .blocks
         .iter()
@@ -157,9 +156,15 @@ fn to_bevy_mesh(mesh: ChunkMesh, registry: &BlockRegistry) -> Mesh {
         .map(|(&block, &ao)| {
             // Soft AO curve for the cartoon look (see the toon-rendering skill).
             let light = 0.55 + 0.45 * f32::from(ao) / 3.0;
-            let [r, g, b, _] = block_color(registry, block).to_linear().to_f32_array();
-            [r * light, g * light, b * light, 1.0]
+            let [r, g, b] = appearances.get(block).tint;
+            let [r, g, b, _] = Color::srgb_u8(r, g, b).to_linear().to_f32_array();
+            [r, g, b, light]
         })
+        .collect();
+    let textures: Vec<[f32; 2]> = mesh
+        .textures
+        .iter()
+        .map(|texture| [f32::from(texture.layer), f32::from(texture.flags.0)])
         .collect();
     Mesh::new(
         PrimitiveTopology::TriangleList,
@@ -167,16 +172,53 @@ fn to_bevy_mesh(mesh: ChunkMesh, registry: &BlockRegistry) -> Mesh {
     )
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, mesh.positions)
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, mesh.normals)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, mesh.uvs)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, textures)
     .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
     .with_inserted_indices(Indices::U32(mesh.indices))
 }
 
-/// Colour from the block's content definition; magenta for an id without definition
-/// (removed pack), so missing content is obvious.
-fn block_color(registry: &BlockRegistry, block: BlockId) -> Color {
-    registry
-        .color(block)
-        .map_or(Color::srgb(1.0, 0.0, 1.0), |[r, g, b]| {
-            Color::srgb_u8(r, g, b)
-        })
+#[cfg(test)]
+mod tests {
+    use bevy::mesh::VertexAttributeValues;
+    use game_voxel::{BlockAppearance, FaceFlags, FaceTexture};
+
+    use super::*;
+
+    #[test]
+    fn vertices_carry_uvs_layer_flags_tint_and_ao() {
+        let grass = BlockAppearance {
+            faces: [FaceTexture {
+                layer: 7,
+                flags: FaceFlags::TINTED,
+            }; 6],
+            tint: [255, 0, 0],
+        };
+        let appearances = BlockAppearances::new(vec![BlockAppearance::MISSING, grass]);
+        let mesh = ChunkMesh {
+            positions: vec![[0.0; 3]; 2],
+            normals: vec![[0.0, 1.0, 0.0]; 2],
+            uvs: vec![[0.0, 1.0], [1.0, 0.0]],
+            ao: vec![3, 0],
+            blocks: vec![BlockId(1), BlockId(9)],
+            textures: vec![grass.faces[0], BlockAppearance::MISSING.faces[0]],
+            indices: vec![0, 1, 0],
+        };
+        let bevy_mesh = to_bevy_mesh(mesh, &appearances);
+        let attribute = |id| bevy_mesh.attribute(id).unwrap();
+        let VertexAttributeValues::Float32x2(uvs) = attribute(Mesh::ATTRIBUTE_UV_0) else {
+            panic!("UV_0 is not Float32x2");
+        };
+        assert_eq!(uvs, &[[0.0, 1.0], [1.0, 0.0]]);
+        let VertexAttributeValues::Float32x2(textures) = attribute(Mesh::ATTRIBUTE_UV_1) else {
+            panic!("UV_1 is not Float32x2");
+        };
+        assert_eq!(textures, &[[7.0, 1.0], [0.0, 0.0]]);
+        let VertexAttributeValues::Float32x4(colors) = attribute(Mesh::ATTRIBUTE_COLOR) else {
+            panic!("COLOR is not Float32x4");
+        };
+        // Red tint (linear), open corner; an unknown id is untinted white, fully occluded.
+        assert_eq!(colors[0], [1.0, 0.0, 0.0, 1.0]);
+        assert_eq!(colors[1], [1.0, 1.0, 1.0, 0.55]);
+    }
 }

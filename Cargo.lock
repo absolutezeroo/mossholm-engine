@@ -3794,6 +3794,7 @@ dependencies = [
  "game_server",
  "game_sim",
  "game_voxel",
+ "image",
  "lightyear",
  "thiserror 2.0.21",
 ]

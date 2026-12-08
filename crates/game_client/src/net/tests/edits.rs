@@ -244,7 +244,6 @@ fn client(
         .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>())
         .insert_resource(Blocks(registry.clone()))
         .init_resource::<Assets<Mesh>>()
-        .init_resource::<Assets<StandardMaterial>>()
         .init_resource::<LocalEditCooldown>()
         .add_plugins((crate::net::plugin, chunks::plugin, meshing::plugin));
     client.finish();
