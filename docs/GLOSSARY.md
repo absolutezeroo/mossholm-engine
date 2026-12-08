@@ -158,6 +158,15 @@ When a new term appears in the code or in an ADR, add it here.
 | **Migration** | Versioned SQL script that evolves the schema. A committed migration is never modified. | EF Core migrations. |
 | **`item_events`** | Append-only log of item movements, for auditing and investigating dupes. | Audit table / event store. |
 
+## Configuration
+
+| Term | Definition | C#/.NET analogy |
+|---|---|---|
+| **Config scope** | Which file owns a setting, and when it may change (ADR 0020): server (`server.ron`, restart), world (`world.ron`, locked at creation), content (packs), client (`settings.ron`, in game). Scopes are never mixed. | Separate `appsettings.json` files per application, plus a per-database settings table. |
+| **Layer** | One source of configuration values, parsed into a `*Layer` struct whose fields are all `Option` (`None` = not set here): file, environment variables, command line. Layers are merged field by field by precedence, code default < file < environment < command line, then validated once (`game_content::config`). | One `IConfigurationProvider` of `ConfigurationBuilder`, but typed. |
+| **Origin** | Where a configuration value or error came from: `ConfigOrigin` (default, file with line and column when known, `VOXEL_*` variable, command-line flag), kept with the value in `Sourced<T>` for errors and the start-up log. | The provider name you see when debugging `IConfigurationRoot.GetDebugView()`. |
+| **Code ceiling** | Hard limit in code that bounds server work (`MAX_*`): a setting may lower it, never raise it (`check_ceiling`). | A hard-coded maximum on top of an options validator. |
+
 ## Tooling
 
 | Term | Definition | C#/.NET analogy |
