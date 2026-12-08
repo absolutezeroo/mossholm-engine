@@ -26,8 +26,7 @@ fn started() -> (App, IntegratedServer) {
     client
         .add_plugins((MinimalPlugins, ClientCorePlugin))
         .insert_resource(Blocks(registry.clone()))
-        .init_resource::<Assets<Mesh>>()
-        .init_resource::<Assets<StandardMaterial>>();
+        .init_resource::<Assets<Mesh>>();
     let server = start(
         &mut client,
         WorldSettings {

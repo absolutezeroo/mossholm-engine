@@ -12,6 +12,7 @@ mod player;
 mod terrain;
 
 use std::path::Path;
+use std::sync::Arc;
 
 use bevy::prelude::*;
 use game_content::CharacterDef;
@@ -21,13 +22,17 @@ use game_voxel::BlockRegistry;
 
 pub use net::connection::{ServerConnection, ServerTarget, Transport, authentication};
 use player::camera::OrbitCamera;
+use terrain::chunks::Appearances;
+pub use terrain::textures::BlockTextures;
 
 const SKY: Color = Color::srgb(0.55, 0.78, 0.95);
 
 /// The client minus the platform: network, prediction, chunk storage and meshing. No window,
 /// input, camera or debug UI, so a headless app (`MinimalPlugins`) can run it. Needs the
-/// [`Blocks`] resource and `Assets<Mesh>` / `Assets<StandardMaterial>` (from `DefaultPlugins`,
-/// or `init_resource` headless). Connects once a [`ServerConnection`] resource is inserted.
+/// [`Blocks`] resource and `Assets<Mesh>` (from `DefaultPlugins`, or `init_resource`
+/// headless). Chunk meshes get no material headless, and every block shows the missing
+/// texture unless block appearances are inserted (the windowed app does).
+/// Connects once a [`ServerConnection`] resource is inserted.
 pub struct ClientCorePlugin;
 
 impl Plugin for ClientCorePlugin {
@@ -47,7 +52,13 @@ impl Plugin for ClientCorePlugin {
 /// camera, characters and debug UI. It connects once the caller inserts a [`ServerConnection`].
 /// `content_dir` is the folder the content was read from: the asset server (character
 /// models) is rooted there, so blocks and models always come from the same packs.
-pub fn build_app(registry: BlockRegistry, humanoid: CharacterDef, content_dir: &Path) -> App {
+/// `textures` ([`content::load_block_textures`]) must be resolved against `registry`.
+pub fn build_app(
+    registry: BlockRegistry,
+    textures: BlockTextures,
+    humanoid: CharacterDef,
+    content_dir: &Path,
+) -> App {
     let mut app = App::new();
     app.add_plugins((
         DefaultPlugins.set(asset_plugin(content_dir)),
@@ -56,6 +67,9 @@ pub fn build_app(registry: BlockRegistry, humanoid: CharacterDef, content_dir: &
         .add_plugins(character::CharacterPlugin(humanoid))
         // ponytail: the local core pack until the server sends its registry (steps N7, N8).
         .insert_resource(Blocks(registry))
+        .insert_resource(Appearances(Arc::new(textures.appearances.clone())))
+        .insert_resource(textures)
+        .add_plugins(terrain::material::plugin)
         .add_plugins((player::plugin, debug::plugin))
         .insert_resource(ClearColor(SKY))
         .insert_resource(GlobalAmbientLight {

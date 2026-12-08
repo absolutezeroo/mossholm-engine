@@ -14,8 +14,9 @@ fn main() -> anyhow::Result<()> {
     let auth = authentication(&target)?;
     let content_dir = content::content_dir();
     let registry = content::load_core_registry()?;
+    let textures = content::load_block_textures(&content_dir, &registry)?;
     let humanoid = content::load_humanoid(&content_dir)?;
-    game_client::build_app(registry, humanoid, &content_dir)
+    game_client::build_app(registry, textures, humanoid, &content_dir)
         .insert_resource(ServerConnection {
             auth,
             transport: Transport::Udp(target.server),

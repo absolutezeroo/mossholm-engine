@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
-use crate::{ContentError, LoadError, ParseError, parse_ron};
+use crate::{ContentError, LoadError, ParseError, parse_hex_color, parse_ron};
 
 /// At most this many colours per palette: a palette choice is a `u8` index.
 pub const MAX_PALETTE_COLORS: usize = 256;
@@ -279,9 +279,7 @@ pub fn validate_character(def: &CharacterDef) -> Vec<ContentError> {
 
 /// `#rrggbb`, lowercase: key colours are map keys, so one colour has one spelling.
 fn is_hex_color(s: &str) -> bool {
-    s.strip_prefix('#').is_some_and(|hex| {
-        hex.len() == 6 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-    })
+    parse_hex_color(s).is_some()
 }
 
 /// A model path is handed to the client's asset loader: relative, `/`-separated

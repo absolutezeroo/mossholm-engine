@@ -1,7 +1,8 @@
 //! Content packs: the base game and mods are directories of RON files (`pack.ron`, one
 //! `blocks/<name>.ron` per block), loaded by the same code into a [`game_voxel::BlockRegistry`], plus the
 //! world generator's settings (`worldgen.ron`, [`WorldgenSettings`]) and modular characters
-//! (`characters/<name>.ron`, [`CharacterDef`]).
+//! (`characters/<name>.ron`, [`CharacterDef`]), and the client-side block appearances
+//! (`assets/blocks/<name>.ron`, [`load_core_appearances`], ADR 0022).
 //! Plan and format rationale: report "Contenu modulaire et mods voxel"; rules: `AGENTS.md`.
 //!
 //! No Bevy and no file I/O: every function takes the file *contents* as `&str`, the binaries
@@ -12,6 +13,7 @@
 //! [`config`] holds the shared helpers of the layered configuration (ADR 0020): the same RON
 //! parsing and error collection, applied to `server.ron`, `world.ron` and `settings.ron`.
 
+mod appearance;
 mod blocks;
 mod character;
 pub mod config;
@@ -20,6 +22,10 @@ mod pack;
 pub mod test_support;
 mod worldgen;
 
+pub use appearance::{
+    AppearanceEntry, FaceName, MAX_TEXTURE_LAYERS, ResolvedAppearances, Textures, Tint,
+    load_core_appearances,
+};
 pub use blocks::{BlockEntry, build_core_registry, load_core_pack, validate};
 pub use character::{
     CharacterDef, CharacterDefaults, KeyColor, MAX_PALETTE_COLORS, PartDef, load_character,
@@ -89,9 +95,13 @@ pub enum ContentError {
     InvalidColor { at: String, value: String },
     #[error("{at}: invalid model path `{path}`")]
     InvalidPath { at: String, path: String },
-    /// `file` is the path shown to the user, such as `content/core/blocks/Stone.ron`.
-    #[error("{file}: invalid file name, expected `[a-z0-9_]+.ron` directly in the folder")]
-    InvalidFileName { file: String },
+    /// `file` is the path shown to the user, such as `content/core/blocks/Stone.ron`;
+    /// `extension` the one the folder holds (`ron`, `png`).
+    #[error("{file}: invalid file name, expected `[a-z0-9_]+.{extension}` directly in the folder")]
+    InvalidFileName {
+        file: String,
+        extension: &'static str,
+    },
     /// A syntax or type error in one file of a folder (`content/core/blocks/stone.ron:3:5`).
     #[error("{file}:{error}")]
     Parse { file: String, error: ParseError },
@@ -115,6 +125,41 @@ pub enum LoadError {
 
 fn bullet_list<E: std::fmt::Display>(errors: &[E]) -> String {
     errors.iter().map(|e| format!("\n  - {e}")).collect()
+}
+
+/// The stem of a definition or asset file name, if it is `[a-z0-9_]+.<extension>`. Anything
+/// else is refused, including a path in a subfolder (`wood/oak.ron`), upper case, and extra
+/// dots (`stone.ron.bak`): no silent skip, and no case collision between file systems.
+fn file_stem<'a>(file_name: &'a str, extension: &str) -> Option<&'a str> {
+    // Same character rule as a block name's path part (and a pack id).
+    file_name
+        .strip_suffix(extension)
+        .and_then(|rest| rest.strip_suffix('.'))
+        .filter(|stem| is_valid_pack_id(stem))
+}
+
+/// `#rrggbb`, lowercase (one spelling per colour), as sRGB bytes.
+fn parse_hex_color(s: &str) -> Option<[u8; 3]> {
+    let hex = s.strip_prefix('#')?;
+    if hex.len() != 6 || !hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+        return None;
+    }
+    let byte = |i: usize| {
+        hex.get(i..i + 2)
+            .and_then(|h| u8::from_str_radix(h, 16).ok())
+    };
+    Some([byte(0)?, byte(2)?, byte(4)?])
+}
+
+/// 1-based line of the first occurrence of `needle` in `src`, comment lines skipped: points a
+/// validation error (an unknown name, found after parsing) at its line, as serde does for
+/// syntax errors.
+// ponytail: text search, not a span (`ron` 0.12 keeps no positions for values): a needle
+// repeated earlier on a code line points there; switch to spans if `ron` offers them.
+fn line_of(src: &str, needle: &str) -> Option<usize> {
+    src.lines()
+        .position(|line| !line.trim_start().starts_with("//") && line.contains(needle))
+        .map(|i| i + 1)
 }
 
 /// Deserializes one RON document, mapping `ron`'s error to our own type so `ron` does not

@@ -7,6 +7,8 @@ use anyhow::Context as _;
 use game_content::{CORE_PACK_ID, CharacterDef};
 use game_voxel::BlockRegistry;
 
+use crate::terrain::textures::{BlockTextures, DecodedTexture};
+
 /// Loads the base game content (`content/core`).
 // ponytail: the client reads the core pack itself until the server sends its registry snapshot
 // (ADR 0012); the content dir defaults to the repo's `content/`, override with VOXEL_CONTENT_DIR.
@@ -33,6 +35,44 @@ pub fn load_humanoid(content_dir: &Path) -> anyhow::Result<CharacterDef> {
     game_content::load_character(&source).with_context(|| format!("loading {}", path.display()))
 }
 
+/// The block appearances and textures of the core pack (`<content_dir>/core/assets/`, ADR
+/// 0022), resolved against `registry`: every appearance and texture error is reported at once.
+pub fn load_block_textures(
+    content_dir: &Path,
+    registry: &BlockRegistry,
+) -> anyhow::Result<BlockTextures> {
+    let dir = content_dir.join(CORE_PACK_ID);
+    let textures_dir = dir.join("assets/textures/blocks");
+    let texture_files = list_files(&textures_dir)?;
+    let resolved = game_content::load_core_appearances(
+        &dir.display().to_string(),
+        registry,
+        &read_block_files(&dir.join("assets/blocks"))?,
+        &texture_files,
+    )
+    .context("loading the core block appearances")?;
+
+    let mut decoded = Vec::with_capacity(resolved.textures.len());
+    for name in &resolved.textures {
+        let path = textures_dir.join(format!("{name}.png"));
+        let bytes = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
+        // Any PNG colour type (greyscale, palette...) becomes RGBA8.
+        let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+            .with_context(|| format!("decoding {}", path.display()))?
+            .into_rgba8();
+        decoded.push(DecodedTexture {
+            file: path.display().to_string(),
+            width: image.width(),
+            height: image.height(),
+            rgba: image.into_raw(),
+        });
+    }
+    BlockTextures::new(resolved.blocks, decoded).map_err(|errors| {
+        let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
+        anyhow::anyhow!("{} block texture error(s):{list}", errors.len())
+    })
+}
+
 /// The directory holding the packs: the repo's `content/`, or `VOXEL_CONTENT_DIR`.
 pub fn content_dir() -> PathBuf {
     std::env::var_os("VOXEL_CONTENT_DIR").map_or_else(
@@ -46,7 +86,7 @@ fn read_core(file: &str) -> anyhow::Result<String> {
     std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))
 }
 
-/// The `(file name, contents)` pairs of a pack's `blocks/` folder, for
+/// The `(file name, contents)` pairs of a pack's `blocks/` folder (or `assets/blocks/`), for
 /// [`game_content::load_core_pack`], which validates the names: every entry except dotfiles,
 /// a subfolder as `name/` so that it is reported, **sorted by name** (`read_dir` order is
 /// unspecified).
@@ -75,9 +115,88 @@ fn read_block_files(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
     Ok(files)
 }
 
+/// The entry names of `dir` as [`read_block_files`] lists them (dotfiles left out, a
+/// subfolder as `name/`, sorted), without reading them: for binary assets such as PNGs.
+fn list_files(dir: &Path) -> anyhow::Result<Vec<String>> {
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(dir).with_context(|| format!("listing {}", dir.display()))? {
+        let entry = entry.with_context(|| format!("listing {}", dir.display()))?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        names.push(if entry.path().is_dir() {
+            format!("{name}/")
+        } else {
+            name
+        });
+    }
+    names.sort();
+    Ok(names)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The shipped textures load: every PNG the core blocks use is 32×32.
+    #[test]
+    fn the_core_block_textures_load() {
+        let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+        let registry = load_core_registry().unwrap();
+        let textures = load_block_textures(content, &registry).unwrap();
+        // 16 shipped, minus water, oak_leaves and short_grass (later stages), plus the
+        // missing-texture layer.
+        assert_eq!(textures.layer_count(), 14);
+    }
+
+    #[test]
+    fn texture_listing_skips_dotfiles_and_reports_subfolders() {
+        let dir = std::env::temp_dir().join(format!("game_client_textures_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("old")).unwrap();
+        for name in ["stone.png", ".thumbs", "dirt.png"] {
+            std::fs::write(dir.join(name), [0x89, b'P', b'N', b'G']).unwrap();
+        }
+        let names = list_files(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(names.unwrap(), ["dirt.png", "old/", "stone.png"]);
+    }
+
+    /// A texture that is not 32×32 stops the load, naming its file.
+    #[test]
+    fn a_wrong_size_texture_is_refused_with_its_file() {
+        let dir = std::env::temp_dir().join(format!("game_client_bad_tex_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let core = dir.join(CORE_PACK_ID);
+        std::fs::create_dir_all(core.join("assets/blocks")).unwrap();
+        std::fs::create_dir_all(core.join("assets/textures/blocks")).unwrap();
+        std::fs::write(
+            core.join("assets/blocks/stone.ron"),
+            r#"(textures: all("stone"))"#,
+        )
+        .unwrap();
+        image::RgbaImage::new(16, 16)
+            .save(core.join("assets/textures/blocks/stone.png"))
+            .unwrap();
+        let registry = game_content::load_core_pack(
+            "core",
+            r#"(id: "core", version: "0.1.0", api_version: 1)"#,
+            &[
+                ("air.ron", "(solid: false, color: (0, 0, 0))"),
+                ("stone.ron", "(color: (1, 2, 3))"),
+            ],
+        )
+        .unwrap();
+        let result = load_block_textures(&dir, &registry);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let error = format!("{:#}", result.err().unwrap());
+        assert!(
+            error.contains("stone.png: a block texture must be 32×32"),
+            "{error}"
+        );
+        assert!(error.contains("found 16×16"), "{error}");
+    }
 
     #[test]
     fn block_listing_is_sorted_skips_dotfiles_and_reports_subfolders() {

@@ -94,7 +94,6 @@ impl Net {
             .add_plugins(sim())
             .insert_resource(Blocks(registry.clone()))
             .init_resource::<Assets<Mesh>>()
-            .init_resource::<Assets<StandardMaterial>>()
             .add_plugins((super::plugin, chunks::plugin, meshing::plugin));
         extra(&mut client);
         client.finish();

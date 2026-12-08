@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use game_voxel::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry, is_valid_name};
 use serde::Deserialize;
 
-use crate::{CORE_PACK_ID, ContentError, LoadError, PackManifest, parse_ron};
+use crate::{CORE_PACK_ID, ContentError, LoadError, PackManifest, file_stem, parse_ron};
 
 /// One block, the contents of `blocks/<name>.ron` (ADR 0011, amendment of 2026-12-08):
 ///
@@ -18,6 +18,9 @@ use crate::{CORE_PACK_ID, ContentError, LoadError, PackManifest, parse_ron};
 /// The full name is **derived from the path**, `<pack id>:<file stem>`, so the file has no
 /// `name` field (writing one is an unknown-field error): file and name can never disagree.
 /// Omitted flags default to a standard full cube (all `true`); `color` is required.
+///
+/// How the block *looks* is not here: textures live in the client-side appearance file
+/// `assets/blocks/<name>.ron` (ADR 0022, [`AppearanceEntry`](crate::AppearanceEntry)).
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BlockEntry {
@@ -32,7 +35,8 @@ pub struct BlockEntry {
     pub breakable: bool,
     #[serde(default = "yes")]
     pub placeable: bool,
-    /// sRGB, 0-255.
+    /// Map colour, sRGB 0-255: one colour per block for maps (the `worldmap` example, a
+    /// future minimap) and other flat uses; terrain rendering uses the textures instead.
     pub color: [u8; 3],
 }
 
@@ -54,16 +58,6 @@ impl BlockEntry {
     }
 }
 
-/// The stem of a block file name, if it is `[a-z0-9_]+.ron`. Anything else is refused,
-/// including a path in a subfolder (`wood/oak.ron`), upper case, and extra dots
-/// (`stone.ron.bak`): no silent skip, and no case collision between file systems.
-fn block_stem(file_name: &str) -> Option<&str> {
-    // Same character rule as a block name's path part (and a pack id).
-    file_name
-        .strip_suffix(".ron")
-        .filter(|stem| is_valid_name(&format!("{CORE_PACK_ID}:{stem}")))
-}
-
 /// Parses every block file, deriving each name from its file name; returns the blocks that
 /// parsed and an error per bad file, naming it (`{pack_dir}/blocks/stone.ron:3:5: ...`).
 fn parse_block_files<S: AsRef<str>>(
@@ -75,8 +69,11 @@ fn parse_block_files<S: AsRef<str>>(
     for (path, src) in files {
         let path = path.as_ref();
         let file = format!("{pack_dir}/blocks/{path}");
-        let Some(stem) = block_stem(path) else {
-            errors.push(ContentError::InvalidFileName { file });
+        let Some(stem) = file_stem(path, "ron") else {
+            errors.push(ContentError::InvalidFileName {
+                file,
+                extension: "ron",
+            });
             continue;
         };
         match parse_ron::<BlockEntry>(src.as_ref()) {
@@ -215,8 +212,15 @@ mod tests {
             [
                 "core:air",
                 "core:bedrock",
+                "core:coal_ore",
+                "core:cobblestone",
+                "core:copper_ore",
                 "core:dirt",
+                "core:gold_ore",
                 "core:grass",
+                "core:gravel",
+                "core:iron_ore",
+                "core:oak_log",
                 "core:sand",
                 "core:stone"
             ]
@@ -234,7 +238,8 @@ mod tests {
 
     /// The move from the single `blocks.ron` list to one file per block (ADR 0011 amendment,
     /// step B0) changes no id, flag or colour: the registry equals the one built from the
-    /// last `blocks.ron`, whose entries are copied here in their file order.
+    /// last `blocks.ron`, whose entries are copied here in their file order. Blocks added
+    /// since (step B2) are left out.
     #[test]
     fn one_file_per_block_keeps_the_blocks_ron_registry() {
         let full = |name: &str, color| BlockEntry {
@@ -260,9 +265,18 @@ mod tests {
             },
         ];
         let before = build_core_registry(&core(), &old_blocks_ron).unwrap();
-        assert_eq!(load(CORE_BLOCK_FILES).unwrap(), before);
+        let b0_files: Vec<(&str, &str)> = CORE_BLOCK_FILES
+            .iter()
+            .copied()
+            .filter(|(file, _)| {
+                let name = format!("core:{}", file.trim_end_matches(".ron"));
+                old_blocks_ron.iter().any(|b| b.name == name)
+            })
+            .collect();
+        assert_eq!(b0_files.len(), old_blocks_ron.len());
+        assert_eq!(load(&b0_files).unwrap(), before);
         // Nor does the order of the listing matter.
-        let mut reversed = CORE_BLOCK_FILES.to_vec();
+        let mut reversed = b0_files;
         reversed.reverse();
         assert_eq!(load(&reversed).unwrap(), before);
     }
@@ -339,6 +353,7 @@ mod tests {
             .iter()
             .map(|name| ContentError::InvalidFileName {
                 file: format!("content/core/blocks/{name}"),
+                extension: "ron",
             })
             .collect();
         assert_eq!(load(&files), Err(LoadError::Invalid(expected)));

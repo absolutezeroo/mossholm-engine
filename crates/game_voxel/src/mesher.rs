@@ -1,11 +1,14 @@
-//! Naive chunk mesher: one quad per visible block face, with 0fps per-vertex ambient occlusion.
+//! Naive chunk mesher: one quad per visible block face, with 0fps per-vertex ambient occlusion
+//! and per-face texture coordinates (ADR 0022).
 //!
 //! It is the reference implementation: the future greedy mesher must produce the same
 //! visible surface. Output is plain vertex arrays; `game_client` turns them into a Bevy `Mesh`.
 
+use crate::appearance::{BlockAppearances, FaceTexture};
 use crate::chunk::storage::BlockId;
 use crate::registry::{BlockFlags, BlockRegistry};
 use crate::spatial::coords::{BlockPos, ChunkPos, LocalPos};
+use crate::spatial::raycast::Face;
 
 /// Edge of the padded sample: the chunk plus one block of each neighbour.
 const PADDED: i32 = 34;
@@ -49,9 +52,15 @@ impl PaddedChunk {
 pub struct ChunkMesh {
     pub positions: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
+    /// Texture coordinates in blocks (`0..1` on a naive quad, `0..w` on a future greedy one,
+    /// tiled by a `Repeat` sampler). `u` goes right and `v` down on the texture as seen from
+    /// outside the face; on side faces `v` points down the world, so textures stand upright.
+    pub uvs: Vec<[f32; 2]>,
     /// Per-vertex ambient occlusion: 0 = fully occluded .. 3 = open.
     pub ao: Vec<u8>,
     pub blocks: Vec<BlockId>,
+    /// Texture layer and flags of the vertex's face (the same for the 4 vertices of a quad).
+    pub textures: Vec<FaceTexture>,
     pub indices: Vec<u32>,
 }
 
@@ -61,15 +70,62 @@ impl ChunkMesh {
     }
 }
 
-/// `(normal, u, v)` per face, with `u × v = normal` so quads wind counter-clockwise
-/// seen from outside (Bevy's front face; right-handed, Y up).
-const FACES: [([i32; 3], [i32; 3], [i32; 3]); 6] = [
-    ([1, 0, 0], [0, 1, 0], [0, 0, 1]),
-    ([-1, 0, 0], [0, 0, 1], [0, 1, 0]),
-    ([0, 1, 0], [0, 0, 1], [1, 0, 0]),
-    ([0, -1, 0], [1, 0, 0], [0, 0, 1]),
-    ([0, 0, 1], [1, 0, 0], [0, 1, 0]),
-    ([0, 0, -1], [0, 1, 0], [1, 0, 0]),
+/// One face direction. The outward normal comes from `face`; `u × v = normal` so quads wind
+/// counter-clockwise seen from outside (Bevy's front face; right-handed, Y up), and
+/// `tex_u × tex_v = -normal` so the texture is not mirrored seen from outside (image `x`
+/// right, image `y` down). Side faces have `tex_v` = down: textures stand upright.
+struct FaceAxes {
+    face: Face,
+    u: [i32; 3],
+    v: [i32; 3],
+    tex_u: [i32; 3],
+    tex_v: [i32; 3],
+}
+
+const FACES: [FaceAxes; 6] = [
+    FaceAxes {
+        face: Face::PosX,
+        u: [0, 1, 0],
+        v: [0, 0, 1],
+        tex_u: [0, 0, -1],
+        tex_v: [0, -1, 0],
+    },
+    FaceAxes {
+        face: Face::NegX,
+        u: [0, 0, 1],
+        v: [0, 1, 0],
+        tex_u: [0, 0, 1],
+        tex_v: [0, -1, 0],
+    },
+    // Seen from above, image right is east (+X) and image top is north (-Z), as on a map.
+    FaceAxes {
+        face: Face::PosY,
+        u: [0, 0, 1],
+        v: [1, 0, 0],
+        tex_u: [1, 0, 0],
+        tex_v: [0, 0, 1],
+    },
+    FaceAxes {
+        face: Face::NegY,
+        u: [1, 0, 0],
+        v: [0, 0, 1],
+        tex_u: [1, 0, 0],
+        tex_v: [0, 0, -1],
+    },
+    FaceAxes {
+        face: Face::PosZ,
+        u: [1, 0, 0],
+        v: [0, 1, 0],
+        tex_u: [1, 0, 0],
+        tex_v: [0, -1, 0],
+    },
+    FaceAxes {
+        face: Face::NegZ,
+        u: [0, 1, 0],
+        v: [1, 0, 0],
+        tex_u: [-1, 0, 0],
+        tex_v: [0, -1, 0],
+    },
 ];
 
 fn add(a: [i32; 3], b: [i32; 3]) -> [i32; 3] {
@@ -78,6 +134,18 @@ fn add(a: [i32; 3], b: [i32; 3]) -> [i32; 3] {
 
 fn scale(a: [i32; 3], s: i32) -> [i32; 3] {
     a.map(|c| c * s)
+}
+
+fn dot(a: [i32; 3], b: [i32; 3]) -> i32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// Texture coordinate along the unit `axis` of a corner at `offset` (each coordinate 0 or 1)
+/// from the block's minimum corner: 0 where the axis enters the block, 1 where it leaves.
+fn tex_coord(offset: [i32; 3], axis: [i32; 3]) -> f32 {
+    // A negative axis enters at the block's far side: shift -1..0 to 0..1.
+    let start = i32::from(axis.iter().sum::<i32>() < 0);
+    (dot(offset, axis) + start) as f32
 }
 
 /// 0fps vertex AO from the three blocks touching the vertex in the layer in front of the face.
@@ -91,10 +159,15 @@ fn vertex_ao(side1: bool, side2: bool, corner: bool) -> u8 {
 
 /// Meshes every non-air block of `padded` as a cube. A face is hidden only by an
 /// [`BlockFlags::OPAQUE`] neighbour, and only opaque blocks darken the AO, so a non-opaque
-/// block (glass) shows the faces behind it. Ids missing from `registry` are opaque.
+/// block (glass) shows the faces behind it. Ids missing from `registry` are opaque. Each face
+/// takes its texture from `appearances` (the missing texture for an id without one).
 // ponytail: two touching non-opaque blocks keep their shared faces (glass walls show inner
 // faces); add a "same block culls itself" rule when glass or water arrive.
-pub fn mesh_naive(padded: &PaddedChunk, registry: &BlockRegistry) -> ChunkMesh {
+pub fn mesh_naive(
+    padded: &PaddedChunk,
+    registry: &BlockRegistry,
+    appearances: &BlockAppearances,
+) -> ChunkMesh {
     let opaque = |p: [i32; 3]| registry.is(padded.get(p), BlockFlags::OPAQUE);
     let mut mesh = ChunkMesh::default();
     for local in LocalPos::all() {
@@ -103,7 +176,16 @@ pub fn mesh_naive(padded: &PaddedChunk, registry: &BlockRegistry) -> ChunkMesh {
         if block == BlockId::AIR {
             continue;
         }
-        for (normal, u, v) in FACES {
+        let appearance = appearances.get(block);
+        for &FaceAxes {
+            face,
+            u,
+            v,
+            tex_u,
+            tex_v,
+        } in &FACES
+        {
+            let normal = face.offset();
             let front = add(p, normal);
             if opaque(front) {
                 continue;
@@ -120,11 +202,16 @@ pub fn mesh_naive(padded: &PaddedChunk, registry: &BlockRegistry) -> ChunkMesh {
 
             // Fewer than 2^32 vertices per chunk (at most 6 faces × 4 × 32768).
             let first = mesh.positions.len() as u32;
+            let texture = appearance.face(face);
             for (corner, ao) in corners.into_iter().zip(aos) {
+                let offset = [corner[0] - p[0], corner[1] - p[1], corner[2] - p[2]];
                 mesh.positions.push(corner.map(|c| c as f32));
                 mesh.normals.push(normal.map(|c| c as f32));
+                mesh.uvs
+                    .push([tex_coord(offset, tex_u), tex_coord(offset, tex_v)]);
                 mesh.ao.push(ao);
                 mesh.blocks.push(block);
+                mesh.textures.push(texture);
             }
             // Split along the diagonal whose corners are brighter, so the darkening stays
             // on one triangle instead of streaking across the quad (0fps anisotropy fix).
@@ -142,6 +229,7 @@ pub fn mesh_naive(padded: &PaddedChunk, registry: &BlockRegistry) -> ChunkMesh {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::appearance::{BlockAppearance, FaceFlags};
     use crate::registry::{AIR_NAME, BlockDef};
     use std::collections::BTreeMap;
 
@@ -174,7 +262,102 @@ mod tests {
                 .copied()
                 .unwrap_or(BlockId::AIR)
         });
-        mesh_naive(&padded, &registry())
+        mesh_naive(&padded, &registry(), &appearances())
+    }
+
+    /// Stone: layer `10 + face index` on each face, only the top tinted. Glass: layer 1.
+    fn appearances() -> BlockAppearances {
+        let mut stone = BlockAppearance::MISSING;
+        for (i, face) in stone.faces.iter_mut().enumerate() {
+            face.layer = 10 + i as u16;
+        }
+        stone.faces[Face::PosY as usize].flags = FaceFlags::TINTED;
+        let glass = BlockAppearance {
+            faces: [FaceTexture {
+                layer: 1,
+                flags: FaceFlags::default(),
+            }; 6],
+            ..BlockAppearance::MISSING
+        };
+        BlockAppearances::new(vec![BlockAppearance::MISSING, stone, glass])
+    }
+
+    fn face_of(normal: [f32; 3]) -> Face {
+        let n = normal.map(|c| c as i32);
+        FACES
+            .iter()
+            .map(|axes| axes.face)
+            .find(|face| face.offset() == n)
+            .unwrap()
+    }
+
+    #[test]
+    fn each_face_samples_its_own_layer_and_flags() {
+        let mesh = mesh_of(&[[5, 5, 5]]);
+        assert_eq!(mesh.textures.len(), mesh.positions.len());
+        for (i, texture) in mesh.textures.iter().enumerate() {
+            let face = face_of(mesh.normals[i]);
+            assert_eq!(texture.layer, 10 + face as u16, "{face:?}");
+            assert_eq!(
+                texture.flags.contains(FaceFlags::TINTED),
+                face == Face::PosY,
+                "{face:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn unknown_ids_show_the_missing_texture() {
+        let mesh = mesh_blocks(&[([5, 5, 5], UNKNOWN)]);
+        assert!(!mesh.is_empty());
+        assert!(
+            mesh.textures
+                .iter()
+                .all(|&t| t == BlockAppearance::MISSING.faces[0])
+        );
+    }
+
+    /// For every face of a lone block: UVs cover the unit square, the texture is not mirrored
+    /// seen from outside (image right × image down points into the block), and side faces
+    /// have image down = world down (upright textures).
+    #[test]
+    fn textures_are_upright_and_unmirrored_on_every_face() {
+        let mesh = mesh_of(&[[5, 5, 5]]);
+        for quad in 0..quads(&mesh) {
+            let range = quad * 4..quad * 4 + 4;
+            let at_uv = |uv: [f32; 2]| {
+                let i = range.clone().find(|&i| mesh.uvs[i] == uv).unwrap();
+                mesh.positions[i]
+            };
+            let sub = |a: [f32; 3], b: [f32; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+            let origin = at_uv([0.0, 0.0]);
+            let (right, down) = (
+                sub(at_uv([1.0, 0.0]), origin),
+                sub(at_uv([0.0, 1.0]), origin),
+            );
+            assert_eq!(
+                sub(at_uv([1.0, 1.0]), origin),
+                [right[0] + down[0], right[1] + down[1], right[2] + down[2]]
+            );
+            let cross = [
+                right[1] * down[2] - right[2] * down[1],
+                right[2] * down[0] - right[0] * down[2],
+                right[0] * down[1] - right[1] * down[0],
+            ];
+            let normal = mesh.normals[quad * 4];
+            let face = face_of(normal);
+            assert_eq!(cross, normal.map(|c| -c), "{face:?} is mirrored");
+            if normal[1] == 0.0 {
+                assert_eq!(down, [0.0, -1.0, 0.0], "{face:?} is not upright");
+            }
+        }
+        // Up: image right is east (+X), image top is north (-Z).
+        let top: Vec<_> = (0..mesh.positions.len())
+            .filter(|&i| mesh.normals[i] == [0.0, 1.0, 0.0])
+            .map(|i| (mesh.uvs[i], mesh.positions[i]))
+            .collect();
+        assert!(top.contains(&([0.0, 0.0], [5.0, 6.0, 5.0])), "{top:?}");
+        assert!(top.contains(&([1.0, 1.0], [6.0, 6.0, 6.0])), "{top:?}");
     }
 
     /// Meshes chunk (0,0,0) of a world made of stone at the given positions.

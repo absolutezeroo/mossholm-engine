@@ -4,11 +4,15 @@
 //!
 //! Format and conventions: `docs/adr/0005-chunk-format.md`, rules: `crates/game_voxel/AGENTS.md`.
 
+mod appearance;
 mod chunk;
 mod mesher;
 mod registry;
 mod spatial;
 
+pub use appearance::{
+    BlockAppearance, BlockAppearances, FaceFlags, FaceTexture, MISSING_TEXTURE_LAYER,
+};
 pub use chunk::codec::{CHUNK_FORMAT_VERSION, DecodeError, MAX_ENCODED_CHUNK_LEN};
 pub use chunk::storage::{BlockId, ChunkRevision, ChunkStorage, Paletted};
 pub use mesher::{ChunkMesh, PaddedChunk, mesh_naive};

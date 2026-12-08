@@ -1,0 +1,2 @@
+// Block `core:copper_ore`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+(color: (139, 127, 120))

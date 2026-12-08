@@ -44,7 +44,8 @@ Pipeline for one chunk:
    - If a neighbor is not loaded, **do not mesh**. Requeue and retry later. Otherwise ghost faces appear at the border, then disappear.
 2. **Face culling**: a face only exists if the neighbor in that direction is transparent or air (per-material-pair rules for water and glass).
 3. **Per-vertex AO** (0fps formula, 4 levels, see `references/meshing-ao.md`).
-4. **Greedy**: merge adjacent coplanar faces **only if** they have the same block, the same AO at all four vertices and the same lighting.
+   **Texture data** (ADR 0022): each face takes its `FaceTexture { layer, flags }` from the client's `BlockAppearances` (third argument of `mesh_naive`; an unknown id gets the missing texture, layer 0), and each vertex gets tiling UVs in blocks. UV axes per face are a fixed table (`FACES` in `mesher.rs`): image right × image down points into the block (never mirrored), side faces have image down = world down (upright), the top has image right = east and image up = north. Changing a face's axes changes how every texture looks: the per-face test in `mesher.rs` must still pass.
+4. **Greedy**: merge adjacent coplanar faces **only if** they have the same block, the same AO at all four vertices, the same texture layer and flags, and the same lighting; UVs then run `0..w` × `0..h` and the `Repeat` sampler tiles them.
 5. **Triangulation**: flip the quad diagonal according to AO, against anisotropy.
 6. Output: quads grouped by direction (six lists), which lets the client skip faces turned away from the camera.
 
@@ -94,6 +95,8 @@ cargo bench -p game_voxel                        # benches/ (divan)
 - `/` and `%` on negative coordinates (see section 1).
 - AO computed without the diagonal neighbors: dark seams at chunk edges.
 - Greedy merging faces with different AO: stretched, wrong gradients.
+- Greedy merging faces with different texture layers or flags: one texture smeared over the other block.
+- Box models (stage F of ADR 0022) and block states (ADR 0021) are not here yet: a log is always vertical; do not hand-roll a rotation in the mesher before the state model exists.
 - Remeshing only the edited chunk: hole or stale AO in the neighbor.
 - Meshing before the neighbors are there: visible internal faces that "flicker".
 - Allocating a `Vec` per voxel or per face in the inner loop: reuse buffers.

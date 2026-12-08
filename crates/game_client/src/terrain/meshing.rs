@@ -189,7 +189,7 @@ pub(crate) fn run_meshing(
     for (pos, mesh) in chunks.queue.take_uploads(UPLOAD_BUDGET, center) {
         // A chunk or neighbour unloaded while meshing: drop the result.
         if neighbours_ready(&world, pos) {
-            chunks.apply(pos, mesh, &blocks);
+            chunks.apply(pos, mesh);
         }
     }
 
@@ -203,7 +203,9 @@ pub(crate) fn run_meshing(
         // 27 `ChunkStorage`s into the task instead if this shows in profiles.
         let padded = PaddedChunk::sample(pos, |p| block_or_air(&world, p));
         let registry = Arc::clone(registry);
-        let task = AsyncComputeTaskPool::get().spawn(async move { mesh_naive(&padded, &registry) });
+        let appearances = Arc::clone(&chunks.appearances.0);
+        let task = AsyncComputeTaskPool::get()
+            .spawn(async move { mesh_naive(&padded, &registry, &appearances) });
         chunks.queue.start(pos, task);
     }
 }
@@ -213,7 +215,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use bevy::tasks::TaskPool;
-    use game_voxel::{ChunkStorage, WORLD_MAX_Y};
+    use game_voxel::{BlockAppearances, ChunkStorage, WORLD_MAX_Y};
 
     use super::*;
     use crate::terrain::chunks::{self, ChunkEntities};
@@ -406,7 +408,6 @@ mod tests {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .init_resource::<Assets<Mesh>>()
-            .init_resource::<Assets<StandardMaterial>>()
             .insert_resource(Blocks(registry.clone()))
             .insert_resource(world.clone())
             .add_plugins((chunks::plugin, plugin));
@@ -443,7 +444,7 @@ mod tests {
             .filter(|&pos| neighbours_ready(&world, pos))
             .filter(|&pos| {
                 let padded = PaddedChunk::sample(pos, |p| block_or_air(&world, p));
-                !mesh_naive(&padded, &registry).is_empty()
+                !mesh_naive(&padded, &registry, &BlockAppearances::default()).is_empty()
             })
             .collect();
         assert!(!expected.is_empty());

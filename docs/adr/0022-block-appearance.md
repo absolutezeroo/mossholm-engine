@@ -44,6 +44,16 @@ Chosen option: **1**.
 
 **Stages:** A textured cubes; B tint and overlay; C random variants and animated textures (our own wrapped time, Bevy's `globals.time` wraps hourly); D cutout and translucent buckets; E greedy meshing and mesh compression; F box models and the Blockbench importer; G only if measured (emissive masks, connected textures, packed vertex, client override packs).
 
+**Amendment (2026-12-08, implementation of stage A and the default tint of stage B):** decisions the ADR left open, taken with the first textured cubes.
+
+- **Appearance file syntax** (`AppearanceEntry`, `game_content`): `textures: all("stone")`, `top_bottom_side(top: .., bottom: .., side: ..)` or `faces(north: .., south: .., east: .., west: .., up: .., down: ..)`, compass names as in Minecraft (north = -Z, east = +X); `tint: (faces: [up], color: "#9aa82e")` is optional. A texture name is a file stem of the pack's `assets/textures/blocks/` (`[a-z0-9_]+.png`). Every block but `core:air` needs an appearance file; all errors are collected, unknown names point at their file and line.
+- **Layers:** only the textures some block uses become layers, sorted by name, from layer 1; **layer 0 is an engine-made missing texture** (magenta and black checks) for any id without appearance. The cap is a fixed 256 layers (`MAX_TEXTURE_LAYERS`, the minimum of every wgpu limit tier) checked at validation, so a pack that loads on one machine loads on all; the device's real limit is only logged.
+- **Filtering:** nearest magnification and minification, **linear between mip levels** (`NEAREST_MIPMAP_LINEAR`), `Repeat` addressing. Mips are averaged in linear light and weighted by alpha (transparent texels never bleed). Anisotropy needs all-linear filters (wgpu), so linear + anisotropy + a texel-snap shader stays a measured option, to be exposed as a client setting with the client configuration (step C5).
+- **Tint before biomes:** the appearance file's colour is the block's default tint, written in `COLOR.rgb` and applied by the shader to the faces flagged `TINTED`; biome tint (ADR 0019) will replace the colour, not the flags. Overlays (grass side) wait for stage B proper.
+- **Shader:** `ExtendedMaterial<StandardMaterial, TerrainExtension>`, not bindless (one shared instance batches anyway), forward path only, WESL source embedded in the binary (`embedded://`), since the asset server is rooted at the content folder. `COLOR.a` (AO) multiplies the albedo, as the flat colours did.
+- **`color` stays in block definitions as the map colour** (`worldmap` example, future minimap); terrain rendering no longer reads it.
+- Water, leaves and short grass have textures but no block yet: they need the cutout and translucent buckets (stage D) and cross models (stage F).
+
 ### Consequences
 
 - Positive: textures and models are data; texture packs are possible; batching and greedy meshing are preserved.

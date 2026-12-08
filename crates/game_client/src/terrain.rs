@@ -1,4 +1,7 @@
-//! The world on screen: chunk meshes, built as the server's chunks arrive.
+//! The world on screen: chunk meshes, built as the server's chunks arrive, drawn with the
+//! block texture array (ADR 0022).
 
 pub mod chunks;
+pub mod material;
 pub mod meshing;
+pub mod textures;
