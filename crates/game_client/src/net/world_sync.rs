@@ -226,9 +226,8 @@ pub(crate) fn apply_world_messages(
             }
         }
     }
-    for pos in remesh {
-        chunks.remesh_now(pos, &world, &blocks);
-    }
+    // All of this frame's edited chunks together: one parallel remesh, shown at once.
+    chunks.remesh_now(remesh, &world, &blocks);
     // One line per frame, not per message: a faulty server cannot flood the log.
     if dropped > 0 {
         warn!(

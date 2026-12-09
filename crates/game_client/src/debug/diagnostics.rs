@@ -26,9 +26,14 @@ use crate::terrain::meshing::{MeshQueue, run_meshing};
 pub const MESH_QUEUE: DiagnosticPath = DiagnosticPath::const_new("client/mesh/queue");
 /// Meshes uploaded this frame (at most `meshing::UPLOAD_BUDGET`).
 pub const MESH_UPLOADS: DiagnosticPath = DiagnosticPath::const_new("client/mesh/uploads");
-/// Main-thread milliseconds `run_meshing` spent on this frame's uploads (Bevy mesh build and
-/// asset insert; the GPU copy happens later, in the render world).
+/// Main-thread milliseconds `run_meshing` spent on this frame's uploads (asset insert and
+/// entity spawn: the Bevy mesh is built in the task; the GPU copy happens later, in the render
+/// world).
 pub const MESH_UPLOAD_MS: DiagnosticPath = DiagnosticPath::const_new("client/mesh/upload_ms");
+/// Chunks found empty without a mesh task since the start (`meshing::known_empty`: all air,
+/// buried opaque, outside the world), on the async and edit paths. A running total, so
+/// sampled telemetry loses none.
+pub const MESH_SKIPPED: DiagnosticPath = DiagnosticPath::const_new("client/mesh/skipped");
 /// Vertices and triangles of every chunk mesh in the scene (drawn or not).
 pub const MESH_VERTICES: DiagnosticPath = DiagnosticPath::const_new("client/mesh/vertices");
 pub const MESH_TRIANGLES: DiagnosticPath = DiagnosticPath::const_new("client/mesh/triangles");
@@ -48,6 +53,7 @@ pub fn plugin(app: &mut App) {
         (MESH_QUEUE, ""),
         (MESH_UPLOADS, ""),
         (MESH_UPLOAD_MS, " ms"),
+        (MESH_SKIPPED, ""),
         (MESH_VERTICES, ""),
         (MESH_TRIANGLES, ""),
         (CHUNKS_LOADED, ""),
@@ -81,6 +87,7 @@ fn measure(
     diagnostics.add_measurement(&MESH_UPLOAD_MS, || {
         queue.last_upload_time().as_secs_f64() * 1000.0
     });
+    diagnostics.add_measurement(&MESH_SKIPPED, || queue.skipped() as f64);
     // ponytail: walks every loaded chunk each frame (a few µs for thousands); keep a count
     // in `VoxelWorld` if the loaded area grows much larger.
     diagnostics.add_measurement(&CHUNKS_LOADED, || world.chunk_positions().count() as f64);

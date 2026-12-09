@@ -12,6 +12,8 @@ mod unit_faces;
 
 pub use greedy::mesh_greedy;
 
+use std::borrow::Borrow;
+
 use crate::appearance::{BlockAppearance, BlockAppearances, FaceFlags, FaceTexture};
 use crate::chunk::storage::{BlockId, ChunkStorage};
 use crate::registry::{BlockFlags, BlockRegistry};
@@ -21,26 +23,41 @@ use crate::spatial::raycast::Face;
 /// Edge of the padded sample: the chunk plus one block of each neighbour.
 const PADDED: i32 = 34;
 
-/// A chunk and its 26 neighbours, owned: what [`PaddedChunk::sample`] reads, copied out of
-/// the world so a mesh task can sample it off the main thread (34³ block reads per chunk are
-/// too slow to do there). A missing neighbour reads as air.
-pub struct Neighbourhood {
+/// A chunk and its 26 neighbours: what [`PaddedChunk::from_neighbourhood`] reads. `C` is how
+/// each chunk is held: owned (`ChunkStorage`, the default), copied out of the world so a mesh
+/// task can sample it off the main thread (34³ block reads per chunk are too slow to do
+/// there), or borrowed (`&ChunkStorage`) by work that ends before the world changes, such as
+/// a scoped task. A missing neighbour reads as air.
+pub struct Neighbourhood<C = ChunkStorage> {
     center: ChunkPos,
     /// Index `(dx + 1) + (dz + 1) * 3 + (dy + 1) * 9`, `d` the offset from `center`.
-    chunks: [Option<ChunkStorage>; 27],
+    chunks: [Option<C>; 27],
 }
 
-impl Neighbourhood {
-    /// Copies `center` and its 26 neighbours from `chunk_at`.
-    pub fn collect(
-        center: ChunkPos,
-        mut chunk_at: impl FnMut(ChunkPos) -> Option<ChunkStorage>,
-    ) -> Self {
+impl<C: Borrow<ChunkStorage>> Neighbourhood<C> {
+    /// Takes `center` and its 26 neighbours from `chunk_at`.
+    pub fn collect(center: ChunkPos, mut chunk_at: impl FnMut(ChunkPos) -> Option<C>) -> Self {
         let chunks = std::array::from_fn(|i| {
             let (dx, dz, dy) = (i as i32 % 3 - 1, i as i32 / 3 % 3 - 1, i as i32 / 9 - 1);
             chunk_at(ChunkPos::new(center.x + dx, center.y + dy, center.z + dz))
         });
         Self { center, chunks }
+    }
+
+    /// The chunk the neighbourhood is centred on.
+    pub fn center(&self) -> ChunkPos {
+        self.center
+    }
+
+    /// The same chunks, borrowed: what [`PaddedChunk::from_neighbourhood`] takes.
+    pub fn borrowed(&self) -> Neighbourhood<&ChunkStorage> {
+        Neighbourhood {
+            center: self.center,
+            chunks: self
+                .chunks
+                .each_ref()
+                .map(|chunk| chunk.as_ref().map(<C as Borrow<ChunkStorage>>::borrow)),
+        }
     }
 
     /// Block at `pos`; air outside the 27 chunks or in a missing one.
@@ -58,12 +75,15 @@ impl Neighbourhood {
         self.chunks
             .get(index as usize)
             .and_then(Option::as_ref)
-            .map_or(BlockId::AIR, |c| c.get(local))
+            .map_or(BlockId::AIR, |c| {
+                <C as Borrow<ChunkStorage>>::borrow(c).get(local)
+            })
     }
 }
 
 /// A chunk plus a one-block border from its 26 neighbours (faces, edges, corners),
 /// enough for face culling and AO at the chunk borders.
+#[derive(PartialEq, Eq)]
 pub struct PaddedChunk {
     blocks: Vec<BlockId>,
 }
@@ -87,6 +107,14 @@ impl PaddedChunk {
             }
         }
         Self { blocks }
+    }
+
+    /// Samples the centre chunk of `hood` and its border. Not generic, unlike [`Self::sample`]
+    /// with a closure, so this loop compiles at `game_voxel`'s optimisation level whatever the
+    /// caller's (generic code is compiled in the crate that instantiates it, and the dev
+    /// profile optimises `game_voxel` only).
+    pub fn from_neighbourhood(hood: &Neighbourhood<&ChunkStorage>) -> Self {
+        Self::sample(hood.center, |p| hood.block(p))
     }
 
     /// `p` is chunk-local, each coordinate in `-1..=32`.
@@ -251,6 +279,32 @@ fn quad_indices(aos: [u8; 4]) -> [u32; 6] {
     }
 }
 
+/// Whether the mesh of chunk `center` is empty, known from uniform storages alone, without
+/// sampling or meshing it: all air (whatever its neighbours hold, since the meshers skip air),
+/// or a single [`BlockFlags::OPAQUE`] block throughout with each of its 6 face neighbours a
+/// single opaque block too (every face then looks into an opaque cell; edge and corner
+/// neighbours only shade faces, and there are none). `face_neighbour` returns the chunk across
+/// a face, `None` when it is missing (read as air). Conservative: `false` only means "mesh
+/// it"; other chunks may still come out empty. Ids missing from `registry` are opaque, as in
+/// the meshers.
+pub fn mesh_known_empty<'a>(
+    center: &ChunkStorage,
+    registry: &BlockRegistry,
+    mut face_neighbour: impl FnMut(Face) -> Option<&'a ChunkStorage>,
+) -> bool {
+    let uniform_opaque = |chunk: &ChunkStorage| {
+        matches!(*chunk, ChunkStorage::Uniform(block)
+            if block != BlockId::AIR && registry.is(block, BlockFlags::OPAQUE))
+    };
+    match *center {
+        ChunkStorage::Uniform(BlockId::AIR) => true,
+        _ if uniform_opaque(center) => FACES
+            .iter()
+            .all(|axes| face_neighbour(axes.face).is_some_and(uniform_opaque)),
+        _ => false,
+    }
+}
+
 /// Meshes every non-air block of `padded` as a cube. A face is hidden only by an
 /// [`BlockFlags::OPAQUE`] neighbour, and only opaque blocks darken the AO, so a non-opaque
 /// block (glass) shows the faces behind it. Ids missing from `registry` are opaque. Each face
@@ -372,17 +426,76 @@ mod tests {
             world.get(&chunk).map_or(BlockId::AIR, |c| c.get(local))
         };
         let hood = Neighbourhood::collect(center, |pos| world.get(&pos).cloned());
+        let borrowed = Neighbourhood::collect(center, |pos| world.get(&pos));
+        assert_eq!(hood.center(), center);
         let origin = center.block(LocalPos::default());
         for y in -2..PADDED {
             for z in -2..PADDED {
                 for x in -2..PADDED {
                     let p = BlockPos::new(origin.x + x, origin.y + y, origin.z + z);
                     assert_eq!(hood.block(p), read_world(p), "{p:?}");
+                    assert_eq!(borrowed.block(p), read_world(p), "{p:?}");
                 }
             }
         }
         let far = BlockPos::new(origin.x + 70, origin.y, origin.z);
         assert_eq!(hood.block(far), BlockId::AIR);
+        // The non-generic sampling entry point, owned or borrowed, reads what the world reads.
+        let expected = PaddedChunk::sample(center, read_world);
+        assert!(PaddedChunk::from_neighbourhood(&hood.borrowed()) == expected);
+        assert!(PaddedChunk::from_neighbourhood(&borrowed) == expected);
+    }
+
+    /// `mesh_known_empty` on chunk (0,0,0) whose storage is `center`, with `faces` across its
+    /// 6 faces and `others` in its 20 edge and corner neighbours, checked against meshing it.
+    fn known_empty(center: ChunkStorage, faces: ChunkStorage, others: ChunkStorage) -> bool {
+        let registry = registry();
+        let origin = ChunkPos::new(0, 0, 0);
+        let hood = Neighbourhood::collect(origin, |pos| {
+            let manhattan = pos.x.abs() + pos.y.abs() + pos.z.abs();
+            Some(match manhattan {
+                0 => center.clone(),
+                1 => faces.clone(),
+                _ => others.clone(),
+            })
+        });
+        let known = mesh_known_empty(&center, &registry, |_| Some(&faces));
+        let mesh = mesh_greedy(
+            &PaddedChunk::from_neighbourhood(&hood.borrowed()),
+            &registry,
+            &appearances(&[]),
+        );
+        // Conservative: never "empty" for a chunk with faces.
+        assert!(!known || mesh.is_empty(), "known empty but meshed");
+        known
+    }
+
+    #[test]
+    fn uniform_chunks_known_empty_without_meshing() {
+        let (air, stone, glass) = (
+            ChunkStorage::Uniform(BlockId::AIR),
+            ChunkStorage::Uniform(STONE),
+            ChunkStorage::Uniform(GLASS),
+        );
+        let mut pocket = stone.clone();
+        pocket.set(LocalPos::new(16, 16, 16).unwrap(), BlockId::AIR);
+        // All air: empty whatever the neighbours hold.
+        assert!(known_empty(air.clone(), stone.clone(), stone.clone()));
+        assert!(known_empty(air.clone(), glass.clone(), air.clone()));
+        // Buried opaque: only the face neighbours matter.
+        assert!(known_empty(stone.clone(), stone.clone(), stone.clone()));
+        assert!(known_empty(stone.clone(), stone.clone(), air.clone()));
+        assert!(!known_empty(stone.clone(), air.clone(), stone.clone()));
+        // A non-opaque face neighbour shows the faces behind it.
+        assert!(!known_empty(stone.clone(), glass.clone(), stone.clone()));
+        // Not uniform, or not opaque: meshed (glass in stone happens to be empty: conservative).
+        assert!(!known_empty(pocket, stone.clone(), stone.clone()));
+        assert!(!known_empty(glass, stone.clone(), stone.clone()));
+        // A missing face neighbour reads as air.
+        assert!(!mesh_known_empty(&stone, &registry(), |_| None));
+        // Unknown ids are opaque, as in the meshers.
+        let unknown = ChunkStorage::Uniform(UNKNOWN);
+        assert!(mesh_known_empty(&unknown, &registry(), |_| Some(&unknown)));
     }
 
     /// Meshes chunk (0,0,0) of a world made of the given blocks, air elsewhere.
