@@ -21,8 +21,15 @@
 //! loading or unloading (streaming) goes through the async builds.
 //!
 //! Grass is dropped when its chunk leaves `radius + hysteresis`, unloads, or changes while
-//! outside `radius`. The shader shrinks every card to nothing at `radius`
+//! outside `radius`. The shader shrinks every card and blade to nothing at `radius`
 //! ([`GrassSettings::fade_start`]), so grass never pops at the edge.
+//!
+//! **Blade density** (step G5): each mesh holds, per 8×8-column section, the blades per block
+//! the shader can show there ([`BladeParams::lod`]); a section whose step changes rebuilds its
+//! chunk asynchronously (a step is chosen a few blocks early and kept a few blocks late, so
+//! no blade appears late and no section flips back and forth). While the grass holds more
+//! than [`GrassSettings::max_total_vertices`], no section gets denser and new chunks get the
+//! thinnest step.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -40,25 +47,63 @@ use bevy::{
 use game_sim::VoxelWorld;
 use game_voxel::{CHUNK_SIZE, ChunkPos, ChunkStorage};
 
-use super::GrassSettings;
+use super::blades::{BladeParams, Lod, SECTIONS, build_blades};
 use super::cards::{Above, CardParams, CoverLooks, build_cards, same_openings_below};
 use super::material::{GrassLooks, GrassMaterial, GrassMaterialHandle};
+use super::{GrassSettings, GrassStyle};
 use crate::player::camera::OrbitCamera;
 
 /// Largest radius used, in blocks. A sanity bound, not a tunable: the chunks in range grow
 /// with its cube, and the server streams less than that around the player anyway.
 pub const MAX_RADIUS: f32 = 256.0;
 
+/// The density of a card mesh: cards have no density steps.
+const NO_LOD: Lod = [0; SECTIONS];
+
 /// Marks a chunk's grass mesh entity.
 #[derive(Component, Debug, Default)]
 pub struct GrassChunk;
 
+/// What the meshes are built with, from [`GrassSettings`]: a change rebuilds them all.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MeshParams {
+    Cards(CardParams),
+    Blades(BladeParams),
+}
+
+impl MeshParams {
+    pub fn new(settings: &GrassSettings) -> Self {
+        match settings.style {
+            GrassStyle::Cards => Self::Cards(CardParams::new(settings)),
+            GrassStyle::Blades => Self::Blades(BladeParams::new(settings)),
+        }
+    }
+
+    /// The density chunk `pos` should be built with, seen from `camera`, `current` being
+    /// what its mesh holds (if built); held back while `over_budget`.
+    fn lod(&self, camera: Vec3, pos: ChunkPos, current: Option<&Lod>, over_budget: bool) -> Lod {
+        match self {
+            Self::Cards(_) => NO_LOD,
+            Self::Blades(params) => {
+                let lod = params.lod(camera, pos, current);
+                if over_budget {
+                    params.capped(lod, current)
+                } else {
+                    lod
+                }
+            }
+        }
+    }
+}
+
 /// A finished build: the mesh, its vertex count (read before the render world takes the
-/// vertex data) and its bounds with room for the bent cards.
+/// vertex data), its bounds with room for the bent grass and whether the chunk's vertex
+/// budget cut it.
 struct BuiltGrass {
     mesh: Mesh,
     vertices: usize,
     aabb: Aabb,
+    clamped: bool,
 }
 
 /// The grass meshes shown and being built.
@@ -66,8 +111,8 @@ struct BuiltGrass {
 pub struct GrassField {
     built: HashMap<ChunkPos, Built>,
     building: HashMap<ChunkPos, Building>,
-    /// The card shape the meshes were built with: a change rebuilds them all.
-    params: Option<CardParams>,
+    /// The style and shape the meshes were built with: a change rebuilds them all.
+    params: Option<MeshParams>,
     /// Builds started since the start, in the frame or async.
     builds: u64,
 }
@@ -122,29 +167,55 @@ impl Source {
         self.change(chunk, above) == Change::None
     }
 
-    /// The cards of chunk `pos` built from these blocks, `None` without cards. A pure
-    /// function: run in a task, async or within the frame.
-    fn build(&self, pos: ChunkPos, looks: &CoverLooks, params: &CardParams) -> Option<BuiltGrass> {
+    /// The grass of chunk `pos` built from these blocks with the density `lod` (blades
+    /// only), `None` without any. A pure function: run in a task, async or within the frame.
+    fn build(
+        &self,
+        pos: ChunkPos,
+        looks: &CoverLooks,
+        params: &MeshParams,
+        lod: &Lod,
+    ) -> Option<BuiltGrass> {
         let over = match &self.above {
             Some(chunk) => Above::Loaded(chunk),
             None if above(pos).is_in_world() => Above::Unknown,
             None => Above::OutsideWorld,
         };
-        let cards = build_cards(pos, &self.chunk, over, looks, params);
-        let vertices = cards.vertex_count();
-        let aabb = cards.aabb(params.bend_margin())?;
-        let mesh = cards.into_mesh()?;
-        Some(BuiltGrass {
-            mesh,
-            vertices,
-            aabb,
-        })
+        match params {
+            MeshParams::Cards(params) => {
+                let cards = build_cards(pos, &self.chunk, over, looks, params);
+                let vertices = cards.vertex_count();
+                let aabb = cards.aabb(params.bend_margin())?;
+                let mesh = cards.into_mesh()?;
+                Some(BuiltGrass {
+                    mesh,
+                    vertices,
+                    aabb,
+                    clamped: false,
+                })
+            }
+            MeshParams::Blades(params) => {
+                let blades = build_blades(pos, &self.chunk, over, looks, params, lod);
+                let vertices = blades.vertex_count();
+                let clamped = blades.clamped;
+                let aabb = blades.aabb(params.bend_margin())?;
+                let mesh = blades.into_mesh()?;
+                Some(BuiltGrass {
+                    mesh,
+                    vertices,
+                    aabb,
+                    clamped,
+                })
+            }
+        }
     }
 }
 
-/// A chunk's grass as built, with its entity if it has cards.
+/// A chunk's grass as built, with its entity if it has any.
 struct Built {
     source: Source,
+    /// The density it was built with.
+    lod: Lod,
     shown: Option<Shown>,
 }
 
@@ -152,10 +223,12 @@ struct Shown {
     entity: Entity,
     mesh: Handle<Mesh>,
     vertices: usize,
+    clamped: bool,
 }
 
 struct Building {
     source: Source,
+    lod: Lod,
     /// Dropping it cancels the build.
     task: Task<Option<BuiltGrass>>,
 }
@@ -169,6 +242,12 @@ impl GrassField {
     /// Chunks with a grass mesh entity.
     pub fn chunks(&self) -> usize {
         self.shown().count()
+    }
+
+    /// Chunks whose blades their vertex budget cut
+    /// ([`GrassSettings::max_chunk_vertices`]).
+    pub fn clamped(&self) -> usize {
+        self.shown().filter(|shown| shown.clamped).count()
     }
 
     /// Grass meshes built since the start (a running total), within the frame of an edit
@@ -212,25 +291,27 @@ impl GrassField {
         self.building
             .retain(|&pos, building| match check_ready(&mut building.task) {
                 Some(grass) => {
-                    finished.push((pos, building.source.clone(), grass));
+                    finished.push((pos, building.source.clone(), building.lod, grass));
                     false
                 }
                 None => true,
             });
-        for (pos, source, grass) in finished {
-            self.show(pos, source, grass, scene);
+        for (pos, source, lod, grass) in finished {
+            self.show(pos, source, lod, grass, scene);
         }
     }
 
     /// Rebuilds now, in parallel, the shown chunks in range whose blocks were edited (at
     /// most `budget`), and takes the new snapshot of the chunk above where it changed
-    /// nothing; see the module docs. The others are left to the async builds.
+    /// nothing; see the module docs. The others are left to the async builds. `lod_of`
+    /// gives the density of a chunk from the density it holds.
     fn rebuild_edited(
         &mut self,
         in_range: &[ChunkPos],
         world: &VoxelWorld,
         looks: &CoverLooks,
-        params: &CardParams,
+        params: &MeshParams,
+        lod_of: impl Fn(ChunkPos, &Lod) -> Lod,
         budget: usize,
         scene: &mut Scene<'_, '_, '_>,
     ) {
@@ -244,7 +325,8 @@ impl GrassField {
             match built.source.change(chunk, chunk_above) {
                 Change::SameOpenings => built.source.above = chunk_above.cloned(),
                 Change::Edited if jobs.len() < budget => {
-                    jobs.push((pos, Source::new(chunk, chunk_above)));
+                    let lod = lod_of(pos, &built.lod);
+                    jobs.push((pos, Source::new(chunk, chunk_above), lod));
                 }
                 Change::None | Change::Edited | Change::Streamed => {}
             }
@@ -254,25 +336,28 @@ impl GrassField {
         }
         self.builds += jobs.len() as u64;
         let built = ComputeTaskPool::get().scope(|scope| {
-            for (pos, source) in &jobs {
-                scope.spawn(
-                    async move { (*pos, source.clone(), source.build(*pos, looks, params)) },
-                );
+            for (pos, source, lod) in &jobs {
+                scope.spawn(async move {
+                    let grass = source.build(*pos, looks, params, lod);
+                    (*pos, source.clone(), *lod, grass)
+                });
             }
         });
-        for (pos, source, grass) in built {
+        for (pos, source, lod, grass) in built {
             // A build of older blocks still running is cancelled.
             self.building.remove(&pos);
-            self.show(pos, source, grass, scene);
+            self.show(pos, source, lod, grass, scene);
         }
     }
 
-    /// Records `grass` as chunk `pos`'s grass built from `source`: replaces the previous mesh
-    /// in place, spawns the entity, or despawns it when there are no more cards.
+    /// Records `grass` as chunk `pos`'s grass built from `source` with density `lod`:
+    /// replaces the previous mesh in place, spawns the entity, or despawns it when there is
+    /// no more grass.
     fn show(
         &mut self,
         pos: ChunkPos,
         source: Source,
+        lod: Lod,
         grass: Option<BuiltGrass>,
         scene: &mut Scene<'_, '_, '_>,
     ) {
@@ -285,6 +370,7 @@ impl GrassField {
                 scene.commands.entity(shown.entity).insert(grass.aabb);
                 Some(Shown {
                     vertices: grass.vertices,
+                    clamped: grass.clamped,
                     ..shown
                 })
             }
@@ -309,6 +395,7 @@ impl GrassField {
                     entity,
                     mesh: handle,
                     vertices: grass.vertices,
+                    clamped: grass.clamped,
                 })
             }
             (Some(shown), None) => {
@@ -317,7 +404,7 @@ impl GrassField {
             }
             (None, None) => None,
         };
-        self.built.insert(pos, Built { source, shown });
+        self.built.insert(pos, Built { source, lod, shown });
     }
 }
 
@@ -351,9 +438,9 @@ fn update_field(
     mut meshes: ResMut<'_, Assets<Mesh>>,
     mut field: ResMut<'_, GrassField>,
 ) {
-    // Toggled off, or a new card shape: start over. Colours, fade, lean, wind and
+    // Toggled off, or a new style or shape: start over. Colours, fade, lean, wind and
     // interaction are uniforms (`super::material`): no rebuild.
-    let params = CardParams::new(&settings);
+    let params = MeshParams::new(&settings);
     if !settings.enabled || field.params != Some(params) {
         field.clear(&mut commands);
         field.params = Some(params);
@@ -404,11 +491,14 @@ fn update_field(
     }
 
     let in_range = chunks_in_range(center, radius);
+    // Measured once per frame: the meshes of this frame's builds count from the next one.
+    let over_budget = field.vertices() > settings.max_total_vertices;
     field.rebuild_edited(
         &in_range,
         &world,
         &looks.0,
         &params,
+        |pos, current| params.lod(center, pos, Some(current), over_budget),
         settings.max_sync_builds,
         &mut scene,
     );
@@ -419,9 +509,16 @@ fn update_field(
             continue;
         };
         let chunk_above = world.shared_chunk(above(pos));
-        let current = |source: &Source| source.matches(chunk, chunk_above);
-        if field.built.get(&pos).is_some_and(|b| current(&b.source))
-            || field.building.get(&pos).is_some_and(|b| current(&b.source))
+        let built = field.built.get(&pos);
+        let lod = params.lod(center, pos, built.map(|built| &built.lod), over_budget);
+        let current = |source: &Source, built_lod: &Lod| {
+            source.matches(chunk, chunk_above) && *built_lod == lod
+        };
+        if built.is_some_and(|b| current(&b.source, &b.lod))
+            || field
+                .building
+                .get(&pos)
+                .is_some_and(|b| current(&b.source, &b.lod))
         {
             continue;
         }
@@ -429,7 +526,7 @@ fn update_field(
         if !looks.0.may_grow(chunk) {
             // All air or buried: no task.
             field.building.remove(&pos);
-            field.show(pos, source, None, &mut scene);
+            field.show(pos, source, lod, None, &mut scene);
             continue;
         }
         if field.building.len() >= max_in_flight {
@@ -439,8 +536,8 @@ fn update_field(
         let task_source = source.clone();
         let task_looks = Arc::clone(&looks.0);
         let task = AsyncComputeTaskPool::get()
-            .spawn(async move { task_source.build(pos, &task_looks, &params) });
-        field.building.insert(pos, Building { source, task });
+            .spawn(async move { task_source.build(pos, &task_looks, &params, &lod) });
+        field.building.insert(pos, Building { source, lod, task });
     }
 }
 
@@ -548,8 +645,17 @@ mod tests {
         app_with(meadow(10), Vec3::new(16.0, 20.0, 16.0))
     }
 
-    /// `chunk` at (0, 0, 0), an air chunk above it, the camera at `camera`.
+    /// `chunk` at (0, 0, 0), an air chunk above it, the camera at `camera`, cards (their
+    /// counts are the simplest to check: the lifecycle is the same for blades).
     fn app_with(chunk: ChunkStorage, camera: Vec3) -> App {
+        let cards = GrassSettings {
+            style: GrassStyle::Cards,
+            ..GrassSettings::default()
+        };
+        app_with_settings(chunk, camera, cards)
+    }
+
+    fn app_with_settings(chunk: ChunkStorage, camera: Vec3, settings: GrassSettings) -> App {
         let mut world = VoxelWorld::default();
         world.insert_chunk(ChunkPos::new(0, 0, 0), chunk);
         world.insert_chunk(ChunkPos::new(0, 1, 0), ChunkStorage::default());
@@ -557,7 +663,7 @@ mod tests {
         app.add_plugins(MinimalPlugins)
             .init_resource::<Assets<Mesh>>()
             .insert_resource(world)
-            .init_resource::<GrassSettings>()
+            .insert_resource(settings)
             .insert_resource(looks())
             .insert_resource(GrassMaterialHandle(Handle::default()))
             .add_plugins(plugin);
@@ -694,6 +800,105 @@ mod tests {
         update_until_idle(&mut app);
         assert_eq!(field(&app).builds(), builds + 1);
         assert_eq!(field(&app).vertices(), 1024 * 2 * 4);
+        assert_eq!(entities(&mut app), 1);
+    }
+
+    /// Blades on the meadow at y = 10, the camera at `camera`.
+    fn blade_app(camera: Vec3, settings: GrassSettings) -> App {
+        app_with_settings(meadow(10), camera, settings)
+    }
+
+    /// Vertices of the meadow's blades at full density (1024 blocks × 20 blades × 7).
+    const FULL_BLADES: usize = 143_360;
+
+    /// Blades: built with the density of each section, edited in the frame, rebuilt with
+    /// fewer blades when the camera goes away and with all of them when it comes back.
+    #[test]
+    fn blade_meshes_follow_the_camera_and_the_edits() {
+        let near = Vec3::new(16.0, 20.0, 16.0);
+        let mut app = blade_app(near, GrassSettings::default());
+        update_until_idle(&mut app);
+        assert_eq!(field(&app).vertices(), FULL_BLADES);
+        assert_eq!(entities(&mut app), 1);
+
+        set_block(&mut app, BlockPos::new(5, 11, 7), STONE);
+        app.update();
+        assert_eq!(field(&app).vertices(), FULL_BLADES - 20 * 7);
+        assert!(field(&app).is_idle());
+
+        // 40 blocks away: thinner sections, the farthest ones empty.
+        let builds = field(&app).builds();
+        app.world_mut()
+            .query_filtered::<&mut Transform, With<OrbitCamera>>()
+            .single_mut(app.world_mut())
+            .unwrap()
+            .translation = Vec3::new(16.0, 20.0, -40.0);
+        update_until_idle(&mut app);
+        assert_eq!(field(&app).builds(), builds + 1);
+        let far = field(&app).vertices();
+        assert!(far > 0 && far < FULL_BLADES / 4, "{far}");
+
+        // Back: every blade again (the edited block's still missing).
+        app.world_mut()
+            .query_filtered::<&mut Transform, With<OrbitCamera>>()
+            .single_mut(app.world_mut())
+            .unwrap()
+            .translation = near;
+        update_until_idle(&mut app);
+        assert_eq!(field(&app).vertices(), FULL_BLADES - 20 * 7);
+        // A small move: no rebuild.
+        let builds = field(&app).builds();
+        app.world_mut()
+            .query_filtered::<&mut Transform, With<OrbitCamera>>()
+            .single_mut(app.world_mut())
+            .unwrap()
+            .translation = near + Vec3::new(0.5, 0.0, 0.5);
+        update_until_idle(&mut app);
+        assert_eq!(field(&app).builds(), builds);
+    }
+
+    /// Over the total vertex budget, no section gets denser: coming back does not rebuild
+    /// the thinned chunk.
+    #[test]
+    fn the_total_budget_holds_the_density_back() {
+        let far = Vec3::new(16.0, 20.0, -40.0);
+        let settings = GrassSettings {
+            max_total_vertices: 1,
+            ..GrassSettings::default()
+        };
+        let mut app = blade_app(far, settings);
+        update_until_idle(&mut app);
+        let thin = field(&app).vertices();
+        assert!(thin > 0 && thin < FULL_BLADES / 4, "{thin}");
+        let builds = field(&app).builds();
+        app.world_mut()
+            .query_filtered::<&mut Transform, With<OrbitCamera>>()
+            .single_mut(app.world_mut())
+            .unwrap()
+            .translation = Vec3::new(16.0, 20.0, 16.0);
+        update_until_idle(&mut app);
+        assert_eq!(field(&app).builds(), builds);
+        assert_eq!(field(&app).vertices(), thin);
+    }
+
+    /// The chunk budget's cuts are counted; the style switch rebuilds everything.
+    #[test]
+    fn chunk_budget_cuts_are_counted_and_the_style_rebuilds() {
+        let settings = GrassSettings {
+            max_chunk_vertices: 50_000,
+            ..GrassSettings::default()
+        };
+        let mut app = blade_app(Vec3::new(16.0, 20.0, 16.0), settings);
+        update_until_idle(&mut app);
+        assert_eq!(field(&app).clamped(), 1);
+        assert!(field(&app).vertices() <= 50_000);
+
+        let builds = field(&app).builds();
+        app.world_mut().resource_mut::<GrassSettings>().style = GrassStyle::Cards;
+        update_until_idle(&mut app);
+        assert_eq!(field(&app).builds(), builds + 1);
+        assert_eq!(field(&app).vertices(), 1024 * cards() * 4);
+        assert_eq!(field(&app).clamped(), 0);
         assert_eq!(entities(&mut app), 1);
     }
 

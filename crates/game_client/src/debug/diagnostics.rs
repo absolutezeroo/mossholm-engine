@@ -49,10 +49,13 @@ pub const CHUNKS_MESHED: DiagnosticPath = DiagnosticPath::const_new("client/chun
 /// hidden. The camera alone, not the shadow cascades, which see more (until P3 this counted
 /// chunks visible from any view, cascades included).
 pub const CHUNKS_VISIBLE: DiagnosticPath = DiagnosticPath::const_new("client/chunks/visible");
-/// Vertices of every grass card mesh in the scene (drawn or not, `terrain::grass::field`), and
-/// the chunks that have one. Absent without grass (headless).
+/// Vertices of every grass mesh in the scene (blades or cards, drawn or not,
+/// `terrain::grass::field`), and the chunks that have one. Absent without grass (headless).
 pub const GRASS_VERTICES: DiagnosticPath = DiagnosticPath::const_new("client/grass/vertices");
 pub const GRASS_CHUNKS: DiagnosticPath = DiagnosticPath::const_new("client/grass/chunks");
+/// Grass chunks whose blades their vertex budget cut (`GrassSettings::max_chunk_vertices`):
+/// stacked grass layers. Above 0, that budget is what limits the grass.
+pub const GRASS_CLAMPED: DiagnosticPath = DiagnosticPath::const_new("client/grass/clamped");
 /// Grass meshes built since the start (a running total): within the frame of an edit or async.
 /// A still camera over a still world keeps it flat; an edit adds one or two.
 pub const GRASS_BUILDS: DiagnosticPath = DiagnosticPath::const_new("client/grass/builds");
@@ -74,6 +77,7 @@ pub fn plugin(app: &mut App) {
         (CHUNKS_VISIBLE, ""),
         (GRASS_VERTICES, ""),
         (GRASS_CHUNKS, ""),
+        (GRASS_CLAMPED, ""),
         (GRASS_BUILDS, ""),
         (RTT, " ms"),
         (JITTER, " ms"),
@@ -112,6 +116,7 @@ fn measure(
     if let Some(grass) = grass {
         diagnostics.add_measurement(&GRASS_VERTICES, || grass.vertices() as f64);
         diagnostics.add_measurement(&GRASS_CHUNKS, || grass.chunks() as f64);
+        diagnostics.add_measurement(&GRASS_CLAMPED, || grass.clamped() as f64);
         diagnostics.add_measurement(&GRASS_BUILDS, || grass.builds() as f64);
     }
     if let Ok(link) = links.single() {
