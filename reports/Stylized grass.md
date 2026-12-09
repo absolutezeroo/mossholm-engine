@@ -28,7 +28,7 @@ Note: the `short_grass` sprite is about twice as bright as `grass_top` (mean lin
 
 | Step | Content |
 |---|---|
-| G0 | Look-dev spike: cards on grass tops near the player, gradient, tint, cutout; screenshots for the owner |
+| G0 | Look-dev spike: cards on grass tops near the player, gradient, tint, cutout; screenshots for the owner. **Status: implemented (`crates/game_client/src/terrain/grass/`), not yet compiled nor run; owner's build, screenshots and F3+V on/off GPU timings pending.** |
 | G1 | Production: chunk lifecycle, edits, distance fade, settings (client `settings.ron` at C5), F3 toggle, diagnostics, fly-bench |
 | G2 | Wind, toon-compatible lighting, perspective lean |
 | G3 | Interaction: nearby characters, then trails |
@@ -36,3 +36,5 @@ Note: the `short_grass` sprite is about twice as bright as `grass_top` (mean lin
 | G5 | Optimisations, only if measured |
 
 Risks: overdraw; the terrain outlines planned with the toon pass (P7) drawing over grass; alpha mipmaps thinning distant grass; shader churn between Bevy versions.
+
+**G0 status: merged 2026-12-09.** Verified after merge (release): the shader compiles (log `grass cards: sprite short_grass`), cards stand on open grass tops and receive shadows; fly-bench 30 s: at most 68.6 k grass vertices (mean 14 k, 10 chunks within the 48-block radius) against about 1 M terrain vertices, GPU main opaque pass unchanged at 0.20 ms. Security review fix: `u32` indices (stacked grass layers exceed `u16`), with a regression test. Look awaiting the owner's review (screenshots `g0-*.png`).

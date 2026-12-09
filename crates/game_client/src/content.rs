@@ -54,22 +54,38 @@ pub fn load_block_textures(
 
     let mut decoded = Vec::with_capacity(resolved.textures.len());
     for name in &resolved.textures {
-        let path = textures_dir.join(format!("{name}.png"));
-        let bytes = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
-        // Any PNG colour type (greyscale, palette...) becomes RGBA8.
-        let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
-            .with_context(|| format!("decoding {}", path.display()))?
-            .into_rgba8();
-        decoded.push(DecodedTexture {
-            file: path.display().to_string(),
-            width: image.width(),
-            height: image.height(),
-            rgba: image.into_raw(),
-        });
+        decoded.push(decode_texture(&textures_dir, name)?);
     }
-    BlockTextures::new(resolved.blocks, decoded).map_err(|errors| {
+    let mut textures = BlockTextures::new(resolved.blocks, decoded).map_err(|errors| {
         let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
         anyhow::anyhow!("{} block texture error(s):{list}", errors.len())
+    })?;
+
+    // The grass card sprite (look-dev spike G0, `terrain::grass`): no block face uses it, so
+    // the pack resolution above leaves it out. Optional: a pack without it has no grass cards.
+    let sprite = crate::terrain::grass::TEMPORARY_COVER.sprite;
+    if textures.layer_of(sprite).is_none() && texture_files.contains(&format!("{sprite}.png")) {
+        textures
+            .add_sprite(decode_texture(&textures_dir, sprite)?)
+            .map_err(|error| anyhow::anyhow!("{error}"))?;
+    }
+    Ok(textures)
+}
+
+/// Reads and decodes `<dir>/<name>.png` into RGBA8.
+fn decode_texture(dir: &Path, name: &str) -> anyhow::Result<DecodedTexture> {
+    let path = dir.join(format!("{name}.png"));
+    let bytes = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
+    // Any PNG colour type (greyscale, palette...) becomes RGBA8.
+    let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+        .with_context(|| format!("decoding {}", path.display()))?
+        .into_rgba8();
+    Ok(DecodedTexture {
+        name: name.to_owned(),
+        file: path.display().to_string(),
+        width: image.width(),
+        height: image.height(),
+        rgba: image.into_raw(),
     })
 }
 
@@ -145,9 +161,10 @@ mod tests {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
         let registry = load_core_registry().unwrap();
         let textures = load_block_textures(content, &registry).unwrap();
-        // 16 shipped, minus water, oak_leaves and short_grass (later stages), plus the
-        // missing-texture layer.
-        assert_eq!(textures.layer_count(), 14);
+        // 16 shipped, minus water and oak_leaves (later stages), plus the missing-texture
+        // layer; short_grass is the last layer, the grass card sprite (G0).
+        assert_eq!(textures.layer_count(), 15);
+        assert_eq!(textures.layer_of("short_grass"), Some(14));
     }
 
     #[test]

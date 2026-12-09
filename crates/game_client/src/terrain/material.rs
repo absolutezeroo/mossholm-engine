@@ -19,6 +19,11 @@ const SHADER: &str = "embedded://game_client/terrain/terrain.wesl";
 
 pub type TerrainMaterial = ExtendedMaterial<StandardMaterial, TerrainExtension>;
 
+/// The block texture array on the GPU, inserted by [`create_material`]: the terrain samples
+/// face textures from it, the grass cards (`super::grass`) their sprite layer.
+#[derive(Resource, Clone, Debug)]
+pub struct BlockTextureArray(pub Handle<Image>);
+
 /// The extension's bindings start at 100, after `StandardMaterial`'s (Bevy example).
 /// Not `#[bindless]`: the one shared instance batches anyway, and a bindless array texture
 /// would need the bindless indexing path in the shader.
@@ -42,8 +47,9 @@ pub fn plugin(app: &mut App) {
 }
 
 /// Uploads the texture array and creates the shared material. The CPU copy of the textures
-/// is dropped once uploaded (`RenderAssetUsages::RENDER_WORLD`).
-fn create_material(
+/// is dropped once uploaded (`RenderAssetUsages::RENDER_WORLD`) and the [`BlockTextures`]
+/// resource removed: a startup system that reads it runs `.before(create_material)`.
+pub(crate) fn create_material(
     mut commands: Commands<'_, '_>,
     textures: Res<'_, BlockTextures>,
     device: Option<Res<'_, RenderDevice>>,
@@ -61,6 +67,7 @@ fn create_material(
         None => info!("block textures: {layers} array layers"),
     }
     let array = images.add(textures.to_image());
+    commands.insert_resource(BlockTextureArray(array.clone()));
     commands.insert_resource(ChunkMaterial(materials.add(TerrainMaterial {
         base: StandardMaterial {
             base_color: Color::WHITE,

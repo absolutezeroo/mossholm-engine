@@ -16,6 +16,7 @@ use bevy::image::{Image, ImageAddressMode, ImageFilterMode, ImageSampler, ImageS
 use bevy::render::render_resource::{
     Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
 };
+use game_content::MAX_TEXTURE_LAYERS;
 use game_voxel::BlockAppearances;
 
 /// Width and height of every block texture, in pixels: one texel per 1/32 block, the grid of
@@ -26,6 +27,9 @@ const MIP_LEVELS: u32 = TEXTURE_SIZE.ilog2() + 1;
 
 /// A decoded texture file, before checks.
 pub struct DecodedTexture {
+    /// The texture's name in the pack (its file stem), as appearance files and
+    /// [`BlockTextures::layer_of`] use it.
+    pub name: String,
     /// The path shown in errors.
     pub file: String,
     pub width: u32,
@@ -45,6 +49,8 @@ pub enum TextureError {
         width: u32,
         height: u32,
     },
+    #[error("{file}: the block texture array is full ({MAX_TEXTURE_LAYERS} layers)")]
+    TooManyLayers { file: String },
 }
 
 /// The block textures of the loaded packs: what the mesher needs (layer per face) and the
@@ -56,6 +62,8 @@ pub struct BlockTextures {
     pub appearances: BlockAppearances,
     /// Mip 0 of each layer, RGBA8 sRGB, `TEXTURE_SIZE`² pixels.
     layers: Vec<Vec<u8>>,
+    /// `names[i]` is the name of layer `i + 1` (layer 0, the missing texture, has none).
+    names: Vec<String>,
 }
 
 impl BlockTextures {
@@ -67,25 +75,52 @@ impl BlockTextures {
     ) -> Result<Self, Vec<TextureError>> {
         let mut errors = Vec::new();
         let mut layers = vec![missing_texture()];
+        let mut names = Vec::new();
         for texture in textures {
-            if (texture.width, texture.height) == (TEXTURE_SIZE, TEXTURE_SIZE) {
-                layers.push(texture.rgba);
-            } else {
-                errors.push(TextureError::WrongSize {
-                    file: texture.file,
-                    width: texture.width,
-                    height: texture.height,
-                });
+            match check_size(texture) {
+                Ok((name, rgba)) => {
+                    layers.push(rgba);
+                    names.push(name);
+                }
+                Err(error) => errors.push(error),
             }
         }
         if errors.is_empty() {
             Ok(Self {
                 appearances,
                 layers,
+                names,
             })
         } else {
             Err(errors)
         }
+    }
+
+    /// Appends a texture that no block face uses and returns its layer: the grass card sprite
+    /// of the look-dev spike (`terrain::grass`, step G0), until step G4 declares cover sprites
+    /// in the packs so that `game_content` resolves them like face textures.
+    pub fn add_sprite(&mut self, texture: DecodedTexture) -> Result<u16, TextureError> {
+        let layer = u16::try_from(self.layers.len())
+            .ok()
+            .filter(|&layer| usize::from(layer) < MAX_TEXTURE_LAYERS);
+        let Some(layer) = layer else {
+            return Err(TextureError::TooManyLayers { file: texture.file });
+        };
+        let (name, rgba) = check_size(texture)?;
+        self.layers.push(rgba);
+        self.names.push(name);
+        Ok(layer)
+    }
+
+    /// The layer of the texture called `name`, if the array holds it.
+    pub fn layer_of(&self, name: &str) -> Option<u16> {
+        let index = self.names.iter().position(|n| n == name)?;
+        u16::try_from(index + 1).ok()
+    }
+
+    /// Mip 0 of `layer` (RGBA8 sRGB, `TEXTURE_SIZE`² pixels, rows top to bottom).
+    pub fn layer_rgba(&self, layer: u16) -> Option<&[u8]> {
+        self.layers.get(usize::from(layer)).map(Vec::as_slice)
     }
 
     /// Layers of the array, the missing texture included.
@@ -132,6 +167,20 @@ impl BlockTextures {
             ..Default::default()
         });
         image
+    }
+}
+
+/// The name and pixels of `texture`, or the error naming its file if it is not
+/// `TEXTURE_SIZE`².
+fn check_size(texture: DecodedTexture) -> Result<(String, Vec<u8>), TextureError> {
+    if (texture.width, texture.height) == (TEXTURE_SIZE, TEXTURE_SIZE) {
+        Ok((texture.name, texture.rgba))
+    } else {
+        Err(TextureError::WrongSize {
+            file: texture.file,
+            width: texture.width,
+            height: texture.height,
+        })
     }
 }
 
@@ -202,7 +251,9 @@ mod tests {
     use super::*;
 
     fn texture(file: &str, size: u32) -> DecodedTexture {
+        let stem = file.rsplit('/').next().unwrap_or(file);
         DecodedTexture {
+            name: stem.trim_end_matches(".png").into(),
             file: file.into(),
             width: size,
             height: size,
@@ -293,5 +344,47 @@ mod tests {
         let alone = BlockTextures::new(BlockAppearances::default(), Vec::new()).unwrap();
         let view = alone.to_image().texture_view_descriptor.unwrap();
         assert_eq!(view.dimension, Some(TextureViewDimension::D2Array));
+    }
+
+    /// Layers are found by texture name; a sprite goes after the pack's textures, with the
+    /// same size check, and never past the array's limit.
+    #[test]
+    fn sprites_are_appended_and_layers_found_by_name() {
+        let mut textures = BlockTextures::new(
+            BlockAppearances::default(),
+            vec![texture("stone.png", 32), texture("dirt.png", 32)],
+        )
+        .unwrap();
+        assert_eq!(textures.layer_of("stone"), Some(1));
+        assert_eq!(textures.layer_of("dirt"), Some(2));
+        assert_eq!(textures.layer_of("short_grass"), None);
+
+        let mut sprite = texture("short_grass.png", 32);
+        sprite.rgba[0] = 7;
+        assert_eq!(textures.add_sprite(sprite), Ok(3));
+        assert_eq!(textures.layer_of("short_grass"), Some(3));
+        assert_eq!(textures.layer_count(), 4);
+        assert_eq!(textures.layer_rgba(3).map(|rgba| rgba[0]), Some(7));
+        assert_eq!(textures.layer_rgba(4), None);
+        assert_eq!(
+            textures.add_sprite(texture("big.png", 64)),
+            Err(TextureError::WrongSize {
+                file: "big.png".into(),
+                width: 64,
+                height: 64,
+            })
+        );
+
+        let full: Vec<DecodedTexture> = (1..MAX_TEXTURE_LAYERS)
+            .map(|i| texture(&format!("t{i}.png"), 32))
+            .collect();
+        let mut full = BlockTextures::new(BlockAppearances::default(), full).unwrap();
+        assert_eq!(full.layer_count(), 256);
+        assert_eq!(
+            full.add_sprite(texture("one_more.png", 32)),
+            Err(TextureError::TooManyLayers {
+                file: "one_more.png".into()
+            })
+        );
     }
 }
