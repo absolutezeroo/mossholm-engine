@@ -15,9 +15,12 @@ SimVel(SubBlockPos { x: 2147483647, y: -2147483648, z: -2147483647 }) -> fe ff f
 MoveState { on_ground: false, coyote_ticks: 0, jump_buffer_ticks: 0, prev_buttons: 0 } -> 00 00 00 00
 MoveState { on_ground: true, coyote_ticks: 3, jump_buffer_ticks: 4, prev_buttons: 17 } -> 01 03 04 11
 MoveState { on_ground: true, coyote_ticks: 255, jump_buffer_ticks: 255, prev_buttons: 255 } -> 01 ff ff ff
-MoveAbilities { fly: false } -> 00
-MoveAbilities { fly: true } -> 01
-MoveAction(MoveInput { yaw: 0, buttons: 0 }) -> 00 00
-MoveAction(MoveInput { yaw: 128, buttons: 33 }) -> 80 01 21
-MoveAction(MoveInput { yaw: 65535, buttons: 255 }) -> ff ff 03 ff
-MoveAction(MoveInput { yaw: 0, buttons: 144 }) -> 00 90
+MoveAbilities { fly: false, max_fly_speed: 0 } -> 00 00
+MoveAbilities { fly: true, max_fly_speed: 0 } -> 01 00
+MoveAbilities { fly: true, max_fly_speed: 6 } -> 01 06
+MoveAbilities { fly: false, max_fly_speed: -4 } -> 00 fc
+MoveAction(MoveInput { yaw: 0, buttons: 0, fly_speed: 0 }) -> 00 00 00
+MoveAction(MoveInput { yaw: 128, buttons: 33, fly_speed: 0 }) -> 80 01 21 00
+MoveAction(MoveInput { yaw: 65535, buttons: 255, fly_speed: -128 }) -> ff ff 03 ff 80
+MoveAction(MoveInput { yaw: 0, buttons: 144, fly_speed: 0 }) -> 00 90 00
+MoveAction(MoveInput { yaw: 0, buttons: 129, fly_speed: -3 }) -> 00 81 fd
