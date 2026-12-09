@@ -32,6 +32,8 @@ pub struct MeshQueue {
     in_flight: HashMap<ChunkPos, Task<ChunkMesh>>,
     finished: HashMap<ChunkPos, ChunkMesh>,
     max_in_flight: usize,
+    /// Meshes handed out by the last [`MeshQueue::take_uploads`], for the debug graphs.
+    last_uploads: usize,
 }
 
 impl Default for MeshQueue {
@@ -49,6 +51,7 @@ impl MeshQueue {
             in_flight: HashMap::new(),
             finished: HashMap::new(),
             max_in_flight,
+            last_uploads: 0,
         }
     }
 
@@ -121,11 +124,18 @@ impl MeshQueue {
     pub fn take_uploads(&mut self, budget: usize, center: ChunkPos) -> Vec<(ChunkPos, ChunkMesh)> {
         let mut ready: Vec<ChunkPos> = self.finished.keys().copied().collect();
         ready.sort_by_key(|&pos| (distance_sq(pos, center), pos));
-        ready
+        let uploads: Vec<_> = ready
             .into_iter()
             .take(budget)
             .filter_map(|pos| self.finished.remove_entry(&pos))
-            .collect()
+            .collect();
+        self.last_uploads = uploads.len();
+        uploads
+    }
+
+    /// Meshes handed out for upload by the last [`MeshQueue::take_uploads`] (once per frame).
+    pub fn last_uploads(&self) -> usize {
+        self.last_uploads
     }
 
     /// Chunks (pending, being meshed, meshed and waiting for upload), for the debug overlay.
