@@ -3,7 +3,8 @@
 // (forward path only: the client does not use the deferred renderer).
 //
 // Vertex data (`game_client::terrain::chunks::to_bevy_mesh`):
-// - `uv`: tiling coordinates in blocks (UV_0), wrapped by the `Repeat` sampler;
+// - `uv`: tiling coordinates in blocks (UV_0), wrapped by the `Repeat` sampler, never rotated
+//   by the mesher (image right x image down, `FACES` in `game_voxel/src/mesher.rs`);
 // - `uv_b`: (texture layer, face flags) as floats (UV_1), constant over a quad; interpolated,
 //   so rounded before use;
 // - `color`: rgb = tint (linear), a = ambient occlusion light factor.
@@ -19,8 +20,81 @@ var block_textures: texture_2d_array<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(101)
 var block_sampler: sampler;
 
-// `game_voxel::FaceFlags::TINTED`.
+// `game_voxel::FaceFlags` (values checked by `game_client`'s `terrain::material` tests).
 const FLAG_TINTED: u32 = 1u;
+const FLAG_RANDOM_ROTATION: u32 = 2u;
+
+// Port of `game_voxel::random_quarter_turns`, bit for bit (ADR 0022, amendment of
+// 2026-12-09): WGSL `*` on u32 wraps modulo 2^32 like `wrapping_mul`, `>>` on u32 is a
+// logical shift like Rust's on u32, and `bitcast<u32>` keeps the bits of a negative i32 like
+// `cast_unsigned`. It must give the same values as the Rust function on this table, which is
+// `PINNED_QUARTER_TURNS` in `game_voxel/src/appearance.rs` (each `pinned:` line is checked
+// against the Rust function by a `game_client` test):
+// pinned: (0, 0, 0) -> 0
+// pinned: (1, 0, 0) -> 0
+// pinned: (0, 1, 0) -> 2
+// pinned: (0, 0, 1) -> 2
+// pinned: (-1, 64, -1) -> 2
+// pinned: (1000000, -64, -1000000) -> 1
+// pinned: (-1, -1, -1) -> 3
+// pinned: (-2, 5, 3) -> 2
+// pinned: (7, -3, -9) -> 2
+// pinned: (-32768, -64, 32767) -> 3
+// pinned: (32767, 319, -32768) -> 1
+// pinned: (-17, 70, -250) -> 0
+// pinned: (123, -45, 678) -> 0
+// pinned: (-2147483648, 0, 2147483647) -> 1
+fn random_quarter_turns(block: vec3<i32>) -> u32 {
+    let p = bitcast<vec3<u32>>(block);
+    var h = (p.x * 0x9e3779b1u) ^ (p.y * 0x85ebca77u) ^ (p.z * 0xc2b2ae3du);
+    h ^= h >> 16u;
+    h *= 0x85ebca6bu;
+    h ^= h >> 13u;
+    h *= 0xc2b2ae35u;
+    h ^= h >> 16u;
+    // The top two bits: 0..=3.
+    return h >> 30u;
+}
+
+// World direction of image right (`tex_u` of `FACES` in `game_voxel/src/mesher.rs`) on the
+// face of outward normal `n`: -Z on +X, +Z on -X, +X on the top and bottom, +X on +Z, -X on -Z.
+// `select` rather than `if`: no branch, so no question of uniform control flow.
+fn texture_right(n: vec3<i32>) -> vec3<i32> {
+    let z_or_y = select(vec3<i32>(n.z, 0, 0), vec3<i32>(1, 0, 0), n.y != 0);
+    return select(z_or_y, vec3<i32>(0, 0, -n.x), n.x != 0);
+}
+
+// World direction of image down (`tex_v` of `FACES`): world down on side faces (upright
+// textures), +Z on the top (image up = north), -Z on the bottom.
+fn texture_down(n: vec3<i32>) -> vec3<i32> {
+    return select(vec3<i32>(0, -1, 0), vec3<i32>(0, 0, n.y), n.y != 0);
+}
+
+// The block whose face of outward normal `n` contains the fragment at `world`, `in_block`
+// being its position on the face in texture axes (`fract` of the tiling UV, so the right cell
+// of a future greedy quad too). The fragment's offset from the block's minimum corner is known
+// exactly (the face plane along `n`, `in_block` along the texture axes, a negative axis
+// entering the block at its far side), so `world` only has to be within half a block of the
+// truth: exact at the world border (f32 spacing 1/256 block at 32768), and the block always
+// agrees with `in_block`, even on a block edge. A `floor` of the world position nudged along
+// the normal would leave the two in-plane axes to rounding there.
+fn face_block(world: vec3<f32>, n: vec3<i32>, in_block: vec2<f32>) -> vec3<i32> {
+    let right = texture_right(n);
+    let down = texture_down(n);
+    let zero = vec3<i32>(0);
+    let offset = vec3<f32>(max(n, zero) + max(-right, zero) + max(-down, zero))
+        + vec3<f32>(right) * in_block.x
+        + vec3<f32>(down) * in_block.y;
+    return vec3<i32>(round(world - offset));
+}
+
+// Turns `p` (relative to the face centre, or a gradient) by `quarter_turns` x 90 degrees:
+// (s, t) -> (t, -s) per turn. About the centre this is the mesher's former CPU rotation,
+// (s, t) -> (t, 1 - s): a rotation, never a mirror.
+fn turn(p: vec2<f32>, quarter_turns: u32) -> vec2<f32> {
+    let once = select(p, vec2<f32>(p.y, -p.x), (quarter_turns & 1u) != 0u);
+    return select(once, -once, quarter_turns >= 2u);
+}
 
 @fragment
 fn fragment(
@@ -31,7 +105,30 @@ fn fragment(
 
     let layer = u32(round(in.uv_b.x));
     let flags = u32(round(in.uv_b.y));
-    var albedo = textureSample(block_textures, block_sampler, in.uv, layer);
+
+    // Derivatives of the continuous tiling UV, in uniform control flow as `dpdx` requires.
+    // The turned UV below jumps at block edges (and in the helper lanes past a quad's edge),
+    // so implicit derivatives would pick a far too coarse mip there: sample with these
+    // instead, turned like the UV, which selects the same mip as the unturned texture.
+    let ddx = dpdx(in.uv);
+    let ddy = dpdy(in.uv);
+
+    // Random rotation (`FLAG_RANDOM_ROTATION`): turn the texture inside its block cell by the
+    // block's quarter turns. Other faces keep their UV (`turns` = 0 turns nothing).
+    let rotating = (flags & FLAG_RANDOM_ROTATION) != 0u;
+    let in_block = fract(in.uv);
+    let block = face_block(in.world_position.xyz, vec3<i32>(round(in.world_normal)), in_block);
+    let turns = select(0u, random_quarter_turns(block), rotating);
+    let uv = select(in.uv, turn(in_block - 0.5, turns) + 0.5, rotating);
+
+    var albedo = textureSampleGrad(
+        block_textures,
+        block_sampler,
+        uv,
+        layer,
+        turn(ddx, turns),
+        turn(ddy, turns),
+    );
     if (flags & FLAG_TINTED) != 0u {
         albedo = vec4(albedo.rgb * in.color.rgb, albedo.a);
     }

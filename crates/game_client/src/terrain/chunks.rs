@@ -144,7 +144,8 @@ pub fn is_targetable(world: &VoxelWorld, pos: BlockPos) -> Option<bool> {
 }
 
 /// The vertex layout of `terrain.wesl` (ADR 0022, ADR 0019 as amended):
-/// - `UV_0`: the mesher's tiling coordinates;
+/// - `UV_0`: the mesher's tiling coordinates, never rotated (the shader turns the faces
+///   flagged `RANDOM_ROTATION` from the world position);
 /// - `UV_1`: (texture layer, face flags) as floats, exact integers up to 2^24;
 /// - `COLOR`: rgb = the block's tint in linear light (applied only to faces flagged tinted),
 ///   a = ambient occlusion light factor.
