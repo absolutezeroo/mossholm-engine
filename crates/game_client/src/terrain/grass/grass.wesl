@@ -96,9 +96,9 @@ const FLUTTER_SALT: i32 = 104729;
 // the chunk), shrunk with distance, leant away from a camera looking down, bent by the wind.
 // Shared by the main pass and the prepass, so their depths always agree. Each card turns as
 // one piece about its root, which never moves: the per-card values (fade, lean, wind) are
-// computed at the root, the same for its four corners. A point keeps its distance from the
-// root's vertical line (a bent card does not stretch), so it never rises: the entity's
-// `Aabb` (`Cards::aabb`) holds it.
+// computed at the root, the same for its four corners. A bent card does not stretch (its
+// spine keeps its length), so a point never rises, and it moves across by at most `max_bend`
+// per block of height: the entity's `Aabb` (`Cards::aabb`) holds it.
 fn card_world_position(
     world_from_local: mat4x4<f32>,
     position: vec3<f32>,
