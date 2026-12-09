@@ -45,11 +45,11 @@ Pipeline for one chunk:
 2. **Face culling**: a face only exists if the neighbor in that direction is transparent or air (per-material-pair rules for water and glass).
 3. **Per-vertex AO** (0fps formula, 4 levels, see `references/meshing-ao.md`).
    **Texture data** (ADR 0022): each face takes its `FaceTexture { layer, flags }` from the client's `BlockAppearances` (third argument of `mesh_naive`; an unknown id gets the missing texture, layer 0), and each vertex gets tiling UVs in blocks. UV axes per face are a fixed table (`FACES` in `mesher.rs`): image right × image down points into the block (never mirrored), side faces have image down = world down (upright), the top has image right = east and image up = north. Changing a face's axes changes how every texture looks: the per-face test in `mesher.rs` must still pass. Faces listed in the appearance's `random_rotation` keep unrotated UVs and get `FaceFlags::RANDOM_ROTATION`: the terrain shader turns them per block cell by `random_quarter_turns(BlockPos)` (a rotation, never a mirror; ADR 0022, amendment of 2026-12-09), so the mesh never depends on the hash and a greedy mesher can merge such faces. Changing the hash means changing `terrain.wesl` too (its `pinned:` table is tested against the Rust function). Only for textures without an up direction (no baked top light, no vertical grain).
-4. **Greedy**: merge adjacent coplanar faces **only if** they have the same block, the same AO at all four vertices, the same texture layer and flags, the same random quarter turns, and the same lighting; UVs then run `0..w` × `0..h` and the `Repeat` sampler tiles them.
+4. **Greedy** (`mesh_greedy`, `src/mesher/greedy.rs`): merge adjacent coplanar faces **only if** they have the same texture layer and flags (`RANDOM_ROTATION` included), the same tint and the same AO at all four vertices (and, once it exists, the same lighting); alike blocks merge even with different ids. This reproduces `mesh_naive` exactly: uneven AO only merges into 1-wide strips, and the diagonal flip changes nothing on a merged quad. UVs run `0..w` × `0..h` from where each texture axis enters the quad and the `Repeat` sampler tiles them. After any change to a mesher, the unit-face equality tests (`src/mesher/unit_faces.rs`, used by `greedy.rs`'s tests) must pass, and a new face attribute goes into both the merge key and `UnitFace`.
 5. **Triangulation**: flip the quad diagonal according to AO, against anisotropy.
-6. Output: quads grouped by direction (six lists), which lets the client skip faces turned away from the camera.
+6. Output: one `ChunkMesh`; `mesh_greedy` emits its quads direction by direction, so a later split into six lists (skipping faces turned away from the camera) is cheap.
 
-The in-house mesher works on 34³ with per-column `u64` masks. The `binary-greedy-meshing` 0.6 crate only accepts 62³ (64³ with border): do not use it as is without an ADR (see ADR 0005).
+The in-house greedy mesher works on 34³ with per-column `u64` masks. The `binary-greedy-meshing` crate (0.6.4) accepts 32³ chunks since 0.5.0, but merges on a `u16` voxel value only (no per-face layers, tint or AO): at most a bench baseline, never a dependency of the game without an ADR (see ADR 0005).
 
 ## 4. Block edits and neighbor remeshing
 
@@ -84,6 +84,7 @@ When block `p` changes (server side: validated; client side: received or predict
 cargo nextest run -p game_voxel
 cargo nextest run -p game_voxel coords::        # conversions
 cargo bench -p game_voxel                        # benches/ (divan)
+cargo bench -p game_voxel --bench greedy         # greedy vs naive: time, quads, vertices
 ```
 
 - proptest: `get(set(s, p, b), p) == b`; serialization round-trip; compaction changes no block; the world ↔ chunk ↔ local conversions are inverses of each other, including for negatives.

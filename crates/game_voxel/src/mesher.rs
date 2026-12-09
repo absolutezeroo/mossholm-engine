@@ -290,7 +290,7 @@ pub fn mesh_naive(
                 continue;
             }
             // Corners c0..c3 = base, base+u, base+u+v, base+v.
-            let aos = corner_aos(axes, front, &opaque);
+            let aos = corner_aos(axes, front, opaque);
             let base = add(p, normal.map(|c| c.max(0)));
             let corners = [base, add(base, u), add(add(base, u), v), add(base, v)];
 
@@ -307,8 +307,7 @@ pub fn mesh_naive(
                 mesh.blocks.push(block);
                 mesh.textures.push(texture);
             }
-            mesh.indices
-                .extend(quad_indices(aos).map(|i| first + i));
+            mesh.indices.extend(quad_indices(aos).map(|i| first + i));
         }
     }
     mesh

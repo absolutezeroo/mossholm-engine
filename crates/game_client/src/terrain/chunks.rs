@@ -11,7 +11,7 @@ use bevy::{
 use game_sim::VoxelWorld;
 use game_voxel::{
     BlockAppearances, BlockFlags, BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkMesh,
-    ChunkPos, PaddedChunk, mesh_naive,
+    ChunkPos, PaddedChunk, mesh_greedy,
 };
 
 use super::material::TerrainMaterial;
@@ -71,7 +71,7 @@ impl ChunkMeshes<'_, '_> {
             return;
         }
         self.queue.meshed_now(pos);
-        let mesh = mesh_naive(
+        let mesh = mesh_greedy(
             &PaddedChunk::sample(pos, |p| block_or_air(world, p)),
             registry,
             &self.appearances.0,

@@ -145,10 +145,9 @@ struct FaceKey(u64);
 impl FaceKey {
     fn new(texture: FaceTexture, tint: [u8; 3], aos: [u8; 4]) -> Self {
         let [r, g, b] = tint.map(u64::from);
-        let ao = aos
-            .iter()
-            .enumerate()
-            .fold(0, |packed, (i, &ao)| packed | (u64::from(ao & 3) << (2 * i)));
+        let ao = aos.iter().enumerate().fold(0, |packed, (i, &ao)| {
+            packed | (u64::from(ao & 3) << (2 * i))
+        });
         Self(
             u64::from(texture.layer)
                 | (u64::from(texture.flags.0) << 16)

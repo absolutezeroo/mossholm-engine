@@ -53,7 +53,7 @@ Pure voxel data, without Bevy.
 - Coordinates: `BlockPos`, `ChunkPos`, `LocalPos`. Blocks: `BlockId`.
 - Block registry (ADR 0009): `BlockRegistry` (flat tables indexed by `BlockId`), `BlockDef`, `BlockFlags` (including `LIQUID` *(planned, ADR 0017)* for static water), `AIR_NAME` (`core:air` = `BlockId::AIR`).
 - Storage: `ChunkStorage` (Uniform / Paletted / Direct), its versioned codec (`encode` / `decode`, `CHUNK_FORMAT_VERSION`), and `ChunkRevision` (ADR 0005 and 0014).
-- Meshing: `mesh_naive` takes a 34³ `PaddedChunk`, the registry and the `BlockAppearances` table (per block and face: texture array layer + `FaceFlags`, client-only data, ADR 0022) and produces one quad per visible face, with AO, tiling UVs (upright on side faces) and the face's layer and flags; `mesh_greedy` (`mesher/greedy.rs`, binary greedy meshing) draws the same visible surface with merged quads, proven face by face against `mesh_naive` (`mesher/unit_faces.rs`); the client still calls `mesh_naive` until the switch is measured.
+- Meshing: `mesh_naive` takes a 34³ `PaddedChunk`, the registry and the `BlockAppearances` table (per block and face: texture array layer + `FaceFlags`, client-only data, ADR 0022) and produces one quad per visible face, with AO, tiling UVs (upright on side faces) and the face's layer and flags; `mesh_greedy` (`mesher/greedy.rs`, binary greedy meshing) draws the same visible surface with merged quads, proven face by face against `mesh_naive` (`mesher/unit_faces.rs`); the client meshes with `mesh_greedy` (fly benchmark: 39 % fewer vertices on screen, same pixels), `mesh_naive` stays the reference.
 - Spatial: `SubBlockPos` and `Aabb` (1/4096 of a block, ADR 0007), `raycast` (client aiming), world bounds `is_in_world`.
 - Format: ADR 0005.
 
