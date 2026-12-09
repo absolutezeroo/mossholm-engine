@@ -9,12 +9,12 @@
 
 use bevy::prelude::*;
 use game_protocol::PROTOCOL_VERSION;
-use game_sim::{MoveState, SimPos, TICK_HZ};
+use game_sim::{FLY_ACCEL, FLY_MOMENTUM, MoveState, SimPos, TICK_HZ, fly_speed_factor};
 use game_voxel::{Face, RayHit, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::chord::key_label;
 pub use super::status::ConnectionState;
-use super::status::{DebugStatus, StatusSource};
+use super::status::{DebugStatus, PlayerStatus, StatusSource};
 use super::{DebugAction, DebugSettings};
 use crate::debug::free_camera;
 use crate::player::control::LocalPlayer;
@@ -125,6 +125,9 @@ pub fn status_lines(status: &DebugStatus) -> Vec<String> {
             lines.extend(position_lines(player.position));
             lines.push(velocity_line(player.velocity));
             lines.push(movement_line(&player.movement, player.flying));
+            if player.can_fly {
+                lines.push(fly_speed_line(player));
+            }
         }
         None => lines.push("Player: none".to_owned()),
     }
@@ -187,7 +190,8 @@ pub fn help_lines(settings: &DebugSettings) -> Vec<String> {
     let modifier = key_label(settings.modifier);
     let tap = format!("{modifier} (tap): {}", DebugAction::Overlay.describe());
     let free_camera = format!("{}: free camera", key_label(free_camera::TOGGLE));
-    let fly = "Space (double tap): fly, if the server allows it".to_owned();
+    let fly = "Space (double tap): fly, if the server allows it; wheel while flying: speed"
+        .to_owned();
     std::iter::once(tap)
         .chain(
             settings.chords.iter().map(|&(key, action)| {
@@ -300,6 +304,38 @@ pub fn movement_line(movement: &MoveState, flying: bool) -> String {
     )
 }
 
+/// The fly speed level (ADR 0026 amendment), shown while the server lets the player fly:
+/// the level the next flying tick uses, the granted maximum, its factor and its horizontal top
+/// speed without sprint; the requested level too when the grant caps it.
+pub fn fly_speed_line(player: &PlayerStatus) -> String {
+    let level = player.fly_speed;
+    let capped = if player.fly_speed_requested == level {
+        String::new()
+    } else {
+        format!("  (requested {})", player.fly_speed_requested)
+    };
+    format!(
+        "Fly speed: {level} / {}  x{:.2}  {:.1} blocks/s{capped}",
+        player.max_fly_speed,
+        fly_speed_scale(level),
+        fly_top_speed(level)
+    )
+}
+
+/// The speed factor of a fly speed level (`game_sim::FLY_SPEED_FACTORS`), as a multiplier.
+pub fn fly_speed_scale(level: i8) -> f64 {
+    f64::from(fly_speed_factor(level)) / 65_536.0
+}
+
+/// Horizontal top speed of a fly speed level without sprint, in blocks per second: the
+/// scaled acceleration over the fly drag, `a / (1 − momentum)` (`game_sim` fly constants).
+/// Display only: the simulation's integer steps land a few units below it.
+pub fn fly_top_speed(level: i8) -> f64 {
+    let accel = f64::from(FLY_ACCEL) * fly_speed_scale(level);
+    let top = accel / (1.0 - f64::from(FLY_MOMENTUM) / 65_536.0);
+    top / f64::from(SUB_BLOCK_UNITS) * f64::from(TICK_HZ)
+}
+
 pub fn facing_line(yaw: u16) -> String {
     format!(
         "Facing: {} (yaw {yaw}, {:.1} deg)",
@@ -397,6 +433,31 @@ mod tests {
             "On ground: no  Coyote: 0  Jump buffer: 0  FLY"
         );
         assert_eq!(facing_line(16_384), "Facing: W (yaw 16384, 90.0 deg)");
+        let player = PlayerStatus {
+            position: SubBlockPos::new(0, 0, 0),
+            velocity: SubBlockPos::new(0, 0, 0),
+            movement: MoveState::default(),
+            flying: true,
+            can_fly: true,
+            fly_speed: 0,
+            fly_speed_requested: 0,
+            max_fly_speed: 2,
+        };
+        assert_eq!(
+            fly_speed_line(&player),
+            "Fly speed: 0 / 2  x1.00  10.9 blocks/s"
+        );
+        let capped = PlayerStatus {
+            fly_speed: 2,
+            fly_speed_requested: 5,
+            ..player
+        };
+        assert_eq!(
+            fly_speed_line(&capped),
+            "Fly speed: 2 / 2  x2.00  21.8 blocks/s  (requested 5)"
+        );
+        assert_eq!(format!("{:.1}", fly_top_speed(6)), "87.3");
+        assert_eq!(format!("{:.2}", fly_speed_scale(-4)), "0.25");
         assert_eq!(
             connection_line(
                 ConnectionState::Connected,
@@ -442,7 +503,7 @@ mod tests {
         assert!(help.contains(&"F4: free camera".to_owned()));
         assert_eq!(
             help.last().map(String::as_str),
-            Some("Space (double tap): fly, if the server allows it")
+            Some("Space (double tap): fly, if the server allows it; wheel while flying: speed")
         );
     }
 
