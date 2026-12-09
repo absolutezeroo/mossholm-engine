@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 use game_protocol::{ClientIntent, PROTOCOL_VERSION, WorldToClient};
-use game_sim::{MoveState, SimPos, SimVel};
+use game_sim::{MoveAbilities, MoveState, SimPos, SimVel};
 use lightyear::prelude::input::native::InputPlugin;
 use lightyear::prelude::server::input::{InputValidationAppExt, authorize_controlled_targets};
 use lightyear::prelude::{
@@ -85,6 +85,11 @@ impl Plugin for ProtocolPlugin {
         .add_direction(NetworkDirection::ClientToServer);
         app.register_message::<ClientIntent>()
             .add_direction(NetworkDirection::ClientToServer);
+
+        // 6. Movement abilities (protocol v5, ADR 0026): set by the server only, replicated and
+        //    predicted like the movement state, so a rollback replays with the value the server
+        //    had at that tick. Appended last so no existing id moves.
+        app.component::<MoveAbilities>().replicate().predict();
 
         app.add_plugins((tick::plugin, input::plugin));
     }

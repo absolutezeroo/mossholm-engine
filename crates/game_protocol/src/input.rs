@@ -22,9 +22,8 @@ pub struct MoveInput {
     /// sine table, never with `f32::sin` (ADR 0007).
     pub yaw: u16,
     /// Held buttons, one bit each: see the associated constants ([`MoveInput::FORWARD`]...).
-    /// Bit 7 is unused: the simulation masks `buttons` with [`MoveInput::ALL_BUTTONS`] before use
-    /// (so toggling it cannot fake an edge). Giving it a meaning is a semantic change (protocol
-    /// bump).
+    /// All eight bits are used since protocol v5 (bit 7 = [`MoveInput::FLY`]): a new button
+    /// needs a new field (protocol bump).
     pub buttons: u8,
 }
 
@@ -43,10 +42,16 @@ impl MoveInput {
     pub const JUMP: u8 = 1 << 4;
     /// Sprint (its legality, e.g. stamina, is decided by the simulation).
     pub const SPRINT: u8 = 1 << 5;
-    /// Sneak / crouch.
+    /// Sneak / crouch. While flying: move down instead (ADR 0026).
     pub const SNEAK: u8 = 1 << 6;
+    /// Wants to fly (protocol v5, ADR 0026): a **held mode**, not a key. The client keeps a
+    /// local toggle and sends this bit at every tick while it is on. The simulation flies only
+    /// if the player's server-granted capability (`game_sim::MoveAbilities`) allows it, and
+    /// otherwise clears the bit before reading anything, so setting it without the capability
+    /// changes nothing. While flying, JUMP moves up and SNEAK moves down.
+    pub const FLY: u8 = 1 << 7;
     /// Union of every defined button bit.
-    pub const ALL_BUTTONS: u8 = 0b0111_1111;
+    pub const ALL_BUTTONS: u8 = 0b1111_1111;
 
     /// Returns `true` if every bit of `button` is held (`button` is one of the constants above,
     /// or several of them OR-ed together).
@@ -60,7 +65,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn button_bits_are_distinct_and_leave_bit_7_free() {
+    fn button_bits_are_distinct_and_cover_the_byte() {
         let all = [
             MoveInput::FORWARD,
             MoveInput::BACK,
@@ -69,6 +74,7 @@ mod tests {
             MoveInput::JUMP,
             MoveInput::SPRINT,
             MoveInput::SNEAK,
+            MoveInput::FLY,
         ];
         let union = all.iter().fold(0u8, |acc, b| {
             assert_eq!(b.count_ones(), 1);

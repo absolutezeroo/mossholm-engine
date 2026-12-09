@@ -24,4 +24,4 @@ serde.workspace = true
 [dev-dependencies]
 # `debug` exposes `ScheduleBuildSettings::shuffle_seed` for the schedule-shuffle tests.
 bevy = { workspace = true, features = ["debug"] }
-# proptest.workspace = true
+proptest.workspace = true

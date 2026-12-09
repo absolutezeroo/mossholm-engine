@@ -3896,6 +3896,7 @@ dependencies = [
  "bevy",
  "game_protocol",
  "game_voxel",
+ "proptest",
  "serde",
  "thiserror 2.0.21",
 ]
