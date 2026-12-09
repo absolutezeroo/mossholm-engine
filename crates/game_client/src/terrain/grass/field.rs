@@ -351,8 +351,8 @@ fn update_field(
     mut meshes: ResMut<'_, Assets<Mesh>>,
     mut field: ResMut<'_, GrassField>,
 ) {
-    // Toggled off, or a new card shape: start over. Colours, fade, lean and wind are
-    // uniforms (`super::material`): no rebuild.
+    // Toggled off, or a new card shape: start over. Colours, fade, lean, wind and
+    // interaction are uniforms (`super::material`): no rebuild.
     let params = CardParams::new(&settings);
     if !settings.enabled || field.params != Some(params) {
         field.clear(&mut commands);
@@ -667,8 +667,8 @@ mod tests {
         assert_eq!(field(&app).vertices(), 1023 * cards() * 4);
     }
 
-    /// Fade, lean, wind and colours are uniforms: changing them rebuilds nothing; changing
-    /// the card shape rebuilds everything.
+    /// Fade, lean, wind, interaction and colours are uniforms: changing them rebuilds
+    /// nothing; changing the card shape rebuilds everything.
     #[test]
     fn only_the_card_shape_rebuilds_the_meshes() {
         let mut app = app();
@@ -680,6 +680,9 @@ mod tests {
             settings.gust_strength = 0.1;
             settings.wind_direction = Vec2::new(0.0, 1.0);
             settings.tip_value = 0.5;
+            settings.interact_radius = 2.0;
+            settings.interact_strength = 0.3;
+            settings.max_interactors = 2;
         }
         update_until_idle(&mut app);
         assert_eq!(field(&app).builds(), builds);

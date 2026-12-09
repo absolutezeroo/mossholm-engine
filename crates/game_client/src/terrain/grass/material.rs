@@ -10,18 +10,19 @@
 //! prepass, so a depth prepass (planned with the toon outlines, P7) gets the cut-out cards,
 //! not solid quads, moved the same way.
 //!
-//! Two uniforms: [`GrassLook`] (colours) and [`GrassShape`] (what the vertex stage does to
-//! the cards: distance fade, view lean, wind). The wind phases change every frame, so the
-//! material is written every frame while grass is shown and the wind blows: one small
-//! uniform re-upload and a pipeline cache lookup per grass chunk (Bevy re-specializes the
-//! entities of a changed material), the way Bevy's `animated_material` example animates.
-//! If it ever shows in profiles (G5), the clock can move to a `ShaderBuffer` rewritten in
-//! place.
+//! Three uniforms: [`GrassLook`] (colours), [`GrassShape`] (what the vertex stage does to
+//! the cards: distance fade, view lean, wind) and [`GrassInteraction`] (the characters the
+//! cards bend away from, step G3). The wind phases and the characters change every frame,
+//! so the material is written every frame while grass is shown and the wind blows or a
+//! character moves: small uniform re-uploads and a pipeline cache lookup per grass chunk
+//! (Bevy re-specializes the entities of a changed material), the way Bevy's
+//! `animated_material` example animates. If it ever shows in profiles (G5), the per-frame
+//! values can move to a `ShaderBuffer` rewritten in place.
 
 use std::sync::Arc;
 
 use bevy::{
-    asset::embedded_asset,
+    asset::{AssetEventSystems, embedded_asset},
     mesh::MeshVertexBufferLayoutRef,
     pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline},
     prelude::*,
@@ -33,7 +34,8 @@ use bevy::{
 
 use super::cards::{ATTRIBUTE_CARD_ROOT, CoverLooks, Sprite, clamp_or_min};
 use super::field::sane_radius;
-use super::wind::{WindPhases, advance_wind};
+use super::interaction::{INTERACTOR_CAPACITY, Interactors, gather_interactors};
+use super::wind::WindPhases;
 use super::{GrassSettings, MAX_BEND, TEMPORARY_COVER};
 use crate::terrain::chunks::{Appearances, BlockLooks};
 use crate::terrain::material::{BlockTextureArray, create_material};
@@ -66,6 +68,8 @@ pub struct GrassExtension {
     pub look: GrassLook,
     #[uniform(103)]
     pub shape: GrassShape,
+    #[uniform(104)]
+    pub interaction: GrassInteraction,
 }
 
 /// Colour values of the cards, `GrassLook` in `grass.wesl` (same fields, same order: checked
@@ -145,6 +149,42 @@ impl GrassShape {
     }
 }
 
+/// The characters the cards bend away from, `GrassInteraction` in `grass.wesl` (same
+/// fields, same order: checked by a test). From [`GrassSettings`], every value made safe (a
+/// radius above zero for every interactor in use, no NaN), and the frame's [`Interactors`].
+#[derive(ShaderType, Clone, Copy, Debug, PartialEq)]
+pub struct GrassInteraction {
+    /// Interactors in use, at most [`INTERACTOR_CAPACITY`].
+    pub count: u32,
+    /// Displacement per block of height of a card rooted at an interactor's feet, within
+    /// `0..=MAX_BEND`.
+    pub strength: f32,
+    /// World feet position (x, y, z) and reach radius in blocks (w, above zero) of each
+    /// interactor in use, the local player first; zero past `count`.
+    pub interactors: [Vec4; INTERACTOR_CAPACITY],
+}
+
+impl GrassInteraction {
+    pub fn new(settings: &GrassSettings, interactors: &Interactors) -> Self {
+        let strength = clamp_or_min(settings.interact_strength, 0.0, MAX_BEND);
+        let radius = sane_radius(settings.interact_radius);
+        let mut interaction = Self {
+            count: 0,
+            strength,
+            interactors: [Vec4::ZERO; INTERACTOR_CAPACITY],
+        };
+        // A zero radius would divide by zero in the shader; a zero strength bends nothing.
+        if radius <= 0.0 || strength <= 0.0 {
+            return interaction;
+        }
+        for (slot, feet) in interaction.interactors.iter_mut().zip(interactors.feet()) {
+            *slot = feet.extend(radius);
+            interaction.count += 1;
+        }
+        interaction
+    }
+}
+
 /// 1 / `scale`, the cell at least [`MIN_NOISE_SCALE`] (as `wind::advance` uses it).
 fn inverse_scale(scale: f32) -> f32 {
     // Not `max`, which keeps a NaN.
@@ -219,7 +259,15 @@ pub fn plugin(app: &mut App) {
                 create_grass_material.after(create_material),
             ),
         )
-        .add_systems(Update, update_uniforms.after(advance_wind));
+        // After the frame's wind (`Update`) and interactors; before Bevy turns the frame's
+        // asset changes into the `AssetEvent`s the render world extracts, so the material
+        // reaches the GPU in this frame.
+        .add_systems(
+            PostUpdate,
+            update_uniforms
+                .after(gather_interactors)
+                .before(AssetEventSystems),
+        );
 }
 
 fn prepare_looks(
@@ -282,17 +330,20 @@ fn create_grass_material(
             textures: array.0.clone(),
             look: GrassLook::new(&settings),
             shape: GrassShape::new(&settings, WindPhases::default()),
+            interaction: GrassInteraction::new(&settings, &Interactors::default()),
         },
     });
     commands.insert_resource(GrassMaterialHandle(material));
 }
 
-/// Writes the uniforms into the material when they changed: the settings, or the wind
-/// phases (every frame while the wind blows). Not while grass is hidden: no mesh uses the
-/// material then, and the settings change that shows it again writes them.
+/// Writes the uniforms into the material when they changed: the settings, the wind phases
+/// (every frame while the wind blows) or the interactors (every frame while a character
+/// moves). Not while grass is hidden: no mesh uses the material then, and the settings
+/// change that shows it again writes them.
 fn update_uniforms(
     settings: Res<'_, GrassSettings>,
     phases: Res<'_, WindPhases>,
+    interactors: Res<'_, Interactors>,
     handle: Option<Res<'_, GrassMaterialHandle>>,
     mut materials: ResMut<'_, Assets<GrassMaterial>>,
 ) {
@@ -301,12 +352,17 @@ fn update_uniforms(
     };
     let look = GrassLook::new(&settings);
     let shape = GrassShape::new(&settings, *phases);
+    let interaction = GrassInteraction::new(&settings, &interactors);
     // Compared through `Deref` first: a write through `DerefMut` marks the material changed.
     if let Some(mut material) = materials.get_mut(&handle.0)
-        && (material.extension.look != look || material.extension.shape != shape)
+        && (material.extension.look != look
+            || material.extension.shape != shape
+            || material.extension.interaction != interaction)
     {
-        material.extension.look = look;
-        material.extension.shape = shape;
+        let extension = &mut material.extension;
+        extension.look = look;
+        extension.shape = shape;
+        extension.interaction = interaction;
     }
 }
 
@@ -317,6 +373,7 @@ mod tests {
     use game_voxel::{BlockAppearance, BlockAppearances, Face, FaceFlags, FaceTexture};
 
     use super::*;
+    use crate::terrain::grass::interaction::gather;
     use crate::terrain::grass::wind::WIND_PERIOD_CELLS;
     use crate::terrain::textures::DecodedTexture;
 
@@ -390,6 +447,103 @@ mod tests {
             source.contains("@binding(103)\nvar<uniform> grass_shape: GrassShape;"),
             "grass.wesl must bind GrassShape at 103"
         );
+    }
+
+    /// `GrassInteraction` in the shader has the Rust struct's fields, in the same order, its
+    /// array as long as [`INTERACTOR_CAPACITY`], so the uniform layouts agree.
+    #[test]
+    fn shader_interaction_struct_matches_the_rust_one() {
+        assert_eq!(
+            shader_struct_fields("GrassInteraction"),
+            [
+                "count: u32,",
+                "strength: f32,",
+                "interactors: array<vec4<f32>, INTERACTOR_CAPACITY>,",
+            ]
+        );
+        let capacity = format!("const INTERACTOR_CAPACITY: u32 = {INTERACTOR_CAPACITY};");
+        assert!(
+            SOURCE.contains(&capacity),
+            "grass.wesl must declare `{capacity}`"
+        );
+        // Same size as the WGSL struct: two 4-byte scalars, the array 16-byte aligned at 16,
+        // 16 bytes per element.
+        assert_eq!(
+            GrassInteraction::min_size().get(),
+            16 + 16 * INTERACTOR_CAPACITY as u64
+        );
+        let source = SOURCE.replace("\r\n", "\n");
+        assert!(
+            source.contains("@binding(104)\nvar<uniform> grass_interaction: GrassInteraction;"),
+            "grass.wesl must bind GrassInteraction at 104"
+        );
+    }
+
+    /// The interactors in use carry the radius; any broken setting gives a uniform the
+    /// shader can use safely (no zero radius in use, strength within `0..=MAX_BEND`).
+    #[test]
+    fn the_interaction_is_always_safe() {
+        let characters = [
+            (Vec3::new(1.0, 2.0, 3.0), true),
+            (Vec3::new(4.0, 5.0, 6.0), false),
+        ];
+        let interactors = gather(Vec3::ZERO, characters, 8, 100.0);
+        let settings = GrassSettings::default();
+        let interaction = GrassInteraction::new(&settings, &interactors);
+        assert_eq!(interaction.count, 2);
+        assert_eq!(interaction.strength, settings.interact_strength);
+        assert_eq!(
+            interaction.interactors[..2],
+            [
+                Vec4::new(1.0, 2.0, 3.0, settings.interact_radius),
+                Vec4::new(4.0, 5.0, 6.0, settings.interact_radius),
+            ]
+        );
+        assert!(
+            interaction.interactors[2..]
+                .iter()
+                .all(|v| *v == Vec4::ZERO)
+        );
+
+        // Strength clamped to the total bend limit.
+        let strong = GrassSettings {
+            interact_strength: 9.0,
+            ..GrassSettings::default()
+        };
+        assert_eq!(
+            GrassInteraction::new(&strong, &interactors).strength,
+            MAX_BEND
+        );
+        // No radius or no strength: nothing in use.
+        for broken in [
+            GrassSettings {
+                interact_radius: 0.0,
+                ..GrassSettings::default()
+            },
+            GrassSettings {
+                interact_radius: f32::NAN,
+                ..GrassSettings::default()
+            },
+            GrassSettings {
+                interact_strength: f32::NAN,
+                ..GrassSettings::default()
+            },
+            GrassSettings {
+                interact_strength: -1.0,
+                ..GrassSettings::default()
+            },
+        ] {
+            let interaction = GrassInteraction::new(&broken, &interactors);
+            assert_eq!(interaction.count, 0, "{broken:?}");
+            assert!(interaction.strength.is_finite());
+        }
+        // A huge radius stays finite.
+        let wide = GrassSettings {
+            interact_radius: f32::INFINITY,
+            ..GrassSettings::default()
+        };
+        let interaction = GrassInteraction::new(&wide, &interactors);
+        assert!(interaction.interactors[0].w.is_finite());
     }
 
     /// Both vertex entry points read the card root at the location `specialize` binds it.

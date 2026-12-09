@@ -1,12 +1,14 @@
-//! Stylized grass: sprite cards standing on grass blocks, client-side only (steps G0 to G2
+//! Stylized grass: sprite cards standing on grass blocks, client-side only (steps G0 to G3
 //! of `reports/Stylized grass.md`, design in `research_notes/Grass/stylized_grass.md`).
 //!
 //! - [`cards`]: which block tops grow grass and the card geometry, a pure function of the
 //!   chunk and the chunk above it (a position hash, no RNG, no world seed);
 //! - [`material`]: one shared `GrassMaterial` (alpha cutout, both faces, casts no shadow,
 //!   receives them), its shader `grass.wesl` with matching prepass entry points, which also
-//!   moves the cards: distance fade, view lean and wind;
+//!   moves the cards: distance fade, view lean, wind and characters pushing them aside;
 //! - [`wind`]: the wind's noise phases, our own wrapped clock (never Bevy's `globals.time`);
+//! - [`interaction`]: the characters the cards bend away from this frame (the local player,
+//!   then those nearest the camera), a bounded list for the material's uniform;
 //! - [`field`]: one grass mesh entity per chunk within [`GrassSettings::radius`] of the
 //!   camera, built on the `AsyncComputeTaskPool`, rebuilt in the frame of an edit, dropped
 //!   when it leaves the radius.
@@ -16,6 +18,7 @@
 
 pub mod cards;
 pub mod field;
+pub mod interaction;
 pub mod material;
 pub mod wind;
 
@@ -33,9 +36,10 @@ pub struct CoverRule {
     pub sprite: &'static str,
 }
 
-/// Largest horizontal displacement of a card point per block of height above its root (wind
-/// plus view lean, about 39 degrees). A hard bound, not a tunable: the shader clamps the bend
-/// to it, and the grass meshes' bounding boxes are widened by it (`cards::CardParams`).
+/// Largest horizontal displacement of a card point per block of height above its root (wind,
+/// view lean and characters together, about 39 degrees). A hard bound, not a tunable: the
+/// shader clamps the bend to it, and the grass meshes' bounding boxes are widened by it
+/// (`cards::CardParams`).
 pub const MAX_BEND: f32 = 0.8;
 
 /// The grass block's top grows the `short_grass` sprite (see [`CoverRule`]).
@@ -49,7 +53,7 @@ pub const TEMPORARY_COVER: CoverRule = CoverRule {
 /// documented value set; C5 will load this resource from the file. Out-of-range values are
 /// clamped where they are used. The colour values are art direction of the spike: step G4
 /// moves them into the pack's `cover` data. Only the card shape (`cards::CardParams`)
-/// rebuilds the meshes; colours, fade, lean and wind are material uniforms.
+/// rebuilds the meshes; colours, fade, lean, wind and interaction are material uniforms.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct GrassSettings {
     /// Whether grass is drawn (F3+V toggles it).
@@ -113,6 +117,19 @@ pub struct GrassSettings {
     /// Speed of the flutter along the wind, in blocks per second (with `flutter_scale`,
     /// about `speed / scale` swings per second).
     pub flutter_speed: f32,
+    /// Characters the cards bend away from at once: the local player, then those nearest
+    /// the camera (at most `interaction::INTERACTOR_CAPACITY`; 0 for none). Each card loops
+    /// over them in the vertex shader.
+    pub max_interactors: usize,
+    /// How far from a character's feet cards bend away from it, in blocks: full bend at the
+    /// feet, none at this distance (a smooth falloff), 0 for none. Counted across from the
+    /// feet, and up from the feet only past this radius (grass at the shins bends, grass
+    /// under a character flying over it bends less with height).
+    pub interact_radius: f32,
+    /// Tip displacement per block of height of a card at a character's feet, away from it
+    /// (0 for none; at most [`MAX_BEND`] with the wind and the lean). The tip sinks as it
+    /// moves (the card keeps its length), and the wind fades out where characters press.
+    pub interact_strength: f32,
 }
 
 impl Default for GrassSettings {
@@ -120,7 +137,8 @@ impl Default for GrassSettings {
     /// with 4 cards per block, here 3) with a 12-block fade (Veloren's), three crossed cards
     /// per block, 0.3 to 0.55 block tall (low cover: never hides a player or an item). A
     /// light breeze: gusts about every 5 s bending tips up to about 19 degrees, a flutter of
-    /// about 1.5 swings per second.
+    /// about 1.5 swings per second. Eight characters bend the grass, within a block of their
+    /// feet, tips pushed aside up to about 35 degrees.
     fn default() -> Self {
         Self {
             enabled: true,
@@ -147,6 +165,9 @@ impl Default for GrassSettings {
             flutter_strength: 0.12,
             flutter_scale: 3.0,
             flutter_speed: 4.5,
+            max_interactors: 8,
+            interact_radius: 1.0,
+            interact_strength: 0.7,
         }
     }
 }
@@ -155,6 +176,7 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<GrassSettings>().add_plugins((
         material::plugin,
         wind::plugin,
+        interaction::plugin,
         field::plugin,
     ));
 }
