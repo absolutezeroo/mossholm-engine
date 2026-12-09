@@ -36,3 +36,5 @@ Note: the `short_grass` sprite is about twice as bright as `grass_top` (mean lin
 | G5 | Optimisations, only if measured |
 
 Risks: overdraw; the terrain outlines planned with the toon pass (P7) drawing over grass; alpha mipmaps thinning distant grass; shader churn between Bevy versions.
+
+**G0 status: merged 2026-12-09.** Verified after merge (release): the shader compiles (log `grass cards: sprite short_grass`), cards stand on open grass tops and receive shadows; fly-bench 30 s: at most 68.6 k grass vertices (mean 14 k, 10 chunks within the 48-block radius) against about 1 M terrain vertices, GPU main opaque pass unchanged at 0.20 ms. Security review fix: `u32` indices (stacked grass layers exceed `u16`), with a regression test. Look awaiting the owner's review (screenshots `g0-*.png`).
