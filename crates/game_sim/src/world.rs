@@ -1,6 +1,7 @@
 //! Voxel world as seen by the simulation.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use bevy::prelude::{Deref, Resource};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage};
@@ -16,9 +17,16 @@ pub struct Blocks(pub BlockRegistry);
 /// Loaded chunks. A missing chunk is *unknown*, never air: the controller freezes entities there.
 ///
 /// `BTreeMap` rather than `HashMap`: deterministic iteration order (INV-05).
+///
+/// Each chunk is behind an `Arc`, so work that needs a snapshot (a client mesh task, later a
+/// server save or compression task) shares it for the cost of a reference count instead of
+/// copying up to 64 KiB. An edit goes through [`Arc::make_mut`]: the chunk is written in
+/// place when nothing else holds it, and copied first otherwise (copy-on-write), so a running
+/// task keeps the snapshot it started from. Sharing changes no result: equality compares the
+/// blocks, and a `Clone` shares the chunks until either side edits one (which copies it).
 #[derive(Resource, Clone, PartialEq, Eq, Debug, Default)]
 pub struct VoxelWorld {
-    chunks: BTreeMap<ChunkPos, ChunkStorage>,
+    chunks: BTreeMap<ChunkPos, Arc<ChunkStorage>>,
 }
 
 impl VoxelWorld {
@@ -29,24 +37,43 @@ impl VoxelWorld {
     }
 
     /// Writes `block` at `pos` and returns the previous block, or `None` (and writes nothing)
-    /// if its chunk is not loaded.
+    /// if its chunk is not loaded. Copies the chunk first only if a snapshot of it is still
+    /// shared ([`Self::shared_chunk`]) and the block actually changes.
     pub fn set_block(&mut self, pos: BlockPos, block: BlockId) -> Option<BlockId> {
         let (chunk, local) = pos.split();
-        self.chunks.get_mut(&chunk).map(|c| c.set(local, block))
+        let chunk = self.chunks.get_mut(&chunk)?;
+        let old = chunk.get(local);
+        if old == block {
+            // `ChunkStorage::set` would change nothing: no copy of a shared chunk.
+            return Some(old);
+        }
+        Some(Arc::make_mut(chunk).set(local, block))
     }
 
     /// Chunk `pos`, or `None` if it is not loaded.
     pub fn chunk(&self, pos: ChunkPos) -> Option<&ChunkStorage> {
+        self.chunks.get(&pos).map(Arc::as_ref)
+    }
+
+    /// Chunk `pos` as a shared snapshot (clone the `Arc` to keep it), or `None` if it is not
+    /// loaded: what an off-thread job takes instead of a copy. A later edit of the chunk copies
+    /// it rather than change the snapshot.
+    pub fn shared_chunk(&self, pos: ChunkPos) -> Option<&Arc<ChunkStorage>> {
         self.chunks.get(&pos)
     }
 
-    /// Loads a chunk, returning the one it replaces.
-    pub fn insert_chunk(&mut self, pos: ChunkPos, chunk: ChunkStorage) -> Option<ChunkStorage> {
-        self.chunks.insert(pos, chunk)
+    /// Loads a chunk (a `ChunkStorage` or an already shared `Arc`), returning the one it
+    /// replaces.
+    pub fn insert_chunk(
+        &mut self,
+        pos: ChunkPos,
+        chunk: impl Into<Arc<ChunkStorage>>,
+    ) -> Option<Arc<ChunkStorage>> {
+        self.chunks.insert(pos, chunk.into())
     }
 
     /// Unloads a chunk: its blocks become unknown.
-    pub fn remove_chunk(&mut self, pos: ChunkPos) -> Option<ChunkStorage> {
+    pub fn remove_chunk(&mut self, pos: ChunkPos) -> Option<Arc<ChunkStorage>> {
         self.chunks.remove(&pos)
     }
 
@@ -114,9 +141,64 @@ mod tests {
         let pos = BlockPos::new(64, -96, 128);
         assert_eq!(world.block(pos), Some(STONE));
         assert_eq!(
-            world.remove_chunk(chunk),
-            Some(ChunkStorage::Uniform(STONE))
+            world.remove_chunk(chunk).as_deref(),
+            Some(&ChunkStorage::Uniform(STONE))
         );
         assert_eq!(world.block(pos), None);
+    }
+
+    /// A snapshot taken before an edit keeps the old blocks; the world sees the edit.
+    #[test]
+    fn an_edit_copies_a_shared_chunk_and_leaves_the_snapshot_alone() {
+        let mut world = VoxelWorld::default();
+        let origin = ChunkPos::new(0, 0, 0);
+        world.insert_chunk(origin, ChunkStorage::default());
+        let snapshot = Arc::clone(world.shared_chunk(origin).unwrap());
+        let pos = BlockPos::new(1, 2, 3);
+        assert_eq!(world.set_block(pos, STONE), Some(BlockId::AIR));
+        assert_eq!(world.block(pos), Some(STONE));
+        assert_eq!(
+            *snapshot,
+            ChunkStorage::default(),
+            "the snapshot is unchanged"
+        );
+        assert!(!Arc::ptr_eq(&snapshot, world.shared_chunk(origin).unwrap()));
+    }
+
+    /// Nothing else holds the chunk: written in place, no copy.
+    #[test]
+    fn an_edit_of_an_unshared_chunk_writes_in_place() {
+        let mut world = VoxelWorld::default();
+        let origin = ChunkPos::new(0, 0, 0);
+        world.insert_chunk(origin, ChunkStorage::default());
+        let before = Arc::as_ptr(world.shared_chunk(origin).unwrap());
+        world.set_block(BlockPos::new(1, 2, 3), STONE);
+        assert_eq!(Arc::as_ptr(world.shared_chunk(origin).unwrap()), before);
+    }
+
+    /// Writing the block already there changes nothing, so a shared chunk is not copied.
+    #[test]
+    fn a_no_op_edit_does_not_copy_a_shared_chunk() {
+        let mut world = VoxelWorld::default();
+        let origin = ChunkPos::new(0, 0, 0);
+        world.insert_chunk(origin, ChunkStorage::Uniform(STONE));
+        let snapshot = Arc::clone(world.shared_chunk(origin).unwrap());
+        assert_eq!(world.set_block(BlockPos::new(4, 5, 6), STONE), Some(STONE));
+        assert!(Arc::ptr_eq(&snapshot, world.shared_chunk(origin).unwrap()));
+        assert_eq!(world.chunk(origin), Some(&ChunkStorage::Uniform(STONE)));
+    }
+
+    /// Sharing changes no comparison: worlds with equal blocks are equal, shared or not.
+    #[test]
+    fn equality_compares_blocks_not_sharing() {
+        let origin = ChunkPos::new(0, 0, 0);
+        let mut a = VoxelWorld::default();
+        a.insert_chunk(origin, ChunkStorage::default());
+        let mut b = a.clone();
+        assert_eq!(a, b);
+        a.set_block(BlockPos::new(0, 0, 0), STONE);
+        assert_ne!(a, b);
+        b.insert_chunk(origin, a.chunk(origin).unwrap().clone());
+        assert_eq!(a, b);
     }
 }
