@@ -1,0 +1,231 @@
+//! The F3 modifier. Holding F3 turns the next key presses into chords: F3+key sends its
+//! [`DebugAction`], and a plain tap of F3 (press then release with no other key in between)
+//! toggles the overlay.
+//!
+//! Swallowing: every key pressed while F3 is held is removed from `ButtonInput<KeyCode>`
+//! (`reset`) until it is released, even after F3 is let go. The system runs in `PreUpdate`
+//! right after Bevy's keyboard input system, before any gameplay system reads keys, so
+//! gameplay needs no change: F3+1 never selects block slot 1, F3+W never walks. A key that
+//! was already held before F3 (walking while opening a chord) is left alone.
+//!
+//! Chords are read from `KeyboardInput` messages, not `ButtonInput`, to see OS key repeats
+//! (`repeat`): a held F3+G toggles once, not at the keyboard's repeat rate.
+
+use bevy::{
+    input::{
+        ButtonState, InputSystems,
+        keyboard::{KeyboardFocusLost, KeyboardInput},
+    },
+    prelude::*,
+};
+
+use super::{DebugAction, DebugSettings};
+
+/// Where the modifier stands, and the keys hidden from gameplay.
+#[derive(Resource, Default, Debug)]
+pub struct ChordState {
+    held: bool,
+    /// A chord was pressed since the modifier went down: its release is not a tap.
+    chorded: bool,
+    /// Keys pressed while the modifier was held and not released yet.
+    swallowed: Vec<KeyCode>,
+}
+
+pub fn plugin(app: &mut App) {
+    app.init_resource::<ChordState>()
+        .add_systems(PreUpdate, read_chords.after(InputSystems));
+}
+
+pub fn read_chords(
+    mut events: MessageReader<'_, '_, KeyboardInput>,
+    mut focus_lost: MessageReader<'_, '_, KeyboardFocusLost>,
+    mut keys: ResMut<'_, ButtonInput<KeyCode>>,
+    settings: Res<'_, DebugSettings>,
+    mut state: ResMut<'_, ChordState>,
+    mut actions: MessageWriter<'_, DebugAction>,
+) {
+    for event in events.read() {
+        let key = event.key_code;
+        match event.state {
+            ButtonState::Pressed if key == settings.modifier => {
+                if !event.repeat {
+                    state.held = true;
+                    state.chorded = false;
+                }
+            }
+            ButtonState::Released if key == settings.modifier => {
+                if state.held && !state.chorded {
+                    actions.write(DebugAction::Overlay);
+                }
+                state.held = false;
+            }
+            ButtonState::Pressed => {
+                if state.held && !event.repeat {
+                    state.chorded = true;
+                    if let Some(&(_, action)) = settings.chords.iter().find(|(k, _)| *k == key) {
+                        actions.write(action);
+                    }
+                    if !state.swallowed.contains(&key) {
+                        state.swallowed.push(key);
+                    }
+                }
+            }
+            ButtonState::Released => state.swallowed.retain(|&k| k != key),
+        }
+    }
+    // Bevy releases every key on focus loss without sending the releases.
+    if !focus_lost.is_empty() {
+        focus_lost.clear();
+        *state = ChordState::default();
+    }
+    for &key in &state.swallowed {
+        keys.reset(key);
+    }
+}
+
+/// `KeyCode::Digit1` as `1`, `KeyCode::KeyG` as `G`, others by their `KeyCode` name.
+pub fn key_label(key: KeyCode) -> String {
+    let name = format!("{key:?}");
+    let short = name
+        .strip_prefix("Digit")
+        .or_else(|| name.strip_prefix("Key"))
+        .unwrap_or(&name);
+    short.to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::input::keyboard::{Key, keyboard_input_system};
+
+    use super::*;
+
+    #[derive(Resource, Default)]
+    struct Fired(Vec<DebugAction>);
+
+    fn app() -> App {
+        let mut app = App::new();
+        app.add_message::<KeyboardInput>()
+            .add_message::<KeyboardFocusLost>()
+            .add_message::<DebugAction>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<Key>>()
+            .init_resource::<DebugSettings>()
+            .init_resource::<Fired>()
+            .add_plugins(plugin)
+            .add_systems(PreUpdate, keyboard_input_system.in_set(InputSystems))
+            .add_systems(
+                Update,
+                |mut actions: MessageReader<'_, '_, DebugAction>, mut fired: ResMut<'_, Fired>| {
+                    fired.0.extend(actions.read().copied());
+                },
+            );
+        app
+    }
+
+    fn send(app: &mut App, key: KeyCode, state: ButtonState, repeat: bool) {
+        app.world_mut().write_message(KeyboardInput {
+            key_code: key,
+            logical_key: Key::Unidentified(bevy::input::keyboard::NativeKey::Unidentified),
+            state,
+            text: None,
+            repeat,
+            window: Entity::PLACEHOLDER,
+        });
+        app.update();
+    }
+
+    fn press(app: &mut App, key: KeyCode) {
+        send(app, key, ButtonState::Pressed, false);
+    }
+
+    fn release(app: &mut App, key: KeyCode) {
+        send(app, key, ButtonState::Released, false);
+    }
+
+    fn fired(app: &mut App) -> Vec<DebugAction> {
+        std::mem::take(&mut app.world_mut().resource_mut::<Fired>().0)
+    }
+
+    fn keys(app: &App) -> &ButtonInput<KeyCode> {
+        app.world().resource::<ButtonInput<KeyCode>>()
+    }
+
+    #[test]
+    fn a_tap_toggles_the_overlay_on_release() {
+        let mut app = app();
+        press(&mut app, KeyCode::F3);
+        assert_eq!(fired(&mut app), [], "nothing until F3 is released");
+        release(&mut app, KeyCode::F3);
+        assert_eq!(fired(&mut app), [DebugAction::Overlay]);
+    }
+
+    #[test]
+    fn a_chord_fires_its_action_and_is_not_a_tap() {
+        let mut app = app();
+        press(&mut app, KeyCode::F3);
+        press(&mut app, KeyCode::KeyG);
+        assert_eq!(fired(&mut app), [DebugAction::ChunkBorders]);
+        release(&mut app, KeyCode::KeyG);
+        release(&mut app, KeyCode::F3);
+        assert_eq!(
+            fired(&mut app),
+            [],
+            "the release after a chord is not a tap"
+        );
+    }
+
+    #[test]
+    fn a_chord_key_never_reaches_gameplay() {
+        let mut app = app();
+        press(&mut app, KeyCode::F3);
+        press(&mut app, KeyCode::Digit1);
+        assert_eq!(fired(&mut app), [DebugAction::FrameGraph]);
+        assert!(!keys(&app).just_pressed(KeyCode::Digit1));
+        assert!(!keys(&app).pressed(KeyCode::Digit1));
+
+        // Still hidden while held after F3 goes up, and its release is not reported.
+        release(&mut app, KeyCode::F3);
+        app.update();
+        assert!(!keys(&app).pressed(KeyCode::Digit1));
+        release(&mut app, KeyCode::Digit1);
+        assert!(!keys(&app).just_released(KeyCode::Digit1));
+
+        // The next plain press is gameplay's again.
+        press(&mut app, KeyCode::Digit1);
+        assert!(keys(&app).just_pressed(KeyCode::Digit1));
+        assert_eq!(fired(&mut app), []);
+    }
+
+    #[test]
+    fn unbound_keys_are_swallowed_too_and_held_keys_are_kept() {
+        let mut app = app();
+        press(&mut app, KeyCode::KeyW);
+        press(&mut app, KeyCode::F3);
+        // An OS repeat of the key held before F3 keeps it pressed.
+        send(&mut app, KeyCode::KeyW, ButtonState::Pressed, true);
+        assert!(keys(&app).pressed(KeyCode::KeyW), "walking continues");
+
+        press(&mut app, KeyCode::KeyS);
+        assert!(!keys(&app).pressed(KeyCode::KeyS));
+        release(&mut app, KeyCode::F3);
+        assert_eq!(fired(&mut app), [], "an unbound chord is still not a tap");
+    }
+
+    #[test]
+    fn key_repeat_does_not_fire_again() {
+        let mut app = app();
+        press(&mut app, KeyCode::F3);
+        press(&mut app, KeyCode::KeyB);
+        send(&mut app, KeyCode::KeyB, ButtonState::Pressed, true);
+        send(&mut app, KeyCode::KeyB, ButtonState::Pressed, true);
+        assert_eq!(fired(&mut app), [DebugAction::CollisionBoxes]);
+        assert!(!keys(&app).pressed(KeyCode::KeyB), "repeats stay swallowed");
+    }
+
+    #[test]
+    fn keys_are_labelled_by_their_physical_position() {
+        assert_eq!(key_label(KeyCode::Digit4), "4");
+        assert_eq!(key_label(KeyCode::KeyG), "G");
+        assert_eq!(key_label(KeyCode::F4), "F4");
+    }
+}
