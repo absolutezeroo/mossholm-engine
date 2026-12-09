@@ -8,6 +8,9 @@ pub mod diagnostics;
 pub mod free_camera;
 pub mod graph;
 pub mod overlay;
+#[cfg(feature = "debug_remote")]
+pub mod remote;
+pub mod status;
 pub mod views;
 
 use bevy::{diagnostic::FrameTimeDiagnosticsPlugin, prelude::*};
@@ -144,4 +147,7 @@ pub fn plugin(app: &mut App) {
         graph::plugin,
         views::plugin,
     ));
+    // The local agent channel (ADR 0027), dev builds only.
+    #[cfg(feature = "debug_remote")]
+    app.add_plugins(remote::plugin);
 }

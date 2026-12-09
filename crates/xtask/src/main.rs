@@ -199,6 +199,44 @@ fn ci() -> Result<()> {
         );
         cargo(&["test", "--workspace", "--locked"])?;
     }
+    // Dev-only features are not built by the workspace runs above (features are opt-in):
+    // the agent debug channel (ADR 0027).
+    cargo(&[
+        "clippy",
+        "-p",
+        "game_client",
+        "-p",
+        "game",
+        "--features",
+        "game_client/debug_remote,game/debug_remote",
+        "--all-targets",
+        "--locked",
+        "--",
+        "-D",
+        "warnings",
+    ])?;
+    if has_cargo_subcommand("nextest") {
+        cargo(&[
+            "nextest",
+            "run",
+            "-p",
+            "game_client",
+            "--features",
+            "debug_remote",
+            "--locked",
+            "debug::",
+        ])?;
+    } else {
+        cargo(&[
+            "test",
+            "-p",
+            "game_client",
+            "--features",
+            "debug_remote",
+            "--locked",
+            "debug::",
+        ])?;
+    }
     // nextest does not run doctests.
     cargo(&["test", "--doc", "--workspace", "--locked"])?;
     if has_cargo_subcommand("deny") {

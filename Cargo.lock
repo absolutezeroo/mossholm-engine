@@ -1086,9 +1086,12 @@ dependencies = [
  "bevy_transform",
  "bevy_ui",
  "bevy_ui_widgets",
+ "bevy_utils",
  "bevy_window",
  "bevy_world_serialization",
+ "ron",
  "serde",
+ "thiserror 2.0.21",
  "tracing",
 ]
 
@@ -1843,6 +1846,28 @@ dependencies = [
  "quote",
  "syn 2.0.119",
  "uuid",
+]
+
+[[package]]
+name = "bevy_remote"
+version = "0.20.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c229dec78a70b24cac779fcb0e019fa86e980f9463bb931258776efcfbdabfa0"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "bevy_app",
+ "bevy_color",
+ "bevy_derive",
+ "bevy_dev_tools",
+ "bevy_ecs",
+ "bevy_log",
+ "bevy_platform",
+ "bevy_reflect",
+ "bevy_tasks",
+ "bevy_utils",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3812,7 +3837,10 @@ name = "game_client"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "async-channel",
  "bevy",
+ "bevy_remote",
+ "crossbeam-channel",
  "game_content",
  "game_net",
  "game_protocol",
@@ -3821,6 +3849,8 @@ dependencies = [
  "game_voxel",
  "image",
  "lightyear",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 
