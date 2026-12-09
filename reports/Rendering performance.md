@@ -1,0 +1,56 @@
+# Rendering performance: measurement, main thread, meshing, GPU
+
+Flying fast exposed frame spikes while chunks stream in. The first cause, chunk sampling on the main thread, is fixed and measured (`reports/Debug tooling.md`, "First finding"). This report gathers the next steps from three research notes in `research_notes/Rendering performance/` (`cpu_pipeline.md`, `meshing.md`, `render_pipeline.md`). Their claims are tagged there: checked in the Bevy 0.20.1 / wgpu 30 sources of the local registry, checked on the web, or unverified estimates. Nothing in this report was measured beyond the fly runs already recorded.
+
+## Measure first, with a benchmark that compares like with like
+
+- `game/key` holds keys for a number of **frames**, but movement advances per 30 Hz **tick**, so a faster build flies a shorter distance per request and two runs do not cross the same terrain. `game/key` needs a duration in milliseconds (or ticks), and the flight a fixed heading.
+- A std-only `cargo xtask fly-bench` replays the same flight on two builds, alternately, and prints mean / p95 / worst frame, chunks streamed and distance.
+- Missing metrics, as Bevy diagnostics (they then flow into the telemetry JSONL): visible chunks, vertices and triangles, meshes skipped, upload time per frame, GPU time per pass (`RenderDiagnosticsPlugin`; pipeline statistics need `WGPU_BACKEND=vulkan` in wgpu 30). Neither Bevy nor wgpu counts draw calls.
+- CI gets no timing thresholds on shared runners: deterministic work counts (quads, vertices, bytes per chunk) in tests, and divan benches in `game_voxel` compared by hand in PRs, as the crate's rules already require.
+- Judge frame pacing in release or `profiling`; dev builds (`opt-level = 0` for workspace crates) multiply main-thread costs and are for finding hot spots.
+
+## Main thread and thread pools (client and integrated server)
+
+1. **One shared task pool in `game`.** Bevy's task pools are process-wide and sized by the first app (the client). On a 16-thread machine, client meshing and server generation share 4 AsyncCompute threads in one FIFO: a mesh can wait behind up to 128 generation jobs, so terrain appears late. Fix: a dedicated generation pool on the server (a `server.ron` setting), the client's in-flight cap derived from the pool's thread count, and stale generation jobs cancelled when the player moves on.
+2. **Edits still sample on the main thread.** `remesh_now` reads 34³ blocks through `VoxelWorld::block` for each of up to 8 chunks per edit: the pattern that cost up to ~190 ms a frame in dev. Fix: the same `Neighbourhood`, and the edited chunks meshed in parallel within the frame (a scoped compute task), which keeps "chunk and neighbours change in the same frame".
+3. **The Bevy `Mesh` is built on the main thread** (`to_bevy_mesh`, three `powf` per vertex). Build it in the task, with linear tints precomputed per block when appearances load.
+4. **Uniform chunks:** all-air needs no task and no neighbour wait; a fully buried opaque chunk has an empty mesh.
+5. **`Arc<ChunkStorage>` in `VoxelWorld`** (`Arc::make_mut` on edit): a mesh job then shares the 27 chunks instead of copying them. Determinism is unchanged.
+6. **Time-budgeted uploads** (milliseconds with a running per-item estimate and a minimum rate) instead of `UPLOAD_BUDGET = 8`, and a view-direction bonus in the mesh queue's priority.
+7. **Dev profile:** `opt-level = 3` for `game_voxel` and `game_worldgen` in `[profile.dev.package]`; generic closures compile at the caller's level, so the hot loops need non-generic entry points in `game_voxel`.
+8. Smaller: `decode_chunk` validates the palette instead of 32,768 voxels; the server's interest order comes from a precomputed offset table.
+
+## Greedy meshing, and what it needs first
+
+- **Speed and size.** Published binary greedy meshers (u64 column masks) mesh a 32³ chunk with a border in about 25–100 µs, sometimes faster than one-quad-per-face, with far fewer quads. No crate handles our per-face texture layers, AO and position-hashed rotation together (`block-mesh` unreleased since 2022, `voxmesh` needs nightly): we write our own and use `binary-greedy-meshing` 0.6.4 (MIT) only as a bench baseline. It accepts 32³ chunks since 0.5.0, so the "requires 62³" remarks in `Cargo.toml` and ADR 0005 are out of date.
+- **AO stays exact.** Merging only faces with identical AO at all four corners reproduces `mesh_naive`'s shading exactly (derived from `vertex_ao`); faces with uneven AO merge only into 1-wide strips, and the diagonal flip never matters on a merged quad.
+- **Random rotation blocks merging.** With the quarter turn in the merge key, neighbours match one time in four, so grass, stone and dirt would barely merge. The rotation has to move to the fragment shader, computed from the world position: the integer hash ports to WGSL bit for bit (u32 wrapping), sampling uses `textureSampleGrad` with the gradients rotated the same way (otherwise mip seams), and `UV_0` carries chunk-local projected coordinates. **This changes ADR 0022's rotation amendment and needs the owner's decision.**
+- **Proof of equality.** Split every greedy quad into unit faces and compare the set, and each face's attributes, with `mesh_naive` (proptest plus fixed chunks); divan benches report time, quads, vertices and bytes per chunk.
+- **Vertex size.** We send 56 bytes per vertex (248 per quad with indices). Bevy 0.20's built-in mesh compression reaches 24 bytes with no shader change (chunk-border cracks to check); packed integer attributes (`Uint32x2`) with our own vertex, prepass and shadow shaders reach 8 bytes, after a short prototype.
+
+## GPU side (Bevy 0.20 already does a lot)
+
+- One shared, non-bindless material keeps every opaque chunk in one batch per mesh slab: one multi-draw-indirect call per pass, GPU preprocessing and GPU frustum culling (also on DX12, despite an outdated Bevy doc comment: check the "GPU preprocessing is fully supported" log line). What breaks it: a second material instance, mixed vertex layouts (compressing only some chunks), a per-chunk material. Translucent draws are sorted, one per water chunk.
+- `NoCpuCulling` (0.19+) on chunk entities stops camera turns from re-extracting chunks. Dropping the CPU copy of meshes (`RenderAssetUsages::RENDER_WORLD`) keeps culling working.
+- Opaque chunks are not drawn front to back: a `DepthPrepass` removes shading overdraw and the toon outlines need it anyway. Bevy's GPU occlusion culling builds on it; experimental, keep only if measured faster.
+- Stage D of ADR 0022: leaves need a custom `prepass_fragment_shader` (otherwise solid square shadows); water gets `NotShadowCaster`.
+- Later: cave culling (Checchi's per-chunk face connectivity, Sodium's graph), computed in the mesh task, driving `Visibility`. Far terrain must be pushed by the server (INV-18): heightfield tiles as in ADR 0016 step L1, with an ADR and a protocol bump.
+
+## Recommended plan
+
+Each step is one focused change, measured with the fly benchmark (release) or a divan bench, before and after.
+
+| Step | Content | Decision needed |
+|---|---|---|
+| P0 | `game/key` duration in ms, `cargo xtask fly-bench`, new diagnostics (visible chunks, vertices, upload ms, GPU ms), divan bench of `mesh_naive` | — |
+| P1 | Main thread: edits through `Neighbourhood` in parallel, `Mesh` built in the task, uniform-chunk fast paths, dev `opt-level` for hot crates | — |
+| P2 | Thread pools: dedicated server generation pool (setting), client cap from pool size, stale generation cancelled | — |
+| P3 | `Arc<ChunkStorage>`, time-budgeted uploads, view-direction priority, `NoCpuCulling` | — |
+| P4 | Random rotation in the fragment shader (ADR 0022 amendment), identical pixels checked by screenshot | yes |
+| P5 | Binary greedy mesher with exact AO merging, equality proof against `mesh_naive`, benches | — |
+| P6 | Vertex compression (24 B), then a packed 8 B format if measured worth it | — |
+| P7 | Toon material with depth prepass (skill `toon-rendering`), shadow cascades, stage D shaders | style choices |
+| P8 | Cave culling; LOD ADR (server heightfield tiles) | ADR |
+
+Documentation to correct along the way: ADR 0014 still says the main thread copies the 34³ sample; `Cargo.toml` and ADR 0005 still say `binary-greedy-meshing` needs 62³ chunks.
