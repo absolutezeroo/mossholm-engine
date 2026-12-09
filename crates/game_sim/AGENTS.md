@@ -4,7 +4,7 @@ Shared simulation: the server runs it to be authoritative, the client runs it to
 
 - **Determinism**: same state + same inputs + same seed = same next state.
   - No `Instant::now`/`SystemTime::now`, no std `HashMap`/`HashSet`, no transcendental float functions (`sin`, `cos`, `atan2`, `powf`, `exp`, `ln`…, and `mul_add`): their result depends on the platform's libm. `sqrt` remains allowed (exact IEEE rounding). These rules are enforced by `crates/game_sim/clippy.toml` (`disallowed-methods`/`disallowed-types`).
-  - The world as seen by the simulation is the `VoxelWorld` resource: `block()` returns `None` for an unloaded chunk, which means "unknown", never "air".
+  - The world as seen by the simulation is the `VoxelWorld` resource: `block()` returns `None` for an unloaded chunk, which means "unknown", never "air". A move touching an unknown cell freezes the player (position and `MoveState` kept, velocity zeroed); a cell outside the world (`is_in_world`) is solid, a border wall, never unknown (ADR 0026 amendment).
   - Time is the `Tick` and the fixed `dt` of `Time<Fixed>`. Randomness will come from a seeded RNG resource (`SimRng`, ChaCha, planned) and never from `thread_rng`.
   - Iterate in a stable order (sorted by identifier) when the order affects the result.
 - Units: positions in 1/4096 of a block, velocities in 1/4096 of a block **per tick**, factors in Q16. The constants in `player.rs` are expressed per tick at 30 Hz: changing `TICK_HZ` requires rederiving all of them. Drag on the absolute value (`>> 16` on a negative value stays stuck at −1). Direction from yaw: `trig::sin_q16`/`cos_q16`, never `f32::sin`.
