@@ -211,6 +211,15 @@ mod tests {
         assert_eq!(fired(&mut app), [], "an unbound chord is still not a tap");
     }
 
+    /// F4 (free camera) is a plain key: without F3 it reaches `free_camera::toggle`.
+    #[test]
+    fn keys_without_f3_are_left_to_gameplay() {
+        let mut app = app();
+        press(&mut app, KeyCode::F4);
+        assert!(keys(&app).just_pressed(KeyCode::F4));
+        assert_eq!(fired(&mut app), []);
+    }
+
     #[test]
     fn key_repeat_does_not_fire_again() {
         let mut app = app();

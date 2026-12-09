@@ -1,9 +1,11 @@
-//! Developer tools, all behind the F3 modifier (Minecraft style, `reports/Debug tooling.md`):
-//! a plain F3 tap toggles the text overlay, F3+key runs a debug action (graphs, gizmo views,
-//! copy position, help). Keys are physical positions (`KeyCode`), so they stay put on AZERTY.
+//! Developer tools, mostly behind the F3 modifier (Minecraft style, `reports/Debug
+//! tooling.md`): a plain F3 tap toggles the text overlay, F3+key runs a debug action (graphs,
+//! gizmo views, copy position, help); F4 alone toggles the free camera. Keys are physical
+//! positions (`KeyCode`), so they stay put on AZERTY.
 
 pub mod chord;
 pub mod diagnostics;
+pub mod free_camera;
 pub mod graph;
 pub mod overlay;
 pub mod views;
@@ -137,6 +139,7 @@ pub fn plugin(app: &mut App) {
     app.add_plugins((
         chord::plugin,
         overlay::plugin,
+        free_camera::plugin,
         diagnostics::plugin,
         graph::plugin,
         views::plugin,

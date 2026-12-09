@@ -1,2 +1,4 @@
 // Block `core:gravel`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// `color` is only the map colour (world map, minimap). The in-game look (textures, tint) is in
+// assets/blocks/gravel.ron (ADR 0022).
 (color: (115, 103, 92))

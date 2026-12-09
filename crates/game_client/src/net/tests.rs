@@ -404,3 +404,124 @@ fn input_is_written_for_the_local_player() {
         assert_eq!(buttons(&net) & MoveInput::JUMP, MoveInput::JUMP);
     }
 }
+
+/// F4 detaches the camera where the orbit camera is; while free, the movement keys move the
+/// camera and the input is still sent each tick, with no button; F4 again puts the orbit
+/// camera back.
+#[test]
+fn the_free_camera_takes_the_keys_and_gives_the_orbit_camera_back() {
+    use bevy::camera_controller::free_camera::FreeCameraState;
+    use bevy::input::mouse::{
+        AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollPixelsPerLine,
+    };
+    use bevy::input::touch::Touches;
+    use game_net::{LocalInputMarker, MoveActionState};
+    use game_protocol::MoveInput;
+
+    use crate::player::camera::OrbitCamera;
+
+    let mut net = Net::with_client(|app| {
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<AccumulatedMouseScroll>()
+            .init_resource::<MouseScrollPixelsPerLine>()
+            .init_resource::<Touches>()
+            .init_resource::<crate::player::aim::TargetedBlock>()
+            .add_plugins((
+                crate::player::camera::plugin,
+                crate::player::control::plugin,
+                crate::debug::free_camera::plugin,
+            ));
+        app.world_mut()
+            .spawn((Camera::default(), OrbitCamera::default()));
+    });
+    let link = net.link;
+    net.server.world_mut().spawn((
+        player_bundle(SubBlockPos::new(0, 0, 0)),
+        replicated_player(link, PeerId::Netcode(CLIENT_ID)),
+    ));
+    let find = |net: &mut Net| {
+        net.client
+            .world_mut()
+            .query_filtered::<Entity, With<LocalInputMarker>>()
+            .iter(net.client.world())
+            .next()
+    };
+    net.step_until(|net| find(net).is_some());
+    let player = find(&mut net).unwrap();
+    let camera = net
+        .client
+        .world_mut()
+        .query_filtered::<Entity, With<OrbitCamera>>()
+        .single(net.client.world())
+        .unwrap();
+    let buttons = |net: &Net| {
+        net.client
+            .world()
+            .get::<MoveActionState>(player)
+            .unwrap()
+            .0
+            .0
+            .buttons
+    };
+    let transform = |net: &Net| *net.client.world().get::<Transform>(camera).unwrap();
+    let free = |net: &Net| {
+        net.client
+            .world()
+            .get::<FreeCameraState>(camera)
+            .unwrap()
+            .enabled
+    };
+    let tap = |net: &mut Net, key| {
+        net.client
+            .world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(key);
+        one_tick(net);
+        net.client
+            .world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .reset(key);
+    };
+
+    // Attached: W walks.
+    net.client
+        .world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::KeyW);
+    one_tick(&mut net);
+    assert_eq!(buttons(&net), MoveInput::FORWARD);
+    assert!(!free(&net));
+    let orbit = transform(&net);
+    assert_ne!(orbit, Transform::default(), "the orbit camera was placed");
+
+    // F4 with W still held: the camera is free, the input empty, and W flies the camera.
+    tap(&mut net, KeyCode::F4);
+    assert!(free(&net));
+    assert_eq!(buttons(&net), 0, "the player stands still");
+    let state = net.client.world().get::<FreeCameraState>(camera).unwrap();
+    let (yaw, pitch, _) = orbit.rotation.to_euler(EulerRot::YXZ);
+    assert!((state.yaw - yaw).abs() < 1e-5 && (state.pitch - pitch).abs() < 1e-5);
+    for _ in 0..3 {
+        one_tick(&mut net);
+        assert_eq!(buttons(&net), 0);
+    }
+    let flown = transform(&net);
+    assert!(
+        flown.translation.distance(orbit.translation) > 0.1,
+        "the free camera moved: {flown:?}"
+    );
+    assert_eq!(flown.rotation, orbit.rotation, "no mouse, no turn");
+
+    // F4 again: the orbit camera is back where it was (the player did not move), and W walks.
+    tap(&mut net, KeyCode::F4);
+    assert!(!free(&net));
+    assert_eq!(buttons(&net), MoveInput::FORWARD);
+    let back = transform(&net);
+    assert!(
+        back.translation.abs_diff_eq(orbit.translation, 1e-4),
+        "{back:?} vs {orbit:?}"
+    );
+    assert!(back.rotation.abs_diff_eq(orbit.rotation, 1e-6));
+}

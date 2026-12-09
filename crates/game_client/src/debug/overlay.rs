@@ -8,6 +8,7 @@
 //! from above: N, W, S, E.
 
 use bevy::{
+    camera_controller::free_camera::FreeCameraState,
     diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
     prelude::*,
 };
@@ -19,6 +20,7 @@ use lightyear::prelude::{Connected, Connecting, PingManager};
 
 use super::chord::key_label;
 use super::{DebugAction, DebugSettings};
+use crate::debug::free_camera;
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::OrbitCamera;
 use crate::player::control::LocalPlayer;
@@ -125,6 +127,7 @@ fn update_text(
     diagnostics: Res<'_, DiagnosticsStore>,
     players: Query<'_, '_, (&SimPos, &SimVel, &MoveState), With<LocalPlayer>>,
     cameras: Query<'_, '_, &OrbitCamera>,
+    free_cameras: Query<'_, '_, (&Transform, &FreeCameraState)>,
     targeted: Res<'_, TargetedBlock>,
     blocks: Res<'_, Blocks>,
     world: Res<'_, VoxelWorld>,
@@ -154,6 +157,9 @@ fn update_text(
     }
     if let Ok(orbit) = cameras.single() {
         lines.push(facing_line(orbit.move_yaw()));
+    }
+    if let Some((camera, _)) = free_cameras.iter().find(|(_, state)| state.enabled) {
+        lines.push(free_camera::overlay_line(camera.translation));
     }
 
     let name = targeted
@@ -219,16 +225,18 @@ pub fn tp_command(pos: SubBlockPos) -> String {
     )
 }
 
-/// F3+H: the tap, then each chord with what it does.
+/// F3+H: the tap, each chord with what it does, then the free camera key (not a chord).
 pub fn help_lines(settings: &DebugSettings) -> Vec<String> {
     let modifier = key_label(settings.modifier);
     let tap = format!("{modifier} (tap): {}", DebugAction::Overlay.describe());
+    let free_camera = format!("{}: free camera", key_label(free_camera::TOGGLE));
     std::iter::once(tap)
         .chain(
             settings.chords.iter().map(|&(key, action)| {
                 format!("{modifier}+{}: {}", key_label(key), action.describe())
             }),
         )
+        .chain(std::iter::once(free_camera))
         .collect()
 }
 
@@ -471,6 +479,7 @@ mod tests {
         assert_eq!(help[0], "F3 (tap): text overlay");
         assert!(help.contains(&"F3+1: frame-time graph".to_owned()));
         assert!(help.contains(&"F3+G: chunk borders".to_owned()));
+        assert_eq!(help.last().map(String::as_str), Some("F4: free camera"));
     }
 
     #[test]
