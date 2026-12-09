@@ -98,9 +98,29 @@ fn allow_flight_is_read_from_the_file_only() {
     assert_eq!(config.allow_flight.origin, ConfigOrigin::file(PATH));
     let policy = config.flight_policy();
     assert!(policy.everyone && policy.host.is_none());
+    assert_eq!(policy.max_fly_speed, crate::session::DEFAULT_MAX_FLY_SPEED);
     // A non-boolean is a parse error at its position, never a silent "no".
     let found = errors(Some("(allow_flight: 1)"), &[]);
     assert_eq!(found, [(String::new(), format!("{PATH}:1:15"))]);
+}
+
+#[test]
+fn max_fly_speed_is_read_from_the_file_and_bounded_by_the_level_table() {
+    use game_sim::{FLY_SPEED_MAX, FLY_SPEED_MIN};
+    let config = config(Some("(allow_flight: true, max_fly_speed: 6)"), &[]);
+    assert_eq!(config.max_fly_speed.origin, ConfigOrigin::file(PATH));
+    assert_eq!(config.flight_policy().max_fly_speed, FLY_SPEED_MAX);
+    let slow = config(Some(&format!("(max_fly_speed: {FLY_SPEED_MIN})")), &[]);
+    assert_eq!(slow.flight_policy().max_fly_speed, FLY_SPEED_MIN);
+    // Outside the table: refused, never clamped silently.
+    for level in [FLY_SPEED_MAX + 1, FLY_SPEED_MIN - 1, i8::MAX] {
+        let text = format!("(max_fly_speed: {level})");
+        let found = errors(Some(&text), &[]);
+        assert_eq!(found.len(), 1, "{level}: {found:?}");
+        assert_eq!(found[0].0, "max_fly_speed");
+    }
+    // Not an `i8`: a parse error, not a wrapped value.
+    assert_eq!(errors(Some("(max_fly_speed: 300)"), &[]).len(), 1);
 }
 
 #[test]
@@ -584,6 +604,7 @@ fn template_parses_back_to_the_defaults() {
             max_modified_chunks: Some(DEFAULT_MAX_MODIFIED_CHUNKS),
             max_modified_chunks_per_client: Some(DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT),
             allow_flight: Some(false),
+            max_fly_speed: Some(crate::session::DEFAULT_MAX_FLY_SPEED),
             log_filter: Some("info".to_owned()),
         }
     );

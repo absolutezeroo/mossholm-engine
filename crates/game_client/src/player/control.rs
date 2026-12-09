@@ -211,6 +211,7 @@ fn write_move_input(
     action.0 = MoveAction(MoveInput {
         yaw: orbit.move_yaw(),
         buttons,
+        fly_speed: 0,
     });
 }
 
@@ -431,7 +432,10 @@ mod tests {
             .spawn((
                 MoveActionState::default(),
                 LocalInputMarker::default(),
-                MoveAbilities { fly: true },
+                MoveAbilities {
+                    fly: true,
+                    ..MoveAbilities::default()
+                },
             ))
             .id();
         let mut fly = app.world_mut().resource_mut::<FlyToggle>();
@@ -458,7 +462,7 @@ mod tests {
         );
         app.world_mut()
             .entity_mut(player)
-            .insert(MoveAbilities { fly: false });
+            .insert(MoveAbilities::default());
         assert_eq!(buttons(&mut app), 0, "revoked: not sent");
     }
 

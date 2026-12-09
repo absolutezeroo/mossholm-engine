@@ -27,8 +27,8 @@ use game_server::{
     ChunkMessages, FlightPolicy, ServerPlugin, ServerWorld, SpawnPoint, WorldLimits,
 };
 use game_sim::{
-    Blocks, LocalTickPlugin, MoveAbilities, MoveState, PlayerInput, PrevSimPos, SimPlugin, SimPos,
-    TICK_DURATION, VoxelWorld,
+    Blocks, FLY_MOMENTUM, FLY_SPEED_MAX, FLY_VERTICAL_ACCEL, LocalTickPlugin, MoveAbilities,
+    MoveState, PlayerInput, PrevSimPos, SimPlugin, SimPos, SimVel, TICK_DURATION, VoxelWorld,
 };
 use game_voxel::{BlockRegistry, ChunkPos, ChunkStorage, LocalPos, SubBlockPos};
 use game_worldgen::WorldGenerator;
@@ -492,6 +492,7 @@ fn forward_input_moves_the_player_on_the_server() {
                 action.0 = MoveAction(MoveInput {
                     yaw: 0,
                     buttons: MoveInput::FORWARD,
+                    fly_speed: 0,
                 });
             }
         })
@@ -510,13 +511,23 @@ fn forward_input_moves_the_player_on_the_server() {
     assert_eq!(pos.0.x, spawn.x);
 }
 
-/// Client: sends `buttons` (yaw 0) at every tick from now on.
+/// Client: sends `buttons` (yaw 0, base fly speed level) at every tick from now on.
 fn hold_buttons(net: &mut Net, buttons: u8) {
+    hold_input(net, buttons, 0);
+}
+
+/// Client: sends `buttons` (yaw 0) requesting the fly speed level `fly_speed` at every tick
+/// from now on.
+fn hold_input(net: &mut Net, buttons: u8, fly_speed: i8) {
     net.client.add_systems(
         FixedPreUpdate,
         (move |mut inputs: Query<'_, '_, &mut MoveActionState, With<LocalInputMarker>>| {
             for mut action in &mut inputs {
-                action.0 = MoveAction(MoveInput { yaw: 0, buttons });
+                action.0 = MoveAction(MoveInput {
+                    yaw: 0,
+                    buttons,
+                    fly_speed,
+                });
             }
         })
         .in_set(WriteMoveInput),
@@ -553,7 +564,7 @@ fn fly_bit_without_the_capability_does_not_fly() {
     // The client's prediction agrees: it never had the capability either.
     assert_eq!(
         net.client.world().get::<MoveAbilities>(player),
-        Some(&MoveAbilities { fly: false })
+        Some(&MoveAbilities::default())
     );
 }
 
@@ -564,12 +575,16 @@ fn fly_bit_with_the_capability_flies_on_the_server() {
     let mut net = Net::with_flight(FlightPolicy {
         everyone: true,
         host: None,
+        max_fly_speed: 0,
     });
     let player = net.own_player();
     let spawn = net.server.world().resource::<SpawnPoint>().0;
     assert_eq!(
         net.client.world().get::<MoveAbilities>(player),
-        Some(&MoveAbilities { fly: true }),
+        Some(&MoveAbilities {
+            fly: true,
+            max_fly_speed: 0,
+        }),
         "replicated with the player"
     );
     hold_buttons(&mut net, MoveInput::FLY | MoveInput::JUMP);
@@ -594,16 +609,86 @@ fn the_host_alone_may_fly() {
         let mut net = Net::with_flight(FlightPolicy {
             everyone: false,
             host: Some(PeerId::Netcode(host)),
+            max_fly_speed: 0,
         });
         let player = net.own_player();
         let (_, _, abilities) = server_player(&mut net);
         assert_eq!(abilities.fly, granted, "host id {host}");
+        // The host may fly at every speed level; the others keep the default abilities.
+        let max = if granted { FLY_SPEED_MAX } else { 0 };
+        assert_eq!(abilities.max_fly_speed, max, "host id {host}");
         assert_eq!(
             net.client.world().get::<MoveAbilities>(player),
             Some(&abilities),
             "replicated"
         );
     }
+}
+
+/// Holds FLY + JUMP requesting the fastest fly speed level for `ticks` ticks, and returns
+/// the highest upward speed the **server** simulated for the player, and its final state.
+fn fastest_climb(net: &mut Net, ticks: usize) -> (i32, MoveState) {
+    hold_input(net, MoveInput::FLY | MoveInput::JUMP, i8::MAX);
+    let mut fastest = 0;
+    for _ in 0..ticks {
+        net.steps(1);
+        let world = net.server.world_mut();
+        let speeds: Vec<i32> = world
+            .query::<&SimVel>()
+            .iter(world)
+            .map(|vel| vel.0.y)
+            .collect();
+        fastest = speeds.into_iter().fold(fastest, i32::max);
+    }
+    let (_, state, _) = server_player(net);
+    (fastest, state)
+}
+
+/// ADR 0026 amendment (fly speed levels): a client requesting a level above its grant flies
+/// on the server at the granted maximum only. Here the grant is the base level, so the upward
+/// speed never exceeds the base vertical top speed (≈ 1025 units/tick), although the input
+/// asks for 8 times that.
+#[test]
+fn a_fly_speed_above_the_grant_flies_at_the_grant_only() {
+    let mut net = Net::with_flight(FlightPolicy {
+        everyone: true,
+        host: None,
+        max_fly_speed: 0,
+    });
+    net.own_player();
+    let (fastest, state) = fastest_climb(&mut net, 60);
+    assert!(state.flying());
+    // `a / (1 − momentum)`: the base level's top speed, the fixed point of the fly drag.
+    let base_top = FLY_VERTICAL_ACCEL * (1 << 16) / ((1 << 16) - FLY_MOMENTUM);
+    assert!(
+        fastest > base_top * 9 / 10 && fastest <= base_top,
+        "{fastest} against the base top speed {base_top}"
+    );
+}
+
+/// The same request with the fastest level granted is honoured: the cap above is the grant,
+/// not a lower ceiling elsewhere.
+#[test]
+fn a_granted_fly_speed_is_honoured_on_the_server() {
+    let mut net = Net::with_flight(FlightPolicy {
+        everyone: true,
+        host: None,
+        max_fly_speed: FLY_SPEED_MAX,
+    });
+    let player = net.own_player();
+    assert_eq!(
+        net.client
+            .world()
+            .get::<MoveAbilities>(player)
+            .map(|abilities| abilities.max_fly_speed),
+        Some(FLY_SPEED_MAX),
+        "replicated with the player"
+    );
+    // A few ticks of the fastest climb (≈ 2 blocks per tick at its top) already exceed
+    // twice the base top speed; few enough to stay in the generated spawn area.
+    let (fastest, _) = fastest_climb(&mut net, 20);
+    let base_top = FLY_VERTICAL_ACCEL * (1 << 16) / ((1 << 16) - FLY_MOMENTUM);
+    assert!(fastest > 2 * base_top, "{fastest}");
 }
 
 /// INV-18: the client never names a chunk. The client -> server messages are the inputs and

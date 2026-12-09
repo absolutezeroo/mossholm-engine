@@ -255,7 +255,10 @@ pub(crate) mod tests {
             SimPos(SubBlockPos::new(4096, 65 * 4096, -2048)),
             SimVel(SubBlockPos::new(0, -100, 0)),
             movement,
-            MoveAbilities { fly: true },
+            MoveAbilities {
+                fly: true,
+                ..MoveAbilities::default()
+            },
         ));
         // Another player is not the local one.
         app.world_mut().spawn((

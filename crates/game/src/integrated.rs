@@ -157,7 +157,8 @@ fn run_server(
 
     let mut app = App::new();
     game_server::add_server_plugins(&mut app, &config)
-        // The host may fly whatever `allow_flight` says (ADR 0026), like "cheats allowed".
+        // The host may fly whatever `allow_flight` says, at every speed level whatever
+        // `max_fly_speed` says (ADR 0026 and its amendment), like "cheats allowed".
         .insert_resource(FlightPolicy {
             host: Some(PeerId::Netcode(LOCAL_CLIENT_ID)),
             ..config.flight_policy()
