@@ -148,8 +148,8 @@ pub struct CardParams {
 }
 
 impl CardParams {
-    /// How far a card can reach out of the box of its vertices once bent by the wind and
-    /// the view lean: [`MAX_BEND`] per block of its height.
+    /// How far a card can reach out of the box of its vertices once bent by the wind, the
+    /// view lean and the characters: [`MAX_BEND`] per block of its height.
     pub fn bend_margin(&self) -> f32 {
         MAX_BEND * self.max_height
     }

@@ -50,7 +50,7 @@ pub fn plugin(app: &mut App) {
 
 /// Advances the phases by the frame's time (virtual time: the wind stops when the game is
 /// paused). They keep going while grass is hidden, so it comes back where it would be.
-pub(super) fn advance_wind(
+fn advance_wind(
     time: Res<'_, Time>,
     settings: Res<'_, GrassSettings>,
     mut phases: ResMut<'_, WindPhases>,

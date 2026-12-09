@@ -1,11 +1,12 @@
-// Grass card shader (`game_client::terrain::grass`, steps G0 to G2): sprite cards on grass
+// Grass card shader (`game_client::terrain::grass`, steps G0 to G3): sprite cards on grass
 // blocks, drawn with `GrassMaterial` (Bevy's StandardMaterial extended with the block texture
-// array, `GrassLook` and `GrassShape`), alpha cutout, both faces.
+// array, `GrassLook`, `GrassShape` and `GrassInteraction`), alpha cutout, both faces.
 //
 // One file holds the main pass and the prepass entry points, chosen by Bevy's
 // `PREPASS_PIPELINE` shader def (the pattern of bevy_pbr 0.20.1 `render/pbr.wesl`), so both
 // vertex stages place the cards with the same `card_world_position` (distance fade, view
-// lean, wind): the depth prepass sees the cards the main pass draws, where it draws them.
+// lean, wind, characters): the depth prepass sees the cards the main pass draws, where it
+// draws them.
 //
 // Vertex data (`game_client::terrain::grass::cards::Cards::into_mesh`):
 // - `position`: card corner, relative to the chunk (the entity's transform places the chunk);
@@ -83,6 +84,26 @@ struct GrassShape {
 @group(constants::MATERIAL_BIND_GROUP) @binding(103)
 var<uniform> grass_shape: GrassShape;
 
+// `game_client::terrain::grass::interaction::INTERACTOR_CAPACITY` (checked by a test): the
+// length of the interactor array.
+const INTERACTOR_CAPACITY: u32 = 16;
+
+// `game_client::terrain::grass::material::GrassInteraction` (same fields, same order: checked
+// by a test there): the characters the cards bend away from. Made safe on the Rust side
+// (`count` at most the capacity, a radius above zero for every interactor in use).
+struct GrassInteraction {
+    // Interactors in use.
+    count: u32,
+    // Displacement per block of height of a card rooted at an interactor's feet.
+    strength: f32,
+    // World feet position (xyz) and reach radius in blocks (w) of each interactor, the local
+    // player first.
+    interactors: array<vec4<f32>, INTERACTOR_CAPACITY>,
+}
+
+@group(constants::MATERIAL_BIND_GROUP) @binding(104)
+var<uniform> grass_interaction: GrassInteraction;
+
 // `game_client::terrain::grass::wind::WIND_PERIOD_CELLS` (checked by a test): the wind noises
 // repeat every this many cells along the wind, the period of the wrapped scroll phases, so
 // the wind never jumps when a phase wraps. A power of two: the lattice index is masked.
@@ -93,12 +114,13 @@ const GUST_SALT: i32 = 7919;
 const FLUTTER_SALT: i32 = 104729;
 
 // World position of a card corner `position` of the card rooted at `root` (both relative to
-// the chunk), shrunk with distance, leant away from a camera looking down, bent by the wind.
-// Shared by the main pass and the prepass, so their depths always agree. Each card turns as
-// one piece about its root, which never moves: the per-card values (fade, lean, wind) are
-// computed at the root, the same for its four corners. A bent card does not stretch (its
-// spine keeps its length), so a point never rises, and it moves across by at most `max_bend`
-// per block of height: the entity's `Aabb` (`Cards::aabb`) holds it.
+// the chunk), shrunk with distance, leant away from a camera looking down, bent by the wind
+// and pushed aside by nearby characters. Shared by the main pass and the prepass, so their
+// depths always agree. Each card turns as one piece about its root, which never moves: the
+// per-card values (fade, lean, wind, push) are computed at the root, the same for its four
+// corners. A bent card does not stretch (its spine keeps its length), so a point never
+// rises, and it moves across by at most `max_bend` per block of height: the entity's `Aabb`
+// (`Cards::aabb`) holds it.
 fn card_world_position(
     world_from_local: mat4x4<f32>,
     position: vec3<f32>,
@@ -111,7 +133,10 @@ fn card_world_position(
     // The corner from the root, shrunk to nothing at the build radius.
     let offset = (world_corner - world_root) * fade(world_root);
     let height = offset.y;
-    var bend = wind_bend(world_root.xz) + view_lean(world_root);
+    // Where characters press the grass, the push replaces the wind (a pressed card does not
+    // sway); the lean, a view correction, stays.
+    let push = interaction_push(world_root);
+    var bend = wind_bend(world_root.xz) * (1.0 - push.z) + push.xy + view_lean(world_root);
     let amount = length(bend);
     if amount > grass_shape.max_bend {
         bend *= grass_shape.max_bend / amount;
@@ -144,6 +169,34 @@ fn view_lean(world_root: vec3<f32>) -> vec2<f32> {
     }
     let down = clamp(-to_card.y / distance, 0.0, 1.0);
     return to_card.xz / across * (grass_shape.view_lean * down);
+}
+
+// Characters pushing a card rooted at `world_root` aside: xy = displacement per block of
+// height (world x, z), away from each interactor within its radius, summed; z = how much they
+// press it, in [0, 1]. Weight 1 at the feet, down to 0 at the radius with a smoothstep. The
+// distance counts across from the feet; vertically, a root from the feet up to one radius
+// above them counts as level (cards on a step at the shins bend), higher roots and roots
+// below the feet are that much farther (cards under a character jumping or flying over them
+// bend less, then not at all). A card right under the feet has no direction to go: it is
+// only pressed (wind stilled), hidden by the legs.
+fn interaction_push(world_root: vec3<f32>) -> vec3<f32> {
+    var push = vec2<f32>(0.0);
+    var press = 0.0;
+    let count = min(grass_interaction.count, INTERACTOR_CAPACITY);
+    for (var i = 0u; i < count; i += 1u) {
+        let interactor = grass_interaction.interactors[i];
+        let radius = interactor.w;
+        let to_card = world_root - interactor.xyz;
+        let across = length(to_card.xz);
+        let off_level = max(-to_card.y, 0.0) + max(to_card.y - radius, 0.0);
+        let t = clamp(1.0 - length(vec2<f32>(across, off_level)) / radius, 0.0, 1.0);
+        let weight = t * t * (3.0 - 2.0 * t);
+        if across > 1e-4 {
+            push += to_card.xz / across * weight;
+        }
+        press += weight;
+    }
+    return vec3<f32>(push * grass_interaction.strength, min(press, 1.0));
 }
 
 // The wind at a card's root (world x, z): displacement per block of height, along the wind.
@@ -307,8 +360,9 @@ fn vertex(
     out.world_normal = mesh_functions::mesh_normal_local_to_world(vertex.normal, vertex_in.instance_index);
 @if(VERTEX_COLORS)
     out.color = vertex.color;
-// The previous frame's transform, but this frame's wind: the motion vectors miss the sway
-// (nothing uses them yet; keep last frame's `GrassShape` if TAA or motion blur ever does).
+// The previous frame's transform, but this frame's wind and characters: the motion vectors
+// miss the sway and the push (nothing uses them yet; keep last frame's `GrassShape` and
+// `GrassInteraction` if TAA or motion blur ever does).
 @if(MOTION_VECTOR_PREPASS)
     out.previous_world_position = card_world_position(
         mesh_functions::get_previous_world_from_local(vertex_in.instance_index),
