@@ -5,7 +5,9 @@
 //! - `game/status` ([`status`]): what the F3 overlay shows, as JSON.
 //! - `game/screenshot` ([`screenshot`]): a PNG of the window, written off the main thread.
 //! - `game/camera` ([`camera`]): places the free camera.
-//! - `game/key` ([`key`]): presses physical keys for some frames (chords, movement).
+//! - `game/key` ([`key`]): presses physical keys for some frames or milliseconds (chords,
+//!   movement).
+//! - `game/look` ([`look`]): turns the player's orbit camera (the movement heading).
 //! - `game/telemetry` ([`telemetry`]): JSONL samples written by a background thread.
 //!
 //! Handlers run once per frame, after `Last` (bevy_remote's `RemoteLast` schedule), with
@@ -26,6 +28,7 @@
 pub mod camera;
 pub mod http;
 pub mod key;
+pub mod look;
 pub mod screenshot;
 pub mod status;
 pub mod telemetry;
@@ -78,8 +81,13 @@ pub struct RemoteSettings {
     pub telemetry_interval_ms: u32,
     /// Telemetry lines waiting for the writer thread; beyond, lines are dropped and counted.
     pub telemetry_queue: usize,
+    /// Individual frame times kept per telemetry line (`frame_times_ms`); the interval's
+    /// mean/min/max still cover every frame. Bounds a line at a long interval.
+    pub telemetry_max_frame_times: usize,
     /// Longest `game/key` hold, in frames.
     pub max_key_frames: u32,
+    /// Longest `game/key` hold given as `duration_ms`.
+    pub max_key_duration_ms: u32,
     /// Keys in one `game/key` request (a chord such as F3+G is two).
     pub max_keys_per_request: usize,
     /// `game/key` requests being played at once.
@@ -102,8 +110,13 @@ impl Default for RemoteSettings {
             capture_dir: PathBuf::from("target/debug-captures"),
             telemetry_interval_ms: 250,
             telemetry_queue: 64,
+            // Every frame of the default 250 ms interval up to 4000 FPS (or of a 4 s interval
+            // at 250 FPS); at most about 8 KiB a line.
+            telemetry_max_frame_times: 1_000,
             // 10 s at 60 FPS.
             max_key_frames: 600,
+            // One minute: the default `cargo xtask fly-bench` flight.
+            max_key_duration_ms: 60_000,
             max_keys_per_request: 4,
             max_key_batches: 8,
             token_file: PathBuf::from("target/debug-remote/token"),
@@ -131,6 +144,7 @@ pub fn methods_plugin(app: &mut App) {
         screenshot::plugin,
         camera::plugin,
         key::plugin,
+        look::plugin,
         telemetry::plugin,
     ));
 }
@@ -203,6 +217,7 @@ mod tests {
                 screenshot::METHOD,
                 camera::METHOD,
                 key::METHOD,
+                look::METHOD,
                 telemetry::METHOD,
             ])
             .map(str::to_owned)

@@ -13,7 +13,9 @@ pub mod remote;
 pub mod status;
 pub mod views;
 
-use bevy::{diagnostic::FrameTimeDiagnosticsPlugin, prelude::*};
+use bevy::{
+    diagnostic::FrameTimeDiagnosticsPlugin, prelude::*, render::diagnostic::RenderDiagnosticsPlugin,
+};
 
 /// A debug action, sent by [`chord`] when its key is pressed with F3 held (or, for
 /// [`DebugAction::Overlay`], when F3 is tapped alone). Each feature reads the ones it owns.
@@ -85,6 +87,13 @@ pub struct DebugSettings {
     /// The player's own chunk.
     pub current_chunk_color: Color,
     pub collision_box_color: Color,
+    /// GPU (and CPU) time per render pass, as `render/<pass>/elapsed_gpu` diagnostics in ms
+    /// (Bevy's `RenderDiagnosticsPlugin`, read when [`plugin`] is built). Costs a few
+    /// timestamp queries per pass and one small buffer read back per frame; values arrive a
+    /// few frames late. GPU times need timestamp queries (Vulkan, DX12); elsewhere only CPU
+    /// times are recorded. On by default with the `debug_remote` feature (telemetry,
+    /// `cargo xtask fly-bench`), off otherwise.
+    pub gpu_timings: bool,
 }
 
 impl Default for DebugSettings {
@@ -123,6 +132,7 @@ impl Default for DebugSettings {
             chunk_border_color: Color::srgb(0.2, 0.6, 1.0),
             current_chunk_color: Color::srgb(1.0, 0.85, 0.1),
             collision_box_color: Color::srgb(1.0, 0.25, 0.25),
+            gpu_timings: cfg!(feature = "debug_remote"),
         }
     }
 }
@@ -138,6 +148,11 @@ pub fn plugin(app: &mut App) {
             // not change with the graph length.
             ..default()
         });
+    }
+    if app.world().resource::<DebugSettings>().gpu_timings
+        && !app.is_plugin_added::<RenderDiagnosticsPlugin>()
+    {
+        app.add_plugins(RenderDiagnosticsPlugin);
     }
     app.add_plugins((
         chord::plugin,

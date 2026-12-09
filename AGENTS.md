@@ -31,6 +31,8 @@ Show the command you ran and its output before saying "it passes".
 | Default config files | `cargo xtask config-template` (check: `--check`) |
 | Licenses / CVEs | `cargo deny check` |
 | Full CI locally | `cargo xtask ci` (fmt, clippy, nextest, clippy + debug tests with the dev feature `debug_remote`, doctests, deny, deps-check, sync-skills, config-template); `protocol-check` needs a base branch, run it separately |
+| Fly benchmark (frame pacing, two builds) | `cargo build -p game --profile profiling --features debug_remote`, then `cargo xtask fly-bench target/profiling/game.exe --label a` (one per build, alternately), then `cargo xtask fly-bench --compare target/fly-bench/fly-a-*.jsonl target/fly-bench/fly-b-*.jsonl`; skill `debug-running-game` |
+| Mesher bench | `cargo bench -p game_voxel --bench mesher` |
 | Run | Single player (client + integrated server): `cargo run -p game`. Network: `cargo run -p game_server` then `cargo run -p game_client --features dev` (the client retries until the server answers) |
 
 Prefer `cargo xtask …` over shell scripts: it is the repository's entry point.
@@ -110,4 +112,4 @@ In `.agents/skills/<name>/SKILL.md`, with an identical copy in `.claude/skills/`
 - `performance-profiling`: budgets, tracy/puffin, benchmarks.
 - `testing-strategy`: which test to write, nextest, proptest, insta, headless, bots, netem.
 - `voxel-character-art`: low poly voxel characters and accessories (silhouette, key colors, parts and `hides`, anchors, animation, Blockbench export).
-- `debug-running-game`: drive the running client from a shell through the local debug channel (feature `debug_remote`): status, screenshots, free camera, keys, JSONL telemetry, trace recipes.
+- `debug-running-game`: drive the running client from a shell through the local debug channel (feature `debug_remote`): status, screenshots, free camera, keys, heading, JSONL telemetry, the `cargo xtask fly-bench` flight benchmark, trace recipes.

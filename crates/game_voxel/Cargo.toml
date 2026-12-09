@@ -21,6 +21,11 @@ proptest.workspace = true
 insta.workspace = true
 divan.workspace = true
 
+# `cargo bench -p game_voxel --bench mesher`: sampling and naive meshing of fixed chunks.
+[[bench]]
+name = "mesher"
+harness = false
+
 # `cargo bench -p game_voxel --bench greedy`: greedy against naive meshing, quads per fixture.
 [[bench]]
 name = "greedy"

@@ -16,12 +16,12 @@ use crate::streaming::{
     Interest, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS,
 };
 use crate::world::{
-    DEFAULT_GENERATION_MAX_TASKS, DEFAULT_GENERATION_RESULTS_PER_TICK,
+    AUTO_GENERATION_THREADS, DEFAULT_GENERATION_MAX_TASKS, DEFAULT_GENERATION_RESULTS_PER_TICK,
     DEFAULT_GENERATION_TASKS_PER_TICK, DEFAULT_MAX_MODIFIED_CHUNKS,
     DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT, DEFAULT_SPAWN_PREGEN_RADIUS,
     DEFAULT_UNLOAD_DELAY_TICKS, MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK,
-    MAX_GENERATION_TASKS_PER_TICK, MAX_MODIFIED_CHUNKS, MAX_SPAWN_PREGEN_RADIUS,
-    MAX_UNLOAD_DELAY_TICKS, WorldLimits,
+    MAX_GENERATION_TASKS_PER_TICK, MAX_GENERATION_THREADS, MAX_MODIFIED_CHUNKS,
+    MAX_SPAWN_PREGEN_RADIUS, MAX_UNLOAD_DELAY_TICKS, WorldLimits,
 };
 
 const PATH: &str = "server.ron";
@@ -347,6 +347,15 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
         let errors = load(Some(&at(field, 0)), &[]).unwrap_err();
         assert!(errors.to_string().contains("out of range"), "{errors}");
     }
+    // The generation pool: 0 is automatic (the default), any count up to the ceiling.
+    let ceiling = MAX_GENERATION_THREADS;
+    for threads in [0, 1, ceiling] {
+        let loaded = config(Some(&format!("(generation_threads: {threads})")), &[]);
+        assert_eq!(loaded.world_limits().generation_threads, threads);
+    }
+    let errors = load(Some(&format!("(generation_threads: {})", ceiling + 1)), &[]).unwrap_err();
+    assert!(errors.to_string().contains("never raise it"), "{errors}");
+    assert!(load(Some("(generation_threads: -1)"), &[]).is_err());
     // The cylinder of a lowered setting.
     let lowered = config(
         Some("(streaming_radius: 4, streaming_half_height: 2, streaming_window: 9)"),
@@ -447,8 +456,9 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
     let lowered = config(
         Some(
             "(generation_tasks_per_tick: 2, generation_max_tasks: 3, \
-             generation_results_per_tick: 4, chunk_unload_delay_ticks: 5, \
-             max_modified_chunks: 6, max_modified_chunks_per_client: 6)",
+             generation_results_per_tick: 4, generation_threads: 7, \
+             chunk_unload_delay_ticks: 5, max_modified_chunks: 6, \
+             max_modified_chunks_per_client: 6)",
         ),
         &[],
     );
@@ -458,6 +468,7 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
             generation_tasks_per_tick: 2,
             generation_max_tasks: 3,
             generation_results_per_tick: 4,
+            generation_threads: 7,
             unload_delay_ticks: 5,
             max_modified_chunks: 6,
             max_modified_chunks_per_client: 6,
@@ -568,6 +579,7 @@ fn template_parses_back_to_the_defaults() {
             generation_tasks_per_tick: Some(DEFAULT_GENERATION_TASKS_PER_TICK),
             generation_max_tasks: Some(DEFAULT_GENERATION_MAX_TASKS),
             generation_results_per_tick: Some(DEFAULT_GENERATION_RESULTS_PER_TICK),
+            generation_threads: Some(AUTO_GENERATION_THREADS),
             chunk_unload_delay_ticks: Some(DEFAULT_UNLOAD_DELAY_TICKS),
             max_modified_chunks: Some(DEFAULT_MAX_MODIFIED_CHUNKS),
             max_modified_chunks_per_client: Some(DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT),

@@ -3935,6 +3935,7 @@ dependencies = [
 name = "game_voxel"
 version = "0.0.0"
 dependencies = [
+ "divan",
  "insta",
  "proptest",
  "serde",

@@ -43,7 +43,7 @@ Each step is one focused change, measured with the fly benchmark (release) or a 
 
 | Step | Content | Decision needed |
 |---|---|---|
-| P0 | `game/key` duration in ms, `cargo xtask fly-bench`, new diagnostics (visible chunks, vertices, upload ms, GPU ms), divan bench of `mesh_naive` | — |
+| P0 | `game/key` duration in ms, `cargo xtask fly-bench`, new diagnostics (visible chunks, vertices, upload ms, GPU ms), divan bench of `mesh_naive` | — (done, see below) |
 | P1 | Main thread: edits through `Neighbourhood` in parallel, `Mesh` built in the task, uniform-chunk fast paths, dev `opt-level` for hot crates | — |
 | P2 | Thread pools: dedicated server generation pool (setting), client cap from pool size, stale generation cancelled | — |
 | P3 | `Arc<ChunkStorage>`, time-budgeted uploads, view-direction priority, `NoCpuCulling` | — |
@@ -53,8 +53,12 @@ Each step is one focused change, measured with the fly benchmark (release) or a 
 | P7 | Toon material with depth prepass (skill `toon-rendering`), shadow cascades, stage D shaders | style choices |
 | P8 | Cave culling; LOD ADR (server heightfield tiles) | ADR |
 
-**P4 status (2026-12-09):** implemented, not yet compiled or compared on screen. The decision is the ADR 0022 amendment of 2026-12-09 (accepted by the owner): the mesher emits unrotated UVs and `FaceFlags::RANDOM_ROTATION`, `terrain.wesl` turns each block cell from the world position with `textureSampleGrad`. Remaining: tests, and before/after screenshots from the same camera.
+**P0 status: done (merged 2026-12-09).** `game/key {duration_ms}` (1 to 60000 ms, exclusive with `frames`), `game/look {yaw, pitch?}` (the orbit camera, hence the movement heading), `frame_times_ms` in each telemetry line, `cargo xtask fly-bench` (`crates/xtask/src/fly_bench.rs`: start, wait for an empty mesh queue, fly a fixed heading for a fixed real time, percentiles; `--compare` for two builds), diagnostics `client/mesh/vertices`, `client/mesh/triangles`, `client/chunks/visible`, `client/mesh/upload_ms` and `render/<pass>/elapsed_gpu` (`RenderDiagnosticsPlugin`, `DebugSettings::gpu_timings`, on with `debug_remote`), and `cargo bench -p game_voxel --bench mesher`. Baselines after the chunk-sampling fix:
+- fly-bench, release, 40 s north at 21.7 blocks/s: frame mean 5.88 ms, p95 6.23, p99 6.53, worst 7.19, none over 33 ms; 1.31 M vertices / 0.65 M triangles uploaded, 94 chunks visible on average; GPU main opaque pass 0.22 ms.
+- mesher bench (median per chunk, `mesh_naive`): flat 1024 quads 0.39 ms, noisy 4760 quads 0.94 ms, all-stone 0 quads 0.55 ms (no uniform fast path yet), checkerboard 98304 quads 12.4 ms; sampling 34³ alone 0.14 to 0.22 ms.
+
+**P4 status: done (merged 2026-12-09, 7d18ca3).** The decision is the ADR 0022 amendment of 2026-12-09 (accepted by the owner): the mesher emits unrotated UVs and `FaceFlags::RANDOM_ROTATION`, `terrain.wesl` turns each block cell from the world position with `textureSampleGrad`. Before/after screenshots from three fixed cameras with the same content: visually identical; only isolated pixels lying exactly on block edges take the neighbouring cell's texel (0.08 % of pixels at a grazing angle), no seam.
+
+**P2 status: server side done (merged 2026-12-09).** The server generates chunks on its own `TaskPool` (`generation_threads` in `server.ron`, 0 = a quarter of the cores, at least 1), never on the shared `AsyncComputeTaskPool`, and cancels the task of a chunk no stream retains any more (ADR 0014 amendment of 2026-12-09). Remaining: the client in-flight mesh cap from the pool size (with P1).
 
 **P5 status (2026-12-09):** implemented, not yet compiled, tested or benched. `game_voxel::mesh_greedy` (`crates/game_voxel/src/mesher/greedy.rs`): bit-column face culling, greedy merge per slice on (layer, flags, tint, 4-corner AO); `src/mesher/unit_faces.rs` proves equality with `mesh_naive` unit face by unit face (fixed chunks and proptests); `benches/greedy.rs` prints quads and vertices of both meshers per fixture and times them. The client still calls `mesh_naive`: switch after measuring (no shader change needed, the P4 shader already reads the cell from `fract(uv)`), then compare screenshots (rotated grass field, cave wall against the sky for T-junction sparkles, chunk borders).
-
-Documentation to correct along the way: ADR 0014 still says the main thread copies the 34³ sample. (`Cargo.toml` and ADR 0005 no longer say `binary-greedy-meshing` needs 62³ chunks: corrected with P5.)

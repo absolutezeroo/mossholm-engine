@@ -1,7 +1,7 @@
 //! The real server plugin and a lightyear client in one process, over the in-memory crossbeam
 //! transport with manual time: one `step()` = one `TICK_DURATION` on every app, clients first
 //! (same harness as `crates/game_net/tests/client_server.rs`). The world is generated on
-//! demand on Bevy's async compute threads, in real time: waits are bounded by a wall-clock
+//! demand on the server's generation threads, in real time: waits are bounded by a wall-clock
 //! deadline, not a step count.
 
 #![expect(

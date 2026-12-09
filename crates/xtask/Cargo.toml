@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-description = "Workspace automation: `cargo xtask <command>` (ci, check, deps-check, sync-skills, protocol-check)."
+description = "Workspace automation: `cargo xtask <command>` (ci, check, deps-check, sync-skills, protocol-check, config-template, fly-bench)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

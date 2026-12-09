@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use bevy::{
     prelude::*,
@@ -36,6 +37,8 @@ pub struct MeshQueue {
     max_in_flight: usize,
     /// Meshes handed out by the last [`MeshQueue::take_uploads`], for the debug graphs.
     last_uploads: usize,
+    /// Main-thread time of the last frame's uploads (`ChunkMeshes::apply`), for diagnostics.
+    last_upload_time: Duration,
 }
 
 impl Default for MeshQueue {
@@ -54,6 +57,7 @@ impl MeshQueue {
             finished: HashMap::new(),
             max_in_flight,
             last_uploads: 0,
+            last_upload_time: Duration::ZERO,
         }
     }
 
@@ -140,6 +144,11 @@ impl MeshQueue {
         self.last_uploads
     }
 
+    /// Main-thread time `run_meshing` spent uploading in the last frame.
+    pub fn last_upload_time(&self) -> Duration {
+        self.last_upload_time
+    }
+
     /// Chunks (pending, being meshed, meshed and waiting for upload), for the debug overlay.
     pub fn counts(&self) -> (usize, usize, usize) {
         (
@@ -198,12 +207,14 @@ pub(crate) fn run_meshing(
     });
 
     chunks.queue.collect_finished();
+    let uploading = Instant::now();
     for (pos, mesh) in chunks.queue.take_uploads(UPLOAD_BUDGET, center) {
         // A chunk or neighbour unloaded while meshing: drop the result.
         if neighbours_ready(&world, pos) {
             chunks.apply(pos, mesh);
         }
     }
+    chunks.queue.last_upload_time = uploading.elapsed();
 
     // Shared by the tasks; rebuilt only when the registry changes (server snapshot).
     if blocks.is_changed() {

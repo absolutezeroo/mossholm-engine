@@ -13,12 +13,18 @@
 //!   requires the changelog entry only.
 //! - `cargo xtask config-template [--check]`: writes (or checks) `config/server.ron.example`,
 //!   the default server configuration printed by `game_server --print-config-template`.
+//! - `cargo xtask fly-bench <game executable> [options]`: a fixed flight through streamed
+//!   terrain over the game's debug channel, then frame time percentiles, distance, chunks and
+//!   rendering diagnostics; `--compare a.jsonl b.jsonl` puts runs side by side
+//!   ([`fly_bench`]).
 //!
 //! Deliberately dependency-free.
 #![expect(
     clippy::print_stdout,
     reason = "a command-line tool: stdout is its output, there is no `tracing` subscriber"
 )]
+
+mod fly_bench;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -101,6 +107,7 @@ fn main() -> ExitCode {
         Some("sync-skills") => sync_skills(args.iter().any(|a| a == "--check")),
         Some("protocol-check") => protocol_check(args.get(1).map_or("origin/main", String::as_str)),
         Some("config-template") => config_template(args.iter().any(|a| a == "--check")),
+        Some("fly-bench") => fly_bench::run(args.get(1..).unwrap_or_default()),
         Some("help" | "--help" | "-h") | None => {
             print_help();
             Ok(())
@@ -120,7 +127,8 @@ fn main() -> ExitCode {
 
 fn print_help() {
     println!(
-        "cargo xtask <command>\n\n  ci                     all CI checks\n  check                  cargo check --workspace --all-targets\n  deps-check             layering rules between crates\n  sync-skills [--check]  .agents/skills -> .claude/skills\n  protocol-check [base]  require a PROTOCOL_VERSION bump if the protocol changed\n  config-template [--check]  write (or check) config/server.ron.example"
+        "cargo xtask <command>\n\n  ci                     all CI checks\n  check                  cargo check --workspace --all-targets\n  deps-check             layering rules between crates\n  sync-skills [--check]  .agents/skills -> .claude/skills\n  protocol-check [base]  require a PROTOCOL_VERSION bump if the protocol changed\n  config-template [--check]  write (or check) config/server.ron.example\n  fly-bench <game exe> [options]  fixed flight, frame time percentiles (see below)\n\n{}",
+        fly_bench::USAGE
     );
 }
 

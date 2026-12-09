@@ -1,13 +1,22 @@
 //! `game/key`: presses physical keys as if typed, for repro steps and chords. Parameters:
 //! `key: "KeyW"` or `keys: ["F3", "KeyG"]` (Bevy `KeyCode` names: `KeyA`..`KeyZ`, `Digit0`..,
-//! `F1`.., `Space`, `ShiftLeft`, `Escape`...), and `frames` (default 1). The keys go down in
-//! the listed order, one per frame, stay down `frames` frames after the last one, then are
-//! released together (in reverse order). So `keys: ["F3", "KeyG"]` is the F3+G chord, and
+//! `F1`.., `Space`, `ShiftLeft`, `Escape`...), and how long they stay down: either `frames`
+//! (default 1) or `duration_ms`. The keys go down in the listed order, one per frame, stay
+//! down `frames` frames (or `duration_ms` of real time) after the last one, then are released
+//! together (in reverse order). So `keys: ["F3", "KeyG"]` is the F3+G chord, and
 //! `key: "KeyW", frames: 60` walks forward for about a second.
+//!
+//! Movement advances per 30 Hz simulation tick, not per frame: a hold of N frames covers
+//! fewer ticks on a faster build, so two builds would not move the same distance.
+//! `duration_ms` holds for the same real time, hence about the same ticks, whatever the frame
+//! rate (to a frame: the release comes at the first frame past the duration). Benchmarks
+//! (`cargo xtask fly-bench`) use it.
 //!
 //! Injected as `KeyboardInput` messages before Bevy's input systems, so they go through the
 //! same path as the keyboard: the F3 chord reader, `ButtonInput<KeyCode>`, the player input.
 //! Physical keys: on AZERTY, `KeyW` is the key labelled Z.
+
+use std::time::Duration;
 
 use bevy::{
     input::{
@@ -41,6 +50,7 @@ pub struct Params {
     pub key: Option<String>,
     pub keys: Option<Vec<String>>,
     pub frames: Option<u32>,
+    pub duration_ms: Option<u32>,
 }
 
 #[derive(thiserror::Error, Debug, Clone, PartialEq, Eq)]
@@ -55,6 +65,10 @@ pub enum KeyError {
     Duplicate(String),
     #[error("`frames` must be within 1..={0}")]
     Frames(u32),
+    #[error("`duration_ms` must be within 1..={0}")]
+    Duration(u32),
+    #[error("give either `frames` or `duration_ms`, not both")]
+    FramesAndDuration,
     #[error("{0} key requests are already playing; retry later")]
     Busy(usize),
 }
@@ -65,14 +79,36 @@ impl From<KeyError> for BrpError {
     }
 }
 
+/// How long the keys of a batch stay down after the last one is pressed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hold {
+    Frames(u32),
+    /// Real time (`Time<Real>`): released at the first frame at least this long after the
+    /// last press.
+    Duration(Duration),
+}
+
 /// Keys of one request being played.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyBatch {
     pub keys: Vec<KeyCode>,
-    /// Frames the keys stay down after the last press.
-    pub hold: u32,
+    pub hold: Hold,
     /// Frames played so far.
     pub age: u32,
+    /// `Time<Real>::elapsed` when the last key went down.
+    pub last_press: Option<Duration>,
+}
+
+impl KeyBatch {
+    /// Whether this frame (at real time `now`) releases the keys.
+    fn releases(&self, now: Duration) -> bool {
+        match self.hold {
+            Hold::Frames(frames) => self.age == release_age(self.keys.len(), frames),
+            Hold::Duration(duration) => self
+                .last_press
+                .is_some_and(|pressed| now.saturating_sub(pressed) >= duration),
+        }
+    }
 }
 
 /// Requests being played, oldest first.
@@ -103,17 +139,40 @@ pub fn batch(params: &Params, settings: &RemoteSettings) -> Result<KeyBatch, Key
         }
         keys.push(key);
     }
-    let hold = params.frames.unwrap_or(1);
-    if hold == 0 || hold > settings.max_key_frames {
-        return Err(KeyError::Frames(settings.max_key_frames));
-    }
-    Ok(KeyBatch { keys, hold, age: 0 })
+    let hold = match (params.frames, params.duration_ms) {
+        (Some(_), Some(_)) => return Err(KeyError::FramesAndDuration),
+        (frames, None) => {
+            let frames = frames.unwrap_or(1);
+            if frames == 0 || frames > settings.max_key_frames {
+                return Err(KeyError::Frames(settings.max_key_frames));
+            }
+            Hold::Frames(frames)
+        }
+        (None, Some(ms)) => {
+            if ms == 0 || ms > settings.max_key_duration_ms {
+                return Err(KeyError::Duration(settings.max_key_duration_ms));
+            }
+            Hold::Duration(Duration::from_millis(u64::from(ms)))
+        }
+    };
+    Ok(KeyBatch {
+        keys,
+        hold,
+        age: 0,
+        last_press: None,
+    })
 }
 
+/// One of the two fields, like the request.
 #[derive(Serialize, Debug)]
 struct Answer {
     /// Frames until the keys are released.
-    frames: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    frames: Option<u32>,
+    /// Real time the keys stay down after the last press (released at the first frame past
+    /// it).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    duration_ms: Option<u32>,
 }
 
 fn key(
@@ -126,15 +185,24 @@ fn key(
     if injections.0.len() >= settings.max_key_batches {
         return Err(KeyError::Busy(injections.0.len()).into());
     }
-    let frames = release_age(&batch) + 1;
+    let answer = match batch.hold {
+        Hold::Frames(frames) => Answer {
+            frames: Some(release_age(batch.keys.len(), frames).saturating_add(1)),
+            duration_ms: None,
+        },
+        Hold::Duration(_) => Answer {
+            frames: None,
+            duration_ms: params.duration_ms,
+        },
+    };
     injections.0.push(batch);
-    to_result(&Answer { frames })
+    to_result(&answer)
 }
 
-/// The age at which a batch releases its keys.
-fn release_age(batch: &KeyBatch) -> u32 {
-    let presses = u32::try_from(batch.keys.len()).unwrap_or(u32::MAX);
-    presses.saturating_sub(1).saturating_add(batch.hold)
+/// The age at which a batch of `keys` keys held `frames` frames releases them.
+fn release_age(keys: usize, frames: u32) -> u32 {
+    let presses = u32::try_from(keys).unwrap_or(u32::MAX);
+    presses.saturating_sub(1).saturating_add(frames)
 }
 
 fn keyboard_input(key_code: KeyCode, state: ButtonState, window: Entity) -> KeyboardInput {
@@ -151,27 +219,30 @@ fn keyboard_input(key_code: KeyCode, state: ButtonState, window: Entity) -> Keyb
 /// Plays one frame of every batch: the next press, or the release.
 fn inject_keys(
     mut injections: ResMut<'_, KeyInjections>,
+    time: Res<'_, Time<Real>>,
     windows: Query<'_, '_, Entity, With<PrimaryWindow>>,
     mut input: MessageWriter<'_, KeyboardInput>,
 ) {
     if injections.0.is_empty() {
         return;
     }
+    let now = time.elapsed();
     let window = windows.single().unwrap_or(Entity::PLACEHOLDER);
     injections.0.retain_mut(|batch| {
-        if let Some(&key) = usize::try_from(batch.age)
-            .ok()
-            .and_then(|age| batch.keys.get(age))
-        {
+        let age = usize::try_from(batch.age).unwrap_or(usize::MAX);
+        if let Some(&key) = batch.keys.get(age) {
             input.write(keyboard_input(key, ButtonState::Pressed, window));
+            if age + 1 == batch.keys.len() {
+                batch.last_press = Some(now);
+            }
         }
-        if batch.age == release_age(batch) {
+        if batch.releases(now) {
             for &key in batch.keys.iter().rev() {
                 input.write(keyboard_input(key, ButtonState::Released, window));
             }
             return false;
         }
-        batch.age += 1;
+        batch.age = batch.age.saturating_add(1);
         true
     });
 }
@@ -179,6 +250,7 @@ fn inject_keys(
 #[cfg(test)]
 mod tests {
     use bevy::input::keyboard::{KeyboardFocusLost, keyboard_input_system};
+    use bevy::time::TimeUpdateStrategy;
     use serde_json::json;
 
     use super::*;
@@ -220,6 +292,18 @@ mod tests {
             ),
             (json!({"key": "KeyW", "frames": 0}), KeyError::Frames(600)),
             (json!({"key": "KeyW", "frames": 601}), KeyError::Frames(600)),
+            (
+                json!({"key": "KeyW", "duration_ms": 0}),
+                KeyError::Duration(60_000),
+            ),
+            (
+                json!({"key": "KeyW", "duration_ms": 60_001}),
+                KeyError::Duration(60_000),
+            ),
+            (
+                json!({"key": "KeyW", "frames": 2, "duration_ms": 100}),
+                KeyError::FramesAndDuration,
+            ),
         ] {
             assert_eq!(
                 batch(&params(value.clone()), &settings),
@@ -234,10 +318,30 @@ mod tests {
             ),
             Ok(KeyBatch {
                 keys: vec![KeyCode::F3, KeyCode::KeyG],
-                hold: 3,
-                age: 0
+                hold: Hold::Frames(3),
+                age: 0,
+                last_press: None,
             })
         );
+        assert_eq!(
+            batch(&params(json!({"key": "KeyW"})), &settings).map(|b| b.hold),
+            Ok(Hold::Frames(1))
+        );
+        assert_eq!(
+            batch(
+                &params(json!({"keys": ["ShiftLeft", "KeyW"], "duration_ms": 60_000})),
+                &settings
+            )
+            .map(|b| b.hold),
+            Ok(Hold::Duration(Duration::from_secs(60)))
+        );
+        // A negative or fractional duration is not a `u32`.
+        for bad in [json!(-1), json!(1.5)] {
+            assert!(
+                serde_json::from_value::<Params>(json!({"key": "KeyW", "duration_ms": bad}))
+                    .is_err()
+            );
+        }
     }
 
     #[derive(Resource, Default)]
@@ -297,6 +401,64 @@ mod tests {
         }
         assert_eq!(pressed, [true, true, true, false, false]);
         assert!(app.world().resource::<KeyInjections>().0.is_empty());
+    }
+
+    /// Frames during which `key` reads as pressed, playing `params` at a fixed frame time.
+    fn pressed_frames(params: Value, frame: Duration, key: KeyCode) -> Vec<bool> {
+        let mut app = app();
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(frame));
+        let answer = request(&mut app, params).unwrap();
+        assert!(answer.get("frames").is_none(), "{answer}");
+        let mut pressed = Vec::new();
+        for _ in 0..12 {
+            app.update();
+            pressed.push(app.world().resource::<ButtonInput<KeyCode>>().pressed(key));
+        }
+        assert!(app.world().resource::<KeyInjections>().0.is_empty());
+        pressed
+    }
+
+    #[test]
+    fn a_duration_holds_the_same_real_time_whatever_the_frame_rate() {
+        let params = json!({"key": "KeyW", "duration_ms": 30});
+        // Pressed at 0 ms (the first frame), released at the first frame at 30 ms or later.
+        let at_100_fps = pressed_frames(params.clone(), Duration::from_millis(10), KeyCode::KeyW);
+        assert_eq!(
+            at_100_fps.iter().filter(|&&p| p).count(),
+            3,
+            "{at_100_fps:?}"
+        );
+        let at_200_fps = pressed_frames(params, Duration::from_millis(5), KeyCode::KeyW);
+        assert_eq!(
+            at_200_fps.iter().filter(|&&p| p).count(),
+            6,
+            "{at_200_fps:?}"
+        );
+        // Held from the first frame, then released for good.
+        assert!(at_200_fps[..6].iter().all(|&p| p) && !at_200_fps[6..].iter().any(|&p| p));
+    }
+
+    #[test]
+    fn a_duration_starts_after_the_last_key_of_a_chord() {
+        let params = json!({"keys": ["ShiftLeft", "KeyW"], "duration_ms": 20});
+        // Shift goes down at frame 0, W at frame 1 (10 ms); both are released at 30 ms.
+        let shift = pressed_frames(
+            params.clone(),
+            Duration::from_millis(10),
+            KeyCode::ShiftLeft,
+        );
+        let w = pressed_frames(params, Duration::from_millis(10), KeyCode::KeyW);
+        assert_eq!(&shift[..4], [true, true, true, false]);
+        assert_eq!(&w[..4], [false, true, true, false]);
+    }
+
+    #[test]
+    fn a_duration_answer_echoes_it() {
+        let mut app = app();
+        assert_eq!(
+            request(&mut app, json!({"key": "Space", "duration_ms": 1500})).unwrap(),
+            json!({"duration_ms": 1500})
+        );
     }
 
     #[test]
