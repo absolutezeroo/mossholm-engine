@@ -43,7 +43,7 @@ Each step is one focused change, measured with the fly benchmark (release) or a 
 
 | Step | Content | Decision needed |
 |---|---|---|
-| P0 | `game/key` duration in ms, `cargo xtask fly-bench`, new diagnostics (visible chunks, vertices, upload ms, GPU ms), divan bench of `mesh_naive` | — |
+| P0 | `game/key` duration in ms, `cargo xtask fly-bench`, new diagnostics (visible chunks, vertices, upload ms, GPU ms), divan bench of `mesh_naive` | — (done, see below) |
 | P1 | Main thread: edits through `Neighbourhood` in parallel, `Mesh` built in the task, uniform-chunk fast paths, dev `opt-level` for hot crates | — |
 | P2 | Thread pools: dedicated server generation pool (setting), client cap from pool size, stale generation cancelled | — |
 | P3 | `Arc<ChunkStorage>`, time-budgeted uploads, view-direction priority, `NoCpuCulling` | — |
@@ -52,5 +52,7 @@ Each step is one focused change, measured with the fly benchmark (release) or a 
 | P6 | Vertex compression (24 B), then a packed 8 B format if measured worth it | — |
 | P7 | Toon material with depth prepass (skill `toon-rendering`), shadow cascades, stage D shaders | style choices |
 | P8 | Cave culling; LOD ADR (server heightfield tiles) | ADR |
+
+**P0 status: implemented, no measurement recorded yet.** `game/key {duration_ms}` (1 to 60000 ms, exclusive with `frames`), `game/look {yaw, pitch?}` (the orbit camera, hence the movement heading), `frame_times_ms` in each telemetry line, `cargo xtask fly-bench` (`crates/xtask/src/fly_bench.rs`: start, wait for an empty mesh queue, fly a fixed heading for a fixed real time, percentiles; `--compare` for two builds), diagnostics `client/mesh/vertices`, `client/mesh/triangles`, `client/chunks/visible`, `client/mesh/upload_ms` and `render/<pass>/elapsed_gpu` (`RenderDiagnosticsPlugin`, `DebugSettings::gpu_timings`, on with `debug_remote`), and `cargo bench -p game_voxel --bench mesher` (sample and `mesh_naive` on flat, noisy, all-stone and checkerboard chunks, with their quad counts). The first fly-bench baseline (release or `profiling`) goes here before P1 starts.
 
 Documentation to correct along the way: ADR 0014 still says the main thread copies the 34³ sample; `Cargo.toml` and ADR 0005 still say `binary-greedy-meshing` needs 62³ chunks.

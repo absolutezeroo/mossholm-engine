@@ -1,6 +1,6 @@
 ---
 name: debug-running-game
-description: Covers debugging the running voxel MMO client from a shell without seeing the screen, through the local debug channel (cargo feature debug_remote, Bevy Remote Protocol, JSON-RPC 2.0 over HTTP on 127.0.0.1:15742 with a per-session bearer token). Includes starting the game in the background, waiting for the listening log line, exact curl calls for game/status, game/screenshot (then waiting for the PNG and viewing it), game/camera, game/key (movement, F3 chords) and game/telemetry (JSONL time series), the read-only built-ins, errors, and trace recipes (trace_chrome; Tracy only with only-localhost). Use when asked to look at the running game, reproduce a visual or gameplay bug, check what the player sees, measure frame time or chunk streaming over time, or take a screenshot of the game.
+description: Covers debugging the running voxel MMO client from a shell without seeing the screen, through the local debug channel (cargo feature debug_remote, Bevy Remote Protocol, JSON-RPC 2.0 over HTTP on 127.0.0.1:15742 with a per-session bearer token). Includes starting the game in the background, waiting for the listening log line, exact curl calls for game/status, game/screenshot (then waiting for the PNG and viewing it), game/camera, game/key (movement for frames or milliseconds, F3 chords), game/look (movement heading) and game/telemetry (JSONL time series with every frame time), the read-only built-ins, errors, the cargo xtask fly-bench flight benchmark (two builds compared like with like), and trace recipes (trace_chrome; Tracy only with only-localhost). Use when asked to look at the running game, reproduce a visual or gameplay bug, check what the player sees, measure frame time or chunk streaming over time, compare the frame pacing of two builds, or take a screenshot of the game.
 ---
 
 # Debugging the running game (agent channel)
@@ -71,9 +71,21 @@ rpc game/key '{"keys":["F3","KeyG"]}'             # chord F3+G (chunk borders)
 rpc game/key '{"key":"KeyW","frames":60}'         # walk forward ~1 s at 60 FPS
 rpc game/key '{"key":"Space"}'                    # jump
 rpc game/key '{"keys":["F3","Digit1"]}'           # frame-time graph
+rpc game/key '{"keys":["ShiftLeft","KeyW"],"duration_ms":5000}'   # sprint forward 5 s of real time
 ```
 
-Bevy `KeyCode` names, physical keys (`KeyW` is the key labelled Z on AZERTY). Keys go down in order, one per frame, stay down `frames` (1 to 600) frames after the last, then are released. The result says how many frames it takes. Up to 4 keys per request, 8 requests playing at once. The chords are listed by F3+H (`crates/game_client/AGENTS.md`, Debug); F4 toggles the free camera.
+Bevy `KeyCode` names, physical keys (`KeyW` is the key labelled Z on AZERTY). Keys go down in order, one per frame, stay down `frames` (1 to 600, default 1) frames after the last, or `duration_ms` (1 to 60000) of real time, then are released. Give one or the other. The result says how many frames it takes (`{"frames":4}`) or echoes the duration (`{"duration_ms":5000}`).
+
+Movement advances per 30 Hz simulation tick, not per frame: 60 frames is 1 s at 60 FPS but 0.5 s at 120 FPS, so the player moves half as far. Use `duration_ms` whenever a distance matters (repro steps, benchmarks): the release comes at the first frame past the duration, so the hold is exact to a frame. Up to 4 keys per request, 8 requests playing at once. The chords are listed by F3+H (`crates/game_client/AGENTS.md`, Debug); F4 toggles the free camera.
+
+### `game/look`: set the movement heading
+
+```sh
+rpc game/look '{"yaw":90}'                 # face west; W now moves the player west
+rpc game/look '{"yaw":0,"pitch":-20}'      # north, looking slightly down
+```
+
+Turns the player's orbit camera, as the mouse does; its yaw is the direction the movement keys move the player. `yaw` in degrees (required, same convention as `game/camera`: 0 = north, -Z, 90 = west), `pitch` in degrees within -80 to 60 (optional, > 0 looks up). Returns `yaw_deg`, `pitch_deg` and `yaw_units` (`game/status`'s `facing.yaw_units`). Grabbing the cursor (a click in the window) gives the mouse back the camera.
 
 ### `game/telemetry`: time series
 
@@ -87,29 +99,51 @@ rpc game/telemetry '{"action":"status"}'
 One JSON object per line, each flushed at once (readable while running):
 
 ```json
-{"t_ms":250,"frame":1234,"frames":15,"frame_time_ms":{"mean":16.6,"min":15.9,"max":18.2},"dropped":0,
+{"t_ms":250,"frame":1234,"frames":15,"frame_time_ms":{"mean":16.6,"min":15.9,"max":18.2},"frame_times_ms":[16.4,16.9,...],"dropped":0,
  "diagnostics":{"client/chunks/loaded":1200.0,"client/mesh/queue":0.0,"client/net/rtt":0.4,"fps":60.1,"frame_time":16.6,...},
  "status":{ ...same as game/status... }}
 ```
 
-`diagnostics` holds every Bevy diagnostic's latest value, keys sorted. Read it with Python, for example the worst frame per interval:
+`frame_times_ms` lists each frame time of the interval (to the µs), so percentiles are exact. `diagnostics` holds every Bevy diagnostic's latest value at the sample, keys sorted: `fps`, `frame_time`, `client/mesh/queue`, `client/mesh/uploads`, `client/mesh/upload_ms` (main-thread ms of this frame's mesh uploads), `client/mesh/vertices` and `client/mesh/triangles` (all chunk meshes), `client/chunks/loaded`, `client/chunks/meshed`, `client/chunks/visible` (chunk entities that passed frustum culling for any view, the sun's shadow cascades included), `client/net/rtt`, `client/net/jitter`, lightyear's, and with `debug_remote` the GPU and CPU time of each render pass, `render/<pass>/elapsed_gpu` and `elapsed_cpu` in ms (Bevy's `RenderDiagnosticsPlugin`, `DebugSettings::gpu_timings`; a few frames late; GPU times need Vulkan or DX12). Read it with Python, for example the worst frame per interval:
 
 ```sh
 python -c "import json,sys; [print(d['t_ms'], d['frame_time_ms']['max']) for d in map(json.loads, open(sys.argv[1]))]" target/debug-captures/telemetry-*.jsonl
 ```
 
-p99 and other statistics are computed offline from the file. `interval_ms`: 10 to 60000 (default 250).
+p99 and other statistics are computed offline from the file (`cargo xtask fly-bench --compare <file.jsonl>` prints them for any telemetry file). `interval_ms`: 10 to 60000 (default 250).
 
 ### Read-only built-ins
 
 `rpc.discover` (the method list), `world.query`, `world.get_components`, `world.list_components`, `world.get_resources`, `world.list_resources`, `registry.schema`, `schedule.list`, `schedule.graph`. Game types do not derive `Reflect`, so `world.query` mostly shows Bevy and lightyear components; prefer `game/status`. Mutating built-ins are removed.
 
-## 4. Traces (no code, dev builds only)
+## 4. Fly benchmark: two builds, same flight (`cargo xtask fly-bench`)
+
+A scripted flight through freshly streamed terrain, to compare frame pacing before and after a change (`reports/Rendering performance.md`). Std only, it talks to the channel itself (the token is read from the file, never printed).
+
+```sh
+cargo build -p game --profile profiling --features debug_remote   # release + symbols, never --features dev
+cargo xtask fly-bench target/profiling/game.exe --label before
+# ...apply the change, rebuild...
+cargo xtask fly-bench target/profiling/game.exe --label after
+cargo xtask fly-bench --compare target/fly-bench/fly-before-*.jsonl target/fly-bench/fly-after-*.jsonl
+```
+
+What it does: refuses to start if something already listens on the port; starts the executable from the workspace root (log in `target/fly-bench/game-<label>-<ms>.log`); waits for `debug remote listening`, then for a connected player allowed to fly with an empty mesh queue; starts telemetry (100 ms); `game/look` to the heading; double taps Space until `player.flying`; holds Space `--rise-ms` (default 4000, about 30 blocks); holds Shift+W for `--seconds` (1 to 60, default 60) with `duration_ms`; stops telemetry and kills the game. It keeps the flight's telemetry lines in `target/fly-bench/fly-<label>-<ms>.jsonl` and prints, for the flight only: mean, p50, p95, p99 and worst frame time, frames over 33 ms, horizontal distance and speed, climb, chunks loaded and meshed (first -> last), and the mean or last and max of `client/mesh/upload_ms`, `client/mesh/queue`, `client/chunks/visible`, vertices, triangles and every `render/*/elapsed_gpu`.
+
+Options: `--yaw` (default 0, north), `--pitch` (default -20), `--interval-ms`, `--seed` (sets `VOXEL_SEED`; the world is regenerated at every start, so the default seed already gives the same terrain), `--port` (default 15742), `--ready-timeout-s` (default 300). `cargo xtask help` lists them.
+
+Reading the results:
+- Run the builds alternately (A B A B A B) on an idle machine and keep a change only if its gain exceeds the spread between runs of the same build (skill `performance-profiling`).
+- Keep the game window focused and leave the mouse alone: an unfocused Bevy window updates at 60 Hz at most (`WinitSettings::game`), and VSync caps the frame rate at the display's, so the mean says little; the percentiles, the worst frame and the frames over 33 ms are the signal.
+- Compare the distance: the same `duration_ms` gives the same ticks, so the same distance, unless the player hit terrain or an unloaded chunk (flight stops there, collisions stay on). A shorter distance means the two runs did not cross the same terrain.
+- Dev builds (`opt-level = 0` for our crates) multiply main-thread costs: use them to find hot spots, not to judge pacing.
+
+## 5. Traces (no code, dev builds only)
 
 - **Chrome trace**: `TRACE_CHROME=target/trace.json cargo run -p game --features bevy/trace_chrome`. Close the window cleanly: the closing `]` is written only on exit (a killed process leaves an unterminated array: strip the trailing comma and append `]`). Per-system durations come from the `B`/`E` pairs per `tid`. Files grow fast: keep runs short.
 - **Tracy**: not wired yet. Its client listens on port 8086 on **all interfaces** by default (INV-20): only with a dev dependency `tracing-tracy = { version = "0.12", default-features = false, features = ["only-localhost"] }` next to `bevy/trace_tracy`, then `tracy-capture -a 127.0.0.1 -o run.tracy -s 15` and `tracy-csvexport run.tracy > zones.csv` (capture tool version must match `cargo tree -i tracy-client-sys`). Details: `research_notes/Debug tooling/agent_debug_channel.md` §3.
 
-## 5. From a bug to a test
+## 6. From a bug to a test
 
 The channel finds bugs; it does not prove fixes. Turn a reproduction into a headless test (skill `testing-strategy`) that fails before the fix, as the definition of done requires.
 
@@ -117,4 +151,5 @@ The channel finds bugs; it does not prove fixes. Turn a reproduction into a head
 
 - Never give the channel another address than loopback or ship the feature (INV-20). Never weaken the transport checks (`Origin`, `Host`, token, `Content-Type`, body size, `src/debug/remote/http.rs`): they are what keeps web pages in the developer's browser out (CSRF, DNS rebinding).
 - A new method goes through `debug::remote::add_method`; never re-add a mutating built-in.
+- `game/key {frames}` makes distances depend on the frame rate: compare builds with `duration_ms` (or `cargo xtask fly-bench`).
 - Tunables (port, folder, intervals, limits) are in `RemoteSettings` (client `settings.ron` at step C5), never a new constant or `std::env::var`.
