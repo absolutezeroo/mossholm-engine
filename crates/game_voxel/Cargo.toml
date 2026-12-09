@@ -19,4 +19,9 @@ serde.workspace = true
 [dev-dependencies]
 proptest.workspace = true
 insta.workspace = true
-# divan.workspace = true
+divan.workspace = true
+
+# `cargo bench -p game_voxel --bench mesher`: sampling and naive meshing of fixed chunks.
+[[bench]]
+name = "mesher"
+harness = false
