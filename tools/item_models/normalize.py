@@ -8,6 +8,8 @@ Convention (ADR 0023, skill `voxel-character-art`): Generic ("free") format, 1 B
 unit = 1 voxel (1/32 block), the item upright with its head toward +Y, its striking edge
 toward -Z, and the origin at the centre of the grip.
 
+For .glb sources (the PrimitiveTools pack), see split_glb.py instead.
+
 Sources (for instance PixMesh exports) are modelled upright and centred on X/Z but each
 faces its own way. Each output keeps the source elements untouched except for one
 translation (grip centre to the origin), and wraps them in one root group `item`, pivot at
@@ -34,29 +36,16 @@ OUT = os.path.join(REPO, "content", "core", "models", "items")
 # source file stem -> (output stem, root rotation in degrees (x, y, z), grip).
 # The grip is the name of the element whose centre is the grip, or explicit (x, y, z).
 # Rotation y = 90 turns +X toward -Z (right-handed, as in Blockbench); 180 turns +Z toward
-# -Z. Shovels are modelled blade down: z = 180 puts the blade up.
-ITEMS = {
-    "low-poly-wooden-axe": ("wooden_axe", (0, 90, 0), "grip"),
-    "low-poly-wooden-hammer": ("wooden_hammer", (0, 90, 0), "grip"),
-    "low-poly-wooden-hoe": ("wooden_hoe", (0, 180, 0), "handle_grip"),
-    "low-poly-wooden-knife": ("wooden_knife", (0, 180, 0), "handle"),
-    "low-poly-wooden-pickaxe": ("wooden_pickaxe", (0, 90, 0), "grip"),
-    "low-poly-wooden-shovel": ("wooden_shovel", (0, 0, 180), "handle_grip"),
-    "low-poly-wooden-sword": ("wooden_sword", (0, 90, 0), "grip"),
-    "low-poly-primitive-flint-axe": ("flint_axe", (0, 180, 0), "grip_wrap"),
-    "low-poly-primitive-flint-hammer": ("flint_hammer", (0, 90, 0), "grip_wrap"),
-    # No grip element: the middle of the lower handle, as on the other tools.
-    "low-poly-primitive-flint-hoe": ("flint_hoe", (0, 180, 0), (0.0, 6.5, -0.25)),
-    "low-poly-primitive-flint-knife": ("flint_knife", (0, 90, 0), "handle"),
-    "low-poly-primitive-flint-pickaxe": ("flint_pickaxe", (0, 90, 0), "grip_wrap"),
-    "low-poly-primitive-flint-shovel": ("flint_shovel", (0, 0, 180), "grip_wrap"),
-}
+# -Z; z = 180 puts a blade modelled downward up. For instance:
+#   "low-poly-wooden-axe": ("wooden_axe", (0, 90, 0), "grip"),
+#   "some-hoe": ("stone_hoe", (0, 180, 0), (0.0, 6.5, -0.25)),
+# Empty: the PixMesh tools it was written for were replaced by the PrimitiveTools pack
+# (glb sources, handled by split_glb.py). Kept for future .bbmodel sources.
+ITEMS = {}
 
 # Items whose striking end is shorter than their back end, so the geometric check cannot
 # tell the edge: checked by eye on the preview instead.
-EDGE_CHECK_SKIP = {
-    "flint_hammer",  # the flat flint face strikes, the longer pointed peen is behind
-}
+EDGE_CHECK_SKIP = set()
 
 ROOT_UUID_NS = uuid.UUID("6f1d3c2a-9a51-4c0e-8f3e-2b7f61a0c9d4")
 
@@ -255,6 +244,8 @@ def render(model, yaw, pitch, scale=8, size=300):
 
 def preview(out):
     files = sorted(f for f in os.listdir(OUT) if f.endswith(".bbmodel"))
+    if not files:
+        raise SystemExit(f"no .bbmodel in {OUT}")
     # Front (camera on -Z looking +Z: the edge faces the viewer), side (camera on -X: -Z is
     # on the left), 3/4.
     views = [(180, 0), (90, 0), (145, 20)]

@@ -3,3 +3,6 @@
 *.png binary
 *.vox binary
 *.ktx2 binary
+*.glb binary
+*.blend binary
+*.pdf binary
