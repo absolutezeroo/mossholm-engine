@@ -29,7 +29,7 @@ use crate::terrain::chunks::BlockLooks;
 /// The root of the card a vertex belongs to (the middle of its bottom edge), in the same space
 /// as `POSITION` (relative to the chunk): the shader shrinks, leans and bends each card around
 /// it, and samples the wind there once per card, so a card moves as one piece. Bound at
-/// `material::CARD_ROOT_LOCATION` in both the main pass and the prepass. A high arbitrary id,
+/// `material::GRASS_DATA_LOCATION` in both the main pass and the prepass. A high arbitrary id,
 /// as Bevy's custom attributes use (attribute order and collisions).
 pub const ATTRIBUTE_CARD_ROOT: MeshVertexAttribute =
     MeshVertexAttribute::new("GrassCardRoot", 2_614_970_013, VertexFormat::Float32x3);
@@ -283,8 +283,25 @@ pub fn build_cards(
     params: &CardParams,
 ) -> Cards {
     let mut cards = Cards::default();
+    for_each_site(pos, chunk, above, looks, |block, local, tint| {
+        push_site(&mut cards, block, local, tint, looks.sprite, params);
+    });
+    cards
+}
+
+/// Calls `site` with the world position, the position in the chunk and the tint of every
+/// site of chunk `pos` (`chunk`, `above` being what lies over its top layer), in [`LocalPos`]
+/// order: the top face of a block that grows grass with air right above it. Shared by the
+/// cards and the blades ([`super::blades`]).
+pub(super) fn for_each_site(
+    pos: ChunkPos,
+    chunk: &ChunkStorage,
+    above: Above<'_>,
+    looks: &CoverLooks,
+    mut site: impl FnMut(BlockPos, LocalPos, [f32; 3]),
+) {
     if !looks.may_grow(chunk) {
-        return cards;
+        return;
     }
     for local in LocalPos::all() {
         let Some(tint) = looks.tint(chunk.get(local)) else {
@@ -296,17 +313,9 @@ pub fn build_cards(
             None => above.is_air(local.x(), local.z()),
         };
         if open {
-            push_site(
-                &mut cards,
-                pos.block(local),
-                local,
-                tint,
-                looks.sprite,
-                params,
-            );
+            site(pos.block(local), local, tint);
         }
     }
-    cards
 }
 
 /// The cards of the site on top of block `block` (`local` in its chunk).
@@ -326,7 +335,7 @@ fn push_site(
     let layer = f32::from(sprite.layer);
     let color = [tint[0], tint[1], tint[2], 1.0];
     for card in 0..params.cards {
-        let seed = card_seed(block, u32::from(card));
+        let seed = grass_seed(block, u32::from(card));
         let random = |salt: u32| unit(seed, salt);
         let root = center
             + Vec3::new(
@@ -368,20 +377,21 @@ fn push_site(
     }
 }
 
-/// Integer hash of card `card` of the block at `block`: each axis times a distinct odd
-/// constant, then a 32-bit finalizer (the shape of `game_voxel::random_quarter_turns`, other
-/// constants). `cast_unsigned` keeps the bits of negative coordinates.
-fn card_seed(block: BlockPos, card: u32) -> u32 {
+/// Integer hash of element `index` (a card, a blade) of the block at `block`: each axis times
+/// a distinct odd constant, then a 32-bit finalizer (the shape of
+/// `game_voxel::random_quarter_turns`, other constants). `cast_unsigned` keeps the bits of
+/// negative coordinates.
+pub(super) fn grass_seed(block: BlockPos, index: u32) -> u32 {
     finalize(
         block.x.cast_unsigned().wrapping_mul(0x27d4_eb2f)
             ^ block.y.cast_unsigned().wrapping_mul(0x1656_67b1)
             ^ block.z.cast_unsigned().wrapping_mul(0x9e37_79b9)
-            ^ card.wrapping_mul(0x85eb_ca77),
+            ^ index.wrapping_mul(0x85eb_ca77),
     )
 }
 
-/// A value in `[0, 1)` drawn from `seed`, one `salt` per card property.
-fn unit(seed: u32, salt: u32) -> f32 {
+/// A value in `[0, 1)` drawn from `seed`, one `salt` per property.
+pub(super) fn unit(seed: u32, salt: u32) -> f32 {
     // 24 bits: exact in an f32.
     (finalize(seed ^ salt.wrapping_mul(0xc2b2_ae3d)) >> 8) as f32 / 16_777_216.0
 }
@@ -705,7 +715,7 @@ mod tests {
     fn card_values_are_spread_over_the_unit_interval() {
         let mut low = 0;
         for i in 0..4096 {
-            let value = unit(card_seed(BlockPos::new(i, 64, -i), 0), 4);
+            let value = unit(grass_seed(BlockPos::new(i, 64, -i), 0), 4);
             assert!((0.0..1.0).contains(&value));
             low += usize::from(value < 0.5);
         }
