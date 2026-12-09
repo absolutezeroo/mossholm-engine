@@ -10,6 +10,12 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = []
+# The client's local debug channel (ADR 0027): `cargo run -p game --features debug_remote`.
+# Dev only, never a default.
+debug_remote = ["game_client/debug_remote"]
+
 [dependencies]
 # The only crate allowed to depend on both (`cargo xtask deps-check`, ADR 0018).
 game_client.workspace = true

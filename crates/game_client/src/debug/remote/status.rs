@@ -1,0 +1,280 @@
+//! `game/status`: the F3 overlay's data ([`DebugStatus`]) as JSON, in display units (blocks,
+//! blocks per second, degrees, milliseconds), with the raw fixed-point values where they
+//! matter for a bug report. No parameters.
+
+use bevy::prelude::*;
+use bevy_remote::BrpResult;
+use game_protocol::PROTOCOL_VERSION;
+use serde::Serialize;
+use serde_json::Value;
+
+use super::{add_method, to_result};
+use crate::debug::overlay::{blocks_per_second, cardinal, face_name, to_blocks, yaw_degrees};
+use crate::debug::status::{ConnectionState, DebugStatus, StatusSource};
+
+pub const METHOD: &str = "game/status";
+
+pub fn plugin(app: &mut App) {
+    add_method(app, METHOD, status);
+}
+
+fn status(In(_): In<Option<Value>>, source: StatusSource<'_, '_>) -> BrpResult {
+    to_result(&StatusJson::from(&source.gather()))
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct StatusJson {
+    pub protocol_version: u32,
+    pub fps: Option<f64>,
+    pub frame_time_ms: Option<f64>,
+    pub tick: u32,
+    /// `connecting`, `connected` or `disconnected`.
+    pub connection: &'static str,
+    pub rtt_ms: Option<f64>,
+    pub jitter_ms: Option<f64>,
+    pub player: Option<PlayerJson>,
+    pub facing: Option<FacingJson>,
+    pub free_camera: FreeCameraJson,
+    pub target: Option<TargetJson>,
+    pub chunks: ChunksJson,
+    pub mesh_queue: MeshQueueJson,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct PlayerJson {
+    /// In blocks.
+    pub position: [f64; 3],
+    /// Fixed point, 1/4096 block (`SimPos`), exact.
+    pub position_units: [i32; 3],
+    pub block: [i32; 3],
+    pub chunk: [i32; 3],
+    /// In blocks per second.
+    pub velocity: [f64; 3],
+    pub on_ground: bool,
+    pub coyote_ticks: u8,
+    pub jump_buffer_ticks: u8,
+}
+
+/// The direction the player moves towards (orbit camera).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct FacingJson {
+    /// `N`, `W`, `S` or `E` (north is -Z).
+    pub cardinal: &'static str,
+    /// Counterclockwise from north seen from above.
+    pub yaw_deg: f64,
+    /// `MoveInput` units (65536 per turn).
+    pub yaw_units: u16,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct FreeCameraJson {
+    pub enabled: bool,
+    /// The rest is set only while enabled. Same convention as `game/camera`.
+    pub position: Option<[f32; 3]>,
+    pub yaw_deg: Option<f32>,
+    pub pitch_deg: Option<f32>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct TargetJson {
+    pub block: [i32; 3],
+    /// `up (+Y)` and so on; `None` when the ray starts inside the block.
+    pub face: Option<&'static str>,
+    pub name: Option<String>,
+    /// In blocks.
+    pub distance: f32,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChunksJson {
+    pub loaded: usize,
+    pub meshed: usize,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MeshQueueJson {
+    pub pending: usize,
+    pub in_flight: usize,
+    pub finished: usize,
+}
+
+impl From<&DebugStatus> for StatusJson {
+    fn from(status: &DebugStatus) -> Self {
+        let player = status.player.map(|player| {
+            let pos = player.position;
+            let vel = player.velocity;
+            let block = pos.block();
+            let (chunk, _) = block.split();
+            PlayerJson {
+                position: [to_blocks(pos.x), to_blocks(pos.y), to_blocks(pos.z)],
+                position_units: [pos.x, pos.y, pos.z],
+                block: [block.x, block.y, block.z],
+                chunk: [chunk.x, chunk.y, chunk.z],
+                velocity: [
+                    blocks_per_second(vel.x),
+                    blocks_per_second(vel.y),
+                    blocks_per_second(vel.z),
+                ],
+                on_ground: player.movement.on_ground,
+                coyote_ticks: player.movement.coyote_ticks,
+                jump_buffer_ticks: player.movement.jump_buffer_ticks,
+            }
+        });
+        let camera = status.free_camera;
+        StatusJson {
+            protocol_version: PROTOCOL_VERSION,
+            fps: status.fps,
+            frame_time_ms: status.frame_time_ms,
+            tick: status.tick,
+            connection: match status.connection {
+                ConnectionState::Connecting => "connecting",
+                ConnectionState::Connected => "connected",
+                ConnectionState::Disconnected => "disconnected",
+            },
+            rtt_ms: status.rtt.map(|d| d.as_secs_f64() * 1000.0),
+            jitter_ms: status.jitter.map(|d| d.as_secs_f64() * 1000.0),
+            player,
+            facing: status.facing_yaw.map(|yaw| FacingJson {
+                cardinal: cardinal(yaw),
+                yaw_deg: yaw_degrees(yaw),
+                yaw_units: yaw,
+            }),
+            free_camera: FreeCameraJson {
+                enabled: camera.is_some(),
+                position: camera.map(|c| c.position.to_array()),
+                yaw_deg: camera.map(|c| c.yaw.to_degrees()),
+                pitch_deg: camera.map(|c| c.pitch.to_degrees()),
+            },
+            target: status.target.map(|hit| TargetJson {
+                block: [hit.block.x, hit.block.y, hit.block.z],
+                face: hit.face.map(face_name),
+                name: status.target_name.clone(),
+                distance: hit.distance,
+            }),
+            chunks: ChunksJson {
+                loaded: status.chunks_loaded,
+                meshed: status.chunks_meshed,
+            },
+            mesh_queue: MeshQueueJson {
+                pending: status.mesh_queue.pending,
+                in_flight: status.mesh_queue.in_flight,
+                finished: status.mesh_queue.finished,
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use game_sim::{MoveState, Tick};
+    use game_voxel::{BlockPos, Face, RayHit, SubBlockPos};
+    use serde_json::json;
+
+    use super::*;
+    use crate::debug::status::tests::status_app;
+    use crate::debug::status::{FreeCameraStatus, MeshQueueStatus, PlayerStatus};
+
+    fn sample_status() -> DebugStatus {
+        DebugStatus {
+            fps: Some(60.0),
+            frame_time_ms: Some(16.5),
+            player: Some(PlayerStatus {
+                position: SubBlockPos::new(-2048, 65 * 4096, 40 * 4096 + 1024),
+                velocity: SubBlockPos::new(4096, 0, -2048),
+                movement: MoveState {
+                    on_ground: true,
+                    coyote_ticks: 3,
+                    ..MoveState::default()
+                },
+            }),
+            facing_yaw: Some(16_384),
+            free_camera: Some(FreeCameraStatus {
+                position: Vec3::new(1.0, 2.0, 3.0),
+                yaw: std::f32::consts::FRAC_PI_2,
+                pitch: 0.0,
+            }),
+            target: Some(RayHit {
+                block: BlockPos::new(3, 64, -7),
+                face: Some(Face::PosY),
+                distance: 2.0,
+            }),
+            target_name: Some("core:grass".to_owned()),
+            chunks_loaded: 10,
+            chunks_meshed: 4,
+            mesh_queue: MeshQueueStatus {
+                pending: 1,
+                in_flight: 2,
+                finished: 3,
+            },
+            tick: 99,
+            connection: ConnectionState::Connected,
+            rtt: Some(Duration::from_millis(12)),
+            jitter: Some(Duration::from_millis(1)),
+        }
+    }
+
+    #[test]
+    fn status_is_serialized_in_display_units() {
+        let value = serde_json::to_value(StatusJson::from(&sample_status())).unwrap();
+        assert_eq!(value["protocol_version"], json!(PROTOCOL_VERSION));
+        assert_eq!(value["tick"], json!(99));
+        assert_eq!(value["connection"], json!("connected"));
+        assert_eq!(value["rtt_ms"], json!(12.0));
+        assert_eq!(value["player"]["position"], json!([-0.5, 65.0, 40.25]));
+        assert_eq!(
+            value["player"]["position_units"],
+            json!([-2048, 65 * 4096, 40 * 4096 + 1024])
+        );
+        assert_eq!(value["player"]["block"], json!([-1, 65, 40]));
+        assert_eq!(value["player"]["chunk"], json!([-1, 2, 1]));
+        assert_eq!(value["player"]["velocity"], json!([30.0, 0.0, -15.0]));
+        assert_eq!(value["player"]["on_ground"], json!(true));
+        assert_eq!(value["facing"]["cardinal"], json!("W"));
+        assert_eq!(value["facing"]["yaw_deg"], json!(90.0));
+        assert_eq!(value["free_camera"]["enabled"], json!(true));
+        assert_eq!(value["free_camera"]["position"], json!([1.0, 2.0, 3.0]));
+        assert_eq!(value["free_camera"]["yaw_deg"], json!(90.0));
+        assert_eq!(value["target"]["face"], json!("up (+Y)"));
+        assert_eq!(value["target"]["name"], json!("core:grass"));
+        assert_eq!(value["chunks"], json!({"loaded": 10, "meshed": 4}));
+        assert_eq!(
+            value["mesh_queue"],
+            json!({"pending": 1, "in_flight": 2, "finished": 3})
+        );
+    }
+
+    #[test]
+    fn missing_parts_are_null() {
+        let empty = DebugStatus {
+            player: None,
+            facing_yaw: None,
+            free_camera: None,
+            target: None,
+            rtt: None,
+            jitter: None,
+            connection: ConnectionState::Disconnected,
+            ..sample_status()
+        };
+        let value = serde_json::to_value(StatusJson::from(&empty)).unwrap();
+        assert_eq!(value["player"], Value::Null);
+        assert_eq!(value["target"], Value::Null);
+        assert_eq!(value["connection"], json!("disconnected"));
+        assert_eq!(
+            value["free_camera"],
+            json!({"enabled": false, "position": null, "yaw_deg": null, "pitch_deg": null})
+        );
+    }
+
+    /// The handler, run as bevy_remote runs it (a registered system with the params).
+    #[test]
+    fn the_method_answers_from_the_world() {
+        let mut app = status_app();
+        app.insert_resource(Tick(7));
+        let id = app.world_mut().register_system(status);
+        let value = app.world_mut().run_system_with(id, None).unwrap().unwrap();
+        assert_eq!(value["tick"], json!(7));
+        assert_eq!(value["player"], Value::Null);
+    }
+}
