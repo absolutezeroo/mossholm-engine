@@ -1,0 +1,452 @@
+//! Pure analysis of `game/telemetry` JSONL lines (format: `crates/game_client/src/debug/
+//! remote/telemetry.rs`): frame time percentiles over every frame, distance flown, chunks
+//! streamed, and the rendering diagnostics, printed as a table with one column per run.
+
+use super::json::Json;
+use crate::Result;
+
+/// A frame longer than this is a visible hitch (two frames at 60 Hz).
+pub const HITCH_MS: f64 = 33.0;
+
+/// Diagnostics reported when present, with what is shown for each: `true` for the mean over
+/// the samples, `false` for the last value (a running total). The max is always shown.
+const DIAGNOSTICS: &[(&str, bool)] = &[
+    ("client/mesh/upload_ms", true),
+    ("client/mesh/queue", true),
+    ("client/chunks/visible", true),
+    ("client/mesh/vertices", false),
+    ("client/mesh/triangles", false),
+];
+/// Plus every GPU pass time (`render/<pass>/elapsed_gpu`, Bevy's `RenderDiagnosticsPlugin`).
+const GPU_SUFFIX: &str = "/elapsed_gpu";
+
+/// One telemetry line, reduced to what the analysis uses.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sample {
+    /// Milliseconds since telemetry started, at the end of the line's interval.
+    pub t_ms: f64,
+    /// Every frame time of the interval, in ms.
+    pub frame_times: Vec<f64>,
+    /// Player position in blocks, if there was a player.
+    pub position: Option<[f64; 3]>,
+    pub chunks_loaded: Option<f64>,
+    pub chunks_meshed: Option<f64>,
+    /// The reported diagnostics present in the line.
+    pub diagnostics: Vec<(String, f64)>,
+}
+
+fn reported(key: &str) -> bool {
+    (key.starts_with("render/") && key.ends_with(GPU_SUFFIX))
+        || DIAGNOSTICS.iter().any(|(name, _)| *name == key)
+}
+
+/// Reads one JSONL line.
+pub fn parse_line(line: &str) -> Result<Sample> {
+    let json = Json::parse(line)?;
+    let t_ms = json
+        .get("t_ms")
+        .and_then(Json::as_f64)
+        .ok_or("a telemetry line without `t_ms`")?;
+    let frame_times = json
+        .get("frame_times_ms")
+        .and_then(Json::as_array)
+        .ok_or("a telemetry line without `frame_times_ms` (a game built before fly-bench?)")?
+        .iter()
+        .map(|t| t.as_f64().ok_or("a non-numeric frame time"))
+        .collect::<std::result::Result<Vec<f64>, _>>()?;
+    let position = json
+        .path(&["status", "player", "position"])
+        .and_then(Json::as_array)
+        .and_then(|p| match p {
+            [x, y, z] => Some([x.as_f64()?, y.as_f64()?, z.as_f64()?]),
+            _ => None,
+        });
+    let chunks = |field| {
+        json.path(&["status", "chunks", field])
+            .and_then(Json::as_f64)
+    };
+    let diagnostics = json
+        .get("diagnostics")
+        .and_then(Json::as_object)
+        .unwrap_or_default()
+        .iter()
+        .filter(|(key, _)| reported(key))
+        .filter_map(|(key, value)| Some((key.clone(), value.as_f64()?)))
+        .collect();
+    Ok(Sample {
+        t_ms,
+        frame_times,
+        position,
+        chunks_loaded: chunks("loaded"),
+        chunks_meshed: chunks("meshed"),
+        diagnostics,
+    })
+}
+
+/// Reads every non-blank line.
+pub fn parse_lines(text: &str) -> Result<Vec<Sample>> {
+    text.lines()
+        .enumerate()
+        .filter(|(_, line)| !line.trim().is_empty())
+        .map(|(i, line)| parse_line(line).map_err(|e| format!("line {}: {e}", i + 1)))
+        .collect()
+}
+
+/// The lines whose interval ends within `(start_ms, end_ms]`: the frames of that window
+/// (to one telemetry interval).
+pub fn window<'a>(lines: &[&'a str], start_ms: f64, end_ms: f64) -> Result<Vec<&'a str>> {
+    let mut kept = Vec::new();
+    for line in lines.iter().filter(|line| !line.trim().is_empty()) {
+        let t_ms = parse_line(line)?.t_ms;
+        if t_ms > start_ms && t_ms <= end_ms {
+            kept.push(*line);
+        }
+    }
+    Ok(kept)
+}
+
+/// Frame time distribution, in ms.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FrameStats {
+    pub frames: usize,
+    pub mean: f64,
+    pub p50: f64,
+    pub p95: f64,
+    pub p99: f64,
+    pub worst: f64,
+    /// Frames longer than [`HITCH_MS`].
+    pub hitches: usize,
+}
+
+/// Nearest-rank percentile of sorted, non-empty `values`.
+fn percentile(sorted: &[f64], p: f64) -> f64 {
+    let rank = (p / 100.0 * sorted.len() as f64).ceil() as usize;
+    sorted
+        .get(rank.clamp(1, sorted.len()) - 1)
+        .copied()
+        .unwrap_or(f64::NAN)
+}
+
+impl FrameStats {
+    pub fn of(times: &[f64]) -> Option<Self> {
+        if times.is_empty() {
+            return None;
+        }
+        let mut sorted = times.to_vec();
+        sorted.sort_by(f64::total_cmp);
+        Some(Self {
+            frames: times.len(),
+            mean: times.iter().sum::<f64>() / times.len() as f64,
+            p50: percentile(&sorted, 50.0),
+            p95: percentile(&sorted, 95.0),
+            p99: percentile(&sorted, 99.0),
+            worst: sorted.last().copied().unwrap_or(f64::NAN),
+            hitches: times.iter().filter(|&&t| t > HITCH_MS).count(),
+        })
+    }
+}
+
+/// One diagnostic over the samples.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DiagnosticStats {
+    pub mean: f64,
+    pub last: f64,
+    pub max: f64,
+}
+
+/// A run, summarized.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Summary {
+    pub samples: usize,
+    /// From the first to the last sample.
+    pub seconds: f64,
+    pub frames: Option<FrameStats>,
+    /// Horizontal distance between the first and last player positions, in blocks.
+    pub distance: Option<f64>,
+    /// Height change over the run, in blocks.
+    pub climb: Option<f64>,
+    /// First and last values.
+    pub chunks_loaded: Option<(f64, f64)>,
+    pub chunks_meshed: Option<(f64, f64)>,
+    /// By key, sorted.
+    pub diagnostics: Vec<(String, DiagnosticStats)>,
+}
+
+fn first_last<T: Copy>(samples: &[Sample], field: impl Fn(&Sample) -> Option<T>) -> Option<(T, T)> {
+    let first = samples.iter().find_map(&field)?;
+    let last = samples.iter().rev().find_map(&field)?;
+    Some((first, last))
+}
+
+pub fn summarize(samples: &[Sample]) -> Result<Summary> {
+    let (Some(first), Some(last)) = (samples.first(), samples.last()) else {
+        return Err("no telemetry line in the window (was the flight too short?)".to_owned());
+    };
+    let times: Vec<f64> = samples
+        .iter()
+        .flat_map(|s| s.frame_times.iter().copied())
+        .collect();
+    let positions = first_last(samples, |s| s.position);
+    let mut keys: Vec<&str> = samples
+        .iter()
+        .flat_map(|s| s.diagnostics.iter().map(|(k, _)| k.as_str()))
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    let diagnostics = keys
+        .into_iter()
+        .filter_map(|key| {
+            let values: Vec<f64> = samples
+                .iter()
+                .filter_map(|s| {
+                    s.diagnostics
+                        .iter()
+                        .find(|(k, _)| k == key)
+                        .map(|(_, v)| *v)
+                })
+                .collect();
+            let last = *values.last()?;
+            Some((
+                key.to_owned(),
+                DiagnosticStats {
+                    mean: values.iter().sum::<f64>() / values.len() as f64,
+                    last,
+                    max: values.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+                },
+            ))
+        })
+        .collect();
+    Ok(Summary {
+        samples: samples.len(),
+        seconds: (last.t_ms - first.t_ms) / 1000.0,
+        frames: FrameStats::of(&times),
+        distance: positions.map(|(a, b)| ((b[0] - a[0]).powi(2) + (b[2] - a[2]).powi(2)).sqrt()),
+        climb: positions.map(|(a, b)| b[1] - a[1]),
+        chunks_loaded: first_last(samples, |s| s.chunks_loaded),
+        chunks_meshed: first_last(samples, |s| s.chunks_meshed),
+        diagnostics,
+    })
+}
+
+/// A table: one row per metric, one column per run.
+pub fn report(runs: &[(String, Summary)]) -> String {
+    let mut rows: Vec<(String, Vec<String>)> = Vec::new();
+    let mut row = |name: &str, cell: &dyn Fn(&Summary) -> String| {
+        rows.push((name.to_owned(), runs.iter().map(|(_, s)| cell(s)).collect()));
+    };
+    let ms = |value: f64| format!("{value:.2} ms");
+    let frames = |s: &Summary, f: &dyn Fn(&FrameStats) -> String| {
+        s.frames.as_ref().map_or_else(|| "-".to_owned(), f)
+    };
+    row("samples", &|s| {
+        format!("{} over {:.1} s", s.samples, s.seconds)
+    });
+    row("frames", &|s| frames(s, &|f| f.frames.to_string()));
+    row("frame time mean", &|s| frames(s, &|f| ms(f.mean)));
+    row("frame time p50", &|s| frames(s, &|f| ms(f.p50)));
+    row("frame time p95", &|s| frames(s, &|f| ms(f.p95)));
+    row("frame time p99", &|s| frames(s, &|f| ms(f.p99)));
+    row("worst frame", &|s| frames(s, &|f| ms(f.worst)));
+    row(&format!("frames over {HITCH_MS} ms"), &|s| {
+        frames(s, &|f| {
+            format!(
+                "{} ({:.2} %)",
+                f.hitches,
+                100.0 * f.hitches as f64 / f.frames as f64
+            )
+        })
+    });
+    row("distance (horizontal)", &|s| {
+        s.distance.map_or_else(
+            || "-".to_owned(),
+            |d| format!("{d:.1} blocks ({:.1} /s)", d / s.seconds.max(f64::EPSILON)),
+        )
+    });
+    row("climb", &|s| {
+        s.climb
+            .map_or_else(|| "-".to_owned(), |c| format!("{c:.1} blocks"))
+    });
+    let span = |pair: Option<(f64, f64)>| {
+        pair.map_or_else(|| "-".to_owned(), |(a, b)| format!("{a:.0} -> {b:.0}"))
+    };
+    row("chunks loaded", &|s| span(s.chunks_loaded));
+    row("chunks meshed", &|s| span(s.chunks_meshed));
+
+    let mut keys: Vec<&str> = runs
+        .iter()
+        .flat_map(|(_, s)| s.diagnostics.iter().map(|(k, _)| k.as_str()))
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    for key in keys {
+        let mean = DIAGNOSTICS
+            .iter()
+            .find(|(name, _)| *name == key)
+            .is_none_or(|(_, mean)| *mean);
+        let label = if mean {
+            format!("{key} mean / max")
+        } else {
+            format!("{key} last / max")
+        };
+        row(&label, &|s| {
+            s.diagnostics.iter().find(|(k, _)| k == key).map_or_else(
+                || "-".to_owned(),
+                |(_, d)| format!("{:.2} / {:.2}", if mean { d.mean } else { d.last }, d.max),
+            )
+        });
+    }
+
+    let name_width = rows.iter().map(|(n, _)| n.len()).max().unwrap_or(0);
+    let widths: Vec<usize> = (0..runs.len())
+        .map(|i| {
+            rows.iter()
+                .filter_map(|(_, cells)| cells.get(i).map(String::len))
+                .chain(runs.get(i).map(|(label, _)| label.len()))
+                .max()
+                .unwrap_or(0)
+        })
+        .collect();
+    let mut out = format!("{:name_width$}", "");
+    for ((label, _), width) in runs.iter().zip(widths.iter().copied()) {
+        out.push_str(&format!("  {label:>width$}"));
+    }
+    out.push('\n');
+    for (name, cells) in &rows {
+        out.push_str(&format!("{name:name_width$}"));
+        for (cell, width) in cells.iter().zip(widths.iter().copied()) {
+            out.push_str(&format!("  {cell:>width$}"));
+        }
+        out.push('\n');
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Four 100 ms samples of a flight east along +X at y = 90, with a hitch in the third.
+    const FIXTURE: &str = r#"{"t_ms":100,"frame":10,"frames":5,"frame_time_ms":{"mean":20.0,"min":20.0,"max":20.0},"frame_times_ms":[20.0,20.0,20.0,20.0,20.0],"dropped":0,"diagnostics":{"client/chunks/visible":100.0,"client/mesh/upload_ms":0.5,"client/mesh/vertices":1000.0,"fps":50.0,"render/main_opaque_pass_3d/elapsed_gpu":2.0},"status":{"connection":"connected","player":{"position":[0.0,90.0,0.0],"flying":true},"chunks":{"loaded":500,"meshed":300}}}
+{"t_ms":200,"frame":15,"frames":5,"frame_time_ms":{"mean":20.0,"min":20.0,"max":20.0},"frame_times_ms":[20.0,20.0,20.0,20.0,20.0],"dropped":0,"diagnostics":{"client/chunks/visible":120.0,"client/mesh/upload_ms":1.5,"client/mesh/vertices":2000.0,"render/main_opaque_pass_3d/elapsed_gpu":4.0},"status":{"connection":"connected","player":{"position":[2.0,90.0,0.0],"flying":true},"chunks":{"loaded":520,"meshed":310}}}
+
+{"t_ms":300,"frame":18,"frames":3,"frame_time_ms":{"mean":33.3,"min":10.0,"max":70.0},"frame_times_ms":[10.0,70.0,20.0],"dropped":0,"diagnostics":{"client/chunks/visible":110.0,"client/mesh/vertices":3000.0},"status":{"connection":"connected","player":{"position":[3.0,91.0,-4.0],"flying":true},"chunks":{"loaded":540,"meshed":330}}}
+{"t_ms":400,"frame":23,"frames":5,"frame_time_ms":{"mean":20.0,"min":20.0,"max":20.0},"frame_times_ms":[20.0,20.0,20.0,20.0,40.0],"dropped":0,"diagnostics":{},"status":{"connection":"connected","player":null,"chunks":{"loaded":560,"meshed":350}}}"#;
+
+    fn lines() -> Vec<&'static str> {
+        FIXTURE.lines().collect()
+    }
+
+    #[test]
+    fn a_line_keeps_frames_position_chunks_and_reported_diagnostics() {
+        let sample = parse_line(lines()[0]).unwrap();
+        assert_eq!(sample.t_ms, 100.0);
+        assert_eq!(sample.frame_times, [20.0; 5]);
+        assert_eq!(sample.position, Some([0.0, 90.0, 0.0]));
+        assert_eq!(
+            (sample.chunks_loaded, sample.chunks_meshed),
+            (Some(500.0), Some(300.0))
+        );
+        // `fps` is not reported; GPU pass times are.
+        let keys: Vec<&str> = sample.diagnostics.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(
+            keys,
+            [
+                "client/chunks/visible",
+                "client/mesh/upload_ms",
+                "client/mesh/vertices",
+                "render/main_opaque_pass_3d/elapsed_gpu"
+            ]
+        );
+        assert_eq!(parse_line(lines()[4]).unwrap().position, None);
+        assert!(parse_line(r#"{"t_ms":1,"frames":1}"#).is_err());
+        assert!(parse_line("not json").is_err());
+    }
+
+    #[test]
+    fn the_window_keeps_the_intervals_ending_inside_it() {
+        let kept = window(&lines(), 100.0, 300.0).unwrap();
+        assert_eq!(kept.len(), 2);
+        assert!(kept[0].starts_with(r#"{"t_ms":200"#));
+        assert!(kept[1].starts_with(r#"{"t_ms":300"#));
+        assert!(window(&lines(), 1000.0, 2000.0).unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_summary_covers_every_frame_of_the_samples() {
+        let samples = parse_lines(FIXTURE).unwrap();
+        assert_eq!(samples.len(), 4, "the blank line is skipped");
+        let summary = summarize(&samples).unwrap();
+        assert_eq!(summary.samples, 4);
+        assert!((summary.seconds - 0.3).abs() < 1e-9);
+
+        let frames = summary.frames.unwrap();
+        // 18 frames: 15 of 20 ms, 10, 70 and 40.
+        assert_eq!(frames.frames, 18);
+        assert!((frames.mean - (15.0 * 20.0 + 10.0 + 70.0 + 40.0) / 18.0).abs() < 1e-9);
+        assert_eq!(frames.p50, 20.0);
+        // Nearest rank: p95 of 18 is the 18th value (ceil(17.1)), p99 too.
+        assert_eq!(frames.p95, 70.0);
+        assert_eq!(frames.p99, 70.0);
+        assert_eq!(frames.worst, 70.0);
+        assert_eq!(frames.hitches, 2, "70 and 40 ms are over {HITCH_MS} ms");
+
+        // From the first to the last known position (the last line has no player).
+        assert!((summary.distance.unwrap() - 5.0).abs() < 1e-9);
+        assert_eq!(summary.climb, Some(1.0));
+        assert_eq!(summary.chunks_loaded, Some((500.0, 560.0)));
+        assert_eq!(summary.chunks_meshed, Some((300.0, 350.0)));
+
+        let stats = |key: &str| {
+            summary
+                .diagnostics
+                .iter()
+                .find(|(k, _)| k == key)
+                .map(|(_, d)| *d)
+                .unwrap()
+        };
+        let visible = stats("client/chunks/visible");
+        assert_eq!(
+            (visible.mean, visible.last, visible.max),
+            (110.0, 110.0, 120.0)
+        );
+        assert_eq!(stats("client/mesh/vertices").last, 3000.0);
+        assert_eq!(stats("render/main_opaque_pass_3d/elapsed_gpu").mean, 3.0);
+
+        assert!(summarize(&[]).is_err());
+    }
+
+    #[test]
+    fn percentiles_use_the_nearest_rank() {
+        let times: Vec<f64> = (1..=100).map(f64::from).collect();
+        let stats = FrameStats::of(&times).unwrap();
+        assert_eq!(
+            (stats.p50, stats.p95, stats.p99, stats.worst),
+            (50.0, 95.0, 99.0, 100.0)
+        );
+        assert_eq!(FrameStats::of(&[7.0]).unwrap().p99, 7.0);
+        assert_eq!(FrameStats::of(&[]), None);
+    }
+
+    #[test]
+    fn the_report_has_one_column_per_run() {
+        let summary = summarize(&parse_lines(FIXTURE).unwrap()).unwrap();
+        let mut other = summary.clone();
+        other.frames = None;
+        let table = report(&[("before".to_owned(), summary), ("after".to_owned(), other)]);
+        let lines: Vec<&str> = table.lines().collect();
+        assert!(lines[0].trim_start().starts_with("before") && lines[0].ends_with("after"));
+        let p99 = lines
+            .iter()
+            .find(|l| l.starts_with("frame time p99"))
+            .unwrap();
+        assert!(p99.contains("70.00 ms") && p99.ends_with('-'), "{p99}");
+        assert!(table.contains("frames over 33 ms"));
+        assert!(table.contains("2 (11.11 %)"));
+        assert!(table.contains("client/mesh/vertices last / max"));
+        assert!(table.contains("render/main_opaque_pass_3d/elapsed_gpu mean / max"));
+        assert!(table.contains("500 -> 560"));
+        // Every row is as wide as the header: the columns line up.
+        let width = lines[0].len();
+        assert!(lines.iter().all(|l| l.len() == width), "{table}");
+    }
+}
