@@ -138,6 +138,16 @@ debug = "line-tables-only"        # usable backtraces, lighter build
 [profile.dev.package."*"]
 opt-level = 3                     # fast Bevy in debug, our code still compiles fast
 
+# Hot, pure, rarely edited workspace crates (meshing, world generation): fast in dev too, still
+# with debug assertions and overflow checks. `package."*"` covers only non-workspace crates.
+# Generic code compiles at the opt-level of the crate that instantiates it, so the hot loops
+# have non-generic entry points here (`PaddedChunk::from_neighbourhood`, `mesh_greedy`).
+[profile.dev.package.game_voxel]
+opt-level = 3
+
+[profile.dev.package.game_worldgen]
+opt-level = 3
+
 # Profiling: release + symbols (see the performance-profiling skill).
 [profile.profiling]
 inherits = "release"
