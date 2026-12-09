@@ -28,9 +28,10 @@ impl ToonPreset {
     /// Every preset, in cycling order.
     pub const ALL: [Self; 4] = [Self::Pbr, Self::SoftBands, Self::CelHard, Self::Painterly];
 
-    /// The preset of [`ToonSettings::default`]: the unchanged PBR look until the owner picks one
-    /// (F3+T and `game/toon` switch presets at runtime).
-    pub const DEFAULT: Self = Self::Pbr;
+    /// The preset of [`ToonSettings::default`]: the owner's pick of 2026-12-09 (the most
+    /// discreet one, with its thin outlines on; `cel_hard`'s lines were too busy on sand).
+    /// F3+T and `game/toon` switch presets at runtime.
+    pub const DEFAULT: Self = Self::SoftBands;
 
     /// Its name in `game/toon` and in the logs.
     pub const fn name(self) -> &'static str {

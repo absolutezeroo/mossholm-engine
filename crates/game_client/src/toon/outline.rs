@@ -230,6 +230,11 @@ mod tests {
             .world_mut()
             .spawn(Projection::Perspective(PerspectiveProjection::default()))
             .id();
+        // Outlines are on by default: start from off to see them added.
+        app.world_mut()
+            .resource_mut::<ToonSettings>()
+            .outline
+            .enabled = false;
         app.update();
         let has = |app: &App, entity: Entity| {
             let entity = app.world().entity(entity);
@@ -239,7 +244,7 @@ mod tests {
                 entity.contains::<NormalPrepass>(),
             )
         };
-        assert_eq!(has(&app, camera), (false, false, false), "off by default");
+        assert_eq!(has(&app, camera), (false, false, false), "off");
 
         app.world_mut()
             .resource_mut::<ToonSettings>()

@@ -121,9 +121,11 @@ mod tests {
         world.init_resource::<ToonSettings>();
         let answer = call(&mut world, json!({})).unwrap();
         assert_eq!(answer["preset"], json!(ToonPreset::DEFAULT.name()));
-        assert_eq!(answer["outlines"], json!(false));
+        assert_eq!(answer["outlines"], json!(true), "on by default");
         assert_eq!(answer["presets"].as_array().map(Vec::len), Some(4));
 
+        let answer = call(&mut world, json!({"outlines": false})).unwrap();
+        assert_eq!(answer["outlines"], json!(false));
         let answer = call(&mut world, json!({"outlines": true})).unwrap();
         assert_eq!(answer["outlines"], json!(true));
         let answer = call(&mut world, json!({"preset": "painterly"})).unwrap();

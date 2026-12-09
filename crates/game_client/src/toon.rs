@@ -108,8 +108,11 @@ pub struct OutlineSettings {
 }
 
 impl Default for ToonSettings {
+    /// [`ToonPreset::DEFAULT`] with its outlines on (the owner's pick of 2026-12-09).
     fn default() -> Self {
-        ToonPreset::DEFAULT.settings()
+        let mut settings = ToonPreset::DEFAULT.settings();
+        settings.outline.enabled = true;
+        settings
     }
 }
 
@@ -160,7 +163,7 @@ mod tests {
     fn a_preset_switch_keeps_the_outline_toggle() {
         let mut settings = ToonSettings::default();
         assert_eq!(settings.preset, ToonPreset::DEFAULT);
-        settings.outline.enabled = true;
+        assert!(settings.outline.enabled, "outlines are on by default");
         settings.switch_to(ToonPreset::CelHard);
         assert_eq!(settings.preset, ToonPreset::CelHard);
         assert!(settings.outline.enabled);

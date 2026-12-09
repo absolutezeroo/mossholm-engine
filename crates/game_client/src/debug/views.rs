@@ -179,6 +179,10 @@ mod tests {
             app.world_mut().write_message(action);
             app.update();
         };
+        // Outlines are on by default: off, then on again.
+        assert!(app.world().resource::<ToonSettings>().outline.enabled);
+        send(&mut app, DebugAction::Outlines);
+        assert!(!app.world().resource::<ToonSettings>().outline.enabled);
         send(&mut app, DebugAction::Outlines);
         assert!(app.world().resource::<ToonSettings>().outline.enabled);
         let mut expected = ToonPreset::DEFAULT;
