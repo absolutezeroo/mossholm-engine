@@ -10,6 +10,7 @@ mod debug;
 pub mod net;
 mod player;
 mod terrain;
+mod toon;
 
 use std::path::Path;
 
@@ -76,6 +77,7 @@ pub fn build_app(
             terrain::material::plugin,
             terrain::culling::plugin,
             terrain::grass::plugin,
+            toon::plugin,
         ))
         .add_plugins((player::plugin, debug::plugin))
         .insert_resource(ClearColor(SKY))
@@ -106,6 +108,8 @@ fn spawn_camera_and_light(mut commands: Commands<'_, '_>) {
         Camera3d::default(),
         // Placed every frame by `camera::follow_target`.
         OrbitCamera::default(),
+        // The view that gets the toon outlines (F3+O).
+        toon::ToonView,
         DistanceFog {
             color: SKY,
             falloff: FogFalloff::Linear {

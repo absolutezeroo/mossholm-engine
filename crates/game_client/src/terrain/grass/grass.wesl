@@ -41,9 +41,12 @@ import bevy_pbr::{
 import bevy_pbr::render::{
     forward_io,
     pbr_fragment::pbr_input_from_standard_material,
-    pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing},
+    pbr_functions::{alpha_discard, main_pass_post_lighting_processing},
     pbr_types::PbrInput,
 };
+// The toon lighting shared with the terrain (step P7); forward pass only (`light_grass`).
+@if(!PREPASS_PIPELINE)
+import game_client::toon::lighting::{ToonLook, toon_shade};
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100)
 var block_textures: texture_2d_array<f32>;
@@ -136,6 +139,12 @@ struct GrassInteraction {
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(104)
 var<uniform> grass_interaction: GrassInteraction;
+
+// `game_client::toon::lighting::ToonLook`, at `TOON_LOOK_BINDING` (checked by a test there),
+// the terrain's values: the ground's light bands run through the grass.
+@if(!PREPASS_PIPELINE)
+@group(constants::MATERIAL_BIND_GROUP) @binding(110)
+var<uniform> toon_look: ToonLook;
 
 // `game_client::terrain::grass::wind::WIND_PERIOD_CELLS` (checked by a test): the wind noises
 // repeat every this many cells along the wind, the period of the wrapped scroll phases, so
@@ -486,14 +495,14 @@ fn blade_normal(face: vec3<f32>, is_front: bool) -> vec3<f32> {
     return normalize(mix(UP, blade, grass_look.normal_blend));
 }
 
-// Lighting hook, shared by both styles: for now Bevy's PBR lighting with the normal the
-// fragment set (cards: the ground's up normal; blades: up blended with their own). Step P7
-// (toon bands, skill `toon-rendering`) replaces this body with the toon shading function
-// shared with `terrain.wesl` (one WESL module both import), so the ground's bands run through
-// the grass unchanged.
+// Lighting hook (step P7, `game_client::toon::lighting`), shared by both styles: the toon
+// lighting shared with `terrain.wesl`, with the normal the fragment set (cards: the ground's
+// up normal, so grass is lit like the top face it stands on and the ground's light bands run
+// through it unchanged; blades: up blended with their own facing, `blade_normal`). No AO on
+// grass (level 1). Keep every lighting call of this shader here.
 @if(!PREPASS_PIPELINE)
-fn grass_lighting(pbr_input: PbrInput) -> vec4<f32> {
-    return apply_pbr_lighting(pbr_input);
+fn light_grass(pbr_input: PbrInput) -> vec4<f32> {
+    return toon_shade(pbr_input, 1.0, toon_look);
 }
 
 @if(!PREPASS_PIPELINE)
@@ -521,7 +530,7 @@ fn fragment(
     );
 
     var out: forward_io::FragmentOutput;
-    out.color = grass_lighting(pbr_input);
+    out.color = light_grass(pbr_input);
     // Fog, and tonemapping when the camera is not HDR.
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
     return out;
@@ -591,8 +600,11 @@ fn fragment(in: prepass_io::VertexOutput) -> prepass_io::FragmentOutput {
 @if(!GRASS_BLADES)
     prepass_cutout(in);
     var out: prepass_io::FragmentOutput;
+// Alpha 0 marks "no outline here" for the toon outline post-process
+// (`game_client::toon::outline`): thin cards and blades would get a dark rim each (both
+// styles: this line has no `GRASS_BLADES` condition).
 @if(NORMAL_PREPASS)
-    out.normal = vec4<f32>(in.world_normal * 0.5 + vec3<f32>(0.5), 1.0);
+    out.normal = vec4<f32>(in.world_normal * 0.5 + vec3<f32>(0.5), 0.0);
 @if(UNCLIPPED_DEPTH_ORTHO_EMULATION)
     out.frag_depth = in.unclipped_depth;
 @if(MOTION_VECTOR_PREPASS)

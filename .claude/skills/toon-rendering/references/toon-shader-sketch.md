@@ -1,5 +1,7 @@
 # Toon fragment shader sketch
 
+> Superseded since step P7 by the real module, `crates/game_client/src/toon/lighting.wesl` (`toon_shade`, section 3 of `SKILL.md`). Kept as the original design note.
+
 Pseudo-code to integrate into the skeleton of Bevy's **0.20** official `shaders/extended_material` example: WESL imports, input structure, light access. Only the "color computation" part is given here. Take the Bevy function names from the example.
 
 ```wgsl

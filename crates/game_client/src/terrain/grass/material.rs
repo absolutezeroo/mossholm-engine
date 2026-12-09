@@ -44,6 +44,7 @@ use super::{GrassSettings, GrassStyle, MAX_BEND, TEMPORARY_COVER};
 use crate::terrain::chunks::{Appearances, BlockLooks};
 use crate::terrain::material::{BlockTextureArray, create_material};
 use crate::terrain::textures::{BlockTextures, TEXTURE_SIZE};
+use crate::toon::ToonLook;
 
 /// `grass.wesl`, embedded in the binary like `terrain.wesl` (engine code, not pack content).
 const SHADER: &str = "embedded://game_client/terrain/grass/grass.wesl";
@@ -78,6 +79,10 @@ pub struct GrassExtension {
     pub shape: GrassShape,
     #[uniform(104)]
     pub interaction: GrassInteraction,
+    /// The terrain's toon lighting values (step P7), at `toon::lighting::TOON_LOOK_BINDING`,
+    /// written by `toon::lighting::sync_materials`.
+    #[uniform(110)]
+    pub toon: ToonLook,
 }
 
 /// Colour values of the grass, `GrassLook` in `grass.wesl` (same fields, same order: checked
@@ -407,6 +412,7 @@ fn create_grass_material(
             look: GrassLook::new(&settings),
             shape: GrassShape::new(&settings, WindPhases::default()),
             interaction: GrassInteraction::new(&settings, &Interactors::default()),
+            toon: ToonLook::default(),
         },
     });
     commands.insert_resource(GrassMaterialHandle(material));

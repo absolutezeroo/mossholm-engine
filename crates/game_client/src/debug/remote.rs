@@ -9,6 +9,7 @@
 //!   movement).
 //! - `game/look` ([`look`]): turns the player's orbit camera (the movement heading).
 //! - `game/telemetry` ([`telemetry`]): JSONL samples written by a background thread.
+//! - `game/toon` ([`toon`]): picks the toon preset and turns the outlines on or off.
 //!
 //! Handlers run once per frame, after `Last` (bevy_remote's `RemoteLast` schedule), with
 //! normal system parameters. The HTTP transport ([`http`]) is ours, on its own thread: nothing
@@ -32,6 +33,7 @@ pub mod look;
 pub mod screenshot;
 pub mod status;
 pub mod telemetry;
+pub mod toon;
 
 use std::path::PathBuf;
 
@@ -146,6 +148,7 @@ pub fn methods_plugin(app: &mut App) {
         key::plugin,
         look::plugin,
         telemetry::plugin,
+        toon::plugin,
     ));
 }
 
@@ -219,6 +222,7 @@ mod tests {
                 key::METHOD,
                 look::METHOD,
                 telemetry::METHOD,
+                toon::METHOD,
             ])
             .map(str::to_owned)
             .collect();
