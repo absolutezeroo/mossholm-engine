@@ -148,7 +148,9 @@ impl UploadPacing {
     /// Whether one more upload may start after `done` uploads that took `spent` this frame,
     /// one upload being expected to take `estimate`.
     pub fn allows(&self, done: usize, spent: Duration, estimate: Duration) -> bool {
-        done < self.min || (done < self.max && spent + estimate <= self.budget)
+        // Strictly below: a zero budget (bad setting) leaves the floor alone, even when the
+        // first uploads of the session measure as zero.
+        done < self.min || (done < self.max && spent + estimate < self.budget)
     }
 }
 
@@ -700,8 +702,8 @@ mod tests {
         assert!(pacing.allows(1, ms(50), ms(50)));
         assert!(!pacing.allows(2, ms(50), ms(50)));
         // Budget: the next upload must fit, by the estimate.
-        assert!(pacing.allows(2, ms(1), ms(1)));
-        assert!(!pacing.allows(2, ms(1), Duration::from_micros(1001)));
+        assert!(pacing.allows(2, ms(1), Duration::from_micros(990)));
+        assert!(!pacing.allows(2, ms(1), Duration::from_micros(1010)));
         // Ceiling: even with time left.
         assert!(pacing.allows(4, Duration::ZERO, Duration::ZERO));
         assert!(!pacing.allows(5, Duration::ZERO, Duration::ZERO));
