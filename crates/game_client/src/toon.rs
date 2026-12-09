@@ -122,12 +122,13 @@ impl ToonSettings {
     }
 }
 
-/// `value` within `min..=max`, NaN as `min` (`f32::clamp` keeps a NaN).
+/// `value` within `min..=max`, NaN as `min` (`f32::clamp` keeps a NaN, and panics when
+/// `min > max`: here `max` wins then, never a panic).
 pub(crate) fn finite_clamp(value: f32, min: f32, max: f32) -> f32 {
     if value.is_nan() {
         min
     } else {
-        value.clamp(min, max)
+        value.max(min).min(max)
     }
 }
 
@@ -175,6 +176,7 @@ mod tests {
         assert_eq!(finite_clamp(f32::INFINITY, 0.5, 2.0), 2.0);
         assert_eq!(finite_clamp(f32::NEG_INFINITY, 0.5, 2.0), 0.5);
         assert_eq!(finite_clamp(1.5, 0.5, 2.0), 1.5);
+        assert_eq!(finite_clamp(1.5, 3.0, 2.0), 2.0, "no panic when min > max");
     }
 
     #[test]

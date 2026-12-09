@@ -75,10 +75,11 @@ impl ToonLook {
             bands: settings.bands.clamp(2, MAX_BANDS) as f32,
             band_softness: finite_clamp(settings.band_softness, 0.01, 1.0),
             shadow_threshold,
+            // The upper bound never below the lower one (rounding near 1).
             light_threshold: finite_clamp(
                 settings.light_threshold,
                 shadow_threshold + MIN_BAND_SPAN,
-                1.0,
+                (shadow_threshold + MIN_BAND_SPAN).max(1.0),
             ),
             shadow_saturation: finite_clamp(settings.shadow_saturation, 0.0, 4.0),
             rim_strength: finite_clamp(settings.rim_strength, 0.0, 4.0),
@@ -251,7 +252,7 @@ mod tests {
         assert_eq!(look.band_softness, 0.01);
         assert_eq!(look.shadow_threshold, 1.0 - MIN_BAND_SPAN);
         assert!(look.light_threshold - look.shadow_threshold >= MIN_BAND_SPAN - 1e-6);
-        assert!(look.light_threshold <= 1.0);
+        assert!(look.light_threshold <= 1.0 + 1e-6);
         assert_eq!(look.shadow_tint, Vec4::new(0.0, 0.0, MAX_TINT, 1.0));
         assert_eq!(look.shadow_saturation, 4.0);
         assert_eq!(look.rim_strength, 0.0);
