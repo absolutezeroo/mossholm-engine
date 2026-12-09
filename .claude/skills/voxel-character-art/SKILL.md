@@ -13,6 +13,7 @@ description: Covers the creation and review of the MMO's low poly voxel characte
 Details and sources are in two reports:
 - `reports/Professional voxel character craft.md`: the craft, with the [D]/[I]/[P] rules.
 - `reports/Optimized modular voxel characters.md`: tinting, batching, LOD and animation in Bevy 0.20.
+- `references/tool-style.md`: style guide for tools and weapons, from the developer's reference set (PrimitiveTools).
 - `references/workshop-studies.md`: study sheets of Blockbench Workshop models (measurements, observations, rules), fed by `tools/voxel_models/study.py`.
 
 ## Where things are
@@ -122,7 +123,7 @@ Details and sources are in two reports:
 - Sources made elsewhere are brought to the convention by a script, then checked by eye on its contact sheet (`--preview <png>`: front, side, 3/4, red ring at the grip origin):
   - `.glb` sources: the purchased PrimitiveTools pack (`content/core/models/items/primitive_tools/source/`, licensed, see its `README.md`) is split by `python -I tools/item_models/split_glb.py` into one self-contained `<material>_<type>.glb` per tool (76), with the transform baked into the vertices; `--check` verifies grip, head, edge and triangle count. Orientation and grip per tool type are in its `TYPES` table.
   - `.bbmodel` sources (upright but each facing its own way) go through `python -I tools/item_models/normalize.py <dir>`: one translation (grip to the origin) and one rotated root group `item`, nothing else changed. Add each new source to its `ITEMS` table.
-- Same density as the character, never scaled, and no empty volume around the item. Exception: the PrimitiveTools pack is scaled to 1.5 voxels per pack texel (about 21 texels per block instead of 32), so that its tools match the length of ours. Maximum length: 0.6 × the character's height for one-handed, 1.0 × for two-handed, 1.3 × for a polearm.
+- Same density as the character, never scaled, and no empty volume around the item (the PrimitiveTools pack keeps its native size, 1 pack unit = 1 block, so its 1/16 grid lands on every second voxel: 16 texels per block instead of 32). **Style and sizes: follow `references/tool-style.md`** (the developer's reference set): one-hand tools 1.1 to 1.4 blocks, two-hand 1.5 to 1.8, polearms up to 2.3; shafts about 2 x 2 voxels at the pack's scale with small kinks, bindings as raised rings, chunky heads with stepped edges, at most one leaf; up to about 260 triangles per tool; material tiers by texture swap on one mesh, painted from a palette strip.
 - **Colors**: equipment colors are fixed, because a different look is a different item. The shades of a fixed color are computed with `shade(color, DARK)` (same roles 0.72, 0.85 and 1.16), never by eye.
 
 **Rig and animation**

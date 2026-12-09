@@ -17,11 +17,11 @@ striking edge toward -Z, origin at the centre of the grip, Y up. Runtime unit: 1
 `item_r` / `item_l`.
 
 Scale: the pack is authored on a 1/16 grid with 16 texels per pack unit (one texel per grid
-step). One pack step becomes 1.5 voxels (SCALE = 0.75 block per pack unit), which brings the
-axe and pickaxe to 28.5 voxels, the length of the hand-made tools this pack replaced (about
-30), and keeps every one-handed tool under 0.6 x the character's height. Texel density:
-16 / 0.75 = 21.3 texels per block, below the 32 of our own models; the textures are not
-resampled.
+step), and is kept at its native size: 1 pack unit = 1 block (SCALE = 1), so one pack step is
+exactly 2 voxels and every vertex stays on our 1/32 grid. This follows the developer's tool
+style guide (`.agents/skills/voxel-character-art/references/tool-style.md`: the pack's lengths,
+one-hand tools 1.1 to 1.4 blocks, long weapons up to 2.3). Texel density: 16 texels per
+block, half of our own models' 32; the textures are not resampled.
 
 Material: opaque in the source, yet the arrowheads, fletching, spear and trident heads and
 bone spikes are single quads cut out by the texture's alpha (transparent texels are black),
@@ -52,7 +52,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 OUT = os.path.join(REPO, "content", "core", "models", "items")
 SOURCE = os.path.join(OUT, "primitive_tools", "source", "PrimitiveTools.glb")
 
-SCALE = 0.75  # blocks per pack unit: 1 pack grid step (1/16) = 1.5 voxels
+SCALE = 1.0  # blocks per pack unit: 1 pack grid step (1/16) = 2 voxels
 PIXEL = 1 / 16  # one pack grid step, in pack units
 VOXEL = 1 / 32  # one voxel, in blocks (the output unit)
 
