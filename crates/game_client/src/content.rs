@@ -54,22 +54,28 @@ pub fn load_block_textures(
 
     let mut decoded = Vec::with_capacity(resolved.textures.len());
     for name in &resolved.textures {
-        let path = textures_dir.join(format!("{name}.png"));
-        let bytes = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
-        // Any PNG colour type (greyscale, palette...) becomes RGBA8.
-        let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
-            .with_context(|| format!("decoding {}", path.display()))?
-            .into_rgba8();
-        decoded.push(DecodedTexture {
-            file: path.display().to_string(),
-            width: image.width(),
-            height: image.height(),
-            rgba: image.into_raw(),
-        });
+        decoded.push(decode_texture(&textures_dir, name)?);
     }
     BlockTextures::new(resolved.blocks, decoded).map_err(|errors| {
         let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
         anyhow::anyhow!("{} block texture error(s):{list}", errors.len())
+    })
+}
+
+/// Reads and decodes `<dir>/<name>.png` into RGBA8.
+fn decode_texture(dir: &Path, name: &str) -> anyhow::Result<DecodedTexture> {
+    let path = dir.join(format!("{name}.png"));
+    let bytes = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
+    // Any PNG colour type (greyscale, palette...) becomes RGBA8.
+    let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+        .with_context(|| format!("decoding {}", path.display()))?
+        .into_rgba8();
+    Ok(DecodedTexture {
+        name: name.to_owned(),
+        file: path.display().to_string(),
+        width: image.width(),
+        height: image.height(),
+        rgba: image.into_raw(),
     })
 }
 
