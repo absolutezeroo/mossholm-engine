@@ -75,7 +75,9 @@ impl<C: Borrow<ChunkStorage>> Neighbourhood<C> {
         self.chunks
             .get(index as usize)
             .and_then(Option::as_ref)
-            .map_or(BlockId::AIR, |c| <C as Borrow<ChunkStorage>>::borrow(c).get(local))
+            .map_or(BlockId::AIR, |c| {
+                <C as Borrow<ChunkStorage>>::borrow(c).get(local)
+            })
     }
 }
 
@@ -438,7 +440,7 @@ mod tests {
         }
         let far = BlockPos::new(origin.x + 70, origin.y, origin.z);
         assert_eq!(hood.block(far), BlockId::AIR);
-        // The non-generic sampling entry point reads the same cells as a closure on the world.
+        // The non-generic sampling entry point, owned or borrowed, reads what the world reads.
         let expected = PaddedChunk::sample(center, read_world);
         assert!(PaddedChunk::from_neighbourhood(&hood.borrowed()) == expected);
         assert!(PaddedChunk::from_neighbourhood(&borrowed) == expected);
