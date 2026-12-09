@@ -112,4 +112,4 @@ In `.agents/skills/<name>/SKILL.md`, with an identical copy in `.claude/skills/`
 - `performance-profiling`: budgets, tracy/puffin, benchmarks.
 - `testing-strategy`: which test to write, nextest, proptest, insta, headless, bots, netem.
 - `voxel-character-art`: low poly voxel characters and accessories (silhouette, key colors, parts and `hides`, anchors, animation, Blockbench export).
-- `debug-running-game`: drive the running client from a shell through the local debug channel (feature `debug_remote`): status, screenshots, free camera, keys, JSONL telemetry, trace recipes.
+- `debug-running-game`: drive the running client from a shell through the local debug channel (feature `debug_remote`): status, screenshots, free camera, keys, heading, JSONL telemetry, the `cargo xtask fly-bench` flight benchmark, trace recipes.
