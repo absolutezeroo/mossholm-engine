@@ -70,6 +70,14 @@ Chosen option: **1**.
 - **Same look:** the rendering is meant to stay identical to the pixel; checked with before/after screenshots from the same camera (debug channel). The only known difference is a fragment centred exactly on a block edge, which may take the neighbouring block's turn (a texel of the same texture's edge).
 - The CPU no longer hashes each block while meshing; the GPU pays about 20 integer operations per terrain fragment.
 
+**Amendment (2026-12-09, step P6 of `reports/Rendering performance.md`: compact vertex layout, stage E's "mesh compression"):** the vertex data keeps its meaning and Bevy's attribute ids, in smaller formats: 24 bytes per vertex instead of 56, still without a custom vertex shader (Bevy's mesh, prepass and shadow vertex shaders widen every attribute to `f32`; wgpu only checks that a float input gets a float or normalized format).
+
+- `POSITION` `Float16x4`: chunk-local integer corners (0..=32), exact in a half float, identical on both sides of a chunk border. `NORMAL` `Snorm8x4` (±1 exact). `UV_0` and `UV_1` `Float16x2`: tiling UVs and (layer, flags), integers up to 255, exact.
+- `COLOR` `Unorm8x4`: rgb = the tint's **sRGB** bytes, converted to linear light in `terrain.wesl` with Bevy's `srgb_to_linear` (the formula of `Color::to_linear`, which the client used on the CPU), because a linear tint in 8 bits would band dark tints; a = the AO level `ao / 3`, mapped to the light factor (0.55 to 1) in the shader. The biome tint (ADR 0019) will also be written as sRGB bytes; across a quad the tint is then interpolated in sRGB, not in linear light.
+- Bevy's built-in compression (`Mesh::compress_mesh`) is not used: `COMPRESS_POSITION` scales positions by each mesh's own bounds, so the two sides of a chunk border would decode differently (cracks), and in Bevy 0.20.1 extraction of a `RENDER_WORLD` mesh resets `final_aabb`, which its decompression reads. Since Bevy computes bounds only from `Float32x3` positions, the client sets `Mesh::final_aabb` itself.
+- Every chunk mesh uses this one layout and `u32` indices, so all chunks still share one pipeline, one vertex slab family and one batch. Checked by a test that decodes real greedy meshes to the previous values (geometry and UVs bit for bit, shaded tint and AO within 1e-6); the image is meant to stay identical (before/after screenshots).
+- A later step may pack a vertex into 8 bytes (`Uint32x2`, our own vertex, prepass and shadow shaders), only if measured worth it. Box models with sub-block positions need a new layout either way.
+
 ### Consequences
 
 - Positive: textures and models are data; texture packs are possible; batching and greedy meshing are preserved.

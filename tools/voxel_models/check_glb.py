@@ -6,7 +6,7 @@ Exit code 1 if any check fails. Checks, per .glb:
     made before Blockbench finished decoding the image: it then embeds an empty 16x16 texture);
   - humanoid parts: every mesh node is named after a region (humanoid.ron) and sits under that
     region's bone, and only body.glb has animation clips;
-  - items and every other model: no animation clips;
+  - every other Blockbench model: no animation clips;
   - the sampler is NEAREST (9728);
   - the triangle count matches the .bbmodel;
   - the clips have the .bbmodel's names and lengths;
@@ -98,8 +98,10 @@ def main():
     failed = 0
     for root, _, files in os.walk(ROOT):
         for f in sorted(files):
-            if f.endswith(".glb"):
-                path = os.path.join(root, f)
+            path = os.path.join(root, f)
+            # Only Blockbench-authored models: the pack's split glbs have no .bbmodel and are
+            # checked by tools/item_models/split_glb.py --check.
+            if f.endswith(".glb") and os.path.exists(path[:-4] + ".bbmodel"):
                 errs = check(path, region_bone)
                 rel = os.path.relpath(path, ROOT)
                 print(f"{'FAIL' if errs else 'ok  '} {rel}" + "".join(f"\n     - {e}" for e in errs))

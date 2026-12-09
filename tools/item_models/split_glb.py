@@ -10,6 +10,8 @@ see the README.md next to it). It holds 76 nodes, `<Material>_<Type>`: 19 tool t
 materials (Vine, Rope, Obsidian, Birch), one mesh and one material each, the 4 textures
 embedded. Each output `<material>_<type>.glb` (snake_case, the pack's `HeavyPicake` typo
 becomes `heavy_pickaxe`) holds that node's mesh, its material and its texture, nothing else.
+Derived tiers (DERIVED: Iron from Obsidian, Flint from Vine) reuse a base material's meshes and
+UVs with the recoloured texture derive_textures.py writes next to the source: 19 more files each.
 
 Convention (ADR 0023, skill `voxel-character-art`): upright, head or blade toward +Y,
 striking edge toward -Z, origin at the centre of the grip, Y up. Runtime unit: 1 glb unit =
@@ -57,6 +59,12 @@ PIXEL = 1 / 16  # one pack grid step, in pack units
 VOXEL = 1 / 32  # one voxel, in blocks (the output unit)
 
 MATERIALS = {"Vine": "vine", "Rope": "rope", "Obsidian": "obsidian", "Birch": "birch"}
+
+# Derived materials: the pack's meshes and UVs of a base material with a recoloured texture,
+# written by tools/item_models/derive_textures.py next to the source (<Variant>Tools.png).
+# Variant -> (base material, output stem prefix). Iron takes the sleeker Obsidian geometry
+# (thin blades, guarded sword), Flint the knapped Vine geometry.
+DERIVED = {"Iron": ("Obsidian", "iron"), "Flint": ("Vine", "flint")}
 
 # Pack type name -> (output type stem, rotation, grip rule), from the geometry analysis of
 # the source (cross-section profile along Y per grid step, head and blade offsets, the wraps
@@ -234,6 +242,16 @@ def load_source(path=SOURCE):
         )))
     if len({stem for stem, _, _ in tools}) != len(tools) or len(tools) != len(MATERIALS) * len(TYPES):
         raise SystemExit(f"{path}: expected each of the {len(TYPES)} types once per material")
+    for variant, (base, prefix) in DERIVED.items():
+        png = os.path.join(os.path.dirname(path), variant + "Tools.png")
+        if not os.path.exists(png):
+            raise SystemExit(f"{png} missing: run tools/item_models/derive_textures.py")
+        image = open(png, "rb").read()
+        for stem, kind, t in list(tools):
+            if t.name.startswith(base + "_"):
+                tools.append((prefix + stem[len(MATERIALS[base]):], kind, Tool(
+                    variant + t.name[len(base):], t.positions, t.normals, t.uvs, t.indices,
+                    "PrimitiveTools" + variant, image, variant + "Tools")))
     return sorted(tools, key=lambda t: t[0])
 
 
@@ -533,11 +551,12 @@ def preview(out, needle=""):
     # on the left), 3/4. One cell per tool, all at the same scale (sizes compare).
     views = [(180, 0), (90, 0), (145, 20)]
     # One row per tool type, one column per material.
-    order = sorted(load_source(), key=lambda t: (t[1], list(MATERIALS).index(t[2].name.split("_")[0])))
+    families = list(MATERIALS) + list(DERIVED)
+    order = sorted(load_source(), key=lambda t: (t[1], families.index(t[2].name.split("_")[0])))
     tools = [(stem, load_output(stem)[1]) for stem, _, _ in order if needle in stem]
     if not tools:
         raise SystemExit(f"no output matches {needle!r}")
-    cell_w, cell_h, label, columns = 180, 300, 14, 4
+    cell_w, cell_h, label, columns = 180, 300, 14, min(len(families), len(tools))
     extent = max(max(hi[i] - lo[i] for i in range(3))
                  for lo, hi in (bounds(t.positions) for _, t in tools)) / VOXEL
     scale = (cell_h - 16) / extent
