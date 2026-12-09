@@ -36,6 +36,14 @@ game_server = { path = "crates/game_server" }
 # default-features = false at workspace level: features are ADDITIVE, each crate adds
 # its own (the server must never pull in bevy_render/wgpu).
 bevy = { version = "0.20", default-features = false }
+# Bevy Remote Protocol (JSON-RPC method table and dispatch) for the dev-only `debug_remote`
+# feature (ADR 0027). No default features: not `http` (its server has no request hook to check
+# headers and no body limit; game_client has its own transport) and not `bevy_render` (a
+# second listener for the render sub-app on the fixed port 15703, with every mutating
+# built-in). So never through `bevy/bevy_remote`, which turns both on.
+bevy_remote = { version = "0.20.1", default-features = false }
+# bevy_remote's request mailbox type (`BrpMessage::sender`); same major as bevy_remote's.
+async-channel = "2"
 
 # --- Networking (ADR 0003) ---
 # lightyear: prediction/rollback/interpolation built in. No default features: each crate
@@ -46,6 +54,9 @@ lightyear = { version = "0.31", default-features = false }
 # --- Serialization / compression (ADR 0004, 0005) ---
 serde = { version = "1", features = ["derive"] }
 postcard = { version = "1.2", default-features = false, features = ["use-std"] }
+# JSON for the dev-only debug channel: BRP method parameters and results, telemetry lines
+# (ADR 0027). Already in Cargo.lock through Bevy and bevy_remote.
+serde_json = "1"
 # bitcode: hot path only, after measuring (ADR 0004); not declared until then.
 # Chunk codec chosen by the step S4 bench (ADR 0005, note of 2026-12-07); zstd is also planned
 # for the registry snapshot (ADR 0012) and chunk blobs on disk (ADR 0006).

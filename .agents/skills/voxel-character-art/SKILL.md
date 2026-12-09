@@ -117,8 +117,8 @@ Details and sources are in two reports:
 
 **Held items**
 - These are items, not appearance options. They go in `content/core/models/items/<name>.{bbmodel,glb}`, outside the `parts`, and equipment attaches them.
-- They are modeled in character space, in the `item_r` region, around the `item_r` pivot (10, 19.5, −1.5). The client attaches the same mesh to `item_l`: keep it symmetric around x = 10.
-- The origin is at the center of the grip. The long axis points toward −Z when the arm hangs, and the head or blade toward −Y. The handle is 2 to 3 voxels thick; it sits 1 voxel inset inside the fist and passes through it along Z.
+- They are modeled **upright, in their own space** (ADR 0023), not posed in the hand: Generic format, 1 unit = 1 voxel, head or blade toward +Y, striking edge toward −Z, origin at the center of the grip. The client poses them with per-hold-class display transforms (`hand`, `back`, `ground`, `icon`; the default hand transform is −90° around X) and attaches the same mesh to `item_r` or `item_l`, so keep it usable from either hand. The handle is 2 to 3 voxels thick.
+- Sources made elsewhere (PixMesh exports, upright but each facing its own way) are brought to the convention by `python -I tools/item_models/normalize.py <dir>`: one translation (grip to the origin) and one rotated root group `item`, nothing else changed; `--preview <png>` draws a contact sheet to check the edge and grip by eye. Add each new source to its `ITEMS` table.
 - Same density as the character, never scaled, and no empty volume around the item. Maximum length: 0.6 × the character's height for one-handed, 1.0 × for two-handed, 1.3 × for a polearm.
 - **Colors**: equipment colors are fixed, because a different look is a different item. The shades of a fixed color are computed with `shade(color, DARK)` (same roles 0.72, 0.85 and 1.16), never by eye.
 

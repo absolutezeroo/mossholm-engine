@@ -20,6 +20,10 @@ use game_net::NetClientPlugin;
 use game_sim::{Blocks, LocalTickPlugin, SimPlugin};
 use game_voxel::BlockRegistry;
 
+/// The local agent debug channel (ADR 0027): the `game` binary adds its integrated server's
+/// methods with `debug_remote::add_method` (step D4).
+#[cfg(feature = "debug_remote")]
+pub use debug::remote as debug_remote;
 pub use net::connection::{ServerConnection, ServerTarget, Transport, authentication};
 use player::camera::OrbitCamera;
 use terrain::chunks::Appearances;

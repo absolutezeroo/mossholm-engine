@@ -1,0 +1,293 @@
+//! What the client knows about itself, gathered in one place: the F3 overlay formats it as
+//! text (`overlay.rs`), the agent channel's `game/status` serializes it (`remote/status.rs`,
+//! feature `debug_remote`), and its telemetry samples it. One gathering function, so the two
+//! never drift apart.
+
+use std::time::Duration;
+
+use bevy::{
+    camera_controller::free_camera::FreeCameraState,
+    diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
+    ecs::system::SystemParam,
+    prelude::*,
+};
+use game_sim::{Blocks, MoveAbilities, MoveState, SimPos, SimVel, Tick, VoxelWorld};
+use game_voxel::{RayHit, SubBlockPos};
+use lightyear::prelude::client::Client;
+use lightyear::prelude::{Connected, Connecting, PingManager};
+
+use crate::player::aim::TargetedBlock;
+use crate::player::camera::OrbitCamera;
+use crate::player::control::LocalPlayer;
+use crate::terrain::chunks::ChunkEntities;
+use crate::terrain::meshing::MeshQueue;
+
+/// A snapshot of the client's debug state, in the game's own types (fixed-point positions,
+/// raw yaw). Conversions to display units happen in the consumers.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DebugStatus {
+    /// Smoothed frames per second and frame time (`FrameTimeDiagnosticsPlugin`), if measured.
+    pub fps: Option<f64>,
+    pub frame_time_ms: Option<f64>,
+    /// The local player, once spawned.
+    pub player: Option<PlayerStatus>,
+    /// Yaw the orbit camera makes the player move towards (`MoveInput` convention).
+    pub facing_yaw: Option<u16>,
+    /// The free camera (F4), when it is on.
+    pub free_camera: Option<FreeCameraStatus>,
+    pub target: Option<RayHit>,
+    /// Registry name of the targeted block, if known.
+    pub target_name: Option<String>,
+    pub chunks_loaded: usize,
+    /// Chunks with a mesh entity (a chunk with no visible face has none).
+    pub chunks_meshed: usize,
+    pub mesh_queue: MeshQueueStatus,
+    pub tick: u32,
+    pub connection: ConnectionState,
+    /// Round-trip time and jitter of lightyear's pings, while connected.
+    pub rtt: Option<Duration>,
+    pub jitter: Option<Duration>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlayerStatus {
+    pub position: SubBlockPos,
+    /// In 1/4096 block per tick.
+    pub velocity: SubBlockPos,
+    pub movement: MoveState,
+    /// The last simulated tick flew (`MoveState::flying`, ADR 0026).
+    pub flying: bool,
+    /// The server lets this player fly (replicated `MoveAbilities`; none = no).
+    pub can_fly: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FreeCameraStatus {
+    pub position: Vec3,
+    /// Radians, Bevy's free camera convention (yaw 0 looks towards -Z, grows counterclockwise
+    /// seen from above; pitch > 0 looks up).
+    pub yaw: f32,
+    pub pitch: f32,
+}
+
+/// Chunks in the mesh pipeline (`MeshQueue::counts`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct MeshQueueStatus {
+    pub pending: usize,
+    pub in_flight: usize,
+    /// Meshed, waiting for upload.
+    pub finished: usize,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ConnectionState {
+    Connecting,
+    Connected,
+    Disconnected,
+}
+
+/// The client entity's connection state.
+type ConnectionQuery<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Has<Connected>,
+        Has<Connecting>,
+        Option<&'static PingManager>,
+    ),
+    With<Client>,
+>;
+
+/// Everything [`DebugStatus`] is gathered from. A system that needs the status takes this
+/// parameter and calls [`StatusSource::gather`].
+#[derive(SystemParam)]
+pub struct StatusSource<'w, 's> {
+    diagnostics: Res<'w, DiagnosticsStore>,
+    players: Query<
+        'w,
+        's,
+        (
+            &'static SimPos,
+            &'static SimVel,
+            &'static MoveState,
+            Option<&'static MoveAbilities>,
+        ),
+        With<LocalPlayer>,
+    >,
+    cameras: Query<'w, 's, &'static OrbitCamera>,
+    free_cameras: Query<'w, 's, (&'static Transform, &'static FreeCameraState)>,
+    targeted: Res<'w, TargetedBlock>,
+    blocks: Res<'w, Blocks>,
+    world: Res<'w, VoxelWorld>,
+    chunk_entities: Res<'w, ChunkEntities>,
+    queue: Res<'w, MeshQueue>,
+    tick: Res<'w, Tick>,
+    connections: ConnectionQuery<'w, 's>,
+}
+
+impl StatusSource<'_, '_> {
+    pub fn gather(&self) -> DebugStatus {
+        let smoothed = |path| self.diagnostics.get(path).and_then(|d| d.smoothed());
+        let player = self
+            .players
+            .single()
+            .ok()
+            .map(|(pos, vel, movement, abilities)| PlayerStatus {
+                position: pos.0,
+                velocity: vel.0,
+                movement: *movement,
+                flying: movement.flying(),
+                can_fly: abilities.is_some_and(|abilities| abilities.fly),
+            });
+        let free_camera = self
+            .free_cameras
+            .iter()
+            .find(|(_, state)| state.enabled)
+            .map(|(transform, state)| FreeCameraStatus {
+                position: transform.translation,
+                yaw: state.yaw,
+                pitch: state.pitch,
+            });
+        let target = self.targeted.0;
+        let target_name = target
+            .and_then(|hit| self.world.block(hit.block))
+            .and_then(|id| self.blocks.name(id))
+            .map(str::to_owned);
+        let (pending, in_flight, finished) = self.queue.counts();
+        let (connection, ping) = match self.connections.single() {
+            Ok((true, _, ping)) => (ConnectionState::Connected, ping),
+            Ok((false, true, _)) => (ConnectionState::Connecting, None),
+            _ => (ConnectionState::Disconnected, None),
+        };
+        DebugStatus {
+            fps: smoothed(&FrameTimeDiagnosticsPlugin::FPS),
+            frame_time_ms: smoothed(&FrameTimeDiagnosticsPlugin::FRAME_TIME),
+            player,
+            facing_yaw: self.cameras.single().ok().map(OrbitCamera::move_yaw),
+            free_camera,
+            target,
+            target_name,
+            // ponytail: walks every loaded chunk; fine at debug time, keep a count in
+            // `VoxelWorld` if chunk streaming makes the world large.
+            chunks_loaded: self.world.chunk_positions().count(),
+            chunks_meshed: self.chunk_entities.len(),
+            mesh_queue: MeshQueueStatus {
+                pending,
+                in_flight,
+                finished,
+            },
+            tick: self.tick.0,
+            connection,
+            rtt: ping.map(PingManager::rtt),
+            jitter: ping.map(PingManager::jitter),
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use bevy::diagnostic::DiagnosticsPlugin;
+
+    use super::*;
+
+    #[derive(Resource, Default)]
+    struct Gathered(Option<DebugStatus>);
+
+    /// A headless app with every resource [`StatusSource`] reads, and nothing else.
+    pub(crate) fn status_app() -> App {
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            DiagnosticsPlugin,
+            FrameTimeDiagnosticsPlugin::default(),
+        ))
+        .init_resource::<TargetedBlock>()
+        .insert_resource(Blocks(
+            crate::content::load_core_registry().expect("core content loads"),
+        ))
+        .init_resource::<VoxelWorld>()
+        .init_resource::<ChunkEntities>()
+        .init_resource::<MeshQueue>()
+        .init_resource::<Tick>();
+        app
+    }
+
+    fn gather(app: &mut App) -> DebugStatus {
+        app.init_resource::<Gathered>().add_systems(
+            Update,
+            |source: StatusSource<'_, '_>, mut out: ResMut<'_, Gathered>| {
+                out.0 = Some(source.gather());
+            },
+        );
+        app.update();
+        app.world_mut()
+            .resource_mut::<Gathered>()
+            .0
+            .take()
+            .expect("the gathering system ran")
+    }
+
+    #[test]
+    fn an_empty_client_reports_no_player_and_no_connection() {
+        let mut app = status_app();
+        let status = gather(&mut app);
+        assert_eq!(status.player, None);
+        assert_eq!(status.free_camera, None);
+        assert_eq!(status.target, None);
+        assert_eq!(status.connection, ConnectionState::Disconnected);
+        assert_eq!(status.rtt, None);
+        assert_eq!(status.chunks_loaded, 0);
+        assert_eq!(status.mesh_queue, MeshQueueStatus::default());
+    }
+
+    #[test]
+    fn the_local_player_tick_and_free_camera_are_gathered() {
+        let mut app = status_app();
+        app.insert_resource(Tick(42));
+        let movement = MoveState {
+            on_ground: true,
+            coyote_ticks: 2,
+            prev_buttons: game_protocol::MoveInput::FLY,
+            ..MoveState::default()
+        };
+        app.world_mut().spawn((
+            LocalPlayer,
+            SimPos(SubBlockPos::new(4096, 65 * 4096, -2048)),
+            SimVel(SubBlockPos::new(0, -100, 0)),
+            movement,
+            MoveAbilities { fly: true },
+        ));
+        // Another player is not the local one.
+        app.world_mut().spawn((
+            SimPos(SubBlockPos::new(0, 0, 0)),
+            SimVel(SubBlockPos::new(0, 0, 0)),
+            MoveState::default(),
+        ));
+        let mut free = FreeCameraState::default();
+        free.yaw = 0.5;
+        free.pitch = -0.25;
+        app.world_mut()
+            .spawn((Transform::from_xyz(1.0, 2.0, 3.0), free));
+
+        let status = gather(&mut app);
+        assert_eq!(status.tick, 42);
+        assert_eq!(
+            status.player,
+            Some(PlayerStatus {
+                position: SubBlockPos::new(4096, 65 * 4096, -2048),
+                velocity: SubBlockPos::new(0, -100, 0),
+                movement,
+                flying: true,
+                can_fly: true,
+            })
+        );
+        assert_eq!(
+            status.free_camera,
+            Some(FreeCameraStatus {
+                position: Vec3::new(1.0, 2.0, 3.0),
+                yaw: 0.5,
+                pitch: -0.25,
+            })
+        );
+    }
+}
