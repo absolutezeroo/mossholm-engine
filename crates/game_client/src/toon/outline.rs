@@ -176,7 +176,9 @@ mod tests {
         let uniform = OutlineUniform::new(&settings, 0.1);
         assert_eq!(uniform.thickness, settings.thickness as f32);
         assert_eq!(uniform.fade_end, settings.fade_end);
-        assert!((1.0 / uniform.fade_inv_band - (settings.fade_end - settings.fade_start)).abs() < 1e-3);
+        assert!(
+            (1.0 / uniform.fade_inv_band - (settings.fade_end - settings.fade_start)).abs() < 1e-3
+        );
 
         let bad = OutlineSettings {
             enabled: true,
@@ -212,7 +214,10 @@ mod tests {
             .add_systems(Update, sync_outline);
         let camera = app
             .world_mut()
-            .spawn((ToonView, Projection::Perspective(PerspectiveProjection::default())))
+            .spawn((
+                ToonView,
+                Projection::Perspective(PerspectiveProjection::default()),
+            ))
             .id();
         (app, camera)
     }
@@ -246,10 +251,7 @@ mod tests {
         let near = PerspectiveProjection::default().near;
         assert_eq!(
             app.world().get::<OutlineUniform>(camera),
-            Some(&OutlineUniform::new(
-                &ToonSettings::default().outline,
-                near
-            ))
+            Some(&OutlineUniform::new(&ToonSettings::default().outline, near))
         );
 
         app.world_mut()
@@ -278,7 +280,9 @@ mod tests {
         let (mut app, camera) = app();
         app.world_mut()
             .entity_mut(camera)
-            .insert(Projection::Orthographic(OrthographicProjection::default_3d()));
+            .insert(Projection::Orthographic(
+                OrthographicProjection::default_3d(),
+            ));
         app.world_mut()
             .resource_mut::<ToonSettings>()
             .outline
