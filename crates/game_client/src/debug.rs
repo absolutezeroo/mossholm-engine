@@ -29,6 +29,8 @@ pub enum DebugAction {
     CopyPosition,
     Help,
     Grass,
+    ToonPreset,
+    Outlines,
 }
 
 impl DebugAction {
@@ -43,6 +45,8 @@ impl DebugAction {
             Self::CopyPosition => "log position as /tp",
             Self::Help => "this help",
             Self::Grass => "grass cards",
+            Self::ToonPreset => "next toon preset",
+            Self::Outlines => "toon outlines",
         }
     }
 }
@@ -113,6 +117,8 @@ impl Default for DebugSettings {
                 (KeyCode::KeyC, DebugAction::CopyPosition),
                 (KeyCode::KeyH, DebugAction::Help),
                 (KeyCode::KeyV, DebugAction::Grass),
+                (KeyCode::KeyT, DebugAction::ToonPreset),
+                (KeyCode::KeyO, DebugAction::Outlines),
             ],
             graph_history: 240,
             graph_size: Vec2::new(240.0, 60.0),

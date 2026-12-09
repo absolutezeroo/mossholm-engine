@@ -31,8 +31,11 @@ import bevy_pbr::{
 import bevy_pbr::render::{
     forward_io,
     pbr_fragment::pbr_input_from_standard_material,
-    pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing},
+    pbr_functions::{alpha_discard, main_pass_post_lighting_processing},
 };
+// The toon lighting shared with the terrain (step P7); forward pass only.
+@if(!PREPASS_PIPELINE)
+import game_client::toon::lighting::{ToonLook, toon_shade};
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100)
 var block_textures: texture_2d_array<f32>;
@@ -82,6 +85,12 @@ struct GrassShape {
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(103)
 var<uniform> grass_shape: GrassShape;
+
+// `game_client::toon::lighting::ToonLook`, at `TOON_LOOK_BINDING` (checked by a test there),
+// the terrain's values: the ground's light bands run through the grass.
+@if(!PREPASS_PIPELINE)
+@group(constants::MATERIAL_BIND_GROUP) @binding(110)
+var<uniform> toon_look: ToonLook;
 
 // `game_client::terrain::grass::wind::WIND_PERIOD_CELLS` (checked by a test): the wind noises
 // repeat every this many cells along the wind, the period of the wrapped scroll phases, so
@@ -270,12 +279,10 @@ fn fragment(
     );
 
     var out: forward_io::FragmentOutput;
-    // Lighting hook. For now Bevy's PBR lighting with the vertex normal, the ground's up
-    // normal, so a card is lit like the top face it stands on. Step P7 (toon bands, skill
-    // `toon-rendering`) replaces this call with the toon shading function shared with
-    // `terrain.wesl` (one WESL module both import), so the ground's bands run through the
-    // grass unchanged.
-    out.color = apply_pbr_lighting(pbr_input);
+    // Lighting hook: the toon lighting shared with `terrain.wesl` (step P7), with the vertex
+    // normal, the ground's up normal, so a card is lit like the top face it stands on and the
+    // ground's bands run through the grass unchanged. No AO on cards (level 1).
+    out.color = toon_shade(pbr_input, 1.0, toon_look);
     // Fog, and tonemapping when the camera is not HDR.
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
     return out;
@@ -339,8 +346,10 @@ fn prepass_cutout(in: prepass_io::VertexOutput) {
 fn fragment(in: prepass_io::VertexOutput) -> prepass_io::FragmentOutput {
     prepass_cutout(in);
     var out: prepass_io::FragmentOutput;
+// Alpha 0 marks "no outline here" for the toon outline post-process
+// (`game_client::toon::outline`): thin cards would get a dark rim each.
 @if(NORMAL_PREPASS)
-    out.normal = vec4<f32>(in.world_normal * 0.5 + vec3<f32>(0.5), 1.0);
+    out.normal = vec4<f32>(in.world_normal * 0.5 + vec3<f32>(0.5), 0.0);
 @if(UNCLIPPED_DEPTH_ORTHO_EMULATION)
     out.frag_depth = in.unclipped_depth;
 @if(MOTION_VECTOR_PREPASS)

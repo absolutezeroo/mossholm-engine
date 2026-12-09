@@ -1,6 +1,7 @@
-// Terrain fragment shader (ADR 0022): the block texture array on top of Bevy's
-// StandardMaterial lighting and fog. Skeleton: Bevy 0.20.1 `assets/shaders/extended_material.wesl`
-// (forward path only: the client does not use the deferred renderer).
+// Terrain fragment shader (ADR 0022): the block texture array, lit by the toon lighting
+// shared with the grass (`game_client::toon::lighting`, step P7) and Bevy's fog. Skeleton:
+// Bevy 0.20.1 `assets/shaders/extended_material.wesl` (forward path only: the client does not
+// use the deferred renderer).
 //
 // Vertex data (`game_client::terrain::chunks::to_bevy_mesh`, 24 bytes per vertex since step
 // P6; Bevy's vertex shader widens every attribute to f32, so this shader sees plain floats):
@@ -9,28 +10,28 @@
 // - `uv_b`: (texture layer, face flags) as floats (UV_1), constant over a quad; interpolated,
 //   so rounded before use;
 // - `color`: rgb = tint as sRGB (Unorm8, converted to linear light here), a = ambient
-//   occlusion level, 0 (fully occluded) to 1 (open).
+//   occlusion level, 0 (fully occluded) to 1 (open), turned into light by `toon_shade`'s AO
+//   curve (`ToonSettings::ao_min`, `ao_exponent`).
 
 import bevy_pbr::render::{
     pbr_fragment::pbr_input_from_standard_material,
-    pbr_functions::{alpha_discard, apply_pbr_lighting, main_pass_post_lighting_processing},
+    pbr_functions::{alpha_discard, main_pass_post_lighting_processing},
     forward_io::{VertexOutput, FragmentOutput},
 };
 import bevy_render::color_operations::srgb_to_linear;
+import game_client::toon::lighting::{ToonLook, toon_shade};
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100)
 var block_textures: texture_2d_array<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(101)
 var block_sampler: sampler;
+// `game_client::toon::lighting::ToonLook`, at `TOON_LOOK_BINDING` (checked by a test there).
+@group(constants::MATERIAL_BIND_GROUP) @binding(110)
+var<uniform> toon_look: ToonLook;
 
 // `game_voxel::FaceFlags` (values checked by `game_client`'s `terrain::material` tests).
 const FLAG_TINTED: u32 = 1u;
 const FLAG_RANDOM_ROTATION: u32 = 2u;
-
-// Soft AO curve for the cartoon look (skill `toon-rendering`): the light factor goes from
-// AO_LIGHT_MIN at a fully occluded corner to 1 at an open one.
-const AO_LIGHT_MIN: f32 = 0.55;
-const AO_LIGHT_RANGE: f32 = 0.45;
 
 // Port of `game_voxel::random_quarter_turns`, bit for bit (ADR 0022, amendment of
 // 2026-12-09): WGSL `*` on u32 wraps modulo 2^32 like `wrapping_mul`, `>>` on u32 is a
@@ -142,9 +143,6 @@ fn fragment(
         // `Color::to_linear` that the client applied on the CPU before P6.
         albedo = vec4(albedo.rgb * srgb_to_linear(in.color.rgb), albedo.a);
     }
-    // Ambient occlusion darkens the albedo, as the flat vertex colours did before textures.
-    let ao_light = AO_LIGHT_MIN + AO_LIGHT_RANGE * in.color.a;
-    albedo = vec4(albedo.rgb * ao_light, albedo.a);
     pbr_input.material.base_color = alpha_discard(
         pbr_input.material.flags,
         pbr_input.material.alpha_cutoff,
@@ -152,7 +150,8 @@ fn fragment(
     );
 
     var out: FragmentOutput;
-    out.color = apply_pbr_lighting(pbr_input);
+    // The AO level (`color.a`) darkens the albedo inside `toon_shade`, with the preset's curve.
+    out.color = toon_shade(pbr_input, in.color.a, toon_look);
     // Fog, and tonemapping when the camera is not HDR.
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
     return out;

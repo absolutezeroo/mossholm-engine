@@ -1,5 +1,7 @@
-//! The terrain material: Bevy's `StandardMaterial` (lighting, shadows, fog) extended with the
-//! block texture array (ADR 0022). One instance shared by every chunk, so draws batch.
+//! The terrain material: Bevy's `StandardMaterial` (shadows, fog, and the reference PBR
+//! lighting) extended with the block texture array (ADR 0022) and the shared toon lighting's
+//! [`ToonLook`] (step P7, `crate::toon::lighting`). One instance shared by every chunk, so
+//! draws batch.
 //! Windowed app only: a headless app meshes chunks without drawing them.
 
 use bevy::{
@@ -12,6 +14,7 @@ use bevy::{
 
 use super::chunks::ChunkMaterial;
 use super::textures::BlockTextures;
+use crate::toon::ToonLook;
 
 /// `terrain.wesl`, embedded in the binary: shaders are engine code, not pack content (the
 /// asset server's default source is the content folder).
@@ -32,6 +35,9 @@ pub struct TerrainExtension {
     #[texture(100, dimension = "2d_array")]
     #[sampler(101)]
     pub textures: Handle<Image>,
+    /// At `toon::lighting::TOON_LOOK_BINDING`, written by `toon::lighting::sync_materials`.
+    #[uniform(110)]
+    pub toon: ToonLook,
 }
 
 impl MaterialExtension for TerrainExtension {
@@ -75,7 +81,11 @@ pub(crate) fn create_material(
             reflectance: 0.1,
             ..default()
         },
-        extension: TerrainExtension { textures: array },
+        extension: TerrainExtension {
+            textures: array,
+            // `toon::lighting::sync_materials` writes the current look on the first frame.
+            toon: ToonLook::default(),
+        },
     })));
     commands.remove_resource::<BlockTextures>();
 }
