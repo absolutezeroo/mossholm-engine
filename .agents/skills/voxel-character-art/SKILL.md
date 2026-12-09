@@ -13,6 +13,7 @@ description: Covers the creation and review of the MMO's low poly voxel characte
 Details and sources are in two reports:
 - `reports/Professional voxel character craft.md`: the craft, with the [D]/[I]/[P] rules.
 - `reports/Optimized modular voxel characters.md`: tinting, batching, LOD and animation in Bevy 0.20.
+- `references/tool-style.md`: style guide for tools and weapons, from the developer's reference set (PrimitiveTools).
 - `references/workshop-studies.md`: study sheets of Blockbench Workshop models (measurements, observations, rules), fed by `tools/voxel_models/study.py`.
 
 ## Where things are
@@ -119,7 +120,7 @@ Details and sources are in two reports:
 - These are items, not appearance options. They go in `content/core/models/items/<name>.{bbmodel,glb}`, outside the `parts`, and equipment attaches them.
 - They are modeled **upright, in their own space** (ADR 0023), not posed in the hand: Generic format, 1 unit = 1 voxel, head or blade toward +Y, striking edge toward −Z, origin at the center of the grip. The client poses them with per-hold-class display transforms (`hand`, `back`, `ground`, `icon`; the default hand transform is −90° around X) and attaches the same mesh to `item_r` or `item_l`, so keep it usable from either hand. The handle is 2 to 3 voxels thick.
 - Sources made elsewhere (PixMesh exports, upright but each facing its own way) are brought to the convention by `python -I tools/item_models/normalize.py <dir>`: one translation (grip to the origin) and one rotated root group `item`, nothing else changed; `--preview <png>` draws a contact sheet to check the edge and grip by eye. Add each new source to its `ITEMS` table.
-- Same density as the character, never scaled, and no empty volume around the item. Maximum length: 0.6 × the character's height for one-handed, 1.0 × for two-handed, 1.3 × for a polearm.
+- Same density as the character, never scaled, and no empty volume around the item. **Style and sizes: follow `references/tool-style.md`** (the developer's reference set): one-hand tools 1.1 to 1.4 blocks, two-hand 1.5 to 1.8, polearms up to 2.3; shafts about 2 x 2 voxels at the pack's scale with small kinks, bindings as raised rings, chunky heads with stepped edges, at most one leaf; up to about 260 triangles per tool; material tiers by texture swap on one mesh, painted from a palette strip.
 - **Colors**: equipment colors are fixed, because a different look is a different item. The shades of a fixed color are computed with `shade(color, DARK)` (same roles 0.72, 0.85 and 1.16), never by eye.
 
 **Rig and animation**
