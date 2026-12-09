@@ -6,8 +6,15 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use bevy::{
-    asset::RenderAssetUsages, camera::visibility::NoCpuCulling, ecs::system::SystemParam,
-    mesh::Indices, prelude::*, render::render_resource::PrimitiveTopology, tasks::ComputeTaskPool,
+    asset::RenderAssetUsages,
+    camera::visibility::NoCpuCulling,
+    ecs::system::SystemParam,
+    math::Vec3A,
+    mesh::{Indices, MeshVertexAttribute, VertexAttributeValues, VertexFormat},
+    prelude::*,
+    render::render_resource::PrimitiveTopology,
+    shape::Aabb3d,
+    tasks::ComputeTaskPool,
 };
 use game_sim::VoxelWorld;
 use game_voxel::{
@@ -107,7 +114,8 @@ impl BlockLooks {
     }
 }
 
-/// An sRGB tint in linear light, as the vertex colour carries it.
+/// An sRGB tint in linear light, as the grass cards' vertex colour carries it (the terrain's
+/// carries the sRGB bytes, [`to_bevy_mesh`]).
 fn linear_tint([r, g, b]: [u8; 3]) -> [f32; 3] {
     let [r, g, b, _] = Color::srgb_u8(r, g, b).to_linear().to_f32_array();
     [r, g, b]
@@ -257,90 +265,357 @@ pub fn is_targetable(world: &VoxelWorld, pos: BlockPos) -> Option<bool> {
     world.block(pos).map(|block| block != BlockId::AIR)
 }
 
-/// The vertex layout of `terrain.wesl` (ADR 0022, ADR 0019 as amended), `None` for a mesh
-/// without faces:
-/// - `UV_0`: the mesher's tiling coordinates, never rotated (the shader turns the faces
-///   flagged `RANDOM_ROTATION` from the world position);
-/// - `UV_1`: (texture layer, face flags) as floats, exact integers up to 2^24;
-/// - `COLOR`: rgb = the block's tint in linear light (applied only to faces flagged tinted),
-///   a = ambient occlusion light factor.
+// The terrain vertex layout, 24 bytes per vertex (56 before step P6 of
+// `reports/Rendering performance.md`; ADR 0022, amendment of 2026-12-09). Bevy's attribute ids
+// with smaller formats: Bevy's own mesh, prepass and shadow vertex shaders read them unchanged,
+// as `vec3`/`vec2`/`vec4<f32>` (a vertex input only has to be a float when the format is a
+// float or normalized format; WebGPU drops or fills the components that differ, wgpu-core 30
+// `validation.rs`), so there is no custom vertex shader. Every chunk mesh has exactly this
+// layout and `u32` indices: the vertex layout is part of the pipeline key and of the GPU slab
+// a mesh lives in, so a second layout would split the one batch every chunk shares.
+
+/// `Float16x4` (8 bytes): chunk-local corners, integers in `0..=32`, exact in a half float
+/// (every integer up to 2048 is). `w` = 1 is never read. Exact on both sides of a chunk border
+/// (no crack), unlike Bevy's `COMPRESS_POSITION`, which scales each mesh by its own bounds.
+const POSITION: MeshVertexAttribute = MeshVertexAttribute {
+    format: VertexFormat::Float16x4,
+    ..Mesh::ATTRIBUTE_POSITION
+};
+/// `Snorm8x4` (4 bytes): axis-aligned unit normals, ±127 decodes to ±1 exactly. `w` = 0.
+const NORMAL: MeshVertexAttribute = MeshVertexAttribute {
+    format: VertexFormat::Snorm8x4,
+    ..Mesh::ATTRIBUTE_NORMAL
+};
+/// `Float16x2` (4 bytes): the mesher's tiling coordinates in blocks, integers in `0..=32`,
+/// exact; never rotated (the shader turns the faces flagged `RANDOM_ROTATION`).
+const UV_0: MeshVertexAttribute = MeshVertexAttribute {
+    format: VertexFormat::Float16x2,
+    ..Mesh::ATTRIBUTE_UV_0
+};
+/// `Float16x2` (4 bytes): (texture layer, face flags), integers in `0..=255`, exact.
+const UV_1: MeshVertexAttribute = MeshVertexAttribute {
+    format: VertexFormat::Float16x2,
+    ..Mesh::ATTRIBUTE_UV_1
+};
+/// `Unorm8x4` (4 bytes): rgb = the block's tint as its sRGB bytes, which the shader converts to
+/// linear light (exact, where a linear tint in 8 bits would band dark tints), applied only to
+/// faces flagged tinted; a = ambient occlusion level `ao / 3` (0 fully occluded .. 1 open),
+/// which the shader maps to a light factor.
+const COLOR: MeshVertexAttribute = MeshVertexAttribute {
+    format: VertexFormat::Unorm8x4,
+    ..Mesh::ATTRIBUTE_COLOR
+};
+
+// Texture layers travel as `u8` (converted exactly to a half float): packs have at most 256.
+const _: () = assert!(game_content::MAX_TEXTURE_LAYERS <= 256);
+
+/// The Bevy mesh of `mesh` in the terrain vertex layout (the constants above), `None` for a
+/// mesh without faces.
 pub(crate) fn to_bevy_mesh(mesh: ChunkMesh, looks: &BlockLooks) -> BuiltMesh {
     if mesh.is_empty() {
         return None;
     }
-    let colors: Vec<[f32; 4]> = mesh
-        .blocks
-        .iter()
-        .zip(&mesh.ao)
-        .map(|(&block, &ao)| {
-            // Soft AO curve for the cartoon look (see the toon-rendering skill).
-            let light = 0.55 + 0.45 * f32::from(ao) / 3.0;
-            let [r, g, b] = looks.linear_tint(block);
-            [r, g, b, light]
-        })
-        .collect();
-    let textures: Vec<[f32; 2]> = mesh
-        .textures
-        .iter()
-        .map(|texture| [f32::from(texture.layer), f32::from(texture.flags.0)])
-        .collect();
-    Some(
-        Mesh::new(
-            PrimitiveTopology::TriangleList,
-            RenderAssetUsages::RENDER_WORLD,
-        )
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, mesh.positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, mesh.normals)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, mesh.uvs)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, textures)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
-        .with_inserted_indices(Indices::U32(mesh.indices)),
+    let appearances = looks.appearances();
+    let aabb = bounds(&mesh.positions);
+    let positions = VertexAttributeValues::Float16x4(
+        mesh.positions
+            .iter()
+            .map(|&[x, y, z]| half_floats([x, y, z, 1.0]))
+            .collect(),
+    );
+    let normals = VertexAttributeValues::Snorm8x4(
+        mesh.normals
+            .iter()
+            .map(|&[x, y, z]| [x, y, z, 0.0].map(snorm8))
+            .collect(),
+    );
+    let uvs =
+        VertexAttributeValues::Float16x2(mesh.uvs.iter().map(|&uv| half_floats(uv)).collect());
+    let textures = VertexAttributeValues::Float16x2(
+        mesh.textures
+            .iter()
+            .map(|texture| {
+                // Never past 255 (asserted above); the missing texture if it ever were.
+                let layer = u8::try_from(texture.layer).unwrap_or(0);
+                [layer, texture.flags.0].map(From::from)
+            })
+            .collect(),
+    );
+    let colors = VertexAttributeValues::Unorm8x4(
+        mesh.blocks
+            .iter()
+            .zip(&mesh.ao)
+            .map(|(&block, &ao)| {
+                let [r, g, b] = appearances.get(block).tint;
+                [r, g, b, ao_level(ao)]
+            })
+            .collect(),
+    );
+    let mut bevy_mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
     )
+    .with_inserted_attribute(POSITION, positions)
+    .with_inserted_attribute(NORMAL, normals)
+    .with_inserted_attribute(UV_0, uvs)
+    .with_inserted_attribute(UV_1, textures)
+    .with_inserted_attribute(COLOR, colors)
+    .with_inserted_indices(Indices::U32(mesh.indices));
+    // Bevy computes a mesh's bounds only from `Float32x3` positions (`MeshAabb::get_aabb`,
+    // bevy_camera 0.20.1), so without this the chunk gets no `Aabb` and is never culled.
+    // `calculate_bounds` reads it in the frame the mesh is added or replaced (`PostUpdate`,
+    // after `AssetEventSystems`, before extraction); extraction then resets it (`take_gpu_data`
+    // recomputes it from the positions), which only the sorting of transparent draws reads.
+    bevy_mesh.final_aabb = aabb;
+    Some(bevy_mesh)
+}
+
+/// `values`, small non-negative integers (the mesher's corners and tiling UVs), as half floats
+/// through `u8`: exact, every integer up to 2048 being a half float. `T` is `half::f16`, which
+/// converts from `u8` and is not a dependency of this crate.
+fn half_floats<T: From<u8>, const N: usize>(values: [f32; N]) -> [T; N] {
+    values.map(|value| {
+        let integer = value as u8;
+        debug_assert_eq!(
+            f32::from(integer).to_bits(),
+            value.to_bits(),
+            "{value} is not an integer in 0..=255: the terrain vertex layout cannot hold it"
+        );
+        T::from(integer)
+    })
+}
+
+/// A component of a unit normal as a `Snorm8`: -1, 0 and 1 are exact (∓127 / 127).
+fn snorm8(component: f32) -> i8 {
+    (component * 127.0).round() as i8
+}
+
+/// Ambient occlusion `ao` (0 fully occluded .. 3 open) as a `Unorm8`: 85 × `ao`, which decodes
+/// to `ao / 3`.
+fn ao_level(ao: u8) -> u8 {
+    85 * ao.min(3)
+}
+
+/// The box around `positions`, `None` without any.
+fn bounds(positions: &[[f32; 3]]) -> Option<Aabb3d> {
+    let mut points = positions.iter().map(|&p| Vec3A::from_array(p));
+    let first = points.next()?;
+    let (min, max) = points.fold((first, first), |(min, max), p| (min.min(p), max.max(p)));
+    Some(Aabb3d { min, max })
 }
 
 #[cfg(test)]
 mod tests {
-    use bevy::mesh::VertexAttributeValues;
     use game_voxel::{FaceFlags, FaceTexture};
 
     use super::*;
+
+    /// A chunk mesh's vertices as the shaders see them, decoded from the terrain layout.
+    struct Decoded {
+        positions: Vec<[f32; 3]>,
+        normals: Vec<[f32; 3]>,
+        uvs: Vec<[f32; 2]>,
+        textures: Vec<[f32; 2]>,
+        colors: Vec<[u8; 4]>,
+    }
+
+    /// Decodes `mesh` as the GPU does: half floats widened, `Snorm8` as `c / 127` (at least
+    /// -1), the `Unorm8` colour kept as bytes. Panics on any other format.
+    fn decode(mesh: &Mesh) -> Decoded {
+        let attribute = |attribute: MeshVertexAttribute| {
+            mesh.attribute(attribute)
+                .unwrap_or_else(|| panic!("no {}", attribute.name))
+        };
+        let VertexAttributeValues::Float16x4(positions) = attribute(Mesh::ATTRIBUTE_POSITION)
+        else {
+            panic!("POSITION is not Float16x4");
+        };
+        let VertexAttributeValues::Snorm8x4(normals) = attribute(Mesh::ATTRIBUTE_NORMAL) else {
+            panic!("NORMAL is not Snorm8x4");
+        };
+        let VertexAttributeValues::Float16x2(uvs) = attribute(Mesh::ATTRIBUTE_UV_0) else {
+            panic!("UV_0 is not Float16x2");
+        };
+        let VertexAttributeValues::Float16x2(textures) = attribute(Mesh::ATTRIBUTE_UV_1) else {
+            panic!("UV_1 is not Float16x2");
+        };
+        let VertexAttributeValues::Unorm8x4(colors) = attribute(Mesh::ATTRIBUTE_COLOR) else {
+            panic!("COLOR is not Unorm8x4");
+        };
+        Decoded {
+            positions: positions
+                .iter()
+                .map(|&[x, y, z, _]| [x, y, z].map(f32::from))
+                .collect(),
+            normals: normals
+                .iter()
+                .map(|&[x, y, z, _]| [x, y, z].map(|c| (f32::from(c) / 127.0).max(-1.0)))
+                .collect(),
+            uvs: uvs.iter().map(|&uv| uv.map(f32::from)).collect(),
+            textures: textures.iter().map(|&t| t.map(f32::from)).collect(),
+            colors: colors.clone(),
+        }
+    }
+
+    /// The vertex colour the terrain carried before P6: the tint in linear light and the AO
+    /// light factor.
+    fn colour_before(looks: &BlockLooks, block: BlockId, ao: u8) -> [f32; 4] {
+        let [r, g, b] = looks.linear_tint(block);
+        [r, g, b, 0.55 + 0.45 * f32::from(ao) / 3.0]
+    }
+
+    /// What `terrain.wesl` makes of a vertex colour: Bevy's `srgb_to_linear` (the formula of
+    /// `Color::to_linear`) on the tint, and its AO light factor.
+    fn colour_in_shader([r, g, b, a]: [u8; 4]) -> [f32; 4] {
+        let [lr, lg, lb, _] = Color::srgb_u8(r, g, b).to_linear().to_f32_array();
+        [lr, lg, lb, 0.55 + 0.45 * f32::from(a) / 255.0]
+    }
 
     #[test]
     fn vertices_carry_uvs_layer_flags_tint_and_ao() {
         let grass = BlockAppearance {
             faces: [FaceTexture {
-                layer: 7,
-                flags: FaceFlags::TINTED,
+                layer: 255,
+                flags: FaceFlags::TINTED.union(FaceFlags::RANDOM_ROTATION),
             }; 6],
-            tint: [255, 0, 0],
+            tint: [255, 0, 7],
             random_rotation: [false; 6],
         };
         let looks = BlockLooks::new(BlockAppearances::new(vec![BlockAppearance::MISSING, grass]));
         let mesh = ChunkMesh {
-            positions: vec![[0.0; 3]; 2],
-            normals: vec![[0.0, 1.0, 0.0]; 2],
-            uvs: vec![[0.0, 1.0], [1.0, 0.0]],
+            positions: vec![[0.0, 32.0, 17.0], [32.0, 0.0, 31.0]],
+            normals: vec![[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]],
+            uvs: vec![[0.0, 32.0], [31.0, 0.0]],
             ao: vec![3, 0],
             blocks: vec![BlockId(1), BlockId(9)],
             textures: vec![grass.faces[0], BlockAppearance::MISSING.faces[0]],
             indices: vec![0, 1, 0],
         };
         let bevy_mesh = to_bevy_mesh(mesh, &looks).expect("a mesh with a triangle");
-        let attribute = |id| bevy_mesh.attribute(id).unwrap();
-        let VertexAttributeValues::Float32x2(uvs) = attribute(Mesh::ATTRIBUTE_UV_0) else {
-            panic!("UV_0 is not Float32x2");
+        let decoded = decode(&bevy_mesh);
+        assert_eq!(decoded.positions, [[0.0, 32.0, 17.0], [32.0, 0.0, 31.0]]);
+        assert_eq!(decoded.normals, [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]]);
+        assert_eq!(decoded.uvs, [[0.0, 32.0], [31.0, 0.0]]);
+        assert_eq!(decoded.textures, [[255.0, 3.0], [0.0, 0.0]]);
+        // The sRGB tint bytes, open corner; an unknown id is untinted white, fully occluded.
+        assert_eq!(decoded.colors, [[255, 0, 7, 255], [255, 255, 255, 0]]);
+        assert_eq!(
+            bevy_mesh.final_aabb,
+            Some(Aabb3d::from_min_max([0.0, 0.0, 17.0], [32.0, 32.0, 31.0]))
+        );
+    }
+
+    /// Step P6: the 24-byte layout decodes to exactly what the 56-byte one carried (positions,
+    /// normals, UVs, layers and flags bit for bit; tint and AO as the shader computes them,
+    /// within 1e-6, well inside the 1/255 a byte could lose) on real greedy meshes: a bumpy
+    /// surface of three blocks in chunks of negative and positive coordinates, a full chunk
+    /// (32 × 32 quads on its six borders, UVs up to 32) and a single block.
+    #[test]
+    fn the_compact_layout_decodes_to_the_values_before_p6() {
+        let registry = crate::content::load_core_registry().expect("core content loads");
+        let id = |name: &str| registry.id_of(name).expect("a core block");
+        let (stone, dirt, grass) = (id("core:stone"), id("core:dirt"), id("core:grass"));
+        // Every id gets its own layer per face, a dark tint channel, and some flags.
+        let looks = BlockLooks::new(BlockAppearances::new(
+            (0..registry.len())
+                .map(|i| {
+                    let i = u8::try_from(i).expect("a small registry");
+                    BlockAppearance {
+                        faces: std::array::from_fn(|face| FaceTexture {
+                            layer: u16::from(i) * 19 + face as u16,
+                            flags: if i % 2 == 0 {
+                                FaceFlags::TINTED
+                            } else {
+                                FaceFlags(0)
+                            },
+                        }),
+                        tint: [i.wrapping_mul(37), 3, 255 - i],
+                        random_rotation: [i % 3 == 0; 6],
+                    }
+                })
+                .collect(),
+        ));
+        let bumpy = |p: BlockPos| {
+            let height = (p.x * 7 + p.z * 13).rem_euclid(9) - 4 + p.x.div_euclid(8);
+            match p.y - height {
+                ..=-3 => stone,
+                -2 => dirt,
+                -1 => grass,
+                _ => BlockId::AIR,
+            }
         };
-        assert_eq!(uvs, &[[0.0, 1.0], [1.0, 0.0]]);
-        let VertexAttributeValues::Float32x2(textures) = attribute(Mesh::ATTRIBUTE_UV_1) else {
-            panic!("UV_1 is not Float32x2");
+        let full = |p: BlockPos| {
+            let inside = [p.x, p.y, p.z].iter().all(|c| (0..CHUNK_SIZE).contains(c));
+            if inside { stone } else { BlockId::AIR }
         };
-        assert_eq!(textures, &[[7.0, 1.0], [0.0, 0.0]]);
-        let VertexAttributeValues::Float32x4(colors) = attribute(Mesh::ATTRIBUTE_COLOR) else {
-            panic!("COLOR is not Float32x4");
+        let single = |p: BlockPos| {
+            if p == BlockPos::new(5, 6, 7) {
+                dirt
+            } else {
+                BlockId::AIR
+            }
         };
-        // Red tint (linear), open corner; an unknown id is untinted white, fully occluded.
-        assert_eq!(colors[0], [1.0, 0.0, 0.0, 1.0]);
-        assert_eq!(colors[1], [1.0, 1.0, 1.0, 0.55]);
+        let chunks = [
+            PaddedChunk::sample(ChunkPos::new(0, 0, 0), bumpy),
+            PaddedChunk::sample(ChunkPos::new(-1, -1, 0), bumpy),
+            PaddedChunk::sample(ChunkPos::new(0, -1, -1), bumpy),
+            PaddedChunk::sample(ChunkPos::new(0, 0, 0), full),
+            PaddedChunk::sample(ChunkPos::new(0, 0, 0), single),
+        ];
+        let expected_layout = [
+            (Mesh::ATTRIBUTE_POSITION.id, VertexFormat::Float16x4),
+            (Mesh::ATTRIBUTE_NORMAL.id, VertexFormat::Snorm8x4),
+            (Mesh::ATTRIBUTE_UV_0.id, VertexFormat::Float16x2),
+            (Mesh::ATTRIBUTE_UV_1.id, VertexFormat::Float16x2),
+            (Mesh::ATTRIBUTE_COLOR.id, VertexFormat::Unorm8x4),
+        ];
+        let mut longest_uv = 0.0_f32;
+        for padded in &chunks {
+            let reference = mesh_greedy(padded, &registry, looks.appearances());
+            assert!(!reference.is_empty());
+            let bevy_mesh = to_bevy_mesh(reference.clone(), &looks).expect("faces");
+            assert_eq!(bevy_mesh.get_vertex_size(), 24);
+            let layout: Vec<_> = bevy_mesh
+                .attributes()
+                .map(|(attribute, _)| (attribute.id, attribute.format))
+                .collect();
+            assert_eq!(layout, expected_layout);
+            assert_eq!(
+                bevy_mesh.indices(),
+                Some(&Indices::U32(reference.indices.clone()))
+            );
+            assert_eq!(bevy_mesh.final_aabb, bounds(&reference.positions));
+
+            let decoded = decode(&bevy_mesh);
+            assert_eq!(decoded.positions, reference.positions);
+            assert_eq!(decoded.normals, reference.normals);
+            assert_eq!(decoded.uvs, reference.uvs);
+            let textures: Vec<[f32; 2]> = reference
+                .textures
+                .iter()
+                .map(|t| [f32::from(t.layer), f32::from(t.flags.0)])
+                .collect();
+            assert_eq!(decoded.textures, textures);
+            for (i, &colour) in decoded.colors.iter().enumerate() {
+                let (block, ao) = (reference.blocks[i], reference.ao[i]);
+                let [r, g, b, _] = colour;
+                assert_eq!([r, g, b], looks.appearances().get(block).tint);
+                let before = colour_before(&looks, block, ao);
+                let now = colour_in_shader(colour);
+                for (now, before) in now.into_iter().zip(before) {
+                    assert!(
+                        (now - before).abs() <= 1e-6,
+                        "vertex {i}: {now} != {before}"
+                    );
+                }
+            }
+            longest_uv = reference
+                .uvs
+                .iter()
+                .flatten()
+                .fold(longest_uv, |longest, &c| longest.max(c));
+        }
+        assert!(longest_uv >= 32.0, "a quad spans a whole chunk");
     }
 
     #[test]

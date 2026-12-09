@@ -99,6 +99,18 @@ mod tests {
         }
     }
 
+    /// The vertex colour carries the tint's sRGB bytes since step P6 (`chunks::to_bevy_mesh`):
+    /// the shader must convert them to linear light, with Bevy's formula (`Color::to_linear`).
+    #[test]
+    fn shader_converts_the_srgb_tint() {
+        for part in [
+            "import bevy_render::color_operations::srgb_to_linear;",
+            "srgb_to_linear(in.color.rgb)",
+        ] {
+            assert!(SOURCE.contains(part), "terrain.wesl lost `{part}`");
+        }
+    }
+
     /// The `pinned:` table above the shader's port of `random_quarter_turns` holds the values
     /// of the Rust reference (the same table as its pinned test in `game_voxel`).
     #[test]
