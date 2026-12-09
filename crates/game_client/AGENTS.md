@@ -4,7 +4,7 @@ The client displays and predicts. It decides nothing: everything it computes can
 
 - The client predicts only the local player, using the `game_sim` code. Other entities are interpolated. Never "fix" a divergence on the client by modifying the received server state: find the source of non-determinism (skill `netcode-prediction`).
 - Chunk updates are bounded per frame (`src/terrain/meshing.rs`):
-  - meshing goes through `AsyncComputeTaskPool`, with at most "cores − 1" tasks in flight, nearest to the player first, and `UPLOAD_BUDGET` meshes uploaded per frame;
+  - meshing goes through `AsyncComputeTaskPool`, with at most "cores − 1" tasks in flight, nearest to the player first, and `UPLOAD_BUDGET` meshes uploaded per frame; the main thread only copies the 27 chunks into a `game_voxel::Neighbourhood`, the task samples and meshes them (sampling 34³ blocks on the main thread cost up to ~190 ms a frame in dev while flying);
   - a stale result is discarded: a new task or a synchronous remesh of the same chunk cancels the old task (dropping a `Task` cancels it) and clears its non-uploaded result;
   - a chunk is meshed only once its 26 neighbors are loaded (or outside the world): the outer ring of the loaded area never is. The code that inserts a chunk calls `MeshQueue::chunk_loaded`.
   - Edits stay synchronous (`ChunkMeshes::remesh_now`), so that the chunk and its neighbors change in the same frame.

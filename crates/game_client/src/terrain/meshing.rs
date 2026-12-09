@@ -11,9 +11,11 @@ use bevy::{
     tasks::{AsyncComputeTaskPool, Task, futures::check_ready},
 };
 use game_sim::{Blocks, VoxelWorld};
-use game_voxel::{BlockPos, BlockRegistry, ChunkMesh, ChunkPos, LocalPos, PaddedChunk, mesh_naive};
+use game_voxel::{
+    BlockPos, BlockRegistry, ChunkMesh, ChunkPos, LocalPos, Neighbourhood, PaddedChunk, mesh_naive,
+};
 
-use super::chunks::{ChunkMeshes, block_or_air};
+use super::chunks::ChunkMeshes;
 use crate::player::control::LocalPlayer;
 
 /// Finished meshes turned into Bevy meshes per frame; the rest waits for the next frame.
@@ -209,13 +211,16 @@ pub(crate) fn run_meshing(
     }
     let registry = registry.get_or_insert_with(|| Arc::new(blocks.0.clone()));
     while let Some(pos) = chunks.queue.next_ready(&world, center) {
-        // ponytail: 34³ `VoxelWorld::block` lookups on the main thread per chunk; clone the
-        // 27 `ChunkStorage`s into the task instead if this shows in profiles.
-        let padded = PaddedChunk::sample(pos, |p| block_or_air(&world, p));
+        // The 27 chunks are copied here and sampled in the task: sampling 34³ blocks through
+        // `VoxelWorld::block` on the main thread cost up to ~190 ms a frame in a dev build
+        // while flying (Chrome trace, `reports/Debug tooling.md`, "First finding").
+        let hood = Neighbourhood::collect(pos, |p| world.chunk(p).cloned());
         let registry = Arc::clone(registry);
         let appearances = Arc::clone(&chunks.appearances.0);
-        let task = AsyncComputeTaskPool::get()
-            .spawn(async move { mesh_naive(&padded, &registry, &appearances) });
+        let task = AsyncComputeTaskPool::get().spawn(async move {
+            let padded = PaddedChunk::sample(pos, |p| hood.block(p));
+            mesh_naive(&padded, &registry, &appearances)
+        });
         chunks.queue.start(pos, task);
     }
 }
@@ -228,7 +233,7 @@ mod tests {
     use game_voxel::{BlockAppearances, ChunkStorage, WORLD_MAX_Y};
 
     use super::*;
-    use crate::terrain::chunks::{self, ChunkEntities};
+    use crate::terrain::chunks::{self, ChunkEntities, block_or_air};
 
     const ORIGIN: ChunkPos = ChunkPos::new(0, 0, 0);
 

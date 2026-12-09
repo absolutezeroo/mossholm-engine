@@ -5,13 +5,54 @@
 //! visible surface. Output is plain vertex arrays; `game_client` turns them into a Bevy `Mesh`.
 
 use crate::appearance::{BlockAppearances, FaceTexture, random_quarter_turns};
-use crate::chunk::storage::BlockId;
+use crate::chunk::storage::{BlockId, ChunkStorage};
 use crate::registry::{BlockFlags, BlockRegistry};
 use crate::spatial::coords::{BlockPos, ChunkPos, LocalPos};
 use crate::spatial::raycast::Face;
 
 /// Edge of the padded sample: the chunk plus one block of each neighbour.
 const PADDED: i32 = 34;
+
+/// A chunk and its 26 neighbours, owned: what [`PaddedChunk::sample`] reads, copied out of
+/// the world so a mesh task can sample it off the main thread (34³ block reads per chunk are
+/// too slow to do there). A missing neighbour reads as air.
+pub struct Neighbourhood {
+    center: ChunkPos,
+    /// Index `(dx + 1) + (dz + 1) * 3 + (dy + 1) * 9`, `d` the offset from `center`.
+    chunks: [Option<ChunkStorage>; 27],
+}
+
+impl Neighbourhood {
+    /// Copies `center` and its 26 neighbours from `chunk_at`.
+    pub fn collect(
+        center: ChunkPos,
+        mut chunk_at: impl FnMut(ChunkPos) -> Option<ChunkStorage>,
+    ) -> Self {
+        let chunks = std::array::from_fn(|i| {
+            let (dx, dz, dy) = (i as i32 % 3 - 1, i as i32 / 3 % 3 - 1, i as i32 / 9 - 1);
+            chunk_at(ChunkPos::new(center.x + dx, center.y + dy, center.z + dz))
+        });
+        Self { center, chunks }
+    }
+
+    /// Block at `pos`; air outside the 27 chunks or in a missing one.
+    pub fn block(&self, pos: BlockPos) -> BlockId {
+        let (chunk, local) = pos.split();
+        let d = [
+            chunk.x - self.center.x,
+            chunk.y - self.center.y,
+            chunk.z - self.center.z,
+        ];
+        if d.iter().any(|c| !(-1..=1).contains(c)) {
+            return BlockId::AIR;
+        }
+        let index = (d[0] + 1) + (d[2] + 1) * 3 + (d[1] + 1) * 9;
+        self.chunks
+            .get(index as usize)
+            .and_then(Option::as_ref)
+            .map_or(BlockId::AIR, |c| c.get(local))
+    }
+}
 
 /// A chunk plus a one-block border from its 26 neighbours (faces, edges, corners),
 /// enough for face culling and AO at the chunk borders.
@@ -285,6 +326,51 @@ mod tests {
             def("test:glass", BlockFlags::SOLID),
         ])
         .unwrap()
+    }
+
+    /// The owned neighbourhood reads exactly what the world reads, at every cell of the
+    /// padded sample (and air past it), around a chunk with negative coordinates and with one
+    /// neighbour missing.
+    #[test]
+    fn neighbourhood_reads_like_the_world() {
+        let center = ChunkPos::new(-1, 0, -3);
+        let mut world: BTreeMap<ChunkPos, ChunkStorage> = BTreeMap::new();
+        for i in 0..27 {
+            let (dx, dz, dy) = (i % 3 - 1, i / 3 % 3 - 1, i / 9 - 1);
+            let pos = ChunkPos::new(center.x + dx, center.y + dy, center.z + dz);
+            if i == 4 {
+                continue; // one missing neighbour: air
+            }
+            let mut chunk = ChunkStorage::default();
+            // A different block per chunk at its corners and centre, so a wrong index shows.
+            for c in [
+                [0, 0, 0],
+                [31, 31, 31],
+                [0, 31, 0],
+                [31, 0, 31],
+                [16, 16, 16],
+            ] {
+                let local = LocalPos::new(c[0], c[1], c[2]).unwrap();
+                chunk.set(local, BlockId(1 + i as u16));
+            }
+            world.insert(pos, chunk);
+        }
+        let read_world = |p: BlockPos| {
+            let (chunk, local) = p.split();
+            world.get(&chunk).map_or(BlockId::AIR, |c| c.get(local))
+        };
+        let hood = Neighbourhood::collect(center, |pos| world.get(&pos).cloned());
+        let origin = center.block(LocalPos::default());
+        for y in -2..PADDED {
+            for z in -2..PADDED {
+                for x in -2..PADDED {
+                    let p = BlockPos::new(origin.x + x, origin.y + y, origin.z + z);
+                    assert_eq!(hood.block(p), read_world(p), "{p:?}");
+                }
+            }
+        }
+        let far = BlockPos::new(origin.x + 70, origin.y, origin.z);
+        assert_eq!(hood.block(far), BlockId::AIR);
     }
 
     /// Meshes chunk (0,0,0) of a world made of the given blocks, air elsewhere.

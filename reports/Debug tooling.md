@@ -52,3 +52,15 @@ Verified by a headless test outside the repo: `bevy_remote` (Bevy Remote Protoco
 Later: chunk state colouring (F3+K), wireframe and shader debug views (AO, tint, normals, layer), server-vs-predicted ghost (F3+P), network graph (F3+3), network emulation presets, egui inspector.
 
 Key layout (physical keys): F3 tap = overlay; F3+1/2/3/4 = frame / tick / network / mesh graphs; F3+G/B/K/W/V/P/C/A/H = views and tools; F4 = free camera; `²` (Backquote) = console later. WASD, Space, Shift, Ctrl, digits alone, F1, F2, F11, F12 and Escape stay free.
+
+## First finding: chunk sampling on the main thread (2026-12-09)
+
+Measured with the agent channel (fly north with Shift held for about a minute, telemetry every 100 ms) and a Chrome trace (`bevy/trace_chrome`). The trace showed `game_client::terrain::meshing::run_meshing` taking about 12 s of the main thread out of 20 s of flight, with frames up to ~190 ms. Everything else stayed small: the integrated server at most 5 ms per tick, rendering 9 ms. Cause: before spawning each mesh task, `run_meshing` sampled the chunk's 34³ padded blocks through `VoxelWorld::block` (one `BTreeMap` lookup per block) on the main thread, for up to "cores − 1" chunks a frame. Fix: the 27 chunks are copied into a `game_voxel::Neighbourhood` on the main thread and sampled inside the task.
+
+| Build, fly run | mean frame | p95 of worst frame per 100 ms | worst |
+|---|---|---|---|
+| dev, before | 63.6 ms | 179 ms | 247 ms |
+| dev, after | 13.2 ms | 39 ms | 100 ms |
+| release, before | 6.6 ms | 17 ms | 23 ms |
+
+Dev builds compile workspace crates at `opt-level = 0`, which multiplies main-thread costs like this one: judge frame pacing in release (or `profiling`), and use dev runs to find hot spots.
