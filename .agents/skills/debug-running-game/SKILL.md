@@ -1,6 +1,6 @@
 ---
 name: debug-running-game
-description: Covers debugging the running voxel MMO client from a shell without seeing the screen, through the local debug channel (cargo feature debug_remote, Bevy Remote Protocol, JSON-RPC 2.0 over HTTP on 127.0.0.1:15742). Includes starting the game in the background, waiting for the listening log line, exact curl calls for game/status, game/screenshot (then waiting for the PNG and viewing it), game/camera, game/key (movement, F3 chords) and game/telemetry (JSONL time series), the read-only built-ins, errors, and trace recipes (trace_chrome; Tracy only with only-localhost). Use when asked to look at the running game, reproduce a visual or gameplay bug, check what the player sees, measure frame time or chunk streaming over time, or take a screenshot of the game.
+description: Covers debugging the running voxel MMO client from a shell without seeing the screen, through the local debug channel (cargo feature debug_remote, Bevy Remote Protocol, JSON-RPC 2.0 over HTTP on 127.0.0.1:15742 with a per-session bearer token). Includes starting the game in the background, waiting for the listening log line, exact curl calls for game/status, game/screenshot (then waiting for the PNG and viewing it), game/camera, game/key (movement, F3 chords) and game/telemetry (JSONL time series), the read-only built-ins, errors, and trace recipes (trace_chrome; Tracy only with only-localhost). Use when asked to look at the running game, reproduce a visual or gameplay bug, check what the player sees, measure frame time or chunk streaming over time, or take a screenshot of the game.
 ---
 
 # Debugging the running game (agent channel)
@@ -19,15 +19,17 @@ grep "debug remote listening" target/game.log
 
 The line gives the address and the list of methods. A `cannot listen on 127.0.0.1:15742` warning means another program (another game instance) holds the port. The world is ready once `game/status` says `"connection": "connected"` with a `player`.
 
-Stop the game at the end: `taskkill //IM game.exe //F` (Git Bash needs `//`), or close the window.
+The token is in `target/debug-remote/token` (read it with `cat`, never echo it into a report). Stop the game at the end: `taskkill //IM game.exe //F` (Git Bash needs `//`), or close the window.
 
 ## 2. Calling a method
 
-Every call is an HTTP POST with a JSON-RPC 2.0 body. Define a helper:
+Every call is an HTTP POST with a JSON-RPC 2.0 body, `Content-Type: application/json` and the session's bearer token, which the game writes to `target/debug-remote/token` at startup (a new one each run: re-read it after a restart). Define a helper:
 
 ```sh
-rpc() { curl -s -X POST http://127.0.0.1:15742 -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":${2:-null}}"; echo; }
+rpc() { curl -s -X POST http://127.0.0.1:15742   -H "Content-Type: application/json"   -H "Authorization: Bearer $(cat target/debug-remote/token)"   -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":${2:-null}}"; echo; }
 ```
+
+The transport refuses, before the game sees it, any request that is not `POST` (405), carries an `Origin` header (403), has a `Host` other than `127.0.0.1:15742` or `localhost:15742` (403), lacks the right token (401), is not `application/json` (415), or has no `Content-Length` (411) or a body over 64 KiB (413). The answer body says which rule failed. Never print the token into logs or reports.
 
 A success is `{"jsonrpc":"2.0","id":1,"result":...}`; a failure is `{"jsonrpc":"2.0","id":1,"error":{"code":...,"message":...}}`: `-32602` bad parameters (the message says which), `-32601` unknown or pruned method, `-32603` internal error. Unknown fields are rejected, so a typo is reported. Handlers run once per frame, after `Last`.
 
@@ -113,6 +115,6 @@ The channel finds bugs; it does not prove fixes. Turn a reproduction into a head
 
 ## Pitfalls
 
-- Never give the channel another address than loopback or ship the feature (INV-20): it has no authentication, and a web page in a browser can POST to it.
+- Never give the channel another address than loopback or ship the feature (INV-20). Never weaken the transport checks (`Origin`, `Host`, token, `Content-Type`, body size, `src/debug/remote/http.rs`): they are what keeps web pages in the developer's browser out (CSRF, DNS rebinding).
 - A new method goes through `debug::remote::add_method`; never re-add a mutating built-in.
 - Tunables (port, folder, intervals, limits) are in `RemoteSettings` (client `settings.ron` at step C5), never a new constant or `std::env::var`.

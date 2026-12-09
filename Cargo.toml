@@ -36,11 +36,14 @@ game_server = { path = "crates/game_server" }
 # default-features = false at workspace level: features are ADDITIVE, each crate adds
 # its own (the server must never pull in bevy_render/wgpu).
 bevy = { version = "0.20", default-features = false }
-# Bevy Remote Protocol (JSON-RPC over HTTP) for the dev-only `debug_remote` feature (ADR 0027).
-# Depended on directly rather than through `bevy/bevy_remote`, which turns on bevy_remote's
-# `bevy_render` feature: that one opens a second listener for the render sub-app on the fixed
-# port 15703, serving every mutating built-in method. Each crate adds `http`.
+# Bevy Remote Protocol (JSON-RPC method table and dispatch) for the dev-only `debug_remote`
+# feature (ADR 0027). No default features: not `http` (its server has no request hook to check
+# headers and no body limit; game_client has its own transport) and not `bevy_render` (a
+# second listener for the render sub-app on the fixed port 15703, with every mutating
+# built-in). So never through `bevy/bevy_remote`, which turns both on.
 bevy_remote = { version = "0.20.1", default-features = false }
+# bevy_remote's request mailbox type (`BrpMessage::sender`); same major as bevy_remote's.
+async-channel = "2"
 
 # --- Networking (ADR 0003) ---
 # lightyear: prediction/rollback/interpolation built in. No default features: each crate

@@ -9,17 +9,19 @@
 //! - `game/telemetry` ([`telemetry`]): JSONL samples written by a background thread.
 //!
 //! Handlers run once per frame, after `Last` (bevy_remote's `RemoteLast` schedule), with
-//! normal system parameters. The HTTP server itself runs on Bevy's `IoTaskPool`: nothing
+//! normal system parameters. The HTTP transport ([`http`]) is ours, on its own thread: nothing
 //! blocks the frame. How to use it: skill `debug-running-game`.
 //!
 //! **Adding a method** (step D4 adds the integrated server's): [`add_method`] after
 //! [`plugin`]. A method is reachable only once added this way; the built-ins are filtered
 //! by [`READ_ONLY_BUILTINS`] when the plugin is built.
 //!
-//! Security (INV-20): the address is hard-coded to loopback, but BRP has no authentication,
-//! no request size limit and accepts any `Content-Type`, so a web page open in the developer's
-//! browser could POST to it blindly. Hence a dev-only feature, a non-default port, and no
-//! mutating built-in.
+//! Security (INV-20, ADR 0027): loopback only, and since a web page open in the developer's
+//! browser can send requests to loopback (blind POSTs, DNS rebinding), the transport refuses
+//! any request with an `Origin` header, a `Host` other than `127.0.0.1:<port>` or
+//! `localhost:<port>`, no per-session bearer token, or a `Content-Type` other than
+//! `application/json`, and bounds the body. Plus a dev-only feature, a non-default port and
+//! no mutating built-in.
 
 pub mod camera;
 pub mod http;
@@ -62,8 +64,8 @@ pub const READ_ONLY_BUILTINS: &[&str] = &[
 
 /// Debug channel tunables (INV-22). Like `DebugSettings`, not loaded from a file yet: the
 /// client settings layer (`settings.ron`, step C5 of `docs/specs/0020-configuration.md`) will
-/// load it. Insert it before [`plugin`] runs to override it (the port is read when the plugin
-/// is built). The address is not here on purpose: always `127.0.0.1` ([`http::ADDRESS`]).
+/// load it. Insert it before [`plugin`] runs to override it (the transport reads it at
+/// `Startup`). The address is not here on purpose: always `127.0.0.1` ([`http::ADDRESS`]).
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct RemoteSettings {
     /// HTTP port. Not Bevy's default 15702, so that another Bevy app with BRP on the same
@@ -82,6 +84,15 @@ pub struct RemoteSettings {
     pub max_keys_per_request: usize,
     /// `game/key` requests being played at once.
     pub max_key_batches: usize,
+    /// The per-session bearer token is written here at startup (owner-only on Unix). Clients
+    /// read it: `-H "Authorization: Bearer $(cat target/debug-remote/token)"`.
+    pub token_file: PathBuf,
+    /// Largest request body accepted, in bytes.
+    pub max_body_bytes: usize,
+    /// How long a request waits for the game to answer (normally one frame).
+    pub request_timeout_ms: u64,
+    /// Socket read/write timeout, so a stalled client cannot hold the listener.
+    pub socket_timeout_ms: u64,
 }
 
 impl Default for RemoteSettings {
@@ -95,6 +106,11 @@ impl Default for RemoteSettings {
             max_key_frames: 600,
             max_keys_per_request: 4,
             max_key_batches: 8,
+            token_file: PathBuf::from("target/debug-remote/token"),
+            // Requests are small JSON objects; the largest today is a few hundred bytes.
+            max_body_bytes: 64 * 1024,
+            request_timeout_ms: 5_000,
+            socket_timeout_ms: 2_000,
         }
     }
 }

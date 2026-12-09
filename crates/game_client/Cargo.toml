@@ -17,10 +17,12 @@ default = []
 # Without it, the client refuses to connect: real connect tokens do not exist yet.
 dev = ["bevy/dynamic_linking"]
 # Local debug channel for AI coding agents and scripts, never shipped and never a default (ADR
-# 0027): Bevy Remote Protocol over HTTP on 127.0.0.1 only, pruned to read-only built-ins plus
-# our `game/*` methods (status, screenshot, camera, key, telemetry). `src/debug/remote.rs`.
+# 0027): Bevy Remote Protocol over HTTP on 127.0.0.1 only (our transport: Host, Origin, bearer
+# token and Content-Type checks), pruned to read-only built-ins plus our `game/*` methods
+# (status, screenshot, camera, key, telemetry). `src/debug/remote.rs`.
 debug_remote = [
     "dep:bevy_remote",
+    "dep:async-channel",
     "dep:serde",
     "dep:serde_json",
     "dep:crossbeam-channel",
@@ -54,9 +56,11 @@ lightyear = { workspace = true, features = [
     "crossbeam",
 ] }
 # bevy_mod_outline.workspace = true
-# `debug_remote` only. `http` alone: the `bevy_render` feature would add a render sub-app
-# listener on a fixed port with every mutating built-in (workspace Cargo.toml).
-bevy_remote = { workspace = true, optional = true, features = ["http"] }
+# `debug_remote` only. The method table and dispatch, without bevy_remote's HTTP server (no
+# request hook, no body limit) or render sub-app listener (workspace Cargo.toml):
+# `src/debug/remote/http.rs` is the transport, feeding bevy_remote's mailbox.
+bevy_remote = { workspace = true, optional = true }
+async-channel = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 # The telemetry writer thread's bounded queue (`src/debug/remote/telemetry.rs`).
