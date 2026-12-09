@@ -17,6 +17,12 @@ pub struct FaceFlags(pub u8);
 impl FaceFlags {
     /// The texture is multiplied by the block's tint (`COLOR.rgb`, ADR 0019 amended by 0022).
     pub const TINTED: Self = Self(1 << 0);
+    /// The terrain fragment shader turns the texture by [`random_quarter_turns`] of the block
+    /// the fragment belongs to (ADR 0022, amendment of 2026-12-09). The mesher sets it from
+    /// [`BlockAppearance::random_rotation`] and leaves the UVs unrotated, so faces that only
+    /// differ by their quarter turns carry identical vertex data (a greedy mesher can merge
+    /// them).
+    pub const RANDOM_ROTATION: Self = Self(1 << 1);
 
     pub const fn contains(self, other: Self) -> bool {
         self.0 & other.0 == other.0
@@ -42,9 +48,10 @@ pub struct BlockAppearance {
     /// sRGB tint of the faces flagged [`FaceFlags::TINTED`]: the block's default tint until
     /// biome tint exists (ADR 0019), white when nothing is tinted.
     pub tint: [u8; 3],
-    /// Indexed by `Face as usize`: faces whose texture the mesher turns by
-    /// [`random_quarter_turns`] of the block's position, to break the grid look of a large
-    /// flat surface. Only for textures with no up direction (no baked light from above).
+    /// Indexed by `Face as usize`: faces whose texture turns by [`random_quarter_turns`] of
+    /// the block's position, to break the grid look of a large flat surface. Only for textures
+    /// with no up direction (no baked light from above). The mesher marks these faces
+    /// [`FaceFlags::RANDOM_ROTATION`]; the shader does the turning.
     pub random_rotation: [bool; 6],
 }
 
@@ -94,6 +101,10 @@ impl BlockAppearances {
 
 /// Quarter turns (`0..4`) of the randomly rotated faces of the block at `pos`.
 ///
+/// The reference implementation: the terrain fragment shader (`game_client`'s
+/// `terrain.wesl`, function of the same name) computes the same value bit for bit from the
+/// fragment's block, and both are pinned by the same table of positions.
+///
 /// A fixed integer hash of the world position (Minecraft's random block rotation, ADR 0022
 /// stage C): the same block always looks the same, whatever the chunk, session or platform,
 /// and the mesher stays a pure function. No world seed: the look is purely visual, and
@@ -119,19 +130,41 @@ pub fn random_quarter_turns(pos: BlockPos) -> u8 {
 mod tests {
     use super::*;
 
+    /// `(x, y, z, quarter turns)`. Stable across runs and platforms: changing the hash
+    /// changes how every world looks. `game_client`'s `terrain.wesl` lists the same table for
+    /// its port of the hash (checked against this function by a `game_client` test).
+    /// Negative coordinates and the `i32` extremes cover the shader's `bitcast<u32>`, which
+    /// must keep the bits as `cast_unsigned` does.
+    const PINNED_QUARTER_TURNS: [(i32, i32, i32, u8); 14] = [
+        (0, 0, 0, 0),
+        (1, 0, 0, 0),
+        (0, 1, 0, 2),
+        (0, 0, 1, 2),
+        (-1, 64, -1, 2),
+        (1_000_000, -64, -1_000_000, 1),
+        (-1, -1, -1, 3),
+        (-2, 5, 3, 2),
+        (7, -3, -9, 2),
+        (-32_768, -64, 32_767, 3),
+        (32_767, 319, -32_768, 1),
+        (-17, 70, -250, 0),
+        (123, -45, 678, 0),
+        (i32::MIN, 0, i32::MAX, 1),
+    ];
+
     #[test]
     fn quarter_turns_are_pinned_per_position() {
-        // Stable across runs and platforms: changing the hash changes how every world looks.
-        let turns = [
-            BlockPos::new(0, 0, 0),
-            BlockPos::new(1, 0, 0),
-            BlockPos::new(0, 1, 0),
-            BlockPos::new(0, 0, 1),
-            BlockPos::new(-1, 64, -1),
-            BlockPos::new(1_000_000, -64, -1_000_000),
-        ]
-        .map(random_quarter_turns);
-        assert_eq!(turns, [0, 0, 2, 2, 2, 1]);
+        for (x, y, z, turns) in PINNED_QUARTER_TURNS {
+            assert_eq!(
+                random_quarter_turns(BlockPos::new(x, y, z)),
+                turns,
+                "({x}, {y}, {z})"
+            );
+        }
+        // Every value occurs, so a port stuck on one value cannot match the table.
+        for value in 0..4 {
+            assert!(PINNED_QUARTER_TURNS.iter().any(|p| p.3 == value), "{value}");
+        }
     }
 
     #[test]

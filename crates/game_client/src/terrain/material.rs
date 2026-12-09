@@ -72,3 +72,67 @@ fn create_material(
     })));
     commands.remove_resource::<BlockTextures>();
 }
+
+/// Shader errors only show at runtime (no WGSL validator among the dependencies), so these
+/// tests check what the shader shares with `game_voxel` as text.
+#[cfg(test)]
+mod tests {
+    use game_voxel::{BlockPos, FaceFlags, random_quarter_turns};
+
+    const SOURCE: &str = include_str!("terrain.wesl");
+
+    #[test]
+    fn shader_flags_are_the_face_flags() {
+        for (name, flag) in [
+            ("FLAG_TINTED", FaceFlags::TINTED),
+            ("FLAG_RANDOM_ROTATION", FaceFlags::RANDOM_ROTATION),
+        ] {
+            let line = format!("const {name}: u32 = {}u;", flag.0);
+            assert!(SOURCE.contains(&line), "terrain.wesl must declare `{line}`");
+        }
+    }
+
+    /// The `pinned:` table above the shader's port of `random_quarter_turns` holds the values
+    /// of the Rust reference (the same table as its pinned test in `game_voxel`).
+    #[test]
+    fn shader_hash_table_matches_the_rust_reference() {
+        let pinned: Vec<&str> = SOURCE
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("// pinned: "))
+            .collect();
+        assert_eq!(pinned.len(), 14, "{pinned:?}");
+        for line in pinned {
+            let (position, turns) = line.split_once(" -> ").unwrap();
+            let [x, y, z]: [i32; 3] = position
+                .trim_matches(['(', ')'])
+                .split(", ")
+                .map(|c| c.parse::<i32>().unwrap())
+                .collect::<Vec<_>>()
+                .try_into()
+                .unwrap();
+            assert_eq!(
+                random_quarter_turns(BlockPos::new(x, y, z)),
+                turns.parse::<u8>().unwrap(),
+                "{line}"
+            );
+        }
+    }
+
+    /// The port uses the reference's constants and shifts (`game_voxel/src/appearance.rs`).
+    #[test]
+    fn shader_hash_uses_the_reference_constants() {
+        for part in [
+            "p.x * 0x9e3779b1u",
+            "p.y * 0x85ebca77u",
+            "p.z * 0xc2b2ae3du",
+            "h *= 0x85ebca6bu;",
+            "h *= 0xc2b2ae35u;",
+            "h ^= h >> 16u;",
+            "h ^= h >> 13u;",
+            "return h >> 30u;",
+            "bitcast<vec3<u32>>(block)",
+        ] {
+            assert!(SOURCE.contains(part), "terrain.wesl lost `{part}`");
+        }
+    }
+}
