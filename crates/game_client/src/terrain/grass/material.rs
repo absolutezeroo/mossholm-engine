@@ -321,7 +321,8 @@ impl MaterialExtension for GrassExtension {
 }
 
 /// Which blocks grow grass and its sprite, shared with the build tasks. Absent when the
-/// [`TEMPORARY_COVER`] rule finds no texture to use: then there is no grass.
+/// [`TEMPORARY_COVER`] rule finds no grass top texture: then there is no grass. Without the
+/// sprite, only the cards style grows nothing (blades need no sprite).
 #[derive(Resource, Clone, Debug)]
 pub struct GrassLooks(pub Arc<CoverLooks>);
 
@@ -357,32 +358,48 @@ fn prepare_looks(
     appearances: Res<'_, Appearances>,
 ) {
     match cover_looks(&textures, &appearances.0) {
-        Ok(looks) => {
-            let sprite = looks.sprite();
-            info!(
-                "grass cards: sprite `{}` (layer {}, uv {:?} to {:?})",
-                TEMPORARY_COVER.sprite, sprite.layer, sprite.uv_min, sprite.uv_max
-            );
+        Ok((looks, no_sprite)) => {
+            match (looks.sprite(), no_sprite) {
+                (Some(sprite), _) => info!(
+                    "grass cards: sprite `{}` (layer {}, uv {:?} to {:?})",
+                    TEMPORARY_COVER.sprite, sprite.layer, sprite.uv_min, sprite.uv_max
+                ),
+                (None, reason) => warn!(
+                    "no grass cards ({}): the cards style grows nothing, blades are unaffected",
+                    reason.unwrap_or_default()
+                ),
+            }
             commands.insert_resource(GrassLooks(Arc::new(looks)));
         }
-        Err(reason) => warn!("no grass cards: {reason}"),
+        Err(reason) => warn!("no grass: {reason}"),
     }
 }
 
-/// The [`TEMPORARY_COVER`] rule resolved against the loaded textures.
-fn cover_looks(textures: &BlockTextures, looks: &BlockLooks) -> Result<CoverLooks, String> {
+/// The [`TEMPORARY_COVER`] rule resolved against the loaded textures: an error without the
+/// grass top texture (no grass at all); without a usable sprite, looks without one and the
+/// reason (the blades still grow, the cards do not).
+fn cover_looks(
+    textures: &BlockTextures,
+    looks: &BlockLooks,
+) -> Result<(CoverLooks, Option<String>), String> {
     let rule = TEMPORARY_COVER;
     let top = textures
         .layer_of(rule.top_texture)
         .ok_or_else(|| format!("no block uses the `{}` texture", rule.top_texture))?;
-    let layer = textures
-        .layer_of(rule.sprite)
-        .ok_or_else(|| format!("no `{}` sprite texture", rule.sprite))?;
     let sprite = textures
-        .layer_rgba(layer)
-        .and_then(|rgba| Sprite::from_rgba(layer, rgba, TEXTURE_SIZE))
-        .ok_or_else(|| format!("the `{}` sprite is fully transparent", rule.sprite))?;
-    Ok(CoverLooks::from_top_layer(looks, top, sprite))
+        .layer_of(rule.sprite)
+        .ok_or_else(|| format!("no `{}` sprite texture", rule.sprite))
+        .and_then(|layer| {
+            textures
+                .layer_rgba(layer)
+                .and_then(|rgba| Sprite::from_rgba(layer, rgba, TEXTURE_SIZE))
+                .ok_or_else(|| format!("the `{}` sprite is fully transparent", rule.sprite))
+        });
+    let (sprite, no_sprite) = match sprite {
+        Ok(sprite) => (Some(sprite), None),
+        Err(reason) => (None, Some(reason)),
+    };
+    Ok((CoverLooks::from_top_layer(looks, top, sprite), no_sprite))
 }
 
 fn create_grass_material(
@@ -785,8 +802,9 @@ mod tests {
         }
     }
 
-    /// The rule finds the grass top's layer and the sprite's; any missing piece turns grass
-    /// off with a reason instead of failing.
+    /// The rule finds the grass top's layer and the sprite's. No grass top turns grass off
+    /// with a reason; a missing or transparent sprite only drops the cards' sprite, with a
+    /// reason (blades need none), never failing.
     #[test]
     fn the_cover_rule_resolves_against_the_textures() {
         let mut top = BlockAppearance::MISSING;
@@ -800,16 +818,22 @@ mod tests {
         let new = |textures| BlockTextures::new(appearances.clone(), textures).unwrap();
 
         let mut textures = new(vec![texture("dirt", 255), texture("grass_top", 255)]);
-        let missing_sprite = cover_looks(&textures, &looks).unwrap_err();
+        let (bare, missing_sprite) = cover_looks(&textures, &looks).unwrap();
+        assert_eq!(bare.sprite(), None);
+        assert_eq!(bare.tint(game_voxel::BlockId(1)), Some([1.0; 3]));
+        let missing_sprite = missing_sprite.unwrap();
         assert!(missing_sprite.contains("short_grass"), "{missing_sprite}");
         let layer = textures.add_sprite(texture("short_grass", 255)).unwrap();
-        let cover = cover_looks(&textures, &looks).unwrap();
+        let (cover, no_sprite) = cover_looks(&textures, &looks).unwrap();
+        assert_eq!(no_sprite, None);
         assert_eq!(cover.tint(game_voxel::BlockId(1)), Some([1.0; 3]));
-        assert_eq!(cover.sprite().layer, layer);
+        assert_eq!(cover.sprite().map(|sprite| sprite.layer), Some(layer));
 
         let mut clear = new(vec![texture("grass_top", 255)]);
         clear.add_sprite(texture("short_grass", 0)).unwrap();
-        assert!(cover_looks(&clear, &looks).is_err());
+        let (clear_cover, transparent) = cover_looks(&clear, &looks).unwrap();
+        assert_eq!(clear_cover.sprite(), None);
+        assert!(transparent.unwrap().contains("transparent"));
         let no_top = new(vec![texture("dirt", 255)]);
         assert!(
             cover_looks(&no_top, &looks)

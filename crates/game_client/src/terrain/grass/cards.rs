@@ -88,18 +88,22 @@ impl Sprite {
 pub struct CoverLooks {
     /// `tints[i]`: linear tint of the cards on `BlockId(i)`, `None` if it grows no grass.
     tints: Vec<Option<[f32; 3]>>,
-    sprite: Sprite,
+    /// The cards' sprite; without it the cards style grows nothing (blades need none).
+    sprite: Option<Sprite>,
 }
 
 impl CoverLooks {
-    pub fn new(tints: Vec<Option<[f32; 3]>>, sprite: Sprite) -> Self {
-        Self { tints, sprite }
+    pub fn new(tints: Vec<Option<[f32; 3]>>, sprite: impl Into<Option<Sprite>>) -> Self {
+        Self {
+            tints,
+            sprite: sprite.into(),
+        }
     }
 
     /// Every block whose top face shows texture layer `top_layer` grows grass, tinted like
     /// that face (the block's tint if the face is tinted, white otherwise), so the root of a
     /// card has the colour of the ground under it.
-    pub fn from_top_layer(looks: &BlockLooks, top_layer: u16, sprite: Sprite) -> Self {
+    pub fn from_top_layer(looks: &BlockLooks, top_layer: u16, sprite: Option<Sprite>) -> Self {
         let appearances = looks.appearances();
         let tints = (0..=u16::MAX)
             .take(appearances.len())
@@ -123,7 +127,7 @@ impl CoverLooks {
         self.tints.get(usize::from(block.0)).copied().flatten()
     }
 
-    pub fn sprite(&self) -> Sprite {
+    pub fn sprite(&self) -> Option<Sprite> {
         self.sprite
     }
 
@@ -274,7 +278,8 @@ impl Cards {
     }
 }
 
-/// The cards of chunk `pos` (`chunk`), `above` being what lies over its top layer.
+/// The cards of chunk `pos` (`chunk`), `above` being what lies over its top layer. None
+/// without a sprite.
 pub fn build_cards(
     pos: ChunkPos,
     chunk: &ChunkStorage,
@@ -283,8 +288,11 @@ pub fn build_cards(
     params: &CardParams,
 ) -> Cards {
     let mut cards = Cards::default();
+    let Some(sprite) = looks.sprite else {
+        return cards;
+    };
     for_each_site(pos, chunk, above, looks, |block, local, tint| {
-        push_site(&mut cards, block, local, tint, looks.sprite, params);
+        push_site(&mut cards, block, local, tint, sprite, params);
     });
     cards
 }
@@ -759,7 +767,7 @@ mod tests {
             block(face(5, FaceFlags::default()), [255, 0, 0]),
             block(face(6, FaceFlags::TINTED), [255, 0, 0]),
         ]));
-        let cover = CoverLooks::from_top_layer(&looks, 5, SPRITE);
+        let cover = CoverLooks::from_top_layer(&looks, 5, Some(SPRITE));
         assert_eq!(cover.tint(BlockId::AIR), None);
         assert_eq!(cover.tint(BlockId(1)), Some([1.0, 0.0, 0.0]));
         assert_eq!(
@@ -769,7 +777,21 @@ mod tests {
         );
         assert_eq!(cover.tint(BlockId(3)), None);
         assert_eq!(cover.tint(BlockId(99)), None, "unknown id");
-        assert_eq!(cover.sprite(), SPRITE);
+        assert_eq!(cover.sprite(), Some(SPRITE));
+        // Without a sprite: the same sites, no cards (blades need no sprite).
+        let bare = CoverLooks::from_top_layer(&looks, 5, None);
+        assert_eq!(bare.tint(BlockId(1)), Some([1.0, 0.0, 0.0]));
+        assert_eq!(bare.sprite(), None);
+        let mut chunk = ChunkStorage::default();
+        chunk.set(at(1, 1, 1), BlockId(1));
+        let cards = build_cards(
+            ChunkPos::new(0, 0, 0),
+            &chunk,
+            Above::OutsideWorld,
+            &bare,
+            &params(),
+        );
+        assert_eq!(cards, Cards::default());
     }
 
     #[test]
