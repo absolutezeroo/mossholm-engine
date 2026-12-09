@@ -15,7 +15,7 @@
 use bevy::prelude::*;
 use game_net::{MoveAction, NetClientPlugin, NetServerPlugin};
 use game_protocol::MoveInput;
-use game_sim::{MoveState, SimPos, SimVel};
+use game_sim::{MoveAbilities, MoveState, SimPos, SimVel};
 use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::{ChannelRegistry, ComponentRegistry, MessageRegistry};
 use serde::Serialize;
@@ -63,6 +63,9 @@ fn golden_component_bytes() {
     for state in states {
         dump += &format!("{state:?} -> {}\n", hex(&state));
     }
+    for abilities in [MoveAbilities::default(), MoveAbilities { fly: true }] {
+        dump += &format!("{abilities:?} -> {}\n", hex(&abilities));
+    }
     let inputs = [
         MoveInput::default(),
         MoveInput {
@@ -72,6 +75,10 @@ fn golden_component_bytes() {
         MoveInput {
             yaw: u16::MAX,
             buttons: u8::MAX,
+        },
+        MoveInput {
+            yaw: 0,
+            buttons: MoveInput::FLY | MoveInput::JUMP,
         },
     ];
     for input in inputs {

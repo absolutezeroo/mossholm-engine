@@ -41,7 +41,7 @@ A success is `{"jsonrpc":"2.0","id":1,"result":...}`; a failure is `{"jsonrpc":"
 rpc game/status
 ```
 
-Fields: `protocol_version`, `fps`, `frame_time_ms`, `tick`, `connection` (`connecting`/`connected`/`disconnected`), `rtt_ms`, `jitter_ms`, `player` (`position` in blocks, exact `position_units` in 1/4096 block, `block`, `chunk`, `velocity` in blocks/s, `on_ground`, `coyote_ticks`, `jump_buffer_ticks`), `facing` (`cardinal`, `yaw_deg`, `yaw_units`), `free_camera` (`enabled`, `position`, `yaw_deg`, `pitch_deg`), `target` (`block`, `face`, `name`, `distance`), `chunks` (`loaded`, `meshed`), `mesh_queue` (`pending`, `in_flight`, `finished`). Absent parts are `null`. North is -Z, east +X.
+Fields: `protocol_version`, `fps`, `frame_time_ms`, `tick`, `connection` (`connecting`/`connected`/`disconnected`), `rtt_ms`, `jitter_ms`, `player` (`position` in blocks, exact `position_units` in 1/4096 block, `block`, `chunk`, `velocity` in blocks/s, `on_ground`, `coyote_ticks`, `jump_buffer_ticks`, `flying` and `can_fly` (fly mode, ADR 0026)), `facing` (`cardinal`, `yaw_deg`, `yaw_units`), `free_camera` (`enabled`, `position`, `yaw_deg`, `pitch_deg`), `target` (`block`, `face`, `name`, `distance`), `chunks` (`loaded`, `meshed`), `mesh_queue` (`pending`, `in_flight`, `finished`). Absent parts are `null`. North is -Z, east +X.
 
 ### `game/screenshot`: a PNG of the window
 

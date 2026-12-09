@@ -5,6 +5,13 @@ Format : `## v<N> — AAAA-MM-JJ` puis la liste des changements sur le fil et l'
 
 Goldens du format (vérifiés par `cargo xtask protocol-check`) : un snapshot modifié ou supprimé, ou ajouté en même temps qu'une source du format, exige un incrément et une entrée ; un golden ajouté seul (couverture du format existant) exige une entrée ici. Dossiers : `crates/game_protocol/tests/snapshots` (messages) et `crates/game_net/tests/snapshots` (composants répliqués, input, ordre d'enregistrement lightyear).
 
+## v5 — 2026-12-09
+
+- `MoveInput.buttons`: bit 7 gets a meaning, `MoveInput::FLY` ("wants to fly", a held mode the client toggles locally); `ALL_BUTTONS` is now `0xFF`. Bytes unchanged (still at most 4), semantics changed: the simulation flies only if the player's `MoveAbilities.fly` allows it and otherwise clears the bit before use. While flying, `JUMP` moves up and `SNEAK` moves down instead of crouching; `SPRINT` speeds up the horizontal flight. ADR 0026.
+- `game_net`: new replicated and predicted component `game_sim::MoveAbilities { fly: bool }` (postcard: one byte), registered **last** (component 3, after the `ClientIntent` registration): no existing id moves. Set by the server only (at player spawn, from `FlightPolicy`).
+- `MoveState` bytes unchanged: `MoveState::flying()` reads `FLY` from `prev_buttons`, which keeps it only when it was allowed.
+- Goldens: `tests/snapshots/move_input__golden_wire_format.snap` (one `FLY` case added), `game_net` `wire_format__golden_component_bytes.snap` (`MoveAbilities` and a `FLY` input added) and `wire_format__golden_registration_order.snap` (`MoveAbilities` appended). Pending human review (`.snap.new` files).
+
 ## v4 — 2026-12-08
 
 - `ClientIntent`: variant appended at the end, 1 `ChunkAck { count: u16 }` (varint, at most 4 bytes encoded). Cumulative flow control of the server's in-flight chunk window over the ordered `World` channel: "I received `count` more `ChunkData`". Names no chunk (INV-18); the server frees at most the chunks in flight, counts the excess and caps the acks read per frame.

@@ -25,7 +25,8 @@ use crate::{ServerConfig, ServerPlugin, ServerWorld};
 /// ([`EditLimits`](crate::edit::EditLimits),
 /// [`InputLimits`](game_net::InputLimits),
 /// [`StreamingLimits`](crate::streaming::StreamingLimits),
-/// [`WorldLimits`](crate::WorldLimits)). No `LogPlugin`, no transport.
+/// [`WorldLimits`](crate::WorldLimits), [`FlightPolicy`](crate::FlightPolicy)). No
+/// `LogPlugin`, no transport.
 pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mut App {
     // ponytail: no error metric yet; add a counter with the metrics endpoint.
     app.set_error_handler(bevy::ecs::error::error)
@@ -39,6 +40,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.input_limits())
         .insert_resource(config.streaming_limits())
         .insert_resource(config.world_limits())
+        .insert_resource(config.flight_policy())
 }
 
 /// Loads the base game content (`content_dir/core`): its blocks and its world generator

@@ -11,7 +11,7 @@ use bevy::{
     ecs::system::SystemParam,
     prelude::*,
 };
-use game_sim::{Blocks, MoveState, SimPos, SimVel, Tick, VoxelWorld};
+use game_sim::{Blocks, MoveAbilities, MoveState, SimPos, SimVel, Tick, VoxelWorld};
 use game_voxel::{RayHit, SubBlockPos};
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, Connecting, PingManager};
@@ -55,6 +55,10 @@ pub struct PlayerStatus {
     /// In 1/4096 block per tick.
     pub velocity: SubBlockPos,
     pub movement: MoveState,
+    /// The last simulated tick flew (`MoveState::flying`, ADR 0026).
+    pub flying: bool,
+    /// The server lets this player fly (replicated `MoveAbilities`; none = no).
+    pub can_fly: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -99,8 +103,17 @@ type ConnectionQuery<'w, 's> = Query<
 #[derive(SystemParam)]
 pub struct StatusSource<'w, 's> {
     diagnostics: Res<'w, DiagnosticsStore>,
-    players:
-        Query<'w, 's, (&'static SimPos, &'static SimVel, &'static MoveState), With<LocalPlayer>>,
+    players: Query<
+        'w,
+        's,
+        (
+            &'static SimPos,
+            &'static SimVel,
+            &'static MoveState,
+            Option<&'static MoveAbilities>,
+        ),
+        With<LocalPlayer>,
+    >,
     cameras: Query<'w, 's, &'static OrbitCamera>,
     free_cameras: Query<'w, 's, (&'static Transform, &'static FreeCameraState)>,
     targeted: Res<'w, TargetedBlock>,
@@ -119,10 +132,12 @@ impl StatusSource<'_, '_> {
             .players
             .single()
             .ok()
-            .map(|(pos, vel, movement)| PlayerStatus {
+            .map(|(pos, vel, movement, abilities)| PlayerStatus {
                 position: pos.0,
                 velocity: vel.0,
                 movement: *movement,
+                flying: movement.flying(),
+                can_fly: abilities.is_some_and(|abilities| abilities.fly),
             });
         let free_camera = self
             .free_cameras
@@ -232,6 +247,7 @@ pub(crate) mod tests {
         let movement = MoveState {
             on_ground: true,
             coyote_ticks: 2,
+            prev_buttons: game_protocol::MoveInput::FLY,
             ..MoveState::default()
         };
         app.world_mut().spawn((
@@ -239,6 +255,7 @@ pub(crate) mod tests {
             SimPos(SubBlockPos::new(4096, 65 * 4096, -2048)),
             SimVel(SubBlockPos::new(0, -100, 0)),
             movement,
+            MoveAbilities { fly: true },
         ));
         // Another player is not the local one.
         app.world_mut().spawn((
@@ -260,6 +277,8 @@ pub(crate) mod tests {
                 position: SubBlockPos::new(4096, 65 * 4096, -2048),
                 velocity: SubBlockPos::new(0, -100, 0),
                 movement,
+                flying: true,
+                can_fly: true,
             })
         );
         assert_eq!(

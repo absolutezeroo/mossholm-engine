@@ -86,6 +86,21 @@ fn defaults_without_any_source() {
     assert_eq!(config.interest(), Interest::DEFAULT);
     assert_eq!(config.edit_limits(), crate::edit::EditLimits::default());
     assert_eq!(config.input_limits(), game_net::InputLimits::default());
+    assert_eq!(
+        config.flight_policy(),
+        crate::session::FlightPolicy::default()
+    );
+}
+
+#[test]
+fn allow_flight_is_read_from_the_file_only() {
+    let config = config(Some("(allow_flight: true)"), &[]);
+    assert_eq!(config.allow_flight.origin, ConfigOrigin::file(PATH));
+    let policy = config.flight_policy();
+    assert!(policy.everyone && policy.host.is_none());
+    // A non-boolean is a parse error at its position, never a silent "no".
+    let found = errors(Some("(allow_flight: 1)"), &[]);
+    assert_eq!(found, [(String::new(), format!("{PATH}:1:15"))]);
 }
 
 #[test]
@@ -556,6 +571,7 @@ fn template_parses_back_to_the_defaults() {
             chunk_unload_delay_ticks: Some(DEFAULT_UNLOAD_DELAY_TICKS),
             max_modified_chunks: Some(DEFAULT_MAX_MODIFIED_CHUNKS),
             max_modified_chunks_per_client: Some(DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT),
+            allow_flight: Some(false),
             log_filter: Some("info".to_owned()),
         }
     );

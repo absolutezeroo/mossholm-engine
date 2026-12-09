@@ -79,6 +79,10 @@
     // one client cannot use up max_modified_chunks for everyone; a reconnection
     // starts afresh. Range: 1 to max_modified_chunks.
     max_modified_chunks_per_client: 1024,
+    // Let every player fly (double tap Space: no gravity, Space up, Ctrl down, Shift
+    // faster; collisions stay on). Off by default; single player always lets its host
+    // fly. Fly speeds are simulation rules, not settings (ADR 0026).
+    allow_flight: false,
     // Log filter, tracing EnvFilter syntax ("info", "info,game_server=debug").
     // RUST_LOG, when set, adds its directives on top (dedicated server only).
     log_filter: "info",

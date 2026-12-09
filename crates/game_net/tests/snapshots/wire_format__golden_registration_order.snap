@@ -23,3 +23,4 @@ components:
   0: game_sim::physics::movement::SimPos
   1: game_sim::physics::movement::SimVel
   2: game_sim::physics::player::MoveState
+  3: game_sim::physics::player::MoveAbilities

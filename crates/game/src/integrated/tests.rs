@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
 use game_client::ClientCorePlugin;
-use game_sim::{Blocks, TICK_DURATION, VoxelWorld};
+use game_sim::{Blocks, MoveAbilities, TICK_DURATION, VoxelWorld};
 use lightyear::prelude::{Controlled, Predicted};
 
 use super::{IntegratedServer, WorldSettings, start};
@@ -68,6 +68,26 @@ fn the_client_joins_the_integrated_server_and_stop_joins_its_thread() {
             > 0
             && local_players(app) == 1
     });
+    server.stop().unwrap();
+}
+
+/// ADR 0026: the integrated server grants flight to its own host (`FlightPolicy::host`), and
+/// the ability reaches the client's predicted player, without `allow_flight`.
+#[test]
+fn the_host_player_may_fly() {
+    let (mut client, server) = started();
+    let local_abilities = |app: &mut App| {
+        app.world_mut()
+            .query_filtered::<&MoveAbilities, (With<Controlled>, With<Predicted>)>()
+            .iter(app.world())
+            .next()
+            .copied()
+    };
+    update_until(&mut client, |app| local_abilities(app).is_some());
+    assert_eq!(
+        local_abilities(&mut client),
+        Some(MoveAbilities { fly: true })
+    );
     server.stop().unwrap();
 }
 

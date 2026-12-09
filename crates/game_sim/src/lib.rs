@@ -17,9 +17,10 @@ pub use edit::{
 pub use physics::collision::{MoveResult, move_aabb};
 pub use physics::movement::{PlayerInput, PrevSimPos, SimPos, SimVel, player_bundle};
 pub use physics::player::{
-    AIR_ACCEL, AIR_MOMENTUM, COYOTE_TICKS, GRAVITY, GROUND_MOMENTUM, JUMP_BUFFER_TICKS,
-    JUMP_VELOCITY, MoveState, PLAYER_HALF_WIDTH, PLAYER_HEIGHT, PlayerState, SNEAK_ACCEL,
-    SPRINT_ACCEL, TERMINAL_FALL_SPEED, VERTICAL_DRAG, WALK_ACCEL, player_aabb, step_player,
+    AIR_ACCEL, AIR_MOMENTUM, COYOTE_TICKS, FLY_ACCEL, FLY_MOMENTUM, FLY_SPRINT_ACCEL,
+    FLY_VERTICAL_ACCEL, GRAVITY, GROUND_MOMENTUM, JUMP_BUFFER_TICKS, JUMP_VELOCITY, MoveAbilities,
+    MoveState, PLAYER_HALF_WIDTH, PLAYER_HEIGHT, PlayerState, SNEAK_ACCEL, SPRINT_ACCEL,
+    TERMINAL_FALL_SPEED, VERTICAL_DRAG, WALK_ACCEL, player_aabb, step_player,
 };
 pub use world::{Blocks, VoxelWorld};
 

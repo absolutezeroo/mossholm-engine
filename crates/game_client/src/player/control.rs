@@ -1,10 +1,12 @@
 //! Local player: keyboard + camera yaw sampled into the networked input at each tick, which
 //! game_net hands to `game_sim` (prediction) and sends to the server; drawn interpolated
-//! between ticks; block editing.
+//! between ticks; block editing; the fly toggle (double tap of Space, ADR 0026).
 //!
 //! The local player entity comes from the server (`net::players` attaches [`LocalPlayer`]).
 //! System order follows Bevy's `physics_in_fixed_timestep` example: camera yaw before the
 //! fixed main loop, interpolation and camera after it.
+
+use std::time::Duration;
 
 use bevy::{
     camera_controller::free_camera::FreeCameraState,
@@ -14,7 +16,8 @@ use bevy::{
 use game_net::{IntentChannel, LocalInputMarker, MoveAction, MoveActionState, WriteMoveInput};
 use game_protocol::{ClientIntent, MoveInput};
 use game_sim::{
-    Blocks, Edit, EditCooldown, PrevSimPos, SimPos, Tick, VoxelWorld, player_aabb, try_edit,
+    Blocks, Edit, EditCooldown, MoveAbilities, PrevSimPos, SimPos, Tick, VoxelWorld, player_aabb,
+    try_edit,
 };
 use game_voxel::{BlockFlags, BlockId, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::client::Client;
@@ -49,7 +52,58 @@ impl JumpLatch {
     }
 }
 
-/// Block placed by right click, chosen with keys 1 to 4.
+/// The local "wants to fly" toggle (ADR 0026), sent as `MoveInput::FLY` at every tick while
+/// on. Only a wish: the simulation flies only with the server-granted [`MoveAbilities`], so the
+/// toggle works only while the local player has it, and is cleared when it does not.
+#[derive(Resource, Default, Debug, PartialEq)]
+pub struct FlyToggle {
+    wanted: bool,
+    /// Real time of the last Space press not yet part of a double tap.
+    last_tap: Option<Duration>,
+}
+
+impl FlyToggle {
+    /// A Space press at real time `now`: a second press within `window` of the first is a
+    /// double tap, which toggles flight if `allowed`. Returns whether it toggled. A third press
+    /// starts a new double tap (it never toggles back at once).
+    pub fn tap(&mut self, now: Duration, window: Duration, allowed: bool) -> bool {
+        match self.last_tap.take() {
+            Some(first) if now.saturating_sub(first) <= window => {
+                self.wanted = allowed && !self.wanted;
+                allowed
+            }
+            _ => {
+                self.last_tap = Some(now);
+                false
+            }
+        }
+    }
+
+    /// Whether `MoveInput::FLY` is sent, once the ability is known: without it the toggle
+    /// turns off (a revoked ability does not come back on by itself).
+    pub fn wanted(&mut self, allowed: bool) -> bool {
+        self.wanted &= allowed;
+        self.wanted
+    }
+}
+
+/// Fly controls. `Default` is the documented value until the client `settings.ron` loads it
+/// (step C5).
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct FlyControls {
+    /// Longest gap between the two Space presses of a double tap (Minecraft: 7 ticks at
+    /// 20 Hz, 350 ms).
+    pub double_tap_window: Duration,
+}
+
+impl Default for FlyControls {
+    fn default() -> Self {
+        Self {
+            double_tap_window: Duration::from_millis(300),
+        }
+    }
+}
+
 /// Slot of the block placed by right click, among the placeable blocks of the loaded content
 /// in registry order; keys 1 to 9 pick it.
 #[derive(Resource, Default)]
@@ -60,6 +114,8 @@ pub struct LocalEditCooldown(EditCooldown);
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<JumpLatch>()
+        .init_resource::<FlyToggle>()
+        .init_resource::<FlyControls>()
         .init_resource::<LocalEditCooldown>()
         .init_resource::<SelectedBlock>()
         .add_systems(
@@ -68,6 +124,7 @@ pub fn plugin(app: &mut App) {
                 // Before `grab_cursor`, so the click that grabs the cursor edits nothing.
                 (select_block, edit_from_mouse.pipe(predict_edit)).before(camera::grab_cursor),
                 latch_jump,
+                toggle_fly,
             )
                 // The F4 free camera owns the keys and the mouse while it is on.
                 .run_if(camera_attached)
@@ -96,6 +153,23 @@ fn latch_jump(keys: Res<'_, ButtonInput<KeyCode>>, mut latch: ResMut<'_, JumpLat
     }
 }
 
+/// A double tap of Space toggles flight, while the local player may fly (ADR 0026). Under
+/// `camera_attached` like the jump: the free camera owns Space.
+fn toggle_fly(
+    keys: Res<'_, ButtonInput<KeyCode>>,
+    time: Res<'_, Time<Real>>,
+    controls: Res<'_, FlyControls>,
+    players: Query<'_, '_, &MoveAbilities, With<LocalPlayer>>,
+    mut fly: ResMut<'_, FlyToggle>,
+) {
+    if keys.just_pressed(KeyCode::Space) {
+        let allowed = players.single().is_ok_and(|abilities| abilities.fly);
+        if fly.tap(time.elapsed(), controls.double_tap_window, allowed) {
+            info!(flying = fly.wanted, "fly mode toggled");
+        }
+    }
+}
+
 /// This tick's input into the local player's networked input state: game_net copies it into
 /// `PlayerInput` for prediction, lightyear sends it to the server. A held jump is sent held
 /// at every tick; a tap at the first tick after it.
@@ -103,16 +177,25 @@ fn latch_jump(keys: Res<'_, ButtonInput<KeyCode>>, mut latch: ResMut<'_, JumpLat
 /// Keys are physical positions: W/A/S/D is Z/Q/S/D on an AZERTY keyboard.
 ///
 /// While the F4 free camera is on, the keys are its own: the input is still sent every tick
-/// (the server and prediction keep ticking), with no button, so the player stands still.
+/// (the server and prediction keep ticking), with no button, so the player stands still. The
+/// fly toggle is a mode, not a key: it is still sent, so a flying player keeps hovering.
 fn write_move_input(
     keys: Res<'_, ButtonInput<KeyCode>>,
     cameras: Query<'_, '_, (&OrbitCamera, Option<&FreeCameraState>)>,
     mut latch: ResMut<'_, JumpLatch>,
-    mut players: Query<'_, '_, &mut MoveActionState, With<LocalInputMarker>>,
+    mut fly: ResMut<'_, FlyToggle>,
+    mut players: Query<
+        '_,
+        '_,
+        (&mut MoveActionState, Option<&MoveAbilities>),
+        With<LocalInputMarker>,
+    >,
 ) {
-    let (Ok((orbit, free)), Ok(mut action)) = (cameras.single(), players.single_mut()) else {
+    let (Ok((orbit, free)), Ok((mut action, abilities))) = (cameras.single(), players.single_mut())
+    else {
         return;
     };
+    let flying = fly.wanted(abilities.is_some_and(|abilities| abilities.fly));
     let attached = !free.is_some_and(|state| state.enabled);
     // Consumed either way: a tap from before F4 must not jump after it.
     let jump = latch.take() || keys.pressed(KeyCode::Space);
@@ -123,7 +206,8 @@ fn write_move_input(
         | bit(keys.pressed(KeyCode::KeyD), MoveInput::RIGHT)
         | bit(jump, MoveInput::JUMP)
         | bit(keys.pressed(KeyCode::ShiftLeft), MoveInput::SPRINT)
-        | bit(keys.pressed(KeyCode::ControlLeft), MoveInput::SNEAK);
+        | bit(keys.pressed(KeyCode::ControlLeft), MoveInput::SNEAK)
+        | if flying { MoveInput::FLY } else { 0 };
     action.0 = MoveAction(MoveInput {
         yaw: orbit.move_yaw(),
         buttons,
@@ -294,6 +378,88 @@ mod tests {
             .remove_resource::<lightyear::prelude::Rollback>();
         app.world_mut().run_schedule(FixedPreUpdate);
         assert_eq!(jump(&app), MoveInput::JUMP);
+    }
+
+    const WINDOW: Duration = Duration::from_millis(300);
+    const fn ms(ms: u64) -> Duration {
+        Duration::from_millis(ms)
+    }
+
+    #[test]
+    fn a_double_tap_toggles_flight_only_when_allowed() {
+        let mut fly = FlyToggle::default();
+        assert!(!fly.tap(ms(1000), WINDOW, true), "a single tap is a jump");
+        assert!(
+            fly.tap(ms(1250), WINDOW, true),
+            "second tap within the window"
+        );
+        assert!(fly.wanted(true));
+        // A third tap starts a new double tap; too slow a second one does not toggle.
+        assert!(!fly.tap(ms(1400), WINDOW, true));
+        assert!(!fly.tap(ms(1800), WINDOW, true));
+        assert!(fly.wanted(true));
+        assert!(fly.tap(ms(2000), WINDOW, true), "toggles back off");
+        assert!(!fly.wanted(true));
+        // Without the ability, a double tap does nothing.
+        assert!(!fly.tap(ms(3000), WINDOW, false));
+        assert!(!fly.tap(ms(3100), WINDOW, false));
+        assert!(!fly.wanted(false));
+    }
+
+    #[test]
+    fn a_revoked_ability_turns_the_toggle_off_for_good() {
+        let mut fly = FlyToggle::default();
+        fly.tap(ms(0), WINDOW, true);
+        fly.tap(ms(100), WINDOW, true);
+        assert!(fly.wanted(true));
+        assert!(!fly.wanted(false), "revoked");
+        assert!(!fly.wanted(true), "granted again: off until toggled");
+    }
+
+    /// The FLY bit follows the toggle and the replicated ability, and is sent even while the
+    /// F4 free camera owns the keys.
+    #[test]
+    fn the_fly_bit_is_sent_with_the_ability_even_with_the_free_camera() {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<TargetedBlock>()
+            .add_plugins(plugin);
+        let camera = app.world_mut().spawn(OrbitCamera::default()).id();
+        let player = app
+            .world_mut()
+            .spawn((
+                MoveActionState::default(),
+                LocalInputMarker::default(),
+                MoveAbilities { fly: true },
+            ))
+            .id();
+        let mut fly = app.world_mut().resource_mut::<FlyToggle>();
+        fly.tap(ms(0), WINDOW, true);
+        fly.tap(ms(100), WINDOW, true);
+        let buttons = |app: &mut App| {
+            app.world_mut().run_schedule(FixedPreUpdate);
+            app.world()
+                .get::<MoveActionState>(player)
+                .unwrap()
+                .0
+                .0
+                .buttons
+        };
+        assert_eq!(buttons(&mut app), MoveInput::FLY);
+        // A private field: no struct literal.
+        let mut free = FreeCameraState::default();
+        free.enabled = true;
+        app.world_mut().entity_mut(camera).insert(free);
+        assert_eq!(
+            buttons(&mut app),
+            MoveInput::FLY,
+            "free camera: still flying"
+        );
+        app.world_mut()
+            .entity_mut(player)
+            .insert(MoveAbilities { fly: false });
+        assert_eq!(buttons(&mut app), 0, "revoked: not sent");
     }
 
     #[test]

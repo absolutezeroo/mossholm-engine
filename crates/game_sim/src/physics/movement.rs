@@ -8,7 +8,7 @@ use game_protocol::MoveInput;
 use game_voxel::SubBlockPos;
 use serde::{Deserialize, Serialize};
 
-use crate::physics::player::{MoveState, PlayerState, step_player};
+use crate::physics::player::{MoveAbilities, MoveState, PlayerState, step_player};
 use crate::{Blocks, VoxelWorld};
 
 /// Simulated feet position (center of the bottom face of the box), in 1/4096 of a block.
@@ -30,13 +30,15 @@ pub struct SimVel(pub SubBlockPos);
 #[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub struct PlayerInput(pub MoveInput);
 
-/// Components of a simulated player standing at `feet`, at rest.
+/// Components of a simulated player standing at `feet`, at rest, with no ability (no flight:
+/// the server grants [`MoveAbilities`] by replacing the component, ADR 0026).
 pub fn player_bundle(feet: SubBlockPos) -> impl Bundle {
     (
         SimPos(feet),
         PrevSimPos(feet),
         SimVel::default(),
         MoveState::default(),
+        MoveAbilities::default(),
         PlayerInput::default(),
     )
 }
@@ -57,18 +59,29 @@ fn save_prev_pos(mut players: Query<'_, '_, (&SimPos, &mut PrevSimPos)>) {
     }
 }
 
+/// The simulated components of one player, as [`move_players`] reads them. A missing
+/// [`MoveAbilities`] means none.
+type PlayerQueryData = (
+    &'static PlayerInput,
+    Option<&'static MoveAbilities>,
+    &'static mut SimPos,
+    &'static mut SimVel,
+    &'static mut MoveState,
+);
+
 /// Players do not interact with each other yet, so the (unspecified) query order does not
 /// matter. Sort by a stable id here once they do (pushing, placing blocks on each other).
 fn move_players(
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
-    mut players: Query<'_, '_, (&PlayerInput, &mut SimPos, &mut SimVel, &mut MoveState)>,
+    mut players: Query<'_, '_, PlayerQueryData>,
 ) {
-    for (input, mut pos, mut vel, mut movement) in &mut players {
+    for (input, abilities, mut pos, mut vel, mut movement) in &mut players {
         let mut state = PlayerState {
             pos: pos.0,
             vel: vel.0,
             movement: *movement,
+            abilities: abilities.copied().unwrap_or_default(),
         };
         step_player(&mut state, input.0, &world, &blocks);
         // `set_if_neq`: a frozen or resting player does not trigger change detection.
@@ -111,6 +124,7 @@ mod tests {
                 pos: world.get::<SimPos>(player).unwrap().0,
                 vel: world.get::<SimVel>(player).unwrap().0,
                 movement: *world.get::<MoveState>(player).unwrap(),
+                abilities: *world.get::<MoveAbilities>(player).unwrap(),
             });
         }
         states
@@ -164,6 +178,46 @@ mod tests {
             run_ecs(sim_app(), feet, 300, script),
             run_ecs(sim_app(), feet, 300, script)
         );
+    }
+
+    /// `move_players` reads the [`MoveAbilities`] component: the same FLY + JUMP input flies
+    /// with it and only jumps without it (the bundle's default).
+    #[test]
+    fn move_players_reads_the_fly_ability() {
+        let fly_up = input(0, MoveInput::FLY | MoveInput::JUMP);
+        let run = |fly: bool| {
+            let mut app = sim_app();
+            app.insert_resource(floor_world());
+            let player = app
+                .world_mut()
+                .spawn(player_bundle(SubBlockPos::new(0, 0, 0)))
+                .insert((PlayerInput(fly_up), MoveAbilities { fly }))
+                .id();
+            for _ in 0..60 {
+                app.update();
+            }
+            let world = app.world();
+            (
+                world.get::<SimPos>(player).unwrap().0,
+                *world.get::<MoveState>(player).unwrap(),
+            )
+        };
+        let (walk_pos, walk_state) = run(false);
+        assert_eq!(walk_pos.y, 0, "jumped once and landed");
+        assert!(!walk_state.flying());
+        let (fly_pos, fly_state) = run(true);
+        assert!(fly_pos.y > 5 * U, "flew up: {fly_pos:?}");
+        assert!(fly_state.flying());
+        // The ECS run is the pure function's.
+        let mut state = PlayerState {
+            abilities: MoveAbilities { fly: true },
+            ..PlayerState::default()
+        };
+        let world = floor_world();
+        for _ in 0..60 {
+            step_player(&mut state, fly_up, &world, test_registry());
+        }
+        assert_eq!((state.pos, state.movement), (fly_pos, fly_state));
     }
 
     #[test]

@@ -9,6 +9,9 @@
 //! converted to 30 Hz (a per-tick factor `d` becomes `d^(20/30)`, an acceleration in
 //! blocks/tick² is multiplied by `(20/30)²`), except the jump, which is derived from the target
 //! feel (height `h` = 1.25 block, apex after `t` = 0.30 s: `g = 2h/t²`, `v0 = 2h/t`).
+//!
+//! Fly mode (ADR 0026): with `MoveInput::FLY` held **and** the server-granted
+//! [`MoveAbilities::fly`], gravity is off, JUMP moves up and SNEAK down; collisions stay on.
 
 use bevy::prelude::Component;
 use game_protocol::MoveInput;
@@ -59,6 +62,34 @@ pub const JUMP_BUFFER_TICKS: u8 = 4;
 /// `1/√2` in Q16: a diagonal wish direction is not longer than a straight one.
 pub const INV_SQRT_2: i32 = 46_341;
 
+/// Velocity kept per tick while flying, on every axis, Q16: 0.8. Snappier than Minecraft's
+/// flight (0.91 at 20 Hz): a top speed `a / (1 − 0.8)` = 5 × the acceleration, reached at 90 %
+/// in about 10 ticks (0.34 s), and a stop in about as long.
+pub const FLY_MOMENTUM: i32 = 52_429;
+/// Horizontal acceleration while flying: top speed ≈ 1490 units/tick = 10.9 m/s (Minecraft
+/// flight: 10.9 m/s), about twice the sprint.
+pub const FLY_ACCEL: i32 = 298;
+/// Horizontal acceleration while flying and sprinting: top speed ≈ 2980 units/tick = 21.8 m/s
+/// (Minecraft sprint flight: 21.6 m/s). Below 1 block per tick, and every product stays far
+/// from overflow.
+pub const FLY_SPRINT_ACCEL: i32 = 596;
+/// Vertical acceleration while flying (JUMP up, SNEAK down): top speed ≈ 1025 units/tick =
+/// 7.5 m/s. SPRINT does not change it.
+pub const FLY_VERTICAL_ACCEL: i32 = 205;
+
+/// What the server allows this player's movement to do (ADR 0026). Granted by the server
+/// only (never from a client message), replicated to every client and predicted by its owner,
+/// so prediction and replay read the same value as the server. A change at tick T costs the
+/// owner one rollback.
+///
+/// Wire format: postcard, field order is part of the protocol. A new ability (noclip) is a new
+/// field at the end and a protocol bump.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
+pub struct MoveAbilities {
+    /// May fly: `MoveInput::FLY` is honoured. Without it the bit is cleared before use.
+    pub fly: bool,
+}
+
 /// Movement state besides position and velocity. Everything that influences the next tick
 /// lives here (never in a `Local` or a timer), so a rollback restores it: it is replicated and
 /// predicted along with `SimPos` and `SimVel`.
@@ -70,8 +101,19 @@ pub struct MoveState {
     pub coyote_ticks: u8,
     /// Remaining ticks during which a buffered jump press can still trigger a jump.
     pub jump_buffer_ticks: u8,
-    /// Buttons of the previous tick (masked), to detect the jump press edge.
+    /// Buttons of the previous tick, to detect the jump press edge. Masked: `FLY` is kept only
+    /// if the abilities allowed it, so it also tells whether the last tick flew
+    /// ([`MoveState::flying`]).
     pub prev_buttons: u8,
+}
+
+impl MoveState {
+    /// The last simulated tick was flying: `MoveInput::FLY` held and allowed by
+    /// [`MoveAbilities`] (ADR 0026). Read from [`MoveState::prev_buttons`], so it replicates
+    /// with no extra field.
+    pub const fn flying(&self) -> bool {
+        self.prev_buttons & MoveInput::FLY != 0
+    }
 }
 
 /// Full simulated state of one player.
@@ -82,6 +124,8 @@ pub struct PlayerState {
     /// Velocity, units per tick.
     pub vel: SubBlockPos,
     pub movement: MoveState,
+    /// Read only: what the server allows (fly mode).
+    pub abilities: MoveAbilities,
 }
 
 /// The player box standing at `feet`.
@@ -93,13 +137,18 @@ pub const fn player_aabb(feet: SubBlockPos) -> Aabb {
 ///
 /// Rules:
 /// - opposite buttons cancel out (FORWARD + BACK = no forward movement); SNEAK wins over SPRINT;
-///   bit 7 of `buttons` is ignored;
-/// - the jump triggers on the press edge (JUMP now, not on the previous tick), possibly
+/// - `MoveInput::FLY` is cleared unless `state.abilities.fly`: without the capability, the bit
+///   changes nothing at all (ADR 0026);
+/// - flying (FLY held and allowed): no gravity, JUMP moves up and SNEAK down (both cancel),
+///   SPRINT speeds up the horizontal motion only, SNEAK does not slow it; no jump, and the jump
+///   buffer and coyote time are cleared; landing does not leave flight;
+/// - walking: the jump triggers on the press edge (JUMP now, not on the previous tick), possibly
 ///   buffered for [`JUMP_BUFFER_TICKS`], if the player is on the ground or left it less than
 ///   [`COYOTE_TICKS`] ago; holding JUMP never jumps again;
-/// - if the move touches an unloaded chunk, the tick is a no-op (the player freezes, its state
-///   is unchanged);
-/// - collisions follow the `SOLID` flag of `registry` (see [`move_aabb`]).
+/// - if the move touches an unloaded chunk, the player freezes: position and movement state
+///   unchanged, velocity zeroed, so the next tick's input decides (it can move away from the
+///   missing chunk at once); the world's border is a wall, never a freeze (see [`move_aabb`]);
+/// - collisions follow the `SOLID` flag of `registry` (see [`move_aabb`]), flying or not.
 pub fn step_player(
     state: &mut PlayerState,
     input: MoveInput,
@@ -107,49 +156,41 @@ pub fn step_player(
     registry: &BlockRegistry,
 ) {
     let mut next = *state;
-    let buttons = input.buttons & MoveInput::ALL_BUTTONS;
+    let mut buttons = input.buttons & MoveInput::ALL_BUTTONS;
+    if !next.abilities.fly {
+        buttons &= !MoveInput::FLY;
+    }
     let held = |button: u8| buttons & button != 0;
+    let flying = held(MoveInput::FLY);
 
     // Jump edge and timers.
     let jump_pressed_now =
         held(MoveInput::JUMP) && next.movement.prev_buttons & MoveInput::JUMP == 0;
     next.movement.prev_buttons = buttons;
-    if jump_pressed_now {
-        next.movement.jump_buffer_ticks = JUMP_BUFFER_TICKS;
-    }
-    let was_on_ground = next.movement.on_ground;
-    let can_jump = was_on_ground || next.movement.coyote_ticks > 0;
-    if !was_on_ground {
-        next.movement.coyote_ticks = next.movement.coyote_ticks.saturating_sub(1);
-    }
-
-    // Horizontal: keep part of the velocity, then accelerate towards the wish direction.
     let (wish_x, wish_z) = wish_direction(input.yaw, buttons);
-    let (momentum, accel) = if !was_on_ground {
-        (AIR_MOMENTUM, AIR_ACCEL)
-    } else if held(MoveInput::SNEAK) {
-        (GROUND_MOMENTUM, SNEAK_ACCEL)
-    } else if held(MoveInput::SPRINT) {
-        (GROUND_MOMENTUM, SPRINT_ACCEL)
-    } else {
-        (GROUND_MOMENTUM, WALK_ACCEL)
-    };
-    next.vel.x = damp(next.vel.x, momentum) + mul_q16(accel, wish_x);
-    next.vel.z = damp(next.vel.z, momentum) + mul_q16(accel, wish_z);
-
-    // Vertical: jump, or drag + gravity.
-    if next.movement.jump_buffer_ticks > 0 && can_jump {
-        next.vel.y = JUMP_VELOCITY;
+    if flying {
+        // A jump buffered or allowed before taking off must not fire after landing.
         next.movement.jump_buffer_ticks = 0;
         next.movement.coyote_ticks = 0;
+        let accel = if held(MoveInput::SPRINT) {
+            FLY_SPRINT_ACCEL
+        } else {
+            FLY_ACCEL
+        };
+        let vertical = i32::from(held(MoveInput::JUMP)) - i32::from(held(MoveInput::SNEAK));
+        next.vel.x = damp(next.vel.x, FLY_MOMENTUM) + mul_q16(accel, wish_x);
+        next.vel.z = damp(next.vel.z, FLY_MOMENTUM) + mul_q16(accel, wish_z);
+        next.vel.y = damp(next.vel.y, FLY_MOMENTUM) + vertical * FLY_VERTICAL_ACCEL;
     } else {
-        next.movement.jump_buffer_ticks = next.movement.jump_buffer_ticks.saturating_sub(1);
-        next.vel.y = (damp(next.vel.y, VERTICAL_DRAG) - GRAVITY).max(-TERMINAL_FALL_SPEED);
+        walk(&mut next, wish_x, wish_z, held, jump_pressed_now);
     }
 
     // Collision.
     let result = move_aabb(world, registry, player_aabb(next.pos), next.vel);
     if result.frozen {
+        // Not the velocity computed towards the missing chunk: kept, it would push the player
+        // into it at every tick, so it could not turn back until the chunk arrives.
+        state.vel = SubBlockPos::default();
         return;
     }
     next.pos = SubBlockPos::new(
@@ -171,6 +212,48 @@ pub fn step_player(
         next.movement.coyote_ticks = COYOTE_TICKS;
     }
     *state = next;
+}
+
+/// The walking velocity update of [`step_player`]: ground or air control, then the jump (edge,
+/// buffer, coyote time) or drag and gravity.
+fn walk(
+    next: &mut PlayerState,
+    wish_x: i32,
+    wish_z: i32,
+    held: impl Fn(u8) -> bool,
+    jump_pressed_now: bool,
+) {
+    if jump_pressed_now {
+        next.movement.jump_buffer_ticks = JUMP_BUFFER_TICKS;
+    }
+    let was_on_ground = next.movement.on_ground;
+    let can_jump = was_on_ground || next.movement.coyote_ticks > 0;
+    if !was_on_ground {
+        next.movement.coyote_ticks = next.movement.coyote_ticks.saturating_sub(1);
+    }
+
+    // Horizontal: keep part of the velocity, then accelerate towards the wish direction.
+    let (momentum, accel) = if !was_on_ground {
+        (AIR_MOMENTUM, AIR_ACCEL)
+    } else if held(MoveInput::SNEAK) {
+        (GROUND_MOMENTUM, SNEAK_ACCEL)
+    } else if held(MoveInput::SPRINT) {
+        (GROUND_MOMENTUM, SPRINT_ACCEL)
+    } else {
+        (GROUND_MOMENTUM, WALK_ACCEL)
+    };
+    next.vel.x = damp(next.vel.x, momentum) + mul_q16(accel, wish_x);
+    next.vel.z = damp(next.vel.z, momentum) + mul_q16(accel, wish_z);
+
+    // Vertical: jump, or drag + gravity.
+    if next.movement.jump_buffer_ticks > 0 && can_jump {
+        next.vel.y = JUMP_VELOCITY;
+        next.movement.jump_buffer_ticks = 0;
+        next.movement.coyote_ticks = 0;
+    } else {
+        next.movement.jump_buffer_ticks = next.movement.jump_buffer_ticks.saturating_sub(1);
+        next.vel.y = (damp(next.vel.y, VERTICAL_DRAG) - GRAVITY).max(-TERMINAL_FALL_SPEED);
+    }
 }
 
 /// Wish direction `(x, z)` in Q16 (length ≈ 1.0, or 0), from the movement buttons, turned by
@@ -258,6 +341,7 @@ pub(crate) mod tests {
                 coyote_ticks: COYOTE_TICKS,
                 ..MoveState::default()
             },
+            abilities: MoveAbilities::default(),
         }
     }
 
@@ -312,21 +396,26 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn opposite_buttons_cancel_and_bit_7_is_ignored() {
+    fn opposite_buttons_cancel_and_fly_without_the_ability_is_ignored() {
         let world = floor_world();
         let all_dirs = MoveInput::FORWARD | MoveInput::BACK | MoveInput::LEFT | MoveInput::RIGHT;
-        for buttons in [all_dirs, MoveInput::FORWARD | MoveInput::BACK, 0x80] {
+        for buttons in [
+            all_dirs,
+            MoveInput::FORWARD | MoveInput::BACK,
+            MoveInput::FLY,
+        ] {
             let mut s = standing();
             step_player(&mut s, input(1234, buttons), &world);
             assert_eq!(s.vel, SubBlockPos::default(), "buttons {buttons:#010b}");
         }
-        // Bit 7 toggling must not create a jump edge either.
+        // Toggling FLY without the ability must not create a jump edge either.
         let mut s = standing();
         step_player(&mut s, input(0, MoveInput::JUMP), &world);
         let mut t = s;
         step_player(&mut s, input(0, MoveInput::JUMP), &world);
-        step_player(&mut t, input(0, MoveInput::JUMP | 0x80), &world);
+        step_player(&mut t, input(0, MoveInput::JUMP | MoveInput::FLY), &world);
         assert_eq!(s, t);
+        assert!(!t.movement.flying());
     }
 
     #[test]
@@ -558,5 +647,377 @@ pub(crate) mod tests {
         // The script really moves and jumps.
         assert!(first.iter().any(|s| s.pos.y > U));
         assert!(first.iter().any(|s| s.pos.x.abs() > 4 * U));
+    }
+    // Fly mode (ADR 0026).
+
+    const FLY: MoveInput = MoveInput {
+        yaw: 0,
+        buttons: MoveInput::FLY,
+    };
+
+    /// `s` with the fly ability.
+    fn can_fly(mut s: PlayerState) -> PlayerState {
+        s.abilities = MoveAbilities { fly: true };
+        s
+    }
+
+    /// Runs `ticks` ticks of `buttons` (yaw 0) and returns the final state.
+    fn run_buttons(mut s: PlayerState, buttons: u8, ticks: u32, world: &VoxelWorld) -> PlayerState {
+        for _ in 0..ticks {
+            step_player(&mut s, input(0, buttons), world);
+        }
+        s
+    }
+
+    #[test]
+    fn flying_has_no_gravity() {
+        let world = floor_world();
+        let mut s = can_fly(standing());
+        s.pos.y = 5 * U;
+        s.movement = MoveState::default();
+        for _ in 0..60 {
+            step_player(&mut s, FLY, &world);
+            assert_eq!(s.pos.y, 5 * U, "hovers");
+            assert_eq!(s.vel, SubBlockPos::default());
+            assert!(s.movement.flying());
+        }
+        // The same hover without the ability falls.
+        let mut t = s;
+        t.abilities = MoveAbilities::default();
+        step_player(&mut t, FLY, &world);
+        assert!(t.vel.y < 0 && !t.movement.flying());
+    }
+
+    #[test]
+    fn jump_flies_up_sneak_flies_down_and_the_floor_stops_the_descent() {
+        let world = floor_world();
+        let up = run_buttons(
+            can_fly(standing()),
+            MoveInput::FLY | MoveInput::JUMP,
+            30,
+            &world,
+        );
+        assert!(
+            (1020..=1030).contains(&up.vel.y),
+            "vertical top {}",
+            up.vel.y
+        );
+        assert!(
+            up.pos.y > 6 * U,
+            "about 7.5 blocks in one second: {}",
+            up.pos.y
+        );
+        assert!(!up.movement.on_ground);
+        assert_eq!(up.movement.jump_buffer_ticks, 0);
+
+        // Both cancel: the upward speed decays to a hover.
+        let both = run_buttons(
+            up,
+            MoveInput::FLY | MoveInput::JUMP | MoveInput::SNEAK,
+            60,
+            &world,
+        );
+        assert_eq!(both.vel.y, 0);
+
+        let down = run_buttons(both, MoveInput::FLY | MoveInput::SNEAK, 120, &world);
+        assert_eq!(down.pos.y, 0, "stopped by the floor");
+        assert!(down.movement.on_ground, "pressing down into the floor");
+        assert!(down.movement.flying(), "landing does not leave flight");
+        assert_eq!(down.vel.y, 0);
+    }
+
+    #[test]
+    fn fly_is_faster_than_sprint_and_sprint_flight_faster_still() {
+        let world = floor_world();
+        let top = |buttons: u8| {
+            // From the +Z end of the loaded area: 60 ticks of sprint flight cover about 40
+            // blocks towards -Z, all inside it (a frozen player has no velocity to measure).
+            let mut s = can_fly(standing());
+            s.pos = SubBlockPos::new(0, 2 * U, 28 * U);
+            -run_buttons(s, buttons, 60, &world).vel.z
+        };
+        let fly = top(MoveInput::FLY | MoveInput::FORWARD);
+        let fly_sprint = top(MoveInput::FLY | MoveInput::FORWARD | MoveInput::SPRINT);
+        assert!((1485..=1495).contains(&fly), "fly {fly} ≈ 10.9 m/s");
+        assert!(
+            (2975..=2985).contains(&fly_sprint),
+            "sprint flight {fly_sprint} ≈ 21.8 m/s"
+        );
+        let sprint = -run_buttons(
+            standing(),
+            MoveInput::FORWARD | MoveInput::SPRINT,
+            60,
+            &world,
+        )
+        .vel
+        .z;
+        assert!(fly > sprint && fly_sprint > fly);
+        // While flying, SNEAK means down: it does not slow the horizontal motion (here it
+        // pushes into the floor).
+        let on_floor = |buttons: u8| -run_buttons(can_fly(standing()), buttons, 60, &world).vel.z;
+        assert_eq!(
+            on_floor(MoveInput::FLY | MoveInput::FORWARD | MoveInput::SNEAK),
+            on_floor(MoveInput::FLY | MoveInput::FORWARD)
+        );
+    }
+
+    #[test]
+    fn flying_collides_with_ceilings_and_walls() {
+        let mut world = floor_world();
+        for z in -32..32 {
+            for x in -32..32 {
+                world.set_block(BlockPos::new(x, 4, z), STONE); // ceiling, bottom face at y = 4
+            }
+        }
+        for y in 0..4 {
+            for x in -32..32 {
+                world.set_block(BlockPos::new(x, y, -4), STONE); // wall, face at z = -3
+            }
+        }
+        let up = run_buttons(
+            can_fly(standing()),
+            MoveInput::FLY | MoveInput::JUMP,
+            60,
+            &world,
+        );
+        assert_eq!(up.pos.y, 4 * U - PLAYER_HEIGHT, "head against the ceiling");
+        assert_eq!(up.vel.y, 0);
+
+        let ahead = run_buttons(
+            can_fly(standing()),
+            MoveInput::FLY | MoveInput::FORWARD | MoveInput::SPRINT,
+            60,
+            &world,
+        );
+        assert_eq!(ahead.pos.z, -3 * U + PLAYER_HALF_WIDTH, "against the wall");
+        assert_eq!(ahead.vel.z, 0);
+    }
+
+    #[test]
+    fn leaving_flight_falls_and_lands_without_a_stale_jump() {
+        let world = floor_world();
+        // Jump, then start flying in the air with JUMP held: the buffered press is dropped.
+        let mut s = can_fly(standing());
+        step_player(&mut s, input(0, MoveInput::JUMP), &world);
+        let s = run_buttons(s, MoveInput::FLY | MoveInput::JUMP, 20, &world);
+        assert!(s.pos.y > 3 * U);
+        assert_eq!(
+            (s.movement.jump_buffer_ticks, s.movement.coyote_ticks),
+            (0, 0)
+        );
+        // FLY released: gravity is back, the player lands and does not jump again.
+        let landed = run_buttons(s, MoveInput::JUMP, 120, &world);
+        assert_eq!(landed.pos.y, 0);
+        assert!(landed.movement.on_ground && !landed.movement.flying());
+        assert_eq!(landed.vel, SubBlockPos::default());
+    }
+
+    #[test]
+    fn flying_into_an_unloaded_chunk_freezes() {
+        let mut world = floor_world();
+        world.remove_chunk(ChunkPos::new(0, 0, -1));
+        let mut s = can_fly(standing());
+        s.pos = SubBlockPos::new(U / 2, U, U / 2);
+        let s = run_buttons(s, MoveInput::FLY | MoveInput::FORWARD, 30, &world);
+        assert!(s.pos.z >= 0, "stopped before the unloaded chunk");
+        assert_eq!(
+            run_buttons(s, MoveInput::FLY | MoveInput::FORWARD, 5, &world),
+            s
+        );
+    }
+
+    /// The scripted walk with FLY toggled on and off, flying up then down.
+    fn scripted_flight(tick: u32) -> MoveInput {
+        let mut input = scripted_input(tick);
+        if tick % 100 >= 30 {
+            input.buttons |= MoveInput::FLY;
+        }
+        if tick % 100 >= 70 {
+            input.buttons = (input.buttons & !MoveInput::JUMP) | MoveInput::SNEAK;
+        }
+        input
+    }
+
+    #[test]
+    fn same_flight_inputs_give_the_same_trajectory() {
+        let world = floor_world();
+        let run = |abilities: MoveAbilities| {
+            let mut s = standing();
+            s.abilities = abilities;
+            (0..300)
+                .map(|tick| {
+                    step_player(&mut s, scripted_flight(tick), &world);
+                    s
+                })
+                .collect::<Vec<_>>()
+        };
+        let flying = run(MoveAbilities { fly: true });
+        assert_eq!(flying, run(MoveAbilities { fly: true }));
+        assert!(flying.iter().any(|s| s.movement.flying()));
+        assert!(
+            flying.iter().any(|s| s.pos.y > 2 * U),
+            "flies higher than a jump"
+        );
+        // Without the ability, the very same inputs are the walk with FLY cleared.
+        let walking = run(MoveAbilities::default());
+        assert_ne!(walking, flying);
+        let mut s = standing();
+        for (tick, expected) in (0..300).zip(&walking) {
+            let mut input = scripted_flight(tick);
+            input.buttons &= !MoveInput::FLY;
+            step_player(&mut s, input, &world);
+            assert_eq!(&s, expected, "tick {tick}");
+        }
+    }
+
+    proptest::proptest! {
+        /// Without the ability, any input sequence gives exactly the trajectory of the same
+        /// sequence with FLY cleared: a client setting the bit gains nothing.
+        #[test]
+        fn fly_bit_without_the_ability_changes_nothing(
+            inputs in proptest::collection::vec(
+                (proptest::num::u16::ANY, proptest::num::u8::ANY),
+                1..120,
+            ),
+            start_y in 0..(8 * U),
+        ) {
+            let world = floor_world();
+            let mut with_bit = standing();
+            with_bit.pos.y = start_y;
+            with_bit.movement = MoveState::default();
+            let mut without = with_bit;
+            for (yaw, buttons) in inputs {
+                step_player(&mut with_bit, input(yaw, buttons | MoveInput::FLY), &world);
+                step_player(&mut without, input(yaw, buttons & !MoveInput::FLY), &world);
+                proptest::prop_assert_eq!(with_bit, without);
+            }
+        }
+
+        /// With the ability, flight speeds stay bounded by the fly top speeds whatever the
+        /// inputs: nothing builds up past the constants.
+        #[test]
+        fn flight_speed_is_bounded(
+            inputs in proptest::collection::vec(
+                (proptest::num::u16::ANY, proptest::num::u8::ANY),
+                1..120,
+            ),
+        ) {
+            let world = floor_world();
+            let mut s = can_fly(standing());
+            s.pos.y = 4 * U;
+            for (yaw, buttons) in inputs {
+                step_player(&mut s, input(yaw, buttons | MoveInput::FLY), &world);
+                proptest::prop_assert!(horizontal_speed_sq(&s) <= 2990 * 2990, "{:?}", s.vel);
+                proptest::prop_assert!(s.vel.y.abs() <= 1030, "{:?}", s.vel);
+            }
+        }
+    }
+
+    // World border and loaded-area edge (ADR 0026 amendment).
+
+    /// Empty chunks at `chunk_x × chunk_y × (-1..=0)` in chunk units, with a stone floor at
+    /// `floor_y` (block units) under every column, if any.
+    fn chunks_world(chunk_xs: &[i32], chunk_ys: &[i32], floor_y: Option<i32>) -> VoxelWorld {
+        let mut world = VoxelWorld::default();
+        for &cy in chunk_ys {
+            for cz in -1..=0 {
+                for &cx in chunk_xs {
+                    world.insert_chunk(ChunkPos::new(cx, cy, cz), ChunkStorage::default());
+                }
+            }
+        }
+        if let Some(y) = floor_y {
+            for &cx in chunk_xs {
+                for z in -32..32 {
+                    for x in cx * 32..cx * 32 + 32 {
+                        world.set_block(BlockPos::new(x, y, z), STONE);
+                    }
+                }
+            }
+        }
+        world
+    }
+
+    #[test]
+    fn flying_up_stops_at_the_world_ceiling_and_comes_back_down() {
+        use game_voxel::WORLD_MAX_Y;
+        // The highest chunk layer of the world; the one above is outside it, never loaded.
+        let top = WORLD_MAX_Y / 32 - 1;
+        let world = chunks_world(&[-1, 0], &[top], None);
+        let mut s = can_fly(standing());
+        s.pos = SubBlockPos::new(U / 2, (WORLD_MAX_Y - 6) * U, U / 2);
+        s.movement = MoveState::default();
+        let up = run_buttons(s, MoveInput::FLY | MoveInput::JUMP, 30, &world);
+        assert_eq!(
+            up.pos.y,
+            WORLD_MAX_Y * U - PLAYER_HEIGHT,
+            "head against the ceiling"
+        );
+        assert_eq!(up.vel.y, 0, "stopped, not frozen with its upward speed");
+        let down = run_buttons(up, MoveInput::FLY | MoveInput::SNEAK, 10, &world);
+        assert!(down.pos.y < up.pos.y - U, "flies back down: {}", down.pos.y);
+        // Releasing FLY there falls instead of hanging in the air.
+        let mut fall = up;
+        step_player(&mut fall, input(0, NONE), &world);
+        assert!(fall.vel.y < 0 && fall.pos.y < up.pos.y);
+    }
+
+    #[test]
+    fn the_horizontal_world_border_is_a_wall_walking_and_flying() {
+        use game_voxel::WORLD_HALF_EXTENT;
+        // The last chunk column before +X's border; the next one is outside the world.
+        let last = WORLD_HALF_EXTENT / 32 - 1;
+        let world = chunks_world(&[last - 1, last], &[-1, 0], Some(-1));
+        let start = SubBlockPos::new((WORLD_HALF_EXTENT - 4) * U, 0, U / 2);
+        let wall = WORLD_HALF_EXTENT * U - PLAYER_HALF_WIDTH;
+        // Yaw 0 looks towards -Z, so RIGHT is +X.
+        let mut walker = standing();
+        walker.pos = start;
+        let walker = run_buttons(walker, MoveInput::RIGHT | MoveInput::SPRINT, 60, &world);
+        assert_eq!(walker.pos.x, wall, "against the border");
+        assert_eq!(walker.vel.x, 0);
+        assert!(walker.movement.on_ground);
+
+        let mut flyer = can_fly(standing());
+        flyer.pos = SubBlockPos::new(start.x, 2 * U, start.z);
+        let flyer = run_buttons(
+            flyer,
+            MoveInput::FLY | MoveInput::RIGHT | MoveInput::SPRINT,
+            60,
+            &world,
+        );
+        assert_eq!(flyer.pos.x, wall);
+        assert_eq!(flyer.vel.x, 0);
+        // And back the other way at once.
+        let back = run_buttons(flyer, MoveInput::FLY | MoveInput::LEFT, 5, &world);
+        assert!(back.pos.x < wall);
+    }
+
+    #[test]
+    fn a_frozen_player_can_turn_back_at_once() {
+        let mut world = floor_world();
+        world.remove_chunk(ChunkPos::new(0, 0, -1));
+        let mut s = can_fly(standing());
+        s.pos = SubBlockPos::new(U / 2, U, U / 2);
+        // Flies towards -Z until the unloaded chunk stops it.
+        let frozen = run_buttons(s, MoveInput::FLY | MoveInput::FORWARD, 30, &world);
+        assert_eq!(
+            frozen.vel,
+            SubBlockPos::default(),
+            "frozen: velocity zeroed"
+        );
+        assert!(frozen.pos.z >= 0);
+        // Pushing on keeps it there; backing off moves it from the next tick.
+        assert_eq!(
+            run_buttons(frozen, MoveInput::FLY | MoveInput::FORWARD, 5, &world).pos,
+            frozen.pos
+        );
+        let mut back = frozen;
+        step_player(
+            &mut back,
+            input(0, MoveInput::FLY | MoveInput::BACK),
+            &world,
+        );
+        assert!(back.pos.z > frozen.pos.z, "moved away: {:?}", back.pos);
     }
 }

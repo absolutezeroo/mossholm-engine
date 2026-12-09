@@ -56,6 +56,10 @@ fn golden_wire_format() {
             yaw: u16::MAX,
             buttons: MoveInput::BACK | MoveInput::RIGHT | MoveInput::SNEAK,
         },
+        MoveInput {
+            yaw: 32_768, // half turn; flying up while sprinting forward (v5, ADR 0026)
+            buttons: MoveInput::FORWARD | MoveInput::JUMP | MoveInput::SPRINT | MoveInput::FLY,
+        },
     ];
     let dump: String = cases
         .iter()

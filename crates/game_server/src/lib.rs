@@ -23,6 +23,7 @@ pub use config::{
     LoadedConfig, MAX_PLAYERS, NetcodeKey, ServerConfig, ServerConfigLayer, Sources,
     check_exposure, env, load_dedicated, load_integrated, process_env,
 };
+pub use session::FlightPolicy;
 pub use startup::{add_server_plugins, generate_world, load_core_pack, start_netcode};
 pub use world::{ChunkMessages, ServerWorld, SpawnPoint, WorldLimits, chunk_data};
 

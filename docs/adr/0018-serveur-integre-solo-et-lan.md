@@ -126,6 +126,7 @@ Options retenues : **1 et a**.
 - **Non vérifié** : invite du pare-feu Windows au premier `bind`, réception multicast et boucle locale multicast sous Windows.
 - **Non vérifié** : aucun plugin client (winit, audio, gilrs) ne gêne un second `App` sur un thread secondaire (l'`App` serveur n'a que `MinimalPlugins`).
 - Choix de l'interface LAN : la bibliothèque standard n'énumère pas les interfaces ; `if-addrs` 0.16.0 (crates.io, 2026-12-07) serait une nouvelle dépendance, à éviter si une astuce std suffit.
+- **Identity of the host before "open to LAN" (added 2026-12-09, ADR 0026 amendment)**: the integrated server grants the host its abilities (flight) by `PeerId::Netcode(1)`, and under `Authentication::Manual` a client picks its own `client_id`. Safe while the only link is the in-memory one; before LAN opens, identify the host by the server-side entity of its in-memory link, or require host-issued connect tokens (ids assigned by the host), so a LAN player cannot claim id 1.
 - Code d'accès obligatoire ou non pour la remise de jetons ; transport de la remise (TCP dédié ou requête/réponse sur le socket de découverte).
 - Garder ou supprimer le `main.rs` mince de `game_client`.
 - Mesures : mémoire du solo, aller-retour crossbeam réel (RTT de lightyear dans les tests), concurrence des pools de tâches.

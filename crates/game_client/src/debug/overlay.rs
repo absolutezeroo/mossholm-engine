@@ -124,7 +124,7 @@ pub fn status_lines(status: &DebugStatus) -> Vec<String> {
         Some(player) => {
             lines.extend(position_lines(player.position));
             lines.push(velocity_line(player.velocity));
-            lines.push(movement_line(&player.movement));
+            lines.push(movement_line(&player.movement, player.flying));
         }
         None => lines.push("Player: none".to_owned()),
     }
@@ -181,18 +181,20 @@ pub fn tp_command(pos: SubBlockPos) -> String {
     )
 }
 
-/// F3+H: the tap, each chord with what it does, then the free camera key (not a chord).
+/// F3+H: the tap, each chord with what it does, then the free camera key and the fly toggle
+/// (not chords).
 pub fn help_lines(settings: &DebugSettings) -> Vec<String> {
     let modifier = key_label(settings.modifier);
     let tap = format!("{modifier} (tap): {}", DebugAction::Overlay.describe());
     let free_camera = format!("{}: free camera", key_label(free_camera::TOGGLE));
+    let fly = "Space (double tap): fly, if the server allows it".to_owned();
     std::iter::once(tap)
         .chain(
             settings.chords.iter().map(|&(key, action)| {
                 format!("{modifier}+{}: {}", key_label(key), action.describe())
             }),
         )
-        .chain(std::iter::once(free_camera))
+        .chain([free_camera, fly])
         .collect()
 }
 
@@ -287,12 +289,14 @@ pub fn velocity_line(vel: SubBlockPos) -> String {
     )
 }
 
-pub fn movement_line(movement: &MoveState) -> String {
+/// Ends with `FLY` while the last simulated tick flew (`PlayerStatus::flying`, ADR 0026).
+pub fn movement_line(movement: &MoveState, flying: bool) -> String {
     format!(
-        "On ground: {}  Coyote: {}  Jump buffer: {}",
+        "On ground: {}  Coyote: {}  Jump buffer: {}{}",
         if movement.on_ground { "yes" } else { "no" },
         movement.coyote_ticks,
-        movement.jump_buffer_ticks
+        movement.jump_buffer_ticks,
+        if flying { "  FLY" } else { "" }
     )
 }
 
@@ -378,12 +382,19 @@ mod tests {
             "Velocity: 30.00 / 0.00 / -15.00 blocks/s"
         );
         assert_eq!(
-            movement_line(&MoveState {
-                on_ground: true,
-                coyote_ticks: 3,
-                ..MoveState::default()
-            }),
+            movement_line(
+                &MoveState {
+                    on_ground: true,
+                    coyote_ticks: 3,
+                    ..MoveState::default()
+                },
+                false
+            ),
             "On ground: yes  Coyote: 3  Jump buffer: 0"
+        );
+        assert_eq!(
+            movement_line(&MoveState::default(), true),
+            "On ground: no  Coyote: 0  Jump buffer: 0  FLY"
         );
         assert_eq!(facing_line(16_384), "Facing: W (yaw 16384, 90.0 deg)");
         assert_eq!(
@@ -428,7 +439,11 @@ mod tests {
         assert_eq!(help[0], "F3 (tap): text overlay");
         assert!(help.contains(&"F3+1: frame-time graph".to_owned()));
         assert!(help.contains(&"F3+G: chunk borders".to_owned()));
-        assert_eq!(help.last().map(String::as_str), Some("F4: free camera"));
+        assert!(help.contains(&"F4: free camera".to_owned()));
+        assert_eq!(
+            help.last().map(String::as_str),
+            Some("Space (double tap): fly, if the server allows it")
+        );
     }
 
     #[test]

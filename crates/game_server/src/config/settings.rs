@@ -19,6 +19,7 @@ use serde::Deserialize;
 use super::key::{NetcodeKey, ReadFile, load_key};
 use super::{Exposure, check_exposure, env};
 use crate::edit::{EDIT_BURST, EDIT_REFILL_TICKS, EditLimits, MAX_EDIT_REQUESTS_PER_FRAME};
+use crate::session::FlightPolicy;
 use crate::streaming::{
     DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK, DEFAULT_WINDOW,
     Interest, MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS,
@@ -86,6 +87,7 @@ pub struct ServerConfigLayer {
     pub chunk_unload_delay_ticks: Option<u32>,
     pub max_modified_chunks: Option<usize>,
     pub max_modified_chunks_per_client: Option<usize>,
+    pub allow_flight: Option<bool>,
     pub log_filter: Option<String>,
 }
 
@@ -127,6 +129,9 @@ pub struct ServerConfig {
     pub chunk_unload_delay_ticks: Sourced<u32>,
     pub max_modified_chunks: Sourced<usize>,
     pub max_modified_chunks_per_client: Sourced<usize>,
+    /// Every player may fly (ADR 0026). The integrated server also grants it to its host,
+    /// whatever this says ([`FlightPolicy::host`]).
+    pub allow_flight: Sourced<bool>,
     pub log_filter: Sourced<String>,
     pub netcode_key: Sourced<NetcodeKey>,
 }
@@ -349,6 +354,7 @@ impl ServerConfig {
                 ),
                 layer.max_modified_chunks_per_client,
             ),
+            allow_flight: from_file(&file, false, layer.allow_flight),
             log_filter: from_file(&file, DEFAULT_LOG_FILTER.to_owned(), layer.log_filter),
             netcode_key: load_key(lookup, sources.read_secret_file, errors),
             bind_addr,
@@ -593,6 +599,15 @@ impl ServerConfig {
         }
     }
 
+    /// Who may fly: everyone if `allow_flight`, else nobody. No host: the integrated server
+    /// sets [`FlightPolicy::host`] itself.
+    pub fn flight_policy(&self) -> FlightPolicy {
+        FlightPolicy {
+            everyone: self.allow_flight.value,
+            host: None,
+        }
+    }
+
     /// The key bytes, for netcode only.
     pub fn netcode_key(&self) -> [u8; 32] {
         *self.netcode_key.value.expose_secret()
@@ -790,6 +805,13 @@ impl ServerConfig {
             &DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
         )
         .field(
+            "allow_flight",
+            "Let every player fly (double tap Space: no gravity, Space up, Ctrl down, Shift\n\
+             faster; collisions stay on). Off by default; single player always lets its host\n\
+             fly. Fly speeds are simulation rules, not settings (ADR 0026).",
+            &false,
+        )
+        .field(
             "log_filter",
             "Log filter, tracing EnvFilter syntax (\"info\", \"info,game_server=debug\").\n\
              RUST_LOG, when set, adds its directives on top (dedicated server only).",
@@ -823,7 +845,7 @@ fn floor_and_ceiling<T: PartialOrd + Display + Copy>(
 /// reveals the whole world: `debug` level only) and the key shows only its origin.
 impl Display for ServerConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let lines: [(&str, &dyn Display); 24] = [
+        let lines: [(&str, &dyn Display); 25] = [
             ("bind_addr", &self.bind_addr),
             ("allow_lan", &self.allow_lan),
             ("max_players", &self.max_players),
@@ -860,6 +882,7 @@ impl Display for ServerConfig {
                 "max_modified_chunks_per_client",
                 &self.max_modified_chunks_per_client,
             ),
+            ("allow_flight", &self.allow_flight),
             ("log_filter", &self.log_filter),
             (
                 "content_dir",

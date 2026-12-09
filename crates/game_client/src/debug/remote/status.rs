@@ -53,6 +53,10 @@ pub struct PlayerJson {
     pub on_ground: bool,
     pub coyote_ticks: u8,
     pub jump_buffer_ticks: u8,
+    /// The last simulated tick flew (ADR 0026).
+    pub flying: bool,
+    /// The server lets this player fly (double tap Space toggles it).
+    pub can_fly: bool,
 }
 
 /// The direction the player moves towards (orbit camera).
@@ -118,6 +122,8 @@ impl From<&DebugStatus> for StatusJson {
                 on_ground: player.movement.on_ground,
                 coyote_ticks: player.movement.coyote_ticks,
                 jump_buffer_ticks: player.movement.jump_buffer_ticks,
+                flying: player.flying,
+                can_fly: player.can_fly,
             }
         });
         let camera = status.free_camera;
@@ -188,6 +194,8 @@ mod tests {
                     coyote_ticks: 3,
                     ..MoveState::default()
                 },
+                flying: false,
+                can_fly: true,
             }),
             facing_yaw: Some(16_384),
             free_camera: Some(FreeCameraStatus {
@@ -231,6 +239,8 @@ mod tests {
         assert_eq!(value["player"]["chunk"], json!([-1, 2, 1]));
         assert_eq!(value["player"]["velocity"], json!([30.0, 0.0, -15.0]));
         assert_eq!(value["player"]["on_ground"], json!(true));
+        assert_eq!(value["player"]["flying"], json!(false));
+        assert_eq!(value["player"]["can_fly"], json!(true));
         assert_eq!(value["facing"]["cardinal"], json!("W"));
         assert_eq!(value["facing"]["yaw_deg"], json!(90.0));
         assert_eq!(value["free_camera"]["enabled"], json!(true));
