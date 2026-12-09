@@ -222,7 +222,7 @@ fn update_field(
     };
     let mut scene = Scene {
         commands: &mut commands,
-        meshes: &mut *meshes,
+        meshes: &mut meshes,
         material: &material.0,
     };
     field.collect_finished(&mut scene);

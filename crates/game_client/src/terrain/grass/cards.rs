@@ -20,8 +20,9 @@ use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkStorage, Face, FaceFlags, Loc
 use super::GrassSettings;
 use crate::terrain::chunks::BlockLooks;
 
-/// Most cards per block. A hard bound, not a tunable: a chunk then has at most
-/// 1024 sites × 8 cards × 4 vertices = 32768 vertices, so `u16` indices always fit.
+/// Most cards per block. A hard bound, not a tunable. Every cell of a chunk can be a site
+/// (stacked grass layers: terraces, builds), so a chunk can reach 16 layers × 1024 sites × 8
+/// cards × 4 vertices = 524288 vertices: indices are `u32`, never `u16`.
 pub const MAX_CARDS_PER_BLOCK: u8 = 8;
 
 /// Sanity bounds of the card sizes, in blocks (a bad setting is clamped, never a panic).
@@ -48,7 +49,7 @@ impl Sprite {
     pub fn from_rgba(layer: u16, rgba: &[u8], size: u32) -> Option<Self> {
         let size = usize::try_from(size).ok().filter(|&size| size > 0)?;
         let (mut min, mut max) = ([usize::MAX; 2], [0; 2]);
-        for (i, texel) in rgba.chunks_exact(4).take(size * size).enumerate() {
+        for (i, texel) in rgba.as_chunks::<4>().0.iter().take(size * size).enumerate() {
             if texel[3] >= 128 {
                 let (x, y) = (i % size, i / size);
                 min = [min[0].min(x), min[1].min(y)];
@@ -190,7 +191,7 @@ pub struct Cards {
     pub tips: Vec<[f32; 2]>,
     /// rgb: linear tint of the block under the card; a: 1.
     pub colors: Vec<[f32; 4]>,
-    pub indices: Vec<u16>,
+    pub indices: Vec<u32>,
 }
 
 impl Cards {
@@ -205,7 +206,7 @@ impl Cards {
 
     /// The vertex layout of `grass.wesl`, `None` without cards: `POSITION`, `NORMAL` (always
     /// up: cards are lit like the ground they stand on), `UV_0` sprite UV, `UV_1` (tip,
-    /// layer), `COLOR` tint, `u16` indices. `RENDER_WORLD` only, like the terrain chunks.
+    /// layer), `COLOR` tint, `u32` indices. `RENDER_WORLD` only, like the terrain chunks.
     pub fn into_mesh(self) -> Option<Mesh> {
         if self.indices.is_empty() {
             return None;
@@ -221,7 +222,7 @@ impl Cards {
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs)
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, self.tips)
             .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
-            .with_inserted_indices(Indices::U16(self.indices)),
+            .with_inserted_indices(Indices::U32(self.indices)),
         )
     }
 }
@@ -296,8 +297,11 @@ fn push_site(
         } else {
             (sprite.uv_max[0], sprite.uv_min[0])
         };
-        // At most 32768 vertices per chunk (`MAX_CARDS_PER_BLOCK`): fits in `u16`.
-        let first = cards.positions.len() as u16;
+        // At most 524288 vertices per chunk (see `MAX_CARDS_PER_BLOCK`): far below `u32::MAX`;
+        // checked anyway, a card that could not be indexed is dropped, never wrapped.
+        let Ok(first) = u32::try_from(cards.positions.len()) else {
+            return;
+        };
         // (side: -1 left, 1 right; tip: 0 root, 1 top) around the quad; the winding does not
         // matter, both faces are drawn.
         for (side, tip) in [(-1.0_f32, 0.0_f32), (1.0, 0.0), (1.0, 1.0), (-1.0, 1.0)] {
@@ -396,9 +400,48 @@ mod tests {
     fn roots(cards: &Cards) -> Vec<Vec3> {
         cards
             .positions
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|card| (Vec3::from(card[0]) + Vec3::from(card[1])) / 2.0)
             .collect()
+    }
+
+    /// Regression (security review of G0): sites are every open grass top of the chunk, not
+    /// one layer. Stacked layers (every other layer grass) at the most cards per block give
+    /// far more than `u16::MAX` vertices: every index must still point at its own card.
+    #[test]
+    fn stacked_layers_index_past_u16() {
+        let mut chunk = ChunkStorage::default();
+        for y in (0..32).step_by(2) {
+            for x in 0..32 {
+                for z in 0..32 {
+                    chunk.set(at(x, y, z), GRASS);
+                }
+            }
+        }
+        let most = CardParams::new(&GrassSettings {
+            cards_per_block: MAX_CARDS_PER_BLOCK,
+            ..GrassSettings::default()
+        });
+        let cards = build_cards(
+            ChunkPos::new(0, 0, 0),
+            &chunk,
+            Above::OutsideWorld,
+            &looks(),
+            &most,
+        );
+        let sites = 16 * 1024;
+        let per_block = usize::from(MAX_CARDS_PER_BLOCK);
+        assert_eq!(cards.card_count(), sites * per_block);
+        assert!(cards.vertex_count() > usize::from(u16::MAX));
+        for (card, quad) in cards.indices.as_chunks::<6>().0.iter().enumerate() {
+            let first = u32::try_from(card * 4).unwrap();
+            assert_eq!(
+                quad,
+                &[first, first + 1, first + 2, first, first + 2, first + 3]
+            );
+        }
     }
 
     #[test]
@@ -498,7 +541,7 @@ mod tests {
             cards
                 .indices
                 .iter()
-                .all(|&i| usize::from(i) < cards.vertex_count())
+                .all(|&i| usize::try_from(i).is_ok_and(|i| i < cards.vertex_count()))
         );
         let reach = settings.jitter + settings.card_width / 2.0 + 1e-4;
         for p in &cards.positions {
@@ -510,7 +553,7 @@ mod tests {
             );
         }
         let heights = settings.min_height - 1e-4..=settings.max_height + 1e-4;
-        for card in cards.positions.chunks_exact(4) {
+        for card in cards.positions.as_chunks::<4>().0 {
             let height = card[3][1] - card[0][1];
             assert!(heights.contains(&height), "{height}");
         }
@@ -521,7 +564,7 @@ mod tests {
             );
         }
         assert!(cards.tips.iter().all(|&[tip, _]| tip == 0.0 || tip == 1.0));
-        // The most cards a chunk can hold still index with u16.
+        // A full top layer at the most cards per block.
         let most = CardParams::new(&GrassSettings {
             cards_per_block: MAX_CARDS_PER_BLOCK,
             ..settings
