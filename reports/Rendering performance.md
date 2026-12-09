@@ -49,7 +49,7 @@ Each step is one focused change, measured with the fly benchmark (release) or a 
 | P3 | `Arc<ChunkStorage>`, time-budgeted uploads, view-direction priority, `NoCpuCulling` | — (implemented, see below) |
 | P4 | Random rotation in the fragment shader (ADR 0022 amendment), identical pixels checked by screenshot | yes |
 | P5 | Binary greedy mesher with exact AO merging, equality proof against `mesh_naive`, benches | — |
-| P6 | Vertex compression (24 B), then a packed 8 B format if measured worth it | — |
+| P6 | Vertex compression (24 B), then a packed 8 B format if measured worth it | — (24 B implemented, see below) |
 | P7 | Toon material with depth prepass (skill `toon-rendering`), shadow cascades, stage D shaders | style choices |
 | P8 | Cave culling; LOD ADR (server heightfield tiles) | ADR |
 
@@ -80,3 +80,9 @@ Each step is one focused change, measured with the fly benchmark (release) or a 
 - bench (quads naive -> greedy): cube 6144 -> 6, flat 1024 -> 1, terraces 1477 -> 289, caves 10632 -> 2365, rough 8763 -> 8535, checkerboard unchanged; time per chunk about the same as naive (0.3 to 1.5 ms, off the main thread), so not yet the 25-100 us of published binary meshers: a later speed pass if meshing throughput ever limits streaming.
 - fly-bench, release, 40 s: vertices on screen 1.31 M -> 0.80 M (-39 %), max 1.52 M -> 1.08 M; GPU main opaque pass 0.22 -> 0.20 ms; worst upload 2.34 -> 0.94 ms; frame time unchanged (mean 5.88 ms, worst 7.5 ms). Real terrain is mostly "rough" (uneven AO), hence the modest vertex gain.
 - screenshots from the three fixed cameras: at most 0.05 % of pixels differ by more than 8 levels (the animated player and isolated edge pixels), no T-junction sparkles.
+
+**P6 status: step 1 (24-byte vertices) implemented, not measured yet (2026-12-09).** Decision recorded in the ADR 0022 amendment of 2026-12-09 (compact vertex layout).
+- Layout (`chunks::to_bevy_mesh`): `POSITION` `Float16x4` 8 B + `NORMAL` `Snorm8x4` 4 B + `UV_0` `Float16x2` 4 B + `UV_1` `Float16x2` 4 B + `COLOR` `Unorm8x4` 4 B = **24 B per vertex instead of 56** (-57 %); with the unchanged `u32` indices a quad takes 120 B instead of 248 (-52 %). At P5's 0.80 M vertices on screen that is about 19 MB of vertex data instead of 45 MB, uploaded and read by every pass (main, prepass, each shadow cascade). Indices stay `u32` on every chunk (`u16` only where a chunk has at most 65,535 vertices would split the batch into two index slab families).
+- Exactness: every value is an integer up to 255 (positions 0..=32, UVs 0..=32, layer, flags) or a byte (sRGB tint, AO level), so geometry and UVs are bit for bit the same and chunk borders cannot crack; the shader converts the sRGB tint with Bevy's `srgb_to_linear` and applies the AO curve, equal to the previous CPU values within 1e-6 (test `the_compact_layout_decodes_to_the_values_before_p6`).
+- Bevy's `compress_mesh` was rejected: per-mesh position bounds (border cracks), and in 0.20.1 a `RENDER_WORLD` mesh loses the `final_aabb` its decompression needs at extraction. Bevy computes bounds only from `Float32x3` positions, so `to_bevy_mesh` sets `final_aabb` for `calculate_bounds`.
+- To measure: fly-bench in release before/after (frame mean, p95, worst; `client/mesh/upload_ms`; GPU time of the main opaque, prepass and shadow passes), screenshots from the three fixed cameras (identical apart from the animated player; look for cracks or sparkles at chunk borders and for tint shifts), GPU memory if a tool shows it. The 8-byte packed format (step 2) only if these numbers say vertex bandwidth still matters.
