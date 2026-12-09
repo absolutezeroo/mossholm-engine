@@ -23,13 +23,13 @@ use crossbeam_channel::{Receiver, Sender, TryRecvError};
 use game_client::{ServerConnection, Transport};
 use game_content::WorldgenSettings;
 use game_net::PROTOCOL_ID;
-use game_server::ServerConfig;
+use game_server::{FlightPolicy, ServerConfig};
 use game_sim::Blocks;
 use game_voxel::BlockRegistry;
 use lightyear::crossbeam::CrossbeamIo;
 use lightyear::netcode::{Key, try_generate_key};
 use lightyear::prelude::server::NetcodeConfig;
-use lightyear::prelude::{Authentication, Link, LinkOf, LinkStart};
+use lightyear::prelude::{Authentication, Link, LinkOf, LinkStart, PeerId};
 
 /// netcode id of the local player. The host picks ids (LAN players will get others).
 const LOCAL_CLIENT_ID: u64 = 1;
@@ -157,6 +157,11 @@ fn run_server(
 
     let mut app = App::new();
     game_server::add_server_plugins(&mut app, &config)
+        // The host may fly whatever `allow_flight` says (ADR 0026), like "cheats allowed".
+        .insert_resource(FlightPolicy {
+            host: Some(PeerId::Netcode(LOCAL_CLIENT_ID)),
+            ..config.flight_policy()
+        })
         .insert_resource(StopFlag(stop))
         .add_systems(Update, exit_when_stopped)
         .insert_resource(Blocks(registry));

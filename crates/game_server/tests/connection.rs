@@ -23,9 +23,12 @@ use game_net::{
 use game_protocol::{ChunkPayload, ClientIntent, MoveInput, WorldToClient};
 use game_server::streaming::{ChunkStream, Interest, StreamingLimits, message_cost};
 use game_server::world::{ChunkGeneration, ChunkResidency};
-use game_server::{ChunkMessages, ServerPlugin, ServerWorld, SpawnPoint, WorldLimits};
+use game_server::{
+    ChunkMessages, FlightPolicy, ServerPlugin, ServerWorld, SpawnPoint, WorldLimits,
+};
 use game_sim::{
-    Blocks, LocalTickPlugin, PlayerInput, PrevSimPos, SimPlugin, SimPos, TICK_DURATION, VoxelWorld,
+    Blocks, LocalTickPlugin, MoveAbilities, MoveState, PlayerInput, PrevSimPos, SimPlugin, SimPos,
+    TICK_DURATION, VoxelWorld,
 };
 use game_voxel::{BlockRegistry, ChunkPos, ChunkStorage, LocalPos, SubBlockPos};
 use game_worldgen::WorldGenerator;
@@ -87,6 +90,25 @@ impl Net {
 
     /// Same, with the server's on-demand generation and unloading `world` limits.
     fn with_world(limits: StreamingLimits, world: WorldLimits, auto_ack: bool) -> Self {
+        Self::build(limits, world, auto_ack, FlightPolicy::default())
+    }
+
+    /// The defaults, with the server's `flight` policy.
+    fn with_flight(flight: FlightPolicy) -> Self {
+        Self::build(
+            StreamingLimits::default(),
+            WorldLimits::default(),
+            true,
+            flight,
+        )
+    }
+
+    fn build(
+        limits: StreamingLimits,
+        world: WorldLimits,
+        auto_ack: bool,
+        flight: FlightPolicy,
+    ) -> Self {
         let now = Instant::now();
         let registry = registry();
 
@@ -99,7 +121,8 @@ impl Net {
         server
             .insert_resource(Blocks(registry.clone()))
             .insert_resource(limits)
-            .insert_resource(world);
+            .insert_resource(world)
+            .insert_resource(flight);
         server.finish();
         server.cleanup();
         let server_entity = server
@@ -485,6 +508,83 @@ fn forward_input_moves_the_player_on_the_server() {
     // the direction, not the distance. Nothing else moves the player horizontally.
     assert!(pos.0.z < spawn.z, "{pos:?} from {spawn:?}");
     assert_eq!(pos.0.x, spawn.x);
+}
+
+/// Client: sends `buttons` (yaw 0) at every tick from now on.
+fn hold_buttons(net: &mut Net, buttons: u8) {
+    net.client.add_systems(
+        FixedPreUpdate,
+        (move |mut inputs: Query<'_, '_, &mut MoveActionState, With<LocalInputMarker>>| {
+            for mut action in &mut inputs {
+                action.0 = MoveAction(MoveInput { yaw: 0, buttons });
+            }
+        })
+        .in_set(WriteMoveInput),
+    );
+}
+
+/// Server: the single player's position, movement state and abilities.
+fn server_player(net: &mut Net) -> (SimPos, MoveState, MoveAbilities) {
+    let world = net.server.world_mut();
+    let players: Vec<_> = world
+        .query::<(&SimPos, &MoveState, &MoveAbilities)>()
+        .iter(world)
+        .map(|(pos, state, abilities)| (*pos, *state, *abilities))
+        .collect();
+    let [player] = players.as_slice() else {
+        panic!("one player expected: {players:?}");
+    };
+    *player
+}
+
+/// ADR 0026: a client holding FLY without the server's permission does not fly: the server
+/// simulates a plain jump (once, held JUMP never jumps again) and the player lands back.
+#[test]
+fn fly_bit_without_the_capability_does_not_fly() {
+    let mut net = Net::new();
+    let player = net.own_player();
+    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    hold_buttons(&mut net, MoveInput::FLY | MoveInput::JUMP);
+    net.steps(90);
+
+    let (pos, state, abilities) = server_player(&mut net);
+    assert!(!abilities.fly, "not granted by default");
+    assert!(!state.flying());
+    assert_eq!(pos.0, spawn, "jumped once and landed back on the spawn");
+    // The client's prediction agrees: it never had the capability either.
+    assert_eq!(
+        net.client.world().get::<MoveAbilities>(player),
+        Some(&MoveAbilities { fly: false })
+    );
+}
+
+/// ADR 0026: with the server's permission, the same input flies up on the server, and the
+/// capability is replicated to the client's predicted player.
+#[test]
+fn fly_bit_with_the_capability_flies_on_the_server() {
+    let mut net = Net::with_flight(FlightPolicy {
+        everyone: true,
+        host: None,
+    });
+    let player = net.own_player();
+    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    assert_eq!(
+        net.client.world().get::<MoveAbilities>(player),
+        Some(&MoveAbilities { fly: true }),
+        "replicated with the player"
+    );
+    hold_buttons(&mut net, MoveInput::FLY | MoveInput::JUMP);
+    net.steps(90);
+
+    let (pos, state, abilities) = server_player(&mut net);
+    assert!(abilities.fly);
+    assert!(state.flying());
+    // ≈ 7.5 blocks/s up for most of 3 s, minus the input delay: well above a jump.
+    assert!(
+        pos.0.y > spawn.y + 10 * game_voxel::SUB_BLOCK_UNITS,
+        "{pos:?} from {spawn:?}"
+    );
+    assert_eq!((pos.0.x, pos.0.z), (spawn.x, spawn.z), "straight up");
 }
 
 /// INV-18: the client never names a chunk. The client -> server messages are the inputs and
