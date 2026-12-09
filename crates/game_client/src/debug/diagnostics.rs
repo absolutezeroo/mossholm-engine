@@ -24,7 +24,8 @@ use crate::terrain::meshing::{MeshQueue, run_meshing};
 
 /// Chunks in the mesh queue: pending, being meshed, meshed and waiting for upload.
 pub const MESH_QUEUE: DiagnosticPath = DiagnosticPath::const_new("client/mesh/queue");
-/// Meshes uploaded this frame (at most `meshing::UPLOAD_BUDGET`).
+/// Meshes uploaded this frame (`meshing::MeshingSettings`: a time budget between a floor and
+/// a ceiling of uploads).
 pub const MESH_UPLOADS: DiagnosticPath = DiagnosticPath::const_new("client/mesh/uploads");
 /// Main-thread milliseconds `run_meshing` spent on this frame's uploads (asset insert and
 /// entity spawn: the Bevy mesh is built in the task; the GPU copy happens later, in the render
