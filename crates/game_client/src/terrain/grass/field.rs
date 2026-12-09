@@ -310,7 +310,7 @@ fn above(pos: ChunkPos) -> ChunkPos {
 }
 
 /// `radius` within `0..=MAX_RADIUS`, 0 for a NaN.
-fn sane_radius(radius: f32) -> f32 {
+pub(super) fn sane_radius(radius: f32) -> f32 {
     if radius > 0.0 {
         radius.min(MAX_RADIUS)
     } else {

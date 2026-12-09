@@ -1,10 +1,12 @@
-//! Stylized grass: sprite cards standing on grass blocks, client-side only (look-dev spike G0
+//! Stylized grass: sprite cards standing on grass blocks, client-side only (steps G0 to G2
 //! of `reports/Stylized grass.md`, design in `research_notes/Grass/stylized_grass.md`).
 //!
 //! - [`cards`]: which block tops grow grass and the card geometry, a pure function of the
 //!   chunk and the chunk above it (a position hash, no RNG, no world seed);
 //! - [`material`]: one shared `GrassMaterial` (alpha cutout, both faces, casts no shadow,
-//!   receives them), its shader `grass.wesl` with matching prepass entry points;
+//!   receives them), its shader `grass.wesl` with matching prepass entry points, which also
+//!   moves the cards: distance fade, view lean and wind;
+//! - [`wind`]: the wind's noise phases, our own wrapped clock (never Bevy's `globals.time`);
 //! - [`field`]: one grass mesh entity per chunk within [`GrassSettings::radius`] of the
 //!   camera, built on the `AsyncComputeTaskPool`, rebuilt when the chunk or the one above it
 //!   changes, dropped when it leaves the radius.
@@ -15,6 +17,7 @@
 pub mod cards;
 pub mod field;
 pub mod material;
+pub mod wind;
 
 use bevy::prelude::*;
 
@@ -30,6 +33,11 @@ pub struct CoverRule {
     pub sprite: &'static str,
 }
 
+/// Largest horizontal displacement of a card point per block of height above its root (wind
+/// plus view lean, about 39 degrees). A hard bound, not a tunable: the shader clamps the bend
+/// to it, and the grass meshes' bounding boxes are widened by it (`cards::CardParams`).
+pub const MAX_BEND: f32 = 0.8;
+
 /// The grass block's top grows the `short_grass` sprite (see [`CoverRule`]).
 pub const TEMPORARY_COVER: CoverRule = CoverRule {
     top_texture: "grass_top",
@@ -40,7 +48,8 @@ pub const TEMPORARY_COVER: CoverRule = CoverRule {
 /// `docs/specs/0020-configuration.md`) does not exist yet: until it does, [`Default`] is the
 /// documented value set; C5 will load this resource from the file. Out-of-range values are
 /// clamped where they are used. The colour values are art direction of the spike: step G4
-/// moves them into the pack's `cover` data.
+/// moves them into the pack's `cover` data. Only the card shape (`cards::CardParams`)
+/// rebuilds the meshes; colours, fade, lean and wind are material uniforms.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct GrassSettings {
     /// Whether grass is drawn (F3+V toggles it).
@@ -51,6 +60,10 @@ pub struct GrassSettings {
     /// Blocks past `radius` before a chunk's grass is dropped, so a chunk at the edge is not
     /// rebuilt each time the camera wobbles across it.
     pub hysteresis: f32,
+    /// Distance from the camera, in blocks, where cards start to shrink toward their root;
+    /// they are gone at `radius`, so a chunk's grass never pops in or out (clamped to
+    /// `0..=radius`).
+    pub fade_start: f32,
     /// Grass meshes built at once on the `AsyncComputeTaskPool` (shared with chunk meshing).
     pub max_builds_in_flight: usize,
     /// Cards per grass block, 1 to `cards::MAX_CARDS_PER_BLOCK`.
@@ -74,17 +87,42 @@ pub struct GrassSettings {
     pub noise_strength: f32,
     /// Size of a colour noise cell, in blocks.
     pub noise_scale: f32,
+    /// How far card tips lean away from the camera seen from straight above, per block of
+    /// height (0 for none): vertical cards would show only their edges from above. Grows
+    /// with the view's downward angle; at most [`MAX_BEND`] with the wind.
+    pub view_lean: f32,
+    /// Direction the wind blows toward, in the world's horizontal plane (x, z); normalized
+    /// where it is used, zero for no wind.
+    pub wind_direction: Vec2,
+    /// Tip displacement per block of height in the strongest gust (a slow, large noise
+    /// travelling with the wind), 0 for none.
+    pub gust_strength: f32,
+    /// Size of a gust noise cell, in blocks.
+    pub gust_scale: f32,
+    /// Speed of the gusts along the wind, in blocks per second.
+    pub gust_speed: f32,
+    /// Tip displacement per block of height of the flutter (a fast, small noise, signed:
+    /// tips swing both ways), 0 for none. Stronger in gusts.
+    pub flutter_strength: f32,
+    /// Size of a flutter noise cell, in blocks.
+    pub flutter_scale: f32,
+    /// Speed of the flutter along the wind, in blocks per second (with `flutter_scale`,
+    /// about `speed / scale` swings per second).
+    pub flutter_speed: f32,
 }
 
 impl Default for GrassSettings {
     /// A 48-block radius (the research note's default, about 116k vertices on a flat meadow
-    /// with 4 cards per block, here 3), three crossed cards per block, 0.3 to 0.55 block
-    /// tall (low cover: never hides a player or an item).
+    /// with 4 cards per block, here 3) with a 12-block fade (Veloren's), three crossed cards
+    /// per block, 0.3 to 0.55 block tall (low cover: never hides a player or an item). A
+    /// light breeze: gusts about every 5 s bending tips up to about 19 degrees, a flutter of
+    /// about 1.5 swings per second.
     fn default() -> Self {
         Self {
             enabled: true,
             radius: 48.0,
             hysteresis: 8.0,
+            fade_start: 36.0,
             max_builds_in_flight: 2,
             cards_per_block: 3,
             card_width: 0.9,
@@ -96,11 +134,22 @@ impl Default for GrassSettings {
             tip_warmth: 0.08,
             noise_strength: 0.15,
             noise_scale: 5.0,
+            view_lean: 0.25,
+            wind_direction: Vec2::new(0.8, 0.6),
+            gust_strength: 0.35,
+            gust_scale: 24.0,
+            gust_speed: 5.0,
+            flutter_strength: 0.12,
+            flutter_scale: 3.0,
+            flutter_speed: 4.5,
         }
     }
 }
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<GrassSettings>()
-        .add_plugins((material::plugin, field::plugin));
+    app.init_resource::<GrassSettings>().add_plugins((
+        material::plugin,
+        wind::plugin,
+        field::plugin,
+    ));
 }
