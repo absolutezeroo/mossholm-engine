@@ -11,6 +11,7 @@
 
 use std::collections::HashMap;
 
+use bevy::camera::primitives::{Aabb, Frustum};
 use bevy::diagnostic::{Diagnostic, DiagnosticPath, Diagnostics, RegisterDiagnostic};
 use bevy::prelude::*;
 use game_sim::VoxelWorld;
@@ -24,7 +25,8 @@ use crate::terrain::meshing::{MeshQueue, run_meshing};
 
 /// Chunks in the mesh queue: pending, being meshed, meshed and waiting for upload.
 pub const MESH_QUEUE: DiagnosticPath = DiagnosticPath::const_new("client/mesh/queue");
-/// Meshes uploaded this frame (at most `meshing::UPLOAD_BUDGET`).
+/// Meshes uploaded this frame (`meshing::MeshingSettings`: a time budget between a floor and
+/// a ceiling of uploads).
 pub const MESH_UPLOADS: DiagnosticPath = DiagnosticPath::const_new("client/mesh/uploads");
 /// Main-thread milliseconds `run_meshing` spent on this frame's uploads (asset insert and
 /// entity spawn: the Bevy mesh is built in the task; the GPU copy happens later, in the render
@@ -40,8 +42,11 @@ pub const MESH_TRIANGLES: DiagnosticPath = DiagnosticPath::const_new("client/mes
 pub const CHUNKS_LOADED: DiagnosticPath = DiagnosticPath::const_new("client/chunks/loaded");
 /// Chunks with a mesh entity (chunks with no visible face have none).
 pub const CHUNKS_MESHED: DiagnosticPath = DiagnosticPath::const_new("client/chunks/meshed");
-/// Chunk mesh entities that passed Bevy's CPU frustum culling this frame (`ViewVisibility`)
-/// for any view: the camera, but also the shadow cascades of the sun, which see more.
+/// Chunk mesh entities visible (`ViewVisibility`) whose bounding box meets the frustum of an
+/// active 3D camera this frame. Tested here because chunks opt out of Bevy's CPU culling when
+/// the GPU culls them (`terrain::culling`): their `ViewVisibility` then only says they are not
+/// hidden. The camera alone, not the shadow cascades, which see more (until P3 this counted
+/// chunks visible from any view, cascades included).
 pub const CHUNKS_VISIBLE: DiagnosticPath = DiagnosticPath::const_new("client/chunks/visible");
 /// Round-trip time and jitter of the link to the server (lightyear `Link::stats`), in ms.
 pub const RTT: DiagnosticPath = DiagnosticPath::const_new("client/net/rtt");
@@ -150,33 +155,64 @@ impl MeshSizes {
 }
 
 /// Totals over the chunk mesh entities (those drawn with the terrain material; there are none
-/// headless): vertices, triangles, and how many passed frustum culling.
+/// headless): vertices, triangles, and how many are in the camera's view ([`CHUNKS_VISIBLE`]).
 fn measure_chunk_meshes(
     mut diagnostics: Diagnostics<'_, '_>,
     mut events: MessageReader<'_, '_, AssetEvent<Mesh>>,
     meshes: Res<'_, Assets<Mesh>>,
-    chunks: Query<'_, '_, (&Mesh3d, &ViewVisibility), With<MeshMaterial3d<TerrainMaterial>>>,
+    chunks: Query<
+        '_,
+        '_,
+        (
+            &Mesh3d,
+            &ViewVisibility,
+            Option<&Aabb>,
+            Option<&GlobalTransform>,
+        ),
+        With<MeshMaterial3d<TerrainMaterial>>,
+    >,
+    cameras: Query<'_, '_, (&Camera, &Frustum), With<Camera3d>>,
     mut sizes: Local<'_, MeshSizes>,
 ) {
     for event in events.read() {
         sizes.apply(event, &meshes);
     }
+    let frusta: Vec<&Frustum> = cameras
+        .iter()
+        .filter(|(camera, _)| camera.is_active)
+        .map(|(_, frustum)| frustum)
+        .collect();
     let (mut total, mut visible) = (MeshSize::default(), 0_u64);
-    for (mesh, visibility) in &chunks {
+    for (mesh, visibility, aabb, transform) in &chunks {
         if let Some(size) = sizes.get(mesh.id()) {
             total.vertices += size.vertices;
             total.triangles += size.triangles;
         }
-        visible += u64::from(visibility.get());
+        visible += u64::from(visibility.get() && in_view(&frusta, aabb, transform));
     }
     diagnostics.add_measurement(&MESH_VERTICES, || total.vertices as f64);
     diagnostics.add_measurement(&MESH_TRIANGLES, || total.triangles as f64);
     diagnostics.add_measurement(&CHUNKS_VISIBLE, || visible as f64);
 }
 
+/// Whether a box meets one of `frusta`, by Bevy's own test (`check_visibility_cpu_culling`,
+/// bevy_camera 0.20.1: near plane tested, far plane not). True when it cannot be told: no
+/// camera (headless), or no bounds yet (`calculate_bounds` adds them in `PostUpdate`).
+fn in_view(frusta: &[&Frustum], aabb: Option<&Aabb>, transform: Option<&GlobalTransform>) -> bool {
+    let (Some(aabb), Some(transform)) = (aabb, transform) else {
+        return true;
+    };
+    let world_from_local = transform.affine();
+    frusta.is_empty()
+        || frusta
+            .iter()
+            .any(|frustum| frustum.intersects_obb(aabb, &world_from_local, true, false))
+}
+
 #[cfg(test)]
 mod tests {
     use bevy::asset::RenderAssetUsages;
+    use bevy::camera::CameraProjection;
     use bevy::diagnostic::{DiagnosticsPlugin, DiagnosticsStore};
     use bevy::mesh::Indices;
     use bevy::render::render_resource::PrimitiveTopology;
@@ -270,5 +306,54 @@ mod tests {
         assert_eq!(value(&app, &MESH_VERTICES), Some(44.0));
         assert_eq!(value(&app, &MESH_TRIANGLES), Some(22.0));
         assert_eq!(value(&app, &CHUNKS_VISIBLE), Some(1.0));
+    }
+
+    /// With a 3D camera, a chunk behind it is not counted although its `ViewVisibility` says
+    /// visible (as it always does under `NoCpuCulling`); with no active camera, the frustum
+    /// cannot be told and `ViewVisibility` alone decides.
+    #[test]
+    fn visible_chunks_are_those_in_the_camera_frustum() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, DiagnosticsPlugin))
+            .init_resource::<Assets<Mesh>>()
+            .add_message::<AssetEvent<Mesh>>()
+            .register_diagnostic(Diagnostic::new(MESH_VERTICES))
+            .register_diagnostic(Diagnostic::new(MESH_TRIANGLES))
+            .register_diagnostic(Diagnostic::new(CHUNKS_VISIBLE))
+            .add_systems(Last, measure_chunk_meshes);
+        // At the origin, looking north (-Z), Bevy's default perspective (45°, far 1000).
+        let eye = Transform::default();
+        let frustum = PerspectiveProjection::default().compute_frustum(&GlobalTransform::from(eye));
+        let camera = app
+            .world_mut()
+            .spawn((Camera3d::default(), frustum, eye))
+            .id();
+        let chunk_box = Aabb::from_min_max(Vec3::ZERO, Vec3::splat(32.0));
+        let terrain = MeshMaterial3d::<TerrainMaterial>(Handle::default());
+        // Two chunks centred on the view axis, 80 blocks ahead and 80 behind.
+        for z in [-96.0, 64.0] {
+            let at = Transform::from_xyz(-16.0, -16.0, z);
+            app.world_mut().spawn((
+                Mesh3d(Handle::default()),
+                terrain.clone(),
+                ViewVisibility::VISIBLE,
+                chunk_box,
+                at,
+                GlobalTransform::from(at),
+            ));
+        }
+        app.update();
+        assert_eq!(value(&app, &CHUNKS_VISIBLE), Some(1.0));
+
+        app.world_mut()
+            .get_mut::<Camera>(camera)
+            .expect("a Camera3d requires a Camera")
+            .is_active = false;
+        app.update();
+        assert_eq!(
+            value(&app, &CHUNKS_VISIBLE),
+            Some(2.0),
+            "no active camera: not told"
+        );
     }
 }

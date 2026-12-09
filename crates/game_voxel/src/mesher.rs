@@ -24,10 +24,11 @@ use crate::spatial::raycast::Face;
 const PADDED: i32 = 34;
 
 /// A chunk and its 26 neighbours: what [`PaddedChunk::from_neighbourhood`] reads. `C` is how
-/// each chunk is held: owned (`ChunkStorage`, the default), copied out of the world so a mesh
-/// task can sample it off the main thread (34³ block reads per chunk are too slow to do
-/// there), or borrowed (`&ChunkStorage`) by work that ends before the world changes, such as
-/// a scoped task. A missing neighbour reads as air.
+/// each chunk is held: shared (`Arc<ChunkStorage>`, a snapshot the world keeps unchanged by
+/// copying a chunk on edit), so a mesh task can sample it off the main thread (34³ block
+/// reads per chunk are too slow to do there) for the cost of 27 reference counts; owned
+/// (`ChunkStorage`, the default); or borrowed (`&ChunkStorage`) by work that ends before the
+/// world changes, such as a scoped task. A missing neighbour reads as air.
 pub struct Neighbourhood<C = ChunkStorage> {
     center: ChunkPos,
     /// Index `(dx + 1) + (dz + 1) * 3 + (dy + 1) * 9`, `d` the offset from `center`.
@@ -427,6 +428,9 @@ mod tests {
         };
         let hood = Neighbourhood::collect(center, |pos| world.get(&pos).cloned());
         let borrowed = Neighbourhood::collect(center, |pos| world.get(&pos));
+        let shared = Neighbourhood::collect(center, |pos| {
+            world.get(&pos).cloned().map(std::sync::Arc::new)
+        });
         assert_eq!(hood.center(), center);
         let origin = center.block(LocalPos::default());
         for y in -2..PADDED {
@@ -435,14 +439,17 @@ mod tests {
                     let p = BlockPos::new(origin.x + x, origin.y + y, origin.z + z);
                     assert_eq!(hood.block(p), read_world(p), "{p:?}");
                     assert_eq!(borrowed.block(p), read_world(p), "{p:?}");
+                    assert_eq!(shared.block(p), read_world(p), "{p:?}");
                 }
             }
         }
         let far = BlockPos::new(origin.x + 70, origin.y, origin.z);
         assert_eq!(hood.block(far), BlockId::AIR);
-        // The non-generic sampling entry point, owned or borrowed, reads what the world reads.
+        // The non-generic sampling entry point, owned, shared or borrowed, reads what the
+        // world reads.
         let expected = PaddedChunk::sample(center, read_world);
         assert!(PaddedChunk::from_neighbourhood(&hood.borrowed()) == expected);
+        assert!(PaddedChunk::from_neighbourhood(&shared.borrowed()) == expected);
         assert!(PaddedChunk::from_neighbourhood(&borrowed) == expected);
     }
 

@@ -74,7 +74,8 @@ pub struct DebugSettings {
     pub frame_graph: GraphScale,
     /// Chunks waiting in the mesh queue (pending, meshing, waiting for upload).
     pub mesh_queue_graph: GraphScale,
-    /// Meshes uploaded per frame; the default line is `meshing::UPLOAD_BUDGET`.
+    /// Meshes uploaded per frame; the default lines are the floor and the ceiling of
+    /// `meshing::MeshingSettings` (the time budget decides in between).
     pub mesh_upload_graph: GraphScale,
     /// Bar colour at 0 and at the highest budget line (or the top when there is none): bars
     /// are blended between the two.
@@ -122,8 +123,14 @@ impl Default for DebugSettings {
                 budgets: vec![],
             },
             mesh_upload_graph: GraphScale {
-                max: 16.0,
-                budgets: vec![crate::terrain::meshing::UPLOAD_BUDGET as f32],
+                max: 40.0,
+                budgets: {
+                    let meshing = crate::terrain::meshing::MeshingSettings::default();
+                    vec![
+                        meshing.min_uploads_per_frame as f32,
+                        meshing.max_uploads_per_frame as f32,
+                    ]
+                },
             },
             bar_colors: [Color::srgb(0.2, 0.85, 0.3), Color::srgb(0.95, 0.2, 0.15)],
             budget_line_color: Color::srgba(1.0, 1.0, 1.0, 0.6),

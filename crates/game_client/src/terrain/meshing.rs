@@ -1,9 +1,11 @@
 //! Async chunk meshing (ADR 0014): a loaded chunk waits in [`MeshQueue`] until its 26
-//! neighbours are loaded, is copied with them on the main thread (27 chunks), then sampled,
-//! meshed and turned into a Bevy `Mesh` on the `AsyncComputeTaskPool`, and uploaded at most
-//! [`UPLOAD_BUDGET`] chunks per frame, nearest to the player first. A chunk known to have no
-//! visible face ([`known_empty`]: all air, buried opaque, outside the world) needs no task and
-//! no neighbour wait. Edits stay synchronous ([`ChunkMeshes::remesh_now`]).
+//! neighbours are loaded, takes them as shared snapshots on the main thread (27 `Arc`s, no
+//! copy), then is sampled, meshed and turned into a Bevy `Mesh` on the `AsyncComputeTaskPool`,
+//! and uploaded within a per-frame main-thread time budget ([`MeshingSettings`]). Both queues
+//! rank chunks by distance to the player with a bonus for those in front of the camera
+//! ([`ViewPoint`]). A chunk known to have no visible face ([`known_empty`]: all air, buried
+//! opaque, outside the world) needs no task and no neighbour wait. Edits stay synchronous
+//! ([`ChunkMeshes::remesh_now`]).
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
@@ -17,12 +19,147 @@ use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{BlockPos, BlockRegistry, ChunkPos, LocalPos, Neighbourhood, mesh_known_empty};
 
 use super::chunks::{ChunkMeshes, build_mesh};
+use crate::player::camera::OrbitCamera;
 use crate::player::control::LocalPlayer;
 
-/// Finished meshes put in the scene per frame; the rest waits for the next frame.
-// ponytail: fixed count (Veloren uploads ~240 chunks/s); scale it by frame time if uploads
-// show up in frame spikes.
-pub const UPLOAD_BUDGET: usize = 8;
+/// Tunables of the chunk mesh pipeline. `Default` is the documented value set until the
+/// client `settings.ron` loads it (step C5 of `docs/specs/0020-configuration.md`); values out
+/// of range are clamped where they are used.
+#[derive(Resource, Clone, Debug, PartialEq)]
+pub struct MeshingSettings {
+    /// Main-thread milliseconds a frame may spend putting finished meshes in the scene (an
+    /// asset insert and an entity spawn each, ~0.01 ms in release since the mesh is built in
+    /// the task). The loop stops before an upload that a running estimate of one upload's
+    /// cost says would overrun it; `client/mesh/upload_ms` reports the time spent.
+    pub upload_budget_ms: f32,
+    /// Uploads done every frame whatever the time, so streaming never stalls (a dev build, a
+    /// slow frame).
+    pub min_uploads_per_frame: usize,
+    /// Uploads per frame at most, whatever the time left: the budget measures the main thread
+    /// only, while each upload also copies its vertex data into the GPU mesh slab in the render
+    /// world (up to ~2 MB for a rough chunk). Raised to `min_uploads_per_frame` if lower.
+    pub max_uploads_per_frame: usize,
+    /// How strongly chunks in front of the camera come first, from 0 (nearest first) to 0.9:
+    /// a chunk straight ahead ranks as if `1 - view_bonus` times as far, one at a right angle
+    /// or behind at its distance, in between by the cosine of the angle. Applies to starting
+    /// mesh tasks and to uploads.
+    pub view_bonus: f32,
+}
+
+impl Default for MeshingSettings {
+    /// 1 ms and 4 to 32 uploads: about 100 uploads fit in 1 ms in release (P1 measured at most
+    /// 0.08 ms for the former fixed 8), so the ceiling decides in release and the floor in a
+    /// slow build, where the former fixed count was 8. A chunk straight ahead ranks at half
+    /// its distance, so terrain fills the view before the sides and the back.
+    fn default() -> Self {
+        Self {
+            upload_budget_ms: 1.0,
+            min_uploads_per_frame: 4,
+            max_uploads_per_frame: 32,
+            view_bonus: 0.5,
+        }
+    }
+}
+
+/// Highest [`MeshingSettings::view_bonus`] used: at 1 a chunk straight ahead would rank at
+/// distance 0 whatever its real distance.
+const MAX_VIEW_BONUS: f32 = 0.9;
+
+/// Where meshing work is ranked from: the player's chunk (the server streams around the
+/// player, INV-18) and the camera's forward direction.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ViewPoint {
+    pub center: ChunkPos,
+    /// A unit vector, or zero for no direction preference (no camera, headless).
+    pub forward: Vec3,
+    /// [`MeshingSettings::view_bonus`], clamped to `0..=MAX_VIEW_BONUS`.
+    pub bonus: f32,
+}
+
+impl ViewPoint {
+    #[cfg(test)]
+    /// Nearest first, no direction preference.
+    pub fn nearest(center: ChunkPos) -> Self {
+        Self {
+            center,
+            forward: Vec3::ZERO,
+            bonus: 0.0,
+        }
+    }
+
+    pub fn new(center: ChunkPos, forward: Vec3, bonus: f32) -> Self {
+        Self {
+            center,
+            forward: forward.normalize_or_zero(),
+            // Not `clamp`, which keeps a NaN: a NaN or negative bonus is no bonus.
+            bonus: if bonus > 0.0 {
+                bonus.min(MAX_VIEW_BONUS)
+            } else {
+                0.0
+            },
+        }
+    }
+
+    /// Sort key of chunk `pos`, lowest first: the squared distance scaled by
+    /// `(1 - bonus × cos)²` for a chunk in front (`cos` of the angle between the camera's
+    /// forward and the direction to the chunk, 0 at a right angle or behind), in 1/256 of a
+    /// chunk², then the squared distance, then the position. A total order on positions, so
+    /// ties never depend on a map's iteration order. The float part only decides between
+    /// chunks of this client's own queue (nothing simulated or sent depends on it).
+    pub fn rank(&self, pos: ChunkPos) -> (u64, i64, ChunkPos) {
+        let squared = distance_sq(pos, self.center);
+        let d = |a: i32, b: i32| (i64::from(a) - i64::from(b)) as f32;
+        let offset = Vec3::new(
+            d(pos.x, self.center.x),
+            d(pos.y, self.center.y),
+            d(pos.z, self.center.z),
+        );
+        let facing = offset.normalize_or_zero().dot(self.forward).max(0.0);
+        let scale = f64::from(1.0 - self.bonus * facing);
+        // Non-negative and finite (squared distances stay far below 2^53 in the world bounds);
+        // `as` saturates anyway.
+        let ranked = (squared as f64 * scale * scale * 256.0).round() as u64;
+        (ranked, squared, pos)
+    }
+}
+
+/// How many finished meshes a frame uploads: while the time spent plus the estimated cost of
+/// one more upload fits the budget, never fewer than the floor nor more than the ceiling.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UploadPacing {
+    budget: Duration,
+    min: usize,
+    max: usize,
+}
+
+impl UploadPacing {
+    pub fn new(settings: &MeshingSettings) -> Self {
+        // A negative, NaN or huge budget is refused by `try_from_secs_f32`: no time budget,
+        // the floor alone.
+        let budget = Duration::try_from_secs_f32(settings.upload_budget_ms / 1000.0)
+            .unwrap_or(Duration::ZERO);
+        let min = settings.min_uploads_per_frame;
+        Self {
+            budget,
+            min,
+            max: settings.max_uploads_per_frame.max(min),
+        }
+    }
+
+    /// Whether one more upload may start after `done` uploads that took `spent` this frame,
+    /// one upload being expected to take `estimate`.
+    pub fn allows(&self, done: usize, spent: Duration, estimate: Duration) -> bool {
+        // Strictly below: a zero budget (bad setting) leaves the floor alone, even when the
+        // first uploads of the session measure as zero.
+        done < self.min || (done < self.max && spent + estimate < self.budget)
+    }
+}
+
+/// Running estimate of one upload's main-thread cost: an exponential moving average that
+/// gives each new sample 1/8 of the weight, so one slow upload does not halve the next frame.
+pub fn next_upload_estimate(estimate: Duration, sample: Duration) -> Duration {
+    (estimate * 7 + sample) / 8
+}
 
 /// A chunk's Bevy mesh, built off the main thread; `None` when the chunk has no visible face.
 pub type BuiltMesh = Option<Mesh>;
@@ -38,10 +175,12 @@ pub struct MeshQueue {
     in_flight: HashMap<ChunkPos, Task<BuiltMesh>>,
     finished: HashMap<ChunkPos, BuiltMesh>,
     max_in_flight: usize,
-    /// Meshes handed out by the last [`MeshQueue::take_uploads`], for the debug graphs.
+    /// Meshes taken for upload in the last frame (`run_meshing`), for the debug graphs.
     last_uploads: usize,
     /// Main-thread time of the last frame's uploads (`ChunkMeshes::apply`), for diagnostics.
     last_upload_time: Duration,
+    /// Running estimate of one upload's main-thread cost ([`next_upload_estimate`]).
+    upload_estimate: Duration,
     /// Chunks found [`known_empty`] since the start, async or edit path: no task, no mesh.
     skipped: u64,
 }
@@ -77,6 +216,7 @@ impl MeshQueue {
             max_in_flight,
             last_uploads: 0,
             last_upload_time: Duration::ZERO,
+            upload_estimate: Duration::ZERO,
             skipped: 0,
         }
     }
@@ -105,22 +245,24 @@ impl MeshQueue {
         self.finished.remove(&pos);
     }
 
-    /// Takes the pending chunks that can be handled now, nearest to `center` first: a chunk
-    /// [`known_empty`] whatever its neighbours and without a task slot, a chunk whose 26
-    /// neighbours are loaded while a task slot is free. Stops at the first chunk that is ready
-    /// but finds no free slot: the farther ones wait for the next frame. A chunk with a missing
-    /// neighbour leaves the queue: [`Self::chunk_loaded`] of that neighbour brings it back, so
-    /// the outer ring of the loaded area is never meshed.
+    /// Takes the pending chunks that can be handled now, first by [`ViewPoint::rank`]
+    /// (nearest, with a bonus in front of the camera): a chunk [`known_empty`] whatever its
+    /// neighbours and without a task slot, a chunk whose 26 neighbours are loaded while a task
+    /// slot is free. Stops at the first chunk that is ready but finds no free slot: the
+    /// lower-ranked ones wait for the next frame. A chunk with a missing neighbour leaves the
+    /// queue: [`Self::chunk_loaded`] of that neighbour brings it back, so the outer ring of the
+    /// loaded area is never meshed.
     pub fn take_ready(
         &mut self,
         world: &VoxelWorld,
         registry: &BlockRegistry,
-        center: ChunkPos,
+        view: &ViewPoint,
     ) -> Vec<NextChunk> {
         // ponytail: sorts every pending chunk once a frame; a heap rebuilt when the player
         // changes chunk if the queue grows to thousands.
         let mut order: Vec<ChunkPos> = self.pending.iter().copied().collect();
-        order.sort_by_key(|&pos| (distance_sq(pos, center), pos));
+        // Cached: the rank (a normalisation and a dot product) is computed once per chunk.
+        order.sort_by_cached_key(|&pos| view.rank(pos));
         let mut free = self.max_in_flight.saturating_sub(self.in_flight.len());
         let mut ready = Vec::new();
         for pos in order {
@@ -158,17 +300,22 @@ impl MeshQueue {
         });
     }
 
-    /// Up to `budget` finished meshes, nearest to `center` first; the rest stays queued.
-    pub fn take_uploads(&mut self, budget: usize, center: ChunkPos) -> Vec<(ChunkPos, BuiltMesh)> {
+    /// The finished meshes in upload order, first by [`ViewPoint::rank`]. `run_meshing` takes
+    /// them one by one ([`Self::take_finished`]) while its [`UploadPacing`] allows.
+    pub fn upload_order(&self, view: &ViewPoint) -> Vec<ChunkPos> {
         let mut ready: Vec<ChunkPos> = self.finished.keys().copied().collect();
-        ready.sort_by_key(|&pos| (distance_sq(pos, center), pos));
-        let uploads: Vec<_> = ready
-            .into_iter()
-            .take(budget)
-            .filter_map(|pos| self.finished.remove_entry(&pos))
-            .collect();
-        self.last_uploads = uploads.len();
-        uploads
+        ready.sort_by_cached_key(|&pos| view.rank(pos));
+        ready
+    }
+
+    /// The finished mesh of `pos`, if any, removed from the queue.
+    pub fn take_finished(&mut self, pos: ChunkPos) -> Option<BuiltMesh> {
+        self.finished.remove(&pos)
+    }
+
+    /// Records one upload's main-thread time in the running estimate.
+    fn record_upload(&mut self, sample: Duration) {
+        self.upload_estimate = next_upload_estimate(self.upload_estimate, sample);
     }
 
     /// A chunk of the edit path was found [`known_empty`] (`ChunkMeshes::remesh_now`).
@@ -176,7 +323,7 @@ impl MeshQueue {
         self.skipped += 1;
     }
 
-    /// Meshes handed out for upload by the last [`MeshQueue::take_uploads`] (once per frame).
+    /// Meshes taken for upload in the last frame.
     pub fn last_uploads(&self) -> usize {
         self.last_uploads
     }
@@ -249,6 +396,7 @@ fn distance_sq(a: ChunkPos, b: ChunkPos) -> i64 {
 pub fn plugin(app: &mut App) {
     // Chunks are queued by whatever inserts them (`net::world_sync`).
     app.init_resource::<MeshQueue>()
+        .init_resource::<MeshingSettings>()
         .add_systems(Update, run_meshing);
 }
 
@@ -256,7 +404,9 @@ pub fn plugin(app: &mut App) {
 pub(crate) fn run_meshing(
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
+    settings: Res<'_, MeshingSettings>,
     players: Query<'_, '_, &Transform, With<LocalPlayer>>,
+    cameras: Query<'_, '_, &Transform, With<OrbitCamera>>,
     mut registry: Local<'_, Option<Arc<BlockRegistry>>>,
     mut chunks: ChunkMeshes<'_, '_>,
 ) {
@@ -264,15 +414,32 @@ pub(crate) fn run_meshing(
         let p = transform.translation.floor();
         BlockPos::new(p.x as i32, p.y as i32, p.z as i32).chunk()
     });
+    // The orbit camera, or the F4 free camera (the same entity): what the player looks at.
+    let forward = cameras
+        .single()
+        .map_or(Vec3::ZERO, |camera| camera.forward().as_vec3());
+    let view = ViewPoint::new(center, forward, settings.view_bonus);
 
     chunks.queue.collect_finished();
+    let pacing = UploadPacing::new(&settings);
     let uploading = Instant::now();
-    for (pos, mesh) in chunks.queue.take_uploads(UPLOAD_BUDGET, center) {
+    let mut uploaded = 0;
+    for pos in chunks.queue.upload_order(&view) {
+        if !pacing.allows(uploaded, uploading.elapsed(), chunks.queue.upload_estimate) {
+            break;
+        }
+        let Some(mesh) = chunks.queue.take_finished(pos) else {
+            continue;
+        };
+        let started = Instant::now();
         // A chunk or neighbour unloaded while meshing: drop the result.
         if neighbours_ready(&world, pos) {
             chunks.apply(pos, mesh);
         }
+        chunks.queue.record_upload(started.elapsed());
+        uploaded += 1;
     }
+    chunks.queue.last_uploads = uploaded;
     chunks.queue.last_upload_time = uploading.elapsed();
 
     // Shared by the tasks; rebuilt only when the registry changes (server snapshot).
@@ -280,15 +447,17 @@ pub(crate) fn run_meshing(
         *registry = None;
     }
     let registry = registry.get_or_insert_with(|| Arc::new(blocks.0.clone()));
-    for next in chunks.queue.take_ready(&world, registry, center) {
+    for next in chunks.queue.take_ready(&world, registry, &view) {
         match next {
             NextChunk::Empty(pos) => chunks.apply(pos, None),
             NextChunk::Mesh(pos) => {
-                // Only the 27 chunks are copied here; the task samples, meshes and builds the
-                // Bevy mesh. Sampling 34³ blocks through `VoxelWorld::block` on the main
-                // thread cost up to ~190 ms a frame in a dev build while flying (Chrome trace,
-                // `reports/Debug tooling.md`, "First finding").
-                let hood = Neighbourhood::collect(pos, |p| world.chunk(p).cloned());
+                // The 27 chunks are shared, not copied: 27 reference counts on the main
+                // thread (an edit meanwhile copies the chunk it changes, `VoxelWorld`). The
+                // task samples, meshes and builds the Bevy mesh. Sampling 34³ blocks through
+                // `VoxelWorld::block` on the main thread cost up to ~190 ms a frame in a dev
+                // build while flying (Chrome trace, `reports/Debug tooling.md`, "First
+                // finding").
+                let hood = Neighbourhood::collect(pos, |p| world.shared_chunk(p).cloned());
                 let registry = Arc::clone(registry);
                 let looks = Arc::clone(&chunks.appearances.0);
                 let task = AsyncComputeTaskPool::get()
@@ -311,6 +480,7 @@ mod tests {
 
     use super::*;
     use crate::terrain::chunks::{self, Appearances, ChunkEntities, block_or_air, to_bevy_mesh};
+    use crate::terrain::culling::GpuCulling;
 
     const ORIGIN: ChunkPos = ChunkPos::new(0, 0, 0);
 
@@ -407,7 +577,7 @@ mod tests {
         let center = ChunkPos::new(0, 0, 2);
         // `border` is the nearest but has missing neighbours: skipped and dropped.
         assert_eq!(
-            queue.take_ready(&world, &registry, center),
+            queue.take_ready(&world, &registry, &ViewPoint::nearest(center)),
             [NextChunk::Mesh(near), NextChunk::Mesh(far)]
         );
         assert!(queue.pending.is_empty());
@@ -429,12 +599,16 @@ mod tests {
         let mut queue = MeshQueue::with_max_in_flight(1);
         queue.pending.extend([ORIGIN, ChunkPos::new(1, 0, 0)]);
         assert_eq!(
-            queue.take_ready(&world, &registry, ORIGIN),
+            queue.take_ready(&world, &registry, &ViewPoint::nearest(ORIGIN)),
             [NextChunk::Mesh(ORIGIN)]
         );
         assert_eq!(queue.pending.len(), 1, "the other chunk keeps waiting");
         queue.start(ORIGIN, task(None));
-        assert!(queue.take_ready(&world, &registry, ORIGIN).is_empty());
+        assert!(
+            queue
+                .take_ready(&world, &registry, &ViewPoint::nearest(ORIGIN))
+                .is_empty()
+        );
         assert_eq!(queue.pending.len(), 1, "the other chunk keeps waiting");
     }
 
@@ -448,7 +622,7 @@ mod tests {
         queue.start(ChunkPos::new(9, 9, 9), task(None)); // every slot busy
         queue.pending.insert(ORIGIN);
         assert_eq!(
-            queue.take_ready(&world, &registry, ORIGIN),
+            queue.take_ready(&world, &registry, &ViewPoint::nearest(ORIGIN)),
             [NextChunk::Empty(ORIGIN)]
         );
         assert_eq!(queue.skipped(), 1);
@@ -462,7 +636,7 @@ mod tests {
         let mut queue = MeshQueue::with_max_in_flight(1);
         queue.pending.insert(ORIGIN);
         assert_eq!(
-            queue.take_ready(&world, &registry, ORIGIN),
+            queue.take_ready(&world, &registry, &ViewPoint::nearest(ORIGIN)),
             [NextChunk::Mesh(ORIGIN)]
         );
     }
@@ -482,7 +656,7 @@ mod tests {
         let mut queue = MeshQueue::with_max_in_flight(1);
         queue.pending.extend([ORIGIN, edge, outside]);
         assert_eq!(
-            queue.take_ready(&world, &registry, ORIGIN),
+            queue.take_ready(&world, &registry, &ViewPoint::nearest(ORIGIN)),
             [NextChunk::Empty(ORIGIN), NextChunk::Empty(outside)]
         );
         assert_eq!(queue.skipped(), 2);
@@ -490,20 +664,169 @@ mod tests {
     }
 
     #[test]
-    fn uploads_respect_the_budget_nearest_first() {
+    fn uploads_come_nearest_first_and_leave_the_queue() {
         let mut queue = MeshQueue::with_max_in_flight(1);
         for x in 0..5 {
             queue.finished.insert(ChunkPos::new(x, 0, 0), None);
         }
-        let center = ChunkPos::new(4, 0, 0);
-        let first: Vec<i32> = queue
-            .take_uploads(2, center)
-            .into_iter()
-            .map(|(pos, _)| pos.x)
+        let view = ViewPoint::nearest(ChunkPos::new(4, 0, 0));
+        let order: Vec<i32> = queue.upload_order(&view).iter().map(|p| p.x).collect();
+        assert_eq!(order, [4, 3, 2, 1, 0]);
+        assert_eq!(queue.take_finished(ChunkPos::new(4, 0, 0)), Some(None));
+        assert_eq!(
+            queue.take_finished(ChunkPos::new(4, 0, 0)),
+            None,
+            "taken once"
+        );
+        assert_eq!(queue.upload_order(&view).len(), 4);
+    }
+
+    fn ms(ms: u64) -> Duration {
+        Duration::from_millis(ms)
+    }
+
+    fn pacing(budget_ms: f32, min: usize, max: usize) -> UploadPacing {
+        UploadPacing::new(&MeshingSettings {
+            upload_budget_ms: budget_ms,
+            min_uploads_per_frame: min,
+            max_uploads_per_frame: max,
+            ..MeshingSettings::default()
+        })
+    }
+
+    /// The floor goes through whatever the time, then the budget and the ceiling decide.
+    #[test]
+    fn upload_pacing_keeps_the_floor_the_budget_and_the_ceiling() {
+        let pacing = pacing(2.0, 2, 5);
+        // Floor: even far over budget.
+        assert!(pacing.allows(0, ms(50), ms(50)));
+        assert!(pacing.allows(1, ms(50), ms(50)));
+        assert!(!pacing.allows(2, ms(50), ms(50)));
+        // Budget: the next upload must fit, by the estimate.
+        assert!(pacing.allows(2, ms(1), Duration::from_micros(990)));
+        assert!(!pacing.allows(2, ms(1), Duration::from_micros(1010)));
+        // Ceiling: even with time left.
+        assert!(pacing.allows(4, Duration::ZERO, Duration::ZERO));
+        assert!(!pacing.allows(5, Duration::ZERO, Duration::ZERO));
+    }
+
+    /// Out-of-range settings: no time budget (floor only), a ceiling below the floor raised.
+    #[test]
+    fn upload_pacing_survives_bad_settings() {
+        for budget in [-1.0, f32::NAN, f32::INFINITY] {
+            let pacing = pacing(budget, 3, 10);
+            assert!(pacing.allows(2, ms(5), ms(5)), "{budget}: floor");
+            assert!(
+                !pacing.allows(3, Duration::ZERO, Duration::ZERO),
+                "{budget}"
+            );
+        }
+        let pacing = pacing(1.0, 6, 2);
+        assert!(
+            pacing.allows(5, ms(9), ms(9)),
+            "the floor wins over the ceiling"
+        );
+        assert!(!pacing.allows(6, Duration::ZERO, Duration::ZERO));
+    }
+
+    /// The estimate moves 1/8 of the way to each sample and settles on a steady cost.
+    #[test]
+    fn upload_estimate_is_a_moving_average() {
+        assert_eq!(next_upload_estimate(Duration::ZERO, ms(8)), ms(1));
+        assert_eq!(next_upload_estimate(ms(8), ms(8)), ms(8));
+        let mut estimate = Duration::ZERO;
+        for _ in 0..100 {
+            estimate = next_upload_estimate(estimate, ms(2));
+        }
+        assert!(ms(2) - estimate < Duration::from_micros(1), "{estimate:?}");
+    }
+
+    const NORTH: Vec3 = Vec3::NEG_Z;
+
+    /// At the same distance, the chunk ahead comes before the ones at the side and behind;
+    /// with no bonus or no direction, nearest first and ties by position.
+    #[test]
+    fn chunks_in_front_of_the_camera_come_first() {
+        let ahead = ChunkPos::new(0, 0, -3);
+        let behind = ChunkPos::new(0, 0, 3);
+        let side = ChunkPos::new(3, 0, 0);
+        let near_behind = ChunkPos::new(0, 0, 2);
+        let far_ahead = ChunkPos::new(0, 0, -5);
+        let mut chunks = vec![far_ahead, behind, side, near_behind, ahead];
+
+        let view = ViewPoint::new(ORIGIN, NORTH, 0.5);
+        chunks.sort_by_key(|&pos| view.rank(pos));
+        // Ahead at 3 ranks as 1.5, near behind as 2, far ahead at 5 as 2.5, behind and side
+        // as 3 (tied, by position).
+        assert_eq!(chunks, [ahead, near_behind, far_ahead, behind, side]);
+
+        for view in [
+            ViewPoint::new(ORIGIN, NORTH, 0.0),
+            ViewPoint::new(ORIGIN, Vec3::ZERO, 0.5),
+            ViewPoint::nearest(ORIGIN),
+        ] {
+            chunks.sort_by_key(|&pos| view.rank(pos));
+            // Distance 3 ties broken by `ChunkPos` order (x, then y, then z).
+            assert_eq!(
+                chunks,
+                [near_behind, ahead, behind, side, far_ahead],
+                "{view:?}"
+            );
+        }
+    }
+
+    /// The forward vector need not be normalised, the bonus is clamped (a NaN is none), and
+    /// the player's own chunk comes first even with the strongest bonus.
+    #[test]
+    fn view_rank_is_robust() {
+        let ahead = ChunkPos::new(0, 0, -3);
+        let scaled = ViewPoint::new(ORIGIN, NORTH * 40.0, 0.5);
+        assert_eq!(
+            scaled.rank(ahead),
+            ViewPoint::new(ORIGIN, NORTH, 0.5).rank(ahead)
+        );
+        assert_eq!(ViewPoint::new(ORIGIN, NORTH, 5.0).bonus, MAX_VIEW_BONUS);
+        assert_eq!(ViewPoint::new(ORIGIN, NORTH, f32::NAN).bonus, 0.0);
+        assert_eq!(ViewPoint::new(ORIGIN, NORTH, -1.0).bonus, 0.0);
+        assert_eq!(ViewPoint::new(ORIGIN, Vec3::NAN, 0.5).forward, Vec3::ZERO);
+
+        let center = ChunkPos::new(-7, 2, 9);
+        let forward = Vec3::new(1.0, -0.3, 0.2);
+        let view = ViewPoint::new(center, forward, 5.0);
+        let mut all: Vec<ChunkPos> = (-3..=3)
+            .flat_map(|y| {
+                (-3..=3).flat_map(move |z| {
+                    (-3..=3).map(move |x| ChunkPos::new(center.x + x, center.y + y, center.z + z))
+                })
+            })
             .collect();
-        assert_eq!(first, [4, 3]);
-        assert_eq!(queue.take_uploads(10, center).len(), 3);
-        assert!(queue.is_idle());
+        all.sort_by_key(|&pos| view.rank(pos));
+        assert_eq!(all[0], center);
+        // The neighbour most nearly ahead ranks at 0.1² of 1 chunk² at most, still above 0.
+        let next = view.rank(ChunkPos::new(center.x + 1, center.y, center.z));
+        assert!(next.0 > 0, "{next:?}");
+    }
+
+    /// The queue starts mesh tasks in view order: ahead before behind at equal distance.
+    #[test]
+    fn mesh_tasks_start_in_view_order() {
+        let registry = registry();
+        let world = cube(ORIGIN, 3, &speck(&registry));
+        let mut queue = MeshQueue::with_max_in_flight(1);
+        let (ahead, behind) = (ChunkPos::new(0, 0, -1), ChunkPos::new(0, 0, 1));
+        queue.pending.extend([ahead, behind]);
+        let view = ViewPoint::new(ORIGIN, NORTH, 0.5);
+        assert_eq!(
+            queue.take_ready(&world, &registry, &view),
+            [NextChunk::Mesh(ahead)]
+        );
+        let mut queue = MeshQueue::with_max_in_flight(1);
+        queue.pending.extend([ahead, behind]);
+        let view = ViewPoint::new(ORIGIN, -NORTH, 0.5);
+        assert_eq!(
+            queue.take_ready(&world, &registry, &view),
+            [NextChunk::Mesh(behind)]
+        );
     }
 
     #[test]
@@ -539,9 +862,9 @@ mod tests {
         collect_until_finished(&mut queue);
         queue.start(ORIGIN, task(None));
         collect_until_finished(&mut queue);
-        let uploads = queue.take_uploads(UPLOAD_BUDGET, ORIGIN);
-        assert_eq!(uploads.len(), 1);
-        assert!(uploads[0].1.is_none(), "the older mesh must not be shown");
+        assert_eq!(queue.upload_order(&ViewPoint::nearest(ORIGIN)), [ORIGIN]);
+        let upload = queue.take_finished(ORIGIN).expect("one finished mesh");
+        assert!(upload.is_none(), "the older mesh must not be shown");
     }
 
     /// Bumpy stone terrain crossing chunk borders (x and z in `-2..2`, y in `-1..=0`), in a
@@ -711,6 +1034,37 @@ mod tests {
             app.world().resource::<MeshQueue>().is_idle(),
             "no async task"
         );
+    }
+
+    /// Chunk entities are spawned without CPU culling when the GPU culls (`terrain::culling`),
+    /// and keep it otherwise: render world not answered yet, no GPU culling, or headless.
+    #[test]
+    fn chunk_entities_opt_out_of_cpu_culling_only_when_the_gpu_culls() {
+        use bevy::camera::visibility::NoCpuCulling;
+
+        use crate::terrain::chunks::TerrainChunk;
+
+        let registry = registry();
+        for answer in [None, Some(None), Some(Some(false)), Some(Some(true))] {
+            // Only the centre chunk has its 26 neighbours: one mesh entity.
+            let world = cube(ORIGIN, 1, &speck(&registry));
+            let mut app = headless_app(&registry, world);
+            if let Some(answer) = answer {
+                let culling = GpuCulling::default();
+                culling.record(answer);
+                app.insert_resource(culling);
+            }
+            app.world_mut()
+                .resource_mut::<MeshQueue>()
+                .chunk_loaded(ORIGIN);
+            update_until_idle(&mut app);
+            let flags: Vec<bool> = app
+                .world_mut()
+                .query_filtered::<Has<NoCpuCulling>, With<TerrainChunk>>()
+                .iter(app.world())
+                .collect();
+            assert_eq!(flags, [answer == Some(Some(true))], "{answer:?}");
+        }
     }
 
     /// A chunk replaced by uniform stone inside uniform stone loses its mesh in one frame,
