@@ -55,4 +55,6 @@ Each step is one focused change, measured with the fly benchmark (release) or a 
 
 **P4 status (2026-12-09):** implemented, not yet compiled or compared on screen. The decision is the ADR 0022 amendment of 2026-12-09 (accepted by the owner): the mesher emits unrotated UVs and `FaceFlags::RANDOM_ROTATION`, `terrain.wesl` turns each block cell from the world position with `textureSampleGrad`. Remaining: tests, and before/after screenshots from the same camera.
 
-Documentation to correct along the way: ADR 0014 still says the main thread copies the 34³ sample; `Cargo.toml` and ADR 0005 still say `binary-greedy-meshing` needs 62³ chunks.
+**P5 status (2026-12-09):** implemented, not yet compiled, tested or benched. `game_voxel::mesh_greedy` (`crates/game_voxel/src/mesher/greedy.rs`): bit-column face culling, greedy merge per slice on (layer, flags, tint, 4-corner AO); `src/mesher/unit_faces.rs` proves equality with `mesh_naive` unit face by unit face (fixed chunks and proptests); `benches/greedy.rs` prints quads and vertices of both meshers per fixture and times them. The client still calls `mesh_naive`: switch after measuring (no shader change needed, the P4 shader already reads the cell from `fract(uv)`), then compare screenshots (rotated grass field, cave wall against the sky for T-junction sparkles, chunk borders).
+
+Documentation to correct along the way: ADR 0014 still says the main thread copies the 34³ sample. (`Cargo.toml` and ADR 0005 no longer say `binary-greedy-meshing` needs 62³ chunks: corrected with P5.)

@@ -73,7 +73,7 @@ When a new term appears in the code or in an ADR, add it here.
 | **Chunk revision** | Counter (`ChunkRevision`) incremented on every change and carried by each `BlockChanged`. It is used to invalidate caches and meshes, and to detect a desynchronized client: the client always expects `local revision + 1` (ADR 0014). | ETag. |
 | **Meshing** | Turning a chunk's voxels into renderable triangles. | — |
 | **Face culling** | Generating only visible faces (transparent or empty neighbour). | — |
-| **Greedy meshing** | Merging identical adjacent faces into large quads. *Binary greedy meshing*: a very fast variant based on bit masks. | — |
+| **Greedy meshing** | Merging adjacent coplanar faces that look identical (same texture layer, flags, tint and AO at the four corners) into large quads, with the same visible surface as one quad per face (`mesh_greedy` against the reference `mesh_naive`). *Binary greedy meshing*: the variant based on bit masks (one `u64` per column to cull 32 faces at a time). | — |
 | **AO** (*ambient occlusion*) | Darkening of corners and crevices. For voxels, it is computed per vertex from 3 neighbours (0fps formula, 4 levels). | — |
 | **Remesh** | Recomputing a chunk's mesh after a change. An edit on a border also requires remeshing the neighbours (up to 7 at a corner). | — |
 | **Padded chunk** | Copy of the chunk with a one-block border taken from the neighbours (34³), needed for AO and culling at the edges. | — |
