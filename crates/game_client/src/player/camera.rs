@@ -23,9 +23,9 @@ use crate::terrain::chunks;
 pub const EYE_HEIGHT: f32 = game_sim::EYE_HEIGHT as f32 / game_voxel::SUB_BLOCK_UNITS as f32;
 /// Radians per mouse count (same order as Bevy's `physics_in_fixed_timestep` example).
 const MOUSE_SENSITIVITY: f32 = 0.003;
-/// Pitch range; negative looks down.
-const PITCH_MIN: f32 = -80.0 * TAU / 360.0;
-const PITCH_MAX: f32 = 60.0 * TAU / 360.0;
+/// Pitch range; negative looks down. Also the range `game/look` accepts.
+pub const PITCH_MIN: f32 = -80.0 * TAU / 360.0;
+pub const PITCH_MAX: f32 = 60.0 * TAU / 360.0;
 const ZOOM_MIN: f32 = 2.0;
 const ZOOM_MAX: f32 = 15.0;
 const ZOOM_PER_LINE: f32 = 1.0;

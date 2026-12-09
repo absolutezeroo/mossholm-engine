@@ -3,8 +3,9 @@
 //! `<capture_dir>/telemetry-<unix ms>.jsonl` and returns its path; `{"action": "stop"}` ends
 //! it; `{"action": "status"}` tells whether one is running.
 //!
-//! One line per interval ([`TelemetryLine`]): frame time stats over the interval, every
-//! `DiagnosticsStore` value sorted by path, and the `game/status` snapshot. Lines go through
+//! One line per interval ([`TelemetryLine`]): frame time stats over the interval and each
+//! frame time (for percentiles), every `DiagnosticsStore` value sorted by path, and the
+//! `game/status` snapshot. Lines go through
 //! a bounded channel to a writer thread that serializes and flushes each one: the frame never
 //! waits on the disk. A full queue drops the line and counts it (`dropped`).
 
@@ -92,6 +93,10 @@ pub struct TelemetryLine {
     /// Frames in this interval.
     pub frames: u32,
     pub frame_time_ms: FrameTimeStats,
+    /// Each frame time of the interval in ms (to the µs), oldest first, for percentiles
+    /// offline; at most `RemoteSettings::telemetry_max_frame_times` (fewer than `frames` only
+    /// past that cap).
+    pub frame_times_ms: Vec<f64>,
     /// Lines dropped so far because the writer queue was full.
     pub dropped: u64,
     /// Every diagnostic's latest value, by path (`fps`, `frame_time`, `client/...`, lightyear's
@@ -116,15 +121,36 @@ pub struct TelemetrySession {
 }
 
 /// Frame times since the last sample.
-#[derive(Debug, Default, Clone, Copy, PartialEq)]
+#[derive(Debug, Default, Clone, PartialEq)]
 pub struct FrameAccumulator {
     count: u32,
     sum: f64,
     min: f64,
     max: f64,
+    /// Each frame time, rounded to the microsecond, up to `max_times`.
+    times: Vec<f64>,
+    max_times: usize,
+}
+
+/// What [`FrameAccumulator::take`] hands over for one interval.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FrameInterval {
+    pub frames: u32,
+    pub stats: FrameTimeStats,
+    /// The first `max_times` frame times of the interval (all of them below the cap).
+    pub times: Vec<f64>,
 }
 
 impl FrameAccumulator {
+    /// Keeps at most `max_times` individual frame times per interval (the stats cover every
+    /// frame).
+    pub fn new(max_times: usize) -> Self {
+        Self {
+            max_times,
+            ..Self::default()
+        }
+    }
+
     pub fn push(&mut self, ms: f64) {
         if self.count == 0 {
             self.min = ms;
@@ -135,10 +161,13 @@ impl FrameAccumulator {
         }
         self.count = self.count.saturating_add(1);
         self.sum += ms;
+        if self.times.len() < self.max_times {
+            self.times.push((ms * 1000.0).round() / 1000.0);
+        }
     }
 
-    /// The stats so far, and a reset for the next interval.
-    pub fn take(&mut self) -> (u32, FrameTimeStats) {
+    /// The interval so far, and a reset for the next one.
+    pub fn take(&mut self) -> FrameInterval {
         let stats = if self.count == 0 {
             FrameTimeStats::default()
         } else {
@@ -148,9 +177,12 @@ impl FrameAccumulator {
                 max: self.max,
             }
         };
-        let count = self.count;
-        *self = Self::default();
-        (count, stats)
+        let taken = std::mem::replace(self, Self::new(self.max_times));
+        FrameInterval {
+            frames: taken.count,
+            stats,
+            times: taken.times,
+        }
     }
 }
 
@@ -221,12 +253,13 @@ fn sample(
         return;
     }
     session.last_sample = now;
-    let (frames, frame_time_ms) = session.frames.take();
+    let interval = session.frames.take();
     let line = TelemetryLine {
         t_ms: duration_ms(now.saturating_sub(session.started)),
         frame: frame.0,
-        frames,
-        frame_time_ms,
+        frames: interval.frames,
+        frame_time_ms: interval.stats,
+        frame_times_ms: interval.times,
         dropped: session.dropped,
         diagnostics: diagnostic_values(&diagnostics),
         status: StatusJson::from(&source.gather()),
@@ -309,7 +342,7 @@ fn telemetry(
                 last_sample: now,
                 samples: 0,
                 dropped: 0,
-                frames: FrameAccumulator::default(),
+                frames: FrameAccumulator::new(settings.telemetry_max_frame_times),
             };
             let answer = Answer::of(&session, true);
             commands.insert_resource(session);
@@ -373,6 +406,7 @@ mod tests {
                 min: 15.0,
                 max: 20.0,
             },
+            frame_times_ms: vec![15.0, 20.0, 16.5],
             dropped: 0,
             // Inserted out of order: written sorted.
             diagnostics: [("z/last", 1.0), ("a/first", 2.0)]
@@ -408,6 +442,7 @@ mod tests {
             first["frame_time_ms"],
             json!({"mean": 16.0, "min": 15.0, "max": 20.0})
         );
+        assert_eq!(first["frame_times_ms"], json!([15.0, 20.0, 16.5]));
         assert_eq!(first["diagnostics"], json!({"a/first": 2.0, "z/last": 1.0}));
         assert_eq!(first["status"]["tick"], json!(5));
         assert_eq!(first["status"]["connection"], json!("connecting"));
@@ -427,23 +462,43 @@ mod tests {
 
     #[test]
     fn frame_times_are_summarized_per_interval() {
-        let mut frames = FrameAccumulator::default();
-        assert_eq!(frames.take(), (0, FrameTimeStats::default()));
-        for ms in [16.0, 10.0, 22.0] {
-            frames.push(ms);
-        }
+        let mut frames = FrameAccumulator::new(8);
         assert_eq!(
             frames.take(),
-            (
-                3,
-                FrameTimeStats {
-                    mean: 16.0,
-                    min: 10.0,
-                    max: 22.0
-                }
-            )
+            FrameInterval {
+                frames: 0,
+                stats: FrameTimeStats::default(),
+                times: vec![]
+            }
         );
-        assert_eq!(frames.take().0, 0);
+        for ms in [16.0, 10.0, 22.000_4] {
+            frames.push(ms);
+        }
+        let interval = frames.take();
+        assert_eq!(interval.frames, 3);
+        assert_eq!(interval.stats.min, 10.0);
+        assert_eq!(interval.stats.max, 22.000_4);
+        assert!((interval.stats.mean - 16.000_133).abs() < 1e-5);
+        // Each frame, to the microsecond.
+        assert_eq!(interval.times, [16.0, 10.0, 22.0]);
+        assert_eq!(frames.take().frames, 0);
+    }
+
+    #[test]
+    fn individual_frame_times_are_capped_but_stats_cover_every_frame() {
+        let mut frames = FrameAccumulator::new(2);
+        for ms in [1.0, 2.0, 3.0, 30.0] {
+            frames.push(ms);
+        }
+        let interval = frames.take();
+        assert_eq!(interval.frames, 4);
+        assert_eq!(interval.times, [1.0, 2.0]);
+        assert_eq!(interval.stats.max, 30.0);
+        // The cap survives the reset.
+        frames.push(5.0);
+        frames.push(6.0);
+        frames.push(7.0);
+        assert_eq!(frames.take().times, [5.0, 6.0]);
     }
 
     #[test]
@@ -515,6 +570,8 @@ mod tests {
                 for line in text.lines() {
                     let value: Value = serde_json::from_str(line).unwrap();
                     assert!(value["diagnostics"].is_object());
+                    let times = value["frame_times_ms"].as_array().unwrap();
+                    assert_eq!(times.len() as u64, value["frames"].as_u64().unwrap());
                     assert!(value["status"]["tick"].is_number());
                 }
                 break;
