@@ -53,6 +53,8 @@ Each step is one focused change, measured with the fly benchmark (release) or a 
 | P7 | Toon material with depth prepass (skill `toon-rendering`), shadow cascades, stage D shaders | style choices |
 | P8 | Cave culling; LOD ADR (server heightfield tiles) | ADR |
 
+**P2 status (2026-12-09), server side:** implemented, not yet compiled or measured. The server generates chunks on its own `TaskPool` (`generation_threads`, default a quarter of the cores, at least 1), never on the shared `AsyncComputeTaskPool`, and cancels the task of a chunk no stream retains any more (ADR 0014 amendment of 2026-12-09). Remaining: the client in-flight mesh cap from the pool size (separate change), and a before/after fly benchmark.
+
 **P4 status (2026-12-09):** implemented, not yet compiled or compared on screen. The decision is the ADR 0022 amendment of 2026-12-09 (accepted by the owner): the mesher emits unrotated UVs and `FaceFlags::RANDOM_ROTATION`, `terrain.wesl` turns each block cell from the world position with `textureSampleGrad`. Remaining: tests, and before/after screenshots from the same camera.
 
-Documentation to correct along the way: ADR 0014 still says the main thread copies the 34³ sample; `Cargo.toml` and ADR 0005 still say `binary-greedy-meshing` needs 62³ chunks.
+Documentation to correct along the way: `Cargo.toml` and ADR 0005 still say `binary-greedy-meshing` needs 62³ chunks.
