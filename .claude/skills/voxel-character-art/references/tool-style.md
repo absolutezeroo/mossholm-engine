@@ -60,3 +60,11 @@ Overall: 36 to 264 triangles (median 168), 16 texels per block, one 256 x 256 at
   strip, never by remodelling.
 - **Tiers** (wood, stone, bone, obsidian, later metals): one mesh per tool type, one texture per tier. The
   item data names the mesh and the texture separately, so adding a tier is a data change.
+- **Deriving a new tier from an existing texture** (done for Flint from Vine): classify each opaque texel by
+  hue family (head material, binding, wood, bone), sort each family's colours by value and remap them onto
+  the new material's ramp by value rank, so the painted structure (facets, chips, grain) is kept. Start
+  from the variant whose families are cleanly separated (Vine: brown wood, blue-grey stone, green
+  bindings, neutral bone; not Birch, whose white bark collides with stone). For a material darker than its
+  source (flint, obsidian), push the values down with a gamma (2.2 for flint) so the mass is dark and only
+  the brightest chips keep the light edge tone. Barely tinted highlights belong to their tinted family,
+  not to the neutral one. Check the result on the meshes, never on the flat atlas alone.
