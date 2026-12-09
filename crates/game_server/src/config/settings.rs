@@ -26,12 +26,12 @@ use crate::streaming::{
     MAX_WINDOW, StreamingLimits,
 };
 use crate::world::{
-    DEFAULT_GENERATION_MAX_TASKS, DEFAULT_GENERATION_RESULTS_PER_TICK,
+    AUTO_GENERATION_THREADS, DEFAULT_GENERATION_MAX_TASKS, DEFAULT_GENERATION_RESULTS_PER_TICK,
     DEFAULT_GENERATION_TASKS_PER_TICK, DEFAULT_MAX_MODIFIED_CHUNKS,
     DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT, DEFAULT_SPAWN_PREGEN_RADIUS,
     DEFAULT_UNLOAD_DELAY_TICKS, MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK,
-    MAX_GENERATION_TASKS_PER_TICK, MAX_MODIFIED_CHUNKS, MAX_SPAWN_PREGEN_RADIUS,
-    MAX_UNLOAD_DELAY_TICKS, WorldLimits,
+    MAX_GENERATION_TASKS_PER_TICK, MAX_GENERATION_THREADS, MAX_MODIFIED_CHUNKS,
+    MAX_SPAWN_PREGEN_RADIUS, MAX_UNLOAD_DELAY_TICKS, WorldLimits,
 };
 
 /// Version of the `server.ron` format. A file with another version is refused (migrations
@@ -84,6 +84,7 @@ pub struct ServerConfigLayer {
     pub generation_tasks_per_tick: Option<usize>,
     pub generation_max_tasks: Option<usize>,
     pub generation_results_per_tick: Option<usize>,
+    pub generation_threads: Option<usize>,
     pub chunk_unload_delay_ticks: Option<u32>,
     pub max_modified_chunks: Option<usize>,
     pub max_modified_chunks_per_client: Option<usize>,
@@ -126,6 +127,9 @@ pub struct ServerConfig {
     pub generation_tasks_per_tick: Sourced<usize>,
     pub generation_max_tasks: Sourced<usize>,
     pub generation_results_per_tick: Sourced<usize>,
+    /// Threads of the generation pool; 0 (the default) sizes it from the machine
+    /// (`world::auto_generation_threads`).
+    pub generation_threads: Sourced<usize>,
     pub chunk_unload_delay_ticks: Sourced<u32>,
     pub max_modified_chunks: Sourced<usize>,
     pub max_modified_chunks_per_client: Sourced<usize>,
@@ -334,6 +338,7 @@ impl ServerConfig {
                 DEFAULT_GENERATION_RESULTS_PER_TICK,
                 layer.generation_results_per_tick,
             ),
+            generation_threads: from_file(&file, AUTO_GENERATION_THREADS, layer.generation_threads),
             chunk_unload_delay_ticks: from_file(
                 &file,
                 DEFAULT_UNLOAD_DELAY_TICKS,
@@ -491,6 +496,13 @@ impl ServerConfig {
             MAX_GENERATION_RESULTS_PER_TICK,
             errors,
         );
+        // 0 is automatic, so no floor: only the ceiling.
+        check_ceiling(
+            "generation_threads",
+            &self.generation_threads,
+            MAX_GENERATION_THREADS,
+            errors,
+        );
         floor_and_ceiling(
             "chunk_unload_delay_ticks",
             &self.chunk_unload_delay_ticks,
@@ -579,6 +591,7 @@ impl ServerConfig {
             generation_tasks_per_tick: self.generation_tasks_per_tick.value,
             generation_max_tasks: self.generation_max_tasks.value,
             generation_results_per_tick: self.generation_results_per_tick.value,
+            generation_threads: self.generation_threads.value,
             unload_delay_ticks: self.chunk_unload_delay_ticks.value,
             max_modified_chunks: self.max_modified_chunks.value,
             max_modified_chunks_per_client: self.max_modified_chunks_per_client.value,
@@ -766,8 +779,8 @@ impl ServerConfig {
         .field(
             "generation_max_tasks",
             &format!(
-                "Chunk generation tasks in flight at most (run off the tick, on Bevy's async\n\
-                 compute threads). Range: 1 to {MAX_GENERATION_MAX_TASKS} (code ceiling)."
+                "Chunk generation tasks in flight at most (run off the tick, on the generation\n\
+                 threads). Range: 1 to {MAX_GENERATION_MAX_TASKS} (code ceiling)."
             ),
             &DEFAULT_GENERATION_MAX_TASKS,
         )
@@ -778,6 +791,15 @@ impl ServerConfig {
                  Range: 1 to {MAX_GENERATION_RESULTS_PER_TICK} (code ceiling)."
             ),
             &DEFAULT_GENERATION_RESULTS_PER_TICK,
+        )
+        .field(
+            "generation_threads",
+            &format!(
+                "Threads that generate chunks: the server's own pool (in single player, never\n\
+                 the threads the client meshes on). 0: a quarter of this machine's logical\n\
+                 cores, at least 1. Range: 0 to {MAX_GENERATION_THREADS} (code ceiling)."
+            ),
+            &AUTO_GENERATION_THREADS,
         )
         .field(
             "chunk_unload_delay_ticks",
@@ -845,7 +867,7 @@ fn floor_and_ceiling<T: PartialOrd + Display + Copy>(
 /// reveals the whole world: `debug` level only) and the key shows only its origin.
 impl Display for ServerConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let lines: [(&str, &dyn Display); 25] = [
+        let lines: [(&str, &dyn Display); 26] = [
             ("bind_addr", &self.bind_addr),
             ("allow_lan", &self.allow_lan),
             ("max_players", &self.max_players),
@@ -876,6 +898,7 @@ impl Display for ServerConfig {
                 "generation_results_per_tick",
                 &self.generation_results_per_tick,
             ),
+            ("generation_threads", &self.generation_threads),
             ("chunk_unload_delay_ticks", &self.chunk_unload_delay_ticks),
             ("max_modified_chunks", &self.max_modified_chunks),
             (

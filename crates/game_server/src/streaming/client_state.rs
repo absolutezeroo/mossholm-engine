@@ -189,7 +189,8 @@ impl ClientChunks {
     /// them, nearest first, among those `handled` says are neither generated nor being
     /// generated. Looks at `scan` queue entries at most, resuming after the queue's prefix
     /// already handled (a handled chunk stays so while it is queued: it is in the interest,
-    /// so never unloaded, and a generation task always ends loaded or failed). Bounded work,
+    /// so never unloaded, and a generation task always ends loaded or failed; it is cancelled
+    /// only outside every stream's retained cylinder, so never while queued). Bounded work,
     /// and the whole queue is scanned once per centre at most.
     pub fn to_generate(
         &mut self,

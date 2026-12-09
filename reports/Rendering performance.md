@@ -59,4 +59,6 @@ Each step is one focused change, measured with the fly benchmark (release) or a 
 
 **P4 status: done (merged 2026-12-09, 7d18ca3).** The decision is the ADR 0022 amendment of 2026-12-09 (accepted by the owner): the mesher emits unrotated UVs and `FaceFlags::RANDOM_ROTATION`, `terrain.wesl` turns each block cell from the world position with `textureSampleGrad`. Before/after screenshots from three fixed cameras with the same content: visually identical; only isolated pixels lying exactly on block edges take the neighbouring cell's texel (0.08 % of pixels at a grazing angle), no seam.
 
-Documentation to correct along the way: ADR 0014 still says the main thread copies the 34³ sample; `Cargo.toml` and ADR 0005 still say `binary-greedy-meshing` needs 62³ chunks.
+**P2 status: server side done (merged 2026-12-09).** The server generates chunks on its own `TaskPool` (`generation_threads` in `server.ron`, 0 = a quarter of the cores, at least 1), never on the shared `AsyncComputeTaskPool`, and cancels the task of a chunk no stream retains any more (ADR 0014 amendment of 2026-12-09). Remaining: the client in-flight mesh cap from the pool size (with P1).
+
+Documentation to correct along the way: `Cargo.toml` and ADR 0005 still say `binary-greedy-meshing` needs 62³ chunks.

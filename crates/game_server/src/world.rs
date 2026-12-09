@@ -22,11 +22,14 @@ use game_sim::VoxelWorld;
 use game_voxel::{BlockPos, ChunkPos, ChunkRevision, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos};
 use game_worldgen::WorldGenerator;
 
+use crate::streaming::{ChunkStream, Interest};
+
 pub(crate) use generation::spawn_generation;
 pub use generation::{
-    ChunkGeneration, ChunkGenerator, DEFAULT_GENERATION_MAX_TASKS,
-    DEFAULT_GENERATION_RESULTS_PER_TICK, DEFAULT_GENERATION_TASKS_PER_TICK,
+    AUTO_GENERATION_THREADS, ChunkGeneration, ChunkGenerator, DEFAULT_GENERATION_MAX_TASKS,
+    DEFAULT_GENERATION_RESULTS_PER_TICK, DEFAULT_GENERATION_TASKS_PER_TICK, GENERATION_THREAD_NAME,
     MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK,
+    MAX_GENERATION_THREADS, auto_generation_threads,
 };
 pub use unload::{
     ChunkResidency, DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
@@ -79,6 +82,9 @@ pub struct WorldLimits {
     /// Finished generation tasks integrated into the world per tick
     /// (`generation_results_per_tick`).
     pub generation_results_per_tick: usize,
+    /// Threads of the server's generation pool; [`AUTO_GENERATION_THREADS`] (0) sizes it
+    /// from the machine (`generation_threads`).
+    pub generation_threads: usize,
     /// Ticks an unmodified chunk stays loaded once no player wants it
     /// (`chunk_unload_delay_ticks`).
     pub unload_delay_ticks: u32,
@@ -95,6 +101,7 @@ impl Default for WorldLimits {
             generation_tasks_per_tick: DEFAULT_GENERATION_TASKS_PER_TICK,
             generation_max_tasks: DEFAULT_GENERATION_MAX_TASKS,
             generation_results_per_tick: DEFAULT_GENERATION_RESULTS_PER_TICK,
+            generation_threads: AUTO_GENERATION_THREADS,
             unload_delay_ticks: DEFAULT_UNLOAD_DELAY_TICKS,
             max_modified_chunks: DEFAULT_MAX_MODIFIED_CHUNKS,
             max_modified_chunks_per_client: DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
@@ -115,6 +122,17 @@ impl WorldLimits {
     fn results_per_tick(&self) -> usize {
         self.generation_results_per_tick
             .clamp(1, MAX_GENERATION_RESULTS_PER_TICK)
+    }
+
+    /// The pool size: [`auto_generation_threads`] of this machine's cores when automatic,
+    /// else the setting, at most [`MAX_GENERATION_THREADS`].
+    fn generation_threads(&self) -> usize {
+        match self.generation_threads {
+            AUTO_GENERATION_THREADS => {
+                auto_generation_threads(bevy::tasks::available_parallelism())
+            }
+            threads => threads.min(MAX_GENERATION_THREADS),
+        }
     }
 
     fn unload_delay_ticks(&self) -> u32 {
@@ -212,6 +230,33 @@ pub fn spawn_area(centre: ChunkPos, radius: i32) -> Vec<ChunkPos> {
     }
     area.sort_unstable();
     area
+}
+
+/// The chunks the players want kept: those in the retained cylinder (`Interest::retained`, the
+/// interest grown by the hysteresis) of some stream. One rule for unloading (a loaded chunk in
+/// it stays) and for generation (a task for a chunk in it goes on): a task is cancelled
+/// exactly when its result would be due for unloading.
+struct Retained(Vec<(ChunkPos, Interest)>);
+
+impl Retained {
+    /// Each centred stream's centre and retained cylinder.
+    fn of<'a>(streams: impl IntoIterator<Item = &'a ChunkStream>) -> Self {
+        Self(
+            streams
+                .into_iter()
+                .filter_map(|stream| {
+                    let chunks = stream.chunks();
+                    Some((chunks.centre()?, chunks.interest().retained()))
+                })
+                .collect(),
+        )
+    }
+
+    fn contains(&self, pos: ChunkPos) -> bool {
+        self.0
+            .iter()
+            .any(|&(centre, cylinder)| cylinder.contains(centre, pos))
+    }
 }
 
 /// The keys of `map` from the one after `cursor` to the last, then from the first: each key
