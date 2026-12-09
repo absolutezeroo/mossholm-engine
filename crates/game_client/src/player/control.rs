@@ -321,10 +321,8 @@ pub fn predict_edit(
     };
     let seq = predicted.predict(applied);
     sender.send::<IntentChannel>(ClientIntent::EditRequest { seq, edit });
-    // Synchronous, so the edit shows in this frame on every chunk it touches.
-    for chunk in applied.pos.chunks_to_remesh() {
-        chunks.remesh_now(chunk, &world, &blocks);
-    }
+    // Within this frame, so the edit shows at once on every chunk it touches.
+    chunks.remesh_now(applied.pos.chunks_to_remesh(), &world, &blocks);
 }
 
 #[cfg(test)]

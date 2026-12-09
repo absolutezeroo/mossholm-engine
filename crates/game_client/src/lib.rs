@@ -12,7 +12,6 @@ mod player;
 mod terrain;
 
 use std::path::Path;
-use std::sync::Arc;
 
 use bevy::prelude::*;
 use game_content::CharacterDef;
@@ -71,7 +70,7 @@ pub fn build_app(
         .add_plugins(character::CharacterPlugin(humanoid))
         // ponytail: the local core pack until the server sends its registry (steps N7, N8).
         .insert_resource(Blocks(registry))
-        .insert_resource(Appearances(Arc::new(textures.appearances.clone())))
+        .insert_resource(Appearances::new(textures.appearances.clone()))
         .insert_resource(textures)
         .add_plugins(terrain::material::plugin)
         .add_plugins((player::plugin, debug::plugin))
