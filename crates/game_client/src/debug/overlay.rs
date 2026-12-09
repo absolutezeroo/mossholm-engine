@@ -7,25 +7,17 @@
 //! The camera yaw (`MoveInput` convention, 0 looks towards -Z) grows counterclockwise seen
 //! from above: N, W, S, E.
 
-use bevy::{
-    camera_controller::free_camera::FreeCameraState,
-    diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
-    prelude::*,
-};
+use bevy::prelude::*;
 use game_protocol::PROTOCOL_VERSION;
-use game_sim::{Blocks, MoveState, SimPos, SimVel, TICK_HZ, Tick, VoxelWorld};
+use game_sim::{MoveState, SimPos, TICK_HZ};
 use game_voxel::{Face, RayHit, SUB_BLOCK_UNITS, SubBlockPos};
-use lightyear::prelude::client::Client;
-use lightyear::prelude::{Connected, Connecting, PingManager};
 
 use super::chord::key_label;
+pub use super::status::ConnectionState;
+use super::status::{DebugStatus, StatusSource};
 use super::{DebugAction, DebugSettings};
 use crate::debug::free_camera;
-use crate::player::aim::TargetedBlock;
-use crate::player::camera::OrbitCamera;
 use crate::player::control::LocalPlayer;
-use crate::terrain::chunks::ChunkEntities;
-use crate::terrain::meshing::MeshQueue;
 
 const FONT_SIZE: f32 = 14.0;
 const BACKGROUND: Color = Color::srgba(0.0, 0.0, 0.0, 0.55);
@@ -107,87 +99,12 @@ fn toggle(
     }
 }
 
-/// The client entity's connection state, for [`connection_line`].
-type ConnectionQuery<'w, 's> = Query<
-    'w,
-    's,
-    (
-        Has<Connected>,
-        Has<Connecting>,
-        Option<&'static PingManager>,
-    ),
-    With<Client>,
->;
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "a Bevy system: each parameter is a resource it reads"
-)]
 fn update_text(
-    diagnostics: Res<'_, DiagnosticsStore>,
-    players: Query<'_, '_, (&SimPos, &SimVel, &MoveState), With<LocalPlayer>>,
-    cameras: Query<'_, '_, &OrbitCamera>,
-    free_cameras: Query<'_, '_, (&Transform, &FreeCameraState)>,
-    targeted: Res<'_, TargetedBlock>,
-    blocks: Res<'_, Blocks>,
-    world: Res<'_, VoxelWorld>,
-    chunk_entities: Res<'_, ChunkEntities>,
-    queue: Res<'_, MeshQueue>,
-    tick: Res<'_, Tick>,
-    connections: ConnectionQuery<'_, '_>,
+    source: StatusSource<'_, '_>,
     (state, settings): (Res<'_, OverlayState>, Res<'_, DebugSettings>),
     mut panels: Query<'_, '_, &mut Text, With<OverlayPanel>>,
 ) {
-    let smoothed = |path| diagnostics.get(path).and_then(|d| d.smoothed());
-    let mut lines = vec![
-        fps_line(
-            smoothed(&FrameTimeDiagnosticsPlugin::FPS),
-            smoothed(&FrameTimeDiagnosticsPlugin::FRAME_TIME),
-        ),
-        String::new(),
-    ];
-
-    match players.single() {
-        Ok((pos, vel, movement)) => {
-            lines.extend(position_lines(pos.0));
-            lines.push(velocity_line(vel.0));
-            lines.push(movement_line(movement));
-        }
-        Err(_) => lines.push("Player: none".to_owned()),
-    }
-    if let Ok(orbit) = cameras.single() {
-        lines.push(facing_line(orbit.move_yaw()));
-    }
-    if let Some((camera, _)) = free_cameras.iter().find(|(_, state)| state.enabled) {
-        lines.push(free_camera::overlay_line(camera.translation));
-    }
-
-    let name = targeted
-        .0
-        .and_then(|hit| world.block(hit.block))
-        .and_then(|id| blocks.name(id));
-    lines.push(target_line(targeted.0, name));
-    lines.push(String::new());
-
-    let (pending, in_flight, finished) = queue.counts();
-    // ponytail: walks every loaded chunk each frame; fine at debug time, keep a count in
-    // `VoxelWorld` if chunk streaming makes the world large.
-    lines.push(format!(
-        "Chunks: {} loaded, {} meshed",
-        world.chunk_positions().count(),
-        chunk_entities.len()
-    ));
-    lines.push(format!(
-        "Mesh queue: {pending} pending, {in_flight} in flight, {finished} finished"
-    ));
-    lines.push(format!("Tick: {}  Protocol: v{PROTOCOL_VERSION}", tick.0));
-    lines.push(match connections.single() {
-        Ok((true, _, ping)) => {
-            connection_line(ConnectionState::Connected, ping.map(PingManager::rtt))
-        }
-        Ok((false, true, _)) => connection_line(ConnectionState::Connecting, None),
-        _ => connection_line(ConnectionState::Disconnected, None),
-    });
+    let mut lines = status_lines(&source.gather());
     if state.help {
         lines.push(String::new());
         lines.extend(help_lines(&settings));
@@ -197,6 +114,45 @@ fn update_text(
     for mut panel in &mut panels {
         panel.0.clone_from(&text);
     }
+}
+
+/// The overlay text for `status`, one entry per line (blank entries separate the groups).
+pub fn status_lines(status: &DebugStatus) -> Vec<String> {
+    let mut lines = vec![fps_line(status.fps, status.frame_time_ms), String::new()];
+
+    match &status.player {
+        Some(player) => {
+            lines.extend(position_lines(player.position));
+            lines.push(velocity_line(player.velocity));
+            lines.push(movement_line(&player.movement));
+        }
+        None => lines.push("Player: none".to_owned()),
+    }
+    if let Some(yaw) = status.facing_yaw {
+        lines.push(facing_line(yaw));
+    }
+    if let Some(camera) = &status.free_camera {
+        lines.push(free_camera::overlay_line(camera.position));
+    }
+
+    lines.push(target_line(status.target, status.target_name.as_deref()));
+    lines.push(String::new());
+
+    let queue = status.mesh_queue;
+    lines.push(format!(
+        "Chunks: {} loaded, {} meshed",
+        status.chunks_loaded, status.chunks_meshed
+    ));
+    lines.push(format!(
+        "Mesh queue: {} pending, {} in flight, {} finished",
+        queue.pending, queue.in_flight, queue.finished
+    ));
+    lines.push(format!(
+        "Tick: {}  Protocol: v{PROTOCOL_VERSION}",
+        status.tick
+    ));
+    lines.push(connection_line(status.connection, status.rtt));
+    lines
 }
 
 /// F3+C: the local player's position as a `/tp` command, for bug reports.
@@ -238,13 +194,6 @@ pub fn help_lines(settings: &DebugSettings) -> Vec<String> {
         )
         .chain(std::iter::once(free_camera))
         .collect()
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum ConnectionState {
-    Connecting,
-    Connected,
-    Disconnected,
 }
 
 /// Connection state, with the round-trip time lightyear's clock sync measures (pings).
@@ -480,6 +429,47 @@ mod tests {
         assert!(help.contains(&"F3+1: frame-time graph".to_owned()));
         assert!(help.contains(&"F3+G: chunk borders".to_owned()));
         assert_eq!(help.last().map(String::as_str), Some("F4: free camera"));
+    }
+
+    #[test]
+    fn status_lines_follow_the_overlay_layout() {
+        use crate::debug::status::MeshQueueStatus;
+
+        let status = DebugStatus {
+            fps: Some(60.0),
+            frame_time_ms: Some(16.67),
+            player: None,
+            facing_yaw: Some(0),
+            free_camera: None,
+            target: None,
+            target_name: None,
+            chunks_loaded: 12,
+            chunks_meshed: 5,
+            mesh_queue: MeshQueueStatus {
+                pending: 1,
+                in_flight: 2,
+                finished: 3,
+            },
+            tick: 77,
+            connection: ConnectionState::Connecting,
+            rtt: None,
+            jitter: None,
+        };
+        assert_eq!(
+            status_lines(&status),
+            [
+                "FPS: 60 (16.67 ms)".to_owned(),
+                String::new(),
+                "Player: none".to_owned(),
+                "Facing: N (yaw 0, 0.0 deg)".to_owned(),
+                "Target: none".to_owned(),
+                String::new(),
+                "Chunks: 12 loaded, 5 meshed".to_owned(),
+                "Mesh queue: 1 pending, 2 in flight, 3 finished".to_owned(),
+                format!("Tick: 77  Protocol: v{PROTOCOL_VERSION}"),
+                "Server: connecting".to_owned(),
+            ]
+        );
     }
 
     #[test]

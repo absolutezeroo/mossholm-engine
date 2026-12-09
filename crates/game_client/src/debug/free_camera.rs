@@ -18,6 +18,7 @@ use bevy::{
     camera_controller::free_camera::{
         FreeCamera, FreeCameraPlugin, FreeCameraState, run_freecamera_controller,
     },
+    ecs::system::SystemParam,
     prelude::*,
 };
 
@@ -114,38 +115,100 @@ fn attach_controller(
 
 /// F4 switches the free camera on or off, Escape off. Switched on, it starts where the orbit
 /// camera is, looking the same way.
-fn toggle(
-    keys: Res<'_, ButtonInput<KeyCode>>,
-    settings: Res<'_, FreeCameraSettings>,
-    mut cameras: Query<'_, '_, (&Transform, &mut FreeCamera, &mut FreeCameraState)>,
-    mut targets: Query<'_, '_, &mut Visibility, With<CameraTarget>>,
-    targeted: Option<ResMut<'_, TargetedBlock>>,
-) {
-    let Ok((transform, mut controller, mut state)) = cameras.single_mut() else {
+fn toggle(keys: Res<'_, ButtonInput<KeyCode>>, mut control: FreeCameraControl<'_, '_>) {
+    let Some(enabled) = control.enabled() else {
         return;
     };
-    if !(keys.just_pressed(TOGGLE) || (state.enabled && keys.just_pressed(KeyCode::Escape))) {
-        return;
+    if keys.just_pressed(TOGGLE) || (enabled && keys.just_pressed(KeyCode::Escape)) {
+        control.set_enabled(!enabled);
     }
-    state.enabled = !state.enabled;
-    if !state.enabled {
-        // The orbit camera takes over again where it was (`follow_target`).
-        return;
+}
+
+/// Switches the free camera on or off and places it: for the F4 key and for the agent
+/// channel's `game/camera` (feature `debug_remote`).
+#[derive(SystemParam)]
+pub struct FreeCameraControl<'w, 's> {
+    settings: Res<'w, FreeCameraSettings>,
+    cameras: Query<
+        'w,
+        's,
+        (
+            &'static mut Transform,
+            &'static mut GlobalTransform,
+            &'static mut FreeCamera,
+            &'static mut FreeCameraState,
+        ),
+    >,
+    targets: Query<'w, 's, &'static mut Visibility, With<CameraTarget>>,
+    targeted: Option<ResMut<'w, TargetedBlock>>,
+}
+
+impl FreeCameraControl<'_, '_> {
+    /// Whether the free camera is on; `None` without a camera.
+    pub fn enabled(&self) -> Option<bool> {
+        self.cameras.single().ok().map(|(.., state)| state.enabled)
     }
-    // Bevy reads yaw/pitch from the transform only once (its `initialized` is private).
-    let (yaw, pitch, _roll) = transform.rotation.to_euler(EulerRot::YXZ);
-    state.yaw = yaw;
-    state.pitch = pitch;
-    state.velocity = Vec3::ZERO;
-    state.rotation_curve = None;
-    *controller = settings.controller();
-    // The orbit camera hides the player when zoomed in on it: show it to the free camera.
-    for mut visibility in &mut targets {
-        *visibility = Visibility::Inherited;
+
+    /// The camera's transform (orbit or free); `None` without a camera.
+    #[cfg(feature = "debug_remote")]
+    pub fn transform(&self) -> Option<Transform> {
+        self.cameras.single().ok().map(|(transform, ..)| *transform)
     }
-    // No aiming while free: no stale highlighted block.
-    if let Some(mut targeted) = targeted {
-        targeted.0 = None;
+
+    /// Switched on, the free camera starts where the camera is, looking the same way.
+    /// Switched off, the orbit camera takes over again where it was (`follow_target`).
+    /// Returns false without a camera.
+    pub fn set_enabled(&mut self, on: bool) -> bool {
+        let Ok((transform, _, mut controller, mut state)) = self.cameras.single_mut() else {
+            return false;
+        };
+        if state.enabled == on {
+            return true;
+        }
+        state.enabled = on;
+        if !on {
+            return true;
+        }
+        // Bevy reads yaw/pitch from the transform only once (its `initialized` is private).
+        let (yaw, pitch, _roll) = transform.rotation.to_euler(EulerRot::YXZ);
+        state.yaw = yaw;
+        state.pitch = pitch;
+        state.velocity = Vec3::ZERO;
+        state.rotation_curve = None;
+        *controller = self.settings.controller();
+        // The orbit camera hides the player when zoomed in on it: show it to the free camera.
+        for mut visibility in &mut self.targets {
+            *visibility = Visibility::Inherited;
+        }
+        // No aiming while free: no stale highlighted block.
+        if let Some(targeted) = &mut self.targeted {
+            targeted.0 = None;
+        }
+        true
+    }
+
+    /// Switches the free camera on if needed and puts it at `translation`, turned by `yaw`
+    /// and `pitch` (radians, Bevy's free camera convention: yaw 0 looks towards -Z and grows
+    /// counterclockwise seen from above, pitch > 0 looks up). Returns false without a camera.
+    #[cfg(feature = "debug_remote")]
+    pub fn place(&mut self, translation: Vec3, yaw: f32, pitch: f32) -> bool {
+        if !self.set_enabled(true) {
+            return false;
+        }
+        let Ok((mut transform, mut global, _, mut state)) = self.cameras.single_mut() else {
+            return false;
+        };
+        transform.translation = translation;
+        transform.rotation = Quat::from_euler(EulerRot::YXZ, yaw, pitch, 0.0);
+        // The camera has no parent: setting its global transform too means that a frame
+        // rendered before the next propagation (a screenshot asked for right after) already
+        // shows the new view.
+        *global = GlobalTransform::from(*transform);
+        state.yaw = yaw;
+        state.pitch = pitch;
+        state.velocity = Vec3::ZERO;
+        state.rotation_curve = None;
+        true
     }
 }
 
