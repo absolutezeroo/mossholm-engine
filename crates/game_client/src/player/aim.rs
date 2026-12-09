@@ -22,8 +22,10 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<TargetedBlock>()
         .add_systems(
             RunFixedMainLoop,
-            // After the camera has been placed for this frame.
+            // After the camera has been placed for this frame. No aiming from the F4 free
+            // camera: the ray would not start behind the player.
             update_target
+                .run_if(crate::debug::free_camera::camera_attached)
                 .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop)
                 .after(crate::player::camera::follow_target),
         )

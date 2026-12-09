@@ -197,3 +197,4 @@ When a new term appears in the code or in an ADR, add it here.
 | **Skill** | `SKILL.md` folder that describes a procedure for an AI agent, loaded only when relevant. | — |
 | **proptest / insta / nextest** | Property tests (generated inputs) / snapshot tests / parallel test runner. | FsCheck / Verify / a parallel runner. |
 | **netem / clumsy** | Tools that simulate latency, loss and jitter (Linux `tc netem`, Windows clumsy). | — |
+| **Free camera** | Client-only debug camera (F4) detached from the player, which stands still meanwhile (empty input still sent). It sees only the chunks streamed around the player. Not *fly* / *noclip*, which would move the player and must be a server-granted movement mode (plan step D5). | The scene view camera of a game editor. |

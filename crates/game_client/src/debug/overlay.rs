@@ -6,6 +6,7 @@
 //! from above: N, W, S, E.
 
 use bevy::{
+    camera_controller::free_camera::FreeCameraState,
     diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin},
     prelude::*,
 };
@@ -15,6 +16,7 @@ use game_voxel::{Face, RayHit, SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, Connecting, PingManager};
 
+use crate::debug::free_camera;
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::OrbitCamera;
 use crate::player::control::LocalPlayer;
@@ -109,6 +111,7 @@ fn update_text(
     diagnostics: Res<'_, DiagnosticsStore>,
     players: Query<'_, '_, (&SimPos, &SimVel, &MoveState), With<LocalPlayer>>,
     cameras: Query<'_, '_, &OrbitCamera>,
+    free_cameras: Query<'_, '_, (&Transform, &FreeCameraState)>,
     targeted: Res<'_, TargetedBlock>,
     blocks: Res<'_, Blocks>,
     world: Res<'_, VoxelWorld>,
@@ -137,6 +140,9 @@ fn update_text(
     }
     if let Ok(orbit) = cameras.single() {
         lines.push(facing_line(orbit.move_yaw()));
+    }
+    if let Some((camera, _)) = free_cameras.iter().find(|(_, state)| state.enabled) {
+        lines.push(free_camera::overlay_line(camera.translation));
     }
 
     let name = targeted

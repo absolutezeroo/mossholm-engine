@@ -16,6 +16,7 @@ use game_voxel::{BlockPos, raycast};
 
 use game_sim::{Blocks, VoxelWorld};
 
+use crate::debug::free_camera::camera_attached;
 use crate::terrain::chunks;
 
 /// Eye (and camera pivot) height above the target's feet, in blocks.
@@ -80,14 +81,18 @@ pub fn plugin(app: &mut App) {
         RunFixedMainLoop,
         // Before the fixed loop: the tick must see this frame's yaw (Bevy's
         // `physics_in_fixed_timestep` example).
+        // Paused while the F4 free camera drives the camera and the cursor.
         (grab_cursor, mouse_look)
             .chain()
+            .run_if(camera_attached)
             .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
     )
     .add_systems(
         RunFixedMainLoop,
         // After the fixed loop: follows the (future) interpolated target position.
-        follow_target.in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
+        follow_target
+            .run_if(camera_attached)
+            .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
     );
 }
 

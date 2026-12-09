@@ -7,6 +7,7 @@
 //! fixed main loop, interpolation and camera after it.
 
 use bevy::{
+    camera_controller::free_camera::FreeCameraState,
     prelude::*,
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
@@ -19,6 +20,7 @@ use game_voxel::{BlockFlags, BlockId, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPo
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, MessageSender, is_in_rollback};
 
+use crate::debug::free_camera::camera_attached;
 use crate::net::edits::PredictedEdits;
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::{self, OrbitCamera};
@@ -67,6 +69,8 @@ pub fn plugin(app: &mut App) {
                 (select_block, edit_from_mouse.pipe(predict_edit)).before(camera::grab_cursor),
                 latch_jump,
             )
+                // The F4 free camera owns the keys and the mouse while it is on.
+                .run_if(camera_attached)
                 .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
         )
         // Each tick, after this frame's camera yaw (`mouse_look`, before the fixed loop). Not
@@ -97,17 +101,22 @@ fn latch_jump(keys: Res<'_, ButtonInput<KeyCode>>, mut latch: ResMut<'_, JumpLat
 /// at every tick; a tap at the first tick after it.
 ///
 /// Keys are physical positions: W/A/S/D is Z/Q/S/D on an AZERTY keyboard.
+///
+/// While the F4 free camera is on, the keys are its own: the input is still sent every tick
+/// (the server and prediction keep ticking), with no button, so the player stands still.
 fn write_move_input(
     keys: Res<'_, ButtonInput<KeyCode>>,
-    cameras: Query<'_, '_, &OrbitCamera>,
+    cameras: Query<'_, '_, (&OrbitCamera, Option<&FreeCameraState>)>,
     mut latch: ResMut<'_, JumpLatch>,
     mut players: Query<'_, '_, &mut MoveActionState, With<LocalInputMarker>>,
 ) {
-    let (Ok(orbit), Ok(mut action)) = (cameras.single(), players.single_mut()) else {
+    let (Ok((orbit, free)), Ok(mut action)) = (cameras.single(), players.single_mut()) else {
         return;
     };
+    let attached = !free.is_some_and(|state| state.enabled);
+    // Consumed either way: a tap from before F4 must not jump after it.
     let jump = latch.take() || keys.pressed(KeyCode::Space);
-    let bit = |held: bool, button: u8| if held { button } else { 0 };
+    let bit = |held: bool, button: u8| if held && attached { button } else { 0 };
     let buttons = bit(keys.pressed(KeyCode::KeyW), MoveInput::FORWARD)
         | bit(keys.pressed(KeyCode::KeyS), MoveInput::BACK)
         | bit(keys.pressed(KeyCode::KeyA), MoveInput::LEFT)
