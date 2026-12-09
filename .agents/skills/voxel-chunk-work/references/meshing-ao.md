@@ -25,7 +25,7 @@ Apply this rule to quads merged by the greedy pass too.
 
 ### Greedy and AO
 
-Two faces only merge if their **four** AO values are identical, in addition to the block and the lighting. This is the only change compared with a greedy pass without AO.
+Two faces only merge if their **four** AO values are identical, in addition to the texture layer, flags, tint and (later) lighting. This is exact, not an approximation: two coplanar visible faces compute the same AO at every vertex they share, so equal patterns force the AO to be constant along the merge direction. A quad wider and taller than one cell therefore has uniform AO, uneven AO only merges into 1-wide strips, and on a merged quad `a00 + a11 == a01 + a10`, so the diagonal flip changes nothing there.
 
 ### Cartoon style
 

@@ -13,7 +13,7 @@ use bevy::{
 };
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{
-    BlockPos, BlockRegistry, ChunkMesh, ChunkPos, LocalPos, Neighbourhood, PaddedChunk, mesh_naive,
+    BlockPos, BlockRegistry, ChunkMesh, ChunkPos, LocalPos, Neighbourhood, PaddedChunk, mesh_greedy,
 };
 
 use super::chunks::ChunkMeshes;
@@ -230,7 +230,7 @@ pub(crate) fn run_meshing(
         let appearances = Arc::clone(&chunks.appearances.0);
         let task = AsyncComputeTaskPool::get().spawn(async move {
             let padded = PaddedChunk::sample(pos, |p| hood.block(p));
-            mesh_naive(&padded, &registry, &appearances)
+            mesh_greedy(&padded, &registry, &appearances)
         });
         chunks.queue.start(pos, task);
     }
@@ -470,7 +470,7 @@ mod tests {
             .filter(|&pos| neighbours_ready(&world, pos))
             .filter(|&pos| {
                 let padded = PaddedChunk::sample(pos, |p| block_or_air(&world, p));
-                !mesh_naive(&padded, &registry, &BlockAppearances::default()).is_empty()
+                !mesh_greedy(&padded, &registry, &BlockAppearances::default()).is_empty()
             })
             .collect();
         assert!(!expected.is_empty());

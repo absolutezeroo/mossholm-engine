@@ -1,0 +1,684 @@
+//! Binary greedy mesher: the visible surface of [`mesh_naive`], drawn with merged quads.
+//!
+//! 1. **Bit columns.** For each axis, one `u64` per column of the 34³ padded sample (bit `i` =
+//!    padded coordinate `i` along the axis): one set for non-air cells, one for
+//!    [`BlockFlags::OPAQUE`] cells (ids missing from the registry included, as in
+//!    `mesh_naive`).
+//! 2. **Face culling, 32 cells at a time.** Faces of direction `+axis` are visible where
+//!    `filled & !(opaque >> 1)` (`<< 1` for `-axis`), keeping only the chunk's own bits.
+//! 3. **Merge key per visible face**: texture layer, flags (with `RANDOM_ROTATION`), the
+//!    block's tint and the AO of its four corners, computed exactly as `mesh_naive` does.
+//! 4. **Greedy merge per slice** (one slice per chunk coordinate along the normal): take the
+//!    first unmerged face, widen it along the face's `u` axis while the next face has the same
+//!    key, then grow it along `v` while the whole next row matches.
+//!
+//! Why equal keys are enough to draw exactly what `mesh_naive` draws:
+//! - Two coplanar visible faces agree on the AO of every vertex they share: the vertex AO only
+//!   depends on the opaque cells around that lattice point in the layer in front of the faces
+//!   (both front cells are not opaque, or the faces would be hidden). So two neighbours along
+//!   `u` with the same 4-corner AO have it constant along `u`, a quad wider and taller than one
+//!   cell has uniform AO, and uneven AO only survives in 1-wide strips, constant along the
+//!   strip. The triangles of such a quad interpolate the same values as the unit quads, and
+//!   `aos[0] + aos[2] == aos[1] + aos[3]`, so the diagonal flip changes nothing on it.
+//! - Layer, flags and tint are what the client derives the remaining vertex data from (the
+//!   tint through [`ChunkMesh::blocks`]), so blocks that look alike merge even if their ids
+//!   differ.
+//! - UVs run `0..w` × `0..h` from where each texture axis enters the quad: within each cell,
+//!   the fractional part is the cell's naive UV, which is what the `Repeat` sampler and the
+//!   terrain shader's per-cell random rotation (`fract(uv)`) see.
+//!
+//! The proof in practice is `mesher/unit_faces.rs`: both meshes split into unit faces with
+//! everything the shader sees on each, compared as sets (tests below).
+//!
+//! [`mesh_naive`]: crate::mesh_naive
+
+use super::{
+    ChunkMesh, FACES, FaceAxes, PADDED, PaddedChunk, add, corner_aos, dot, face_texture,
+    quad_indices, scale,
+};
+use crate::appearance::{BlockAppearances, FaceFlags, FaceTexture};
+use crate::chunk::storage::BlockId;
+use crate::registry::{BlockFlags, BlockRegistry};
+
+/// Cells along a chunk edge.
+const SIZE: usize = 32;
+/// Cells along a padded edge.
+const SIDE: usize = PADDED as usize;
+/// Columns of the padded sample along one axis.
+const COLUMNS: usize = SIDE * SIDE;
+/// Bits `1..=32` of a padded column: the chunk's own cells (bits 0 and 33 are the border).
+const INTERIOR: u64 = ((1u64 << SIZE) - 1) << 1;
+/// For each axis, the two other axes, in the order of [`column`].
+const OTHER_AXES: [[usize; 2]; 3] = [[1, 2], [0, 2], [0, 1]];
+
+/// Meshes `padded` like [`mesh_naive`], with the same visible surface, texture data, AO and
+/// UV orientation on every cell, but merges adjacent coplanar faces that carry the same layer,
+/// flags, tint and 4-corner AO into one quad. Quads are emitted direction by direction (the
+/// order of `FACES`), slice by slice; each has 4 vertices and 6 indices, like `mesh_naive`'s.
+///
+/// [`mesh_naive`]: crate::mesh_naive
+// ponytail: allocates its scratch buffers (~350 KB) on each call; a reusable `GreedyMesher`
+// per task thread if the bench shows the allocation.
+pub fn mesh_greedy(
+    padded: &PaddedChunk,
+    registry: &BlockRegistry,
+    appearances: &BlockAppearances,
+) -> ChunkMesh {
+    let columns = Columns::new(padded, registry);
+    let mut slices = Slices::new();
+    let mut mesh = ChunkMesh::default();
+    for axes in &FACES {
+        slices.fill(axes, &columns, padded, appearances);
+        slices.merge(axes, padded, &mut mesh);
+    }
+    mesh
+}
+
+/// Column index, along `axis`, of the padded cell `q` (each coordinate in `0..34`).
+fn column(axis: usize, q: [usize; 3]) -> usize {
+    let [a, b] = OTHER_AXES[axis];
+    q[a] + q[b] * SIDE
+}
+
+/// Index of the only non-zero coordinate of a unit axis.
+fn axis_of(v: [i32; 3]) -> usize {
+    v.iter().position(|&c| c != 0).unwrap_or(0)
+}
+
+/// Occupancy of the padded sample as bit columns along each axis: `[axis][column(axis, q)]`,
+/// bit `q[axis]`.
+struct Columns {
+    /// Non-air cells.
+    filled: [Vec<u64>; 3],
+    /// Cells that hide faces and darken AO.
+    opaque: [Vec<u64>; 3],
+}
+
+impl Columns {
+    fn new(padded: &PaddedChunk, registry: &BlockRegistry) -> Self {
+        let mut filled: [Vec<u64>; 3] = std::array::from_fn(|_| vec![0; COLUMNS]);
+        let mut opaque: [Vec<u64>; 3] = std::array::from_fn(|_| vec![0; COLUMNS]);
+        // Runs of the same block are the rule (air, stone): one flag lookup per run.
+        let mut last: Option<(BlockId, bool)> = None;
+        for (i, &block) in padded.blocks.iter().enumerate() {
+            let is_opaque = match last {
+                Some((id, is_opaque)) if id == block => is_opaque,
+                _ => {
+                    let is_opaque = registry.is(block, BlockFlags::OPAQUE);
+                    last = Some((block, is_opaque));
+                    is_opaque
+                }
+            };
+            let is_filled = block != BlockId::AIR;
+            if !is_filled && !is_opaque {
+                continue;
+            }
+            // `PaddedChunk` order: x fastest, then z, then y.
+            let q = [i % SIDE, i / COLUMNS, i / SIDE % SIDE];
+            for axis in 0..3 {
+                let (index, bit) = (column(axis, q), 1u64 << q[axis]);
+                if is_filled {
+                    filled[axis][index] |= bit;
+                }
+                if is_opaque {
+                    opaque[axis][index] |= bit;
+                }
+            }
+        }
+        Self { filled, opaque }
+    }
+
+    /// Whether the chunk-local cell `p` (each coordinate in `-1..=32`) is opaque.
+    fn is_opaque(&self, p: [i32; 3]) -> bool {
+        // In the padded sample: `-1..=32` becomes `0..34`.
+        let q = p.map(|c| (c + 1) as usize);
+        (self.opaque[1][column(1, q)] >> q[1]) & 1 != 0
+    }
+}
+
+/// Everything a face's vertices carry apart from positions and UVs: faces merge only when
+/// their keys are equal. Bits 0..16 texture layer, 16..24 flags, 24..48 tint (r, g, b),
+/// 48..56 the AO of corners c0..c3, 2 bits each.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+struct FaceKey(u64);
+
+impl FaceKey {
+    fn new(texture: FaceTexture, tint: [u8; 3], aos: [u8; 4]) -> Self {
+        let [r, g, b] = tint.map(u64::from);
+        let ao = aos.iter().enumerate().fold(0, |packed, (i, &ao)| {
+            packed | (u64::from(ao & 3) << (2 * i))
+        });
+        Self(
+            u64::from(texture.layer)
+                | (u64::from(texture.flags.0) << 16)
+                | (r << 24)
+                | (g << 32)
+                | (b << 40)
+                | (ao << 48),
+        )
+    }
+
+    fn texture(self) -> FaceTexture {
+        // Truncations keep exactly the fields packed by `new`.
+        FaceTexture {
+            layer: self.0 as u16,
+            flags: FaceFlags((self.0 >> 16) as u8),
+        }
+    }
+
+    fn aos(self) -> [u8; 4] {
+        std::array::from_fn(|i| ((self.0 >> (48 + 2 * i)) & 3) as u8)
+    }
+}
+
+/// The visible faces of one direction, slice by slice (a slice is one chunk coordinate along
+/// the normal), in the face's `(u, v)` axes.
+struct Slices {
+    /// `[slice * 32 + v]`: bit `u` is set where a face is visible and not merged yet.
+    rows: Vec<u32>,
+    /// `[(slice * 32 + v) * 32 + u]`: the face's key, meaningful only where its bit is set.
+    keys: Vec<FaceKey>,
+}
+
+impl Slices {
+    fn new() -> Self {
+        Self {
+            rows: vec![0; SIZE * SIZE],
+            keys: vec![FaceKey::default(); SIZE * SIZE * SIZE],
+        }
+    }
+
+    /// Finds the visible faces of direction `axes` and computes their keys.
+    fn fill(
+        &mut self,
+        axes: &FaceAxes,
+        columns: &Columns,
+        padded: &PaddedChunk,
+        appearances: &BlockAppearances,
+    ) {
+        self.rows.fill(0);
+        let normal = axes.face.offset();
+        let (n, ua, va) = (axis_of(normal), axis_of(axes.u), axis_of(axes.v));
+        let [a, b] = OTHER_AXES[n];
+        // The chunk's own columns: padded coordinates 1..=32 on the two other axes.
+        for qb in 1..=SIZE {
+            for qa in 1..=SIZE {
+                let mut q = [0; 3];
+                (q[a], q[b]) = (qa, qb);
+                let index = column(n, q);
+                let opaque = columns.opaque[n][index];
+                // The front cell of bit `i` is bit `i + 1` along `+axis`, `i - 1` along `-axis`.
+                let front = if normal[n] > 0 {
+                    opaque >> 1
+                } else {
+                    opaque << 1
+                };
+                let mut visible = columns.filled[n][index] & !front & INTERIOR;
+                while visible != 0 {
+                    let bit = visible.trailing_zeros() as usize;
+                    visible &= visible - 1;
+                    q[n] = bit;
+                    // Chunk-local cell, each coordinate in 0..32.
+                    let p = q.map(|c| c as i32 - 1);
+                    let block = padded.get(p);
+                    let appearance = appearances.get(block);
+                    let key = FaceKey::new(
+                        face_texture(&appearance, axes.face),
+                        appearance.tint,
+                        corner_aos(axes, add(p, normal), |c| columns.is_opaque(c)),
+                    );
+                    let (slice, u, v) = (bit - 1, q[ua] - 1, q[va] - 1);
+                    self.rows[slice * SIZE + v] |= 1u32 << u;
+                    self.keys[(slice * SIZE + v) * SIZE + u] = key;
+                }
+            }
+        }
+    }
+
+    /// Merges the faces found by [`Self::fill`] into quads appended to `mesh`.
+    fn merge(&mut self, axes: &FaceAxes, padded: &PaddedChunk, mesh: &mut ChunkMesh) {
+        let normal = axes.face.offset();
+        let (n, ua, va) = (axis_of(normal), axis_of(axes.u), axis_of(axes.v));
+        for slice in 0..SIZE {
+            let rows = &mut self.rows[slice * SIZE..(slice + 1) * SIZE];
+            let keys = &self.keys[slice * SIZE * SIZE..(slice + 1) * SIZE * SIZE];
+            for v in 0..SIZE {
+                while rows[v] != 0 {
+                    let u = rows[v].trailing_zeros() as usize;
+                    let key = keys[v * SIZE + u];
+                    // Widen along u while the next face is visible, unmerged and alike.
+                    let mut w = 1;
+                    while u + w < SIZE
+                        && (rows[v] >> (u + w)) & 1 != 0
+                        && keys[v * SIZE + u + w] == key
+                    {
+                        w += 1;
+                    }
+                    // Bits u..u + w (w is 1..=32 and u + w <= 32).
+                    let run = (u32::MAX >> (SIZE - w)) << u;
+                    // Grow along v while the whole run of the next row is unmerged and alike.
+                    let mut h = 1;
+                    while v + h < SIZE
+                        && rows[v + h] & run == run
+                        && keys[(v + h) * SIZE + u..(v + h) * SIZE + u + w]
+                            .iter()
+                            .all(|&k| k == key)
+                    {
+                        h += 1;
+                    }
+                    for row in &mut rows[v..v + h] {
+                        *row &= !run;
+                    }
+                    let mut origin = [0; 3];
+                    origin[n] = slice as i32;
+                    origin[ua] = u as i32;
+                    origin[va] = v as i32;
+                    let size = [w as i32, h as i32];
+                    push_quad(mesh, axes, origin, size, padded.get(origin), key);
+                }
+            }
+        }
+    }
+}
+
+/// Texture coordinate along the unit `axis` of a quad corner at `offset` from the minimum
+/// corner of the quad's first cell, `extent` being the quad's size vector: from 0 where the
+/// axis enters the quad to its length where it leaves. On a 1 × 1 quad, `mesh_naive`'s
+/// `tex_coord`; on a larger one, each cell's fractional part is that cell's naive UV.
+fn quad_tex_coord(offset: [i32; 3], axis: [i32; 3], extent: [i32; 3]) -> f32 {
+    // A negative axis enters at the quad's far side.
+    let start = if axis.iter().sum::<i32>() < 0 {
+        dot(extent, axis.map(i32::abs))
+    } else {
+        0
+    };
+    (dot(offset, axis) + start) as f32
+}
+
+/// Appends the quad of `size` = (w, h) cells along the face's (u, v) axes, whose first cell
+/// (minimum u and v) is the chunk-local `origin`, with corners in `mesh_naive`'s order.
+fn push_quad(
+    mesh: &mut ChunkMesh,
+    axes: &FaceAxes,
+    origin: [i32; 3],
+    [w, h]: [i32; 2],
+    block: BlockId,
+    key: FaceKey,
+) {
+    let normal = axes.face.offset();
+    let (du, dv) = (scale(axes.u, w), scale(axes.v, h));
+    let extent = add(du, dv);
+    // Corners c0..c3 = base, base+u·w, base+u·w+v·h, base+v·h: `u × v = normal`, so the
+    // quad winds counter-clockwise seen from outside, as the unit quads do.
+    let base = add(origin, normal.map(|c| c.max(0)));
+    let corners = [base, add(base, du), add(base, extent), add(base, dv)];
+    let (aos, texture) = (key.aos(), key.texture());
+    // Fewer than 2^32 vertices per chunk (at most 6 faces × 4 × 32768).
+    let first = mesh.positions.len() as u32;
+    for (corner, ao) in corners.into_iter().zip(aos) {
+        let offset = [
+            corner[0] - origin[0],
+            corner[1] - origin[1],
+            corner[2] - origin[2],
+        ];
+        mesh.positions.push(corner.map(|c| c as f32));
+        mesh.normals.push(normal.map(|c| c as f32));
+        mesh.uvs.push([
+            quad_tex_coord(offset, axes.tex_u, extent),
+            quad_tex_coord(offset, axes.tex_v, extent),
+        ]);
+        mesh.ao.push(ao);
+        mesh.blocks.push(block);
+        mesh.textures.push(texture);
+    }
+    // On a merged quad `aos[0] + aos[2] == aos[1] + aos[3]` (module doc): either diagonal
+    // draws the same, and the rule only decides on unit quads, as in `mesh_naive`.
+    mesh.indices.extend(quad_indices(aos).map(|i| first + i));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::appearance::BlockAppearance;
+    use crate::mesher::mesh_naive;
+    use crate::mesher::unit_faces::{UnitFace, unit_faces};
+    use crate::registry::{AIR_NAME, BlockDef};
+    use crate::spatial::coords::{ChunkPos, LocalPos};
+    use crate::spatial::raycast::Face;
+    use proptest::prelude::*;
+    use std::collections::BTreeMap;
+
+    const STONE: BlockId = BlockId(1);
+    /// Looks exactly like stone (another id): merges with it.
+    const STONE_TWIN: BlockId = BlockId(2);
+    /// Stone's textures and flags with another tint: never merges with stone.
+    const RED_STONE: BlockId = BlockId(3);
+    /// Tinted top, randomly rotated top and bottom, like the core pack's grass.
+    const GRASS: BlockId = BlockId(4);
+    /// Not opaque: hides nothing and darkens nothing.
+    const GLASS: BlockId = BlockId(5);
+    /// Past the end of the registry and of the appearances: opaque, missing texture.
+    const UNKNOWN: BlockId = BlockId(99);
+
+    const PALETTE: [BlockId; 6] = [STONE, STONE_TWIN, RED_STONE, GRASS, GLASS, UNKNOWN];
+
+    fn registry() -> BlockRegistry {
+        let def = |name: &str, flags: BlockFlags| BlockDef {
+            name: name.to_owned(),
+            flags,
+            color: [0, 0, 0],
+        };
+        let opaque = BlockFlags::SOLID.union(BlockFlags::OPAQUE);
+        BlockRegistry::new(vec![
+            def(AIR_NAME, BlockFlags::default()),
+            def("test:stone", opaque),
+            def("test:stone_twin", opaque),
+            def("test:red_stone", opaque),
+            def("test:grass", opaque),
+            def("test:glass", BlockFlags::SOLID),
+        ])
+        .unwrap()
+    }
+
+    fn appearances() -> BlockAppearances {
+        let plain = |layer: u16| FaceTexture {
+            layer,
+            flags: FaceFlags::default(),
+        };
+        let mut rotating = [false; 6];
+        rotating[Face::PosY as usize] = true;
+        rotating[Face::NegY as usize] = true;
+        // A layer per face, so a face drawn with another face's data shows.
+        let stone = BlockAppearance {
+            faces: std::array::from_fn(|i| plain(10 + i as u16)),
+            tint: [255; 3],
+            random_rotation: rotating,
+        };
+        let red_stone = BlockAppearance {
+            tint: [200, 40, 40],
+            ..stone
+        };
+        let mut grass = BlockAppearance {
+            faces: [plain(20); 6],
+            tint: [90, 180, 60],
+            random_rotation: rotating,
+        };
+        grass.faces[Face::PosY as usize] = FaceTexture {
+            layer: 21,
+            flags: FaceFlags::TINTED,
+        };
+        grass.faces[Face::NegY as usize] = plain(22);
+        let glass = BlockAppearance {
+            faces: [plain(1); 6],
+            ..BlockAppearance::MISSING
+        };
+        BlockAppearances::new(vec![
+            BlockAppearance::MISSING,
+            stone,
+            stone,
+            red_stone,
+            grass,
+            glass,
+        ])
+    }
+
+    fn quads(mesh: &ChunkMesh) -> usize {
+        mesh.positions.len() / 4
+    }
+
+    /// Meshes `chunk` of a world made of `blocks` (world positions, air elsewhere) with both
+    /// meshers, and checks that the greedy mesh draws exactly the naive one: same unit faces
+    /// with the same attributes (`unit_faces` also checks the winding), never more quads.
+    /// Returns (naive, greedy).
+    fn assert_same_surface(
+        chunk: ChunkPos,
+        blocks: &[([i32; 3], BlockId)],
+    ) -> (ChunkMesh, ChunkMesh) {
+        let world: BTreeMap<[i32; 3], BlockId> = blocks.iter().copied().collect();
+        let padded = PaddedChunk::sample(chunk, |p| {
+            world.get(&[p.x, p.y, p.z]).copied().unwrap_or(BlockId::AIR)
+        });
+        let (registry, appearances) = (registry(), appearances());
+        let naive = mesh_naive(&padded, &registry, &appearances);
+        let greedy = mesh_greedy(&padded, &registry, &appearances);
+        assert_same_faces(
+            &unit_faces(&greedy, &appearances),
+            &unit_faces(&naive, &appearances),
+        );
+        assert!(quads(&greedy) <= quads(&naive));
+        (naive, greedy)
+    }
+
+    /// Equal sorted face lists, with a short report of the differences instead of two dumps
+    /// of thousands of faces.
+    fn assert_same_faces(greedy: &[UnitFace], naive: &[UnitFace]) {
+        if greedy == naive {
+            return;
+        }
+        let only_in = |a: &[UnitFace], b: &[UnitFace]| -> Vec<UnitFace> {
+            a.iter()
+                .filter(|f| b.binary_search(f).is_err())
+                .take(4)
+                .cloned()
+                .collect()
+        };
+        panic!(
+            "greedy draws {} unit faces, naive {}\nonly in greedy: {:#?}\nonly in naive: {:#?}",
+            greedy.len(),
+            naive.len(),
+            only_in(greedy, naive),
+            only_in(naive, greedy),
+        );
+    }
+
+    /// World positions of chunk (0, 0, 0) are its local positions.
+    const ORIGIN: ChunkPos = ChunkPos::new(0, 0, 0);
+
+    fn stone_at(positions: impl IntoIterator<Item = [i32; 3]>) -> Vec<([i32; 3], BlockId)> {
+        positions.into_iter().map(|p| (p, STONE)).collect()
+    }
+
+    /// Every cell of the box `min..max` (exclusive), x fastest.
+    fn cuboid(min: [i32; 3], max: [i32; 3]) -> impl Iterator<Item = [i32; 3]> {
+        (min[1]..max[1]).flat_map(move |y| {
+            (min[2]..max[2]).flat_map(move |z| (min[0]..max[0]).map(move |x| [x, y, z]))
+        })
+    }
+
+    #[test]
+    fn lone_block_is_six_unit_quads() {
+        let (_, greedy) = assert_same_surface(ORIGIN, &stone_at([[5, 5, 5]]));
+        assert_eq!(quads(&greedy), 6);
+    }
+
+    #[test]
+    fn full_chunk_in_air_is_six_quads() {
+        let (naive, greedy) = assert_same_surface(ORIGIN, &stone_at(cuboid([0; 3], [32; 3])));
+        assert_eq!(quads(&naive), 6 * 32 * 32);
+        assert_eq!(quads(&greedy), 6);
+    }
+
+    /// Grass over stone covering the chunk and its neighbours: the top and the bottom are one
+    /// quad each, whose UVs run 0..32 (tiled by the sampler, turned per cell by the shader).
+    #[test]
+    fn flat_ground_is_one_quad_per_side() {
+        let mut blocks = stone_at(cuboid([-1, 0, -1], [33, 3, 33]));
+        blocks.extend(cuboid([-1, 3, -1], [33, 4, 33]).map(|p| (p, GRASS)));
+        let (naive, greedy) = assert_same_surface(ORIGIN, &blocks);
+        assert_eq!(quads(&naive), 2 * 32 * 32);
+        assert_eq!(quads(&greedy), 2);
+        let mut uvs = greedy.uvs.clone();
+        uvs.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        uvs.dedup();
+        assert_eq!(uvs, [[0.0, 0.0], [0.0, 32.0], [32.0, 0.0], [32.0, 32.0]]);
+        assert!(greedy.textures.iter().any(|t| {
+            t.flags
+                .contains(FaceFlags::RANDOM_ROTATION.union(FaceFlags::TINTED))
+        }));
+    }
+
+    /// Ground with a wall, a pit and a pillar: AO gradients at their feet only merge into
+    /// strips along the wall, and the open ground around still merges.
+    #[test]
+    fn ground_with_wall_pit_and_pillar() {
+        let mut blocks: Vec<_> = cuboid([-1, 3, -1], [33, 4, 33])
+            .filter(|p| !(10..13).contains(&p[0]) || !(20..24).contains(&p[2]))
+            .map(|p| (p, GRASS))
+            .collect();
+        blocks.extend(stone_at(cuboid([4, 4, 8], [22, 6, 9])));
+        blocks.extend(stone_at(cuboid([28, 4, 28], [29, 9, 29])));
+        let (naive, greedy) = assert_same_surface(ORIGIN, &blocks);
+        assert!(quads(&greedy) * 10 < quads(&naive), "{}", quads(&greedy));
+    }
+
+    /// Stairs climbing along +X, then along -Z: every face direction and AO strips on steps.
+    #[test]
+    fn stairs() {
+        let mut blocks = Vec::new();
+        for step in 0..8 {
+            blocks.extend(stone_at(cuboid([4 + step, 0, 2], [5 + step, step + 1, 10])));
+            blocks.extend(stone_at(cuboid(
+                [14, 0, 20 - step],
+                [22, step + 1, 21 - step],
+            )));
+        }
+        assert_same_surface(ORIGIN, &blocks);
+    }
+
+    /// Nothing can merge on a 3D checkerboard: as many quads as the naive mesh.
+    #[test]
+    fn checkerboard_merges_nothing() {
+        let blocks = stone_at(cuboid([0; 3], [32; 3]).filter(|p| (p[0] + p[1] + p[2]) % 2 == 0));
+        let (naive, greedy) = assert_same_surface(ORIGIN, &blocks);
+        assert_eq!(quads(&greedy), quads(&naive));
+    }
+
+    /// Alike blocks merge whatever their id; a different tint stops the merge.
+    #[test]
+    fn merge_follows_the_look_not_the_id() {
+        let row = |other: BlockId| {
+            (4..8)
+                .map(|x| ([x, 5, 5], if x % 2 == 0 { STONE } else { other }))
+                .collect::<Vec<_>>()
+        };
+        let (_, twins) = assert_same_surface(ORIGIN, &row(STONE_TWIN));
+        assert_eq!(quads(&twins), 6);
+        let (naive, tinted) = assert_same_surface(ORIGIN, &row(RED_STONE));
+        assert_eq!(quads(&tinted), quads(&naive));
+        assert_eq!(quads(&tinted), 18);
+    }
+
+    /// Glass hides nothing and darkens nothing, an unknown id is opaque with the missing
+    /// texture: same surface as the naive mesh in a mix of both on stone.
+    #[test]
+    fn glass_and_unknown_blocks() {
+        let mut blocks = stone_at(cuboid([0, 0, 0], [16, 2, 16]));
+        blocks.extend(cuboid([2, 2, 2], [6, 5, 3]).map(|p| (p, GLASS)));
+        blocks.extend(cuboid([8, 2, 2], [12, 3, 6]).map(|p| (p, UNKNOWN)));
+        blocks.extend([([3, 2, 6], GLASS), ([3, 3, 6], UNKNOWN), ([9, 3, 9], GLASS)]);
+        let (_, greedy) = assert_same_surface(ORIGIN, &blocks);
+        assert!(greedy.blocks.contains(&UNKNOWN) && greedy.blocks.contains(&GLASS));
+    }
+
+    /// A chunk with negative coordinates, blocks on all six borders and in its neighbours:
+    /// border faces are culled and darkened by the neighbours, and blocks of the one-block
+    /// shell add occlusion but no faces.
+    #[test]
+    fn chunk_borders_with_neighbours() {
+        let chunk = ChunkPos::new(-1, -2, 3);
+        let origin = chunk.block(LocalPos::default());
+        let world = |p: [i32; 3]| [origin.x + p[0], origin.y + p[1], origin.z + p[2]];
+        // A fixed pattern over the chunk's edges and the cells just past them.
+        let blocks: Vec<_> = cuboid([-2; 3], [34; 3])
+            .filter(|p| p.iter().any(|&c| !(2..30).contains(&c)))
+            .filter(|p| (p[0] * 7 + p[1] * 3 + p[2] * 5).rem_euclid(5) < 2)
+            .map(|p| (world(p), PALETTE[(p[0] + 2 * p[2]).rem_euclid(6) as usize]))
+            .collect();
+        assert_same_surface(chunk, &blocks);
+        // Only the shell: occlusion and nothing to mesh.
+        let shell: Vec<_> = blocks
+            .iter()
+            .copied()
+            .filter(|(p, _)| {
+                let local = [p[0] - origin.x, p[1] - origin.y, p[2] - origin.z];
+                local.iter().any(|&c| !(0..32).contains(&c))
+            })
+            .collect();
+        let (naive, greedy) = assert_same_surface(chunk, &shell);
+        assert!(naive.is_empty() && greedy.is_empty());
+    }
+
+    #[test]
+    fn face_keys_round_trip() {
+        let texture = FaceTexture {
+            layer: 0xbeef,
+            flags: FaceFlags(0xa5),
+        };
+        let key = FaceKey::new(texture, [1, 2, 3], [3, 0, 2, 1]);
+        assert_eq!(key.texture(), texture);
+        assert_eq!(key.aos(), [3, 0, 2, 1]);
+        assert_ne!(key, FaceKey::new(texture, [1, 2, 4], [3, 0, 2, 1]));
+    }
+
+    /// Random blocks of the palette in an 8³ box at a corner or in the middle of a chunk
+    /// (crossing into the neighbours at a corner), at a random density.
+    fn random_box() -> impl Strategy<Value = (ChunkPos, Vec<([i32; 3], BlockId)>)> {
+        (
+            prop::sample::select(vec![ORIGIN, ChunkPos::new(-1, -2, 3)]),
+            prop::array::uniform3(prop::sample::select(vec![-1, 12, 26])),
+            0u32..=100,
+            prop::collection::vec((0u32..100, 0..PALETTE.len()), 512),
+        )
+            .prop_map(|(chunk, corner, density, cells)| {
+                let origin = chunk.block(LocalPos::default());
+                let blocks = cuboid([0; 3], [8; 3])
+                    .zip(cells)
+                    .filter(|&(_, (roll, _))| roll < density)
+                    .map(|(p, (_, kind))| {
+                        let world = [
+                            origin.x + corner[0] + p[0],
+                            origin.y + corner[1] + p[1],
+                            origin.z + corner[2] + p[2],
+                        ];
+                        (world, PALETTE[kind])
+                    })
+                    .collect();
+                (chunk, blocks)
+            })
+    }
+
+    /// A 12 × 12 heightmap (heights 0..6) of one block kind per column, at the chunk's low
+    /// corner (crossing into the neighbours): terrain-like steps, AO strips and merges.
+    fn random_terrain() -> impl Strategy<Value = (ChunkPos, Vec<([i32; 3], BlockId)>)> {
+        (
+            prop::sample::select(vec![ORIGIN, ChunkPos::new(-1, -2, 3)]),
+            prop::collection::vec((0i32..6, 0..PALETTE.len()), 144),
+        )
+            .prop_map(|(chunk, columns)| {
+                let origin = chunk.block(LocalPos::default());
+                let mut blocks = Vec::new();
+                for (i, (height, kind)) in columns.into_iter().enumerate() {
+                    let (x, z) = (i as i32 % 12 - 2, i as i32 / 12 - 2);
+                    for y in -1..height {
+                        let world = [origin.x + x, origin.y + y, origin.z + z];
+                        blocks.push((world, PALETTE[kind]));
+                    }
+                }
+                (chunk, blocks)
+            })
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(64))]
+
+        #[test]
+        fn random_boxes_draw_the_naive_surface((chunk, blocks) in random_box()) {
+            assert_same_surface(chunk, &blocks);
+        }
+
+        #[test]
+        fn random_terrain_draws_the_naive_surface((chunk, blocks) in random_terrain()) {
+            assert_same_surface(chunk, &blocks);
+        }
+    }
+}

@@ -69,7 +69,9 @@ semver = { version = "1.0.28", features = ["serde"] }
 # bincode: UNMAINTAINED (3.0.0 is a "tombstone" release), banned in deny.toml.
 
 # --- Voxel / rendering ---
-# binary-greedy-meshing: requires 62^3 chunks, evaluated only if a bench justifies it (ADR 0005).
+# binary-greedy-meshing: 0.6.4 (MIT) accepts 32^3 chunks since 0.5.0 (the README's "62^3" is
+# stale), but merges on a u16 voxel value only: at most a bench baseline for our own mesher
+# (`game_voxel::mesh_greedy`, ADR 0005, note of 2026-12-09). Not declared.
 # Character and object outlines (skill `toon-rendering`, game_client AGENTS.md).
 # bevy_mod_outline = "0.14"
 # 1.1.1 (2024-03-05) is the latest on crates.io (checked 2026-12-07), MIT, only dep num-traits.

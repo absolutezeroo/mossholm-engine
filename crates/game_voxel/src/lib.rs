@@ -16,7 +16,7 @@ pub use appearance::{
 };
 pub use chunk::codec::{CHUNK_FORMAT_VERSION, DecodeError, MAX_ENCODED_CHUNK_LEN};
 pub use chunk::storage::{BlockId, ChunkRevision, ChunkStorage, Paletted};
-pub use mesher::{ChunkMesh, Neighbourhood, PaddedChunk, mesh_naive};
+pub use mesher::{ChunkMesh, Neighbourhood, PaddedChunk, mesh_greedy, mesh_naive};
 pub use registry::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry, RegistryError, is_valid_name};
 pub use spatial::coords::{
     BlockPos, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, LocalPos, WORLD_HALF_EXTENT, WORLD_MAX_Y,

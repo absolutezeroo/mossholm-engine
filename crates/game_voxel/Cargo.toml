@@ -25,3 +25,8 @@ divan.workspace = true
 [[bench]]
 name = "mesher"
 harness = false
+
+# `cargo bench -p game_voxel --bench greedy`: greedy against naive meshing, quads per fixture.
+[[bench]]
+name = "greedy"
+harness = false

@@ -21,7 +21,7 @@ La taille et la représentation des chunks conditionnent la mémoire, la bande p
 
 1. 16³ : beaucoup de chunks, beaucoup de métadonnées.
 2. **32³** : 32 768 voxels, 64 Kio en `u16` bruts. C'est la taille de Roblox, et celle de Veloren en largeur.
-3. 62³ utiles (64³ avec bordure) : imposé par le crate `binary-greedy-meshing` 0.6 (environ 0,6 ms par chunk avec transparence, à peu près 7 fois plus rapide que block-mesh).
+3. 62³ utiles (64³ avec bordure) : imposé par le crate `binary-greedy-meshing` 0.6 (environ 0,6 ms par chunk avec transparence, à peu près 7 fois plus rapide que block-mesh). *Out of date: see the note of 2026-12-09 below.*
 4. Octree / DAG (SVO) : adapté au ray-marching, plus complexe pour un monde éditable rastérisé.
 
 ## Décision
@@ -45,6 +45,7 @@ enum ChunkStorage {
   - Remis en cause par la note du 2026-12-07 ci-dessous (codec unique choisi par un bench).
 - Disque : même encodage + zstd, avec une version de format de sauvegarde propre. Conteneur : fichier de régions façon Anvil (32×32 chunks) ou table `(x, y, z) -> blob` (ADR 0006).
 - Meshing : on échantillonne le chunk avec une bordure d'un voxel (34³). On commence avec un greedy mesher maison (masques `u64`) sur 34³, car `binary-greedy-meshing` n'accepte **que** du 62³. Le crate sera évalué plus tard en maillant des blocs de 2×2×2 chunks, si un bench le justifie.
+  - *Corrected by the note of 2026-12-09 below: the crate accepts 32³ since 0.5.0; the in-house mesher stays, for its merge key.*
 
 > Résumé : dans le contexte d'un monde éditable et répliqué, face aux contraintes mémoire et réseau, nous choisissons des chunks de 32³ à palette pour une granularité d'édition et d'envoi fine, en acceptant de ne pas utiliser tel quel le mesher binaire le plus rapide.
 
@@ -67,6 +68,13 @@ enum ChunkStorage {
 - **`ChunkRevision`** existe depuis l'étape N2 (`game_voxel::ChunkRevision`, sans `Ord` car elle reboucle : comparer avec `wrapping_sub`) ; son incrémentation arrive avec le protocole d'édition (ADR 0014, étape N6).
 - La compression intégrée de lightyear reste désactivée (ADR 0003, amendement du même jour).
 
+### Note of 2026-12-09: `binary-greedy-meshing` accepts 32³; the in-house greedy mesher exists
+
+> Research note `research_notes/Rendering performance/meshing.md` (section 4), step P5 of `reports/Rendering performance.md`. Corrects facts, not the decision.
+
+- `binary-greedy-meshing` has been generic over the chunk size (`Mesher<const CS: usize>`) since 0.5.0, so it accepts 32³ chunks; its README's "62³ only" and the remarks above are out of date. It is still not used: it merges faces on a `u16` voxel value only, while our merge key is per face (texture layer, flags, tint, 4-corner AO, ADR 0022). At most a bench baseline (dev-dependency, with its own `[workspace.dependencies]` entry if ever added).
+- The in-house binary greedy mesher on 34³ is `game_voxel::mesh_greedy` (`crates/game_voxel/src/mesher/greedy.rs`), proven face by face against `mesh_naive` and benched in `crates/game_voxel/benches/greedy.rs`. Meshing 2×2×2 chunk blocks is no longer needed to use a fast mesher.
+
 ### Confirmation
 
 - Proptests du stockage (aller-retour, `get(set(p, b), p) == b`, compaction de palette).
@@ -77,7 +85,7 @@ enum ChunkStorage {
 
 ### 32³
 - Pour : bon compromis éprouvé, granularité fine pour le réseau et les éditions.
-- Contre : incompatible tel quel avec `binary-greedy-meshing`.
+- Contre : incompatible tel quel avec `binary-greedy-meshing`. *(Out of date since its 0.5.0: see the note of 2026-12-09.)*
 
 ### 62³ / 64³
 - Pour : mesher le plus rapide disponible, prêt à l'emploi.
@@ -86,5 +94,5 @@ enum ChunkStorage {
 ## Points à confirmer et références
 
 - Hauteur du monde : chunks 3D (32³ empilés) ou colonnes ? Proposition : 3D, pour des grottes et des îles flottantes illimitées.
-- Mesher maison ou crate à 64³ : trancher après un bench.
+- Mesher maison ou crate à 64³ : trancher après un bench. *(Settled by the note of 2026-12-09: in-house mesher at 32³.)*
 - zeux.io, *Voxel terrain: storage* (Roblox) ; OgyrecDev, *Efficient block storage: palettes* ; lib.rs `binary-greedy-meshing` ; 0fps, *Ambient occlusion for Minecraft-like worlds* ; code de Veloren (`voxygen` terrain).
