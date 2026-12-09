@@ -7,26 +7,41 @@
 //! world's every frame: while a snapshot is held, an edit copies the chunk
 //! (`VoxelWorld::set_block` goes through `Arc::make_mut`) and a reload inserts a new one, so a
 //! different pointer means different blocks. No hook into the terrain pipeline is needed;
-//! the cost is a pointer comparison per chunk in range. An edited chunk shows its new grass
-//! one or two frames after its new terrain (an async build); step G1 rebuilds it in the
-//! terrain's synchronous edit pass instead.
+//! the cost is a pointer comparison per chunk in range.
+//!
+//! **Edits show in their frame.** The field runs in `PostUpdate`, after every system that
+//! edits the world and remeshes the terrain at once (`ChunkMeshes::remesh_now`, in `Update`
+//! and `RunFixedMainLoop`), and before transform propagation and bounds. A shown chunk whose
+//! own snapshot was replaced (an edit, or the server sending it again) is rebuilt right
+//! there, in parallel on the `ComputeTaskPool` (the frame waits, as for the terrain's
+//! edits), at most [`GrassSettings::max_sync_builds`] per frame, the rest asynchronously. A
+//! chunk whose chunk above was replaced is rebuilt the same way only if the air of that
+//! chunk's bottom layer changed ([`same_openings_below`]): an edit anywhere else above
+//! changes nothing below, and the field just takes the new snapshot. The chunk above
+//! loading or unloading (streaming) goes through the async builds.
 //!
 //! Grass is dropped when its chunk leaves `radius + hysteresis`, unloads, or changes while
-//! outside `radius`.
+//! outside `radius`. The shader shrinks every card to nothing at `radius`
+//! ([`GrassSettings::fade_start`]), so grass never pops at the edge.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use bevy::{
+    camera::{
+        primitives::Aabb,
+        visibility::{NoAutoAabb, VisibilitySystems},
+    },
     light::NotShadowCaster,
     prelude::*,
-    tasks::{AsyncComputeTaskPool, Task, futures::check_ready},
+    tasks::{AsyncComputeTaskPool, ComputeTaskPool, Task, futures::check_ready},
+    transform::TransformSystems,
 };
 use game_sim::VoxelWorld;
 use game_voxel::{CHUNK_SIZE, ChunkPos, ChunkStorage};
 
 use super::GrassSettings;
-use super::cards::{Above, CardParams, build_cards};
+use super::cards::{Above, CardParams, CoverLooks, build_cards, same_openings_below};
 use super::material::{GrassLooks, GrassMaterial, GrassMaterialHandle};
 use crate::player::camera::OrbitCamera;
 
@@ -38,15 +53,23 @@ pub const MAX_RADIUS: f32 = 256.0;
 #[derive(Component, Debug, Default)]
 pub struct GrassChunk;
 
-/// A finished build: the mesh and its vertex count (read before the render world takes the
-/// vertex data), `None` when the chunk has no site.
-type BuiltMesh = Option<(Mesh, usize)>;
+/// A finished build: the mesh, its vertex count (read before the render world takes the
+/// vertex data) and its bounds with room for the bent cards.
+struct BuiltGrass {
+    mesh: Mesh,
+    vertices: usize,
+    aabb: Aabb,
+}
 
 /// The grass meshes shown and being built.
 #[derive(Resource, Default)]
 pub struct GrassField {
     built: HashMap<ChunkPos, Built>,
     building: HashMap<ChunkPos, Building>,
+    /// The card shape the meshes were built with: a change rebuilds them all.
+    params: Option<CardParams>,
+    /// Builds started since the start, in the frame or async.
+    builds: u64,
 }
 
 /// The blocks a grass mesh is built from.
@@ -57,15 +80,65 @@ struct Source {
     above: Option<Arc<ChunkStorage>>,
 }
 
+/// How the world's blocks differ from those a grass mesh was built from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Change {
+    /// The same snapshots.
+    None,
+    /// The chunk above was replaced, with the same air over the top layer: the same grass.
+    SameOpenings,
+    /// The chunk was replaced (an edit or a reload), or the air over its top layer changed.
+    Edited,
+    /// The chunk above loaded or unloaded.
+    Streamed,
+}
+
 impl Source {
+    fn new(chunk: &Arc<ChunkStorage>, above: Option<&Arc<ChunkStorage>>) -> Self {
+        Self {
+            chunk: Arc::clone(chunk),
+            above: above.cloned(),
+        }
+    }
+
+    /// How `chunk` and `above`, the world's snapshots, differ from these.
+    fn change(&self, chunk: &Arc<ChunkStorage>, above: Option<&Arc<ChunkStorage>>) -> Change {
+        if !Arc::ptr_eq(&self.chunk, chunk) {
+            return Change::Edited;
+        }
+        match (&self.above, above) {
+            (None, None) => Change::None,
+            (Some(held), Some(current)) if Arc::ptr_eq(held, current) => Change::None,
+            (Some(held), Some(current)) if same_openings_below(held, current) => {
+                Change::SameOpenings
+            }
+            (Some(_), Some(_)) => Change::Edited,
+            _ => Change::Streamed,
+        }
+    }
+
     /// Whether the world still holds these very snapshots (see the module docs).
     fn matches(&self, chunk: &Arc<ChunkStorage>, above: Option<&Arc<ChunkStorage>>) -> bool {
-        Arc::ptr_eq(&self.chunk, chunk)
-            && match (&self.above, above) {
-                (Some(held), Some(current)) => Arc::ptr_eq(held, current),
-                (None, None) => true,
-                _ => false,
-            }
+        self.change(chunk, above) == Change::None
+    }
+
+    /// The cards of chunk `pos` built from these blocks, `None` without cards. A pure
+    /// function: run in a task, async or within the frame.
+    fn build(&self, pos: ChunkPos, looks: &CoverLooks, params: &CardParams) -> Option<BuiltGrass> {
+        let over = match &self.above {
+            Some(chunk) => Above::Loaded(chunk),
+            None if above(pos).is_in_world() => Above::Unknown,
+            None => Above::OutsideWorld,
+        };
+        let cards = build_cards(pos, &self.chunk, over, looks, params);
+        let vertices = cards.vertex_count();
+        let aabb = cards.aabb(params.bend_margin())?;
+        let mesh = cards.into_mesh()?;
+        Some(BuiltGrass {
+            mesh,
+            vertices,
+            aabb,
+        })
     }
 }
 
@@ -84,7 +157,7 @@ struct Shown {
 struct Building {
     source: Source,
     /// Dropping it cancels the build.
-    task: Task<BuiltMesh>,
+    task: Task<Option<BuiltGrass>>,
 }
 
 impl GrassField {
@@ -96,6 +169,12 @@ impl GrassField {
     /// Chunks with a grass mesh entity.
     pub fn chunks(&self) -> usize {
         self.shown().count()
+    }
+
+    /// Grass meshes built since the start (a running total), within the frame of an edit
+    /// or async.
+    pub fn builds(&self) -> u64 {
+        self.builds
     }
 
     fn shown(&self) -> impl Iterator<Item = &Shown> {
@@ -132,35 +211,85 @@ impl GrassField {
         let mut finished = Vec::new();
         self.building
             .retain(|&pos, building| match check_ready(&mut building.task) {
-                Some(mesh) => {
-                    finished.push((pos, building.source.clone(), mesh));
+                Some(grass) => {
+                    finished.push((pos, building.source.clone(), grass));
                     false
                 }
                 None => true,
             });
-        for (pos, source, mesh) in finished {
-            self.show(pos, source, mesh, scene);
+        for (pos, source, grass) in finished {
+            self.show(pos, source, grass, scene);
         }
     }
 
-    /// Records `mesh` as chunk `pos`'s grass built from `source`: replaces the previous mesh
+    /// Rebuilds now, in parallel, the shown chunks in range whose blocks were edited (at
+    /// most `budget`), and takes the new snapshot of the chunk above where it changed
+    /// nothing; see the module docs. The others are left to the async builds.
+    fn rebuild_edited(
+        &mut self,
+        in_range: &[ChunkPos],
+        world: &VoxelWorld,
+        looks: &CoverLooks,
+        params: &CardParams,
+        budget: usize,
+        scene: &mut Scene<'_, '_, '_>,
+    ) {
+        let mut jobs = Vec::new();
+        for &pos in in_range {
+            let (Some(built), Some(chunk)) = (self.built.get_mut(&pos), world.shared_chunk(pos))
+            else {
+                continue;
+            };
+            let chunk_above = world.shared_chunk(above(pos));
+            match built.source.change(chunk, chunk_above) {
+                Change::SameOpenings => built.source.above = chunk_above.cloned(),
+                Change::Edited if jobs.len() < budget => {
+                    jobs.push((pos, Source::new(chunk, chunk_above)));
+                }
+                Change::None | Change::Edited | Change::Streamed => {}
+            }
+        }
+        if jobs.is_empty() {
+            return;
+        }
+        self.builds += jobs.len() as u64;
+        let built = ComputeTaskPool::get().scope(|scope| {
+            for (pos, source) in &jobs {
+                scope.spawn(
+                    async move { (*pos, source.clone(), source.build(*pos, looks, params)) },
+                );
+            }
+        });
+        for (pos, source, grass) in built {
+            // A build of older blocks still running is cancelled.
+            self.building.remove(&pos);
+            self.show(pos, source, grass, scene);
+        }
+    }
+
+    /// Records `grass` as chunk `pos`'s grass built from `source`: replaces the previous mesh
     /// in place, spawns the entity, or despawns it when there are no more cards.
     fn show(
         &mut self,
         pos: ChunkPos,
         source: Source,
-        mesh: BuiltMesh,
+        grass: Option<BuiltGrass>,
         scene: &mut Scene<'_, '_, '_>,
     ) {
         let previous = self.built.remove(&pos).and_then(|built| built.shown);
-        let shown = match (previous, mesh) {
-            (Some(shown), Some((mesh, vertices))) => {
+        let shown = match (previous, grass) {
+            (Some(shown), Some(grass)) => {
                 // An `Index` id from `Assets::add` is always accepted.
-                let _ = scene.meshes.insert(shown.mesh.id(), mesh);
-                Some(Shown { vertices, ..shown })
+                let _ = scene.meshes.insert(shown.mesh.id(), grass.mesh);
+                // `NoAutoAabb`: Bevy would not update it.
+                scene.commands.entity(shown.entity).insert(grass.aabb);
+                Some(Shown {
+                    vertices: grass.vertices,
+                    ..shown
+                })
             }
-            (None, Some((mesh, vertices))) => {
-                let handle = scene.meshes.add(mesh);
+            (None, Some(grass)) => {
+                let handle = scene.meshes.add(grass.mesh);
                 let origin =
                     Vec3::new(pos.x as f32, pos.y as f32, pos.z as f32) * CHUNK_SIZE as f32;
                 let entity = scene
@@ -171,12 +300,15 @@ impl GrassField {
                         MeshMaterial3d(scene.material.clone()),
                         Transform::from_translation(origin),
                         NotShadowCaster,
+                        // The bounds of the bent cards, not of the still mesh.
+                        grass.aabb,
+                        NoAutoAabb,
                     ))
                     .id();
                 Some(Shown {
                     entity,
                     mesh: handle,
-                    vertices,
+                    vertices: grass.vertices,
                 })
             }
             (Some(shown), None) => {
@@ -197,12 +329,18 @@ struct Scene<'a, 'w, 's> {
 }
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<GrassField>()
-        .add_systems(Update, update_field);
+    app.init_resource::<GrassField>().add_systems(
+        PostUpdate,
+        // After the frame's edits (`Update`); before the new entities' transforms and the
+        // bounds are computed, so they are drawn in this frame at their place.
+        update_field
+            .before(TransformSystems::Propagate)
+            .before(VisibilitySystems::CalculateBounds),
+    );
 }
 
-/// Shows finished builds, drops the grass that left the radius, starts builds for the chunks
-/// in range whose grass is missing or stale.
+/// Shows finished builds, drops the grass that left the radius, rebuilds edited chunks now,
+/// starts async builds for the chunks in range whose grass is missing or stale.
 fn update_field(
     mut commands: Commands<'_, '_>,
     world: Res<'_, VoxelWorld>,
@@ -213,9 +351,12 @@ fn update_field(
     mut meshes: ResMut<'_, Assets<Mesh>>,
     mut field: ResMut<'_, GrassField>,
 ) {
-    // Toggled off, or new card values: start over.
-    if settings.is_changed() || !settings.enabled {
+    // Toggled off, or a new card shape: start over. Colours, fade, lean and wind are
+    // uniforms (`super::material`): no rebuild.
+    let params = CardParams::new(&settings);
+    if !settings.enabled || field.params != Some(params) {
         field.clear(&mut commands);
+        field.params = Some(params);
     }
     let (true, Some(looks), Some(material)) = (settings.enabled, looks, material) else {
         return;
@@ -262,24 +403,29 @@ fn update_field(
         field.remove(pos, scene.commands);
     }
 
-    let params = CardParams::new(&settings);
+    let in_range = chunks_in_range(center, radius);
+    field.rebuild_edited(
+        &in_range,
+        &world,
+        &looks.0,
+        &params,
+        settings.max_sync_builds,
+        &mut scene,
+    );
+
     let max_in_flight = settings.max_builds_in_flight.max(1);
-    for pos in chunks_in_range(center, radius) {
+    for pos in in_range {
         let Some(chunk) = world.shared_chunk(pos) else {
             continue;
         };
-        let up = above(pos);
-        let chunk_above = world.shared_chunk(up);
+        let chunk_above = world.shared_chunk(above(pos));
         let current = |source: &Source| source.matches(chunk, chunk_above);
         if field.built.get(&pos).is_some_and(|b| current(&b.source))
             || field.building.get(&pos).is_some_and(|b| current(&b.source))
         {
             continue;
         }
-        let source = Source {
-            chunk: Arc::clone(chunk),
-            above: chunk_above.cloned(),
-        };
+        let source = Source::new(chunk, chunk_above);
         if !looks.0.may_grow(chunk) {
             // All air or buried: no task.
             field.building.remove(&pos);
@@ -289,18 +435,11 @@ fn update_field(
         if field.building.len() >= max_in_flight {
             continue;
         }
+        field.builds += 1;
         let task_source = source.clone();
         let task_looks = Arc::clone(&looks.0);
-        let task = AsyncComputeTaskPool::get().spawn(async move {
-            let above = match &task_source.above {
-                Some(chunk) => Above::Loaded(chunk),
-                None if up.is_in_world() => Above::Unknown,
-                None => Above::OutsideWorld,
-            };
-            let cards = build_cards(pos, &task_source.chunk, above, &task_looks, &params);
-            let vertices = cards.vertex_count();
-            cards.into_mesh().map(|mesh| (mesh, vertices))
-        });
+        let task = AsyncComputeTaskPool::get()
+            .spawn(async move { task_source.build(pos, &task_looks, &params) });
         field.building.insert(pos, Building { source, task });
     }
 }
@@ -309,8 +448,9 @@ fn above(pos: ChunkPos) -> ChunkPos {
     ChunkPos::new(pos.x, pos.y + 1, pos.z)
 }
 
-/// `radius` within `0..=MAX_RADIUS`, 0 for a NaN.
-fn sane_radius(radius: f32) -> f32 {
+/// `radius` within `0..=MAX_RADIUS`, 0 for a NaN. Also where the cards finish fading out
+/// (`super::material::GrassShape`).
+pub(super) fn sane_radius(radius: f32) -> f32 {
     if radius > 0.0 {
         radius.min(MAX_RADIUS)
     } else {
@@ -347,7 +487,6 @@ pub fn chunks_in_range(point: Vec3, radius: f32) -> Vec<ChunkPos> {
     chunks.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
     chunks.into_iter().map(|(_, pos)| pos).collect()
 }
-
 #[cfg(test)]
 mod tests {
     use std::time::{Duration, Instant};
@@ -393,15 +532,25 @@ mod tests {
         )))
     }
 
-    /// A grass meadow at y = 10 in chunk (0, 0, 0), air above, the camera over it.
-    fn app() -> App {
-        let mut world = VoxelWorld::default();
+    /// Grass blocks covering the whole layer `y` of a chunk, air elsewhere.
+    fn meadow(y: u16) -> ChunkStorage {
         let mut chunk = ChunkStorage::default();
         for x in 0..32 {
             for z in 0..32 {
-                chunk.set(LocalPos::new(x, 10, z).unwrap(), GRASS);
+                chunk.set(LocalPos::new(x, y, z).unwrap(), GRASS);
             }
         }
+        chunk
+    }
+
+    /// A grass meadow at y = 10 in chunk (0, 0, 0), air above, the camera over it.
+    fn app() -> App {
+        app_with(meadow(10), Vec3::new(16.0, 20.0, 16.0))
+    }
+
+    /// `chunk` at (0, 0, 0), an air chunk above it, the camera at `camera`.
+    fn app_with(chunk: ChunkStorage, camera: Vec3) -> App {
+        let mut world = VoxelWorld::default();
         world.insert_chunk(ChunkPos::new(0, 0, 0), chunk);
         world.insert_chunk(ChunkPos::new(0, 1, 0), ChunkStorage::default());
         let mut app = App::new();
@@ -412,10 +561,8 @@ mod tests {
             .insert_resource(looks())
             .insert_resource(GrassMaterialHandle(Handle::default()))
             .add_plugins(plugin);
-        app.world_mut().spawn((
-            OrbitCamera::default(),
-            Transform::from_xyz(16.0, 20.0, 16.0),
-        ));
+        app.world_mut()
+            .spawn((OrbitCamera::default(), Transform::from_translation(camera)));
         app
     }
 
@@ -444,10 +591,134 @@ mod tests {
         app.world().resource::<GrassField>()
     }
 
+    fn set_block(app: &mut App, pos: BlockPos, block: BlockId) {
+        app.world_mut()
+            .resource_mut::<VoxelWorld>()
+            .set_block(pos, block);
+    }
+
+    fn cards() -> usize {
+        usize::from(GrassSettings::default().cards_per_block)
+    }
+
+    /// An edit's grass changes in the frame of the edit (one update), like its terrain
+    /// (`ChunkMeshes::remesh_now`), with no async build left behind.
+    #[test]
+    fn an_edit_rebuilds_its_grass_in_the_same_frame() {
+        let mut app = app();
+        update_until_idle(&mut app);
+        assert_eq!(field(&app).vertices(), 1024 * cards() * 4);
+        let builds = field(&app).builds();
+
+        set_block(&mut app, BlockPos::new(5, 11, 7), STONE);
+        app.update();
+        assert_eq!(field(&app).vertices(), 1023 * cards() * 4);
+        assert!(field(&app).is_idle());
+        assert_eq!(field(&app).builds(), builds + 1);
+        assert_eq!(entities(&mut app), 1);
+
+        // Removed again: the cards come back, in the frame.
+        set_block(&mut app, BlockPos::new(5, 11, 7), BlockId::AIR);
+        app.update();
+        assert_eq!(field(&app).vertices(), 1024 * cards() * 4);
+        assert!(field(&app).is_idle());
+    }
+
+    /// Grass on a chunk's top layer depends on the chunk above's bottom layer: an edit there
+    /// rebuilds the chunk below in the same frame; an edit higher up does not rebuild it.
+    #[test]
+    fn an_edit_of_the_chunk_above_rebuilds_below_only_if_it_opens_or_closes_it() {
+        let mut app = app_with(meadow(31), Vec3::new(16.0, 40.0, 16.0));
+        update_until_idle(&mut app);
+        assert_eq!(field(&app).vertices(), 1024 * cards() * 4);
+        let builds = field(&app).builds();
+
+        // On the bottom layer of the chunk above (y = 32): the grass under it goes. Both
+        // chunks are rebuilt in the frame (the chunk above has no cards).
+        set_block(&mut app, BlockPos::new(5, 32, 7), STONE);
+        app.update();
+        assert_eq!(field(&app).vertices(), 1023 * cards() * 4);
+        assert!(field(&app).is_idle());
+        assert_eq!(field(&app).builds(), builds + 2);
+
+        // Higher in the chunk above: only that chunk is rebuilt, the one below keeps its
+        // mesh and takes the new snapshot (no async build either).
+        set_block(&mut app, BlockPos::new(9, 40, 9), STONE);
+        app.update();
+        assert_eq!(field(&app).builds(), builds + 3);
+        assert_eq!(field(&app).vertices(), 1023 * cards() * 4);
+        update_until_idle(&mut app);
+        assert_eq!(field(&app).builds(), builds + 3);
+    }
+
+    /// Past `max_sync_builds` in a frame, edited chunks are rebuilt by async builds.
+    #[test]
+    fn edits_past_the_frame_budget_go_async() {
+        let mut app = app();
+        app.world_mut()
+            .resource_mut::<GrassSettings>()
+            .max_sync_builds = 0;
+        update_until_idle(&mut app);
+        set_block(&mut app, BlockPos::new(5, 11, 7), STONE);
+        app.update();
+        assert!(!field(&app).is_idle(), "an async build");
+        assert_eq!(field(&app).vertices(), 1024 * cards() * 4);
+        update_until_idle(&mut app);
+        assert_eq!(field(&app).vertices(), 1023 * cards() * 4);
+    }
+
+    /// Fade, lean, wind and colours are uniforms: changing them rebuilds nothing; changing
+    /// the card shape rebuilds everything.
+    #[test]
+    fn only_the_card_shape_rebuilds_the_meshes() {
+        let mut app = app();
+        update_until_idle(&mut app);
+        let builds = field(&app).builds();
+        {
+            let mut settings = app.world_mut().resource_mut::<GrassSettings>();
+            settings.fade_start = 10.0;
+            settings.gust_strength = 0.1;
+            settings.wind_direction = Vec2::new(0.0, 1.0);
+            settings.tip_value = 0.5;
+        }
+        update_until_idle(&mut app);
+        assert_eq!(field(&app).builds(), builds);
+        assert_eq!(field(&app).chunks(), 1);
+
+        app.world_mut()
+            .resource_mut::<GrassSettings>()
+            .cards_per_block = 2;
+        update_until_idle(&mut app);
+        assert_eq!(field(&app).builds(), builds + 1);
+        assert_eq!(field(&app).vertices(), 1024 * 2 * 4);
+        assert_eq!(entities(&mut app), 1);
+    }
+
+    /// The entity's bounds hold the bent cards (not Bevy's box of the still mesh).
+    #[test]
+    fn grass_entities_carry_the_bent_bounds() {
+        let mut app = app();
+        update_until_idle(&mut app);
+        let margin = CardParams::new(&GrassSettings::default()).bend_margin();
+        let aabb = *app
+            .world_mut()
+            .query_filtered::<&Aabb, (With<GrassChunk>, With<NoAutoAabb>)>()
+            .single(app.world())
+            .unwrap();
+        // Roots at most `jitter` from the block centres, cards half a card wide either way:
+        // the box reaches past the cards of the first column by the margin, and no further.
+        let settings = GrassSettings::default();
+        let reach = settings.jitter + settings.card_width / 2.0 + margin;
+        assert!(aabb.min().x >= 0.5 - reach - 1e-4, "{aabb:?}");
+        assert!(aabb.min().x <= 0.5 - margin, "{aabb:?}");
+        assert!(aabb.max().y <= 11.0 + settings.max_height + 1e-4);
+        assert!((aabb.min().y - 11.0).abs() < 1e-4);
+    }
+
     /// Built in range, rebuilt after an edit, dropped out of range, cleared when disabled.
     #[test]
     fn the_field_follows_the_camera_edits_and_the_toggle() {
-        let cards = usize::from(GrassSettings::default().cards_per_block);
+        let cards = cards();
         let mut app = app();
         update_until_idle(&mut app);
         // The air chunk above has no grass and no entity.

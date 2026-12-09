@@ -29,8 +29,8 @@ Note: the `short_grass` sprite is about twice as bright as `grass_top` (mean lin
 | Step | Content |
 |---|---|
 | G0 | Look-dev spike: cards on grass tops near the player, gradient, tint, cutout; screenshots for the owner. **Status: merged 2026-12-09 (see below).** |
-| G1 | Production: chunk lifecycle, edits, distance fade, settings (client `settings.ron` at C5), F3 toggle, diagnostics, fly-bench |
-| G2 | Wind, toon-compatible lighting, perspective lean |
+| G1 | Production: chunk lifecycle, edits, distance fade, settings (client `settings.ron` at C5), F3 toggle, diagnostics, fly-bench. **Status: implemented, awaiting build and visual check (see below).** |
+| G2 | Wind, toon-compatible lighting, perspective lean. **Status: implemented with G1, awaiting build and visual check; toon bands come with P7.** |
 | G3 | Interaction: nearby characters, then trails |
 | G4 | Pack data (`cover`, foliage bucket, ADR 0022 amendment), plant blocks (`short_grass`) in that bucket |
 | G5 | Optimisations, only if measured |
@@ -38,3 +38,5 @@ Note: the `short_grass` sprite is about twice as bright as `grass_top` (mean lin
 Risks: overdraw; the terrain outlines planned with the toon pass (P7) drawing over grass; alpha mipmaps thinning distant grass; shader churn between Bevy versions.
 
 **G0 status: merged 2026-12-09.** Verified after merge (release): the shader compiles (log `grass cards: sprite short_grass`), cards stand on open grass tops and receive shadows; fly-bench 30 s: at most 68.6 k grass vertices (mean 14 k, 10 chunks within the 48-block radius) against about 1 M terrain vertices, GPU main opaque pass unchanged at 0.20 ms. Security review fix: `u32` indices (stacked grass layers exceed `u16`), with a regression test. Look awaiting the owner's review (screenshots `g0-*.png`).
+
+**G1 and G2 status: implemented 2026-12-09, awaiting the owner's build, fly-bench and visual check** (G0's colours, heights and density unchanged). Edits: the grass field runs in `PostUpdate`, after the frame's edits and their terrain remesh; a shown chunk whose blocks were replaced is rebuilt there in a `ComputeTaskPool` scope (at most `max_sync_builds` per frame, the rest async), the chunk below only if the air of the edited chunk's bottom layer changed. Distance fade: cards shrink toward their root between `fade_start` (36) and `radius` (48), so chunks appearing or leaving never pop. Wind: two world-space value noises sampled once per card at its root (a custom `GrassCardRoot` vertex attribute in both passes), a gust (24-block cells, 5 blocks/s, bend up to 0.35 per block of height) and a signed flutter (3-block cells, 4.5 blocks/s, 0.12), scrolled by our own phases wrapped at the period of the noise lattice along the wind, so the wind never jumps (Bevy's `globals.time` wraps hourly). View lean: tips lean up to 0.25 per block of height away from a camera looking down. Lighting keeps the ground's up normal; the toon bands plug into a marked hook with P7. Card bounds include the bend. Diagnostics: `client/grass/builds` added. Fly-bench with grass on and off still to run.

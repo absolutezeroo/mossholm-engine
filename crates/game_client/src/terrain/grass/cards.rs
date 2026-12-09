@@ -13,12 +13,26 @@
 use std::f32::consts::PI;
 
 use bevy::{
-    asset::RenderAssetUsages, mesh::Indices, prelude::*, render::render_resource::PrimitiveTopology,
+    asset::RenderAssetUsages,
+    camera::primitives::Aabb,
+    mesh::{Indices, MeshVertexAttribute},
+    prelude::*,
+    render::render_resource::{PrimitiveTopology, VertexFormat},
 };
-use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkStorage, Face, FaceFlags, LocalPos};
+use game_voxel::{
+    BlockId, BlockPos, CHUNK_SIZE, ChunkPos, ChunkStorage, Face, FaceFlags, LocalPos,
+};
 
-use super::GrassSettings;
+use super::{GrassSettings, MAX_BEND};
 use crate::terrain::chunks::BlockLooks;
+
+/// The root of the card a vertex belongs to (the middle of its bottom edge), in the same space
+/// as `POSITION` (relative to the chunk): the shader shrinks, leans and bends each card around
+/// it, and samples the wind there once per card, so a card moves as one piece. Bound at
+/// `material::CARD_ROOT_LOCATION` in both the main pass and the prepass. A high arbitrary id,
+/// as Bevy's custom attributes use (attribute order and collisions).
+pub const ATTRIBUTE_CARD_ROOT: MeshVertexAttribute =
+    MeshVertexAttribute::new("GrassCardRoot", 2_614_970_013, VertexFormat::Float32x3);
 
 /// Most cards per block. A hard bound, not a tunable. Every cell of a chunk can be a site
 /// (stacked grass layers: terraces, builds), so a chunk can reach 16 layers × 1024 sites × 8
@@ -134,6 +148,12 @@ pub struct CardParams {
 }
 
 impl CardParams {
+    /// How far a card can reach out of the box of its vertices once bent by the wind and
+    /// the view lean: [`MAX_BEND`] per block of its height.
+    pub fn bend_margin(&self) -> f32 {
+        MAX_BEND * self.max_height
+    }
+
     pub fn new(settings: &GrassSettings) -> Self {
         let size = |value: f32| clamp_or_min(value, MIN_CARD_SIZE, MAX_CARD_SIZE);
         let (a, b) = (size(settings.min_height), size(settings.max_height));
@@ -148,7 +168,7 @@ impl CardParams {
 }
 
 /// `value` clamped to `min..=max`, `min` for a NaN (`f32::clamp` keeps a NaN).
-fn clamp_or_min(value: f32, min: f32, max: f32) -> f32 {
+pub(super) fn clamp_or_min(value: f32, min: f32, max: f32) -> f32 {
     if value.is_nan() {
         min
     } else {
@@ -169,6 +189,7 @@ pub enum Above<'a> {
 }
 
 impl Above<'_> {
+    /// Whether the block over column (`x`, `z`) of the chunk's top layer is air.
     fn is_air(self, x: u16, z: u16) -> bool {
         match self {
             Self::Loaded(chunk) => {
@@ -180,11 +201,22 @@ impl Above<'_> {
     }
 }
 
+/// Whether two snapshots of a chunk open the same columns of the top layer of the chunk
+/// below (air in the same cells of their bottom layer): if they do, the chunk below grows
+/// the same grass under both, and an edit of the chunk above need not rebuild it.
+pub fn same_openings_below(a: &ChunkStorage, b: &ChunkStorage) -> bool {
+    let (a, b) = (Above::Loaded(a), Above::Loaded(b));
+    let size = CHUNK_SIZE as u16;
+    (0..size).all(|z| (0..size).all(|x| a.is_air(x, z) == b.is_air(x, z)))
+}
+
 /// The cards of one chunk, positions relative to the chunk's minimum corner. Every card is 4
 /// vertices and 6 indices.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Cards {
     pub positions: Vec<[f32; 3]>,
+    /// The card's root, the same for its 4 vertices ([`ATTRIBUTE_CARD_ROOT`]).
+    pub roots: Vec<[f32; 3]>,
     /// Sprite UV (image down), spanning the sprite's opaque box.
     pub uvs: Vec<[f32; 2]>,
     /// (height on the card: 0 at the root, 1 at the tip; texture array layer of the sprite).
@@ -204,9 +236,23 @@ impl Cards {
         self.positions.len()
     }
 
+    /// The box that holds every card however the shader moves it, relative to the chunk:
+    /// the box of the vertices widened by `margin` horizontally ([`CardParams::bend_margin`]);
+    /// the shader never raises a point (a bent card keeps its length) nor moves a root.
+    /// Bevy's automatic box would only hold the still cards, and a chunk could be culled
+    /// while its bent tips are on screen. `None` without cards.
+    pub fn aabb(&self, margin: f32) -> Option<Aabb> {
+        let mut points = self.positions.iter().copied().map(Vec3::from);
+        let first = points.next()?;
+        let (min, max) = points.fold((first, first), |(min, max), p| (min.min(p), max.max(p)));
+        let widen = Vec3::new(margin, 0.0, margin);
+        Some(Aabb::from_min_max(min - widen, max + widen))
+    }
+
     /// The vertex layout of `grass.wesl`, `None` without cards: `POSITION`, `NORMAL` (always
     /// up: cards are lit like the ground they stand on), `UV_0` sprite UV, `UV_1` (tip,
-    /// layer), `COLOR` tint, `u32` indices. `RENDER_WORLD` only, like the terrain chunks.
+    /// layer), `COLOR` tint, [`ATTRIBUTE_CARD_ROOT`], `u32` indices. `RENDER_WORLD` only,
+    /// like the terrain chunks.
     pub fn into_mesh(self) -> Option<Mesh> {
         if self.indices.is_empty() {
             return None;
@@ -222,6 +268,7 @@ impl Cards {
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs)
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, self.tips)
             .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colors)
+            .with_inserted_attribute(ATTRIBUTE_CARD_ROOT, self.roots)
             .with_inserted_indices(Indices::U32(self.indices)),
         )
     }
@@ -307,6 +354,7 @@ fn push_site(
         for (side, tip) in [(-1.0_f32, 0.0_f32), (1.0, 0.0), (1.0, 1.0), (-1.0, 1.0)] {
             let corner = root + half * side + Vec3::Y * (height * tip);
             cards.positions.push(corner.to_array());
+            cards.roots.push(root.to_array());
             let u = if side < 0.0 { u_left } else { u_right };
             // The sprite's bottom row at the root, its top row at the tip.
             let v = sprite.uv_max[1] + (sprite.uv_min[1] - sprite.uv_max[1]) * tip;
@@ -534,7 +582,12 @@ mod tests {
         assert_eq!(cards.card_count(), 1024 * k);
         assert_eq!(cards.vertex_count(), 4 * 1024 * k);
         assert_eq!(cards.indices.len(), 6 * 1024 * k);
-        for list in [cards.uvs.len(), cards.tips.len(), cards.colors.len()] {
+        for list in [
+            cards.roots.len(),
+            cards.uvs.len(),
+            cards.tips.len(),
+            cards.colors.len(),
+        ] {
             assert_eq!(list, cards.vertex_count());
         }
         assert!(
@@ -595,6 +648,57 @@ mod tests {
         let mut expected = before.positions.clone();
         expected.drain(4 * k * site..4 * k * (site + 1));
         assert_eq!(after.positions, expected);
+    }
+
+    /// Every vertex carries its card's root: the middle of the card's bottom edge.
+    #[test]
+    fn every_vertex_carries_its_card_root() {
+        let cards = build(ChunkPos::new(3, 0, -2), &meadow(10), Above::OutsideWorld);
+        let expected = roots(&cards);
+        for (card, quad) in cards.roots.as_chunks::<4>().0.iter().enumerate() {
+            for root in quad {
+                assert!(
+                    Vec3::from(*root).distance(expected[card]) < 1e-5,
+                    "{root:?}"
+                );
+            }
+        }
+    }
+
+    /// The box holds every vertex, widened by the bend margin horizontally only.
+    #[test]
+    fn the_box_holds_the_bent_cards() {
+        let settings = GrassSettings::default();
+        let margin = params().bend_margin();
+        assert!((margin - MAX_BEND * settings.max_height).abs() < 1e-6);
+        assert_eq!(Cards::default().aabb(margin), None);
+        let cards = build(ChunkPos::new(0, 0, 0), &meadow(10), Above::OutsideWorld);
+        let aabb = cards.aabb(margin).unwrap();
+        let (min, max) = (Vec3::from(aabb.min()), Vec3::from(aabb.max()));
+        let widen = Vec3::new(margin, 0.0, margin);
+        for p in &cards.positions {
+            let p = Vec3::from(*p);
+            assert!(p.cmpge(min + widen - 1e-4).all(), "{p}");
+            assert!(p.cmple(max - widen + 1e-4).all(), "{p}");
+        }
+        // Roots on the grass top (y = 11), tips at most `max_height` above.
+        assert!((min.y - 11.0).abs() < 1e-5);
+        assert!(max.y <= 11.0 + settings.max_height + 1e-5);
+    }
+
+    /// Only the air of the bottom layer matters to the chunk below.
+    #[test]
+    fn openings_below_compare_the_bottom_layer_air() {
+        let empty = ChunkStorage::default();
+        let mut high = ChunkStorage::default();
+        high.set(at(4, 1, 4), STONE);
+        assert!(same_openings_below(&empty, &high), "above the bottom layer");
+        let mut low = ChunkStorage::default();
+        low.set(at(4, 0, 4), STONE);
+        assert!(!same_openings_below(&empty, &low));
+        let mut water = ChunkStorage::default();
+        water.set(at(4, 0, 4), WATER);
+        assert!(same_openings_below(&low, &water), "any block closes it");
     }
 
     #[test]

@@ -1,21 +1,24 @@
-// Grass card shader (look-dev spike G0, `game_client::terrain::grass`): sprite cards on grass
+// Grass card shader (`game_client::terrain::grass`, steps G0 to G2): sprite cards on grass
 // blocks, drawn with `GrassMaterial` (Bevy's StandardMaterial extended with the block texture
-// array and `GrassLook`), alpha cutout, both faces.
+// array, `GrassLook` and `GrassShape`), alpha cutout, both faces.
 //
 // One file holds the main pass and the prepass entry points, chosen by Bevy's
 // `PREPASS_PIPELINE` shader def (the pattern of bevy_pbr 0.20.1 `render/pbr.wesl`), so both
-// vertex stages place the cards with the same `card_world_position`: the depth prepass sees
-// the cards the main pass draws. Step G2 adds the wind there, once for both.
+// vertex stages place the cards with the same `card_world_position` (distance fade, view
+// lean, wind): the depth prepass sees the cards the main pass draws, where it draws them.
 //
 // Vertex data (`game_client::terrain::grass::cards::Cards::into_mesh`):
 // - `position`: card corner, relative to the chunk (the entity's transform places the chunk);
 // - `normal`: up (0, 1, 0): cards are lit like the ground they stand on, whatever their yaw;
 // - `uv`: sprite coordinates, spanning only the sprite's opaque texels;
 // - `uv_b`: (height on the card: 0 at the root, 1 at the tip; layer of the texture array);
-// - `color`: rgb = tint of the block under the card (linear), a = 1.
+// - `color`: rgb = tint of the block under the card (linear), a = 1;
+// - `root` (location 10, `ATTRIBUTE_CARD_ROOT`, added to Bevy's vertex layout by
+//   `GrassExtension::specialize` in both passes): the card's root, relative to the chunk.
 
 import bevy_pbr::render::{
     mesh_functions,
+    mesh_view_bindings,
     view_transformations::position_world_to_clip,
 };
 
@@ -52,10 +55,137 @@ struct GrassLook {
 @group(constants::MATERIAL_BIND_GROUP) @binding(102)
 var<uniform> grass_look: GrassLook;
 
-// World position of a card corner. Shared by the main pass and the prepass, so their depths
-// always agree.
-fn card_world_position(world_from_local: mat4x4<f32>, position: vec3<f32>) -> vec4<f32> {
-    return mesh_functions::mesh_position_local_to_world(world_from_local, vec4<f32>(position, 1.0));
+// `game_client::terrain::grass::material::GrassShape` (same fields, same order: checked by a
+// test there): what the vertex stage does to the cards. Every value is made safe on the Rust
+// side (no zero divisor, no NaN).
+struct GrassShape {
+    // Cards shrink toward their root over the last `1 / fade_inv_band` blocks before
+    // `fade_end` (the build radius), from the camera.
+    fade_end: f32,
+    fade_inv_band: f32,
+    // Lean away from the camera per block of height, seen from straight above.
+    view_lean: f32,
+    // Largest horizontal displacement per block of height (wind plus lean).
+    max_bend: f32,
+    // Unit direction the wind blows toward (world x, z), zero for none.
+    wind_direction: vec2<f32>,
+    // Gust: displacement per block of height at the strongest, noise cells per block, scroll
+    // along the wind in cells (`game_client::terrain::grass::wind::WindPhases`).
+    gust_strength: f32,
+    gust_inv_scale: f32,
+    gust_scroll: f32,
+    // Flutter: the same for the fast, small, signed noise.
+    flutter_strength: f32,
+    flutter_inv_scale: f32,
+    flutter_scroll: f32,
+}
+
+@group(constants::MATERIAL_BIND_GROUP) @binding(103)
+var<uniform> grass_shape: GrassShape;
+
+// `game_client::terrain::grass::wind::WIND_PERIOD_CELLS` (checked by a test): the wind noises
+// repeat every this many cells along the wind, the period of the wrapped scroll phases, so
+// the wind never jumps when a phase wraps. A power of two: the lattice index is masked.
+const WIND_PERIOD_CELLS: i32 = 256;
+// Lattice offsets across the wind, so the two wind noises (and the colour noise) never share
+// cells.
+const GUST_SALT: i32 = 7919;
+const FLUTTER_SALT: i32 = 104729;
+
+// World position of a card corner `position` of the card rooted at `root` (both relative to
+// the chunk), shrunk with distance, leant away from a camera looking down, bent by the wind.
+// Shared by the main pass and the prepass, so their depths always agree. Each card turns as
+// one piece about its root, which never moves: the per-card values (fade, lean, wind) are
+// computed at the root, the same for its four corners. A bent card does not stretch (its
+// spine keeps its length), so a point never rises, and it moves across by at most `max_bend`
+// per block of height: the entity's `Aabb` (`Cards::aabb`) holds it.
+fn card_world_position(
+    world_from_local: mat4x4<f32>,
+    position: vec3<f32>,
+    root: vec3<f32>,
+) -> vec4<f32> {
+    let world_root =
+        mesh_functions::mesh_position_local_to_world(world_from_local, vec4<f32>(root, 1.0)).xyz;
+    let world_corner =
+        mesh_functions::mesh_position_local_to_world(world_from_local, vec4<f32>(position, 1.0)).xyz;
+    // The corner from the root, shrunk to nothing at the build radius.
+    let offset = (world_corner - world_root) * fade(world_root);
+    let height = offset.y;
+    var bend = wind_bend(world_root.xz) + view_lean(world_root);
+    let amount = length(bend);
+    if amount > grass_shape.max_bend {
+        bend *= grass_shape.max_bend / amount;
+    }
+    // Height `h` becomes `bend × h` across and `sqrt(1 - |bend|²) × h` up: the card's spine
+    // keeps its length (`max_bend` < 1).
+    let up = height * sqrt(1.0 - dot(bend, bend));
+    let moved = vec3<f32>(offset.x + bend.x * height, up, offset.z + bend.y * height);
+    return vec4<f32>(world_root + moved, 1.0);
+}
+
+// Size factor of a card rooted at `world_root`: 1 up to the fade band, then smoothly down to
+// 0 at `fade_end`. Distance from the camera that decides visibility ranges (the main camera,
+// also for any other view), so every pass agrees.
+fn fade(world_root: vec3<f32>) -> f32 {
+    let distance = length(world_root - mesh_view_bindings::view.lod_view_world_position);
+    let f = clamp((grass_shape.fade_end - distance) * grass_shape.fade_inv_band, 0.0, 1.0);
+    return f * f * (3.0 - 2.0 * f);
+}
+
+// Perspective correction: seen from above, upright cards show their edges and the ground
+// shows through, so card tips lean away from the camera, more as the view looks down (sine of
+// the angle below the horizon). Displacement per block of height, world (x, z).
+fn view_lean(world_root: vec3<f32>) -> vec2<f32> {
+    let to_card = world_root - mesh_view_bindings::view.lod_view_world_position;
+    let distance = length(to_card);
+    let across = length(to_card.xz);
+    if distance < 1e-4 || across < 1e-4 {
+        return vec2<f32>(0.0);
+    }
+    let down = clamp(-to_card.y / distance, 0.0, 1.0);
+    return to_card.xz / across * (grass_shape.view_lean * down);
+}
+
+// The wind at a card's root (world x, z): displacement per block of height, along the wind.
+// Two value noises in a frame turned with the wind, sampled once per card and scrolled along
+// the wind by their phases: a slow, large gust in [0, 1) (tips always pushed downwind, more
+// in gusts) and a fast, small flutter in [-1, 1) (tips swinging), stronger in gusts. A pure
+// function of the position and the phases: no RNG, the same on every client.
+fn wind_bend(world_root: vec2<f32>) -> vec2<f32> {
+    let direction = grass_shape.wind_direction;
+    let frame = vec2<f32>(
+        dot(world_root, direction),
+        dot(world_root, vec2<f32>(-direction.y, direction.x)),
+    );
+    let gust = wind_noise(
+        frame * grass_shape.gust_inv_scale - vec2<f32>(grass_shape.gust_scroll, 0.0),
+        GUST_SALT,
+    );
+    let flutter = wind_noise(
+        frame * grass_shape.flutter_inv_scale - vec2<f32>(grass_shape.flutter_scroll, 0.0),
+        FLUTTER_SALT,
+    ) * 2.0 - 1.0;
+    let amount = grass_shape.gust_strength * gust
+        + grass_shape.flutter_strength * flutter * mix(0.5, 1.0, gust);
+    return direction * amount;
+}
+
+// Smooth value noise in [0, 1) whose lattice repeats every `WIND_PERIOD_CELLS` cells along x
+// (the wind), offset by `salt` cells along y.
+fn wind_noise(p: vec2<f32>, salt: i32) -> f32 {
+    let cell = floor(p);
+    let f = p - cell;
+    let s = f * f * (3.0 - 2.0 * f);
+    let c = vec2<i32>(cell);
+    // `&` on the two's complement bits: the wrapped index of negative cells too.
+    let x0 = c.x & (WIND_PERIOD_CELLS - 1);
+    let x1 = (c.x + 1) & (WIND_PERIOD_CELLS - 1);
+    let y0 = c.y + salt;
+    let a = cell_value(vec2<i32>(x0, y0));
+    let b = cell_value(vec2<i32>(x1, y0));
+    let d = cell_value(vec2<i32>(x0, y0 + 1));
+    let e = cell_value(vec2<i32>(x1, y0 + 1));
+    return mix(mix(a, b, s.x), mix(d, e, s.x), s.y);
 }
 
 // The sprite texel at `uv`, layer `uv_b.y` (a float, constant over a card, so rounded).
@@ -89,11 +219,14 @@ fn value_noise(p: vec2<f32>) -> f32 {
 
 @if(!PREPASS_PIPELINE)
 @vertex
-fn vertex(vertex_in: forward_io::Vertex) -> forward_io::VertexOutput {
+fn vertex(
+    vertex_in: forward_io::Vertex,
+    @location(10) root: vec3<f32>,
+) -> forward_io::VertexOutput {
     let vertex = forward_io::decompress_vertex(vertex_in, vertex_in.instance_index);
     let world_from_local = mesh_functions::get_world_from_local(vertex_in.instance_index);
     var out: forward_io::VertexOutput;
-    out.world_position = card_world_position(world_from_local, vertex.position);
+    out.world_position = card_world_position(world_from_local, vertex.position, root);
     out.position = position_world_to_clip(out.world_position.xyz);
 @if(VERTEX_NORMALS)
     out.world_normal = mesh_functions::mesh_normal_local_to_world(vertex.normal, vertex_in.instance_index);
@@ -137,6 +270,11 @@ fn fragment(
     );
 
     var out: forward_io::FragmentOutput;
+    // Lighting hook. For now Bevy's PBR lighting with the vertex normal, the ground's up
+    // normal, so a card is lit like the top face it stands on. Step P7 (toon bands, skill
+    // `toon-rendering`) replaces this call with the toon shading function shared with
+    // `terrain.wesl` (one WESL module both import), so the ground's bands run through the
+    // grass unchanged.
     out.color = apply_pbr_lighting(pbr_input);
     // Fog, and tonemapping when the camera is not HDR.
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
@@ -148,11 +286,14 @@ fn fragment(
 
 @if(PREPASS_PIPELINE)
 @vertex
-fn vertex(vertex_in: prepass_io::Vertex) -> prepass_io::VertexOutput {
+fn vertex(
+    vertex_in: prepass_io::Vertex,
+    @location(10) root: vec3<f32>,
+) -> prepass_io::VertexOutput {
     let vertex = prepass_io::decompress_vertex(vertex_in, vertex_in.instance_index);
     let world_from_local = mesh_functions::get_world_from_local(vertex_in.instance_index);
     var out: prepass_io::VertexOutput;
-    out.world_position = card_world_position(world_from_local, vertex.position);
+    out.world_position = card_world_position(world_from_local, vertex.position, root);
     out.position = position_world_to_clip(out.world_position.xyz);
 @if(UNCLIPPED_DEPTH_ORTHO_EMULATION) {
     out.unclipped_depth = out.position.z;
@@ -166,10 +307,13 @@ fn vertex(vertex_in: prepass_io::Vertex) -> prepass_io::VertexOutput {
     out.world_normal = mesh_functions::mesh_normal_local_to_world(vertex.normal, vertex_in.instance_index);
 @if(VERTEX_COLORS)
     out.color = vertex.color;
+// The previous frame's transform, but this frame's wind: the motion vectors miss the sway
+// (nothing uses them yet; keep last frame's `GrassShape` if TAA or motion blur ever does).
 @if(MOTION_VECTOR_PREPASS)
     out.previous_world_position = card_world_position(
         mesh_functions::get_previous_world_from_local(vertex_in.instance_index),
         vertex.position,
+        root,
     );
 @if(VERTEX_OUTPUT_INSTANCE_INDEX)
     out.instance_index = vertex_in.instance_index;
