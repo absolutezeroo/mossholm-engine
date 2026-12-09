@@ -21,7 +21,7 @@ Details and sources are in two reports:
 | What | Where |
 |---|---|
 | Generator (source of truth for voxels) | `tools/voxel_models/humanoid.py` |
-| Iron tool series generator | `tools/voxel_models/iron_tools.py` -> `content/core/models/items/iron/<tool>.{bbmodel,glb}` |
+| Held tools (pack split, derived Iron and Flint tiers) | `tools/item_models/split_glb.py`, `tools/item_models/derive_textures.py` -> `content/core/models/items/<material>_<type>.glb` |
 | Shared voxel-to-Blockbench code (greedy meshing, atlas, `.bbmodel`) | `tools/voxel_models/voxlib.py` |
 | Checks of every exported `.glb` | `tools/voxel_models/check_glb.py` |
 | Skeleton, bare body, clips | `content/core/models/humanoid/body.{bbmodel,glb}` |
