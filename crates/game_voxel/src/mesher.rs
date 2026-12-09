@@ -1,10 +1,18 @@
-//! Naive chunk mesher: one quad per visible block face, with 0fps per-vertex ambient occlusion
-//! and per-face texture coordinates (ADR 0022).
+//! Chunk meshers, with 0fps per-vertex ambient occlusion and per-face texture coordinates
+//! (ADR 0022).
 //!
-//! It is the reference implementation: the future greedy mesher must produce the same
-//! visible surface. Output is plain vertex arrays; `game_client` turns them into a Bevy `Mesh`.
+//! [`mesh_naive`] emits one quad per visible block face: it is the reference implementation.
+//! [`mesh_greedy`] (`mesher/greedy.rs`) draws the same visible surface with merged quads,
+//! checked against it face by face (`mesher/unit_faces.rs`). Output is plain vertex arrays;
+//! `game_client` turns them into a Bevy `Mesh`.
 
-use crate::appearance::{BlockAppearances, FaceFlags, FaceTexture};
+mod greedy;
+#[cfg(test)]
+mod unit_faces;
+
+pub use greedy::mesh_greedy;
+
+use crate::appearance::{BlockAppearance, BlockAppearances, FaceFlags, FaceTexture};
 use crate::chunk::storage::{BlockId, ChunkStorage};
 use crate::registry::{BlockFlags, BlockRegistry};
 use crate::spatial::coords::{BlockPos, ChunkPos, LocalPos};
@@ -93,8 +101,8 @@ impl PaddedChunk {
 pub struct ChunkMesh {
     pub positions: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
-    /// Texture coordinates in blocks (`0..1` on a naive quad, `0..w` on a future greedy one,
-    /// tiled by a `Repeat` sampler). `u` goes right and `v` down on the texture as seen from
+    /// Texture coordinates in blocks (`0..1` on a naive quad, `0..w` × `0..h` on a greedy
+    /// quad of w × h cells, tiled by a `Repeat` sampler). `u` goes right and `v` down on the texture as seen from
     /// outside the face; on side faces `v` points down the world, so textures stand upright.
     /// Never rotated, even on a face flagged [`FaceFlags::RANDOM_ROTATION`]: the shader turns
     /// those per block cell, so a rotated face's vertices only differ from an unrotated one's
@@ -102,6 +110,9 @@ pub struct ChunkMesh {
     pub uvs: Vec<[f32; 2]>,
     /// Per-vertex ambient occlusion: 0 = fully occluded .. 3 = open.
     pub ao: Vec<u8>,
+    /// Block of the vertex's face, for the client's tint lookup. On a greedy quad, the block of
+    /// its first cell: every cell of a quad has the same layer, flags and tint, so any of them
+    /// gives the same vertex data.
     pub blocks: Vec<BlockId>,
     /// Texture layer and flags of the vertex's face (the same for the 4 vertices of a quad),
     /// with [`FaceFlags::RANDOM_ROTATION`] added on the faces listed in the block's
@@ -205,6 +216,41 @@ fn vertex_ao(side1: bool, side2: bool, corner: bool) -> u8 {
     }
 }
 
+/// AO of the corners c0..c3 (base, base+u, base+u+v, base+v) of the unit face of `axes`
+/// whose front cell (the cell it looks into) is `front`; `opaque` says which cells darken it.
+fn corner_aos(axes: &FaceAxes, front: [i32; 3], opaque: impl Fn([i32; 3]) -> bool) -> [u8; 4] {
+    let ao = |su: i32, sv: i32| {
+        let (du, dv) = (scale(axes.u, su), scale(axes.v, sv));
+        vertex_ao(
+            opaque(add(front, du)),
+            opaque(add(front, dv)),
+            opaque(add(front, add(du, dv))),
+        )
+    };
+    [ao(-1, -1), ao(1, -1), ao(1, 1), ao(-1, 1)]
+}
+
+/// Texture of `face` of a block drawn as `appearance`, with [`FaceFlags::RANDOM_ROTATION`]
+/// added when the face is listed in its `random_rotation`.
+fn face_texture(appearance: &BlockAppearance, face: Face) -> FaceTexture {
+    let mut texture = appearance.face(face);
+    if appearance.random_rotation[face as usize] {
+        texture.flags = texture.flags.union(FaceFlags::RANDOM_ROTATION);
+    }
+    texture
+}
+
+/// The two triangles of a quad whose corners c0..c3 have AO `aos`, as offsets from its first
+/// vertex. Split along the diagonal whose corners are brighter, so the darkening stays on one
+/// triangle instead of streaking across the quad (0fps anisotropy fix).
+fn quad_indices(aos: [u8; 4]) -> [u32; 6] {
+    if aos[0] + aos[2] > aos[1] + aos[3] {
+        [0, 1, 2, 0, 2, 3]
+    } else {
+        [0, 1, 3, 1, 2, 3]
+    }
+}
+
 /// Meshes every non-air block of `padded` as a cube. A face is hidden only by an
 /// [`BlockFlags::OPAQUE`] neighbour, and only opaque blocks darken the AO, so a non-opaque
 /// block (glass) shows the faces behind it. Ids missing from `registry` are opaque. Each face
@@ -230,35 +276,27 @@ pub fn mesh_naive(
             continue;
         }
         let appearance = appearances.get(block);
-        for &FaceAxes {
-            face,
-            u,
-            v,
-            tex_u,
-            tex_v,
-        } in &FACES
-        {
+        for axes in &FACES {
+            let &FaceAxes {
+                face,
+                u,
+                v,
+                tex_u,
+                tex_v,
+            } = axes;
             let normal = face.offset();
             let front = add(p, normal);
             if opaque(front) {
                 continue;
             }
-            let solid = |offset: [i32; 3]| opaque(add(front, offset));
-            let ao = |su: i32, sv: i32| {
-                let (du, dv) = (scale(u, su), scale(v, sv));
-                vertex_ao(solid(du), solid(dv), solid(add(du, dv)))
-            };
             // Corners c0..c3 = base, base+u, base+u+v, base+v.
-            let aos = [ao(-1, -1), ao(1, -1), ao(1, 1), ao(-1, 1)];
+            let aos = corner_aos(axes, front, &opaque);
             let base = add(p, normal.map(|c| c.max(0)));
             let corners = [base, add(base, u), add(add(base, u), v), add(base, v)];
 
             // Fewer than 2^32 vertices per chunk (at most 6 faces × 4 × 32768).
             let first = mesh.positions.len() as u32;
-            let mut texture = appearance.face(face);
-            if appearance.random_rotation[face as usize] {
-                texture.flags = texture.flags.union(FaceFlags::RANDOM_ROTATION);
-            }
+            let texture = face_texture(&appearance, face);
             for (corner, ao) in corners.into_iter().zip(aos) {
                 let offset = [corner[0] - p[0], corner[1] - p[1], corner[2] - p[2]];
                 mesh.positions.push(corner.map(|c| c as f32));
@@ -269,14 +307,8 @@ pub fn mesh_naive(
                 mesh.blocks.push(block);
                 mesh.textures.push(texture);
             }
-            // Split along the diagonal whose corners are brighter, so the darkening stays
-            // on one triangle instead of streaking across the quad (0fps anisotropy fix).
-            let quad = if aos[0] + aos[2] > aos[1] + aos[3] {
-                [0, 1, 2, 0, 2, 3]
-            } else {
-                [0, 1, 3, 1, 2, 3]
-            };
-            mesh.indices.extend(quad.map(|i| first + i));
+            mesh.indices
+                .extend(quad_indices(aos).map(|i| first + i));
         }
     }
     mesh
