@@ -28,7 +28,7 @@ Note: the `short_grass` sprite is about twice as bright as `grass_top` (mean lin
 
 | Step | Content |
 |---|---|
-| G0 | Look-dev spike: cards on grass tops near the player, gradient, tint, cutout; screenshots for the owner |
+| G0 | Look-dev spike: cards on grass tops near the player, gradient, tint, cutout; screenshots for the owner. **Status: implemented (`crates/game_client/src/terrain/grass/`), not yet compiled nor run; owner's build, screenshots and F3+V on/off GPU timings pending.** |
 | G1 | Production: chunk lifecycle, edits, distance fade, settings (client `settings.ron` at C5), F3 toggle, diagnostics, fly-bench |
 | G2 | Wind, toon-compatible lighting, perspective lean |
 | G3 | Interaction: nearby characters, then trails |
