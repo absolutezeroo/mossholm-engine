@@ -1,6 +1,13 @@
 //! On-demand chunk generation, off the tick (ADR 0014, INV-09): the chunks the clients wait
-//! for are generated and encoded in `AsyncComputeTaskPool` tasks, and the finished tasks are
-//! picked up without waiting, once per tick.
+//! for are generated and encoded in tasks on the server's own generation thread pool, and the
+//! finished tasks are picked up without waiting, once per tick.
+//!
+//! The pool is the server's, not Bevy's process-wide `AsyncComputeTaskPool`: in the `game`
+//! binary the client meshes chunks on that pool, whose executor is one FIFO without priority,
+//! so a mesh task would wait behind every queued generation task. The pool is built at the
+//! first task, with `generation_threads` threads named [`GENERATION_THREAD_NAME`], and joins
+//! them when [`ChunkGeneration`] is dropped with the server's world (its queued tasks are
+//! cancelled first; a running one finishes its chunk).
 //!
 //! - [`spawn_generation`] (after `stream_chunks`, which recentres each client's stream):
 //!   takes from each client's send queue, nearest first, the chunks neither loaded nor being
@@ -25,7 +32,7 @@ use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
-use bevy::tasks::{AsyncComputeTaskPool, Task, TaskPool};
+use bevy::tasks::{Task, TaskPool, TaskPoolBuilder};
 use game_protocol::{PayloadTooLarge, WorldToClient};
 use game_sim::VoxelWorld;
 use game_voxel::{ChunkPos, ChunkStorage};
@@ -35,18 +42,17 @@ use super::{ChunkMessages, WorldLimits, chunk_data, round_robin};
 use crate::streaming::{ChunkStream, distance_squared};
 
 /// Default generation tasks started per server tick: about 1,900 chunks/s at 30 Hz. A task
-/// takes 0.1 to 0.5 ms in a release build (measured with `cargo run --release -p game`), so
-/// the 4 async compute threads absorb it; 16 made the per-tick cap the bottleneck (480
+/// takes 0.1 to 0.5 ms in a release build (measured with `cargo run --release -p game`, on 4
+/// threads), so a few threads absorb it; 16 made the per-tick cap the bottleneck (480
 /// chunks/s, a fresh 1,773-chunk cylinder in about 4 s). Server setting
 /// `generation_tasks_per_tick`.
 pub const DEFAULT_GENERATION_TASKS_PER_TICK: usize = 64;
 /// Code ceiling of `generation_tasks_per_tick`.
 pub const MAX_GENERATION_TASKS_PER_TICK: usize = 256;
 /// Default generation tasks in flight (running, queued in the pool, or finished and waiting
-/// to be integrated). A few per thread of Bevy's async compute pool (a quarter of the cores,
-/// at most 4 threads by default): two ticks of starts, enough to keep it busy, few enough
-/// that a queued task is never far behind the players' moves. Server setting
-/// `generation_max_tasks`.
+/// to be integrated). A few per generation thread (a quarter of the cores by default): two
+/// ticks of starts, enough to keep the pool busy, few enough that a queued task is never far
+/// behind the players' moves. Server setting `generation_max_tasks`.
 pub const DEFAULT_GENERATION_MAX_TASKS: usize = 128;
 /// Code ceiling of `generation_max_tasks`: bounds the memory of finished, not integrated
 /// chunks (at most 64 KiB each, twice: storage and encoded bytes).
@@ -55,12 +61,31 @@ pub const MAX_GENERATION_MAX_TASKS: usize = 1024;
 pub const DEFAULT_GENERATION_RESULTS_PER_TICK: usize = 128;
 /// Code ceiling of `generation_results_per_tick`.
 pub const MAX_GENERATION_RESULTS_PER_TICK: usize = 1024;
+/// `generation_threads` value that sizes the pool from the machine
+/// ([`auto_generation_threads`]). The default: a fixed number would be wrong on most machines.
+pub const AUTO_GENERATION_THREADS: usize = 0;
+/// Code ceiling of `generation_threads`.
+pub const MAX_GENERATION_THREADS: usize = 32;
+/// Name of the generation threads; `TaskPoolBuilder` appends the index: `worldgen (0)`.
+pub const GENERATION_THREAD_NAME: &str = "worldgen";
 /// Entries of one client's send queue looked at per tick when picking chunks to generate
 /// (`ClientChunks::to_generate`): bounded work per tick, whatever the interest radius.
 const SCAN_PER_STREAM: usize = 1024;
 /// A generation burst of at least this many chunks is logged at `info` (the others at
 /// `debug`).
 const INFO_BURST: u32 = 64;
+
+/// Generation threads for a machine with `cores` logical cores (`generation_threads: 0`): a
+/// quarter of them, at least 1, at most [`MAX_GENERATION_THREADS`]. That is what generation
+/// had before it got its own pool (Bevy's async compute share: 25 % of the cores, 1 to 4
+/// threads), without the cap of 4 so that a large dedicated server serves more players; it
+/// leaves three quarters of the cores to the ECS systems (Bevy's compute pool, shared by the
+/// client and the server in the `game` binary) and to the client's meshing. Luanti sizes its
+/// automatic mesh threads the same way (`min(3, cores / 4)`). Generation is bursty: the
+/// threads sleep when no player is moving into new ground.
+pub fn auto_generation_threads(cores: usize) -> usize {
+    (cores / 4).clamp(1, MAX_GENERATION_THREADS)
+}
 
 /// The function that generates a chunk: the world generator in the server, a stand-in in
 /// tests (one that blocks, to show that the tick does not). Cheap to clone (an `Arc`).
@@ -117,11 +142,18 @@ fn generate(generator: &ChunkGenerator, pos: ChunkPos) -> Generated {
     }
 }
 
-/// Generation in progress, failures and statistics.
+/// Generation in progress, its thread pool, failures and statistics.
 #[derive(Resource, Default)]
 pub struct ChunkGeneration {
     /// One task per chunk being generated (`BTreeMap`: polled in a deterministic order).
+    /// Dropping a task cancels it: a queued one never runs, a running one finishes its chunk
+    /// and its result is thrown away.
     tasks: BTreeMap<ChunkPos, Task<Generated>>,
+    /// The generation threads, built at the first task. Declared after `tasks`, and struct
+    /// fields drop in declaration order: when the server's world is dropped, the tasks are
+    /// cancelled first, then `TaskPool`'s `Drop` closes the pool and joins its threads, which
+    /// waits at most for the chunks being generated at that moment.
+    pool: Option<TaskPool>,
     /// Chunks whose generation failed: never loaded, never retried, skipped by the streams.
     /// Empty unless there is a bug (a panicking generator; an encoded chunk always fits a
     /// payload, `game_voxel`'s `MAX_ENCODED_CHUNK_LEN`), and a subset of the world's chunks.
@@ -158,13 +190,24 @@ impl ChunkGeneration {
         !pos.is_in_world() || self.failed.contains(&pos)
     }
 
-    /// Starts generating `pos` on the async compute pool.
-    fn start(&mut self, pos: ChunkPos, generator: &ChunkGenerator) {
+    /// Threads of the generation pool, once built (at the first task).
+    pub fn threads(&self) -> Option<usize> {
+        self.pool.as_ref().map(TaskPool::thread_num)
+    }
+
+    /// Starts generating `pos` on the generation pool, built with `threads` threads if this
+    /// is the first task.
+    fn start(&mut self, pos: ChunkPos, generator: &ChunkGenerator, threads: usize) {
+        let pool = self.pool.get_or_insert_with(|| {
+            let pool = TaskPoolBuilder::new()
+                .num_threads(threads)
+                .thread_name(GENERATION_THREAD_NAME.to_owned())
+                .build();
+            info!(threads = pool.thread_num(), "chunk generation pool started");
+            pool
+        });
         let generator = generator.clone();
-        // The pool exists once `TaskPoolPlugin` (in `MinimalPlugins`) is built; `get_or_init`
-        // rather than `get`, which panics without it.
-        let task = AsyncComputeTaskPool::get_or_init(TaskPool::new)
-            .spawn(async move { generate(&generator, pos) });
+        let task = pool.spawn(async move { generate(&generator, pos) });
         self.tasks.insert(pos, task);
         self.burst.get_or_insert_with(|| Burst {
             started: Instant::now(),
@@ -224,6 +267,7 @@ pub(crate) fn spawn_generation(
     generator: Res<'_, ChunkGenerator>,
     limits: Res<'_, WorldLimits>,
 ) {
+    let threads = limits.generation_threads();
     let free = limits
         .tasks_per_tick()
         .min(limits.max_tasks().saturating_sub(generation.tasks.len()));
@@ -253,7 +297,7 @@ pub(crate) fn spawn_generation(
     wanted.dedup_by_key(|&mut (_, pos)| pos);
     wanted.sort_unstable();
     for (_, pos) in wanted.into_iter().take(free) {
-        generation.start(pos, &generator);
+        generation.start(pos, &generator, threads);
     }
     // Here, not after collecting: a burst ends with a tick that leaves nothing in flight,
     // not with each tick that drains it and starts more.

@@ -460,6 +460,107 @@ fn a_panicking_generator_fails_its_chunk_not_the_server() {
     assert!(app.world().resource::<ChunkGeneration>().missing(broken));
 }
 
+/// Generation runs on the server's own pool: built at the first task with the configured
+/// number of threads, which carry its name.
+#[test]
+fn generation_runs_on_the_servers_own_named_threads() {
+    let names = Arc::new(Mutex::new(Vec::new()));
+    let generator = ChunkGenerator::from_fn({
+        let names = Arc::clone(&names);
+        move |_| {
+            let name = std::thread::current().name().map(str::to_owned);
+            names.lock().unwrap().push(name);
+            ChunkStorage::Uniform(BlockId::AIR)
+        }
+    });
+    let limits = WorldLimits {
+        generation_threads: 3,
+        ..WorldLimits::default()
+    };
+    let mut app = app(generator, limits);
+    tick(&mut app);
+    assert_eq!(
+        app.world().resource::<ChunkGeneration>().threads(),
+        None,
+        "no pool before the first task"
+    );
+    let origin = ChunkPos::new(0, 0, 0);
+    add_stream(&mut app, SMALL, origin);
+    let wanted = SMALL.wanted(origin);
+    tick_until(&mut app, |app| loaded(app).len() == wanted.len());
+    assert_eq!(app.world().resource::<ChunkGeneration>().threads(), Some(3));
+    let names = names.lock().unwrap();
+    assert_eq!(names.len(), wanted.len());
+    let prefix = format!("{GENERATION_THREAD_NAME} (");
+    for name in names.iter() {
+        assert!(
+            name.as_deref().is_some_and(|n| n.starts_with(&prefix)),
+            "generated on {name:?}"
+        );
+    }
+}
+
+/// The reason for the pool (`game` binary): generation blocked on every one of its threads
+/// leaves Bevy's async compute pool, where the client meshes, free. On that pool, these tasks
+/// would hold every thread until the gate's timeout.
+#[test]
+fn blocked_generation_never_holds_up_the_async_compute_pool() {
+    use bevy::tasks::{AsyncComputeTaskPool, TaskPool, futures::check_ready};
+
+    let (generator, gate, _) = gated();
+    let limits = WorldLimits {
+        generation_tasks_per_tick: 16,
+        generation_max_tasks: 16,
+        generation_threads: 2,
+        ..WorldLimits::default()
+    };
+    let mut app = app(generator, limits);
+    add_stream(&mut app, SMALL, ChunkPos::new(0, 0, 0));
+    for _ in 0..3 {
+        tick(&mut app);
+    }
+    assert_eq!(in_progress(&app), 16);
+
+    let started = Instant::now();
+    let mut probe = AsyncComputeTaskPool::get_or_init(TaskPool::new).spawn(async { 42 });
+    let answer = loop {
+        if let Some(answer) = check_ready(&mut probe) {
+            break answer;
+        }
+        assert!(
+            started.elapsed() < GATE_TIMEOUT / 2,
+            "a task on the async compute pool waited behind generation"
+        );
+        std::thread::sleep(Duration::from_millis(1));
+    };
+    assert_eq!(answer, 42);
+    gate.open();
+}
+
+#[test]
+fn generation_threads_default_to_a_quarter_of_the_cores() {
+    assert_eq!(auto_generation_threads(0), 1);
+    assert_eq!(auto_generation_threads(1), 1);
+    assert_eq!(auto_generation_threads(7), 1);
+    assert_eq!(auto_generation_threads(8), 2);
+    assert_eq!(auto_generation_threads(16), 4);
+    assert_eq!(auto_generation_threads(1024), MAX_GENERATION_THREADS);
+    let limits = |generation_threads| WorldLimits {
+        generation_threads,
+        ..WorldLimits::default()
+    };
+    assert_eq!(
+        limits(AUTO_GENERATION_THREADS).generation_threads(),
+        auto_generation_threads(bevy::tasks::available_parallelism())
+    );
+    assert_eq!(limits(5).generation_threads(), 5);
+    assert_eq!(
+        limits(usize::MAX).generation_threads(),
+        MAX_GENERATION_THREADS,
+        "clamped when read"
+    );
+}
+
 /// The round robin behind both per-tick caps (results loaded, chunks swept): each key once,
 /// starting after the cursor, even when the cursor key is gone. Without it, a finished task
 /// with a large `ChunkPos` could wait for good behind a stream of smaller ones.
