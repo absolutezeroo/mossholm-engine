@@ -10,8 +10,7 @@ use serde_json::Value;
 
 use super::{add_method, to_result};
 use crate::debug::overlay::{
-    blocks_per_second, cardinal, face_name, fly_speed_scale, fly_top_speed, to_blocks,
-    yaw_degrees,
+    blocks_per_second, cardinal, face_name, fly_speed_scale, fly_top_speed, to_blocks, yaw_degrees,
 };
 use crate::debug::status::{ConnectionState, DebugStatus, StatusSource};
 

@@ -107,9 +107,9 @@ fn allow_flight_is_read_from_the_file_only() {
 #[test]
 fn max_fly_speed_is_read_from_the_file_and_bounded_by_the_level_table() {
     use game_sim::{FLY_SPEED_MAX, FLY_SPEED_MIN};
-    let config = config(Some("(allow_flight: true, max_fly_speed: 6)"), &[]);
-    assert_eq!(config.max_fly_speed.origin, ConfigOrigin::file(PATH));
-    assert_eq!(config.flight_policy().max_fly_speed, FLY_SPEED_MAX);
+    let fast = config(Some("(allow_flight: true, max_fly_speed: 6)"), &[]);
+    assert_eq!(fast.max_fly_speed.origin, ConfigOrigin::file(PATH));
+    assert_eq!(fast.flight_policy().max_fly_speed, FLY_SPEED_MAX);
     let slow = config(Some(&format!("(max_fly_speed: {FLY_SPEED_MIN})")), &[]);
     assert_eq!(slow.flight_policy().max_fly_speed, FLY_SPEED_MIN);
     // Outside the table: refused, never clamped silently.

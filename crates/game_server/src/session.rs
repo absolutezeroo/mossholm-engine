@@ -151,7 +151,11 @@ mod tests {
             fly: true,
             max_fly_speed: FLY_SPEED_MAX,
         };
-        assert_eq!(solo.abilities(host), fastest, "the host flies at every level");
+        assert_eq!(
+            solo.abilities(host),
+            fastest,
+            "the host flies at every level"
+        );
         assert_eq!(solo.abilities(guest), MoveAbilities::default());
         let open = FlightPolicy {
             everyone: true,

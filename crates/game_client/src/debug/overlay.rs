@@ -190,8 +190,8 @@ pub fn help_lines(settings: &DebugSettings) -> Vec<String> {
     let modifier = key_label(settings.modifier);
     let tap = format!("{modifier} (tap): {}", DebugAction::Overlay.describe());
     let free_camera = format!("{}: free camera", key_label(free_camera::TOGGLE));
-    let fly = "Space (double tap): fly, if the server allows it; wheel while flying: speed"
-        .to_owned();
+    let fly =
+        "Space (double tap): fly, if the server allows it; wheel while flying: speed".to_owned();
     std::iter::once(tap)
         .chain(
             settings.chords.iter().map(|&(key, action)| {

@@ -85,8 +85,14 @@
     max_modified_chunks_per_client: 1024,
     // Let every player fly (double tap Space: no gravity, Space up, Ctrl down, Shift
     // faster; collisions stay on). Off by default; single player always lets its host
-    // fly. Fly speeds are simulation rules, not settings (ADR 0026).
+    // fly. Fly speeds are simulation rules (ADR 0026): max_fly_speed only caps them.
     allow_flight: false,
+    // Fastest fly speed level the players allowed to fly may pick with the mouse
+    // wheel: 0 is the base fly speed (about 11 m/s), each level about x1.41, 2 is x2,
+    // 6 is x8. Slower levels, down to -4 (x0.25), are always allowed.
+    // Single player lets its host use every level (ADR 0026).
+    // Range: -4 to 6.
+    max_fly_speed: 2,
     // Log filter, tracing EnvFilter syntax ("info", "info,game_server=debug").
     // RUST_LOG, when set, adds its directives on top (dedicated server only).
     log_filter: "info",
