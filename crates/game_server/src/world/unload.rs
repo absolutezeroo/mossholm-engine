@@ -30,7 +30,7 @@ use bevy::prelude::*;
 use game_sim::{TICK_HZ, Tick, VoxelWorld};
 use game_voxel::ChunkPos;
 
-use super::{ChunkMessages, WorldLimits, round_robin};
+use super::{ChunkMessages, Retained, WorldLimits, round_robin};
 use crate::streaming::ChunkStream;
 
 /// Default ticks an unmodified chunk nobody wants stays loaded: 30 s (Luanti: 29 s), so a
@@ -134,13 +134,7 @@ fn unload_idle_chunks(
     tick: Res<'_, Tick>,
     limits: Res<'_, WorldLimits>,
 ) {
-    let retained: Vec<_> = streams
-        .iter()
-        .filter_map(|stream| {
-            let chunks = stream.chunks();
-            Some((chunks.centre()?, chunks.interest().retained()))
-        })
-        .collect();
+    let retained = Retained::of(streams.iter());
     let batch: Vec<ChunkPos> = round_robin(&messages.0, residency.cursor)
         .take(SWEEP_PER_TICK)
         .collect();
@@ -151,10 +145,7 @@ fn unload_idle_chunks(
     let delay = limits.unload_delay_ticks();
     let mut unloaded = 0_u32;
     for pos in batch {
-        let wanted = residency.is_pinned(pos)
-            || retained
-                .iter()
-                .any(|&(centre, cylinder)| cylinder.contains(centre, pos));
+        let wanted = residency.is_pinned(pos) || retained.contains(pos);
         if wanted || residency.is_modified(pos) {
             residency.idle_since.remove(&pos);
             continue;

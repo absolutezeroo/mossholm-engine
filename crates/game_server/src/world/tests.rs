@@ -460,6 +460,77 @@ fn a_panicking_generator_fails_its_chunk_not_the_server() {
     assert!(app.world().resource::<ChunkGeneration>().missing(broken));
 }
 
+/// A client that moves on: the tasks of chunks no stream wants any more (outside every
+/// retained cylinder) are cancelled at once, their slots go to the chunks now wanted, a queued
+/// one never runs, and none of them is ever loaded.
+#[test]
+fn a_chunk_no_player_wants_any_more_is_cancelled_and_frees_its_slot() {
+    let (generator, gate, calls) = gated();
+    // One thread: of the two tasks, at most one can be running (blocked on the gate) when
+    // they are cancelled; the other is still queued.
+    let limits = WorldLimits {
+        generation_tasks_per_tick: 2,
+        generation_max_tasks: 2,
+        generation_threads: 1,
+        ..WorldLimits::default()
+    };
+    let mut app = app(generator, limits);
+    let home = ChunkPos::new(0, 0, 0);
+    let stream = add_stream(&mut app, SMALL, home);
+    tick(&mut app);
+    let generation = app.world().resource::<ChunkGeneration>();
+    let old: Vec<ChunkPos> = SMALL
+        .wanted(home)
+        .into_iter()
+        .filter(|&pos| generation.in_progress(pos))
+        .collect();
+    assert_eq!(old.len(), 2, "the cap is full");
+
+    // Far beyond the retained cylinder of `home`.
+    let far = ChunkPos::new(100, 0, 0);
+    assert!(old.iter().all(|&pos| !SMALL.retained().contains(far, pos)));
+    move_stream(&mut app, stream, far);
+    tick(&mut app);
+    let generation = app.world().resource::<ChunkGeneration>();
+    assert_eq!(generation.cancelled, 2);
+    assert!(old.iter().all(|&pos| !generation.in_progress(pos)));
+    let wanted_far = SMALL.wanted(far);
+    let running: Vec<ChunkPos> = wanted_far
+        .iter()
+        .copied()
+        .filter(|&pos| generation.in_progress(pos))
+        .collect();
+    assert_eq!(
+        running.len(),
+        2,
+        "the freed slots go to the chunks now wanted"
+    );
+
+    gate.open();
+    tick_until(&mut app, |app| {
+        loaded(app).len() == wanted_far.len() && in_progress(app) == 0
+    });
+    for _ in 0..10 {
+        tick(&mut app);
+    }
+    let world = app.world().resource::<VoxelWorld>();
+    let messages = app.world().resource::<ChunkMessages>();
+    for &pos in &old {
+        assert!(world.chunk(pos).is_none(), "{pos:?} loaded");
+        assert!(!messages.0.contains_key(&pos), "{pos:?} cached");
+    }
+    let generated_old = calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|pos| old.contains(pos))
+        .count();
+    assert!(
+        generated_old <= 1,
+        "a queued task ran after it was cancelled ({generated_old} generated)"
+    );
+}
+
 /// Generation runs on the server's own pool: built at the first task with the configured
 /// number of threads, which carry its name.
 #[test]

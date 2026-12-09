@@ -10,9 +10,11 @@
 //! cancelled first; a running one finishes its chunk).
 //!
 //! - [`spawn_generation`] (after `stream_chunks`, which recentres each client's stream):
-//!   takes from each client's send queue, nearest first, the chunks neither loaded nor being
-//!   generated, merges them by distance to the nearest interested player (ties by
-//!   `ChunkPos`: deterministic), and starts a task for each, within
+//!   first cancels the tasks of chunks no stream wants any more (outside every stream's
+//!   retained cylinder, not pinned: the rule that would unload them, `unload.rs`), which
+//!   frees their slots; then takes from each client's send queue, nearest first, the chunks
+//!   neither loaded nor being generated, merges them by distance to the nearest interested
+//!   player (ties by `ChunkPos`: deterministic), and starts a task for each, within
 //!   [`WorldLimits`]' per-tick and in-flight caps. A client never names a chunk (INV-18): its
 //!   queue is the server's interest cylinder around its validated position.
 //! - [`collect_generated`] (before `stream_chunks`): polls the tasks with `check_ready`
@@ -38,7 +40,7 @@ use game_sim::VoxelWorld;
 use game_voxel::{ChunkPos, ChunkStorage};
 use game_worldgen::WorldGenerator;
 
-use super::{ChunkMessages, WorldLimits, chunk_data, round_robin};
+use super::{ChunkMessages, ChunkResidency, Retained, WorldLimits, chunk_data, round_robin};
 use crate::streaming::{ChunkStream, distance_squared};
 
 /// Default generation tasks started per server tick: about 1,900 chunks/s at 30 Hz. A task
@@ -52,7 +54,8 @@ pub const MAX_GENERATION_TASKS_PER_TICK: usize = 256;
 /// Default generation tasks in flight (running, queued in the pool, or finished and waiting
 /// to be integrated). A few per generation thread (a quarter of the cores by default): two
 /// ticks of starts, enough to keep the pool busy, few enough that a queued task is never far
-/// behind the players' moves. Server setting `generation_max_tasks`.
+/// behind the players' moves (and a task whose chunk is left behind is cancelled). Server
+/// setting `generation_max_tasks`.
 pub const DEFAULT_GENERATION_MAX_TASKS: usize = 128;
 /// Code ceiling of `generation_max_tasks`: bounds the memory of finished, not integrated
 /// chunks (at most 64 KiB each, twice: storage and encoded bytes).
@@ -162,6 +165,8 @@ pub struct ChunkGeneration {
     collect_cursor: Option<ChunkPos>,
     /// Chunks generated and loaded since startup.
     pub generated: u64,
+    /// Tasks cancelled since startup, their chunk wanted by no stream any more.
+    pub cancelled: u64,
     burst: Option<Burst>,
 }
 
@@ -216,6 +221,19 @@ impl ChunkGeneration {
         });
     }
 
+    /// Cancels (drops) the task of every chunk `wanted` rejects, finished or not: its result
+    /// would only be unloaded again. Frees their slots under `generation_max_tasks`. Returns
+    /// how many were cancelled.
+    fn cancel_unwanted(&mut self, wanted: impl Fn(ChunkPos) -> bool) -> usize {
+        let before = self.tasks.len();
+        self.tasks.retain(|&pos, _| wanted(pos));
+        let cancelled = before - self.tasks.len();
+        self.cancelled = self
+            .cancelled
+            .saturating_add(u64::try_from(cancelled).unwrap_or(u64::MAX));
+        cancelled
+    }
+
     /// Logs the burst once no task is left.
     fn end_burst(&mut self) {
         if !self.tasks.is_empty() {
@@ -258,15 +276,29 @@ pub(super) fn plugin(app: &mut App) {
     );
 }
 
-/// Starts generation tasks for the chunks the clients wait for: within the per-tick cap and
-/// the in-flight cap, nearest to an interested player first.
+/// Cancels the tasks no stream wants any more, then starts generation tasks for the chunks
+/// the clients wait for: within the per-tick cap and the in-flight cap, nearest to an
+/// interested player first.
 pub(crate) fn spawn_generation(
     mut streams: Query<'_, '_, &mut ChunkStream>,
     world: Res<'_, VoxelWorld>,
     mut generation: ResMut<'_, ChunkGeneration>,
     generator: Res<'_, ChunkGenerator>,
     limits: Res<'_, WorldLimits>,
+    residency: Res<'_, ChunkResidency>,
 ) {
+    // At most `generation_max_tasks` tasks against each stream: bounded work.
+    let retained = Retained::of(streams.iter());
+    let cancelled =
+        generation.cancel_unwanted(|pos| residency.is_pinned(pos) || retained.contains(pos));
+    if cancelled > 0 {
+        debug!(
+            cancelled,
+            in_progress = generation.tasks.len(),
+            total_cancelled = generation.cancelled,
+            "chunk generation cancelled: no player wants these chunks any more"
+        );
+    }
     let threads = limits.generation_threads();
     let free = limits
         .tasks_per_tick()
