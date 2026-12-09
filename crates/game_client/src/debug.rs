@@ -1,10 +1,147 @@
-//! Developer tools: the F3 debug overlay, the F4 free camera.
+//! Developer tools, mostly behind the F3 modifier (Minecraft style, `reports/Debug
+//! tooling.md`): a plain F3 tap toggles the text overlay, F3+key runs a debug action (graphs,
+//! gizmo views, copy position, help); F4 alone toggles the free camera. Keys are physical
+//! positions (`KeyCode`), so they stay put on AZERTY.
 
+pub mod chord;
+pub mod diagnostics;
 pub mod free_camera;
+pub mod graph;
 pub mod overlay;
+pub mod views;
 
-use bevy::prelude::*;
+use bevy::{diagnostic::FrameTimeDiagnosticsPlugin, prelude::*};
+
+/// A debug action, sent by [`chord`] when its key is pressed with F3 held (or, for
+/// [`DebugAction::Overlay`], when F3 is tapped alone). Each feature reads the ones it owns.
+#[derive(Message, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DebugAction {
+    Overlay,
+    FrameGraph,
+    MeshGraph,
+    ChunkBorders,
+    CollisionBoxes,
+    CopyPosition,
+    Help,
+}
+
+impl DebugAction {
+    /// Short description, for the F3+H help.
+    pub fn describe(self) -> &'static str {
+        match self {
+            Self::Overlay => "text overlay",
+            Self::FrameGraph => "frame-time graph",
+            Self::MeshGraph => "mesh pipeline graphs",
+            Self::ChunkBorders => "chunk borders",
+            Self::CollisionBoxes => "collision boxes",
+            Self::CopyPosition => "log position as /tp",
+            Self::Help => "this help",
+        }
+    }
+}
+
+/// Vertical scale of a graph: fixed, never auto-scaled, so a spike is never hidden.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GraphScale {
+    /// Value at the top of the graph; taller bars are clipped.
+    pub max: f32,
+    /// Horizontal budget lines, at most two are drawn (the first two).
+    pub budgets: Vec<f32>,
+}
+
+/// Every debug tunable in one place (INV-22). The client settings layer (`settings.ron`, step
+/// C5 of `docs/specs/0020-configuration.md`) does not exist yet: until it does, the windowed
+/// app uses [`Default`]; C5 will load this resource from the file instead. Insert it before
+/// [`plugin`] runs to override it (the history length is read when the plugin is built).
+#[derive(Resource, Clone, Debug, PartialEq)]
+pub struct DebugSettings {
+    /// The modifier key (default F3).
+    pub modifier: KeyCode,
+    /// Modifier + key bindings. The tap of the modifier alone is [`DebugAction::Overlay`].
+    pub chords: Vec<(KeyCode, DebugAction)>,
+    /// Samples kept per graphed diagnostic (frame time and `client/...`), one per frame.
+    pub graph_history: usize,
+    /// Size of one graph, in logical pixels.
+    pub graph_size: Vec2,
+    /// Font size of the graph labels, in logical pixels.
+    pub graph_font_size: f32,
+    /// Frame time in ms; the default lines are the 60 FPS and 30 FPS budgets.
+    pub frame_graph: GraphScale,
+    /// Chunks waiting in the mesh queue (pending, meshing, waiting for upload).
+    pub mesh_queue_graph: GraphScale,
+    /// Meshes uploaded per frame; the default line is `meshing::UPLOAD_BUDGET`.
+    pub mesh_upload_graph: GraphScale,
+    /// Bar colour at 0 and at the highest budget line (or the top when there is none): bars
+    /// are blended between the two.
+    pub bar_colors: [Color; 2],
+    pub budget_line_color: Color,
+    pub graph_background: Color,
+    /// Chunks drawn around the player's chunk by F3+G (1 = the 26 neighbours).
+    pub chunk_border_radius: i32,
+    pub chunk_border_color: Color,
+    /// The player's own chunk.
+    pub current_chunk_color: Color,
+    pub collision_box_color: Color,
+}
+
+impl Default for DebugSettings {
+    /// Key layout of `reports/Debug tooling.md`: F3+2 (server tick) and F3+3 (network) are
+    /// kept free for later steps. 240 samples, like Minecraft's charts.
+    fn default() -> Self {
+        Self {
+            modifier: KeyCode::F3,
+            chords: vec![
+                (KeyCode::Digit1, DebugAction::FrameGraph),
+                (KeyCode::Digit4, DebugAction::MeshGraph),
+                (KeyCode::KeyG, DebugAction::ChunkBorders),
+                (KeyCode::KeyB, DebugAction::CollisionBoxes),
+                (KeyCode::KeyC, DebugAction::CopyPosition),
+                (KeyCode::KeyH, DebugAction::Help),
+            ],
+            graph_history: 240,
+            graph_size: Vec2::new(240.0, 60.0),
+            graph_font_size: 12.0,
+            frame_graph: GraphScale {
+                max: 50.0,
+                budgets: vec![1000.0 / 60.0, 1000.0 / 30.0],
+            },
+            mesh_queue_graph: GraphScale {
+                max: 512.0,
+                budgets: vec![],
+            },
+            mesh_upload_graph: GraphScale {
+                max: 16.0,
+                budgets: vec![crate::terrain::meshing::UPLOAD_BUDGET as f32],
+            },
+            bar_colors: [Color::srgb(0.2, 0.85, 0.3), Color::srgb(0.95, 0.2, 0.15)],
+            budget_line_color: Color::srgba(1.0, 1.0, 1.0, 0.6),
+            graph_background: Color::srgba(0.0, 0.0, 0.0, 0.55),
+            chunk_border_radius: 1,
+            chunk_border_color: Color::srgb(0.2, 0.6, 1.0),
+            current_chunk_color: Color::srgb(1.0, 0.85, 0.1),
+            collision_box_color: Color::srgb(1.0, 0.25, 0.25),
+        }
+    }
+}
 
 pub fn plugin(app: &mut App) {
-    app.add_plugins((overlay::plugin, free_camera::plugin));
+    app.init_resource::<DebugSettings>()
+        .add_message::<DebugAction>();
+    if !app.is_plugin_added::<FrameTimeDiagnosticsPlugin>() {
+        let history = app.world().resource::<DebugSettings>().graph_history;
+        app.add_plugins(FrameTimeDiagnosticsPlugin {
+            max_history_length: history,
+            // Bevy's default smoothing (120 samples), so the overlay's smoothed number does
+            // not change with the graph length.
+            ..default()
+        });
+    }
+    app.add_plugins((
+        chord::plugin,
+        overlay::plugin,
+        free_camera::plugin,
+        diagnostics::plugin,
+        graph::plugin,
+        views::plugin,
+    ));
 }

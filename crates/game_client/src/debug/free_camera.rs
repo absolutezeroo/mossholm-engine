@@ -25,7 +25,7 @@ use crate::player::aim::TargetedBlock;
 use crate::player::camera::{CameraTarget, OrbitCamera};
 
 /// Toggles the free camera.
-const TOGGLE: KeyCode = KeyCode::F4;
+pub const TOGGLE: KeyCode = KeyCode::F4;
 
 /// Free camera tunables. Not loaded from a file yet: the client settings layer
 /// (`settings.ron`, step C5 of `docs/specs/0020-configuration.md`) will load it (INV-22).

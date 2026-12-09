@@ -1,5 +1,7 @@
 //! F3 debug overlay, like Minecraft's: a text panel in the top-left corner with performance,
-//! player, target and world state. Hidden by default; while hidden, only the F3 check runs.
+//! player, target and world state. Hidden by default; while hidden, only the check for its
+//! [`DebugAction`]s runs. Tapping F3 toggles it, F3+H adds the list of chords, F3+C logs the
+//! player position as a `/tp` command.
 //!
 //! Facing convention (same as Minecraft): north is -Z, east is +X, south is +Z, west is -X.
 //! The camera yaw (`MoveInput` convention, 0 looks towards -Z) grows counterclockwise seen
@@ -16,6 +18,8 @@ use game_voxel::{Face, RayHit, SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, Connecting, PingManager};
 
+use super::chord::key_label;
+use super::{DebugAction, DebugSettings};
 use crate::debug::free_camera;
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::OrbitCamera;
@@ -26,26 +30,27 @@ use crate::terrain::meshing::MeshQueue;
 const FONT_SIZE: f32 = 14.0;
 const BACKGROUND: Color = Color::srgba(0.0, 0.0, 0.0, 0.55);
 
-/// Whether the overlay is shown; F3 toggles it.
-#[derive(Resource, Default, PartialEq)]
-pub struct OverlayShown(pub bool);
+/// Whether the overlay is shown (F3 tap), and with the chord help (F3+H).
+#[derive(Resource, Default, PartialEq, Debug)]
+pub struct OverlayState {
+    pub shown: bool,
+    pub help: bool,
+}
 
 /// The overlay's text node.
 #[derive(Component)]
 struct OverlayPanel;
 
+/// Needs `FrameTimeDiagnosticsPlugin` (added by `debug::plugin`).
 pub fn plugin(app: &mut App) {
-    if !app.is_plugin_added::<FrameTimeDiagnosticsPlugin>() {
-        app.add_plugins(FrameTimeDiagnosticsPlugin::default());
-    }
-    app.init_resource::<OverlayShown>()
+    app.init_resource::<OverlayState>()
         .add_systems(Startup, spawn_panel)
         .add_systems(
             Update,
             // Chained: the text is filled in the very frame the panel appears.
             (
-                toggle,
-                update_text.run_if(resource_equals(OverlayShown(true))),
+                (toggle, copy_position),
+                update_text.run_if(|state: Res<'_, OverlayState>| state.shown),
             )
                 .chain(),
         );
@@ -74,16 +79,27 @@ fn spawn_panel(mut commands: Commands<'_, '_>) {
 }
 
 fn toggle(
-    keys: Res<'_, ButtonInput<KeyCode>>,
-    mut shown: ResMut<'_, OverlayShown>,
+    mut actions: MessageReader<'_, '_, DebugAction>,
+    mut state: ResMut<'_, OverlayState>,
     mut panels: Query<'_, '_, &mut Visibility, With<OverlayPanel>>,
 ) {
-    if !keys.just_pressed(KeyCode::F3) {
+    let was_shown = state.shown;
+    for action in actions.read() {
+        match action {
+            DebugAction::Overlay => state.shown = !state.shown,
+            // Asking for help also opens the overlay that shows it.
+            DebugAction::Help => {
+                state.help = !state.help;
+                state.shown |= state.help;
+            }
+            _ => {}
+        }
+    }
+    if state.shown == was_shown {
         return;
     }
-    shown.0 = !shown.0;
     for mut visibility in &mut panels {
-        *visibility = if shown.0 {
+        *visibility = if state.shown {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -119,6 +135,7 @@ fn update_text(
     queue: Res<'_, MeshQueue>,
     tick: Res<'_, Tick>,
     connections: ConnectionQuery<'_, '_>,
+    (state, settings): (Res<'_, OverlayState>, Res<'_, DebugSettings>),
     mut panels: Query<'_, '_, &mut Text, With<OverlayPanel>>,
 ) {
     let smoothed = |path| diagnostics.get(path).and_then(|d| d.smoothed());
@@ -171,11 +188,56 @@ fn update_text(
         Ok((false, true, _)) => connection_line(ConnectionState::Connecting, None),
         _ => connection_line(ConnectionState::Disconnected, None),
     });
+    if state.help {
+        lines.push(String::new());
+        lines.extend(help_lines(&settings));
+    }
 
     let text = lines.join("\n");
     for mut panel in &mut panels {
         panel.0.clone_from(&text);
     }
+}
+
+/// F3+C: the local player's position as a `/tp` command, for bug reports.
+// ponytail: logged, not copied. Bevy's `Clipboard` reaches the OS clipboard only with the
+// `bevy/system_clipboard` feature, which builds a new crate (arboard, already in Cargo.lock).
+fn copy_position(
+    mut actions: MessageReader<'_, '_, DebugAction>,
+    players: Query<'_, '_, &SimPos, With<LocalPlayer>>,
+) {
+    if !actions.read().any(|&a| a == DebugAction::CopyPosition) {
+        return;
+    }
+    match players.single() {
+        Ok(pos) => info!("Position: {}", tp_command(pos.0)),
+        Err(_) => info!("Position: no local player"),
+    }
+}
+
+/// `/tp x y z` in blocks, precise enough to land on the same spot.
+pub fn tp_command(pos: SubBlockPos) -> String {
+    format!(
+        "/tp {:.3} {:.3} {:.3}",
+        to_blocks(pos.x),
+        to_blocks(pos.y),
+        to_blocks(pos.z)
+    )
+}
+
+/// F3+H: the tap, each chord with what it does, then the free camera key (not a chord).
+pub fn help_lines(settings: &DebugSettings) -> Vec<String> {
+    let modifier = key_label(settings.modifier);
+    let tap = format!("{modifier} (tap): {}", DebugAction::Overlay.describe());
+    let free_camera = format!("{}: free camera", key_label(free_camera::TOGGLE));
+    std::iter::once(tap)
+        .chain(
+            settings.chords.iter().map(|&(key, action)| {
+                format!("{modifier}+{}: {}", key_label(key), action.describe())
+            }),
+        )
+        .chain(std::iter::once(free_camera))
+        .collect()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -408,10 +470,23 @@ mod tests {
     }
 
     #[test]
-    fn f3_toggles_the_panel() {
+    fn tp_command_and_help_are_formatted() {
+        assert_eq!(
+            tp_command(SubBlockPos::new(-2048, 65 * 4096, 40 * 4096 + 1)),
+            "/tp -0.500 65.000 40.000"
+        );
+        let help = help_lines(&DebugSettings::default());
+        assert_eq!(help[0], "F3 (tap): text overlay");
+        assert!(help.contains(&"F3+1: frame-time graph".to_owned()));
+        assert!(help.contains(&"F3+G: chunk borders".to_owned()));
+        assert_eq!(help.last().map(String::as_str), Some("F4: free camera"));
+    }
+
+    #[test]
+    fn overlay_and_help_actions_toggle_the_panel() {
         let mut app = App::new();
-        app.init_resource::<ButtonInput<KeyCode>>()
-            .init_resource::<OverlayShown>()
+        app.add_message::<DebugAction>()
+            .init_resource::<OverlayState>()
             .add_systems(Startup, spawn_panel)
             .add_systems(Update, toggle);
         app.update();
@@ -423,12 +498,17 @@ mod tests {
         };
         assert_eq!(visibility(&mut app), Visibility::Hidden);
 
-        for expected in [Visibility::Inherited, Visibility::Hidden] {
-            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
-            keys.reset_all();
-            keys.press(KeyCode::F3);
+        for (action, expected) in [
+            (DebugAction::Overlay, Visibility::Inherited),
+            (DebugAction::Overlay, Visibility::Hidden),
+            // Help opens the overlay with it.
+            (DebugAction::Help, Visibility::Inherited),
+        ] {
+            app.world_mut().write_message(action);
             app.update();
             assert_eq!(visibility(&mut app), expected);
         }
+        let state = app.world().resource::<OverlayState>();
+        assert!(state.shown && state.help);
     }
 }
