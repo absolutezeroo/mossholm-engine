@@ -531,10 +531,9 @@ fn server_player(net: &mut Net) -> (SimPos, MoveState, MoveAbilities) {
         .iter(world)
         .map(|(pos, state, abilities)| (*pos, *state, *abilities))
         .collect();
-    let [player] = players.as_slice() else {
-        panic!("one player expected: {players:?}");
-    };
-    *player
+    // A helper, not a `#[test]`: `assert!` rather than `panic!` (clippy::panic).
+    assert_eq!(players.len(), 1, "one player expected: {players:?}");
+    players[0]
 }
 
 /// ADR 0026: a client holding FLY without the server's permission does not fly: the server
