@@ -28,6 +28,7 @@ pub enum DebugAction {
     CollisionBoxes,
     CopyPosition,
     Help,
+    Grass,
 }
 
 impl DebugAction {
@@ -41,6 +42,7 @@ impl DebugAction {
             Self::CollisionBoxes => "collision boxes",
             Self::CopyPosition => "log position as /tp",
             Self::Help => "this help",
+            Self::Grass => "grass cards",
         }
     }
 }
@@ -110,6 +112,7 @@ impl Default for DebugSettings {
                 (KeyCode::KeyB, DebugAction::CollisionBoxes),
                 (KeyCode::KeyC, DebugAction::CopyPosition),
                 (KeyCode::KeyH, DebugAction::Help),
+                (KeyCode::KeyV, DebugAction::Grass),
             ],
             graph_history: 240,
             graph_size: Vec2::new(240.0, 60.0),

@@ -72,7 +72,11 @@ pub fn build_app(
         .insert_resource(Blocks(registry))
         .insert_resource(Appearances::new(textures.appearances.clone()))
         .insert_resource(textures)
-        .add_plugins((terrain::material::plugin, terrain::culling::plugin))
+        .add_plugins((
+            terrain::material::plugin,
+            terrain::culling::plugin,
+            terrain::grass::plugin,
+        ))
         .add_plugins((player::plugin, debug::plugin))
         .insert_resource(ClearColor(SKY))
         .insert_resource(GlobalAmbientLight {
