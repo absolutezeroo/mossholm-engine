@@ -197,3 +197,8 @@ When a new term appears in the code or in an ADR, add it here.
 | **Skill** | `SKILL.md` folder that describes a procedure for an AI agent, loaded only when relevant. | — |
 | **proptest / insta / nextest** | Property tests (generated inputs) / snapshot tests / parallel test runner. | FsCheck / Verify / a parallel runner. |
 | **netem / clumsy** | Tools that simulate latency, loss and jitter (Linux `tc netem`, Windows clumsy). | — |
+| **F3 chord** | Debug shortcut: F3 held as a modifier plus a key (F3+G chunk borders, F3+1 frame-time graph...), bound by physical key. A key pressed during a chord is swallowed: gameplay never sees it. A plain F3 tap toggles the overlay (`game_client/src/debug/chord.rs`). | A keyboard shortcut with a modifier, like Ctrl+K in Visual Studio. |
+| **Diagnostic** | Bevy's named metric with a sample history (`DiagnosticPath`, `DiagnosticsStore`). The client registers its own under `client/...` (mesh queue, chunk counts, RTT); the debug graphs plot them. | A performance counter (`System.Diagnostics.Metrics`). |
+| **p99** | 99th percentile of a window of samples (nearest rank): the value 99 % of the samples stay at or below. Shows stutter that an average hides. | — |
+| **Budget line** | Horizontal line on a graph at the time allowed per frame or tick (16.7 ms = 60 FPS, 33.3 ms = 30 FPS or one server tick). | — |
+| **Gizmo** | Debug line drawn by Bevy (`Gizmos`), grouped by `GizmoConfigGroup` so each view toggles on its own (chunk borders, collision boxes). | `Debug.DrawLine` in Unity. |
