@@ -14,13 +14,16 @@ use std::f32::consts::PI;
 
 use bevy::{
     asset::RenderAssetUsages,
+    camera::primitives::Aabb,
     mesh::{Indices, MeshVertexAttribute},
     prelude::*,
     render::render_resource::{PrimitiveTopology, VertexFormat},
 };
-use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkStorage, Face, FaceFlags, LocalPos};
+use game_voxel::{
+    BlockId, BlockPos, CHUNK_SIZE, ChunkPos, ChunkStorage, Face, FaceFlags, LocalPos,
+};
 
-use super::GrassSettings;
+use super::{GrassSettings, MAX_BEND};
 use crate::terrain::chunks::BlockLooks;
 
 /// The root of the card a vertex belongs to (the middle of its bottom edge), in the same space
@@ -145,6 +148,12 @@ pub struct CardParams {
 }
 
 impl CardParams {
+    /// How far a card can reach out of the box of its vertices once bent by the wind and
+    /// the view lean: [`MAX_BEND`] per block of its height.
+    pub fn bend_margin(&self) -> f32 {
+        MAX_BEND * self.max_height
+    }
+
     pub fn new(settings: &GrassSettings) -> Self {
         let size = |value: f32| clamp_or_min(value, MIN_CARD_SIZE, MAX_CARD_SIZE);
         let (a, b) = (size(settings.min_height), size(settings.max_height));
@@ -192,6 +201,15 @@ impl Above<'_> {
     }
 }
 
+/// Whether two snapshots of a chunk open the same columns of the top layer of the chunk
+/// below (air in the same cells of their bottom layer): if they do, the chunk below grows
+/// the same grass under both, and an edit of the chunk above need not rebuild it.
+pub fn same_openings_below(a: &ChunkStorage, b: &ChunkStorage) -> bool {
+    let (a, b) = (Above::Loaded(a), Above::Loaded(b));
+    let size = CHUNK_SIZE as u16;
+    (0..size).all(|z| (0..size).all(|x| a.is_air(x, z) == b.is_air(x, z)))
+}
+
 /// The cards of one chunk, positions relative to the chunk's minimum corner. Every card is 4
 /// vertices and 6 indices.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -216,6 +234,19 @@ impl Cards {
 
     pub fn vertex_count(&self) -> usize {
         self.positions.len()
+    }
+
+    /// The box that holds every card however the shader moves it, relative to the chunk:
+    /// the box of the vertices widened by `margin` horizontally ([`CardParams::bend_margin`]);
+    /// the shader never raises a point (a bent card keeps its length) nor moves a root.
+    /// Bevy's automatic box would only hold the still cards, and a chunk could be culled
+    /// while its bent tips are on screen. `None` without cards.
+    pub fn aabb(&self, margin: f32) -> Option<Aabb> {
+        let mut points = self.positions.iter().copied().map(Vec3::from);
+        let first = points.next()?;
+        let (min, max) = points.fold((first, first), |(min, max), p| (min.min(p), max.max(p)));
+        let widen = Vec3::new(margin, 0.0, margin);
+        Some(Aabb::from_min_max(min - widen, max + widen))
     }
 
     /// The vertex layout of `grass.wesl`, `None` without cards: `POSITION`, `NORMAL` (always
@@ -632,6 +663,42 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The box holds every vertex, widened by the bend margin horizontally only.
+    #[test]
+    fn the_box_holds_the_bent_cards() {
+        let settings = GrassSettings::default();
+        let margin = params().bend_margin();
+        assert!((margin - MAX_BEND * settings.max_height).abs() < 1e-6);
+        assert_eq!(Cards::default().aabb(margin), None);
+        let cards = build(ChunkPos::new(0, 0, 0), &meadow(10), Above::OutsideWorld);
+        let aabb = cards.aabb(margin).unwrap();
+        let (min, max) = (Vec3::from(aabb.min()), Vec3::from(aabb.max()));
+        let widen = Vec3::new(margin, 0.0, margin);
+        for p in &cards.positions {
+            let p = Vec3::from(*p);
+            assert!(p.cmpge(min + widen - 1e-4).all(), "{p}");
+            assert!(p.cmple(max - widen + 1e-4).all(), "{p}");
+        }
+        // Roots on the grass top (y = 11), tips at most `max_height` above.
+        assert!((min.y - 11.0).abs() < 1e-5);
+        assert!(max.y <= 11.0 + settings.max_height + 1e-5);
+    }
+
+    /// Only the air of the bottom layer matters to the chunk below.
+    #[test]
+    fn openings_below_compare_the_bottom_layer_air() {
+        let empty = ChunkStorage::default();
+        let mut high = ChunkStorage::default();
+        high.set(at(4, 1, 4), STONE);
+        assert!(same_openings_below(&empty, &high), "above the bottom layer");
+        let mut low = ChunkStorage::default();
+        low.set(at(4, 0, 4), STONE);
+        assert!(!same_openings_below(&empty, &low));
+        let mut water = ChunkStorage::default();
+        water.set(at(4, 0, 4), WATER);
+        assert!(same_openings_below(&low, &water), "any block closes it");
     }
 
     #[test]

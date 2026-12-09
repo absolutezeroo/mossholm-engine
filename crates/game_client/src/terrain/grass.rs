@@ -8,8 +8,8 @@
 //!   moves the cards: distance fade, view lean and wind;
 //! - [`wind`]: the wind's noise phases, our own wrapped clock (never Bevy's `globals.time`);
 //! - [`field`]: one grass mesh entity per chunk within [`GrassSettings::radius`] of the
-//!   camera, built on the `AsyncComputeTaskPool`, rebuilt when the chunk or the one above it
-//!   changes, dropped when it leaves the radius.
+//!   camera, built on the `AsyncComputeTaskPool`, rebuilt in the frame of an edit, dropped
+//!   when it leaves the radius.
 //!
 //! The terrain keeps its own single material and batch: grass adds one batch of its own.
 //! Windowed app only ([`build_app`](crate::build_app)): headless apps have no grass.
@@ -66,6 +66,10 @@ pub struct GrassSettings {
     pub fade_start: f32,
     /// Grass meshes built at once on the `AsyncComputeTaskPool` (shared with chunk meshing).
     pub max_builds_in_flight: usize,
+    /// Grass meshes rebuilt within the frame of an edit, like the terrain's
+    /// (`ChunkMeshes::remesh_now`): more changed chunks in one frame (a mass edit from the
+    /// server) go through the async builds.
+    pub max_sync_builds: usize,
     /// Cards per grass block, 1 to `cards::MAX_CARDS_PER_BLOCK`.
     pub cards_per_block: u8,
     /// Width of a card, in blocks.
@@ -124,6 +128,7 @@ impl Default for GrassSettings {
             hysteresis: 8.0,
             fade_start: 36.0,
             max_builds_in_flight: 2,
+            max_sync_builds: 8,
             cards_per_block: 3,
             card_width: 0.9,
             min_height: 0.3,

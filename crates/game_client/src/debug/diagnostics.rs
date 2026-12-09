@@ -53,6 +53,9 @@ pub const CHUNKS_VISIBLE: DiagnosticPath = DiagnosticPath::const_new("client/chu
 /// the chunks that have one. Absent without grass (headless).
 pub const GRASS_VERTICES: DiagnosticPath = DiagnosticPath::const_new("client/grass/vertices");
 pub const GRASS_CHUNKS: DiagnosticPath = DiagnosticPath::const_new("client/grass/chunks");
+/// Grass meshes built since the start (a running total): within the frame of an edit or async.
+/// A still camera over a still world keeps it flat; an edit adds one or two.
+pub const GRASS_BUILDS: DiagnosticPath = DiagnosticPath::const_new("client/grass/builds");
 /// Round-trip time and jitter of the link to the server (lightyear `Link::stats`), in ms.
 pub const RTT: DiagnosticPath = DiagnosticPath::const_new("client/net/rtt");
 pub const JITTER: DiagnosticPath = DiagnosticPath::const_new("client/net/jitter");
@@ -71,6 +74,7 @@ pub fn plugin(app: &mut App) {
         (CHUNKS_VISIBLE, ""),
         (GRASS_VERTICES, ""),
         (GRASS_CHUNKS, ""),
+        (GRASS_BUILDS, ""),
         (RTT, " ms"),
         (JITTER, " ms"),
     ] {
@@ -108,6 +112,7 @@ fn measure(
     if let Some(grass) = grass {
         diagnostics.add_measurement(&GRASS_VERTICES, || grass.vertices() as f64);
         diagnostics.add_measurement(&GRASS_CHUNKS, || grass.chunks() as f64);
+        diagnostics.add_measurement(&GRASS_BUILDS, || grass.builds() as f64);
     }
     if let Ok(link) = links.single() {
         diagnostics.add_measurement(&RTT, || link.stats.rtt.as_secs_f64() * 1000.0);
