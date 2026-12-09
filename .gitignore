@@ -39,3 +39,6 @@ dhat-heap.json
 
 # Agent worktrees
 .claude/worktrees/
+
+# Python bytecode from tools/*.py
+__pycache__/

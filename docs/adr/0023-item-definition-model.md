@@ -57,6 +57,8 @@ Chosen option: **1**.
 - Tests: validation (unknown section field, durability with stack > 1, unknown block in `places`, file name rules), generated block items and overrides, mining function properties (tool faster than hand, wrong tool slower, gate drops nothing), placeholder round trip.
 - Reconsider if a pack needs per-instance data that does not fit a JSON difference, or if item types exceed 65,535.
 
+**Note (2026-12-09, held-item models):** the 13 PixMesh tools (`wooden_*`, `flint_*` `.bbmodel`) are replaced by the purchased **PrimitiveTools** pack (19 tool types × 4 materials, 76 models), a licensed asset whose licence forbids redistribution: the repository stays **private** (AGENTS.md "Do not"). Its sources live in `content/core/models/items/primitive_tools/source/` (see the `README.md` there); `tools/item_models/split_glb.py` derives one runtime `<material>_<type>.glb` per tool in the convention above, the transform baked into the vertices. Two points differ from the rule above for this pack only: it is a `.glb` (Blender) source, not a `.bbmodel`, and it keeps its native size, 1 pack unit = 1 block (one pack texel = 2 voxels, one-handed tools about 1.2 blocks, long weapons up to 2.3, as the developer's tool style guide `references/tool-style.md` of the `voxel-character-art` skill asks), which gives 16 texels per block instead of 32 (textures not resampled). The runtime unit of item glbs is the block (1 glb unit = 32 voxels), as for the humanoid glbs.
+
 ## Pros and cons of the options
 
 ### 1. Component-style definitions (chosen)
