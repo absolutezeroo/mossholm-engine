@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted
 date: 2026-12-09
 decision-makers: project owner
 consulted: research agents (reports/Debug tooling.md, research_notes/Debug tooling/agent_debug_channel.md)
