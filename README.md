@@ -47,6 +47,7 @@ rustfmt.toml, clippy.toml, deny.toml, rust-toolchain.toml, .cargo/config.toml, .
 | `performance-profiling` | budgets, Tracy/puffin, before/after benchmarks |
 | `testing-strategy` | which test to write, nextest, proptest, insta, headless, bots, netem |
 | `voxel-character-art` | low poly voxel characters and accessories, Blockbench export |
+| `debug-running-game` | local debug channel (`debug_remote`): status, screenshots, camera, keys, telemetry with curl |
 
 The skills follow the Agent Skills specification:
 - `name` in lowercase with hyphens, identical to the folder name;
