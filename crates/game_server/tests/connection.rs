@@ -37,7 +37,7 @@ use lightyear::prelude::client::{Client, Connect, Disconnect, LocalTimelineSync,
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 use lightyear::prelude::{
     Authentication, Connected, Controlled, ControlledBy, Link, LinkOf, Linked, MessageReceiver,
-    MessageRegistry, MessageSender, PeerAddr, PingConfig, PingManager, Predicted,
+    MessageRegistry, MessageSender, PeerAddr, PeerId, PingConfig, PingManager, Predicted,
     ReplicationReceiver,
 };
 
@@ -585,6 +585,26 @@ fn fly_bit_with_the_capability_flies_on_the_server() {
         "{pos:?} from {spawn:?}"
     );
     assert_eq!((pos.0.x, pos.0.z), (spawn.x, spawn.z), "straight up");
+}
+
+/// ADR 0026, integrated server: `FlightPolicy::host` grants flight to that netcode client id
+/// only (the test client's id is 1), keyed on the link's `RemoteId`.
+#[test]
+fn the_host_alone_may_fly() {
+    for (host, granted) in [(1, true), (2, false)] {
+        let mut net = Net::with_flight(FlightPolicy {
+            everyone: false,
+            host: Some(PeerId::Netcode(host)),
+        });
+        let player = net.own_player();
+        let (_, _, abilities) = server_player(&mut net);
+        assert_eq!(abilities.fly, granted, "host id {host}");
+        assert_eq!(
+            net.client.world().get::<MoveAbilities>(player),
+            Some(&abilities),
+            "replicated"
+        );
+    }
 }
 
 /// INV-18: the client never names a chunk. The client -> server messages are the inputs and
