@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use bevy::{
-    asset::RenderAssetUsages, ecs::system::SystemParam, mesh::Indices, prelude::*,
-    render::render_resource::PrimitiveTopology, tasks::ComputeTaskPool,
+    asset::RenderAssetUsages, camera::visibility::NoCpuCulling, ecs::system::SystemParam,
+    mesh::Indices, prelude::*, render::render_resource::PrimitiveTopology, tasks::ComputeTaskPool,
 };
 use game_sim::VoxelWorld;
 use game_voxel::{
@@ -15,6 +15,7 @@ use game_voxel::{
     ChunkMesh, ChunkPos, ChunkStorage, Neighbourhood, PaddedChunk, mesh_greedy,
 };
 
+use super::culling::GpuCulling;
 use super::material::TerrainMaterial;
 use super::meshing::{BuiltMesh, MeshQueue, known_empty, neighbours_ready};
 
@@ -45,6 +46,10 @@ impl ChunkEntities {
 /// [`super::material`] in the windowed app; absent headless, where meshes are not drawn.
 #[derive(Resource)]
 pub struct ChunkMaterial(pub Handle<TerrainMaterial>);
+
+/// Marks a chunk's mesh entity (one per chunk with visible faces, [`ChunkEntities`]).
+#[derive(Component, Debug, Default)]
+pub struct TerrainChunk;
 
 /// What each block looks like, shared with the meshing tasks. Empty by default: every block
 /// then shows the missing texture (headless tests); [`build_app`](crate::build_app) inserts
@@ -119,6 +124,8 @@ pub struct ChunkMeshes<'w, 's> {
     commands: Commands<'w, 's>,
     meshes: ResMut<'w, Assets<Mesh>>,
     material: Option<Res<'w, ChunkMaterial>>,
+    /// Whether the GPU frustum-culls meshes; absent headless (`super::culling`).
+    culling: Option<Res<'w, GpuCulling>>,
     pub(crate) appearances: Res<'w, Appearances>,
     entities: ResMut<'w, ChunkEntities>,
     pub(crate) queue: ResMut<'w, MeshQueue>,
@@ -200,12 +207,19 @@ impl ChunkMeshes<'_, '_> {
         }
         let handle = self.meshes.add(mesh);
         let origin = Vec3::new(pos.x as f32, pos.y as f32, pos.z as f32) * CHUNK_SIZE as f32;
-        let mut entity = self
-            .commands
-            .spawn((Mesh3d(handle.clone()), Transform::from_translation(origin)));
+        let mut entity = self.commands.spawn((
+            TerrainChunk,
+            Mesh3d(handle.clone()),
+            Transform::from_translation(origin),
+        ));
         // Created at startup, before any mesh is ready; absent headless.
         if let Some(material) = &self.material {
             entity.insert(MeshMaterial3d(material.0.clone()));
+        }
+        // In the spawn frame, so the chunk is never CPU-culled nor extracted again for it;
+        // chunks spawned before the render world answered get it from `super::culling`.
+        if self.culling.as_ref().is_some_and(|c| c.is_supported()) {
+            entity.insert(NoCpuCulling);
         }
         self.entities.0.insert(pos, (entity.id(), handle));
     }

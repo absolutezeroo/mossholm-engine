@@ -477,6 +477,7 @@ mod tests {
 
     use super::*;
     use crate::terrain::chunks::{self, Appearances, ChunkEntities, block_or_air, to_bevy_mesh};
+    use crate::terrain::culling::GpuCulling;
 
     const ORIGIN: ChunkPos = ChunkPos::new(0, 0, 0);
 
@@ -1030,6 +1031,37 @@ mod tests {
             app.world().resource::<MeshQueue>().is_idle(),
             "no async task"
         );
+    }
+
+    /// Chunk entities are spawned without CPU culling when the GPU culls (`terrain::culling`),
+    /// and keep it otherwise: render world not answered yet, no GPU culling, or headless.
+    #[test]
+    fn chunk_entities_opt_out_of_cpu_culling_only_when_the_gpu_culls() {
+        use bevy::camera::visibility::NoCpuCulling;
+
+        use crate::terrain::chunks::TerrainChunk;
+
+        let registry = registry();
+        for answer in [None, Some(None), Some(Some(false)), Some(Some(true))] {
+            // Only the centre chunk has its 26 neighbours: one mesh entity.
+            let world = cube(ORIGIN, 1, &speck(&registry));
+            let mut app = headless_app(&registry, world);
+            if let Some(answer) = answer {
+                let culling = GpuCulling::default();
+                culling.record(answer);
+                app.insert_resource(culling);
+            }
+            app.world_mut()
+                .resource_mut::<MeshQueue>()
+                .chunk_loaded(ORIGIN);
+            update_until_idle(&mut app);
+            let flags: Vec<bool> = app
+                .world_mut()
+                .query_filtered::<Has<NoCpuCulling>, With<TerrainChunk>>()
+                .iter(app.world())
+                .collect();
+            assert_eq!(flags, [answer == Some(Some(true))], "{answer:?}");
+        }
     }
 
     /// A chunk replaced by uniform stone inside uniform stone loses its mesh in one frame,

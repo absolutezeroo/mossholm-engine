@@ -2,6 +2,7 @@
 //! block texture array (ADR 0022).
 
 pub mod chunks;
+pub mod culling;
 pub mod material;
 pub mod meshing;
 pub mod textures;
