@@ -53,4 +53,6 @@ Each step is one focused change, measured with the fly benchmark (release) or a 
 | P7 | Toon material with depth prepass (skill `toon-rendering`), shadow cascades, stage D shaders | style choices |
 | P8 | Cave culling; LOD ADR (server heightfield tiles) | ADR |
 
+**P4 status (2026-12-09):** implemented, not yet compiled or compared on screen. The decision is the ADR 0022 amendment of 2026-12-09 (accepted by the owner): the mesher emits unrotated UVs and `FaceFlags::RANDOM_ROTATION`, `terrain.wesl` turns each block cell from the world position with `textureSampleGrad`. Remaining: tests, and before/after screenshots from the same camera.
+
 Documentation to correct along the way: ADR 0014 still says the main thread copies the 34³ sample; `Cargo.toml` and ADR 0005 still say `binary-greedy-meshing` needs 62³ chunks.
