@@ -1,11 +1,13 @@
-"""Checks the exported humanoid .glb files against their .bbmodel sources and humanoid.ron.
+"""Checks the exported .glb models of the core pack against their .bbmodel sources.
 
 Usage: python -I tools/voxel_models/check_glb.py
 Exit code 1 if any check fails. Checks, per .glb:
   - the embedded texture equals the .bbmodel texture on every opaque texel (catches an export
     made before Blockbench finished decoding the image: it then embeds an empty 16x16 texture);
-  - every mesh node is named after a region and sits under that region's bone;
-  - the sampler is NEAREST (9728) and only body.glb has animation clips;
+  - humanoid parts: every mesh node is named after a region (humanoid.ron) and sits under that
+    region's bone, and only body.glb has animation clips;
+  - items and every other model: no animation clips;
+  - the sampler is NEAREST (9728);
   - the triangle count matches the .bbmodel;
   - the clips have the .bbmodel's names and lengths;
   - the .glb is not older than its .bbmodel (the builder rewrites a .bbmodel only when its
@@ -15,7 +17,7 @@ import base64, io, json, os, re, struct, sys
 from PIL import Image
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ROOT = os.path.join(REPO, "content", "core", "models", "humanoid")
+ROOT = os.path.join(REPO, "content", "core", "models")
 RON = os.path.join(REPO, "content", "core", "characters", "humanoid.ron")
 
 
@@ -51,10 +53,11 @@ def check(path, region_bone):
         if bad:
             errors.append(f"{bad} opaque texels differ from the source texture")
 
+    humanoid = os.sep + "humanoid" + os.sep in path
     nodes = gltf["nodes"]
     parent = {c: i for i, nd in enumerate(nodes) for c in nd.get("children", [])}
     for i, nd in enumerate(nodes):
-        if "mesh" not in nd:
+        if "mesh" not in nd or not humanoid:
             continue
         name, bone = nd.get("name"), nodes[parent[i]]["name"] if i in parent else None
         if name not in region_bone:
@@ -66,8 +69,8 @@ def check(path, region_bone):
         if s.get("magFilter") != 9728 or s.get("minFilter") not in (9728, 9984):
             errors.append(f"sampler is not NEAREST: {s}")
     clips = len(gltf.get("animations", []))
-    if (os.path.basename(path) == "body.glb") != (clips > 0):
-        errors.append(f"{clips} animation clips (only body.glb may have clips)")
+    if (humanoid and os.path.basename(path) == "body.glb") != (clips > 0):
+        errors.append(f"{clips} animation clips (only the humanoid body.glb may have clips)")
 
     if os.path.getmtime(path) < os.path.getmtime(path[:-4] + ".bbmodel"):
         errors.append("older than its .bbmodel: export it again")

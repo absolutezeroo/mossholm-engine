@@ -21,6 +21,9 @@ Details and sources are in two reports:
 | What | Where |
 |---|---|
 | Generator (source of truth for voxels) | `tools/voxel_models/humanoid.py` |
+| Iron tool series generator | `tools/voxel_models/iron_tools.py` -> `content/core/models/items/iron/<tool>.{bbmodel,glb}` |
+| Shared voxel-to-Blockbench code (greedy meshing, atlas, `.bbmodel`) | `tools/voxel_models/voxlib.py` |
+| Checks of every exported `.glb` | `tools/voxel_models/check_glb.py` |
 | Skeleton, bare body, clips | `content/core/models/humanoid/body.{bbmodel,glb}` |
 | Parts | `content/core/models/humanoid/<category>/<name>.{bbmodel,glb}` |
 | Data (slots, key colors, palettes, parts, `hides`) | `content/core/characters/humanoid.ron` (generated, do not edit by hand) |

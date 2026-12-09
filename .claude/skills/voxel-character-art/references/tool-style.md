@@ -60,6 +60,19 @@ Overall: 36 to 264 triangles (median 168), 16 texels per block, one 256 x 256 at
   strip, never by remodelling.
 - **Tiers** (wood, stone, bone, obsidian, later metals): one mesh per tool type, one texture per tier. The
   item data names the mesh and the texture separately, so adding a tier is a data change.
+- **Forged tiers (iron, later steel) get their own geometry**, not a texture swap: a recoloured
+  primitive tool still shows chipped edges and rope knots and reads as grey stone. Generator:
+  `tools/voxel_models/iron_tools.py` (same frame and 1/16 density as the reference set, so both mount the
+  same way). Its rules:
+  - straight 3 x 3 ash shaft, leather grip wound in regular diagonal bands, iron ferrule above the grip,
+    rounded iron pommel at the butt;
+  - the head sits in an iron socket with rivet rows; bands, ferrules and rivets replace every lashing;
+  - clean forged shapes: straight runs, flaring fans (axe blade 4 -> 6 -> 8 -> 10 voxels), tapering bars
+    (pickaxe), diamond sword section (3 thick spine, 1 thick edges) with a darker fuller;
+  - iron ramp of 7 cool steps; edge and corner voxels one step lighter (`bevel()`), honed edges and
+    striking faces at the top of the ramp, bands and fullers darker;
+  - lengths and triangle counts stay in the reference set's ranges (1.19 to 1.5 blocks, 144 to 224
+    triangles for the first five).
 - **Deriving a new tier from an existing texture** (done for Flint from Vine): classify each opaque texel by
   hue family (head material, binding, wood, bone), sort each family's colours by value and remap them onto
   the new material's ramp by value rank, so the painted structure (facets, chips, grain) is kept. Start
