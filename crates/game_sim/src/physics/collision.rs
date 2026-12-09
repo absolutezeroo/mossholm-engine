@@ -29,8 +29,11 @@ pub struct MoveResult {
 /// ignores that block and can walk out of it.
 ///
 /// Blocks with [`BlockFlags::SOLID`] in `registry` collide, as full cubes; ids missing from
-/// it are solid. If any cell of the swept region is unknown (chunk not loaded), the box does
-/// not move at all (`frozen`): an unloaded chunk is never read as air.
+/// it are solid. Cells outside the world (`BlockPos::is_in_world`: the ceiling at
+/// `WORLD_MAX_Y`, the floor at `WORLD_MIN_Y`, the horizontal border) are solid too: a wall,
+/// since their chunks never exist (ADR 0026 amendment). If any other cell of the swept region
+/// is unknown (chunk not loaded), the box does not move at all (`frozen`): an unloaded chunk
+/// is never read as air.
 ///
 /// Cost grows with the swept volume: callers bound `delta` (terminal velocity).
 pub fn move_aabb(
@@ -56,6 +59,11 @@ pub fn move_aabb(
     // (it would be anyway: clamping takes a minimum, which does not depend on the order).
     let mut solids: Vec<Aabb> = Vec::new();
     for cell in swept.cells() {
+        // Outside the world first: its chunks are never loaded, so it would freeze forever.
+        if !cell.is_in_world() {
+            solids.push(Aabb::block(cell));
+            continue;
+        }
         match world.block(cell) {
             None => {
                 return MoveResult {
@@ -332,6 +340,23 @@ mod tests {
             "stopped against the wall face"
         );
         assert_eq!(pos.y, 0, "never fell through the floor at the border");
+    }
+
+    /// Outside the world is a wall, not an unknown cell: its chunks never load, so a freeze
+    /// there would last forever (ADR 0026 amendment).
+    #[test]
+    fn the_world_ceiling_is_solid_not_unknown() {
+        let top = game_voxel::WORLD_MAX_Y;
+        let mut world = VoxelWorld::default();
+        world.insert_chunk(ChunkPos::new(0, top / 32 - 1, 0), ChunkStorage::default());
+        let head_room = U / 2;
+        let r = move_aabb(
+            &world,
+            player_aabb(feet(U / 2, top * U - PLAYER_HEIGHT - head_room, U / 2)),
+            feet(0, 2 * U, 0),
+        );
+        assert!(!r.frozen && r.hit_y, "{r:?}");
+        assert_eq!(r.moved, feet(0, head_room, 0));
     }
 
     #[test]
