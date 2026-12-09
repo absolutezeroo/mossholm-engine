@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 /// input per server tick (deduplicated by tick number, future or stale ticks rejected) and rate
 /// limit the sender, otherwise extra inputs per tick become a speed hack. There are no
 /// floats on the wire, hence no NaN or infinity, and the client predicts with exactly the bytes
-/// the server simulates. Encoded size: at most 4 bytes with postcard (varint `u16` + `u8`).
+/// the server simulates. Encoded size: at most 5 bytes with postcard (varint `u16` + `u8` +
+/// `i8`, the last two one raw byte each).
 ///
 /// Wire format: field order is part of the protocol. Adding a field (e.g. analog
 /// `move_x: i8, move_z: i8`) goes at the end and bumps `PROTOCOL_VERSION`.
@@ -25,6 +26,13 @@ pub struct MoveInput {
     /// All eight bits are used since protocol v5 (bit 7 = [`MoveInput::FLY`]): a new button
     /// needs a new field (protocol bump).
     pub buttons: u8,
+    /// Requested fly speed **level** (protocol v6, ADR 0026 amendment of 2026-12-09), relative
+    /// to the base fly speed: `0` is the base speed (the `Default`, so an input that never
+    /// sets it flies as before), each step up or down multiplies or divides it by about √2.
+    /// Only a wish, like [`MoveInput::FLY`]: the simulation reads it only while flying, and
+    /// flies at `min(requested, server-granted maximum)` (`game_sim::MoveAbilities`), within
+    /// its own table of levels. Every `i8` is valid: out-of-table values are clamped there.
+    pub fly_speed: i8,
 }
 
 impl MoveInput {
@@ -89,6 +97,7 @@ mod tests {
         let input = MoveInput {
             yaw: 0,
             buttons: MoveInput::FORWARD | MoveInput::JUMP,
+            fly_speed: 0,
         };
         assert!(input.pressed(MoveInput::FORWARD));
         assert!(input.pressed(MoveInput::FORWARD | MoveInput::JUMP));

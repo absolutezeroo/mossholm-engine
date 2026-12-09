@@ -360,6 +360,10 @@ fn input_is_written_for_the_local_player() {
         app.init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<ButtonInput<MouseButton>>()
             .init_resource::<crate::player::aim::TargetedBlock>()
+            // Read by `scroll_fly_speed` (fly speed level, ADR 0026 amendment); Bevy's
+            // `InputPlugin` would insert them.
+            .init_resource::<bevy::input::mouse::AccumulatedMouseScroll>()
+            .init_resource::<bevy::input::mouse::MouseScrollPixelsPerLine>()
             .add_plugins(crate::player::control::plugin);
         app.world_mut().spawn(OrbitCamera::default());
     });

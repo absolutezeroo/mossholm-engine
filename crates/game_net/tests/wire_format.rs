@@ -63,7 +63,23 @@ fn golden_component_bytes() {
     for state in states {
         dump += &format!("{state:?} -> {}\n", hex(&state));
     }
-    for abilities in [MoveAbilities::default(), MoveAbilities { fly: true }] {
+    let abilities = [
+        MoveAbilities::default(),
+        MoveAbilities {
+            fly: true,
+            max_fly_speed: 0,
+        },
+        // v6 (ADR 0026 amendment): the granted maximum fly speed level, one raw byte.
+        MoveAbilities {
+            fly: true,
+            max_fly_speed: game_sim::FLY_SPEED_MAX,
+        },
+        MoveAbilities {
+            fly: false,
+            max_fly_speed: game_sim::FLY_SPEED_MIN,
+        },
+    ];
+    for abilities in abilities {
         dump += &format!("{abilities:?} -> {}\n", hex(&abilities));
     }
     let inputs = [
@@ -71,14 +87,23 @@ fn golden_component_bytes() {
         MoveInput {
             yaw: 128,
             buttons: MoveInput::FORWARD | MoveInput::SPRINT,
+            fly_speed: 0,
         },
         MoveInput {
             yaw: u16::MAX,
             buttons: u8::MAX,
+            fly_speed: i8::MIN,
         },
         MoveInput {
             yaw: 0,
             buttons: MoveInput::FLY | MoveInput::JUMP,
+            fly_speed: 0,
+        },
+        // v6: a requested fly speed level (ADR 0026 amendment).
+        MoveInput {
+            yaw: 0,
+            buttons: MoveInput::FLY | MoveInput::FORWARD,
+            fly_speed: -3,
         },
     ];
     for input in inputs {

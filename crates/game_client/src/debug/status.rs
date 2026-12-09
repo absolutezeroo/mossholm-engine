@@ -11,14 +11,16 @@ use bevy::{
     ecs::system::SystemParam,
     prelude::*,
 };
-use game_sim::{Blocks, MoveAbilities, MoveState, SimPos, SimVel, Tick, VoxelWorld};
+use game_sim::{
+    Blocks, MoveAbilities, MoveState, SimPos, SimVel, Tick, VoxelWorld, fly_speed_level,
+};
 use game_voxel::{RayHit, SubBlockPos};
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, Connecting, PingManager};
 
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::OrbitCamera;
-use crate::player::control::LocalPlayer;
+use crate::player::control::{FlySpeed, LocalPlayer};
 use crate::terrain::chunks::ChunkEntities;
 use crate::terrain::meshing::MeshQueue;
 
@@ -59,6 +61,13 @@ pub struct PlayerStatus {
     pub flying: bool,
     /// The server lets this player fly (replicated `MoveAbilities`; none = no).
     pub can_fly: bool,
+    /// The fly speed level the next flying tick uses: the requested one capped by the grant
+    /// (`game_sim::fly_speed_level`, ADR 0026 amendment).
+    pub fly_speed: i8,
+    /// The level this client requests (mouse wheel while flying, `control::FlySpeed`).
+    pub fly_speed_requested: i8,
+    /// The fastest level the server grants (replicated `MoveAbilities::max_fly_speed`).
+    pub max_fly_speed: i8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -116,6 +125,7 @@ pub struct StatusSource<'w, 's> {
     >,
     cameras: Query<'w, 's, &'static OrbitCamera>,
     free_cameras: Query<'w, 's, (&'static Transform, &'static FreeCameraState)>,
+    fly_speed: Res<'w, FlySpeed>,
     targeted: Res<'w, TargetedBlock>,
     blocks: Res<'w, Blocks>,
     world: Res<'w, VoxelWorld>,
@@ -132,12 +142,19 @@ impl StatusSource<'_, '_> {
             .players
             .single()
             .ok()
-            .map(|(pos, vel, movement, abilities)| PlayerStatus {
-                position: pos.0,
-                velocity: vel.0,
-                movement: *movement,
-                flying: movement.flying(),
-                can_fly: abilities.is_some_and(|abilities| abilities.fly),
+            .map(|(pos, vel, movement, abilities)| {
+                let abilities = abilities.copied().unwrap_or_default();
+                let requested = self.fly_speed.level();
+                PlayerStatus {
+                    position: pos.0,
+                    velocity: vel.0,
+                    movement: *movement,
+                    flying: movement.flying(),
+                    can_fly: abilities.fly,
+                    fly_speed: fly_speed_level(requested, abilities.max_fly_speed),
+                    fly_speed_requested: requested,
+                    max_fly_speed: abilities.max_fly_speed,
+                }
             });
         let free_camera = self
             .free_cameras
@@ -202,6 +219,7 @@ pub(crate) mod tests {
             FrameTimeDiagnosticsPlugin::default(),
         ))
         .init_resource::<TargetedBlock>()
+        .init_resource::<FlySpeed>()
         .insert_resource(Blocks(
             crate::content::load_core_registry().expect("core content loads"),
         ))
@@ -255,8 +273,13 @@ pub(crate) mod tests {
             SimPos(SubBlockPos::new(4096, 65 * 4096, -2048)),
             SimVel(SubBlockPos::new(0, -100, 0)),
             movement,
-            MoveAbilities { fly: true },
+            MoveAbilities {
+                fly: true,
+                max_fly_speed: 2,
+            },
         ));
+        // Requests more than the grant (scrolled before a lower grant): reported capped.
+        app.world_mut().resource_mut::<FlySpeed>().scroll(4.0, 6);
         // Another player is not the local one.
         app.world_mut().spawn((
             SimPos(SubBlockPos::new(0, 0, 0)),
@@ -279,6 +302,9 @@ pub(crate) mod tests {
                 movement,
                 flying: true,
                 can_fly: true,
+                fly_speed: 2,
+                fly_speed_requested: 4,
+                max_fly_speed: 2,
             })
         );
         assert_eq!(

@@ -1,6 +1,7 @@
 //! Hand-written third-person orbit camera (no Bevy 0.20 crate offers one, see the
-//! "Boucle jouable voxel locale" report): mouse yaw/pitch, scroll zoom, pivot at eye height
-//! above the [`CameraTarget`], voxel collision "fast in, slow out".
+//! "Boucle jouable voxel locale" report): mouse yaw/pitch, scroll zoom (except while the local
+//! player flies: the wheel sets the fly speed then, `control::scroll_fly_speed`), pivot at eye
+//! height above the [`CameraTarget`], voxel collision "fast in, slow out".
 //!
 //! Presentation only: the simulation never reads the camera, except its yaw sampled into
 //! `MoveInput` (see [`OrbitCamera::move_yaw`]).
@@ -14,9 +15,10 @@ use bevy::{
 };
 use game_voxel::{BlockPos, raycast};
 
-use game_sim::{Blocks, VoxelWorld};
+use game_sim::{Blocks, MoveState, VoxelWorld};
 
 use crate::debug::free_camera::camera_attached;
+use crate::player::control::{LocalPlayer, wheel_sets_fly_speed};
 use crate::terrain::chunks;
 
 /// Eye (and camera pivot) height above the target's feet, in blocks.
@@ -120,13 +122,17 @@ pub(crate) fn mouse_look(
     motion: Res<'_, AccumulatedMouseMotion>,
     scroll: Res<'_, AccumulatedMouseScroll>,
     pixels_per_line: Res<'_, MouseScrollPixelsPerLine>,
+    players: Query<'_, '_, &MoveState, With<LocalPlayer>>,
     mut cameras: Query<'_, '_, &mut OrbitCamera>,
 ) {
     let Ok(mut orbit) = cameras.single_mut() else {
         return;
     };
-    let lines = scroll.to_lines(&pixels_per_line).delta.y;
-    orbit.zoom = (orbit.zoom - lines * ZOOM_PER_LINE).clamp(ZOOM_MIN, ZOOM_MAX);
+    // While flying, the wheel is the fly speed's (ADR 0026 amendment).
+    if !wheel_sets_fly_speed(&players) {
+        let lines = scroll.to_lines(&pixels_per_line).delta.y;
+        orbit.zoom = (orbit.zoom - lines * ZOOM_PER_LINE).clamp(ZOOM_MIN, ZOOM_MAX);
+    }
     if windows
         .single()
         .is_ok_and(|cursor| cursor.grab_mode != CursorGrabMode::None)
@@ -272,6 +278,87 @@ mod tests {
     fn unknown_blocks_do_not_pull_the_camera_in() {
         let d = camera_distance(Vec3::splat(0.5), Vec3::Z, Vec3::X, Vec3::Y, 6.0, |_| None);
         assert_eq!(d, 6.0);
+    }
+
+    /// ADR 0026 amendment: the wheel sets the fly speed level only while the local player
+    /// flies, and zooms the orbit camera otherwise; each line goes to exactly one of them.
+    #[test]
+    fn the_wheel_sets_the_fly_speed_while_flying_and_zooms_otherwise() {
+        use bevy::input::mouse::MouseScrollUnit;
+        use game_protocol::MoveInput;
+        use game_sim::{FLY_SPEED_MAX, FLY_SPEED_MIN, MoveAbilities};
+
+        use crate::player::control::{FlySpeed, scroll_fly_speed};
+
+        let mut app = App::new();
+        app.init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<AccumulatedMouseScroll>()
+            .init_resource::<MouseScrollPixelsPerLine>()
+            .init_resource::<FlySpeed>()
+            .add_systems(Update, (scroll_fly_speed, mouse_look));
+        let camera = app.world_mut().spawn(OrbitCamera::default()).id();
+        let player = app
+            .world_mut()
+            .spawn((
+                LocalPlayer,
+                MoveState::default(),
+                MoveAbilities {
+                    fly: true,
+                    max_fly_speed: FLY_SPEED_MAX,
+                },
+            ))
+            .id();
+        // One frame scrolling `delta` (up is positive), then the zoom and the level.
+        let scroll = |app: &mut App, unit: MouseScrollUnit, delta: f32| {
+            app.insert_resource(AccumulatedMouseScroll {
+                unit,
+                delta: Vec2::new(0.0, delta),
+            });
+            app.update();
+            (
+                app.world().get::<OrbitCamera>(camera).unwrap().zoom,
+                app.world().resource::<FlySpeed>().level(),
+            )
+        };
+        let lines = |app: &mut App, lines: f32| scroll(app, MouseScrollUnit::Line, lines);
+
+        // Walking (and allowed to fly): the wheel zooms, the level stays the base one.
+        assert_eq!(lines(&mut app, 2.0), (4.0, 0));
+
+        // Flying: the wheel changes the level, the zoom stays.
+        let flying = MoveState {
+            prev_buttons: MoveInput::FLY,
+            ..MoveState::default()
+        };
+        app.world_mut().entity_mut(player).insert(flying);
+        assert_eq!(lines(&mut app, 2.0), (4.0, 2));
+        assert_eq!(lines(&mut app, -1.0), (4.0, 1));
+        // Bounded by the table, both ways.
+        assert_eq!(lines(&mut app, 50.0), (4.0, FLY_SPEED_MAX));
+        assert_eq!(lines(&mut app, -50.0), (4.0, FLY_SPEED_MIN));
+        // Pixel scrolling (touchpad): half a line twice is one level.
+        let half_line = 0.5 * MouseScrollPixelsPerLine::default();
+        assert_eq!(
+            scroll(&mut app, MouseScrollUnit::Pixel, half_line),
+            (4.0, -4)
+        );
+        assert_eq!(
+            scroll(&mut app, MouseScrollUnit::Pixel, half_line),
+            (4.0, -3)
+        );
+
+        // A lower grant caps what the wheel can request.
+        app.world_mut().entity_mut(player).insert(MoveAbilities {
+            fly: true,
+            max_fly_speed: 1,
+        });
+        assert_eq!(lines(&mut app, 10.0), (4.0, 1));
+
+        // Landed out of flight: the wheel zooms again, the level is kept for the next flight.
+        app.world_mut()
+            .entity_mut(player)
+            .insert(MoveState::default());
+        assert_eq!(lines(&mut app, -1.0), (5.0, 1));
     }
 
     #[test]

@@ -5,6 +5,12 @@ Format : `## v<N> — AAAA-MM-JJ` puis la liste des changements sur le fil et l'
 
 Goldens du format (vérifiés par `cargo xtask protocol-check`) : un snapshot modifié ou supprimé, ou ajouté en même temps qu'une source du format, exige un incrément et une entrée ; un golden ajouté seul (couverture du format existant) exige une entrée ici. Dossiers : `crates/game_protocol/tests/snapshots` (messages) et `crates/game_net/tests/snapshots` (composants répliqués, input, ordre d'enregistrement lightyear).
 
+## v6 — 2026-12-09
+
+- `MoveInput`: field appended at the end, `fly_speed: i8`, the requested fly speed **level** relative to the base fly speed (0 = base, the `Default`; each step ≈ ×√2). One raw byte (postcard `i8`, two's complement): at most 5 bytes encoded instead of 4. Every value is valid: the simulation reads it only while flying, clamps it to its table (`game_sim::FLY_SPEED_MIN..=FLY_SPEED_MAX`, -4 to 6, ×0.25 to ×8) and caps it at the server-granted maximum. ADR 0026, amendment of 2026-12-09.
+- `game_sim::MoveAbilities` (replicated, predicted): field appended at the end, `max_fly_speed: i8` (one raw byte, 2 bytes encoded in all), the fastest level the server grants (dedicated server: `max_fly_speed` in `server.ron`, default 2; integrated server host: 6). Registration order unchanged.
+- Goldens: `tests/snapshots/move_input__golden_wire_format.snap` (every line gains the `fly_speed` byte and column, four level cases added), `game_net` `wire_format__golden_component_bytes.snap` (`MoveAbilities` lines gain a byte, two cases added; `MoveAction` lines gain a byte, one level case added). `wire_format__golden_registration_order.snap` unchanged. Pending human review.
+
 ## v5 — 2026-12-09
 
 - `MoveInput.buttons`: bit 7 gets a meaning, `MoveInput::FLY` ("wants to fly", a held mode the client toggles locally); `ALL_BUTTONS` is now `0xFF`. Bytes unchanged (still at most 4), semantics changed: the simulation flies only if the player's `MoveAbilities.fly` allows it and otherwise clears the bit before use. While flying, `JUMP` moves up and `SNEAK` moves down instead of crouching; `SPRINT` speeds up the horizontal flight. ADR 0026.

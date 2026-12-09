@@ -360,10 +360,12 @@ fn drain_world_messages(
 const HONEST: MoveInput = MoveInput {
     yaw: 1234,
     buttons: MoveInput::FORWARD,
+    fly_speed: 0,
 };
 const FORGED: MoveInput = MoveInput {
     yaw: 4321,
     buttons: MoveInput::BACK | MoveInput::JUMP,
+    fly_speed: 0,
 };
 
 /// Client input writer: `HONEST` into the client's own player, `FORGED` into any other entity
