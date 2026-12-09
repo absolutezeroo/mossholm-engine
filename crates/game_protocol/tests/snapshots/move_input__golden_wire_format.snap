@@ -7,3 +7,4 @@ yaw=  127 buttons=0b00000001 -> 7f 01
 yaw=  128 buttons=0b00100001 -> 80 01 21
 yaw=16384 buttons=0b00010100 -> 80 80 01 14
 yaw=65535 buttons=0b01001010 -> ff ff 03 4a
+yaw=32768 buttons=0b10110001 -> 80 80 02 b1
