@@ -19,4 +19,9 @@ serde.workspace = true
 [dev-dependencies]
 proptest.workspace = true
 insta.workspace = true
-# divan.workspace = true
+divan.workspace = true
+
+# `cargo bench -p game_voxel --bench greedy`: greedy against naive meshing, quads per fixture.
+[[bench]]
+name = "greedy"
+harness = false
