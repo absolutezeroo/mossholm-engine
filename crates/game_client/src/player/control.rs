@@ -1,6 +1,7 @@
 //! Local player: keyboard + camera yaw sampled into the networked input at each tick, which
 //! game_net hands to `game_sim` (prediction) and sends to the server; drawn interpolated
-//! between ticks; block editing; the fly toggle (double tap of Space, ADR 0026).
+//! between ticks; block editing; the fly toggle (double tap of Space, ADR 0026) and the fly
+//! speed level (mouse wheel while flying, ADR 0026 amendment of 2026-12-09).
 //!
 //! The local player entity comes from the server (`net::players` attaches [`LocalPlayer`]).
 //! System order follows Bevy's `physics_in_fixed_timestep` example: camera yaw before the
@@ -10,14 +11,15 @@ use std::time::Duration;
 
 use bevy::{
     camera_controller::free_camera::FreeCameraState,
+    input::mouse::{AccumulatedMouseScroll, MouseScrollPixelsPerLine},
     prelude::*,
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
 use game_net::{IntentChannel, LocalInputMarker, MoveAction, MoveActionState, WriteMoveInput};
 use game_protocol::{ClientIntent, MoveInput};
 use game_sim::{
-    Blocks, Edit, EditCooldown, MoveAbilities, PrevSimPos, SimPos, Tick, VoxelWorld, player_aabb,
-    try_edit,
+    Blocks, Edit, EditCooldown, MoveAbilities, MoveState, PrevSimPos, SimPos, Tick, VoxelWorld,
+    fly_speed_level, player_aabb, try_edit,
 };
 use game_voxel::{BlockFlags, BlockId, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::client::Client;
@@ -104,6 +106,60 @@ impl Default for FlyControls {
     }
 }
 
+/// The fly speed level this client requests (`MoveInput::fly_speed`, ADR 0026 amendment):
+/// the mouse wheel changes it while the local player flies ([`scroll_fly_speed`]). Only a
+/// wish, sent at every tick: the simulation caps it at the server-granted
+/// `MoveAbilities::max_fly_speed`, so the client never decides its speed. Starts at 0, the
+/// base fly speed, so nothing changes until the wheel is used; kept in memory only (the client
+/// `settings.ron`, step C5, may persist it).
+#[derive(Resource, Default, Debug, PartialEq)]
+pub struct FlySpeed {
+    level: i8,
+    /// Fraction of a wheel line not turned into a level yet (pixel scrolling, touchpads).
+    pending_lines: f32,
+}
+
+impl FlySpeed {
+    /// The requested level, within `game_sim::FLY_SPEED_MIN..=` the last grant it was
+    /// scrolled against.
+    pub fn level(&self) -> i8 {
+        self.level
+    }
+
+    /// Scrolls by `lines` wheel lines (up is positive: faster), one level per whole line,
+    /// within the table and the granted maximum `max` (`game_sim::fly_speed_level`), so
+    /// scrolling past the grant is not stored to surprise later. Returns whether the level
+    /// changed.
+    pub fn scroll(&mut self, lines: f32, max: i8) -> bool {
+        // NaN or infinity would make the cast below meaningless: drop it.
+        if !lines.is_finite() {
+            return false;
+        }
+        self.pending_lines += lines;
+        let steps = self.pending_lines.trunc();
+        self.pending_lines -= steps;
+        // `as` saturates; a frame never scrolls 127 lines.
+        let stepped = self.level.saturating_add(steps as i8);
+        let level = fly_speed_level(stepped, max);
+        let changed = level != self.level;
+        self.level = level;
+        changed
+    }
+
+    /// Forgets a partial line, when the wheel goes back to the orbit camera zoom.
+    fn reset_pending(&mut self) {
+        self.pending_lines = 0.0;
+    }
+}
+
+/// Whether the mouse wheel sets the fly speed rather than the orbit camera zoom: the local
+/// player's last simulated tick flew (`MoveState::flying`, which `game_sim` sets only with the
+/// server's ability). Read by [`scroll_fly_speed`] and by `camera::mouse_look`, so exactly one
+/// of them uses each wheel line.
+pub(crate) fn wheel_sets_fly_speed(players: &Query<'_, '_, &MoveState, With<LocalPlayer>>) -> bool {
+    players.single().is_ok_and(MoveState::flying)
+}
+
 /// Slot of the block placed by right click, among the placeable blocks of the loaded content
 /// in registry order; keys 1 to 9 pick it.
 #[derive(Resource, Default)]
@@ -115,6 +171,7 @@ pub struct LocalEditCooldown(EditCooldown);
 pub fn plugin(app: &mut App) {
     app.init_resource::<JumpLatch>()
         .init_resource::<FlyToggle>()
+        .init_resource::<FlySpeed>()
         .init_resource::<FlyControls>()
         .init_resource::<LocalEditCooldown>()
         .init_resource::<SelectedBlock>()
@@ -125,6 +182,7 @@ pub fn plugin(app: &mut App) {
                 (select_block, edit_from_mouse.pipe(predict_edit)).before(camera::grab_cursor),
                 latch_jump,
                 toggle_fly,
+                scroll_fly_speed,
             )
                 // The F4 free camera owns the keys and the mouse while it is on.
                 .run_if(camera_attached)
@@ -170,6 +228,38 @@ fn toggle_fly(
     }
 }
 
+/// While the local player flies, the mouse wheel changes the requested fly speed level
+/// instead of zooming the orbit camera (ADR 0026 amendment). Under `camera_attached`: the F4
+/// free camera uses the wheel for its own speed.
+pub(crate) fn scroll_fly_speed(
+    scroll: Res<'_, AccumulatedMouseScroll>,
+    pixels_per_line: Res<'_, MouseScrollPixelsPerLine>,
+    players: Query<'_, '_, &MoveState, With<LocalPlayer>>,
+    abilities: Query<'_, '_, &MoveAbilities, With<LocalPlayer>>,
+    mut fly_speed: ResMut<'_, FlySpeed>,
+) {
+    if !wheel_sets_fly_speed(&players) {
+        if fly_speed.pending_lines != 0.0 {
+            fly_speed.reset_pending();
+        }
+        return;
+    }
+    let lines = scroll.to_lines(&pixels_per_line).delta.y;
+    if lines == 0.0 {
+        return;
+    }
+    let max = abilities
+        .single()
+        .map_or(0, |abilities| abilities.max_fly_speed);
+    if fly_speed.scroll(lines, max) {
+        info!(
+            level = fly_speed.level(),
+            max_level = max,
+            "fly speed level changed"
+        );
+    }
+}
+
 /// This tick's input into the local player's networked input state: game_net copies it into
 /// `PlayerInput` for prediction, lightyear sends it to the server. A held jump is sent held
 /// at every tick; a tap at the first tick after it.
@@ -178,12 +268,14 @@ fn toggle_fly(
 ///
 /// While the F4 free camera is on, the keys are its own: the input is still sent every tick
 /// (the server and prediction keep ticking), with no button, so the player stands still. The
-/// fly toggle is a mode, not a key: it is still sent, so a flying player keeps hovering.
+/// fly toggle and the fly speed level are modes, not keys: they are still sent, so a flying
+/// player keeps hovering.
 fn write_move_input(
     keys: Res<'_, ButtonInput<KeyCode>>,
     cameras: Query<'_, '_, (&OrbitCamera, Option<&FreeCameraState>)>,
     mut latch: ResMut<'_, JumpLatch>,
     mut fly: ResMut<'_, FlyToggle>,
+    fly_speed: Res<'_, FlySpeed>,
     mut players: Query<
         '_,
         '_,
@@ -211,6 +303,7 @@ fn write_move_input(
     action.0 = MoveAction(MoveInput {
         yaw: orbit.move_yaw(),
         buttons,
+        fly_speed: fly_speed.level(),
     });
 }
 
@@ -415,7 +508,7 @@ mod tests {
     }
 
     /// The FLY bit follows the toggle and the replicated ability, and is sent even while the
-    /// F4 free camera owns the keys.
+    /// F4 free camera owns the keys; so is the requested fly speed level.
     #[test]
     fn the_fly_bit_is_sent_with_the_ability_even_with_the_free_camera() {
         let mut app = App::new();
@@ -429,35 +522,63 @@ mod tests {
             .spawn((
                 MoveActionState::default(),
                 LocalInputMarker::default(),
-                MoveAbilities { fly: true },
+                MoveAbilities {
+                    fly: true,
+                    ..MoveAbilities::default()
+                },
             ))
             .id();
         let mut fly = app.world_mut().resource_mut::<FlyToggle>();
         fly.tap(ms(0), WINDOW, true);
         fly.tap(ms(100), WINDOW, true);
-        let buttons = |app: &mut App| {
+        let sent = |app: &mut App| {
             app.world_mut().run_schedule(FixedPreUpdate);
-            app.world()
-                .get::<MoveActionState>(player)
-                .unwrap()
-                .0
-                .0
-                .buttons
+            app.world().get::<MoveActionState>(player).unwrap().0.0
         };
+        let buttons = |app: &mut App| sent(app).buttons;
         assert_eq!(buttons(&mut app), MoveInput::FLY);
+        assert_eq!(sent(&mut app).fly_speed, 0, "the base level by default");
+        app.world_mut()
+            .resource_mut::<FlySpeed>()
+            .scroll(3.0, game_sim::FLY_SPEED_MAX);
+        assert_eq!(sent(&mut app).fly_speed, 3);
         // A private field: no struct literal.
         let mut free = FreeCameraState::default();
         free.enabled = true;
         app.world_mut().entity_mut(camera).insert(free);
         assert_eq!(
-            buttons(&mut app),
-            MoveInput::FLY,
-            "free camera: still flying"
+            sent(&mut app),
+            MoveInput {
+                yaw: 0,
+                buttons: MoveInput::FLY,
+                fly_speed: 3,
+            },
+            "free camera: still flying, at the same speed"
         );
         app.world_mut()
             .entity_mut(player)
-            .insert(MoveAbilities { fly: false });
+            .insert(MoveAbilities::default());
         assert_eq!(buttons(&mut app), 0, "revoked: not sent");
+    }
+
+    #[test]
+    fn the_fly_speed_level_steps_per_whole_line_within_the_grant() {
+        let mut speed = FlySpeed::default();
+        assert_eq!(speed.level(), 0);
+        assert!(!speed.scroll(0.4, 6), "less than a line");
+        assert!(speed.scroll(0.6, 6), "a whole line");
+        assert_eq!(speed.level(), 1);
+        assert!(!speed.scroll(3.0, 1), "already at the grant");
+        assert!(speed.scroll(-2.5, 1));
+        assert_eq!(speed.level(), -1);
+        // Junk deltas change nothing.
+        for junk in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert!(!speed.scroll(junk, 6));
+            assert_eq!(speed.level(), -1);
+        }
+        // The half line left over from -2.5 still counts.
+        assert!(speed.scroll(-0.5, 6));
+        assert_eq!(speed.level(), -2);
     }
 
     #[test]

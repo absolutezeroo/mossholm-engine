@@ -9,7 +9,9 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::{add_method, to_result};
-use crate::debug::overlay::{blocks_per_second, cardinal, face_name, to_blocks, yaw_degrees};
+use crate::debug::overlay::{
+    blocks_per_second, cardinal, face_name, fly_speed_scale, fly_top_speed, to_blocks, yaw_degrees,
+};
 use crate::debug::status::{ConnectionState, DebugStatus, StatusSource};
 
 pub const METHOD: &str = "game/status";
@@ -57,6 +59,17 @@ pub struct PlayerJson {
     pub flying: bool,
     /// The server lets this player fly (double tap Space toggles it).
     pub can_fly: bool,
+    /// Fly speed level the next flying tick uses (ADR 0026 amendment): the requested level
+    /// capped by the grant.
+    pub fly_speed_level: i8,
+    /// Level the client requests (mouse wheel while flying).
+    pub fly_speed_requested: i8,
+    /// Fastest level the server grants.
+    pub max_fly_speed: i8,
+    /// Speed multiplier of `fly_speed_level` against the base fly speed.
+    pub fly_speed_scale: f64,
+    /// Horizontal top speed at `fly_speed_level` without sprint, in blocks per second.
+    pub fly_top_speed: f64,
 }
 
 /// The direction the player moves towards (orbit camera).
@@ -124,6 +137,11 @@ impl From<&DebugStatus> for StatusJson {
                 jump_buffer_ticks: player.movement.jump_buffer_ticks,
                 flying: player.flying,
                 can_fly: player.can_fly,
+                fly_speed_level: player.fly_speed,
+                fly_speed_requested: player.fly_speed_requested,
+                max_fly_speed: player.max_fly_speed,
+                fly_speed_scale: fly_speed_scale(player.fly_speed),
+                fly_top_speed: fly_top_speed(player.fly_speed),
             }
         });
         let camera = status.free_camera;
@@ -196,6 +214,9 @@ mod tests {
                 },
                 flying: false,
                 can_fly: true,
+                fly_speed: 2,
+                fly_speed_requested: 2,
+                max_fly_speed: 6,
             }),
             facing_yaw: Some(16_384),
             free_camera: Some(FreeCameraStatus {
@@ -241,6 +262,10 @@ mod tests {
         assert_eq!(value["player"]["on_ground"], json!(true));
         assert_eq!(value["player"]["flying"], json!(false));
         assert_eq!(value["player"]["can_fly"], json!(true));
+        assert_eq!(value["player"]["fly_speed_level"], json!(2));
+        assert_eq!(value["player"]["fly_speed_requested"], json!(2));
+        assert_eq!(value["player"]["max_fly_speed"], json!(6));
+        assert_eq!(value["player"]["fly_speed_scale"], json!(2.0));
         assert_eq!(value["facing"]["cardinal"], json!("W"));
         assert_eq!(value["facing"]["yaw_deg"], json!(90.0));
         assert_eq!(value["free_camera"]["enabled"], json!(true));

@@ -77,6 +77,7 @@ pub struct ViewPoint {
 }
 
 impl ViewPoint {
+    #[cfg(test)]
     /// Nearest first, no direction preference.
     pub fn nearest(center: ChunkPos) -> Self {
         Self {

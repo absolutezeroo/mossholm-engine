@@ -12,6 +12,7 @@ use game_content::config::{
     check_range, env_override, parse_layer,
 };
 use game_net::{DEFAULT_SERVER_PORT, InputLimits, MAX_INPUT_MESSAGES_PER_FRAME};
+use game_sim::{FLY_SPEED_MAX, FLY_SPEED_MIN};
 use game_worldgen::DEFAULT_COLUMN_CACHE;
 use secrecy::ExposeSecret as _;
 use serde::Deserialize;
@@ -19,7 +20,7 @@ use serde::Deserialize;
 use super::key::{NetcodeKey, ReadFile, load_key};
 use super::{Exposure, check_exposure, env};
 use crate::edit::{EDIT_BURST, EDIT_REFILL_TICKS, EditLimits, MAX_EDIT_REQUESTS_PER_FRAME};
-use crate::session::FlightPolicy;
+use crate::session::{DEFAULT_MAX_FLY_SPEED, FlightPolicy};
 use crate::streaming::{
     DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK, DEFAULT_WINDOW,
     Interest, MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS,
@@ -89,6 +90,7 @@ pub struct ServerConfigLayer {
     pub max_modified_chunks: Option<usize>,
     pub max_modified_chunks_per_client: Option<usize>,
     pub allow_flight: Option<bool>,
+    pub max_fly_speed: Option<i8>,
     pub log_filter: Option<String>,
 }
 
@@ -136,6 +138,10 @@ pub struct ServerConfig {
     /// Every player may fly (ADR 0026). The integrated server also grants it to its host,
     /// whatever this says ([`FlightPolicy::host`]).
     pub allow_flight: Sourced<bool>,
+    /// Fastest fly speed level the players `allow_flight` lets fly may use (ADR 0026
+    /// amendment), `FLY_SPEED_MIN..=FLY_SPEED_MAX`. Not the integrated server's host, which
+    /// may use every level.
+    pub max_fly_speed: Sourced<i8>,
     pub log_filter: Sourced<String>,
     pub netcode_key: Sourced<NetcodeKey>,
 }
@@ -360,6 +366,7 @@ impl ServerConfig {
                 layer.max_modified_chunks_per_client,
             ),
             allow_flight: from_file(&file, false, layer.allow_flight),
+            max_fly_speed: from_file(&file, DEFAULT_MAX_FLY_SPEED, layer.max_fly_speed),
             log_filter: from_file(&file, DEFAULT_LOG_FILTER.to_owned(), layer.log_filter),
             netcode_key: load_key(lookup, sources.read_secret_file, errors),
             bind_addr,
@@ -535,6 +542,12 @@ impl ServerConfig {
                 ),
             });
         }
+        check_range(
+            "max_fly_speed",
+            &self.max_fly_speed,
+            FLY_SPEED_MIN..=FLY_SPEED_MAX,
+            errors,
+        );
         if let Err(e) = EnvFilter::builder().parse(&self.log_filter.value) {
             errors.push(ConfigError {
                 field: "log_filter".to_owned(),
@@ -612,12 +625,13 @@ impl ServerConfig {
         }
     }
 
-    /// Who may fly: everyone if `allow_flight`, else nobody. No host: the integrated server
-    /// sets [`FlightPolicy::host`] itself.
+    /// Who may fly: everyone if `allow_flight` (up to `max_fly_speed`), else nobody. No
+    /// host: the integrated server sets [`FlightPolicy::host`] itself.
     pub fn flight_policy(&self) -> FlightPolicy {
         FlightPolicy {
             everyone: self.allow_flight.value,
             host: None,
+            max_fly_speed: self.max_fly_speed.value,
         }
     }
 
@@ -830,8 +844,19 @@ impl ServerConfig {
             "allow_flight",
             "Let every player fly (double tap Space: no gravity, Space up, Ctrl down, Shift\n\
              faster; collisions stay on). Off by default; single player always lets its host\n\
-             fly. Fly speeds are simulation rules, not settings (ADR 0026).",
+             fly. Fly speeds are simulation rules (ADR 0026): max_fly_speed only caps them.",
             &false,
+        )
+        .field(
+            "max_fly_speed",
+            &format!(
+                "Fastest fly speed level the players allowed to fly may pick with the mouse\n\
+                 wheel: 0 is the base fly speed (about 11 m/s), each level about x1.41, 2 is x2,\n\
+                 {FLY_SPEED_MAX} is x8. Slower levels, down to {FLY_SPEED_MIN} (x0.25), are always allowed.\n\
+                 Single player lets its host use every level (ADR 0026).\n\
+                 Range: {FLY_SPEED_MIN} to {FLY_SPEED_MAX}."
+            ),
+            &DEFAULT_MAX_FLY_SPEED,
         )
         .field(
             "log_filter",
@@ -867,7 +892,7 @@ fn floor_and_ceiling<T: PartialOrd + Display + Copy>(
 /// reveals the whole world: `debug` level only) and the key shows only its origin.
 impl Display for ServerConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let lines: [(&str, &dyn Display); 26] = [
+        let lines: [(&str, &dyn Display); 27] = [
             ("bind_addr", &self.bind_addr),
             ("allow_lan", &self.allow_lan),
             ("max_players", &self.max_players),
@@ -906,6 +931,7 @@ impl Display for ServerConfig {
                 &self.max_modified_chunks_per_client,
             ),
             ("allow_flight", &self.allow_flight),
+            ("max_fly_speed", &self.max_fly_speed),
             ("log_filter", &self.log_filter),
             (
                 "content_dir",

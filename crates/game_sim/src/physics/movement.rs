@@ -96,7 +96,7 @@ mod tests {
     use game_voxel::SUB_BLOCK_UNITS;
 
     use super::*;
-    use crate::physics::player::tests::{floor_world, input, scripted_input};
+    use crate::physics::player::tests::{floor_world, input, input_at, scripted_input};
     use crate::test_app::{sim_app, sim_app_shuffled, test_registry};
 
     const U: i32 = SUB_BLOCK_UNITS;
@@ -191,7 +191,13 @@ mod tests {
             let player = app
                 .world_mut()
                 .spawn(player_bundle(SubBlockPos::new(0, 0, 0)))
-                .insert((PlayerInput(fly_up), MoveAbilities { fly }))
+                .insert((
+                    PlayerInput(fly_up),
+                    MoveAbilities {
+                        fly,
+                        ..MoveAbilities::default()
+                    },
+                ))
                 .id();
             for _ in 0..60 {
                 app.update();
@@ -210,7 +216,10 @@ mod tests {
         assert!(fly_state.flying());
         // The ECS run is the pure function's.
         let mut state = PlayerState {
-            abilities: MoveAbilities { fly: true },
+            abilities: MoveAbilities {
+                fly: true,
+                ..MoveAbilities::default()
+            },
             ..PlayerState::default()
         };
         let world = floor_world();
@@ -218,6 +227,47 @@ mod tests {
             step_player(&mut state, fly_up, &world, test_registry());
         }
         assert_eq!((state.pos, state.movement), (fly_pos, fly_state));
+    }
+
+    /// `move_players` reads the granted maximum fly speed from [`MoveAbilities`]: the same
+    /// input requesting the fastest level flies faster with a higher grant.
+    #[test]
+    fn move_players_reads_the_granted_fly_speed() {
+        let fly_up = input_at(0, MoveInput::FLY | MoveInput::JUMP, crate::FLY_SPEED_MAX);
+        let run = |max_fly_speed: i8| {
+            let mut app = sim_app();
+            app.insert_resource(floor_world());
+            let player = app
+                .world_mut()
+                .spawn(player_bundle(SubBlockPos::new(0, 0, 0)))
+                .insert((
+                    PlayerInput(fly_up),
+                    MoveAbilities {
+                        fly: true,
+                        max_fly_speed,
+                    },
+                ))
+                .id();
+            for _ in 0..5 {
+                app.update();
+            }
+            app.world().get::<SimVel>(player).unwrap().0.y
+        };
+        let (base, granted) = (run(0), run(2));
+        assert!(base > 0 && granted > base, "{base} then {granted}");
+        // The ECS run is the pure function's.
+        let mut state = PlayerState {
+            abilities: MoveAbilities {
+                fly: true,
+                max_fly_speed: 2,
+            },
+            ..PlayerState::default()
+        };
+        let world = floor_world();
+        for _ in 0..5 {
+            step_player(&mut state, fly_up, &world, test_registry());
+        }
+        assert_eq!(state.vel.y, granted);
     }
 
     #[test]

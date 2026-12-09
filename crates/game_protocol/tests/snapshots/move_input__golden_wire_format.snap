@@ -2,9 +2,13 @@
 source: crates/game_protocol/tests/move_input.rs
 expression: dump
 ---
-yaw=    0 buttons=0b00000000 -> 00 00
-yaw=  127 buttons=0b00000001 -> 7f 01
-yaw=  128 buttons=0b00100001 -> 80 01 21
-yaw=16384 buttons=0b00010100 -> 80 80 01 14
-yaw=65535 buttons=0b01001010 -> ff ff 03 4a
-yaw=32768 buttons=0b10110001 -> 80 80 02 b1
+yaw=    0 buttons=0b00000000 fly_speed=   0 -> 00 00 00
+yaw=  127 buttons=0b00000001 fly_speed=   0 -> 7f 01 00
+yaw=  128 buttons=0b00100001 fly_speed=   0 -> 80 01 21 00
+yaw=16384 buttons=0b00010100 fly_speed=   0 -> 80 80 01 14 00
+yaw=65535 buttons=0b01001010 fly_speed=   0 -> ff ff 03 4a 00
+yaw=32768 buttons=0b10110001 fly_speed=   0 -> 80 80 02 b1 00
+yaw=    0 buttons=0b10000001 fly_speed=   6 -> 00 81 06
+yaw=    0 buttons=0b10000000 fly_speed=  -4 -> 00 80 fc
+yaw=    1 buttons=0b10000000 fly_speed= 127 -> 01 80 7f
+yaw=    1 buttons=0b10000000 fly_speed=-128 -> 01 80 80

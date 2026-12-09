@@ -4,7 +4,7 @@
 
 use bevy::prelude::*;
 use game_net::replicated_player;
-use game_sim::{MoveAbilities, Tick, player_bundle};
+use game_sim::{FLY_SPEED_MAX, MoveAbilities, Tick, player_bundle};
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, LinkOf, PeerId, RemoteId, ReplicationSender};
 
@@ -18,28 +18,64 @@ pub(crate) fn plugin(app: &mut App) {
         .add_observer(spawn_player);
 }
 
-/// Who may fly (ADR 0026), read when a player is spawned: its [`MoveAbilities::fly`]. The
-/// client cannot ask for it: it only sets the `MoveInput::FLY` bit, which the simulation
-/// ignores without the ability. Default: nobody.
+/// Default of `max_fly_speed` in `server.ron` (ADR 0026 amendment): the fastest fly speed
+/// level a dedicated server grants to the players `allow_flight` lets fly. Level 2 is twice
+/// the base fly speed (≈ 21.8 m/s, today's sprint flight; ≈ 43.6 m/s sprinting): a little
+/// above the base, so the wheel is useful when an operator turns flight on, while the chunk
+/// streaming and generation load per player stays within twice what sprint flight already
+/// asks for. Lower is always allowed to the player (down to `game_sim::FLY_SPEED_MIN`).
+pub const DEFAULT_MAX_FLY_SPEED: i8 = 2;
+
+/// Who may fly and how fast (ADR 0026 and its amendment), read when a player is spawned: its
+/// [`MoveAbilities`]. The client cannot ask for either: it only sets the `MoveInput::FLY` bit
+/// and a requested `MoveInput::fly_speed` level, which the simulation ignores without the
+/// ability and caps at the granted maximum. Default: nobody flies.
 ///
-/// `add_server_plugins` inserts it from the configuration (`allow_flight`); the integrated
-/// server adds its host. Changing it does not touch players already spawned.
+/// `add_server_plugins` inserts it from the configuration (`allow_flight`, `max_fly_speed`);
+/// the integrated server adds its host. Changing it does not touch players already spawned.
 // ponytail: granted once at spawn, until server commands and roles can change abilities live
 // (the component is replicated and predicted, so a later change just works).
-#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct FlightPolicy {
     /// Every player may fly (`allow_flight` in `server.ron`).
     pub everyone: bool,
     /// The integrated server's host (its own netcode client id): may fly whatever `everyone`
-    /// says, like Minecraft's "cheats allowed" in single player.
+    /// says, at every speed level ([`FLY_SPEED_MAX`]), like Minecraft's "cheats allowed" in
+    /// single player.
     pub host: Option<PeerId>,
+    /// Fastest fly speed level granted to the players `everyone` lets fly (`max_fly_speed`
+    /// in `server.ron`, validated to `game_sim::FLY_SPEED_MIN..=FLY_SPEED_MAX`).
+    pub max_fly_speed: i8,
+}
+
+impl Default for FlightPolicy {
+    fn default() -> Self {
+        Self {
+            everyone: false,
+            host: None,
+            max_fly_speed: DEFAULT_MAX_FLY_SPEED,
+        }
+    }
 }
 
 impl FlightPolicy {
-    /// Whether the player of `peer` (the link's `RemoteId`, from netcode, never from a game
-    /// packet) may fly.
-    pub fn allows(&self, peer: PeerId) -> bool {
-        self.everyone || self.host == Some(peer)
+    /// The abilities of the player of `peer` (the link's `RemoteId`, from netcode, never from
+    /// a game packet): the host flies at every level, everyone else at `max_fly_speed` if
+    /// `everyone`, and a player who may not fly keeps the default abilities.
+    pub fn abilities(&self, peer: PeerId) -> MoveAbilities {
+        if self.host == Some(peer) {
+            MoveAbilities {
+                fly: true,
+                max_fly_speed: FLY_SPEED_MAX,
+            }
+        } else if self.everyone {
+            MoveAbilities {
+                fly: true,
+                max_fly_speed: self.max_fly_speed,
+            }
+        } else {
+            MoveAbilities::default()
+        }
     }
 }
 
@@ -53,7 +89,7 @@ fn enable_replication(trigger: On<'_, '_, Add<LinkOf>>, mut commands: Commands<'
 /// client id, never a value from a game packet): spawns the player, controlled and predicted
 /// by this client only, and gives the link its edit rate limiter and its [`ChunkStream`],
 /// which streams the chunks around the player from the next frame on. The client never asks
-/// for chunks (INV-18). The player's [`MoveAbilities`] come from [`FlightPolicy`].
+/// for chunks (INV-18). The player's [`MoveAbilities`] come from [`FlightPolicy::abilities`].
 ///
 /// Disconnection needs no code: the player is `ControlledBy` this link with
 /// `Lifetime::SessionBased`, so lightyear despawns it when the link gets `Disconnected`.
@@ -75,9 +111,7 @@ fn spawn_player(
     let Ok(remote) = links.get(link) else {
         return;
     };
-    let abilities = MoveAbilities {
-        fly: flight.allows(remote.0),
-    };
+    let abilities = flight.abilities(remote.0);
     // `insert` after the bundle: it already holds a default `MoveAbilities`, and a bundle
     // with a component twice panics.
     let player = commands
@@ -92,6 +126,7 @@ fn spawn_player(
         peer = ?remote.0,
         ?player,
         can_fly = abilities.fly,
+        max_fly_speed = abilities.max_fly_speed,
         "client connected: player spawned, chunk stream started"
     );
 }
@@ -103,16 +138,35 @@ mod tests {
     #[test]
     fn flight_is_granted_to_everyone_or_to_the_host_only() {
         let (host, guest) = (PeerId::Netcode(1), PeerId::Netcode(2));
-        assert!(!FlightPolicy::default().allows(host));
+        assert_eq!(
+            FlightPolicy::default().abilities(host),
+            MoveAbilities::default()
+        );
         let solo = FlightPolicy {
             everyone: false,
             host: Some(host),
+            max_fly_speed: 0,
         };
-        assert!(solo.allows(host) && !solo.allows(guest));
+        let fastest = MoveAbilities {
+            fly: true,
+            max_fly_speed: FLY_SPEED_MAX,
+        };
+        assert_eq!(
+            solo.abilities(host),
+            fastest,
+            "the host flies at every level"
+        );
+        assert_eq!(solo.abilities(guest), MoveAbilities::default());
         let open = FlightPolicy {
             everyone: true,
-            host: None,
+            host: Some(host),
+            max_fly_speed: 1,
         };
-        assert!(open.allows(host) && open.allows(guest));
+        let granted = MoveAbilities {
+            fly: true,
+            max_fly_speed: 1,
+        };
+        assert_eq!(open.abilities(guest), granted);
+        assert_eq!(open.abilities(host), fastest, "the host's grant wins");
     }
 }
