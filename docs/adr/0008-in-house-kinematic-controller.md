@@ -2,7 +2,7 @@
 status: Proposé
 date: 2026-12-07
 decision-makers: <toi>
-consulted: agent Claude (rapport `reports/Boucle jouable voxel locale.md`)
+consulted: agent Claude (rapport `reports/Local playable voxel loop.md`)
 ---
 
 # ADR-0008 : Contrôleur de personnage cinématique maison, sans moteur physique
@@ -81,4 +81,4 @@ Option retenue : **1, contrôleur cinématique maison**.
 - Combinaisons contradictoires de `MoveInput` (AVANT + ARRIÈRE, GAUCHE + DROITE, SPRINT + ACCROUPI) : règle à fixer et tester dans `step_player`. Proposition : les axes opposés s'annulent, ACCROUPI prime sur SPRINT. Le bit 7 est masqué (`MoveInput::ALL_BUTTONS`) avant tout calcul de front.
 - Dimensions entières de l'AABB : 0,6 bloc vaut 2 457,6 unités, non représentable. Proposition : demi-largeur 1 229 u (largeur 2 458 u), hauteur 1,8 bloc ≈ 7 373 u, figées comme constantes de `game_sim`.
 - API d'input de lightyear 0.31 (tick manquant, redondance) : **non vérifiée**, peut faire évoluer la forme de `MoveInput`.
-- Rapport `reports/Boucle jouable voxel locale.md` ; mcpk.wiki *Collisions* et *Vertical Movement Formulas* ; TrueCraft wiki *Entity Movement And Physics* ; Luanti `collision.cpp` ; Veloren `phys/mod.rs` ; README de bevy-tnua et d'avian.
+- Rapport `reports/Local playable voxel loop.md` ; mcpk.wiki *Collisions* et *Vertical Movement Formulas* ; TrueCraft wiki *Entity Movement And Physics* ; Luanti `collision.cpp` ; Veloren `phys/mod.rs` ; README de bevy-tnua et d'avian.

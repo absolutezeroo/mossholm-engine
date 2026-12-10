@@ -2,7 +2,7 @@
 status: Proposé
 date: 2026-12-07
 decision-makers: <toi>
-consulted: agent Claude (rapport `reports/Contenu modulaire et mods voxel.md`)
+consulted: agent Claude (rapport `reports/Modular content and voxel mods.md`)
 ---
 
 # ADR-0010 : Crate `game_content`, pur et sans Bevy, pour les packs, les ids et le hash de contenu
@@ -72,4 +72,4 @@ Option retenue : **3**.
 
 - Nom du crate : `game_content` proposé (cohérent avec `game_*`).
 - `semver` 1.0.28, `ron` 0.12.3 : vérifiés sur crates.io le 2026-12-07.
-- Rapport `reports/Contenu modulaire et mods voxel.md`, section « Où vit chaque morceau dans la carte des crates ».
+- Rapport `reports/Modular content and voxel mods.md`, section « Où vit chaque morceau dans la carte des crates ».

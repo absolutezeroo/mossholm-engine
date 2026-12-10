@@ -318,7 +318,7 @@ recipes to the client for the recipe book.
   `loot_table`, `dynamic`, `empty`, `tag`, composites `group`/`alternatives` ("Extracts only the first successful
   entry")/`sequence`, with `weight` and `quality`; a `blocks` folder for block drops. — [Loot table, Minecraft Wiki](https://minecraft.wiki/w/Loot_table)
 - Luanti item `groups` map group names to integer ratings. — [Definition tables](https://api.luanti.org/definition-tables/)
-- ADR 0011 (project): mergeable collections such as tags "will merge by default, with an explicit `replace: true`". — `docs/adr/0011-packs-et-manifeste.md`
+- ADR 0011 (project): mergeable collections such as tags "will merge by default, with an explicit `replace: true`". — `docs/adr/0011-packs-and-manifest.md`
 
 ### Inferences
 - Tags are needed as soon as recipes say "any plank" or a tool class covers a block family; until then the block-side

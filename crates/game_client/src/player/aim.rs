@@ -1,6 +1,6 @@
 //! Block targeting in third person: the ray goes from the camera through the screen centre,
 //! but starts at the character's depth and the reach is measured from the character's eye
-//! (report "Boucle jouable voxel locale", third-person targeting section).
+//! (report "Local playable voxel loop", third-person targeting section).
 
 use bevy::prelude::*;
 use game_voxel::{BlockPos, RayHit, raycast};

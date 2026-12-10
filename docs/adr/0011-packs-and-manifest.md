@@ -2,7 +2,7 @@
 status: Proposé
 date: 2026-12-07
 decision-makers: <toi>
-consulted: agent Claude (rapport `reports/Contenu modulaire et mods voxel.md`)
+consulted: agent Claude (rapport `reports/Modular content and voxel mods.md`)
 ---
 
 # ADR-0011 : Packs à manifeste `pack.ron`, ordre topologique départagé par l'id, namespace imposé

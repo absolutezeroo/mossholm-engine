@@ -1,5 +1,5 @@
-//! Climate: four 2D noise fields sampled per block column (report "Serveur réseau et
-//! génération procédurale", Minecraft 1.18 reduced). Continentalness and erosion shape the
+//! Climate: four 2D noise fields sampled per block column (report "Network server and
+//! procedural generation", Minecraft 1.18 reduced). Continentalness and erosion shape the
 //! terrain through splines; temperature, humidity and erosion pick the biome.
 
 use game_content::{ClimateInput, Noises};

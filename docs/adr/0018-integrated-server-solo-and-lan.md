@@ -2,7 +2,7 @@
 status: Proposé
 date: 2026-12-08
 decision-makers: <toi>
-consulted: agent Claude (notes `research_notes/Serveur intégré solo et LAN/integrated_server.md`)
+consulted: agent Claude (notes `research_notes/Integrated server solo and LAN/integrated_server.md`)
 ---
 
 # ADR-0018 : Serveur intégré pour le solo et le LAN, dans un nouveau binaire `game` qui assemble `game_client` et `game_server`
@@ -130,4 +130,4 @@ Options retenues : **1 et a**.
 - Code d'accès obligatoire ou non pour la remise de jetons ; transport de la remise (TCP dédié ou requête/réponse sur le socket de découverte).
 - Garder ou supprimer le `main.rs` mince de `game_client`.
 - Mesures : mémoire du solo, aller-retour crossbeam réel (RTT de lightyear dans les tests), concurrence des pools de tâches.
-- Sources : notes `research_notes/Serveur intégré solo et LAN/integrated_server.md` (code source de lightyear 0.31.0, bevy_app 0.20.1, bevy_tasks et bevy_log 0.20, socket2 0.6.5 dans le registre cargo ; exemples lightyear au tag 0.31.0 ; minecraft.wiki ; Yarn ; issues lightyear #1348, #1808, #1812, #1815, #1816, #1818).
+- Sources : notes `research_notes/Integrated server solo and LAN/integrated_server.md` (code source de lightyear 0.31.0, bevy_app 0.20.1, bevy_tasks et bevy_log 0.20, socket2 0.6.5 dans le registre cargo ; exemples lightyear au tag 0.31.0 ; minecraft.wiki ; Yarn ; issues lightyear #1348, #1808, #1812, #1815, #1816, #1818).

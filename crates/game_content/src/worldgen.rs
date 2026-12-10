@@ -1,6 +1,6 @@
 //! `worldgen.ron`: the world generator's settings (noises, splines, density band, biomes) as
 //! plain data. `game_worldgen` turns them into a generator; this module only parses and
-//! validates them. Format rationale: ADR 0015, report "Design génération procédurale voxel".
+//! validates them. Format rationale: ADR 0015, report "Voxel procedural generation design".
 
 use std::collections::BTreeSet;
 

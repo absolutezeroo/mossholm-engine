@@ -2,7 +2,7 @@
 status: Proposé
 date: 2026-12-07
 decision-makers: <toi>
-consulted: agent Claude (rapport `reports/Contenu modulaire et mods voxel.md`)
+consulted: agent Claude (rapport `reports/Modular content and voxel mods.md`)
 ---
 
 # ADR-0009 : Contenu piloté par les données, `BlockId` = id de la table nom→id du monde
@@ -93,5 +93,5 @@ Option retenue : **4**.
 
 - Couleur exacte et rendu du substitut inconnu côté client (magenta proposé).
 - Autoriser `/` dans le chemin des noms (`core:wood/oak`) : à trancher quand une famille de blocs le justifiera.
-- Rapport `reports/Contenu modulaire et mods voxel.md` et notes `research_notes/Contenu modulaire et mods voxel/` ; minecraft.wiki (*Chunk format*, *Registry data*, *Data component format*) ; Luanti `lua_api.md`, `world_format.md`, `mapblock.cpp` ; Veloren `block.rs`.
+- Rapport `reports/Modular content and voxel mods.md` et notes `research_notes/Modular content and voxel mods/` ; minecraft.wiki (*Chunk format*, *Registry data*, *Data component format*) ; Luanti `lua_api.md`, `world_format.md`, `mapblock.cpp` ; Veloren `block.rs`.
 - `ron` 0.12.3 : vérifié sur crates.io le 2026-12-07 (pas encore dans `[workspace.dependencies]`).

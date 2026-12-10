@@ -59,7 +59,7 @@ Option retenue : **lightyear 0.31**, isolé dans `game_net`.
 
 ## Amendement du 2026-12-07 : version confirmée, barrière de sécurité X1, carte des channels
 
-> Direction approuvée par l'utilisateur le 2026-12-07 : il a demandé le serveur, le réseau et la génération procédurale, et fait confiance à la recherche (`reports/Serveur réseau et génération procédurale.md`, notes `research_notes/Serveur réseau et génération procédurale/lightyear.md`). Statut toujours « Proposé ».
+> Direction approuvée par l'utilisateur le 2026-12-07 : il a demandé le serveur, le réseau et la génération procédurale, et fait confiance à la recherche (`reports/Network server and procedural generation.md`, notes `research_notes/Network server and procedural generation/lightyear.md`). Statut toujours « Proposé ».
 
 ### Version confirmée
 

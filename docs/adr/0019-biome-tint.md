@@ -2,7 +2,7 @@
 status: Proposé
 date: 2026-12-08
 decision-makers: <toi>
-consulted: agent Claude (notes `research_notes/Teinte des biomes voxel/tinting_games_and_art.md` et `tinting_engineering.md`)
+consulted: agent Claude (notes `research_notes/Voxel biome tint/tinting_games_and_art.md` et `tinting_engineering.md`)
 ---
 
 # ADR-0019 : Teinte des biomes : ids de biome par colonne dans `ChunkData`, couleurs dans le contenu, fondu côté client dans la couleur de sommet
@@ -123,4 +123,4 @@ Options retenues : **1 et V**.
 - Rayon par défaut et plafond de l'option de qualité ; format de stockage du treillis ; taille maximale de la palette de biomes par colonne.
 - Omettre le plan dans certains chunks (par exemple air uniforme) : écarté pour l'instant, car une colonne voisine d'air sans plan priverait le fondu de données.
 - Brouillard, ciel et teinte d'ombre par biome : hors de cet ADR.
-- Sources : notes `research_notes/Teinte des biomes voxel/` (minecraft.wiki *Biome*, *Color*, *Chunk format*, *Java Edition protocol/Chunk format* ; Sodium `LevelColorCache.java` et `BoxBlur.java` ; Luanti `lua_api.md` ; wiki Vintage Story *Seasons* ; 80.lv sur Dorfromantik ; Better Biome Blend ; sources de Bevy 0.20.1 `bevy_color`, `bevy_mesh`, `bevy_pbr`).
+- Sources : notes `research_notes/Voxel biome tint/` (minecraft.wiki *Biome*, *Color*, *Chunk format*, *Java Edition protocol/Chunk format* ; Sodium `LevelColorCache.java` et `BoxBlur.java` ; Luanti `lua_api.md` ; wiki Vintage Story *Seasons* ; 80.lv sur Dorfromantik ; Better Biome Blend ; sources de Bevy 0.20.1 `bevy_color`, `bevy_mesh`, `bevy_pbr`).

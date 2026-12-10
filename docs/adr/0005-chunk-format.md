@@ -59,7 +59,7 @@ enum ChunkStorage {
 
 ### Note du 2026-12-07 : un seul codec, choisi par la mesure ; décompression bornée
 
-> Rapport `reports/Serveur réseau et génération procédurale.md` ; direction approuvée par l'utilisateur le 2026-12-07 (il a demandé le serveur, le réseau et la génération procédurale, et fait confiance à la recherche). Le choix du codec reste ouvert jusqu'au bench de l'étape S4, qui amendera de nouveau cet ADR.
+> Rapport `reports/Network server and procedural generation.md` ; direction approuvée par l'utilisateur le 2026-12-07 (il a demandé le serveur, le réseau et la génération procédurale, et fait confiance à la recherche). Le choix du codec reste ouvert jusqu'au bench de l'étape S4, qui amendera de nouveau cet ADR.
 
 - **Un seul codec, pas de partage lz4 (proche) / zstd (lointain).** Le serveur compresse une fois par `(ChunkPos, ChunkRevision)` et partage les mêmes octets entre tous les destinataires : le ratio compte plus que le coût CPU, et deux codecs doublent la surface de test et de fuzz pour un gain non démontré. Aucun benchmark public ne porte sur des chunks 32³ à palette. Le choix se fera par un **bench divan (étape S4)** sur la sortie réelle de `encode()` : lz4 (`lz4_flex` 0.14.2, Rust pur), zstd (`zstd` 0.14.5, libzstd en C), zstd avec dictionnaire (versions vérifiées sur crates.io le 2026-12-07). zstd niveau 1 à 3 est le défaut probable (sur Silesia, zstd −1 a un ratio de 2,896 contre 2,101 pour lz4, selon le README de zstd ; « *dictionary gains are mostly effective in the first few KB* »).
 - **Octet de codec** en tête de `ChunkPayload::Encoded` *(prévu ; abandonné par la note du 2026-12-10)* : il garde la porte ouverte à un autre codec ou à un dictionnaire. Un dictionnaire, s'il est retenu, se versionne comme un format.

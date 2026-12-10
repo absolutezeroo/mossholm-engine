@@ -2,7 +2,7 @@
 status: Proposé
 date: 2026-12-07
 decision-makers: <toi>
-consulted: agent Claude (rapport `reports/Serveur réseau et génération procédurale.md`, notes `research_notes/Serveur réseau et génération procédurale/chunk_streaming.md` et `lightyear.md`)
+consulted: agent Claude (rapport `reports/Network server and procedural generation.md`, notes `research_notes/Network server and procedural generation/chunk_streaming.md` et `lightyear.md`)
 ---
 
 # ADR-0014 : Chunks poussés par le serveur sur un channel `World` fiable ordonné, éditions acquittées par `seq` et vérifiées par révision

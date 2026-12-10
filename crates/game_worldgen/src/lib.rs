@@ -5,7 +5,7 @@
 //! same inputs always give the same bytes (checked by golden hashes). The only shared state
 //! is a cache of per-column data, itself a pure function of the seed.
 //!
-//! Plan steps W1-W3 of the report "Serveur réseau et génération procédurale": per block
+//! Plan steps W1-W3 of the report "Network server and procedural generation": per block
 //! column, four climate noises go through splines to a surface height and a roughness; a 3D
 //! density in a band around that surface, sampled on a coarse lattice, adds overhangs and
 //! small cliffs (`density`). The nearest climate point picks the biome, which picks the

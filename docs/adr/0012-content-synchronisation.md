@@ -2,7 +2,7 @@
 status: Proposé
 date: 2026-12-07
 decision-makers: <toi>
-consulted: agent Claude (rapport `reports/Contenu modulaire et mods voxel.md`)
+consulted: agent Claude (rapport `reports/Modular content and voxel mods.md`)
 ---
 
 # ADR-0012 : Le serveur envoie au client un instantané du registre vérifié par hash, jamais du code
@@ -62,7 +62,7 @@ Option retenue : **1**.
 
 ## Amendement du 2026-12-07 : un état `Session` à nous, le joueur créé après `Ready`
 
-> Direction approuvée par l'utilisateur le 2026-12-07 : il a demandé le serveur, le réseau et la génération procédurale, et fait confiance à la recherche (`reports/Serveur réseau et génération procédurale.md`). Statut toujours « Proposé ».
+> Direction approuvée par l'utilisateur le 2026-12-07 : il a demandé le serveur, le réseau et la génération procédurale, et fait confiance à la recherche (`reports/Network server and procedural generation.md`). Statut toujours « Proposé ».
 
 Constat, lu dans le code source de lightyear au tag `0.31.0` (vérifié le 2026-12-07) : **lightyear n'a pas de phase de pré-jeu**. Le cycle de vie passe par des observateurs : `On<Add<LinkOf>>` (nouveau lien), `On<Add<Connected>>` (connexion valide), puis `Disconnected`. L'exemple officiel insiste pour réagir à `Connected`, « *because there is no guarantee that the connection request we received was valid* ». Son `ProtocolCheckPlugin` ne déconnecte pas (ADR 0003, amendement du même jour).
 

@@ -15,7 +15,7 @@ amendment), 0009, 0012, 0014 (+ S3 and P2 amendments), 0016, 0018, 0020, 0023, 0
 **Numbering warning.** `AGENTS.md` numbers its invariant list 1–11; `docs/INVARIANTS.md` uses
 INV-xx IDs that differ: items/currency in one transaction is **INV-08** (AGENTS item 7), nothing
 blocking in the tick is **INV-09** (AGENTS item 8), INV-07 is the `unsafe` exception. Step names
-also collide: "S4" in ADR 0005/0014 and `reports/Serveur réseau et génération procédurale.md:154`
+also collide: "S4" in ADR 0005/0014 and `reports/Network server and procedural generation.md:154`
 is the **chunk compression codec bench** (lz4 vs zstd), and "C1" in ADR 0009 is the world name
 table, while C1 in `docs/specs/0020-configuration.md` is the server file. The plan below uses
 S4a/S4b/S4c as the caller asked and says where the compression step fits.

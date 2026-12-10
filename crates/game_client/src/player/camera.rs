@@ -1,5 +1,5 @@
 //! Hand-written third-person orbit camera (no Bevy 0.20 crate offers one, see the
-//! "Boucle jouable voxel locale" report): mouse yaw/pitch, scroll zoom (except while the local
+//! "Local playable voxel loop" report): mouse yaw/pitch, scroll zoom (except while the local
 //! player flies: the wheel sets the fly speed then, `control::scroll_fly_speed`), pivot at eye
 //! height above the [`CameraTarget`], voxel collision "fast in, slow out".
 //!

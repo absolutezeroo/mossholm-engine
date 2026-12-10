@@ -2,7 +2,7 @@
 status: Proposé
 date: 2026-12-07
 decision-makers: <toi>
-consulted: agent Claude (rapport `reports/Contenu modulaire et mods voxel.md`)
+consulted: agent Claude (rapport `reports/Modular content and voxel mods.md`)
 ---
 
 # ADR-0013 : Scripts de mods en Wasm côté serveur, sur wasmtime, avec un contrat WIT (component model)
@@ -115,4 +115,4 @@ Option retenue : **1**.
 - Nom et premier numéro de version du paquet WIT ; politique de compatibilité (une seule version majeure supportée à la fois au départ).
 - Évasions Cranelift ARM64 d'octobre 2026 (CVE-2026-115889, CVE-2026-115893) : sources secondaires seulement, GHSA primaires non lus.
 - Vérifié le 2026-12-07 : politique de version et tiers sur docs.wasmtime.dev (*stability-release*, *stability-tiers*) ; advisories du 2026-04-09 sur bytecodealliance.org ; versions crates.io (wasmtime 51.0.1, 48.0.11, 36.0.24 ; wasmtime-wasi 51.0.1 ; wit-bindgen 0.64.0 ; wasmi 2.0.5) ; README de wit-bindgen (langages, `wasm32-wasip2`, Rust ≥ 1.82) ; README de componentize-dotnet et componentize-py ; docs.rs `wasmtime::component` et `WasiCtxBuilder` (51.0.1).
-- Rapport `reports/Contenu modulaire et mods voxel.md` et notes `research_notes/Contenu modulaire et mods voxel/scripting_runtimes.md`.
+- Rapport `reports/Modular content and voxel mods.md` et notes `research_notes/Modular content and voxel mods/scripting_runtimes.md`.

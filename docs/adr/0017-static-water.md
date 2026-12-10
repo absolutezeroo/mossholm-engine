@@ -2,7 +2,7 @@
 status: Proposé
 date: 2026-12-07
 decision-makers: <toi>
-consulted: agent Claude (rapport `reports/Design génération procédurale voxel.md`, notes `research_notes/Design génération procédurale voxel/water_caves_erosion.md`)
+consulted: agent Claude (rapport `reports/Voxel procedural generation design.md`, notes `research_notes/Voxel procedural generation design/water_caves_erosion.md`)
 ---
 
 # ADR-0017 : Eau statique, bloc `core:water` non solide posé par la génération, drapeau `LIQUID`
@@ -106,4 +106,4 @@ Options retenues : **1 et b**.
 - Nage, flottaison et noyade : hors de cet ADR. À traiter avec le contrôleur (ADR 0008).
 - Bord des rivières et des lacs quand le niveau d'eau change d'une colonne à l'autre (murs d'eau générés) : à traiter à l'étape R2 (ADR 0016).
 - Tri des faces translucides par Bevy 0.20 (par entité ou plus fin) : **non vérifié**.
-- Références : rapport `reports/Design génération procédurale voxel.md` (section « L'eau ») ; minecraft.wiki *Aquifer*, *Noise caves*, *River* (via les notes `water_caves_erosion.md`) ; code actuel : `crates/game_voxel/src/registry.rs`, `crates/game_voxel/src/mesher.rs`, `crates/game_sim/src/edit.rs`, `crates/game_client/src/terrain/chunks.rs`.
+- Références : rapport `reports/Voxel procedural generation design.md` (section « L'eau ») ; minecraft.wiki *Aquifer*, *Noise caves*, *River* (via les notes `water_caves_erosion.md`) ; code actuel : `crates/game_voxel/src/registry.rs`, `crates/game_voxel/src/mesher.rs`, `crates/game_sim/src/edit.rs`, `crates/game_client/src/terrain/chunks.rs`.

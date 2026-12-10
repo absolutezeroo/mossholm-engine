@@ -2,7 +2,7 @@
 status: Proposé
 date: 2026-12-07
 decision-makers: <toi>
-consulted: agent Claude (rapport `reports/Design génération procédurale voxel.md`, notes `research_notes/Design génération procédurale voxel/rivers_trees_kniberg.md` et `water_caves_erosion.md`)
+consulted: agent Claude (rapport `reports/Voxel procedural generation design.md`, notes `research_notes/Voxel procedural generation design/rivers_trees_kniberg.md` et `water_caves_erosion.md`)
 ---
 
 # ADR-0016 : Carte globale grossière calculée au démarrage du serveur, entrée en lecture seule de la génération des chunks

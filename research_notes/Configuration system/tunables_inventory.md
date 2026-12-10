@@ -130,7 +130,7 @@ The env readers already enforce "a set but invalid or non-Unicode value is an er
 #### Planned tunables fixed (or left open) by ADRs, not yet in code
 | Tunable | Value in ADR | Where |
 |---|---|---|
-| Server reach check | eye **server** + 1 block tolerance | `docs/adr/0014-chunks-pousses-par-le-serveur.md` (Éditions) |
+| Server reach check | eye **server** + 1 block tolerance | `docs/adr/0014-server-pushed-chunks.md` (Éditions) |
 | Edit rate limit | token bucket (no numbers) | ADR 0014; `crates/game_server/AGENTS.md:14` ("token bucket per connection and per message type") |
 | `ChunkAck` rate limit, excess counter | unspecified | ADR 0014; INV-18 |
 | Window alternative | "32 chunks or 256 KiB in flight, to measure" | ADR 0014 |
@@ -253,7 +253,7 @@ Security-relevant tunables must be validated **after all layers are merged**, cl
 - INV-13: no secrets in repo or logs; the netcode key is never echoed — `docs/INVARIANTS.md`; `crates/game_server/src/config.rs:115-119`.
 - INV-21: the client never receives the seed — `docs/INVARIANTS.md`.
 - INV-05 / ADR 0007: `game_sim` uses `i32` positions in 1/4096 block, Q16 factors, no transcendental floats; `TERMINAL_FALL_SPEED` bounds overflow — `docs/INVARIANTS.md`; `crates/game_sim/src/physics/player.rs:1-11,49-51`.
-- ADR 0012: the client must have "exactly the same block flags as the server" because `game_sim` runs on both sides; the solution is a registry snapshot verified by a BLAKE3 `content_hash`, and the registry is immutable for the server process lifetime — `docs/adr/0012-synchronisation-du-contenu.md`.
+- ADR 0012: the client must have "exactly the same block flags as the server" because `game_sim` runs on both sides; the solution is a registry snapshot verified by a BLAKE3 `content_hash`, and the registry is immutable for the server process lifetime — `docs/adr/0012-content-synchronisation.md`.
 - ADR 0002 amendment: lightyear tick settings assume 60 Hz and double in real time at 30 Hz (`max_rollback_ticks = 20` ≈ 667 ms) — `docs/adr/0002-authoritative-server-tick-rate.md`.
 
 ### Inferences

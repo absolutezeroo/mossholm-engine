@@ -2,7 +2,7 @@
 
 Research date: 2026-12-08. Scope: chests, furnaces, crafting tables, campfires, signs, stateful doors, multiblocks.
 Project context read first: `docs/INVARIANTS.md`, `docs/adr/0006-persistence.md` (SQLite amendment of 2026-12-08),
-`docs/adr/0013-runtime-de-script-wasmtime-et-component-model.md`, `docs/adr/0014-chunks-pousses-par-le-serveur.md`,
+`docs/adr/0013-wasmtime-script-runtime-and-component-model.md`, `docs/adr/0014-server-pushed-chunks.md`,
 `.agents/skills/persistence-change/SKILL.md`, `crates/game_protocol/src/{world,edit}.rs`. Invariant numbers below are the
 `docs/INVARIANTS.md` IDs: INV-08 = item transactions, INV-09 = nothing blocking in the tick, INV-10 = newtypes rather than
 `Entity`. The task brief used the AGENTS.md short list numbering, where items are 7 and the tick rule is 8.
@@ -577,7 +577,7 @@ The fixes: sleep/wake scheduling, per-chunk ownership of the schedule, cooldowns
   content kept), INV-17 (no code to the client, mod commands validated), INV-18 (client never names a chunk), INV-22
   (config layer). — `docs/INVARIANTS.md` [project]
 - ADR 0014: a single ordered `World` channel with `ChunkData`/`BlockChanged`/`EditAck`, the `(ChunkPos, ChunkRevision)`
-  compressed cache, and revision gap = bug. — `docs/adr/0014-chunks-pousses-par-le-serveur.md` [project]
+  compressed cache, and revision gap = bug. — `docs/adr/0014-server-pushed-chunks.md` [project]
 - Engine evidence: Q1 to Q8 above.
 
 ### Inferences (the recommendation)

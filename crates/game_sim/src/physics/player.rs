@@ -5,7 +5,7 @@
 //! tick**, factors in Q16 (65 536 = 1.0). Every constant is per tick at [`crate::TICK_HZ`] = 30:
 //! changing the tick rate means re-deriving all of them.
 //!
-//! Derivation (see `reports/Boucle jouable voxel locale.md`): Minecraft values at 20 Hz,
+//! Derivation (see `reports/Local playable voxel loop.md`): Minecraft values at 20 Hz,
 //! converted to 30 Hz (a per-tick factor `d` becomes `d^(20/30)`, an acceleration in
 //! blocks/tick² is multiplied by `(20/30)²`), except the jump, which is derived from the target
 //! feel (height `h` = 1.25 block, apex after `t` = 0.30 s: `g = 2h/t²`, `v0 = 2h/t`).

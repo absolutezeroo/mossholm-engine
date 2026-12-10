@@ -56,7 +56,7 @@ Goldens du format (vérifiés par `cargo xtask protocol-check`) : un snapshot mo
 - Types de `game_voxel` désormais sérialisables : `ChunkPos`/`BlockPos`/`SubBlockPos` (3 × `i32` zigzag varint, ordre x, y, z), `BlockId` (`u16` varint), `ChunkRevision` (`u32` varint), `Face` (index de variante, ordre NegX, PosX, NegY, PosY, NegZ, PosZ).
 - Étape N3 (`game_net`, sans incrément : aucun build réseau n'existait avant) : premier enregistrement lightyear 0.31.0, dans cet ordre : channel `WorldChannel` (`OrderedReliable`, serveur vers client, priorité 0,5), message `WorldToClient`, composants répliqués et prédits `SimPos`, `SimVel`, `MoveState` (serde de `game_sim`), input `MoveAction` (= octets de `MoveInput`, `serde(transparent)`) via `InputPlugin`. netcode `protocol_id` = `0x564F584D << 32 | PROTOCOL_VERSION`. Désormais, changer ces composants ou cet ordre est un changement de format (incrément).
 - Goldens de `game_net` (`tests/wire_format.rs`) ajoutés ensuite, sans incrément : ils figent la v2 telle quelle.
-- Sémantique : rapport « Serveur réseau et génération procédurale » ; ADR 0014 (streaming poussé par le serveur) et ADR 0003 amendé ; serde sur `game_voxel` : ADR 0004.
+- Sémantique : rapport « Network server and procedural generation » ; ADR 0014 (streaming poussé par le serveur) et ADR 0003 amendé ; serde sur `game_voxel` : ADR 0004.
 
 ## v1 — 2026-12-07
 

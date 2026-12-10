@@ -3,7 +3,7 @@
 //! world generator's settings (`worldgen.ron`, [`WorldgenSettings`]) and modular characters
 //! (`characters/<name>.ron`, [`CharacterDef`]), and the client-side block appearances
 //! (`assets/blocks/<name>.ron`, [`load_core_appearances`], ADR 0022).
-//! Plan and format rationale: report "Contenu modulaire et mods voxel"; rules: `AGENTS.md`.
+//! Plan and format rationale: report "Modular content and voxel mods"; rules: `AGENTS.md`.
 //!
 //! No Bevy and no file I/O: every function takes the file *contents* as `&str`, the binaries
 //! read the disk. Loading runs in two passes: serde checks syntax and types (errors carry a

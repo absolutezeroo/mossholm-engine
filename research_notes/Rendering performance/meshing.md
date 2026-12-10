@@ -3,7 +3,7 @@
 Research date: 2026-12-09. Scope: CPU chunk meshing techniques and GPU vertex formats for our 32³ paletted chunks (34³ padded sample), meshed in `AsyncComputeTaskPool` tasks, drawn with `ExtendedMaterial<StandardMaterial, TerrainExtension>` (Bevy 0.20.1).
 Nothing was compiled, run or benchmarked for this note (shared CPU): every timing below is a published number or an explicitly marked estimate.
 
-This note extends `research_notes/Bonnes pratiques crate voxel Rust/meshing.md` (2026-12-07), which already covers the binary greedy algorithm, the crates' APIs and transparency rules. It does not repeat them; it focuses on what our **appearance attributes** (texture layer, flags, tint, 0fps AO, diagonal flip, random 90° UV rotation) do to merging, on vertex formats in Bevy 0.20, and on how to test a greedy mesher against `mesh_naive`.
+This note extends `research_notes/Rust voxel crate best practices/meshing.md` (2026-12-07), which already covers the binary greedy algorithm, the crates' APIs and transparency rules. It does not repeat them; it focuses on what our **appearance attributes** (texture layer, flags, tint, 0fps AO, diagonal flip, random 90° UV rotation) do to merging, on vertex formats in Bevy 0.20, and on how to test a greedy mesher against `mesh_naive`.
 
 Our code as read: `crates/game_voxel/src/mesher.rs` (`mesh_naive`), `crates/game_voxel/src/appearance.rs`, `crates/game_client/src/terrain/{meshing,chunks,material}.rs`, `terrain.wesl`, ADR 0022 (stage E = greedy meshing and mesh compression), ADR 0019 (biome tint), `reports/Debug tooling.md` (first finding).
 
@@ -62,7 +62,7 @@ Per-face data today (ADR 0022): `FaceTexture { layer: u16, flags: FaceFlags(u8) 
 
 Two adjacent coplanar visible faces of the same direction may merge if and only if everything the fragment sees is equal, cell by cell:
 - **layer and flags**: constant per face direction for a given block, so equal block appearance ⇒ equal; different blocks sharing a texture could merge too (key on appearance, not `BlockId`). Note: `ChunkMesh.blocks` exists per vertex only to look up the tint in `to_bevy_mesh`; a greedy output should carry the resolved appearance instead.
-- **tint**: per block today, so in the key for free. Biome tint (ADR 0019 option V, per vertex) would split merges in blend bands; ADR 0019 already names option S (per-column tint plane in a `ShaderBuffer`, indexed through `MeshTag`) as the fallback that takes tint out of the key (`research_notes/Teinte des biomes voxel/tinting_engineering.md`).
+- **tint**: per block today, so in the key for free. Biome tint (ADR 0019 option V, per vertex) would split merges in blend bands; ADR 0019 already names option S (per-column tint plane in a `ShaderBuffer`, indexed through `MeshTag`) as the fallback that takes tint out of the key (`research_notes/Voxel biome tint/tinting_engineering.md`).
 - **AO**: see 2.2.
 - **random quarter turns**: see 2.3.
 - **Tiling UVs**: with a texture array and a `Repeat` sampler, a merged quad simply runs its UVs `0..w × 0..h`. 0fps on atlases: "all of this is moot if you are using a system that supports texture arrays anyway, since those completely remove all of the additional fragment shader costs associated with greedy meshing." [0fps, texture atlases](https://0fps.net/2013/07/09/texture-atlases-wrapping-and-mip-mapping/). ADR 0022 chose the array for this reason.

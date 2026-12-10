@@ -1,5 +1,5 @@
 //! Top-down PNG maps of the world generator, to tune `worldgen.ron` on pictures rather than
-//! on walks (report "Design génération procédurale voxel", step T1).
+//! on walks (report "Voxel procedural generation design", step T1).
 //!
 //! ```text
 //! cargo run --release -p game_worldgen --example worldmap -- --seed 42 --layer height

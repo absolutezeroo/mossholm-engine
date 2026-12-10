@@ -1,5 +1,5 @@
 //! Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded
-//! (report "Contenu modulaire et mods voxel", ADR 0009).
+//! (report "Modular content and voxel mods", ADR 0009).
 //!
 //! A block has three identities: its namespaced name (`core:stone`, stable on disk and in
 //! content files), its `BlockId` (index in this registry), and its flags (looked up by id

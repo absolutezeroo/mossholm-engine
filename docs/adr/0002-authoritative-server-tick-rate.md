@@ -51,7 +51,7 @@ Option retenue : **2 à 30 Hz**.
 
 ## Amendement du 2026-12-07 : lightyear possède le tick, `game_sim::Tick` en est une copie
 
-> Direction approuvée par l'utilisateur le 2026-12-07 : il a demandé le serveur, le réseau et la génération procédurale, et fait confiance à la recherche (`reports/Serveur réseau et génération procédurale.md`). Statut toujours « Proposé ».
+> Direction approuvée par l'utilisateur le 2026-12-07 : il a demandé le serveur, le réseau et la génération procédurale, et fait confiance à la recherche (`reports/Network server and procedural generation.md`). Statut toujours « Proposé ».
 
 Constat, lu dans le code source de lightyear au tag `0.31.0` (vérifié le 2026-12-07) :
 - lightyear garde son propre compteur dans la ressource `LocalTimeline` ; il l'incrémente en `FixedFirst` (`TimelineSystems::IncrementLocal`) « *including during rollback* » et règle lui-même le pas de `Time<Fixed>` (`TimelinePlugin`).

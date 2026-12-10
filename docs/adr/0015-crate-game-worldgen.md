@@ -2,7 +2,7 @@
 status: Proposé
 date: 2026-12-07
 decision-makers: <toi>
-consulted: agent Claude (rapport `reports/Serveur réseau et génération procédurale.md`, notes `research_notes/Serveur réseau et génération procédurale/worldgen.md`)
+consulted: agent Claude (rapport `reports/Network server and procedural generation.md`, notes `research_notes/Network server and procedural generation/worldgen.md`)
 ---
 
 # ADR-0015 : Crate `game_worldgen` pur, sans Bevy, déterministe à partir de la seed
@@ -68,7 +68,7 @@ Options retenues : **1, a, i**.
 
 **Données d'abord.** Un `worldgen.ron` dans le pack `core`, avec `deny_unknown_fields` et une validation qui collecte toutes les erreurs, comme `blocks.ron` : table de biomes (point climatique, couches de surface par **nom** de bloc, bornes verticales), réglages du monde (niveau de la mer, paramètres de bruit, points de spline, en simples nombres), plus tard minerais et décorations. Le graphe de densité reste en Rust. Le crochet de mod viendra plus tard, sur le modèle de Luanti : une post-passe Wasm par chunk qui reçoit son seul tampon et des requêtes pures (climat, hauteur), jamais les voisins (amendement futur de l'ADR 0013).
 
-**Amendement (2026-12-08, étape W4 du rapport « Design génération procédurale voxel », statut Proposé) : format et versionnage de `worldgen.ron`.**
+**Amendement (2026-12-08, étape W4 du rapport « Voxel procedural generation design », statut Proposé) : format et versionnage de `worldgen.ron`.**
 - Fichier `content/<pack>/worldgen.ron`, parsé par `game_content` (`load_worldgen`) en types de données simples (`WorldgenSettings`), sans logique de génération. `WorldGenerator::new(seed, &settings, &registry)` les consomme et rejoue la validation.
 - Champs : `version` (u32), `sea_level`, `noises` (continentalness, erosion, temperature, humidity, detail, density : `salt` par nom, `period` en blocs avec fréquence = 1/période, `octaves` de 1 à 16, `gain`, `lacunarity`), `splines` (`base_height`, `roughness` : `input` = valeur climatique, `points` = `(x, y)` à x strictement croissant), `density` (`amplitude_scale`, `y_scale`), `biomes` (`name`, point climatique, `top`/`filler` par nom de bloc). Poids d'octaves, minerais, features : ajoutés quand une étape les utilise.
 - Schéma de spline à la Minecraft (`{coordinate, points}`) : l'imbrication (étape C2) élargira `y` en « nombre ou spline » sans casser les fichiers existants.

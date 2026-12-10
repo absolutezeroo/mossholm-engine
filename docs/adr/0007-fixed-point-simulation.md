@@ -2,7 +2,7 @@
 status: Proposé
 date: 2026-12-07
 decision-makers: <toi>
-consulted: agent Claude (rapport `reports/Boucle jouable voxel locale.md`)
+consulted: agent Claude (rapport `reports/Local playable voxel loop.md`)
 ---
 
 # ADR-0007 : Simulation en virgule fixe à 1/4096 de bloc, sans fonctions transcendantes
@@ -77,4 +77,4 @@ Option retenue : **3, `i32` en 1/4096 de bloc**.
 
 - Table de sinus : `const fn` évaluée à la compilation (arithmétique flottante stable en `const fn` : **de mémoire, non vérifié**) ou table commitée avec test.
 - Taille réelle des positions sur le fil (varint de grands `i32`) : à mesurer quand la réplication arrivera.
-- Rapport `reports/Boucle jouable voxel locale.md` ; Box2D, *Determinism* (2024) ; Gaffer on Games, *Floating Point Determinism* ; users.rust-lang.org, *On getting floating points deterministic*.
+- Rapport `reports/Local playable voxel loop.md` ; Box2D, *Determinism* (2024) ; Gaffer on Games, *Floating Point Determinism* ; users.rust-lang.org, *On getting floating points deterministic*.
