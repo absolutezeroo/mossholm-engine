@@ -68,6 +68,15 @@ section! {
         /// How strongly chunks in front of the camera come first: 0 nearest first, at 0.5 a
         /// chunk straight ahead ranks as if half as far.
         view_bonus: f32 = 0.0..=MAX_VIEW_BONUS,
+        /// Degrees the camera turns before the chunks waiting for a mesh are ranked again.
+        rerank_degrees: f32 = 0.0..=180.0,
+        /// Main-thread milliseconds a frame may spend applying the chunks and changes
+        /// received from the server; the rest waits for the next frames.
+        arrival_budget_ms: f32 = 0.0..=100.0,
+        /// Received messages applied every frame whatever the time.
+        min_arrivals_per_frame: usize = 1..=4096,
+        /// Chunk unloads applied per frame at most (raised to min_arrivals_per_frame if lower).
+        max_unloads_per_frame: usize = 1..=65536,
     }
 }
 

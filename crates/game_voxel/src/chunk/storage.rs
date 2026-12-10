@@ -56,6 +56,19 @@ impl Default for ChunkStorage {
 }
 
 impl ChunkStorage {
+    /// Every block the chunk can hold, when that is cheaper than reading its voxels: the one
+    /// block of a uniform chunk, the palette of a paletted one (unused entries included, so
+    /// checking it is at least as strict as checking every voxel); `None` for a direct chunk,
+    /// whose 32,768 voxels must be read. Lets a receiver check block ids against its registry
+    /// in at most 256 reads.
+    pub fn palette(&self) -> Option<&[BlockId]> {
+        match self {
+            Self::Uniform(block) => Some(core::slice::from_ref(block)),
+            Self::Paletted(p) => Some(&p.palette),
+            Self::Direct(_) => None,
+        }
+    }
+
     pub fn get(&self, pos: LocalPos) -> BlockId {
         let i = pos.index();
         match self {
@@ -158,7 +171,7 @@ impl Paletted {
         ((self.data[bit / 64] >> (bit % 64)) & mask) as usize
     }
 
-    fn write(&mut self, i: usize, index: usize) {
+    pub(crate) fn write(&mut self, i: usize, index: usize) {
         let bit = i * usize::from(self.bits);
         let shift = bit % 64;
         let mask = (1u64 << self.bits) - 1;

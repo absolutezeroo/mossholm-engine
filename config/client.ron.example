@@ -68,6 +68,19 @@
         // chunk straight ahead ranks as if half as far.
         // Range: 0 to 0.9.
         // view_bonus: 0.5,
+        // Degrees the camera turns before the chunks waiting for a mesh are ranked again.
+        // Range: 0 to 180.
+        // rerank_degrees: 10.0,
+        // Main-thread milliseconds a frame may spend applying the chunks and changes
+        // received from the server; the rest waits for the next frames.
+        // Range: 0 to 100.
+        // arrival_budget_ms: 2.0,
+        // Received messages applied every frame whatever the time.
+        // Range: 1 to 4096.
+        // min_arrivals_per_frame: 8,
+        // Chunk unloads applied per frame at most (raised to min_arrivals_per_frame if lower).
+        // Range: 1 to 65536.
+        // max_unloads_per_frame: 64,
     ),
     // Grass cards on grass blocks (F3+V toggles them). Distances in blocks.
     grass: (

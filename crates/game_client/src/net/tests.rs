@@ -33,7 +33,7 @@ use crate::character::Character;
 use crate::player::camera::CameraTarget;
 use crate::player::control::LocalPlayer;
 use crate::terrain::chunks::{self, ChunkEntities};
-use crate::terrain::meshing::{self, MeshQueue};
+use crate::terrain::meshing::{self, MeshQueue, MeshingSettings};
 
 const KEY: [u8; 32] = [3; 32];
 const SERVER_ADDR: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 5000);
@@ -263,6 +263,42 @@ fn received_chunks_are_stored_meshed_and_unloaded() {
         .iter(net.client.world())
         .count();
     assert_eq!(meshes, 0, "the mesh entity is despawned");
+}
+
+/// Unloads are done a few per frame (never a crossing's hundreds at once), and a chunk sent
+/// again after its unload (newer: same ordered channel) cancels the pending unload.
+#[test]
+fn unloads_are_paced_and_a_newer_chunk_cancels_its_unload() {
+    let mut net = Net::new();
+    net.client.insert_resource(MeshingSettings {
+        min_arrivals_per_frame: 10,
+        max_unloads_per_frame: 10,
+        ..MeshingSettings::default()
+    });
+    let row: Vec<ChunkPos> = (0..100).map(|x| ChunkPos::new(x, 0, 0)).collect();
+    net.send(row.iter().map(|&pos| uniform(pos, BlockId::AIR)));
+    net.step_until(|net| net.client_world().chunk_positions().count() == row.len());
+    let kept = row[50];
+    net.send(row.iter().map(|&pos| WorldToClient::ChunkUnload { pos }));
+    net.send([uniform(kept, BlockId::AIR)]);
+    let mut counts = Vec::new();
+    net.step_until(|net| {
+        let count = net.client_world().chunk_positions().count();
+        counts.push(count);
+        count == 1
+    });
+    for pair in counts.windows(2) {
+        assert!(pair[0].saturating_sub(pair[1]) <= 10, "{counts:?}");
+    }
+    let left: Vec<_> = net.client_world().chunk_positions().collect();
+    assert_eq!(left, [kept]);
+    assert_eq!(
+        net.client
+            .world()
+            .resource::<super::world_sync::WorldInbox>()
+            .pending_unloads(),
+        0
+    );
 }
 
 #[test]
