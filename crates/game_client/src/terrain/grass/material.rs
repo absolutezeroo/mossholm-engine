@@ -39,6 +39,7 @@ use super::blades::{ATTRIBUTE_BLADE, BladeParams};
 use super::cards::{ATTRIBUTE_CARD_ROOT, CoverLooks, Sprite, clamp_or_min};
 use super::field::sane_radius;
 use super::interaction::{INTERACTOR_CAPACITY, Interactors, gather_interactors};
+use super::reach::GrassReach;
 use super::wind::WindPhases;
 use super::{GrassSettings, GrassStyle, MAX_BEND, TEMPORARY_COVER};
 use crate::terrain::chunks::{Appearances, BlockLooks};
@@ -132,8 +133,8 @@ impl GrassLook {
 }
 
 /// What the vertex stage does to the cards, `GrassShape` in `grass.wesl` (same fields, same
-/// order: checked by a test). From [`GrassSettings`], every value made safe (no division by
-/// zero, no NaN), and the [`WindPhases`] of the frame.
+/// order: checked by a test). From [`GrassSettings`] and the [`GrassReach`], every value made
+/// safe (no division by zero, no NaN), and the [`WindPhases`] of the frame.
 #[derive(ShaderType, Clone, Copy, Debug, PartialEq)]
 pub struct GrassShape {
     /// Cards shrink toward their root over the last `1 / fade_inv_band` blocks before
@@ -180,14 +181,14 @@ const MIN_WAVE_BAND: f32 = 0.01;
 const MAX_WAVE_MEANDER: f32 = 4.0;
 
 impl GrassShape {
-    pub fn new(settings: &GrassSettings, phases: WindPhases) -> Self {
+    pub fn new(settings: &GrassSettings, reach: GrassReach, phases: WindPhases) -> Self {
         // The build radius: past it, no chunk has grass, so every card is gone by then.
-        let fade_end = sane_radius(settings.radius);
-        let fade_start = clamp_or_min(settings.fade_start, 0.0, fade_end);
+        let fade_end = sane_radius(reach.radius);
+        let fade_start = clamp_or_min(reach.fade_start, 0.0, fade_end);
         let band = (fade_end - fade_start).max(MIN_FADE_BAND);
         let bend = |value: f32| clamp_or_min(value, 0.0, MAX_BEND);
         let blades = BladeParams::new(settings);
-        let density = blades.density();
+        let density = blades.density(reach);
         Self {
             fade_end,
             fade_inv_band: 1.0 / band,
@@ -407,6 +408,7 @@ fn create_grass_material(
     array: Option<Res<'_, BlockTextureArray>>,
     looks: Option<Res<'_, GrassLooks>>,
     settings: Res<'_, GrassSettings>,
+    reach: Res<'_, GrassReach>,
     mut materials: ResMut<'_, Assets<GrassMaterial>>,
 ) {
     let (Some(array), Some(_)) = (array, looks) else {
@@ -427,7 +429,7 @@ fn create_grass_material(
         extension: GrassExtension {
             textures: array.0.clone(),
             look: GrassLook::new(&settings),
-            shape: GrassShape::new(&settings, WindPhases::default()),
+            shape: GrassShape::new(&settings, *reach, WindPhases::default()),
             interaction: GrassInteraction::new(&settings, &Interactors::default()),
             toon: ToonLook::default(),
         },
@@ -435,12 +437,13 @@ fn create_grass_material(
     commands.insert_resource(GrassMaterialHandle(material));
 }
 
-/// Writes the uniforms into the material when they changed: the settings, the wind phases
-/// (every frame while the wind blows) or the interactors (every frame while a character
-/// moves). Not while grass is hidden: no mesh uses the material then, and the settings
+/// Writes the uniforms into the material when they changed: the settings, the reach (every
+/// frame while it eases toward a new view distance), the wind phases (every frame while the
+/// wind blows) or the interactors (every frame while a character moves). Not while grass is hidden: no mesh uses the material then, and the settings
 /// change that shows it again writes them.
 fn update_uniforms(
     settings: Res<'_, GrassSettings>,
+    reach: Res<'_, GrassReach>,
     phases: Res<'_, WindPhases>,
     interactors: Res<'_, Interactors>,
     handle: Option<Res<'_, GrassMaterialHandle>>,
@@ -450,7 +453,7 @@ fn update_uniforms(
         return;
     };
     let look = GrassLook::new(&settings);
-    let shape = GrassShape::new(&settings, *phases);
+    let shape = GrassShape::new(&settings, *reach, *phases);
     let interaction = GrassInteraction::new(&settings, &interactors);
     // Compared through `Deref` first: a write through `DerefMut` marks the material changed.
     if let Some(mut material) = materials.get_mut(&handle.0)
@@ -716,8 +719,9 @@ mod tests {
             wave: 4.5,
         };
         let settings = GrassSettings::default();
-        let shape = GrassShape::new(&settings, phases);
-        assert_eq!(shape.fade_end, settings.radius);
+        let reach = GrassReach::default();
+        let shape = GrassShape::new(&settings, reach, phases);
+        assert_eq!(shape.fade_end, reach.radius);
         assert!((1.0 / shape.fade_inv_band - 12.0).abs() < 1e-4);
         assert!((shape.wind_direction.length() - 1.0).abs() < 1e-6);
         assert_eq!(
@@ -729,13 +733,15 @@ mod tests {
         // The density the meshes were built for.
         let blades = BladeParams::new(&settings);
         assert_eq!(shape.blades, f32::from(blades.blades()));
-        assert_eq!(shape.density_slope, blades.density().slope);
+        assert_eq!(shape.density_slope, blades.density(reach).slope);
         assert_eq!(shape.min_density, settings.min_density);
         assert_eq!(shape.max_widen, settings.max_widen);
 
-        let bad = GrassSettings {
+        let bad_reach = GrassReach {
             radius: f32::NAN,
             fade_start: f32::NAN,
+        };
+        let bad = GrassSettings {
             view_lean: 9.0,
             wind_direction: Vec2::new(f32::NAN, 1.0),
             gust_strength: -1.0,
@@ -750,7 +756,7 @@ mod tests {
             max_widen: f32::NAN,
             ..GrassSettings::default()
         };
-        let shape = GrassShape::new(&bad, phases);
+        let shape = GrassShape::new(&bad, bad_reach, phases);
         assert_eq!(shape.wave_strength, MAX_BEND);
         assert_eq!(shape.wave_inv_length, 1.0 / MIN_NOISE_SCALE);
         assert_eq!(shape.wave_band, MIN_WAVE_BAND);
@@ -767,9 +773,10 @@ mod tests {
         assert_eq!(shape.flutter_inv_scale, 0.0);
         // A fade start past the radius: a hard edge at the radius, still no division by 0.
         let late = GrassShape::new(
-            &GrassSettings {
+            &settings,
+            GrassReach {
+                radius: 48.0,
                 fade_start: 500.0,
-                ..GrassSettings::default()
             },
             phases,
         );

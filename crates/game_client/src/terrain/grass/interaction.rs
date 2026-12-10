@@ -17,6 +17,7 @@ use bevy::prelude::*;
 
 use super::GrassSettings;
 use super::field::sane_radius;
+use super::reach::GrassReach;
 use crate::character::Character;
 use crate::player::camera::OrbitCamera;
 use crate::player::control::LocalPlayer;
@@ -118,9 +119,10 @@ pub fn gather(
 }
 
 /// How far from the camera a character can still touch a drawn card: the cards are gone at
-/// the build radius, and a character reaches [`GrassSettings::interact_radius`] around it.
-fn reach(settings: &GrassSettings) -> f32 {
-    sane_radius(settings.radius) + sane_radius(settings.interact_radius)
+/// the build radius ([`GrassReach::radius`]), and a character reaches
+/// [`GrassSettings::interact_radius`] around it.
+fn reach(settings: &GrassSettings, grass: GrassReach) -> f32 {
+    sane_radius(grass.radius) + sane_radius(settings.interact_radius)
 }
 
 pub fn plugin(app: &mut App) {
@@ -133,6 +135,7 @@ pub fn plugin(app: &mut App) {
 /// Gathers this frame's [`Interactors`]; none while grass is hidden or without a camera.
 pub(super) fn gather_interactors(
     settings: Res<'_, GrassSettings>,
+    grass: Res<'_, GrassReach>,
     // The orbit camera, or the F4 free camera (the same entity).
     cameras: Query<'_, '_, &Transform, With<OrbitCamera>>,
     // A character is a top-level entity whose `Transform` is at its feet.
@@ -146,7 +149,7 @@ pub(super) fn gather_interactors(
                 .iter()
                 .map(|(transform, local)| (transform.translation, local)),
             settings.max_interactors,
-            reach(&settings),
+            reach(&settings, *grass),
         ),
         _ => Interactors::default(),
     };
@@ -243,6 +246,7 @@ mod tests {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .init_resource::<GrassSettings>()
+            .init_resource::<GrassReach>()
             .add_plugins(plugin);
         let world = app.world_mut();
         world.spawn((OrbitCamera::default(), Transform::from_xyz(0.0, 10.0, 0.0)));

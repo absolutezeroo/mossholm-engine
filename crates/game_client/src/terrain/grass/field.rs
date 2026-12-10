@@ -1,6 +1,7 @@
-//! The grass around the camera: one mesh entity per loaded chunk within
-//! [`GrassSettings::radius`], built on the `AsyncComputeTaskPool` ([`build_cards`] and the
-//! Bevy mesh), nearest first, at most [`GrassSettings::max_builds_in_flight`] at once.
+//! The grass around the camera: one mesh entity per loaded chunk within the radius of
+//! [`GrassReach`] (a share of the view distance, `super::reach`), built on the
+//! `AsyncComputeTaskPool` ([`build_cards`] and the Bevy mesh), nearest first, at most
+//! [`GrassSettings::max_builds_in_flight`] at once.
 //!
 //! A chunk's grass depends on the chunk and the chunk above it, so the field keeps the two
 //! shared snapshots (`Arc`) each mesh was built from and compares them by pointer with the
@@ -21,8 +22,10 @@
 //! loading or unloading (streaming) goes through the async builds.
 //!
 //! Grass is dropped when its chunk leaves `radius + hysteresis`, unloads, or changes while
-//! outside `radius`. The shader shrinks every card and blade to nothing at `radius`
-//! ([`GrassSettings::fade_start`]), so grass never pops at the edge.
+//! outside `radius`. The shader shrinks every card and blade to nothing at `radius` (from
+//! [`GrassReach::fade_start`]), so grass never pops at the edge. The reach is not part of
+//! [`MeshParams`]: when it follows a new view distance, nothing is rebuilt as a whole
+//! (chunks come and go at the edge, blade sections change density step by step).
 //!
 //! **Blade density** (step G5): each mesh holds, per 8×8-column section, the blades per block
 //! the shader can show there ([`BladeParams::lod`]); a section whose step changes rebuilds its
@@ -50,6 +53,7 @@ use game_voxel::{CHUNK_SIZE, ChunkPos, ChunkStorage};
 use super::blades::{BladeParams, Lod, SECTIONS, build_blades};
 use super::cards::{Above, CardParams, CoverLooks, build_cards, same_openings_below};
 use super::material::{GrassLooks, GrassMaterial, GrassMaterialHandle};
+use super::reach::GrassReach;
 use super::{GrassSettings, GrassStyle};
 use crate::player::camera::OrbitCamera;
 
@@ -64,7 +68,8 @@ const NO_LOD: Lod = [0; SECTIONS];
 #[derive(Component, Debug, Default)]
 pub struct GrassChunk;
 
-/// What the meshes are built with, from [`GrassSettings`]: a change rebuilds them all.
+/// What the meshes are built with, from [`GrassSettings`]: a change rebuilds them all. Not
+/// the reach ([`GrassReach`]), which only picks the chunks and the blade density.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MeshParams {
     Cards(CardParams),
@@ -79,13 +84,20 @@ impl MeshParams {
         }
     }
 
-    /// The density chunk `pos` should be built with, seen from `camera`, `current` being
-    /// what its mesh holds (if built); held back while `over_budget`.
-    fn lod(&self, camera: Vec3, pos: ChunkPos, current: Option<&Lod>, over_budget: bool) -> Lod {
+    /// The density chunk `pos` should be built with, seen from `camera` with `reach`,
+    /// `current` being what its mesh holds (if built); held back while `over_budget`.
+    fn lod(
+        &self,
+        reach: GrassReach,
+        camera: Vec3,
+        pos: ChunkPos,
+        current: Option<&Lod>,
+        over_budget: bool,
+    ) -> Lod {
         match self {
             Self::Cards(_) => NO_LOD,
             Self::Blades(params) => {
-                let lod = params.lod(camera, pos, current);
+                let lod = params.lod(reach, camera, pos, current);
                 if over_budget {
                     params.capped(lod, current)
                 } else {
@@ -432,12 +444,14 @@ fn update_field(
     mut commands: Commands<'_, '_>,
     world: Res<'_, VoxelWorld>,
     settings: Res<'_, GrassSettings>,
+    reach: Res<'_, GrassReach>,
     looks: Option<Res<'_, GrassLooks>>,
     material: Option<Res<'_, GrassMaterialHandle>>,
     cameras: Query<'_, '_, &Transform, With<OrbitCamera>>,
     mut meshes: ResMut<'_, Assets<Mesh>>,
     mut field: ResMut<'_, GrassField>,
 ) {
+    let reach = *reach;
     // Toggled off, or a new style or shape: start over. Colours, fade, lean, wind and
     // interaction are uniforms (`super::material`): no rebuild.
     let params = MeshParams::new(&settings);
@@ -459,7 +473,7 @@ fn update_field(
         return;
     };
     let center = camera.translation;
-    let radius = sane_radius(settings.radius);
+    let radius = sane_radius(reach.radius);
     let keep = sane_radius(radius + settings.hysteresis.max(0.0));
 
     // Out of range, unloaded, or changed while outside the build radius.
@@ -498,7 +512,7 @@ fn update_field(
         &world,
         &looks.0,
         &params,
-        |pos, current| params.lod(center, pos, Some(current), over_budget),
+        |pos, current| params.lod(reach, center, pos, Some(current), over_budget),
         settings.max_sync_builds,
         &mut scene,
     );
@@ -510,7 +524,13 @@ fn update_field(
         };
         let chunk_above = world.shared_chunk(above(pos));
         let built = field.built.get(&pos);
-        let lod = params.lod(center, pos, built.map(|built| &built.lod), over_budget);
+        let lod = params.lod(
+            reach,
+            center,
+            pos,
+            built.map(|built| &built.lod),
+            over_budget,
+        );
         let current = |source: &Source, built_lod: &Lod| {
             source.matches(chunk, chunk_above) && *built_lod == lod
         };
@@ -664,6 +684,7 @@ mod tests {
             .init_resource::<Assets<Mesh>>()
             .insert_resource(world)
             .insert_resource(settings)
+            .init_resource::<GrassReach>()
             .insert_resource(looks())
             .insert_resource(GrassMaterialHandle(Handle::default()))
             .add_plugins(plugin);
@@ -781,8 +802,8 @@ mod tests {
         update_until_idle(&mut app);
         let builds = field(&app).builds();
         {
+            app.world_mut().resource_mut::<GrassReach>().fade_start = 10.0;
             let mut settings = app.world_mut().resource_mut::<GrassSettings>();
-            settings.fade_start = 10.0;
             settings.gust_strength = 0.1;
             settings.wind_direction = Vec2::new(0.0, 1.0);
             settings.tip_value = 0.5;
@@ -879,6 +900,43 @@ mod tests {
         update_until_idle(&mut app);
         assert_eq!(field(&app).builds(), builds);
         assert_eq!(field(&app).vertices(), thin);
+    }
+
+    /// A new reach (the view distance changed) never clears the field: the chunk keeps its
+    /// grass while the radius shrinks past it, sections rebuild with the new density, and
+    /// the grass goes only once the chunk is past the radius and its hysteresis.
+    #[test]
+    fn a_new_reach_moves_the_edge_without_clearing() {
+        let camera = Vec3::new(16.0, 20.0, -20.0);
+        let mut app = blade_app(camera, GrassSettings::default());
+        update_until_idle(&mut app);
+        let before = field(&app).vertices();
+        assert!(before > 0);
+        // Nearer edge: the chunk, 20 blocks away, is within the new radius; its far
+        // sections now hold nothing.
+        app.world_mut().insert_resource(GrassReach {
+            radius: 30.0,
+            fade_start: 22.5,
+        });
+        app.update();
+        assert_eq!(field(&app).chunks(), 1, "kept while rebuilding");
+        update_until_idle(&mut app);
+        assert_eq!(field(&app).chunks(), 1);
+        assert!(field(&app).vertices() < before);
+        // Farther edge: denser again.
+        app.world_mut().insert_resource(GrassReach {
+            radius: 72.0,
+            fade_start: 54.0,
+        });
+        update_until_idle(&mut app);
+        assert!(field(&app).vertices() > before);
+        // Too short for the chunk (past the radius and its hysteresis): dropped.
+        app.world_mut().insert_resource(GrassReach {
+            radius: 10.0,
+            fade_start: 7.5,
+        });
+        update_until_idle(&mut app);
+        assert_eq!(field(&app).chunks(), 0);
     }
 
     /// The chunk budget's cuts are counted; the style switch rebuilds everything.

@@ -312,18 +312,27 @@ pub(super) fn for_each_site(
         return;
     }
     for local in LocalPos::all() {
-        let Some(tint) = looks.tint(chunk.get(local)) else {
-            continue;
-        };
-        // `LocalPos::new` is `None` on the top layer: the block above is in `above`.
-        let open = match LocalPos::new(local.x(), local.y() + 1, local.z()) {
-            Some(up) => chunk.get(up) == BlockId::AIR,
-            None => above.is_air(local.x(), local.z()),
-        };
-        if open {
+        if let Some(tint) = site_tint(chunk, above, looks, local) {
             site(pos.block(local), local, tint);
         }
     }
+}
+
+/// The tint of the block at `local` if its top is a site (a block that grows grass with air
+/// right above it), `None` otherwise.
+pub(super) fn site_tint(
+    chunk: &ChunkStorage,
+    above: Above<'_>,
+    looks: &CoverLooks,
+    local: LocalPos,
+) -> Option<[f32; 3]> {
+    let tint = looks.tint(chunk.get(local))?;
+    // `LocalPos::new` is `None` on the top layer: the block above is in `above`.
+    let open = match LocalPos::new(local.x(), local.y() + 1, local.z()) {
+        Some(up) => chunk.get(up) == BlockId::AIR,
+        None => above.is_air(local.x(), local.z()),
+    };
+    open.then_some(tint)
 }
 
 /// The cards of the site on top of block `block` (`local` in its chunk).

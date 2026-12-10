@@ -14,9 +14,11 @@
 //! - [`wind`]: the wind's noise phases, our own wrapped clock (never Bevy's `globals.time`);
 //! - [`interaction`]: the characters the cards bend away from this frame (the local player,
 //!   then those nearest the camera), a bounded list for the material's uniform;
-//! - [`field`]: one grass mesh entity per chunk within [`GrassSettings::radius`] of the
-//!   camera, built on the `AsyncComputeTaskPool`, rebuilt in the frame of an edit, dropped
-//!   when it leaves the radius.
+//! - [`reach`]: how far the grass reaches ([`reach::GrassReach`]), a share of the view
+//!   distance within bounds, eased toward it when the view distance changes;
+//! - [`field`]: one grass mesh entity per chunk within the reach of the camera, built on the
+//!   `AsyncComputeTaskPool`, rebuilt in the frame of an edit, dropped when it leaves the
+//!   reach.
 //!
 //! The terrain keeps its own single material and batch: grass adds one batch of its own.
 //! Windowed app only ([`build_app`](crate::build_app)): headless apps have no grass.
@@ -26,6 +28,7 @@ pub mod cards;
 pub mod field;
 pub mod interaction;
 pub mod material;
+pub mod reach;
 pub mod wind;
 
 use bevy::prelude::*;
@@ -78,25 +81,36 @@ pub const TEMPORARY_COVER: CoverRule = CoverRule {
 /// documented value set; C5 will load this resource from the file. Out-of-range values are
 /// clamped where they are used. The colour values are art direction of the spike: step G4
 /// moves them into the pack's `cover` data. Only the style and the shape of the active style
-/// rebuild the meshes (`field::MeshParams`: `cards::CardParams`, or `blades::BladeParams`,
-/// which also holds the blade density, hence `radius` and `fade_start`); colours, fade,
-/// lean, wind and interaction are material uniforms.
+/// rebuild every mesh (`field::MeshParams`: `cards::CardParams`, or `blades::BladeParams`);
+/// the reach (radius and fade, [`reach::GrassReach`]) only changes which chunks have grass
+/// and the density of each blade section; colours, fade, lean, wind and interaction are
+/// material uniforms.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct GrassSettings {
     /// Whether grass is drawn (F3+V toggles it).
     pub enabled: bool,
     /// Blades or cards.
     pub style: GrassStyle,
-    /// Grass is built for every loaded chunk whose box comes within this many blocks of the
-    /// camera (at most `field::MAX_RADIUS`).
-    pub radius: f32,
-    /// Blocks past `radius` before a chunk's grass is dropped, so a chunk at the edge is not
-    /// rebuilt each time the camera wobbles across it.
+    /// The grass radius as a share of the view distance (in blocks: chunks × `CHUNK_SIZE`):
+    /// grass is built for every loaded chunk whose box comes within the radius of the camera
+    /// ([`reach::GrassReach`]). A share rather than a distance, so a longer view distance
+    /// shows grass farther, within `min_radius..=max_radius` for its cost.
+    pub radius_share: f32,
+    /// Smallest and largest grass radius, in blocks (at most `field::MAX_RADIUS`).
+    pub min_radius: f32,
+    pub max_radius: f32,
+    /// Where grass starts to shrink toward its root, as a share of the radius (0 to 1): it is
+    /// gone at the radius, so a chunk's grass never pops in or out. Blades also thin down to
+    /// `min_density` there.
+    pub fade_start_share: f32,
+    /// How fast the radius follows a change of the view distance, in blocks per second (0 or
+    /// less: at once). No mesh is rebuilt for it as a whole: the fade moves with the radius,
+    /// chunks entering it are built and leaving chunks are dropped as when the camera moves,
+    /// and blade sections change density step by step.
+    pub radius_speed: f32,
+    /// Blocks past the radius before a chunk's grass is dropped, so a chunk at the edge is
+    /// not rebuilt each time the camera wobbles across it.
     pub hysteresis: f32,
-    /// Distance from the camera, in blocks, where cards start to shrink toward their root;
-    /// they are gone at `radius`, so a chunk's grass never pops in or out (clamped to
-    /// `0..=radius`).
-    pub fade_start: f32,
     /// Grass meshes built at once on the `AsyncComputeTaskPool` (shared with chunk meshing).
     pub max_builds_in_flight: usize,
     /// Grass meshes rebuilt within the frame of an edit, like the terrain's
@@ -161,8 +175,8 @@ pub struct GrassSettings {
     /// moves (the card keeps its length), and the wind fades out where characters press.
     pub interact_strength: f32,
 
-    // Blades style (step G5). The geometry values (count, segments, sizes, curve, overhang,
-    // density and its steps, budgets) rebuild the meshes; the look values are uniforms.
+    // Blades style (step G5). The geometry values (count, segments, kinds, variation, density
+    // and its steps, budgets) rebuild the meshes; the look values are uniforms.
     /// Blades per block near the camera, 1 to `blades::MAX_BLADES_PER_BLOCK`; farther
     /// sections of a chunk get fewer (`full_density_radius`, `min_density`).
     pub blades_per_block: u8,
@@ -171,24 +185,42 @@ pub struct GrassSettings {
     pub blade_segments: u8,
     /// Segments of a blade in thinned sections (1 to `blade_segments`).
     pub far_blade_segments: u8,
-    /// Height range of a blade, in blocks: each blade picks one from its position hash.
-    pub blade_min_height: f32,
-    pub blade_max_height: f32,
-    /// Width range of a blade at its base, in blocks; it tapers to a point at the tip.
-    pub blade_min_width: f32,
-    pub blade_max_width: f32,
-    /// Range of a blade's still curve: horizontal reach of its tip per block of height (a
-    /// quadratic curve, upright at the root). Wind and characters bend it further.
-    pub blade_min_curve: f32,
-    pub blade_max_curve: f32,
-    /// How far past the edges of its block's top face a blade's root may stand, in blocks
-    /// (at most `blades::MAX_OVERHANG`): grass spills a little over block edges instead of
-    /// stopping square.
-    pub blade_overhang: f32,
+    /// The kinds of blades mixed in the grass, at most `blades::MAX_BLADE_KINDS` (the rest
+    /// ignored; none: one [`BladeKind::default`]). Each blade picks one by weight, the weights
+    /// modulated by a slow noise per kind (`kind_patchiness`), so kinds gather in patches.
+    pub blade_kinds: Vec<BladeKind>,
+    /// Size of a cell of the noise that makes patches of taller and shorter grass, in blocks.
+    pub height_patch_scale: f32,
+    /// Height factor of the shortest and of the tallest patches (each blade's height from its
+    /// kind times the factor of the place it grows).
+    pub height_patch_min: f32,
+    pub height_patch_max: f32,
+    /// Share of the blades that stand out taller than their neighbours (0 to 1), and by which
+    /// factor (1 to `blades::MAX_TALL_FACTOR`).
+    pub tall_blade_share: f32,
+    pub tall_blade_factor: f32,
+    /// Size of a cell of the noise that gathers the kinds in patches, in blocks.
+    pub kind_patch_scale: f32,
+    /// How much that noise sways the kinds' weights (0: evenly mixed everywhere; 1: a kind
+    /// can vanish where its noise is lowest).
+    pub kind_patchiness: f32,
+    /// How far a root moves from its place in the even sequence of its block, as a share of
+    /// the spacing between `blades_per_block` blades (0 to 1): breaks the sequence's lattice,
+    /// which would otherwise repeat block after block in rows.
+    pub blade_root_jitter: f32,
+    /// Largest twist of a blade from its root to its tip, in radians (at most
+    /// `blades::MAX_TWIST`), either way: its faces turn along its length.
+    pub blade_max_twist: f32,
+    /// How far a bent blade (wind, characters, view lean) may pass a closed edge of its
+    /// block's top face, in blocks (at most `blades::MAX_EDGE_SLACK`). Blades never stand
+    /// past their face: a side whose neighbours across it are not grass sites at the same
+    /// level (a step, a cliff, a wall, a chunk border) is closed, and blades near it bend
+    /// less (`blades` module docs).
+    pub blade_edge_slack: f32,
     /// Within this distance of the camera, in blocks, every blade is shown.
     pub full_density_radius: f32,
-    /// Share of the blades still shown at `fade_start` and beyond (0.05 to 1): the density
-    /// falls linearly from 1 at `full_density_radius` to it. The survivors widen.
+    /// Share of the blades still shown where the fade starts and beyond (0.05 to 1): the
+    /// density falls linearly from 1 at `full_density_radius` to it. The survivors widen.
     pub min_density: f32,
     /// Widest a surviving blade gets where the density thins, as a factor of its width (1 to
     /// `blades::MAX_WIDEN`): it widens by `1 / sqrt(density)` up to this, so thinned grass
@@ -240,11 +272,16 @@ pub struct GrassSettings {
 }
 
 impl Default for GrassSettings {
-    /// A 48-block radius (the research note's default) with a 12-block fade (Veloren's).
-    /// Blades: 20 per block within 16 blocks of the camera, 3 segments, 0.5 to 0.8 block tall
-    /// (lush, below a player's waist), thinning to a quarter at 36 blocks (survivors up to 1.6
-    /// times wider, 2 segments): about 0.65 M vertices on a flat meadow, 143 k for the
-    /// densest chunk (estimate in the `blades` module docs). Cards: three crossed cards per
+    /// A radius of 3/16 of the view distance between 24 and 80 blocks (48 at the default 8
+    /// chunks, the research note's default), the last quarter of it a fade (12 blocks at 48,
+    /// Veloren's), eased at 16 blocks/s. Blades: 20 per block within 16 blocks of the camera,
+    /// 3 segments, thinning to a quarter where the fade starts (survivors up to 1.6 times
+    /// wider, 2 segments): about 0.65 M vertices on a flat meadow at the default view
+    /// distance, 143 k for the densest chunk (estimate in the `blades` module docs). Four
+    /// kinds ([`BladeKind::defaults`]), in patches about 12 blocks wide; heights times 0.65
+    /// to 1.35 in patches about 9 blocks wide, one blade in 25 a third taller; roots moved
+    /// 0.6 of a spacing off the even sequence, twisted up to 0.6 radian (34 degrees), bent
+    /// tips at most 0.05 block past a closed edge. Cards: three crossed cards per
     /// block, 0.3 to 0.55 block tall. A breeze: a slow gust noise, rolling waves 20 blocks
     /// apart at 6 blocks/s bending tips about 19 degrees more on their crests, a flutter of
     /// about 1.5 swings per second. Eight characters bend the grass, within a block of their
@@ -253,9 +290,12 @@ impl Default for GrassSettings {
         Self {
             enabled: true,
             style: GrassStyle::Blades,
-            radius: 48.0,
+            radius_share: 0.1875,
+            min_radius: 24.0,
+            max_radius: 80.0,
+            fade_start_share: 0.75,
+            radius_speed: 16.0,
             hysteresis: 8.0,
-            fade_start: 36.0,
             max_builds_in_flight: 2,
             max_sync_builds: 8,
             cards_per_block: 3,
@@ -282,13 +322,17 @@ impl Default for GrassSettings {
             blades_per_block: 20,
             blade_segments: 3,
             far_blade_segments: 2,
-            blade_min_height: 0.5,
-            blade_max_height: 0.8,
-            blade_min_width: 0.08,
-            blade_max_width: 0.14,
-            blade_min_curve: 0.1,
-            blade_max_curve: 0.45,
-            blade_overhang: 0.08,
+            blade_kinds: BladeKind::defaults(),
+            height_patch_scale: 9.0,
+            height_patch_min: 0.65,
+            height_patch_max: 1.35,
+            tall_blade_share: 0.04,
+            tall_blade_factor: 1.35,
+            kind_patch_scale: 12.0,
+            kind_patchiness: 0.6,
+            blade_root_jitter: 0.6,
+            blade_max_twist: 0.6,
+            blade_edge_slack: 0.05,
             full_density_radius: 16.0,
             min_density: 0.25,
             max_widen: 1.6,
@@ -312,8 +356,100 @@ impl Default for GrassSettings {
     }
 }
 
+/// A kind of grass blade (step G5 refinement): its share of the blades, its size, shape and
+/// colour ranges. Every blade picks a kind ([`GrassSettings::blade_kinds`]), then its own
+/// values within the kind's ranges from its position hash. Data, not code: a new kind is a
+/// new entry (until G4 moves the kinds into the pack's `cover` data with the colours).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BladeKind {
+    /// Relative share of the blades of this kind (0 or more; the shares need not add up to
+    /// 1).
+    pub weight: f32,
+    /// Height range, in blocks, before the patch factor
+    /// ([`GrassSettings::height_patch_min`]).
+    pub min_height: f32,
+    pub max_height: f32,
+    /// Width range at the base, in blocks; a blade tapers to a point at its tip.
+    pub min_width: f32,
+    pub max_width: f32,
+    /// Range of the still curve: horizontal reach of the tip per block of height, toward the
+    /// side the blade faces (a quadratic curve, upright at the root).
+    pub min_curve: f32,
+    pub max_curve: f32,
+    /// Largest straight lean per block of height (0 up to it), in a direction of the blade's
+    /// own, apart from the side it faces and curves toward.
+    pub max_lean: f32,
+    /// Factor on the block's linear tint (r, g, b): the kind's own value and hue (each
+    /// result clamped to 1).
+    pub tint: [f32; 3],
+}
+
+impl Default for BladeKind {
+    /// The common meadow blade, 0.45 to 0.75 block tall.
+    fn default() -> Self {
+        Self {
+            weight: 1.0,
+            min_height: 0.45,
+            max_height: 0.75,
+            min_width: 0.08,
+            max_width: 0.13,
+            min_curve: 0.1,
+            max_curve: 0.45,
+            max_lean: 0.15,
+            tint: [1.0, 1.0, 1.0],
+        }
+    }
+}
+
+impl BladeKind {
+    /// The default mix: meadow blades (55 %), tall thin straight blades a little lighter and
+    /// yellower (20 %), short wide curled blades a little darker and bluer (15 %), and splayed
+    /// tufts leaning far out (10 %).
+    pub fn defaults() -> Vec<Self> {
+        let meadow = Self {
+            weight: 0.55,
+            ..Self::default()
+        };
+        let tall = Self {
+            weight: 0.2,
+            min_height: 0.7,
+            max_height: 1.0,
+            min_width: 0.05,
+            max_width: 0.08,
+            min_curve: 0.05,
+            max_curve: 0.3,
+            max_lean: 0.12,
+            tint: [1.06, 1.03, 0.88],
+        };
+        let short = Self {
+            weight: 0.15,
+            min_height: 0.25,
+            max_height: 0.42,
+            min_width: 0.12,
+            max_width: 0.18,
+            min_curve: 0.25,
+            max_curve: 0.6,
+            max_lean: 0.2,
+            tint: [0.88, 0.97, 0.95],
+        };
+        let tuft = Self {
+            weight: 0.1,
+            min_height: 0.3,
+            max_height: 0.5,
+            min_width: 0.06,
+            max_width: 0.1,
+            min_curve: 0.35,
+            max_curve: 0.7,
+            max_lean: 0.5,
+            tint: [0.96, 1.02, 0.9],
+        };
+        vec![meadow, tall, short, tuft]
+    }
+}
+
 pub fn plugin(app: &mut App) {
     app.init_resource::<GrassSettings>().add_plugins((
+        reach::plugin,
         material::plugin,
         wind::plugin,
         interaction::plugin,

@@ -1,15 +1,51 @@
-//! Grass blade generation (step G5 of `reports/Stylized grass.md`): dense, thin, tapered
-//! geometric blades on the same sites as the cards ([`super::cards`]), no texture.
+//! Grass blade generation (step G5 of `reports/Stylized grass.md`, refined after the owner's
+//! first look): dense, thin, tapered geometric blades on the same sites as the cards
+//! ([`super::cards`]), no texture.
 //!
 //! A pure function of the chunk, the chunk above it, the looks and the density of each 8×8
 //! column **section** of the chunk ([`Lod`]), run in a grass build task off the main thread
 //! (`super::field`). Each blade is a strip of [`BladeParams`]'s segments narrowing to a point,
-//! curved forward, built from an integer hash of its block's world position and its **rank**
-//! in the block (no RNG, no world seed, ADR 0022's rule for looks): the same blade in every
-//! build, session and client, and an edit never moves the blades of other blocks. Roots follow
-//! a low-discrepancy sequence by rank (R2, shifted per block), so the first `n` blades of a
-//! block cover its face evenly for any `n`: the shader thins blades by rank with distance
-//! (`blade_offset` in `grass.wesl`) and a section's mesh holds only the ranks it can show.
+//! built from an integer hash of its block's world position and its **rank** in the block,
+//! and from slow value noises of its world position (no RNG, no world seed, ADR 0022's rule
+//! for looks): the same blade in every build, session and client. Roots follow a
+//! low-discrepancy sequence by rank (R2, shifted, turned or mirrored per block, then each
+//! root jittered a little so the sequence's lattice does not repeat block after block), so
+//! the first `n` blades of a block cover its face evenly for any `n`: the shader thins blades
+//! by rank with distance (`blade_offset` in `grass.wesl`) and a section's mesh holds only the
+//! ranks it can show.
+//!
+//! # Variety
+//!
+//! - **Kinds** ([`BladeKind`]): every blade picks one of the configured kinds by weight, the
+//!   weights swayed by a slow noise per kind, so kinds gather in patches (thin tall blades
+//!   here, short wide ones there); each kind has its size, curve and lean ranges and a factor
+//!   on the block's tint.
+//! - **Height**: the kind's height range, times a patch factor from a slow two-octave noise
+//!   sharpened toward its extremes (clearly taller and clearly shorter patches), times
+//!   `tall_blade_factor` for a few blades.
+//! - **Shape**: a random yaw (the side the blade faces and curves toward), a straight lean in
+//!   a direction of its own, a quadratic curve, and a twist along its length (each vertex
+//!   carries its own yaw: the faces turn).
+//!
+//! # Edges: blades never hang over a step
+//!
+//! A root always stands on its block's top face. Each side of the face is **open** when the
+//! three columns across it (the neighbour and its two diagonals) are sites at the same level
+//! (grass with air above): grass continues there, and a blade may lean over it (the region it
+//! may reach ends one block past an open side). Otherwise the side is **closed** (a step down,
+//! a cliff, a wall, a path): the blade's still shape, width widened by the farthest thinning
+//! (`max_widen`) included, stays within the face on that side: roots of a closed side keep
+//! half a widened width from it, and the lean and curve of a blade are scaled down until
+//! every vertex fits (checked at `CHECK_LEVELS` heights, which hold every level of every
+//! segment count; the region is a box, convex, so vertices inside keep the triangles inside).
+//! The shader then bends a blade (wind, characters, view lean) by at most what keeps it within
+//! `blade_edge_slack` of a closed side, per direction ([`BendRoom`]): a blade at a cliff edge
+//! still bends inward and along the edge, only less outward. The columns across a **chunk
+//! border** are not read (a grass mesh depends only on its chunk and the chunk above, so an
+//! edit never rebuilds a neighbour's grass): those sides count as open, the common case of
+//! terrain running on, so a step lying exactly on a chunk border can still show blades
+//! leaning over it. Closing them instead would put a stiff, inset seam of grass on every
+//! chunk border of every meadow.
 //!
 //! # Why baked meshes (not vertex pulling)
 //!
@@ -18,13 +54,14 @@
 //! sections, nothing in sections past the radius): about 0.62 to 0.68 M vertices on a flat
 //! meadow (about 2200 blocks at 140 vertices each near the camera, about 25 to 50 per block
 //! farther), against about 0.8 to 1 M for the terrain; 143 k for the densest chunk (1024
-//! blocks × 20 blades × 7 vertices). At 32 bytes per vertex, about 22 MB of GPU memory. Vertex
-//! pulling (a few bytes per blade in a storage buffer, the blade rebuilt in the shader from
-//! `vertex_index`) would cut that memory about four times but draws the same number of
-//! vertices, needs the geometry written a second time in WGSL (untestable here, unlike this
-//! module) and leaves Bevy's mesh path. Per-chunk meshes keep everything the cards already
-//! have: async builds, edits in their frame, one batch, bounds, the radius and its
-//! hysteresis.
+//! blocks × 20 blades × 7 vertices). At 32 bytes per vertex, about 22 MB of GPU memory. The
+//! radius follows the view distance up to 80 blocks (`super::reach`): there the meadow
+//! estimate grows to about 1.3 M, near `max_total_vertices`. Vertex pulling (a few bytes per
+//! blade in a storage buffer, the blade rebuilt in the shader from `vertex_index`) would cut
+//! the memory about four times but draws the same number of vertices, needs the geometry
+//! written a second time in WGSL (untestable here, unlike this module) and leaves Bevy's mesh
+//! path. Per-chunk meshes keep everything the cards already have: async builds, edits in
+//! their frame, one batch, bounds, the radius and its hysteresis.
 
 use std::f32::consts::TAU;
 
@@ -37,14 +74,16 @@ use bevy::{
 };
 use game_voxel::{BlockPos, CHUNK_SIZE, ChunkPos, ChunkStorage, LocalPos};
 
-use super::cards::{Above, CoverLooks, clamp_or_min, for_each_site, grass_seed, unit};
-use super::field::sane_radius;
-use super::{GrassSettings, MAX_BEND};
+use super::cards::{Above, CoverLooks, clamp_or_min, for_each_site, grass_seed, site_tint, unit};
+use super::field::{MAX_RADIUS, sane_radius};
+use super::reach::GrassReach;
+use super::{BladeKind, GrassSettings, MAX_BEND};
 
-/// Per vertex of a blade: its still offset from the blade's root (xyz, in blocks, curve and
-/// width included) and the blade's yaw (w, radians). Built as `Float32x4`, stored as
-/// `Float16x4` (offsets within ±2 blocks keep about a thousandth of a block). Bound at
-/// `material::GRASS_DATA_LOCATION`, where cards bind their root ([`super::cards`]).
+/// Per vertex of a blade: its still offset from the blade's root (xyz, in blocks, lean, curve
+/// and width included) and the yaw of the blade at that height (w, radians: the root's yaw
+/// plus the twist so far). Built as `Float32x4`, stored as `Float16x4` (offsets within ±2
+/// blocks keep about a thousandth of a block). Bound at `material::GRASS_DATA_LOCATION`,
+/// where cards bind their root ([`super::cards`]).
 pub const ATTRIBUTE_BLADE: MeshVertexAttribute =
     MeshVertexAttribute::new("GrassBlade", 2_614_970_014, VertexFormat::Float32x4);
 
@@ -54,10 +93,18 @@ pub const MAX_BLADES_PER_BLOCK: u8 = 64;
 pub const MAX_SEGMENTS: u8 = 4;
 /// Most density steps ([`GrassSettings::lod_levels`]).
 pub const MAX_LOD_LEVELS: u8 = 8;
-/// Farthest a root stands past its block's top face, in blocks.
-pub const MAX_OVERHANG: f32 = 0.25;
 /// Widest a thinned blade gets, as a factor of its width.
 pub const MAX_WIDEN: f32 = 3.0;
+/// Most kinds of blades ([`GrassSettings::blade_kinds`]): a fixed array keeps
+/// [`BladeParams`] `Copy` for the build tasks.
+pub const MAX_BLADE_KINDS: usize = 8;
+/// Largest twist of a blade from root to tip, in radians: each segment turns by less than a
+/// quarter turn, so its triangles keep facing the side the yaw says.
+pub const MAX_TWIST: f32 = 1.0;
+/// Largest height factor of the blades that stand out.
+pub const MAX_TALL_FACTOR: f32 = 2.0;
+/// Farthest a bent blade may pass a closed edge, in blocks.
+pub const MAX_EDGE_SLACK: f32 = 0.25;
 
 /// Columns per side of a section: the density is chosen per 8×8 columns of a chunk (all its
 /// height), so the chunk under the camera is not dense in its far corners.
@@ -74,20 +121,69 @@ const MIN_BLADE_SIZE: f32 = 0.01;
 const MAX_BLADE_HEIGHT: f32 = 2.0;
 const MAX_BLADE_WIDTH: f32 = 0.5;
 const MAX_CURVE: f32 = 1.0;
+const MAX_LEAN: f32 = 1.0;
+/// Largest weight of a kind (any finite value would do; it keeps the sum finite).
+const MAX_KIND_WEIGHT: f32 = 1e6;
+/// Largest factor on the tint of a kind (the result is clamped to 1 anyway).
+const MAX_KIND_TINT: f32 = 4.0;
+/// Bounds of the height patch factors.
+const MIN_PATCH_FACTOR: f32 = 0.1;
+const MAX_PATCH_FACTOR: f32 = 2.0;
+/// Bounds of a noise cell, in blocks: the noises divide by it.
+const MIN_NOISE_CELL: f32 = 0.5;
+const MAX_NOISE_CELL: f32 = 4096.0;
 /// Thinnest density, so the shader's `1 / sqrt(density)` stays finite.
 const MIN_DENSITY: f32 = 0.05;
 /// Narrowest density band, in blocks: the slope divides by it.
 const MIN_DENSITY_BAND: f32 = 0.01;
 /// Fewest vertices allowed per chunk: one blade of one segment (a triangle).
 const MIN_CHUNK_VERTICES: usize = 3;
+/// Heights at which a blade is checked against its region: `t = i / CHECK_LEVELS` holds every
+/// vertex level `k / n` of every segment count `n` up to [`MAX_SEGMENTS`] (12 is a multiple
+/// of 1, 2, 3 and 4: checked by a test), so a blade fits the same at every density step.
+const CHECK_LEVELS: u8 = 12;
 
 /// The R2 sequence's steps (Roberts, "The unreasonable effectiveness of quasirandom
 /// sequences", 2018): 1/φ₂ and 1/φ₂², φ₂ the plastic number. Point `n` is
 /// `fract(shift + n × step)`: any run of consecutive points spreads evenly over the square.
 const R2_STEP: [f32; 2] = [0.754_877_7, 0.569_840_3];
 
-/// `hash` index of a site's own values (its sequence shift), apart from its blades' ranks.
+/// `hash` index of a site's own values (its sequence shift and symmetry), apart from its
+/// blades' ranks.
 const SITE_INDEX: u32 = u32::MAX;
+/// `hash` indices of the noise lattices (cells hashed like blocks at y = 0), far from the
+/// ranks; the kind noise uses one lattice per kind, from `KIND_NOISE`.
+const HEIGHT_NOISE: u32 = 0x4000_0000;
+const HEIGHT_DETAIL_NOISE: u32 = 0x4000_0001;
+const KIND_NOISE: u32 = 0x4100_0000;
+/// The height noise's second octave: cells this many times smaller (not a power of two, so
+/// the two lattices never line up).
+const DETAIL_FREQUENCY: f64 = 2.7;
+/// Share of the second octave in the height noise.
+const DETAIL_SHARE: f32 = 0.3;
+/// The height noise is sharpened by a smoothstep between these values: below the first, the
+/// shortest patches; above the second, the tallest; few places in between.
+const PATCH_EDGES: [f32; 2] = [0.3, 0.7];
+
+/// Properties of a blade drawn from its seed (`unit(seed, salt)`), one salt each.
+mod salt {
+    pub const JITTER_U: u32 = 1;
+    pub const JITTER_V: u32 = 2;
+    pub const YAW: u32 = 3;
+    pub const HEIGHT: u32 = 4;
+    pub const WIDTH: u32 = 5;
+    pub const CURVE: u32 = 6;
+    pub const TAG: u32 = 7;
+    pub const KIND: u32 = 8;
+    pub const TALL: u32 = 9;
+    pub const LEAN: u32 = 10;
+    pub const LEAN_DIRECTION: u32 = 11;
+    pub const TWIST: u32 = 12;
+    // A site's own values.
+    pub const SHIFT_U: u32 = 1;
+    pub const SHIFT_V: u32 = 2;
+    pub const SYMMETRY: u32 = 3;
+}
 
 /// The section of the column (`x`, `z`) of a chunk, in `0..SECTIONS`.
 pub fn section_of(x: u16, z: u16) -> usize {
@@ -95,8 +191,8 @@ pub fn section_of(x: u16, z: u16) -> usize {
     side(z) * SECTIONS_PER_SIDE + side(x)
 }
 
-/// Share of the blades shown at a distance from the camera, from [`GrassSettings`]: 1 up to
-/// `full_density_radius`, then linearly down to `min_density` at `fade_start`, which it keeps
+/// Share of the blades shown at a distance from the camera: 1 up to `full_radius`, then
+/// linearly down to `min` where the fade starts ([`GrassReach::fade_start`]), which it keeps
 /// beyond. The shader's `blade_density` computes the same from `GrassShape` (checked by a
 /// test on the shader text).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -108,12 +204,13 @@ pub struct Density {
 }
 
 impl Density {
-    pub fn new(settings: &GrassSettings) -> Self {
-        let radius = sane_radius(settings.radius);
-        let full_radius = clamp_or_min(settings.full_density_radius, 0.0, radius);
-        let min = clamp_or_min(settings.min_density, MIN_DENSITY, 1.0);
-        let end =
-            clamp_or_min(settings.fade_start, 0.0, radius).max(full_radius + MIN_DENSITY_BAND);
+    /// Every blade within `full_radius` blocks, `min` of them from `reach`'s fade start; every
+    /// value clamped.
+    pub fn new(full_radius: f32, min: f32, reach: GrassReach) -> Self {
+        let radius = sane_radius(reach.radius);
+        let full_radius = clamp_or_min(full_radius, 0.0, radius);
+        let min = clamp_or_min(min, MIN_DENSITY, 1.0);
+        let end = clamp_or_min(reach.fade_start, 0.0, radius).max(full_radius + MIN_DENSITY_BAND);
         Self {
             full_radius,
             slope: (1.0 - min) / (end - full_radius),
@@ -131,24 +228,78 @@ impl Density {
     }
 }
 
-/// Blade shape and density, from [`GrassSettings`] with every value clamped to a sane range.
-/// A change rebuilds every mesh (`super::field`).
+/// A [`BladeKind`] with every value clamped to a sane range.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct BladeParams {
-    blades: u8,
-    segments: u8,
-    far_segments: u8,
+struct KindParams {
+    weight: f32,
     min_height: f32,
     max_height: f32,
     min_width: f32,
     max_width: f32,
     min_curve: f32,
     max_curve: f32,
-    overhang: f32,
-    density: Density,
+    max_lean: f32,
+    tint: [f32; 3],
+}
+
+impl KindParams {
+    fn new(kind: &BladeKind) -> Self {
+        let (min_height, max_height) = range(
+            kind.min_height,
+            kind.max_height,
+            MIN_BLADE_SIZE,
+            MAX_BLADE_HEIGHT,
+        );
+        let (min_width, max_width) = range(
+            kind.min_width,
+            kind.max_width,
+            MIN_BLADE_SIZE,
+            MAX_BLADE_WIDTH,
+        );
+        let (min_curve, max_curve) = range(kind.min_curve, kind.max_curve, 0.0, MAX_CURVE);
+        Self {
+            weight: clamp_or_min(kind.weight, 0.0, MAX_KIND_WEIGHT),
+            min_height,
+            max_height,
+            min_width,
+            max_width,
+            min_curve,
+            max_curve,
+            max_lean: clamp_or_min(kind.max_lean, 0.0, MAX_LEAN),
+            tint: kind
+                .tint
+                .map(|factor| clamp_or_min(factor, 0.0, MAX_KIND_TINT)),
+        }
+    }
+}
+
+/// Blade shape, variety and density steps, from [`GrassSettings`] with every value clamped
+/// to a sane range. A change rebuilds every mesh (`super::field`); the reach
+/// ([`GrassReach`]) is not part of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BladeParams {
+    blades: u8,
+    segments: u8,
+    far_segments: u8,
+    /// The kinds in use are `kinds[..kind_count]`, at least one, at least one with a weight.
+    kinds: [KindParams; MAX_BLADE_KINDS],
+    kind_count: usize,
+    kind_inv_scale: f32,
+    kind_patchiness: f32,
+    height_inv_scale: f32,
+    height_patch_min: f32,
+    height_patch_max: f32,
+    tall_share: f32,
+    tall_factor: f32,
+    root_jitter: f32,
+    max_twist: f32,
+    edge_slack: f32,
+    /// Tallest and widest blade any kind can grow.
+    max_height: f32,
+    max_width: f32,
+    full_density_radius: f32,
+    min_density: f32,
     max_widen: f32,
-    /// The build radius, where the shader has shrunk every blade to nothing.
-    radius: f32,
     levels: u8,
     margin: f32,
     hysteresis: f32,
@@ -161,44 +312,96 @@ fn range(a: f32, b: f32, min: f32, max: f32) -> (f32, f32) {
     (a.min(b), a.max(b))
 }
 
+/// Noise cells per block for a cell of `cell` blocks.
+fn inverse_cell(cell: f32) -> f32 {
+    1.0 / clamp_or_min(cell, MIN_NOISE_CELL, MAX_NOISE_CELL)
+}
+
+fn lerp(min: f32, max: f32, t: f32) -> f32 {
+    min + (max - min) * t
+}
+
+/// Smooth value noise in `[0, 1)` at (`x`, `z`), in noise cells: the lattice values blended
+/// with a smoothstep curve. A lattice cell is hashed like a block (at y = 0) with `lattice` as
+/// its index ([`grass_seed`]), so each `lattice` is an independent noise. `f64` input: world
+/// positions far from the origin keep their fraction.
+fn value_noise(x: f64, z: f64, lattice: u32) -> f32 {
+    let (cell_x, cell_z) = (x.floor(), z.floor());
+    let smooth = |f: f64| {
+        let f = f as f32;
+        f * f * (3.0 - 2.0 * f)
+    };
+    let (sx, sz) = (smooth(x - cell_x), smooth(z - cell_z));
+    // `as` saturates: a far point gives far cells, never a panic.
+    let (cx, cz) = (cell_x as i32, cell_z as i32);
+    let at = |dx: i32, dz: i32| {
+        let cell = BlockPos::new(cx.wrapping_add(dx), 0, cz.wrapping_add(dz));
+        unit(grass_seed(cell, lattice), 0)
+    };
+    lerp(
+        lerp(at(0, 0), at(1, 0), sx),
+        lerp(at(0, 1), at(1, 1), sx),
+        sz,
+    )
+}
+
 impl BladeParams {
     pub fn new(settings: &GrassSettings) -> Self {
         let segments = settings.blade_segments.clamp(1, MAX_SEGMENTS);
-        let (min_height, max_height) = range(
-            settings.blade_min_height,
-            settings.blade_max_height,
-            MIN_BLADE_SIZE,
-            MAX_BLADE_HEIGHT,
+        let mut kinds = [KindParams::new(&BladeKind::default()); MAX_BLADE_KINDS];
+        let mut kind_count = 0;
+        for (slot, kind) in kinds.iter_mut().zip(&settings.blade_kinds) {
+            *slot = KindParams::new(kind);
+            kind_count += 1;
+        }
+        // No kind (the default one), or no weight: every kind in use evenly.
+        kind_count = kind_count.max(1);
+        let in_use = &mut kinds[..kind_count];
+        if in_use.iter().all(|kind| kind.weight <= 0.0) {
+            for kind in in_use.iter_mut() {
+                kind.weight = 1.0;
+            }
+        }
+        let (height_patch_min, height_patch_max) = range(
+            settings.height_patch_min,
+            settings.height_patch_max,
+            MIN_PATCH_FACTOR,
+            MAX_PATCH_FACTOR,
         );
-        let (min_width, max_width) = range(
-            settings.blade_min_width,
-            settings.blade_max_width,
-            MIN_BLADE_SIZE,
-            MAX_BLADE_WIDTH,
-        );
-        let (min_curve, max_curve) = range(
-            settings.blade_min_curve,
-            settings.blade_max_curve,
-            0.0,
-            MAX_CURVE,
-        );
+        let tall_factor = clamp_or_min(settings.tall_blade_factor, 1.0, MAX_TALL_FACTOR);
+        let in_use = &kinds[..kind_count];
+        let tallest = in_use
+            .iter()
+            .map(|kind| kind.max_height)
+            .fold(MIN_BLADE_SIZE, f32::max);
+        let widest = in_use
+            .iter()
+            .map(|kind| kind.max_width)
+            .fold(MIN_BLADE_SIZE, f32::max);
         Self {
             blades: settings.blades_per_block.clamp(1, MAX_BLADES_PER_BLOCK),
             segments,
             far_segments: settings.far_blade_segments.clamp(1, segments),
-            min_height,
-            max_height,
-            min_width,
-            max_width,
-            min_curve,
-            max_curve,
-            overhang: clamp_or_min(settings.blade_overhang, 0.0, MAX_OVERHANG),
-            density: Density::new(settings),
+            kinds,
+            kind_count,
+            kind_inv_scale: inverse_cell(settings.kind_patch_scale),
+            kind_patchiness: clamp_or_min(settings.kind_patchiness, 0.0, 1.0),
+            height_inv_scale: inverse_cell(settings.height_patch_scale),
+            height_patch_min,
+            height_patch_max,
+            tall_share: clamp_or_min(settings.tall_blade_share, 0.0, 1.0),
+            tall_factor,
+            root_jitter: clamp_or_min(settings.blade_root_jitter, 0.0, 1.0),
+            max_twist: clamp_or_min(settings.blade_max_twist, 0.0, MAX_TWIST),
+            edge_slack: clamp_or_min(settings.blade_edge_slack, 0.0, MAX_EDGE_SLACK),
+            max_height: (tallest * height_patch_max * tall_factor).min(MAX_BLADE_HEIGHT),
+            max_width: widest,
+            full_density_radius: clamp_or_min(settings.full_density_radius, 0.0, MAX_RADIUS),
+            min_density: clamp_or_min(settings.min_density, MIN_DENSITY, 1.0),
             max_widen: clamp_or_min(settings.max_widen, 1.0, MAX_WIDEN),
-            radius: sane_radius(settings.radius),
             levels: settings.lod_levels.clamp(1, MAX_LOD_LEVELS),
-            margin: clamp_or_min(settings.lod_margin, 0.0, super::field::MAX_RADIUS),
-            hysteresis: clamp_or_min(settings.lod_hysteresis, 0.0, super::field::MAX_RADIUS),
+            margin: clamp_or_min(settings.lod_margin, 0.0, MAX_RADIUS),
+            hysteresis: clamp_or_min(settings.lod_hysteresis, 0.0, MAX_RADIUS),
             max_chunk_vertices: settings.max_chunk_vertices.max(MIN_CHUNK_VERTICES),
         }
     }
@@ -208,8 +411,9 @@ impl BladeParams {
         self.blades
     }
 
-    pub fn density(&self) -> Density {
-        self.density
+    /// The density of the blades with `reach`.
+    pub fn density(&self, reach: GrassReach) -> Density {
+        Density::new(self.full_density_radius, self.min_density, reach)
     }
 
     pub fn max_widen(&self) -> f32 {
@@ -238,10 +442,10 @@ impl BladeParams {
         2 * usize::from(self.segments_for(count)) + 1
     }
 
-    /// Blades per block the shader shows at `distance` (the last one maybe only partly
-    /// grown), at least one.
-    fn needed(&self, distance: f32) -> u8 {
-        let shown = (f32::from(self.blades) * self.density.at(distance)).ceil();
+    /// Blades per block the shader shows at `distance` with `density` (the last one maybe
+    /// only partly grown), at least one.
+    fn needed(&self, density: &Density, distance: f32) -> u8 {
+        let shown = (f32::from(self.blades) * density.at(distance)).ceil();
         // `as` saturates (and maps NaN to 0): then clamped.
         (shown as u8).clamp(1, self.blades)
     }
@@ -259,37 +463,60 @@ impl BladeParams {
 
     /// The thinnest density step: what the far sections hold.
     pub fn thinnest(&self) -> u8 {
-        let shown = (f32::from(self.blades) * self.density.min).ceil() as u8;
+        let shown = (f32::from(self.blades) * self.min_density).ceil() as u8;
         self.level(shown.clamp(1, self.blades))
     }
 
     /// The density step for a section whose nearest point is `distance` blocks away: none
-    /// past the build radius (every blade there has faded out), else the fewest blades that
-    /// hold what the shader shows.
-    fn step(&self, distance: f32) -> u8 {
-        if distance > self.radius {
+    /// past the `radius` (every blade there has faded out), else the fewest blades that
+    /// hold what the shader shows with `density`.
+    fn step(&self, density: &Density, radius: f32, distance: f32) -> u8 {
+        if distance > radius {
             0
         } else {
-            self.level(self.needed(distance))
+            self.level(self.needed(density, distance))
         }
     }
 
     /// Blades per block for a section `distance` blocks from the camera that holds `current`
-    /// (if built): the step covering what the shader shows `lod_margin` blocks closer, kept
-    /// while it is not finer than what it shows `lod_hysteresis` blocks closer still. 0 for a
-    /// section past the radius.
-    pub fn section_level(&self, distance: f32, current: Option<u8>) -> u8 {
-        let finer = self.step(distance - self.margin);
-        let densest_kept = self.step(distance - self.margin - self.hysteresis);
+    /// (if built), with `reach`: the step covering what the shader shows `lod_margin` blocks
+    /// closer, kept while it is not finer than what it shows `lod_hysteresis` blocks closer
+    /// still. 0 for a section past the radius.
+    pub fn section_level(&self, reach: GrassReach, distance: f32, current: Option<u8>) -> u8 {
+        self.section_level_with(
+            &self.density(reach),
+            sane_radius(reach.radius),
+            distance,
+            current,
+        )
+    }
+
+    fn section_level_with(
+        &self,
+        density: &Density,
+        radius: f32,
+        distance: f32,
+        current: Option<u8>,
+    ) -> u8 {
+        let finer = self.step(density, radius, distance - self.margin);
+        let densest_kept = self.step(density, radius, distance - self.margin - self.hysteresis);
         match current {
             Some(count) if (finer..=densest_kept).contains(&count) => count,
             _ => finer,
         }
     }
 
-    /// Blades per block of every section of chunk `pos`, seen from `camera`, `current` being
-    /// what its mesh holds (if built).
-    pub fn lod(&self, camera: Vec3, pos: ChunkPos, current: Option<&Lod>) -> Lod {
+    /// Blades per block of every section of chunk `pos`, seen from `camera` with `reach`,
+    /// `current` being what its mesh holds (if built).
+    pub fn lod(
+        &self,
+        reach: GrassReach,
+        camera: Vec3,
+        pos: ChunkPos,
+        current: Option<&Lod>,
+    ) -> Lod {
+        let density = self.density(reach);
+        let radius = sane_radius(reach.radius);
         let origin = Vec3::new(pos.x as f32, pos.y as f32, pos.z as f32) * CHUNK_SIZE as f32;
         let side = f32::from(SECTION_SIZE);
         std::array::from_fn(|section| {
@@ -297,7 +524,8 @@ impl BladeParams {
             let min = origin + Vec3::new(sx as f32 * side, 0.0, sz as f32 * side);
             let max = min + Vec3::new(side, CHUNK_SIZE as f32, side);
             let distance = camera.distance(camera.clamp(min, max));
-            self.section_level(distance, current.and_then(|lod| lod.get(section).copied()))
+            let current = current.and_then(|lod| lod.get(section).copied());
+            self.section_level_with(&density, radius, distance, current)
         })
     }
 
@@ -310,6 +538,60 @@ impl BladeParams {
             lod[section].min(held)
         })
     }
+
+    /// The kinds in use.
+    fn kinds(&self) -> &[KindParams] {
+        self.kinds.get(..self.kind_count).unwrap_or(&self.kinds)
+    }
+
+    /// The index of the kind of a blade rooted at world (`x`, `z`), `pick` its value in
+    /// `[0, 1)`: by weight, each weight times `1 ± kind_patchiness` from its kind's noise. A
+    /// kind without weight is never picked.
+    fn kind_index(&self, world: [f64; 2], pick: f32) -> usize {
+        let scale = f64::from(self.kind_inv_scale);
+        let mut weights = [0.0_f32; MAX_BLADE_KINDS];
+        let mut total = 0.0;
+        for ((index, kind), weight) in self.kinds().iter().enumerate().zip(&mut weights) {
+            let lattice = KIND_NOISE + index as u32;
+            let noise = value_noise(world[0] * scale, world[1] * scale, lattice);
+            *weight = kind.weight * (1.0 + self.kind_patchiness * (2.0 * noise - 1.0));
+            total += *weight;
+        }
+        let mut left = pick * total;
+        for (index, &weight) in weights.iter().enumerate().take(self.kind_count) {
+            if left < weight {
+                return index;
+            }
+            left -= weight;
+        }
+        // Rounding (or every weight swayed to zero here): the last kind with a weight.
+        self.kinds()
+            .iter()
+            .rposition(|kind| kind.weight > 0.0)
+            .unwrap_or(0)
+    }
+
+    /// The height factor of the place at world (`x`, `z`): from `height_patch_min` in the
+    /// short patches to `height_patch_max` in the tall ones (a two-octave value noise
+    /// sharpened toward its extremes).
+    fn height_patch(&self, world: [f64; 2]) -> f32 {
+        let scale = f64::from(self.height_inv_scale);
+        let (x, z) = (world[0] * scale, world[1] * scale);
+        let broad = value_noise(x, z, HEIGHT_NOISE);
+        let detail = value_noise(
+            x * DETAIL_FREQUENCY,
+            z * DETAIL_FREQUENCY,
+            HEIGHT_DETAIL_NOISE,
+        );
+        let noise = lerp(broad, detail, DETAIL_SHARE);
+        let [low, high] = PATCH_EDGES;
+        let t = ((noise - low) / (high - low)).clamp(0.0, 1.0);
+        lerp(
+            self.height_patch_min,
+            self.height_patch_max,
+            t * t * (3.0 - 2.0 * t),
+        )
+    }
 }
 
 /// The blades of one chunk, positions relative to the chunk's minimum corner. A blade of `n`
@@ -319,15 +601,17 @@ impl BladeParams {
 pub struct Blades {
     /// `POSITION`: the blade's root, the same for all its vertices.
     pub roots: Vec<[f32; 3]>,
-    /// [`ATTRIBUTE_BLADE`]: offset from the root (xyz) and the blade's yaw (w).
+    /// [`ATTRIBUTE_BLADE`]: offset from the root (xyz) and the blade's yaw at that height (w).
     pub shapes: Vec<[f32; 4]>,
-    /// `UV_0`: (how far up the blade: 0 at the root, 1 at the tip; side: -1 left, 1 right,
-    /// 0 at the tip).
+    /// `UV_0`: (how far up the blade: 0 at the root, 1 at the tip; signed half width of the
+    /// blade at that height, in blocks: negative on the left vertex, positive on the right,
+    /// 0 at the tip; the shader widens the blade along it).
     pub spans: Vec<[f32; 2]>,
     /// `UV_1`: (rank of the blade in its block; a value in `[0, 1)` of the blade, for its
     /// colour jitter and its flutter phase).
     pub tags: Vec<[f32; 2]>,
-    /// `COLOR`: rgb = linear tint of the block under the blade; a = 1.
+    /// `COLOR`: rgb = linear tint of the block under the blade times its kind's tint (at most
+    /// 1); a = its [`BendRoom`], packed.
     pub colors: Vec<[f32; 4]>,
     pub indices: Vec<u32>,
     /// Whether the chunk's vertex budget cut its blades.
@@ -361,8 +645,9 @@ impl Blades {
     /// The blade vertex layout of `grass.wesl` (`GRASS_BLADES`), 32 bytes per vertex, `None`
     /// without blades: `POSITION` `Float32x3` root, [`ATTRIBUTE_BLADE`] `Float16x4`, `UV_0`
     /// and `UV_1` `Float16x2`, `COLOR` `Unorm8x4` (a linear tint in 8 bits: a flat colour per
-    /// block, no gradient to band), `u32` indices. No normal: the shader derives the blade's
-    /// facing from its yaw. `RENDER_WORLD` only, like the terrain chunks.
+    /// blade, no gradient to band; the alpha byte holds the packed [`BendRoom`] exactly),
+    /// `u32` indices. No normal: the shader derives the blade's facing from its yaw.
+    /// `RENDER_WORLD` only, like the terrain chunks.
     pub fn into_mesh(self) -> Option<Mesh> {
         if self.indices.is_empty() {
             return None;
@@ -389,6 +674,200 @@ impl Blades {
                 .ok()?;
         }
         Some(mesh)
+    }
+}
+
+/// Which sides of a site's top face a blade may lean past (see the module docs): a side is
+/// open when the three columns across it are sites at the same level, or lie in another chunk.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Openings {
+    /// Toward -x, +x, -z, +z.
+    pub low_x: bool,
+    pub high_x: bool,
+    pub low_z: bool,
+    pub high_z: bool,
+}
+
+impl Openings {
+    /// The openings of the site on top of the block at `local` in `chunk`, `above` being what
+    /// lies over the chunk's top layer.
+    pub fn of(chunk: &ChunkStorage, above: Above<'_>, looks: &CoverLooks, local: LocalPos) -> Self {
+        let grows = |dx: i32, dz: i32| {
+            let x = u16::try_from(i32::from(local.x()) + dx);
+            let z = u16::try_from(i32::from(local.z()) + dz);
+            match (x, z) {
+                (Ok(x), Ok(z)) => match LocalPos::new(x, local.y(), z) {
+                    Some(neighbour) => site_tint(chunk, above, looks, neighbour).is_some(),
+                    // Past the chunk's side: not read, open.
+                    None => true,
+                },
+                // Below the chunk's 0: not read, open.
+                _ => true,
+            }
+        };
+        let across_x = |dx: i32| (-1..=1).all(|dz| grows(dx, dz));
+        let across_z = |dz: i32| (-1..=1).all(|dx| grows(dx, dz));
+        Self {
+            low_x: across_x(-1),
+            high_x: across_x(1),
+            low_z: across_z(-1),
+            high_z: across_z(1),
+        }
+    }
+
+    /// Whether the low and the high side of `axis` (0: x, 1: z) are open.
+    fn axis(self, axis: usize) -> (bool, bool) {
+        if axis == 0 {
+            (self.low_x, self.high_x)
+        } else {
+            (self.low_z, self.high_z)
+        }
+    }
+
+    /// The region a blade may reach on `axis`, relative to its block's corner: the face,
+    /// plus one block past each open side.
+    fn bounds(self, axis: usize) -> (f32, f32) {
+        let (low, high) = self.axis(axis);
+        (if low { -1.0 } else { 0.0 }, if high { 2.0 } else { 1.0 })
+    }
+}
+
+/// How far the shader may bend a blade toward -x, +x, -z and +z, each in thirds of
+/// [`MAX_BEND`] (0 to 3), so its bent vertices stay within the edge slack of every
+/// closed side (3 toward an open side). Packed in the alpha byte of the blade's colour, two
+/// bits each from -x up (`bend_room` in `grass.wesl` unpacks it); all 3 (alpha 1) for cards
+/// and open blades. Quantized down, so the shader never bends more than computed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BendRoom(pub [u8; 4]);
+
+impl BendRoom {
+    /// The largest room of a direction.
+    pub const FULL: u8 = 3;
+
+    /// The alpha value carrying it: `bits / 255`, exact in a `Unorm8`.
+    pub fn packed(self) -> f32 {
+        let bits = self
+            .0
+            .iter()
+            .enumerate()
+            .fold(0_u8, |bits, (index, &room)| {
+                bits | (room.min(Self::FULL) << (2 * index))
+            });
+        f32::from(bits) / 255.0
+    }
+
+    /// The room unpacked from an alpha value, as the shader does.
+    #[cfg(test)]
+    pub fn unpack(alpha: f32) -> Self {
+        let bits = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
+        Self(std::array::from_fn(|index| {
+            (bits >> (2 * index)) & Self::FULL
+        }))
+    }
+
+    /// The largest bend, per block of height, toward each direction.
+    #[cfg(test)]
+    pub fn bends(self) -> [f32; 4] {
+        self.0
+            .map(|room| f32::from(room) / f32::from(Self::FULL) * MAX_BEND)
+    }
+}
+
+/// One blade before it becomes vertices: everything but its root.
+#[derive(Clone, Copy, Debug)]
+struct Blade {
+    height: f32,
+    /// Half its width at the root; it tapers to 0 at the tip.
+    half_width: f32,
+    /// The yaw at the root, and the twist added from root to tip.
+    yaw: f32,
+    twist: f32,
+    /// Straight lean, per block of height (x, z).
+    lean: Vec2,
+    /// Reach of the tip toward the side it faces per block of height (quadratic).
+    curve: f32,
+    /// Share of the lean and the curve kept so the blade fits its region (0 to 1).
+    reach: f32,
+}
+
+impl Blade {
+    /// The yaw at a share `t` of the way up.
+    fn yaw_at(&self, t: f32) -> f32 {
+        self.yaw + self.twist * t
+    }
+
+    /// The direction across the blade at `t` (x, z): from its left vertex to its right one.
+    fn across(&self, t: f32) -> Vec2 {
+        let yaw = self.yaw_at(t);
+        Vec2::new(yaw.cos(), yaw.sin())
+    }
+
+    /// The half width at `t`: full low down, narrowing to the tip.
+    fn half_width_at(&self, t: f32) -> f32 {
+        self.half_width * (1.0 - t * t)
+    }
+
+    /// The spine's horizontal drift at `t` (x, z) before `reach`: the lean, straight, and the
+    /// curve toward the side the root faces (across × up), upright at the root.
+    fn drift(&self, t: f32) -> Vec2 {
+        let facing = Vec2::new(-self.yaw.sin(), self.yaw.cos());
+        (self.lean * t + facing * (self.curve * t * t)) * self.height
+    }
+
+    /// The spine at `t`, from the root.
+    fn spine(&self, t: f32) -> Vec3 {
+        let drift = self.drift(t) * self.reach;
+        Vec3::new(drift.x, self.height * t, drift.y)
+    }
+
+    /// Scales the lean and the curve down until every vertex, its half width widened by
+    /// `widen`, stays within `openings`' region, the root at `root` (x, z, from the block's
+    /// corner), and returns how far the shader may bend it toward each closed side: its bent
+    /// vertices stay within `slack` of the side. A vertex at `t` moves by at most `bend × h t²`
+    /// across (`grass.wesl`: its share `t` of the bend times its height `h t`).
+    fn fit(&mut self, root: [f32; 2], openings: Openings, widen: f32, slack: f32) -> BendRoom {
+        let levels = (0..=CHECK_LEVELS).map(|level| f32::from(level) / f32::from(CHECK_LEVELS));
+        let mut reach = 1.0_f32;
+        for t in levels.clone() {
+            let drift = self.drift(t).to_array();
+            let across = self.across(t).to_array();
+            for axis in 0..2 {
+                let (low, high) = openings.bounds(axis);
+                let side = across[axis].abs() * self.half_width_at(t) * widen;
+                let toward = drift[axis];
+                if toward < 0.0 {
+                    reach = reach.min((root[axis] - side - low) / -toward);
+                } else if toward > 0.0 {
+                    reach = reach.min((high - root[axis] - side) / toward);
+                }
+            }
+        }
+        // Not `clamp`, which keeps a NaN (none expected: every divisor is non-zero).
+        self.reach = if reach > 0.0 { reach.min(1.0) } else { 0.0 };
+
+        let mut bend = [MAX_BEND; 4];
+        for t in levels.skip(1) {
+            let travel = self.height * t * t;
+            let drift = (self.drift(t) * self.reach).to_array();
+            let across = self.across(t).to_array();
+            for axis in 0..2 {
+                let (low_open, high_open) = openings.axis(axis);
+                let point = root[axis] + drift[axis];
+                let side = across[axis].abs() * self.half_width_at(t) * widen;
+                if !low_open {
+                    let room = (point - side).max(0.0);
+                    bend[2 * axis] = bend[2 * axis].min((room + slack) / travel);
+                }
+                if !high_open {
+                    let room = (1.0 - point - side).max(0.0);
+                    bend[2 * axis + 1] = bend[2 * axis + 1].min((room + slack) / travel);
+                }
+            }
+        }
+        // Down to a third of `MAX_BEND`: never more than computed. `as` saturates.
+        BendRoom(bend.map(|bend| {
+            ((bend / MAX_BEND * f32::from(BendRoom::FULL)).floor() as u8).min(BendRoom::FULL)
+        }))
     }
 }
 
@@ -439,17 +918,39 @@ pub fn build_blades(
     blades.colors.reserve_exact(capacity);
     for (block, local, tint) in sites {
         let count = counts[section_of(local.x(), local.z())];
-        push_site(&mut blades, block, local, tint, count, params);
+        if count == 0 {
+            continue;
+        }
+        let openings = Openings::of(chunk, above, looks, local);
+        push_site(&mut blades, block, local, tint, openings, count, params);
     }
     blades
 }
 
-/// The first `count` blades of the site on top of block `block` (`local` in its chunk).
+/// `face` (a point of the unit square) under symmetry `symmetry` of the square (its 3 low
+/// bits: swap the axes, mirror u, mirror v).
+fn symmetric(face: [f32; 2], symmetry: u8) -> [f32; 2] {
+    let [mut u, mut v] = face;
+    if symmetry & 1 != 0 {
+        std::mem::swap(&mut u, &mut v);
+    }
+    if symmetry & 2 != 0 {
+        u = 1.0 - u;
+    }
+    if symmetry & 4 != 0 {
+        v = 1.0 - v;
+    }
+    [u, v]
+}
+
+/// The first `count` blades of the site on top of block `block` (`local` in its chunk), with
+/// its `openings`.
 fn push_site(
     blades: &mut Blades,
     block: BlockPos,
     local: LocalPos,
     tint: [f32; 3],
+    openings: Openings,
     count: u8,
     params: &BladeParams,
 ) {
@@ -459,51 +960,96 @@ fn push_site(
         f32::from(local.z()),
     );
     let site = grass_seed(block, SITE_INDEX);
-    let shift = [unit(site, 1), unit(site, 2)];
-    let span = 1.0 + 2.0 * params.overhang;
+    let shift = [unit(site, salt::SHIFT_U), unit(site, salt::SHIFT_V)];
+    // `as` truncates a value in `[0, 8)`.
+    let symmetry = (unit(site, salt::SYMMETRY) * 8.0) as u8;
+    // A share of the spacing of the full count's roots.
+    let jitter = params.root_jitter * 0.5 / f32::from(params.blades).sqrt();
     let segments = params.segments_for(count);
-    let color = [tint[0], tint[1], tint[2], 1.0];
-    let lerp = |min: f32, max: f32, t: f32| min + (max - min) * t;
     for rank in 0..count {
         let seed = grass_seed(block, u32::from(rank));
         let random = |salt: u32| unit(seed, salt);
-        // R2 point `rank + 1`, shifted per block (toroidally), spread over the face and the
-        // overhang around it.
+        // R2 point `rank + 1`, shifted per block (toroidally), under the block's symmetry,
+        // jittered (toroidally too).
         let n = f32::from(rank) + 1.0;
-        let [u, v] = [0, 1].map(|axis| (shift[axis] + n * R2_STEP[axis]).fract());
-        let root = corner + Vec3::new(u * span - params.overhang, 0.0, v * span - params.overhang);
-        let yaw = random(3) * TAU;
-        let height = lerp(params.min_height, params.max_height, random(4));
-        let width = lerp(params.min_width, params.max_width, random(5));
-        let curve = lerp(params.min_curve, params.max_curve, random(6));
-        let tag = [f32::from(rank), random(7)];
-        // Across the blade, and the side it faces (across × up): the blade curves toward
-        // it, and its triangles wind counter-clockwise seen from it (`grass.wesl` derives
-        // the same facing from the yaw).
-        let across = Vec3::new(yaw.cos(), 0.0, yaw.sin());
-        let facing = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
+        let sequence = [0, 1].map(|axis| (shift[axis] + n * R2_STEP[axis]).fract());
+        let jitters = [random(salt::JITTER_U), random(salt::JITTER_V)];
+        let face = symmetric(sequence, symmetry);
+        let face =
+            [0, 1].map(|axis| (face[axis] + (jitters[axis] * 2.0 - 1.0) * jitter).rem_euclid(1.0));
+        let world = [
+            f64::from(block.x) + f64::from(face[0]),
+            f64::from(block.z) + f64::from(face[1]),
+        ];
+        let kind = params
+            .kinds()
+            .get(params.kind_index(world, random(salt::KIND)))
+            .copied()
+            .unwrap_or_else(|| KindParams::new(&BladeKind::default()));
+        let tall = if random(salt::TALL) < params.tall_share {
+            params.tall_factor
+        } else {
+            1.0
+        };
+        let height = (lerp(kind.min_height, kind.max_height, random(salt::HEIGHT))
+            * params.height_patch(world)
+            * tall)
+            .clamp(MIN_BLADE_SIZE, MAX_BLADE_HEIGHT);
+        let lean_direction = random(salt::LEAN_DIRECTION) * TAU;
+        let mut blade = Blade {
+            height,
+            half_width: lerp(kind.min_width, kind.max_width, random(salt::WIDTH)) / 2.0,
+            yaw: random(salt::YAW) * TAU,
+            twist: (random(salt::TWIST) * 2.0 - 1.0) * params.max_twist,
+            lean: Vec2::new(lean_direction.cos(), lean_direction.sin())
+                * (kind.max_lean * random(salt::LEAN)),
+            curve: lerp(kind.min_curve, kind.max_curve, random(salt::CURVE)),
+            reach: 1.0,
+        };
+        // The root on the face, half a widened width from each closed side (at most the
+        // middle of the face).
+        let inset = (blade.half_width * params.max_widen).min(0.5);
+        let root = [0, 1].map(|axis| {
+            let (low_open, high_open) = openings.axis(axis);
+            let low = if low_open { 0.0 } else { inset };
+            let high = if high_open { 1.0 } else { 1.0 - inset };
+            low + face[axis] * (high - low)
+        });
+        let room = blade.fit(root, openings, params.max_widen, params.edge_slack);
+        let root = corner + Vec3::new(root[0], 0.0, root[1]);
+        let color = [
+            (tint[0] * kind.tint[0]).min(1.0),
+            (tint[1] * kind.tint[1]).min(1.0),
+            (tint[2] * kind.tint[2]).min(1.0),
+            room.packed(),
+        ];
+        let tag = [f32::from(rank), random(salt::TAG)];
         // At most `MAX_BLADES_PER_BLOCK × 9` vertices per site, every cell of a chunk a site:
         // far below `u32::MAX`; checked anyway, a blade that could not be indexed is dropped.
         let Ok(first) = u32::try_from(blades.roots.len()) else {
             return;
         };
-        let mut push = |offset: Vec3, t: f32, side: f32| {
+        // A vertex at `t` up, on `side` (-1 left, 1 right, 0 the tip). Its triangles wind
+        // counter-clockwise seen from the side it faces (across × up at its yaw), which
+        // `grass.wesl` derives from the yaw.
+        let mut push = |t: f32, side: f32| {
+            let half = blade.half_width_at(t) * side;
+            let across = blade.across(t) * half;
+            let offset = blade.spine(t) + Vec3::new(across.x, 0.0, across.y);
             blades.roots.push(root.to_array());
-            blades.shapes.push([offset.x, offset.y, offset.z, yaw]);
-            blades.spans.push([t, side]);
+            blades
+                .shapes
+                .push([offset.x, offset.y, offset.z, blade.yaw_at(t)]);
+            blades.spans.push([t, half]);
             blades.tags.push(tag);
             blades.colors.push(color);
         };
-        // Spine: up by the height, forward by `curve × height × t²` (upright at the root);
-        // half width `width / 2 × (1 - t²)`: full low down, narrowing to the tip.
-        let spine = |t: f32| facing * (curve * height * t * t) + Vec3::Y * (height * t);
         for level in 0..segments {
             let t = f32::from(level) / f32::from(segments);
-            let half = across * (width / 2.0 * (1.0 - t * t));
-            push(spine(t) - half, t, -1.0);
-            push(spine(t) + half, t, 1.0);
+            push(t, -1.0);
+            push(t, 1.0);
         }
-        push(spine(1.0), 1.0, 0.0);
+        push(1.0, 0.0);
         for level in 0..u32::from(segments) - 1 {
             let (left, right) = (first + 2 * level, first + 2 * level + 1);
             let (up_left, up_right) = (left + 2, right + 2);
@@ -523,7 +1069,10 @@ mod tests {
     use super::*;
 
     const GRASS: game_voxel::BlockId = game_voxel::BlockId(1);
+    const STONE: game_voxel::BlockId = game_voxel::BlockId(2);
     const TINT: [f32; 3] = [0.3, 0.5, 0.1];
+    /// Float slack of the geometric checks, in blocks.
+    const EPSILON: f32 = 1e-4;
 
     fn looks() -> CoverLooks {
         let sprite = super::super::cards::Sprite {
@@ -536,6 +1085,10 @@ mod tests {
 
     fn params() -> BladeParams {
         BladeParams::new(&GrassSettings::default())
+    }
+
+    fn reach() -> GrassReach {
+        GrassReach::default()
     }
 
     fn at(x: u16, y: u16, z: u16) -> LocalPos {
@@ -561,6 +1114,43 @@ mod tests {
         build_blades(pos, chunk, Above::OutsideWorld, &looks(), &params(), lod)
     }
 
+    /// The sites of `chunk` in build order, each with the vertex range of its blades in a
+    /// build at full density.
+    fn sites(chunk: &ChunkStorage) -> Vec<(LocalPos, std::ops::Range<usize>)> {
+        let params = params();
+        let per_site = usize::from(params.blades()) * params.vertices_per_blade(params.blades());
+        let mut sites = Vec::new();
+        for_each_site(
+            ChunkPos::new(0, 0, 0),
+            chunk,
+            Above::OutsideWorld,
+            &looks(),
+            |_, local, _| {
+                let first = sites.len() * per_site;
+                sites.push((local, first..first + per_site));
+            },
+        );
+        sites
+    }
+
+    /// The still position of `vertex` widened as far as the thinning goes (`max_widen`), as
+    /// the shader's `blade_offset` does along the blade's own half width.
+    fn widened(blades: &Blades, vertex: usize, widen: f32) -> Vec3 {
+        let yaw = blades.shapes[vertex][3];
+        let half = blades.spans[vertex][1];
+        blades.position(vertex).unwrap()
+            + Vec3::new(yaw.cos(), 0.0, yaw.sin()) * (half * (widen - 1.0))
+    }
+
+    /// How far the shader may move `vertex` toward -x, +x, -z and +z: its blade's bend room
+    /// times its share of the way up times its height above the root.
+    fn bend_travel(blades: &Blades, vertex: usize) -> [f32; 4] {
+        let travel = blades.spans[vertex][0] * blades.shapes[vertex][1];
+        BendRoom::unpack(blades.colors[vertex][3])
+            .bends()
+            .map(|bend| bend * travel)
+    }
+
     /// Same input, same blades; the same blocks elsewhere get other blades.
     #[test]
     fn blades_are_deterministic_and_depend_on_the_world_position() {
@@ -571,6 +1161,10 @@ mod tests {
         let there = build(ChunkPos::new(-3, 2, 7), &chunk, &lod);
         assert_eq!(here.vertex_count(), there.vertex_count());
         assert_ne!(here.shapes, there.shapes);
+        assert_ne!(
+            here.colors, there.colors,
+            "kinds differ from place to place"
+        );
     }
 
     /// Vertex and index counts per section follow the section's blade count, with the full
@@ -635,54 +1229,176 @@ mod tests {
                 thin.shapes[site * thin_site..(site + 1) * thin_site],
                 dense.shapes[site * dense_site..site * dense_site + thin_site]
             );
+            assert_eq!(
+                thin.colors[site * thin_site..(site + 1) * thin_site],
+                dense.colors[site * dense_site..site * dense_site + thin_site]
+            );
         }
     }
 
-    /// Roots stand on their block's top face or past its edges by at most the overhang;
-    /// every vertex stays within that, widened by the reach of the curve and half a width,
-    /// and between the face and the tallest blade vertically. Some roots do overhang.
+    /// The fine check levels hold every vertex level of every segment count.
     #[test]
-    fn blades_stay_within_their_block_and_overhang() {
-        let settings = GrassSettings::default();
+    fn check_levels_hold_every_segment_count() {
+        for segments in 1..=MAX_SEGMENTS {
+            assert_eq!(CHECK_LEVELS % segments, 0, "{segments}");
+        }
+    }
+
+    /// In a meadow every side is open: roots stand on their block's face, blades may lean
+    /// over the neighbours (some do) but no farther than one block past the face, the
+    /// shader may bend them fully, and no blade is taller than the bound of the bounds.
+    #[test]
+    fn open_sides_let_blades_lean_over_grass() {
         let params = params();
-        let blades = build(ChunkPos::new(-1, 0, 4), &meadow(10), &full(&params));
-        let overhang = settings.blade_overhang + 1e-4;
-        let reach = overhang
-            + settings.blade_max_curve * settings.blade_max_height
-            + settings.blade_max_width / 2.0;
-        let within = |value: f32, cell: f32, margin: f32| {
-            value >= cell - margin && value <= cell + 1.0 + margin
-        };
-        let per_site = usize::from(params.blades()) * params.vertices_per_blade(params.blades());
+        let chunk = meadow(10);
+        let blades = build(ChunkPos::new(0, 0, 0), &chunk, &full(&params));
         let mut overhanging = 0;
-        // Sites come in `LocalPos` order: x, then z, at a fixed y.
-        for (site, vertices) in (0..blades.vertex_count())
-            .collect::<Vec<_>>()
-            .chunks(per_site)
-            .enumerate()
-        {
-            let (x, z) = ((site % 32) as f32, (site / 32) as f32);
-            for &vertex in vertices {
+        for (local, vertices) in sites(&chunk) {
+            let (x, z) = (f32::from(local.x()), f32::from(local.z()));
+            for vertex in vertices {
                 let root = Vec3::from(blades.roots[vertex]);
-                let p = blades.position(vertex).unwrap();
-                assert!(
-                    within(root.x, x, overhang) && within(root.z, z, overhang),
-                    "{root}"
-                );
-                assert!(within(p.x, x, reach) && within(p.z, z, reach), "{p}");
+                assert!((x..=x + 1.0).contains(&root.x), "{root}");
+                assert!((z..=z + 1.0).contains(&root.z), "{root}");
                 assert!((root.y - 11.0).abs() < 1e-6, "{root}: on the block's top");
+                let p = widened(&blades, vertex, params.max_widen());
+                assert!(p.x >= x - 1.0 - EPSILON && p.x <= x + 2.0 + EPSILON, "{p}");
+                assert!(p.z >= z - 1.0 - EPSILON && p.z <= z + 2.0 + EPSILON, "{p}");
                 assert!(
-                    (11.0..=11.0 + settings.blade_max_height + 1e-3).contains(&p.y),
+                    (11.0..=11.0 + params.max_height + 1e-3).contains(&p.y),
                     "{p}"
                 );
-                overhanging += usize::from(!within(root.x, x, 0.0));
+                assert_eq!(blades.colors[vertex][3], 1.0, "full bend room");
+                let p = blades.position(vertex).unwrap();
+                overhanging += usize::from(p.x < x || p.x > x + 1.0 || p.z < z || p.z > z + 1.0);
             }
         }
-        assert!(overhanging > 0, "no root past its block's edge");
+        assert!(overhanging > 0, "no blade leans over its neighbours");
+    }
+
+    /// Isolated grass blocks (every side closed): every vertex of every blade, widened as
+    /// far as the thinning goes, stays within its block's column, and bent as far as the
+    /// shader may bend it, within the edge slack. Some blades lose bend room.
+    #[test]
+    fn closed_sides_keep_blades_on_their_block() {
+        let settings = GrassSettings::default();
+        let params = params();
+        let mut chunk = ChunkStorage::default();
+        // Not on the chunk's border, whose sides count as open.
+        for x in (2..=30).step_by(2) {
+            for z in (2..=30).step_by(2) {
+                chunk.set(at(x, 10, z), GRASS);
+            }
+        }
+        let blades = build(ChunkPos::new(0, 0, 0), &chunk, &full(&params));
+        let sites = sites(&chunk);
+        assert_eq!(sites.len(), 15 * 15);
+        let slack = settings.blade_edge_slack + EPSILON;
+        let mut limited = 0;
+        for (local, vertices) in sites {
+            let (x, z) = (f32::from(local.x()), f32::from(local.z()));
+            for vertex in vertices {
+                let root = Vec3::from(blades.roots[vertex]);
+                assert!(root.x > x && root.x < x + 1.0, "{root}");
+                assert!(root.z > z && root.z < z + 1.0, "{root}");
+                for p in [
+                    blades.position(vertex).unwrap(),
+                    widened(&blades, vertex, params.max_widen()),
+                ] {
+                    assert!(p.x >= x - EPSILON && p.x <= x + 1.0 + EPSILON, "{p}");
+                    assert!(p.z >= z - EPSILON && p.z <= z + 1.0 + EPSILON, "{p}");
+                }
+                let p = blades.position(vertex).unwrap();
+                let [low_x, high_x, low_z, high_z] = bend_travel(&blades, vertex);
+                assert!(
+                    p.x - low_x >= x - slack && p.x + high_x <= x + 1.0 + slack,
+                    "{p}"
+                );
+                assert!(
+                    p.z - low_z >= z - slack && p.z + high_z <= z + 1.0 + slack,
+                    "{p}"
+                );
+                let room = BendRoom::unpack(blades.colors[vertex][3]);
+                limited += usize::from(room.0.iter().any(|&r| r < BendRoom::FULL));
+            }
+        }
+        assert!(limited > 0, "no blade lost bend room");
+    }
+
+    /// A step: grass at y = 10 for x < 16, one block higher for x ≥ 16. The lower side's +x
+    /// side faces a wall, the upper side's -x side a drop: no blade of either crosses x = 16,
+    /// still or bent past the slack.
+    #[test]
+    fn a_step_closes_its_sides_on_both_levels() {
+        let settings = GrassSettings::default();
+        let params = params();
+        let mut chunk = meadow(10);
+        for x in 16..32 {
+            for z in 0..32 {
+                chunk.set(at(x, 10, z), STONE);
+                chunk.set(at(x, 11, z), GRASS);
+            }
+        }
+        let blades = build(ChunkPos::new(0, 0, 0), &chunk, &full(&params));
+        let slack = settings.blade_edge_slack + EPSILON;
+        let mut checked = 0;
+        for (local, vertices) in sites(&chunk) {
+            let (low, high) = (local.y() == 10, local.y() == 11);
+            if !((low && local.x() == 15) || (high && local.x() == 16)) {
+                continue;
+            }
+            for vertex in vertices {
+                let p = widened(&blades, vertex, params.max_widen());
+                let [low_x, high_x, _, _] = bend_travel(&blades, vertex);
+                if low {
+                    assert!(p.x <= 16.0 + EPSILON, "{p}");
+                    let p = blades.position(vertex).unwrap();
+                    assert!(p.x + high_x <= 16.0 + slack, "{p}");
+                } else {
+                    assert!(p.x >= 16.0 - EPSILON, "{p}");
+                    let p = blades.position(vertex).unwrap();
+                    assert!(p.x - low_x >= 16.0 - slack, "{p}");
+                }
+                checked += 1;
+            }
+        }
+        // Both edge columns, 32 blocks each.
+        assert_eq!(checked, 2 * 32 * 20 * 7);
+    }
+
+    /// The openings of a site look at the three columns across each side, at the same level,
+    /// with air above; past the chunk's side they are open.
+    #[test]
+    fn openings_follow_the_neighbouring_sites() {
+        let mut chunk = meadow(10);
+        let open = |chunk: &ChunkStorage, x: u16, z: u16| {
+            Openings::of(chunk, Above::OutsideWorld, &looks(), at(x, 10, z))
+        };
+        let all = Openings {
+            low_x: true,
+            high_x: true,
+            low_z: true,
+            high_z: true,
+        };
+        assert_eq!(open(&chunk, 5, 5), all);
+        assert_eq!(open(&chunk, 0, 31), all, "the chunk's sides count as open");
+        // A block on the diagonal (6, 11, 6): +x and +z close.
+        chunk.set(at(6, 11, 6), STONE);
+        assert_eq!(
+            open(&chunk, 5, 5),
+            Openings {
+                high_x: false,
+                high_z: false,
+                ..all
+            }
+        );
+        // A hole beside (4, 10, 5): -x closes.
+        chunk.set(at(4, 10, 5), game_voxel::BlockId::AIR);
+        assert!(!open(&chunk, 5, 5).low_x);
+        assert!(open(&chunk, 5, 5).low_z);
     }
 
     /// A blade's first `n` roots spread over the face: every quarter of it gets some of the
-    /// first 8 blades of most blocks (a low-discrepancy sequence, not clumps).
+    /// first 8 blades of most blocks (a low-discrepancy sequence, jittered: not clumps).
     #[test]
     fn the_first_ranks_cover_the_face() {
         let params = params();
@@ -698,10 +1414,85 @@ mod tests {
             }
             covered += usize::from(quarters.iter().all(|&q| q));
         }
+        // About 985 with the defaults (1020 without the jitter).
         assert!(
-            covered >= 1000,
+            covered >= 950,
             "{covered} of 1024 blocks have every quarter"
         );
+    }
+
+    /// The height factor swings between its bounds in patches: both extremes are common.
+    #[test]
+    fn heights_vary_in_patches() {
+        let settings = GrassSettings::default();
+        let params = params();
+        let factors: Vec<f32> = (0..128_i32)
+            .flat_map(|x| (0..128_i32).map(move |z| [f64::from(x) + 0.5, f64::from(z) + 0.5]))
+            .map(|world| params.height_patch(world))
+            .collect();
+        let (min, max) = (settings.height_patch_min, settings.height_patch_max);
+        assert!(factors.iter().all(|&f| f >= min - 1e-6 && f <= max + 1e-6));
+        let share = |keep: &dyn Fn(f32) -> bool| {
+            factors.iter().filter(|&&f| keep(f)).count() as f32 / factors.len() as f32
+        };
+        // About a third short and a quarter tall with the defaults.
+        assert!(share(&|f| f <= min + 0.1) > 0.15);
+        assert!(share(&|f| f >= max - 0.1) > 0.15);
+        // Neighbours agree (patches, not noise per blade).
+        let near = params.height_patch([10.0, 10.0]) - params.height_patch([10.1, 10.0]);
+        assert!(near.abs() < 0.2, "{near}");
+    }
+
+    /// Kinds follow their weights over a large area; a kind without weight never grows; no
+    /// weight at all: every kind evenly.
+    #[test]
+    fn kinds_follow_their_weights() {
+        let shares = |params: &BladeParams| {
+            let mut counts = [0_usize; MAX_BLADE_KINDS];
+            let mut total = 0;
+            for x in -64..64 {
+                for z in -64..64 {
+                    for rank in 0..4 {
+                        let seed = grass_seed(BlockPos::new(x, 10, z), rank);
+                        let world = [f64::from(x) + 0.5, f64::from(z) + 0.5];
+                        counts[params.kind_index(world, unit(seed, salt::KIND))] += 1;
+                        total += 1;
+                    }
+                }
+            }
+            counts.map(|count| count as f32 / total as f32)
+        };
+        let settings = GrassSettings::default();
+        let found = shares(&params());
+        for (kind, share) in settings.blade_kinds.iter().zip(found) {
+            assert!((share - kind.weight).abs() < 0.05, "{share} for {kind:?}");
+        }
+        // Weight 0 for the second kind: never picked, the others share its blades.
+        let mut kinds = BladeKind::defaults();
+        kinds[1].weight = 0.0;
+        let without = BladeParams::new(&GrassSettings {
+            blade_kinds: kinds.clone(),
+            ..GrassSettings::default()
+        });
+        assert_eq!(shares(&without)[1], 0.0);
+        // No weight at all, or no kind: evenly, or the default kind only.
+        for kind in &mut kinds {
+            kind.weight = 0.0;
+        }
+        let even = shares(&BladeParams::new(&GrassSettings {
+            blade_kinds: kinds,
+            ..GrassSettings::default()
+        }));
+        assert!(
+            even[..4].iter().all(|&share| (share - 0.25).abs() < 0.06),
+            "{even:?}"
+        );
+        let none = BladeParams::new(&GrassSettings {
+            blade_kinds: Vec::new(),
+            ..GrassSettings::default()
+        });
+        assert_eq!(none.kind_count, 1);
+        assert_eq!(shares(&none)[0], 1.0);
     }
 
     /// Regression guard (as for the cards): stacked grass layers give more than `u16::MAX`
@@ -781,11 +1572,12 @@ mod tests {
         assert_eq!(one.vertex_count(), 1024 * tiny.vertices_per_blade(1));
     }
 
-    /// Triangles wind counter-clockwise seen from the side the blade faces (the side the
-    /// shader's facing normal points to, its front faces).
+    /// Triangles wind counter-clockwise seen from the side the blade faces at their first
+    /// corner (the side the shader's facing normal points to, its front faces), twist, lean
+    /// and curve included.
     #[test]
     fn triangles_face_the_blade_normal() {
-        let blades = build(ChunkPos::new(0, 0, 0), &meadow(10), &[3; SECTIONS]);
+        let blades = build(ChunkPos::new(0, 0, 0), &meadow(10), &[20; SECTIONS]);
         for corners in blades.indices.as_chunks::<3>().0 {
             let [a, b, c] = corners.map(|i| blades.position(i as usize).unwrap());
             let yaw = blades.shapes[corners[0] as usize][3];
@@ -794,11 +1586,13 @@ mod tests {
         }
     }
 
-    /// Every vertex of a blade shares its root, rank, value and yaw; the root vertices sit
-    /// on it, the tip is one vertex at `t = 1`.
+    /// Every vertex of a blade shares its root, rank and colour; its root vertices share its
+    /// yaw and sit on the root; the tip is one vertex at `t = 1`, of no width. Colours are the
+    /// tint times a kind's tint.
     #[test]
     fn a_blade_shares_its_root_and_tags() {
         let params = params();
+        let kinds = GrassSettings::default().blade_kinds;
         let blades = build(ChunkPos::new(2, 0, 2), &meadow(0), &[4; SECTIONS]);
         let per_blade = params.vertices_per_blade(4);
         for (blade, range) in (0..blades.vertex_count())
@@ -810,21 +1604,42 @@ mod tests {
             for vertex in range.clone() {
                 assert_eq!(blades.roots[vertex], blades.roots[first]);
                 assert_eq!(blades.tags[vertex], blades.tags[first]);
-                assert_eq!(blades.shapes[vertex][3], blades.shapes[first][3]);
+                assert_eq!(blades.colors[vertex], blades.colors[first]);
             }
+            assert_eq!(blades.shapes[first][3], blades.shapes[first + 1][3]);
             assert_eq!(blades.tags[first][0], (blade % 4) as f32, "rank");
             let root = Vec3::from(blades.roots[first]);
             let base =
                 (blades.position(first).unwrap() + blades.position(first + 1).unwrap()) / 2.0;
             assert!(base.distance(root) < 1e-5);
             assert_eq!(blades.spans[range.end - 1], [1.0, 0.0]);
+            assert!(blades.spans[first][1] < 0.0 && blades.spans[first + 1][1] > 0.0);
+            let [r, g, b, _] = blades.colors[first];
+            assert!(
+                kinds.iter().any(|kind| {
+                    (r - (TINT[0] * kind.tint[0]).min(1.0)).abs() < 1e-6
+                        && (g - (TINT[1] * kind.tint[1]).min(1.0)).abs() < 1e-6
+                        && (b - (TINT[2] * kind.tint[2]).min(1.0)).abs() < 1e-6
+                }),
+                "{:?}",
+                blades.colors[first]
+            );
         }
-        assert!(
-            blades
-                .colors
-                .iter()
-                .all(|&c| c == [TINT[0], TINT[1], TINT[2], 1.0])
-        );
+    }
+
+    /// The bend room survives the `Unorm8` alpha byte exactly, every combination.
+    #[test]
+    fn the_bend_room_packs_into_the_alpha_byte() {
+        for bits in 0..=u8::MAX {
+            let room = BendRoom(std::array::from_fn(|index| (bits >> (2 * index)) & 3));
+            let alpha = room.packed();
+            // What Bevy's `Unorm8` quantization stores and the shader reads back.
+            let stored = f32::from((alpha * 255.0).round() as u8) / 255.0;
+            assert_eq!(BendRoom::unpack(stored), room);
+        }
+        assert_eq!(BendRoom([3; 4]).packed(), 1.0);
+        assert_eq!(BendRoom([3; 4]).bends(), [MAX_BEND; 4]);
+        assert_eq!(BendRoom([0; 4]).bends(), [0.0; 4]);
     }
 
     /// The mesh is 32 bytes per vertex with `u32` indices.
@@ -854,26 +1669,36 @@ mod tests {
             assert!(p.cmple(max - widen + 1e-4).all(), "{p}");
         }
         assert!((min.y - 11.0).abs() < 1e-5);
+        assert!(max.y <= 11.0 + params.max_height + 1e-4);
         assert_eq!(Blades::default().aabb(margin), None);
     }
 
     #[test]
     fn density_falls_from_full_to_min() {
         let settings = GrassSettings::default();
-        let density = Density::new(&settings);
+        let reach = reach();
+        let density = params().density(reach);
         assert_eq!(density.at(0.0), 1.0);
         assert_eq!(density.at(settings.full_density_radius), 1.0);
-        assert!((density.at(settings.fade_start) - settings.min_density).abs() < 1e-5);
+        assert!((density.at(reach.fade_start) - settings.min_density).abs() < 1e-5);
         assert_eq!(density.at(1000.0), settings.min_density);
-        let middle = (settings.full_density_radius + settings.fade_start) / 2.0;
+        let middle = (settings.full_density_radius + reach.fade_start) / 2.0;
         assert!((density.at(middle) - (1.0 + settings.min_density) / 2.0).abs() < 1e-5);
-        // Broken settings: finite and within range.
-        let broken = Density::new(&GrassSettings {
-            full_density_radius: f32::NAN,
-            min_density: -3.0,
-            fade_start: f32::NAN,
-            ..GrassSettings::default()
-        });
+        // A longer reach thins later.
+        let far = GrassReach {
+            radius: 72.0,
+            fade_start: 54.0,
+        };
+        assert!(params().density(far).at(40.0) > density.at(40.0));
+        // Broken values: finite and within range.
+        let broken = Density::new(
+            f32::NAN,
+            -3.0,
+            GrassReach {
+                radius: f32::NAN,
+                fade_start: f32::NAN,
+            },
+        );
         assert!(broken.slope.is_finite());
         assert_eq!(broken.min, MIN_DENSITY);
         assert!((MIN_DENSITY..=1.0).contains(&broken.at(5.0)));
@@ -885,13 +1710,14 @@ mod tests {
     fn section_levels_cover_the_shader_with_hysteresis() {
         let settings = GrassSettings::default();
         let params = params();
+        let reach = reach();
         let blades = f32::from(params.blades());
         // Within the radius (and the margin): what the shader shows, on a step.
-        let last = settings.radius + settings.lod_margin;
+        let last = reach.radius + settings.lod_margin;
         for step in 0..=(last as usize * 2) {
             let distance = step as f32 * 0.5;
-            let level = params.section_level(distance, None);
-            let shown = blades * params.density().at(distance - settings.lod_margin);
+            let level = params.section_level(reach, distance, None);
+            let shown = blades * params.density(reach).at(distance - settings.lod_margin);
             assert!(
                 f32::from(level) >= shown - 1e-4,
                 "{distance}: {level} < {shown}"
@@ -899,23 +1725,34 @@ mod tests {
             // Steps: `ceil(20 k / 8)`.
             assert!([3, 5, 8, 10, 13, 15, 18, 20].contains(&level), "{level}");
         }
-        assert_eq!(params.section_level(0.0, None), params.blades());
-        assert_eq!(params.section_level(last - 0.5, None), params.thinnest());
+        assert_eq!(params.section_level(reach, 0.0, None), params.blades());
+        assert_eq!(
+            params.section_level(reach, last - 0.5, None),
+            params.thinnest()
+        );
         assert_eq!(params.thinnest(), 5, "ceil(20 × 0.25) = 5, a step");
         // Past the radius: nothing (the shader has faded every blade out).
-        assert_eq!(params.section_level(last + 0.5, None), 0);
-        assert_eq!(params.section_level(1000.0, Some(5)), 0);
+        assert_eq!(params.section_level(reach, last + 0.5, None), 0);
+        assert_eq!(params.section_level(reach, 1000.0, Some(5)), 0);
+        // A longer reach keeps grass there.
+        let far = GrassReach {
+            radius: 72.0,
+            fade_start: 54.0,
+        };
+        assert!(params.section_level(far, last + 0.5, None) > 0);
         // Walking away: kept until `lod_hysteresis` past the step.
         let full = params.blades();
         let edge = (0..400)
             .map(|step| step as f32 * 0.1)
-            .find(|&d| params.section_level(d, None) < full)
+            .find(|&d| params.section_level(reach, d, None) < full)
             .unwrap();
-        assert_eq!(params.section_level(edge, Some(full)), full);
-        assert!(params.section_level(edge + settings.lod_hysteresis + 0.5, Some(full)) < full);
+        assert_eq!(params.section_level(reach, edge, Some(full)), full);
+        assert!(
+            params.section_level(reach, edge + settings.lod_hysteresis + 0.5, Some(full)) < full
+        );
         // Coming closer: a thinner mesh is replaced as soon as it is not enough.
         assert_eq!(
-            params.section_level(edge - 0.2, Some(params.thinnest())),
+            params.section_level(reach, edge - 0.2, Some(params.thinnest())),
             full
         );
     }
@@ -926,7 +1763,12 @@ mod tests {
         let params = params();
         // Camera above the first section's corner: that section and its neighbours are
         // dense, the far corner thin.
-        let lod = params.lod(Vec3::new(0.0, 40.0, 0.0), ChunkPos::new(0, 0, 0), None);
+        let lod = params.lod(
+            reach(),
+            Vec3::new(0.0, 40.0, 0.0),
+            ChunkPos::new(0, 0, 0),
+            None,
+        );
         assert_eq!(lod[section_of(0, 0)], params.blades());
         assert!(lod[section_of(31, 31)] < params.blades());
         assert_eq!(section_of(31, 31), SECTIONS - 1);
@@ -943,15 +1785,32 @@ mod tests {
 
     #[test]
     fn blade_params_are_clamped() {
+        let broken_kind = BladeKind {
+            weight: f32::NAN,
+            min_height: f32::NAN,
+            max_height: 9.0,
+            min_width: -1.0,
+            max_width: f32::INFINITY,
+            min_curve: -2.0,
+            max_curve: 5.0,
+            max_lean: f32::NAN,
+            tint: [f32::NAN, -1.0, 100.0],
+        };
         let params = BladeParams::new(&GrassSettings {
             blades_per_block: 0,
             blade_segments: 9,
             far_blade_segments: 0,
-            blade_min_height: f32::NAN,
-            blade_max_height: 9.0,
-            blade_min_width: -1.0,
-            blade_max_width: f32::INFINITY,
-            blade_overhang: 3.0,
+            blade_kinds: vec![broken_kind; MAX_BLADE_KINDS + 3],
+            height_patch_min: f32::NAN,
+            height_patch_max: 50.0,
+            tall_blade_share: 2.0,
+            tall_blade_factor: f32::INFINITY,
+            kind_patch_scale: 0.0,
+            kind_patchiness: -1.0,
+            height_patch_scale: f32::NAN,
+            blade_root_jitter: 7.0,
+            blade_max_twist: 9.0,
+            blade_edge_slack: f32::NAN,
             max_widen: 0.0,
             lod_levels: 0,
             max_chunk_vertices: 0,
@@ -960,18 +1819,56 @@ mod tests {
         assert_eq!(params.blades, 1);
         assert_eq!(params.segments, MAX_SEGMENTS);
         assert_eq!(params.far_segments, 1);
+        assert_eq!(params.kind_count, MAX_BLADE_KINDS);
+        let kind = params.kinds[0];
+        // Every weight NaN, so 0: every kind evenly.
+        assert_eq!(kind.weight, 1.0);
         assert_eq!(
-            (params.min_height, params.max_height),
+            (kind.min_height, kind.max_height),
             (MIN_BLADE_SIZE, MAX_BLADE_HEIGHT)
         );
         assert_eq!(
-            (params.min_width, params.max_width),
+            (kind.min_width, kind.max_width),
             (MIN_BLADE_SIZE, MAX_BLADE_WIDTH)
         );
-        assert_eq!(params.overhang, MAX_OVERHANG);
+        assert_eq!((kind.min_curve, kind.max_curve), (0.0, MAX_CURVE));
+        assert_eq!(kind.max_lean, 0.0);
+        assert_eq!(kind.tint, [0.0, 0.0, MAX_KIND_TINT]);
+        assert_eq!(
+            (params.height_patch_min, params.height_patch_max),
+            (MIN_PATCH_FACTOR, MAX_PATCH_FACTOR)
+        );
+        assert_eq!(
+            (params.tall_share, params.tall_factor),
+            (1.0, MAX_TALL_FACTOR)
+        );
+        assert_eq!(params.kind_inv_scale, 1.0 / MIN_NOISE_CELL);
+        assert_eq!(params.height_inv_scale, 1.0 / MIN_NOISE_CELL);
+        assert_eq!(params.kind_patchiness, 0.0);
+        assert_eq!(params.root_jitter, 1.0);
+        assert_eq!(params.max_twist, MAX_TWIST);
+        assert_eq!(params.edge_slack, 0.0);
+        assert_eq!(params.max_height, MAX_BLADE_HEIGHT);
         assert_eq!(params.max_widen, 1.0);
         assert_eq!(params.levels, 1);
         assert_eq!(params.max_chunk_vertices, MIN_CHUNK_VERTICES);
+        // Broken values still build sane blades.
+        let blades = build_blades(
+            ChunkPos::new(0, 0, 0),
+            &meadow(5),
+            Above::OutsideWorld,
+            &looks(),
+            &params,
+            &full(&params),
+        );
+        assert!(blades.shapes.iter().flatten().all(|v| v.is_finite()));
+        assert!(
+            blades
+                .colors
+                .iter()
+                .flatten()
+                .all(|v| (0.0..=1.0).contains(v))
+        );
         let many = BladeParams::new(&GrassSettings {
             blades_per_block: 255,
             ..GrassSettings::default()
