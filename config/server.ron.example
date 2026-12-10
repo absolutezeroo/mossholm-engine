@@ -134,8 +134,8 @@
     // Size, in MiB, the world database's WAL file is cut back to after a checkpoint.
     // Range: 1 to 4096.
     db_journal_size_limit_mib: 64,
-    // Read-only connections to the world database (one thread each).
-    // Range: 1 to 8.
+    // Chunk readers of the world database, each with its own read-only connection
+    // (one thread each): 2 suits an SSD, 1 a hard disk. Range: 1 to 8.
     db_read_connections: 2,
     // World database requests waiting for the writer at most; past it a new one is
     // refused (the server never waits for the disk). Range: 16 to 65536.

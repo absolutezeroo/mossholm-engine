@@ -39,6 +39,7 @@ fn a_request_round_trips_through_the_writer_thread() {
         mut client,
         writer,
         info,
+        ..
     } = open(&temp);
     assert!(info.created);
     let first = client.try_send(set("hash")).unwrap();
@@ -93,6 +94,7 @@ fn shutdown_serves_the_queued_requests_and_a_reopened_world_keeps_them() {
         mut client,
         writer,
         info,
+        ..
     } = open(&temp);
     assert!(!info.created);
     assert_eq!(client.block_names_blocking().unwrap(), table);

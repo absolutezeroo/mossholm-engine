@@ -159,6 +159,8 @@ pub fn open_world_database(
         mut client,
         writer,
         info,
+        // Chunk loads start with step S4b-5 (load before generating); its readers idle until.
+        loads: _,
     } = WorldDb::open(&path, config.database_settings())?;
     // From here an error drops the closer: writer joined, then lock released.
     let closer = WorldCloser { writer, lock };

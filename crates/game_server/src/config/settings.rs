@@ -1219,8 +1219,8 @@ impl ServerConfig {
         .field(
             "db_read_connections",
             &format!(
-                "Read-only connections to the world database (one thread each).\n\
-                 Range: {} to {}.",
+                "Chunk readers of the world database, each with its own read-only connection\n\
+                 (one thread each): 2 suits an SSD, 1 a hard disk. Range: {} to {}.",
                 DB_READ_CONNECTIONS_RANGE.start(),
                 DB_READ_CONNECTIONS_RANGE.end()
             ),

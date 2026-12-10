@@ -10,7 +10,7 @@ pub const DEFAULT_CHECKPOINT_INTERVAL_SECS: u32 = 10;
 pub const DEFAULT_BUSY_TIMEOUT_MS: u32 = 5_000;
 /// Default size the WAL file is truncated back to after a checkpoint, in MiB.
 pub const DEFAULT_JOURNAL_SIZE_LIMIT_MIB: u32 = 64;
-/// Default connections of the read-only pool.
+/// Default number of chunk readers (one read-only connection each).
 pub const DEFAULT_READ_CONNECTIONS: u32 = 2;
 /// Default capacity of the request queue (and of the reply queue).
 pub const DEFAULT_QUEUE_CAPACITY: usize = 1_024;
@@ -39,7 +39,8 @@ pub struct DbSettings {
     pub busy_timeout: Duration,
     /// `PRAGMA journal_size_limit`, in bytes.
     pub journal_size_limit: u64,
-    /// Connections of the read-only pool.
+    /// Chunk readers, each with its own read-only connection (at least one). 2 suits an SSD;
+    /// 1 is better on a hard disk; more than 4 only after a measurement.
     pub read_connections: u32,
     /// Requests queued for the writer at most: a full queue refuses the next one
     /// ([`crate::SendError::Full`]), it never blocks the caller.

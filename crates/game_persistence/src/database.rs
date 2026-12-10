@@ -5,7 +5,9 @@
 //! - One **writer pool of one connection**: every write is a `BEGIN IMMEDIATE` transaction on
 //!   it (the write lock taken at the start, so a transaction never fails half-way on an upgrade
 //!   from read to write), so writes are serialized by construction.
-//! - A **read-only pool**: reads never wait for the writer (WAL readers see the last commit).
+//! - Start-up reads (block names, `world_meta`) go through the writer connection; chunk loads
+//!   through readers that own read-only connections (`writer/load.rs`): WAL readers never wait
+//!   for the writer and see the last commit.
 //! - PRAGMAs, set on every connection: WAL (persistent, set when the file is created, with
 //!   `page_size` and `auto_vacuum` before the first table), `synchronous` from
 //!   [`Durability`], `foreign_keys`, `busy_timeout`, `journal_size_limit`, no memory map.
@@ -50,10 +52,10 @@ pub struct OpenInfo {
     pub created: bool,
 }
 
-/// The two pools of an open world database.
+/// An open world database: its writer connection (the readers of chunk loads own their own
+/// connections, `writer/load.rs`).
 pub(crate) struct Database {
     writer: SqlitePool,
-    reader: SqlitePool,
     /// The `chunk_edits.seq` of the next journal row (`chunks::next_seq` at open).
     next_seq: AtomicI64,
     /// Set by a failed `CommitTick`: later ones are refused (`DbError::JournalHalted`).
@@ -62,7 +64,7 @@ pub(crate) struct Database {
 
 impl Database {
     /// Opens (or creates) the database at `path`: writer pool with its PRAGMAs, integrity
-    /// check, migrations, then the read-only pool.
+    /// check, migrations, the journal's next `seq`.
     pub(crate) async fn open(
         path: &Path,
         settings: &DbSettings,
@@ -85,22 +87,10 @@ impl Database {
             writer.close().await;
             return Err(e);
         }
-        let reader = match SqlitePoolOptions::new()
-            .max_connections(settings.read_connections.max(1))
-            .connect_with(reader_options(path, settings))
-            .await
-        {
-            Ok(reader) => reader,
-            Err(e) => {
-                writer.close().await;
-                return Err(connect(e));
-            }
-        };
         let next_seq = match chunks::next_seq(&writer).await {
             Ok(Some(next_seq)) => next_seq,
             failed => {
                 writer.close().await;
-                reader.close().await;
                 return Err(match failed {
                     Err(e) => connect(e),
                     Ok(_) => OpenError::Corrupt {
@@ -112,7 +102,6 @@ impl Database {
         };
         let database = Self {
             writer,
-            reader,
             next_seq: AtomicI64::new(next_seq),
             journal_halted: AtomicBool::new(false),
         };
@@ -156,7 +145,7 @@ impl Database {
     async fn block_names(&self) -> Result<Vec<BlockNameRow>, DbError> {
         let rows =
             sqlx::query_as::<_, (i64, String)>("SELECT id, name FROM block_names ORDER BY id")
-                .fetch_all(&self.reader)
+                .fetch_all(&self.writer)
                 .await?;
         rows.into_iter()
             .map(|(id, name)| match u16::try_from(id) {
@@ -187,7 +176,7 @@ impl Database {
         Ok(
             sqlx::query_scalar::<_, String>("SELECT value FROM world_meta WHERE key = ?1")
                 .bind(key.as_str())
-                .fetch_optional(&self.reader)
+                .fetch_optional(&self.writer)
                 .await?,
         )
     }
@@ -221,9 +210,9 @@ impl Database {
     }
 
     /// The last checkpoint (`TRUNCATE`: the WAL folded into the file and emptied) and
-    /// `PRAGMA optimize`, then both pools closed. Readers first, so nothing holds the WAL.
+    /// `PRAGMA optimize`, then the writer closed. The chunk readers are joined before (they
+    /// would hold the WAL).
     pub(crate) async fn close(self) -> Result<(), DbError> {
-        self.reader.close().await;
         let truncated = sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
             .execute(&self.writer)
             .await;
@@ -235,7 +224,6 @@ impl Database {
     }
 
     async fn close_pools(self) {
-        self.reader.close().await;
         self.writer.close().await;
     }
 
@@ -333,7 +321,7 @@ fn writer_options(path: &Path, settings: &DbSettings) -> SqliteConnectOptions {
 }
 
 /// The read-only connections: never create the file nor change its journal mode.
-fn reader_options(path: &Path, settings: &DbSettings) -> SqliteConnectOptions {
+pub(crate) fn reader_options(path: &Path, settings: &DbSettings) -> SqliteConnectOptions {
     common_options(path, settings)
         .read_only(true)
         .thread_name(|id| format!("world-db-reader-{id}"))
