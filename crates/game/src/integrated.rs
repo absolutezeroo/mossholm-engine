@@ -163,6 +163,10 @@ fn run_server(
             host: Some(PeerId::Netcode(LOCAL_CLIENT_ID)),
             ..config.flight_policy()
         })
+        // The player's view distance is capped by the code ceiling, not by the default
+        // `streaming_radius` (ADR 0014, amendment of 2026-12-10), like Minecraft's single
+        // player; an explicitly configured `streaming_radius` still caps it.
+        .insert_resource(config.integrated_streaming_limits())
         .insert_resource(StopFlag(stop))
         .add_systems(Update, exit_when_stopped)
         .insert_resource(Blocks(registry));

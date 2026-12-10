@@ -47,7 +47,7 @@ Done with these names: `default_block` (stone), `shore_block` (sand near sea lev
 
 - Research first (crate for the user config directory: `directories`/`dirs`/`etcetera`, versions and licences verified).
 - `ClientSettings` (view distance requested, mouse sensitivity, zoom step, keybindings, mesh upload budget and task count, shadows, UI scale, fog derived from view distance) in `settings.ron`, versioned, **recoverable**: a faulty value is reset to its default with a warning and the file rewritten by the game.
-- `VOXEL_CONNECT_ADDR` replaces the client's `VOXEL_SERVER_ADDR`. View distance request capped by the server's streaming radius (message added with the streaming work, S2).
+- `VOXEL_CONNECT_ADDR` replaces the client's `VOXEL_SERVER_ADDR`. View distance request capped by the server's streaming radius (message added with the streaming work, S2; done in protocol v7, ADR 0014 amendment of 2026-12-10: `ViewDistance` in `game_client::settings::view` is the setting to load from `client.ron`).
 
 ## C6. Enforcement
 
