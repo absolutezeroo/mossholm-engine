@@ -202,6 +202,13 @@ fn default_content_dir() -> PathBuf {
     PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"))
 }
 
+/// The single player's streaming window, byte budget per tick and burst (see
+/// [`ServerConfig::integrated_streaming_limits`]): code defaults of the integrated server,
+/// overridden by an explicit `server.ron` value like every setting (INV-22).
+pub const INTEGRATED_WINDOW: usize = 128;
+pub const INTEGRATED_BYTES_PER_TICK: usize = 1024 * 1024;
+pub const INTEGRATED_BURST_BYTES: usize = 8 * 1024 * 1024;
+
 impl ServerConfig {
     /// Merges `sources` (default < file < environment) and validates the result, reporting
     /// every error at once. Pure apart from `read_secret_file`.
@@ -687,13 +694,27 @@ impl ServerConfig {
     /// unless `streaming_radius` was set explicitly (any origin but the code default: the
     /// file named by `VOXEL_SERVER_CONFIG`), which then caps it as on a dedicated server.
     /// `streaming_radius` stays the radius before the client's first request.
+    ///
+    /// The flow-control limits that protect a real network (`streaming_window`,
+    /// `streaming_bytes_per_tick`, `streaming_burst_bytes`) likewise get the single player's
+    /// own defaults ([`INTEGRATED_WINDOW`], [`INTEGRATED_BYTES_PER_TICK`],
+    /// [`INTEGRATED_BURST_BYTES`]) unless set explicitly: the link is an in-memory channel,
+    /// and the network default (about 480 chunks a second) could not keep up with a radius of
+    /// 32 (measured 2026-12-10: 60 s to fill 28,900 chunks). Not the code ceilings: at
+    /// 2 MiB a tick the server thread saturated (in-process round trip from 20 to over 100 ms)
+    /// and the client's frames suffered while filling.
     pub fn integrated_streaming_limits(&self) -> StreamingLimits {
-        let cap = match self.streaming_radius.origin {
-            ConfigOrigin::Default => MAX_STREAMING_RADIUS,
-            _ => self.streaming_radius.value,
-        };
+        fn ceiling<T: Copy>(value: &Sourced<T>, max: T) -> T {
+            match value.origin {
+                ConfigOrigin::Default => max,
+                _ => value.value,
+            }
+        }
         StreamingLimits {
-            max_view_radius: Some(cap),
+            max_view_radius: Some(ceiling(&self.streaming_radius, MAX_STREAMING_RADIUS)),
+            window: ceiling(&self.streaming_window, INTEGRATED_WINDOW),
+            bytes_per_tick: ceiling(&self.streaming_bytes_per_tick, INTEGRATED_BYTES_PER_TICK),
+            burst_bytes: ceiling(&self.streaming_burst_bytes, INTEGRATED_BURST_BYTES),
             ..self.streaming_limits()
         }
     }

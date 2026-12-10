@@ -13,8 +13,8 @@ use super::*;
 use crate::edit::{EDIT_BURST, EDIT_REFILL_TICKS, MAX_EDIT_REQUESTS_PER_FRAME};
 use crate::streaming::{
     DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK, DEFAULT_VIEW_BONUS,
-    DEFAULT_VIEW_COOLDOWN_TICKS, DEFAULT_WINDOW, Interest, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS,
-    MAX_VIEW_COOLDOWN_TICKS,
+    DEFAULT_VIEW_COOLDOWN_TICKS, DEFAULT_WINDOW, Interest, MAX_BURST_BYTES, MAX_BYTES_PER_TICK,
+    MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS, MAX_VIEW_COOLDOWN_TICKS, MAX_WINDOW,
 };
 use crate::world::{
     AUTO_GENERATION_THREADS, DEFAULT_GENERATION_MAX_TASKS, DEFAULT_GENERATION_RESULTS_PER_TICK,
@@ -686,6 +686,33 @@ fn template_parses_back_to_the_defaults() {
         text.contains(&format!("(default: {DEFAULT_SEED})")),
         "{text}"
     );
+}
+
+/// In single player the link is in memory: the network flow-control limits get the
+/// integrated defaults unless set explicitly (a radius of 32 could not fill at the default budget).
+/// The dedicated server keeps its defaults.
+#[test]
+fn the_integrated_flow_limits_are_the_ceilings_unless_set_explicitly() {
+    let defaults = config(None, &[]);
+    let integrated = defaults.integrated_streaming_limits();
+    assert_eq!(integrated.window, INTEGRATED_WINDOW);
+    assert_eq!(integrated.bytes_per_tick, INTEGRATED_BYTES_PER_TICK);
+    assert_eq!(integrated.burst_bytes, INTEGRATED_BURST_BYTES);
+    assert!(INTEGRATED_WINDOW <= MAX_WINDOW);
+    assert!(INTEGRATED_BYTES_PER_TICK <= MAX_BYTES_PER_TICK);
+    assert!(INTEGRATED_BURST_BYTES <= MAX_BURST_BYTES);
+    let dedicated = defaults.streaming_limits();
+    assert_eq!(dedicated.window, DEFAULT_WINDOW);
+    assert_eq!(dedicated.bytes_per_tick, DEFAULT_BYTES_PER_TICK);
+    assert_eq!(dedicated.burst_bytes, DEFAULT_BURST_BYTES);
+    let explicit = config(
+        Some("(streaming_window: 16, streaming_bytes_per_tick: 65536, streaming_burst_bytes: 131072)"),
+        &[],
+    )
+    .integrated_streaming_limits();
+    assert_eq!(explicit.window, 16);
+    assert_eq!(explicit.bytes_per_tick, 65536);
+    assert_eq!(explicit.burst_bytes, 131072);
 }
 
 /// ADR 0014, amendment of 2026-12-10: in single player, the view distance is capped by the
