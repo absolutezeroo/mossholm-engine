@@ -5,8 +5,8 @@
 //! ([`publish_metrics`]), which graphs it (F3+2) and shows it in the F3 overlay and the agent
 //! channel's `game/status`.
 //!
-//! **What a tick is.** The server runs one `App::update` per tick (`add_server_plugins`:
-//! `ScheduleRunnerPlugin::run_loop(TICK_DURATION)`), and its work is spread over the whole
+//! **What a tick is.** The server runs one `App::update` per tick (`shutdown::run`, one per
+//! `TICK_DURATION`), and its work is spread over the whole
 //! `Main` schedule: lightyear receives in `PreUpdate`, the simulation runs in `FixedMain`
 //! (inside `RunFixedMainLoop`: once per update while the server keeps up, more to catch up
 //! after a slow one), edits, chunk streaming and generation run in `Update`, lightyear

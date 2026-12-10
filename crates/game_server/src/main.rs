@@ -1,17 +1,19 @@
 //! Dedicated server binary: configuration, content, the world folder (opened or created, and
 //! locked) and its database (block ids, content hash), world generation, UDP + netcode, then
-//! the tick loop; after it, the database is flushed and closed and the world unlocked. The
+//! the tick loop (`game_server::run`, then its bounded final save); after it, the database is
+//! flushed and closed and the world unlocked. The
 //! steps shared with the `game` binary's integrated server are in the library (`startup.rs`).
 //!
 //! `game_server --print-config-template` writes the default `server.ron` to stdout and exits
 //! (`cargo xtask config-template` uses it).
 
 use std::io::Write as _;
+use std::sync::atomic::AtomicBool;
 
 use bevy::log::LogPlugin;
 // Not the prelude glob: its `Context` extension trait clashes with `anyhow::Context`.
 use bevy::log::{info, warn};
-use bevy::prelude::{App, default};
+use bevy::prelude::{App, AppExit, default};
 use game_net::PROTOCOL_ID;
 use game_server::{Exposure, ServerConfig, env};
 use game_sim::Blocks;
@@ -123,10 +125,22 @@ fn main() -> anyhow::Result<()> {
     );
     info!(%bound, protocol_id = PROTOCOL_ID, "server listening");
 
-    app.run();
+    // ponytail: nothing raises this yet; the signals thread does (step S4b-8). Until then
+    // Ctrl+C kills the process: every committed tick is in the journal anyway.
+    let stop = AtomicBool::new(false);
+    let outcome = game_server::run(app, &stop, config.shutdown_settings());
     // The app (and its side of the database) is gone: the writer serves what is queued,
     // checkpoints and stops, then the world is unlocked.
     closer.close()?;
     info!("world closed");
-    Ok(())
+    anyhow::ensure!(
+        outcome.save.saved,
+        "the final save did not complete ({} request(s) failed; see the log): the world \
+         replays its journal at the next start",
+        outcome.save.failed_requests
+    );
+    match outcome.exit {
+        Some(AppExit::Error(code)) => anyhow::bail!("the server stopped with error code {code}"),
+        Some(AppExit::Success) | None => Ok(()),
+    }
 }

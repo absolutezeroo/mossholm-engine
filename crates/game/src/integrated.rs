@@ -213,16 +213,6 @@ fn metrics_sample(metrics: &ServerMetrics) -> ServerMetricsSample {
     }
 }
 
-/// Server side: raised by [`IntegratedServer::stop`].
-#[derive(Resource)]
-struct StopFlag(Arc<AtomicBool>);
-
-fn exit_when_stopped(stop: Res<'_, StopFlag>, mut exit: MessageWriter<'_, AppExit>) {
-    if stop.0.load(Ordering::Relaxed) {
-        exit.write(AppExit::Success);
-    }
-}
-
 /// The server thread: the dedicated server's app on an in-memory link instead of a socket.
 fn run_server(
     config: ServerConfig,
@@ -248,8 +238,6 @@ fn run_server(
         // `streaming_radius` (ADR 0014, amendment of 2026-12-10), like Minecraft's single
         // player; an explicitly configured `streaming_radius` still caps it.
         .insert_resource(config.integrated_streaming_limits())
-        .insert_resource(StopFlag(stop))
-        .add_systems(Update, exit_when_stopped)
         .insert_resource(Blocks(world.registry))
         .insert_resource(world.database);
     // Never blocks the tick: a latest-wins mailbox (INV-08).
@@ -283,7 +271,18 @@ fn run_server(
     // The client may already be gone (window closed during generation).
     let _ = started.send(());
     info!("integrated server started");
-    let exit = app.run();
-    info!(?exit, "integrated server stopped");
+    // The dedicated server's loop and final save; `stop` is raised by `IntegratedServer::stop`
+    // (window closed), checked after every tick.
+    let outcome = game_server::run(app, &stop, config.shutdown_settings());
+    info!(exit = ?outcome.exit, saved = outcome.save.saved, "integrated server stopped");
+    anyhow::ensure!(
+        outcome.save.saved,
+        "the final save did not complete ({} request(s) failed): the world replays its journal \
+         at the next start",
+        outcome.save.failed_requests
+    );
+    if let Some(AppExit::Error(code)) = outcome.exit {
+        anyhow::bail!("the integrated server stopped with error code {code}");
+    }
     Ok(())
 }

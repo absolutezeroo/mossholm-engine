@@ -13,7 +13,7 @@ use bevy::app::ScheduleRunnerPlugin;
 // Not the prelude glob: its `Context` extension trait clashes with `anyhow::Context`.
 use bevy::log::{debug, info};
 use bevy::prelude::{App, Bundle, Entity, MinimalPlugins, PluginGroup as _};
-use game_sim::TICK_DURATION;
+
 use game_voxel::BlockRegistry;
 use game_worldgen::WorldGenerator;
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
@@ -33,8 +33,10 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
     // ponytail: no error metric yet; add a counter with the metrics endpoint.
     app.set_error_handler(bevy::ecs::error::error)
         .add_plugins((
-            // Without a wait, the runner spins a core at 100%.
-            MinimalPlugins.set(ScheduleRunnerPlugin::run_loop(TICK_DURATION)),
+            // The tick loop is `shutdown::run` (one update per `TICK_DURATION`, then the final
+            // save): without the stock runner, a stray `app.run()` returns after one frame
+            // instead of looping with no final save.
+            MinimalPlugins.build().disable::<ScheduleRunnerPlugin>(),
             ServerPlugin,
         ))
         // After the plugins, which initialize them to the defaults.

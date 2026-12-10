@@ -4029,7 +4029,9 @@ dependencies = [
  "proptest",
  "secrecy",
  "serde",
+ "sqlx",
  "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]

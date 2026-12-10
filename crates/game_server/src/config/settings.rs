@@ -30,6 +30,10 @@ use crate::metrics::{
     SLOW_TICK_MS_RANGE, SlowTickSettings,
 };
 use crate::session::{DEFAULT_MAX_FLY_SPEED, FlightPolicy};
+use crate::shutdown::{
+    DEFAULT_SHUTDOWN_CLOSE_RESERVE_MS, DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,
+    SHUTDOWN_CLOSE_RESERVE_MS_RANGE, SHUTDOWN_SAVE_TIMEOUT_MS_RANGE, ShutdownSettings,
+};
 use crate::streaming::{
     DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK, DEFAULT_VIEW_BONUS,
     DEFAULT_VIEW_COOLDOWN_TICKS, DEFAULT_WINDOW, Interest, MAX_BURST_BYTES, MAX_BYTES_PER_TICK,
@@ -117,6 +121,8 @@ pub struct ServerConfigLayer {
     pub max_fly_speed: Option<i8>,
     pub slow_tick_ms: Option<u32>,
     pub slow_tick_log_interval_ms: Option<u32>,
+    pub shutdown_save_timeout_ms: Option<u32>,
+    pub shutdown_close_reserve_ms: Option<u32>,
     pub db_full_sync: Option<bool>,
     pub db_checkpoint_interval_secs: Option<u32>,
     pub db_busy_timeout_ms: Option<u32>,
@@ -192,6 +198,10 @@ pub struct ServerConfig {
     pub slow_tick_ms: Sourced<u32>,
     /// At most one slow-tick warning per this many ms; 0 logs every slow tick.
     pub slow_tick_log_interval_ms: Sourced<u32>,
+    /// From a stop request to the world closed, in ms (`shutdown::run`'s final save).
+    pub shutdown_save_timeout_ms: Sourced<u32>,
+    /// The part of `shutdown_save_timeout_ms` kept for closing the database, in ms.
+    pub shutdown_close_reserve_ms: Sourced<u32>,
     /// The world database's `synchronous`: `FULL` (every commit flushed to the disk) instead
     /// of `NORMAL` (a power cut may lose the last seconds, never leaving a partial commit).
     pub db_full_sync: Sourced<bool>,
@@ -463,6 +473,16 @@ impl ServerConfig {
                 DEFAULT_SLOW_TICK_LOG_INTERVAL_MS,
                 layer.slow_tick_log_interval_ms,
             ),
+            shutdown_save_timeout_ms: from_file(
+                &file,
+                DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,
+                layer.shutdown_save_timeout_ms,
+            ),
+            shutdown_close_reserve_ms: from_file(
+                &file,
+                DEFAULT_SHUTDOWN_CLOSE_RESERVE_MS,
+                layer.shutdown_close_reserve_ms,
+            ),
             db_full_sync: from_file(&file, false, layer.db_full_sync),
             db_checkpoint_interval_secs: from_file(
                 &file,
@@ -705,6 +725,28 @@ impl ServerConfig {
             errors,
         );
         check_range(
+            "shutdown_save_timeout_ms",
+            &self.shutdown_save_timeout_ms,
+            SHUTDOWN_SAVE_TIMEOUT_MS_RANGE,
+            errors,
+        );
+        check_range(
+            "shutdown_close_reserve_ms",
+            &self.shutdown_close_reserve_ms,
+            SHUTDOWN_CLOSE_RESERVE_MS_RANGE,
+            errors,
+        );
+        if self.shutdown_close_reserve_ms.value >= self.shutdown_save_timeout_ms.value {
+            errors.push(ConfigError {
+                field: "shutdown_close_reserve_ms".to_owned(),
+                origin: self.shutdown_close_reserve_ms.origin.clone(),
+                message: format!(
+                    "must be less than shutdown_save_timeout_ms ({})",
+                    self.shutdown_save_timeout_ms.value
+                ),
+            });
+        }
+        check_range(
             "db_checkpoint_interval_secs",
             &self.db_checkpoint_interval_secs,
             DB_CHECKPOINT_INTERVAL_SECS_RANGE,
@@ -872,6 +914,14 @@ impl ServerConfig {
         SlowTickSettings {
             threshold: Duration::from_millis(u64::from(self.slow_tick_ms.value)),
             log_interval: Duration::from_millis(u64::from(self.slow_tick_log_interval_ms.value)),
+        }
+    }
+
+    /// How long the final save may take (validated by `load`: reserve < timeout).
+    pub fn shutdown_settings(&self) -> ShutdownSettings {
+        ShutdownSettings {
+            save_timeout: Duration::from_millis(u64::from(self.shutdown_save_timeout_ms.value)),
+            close_reserve: Duration::from_millis(u64::from(self.shutdown_close_reserve_ms.value)),
         }
     }
 
@@ -1178,6 +1228,31 @@ impl ServerConfig {
             &DEFAULT_SLOW_TICK_LOG_INTERVAL_MS,
         )
         .field(
+            "shutdown_save_timeout_ms",
+            &format!(
+                "Milliseconds a stop request (Ctrl+C, closing the window) gives the final save:\n\
+                 it waits for the world database at most this long minus\n\
+                 shutdown_close_reserve_ms (what is not saved by then is replayed from the\n\
+                 journal next start). Closing the database afterwards is not bounded (a write\n\
+                 locked by another program may wait db_busy_timeout_ms). Windows ends a\n\
+                 console process 5 seconds after its console is closed. Range: {} to {}.",
+                SHUTDOWN_SAVE_TIMEOUT_MS_RANGE.start(),
+                SHUTDOWN_SAVE_TIMEOUT_MS_RANGE.end()
+            ),
+            &DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,
+        )
+        .field(
+            "shutdown_close_reserve_ms",
+            &format!(
+                "Milliseconds of shutdown_save_timeout_ms kept for closing the world database\n\
+                 (its last checkpoint) after the final save. Less than\n\
+                 shutdown_save_timeout_ms. Range: {} to {}.",
+                SHUTDOWN_CLOSE_RESERVE_MS_RANGE.start(),
+                SHUTDOWN_CLOSE_RESERVE_MS_RANGE.end()
+            ),
+            &DEFAULT_SHUTDOWN_CLOSE_RESERVE_MS,
+        )
+        .field(
             "db_full_sync",
             "World database (worlds_dir/world_name/world.sqlite): flush every commit to the\n\
              disk (SQLite synchronous=FULL). Off (NORMAL): a crash of the server loses nothing\n\
@@ -1276,7 +1351,7 @@ fn floor_and_ceiling<T: PartialOrd + Display + Copy>(
 /// reveals the whole world: `debug` level only) and the key shows only its origin.
 impl Display for ServerConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let lines: [(&str, &dyn Display); 40] = [
+        let lines: [(&str, &dyn Display); 42] = [
             ("bind_addr", &self.bind_addr),
             ("allow_lan", &self.allow_lan),
             ("max_players", &self.max_players),
@@ -1332,6 +1407,8 @@ impl Display for ServerConfig {
             ("max_fly_speed", &self.max_fly_speed),
             ("slow_tick_ms", &self.slow_tick_ms),
             ("slow_tick_log_interval_ms", &self.slow_tick_log_interval_ms),
+            ("shutdown_save_timeout_ms", &self.shutdown_save_timeout_ms),
+            ("shutdown_close_reserve_ms", &self.shutdown_close_reserve_ms),
             ("db_full_sync", &self.db_full_sync),
             (
                 "db_checkpoint_interval_secs",

@@ -119,6 +119,17 @@
     // At most one slow-tick warning per this many milliseconds (the next one says
     // how many were not logged). 0 logs every slow tick. Range: 0 to 3600000.
     slow_tick_log_interval_ms: 10000,
+    // Milliseconds a stop request (Ctrl+C, closing the window) gives the final save:
+    // it waits for the world database at most this long minus
+    // shutdown_close_reserve_ms (what is not saved by then is replayed from the
+    // journal next start). Closing the database afterwards is not bounded (a write
+    // locked by another program may wait db_busy_timeout_ms). Windows ends a
+    // console process 5 seconds after its console is closed. Range: 100 to 60000.
+    shutdown_save_timeout_ms: 4000,
+    // Milliseconds of shutdown_save_timeout_ms kept for closing the world database
+    // (its last checkpoint) after the final save. Less than
+    // shutdown_save_timeout_ms. Range: 0 to 10000.
+    shutdown_close_reserve_ms: 500,
     // World database (worlds_dir/world_name/world.sqlite): flush every commit to the
     // disk (SQLite synchronous=FULL). Off (NORMAL): a crash of the server loses nothing
     // committed, a power cut may lose the last db_checkpoint_interval_secs, never

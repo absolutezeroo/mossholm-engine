@@ -217,7 +217,7 @@ fn the_world_is_locked_while_the_server_runs_and_reopens_after() {
 fn dropping_the_server_without_stop_joins_its_thread_before_closing_the_world() {
     let worlds = TempWorlds::new("drop");
     let (_client, server) = started(&worlds);
-    // The server app holds the other count in its `StopFlag` until its thread ends.
+    // `run_server` holds the other count (its stop flag) until the thread ends.
     let stop = std::sync::Arc::clone(&server.stop);
     drop(server);
     assert!(stop.load(std::sync::atomic::Ordering::Relaxed));

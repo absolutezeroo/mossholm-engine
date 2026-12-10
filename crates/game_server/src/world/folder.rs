@@ -134,7 +134,8 @@ pub enum WorldFolderError {
     },
     #[error(
         "world `{name}` is already open in another process ({} is locked): stop that server \
-         or game first, or choose another world_name",
+         or game first (one that was just closed may still be saving it for a few seconds), \
+         or choose another world_name",
         .path.display()
     )]
     Locked { name: String, path: PathBuf },

@@ -143,6 +143,47 @@ fn slow_tick_settings_are_read_from_the_file_and_bounded() {
     );
 }
 
+/// The final save's budget (`shutdown::run`): file only, bounded, and the close reserve is
+/// always less than the whole timeout.
+#[test]
+fn shutdown_settings_are_read_from_the_file_and_the_reserve_fits_the_timeout() {
+    use std::time::Duration;
+
+    let loaded = config(
+        Some("(shutdown_save_timeout_ms: 2500, shutdown_close_reserve_ms: 300)"),
+        &[],
+    );
+    assert_eq!(
+        loaded.shutdown_settings(),
+        crate::shutdown::ShutdownSettings {
+            save_timeout: Duration::from_millis(2500),
+            close_reserve: Duration::from_millis(300),
+        }
+    );
+    assert_eq!(
+        config(None, &[]).shutdown_settings(),
+        crate::shutdown::ShutdownSettings::default()
+    );
+    for (text, field) in [
+        ("(shutdown_save_timeout_ms: 99)", "shutdown_save_timeout_ms"),
+        (
+            "(shutdown_save_timeout_ms: 60001)",
+            "shutdown_save_timeout_ms",
+        ),
+        (
+            "(shutdown_close_reserve_ms: 10001)",
+            "shutdown_close_reserve_ms",
+        ),
+        (
+            "(shutdown_save_timeout_ms: 400, shutdown_close_reserve_ms: 400)",
+            "shutdown_close_reserve_ms",
+        ),
+    ] {
+        let found = errors(Some(text), &[]);
+        assert!(found.iter().any(|e| e.0 == field), "{text}: {found:?}");
+    }
+}
+
 #[test]
 fn allow_flight_is_read_from_the_file_only() {
     let config = config(Some("(allow_flight: true)"), &[]);
@@ -719,6 +760,8 @@ fn template_parses_back_to_the_defaults() {
             max_fly_speed: Some(crate::session::DEFAULT_MAX_FLY_SPEED),
             slow_tick_ms: Some(crate::metrics::DEFAULT_SLOW_TICK_MS),
             slow_tick_log_interval_ms: Some(crate::metrics::DEFAULT_SLOW_TICK_LOG_INTERVAL_MS),
+            shutdown_save_timeout_ms: Some(crate::shutdown::DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS),
+            shutdown_close_reserve_ms: Some(crate::shutdown::DEFAULT_SHUTDOWN_CLOSE_RESERVE_MS),
             db_full_sync: Some(false),
             db_checkpoint_interval_secs: Some(game_persistence::DEFAULT_CHECKPOINT_INTERVAL_SECS),
             db_busy_timeout_ms: Some(game_persistence::DEFAULT_BUSY_TIMEOUT_MS),
