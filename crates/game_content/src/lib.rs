@@ -17,6 +17,7 @@ mod appearance;
 mod blocks;
 mod character;
 pub mod config;
+mod content_hash;
 mod pack;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
@@ -26,11 +27,15 @@ pub use appearance::{
     AppearanceEntry, FaceName, MAX_TEXTURE_LAYERS, ResolvedAppearances, Textures, Tint,
     load_core_appearances,
 };
-pub use blocks::{BlockEntry, build_core_registry, load_core_pack, validate};
+pub use blocks::{
+    BlockEntry, BlockTableError, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
+    build_core_registry, load_core_pack, validate,
+};
 pub use character::{
     CharacterDef, CharacterDefaults, KeyColor, MAX_PALETTE_COLORS, PartDef, load_character,
     parse_character, validate_character,
 };
+pub use content_hash::{CONTENT_HASH_VERSION, ContentHash, content_hash};
 pub use pack::{CORE_PACK_ID, Dependency, PackManifest, is_valid_pack_id, parse_manifest};
 /// Re-exported so callers build and compare versions with the same `semver` as the manifest.
 pub use semver::{Version, VersionReq};
