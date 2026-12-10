@@ -1,21 +1,22 @@
 # game_persistence: local rules
 
-Accounts, characters, items, currency and modified chunks. A mistake here duplicates or loses items, permanently. Database choice: ADR 0006 (status Proposed).
+The world's database: one SQLite file per world (`<world folder>/world.sqlite`, ADR 0006 and its amendments of 2026-12-08 and 2026-12-10), written in the order of the game's history by one writer (ADR 0024). Today the block id table (ADR 0009) and `world_meta`; then chunks (S4b), players (S4c), items (ADR 0023 to 0025). A mistake here corrupts worlds, duplicates or loses items, permanently. Plan: `reports/Persistence.md`. No Bevy (the server wraps `DbClient` in a resource).
 
-- **Migrations** (`migrations/`):
-  - create them with `sqlx migrate add -r <name>`;
-  - a committed migration is considered applied: never modify it, add a new one (the Claude hook blocks this, other agents must follow the same rule);
-  - every migration has its `down`, tested.
-- **Every operation that changes the owner of an item or currency fits in a single transaction**:
-  - serialize the write: SQLite has no row lock (ADR 0006, amendment of 2026-12-08), so all writes go through the single write connection, or a `BEGIN IMMEDIATE` transaction;
-  - check ownership and quantities;
-  - write the move and an audit row in `item_events`;
-  - commit.
-  - Never write in two steps.
-- Each item has a unique, stable `ItemId`. Trades carry an idempotency key, so that a replayed message does not execute the trade twice.
-- Called from the server via channels to tokio tasks, **never** from a Bevy system in the tick.
-- `sqlx::query!` queries: CI compiles with `SQLX_OFFLINE=true`, so `.sqlx/` must be regenerated with `cargo sqlx prepare --workspace` after every query change.
-- No SQL built by string concatenation. Always bound parameters.
-- Concurrency tests are mandatory for item operations: two simultaneous trades on the same item yield exactly one success.
+- **Threads** (`src/writer.rs`): `WorldDb::open` starts the `world-db` thread, which owns a current-thread tokio runtime (`rt`, `time`) and the `Database` (`src/database.rs`). Nothing else touches the database. sqlx adds one worker thread per SQLite connection.
+  - **Tick side** (`DbClient`): `try_send` on a bounded queue (`queue_capacity`): a full queue is `SendError::Full` with the request given back, never a wait (INV-09); replies come back in order on a bounded queue, drained with `try_recv` once per tick. The `*_blocking` calls (`call_blocking` and its typed helpers) are for start-up only, before the app runs, and refuse while a request is pending (`DbError::Busy`).
+  - **Shutdown** (`WriterThread::shutdown`, also on `Drop`): only after the app has returned (never in a system). Closes both queues, serves every request still queued, `wal_checkpoint(TRUNCATE)`, `PRAGMA optimize`, closes the pools, joins. A request that failed when nobody could read its reply any more makes it return `DbError::Unreported`.
+  - The writer serves requests one at a time, in order (a request sees what the ones before it committed), and runs `wal_checkpoint(PASSIVE)` every `checkpoint_interval`, also under a steady flow of requests.
+- **Connections** (`src/database.rs`): one writer pool of exactly one connection (never recycled), every write a `BEGIN IMMEDIATE` transaction, rolled back **explicitly** on error (a dropped transaction only queues its rollback); a read-only pool (`read_connections`) for reads. PRAGMAs on every connection: `foreign_keys`, `busy_timeout`, `mmap_size = 0`; on the writer, `page_size` (`PAGE_SIZE`, before the first table), `auto_vacuum = NONE`, `journal_mode = WAL` (persistent), `synchronous` from `Durability` (`NORMAL` default, `FULL` with `db_full_sync`), `journal_size_limit`. Tested by `the_pragmas_are_applied`. Never `locking_mode = EXCLUSIVE` (it would lock out the read pool), never a file copy of a live database (backups: `VACUUM INTO`, planned).
+- **Opening**: `PRAGMA quick_check` (setting `quick_check`; any other answer than `ok` is `OpenError::Corrupt`, never a repair), then the migrations. A database with a migration this build does not know is `OpenError::NewerSchema`, never touched. Every `OpenError` names the file. The bundled SQLite must be newer than 3.51.2 (`MIN_SQLITE_VERSION`, test `the_bundled_sqlite_is_recent_enough`).
+- **Migrations** (`migrations/`, embedded by `sqlx::migrate!`; `build.rs` rebuilds the crate when the folder changes):
+  - reversible: `<YYYYMMDDHHMMSS>_<name>.up.sql` and `.down.sql` (`sqlx migrate add -r <name>`, or by hand with that name);
+  - a committed migration is considered applied: never modify it, not even a comment (its checksum is stored in every world), add a new one (the Claude hook blocks edits, other agents must follow the same rule);
+  - `STRICT` tables, `NOT NULL`, `CHECK`s and keys in the schema, not only in code;
+  - every migration's `down` is tested (`the_migrations_go_down_and_up_again` runs them all down and up).
+- **Requests** (`src/request.rs`): a closed enum `Request`, one `Outcome` variant per kind of answer, `Reply { id, result }`. Keys of `world_meta` are `MetaKey` variants (`as_str` never changes once shipped). A write that expects a state checks it in SQL and fails if `rows_affected` differs (`block_names`: each row at the next free id, so no id is reused or skipped: `DbError::NotAppended`).
+- **Queries**: runtime `sqlx::query` / `query_as` / `query_scalar` with `&'static str` SQL and bound parameters (`?1`); never SQL built by `format!` (sqlx 0.9 only takes `&'static str` or `AssertSqlSafe`, which is forbidden here). No `query!` yet: when compile-time checked queries arrive, commit the `.sqlx/` cache (`cargo sqlx prepare --workspace`) and keep `SQLX_OFFLINE=true` builds working.
+- **Errors**: typed (`OpenError`, `DbError`, `SendError`), no `unwrap`/`expect`/`panic!` outside tests (INV-03); a value read from the database is untrusted (a bad id is `DbError::Corrupt`).
+- **Items** (ADR 0024, from step I2): every item operation is an `ItemOp` journaled by the single item system and committed with the tick's chunk edits in one `BEGIN IMMEDIATE` transaction by this writer; each statement re-checks its expected state (`rows_affected == 1`) and appends to `item_events`; a failed expectation stops item operations (divergence), never a silent repair. Items are stored by type name, never in chunk blobs (INV-23 to INV-27).
+- **Tests**: real files in a temporary folder per test (`database/tests.rs`'s `TempDir`), async code run with `block_on` on a current-thread runtime like the writer's; never `#[sqlx::test]` with a `DATABASE_URL`.
 
 Procedure: skill `persistence-change`.
