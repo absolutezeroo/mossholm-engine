@@ -1,5 +1,7 @@
 //! `blocks/<name>.ron`: block definitions (one per file), their validation, and the `core`
-//! registry.
+//! registry; a world's own ids from its persisted name table (`ids.rs`, ADR 0009).
+
+mod ids;
 
 use std::collections::BTreeSet;
 
@@ -7,6 +9,8 @@ use game_voxel::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry, is_valid_name};
 use serde::Deserialize;
 
 use crate::{CORE_PACK_ID, ContentError, LoadError, PackManifest, file_stem, parse_ron};
+
+pub use ids::{BlockTableError, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids};
 
 /// One block, the contents of `blocks/<name>.ron` (ADR 0011, amendment of 2026-12-08):
 ///
@@ -116,8 +120,10 @@ pub fn validate(pack: &PackManifest, blocks: &[BlockEntry]) -> Vec<ContentError>
 /// Builds the registry from the `core` pack alone.
 ///
 /// Id order: `core:air` is `BlockId(0)`, the other blocks follow **sorted by name** (never
-/// file or `HashMap` order), so the same content always gives the same ids. Until the world's
-/// persisted name table exists (step C1), adding a block may shift the ids after it.
+/// file or `HashMap` order), so the same content always gives the same ids. These are the
+/// **content's** ids, and the order new names join a world in: a world runs with the ids of
+/// its own persisted name table ([`assign_block_ids`]), where adding a block never shifts the
+/// others.
 pub fn build_core_registry(
     pack: &PackManifest,
     blocks: &[BlockEntry],

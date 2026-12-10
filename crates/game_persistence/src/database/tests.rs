@@ -1,0 +1,273 @@
+//! The database on a real file, one temporary folder per test: PRAGMAs, migrations up and
+//! down, refusals, the block name table's append-only rule, `world_meta`.
+
+use std::fs;
+use std::future::Future;
+
+use super::*;
+
+/// A fresh folder under the system's temporary folder, removed when dropped. One per test
+/// (named after it): `cargo test` runs the tests of a binary on threads of one process.
+pub(crate) struct TempDir(pub PathBuf);
+
+impl TempDir {
+    pub(crate) fn new(test: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("voxel-db-{test}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+
+    pub(crate) fn db(&self) -> PathBuf {
+        self.0.join("world.sqlite")
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Runs `future` on a current-thread runtime, as the writer thread does.
+pub(crate) fn block_on<F: Future>(future: F) -> F::Output {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap()
+        .block_on(future)
+}
+
+pub(crate) fn row(id: u16, name: &str) -> BlockNameRow {
+    BlockNameRow {
+        id: BlockId(id),
+        name: name.to_owned(),
+    }
+}
+
+async fn open(path: &Path) -> Database {
+    Database::open(path, &DbSettings::default())
+        .await
+        .unwrap()
+        .0
+}
+
+async fn int_pragma(db: &Database, pragma: &'static str) -> i64 {
+    sqlx::query_scalar::<_, i64>(pragma)
+        .fetch_one(db.writer())
+        .await
+        .unwrap()
+}
+
+/// The tables of the first migration that exist.
+async fn world_tables(db: &Database) -> Vec<String> {
+    sqlx::query_scalar::<_, String>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' \
+         AND name IN ('block_names', 'world_meta') ORDER BY name",
+    )
+    .fetch_all(db.writer())
+    .await
+    .unwrap()
+}
+
+#[test]
+fn the_bundled_sqlite_is_recent_enough() {
+    let temp = TempDir::new("version");
+    let info = block_on(async {
+        let (db, info) = Database::open(&temp.db(), &DbSettings::default())
+            .await
+            .unwrap();
+        db.close().await.unwrap();
+        info
+    });
+    let parts: Vec<u32> = info
+        .sqlite_version
+        .split('.')
+        .map(|part| part.parse().unwrap())
+        .collect();
+    let version = (parts[0], parts[1], parts.get(2).copied().unwrap_or(0));
+    assert!(
+        version >= MIN_SQLITE_VERSION,
+        "bundled SQLite {} is older than {MIN_SQLITE_VERSION:?}",
+        info.sqlite_version
+    );
+    assert!(info.created);
+}
+
+#[test]
+fn the_pragmas_are_applied() {
+    for (durability, synchronous) in [(Durability::Normal, 1), (Durability::Full, 2)] {
+        let temp = TempDir::new(&format!("pragmas-{synchronous}"));
+        let settings = DbSettings {
+            durability,
+            busy_timeout: std::time::Duration::from_millis(4_321),
+            journal_size_limit: 3 * 1024 * 1024,
+            ..DbSettings::default()
+        };
+        block_on(async {
+            let (db, _) = Database::open(&temp.db(), &settings).await.unwrap();
+            let journal_mode = sqlx::query_scalar::<_, String>("PRAGMA journal_mode")
+                .fetch_one(db.writer())
+                .await
+                .unwrap();
+            assert_eq!(journal_mode, "wal");
+            assert_eq!(int_pragma(&db, "PRAGMA synchronous").await, synchronous);
+            assert_eq!(int_pragma(&db, "PRAGMA foreign_keys").await, 1);
+            assert_eq!(int_pragma(&db, "PRAGMA busy_timeout").await, 4_321);
+            assert_eq!(
+                int_pragma(&db, "PRAGMA page_size").await,
+                i64::from(PAGE_SIZE)
+            );
+            assert_eq!(int_pragma(&db, "PRAGMA auto_vacuum").await, 0);
+            assert_eq!(
+                int_pragma(&db, "PRAGMA journal_size_limit").await,
+                3 * 1024 * 1024
+            );
+            assert_eq!(int_pragma(&db, "PRAGMA mmap_size").await, 0);
+            db.close().await.unwrap();
+        });
+    }
+}
+
+#[test]
+fn the_migrations_go_down_and_up_again() {
+    let temp = TempDir::new("migrations");
+    block_on(async {
+        let db = open(&temp.db()).await;
+        assert_eq!(world_tables(&db).await, ["block_names", "world_meta"]);
+        MIGRATOR.undo(db.writer(), 0).await.unwrap();
+        assert!(world_tables(&db).await.is_empty());
+        MIGRATOR.run(db.writer()).await.unwrap();
+        assert_eq!(world_tables(&db).await, ["block_names", "world_meta"]);
+        db.close().await.unwrap();
+        // Opening an up-to-date file applies nothing and keeps its rows.
+        let db = open(&temp.db()).await;
+        db.handle(Request::RecordBlockNames(vec![row(0, "core:air")]))
+            .await
+            .unwrap();
+        db.close().await.unwrap();
+        let db = open(&temp.db()).await;
+        assert_eq!(
+            db.handle(Request::BlockNames).await.unwrap(),
+            Outcome::BlockNames(vec![row(0, "core:air")])
+        );
+        db.close().await.unwrap();
+    });
+}
+
+#[test]
+fn a_database_from_a_newer_build_is_refused() {
+    let temp = TempDir::new("newer");
+    const FUTURE: i64 = 99_991_231_235_959;
+    block_on(async {
+        let db = open(&temp.db()).await;
+        sqlx::query(
+            "INSERT INTO _sqlx_migrations (version, description, success, checksum, \
+             execution_time) VALUES (?1, 'from the future', 1, x'00', 0)",
+        )
+        .bind(FUTURE)
+        .execute(db.writer())
+        .await
+        .unwrap();
+        db.close().await.unwrap();
+        match Database::open(&temp.db(), &DbSettings::default()).await {
+            Err(OpenError::NewerSchema { version, .. }) => assert_eq!(version, FUTURE),
+            Err(other) => panic!("expected NewerSchema, got {other}"),
+            Ok(_) => panic!("expected NewerSchema, the file opened"),
+        }
+    });
+}
+
+#[test]
+fn a_file_that_is_not_a_database_is_refused_untouched() {
+    let temp = TempDir::new("garbage");
+    let garbage = vec![0xAB_u8; 8_192];
+    fs::write(temp.db(), &garbage).unwrap();
+    let opened = block_on(Database::open(&temp.db(), &DbSettings::default()));
+    match opened {
+        Err(OpenError::Connect { .. } | OpenError::Corrupt { .. }) => {}
+        Err(other) => panic!("expected a refusal to open, got {other}"),
+        Ok(_) => panic!("a file of garbage opened as a database"),
+    }
+    assert_eq!(fs::read(temp.db()).unwrap(), garbage);
+}
+
+#[test]
+fn block_names_are_only_appended() {
+    let temp = TempDir::new("append");
+    block_on(async {
+        let db = open(&temp.db()).await;
+        let table = vec![row(0, "core:air"), row(1, "core:stone")];
+        assert_eq!(
+            db.handle(Request::RecordBlockNames(table.clone()))
+                .await
+                .unwrap(),
+            Outcome::Recorded
+        );
+        let refused = [
+            // Reuses an id.
+            vec![row(1, "core:dirt")],
+            // Skips one.
+            vec![row(3, "core:dirt")],
+            // The second row reuses the first's id: nothing of the request is written.
+            vec![row(2, "core:dirt"), row(2, "core:sand")],
+        ];
+        for rows in refused {
+            match db.handle(Request::RecordBlockNames(rows.clone())).await {
+                Err(DbError::NotAppended { .. }) => {}
+                other => panic!("{rows:?}: expected NotAppended, got {other:?}"),
+            }
+        }
+        // A name already in the table (UNIQUE).
+        assert!(matches!(
+            db.handle(Request::RecordBlockNames(vec![row(2, "core:stone")]))
+                .await,
+            Err(DbError::Sql(_))
+        ));
+        assert_eq!(
+            db.handle(Request::BlockNames).await.unwrap(),
+            Outcome::BlockNames(table)
+        );
+        db.close().await.unwrap();
+    });
+}
+
+#[test]
+fn id_zero_is_air_only() {
+    let temp = TempDir::new("air");
+    block_on(async {
+        let db = open(&temp.db()).await;
+        assert!(matches!(
+            db.handle(Request::RecordBlockNames(vec![row(0, "core:stone")]))
+                .await,
+            Err(DbError::Sql(_))
+        ));
+        assert_eq!(
+            db.handle(Request::BlockNames).await.unwrap(),
+            Outcome::BlockNames(Vec::new())
+        );
+        db.close().await.unwrap();
+    });
+}
+
+#[test]
+fn meta_values_are_set_and_replaced() {
+    let temp = TempDir::new("meta");
+    let get = Request::GetMeta(MetaKey::ContentHash);
+    let set = |value: &str| Request::SetMeta {
+        key: MetaKey::ContentHash,
+        value: value.to_owned(),
+    };
+    block_on(async {
+        let db = open(&temp.db()).await;
+        assert_eq!(db.handle(get.clone()).await.unwrap(), Outcome::Meta(None));
+        assert_eq!(db.handle(set("a")).await.unwrap(), Outcome::MetaSet);
+        assert_eq!(db.handle(set("b")).await.unwrap(), Outcome::MetaSet);
+        assert_eq!(
+            db.handle(get.clone()).await.unwrap(),
+            Outcome::Meta(Some("b".to_owned()))
+        );
+        assert_eq!(db.handle(Request::Flush).await.unwrap(), Outcome::Flushed);
+        db.close().await.unwrap();
+    });
+}

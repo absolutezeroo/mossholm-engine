@@ -21,3 +21,11 @@ serde.workspace = true
 ron.workspace = true
 semver.workspace = true
 thiserror.workspace = true
+# The content hash (ADR 0012, `content_hash.rs`).
+blake3.workspace = true
+
+[dev-dependencies]
+# The id assignment property test (`blocks/ids.rs`).
+proptest.workspace = true
+# The content hash's encoding is checked against postcard's (`content_hash.rs`).
+postcard.workspace = true

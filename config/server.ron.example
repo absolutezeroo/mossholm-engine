@@ -113,12 +113,36 @@
     // Range: -4 to 6.
     max_fly_speed: 2,
     // A server tick (all its work, 30 per second, budget 33 ms) longer than this, in
-    //                  milliseconds, is logged as a warning with where the time went. Every slow tick
-    //                  is counted. Range: 1 to 60000.
+    // milliseconds, is logged as a warning with where the time went. Every slow tick
+    // is counted. Range: 1 to 60000.
     slow_tick_ms: 50,
     // At most one slow-tick warning per this many milliseconds (the next one says
-    //                  how many were not logged). 0 logs every slow tick. Range: 0 to 3600000.
+    // how many were not logged). 0 logs every slow tick. Range: 0 to 3600000.
     slow_tick_log_interval_ms: 10000,
+    // World database (worlds_dir/world_name/world.sqlite): flush every commit to the
+    // disk (SQLite synchronous=FULL). Off (NORMAL): a crash of the server loses nothing
+    // committed, a power cut may lose the last db_checkpoint_interval_secs, never
+    // leaving the world half saved. On costs one disk flush per commit.
+    db_full_sync: false,
+    // Seconds between two passive checkpoints of the world database's WAL into its
+    // file: the most a power cut can lose with db_full_sync off.
+    // Range: 1 to 3600.
+    db_checkpoint_interval_secs: 10,
+    // Milliseconds the world database waits for a lock held by another program (a
+    // database browser) before a request fails. Range: 0 to 60000.
+    db_busy_timeout_ms: 5000,
+    // Size, in MiB, the world database's WAL file is cut back to after a checkpoint.
+    // Range: 1 to 4096.
+    db_journal_size_limit_mib: 64,
+    // Read-only connections to the world database (one thread each).
+    // Range: 1 to 8.
+    db_read_connections: 2,
+    // World database requests waiting for the writer at most; past it a new one is
+    // refused (the server never waits for the disk). Range: 16 to 65536.
+    db_queue_capacity: 1024,
+    // Check the world database's integrity (PRAGMA quick_check, reads the whole file)
+    // when the server starts; a damaged file stops the start.
+    db_quick_check: true,
     // Log filter, tracing EnvFilter syntax ("info", "info,game_server=debug").
     // RUST_LOG, when set, adds its directives on top (dedicated server only).
     log_filter: "info",

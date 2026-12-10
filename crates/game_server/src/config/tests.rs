@@ -719,6 +719,13 @@ fn template_parses_back_to_the_defaults() {
             max_fly_speed: Some(crate::session::DEFAULT_MAX_FLY_SPEED),
             slow_tick_ms: Some(crate::metrics::DEFAULT_SLOW_TICK_MS),
             slow_tick_log_interval_ms: Some(crate::metrics::DEFAULT_SLOW_TICK_LOG_INTERVAL_MS),
+            db_full_sync: Some(false),
+            db_checkpoint_interval_secs: Some(game_persistence::DEFAULT_CHECKPOINT_INTERVAL_SECS),
+            db_busy_timeout_ms: Some(game_persistence::DEFAULT_BUSY_TIMEOUT_MS),
+            db_journal_size_limit_mib: Some(game_persistence::DEFAULT_JOURNAL_SIZE_LIMIT_MIB),
+            db_read_connections: Some(game_persistence::DEFAULT_READ_CONNECTIONS),
+            db_queue_capacity: Some(game_persistence::DEFAULT_QUEUE_CAPACITY),
+            db_quick_check: Some(true),
             log_filter: Some("info".to_owned()),
         }
     );
@@ -806,5 +813,54 @@ fn the_streaming_view_bonus_is_bounded() {
     assert!(
         errors.to_string().contains("streaming_view_bonus"),
         "{errors}"
+    );
+}
+
+/// The world database settings (ADR 0006 amendment of 2026-12-10): defaults, the file's
+/// values in `DbSettings`, every range error at once.
+#[test]
+fn database_settings_come_from_the_file_within_their_ranges() {
+    let defaults = config(None, &[]).database_settings();
+    assert_eq!(defaults, game_persistence::DbSettings::default());
+    let set = config(
+        Some(
+            "(db_full_sync: true, db_checkpoint_interval_secs: 3, db_busy_timeout_ms: 250, \
+             db_journal_size_limit_mib: 2, db_read_connections: 4, db_queue_capacity: 64, \
+             db_quick_check: false)",
+        ),
+        &[],
+    )
+    .database_settings();
+    assert_eq!(
+        set,
+        game_persistence::DbSettings {
+            durability: game_persistence::Durability::Full,
+            checkpoint_interval: std::time::Duration::from_secs(3),
+            busy_timeout: std::time::Duration::from_millis(250),
+            journal_size_limit: 2 * 1024 * 1024,
+            read_connections: 4,
+            queue_capacity: 64,
+            quick_check: false,
+        }
+    );
+    let fields: Vec<String> = errors(
+        Some(
+            "(db_checkpoint_interval_secs: 0, db_busy_timeout_ms: 60001, \
+             db_journal_size_limit_mib: 0, db_read_connections: 9, db_queue_capacity: 15)",
+        ),
+        &[],
+    )
+    .into_iter()
+    .map(|(field, _)| field)
+    .collect();
+    assert_eq!(
+        fields,
+        [
+            "db_checkpoint_interval_secs",
+            "db_busy_timeout_ms",
+            "db_journal_size_limit_mib",
+            "db_read_connections",
+            "db_queue_capacity",
+        ]
     );
 }

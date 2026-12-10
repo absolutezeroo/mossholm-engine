@@ -41,7 +41,7 @@ Recommendation: **C**, like the other games: it makes worlds independent of futu
 | Step | Content |
 |---|---|
 | S4a-1 | World folder, `world.ron` written once (C2), `world.lock`, generator algorithm version; worlds in the user data folder. **Done** (2026-12-10): `game_server/src/world/folder.rs`, settings `world_name` / `worlds_dir`; the `game` binary still uses `worlds/` in the working directory until the client settings (C5) give the user data folder (`ServerConfig::default_worlds_dir`) |
-| S4a-2 | sqlx 0.9.1 + SQLite on a writer thread, migrations, the world's block id table and content hash, skill rewritten |
+| S4a-2 | sqlx 0.9.1 + SQLite on a writer thread, migrations, the world's block id table and content hash, skill rewritten. **Implemented** (2026-12-10, to merge after the owner's build and tests): `game_persistence` (`WorldDb`, `DbClient`, `WriterThread`, migration `20261210120000_world`: `world_meta`, `block_names`), `game_content::assign_block_ids` and `content_hash`, `game_server/src/world/database.rs` (`open_world_database`, `WorldCloser`), settings `db_*` in `server.ron`; single player opens the world and its database before building the client. Not yet: backups (`VACUUM INTO`, before migrations), the `world_packs` table of ADR 0009 (one pack today) |
 | S4b | Chunks: `chunk_edits` journal + compressed checkpoints, load before generating, unload after a confirmed save, final save on exit, kill tests |
 | S4c | `PlayerId`, identity table, player position / look / abilities loaded without blocking the tick, saved on leave and on an interval |
 | then | Items I0 to I3 (ADR 0023 to 0025) on the same writer and journal |

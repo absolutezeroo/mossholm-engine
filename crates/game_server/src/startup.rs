@@ -1,7 +1,8 @@
 //! Startup steps shared by the dedicated binary (`main.rs`) and the integrated server of the
 //! `game` binary (ADR 0018): content loading, the spawn area's generation, the app's plugins, and the
-//! started netcode server entity. The world folder (`world.ron`, `world.lock`) is opened in
-//! between, by [`open_world`](crate::world::open_world). Logging is the caller's: the
+//! started netcode server entity. The world folder (`world.ron`, `world.lock`) and its
+//! database (`world.sqlite`) are opened in between, by [`open_world`](crate::world::open_world)
+//! then [`open_world_database`](crate::world::open_world_database). Logging is the caller's: the
 //! dedicated binary adds `LogPlugin`, the integrated server relies on the client's.
 
 use std::path::Path;
@@ -17,7 +18,7 @@ use game_voxel::BlockRegistry;
 use game_worldgen::WorldGenerator;
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 
-use crate::world::{OpenedWorld, PackWorldgen};
+use crate::world::{LoadedWorld, PackWorldgen, log_database};
 use crate::{ServerConfig, ServerPlugin, ServerWorld};
 
 /// The server's plugins, one frame per tick when the app runs: an error handler that logs
@@ -102,18 +103,15 @@ fn read_block_files(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
 }
 
 /// Builds the world generator of the opened world (the seed and settings of its `world.ron`,
-/// never the configuration's), places the spawn point and generates the spawn area (see
-/// [`ServerWorld::new`]), synchronously, and logs how long it took. The rest of the world is
-/// generated on demand once the app runs. The seed is logged at `debug` only: it reveals the
-/// whole world. The caller then inserts `world.lock` into the app.
-pub fn generate_world(
-    config: &ServerConfig,
-    world: &OpenedWorld,
-    registry: &BlockRegistry,
-) -> anyhow::Result<ServerWorld> {
+/// never the configuration's, and the world's own block ids), places the spawn point and
+/// generates the spawn area (see [`ServerWorld::new`]), synchronously, and logs how long it
+/// took. The rest of the world is generated on demand once the app runs. The seed is logged
+/// at `debug` only: it reveals the whole world. The caller then inserts the world's registry
+/// and database into the app.
+pub fn generate_world(config: &ServerConfig, world: &LoadedWorld) -> anyhow::Result<ServerWorld> {
     let (seed, radius) = (world.meta.seed, config.spawn_pregen_radius.value);
     let started = Instant::now();
-    let generator = WorldGenerator::new(seed, &world.worldgen, registry)
+    let generator = WorldGenerator::new(seed, &world.worldgen, &world.registry)
         .context("world generator")?
         .with_column_cache(config.worldgen_column_cache.value);
     let spawn = ServerWorld::new(generator, radius).context("generating the spawn area")?;
@@ -129,8 +127,9 @@ pub fn generate_world(
     Ok(spawn)
 }
 
-/// Logs which world was opened or created, and where (never its seed).
-pub fn log_world(world: &OpenedWorld) {
+/// Logs which world was opened or created, and where (never its seed), then what its database
+/// found (new blocks, placeholders, a content change).
+pub fn log_world(world: &LoadedWorld) {
     info!(
         world = %world.meta.name,
         dir = %world.dir.display(),
@@ -142,6 +141,7 @@ pub fn log_world(world: &OpenedWorld) {
             "world opened"
         }
     );
+    log_database(world);
 }
 
 /// Spawns the netcode server entity with `transport` (e.g. a UDP socket; nothing for an

@@ -7,8 +7,10 @@
 //!
 //! Wiring: a [`ServerConfig`] ([`load_dedicated`] / [`load_integrated`]),
 //! [`add_server_plugins`] (or `MinimalPlugins` + [`ServerPlugin`] with default limits), the
-//! [`game_sim::Blocks`] resource, the world folder opened or created ([`open_world`]: seed and
-//! generator settings from its `world.ron`, its [`WorldLock`] inserted as a resource), a
+//! world folder opened or created ([`open_world`]: seed and generator settings from its
+//! `world.ron`, its [`WorldLock`] taken), then its database ([`open_world_database`]: the
+//! world's block registry from its name table, inserted as the [`game_sim::Blocks`] resource,
+//! the [`WorldDatabase`] resource, and a [`WorldCloser`] to close after the app returns), a
 //! [`ServerWorld`] ([`generate_world`]: spawn area generated, `insert_into`), then a started
 //! netcode server entity on any transport ([`start_netcode`]). The rest of the
 //! world is generated on demand around the players ([`world`]). Every tick is measured
@@ -31,16 +33,15 @@ pub use metrics::{ServerMetrics, SlowTickSettings, TickTimes, TickWork, publish_
 pub use session::FlightPolicy;
 pub use startup::{add_server_plugins, generate_world, load_core_pack, log_world, start_netcode};
 pub use world::{
-    ChunkMessages, ChunkPayloadError, OpenedWorld, PackWorldgen, ServerWorld, SpawnPoint,
-    WorldFolderError, WorldLimits, WorldLock, chunk_data, open_world,
+    ChunkMessages, ChunkPayloadError, ContentChange, DatabaseReport, LoadedWorld, OpenedStore,
+    OpenedWorld, PackWorldgen, ServerWorld, SpawnPoint, WorldCloser, WorldDatabase,
+    WorldDatabaseError, WorldFolderError, WorldLimits, WorldLock, chunk_data, open_world,
+    open_world_database,
 };
 
 use bevy::prelude::*;
 use game_net::NetServerPlugin;
 use game_sim::{LocalTickPlugin, SimPlugin};
-
-// Placeholder: remove once the crate actually uses this dependency.
-use game_persistence as _;
 
 /// lightyear's server and the shared protocol, the simulation driven by lightyear's tick, the
 /// client lifecycle (player spawn), edits, chunk streaming, on-demand generation and

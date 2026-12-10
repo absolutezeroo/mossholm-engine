@@ -1,6 +1,7 @@
 //! Dedicated server binary: configuration, content, the world folder (opened or created, and
-//! locked), world generation, UDP + netcode, then the tick loop. The steps shared with the `game` binary's integrated server are in the
-//! library (`startup.rs`).
+//! locked) and its database (block ids, content hash), world generation, UDP + netcode, then
+//! the tick loop; after it, the database is flushed and closed and the world unlocked. The
+//! steps shared with the `game` binary's integrated server are in the library (`startup.rs`).
 //!
 //! `game_server --print-config-template` writes the default `server.ron` to stdout and exits
 //! (`cargo xtask config-template` uses it).
@@ -73,15 +74,28 @@ fn main() -> anyhow::Result<()> {
     }
     game_server::add_server_plugins(&mut app, &config);
 
-    let (registry, worldgen) = game_server::load_core_pack(&config.content_dir.value)?;
+    let (content, worldgen) = game_server::load_core_pack(&config.content_dir.value)?;
     // Before anything reads the seed: the world's own, from its `world.ron`. Locked until
-    // the process ends (the lock is a resource of the app).
-    let opened = game_server::open_world(&config, &registry, &worldgen)?;
-    game_server::log_world(&opened);
-    let world = game_server::generate_world(&config, &opened, &registry)?;
-    app.insert_resource(Blocks(registry))
-        .insert_resource(opened.lock);
-    world.insert_into(&mut app);
+    // `closer` is closed, after the app.
+    let opened = game_server::open_world(&config, &content, &worldgen)?;
+    // Then its database: the world's own block ids (ADR 0009). From here an error (`?`)
+    // still flushes the database and unlocks the world (`WorldCloser`'s `Drop`).
+    let game_server::OpenedStore { world, closer } =
+        game_server::open_world_database(&config, opened, &content)?;
+    game_server::log_world(&world);
+    if world.registry != content {
+        // ponytail: network clients build their registry from their own pack files, in
+        // content order, until they receive the server's (ADR 0012, step N8).
+        warn!(
+            "this world's block ids differ from the content's order (blocks were added or \
+             removed since it was created): network clients will show and predict wrong \
+             blocks until the registry snapshot (ADR 0012, step N8)"
+        );
+    }
+    let spawn = game_server::generate_world(&config, &world)?;
+    app.insert_resource(Blocks(world.registry))
+        .insert_resource(world.database);
+    spawn.insert_into(&mut app);
     app.finish();
     app.cleanup();
 
@@ -110,5 +124,9 @@ fn main() -> anyhow::Result<()> {
     info!(%bound, protocol_id = PROTOCOL_ID, "server listening");
 
     app.run();
+    // The app (and its side of the database) is gone: the writer serves what is queued,
+    // checkpoints and stops, then the world is unlocked.
+    closer.close()?;
+    info!("world closed");
     Ok(())
 }

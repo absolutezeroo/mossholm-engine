@@ -3,8 +3,10 @@
 //!
 //! `App` is not `Send` (its runner is a `Box<dyn FnOnce(App) -> AppExit>` without a `Send`
 //! bound, bevy_app 0.20.1), so the server app is built inside its thread: only `Send` data
-//! crosses (settings, content, the opened world and its lock, the server half of the link, the
-//! key, the stop flag, the publishing end of the server metrics mailbox).
+//! crosses (settings, the loaded world with its registry and database client, the server half
+//! of the link, the key, the stop flag, the publishing end of the server metrics mailbox). The
+//! world's closer (its database writer and its lock) stays on this side and is closed after
+//! the server thread is joined.
 //!
 //! Server metrics (step D4 of `reports/Debug tooling.md`): the server app hands each tick's
 //! `game_server::ServerMetrics` to `game_server::publish_metrics`, whose sink converts it
@@ -33,9 +35,10 @@ use game_client::server_metrics::{
 };
 use game_client::{ServerConnection, Transport};
 use game_net::PROTOCOL_ID;
-use game_server::{FlightPolicy, OpenedWorld, ServerConfig, ServerMetrics};
+use game_server::{
+    FlightPolicy, LoadedWorld, OpenedStore, ServerConfig, ServerMetrics, WorldCloser,
+};
 use game_sim::Blocks;
-use game_voxel::BlockRegistry;
 use lightyear::crossbeam::CrossbeamIo;
 use lightyear::netcode::{Key, try_generate_key};
 use lightyear::prelude::server::NetcodeConfig;
@@ -49,13 +52,13 @@ const IN_MEMORY_ADDR: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr
 /// What the server thread needs to make its world.
 pub struct WorldSettings {
     /// Limits and spawn area. Its bind address and netcode key are not used: the link is in
-    /// memory and the key is generated per session; nor its seed: the world's is in `world`.
+    /// memory and the key is generated per session; nor its seed: the world's is in `store`.
     pub config: ServerConfig,
-    pub registry: BlockRegistry,
-    /// The world folder, opened (or created) and locked by the caller before the client app
-    /// is built ([`game_server::open_world`]). Its lock moves into the server app and is
-    /// released when the server thread ends.
-    pub world: OpenedWorld,
+    /// The world, opened (or created), locked, its database open and its block ids resolved by
+    /// the caller before the client app is built ([`game_server::open_world`] then
+    /// [`game_server::open_world_database`]), so that the client gets the world's registry.
+    /// The world goes to the server thread; its closer stays with [`IntegratedServer`].
+    pub store: OpenedStore,
 }
 
 /// The running server thread. Stop it with [`IntegratedServer::stop`], from the client
@@ -64,17 +67,28 @@ pub struct WorldSettings {
 pub struct IntegratedServer {
     stop: Arc<AtomicBool>,
     thread: JoinHandle<anyhow::Result<()>>,
+    /// The world's database writer and lock: closed once the server thread has ended.
+    closer: WorldCloser,
 }
 
 impl IntegratedServer {
-    /// Raises the stop flag and waits for the server thread. A server still generating its
-    /// spawn area finishes that first, then stops at its first frame.
+    /// Raises the stop flag and waits for the server thread (a server still generating its
+    /// spawn area finishes that first, then stops at its first frame), then closes the world:
+    /// its database flushed and closed, its lock released. The world is closed whatever the
+    /// thread's outcome; the first error is returned.
     pub fn stop(self) -> anyhow::Result<()> {
-        self.stop.store(true, Ordering::Relaxed);
-        match self.thread.join() {
+        let Self {
+            stop,
+            thread,
+            closer,
+        } = self;
+        stop.store(true, Ordering::Relaxed);
+        let ran = match thread.join() {
             Ok(result) => result,
-            Err(_) => anyhow::bail!("the integrated server thread panicked"),
-        }
+            Err(_) => Err(anyhow::anyhow!("the integrated server thread panicked")),
+        };
+        let closed = closer.close().context("closing the world's database");
+        ran.and(closed)
     }
 }
 
@@ -86,6 +100,10 @@ impl IntegratedServer {
 ///
 /// Build the client app first (logging, task pools), then call this, then run it.
 pub fn start(client: &mut App, settings: WorldSettings) -> anyhow::Result<IntegratedServer> {
+    let WorldSettings {
+        config,
+        store: OpenedStore { world, closer },
+    } = settings;
     // A random key per session, kept in memory: never the public dev key, which would let
     // anyone who reaches the server mint tokens (INV-20).
     let key = try_generate_key().context("generating the session's netcode key")?;
@@ -97,7 +115,7 @@ pub fn start(client: &mut App, settings: WorldSettings) -> anyhow::Result<Integr
         .name("server".to_owned())
         .spawn({
             let stop = Arc::clone(&stop);
-            move || run_server(settings, server_io, key, stop, started, metrics)
+            move || run_server(config, world, server_io, key, stop, started, metrics)
         })
         .context("spawning the server thread")?;
     show_server_metrics(client, metrics_feed);
@@ -118,7 +136,11 @@ pub fn start(client: &mut App, settings: WorldSettings) -> anyhow::Result<Integr
             Update,
             connect_when_started.run_if(resource_exists::<PendingConnection>),
         );
-    Ok(IntegratedServer { stop, thread })
+    Ok(IntegratedServer {
+        stop,
+        thread,
+        closer,
+    })
 }
 
 /// Client side: the connection to make once the server thread says it has started.
@@ -185,7 +207,8 @@ fn exit_when_stopped(stop: Res<'_, StopFlag>, mut exit: MessageWriter<'_, AppExi
 
 /// The server thread: the dedicated server's app on an in-memory link instead of a socket.
 fn run_server(
-    settings: WorldSettings,
+    config: ServerConfig,
+    world: LoadedWorld,
     link: CrossbeamIo,
     key: Key,
     stop: Arc<AtomicBool>,
@@ -193,12 +216,7 @@ fn run_server(
     mut metrics: ServerMetricsPublisher,
 ) -> anyhow::Result<()> {
     info!("integrated server thread started");
-    let WorldSettings {
-        config,
-        registry,
-        world: opened,
-    } = settings;
-    let world = game_server::generate_world(&config, &opened, &registry)?;
+    let spawn = game_server::generate_world(&config, &world)?;
 
     let mut app = App::new();
     game_server::add_server_plugins(&mut app, &config)
@@ -214,13 +232,13 @@ fn run_server(
         .insert_resource(config.integrated_streaming_limits())
         .insert_resource(StopFlag(stop))
         .add_systems(Update, exit_when_stopped)
-        .insert_resource(Blocks(registry))
-        .insert_resource(opened.lock);
+        .insert_resource(Blocks(world.registry))
+        .insert_resource(world.database);
     // Never blocks the tick: a latest-wins mailbox (INV-08).
     game_server::publish_metrics(&mut app, move |snapshot| {
         metrics.publish(metrics_sample(snapshot));
     });
-    world.insert_into(&mut app);
+    spawn.insert_into(&mut app);
     app.finish();
     app.cleanup();
     let server = game_server::start_netcode(

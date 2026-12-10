@@ -5,7 +5,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::{
-    BlockAppearance, BlockAppearances, BlockId, BlockRegistry, Face, FaceFlags, FaceTexture,
+    BlockAppearance, BlockAppearances, BlockFlags, BlockId, BlockRegistry, Face, FaceFlags,
+    FaceTexture,
 };
 use serde::Deserialize;
 
@@ -166,7 +167,9 @@ pub struct ResolvedAppearances {
 /// - `texture_files`: the file names in `assets/textures/blocks/`, listed the same way. Their
 ///   pixels are the client's business (size checks, mipmaps); here they are only names.
 ///
-/// Every block but `core:air` needs an appearance. All errors are reported at once, each
+/// Every block but `core:air` needs an appearance, except a world's placeholders (flag
+/// `UNKNOWN`, a block no pack defines anymore, ADR 0009), which get the missing texture and
+/// may not have one. All errors are reported at once, each
 /// naming its file, with the line of the offending value for unknown names.
 pub fn load_core_appearances<S: AsRef<str>>(
     pack_dir: &str,
@@ -201,8 +204,10 @@ pub fn load_core_appearances<S: AsRef<str>>(
                 });
                 continue;
             }
-            Some(id) => id,
-            None => {
+            // A world's placeholder for a block no pack defines (ADR 0009) is not a block of
+            // this pack either.
+            Some(id) if !registry.is(id, BlockFlags::UNKNOWN) => id,
+            Some(_) | None => {
                 errors.push(ContentError::UnknownBlock { at: file, name });
                 continue;
             }
@@ -221,7 +226,8 @@ pub fn load_core_appearances<S: AsRef<str>>(
         let Ok(id) = u16::try_from(index).map(BlockId) else {
             break;
         };
-        if !files_of.contains(&id) {
+        // A placeholder has no file: it is drawn with the missing texture.
+        if !files_of.contains(&id) && !registry.is(id, BlockFlags::UNKNOWN) {
             errors.push(ContentError::MissingEntry {
                 at: format!("{pack_dir}/assets/blocks"),
                 name: registry.name(id).unwrap_or_default().to_owned(),
@@ -449,6 +455,36 @@ mod tests {
                 "{:?}",
                 registry.name(BlockId(u16::try_from(i).unwrap()))
             );
+        }
+    }
+
+    /// A world that still holds `core:gone`, a block its pack no longer defines (ADR 0009):
+    /// the placeholder needs no appearance file, gets the missing texture, and a leftover
+    /// file for it is still an unknown block.
+    #[test]
+    fn a_world_placeholder_needs_no_appearance() {
+        let table: Vec<_> = ["core:air", "core:gone", "core:a", "core:b"]
+            .iter()
+            .enumerate()
+            .map(|(i, name)| game_voxel::BlockNameRow {
+                id: BlockId(u16::try_from(i).unwrap()),
+                name: (*name).to_owned(),
+            })
+            .collect();
+        let world = crate::assign_block_ids(&small_registry(), &table).unwrap();
+        assert_eq!(world.placeholders, ["core:gone"]);
+        let a = ("a.ron", r#"(textures: all("dirt"))"#);
+        let resolved =
+            load_core_appearances(CORE_DIR, &world.registry, &[a, B_STONE], TEXTURES).unwrap();
+        assert_eq!(resolved.blocks.get(BlockId(1)), BlockAppearance::MISSING);
+        assert_ne!(resolved.blocks.get(BlockId(2)), BlockAppearance::MISSING);
+        let leftover = ("gone.ron", r#"(textures: all("dirt"))"#);
+        match load_core_appearances(CORE_DIR, &world.registry, &[a, B_STONE, leftover], TEXTURES) {
+            Err(LoadError::Invalid(errors)) => assert!(
+                matches!(&errors[..], [ContentError::UnknownBlock { name, .. }] if name == "core:gone"),
+                "{errors:?}"
+            ),
+            other => panic!("expected an unknown block, got {other:?}"),
         }
     }
 
