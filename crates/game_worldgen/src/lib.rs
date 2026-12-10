@@ -35,6 +35,21 @@ use game_voxel::{
     WORLD_MIN_Y,
 };
 
+/// Version of the generator's **code** (passes, noise library, splines, hashing): what the
+/// settings of `worldgen.ron` (and their own `version`) cannot say. A world records the
+/// version it was created with (`world.ron`, ADR 0020 step C2) and a build refuses to open a
+/// world whose version is not in [`SUPPORTED_GENERATOR_VERSIONS`], so unmodified terrain never
+/// silently changes next to saved terrain.
+///
+/// Bump it with any intended change of generated chunks for the same seed and settings (the
+/// goldens of `tests/generate.rs` move): the new version replaces the old one in
+/// [`SUPPORTED_GENERATOR_VERSIONS`] unless the old algorithm is kept behind a version switch.
+pub const GENERATOR_VERSION: u32 = 1;
+
+/// The generator algorithm versions this build can generate: only [`GENERATOR_VERSION`]
+/// until a release keeps an old algorithm for existing worlds.
+pub const SUPPORTED_GENERATOR_VERSIONS: &[u32] = &[GENERATOR_VERSION];
+
 /// Why a generator could not be built.
 #[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
 pub enum WorldGenError {
