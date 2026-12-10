@@ -19,10 +19,12 @@
 //! squared distance (the order before stage 6). The order changes, never the set: every
 //! sector's table holds the same offsets.
 //!
-//! Tables are shared by every client through a small process-wide memo (least recently used
-//! out first, those in use never): a pure function of the cylinder and the view, no observable
-//! state. At the code ceilings (`R = 32`, `H = 16`) a table holds about 106,000 offsets of 3
-//! bytes; at `R = 32`, `H = 4`, about 29,000.
+//! Tables are shared by every client. Nearest-first ones come from a process-wide memo
+//! ([`Order::plain`], built for every reachable radius at start-up). View-aware ones come
+//! from [`ViewTables`], whose builds per tick and total memory have hard caps whatever the
+//! clients send (their view distance and heading pick the table): past a cap a client keeps
+//! the order it has. At the code ceilings (`R = 32`, `H = 16`) a table holds about 106,000
+//! offsets of 3 bytes; at `R = 32`, `H = 4`, about 29,000.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -51,9 +53,10 @@ const SECTOR_HYSTERESIS: u32 = SECTOR_WIDTH / 4;
 /// Highest view bonus, in percent: at 100 a chunk straight ahead would rank at distance 0
 /// whatever its distance (the client's `meshing::MAX_VIEW_BONUS` is the same 0.9).
 pub const MAX_VIEW_BONUS: u8 = 90;
-/// Tables the memo keeps when nobody uses them: every sector of two radii, plus a few, so a
-/// player turning around or stepping the view distance back and forth sorts nothing again.
-/// At most ~5 MB at `R = 32`, `H = 4`.
+/// Nearest-first tables the process-wide memo keeps when nobody uses them: more than the 31
+/// radii a server's clients can reach, so stepping the view distance never sorts again; the
+/// rest (other half-heights: tests, several servers in one process) goes least recently used
+/// first.
 const SPARE_TABLES: usize = 48;
 
 /// Which way an order favours: a heading sector and a bonus, or none (nearest first).
@@ -148,16 +151,32 @@ pub fn rank(offset: [i64; 3], view: View) -> u64 {
 #[derive(Clone, PartialEq, Eq)]
 pub struct Order(Arc<[Offset]>);
 
-/// The memo: tables by `(radius, half-height, view)`, with the use counter of their last use.
+/// Tables keyed by `(radius, half-height, view)`, with the use counter of their last use.
 type Memo = BTreeMap<(i32, i32, View), (Order, u64)>;
 
+/// Drops the least recently used table nobody holds any more (only the memo's `Arc` left).
+/// Deterministic: the use counter, then the key. Returns its offsets, or `None` if every
+/// table is in use.
+fn evict_unused(tables: &mut Memo) -> Option<usize> {
+    let unused = tables
+        .iter()
+        .filter(|(_, (order, _))| Arc::strong_count(&order.0) == 1)
+        .min_by_key(|&(key, &(_, last_use))| (last_use, *key))
+        .map(|(key, _)| *key)?;
+    tables.remove(&unused).map(|(order, _)| order.entries())
+}
+
 impl Order {
-    /// The order of `interest`'s cylinder under `view`, from the memo (built at its first
-    /// use: one sort, about a millisecond at radius 32).
-    pub fn of(interest: Interest, view: View) -> Self {
+    /// The nearest-first order ([`View::NONE`]) of `interest`'s cylinder, from a process-wide
+    /// memo (built at its first use: one sort, about a millisecond at radius 32). Clients
+    /// reach only the shapes `(2..=cap, streaming_half_height)`, and `stream::plugin` builds
+    /// them all at start-up (`warm_send_orders`), so a client's request never triggers a
+    /// build on the tick; the memo keeps every shape in use and at most `SPARE_TABLES`
+    /// others (~1 MB for all 31 radii at `H = 4`, ~4 MB at `H = 16`).
+    pub fn plain(interest: Interest) -> Self {
         static MEMO: LazyLock<Mutex<(Memo, u64)>> =
             LazyLock::new(|| Mutex::new((BTreeMap::new(), 0)));
-        let key = (interest.radius(), interest.half_height(), view);
+        let key = (interest.radius(), interest.half_height(), View::NONE);
         // A panic while the lock was held cannot leave a half-built table: entries are
         // inserted whole.
         let mut memo = MEMO.lock().unwrap_or_else(PoisonError::into_inner);
@@ -167,20 +186,8 @@ impl Order {
             *last_use = *uses;
             return order.clone();
         }
-        // Bounded: past the spare count, drop the least recently used table nobody holds any
-        // more (only the memo's `Arc` left). Deterministic: the use counter, then the key.
-        while tables.len() >= SPARE_TABLES {
-            let unused = tables
-                .iter()
-                .filter(|(_, (order, _))| Arc::strong_count(&order.0) == 1)
-                .min_by_key(|&(key, &(_, last_use))| (last_use, *key))
-                .map(|(key, _)| *key);
-            let Some(unused) = unused else {
-                break;
-            };
-            tables.remove(&unused);
-        }
-        let order = Self(build(interest, view).into());
+        while tables.len() >= SPARE_TABLES && evict_unused(tables).is_some() {}
+        let order = Self(build(interest, View::NONE).into());
         tables.insert(key, (order.clone(), *uses));
         order
     }
@@ -214,6 +221,113 @@ impl Order {
 impl fmt::Debug for Order {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Order({} offsets)", self.0.len())
+    }
+}
+
+/// Code ceiling of view-aware table builds per server tick, all clients together (each one
+/// sort of the cylinder: ~1.5 ms at `R = 32`, `H = 4`, ~5 ms at `H = 16`). Clients choose the
+/// key of a table (their view distance and heading), so without it a few clients could make
+/// every tick sort; with it, a client whose table is not built yet keeps its current order
+/// (or the nearest-first one) and gets the sector at a later tick.
+pub const MAX_VIEW_TABLE_BUILDS_PER_TICK: usize = 1;
+/// Code ceiling of the memory of every view-aware table together, those in use included
+/// (16 MiB: ~190 tables at `R = 32`, `H = 4`, ~50 at `H = 16`, so every sector of a few radii).
+/// Full: the least recently used table nobody holds goes; if all are in use, the client
+/// keeps the nearest-first order.
+pub const MAX_VIEW_TABLE_BYTES: usize = 16 * 1024 * 1024;
+
+/// The view-aware tables (one per cylinder shape and heading sector), shared by every
+/// client of a server, with hard bounds on what clients can make it do: at most
+/// `max_builds` builds per tick ([`Self::begin_tick`]) and `max_bytes` of tables in all
+/// (in use or not). Beyond either, [`Self::get`] answers `None` and the caller falls back
+/// (INV-02: no unbounded work triggered by a client). Plain logic: the server holds it in the
+/// `SendOrders` resource.
+#[derive(Debug)]
+pub struct ViewTables {
+    tables: Memo,
+    uses: u64,
+    /// Offsets held by `tables`, times the size of one.
+    bytes: usize,
+    builds_this_tick: usize,
+    max_builds: usize,
+    max_bytes: usize,
+    /// Tables built since start-up.
+    pub builds: u64,
+    /// Requests answered `None` (a cap reached) since start-up.
+    pub refused: u64,
+}
+
+impl Default for ViewTables {
+    /// The code ceilings, [`MAX_VIEW_TABLE_BUILDS_PER_TICK`] and [`MAX_VIEW_TABLE_BYTES`].
+    fn default() -> Self {
+        Self::with_caps(MAX_VIEW_TABLE_BUILDS_PER_TICK, MAX_VIEW_TABLE_BYTES)
+    }
+}
+
+impl ViewTables {
+    /// At most `max_builds` builds per tick and `max_bytes` of tables (both at most the code
+    /// ceilings, so a smaller value only makes it stricter).
+    pub fn with_caps(max_builds: usize, max_bytes: usize) -> Self {
+        Self {
+            tables: BTreeMap::new(),
+            uses: 0,
+            bytes: 0,
+            builds_this_tick: 0,
+            max_builds: max_builds.min(MAX_VIEW_TABLE_BUILDS_PER_TICK),
+            max_bytes: max_bytes.min(MAX_VIEW_TABLE_BYTES),
+            builds: 0,
+            refused: 0,
+        }
+    }
+
+    /// A new server tick: the build budget is full again.
+    pub fn begin_tick(&mut self) {
+        self.builds_this_tick = 0;
+    }
+
+    /// Bytes of every table held, in use or not (never above the cap).
+    pub fn bytes(&self) -> usize {
+        self.bytes
+    }
+
+    /// Tables built during this tick (never above the cap).
+    pub fn builds_this_tick(&self) -> usize {
+        self.builds_this_tick
+    }
+
+    /// The order of `interest`'s cylinder under `view`. Nearest first ([`View::NONE`]):
+    /// always, from [`Order::plain`]. A heading sector: the shared table if it exists, else
+    /// built if this tick's build budget and the memory cap allow (evicting the least
+    /// recently used tables nobody holds), else `None`: keep the order you have.
+    pub fn get(&mut self, interest: Interest, view: View) -> Option<Order> {
+        if view.sector().is_none() {
+            return Some(Order::plain(interest));
+        }
+        self.uses += 1;
+        let key = (interest.radius(), interest.half_height(), view);
+        if let Some((order, last_use)) = self.tables.get_mut(&key) {
+            *last_use = self.uses;
+            return Some(order.clone());
+        }
+        if self.builds_this_tick >= self.max_builds {
+            self.refused = self.refused.saturating_add(1);
+            return None;
+        }
+        // Every view holds the same offsets as the plain order: the size is known first.
+        let size = Order::plain(interest).entries() * size_of::<Offset>();
+        while self.bytes + size > self.max_bytes {
+            let Some(freed) = evict_unused(&mut self.tables) else {
+                self.refused = self.refused.saturating_add(1);
+                return None;
+            };
+            self.bytes -= freed * size_of::<Offset>();
+        }
+        let order = Order(build(interest, view).into());
+        self.tables.insert(key, (order.clone(), self.uses));
+        self.bytes += size;
+        self.builds_this_tick += 1;
+        self.builds = self.builds.saturating_add(1);
+        Some(order)
     }
 }
 
@@ -305,7 +419,7 @@ mod tests {
         for (r, h) in shapes {
             let interest = Interest::new(r, h).unwrap();
             for centre in centres {
-                let table: Vec<ChunkPos> = Order::of(interest, View::NONE).around(centre).collect();
+                let table: Vec<ChunkPos> = Order::plain(interest).around(centre).collect();
                 assert_eq!(
                     table,
                     full_sort(interest, centre),
@@ -318,18 +432,18 @@ mod tests {
     /// One table per shape, shared; one still in use survives the memo's clean-up.
     #[test]
     fn tables_are_shared_and_kept_while_in_use() {
-        let a = Order::of(Interest::new(5, 2).unwrap(), View::NONE);
-        let b = Order::of(Interest::new(5, 2).unwrap(), View::NONE);
+        let a = Order::plain(Interest::new(5, 2).unwrap());
+        let b = Order::plain(Interest::new(5, 2).unwrap());
         assert!(Arc::ptr_eq(&a.0, &b.0), "built once");
         // More shapes than the memo keeps spare: unused ones go, `a` stays.
         for r in 2..=MAX_STREAMING_RADIUS {
             for h in 1..=2 {
-                let _ = Order::of(Interest::new(r, h).unwrap(), View::NONE);
+                let _ = Order::plain(Interest::new(r, h).unwrap());
             }
         }
         assert!(Arc::ptr_eq(
             &a.0,
-            &Order::of(Interest::new(5, 2).unwrap(), View::NONE).0
+            &Order::plain(Interest::new(5, 2).unwrap()).0
         ));
     }
 
@@ -411,5 +525,44 @@ mod tests {
             assert_eq!(set, plain, "sector {sector}");
             assert_eq!(table.first(), Some(&[0, 0, 0]));
         }
+    }
+
+    /// The view tables' hard caps: one build per tick, then `None` (the caller keeps its
+    /// order) until the next tick; a cached table needs no budget; the memory cap evicts the
+    /// least recently used table nobody holds, and refuses when all are held. The plain
+    /// order is always answered.
+    #[test]
+    fn view_tables_build_within_their_caps() {
+        let interest = Interest::new(6, 2).unwrap();
+        let size = Order::plain(interest).entries() * size_of::<Offset>();
+        let mut tables = ViewTables::with_caps(usize::MAX, 2 * size);
+        let view = |sector| View::new(Some(sector), 50);
+        let a = tables.get(interest, view(0)).unwrap();
+        assert_eq!(tables.get(interest, view(1)), None, "one build per tick");
+        assert_eq!(tables.refused, 1);
+        assert!(
+            tables.get(interest, view(0)).unwrap().same_table(&a),
+            "cached"
+        );
+        assert!(tables.get(interest, View::NONE).is_some(), "plain: always");
+
+        tables.begin_tick();
+        let b = tables.get(interest, view(1)).unwrap();
+        assert_eq!(tables.bytes(), 2 * size);
+        // Full and both held: refused, nothing evicted.
+        tables.begin_tick();
+        assert_eq!(tables.get(interest, view(2)), None);
+        assert_eq!(tables.bytes(), 2 * size);
+        // `a` released: it goes (the least recently used unused one), `b` stays.
+        drop(a);
+        tables.begin_tick();
+        assert!(tables.get(interest, view(2)).is_some());
+        assert_eq!(tables.bytes(), 2 * size);
+        assert!(tables.get(interest, view(1)).unwrap().same_table(&b));
+        assert_eq!(tables.builds, 3);
+        assert!(
+            ViewTables::with_caps(9, usize::MAX).max_builds <= MAX_VIEW_TABLE_BUILDS_PER_TICK,
+            "a cap never exceeds the code ceiling"
+        );
     }
 }

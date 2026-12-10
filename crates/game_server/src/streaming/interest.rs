@@ -2,7 +2,7 @@
 
 use game_voxel::ChunkPos;
 
-use super::order::{Order, View};
+use super::order::Order;
 
 /// Extra chunks, horizontally and vertically, a sent chunk is kept before it is unloaded
 /// (ADR 0014: load inside `(R, H)`, unload only outside `(R + 2, H + 2)`).
@@ -99,7 +99,7 @@ impl Interest {
     /// No sort: the cylinder's precomputed `Order` translated to `centre` (see `order.rs`
     /// for why that is the same order).
     pub fn wanted(self, centre: ChunkPos) -> Vec<ChunkPos> {
-        Order::of(self, View::NONE).around(centre).collect()
+        Order::plain(self).around(centre).collect()
     }
 }
 

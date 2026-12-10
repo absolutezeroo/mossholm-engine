@@ -6,7 +6,7 @@ use std::fmt;
 use game_voxel::{ChunkPos, ChunkRevision};
 
 use super::interest::Interest;
-use super::order::{MAX_VIEW_BONUS, Order, View, next_sector, rank};
+use super::order::{MAX_VIEW_BONUS, Order, View, ViewTables, next_sector, rank};
 
 /// Chunks sent but not yet acknowledged, at most (ADR 0014 starting value, to measure).
 pub const DEFAULT_WINDOW: usize = 32;
@@ -107,7 +107,7 @@ impl ClientChunks {
             held: HeldBits::new(interest),
             view_bonus: 0,
             view: View::NONE,
-            order: Order::of(interest, View::NONE),
+            order: Order::plain(interest),
             cursor: 0,
             generated_up_to: 0,
             missing: BTreeSet::new(),
@@ -124,12 +124,13 @@ impl ClientChunks {
 
     /// Follows the player's heading (`MoveInput::yaw`): when its sector changes (with
     /// hysteresis, `order::next_sector`), the order becomes that sector's and the queue
-    /// restarts from its first chunk. Returns whether it changed. Constant work besides the
-    /// walk the restart costs (a bit test per held entry, bounded by the order's length): the
-    /// sector's table comes from the memo, sorted at most once per process (`Order::of`).
-    /// The set queued is unchanged: nothing is unloaded or dropped, what is behind is only
-    /// sent later. No effect without a view bonus.
-    pub fn set_heading(&mut self, yaw: u16) -> bool {
+    /// restarts from its first chunk. Returns whether it changed. The sector's table comes
+    /// from `tables`, shared; if it does not exist yet and `tables` may not build it now (its
+    /// per-tick build budget or memory cap, `ViewTables::get`), nothing changes: the current
+    /// order stays and a later call retries. Besides that build, the restart costs a bit test
+    /// per held entry of the order. The set queued is unchanged: nothing is unloaded or
+    /// dropped, what is behind is only sent later. No effect without a view bonus.
+    pub fn set_heading(&mut self, yaw: u16, tables: &mut ViewTables) -> bool {
         if self.view_bonus == 0 {
             return false;
         }
@@ -137,8 +138,12 @@ impl ClientChunks {
         if self.view.sector() == Some(sector) {
             return false;
         }
-        self.view = View::new(Some(sector), self.view_bonus);
-        self.order = Order::of(self.interest, self.view);
+        let view = View::new(Some(sector), self.view_bonus);
+        let Some(order) = tables.get(self.interest, view) else {
+            return false;
+        };
+        self.view = view;
+        self.order = order;
         // The missing chunks stay forgotten (the centre did not change).
         self.cursor = 0;
         self.generated_up_to = 0;
@@ -253,13 +258,16 @@ impl ClientChunks {
     /// [`Interest::retained`]), drops the queued chunks outside it and restarts the queue, so
     /// a smaller cylinder sends nothing more and a larger one queues only what is missing.
     /// Same interest, or no centre yet (the first [`Self::set_centre`] uses it): nothing to
-    /// unload. The window and what is in flight are untouched.
+    /// unload. The window and what is in flight are untouched. The order goes back to nearest
+    /// first (always available, built at start-up): the next [`Self::set_heading`] brings the
+    /// heading's sector back when `ViewTables` may build or has its table.
     pub fn set_interest(&mut self, interest: Interest) -> Vec<ChunkPos> {
         if interest == self.interest {
             return Vec::new();
         }
         self.interest = interest;
-        self.order = Order::of(interest, self.view);
+        self.view = View::NONE;
+        self.order = Order::plain(interest);
         let unload = match self.centre {
             Some(centre) => self.unload_outside(centre),
             None => Vec::new(),
@@ -1049,11 +1057,14 @@ mod tests {
     fn turning_reorders_the_queue_and_drops_nothing() {
         let interest = Interest::new(6, 2).unwrap();
         let origin = ChunkPos::new(0, 0, 0);
+        let mut tables = ViewTables::default();
         let mut client = ClientChunks::new(interest, 40).with_view_bonus(50);
         client.set_centre(origin);
-        assert!(client.set_heading(yaw(0)));
+        assert!(client.set_heading(yaw(0), &mut tables));
         assert_eq!(client.heading_sector(), Some(0));
-        let north: Vec<_> = Order::of(interest, View::new(Some(0), 50))
+        let north: Vec<_> = tables
+            .get(interest, View::new(Some(0), 50))
+            .unwrap()
             .around(origin)
             .collect();
         let first: Vec<_> = client
@@ -1066,13 +1077,21 @@ mod tests {
         client.ack(40);
         let queued = client.queued_len();
 
-        // Facing south: same queue, other order.
-        assert!(client.set_heading(yaw(8)));
-        assert!(!client.set_heading(yaw(8) + 3000), "within the hysteresis");
-        assert!(!client.set_heading(yaw(8) - 3000), "within the hysteresis");
+        // Facing south: same queue, other order (a new tick: one build allowed).
+        tables.begin_tick();
+        assert!(client.set_heading(yaw(8), &mut tables));
+        let wiggle = [yaw(8) + 3000, yaw(8) - 3000];
+        for yaw in wiggle {
+            assert!(
+                !client.set_heading(yaw, &mut tables),
+                "within the hysteresis"
+            );
+        }
         assert_eq!(client.queued_len(), queued, "nothing dropped");
         assert!(first.iter().all(|&p| client.holds(p)), "nothing unloaded");
-        let south: Vec<_> = Order::of(interest, View::new(Some(8), 50))
+        let south: Vec<_> = tables
+            .get(interest, View::new(Some(8), 50))
+            .unwrap()
             .around(origin)
             .filter(|p| !first.contains(p))
             .collect();
@@ -1080,22 +1099,35 @@ mod tests {
         assert_eq!(client.queued_len(), 0);
     }
 
-    /// Turning around twice sorts nothing the second time: every sector's table is shared
-    /// from the memo, so a sector change only swaps a pointer and restarts the walk.
+    /// Turning around twice sorts nothing the second time: every sector's table is shared,
+    /// so a sector change only swaps a pointer and restarts the walk. A sector whose table
+    /// may not be built this tick (budget spent) leaves the order as it is.
     #[test]
     fn turning_reuses_the_sector_tables() {
         let interest = Interest::new(5, 1).unwrap();
+        let mut tables = ViewTables::default();
         let mut client = ClientChunks::new(interest, 8).with_view_bonus(30);
         client.set_centre(ChunkPos::new(0, 0, 0));
-        let mut tables = Vec::new();
+        let mut orders = Vec::new();
         for sector in 0..16 {
-            assert!(client.set_heading(yaw(sector)));
-            tables.push(client.order.clone());
+            tables.begin_tick();
+            assert!(client.set_heading(yaw(sector), &mut tables));
+            orders.push(client.order.clone());
+            // The tick's build is spent: a sector not built yet waits for the next tick.
+            if sector < 15 {
+                assert!(!client.set_heading(yaw(sector + 1), &mut tables));
+            }
+            assert_eq!(client.heading_sector(), Some(u8::try_from(sector).unwrap()));
         }
+        assert_eq!(tables.builds, 16);
         for sector in 0..16 {
-            assert!(client.set_heading(yaw(sector)));
-            assert!(client.order.same_table(&tables[usize::from(sector)]));
+            assert!(
+                client.set_heading(yaw(sector), &mut tables),
+                "no budget needed"
+            );
+            assert!(client.order.same_table(&orders[usize::from(sector)]));
         }
+        assert_eq!(tables.builds, 16, "nothing built again");
     }
 
     /// Without a view bonus (the default of a bare `ClientChunks`), the heading is ignored:
@@ -1104,11 +1136,28 @@ mod tests {
     fn no_bonus_no_heading() {
         let mut client = ClientChunks::new(small(), 8);
         client.set_centre(ChunkPos::new(0, 0, 0));
-        assert!(!client.set_heading(yaw(8)));
+        assert!(!client.set_heading(yaw(8), &mut ViewTables::default()));
         assert_eq!(client.heading_sector(), None);
         assert_eq!(
             drain_order(&mut client),
             small().wanted(ChunkPos::new(0, 0, 0))
         );
+    }
+
+    /// A view distance change goes back to the nearest-first order (always available), and
+    /// the heading's sector comes back with the next heading.
+    #[test]
+    fn a_new_cylinder_starts_nearest_first() {
+        let mut tables = ViewTables::default();
+        let mut client = ClientChunks::new(small(), 8).with_view_bonus(50);
+        client.set_centre(ChunkPos::new(0, 0, 0));
+        assert!(client.set_heading(yaw(4), &mut tables));
+        let large = Interest::new(5, 2).unwrap();
+        client.set_interest(large);
+        assert_eq!(client.heading_sector(), None);
+        assert!(client.order.same_table(&Order::plain(large)));
+        tables.begin_tick();
+        assert!(client.set_heading(yaw(4), &mut tables));
+        assert_eq!(client.heading_sector(), Some(4));
     }
 }
