@@ -84,6 +84,15 @@
         // Chunk unloads applied per frame at most (raised to min_arrivals_per_frame if lower).
         // Range: 1 to 65536.
         // max_unloads_per_frame: 64,
+        // First size of the GPU buffers chunk meshes share, in MiB (read at start-up).
+        // Range: 1 to 256.
+        // mesh_slab_min_mib: 8,
+        // Largest such buffer, in MiB; a full one is never copied (read at start-up).
+        // Range: 8 to 512.
+        // mesh_slab_max_mib: 128,
+        // Factor such a buffer grows by, copying it whole (read at start-up).
+        // Range: 1.1 to 4.
+        // mesh_slab_growth: 2.0,
     ),
     // Grass cards on grass blocks (F3+V toggles them). Distances in blocks.
     grass: (

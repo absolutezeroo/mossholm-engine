@@ -60,6 +60,14 @@ pub struct MeshingSettings {
     /// never urgent (the chunk is beyond the fog), and a chunk crossing unloads hundreds at
     /// view distance 32, whose despawns and GPU frees would land in one frame.
     pub max_unloads_per_frame: usize,
+    /// First size, in MiB, of the GPU buffers ("slabs") chunk meshes share
+    /// (`terrain::slabs`; read at start-up). Every vertex layout starts one this size.
+    pub mesh_slab_min_mib: u32,
+    /// Largest slab, in MiB: a full slab is never copied, another one is opened.
+    pub mesh_slab_max_mib: u32,
+    /// Factor a slab grows by when a mesh does not fit (each growth copies the whole slab
+    /// into a new GPU buffer).
+    pub mesh_slab_growth: f32,
 }
 
 impl Default for MeshingSettings {
@@ -72,6 +80,8 @@ impl Default for MeshingSettings {
     /// (`research_notes/Rendering performance/view_distance_scaling.md`, C1–C2), so at most
     /// one extra frame in release, never a burst; at least 8 messages so a slow build drains.
     /// 64 unloads per frame: a crossing's ~620 unloads at view distance 32 over ~10 frames.
+    /// Slabs of 8 to 128 MiB growing ×2: the reasoning and the memory cost are in
+    /// `terrain::slabs`.
     fn default() -> Self {
         Self {
             upload_budget_ms: 1.0,
@@ -82,6 +92,9 @@ impl Default for MeshingSettings {
             arrival_budget_ms: 2.0,
             min_arrivals_per_frame: 8,
             max_unloads_per_frame: 64,
+            mesh_slab_min_mib: 8,
+            mesh_slab_max_mib: 128,
+            mesh_slab_growth: 2.0,
         }
     }
 }

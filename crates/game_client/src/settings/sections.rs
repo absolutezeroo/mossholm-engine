@@ -79,6 +79,12 @@ section! {
         min_arrivals_per_frame: usize = 1..=4096,
         /// Chunk unloads applied per frame at most (raised to min_arrivals_per_frame if lower).
         max_unloads_per_frame: usize = 1..=65536,
+        /// First size of the GPU buffers chunk meshes share, in MiB (read at start-up).
+        mesh_slab_min_mib: u32 = 1..=256,
+        /// Largest such buffer, in MiB; a full one is never copied (read at start-up).
+        mesh_slab_max_mib: u32 = 8..=512,
+        /// Factor such a buffer grows by, copying it whole (read at start-up).
+        mesh_slab_growth: f32 = 1.1..=4.0,
     }
 }
 
