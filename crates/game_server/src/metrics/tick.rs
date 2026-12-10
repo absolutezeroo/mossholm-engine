@@ -1,0 +1,178 @@
+//! Tick measurement: five marker schedules inserted into `Main`'s order, each with one system
+//! that reads the clock ([`TickStart`] before `First`, [`SimulationStart`] before
+//! `RunFixedMainLoop`, [`UpdateStart`] before `Update`, [`SendStart`] before `PostUpdate`,
+//! [`TickEnd`] after `Last`), then `end_tick` turns the instants and the counters into the
+//! [`ServerMetrics`] resource and logs a slow tick. Marker schedules rather than systems in
+//! `First` and `Last`: an ordering inside those would miss whatever runs before or after it.
+
+use std::time::Instant;
+
+use bevy::app::MainScheduleOrder;
+use bevy::ecs::schedule::{InternedScheduleLabel, ScheduleLabel, SingleThreadedExecutor};
+use bevy::prelude::*;
+use game_sim::{Tick, VoxelWorld};
+
+use super::slow_tick::{SlowTickLog, SlowTickSettings, log_if_slow};
+use super::{Counters, ServerMetrics, TickTimes};
+use crate::edit::EditLimiter;
+use crate::streaming::ChunkStream;
+use crate::world::ChunkGeneration;
+
+/// Runs first in every server tick, before `First`.
+#[derive(ScheduleLabel, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TickStart;
+
+/// Runs before `RunFixedMainLoop`: the receive phase ends, the simulation starts.
+#[derive(ScheduleLabel, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SimulationStart;
+
+/// Runs before `Update`: the simulation ends.
+#[derive(ScheduleLabel, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct UpdateStart;
+
+/// Runs before `PostUpdate`: replication and send start.
+#[derive(ScheduleLabel, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SendStart;
+
+/// Runs last in every server tick, after `Last`: the tick is measured here
+/// ([`ServerMetrics`] is up to date after `end_tick`).
+#[derive(ScheduleLabel, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TickEnd;
+
+/// The instants of this tick's marks. Cleared at each start, so a mark that did not run reads
+/// as missing, never as the previous tick's.
+#[derive(Resource, Default, Debug)]
+struct TickClock {
+    start: Option<Instant>,
+    previous_start: Option<Instant>,
+    simulation: Option<Instant>,
+    update: Option<Instant>,
+    send: Option<Instant>,
+}
+
+pub(super) fn plugin(app: &mut App) {
+    app.init_resource::<ServerMetrics>()
+        .init_resource::<SlowTickSettings>()
+        .init_resource::<SlowTickLog>()
+        .init_resource::<TickClock>();
+    match app.world_mut().get_resource_mut::<MainScheduleOrder>() {
+        Some(mut order) => insert_marks(&mut order),
+        None => {
+            warn!("no MainScheduleOrder in this app: server ticks are not measured");
+            return;
+        }
+    }
+    for mark in [
+        TickStart.intern(),
+        SimulationStart.intern(),
+        UpdateStart.intern(),
+        SendStart.intern(),
+        TickEnd.intern(),
+    ] {
+        // One or two systems each: a thread pool round trip would cost more than they do.
+        app.edit_schedule(mark, |schedule| {
+            schedule.set_executor(SingleThreadedExecutor::new());
+        });
+    }
+    app.add_systems(TickStart, start_tick)
+        .add_systems(SimulationStart, |mut clock: ResMut<'_, TickClock>| {
+            clock.simulation = Some(Instant::now());
+        })
+        .add_systems(UpdateStart, |mut clock: ResMut<'_, TickClock>| {
+            clock.update = Some(Instant::now());
+        })
+        .add_systems(SendStart, |mut clock: ResMut<'_, TickClock>| {
+            clock.send = Some(Instant::now());
+        })
+        .add_systems(TickEnd, end_tick);
+}
+
+/// [`TickStart`] first and [`TickEnd`] last, the phase marks right before the schedules that
+/// start their phase. A schedule missing from the order (never in a Bevy 0.20 app) leaves its
+/// phase unmeasured instead of panicking (`MainScheduleOrder::insert_before` panics).
+pub(crate) fn insert_marks(order: &mut MainScheduleOrder) {
+    order.labels.insert(0, TickStart.intern());
+    let marks: [(InternedScheduleLabel, InternedScheduleLabel); 3] = [
+        (RunFixedMainLoop.intern(), SimulationStart.intern()),
+        (Update.intern(), UpdateStart.intern()),
+        (PostUpdate.intern(), SendStart.intern()),
+    ];
+    for (before, mark) in marks {
+        match order.labels.iter().position(|label| *label == before) {
+            Some(index) => order.labels.insert(index, mark),
+            None => warn!(
+                ?before,
+                "schedule missing from Main: its tick phase is not measured"
+            ),
+        }
+    }
+    order.labels.push(TickEnd.intern());
+}
+
+fn start_tick(mut clock: ResMut<'_, TickClock>) {
+    let previous_start = clock.start;
+    *clock = TickClock {
+        start: Some(Instant::now()),
+        previous_start,
+        ..TickClock::default()
+    };
+}
+
+/// Measures the tick that ends, reads the counters, updates [`ServerMetrics`] and logs the
+/// tick if it is slow. The world resources are optional so that the measurement works in any
+/// app (tests); in the server they always exist.
+pub(super) fn end_tick(
+    clock: Res<'_, TickClock>,
+    mut metrics: ResMut<'_, ServerMetrics>,
+    settings: Res<'_, SlowTickSettings>,
+    mut log: ResMut<'_, SlowTickLog>,
+    tick: Option<Res<'_, Tick>>,
+    world: Option<Res<'_, VoxelWorld>>,
+    generation: Option<Res<'_, ChunkGeneration>>,
+    streams: Query<'_, '_, &ChunkStream>,
+    limiters: Query<'_, '_, &EditLimiter>,
+) {
+    let now = Instant::now();
+    let Some(start) = clock.start else {
+        return;
+    };
+    let span = |from: Option<Instant>, to: Option<Instant>| match (from, to) {
+        (Some(from), Some(to)) => to.saturating_duration_since(from),
+        _ => std::time::Duration::ZERO,
+    };
+    let times = TickTimes {
+        total: now.saturating_duration_since(start),
+        period: span(clock.previous_start, Some(start)),
+        receive: span(Some(start), clock.simulation),
+        simulation: span(clock.simulation, clock.update),
+        update: span(clock.update, clock.send),
+        send: span(clock.send, Some(now)),
+    };
+    let mut counters = Counters {
+        tick: tick.map_or(0, |tick| tick.0),
+        chunks_loaded: world.map_or(0, |world| world.len()),
+        chunks_generating: generation
+            .as_ref()
+            .map_or(0, |generation| generation.in_progress_len()),
+        chunks_generated: generation.map_or(0, |generation| generation.generated),
+        ..Counters::default()
+    };
+    // One of each per connected link: at most `max_players`.
+    for stream in &streams {
+        counters.clients += 1;
+        counters.chunks_in_flight += stream.chunks().in_flight_len();
+        counters.chunks_sent = counters.chunks_sent.saturating_add(u64::from(stream.sent));
+        counters.bytes_sent = counters.bytes_sent.saturating_add(stream.sent_bytes);
+    }
+    for limiter in &limiters {
+        counters.edits_accepted = counters
+            .edits_accepted
+            .saturating_add(u64::from(limiter.accepted));
+        counters.edits_rejected = counters
+            .edits_rejected
+            .saturating_add(u64::from(limiter.rejected));
+    }
+    let slow = times.total > settings.threshold;
+    *metrics = metrics.next(times, counters, slow);
+    log_if_slow(&metrics, &settings, &mut log, now);
+}

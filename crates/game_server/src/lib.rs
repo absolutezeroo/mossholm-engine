@@ -11,10 +11,12 @@
 //! generator settings from its `world.ron`, its [`WorldLock`] inserted as a resource), a
 //! [`ServerWorld`] ([`generate_world`]: spawn area generated, `insert_into`), then a started
 //! netcode server entity on any transport ([`start_netcode`]). The rest of the
-//! world is generated on demand around the players ([`world`]).
+//! world is generated on demand around the players ([`world`]). Every tick is measured
+//! ([`metrics`]); the `game` binary reads the measurements with [`publish_metrics`].
 
 mod config;
 pub mod edit;
+pub mod metrics;
 mod session;
 mod startup;
 pub mod streaming;
@@ -25,6 +27,7 @@ pub use config::{
     LoadedConfig, MAX_PLAYERS, NetcodeKey, ServerConfig, ServerConfigLayer, Sources,
     check_exposure, env, load_dedicated, load_integrated, process_env,
 };
+pub use metrics::{ServerMetrics, SlowTickSettings, TickTimes, TickWork, publish_metrics};
 pub use session::FlightPolicy;
 pub use startup::{add_server_plugins, generate_world, load_core_pack, log_world, start_netcode};
 pub use world::{
@@ -40,8 +43,8 @@ use game_sim::{LocalTickPlugin, SimPlugin};
 use game_persistence as _;
 
 /// lightyear's server and the shared protocol, the simulation driven by lightyear's tick, the
-/// client lifecycle (player spawn), edits, chunk streaming, and on-demand generation and
-/// unloading of the world.
+/// client lifecycle (player spawn), edits, chunk streaming, on-demand generation and
+/// unloading of the world, and the tick measurement with its slow-tick log ([`metrics`]).
 pub struct ServerPlugin;
 
 impl Plugin for ServerPlugin {
@@ -53,6 +56,7 @@ impl Plugin for ServerPlugin {
                 edit::plugin,
                 streaming::plugin,
                 world::plugin,
+                metrics::plugin,
             ));
     }
 }

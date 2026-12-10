@@ -5,6 +5,7 @@ use std::fmt::{self, Display};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
+use std::time::Duration;
 
 use bevy::log::tracing_subscriber::EnvFilter;
 use game_content::config::{
@@ -20,6 +21,10 @@ use serde::Deserialize;
 use super::key::{NetcodeKey, ReadFile, load_key};
 use super::{Exposure, check_exposure, env};
 use crate::edit::{EDIT_BURST, EDIT_REFILL_TICKS, EditLimits, MAX_EDIT_REQUESTS_PER_FRAME};
+use crate::metrics::{
+    DEFAULT_SLOW_TICK_LOG_INTERVAL_MS, DEFAULT_SLOW_TICK_MS, SLOW_TICK_LOG_INTERVAL_MS_RANGE,
+    SLOW_TICK_MS_RANGE, SlowTickSettings,
+};
 use crate::session::{DEFAULT_MAX_FLY_SPEED, FlightPolicy};
 use crate::streaming::{
     DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK, DEFAULT_VIEW_BONUS,
@@ -97,6 +102,8 @@ pub struct ServerConfigLayer {
     pub max_modified_chunks_per_client: Option<usize>,
     pub allow_flight: Option<bool>,
     pub max_fly_speed: Option<i8>,
+    pub slow_tick_ms: Option<u32>,
+    pub slow_tick_log_interval_ms: Option<u32>,
     pub log_filter: Option<String>,
 }
 
@@ -161,6 +168,10 @@ pub struct ServerConfig {
     /// amendment), `FLY_SPEED_MIN..=FLY_SPEED_MAX`. Not the integrated server's host, which
     /// may use every level.
     pub max_fly_speed: Sourced<i8>,
+    /// A server tick longer than this, in ms, is logged as slow (`metrics::slow_tick`).
+    pub slow_tick_ms: Sourced<u32>,
+    /// At most one slow-tick warning per this many ms; 0 logs every slow tick.
+    pub slow_tick_log_interval_ms: Sourced<u32>,
     pub log_filter: Sourced<String>,
     pub netcode_key: Sourced<NetcodeKey>,
 }
@@ -417,6 +428,12 @@ impl ServerConfig {
             ),
             allow_flight: from_file(&file, false, layer.allow_flight),
             max_fly_speed: from_file(&file, DEFAULT_MAX_FLY_SPEED, layer.max_fly_speed),
+            slow_tick_ms: from_file(&file, DEFAULT_SLOW_TICK_MS, layer.slow_tick_ms),
+            slow_tick_log_interval_ms: from_file(
+                &file,
+                DEFAULT_SLOW_TICK_LOG_INTERVAL_MS,
+                layer.slow_tick_log_interval_ms,
+            ),
             log_filter: from_file(&file, DEFAULT_LOG_FILTER.to_owned(), layer.log_filter),
             netcode_key: load_key(lookup, sources.read_secret_file, errors),
             bind_addr,
@@ -627,6 +644,18 @@ impl ServerConfig {
             FLY_SPEED_MIN..=FLY_SPEED_MAX,
             errors,
         );
+        check_range(
+            "slow_tick_ms",
+            &self.slow_tick_ms,
+            SLOW_TICK_MS_RANGE,
+            errors,
+        );
+        check_range(
+            "slow_tick_log_interval_ms",
+            &self.slow_tick_log_interval_ms,
+            SLOW_TICK_LOG_INTERVAL_MS_RANGE,
+            errors,
+        );
         if let Err(e) = EnvFilter::builder().parse(&self.log_filter.value) {
             errors.push(ConfigError {
                 field: "log_filter".to_owned(),
@@ -757,6 +786,14 @@ impl ServerConfig {
             everyone: self.allow_flight.value,
             host: None,
             max_fly_speed: self.max_fly_speed.value,
+        }
+    }
+
+    /// The slow-tick log's threshold and rate limit (validated by `load`).
+    pub fn slow_tick_settings(&self) -> SlowTickSettings {
+        SlowTickSettings {
+            threshold: Duration::from_millis(u64::from(self.slow_tick_ms.value)),
+            log_interval: Duration::from_millis(u64::from(self.slow_tick_log_interval_ms.value)),
         }
     }
 
@@ -1021,6 +1058,27 @@ impl ServerConfig {
             &DEFAULT_MAX_FLY_SPEED,
         )
         .field(
+            "slow_tick_ms",
+            &format!(
+                "A server tick (all its work, 30 per second, budget 33 ms) longer than this, in
+                 milliseconds, is logged as a warning with where the time went. Every slow tick
+                 is counted. Range: {} to {}.",
+                SLOW_TICK_MS_RANGE.start(),
+                SLOW_TICK_MS_RANGE.end()
+            ),
+            &DEFAULT_SLOW_TICK_MS,
+        )
+        .field(
+            "slow_tick_log_interval_ms",
+            &format!(
+                "At most one slow-tick warning per this many milliseconds (the next one says
+                 how many were not logged). 0 logs every slow tick. Range: {} to {}.",
+                SLOW_TICK_LOG_INTERVAL_MS_RANGE.start(),
+                SLOW_TICK_LOG_INTERVAL_MS_RANGE.end()
+            ),
+            &DEFAULT_SLOW_TICK_LOG_INTERVAL_MS,
+        )
+        .field(
             "log_filter",
             "Log filter, tracing EnvFilter syntax (\"info\", \"info,game_server=debug\").\n\
              RUST_LOG, when set, adds its directives on top (dedicated server only).",
@@ -1054,7 +1112,7 @@ fn floor_and_ceiling<T: PartialOrd + Display + Copy>(
 /// reveals the whole world: `debug` level only) and the key shows only its origin.
 impl Display for ServerConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let lines: [(&str, &dyn Display); 31] = [
+        let lines: [(&str, &dyn Display); 33] = [
             ("bind_addr", &self.bind_addr),
             ("allow_lan", &self.allow_lan),
             ("max_players", &self.max_players),
@@ -1108,6 +1166,11 @@ impl Display for ServerConfig {
             ),
             ("allow_flight", &self.allow_flight),
             ("max_fly_speed", &self.max_fly_speed),
+            ("slow_tick_ms", &self.slow_tick_ms),
+            (
+                "slow_tick_log_interval_ms",
+                &self.slow_tick_log_interval_ms,
+            ),
             ("log_filter", &self.log_filter),
             (
                 "content_dir",
