@@ -18,9 +18,11 @@ use game_voxel::{RayHit, SubBlockPos};
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, Connecting, PingManager};
 
+use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::OrbitCamera;
 use crate::player::control::{FlySpeed, LocalPlayer};
+use crate::settings::view::ViewDistance;
 use crate::terrain::chunks::ChunkEntities;
 use crate::terrain::meshing::MeshQueue;
 
@@ -43,6 +45,7 @@ pub struct DebugStatus {
     pub chunks_loaded: usize,
     /// Chunks with a mesh entity (a chunk with no visible face has none).
     pub chunks_meshed: usize,
+    pub view_distance: ViewDistanceStatus,
     pub mesh_queue: MeshQueueStatus,
     pub tick: u32,
     pub connection: ConnectionState,
@@ -77,6 +80,17 @@ pub struct FreeCameraStatus {
     /// seen from above; pitch > 0 looks up).
     pub yaw: f32,
     pub pitch: f32,
+}
+
+/// The view distance (ADR 0014, amendment of 2026-12-10), in chunks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ViewDistanceStatus {
+    /// What this client asks for (`ViewDistance`, clamped to the protocol's range as sent).
+    pub requested: u8,
+    /// The server's last answer: the radius it streams (at most its cap). None until then.
+    pub granted: Option<u8>,
+    /// What the fog follows: the answer, else the request (`effective_view_distance`).
+    pub effective: u8,
 }
 
 /// Chunks in the mesh pipeline (`MeshQueue::counts`).
@@ -130,6 +144,8 @@ pub struct StatusSource<'w, 's> {
     blocks: Res<'w, Blocks>,
     world: Res<'w, VoxelWorld>,
     chunk_entities: Res<'w, ChunkEntities>,
+    view: Res<'w, ViewDistance>,
+    granted: Res<'w, GrantedViewDistance>,
     queue: Res<'w, MeshQueue>,
     tick: Res<'w, Tick>,
     connections: ConnectionQuery<'w, 's>,
@@ -188,6 +204,11 @@ impl StatusSource<'_, '_> {
             // `VoxelWorld` if chunk streaming makes the world large.
             chunks_loaded: self.world.chunk_positions().count(),
             chunks_meshed: self.chunk_entities.len(),
+            view_distance: ViewDistanceStatus {
+                requested: self.view.clamped(),
+                granted: self.granted.0,
+                effective: effective_view_distance(*self.view, *self.granted),
+            },
             mesh_queue: MeshQueueStatus {
                 pending,
                 in_flight,
@@ -225,6 +246,8 @@ pub(crate) mod tests {
         ))
         .init_resource::<VoxelWorld>()
         .init_resource::<ChunkEntities>()
+        .init_resource::<ViewDistance>()
+        .init_resource::<GrantedViewDistance>()
         .init_resource::<MeshQueue>()
         .init_resource::<Tick>();
         app
@@ -256,6 +279,29 @@ pub(crate) mod tests {
         assert_eq!(status.rtt, None);
         assert_eq!(status.chunks_loaded, 0);
         assert_eq!(status.mesh_queue, MeshQueueStatus::default());
+        assert_eq!(
+            status.view_distance,
+            ViewDistanceStatus {
+                requested: 8,
+                granted: None,
+                effective: 8,
+            }
+        );
+    }
+
+    #[test]
+    fn the_view_distance_request_and_answer_are_gathered() {
+        let mut app = status_app();
+        app.insert_resource(ViewDistance::from_clamped(24))
+            .insert_resource(GrantedViewDistance(Some(12)));
+        assert_eq!(
+            gather(&mut app).view_distance,
+            ViewDistanceStatus {
+                requested: 24,
+                granted: Some(12),
+                effective: 12,
+            }
+        );
     }
 
     #[test]

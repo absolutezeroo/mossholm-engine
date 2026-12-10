@@ -12,8 +12,9 @@ use game_worldgen::DEFAULT_COLUMN_CACHE;
 use super::*;
 use crate::edit::{EDIT_BURST, EDIT_REFILL_TICKS, MAX_EDIT_REQUESTS_PER_FRAME};
 use crate::streaming::{
-    DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK, DEFAULT_WINDOW,
-    Interest, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS,
+    DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK,
+    DEFAULT_VIEW_COOLDOWN_TICKS, DEFAULT_WINDOW, Interest, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS,
+    MAX_VIEW_COOLDOWN_TICKS,
 };
 use crate::world::{
     AUTO_GENERATION_THREADS, DEFAULT_GENERATION_MAX_TASKS, DEFAULT_GENERATION_RESULTS_PER_TICK,
@@ -359,6 +360,10 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
             "max_edit_requests_per_frame",
             MAX_EDIT_REQUESTS_PER_FRAME as i64,
         ),
+        (
+            "view_distance_cooldown_ticks",
+            i64::from(MAX_VIEW_COOLDOWN_TICKS),
+        ),
     ] {
         assert!(load(Some(&at(field, ceiling)), &[]).is_ok(), "{field}");
         assert!(load(Some(&at(field, 2)), &[]).is_ok(), "{field}");
@@ -387,6 +392,8 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
         (limits.interest, limits.window),
         (Interest::new(4, 2).unwrap(), 9)
     );
+    // Dedicated: a view distance request is capped by `streaming_radius` (no explicit cap).
+    assert_eq!(limits.max_view_radius, None);
     // The byte budget and the abuse threshold, with their bounds.
     let budget = config(
         Some(
@@ -591,6 +598,7 @@ fn template_parses_back_to_the_defaults() {
             streaming_bytes_per_tick: Some(DEFAULT_BYTES_PER_TICK),
             streaming_burst_bytes: Some(DEFAULT_BURST_BYTES),
             streaming_ack_abuse_threshold: Some(DEFAULT_ACK_ABUSE_THRESHOLD),
+            view_distance_cooldown_ticks: Some(DEFAULT_VIEW_COOLDOWN_TICKS),
             max_input_messages_per_frame: Some(MAX_INPUT_MESSAGES_PER_FRAME),
             edit_burst: Some(EDIT_BURST),
             edit_refill_ticks: Some(EDIT_REFILL_TICKS),
@@ -618,4 +626,31 @@ fn template_parses_back_to_the_defaults() {
     }
     assert_eq!(from_template.seed.value, defaults.seed.value);
     assert_eq!(from_template.seed.origin, ConfigOrigin::file(PATH));
+}
+
+/// ADR 0014, amendment of 2026-12-10: in single player, the view distance is capped by the
+/// code ceiling, not by the default `streaming_radius`; an explicit `streaming_radius` caps
+/// it as on a dedicated server. Either way a client that never asked gets `streaming_radius`.
+#[test]
+fn the_integrated_view_distance_cap_is_the_ceiling_unless_set_explicitly() {
+    let defaults = config(None, &[]).integrated_streaming_limits();
+    assert_eq!(defaults.max_view_radius, Some(MAX_STREAMING_RADIUS));
+    assert_eq!(defaults.interest, Interest::DEFAULT);
+    let explicit = config(Some("(streaming_radius: 12)"), &[]).integrated_streaming_limits();
+    assert_eq!(explicit.max_view_radius, Some(12));
+    assert_eq!(explicit.interest.radius(), 12);
+    // Set to the default value, but explicitly: still the owner's choice.
+    let same = config(Some("(streaming_radius: 8)"), &[]).integrated_streaming_limits();
+    assert_eq!(same.max_view_radius, Some(8));
+    // The rest is the dedicated server's.
+    let cooldown = config(Some("(view_distance_cooldown_ticks: 7)"), &[]);
+    assert_eq!(
+        cooldown.integrated_streaming_limits().view_cooldown_ticks,
+        7
+    );
+    assert_eq!(
+        cooldown.integrated_streaming_limits().max_view_radius,
+        Some(MAX_STREAMING_RADIUS),
+        "another field set explicitly does not count"
+    );
 }

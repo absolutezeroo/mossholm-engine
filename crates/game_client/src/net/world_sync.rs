@@ -15,6 +15,7 @@ use game_voxel::{
 use lightyear::prelude::{MessageReceiver, MessageSender};
 
 use crate::net::edits::PredictedEdits;
+use crate::net::view_distance::GrantedViewDistance;
 
 use crate::terrain::chunks::ChunkMeshes;
 use crate::terrain::meshing;
@@ -111,7 +112,8 @@ impl RevisionCheck {
 /// is logged and dropped (the area stays unknown: players there freeze, never fall); an
 /// unload forgets the chunk. A block change is checked (revision, world bounds, known id)
 /// and shown unless a predicted edit covers the cell; an edit ack ends predictions and puts
-/// back the server's block where none is left. Edited chunks are remeshed synchronously.
+/// back the server's block where none is left. Edited chunks are remeshed synchronously. A
+/// view distance answer becomes the [`GrantedViewDistance`].
 ///
 /// Every `ChunkData` received, valid or not, is acknowledged: one `ChunkAck` per frame with
 /// their count, so the server's in-flight window never leaks a slot.
@@ -128,6 +130,7 @@ pub(crate) fn apply_world_messages(
     blocks: Res<'_, Blocks>,
     mut revisions: ResMut<'_, ChunkRevisions>,
     mut predicted: ResMut<'_, PredictedEdits>,
+    mut granted: ResMut<'_, GrantedViewDistance>,
     mut chunks: ChunkMeshes<'_, '_>,
 ) {
     let (mut loaded, mut unloaded, mut dropped, mut changed) = (0_usize, 0_usize, 0_usize, 0_usize);
@@ -217,6 +220,11 @@ pub(crate) fn apply_world_messages(
                     if let EditResult::Rejected { pos, actual } = result {
                         debug!(seq, ?pos, ?actual, "edit rejected by the server");
                     }
+                }
+                WorldToClient::ViewDistance { chunks } => {
+                    // Its unloads came first (same ordered channel); the fog follows it.
+                    granted.set_if_neq(GrantedViewDistance(Some(chunks)));
+                    debug!(chunks, "view distance granted by the server");
                 }
             }
         }

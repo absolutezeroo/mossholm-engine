@@ -60,7 +60,22 @@ pub enum ClientIntent {
     /// names no chunk (INV-18); the server never frees more than it has in flight, and
     /// counts the excess.
     ChunkAck { count: u16 },
+    /// "Stream me the chunks within `chunks` chunks of my player, horizontally": the client's
+    /// view distance (ADR 0014, amendment of 2026-12-10). A **request**, never trusted: the
+    /// server clamps it to [`VIEW_DISTANCE_MIN`]`..=`[`VIEW_DISTANCE_MAX`], caps it at its own
+    /// streaming radius, applies at most one change per cooldown (later requests replace the
+    /// pending one) and answers with `WorldToClient::ViewDistance`. It names a radius around
+    /// the player's server-validated position, never a chunk (INV-18). One raw byte.
+    SetViewDistance { chunks: u8 },
 }
+
+/// Smallest view distance, in chunks, `ClientIntent::SetViewDistance` means: below it the
+/// client would mesh nothing (it draws two chunks less than it is sent, ADR 0014). A smaller
+/// request is clamped up by the server.
+pub const VIEW_DISTANCE_MIN: u8 = 2;
+/// Largest view distance, in chunks, `ClientIntent::SetViewDistance` means: the server's
+/// code ceiling of the streaming radius. A larger request is clamped down by the server.
+pub const VIEW_DISTANCE_MAX: u8 = 32;
 
 /// The server's verdict on one `EditRequest`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]

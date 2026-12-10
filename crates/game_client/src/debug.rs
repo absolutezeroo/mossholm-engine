@@ -1,7 +1,7 @@
 //! Developer tools, mostly behind the F3 modifier (Minecraft style, `reports/Debug
 //! tooling.md`): a plain F3 tap toggles the text overlay, F3+key runs a debug action (graphs,
-//! gizmo views, copy position, help); F4 alone toggles the free camera. Keys are physical
-//! positions (`KeyCode`), so they stay put on AZERTY.
+//! gizmo views, copy position, view distance, help); F4 alone toggles the free camera. Keys
+//! are physical positions (`KeyCode`), so they stay put on AZERTY.
 
 pub mod chord;
 pub mod diagnostics;
@@ -32,6 +32,10 @@ pub enum DebugAction {
     Grass,
     ToonPreset,
     Outlines,
+    /// One chunk more of view distance (`settings::view::ViewDistance`).
+    ViewFarther,
+    /// One chunk less of view distance.
+    ViewNearer,
 }
 
 impl DebugAction {
@@ -48,6 +52,8 @@ impl DebugAction {
             Self::Grass => "grass cards",
             Self::ToonPreset => "next toon preset",
             Self::Outlines => "toon outlines",
+            Self::ViewFarther => "view distance +1 chunk",
+            Self::ViewNearer => "view distance -1 chunk",
         }
     }
 }
@@ -120,6 +126,9 @@ impl Default for DebugSettings {
                 (KeyCode::KeyV, DebugAction::Grass),
                 (KeyCode::KeyT, DebugAction::ToonPreset),
                 (KeyCode::KeyO, DebugAction::Outlines),
+                // F like Minecraft's render distance chord, N for nearer.
+                (KeyCode::KeyF, DebugAction::ViewFarther),
+                (KeyCode::KeyN, DebugAction::ViewNearer),
             ],
             graph_history: 240,
             graph_size: Vec2::new(240.0, 60.0),

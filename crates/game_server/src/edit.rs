@@ -2,7 +2,7 @@
 //! against the server's own state, applied through the shared rules (`game_sim::try_edit`),
 //! sent as `BlockChanged` to the clients holding the chunk, and answered with an `EditAck` on
 //! the `World` channel. The intent reader [`handle_intents`] also hands each
-//! `ClientIntent::ChunkAck` to the link's [`ChunkStream`].
+//! `ClientIntent::ChunkAck` and `ClientIntent::SetViewDistance` to the link's [`ChunkStream`].
 //!
 //! Checks, in order (first failure wins, each a typed [`EditRejection`]):
 //! 1. rate: a token bucket per connection ([`EDIT_BURST`], one token per [`EDIT_REFILL_TICKS`]);
@@ -269,7 +269,9 @@ pub(crate) fn plugin(app: &mut App) {
 }
 
 /// Reads every connected client's intents. Chunk acks go to the link's [`ChunkStream`]
-/// ([`ChunkStream::ack`] bounds them). Edit requests: applies the valid ones, sends their
+/// ([`ChunkStream::ack`] bounds them), view distance requests too
+/// ([`ChunkStream::request_view`]: recorded only, `stream_chunks` applies them under the rate
+/// limit). Edit requests: applies the valid ones, sends their
 /// `BlockChanged` to every connected client holding the chunk, then sends each editor its
 /// acks. On the ordered `World` channel, an editor thus sees the change of its edit before
 /// the edit's ack.
@@ -342,6 +344,19 @@ pub(crate) fn handle_intents(
                             );
                         }
                         acks += 1;
+                    }
+                }
+                ClientIntent::SetViewDistance { chunks } => {
+                    // Constant work per message: the value replaces the pending one.
+                    if let Ok((_, Some(mut stream))) = senders.get_mut(link) {
+                        stream.request_view(chunks);
+                    } else {
+                        // Never for a connected client: its stream is inserted with
+                        // `Connected`, before any of its messages is read.
+                        debug!(
+                            ?link,
+                            chunks, "view distance request without a stream ignored"
+                        );
                     }
                 }
             }

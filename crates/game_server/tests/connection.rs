@@ -313,6 +313,31 @@ impl Net {
         }
     }
 
+    /// Client: sends `SetViewDistance` requests with these radii, in one frame.
+    fn view(&mut self, radii: &[u8]) {
+        let mut sender = self
+            .client
+            .world_mut()
+            .get_mut::<MessageSender<ClientIntent>>(self.client_entity)
+            .unwrap();
+        for &chunks in radii {
+            sender.send::<IntentChannel>(ClientIntent::SetViewDistance { chunks });
+        }
+    }
+
+    /// Client: the `ViewDistance` answers received so far, in order.
+    fn view_answers(&self) -> Vec<u8> {
+        let received = self.client.world().resource::<Received>();
+        received
+            .messages
+            .iter()
+            .filter_map(|message| match message {
+                WorldToClient::ViewDistance { chunks } => Some(*chunks),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Server: moves the client's player to `feet` (an admin teleport).
     fn teleport(&mut self, feet: SubBlockPos) {
         let link = self.link;
@@ -919,6 +944,7 @@ fn a_client_acking_everything_instantly_gets_the_byte_budget_then_is_throttled()
             bytes_per_tick: 4096,
             burst_bytes: 4096,
             ack_abuse_threshold: 40,
+            ..StreamingLimits::default()
         },
         // No ack while connecting: at most a window is sent before the flood starts.
         false,
@@ -976,4 +1002,95 @@ fn a_client_acking_everything_instantly_gets_the_byte_budget_then_is_throttled()
         throttled_bytes > 0,
         "a throttled link is slowed, not stopped"
     );
+}
+
+/// ADR 0014, amendment of 2026-12-10: a view distance request is capped by the server's
+/// maximum and answered with the granted radius, then the link's cylinder follows it (generated
+/// on demand); a request below the protocol's range is clamped, and shrinking unloads only
+/// what leaves the new retained cylinder.
+#[test]
+fn a_view_distance_request_is_capped_clamped_answered_and_streamed() {
+    let interest = Interest::new(2, 1).unwrap();
+    let mut net = Net::with(
+        StreamingLimits {
+            interest,
+            max_view_radius: Some(5),
+            view_cooldown_ticks: 1,
+            ..StreamingLimits::default()
+        },
+        true,
+    );
+    let home = net.spawn_chunk();
+    net.hold_in(home);
+    let first = Net::wanted(interest, home);
+    net.step_until(|net| net.received().0 == first);
+    assert_eq!(
+        net.stream().view_radius(),
+        2,
+        "no request yet: streaming_radius"
+    );
+
+    // Asks for 9: the server's cap, 5, is granted and streamed.
+    net.view(&[9]);
+    net.step_until(|net| !net.view_answers().is_empty());
+    assert_eq!(net.view_answers(), [5]);
+    let large = Interest::new(5, 1).unwrap();
+    let wide = Net::wanted(large, home);
+    net.step_until(|net| net.received().0 == wide);
+    assert_eq!(net.stream().clamped_view_requests, 0);
+
+    // Asks for 0: clamped to 2. Only the chunks outside the new retained cylinder (R + 2)
+    // are unloaded, before the answer on the same ordered channel.
+    let unloads = net.client.world().resource::<Received>().unloads();
+    net.view(&[0]);
+    net.step_until(|net| net.view_answers().len() == 2);
+    assert_eq!(net.view_answers(), [5, 2]);
+    let kept: BTreeSet<_> = wide
+        .iter()
+        .copied()
+        .filter(|&pos| interest.retained().contains(home, pos))
+        .collect();
+    assert!(kept.len() < wide.len());
+    assert_eq!(net.received().0, kept, "unloads arrive before the answer");
+    assert_eq!(
+        net.client.world().resource::<Received>().unloads() - unloads,
+        wide.len() - kept.len()
+    );
+    let stream = net.stream();
+    assert_eq!((stream.view_radius(), stream.clamped_view_requests), (2, 1));
+    net.steps(10);
+    assert_eq!(net.received().0, kept, "nothing more is sent");
+}
+
+/// A flood of view distance requests: the server applies one per cooldown, the latest pending
+/// one, answers each applied request once, and counts the requests it replaced.
+#[test]
+fn view_distance_requests_are_rate_limited_and_the_latest_wins() {
+    let cooldown = 10;
+    let mut net = Net::with(
+        StreamingLimits {
+            interest: Interest::new(2, 1).unwrap(),
+            max_view_radius: Some(4),
+            view_cooldown_ticks: cooldown,
+            ..StreamingLimits::default()
+        },
+        true,
+    );
+    // One frame: four requests, read together; the last one wins.
+    net.view(&[3, 4, 2, 3]);
+    net.step_until(|net| !net.view_answers().is_empty());
+    net.steps(2);
+    assert_eq!(net.view_answers(), [3]);
+    let stream = net.stream();
+    assert_eq!(
+        (stream.view_requests, stream.superseded_view_requests),
+        (4, 3)
+    );
+    // The next request waits for the cooldown: not applied in the next few ticks.
+    net.view(&[4]);
+    net.steps(5);
+    assert_eq!(net.view_answers(), [3], "still cooling down");
+    net.step_until(|net| net.view_answers().len() == 2);
+    assert_eq!(net.view_answers(), [3, 4]);
+    assert_eq!(net.stream().view_radius(), 4);
 }

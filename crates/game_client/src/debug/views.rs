@@ -12,13 +12,19 @@
 //! compare the look and the cost with and without them. F3+T switches to the next toon
 //! preset and F3+O toggles the toon outlines (`toon::ToonSettings`, step P7), to compare the
 //! looks from one camera.
+//!
+//! F3+F and F3+N step the view distance one chunk farther or nearer
+//! (`settings::view::ViewDistance`, sent to the server, which answers with what it grants),
+//! until the options menu exists.
 
 use bevy::prelude::*;
+use game_protocol::{VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
 use game_sim::{SimPos, player_aabb};
 use game_voxel::{CHUNK_SIZE, ChunkPos};
 
 use super::{DebugAction, DebugSettings};
 use crate::player::control::{LocalPlayer, to_vec3};
+use crate::settings::view::ViewDistance;
 use crate::terrain::grass::GrassSettings;
 use crate::toon::ToonSettings;
 
@@ -38,7 +44,7 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                (toggle_views, toggle_grass, toggle_toon),
+                (toggle_views, toggle_grass, toggle_toon, step_view_distance),
                 (
                     draw_chunk_borders.run_if(enabled::<ChunkBorderGizmos>),
                     draw_collision_boxes.run_if(enabled::<CollisionBoxGizmos>),
@@ -107,6 +113,33 @@ fn toggle_toon(
                 );
             }
             _ => {}
+        }
+    }
+}
+
+/// F3+F and F3+N: one chunk farther or nearer, within the protocol's range (the server caps
+/// it further). The resource changes only when the value does, so a step at a bound sends
+/// nothing. No view distance (an app without the network): nothing to change.
+fn step_view_distance(
+    mut actions: MessageReader<'_, '_, DebugAction>,
+    view: Option<ResMut<'_, ViewDistance>>,
+) {
+    let Some(mut view) = view else {
+        actions.clear();
+        return;
+    };
+    for action in actions.read() {
+        let delta = match action {
+            DebugAction::ViewFarther => 1,
+            DebugAction::ViewNearer => -1,
+            _ => continue,
+        };
+        let chunks = view
+            .clamped()
+            .saturating_add_signed(delta)
+            .clamp(VIEW_DISTANCE_MIN, VIEW_DISTANCE_MAX);
+        if view.set_if_neq(ViewDistance::from_clamped(chunks)) {
+            info!("view distance {chunks} chunks requested");
         }
     }
 }
@@ -196,5 +229,45 @@ mod tests {
         assert_eq!(expected, ToonPreset::DEFAULT, "back to the start");
         send(&mut app, DebugAction::Outlines);
         assert!(!app.world().resource::<ToonSettings>().outline.enabled);
+    }
+
+    /// F3+F and F3+N step the request one chunk, never past the protocol's range, and leave
+    /// the resource unchanged (nothing sent) at a bound.
+    #[test]
+    fn view_distance_chords_step_within_the_range() {
+        let mut app = App::new();
+        app.add_message::<DebugAction>()
+            .init_resource::<ViewDistance>()
+            .add_systems(Update, step_view_distance);
+        // (value, whether the step changed the resource), from its change tick: `is_changed`
+        // outside a system compares with the end of the last update.
+        let send = |app: &mut App, action: DebugAction| {
+            let before = app.world().resource_ref::<ViewDistance>().last_changed();
+            app.world_mut().write_message(action);
+            app.update();
+            let view = app.world().resource_ref::<ViewDistance>();
+            (view.clamped(), view.last_changed() != before)
+        };
+        app.update();
+        assert_eq!(send(&mut app, DebugAction::ViewFarther), (9, true));
+        assert_eq!(send(&mut app, DebugAction::ViewNearer), (8, true));
+        *app.world_mut().resource_mut::<ViewDistance>() = ViewDistance::from_clamped(VIEW_DISTANCE_MAX);
+        app.update();
+        assert_eq!(
+            send(&mut app, DebugAction::ViewFarther),
+            (VIEW_DISTANCE_MAX, false)
+        );
+        *app.world_mut().resource_mut::<ViewDistance>() = ViewDistance::from_clamped(VIEW_DISTANCE_MIN);
+        app.update();
+        assert_eq!(
+            send(&mut app, DebugAction::ViewNearer),
+            (VIEW_DISTANCE_MIN, false)
+        );
+        // Out of range (a bad setting): the step starts from the clamped value.
+        *app.world_mut().resource_mut::<ViewDistance>() = ViewDistance::from_clamped(200);
+        assert_eq!(
+            send(&mut app, DebugAction::ViewNearer),
+            (VIEW_DISTANCE_MAX - 1, true)
+        );
     }
 }

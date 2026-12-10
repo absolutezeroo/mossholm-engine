@@ -9,18 +9,27 @@
 //!   depends on nothing the client says: the real bound on what the server queues for a link.
 //!
 //! A link whose excess or dropped acks pass a threshold is throttled (its budget divided).
+//!
+//! View distance (ADR 0014, amendment of 2026-12-10): a link's cylinder radius is the
+//! server's `streaming_radius` until its client sends `SetViewDistance`; each request is
+//! clamped to the protocol's range, capped by [`StreamingLimits::max_view_radius`] and
+//! applied at most once per [`StreamingLimits::view_cooldown_ticks`] (a later request replaces
+//! the pending one), then answered with `WorldToClient::ViewDistance`. Only that link's
+//! cylinder changes; the window, the byte budget and the generation caps stay as they are.
 // ponytail: the budget is a rate, not the bytes lightyear still holds unacknowledged for the
 // link (crate-private in lightyear 0.31.0: `Transport::senders`); gate on those once exposed.
 
 use bevy::prelude::*;
 use game_net::WorldChannel;
-use game_protocol::{ChunkPayload, WorldToClient};
+use game_protocol::{ChunkPayload, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN, WorldToClient};
 use game_sim::SimPos;
 use game_voxel::ChunkPos;
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
-use super::{Availability, ClientChunks, DEFAULT_WINDOW, Interest, MAX_WINDOW};
+use super::{
+    Availability, ClientChunks, DEFAULT_WINDOW, Interest, MAX_STREAMING_RADIUS, MAX_WINDOW,
+};
 use crate::world::{ChunkGeneration, ChunkMessages};
 
 /// Default bytes of chunk data a link may be sent per server tick (7.5 MiB/s at 30 Hz).
@@ -39,6 +48,13 @@ pub const MAX_BURST_BYTES: usize = 16 * 1024 * 1024;
 pub const DEFAULT_ACK_ABUSE_THRESHOLD: u32 = 64;
 /// A throttled link gets this fraction of the byte budget, and no burst.
 pub const THROTTLE_DIVISOR: i64 = 8;
+/// Default server ticks between two view distance changes applied to one link: 0.5 s at
+/// 30 Hz, so a player stepping through the setting sees it follow, while a client flooding
+/// `SetViewDistance` makes the server rebuild its cylinder at most twice a second. Server
+/// setting `view_distance_cooldown_ticks`.
+pub const DEFAULT_VIEW_COOLDOWN_TICKS: u32 = 15;
+/// Code ceiling of `view_distance_cooldown_ticks` (10 s at 30 Hz).
+pub const MAX_VIEW_COOLDOWN_TICKS: u32 = 300;
 /// Bytes counted for a message on top of its chunk bytes (variant, position, revision,
 /// lengths, lightyear's headers): a uniform chunk is not free.
 const MESSAGE_OVERHEAD: usize = 32;
@@ -56,6 +72,15 @@ pub struct StreamingLimits {
     pub burst_bytes: usize,
     /// Excess plus dropped acks after which the link is throttled (at least 1).
     pub ack_abuse_threshold: u32,
+    /// Largest radius a client's `SetViewDistance` is granted, clamped to
+    /// `2..=MAX_STREAMING_RADIUS`; `None`: `interest`'s radius, the dedicated server's rule
+    /// (`streaming_radius` is both the default and the cap). `interest` is always the radius
+    /// of a client that never asked. The integrated server sets the code ceiling unless
+    /// `streaming_radius` was set explicitly (`ServerConfig::integrated_streaming_limits`).
+    pub max_view_radius: Option<i32>,
+    /// Server ticks between two view distance changes applied to one link, clamped to
+    /// `1..=MAX_VIEW_COOLDOWN_TICKS`.
+    pub view_cooldown_ticks: u32,
 }
 
 impl Default for StreamingLimits {
@@ -66,8 +91,19 @@ impl Default for StreamingLimits {
             bytes_per_tick: DEFAULT_BYTES_PER_TICK,
             burst_bytes: DEFAULT_BURST_BYTES,
             ack_abuse_threshold: DEFAULT_ACK_ABUSE_THRESHOLD,
+            max_view_radius: None,
+            view_cooldown_ticks: DEFAULT_VIEW_COOLDOWN_TICKS,
         }
     }
+}
+
+/// A view distance change [`ChunkStream::apply_view_request`] just applied: what to send.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ViewChange {
+    /// The radius now streamed, for `WorldToClient::ViewDistance`.
+    pub chunks: u8,
+    /// The chunks to unload first (`ChunkUnload`), sorted.
+    pub unload: Vec<ChunkPos>,
 }
 
 /// Bytes a `WorldToClient` message counts against the budget.
@@ -104,12 +140,30 @@ pub struct ChunkStream {
     pub excess_acks: u32,
     /// `ChunkAck` messages over the per-frame cap, dropped unread.
     pub dropped_acks: u32,
+    /// See [`StreamingLimits::max_view_radius`].
+    max_view_radius: i32,
+    /// At least 1.
+    view_cooldown_ticks: u32,
+    /// Ticks left before the next view distance change may be applied (0: at once).
+    view_cooldown_left: u32,
+    /// The latest `SetViewDistance` not applied yet, clamped to the protocol's range.
+    pending_view: Option<u8>,
+    /// `SetViewDistance` messages received.
+    pub view_requests: u32,
+    /// Requests replaced by a later one before the cooldown let them apply: the rate limit
+    /// at work (an honest client stepping through the setting has a few).
+    pub superseded_view_requests: u32,
+    /// Requests outside `VIEW_DISTANCE_MIN..=VIEW_DISTANCE_MAX`, clamped. An honest client
+    /// sends none.
+    pub clamped_view_requests: u32,
 }
 
 impl ChunkStream {
     pub fn new(limits: &StreamingLimits) -> Self {
         let clamp = |v: usize, max: usize| i64::try_from(v.clamp(1, max)).unwrap_or(1);
         let burst_bytes = clamp(limits.burst_bytes, MAX_BURST_BYTES);
+        // The lower bound is `Interest::new`'s: a granted radius always makes a valid cylinder.
+        let min_radius = i32::from(VIEW_DISTANCE_MIN);
         Self {
             chunks: ClientChunks::new(limits.interest, limits.window.min(MAX_WINDOW)),
             bytes_per_tick: clamp(limits.bytes_per_tick, MAX_BYTES_PER_TICK),
@@ -122,6 +176,16 @@ impl ChunkStream {
             acked: 0,
             excess_acks: 0,
             dropped_acks: 0,
+            max_view_radius: limits
+                .max_view_radius
+                .unwrap_or(limits.interest.radius())
+                .clamp(min_radius, MAX_STREAMING_RADIUS),
+            view_cooldown_ticks: limits.view_cooldown_ticks.clamp(1, MAX_VIEW_COOLDOWN_TICKS),
+            view_cooldown_left: 0,
+            pending_view: None,
+            view_requests: 0,
+            superseded_view_requests: 0,
+            clamped_view_requests: 0,
         }
     }
 
@@ -136,6 +200,54 @@ impl ChunkStream {
     /// Whether the client has chunk `pos` or is receiving it: changes of `pos` go to it.
     pub fn holds(&self, pos: ChunkPos) -> bool {
         self.chunks.holds(pos)
+    }
+
+    /// The horizontal radius, in chunks, streamed to this link now.
+    pub fn view_radius(&self) -> i32 {
+        self.chunks.interest().radius()
+    }
+
+    /// Records a `SetViewDistance { chunks }`. Constant work whatever the client sends: the
+    /// value is clamped to `VIEW_DISTANCE_MIN..=VIEW_DISTANCE_MAX` (counted when it was out
+    /// of range: never an error, a larger request means "as far as allowed") and replaces
+    /// any request not applied yet (counted). Nothing is recomputed before
+    /// [`Self::apply_view_request`].
+    pub fn request_view(&mut self, chunks: u8) {
+        self.view_requests = self.view_requests.saturating_add(1);
+        let clamped = chunks.clamp(VIEW_DISTANCE_MIN, VIEW_DISTANCE_MAX);
+        if clamped != chunks {
+            self.clamped_view_requests = self.clamped_view_requests.saturating_add(1);
+            debug!(
+                chunks,
+                clamped, "view distance request out of range: clamped"
+            );
+        }
+        if self.pending_view.replace(clamped).is_some() {
+            self.superseded_view_requests = self.superseded_view_requests.saturating_add(1);
+        }
+    }
+
+    /// One server tick of the view distance rate limit: once the cooldown has run out, takes
+    /// the pending request, caps it at the server's maximum and sets the link's cylinder to
+    /// it (half-height unchanged). Returns what to send (`ChunkUnload`s, then the answer),
+    /// even when the radius did not change: every applied request is answered. At most one
+    /// change per `view_cooldown_ticks` ticks; the rebuild costs what a centre change does.
+    pub fn apply_view_request(&mut self) -> Option<ViewChange> {
+        self.view_cooldown_left = self.view_cooldown_left.saturating_sub(1);
+        if self.view_cooldown_left > 0 {
+            return None;
+        }
+        let requested = self.pending_view.take()?;
+        self.view_cooldown_left = self.view_cooldown_ticks;
+        let current = self.chunks.interest();
+        let radius = i32::from(requested).min(self.max_view_radius);
+        // Valid by construction (both bounds are checked in `new`); never panic on it anyway.
+        let interest = Interest::new(radius, current.half_height()).unwrap_or(current);
+        let unload = self.chunks.set_interest(interest);
+        Some(ViewChange {
+            chunks: u8::try_from(interest.radius()).unwrap_or(VIEW_DISTANCE_MAX),
+            unload,
+        })
     }
 
     /// Whether the link was throttled for abusive acks (for good: a reconnection resets it).
@@ -234,7 +346,9 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(Update, stream_chunks.after(crate::edit::handle_intents));
 }
 
-/// For every connected client: recentres its stream on its player's chunk (a no-op unless the
+/// For every connected client: applies its pending view distance request when its cooldown
+/// allows (`ChunkUnload` for what leaves the new retained cylinder, then the `ViewDistance`
+/// answer), recentres its stream on its player's chunk (a no-op unless the
 /// player changed chunk), sends `ChunkUnload` for what left the retained cylinder, then sends
 /// the `ChunkData` its byte budget and window allow, nearest first, up to the first chunk not
 /// generated yet. After `handle_intents`, so this frame's acks are counted first, and after
@@ -251,6 +365,25 @@ pub(crate) fn stream_chunks(
     messages: Res<'_, ChunkMessages>,
     generation: Res<'_, ChunkGeneration>,
 ) {
+    for (link, mut stream, mut sender) in &mut links {
+        let Some(change) = stream.apply_view_request() else {
+            continue;
+        };
+        for &pos in &change.unload {
+            sender.send::<WorldChannel>(WorldToClient::ChunkUnload { pos });
+        }
+        sender.send::<WorldChannel>(WorldToClient::ViewDistance {
+            chunks: change.chunks,
+        });
+        debug!(
+            ?link,
+            view_distance = change.chunks,
+            unloaded = change.unload.len(),
+            queued = stream.chunks.queued_len(),
+            superseded = stream.superseded_view_requests,
+            "view distance applied"
+        );
+    }
     for (pos, owner) in &players {
         let Ok((link, mut stream, mut sender)) = links.get_mut(owner.owner) else {
             continue;
@@ -295,7 +428,7 @@ pub(crate) fn stream_chunks(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use super::*;
     use game_protocol::EncodedChunk;
@@ -380,10 +513,153 @@ mod tests {
             bytes_per_tick: usize::MAX,
             burst_bytes: 0,
             ack_abuse_threshold: 0,
+            max_view_radius: Some(i32::MAX),
+            view_cooldown_ticks: u32::MAX,
         });
         assert_eq!(stream.chunks().window(), MAX_WINDOW);
         assert_eq!(stream.bytes_per_tick, MAX_BYTES_PER_TICK as i64);
         assert_eq!((stream.burst_bytes, stream.ack_abuse_threshold), (1, 1));
+        assert_eq!(
+            (stream.max_view_radius, stream.view_cooldown_ticks),
+            (MAX_STREAMING_RADIUS, MAX_VIEW_COOLDOWN_TICKS)
+        );
+        let low = ChunkStream::new(&StreamingLimits {
+            max_view_radius: Some(i32::MIN),
+            view_cooldown_ticks: 0,
+            ..StreamingLimits::default()
+        });
+        assert_eq!((low.max_view_radius, low.view_cooldown_ticks), (2, 1));
+        // No explicit cap: the cylinder's own radius (the dedicated server's rule).
+        let dedicated = ChunkStream::new(&StreamingLimits {
+            interest: Interest::new(5, 2).unwrap(),
+            ..StreamingLimits::default()
+        });
+        assert_eq!(dedicated.max_view_radius, 5);
+    }
+
+    /// A stream with the view radius capped at `max` and a cooldown of `cooldown` ticks,
+    /// centred on the origin with the default cylinder (radius 8).
+    fn view_stream(max: i32, cooldown: u32) -> ChunkStream {
+        let mut stream = ChunkStream::new(&StreamingLimits {
+            max_view_radius: Some(max),
+            view_cooldown_ticks: cooldown,
+            ..StreamingLimits::default()
+        });
+        stream.chunks.set_centre(ChunkPos::new(0, 0, 0));
+        stream
+    }
+
+    #[test]
+    fn a_client_that_never_asks_keeps_the_server_radius() {
+        let mut stream = view_stream(16, 5);
+        assert_eq!(stream.view_radius(), Interest::DEFAULT.radius());
+        for _ in 0..10 {
+            assert_eq!(stream.apply_view_request(), None);
+        }
+        assert_eq!(stream.view_radius(), Interest::DEFAULT.radius());
+    }
+
+    #[test]
+    fn a_request_is_capped_by_the_server_maximum() {
+        let mut stream = view_stream(12, 5);
+        stream.request_view(24);
+        let change = stream.apply_view_request().unwrap();
+        assert_eq!(change.chunks, 12, "the server's cap wins");
+        assert!(change.unload.is_empty(), "growing unloads nothing");
+        assert_eq!(stream.view_radius(), 12);
+        assert_eq!(stream.chunks().interest().half_height(), 4, "unchanged");
+        assert_eq!(stream.clamped_view_requests, 0, "24 is in range");
+    }
+
+    #[test]
+    fn out_of_range_requests_are_clamped_and_counted() {
+        let mut stream = view_stream(MAX_STREAMING_RADIUS, 1);
+        for (asked, granted) in [(0, 2), (1, 2), (255, 32), (33, 32), (2, 2), (32, 32)] {
+            stream.request_view(asked);
+            let change = stream.apply_view_request().unwrap();
+            assert_eq!(change.chunks, granted, "asked {asked}");
+            assert_eq!(stream.view_radius(), i32::from(granted));
+        }
+        assert_eq!(stream.clamped_view_requests, 4);
+        assert_eq!(stream.view_requests, 6);
+    }
+
+    /// At most one change per cooldown; requests in between replace the pending one (the
+    /// latest wins, each replaced one is counted), and the pending one is applied as soon
+    /// as the cooldown runs out.
+    #[test]
+    fn view_requests_are_rate_limited_and_the_latest_wins() {
+        let mut stream = view_stream(MAX_STREAMING_RADIUS, 4);
+        stream.request_view(10);
+        assert_eq!(stream.apply_view_request().unwrap().chunks, 10, "at once");
+        for chunks in [11, 12, 13] {
+            stream.request_view(chunks);
+        }
+        let mut applied = Vec::new();
+        for tick in 1..=8 {
+            if let Some(change) = stream.apply_view_request() {
+                applied.push((tick, change.chunks));
+            }
+        }
+        assert_eq!(
+            applied,
+            [(4, 13)],
+            "one change, 4 ticks after the previous one"
+        );
+        assert_eq!(stream.superseded_view_requests, 2);
+        assert_eq!(stream.view_requests, 4);
+        // A flood: one rebuild per cooldown, whatever the count.
+        let mut changes = 0;
+        for _ in 0..40 {
+            for chunks in [3, 30] {
+                stream.request_view(chunks);
+            }
+            changes += usize::from(stream.apply_view_request().is_some());
+        }
+        assert_eq!(changes, 10);
+    }
+
+    /// Same radius: still answered (the client waits for it), nothing unloaded or queued.
+    #[test]
+    fn the_same_radius_is_answered_without_work() {
+        let mut stream = view_stream(16, 1);
+        let queued = stream.chunks().queued_len();
+        stream.request_view(8);
+        assert_eq!(
+            stream.apply_view_request(),
+            Some(ViewChange {
+                chunks: 8,
+                unload: Vec::new()
+            })
+        );
+        assert_eq!(stream.chunks().queued_len(), queued);
+    }
+
+    /// Shrinking a link that holds its whole cylinder unloads exactly the chunks outside the
+    /// new retained cylinder.
+    #[test]
+    fn shrinking_unloads_outside_the_new_retained_cylinder() {
+        let mut stream = view_stream(16, 1);
+        let origin = ChunkPos::new(0, 0, 0);
+        while !stream
+            .chunks
+            .take_next(usize::MAX, |_| Availability::Ready(ChunkRevision(0)))
+            .is_empty()
+        {
+            let in_flight = u16::try_from(stream.chunks().in_flight_len()).unwrap();
+            stream.chunks.ack(in_flight);
+        }
+        stream.request_view(3);
+        let change = stream.apply_view_request().unwrap();
+        assert_eq!(change.chunks, 3);
+        let small = Interest::new(3, 4).unwrap();
+        let expected: BTreeSet<_> = Interest::DEFAULT
+            .wanted(origin)
+            .into_iter()
+            .filter(|&p| !small.retained().contains(origin, p))
+            .collect();
+        assert_eq!(change.unload, expected.into_iter().collect::<Vec<_>>());
+        assert!(change.unload.iter().all(|&p| !stream.holds(p)));
     }
 
     /// A client that acknowledges everything at once (whether it received it or not) frees

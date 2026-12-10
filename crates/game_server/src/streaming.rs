@@ -10,6 +10,10 @@
 //!   ack counters. Settings: [`StreamingLimits`], from the server configuration
 //!   (`streaming_radius`, `streaming_half_height`, `streaming_window`), bounded by the code
 //!   ceilings here.
+//! - View distance (ADR 0014, amendment of 2026-12-10): each link's cylinder radius follows
+//!   its client's `SetViewDistance` request, clamped, capped by
+//!   [`StreamingLimits::max_view_radius`] and rate limited ([`ChunkStream::request_view`],
+//!   [`ChunkStream::apply_view_request`]); the half-height stays the server's.
 //!
 //! The world is generated on demand (step S3, `crate::world`): a queued chunk the cache does
 //! not hold yet is waited for ([`Availability::Pending`]), the send queue of each client tells
@@ -23,6 +27,7 @@ pub use client_state::{Availability, ChunkState, ClientChunks, DEFAULT_WINDOW, M
 pub use interest::{HYSTERESIS, Interest, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS, distance_squared};
 pub use stream::{
     ChunkStream, DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK,
-    MAX_BURST_BYTES, MAX_BYTES_PER_TICK, StreamingLimits, THROTTLE_DIVISOR, message_cost,
+    DEFAULT_VIEW_COOLDOWN_TICKS, MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_VIEW_COOLDOWN_TICKS,
+    StreamingLimits, THROTTLE_DIVISOR, ViewChange, message_cost,
 };
 pub(crate) use stream::{plugin, stream_chunks};

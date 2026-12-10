@@ -33,6 +33,17 @@ impl ViewDistance {
     pub fn chunks(self) -> u32 {
         self.0
     }
+
+    /// `chunks` brought into [`Self::RANGE`] (the debug chords step through it this way).
+    pub fn from_clamped(chunks: u8) -> Self {
+        Self(u32::from(chunks).clamp(*Self::RANGE.start(), *Self::RANGE.end()))
+    }
+
+    /// What `ClientIntent::SetViewDistance` carries: [`Self::RANGE`] is the protocol's
+    /// `VIEW_DISTANCE_MIN..=VIEW_DISTANCE_MAX` (checked by a test), so it always fits.
+    pub fn clamped(self) -> u8 {
+        u8::try_from(self.0).unwrap_or(game_protocol::VIEW_DISTANCE_MAX)
+    }
 }
 
 impl Default for ViewDistance {
@@ -59,5 +70,15 @@ mod tests {
         assert_eq!(ViewDistance::new(33), None);
         assert!(ViewDistance::RANGE.contains(&ViewDistance::default().chunks()));
         assert_eq!(ViewDistance::default().chunks(), 8);
+    }
+
+    #[test]
+    fn the_range_is_the_protocol_range() {
+        use game_protocol::{VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
+        assert_eq!(*ViewDistance::RANGE.start(), u32::from(VIEW_DISTANCE_MIN));
+        assert_eq!(*ViewDistance::RANGE.end(), u32::from(VIEW_DISTANCE_MAX));
+        assert_eq!(ViewDistance::from_clamped(0).clamped(), VIEW_DISTANCE_MIN);
+        assert_eq!(ViewDistance::from_clamped(200).clamped(), VIEW_DISTANCE_MAX);
+        assert_eq!(ViewDistance::from_clamped(12).clamped(), 12);
     }
 }

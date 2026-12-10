@@ -39,7 +39,19 @@ pub struct StatusJson {
     pub free_camera: FreeCameraJson,
     pub target: Option<TargetJson>,
     pub chunks: ChunksJson,
+    pub view_distance: ViewDistanceJson,
     pub mesh_queue: MeshQueueJson,
+}
+
+/// In chunks (ADR 0014, amendment of 2026-12-10).
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ViewDistanceJson {
+    /// What this client asks for.
+    pub requested: u8,
+    /// The server's last answer (the radius it streams); `null` until it answers.
+    pub granted: Option<u8>,
+    /// What the fog follows: `granted`, else `requested`.
+    pub effective: u8,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -179,6 +191,11 @@ impl From<&DebugStatus> for StatusJson {
                 loaded: status.chunks_loaded,
                 meshed: status.chunks_meshed,
             },
+            view_distance: ViewDistanceJson {
+                requested: status.view_distance.requested,
+                granted: status.view_distance.granted,
+                effective: status.view_distance.effective,
+            },
             mesh_queue: MeshQueueJson {
                 pending: status.mesh_queue.pending,
                 in_flight: status.mesh_queue.in_flight,
@@ -198,7 +215,9 @@ mod tests {
 
     use super::*;
     use crate::debug::status::tests::status_app;
-    use crate::debug::status::{FreeCameraStatus, MeshQueueStatus, PlayerStatus};
+    use crate::debug::status::{
+        FreeCameraStatus, MeshQueueStatus, PlayerStatus, ViewDistanceStatus,
+    };
 
     fn sample_status() -> DebugStatus {
         DebugStatus {
@@ -232,6 +251,11 @@ mod tests {
             target_name: Some("core:grass".to_owned()),
             chunks_loaded: 10,
             chunks_meshed: 4,
+            view_distance: ViewDistanceStatus {
+                requested: 24,
+                granted: Some(12),
+                effective: 12,
+            },
             mesh_queue: MeshQueueStatus {
                 pending: 1,
                 in_flight: 2,
@@ -274,6 +298,10 @@ mod tests {
         assert_eq!(value["target"]["face"], json!("up (+Y)"));
         assert_eq!(value["target"]["name"], json!("core:grass"));
         assert_eq!(value["chunks"], json!({"loaded": 10, "meshed": 4}));
+        assert_eq!(
+            value["view_distance"],
+            json!({"requested": 24, "granted": 12, "effective": 12})
+        );
         assert_eq!(
             value["mesh_queue"],
             json!({"pending": 1, "in_flight": 2, "finished": 3})

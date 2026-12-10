@@ -160,8 +160,8 @@ fn truncated_message_is_an_error_not_a_panic() {
 
 #[test]
 fn unknown_variants_are_rejected() {
-    // WorldToClient variant 4 does not exist (2 and 3: `tests/edit_messages.rs`).
-    assert!(postcard::from_bytes::<WorldToClient>(&[4, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // WorldToClient variant 5 does not exist (2, 3 and 4: `tests/edit_messages.rs`).
+    assert!(postcard::from_bytes::<WorldToClient>(&[5, 0, 0, 0, 0, 0, 0, 0]).is_err());
     // ChunkPayload variant 2 does not exist.
     assert!(postcard::from_bytes::<WorldToClient>(&[0, 0, 0, 0, 0, 2, 0]).is_err());
 }

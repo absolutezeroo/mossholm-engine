@@ -22,9 +22,9 @@ use super::{Exposure, check_exposure, env};
 use crate::edit::{EDIT_BURST, EDIT_REFILL_TICKS, EditLimits, MAX_EDIT_REQUESTS_PER_FRAME};
 use crate::session::{DEFAULT_MAX_FLY_SPEED, FlightPolicy};
 use crate::streaming::{
-    DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK, DEFAULT_WINDOW,
-    Interest, MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS,
-    MAX_WINDOW, StreamingLimits,
+    DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK,
+    DEFAULT_VIEW_COOLDOWN_TICKS, DEFAULT_WINDOW, Interest, MAX_BURST_BYTES, MAX_BYTES_PER_TICK,
+    MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS, MAX_VIEW_COOLDOWN_TICKS, MAX_WINDOW, StreamingLimits,
 };
 use crate::world::{
     AUTO_GENERATION_THREADS, DEFAULT_GENERATION_MAX_TASKS, DEFAULT_GENERATION_RESULTS_PER_TICK,
@@ -77,6 +77,7 @@ pub struct ServerConfigLayer {
     pub streaming_bytes_per_tick: Option<usize>,
     pub streaming_burst_bytes: Option<usize>,
     pub streaming_ack_abuse_threshold: Option<u32>,
+    pub view_distance_cooldown_ticks: Option<u32>,
     pub max_input_messages_per_frame: Option<usize>,
     pub edit_burst: Option<u32>,
     pub edit_refill_ticks: Option<u32>,
@@ -121,6 +122,9 @@ pub struct ServerConfig {
     pub streaming_bytes_per_tick: Sourced<usize>,
     pub streaming_burst_bytes: Sourced<usize>,
     pub streaming_ack_abuse_threshold: Sourced<u32>,
+    /// Server ticks between two view distance changes applied to one client (ADR 0014,
+    /// amendment of 2026-12-09).
+    pub view_distance_cooldown_ticks: Sourced<u32>,
     pub max_input_messages_per_frame: Sourced<usize>,
     pub edit_burst: Sourced<u32>,
     pub edit_refill_ticks: Sourced<u32>,
@@ -312,6 +316,11 @@ impl ServerConfig {
                 DEFAULT_ACK_ABUSE_THRESHOLD,
                 layer.streaming_ack_abuse_threshold,
             ),
+            view_distance_cooldown_ticks: from_file(
+                &file,
+                DEFAULT_VIEW_COOLDOWN_TICKS,
+                layer.view_distance_cooldown_ticks,
+            ),
             max_input_messages_per_frame: from_file(
                 &file,
                 MAX_INPUT_MESSAGES_PER_FRAME,
@@ -456,6 +465,13 @@ impl ServerConfig {
             errors,
         );
         floor_and_ceiling(
+            "view_distance_cooldown_ticks",
+            &self.view_distance_cooldown_ticks,
+            1,
+            MAX_VIEW_COOLDOWN_TICKS,
+            errors,
+        );
+        floor_and_ceiling(
             "max_input_messages_per_frame",
             &self.max_input_messages_per_frame,
             1,
@@ -587,7 +603,9 @@ impl ServerConfig {
         .unwrap_or_default()
     }
 
-    /// The streaming cylinder and window (validated by `load`).
+    /// The streaming cylinder and window (validated by `load`). A client's view distance
+    /// request is capped by `streaming_radius`, which is also the radius of a client that
+    /// never asked (ADR 0014, amendment of 2026-12-10).
     pub fn streaming_limits(&self) -> StreamingLimits {
         StreamingLimits {
             interest: self.interest(),
@@ -595,6 +613,26 @@ impl ServerConfig {
             bytes_per_tick: self.streaming_bytes_per_tick.value,
             burst_bytes: self.streaming_burst_bytes.value,
             ack_abuse_threshold: self.streaming_ack_abuse_threshold.value,
+            max_view_radius: None,
+            view_cooldown_ticks: self.view_distance_cooldown_ticks.value,
+        }
+    }
+
+    /// The integrated server's streaming limits (ADR 0018; ADR 0014, amendment of
+    /// 2026-12-10): [`Self::streaming_limits`], except the cap of the view distance request.
+    /// Like Minecraft's single player, the player's own setting is not held back by the
+    /// default `streaming_radius`: the cap is the code ceiling [`MAX_STREAMING_RADIUS`],
+    /// unless `streaming_radius` was set explicitly (any origin but the code default: the
+    /// file named by `VOXEL_SERVER_CONFIG`), which then caps it as on a dedicated server.
+    /// `streaming_radius` stays the radius before the client's first request.
+    pub fn integrated_streaming_limits(&self) -> StreamingLimits {
+        let cap = match self.streaming_radius.origin {
+            ConfigOrigin::Default => MAX_STREAMING_RADIUS,
+            _ => self.streaming_radius.value,
+        };
+        StreamingLimits {
+            max_view_radius: Some(cap),
+            ..self.streaming_limits()
         }
     }
 
@@ -735,6 +773,16 @@ impl ServerConfig {
                 ACK_ABUSE_THRESHOLD_RANGE.end()
             ),
             &DEFAULT_ACK_ABUSE_THRESHOLD,
+        )
+        .field(
+            "view_distance_cooldown_ticks",
+            &format!(
+                "Server ticks (30 per second) between two view distance changes applied to a\n\
+                 client (its requests in between replace the pending one). A client's view\n\
+                 distance is capped by streaming_radius.\n\
+                 Range: 1 to {MAX_VIEW_COOLDOWN_TICKS} (code ceiling)."
+            ),
+            &DEFAULT_VIEW_COOLDOWN_TICKS,
         )
         .field(
             "max_input_messages_per_frame",
@@ -892,7 +940,7 @@ fn floor_and_ceiling<T: PartialOrd + Display + Copy>(
 /// reveals the whole world: `debug` level only) and the key shows only its origin.
 impl Display for ServerConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let lines: [(&str, &dyn Display); 27] = [
+        let lines: [(&str, &dyn Display); 28] = [
             ("bind_addr", &self.bind_addr),
             ("allow_lan", &self.allow_lan),
             ("max_players", &self.max_players),
@@ -905,6 +953,10 @@ impl Display for ServerConfig {
             (
                 "streaming_ack_abuse_threshold",
                 &self.streaming_ack_abuse_threshold,
+            ),
+            (
+                "view_distance_cooldown_ticks",
+                &self.view_distance_cooldown_ticks,
             ),
             (
                 "max_input_messages_per_frame",

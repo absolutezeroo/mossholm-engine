@@ -124,6 +124,29 @@ impl ClientChunks {
         if self.centre == Some(centre) {
             return Vec::new();
         }
+        self.recentre(centre)
+    }
+
+    /// Replaces the cylinder (a view distance change, ADR 0014 amendment of 2026-12-10) and
+    /// recomputes around the current centre exactly as a centre change does: returns the
+    /// chunks to unload (sorted: those the client has or is receiving, outside the **new**
+    /// [`Interest::retained`]), drops the queued chunks outside it and rebuilds the queue, so
+    /// a smaller cylinder sends nothing more and a larger one queues only what is missing.
+    /// Same interest, or no centre yet (the first [`Self::set_centre`] uses it): nothing to
+    /// unload. The window and what is in flight are untouched.
+    pub fn set_interest(&mut self, interest: Interest) -> Vec<ChunkPos> {
+        if interest == self.interest {
+            return Vec::new();
+        }
+        self.interest = interest;
+        match self.centre {
+            Some(centre) => self.recentre(centre),
+            None => Vec::new(),
+        }
+    }
+
+    /// [`Self::set_centre`] without the "same centre" shortcut.
+    fn recentre(&mut self, centre: ChunkPos) -> Vec<ChunkPos> {
         self.centre = Some(centre);
         let retained = self.interest.retained();
         let mut unload = Vec::new();
@@ -411,6 +434,75 @@ mod tests {
         client.set_centre(ChunkPos::new(50, 0, 0));
         let far = small().wanted(ChunkPos::new(50, 0, 0));
         assert_eq!(client.to_generate(1, 1, |_| false), far[..1]);
+    }
+
+    /// Shrinking unloads what leaves the new retained cylinder and drops the queued chunks
+    /// outside the new cylinder; growing queues only the missing chunks, nearest first.
+    #[test]
+    fn a_new_interest_unloads_or_queues_around_the_same_centre() {
+        let (large, small) = (Interest::new(6, 2).unwrap(), Interest::new(2, 1).unwrap());
+        let origin = ChunkPos::new(0, 0, 0);
+        let mut client = ClientChunks::new(large, 8);
+        // No centre yet: only remembered.
+        assert!(client.set_interest(small).is_empty());
+        assert_eq!(client.interest(), small);
+        assert_eq!(client.queued_len(), 0);
+        client.set_interest(large);
+        client.set_centre(origin);
+        drain(&mut client);
+        let held: BTreeSet<_> = large.wanted(origin).into_iter().collect();
+        assert!(held.iter().all(|&p| client.holds(p)));
+
+        let unload = client.set_interest(small);
+        let expected: Vec<_> = held
+            .iter()
+            .copied()
+            .filter(|&p| !small.retained().contains(origin, p))
+            .collect();
+        assert!(!expected.is_empty());
+        assert_eq!(
+            unload, expected,
+            "sorted, outside the new retained cylinder"
+        );
+        assert!(unload.iter().all(|&p| client.state(p).is_none()));
+        assert_eq!(client.queued_len(), 0, "everything kept was already sent");
+        assert!(
+            client.set_interest(small).is_empty(),
+            "same interest: no-op"
+        );
+
+        // Growing back: the unloaded chunks are queued again, nearest first, nothing else.
+        assert!(client.set_interest(large).is_empty());
+        let queued: Vec<_> = large
+            .wanted(origin)
+            .into_iter()
+            .filter(|p| unload.contains(p))
+            .collect();
+        assert_eq!(client.queued_len(), queued.len());
+        assert_eq!(client.next_queued(), queued.first().copied());
+        assert_eq!(drain(&mut client), queued.len());
+    }
+
+    /// A queued chunk outside a smaller cylinder is dropped silently (never sent, nothing
+    /// to unload), and chunks in flight stay in flight until acknowledged.
+    #[test]
+    fn shrinking_drops_the_queue_outside_and_keeps_the_window() {
+        let (large, small) = (Interest::new(6, 2).unwrap(), Interest::new(2, 1).unwrap());
+        let origin = ChunkPos::new(0, 0, 0);
+        let mut client = ClientChunks::new(large, 4);
+        client.set_centre(origin);
+        let sent = client.take_next(usize::MAX, |_| Availability::Ready(REV));
+        assert_eq!(sent.len(), 4);
+        let unload = client.set_interest(small);
+        assert!(
+            unload.is_empty(),
+            "the 4 nearest are inside the small cylinder"
+        );
+        assert_eq!(client.in_flight_len(), 4);
+        let remaining = small.wanted(origin).len() - 4;
+        assert_eq!(client.queued_len(), remaining);
+        assert_eq!(client.ack(4), 0);
+        assert_eq!(drain(&mut client), remaining);
     }
 
     #[test]

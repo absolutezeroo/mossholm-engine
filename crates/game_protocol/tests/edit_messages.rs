@@ -1,8 +1,12 @@
 //! Wire format tests for client intents (`ClientIntent::EditRequest`, `ClientIntent::ChunkAck`,
-//! client -> server) and block edits (`WorldToClient::BlockChanged` / `WorldToClient::EditAck`,
-//! server -> client). Round-trip, golden bytes, maximum size, rejection.
+//! `ClientIntent::SetViewDistance`, client -> server), block edits
+//! (`WorldToClient::BlockChanged` / `WorldToClient::EditAck`, server -> client) and the view
+//! distance answer (`WorldToClient::ViewDistance`). Round-trip, golden bytes, maximum size,
+//! rejection.
 
-use game_protocol::{ClientIntent, Edit, EditResult, WorldToClient};
+use game_protocol::{
+    ClientIntent, Edit, EditResult, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN, WorldToClient,
+};
 use game_voxel::{BlockId, BlockPos, ChunkRevision, Face};
 use proptest::prelude::*;
 use serde::Serialize;
@@ -12,6 +16,9 @@ use serde::Serialize;
 /// `ChunkAck` = variant (1) + u16 varint (3) is smaller.
 const MAX_INTENT_SIZE: usize = 1 + 5 + 1 + 15 + 1 + 3;
 const MAX_CHUNK_ACK_SIZE: usize = 1 + 3;
+/// `SetViewDistance` and `WorldToClient::ViewDistance`: variant (1) + one raw byte (postcard
+/// writes a `u8` as is, never as a varint).
+const VIEW_DISTANCE_SIZE: usize = 1 + 1;
 /// Largest edit `WorldToClient`: `EditAck` = variant (1) + seq (5) + result variant (1) +
 /// pos (15) + block (3); `BlockChanged` = 1 + 15 + 3 + 5 is smaller.
 const MAX_EDIT_WORLD_SIZE: usize = 1 + 5 + 1 + 15 + 3;
@@ -87,6 +94,19 @@ proptest! {
         prop_assert_eq!(postcard::from_bytes::<ClientIntent>(&bytes).unwrap(), msg);
     }
 
+    /// Every byte is a valid request on the wire: the server clamps it, decoding does not.
+    #[test]
+    fn view_distance_roundtrip(chunks in any::<u8>()) {
+        let request = ClientIntent::SetViewDistance { chunks };
+        let bytes = encode(&request);
+        prop_assert_eq!(bytes.len(), VIEW_DISTANCE_SIZE);
+        prop_assert_eq!(postcard::from_bytes::<ClientIntent>(&bytes).unwrap(), request);
+        let answer = WorldToClient::ViewDistance { chunks };
+        let bytes = encode(&answer);
+        prop_assert_eq!(bytes.len(), VIEW_DISTANCE_SIZE);
+        prop_assert_eq!(postcard::from_bytes::<WorldToClient>(&bytes).unwrap(), answer);
+    }
+
     #[test]
     fn world_edit_roundtrip(msg in world_edit_message()) {
         let bytes = encode(&msg);
@@ -118,6 +138,9 @@ fn largest_messages_hit_the_max_size() {
     let ack = ClientIntent::ChunkAck { count: u16::MAX };
     assert_eq!(encode(&ack).len(), MAX_CHUNK_ACK_SIZE);
     const { assert!(MAX_CHUNK_ACK_SIZE <= MAX_INTENT_SIZE) };
+    let view = ClientIntent::SetViewDistance { chunks: u8::MAX };
+    assert_eq!(encode(&view).len(), VIEW_DISTANCE_SIZE);
+    const { assert!(VIEW_DISTANCE_SIZE <= MAX_INTENT_SIZE) };
     let ack = WorldToClient::EditAck {
         seq: u32::MAX,
         result: EditResult::Rejected {
@@ -132,8 +155,12 @@ fn largest_messages_hit_the_max_size() {
 
 #[test]
 fn invalid_bytes_are_rejected() {
-    // ClientIntent variant 2 does not exist (yet).
-    assert!(postcard::from_bytes::<ClientIntent>(&[2, 0, 0, 0, 0, 0]).is_err());
+    // ClientIntent variant 3 does not exist (yet).
+    assert!(postcard::from_bytes::<ClientIntent>(&[3, 0, 0, 0, 0, 0]).is_err());
+    // SetViewDistance without its byte.
+    assert!(postcard::from_bytes::<ClientIntent>(&[2]).is_err());
+    // WorldToClient::ViewDistance without its byte.
+    assert!(postcard::from_bytes::<WorldToClient>(&[4]).is_err());
     // ChunkAck, count = a 3-byte varint over u16::MAX (65 536).
     assert!(postcard::from_bytes::<ClientIntent>(&[1, 0x80, 0x80, 0x04]).is_err());
     // ChunkAck without its count.
@@ -171,6 +198,18 @@ fn truncated_messages_are_errors_not_panics() {
     });
     for cut in 0..ack.len() {
         assert!(postcard::from_bytes::<WorldToClient>(&ack[..cut]).is_err());
+    }
+}
+
+#[test]
+fn view_distance_bounds_are_a_valid_range() {
+    const { assert!(2 <= VIEW_DISTANCE_MIN && VIEW_DISTANCE_MIN < VIEW_DISTANCE_MAX) };
+    // The bounds and anything between encode the same way: one variant byte, one raw byte.
+    for chunks in [VIEW_DISTANCE_MIN, VIEW_DISTANCE_MAX] {
+        assert_eq!(
+            encode(&ClientIntent::SetViewDistance { chunks }),
+            [2, chunks]
+        );
     }
 }
 
@@ -220,6 +259,14 @@ fn golden_wire_format() {
         ),
         ("chunk ack of 1", ClientIntent::ChunkAck { count: 1 }),
         ("chunk ack of 300", ClientIntent::ChunkAck { count: 300 }),
+        (
+            "view distance 12",
+            ClientIntent::SetViewDistance { chunks: 12 },
+        ),
+        (
+            "view distance 255 (out of range, clamped by the server)",
+            ClientIntent::SetViewDistance { chunks: 255 },
+        ),
     ];
     let world = [
         (
@@ -246,6 +293,10 @@ fn golden_wire_format() {
                     actual: BlockId(2),
                 },
             },
+        ),
+        (
+            "view distance is 8",
+            WorldToClient::ViewDistance { chunks: 8 },
         ),
     ];
     let mut dump = String::new();

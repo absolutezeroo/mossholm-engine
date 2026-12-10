@@ -5,6 +5,7 @@
 pub mod connection;
 pub mod edits;
 pub mod players;
+pub mod view_distance;
 pub mod world_sync;
 
 #[cfg(test)]
@@ -13,5 +14,10 @@ mod tests;
 use bevy::prelude::*;
 
 pub fn plugin(app: &mut App) {
-    app.add_plugins((connection::plugin, world_sync::plugin, players::plugin));
+    app.add_plugins((
+        connection::plugin,
+        world_sync::plugin,
+        players::plugin,
+        view_distance::plugin,
+    ));
 }

@@ -6,6 +6,8 @@ use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
 use game_client::ClientCorePlugin;
+use game_client::net::view_distance::GrantedViewDistance;
+use game_client::settings::view::ViewDistance;
 use game_sim::{Blocks, FLY_SPEED_MAX, MoveAbilities, TICK_DURATION, VoxelWorld};
 use lightyear::prelude::{Controlled, Predicted};
 
@@ -92,6 +94,22 @@ fn the_host_player_may_fly() {
             max_fly_speed: FLY_SPEED_MAX,
         })
     );
+    server.stop().unwrap();
+}
+
+/// ADR 0014, amendment of 2026-12-10: with the default configuration, the integrated server
+/// grants a view distance of 24 to a client asking for 24: its cap is the code ceiling, not
+/// the default `streaming_radius` of 8. The answer is the radius its stream now uses
+/// (`ChunkStream::apply_view_request`); that the stream follows it is tested in `game_server`
+/// (`tests/connection.rs`) and `game_client` (`net/tests/streaming.rs`), without generating
+/// a radius of 24 in a debug build here.
+#[test]
+fn the_integrated_server_grants_the_requested_view_distance() {
+    let (mut client, server) = started();
+    client.insert_resource(ViewDistance { chunks: 24 });
+    let granted = |app: &mut App| app.world().resource::<GrantedViewDistance>().0;
+    update_until(&mut client, |app| granted(app).is_some());
+    assert_eq!(granted(&mut client), Some(24));
     server.stop().unwrap();
 }
 
