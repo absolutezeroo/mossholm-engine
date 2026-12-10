@@ -1,6 +1,6 @@
 [package]
 name = "game_persistence"
-description = "Persistence: SQL migrations, transactional item operations, chunk storage. No Bevy."
+description = "Persistence: the world's SQLite database on its writer thread, migrations, the block name table; later chunks and transactional items. No Bevy."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,7 +13,17 @@ workspace = true
 [dependencies]
 game_protocol.workspace = true
 game_voxel.workspace = true
-# sqlx.workspace = true             # + "postgres" or "sqlite" feature (ADR 0006)
-# tokio.workspace = true
-# thiserror.workspace = true
-# zstd.workspace = true
+# ADR 0006 amendment of 2026-12-10: SQLite compiled in (`sqlite-bundled`, not the `sqlite`
+# umbrella), the tokio runtime of the writer thread, embedded migrations (`migrate!` needs
+# `macros`). Queries are runtime-checked `sqlx::query` with bound parameters for now: no
+# `query!`, so no `.sqlx/` cache and no DATABASE_URL at build time.
+sqlx = { workspace = true, features = ["runtime-tokio", "sqlite-bundled", "migrate", "macros"] }
+# The writer thread's current-thread runtime: tasks and timers only (sqlx's SQLite connections
+# run on their own worker threads).
+tokio = { workspace = true, features = ["rt", "time"] }
+# The bounded request and reply queues between the tick and the writer thread: `try_send` and
+# `try_recv` on the tick side, `recv().await` on the writer side.
+async-channel.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+# zstd.workspace = true             # chunk blobs, step S4b
