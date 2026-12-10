@@ -622,7 +622,8 @@ fn template_parses_back_to_the_defaults() {
     let text = ServerConfig::template().unwrap();
     let layer: ServerConfigLayer = parse_layer(&text, "server.ron.example").unwrap();
     // Every field is present (a missing one would also resolve to its default, unnoticed),
-    // except the optional `content_dir`, whose default is a path of the build machine.
+    // except the optional `content_dir`, whose default is a path of the build machine, and
+    // `seed`, which is a request once written.
     assert_eq!(
         layer,
         ServerConfigLayer {
@@ -632,7 +633,8 @@ fn template_parses_back_to_the_defaults() {
             max_players: Some(MAX_PLAYERS),
             world_name: Some(DEFAULT_WORLD_NAME.to_owned()),
             worlds_dir: Some(PathBuf::from(DEFAULT_WORLDS_DIR)),
-            seed: Some(DEFAULT_SEED),
+            // Described in the header, not written: a seed in the file is a request.
+            seed: None,
             // Deprecated: never written.
             world_radius: None,
             spawn_pregen_radius: Some(DEFAULT_SPAWN_PREGEN_RADIUS),
@@ -669,5 +671,10 @@ fn template_parses_back_to_the_defaults() {
         assert_eq!(value(a), value(b));
     }
     assert_eq!(from_template.seed.value, defaults.seed.value);
-    assert_eq!(from_template.seed.origin, ConfigOrigin::file(PATH));
+    // Not a request: a world created with another seed still opens.
+    assert_eq!(from_template.seed.origin, ConfigOrigin::Default);
+    assert!(
+        text.contains(&format!("(default: {DEFAULT_SEED})")),
+        "{text}"
+    );
 }

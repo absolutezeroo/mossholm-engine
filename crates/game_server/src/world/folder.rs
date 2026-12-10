@@ -334,5 +334,21 @@ fn write_atomic(dir: &Path, text: &str) -> Result<(), WorldFolderError> {
         .map_err(io_error("writing", &temp))?;
     drop(file);
     let path = dir.join(WORLD_FILE);
-    fs::rename(&temp, &path).map_err(io_error("renaming the new world settings to", &path))
+    fs::rename(&temp, &path).map_err(io_error("renaming the new world settings to", &path))?;
+    sync_dir(dir)
+}
+
+/// Makes the rename itself durable: on Unix a new directory entry reaches the disk only when
+/// the directory is flushed (`fsync` of the directory, as SQLite does for its journal). On
+/// Windows a directory cannot be opened as a `File` this way, and NTFS journals the rename.
+#[cfg(unix)]
+fn sync_dir(dir: &Path) -> Result<(), WorldFolderError> {
+    File::open(dir)
+        .and_then(|folder| folder.sync_all())
+        .map_err(io_error("flushing", dir))
+}
+
+#[cfg(not(unix))]
+fn sync_dir(_dir: &Path) -> Result<(), WorldFolderError> {
+    Ok(())
 }

@@ -71,7 +71,8 @@ pub enum Mismatch {
     /// The snapshot no longer loads with this build's content (a block it names is gone, a
     /// key was renamed).
     SnapshotInvalid { message: String },
-    /// A seed set by the configuration (not the default) differs from the world's.
+    /// A seed set by the configuration (not the default) differs from the world's. `Display`
+    /// shows only the requested one.
     Seed {
         world: u64,
         requested: u64,
@@ -109,13 +110,15 @@ impl fmt::Display for Mismatch {
                 f,
                 "worldgen snapshot: it no longer loads with this build's content: {message}"
             ),
+            // Never the world's seed: it reveals the whole world (`debug` level only), and
+            // whoever set the other one already knows it.
             Self::Seed {
-                world,
+                world: _,
                 requested,
                 origin,
             } => write!(
                 f,
-                "seed: the world's is {world}, {origin} asks for {requested}"
+                "seed: {origin} asks for {requested}, which is not this world's seed"
             ),
             Self::Worldgen {
                 world_version,

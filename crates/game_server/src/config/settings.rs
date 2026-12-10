@@ -690,8 +690,11 @@ impl ServerConfig {
     }
 
     /// The commented default `server.ron`, which parses back to the defaults.
+    /// `seed` is described in the header but not written: a written seed is a request every
+    /// existing world must match, so a world created with `VOXEL_SEED` would no longer open
+    /// once the variable is gone.
     pub fn template() -> Result<String, ConfigErrors> {
-        Template::new(
+        Template::new(&format!(
             "Server configuration (ADR 0020). Every value below is the code default.\n\
              Precedence: code default < this file < environment variable. Restart to apply.\n\
              Overrides: VOXEL_BIND_ADDR, VOXEL_ALLOW_LAN (1 or 0), VOXEL_WORLD, VOXEL_WORLDS_DIR,\n\
@@ -699,9 +702,13 @@ impl ServerConfig {
              VOXEL_SERVER_CONFIG.\n\
              Optional: content_dir: \"path/to/content\" (default: the content/ folder of the\n\
              repository this server was built from).\n\
+             Optional: seed: 123 (default: {DEFAULT_SEED}), the seed of a NEW world only,\n\
+             used when world_name does not exist yet. An existing world keeps its own: a seed\n\
+             set here or by VOXEL_SEED that differs refuses the start (never a silent new\n\
+             world); the default never does. Choose a new world_name to use another seed.\n\
              The netcode key is never written here: VOXEL_NETCODE_KEY (64 hex digits) or\n\
              VOXEL_NETCODE_KEY_FILE (a file holding them).",
-        )
+        ))
         .field("version", "Format version of this file.", &CONFIG_VERSION)
         .field(
             "bind_addr",
@@ -734,13 +741,6 @@ impl ServerConfig {
             "worlds_dir",
             "Folder holding the worlds, relative to the working directory unless absolute.",
             &PathBuf::from(DEFAULT_WORLDS_DIR),
-        )
-        .field(
-            "seed",
-            "Seed of a NEW world, used only when world_name does not exist yet. An existing\n\
-             world keeps its own: setting another seed here (or VOXEL_SEED) refuses the start,\n\
-             never a silent new world. Choose a new world_name to use another seed.",
-            &DEFAULT_SEED,
         )
         .field(
             "spawn_pregen_radius",

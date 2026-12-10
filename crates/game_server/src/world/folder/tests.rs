@@ -159,7 +159,7 @@ fn every_mismatch_is_listed() {
     for expected in [
         NAME,
         "seed",
-        "the world's is 1",
+        "not this world's seed",
         "env VOXEL_SEED asks for 2",
         "worldgen",
     ] {
