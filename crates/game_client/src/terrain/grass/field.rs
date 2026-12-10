@@ -3,12 +3,14 @@
 //! `AsyncComputeTaskPool` ([`build_cards`] and the Bevy mesh), nearest first, at most
 //! [`GrassSettings::max_builds_in_flight`] at once.
 //!
-//! A chunk's grass depends on the chunk and the chunk above it, so the field keeps the two
-//! shared snapshots (`Arc`) each mesh was built from and compares them by pointer with the
-//! world's every frame: while a snapshot is held, an edit copies the chunk
-//! (`VoxelWorld::set_block` goes through `Arc::make_mut`) and a reload inserts a new one, so a
-//! different pointer means different blocks. No hook into the terrain pipeline is needed;
-//! the cost is a pointer comparison per chunk in range.
+//! A chunk's grass depends on the chunk and the chunk above it; blades also on the 8 chunks
+//! beside it at the same level and the chunk above each (the openings of the sites on its
+//! border, `super::blades`). The field keeps the shared snapshots (`Arc`) each mesh was built
+//! from and compares them by pointer with the world's every frame: while a snapshot is held,
+//! an edit copies the chunk (`VoxelWorld::set_block` goes through `Arc::make_mut`) and a
+//! reload inserts a new one, so a different pointer means different blocks. No hook into
+//! the terrain pipeline is needed; the cost is up to 18 lookups and pointer comparisons per
+//! chunk in range (blades; 2 for cards).
 //!
 //! **Edits show in their frame.** The field runs in `PostUpdate`, after every system that
 //! edits the world and remeshes the terrain at once (`ChunkMeshes::remesh_now`, in `Update`
@@ -17,9 +19,11 @@
 //! there, in parallel on the `ComputeTaskPool` (the frame waits, as for the terrain's
 //! edits), at most [`GrassSettings::max_sync_builds`] per frame, the rest asynchronously. A
 //! chunk whose chunk above was replaced is rebuilt the same way only if the air of that
-//! chunk's bottom layer changed ([`same_openings_below`]): an edit anywhere else above
-//! changes nothing below, and the field just takes the new snapshot. The chunk above
-//! loading or unloading (streaming) goes through the async builds.
+//! chunk's bottom layer changed ([`same_openings_below`]), and one whose chunk beside (or the
+//! chunk above it) was replaced only if the blocks along the shared border changed
+//! ([`same_border`]): an edit anywhere else changes nothing here, and the field just takes
+//! the new snapshot. A chunk above or beside loading or unloading (streaming) goes through
+//! the async builds.
 //!
 //! Grass is dropped when its chunk leaves `radius + hysteresis`, unloads, or changes while
 //! outside `radius`. The shader shrinks every card and blade to nothing at `radius` (from
@@ -50,7 +54,9 @@ use bevy::{
 use game_sim::VoxelWorld;
 use game_voxel::{CHUNK_SIZE, ChunkPos, ChunkStorage};
 
-use super::blades::{BladeParams, Lod, SECTIONS, build_blades};
+use super::blades::{
+    BladeParams, BorderLayers, Lod, SECTIONS, SIDE_OFFSETS, Sides, build_blades, same_border,
+};
 use super::cards::{Above, CardParams, CoverLooks, build_cards, same_openings_below};
 use super::material::{GrassLooks, GrassMaterial, GrassMaterialHandle};
 use super::reach::GrassReach;
@@ -139,48 +145,116 @@ struct Source {
     chunk: Arc<ChunkStorage>,
     /// The chunk above, whose bottom layer covers the top layer; `None` if not loaded.
     above: Option<Arc<ChunkStorage>>,
+    /// Blades only (cards read nothing beside): the chunks beside, by `SIDE_OFFSETS` index,
+    /// `None` if not loaded.
+    sides: [Option<Arc<ChunkStorage>>; 8],
+    /// The chunk above each loaded chunk beside, for its top layer.
+    sides_above: [Option<Arc<ChunkStorage>>; 8],
 }
 
-/// How the world's blocks differ from those a grass mesh was built from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The world's current snapshots of what the grass of a chunk reads (see [`Source`]),
+/// borrowed: comparing them costs no reference count.
+struct Current<'w> {
+    chunk: &'w Arc<ChunkStorage>,
+    above: Option<&'w Arc<ChunkStorage>>,
+    sides: [Option<&'w Arc<ChunkStorage>>; 8],
+    sides_above: [Option<&'w Arc<ChunkStorage>>; 8],
+}
+
+impl<'w> Current<'w> {
+    /// `None` when chunk `pos` is not loaded. The chunks beside are looked up for blades
+    /// only, and the chunk above one of them only if it is loaded.
+    fn of(world: &'w VoxelWorld, pos: ChunkPos, params: &MeshParams) -> Option<Self> {
+        let chunk = world.shared_chunk(pos)?;
+        let mut sides = [None; 8];
+        let mut sides_above = [None; 8];
+        if matches!(params, MeshParams::Blades(_)) {
+            for ((side, side_above), &offset) in
+                sides.iter_mut().zip(&mut sides_above).zip(&SIDE_OFFSETS)
+            {
+                let beside = beside(pos, offset);
+                *side = world.shared_chunk(beside);
+                if side.is_some() {
+                    *side_above = world.shared_chunk(above(beside));
+                }
+            }
+        }
+        Some(Self {
+            chunk,
+            above: world.shared_chunk(above(pos)),
+            sides,
+            sides_above,
+        })
+    }
+
+    /// These snapshots, held.
+    fn to_source(&self) -> Source {
+        Source {
+            chunk: Arc::clone(self.chunk),
+            above: self.above.cloned(),
+            sides: self.sides.map(Option::<&Arc<ChunkStorage>>::cloned),
+            sides_above: self.sides_above.map(Option::<&Arc<ChunkStorage>>::cloned),
+        }
+    }
+}
+
+/// How the world's blocks differ from those a grass mesh was built from, from the least to
+/// the most work (a mesh reading several chunks takes the most).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Change {
     /// The same snapshots.
     None,
-    /// The chunk above was replaced, with the same air over the top layer: the same grass.
+    /// A chunk above or beside was replaced, with the same blocks where the grass reads
+    /// them: the same grass, only the snapshots to take.
     SameOpenings,
-    /// The chunk was replaced (an edit or a reload), or the air over its top layer changed.
-    Edited,
-    /// The chunk above loaded or unloaded.
+    /// A chunk above or beside loaded or unloaded.
     Streamed,
+    /// The chunk was replaced (an edit or a reload), or blocks the grass reads above or
+    /// beside it changed.
+    Edited,
+}
+
+impl Change {
+    /// The change of one chunk read beside or above the mesh's own: `same` says whether two
+    /// different snapshots hold the same blocks where the grass reads them.
+    fn of(
+        held: Option<&Arc<ChunkStorage>>,
+        current: Option<&Arc<ChunkStorage>>,
+        same: impl FnOnce(&ChunkStorage, &ChunkStorage) -> bool,
+    ) -> Self {
+        match (held, current) {
+            (None, None) => Self::None,
+            (Some(held), Some(current)) if Arc::ptr_eq(held, current) => Self::None,
+            (Some(held), Some(current)) if same(held, current) => Self::SameOpenings,
+            (Some(_), Some(_)) => Self::Edited,
+            _ => Self::Streamed,
+        }
+    }
 }
 
 impl Source {
-    fn new(chunk: &Arc<ChunkStorage>, above: Option<&Arc<ChunkStorage>>) -> Self {
-        Self {
-            chunk: Arc::clone(chunk),
-            above: above.cloned(),
-        }
-    }
-
-    /// How `chunk` and `above`, the world's snapshots, differ from these.
-    fn change(&self, chunk: &Arc<ChunkStorage>, above: Option<&Arc<ChunkStorage>>) -> Change {
-        if !Arc::ptr_eq(&self.chunk, chunk) {
+    /// How `now`, the world's snapshots, differ from these.
+    fn change(&self, now: &Current<'_>) -> Change {
+        if !Arc::ptr_eq(&self.chunk, now.chunk) {
             return Change::Edited;
         }
-        match (&self.above, above) {
-            (None, None) => Change::None,
-            (Some(held), Some(current)) if Arc::ptr_eq(held, current) => Change::None,
-            (Some(held), Some(current)) if same_openings_below(held, current) => {
-                Change::SameOpenings
-            }
-            (Some(_), Some(_)) => Change::Edited,
-            _ => Change::Streamed,
+        let mut change = Change::of(self.above.as_ref(), now.above, same_openings_below);
+        for (i, &offset) in SIDE_OFFSETS.iter().enumerate() {
+            change = change.max(Change::of(self.sides[i].as_ref(), now.sides[i], |a, b| {
+                same_border(a, b, offset, BorderLayers::All)
+            }));
+            change = change.max(Change::of(
+                self.sides_above[i].as_ref(),
+                now.sides_above[i],
+                |a, b| same_border(a, b, offset, BorderLayers::Bottom),
+            ));
         }
+        change
     }
 
     /// Whether the world still holds these very snapshots (see the module docs).
-    fn matches(&self, chunk: &Arc<ChunkStorage>, above: Option<&Arc<ChunkStorage>>) -> bool {
-        self.change(chunk, above) == Change::None
+    fn matches(&self, now: &Current<'_>) -> bool {
+        self.change(now) == Change::None
     }
 
     /// The grass of chunk `pos` built from these blocks with the density `lod` (blades
@@ -192,11 +266,7 @@ impl Source {
         params: &MeshParams,
         lod: &Lod,
     ) -> Option<BuiltGrass> {
-        let over = match &self.above {
-            Some(chunk) => Above::Loaded(chunk),
-            None if above(pos).is_in_world() => Above::Unknown,
-            None => Above::OutsideWorld,
-        };
+        let over = above_of(self.above.as_deref(), above(pos));
         match params {
             MeshParams::Cards(params) => {
                 let cards = build_cards(pos, &self.chunk, over, looks, params);
@@ -211,7 +281,15 @@ impl Source {
                 })
             }
             MeshParams::Blades(params) => {
-                let blades = build_blades(pos, &self.chunk, over, looks, params, lod);
+                let sides = Sides {
+                    chunks: std::array::from_fn(|i| {
+                        let chunk = self.sides.get(i)?.as_deref()?;
+                        let side_above = self.sides_above.get(i)?.as_deref();
+                        let beside = beside(pos, *SIDE_OFFSETS.get(i)?);
+                        Some((chunk, above_of(side_above, above(beside))))
+                    }),
+                };
+                let blades = build_blades(pos, &self.chunk, over, &sides, looks, params, lod);
                 let vertices = blades.vertex_count();
                 let clamped = blades.clamped;
                 let aabb = blades.aabb(params.bend_margin())?;
@@ -333,16 +411,17 @@ impl GrassField {
     ) {
         let mut jobs = Vec::new();
         for &pos in in_range {
-            let (Some(built), Some(chunk)) = (self.built.get_mut(&pos), world.shared_chunk(pos))
+            let (Some(built), Some(now)) =
+                (self.built.get_mut(&pos), Current::of(world, pos, params))
             else {
                 continue;
             };
-            let chunk_above = world.shared_chunk(above(pos));
-            match built.source.change(chunk, chunk_above) {
-                Change::SameOpenings => built.source.above = chunk_above.cloned(),
+            match built.source.change(&now) {
+                // Same chunk, same blocks where the grass reads the others.
+                Change::SameOpenings => built.source = now.to_source(),
                 Change::Edited if jobs.len() < budget => {
                     let lod = lod_of(pos, &built.lod);
-                    jobs.push((pos, Source::new(chunk, chunk_above), lod));
+                    jobs.push((pos, now.to_source(), lod));
                 }
                 Change::None | Change::Edited | Change::Streamed => {}
             }
@@ -486,13 +565,9 @@ fn update_field(
         .iter()
         .filter(|&(&pos, built)| {
             let distance = distance_to_chunk(center, pos);
-            match world.shared_chunk(pos) {
+            match Current::of(&world, pos, &params) {
                 None => true,
-                Some(chunk) => {
-                    distance > keep
-                        || (distance > radius
-                            && !built.source.matches(chunk, world.shared_chunk(above(pos))))
-                }
+                Some(now) => distance > keep || (distance > radius && !built.source.matches(&now)),
             }
         })
         .map(|(&pos, _)| pos)
@@ -523,10 +598,9 @@ fn update_field(
 
     let max_in_flight = settings.max_builds_in_flight.max(1);
     for pos in in_range {
-        let Some(chunk) = world.shared_chunk(pos) else {
+        let Some(now) = Current::of(&world, pos, &params) else {
             continue;
         };
-        let chunk_above = world.shared_chunk(above(pos));
         let built = field.built.get(&pos);
         let lod = params.lod(
             reach,
@@ -535,9 +609,7 @@ fn update_field(
             built.map(|built| &built.lod),
             over_budget,
         );
-        let current = |source: &Source, built_lod: &Lod| {
-            source.matches(chunk, chunk_above) && *built_lod == lod
-        };
+        let current = |source: &Source, built_lod: &Lod| source.matches(&now) && *built_lod == lod;
         if built.is_some_and(|b| current(&b.source, &b.lod))
             || field
                 .building
@@ -546,8 +618,8 @@ fn update_field(
         {
             continue;
         }
-        let source = Source::new(chunk, chunk_above);
-        if !looks.0.may_grow(chunk) {
+        let source = now.to_source();
+        if !looks.0.may_grow(now.chunk) {
             // All air or buried: no task.
             field.building.remove(&pos);
             field.show(pos, source, lod, None, &mut scene);
@@ -567,6 +639,20 @@ fn update_field(
 
 fn above(pos: ChunkPos) -> ChunkPos {
     ChunkPos::new(pos.x, pos.y + 1, pos.z)
+}
+
+/// The chunk beside `pos` at chunk offset `(dx, dz)`, at the same level.
+fn beside(pos: ChunkPos, (dx, dz): (i32, i32)) -> ChunkPos {
+    ChunkPos::new(pos.x + dx, pos.y, pos.z + dz)
+}
+
+/// What lies above a chunk's top layer: `chunk`, the chunk at `pos` above it, if loaded.
+fn above_of(chunk: Option<&ChunkStorage>, pos: ChunkPos) -> Above<'_> {
+    match chunk {
+        Some(chunk) => Above::Loaded(chunk),
+        None if pos.is_in_world() => Above::Unknown,
+        None => Above::OutsideWorld,
+    }
 }
 
 /// `radius` within `0..=MAX_RADIUS`, 0 for a NaN. Also where the cards finish fading out
@@ -831,6 +917,41 @@ mod tests {
     /// Blades on the meadow at y = 10, the camera at `camera`.
     fn blade_app(camera: Vec3, settings: GrassSettings) -> App {
         app_with_settings(meadow(10), camera, settings)
+    }
+
+    /// Blades read the chunks beside them (their border sites' openings): a chunk loading
+    /// beside rebuilds the grass asynchronously, an edit along the shared border rebuilds it
+    /// in the frame, an edit away from the border only takes the new snapshot.
+    #[test]
+    fn blades_follow_the_chunks_beside() {
+        let mut app = blade_app(Vec3::new(16.0, 20.0, 16.0), GrassSettings::default());
+        update_until_idle(&mut app);
+        let builds = field(&app).builds();
+
+        // A meadow loads at +x (with air above): its own grass, and (0, 0, 0) again.
+        {
+            let mut world = app.world_mut().resource_mut::<VoxelWorld>();
+            world.insert_chunk(ChunkPos::new(1, 0, 0), meadow(10));
+            world.insert_chunk(ChunkPos::new(1, 1, 0), ChunkStorage::default());
+        }
+        update_until_idle(&mut app);
+        assert_eq!(field(&app).builds(), builds + 2);
+        assert_eq!(field(&app).chunks(), 2);
+
+        // Away from the border (x = 40 is column 8 of the chunk beside): only it rebuilds.
+        set_block(&mut app, BlockPos::new(40, 11, 5), STONE);
+        app.update();
+        assert!(field(&app).is_idle());
+        assert_eq!(field(&app).builds(), builds + 3);
+        update_until_idle(&mut app);
+        assert_eq!(field(&app).builds(), builds + 3);
+
+        // On the border (x = 32, its column 0): the site there goes, which closes the +x side
+        // of (31, 10, 4..=6): both chunks rebuild in the frame.
+        set_block(&mut app, BlockPos::new(32, 11, 5), STONE);
+        app.update();
+        assert!(field(&app).is_idle());
+        assert_eq!(field(&app).builds(), builds + 5);
     }
 
     /// Vertices of the meadow's blades at full density (1024 blocks × 20 blades × 7).

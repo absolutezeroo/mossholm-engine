@@ -41,11 +41,10 @@
 //! The shader then bends a blade (wind, characters, view lean) by at most what keeps it within
 //! `blade_edge_slack` of a closed side, per direction ([`BendRoom`]): a blade at a cliff edge
 //! still bends inward and along the edge, only less outward. The columns across a **chunk
-//! border** are not read (a grass mesh depends only on its chunk and the chunk above, so an
-//! edit never rebuilds a neighbour's grass): those sides count as open, the common case of
-//! terrain running on, so a step lying exactly on a chunk border can still show blades
-//! leaning over it. Closing them instead would put a stiff, inset seam of grass on every
-//! chunk border of every meadow.
+//! border** are read in the chunk beside ([`Sides`]: the 8 chunks around at the same level,
+//! each with the chunk above it for its top layer), so a step lying exactly on a chunk
+//! border closes like any other. A side chunk not loaded yet counts as open (terrain running
+//! on, the common case): the field rebuilds the grass when it loads (`super::field`).
 //!
 //! # Why baked meshes (not vertex pulling)
 //!
@@ -678,8 +677,79 @@ impl Blades {
     }
 }
 
+/// The 8 chunks around a chunk at the same level, as `(dx, dz)` chunk offsets: the index of
+/// each in [`Sides::chunks`].
+pub const SIDE_OFFSETS: [(i32, i32); 8] = [
+    (-1, -1),
+    (0, -1),
+    (1, -1),
+    (-1, 0),
+    (1, 0),
+    (-1, 1),
+    (0, 1),
+    (1, 1),
+];
+
+/// The chunks beside a chunk at the same level, each with what lies above its top layer,
+/// for the openings of the sites on the chunk's border (see the module docs). `None`: not
+/// loaded (or outside the world), whose columns count as open.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Sides<'a> {
+    /// By [`SIDE_OFFSETS`] index.
+    pub chunks: [Option<(&'a ChunkStorage, Above<'a>)>; 8],
+}
+
+impl<'a> Sides<'a> {
+    /// No chunk beside: every border side open.
+    #[cfg(test)]
+    pub const OPEN: Self = Self { chunks: [None; 8] };
+
+    /// The chunk at chunk offset (`dx`, `dz`) and what lies above it, if loaded.
+    fn get(&self, dx: i32, dz: i32) -> Option<(&'a ChunkStorage, Above<'a>)> {
+        let index = SIDE_OFFSETS.iter().position(|&offset| offset == (dx, dz))?;
+        self.chunks.get(index).copied().flatten()
+    }
+}
+
+/// Which layers of a chunk beside [`same_border`] compares.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BorderLayers {
+    /// Every layer: the chunk beside at the same level (its sites and the air over them).
+    All,
+    /// The bottom layer only: the chunk above a chunk beside (the air over its top layer).
+    Bottom,
+}
+
+/// Whether two snapshots of the chunk beside a grass chunk at chunk offset `offset` (one of
+/// [`SIDE_OFFSETS`]) hold the same blocks along the border they share with it: the columns
+/// the openings of the grass chunk's border sites read (a plane for a side, a column for a
+/// diagonal). Called only when the snapshot changed, so an edit away from the border does
+/// not rebuild the grass beside (`super::field`).
+pub fn same_border(
+    a: &ChunkStorage,
+    b: &ChunkStorage,
+    (dx, dz): (i32, i32),
+    layers: BorderLayers,
+) -> bool {
+    let size = CHUNK_SIZE as u16;
+    // The column or columns of the chunk beside that touch the grass chunk on one axis.
+    let touching = |offset: i32| match offset {
+        -1 => size - 1..size,
+        1 => 0..1,
+        _ => 0..size,
+    };
+    let ys = match layers {
+        BorderLayers::All => 0..size,
+        BorderLayers::Bottom => 0..1,
+    };
+    ys.flat_map(|y| touching(dx).flat_map(move |x| touching(dz).map(move |z| (x, y, z))))
+        .filter_map(|(x, y, z)| LocalPos::new(x, y, z))
+        .all(|local| a.get(local) == b.get(local))
+}
+
 /// Which sides of a site's top face a blade may lean past (see the module docs): a side is
-/// open when the three columns across it are sites at the same level, or lie in another chunk.
+/// open when the three columns across it are sites at the same level, or lie in a chunk
+/// beside that is not loaded.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Openings {
     /// Toward -x, +x, -z, +z.
@@ -691,19 +761,30 @@ pub struct Openings {
 
 impl Openings {
     /// The openings of the site on top of the block at `local` in `chunk`, `above` being what
-    /// lies over the chunk's top layer.
-    pub fn of(chunk: &ChunkStorage, above: Above<'_>, looks: &CoverLooks, local: LocalPos) -> Self {
+    /// lies over the chunk's top layer and `sides` the chunks beside it.
+    pub fn of(
+        chunk: &ChunkStorage,
+        above: Above<'_>,
+        sides: &Sides<'_>,
+        looks: &CoverLooks,
+        local: LocalPos,
+    ) -> Self {
         let grows = |dx: i32, dz: i32| {
-            let x = u16::try_from(i32::from(local.x()) + dx);
-            let z = u16::try_from(i32::from(local.z()) + dz);
-            match (x, z) {
-                (Ok(x), Ok(z)) => match LocalPos::new(x, local.y(), z) {
-                    Some(neighbour) => site_tint(chunk, above, looks, neighbour).is_some(),
-                    // Past the chunk's side: not read, open.
+            // Relative to the chunk's corner: `split` gives the chunk offset (-1, 0 or 1) and
+            // the position in that chunk.
+            let (offset, neighbour) = BlockPos::new(
+                i32::from(local.x()) + dx,
+                i32::from(local.y()),
+                i32::from(local.z()) + dz,
+            )
+            .split();
+            match (offset.x, offset.z) {
+                (0, 0) => site_tint(chunk, above, looks, neighbour).is_some(),
+                (dx, dz) => match sides.get(dx, dz) {
+                    Some((beside, over)) => site_tint(beside, over, looks, neighbour).is_some(),
+                    // Not loaded: open until it loads.
                     None => true,
                 },
-                // Below the chunk's 0: not read, open.
-                _ => true,
             }
         };
         let across_x = |dx: i32| (-1..=1).all(|dz| grows(dx, dz));
@@ -872,14 +953,16 @@ impl Blade {
     }
 }
 
-/// The blades of chunk `pos` (`chunk`), `above` being what lies over its top layer, `lod`
-/// the blades per block of each section. Past [`BladeParams`]'s vertex budget, every
+/// The blades of chunk `pos` (`chunk`), `above` being what lies over its top layer, `sides`
+/// the chunks beside it (for the openings on its border), `lod` the blades per block of each
+/// section. Past [`BladeParams`]'s vertex budget, every
 /// section gets proportionally fewer blades (at least one per block where `lod` asks for
 /// any). A section at 0 grows nothing.
 pub fn build_blades(
     pos: ChunkPos,
     chunk: &ChunkStorage,
     above: Above<'_>,
+    sides: &Sides<'_>,
     looks: &CoverLooks,
     params: &BladeParams,
     lod: &Lod,
@@ -922,7 +1005,7 @@ pub fn build_blades(
         if count == 0 {
             continue;
         }
-        let openings = Openings::of(chunk, above, looks, local);
+        let openings = Openings::of(chunk, above, sides, looks, local);
         push_site(&mut blades, block, local, tint, openings, count, params);
     }
     blades
@@ -1112,7 +1195,15 @@ mod tests {
     }
 
     fn build(pos: ChunkPos, chunk: &ChunkStorage, lod: &Lod) -> Blades {
-        build_blades(pos, chunk, Above::OutsideWorld, &looks(), &params(), lod)
+        build_blades(
+            pos,
+            chunk,
+            Above::OutsideWorld,
+            &Sides::OPEN,
+            &looks(),
+            &params(),
+            lod,
+        )
     }
 
     /// The sites of `chunk` in build order, each with the vertex range of its blades in a
@@ -1217,6 +1308,7 @@ mod tests {
                 pos,
                 &chunk,
                 Above::OutsideWorld,
+                &Sides::OPEN,
                 &looks(),
                 &params,
                 &[count; SECTIONS],
@@ -1372,7 +1464,13 @@ mod tests {
     fn openings_follow_the_neighbouring_sites() {
         let mut chunk = meadow(10);
         let open = |chunk: &ChunkStorage, x: u16, z: u16| {
-            Openings::of(chunk, Above::OutsideWorld, &looks(), at(x, 10, z))
+            Openings::of(
+                chunk,
+                Above::OutsideWorld,
+                &Sides::OPEN,
+                &looks(),
+                at(x, 10, z),
+            )
         };
         let all = Openings {
             low_x: true,
@@ -1396,6 +1494,99 @@ mod tests {
         chunk.set(at(4, 10, 5), game_voxel::BlockId::AIR);
         assert!(!open(&chunk, 5, 5).low_x);
         assert!(open(&chunk, 5, 5).low_z);
+    }
+
+    /// Across a chunk border the columns are read in the chunk beside, so a step lying
+    /// exactly on the border closes the side like anywhere else; a chunk beside that is not
+    /// loaded leaves it open. A corner site reads the diagonal chunk too.
+    #[test]
+    fn openings_read_the_chunks_beside() {
+        let chunk = meadow(10);
+        let level = meadow(10);
+        // A step down right across the +x border, beside the site (31, 10, 5).
+        let mut stepped = meadow(10);
+        stepped.set(at(0, 10, 5), game_voxel::BlockId::AIR);
+        let open = |sides: &Sides<'_>, x: u16, z: u16| {
+            Openings::of(&chunk, Above::OutsideWorld, sides, &looks(), at(x, 10, z))
+        };
+        assert!(open(&Sides::OPEN, 31, 5).high_x, "not loaded: open");
+        assert!(
+            open(&with(&[((1, 0), &level)]), 31, 5).high_x,
+            "the meadow runs on"
+        );
+        let step = with(&[((1, 0), &stepped)]);
+        assert!(!open(&step, 31, 5).high_x, "a step on the border closes");
+        assert!(open(&step, 31, 5).low_x && open(&step, 31, 5).low_z);
+        // The step is across the border from (31, 4..=6) only.
+        assert!(open(&step, 31, 8).high_x);
+        // On the -x side, offsets mirror: the site (0, 10, 5) reads the chunk at dx = -1.
+        assert!(!open(&with(&[((-1, 0), &mirrored(&stepped))]), 0, 5).low_x);
+        // Corner (31, 31): +x reads the east chunk for z 30 and 31, the diagonal for z 32.
+        let mut diagonal_step = meadow(10);
+        diagonal_step.set(at(0, 10, 0), game_voxel::BlockId::AIR);
+        let corner = with(&[((1, 0), &level), ((0, 1), &level)]);
+        assert!(open(&corner, 31, 31).high_x, "diagonal not loaded: open");
+        let corner = with(&[((1, 0), &level), ((0, 1), &level), ((1, 1), &diagonal_step)]);
+        assert!(!open(&corner, 31, 31).high_x);
+        assert!(!open(&corner, 31, 31).high_z);
+    }
+
+    /// Only the blocks along the shared border count: an edit away from it keeps the grass
+    /// beside, one on it does not; a diagonal shares a single column.
+    #[test]
+    fn same_border_compares_the_touching_blocks_only() {
+        let held = meadow(10);
+        let mut away = meadow(10);
+        away.set(at(5, 10, 5), game_voxel::BlockId::AIR);
+        let mut on_east_border = meadow(10);
+        // The chunk beside at dx = 1 touches the grass chunk with its column x = 0.
+        on_east_border.set(at(0, 10, 7), game_voxel::BlockId::AIR);
+        assert!(same_border(&held, &away, (1, 0), BorderLayers::All));
+        assert!(!same_border(
+            &held,
+            &on_east_border,
+            (1, 0),
+            BorderLayers::All
+        ));
+        // Seen from the other side (dx = -1), x = 0 is far from the border.
+        assert!(same_border(
+            &held,
+            &on_east_border,
+            (-1, 0),
+            BorderLayers::All
+        ));
+        // A diagonal (1, 1) touches only the column x = 0, z = 0.
+        assert!(same_border(
+            &held,
+            &on_east_border,
+            (1, 1),
+            BorderLayers::All
+        ));
+        let mut corner = meadow(10);
+        corner.set(at(0, 10, 0), game_voxel::BlockId::AIR);
+        assert!(!same_border(&held, &corner, (1, 1), BorderLayers::All));
+        // The bottom layer only: y = 10 is not compared.
+        assert!(same_border(&held, &corner, (1, 1), BorderLayers::Bottom));
+    }
+
+    /// The chunks `beside`, each at its chunk offset, air above them.
+    fn with<'a>(beside: &[((i32, i32), &'a ChunkStorage)]) -> Sides<'a> {
+        let mut sides = Sides::OPEN;
+        for &(offset, chunk) in beside {
+            let index = SIDE_OFFSETS.iter().position(|&o| o == offset).unwrap();
+            sides.chunks[index] = Some((chunk, Above::OutsideWorld));
+        }
+        sides
+    }
+
+    /// `chunk` mirrored along x (column `x` becomes `31 - x`).
+    fn mirrored(chunk: &ChunkStorage) -> ChunkStorage {
+        let mut out = ChunkStorage::default();
+        for local in LocalPos::all() {
+            let flipped = at(31 - local.x(), local.y(), local.z());
+            out.set(flipped, chunk.get(local));
+        }
+        out
     }
 
     /// A blade's first `n` roots spread over the face: every quarter of it gets some of the
@@ -1518,6 +1709,7 @@ mod tests {
             ChunkPos::new(0, 0, 0),
             &chunk,
             Above::OutsideWorld,
+            &Sides::OPEN,
             &looks(),
             &params,
             &full(&params),
@@ -1550,6 +1742,7 @@ mod tests {
             ChunkPos::new(0, 0, 0),
             &meadow(3),
             Above::OutsideWorld,
+            &Sides::OPEN,
             &looks(),
             &params,
             &full(&params),
@@ -1566,6 +1759,7 @@ mod tests {
             ChunkPos::new(0, 0, 0),
             &meadow(3),
             Above::OutsideWorld,
+            &Sides::OPEN,
             &looks(),
             &tiny,
             &full(&tiny),
@@ -1858,6 +2052,7 @@ mod tests {
             ChunkPos::new(0, 0, 0),
             &meadow(5),
             Above::OutsideWorld,
+            &Sides::OPEN,
             &looks(),
             &params,
             &full(&params),
