@@ -3993,6 +3993,7 @@ dependencies = [
  "async-channel",
  "game_protocol",
  "game_voxel",
+ "proptest",
  "sqlx",
  "thiserror 2.0.21",
  "tokio",

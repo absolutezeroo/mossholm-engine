@@ -26,4 +26,7 @@ tokio = { workspace = true, features = ["rt", "time"] }
 async-channel.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
-# zstd.workspace = true             # chunk blobs, step S4b
+
+[dev-dependencies]
+# Chunk keys over every position of the world (src/chunk/tests.rs).
+proptest.workspace = true

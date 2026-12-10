@@ -8,16 +8,19 @@
 //!   blocking calls for start-up only.
 //! - [`WriterThread`]: flushed and joined after the app has returned.
 //!
-//! Today the database holds the world's block name table (ADR 0009) and `world_meta` (the
-//! content hash); chunks (step S4b), players (S4c) and items (ADR 0023 to 0025) follow on the
-//! same writer and the same ordered stream.
+//! Today the database holds the world's block name table (ADR 0009), `world_meta` (the
+//! content hash) and the chunk tables with their key and blob types ([`ChunkKey`],
+//! [`ChunkBlob`], step S4b-1); chunk requests (S4b), players (S4c) and items (ADR 0023 to
+//! 0025) follow on the same writer and the same ordered stream.
 
+mod chunk;
 mod database;
 mod error;
 mod request;
 mod settings;
 mod writer;
 
+pub use chunk::{ChunkBlob, ChunkCodec, ChunkKey};
 pub use database::{MIN_SQLITE_VERSION, OpenInfo, PAGE_SIZE};
 pub use error::{DbError, OpenError, SendError};
 pub use request::{MetaKey, Outcome, Reply, Request, RequestId};
@@ -26,6 +29,3 @@ pub use settings::{
     DEFAULT_QUEUE_CAPACITY, DEFAULT_READ_CONNECTIONS, DbSettings, Durability,
 };
 pub use writer::{DbClient, WRITER_THREAD_NAME, WorldDb, WriterThread};
-
-// Placeholder: the wire identifiers (`PlayerId`, step S4c) will come from it.
-use game_protocol as _;
