@@ -5,6 +5,14 @@ Format : `## v<N> — AAAA-MM-JJ` puis la liste des changements sur le fil et l'
 
 Goldens du format (vérifiés par `cargo xtask protocol-check`) : un snapshot modifié ou supprimé, ou ajouté en même temps qu'une source du format, exige un incrément et une entrée ; un golden ajouté seul (couverture du format existant) exige une entrée ici. Dossiers : `crates/game_protocol/tests/snapshots` (messages) et `crates/game_net/tests/snapshots` (composants répliqués, input, ordre d'enregistrement lightyear).
 
+## v7 — 2026-12-10
+
+- `ClientIntent`: variant appended at the end, 2 `SetViewDistance { chunks: u8 }` (one raw byte: 2 bytes encoded). The client's requested view distance, the horizontal radius in chunks of the world streamed around its player. A request, never trusted: every byte decodes; the server clamps it to `VIEW_DISTANCE_MIN..=VIEW_DISTANCE_MAX` (2 to 32, new constants of `game_protocol`, counted when out of range), caps it at its streaming radius (dedicated: `streaming_radius`; integrated: the code ceiling 32 unless `streaming_radius` is set explicitly), applies at most one change per `view_distance_cooldown_ticks` (new server setting, default 15) per link, a later request replacing the pending one (counted). It names a radius around the server-validated position, never a chunk (INV-18 holds).
+- `WorldToClient`: variant appended at the end, 4 `ViewDistance { chunks: u8 }` (2 bytes encoded): the radius the server now streams to this client, sent once per applied request after the `ChunkUnload`s a shrink causes. The client fits its fog to it (and to its own request until it arrives).
+- No new channel nor registration: both ride `IntentChannel` and `WorldChannel`, already registered; the `game_net` goldens are unchanged.
+- Semantics: ADR 0014, amendment of 2026-12-10 (view distance); the cylinder radius becomes per link, the half-height stays the server's.
+- Golden: `tests/snapshots/edit_messages__golden_wire_format.snap` (two `SetViewDistance` lines, `02 0c` and `02 ff`, and one `ViewDistance` line, `04 08`, added). Pending human review.
+
 ## v6 — 2026-12-09
 
 - `MoveInput`: field appended at the end, `fly_speed: i8`, the requested fly speed **level** relative to the base fly speed (0 = base, the `Default`; each step ≈ ×√2). One raw byte (postcard `i8`, two's complement): at most 5 bytes encoded instead of 4. Every value is valid: the simulation reads it only while flying, clamps it to its table (`game_sim::FLY_SPEED_MIN..=FLY_SPEED_MAX`, -4 to 6, ×0.25 to ×8) and caps it at the server-granted maximum. ADR 0026, amendment of 2026-12-09.

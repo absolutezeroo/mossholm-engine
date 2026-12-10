@@ -46,6 +46,12 @@ pub enum WorldToClient {
     /// The server's verdict on the client's `EditRequest` number `seq`. Acks come in request
     /// order.
     EditAck { seq: u32, result: EditResult },
+    /// The horizontal radius, in chunks, the server now streams around this client's player:
+    /// its last `ClientIntent::SetViewDistance` clamped and capped by the server's streaming
+    /// radius (ADR 0014, amendment of 2026-12-10). Sent once per applied request, after the
+    /// `ChunkUnload`s that shrinking caused. The client fits its fog to it; it never changes
+    /// what the client may ask. Decoding does not validate it (any byte is a radius).
+    ViewDistance { chunks: u8 },
 }
 
 /// Content of a chunk on the wire.
