@@ -62,7 +62,7 @@ pub const MAX_WIDEN: f32 = 3.0;
 /// Columns per side of a section: the density is chosen per 8×8 columns of a chunk (all its
 /// height), so the chunk under the camera is not dense in its far corners.
 pub const SECTION_SIZE: u16 = 8;
-const SECTIONS_PER_SIDE: usize = CHUNK_SIZE / SECTION_SIZE as usize;
+const SECTIONS_PER_SIDE: usize = (CHUNK_SIZE as usize) / SECTION_SIZE as usize;
 /// Sections per chunk.
 pub const SECTIONS: usize = SECTIONS_PER_SIDE * SECTIONS_PER_SIDE;
 

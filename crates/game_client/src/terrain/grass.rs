@@ -57,6 +57,13 @@ pub enum GrassStyle {
     #[default]
     Blades,
     /// Crossed sprite cards sampling the cover sprite (steps G0 to G3).
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "chosen from `client.ron` (C5); built only by tests until then"
+        )
+    )]
     Cards,
 }
 
