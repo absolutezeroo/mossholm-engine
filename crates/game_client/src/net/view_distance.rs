@@ -32,14 +32,19 @@ pub fn effective_view_distance(requested: ViewDistance, granted: GrantedViewDist
 }
 
 /// Sends the request when the connection is established (each time: a reconnection starts
-/// with the server's default) and when [`ViewDistance`] changes. One message per change: the
-/// server applies at most one per cooldown, the latest one, so a player stepping through the
+/// with the server's default, so the previous session's answer is forgotten until the new
+/// one arrives) and when [`ViewDistance`] changes. One message per change: the server
+/// applies at most one per cooldown, the latest one, so a player stepping through the
 /// setting is never refused.
 fn send_view_distance(
     view: Res<'_, ViewDistance>,
+    mut granted: ResMut<'_, GrantedViewDistance>,
     mut clients: Query<'_, '_, (&mut MessageSender<ClientIntent>, Ref<'_, Connected>)>,
 ) {
     for (mut sender, connected) in &mut clients {
+        if connected.is_added() {
+            granted.set_if_neq(GrantedViewDistance(None));
+        }
         if connected.is_added() || view.is_changed() {
             sender.send::<IntentChannel>(ClientIntent::SetViewDistance {
                 chunks: view.clamped(),
