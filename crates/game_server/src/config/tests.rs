@@ -10,6 +10,9 @@ use game_net::{DEV_PRIVATE_KEY, MAX_INPUT_MESSAGES_PER_FRAME};
 use game_worldgen::DEFAULT_COLUMN_CACHE;
 
 use super::*;
+use crate::config::settings::{
+    INTEGRATED_BURST_BYTES, INTEGRATED_BYTES_PER_TICK, INTEGRATED_WINDOW,
+};
 use crate::edit::{EDIT_BURST, EDIT_REFILL_TICKS, MAX_EDIT_REQUESTS_PER_FRAME};
 use crate::streaming::{
     DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK, DEFAULT_VIEW_BONUS,
@@ -698,9 +701,6 @@ fn the_integrated_flow_limits_are_the_ceilings_unless_set_explicitly() {
     assert_eq!(integrated.window, INTEGRATED_WINDOW);
     assert_eq!(integrated.bytes_per_tick, INTEGRATED_BYTES_PER_TICK);
     assert_eq!(integrated.burst_bytes, INTEGRATED_BURST_BYTES);
-    assert!(INTEGRATED_WINDOW <= MAX_WINDOW);
-    assert!(INTEGRATED_BYTES_PER_TICK <= MAX_BYTES_PER_TICK);
-    assert!(INTEGRATED_BURST_BYTES <= MAX_BURST_BYTES);
     let dedicated = defaults.streaming_limits();
     assert_eq!(dedicated.window, DEFAULT_WINDOW);
     assert_eq!(dedicated.bytes_per_tick, DEFAULT_BYTES_PER_TICK);

@@ -208,6 +208,10 @@ fn default_content_dir() -> PathBuf {
 pub const INTEGRATED_WINDOW: usize = 128;
 pub const INTEGRATED_BYTES_PER_TICK: usize = 1024 * 1024;
 pub const INTEGRATED_BURST_BYTES: usize = 8 * 1024 * 1024;
+// The integrated defaults stay within the ceilings every streaming value is clamped to.
+const _: () = assert!(INTEGRATED_WINDOW <= MAX_WINDOW);
+const _: () = assert!(INTEGRATED_BYTES_PER_TICK <= MAX_BYTES_PER_TICK);
+const _: () = assert!(INTEGRATED_BURST_BYTES <= MAX_BURST_BYTES);
 
 impl ServerConfig {
     /// Merges `sources` (default < file < environment) and validates the result, reporting
