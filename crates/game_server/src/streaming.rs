@@ -5,6 +5,8 @@
 //! - [`Interest`] (pure): the *sent* cylinder `(R, H)`; [`Interest::drawn`] is what the client
 //!   can mesh (26 neighbours loaded), [`Interest::retained`] the `(R + 2, H + 2)` unload bound.
 //! - [`ClientChunks`] (pure): per-client `Queued` / `InFlight` / `Sent` state, queue and window.
+//!   The queue is a cursor over the cylinder's precomputed send order (`order.rs`: one sorted
+//!   offset table per cylinder shape, shared), so a chunk crossing sorts and rebuilds nothing.
 //! - [`ChunkStream`] (Bevy, `stream.rs`): the component wrapping it on each link, the system
 //!   that recentres it on the player's chunk and sends from the `ChunkMessages` cache, and the
 //!   ack counters. Settings: [`StreamingLimits`], from the server configuration
@@ -21,6 +23,7 @@
 
 mod client_state;
 mod interest;
+mod order;
 mod stream;
 
 pub use client_state::{Availability, ChunkState, ClientChunks, DEFAULT_WINDOW, MAX_WINDOW};

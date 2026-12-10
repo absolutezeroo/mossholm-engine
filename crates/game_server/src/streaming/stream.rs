@@ -379,7 +379,7 @@ pub(crate) fn stream_chunks(
             ?link,
             view_distance = change.chunks,
             unloaded = change.unload.len(),
-            queued = stream.chunks.queued_len(),
+            queue = ?stream.chunks.queue_cursor(),
             superseded = stream.superseded_view_requests,
             "view distance applied"
         );
@@ -400,7 +400,7 @@ pub(crate) fn stream_chunks(
             ?link,
             ?centre,
             unloaded = unload.len(),
-            queued = stream.chunks.queued_len(),
+            queue = ?stream.chunks.queue_cursor(),
             "player changed chunk"
         );
     }
@@ -419,7 +419,7 @@ pub(crate) fn stream_chunks(
             total_sent = stream.sent,
             total_acked = stream.acked,
             in_flight = stream.chunks.in_flight_len(),
-            queued = stream.chunks.queued_len(),
+            queue = ?stream.chunks.queue_cursor(),
             budget = stream.budget,
             "chunks streamed"
         );

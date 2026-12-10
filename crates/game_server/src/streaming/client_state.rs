@@ -1,10 +1,12 @@
 //! What one client has, is receiving and still needs, and the in-flight window.
 
-use std::collections::{BTreeMap, VecDeque, btree_map::Entry};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::fmt;
 
 use game_voxel::{ChunkPos, ChunkRevision};
 
 use super::interest::Interest;
+use super::order::Order;
 
 /// Chunks sent but not yet acknowledged, at most (ADR 0014 starting value, to measure).
 pub const DEFAULT_WINDOW: usize = 32;
@@ -41,23 +43,51 @@ pub enum ChunkState {
 /// Streaming state of one client: the chunks it should have around its chunk ([`Interest`]),
 /// the send queue (nearest first) and the in-flight window.
 ///
-/// Memory is bounded by the interest: the queue never exceeds [`Interest::wanted`], the
-/// known chunks never exceed the retained cylinder plus the window.
+/// The queue is implicit: the cylinder's precomputed order (`Order`, one sorted table per
+/// cylinder shape) walked from a cursor, skipping the chunks outside the world, those the
+/// client holds (in flight or sent) and those the server will never have. A centre change
+/// only resets the cursor: no queue is rebuilt or sorted. Its other cost is the unloads: for
+/// a move to an adjacent chunk (the usual case), only the part of the retained cylinder the
+/// move leaves behind is looked at; a teleport or a new cylinder sweeps the held chunks once.
+/// The walks test "held" with one bit (`HeldBits`), so the ~29,000 entries of a radius 32
+/// cylinder cost a fraction of a millisecond, once per centre at most.
+///
+/// Memory is bounded by the interest: the held chunks never exceed the retained cylinder plus
+/// the window, the missing ones the cylinder.
 #[derive(Clone, Debug)]
 pub struct ClientChunks {
     interest: Interest,
     window: usize,
     centre: Option<ChunkPos>,
-    /// Every chunk queued, in flight or sent (a chunk unloaded while in flight is not).
+    /// Every chunk in flight or sent (a chunk unloaded while in flight is not). Never
+    /// [`ChunkState::Queued`]: the queue is the walk of `order`.
     chunks: BTreeMap<ChunkPos, ChunkState>,
-    /// Queued chunks, nearest first. Rebuilt, never appended, when the centre changes.
-    queue: VecDeque<ChunkPos>,
+    /// The keys of `chunks`, as bits, for the walks.
+    held: HeldBits,
+    /// The send order of `interest`'s cylinder.
+    order: Order,
+    /// Every entry of `order` before this index is not queued (outside the world, held, or
+    /// missing): the queue's head. Reset to 0 when the centre or the cylinder changes.
+    cursor: usize,
+    /// Every queued entry of `order` before this index (and after `cursor`) is generated or
+    /// being generated ([`Self::to_generate`]): its scan resumes here.
+    generated_up_to: usize,
+    /// Queued chunks the server will never have ([`Availability::Missing`]), forgotten until
+    /// the next centre change.
+    missing: BTreeSet<ChunkPos>,
     /// Sent and not acknowledged, in send order: the channel is ordered, so a cumulative
     /// `ChunkAck { count }` acknowledges the `count` oldest.
     in_flight: VecDeque<ChunkPos>,
-    /// Every chunk of `queue` before this index is generated or being generated
-    /// ([`Self::to_generate`]): its scan resumes here instead of rescanning the queue.
-    generated_up_to: usize,
+}
+
+/// What entry `i` of the order is for a client.
+enum Step {
+    /// Past the end of the order.
+    End,
+    /// Outside the world, held, or missing: not queued.
+    Skip,
+    /// Queued.
+    Queued(ChunkPos),
 }
 
 impl ClientChunks {
@@ -68,9 +98,12 @@ impl ClientChunks {
             window: window.clamp(1, MAX_WINDOW),
             centre: None,
             chunks: BTreeMap::new(),
-            queue: VecDeque::new(),
-            in_flight: VecDeque::new(),
+            held: HeldBits::new(interest),
+            order: Order::of(interest),
+            cursor: 0,
             generated_up_to: 0,
+            missing: BTreeSet::new(),
+            in_flight: VecDeque::new(),
         }
     }
 
@@ -83,16 +116,41 @@ impl ClientChunks {
     }
 
     pub fn state(&self, pos: ChunkPos) -> Option<ChunkState> {
-        self.chunks.get(&pos).copied()
+        if let Some(&state) = self.chunks.get(&pos) {
+            return Some(state);
+        }
+        // Not held: queued if wanted and not missing. Such a chunk is never before the
+        // cursor: the cursor passes only entries that are skipped, and a held chunk becomes
+        // not held only through a centre or cylinder change, which resets the cursor.
+        let centre = self.centre?;
+        (self.interest.contains(centre, pos) && !self.missing.contains(&pos))
+            .then_some(ChunkState::Queued)
     }
 
+    /// Chunks queued. Walks the queue (up to the whole cylinder): for tests and diagnostics,
+    /// never per tick.
     pub fn queued_len(&self) -> usize {
-        self.queue.len()
+        let Some(centre) = self.centre else {
+            return 0;
+        };
+        (self.cursor..self.order.entries())
+            .filter(|&i| matches!(self.step(centre, i), Step::Queued(_)))
+            .count()
     }
 
-    /// The queued chunk sent next, if any.
+    /// The queue's head and the order's length: how far sending got around this centre, for
+    /// the logs (constant time, unlike [`Self::queued_len`]).
+    pub fn queue_cursor(&self) -> (usize, usize) {
+        (self.cursor, self.order.entries())
+    }
+
+    /// The queued chunk sent next, if any. Walks the skipped entries after the head.
     pub fn next_queued(&self) -> Option<ChunkPos> {
-        self.queue.front().copied()
+        let centre = self.centre?;
+        (self.cursor..self.order.entries()).find_map(|i| match self.step(centre, i) {
+            Step::Queued(pos) => Some(pos),
+            Step::End | Step::Skip => None,
+        })
     }
 
     pub fn in_flight_len(&self) -> usize {
@@ -106,11 +164,10 @@ impl ClientChunks {
 
     /// Whether the client has `pos` or is receiving it (in flight or sent): what it must be
     /// told about changes of `pos` (a queued chunk goes out at its latest revision anyway).
+    /// Any position: asks the map, not the bits (which tell apart only positions near the
+    /// centre).
     pub fn holds(&self, pos: ChunkPos) -> bool {
-        matches!(
-            self.chunks.get(&pos),
-            Some(ChunkState::InFlight(_) | ChunkState::Sent(_))
-        )
+        self.chunks.contains_key(&pos)
     }
 
     /// Moves the player to `centre` (its chunk). Call it on every chunk change; same centre
@@ -118,19 +175,25 @@ impl ClientChunks {
     ///
     /// Returns the chunks to unload (`ChunkUnload`), sorted: those the client has or is
     /// receiving, outside [`Interest::retained`]. Queued chunks outside the new cylinder are
-    /// dropped silently, then the queue is rebuilt from [`Interest::wanted`] (a teleport
-    /// replaces it instead of growing it).
+    /// dropped silently (the walk around the new centre no longer meets them), and the queue
+    /// restarts from the nearest chunk (a teleport replaces it instead of growing it).
     pub fn set_centre(&mut self, centre: ChunkPos) -> Vec<ChunkPos> {
         if self.centre == Some(centre) {
             return Vec::new();
         }
-        self.recentre(centre)
+        let unload = match self.centre {
+            Some(old) if is_adjacent(old, centre) => self.unload_ring(old, centre),
+            _ => self.unload_outside(centre),
+        };
+        self.centre = Some(centre);
+        self.restart_queue();
+        unload
     }
 
     /// Replaces the cylinder (a view distance change, ADR 0014 amendment of 2026-12-10) and
     /// recomputes around the current centre exactly as a centre change does: returns the
     /// chunks to unload (sorted: those the client has or is receiving, outside the **new**
-    /// [`Interest::retained`]), drops the queued chunks outside it and rebuilds the queue, so
+    /// [`Interest::retained`]), drops the queued chunks outside it and restarts the queue, so
     /// a smaller cylinder sends nothing more and a larger one queues only what is missing.
     /// Same interest, or no centre yet (the first [`Self::set_centre`] uses it): nothing to
     /// unload. The window and what is in flight are untouched.
@@ -139,36 +202,107 @@ impl ClientChunks {
             return Vec::new();
         }
         self.interest = interest;
-        match self.centre {
-            Some(centre) => self.recentre(centre),
+        self.order = Order::of(interest);
+        let unload = match self.centre {
+            Some(centre) => self.unload_outside(centre),
             None => Vec::new(),
+        };
+        // Every held chunk is now inside the new retained cylinder: the new box holds them.
+        self.held = HeldBits::new(interest);
+        for &pos in self.chunks.keys() {
+            self.held.insert(pos);
         }
+        self.restart_queue();
+        unload
     }
 
-    /// [`Self::set_centre`] without the "same centre" shortcut.
-    fn recentre(&mut self, centre: ChunkPos) -> Vec<ChunkPos> {
-        self.centre = Some(centre);
+    /// The queue starts over from the nearest chunk: after a centre or cylinder change.
+    fn restart_queue(&mut self) {
+        self.cursor = 0;
+        self.generated_up_to = 0;
+        self.missing.clear();
+    }
+
+    /// Forgets and returns (sorted) every held chunk outside the retained cylinder around
+    /// `centre`: one pass over the held chunks (a teleport, a new cylinder).
+    fn unload_outside(&mut self, centre: ChunkPos) -> Vec<ChunkPos> {
         let retained = self.interest.retained();
         let mut unload = Vec::new();
-        self.chunks.retain(|&pos, state| match state {
-            ChunkState::Queued => false,
-            ChunkState::InFlight(_) | ChunkState::Sent(_) => {
-                let keep = retained.contains(centre, pos);
-                if !keep {
-                    unload.push(pos);
-                }
-                keep
+        self.chunks.retain(|&pos, _| {
+            let keep = retained.contains(centre, pos);
+            if !keep {
+                unload.push(pos);
             }
+            keep
         });
-        self.queue.clear();
-        self.generated_up_to = 0;
-        for pos in self.interest.wanted(centre) {
-            if let Entry::Vacant(entry) = self.chunks.entry(pos) {
-                entry.insert(ChunkState::Queued);
-                self.queue.push_back(pos);
+        for &pos in &unload {
+            self.held.remove(pos);
+        }
+        // `BTreeMap::retain` visits the keys in order: already sorted.
+        unload
+    }
+
+    /// [`Self::unload_outside`] for a move from `old` to an adjacent chunk `new`. Every held
+    /// chunk is inside the retained cylinder around `old`, so those to unload are in the part
+    /// of it outside the retained cylinder around `new`: only that part is looked at (the
+    /// columns that leave the disc, all their layers; for a vertical move, the layer every
+    /// other column leaves), with a bit test per position.
+    fn unload_ring(&mut self, old: ChunkPos, new: ChunkPos) -> Vec<ChunkPos> {
+        let retained = self.interest.retained();
+        let (r, h) = (retained.radius(), retained.half_height());
+        let r2 = i64::from(r) * i64::from(r);
+        let mut unload = Vec::new();
+        for dz in -r..=r {
+            let width = (r2 - i64::from(dz) * i64::from(dz)).isqrt();
+            let width = i32::try_from(width).unwrap_or(r);
+            for dx in -width..=width {
+                let (Some(x), Some(z)) = (old.x.checked_add(dx), old.z.checked_add(dz)) else {
+                    continue;
+                };
+                let (ndx, ndz) = (
+                    i64::from(x) - i64::from(new.x),
+                    i64::from(z) - i64::from(new.z),
+                );
+                let column_kept = ndx * ndx + ndz * ndz <= r2;
+                if column_kept && old.y == new.y {
+                    continue;
+                }
+                for dy in -h..=h {
+                    let Some(y) = old.y.checked_add(dy) else {
+                        continue;
+                    };
+                    if column_kept && (i64::from(y) - i64::from(new.y)).abs() <= i64::from(h) {
+                        continue;
+                    }
+                    let pos = ChunkPos::new(x, y, z);
+                    // In the retained box around `old`, where a bit belongs to one position
+                    // only: the bit is the map's answer, without the lookup.
+                    if pos.is_in_world() && self.held.contains(pos) {
+                        self.chunks.remove(&pos);
+                        self.held.remove(pos);
+                        unload.push(pos);
+                    }
+                }
             }
         }
+        unload.sort_unstable();
         unload
+    }
+
+    /// What entry `i` of the order is around `centre`. Every position of the order is in the
+    /// cylinder, so in the retained box the bits tell apart.
+    fn step(&self, centre: ChunkPos, i: usize) -> Step {
+        match self.order.at(centre, i) {
+            None => Step::End,
+            Some(Some(pos))
+                if pos.is_in_world()
+                    && !self.held.contains(pos)
+                    && !self.missing.contains(&pos) =>
+            {
+                Step::Queued(pos)
+            }
+            Some(_) => Step::Skip,
+        }
     }
 
     /// Takes up to `max` queued chunks, nearest first, without exceeding the window, and marks
@@ -177,8 +311,10 @@ impl ClientChunks {
     /// Strictly nearest first: it stops at the first [`Availability::Pending`] chunk, which
     /// stays queued (generation is prioritised by distance, so the head of the queue is
     /// generated next). A [`Availability::Missing`] chunk is dropped from the queue and
-    /// forgotten, so the next centre change queues it again. Each call looks at most at the
-    /// chunks it sends, the missing ones and one pending: bounded work.
+    /// forgotten, so the next centre change queues it again. Each call asks `availability`
+    /// about the chunks it sends, the missing ones and one pending at most; the entries it
+    /// skips (held, outside the world) cost a bit test each, and the head only moves forward:
+    /// the whole order once per centre at most. A full window walks nothing.
     pub fn take_next(
         &mut self,
         max: usize,
@@ -187,34 +323,39 @@ impl ClientChunks {
         let free = self.window.saturating_sub(self.in_flight.len());
         let count = max.min(free);
         let mut sent = Vec::new();
+        let Some(centre) = self.centre else {
+            return sent;
+        };
         while sent.len() < count {
-            let Some(&pos) = self.queue.front() else {
-                break;
-            };
-            match availability(pos) {
-                Availability::Pending => break,
-                Availability::Ready(rev) => {
-                    self.chunks.insert(pos, ChunkState::InFlight(rev));
-                    self.in_flight.push_back(pos);
-                    sent.push((pos, rev));
-                }
-                Availability::Missing => {
-                    self.chunks.remove(&pos);
-                }
+            match self.step(centre, self.cursor) {
+                Step::End => break,
+                Step::Skip => {}
+                Step::Queued(pos) => match availability(pos) {
+                    Availability::Pending => break,
+                    Availability::Ready(rev) => {
+                        self.chunks.insert(pos, ChunkState::InFlight(rev));
+                        self.held.insert(pos);
+                        self.in_flight.push_back(pos);
+                        sent.push((pos, rev));
+                    }
+                    Availability::Missing => {
+                        self.missing.insert(pos);
+                    }
+                },
             }
-            self.queue.pop_front();
-            self.generated_up_to = self.generated_up_to.saturating_sub(1);
+            self.cursor += 1;
         }
         sent
     }
 
     /// The queued chunks the server should generate next for this client: up to `max` of
     /// them, nearest first, among those `handled` says are neither generated nor being
-    /// generated. Looks at `scan` queue entries at most, resuming after the queue's prefix
-    /// already handled (a handled chunk stays so while it is queued: it is in the interest,
-    /// so never unloaded, and a generation task always ends loaded or failed; it is cancelled
-    /// only outside every stream's retained cylinder, so never while queued). Bounded work,
-    /// and the whole queue is scanned once per centre at most.
+    /// generated. Asks `handled` about `scan` queued entries at most, resuming after the
+    /// queue's prefix already handled (a handled chunk stays so while it is queued: it is in
+    /// the interest, so never unloaded, and a generation task always ends loaded or failed; it
+    /// is cancelled only outside every stream's retained cylinder, so never while queued).
+    /// Bounded work: the entries skipped (held, outside the world) cost a bit test each, and
+    /// the whole order is scanned once per centre at most.
     pub fn to_generate(
         &mut self,
         max: usize,
@@ -222,16 +363,29 @@ impl ClientChunks {
         mut handled: impl FnMut(ChunkPos) -> bool,
     ) -> Vec<ChunkPos> {
         let mut found = Vec::new();
-        let start = self.generated_up_to;
-        for (i, &pos) in self.queue.iter().enumerate().skip(start).take(scan) {
-            if found.len() >= max {
-                break;
+        let Some(centre) = self.centre else {
+            return found;
+        };
+        let mut looked = 0;
+        let mut i = self.generated_up_to.max(self.cursor);
+        while found.len() < max && looked < scan {
+            match self.step(centre, i) {
+                Step::End => break,
+                Step::Skip => {
+                    if found.is_empty() {
+                        self.generated_up_to = i + 1;
+                    }
+                }
+                Step::Queued(pos) => {
+                    looked += 1;
+                    if !handled(pos) {
+                        found.push(pos);
+                    } else if found.is_empty() {
+                        self.generated_up_to = i + 1;
+                    }
+                }
             }
-            if !handled(pos) {
-                found.push(pos);
-            } else if found.is_empty() {
-                self.generated_up_to = i + 1;
-            }
+            i += 1;
         }
         found
     }
@@ -259,6 +413,78 @@ impl ClientChunks {
     }
 }
 
+/// Whether `a` and `b` are the same chunk or neighbours (faces, edges, corners).
+fn is_adjacent(a: ChunkPos, b: ChunkPos) -> bool {
+    let near = |a: i32, b: i32| (i64::from(a) - i64::from(b)).abs() <= 1;
+    near(a.x, b.x) && near(a.y, b.y) && near(a.z, b.z)
+}
+
+/// The held chunks as one bit per cell of a box the size of the retained cylinder's bounding
+/// box, indexed by position modulo its sides. Every held chunk is inside the retained cylinder
+/// around the centre (`set_centre` and `set_interest` unload the others), so two held chunks
+/// never share a bit, and for a position inside that box the bit says exactly whether it is
+/// held. Outside the box a bit can belong to another chunk: ask the map there
+/// ([`ClientChunks::holds`]). About 22 KB at the code ceilings.
+#[derive(Clone)]
+struct HeldBits {
+    side: i32,
+    layers: i32,
+    words: Vec<u64>,
+}
+
+impl HeldBits {
+    fn new(interest: Interest) -> Self {
+        let retained = interest.retained();
+        let side = 2 * retained.radius() + 1;
+        let layers = 2 * retained.half_height() + 1;
+        let bits = usize::try_from(side * side * layers).unwrap_or(0);
+        Self {
+            side,
+            layers,
+            words: vec![0; bits.div_ceil(64)],
+        }
+    }
+
+    /// The word and the bit of `pos`.
+    fn slot(&self, pos: ChunkPos) -> (usize, u64) {
+        let x = pos.x.rem_euclid(self.side);
+        let z = pos.z.rem_euclid(self.side);
+        let y = pos.y.rem_euclid(self.layers);
+        // Non-negative and below `side² × layers`: the conversion never fails.
+        let index = usize::try_from((y * self.side + z) * self.side + x).unwrap_or(0);
+        (index / 64, 1 << (index % 64))
+    }
+
+    fn contains(&self, pos: ChunkPos) -> bool {
+        let (word, bit) = self.slot(pos);
+        self.words.get(word).is_some_and(|w| w & bit != 0)
+    }
+
+    fn insert(&mut self, pos: ChunkPos) {
+        let (word, bit) = self.slot(pos);
+        if let Some(w) = self.words.get_mut(word) {
+            *w |= bit;
+        }
+    }
+
+    fn remove(&mut self, pos: ChunkPos) {
+        let (word, bit) = self.slot(pos);
+        if let Some(w) = self.words.get_mut(word) {
+            *w &= !bit;
+        }
+    }
+}
+
+impl fmt::Debug for HeldBits {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let set: u32 = self.words.iter().map(|w| w.count_ones()).sum();
+        write!(
+            f,
+            "HeldBits({}×{}×{}, {set} set)",
+            self.side, self.layers, self.side
+        )
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -665,5 +891,79 @@ mod tests {
             let expected: Vec<_> = interest.wanted(second).into_iter().filter(|p| queued.contains(p)).take(order.len()).collect();
             prop_assert_eq!(order, expected);
         }
+
+        /// A walk of one-chunk moves (faces, edges, corners, vertical too) with some teleports:
+        /// the ring-only unload of an adjacent move returns exactly what a sweep of every held
+        /// chunk would, and the bits always mirror the map.
+        #[test]
+        fn adjacent_moves_unload_what_a_full_sweep_would(
+            start in any_centre(),
+            moves in proptest::collection::vec(
+                prop_oneof![
+                    4 => (-1..=1, -1..=1, -1..=1).prop_map(|(x, y, z)| (x, y, z, false)),
+                    1 => (-30..30, -3..3, -30..30).prop_map(|(x, y, z)| (x, y, z, true)),
+                ],
+                1..12,
+            ),
+            sent_per_stop in 0usize..400,
+        ) {
+            let mut client = ClientChunks::new(Interest::new(4, 2).unwrap(), 512);
+            client.set_centre(start);
+            let mut centre = start;
+            for (x, y, z, _) in moves {
+                // Hold part of the cylinder, some of it in flight.
+                let sent = client.take_next(sent_per_stop, |_| Availability::Ready(REV)).len();
+                client.ack(u16::try_from(sent / 2).unwrap());
+                let next = ChunkPos::new(centre.x + x, centre.y + y, centre.z + z);
+                let expected = client.clone().unload_outside(next);
+                prop_assert_eq!(client.set_centre(next), expected);
+                centre = next;
+                let mut bits = 0;
+                for &pos in client.chunks.keys() {
+                    prop_assert!(client.held.contains(pos), "{pos:?}");
+                    bits += 1;
+                }
+                let set: u32 = client.held.words.iter().map(|w| w.count_ones()).sum();
+                prop_assert_eq!(usize::try_from(set).unwrap(), bits);
+            }
+        }
+    }
+
+    /// A chunk crossing restarts the queue without sorting anything, and the walk to the new
+    /// chunks skips the held ones: after a full fill at radius 12, one step sends exactly the
+    /// new ring, nearest first, as a full rebuild would order it.
+    #[test]
+    fn a_crossing_sends_the_new_ring_in_the_full_order() {
+        let interest = Interest::new(12, 2).unwrap();
+        let mut client = ClientChunks::new(interest, MAX_WINDOW);
+        let origin = ChunkPos::new(0, 0, 0);
+        client.set_centre(origin);
+        drain(&mut client);
+        let next = ChunkPos::new(1, 0, 0);
+        let unload = client.set_centre(next);
+        assert!(
+            unload.is_empty(),
+            "the retained cylinder keeps one more ring"
+        );
+        let old: BTreeSet<_> = interest.wanted(origin).into_iter().collect();
+        let ring: Vec<_> = interest
+            .wanted(next)
+            .into_iter()
+            .filter(|p| !old.contains(p))
+            .collect();
+        assert!(!ring.is_empty());
+        assert_eq!(client.next_queued(), ring.first().copied());
+        let mut sent = Vec::new();
+        loop {
+            let batch = client.take_next(usize::MAX, |_| Availability::Ready(REV));
+            if batch.is_empty() {
+                break;
+            }
+            client.ack(u16::try_from(batch.len()).unwrap());
+            sent.extend(batch.into_iter().map(|(p, _)| p));
+        }
+        assert_eq!(sent, ring);
+        let (cursor, entries) = client.queue_cursor();
+        assert_eq!(cursor, entries, "the whole order walked once");
     }
 }
