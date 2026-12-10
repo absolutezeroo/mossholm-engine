@@ -316,3 +316,64 @@ fn template_round_trips_strings_that_need_escaping() {
     let layer: ToyLayer = parse_layer(&text, "t.ron").unwrap();
     assert_eq!(layer.name.as_deref(), Some(name));
 }
+
+#[derive(Default, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NestedLayer {
+    port: Option<u16>,
+    #[serde(default)]
+    view: ViewSection,
+}
+
+#[derive(Default, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ViewSection {
+    distance: Option<u32>,
+    fog: Option<bool>,
+}
+
+/// A rewritten file keeps only the values set: commented defaults read back as unset, in a
+/// section too, and a section with every field commented reads back as `()`.
+#[test]
+fn optional_fields_and_sections_parse_back_to_what_was_set() {
+    let text = Template::new("t")
+        .optional_field("port", "UDP port.", Some(&6000_u16), &5000)
+        .section("view", "View settings.")
+        .optional_field("distance", "Chunks.", None, &8_u32)
+        .optional_field("fog", "", Some(&false), &true)
+        .end_section()
+        .finish()
+        .unwrap();
+    assert!(
+        text.contains(
+            "    view: (\n        // Chunks.\n        // distance: 8,\n        fog: false,\n    ),\n"
+        ),
+        "{text}"
+    );
+    let layer: NestedLayer = parse_layer(&text, "t.ron").unwrap();
+    assert_eq!(
+        layer,
+        NestedLayer {
+            port: Some(6000),
+            view: ViewSection {
+                distance: None,
+                fog: Some(false),
+            },
+        }
+    );
+
+    let empty = Template::new("t")
+        .section("view", "")
+        .optional_field("distance", "", None, &8_u32)
+        .end_section()
+        .finish()
+        .unwrap();
+    let layer: NestedLayer = parse_layer(&empty, "t.ron").unwrap();
+    assert_eq!(layer, NestedLayer::default());
+}
+
+#[test]
+fn unbalanced_sections_are_errors() {
+    assert!(Template::new("t").section("a", "").finish().is_err());
+    assert!(Template::new("t").end_section().finish().is_err());
+}
