@@ -32,7 +32,9 @@ pub use config::{
 };
 pub use metrics::{ServerMetrics, SlowTickSettings, TickTimes, TickWork, publish_metrics};
 pub use session::FlightPolicy;
-pub use shutdown::{FinalSave, FinalSaveReport, RunOutcome, ShutdownSettings, run};
+pub use shutdown::{
+    FinalSave, FinalSaveReport, RunOutcome, ShutdownSettings, Stopping, run, running,
+};
 pub use startup::{add_server_plugins, generate_world, load_core_pack, log_world, start_netcode};
 pub use world::{
     ChunkMessages, ChunkPayloadError, ContentChange, DatabaseReport, LoadedWorld, OpenedStore,
@@ -60,6 +62,7 @@ impl Plugin for ServerPlugin {
                 streaming::plugin,
                 world::plugin,
                 metrics::plugin,
+                shutdown::plugin,
             ));
     }
 }

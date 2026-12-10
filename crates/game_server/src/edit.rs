@@ -265,7 +265,8 @@ pub(crate) fn bump_cached_chunk(
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<EditLimits>()
-        .add_systems(Update, handle_intents);
+        // Off while stopping: the world being saved stops changing.
+        .add_systems(Update, handle_intents.run_if(crate::shutdown::running));
 }
 
 /// Reads every connected client's intents. Chunk acks go to the link's [`ChunkStream`]

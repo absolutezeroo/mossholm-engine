@@ -3,7 +3,12 @@
 //!
 //! [`run`] replaces `App::run` in both binaries: one `app.update()` per `TICK_DURATION`, like
 //! Bevy's `ScheduleRunnerPlugin` (disabled in `add_server_plugins`), until the app writes
-//! `AppExit` or the stop flag is raised. Then the final save: the [`FinalSave`] schedule
+//! `AppExit` or the stop flag is raised. Then [`Stopping`] is inserted and two more frames
+//! run: in the first, lightyear's `Stop` is triggered **inside the frame** (its disconnect
+//! packets leave in that frame's `PostUpdate`; triggered between frames, the next
+//! `PreUpdate` would drop the links first and clients would only time out after 3 s) and
+//! generation is cancelled; in both, edits, streaming, generation, unloading and new players
+//! are off ([`running`]), so the state being saved stops moving. Then the final save: the [`FinalSave`] schedule
 //! (where each persistence owner queues what it still holds), a barrier request
 //! (`Request::Flush`, served after everything queued before it), and a poll of the replies
 //! until the barrier answers or the deadline of `shutdown_save_timeout_ms` minus
@@ -23,11 +28,15 @@ use std::time::{Duration, Instant};
 use bevy::app::PluginsState;
 use bevy::ecs::schedule::ScheduleLabel;
 use bevy::log::{error, info, warn};
-use bevy::prelude::{App, AppExit};
+use bevy::prelude::{
+    App, AppExit, Commands, Entity, IntoScheduleConfigs as _, Query, Res, ResMut, Resource, Update,
+    With, resource_added,
+};
 use game_persistence::{Reply, Request, RequestId, SendError};
 use game_sim::TICK_DURATION;
+use lightyear::prelude::server::{NetcodeServer, Stop};
 
-use crate::world::WorldDatabase;
+use crate::world::{ChunkGeneration, WorldDatabase};
 
 /// Default `shutdown_save_timeout_ms`: under Windows' 5 s console close, Docker's 10 s and
 /// systemd's 90 s.
@@ -37,6 +46,13 @@ pub const SHUTDOWN_SAVE_TIMEOUT_MS_RANGE: RangeInclusive<u32> = 100..=60_000;
 /// checkpoint) inside the timeout. Provisional until measured (step S4b-10).
 pub const DEFAULT_SHUTDOWN_CLOSE_RESERVE_MS: u32 = 500;
 pub const SHUTDOWN_CLOSE_RESERVE_MS_RANGE: RangeInclusive<u32> = 0..=10_000;
+/// `shutdown_save_timeout_ms - shutdown_close_reserve_ms` is at least this: the two stopping
+/// frames (about 67 ms) and a drain both fit in it.
+pub const MIN_SHUTDOWN_DRAIN_MS: u32 = 100;
+
+/// Frames run after the stop request: the first sends lightyear's disconnect packets and
+/// despawns the links, the second closes the server.
+const STOP_FRAMES: usize = 2;
 
 /// Time between two polls of the database replies during the final save.
 const POLL: Duration = Duration::from_millis(1);
@@ -60,9 +76,41 @@ impl Default for ShutdownSettings {
     }
 }
 
+/// Present from the stop request on: the server is saving and closing.
+#[derive(Resource, Debug)]
+pub struct Stopping;
+
+/// Run condition of everything that changes the world or lets players in: false while
+/// [`Stopping`].
+pub fn running(stopping: Option<Res<'_, Stopping>>) -> bool {
+    stopping.is_none()
+}
+
+pub(crate) fn plugin(app: &mut App) {
+    app.add_systems(Update, stop_server.run_if(resource_added::<Stopping>));
+}
+
+/// The first stopping frame: lightyear's `Stop` on the server (queued by `Commands`, applied
+/// in this `Update`, so its disconnect packets leave in this frame's `PostUpdate`) and every
+/// generation task cancelled (the running ones finish while the database drains).
+fn stop_server(
+    servers: Query<'_, '_, Entity, With<NetcodeServer>>,
+    generation: Option<ResMut<'_, ChunkGeneration>>,
+    mut commands: Commands<'_, '_>,
+) {
+    for server in &servers {
+        commands.trigger(Stop { entity: server });
+    }
+    if let Some(mut generation) = generation {
+        generation.cancel_all();
+    }
+}
+
 /// Run once when the server stops, after the last tick, with full `World` access: each
 /// persistence owner adds a system that queues what it still holds (`try_send` on
-/// `WorldDatabase`). The barrier is queued after it.
+/// `WorldDatabase`). The barrier is queued after it. The players are already gone then
+/// (lightyear despawned them with their links in the first stopping frame): their state is
+/// queued on `Disconnected` (step S4c), or in `stop_server` before the `Stop`.
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FinalSave;
 
@@ -112,8 +160,20 @@ pub fn run(mut app: App, stop: &AtomicBool, settings: ShutdownSettings) -> RunOu
             std::thread::sleep(rest);
         }
     };
+    // The budget counts from the stop request.
     let deadline = Instant::now() + settings.save_timeout.saturating_sub(settings.close_reserve);
     info!("server stopping: saving the world");
+    app.insert_resource(Stopping);
+    // Part of the budget (about 2 ticks); no wait after the last one.
+    for frame in 0..STOP_FRAMES {
+        let started = Instant::now();
+        app.update();
+        if frame + 1 < STOP_FRAMES
+            && let Some(rest) = TICK_DURATION.checked_sub(started.elapsed())
+        {
+            std::thread::sleep(rest);
+        }
+    }
     let save = final_save(&mut app, deadline);
     // The generation pool, the sockets and the tick's side of the database go now, before
     // the caller closes the world.

@@ -73,6 +73,10 @@ struct Net {
     /// Server: the client's player is put back here before every step (a held position, so
     /// that gravity never moves it to another chunk).
     hold: Option<SubBlockPos>,
+    /// A second sender of the server-to-client channel, so that the channel stays open when
+    /// the server drops its end of the link: a stopping server can then tell the client only
+    /// through its disconnect packets, as over UDP.
+    _keep_open: Box<dyn std::any::Any>,
 }
 
 impl Net {
@@ -156,7 +160,12 @@ impl Net {
             .add_systems(Update, drain_world_messages);
         client.finish();
         client.cleanup();
-        let (client_io, server_io) = CrossbeamIo::new_pair();
+        // `CrossbeamIo::new_pair`, with a spare sender to the client (`_keep_open`).
+        let (to_client, client_rx) = crossbeam_channel::unbounded();
+        let (to_server, server_rx) = crossbeam_channel::unbounded();
+        let keep_open = to_client.clone();
+        let client_io = CrossbeamIo::new(to_server, client_rx);
+        let server_io = CrossbeamIo::new(to_client, server_rx);
         let auth = Authentication::Manual {
             server_addr: SERVER_ADDR,
             client_id: 1,
@@ -212,6 +221,7 @@ impl Net {
             link,
             now,
             hold: None,
+            _keep_open: Box::new(keep_open),
         };
         net.step_until(|net| {
             net.client
@@ -762,6 +772,74 @@ fn disconnect_despawns_the_player() {
     assert!(
         net.server.world().get_entity(net.link).is_err(),
         "the link is gone too"
+    );
+}
+
+/// Step S4b-7b: a stopping server triggers lightyear's `Stop` inside a frame, so its client
+/// is told by the disconnect packets themselves (the harness keeps the channel to the client
+/// open, as UDP would) within a few frames, not by netcode's 3 s timeout; and while stopping,
+/// an edit is not applied (the world being saved stops changing). A `Stop` triggered between
+/// frames would despawn the link before the packets leave, and this test would time out.
+#[test]
+fn a_stopping_server_tells_its_clients_and_applies_no_more_edits() {
+    use game_protocol::Edit;
+    use game_voxel::{BlockId, BlockPos};
+    use lightyear::prelude::client::{Disconnected, DisconnectedReason};
+
+    let mut net = Net::new();
+    net.own_player();
+    let (_, feet) = net.server_players()[0];
+    let below = feet.0.block();
+    let send_break = |net: &mut Net, seq: u32, block: BlockPos| {
+        net.client
+            .world_mut()
+            .get_mut::<MessageSender<ClientIntent>>(net.client_entity)
+            .unwrap()
+            .send::<IntentChannel>(ClientIntent::EditRequest {
+                seq,
+                edit: Edit::Break { block },
+            });
+    };
+    let server_block =
+        |net: &Net, pos: BlockPos| net.server.world().resource::<VoxelWorld>().block(pos);
+    // Control: while running, breaking the block under the feet is applied.
+    let first = BlockPos::new(below.x, below.y - 1, below.z);
+    assert_ne!(server_block(&net, first), Some(BlockId::AIR));
+    send_break(&mut net, 0, first);
+    net.step_until(|net| server_block(net, first) == Some(BlockId::AIR));
+    // Past the edit cooldown and the rate limiter: only `Stopping` can refuse the next one.
+    net.steps(30);
+    // Stopping: the next one, sent in the same frame, is not.
+    let second = BlockPos::new(first.x, first.y - 1, first.z);
+    let before = server_block(&net, second);
+    assert_ne!(before, Some(BlockId::AIR));
+    net.server.insert_resource(game_server::Stopping);
+    send_break(&mut net, 1, second);
+    let mut frames = 0;
+    let mut reason = None;
+    net.step_until(|net| {
+        frames += 1;
+        reason = net
+            .client
+            .world()
+            .get::<Disconnected>(net.client_entity)
+            .map(|disconnected| disconnected.reason.clone());
+        reason.is_some()
+    });
+    assert!(
+        matches!(reason, Some(DisconnectedReason::ByPeer(_))),
+        "{reason:?}"
+    );
+    // A few frames at 30 Hz, far below the 3 s (90 frames) timeout.
+    assert!(frames <= 5, "told after {frames} frames");
+    assert_eq!(
+        server_block(&net, second),
+        before,
+        "an edit applied while stopping"
+    );
+    assert!(
+        net.server_players().is_empty(),
+        "the player went with its link"
     );
 }
 

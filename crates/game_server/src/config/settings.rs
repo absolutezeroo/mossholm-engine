@@ -31,7 +31,7 @@ use crate::metrics::{
 };
 use crate::session::{DEFAULT_MAX_FLY_SPEED, FlightPolicy};
 use crate::shutdown::{
-    DEFAULT_SHUTDOWN_CLOSE_RESERVE_MS, DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,
+    DEFAULT_SHUTDOWN_CLOSE_RESERVE_MS, DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS, MIN_SHUTDOWN_DRAIN_MS,
     SHUTDOWN_CLOSE_RESERVE_MS_RANGE, SHUTDOWN_SAVE_TIMEOUT_MS_RANGE, ShutdownSettings,
 };
 use crate::streaming::{
@@ -736,12 +736,18 @@ impl ServerConfig {
             SHUTDOWN_CLOSE_RESERVE_MS_RANGE,
             errors,
         );
-        if self.shutdown_close_reserve_ms.value >= self.shutdown_save_timeout_ms.value {
+        if self.shutdown_save_timeout_ms.value
+            < self
+                .shutdown_close_reserve_ms
+                .value
+                .saturating_add(MIN_SHUTDOWN_DRAIN_MS)
+        {
             errors.push(ConfigError {
                 field: "shutdown_close_reserve_ms".to_owned(),
                 origin: self.shutdown_close_reserve_ms.origin.clone(),
                 message: format!(
-                    "must be less than shutdown_save_timeout_ms ({})",
+                    "must leave at least {MIN_SHUTDOWN_DRAIN_MS} ms of shutdown_save_timeout_ms \
+                     ({}) for stopping and saving",
                     self.shutdown_save_timeout_ms.value
                 ),
             });
@@ -1245,8 +1251,8 @@ impl ServerConfig {
             "shutdown_close_reserve_ms",
             &format!(
                 "Milliseconds of shutdown_save_timeout_ms kept for closing the world database\n\
-                 (its last checkpoint) after the final save. Less than\n\
-                 shutdown_save_timeout_ms. Range: {} to {}.",
+                 (its last checkpoint) after the final save; shutdown_save_timeout_ms minus\n\
+                 this is at least 100. Range: {} to {}.",
                 SHUTDOWN_CLOSE_RESERVE_MS_RANGE.start(),
                 SHUTDOWN_CLOSE_RESERVE_MS_RANGE.end()
             ),

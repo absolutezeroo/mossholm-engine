@@ -127,8 +127,8 @@
     // console process 5 seconds after its console is closed. Range: 100 to 60000.
     shutdown_save_timeout_ms: 4000,
     // Milliseconds of shutdown_save_timeout_ms kept for closing the world database
-    // (its last checkpoint) after the final save. Less than
-    // shutdown_save_timeout_ms. Range: 0 to 10000.
+    // (its last checkpoint) after the final save; shutdown_save_timeout_ms minus
+    // this is at least 100. Range: 0 to 10000.
     shutdown_close_reserve_ms: 500,
     // World database (worlds_dir/world_name/world.sqlite): flush every commit to the
     // disk (SQLite synchronous=FULL). Off (NORMAL): a crash of the server loses nothing

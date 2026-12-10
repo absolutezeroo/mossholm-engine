@@ -185,6 +185,13 @@ struct Burst {
 }
 
 impl ChunkGeneration {
+    /// Drops every task (the server is stopping): a queued one never runs, a running one
+    /// finishes its chunk and the result is thrown away.
+    pub(crate) fn cancel_all(&mut self) {
+        self.cancelled += self.tasks.len() as u64;
+        self.tasks.clear();
+    }
+
     /// Whether `pos` is being generated.
     pub fn in_progress(&self, pos: ChunkPos) -> bool {
         self.tasks.contains_key(&pos)
@@ -277,7 +284,8 @@ pub(super) fn plugin(app: &mut App) {
         (
             collect_generated.before(crate::streaming::stream_chunks),
             spawn_generation.after(crate::streaming::stream_chunks),
-        ),
+        )
+            .run_if(crate::shutdown::running),
     );
 }
 

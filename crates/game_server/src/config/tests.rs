@@ -178,6 +178,10 @@ fn shutdown_settings_are_read_from_the_file_and_the_reserve_fits_the_timeout() {
             "(shutdown_save_timeout_ms: 400, shutdown_close_reserve_ms: 400)",
             "shutdown_close_reserve_ms",
         ),
+        (
+            "(shutdown_save_timeout_ms: 400, shutdown_close_reserve_ms: 301)",
+            "shutdown_close_reserve_ms",
+        ),
     ] {
         let found = errors(Some(text), &[]);
         assert!(found.iter().any(|e| e.0 == field), "{text}: {found:?}");

@@ -658,3 +658,37 @@ fn round_robin_starts_after_the_cursor_and_wraps() {
             .is_none()
     );
 }
+
+/// Step S4b-7b: the first stopping frame cancels every generation task (counted), and while
+/// stopping nothing is generated or loaded any more, even once the generator could answer.
+#[test]
+fn stopping_cancels_generation_and_loads_nothing_more() {
+    let (generator, gate, _calls) = gated();
+    let limits = WorldLimits {
+        generation_tasks_per_tick: 4,
+        generation_max_tasks: 10,
+        ..WorldLimits::default()
+    };
+    let mut app = app(generator, limits);
+    app.add_plugins(crate::shutdown::plugin);
+    add_stream(&mut app, SMALL, ChunkPos::new(0, 0, 0));
+    tick(&mut app);
+    tick(&mut app);
+    let running = in_progress(&app);
+    assert!(running > 0);
+    let cancelled = app.world().resource::<ChunkGeneration>().cancelled;
+
+    app.insert_resource(crate::shutdown::Stopping);
+    tick(&mut app);
+    assert_eq!(in_progress(&app), 0);
+    assert_eq!(
+        app.world().resource::<ChunkGeneration>().cancelled,
+        cancelled + running as u64
+    );
+    gate.open();
+    for _ in 0..10 {
+        tick(&mut app);
+    }
+    assert_eq!(in_progress(&app), 0, "nothing generated while stopping");
+    assert!(loaded(&app).is_empty(), "nothing loaded while stopping");
+}

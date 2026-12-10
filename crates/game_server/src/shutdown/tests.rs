@@ -158,8 +158,10 @@ fn the_loop_runs_one_update_per_tick() {
     let started = Instant::now();
     let outcome = run(app, &stop, ShutdownSettings::default());
     assert!(outcome.save.saved, "no database: nothing to wait for");
-    assert_eq!(updates.load(Ordering::Relaxed), 6);
-    // Five sleeps between six updates; a lower bound only (the machine may be slower).
+    // Six ticks, then the two stopping frames (`STOP_FRAMES`).
+    assert_eq!(updates.load(Ordering::Relaxed), 8);
+    // At least five sleeps between the six ticks; a lower bound only (the machine may be
+    // slower).
     assert!(
         started.elapsed() >= TICK_DURATION * 5,
         "{:?}",

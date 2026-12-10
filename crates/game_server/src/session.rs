@@ -104,8 +104,13 @@ fn spawn_player(
     limits: Res<'_, EditLimits>,
     streaming: Res<'_, StreamingLimits>,
     flight: Res<'_, FlightPolicy>,
+    stopping: Option<Res<'_, crate::shutdown::Stopping>>,
     mut commands: Commands<'_, '_>,
 ) {
+    // The server is closing: lightyear's `Stop` disconnects this link in the same frame.
+    if stopping.is_some() {
+        return;
+    }
     let link = trigger.entity;
     // A client-side `Connected` (host mode, never used here) has no `ClientOf`.
     let Ok(remote) = links.get(link) else {

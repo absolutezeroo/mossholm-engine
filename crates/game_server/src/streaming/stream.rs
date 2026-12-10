@@ -394,7 +394,12 @@ pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<StreamingLimits>()
         .init_resource::<SendOrders>()
         .add_systems(Startup, warm_send_orders)
-        .add_systems(Update, stream_chunks.after(crate::edit::handle_intents));
+        .add_systems(
+            Update,
+            stream_chunks
+                .after(crate::edit::handle_intents)
+                .run_if(crate::shutdown::running),
+        );
 }
 
 /// Builds, before the first tick, the nearest-first order of every cylinder a client can

@@ -44,3 +44,5 @@ game_content = { workspace = true, features = ["test-support"] }
 # (src/shutdown/tests.rs), as game_persistence's own tests do.
 sqlx = { workspace = true, features = ["runtime-tokio", "sqlite-bundled"] }
 tokio = { workspace = true, features = ["rt"] }
+# tests/connection.rs builds its in-memory link by hand (a channel kept open on purpose).
+crossbeam-channel.workspace = true
