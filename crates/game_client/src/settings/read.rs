@@ -72,6 +72,17 @@ pub fn doc<T, R: Rule<T>>(lines: &[&str], rule: &R) -> String {
     doc.join("\n")
 }
 
+/// An explicit `Some(value)` as `value`, `None` as unset (`None` here), anything else as is:
+/// the files accept both `radius: 8` and `radius: Some(8)`, like the server's
+/// (`implicit_some`), for values and sections alike.
+pub fn unwrap_option(value: Value) -> Option<Value> {
+    match value {
+        Value::Option(Some(inner)) => Some(*inner),
+        Value::Option(None) => None,
+        value => Some(value),
+    }
+}
+
 /// Reads the values of one file, collecting the warnings and whether anything was dropped.
 pub struct Reader<'a> {
     text: &'a str,
@@ -105,11 +116,7 @@ impl<'a> Reader<'a> {
         value: Value,
         rule: &R,
     ) -> Option<T> {
-        let value = match value {
-            Value::Option(Some(inner)) => *inner,
-            Value::Option(None) => return None,
-            value => value,
-        };
+        let value = unwrap_option(value)?;
         let checked = value
             .into_rust::<T>()
             .map_err(|e| e.to_string())
@@ -179,12 +186,18 @@ pub trait Section: Default {
 
     /// The section's fields as template lines: set values, else `defaults` commented.
     fn write(&self, defaults: &Self::Resource, template: Template) -> Template;
+
+    /// `section.field = value` for each field this layer sets (the start-up log).
+    fn set_values(&self) -> Vec<String>;
 }
 
-/// Reads section `S` from its value: a struct `(field: value, ...)`, or `()` for "every field
-/// at its default". Anything else is reset with a warning.
+/// Reads section `S` from its value: a struct `(field: value, ...)` (also as `Some(...)`), or
+/// `()` / `None` for "every field at its default". Anything else is reset with a warning.
 pub fn read_section<S: Section>(value: Value, reader: &mut Reader<'_>) -> S {
     let mut layer = S::default();
+    let Some(value) = unwrap_option(value) else {
+        return layer;
+    };
     let map = match value {
         Value::Map(map) => map,
         // `()`, and `( // comments only )`, which `ron` reads as an empty tuple.
@@ -296,6 +309,16 @@ macro_rules! section {
                         &defaults.$field,
                     )
                 )*
+            }
+
+            fn set_values(&self) -> Vec<String> {
+                let mut values = Vec::new();
+                $(
+                    if let Some(value) = &self.$field {
+                        values.push(format!("{}.{} = {:?}", $name, stringify!($field), value));
+                    }
+                )*
+                values
             }
         }
     };

@@ -15,21 +15,24 @@ use std::env::VarError;
 use std::ffi::OsString;
 use std::fs;
 use std::io::{ErrorKind, Write as _};
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
-use bevy::log::{info, warn};
-use game_content::config::EnvLookup;
+use bevy::log::{debug, info, warn};
+use game_content::config::{ConfigErrors, EnvLookup, env_override};
 
-use super::{ClientSettings, Sources, env};
+use super::{ClientSettings, PathValue, Sources, env};
 
 /// Name of the settings file.
 pub const FILE_NAME: &str = "client.ron";
 /// Folder of the game in the user config folder.
 const APP_DIR: &str = "voxel-mmo";
 
-/// The process environment for [`EnvLookup`]. A set but non-Unicode variable reads as "",
-/// which no setting accepts: never a silent fallback to a default.
+/// The process environment for [`EnvLookup`]. A set but non-Unicode variable reads as "":
+/// every client variable refuses it with an error naming it (a path variable through
+/// `PathValue`, the others because "" does not parse), never a silent fallback to a default
+/// or the path "".
 pub fn process_env(name: &str) -> Option<String> {
     match std::env::var(name) {
         Err(VarError::NotPresent) => None,
@@ -37,13 +40,20 @@ pub fn process_env(name: &str) -> Option<String> {
     }
 }
 
-/// Where `client.ron` is: `VOXEL_CLIENT_CONFIG` if set, else the user config folder, else
-/// (no home folder) the working directory, with a warning.
-pub fn settings_path(lookup: EnvLookup<'_>) -> (PathBuf, Option<String>) {
-    if let Some(path) = lookup(env::CLIENT_CONFIG) {
-        return (PathBuf::from(path), None);
+/// Where `client.ron` is: `VOXEL_CLIENT_CONFIG` if set (an empty value is an error), else the
+/// user config folder, else (no home folder) the working directory, with a warning.
+pub fn settings_path(
+    lookup: EnvLookup<'_>,
+) -> Result<(PathBuf, Option<String>), ConfigErrors> {
+    let mut errors = ConfigErrors::default();
+    let named = env_override::<PathValue>(lookup, "client_config", env::CLIENT_CONFIG, &mut errors);
+    if let Some(path) = named {
+        return Ok((path.value.0, None));
     }
-    match dirs::config_dir() {
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    Ok(match dirs::config_dir() {
         Some(dir) => (dir.join(APP_DIR).join(FILE_NAME), None),
         None => (
             PathBuf::from(FILE_NAME),
@@ -52,7 +62,7 @@ pub fn settings_path(lookup: EnvLookup<'_>) -> (PathBuf, Option<String>) {
                  directory"
             )),
         ),
-    }
+    })
 }
 
 /// What to log about the settings once logging is up (the settings are read before the
@@ -60,8 +70,11 @@ pub fn settings_path(lookup: EnvLookup<'_>) -> (PathBuf, Option<String>) {
 #[derive(Debug)]
 pub struct SettingsReport {
     pub path: PathBuf,
-    /// The effective top-level settings (`ClientSettings`'s `Display`).
+    /// The effective top-level settings and the section values the file set
+    /// (`ClientSettings`'s `Display`).
     pub summary: String,
+    /// Logged at `debug` level only (no IP address in `info` logs, INV-13).
+    pub connect_addr: SocketAddr,
     pub notes: Vec<String>,
     pub warnings: Vec<String>,
 }
@@ -73,6 +86,7 @@ impl SettingsReport {
             self.path.display(),
             self.summary
         );
+        debug!(connect_addr = %self.connect_addr, "client settings");
         for note in &self.notes {
             info!("{note}");
         }
@@ -109,12 +123,23 @@ pub fn load_integrated(lookup: EnvLookup<'_>) -> anyhow::Result<LoadedClientSett
 }
 
 fn load(lookup: EnvLookup<'_>) -> anyhow::Result<LoadedClientSettings> {
-    let (path, location_warning) = settings_path(lookup);
+    let (path, location_warning) = match settings_path(lookup) {
+        Ok(found) => found,
+        Err(mut errors) => {
+            // Every environment error at once: the other variables too.
+            if let Err(more) = ClientSettings::from_env(lookup) {
+                for error in more.as_slice() {
+                    errors.push(error.clone());
+                }
+            }
+            return Err(errors.into());
+        }
+    };
     let mut warnings: Vec<String> = location_warning.into_iter().collect();
     let mut notes = Vec::new();
     let shown = path.display().to_string();
-    // `writable`: an unreadable file (permissions) is never replaced.
-    let (text, writable) = match fs::read_to_string(&path) {
+    // `writable`: an unreadable path (permissions, a folder) is never replaced.
+    let (text, mut writable) = match fs::read_to_string(&path) {
         Ok(text) => (Some(text), true),
         Err(e) if e.kind() == ErrorKind::NotFound => (None, true),
         Err(e) => {
@@ -130,6 +155,16 @@ fn load(lookup: EnvLookup<'_>) -> anyhow::Result<LoadedClientSettings> {
         env: lookup,
     })?;
     warnings.extend(loaded.warnings);
+    // A read-only file is the player's choice: respected, with one warning when it would
+    // have been corrected.
+    let read_only = text.is_some()
+        && fs::metadata(&path).is_ok_and(|metadata| metadata.permissions().readonly());
+    if read_only && loaded.rewrite.is_some() {
+        warnings.push(format!(
+            "{shown} is read-only: the corrected settings are used but not saved"
+        ));
+        writable = false;
+    }
     if let Some(new_text) = loaded.rewrite.filter(|_| writable) {
         match write_atomically(&path, &new_text, text.is_some()) {
             Ok(()) if text.is_some() => warnings.push(format!(
@@ -146,6 +181,7 @@ fn load(lookup: EnvLookup<'_>) -> anyhow::Result<LoadedClientSettings> {
         report: SettingsReport {
             path,
             summary: loaded.settings.to_string(),
+            connect_addr: loaded.settings.connect_addr.value,
             notes,
             warnings,
         },

@@ -6,7 +6,8 @@
 // Overrides: VOXEL_CONNECT_ADDR, VOXEL_VIEW_DISTANCE, VOXEL_CONTENT_DIR, VOXEL_CLIENT_ID;
 // this file's path: VOXEL_CLIENT_CONFIG (default: client.ron in the user config folder).
 // Optional: content_dir: "path/to/content" (default: the content/ folder of the repository
-// this client was built from).
+// this client was built from; a relative path is from the working directory). Single player
+// (the game executable) ignores it: it uses the content of its integrated server.
 (
     // Format version of this file (written by the game).
     version: 1,

@@ -239,6 +239,12 @@ impl Section for ToonLayer {
                 &defaults.outline.enabled,
             )
     }
+
+    fn set_values(&self) -> Vec<String> {
+        let preset = self.preset.as_ref().map(|p| format!("toon.preset = {p:?}"));
+        let outlines = self.outlines.map(|o| format!("toon.outlines = {o}"));
+        preset.into_iter().chain(outlines).collect()
+    }
 }
 
 /// The `fly` section. The file holds milliseconds, the resource a `Duration`.
@@ -285,5 +291,12 @@ impl Section for FlyLayer {
             self.double_tap_window_ms.as_ref(),
             &default_ms,
         )
+    }
+
+    fn set_values(&self) -> Vec<String> {
+        self.double_tap_window_ms
+            .map(|ms| format!("fly.double_tap_window_ms = {ms}"))
+            .into_iter()
+            .collect()
     }
 }

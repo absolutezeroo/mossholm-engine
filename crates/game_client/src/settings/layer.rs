@@ -9,7 +9,7 @@ use ron::Value;
 use serde::Deserialize;
 
 use super::DEFAULT_CONNECT_ADDR;
-use super::read::{Any, Reader, Section, doc, read_section, write_section};
+use super::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_section};
 use super::sections::{
     DebugLayer, FlyLayer, FreeCameraLayer, GrassLayer, MeshingLayer, RemoteLayer, ToonLayer,
 };
@@ -69,6 +69,9 @@ pub struct ReadFile {
 /// Reads `text` (the contents of the file `path`): a syntax error resets every setting (the
 /// caller keeps the old file as `.bak`); otherwise each faulty value is reset on its own.
 pub fn read_file(text: &str, path: &str) -> ReadFile {
+    // A Windows editor may save with a byte order mark, which `ron` refuses: it must never
+    // reset every setting.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let value: Value = match parse_layer(text, path) {
         Ok(value) => value,
         Err(error) => {
@@ -101,7 +104,10 @@ pub fn read_file(text: &str, path: &str) -> ReadFile {
 
     // The version first: it decides whether this game may rewrite the file.
     let mut layer = ClientSettingsLayer::default();
-    let version = map.remove(&Value::String("version".to_owned()));
+    // `Some(2)` like `2`, `None` as missing.
+    let version = map
+        .remove(&Value::String("version".to_owned()))
+        .and_then(unwrap_option);
     let newer = version
         .clone()
         .and_then(|value| value.into_rust::<u32>().ok())
@@ -163,7 +169,8 @@ Precedence: code default < this file < environment variable. Read at start-up.\n
 Overrides: VOXEL_CONNECT_ADDR, VOXEL_VIEW_DISTANCE, VOXEL_CONTENT_DIR, VOXEL_CLIENT_ID;\n\
 this file's path: VOXEL_CLIENT_CONFIG (default: client.ron in the user config folder).\n\
 Optional: content_dir: \"path/to/content\" (default: the content/ folder of the repository\n\
-this client was built from).";
+this client was built from; a relative path is from the working directory). Single player\n\
+(the game executable) ignores it: it uses the content of its integrated server.";
 
 /// The file for `layer`: its set values, the others as commented defaults, so it reads back
 /// to `layer` (with the current version).
@@ -195,7 +202,8 @@ pub fn write_file(layer: &ClientSettingsLayer) -> Result<String, ConfigErrors> {
     if let Some(content_dir) = &layer.content_dir {
         template = template.field(
             "content_dir",
-            "Folder holding the content packs.",
+            "Folder holding the content packs (relative: from the working directory). Single\n\
+             player ignores it (its integrated server's content is used).",
             content_dir,
         );
     }

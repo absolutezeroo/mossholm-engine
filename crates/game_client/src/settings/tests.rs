@@ -329,6 +329,17 @@ fn sections_override_their_resources() {
     assert_eq!(settings.toon, cel_hard);
     assert_eq!(settings.fly.double_tap_window, Duration::from_millis(400));
     assert_eq!(settings.remote.port, 16000);
+    // The start-up log lists what the file set.
+    let summary = settings.to_string();
+    for line in [
+        "grass.radius = 32.0 (file)",
+        "toon.preset = \"cel_hard\" (file)",
+        "fly.double_tap_window_ms = 400 (file)",
+        "remote.port = 16000 (file)",
+    ] {
+        assert!(summary.contains(line), "{line}: {summary}");
+    }
+    assert!(!summary.contains("walk_speed = 30"), "{summary}");
 }
 
 #[test]
@@ -436,4 +447,248 @@ fn single_player_ignores_the_connection_variables() {
         "{:?}",
         loaded.report.warnings
     );
+}
+
+/// A Windows editor may save with a byte order mark: it must not reset every setting.
+#[test]
+fn a_byte_order_mark_is_ignored() {
+    let loaded = load("\u{feff}(version: 1, view_distance: 12)", &no_env);
+    assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+    assert!(loaded.rewrite.is_none());
+    assert_eq!(loaded.settings.view_distance.value.chunks(), 12);
+}
+
+/// `version: Some(2)` is a newer file like `version: 2`: never reset and rewritten.
+#[test]
+fn a_newer_version_written_as_some_is_still_newer() {
+    let loaded = load("(version: Some(2), view_distance: 12)", &no_env);
+    assert!(warned(&loaded.warnings, &["newer game (version 2"]));
+    assert!(loaded.rewrite.is_none());
+    assert_eq!(loaded.settings.view_distance.value.chunks(), 12);
+}
+
+#[test]
+fn a_section_written_as_some_is_read() {
+    let loaded = load(
+        "(version: 1, grass: Some((radius: 20.0)), fly: None)",
+        &no_env,
+    );
+    assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+    assert_eq!(loaded.settings.grass.radius, 20.0);
+    assert_eq!(loaded.settings.fly, FlyControls::default());
+}
+
+#[test]
+fn content_dir_precedence_is_default_file_env() {
+    let loaded = load("(version: 1)", &no_env);
+    assert_eq!(loaded.settings.content_dir.value, default_content_dir());
+    assert_eq!(loaded.settings.content_dir.origin, ConfigOrigin::Default);
+
+    let file = "(version: 1, content_dir: \"from_file\")";
+    let loaded = load(file, &no_env);
+    assert_eq!(
+        loaded.settings.content_dir.value,
+        PathBuf::from("from_file")
+    );
+    assert_eq!(loaded.settings.content_dir.origin, ConfigOrigin::file(PATH));
+
+    let loaded = load(file, &env_of(&[(env::CONTENT_DIR, "from_env")]));
+    assert_eq!(loaded.settings.content_dir.value, PathBuf::from("from_env"));
+    assert_eq!(
+        loaded.settings.content_dir.origin,
+        ConfigOrigin::Env {
+            name: env::CONTENT_DIR
+        }
+    );
+}
+
+/// The faulty file values are reset and the file repaired, while a valid environment
+/// override still wins (and is never written into the file).
+#[test]
+fn a_faulty_file_with_a_valid_environment_override() {
+    let loaded = load(FAULTY, &env_of(&[(env::VIEW_DISTANCE, "4")]));
+    assert!(warned(
+        &loaded.warnings,
+        &["view_distance: 99 is out of range"]
+    ));
+    assert_eq!(loaded.settings.view_distance.value.chunks(), 4);
+    assert_eq!(
+        loaded.settings.view_distance.origin,
+        ConfigOrigin::Env {
+            name: env::VIEW_DISTANCE
+        }
+    );
+    let rewritten = read_file(&loaded.rewrite.unwrap(), PATH);
+    assert_eq!(rewritten.layer.view_distance, None);
+    assert_eq!(rewritten.layer.grass.cards_per_block, Some(2));
+}
+
+/// An empty path variable (also what a non-Unicode value reads as) is an error naming it,
+/// never the path "".
+#[test]
+fn an_empty_path_variable_is_an_error() {
+    let errors = ClientSettings::from_env(&env_of(&[(env::CONTENT_DIR, "")])).unwrap_err();
+    assert!(errors.to_string().contains(env::CONTENT_DIR), "{errors}");
+
+    let lookup = env_of(&[(env::CLIENT_CONFIG, ""), (env::CONNECT_ADDR, "nowhere")]);
+    assert!(settings_path(&lookup).is_err());
+    // Every environment error at once.
+    let error = format!("{:#}", load_standalone(&lookup).unwrap_err());
+    assert!(error.contains(env::CLIENT_CONFIG), "{error}");
+    assert!(error.contains(env::CONNECT_ADDR), "{error}");
+}
+
+/// A stale invalid deprecated alias does not stop a client that sets the new name.
+#[test]
+fn the_deprecated_alias_is_not_parsed_when_the_new_name_is_set() {
+    let env = env_of(&[
+        (env::CONNECT_ADDR, "127.0.0.1:6002"),
+        (env::SERVER_ADDR, "not an address"),
+    ]);
+    let loaded = load("(version: 1)", &env);
+    assert_eq!(loaded.settings.connect_addr.value.port(), 6002);
+    assert!(warned(&loaded.warnings, &["the old one is ignored"]));
+}
+
+/// Every commented default of `template`, uncommented (doc comments stay), and how many.
+fn uncomment_defaults(template: &str) -> (String, usize) {
+    let is_entry = |text: &str| {
+        text.ends_with(',')
+            && text.split_once(": ").is_some_and(|(name, _)| {
+                !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '_')
+            })
+    };
+    let mut count = 0;
+    let mut text = String::new();
+    for line in template.lines() {
+        let entry = line.trim_start();
+        let indent = &line[..line.len() - entry.len()];
+        match entry.strip_prefix("// ") {
+            Some(entry) if indent.len() >= 4 && is_entry(entry) => {
+                count += 1;
+                text.push_str(&format!("{indent}{entry}\n"));
+            }
+            _ => text.push_str(&format!("{line}\n")),
+        }
+    }
+    (text, count)
+}
+
+/// The template with every default uncommented reads back to the defaults with no warning,
+/// and sets every field (`game_content/AGENTS.md`: every field present).
+#[test]
+fn the_template_uncommented_reads_back_to_the_defaults_with_every_field() {
+    let (text, uncommented) = uncomment_defaults(&ClientSettings::template().unwrap());
+    assert!(uncommented > 0);
+    let loaded = load(&text, &no_env);
+    assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+    assert!(loaded.rewrite.is_none());
+    let settings = &loaded.settings;
+    assert_eq!(settings.connect_addr.value, DEFAULT_CONNECT_ADDR);
+    assert_eq!(settings.connect_addr.origin, ConfigOrigin::file(PATH));
+    assert_eq!(settings.view_distance.value, ViewDistance::DEFAULT);
+    assert_eq!(settings.debug, DebugSettings::default());
+    assert_eq!(settings.free_camera, FreeCameraSettings::default());
+    assert_eq!(settings.meshing, MeshingSettings::default());
+    assert_eq!(settings.grass, GrassSettings::default());
+    assert_eq!(settings.toon, ToonSettings::default());
+    assert_eq!(settings.fly, FlyControls::default());
+    assert_eq!(settings.remote, RemoteSettings::default());
+    // Every field was set: written back, no commented default is left.
+    let strict: ClientSettingsLayer = parse_layer(&text, PATH).unwrap();
+    let rewritten = layer::write_file(&strict).unwrap();
+    assert_eq!(uncomment_defaults(&rewritten).1, 0, "{rewritten}");
+}
+
+/// Points `VOXEL_CLIENT_CONFIG` at `path`.
+fn config_at(path: &std::path::Path) -> impl Fn(&str) -> Option<String> {
+    let path = path.display().to_string();
+    move |name| (name == env::CLIENT_CONFIG).then(|| path.clone())
+}
+
+/// On a syntax error the file is replaced by the defaults, and `.bak` keeps its bytes.
+#[test]
+fn a_syntax_error_on_disk_keeps_the_original_bytes_in_the_backup() {
+    let dir = temp_dir("settings_syntax");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(FILE_NAME);
+    let broken = "\u{feff}(\n    view_distance: 12\n";
+    std::fs::write(&path, broken).unwrap();
+    let loaded = load_standalone(&config_at(&path)).unwrap();
+    let backup = std::fs::read_to_string(dir.join("client.ron.bak"));
+    let written = std::fs::read_to_string(&path);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(warned(&loaded.report.warnings, &["rewritten"]));
+    assert_eq!(backup.unwrap(), broken);
+    assert_eq!(written.unwrap(), ClientSettings::template().unwrap());
+}
+
+/// A file from a newer game keeps its bytes: no rewrite, no backup.
+#[test]
+fn a_newer_version_on_disk_keeps_its_bytes() {
+    let dir = temp_dir("settings_newer");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(FILE_NAME);
+    let newer = "(version: 2, view_distance: 12, future_setting: (a: 1))\n";
+    std::fs::write(&path, newer).unwrap();
+    let loaded = load_standalone(&config_at(&path)).unwrap();
+    let kept = std::fs::read_to_string(&path);
+    let backup = dir.join("client.ron.bak").exists();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(loaded.settings.view_distance.value.chunks(), 12);
+    assert_eq!(kept.unwrap(), newer);
+    assert!(!backup);
+}
+
+/// An unreadable path (here a folder) is never replaced: defaults, one warning.
+#[test]
+fn an_unreadable_path_is_never_replaced() {
+    let dir = temp_dir("settings_unreadable");
+    let path = dir.join(FILE_NAME);
+    std::fs::create_dir_all(&path).unwrap();
+    std::fs::write(path.join("inside.txt"), "kept").unwrap();
+    let loaded = load_standalone(&config_at(&path)).unwrap();
+    let still_a_folder = path.is_dir();
+    let inside = std::fs::read_to_string(path.join("inside.txt"));
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(warned(
+        &loaded.report.warnings,
+        &["cannot read", "left unchanged"]
+    ));
+    assert!(still_a_folder);
+    assert_eq!(inside.unwrap(), "kept");
+    assert_eq!(loaded.settings.grass, GrassSettings::default());
+}
+
+#[expect(
+    clippy::permissions_set_readonly_false,
+    reason = "test cleanup of a file this test made read-only"
+)]
+fn make_writable(path: &std::path::Path) {
+    let mut permissions = std::fs::metadata(path).unwrap().permissions();
+    permissions.set_readonly(false);
+    std::fs::set_permissions(path, permissions).unwrap();
+}
+
+/// A read-only file is the player's choice: the corrected settings are used, the file is
+/// left as it is, with one warning.
+#[test]
+fn a_read_only_file_is_respected() {
+    let dir = temp_dir("settings_read_only");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(FILE_NAME);
+    std::fs::write(&path, FAULTY).unwrap();
+    let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(&path, permissions).unwrap();
+    let loaded = load_standalone(&config_at(&path)).unwrap();
+    let kept = std::fs::read_to_string(&path);
+    let backup = dir.join("client.ron.bak").exists();
+    make_writable(&path);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(warned(&loaded.report.warnings, &["read-only"]));
+    assert!(!warned(&loaded.report.warnings, &["rewritten"]));
+    assert_eq!(kept.unwrap(), FAULTY);
+    assert!(!backup);
+    assert_eq!(loaded.settings.grass.cards_per_block, 2);
 }

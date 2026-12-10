@@ -28,6 +28,7 @@ pub mod view;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
+use std::str::FromStr;
 
 use bevy::prelude::*;
 use game_content::config::{
@@ -36,8 +37,8 @@ use game_content::config::{
 use game_net::DEFAULT_SERVER_PORT;
 
 pub use disk::{
-    FILE_NAME, SettingsReport, LoadedClientSettings, load_integrated, load_standalone,
-    process_env, settings_path,
+    FILE_NAME, LoadedClientSettings, SettingsReport, load_integrated, load_standalone, process_env,
+    settings_path,
 };
 pub use layer::{ClientSettingsLayer, SETTINGS_VERSION};
 pub use view::ViewDistance;
@@ -93,6 +94,24 @@ pub struct ClientSettings {
     pub(crate) fly: FlyControls,
     /// Used by `debug_remote` builds only; kept in every build so the file's section is.
     pub(crate) remote: RemoteSettings,
+    /// `section.field = value` for each section value the file set (the start-up log).
+    pub(crate) file_values: Vec<String>,
+}
+
+/// A path from an environment variable: an empty value (also what a non-Unicode one reads as,
+/// [`process_env`]) is an error naming the variable, never the path `""`.
+pub(crate) struct PathValue(pub PathBuf);
+
+impl FromStr for PathValue {
+    type Err = &'static str;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        if s.is_empty() {
+            Err("expected a path, found an empty value (or one that is not valid Unicode)")
+        } else {
+            Ok(Self(PathBuf::from(s)))
+        }
+    }
 }
 
 /// Where [`ClientSettings::load`] reads from.
@@ -127,7 +146,12 @@ impl ClientSettings {
             ),
             Some((path, text)) => {
                 let read = layer::read_file(text, path);
-                (read.layer, read.warnings, read.rewrite, ConfigOrigin::file(path))
+                (
+                    read.layer,
+                    read.warnings,
+                    read.rewrite,
+                    ConfigOrigin::file(path),
+                )
             }
         };
         // Written from the file's own values: an environment override is never saved.
@@ -138,15 +162,21 @@ impl ClientSettings {
         };
 
         let lookup = sources.env;
-        // The deprecated name first: the new one wins when both are set.
-        let old_addr = env_override(lookup, "connect_addr", env::SERVER_ADDR, &mut errors);
+        // The deprecated name is not even parsed when the new one is set: a stale invalid
+        // alias must not stop the client.
+        let new_set = lookup(env::CONNECT_ADDR).is_some();
         let new_addr = env_override(lookup, "connect_addr", env::CONNECT_ADDR, &mut errors);
+        let old_addr = if new_set {
+            None
+        } else {
+            env_override(lookup, "connect_addr", env::SERVER_ADDR, &mut errors)
+        };
         if lookup(env::SERVER_ADDR).is_some() {
             warnings.push(format!(
                 "{} is deprecated: use {}{}",
                 env::SERVER_ADDR,
                 env::CONNECT_ADDR,
-                if new_addr.is_some() {
+                if new_set {
                     " (both are set: the old one is ignored)"
                 } else {
                     ""
@@ -176,9 +206,20 @@ impl ClientSettings {
             default_content_dir(),
             [
                 file.attach(layer.content_dir),
-                env_override(lookup, "content_dir", env::CONTENT_DIR, &mut errors),
+                env_override::<PathValue>(lookup, "content_dir", env::CONTENT_DIR, &mut errors)
+                    .map(|path| Sourced::new(path.value.0, path.origin)),
             ],
         );
+        let file_values = [
+            layer.debug.set_values(),
+            layer.free_camera.set_values(),
+            layer.meshing.set_values(),
+            layer.grass.set_values(),
+            layer.toon.set_values(),
+            layer.fly.set_values(),
+            layer.remote.set_values(),
+        ]
+        .concat();
 
         let mut settings = Self {
             connect_addr,
@@ -192,6 +233,7 @@ impl ClientSettings {
             toon: ToonSettings::default(),
             fly: FlyControls::default(),
             remote: RemoteSettings::default(),
+            file_values,
         };
         layer.debug.apply(&mut settings.debug);
         layer.free_camera.apply(&mut settings.free_camera);
@@ -239,11 +281,16 @@ impl ClientSettings {
     }
 }
 
-/// The start-up log: one `name = value (origin)` line per top-level setting. The connect
-/// address shows only its origin (no IP address in `info` logs, INV-13).
+/// The start-up log: one `name = value (origin)` line per top-level setting, then the section
+/// values the file set. The connect address shows only its origin (no IP address in `info`
+/// logs, INV-13): `SettingsReport::log` writes it at `debug` level.
 impl fmt::Display for ClientSettings {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(f, "  connect_addr = [debug level] ({})", self.connect_addr.origin)?;
+        writeln!(
+            f,
+            "  connect_addr = [debug level] ({})",
+            self.connect_addr.origin
+        )?;
         match &self.client_id {
             Some(id) => writeln!(f, "  client_id = {id}")?,
             None => writeln!(f, "  client_id = random (default)")?,
@@ -254,7 +301,11 @@ impl fmt::Display for ClientSettings {
             "  content_dir = {} ({})",
             self.content_dir.value.display(),
             self.content_dir.origin
-        )
+        )?;
+        for value in &self.file_values {
+            write!(f, "\n  {value} (file)")?;
+        }
+        Ok(())
     }
 }
 
