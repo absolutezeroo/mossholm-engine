@@ -20,7 +20,7 @@ mod request;
 mod settings;
 mod writer;
 
-pub use chunk::{ChunkBlob, ChunkCodec, ChunkKey};
+pub use chunk::{Checkpoint, ChunkBlob, ChunkCodec, ChunkKey, JournalEdit, SavedChunk, TickBatch};
 pub use database::{MIN_SQLITE_VERSION, OpenInfo, PAGE_SIZE};
 pub use error::{DbError, OpenError, SendError};
 pub use request::{MetaKey, Outcome, Reply, Request, RequestId};

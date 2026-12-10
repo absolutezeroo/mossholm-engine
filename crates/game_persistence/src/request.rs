@@ -5,6 +5,7 @@
 use game_voxel::BlockNameRow;
 
 use crate::DbError;
+use crate::chunk::{SavedChunk, TickBatch};
 
 /// Number of a request, unique for the life of a [`crate::DbClient`]: its [`Reply`] carries it.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
@@ -43,6 +44,10 @@ pub enum Request {
     /// Answers once every request sent before is committed, after a passive WAL checkpoint:
     /// [`Outcome::Flushed`].
     Flush,
+    /// Commits one tick's chunk journal rows and checkpoints in one transaction (step S4b-2):
+    /// [`Outcome::TickCommitted`] with the checkpoints now on disk. A failure writes nothing
+    /// of the tick.
+    CommitTick(TickBatch),
 }
 
 /// What a request did, when it succeeded.
@@ -53,6 +58,8 @@ pub enum Outcome {
     Meta(Option<String>),
     MetaSet,
     Flushed,
+    /// The checkpoints of a [`Request::CommitTick`], each at the exact revision saved.
+    TickCommitted(Vec<SavedChunk>),
 }
 
 impl Outcome {
@@ -64,6 +71,7 @@ impl Outcome {
             Self::Meta(_) => "Meta",
             Self::MetaSet => "MetaSet",
             Self::Flushed => "Flushed",
+            Self::TickCommitted(_) => "TickCommitted",
         }
     }
 }

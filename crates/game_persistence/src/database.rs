@@ -11,10 +11,12 @@
 //!   [`Durability`], `foreign_keys`, `busy_timeout`, `journal_size_limit`, no memory map.
 //! - Opening runs `PRAGMA quick_check` (a setting) and the embedded migrations.
 
+mod chunks;
 #[cfg(test)]
 pub(crate) mod tests;
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicI64};
 
 use game_voxel::{BlockId, BlockNameRow};
 use sqlx::migrate::{MigrateError, Migrator};
@@ -52,6 +54,10 @@ pub struct OpenInfo {
 pub(crate) struct Database {
     writer: SqlitePool,
     reader: SqlitePool,
+    /// The `chunk_edits.seq` of the next journal row (`chunks::next_seq` at open).
+    next_seq: AtomicI64,
+    /// Set by a failed `CommitTick`: later ones are refused (`DbError::JournalHalted`).
+    journal_halted: AtomicBool,
 }
 
 impl Database {
@@ -90,7 +96,26 @@ impl Database {
                 return Err(connect(e));
             }
         };
-        let database = Self { writer, reader };
+        let next_seq = match chunks::next_seq(&writer).await {
+            Ok(Some(next_seq)) => next_seq,
+            failed => {
+                writer.close().await;
+                reader.close().await;
+                return Err(match failed {
+                    Err(e) => connect(e),
+                    Ok(_) => OpenError::Corrupt {
+                        path: path.to_owned(),
+                        problems: vec!["chunk_edits.seq is at its largest value".to_owned()],
+                    },
+                });
+            }
+        };
+        let database = Self {
+            writer,
+            reader,
+            next_seq: AtomicI64::new(next_seq),
+            journal_halted: AtomicBool::new(false),
+        };
         match sqlx::query_scalar::<_, String>("SELECT sqlite_version()")
             .fetch_one(&database.writer)
             .await
@@ -122,6 +147,9 @@ impl Database {
                 self.set_meta(key, value).await.map(|()| Outcome::MetaSet)
             }
             Request::Flush => self.checkpoint().await.map(|()| Outcome::Flushed),
+            Request::CommitTick(batch) => {
+                self.commit_tick(&batch).await.map(Outcome::TickCommitted)
+            }
         }
     }
 

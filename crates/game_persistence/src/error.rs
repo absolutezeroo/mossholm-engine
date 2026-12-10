@@ -73,6 +73,13 @@ pub enum DbError {
          (each one is in the log)"
     )]
     Unreported(usize),
+    #[error("world database: invalid chunk batch: {0}")]
+    InvalidBatch(String),
+    #[error(
+        "the world database refuses chunk saves since a tick failed to commit: the ticks after \
+         it assume it did (the server must stop editing the world)"
+    )]
+    JournalHalted,
 }
 
 /// A request [`crate::DbClient::try_send`] could not queue; it is given back.
