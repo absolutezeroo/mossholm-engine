@@ -1,9 +1,9 @@
 //! The cartoon look (step P7 of `reports/Rendering performance.md`, skill `toon-rendering`),
 //! as a look-dev with switchable presets so the owner can pick the style from screenshots:
 //!
-//! - [`lighting`]: the toon lighting function shared by the terrain and the grass shaders
-//!   (`lighting.wesl`, one WESL module both import), fed by the [`ToonLook`] uniform built
-//!   from [`ToonSettings`];
+//! - [`lighting`]: the toon lighting function shared by the terrain, grass and character
+//!   shaders (`lighting.wesl`, one WESL module all three import), fed by the [`ToonLook`]
+//!   uniform built from [`ToonSettings`];
 //! - [`presets`]: the [`ToonPreset`] variants (`Pbr` reference, `SoftBands`, `CelHard`,
 //!   `Painterly`), cycled with F3+T and the `game/toon` debug method;
 //! - [`outline`]: terrain (and character) outlines as a depth and normal post-process on the
@@ -12,8 +12,9 @@
 //! - [`fog`]: the distance fog fitted to the view distance the server grants (its colour,
 //!   the sky's, is not part of the presets).
 //!
-//! Characters keep Bevy's `StandardMaterial` for now (next step: the toon material per part
-//! texture of `reports/Optimized modular voxel characters.md`); they get the outlines.
+//! Characters are lit by the same function through their own material, one per source
+//! glTF material and shared by every player (`crate::character::material`, the pipeline of
+//! `reports/Optimized modular voxel characters.md`); they keep the outlines.
 //! Windowed app only ([`build_app`](crate::build_app)).
 
 pub mod fog;
@@ -27,7 +28,7 @@ pub use lighting::ToonLook;
 pub use outline::ToonView;
 pub use presets::ToonPreset;
 
-/// How the terrain and the grass are lit.
+/// How the terrain, the grass and the characters are lit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToonLighting {
     /// Bevy's PBR lighting (`apply_pbr_lighting`): the look before P7, for reference. Only

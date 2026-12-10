@@ -1,0 +1,281 @@
+//! The characters' toon material (step P7 of `reports/Rendering performance.md`, pipeline of
+//! `reports/Optimized modular voxel characters.md`): Bevy's `StandardMaterial` as the glTF
+//! loader imports it (base colour texture with its NEAREST sampler, alpha mode, culling),
+//! extended with the shared toon lighting's [`ToonLook`] and lit by `character.wesl`
+//! through `toon_shade`, like the terrain and the grass.
+//!
+//! **One material per source material, never per player**: [`ToonMaterials::toon_of`]
+//! turns an imported `StandardMaterial` into its [`CharacterMaterial`] once and caches it in
+//! [`CharacterMaterials`], so N players share the same few materials (the count follows the
+//! part catalogue, not the players) and their draws batch. The skeleton's own meshes are
+//! switched when its instance is ready (`spawn::assemble`), the parts when the kit is built
+//! (`assets::finish_loading`); anything attached to a bone later (held items under
+//! `item_r`/`item_l`, equipment) goes through [`ToonMaterials::toon_of`] too. Per-player
+//! colour comes later through a `MeshTag` and a palette row, never through the material.
+//!
+//! Only the forward fragment is ours: the vertex stage (skinning included) and the prepass
+//! are `StandardMaterial`'s, whose normal prepass writes alpha 1, so the toon outline
+//! post-process still outlines characters. Windowed app only (`CharacterPlugin`).
+
+use std::collections::BTreeMap;
+
+use bevy::{
+    asset::embedded_asset,
+    ecs::system::SystemParam,
+    pbr::{ExtendedMaterial, MaterialExtension},
+    prelude::*,
+    render::render_resource::AsBindGroup,
+    shader::ShaderRef,
+};
+
+use crate::toon::{ToonLook, ToonSettings};
+
+/// `character.wesl`, embedded in the binary like the terrain and grass shaders (engine
+/// code, not pack content).
+const SHADER: &str = "embedded://game_client/character/character.wesl";
+
+pub type CharacterMaterial = ExtendedMaterial<StandardMaterial, CharacterExtension>;
+
+/// The extension's only binding is the shared [`ToonLook`], at
+/// `toon::lighting::TOON_LOOK_BINDING` like the terrain's and the grass's. Not `#[bindless]`
+/// (as the terrain's): there are only a few character materials, one per source material.
+#[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
+pub struct CharacterExtension {
+    /// Written by `toon::lighting::sync_materials` when the settings change.
+    #[uniform(110)]
+    pub toon: ToonLook,
+}
+
+impl MaterialExtension for CharacterExtension {
+    fn fragment_shader() -> ShaderRef {
+        SHADER.into()
+    }
+}
+
+/// A source material and the character material built from it.
+#[derive(Debug)]
+struct SharedMaterial {
+    /// Held so the source's id is never reused while the cache is keyed by it.
+    #[expect(dead_code, reason = "held only to keep the source material's id alive")]
+    source: Handle<StandardMaterial>,
+    material: Handle<CharacterMaterial>,
+}
+
+/// Every [`CharacterMaterial`], by the `StandardMaterial` it was built from. Never shrinks:
+/// it holds one entry per distinct source material (the part catalogue), whatever the number
+/// of players.
+#[derive(Resource, Default, Debug)]
+pub struct CharacterMaterials(BTreeMap<AssetId<StandardMaterial>, SharedMaterial>);
+
+impl CharacterMaterials {
+    /// The character materials, one per source material.
+    pub fn materials(&self) -> impl Iterator<Item = &Handle<CharacterMaterial>> {
+        self.0.values().map(|shared| &shared.material)
+    }
+}
+
+/// Turns imported `StandardMaterial`s into the shared [`CharacterMaterial`]s.
+#[derive(SystemParam)]
+pub(super) struct ToonMaterials<'w> {
+    cache: ResMut<'w, CharacterMaterials>,
+    sources: Res<'w, Assets<StandardMaterial>>,
+    materials: ResMut<'w, Assets<CharacterMaterial>>,
+    settings: Res<'w, ToonSettings>,
+}
+
+impl ToonMaterials<'_> {
+    /// The character material of `source`, built on its first use: a copy of the source's
+    /// values (its texture handles included, so the image and its sampler are shared, not
+    /// copied) with the current [`ToonLook`]. A source not loaded (never expected: the glbs
+    /// are loaded with their dependencies first) gets `StandardMaterial::default()`'s values,
+    /// with a warning, cached like any other so it stays one material.
+    pub(super) fn toon_of(
+        &mut self,
+        source: &Handle<StandardMaterial>,
+    ) -> Handle<CharacterMaterial> {
+        let look = ToonLook::new(&self.settings);
+        let Self {
+            cache,
+            sources,
+            materials,
+            ..
+        } = self;
+        let shared = cache.0.entry(source.id()).or_insert_with(|| {
+            let base = sources.get(source).cloned().unwrap_or_else(|| {
+                warn!(
+                    "character material {:?} is not loaded: drawn with the default material",
+                    source.id()
+                );
+                StandardMaterial::default()
+            });
+            SharedMaterial {
+                source: source.clone(),
+                material: materials.add(CharacterMaterial {
+                    base,
+                    extension: CharacterExtension { toon: look },
+                }),
+            }
+        });
+        shared.material.clone()
+    }
+}
+
+pub(super) fn plugin(app: &mut App) {
+    embedded_asset!(app, "character.wesl");
+    app.add_plugins(MaterialPlugin::<CharacterMaterial>::default())
+        .init_resource::<CharacterMaterials>();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::toon::ToonPreset;
+
+    const SOURCE: &str = include_str!("character.wesl");
+
+    fn world() -> World {
+        let mut world = World::new();
+        world.init_resource::<Assets<StandardMaterial>>();
+        world.init_resource::<Assets<CharacterMaterial>>();
+        world.init_resource::<CharacterMaterials>();
+        world.init_resource::<ToonSettings>();
+        world
+    }
+
+    fn toon_of(
+        In(source): In<Handle<StandardMaterial>>,
+        mut toon: ToonMaterials<'_>,
+    ) -> Handle<CharacterMaterial> {
+        toon.toon_of(&source)
+    }
+
+    /// One character material per source material, whatever the number of uses (players),
+    /// built from the source's values with the current look.
+    #[test]
+    fn one_material_per_source_material() {
+        let mut world = world();
+        world
+            .resource_mut::<ToonSettings>()
+            .switch_to(ToonPreset::CelHard);
+        let texture = Handle::<Image>::default();
+        let (skin, cloth) = {
+            let mut sources = world.resource_mut::<Assets<StandardMaterial>>();
+            let skin = sources.add(StandardMaterial {
+                base_color_texture: Some(texture.clone()),
+                alpha_mode: AlphaMode::Mask(0.5),
+                ..default()
+            });
+            let cloth = sources.add(StandardMaterial::default());
+            (skin, cloth)
+        };
+        let mut run = |source: &Handle<StandardMaterial>| {
+            world
+                .run_system_cached_with(toon_of, source.clone())
+                .unwrap()
+        };
+        let first = run(&skin);
+        let second = run(&skin);
+        let other = run(&cloth);
+        assert_eq!(first, second, "a second player shares the material");
+        assert_ne!(first, other);
+        assert_eq!(
+            world.resource::<CharacterMaterials>().materials().count(),
+            2
+        );
+        assert_eq!(world.resource::<Assets<CharacterMaterial>>().len(), 2);
+
+        let materials = world.resource::<Assets<CharacterMaterial>>();
+        let material = materials.get(&first).unwrap();
+        assert_eq!(material.base.base_color_texture, Some(texture));
+        assert_eq!(material.base.alpha_mode, AlphaMode::Mask(0.5));
+        assert_eq!(
+            material.extension.toon,
+            ToonLook::new(&ToonPreset::CelHard.settings())
+        );
+    }
+
+    /// A preset switch reaches every character material through the shared sync system.
+    #[test]
+    fn the_toon_sync_writes_the_character_materials() {
+        let mut world = world();
+        let source = world
+            .resource_mut::<Assets<StandardMaterial>>()
+            .add(StandardMaterial::default());
+        let material = world.run_system_cached_with(toon_of, source).unwrap();
+        let look = |world: &World| {
+            world
+                .resource::<Assets<CharacterMaterial>>()
+                .get(&material)
+                .unwrap()
+                .extension
+                .toon
+        };
+        assert_eq!(look(&world), ToonLook::new(&ToonSettings::default()));
+
+        world
+            .resource_mut::<ToonSettings>()
+            .switch_to(ToonPreset::Painterly);
+        world
+            .run_system_cached(crate::toon::lighting::sync_materials)
+            .unwrap();
+        assert_eq!(
+            look(&world),
+            ToonLook::new(&ToonPreset::Painterly.settings())
+        );
+    }
+
+    /// A source missing from the assets still yields one shared material.
+    #[test]
+    fn a_missing_source_is_still_one_material() {
+        let mut world = world();
+        let missing = Handle::<StandardMaterial>::default();
+        let first = world
+            .run_system_cached_with(toon_of, missing.clone())
+            .unwrap();
+        let second = world.run_system_cached_with(toon_of, missing).unwrap();
+        assert_eq!(first, second);
+        assert_eq!(world.resource::<Assets<CharacterMaterial>>().len(), 1);
+    }
+
+    /// The fragment keeps `StandardMaterial`'s alpha cutout and unlit flag, and adds no voxel
+    /// AO (the shared look's binding and import are checked in `toon::lighting`).
+    #[test]
+    fn shader_keeps_the_standard_material_behaviour() {
+        for part in [
+            "pbr_input_from_standard_material(in, is_front)",
+            "alpha_discard(",
+            "STANDARD_MATERIAL_FLAGS_UNLIT_BIT",
+            "toon_shade(pbr_input, NO_OCCLUSION, toon_look)",
+            "const NO_OCCLUSION: f32 = 1.0;",
+            "main_pass_post_lighting_processing(pbr_input, out.color)",
+        ] {
+            assert!(SOURCE.contains(part), "character.wesl lost `{part}`");
+        }
+        // No prepass entry point of its own: `StandardMaterial`'s prepass writes normal alpha
+        // 1, which keeps characters outlined (the grass's writes 0).
+        assert!(!SOURCE.contains("PREPASS_PIPELINE"));
+        assert_eq!(
+            SHADER.strip_prefix("embedded://game_client/"),
+            Some("character/character.wesl")
+        );
+    }
+
+    /// The extension overrides the forward fragment only: Bevy's vertex shader (skinning)
+    /// and `StandardMaterial`'s prepass stay, and so do shadows and the prepass.
+    #[test]
+    fn only_the_forward_fragment_is_replaced() {
+        assert!(matches!(
+            CharacterExtension::fragment_shader(),
+            ShaderRef::Path(_)
+        ));
+        for shader in [
+            CharacterExtension::vertex_shader(),
+            CharacterExtension::prepass_vertex_shader(),
+            CharacterExtension::prepass_fragment_shader(),
+        ] {
+            assert!(matches!(shader, ShaderRef::Default));
+        }
+        assert!(CharacterExtension::enable_prepass());
+        assert!(CharacterExtension::enable_shadows());
+    }
+}

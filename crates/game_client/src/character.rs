@@ -7,12 +7,15 @@
 //!   shared graph and the part pieces once everything is loaded.
 //! - `spawn`: gives each [`Character`] its model, attaches parts and hides covered regions.
 //! - `animation`: picks the clip from `SimVel`/`MoveState`, faces the movement direction.
+//! - `material`: the toon material shared per source material (never per player): every
+//!   imported `StandardMaterial` becomes one cached `CharacterMaterial`.
 //
-// ponytail: the glb materials are kept (the texture's key colours are the default palette);
-// palette tinting (MeshTag + palette texture + toon shader) is the next step of the report.
+// The glb textures are kept (their key colours are the default palette); palette tinting
+// (MeshTag + palette texture, read by `character.wesl`) is the next step of the report.
 
 mod animation;
 mod assets;
+pub(crate) mod material;
 mod spawn;
 
 use bevy::prelude::*;
@@ -30,6 +33,7 @@ struct Humanoid(CharacterDef);
 impl Plugin for CharacterPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Humanoid(self.0.clone())).add_plugins((
+            material::plugin,
             assets::plugin,
             spawn::plugin,
             animation::plugin,

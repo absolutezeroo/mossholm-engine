@@ -1,8 +1,9 @@
 //! Gives each [`Character`] its model: a child entity spawning the skeleton glb
 //! (`WorldAssetRoot`, which also carries the facing rotation), then, when that instance is
 //! ready, the assembly the report describes: bones stored by name, animation targets kept on
-//! the clip-driven bones only, the default parts attached under their bones, the body regions
-//! they cover hidden, and the shared animation graph started on idle.
+//! the clip-driven bones only, the skeleton's meshes switched to the shared toon materials
+//! (`super::material`), the default parts attached under their bones, the body regions they
+//! cover hidden, and the shared animation graph started on idle.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -14,6 +15,7 @@ use bevy::world_serialization::WorldInstanceReady;
 use super::Humanoid;
 use super::animation::{Anim, Animator};
 use super::assets::CharacterKit;
+use super::material::ToonMaterials;
 
 /// An entity drawn as a character; its `Transform` is at the feet. Inserted by
 /// `net::players` on every replicated player.
@@ -76,6 +78,8 @@ fn assemble(
     children: Query<'_, '_, &Children>,
     nodes: Query<'_, '_, (Option<&Name>, Has<AnimationTargetId>, Has<AnimationPlayer>)>,
     meshes: Query<'_, '_, &ChildOf, With<Mesh3d>>,
+    imported: Query<'_, '_, &MeshMaterial3d<StandardMaterial>>,
+    mut toon: ToonMaterials<'_>,
     mut commands: Commands<'_, '_>,
 ) {
     let def = &humanoid.0;
@@ -113,6 +117,14 @@ fn assemble(
             && name_of(parent.parent()).is_some_and(|region| kit.hidden.contains(region.as_str()))
         {
             commands.entity(entity).insert(Visibility::Hidden);
+        }
+        // The glTF loader's material becomes its shared toon material (one per source
+        // material, so every player's mesh still batches with the others').
+        if let Ok(MeshMaterial3d(source)) = imported.get(entity) {
+            commands
+                .entity(entity)
+                .remove::<MeshMaterial3d<StandardMaterial>>()
+                .insert(MeshMaterial3d(toon.toon_of(source)));
         }
     }
 
@@ -168,14 +180,19 @@ mod tests {
 
     use super::super::animation::AnimNodes;
     use super::super::assets::PartPiece;
+    use super::super::material::{CharacterMaterial, CharacterMaterials};
     use super::*;
+    use crate::toon::ToonSettings;
 
     const HUMANOID: &str = include_str!("../../../../content/core/characters/humanoid.ron");
 
     /// A fake skeleton instance shaped like the glTF loader's: named nodes carrying animation
     /// targets, region nodes under their bone holding one mesh child each, the player on
-    /// `root`. Returns (model, entity by name).
-    fn skeleton(world: &mut World) -> (Entity, BTreeMap<&'static str, Entity>) {
+    /// `root`, every mesh with the imported `material`. Returns (model, entity by name).
+    fn skeleton(
+        world: &mut World,
+        material: &Handle<StandardMaterial>,
+    ) -> (Entity, BTreeMap<&'static str, Entity>) {
         let model = world.spawn(CharacterModel).id();
         let mut by_name = BTreeMap::new();
         let mut node = |world: &mut World, name: &'static str, parent: Entity| {
@@ -199,16 +216,27 @@ mod tests {
         node(world, "head_slot", head);
         for region in ["torso", "hips"] {
             let region = node(world, region, body);
-            world.spawn((Mesh3d::default(), ChildOf(region)));
+            world.spawn((
+                Mesh3d::default(),
+                MeshMaterial3d(material.clone()),
+                ChildOf(region),
+            ));
         }
         (model, by_name)
     }
 
-    #[test]
-    fn ready_skeleton_gets_parts_hides_and_one_animated_player() {
+    /// A world ready for `assemble`, with one imported material (returned) for the
+    /// skeleton's meshes.
+    fn character_world(index: AnimationNodeIndex) -> (World, Handle<StandardMaterial>) {
         let mut world = World::new();
         world.insert_resource(Humanoid(load_character(HUMANOID).unwrap()));
-        let index = AnimationNodeIndex::new(1);
+        world.init_resource::<Assets<StandardMaterial>>();
+        world.init_resource::<Assets<CharacterMaterial>>();
+        world.init_resource::<CharacterMaterials>();
+        world.init_resource::<ToonSettings>();
+        let source = world
+            .resource_mut::<Assets<StandardMaterial>>()
+            .add(StandardMaterial::default());
         world.insert_resource(CharacterKit {
             scene: Handle::default(),
             graph: Handle::default(),
@@ -222,7 +250,14 @@ mod tests {
             }],
             hidden: ["torso".to_owned()].into(),
         });
-        let (model, nodes) = skeleton(&mut world);
+        (world, source)
+    }
+
+    #[test]
+    fn ready_skeleton_gets_parts_hides_and_one_animated_player() {
+        let index = AnimationNodeIndex::new(1);
+        let (mut world, source) = character_world(index);
+        let (model, nodes) = skeleton(&mut world, &source);
         world.run_system_cached_with(assemble, model).unwrap();
 
         // Bones by name, secondary bone and attach point included, regions not.
@@ -270,5 +305,42 @@ mod tests {
         let player = world.get::<AnimationPlayer>(nodes["root"]).unwrap();
         assert!(player.is_playing_animation(index));
         assert!(world.get::<AnimationGraphHandle>(nodes["root"]).is_some());
+    }
+
+    /// Two characters' meshes end up on one shared toon material built from the imported
+    /// one: the number of character materials follows the source materials, not the players.
+    #[test]
+    fn characters_share_the_toon_material_of_their_source() {
+        let (mut world, source) = character_world(AnimationNodeIndex::new(1));
+        let mut meshes = Vec::new();
+        for _ in 0..2 {
+            let (model, nodes) = skeleton(&mut world, &source);
+            world.run_system_cached_with(assemble, model).unwrap();
+            for region in ["torso", "hips"] {
+                meshes.push(world.get::<Children>(nodes[region]).unwrap()[0]);
+            }
+        }
+        let toon: Vec<_> = meshes
+            .iter()
+            .map(|&mesh| {
+                assert!(
+                    world
+                        .get::<MeshMaterial3d<StandardMaterial>>(mesh)
+                        .is_none(),
+                    "the imported material is replaced"
+                );
+                world
+                    .get::<MeshMaterial3d<CharacterMaterial>>(mesh)
+                    .expect("a toon material")
+                    .0
+                    .clone()
+            })
+            .collect();
+        assert!(toon.iter().all(|handle| *handle == toon[0]), "{toon:?}");
+        assert_eq!(world.resource::<Assets<CharacterMaterial>>().len(), 1);
+        assert_eq!(
+            world.resource::<CharacterMaterials>().materials().count(),
+            1
+        );
     }
 }
