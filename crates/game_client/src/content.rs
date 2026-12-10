@@ -9,14 +9,21 @@ use game_voxel::BlockRegistry;
 
 use crate::terrain::textures::{BlockTextures, DecodedTexture};
 
-/// Loads the base game content (`content/core`).
-// ponytail: the client reads the core pack itself until the server sends its registry snapshot
-// (ADR 0012); the content dir defaults to the repo's `content/`, override with VOXEL_CONTENT_DIR.
+/// Loads the base game content of the repository this client was built from
+/// ([`default_content_dir`]): tests and tools. The binaries use [`load_core_registry_from`]
+/// with the configured folder.
 pub fn load_core_registry() -> anyhow::Result<BlockRegistry> {
-    let dir = content_dir().join(CORE_PACK_ID);
+    load_core_registry_from(&default_content_dir())
+}
+
+/// Loads the base game content (`<content_dir>/core`).
+// ponytail: the client reads the core pack itself until the server sends its registry snapshot
+// (ADR 0012); the folder is the client settings' `content_dir` (`VOXEL_CONTENT_DIR`).
+pub fn load_core_registry_from(content_dir: &Path) -> anyhow::Result<BlockRegistry> {
+    let dir = content_dir.join(CORE_PACK_ID);
     let registry = game_content::load_core_pack(
         &dir.display().to_string(),
-        &read_core("pack.ron")?,
+        &read_file(&dir.join("pack.ron"))?,
         &read_block_files(&dir.join("blocks"))?,
     )
     .context("loading the core content pack")?;
@@ -89,17 +96,14 @@ fn decode_texture(dir: &Path, name: &str) -> anyhow::Result<DecodedTexture> {
     })
 }
 
-/// The directory holding the packs: the repo's `content/`, or `VOXEL_CONTENT_DIR`.
-pub fn content_dir() -> PathBuf {
-    std::env::var_os("VOXEL_CONTENT_DIR").map_or_else(
-        || PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")),
-        PathBuf::from,
-    )
+/// The repository's `content/` folder of this build: the default of the client settings'
+/// `content_dir` (overridden by `client.ron` or `VOXEL_CONTENT_DIR`, `crate::settings`).
+pub fn default_content_dir() -> PathBuf {
+    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"))
 }
 
-fn read_core(file: &str) -> anyhow::Result<String> {
-    let path = content_dir().join(CORE_PACK_ID).join(file);
-    std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))
+fn read_file(path: &Path) -> anyhow::Result<String> {
+    std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))
 }
 
 /// The `(file name, contents)` pairs of a pack's `blocks/` folder (or `assets/blocks/`), for

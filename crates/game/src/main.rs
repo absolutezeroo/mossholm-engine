@@ -11,6 +11,11 @@ fn main() -> anyhow::Result<()> {
     // `VOXEL_SERVER_CONFIG` if any (solo needs no file).
     let loaded = game_server::load_integrated(&game_server::process_env)?;
     let config = loaded.config;
+    // The player's settings (`client.ron` in the user config folder, created if missing; a
+    // faulty value resets itself with a warning). The connection variables are ignored: the
+    // server is joined in memory.
+    let client_settings =
+        game_client::settings::load_integrated(&game_client::settings::process_env)?;
     // Read once, for both sides, from the server's `content_dir` (the client's models too).
     let content_dir = config.content_dir.value.clone();
     let (registry, worldgen) = game_server::load_core_pack(&content_dir)?;
@@ -18,7 +23,14 @@ fn main() -> anyhow::Result<()> {
     // `LogPlugin`), and Bevy's task pools are process-wide, so its settings apply to both.
     let textures = game_client::content::load_block_textures(&content_dir, &registry)?;
     let humanoid = game_client::content::load_humanoid(&content_dir)?;
-    let mut client = game_client::build_app(registry.clone(), textures, humanoid, &content_dir);
+    let mut client = game_client::build_app(
+        client_settings.settings,
+        registry.clone(),
+        textures,
+        humanoid,
+        &content_dir,
+    );
+    client_settings.report.log();
     for warning in &loaded.warnings {
         warn!("{warning}");
     }

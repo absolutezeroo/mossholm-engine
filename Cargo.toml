@@ -98,6 +98,11 @@ anyhow = "1"                      # VERIFY
 # Netcode key holder (ADR 0020): `Debug` prints `[REDACTED]`, zeroed on drop. 0.10.3 is the
 # latest on crates.io (checked 2026-12-08 with `cargo info`), Apache-2.0 OR MIT, only dep zeroize.
 secrecy = "0.10.3"
+# The user config folder of the client's `client.ron` (ADR 0020, step C5). 7.0.0 (2026-09-05)
+# is the latest on crates.io (checked 2026-12-09), MIT OR Apache-2.0; deps `dirs-sys` 0.5.0
+# (`option-ext` 0.2.0, MPL-2.0; `windows-sys`, already in the tree). Chosen over `directories`
+# and `etcetera`: `game_client/src/settings/disk.rs`.
+dirs = "7.0.0"
 
 # --- Tests / bench ---
 proptest = "1"                    # VERIFY

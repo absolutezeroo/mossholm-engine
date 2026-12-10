@@ -46,10 +46,10 @@ impl ToonLighting {
     }
 }
 
-/// The toon tunables (INV-22). The client settings layer (`settings.ron`, step C5 of
-/// `docs/specs/0020-configuration.md`) does not exist yet: until it does, [`Default`] (the
-/// [`ToonPreset::DEFAULT`] preset) is the documented value set, and the presets of
-/// [`ToonPreset::settings`] are the alternatives. Out-of-range values are clamped where they
+/// The toon tunables (INV-22). [`Default`] is the [`ToonPreset::DEFAULT`] preset with outlines
+/// on; the `toon` section of the client's `client.ron` (`crate::settings`) picks a preset by
+/// name and the outline toggle (the value sets stay the code presets of
+/// [`ToonPreset::settings`]). Out-of-range values are clamped where they
 /// are used ([`ToonLook::new`], [`outline::OutlineUniform::new`]): a typo never yields a NaN
 /// or a division by zero on the GPU. Light thresholds are on the scale of N·L × shadow (0 =
 /// facing away or in a cast shadow, 1 = facing the sun).

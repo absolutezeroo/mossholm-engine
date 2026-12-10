@@ -1,0 +1,262 @@
+//! Client settings (ADR 0020, INV-22): `client.ron` in the user config folder < allowlisted
+//! `VOXEL_*` variables (no command-line flag yet), read once at start-up, never in the tick.
+//!
+//! The client file is the one scope that **recovers** (ADR 0020, amendment of 2026-12-09): it
+//! is written by the game, so a faulty value (wrong type, out of range, unknown name) is reset
+//! to its default with a warning naming it and its position, and the file is rewritten with
+//! the remaining values (atomically, the previous file kept as `client.ron.bak`). A missing
+//! file is created. Environment variables are a developer's explicit choice: an invalid one
+//! stops the start, as on the server.
+//!
+//! - [`ClientSettings::load`]: pure, from the file's contents and an environment lookup.
+//! - [`load_standalone`] / [`load_integrated`]: the disk side for each binary.
+//! - [`ClientSettings::template`]: the default file, committed as `config/client.ron.example`
+//!   (`cargo xtask config-template`).
+//! - [`ClientSettings::insert_into`]: the resources, inserted before the plugins read them.
+//!
+//! The file has one section per settings resource (`debug`, `free_camera`, `meshing`,
+//! `grass`, `toon`, `fly`, `remote`): each resource's `Default` stays the code default and
+//! the file only overrides it. Key bindings, colours and graph scales stay code values.
+
+mod disk;
+mod layer;
+mod locate;
+mod read;
+mod sections;
+pub mod view;
+
+use std::fmt;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
+
+use bevy::prelude::*;
+use game_content::config::{
+    ConfigErrors, ConfigOrigin, EnvLookup, Sourced, check_range, env_override,
+};
+use game_net::DEFAULT_SERVER_PORT;
+
+pub use disk::{
+    FILE_NAME, SettingsReport, LoadedClientSettings, load_integrated, load_standalone,
+    process_env, settings_path,
+};
+pub use layer::{ClientSettingsLayer, SETTINGS_VERSION};
+pub use view::ViewDistance;
+
+use crate::content::default_content_dir;
+use crate::debug::DebugSettings;
+use crate::debug::free_camera::FreeCameraSettings;
+use crate::debug::remote_settings::RemoteSettings;
+use crate::player::control::FlyControls;
+use crate::terrain::grass::GrassSettings;
+use crate::terrain::meshing::MeshingSettings;
+use crate::toon::ToonSettings;
+use read::Section as _;
+
+/// The allowlisted environment variables of the client (one per overridable field, ADR
+/// 0020).
+pub mod env {
+    /// Path of the client settings file (default: `client.ron` in the user config folder).
+    pub const CLIENT_CONFIG: &str = "VOXEL_CLIENT_CONFIG";
+    /// `connect_addr`: the server the standalone client joins, `ip:port`.
+    pub const CONNECT_ADDR: &str = "VOXEL_CONNECT_ADDR";
+    /// Deprecated alias of [`CONNECT_ADDR`], read with a warning for one release (ADR 0020:
+    /// on the server the same name meant "bind").
+    pub const SERVER_ADDR: &str = "VOXEL_SERVER_ADDR";
+    /// netcode client id (`u64`, default random): two clients of one server need two ids.
+    /// Not in the file (an identity, not a preference).
+    pub const CLIENT_ID: &str = "VOXEL_CLIENT_ID";
+    /// `view_distance`, in chunks.
+    pub const VIEW_DISTANCE: &str = "VOXEL_VIEW_DISTANCE";
+    /// `content_dir`: the folder holding the content packs.
+    pub const CONTENT_DIR: &str = "VOXEL_CONTENT_DIR";
+}
+
+/// Default `connect_addr`: a server on this machine, on the default port.
+pub const DEFAULT_CONNECT_ADDR: SocketAddr =
+    SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), DEFAULT_SERVER_PORT);
+
+/// The effective client settings: the top-level values with their source, and the settings
+/// resources with the file's overrides applied.
+#[derive(Clone, Debug)]
+pub struct ClientSettings {
+    /// The server the standalone client joins (unused by single player).
+    pub connect_addr: Sourced<SocketAddr>,
+    /// `VOXEL_CLIENT_ID`; unset, a random id per process (`ServerTarget::new`).
+    pub client_id: Option<Sourced<u64>>,
+    pub view_distance: Sourced<ViewDistance>,
+    pub content_dir: Sourced<PathBuf>,
+    pub(crate) debug: DebugSettings,
+    pub(crate) free_camera: FreeCameraSettings,
+    pub(crate) meshing: MeshingSettings,
+    pub(crate) grass: GrassSettings,
+    pub(crate) toon: ToonSettings,
+    pub(crate) fly: FlyControls,
+    /// Used by `debug_remote` builds only; kept in every build so the file's section is.
+    pub(crate) remote: RemoteSettings,
+}
+
+/// Where [`ClientSettings::load`] reads from.
+pub struct Sources<'a> {
+    /// `(path, contents)` of the settings file; `None` when it does not exist.
+    pub file: Option<(&'a str, &'a str)>,
+    pub env: EnvLookup<'a>,
+}
+
+/// Loaded settings, the warnings to log once logging is up, and the file to write.
+#[derive(Debug)]
+pub struct LoadedSettings {
+    pub settings: ClientSettings,
+    pub warnings: Vec<String>,
+    /// The new contents of the file when it must be (re)written: missing, or repaired.
+    pub rewrite: Option<String>,
+}
+
+impl ClientSettings {
+    /// Merges `sources` (default < file < environment): faulty file values are reset with a
+    /// warning (see the module doc); invalid environment variables are errors, every one
+    /// reported at once.
+    pub fn load(sources: &Sources<'_>) -> Result<LoadedSettings, ConfigErrors> {
+        let mut errors = ConfigErrors::default();
+        let (layer, mut warnings, rewrite, file) = match sources.file {
+            // A missing file is created from the defaults.
+            None => (
+                ClientSettingsLayer::default(),
+                Vec::new(),
+                true,
+                ConfigOrigin::Default,
+            ),
+            Some((path, text)) => {
+                let read = layer::read_file(text, path);
+                (read.layer, read.warnings, read.rewrite, ConfigOrigin::file(path))
+            }
+        };
+        // Written from the file's own values: an environment override is never saved.
+        let rewrite = if rewrite {
+            Some(layer::write_file(&layer)?)
+        } else {
+            None
+        };
+
+        let lookup = sources.env;
+        // The deprecated name first: the new one wins when both are set.
+        let old_addr = env_override(lookup, "connect_addr", env::SERVER_ADDR, &mut errors);
+        let new_addr = env_override(lookup, "connect_addr", env::CONNECT_ADDR, &mut errors);
+        if lookup(env::SERVER_ADDR).is_some() {
+            warnings.push(format!(
+                "{} is deprecated: use {}{}",
+                env::SERVER_ADDR,
+                env::CONNECT_ADDR,
+                if new_addr.is_some() {
+                    " (both are set: the old one is ignored)"
+                } else {
+                    ""
+                }
+            ));
+        }
+        let connect_addr = Sourced::resolve(
+            DEFAULT_CONNECT_ADDR,
+            [file.attach(layer.connect_addr), old_addr, new_addr],
+        );
+        let client_id = env_override(lookup, "client_id", env::CLIENT_ID, &mut errors);
+        let view = Sourced::resolve(
+            ViewDistance::DEFAULT.chunks(),
+            [
+                file.attach(layer.view_distance),
+                env_override(lookup, "view_distance", env::VIEW_DISTANCE, &mut errors),
+            ],
+        );
+        // The file's value is already checked (and reset if faulty); this checks the
+        // environment's.
+        check_range("view_distance", &view, ViewDistance::RANGE, &mut errors);
+        let view_distance = Sourced::new(
+            ViewDistance::new(view.value).unwrap_or_default(),
+            view.origin,
+        );
+        let content_dir = Sourced::resolve(
+            default_content_dir(),
+            [
+                file.attach(layer.content_dir),
+                env_override(lookup, "content_dir", env::CONTENT_DIR, &mut errors),
+            ],
+        );
+
+        let mut settings = Self {
+            connect_addr,
+            client_id,
+            view_distance,
+            content_dir,
+            debug: DebugSettings::default(),
+            free_camera: FreeCameraSettings::default(),
+            meshing: MeshingSettings::default(),
+            grass: GrassSettings::default(),
+            toon: ToonSettings::default(),
+            fly: FlyControls::default(),
+            remote: RemoteSettings::default(),
+        };
+        layer.debug.apply(&mut settings.debug);
+        layer.free_camera.apply(&mut settings.free_camera);
+        layer.meshing.apply(&mut settings.meshing);
+        layer.grass.apply(&mut settings.grass);
+        layer.toon.apply(&mut settings.toon);
+        layer.fly.apply(&mut settings.fly);
+        layer.remote.apply(&mut settings.remote);
+        errors.into_result(LoadedSettings {
+            settings,
+            warnings,
+            rewrite,
+        })
+    }
+
+    /// The code defaults and the environment only (no file): tests and headless tools.
+    pub fn from_env(lookup: EnvLookup<'_>) -> Result<Self, ConfigErrors> {
+        Self::load(&Sources {
+            file: None,
+            env: lookup,
+        })
+        .map(|loaded| loaded.settings)
+    }
+
+    /// The default `client.ron`: every value commented at its code default. Committed as
+    /// `config/client.ron.example`; written by the game when the file is missing.
+    pub fn template() -> Result<String, ConfigErrors> {
+        layer::write_file(&ClientSettingsLayer::default())
+    }
+
+    /// Inserts the settings resources into `app`. Call it before adding the client's plugins:
+    /// they only `init_resource` (which keeps an inserted value), and some read a value when
+    /// they are built (`DebugSettings::graph_history`, `gpu_timings`).
+    pub fn insert_into(self, app: &mut App) -> &mut App {
+        app.insert_resource(self.view_distance.value)
+            .insert_resource(self.debug)
+            .insert_resource(self.free_camera)
+            .insert_resource(self.meshing)
+            .insert_resource(self.grass)
+            .insert_resource(self.toon)
+            .insert_resource(self.fly);
+        #[cfg(feature = "debug_remote")]
+        app.insert_resource(self.remote);
+        app
+    }
+}
+
+/// The start-up log: one `name = value (origin)` line per top-level setting. The connect
+/// address shows only its origin (no IP address in `info` logs, INV-13).
+impl fmt::Display for ClientSettings {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(f, "  connect_addr = [debug level] ({})", self.connect_addr.origin)?;
+        match &self.client_id {
+            Some(id) => writeln!(f, "  client_id = {id}")?,
+            None => writeln!(f, "  client_id = random (default)")?,
+        }
+        writeln!(f, "  view_distance = {}", self.view_distance)?;
+        write!(
+            f,
+            "  content_dir = {} ({})",
+            self.content_dir.value.display(),
+            self.content_dir.origin
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests;

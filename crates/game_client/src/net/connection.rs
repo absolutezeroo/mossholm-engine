@@ -9,21 +9,12 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
 
 use bevy::prelude::*;
-use game_net::DEFAULT_SERVER_PORT;
 use lightyear::crossbeam::CrossbeamIo;
 use lightyear::prelude::client::{Client, Connect, NetcodeClient};
 use lightyear::prelude::{
     Authentication, Connected, Disconnected, DisconnectedReason, LocalAddr, PeerAddr,
     ReplicationReceiver, UdpIo,
 };
-
-/// Environment variables read by [`ServerTarget::from_env`].
-pub mod env {
-    /// Server UDP address, `ip:port` (default `127.0.0.1:` + `DEFAULT_SERVER_PORT`).
-    pub const SERVER_ADDR: &str = "VOXEL_SERVER_ADDR";
-    /// netcode client id (`u64`, default random): two clients of one server need two ids.
-    pub const CLIENT_ID: &str = "VOXEL_CLIENT_ID";
-}
 
 /// The server to join over UDP, and the netcode client id to join as.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -33,24 +24,14 @@ pub struct ServerTarget {
 }
 
 impl ServerTarget {
-    /// Reads [`env`] through `get` (`None`: variable not set). A set but invalid value is an
-    /// error, never a silent fallback to the default.
-    pub fn from_env(get: impl Fn(&str) -> Option<String>) -> anyhow::Result<Self> {
-        let server = match get(env::SERVER_ADDR) {
-            None => SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), DEFAULT_SERVER_PORT),
-            Some(value) => value.parse().map_err(|e| {
-                anyhow::anyhow!("{}={value:?}: expected ip:port ({e})", env::SERVER_ADDR)
-            })?,
-        };
-        let client_id = match get(env::CLIENT_ID) {
-            // `RandomState` is seeded randomly per process: a random id without a new
-            // dependency. A clash (2^-64) only refuses the second connection.
-            None => RandomState::new().hash_one(std::process::id()),
-            Some(value) => value.parse().map_err(|e| {
-                anyhow::anyhow!("{}={value:?}: expected a u64 ({e})", env::CLIENT_ID)
-            })?,
-        };
-        Ok(Self { server, client_id })
+    /// `server` from the client settings (`connect_addr`, `VOXEL_CONNECT_ADDR`), `client_id`
+    /// from `VOXEL_CLIENT_ID` if set, else a random id: two clients of one server need two.
+    pub fn new(server: SocketAddr, client_id: Option<u64>) -> Self {
+        // `RandomState` is seeded randomly per process: a random id without a new dependency.
+        // A clash (2^-64) only refuses the second connection.
+        let client_id =
+            client_id.unwrap_or_else(|| RandomState::new().hash_one(std::process::id()));
+        Self { server, client_id }
     }
 }
 
@@ -261,41 +242,18 @@ fn log_disconnected(
 
 #[cfg(test)]
 mod tests {
+    use game_net::DEFAULT_SERVER_PORT;
+
     use super::*;
 
-    fn from(vars: &[(&str, &str)]) -> anyhow::Result<ServerTarget> {
-        ServerTarget::from_env(|name| {
-            vars.iter()
-                .find(|(n, _)| *n == name)
-                .map(|(_, v)| (*v).to_owned())
-        })
-    }
-
     #[test]
-    fn defaults_to_the_local_server() {
-        let target = from(&[]).unwrap();
-        assert_eq!(
-            target.server,
-            SocketAddr::from(([127, 0, 0, 1], DEFAULT_SERVER_PORT))
-        );
-    }
-
-    #[test]
-    fn reads_address_and_id() {
-        let target = from(&[
-            (env::SERVER_ADDR, "192.168.1.20:6000"),
-            (env::CLIENT_ID, "42"),
-        ])
-        .unwrap();
-        assert_eq!(target.server, SocketAddr::from(([192, 168, 1, 20], 6000)));
-        assert_eq!(target.client_id, 42);
-    }
-
-    #[test]
-    fn invalid_values_are_errors_not_defaults() {
-        assert!(from(&[(env::SERVER_ADDR, "localhost")]).is_err());
-        assert!(from(&[(env::CLIENT_ID, "-1")]).is_err());
-        assert!(from(&[(env::CLIENT_ID, "")]).is_err());
+    fn a_given_client_id_is_kept_else_random() {
+        let server = SocketAddr::from(([192, 168, 1, 20], 6000));
+        let target = ServerTarget::new(server, Some(42));
+        assert_eq!((target.server, target.client_id), (server, 42));
+        // Random: two processes differ; here, only that it does not panic and keeps the
+        // address.
+        assert_eq!(ServerTarget::new(server, None).server, server);
     }
 
     #[test]
