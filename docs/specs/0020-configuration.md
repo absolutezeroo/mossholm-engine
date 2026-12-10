@@ -25,7 +25,9 @@ Done as planned, with these choices: the client timeout stays lightyear's defaul
 - Start-up log: effective configuration with the origin of each value.
 - `cargo xtask config-template [--check]` writes or checks `config/server.ron.example`.
 
-## C2. World settings locked at creation (`game_server/src/world/`)
+## C2. World settings locked at creation (`game_server/src/world/`) (done)
+
+Done with step S4a-1 of `reports/Persistence.md` (ADR 0020 amendment of 2026-12-10), with these choices: `world.ron` is written once and holds no opened-by history (mutable state goes to the world database, S4a-2); no radius (the world is generated on demand) and no spawn point (computed from the generator) in it; the pack list and content hash wait for the content hash (ADR 0012); the snapshot is the pack file's text, verbatim, with an FNV-1a 64 hash; only a seed **set** by file or environment must match (the default is not a request), and the pack's settings must equal the snapshot (compared parsed). No `.bak` yet: there is no migration before a second format. `world.lock` (`File::try_lock`) keeps a second process out. Code: `crates/game_server/src/world/folder.rs` (+ `folder/meta.rs`, tests in `folder/tests.rs`), `game_worldgen::GENERATOR_VERSION`. Settings `world_name` (`VOXEL_WORLD`) and `worlds_dir` (`VOXEL_WORLDS_DIR`).
 
 - A world directory (`worlds/<name>/`, name from `server.ron`, `VOXEL_WORLD` override). At creation: `world.ron` written once (version, seed, radius, worldgen settings snapshot and hash, algorithm version, pack list and content hash, spawn point, opened-by history). At load: the stored snapshot is used for generation; a different seed, radius or worldgen hash requested by file, env or CLI is an error that names both values.
 - Atomic write (temp file + rename), `.bak` before a migration rewrite.
