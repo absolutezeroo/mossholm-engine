@@ -43,6 +43,11 @@
     // Excess plus dropped chunk acks after which a client's stream is throttled.
     // Range: 1 to 65536.
     streaming_ack_abuse_threshold: 64,
+    // Server ticks (30 per second) between two view distance changes applied to a
+    // client (its requests in between replace the pending one). A client's view
+    // distance is capped by streaming_radius.
+    // Range: 1 to 300 (code ceiling).
+    view_distance_cooldown_ticks: 15,
     // Movement input messages read per client and server frame (excess dropped).
     // Range: 1 to 16 (code ceiling).
     max_input_messages_per_frame: 16,
