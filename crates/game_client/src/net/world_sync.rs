@@ -464,25 +464,25 @@ mod tests {
         );
     }
 
-/// A direct chunk has no palette to check: its voxels are read, and one unknown id is
-/// enough to refuse it.
-#[test]
-fn direct_chunks_are_checked_voxel_by_voxel() {
-    let registry = registry();
-    let unknown = BlockId(u16::try_from(registry.len()).unwrap());
-    let voxels = vec![BlockId::AIR; game_voxel::CHUNK_VOLUME].into_boxed_slice();
-    let mut chunk = ChunkStorage::Direct(voxels.try_into().unwrap());
-    assert!(chunk.palette().is_none());
-    let encoded = |chunk: &ChunkStorage| {
-        ChunkPayload::Encoded(EncodedChunk::try_from(chunk.encode()).unwrap())
-    };
-    assert!(decode_chunk(ORIGIN, &encoded(&chunk), &registry).is_ok());
-    chunk.set(LocalPos::new(31, 31, 31).unwrap(), unknown);
-    assert_eq!(
-        decode_chunk(ORIGIN, &encoded(&chunk), &registry),
-        Err(ChunkError::UnknownBlock(unknown))
-    );
-}
+    /// A direct chunk has no palette to check: its voxels are read, and one unknown id is
+    /// enough to refuse it.
+    #[test]
+    fn direct_chunks_are_checked_voxel_by_voxel() {
+        let registry = registry();
+        let unknown = BlockId(u16::try_from(registry.len()).unwrap());
+        let voxels = vec![BlockId::AIR; game_voxel::CHUNK_VOLUME].into_boxed_slice();
+        let mut chunk = ChunkStorage::Direct(voxels.try_into().unwrap());
+        assert!(chunk.palette().is_none());
+        let encoded = |chunk: &ChunkStorage| {
+            ChunkPayload::Encoded(EncodedChunk::try_from(chunk.encode()).unwrap())
+        };
+        assert!(decode_chunk(ORIGIN, &encoded(&chunk), &registry).is_ok());
+        chunk.set(LocalPos::new(31, 31, 31).unwrap(), unknown);
+        assert_eq!(
+            decode_chunk(ORIGIN, &encoded(&chunk), &registry),
+            Err(ChunkError::UnknownBlock(unknown))
+        );
+    }
     fn ms(ms: u64) -> Duration {
         Duration::from_millis(ms)
     }

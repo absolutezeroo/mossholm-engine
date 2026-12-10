@@ -71,6 +71,10 @@ pub struct GrassChunk;
 /// What the meshes are built with, from [`GrassSettings`]: a change rebuilds them all. Not
 /// the reach ([`GrassReach`]), which only picks the chunks and the blade density.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one value, rebuilt only when the settings change and compared each frame: boxing would lose `Copy` for nothing"
+)]
 pub enum MeshParams {
     Cards(CardParams),
     Blades(BladeParams),

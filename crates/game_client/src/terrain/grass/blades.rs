@@ -482,6 +482,7 @@ impl BladeParams {
     /// (if built), with `reach`: the step covering what the shader shows `lod_margin` blocks
     /// closer, kept while it is not finer than what it shows `lod_hysteresis` blocks closer
     /// still. 0 for a section past the radius.
+    #[cfg(test)]
     pub fn section_level(&self, reach: GrassReach, distance: f32, current: Option<u8>) -> u8 {
         self.section_level_with(
             &self.density(reach),

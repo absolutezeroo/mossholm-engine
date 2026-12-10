@@ -123,7 +123,7 @@ fn measure(
     }
 }
 
-//// The `client/chunks/visible` count in progress: the frame within the cycle, and the chunks
+/// The `client/chunks/visible` count in progress: the frame within the cycle, and the chunks
 /// of the slices tested so far found in view.
 #[derive(Default, Debug)]
 struct VisibleCount {

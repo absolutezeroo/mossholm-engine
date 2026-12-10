@@ -93,12 +93,19 @@ section! {
     "grass": GrassLayer => GrassSettings {
         /// Whether grass is drawn.
         enabled: bool = Any,
-        /// Grass is built for the chunks within this distance of the camera.
-        radius: f32 = 0.0..=MAX_RADIUS,
+        /// Grass radius as a share of the view distance (in blocks), within the two bounds
+        /// below: a longer view distance shows grass farther.
+        radius_share: f32 = 0.0..=1.0,
+        /// Smallest grass radius.
+        min_radius: f32 = 0.0..=MAX_RADIUS,
+        /// Largest grass radius (its cost grows with the square of it).
+        max_radius: f32 = 0.0..=MAX_RADIUS,
+        /// Where grass starts to shrink, as a share of the radius; it is gone at the radius.
+        fade_start_share: f32 = 0.0..=1.0,
+        /// How fast the radius follows a view distance change, in blocks per second.
+        radius_speed: f32 = 0.0..=1000.0,
         /// Distance past radius before a chunk's grass is dropped.
         hysteresis: f32 = 0.0..=64.0,
-        /// Distance where cards start to shrink; they are gone at radius.
-        fade_start: f32 = 0.0..=MAX_RADIUS,
         /// Grass meshes built at once in the background.
         max_builds_in_flight: usize = 1..=64,
         /// Grass meshes rebuilt within the frame of an edit.

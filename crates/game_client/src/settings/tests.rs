@@ -89,7 +89,7 @@ fn the_template_reads_back_to_the_defaults() {
             "{section}: {text}"
         );
     }
-    assert!(text.contains("        // radius: 48.0,\n"), "{text}");
+    assert!(text.contains("        // max_radius: 80.0,\n"), "{text}");
     assert!(text.contains("    // view_distance: 8,\n"), "{text}");
     assert!(text.contains("    // Range: 2 to 32.\n"), "{text}");
 }
@@ -168,7 +168,7 @@ const FAULTY: &str = "(
     version: 1,
     view_distance: 99,
     grass: (
-        radius: \"far\",
+        max_radius: \"far\",
         cards_per_block: 2,
     ),
     toon: (preset: \"neon\"),
@@ -191,7 +191,7 @@ fn a_faulty_value_is_reset_with_a_warning_and_the_file_rewritten() {
     assert!(
         warned(
             warnings,
-            &["client.ron:5:9: grass.radius:", "reset to its default"]
+            &["client.ron:5:9: grass.max_radius:", "reset to its default"]
         ),
         "{warnings:?}"
     );
@@ -207,7 +207,10 @@ fn a_faulty_value_is_reset_with_a_warning_and_the_file_rewritten() {
     let settings = &loaded.settings;
     assert_eq!(settings.view_distance.value, ViewDistance::DEFAULT);
     assert_eq!(settings.view_distance.origin, ConfigOrigin::Default);
-    assert_eq!(settings.grass.radius, GrassSettings::default().radius);
+    assert_eq!(
+        settings.grass.max_radius,
+        GrassSettings::default().max_radius
+    );
     assert_eq!(settings.grass.cards_per_block, 2);
     assert_eq!(settings.toon, ToonSettings::default());
 
@@ -216,7 +219,7 @@ fn a_faulty_value_is_reset_with_a_warning_and_the_file_rewritten() {
     assert!(read.warnings.is_empty(), "{:?}", read.warnings);
     assert!(!read.rewrite);
     assert_eq!(read.layer.grass.cards_per_block, Some(2));
-    assert_eq!(read.layer.grass.radius, None);
+    assert_eq!(read.layer.grass.max_radius, None);
     assert_eq!(read.layer.view_distance, None);
     assert_eq!(read.layer.toon.preset, None);
 }
@@ -303,7 +306,7 @@ fn sections_override_their_resources() {
         debug: (graph_history: 120, gpu_timings: true),
         free_camera: (walk_speed: 20.0),
         meshing: (view_bonus: 0.25, max_uploads_per_frame: 64),
-        grass: (enabled: false, radius: 32),
+        grass: (enabled: false, max_radius: 32),
         toon: (preset: \"cel_hard\", outlines: false),
         fly: (double_tap_window_ms: 400),
         remote: (port: 16000),
@@ -323,7 +326,7 @@ fn sections_override_their_resources() {
     assert_eq!(settings.meshing.max_uploads_per_frame, 64);
     assert!(!settings.grass.enabled);
     // An integer where a float is expected is accepted.
-    assert_eq!(settings.grass.radius, 32.0);
+    assert_eq!(settings.grass.max_radius, 32.0);
     let mut cel_hard = ToonPreset::CelHard.settings();
     cel_hard.outline.enabled = false;
     assert_eq!(settings.toon, cel_hard);
@@ -332,7 +335,7 @@ fn sections_override_their_resources() {
     // The start-up log lists what the file set.
     let summary = settings.to_string();
     for line in [
-        "grass.radius = 32.0 (file)",
+        "grass.max_radius = 32.0 (file)",
         "toon.preset = \"cel_hard\" (file)",
         "fly.double_tap_window_ms = 400 (file)",
         "remote.port = 16000 (file)",
@@ -345,14 +348,14 @@ fn sections_override_their_resources() {
 #[test]
 fn explicit_some_and_none_are_accepted() {
     let loaded = load(
-        "(version: 1, view_distance: Some(12), grass: (radius: None))",
+        "(version: 1, view_distance: Some(12), grass: (max_radius: None))",
         &no_env,
     );
     assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
     assert_eq!(loaded.settings.view_distance.value.chunks(), 12);
     assert_eq!(
-        loaded.settings.grass.radius,
-        GrassSettings::default().radius
+        loaded.settings.grass.max_radius,
+        GrassSettings::default().max_radius
     );
 }
 
@@ -360,12 +363,12 @@ fn explicit_some_and_none_are_accepted() {
 #[test]
 fn insert_into_puts_the_resources_before_the_plugins() {
     let mut settings = ClientSettings::from_env(&no_env).unwrap();
-    settings.grass.radius = 12.0;
+    settings.grass.max_radius = 12.0;
     settings.view_distance.value = ViewDistance::new(5).unwrap();
     let mut app = App::new();
     settings.insert_into(&mut app);
     app.init_resource::<GrassSettings>();
-    assert_eq!(app.world().resource::<GrassSettings>().radius, 12.0);
+    assert_eq!(app.world().resource::<GrassSettings>().max_radius, 12.0);
     assert_eq!(app.world().resource::<ViewDistance>().chunks(), 5);
     assert!(app.world().contains_resource::<MeshingSettings>());
     assert!(app.world().contains_resource::<FlyControls>());
@@ -470,11 +473,11 @@ fn a_newer_version_written_as_some_is_still_newer() {
 #[test]
 fn a_section_written_as_some_is_read() {
     let loaded = load(
-        "(version: 1, grass: Some((radius: 20.0)), fly: None)",
+        "(version: 1, grass: Some((max_radius: 20.0)), fly: None)",
         &no_env,
     );
     assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
-    assert_eq!(loaded.settings.grass.radius, 20.0);
+    assert_eq!(loaded.settings.grass.max_radius, 20.0);
     assert_eq!(loaded.settings.fly, FlyControls::default());
 }
 

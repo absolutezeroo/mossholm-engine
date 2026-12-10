@@ -17,19 +17,16 @@ use bevy::prelude::*;
 use game_voxel::CHUNK_SIZE;
 
 use super::GrassSettings;
-use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
-use crate::settings::view::ViewDistance;
 use super::cards::clamp_or_min;
 use super::field::sane_radius;
+use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
+use crate::settings::view::ViewDistance;
 
 /// The effective view distance, in chunks: the server's granted radius, or the request
 /// until it answers (`crate::net::view_distance::effective_view_distance`). The grass's
 /// **only** read of the view distance. Without the resources (a headless app without the
 /// network or the settings), the default request.
-fn view_distance_chunks(
-    view: Option<&ViewDistance>,
-    granted: Option<&GrantedViewDistance>,
-) -> u8 {
+fn view_distance_chunks(view: Option<&ViewDistance>, granted: Option<&GrantedViewDistance>) -> u8 {
     let view = view.copied().unwrap_or_default();
     let granted = granted.copied().unwrap_or_default();
     effective_view_distance(view, granted)

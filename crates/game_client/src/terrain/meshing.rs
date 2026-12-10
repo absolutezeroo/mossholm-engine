@@ -870,9 +870,22 @@ mod tests {
                 queue.chunk_loaded(pos);
             }
         }
+        // A full 3×3×3 block last, so at least one chunk has every neighbour loaded (the
+        // random phase alone, with its fixed seed, leaves none).
+        for y in 12..=14 {
+            for z in -1..=1 {
+                for x in -1..=1 {
+                    let pos = ChunkPos::new(x, y, z);
+                    if world.chunk(pos).is_none() {
+                        world.insert_chunk(pos, ChunkStorage::default());
+                        queue.chunk_loaded(pos);
+                    }
+                }
+            }
+        }
         let loaded: Vec<_> = world.chunk_positions().collect();
         assert!(loaded.len() > 50);
-        assert!(loaded.iter().any(|&p| neighbours_ready(&world, p)));
+        assert!(neighbours_ready(&world, ChunkPos::new(0, 13, 0)));
         for pos in loaded {
             assert_eq!(
                 queue.neighbours_loaded(pos),

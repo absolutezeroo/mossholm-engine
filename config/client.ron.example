@@ -98,15 +98,25 @@
     grass: (
         // Whether grass is drawn.
         // enabled: true,
-        // Grass is built for the chunks within this distance of the camera.
+        // Grass radius as a share of the view distance (in blocks), within the two bounds
+        // below: a longer view distance shows grass farther.
+        // Range: 0 to 1.
+        // radius_share: 0.1875,
+        // Smallest grass radius.
         // Range: 0 to 256.
-        // radius: 48.0,
+        // min_radius: 24.0,
+        // Largest grass radius (its cost grows with the square of it).
+        // Range: 0 to 256.
+        // max_radius: 80.0,
+        // Where grass starts to shrink, as a share of the radius; it is gone at the radius.
+        // Range: 0 to 1.
+        // fade_start_share: 0.75,
+        // How fast the radius follows a view distance change, in blocks per second.
+        // Range: 0 to 1000.
+        // radius_speed: 16.0,
         // Distance past radius before a chunk's grass is dropped.
         // Range: 0 to 64.
         // hysteresis: 8.0,
-        // Distance where cards start to shrink; they are gone at radius.
-        // Range: 0 to 256.
-        // fade_start: 36.0,
         // Grass meshes built at once in the background.
         // Range: 1 to 64.
         // max_builds_in_flight: 2,
