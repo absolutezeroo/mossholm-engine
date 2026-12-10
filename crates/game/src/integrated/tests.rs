@@ -171,10 +171,7 @@ fn the_world_is_locked_while_the_server_runs_and_reopens_after() {
     let store = game_server::open_world_database(&config(None), reopened, &registry).unwrap();
     assert!(!store.world.report.created);
     assert!(store.world.report.new_blocks.is_empty());
-    assert_eq!(
-        store.world.report.content,
-        game_server::ContentChange::Same
-    );
+    assert_eq!(store.world.report.content, game_server::ContentChange::Same);
     assert_eq!(store.world.registry, registry);
     drop(store.world);
     store.closer.close().unwrap();

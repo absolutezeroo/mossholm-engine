@@ -118,18 +118,18 @@ impl Database {
                 .await
                 .map(|()| Outcome::Recorded),
             Request::GetMeta(key) => self.meta(key).await.map(Outcome::Meta),
-            Request::SetMeta { key, value } => self
-                .set_meta(key, value)
-                .await
-                .map(|()| Outcome::MetaSet),
+            Request::SetMeta { key, value } => {
+                self.set_meta(key, value).await.map(|()| Outcome::MetaSet)
+            }
             Request::Flush => self.checkpoint().await.map(|()| Outcome::Flushed),
         }
     }
 
     async fn block_names(&self) -> Result<Vec<BlockNameRow>, DbError> {
-        let rows = sqlx::query_as::<_, (i64, String)>("SELECT id, name FROM block_names ORDER BY id")
-            .fetch_all(&self.reader)
-            .await?;
+        let rows =
+            sqlx::query_as::<_, (i64, String)>("SELECT id, name FROM block_names ORDER BY id")
+                .fetch_all(&self.reader)
+                .await?;
         rows.into_iter()
             .map(|(id, name)| match u16::try_from(id) {
                 Ok(id) => Ok(BlockNameRow {
@@ -297,7 +297,10 @@ fn writer_options(path: &Path, settings: &DbSettings) -> SqliteConnectOptions {
             Durability::Normal => SqliteSynchronous::Normal,
             Durability::Full => SqliteSynchronous::Full,
         })
-        .pragma("journal_size_limit", settings.journal_size_limit.to_string())
+        .pragma(
+            "journal_size_limit",
+            settings.journal_size_limit.to_string(),
+        )
         .thread_name(|id| format!("world-db-writer-{id}"))
 }
 

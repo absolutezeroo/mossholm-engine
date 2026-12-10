@@ -258,7 +258,7 @@ fn drain_replies(database: Option<ResMut<'_, WorldDatabase>>, mut gone: Local<'_
     loop {
         match database.0.try_recv() {
             Ok(Some(Reply { id, result: Err(e) })) => {
-                error!(request = id.0, error = %e, "world database request failed")
+                error!(request = id.0, error = %e, "world database request failed");
             }
             Ok(Some(_)) => {}
             Ok(None) => break,

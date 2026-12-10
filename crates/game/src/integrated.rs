@@ -74,9 +74,7 @@ impl IntegratedServer {
             Ok(result) => result,
             Err(_) => Err(anyhow::anyhow!("the integrated server thread panicked")),
         };
-        let closed = closer
-            .close()
-            .context("closing the world's database");
+        let closed = closer.close().context("closing the world's database");
         ran.and(closed)
     }
 }

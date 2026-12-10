@@ -27,7 +27,9 @@ use tokio::time::{Instant, timeout_at};
 
 use crate::database::{Database, OpenInfo};
 use crate::request::Envelope;
-use crate::{DbError, DbSettings, MetaKey, OpenError, Outcome, Reply, Request, RequestId, SendError};
+use crate::{
+    DbError, DbSettings, MetaKey, OpenError, Outcome, Reply, Request, RequestId, SendError,
+};
 
 /// Name of the writer thread (sqlx adds one worker thread per SQLite connection).
 pub const WRITER_THREAD_NAME: &str = "world-db";

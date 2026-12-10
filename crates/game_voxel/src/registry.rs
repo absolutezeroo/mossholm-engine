@@ -59,7 +59,7 @@ pub struct BlockNameRow {
     pub name: String,
 }
 
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[derive(Clone, Debug, thiserror::Error, PartialEq, Eq)]
 pub enum RegistryError {
     #[error("the first block must be `{AIR_NAME}`, found `{0}`")]
     FirstNotAir(String),
