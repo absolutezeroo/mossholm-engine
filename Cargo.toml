@@ -58,10 +58,14 @@ postcard = { version = "1.2", default-features = false, features = ["use-std"] }
 # (ADR 0027). Already in Cargo.lock through Bevy and bevy_remote.
 serde_json = "1"
 # bitcode: hot path only, after measuring (ADR 0004); not declared until then.
-# Chunk codec chosen by the step S4 bench (ADR 0005, note of 2026-12-07); zstd is also planned
-# for the registry snapshot (ADR 0012) and chunk blobs on disk (ADR 0006).
-# zstd = "0.14"
-# lz4_flex = "0.14"
+# Chunk codec (ADR 0005, note of 2026-12-10): zstd level 1, chosen by
+# `cargo bench -p game_worldgen --bench chunk_codec` (ratio 19.4 against 9.7 for lz4 on generated
+# chunks). zstd is also planned for the registry snapshot (ADR 0012) and chunk blobs on disk
+# (ADR 0006). lz4_flex stays a dev-dependency of that bench only, to rerun the comparison.
+# Versions checked on the crates.io API on 2026-12-10: zstd 0.14.5 (libzstd 1.6.0 bundled, C,
+# BSD-3-Clause), lz4_flex 0.14.2 (pure Rust, MIT).
+zstd = { version = "0.14.5", default-features = false }
+lz4_flex = { version = "0.14.2", default-features = false, features = ["std", "safe-encode", "safe-decode"] }
 # Content packs (report "Contenu modulaire et mods voxel"). Versions checked on the crates.io
 # API on 2026-12-07: ron 0.12.3 (2026-10-28), semver 1.0.28 (2026-04-04), both MIT OR Apache-2.0.
 ron = "0.12.3"

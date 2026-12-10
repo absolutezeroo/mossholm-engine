@@ -352,7 +352,7 @@ fn cached_chunk_gets_the_next_revision_and_the_edited_content() {
     let ChunkPayload::Encoded(bytes) = payload else {
         panic!("an edited floor chunk is not uniform");
     };
-    let chunk = ChunkStorage::decode(bytes.as_bytes()).unwrap();
+    let chunk = ChunkStorage::decode_compressed(bytes.as_bytes()).unwrap();
     assert_eq!(chunk.get(BlockPos::new(1, 2, 3).split().1), f.stone);
     // The other chunk is untouched; an uncached chunk gives no revision.
     assert!(matches!(

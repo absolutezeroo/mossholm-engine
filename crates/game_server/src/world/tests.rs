@@ -34,7 +34,7 @@ fn decode(message: &WorldToClient) -> ChunkStorage {
     };
     match payload {
         ChunkPayload::Uniform(block) => ChunkStorage::Uniform(*block),
-        ChunkPayload::Encoded(bytes) => ChunkStorage::decode(bytes.as_bytes()).unwrap(),
+        ChunkPayload::Encoded(bytes) => ChunkStorage::decode_compressed(bytes.as_bytes()).unwrap(),
     }
 }
 

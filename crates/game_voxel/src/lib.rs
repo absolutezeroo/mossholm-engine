@@ -15,6 +15,7 @@ pub use appearance::{
     random_quarter_turns,
 };
 pub use chunk::codec::{CHUNK_FORMAT_VERSION, DecodeError, MAX_ENCODED_CHUNK_LEN};
+pub use chunk::compression::{CHUNK_ZSTD_LEVEL, CompressError, MAX_COMPRESSED_CHUNK_LEN};
 pub use chunk::storage::{BlockId, ChunkRevision, ChunkStorage, Paletted};
 pub use mesher::{
     ChunkMesh, Neighbourhood, PaddedChunk, mesh_greedy, mesh_known_empty, mesh_naive,

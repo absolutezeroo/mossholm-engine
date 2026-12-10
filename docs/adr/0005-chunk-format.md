@@ -62,7 +62,7 @@ enum ChunkStorage {
 > Rapport `reports/Serveur réseau et génération procédurale.md` ; direction approuvée par l'utilisateur le 2026-12-07 (il a demandé le serveur, le réseau et la génération procédurale, et fait confiance à la recherche). Le choix du codec reste ouvert jusqu'au bench de l'étape S4, qui amendera de nouveau cet ADR.
 
 - **Un seul codec, pas de partage lz4 (proche) / zstd (lointain).** Le serveur compresse une fois par `(ChunkPos, ChunkRevision)` et partage les mêmes octets entre tous les destinataires : le ratio compte plus que le coût CPU, et deux codecs doublent la surface de test et de fuzz pour un gain non démontré. Aucun benchmark public ne porte sur des chunks 32³ à palette. Le choix se fera par un **bench divan (étape S4)** sur la sortie réelle de `encode()` : lz4 (`lz4_flex` 0.14.2, Rust pur), zstd (`zstd` 0.14.5, libzstd en C), zstd avec dictionnaire (versions vérifiées sur crates.io le 2026-12-07). zstd niveau 1 à 3 est le défaut probable (sur Silesia, zstd −1 a un ratio de 2,896 contre 2,101 pour lz4, selon le README de zstd ; « *dictionary gains are mostly effective in the first few KB* »).
-- **Octet de codec** en tête de `ChunkPayload::Encoded` *(prévu)* : il garde la porte ouverte à un autre codec ou à un dictionnaire. Un dictionnaire, s'il est retenu, se versionne comme un format.
+- **Octet de codec** en tête de `ChunkPayload::Encoded` *(prévu ; abandonné par la note du 2026-12-10)* : il garde la porte ouverte à un autre codec ou à un dictionnaire. Un dictionnaire, s'il est retenu, se versionne comme un format.
 - **Chunks uniformes jamais compressés** : `ChunkPayload::Uniform(BlockId)` (ADR 0014).
 - **Décompression toujours bornée.** La taille maximale d'un chunk encodé se déduit du codec : **65 538 octets** pour `Direct` (version, tag, 32 768 × `u16`), qui majore `Paletted` (2 + 2 + 256 × 2 + 512 × 8 × 8 = 33 284). Le client refuse toute taille déclarée supérieure **avant d'allouer**, décompresse dans un tampon de cette capacité (`zstd::bulk::decompress(data, capacity)` ou `lz4_flex::block::decompress_into(input, output)`, signatures vérifiées sur docs.rs le 2026-12-07 ; comportement exact au-delà de la capacité à confirmer par un test), puis passe par `ChunkStorage::decode`, qui valide déjà tout. Une cible de fuzz couvre la chaîne complète (décompression puis décodage).
 - **`ChunkRevision`** existe depuis l'étape N2 (`game_voxel::ChunkRevision`, sans `Ord` car elle reboucle : comparer avec `wrapping_sub`) ; son incrémentation arrive avec le protocole d'édition (ADR 0014, étape N6).
@@ -74,6 +74,24 @@ enum ChunkStorage {
 
 - `binary-greedy-meshing` has been generic over the chunk size (`Mesher<const CS: usize>`) since 0.5.0, so it accepts 32³ chunks; its README's "62³ only" and the remarks above are out of date. It is still not used: it merges faces on a `u16` voxel value only, while our merge key is per face (texture layer, flags, tint, 4-corner AO, ADR 0022). At most a bench baseline (dev-dependency, with its own `[workspace.dependencies]` entry if ever added).
 - The in-house binary greedy mesher on 34³ is `game_voxel::mesh_greedy` (`crates/game_voxel/src/mesher/greedy.rs`), proven face by face against `mesh_naive` and benched in `crates/game_voxel/benches/greedy.rs`. Meshing 2×2×2 chunk blocks is no longer needed to use a fast mesher.
+
+### Note of 2026-12-10: zstd level 1, chosen by the bench; on the wire since protocol v8
+
+> Bench `cargo bench -p game_worldgen --bench chunk_codec` (step S4, as the note of 2026-12-07 planned), run on 2026-12-10 after a Chrome trace at view distance 32 showed chunk streaming spending most of its time fragmenting, encrypting and reassembling lightyear packets of uncompressed chunks. Settles the codec left open above.
+
+- **Measured** on 403 generated non-uniform surface chunks (seed 42, the core worldgen, 16×16 columns × 6 heights around the origin), `encode()` averages 8,344 bytes:
+
+  | Codec | Bytes per chunk | Ratio | Compress | Decompress |
+  |---|---|---|---|---|
+  | lz4 (`lz4_flex` 0.14.2, block) | 861 | 9.7 | 4.7 µs | 3.1 µs |
+  | **zstd level 1** (`zstd` 0.14.5, libzstd 1.6.0) | **430** | **19.4** | 13 µs | 6.4 µs |
+  | zstd level 3 | 428 | 19.5 | 21 µs | 6.4 µs |
+
+- **Decision: zstd level 1** (`game_voxel::CHUNK_ZSTD_LEVEL`), `ChunkStorage::encode_compressed` / `decode_compressed` in `crates/game_voxel/src/chunk/compression.rs`. Half lz4's bytes for a cost the server pays once per chunk revision, in its generation tasks (the message is cached in `ChunkMessages`), and the client pays 6.4 µs per chunk received. Level 3 gains nothing on chunks. A dictionary is not tried yet: at 430 bytes a chunk, it may still gain (the zstd README's remark above); bench it before the disk format of S4b is frozen.
+- **No codec byte on the wire** (the "planned" item above is dropped): a zstd frame starts with its own magic number and records a dictionary id if one is used, and changing the wire codec is a protocol change anyway (`PROTOCOL_VERSION` + 1). The disk rows keep their own `codec` column (ADR 0006 amendment of 2026-12-10).
+- **Bounds**: decompression is capped at `MAX_ENCODED_CHUNK_LEN` (65,538 bytes) through `zstd::bulk::decompress(data, capacity)`, which refuses a frame that declares more before allocating and stops at the capacity otherwise (tested with a frame of 65,539 zeros, about 20 bytes compressed). The wire bound `MAX_CHUNK_PAYLOAD_LEN` becomes `MAX_COMPRESSED_CHUNK_LEN`, zstd's worst case for the largest encoded chunk (`ZSTD_COMPRESSBOUND`, 65,825 bytes; a `const fn` copy checked against libzstd by a test). The fuzz target of the whole chain stays planned.
+- **lightyear's own compression** stays off (ADR 0003): chunks are compressed once and shared by every recipient, and other messages are tiny.
+- `lz4_flex` stays a dev-dependency of the bench only, so the comparison can be rerun.
 
 ### Confirmation
 

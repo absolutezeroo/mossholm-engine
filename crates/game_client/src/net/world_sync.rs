@@ -49,8 +49,9 @@ pub enum ChunkError {
     UnknownBlock(BlockId),
 }
 
-/// Checks and decodes the content of chunk `pos`: inside the world, a valid encoding (bounded,
-/// `ChunkStorage::decode` validates it), and only blocks `registry` defines. The ids are
+/// Checks and decodes the content of chunk `pos`: inside the world, a valid encoding (zstd
+/// decompression bounded to `MAX_ENCODED_CHUNK_LEN`, then `ChunkStorage::decode` validates it,
+/// both in `ChunkStorage::decode_compressed`), and only blocks `registry` defines. The ids are
 /// checked on the palette (at most 256 entries, unused ones included: stricter than the
 /// voxels), never on the 32,768 voxels, except for a direct chunk (over 256 distinct blocks).
 pub fn decode_chunk(
@@ -66,7 +67,7 @@ pub fn decode_chunk(
         ChunkPayload::Uniform(block) if known(*block) => Ok(ChunkStorage::Uniform(*block)),
         ChunkPayload::Uniform(block) => Err(ChunkError::UnknownBlock(*block)),
         ChunkPayload::Encoded(bytes) => {
-            let chunk = ChunkStorage::decode(bytes.as_bytes())?;
+            let chunk = ChunkStorage::decode_compressed(bytes.as_bytes())?;
             let unknown = match chunk.palette() {
                 Some(palette) => palette.iter().copied().find(|&b| !known(b)),
                 None => LocalPos::all().map(|l| chunk.get(l)).find(|&b| !known(b)),
@@ -429,7 +430,7 @@ mod tests {
 
         let mut chunk = ChunkStorage::default();
         chunk.set(LocalPos::new(1, 2, 3).unwrap(), stone);
-        let bytes = EncodedChunk::try_from(chunk.encode()).unwrap();
+        let bytes = EncodedChunk::try_from(chunk.encode_compressed().unwrap()).unwrap();
         let decoded = decode_chunk(ORIGIN, &ChunkPayload::Encoded(bytes), &registry);
         assert_eq!(decoded, Ok(chunk));
     }
@@ -457,7 +458,7 @@ mod tests {
         );
         let mut chunk = ChunkStorage::default();
         chunk.set(LocalPos::new(31, 31, 31).unwrap(), unknown);
-        let bytes = EncodedChunk::try_from(chunk.encode()).unwrap();
+        let bytes = EncodedChunk::try_from(chunk.encode_compressed().unwrap()).unwrap();
         assert_eq!(
             decode_chunk(ORIGIN, &ChunkPayload::Encoded(bytes), &registry),
             Err(ChunkError::UnknownBlock(unknown))
@@ -474,7 +475,9 @@ mod tests {
         let mut chunk = ChunkStorage::Direct(voxels.try_into().unwrap());
         assert!(chunk.palette().is_none());
         let encoded = |chunk: &ChunkStorage| {
-            ChunkPayload::Encoded(EncodedChunk::try_from(chunk.encode()).unwrap())
+            ChunkPayload::Encoded(
+                EncodedChunk::try_from(chunk.encode_compressed().unwrap()).unwrap(),
+            )
         };
         assert!(decode_chunk(ORIGIN, &encoded(&chunk), &registry).is_ok());
         chunk.set(LocalPos::new(31, 31, 31).unwrap(), unknown);

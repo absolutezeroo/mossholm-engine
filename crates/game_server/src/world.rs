@@ -24,6 +24,7 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use game_protocol::{ChunkPayload, EncodedChunk, PayloadTooLarge, WorldToClient};
 use game_sim::VoxelWorld;
+use game_voxel::CompressError;
 use game_voxel::{BlockPos, ChunkPos, ChunkRevision, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos};
 use game_worldgen::WorldGenerator;
 
@@ -180,7 +181,7 @@ impl ServerWorld {
     /// Puts the spawn point on top of the generated column [`SPAWN_COLUMN`], then generates
     /// the [`spawn_area`] of `pregen_radius` around its chunk, synchronously. The rest of the
     /// world is generated on demand.
-    pub fn new(generator: WorldGenerator, pregen_radius: i32) -> Result<Self, PayloadTooLarge> {
+    pub fn new(generator: WorldGenerator, pregen_radius: i32) -> Result<Self, ChunkPayloadError> {
         let (x, z) = SPAWN_COLUMN;
         let surface = generator.column(x, z).height;
         let corner = SubBlockPos::from_block(BlockPos::new(x, surface + 1, z));
@@ -284,10 +285,21 @@ fn round_robin<V>(
         .take(map.len())
 }
 
+/// A chunk that cannot become a `ChunkData` payload. Neither happens without a bug or an
+/// allocation failure: `encode_compressed` never exceeds `MAX_CHUNK_PAYLOAD_LEN` (tested in
+/// `game_voxel`), and zstd fails only when it cannot allocate.
+#[derive(Debug, thiserror::Error)]
+pub enum ChunkPayloadError {
+    #[error(transparent)]
+    TooLarge(#[from] PayloadTooLarge),
+    #[error(transparent)]
+    Compress(#[from] CompressError),
+}
+
 /// `chunk` at revision 0 as sent on the wire: a uniform chunk costs its block id, any other
-/// its `encode()` bytes. `chunk` must be compacted (`generate_chunk` output is), or a uniform
-/// chunk stored as a palette would be sent encoded.
-pub fn chunk_data(pos: ChunkPos, chunk: &ChunkStorage) -> Result<WorldToClient, PayloadTooLarge> {
+/// its `encode_compressed()` bytes (protocol v8). `chunk` must be compacted (`generate_chunk`
+/// output is), or a uniform chunk stored as a palette would be sent encoded.
+pub fn chunk_data(pos: ChunkPos, chunk: &ChunkStorage) -> Result<WorldToClient, ChunkPayloadError> {
     Ok(WorldToClient::ChunkData {
         pos,
         revision: ChunkRevision(0),
@@ -295,11 +307,13 @@ pub fn chunk_data(pos: ChunkPos, chunk: &ChunkStorage) -> Result<WorldToClient, 
     })
 }
 
-/// `chunk` as a `ChunkData` payload: its block id if uniform, else its `encode()` bytes.
-pub(crate) fn chunk_payload(chunk: &ChunkStorage) -> Result<ChunkPayload, PayloadTooLarge> {
+/// `chunk` as a `ChunkData` payload: its block id if uniform, else its zstd-compressed
+/// `encode()` bytes (ADR 0005, note of 2026-12-10). Compressed once per chunk revision: the
+/// message is cached in `ChunkMessages` and shared by every client.
+pub(crate) fn chunk_payload(chunk: &ChunkStorage) -> Result<ChunkPayload, ChunkPayloadError> {
     Ok(match chunk {
         ChunkStorage::Uniform(block) => ChunkPayload::Uniform(*block),
-        other => ChunkPayload::Encoded(EncodedChunk::try_from(other.encode())?),
+        other => ChunkPayload::Encoded(EncodedChunk::try_from(other.encode_compressed()?)?),
     })
 }
 

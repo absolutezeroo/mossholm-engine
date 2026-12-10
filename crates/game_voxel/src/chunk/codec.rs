@@ -49,6 +49,10 @@ pub enum DecodeError {
     DuplicatePaletteEntry(BlockId),
     #[error("voxel {voxel} points past the end of the palette")]
     IndexOutOfPalette { voxel: usize },
+    /// The zstd layer of [`ChunkStorage::decode_compressed`] refused the bytes: not zstd, or
+    /// more than `MAX_ENCODED_CHUNK_LEN` bytes once decompressed. libzstd's message.
+    #[error("compressed chunk refused: {0}")]
+    Decompress(String),
 }
 
 impl ChunkStorage {

@@ -23,6 +23,9 @@ divan.workspace = true
 game_content = { workspace = true, features = ["test-support"] }
 # The `worldmap` example writes PNG maps; the library itself never does I/O.
 image.workspace = true
+# Chunk codec candidates, for the `chunk_codec` bench only (ADR 0005).
+zstd.workspace = true
+lz4_flex.workspace = true
 
 # `cargo run -p game_worldgen --example worldmap -- --help`. `test = true`: its determinism
 # test runs with the other tests.
@@ -32,4 +35,8 @@ test = true
 
 [[bench]]
 name = "generate"
+harness = false
+
+[[bench]]
+name = "chunk_codec"
 harness = false

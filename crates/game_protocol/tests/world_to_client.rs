@@ -8,7 +8,7 @@ use proptest::prelude::*;
 use serde::Serialize;
 
 /// Largest encoded message: variant (1) + 3 × i32 varint (5 each) + u32 varint (5) +
-/// payload variant (1) + length varint of 65 538 (3) + 65 538 bytes.
+/// payload variant (1) + length varint of 65 825 (3) + 65 825 bytes.
 const MAX_ENCODED_SIZE: usize = 1 + 15 + 5 + 1 + 3 + MAX_CHUNK_PAYLOAD_LEN;
 
 #[expect(

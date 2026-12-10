@@ -480,7 +480,9 @@ fn client_receives_its_chunks_nearest_first_and_its_own_player() {
         };
         let chunk = match payload {
             ChunkPayload::Uniform(block) => ChunkStorage::Uniform(*block),
-            ChunkPayload::Encoded(bytes) => ChunkStorage::decode(bytes.as_bytes()).unwrap(),
+            ChunkPayload::Encoded(bytes) => {
+                ChunkStorage::decode_compressed(bytes.as_bytes()).unwrap()
+            }
         };
         assert!(
             LocalPos::all().all(|l| server_world.block(pos.block(l)) == Some(chunk.get(l))),
@@ -938,13 +940,15 @@ fn walking_away_generates_ahead_and_unloads_behind() {
 /// window), and its excess acks throttle the link to an eighth of the budget.
 #[test]
 fn a_client_acking_everything_instantly_gets_the_byte_budget_then_is_throttled() {
-    let (window, rate) = (8_u16, 4096_u64);
+    // A small budget: compressed chunks (protocol v8) are a few hundred bytes each, and the
+    // test world must outlast ten ticks of it.
+    let (window, rate) = (8_u16, 1024_u64);
     let mut net = Net::with(
         StreamingLimits {
             interest: Interest::DEFAULT,
             window: usize::from(window),
-            bytes_per_tick: 4096,
-            burst_bytes: 4096,
+            bytes_per_tick: 1024,
+            burst_bytes: 1024,
             ack_abuse_threshold: 40,
             ..StreamingLimits::default()
         },

@@ -214,7 +214,9 @@ fn one_block_world(stone: BlockId) -> Vec<WorldToClient> {
     let mut messages = vec![WorldToClient::ChunkData {
         pos: CENTER,
         revision: ChunkRevision(0),
-        payload: ChunkPayload::Encoded(EncodedChunk::try_from(chunk.encode()).unwrap()),
+        payload: ChunkPayload::Encoded(
+            EncodedChunk::try_from(chunk.encode_compressed().unwrap()).unwrap(),
+        ),
     }];
     for dx in -1..=1 {
         for dy in -1..=1 {

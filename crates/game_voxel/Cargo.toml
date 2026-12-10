@@ -13,8 +13,8 @@ workspace = true
 [dependencies]
 thiserror.workspace = true
 serde.workspace = true
-# lz4_flex.workspace = true
-# zstd.workspace = true
+# Chunk compression (ADR 0005, note of 2026-12-10): `ChunkStorage::encode_compressed`.
+zstd.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

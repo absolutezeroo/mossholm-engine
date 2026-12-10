@@ -5,6 +5,12 @@ Format : `## v<N> — AAAA-MM-JJ` puis la liste des changements sur le fil et l'
 
 Goldens du format (vérifiés par `cargo xtask protocol-check`) : un snapshot modifié ou supprimé, ou ajouté en même temps qu'une source du format, exige un incrément et une entrée ; un golden ajouté seul (couverture du format existant) exige une entrée ici. Dossiers : `crates/game_protocol/tests/snapshots` (messages) et `crates/game_net/tests/snapshots` (composants répliqués, input, ordre d'enregistrement lightyear).
 
+## v8 — 2026-12-10
+
+- `ChunkPayload::Encoded`: same layout (varint length, then the bytes), new content. The bytes are now `ChunkStorage::encode_compressed`, zstd level 1 over the `encode` bytes, decoded by `ChunkStorage::decode_compressed` (decompression bounded to `MAX_ENCODED_CHUNK_LEN`, 65 538 bytes, then the usual validation). `MAX_CHUNK_PAYLOAD_LEN` grows from 65 538 to 65 825 bytes, zstd's worst case for the largest encoded chunk; the length varint stays 3 bytes at most. `Uniform` is unchanged (never compressed).
+- Why: generated surface chunks shrink from 8 344 to 430 bytes on average (ratio 19.4; lz4 gave 9.7). Measured by `cargo bench -p game_worldgen --bench chunk_codec`; ADR 0005, note of 2026-12-10. Chunk streaming was spending most of its time in fragmenting, encrypting and reassembling packets of uncompressed chunks.
+- No new channel, registration or variant; goldens unchanged (the protocol golden's `Encoded` payload is opaque bytes, not a real compressed chunk).
+
 ## v7 — 2026-12-10
 
 - `ClientIntent`: variant appended at the end, 2 `SetViewDistance { chunks: u8 }` (one raw byte: 2 bytes encoded). The client's requested view distance, the horizontal radius in chunks of the world streamed around its player. A request, never trusted: every byte decodes; the server clamps it to `VIEW_DISTANCE_MIN..=VIEW_DISTANCE_MAX` (2 to 32, new constants of `game_protocol`, counted when out of range), caps it at its streaming radius (dedicated: `streaming_radius`; integrated: the code ceiling 32 unless `streaming_radius` is set explicitly), applies at most one change per `view_distance_cooldown_ticks` (new server setting, default 15) per link, a later request replacing the pending one (counted). It names a radius around the server-validated position, never a chunk (INV-18 holds).

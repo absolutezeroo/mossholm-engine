@@ -5,15 +5,16 @@
 
 use std::fmt;
 
-use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, MAX_ENCODED_CHUNK_LEN};
+use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, MAX_COMPRESSED_CHUNK_LEN};
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::EditResult;
 
-/// Largest accepted [`EncodedChunk`]: the largest output of `ChunkStorage::encode`
-/// (65 538 bytes, a `Direct` chunk). A longer payload is rejected before allocating.
-pub const MAX_CHUNK_PAYLOAD_LEN: usize = MAX_ENCODED_CHUNK_LEN;
+/// Largest accepted [`EncodedChunk`]: the largest output of `ChunkStorage::encode_compressed`
+/// (65 825 bytes, zstd's worst case for a 65 538-byte `Direct` chunk). A longer payload is
+/// rejected before allocating.
+pub const MAX_CHUNK_PAYLOAD_LEN: usize = MAX_COMPRESSED_CHUNK_LEN;
 
 /// Server -> client messages of the `World` channel. One reliable ordered channel carries
 /// chunk data, unloads, block changes and edit acks, so the client never sees an edit before
@@ -59,8 +60,10 @@ pub enum WorldToClient {
 pub enum ChunkPayload {
     /// Every block is the same (most chunks: air or stone). A few bytes, no codec.
     Uniform(BlockId),
-    /// Output of `ChunkStorage::encode`, to pass to `ChunkStorage::decode` (which validates
-    /// it). Bounded by [`MAX_CHUNK_PAYLOAD_LEN`].
+    /// Output of `ChunkStorage::encode_compressed` (zstd over `encode`, protocol v8, ADR 0005
+    /// note of 2026-12-10), to pass to `ChunkStorage::decode_compressed`, which bounds the
+    /// decompressed size and validates the chunk. Bounded by [`MAX_CHUNK_PAYLOAD_LEN`]. The
+    /// bytes are opaque at this layer: postcard neither compresses nor checks them.
     Encoded(EncodedChunk),
 }
 

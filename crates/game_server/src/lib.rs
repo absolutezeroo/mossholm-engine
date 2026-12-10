@@ -28,8 +28,8 @@ pub use config::{
 pub use session::FlightPolicy;
 pub use startup::{add_server_plugins, generate_world, load_core_pack, log_world, start_netcode};
 pub use world::{
-    ChunkMessages, OpenedWorld, PackWorldgen, ServerWorld, SpawnPoint, WorldFolderError,
-    WorldLimits, WorldLock, chunk_data, open_world,
+    ChunkMessages, ChunkPayloadError, OpenedWorld, PackWorldgen, ServerWorld, SpawnPoint,
+    WorldFolderError, WorldLimits, WorldLock, chunk_data, open_world,
 };
 
 use bevy::prelude::*;

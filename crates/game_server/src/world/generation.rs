@@ -37,12 +37,15 @@ use std::time::{Duration, Instant};
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{Task, TaskPool, TaskPoolBuilder};
-use game_protocol::{PayloadTooLarge, WorldToClient};
+use game_protocol::WorldToClient;
 use game_sim::VoxelWorld;
 use game_voxel::{ChunkPos, ChunkStorage};
 use game_worldgen::WorldGenerator;
 
-use super::{ChunkMessages, ChunkResidency, Retained, WorldLimits, chunk_data, round_robin};
+use super::{
+    ChunkMessages, ChunkPayloadError, ChunkResidency, Retained, WorldLimits, chunk_data,
+    round_robin,
+};
 use crate::streaming::ChunkStream;
 
 /// Default generation tasks started per server tick: about 1,900 chunks/s at 30 Hz. A task
@@ -126,7 +129,7 @@ enum GenerationError {
     #[error("the generator panicked")]
     Panicked,
     #[error(transparent)]
-    TooLarge(#[from] PayloadTooLarge),
+    Payload(#[from] ChunkPayloadError),
 }
 
 /// Generates and encodes chunk `pos`. A panic in either is caught: on the server, a bug at
