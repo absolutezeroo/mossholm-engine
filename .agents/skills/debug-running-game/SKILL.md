@@ -152,4 +152,4 @@ The channel finds bugs; it does not prove fixes. Turn a reproduction into a head
 - Never give the channel another address than loopback or ship the feature (INV-20). Never weaken the transport checks (`Origin`, `Host`, token, `Content-Type`, body size, `src/debug/remote/http.rs`): they are what keeps web pages in the developer's browser out (CSRF, DNS rebinding).
 - A new method goes through `debug::remote::add_method`; never re-add a mutating built-in.
 - `game/key {frames}` makes distances depend on the frame rate: compare builds with `duration_ms` (or `cargo xtask fly-bench`).
-- Tunables (port, folder, intervals, limits) are in `RemoteSettings` (client `settings.ron` at step C5), never a new constant or `std::env::var`.
+- Tunables (port, folder, intervals, limits) are in `RemoteSettings` (`remote` section of the client's `client.ron`), never a new constant or `std::env::var`.

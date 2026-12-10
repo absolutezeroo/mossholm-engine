@@ -318,7 +318,7 @@ Minecraft moved movement physics out of hard-coded values into **per-entity attr
 ### Takeaway
 Five sources, merged in a fixed order and validated once into typed structs:
 1. code defaults;
-2. a validated file per scope: `server.ron`, world metadata, pack data, client `settings.ron`;
+2. a validated file per scope: `server.ron`, world metadata, pack data, client `client.ron`;
 3. `VOXEL_*` env vars as per-key overrides;
 4. CLI flags if added;
 5. secrets from env or a secret file only.
@@ -345,7 +345,7 @@ After the merge, a single validator applies ranges, code ceilings, `check_exposu
     - No secrets.
   - **World metadata** (category (c), stored in the world's SQLite or a `world.ron` next to it, written once): `seed`, `worldgen_version`, `worldgen_hash`, `algorithm_version`, `global_map_resolution`, `spawn`, `created_by_build`. `VOXEL_SEED` is honoured only when creating a world.
   - **Pack data** (category (d), plus (a) when it affects prediction): `worldgen.ron` gains surface depth, bedrock floor and required block names. A future `movement.ron`/`rules.ron` holds the body/movement/interaction profile as integers, synced via the snapshot and hashed.
-  - **Client `settings.ron`** (category (e), user config dir): mouse sensitivity, invert-Y, zoom step, requested view distance, graphics (shadows, upload budget, mesh tasks), UI scale, keybindings. Env overrides on the client only in `dev` (server address, client id).
+  - **Client `client.ron`** (category (e), user config dir): mouse sensitivity, invert-Y, zoom step, requested view distance, graphics (shadows, upload budget, mesh tasks), UI scale, keybindings. Env overrides on the client only in `dev` (server address, client id).
 - **Layer rules:**
   - Every key has a documented env name (`VOXEL_<SECTION>_<KEY>`).
   - An env var that is set but invalid is an error (already the rule).

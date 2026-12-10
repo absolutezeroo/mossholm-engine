@@ -57,7 +57,7 @@ Problems the inventory found: two different `MAX_RADIUS` in `game_server`; `VOXE
 3. **Server file** `server.ron` + world metadata locked at creation (stored next to the world; SQLite later), split of `VOXEL_SERVER_ADDR`.
 4. **`worldgen.ron`** gains the values still in code.
 5. **`SimRules`** struct in `game_sim` (pack data synced through the registry snapshot when N8 lands).
-6. **Client `settings.ron`** written by the game, versioned, recoverable.
+6. **Client `client.ron`** (named `settings.ron` in this report's first version; renamed by the owner on 2026-12-09) written by the game, versioned, recoverable.
 
 ## Gaps
 

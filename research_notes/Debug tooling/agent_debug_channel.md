@@ -410,7 +410,7 @@ timeline, separate `tid`s.
    `--features debug_remote` + `deps-check` with the feature: `deps-check` today only checks
    default features, so it does not cover dev features.
 2. **Transport.** BRP HTTP on a **hard-coded `127.0.0.1`**. Ports come from config:
-   - `debug_remote_port` in `server.ron` (default e.g. 15712) and in client `settings.ron`
+   - `debug_remote_port` in `server.ron` (default e.g. 15712) and in client `client.ron`
      (default 15702);
    - a third value for the integrated server inside `game`, since two apps in one process need
      two ports;

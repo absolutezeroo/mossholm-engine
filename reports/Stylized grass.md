@@ -29,7 +29,7 @@ Note: the `short_grass` sprite is about twice as bright as `grass_top` (mean lin
 | Step | Content |
 |---|---|
 | G0 | Look-dev spike: cards on grass tops near the player, gradient, tint, cutout; screenshots for the owner. **Status: merged 2026-12-09 (see below).** |
-| G1 | Production: chunk lifecycle, edits, distance fade, settings (client `settings.ron` at C5), F3 toggle, diagnostics, fly-bench. **Status: implemented, awaiting build and visual check (see below).** |
+| G1 | Production: chunk lifecycle, edits, distance fade, settings (client `client.ron`, `grass` section), F3 toggle, diagnostics, fly-bench. **Status: implemented, awaiting build and visual check (see below).** |
 | G2 | Wind, toon-compatible lighting, perspective lean. **Status: implemented with G1, awaiting build and visual check; toon bands come with P7.** |
 | G3 | Interaction: nearby characters, then trails. **Status: nearby characters implemented, awaiting build and visual check (see below); persistent trails still to do.** |
 | G4 | Pack data (`cover`, foliage bucket, ADR 0022 amendment), plant blocks (`short_grass`) in that bucket |

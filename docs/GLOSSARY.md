@@ -186,8 +186,9 @@ When a new term appears in the code or in an ADR, add it here.
 
 | Term | Definition | C#/.NET analogy |
 |---|---|---|
-| **Config scope** | Which file owns a setting, and when it may change (ADR 0020): server (`server.ron`, restart), world (`world.ron`, locked at creation), content (packs), client (`settings.ron`, in game). Scopes are never mixed. | Separate `appsettings.json` files per application, plus a per-database settings table. |
+| **Config scope** | Which file owns a setting, and when it may change (ADR 0020): server (`server.ron`, restart), world (`world.ron`, locked at creation), content (packs), client (`client.ron`, in game). Scopes are never mixed. | Separate `appsettings.json` files per application, plus a per-database settings table. |
 | **Layer** | One source of configuration values, parsed into a `*Layer` struct whose fields are all `Option` (`None` = not set here): file, environment variables, command line. Layers are merged field by field by precedence, code default < file < environment < command line, then validated once (`game_content::config`). | One `IConfigurationProvider` of `ConfigurationBuilder`, but typed. |
+| **Recoverable settings** | The client's `client.ron` only (ADR 0020 amendment of 2026-12-09): a faulty or unknown value is reset to its default with a warning naming it and its position, and the game rewrites the file (keeping a `.bak`), instead of refusing to start like the server and world files. | A user-scoped settings file that resets a corrupt entry rather than throwing at startup. |
 | **Origin** | Where a configuration value or error came from: `ConfigOrigin` (default, file with line and column when known, `VOXEL_*` variable, command-line flag), kept with the value in `Sourced<T>` for errors and the start-up log. | The provider name you see when debugging `IConfigurationRoot.GetDebugView()`. |
 | **Code ceiling** | Hard limit in code that bounds server work (`MAX_*`): a setting may lower it, never raise it (`check_ceiling`). | A hard-coded maximum on top of an options validator. |
 

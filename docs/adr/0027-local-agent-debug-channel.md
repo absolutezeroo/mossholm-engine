@@ -53,7 +53,7 @@ Option 1b. The `game_client` feature `debug_remote` (forwarded by `game`'s `debu
   - Any local process running as the developer can read the token file and call the channel: acceptable for a dev tool on the developer's own machine (same trust as the process itself). Our mutating methods (`game/camera`, `game/key`, `game/telemetry`) only move the debug camera, press keys and write files under the capture folder with validated names.
   - `bevy_remote` always pulls `bevy_dev_tools`, so the dev build compiles more crates (no `wgpu`/`bevy_render` beyond what the client already has).
   - The default `cargo clippy`/`nextest` runs and `cargo xtask deps-check` do not build the feature; it must be checked explicitly (see Confirmation).
-- For agents and code: new methods go through `debug::remote::add_method` (they are allowlisted by construction); never re-add a mutating built-in; never make the address configurable; every tunable goes in `RemoteSettings` (loaded from the client `settings.ron` at step C5). Step D4 adds integrated server methods from the `game` binary with the same function, forwarding to the server thread through an in-process channel, so the dedicated server does not pay the `bevy_remote` weight.
+- For agents and code: new methods go through `debug::remote::add_method` (they are allowlisted by construction); never re-add a mutating built-in; never make the address configurable; every tunable goes in `RemoteSettings` (the `remote` section of the client's `client.ron`). Step D4 adds integrated server methods from the `game` binary with the same function, forwarding to the server thread through an in-process channel, so the dedicated server does not pay the `bevy_remote` weight.
 
 ### Confirmation
 

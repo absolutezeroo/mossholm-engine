@@ -43,10 +43,12 @@ Done with these names: `default_block` (stone), `shore_block` (sand near sea lev
 - `SimRules` (the 13 player physics integers, edit cooldown, reach, eye height) as a resource with a `const DEFAULT`; `step_player` and `try_edit` read it instead of the constants; `TERMINAL_FALL_SPEED` keeps a code ceiling.
 - Same values on both sides today; making it pack data sent in the registry snapshot waits for N8 (ADR 0012). Determinism tests unchanged.
 
-## C5. Client settings (`game_client/src/settings/`)
+## C5. Client settings (`game_client/src/settings/`) (done, awaiting build)
+
+Done with these choices (ADR 0020 amendment of 2026-12-09): the file is **`client.ron`** (owner's decision, the pair of `server.ron`), in `dirs::config_dir()/voxel-mmo/` (`dirs` 7.0.0, chosen over `directories` 6.0.0 and `etcetera` 0.11.0), overridable with `VOXEL_CLIENT_CONFIG`; `version: 1`; read as a `ron::Value` then field by field, so a faulty value is reset to its default with a warning naming the field and its line and column, and the file rewritten atomically with a `.bak`; a newer version is read but never rewritten; only the values set are written, the others as commented defaults; invalid environment variables stay errors. Sections override the code defaults of `DebugSettings`, `FreeCameraSettings`, `MeshingSettings`, `GrassSettings`, `ToonSettings` (preset name and outlines), `FlyControls` and `RemoteSettings`; key bindings, colours and graph scales stay code values (Bevy `KeyCode` is not serialized yet). `ViewDistance` (`settings/view.rs`, default 8, range 2 to 32) is loaded and inserted; sending it to the server and the fog belong to the view distance work. `cargo xtask config-template` writes and checks `config/client.ron.example` too (`game_client --print-config-template`).
 
 - Research first (crate for the user config directory: `directories`/`dirs`/`etcetera`, versions and licences verified).
-- `ClientSettings` (view distance requested, mouse sensitivity, zoom step, keybindings, mesh upload budget and task count, shadows, UI scale, fog derived from view distance) in `settings.ron`, versioned, **recoverable**: a faulty value is reset to its default with a warning and the file rewritten by the game.
+- `ClientSettings` (view distance requested, mouse sensitivity, zoom step, keybindings, mesh upload budget and task count, shadows, UI scale, fog derived from view distance) in `client.ron`, versioned, **recoverable**: a faulty value is reset to its default with a warning and the file rewritten by the game. Still to come as settings: mouse sensitivity and zoom of the orbit camera, keybindings, shadows, UI scale, the texture sampler.
 - `VOXEL_CONNECT_ADDR` replaces the client's `VOXEL_SERVER_ADDR`. View distance request capped by the server's streaming radius (message added with the streaming work, S2).
 
 ## C6. Enforcement
