@@ -62,13 +62,17 @@ pub struct WorldSettings {
 }
 
 /// The running server thread. Stop it with [`IntegratedServer::stop`], from the client
-/// thread (never from the server thread: it would wait for itself).
+/// thread (never from the server thread: it would wait for itself). Dropped without `stop`
+/// (the client app panicked), it still stops and joins the thread before the world is
+/// closed, so the world is never unlocked nor its database closed under a running server.
 #[must_use = "the server thread runs until `stop` is called"]
 pub struct IntegratedServer {
     stop: Arc<AtomicBool>,
-    thread: JoinHandle<anyhow::Result<()>>,
+    /// `None` once joined.
+    thread: Option<JoinHandle<anyhow::Result<()>>>,
     /// The world's database writer and lock: closed once the server thread has ended.
-    closer: WorldCloser,
+    /// `None` once closed by `stop`; otherwise dropped after `Drop::drop` joined the thread.
+    closer: Option<WorldCloser>,
 }
 
 impl IntegratedServer {
@@ -76,19 +80,33 @@ impl IntegratedServer {
     /// spawn area finishes that first, then stops at its first frame), then closes the world:
     /// its database flushed and closed, its lock released. The world is closed whatever the
     /// thread's outcome; the first error is returned.
-    pub fn stop(self) -> anyhow::Result<()> {
-        let Self {
-            stop,
-            thread,
-            closer,
-        } = self;
-        stop.store(true, Ordering::Relaxed);
-        let ran = match thread.join() {
-            Ok(result) => result,
-            Err(_) => Err(anyhow::anyhow!("the integrated server thread panicked")),
+    pub fn stop(mut self) -> anyhow::Result<()> {
+        let ran = self.join_thread();
+        let closed = match self.closer.take() {
+            Some(closer) => closer.close().context("closing the world's database"),
+            None => Ok(()),
         };
-        let closed = closer.close().context("closing the world's database");
         ran.and(closed)
+    }
+
+    /// Raises the stop flag and joins the thread, once.
+    fn join_thread(&mut self) -> anyhow::Result<()> {
+        self.stop.store(true, Ordering::Relaxed);
+        match self.thread.take().map(JoinHandle::join) {
+            None => Ok(()),
+            Some(Ok(result)) => result,
+            Some(Err(_)) => Err(anyhow::anyhow!("the integrated server thread panicked")),
+        }
+    }
+}
+
+impl Drop for IntegratedServer {
+    /// Only when `stop` was not called. The fields drop after this returns, so the closer
+    /// (`WorldCloser`'s own `Drop`: writer joined, then the lock released) runs after the join.
+    fn drop(&mut self) {
+        if let Err(error) = self.join_thread() {
+            error!("integrated server: {error:#}");
+        }
     }
 }
 
@@ -138,8 +156,8 @@ pub fn start(client: &mut App, settings: WorldSettings) -> anyhow::Result<Integr
         );
     Ok(IntegratedServer {
         stop,
-        thread,
-        closer,
+        thread: Some(thread),
+        closer: Some(closer),
     })
 }
 

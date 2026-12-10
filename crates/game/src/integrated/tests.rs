@@ -209,3 +209,27 @@ fn the_world_is_locked_while_the_server_runs_and_reopens_after() {
         "{error:?}"
     );
 }
+
+/// The client app panicking drops the server without `stop`: the thread is still stopped and
+/// joined before the world is closed (never a running server on an unlocked world, whose
+/// database writes would be lost), then the world reopens.
+#[test]
+fn dropping_the_server_without_stop_joins_its_thread_before_closing_the_world() {
+    let worlds = TempWorlds::new("drop");
+    let (_client, server) = started(&worlds);
+    // The server app holds the other count in its `StopFlag` until its thread ends.
+    let stop = std::sync::Arc::clone(&server.stop);
+    drop(server);
+    assert!(stop.load(std::sync::atomic::Ordering::Relaxed));
+    assert_eq!(
+        std::sync::Arc::strong_count(&stop),
+        1,
+        "server thread still running"
+    );
+    let worlds_dir = worlds.0.display().to_string();
+    let env = |name: &str| (name == "VOXEL_WORLDS_DIR").then(|| worlds_dir.clone());
+    let config = game_server::ServerConfig::from_env(&env).unwrap().config;
+    let (registry, worldgen) = game_server::load_core_pack(&config.content_dir.value).unwrap();
+    let reopened = game_server::open_world(&config, &registry, &worldgen).unwrap();
+    assert!(!reopened.created);
+}
