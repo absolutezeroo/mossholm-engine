@@ -1,7 +1,8 @@
 //! Startup steps shared by the dedicated binary (`main.rs`) and the integrated server of the
 //! `game` binary (ADR 0018): content loading, the spawn area's generation, the app's plugins, and the
-//! started netcode server entity. Logging is the caller's: the dedicated binary adds
-//! `LogPlugin`, the integrated server relies on the client's.
+//! started netcode server entity. The world folder (`world.ron`, `world.lock`) is opened in
+//! between, by [`open_world`](crate::world::open_world). Logging is the caller's: the
+//! dedicated binary adds `LogPlugin`, the integrated server relies on the client's.
 
 use std::path::Path;
 use std::time::Instant;
@@ -11,12 +12,12 @@ use bevy::app::ScheduleRunnerPlugin;
 // Not the prelude glob: its `Context` extension trait clashes with `anyhow::Context`.
 use bevy::log::{debug, info};
 use bevy::prelude::{App, Bundle, Entity, MinimalPlugins, PluginGroup as _};
-use game_content::WorldgenSettings;
 use game_sim::TICK_DURATION;
 use game_voxel::BlockRegistry;
 use game_worldgen::WorldGenerator;
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 
+use crate::world::{OpenedWorld, PackWorldgen};
 use crate::{ServerConfig, ServerPlugin, ServerWorld};
 
 /// The server's plugins, one frame per tick when the app runs: an error handler that logs
@@ -44,9 +45,10 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
 }
 
 /// Loads the base game content (`content_dir/core`): its blocks and its world generator
-/// settings. `content_dir` is the server setting (`VOXEL_CONTENT_DIR`, default the repo's
-/// `content/`).
-pub fn load_core_pack(content_dir: &Path) -> anyhow::Result<(BlockRegistry, WorldgenSettings)> {
+/// settings (with their text, which a new world snapshots). `content_dir` is the server
+/// setting (`VOXEL_CONTENT_DIR`, default the repo's `content/`). An existing world generates
+/// with its own snapshot, not with these settings ([`open_world`](crate::world::open_world)).
+pub fn load_core_pack(content_dir: &Path) -> anyhow::Result<(BlockRegistry, PackWorldgen)> {
     let dir = content_dir.join("core");
     let read = |file: &str| {
         let path = dir.join(file);
@@ -58,8 +60,14 @@ pub fn load_core_pack(content_dir: &Path) -> anyhow::Result<(BlockRegistry, Worl
         &read_block_files(&dir.join("blocks"))?,
     )
     .context("loading the core content pack")?;
-    let worldgen = game_content::load_worldgen(&read("worldgen.ron")?, &registry)
+    let text = read("worldgen.ron")?;
+    let settings = game_content::load_worldgen(&text, &registry)
         .context("loading the core world generator settings")?;
+    let worldgen = PackWorldgen {
+        path: dir.join("worldgen.ron"),
+        text,
+        settings,
+    };
     Ok((registry, worldgen))
 }
 
@@ -92,30 +100,47 @@ fn read_block_files(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
     Ok(files)
 }
 
-/// Builds the world generator of the configured seed, places the spawn point and generates
-/// the spawn area (see [`ServerWorld::new`]), synchronously, and logs how long it took. The
-/// rest of the world is generated on demand once the app runs. The seed is logged at `debug`
-/// only: it reveals the whole world.
+/// Builds the world generator of the opened world (the seed and settings of its `world.ron`,
+/// never the configuration's), places the spawn point and generates the spawn area (see
+/// [`ServerWorld::new`]), synchronously, and logs how long it took. The rest of the world is
+/// generated on demand once the app runs. The seed is logged at `debug` only: it reveals the
+/// whole world. The caller then inserts `world.lock` into the app.
 pub fn generate_world(
     config: &ServerConfig,
+    world: &OpenedWorld,
     registry: &BlockRegistry,
-    worldgen: &WorldgenSettings,
 ) -> anyhow::Result<ServerWorld> {
-    let (seed, radius) = (config.seed.value, config.spawn_pregen_radius.value);
+    let (seed, radius) = (world.meta.seed, config.spawn_pregen_radius.value);
     let started = Instant::now();
-    let generator = WorldGenerator::new(seed, worldgen, registry)
+    let generator = WorldGenerator::new(seed, &world.worldgen, registry)
         .context("world generator")?
         .with_column_cache(config.worldgen_column_cache.value);
-    let world = ServerWorld::new(generator, radius).context("generating the spawn area")?;
-    debug!(seed, origin = %config.seed.origin, "world seed");
+    let spawn = ServerWorld::new(generator, radius).context("generating the spawn area")?;
+    debug!(seed, world = %world.dir.display(), "world seed");
     info!(
-        worldgen_version = worldgen.version,
+        worldgen_version = world.worldgen.version,
         spawn_pregen_radius = radius,
-        chunks = world.messages.0.len(),
+        worldgen_algorithm = world.meta.worldgen_algorithm,
+        chunks = spawn.messages.0.len(),
         elapsed_ms = started.elapsed().as_millis(),
         "spawn area generated"
     );
-    Ok(world)
+    Ok(spawn)
+}
+
+/// Logs which world was opened or created, and where (never its seed).
+pub fn log_world(world: &OpenedWorld) {
+    info!(
+        world = %world.meta.name,
+        dir = %world.dir.display(),
+        created_utc = %world.meta.created_utc,
+        "{}",
+        if world.created {
+            "world created"
+        } else {
+            "world opened"
+        }
+    );
 }
 
 /// Spawns the netcode server entity with `transport` (e.g. a UDP socket; nothing for an

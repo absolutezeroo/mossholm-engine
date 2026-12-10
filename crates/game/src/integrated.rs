@@ -3,7 +3,8 @@
 //!
 //! `App` is not `Send` (its runner is a `Box<dyn FnOnce(App) -> AppExit>` without a `Send`
 //! bound, bevy_app 0.20.1), so the server app is built inside its thread: only `Send` data
-//! crosses (settings, content, the server half of the link, the key, the stop flag).
+//! crosses (settings, content, the opened world and its lock, the server half of the link, the
+//! key, the stop flag).
 
 #[cfg(test)]
 mod tests;
@@ -21,9 +22,8 @@ use bevy::prelude::{
 };
 use crossbeam_channel::{Receiver, Sender, TryRecvError};
 use game_client::{ServerConnection, Transport};
-use game_content::WorldgenSettings;
 use game_net::PROTOCOL_ID;
-use game_server::{FlightPolicy, ServerConfig};
+use game_server::{FlightPolicy, OpenedWorld, ServerConfig};
 use game_sim::Blocks;
 use game_voxel::BlockRegistry;
 use lightyear::crossbeam::CrossbeamIo;
@@ -38,11 +38,14 @@ const IN_MEMORY_ADDR: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr
 
 /// What the server thread needs to make its world.
 pub struct WorldSettings {
-    /// Seed, world radius, limits. Its bind address and netcode key are not used: the link is
-    /// in memory and the key is generated per session.
+    /// Limits and spawn area. Its bind address and netcode key are not used: the link is in
+    /// memory and the key is generated per session; nor its seed: the world's is in `world`.
     pub config: ServerConfig,
     pub registry: BlockRegistry,
-    pub worldgen: WorldgenSettings,
+    /// The world folder, opened (or created) and locked by the caller before the client app
+    /// is built ([`game_server::open_world`]). Its lock moves into the server app and is
+    /// released when the server thread ends.
+    pub world: OpenedWorld,
 }
 
 /// The running server thread. Stop it with [`IntegratedServer::stop`], from the client
@@ -151,9 +154,9 @@ fn run_server(
     let WorldSettings {
         config,
         registry,
-        worldgen,
+        world: opened,
     } = settings;
-    let world = game_server::generate_world(&config, &registry, &worldgen)?;
+    let world = game_server::generate_world(&config, &opened, &registry)?;
 
     let mut app = App::new();
     game_server::add_server_plugins(&mut app, &config)
@@ -165,7 +168,8 @@ fn run_server(
         })
         .insert_resource(StopFlag(stop))
         .add_systems(Update, exit_when_stopped)
-        .insert_resource(Blocks(registry));
+        .insert_resource(Blocks(registry))
+        .insert_resource(opened.lock);
     world.insert_into(&mut app);
     app.finish();
     app.cleanup();

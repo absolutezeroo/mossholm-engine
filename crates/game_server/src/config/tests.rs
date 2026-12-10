@@ -3,7 +3,7 @@
 
 use std::io;
 use std::net::SocketAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use game_content::config::{ConfigErrors, ConfigOrigin, parse_layer};
 use game_net::{DEV_PRIVATE_KEY, MAX_INPUT_MESSAGES_PER_FRAME};
@@ -23,6 +23,7 @@ use crate::world::{
     MAX_GENERATION_TASKS_PER_TICK, MAX_GENERATION_THREADS, MAX_MODIFIED_CHUNKS,
     MAX_SPAWN_PREGEN_RADIUS, MAX_UNLOAD_DELAY_TICKS, WorldLimits,
 };
+use crate::world::{DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR};
 
 const PATH: &str = "server.ron";
 
@@ -135,6 +136,55 @@ fn environment_overrides_the_file() {
     assert_eq!(config.edit_limits().burst, 3);
     // Not in the file: the default.
     assert_eq!(config.max_players.origin, ConfigOrigin::Default);
+}
+
+#[test]
+fn world_name_and_folder_from_each_source() {
+    let defaults = config(None, &[]);
+    assert_eq!(defaults.world_name.value, DEFAULT_WORLD_NAME);
+    assert_eq!(defaults.worlds_dir.value, Path::new(DEFAULT_WORLDS_DIR));
+    let file = "(world_name: \"from_file\", worlds_dir: \"saves/worlds\")";
+    let from_file = config(Some(file), &[]);
+    assert_eq!(from_file.world_name.value, "from_file");
+    assert_eq!(from_file.worlds_dir.value, Path::new("saves/worlds"));
+    let from_env = config(
+        Some(file),
+        &[(env::WORLD, "from-env"), (env::WORLDS_DIR, "/srv/worlds")],
+    );
+    assert_eq!(from_env.world_name.value, "from-env");
+    assert_eq!(
+        from_env.world_name.origin,
+        ConfigOrigin::Env { name: env::WORLD }
+    );
+    assert_eq!(from_env.worlds_dir.value, Path::new("/srv/worlds"));
+}
+
+#[test]
+fn invalid_world_names_and_an_empty_folder_are_refused() {
+    let too_long = "a".repeat(33);
+    for name in ["", "My World", "../up", "con", too_long.as_str()] {
+        let found = errors(None, &[(env::WORLD, name)]);
+        assert_eq!(
+            found,
+            [("world_name".to_owned(), "env VOXEL_WORLD".to_owned())],
+            "{name:?}"
+        );
+    }
+    assert_eq!(
+        errors(Some("(worlds_dir: \"\")"), &[]),
+        [("worlds_dir".to_owned(), PATH.to_owned())]
+    );
+}
+
+#[test]
+fn the_caller_default_worlds_folder_never_beats_a_set_one() {
+    let mut solo = config(None, &[]);
+    solo.default_worlds_dir(PathBuf::from("user/data/worlds"));
+    assert_eq!(solo.worlds_dir.value, Path::new("user/data/worlds"));
+    assert_eq!(solo.worlds_dir.origin, ConfigOrigin::Default);
+    let mut set = config(None, &[(env::WORLDS_DIR, "mine")]);
+    set.default_worlds_dir(PathBuf::from("user/data/worlds"));
+    assert_eq!(set.worlds_dir.value, Path::new("mine"));
 }
 
 #[test]
@@ -580,6 +630,8 @@ fn template_parses_back_to_the_defaults() {
             bind_addr: Some(DEFAULT_BIND_ADDR),
             allow_lan: Some(false),
             max_players: Some(MAX_PLAYERS),
+            world_name: Some(DEFAULT_WORLD_NAME.to_owned()),
+            worlds_dir: Some(PathBuf::from(DEFAULT_WORLDS_DIR)),
             seed: Some(DEFAULT_SEED),
             // Deprecated: never written.
             world_radius: None,

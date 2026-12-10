@@ -8,7 +8,12 @@
 //! simulation and the edit rules) and [`ChunkMessages`] (each chunk as the `ChunkData`
 //! message sent to clients, at its latest revision). A chunk enters both at once (startup or
 //! a finished generation task) and leaves both at once (unload).
+//!
+//! Before any of that, the world's folder is opened or created (`folder.rs`): its
+//! `world.ron`, written once, gives the seed and the generator settings, and its `world.lock`
+//! keeps a second process out.
 
+mod folder;
 mod generation;
 mod unload;
 
@@ -24,6 +29,11 @@ use game_worldgen::WorldGenerator;
 
 use crate::streaming::{ChunkStream, Interest};
 
+pub use folder::{
+    DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, LOCK_FILE, MAX_WORLD_NAME_LEN, Mismatch, OpenedWorld,
+    PackWorldgen, WORLD_FILE, WORLD_FORMAT_VERSION, WorldFolderError, WorldLock, WorldMeta,
+    open_world, snapshot_hash, validate_world_name,
+};
 pub(crate) use generation::spawn_generation;
 pub use generation::{
     AUTO_GENERATION_THREADS, ChunkGeneration, ChunkGenerator, DEFAULT_GENERATION_MAX_TASKS,
@@ -37,8 +47,9 @@ pub use unload::{
 };
 
 /// Block column players spawn on: the world origin.
-// ponytail: a constant; the world's own settings file (`world.ron`, step C2 of
-// `docs/specs/0020-configuration.md`) will hold it, next to the seed.
+// ponytail: a constant, computed again at every start (same seed and settings, same spot);
+// `world.ron` (step C2 of `docs/specs/0020-configuration.md`) may record it once spawn
+// points can be chosen.
 const SPAWN_COLUMN: (i32, i32) = (0, 0);
 
 /// Default radius, in chunks, of the area generated at startup around the spawn chunk

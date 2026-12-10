@@ -30,9 +30,10 @@ use crate::world::{
     AUTO_GENERATION_THREADS, DEFAULT_GENERATION_MAX_TASKS, DEFAULT_GENERATION_RESULTS_PER_TICK,
     DEFAULT_GENERATION_TASKS_PER_TICK, DEFAULT_MAX_MODIFIED_CHUNKS,
     DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT, DEFAULT_SPAWN_PREGEN_RADIUS,
-    DEFAULT_UNLOAD_DELAY_TICKS, MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK,
-    MAX_GENERATION_TASKS_PER_TICK, MAX_GENERATION_THREADS, MAX_MODIFIED_CHUNKS,
-    MAX_SPAWN_PREGEN_RADIUS, MAX_UNLOAD_DELAY_TICKS, WorldLimits,
+    DEFAULT_UNLOAD_DELAY_TICKS, DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, MAX_GENERATION_MAX_TASKS,
+    MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK, MAX_GENERATION_THREADS,
+    MAX_MODIFIED_CHUNKS, MAX_SPAWN_PREGEN_RADIUS, MAX_UNLOAD_DELAY_TICKS, MAX_WORLD_NAME_LEN,
+    WorldLimits, validate_world_name,
 };
 
 /// Version of the `server.ron` format. A file with another version is refused (migrations
@@ -41,7 +42,7 @@ pub const CONFIG_VERSION: u32 = 1;
 /// Default bind address: this machine only.
 pub const DEFAULT_BIND_ADDR: SocketAddr =
     SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), DEFAULT_SERVER_PORT);
-/// Default world seed: any constant works, this one is just recognisable.
+/// Default seed of new worlds: any constant works, this one is just recognisable.
 pub const DEFAULT_SEED: u64 = 0x564F_584D_0000_0001;
 /// Code ceiling (and default) of simultaneous connections, to measure with bots: each one
 /// holds a chunk stream (bounded by the interest cylinder and the in-flight window).
@@ -65,6 +66,8 @@ pub struct ServerConfigLayer {
     pub bind_addr: Option<SocketAddr>,
     pub allow_lan: Option<bool>,
     pub max_players: Option<usize>,
+    pub world_name: Option<String>,
+    pub worlds_dir: Option<PathBuf>,
     pub seed: Option<u64>,
     /// Deprecated name of `spawn_pregen_radius` (the world was a finite island of this
     /// radius before step S3): read with a warning, `spawn_pregen_radius` wins.
@@ -106,8 +109,15 @@ pub struct ServerConfig {
     /// What `bind_addr` reaches, checked against INV-20 on the merged values.
     pub exposure: Exposure,
     pub max_players: Sourced<usize>,
-    // ponytail: the seed is used only when a world is created; the world is regenerated at
-    // every start until C2 moves it into the world's `world.ron`.
+    /// The world to open or create: the folder `worlds_dir/world_name/` (`world::open_world`).
+    /// Validated by [`validate_world_name`].
+    pub world_name: Sourced<String>,
+    /// Folder holding the worlds, relative to the working directory unless absolute. The
+    /// `game` binary passes the player's data folder ([`Self::default_worlds_dir`]).
+    pub worlds_dir: Sourced<PathBuf>,
+    /// Seed of a **new** world. An existing world keeps the seed of its `world.ron`; a seed
+    /// set here (file or environment) that differs from it refuses the start
+    /// (`world::open_world`), the default does not.
     pub seed: Sourced<u64>,
     /// Radius, in chunks, of the spawn area generated at startup (`world::spawn_area`).
     pub spawn_pregen_radius: Sourced<i32>,
@@ -230,6 +240,20 @@ impl ServerConfig {
                 file.attach(layer.allow_lan),
                 env_override::<Flag>(lookup, "allow_lan", env::ALLOW_LAN, errors)
                     .map(|flag| Sourced::new(flag.value.0, flag.origin)),
+            ],
+        );
+        let world_name = Sourced::resolve(
+            DEFAULT_WORLD_NAME.to_owned(),
+            [
+                file.attach(layer.world_name),
+                env_override(lookup, "world_name", env::WORLD, errors),
+            ],
+        );
+        let worlds_dir = Sourced::resolve(
+            PathBuf::from(DEFAULT_WORLDS_DIR),
+            [
+                file.attach(layer.worlds_dir),
+                env_override(lookup, "worlds_dir", env::WORLDS_DIR, errors),
             ],
         );
         let seed = Sourced::resolve(
@@ -371,6 +395,8 @@ impl ServerConfig {
             netcode_key: load_key(lookup, sources.read_secret_file, errors),
             bind_addr,
             allow_lan,
+            world_name,
+            worlds_dir,
             seed,
             spawn_pregen_radius,
             pregen_from_world_radius: layer.world_radius.is_some()
@@ -403,6 +429,20 @@ impl ServerConfig {
             errors,
         );
         floor_and_ceiling("max_players", &self.max_players, 1, MAX_PLAYERS, errors);
+        if let Err(message) = validate_world_name(&self.world_name.value) {
+            errors.push(ConfigError {
+                field: "world_name".to_owned(),
+                origin: self.world_name.origin.clone(),
+                message,
+            });
+        }
+        if self.worlds_dir.value.as_os_str().is_empty() {
+            errors.push(ConfigError {
+                field: "worlds_dir".to_owned(),
+                origin: self.worlds_dir.origin.clone(),
+                message: "must not be empty (\".\" is the working directory)".to_owned(),
+            });
+        }
         floor_and_ceiling(
             "streaming_radius",
             &self.streaming_radius,
@@ -578,6 +618,15 @@ impl ServerConfig {
         })
     }
 
+    /// The integrated server's worlds folder, from its caller (the `game` binary: the
+    /// player's data folder). It only replaces the **code default**: a `worlds_dir` set by
+    /// `server.ron` or `VOXEL_WORLDS_DIR` still wins (ADR 0020 precedence).
+    pub fn default_worlds_dir(&mut self, dir: PathBuf) {
+        if self.worlds_dir.origin == ConfigOrigin::Default {
+            self.worlds_dir.value = dir;
+        }
+    }
+
     /// The streaming cylinder (validated by `load`, so never the fallback).
     pub fn interest(&self) -> Interest {
         Interest::new(
@@ -645,8 +694,9 @@ impl ServerConfig {
         Template::new(
             "Server configuration (ADR 0020). Every value below is the code default.\n\
              Precedence: code default < this file < environment variable. Restart to apply.\n\
-             Overrides: VOXEL_BIND_ADDR, VOXEL_ALLOW_LAN (1 or 0), VOXEL_SEED,\n\
-             VOXEL_SPAWN_PREGEN_RADIUS, VOXEL_CONTENT_DIR; this file's path: VOXEL_SERVER_CONFIG.\n\
+             Overrides: VOXEL_BIND_ADDR, VOXEL_ALLOW_LAN (1 or 0), VOXEL_WORLD, VOXEL_WORLDS_DIR,\n\
+             VOXEL_SEED, VOXEL_SPAWN_PREGEN_RADIUS, VOXEL_CONTENT_DIR; this file's path:\n\
+             VOXEL_SERVER_CONFIG.\n\
              Optional: content_dir: \"path/to/content\" (default: the content/ folder of the\n\
              repository this server was built from).\n\
              The netcode key is never written here: VOXEL_NETCODE_KEY (64 hex digits) or\n\
@@ -671,9 +721,25 @@ impl ServerConfig {
             &MAX_PLAYERS,
         )
         .field(
+            "world_name",
+            &format!(
+                "The world to open, created on first start: the folder worlds_dir/world_name/\n\
+                 (its world.ron, written once, holds the seed and the world generator settings\n\
+                 it was created with). 1 to {MAX_WORLD_NAME_LEN} of a-z, 0-9, _ and -, starting with a\n\
+                 letter or a digit, not a Windows device name (con, nul, com1...)."
+            ),
+            &DEFAULT_WORLD_NAME,
+        )
+        .field(
+            "worlds_dir",
+            "Folder holding the worlds, relative to the working directory unless absolute.",
+            &PathBuf::from(DEFAULT_WORLDS_DIR),
+        )
+        .field(
             "seed",
-            "World seed, used only when the world is created (regenerated at every start\n\
-             until worlds are saved).",
+            "Seed of a NEW world, used only when world_name does not exist yet. An existing\n\
+             world keeps its own: setting another seed here (or VOXEL_SEED) refuses the start,\n\
+             never a silent new world. Choose a new world_name to use another seed.",
             &DEFAULT_SEED,
         )
         .field(
@@ -892,10 +958,19 @@ fn floor_and_ceiling<T: PartialOrd + Display + Copy>(
 /// reveals the whole world: `debug` level only) and the key shows only its origin.
 impl Display for ServerConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let lines: [(&str, &dyn Display); 27] = [
+        let lines: [(&str, &dyn Display); 29] = [
             ("bind_addr", &self.bind_addr),
             ("allow_lan", &self.allow_lan),
             ("max_players", &self.max_players),
+            ("world_name", &self.world_name),
+            (
+                "worlds_dir",
+                &format_args!(
+                    "{} ({})",
+                    self.worlds_dir.value.display(),
+                    self.worlds_dir.origin
+                ),
+            ),
             ("spawn_pregen_radius", &self.spawn_pregen_radius),
             ("streaming_radius", &self.streaming_radius),
             ("streaming_half_height", &self.streaming_half_height),

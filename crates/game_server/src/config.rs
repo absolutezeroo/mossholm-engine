@@ -34,7 +34,11 @@ pub mod env {
     pub const SERVER_ADDR: &str = "VOXEL_SERVER_ADDR";
     /// `allow_lan`: `1` allows an explicit private LAN bind address (INV-20), `0` refuses it.
     pub const ALLOW_LAN: &str = "VOXEL_ALLOW_LAN";
-    /// `seed` (`u64`, decimal).
+    /// `world_name`: the world to open or create (`worlds_dir/world_name/`).
+    pub const WORLD: &str = "VOXEL_WORLD";
+    /// `worlds_dir`: the folder holding the worlds.
+    pub const WORLDS_DIR: &str = "VOXEL_WORLDS_DIR";
+    /// `seed` (`u64`, decimal): the seed of a new world only.
     pub const SEED: &str = "VOXEL_SEED";
     /// `spawn_pregen_radius`, in chunks.
     pub const SPAWN_PREGEN_RADIUS: &str = "VOXEL_SPAWN_PREGEN_RADIUS";

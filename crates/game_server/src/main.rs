@@ -1,5 +1,5 @@
-//! Dedicated server binary: configuration, content and world generation, UDP + netcode, then
-//! the tick loop. The steps shared with the `game` binary's integrated server are in the
+//! Dedicated server binary: configuration, content, the world folder (opened or created, and
+//! locked), world generation, UDP + netcode, then the tick loop. The steps shared with the `game` binary's integrated server are in the
 //! library (`startup.rs`).
 //!
 //! `game_server --print-config-template` writes the default `server.ron` to stdout and exits
@@ -9,7 +9,7 @@ use std::io::Write as _;
 
 use bevy::log::LogPlugin;
 // Not the prelude glob: its `Context` extension trait clashes with `anyhow::Context`.
-use bevy::log::{debug, info, warn};
+use bevy::log::{info, warn};
 use bevy::prelude::{App, default};
 use game_net::PROTOCOL_ID;
 use game_server::{Exposure, ServerConfig, env};
@@ -47,7 +47,6 @@ fn main() -> anyhow::Result<()> {
         warn!("{warning}");
     }
     info!("server configuration:\n{config}");
-    debug!(seed = config.seed.value, origin = %config.seed.origin, "world seed");
     if config.exposure != Exposure::Loopback {
         warn!(
             addr = %config.bind_addr.value,
@@ -75,8 +74,13 @@ fn main() -> anyhow::Result<()> {
     game_server::add_server_plugins(&mut app, &config);
 
     let (registry, worldgen) = game_server::load_core_pack(&config.content_dir.value)?;
-    let world = game_server::generate_world(&config, &registry, &worldgen)?;
-    app.insert_resource(Blocks(registry));
+    // Before anything reads the seed: the world's own, from its `world.ron`. Locked until
+    // the process ends (the lock is a resource of the app).
+    let opened = game_server::open_world(&config, &registry, &worldgen)?;
+    game_server::log_world(&opened);
+    let world = game_server::generate_world(&config, &opened, &registry)?;
+    app.insert_resource(Blocks(registry))
+        .insert_resource(opened.lock);
     world.insert_into(&mut app);
     app.finish();
     app.cleanup();

@@ -1,0 +1,338 @@
+//! The world folder (ADR 0020 step C2, `reports/Persistence.md` step S4a-1):
+//! `<worlds_dir>/<world_name>/` holds
+//!
+//! - `world.ron` ([`WorldMeta`]): written **once**, when the world is created (temporary file,
+//!   then rename), never rewritten on open. It records the seed, a verbatim snapshot of the
+//!   content pack's `worldgen.ron` and its hash, and the generator algorithm version. Every
+//!   later start generates from the snapshot, not from the pack, and refuses to start when the
+//!   configuration asks for something else ([`Mismatch`]): never a silent new world.
+//! - `world.lock`: an exclusive OS lock ([`File::try_lock`], stable since Rust 1.89) held by
+//!   the server for as long as it runs ([`WorldLock`], an ECS resource), so two processes
+//!   (a dedicated server and a single player game) never open the same world. The OS releases
+//!   it when the process dies: no stale lock after a crash. The file stays empty.
+//!
+//! Later steps add the world's database next to them (`world.sqlite`, step S4a-2). Start-up
+//! only: blocking file I/O, never in the tick (INV-09).
+
+mod meta;
+#[cfg(test)]
+mod tests;
+
+use std::fmt::Display;
+use std::fs::{self, File, OpenOptions, TryLockError};
+use std::io::{self, ErrorKind, Write as _};
+use std::path::{Path, PathBuf};
+
+use bevy::prelude::Resource;
+use game_content::WorldgenSettings;
+use game_content::config::{ConfigError, ConfigErrors, ConfigOrigin, Sourced};
+use game_voxel::BlockRegistry;
+
+use crate::ServerConfig;
+
+pub use meta::{Mismatch, WORLD_FORMAT_VERSION, WorldMeta, snapshot_hash};
+
+/// The world's settings, written once at creation.
+pub const WORLD_FILE: &str = "world.ron";
+/// The file locked for as long as a server has the world open.
+pub const LOCK_FILE: &str = "world.lock";
+/// `world.ron` is written here first, then renamed: a crash mid-write leaves this file,
+/// never a partial `world.ron`. A leftover one is overwritten by the next creation.
+const TEMP_FILE: &str = "world.ron.tmp";
+/// Default `worlds_dir`, relative to the working directory (the dedicated server's).
+pub const DEFAULT_WORLDS_DIR: &str = "worlds";
+/// Default `world_name`.
+pub const DEFAULT_WORLD_NAME: &str = "default";
+/// Longest world name, in bytes (ASCII only).
+pub const MAX_WORLD_NAME_LEN: usize = 32;
+/// Windows device names: a folder named like one cannot be created there, whatever follows.
+const RESERVED_NAMES: &[&str] = &[
+    "con", "prn", "aux", "nul", "com0", "com1", "com2", "com3", "com4", "com5", "com6", "com7",
+    "com8", "com9", "lpt0", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+];
+
+/// A world name is a folder name on every OS: 1 to [`MAX_WORLD_NAME_LEN`] of `a-z`, `0-9`, `_`
+/// and `-`, starting with a letter or a digit, not a Windows device name. Lower case only, so
+/// two names never collide on a case-insensitive file system. The error says what is wrong.
+pub fn validate_world_name(name: &str) -> Result<(), String> {
+    let allowed = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-';
+    if name.is_empty() || name.len() > MAX_WORLD_NAME_LEN {
+        Err(format!(
+            "`{name}`: a world name has 1 to {MAX_WORLD_NAME_LEN} characters"
+        ))
+    } else if !name.chars().all(allowed) {
+        Err(format!(
+            "`{name}`: a world name uses only a-z, 0-9, `_` and `-`"
+        ))
+    } else if !name.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit()) {
+        Err(format!(
+            "`{name}`: a world name starts with a letter or a digit"
+        ))
+    } else if RESERVED_NAMES.contains(&name) {
+        Err(format!(
+            "`{name}`: a Windows device name cannot be a world name"
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+/// The content pack's `worldgen.ron`, as read by `load_core_pack`: what a new world
+/// snapshots, and what an existing world's snapshot is compared with.
+#[derive(Clone, Debug)]
+pub struct PackWorldgen {
+    /// Where it was read, for messages.
+    pub path: PathBuf,
+    /// The file as read: a new world stores it verbatim.
+    pub text: String,
+    /// `text`, parsed and validated against the registry.
+    pub settings: WorldgenSettings,
+}
+
+/// The exclusive lock on a world's `world.lock`, released when dropped (or when the process
+/// dies). An ECS resource of the server app, so it lives exactly as long as the server.
+#[derive(Resource, Debug)]
+pub struct WorldLock {
+    /// Held, never read: closing it releases the lock.
+    _file: File,
+    path: PathBuf,
+}
+
+impl WorldLock {
+    /// The locked file.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+/// An opened (or new) world: what generation needs, and its lock.
+#[derive(Debug)]
+pub struct OpenedWorld {
+    /// `worlds_dir/world_name`.
+    pub dir: PathBuf,
+    /// Its `world.ron`.
+    pub meta: WorldMeta,
+    /// The settings it generates with: its snapshot, parsed (equal to the pack's, checked).
+    pub worldgen: WorldgenSettings,
+    /// `world.ron` was written by this start.
+    pub created: bool,
+    /// Insert it in the server app ([`bevy::prelude::App::insert_resource`]) to hold the
+    /// world for as long as the server runs.
+    pub lock: WorldLock,
+}
+
+/// Why a world could not be opened or created.
+#[derive(Debug, thiserror::Error)]
+pub enum WorldFolderError {
+    #[error("invalid world name {0}")]
+    InvalidName(String),
+    #[error("{action} {}: {source}", .path.display())]
+    Io {
+        action: &'static str,
+        path: PathBuf,
+        source: io::Error,
+    },
+    #[error(
+        "world `{name}` is already open in another process ({} is locked): stop that server \
+         or game first, or choose another world_name",
+        .path.display()
+    )]
+    Locked { name: String, path: PathBuf },
+    #[error("{0}")]
+    Unreadable(ConfigError),
+    #[error("cannot write the world settings: {0}")]
+    Unwritable(ConfigErrors),
+    #[error(
+        "{} has no world.ron but holds `{entry}`: not a world folder, nothing was created in it",
+        .dir.display()
+    )]
+    NotAWorld { dir: PathBuf, entry: String },
+    #[error(
+        "cannot open world `{name}` ({}): a world keeps the settings it was created with \
+         (its world.ron), and these differ:{}\nTo create a new world with these settings, set \
+         world_name (or VOXEL_WORLD) to a new name; to open this world, set them back.",
+        .dir.display(),
+        bullet_list(.mismatches)
+    )]
+    Refused {
+        name: String,
+        dir: PathBuf,
+        mismatches: Vec<Mismatch>,
+    },
+}
+
+fn bullet_list<T: Display>(items: &[T]) -> String {
+    items.iter().map(|item| format!("\n  - {item}")).collect()
+}
+
+/// What [`open_or_create`] needs: the world's place and what the configuration asks for.
+pub(crate) struct WorldRequest<'a> {
+    pub worlds_dir: &'a Path,
+    pub name: &'a str,
+    /// The configured seed with its origin: only a set one (not the default) must match an
+    /// existing world's.
+    pub seed: &'a Sourced<u64>,
+    pub pack: &'a PackWorldgen,
+    pub registry: &'a BlockRegistry,
+    /// Creation date written in a new `world.ron`.
+    pub now_utc: String,
+}
+
+/// Opens the configured world (`worlds_dir/world_name`), or creates it with the configured
+/// seed and the pack's world generator settings if it has no `world.ron` yet. The lock is
+/// taken first. Call at start-up, before anything reads the seed.
+pub fn open_world(
+    config: &ServerConfig,
+    registry: &BlockRegistry,
+    pack: &PackWorldgen,
+) -> Result<OpenedWorld, WorldFolderError> {
+    open_or_create(&WorldRequest {
+        worlds_dir: &config.worlds_dir.value,
+        name: &config.world_name.value,
+        seed: &config.seed,
+        pack,
+        registry,
+        now_utc: meta::utc_now(),
+    })
+}
+
+pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, WorldFolderError> {
+    validate_world_name(request.name).map_err(WorldFolderError::InvalidName)?;
+    let dir = request.worlds_dir.join(request.name);
+    fs::create_dir_all(&dir).map_err(io_error("creating the world folder", &dir))?;
+    let lock = lock(&dir, request.name)?;
+    let path = dir.join(WORLD_FILE);
+    match fs::read_to_string(&path) {
+        Ok(text) => {
+            let shown = path.display().to_string();
+            let meta = match meta::format_version(&text, &shown) {
+                Ok(WORLD_FORMAT_VERSION) => {
+                    WorldMeta::parse(&text, &shown).map_err(WorldFolderError::Unreadable)?
+                }
+                Ok(found) => {
+                    return Err(refused(
+                        request,
+                        dir,
+                        vec![Mismatch::FormatVersion { found }],
+                    ));
+                }
+                Err(e) => return Err(WorldFolderError::Unreadable(e)),
+            };
+            let worldgen = meta
+                .check(request.seed, request.pack, request.registry)
+                .map_err(|mismatches| refused(request, dir.clone(), mismatches))?;
+            Ok(OpenedWorld {
+                dir,
+                meta,
+                worldgen,
+                created: false,
+                lock,
+            })
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            refuse_foreign_files(&dir)?;
+            let meta = WorldMeta::new(
+                request.name,
+                request.seed.value,
+                &request.pack.text,
+                request.now_utc.clone(),
+            );
+            let text = meta.render().map_err(WorldFolderError::Unwritable)?;
+            // What is written must open again: checked before it is written.
+            let parsed =
+                WorldMeta::parse(&text, WORLD_FILE).map_err(WorldFolderError::Unreadable)?;
+            if parsed != meta {
+                let mut errors = ConfigErrors::default();
+                errors.push(ConfigError {
+                    field: String::new(),
+                    origin: ConfigOrigin::Default,
+                    message: "the text written does not read back to the same settings".to_owned(),
+                });
+                return Err(WorldFolderError::Unwritable(errors));
+            }
+            write_atomic(&dir, &text)?;
+            Ok(OpenedWorld {
+                dir,
+                meta,
+                worldgen: request.pack.settings.clone(),
+                created: true,
+                lock,
+            })
+        }
+        Err(e) => Err(io_error("reading", &path)(e)),
+    }
+}
+
+fn refused(
+    request: &WorldRequest<'_>,
+    dir: PathBuf,
+    mismatches: Vec<Mismatch>,
+) -> WorldFolderError {
+    WorldFolderError::Refused {
+        name: request.name.to_owned(),
+        dir,
+        mismatches,
+    }
+}
+
+fn io_error(action: &'static str, path: &Path) -> impl FnOnce(io::Error) -> WorldFolderError {
+    let path = path.to_owned();
+    move |source| WorldFolderError::Io {
+        action,
+        path,
+        source,
+    }
+}
+
+/// Opens (or creates) `dir/world.lock` and takes its exclusive lock, without waiting.
+fn lock(dir: &Path, name: &str) -> Result<WorldLock, WorldFolderError> {
+    let path = dir.join(LOCK_FILE);
+    // Read and write: on Windows, a file opened for appending only cannot be locked (std
+    // docs of `File::try_lock`). Never truncated: another process may hold it.
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&path)
+        .map_err(io_error("opening", &path))?;
+    match file.try_lock() {
+        Ok(()) => Ok(WorldLock { _file: file, path }),
+        Err(TryLockError::WouldBlock) => Err(WorldFolderError::Locked {
+            name: name.to_owned(),
+            path,
+        }),
+        Err(TryLockError::Error(e)) => Err(io_error("locking", &path)(e)),
+    }
+}
+
+/// A folder without `world.ron` becomes a world only if it holds nothing else than the lock
+/// and a leftover temporary file: never write a new world over somebody else's files (or
+/// over a world whose `world.ron` was lost).
+fn refuse_foreign_files(dir: &Path) -> Result<(), WorldFolderError> {
+    let entries = fs::read_dir(dir).map_err(io_error("listing", dir))?;
+    for entry in entries {
+        let entry = entry.map_err(io_error("listing", dir))?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name != LOCK_FILE && name != TEMP_FILE {
+            return Err(WorldFolderError::NotAWorld {
+                dir: dir.to_owned(),
+                entry: name,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Writes `dir/world.ron` all at once: the whole text to `world.ron.tmp`, flushed to the disk,
+/// then renamed over the final name, so `world.ron` is either absent or complete.
+fn write_atomic(dir: &Path, text: &str) -> Result<(), WorldFolderError> {
+    let temp = dir.join(TEMP_FILE);
+    let mut file = File::create(&temp).map_err(io_error("creating", &temp))?;
+    file.write_all(text.as_bytes())
+        .and_then(|()| file.sync_all())
+        .map_err(io_error("writing", &temp))?;
+    drop(file);
+    let path = dir.join(WORLD_FILE);
+    fs::rename(&temp, &path).map_err(io_error("renaming the new world settings to", &path))
+}

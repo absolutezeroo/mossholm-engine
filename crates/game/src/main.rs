@@ -10,10 +10,17 @@ fn main() -> anyhow::Result<()> {
     // The server's configuration: defaults and `VOXEL_*` overrides, plus the file named by
     // `VOXEL_SERVER_CONFIG` if any (solo needs no file).
     let loaded = game_server::load_integrated(&game_server::process_env)?;
+    // ponytail: the worlds folder is `worlds/` in the working directory (the server's code
+    // default) until the client settings (step C5) give the player's data folder: pass it here
+    // with `config.default_worlds_dir(...)`, which keeps `server.ron` and `VOXEL_WORLDS_DIR`
+    // first.
     let config = loaded.config;
     // Read once, for both sides, from the server's `content_dir` (the client's models too).
     let content_dir = config.content_dir.value.clone();
     let (registry, worldgen) = game_server::load_core_pack(&content_dir)?;
+    // The world first, before the window: a world another process holds, or one created with
+    // other settings, stops the start here with every reason listed.
+    let world = game_server::open_world(&config, &registry, &worldgen)?;
     // The client app first: it sets up logging for both apps (the server app has no
     // `LogPlugin`), and Bevy's task pools are process-wide, so its settings apply to both.
     let textures = game_client::content::load_block_textures(&content_dir, &registry)?;
@@ -23,12 +30,13 @@ fn main() -> anyhow::Result<()> {
         warn!("{warning}");
     }
     info!("integrated server configuration:\n{config}");
+    game_server::log_world(&world);
     let server = integrated::start(
         &mut client,
         integrated::WorldSettings {
             config,
             registry,
-            worldgen,
+            world,
         },
     )?;
     // Returns when the window closes (or after an `AppExit`).
