@@ -757,190 +757,190 @@ mod tests {
         assert!(neighbours_ready(&world, top));
     }
 
-/// A queue told about every chunk of `world` (as `world_sync` tells it about each chunk
-/// it inserts), with nothing left to mesh: the tests then queue what they look at.
-fn queue_for(world: &VoxelWorld, max_in_flight: usize) -> MeshQueue {
-    let mut queue = MeshQueue::with_max_in_flight(max_in_flight);
-    for pos in world.chunk_positions() {
-        queue.chunk_loaded(pos);
-    }
-    queue.fresh.clear();
-    queue
-}
-
-/// [`MeshQueue::take_ready`], re-ranking on any turn.
-fn take(
-    queue: &mut MeshQueue,
-    world: &VoxelWorld,
-    registry: &BlockRegistry,
-    view: &ViewPoint,
-) -> Vec<NextChunk> {
-    queue.take_ready(world, registry, view, 1.0)
-}
-
-impl MeshQueue {
-    /// Queues `pos` for a mesh, as a load of it or of a neighbour does.
-    fn pend(&mut self, pos: ChunkPos) {
-        self.requeue(pos);
-    }
-
-    /// Chunks to mesh, waiting for a neighbour or not.
-    fn pending_len(&self) -> usize {
-        self.fresh.len() + self.waiting.len() + self.ready.len()
-    }
-}
-
-#[test]
-fn nearest_ready_chunk_comes_first_and_unready_ones_wait() {
-    let registry = registry();
-    let world = cube(ORIGIN, 2, &speck(&registry));
-    let mut queue = queue_for(&world, 8);
-    let near = ChunkPos::new(0, 0, 1);
-    let far = ChunkPos::new(-1, 1, -1);
-    let border = ChunkPos::new(0, 0, 2);
-    for pos in [far, border, near] {
-        queue.pend(pos);
-    }
-    let center = ChunkPos::new(0, 0, 2);
-    // `border` is the nearest but has missing neighbours: it waits, untouched.
-    assert_eq!(
-        take(&mut queue, &world, &registry, &ViewPoint::nearest(center)),
-        [NextChunk::Mesh(near), NextChunk::Mesh(far)]
-    );
-    assert!(queue.waiting.contains(&border));
-    assert!(queue.is_idle(), "nothing else can progress");
-    assert_eq!(queue.skipped(), 0);
-}
-
-/// A chunk's load queues it and its loaded neighbours (a replacement too), and the
-/// counters know how many neighbours inside the world each loaded chunk lacks.
-#[test]
-fn loading_a_chunk_queues_its_loaded_neighbourhood() {
-    let world = cube(ORIGIN, 1, &ChunkStorage::default());
-    let mut queue = queue_for(&world, 1);
-    queue.chunk_loaded(ORIGIN);
-    assert_eq!(queue.fresh.len(), 27);
-    assert!(queue.fresh.contains(&ChunkPos::new(-1, 1, -1)));
-    assert!(queue.neighbours_loaded(ORIGIN));
-    // A corner of the cube has 7 of its 26 neighbours.
-    assert_eq!(queue.missing.get(&ChunkPos::new(1, 1, 1)), Some(&19));
-    // A lone chunk queues itself only.
-    let lone = ChunkPos::new(9, 0, 9);
-    queue.chunk_loaded(lone);
-    assert_eq!(queue.fresh.len(), 28);
-    assert_eq!(queue.missing.get(&lone), Some(&26));
-    // Unloading a neighbour counts it missing again.
-    queue.chunk_unloaded(ChunkPos::new(1, 0, 0));
-    assert!(!queue.neighbours_loaded(ORIGIN));
-    assert_eq!(queue.missing.get(&ChunkPos::new(1, 1, 1)), Some(&20));
-}
-
-/// The counters say what 27 lookups in the world would, through any sequence of loads,
-/// replacements and unloads (each told to the queue, as `world_sync` does).
-#[test]
-fn neighbour_counters_follow_the_world() {
-    let mut world = VoxelWorld::default();
-    let mut queue = MeshQueue::with_max_in_flight(1);
-    let mut state = 7_u64;
-    for _ in 0..3000 {
-        state = state
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1);
-        let coord = |shift: u32, span: u64| i32::try_from((state >> shift) % span).unwrap();
-        // Near the top of the world too, where neighbours above are outside it.
-        let pos = ChunkPos::new(coord(33, 6) - 3, coord(41, 4) + 12, coord(49, 6) - 3);
-        if (state >> 60) < 5 {
-            world.remove_chunk(pos);
-            queue.chunk_unloaded(pos);
-        } else {
-            world.insert_chunk(pos, ChunkStorage::default());
+    /// A queue told about every chunk of `world` (as `world_sync` tells it about each chunk
+    /// it inserts), with nothing left to mesh: the tests then queue what they look at.
+    fn queue_for(world: &VoxelWorld, max_in_flight: usize) -> MeshQueue {
+        let mut queue = MeshQueue::with_max_in_flight(max_in_flight);
+        for pos in world.chunk_positions() {
             queue.chunk_loaded(pos);
         }
+        queue.fresh.clear();
+        queue
     }
-    let loaded: Vec<_> = world.chunk_positions().collect();
-    assert!(loaded.len() > 50);
-    assert!(loaded.iter().any(|&p| neighbours_ready(&world, p)));
-    for pos in loaded {
+
+    /// [`MeshQueue::take_ready`], re-ranking on any turn.
+    fn take(
+        queue: &mut MeshQueue,
+        world: &VoxelWorld,
+        registry: &BlockRegistry,
+        view: &ViewPoint,
+    ) -> Vec<NextChunk> {
+        queue.take_ready(world, registry, view, 1.0)
+    }
+
+    impl MeshQueue {
+        /// Queues `pos` for a mesh, as a load of it or of a neighbour does.
+        fn pend(&mut self, pos: ChunkPos) {
+            self.requeue(pos);
+        }
+
+        /// Chunks to mesh, waiting for a neighbour or not.
+        fn pending_len(&self) -> usize {
+            self.fresh.len() + self.waiting.len() + self.ready.len()
+        }
+    }
+
+    #[test]
+    fn nearest_ready_chunk_comes_first_and_unready_ones_wait() {
+        let registry = registry();
+        let world = cube(ORIGIN, 2, &speck(&registry));
+        let mut queue = queue_for(&world, 8);
+        let near = ChunkPos::new(0, 0, 1);
+        let far = ChunkPos::new(-1, 1, -1);
+        let border = ChunkPos::new(0, 0, 2);
+        for pos in [far, border, near] {
+            queue.pend(pos);
+        }
+        let center = ChunkPos::new(0, 0, 2);
+        // `border` is the nearest but has missing neighbours: it waits, untouched.
         assert_eq!(
-            queue.neighbours_loaded(pos),
-            neighbours_ready(&world, pos),
-            "{pos:?}"
+            take(&mut queue, &world, &registry, &ViewPoint::nearest(center)),
+            [NextChunk::Mesh(near), NextChunk::Mesh(far)]
+        );
+        assert!(queue.waiting.contains(&border));
+        assert!(queue.is_idle(), "nothing else can progress");
+        assert_eq!(queue.skipped(), 0);
+    }
+
+    /// A chunk's load queues it and its loaded neighbours (a replacement too), and the
+    /// counters know how many neighbours inside the world each loaded chunk lacks.
+    #[test]
+    fn loading_a_chunk_queues_its_loaded_neighbourhood() {
+        let world = cube(ORIGIN, 1, &ChunkStorage::default());
+        let mut queue = queue_for(&world, 1);
+        queue.chunk_loaded(ORIGIN);
+        assert_eq!(queue.fresh.len(), 27);
+        assert!(queue.fresh.contains(&ChunkPos::new(-1, 1, -1)));
+        assert!(queue.neighbours_loaded(ORIGIN));
+        // A corner of the cube has 7 of its 26 neighbours.
+        assert_eq!(queue.missing.get(&ChunkPos::new(1, 1, 1)), Some(&19));
+        // A lone chunk queues itself only.
+        let lone = ChunkPos::new(9, 0, 9);
+        queue.chunk_loaded(lone);
+        assert_eq!(queue.fresh.len(), 28);
+        assert_eq!(queue.missing.get(&lone), Some(&26));
+        // Unloading a neighbour counts it missing again.
+        queue.chunk_unloaded(ChunkPos::new(1, 0, 0));
+        assert!(!queue.neighbours_loaded(ORIGIN));
+        assert_eq!(queue.missing.get(&ChunkPos::new(1, 1, 1)), Some(&20));
+    }
+
+    /// The counters say what 27 lookups in the world would, through any sequence of loads,
+    /// replacements and unloads (each told to the queue, as `world_sync` does).
+    #[test]
+    fn neighbour_counters_follow_the_world() {
+        let mut world = VoxelWorld::default();
+        let mut queue = MeshQueue::with_max_in_flight(1);
+        let mut state = 7_u64;
+        for _ in 0..3000 {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1);
+            let coord = |shift: u32, span: u64| i32::try_from((state >> shift) % span).unwrap();
+            // Near the top of the world too, where neighbours above are outside it.
+            let pos = ChunkPos::new(coord(33, 6) - 3, coord(41, 4) + 12, coord(49, 6) - 3);
+            if (state >> 60) < 5 {
+                world.remove_chunk(pos);
+                queue.chunk_unloaded(pos);
+            } else {
+                world.insert_chunk(pos, ChunkStorage::default());
+                queue.chunk_loaded(pos);
+            }
+        }
+        let loaded: Vec<_> = world.chunk_positions().collect();
+        assert!(loaded.len() > 50);
+        assert!(loaded.iter().any(|&p| neighbours_ready(&world, p)));
+        for pos in loaded {
+            assert_eq!(
+                queue.neighbours_loaded(pos),
+                neighbours_ready(&world, pos),
+                "{pos:?}"
+            );
+        }
+        assert_eq!(queue.missing.len(), world.chunk_positions().count());
+    }
+
+    #[test]
+    fn no_new_task_while_all_slots_are_busy() {
+        let registry = registry();
+        let world = cube(ORIGIN, 2, &speck(&registry));
+        let mut queue = queue_for(&world, 1);
+        queue.pend(ORIGIN);
+        queue.pend(ChunkPos::new(1, 0, 0));
+        let view = ViewPoint::nearest(ORIGIN);
+        assert_eq!(
+            take(&mut queue, &world, &registry, &view),
+            [NextChunk::Mesh(ORIGIN)]
+        );
+        assert_eq!(queue.pending_len(), 1, "the other chunk keeps waiting");
+        queue.start(ORIGIN, task(None));
+        assert!(take(&mut queue, &world, &registry, &view).is_empty());
+        assert_eq!(queue.pending_len(), 1, "the other chunk keeps waiting");
+    }
+
+    /// All air: no task, no neighbour wait, no slot needed, and meshed again once edited.
+    #[test]
+    fn an_air_chunk_needs_no_task_and_no_neighbours() {
+        let registry = registry();
+        let mut world = VoxelWorld::default();
+        world.insert_chunk(ORIGIN, ChunkStorage::default());
+        let mut queue = queue_for(&world, 1);
+        queue.start(ChunkPos::new(9, 9, 9), task(None)); // every slot busy
+        queue.pend(ORIGIN);
+        assert_eq!(
+            take(&mut queue, &world, &registry, &ViewPoint::nearest(ORIGIN)),
+            [NextChunk::Empty(ORIGIN)]
+        );
+        assert_eq!(queue.skipped(), 1);
+        assert_eq!(queue.pending_len(), 0);
+        assert_eq!(queue.in_flight.len(), 1, "no task started");
+
+        // Edited, it holds a block: meshed like any chunk once its neighbours are loaded.
+        let mut world = cube(ORIGIN, 1, &ChunkStorage::default());
+        world.set_block(BlockPos::new(3, 3, 3), stone(&registry));
+        assert!(!known_empty(&world, &registry, ORIGIN));
+        let mut queue = queue_for(&world, 1);
+        queue.pend(ORIGIN);
+        assert_eq!(
+            take(&mut queue, &world, &registry, &ViewPoint::nearest(ORIGIN)),
+            [NextChunk::Mesh(ORIGIN)]
         );
     }
-    assert_eq!(queue.missing.len(), world.chunk_positions().count());
-}
 
-#[test]
-fn no_new_task_while_all_slots_are_busy() {
-    let registry = registry();
-    let world = cube(ORIGIN, 2, &speck(&registry));
-    let mut queue = queue_for(&world, 1);
-    queue.pend(ORIGIN);
-    queue.pend(ChunkPos::new(1, 0, 0));
-    let view = ViewPoint::nearest(ORIGIN);
-    assert_eq!(
-        take(&mut queue, &world, &registry, &view),
-        [NextChunk::Mesh(ORIGIN)]
-    );
-    assert_eq!(queue.pending_len(), 1, "the other chunk keeps waiting");
-    queue.start(ORIGIN, task(None));
-    assert!(take(&mut queue, &world, &registry, &view).is_empty());
-    assert_eq!(queue.pending_len(), 1, "the other chunk keeps waiting");
-}
+    /// Uniform stone under uniform stone on its 6 faces: empty without a task; a chunk with a
+    /// face neighbour missing is not known empty and waits like any other.
+    #[test]
+    fn a_buried_opaque_chunk_needs_no_task() {
+        let registry = registry();
+        let world = cube(ORIGIN, 1, &ChunkStorage::Uniform(stone(&registry)));
+        assert!(known_empty(&world, &registry, ORIGIN));
+        let edge = ChunkPos::new(1, 0, 0);
+        assert!(!known_empty(&world, &registry, edge));
+        let outside = ChunkPos::new(0, WORLD_MAX_Y >> 5, 0);
+        assert!(known_empty(&world, &registry, outside), "no block there");
 
-/// All air: no task, no neighbour wait, no slot needed, and meshed again once edited.
-#[test]
-fn an_air_chunk_needs_no_task_and_no_neighbours() {
-    let registry = registry();
-    let mut world = VoxelWorld::default();
-    world.insert_chunk(ORIGIN, ChunkStorage::default());
-    let mut queue = queue_for(&world, 1);
-    queue.start(ChunkPos::new(9, 9, 9), task(None)); // every slot busy
-    queue.pend(ORIGIN);
-    assert_eq!(
-        take(&mut queue, &world, &registry, &ViewPoint::nearest(ORIGIN)),
-        [NextChunk::Empty(ORIGIN)]
-    );
-    assert_eq!(queue.skipped(), 1);
-    assert_eq!(queue.pending_len(), 0);
-    assert_eq!(queue.in_flight.len(), 1, "no task started");
-
-    // Edited, it holds a block: meshed like any chunk once its neighbours are loaded.
-    let mut world = cube(ORIGIN, 1, &ChunkStorage::default());
-    world.set_block(BlockPos::new(3, 3, 3), stone(&registry));
-    assert!(!known_empty(&world, &registry, ORIGIN));
-    let mut queue = queue_for(&world, 1);
-    queue.pend(ORIGIN);
-    assert_eq!(
-        take(&mut queue, &world, &registry, &ViewPoint::nearest(ORIGIN)),
-        [NextChunk::Mesh(ORIGIN)]
-    );
-}
-
-/// Uniform stone under uniform stone on its 6 faces: empty without a task; a chunk with a
-/// face neighbour missing is not known empty and waits like any other.
-#[test]
-fn a_buried_opaque_chunk_needs_no_task() {
-    let registry = registry();
-    let world = cube(ORIGIN, 1, &ChunkStorage::Uniform(stone(&registry)));
-    assert!(known_empty(&world, &registry, ORIGIN));
-    let edge = ChunkPos::new(1, 0, 0);
-    assert!(!known_empty(&world, &registry, edge));
-    let outside = ChunkPos::new(0, WORLD_MAX_Y >> 5, 0);
-    assert!(known_empty(&world, &registry, outside), "no block there");
-
-    let mut queue = queue_for(&world, 1);
-    for pos in [ORIGIN, edge, outside] {
-        queue.pend(pos);
+        let mut queue = queue_for(&world, 1);
+        for pos in [ORIGIN, edge, outside] {
+            queue.pend(pos);
+        }
+        assert_eq!(
+            take(&mut queue, &world, &registry, &ViewPoint::nearest(ORIGIN)),
+            [NextChunk::Empty(ORIGIN), NextChunk::Empty(outside)]
+        );
+        assert_eq!(queue.skipped(), 2);
+        assert!(queue.is_idle(), "the edge chunk waits for its neighbours");
+        assert!(queue.waiting.contains(&edge));
     }
-    assert_eq!(
-        take(&mut queue, &world, &registry, &ViewPoint::nearest(ORIGIN)),
-        [NextChunk::Empty(ORIGIN), NextChunk::Empty(outside)]
-    );
-    assert_eq!(queue.skipped(), 2);
-    assert!(queue.is_idle(), "the edge chunk waits for its neighbours");
-    assert!(queue.waiting.contains(&edge));
-}
     #[test]
     fn uploads_come_nearest_first_and_leave_the_queue() {
         let mut queue = MeshQueue::with_max_in_flight(1);
@@ -1122,7 +1122,11 @@ fn a_buried_opaque_chunk_needs_no_task() {
         queue.pend(behind);
         // No slot: nothing taken, the ranks are set from this view.
         let north = ViewPoint::new(ORIGIN, NORTH, 0.5);
-        assert!(queue.take_ready(&world, &registry, &north, min_cos).is_empty());
+        assert!(
+            queue
+                .take_ready(&world, &registry, &north, min_cos)
+                .is_empty()
+        );
         assert_eq!(queue.ready.view, Some(north));
         // 5° off: same ranks.
         let slight = ViewPoint::new(ORIGIN, Quat::from_rotation_y(0.087) * NORTH, 0.5);
@@ -1298,6 +1302,19 @@ fn a_buried_opaque_chunk_needs_no_task() {
         assert!(!expected.is_empty());
         assert_eq!(meshed, expected);
         assert_eq!(app.world().resource::<Assets<Mesh>>().len(), expected.len());
+        // The running totals are the sum of the meshes shown (stage 3: no walk to count).
+        let (mut vertices, mut triangles) = (0, 0);
+        for &pos in &expected {
+            let size = reference_mesh(&app, pos)
+                .as_ref()
+                .and_then(chunks::MeshSize::of)
+                .expect("a mesh with data");
+            vertices += size.vertices;
+            triangles += size.triangles;
+        }
+        let totals = app.world().resource::<ChunkEntities>().totals();
+        assert_eq!((totals.vertices, totals.triangles), (vertices, triangles));
+        assert!(vertices > 0);
         for pos in expected {
             assert!(
                 shown_mesh(&app, pos) == reference_mesh(&app, pos),

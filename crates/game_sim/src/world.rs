@@ -81,6 +81,17 @@ impl VoxelWorld {
     pub fn chunk_positions(&self) -> impl Iterator<Item = ChunkPos> + '_ {
         self.chunks.keys().copied()
     }
+
+    /// Number of loaded chunks, in constant time (the map keeps its length): what a
+    /// per-frame diagnostic reads, never `chunk_positions().count()` (a walk of every chunk).
+    pub fn len(&self) -> usize {
+        self.chunks.len()
+    }
+
+    /// No chunk loaded.
+    pub fn is_empty(&self) -> bool {
+        self.chunks.is_empty()
+    }
 }
 
 #[cfg(test)]
@@ -105,7 +116,9 @@ mod tests {
     #[test]
     fn get_set_in_loaded_chunk() {
         let mut world = VoxelWorld::default();
+        assert!(world.is_empty());
         world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+        assert_eq!((world.len(), world.is_empty()), (1, false));
         let pos = BlockPos::new(31, 0, 7);
         assert_eq!(world.block(pos), Some(BlockId::AIR));
         assert_eq!(world.set_block(pos, STONE), Some(BlockId::AIR));

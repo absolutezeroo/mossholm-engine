@@ -31,6 +31,9 @@
         // GPU and CPU time per render pass as diagnostics (read at start-up). Default: on
         // in builds with the debug_remote feature, off otherwise.
         // gpu_timings: false,
+        // Frames over which the chunks in view are counted (a slice of them per frame).
+        // Range: 1 to 240.
+        // visible_chunks_frames: 8,
     ),
     // The F4 free camera.
     free_camera: (

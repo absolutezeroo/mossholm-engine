@@ -35,6 +35,8 @@ section! {
         /// GPU and CPU time per render pass as diagnostics (read at start-up). Default: on
         /// in builds with the debug_remote feature, off otherwise.
         gpu_timings: bool = Any,
+        /// Frames over which the chunks in view are counted (a slice of them per frame).
+        visible_chunks_frames: u32 = 1..=240,
     }
 }
 
