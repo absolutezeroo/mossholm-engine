@@ -7,8 +7,10 @@
 //!
 //! Wiring: a [`ServerConfig`] ([`load_dedicated`] / [`load_integrated`]),
 //! [`add_server_plugins`] (or `MinimalPlugins` + [`ServerPlugin`] with default limits), the
-//! [`game_sim::Blocks`] resource, a [`ServerWorld`] (spawn area generated, `insert_into`),
-//! then a started netcode server entity on any transport ([`start_netcode`]). The rest of the
+//! [`game_sim::Blocks`] resource, the world folder opened or created ([`open_world`]: seed and
+//! generator settings from its `world.ron`, its [`WorldLock`] inserted as a resource), a
+//! [`ServerWorld`] ([`generate_world`]: spawn area generated, `insert_into`), then a started
+//! netcode server entity on any transport ([`start_netcode`]). The rest of the
 //! world is generated on demand around the players ([`world`]).
 
 mod config;
@@ -24,8 +26,11 @@ pub use config::{
     check_exposure, env, load_dedicated, load_integrated, process_env,
 };
 pub use session::FlightPolicy;
-pub use startup::{add_server_plugins, generate_world, load_core_pack, start_netcode};
-pub use world::{ChunkMessages, ServerWorld, SpawnPoint, WorldLimits, chunk_data};
+pub use startup::{add_server_plugins, generate_world, load_core_pack, log_world, start_netcode};
+pub use world::{
+    ChunkMessages, OpenedWorld, PackWorldgen, ServerWorld, SpawnPoint, WorldFolderError,
+    WorldLimits, WorldLock, chunk_data, open_world,
+};
 
 use bevy::prelude::*;
 use game_net::NetServerPlugin;

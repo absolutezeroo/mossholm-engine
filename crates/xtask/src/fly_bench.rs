@@ -41,7 +41,8 @@ pub const USAGE: &str = "cargo xtask fly-bench <game executable> [options]
   --pitch DEG        camera pitch, -80 to 60 (default -20)
   --interval-ms N    telemetry interval, 10 to 60000 (default 100)
   --label NAME       name of the kept telemetry file (default `run`)
-  --seed N           world seed for the game (VOXEL_SEED; default: the server's)
+  --seed N           world seed: the game opens world `bench-N` (VOXEL_WORLD, VOXEL_SEED;
+                     default: the default world)
   --port N           the game's debug channel port (default 15742)
   --ready-timeout-s N  wait for the game to be ready, at most (default 300)
 cargo xtask fly-bench --compare <a.jsonl> [<b.jsonl> ...]
@@ -197,8 +198,11 @@ impl Game {
             .stdin(Stdio::null())
             .stdout(out)
             .stderr(err);
+        // A world keeps the seed it was created with (`world.ron`): one world per seed.
         if let Some(seed) = options.seed {
-            command.env("VOXEL_SEED", seed.to_string());
+            command
+                .env("VOXEL_WORLD", format!("bench-{seed}"))
+                .env("VOXEL_SEED", seed.to_string());
         }
         let child = command
             .spawn()

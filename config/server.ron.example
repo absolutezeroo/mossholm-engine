@@ -1,9 +1,14 @@
 // Server configuration (ADR 0020). Every value below is the code default.
 // Precedence: code default < this file < environment variable. Restart to apply.
-// Overrides: VOXEL_BIND_ADDR, VOXEL_ALLOW_LAN (1 or 0), VOXEL_SEED,
-// VOXEL_SPAWN_PREGEN_RADIUS, VOXEL_CONTENT_DIR; this file's path: VOXEL_SERVER_CONFIG.
+// Overrides: VOXEL_BIND_ADDR, VOXEL_ALLOW_LAN (1 or 0), VOXEL_WORLD, VOXEL_WORLDS_DIR,
+// VOXEL_SEED, VOXEL_SPAWN_PREGEN_RADIUS, VOXEL_CONTENT_DIR; this file's path:
+// VOXEL_SERVER_CONFIG.
 // Optional: content_dir: "path/to/content" (default: the content/ folder of the
 // repository this server was built from).
+// Optional: seed: 123 (default: 6219286698157670401), the seed of a NEW world only,
+// used when world_name does not exist yet. An existing world keeps its own: a seed
+// set here or by VOXEL_SEED that differs refuses the start (never a silent new
+// world); the default never does. Choose a new world_name to use another seed.
 // The netcode key is never written here: VOXEL_NETCODE_KEY (64 hex digits) or
 // VOXEL_NETCODE_KEY_FILE (a file holding them).
 (
@@ -17,9 +22,13 @@
     allow_lan: false,
     // Simultaneous connections. Range: 1 to 16 (code ceiling).
     max_players: 16,
-    // World seed, used only when the world is created (regenerated at every start
-    // until worlds are saved).
-    seed: 6219286698157670401,
+    // The world to open, created on first start: the folder worlds_dir/world_name/
+    // (its world.ron, written once, holds the seed and the world generator settings
+    // it was created with). 1 to 32 of a-z, 0-9, _ and -, starting with a
+    // letter or a digit, not a Windows device name (con, nul, com1...).
+    world_name: "default",
+    // Folder holding the worlds, relative to the working directory unless absolute.
+    worlds_dir: "worlds",
     // Radius, in chunks, of the area around the spawn generated at startup and
     // kept loaded (the rest of the world is generated on demand around the players).
     // Range: 0 to 8 (code ceiling).
