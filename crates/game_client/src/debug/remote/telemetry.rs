@@ -401,6 +401,7 @@ mod tests {
             connection: ConnectionState::Connecting,
             rtt: None,
             jitter: None,
+            server: None,
         };
         TelemetryLine {
             t_ms,

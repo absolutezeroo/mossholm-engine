@@ -18,6 +18,7 @@ use game_voxel::{RayHit, SubBlockPos};
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, Connecting, PingManager};
 
+use super::server_metrics::{LatestServerMetrics, ServerMetricsSample};
 use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::OrbitCamera;
@@ -52,6 +53,9 @@ pub struct DebugStatus {
     /// Round-trip time and jitter of lightyear's pings, while connected.
     pub rtt: Option<Duration>,
     pub jitter: Option<Duration>,
+    /// The integrated server's last metrics (single player only, `server_metrics`); `None`
+    /// against a remote server or before the first sample.
+    pub server: Option<ServerMetricsSample>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -149,6 +153,8 @@ pub struct StatusSource<'w, 's> {
     queue: Res<'w, MeshQueue>,
     tick: Res<'w, Tick>,
     connections: ConnectionQuery<'w, 's>,
+    /// Present only in single player.
+    server: Option<Res<'w, LatestServerMetrics>>,
 }
 
 impl StatusSource<'_, '_> {
@@ -218,6 +224,7 @@ impl StatusSource<'_, '_> {
             connection,
             rtt: ping.map(PingManager::rtt),
             jitter: ping.map(PingManager::jitter),
+            server: self.server.as_ref().and_then(|latest| latest.0),
         }
     }
 }
@@ -279,6 +286,7 @@ pub(crate) mod tests {
         assert_eq!(status.rtt, None);
         assert_eq!(status.chunks_loaded, 0);
         assert_eq!(status.mesh_queue, MeshQueueStatus::default());
+        assert_eq!(status.server, None, "no integrated server");
         assert_eq!(
             status.view_distance,
             ViewDistanceStatus {
@@ -287,6 +295,20 @@ pub(crate) mod tests {
                 effective: 8,
             }
         );
+    }
+
+    #[test]
+    fn the_integrated_server_metrics_are_gathered() {
+        let mut app = status_app();
+        app.init_resource::<LatestServerMetrics>();
+        assert_eq!(gather(&mut app).server, None, "no sample yet");
+        let sample = ServerMetricsSample {
+            tick: 9,
+            clients: 1,
+            ..ServerMetricsSample::default()
+        };
+        app.insert_resource(LatestServerMetrics(Some(sample)));
+        assert_eq!(gather(&mut app).server, Some(sample));
     }
 
     #[test]

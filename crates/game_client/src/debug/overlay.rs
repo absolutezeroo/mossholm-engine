@@ -13,6 +13,7 @@ use game_sim::{FLY_ACCEL, FLY_MOMENTUM, MoveState, SimPos, TICK_HZ, fly_speed_fa
 use game_voxel::{Face, RayHit, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::chord::key_label;
+use super::server_metrics::ServerMetricsSample;
 pub use super::status::ConnectionState;
 use super::status::{DebugStatus, PlayerStatus, StatusSource, ViewDistanceStatus};
 use super::{DebugAction, DebugSettings};
@@ -156,7 +157,42 @@ pub fn status_lines(status: &DebugStatus) -> Vec<String> {
         status.tick
     ));
     lines.push(connection_line(status.connection, status.rtt));
+    if let Some(server) = &status.server {
+        lines.extend(server_lines(server));
+    }
     lines
+}
+
+/// The integrated server's tick (the slowest since the previous sample, with its phases) and
+/// counters, single player only.
+pub fn server_lines(server: &ServerMetricsSample) -> [String; 2] {
+    let ms = |d: std::time::Duration| d.as_secs_f64() * 1000.0;
+    let tick = server.slowest;
+    let of = if server.ticks > 1 {
+        format!(" (slowest of {})", server.ticks)
+    } else {
+        String::new()
+    };
+    [
+        format!(
+            "Server tick: {:.1} ms{of}  recv {:.1}  sim {:.1}  update {:.1}  send {:.1}  steps {}  slow {}",
+            ms(tick.total),
+            ms(tick.receive),
+            ms(tick.simulation),
+            ms(tick.update),
+            ms(tick.send),
+            tick.fixed_steps,
+            server.slow_ticks
+        ),
+        format!(
+            "Server chunks: {} loaded, {} generating, {} generated, {} in flight  Clients: {}",
+            server.chunks_loaded,
+            server.chunks_generating,
+            server.chunks_generated,
+            server.chunks_in_flight,
+            server.clients
+        ),
+    ]
 }
 
 /// F3+C: the local player's position as a `/tp` command, for bug reports.
@@ -537,6 +573,7 @@ mod tests {
         let help = help_lines(&DebugSettings::default());
         assert_eq!(help[0], "F3 (tap): text overlay");
         assert!(help.contains(&"F3+1: frame-time graph".to_owned()));
+        assert!(help.contains(&"F3+2: server tick graph (single player)".to_owned()));
         assert!(help.contains(&"F3+G: chunk borders".to_owned()));
         assert!(help.contains(&"F3+V: grass cards".to_owned()));
         assert!(help.contains(&"F3+T: next toon preset".to_owned()));
@@ -578,6 +615,7 @@ mod tests {
             connection: ConnectionState::Connecting,
             rtt: None,
             jitter: None,
+            server: None,
         };
         assert_eq!(
             status_lines(&status),
@@ -595,6 +633,43 @@ mod tests {
                 "Server: connecting".to_owned(),
             ]
         );
+    }
+
+    #[test]
+    fn server_lines_show_the_slowest_tick_and_the_counters() {
+        use crate::debug::server_metrics::ServerTickTimes;
+        use std::time::Duration;
+
+        let ms = Duration::from_micros;
+        let server = ServerMetricsSample {
+            tick: 300,
+            slowest: ServerTickTimes {
+                total: ms(12_340),
+                period: ms(33_333),
+                receive: ms(100),
+                simulation: ms(1_200),
+                update: ms(10_000),
+                send: ms(1_040),
+                fixed_steps: 1,
+            },
+            ticks: 2,
+            slow_ticks: 3,
+            clients: 1,
+            chunks_loaded: 1773,
+            chunks_generating: 12,
+            chunks_generated: 4000,
+            chunks_in_flight: 64,
+            ..ServerMetricsSample::default()
+        };
+        assert_eq!(
+            server_lines(&server),
+            [
+                "Server tick: 12.3 ms (slowest of 2)  recv 0.1  sim 1.2  update 10.0  send 1.0  steps 1  slow 3",
+                "Server chunks: 1773 loaded, 12 generating, 4000 generated, 64 in flight  Clients: 1",
+            ]
+        );
+        let one = ServerMetricsSample { ticks: 1, ..server };
+        assert!(server_lines(&one)[0].starts_with("Server tick: 12.3 ms  recv"));
     }
 
     #[test]

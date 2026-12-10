@@ -7,7 +7,9 @@ use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
 use game_client::ClientCorePlugin;
+use bevy::diagnostic::DiagnosticsStore;
 use game_client::net::view_distance::GrantedViewDistance;
+use game_client::server_metrics::{self, LatestServerMetrics};
 use game_client::settings::view::ViewDistance;
 use game_sim::{Blocks, FLY_SPEED_MAX, MoveAbilities, TICK_DURATION, VoxelWorld};
 use lightyear::prelude::{Controlled, Predicted};
@@ -137,6 +139,29 @@ fn the_integrated_server_grants_the_requested_view_distance() {
     let granted = |app: &mut App| app.world().resource::<GrantedViewDistance>().0;
     update_until(&mut client, |app| granted(app).is_some());
     assert_eq!(granted(&mut client), Some(24));
+    server.stop().unwrap();
+}
+
+/// Step D4: the server thread publishes every tick's metrics, the client reads them into
+/// `LatestServerMetrics` and the `server/...` diagnostics, and the connected player shows as
+/// one client.
+#[test]
+fn the_integrated_server_publishes_its_tick_metrics() {
+    let worlds = TempWorlds::new("metrics");
+    let (mut client, server) = started(&worlds);
+    let latest = |app: &mut App| app.world().resource::<LatestServerMetrics>().0;
+    update_until(&mut client, |app| latest(app).is_some_and(|m| m.clients == 1));
+    let sample = latest(&mut client).expect("published");
+    assert!(sample.ticks >= 1);
+    assert!(sample.slowest.total > Duration::ZERO);
+    assert!(sample.chunks_loaded > 0, "the spawn area");
+    let store = client.world().resource::<DiagnosticsStore>();
+    assert!(
+        store
+            .get(&server_metrics::TICK_MS)
+            .and_then(|d| d.value())
+            .is_some()
+    );
     server.stop().unwrap();
 }
 

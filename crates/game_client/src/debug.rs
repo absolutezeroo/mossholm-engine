@@ -1,7 +1,8 @@
 //! Developer tools, mostly behind the F3 modifier (Minecraft style, `reports/Debug
 //! tooling.md`): a plain F3 tap toggles the text overlay, F3+key runs a debug action (graphs,
 //! gizmo views, copy position, view distance, help); F4 alone toggles the free camera. Keys
-//! are physical positions (`KeyCode`), so they stay put on AZERTY.
+//! are physical positions (`KeyCode`), so they stay put on AZERTY. In single player the
+//! integrated server's metrics come in through [`server_metrics`] (F3+2).
 
 pub mod chord;
 pub mod diagnostics;
@@ -11,6 +12,7 @@ pub mod overlay;
 #[cfg(feature = "debug_remote")]
 pub mod remote;
 pub mod remote_settings;
+pub mod server_metrics;
 pub mod status;
 pub mod views;
 
@@ -36,6 +38,8 @@ pub enum DebugAction {
     ViewFarther,
     /// One chunk less of view distance.
     ViewNearer,
+    /// The integrated server's tick-time graph (single player, [`server_metrics`]).
+    ServerGraph,
 }
 
 impl DebugAction {
@@ -54,6 +58,7 @@ impl DebugAction {
             Self::Outlines => "toon outlines",
             Self::ViewFarther => "view distance +1 chunk",
             Self::ViewNearer => "view distance -1 chunk",
+            Self::ServerGraph => "server tick graph (single player)",
         }
     }
 }
@@ -85,6 +90,9 @@ pub struct DebugSettings {
     pub graph_font_size: f32,
     /// Frame time in ms; the default lines are the 60 FPS and 30 FPS budgets.
     pub frame_graph: GraphScale,
+    /// The integrated server's slowest tick per read (`server/tick/ms`) in ms; the default
+    /// lines are half the tick budget and the whole of it (`game_sim::TICK_DURATION`).
+    pub server_tick_graph: GraphScale,
     /// Chunks waiting in the mesh queue (pending, meshing, waiting for upload).
     pub mesh_queue_graph: GraphScale,
     /// Meshes uploaded per frame; the default lines are the floor and the ceiling of
@@ -118,13 +126,14 @@ pub struct DebugSettings {
 }
 
 impl Default for DebugSettings {
-    /// Key layout of `reports/Debug tooling.md`: F3+2 (server tick) and F3+3 (network) are
-    /// kept free for later steps. 240 samples, like Minecraft's charts.
+    /// Key layout of `reports/Debug tooling.md`: F3+3 (network) is kept free for a later
+    /// step. 240 samples, like Minecraft's charts.
     fn default() -> Self {
         Self {
             modifier: KeyCode::F3,
             chords: vec![
                 (KeyCode::Digit1, DebugAction::FrameGraph),
+                (KeyCode::Digit2, DebugAction::ServerGraph),
                 (KeyCode::Digit4, DebugAction::MeshGraph),
                 (KeyCode::KeyG, DebugAction::ChunkBorders),
                 (KeyCode::KeyB, DebugAction::CollisionBoxes),
@@ -143,6 +152,13 @@ impl Default for DebugSettings {
             frame_graph: GraphScale {
                 max: 50.0,
                 budgets: vec![1000.0 / 60.0, 1000.0 / 30.0],
+            },
+            server_tick_graph: {
+                let tick_ms = game_sim::TICK_DURATION.as_secs_f32() * 1000.0;
+                GraphScale {
+                    max: 50.0,
+                    budgets: vec![tick_ms / 2.0, tick_ms],
+                }
             },
             mesh_queue_graph: GraphScale {
                 max: 512.0,
