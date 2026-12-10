@@ -40,13 +40,12 @@ measured check pending), **open** (planned, not started), **later**.
 Done on 2026-12-10: S4a-2 merged (7e1b1fa; a dropped `IntegratedServer` now joins its
 thread before the world closes, bbea035), skills `toon-rendering` and `debug-running-game`
 brought up to date, C6 (`cargo xtask env-check`, in `cargo xtask ci` and the GitHub CI's
-`architecture` job). What is left
-waits for the owner:
+`architecture` job), the French ADRs, reports and research notes translated to English and
+renamed (4bb58c3, 4056922). What is left waits for the owner:
 
 1. **Owner checks** (visual or measured, nothing to code unless they find something): grass
    (blades refinement, chunk borders), characters' toon material, the view distance stages
    and P3/P6 with `cargo xtask fly-bench`.
-2. **Needs the owner's approval**: English translation of the French ADRs and reports.
 
 ## Phase 2: persistence (blocks everything that must survive a restart)
 
