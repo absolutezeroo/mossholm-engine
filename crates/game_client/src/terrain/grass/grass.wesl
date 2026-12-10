@@ -18,12 +18,16 @@
 // - `extra` (location 10, `ATTRIBUTE_CARD_ROOT`, a `Float32x3`, so w = 1): the card's root.
 // Blade vertices (`game_client::terrain::grass::blades::Blades::into_mesh`, `GRASS_BLADES`):
 // - `position`: the blade's root, relative to the chunk;
-// - `uv`: (how far up the blade: 0 at the root, 1 at the tip; side: -1 left, 1 right, 0 tip);
+// - `uv`: (how far up the blade: 0 at the root, 1 at the tip; signed half width of the blade
+//   at that height, in blocks: negative on the left vertex, positive on the right, 0 at the
+//   tip);
 // - `uv_b`: (rank of the blade in its block; a value in [0, 1) of the blade);
-// - `color`: rgb = tint of the block under the blade (linear), a = 1;
+// - `color`: rgb = tint of the block under the blade times its kind's tint (linear), a = its
+//   bend room, packed (`bend_room`);
 // - `extra` (location 10, `ATTRIBUTE_BLADE`): the vertex's still offset from the root (xyz,
-//   curve and width included) and the blade's yaw (w). No normal: the blade faces
-//   `blade_facing(yaw)`, the side its triangles wind counter-clockwise from.
+//   lean, curve and width included) and the blade's yaw at that height (w, twist included).
+//   No normal: the vertex faces `blade_facing(yaw)`, the side its triangles wind
+//   counter-clockwise from.
 // `extra` is the attribute `GrassExtension::specialize` adds to both passes' vertex layouts.
 
 import bevy_pbr::render::{
@@ -169,41 +173,56 @@ struct GrassPoint {
     t: f32,
     // Offset of the flutter noise, in cells: a blade's own, 0 for a card.
     phase: f32,
+    // Largest bend toward -x, +x, -z and +z, as shares of `max_bend`: a blade near a closed
+    // edge of its block bends less over it (`bend_room`); 1 for a card.
+    bend_room: vec4<f32>,
 }
 
-// The vertex `position`, `uv`, `uv_b` and `extra` (see the top of the file) as a
-// `GrassPoint`. A blade is thinned out by rank with distance and its survivors widened
-// (`blade_offset`); a card is taken as it is.
+// The vertex `position`, `uv`, `uv_b`, `extra` and the alpha of its colour (`packed_room`,
+// see the top of the file) as a `GrassPoint`. A blade is thinned out by rank with distance and
+// its survivors widened (`blade_offset`); a card is taken as it is.
 fn grass_point(
     world_from_local: mat4x4<f32>,
     position: vec3<f32>,
     uv: vec2<f32>,
     uv_b: vec2<f32>,
     extra: vec4<f32>,
+    packed_room: f32,
 ) -> GrassPoint {
     var point: GrassPoint;
 @if(GRASS_BLADES) {
     let world_root =
         mesh_functions::mesh_position_local_to_world(world_from_local, vec4<f32>(position, 1.0)).xyz;
     point.root = position;
-    point.position = position + blade_offset(world_root, extra.xyz, extra.w, uv_b.x);
+    point.position = position + blade_offset(world_root, extra.xyz, extra.w, uv_b.x, uv.y);
     point.t = uv.x;
     point.phase = uv_b.y;
+    point.bend_room = bend_room(packed_room);
 }
 @if(!GRASS_BLADES) {
     point.root = extra.xyz;
     point.position = position;
     point.t = uv_b.x;
     point.phase = 0.0;
+    point.bend_room = vec4<f32>(1.0);
 }
     return point;
+}
+
+// A blade's bend room (`game_client::terrain::grass::blades::BendRoom`): the alpha byte of
+// its colour holds four 2-bit values, toward -x, +x, -z and +z from the low bits up, each in
+// thirds of `max_bend`. Read back as shares of `max_bend`.
+fn bend_room(packed: f32) -> vec4<f32> {
+    let bits = u32(round(clamp(packed, 0.0, 1.0) * 255.0));
+    let room = vec4<u32>(bits, bits >> 2u, bits >> 4u, bits >> 6u) & vec4<u32>(3u);
+    return vec4<f32>(room) / 3.0;
 }
 
 // World position of grass vertex `point`, shrunk with distance, leant away from a camera
 // looking down, bent by the wind and pushed aside by nearby characters. Shared by the main
 // pass and the prepass, so their depths always agree. The root never moves, and the bend
 // (fade, lean, wind, push) is computed at the root, the same for every vertex of a card or
-// blade. A vertex `h` above the root, a fraction `t` of the way up, moves across by
+// blade, then held within the blade's bend room on each side (no hanging over a step). A vertex `h` above the root, a fraction `t` of the way up, moves across by
 // `bend × t × h`: a card (`t` 1 at its top edge, its bottom edge at `h` 0) turns as one piece;
 // a blade (`h` about `t` times its height) curves, its tip bending most. It sinks so as to
 // keep its distance to the root along the stalk, so a vertex never rises and moves across by
@@ -226,6 +245,11 @@ fn grass_world_position(world_from_local: mat4x4<f32>, point: GrassPoint) -> vec
     if amount > grass_shape.max_bend {
         bend *= grass_shape.max_bend / amount;
     }
+    // Toward each closed side of its block, a blade bends only as far as keeps it over the
+    // block (and the edge slack): x and z in the chunk's axes, which the world's share (the
+    // chunk entity is only translated).
+    let room = point.bend_room * grass_shape.max_bend;
+    bend = clamp(bend, -room.xz, room.yw);
     // `max_bend` < 1 and `t` ≤ 1: the root stays put and the square root stays real.
     let lean = bend * clamp(point.t, 0.0, 1.0);
     let up = height * sqrt(1.0 - dot(lean, lean));
@@ -257,17 +281,24 @@ fn blade_facing(yaw: f32) -> vec3<f32> {
     return vec3<f32>(-sin(yaw), 0.0, cos(yaw));
 }
 
-// The still offset `offset` of a vertex of the blade of rank `rank` and yaw `yaw` rooted at
-// `world_root`, thinned and widened with distance: the blades of rank past the density's
-// share of `blades` shrink to their root (the last one partly, so nothing pops), and the
-// survivors widen by `1 / sqrt(density)` up to `max_widen`, across the blade only.
-fn blade_offset(world_root: vec3<f32>, offset: vec3<f32>, yaw: f32, rank: f32) -> vec3<f32> {
+// The still offset `offset` of a vertex of the blade of rank `rank` rooted at `world_root`,
+// `yaw` and `half_width` (signed) its yaw and half width at that height, thinned and widened
+// with distance: the blades of rank past the density's share of `blades` shrink to their
+// root (the last one partly, so nothing pops), and the survivors widen by `1 / sqrt(density)`
+// up to `max_widen`, across the blade only (the spine, leant or curved, stays).
+fn blade_offset(
+    world_root: vec3<f32>,
+    offset: vec3<f32>,
+    yaw: f32,
+    rank: f32,
+    half_width: f32,
+) -> vec3<f32> {
     let distance = length(world_root - mesh_view_bindings::view.lod_view_world_position);
     let density = blade_density(distance);
     let shown = clamp(grass_shape.blades * density - rank, 0.0, 1.0);
     let across = vec3<f32>(cos(yaw), 0.0, sin(yaw));
     let widen = min(inverseSqrt(density), grass_shape.max_widen);
-    let widened = offset + across * (dot(offset, across) * (widen - 1.0));
+    let widened = offset + across * (half_width * (widen - 1.0));
     return widened * shown;
 }
 
@@ -417,7 +448,12 @@ fn vertex(
 ) -> forward_io::VertexOutput {
     let vertex = forward_io::decompress_vertex(vertex_in, vertex_in.instance_index);
     let world_from_local = mesh_functions::get_world_from_local(vertex_in.instance_index);
-    let point = grass_point(world_from_local, vertex.position, vertex.uv, vertex.uv_b, extra);
+    // Vertex colours are in both styles' meshes; without them, no bend limit.
+    var packed_room = 1.0;
+@if(VERTEX_COLORS)
+    packed_room = vertex.color.a;
+    let point = grass_point(
+        world_from_local, vertex.position, vertex.uv, vertex.uv_b, extra, packed_room);
     var out: forward_io::VertexOutput;
     out.world_position = grass_world_position(world_from_local, point);
     out.position = position_world_to_clip(out.world_position.xyz);
@@ -547,7 +583,11 @@ fn vertex(
 ) -> prepass_io::VertexOutput {
     let vertex = prepass_io::decompress_vertex(vertex_in, vertex_in.instance_index);
     let world_from_local = mesh_functions::get_world_from_local(vertex_in.instance_index);
-    let point = grass_point(world_from_local, vertex.position, vertex.uv, vertex.uv_b, extra);
+    var packed_room = 1.0;
+@if(VERTEX_COLORS)
+    packed_room = vertex.color.a;
+    let point = grass_point(
+        world_from_local, vertex.position, vertex.uv, vertex.uv_b, extra, packed_room);
     var out: prepass_io::VertexOutput;
     out.world_position = grass_world_position(world_from_local, point);
     out.position = position_world_to_clip(out.world_position.xyz);
