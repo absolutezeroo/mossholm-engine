@@ -80,6 +80,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Dependency rules between crates (INV-11)
         run: cargo xtask deps-check
+      - name: Environment read only by the configuration layers (INV-22)
+        run: cargo xtask env-check
       - name: Skills in .agents and .claude are identical
         run: cargo xtask sync-skills --check
       - name: Versioned wire format (INV-06)
