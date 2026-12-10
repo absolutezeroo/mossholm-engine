@@ -1,109 +1,85 @@
 ---
 name: persistence-change
-description: Describes step by step any change to the MMO's persistence, including new sqlx migrations (never modify a committed migration), compile-time checked queries and the .sqlx offline cache, transactional anti-duplication item and currency operations (row locks, item_events audit, idempotency key), write-behind of positions and stats, saving modified chunks, the async bridge between the Bevy tick and the database, and concurrency tests. Use when touching crates/game_persistence, the SQL schema, a table, a query, the inventory in the database, a trade, the auction house, character or world saving or loading, or when investigating item duplication or loss.
+description: Describes step by step any change to the MMO's persistence on SQLite (one world.sqlite per world, sqlx 0.9, a single writer thread), including new reversible migrations (never modify a committed migration), requests to the writer thread and how the tick reaches it without blocking, the block id table, the ordered per-tick journal of ADR 0024 for chunk edits and item operations (BEGIN IMMEDIATE, expectation checks, item_events audit, no dupes), write-behind of positions, chunk checkpoints, shutdown flushing, and the tests to write. Use when touching crates/game_persistence, the SQL schema, a table, a query, a world_meta key, chunk or player saving or loading, the inventory in the database, a trade, or when investigating item duplication, loss, or a world that does not reopen.
 ---
 
 # Changing persistence
 
-Reference decision: `docs/adr/0006-persistence.md` (PostgreSQL via sqlx proposed, SQLite possible: **check which one was accepted** before writing engine-specific SQL). Local rules: `crates/game_persistence/AGENTS.md`.
+References: ADR 0006 (SQLite, one file per world) and its amendments of 2026-12-08 and 2026-12-10, **ADR 0024** (ECS authoritative, one ordered journal committed per tick by a single writer, chunk edits journaled), ADR 0009 (the world's block id table), `reports/Persistence.md` (plan S4a to S4c, then items I0 to I3). Local rules: `crates/game_persistence/AGENTS.md`. Invariants: INV-03, INV-08, INV-09, INV-12, INV-16, INV-23 to INV-27 (`docs/INVARIANTS.md`).
+
+## 0. The model in five lines
+
+- One SQLite file per world: `<worlds_dir>/<world_name>/world.sqlite`, next to `world.ron` (written once, never mutable state) and `world.lock`. Everything durable lives in it (one store: no dupes between stores saved at different times).
+- One **writer thread** (`world-db`, `game_persistence::WorldDb`) owns the database: one write connection (`BEGIN IMMEDIATE`) and a read-only pool, on a current-thread tokio runtime. It serves requests one at a time, in order.
+- The tick reaches it only through `DbClient` (resource `game_server::WorldDatabase`): `try_send` on a bounded queue, replies drained with `try_recv` once per tick. Never `block_on`, never a `*_blocking` call in a system (INV-09).
+- The ECS is authoritative while running (ADR 0024). The database is a **consistent prefix** of the game's history: what a tick changed is committed together, in order, or not at all. The ECS is **not** updated "after commit".
+- Shutdown: the app returns first, then `WorldCloser::close` (queued requests served, WAL checkpointed, writer joined, then the lock released).
 
 ## 1. Classify the data
 
-| Data type | When to write it | How |
+| Data | When it is written | How |
 |---|---|---|
-| Item or currency transfer (trade, sale, consuming craft, mail, pickup) | **immediately** | one transaction, locks, audit |
-| Position, stats, non-transactional inventory snapshot | write-behind: every 30 to 120 s, plus on disconnect or zone change | async batch |
-| Modified chunk | marked dirty, written periodically and on unload | zstd blob (ADR 0005 format) |
-| NPCs, mobs, regenerable simulation state | never | regenerated |
+| Block edits (every one, ADR 0024 amendment) | the tick that made them | `chunk_edits` rows in the tick's transaction *(S4b)* |
+| Item or currency operation (move, split, craft, pick up, trade, tool broken) | the tick that made it | `ItemOp` journaled by the single item system, same transaction as that tick's chunk edits, `item_events` row *(I2)* |
+| Chunk contents | checkpoint: on unload, on a timer, at shutdown; every chunk once sent to a player is saved (ADR 0006 amendment of 2026-12-10) | compressed blob replacing the journal rows it covers, same transaction *(S4b)* |
+| Position, look, durability, stats | write-behind: every 30 to 120 s, on disconnect | snapshot in the ordered stream *(S4c)* |
+| World ids and state (`block_names`, `world_meta`) | at start-up, before anything uses them | blocking calls before the app runs |
+| NPCs, mobs, regenerable state | never | regenerated |
 
-Items on the ground are SQL rows, **not** data in a chunk blob. Otherwise, a crash between saving the chunk and saving the player duplicates or loses the item.
+Items are never stored in chunk blobs (INV-26): an item on the ground is a row. Item types are stored by name, never by numeric id (INV-16).
 
 ## 2. Adding a migration
 
-1. `cd crates/game_persistence && sqlx migrate add -r <verb_object>`. This creates `migrations/<timestamp>_<name>.up.sql` and `.down.sql`.
-2. **Never modify an already committed migration**, even for a typo: write a new one. The Claude `protect-files` hook blocks it. Other agents must follow the same rule.
-3. The `up` is idempotent when reasonable (`IF NOT EXISTS`). The `down` exactly undoes the `up`.
-4. Destructive change (dropping or renaming a column) in two steps: add and migrate the data first, drop in a later migration, once the code is deployed.
-5. Constraints in the database rather than only in code: `NOT NULL`, `CHECK (quantity > 0)`, foreign keys, `UNIQUE (item_id)`.
-6. Apply locally (command subject to confirmation): `sqlx migrate run`, then `sqlx migrate revert` and `run` again, to test the `down`.
+1. `crates/game_persistence/migrations/<YYYYMMDDHHMMSS>_<verb_object>.up.sql` and `.down.sql` (`sqlx migrate add -r <name>` creates both; by hand, use a timestamp later than every existing one). `build.rs` makes Cargo rebuild the crate when the folder changes.
+2. **Never modify a committed migration**, not even a comment: its checksum is stored in every world, and a changed file refuses to open them (`VersionMismatch`). The `protect-files` hook blocks it; other agents follow the same rule.
+3. `STRICT` tables, `NOT NULL` everywhere, `CHECK` constraints, foreign keys (on for every connection). Integer keys as `INTEGER PRIMARY KEY` (rowid alias). No `WITHOUT ROWID` for tables with blobs.
+4. The `down` exactly undoes the `up`; `the_migrations_go_down_and_up_again` (`src/database/tests.rs`) runs every migration down and up: extend its table list.
+5. A destructive change (drop, rename, retype) in two migrations: add and copy first, drop in a later one. A migration runs at world open, inside a transaction; a world from a newer build is refused (`OpenError::NewerSchema`), never "fixed". *(planned)* a `VACUUM INTO` backup before migrations run.
+6. Mutable world state goes in a table or a `world_meta` key, **never** in `world.ron`. A new `world_meta` key is a new `MetaKey` variant whose `as_str` never changes once shipped.
 
-## 3. Queries
+## 3. Adding a request
 
-- `sqlx::query!` / `query_as!` check the SQL at compile time against a database. CI compiles with `SQLX_OFFLINE=true`: after each query addition or change, run
-  ```sh
-  cargo sqlx prepare --workspace     # updates .sqlx/ (to be committed)
-  ```
-  Otherwise CI fails with a query-not-found-in-cache error.
-- Always bound parameters (`$1`, `?`). Never `format!` to build SQL.
-- Pagination and `LIMIT` on every query driven by a player action.
+1. A variant of `Request` (`src/request.rs`) and, if it answers something new, of `Outcome` (+ its `name`). Plain data: no closure, no `Entity`, no Bevy type; identifiers are our newtypes (INV-10).
+2. Serve it in `Database::handle` (`src/database.rs`): reads on `self.reader`, writes in `self.writer.begin_with("BEGIN IMMEDIATE")`, committed, or rolled back **explicitly** on error (`rollback(tx)`: a dropped transaction only queues it).
+3. Queries: `sqlx::query` / `query_as::<_, (..)>` / `query_scalar::<_, T>` with `&'static str` SQL and bound parameters (`?1`, `?2`); never `format!` SQL, never `AssertSqlSafe`. A value read back is untrusted: convert with `try_from` and return `DbError::Corrupt` (no `unwrap`, no `as`, INV-03).
+4. A write that expects a state says so in SQL and checks `rows_affected` (see `append_block_names`: insert only at the next free id, else `DbError::NotAppended`). A failed expectation is a divergence: an error, never a silent repair.
+5. Tick side: `world_database.0.try_send(request)` in a system; on `SendError::Full` the writer is behind: refuse the action or keep it for the next tick, never wait and never drop a journal entry silently. Match the `Reply` by its `RequestId` when draining (`world/database.rs` `drain_replies` logs failures until a system of its own reads them).
+6. Start-up only: the typed `*_blocking` helpers (`block_names_blocking`, ...), before any `try_send` (they refuse with `DbError::Busy` otherwise).
 
-## 4. Transactional item operation (template)
+## 4. The per-tick journal (ADR 0024; S4b and I2)
 
-Example: transfer `item_id` from `from` to `to`. Postgres syntax; under SQLite, `BEGIN IMMEDIATE` and no `FOR UPDATE`.
+- Every tick, the systems that change durable state append to the tick's journal in game order: chunk edits (all of them), item operations, checkpoints and snapshots. Sent as **one** request; the writer commits it in **one** `BEGIN IMMEDIATE` transaction, one savepoint per operation, then replies. Ticks are committed in order; a writer behind may group several ticks, keeping their order.
+- Each item statement re-checks what the operation expects (`WHERE item_id = ?1 AND location = ?2 AND quantity = ?3`, then `rows_affected == 1`) and appends an `item_events` row. A failed expectation stops item operations and is logged: the ECS and the database diverged, a bug.
+- Journals are ordered by an autoincrement, never by the tick (it restarts at 0 on every start).
+- A chunk unloads only after the writer has confirmed its latest revision; a chunk requested while its save is pending is served from the pending-save map, never reloaded from an older row (that would duplicate mined blocks).
+- Item ids: hi/lo blocks reserved by a committed transaction, never reused after a crash (INV-25). An entity that is despawning or disconnecting accepts no item operation (INV-27).
 
-```rust
-pub async fn transfer_item(
-    pool: &PgPool, op: OperationId, item: ItemId, from: CharacterId, to: CharacterId,
-) -> Result<TransferOutcome, PersistenceError> {
-    let mut tx = pool.begin().await?;
+## 5. Durability and settings
 
-    // 1. Idempotency: if this operation was already applied, do nothing again.
-    if sqlx::query_scalar!("SELECT 1 FROM applied_operations WHERE op_id = $1", op.0)
-        .fetch_optional(&mut *tx).await?.is_some()
-    {
-        return Ok(TransferOutcome::AlreadyApplied);
-    }
-    // 2. Lock + ownership check in the SAME transaction.
-    let owner = sqlx::query_scalar!("SELECT owner_id FROM items WHERE item_id = $1 FOR UPDATE", item.0)
-        .fetch_optional(&mut *tx).await?
-        .ok_or(PersistenceError::UnknownItem)?;
-    if owner != from.0 { return Err(PersistenceError::NotOwner); }
-    // 3. Write + audit + idempotency marker.
-    sqlx::query!("UPDATE items SET owner_id = $1 WHERE item_id = $2", to.0, item.0).execute(&mut *tx).await?;
-    sqlx::query!("INSERT INTO item_events (op_id, item_id, from_id, to_id, kind) VALUES ($1,$2,$3,$4,'transfer')",
-                 op.0, item.0, from.0, to.0).execute(&mut *tx).await?;
-    sqlx::query!("INSERT INTO applied_operations (op_id) VALUES ($1)", op.0).execute(&mut *tx).await?;
-
-    tx.commit().await?;            // a drop without commit = automatic rollback
-    Ok(TransferOutcome::Done)
-}
-```
-
-Rules:
-- **One** transaction covers the check **and** the write. A check done outside the transaction (or in the ECS state) followed later by a write is a race condition, hence a dupe.
-- Always lock rows in the same order (for example by ascending `item_id`) to avoid deadlocks during multi-item trades.
-- Currency: integer (`BIGINT`, smallest unit), `CHECK (balance >= 0)`.
-- The server's ECS state is updated **only after** the successful commit (the result comes back through a channel).
-
-## 5. Bridge between the tick and the database
-
-- `game_server` sends a command (`PersistenceCommand::TransferItem { op, … , reply }`) over a bounded channel (flume) to a tokio task. It **never** calls `block_on` in a Bevy system.
-- The response comes back through another channel, drained once per tick, which applies the effect to the ECS or notifies the client.
-- Full channel: refuse the action ("server busy") rather than block or accumulate without limit.
-- Write-behind: a system periodically collects dirty entities and sends a batch. The task writes in one transaction per batch.
+- `synchronous=NORMAL` by default (`db_full_sync` for `FULL`): a crash of the process loses nothing committed; a power cut may lose the commits since the last checkpoint (a passive one every `db_checkpoint_interval_secs`), always a consistent prefix. Never `synchronous=OFF`, never `locking_mode=EXCLUSIVE`, never a memory map.
+- Every tunable is a `db_*` field of `server.ron` (`ServerConfig::database_settings`, ADR 0020, INV-22) with its default in `game_persistence::settings`; a new one goes in `DbSettings`, the layer, `validate`, the template and `Display`, then `cargo xtask config-template`.
+- Never copy, move or delete `world.sqlite`, `-wal` or `-shm` while a world is open; backups are `VACUUM INTO` from a read connection *(planned)*.
 
 ## 6. Tests (mandatory)
 
-- `#[sqlx::test]` provides an isolated test database per test, with migrations applied (check the configuration for the chosen engine).
-- For each item operation:
-  - nominal case;
-  - not the owner, unknown item, invalid quantity;
-  - **replay** of the same `OperationId`, which must produce no double effect;
-  - **concurrency**: two simultaneous transfers of the same item to two recipients (`tokio::join!`), exactly one success, and the audit contains a single row;
-  - **atomicity**: an error injected between two writes leaves no partial change.
-- Migrations: `up`, then `down`, then `up` on an empty database, in CI if possible.
+- Real files in a temporary folder per test (`database/tests.rs`'s `TempDir`, `block_on` on a current-thread runtime), no `DATABASE_URL`, no `#[sqlx::test]`.
+- For a schema change: migrations down and up; reopening an existing file keeps its rows.
+- For a request: nominal case, every refusal (bad state, missing row, reused id), atomicity (a failing row leaves nothing of the request written), the round trip through the writer thread (`writer/tests.rs`) and the tick side (`a_full_queue_refuses_without_waiting`).
+- For a world-level change: open, close (`WorldCloser::close`), reopen, compare (`game_server/src/world/database/tests.rs`).
+- Items (I2): conservation proptest over random operation sequences, ECS-versus-database differential after each tick, kill-the-process tests at every step of a commit, the five dupe scenarios of ADR 0024.
 
 ```sh
 cargo nextest run -p game_persistence
-cargo sqlx prepare --workspace --check     # the .sqlx cache is up to date
+cargo nextest run -p game_server world::database
+cargo nextest run -p game integrated::
 ```
 
 ## Pitfalls
 
-- Fixing a committed migration "because it is only in dev": already migrated databases diverge.
-- Forgetting `cargo sqlx prepare`: CI breaks in offline mode.
-- Two separate saves (removal from A, then addition to B): a crash between the two creates a dupe or a loss.
-- Checking ownership in the ECS then writing to the database without re-checking: race condition.
-- Currency as `f64`: exploitable rounding errors.
-- Calling the database from a tick system: a frozen tick for the whole server.
-- Logging a password hash or a token at `info` level.
+- Editing a committed migration "because it is only in dev": every existing world then refuses to open.
+- A blocking call in a system (`call_blocking`, `recv_blocking`, `block_on`): the whole server stops with the disk.
+- Saving two stores at different times (a chunk blob without the item it granted, or the reverse): the main dupe class. One stream, one writer, one transaction per tick.
+- Updating the database from anywhere but the writer thread, or opening a second connection that writes.
+- Renumbering blocks: ids come from the world's table (`assign_block_ids`), never from the content's order; a removed block keeps its id as a placeholder.
+- Joining the writer or releasing `world.lock` before the app has returned; releasing the lock before the writer is joined.
+- Logging a password, a token or a seed at `info`.
