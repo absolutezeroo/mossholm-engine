@@ -1,88 +1,88 @@
 ---
-status: Proposé
+status: Proposed
 date: 2026-12-07
-decision-makers: <toi>
+decision-makers: project owner
 ---
 
-# ADR-0002 : Serveur autoritaire, simulation à pas fixe de 30 Hz
+# ADR-0002: Authoritative server, fixed-step simulation at 30 Hz
 
-## Contexte et problème
+## Context and problem statement
 
-Dans un MMO, un client modifié peut envoyer n'importe quoi. Il faut aussi choisir une fréquence de simulation compatible avec un combat de type RPG (mêlée, distance) et le coût CPU de centaines de joueurs sur une seule machine.
+In an MMO, a modified client can send anything. We also need to choose a simulation rate compatible with RPG-style combat (melee, ranged) and with the CPU cost of hundreds of players on a single machine.
 
-## Facteurs de décision
+## Decision drivers
 
-- Sécurité : ne jamais faire confiance au client.
-- Réactivité ressentie : la prédiction masque la latence.
-- Coût CPU par tick et bande passante.
-- Simplicité.
+- Security: never trust the client.
+- Perceived responsiveness: prediction hides latency.
+- CPU cost per tick and bandwidth.
+- Simplicity.
 
-## Options envisagées
+## Considered options
 
-1. Client autoritaire sur son mouvement, le serveur vérifiant la plausibilité (modèle Minecraft).
-2. **Serveur autoritaire sur tout, inputs-only pour le mouvement, prédiction client du joueur local.**
-3. Lockstep déterministe pair à pair.
+1. Client authoritative over its own movement, with the server checking plausibility (Minecraft model).
+2. **Server authoritative over everything, inputs-only for movement, client prediction of the local player.**
+3. Peer-to-peer deterministic lockstep.
 
-Fréquences envisagées : 20 Hz (référence Minecraft, non vérifiée), **30 Hz** (Veloren : `const TPS: u64 = 30`), 64 Hz (défaut de bevy_replicon), 128 Hz (FPS compétitifs comme VALORANT).
+Rates considered: 20 Hz (Minecraft reference, not verified), **30 Hz** (Veloren: `const TPS: u64 = 30`), 64 Hz (bevy_replicon default), 128 Hz (competitive FPS such as VALORANT).
 
-## Décision
+## Decision
 
-Option retenue : **2 à 30 Hz**.
-- Le serveur simule `game_sim` en `FixedUpdate` avec `Time<Fixed>` réglé à 30 Hz (le défaut des bibliothèques réseau est 64 Hz : **à surcharger explicitement**).
-- Le client envoie des inputs numérotés par tick (non fiable, redondant) et des intentions validées (fiable).
-- Fréquence d'envoi : chaque tick pour les entités proches, tous les 2 à 4 ticks pour les entités lointaines (priority accumulator, ADR 0003).
+Chosen option: **2 at 30 Hz**.
+- The server simulates `game_sim` in `FixedUpdate` with `Time<Fixed>` set to 30 Hz (the networking libraries' default is 64 Hz: **to be overridden explicitly**).
+- The client sends tick-numbered inputs (unreliable, redundant) and validated intents (reliable).
+- Send rate: every tick for nearby entities, every 2 to 4 ticks for distant entities (priority accumulator, ADR 0003).
 
-> Résumé : dans le contexte d'un MMORPG voxel non compétitif, face à la triche et au coût serveur, nous choisissons un serveur autoritaire à 30 Hz avec prédiction locale pour obtenir sécurité et réactivité, en acceptant le coût de la réconciliation et d'une simulation partagée strictement déterministe.
+> Summary: in the context of a non-competitive voxel MMORPG, facing cheating and server cost, we choose an authoritative server at 30 Hz with local prediction to get security and responsiveness, accepting the cost of reconciliation and of a strictly deterministic shared simulation.
 
-### Conséquences
+### Consequences
 
-- `game_sim` doit être déterministe (INV-05) : c'est le prix de la prédiction sans corrections permanentes.
-- Validation systématique côté serveur de chaque intention : portée, ligne de vue, cooldowns mesurés en ticks, débit (INV-02).
-- `Tick(u32)` : à 30 Hz, le compteur déborde au bout d'environ 4,5 ans de fonctionnement continu. Acceptable, mais les comparaisons se font avec `wrapping_sub` si on veut être robuste.
-- Surcharge : en cas de dépassement du budget de tick, on préfère un ralentissement contrôlé (façon TiDi) à une file de ticks qui s'allonge. Le mécanisme reste à concevoir quand le besoin apparaîtra.
-- Les timers que les joueurs comparent à une montre réelle (enchères, événements) utilisent l'horloge murale côté serveur, pas les ticks.
-- Les constantes de gameplay de `game_sim` (gravité, traînée, accélération, vitesse de saut, cooldowns, coyote time) sont exprimées **par tick** (ADR 0007). Changer les 30 Hz oblige à toutes les redériver : une traînée `d` devient `d^(30/H)`, une accélération en blocs/tick² est multipliée par `(30/H)²`. (Ajouté le 2026-12-07.)
+- `game_sim` must be deterministic (INV-05): that is the price of prediction without constant corrections.
+- Systematic server-side validation of every intent: reach, line of sight, cooldowns measured in ticks, rate (INV-02).
+- `Tick(u32)`: at 30 Hz, the counter overflows after about 4.5 years of continuous operation. Acceptable, but comparisons use `wrapping_sub` if we want to be robust.
+- Overload: when the tick budget is exceeded, we prefer a controlled slowdown (TiDi-style) to a growing queue of ticks. The mechanism remains to be designed when the need arises.
+- Timers that players compare with a real clock (auctions, events) use the server-side wall clock, not ticks.
+- The gameplay constants of `game_sim` (gravity, drag, acceleration, jump speed, cooldowns, coyote time) are expressed **per tick** (ADR 0007). Changing the 30 Hz forces all of them to be re-derived: a drag `d` becomes `d^(30/H)`, an acceleration in blocks/tick² is multiplied by `(30/H)²`. (Added on 2026-12-07.)
 
 ### Confirmation
 
-- Métrique « durée du tick » (p50, p99) exposée par le serveur. Budget : p99 < 50 % de 33 ms avec la charge cible.
-- Test de rejeu : le même enregistrement d'inputs produit le même état final.
-- Remettre en cause si le combat demande une précision d'impact que 30 Hz ne permet pas (mesure avec des bots et netem).
+- "Tick duration" metric (p50, p99) exposed by the server. Budget: p99 < 50% of 33 ms under the target load.
+- Replay test: the same recording of inputs produces the same final state.
+- Reconsider if combat needs a hit precision that 30 Hz does not allow (measured with bots and netem).
 
-## Amendement du 2026-12-07 : lightyear possède le tick, `game_sim::Tick` en est une copie
+## Amendment (2026-12-07): lightyear owns the tick, `game_sim::Tick` is a copy of it
 
-> Direction approuvée par l'utilisateur le 2026-12-07 : il a demandé le serveur, le réseau et la génération procédurale, et fait confiance à la recherche (`reports/Network server and procedural generation.md`). Statut toujours « Proposé ».
+> Direction approved by the owner on 2026-12-07: they asked for the server, networking and procedural generation, and trust the research (`reports/Network server and procedural generation.md`). Status still "Proposed".
 
-Constat, lu dans le code source de lightyear au tag `0.31.0` (vérifié le 2026-12-07) :
-- lightyear garde son propre compteur dans la ressource `LocalTimeline` ; il l'incrémente en `FixedFirst` (`TimelineSystems::IncrementLocal`) « *including during rollback* » et règle lui-même le pas de `Time<Fixed>` (`TimelinePlugin`).
-- Lors d'une resynchronisation d'horloge, le tick peut **sauter** de plusieurs unités (`LocalTimelineShift`, « *a whole-tick discontinuity* »).
-- Un rollback rejoue tout le schedule `FixedMain` (au plus `max_rollback_ticks = 20` par défaut).
-- Le pas par défaut de `ClientPlugins` / `ServerPlugins` est **60 Hz** (`Duration::from_secs_f32(1.0 / 60.0)`), et non 64 Hz comme l'indiquait la décision ci-dessus (64 Hz est le réglage des exemples de lightyear).
+Finding, read in the lightyear source code at tag `0.31.0` (verified on 2026-12-07):
+- lightyear keeps its own counter in the `LocalTimeline` resource; it increments it in `FixedFirst` (`TimelineSystems::IncrementLocal`) "*including during rollback*" and sets the step of `Time<Fixed>` itself (`TimelinePlugin`).
+- During a clock resynchronisation, the tick can **jump** by several units (`LocalTimelineShift`, "*a whole-tick discontinuity*").
+- A rollback replays the whole `FixedMain` schedule (at most `max_rollback_ticks = 20` by default).
+- The default step of `ClientPlugins` / `ServerPlugins` is **60 Hz** (`Duration::from_secs_f32(1.0 / 60.0)`), not 64 Hz as the decision above stated (64 Hz is the setting of lightyear's examples).
 
-Aujourd'hui `SimPlugin` insère `Time::<Fixed>::from_hz(30)` et incrémente `Tick` dans `advance_tick`. Laissées telles quelles, les deux horloges divergent au premier rollback ou au premier saut.
+Today `SimPlugin` inserts `Time::<Fixed>::from_hz(30)` and increments `Tick` in `advance_tick`. Left as they are, the two clocks diverge at the first rollback or the first jump.
 
-Décision :
-- **`LocalTimeline` est la seule source de vérité du tick** dès que le réseau est branché. `SimPlugin` reçoit une option qui désactive `advance_tick` (et le réglage de `Time<Fixed>`) ; `game_net` ajoute en `FixedFirst`, après `TimelineSystems::IncrementLocal`, un système qui **recopie** `LocalTimeline` dans `game_sim::Tick`. `game_sim` reste sans dépendance à lightyear (INV-11). Sans réseau (tests de `game_sim`, boucle locale), `SimPlugin` garde son comportement actuel.
-- **`tick_duration` est dérivé de `TICK_HZ`** (une constante `TICK_DURATION` *(prévu)* dans `game_sim`) et passé explicitement à `ClientPlugins` et `ServerPlugins`. Un test vérifie que le pas de `Time<Fixed>` vaut ce pas des deux côtés, quel que soit l'ordre d'ajout des plugins.
-- Les réglages de lightyear comptés en ticks sont pensés pour 60 Hz : **à 30 Hz, ils doublent en temps réel**. Exemples : `max_rollback_ticks = 20` ≈ 667 ms, `MAX_INPUT_LOOKAHEAD_TICKS = 64` ≈ 2,1 s. Chaque réglage en ticks repris de lightyear est relu avec cette conversion.
-- Tout système de `FixedMain` est rejoué pendant un rollback : aucun effet de bord côté client (son, particule, envoi d'une requête d'édition) n'y vit. Le client édite déjà hors de `FixedMain` (`RunFixedMainLoop`).
+Decision:
+- **`LocalTimeline` is the only source of truth for the tick** as soon as networking is plugged in. `SimPlugin` gets an option that disables `advance_tick` (and the setting of `Time<Fixed>`); `game_net` adds, in `FixedFirst` after `TimelineSystems::IncrementLocal`, a system that **copies** `LocalTimeline` into `game_sim::Tick`. `game_sim` stays free of any dependency on lightyear (INV-11). Without networking (`game_sim` tests, local loop), `SimPlugin` keeps its current behaviour.
+- **`tick_duration` is derived from `TICK_HZ`** (a `TICK_DURATION` constant *(planned)* in `game_sim`) and passed explicitly to `ClientPlugins` and `ServerPlugins`. A test checks that the step of `Time<Fixed>` equals this step on both sides, whatever the order in which the plugins are added.
+- lightyear's settings counted in ticks are designed for 60 Hz: **at 30 Hz, they double in real time**. Examples: `max_rollback_ticks = 20` ≈ 667 ms, `MAX_INPUT_LOOKAHEAD_TICKS = 64` ≈ 2.1 s. Every tick-based setting taken from lightyear is reviewed with this conversion.
+- Every system in `FixedMain` is replayed during a rollback: no client-side side effect (sound, particle, sending an edit request) lives there. The client already edits outside `FixedMain` (`RunFixedMainLoop`).
 
-Rejeté : enregistrer `Tick` comme ressource à rollback (`add_resource_rollback`) et suivre `LocalTimelineShift` à la main, qui maintient deux sources de vérité sans avantage.
+Rejected: registering `Tick` as a rollback resource (`add_resource_rollback`) and following `LocalTimelineShift` by hand, which maintains two sources of truth for no benefit.
 
-Confirmation : test en mémoire (client + serveur, étape N3) où `game_sim::Tick` égale `LocalTimeline` des deux côtés après connexion ; test du pas fixe égal ; tests existants de `game_sim` inchangés avec l'option coupée (étape N1).
+Confirmation: in-memory test (client + server, step N3) where `game_sim::Tick` equals `LocalTimeline` on both sides after connection; test that the fixed steps are equal; existing `game_sim` tests unchanged with the option turned off (step N1).
 
-## Avantages et inconvénients des options
+## Pros and cons of the options
 
-### 1. Mouvement autoritaire côté client
-- Pour : simple, pas de réconciliation.
-- Contre : téléportation et speedhack à détecter après coup, avec des faux positifs.
+### 1. Client-authoritative movement
+- Pro: simple, no reconciliation.
+- Con: teleportation and speedhacks detected after the fact, with false positives.
 
 ### 3. Lockstep
-- Pour : peu de bande passante.
-- Contre : inadapté à des centaines de joueurs qui vont et viennent ; un client lent ralentit tout le monde.
+- Pro: little bandwidth.
+- Con: unsuited to hundreds of players coming and going; a slow client slows everyone down.
 
-## Points à confirmer et références
+## Open points and references
 
-- 20 ou 30 Hz ? Mesurer le coût CPU par tick avec N bots avant de figer.
-- Mouvement entièrement simulé côté serveur, ou position client vérifiée ? Proposition : inputs-only.
-- Gambetta, *Client-Server Game Architecture* ; Veloren `server-cli/src/main.rs` ; Riot, *Peeking into VALORANT's Netcode* ; CCP, *Time Dilation*.
+- 20 or 30 Hz? Measure the CPU cost per tick with N bots before freezing it.
+- Movement fully simulated on the server, or client position checked? Proposal: inputs-only.
+- Gambetta, *Client-Server Game Architecture*; Veloren `server-cli/src/main.rs`; Riot, *Peeking into VALORANT's Netcode*; CCP, *Time Dilation*.

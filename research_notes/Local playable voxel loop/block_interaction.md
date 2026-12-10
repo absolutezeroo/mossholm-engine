@@ -223,7 +223,7 @@ To make an edit feel instant, remesh the edited chunk, plus each neighbour whose
 **Which chunks to remesh.** Mark the edited chunk dirty, plus the neighbour chunk for each local axis where the edited block's local coordinate is 0 or 31 (for 32³ chunks):
 - A face-adjacent edit dirties up to 3 neighbours (at a corner).
 - AO is per-vertex and samples diagonal neighbours, so this repo's mesher (34³ padded border with AO) needs up to 7 neighbours at a corner: edge and corner-diagonal chunks too.
-- The `voxel-chunk-work` skill in this repo already covers "remesh des voisins".
+- The `voxel-chunk-work` skill in this repo already covers remeshing the neighbours.
 
 **Two-lane queue:**
 - Lane 1, "edit" chunks: highest priority. Mesh them synchronously on the main thread if a 32³ greedy mesh fits in about 1–2 ms (measure with a bench), or dispatch them first to the async task pool and poll every frame.

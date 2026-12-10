@@ -1,126 +1,126 @@
 ---
-status: Proposé
+status: Proposed
 date: 2026-12-08
-decision-makers: <toi>
-consulted: agent Claude (notes `research_notes/Voxel biome tint/tinting_games_and_art.md` et `tinting_engineering.md`)
+decision-makers: project owner
+consulted: Claude agent (notes `research_notes/Voxel biome tint/tinting_games_and_art.md` and `tinting_engineering.md`)
 ---
 
-# ADR-0019 : Teinte des biomes : ids de biome par colonne dans `ChunkData`, couleurs dans le contenu, fondu côté client dans la couleur de sommet
+# ADR-0019: Biome tint: per-column biome ids in `ChunkData`, colours in the content, blended client-side into the vertex colour
 
-> Décision de l'utilisateur le 2026-12-08 : la teinte par biome (un même bloc d'herbe teinté selon le biome) est voulue, et bien faite. Statut laissé à « Proposé » : à passer en « Accepté » après relecture.
+> Owner's decision on 2026-12-08: per-biome tint (the same grass block tinted according to the biome) is wanted, and done well. Status left at "Proposed": to move to "Accepted" after review.
 
-## Contexte et problème
+## Context and problem statement
 
-Aujourd'hui, chaque bloc a une couleur fixe (`color` dans `blocks.ron`), convertie en linéaire et multipliée par l'AO dans `ATTRIBUTE_COLOR` (`crates/game_client/src/terrain/chunks.rs`). Une plaine et une savane auraient donc la même herbe, sauf à créer un bloc par biome. Tous les jeux étudiés séparent trois choses : le bloc déclare un **canal** de teinte (herbe, feuillage, eau) ; le biome donne la couleur de chaque canal ; le client fond les couleurs aux frontières (Minecraft, Vintage Story, Hytale, Dorfromantik). Le biome n'est connu que du serveur (`game_worldgen`, ADR 0015) : il faut décider ce qui voyage, sous quelle forme, comment le client fond, où la teinte entre dans le rendu, et comment on l'écrit dans les packs. Ajouter un champ à `ChunkData` change le format sur le fil (INV-06).
+Today, each block has a fixed colour (`color` in `blocks.ron`), converted to linear and multiplied by the AO in `ATTRIBUTE_COLOR` (`crates/game_client/src/terrain/chunks.rs`). A plain and a savanna would therefore have the same grass, unless a block is created per biome. All the games studied separate three things: the block declares a tint **channel** (grass, foliage, water); the biome gives the colour of each channel; the client blends the colours at borders (Minecraft, Vintage Story, Hytale, Dorfromantik). The biome is only known to the server (`game_worldgen`, ADR 0015): we must decide what travels, in which form, how the client blends, where the tint enters rendering, and how it is written in packs. Adding a field to `ChunkData` changes the wire format (INV-06).
 
-## Facteurs de décision
+## Decision drivers
 
-- Bande passante et plafonds : un `ChunkData` est borné à 65 538 octets (ADR 0005, INV-19).
-- Le client ne régénère rien et ne connaît pas la seed (ADR 0015, INV-21).
-- Pas de coutures aux bords des chunks, pas de remaillage supplémentaire à gérer.
-- Coût de rendu : pas de nouvel attribut de sommet, un seul matériau partagé (`crates/game_client/AGENTS.md`).
-- Direction artistique : couleurs choisies à la main par biome, modifiables sans migration du monde ni changement de protocole.
+- Bandwidth and caps: a `ChunkData` is capped at 65,538 bytes (ADR 0005, INV-19).
+- The client regenerates nothing and does not know the seed (ADR 0015, INV-21).
+- No seams at chunk edges, no extra remeshing to manage.
+- Rendering cost: no new vertex attribute, a single shared material (`crates/game_client/AGENTS.md`).
+- Art direction: colours chosen by hand per biome, changeable without a world migration or a protocol change.
 
-## Options envisagées
+## Considered options
 
-Ce qui voyage :
-1. **Ids de biome 2D par colonne, à la résolution du bloc (32 × 32), à palette, dans chaque `ChunkData`.**
-2. Grille 3D 4 × 4 × 4 par chunk, à la Minecraft d'avant 26.4.
-3. Couleurs RVB calculées par le serveur (par colonne, ou par bloc).
-4. Teinte inscrite dans l'id du bloc (`grass@plains`, `grass@desert`), à la Luanti (`param2`).
-5. Le client recalcule le climat et le biome à partir de la seed.
+What travels:
+1. **2D biome ids per column, at block resolution (32 × 32), paletted, in each `ChunkData`.**
+2. 3D 4 × 4 × 4 grid per chunk, like Minecraft before 26.4.
+3. RGB colours computed by the server (per column, or per block).
+4. Tint written into the block id (`grass@plains`, `grass@desert`), Luanti style (`param2`).
+5. The client recomputes climate and biome from the seed.
 
-Où entre la teinte :
-- V. **Multipliée dans `ATTRIBUTE_COLOR` au maillage.**
-- S. Plan de teinte par colonne dans un `ShaderBuffer` lu par le shader (`MeshTag`).
+Where the tint enters:
+- V. **Multiplied into `ATTRIBUTE_COLOR` at meshing.**
+- S. Per-column tint map in a `ShaderBuffer` read by the shader (`MeshTag`).
 
-## Décision
+## Decision
 
-Options retenues : **1 et V**.
+Chosen options: **1 and V**.
 
-**Modèle de données (packs, `game_content`).**
-- Bloc : nouveau champ `tint` (`none` par défaut, `grass`, `foliage`, `water`, `dry_foliage`) et masque de faces optionnel `tint_faces` (`all` par défaut, `top` pour une herbe dont seul le dessus est teinté). Le registre (`game_voxel`) garde ces deux valeurs par `BlockId`, comme la couleur : ce sont des données, pas des drapeaux.
-- `color` d'un bloc teinté devient la **base neutre** (claire, peu saturée) multipliée par la teinte ; pour un bloc non teinté, rien ne change.
-- Couleurs par biome dans un fichier de données du pack (`tints.ron` *(prévu)*), séparé de `worldgen.ron` : la couleur relève de l'art, le climat de la génération. Les biomes y sont désignés par leur **nom namespacé stable** (`core:plains`), le même que dans `worldgen.ron`. Chaque entrée donne une couleur sRGB par canal ; une entrée `default` sert aux icônes d'inventaire et à tout affichage hors du monde. Un biome de `worldgen.ron` sans entrée est une erreur collectée par la validation (pas de repli silencieux).
-- Plus tard, sans rien changer au fil : un modificateur de bruit par biome (deux couleurs choisies par un bruit de position, comme le marais de Minecraft), calculé côté client à partir de la position seule, **jamais de la seed** ; une **carte de couleurs** (texture climat → couleur) comme outil d'auteur, convertie en table au chargement.
-- Le client reçoit la table de teintes (noms des biomes et couleurs, jamais les points climatiques ni les règles de surface) dans l'instantané du registre (ADR 0012) ; elle entre dans le hash de contenu. Tant que l'instantané n'existe pas (étape N8), le client lit `tints.ron` dans son pack local, même écart temporaire que celui de l'amendement de l'ADR 0012.
+**Data model (packs, `game_content`).**
+- Block: new `tint` field (`none` by default, `grass`, `foliage`, `water`, `dry_foliage`) and optional face mask `tint_faces` (`all` by default, `top` for a grass whose top only is tinted). The registry (`game_voxel`) keeps these two values per `BlockId`, like the colour: they are data, not flags.
+- The `color` of a tinted block becomes the **neutral base** (light, low saturation) multiplied by the tint; for an untinted block, nothing changes.
+- Per-biome colours in a pack data file (`tints.ron` *(planned)*), separate from `worldgen.ron`: colour belongs to art, climate to generation. Biomes are designated there by their **stable namespaced name** (`core:plains`), the same as in `worldgen.ron`. Each entry gives one sRGB colour per channel; a `default` entry serves inventory icons and any display outside the world. A biome of `worldgen.ron` without an entry is an error collected by the validation (no silent fallback).
+- Later, without changing anything on the wire: a per-biome noise modifier (two colours chosen by a position noise, like Minecraft's swamp), computed client-side from the position alone, **never from the seed**; a **colour map** (climate → colour texture) as an authoring tool, converted into a table at load time.
+- The client receives the tint table (biome names and colours, never the climate points or the surface rules) in the registry snapshot (ADR 0012); it is part of the content hash. As long as the snapshot does not exist (step N8), the client reads `tints.ron` from its local pack, the same temporary deviation as the one in the amendment of ADR 0012.
 
 **Transport (`game_protocol`).**
-- `ChunkData` gagne un champ `biomes` *(prévu)* : les ids de biome des 32 × 32 colonnes de bloc de sa colonne de chunks, sous forme `Uniform(BiomeId)` ou à palette (1, 2 ou 4 bits par entrée, palette bornée), avec une variante directe si une colonne dépasse la palette. Variantes et plafonds fixés à l'implémentation ; décodage borné avant toute allocation (INV-19), indices de palette vérifiés, ids vérifiés contre la table reçue (un id inconnu rend le chunk invalide : journal et abandon, comme un `BlockId` inconnu).
-- `BiomeId` *(prévu)* : index dans la table de teintes de l'instantané, ordonnée de façon déterministe (ordre de chargement des packs puis nom). Il n'est **jamais persisté** : le serveur le tire de la `ColumnData` de `game_worldgen` pour chaque chunk envoyé, y compris un chunk relu de la base.
-- Tailles (calculs des notes, 32³, vue par défaut de 197 colonnes × 9 couches = 1 773 chunks) : une colonne d'un seul biome coûte quelques octets ; une colonne à 2 bits par entrée, 256 octets. Envoyé **une fois par colonne**, le plan coûterait au plus ≈ 50 Ko pour toute la vue ; **répété dans chaque `ChunkData`**, comme décidé ici, au plus ≈ 454 Ko dans le pire cas plausible, beaucoup moins en pratique puisque la plupart des colonnes n'ont qu'un biome. C'est au plus 1,6 % d'un chunk au plafond. On accepte cette redondance (× 9) parce qu'elle évite un état d'intérêt par colonne côté serveur et un second critère « voisins prêts » côté client.
-- Format modifié : `PROTOCOL_VERSION` + 1 (le numéro exact dépend des PR réseau en cours), entrée dans `PROTOCOL_CHANGELOG.md`, golden, proptest aller-retour, cible de fuzz. Si l'instantané du registre est déjà sur le fil, l'ajout de la table de teintes et des champs `tint` le change aussi (même incrément).
+- `ChunkData` gains a `biomes` field *(planned)*: the biome ids of the 32 × 32 block columns of its chunk column, as `Uniform(BiomeId)` or paletted (1, 2 or 4 bits per entry, bounded palette), with a direct variant if a column exceeds the palette. Variants and caps set at implementation; bounded decoding before any allocation (INV-19), palette indices checked, ids checked against the received table (an unknown id makes the chunk invalid: log and drop, like an unknown `BlockId`).
+- `BiomeId` *(planned)*: index into the snapshot's tint table, ordered deterministically (pack load order then name). It is **never persisted**: the server derives it from `game_worldgen`'s `ColumnData` for each chunk sent, including a chunk read back from the database.
+- Sizes (calculations from the notes, 32³, default view of 197 columns × 9 layers = 1,773 chunks): a single-biome column costs a few bytes; a column at 2 bits per entry, 256 bytes. Sent **once per column**, the map would cost at most ≈ 50 KB for the whole view; **repeated in each `ChunkData`**, as decided here, at most ≈ 454 KB in the worst plausible case, much less in practice since most columns have only one biome. That is at most 1.6 % of a chunk at the cap. We accept this redundancy (× 9) because it avoids a per-column interest state on the server side and a second "neighbours ready" criterion on the client side.
+- Modified format: `PROTOCOL_VERSION` + 1 (the exact number depends on the network PRs in progress), entry in `PROTOCOL_CHANGELOG.md`, golden, round-trip proptest, fuzz target. If the registry snapshot is already on the wire, adding the tint table and the `tint` fields changes it too (same increment).
 
-**Fondu côté client (`game_client`).**
-- Le client garde le plan de biomes de chaque colonne présente. Tous les chunks d'une colonne portent le même plan : un plan différent pour une colonne déjà connue est une erreur de protocole (journal puis déconnexion, comme un trou de révision, ADR 0014).
-- **Une fois par colonne**, par canal : un plan rembourré de (32 + 2r)² biomes → couleurs, pris dans la colonne et ses 8 voisines horizontales, puis un flou en boîte séparable à sommes glissantes (modèle Sodium, coût constant par texel quel que soit r). Le rayon r est une option de qualité (0 = bords nets) ; r ≤ 32 ne demande que les 8 voisines. Valeur par défaut à régler à l'œil (Minecraft : r = 2, soit 5 × 5).
-- Espace de fondu : **RVB linéaire** d'abord (c'est l'espace des couleurs de sommet, interpolées par le GPU, sans coût de plus), Oklab si une revue artistique voit des milieux ternes ; un seul endroit dans le code. Les sommes se font en entiers, pour que deux colonnes voisines calculent **exactement** le même coin sur leur bord commun.
-- Résultat stocké en **treillis de coins 33 × 33** par colonne et par canal (chaque coin = moyenne des 4 colonnes de bloc qui le touchent, intégrée au flou) : chaque sommet lit directement sa couleur, et les bords des chunks se raccordent par construction. Mémoire de l'ordre de 2,5 Mo pour 197 colonnes × 3 canaux en RGBA8 (calcul des notes) ; format exact à choisir à l'implémentation (8 bits linéaires peuvent créer des bandes dans les sombres).
-- Calcul dans les tâches async (`AsyncComputeTaskPool`), mis en cache par colonne, invalidé seulement quand l'une des 9 colonnes est déchargée ou quand l'option de qualité change (alors tout est remaillé, c'est rare).
-- **Remaillage** : aucune règle nouvelle. Un chunk n'est maillé que si ses 26 voisins sont présents (ADR 0014), donc les 8 colonnes voisines ont déjà leur plan, puisqu'il voyage dans chaque chunk.
+**Client-side blending (`game_client`).**
+- The client keeps the biome map of each present column. All chunks of a column carry the same map: a different map for an already known column is a protocol error (log then disconnection, like a revision gap, ADR 0014).
+- **Once per column**, per channel: a padded map of (32 + 2r)² biomes → colours, taken from the column and its 8 horizontal neighbours, then a separable box blur with sliding sums (Sodium model, constant cost per texel whatever r). The radius r is a quality option (0 = sharp edges); r ≤ 32 only needs the 8 neighbours. Default value to be tuned by eye (Minecraft: r = 2, i.e. 5 × 5).
+- Blending space: **linear RGB** first (it is the space of vertex colours, interpolated by the GPU, at no extra cost), Oklab if an art review sees dull midpoints; a single place in the code. Sums are done in integers, so that two neighbouring columns compute **exactly** the same corner on their shared edge.
+- Result stored as a **33 × 33 corner lattice** per column and per channel (each corner = average of the 4 block columns that touch it, integrated into the blur): each vertex reads its colour directly, and chunk edges match by construction. Memory on the order of 2.5 MB for 197 columns × 3 channels in RGBA8 (calculation from the notes); exact format to be chosen at implementation (8-bit linear can create banding in the darks).
+- Computed in async tasks (`AsyncComputeTaskPool`), cached per column, invalidated only when one of the 9 columns is unloaded or when the quality option changes (then everything is remeshed, which is rare).
+- **Remeshing**: no new rule. A chunk is only meshed if its 26 neighbours are present (ADR 0014), so the 8 neighbouring columns already have their map, since it travels in each chunk.
 
-**Entrée dans le rendu.**
-- Couleur de sommet = base linéaire du bloc × teinte (coin du treillis, si le bloc a un canal et si la face est dans `tint_faces`) × lumière d'AO. Rien ne change pour les blocs non teintés. Pas de nouvel attribut, pas de changement de shader ni de matériau. L'eau (`tint: water`, ADR 0017) passe par le même chemin, dans sa liste de faces translucides.
-- La couleur de sommet est l'albédo : la teinte s'applique donc **avant** la quantification en bandes du futur `ToonMaterial`, et décale toute la rampe.
-- **Greedy meshing** (quand il arrivera) : deux faces ne fusionnent que si tous leurs attributs de sommet sont égaux. Comme pour l'AO, on ne fusionne que si la teinte est homogène sur le quad : l'intérieur des biomes fusionne, les bandes de fondu (2r + 1 blocs) non.
-- **Saisons**, plus tard : une uniforme globale du shader, sans remaillage ni message par chunk. Il faudra marquer les sommets teintés (par exemple via le canal alpha de la couleur du matériau opaque) : à concevoir avec le `ToonMaterial`, non décidé ici.
+**Entry into rendering.**
+- Vertex colour = linear base of the block × tint (lattice corner, if the block has a channel and if the face is in `tint_faces`) × AO light. Nothing changes for untinted blocks. No new attribute, no shader or material change. Water (`tint: water`, ADR 0017) goes through the same path, in its list of translucent faces.
+- The vertex colour is the albedo: the tint is therefore applied **before** the band quantisation of the future `ToonMaterial`, and shifts the whole ramp.
+- **Greedy meshing** (when it arrives): two faces only merge if all their vertex attributes are equal. As for AO, they only merge if the tint is uniform over the quad: the interior of biomes merges, the blend bands (2r + 1 blocks) do not.
+- **Seasons**, later: a global shader uniform, without remeshing or per-chunk messages. Tinted vertices will need to be marked (for example via the alpha channel of the opaque material's colour): to be designed with the `ToonMaterial`, not decided here.
 
-**Règles artistiques (skill `toon-rendering` à compléter par la PR d'implémentation).**
-- Une palette choisie à la main par biome, pas un dégradé climatique continu (leçon de Dorfromantik et des surcharges successives de Minecraft).
-- Vérifier les valeurs en niveaux de gris avant d'ajouter teinte et saturation ; garder un contraste de valeur entre herbe, feuillage et sol.
-- Choisir ensemble les couleurs des biomes qui se touchent, pour que le milieu du fondu reste dans la palette ; éviter de mélanger deux couleurs saturées de teintes opposées (milieu terne).
-- Bases neutres claires, la couleur vient de la table ; une variation de valeur par position (hash de (x, z), sans réseau) peut donner un aspect « herbe en taches ».
-- Capture avant/après dans chaque PR qui touche la table (règle du client).
+**Art rules (`toon-rendering` skill to be completed by the implementation PR).**
+- One palette chosen by hand per biome, not a continuous climate gradient (lesson from Dorfromantik and from Minecraft's successive overrides).
+- Check values in greyscale before adding hue and saturation; keep a value contrast between grass, foliage and ground.
+- Choose together the colours of biomes that touch, so that the midpoint of the blend stays within the palette; avoid mixing two saturated colours of opposite hues (dull midpoint).
+- Light neutral bases, the colour comes from the table; a per-position value variation (hash of (x, z), without networking) can give a "patchy grass" look.
+- Before/after capture in each PR that touches the table (client rule).
 
-> Résumé : dans le contexte d'un monde voxel cartoon dont seul le serveur connaît les biomes, face au besoin d'herbe, de feuillage et d'eau qui changent de couleur selon le biome sans coutures ni surcoût réseau, nous choisissons d'envoyer les ids de biome par colonne, à palette, dans chaque `ChunkData`, de garder les couleurs par biome dans les packs, et de fondre une fois par colonne côté client dans un treillis de coins multiplié dans la couleur de sommet existante, pour obtenir une teinte réglable par les artistes et indépendante du protocole, en acceptant un incrément de protocole, un plan répété dans les chunks d'une même colonne et une fusion de faces limitée dans les bandes de fondu.
+> Summary: in the context of a cartoon voxel world in which only the server knows the biomes, facing the need for grass, foliage and water that change colour according to the biome without seams or network overhead, we choose to send per-column biome ids, paletted, in each `ChunkData`, to keep per-biome colours in the packs, and to blend once per column on the client side into a corner lattice multiplied into the existing vertex colour, to get a tint that artists can tune and that is independent of the protocol, accepting a protocol increment, a map repeated in the chunks of a same column and limited face merging in the blend bands.
 
 **Amendment (2026-12-08, ADR 0022):** tint and AO are no longer multiplied together into `ATTRIBUTE_COLOR`: `COLOR.rgb` carries the blended biome tint and `COLOR.a` the AO, and a flag in `UV_1` tells the shader where the tint applies (tinted faces, overlay layer such as the grass side), so that only the overlay of a face can be tinted.
 
-### Conséquences
+### Consequences
 
-- Positif : le fil ne porte que des ids ; changer une couleur ne demande ni migration ni incrément de protocole (seulement un nouveau hash de contenu).
-- Positif : fondu réglable côté client, coutures impossibles par construction, aucune règle de remaillage nouvelle.
-- Négatif : `PROTOCOL_VERSION` + 1 ; quelques centaines de Ko au pire pour une vue complète, à cause de la répétition par chunk.
-- Négatif : le serveur doit connaître le biome de chaque colonne envoyée, même pour un chunk relu de la base (la `ColumnData` de `game_worldgen` le donne, à mettre en cache).
-- Négatif : avec V, le greedy meshing fusionnera moins dans les bandes de fondu ; l'option S reste le repli.
-- Code et agents (PR d'implémentation, pas cet ADR) : `game_content` (champs `tint`, `tint_faces`, `tints.ron`, validation croisée avec les biomes) ; `game_voxel` (registre) ; `game_protocol` (`BiomeId`, champ `biomes`) ; `game_server` (remplissage depuis `ColumnData`) ; `game_client` (plans, treillis, multiplication) ; termes ajoutés à `docs/GLOSSARY.md` avec cet ADR.
+- Positive: the wire only carries ids; changing a colour requires neither a migration nor a protocol increment (only a new content hash).
+- Positive: blending tunable on the client side, seams impossible by construction, no new remeshing rule.
+- Negative: `PROTOCOL_VERSION` + 1; a few hundred KB at worst for a full view, because of the per-chunk repetition.
+- Negative: the server must know the biome of each column sent, even for a chunk read back from the database (`game_worldgen`'s `ColumnData` gives it, to be cached).
+- Negative: with V, greedy meshing will merge less in the blend bands; option S remains the fallback.
+- Code and agents (implementation PR, not this ADR): `game_content` (`tint`, `tint_faces` fields, `tints.ron`, cross-validation with the biomes); `game_voxel` (registry); `game_protocol` (`BiomeId`, `biomes` field); `game_server` (filling from `ColumnData`); `game_client` (maps, lattice, multiplication); terms added to `docs/GLOSSARY.md` with this ADR.
 
 ### Confirmation
 
-- Tests de `game_protocol` : golden, proptest aller-retour, taille maximale du champ `biomes`, palette et ids invalides refusés sans allocation ; cible de fuzz.
-- Test pur du fondu : deux colonnes voisines donnent des coins identiques, bit pour bit, sur leur bord commun ; r = 0 rend les couleurs exactes des biomes ; un plan uniforme rend une couleur uniforme.
-- Test de `game_content` : un biome sans entrée de teinte, un canal inconnu ou un masque invalide sont des erreurs collectées.
-- Contrôle visuel : capture d'une frontière de biome sans couture aux bords des chunks, et revue des palettes en niveaux de gris.
-- À remettre en cause si la répétition du plan pèse plus de quelques pour cent du trafic de streaming mesuré (l'envoyer alors une fois par colonne), ou si le greedy meshing perd trop dans les bandes de fondu (passer à S).
+- `game_protocol` tests: golden, round-trip proptest, maximum size of the `biomes` field, invalid palette and ids refused without allocation; fuzz target.
+- Pure blending test: two neighbouring columns give identical corners, bit for bit, on their shared edge; r = 0 renders the exact biome colours; a uniform map renders a uniform colour.
+- `game_content` test: a biome without a tint entry, an unknown channel or an invalid mask are collected errors.
+- Visual check: capture of a biome border with no seam at chunk edges, and review of the palettes in greyscale.
+- To be called into question if the repetition of the map weighs more than a few percent of the measured streaming traffic (then send it once per column), or if greedy meshing loses too much in the blend bands (switch to S).
 
-## Avantages et inconvénients des options
+## Pros and cons of the options
 
-### 2. Grille 3D 4 × 4 × 4
-- Pour : biomes de grottes possibles ; modèle éprouvé.
-- Contre : ≈ 227 Ko pour la vue même à 2 bits ; oblige le client à interpoler avant de fondre (Minecraft semble l'abandonner en 26.4) ; la teinte de surface est 2D en pratique (`ColorResolver(biome, x, z)` de Minecraft, tranches 2D de Sodium).
+### 2. 3D 4 × 4 × 4 grid
+- Pro: cave biomes possible; proven model.
+- Con: ≈ 227 KB for the view even at 2 bits; forces the client to interpolate before blending (Minecraft seems to be abandoning it in 26.4); surface tint is 2D in practice (Minecraft's `ColorResolver(biome, x, z)`, Sodium's 2D slices).
 
-### 3. Couleurs calculées par le serveur
-- Pour : aucune table côté client.
-- Contre : en 2D, trois fois le coût des ids par canal (≈ 0,6 à 1,8 Mo pour la vue) et le format couplé à l'art (une retouche de palette renvoie tout) ; en 3D par bloc, 98 304 octets par canal, au-delà du plafond de 65 538 octets d'un `ChunkData` ; pas de réglage de fondu côté client.
+### 3. Colours computed by the server
+- Pro: no table on the client side.
+- Con: in 2D, three times the cost of ids per channel (≈ 0.6 to 1.8 MB for the view) and the format coupled to the art (a palette tweak resends everything); in 3D per block, 98,304 bytes per channel, beyond the 65,538-byte cap of a `ChunkData`; no blending setting on the client side.
 
-### 4. Teinte dans l'id du bloc
-- Pour : zéro octet de données de biome.
-- Contre : multiplie les entrées du registre, grossit les palettes des chunks de frontière, rend l'édition ambiguë (poser quelle herbe ?) ; une entrée de palette vaut pour tout le bloc, donc des bords nets sans fondu.
+### 4. Tint in the block id
+- Pro: zero bytes of biome data.
+- Con: multiplies the registry entries, enlarges the palettes of border chunks, makes editing ambiguous (place which grass?); a palette entry applies to the whole block, hence sharp edges without blending.
 
-### 5. Climat recalculé par le client
-- Pour : rien à transporter.
-- Contre : interdit par l'ADR 0015 (`game_client` ne dépend pas de `game_worldgen`) et par INV-21 ; le client devrait connaître la seed (carte et minerais prévisibles pour un tricheur) ; génération et données tenues en phase entre versions et mods ; bruit `f32` identique au bit près sur toutes les plateformes, non garanti.
+### 5. Climate recomputed by the client
+- Pro: nothing to transport.
+- Con: forbidden by ADR 0015 (`game_client` does not depend on `game_worldgen`) and by INV-21; the client would have to know the seed (map and ores predictable for a cheater); generation and data kept in phase across versions and mods; `f32` noise identical to the bit on all platforms, not guaranteed.
 
-### S. Plan de teinte dans le shader
-- Pour : la teinte ne dépend plus de la géométrie (le greedy meshing traverse les dégradés), un changement de biome ne remaille pas.
-- Contre : extension de shader, allocation de slots, `MeshTag` peut entrer en conflit avec un `GpuComponentArrayBuffer`, compatibilité bindless non vérifiée. À reprendre si V limite trop la fusion.
+### S. Tint map in the shader
+- Pro: the tint no longer depends on the geometry (greedy meshing crosses gradients), a biome change does not remesh.
+- Con: shader extension, slot allocation, `MeshTag` may conflict with a `GpuComponentArrayBuffer`, bindless compatibility not verified. To be revisited if V limits merging too much.
 
-## Points à confirmer et références
+## Open points and references
 
-- **Non vérifié** : Minecraft 26.4 passerait les biomes à la résolution du bloc (wiki *Chunk format*, `/fillbiome` « *with block accuracy* », issue chunky-dev #1914) ; le contenu du paquet réseau de chunk en 26.4 n'est pas confirmé (la page du wiki ne parle que du stockage).
-- **Non vérifié** : coût réel du fondu en Rust (seuls des comptes d'opérations existent) ; tailles réelles des plans sur notre génération (chiffres zlib synthétiques).
-- **Non vérifié** : la comparaison visuelle linéaire / sRGB / Oklab (seule la mod Better Biome Blend revendique Oklab) ; le fondu des teintes aux frontières de biome de Hytale (Update 6) n'est connu que par un résumé tiers.
-- Rayon par défaut et plafond de l'option de qualité ; format de stockage du treillis ; taille maximale de la palette de biomes par colonne.
-- Omettre le plan dans certains chunks (par exemple air uniforme) : écarté pour l'instant, car une colonne voisine d'air sans plan priverait le fondu de données.
-- Brouillard, ciel et teinte d'ombre par biome : hors de cet ADR.
-- Sources : notes `research_notes/Voxel biome tint/` (minecraft.wiki *Biome*, *Color*, *Chunk format*, *Java Edition protocol/Chunk format* ; Sodium `LevelColorCache.java` et `BoxBlur.java` ; Luanti `lua_api.md` ; wiki Vintage Story *Seasons* ; 80.lv sur Dorfromantik ; Better Biome Blend ; sources de Bevy 0.20.1 `bevy_color`, `bevy_mesh`, `bevy_pbr`).
+- **Not verified**: Minecraft 26.4 would move biomes to block resolution (wiki *Chunk format*, `/fillbiome` "*with block accuracy*", issue chunky-dev #1914); the content of the chunk network packet in 26.4 is not confirmed (the wiki page only talks about storage).
+- **Not verified**: actual cost of blending in Rust (only operation counts exist); actual sizes of the maps on our generation (synthetic zlib figures).
+- **Not verified**: the visual comparison linear / sRGB / Oklab (only the Better Biome Blend mod claims Oklab); Hytale's tint blending at biome borders (Update 6) is only known through a third-party summary.
+- Default radius and cap of the quality option; storage format of the lattice; maximum size of the biome palette per column.
+- Omitting the map in some chunks (for example uniform air): ruled out for now, because a neighbouring air column without a map would deprive the blending of data.
+- Fog, sky and shadow tint per biome: outside this ADR.
+- Sources: notes `research_notes/Voxel biome tint/` (minecraft.wiki *Biome*, *Color*, *Chunk format*, *Java Edition protocol/Chunk format*; Sodium `LevelColorCache.java` and `BoxBlur.java`; Luanti `lua_api.md`; Vintage Story wiki *Seasons*; 80.lv on Dorfromantik; Better Biome Blend; Bevy 0.20.1 sources `bevy_color`, `bevy_mesh`, `bevy_pbr`).

@@ -1,72 +1,72 @@
 ---
-status: Proposé
+status: Proposed
 date: 2026-12-07
-decision-makers: <toi>
+decision-makers: project owner
 ---
 
-# ADR-0005 : Chunks de 32³ à palette (Uniform / Paletted / Direct)
+# ADR-0005: Paletted 32³ chunks (Uniform / Paletted / Direct)
 
-## Contexte et problème
+## Context and problem statement
 
-La taille et la représentation des chunks conditionnent la mémoire, la bande passante, le coût du remesh et le format disque. Une fois des mondes sauvegardés, on ne peut plus en changer facilement.
+The size and representation of chunks determine memory, bandwidth, remesh cost and the disk format. Once worlds have been saved, they can no longer be changed easily.
 
-## Facteurs de décision
+## Decision drivers
 
-- Mémoire par chunk chargé, octets par chunk envoyé.
-- Coût d'une édition (remesh local).
-- Compatibilité avec un mesher rapide.
-- Simplicité.
+- Memory per loaded chunk, bytes per sent chunk.
+- Cost of an edit (local remesh).
+- Compatibility with a fast mesher.
+- Simplicity.
 
-## Options envisagées
+## Considered options
 
-1. 16³ : beaucoup de chunks, beaucoup de métadonnées.
-2. **32³** : 32 768 voxels, 64 Kio en `u16` bruts. C'est la taille de Roblox, et celle de Veloren en largeur.
-3. 62³ utiles (64³ avec bordure) : imposé par le crate `binary-greedy-meshing` 0.6 (environ 0,6 ms par chunk avec transparence, à peu près 7 fois plus rapide que block-mesh). *Out of date: see the note of 2026-12-09 below.*
-4. Octree / DAG (SVO) : adapté au ray-marching, plus complexe pour un monde éditable rastérisé.
+1. 16³: many chunks, a lot of metadata.
+2. **32³**: 32,768 voxels, 64 KiB as raw `u16`. This is Roblox's size, and Veloren's in width.
+3. 62³ usable (64³ with border): imposed by the `binary-greedy-meshing` 0.6 crate (about 0.6 ms per chunk with transparency, roughly 7 times faster than block-mesh). *Out of date: see the note of 2026-12-09 below.*
+4. Octree / DAG (SVO): suited to ray-marching, more complex for a rasterised editable world.
 
-## Décision
+## Decision
 
-**32³ pour le stockage, le réseau et la persistance**, avec la représentation :
+**32³ for storage, network and persistence**, with the representation:
 
 ```text
 enum ChunkStorage {
-    Uniform(BlockId),                                   // chunk rempli d'un seul bloc
+    Uniform(BlockId),                                   // chunk filled with a single block
     Paletted { palette: Vec<BlockId>, bits: u8, data: Vec<u64> }, // bits ∈ {1,2,4,8}
-    Direct(Box<[BlockId; 32768]>),                      // palette > 256 entrées
+    Direct(Box<[BlockId; 32768]>),                      // palette > 256 entries
 }
 ```
 
-- `BlockId(u16)` : registre global, `BlockId(0)` = air (`BlockId::AIR`).
-  - Précisé par l'ADR 0009 (2026-12-07) : « registre global » signifie l'id du bloc dans la **table nom→id du monde**, persistée et en ajout seulement (jamais d'id réutilisé, `core:air` = 0). Le codec et les palettes ne changent pas.
-- Compaction : `set` ne fait que grandir la représentation ; `compact()` reconstruit la forme minimale et canonique (palette triée par `BlockId`, largeur minimale, `Uniform` si un seul bloc). Appelée avant sauvegarde et avant envoi, jamais à chaque édition. Index local en `u16`, ordre `x + z*32 + y*32*32`.
-- `ChunkRevision(u32)` : incrémentée à chaque modification.
-- Encodage (`ChunkStorage::encode`/`decode`, `crates/game_voxel/src/chunk/codec.rs`), entiers little-endian : `u8 CHUNK_FORMAT_VERSION`, `u8` tag (0 Uniform, 1 Paletted, 2 Direct), puis `u16` bloc (Uniform), ou `u16` longueur de palette n ∈ 2..=256 + n × `u16` + 512 × bits × `u64` (bits déduits de n, pas transmis), ou 32 768 × `u16` (Direct). Le décodage valide tout (version, tag, longueur exacte, doublons de palette, index < n) et renvoie une erreur typée, jamais de panique. Après `compact()`, l'encodage est canonique : mêmes blocs, mêmes octets. Golden : snapshots insta de `chunk/codec.rs`.
-- Réseau : chunk encodé, compressé en lz4 pour l'anneau proche et en zstd pour le lointain. Le serveur met en cache les octets compressés par `(ChunkPos, ChunkRevision)`. Les éditions passent par de petits messages fiables qui portent la révision. En cas de désynchronisation, on renvoie le chunk complet.
-  - Remis en cause par la note du 2026-12-07 ci-dessous (codec unique choisi par un bench).
-- Disque : même encodage + zstd, avec une version de format de sauvegarde propre. Conteneur : fichier de régions façon Anvil (32×32 chunks) ou table `(x, y, z) -> blob` (ADR 0006).
-- Meshing : on échantillonne le chunk avec une bordure d'un voxel (34³). On commence avec un greedy mesher maison (masques `u64`) sur 34³, car `binary-greedy-meshing` n'accepte **que** du 62³. Le crate sera évalué plus tard en maillant des blocs de 2×2×2 chunks, si un bench le justifie.
+- `BlockId(u16)`: global registry, `BlockId(0)` = air (`BlockId::AIR`).
+  - Clarified by ADR 0009 (2026-12-07): "global registry" means the block's id in the **world's name→id table**, persisted and append-only (an id is never reused, `core:air` = 0). The codec and the palettes do not change.
+- Compaction: `set` only grows the representation; `compact()` rebuilds the minimal, canonical form (palette sorted by `BlockId`, minimal width, `Uniform` if there is a single block). Called before saving and before sending, never on every edit. Local index as `u16`, order `x + z*32 + y*32*32`.
+- `ChunkRevision(u32)`: incremented on every change.
+- Encoding (`ChunkStorage::encode`/`decode`, `crates/game_voxel/src/chunk/codec.rs`), little-endian integers: `u8 CHUNK_FORMAT_VERSION`, `u8` tag (0 Uniform, 1 Paletted, 2 Direct), then a `u16` block (Uniform), or a `u16` palette length n ∈ 2..=256 + n × `u16` + 512 × bits × `u64` (bits derived from n, not sent), or 32,768 × `u16` (Direct). Decoding validates everything (version, tag, exact length, palette duplicates, index < n) and returns a typed error, never a panic. After `compact()`, the encoding is canonical: same blocks, same bytes. Golden: insta snapshots of `chunk/codec.rs`.
+- Network: encoded chunk, compressed with lz4 for the near ring and with zstd for the far one. The server caches the compressed bytes per `(ChunkPos, ChunkRevision)`. Edits go through small reliable messages that carry the revision. On desynchronisation, the full chunk is resent.
+  - Called into question by the note of 2026-12-07 below (a single codec chosen by a bench).
+- Disk: same encoding + zstd, with its own save format version. Container: Anvil-style region file (32×32 chunks) or a `(x, y, z) -> blob` table (ADR 0006).
+- Meshing: the chunk is sampled with a one-voxel border (34³). We start with an in-house greedy mesher (`u64` masks) on 34³, because `binary-greedy-meshing` accepts **only** 62³. The crate will be evaluated later by meshing blocks of 2×2×2 chunks, if a bench justifies it.
   - *Corrected by the note of 2026-12-09 below: the crate accepts 32³ since 0.5.0; the in-house mesher stays, for its merge key.*
 
-> Résumé : dans le contexte d'un monde éditable et répliqué, face aux contraintes mémoire et réseau, nous choisissons des chunks de 32³ à palette pour une granularité d'édition et d'envoi fine, en acceptant de ne pas utiliser tel quel le mesher binaire le plus rapide.
+> Summary: in the context of an editable, replicated world, facing memory and network constraints, we choose paletted 32³ chunks for a fine editing and sending granularity, accepting that we cannot use the fastest binary mesher as it is.
 
-### Conséquences
+### Consequences
 
-- Mémoire : environ 0,5 octet par voxel en paletté. 1000 chunks chargés représentent environ 16 Mo de voxels. Ce sont les maillages qui dominent. (Extrapolation des chiffres Roblox, à mesurer.)
-- Une édition en bordure oblige à remailler jusqu'à 8 chunks (le sien et 7 voisins, en coin). Une édition au milieu, 1 seul.
-- Les coordonnées négatives exigent `div_euclid`/`rem_euclid` partout.
-- **Précision des positions** : Bevy utilise des `f32`. À 32 768 blocs du centre, la précision est d'environ 0,004 bloc. Le monde v1 est borné à X, Z ∈ [−32 768, 32 768) et Y ∈ [−512, 512) (32 chunks de haut), constantes `WORLD_HALF_EXTENT`, `WORLD_MIN_Y`, `WORLD_MAX_Y` de `game_voxel` (décidé le 2026-12-07 ; ±65 536 était pile au plafond recommandé pour du `f32`, sans marge). Toute position venue du réseau ou du disque est vérifiée par `is_in_world`. Au-delà, il faudra un recentrage d'origine (*origin rebasing*) via un nouvel ADR.
-  - Nuancé par l'ADR 0007 (2026-12-07) : la simulation est en entiers (1/4096 de bloc), donc cette justification `f32` ne vaut plus que pour le **rendu**. La borne du monde reste inchangée.
+- Memory: about 0.5 byte per voxel when paletted. 1000 loaded chunks represent about 16 MB of voxels. Meshes dominate. (Extrapolated from Roblox's figures, to be measured.)
+- An edit on a border forces remeshing up to 8 chunks (its own and 7 neighbours, in a corner). An edit in the middle, only 1.
+- Negative coordinates require `div_euclid`/`rem_euclid` everywhere.
+- **Position precision**: Bevy uses `f32`. At 32,768 blocks from the centre, the precision is about 0.004 block. The v1 world is bounded to X, Z ∈ [−32768, 32768) and Y ∈ [−512, 512) (32 chunks high), constants `WORLD_HALF_EXTENT`, `WORLD_MIN_Y`, `WORLD_MAX_Y` of `game_voxel` (decided on 2026-12-07; ±65,536 was right at the recommended ceiling for `f32`, with no margin). Every position coming from the network or the disk is checked by `is_in_world`. Beyond that, origin rebasing will be needed, through a new ADR.
+  - Qualified by ADR 0007 (2026-12-07): the simulation is in integers (1/4096 of a block), so this `f32` justification now only holds for **rendering**. The world bound is unchanged.
 
-### Note du 2026-12-07 : un seul codec, choisi par la mesure ; décompression bornée
+### Note of 2026-12-07: a single codec, chosen by measurement; bounded decompression
 
-> Rapport `reports/Network server and procedural generation.md` ; direction approuvée par l'utilisateur le 2026-12-07 (il a demandé le serveur, le réseau et la génération procédurale, et fait confiance à la recherche). Le choix du codec reste ouvert jusqu'au bench de l'étape S4, qui amendera de nouveau cet ADR.
+> Report `reports/Network server and procedural generation.md`; direction approved by the owner on 2026-12-07 (they asked for the server, networking and procedural generation, and trust the research). The choice of codec stays open until the bench of step S4, which will amend this ADR again.
 
-- **Un seul codec, pas de partage lz4 (proche) / zstd (lointain).** Le serveur compresse une fois par `(ChunkPos, ChunkRevision)` et partage les mêmes octets entre tous les destinataires : le ratio compte plus que le coût CPU, et deux codecs doublent la surface de test et de fuzz pour un gain non démontré. Aucun benchmark public ne porte sur des chunks 32³ à palette. Le choix se fera par un **bench divan (étape S4)** sur la sortie réelle de `encode()` : lz4 (`lz4_flex` 0.14.2, Rust pur), zstd (`zstd` 0.14.5, libzstd en C), zstd avec dictionnaire (versions vérifiées sur crates.io le 2026-12-07). zstd niveau 1 à 3 est le défaut probable (sur Silesia, zstd −1 a un ratio de 2,896 contre 2,101 pour lz4, selon le README de zstd ; « *dictionary gains are mostly effective in the first few KB* »).
-- **Octet de codec** en tête de `ChunkPayload::Encoded` *(prévu ; abandonné par la note du 2026-12-10)* : il garde la porte ouverte à un autre codec ou à un dictionnaire. Un dictionnaire, s'il est retenu, se versionne comme un format.
-- **Chunks uniformes jamais compressés** : `ChunkPayload::Uniform(BlockId)` (ADR 0014).
-- **Décompression toujours bornée.** La taille maximale d'un chunk encodé se déduit du codec : **65 538 octets** pour `Direct` (version, tag, 32 768 × `u16`), qui majore `Paletted` (2 + 2 + 256 × 2 + 512 × 8 × 8 = 33 284). Le client refuse toute taille déclarée supérieure **avant d'allouer**, décompresse dans un tampon de cette capacité (`zstd::bulk::decompress(data, capacity)` ou `lz4_flex::block::decompress_into(input, output)`, signatures vérifiées sur docs.rs le 2026-12-07 ; comportement exact au-delà de la capacité à confirmer par un test), puis passe par `ChunkStorage::decode`, qui valide déjà tout. Une cible de fuzz couvre la chaîne complète (décompression puis décodage).
-- **`ChunkRevision`** existe depuis l'étape N2 (`game_voxel::ChunkRevision`, sans `Ord` car elle reboucle : comparer avec `wrapping_sub`) ; son incrémentation arrive avec le protocole d'édition (ADR 0014, étape N6).
-- La compression intégrée de lightyear reste désactivée (ADR 0003, amendement du même jour).
+- **A single codec, no lz4 (near) / zstd (far) split.** The server compresses once per `(ChunkPos, ChunkRevision)` and shares the same bytes between all recipients: the ratio matters more than the CPU cost, and two codecs double the test and fuzz surface for an unproven gain. No public benchmark covers paletted 32³ chunks. The choice will be made by a **divan bench (step S4)** on the real output of `encode()`: lz4 (`lz4_flex` 0.14.2, pure Rust), zstd (`zstd` 0.14.5, libzstd in C), zstd with a dictionary (versions verified on crates.io on 2026-12-07). zstd level 1 to 3 is the likely default (on Silesia, zstd −1 has a ratio of 2.896 against 2.101 for lz4, according to the zstd README; "*dictionary gains are mostly effective in the first few KB*").
+- **Codec byte** at the start of `ChunkPayload::Encoded` *(planned; dropped by the note of 2026-12-10)*: it keeps the door open to another codec or to a dictionary. A dictionary, if chosen, is versioned like a format.
+- **Uniform chunks never compressed**: `ChunkPayload::Uniform(BlockId)` (ADR 0014).
+- **Decompression always bounded.** The maximum size of an encoded chunk follows from the codec: **65,538 bytes** for `Direct` (version, tag, 32,768 × `u16`), which bounds `Paletted` from above (2 + 2 + 256 × 2 + 512 × 8 × 8 = 33,284). The client refuses any larger declared size **before allocating**, decompresses into a buffer of that capacity (`zstd::bulk::decompress(data, capacity)` or `lz4_flex::block::decompress_into(input, output)`, signatures verified on docs.rs on 2026-12-07; exact behaviour beyond the capacity to be confirmed by a test), then goes through `ChunkStorage::decode`, which already validates everything. A fuzz target covers the whole chain (decompression then decoding).
+- **`ChunkRevision`** has existed since step N2 (`game_voxel::ChunkRevision`, without `Ord` because it wraps around: compare with `wrapping_sub`); its increment comes with the edit protocol (ADR 0014, step N6).
+- lightyear's built-in compression stays disabled (ADR 0003, amendment of the same day).
 
 ### Note of 2026-12-09: `binary-greedy-meshing` accepts 32³; the in-house greedy mesher exists
 
@@ -95,22 +95,22 @@ enum ChunkStorage {
 
 ### Confirmation
 
-- Proptests du stockage (aller-retour, `get(set(p, b), p) == b`, compaction de palette).
-- Bench divan du meshing (cible : moins de 1 ms par chunk 32³ typique en release).
-- Mesure de la part de chunks uniformes et du nombre moyen de blocs distincts par chunk sur une worldgen réelle.
+- Storage proptests (round trip, `get(set(p, b), p) == b`, palette compaction).
+- Divan bench of meshing (target: under 1 ms per typical 32³ chunk in release).
+- Measurement of the share of uniform chunks and of the average number of distinct blocks per chunk on a real worldgen.
 
-## Avantages et inconvénients des options
+## Pros and cons of the options
 
 ### 32³
-- Pour : bon compromis éprouvé, granularité fine pour le réseau et les éditions.
-- Contre : incompatible tel quel avec `binary-greedy-meshing`. *(Out of date since its 0.5.0: see the note of 2026-12-09.)*
+- Pro: good proven compromise, fine granularity for networking and edits.
+- Con: incompatible as is with `binary-greedy-meshing`. *(Out of date since its 0.5.0: see the note of 2026-12-09.)*
 
 ### 62³ / 64³
-- Pour : mesher le plus rapide disponible, prêt à l'emploi.
-- Contre : chunks huit fois plus gros (remesh et envoi plus coûteux), taille non puissance de deux pour les coordonnées.
+- Pro: fastest mesher available, ready to use.
+- Con: chunks eight times larger (remesh and sending more expensive), non-power-of-two size for coordinates.
 
-## Points à confirmer et références
+## Open points and references
 
-- Hauteur du monde : chunks 3D (32³ empilés) ou colonnes ? Proposition : 3D, pour des grottes et des îles flottantes illimitées.
-- Mesher maison ou crate à 64³ : trancher après un bench. *(Settled by the note of 2026-12-09: in-house mesher at 32³.)*
-- zeux.io, *Voxel terrain: storage* (Roblox) ; OgyrecDev, *Efficient block storage: palettes* ; lib.rs `binary-greedy-meshing` ; 0fps, *Ambient occlusion for Minecraft-like worlds* ; code de Veloren (`voxygen` terrain).
+- World height: 3D chunks (stacked 32³) or columns? Proposal: 3D, for unlimited caves and floating islands.
+- In-house mesher or 64³ crate: decide after a bench. *(Settled by the note of 2026-12-09: in-house mesher at 32³.)*
+- zeux.io, *Voxel terrain: storage* (Roblox); OgyrecDev, *Efficient block storage: palettes*; lib.rs `binary-greedy-meshing`; 0fps, *Ambient occlusion for Minecraft-like worlds*; Veloren's code (`voxygen` terrain).

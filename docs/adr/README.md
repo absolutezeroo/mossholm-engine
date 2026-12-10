@@ -1,30 +1,30 @@
-# Décisions d'architecture (ADR)
+# Architecture decisions (ADR)
 
-Un ADR = une décision, son contexte et ses conséquences. Le modèle est dans `0000-template.md`, la procédure dans la skill `write-adr`.
+An ADR = one decision, its context and its consequences. The template is in `0000-template.md`, the procedure in the `write-adr` skill.
 
-Tant qu'un ADR est « Proposé », la décision est une recommandation : valide-la (statut « Accepté ») ou rejette-la avant de construire dessus.
+As long as an ADR is "Proposed", the decision is a recommendation: validate it (status "Accepted") or reject it before building on it.
 
-| N° | Titre | Statut |
+| No. | Title | Status |
 |---|---|---|
-| 0001 | [Workspace Cargo plat à manifeste virtuel](0001-workspace-layout.md) | Proposé |
-| 0002 | [Serveur autoritaire à pas fixe de 30 Hz](0002-authoritative-server-tick-rate.md) | Proposé (amendé le 2026-12-07) |
-| 0003 | [Pile réseau : lightyear 0.31](0003-networking-stack.md) | Proposé (amendé le 2026-12-07) |
-| 0004 | [Sérialisation : postcard, bitcode pour le chemin chaud](0004-serialization.md) | Proposé (amendé le 2026-12-07) |
-| 0005 | [Format de chunk : 32³ à palette](0005-chunk-format.md) | Proposé (amendé le 2026-12-07) |
-| 0006 | [Persistance : SQLite, un fichier par monde, transactions d'objets](0006-persistence.md) | Proposé (amendé le 2026-12-08) |
-| 0007 | [Simulation en virgule fixe à 1/4096 de bloc, sans fonctions transcendantes](0007-fixed-point-simulation.md) | Proposé |
-| 0008 | [Contrôleur de personnage cinématique maison, sans moteur physique](0008-in-house-kinematic-controller.md) | Proposé |
-| 0009 | [Contenu piloté par les données, `BlockId` = id de la table nom→id du monde](0009-data-driven-content.md) | Proposé (amendé le 2026-12-07) |
-| 0010 | [Crate `game_content`, pur et sans Bevy, pour les packs, les ids et le hash de contenu](0010-crate-game-content.md) | Proposé |
-| 0011 | [Packs à manifeste `pack.ron`, ordre topologique départagé par l'id, namespace imposé](0011-packs-and-manifest.md) | Proposé (amendment of 2026-12-08, one file per definition: accepted) |
-| 0012 | [Le serveur envoie au client un instantané du registre vérifié par hash, jamais du code](0012-content-synchronisation.md) | Proposé (amendé le 2026-12-07) |
-| 0013 | [Scripts de mods en Wasm côté serveur, sur wasmtime, avec un contrat WIT (component model)](0013-wasmtime-script-runtime-and-component-model.md) | Proposé |
-| 0014 | [Chunks poussés par le serveur sur un channel `World` fiable ordonné, éditions acquittées par `seq` et vérifiées par révision](0014-server-pushed-chunks.md) | Proposé |
-| 0015 | [Crate `game_worldgen` pur, sans Bevy, déterministe à partir de la seed](0015-crate-game-worldgen.md) | Proposé (amendé le 2026-12-07) |
-| 0016 | [Carte globale grossière calculée au démarrage du serveur, entrée en lecture seule de la génération des chunks](0016-coarse-global-map-computed-at-server-start.md) | Proposé |
-| 0017 | [Eau statique, bloc `core:water` non solide posé par la génération, drapeau `LIQUID`](0017-static-water.md) | Proposé |
-| 0018 | [Serveur intégré pour le solo et le LAN, dans un binaire `game` qui assemble `game_client` et `game_server`](0018-integrated-server-solo-and-lan.md) | Proposé |
-| 0019 | [Teinte des biomes : ids de biome par colonne dans `ChunkData`, fondu côté client dans la couleur de sommet](0019-biome-tint.md) | Proposé |
+| 0001 | [Flat Cargo workspace with a virtual manifest](0001-workspace-layout.md) | Proposed |
+| 0002 | [Authoritative server with a fixed 30 Hz step](0002-authoritative-server-tick-rate.md) | Proposed (amended on 2026-12-07) |
+| 0003 | [Networking stack: lightyear 0.31](0003-networking-stack.md) | Proposed (amended on 2026-12-07) |
+| 0004 | [Serialisation: postcard, bitcode for the hot path](0004-serialization.md) | Proposed (amended on 2026-12-07) |
+| 0005 | [Chunk format: paletted 32³](0005-chunk-format.md) | Proposed (amended on 2026-12-07) |
+| 0006 | [Persistence: SQLite, one file per world, item transactions](0006-persistence.md) | Proposed (amended on 2026-12-08) |
+| 0007 | [Fixed-point simulation at 1/4096 of a block, without transcendental functions](0007-fixed-point-simulation.md) | Proposed |
+| 0008 | [In-house kinematic character controller, without a physics engine](0008-in-house-kinematic-controller.md) | Proposed |
+| 0009 | [Data-driven content, `BlockId` = id in the world's name→id table](0009-data-driven-content.md) | Proposed (amended on 2026-12-07) |
+| 0010 | [`game_content` crate, pure and Bevy-free, for packs, ids and the content hash](0010-crate-game-content.md) | Proposed |
+| 0011 | [Packs with a `pack.ron` manifest, topological order with ties broken by id, enforced namespace](0011-packs-and-manifest.md) | Proposed (amendment of 2026-12-08, one file per definition: accepted) |
+| 0012 | [The server sends the client a hash-verified registry snapshot, never code](0012-content-synchronisation.md) | Proposed (amended on 2026-12-07) |
+| 0013 | [Server-side Wasm mod scripts, on wasmtime, with a WIT contract (component model)](0013-wasmtime-script-runtime-and-component-model.md) | Proposed |
+| 0014 | [Chunks pushed by the server on a reliable ordered `World` channel, edits acknowledged by `seq` and checked by revision](0014-server-pushed-chunks.md) | Proposed |
+| 0015 | [Pure `game_worldgen` crate, without Bevy, deterministic from the seed](0015-crate-game-worldgen.md) | Proposed (amended on 2026-12-07) |
+| 0016 | [Coarse global map computed at server start, read-only input to chunk generation](0016-coarse-global-map-computed-at-server-start.md) | Proposed |
+| 0017 | [Static water, non-solid `core:water` block placed by generation, `LIQUID` flag](0017-static-water.md) | Proposed |
+| 0018 | [Integrated server for solo and LAN, in a `game` binary that assembles `game_client` and `game_server`](0018-integrated-server-solo-and-lan.md) | Proposed |
+| 0019 | [Biome tint: per-column biome ids in `ChunkData`, blended client-side into the vertex colour](0019-biome-tint.md) | Proposed |
 | 0020 | [Layered configuration in RON: server file, world settings locked at creation, client file](0020-layered-configuration.md) | Accepted |
 | 0021 | [Block definition model: one id per state, engine behaviours selected by data, fields split by consumer](0021-block-definition-model.md) | Accepted |
 | 0022 | [Block appearance: 32×32 texture array, client-side appearance files, three render buckets, box models](0022-block-appearance.md) | Accepted |

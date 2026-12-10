@@ -1,121 +1,121 @@
 ---
-status: Proposé
+status: Proposed
 date: 2026-12-07
-decision-makers: <toi>
-consulted: agent Claude (rapport `reports/Network server and procedural generation.md`, notes `research_notes/Network server and procedural generation/worldgen.md`)
+decision-makers: project owner
+consulted: Claude agent (report `reports/Network server and procedural generation.md`, notes `research_notes/Network server and procedural generation/worldgen.md`)
 ---
 
-# ADR-0015 : Crate `game_worldgen` pur, sans Bevy, déterministe à partir de la seed
+# ADR-0015: Pure `game_worldgen` crate, without Bevy, deterministic from the seed
 
-> Direction approuvée par l'utilisateur le 2026-12-07 : il a demandé le serveur, le réseau et la génération procédurale, et fait confiance à la recherche. Statut laissé à « Proposé » : à passer en « Accepté » après relecture.
+> Direction approved by the owner on 2026-12-07: they asked for the server, the networking and procedural generation, and trust the research. Status left at "Proposed": to move to "Accepted" after review.
 
-## Contexte et problème
+## Context and problem statement
 
-Le terrain de démo est aujourd'hui codé dans le client. Avec un serveur autoritaire (ADR 0002) qui pousse les chunks (ADR 0014), il faut un générateur de monde côté serveur : où vit-il, de quoi dépend-il, quelles garanties de reproductibilité donne-t-il, quelle bibliothèque de bruit utilise-t-il et qu'est-ce qui est ouvert aux packs (ADR 0009) ? Créer un crate et fixer ses dépendances demande un ADR (skill `write-adr`).
+The demo terrain is currently coded in the client. With an authoritative server (ADR 0002) that pushes chunks (ADR 0014), a server-side world generator is needed: where does it live, what does it depend on, which reproducibility guarantees does it give, which noise library does it use and what is open to packs (ADR 0009)? Creating a crate and fixing its dependencies requires an ADR (`write-adr` skill).
 
-## Facteurs de décision
+## Decision drivers
 
-- Testabilité : une fonction pure `(seed, contenu, ChunkPos) → ChunkStorage`, testable sans App Bevy ni réseau.
-- Reproductibilité : même seed + même contenu = même monde, quel que soit l'ordre ou le parallélisme de génération.
-- Coût : la plupart des 32 couches verticales sont uniformes ; le reste doit tenir dans un budget mesuré.
-- Ouverture aux packs, sans figer trop tôt un DSL public.
-- Simplicité de build : toolchain stable épinglée, pas de C++.
+- Testability: a pure function `(seed, content, ChunkPos) → ChunkStorage`, testable without a Bevy App or networking.
+- Reproducibility: same seed + same content = same world, whatever the order or the parallelism of generation.
+- Cost: most of the 32 vertical layers are uniform; the rest must fit in a measured budget.
+- Openness to packs, without freezing a public DSL too early.
+- Build simplicity: pinned stable toolchain, no C++.
 
-## Options envisagées
+## Considered options
 
-Emplacement :
-1. **Nouveau crate `game_worldgen`, pur, sans Bevy ni I/O.**
-2. Module de `game_server`.
-3. Module de `game_voxel`.
+Location:
+1. **New `game_worldgen` crate, pure, without Bevy or I/O.**
+2. Module of `game_server`.
+3. Module of `game_voxel`.
 
-Bibliothèque de bruit (versions vérifiées sur crates.io le 2026-12-07) :
-- a. **`fastnoise-lite` 1.1.1** (MIT, sans dépendance, dernière release 2024-03-05), déjà dans `[workspace.dependencies]` : OpenSimplex2, Perlin, cellulaire, fractales, domain warp, feature `f64`.
-- b. `noise-functions` 0.8.5 : plus actif, mais son SIMD exige nightly.
-- c. `fastnoise2` 0.4.0 : SIMD et graphes de nœuds, mais CMake et un compilateur C++17 dans le build serveur.
+Noise library (versions verified on crates.io on 2026-12-07):
+- a. **`fastnoise-lite` 1.1.1** (MIT, no dependencies, last release 2024-03-05), already in `[workspace.dependencies]`: OpenSimplex2, Perlin, cellular, fractals, domain warp, `f64` feature.
+- b. `noise-functions` 0.8.5: more active, but its SIMD requires nightly.
+- c. `fastnoise2` 0.4.0: SIMD and node graphs, but CMake and a C++17 compiler in the server build.
 
-Ouverture aux packs :
-- i. **Données d'abord** (`worldgen.ron` : biomes, réglages, points de spline), graphe de densité en Rust.
-- ii. Graphe de fonctions de densité public, à la Minecraft.
+Openness to packs:
+- i. **Data first** (`worldgen.ron`: biomes, settings, spline points), density graph in Rust.
+- ii. Public density function graph, Minecraft style.
 
-## Décision
+## Decision
 
-Options retenues : **1, a, i**.
+Chosen options: **1, a, i**.
 
-**Le crate.**
-- `crates/game_worldgen`, bibliothèque pure : ni Bevy, ni I/O, ni horloge, ni réseau.
-- Il dépend de `game_voxel` (`ChunkPos`, `ChunkStorage`, `BlockId`) et de `game_content` (données de génération lues dans les packs). Il n'est utilisé **que par `game_server`** : le client reçoit des chunks et ne régénère jamais rien.
-- Point d'entrée prévu : un générateur construit depuis la seed et les données (`WorldGen` *(prévu)*), puis `generate_chunk(&WorldGen, ChunkPos) -> ChunkStorage` *(prévu)*. Le serveur l'appelle dans `AsyncComputeTaskPool`, jamais dans le tick (INV-09, ADR 0014).
-- `cargo xtask deps-check` : `game_worldgen` ne dépend pas de `bevy`/`bevy_ecs`/`bevy_app`, et `game_client` ne dépend pas de `game_worldgen`. Ces entrées de `FORBIDDEN_DEPS` arrivent avec la PR qui crée le crate.
+**The crate.**
+- `crates/game_worldgen`, pure library: no Bevy, no I/O, no clock, no networking.
+- It depends on `game_voxel` (`ChunkPos`, `ChunkStorage`, `BlockId`) and on `game_content` (generation data read from packs). It is used **only by `game_server`**: the client receives chunks and never regenerates anything.
+- Planned entry point: a generator built from the seed and the data (`WorldGen` *(planned)*), then `generate_chunk(&WorldGen, ChunkPos) -> ChunkStorage` *(planned)*. The server calls it in `AsyncComputeTaskPool`, never in the tick (INV-09, ADR 0014).
+- `cargo xtask deps-check`: `game_worldgen` does not depend on `bevy`/`bevy_ecs`/`bevy_app`, and `game_client` does not depend on `game_worldgen`. These `FORBIDDEN_DEPS` entries arrive with the PR that creates the crate.
 
-**Déterminisme.**
-- Contrat : **même seed + même contenu = mêmes octets de chunk**, quel que soit l'ordre de génération. L'identité d'un monde comprend donc la seed et les versions des packs ; changer de pack ne modifie que les chunks générés ensuite.
-  - Amendé par l'ADR 0016 (2026-12-07) : un chunk est une fonction pure de (seed, position, contenu, **carte globale**). La carte globale grossière est elle-même une fonction pure de la seed et des réglages, calculée au démarrage du serveur, persistée et lue en lecture seule.
-- Les flottants sont permis (le serveur seul génère), mais seulement `+ − × ÷` et `sqrt` : pas de fonctions transcendantes (`sin`, `cos`, `powf`, `exp`…), dont la précision « *varies by platform, Rust version, and can even differ within the same execution* » (doc de `f32`). Les splines sont en Hermite cubique (arithmétique de base).
-- Hash de position : un splitmix64 écrit dans le crate (une dizaine de lignes, sans dépendance). `std::hash::DefaultHasher` est exclu (algorithme non garanti stable d'une version de Rust à l'autre ; fait connu, **non revérifié**). Pas d'itération de `HashMap`.
-- Les sels de hash viennent du **nom** de la feature (`core:oak_tree`), jamais d'un index de registre : ajouter un pack ne rebat pas les autres features.
-- `fastnoise-lite` reste derrière une petite façade interne (un trait de quelques lignes) pour pouvoir changer de bibliothèque si le profilage l'exige. Aucune de ces bibliothèques ne garantit une sortie identique d'une plateforme à l'autre : les goldens multi-OS sont le vrai contrôle.
+**Determinism.**
+- Contract: **same seed + same content = same chunk bytes**, whatever the generation order. The identity of a world therefore includes the seed and the pack versions; changing a pack only modifies the chunks generated afterwards.
+  - Amended by ADR 0016 (2026-12-07): a chunk is a pure function of (seed, position, content, **global map**). The coarse global map is itself a pure function of the seed and the settings, computed at server start, persisted and read read-only.
+- Floats are allowed (only the server generates), but only `+ − × ÷` and `sqrt`: no transcendental functions (`sin`, `cos`, `powf`, `exp`…), whose precision "*varies by platform, Rust version, and can even differ within the same execution*" (`f32` docs). Splines are cubic Hermite (basic arithmetic).
+- Position hash: a splitmix64 written in the crate (about ten lines, no dependency). `std::hash::DefaultHasher` is excluded (algorithm not guaranteed stable from one Rust version to the next; known fact, **not re-verified**). No `HashMap` iteration.
+- Hash salts come from the feature's **name** (`core:oak_tree`), never from a registry index: adding a pack does not reshuffle the other features.
+- `fastnoise-lite` stays behind a small internal facade (a trait of a few lines) so that the library can be changed if profiling requires it. None of these libraries guarantees identical output from one platform to another: the multi-OS goldens are the real check.
 
-**Pipeline : la 1.18 de Minecraft en réduit.**
-- Par colonne de 32×32 : quatre bruits 2D (continentalness, érosion, température, humidité) passent par des **splines** qui donnent une hauteur cible et un facteur d'écrasement.
-- Le **biome** est le point climatique le plus proche (Voronoi à la Luanti) et ne choisit que les couches de surface ; la forme du terrain vient de bruits continus, donc sans couture aux frontières de biome.
-- Une **densité** 3D, limitée à la bande proche de la surface, ajoute surplombs et falaises (solide si densité > 0). Elle est évaluée sur un treillis grossier de 4×8×4 puis interpolée en trilinéaire (405 échantillons au lieu de 32 768).
-- Une `ColumnData` *(prévu)* par colonne (climat, biome, hauteur min/max) est calculée une fois et partagée par `Arc` entre les chunks verticaux, avec un cache LRU indexé par `(cx, cz)`.
-- **Sortie anticipée** : `Uniform(air)` si le chunk est entièrement au-dessus du maximum de la colonne plus l'amplitude 3D, `Uniform(pierre)` s'il est entièrement en dessous, sans évaluer de bruit 3D.
-- Hors du premier jet : grottes, aquifères, minerais, érosion simulée (une pré-passe globale contredirait « un chunk = une fonction pure »).
-  - Levé par l'ADR 0016 (2026-12-07) pour la pré-passe globale : elle devient une entrée en lecture seule de chaque chunk, qui reste indépendant de l'ordre de génération.
+**Pipeline: Minecraft 1.18 in miniature.**
+- Per 32×32 column: four 2D noises (continentalness, erosion, temperature, humidity) go through **splines** that give a target height and a squash factor.
+- The **biome** is the nearest climate point (Voronoi, Luanti style) and only chooses the surface layers; the terrain shape comes from continuous noises, hence no seams at biome borders.
+- A 3D **density**, limited to the band near the surface, adds overhangs and cliffs (solid if density > 0). It is evaluated on a coarse 4×8×4 lattice then trilinearly interpolated (405 samples instead of 32,768).
+- One `ColumnData` *(planned)* per column (climate, biome, min/max height) is computed once and shared through `Arc` between the vertical chunks, with an LRU cache keyed by `(cx, cz)`.
+- **Early exit**: `Uniform(air)` if the chunk is entirely above the column's maximum plus the 3D amplitude, `Uniform(stone)` if it is entirely below, without evaluating any 3D noise.
+- Out of the first draft: caves, aquifers, ores, simulated erosion (a global pre-pass would contradict "one chunk = one pure function").
+  - Lifted by ADR 0016 (2026-12-07) for the global pre-pass: it becomes a read-only input of each chunk, which stays independent of the generation order.
 
-**Features tirées, jamais poussées.** Pour une feature de rayon maximal `R`, le monde est découpé en cellules ; le candidat de chaque cellule dérive de `hash(seed, sel(nom), cx, cz)`. Le chunk C parcourt les cellules dont l'empreinte (position ± `R`) le recoupe, recalcule au besoin la hauteur de surface voisine avec les fonctions pures de colonne (jamais en lisant les chunks voisins), puis **n'écrit que ses propres voxels**. Les conflits se règlent par priorité de feature puis par hash, jamais par « qui a généré en premier ».
+**Features pulled, never pushed.** For a feature of maximum radius `R`, the world is split into cells; each cell's candidate derives from `hash(seed, salt(name), cx, cz)`. Chunk C walks the cells whose footprint (position ± `R`) overlaps it, recomputes the neighbouring surface height if needed with the pure column functions (never by reading neighbouring chunks), then **writes only its own voxels**. Conflicts are settled by feature priority then by hash, never by "who generated first".
 
-**Données d'abord.** Un `worldgen.ron` dans le pack `core`, avec `deny_unknown_fields` et une validation qui collecte toutes les erreurs, comme `blocks.ron` : table de biomes (point climatique, couches de surface par **nom** de bloc, bornes verticales), réglages du monde (niveau de la mer, paramètres de bruit, points de spline, en simples nombres), plus tard minerais et décorations. Le graphe de densité reste en Rust. Le crochet de mod viendra plus tard, sur le modèle de Luanti : une post-passe Wasm par chunk qui reçoit son seul tampon et des requêtes pures (climat, hauteur), jamais les voisins (amendement futur de l'ADR 0013).
+**Data first.** A `worldgen.ron` in the `core` pack, with `deny_unknown_fields` and a validation that collects all errors, like `blocks.ron`: biome table (climate point, surface layers by block **name**, vertical bounds), world settings (sea level, noise parameters, spline points, as plain numbers), later ores and decorations. The density graph stays in Rust. The mod hook will come later, on Luanti's model: a Wasm post-pass per chunk that receives only its own buffer and pure queries (climate, height), never the neighbours (future amendment of ADR 0013).
 
-**Amendement (2026-12-08, étape W4 du rapport « Voxel procedural generation design », statut Proposé) : format et versionnage de `worldgen.ron`.**
-- Fichier `content/<pack>/worldgen.ron`, parsé par `game_content` (`load_worldgen`) en types de données simples (`WorldgenSettings`), sans logique de génération. `WorldGenerator::new(seed, &settings, &registry)` les consomme et rejoue la validation.
-- Champs : `version` (u32), `sea_level`, `noises` (continentalness, erosion, temperature, humidity, detail, density : `salt` par nom, `period` en blocs avec fréquence = 1/période, `octaves` de 1 à 16, `gain`, `lacunarity`), `splines` (`base_height`, `roughness` : `input` = valeur climatique, `points` = `(x, y)` à x strictement croissant), `density` (`amplitude_scale`, `y_scale`), `biomes` (`name`, point climatique, `top`/`filler` par nom de bloc). Poids d'octaves, minerais, features : ajoutés quand une étape les utilise.
-- Schéma de spline à la Minecraft (`{coordinate, points}`) : l'imbrication (étape C2) élargira `y` en « nombre ou spline » sans casser les fichiers existants.
-- Validation qui collecte toutes les erreurs : périodes finies > 0, octaves, gains et lacunarités finis, sels et noms de biome uniques et valides, splines non vides à x strictement croissant, rugosité ≥ 0, table de biomes non vide (256 au plus), blocs connus du registre. `new` refuse aussi un terrain qui sortirait de la hauteur du monde.
+**Amendment (2026-12-08, step W4 of the "Voxel procedural generation design" report, status Proposed): format and versioning of `worldgen.ron`.**
+- File `content/<pack>/worldgen.ron`, parsed by `game_content` (`load_worldgen`) into plain data types (`WorldgenSettings`), without generation logic. `WorldGenerator::new(seed, &settings, &registry)` consumes them and replays the validation.
+- Fields: `version` (u32), `sea_level`, `noises` (continentalness, erosion, temperature, humidity, detail, density: `salt` by name, `period` in blocks with frequency = 1/period, `octaves` from 1 to 16, `gain`, `lacunarity`), `splines` (`base_height`, `roughness`: `input` = climate value, `points` = `(x, y)` with strictly increasing x), `density` (`amplitude_scale`, `y_scale`), `biomes` (`name`, climate point, `top`/`filler` by block name). Octave weights, ores, features: added when a step uses them.
+- Minecraft-style spline schema (`{coordinate, points}`): nesting (step C2) will widen `y` to "number or spline" without breaking existing files.
+- Validation that collects all errors: finite periods > 0, octaves, finite gains and lacunarities, unique and valid salts and biome names, non-empty splines with strictly increasing x, roughness ≥ 0, non-empty biome table (256 at most), blocks known to the registry. `new` also refuses terrain that would go beyond the world's height.
 - **Amendment (2026-12-08, step C3, ADR 0020)**: the terrain values still in code moved into the file, so the field list above gains four fields: `default_block` (solid terrain below the surface layers, by block name), `shore_block` (top and filler of columns whose top block is at most `sea_level + 1`, by name), `surface_depth` (biome `top` plus `surface_depth - 1` blocks of `filler`, 1 to `MAX_SURFACE_DEPTH` = 32) and `bedrock` (`Option` of `block` by name, `max_layers` 1 to `MAX_BEDROCK_LAYERS` = 32, and the `salt` name hashed into the seed to pick each column's count; `None` = no floor, the floor is then `default_block`). The validation checks these bounds, that the blocks are known to the registry and that the bedrock salt differs from every noise salt. The goldens did not move (the frozen copy received the values the code used to hard-code). Reference: `WorldgenSettings` in `crates/game_content/src/worldgen.rs`.
-- **Versionnage** : `version` s'incrémente à chaque changement du fichier qui change les chunks générés. Un chunk persisté n'est jamais régénéré ; la version sera enregistrée avec le monde quand la persistance du monde existera. Les goldens tournent sur une **copie gelée** (`crates/game_worldgen/tests/data/worldgen.ron`) : régler le fichier livré ne les bouge pas, un changement voulu de génération met à jour la copie et les goldens ensemble, en revue humaine.
+- **Versioning**: `version` is incremented on every change to the file that changes the generated chunks. A persisted chunk is never regenerated; the version will be recorded with the world when world persistence exists. The goldens run on a **frozen copy** (`crates/game_worldgen/tests/data/worldgen.ron`): tuning the shipped file does not move them, an intended generation change updates the copy and the goldens together, under human review.
 
-> Résumé : dans le contexte d'un serveur autoritaire qui doit générer un grand monde voxel sur plusieurs threads, face au risque d'un monde non reproductible ou dépendant de l'ordre de génération, nous choisissons un crate pur `game_worldgen`, sur `fastnoise-lite` derrière une façade, avec un pipeline climat → splines → densité, des features tirées et des hashes de chunks figés en golden, pour obtenir un générateur testable, parallélisable et ouvert aux packs par les données, en acceptant de ne pas exposer tout de suite le graphe de densité.
+> Summary: in the context of an authoritative server that must generate a large voxel world on several threads, facing the risk of a world that is not reproducible or that depends on the generation order, we choose a pure `game_worldgen` crate, on `fastnoise-lite` behind a facade, with a climate → splines → density pipeline, pulled features and chunk hashes frozen as goldens, to get a generator that is testable, parallelisable and open to packs through data, accepting not to expose the density graph right away.
 
-### Conséquences
+### Consequences
 
-- Positif : génération parallèle sans verrou ni dépendance à l'ordre ; tests unitaires et goldens sans App Bevy.
-- Positif : les chunks uniformes, majoritaires, ne coûtent presque rien ; le serveur peut régénérer un chunk intact au lieu de le stocker (décision de persistance à venir).
-- Négatif : un crate de plus ; la dérive flottante entre plateformes reste possible et n'est détectée que par les goldens.
-- Négatif : `fastnoise-lite` n'a pas de release depuis 2024-03 (l'API d'un bruit évolue peu).
-- Code et agents : ligne `game_worldgen` dans la carte de `AGENTS.md` et dans `docs/ARCHITECTURE.md` ; `FORBIDDEN_DEPS` de `crates/xtask` étendu par la PR de création du crate ; un `crates/game_worldgen/AGENTS.md` à écrire avec le crate (règles flottantes, splitmix64, sels par nom) ; termes ajoutés à `docs/GLOSSARY.md` (densité, splines, climat, feature tirée, sortie anticipée).
+- Positive: parallel generation with no lock and no dependency on the order; unit tests and goldens without a Bevy App.
+- Positive: uniform chunks, the majority, cost almost nothing; the server can regenerate an untouched chunk instead of storing it (persistence decision to come).
+- Negative: one more crate; floating-point drift between platforms remains possible and is only detected by the goldens.
+- Negative: `fastnoise-lite` has had no release since 2024-03 (the API of a noise changes little).
+- Code and agents: `game_worldgen` row in the map of `AGENTS.md` and in `docs/ARCHITECTURE.md`; `FORBIDDEN_DEPS` of `crates/xtask` extended by the PR that creates the crate; a `crates/game_worldgen/AGENTS.md` to write with the crate (floating-point rules, splitmix64, salts by name); terms added to `docs/GLOSSARY.md` (density, splines, climate, pulled feature, early exit).
 
 ### Confirmation
 
-- `cargo xtask deps-check` : pas de Bevy dans `game_worldgen`, pas de `game_worldgen` dans `game_client`.
-- Goldens insta des hashes de chunks sur une liste fixe de positions (surface, profondeur, bordures, coordonnées négatives), acceptés par un humain (INV-15), exécutés sous Linux **et** Windows en CI.
-- Test d'ordre-indépendance : un chunk généré seul = le même chunk généré après ses voisins dans un ordre mélangé, octet pour octet.
-- Continuité de la hauteur à travers une frontière de biome ; équivalence du treillis grossier au calcul plein dans une tolérance.
-- Bench divan : la cible de 1 à 5 ms par chunk non uniforme sur un cœur est **une hypothèse** à confronter à la mesure. À remettre en cause (bruit SIMD, `fastnoise2`) si la génération domine le CPU serveur.
+- `cargo xtask deps-check`: no Bevy in `game_worldgen`, no `game_worldgen` in `game_client`.
+- insta goldens of chunk hashes on a fixed list of positions (surface, depth, borders, negative coordinates), accepted by a human (INV-15), run under Linux **and** Windows in CI.
+- Order-independence test: a chunk generated alone = the same chunk generated after its neighbours in a shuffled order, byte for byte.
+- Height continuity across a biome border; equivalence of the coarse lattice to the full computation within a tolerance.
+- divan bench: the target of 1 to 5 ms per non-uniform chunk on one core is **a hypothesis** to be confronted with measurement. To be called into question (SIMD noise, `fastnoise2`) if generation dominates the server CPU.
 
-## Avantages et inconvénients des options
+## Pros and cons of the options
 
-### 2. Module de `game_server`
-- Pour : pas de crate de plus.
-- Contre : tests liés au binaire, tentation d'utiliser l'ECS ou l'I/O, impossible à réutiliser (outil de prévisualisation, bench isolé).
+### 2. Module of `game_server`
+- Pro: no extra crate.
+- Con: tests tied to the binary, temptation to use the ECS or I/O, impossible to reuse (preview tool, isolated bench).
 
-### 3. Module de `game_voxel`
-- Pour : proche de `ChunkStorage`.
-- Contre : alourdit le crate le plus bas de la pile avec le bruit et la lecture du contenu ; `game_voxel` ne dépend pas de `game_content`.
+### 3. Module of `game_voxel`
+- Pro: close to `ChunkStorage`.
+- Con: weighs down the lowest crate of the stack with noise and content reading; `game_voxel` does not depend on `game_content`.
 
 ### b. `noise-functions` / c. `fastnoise2`
-- Pour : SIMD.
-- Contre : nightly (incompatible avec la toolchain stable épinglée) / CMake et C++17 dans le build, binding jeune.
+- Pro: SIMD.
+- Con: nightly (incompatible with the pinned stable toolchain) / CMake and C++17 in the build, young binding.
 
-### ii. Graphe de densité public
-- Pour : puissance maximale pour les packs.
-- Contre : le format de Minecraft a beaucoup bougé en 2025-2026 (`shifted_noise`, `cache_2d`, `flat_cache` supprimés, `y_clamped_gradient` renommé) : c'est le coût d'un DSL public.
+### ii. Public density graph
+- Pro: maximum power for packs.
+- Con: Minecraft's format moved a lot in 2025-2026 (`shifted_noise`, `cache_2d`, `flat_cache` removed, `y_clamped_gradient` renamed): that is the cost of a public DSL.
 
-## Points à confirmer et références
+## Open points and references
 
-- **CI Windows** : la CI actuelle ne tourne que sous `ubuntu-latest`. Ajouter un job Windows pour les goldens touche `.github/workflows/`, ce qui demande l'accord explicite de l'utilisateur.
-- **Non vérifié** : `fastnoise-lite` produit la même sortie sur x86_64 et aarch64 ; Rust ne contracte pas `a*b+c` en FMA. Les goldens multi-OS trancheront.
-- Feature `f64` de `fastnoise-lite` (exige d'activer `std` explicitement) : utile si la précision `f32` près de |x| = 32 768 (environ 1/256 de bloc) gêne ; sinon décaler les coordonnées.
-- Taille du cache LRU de `ColumnData`, rayon maximal des features : à mesurer.
-- Sources (consultées le 2026-12-07) : crates.io (`fastnoise-lite`, `noise-functions`, `fastnoise2`) ; docs.rs `fastnoise_lite` ; doc Rust `f32` ; minecraft.wiki *World generation*, *Density function*, *Feature*, *Noise router* ; Luanti `doc/lua_api.md`.
+- **Windows CI**: the current CI only runs under `ubuntu-latest`. Adding a Windows job for the goldens touches `.github/workflows/`, which requires the owner's explicit agreement.
+- **Not verified**: `fastnoise-lite` produces the same output on x86_64 and aarch64; Rust does not contract `a*b+c` into FMA. The multi-OS goldens will settle it.
+- `f64` feature of `fastnoise-lite` (requires enabling `std` explicitly): useful if `f32` precision near |x| = 32,768 (about 1/256 of a block) is a problem; otherwise shift the coordinates.
+- Size of the `ColumnData` LRU cache, maximum radius of features: to be measured.
+- Sources (consulted on 2026-12-07): crates.io (`fastnoise-lite`, `noise-functions`, `fastnoise2`); docs.rs `fastnoise_lite`; Rust `f32` docs; minecraft.wiki *World generation*, *Density function*, *Feature*, *Noise router*; Luanti `doc/lua_api.md`.

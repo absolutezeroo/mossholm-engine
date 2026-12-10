@@ -1,109 +1,109 @@
 ---
-status: Proposé
+status: Proposed
 date: 2026-12-07
-decision-makers: <toi>
-consulted: agent Claude (rapport `reports/Voxel procedural generation design.md`, notes `research_notes/Voxel procedural generation design/water_caves_erosion.md`)
+decision-makers: project owner
+consulted: Claude agent (report `reports/Voxel procedural generation design.md`, notes `research_notes/Voxel procedural generation design/water_caves_erosion.md`)
 ---
 
-# ADR-0017 : Eau statique, bloc `core:water` non solide posé par la génération, drapeau `LIQUID`
+# ADR-0017: Static water, non-solid `core:water` block placed by generation, `LIQUID` flag
 
-> Décision de l'utilisateur le 2026-12-07 : **eau statique** plutôt qu'un écoulement simulé par le serveur. Statut laissé à « Proposé » : à passer en « Accepté » après relecture. Complète la liste des drapeaux de l'ADR 0009.
+> Owner's decision on 2026-12-07: **static water** rather than a flow simulated by the server. Status left at "Proposed": to move to "Accepted" after review. Completes the list of flags of ADR 0009.
 
-## Contexte et problème
+## Context and problem statement
 
-Le pack `core` n'a aucun bloc d'eau, alors que le plan de génération en a besoin : mer sous le niveau de la mer (étape E1), lacs et rivières de la carte globale (ADR 0016, étape R2). Une eau ne touche pas que le générateur. Le contrôleur (`game_sim`) ne doit pas la heurter. Le mailleur ne doit pas dessiner ses faces internes. Le client doit la rendre translucide, et la visée doit la traverser. Il faut aussi choisir une sémantique : eau statique, ou écoulement simulé par le serveur. Le moteur ne lit d'un bloc que ses drapeaux (INV-16, ADR 0009), et ceux d'aujourd'hui (`SOLID`, `OPAQUE`, `BREAKABLE`, `PLACEABLE`, `UNKNOWN`, dans `crates/game_voxel/src/registry.rs`) ne distinguent pas l'eau du verre.
+The `core` pack has no water block, whereas the generation plan needs one: sea below sea level (step E1), lakes and rivers of the global map (ADR 0016, step R2). Water does not only touch the generator. The controller (`game_sim`) must not collide with it. The mesher must not draw its internal faces. The client must render it translucent, and targeting must go through it. A semantics must also be chosen: static water, or flow simulated by the server. The engine only reads a block's flags (INV-16, ADR 0009), and today's flags (`SOLID`, `OPAQUE`, `BREAKABLE`, `PLACEABLE`, `UNKNOWN`, in `crates/game_voxel/src/registry.rs`) do not distinguish water from glass.
 
-## Facteurs de décision
+## Decision drivers
 
-- Coût : pas de simulation de fluide dans le tick, pas de trafic `BlockChanged` en cascade.
-- Prédiction : le client et le serveur doivent rester d'accord sur la collision (ADR 0008, 0012).
-- Aucun bloc codé en dur (INV-16) : tout ce que le moteur sait de l'eau passe par des drapeaux.
-- Format de chunk et protocole inchangés si possible (ADR 0005, INV-06).
-- Ouvert à la nage et à l'écoulement plus tard, sans tout refaire.
+- Cost: no fluid simulation in the tick, no cascading `BlockChanged` traffic.
+- Prediction: the client and the server must keep agreeing on collision (ADR 0008, 0012).
+- No hard-coded block (INV-16): everything the engine knows about water goes through flags.
+- Chunk format and protocol unchanged if possible (ADR 0005, INV-06).
+- Open to swimming and flow later, without redoing everything.
 
-## Options envisagées
+## Considered options
 
-Sémantique :
-1. **Eau statique** : un bloc ordinaire posé par la génération, qui ne coule jamais.
-2. Écoulement simulé par le serveur (cellulaire, à la Minecraft : mises à jour programmées et diffusées).
-3. Pas de bloc : un plan d'eau visuel au niveau de la mer, côté client.
-4. Couche de fluide séparée par voxel (niveau, « waterlogging ») : change le format de chunk (ADR 0005).
+Semantics:
+1. **Static water**: an ordinary block placed by generation, which never flows.
+2. Flow simulated by the server (cellular, Minecraft style: scheduled and broadcast updates).
+3. No block: a visual water plane at sea level, on the client side.
+4. Separate fluid layer per voxel (level, "waterlogging"): changes the chunk format (ADR 0005).
 
-Représentation dans le registre :
-- a. `OPAQUE` désactivé, sans nouveau drapeau.
-- b. **Nouveau drapeau `LIQUID`.**
-- c. Nouveau drapeau de rendu seulement, `TRANSLUCENT`.
-- d. Champ « couche de rendu » (opaque, découpe, translucide) dans `BlockDef`.
+Representation in the registry:
+- a. `OPAQUE` turned off, with no new flag.
+- b. **New `LIQUID` flag.**
+- c. New render-only flag, `TRANSLUCENT`.
+- d. "Render layer" field (opaque, cutout, translucent) in `BlockDef`.
 
-## Décision
+## Decision
 
-Options retenues : **1 et b**.
+Chosen options: **1 and b**.
 
-**Le bloc.** `core:water` dans `content/core/blocks/water.ron` (ADR 0011 amendment: one file per block) : `solid: false`, `opaque: false`, `breakable: false`, `placeable: false`, `liquid: true`, couleur bleue. Il est posé **uniquement par la génération** et ne coule jamais. Aucun joueur ne le crée ni ne le détruit en v1.
+**The block.** `core:water` in `content/core/blocks/water.ron` (ADR 0011 amendment: one file per block): `solid: false`, `opaque: false`, `breakable: false`, `placeable: false`, `liquid: true`, blue colour. It is placed **only by generation** and never flows. No player creates or destroys it in v1.
 
-**Le drapeau `LIQUID`** (`BlockFlags`, bit 5, `1 << 5` ; les bits 5 à 7 sont libres).
-- Pourquoi pas `OPAQUE` désactivé seul (a) : c'est déjà le cas du verre (bloc `test:glass` des tests du mailleur). Désactiver `OPAQUE` dit seulement « ne cache pas ses voisins et n'assombrit pas l'AO ». Cela ne dit ni « passe de rendu translucide », ni « la visée traverse », ni, plus tard, « on y nage » ou « un bloc posé le remplace ». Le moteur ne pourrait répondre qu'en testant le nom ou l'id `core:water`, ce qu'interdit INV-16.
-- Pourquoi pas `TRANSLUCENT` (c) : il répond à la question du rendu, mais pas à celles du jeu (visée, nage, remplacement). Il faudrait un second drapeau dès la nage. Un seul bit `LIQUID` répond à tout aujourd'hui. Si un bloc translucide non liquide arrive (vitrail, glace), on ajoutera `TRANSLUCENT` à ce moment-là.
-- Pourquoi pas un champ de couche de rendu (d) : plus général, mais il change `BlockDef`, le RON et l'instantané du registre pour un seul bloc. On y viendra si les cas se multiplient.
-- Combinaisons : `game_content` refuse `liquid` avec `solid` ou `opaque` (erreur collectée, comme les autres validations de l'ADR 0009).
+**The `LIQUID` flag** (`BlockFlags`, bit 5, `1 << 5`; bits 5 to 7 are free).
+- Why not `OPAQUE` turned off alone (a): that is already the case for glass (the `test:glass` block of the mesher tests). Turning off `OPAQUE` only says "does not hide its neighbours and does not darken the AO". It says neither "translucent render pass", nor "targeting goes through", nor, later, "you swim in it" or "a placed block replaces it". The engine could only answer by testing the name or the id `core:water`, which INV-16 forbids.
+- Why not `TRANSLUCENT` (c): it answers the rendering question, but not the gameplay ones (targeting, swimming, replacement). A second flag would be needed as soon as swimming arrives. A single `LIQUID` bit answers everything today. If a non-liquid translucent block arrives (stained glass, ice), `TRANSLUCENT` will be added at that point.
+- Why not a render layer field (d): more general, but it changes `BlockDef`, the RON and the registry snapshot for a single block. We will get there if the cases multiply.
+- Combinations: `game_content` refuses `liquid` with `solid` or `opaque` (collected error, like the other validations of ADR 0009).
 
-**Ce que chaque crate en fait.**
-- `game_voxel` :
-  - nouveau drapeau `LIQUID` ;
-  - mailleur : nouvelle règle générale, **une face entre deux blocs identiques non opaques n'est pas dessinée** (eau-eau, verre-verre ; elle remplace le `ponytail:` de `mesh_naive`). Une face d'eau contre un bloc opaque est déjà masquée (règle actuelle). Une face opaque contre de l'eau reste dessinée, car on la voit à travers ;
-  - les faces des blocs `LIQUID` sortent **à part** (seconde liste d'indices ou second maillage, au choix de l'implémentation), pour que le client les rende dans une autre passe ;
-  - snapshots du mailleur modifiés : revue humaine (INV-15).
-- `game_content` : champ `liquid` (défaut `false`) dans l'entrée de bloc, la validation des combinaisons, et `core:water` dans le pack `core`.
-- `game_worldgen` : pose l'eau dans l'air sous un niveau d'eau. En v1, c'est `SEA_LEVEL` dans les colonnes dont la surface préliminaire est sous la mer, pour éviter les puits inondés à l'intérieur des terres (étape E1). Ensuite viennent les lacs et les rivières, d'après le niveau d'eau par colonne de la carte globale (ADR 0016). Bloc résolu par nom, comme les autres.
-- `game_sim` : aucun code nouveau en v1. L'eau n'est pas `SOLID`, donc le contrôleur la traverse comme de l'air : le joueur coule jusqu'au fond, sans nage ni noyade. Règles d'édition actuelles de `try_edit` : casser de l'eau est refusé (`Unbreakable`), poser **dans** une case d'eau est refusé (`Occupied`, la case n'est pas de l'air) et poser **contre** de l'eau aussi (`NoSupport`). On ne construit donc pas dans l'eau en v1.
-- `game_client` :
-  - la visée traverse les blocs `LIQUID` (`is_targetable`), pour qu'on puisse casser le fond d'un lac. La caméra et la collision lisent déjà `SOLID` ;
-  - les faces liquides utilisent un second matériau partagé, avec `AlphaMode::Blend` sur le `StandardMaterial` actuel ;
-  - le futur `ToonMaterial` aura besoin d'une variante translucide (note pour la skill `toon-rendering`).
-- `game_protocol` et format de chunk : **inchangés**. L'eau n'est qu'un `BlockId` dans la palette (ADR 0005). Le hash de contenu (ADR 0012) change de lui-même, puisqu'un bloc s'ajoute. Si l'instantané du registre est déjà sur le fil quand ce drapeau arrive, un nouveau bit change la sémantique des drapeaux transmis : `PROTOCOL_VERSION` + 1 et une entrée au changelog (INV-06).
+**What each crate does with it.**
+- `game_voxel`:
+  - new `LIQUID` flag;
+  - mesher: new general rule, **a face between two identical non-opaque blocks is not drawn** (water-water, glass-glass; it replaces the `ponytail:` of `mesh_naive`). A water face against an opaque block is already hidden (current rule). An opaque face against water stays drawn, because it is seen through it;
+  - the faces of `LIQUID` blocks come out **separately** (second index list or second mesh, at the implementation's choice), so that the client renders them in another pass;
+  - mesher snapshots modified: human review (INV-15).
+- `game_content`: `liquid` field (default `false`) in the block entry, the validation of combinations, and `core:water` in the `core` pack.
+- `game_worldgen`: places water in the air below a water level. In v1, this is `SEA_LEVEL` in columns whose preliminary surface is below the sea, to avoid flooded pits inland (step E1). Then come lakes and rivers, from the per-column water level of the global map (ADR 0016). Block resolved by name, like the others.
+- `game_sim`: no new code in v1. Water is not `SOLID`, so the controller goes through it like air: the player sinks to the bottom, with no swimming or drowning. Current edit rules of `try_edit`: breaking water is refused (`Unbreakable`), placing **into** a water cell is refused (`Occupied`, the cell is not air) and placing **against** water too (`NoSupport`). So there is no building in water in v1.
+- `game_client`:
+  - targeting goes through `LIQUID` blocks (`is_targetable`), so that the bottom of a lake can be broken. The camera and collision already read `SOLID`;
+  - liquid faces use a second shared material, with `AlphaMode::Blend` on the current `StandardMaterial`;
+  - the future `ToonMaterial` will need a translucent variant (note for the `toon-rendering` skill).
+- `game_protocol` and chunk format: **unchanged**. Water is only a `BlockId` in the palette (ADR 0005). The content hash (ADR 0012) changes by itself, since a block is added. If the registry snapshot is already on the wire when this flag arrives, a new bit changes the semantics of the transmitted flags: `PROTOCOL_VERSION` + 1 and a changelog entry (INV-06).
 
-> Résumé : dans le contexte d'un monde généré qui a besoin de mers, de lacs et de rivières, face au coût d'une simulation de fluide et à l'interdiction de reconnaître un bloc par son id, nous choisissons une eau statique, `core:water`, posée par la génération seule et décrite par un nouveau drapeau `LIQUID`, pour obtenir de l'eau visible, traversable et sans coût de tick, avec un format de chunk et un protocole inchangés, en acceptant une eau qui ne coule pas, ni nage ni construction dans l'eau en v1.
+> Summary: in the context of a generated world that needs seas, lakes and rivers, facing the cost of a fluid simulation and the ban on recognising a block by its id, we choose static water, `core:water`, placed by generation alone and described by a new `LIQUID` flag, to get water that is visible, passable and free of tick cost, with an unchanged chunk format and protocol, accepting water that does not flow, and neither swimming nor building in water in v1.
 
-### Conséquences
+### Consequences
 
-- Positif : aucun coût dans le tick, aucun message réseau en cascade, aucune divergence de prédiction possible (l'eau ne change jamais).
-- Positif : la règle « deux blocs identiques non opaques ne montrent pas leur face commune » corrige aussi le verre.
-- Négatif : casser un bloc au bord de l'eau laisse un « mur d'eau » immobile contre de l'air. C'est un artefact accepté en v1.
-- Négatif : pas de nage ni de construction dans l'eau tant que `game_sim` n'en tient pas compte. La nage change le contrôleur prédit (ADR 0008) : elle demandera son propre changement, testé en rejeu. Rendre une case liquide « remplaçable » à la pose change `try_edit`, partagé par le client et le serveur.
-- Négatif : en v1, les faces translucides sont triées par entité (par chunk) et non par face. Des artefacts de tri sont possibles là où des surfaces d'eau se superposent à l'écran (non vérifié, à juger en jeu).
-- **ADR 0009** : la liste des drapeaux devient `SOLID`, `OPAQUE`, `BREAKABLE`, `PLACEABLE`, `UNKNOWN`, `LIQUID`. Une note est ajoutée dans l'ADR 0009. `UNKNOWN_BLOCK` ne change pas : un bloc inconnu n'est jamais liquide.
-- Code et agents (PR de l'étape E1, pas cet ADR) : `crates/game_voxel/AGENTS.md` (drapeau et règle de culling) ; `docs/GLOSSARY.md` (mis à jour avec cet ADR). Aucun invariant ne change : INV-16 couvre déjà « le moteur ne lit que des drapeaux ».
-- L'écoulement (option 2) reste possible plus tard, avec un nouvel ADR (simulation serveur, budget par tick, diffusion des changements).
+- Positive: no cost in the tick, no cascading network message, no possible prediction divergence (water never changes).
+- Positive: the rule "two identical non-opaque blocks do not show their shared face" also fixes glass.
+- Negative: breaking a block at the water's edge leaves a motionless "water wall" against air. This is an artefact accepted in v1.
+- Negative: no swimming or building in water as long as `game_sim` does not take it into account. Swimming changes the predicted controller (ADR 0008): it will require its own change, tested in replay. Making a liquid cell "replaceable" on placement changes `try_edit`, shared by the client and the server.
+- Negative: in v1, translucent faces are sorted per entity (per chunk) and not per face. Sorting artefacts are possible where water surfaces overlap on screen (not verified, to be judged in game).
+- **ADR 0009**: the list of flags becomes `SOLID`, `OPAQUE`, `BREAKABLE`, `PLACEABLE`, `UNKNOWN`, `LIQUID`. A note is added to ADR 0009. `UNKNOWN_BLOCK` does not change: an unknown block is never liquid.
+- Code and agents (PR of step E1, not this ADR): `crates/game_voxel/AGENTS.md` (flag and culling rule); `docs/GLOSSARY.md` (updated with this ADR). No invariant changes: INV-16 already covers "the engine only reads flags".
+- Flow (option 2) remains possible later, with a new ADR (server simulation, per-tick budget, broadcasting changes).
 
 ### Confirmation
 
-- Test du mailleur : un cube d'eau 2×2×2 dans l'air ne produit que ses 24 faces extérieures. De l'eau sur de la pierre : la face supérieure de la pierre est dessinée, la face inférieure de l'eau ne l'est pas. Les faces liquides sortent dans la liste à part.
-- Test de `game_content` : `liquid` avec `solid` ou `opaque` est refusé ; `core:water` a les drapeaux attendus.
-- Test de `game_sim` (App headless ou `move_aabb`) : un joueur au-dessus de l'eau tombe à travers jusqu'au fond ; `try_edit` refuse de casser l'eau ou de poser dedans.
-- Balayage de `game_worldgen` : aucun bloc d'eau au-dessus d'un bloc d'air (pas d'eau flottante), aucune eau dans une colonne dont la surface préliminaire est au-dessus de la mer (pas de puits inondé). Goldens mis à jour, revue humaine.
-- À remettre en cause si le jeu exige que l'eau réagisse aux éditions (barrages, seaux), ou si le mur d'eau devient un problème de jeu réel.
+- Mesher test: a 2×2×2 water cube in air produces only its 24 outer faces. Water on stone: the top face of the stone is drawn, the bottom face of the water is not. Liquid faces come out in the separate list.
+- `game_content` test: `liquid` with `solid` or `opaque` is refused; `core:water` has the expected flags.
+- `game_sim` test (headless App or `move_aabb`): a player above water falls through it to the bottom; `try_edit` refuses to break water or to place into it.
+- `game_worldgen` sweep: no water block above an air block (no floating water), no water in a column whose preliminary surface is above the sea (no flooded pit). Goldens updated, human review.
+- To be called into question if the game requires water to react to edits (dams, buckets), or if the water wall becomes a real gameplay problem.
 
-## Avantages et inconvénients des options
+## Pros and cons of the options
 
-### 2. Écoulement simulé par le serveur
-- Pour : l'eau réagit aux éditions (cascades, inondations), comme dans Minecraft.
-- Contre : simulation dans le tick avec un budget, cascades de `BlockChanged` sur le channel `World`, chunks modifiés à persister. Le client ne peut pas prédire un écoulement qu'il ne simule pas.
+### 2. Flow simulated by the server
+- Pro: water reacts to edits (waterfalls, floods), as in Minecraft.
+- Con: simulation in the tick with a budget, cascades of `BlockChanged` on the `World` channel, modified chunks to persist. The client cannot predict a flow it does not simulate.
 
-### 3. Plan d'eau visuel côté client
-- Pour : rien à changer au registre, au mailleur ou à la simulation.
-- Contre : pas de lacs ni de rivières au-dessus du niveau de la mer, ou alors le client doit connaître les niveaux d'eau, ce qui change le protocole. Le plan traverse les grottes sous le niveau de la mer.
+### 3. Visual water plane on the client side
+- Pro: nothing to change in the registry, the mesher or the simulation.
+- Con: no lakes or rivers above sea level, or else the client must know the water levels, which changes the protocol. The plane goes through caves below sea level.
 
-### 4. Couche de fluide par voxel
-- Pour : eau et bloc dans la même case (algues, barrières immergées), niveaux partiels.
-- Contre : change le format de chunk, le codec et ses goldens (ADR 0005), pour un besoin qui n'existe pas encore.
+### 4. Fluid layer per voxel
+- Pro: water and block in the same cell (seaweed, submerged fences), partial levels.
+- Con: changes the chunk format, the codec and its goldens (ADR 0005), for a need that does not exist yet.
 
-### a. `OPAQUE` désactivé seul / c. `TRANSLUCENT` / d. couche de rendu
-- Voir la décision : (a) ne distingue pas l'eau du verre sans reconnaître le bloc par son id ; (c) ne couvre que le rendu ; (d) est plus général que nécessaire.
+### a. `OPAQUE` turned off alone / c. `TRANSLUCENT` / d. render layer
+- See the decision: (a) does not distinguish water from glass without recognising the block by its id; (c) only covers rendering; (d) is more general than needed.
 
-## Points à confirmer et références
+## Open points and references
 
-- Couleur et opacité de l'eau (valeur alpha), et une face supérieure abaissée (par exemple à 7/8 de bloc) pour le style : à juger en jeu.
-- Nage, flottaison et noyade : hors de cet ADR. À traiter avec le contrôleur (ADR 0008).
-- Bord des rivières et des lacs quand le niveau d'eau change d'une colonne à l'autre (murs d'eau générés) : à traiter à l'étape R2 (ADR 0016).
-- Tri des faces translucides par Bevy 0.20 (par entité ou plus fin) : **non vérifié**.
-- Références : rapport `reports/Voxel procedural generation design.md` (section « L'eau ») ; minecraft.wiki *Aquifer*, *Noise caves*, *River* (via les notes `water_caves_erosion.md`) ; code actuel : `crates/game_voxel/src/registry.rs`, `crates/game_voxel/src/mesher.rs`, `crates/game_sim/src/edit.rs`, `crates/game_client/src/terrain/chunks.rs`.
+- Colour and opacity of the water (alpha value), and a lowered top face (for example at 7/8 of a block) for style: to be judged in game.
+- Swimming, buoyancy and drowning: outside this ADR. To be handled with the controller (ADR 0008).
+- Edges of rivers and lakes when the water level changes from one column to the next (generated water walls): to be handled at step R2 (ADR 0016).
+- Sorting of translucent faces by Bevy 0.20 (per entity or finer): **not verified**.
+- References: report `reports/Voxel procedural generation design.md` (section "Water"); minecraft.wiki *Aquifer*, *Noise caves*, *River* (via the notes `water_caves_erosion.md`); current code: `crates/game_voxel/src/registry.rs`, `crates/game_voxel/src/mesher.rs`, `crates/game_sim/src/edit.rs`, `crates/game_client/src/terrain/chunks.rs`.

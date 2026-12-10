@@ -1,97 +1,97 @@
 ---
-status: Proposé
+status: Proposed
 date: 2026-12-07
-decision-makers: <toi>
-consulted: agent Claude (rapport `reports/Modular content and voxel mods.md`)
+decision-makers: project owner
+consulted: Claude agent (report `reports/Modular content and voxel mods.md`)
 ---
 
-# ADR-0009 : Contenu piloté par les données, `BlockId` = id de la table nom→id du monde
+# ADR-0009: Data-driven content, `BlockId` = id in the world's name→id table
 
-> Direction approuvée par l'utilisateur le 2026-12-07. Statut laissé à « Proposé » : à passer en « Accepté » après relecture.
+> Direction approved by the owner on 2026-12-07. Status left at "Proposed": to be moved to "Accepted" after review.
 
-## Contexte et problème
+## Context and problem statement
 
-Le jeu doit être moddable : blocs, puis objets, recettes et mobs doivent venir de fichiers, pas du code. Aujourd'hui, ce que « est » un bloc est éparpillé dans des placeholders : `BEDROCK = BlockId(u16::MAX)`, `is_breakable` et `is_placeable` dans `game_sim/src/edit.rs`, `is_solid` (« non-air ») dans `collision.rs`, `is_opaque` dans le mesher, `block_color` et `GRASS`/`DIRT`/`STONE`/`SAND = BlockId(1..4)` dans `game_client`. L'ADR 0005 écrit « `BlockId(u16)` : registre global » sans dire d'où viennent les ids ni comment ils survivent à l'ajout ou au retrait d'un pack. Il faut fixer cette sémantique avant d'écrire le premier monde sauvegardé, car elle fige le format disque.
+The game must be moddable: blocks, then items, recipes and mobs must come from files, not from code. Today, what a block "is" is scattered across placeholders: `BEDROCK = BlockId(u16::MAX)`, `is_breakable` and `is_placeable` in `game_sim/src/edit.rs`, `is_solid` ("non-air") in `collision.rs`, `is_opaque` in the mesher, `block_color` and `GRASS`/`DIRT`/`STONE`/`SAND = BlockId(1..4)` in `game_client`. ADR 0005 writes "`BlockId(u16)`: global registry" without saying where the ids come from or how they survive a pack being added or removed. This semantics must be settled before writing the first saved world, because it freezes the disk format.
 
-## Facteurs de décision
+## Decision drivers
 
-- Stabilité du format disque : un chunk sauvegardé doit rester lisible quand des packs sont ajoutés, retirés ou remis.
-- Vitesse : `game_sim` et le mesher testent un drapeau de bloc dans leurs boucles internes.
-- Aucune perte de contenu quand un pack disparaît.
-- Déterminisme (INV-05) : même ensemble de packs, mêmes ids.
-- Simplicité pour un développeur solo : pas de remappage à maintenir si on peut l'éviter.
+- Disk format stability: a saved chunk must stay readable when packs are added, removed or put back.
+- Speed: `game_sim` and the mesher test a block flag in their inner loops.
+- No content loss when a pack disappears.
+- Determinism (INV-05): same set of packs, same ids.
+- Simplicity for a solo developer: no remapping to maintain if it can be avoided.
 
-## Options envisagées
+## Considered options
 
-1. Ids globaux compilés (enum `#[repr(u8)]`, façon Veloren).
-2. Noms dans la palette de chaque chunk (façon Minecraft) : change le format de chunk de l'ADR 0005.
-3. Ids d'exécution éphémères + table nom→id par monde, palettes remappées au chargement (façon Luanti).
-4. **Table nom→id par monde, en ajout seulement, dont l'id est directement le `BlockId` d'exécution.**
+1. Compiled global ids (`#[repr(u8)]` enum, Veloren style).
+2. Names in each chunk's palette (Minecraft style): changes the chunk format of ADR 0005.
+3. Ephemeral runtime ids + per-world name→id table, palettes remapped on load (Luanti style).
+4. **Per-world, append-only name→id table, whose id is directly the runtime `BlockId`.**
 
-## Décision
+## Decision
 
-Option retenue : **4**.
+Chosen option: **4**.
 
-- **Trois identités par bloc.**
-  - Le **nom namespacé** `namespace:path` (`core:stone`) : identité stable dans les fichiers de contenu et en base. Règle actuelle de `is_valid_name` (`game_voxel`) : deux parties non vides en `[a-z0-9_]`. Le namespace est l'id du pack (ADR 0011). Le `/` dans le chemin, proposé par le rapport, n'est pas accepté pour l'instant ; l'ajouter plus tard est compatible (la règle s'élargit).
-  - L'**id du monde** : un `BlockId(u16)`, attribué une fois pour toutes dans une **table nom→id persistée par monde**.
-  - Les **drapeaux** `BlockFlags(u8)` (`SOLID`, `OPAQUE`, `BREAKABLE`, `PLACEABLE`, `UNKNOWN`), en table plate indexée par `BlockId` : seuls lus par `game_sim` et le mesher.
-    - Complété par l'ADR 0017 (2026-12-07) : drapeau `LIQUID` (bit 5), pour l'eau statique : non solide, non opaque, rendu translucide, traversé par la visée.
-- **La table du monde est l'espace des `BlockId`.** Au démarrage, le serveur lit la table persistée, garde chaque id existant, ajoute les noms nouveaux **à la fin** dans un ordre déterministe (ordre de chargement des packs, puis tri par nom, jamais l'ordre d'une `HashMap`), et **ne réutilise jamais un id**. Aucune palette de chunk n'est remappée : le codec de l'ADR 0005 et ses goldens ne changent pas.
-- **`BlockId::AIR = 0` est le seul id figé**, réservé à `core:air` (`AIR_NAME`). C'est la seule constante de bloc autorisée dans le code hors tests.
-- **Types existants** (`crates/game_voxel/src/registry.rs`, étape A1) : `BlockDef { name, flags, color }` ; `BlockRegistry::new(defs)` donne `BlockId(i)` à `defs[i]` et refuse une liste vide, un premier bloc autre que `core:air`, un doublon, un nom invalide ou plus de 65 536 entrées (ids 0 à 65 535). Le registre est immuable après construction. `flags(id)` renvoie `BlockFlags::UNKNOWN_BLOCK` pour un id hors table ; `name(id)`, `color(id)` et `id_of(name)` renvoient `Option`. Le chargeur (ADR 0010) construit `defs` **dans l'ordre de la table du monde**, si bien que les ids du registre sont ceux de la table.
-- **Substitut « bloc inconnu ».** Un nom de la table dont le pack a disparu garde son id ; le chargeur lui donne une définition substitut : drapeaux `UNKNOWN_BLOCK` (solide, opaque, `UNKNOWN`, ni cassable ni plaçable), couleur magenta, **même nom**. Le joueur ne tombe pas à travers, le bloc d'origine n'est ni cassé ni dupliqué, et remettre le pack restaure le contenu sans migration (modèle `CONTENT_UNKNOWN` de Luanti).
-- **Alias (plus tard, étape B2)** : `"ancien:nom" -> "nouveau:nom"` dans les données ; au démarrage, le nouveau nom reprend l'id de l'ancien. Pas implémenté tant qu'aucun renommage ne l'exige.
-- **Format des fichiers : RON.** Toutes les structs de contenu portent `#[serde(deny_unknown_fields)]` (une faute de frappe est une erreur, pas une valeur par défaut) ; `#[serde(default)]` donne les valeurs d'un cube plein standard. Validation en deux passes : serde (syntaxe et types, avec ligne et colonne) puis une passe écrite à la main (noms, namespace, doublons, plafond, références croisées) qui **collecte toutes les erreurs** dans une erreur `thiserror`. Pas de variantes ni d'héritage `parent` au départ.
-- **Le jeu de base est le pack `core`** (`content/core/pack.ron`, `blocks.ron`), chargé par exactement le même code que les mods.
-- **Objets en base SQL : stockés par nom.** Une ligne d'objet stocke le nom de son type (`text`), jamais un id numérique. Les ids numériques ne servent que là où la taille compte : blobs de chunk et réseau.
-- **Persistance de la table** (étape C1, skill `persistence-change`, relève de cet ADR) : `block_names(id integer PRIMARY KEY CHECK (id BETWEEN 0 AND 65535), name text UNIQUE NOT NULL)` (`integer` car `smallint` est signé et trop petit pour un `u16`) et `world_packs(pack_id, version, hash)`. Chargement et insertion des noms nouveaux dans une seule transaction, au démarrage, hors tick.
-- **Pas de rechargement à chaud des données de gameplay** : il changerait les `BlockId` et la prédiction sous les pieds du client. Le hot reload Bevy reste réservé aux visuels du client, en dev.
+- **Three identities per block.**
+  - The **namespaced name** `namespace:path` (`core:stone`): stable identity in content files and in the database. Current rule of `is_valid_name` (`game_voxel`): two non-empty parts in `[a-z0-9_]`. The namespace is the pack id (ADR 0011). The `/` in the path, proposed by the report, is not accepted for now; adding it later is compatible (the rule widens).
+  - The **world id**: a `BlockId(u16)`, assigned once and for all in a **per-world persisted name→id table**.
+  - The **flags** `BlockFlags(u8)` (`SOLID`, `OPAQUE`, `BREAKABLE`, `PLACEABLE`, `UNKNOWN`), in a flat table indexed by `BlockId`: the only thing read by `game_sim` and the mesher.
+    - Supplemented by ADR 0017 (2026-12-07): `LIQUID` flag (bit 5), for static water: not solid, not opaque, rendered translucent, passed through by aiming.
+- **The world table is the `BlockId` space.** On startup, the server reads the persisted table, keeps every existing id, appends new names **at the end** in a deterministic order (pack load order, then sorted by name, never the order of a `HashMap`), and **never reuses an id**. No chunk palette is remapped: the codec of ADR 0005 and its goldens do not change.
+- **`BlockId::AIR = 0` is the only fixed id**, reserved for `core:air` (`AIR_NAME`). It is the only block constant allowed in code outside tests.
+- **Existing types** (`crates/game_voxel/src/registry.rs`, step A1): `BlockDef { name, flags, color }`; `BlockRegistry::new(defs)` gives `BlockId(i)` to `defs[i]` and rejects an empty list, a first block other than `core:air`, a duplicate, an invalid name or more than 65,536 entries (ids 0 to 65,535). The registry is immutable after construction. `flags(id)` returns `BlockFlags::UNKNOWN_BLOCK` for an id outside the table; `name(id)`, `color(id)` and `id_of(name)` return `Option`. The loader (ADR 0010) builds `defs` **in the order of the world table**, so the registry's ids are the table's.
+- **"Unknown block" substitute.** A name in the table whose pack has disappeared keeps its id; the loader gives it a substitute definition: `UNKNOWN_BLOCK` flags (solid, opaque, `UNKNOWN`, neither breakable nor placeable), magenta colour, **same name**. The player does not fall through, the original block is neither broken nor duplicated, and putting the pack back restores the content without a migration (Luanti's `CONTENT_UNKNOWN` model).
+- **Aliases (later, step B2)**: `"old:name" -> "new:name"` in the data; on startup, the new name takes over the old one's id. Not implemented as long as no rename requires it.
+- **File format: RON.** All content structs carry `#[serde(deny_unknown_fields)]` (a typo is an error, not a default value); `#[serde(default)]` gives the values of a standard full cube. Validation in two passes: serde (syntax and types, with line and column) then a hand-written pass (names, namespace, duplicates, cap, cross-references) that **collects all errors** into a `thiserror` error. No variants or `parent` inheritance at first.
+- **The base game is the `core` pack** (`content/core/pack.ron`, `blocks.ron`), loaded by exactly the same code as mods.
+- **Items in the SQL database: stored by name.** An item row stores the name of its type (`text`), never a numeric id. Numeric ids are only used where size matters: chunk blobs and the network.
+- **Persistence of the table** (step C1, skill `persistence-change`, falls under this ADR): `block_names(id integer PRIMARY KEY CHECK (id BETWEEN 0 AND 65535), name text UNIQUE NOT NULL)` (`integer` because `smallint` is signed and too small for a `u16`) and `world_packs(pack_id, version, hash)`. Loading and inserting new names in a single transaction, on startup, outside the tick.
+- **No hot reload of gameplay data**: it would change the `BlockId`s and the prediction under the client's feet. Bevy hot reload stays reserved for client visuals, in dev.
 
-> Résumé : dans le contexte d'un jeu voxel moddable dont les chunks sont déjà sauvegardés en ids numériques, face au risque de perdre ou de corrompre des blocs quand des packs changent, nous choisissons une table nom→id par monde, en ajout seulement, qui fournit directement les `BlockId`, plus un substitut « inconnu » qui garde le nom, pour obtenir un format de chunk inchangé et aucune perte de contenu, en acceptant un monde par processus serveur et un plafond de 65 536 ids sur toute la vie du monde.
+> Summary: in the context of a moddable voxel game whose chunks are already saved as numeric ids, facing the risk of losing or corrupting blocks when packs change, we choose a per-world, append-only name→id table that directly provides the `BlockId`s, plus an "unknown" substitute that keeps the name, to get an unchanged chunk format and no content loss, accepting one world per server process and a cap of 65,536 ids over the whole life of the world.
 
-### Conséquences
+### Consequences
 
-- Positif : codec de chunk, palettes et goldens de l'ADR 0005 inchangés ; aucun remappage au chargement ; retirer puis remettre un pack est sans perte.
-- Positif : un test de drapeau coûte un accès indexé et un masque, comme un enum `#[repr(u8)]`.
-- Négatif : un seul monde par processus serveur (deux mondes auraient deux tables).
-- Négatif : 65 536 ids sur toute la vie du monde, air compris, puisqu'aucun id n'est réutilisé (estimation : largement suffisant pour ce projet ; à surveiller si des mods tiers arrivent en masse).
-- **ADR 0005** : « `BlockId(u16)` : registre global » signifie désormais « id dans la table nom→id du monde (cet ADR) ». Note ajoutée dans l'ADR 0005.
-- **ADR 0006** : le type d'un objet est stocké par nom. Note ajoutée dans l'ADR 0006.
-- Code et agents :
-  - les placeholders listés au contexte disparaissent (étapes A2, A3, A5) ; `game_sim` reçoit le registre en `Resource` et ne fait que le lire ; le mesher reçoit `&BlockRegistry` (snapshots insta éventuellement modifiés : revue humaine) ;
-  - un `BlockId` venu du réseau ou d'un mod est validé par le registre (`name(id)` / `flags(id)`), jamais indexé directement (INV-03) ; un id inconnu donne une erreur typée ;
-  - nouvel invariant INV-16 (contenu en données, ids jamais réutilisés) dans `docs/INVARIANTS.md` ; termes ajoutés dans `docs/GLOSSARY.md`.
+- Positive: chunk codec, palettes and goldens of ADR 0005 unchanged; no remapping on load; removing then putting back a pack is lossless.
+- Positive: a flag test costs an indexed access and a mask, like a `#[repr(u8)]` enum.
+- Negative: a single world per server process (two worlds would have two tables).
+- Negative: 65,536 ids over the whole life of the world, air included, since no id is reused (estimate: more than enough for this project; to be watched if third-party mods arrive in large numbers).
+- **ADR 0005**: "`BlockId(u16)`: global registry" now means "id in the world's name→id table (this ADR)". Note added in ADR 0005.
+- **ADR 0006**: an item's type is stored by name. Note added in ADR 0006.
+- Code and agents:
+  - the placeholders listed in the context disappear (steps A2, A3, A5); `game_sim` receives the registry as a `Resource` and only reads it; the mesher receives `&BlockRegistry` (insta snapshots possibly modified: human review);
+  - a `BlockId` coming from the network or from a mod is validated by the registry (`name(id)` / `flags(id)`), never indexed directly (INV-03); an unknown id yields a typed error;
+  - new invariant INV-16 (content as data, ids never reused) in `docs/INVARIANTS.md`; terms added to `docs/GLOSSARY.md`.
 
 ### Confirmation
 
-- Tests unitaires et proptest de `registry.rs` (air en 0, id hors table → `UNKNOWN_BLOCK`, aller-retour nom/id, refus des registres invalides) : en place.
-- Proptest de l'attribution (étape C1) : les ids existants ne changent jamais, aucun id n'est réutilisé, `core:air` reste 0, même entrée ⇒ même table.
-- Test serveur (étape C2) : retirer un pack garde les ids et produit des substituts ; le remettre restaure les blocs.
-- Revue : aucune constante `BlockId(n)` hors `BlockId::AIR` en dehors des tests (contrôle mécanique à ajouter à `cargo xtask`).
-- À remettre en cause si un serveur doit héberger plusieurs mondes dans un même processus, ou si la table approche 65 536 ids.
+- Unit tests and proptest of `registry.rs` (air at 0, id outside the table → `UNKNOWN_BLOCK`, name/id round trip, rejection of invalid registries): in place.
+- Proptest of the assignment (step C1): existing ids never change, no id is reused, `core:air` stays 0, same input ⇒ same table.
+- Server test (step C2): removing a pack keeps the ids and produces substitutes; putting it back restores the blocks.
+- Review: no `BlockId(n)` constant other than `BlockId::AIR` outside tests (mechanical check to add to `cargo xtask`).
+- To be called into question if a server must host several worlds in the same process, or if the table approaches 65,536 ids.
 
-## Avantages et inconvénients des options
+## Pros and cons of the options
 
-### 1. Ids globaux compilés
-- Pour : le plus rapide et le plus simple, aucun fichier à charger.
-- Contre : aucun mod possible sans recompiler ; tout ajout de bloc est un changement de code.
+### 1. Compiled global ids
+- Pro: the fastest and simplest, no file to load.
+- Con: no mod possible without recompiling; every block addition is a code change.
 
-### 2. Noms dans la palette de chaque chunk
-- Pour : chunks auto-descriptifs, aucune table globale.
-- Contre : change le format de chunk et ses goldens (ADR 0005), chunks plus gros, résolution des noms à chaque chargement.
+### 2. Names in each chunk's palette
+- Pro: self-describing chunks, no global table.
+- Con: changes the chunk format and its goldens (ADR 0005), bigger chunks, name resolution on every load.
 
-### 3. Ids éphémères + remappage au chargement
-- Pour : modèle éprouvé (Luanti), plusieurs mondes par processus possibles.
-- Contre : réécriture de chaque palette au chargement et à la sauvegarde ; deux espaces d'ids à ne jamais confondre.
+### 3. Ephemeral ids + remapping on load
+- Pro: proven model (Luanti), several worlds per process possible.
+- Con: rewriting every palette on load and save; two id spaces that must never be confused.
 
-### 4. Table du monde = espace des `BlockId`
-- Pour : aucun remappage, format de chunk inchangé, contenu inconnu préservé gratuitement.
-- Contre : un monde par processus, plafond de 65 536 ids sur toute la vie du monde.
+### 4. World table = `BlockId` space
+- Pro: no remapping, unchanged chunk format, unknown content preserved for free.
+- Con: one world per process, cap of 65,536 ids over the whole life of the world.
 
-## Points à confirmer et références
+## Open points and references
 
-- Couleur exacte et rendu du substitut inconnu côté client (magenta proposé).
-- Autoriser `/` dans le chemin des noms (`core:wood/oak`) : à trancher quand une famille de blocs le justifiera.
-- Rapport `reports/Modular content and voxel mods.md` et notes `research_notes/Modular content and voxel mods/` ; minecraft.wiki (*Chunk format*, *Registry data*, *Data component format*) ; Luanti `lua_api.md`, `world_format.md`, `mapblock.cpp` ; Veloren `block.rs`.
-- `ron` 0.12.3 : vérifié sur crates.io le 2026-12-07 (pas encore dans `[workspace.dependencies]`).
+- Exact colour and rendering of the unknown substitute on the client side (magenta proposed).
+- Allowing `/` in the path of names (`core:wood/oak`): to be decided when a family of blocks justifies it.
+- Report `reports/Modular content and voxel mods.md` and notes `research_notes/Modular content and voxel mods/`; minecraft.wiki (*Chunk format*, *Registry data*, *Data component format*); Luanti `lua_api.md`, `world_format.md`, `mapblock.cpp`; Veloren `block.rs`.
+- `ron` 0.12.3: verified on crates.io on 2026-12-07 (not yet in `[workspace.dependencies]`).

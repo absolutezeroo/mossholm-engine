@@ -1,118 +1,118 @@
 ---
-status: Proposé
+status: Proposed
 date: 2026-12-07
-decision-makers: <toi>
-consulted: agent Claude (rapport `reports/Modular content and voxel mods.md`)
+decision-makers: project owner
+consulted: Claude agent (report `reports/Modular content and voxel mods.md`)
 ---
 
-# ADR-0013 : Scripts de mods en Wasm côté serveur, sur wasmtime, avec un contrat WIT (component model)
+# ADR-0013: Server-side Wasm mod scripts, on wasmtime, with a WIT contract (component model)
 
-> Direction approuvée par l'utilisateur le 2026-12-07. Le choix du component model / WIT plutôt qu'une ABI « core » + postcard est une **décision de l'utilisateur** du même jour. Statut laissé à « Proposé » : à passer en « Accepté » après relecture.
+> Direction approved by the owner on 2026-12-07. The choice of the component model / WIT rather than a "core" ABI + postcard is **the owner's decision** of the same day. Status left at "Proposed": to be moved to "Accepted" after review.
 
-## Contexte et problème
+## Context and problem statement
 
-Les données (ADR 0009 à 0012) ne suffisent pas pour certains mods : un bloc qui explose quand on le casse, un objet à usage spécial, une commande. Il faut un runtime pour du **code tiers** sur un serveur exposé à Internet : isolé, borné en CPU et en mémoire, qui ne casse pas l'autorité serveur (INV-01, INV-02) ni le tick (INV-09). Il faut aussi choisir la forme du contrat hôte ↔ mod, qui sera un contrat public versionné pour les auteurs de mods.
+Data (ADR 0009 to 0012) is not enough for some mods: a block that explodes when broken, an item with a special use, a command. We need a runtime for **third-party code** on a server exposed to the Internet: isolated, bounded in CPU and memory, that breaks neither server authority (INV-01, INV-02) nor the tick (INV-09). We also need to choose the shape of the host ↔ mod contract, which will be a versioned public contract for mod authors.
 
-## Facteurs de décision
+## Decision drivers
 
-- Isolation de code hostile et limites CPU et mémoire fiables.
-- Déterminisme des limites (un mod qui dépasse son budget le dépasse au même endroit en test et en production).
-- Langages accessibles aux auteurs de mods, dont C# pour un développeur venant de .NET.
-- Contrat hôte ↔ mod typé et versionné.
-- Support Windows (développement) et Linux (production), suivi des correctifs de sécurité.
+- Isolation of hostile code and reliable CPU and memory limits.
+- Determinism of the limits (a mod that exceeds its budget exceeds it at the same place in tests and in production).
+- Languages accessible to mod authors, including C# for a developer coming from .NET.
+- Typed and versioned host ↔ mod contract.
+- Windows (development) and Linux (production) support, tracking of security fixes.
 
-## Options envisagées
+## Considered options
 
-1. **wasmtime, contrat en WIT (component model).**
-2. wasmtime, ABI Wasm « core » écrite à la main, événements et commandes en postcard dans la mémoire linéaire.
-3. wasmi (interpréteur), ABI « core ».
+1. **wasmtime, contract in WIT (component model).**
+2. wasmtime, hand-written "core" Wasm ABI, events and commands in postcard in linear memory.
+3. wasmi (interpreter), "core" ABI.
 4. mlua + Luau.
-5. Rhai ou Rune.
-6. bevy_mod_scripting, extism, ou bibliothèques Rust dynamiques (`abi_stable`).
+5. Rhai or Rune.
+6. bevy_mod_scripting, extism, or dynamic Rust libraries (`abi_stable`).
 
-## Décision
+## Decision
 
-Option retenue : **1**.
+Chosen option: **1**.
 
-- **Côté serveur uniquement.** Les scripts tournent dans `game_server` (module `mods`, extrait en crate seulement si le temps de compilation l'impose). Ni `game_client` ni `game_sim` ne dépendent de wasmtime. Le code de mod reste **hors de la prédiction client** : un mod influence la prédiction seulement par des données déclaratives (drapeaux, plus tard des propriétés en virgule fixe) lues par des systèmes Rust de `game_sim`. Un effet scripté non prédit est corrigé par la réplication après un aller-retour.
-- **wasmtime, version LTS épinglée.** La politique officielle : une version majeure le 20 de chaque mois, les versions multiples de 12 sont des LTS supportées 24 mois, les autres 2 mois, correctifs de sécurité reportés sur toutes les versions supportées. La ligne visée est **48.x** (48.0.0 publiée le 2026-08-20). Le tableau des versions courantes n'a pas pu être lu : 48 comme LTS est **déduit** de la règle et du fait que 48.0.11 et 36.0.24 sont sortis le 2026-12-04 avec 50.0.4 et 51.0.1, alors que la 49 n'a plus reçu de correctif. À confirmer dans les notes de version avant l'ajout à `[workspace.dependencies]`. Fin de support déduite : vers août 2028 ; LTS suivante attendue : 60.
-- **Cranelift sur x86-64, jamais Winch.** Cranelift et `x86_64-pc-windows-msvc` / `x86_64-unknown-linux-gnu` sont Tier 1. Les deux évasions critiques du 2026-04-09 visaient Winch et Cranelift aarch64 ; « not affected by either » pour Cranelift x86-64. Un serveur aarch64 (Tier 2, non fuzzé en continu) n'exécute pas de mods sans nouvelle revue.
-- **Contrat hôte ↔ mod en WIT (component model).** Un paquet WIT versionné, dans le dépôt (`wit/`, nom du paquet à fixer), définit le *world* des mods : les **exports** du mod sont des hooks (par exemple `on-block-broken(pos, block, player) -> list<command>`), les **imports** sont des fonctions hôtes en lecture seule (`get-block`, `block-name`). L'hôte génère ses liaisons avec `wasmtime::component::bindgen!`, les mods avec wit-bindgen ou un outil `componentize`. La version du paquet WIT est l'`api_version` du manifeste (ADR 0011).
-  - Le monde WIT n'utilise **que des entiers** pour les grandeurs de simulation (positions `s32` en 1/4096 de bloc, ADR 0007) : aucun `f32`/`f64`, pour garder la porte d'un Wasm prédit.
-  - Le contrat hôte ↔ mod n'utilise pas postcard : la sérialisation y est l'ABI canonique du component model. L'ADR 0004 reste la règle sur le fil réseau.
-- **Pas de WASI réel.** Aucune capacité (fichiers, réseau, horloge murale, aléa du système) n'est fournie. `WasiCtxBuilder::new()` de `wasmtime-wasi` n'est **pas** utilisé tel quel : par défaut il donne les horloges de l'hôte et un aléa non seedé. Les chaînes d'outils de plusieurs langages produisent pourtant des composants qui importent WASI 0.2 (componentize-dotnet ajoute par exemple `wasi:cli/environment`). L'hôte peut donc fournir des **bouchons** pour une petite liste d'interfaces fixée à l'étape D2 : environnement vide, sorties redirigées vers le journal avec un plafond, horloge dérivée du `Tick`, aléa seedé. Tout autre import fait échouer l'instanciation : le mod est désactivé et l'erreur journalisée.
-- **Limites** :
-  - un `Store` par mod, avec `StoreLimits` explicites (`memory_size` est illimité par défaut ; 64 Mio proposés), et `trap_on_grow_failure` ;
-  - du **fuel** par appel de hook (`consume_fuel`, désactivé par défaut) : déterministe, sans thread minuteur ; pas d'epochs (basés sur le temps réel) ;
-  - un **budget total par tick** ; au-delà, les appels restants sont reportés au tick suivant ;
-  - un nombre maximal de commandes par appel.
-- **API « événements en entrée, commandes validées en sortie ».** Un mod ne modifie jamais l'état directement : il renvoie des commandes (`set-block`, plus tard `spawn-entity`, `give-item`). Des systèmes Rust du serveur les valident comme des intentions client (bornes du monde, nom de bloc existant dans le registre, plafonds) puis les appliquent par les chemins existants ; les objets passent par le chemin transactionnel (INV-08).
-- **Un trap ne fait jamais paniquer le serveur.** Fuel épuisé, mémoire dépassée, valeur illisible ou import refusé : le mod est désactivé et l'incident journalisé (INV-03).
-- **Précision de l'INV-09** : un appel de hook borné par le fuel est du calcul pur, sans I/O ; il est autorisé dans le tick sous le budget par tick. Le travail lourd (worldgen) part hors tick. La compilation des modules se fait au démarrage, jamais dans le tick.
-- **Plus tard, si besoin** : du code de mod partagé et exécuté dans la prédiction (`game_sim`) exige **son propre ADR** (exception à l'INV-17, modules identiques à l'octet inclus dans le hash de contenu, runtime déterministe, ABI en entiers, point de trap du fuel identique).
+- **Server side only.** Scripts run in `game_server` (`mods` module, extracted into a crate only if compile time requires it). Neither `game_client` nor `game_sim` depends on wasmtime. Mod code stays **out of client prediction**: a mod influences prediction only through declarative data (flags, later fixed-point properties) read by Rust systems of `game_sim`. An unpredicted scripted effect is corrected by replication after a round trip.
+- **wasmtime, pinned LTS version.** The official policy: a major version on the 20th of each month, versions that are multiples of 12 are LTS supported for 24 months, the others for 2 months, security fixes backported to all supported versions. The targeted line is **48.x** (48.0.0 released on 2026-08-20). The table of current versions could not be read: 48 as LTS is **deduced** from the rule and from the fact that 48.0.11 and 36.0.24 were released on 2026-12-04 along with 50.0.4 and 51.0.1, while 49 no longer received a fix. To be confirmed in the release notes before adding it to `[workspace.dependencies]`. Deduced end of support: around August 2028; next expected LTS: 60.
+- **Cranelift on x86-64, never Winch.** Cranelift and `x86_64-pc-windows-msvc` / `x86_64-unknown-linux-gnu` are Tier 1. The two critical escapes of 2026-04-09 targeted Winch and Cranelift aarch64; "not affected by either" for Cranelift x86-64. An aarch64 server (Tier 2, not continuously fuzzed) does not run mods without a new review.
+- **Host ↔ mod contract in WIT (component model).** A versioned WIT package, in the repository (`wit/`, package name to be set), defines the mods' *world*: the mod's **exports** are hooks (for example `on-block-broken(pos, block, player) -> list<command>`), the **imports** are read-only host functions (`get-block`, `block-name`). The host generates its bindings with `wasmtime::component::bindgen!`, mods with wit-bindgen or a `componentize` tool. The WIT package version is the manifest's `api_version` (ADR 0011).
+  - The WIT world uses **only integers** for simulation quantities (`s32` positions in 1/4096 of a block, ADR 0007): no `f32`/`f64`, to keep the door open to predicted Wasm.
+  - The host ↔ mod contract does not use postcard: serialisation there is the component model's canonical ABI. ADR 0004 remains the rule on the network wire.
+- **No real WASI.** No capability (files, network, wall clock, system randomness) is provided. `WasiCtxBuilder::new()` from `wasmtime-wasi` is **not** used as is: by default it gives the host's clocks and unseeded randomness. Yet the toolchains of several languages produce components that import WASI 0.2 (componentize-dotnet for example adds `wasi:cli/environment`). The host can therefore provide **stubs** for a short list of interfaces set at step D2: empty environment, outputs redirected to the log with a cap, clock derived from the `Tick`, seeded randomness. Any other import makes instantiation fail: the mod is disabled and the error logged.
+- **Limits**:
+  - one `Store` per mod, with explicit `StoreLimits` (`memory_size` is unlimited by default; 64 MiB proposed), and `trap_on_grow_failure`;
+  - **fuel** per hook call (`consume_fuel`, disabled by default): deterministic, without a timer thread; no epochs (based on real time);
+  - a **total budget per tick**; beyond it, the remaining calls are deferred to the next tick;
+  - a maximum number of commands per call.
+- **"Events in, validated commands out" API.** A mod never modifies the state directly: it returns commands (`set-block`, later `spawn-entity`, `give-item`). Server Rust systems validate them like client intents (world bounds, block name existing in the registry, caps) then apply them through the existing paths; items go through the transactional path (INV-08).
+- **A trap never makes the server panic.** Fuel exhausted, memory exceeded, unreadable value or rejected import: the mod is disabled and the incident logged (INV-03).
+- **Precision of INV-09**: a fuel-bounded hook call is pure computation, without I/O; it is allowed in the tick under the per-tick budget. Heavy work (worldgen) goes outside the tick. Modules are compiled at startup, never in the tick.
+- **Later, if needed**: mod code shared and executed in prediction (`game_sim`) requires **its own ADR** (exception to INV-17, byte-identical modules included in the content hash, deterministic runtime, integer ABI, identical fuel trap point).
 
-> Résumé : dans le contexte d'un serveur autoritaire exposé à Internet qui doit exécuter du code de mod tiers, face aux risques d'évasion, de déni de service et de contournement de l'autorité, nous choisissons wasmtime côté serveur (Cranelift x86-64, LTS épinglée, sans WASI réel, fuel et `StoreLimits` par mod) avec un contrat WIT « événements en entrée, commandes validées en sortie », pour obtenir un contrat typé et versionné ouvert à plusieurs langages, en acceptant un outillage de guests encore jeune, la surface d'attaque des transcodages du component model et la fermeture de la voie wasmi pour une éventuelle prédiction.
+> Summary: in the context of an authoritative server exposed to the Internet that must run third-party mod code, facing the risks of escape, denial of service and bypassing authority, we choose server-side wasmtime (Cranelift x86-64, pinned LTS, no real WASI, fuel and `StoreLimits` per mod) with a WIT "events in, validated commands out" contract, to get a typed and versioned contract open to several languages, accepting still-young guest tooling, the attack surface of the component model's transcoding and closing off the wasmi path for possible prediction.
 
-### Conséquences
+### Consequences
 
-- Positif : contrat typé et versionné par WIT, liaisons générées des deux côtés au lieu d'une ABI écrite à la main.
-- Positif : mods écrivables en Rust, C/C++, C# (native AOT), Go et MoonBit via wit-bindgen, en JavaScript via componentize-js et en Python via componentize-py.
-- Positif : les mods restent dans le modèle d'autorité déjà vérifié par la skill `server-authority-review`.
-- Négatif : outillage des guests jeune et inégal :
-  - componentize-dotnet se dit « under heavy development », dépend de paquets préversion et du SDK .NET 10+, et produit des composants WASI 0.2 ;
-  - MoonBit « is still evolving » ; le générateur TinyGo n'est plus maintenu (migrer vers Go) ; le support Java a été retiré ;
-  - les composants Python et JavaScript embarquent un interpréteur (taille et coût non mesurés) ;
-  - wit-bindgen est en 0.x (0.64.0), donc sujet à des ruptures.
-- Négatif : surface d'attaque propre au component model. Le 2026-04-09, quatre advisories modérés le visaient (transcodage de chaînes : CVE-2026-34941, CVE-2026-35195, CVE-2026-34942 ; levée d'une valeur `flags` : CVE-2026-34943). D'où l'épinglage d'une LTS et le suivi des advisories GHSA.
-- Négatif : wasmi, réserve naturelle pour un Wasm prédit, ne mentionne pas le component model dans son README. Une prédiction de code de mod passerait donc par wasmtime en mode déterministe sur le client, ou par une ABI « core » séparée : à trancher dans l'ADR dédié.
-- Négatif : surcoût du fuel et coût d'un appel hôte ↔ mod non chiffrés dans les sources : à mesurer.
-- Code et agents :
-  - nouvelle dépendance `wasmtime` (et éventuellement `wasmtime-wasi` pour les bouchons) dans `[workspace.dependencies]`, `cargo deny check`, à l'étape D1 ;
-  - nouvel invariant INV-17 (code de mod côté serveur seulement, jamais de code vers le client, commandes de mod validées) et précision de l'INV-09 dans `docs/INVARIANTS.md` ;
-  - termes « component model », « WIT », « WASI », « fuel », « hook », « commande de mod » dans `docs/GLOSSARY.md` ;
-  - cible Rust des guests (`wasm32-wasip2`, Rust ≥ 1.82 selon wit-bindgen) à faire valider avant de l'ajouter à `rust-toolchain.toml` (étape D4).
+- Positive: typed contract versioned by WIT, bindings generated on both sides instead of a hand-written ABI.
+- Positive: mods writable in Rust, C/C++, C# (native AOT), Go and MoonBit via wit-bindgen, in JavaScript via componentize-js and in Python via componentize-py.
+- Positive: mods stay within the authority model already checked by the `server-authority-review` skill.
+- Negative: young and uneven guest tooling:
+  - componentize-dotnet describes itself as "under heavy development", depends on prerelease packages and the .NET 10+ SDK, and produces WASI 0.2 components;
+  - MoonBit "is still evolving"; the TinyGo generator is no longer maintained (migrate to Go); Java support has been removed;
+  - Python and JavaScript components embed an interpreter (size and cost not measured);
+  - wit-bindgen is at 0.x (0.64.0), hence subject to breaking changes.
+- Negative: attack surface specific to the component model. On 2026-04-09, four moderate advisories targeted it (string transcoding: CVE-2026-34941, CVE-2026-35195, CVE-2026-34942; lifting a `flags` value: CVE-2026-34943). Hence pinning an LTS and tracking GHSA advisories.
+- Negative: wasmi, the natural fallback for predicted Wasm, does not mention the component model in its README. Predicting mod code would therefore go through wasmtime in deterministic mode on the client, or through a separate "core" ABI: to be decided in the dedicated ADR.
+- Negative: fuel overhead and the cost of a host ↔ mod call not quantified in the sources: to be measured.
+- Code and agents:
+  - new dependency `wasmtime` (and possibly `wasmtime-wasi` for the stubs) in `[workspace.dependencies]`, `cargo deny check`, at step D1;
+  - new invariant INV-17 (mod code on the server side only, never code to the client, validated mod commands) and precision of INV-09 in `docs/INVARIANTS.md`;
+  - terms "component model", "WIT", "WASI", "fuel", "hook", "mod command" in `docs/GLOSSARY.md`;
+  - Rust target for guests (`wasm32-wasip2`, Rust ≥ 1.82 according to wit-bindgen) to be validated before adding it to `rust-toolchain.toml` (step D4).
 
 ### Confirmation
 
-- Guests de test (étape D2) : boucle infinie → fuel épuisé ; bombe mémoire → limite ; import WASI non autorisé → instanciation refusée ; valeur invalide → rejet ; le serveur ne panique jamais.
-- App headless (étape D3) : un mod « bloc explosif » modifie le monde ; commande hors du monde refusée ; budget par tick dépassé → appels reportés ; revue `reviewer`.
-- `cargo xtask deps-check` (à étendre) : ni `wasmtime` ni `wasmi` dans `game_client` ou `game_sim`.
-- `cargo deny check` sur la version épinglée ; montée sur chaque advisory GHSA de wasmtime.
-- À remettre en cause si un langage de guest visé ne peut pas produire de composant sans imports WASI réels, si l'outillage C# reste inutilisable, ou si le coût par appel rend le budget par tick intenable.
+- Test guests (step D2): infinite loop → fuel exhausted; memory bomb → limit; disallowed WASI import → instantiation rejected; invalid value → rejection; the server never panics.
+- Headless app (step D3): an "explosive block" mod modifies the world; command outside the world rejected; per-tick budget exceeded → calls deferred; `reviewer` review.
+- `cargo xtask deps-check` (to be extended): neither `wasmtime` nor `wasmi` in `game_client` or `game_sim`.
+- `cargo deny check` on the pinned version; upgrade on every wasmtime GHSA advisory.
+- To be called into question if a targeted guest language cannot produce a component without real WASI imports, if the C# tooling stays unusable, or if the per-call cost makes the per-tick budget untenable.
 
-## Avantages et inconvénients des options
+## Pros and cons of the options
 
 ### 1. wasmtime + WIT
-- Pour : component model Tier 1 dans wasmtime ; contrat typé et versionné ; multi-langage ; Windows Tier 1 ; politique LTS.
-- Contre : outillage des guests jeune ; transcodages de chaînes, point chaud des advisories de 2026 ; pas de wasmi.
+- Pro: Tier 1 component model in wasmtime; typed and versioned contract; multi-language; Windows Tier 1; LTS policy.
+- Con: young guest tooling; string transcoding, the hot spot of the 2026 advisories; no wasmi.
 
-### 2. wasmtime + ABI « core » + postcard
-- Pour : cohérent avec l'ADR 0004 ; évite les transcodages du component model ; garde la porte de wasmi ouverte.
-- Contre : ABI et sérialisation à écrire et versionner à la main ; SDK à fournir pour chaque langage de guest, donc en pratique Rust seulement.
+### 2. wasmtime + "core" ABI + postcard
+- Pro: consistent with ADR 0004; avoids the component model's transcoding; keeps the wasmi door open.
+- Con: ABI and serialisation to write and version by hand; an SDK to provide for each guest language, so in practice Rust only.
 
 ### 3. wasmi
-- Pour : interpréteur déterministe, deux audits externes, fuel intégré.
-- Contre : plus lent qu'un JIT, pas de component model mentionné : on retombe sur l'option 2.
+- Pro: deterministic interpreter, two external audits, built-in fuel.
+- Con: slower than a JIT, no component model mentioned: we fall back on option 2.
 
 ### 4. mlua + Luau
-- Pour : seul dialecte Lua dont le sandbox vise le code hostile, langage connu des moddeurs.
-- Contre : sandbox « not formally proven », mémoire illimitée par défaut, isolation dans une même VM non garantie, nombres en `f64` ; dépend de code C/C++.
+- Pro: the only Lua dialect whose sandbox targets hostile code, a language known to modders.
+- Con: sandbox "not formally proven", unlimited memory by default, isolation within a single VM not guaranteed, numbers as `f64`; depends on C/C++ code.
 
 ### 5. Rhai / Rune
-- Pour : Rust pur, budgets d'opérations, Rhai `only_i32` + `no_float`.
-- Contre : un seul langage de script, pas d'outillage multi-langage ; Rhai retiré de bevy_mod_scripting en 0.24.
+- Pro: pure Rust, operation budgets, Rhai `only_i32` + `no_float`.
+- Con: a single scripting language, no multi-language tooling; Rhai removed from bevy_mod_scripting in 0.24.
 
 ### 6. bevy_mod_scripting, extism, dylibs
-- bevy_mod_scripting : accès réflexif à tout composant `Reflect`, à l'opposé d'une API par capacités.
-- extism 1.41.0 : dépend de `wasmtime ^49`, en retard sur les correctifs de sécurité.
-- `abi_stable` : aucune isolation (« a benign source »), pas de déchargement. Rejeté.
+- bevy_mod_scripting: reflective access to any `Reflect` component, the opposite of a capability-based API.
+- extism 1.41.0: depends on `wasmtime ^49`, behind on security fixes.
+- `abi_stable`: no isolation ("a benign source"), no unloading. Rejected.
 
-## Points à confirmer et références
+## Open points and references
 
-- **À vérifier** : LTS 48 dans le tableau « Current Versions » de la politique de version (déduction ci-dessus).
-- **À vérifier** sur un prototype (étape D2) : fuel et `StoreLimits` s'appliquent aux instances de composants comme aux modules « core » (même `Store`), ce que la page `wasmtime::component` ne dit pas.
-- Liste exacte des bouchons WASI tolérés et comportement de chaque chaîne d'outils (Rust `wasm32-wasip2`, componentize-dotnet, componentize-py avec `--stub-wasi`, componentize-js) : à établir à l'étape D2.
-- Nom et premier numéro de version du paquet WIT ; politique de compatibilité (une seule version majeure supportée à la fois au départ).
-- Évasions Cranelift ARM64 d'octobre 2026 (CVE-2026-115889, CVE-2026-115893) : sources secondaires seulement, GHSA primaires non lus.
-- Vérifié le 2026-12-07 : politique de version et tiers sur docs.wasmtime.dev (*stability-release*, *stability-tiers*) ; advisories du 2026-04-09 sur bytecodealliance.org ; versions crates.io (wasmtime 51.0.1, 48.0.11, 36.0.24 ; wasmtime-wasi 51.0.1 ; wit-bindgen 0.64.0 ; wasmi 2.0.5) ; README de wit-bindgen (langages, `wasm32-wasip2`, Rust ≥ 1.82) ; README de componentize-dotnet et componentize-py ; docs.rs `wasmtime::component` et `WasiCtxBuilder` (51.0.1).
-- Rapport `reports/Modular content and voxel mods.md` et notes `research_notes/Modular content and voxel mods/scripting_runtimes.md`.
+- **To verify**: LTS 48 in the "Current Versions" table of the release policy (deduction above).
+- **To verify** on a prototype (step D2): fuel and `StoreLimits` apply to component instances as to "core" modules (same `Store`), which the `wasmtime::component` page does not say.
+- Exact list of tolerated WASI stubs and behaviour of each toolchain (Rust `wasm32-wasip2`, componentize-dotnet, componentize-py with `--stub-wasi`, componentize-js): to be established at step D2.
+- Name and first version number of the WIT package; compatibility policy (a single major version supported at a time at first).
+- Cranelift ARM64 escapes of October 2026 (CVE-2026-115889, CVE-2026-115893): secondary sources only, primary GHSAs not read.
+- Verified on 2026-12-07: release policy and tiers on docs.wasmtime.dev (*stability-release*, *stability-tiers*); advisories of 2026-04-09 on bytecodealliance.org; crates.io versions (wasmtime 51.0.1, 48.0.11, 36.0.24; wasmtime-wasi 51.0.1; wit-bindgen 0.64.0; wasmi 2.0.5); wit-bindgen README (languages, `wasm32-wasip2`, Rust ≥ 1.82); componentize-dotnet and componentize-py READMEs; docs.rs `wasmtime::component` and `WasiCtxBuilder` (51.0.1).
+- Report `reports/Modular content and voxel mods.md` and notes `research_notes/Modular content and voxel mods/scripting_runtimes.md`.

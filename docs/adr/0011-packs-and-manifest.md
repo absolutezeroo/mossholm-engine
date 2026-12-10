@@ -1,49 +1,49 @@
 ---
-status: Proposé
+status: Proposed
 date: 2026-12-07
-decision-makers: <toi>
-consulted: agent Claude (rapport `reports/Modular content and voxel mods.md`)
+decision-makers: project owner
+consulted: Claude agent (report `reports/Modular content and voxel mods.md`)
 ---
 
-# ADR-0011 : Packs à manifeste `pack.ron`, ordre topologique départagé par l'id, namespace imposé
+# ADR-0011: Packs with a `pack.ron` manifest, topological order with ties broken by id, enforced namespace
 
-> Direction approuvée par l'utilisateur le 2026-12-07. Statut laissé à « Proposé » : à passer en « Accepté » après relecture.
+> Direction approved by the owner on 2026-12-07. Status left at "Proposed": to be moved to "Accepted" after review.
 
-## Contexte et problème
+## Context and problem statement
 
-L'ADR 0009 regroupe le contenu en packs, le jeu de base étant le pack `core`. Pour un auteur de mod, la forme d'un pack, la déclaration de ses dépendances, l'ordre de chargement et les règles de surcharge forment un **contrat public** : une fois des mods écrits, le changer les casse. L'ordre de chargement détermine aussi l'ordre d'attribution des ids nouveaux, donc il doit être déterministe.
+ADR 0009 groups content into packs, the base game being the `core` pack. For a mod author, the shape of a pack, how its dependencies are declared, the load order and the override rules form a **public contract**: once mods are written, changing it breaks them. The load order also determines the order in which new ids are assigned, so it must be deterministic.
 
-## Facteurs de décision
+## Decision drivers
 
-- Déterminisme : même ensemble de packs ⇒ même ordre ⇒ mêmes ids nouveaux ⇒ même hash.
-- Erreurs claires et complètes pour l'auteur de mod (toutes les erreurs d'un coup).
-- Pas de conflits silencieux entre deux packs.
-- Le minimum de champs qui couvre ce que font Luanti, Minecraft, Factorio, Fabric et Vintage Story.
+- Determinism: same set of packs ⇒ same order ⇒ same new ids ⇒ same hash.
+- Clear and complete errors for the mod author (all errors at once).
+- No silent conflicts between two packs.
+- The minimum set of fields that covers what Luanti, Minecraft, Factorio, Fabric and Vintage Story do.
 
-## Options envisagées
+## Considered options
 
-1. **Manifeste RON minimal, tri topologique départagé par l'id, namespace imposé, surcharge entière avec dépendance dure.**
-2. Ordre de chargement choisi par l'administrateur (liste ordonnée dans la configuration).
-3. Surcharges par patchs structurés (RFC 6902, façon Vintage Story).
+1. **Minimal RON manifest, topological sort with ties broken by id, enforced namespace, whole-definition override with a hard dependency.**
+2. Load order chosen by the administrator (ordered list in the configuration).
+3. Overrides through structured patches (RFC 6902, Vintage Story style).
 
-## Décision
+## Decision
 
-Option retenue : **1**.
+Chosen option: **1**.
 
-- **Forme d'un pack** : un dossier `content/<id>/` contenant `pack.ron` et des fichiers de définitions (`blocks.ron`, *amended 2026-12-08: one file per definition, `blocks/<name>.ron`, see the end of this section*, plus tard `items.ron`, `recipes.ron`, et `scripts/` pour le code serveur de l'ADR 0013). Le pack `core` a exactement la même forme.
-- **Manifeste `pack.ron`** (`#[serde(deny_unknown_fields)]`) :
-  - `id` : `[a-z][a-z0-9_]*`, sert aussi de namespace (`id:chose`) ; `core` est réservé au jeu de base ;
-  - `version` : semver ;
-  - `name` : nom affichable ;
-  - `depends` : dépendances dures, id de pack → plage semver (`BTreeMap`, ordre déterministe) ;
-  - `optional_depends` : même forme ; une absence donne un avertissement, une présence ajoute une contrainte d'ordre ;
-  - `api_version` : version de l'API hôte des scripts (le paquet WIT de l'ADR 0013), distincte de `PROTOCOL_VERSION` ; obligatoire seulement si le pack contient des scripts.
-- **Ordre de chargement** : tri topologique sur les dépendances (dures et optionnelles présentes), **départagé par l'id du pack** (ordre lexicographique), comme Factorio. L'ordre de découverte des dossiers n'a aucune influence. Un cycle, une dépendance dure absente ou une version hors plage arrête le serveur avec **la liste complète** des erreurs.
-- **Namespace imposé par le chargeur** : un pack n'enregistre que des noms `son_id:*`.
-- **Surcharge** : un pack peut redéfinir un nom d'un autre pack **seulement s'il déclare une dépendance dure** sur ce pack. La surcharge remplace la **définition entière** ; le dernier pack dans l'ordre de chargement gagne. L'id du monde ne change pas (il est attaché au nom, ADR 0009).
-- **Pas de patchs** au départ. Les collections fusionnables (tags, groupes d'outils), quand elles existeront, fusionneront par défaut, avec un `replace: true` explicite pour remplacer.
-- **Écartés** : un champ `side` / requis-côté-client (le client ne charge jamais un pack : il reçoit l'instantané du serveur, ADR 0012) et une version réseau par pack (le hash de contenu détecte toute différence).
-- L'ensemble des packs chargés (id, version, hash) est enregistré dans `world_packs` (ADR 0009) ; un pack ajouté ou retiré depuis le dernier démarrage est journalisé.
+- **Shape of a pack**: a `content/<id>/` folder containing `pack.ron` and definition files (`blocks.ron`, *amended 2026-12-08: one file per definition, `blocks/<name>.ron`, see the end of this section*, later `items.ron`, `recipes.ron`, and `scripts/` for the server code of ADR 0013). The `core` pack has exactly the same shape.
+- **`pack.ron` manifest** (`#[serde(deny_unknown_fields)]`):
+  - `id`: `[a-z][a-z0-9_]*`, also serves as the namespace (`id:thing`); `core` is reserved for the base game;
+  - `version`: semver;
+  - `name`: display name;
+  - `depends`: hard dependencies, pack id → semver range (`BTreeMap`, deterministic order);
+  - `optional_depends`: same shape; an absence gives a warning, a presence adds an ordering constraint;
+  - `api_version`: version of the scripts' host API (the WIT package of ADR 0013), distinct from `PROTOCOL_VERSION`; mandatory only if the pack contains scripts.
+- **Load order**: topological sort over the dependencies (hard ones and present optional ones), **ties broken by pack id** (lexicographic order), as in Factorio. The order in which folders are discovered has no influence. A cycle, a missing hard dependency or an out-of-range version stops the server with **the complete list** of errors.
+- **Namespace enforced by the loader**: a pack only registers `own_id:*` names.
+- **Override**: a pack may redefine a name from another pack **only if it declares a hard dependency** on that pack. The override replaces the **whole definition**; the last pack in load order wins. The world id does not change (it is tied to the name, ADR 0009).
+- **No patches** at first. Mergeable collections (tags, tool groups), when they exist, will merge by default, with an explicit `replace: true` to replace.
+- **Ruled out**: a `side` / client-required field (the client never loads a pack: it receives the server's snapshot, ADR 0012) and a per-pack network version (the content hash detects any difference).
+- The set of loaded packs (id, version, hash) is recorded in `world_packs` (ADR 0009); a pack added or removed since the last startup is logged.
 
 **Amendment (2026-12-08, step B0 of `reports/Block system.md`, status Accepted): one file per definition.**
 
@@ -52,34 +52,34 @@ Option retenue : **1**.
 - The binaries list and **sort** the files (`read_dir` order is unspecified); `game_content` receives `(relative path, contents)` pairs and stays I/O-free. Every error names its file (`content/core/blocks/stone.ron:3:5`).
 - Id assignment is unchanged (air = 0, the rest sorted by name), so the move from `blocks.ron` changes no id. Subfolders inside ids (`core:wood/oak`), templates or variants, and the override rule above applied per file come later, each addable without breaking existing packs.
 
-> Résumé : dans le contexte de packs de contenu écrits par des tiers et chargés par le même code que le jeu de base, face au risque de conflits silencieux et d'ids non reproductibles, nous choisissons un manifeste RON de six champs, un ordre topologique départagé par l'id, un namespace imposé et des surcharges entières soumises à une dépendance dure, pour obtenir un chargement déterministe et des erreurs complètes, en acceptant de ne pas offrir de patchs fins au départ.
+> Summary: in the context of content packs written by third parties and loaded by the same code as the base game, facing the risk of silent conflicts and non-reproducible ids, we choose a six-field RON manifest, a topological order with ties broken by id, an enforced namespace and whole-definition overrides subject to a hard dependency, to get deterministic loading and complete errors, accepting that we do not offer fine-grained patches at first.
 
-### Conséquences
+### Consequences
 
-- Positif : le même ensemble de packs donne toujours le même ordre, donc les mêmes ids nouveaux et le même hash de contenu.
-- Positif : un conflit de noms entre deux packs indépendants est impossible ; une surcharge est toujours voulue et visible dans le manifeste.
-- Négatif : un mod qui veut changer un seul champ d'un bloc de `core` doit recopier la définition entière.
-- Négatif : un administrateur ne peut pas forcer un autre ordre de chargement.
-- Code et agents : parsing, résolution et ordre dans `game_content` (ADR 0010) ; découverte des dossiers dans `game_server` (I/O dans le binaire). Termes ajoutés dans `docs/GLOSSARY.md`.
+- Positive: the same set of packs always gives the same order, hence the same new ids and the same content hash.
+- Positive: a name conflict between two independent packs is impossible; an override is always intentional and visible in the manifest.
+- Negative: a mod that wants to change a single field of a `core` block must copy the whole definition.
+- Negative: an administrator cannot force a different load order.
+- Code and agents: parsing, resolution and ordering in `game_content` (ADR 0010); folder discovery in `game_server` (I/O in the binary). Terms added to `docs/GLOSSARY.md`.
 
 ### Confirmation
 
-- Proptest (étape B1) : l'ordre de chargement ne dépend pas de l'ordre de découverte des packs.
-- Tests (étapes B1, B2) : cycle, dépendance absente, version hors plage → toutes les erreurs listées ; nom hors namespace refusé ; surcharge sans dépendance dure refusée ; surcharge avec dépendance dure appliquée, dernier gagnant.
-- À remettre en cause si des mods tiers nombreux modifient les mêmes définitions : les patchs structurés deviendraient alors rentables.
+- Proptest (step B1): the load order does not depend on the order in which packs are discovered.
+- Tests (steps B1, B2): cycle, missing dependency, out-of-range version → all errors listed; name outside the namespace rejected; override without a hard dependency rejected; override with a hard dependency applied, last one wins.
+- To be called into question if many third-party mods modify the same definitions: structured patches would then pay off.
 
-## Avantages et inconvénients des options
+## Pros and cons of the options
 
-### 2. Ordre choisi par l'administrateur
-- Pour : contrôle total.
-- Contre : deux serveurs avec les mêmes packs peuvent attribuer des ids différents ; erreur humaine facile.
+### 2. Order chosen by the administrator
+- Pro: full control.
+- Con: two servers with the same packs may assign different ids; human error is easy.
 
-### 3. Patchs structurés
-- Pour : interopérabilité fine entre mods (Vintage Story : « significantly improve mod interoperability »).
-- Contre : complexité, pièges connus (« Patching the patches does not work »), inutiles sans écosystème de mods tiers.
+### 3. Structured patches
+- Pro: fine-grained interoperability between mods (Vintage Story: "significantly improve mod interoperability").
+- Con: complexity, known pitfalls ("Patching the patches does not work"), useless without an ecosystem of third-party mods.
 
-## Points à confirmer et références
+## Open points and references
 
-- Syntaxe exacte des plages semver acceptées (celle du crate `semver`, `VersionReq`, 1.0.28 vérifié sur crates.io le 2026-12-07).
-- Version initiale du pack `core` et politique de version (suit-elle celle du jeu ?).
-- Factorio *Data lifecycle* et *Mod structure* ; Luanti `lua_api.md` (namespacing, préfixe `:`) ; Fabric `fabric.mod.json` ; minecraft.wiki *Data pack* ; Vintage Story wiki *Modinfo*, *JSON Patching*.
+- Exact syntax of the accepted semver ranges (that of the `semver` crate, `VersionReq`, 1.0.28 verified on crates.io on 2026-12-07).
+- Initial version of the `core` pack and version policy (does it follow the game's?).
+- Factorio *Data lifecycle* and *Mod structure*; Luanti `lua_api.md` (namespacing, `:` prefix); Fabric `fabric.mod.json`; minecraft.wiki *Data pack*; Vintage Story wiki *Modinfo*, *JSON Patching*.

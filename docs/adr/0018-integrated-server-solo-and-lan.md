@@ -1,133 +1,133 @@
 ---
-status: Proposé
+status: Proposed
 date: 2026-12-08
-decision-makers: <toi>
-consulted: agent Claude (notes `research_notes/Integrated server solo and LAN/integrated_server.md`)
+decision-makers: project owner
+consulted: Claude agent (notes `research_notes/Integrated server solo and LAN/integrated_server.md`)
 ---
 
-# ADR-0018 : Serveur intégré pour le solo et le LAN, dans un nouveau binaire `game` qui assemble `game_client` et `game_server`
+# ADR-0018: Integrated server for solo and LAN, in a new `game` binary that assembles `game_client` and `game_server`
 
-> Décision de l'utilisateur le 2026-12-08 : un **nouveau crate binaire `game`** assemble `game_client` et `game_server` en bibliothèques ; le binaire dédié `game_server` reste ; seul `game` peut dépendre des deux. Statut laissé à « Proposé » : à passer en « Accepté » après relecture.
+> Owner's decision on 2026-12-08: a **new `game` binary crate** assembles `game_client` and `game_server` as libraries; the dedicated `game_server` binary stays; only `game` may depend on both. Status left at "Proposed": to move to "Accepted" after review.
 
-## Contexte et problème
+## Context and problem statement
 
-Le solo doit tourner sans lancer de serveur à part, et une partie solo doit pouvoir s'« ouvrir au LAN » comme dans Minecraft. Le modèle de Minecraft Java : un `IntegratedServer` sur son propre thread dans le processus du client, une connexion locale qui passe par le même pipeline de paquets, et « Open to LAN » qui publie ce même serveur sur un vrai port et annonce la partie en multicast (224.0.2.60:4445, toutes les 1,5 s) (minecraft.wiki *Multiplayer*, Yarn `IntegratedServer`, lus par les notes le 2026-12-07). Aujourd'hui, `game_client` n'a qu'un `main.rs`, ne joue qu'en réseau, et n'a pas le droit de dépendre de `game_server` (qui tire `game_persistence`). Il faut décider où vit l'exécutable, comment les deux `App` Bevy cohabitent, comment le LAN s'ouvre et s'annonce, et comment le solo se met en pause. Créer un crate et changer les règles de dépendances demande un ADR.
+Solo play must run without launching a separate server, and a solo game must be able to "open to LAN" as in Minecraft. Minecraft Java's model: an `IntegratedServer` on its own thread in the client's process, a local connection that goes through the same packet pipeline, and "Open to LAN" which publishes that same server on a real port and announces the game over multicast (224.0.2.60:4445, every 1.5 s) (minecraft.wiki *Multiplayer*, Yarn `IntegratedServer`, read by the notes on 2026-12-07). Today, `game_client` only has a `main.rs`, only plays over the network, and is not allowed to depend on `game_server` (which pulls in `game_persistence`). We must decide where the executable lives, how the two Bevy `App`s coexist, how the LAN is opened and announced, and how solo play is paused. Creating a crate and changing the dependency rules requires an ADR.
 
-## Facteurs de décision
+## Decision drivers
 
-- Un seul chemin de code client : le solo doit jouer exactement comme contre un serveur distant (prédiction, validation serveur, même protocole).
-- Règles de dépendances strictes et vérifiées (INV-11) : le client ne dépend ni de la persistance ni du serveur.
-- Pas d'`unsafe` (INV-04), rien de bloquant dans le tick (INV-09).
-- Sécurité du LAN : barrière X1 (INV-20), pas de clé netcode publique sur le réseau.
-- Simplicité pour un développeur solo, et peu de dépendance aux zones instables de lightyear 0.31.0.
+- A single client code path: solo must play exactly as against a remote server (prediction, server validation, same protocol).
+- Strict and checked dependency rules (INV-11): the client depends neither on persistence nor on the server.
+- No `unsafe` (INV-04), nothing blocking in the tick (INV-09).
+- LAN security: X1 gate (INV-20), no public netcode key on the network.
+- Simplicity for a solo developer, and little dependence on the unstable areas of lightyear 0.31.0.
 
-## Options envisagées
+## Considered options
 
-Topologie :
-1. **Deux `App` Bevy dans un processus** : l'`App` serveur sur son propre thread, reliée à l'`App` client par le transport en mémoire `CrossbeamIo` de lightyear.
-2. Mode `HostClient` de lightyear : client et serveur dans le même `App` et le même `World`.
-3. Serveur en `SubApp` du client.
-4. Lancer le binaire `game_server` comme processus fils.
+Topology:
+1. **Two Bevy `App`s in one process**: the server `App` on its own thread, linked to the client `App` by lightyear's in-memory `CrossbeamIo` transport.
+2. lightyear's `HostClient` mode: client and server in the same `App` and the same `World`.
+3. Server as a `SubApp` of the client.
+4. Launch the `game_server` binary as a child process.
 
-Emplacement de l'exécutable :
-- a. **Nouveau crate binaire `game`**, qui dépend de `game_client` (bibliothèque) et de `game_server` (bibliothèque).
-- b. Rendre la persistance optionnelle (feature) dans `game_server` et laisser `game_client` en dépendre.
+Location of the executable:
+- a. **New `game` binary crate**, which depends on `game_client` (library) and on `game_server` (library).
+- b. Make persistence optional (feature) in `game_server` and let `game_client` depend on it.
 
-## Décision
+## Decision
 
-Options retenues : **1 et a**.
+Chosen options: **1 and a**.
 
-**Le crate `game`.**
-- `crates/game`, binaire seulement : il construit l'`App` client, démarre au besoin le serveur intégré, et porte le menu solo / LAN. C'est **le seul crate** qui peut dépendre à la fois de `game_client` et de `game_server`.
-- `game_client` gagne une cible bibliothèque : le contenu de son `main.rs` passe derrière un plugin ou une fonction d'entrée (`ClientPlugin` ou `game_client::run` *(prévus)*). Il garde un `main.rs` mince qui l'appelle, pour la boucle de dev réseau sans compiler le serveur ni `sqlx` (point à confirmer).
-- `game_server` est déjà bibliothèque + binaire ; il expose de quoi construire l'`App` serveur **sans** `LogPlugin` et avec un transport fourni par l'appelant. Le binaire dédié `game_server` reste.
-- Règles de `cargo xtask deps-check` (`FORBIDDEN_DEPS` de `crates/xtask/src/main.rs`, à étendre par la PR qui crée le crate, **pas par cet ADR**) : `game_client` interdit `game_server` (en plus de `game_persistence`, `sqlx` et `game_worldgen`) ; `game_server` interdit `game_client`. `deps-check` vérifie chaque paquet séparément : le binaire `game` contient bien `sqlx` et le rendu, c'est voulu.
-- Dans `game`, les features Bevy sont unifiées (rendu compris) : le code du serveur ne doit pas supposer qu'il est compilé sans rendu, mais l'`App` serveur n'ajoute que `MinimalPlugins`.
+**The `game` crate.**
+- `crates/game`, binary only: it builds the client `App`, starts the integrated server when needed, and carries the solo / LAN menu. It is **the only crate** that may depend on both `game_client` and `game_server`.
+- `game_client` gains a library target: the content of its `main.rs` moves behind a plugin or an entry function (`ClientPlugin` or `game_client::run` *(planned)*). It keeps a thin `main.rs` that calls it, for the network dev loop without compiling the server or `sqlx` (point to be confirmed).
+- `game_server` is already library + binary; it exposes what is needed to build the server `App` **without** `LogPlugin` and with a transport provided by the caller. The dedicated `game_server` binary stays.
+- `cargo xtask deps-check` rules (`FORBIDDEN_DEPS` of `crates/xtask/src/main.rs`, to be extended by the PR that creates the crate, **not by this ADR**): `game_client` forbids `game_server` (in addition to `game_persistence`, `sqlx` and `game_worldgen`); `game_server` forbids `game_client`. `deps-check` checks each package separately: the `game` binary does contain `sqlx` and rendering, that is intended.
+- In `game`, Bevy features are unified (rendering included): the server code must not assume it is compiled without rendering, but the server `App` only adds `MinimalPlugins`.
 
-**Deux `App`, deux threads, sans `unsafe`.**
-- `App` n'est pas `Send` dans Bevy 0.20.1 (`RunnerFn = Box<dyn FnOnce(App) -> AppExit>`, sans borne `Send`, lu dans `bevy_app-0.20.1/src/app.rs`). L'`App` serveur est donc **construite à l'intérieur** du thread qu'on lance (`std::thread::Builder::new().name("server")`) ; seuls passent la frontière la configuration (`Send`) et la moitié serveur de `CrossbeamIo::new_pair()`. L'astuce `unsafe impl Send for SendApp` des exemples de lightyear est interdite ici (INV-04).
-- Le thread serveur fait tourner sa propre boucle (`update()` puis attente du reste de `TICK_DURATION`), ou `ScheduleRunnerPlugin` avec un système qui émet `AppExit` quand le drapeau d'arrêt est levé. Le serveur garde sa propre horloge (`Time` est une ressource par `World`).
-- L'`App` client reste sur le thread principal (fenêtre). Elle est construite **en premier** : les pools de tâches de Bevy sont des statiques globales (`OnceLock`, `bevy_tasks` 0.20), si bien que les `TaskPoolOptions` du premier `App` s'appliquent aux deux. Génération du serveur et maillage du client se partagent donc les mêmes pools ; à mesurer.
-- `LogPlugin` n'est ajouté **qu'une fois**, dans l'`App` client (un second appel journalise « *Could not set global logger…* »).
-- Connexion locale : le client utilise `spawn_client(auth, transport)` avec la moitié client du `CrossbeamIo`, comme les tests existants (`crates/game_net/tests/client_server.rs`). La prédiction reste active : le trajet en mémoire coûte jusqu'à une frame serveur plus une frame client, et le solo garde ainsi le même chemin de code que le réseau.
-- Démarrage : le thread serveur charge le monde (SQLite, ADR 0006 amendé le 2026-12-08), la carte globale (ADR 0016) et génère ce qu'il faut ; le client affiche un écran de chargement jusqu'à ce que le serveur soit `Started`, puis se connecte.
-- Arrêt : drapeau d'arrêt partagé (`Arc<AtomicBool>`) levé par le client à `AppExit` ou à la fermeture de la fenêtre, puis `join()` du thread serveur depuis le thread client. Le serveur sauvegarde avant de sortir, hors tick (INV-09). On ne joint **jamais** depuis le thread serveur (même piège que le `stop(waitForShutdown)` de Minecraft).
+**Two `App`s, two threads, without `unsafe`.**
+- `App` is not `Send` in Bevy 0.20.1 (`RunnerFn = Box<dyn FnOnce(App) -> AppExit>`, without a `Send` bound, read in `bevy_app-0.20.1/src/app.rs`). The server `App` is therefore **built inside** the thread that is spawned (`std::thread::Builder::new().name("server")`); only the configuration (`Send`) and the server half of `CrossbeamIo::new_pair()` cross the boundary. The `unsafe impl Send for SendApp` trick from lightyear's examples is forbidden here (INV-04).
+- The server thread runs its own loop (`update()` then waiting for the rest of `TICK_DURATION`), or `ScheduleRunnerPlugin` with a system that emits `AppExit` when the stop flag is raised. The server keeps its own clock (`Time` is a per-`World` resource).
+- The client `App` stays on the main thread (window). It is built **first**: Bevy's task pools are global statics (`OnceLock`, `bevy_tasks` 0.20), so the `TaskPoolOptions` of the first `App` apply to both. Server generation and client meshing therefore share the same pools; to be measured.
+- `LogPlugin` is added **only once**, in the client `App` (a second call logs "*Could not set global logger…*").
+- Local connection: the client uses `spawn_client(auth, transport)` with the client half of the `CrossbeamIo`, like the existing tests (`crates/game_net/tests/client_server.rs`). Prediction stays active: the in-memory trip costs up to one server frame plus one client frame, and solo thus keeps the same code path as the network.
+- Start-up: the server thread loads the world (SQLite, ADR 0006 amended on 2026-12-08), the global map (ADR 0016) and generates what is needed; the client shows a loading screen until the server is `Started`, then connects.
+- Shutdown: shared stop flag (`Arc<AtomicBool>`) raised by the client on `AppExit` or when the window is closed, then `join()` of the server thread from the client thread. The server saves before exiting, outside the tick (INV-09). We **never** join from the server thread (same trap as Minecraft's `stop(waitForShutdown)`).
 
-**Clé netcode par session, jamais la clé de dev.**
-- Le serveur intégré génère une clé aléatoire par session (`lightyear_netcode::crypto::generate_key()`, vu dans le code source 0.31.0). Le client local s'authentifie en `Authentication::Manual` avec cette clé, qui ne quitte jamais le processus. Ce n'est pas `DEV_PRIVATE_KEY` : le solo fonctionne sans la feature `dev`, et la règle « la clé de dev n'entre jamais dans une build sans `dev` » est inchangée.
-- Un joueur du LAN reçoit un `ConnectToken` signé avec cette clé, délivré par l'hôte (modèle de l'exemple `auth` de lightyear : petit service TCP qui remet des jetons). Le `client_id` est choisi par l'hôte, jamais par le demandeur (pas d'usurpation de l'id de l'hôte). Ce service est un nouveau chemin d'entrée : lectures bornées, délai, débit limité par adresse source, sources privées ou de lien local seulement, revue `server-authority-review`. Un code d'accès affiché par l'hôte peut conditionner la remise du jeton (point à confirmer).
+**Per-session netcode key, never the dev key.**
+- The integrated server generates a random key per session (`lightyear_netcode::crypto::generate_key()`, seen in the 0.31.0 source code). The local client authenticates with `Authentication::Manual` using this key, which never leaves the process. This is not `DEV_PRIVATE_KEY`: solo works without the `dev` feature, and the rule "the dev key never enters a build without `dev`" is unchanged.
+- A LAN player receives a `ConnectToken` signed with this key, issued by the host (model of lightyear's `auth` example: a small TCP service that hands out tokens). The `client_id` is chosen by the host, never by the requester (no spoofing of the host's id). This service is a new input path: bounded reads, timeout, rate limited per source address, private or link-local sources only, `server-authority-review` review. An access code displayed by the host may gate the handing out of the token (point to be confirmed).
 
-**« Ouvrir au LAN ».**
-- On ajoute `ServerUdpIo` et `LocalAddr(ip_lan:port)` **sur la même entité serveur** que le lien crossbeam : un seul serveur démarré par `App` est obligatoire (au-delà, lightyear classe la topologie `MultipleStartedServers`, invalide). Les liens UDP sont marqués `UdpLinkOfIO`, ce qui les distingue des liens crossbeam du même serveur ; netcode traite tous les `LinkOf` quel que soit le transport.
-- Le socket de jeu est lié à **l'adresse IP de l'interface LAN**, jamais à `0.0.0.0` ni à une adresse publique : la règle `check_exposure` de `crates/game_server/src/config.rs` s'applique telle quelle, et le clic « Ouvrir au LAN » tient lieu du `VOXEL_ALLOW_LAN=1` du serveur dédié.
-- `NetcodeConfig.server_addr_check` reste `true` (UDP en a besoin) : le jeton ou l'authentification manuelle du client local doit viser l'adresse attendue, ou l'adresse fictive du crossbeam s'ajoute à `additional_expected_addresses`.
-- INV-20 et la barrière X1 sont **inchangés** : LAN seulement, réseau de confiance. Avec lightyear 0.31.0, un client connecté peut encore épuiser la mémoire (#1808, #1815) et l'hôte ne sait pas expulser un seul client (#1812).
+**"Open to LAN".**
+- `ServerUdpIo` and `LocalAddr(ip_lan:port)` are added **on the same server entity** as the crossbeam link: a single started server per `App` is mandatory (beyond that, lightyear classifies the topology as `MultipleStartedServers`, invalid). UDP links are marked `UdpLinkOfIO`, which distinguishes them from the crossbeam links of the same server; netcode handles all `LinkOf`s whatever the transport.
+- The game socket is bound to **the IP address of the LAN interface**, never to `0.0.0.0` nor to a public address: the `check_exposure` rule of `crates/game_server/src/config.rs` applies as is, and the "Open to LAN" click stands in for the dedicated server's `VOXEL_ALLOW_LAN=1`.
+- `NetcodeConfig.server_addr_check` stays `true` (UDP needs it): the local client's token or manual authentication must target the expected address, or the crossbeam's fake address is added to `additional_expected_addresses`.
+- INV-20 and the X1 gate are **unchanged**: LAN only, trusted network. With lightyear 0.31.0, a connected client can still exhaust memory (#1808, #1815) and the host cannot kick a single client (#1812).
 
-**Découverte LAN par multicast UDP.**
-- Groupe et port à nous, pas ceux de Minecraft : **`239.255.86.79:45860`** (constantes `LAN_DISCOVERY_GROUP` et `LAN_DISCOVERY_PORT` *(prévues)* à côté de `DEFAULT_SERVER_PORT`, dans `game_net`). 239.0.0.0/8 est la plage à portée administrative et 239.255.0.0/16 la portée locale (RFC 2365, de mémoire, **non vérifié**) ; collision du port avec le registre IANA **non vérifiée**.
-- Annonceur (thread serveur, seulement tant que la partie est ouverte) : un datagramme toutes les 1,5 s, TTL 1 (`set_multicast_ttl_v4(1)` : ne traverse pas les routeurs). Contenu fixe et versionné : magie, `PROTOCOL_VERSION`, port de jeu, nom de partie borné (UTF-8, longueur plafonnée). Ni clé ni jeton. L'adresse de l'hôte est la source du datagramme. Ce format est sur le fil : sa création et chaque changement suivent INV-06 (`PROTOCOL_VERSION` + 1, changelog, golden).
-- Écouteur (client, seulement sur l'écran de recherche de parties) : `std::net::UdpSocket` (`join_multicast_v4`, lectures non bloquantes vidées une fois par frame). `socket2` 0.6.5, déjà dans `Cargo.lock` en dépendance transitive, sert seulement si plusieurs clients d'une même machine doivent écouter le port (`set_reuse_address`) ; l'ajouter en direct passe par `[workspace.dependencies]` (INV-14). Le datagramme est décodé avec bornes, sans panique ; source non privée rejetée ; 32 entrées au plus ; une annonce par seconde et par source ; expiration après 5 s de silence ; nom assaini avant affichage.
+**LAN discovery over UDP multicast.**
+- Our own group and port, not Minecraft's: **`239.255.86.79:45860`** (constants `LAN_DISCOVERY_GROUP` and `LAN_DISCOVERY_PORT` *(planned)* next to `DEFAULT_SERVER_PORT`, in `game_net`). 239.0.0.0/8 is the administratively scoped range and 239.255.0.0/16 the local scope (RFC 2365, from memory, **not verified**); port collision with the IANA registry **not verified**.
+- Announcer (server thread, only while the game is open): one datagram every 1.5 s, TTL 1 (`set_multicast_ttl_v4(1)`: does not cross routers). Fixed and versioned content: magic, `PROTOCOL_VERSION`, game port, bounded game name (UTF-8, capped length). No key, no token. The host's address is the datagram's source. This format is on the wire: its creation and each subsequent change follow INV-06 (`PROTOCOL_VERSION` + 1, changelog, golden).
+- Listener (client, only on the game search screen): `std::net::UdpSocket` (`join_multicast_v4`, non-blocking reads drained once per frame). `socket2` 0.6.5, already in `Cargo.lock` as a transitive dependency, is only used if several clients on the same machine must listen on the port (`set_reuse_address`); adding it directly goes through `[workspace.dependencies]` (INV-14). The datagram is decoded with bounds, without panicking; non-private source rejected; 32 entries at most; one announcement per second per source; expiry after 5 s of silence; name sanitised before display.
 
-**Pause du solo.**
-- Quand le menu est ouvert et qu'**aucun joueur du LAN n'est connecté**, on met en pause la **simulation** du serveur seulement (condition d'exécution sur ses ensembles `FixedUpdate`, ou `Time<Virtual>::pause()`), et le client cesse d'envoyer des inputs. Le réseau continue de tourner : netcode coupe un client après `client_timeout_secs` (3 s par défaut) sans paquets.
-- Dès qu'un joueur du LAN est connecté, plus de pause (règle de Minecraft).
-- À la mise en pause et à la sortie, le serveur sauvegarde, hors tick (INV-09).
+**Pausing solo play.**
+- When the menu is open and **no LAN player is connected**, only the server's **simulation** is paused (run condition on its `FixedUpdate` sets, or `Time<Virtual>::pause()`), and the client stops sending inputs. The network keeps running: netcode drops a client after `client_timeout_secs` (3 s by default) without packets.
+- As soon as a LAN player is connected, no more pause (Minecraft's rule).
+- On pausing and on exit, the server saves, outside the tick (INV-09).
 
-> Résumé : dans le contexte d'un jeu qui doit se jouer seul et s'ouvrir au réseau local sans serveur à lancer, face au risque de deux chemins de code client et de règles de dépendances affaiblies, nous choisissons un binaire `game` qui fait tourner l'`App` serveur sur son propre thread, reliée au client par crossbeam, avec une clé netcode par session, un socket UDP ajouté au même serveur pour le LAN et une annonce multicast, pour obtenir un solo identique au jeu en réseau et des frontières de crates intactes, en acceptant deux copies du monde en mémoire et plusieurs points de lightyear non démontrés.
+> Summary: in the context of a game that must be playable alone and open to the local network without a server to launch, facing the risk of two client code paths and weakened dependency rules, we choose a `game` binary that runs the server `App` on its own thread, linked to the client by crossbeam, with a per-session netcode key, a UDP socket added to the same server for the LAN and a multicast announcement, to get solo play identical to networked play and intact crate boundaries, accepting two copies of the world in memory and several unproven lightyear points.
 
-### Conséquences
+### Consequences
 
-- Positif : un seul chemin de code client (prédiction, protocole, validation serveur) testé par le solo comme par le réseau ; le serveur intégré exécute exactement le code du serveur dédié.
-- Positif : `game_client` et `game_server` restent indépendants ; la règle « seul `game` assemble » se vérifie mécaniquement.
-- Négatif : deux mondes en mémoire (le `ServerWorld` avec ses messages encodés, et le `VoxelWorld` du client), comme Minecraft ; à mesurer avant d'optimiser (partage par `Arc` écarté pour l'instant : il contournerait le chemin réseau pour l'hôte seul).
-- Négatif : un crate de plus, et le binaire du joueur embarque `sqlx` et SQLite.
-- Négatif : nouveaux chemins d'entrée (remise de jetons, écoute des annonces), à borner et à relire.
-- Code et agents :
-  - carte du workspace dans `AGENTS.md` et `docs/ARCHITECTURE.md` : ligne `game` (mis à jour avec cet ADR) ;
-  - `FORBIDDEN_DEPS` : entrées `game_client → game_server` et `game_server → game_client` (PR de création du crate) ;
-  - `crates/game/AGENTS.md` à écrire avec le crate ; `crates/game_client/AGENTS.md` (cible bibliothèque, clé de session du solo, commande de lancement) et `crates/game_server/AGENTS.md` (construction de l'`App` sans `LogPlugin`, annonceur) mis à jour par les PR d'implémentation ;
-  - commande « Lancer » de `AGENTS.md` : `cargo run -p game` pour le solo, quand le crate existera ;
-  - termes ajoutés à `docs/GLOSSARY.md` (serveur intégré, ouvrir au LAN, découverte LAN, clé de session) ;
-  - nouvel invariant INV-21 dans `docs/INVARIANTS.md` (le client ne génère pas de terrain et ne reçoit ni la seed ni la carte globale) ; INV-11 précise « client sans serveur ».
+- Positive: a single client code path (prediction, protocol, server validation) tested by solo as well as by the network; the integrated server runs exactly the dedicated server's code.
+- Positive: `game_client` and `game_server` stay independent; the rule "only `game` assembles" is checked mechanically.
+- Negative: two worlds in memory (the `ServerWorld` with its encoded messages, and the client's `VoxelWorld`), like Minecraft; to be measured before optimising (sharing through `Arc` ruled out for now: it would bypass the network path for the host alone).
+- Negative: one more crate, and the player's binary embeds `sqlx` and SQLite.
+- Negative: new input paths (token hand-out, listening for announcements), to be bounded and reviewed.
+- Code and agents:
+  - workspace map in `AGENTS.md` and `docs/ARCHITECTURE.md`: `game` row (updated with this ADR);
+  - `FORBIDDEN_DEPS`: entries `game_client → game_server` and `game_server → game_client` (PR that creates the crate);
+  - `crates/game/AGENTS.md` to write with the crate; `crates/game_client/AGENTS.md` (library target, solo session key, launch command) and `crates/game_server/AGENTS.md` (building the `App` without `LogPlugin`, announcer) updated by the implementation PRs;
+  - "Run" command of `AGENTS.md`: `cargo run -p game` for solo, once the crate exists;
+  - terms added to `docs/GLOSSARY.md` (integrated server, open to LAN, LAN discovery, session key);
+  - new invariant INV-21 in `docs/INVARIANTS.md` (the client does not generate terrain and receives neither the seed nor the global map); INV-11 specifies "client without server".
 
 ### Confirmation
 
-- `cargo xtask deps-check` : `game_client` sans `game_server`, `game_persistence`, `sqlx`, `game_worldgen` ; `game_server` sans `game_client`.
-- Test d'intégration dans `game` (ou `game_server/tests`) : serveur sur un thread, client sur un autre, connexion crossbeam, arrêt par drapeau puis `join()` sans blocage ni panique.
-- Test : un serveur avec un lien crossbeam **et** un lien UDP sur `127.0.0.1` accepte les deux clients, qui se voient.
-- Test de pause : simulation figée plus de 3 s sans déconnexion du client local ; aucune pause dès qu'un second client est connecté.
-- Tests du format d'annonce (golden, proptest aller-retour, taille maximale) et de l'écouteur (source publique, flood, nom trop long refusés).
-- Revue `server-authority-review` du service de jetons et de l'écouteur.
-- À remettre en cause si crossbeam + UDP sur un même serveur ne fonctionne pas avec lightyear 0.31 (repli : relancer l'`App` serveur avec l'UDP à l'ouverture au LAN), ou si la mémoire du solo dépasse un budget à fixer.
+- `cargo xtask deps-check`: `game_client` without `game_server`, `game_persistence`, `sqlx`, `game_worldgen`; `game_server` without `game_client`.
+- Integration test in `game` (or `game_server/tests`): server on one thread, client on another, crossbeam connection, shutdown by flag then `join()` without blocking or panicking.
+- Test: a server with a crossbeam link **and** a UDP link on `127.0.0.1` accepts both clients, which see each other.
+- Pause test: simulation frozen for more than 3 s without disconnecting the local client; no pause as soon as a second client is connected.
+- Tests of the announcement format (golden, round-trip proptest, maximum size) and of the listener (public source, flood, overly long name refused).
+- `server-authority-review` review of the token service and of the listener.
+- To be called into question if crossbeam + UDP on the same server does not work with lightyear 0.31 (fallback: restart the server `App` with UDP when opening to LAN), or if solo memory exceeds a budget to be set.
 
-## Avantages et inconvénients des options
+## Pros and cons of the options
 
 ### 2. `HostClient`
-- Pour : un seul `App`, pas de transport pour l'hôte, montré par les exemples de lightyear.
-- Contre : la prédiction est désactivée pour l'hôte (`should_run` exclut `HostClient`, `lightyear_prediction-0.31.0/src/plugin.rs`), d'où un second chemin de jeu ; ressources client et serveur dans le même `World` (deux `VoxelWorld`, `SimPlugin` enregistré deux fois) ; tick serveur lié au rythme des frames ; bugs ouverts sur les inputs de l'hôte (#1816 en 0.31, #1348) et longue liste de bugs fermés au même endroit.
+- Pro: a single `App`, no transport for the host, shown by lightyear's examples.
+- Con: prediction is disabled for the host (`should_run` excludes `HostClient`, `lightyear_prediction-0.31.0/src/plugin.rs`), hence a second gameplay path; client and server resources in the same `World` (two `VoxelWorld`s, `SimPlugin` registered twice); server tick tied to the frame rate; open bugs on the host's inputs (#1816 in 0.31, #1348) and a long list of closed bugs in the same place.
 
 ### 3. `SubApp`
-- Pour : `World` séparé, prévu par Bevy.
-- Contre : mise à jour depuis la boucle de frames du client : le tick serveur dépend du framerate et s'arrête si la fenêtre est réduite ou bloquée par la vsync.
+- Pro: separate `World`, provided for by Bevy.
+- Con: updated from the client's frame loop: the server tick depends on the frame rate and stops if the window is minimised or blocked by vsync.
 
-### 4. Processus fils
-- Pour : isolation totale, aucun changement aux crates.
-- Contre : deux exécutables à livrer et à synchroniser, transport UDP sur la boucle locale même en solo, arrêt et erreurs plus difficiles à coordonner, pas de mode « ouvrir au LAN » sans redémarrer.
+### 4. Child process
+- Pro: total isolation, no change to the crates.
+- Con: two executables to ship and keep in sync, UDP transport over loopback even in solo, shutdown and errors harder to coordinate, no "open to LAN" mode without restarting.
 
-### b. Persistance optionnelle dans `game_server`
-- Pour : pas de crate de plus.
-- Contre : `game_client` dépendrait du serveur ; la règle « client sans serveur » ne serait plus vérifiable, et les features additives de Cargo finiraient par réactiver la persistance.
+### b. Optional persistence in `game_server`
+- Pro: no extra crate.
+- Con: `game_client` would depend on the server; the rule "client without server" would no longer be checkable, and Cargo's additive features would end up re-enabling persistence.
 
-## Points à confirmer et références
+## Open points and references
 
-- **Non vérifié** : un serveur lightyear 0.31 avec des liens crossbeam et UDP en même temps (déduit de la doc de `UdpLinkOfIO` et de la requête netcode, sans exemple ni test amont). Premier test à écrire.
-- **Non vérifié** : ajouter `ServerUdpIo` à un serveur déjà `Started`. Repli : sauvegarder et relancer l'`App` serveur avec l'UDP, le client local se reconnecte.
-- **Non vérifié** : comportement de la synchronisation de tick et de la timeline de lightyear quand la simulation du serveur est en pause (risque de long rollback à la reprise). Repli : laisser tourner le tick et ignorer les inputs pendant la pause.
-- **Non vérifié** : invite du pare-feu Windows au premier `bind`, réception multicast et boucle locale multicast sous Windows.
-- **Non vérifié** : aucun plugin client (winit, audio, gilrs) ne gêne un second `App` sur un thread secondaire (l'`App` serveur n'a que `MinimalPlugins`).
-- Choix de l'interface LAN : la bibliothèque standard n'énumère pas les interfaces ; `if-addrs` 0.16.0 (crates.io, 2026-12-07) serait une nouvelle dépendance, à éviter si une astuce std suffit.
+- **Not verified**: a lightyear 0.31 server with crossbeam and UDP links at the same time (deduced from the docs of `UdpLinkOfIO` and from the netcode query, without an upstream example or test). First test to write.
+- **Not verified**: adding `ServerUdpIo` to a server that is already `Started`. Fallback: save and restart the server `App` with UDP, the local client reconnects.
+- **Not verified**: behaviour of lightyear's tick synchronisation and timeline when the server's simulation is paused (risk of a long rollback on resume). Fallback: keep the tick running and ignore inputs during the pause.
+- **Not verified**: Windows firewall prompt on the first `bind`, multicast reception and multicast loopback under Windows.
+- **Not verified**: no client plugin (winit, audio, gilrs) gets in the way of a second `App` on a secondary thread (the server `App` only has `MinimalPlugins`).
+- Choice of the LAN interface: the standard library does not enumerate interfaces; `if-addrs` 0.16.0 (crates.io, 2026-12-07) would be a new dependency, to avoid if a std trick is enough.
 - **Identity of the host before "open to LAN" (added 2026-12-09, ADR 0026 amendment)**: the integrated server grants the host its abilities (flight) by `PeerId::Netcode(1)`, and under `Authentication::Manual` a client picks its own `client_id`. Safe while the only link is the in-memory one; before LAN opens, identify the host by the server-side entity of its in-memory link, or require host-issued connect tokens (ids assigned by the host), so a LAN player cannot claim id 1.
-- Code d'accès obligatoire ou non pour la remise de jetons ; transport de la remise (TCP dédié ou requête/réponse sur le socket de découverte).
-- Garder ou supprimer le `main.rs` mince de `game_client`.
-- Mesures : mémoire du solo, aller-retour crossbeam réel (RTT de lightyear dans les tests), concurrence des pools de tâches.
-- Sources : notes `research_notes/Integrated server solo and LAN/integrated_server.md` (code source de lightyear 0.31.0, bevy_app 0.20.1, bevy_tasks et bevy_log 0.20, socket2 0.6.5 dans le registre cargo ; exemples lightyear au tag 0.31.0 ; minecraft.wiki ; Yarn ; issues lightyear #1348, #1808, #1812, #1815, #1816, #1818).
+- Access code mandatory or not for the token hand-out; transport of the hand-out (dedicated TCP or request/response on the discovery socket).
+- Keep or remove the thin `main.rs` of `game_client`.
+- Measurements: solo memory, actual crossbeam round trip (lightyear's RTT in the tests), contention on the task pools.
+- Sources: notes `research_notes/Integrated server solo and LAN/integrated_server.md` (source code of lightyear 0.31.0, bevy_app 0.20.1, bevy_tasks and bevy_log 0.20, socket2 0.6.5 in the cargo registry; lightyear examples at tag 0.31.0; minecraft.wiki; Yarn; lightyear issues #1348, #1808, #1812, #1815, #1816, #1818).

@@ -1,75 +1,75 @@
 ---
-status: Proposé
+status: Proposed
 date: 2026-12-07
-decision-makers: <toi>
-consulted: agent Claude (rapport `reports/Modular content and voxel mods.md`)
+decision-makers: project owner
+consulted: Claude agent (report `reports/Modular content and voxel mods.md`)
 ---
 
-# ADR-0010 : Crate `game_content`, pur et sans Bevy, pour les packs, les ids et le hash de contenu
+# ADR-0010: `game_content` crate, pure and Bevy-free, for packs, ids and the content hash
 
-> Direction approuvée par l'utilisateur le 2026-12-07. Statut laissé à « Proposé » : à passer en « Accepté » après relecture.
+> Direction approved by the owner on 2026-12-07. Status left at "Proposed": to be moved to "Accepted" after review.
 
-## Contexte et problème
+## Context and problem statement
 
-L'ADR 0009 fait venir le contenu de packs RON. Quelqu'un doit lire les manifestes, résoudre les dépendances, valider les définitions, attribuer les ids de la table du monde et calculer le hash de contenu. Cette logique est pure et partagée : le serveur l'exécute au démarrage, le client en a besoin pour vérifier l'instantané reçu (ADR 0012) et pour la boucle locale de démo. Les types du registre de blocs vivent déjà dans `game_voxel` (le mesher en a besoin), mais les objets et recettes à venir n'y ont pas leur place. La carte des crates de l'ADR 0001 ne prévoit aucun endroit pour ce code.
+ADR 0009 makes content come from RON packs. Something has to read the manifests, resolve dependencies, validate definitions, assign the world table's ids and compute the content hash. This logic is pure and shared: the server runs it on startup, the client needs it to verify the received snapshot (ADR 0012) and for the local demo loop. The block registry types already live in `game_voxel` (the mesher needs them), but upcoming items and recipes do not belong there. The crate map of ADR 0001 provides no place for this code.
 
-## Facteurs de décision
+## Decision drivers
 
-- Logique testable sans Bevy ni fichiers (tests en quelques secondes).
-- Respect de la carte : `game_voxel` sans Bevy, `game_sim` sans I/O, `game_protocol` limité au format sur le fil.
-- Partage exact entre client et serveur (même hash, même validation).
-- Peu de crates de plus pour un développeur solo.
+- Logic testable without Bevy or files (tests in a few seconds).
+- Respect for the map: `game_voxel` without Bevy, `game_sim` without I/O, `game_protocol` limited to the wire format.
+- Exact sharing between client and server (same hash, same validation).
+- Few extra crates for a solo developer.
 
-## Options envisagées
+## Considered options
 
-1. Tout mettre dans `game_voxel`.
-2. Mettre le chargement dans `game_server` (et le dupliquer côté client).
-3. **Nouveau crate `game_content`, sans Bevy ni I/O, qui dépend de `game_voxel` seulement.**
+1. Put everything in `game_voxel`.
+2. Put loading in `game_server` (and duplicate it on the client side).
+3. **New `game_content` crate, without Bevy or I/O, depending on `game_voxel` only.**
 
-## Décision
+## Decision
 
-Option retenue : **3**.
+Chosen option: **3**.
 
-- `crates/game_content` contient :
-  - le parsing RON des manifestes `pack.ron` et des définitions (`blocks.ron`, plus tard `items.ron`, `recipes.ron`, mobs) ;
-  - la validation qui collecte toutes les erreurs (ADR 0009) ;
-  - la résolution des dépendances et l'ordre de chargement (ADR 0011) ;
-  - l'attribution des ids, fonction pure `assign_ids(table_existante, définitions) -> table` (ADR 0009) et la construction de la liste `Vec<BlockDef>` passée à `BlockRegistry::new`, substituts inconnus compris ;
-  - le calcul du **hash de contenu** sur l'encodage canonique des définitions (ADR 0012).
-- **Dépendances autorisées** : `game_voxel` seulement, parmi les crates internes. Externes prévues : `serde`, `ron`, `semver`, `thiserror`, `postcard` et un crate de hash (ADR 0012), déclarées dans `[workspace.dependencies]` au moment de l'usage (INV-14).
-- **Interdits** : Bevy, toute I/O (fichiers, réseau, horloge). Les binaires (`game_server`, `game_client`) lisent les fichiers et passent des `&str` (ou des octets) aux fonctions pures.
-- **Peuvent dépendre de `game_content`** : `game_sim`, `game_server`, `game_client`. Pas `game_protocol` (le format sur le fil ne connaît pas les packs), ni `game_persistence` (elle stocke la table nom→id sans avoir besoin de la logique des packs).
-- Les **types** du registre de blocs (`BlockRegistry`, `BlockFlags`, `BlockDef`, `AIR_NAME`) restent dans `game_voxel`, car le mesher les lit et `game_voxel` ne dépend de rien.
-- Création du crate : à l'étape A4 du plan (premier parsing de `blocks.ron`), pas avant. La règle de `cargo xtask deps-check` (`FORBIDDEN_DEPS` dans `crates/xtask`) est mise à jour dans l'étape qui crée le crate, pas par cet ADR.
+- `crates/game_content` contains:
+  - RON parsing of the `pack.ron` manifests and of definitions (`blocks.ron`, later `items.ron`, `recipes.ron`, mobs);
+  - the validation that collects all errors (ADR 0009);
+  - dependency resolution and load order (ADR 0011);
+  - id assignment, the pure function `assign_ids(existing_table, definitions) -> table` (ADR 0009), and building the `Vec<BlockDef>` list passed to `BlockRegistry::new`, unknown substitutes included;
+  - computing the **content hash** over the canonical encoding of the definitions (ADR 0012).
+- **Allowed dependencies**: `game_voxel` only, among internal crates. Planned external ones: `serde`, `ron`, `semver`, `thiserror`, `postcard` and a hash crate (ADR 0012), declared in `[workspace.dependencies]` when first used (INV-14).
+- **Forbidden**: Bevy, any I/O (files, network, clock). The binaries (`game_server`, `game_client`) read the files and pass `&str` (or bytes) to the pure functions.
+- **May depend on `game_content`**: `game_sim`, `game_server`, `game_client`. Not `game_protocol` (the wire format does not know about packs), nor `game_persistence` (it stores the name→id table without needing the pack logic).
+- The block registry **types** (`BlockRegistry`, `BlockFlags`, `BlockDef`, `AIR_NAME`) stay in `game_voxel`, because the mesher reads them and `game_voxel` depends on nothing.
+- Crate creation: at step A4 of the plan (first parsing of `blocks.ron`), not before. The `cargo xtask deps-check` rule (`FORBIDDEN_DEPS` in `crates/xtask`) is updated in the step that creates the crate, not by this ADR.
 
-> Résumé : dans le contexte d'un contenu chargé depuis des packs par le serveur et vérifié par le client, face à une carte des crates qui n'a pas de place pour une logique pure de contenu, nous créons `game_content`, sans Bevy ni I/O, dépendant de `game_voxel` seulement, pour obtenir un chargement identique et testable des deux côtés, en acceptant un crate de plus.
+> Summary: in the context of content loaded from packs by the server and verified by the client, facing a crate map that has no place for pure content logic, we create `game_content`, without Bevy or I/O, depending on `game_voxel` only, to get identical and testable loading on both sides, accepting one more crate.
 
-### Conséquences
+### Consequences
 
-- Positif : la validation, l'ordre de chargement et le hash sont testés par des tests unitaires et proptest rapides, sans Bevy.
-- Positif : client et serveur partagent le même code pour le hash : un écart est un bug, pas une divergence d'implémentation.
-- Négatif : un crate de plus à compiler et à tenir dans la carte.
-- **ADR 0001** : la liste des crates gagne `game_content`. Note ajoutée dans l'ADR 0001.
-- Code et agents : `AGENTS.md` (carte du workspace) et `docs/ARCHITECTURE.md` (carte du code) sont mis à jour par cet ADR ; `crates/xtask` (`deps-check`) et `Cargo.toml` le seront à la création du crate. Le crate aura son `AGENTS.md` (règles : pas d'I/O, `deny_unknown_fields`, erreurs collectées, pas d'itération de `HashMap`).
+- Positive: validation, load order and the hash are tested by fast unit tests and proptest, without Bevy.
+- Positive: client and server share the same code for the hash: a mismatch is a bug, not an implementation divergence.
+- Negative: one more crate to compile and to keep in the map.
+- **ADR 0001**: the list of crates gains `game_content`. Note added in ADR 0001.
+- Code and agents: `AGENTS.md` (workspace map) and `docs/ARCHITECTURE.md` (code map) are updated by this ADR; `crates/xtask` (`deps-check`) and `Cargo.toml` will be when the crate is created. The crate will have its own `AGENTS.md` (rules: no I/O, `deny_unknown_fields`, collected errors, no `HashMap` iteration).
 
 ### Confirmation
 
-- `cargo xtask deps-check` (une fois mis à jour) refuse Bevy dans `game_content` et toute dépendance de `game_content` vers un crate interne autre que `game_voxel`.
-- Revue : aucun `std::fs`, `std::net` ni horloge dans `game_content`.
-- À remettre en cause si `game_content` reste limité aux blocs après l'arrivée de l'inventaire : il pourrait alors être refondu dans `game_voxel`.
+- `cargo xtask deps-check` (once updated) rejects Bevy in `game_content` and any dependency of `game_content` on an internal crate other than `game_voxel`.
+- Review: no `std::fs`, `std::net` or clock in `game_content`.
+- To be called into question if `game_content` stays limited to blocks after the inventory arrives: it could then be merged back into `game_voxel`.
 
-## Avantages et inconvénients des options
+## Pros and cons of the options
 
-### 1. Tout dans `game_voxel`
-- Pour : aucun crate de plus.
-- Contre : `game_voxel` (coordonnées, chunks, meshing) se charge de RON, de semver, de manifestes, puis d'objets et de recettes qui n'ont rien de voxel.
+### 1. Everything in `game_voxel`
+- Pro: no extra crate.
+- Con: `game_voxel` (coordinates, chunks, meshing) takes on RON, semver, manifests, then items and recipes that have nothing to do with voxels.
 
-### 2. Chargement dans `game_server`
-- Pour : la lecture des fichiers et le parsing au même endroit.
-- Contre : le client a besoin du même hash et de la même validation ; il faudrait dupliquer le code ou faire dépendre le client du serveur (interdit).
+### 2. Loading in `game_server`
+- Pro: file reading and parsing in the same place.
+- Con: the client needs the same hash and the same validation; the code would have to be duplicated or the client would have to depend on the server (forbidden).
 
-## Points à confirmer et références
+## Open points and references
 
-- Nom du crate : `game_content` proposé (cohérent avec `game_*`).
-- `semver` 1.0.28, `ron` 0.12.3 : vérifiés sur crates.io le 2026-12-07.
-- Rapport `reports/Modular content and voxel mods.md`, section « Où vit chaque morceau dans la carte des crates ».
+- Crate name: `game_content` proposed (consistent with `game_*`).
+- `semver` 1.0.28, `ron` 0.12.3: verified on crates.io on 2026-12-07.
+- Report `reports/Modular content and voxel mods.md`, section "Where each piece lives in the crate map".

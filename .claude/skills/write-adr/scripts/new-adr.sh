@@ -32,8 +32,8 @@ target="$dir/$next-$slug.md"
 
 today="$(date +%Y-%m-%d)"
 title_sed="$(printf '%s' "$title" | sed 's/[\/&]/\\&/g')"   # escape / and & for sed
-sed -e "s/^date: AAAA-MM-JJ/date: $today/" \
-    -e "s/^# ADR-NNNN : .*/# ADR-$next : $title_sed/" \
+sed -e "s/^date: YYYY-MM-DD/date: $today/" \
+    -e "s/^# ADR-NNNN: .*/# ADR-$next: $title_sed/" \
     "$template" > "$target"
 
 echo "$target"

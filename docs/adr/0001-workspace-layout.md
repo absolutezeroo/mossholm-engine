@@ -1,77 +1,77 @@
 ---
-status: Proposé
+status: Proposed
 date: 2026-12-07
-decision-makers: <toi>
+decision-makers: project owner
 ---
 
-# ADR-0001 : Workspace Cargo plat à manifeste virtuel, crates séparés par couche
+# ADR-0001: Flat Cargo workspace with a virtual manifest, crates split by layer
 
-## Contexte et problème
+## Context and problem statement
 
-Le jeu comporte un client, un serveur et du code partagé : simulation, protocole, voxels. Il faut un découpage qui garde la compilation rapide (Bevy est lourd), rende les frontières vérifiables et reste simple pour un dev solo qui débute en Rust.
+The game has a client, a server and shared code: simulation, protocol, voxels. It needs a split that keeps compilation fast (Bevy is heavy), makes the boundaries checkable and stays simple for a solo developer who is new to Rust.
 
-## Facteurs de décision
+## Decision drivers
 
-- Temps de compilation de la boucle courante (`cargo check -p …`).
-- Frontières de couches vérifiables par le compilateur et la CI plutôt que par la discipline.
-- Peu de maintenance de la structure.
-- Montée de Bevy en une fois.
+- Compile time of the everyday loop (`cargo check -p …`).
+- Layer boundaries checked by the compiler and CI rather than by discipline.
+- Little maintenance of the structure.
+- Upgrading Bevy in one go.
 
-## Options envisagées
+## Considered options
 
-1. Un seul crate avec des modules `client/`, `server/`, `shared/`, et des features.
-2. Workspace hiérarchique (`crates/shared/net/…`).
-3. **Workspace plat `crates/*` à manifeste virtuel** (recommandation de matklad, auteur de rust-analyzer).
+1. A single crate with `client/`, `server/`, `shared/` modules, and features.
+2. Hierarchical workspace (`crates/shared/net/…`).
+3. **Flat `crates/*` workspace with a virtual manifest** (recommended by matklad, author of rust-analyzer).
 
-## Décision
+## Decision
 
-Option retenue : **3**.
-- Manifeste virtuel, `resolver = "3"`, `edition = "2024"`.
-- Versions centralisées dans `[workspace.dependencies]`, lints dans `[workspace.lints]`, métadonnées dans `[workspace.package]`.
-- Chaque dossier porte le nom exact de son crate. Crates internes en `version = "0.0.0"`, `publish = false`.
-- Automatisation dans un crate `xtask`.
+Chosen option: **3**.
+- Virtual manifest, `resolver = "3"`, `edition = "2024"`.
+- Versions centralised in `[workspace.dependencies]`, lints in `[workspace.lints]`, metadata in `[workspace.package]`.
+- Each folder has the exact name of its crate. Internal crates at `version = "0.0.0"`, `publish = false`.
+- Automation in an `xtask` crate.
 
-Crates :
-- `game_voxel`, `game_protocol` (sans Bevy) ;
-- `game_content` (sans Bevy ni I/O, dépend de `game_voxel` seulement) : ajouté par l'ADR 0010 (2026-12-07) ;
-- `game_sim` (Bevy ECS sans rendu) ;
-- `game_net` (colle réseau) ;
-- `game_persistence` (sans Bevy) ;
-- `game_server`, `game_client` (binaires) ;
-- `game` (binaire du joueur, client + serveur intégré ; `game_client` et `game_server` deviennent aussi des bibliothèques) : ajouté par l'ADR 0018 (2026-12-08) ;
+Crates:
+- `game_voxel`, `game_protocol` (without Bevy);
+- `game_content` (without Bevy or I/O, depends on `game_voxel` only): added by ADR 0010 (2026-12-07);
+- `game_sim` (Bevy ECS without rendering);
+- `game_net` (networking glue);
+- `game_persistence` (without Bevy);
+- `game_server`, `game_client` (binaries);
+- `game` (the player's binary, client + integrated server; `game_client` and `game_server` also become libraries): added by ADR 0018 (2026-12-08);
 - `xtask`.
 
-> Résumé : dans le contexte d'un MMO client/serveur en Bevy, face au coût de compilation et au risque de couplage, nous choisissons un workspace plat à couches pour obtenir des frontières vérifiées et des itérations rapides, en acceptant un peu de cérémonie (un `Cargo.toml` par crate).
+> Summary: in the context of a client/server MMO in Bevy, facing the cost of compilation and the risk of coupling, we choose a flat, layered workspace to get checked boundaries and fast iterations, accepting a little ceremony (one `Cargo.toml` per crate).
 
-### Conséquences
+### Consequences
 
-- Positif :
-  - les crates purs se compilent et se testent en quelques secondes ;
-  - les dépendances interdites sont détectées par `cargo xtask deps-check` ;
-  - changer de bibliothèque réseau ne touche que `game_net`.
-- Négatif :
-  - plus de fichiers ;
-  - un type partagé doit vivre dans le bon crate (souvent `game_protocol` ou `game_voxel`).
-- Bevy est déclaré `default-features = false` au niveau workspace. Les features sont additives et une dépendance de workspace ne peut pas être optionnelle, donc chaque crate active les siennes.
-- `unsafe_code = "forbid"` au niveau workspace. Un crate qui aurait besoin de `unsafe` ne peut pas le surcharger : voir INV-07.
-- Rust 1.100 active le lint `cargo::unused_dependencies` (warn) : ne déclarer une dépendance qu'au moment de l'utiliser.
+- Positive:
+  - the pure crates compile and test in a few seconds;
+  - forbidden dependencies are detected by `cargo xtask deps-check`;
+  - changing the networking library only touches `game_net`.
+- Negative:
+  - more files;
+  - a shared type must live in the right crate (often `game_protocol` or `game_voxel`).
+- Bevy is declared `default-features = false` at workspace level. Features are additive and a workspace dependency cannot be optional, so each crate enables its own.
+- `unsafe_code = "forbid"` at workspace level. A crate that would need `unsafe` cannot override it: see INV-07.
+- Rust 1.100 enables the `cargo::unused_dependencies` lint (warn): only declare a dependency when it is used.
 
 ### Confirmation
 
-`cargo xtask deps-check` en CI. Tout nouveau crate passe par une mise à jour de ce fichier et de `ARCHITECTURE.md`.
+`cargo xtask deps-check` in CI. Every new crate goes through an update of this file and of `ARCHITECTURE.md`.
 
-## Avantages et inconvénients des options
+## Pros and cons of the options
 
-### 1. Crate unique
-- Pour : simple au début.
-- Contre : chaque modification recompile tout, Bevy avec rendu se retrouve dans le serveur, les frontières ne sont vérifiées par rien.
+### 1. Single crate
+- Pro: simple at the start.
+- Con: every change recompiles everything, Bevy with rendering ends up in the server, nothing checks the boundaries.
 
-### 2. Hiérarchique
-- Pour : regroupement visuel.
-- Contre : l'arbre se dégrade avec le temps, les chemins deviennent longs.
+### 2. Hierarchical
+- Pro: visual grouping.
+- Con: the tree degrades over time, paths get long.
 
-## Points à confirmer et références
+## Open points and references
 
-- Faut-il séparer `game_worldgen` de `game_server` dès le départ ? Proposition : non, on le fait quand la worldgen dépasse quelques milliers de lignes.
-- Faut-il un `default-members` pour exclure le client des jobs CI serveur ? À voir selon le temps de CI.
-- matklad, *Large Rust Workspaces* (2021) ; Cargo Book, *Workspaces*.
+- Should `game_worldgen` be split from `game_server` from the start? Proposal: no, do it when worldgen exceeds a few thousand lines.
+- Is a `default-members` needed to exclude the client from server CI jobs? To be seen depending on CI time.
+- matklad, *Large Rust Workspaces* (2021); Cargo Book, *Workspaces*.

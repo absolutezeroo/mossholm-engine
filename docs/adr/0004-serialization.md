@@ -1,76 +1,76 @@
 ---
-status: Proposé
+status: Proposed
 date: 2026-12-07
-decision-makers: <toi>
+decision-makers: project owner
 ---
 
-# ADR-0004 : Sérialisation postcard, bitcode réservé au chemin chaud mesuré, bincode interdit
+# ADR-0004: postcard serialisation, bitcode reserved for the measured hot path, bincode forbidden
 
-## Contexte et problème
+## Context and problem statement
 
-Il faut un format binaire compact pour les messages réseau et un format pour les données persistées. Aucun des formats compacts courants n'est auto-descriptif : le versionnage est notre responsabilité.
+We need a compact binary format for network messages and a format for persisted data. None of the common compact formats is self-describing: versioning is our responsibility.
 
-## Facteurs de décision
+## Decision drivers
 
-- Taille sur le fil et vitesse.
-- Format par défaut des bibliothèques réseau (moins de colle).
-- Maintenance du crate.
-- Risque de corruption silencieuse lors d'une évolution.
+- Size on the wire and speed.
+- Default format of the networking libraries (less glue).
+- Maintenance of the crate.
+- Risk of silent corruption when the format evolves.
 
-## Options envisagées
+## Considered options
 
-1. **postcard 1.2** (nov. 2026) : défaut de lightyear et de bevy_replicon, varint, sans std possible.
-2. bitcode 0.6.9 (dernière version : déc. 2025). Le plus compact du *rust_serialization_benchmark* : environ 26 % plus petit que postcard sur le jeu de données mk48 et environ 12 % sur minecraft_savedata, avec une sérialisation 2,5 à 3,6 fois plus rapide.
-3. rkyv 0.8 : zéro-copie, désérialisation très rapide, mais octets plus gros.
-4. bincode : **non maintenu**. La 3.0.0 (2025-12-16) est une version « pierre tombale » qui annonce l'arrêt du projet. Il existe un fork, bincode-next.
-5. Bit-packing manuel pour quelques messages critiques.
+1. **postcard 1.2** (Nov. 2026): default of lightyear and bevy_replicon, varint, usable without std.
+2. bitcode 0.6.9 (latest version: Dec. 2025). The most compact in the *rust_serialization_benchmark*: about 26% smaller than postcard on the mk48 dataset and about 12% on minecraft_savedata, with serialisation 2.5 to 3.6 times faster.
+3. rkyv 0.8: zero-copy, very fast deserialisation, but larger bytes.
+4. bincode: **unmaintained**. 3.0.0 (2025-12-16) is a "tombstone" release that announces the end of the project. There is a fork, bincode-next.
+5. Manual bit-packing for a few critical messages.
 
-## Décision
+## Decision
 
-- **postcard** pour tous les messages réseau (défaut des bibliothèques).
-- **bitcode** ou bit-packing manuel uniquement pour les composants les plus fréquents, **après mesure** de la bande passante, via le hook de sérialisation personnalisée de la bibliothèque réseau.
-- **bincode interdit** (`deny.toml`).
-- Persistance : données relationnelles en SQL (ADR 0006), blobs de chunk dans le format de l'ADR 0005 compressé en zstd. rkyv à réévaluer si le chargement des chunks devient un goulot.
+- **postcard** for all network messages (the libraries' default).
+- **bitcode** or manual bit-packing only for the most frequent components, **after measuring** bandwidth, through the networking library's custom serialisation hook.
+- **bincode forbidden** (`deny.toml`).
+- Persistence: relational data in SQL (ADR 0006), chunk blobs in the format of ADR 0005 compressed with zstd. rkyv to be re-evaluated if chunk loading becomes a bottleneck.
 
-Règles de versionnage (INV-06) :
-- `PROTOCOL_VERSION` est échangé au handshake ; une version différente entraîne un rejet propre avec message.
-- postcard encode l'**index** de variante et l'**ordre** des champs. On ajoute les variantes à la fin, on ne réordonne jamais, et toute modification incrémente la version.
-- `#[serde(default)]` et `Option` n'offrent **aucune** compatibilité ascendante avec postcard.
-- Pas de `usize` sur le fil. Les positions sont quantifiées : coordonnées en virgule fixe (par exemple 1/256 de bloc, relatives au chunk), angles sur 8 à 16 bits. Le serveur simule sur les valeurs quantifiées.
-  - Précisé par l'ADR 0007 (2026-12-07) : l'exemple « 1/256 » est trop grossier. La simulation utilise des `i32` en 1/4096 de bloc, transmis tels quels (coordonnées monde, varint postcard), et le yaw des inputs est un `u16`.
-- Un test golden (insta) des octets de chaque variante détecte tout changement de format involontaire.
+Versioning rules (INV-06):
+- `PROTOCOL_VERSION` is exchanged at handshake; a different version leads to a clean rejection with a message.
+- postcard encodes the variant **index** and the field **order**. Variants are added at the end, never reordered, and every change increments the version.
+- `#[serde(default)]` and `Option` offer **no** forward compatibility with postcard.
+- No `usize` on the wire. Positions are quantised: fixed-point coordinates (for example 1/256 of a block, relative to the chunk), angles on 8 to 16 bits. The server simulates on the quantised values.
+  - Clarified by ADR 0007 (2026-12-07): the "1/256" example is too coarse. The simulation uses `i32` values in 1/4096 of a block, sent as they are (world coordinates, postcard varint), and the yaw of inputs is a `u16`.
+- A golden test (insta) of the bytes of every variant detects any unintended format change.
 
-**Note du 2026-12-07** (rapport `reports/Network server and procedural generation.md` ; direction approuvée par l'utilisateur le 2026-12-07, qui a demandé le serveur, le réseau et la génération procédurale et fait confiance à la recherche) :
-- Confirmé dans le code de lightyear 0.31.0 : sa sérialisation par défaut est postcard via serde. Nos messages s'enregistrent sans adaptateur ; lightyear ajoute son propre en-tête (identifiant de message, channel), que nos goldens ne couvrent pas.
-- Les types de `game_voxel` qui vont sur le fil (`BlockPos`, `ChunkPos`, `SubBlockPos`, `BlockId`, `Face`, `ChunkRevision`) reçoivent `Serialize`/`Deserialize` (serde, sans Bevy : INV-11 respecté). Ils sont alors réutilisés tels quels dans `game_protocol` au lieu d'être recopiés. Leur encodage postcard entre dans les goldens : réordonner leurs champs est un changement de format (INV-06).
-- Les octets d'un chunk ne passent pas par serde : ils gardent le codec de l'ADR 0005 et sont transportés comme une charge opaque bornée (ADR 0005, note du même jour ; ADR 0014).
+**Note of 2026-12-07** (report `reports/Network server and procedural generation.md`; direction approved by the owner on 2026-12-07, who asked for the server, networking and procedural generation and trusts the research):
+- Confirmed in the code of lightyear 0.31.0: its default serialisation is postcard through serde. Our messages register without an adapter; lightyear adds its own header (message identifier, channel), which our goldens do not cover.
+- The `game_voxel` types that go on the wire (`BlockPos`, `ChunkPos`, `SubBlockPos`, `BlockId`, `Face`, `ChunkRevision`) get `Serialize`/`Deserialize` (serde, without Bevy: INV-11 respected). They are then reused as they are in `game_protocol` instead of being copied. Their postcard encoding is part of the goldens: reordering their fields is a format change (INV-06).
+- The bytes of a chunk do not go through serde: they keep the codec of ADR 0005 and are carried as a bounded opaque payload (ADR 0005, note of the same day; ADR 0014).
 
-> Résumé : dans le contexte d'un protocole binaire non auto-descriptif, face au risque de désynchronisation silencieuse, nous choisissons postcard avec version explicite et tests golden pour rester simples et compatibles avec les bibliothèques, en acceptant de gérer nous-mêmes la compatibilité, sans évolution de schéma.
+> Summary: in the context of a non-self-describing binary protocol, facing the risk of silent desynchronisation, we choose postcard with an explicit version and golden tests to stay simple and compatible with the libraries, accepting that we manage compatibility ourselves, without schema evolution.
 
-### Conséquences
+### Consequences
 
-- Chaque PR qui touche le format met à jour le golden, la version et le changelog. Vérification : `cargo xtask protocol-check`.
-- Le format de sauvegarde (blobs de chunk) a son **propre** numéro de version, distinct du protocole.
+- Every PR that touches the format updates the golden, the version and the changelog. Check: `cargo xtask protocol-check`.
+- The save format (chunk blobs) has its **own** version number, separate from the protocol.
 
 ### Confirmation
 
-Tests golden + proptest aller-retour + fuzz des décodeurs. Revoir la décision si la bande passante mesurée dépasse le budget et que bitcode apporte un gain de plus de 20 % sur les messages réels (le benchmark ne couvre pas les petits messages de quelques dizaines d'octets).
+Golden tests + round-trip proptests + decoder fuzzing. Revisit the decision if measured bandwidth exceeds the budget and bitcode brings a gain of more than 20% on real messages (the benchmark does not cover small messages of a few tens of bytes).
 
-## Avantages et inconvénients des options
+## Pros and cons of the options
 
 ### postcard
-- Pour : défaut de l'écosystème, compact, maintenu.
-- Contre : plus lent et plus gros que bitcode.
+- Pro: ecosystem default, compact, maintained.
+- Con: slower and larger than bitcode.
 
 ### bitcode
-- Pour : le plus compact, rapide, compresse bien.
-- Contre : pas de version en 2026 au moment de la veille, intégration personnalisée nécessaire.
+- Pro: the most compact, fast, compresses well.
+- Con: no release in 2026 at the time of the research, custom integration needed.
 
 ### rkyv
-- Pour : zéro-copie, idéal pour lire des données sur disque.
-- Contre : payload plus gros, API plus complexe.
+- Pro: zero-copy, ideal for reading data from disk.
+- Con: larger payload, more complex API.
 
-## Points à confirmer et références
+## Open points and references
 
-- Mesurer la taille réelle des messages d'état (quelques dizaines d'octets) avec postcard et bitcode.
-- *rust_serialization_benchmark* (mis à jour en août 2026) ; README de bincode 3.0.0 ; crates.io.
+- Measure the real size of state messages (a few tens of bytes) with postcard and bitcode.
+- *rust_serialization_benchmark* (updated in August 2026); bincode 3.0.0 README; crates.io.

@@ -1,84 +1,84 @@
 ---
-status: Proposé
+status: Proposed
 date: 2026-12-07
-decision-makers: <toi>
-consulted: agent Claude (rapport `reports/Local playable voxel loop.md`)
+decision-makers: project owner
+consulted: Claude agent (report `reports/Local playable voxel loop.md`)
 ---
 
-# ADR-0008 : Contrôleur de personnage cinématique maison, sans moteur physique
+# ADR-0008: In-house kinematic character controller, without a physics engine
 
-> Direction approuvée par l'utilisateur le 2026-12-07. Statut laissé à « Proposé » : à passer en « Accepté » après relecture.
+> Direction approved by the owner on 2026-12-07. Status left at "Proposed": to be moved to "Accepted" after review.
 
-## Contexte et problème
+## Context and problem statement
 
-Le joueur doit marcher, sauter et glisser le long des murs d'un monde de cubes, avec une logique prédite par le client et rejouée par le serveur (ADR 0002, INV-05). Il faut décider si ce mouvement s'appuie sur un moteur physique de l'écosystème Bevy ou sur un contrôleur écrit à la main dans `game_sim`, avant d'écrire le mouvement.
+The player must walk, jump and slide along the walls of a world of cubes, with logic predicted by the client and replayed by the server (ADR 0002, INV-05). Before writing the movement, we must decide whether it relies on a physics engine from the Bevy ecosystem or on a hand-written controller in `game_sim`.
 
-## Facteurs de décision
+## Decision drivers
 
-- Déterminisme et coût du rollback : l'état à rejouer doit être petit et exact.
-- Coût d'une édition du monde : une case cassée doit compter dès le tick suivant.
-- Compatibilité avec la virgule fixe de l'ADR 0007.
-- Indépendance vis-à-vis des montées de version de Bevy.
-- Simplicité pour un développeur solo.
+- Determinism and rollback cost: the state to replay must be small and exact.
+- Cost of a world edit: a broken cell must count from the next tick.
+- Compatibility with the fixed point of ADR 0007.
+- Independence from Bevy version upgrades.
+- Simplicity for a solo developer.
 
-## Options envisagées
+## Considered options
 
-1. **Contrôleur cinématique maison dans `game_sim`, balayage AABB axe par axe (méthode Minecraft).**
-2. avian 0.8 (`move_and_slide` cinématique, feature `enhanced-determinism`).
-3. bevy-tnua 0.33 sur avian ou bevy_rapier (contrôleur flottant et dynamique).
-4. bevy_ahoy (construit sur le `move_and_slide` d'avian).
+1. **In-house kinematic controller in `game_sim`, axis-by-axis AABB sweep (Minecraft method).**
+2. avian 0.8 (kinematic `move_and_slide`, feature `enhanced-determinism`).
+3. bevy-tnua 0.33 on avian or bevy_rapier (floating, dynamic controller).
+4. bevy_ahoy (built on avian's `move_and_slide`).
 
-Versions relevées le 2026-12-07 dans le rapport, non revérifiées sur crates.io.
+Versions noted on 2026-12-07 in the report, not re-checked on crates.io.
 
-## Décision
+## Decision
 
-Option retenue : **1, contrôleur cinématique maison**.
+Chosen option: **1, in-house kinematic controller**.
 
-- Le joueur est une AABB (0,6 × 1,8 × 0,6 bloc) en virgule fixe (ADR 0007). À chaque tick : `delta = vel`, collecte des blocs solides dans l'AABB étendue du delta (boucles sur des plages d'entiers, jamais de `HashMap`), réduction du delta sur Y, puis sur l'axe horizontal dominant, puis sur l'autre. Chaque axe est testé sur toute la distance : pas d'effet tunnel, pas de sous-pas.
-- Seule la composante bloquée de la vitesse est annulée (glissement naturel). Le chevauchement sur les autres axes est **strict** (`a.min < b.max && a.max > b.min`).
-- La gravité s'applique même au sol ; `on_ground = hit_y && dy_original < 0`.
-- **Entité dans un chunk non chargé = gelée** : l'accesseur du monde de la simulation renvoie `Option<BlockId>` (`None` = inconnu, jamais air). Si une cellule de la zone collectée est inconnue, le tick ne déplace pas l'entité. *(Precision of 2026-12-09, ADR 0026 amendment: the frozen tick also zeroes the velocity, position and movement state unchanged, so the next input can move away at once; and a cell outside the world is solid, a border wall, never unknown.)*
-- **Aucun moteur physique** dans l'état prédit ou autoritaire. avian reste envisageable plus tard **côté client uniquement**, pour du cosmétique (débris), jamais dans l'état prédit.
-- Sémantique de l'input (`MoveInput` de `game_protocol`, `yaw: u16`, `buttons: u8`) : le saut est transmis **maintenu**, et la simulation dérive le front en comparant au `prev_buttons` stocké dans l'état. Coyote time et tampon de saut sont des compteurs de l'état rejoué, jamais des minuteries ni des `Local<T>`.
+- The player is an AABB (0.6 × 1.8 × 0.6 block) in fixed point (ADR 0007). On each tick: `delta = vel`, collect the solid blocks in the AABB extended by the delta (loops over integer ranges, never a `HashMap`), reduce the delta on Y, then on the dominant horizontal axis, then on the other. Each axis is tested over the whole distance: no tunnelling, no sub-steps.
+- Only the blocked component of the velocity is zeroed (natural sliding). Overlap on the other axes is **strict** (`a.min < b.max && a.max > b.min`).
+- Gravity applies even on the ground; `on_ground = hit_y && dy_original < 0`.
+- **Entity in an unloaded chunk = frozen**: the simulation's world accessor returns `Option<BlockId>` (`None` = unknown, never air). If a cell of the collected area is unknown, the tick does not move the entity. *(Precision of 2026-12-09, ADR 0026 amendment: the frozen tick also zeroes the velocity, position and movement state unchanged, so the next input can move away at once; and a cell outside the world is solid, a border wall, never unknown.)*
+- **No physics engine** in the predicted or authoritative state. avian remains possible later **on the client side only**, for cosmetics (debris), never in the predicted state.
+- Input semantics (`MoveInput` from `game_protocol`, `yaw: u16`, `buttons: u8`): jump is sent **held**, and the simulation derives the edge by comparing with the `prev_buttons` stored in the state. Coyote time and jump buffer are counters of the replayed state, never timers or `Local<T>`.
 
-> Résumé : dans le contexte d'un monde de cubes à mouvement prédit et rejoué, face au coût des colliders par chunk et du rollback d'un monde physique entier, nous choisissons un contrôleur cinématique maison à balayage par axe pour obtenir un état à rejouer minimal (`SimPos`, `SimVel`, `MoveState`) et exact, en acceptant d'écrire à la main la poussée entre entités, les plateformes mobiles et les montures.
+> Summary: in the context of a world of cubes with predicted and replayed movement, facing the cost of per-chunk colliders and of rolling back a whole physics world, we choose an in-house kinematic controller with a per-axis sweep to get a minimal (`SimPos`, `SimVel`, `MoveState`) and exact state to replay, accepting that we write entity pushing, moving platforms and mounts by hand.
 
-### Conséquences
+### Consequences
 
-- Positif : le contrôleur lit directement la palette des chunks ; une édition compte dès le tick suivant ; rien à reconstruire.
-- Positif : aucune dépendance physique à suivre lors d'une montée de Bevy.
-- Négatif : poussée entre entités, plateformes mobiles, montures et auto-step seront écrits à la main. Pas de step-up pour l'instant (code mort avec des cubes pleins) ; à trancher après avoir joué.
-- Négatif : le client se fige le temps qu'un chunk arrive, puis reçoit une correction.
-- Code : `move_aabb` et `step_player` sont des fonctions pures de `game_sim`, testables sans Bevy ; le monde de simulation est un `BTreeMap<ChunkPos, ChunkStorage>` (ordre déterministe).
+- Positive: the controller reads the chunks' palette directly; an edit counts from the next tick; nothing to rebuild.
+- Positive: no physics dependency to track during a Bevy upgrade.
+- Negative: entity pushing, moving platforms, mounts and auto-step will be written by hand. No step-up for now (dead code with full cubes); to be decided after playing.
+- Negative: the client freezes while a chunk arrives, then receives a correction.
+- Code: `move_aabb` and `step_player` are pure functions of `game_sim`, testable without Bevy; the simulation world is a `BTreeMap<ChunkPos, ChunkStorage>` (deterministic order).
 
 ### Confirmation
 
-- Tests purs de `move_aabb` : chute exacte sur le sol, glissement le long d'un mur, coin, plafond, pas d'effet tunnel à vitesse terminale, frontière de chunk en coordonnées négatives, borne `(max − 1) >> 12`, gel dans un chunk absent.
-- `cargo xtask deps-check` et revue : ni avian, ni rapier, ni tnua dans `game_sim`, `game_server` ou l'état prédit.
-- À remettre en cause si le jeu a besoin de formes non cubiques nombreuses (pentes, demi-blocs) ou de physique entre entités que le contrôleur ne peut pas couvrir simplement.
+- Pure tests of `move_aabb`: exact fall onto the ground, sliding along a wall, corner, ceiling, no tunnelling at terminal velocity, chunk boundary in negative coordinates, `(max − 1) >> 12` bound, freezing in a missing chunk.
+- `cargo xtask deps-check` and review: no avian, rapier or tnua in `game_sim`, `game_server` or the predicted state.
+- To be called into question if the game needs many non-cubic shapes (slopes, half blocks) or entity-to-entity physics that the controller cannot cover simply.
 
-## Avantages et inconvénients des options
+## Pros and cons of the options
 
-### 1. Contrôleur maison
-- Pour : méthode éprouvée des jeux voxel (Minecraft, Luanti), exact en virgule fixe, état de rollback minimal.
-- Contre : fonctionnalités physiques avancées à écrire soi-même.
+### 1. In-house controller
+- Pro: proven method of voxel games (Minecraft, Luanti), exact in fixed point, minimal rollback state.
+- Con: advanced physics features to write ourselves.
 
 ### 2. avian
-- Pour : `move_and_slide` prêt à l'emploi, écosystème Bevy.
-- Contre : colliders par chunk à reconstruire à chaque édition ; rollback de tout le monde physique (solveur, caches de contacts) ; son README range encore le « vrai déterminisme multiplateforme » dans les travaux futurs ; attente d'une version compatible à chaque montée de Bevy.
+- Pro: ready-to-use `move_and_slide`, Bevy ecosystem.
+- Con: per-chunk colliders to rebuild on every edit; rollback of the whole physics world (solver, contact caches); its README still files "true cross-platform determinism" under future work; waiting for a compatible version at every Bevy upgrade.
 
 ### 3. bevy-tnua
-- Pour : contrôleur riche (saut, pentes, accroupi).
-- Contre : contrôleur flottant et dynamique ; son README ne parle ni de réseau, ni de rollback, ni de déterminisme ; mêmes coûts qu'avian dessous.
+- Pro: rich controller (jump, slopes, crouch).
+- Con: floating, dynamic controller; its README mentions neither networking, nor rollback, nor determinism; same costs as avian underneath.
 
 ### 4. bevy_ahoy
-- Pour : contrôleur cinématique au-dessus d'avian.
-- Contre : pas de ligne de compatibilité publiée pour Bevy 0.20 ; hérite des coûts d'avian.
+- Pro: kinematic controller on top of avian.
+- Con: no published compatibility line for Bevy 0.20; inherits avian's costs.
 
-## Points à confirmer et références
+## Open points and references
 
-- Auto-step d'un bloc entier ou rien : après avoir joué (étape 11 du plan).
-- Combinaisons contradictoires de `MoveInput` (AVANT + ARRIÈRE, GAUCHE + DROITE, SPRINT + ACCROUPI) : règle à fixer et tester dans `step_player`. Proposition : les axes opposés s'annulent, ACCROUPI prime sur SPRINT. Le bit 7 est masqué (`MoveInput::ALL_BUTTONS`) avant tout calcul de front.
-- Dimensions entières de l'AABB : 0,6 bloc vaut 2 457,6 unités, non représentable. Proposition : demi-largeur 1 229 u (largeur 2 458 u), hauteur 1,8 bloc ≈ 7 373 u, figées comme constantes de `game_sim`.
-- API d'input de lightyear 0.31 (tick manquant, redondance) : **non vérifiée**, peut faire évoluer la forme de `MoveInput`.
-- Rapport `reports/Local playable voxel loop.md` ; mcpk.wiki *Collisions* et *Vertical Movement Formulas* ; TrueCraft wiki *Entity Movement And Physics* ; Luanti `collision.cpp` ; Veloren `phys/mod.rs` ; README de bevy-tnua et d'avian.
+- Auto-step of a whole block or nothing: after playing (step 11 of the plan).
+- Contradictory `MoveInput` combinations (FORWARD + BACK, LEFT + RIGHT, SPRINT + CROUCH): rule to set and test in `step_player`. Proposal: opposite axes cancel out, CROUCH takes precedence over SPRINT. Bit 7 is masked (`MoveInput::ALL_BUTTONS`) before any edge computation.
+- Integer dimensions of the AABB: 0.6 block is 2,457.6 units, not representable. Proposal: half-width 1,229 u (width 2,458 u), height 1.8 block ≈ 7,373 u, fixed as `game_sim` constants.
+- lightyear 0.31 input API (missing tick, redundancy): **not verified**, may change the shape of `MoveInput`.
+- Report `reports/Local playable voxel loop.md`; mcpk.wiki *Collisions* and *Vertical Movement Formulas*; TrueCraft wiki *Entity Movement And Physics*; Luanti `collision.cpp`; Veloren `phys/mod.rs`; READMEs of bevy-tnua and avian.

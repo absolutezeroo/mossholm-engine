@@ -1,126 +1,126 @@
 ---
-status: Proposé
+status: Proposed
 date: 2026-12-07
-decision-makers: <toi>
+decision-makers: project owner
 ---
 
-# ADR-0003 : Pile réseau lightyear 0.31 (bevy_replicon 0.45 en alternative)
+# ADR-0003: lightyear 0.31 networking stack (bevy_replicon 0.45 as the alternative)
 
-## Contexte et problème
+## Context and problem statement
 
-Le client et le serveur sont des apps Bevy 0.20. Il faut : réplication serveur vers client, filtrage par zone d'intérêt, prédiction et réconciliation du joueur local, interpolation des autres entités, budget de bande passante, et un transport chiffré et authentifié. Écrire tout cela soi-même représente des mois de travail.
+The client and the server are Bevy 0.20 apps. We need: server-to-client replication, area-of-interest filtering, prediction and reconciliation of the local player, interpolation of other entities, a bandwidth budget, and an encrypted, authenticated transport. Writing all of that ourselves represents months of work.
 
-## Facteurs de décision
+## Decision drivers
 
-- Compatibilité avec Bevy 0.20 et maintenance active.
-- Fonctionnalités de netcode incluses, pour un dev solo.
-- Contrôle de la bande passante à l'échelle d'un MMO.
-- Possibilité de changer d'avis plus tard (isolation dans `game_net`).
+- Compatibility with Bevy 0.20 and active maintenance.
+- Netcode features included, for a solo developer.
+- Bandwidth control at MMO scale.
+- Ability to change our minds later (isolation in `game_net`).
 
-## Options envisagées
+## Considered options
 
-État vérifié sur crates.io le 2026-12-07 :
+State verified on crates.io on 2026-12-07:
 
 1. **lightyear 0.31.0** (2026-10-21, Bevy ^0.20).
-   - Construit sur bevy_replicon (réplication, visibilité) et aeronet (UDP, WebTransport, WebSocket, Steam).
-   - Prédiction avec rollback, interpolation par snapshots, buffer d'inputs par tick, délai d'input, lag compensation, plafonds de bande passante avec accumulation de priorité, fragmentation au-delà d'environ 1200 octets, postcard par défaut.
-2. **bevy_replicon 0.45.11** (2026-12-06, Bevy ^0.20) avec un backend : `bevy_replicon_renet` 0.21 (UDP + netcode) ou `aeronet_replicon` 0.22 (WebTransport/WebSocket/Steam).
-   - Réplication serveur-autoritaire, visibilité par client, priorités.
-   - Pas de prédiction ni d'interpolation intégrées : à écrire, `bevy_replicon_snap` semble abandonné.
-3. naia 0.25 : cible Bevy ^0.18, en retard de deux versions. Écarté.
-4. laminar : dernière version en 2021. Écarté.
-5. matchbox : pair à pair WebRTC, inadapté à un serveur autoritaire.
+   - Built on bevy_replicon (replication, visibility) and aeronet (UDP, WebTransport, WebSocket, Steam).
+   - Prediction with rollback, snapshot interpolation, per-tick input buffer, input delay, lag compensation, bandwidth caps with priority accumulation, fragmentation beyond about 1200 bytes, postcard by default.
+2. **bevy_replicon 0.45.11** (2026-12-06, Bevy ^0.20) with a backend: `bevy_replicon_renet` 0.21 (UDP + netcode) or `aeronet_replicon` 0.22 (WebTransport/WebSocket/Steam).
+   - Server-authoritative replication, per-client visibility, priorities.
+   - No built-in prediction or interpolation: to be written, `bevy_replicon_snap` seems abandoned.
+3. naia 0.25: targets Bevy ^0.18, two versions behind. Ruled out.
+4. laminar: last release in 2021. Ruled out.
+5. matchbox: peer-to-peer WebRTC, unsuited to an authoritative server.
 
-## Décision
+## Decision
 
-Option retenue : **lightyear 0.31**, isolé dans `game_net`.
-- Transport : UDP avec jetons de connexion de type netcode.io pour le client natif. WebTransport plus tard si un client navigateur devient un objectif.
-- Channels :
-  - non fiable : inputs (redondants) et état répliqué ;
-  - fiable ordonné : chat, inventaire, éditions de blocs (avec `ChunkRevision`) ;
-  - fiable séparé : données de chunk, pour qu'un téléchargement ne bloque pas le mouvement.
-  - *Remplacé par la carte des channels de l'amendement du 2026-12-07 ci-dessous.*
-- Intérêt (AOI) : visibilité par grille de régions autour du joueur, plus un budget de bande passante par client (priorité selon distance et pertinence).
+Chosen option: **lightyear 0.31**, isolated in `game_net`.
+- Transport: UDP with netcode.io-style connection tokens for the native client. WebTransport later if a browser client becomes a goal.
+- Channels:
+  - unreliable: inputs (redundant) and replicated state;
+  - reliable ordered: chat, inventory, block edits (with `ChunkRevision`);
+  - separate reliable: chunk data, so that a download does not block movement.
+  - *Superseded by the channel map of the amendment of 2026-12-07 below.*
+- Interest (AOI): visibility through a grid of regions around the player, plus a per-client bandwidth budget (priority by distance and relevance).
 
-> Résumé : dans le contexte d'un client et d'un serveur Bevy 0.20 développés en solo, face au coût d'un netcode complet, nous choisissons lightyear pour obtenir prédiction, interpolation et gestion de bande passante prêtes à l'emploi, en acceptant une dépendance forte à un crate qui suit le rythme de Bevy.
+> Summary: in the context of a Bevy 0.20 client and server developed solo, facing the cost of a complete netcode, we choose lightyear to get prediction, interpolation and bandwidth management ready to use, accepting a strong dependency on a crate that follows Bevy's pace.
 
-### Conséquences
+### Consequences
 
-- Seul `game_net` importe lightyear. Les messages restent dans `game_protocol` et les composants dans `game_sim`.
-- **La build docs.rs de lightyear 0.31.0 a échoué** (la dernière doc générée est la 0.30.1). Les agents doivent vérifier les noms d'API avec `cargo doc -p lightyear --open` ou dans les exemples du dépôt au tag 0.31, jamais de mémoire.
-- Le défaut de « tout renvoyer à chaque tick » de replicon ne passe pas à l'échelle d'un MMO : visibilité et budget de bande passante sont à configurer dès le départ.
-- Chaque montée de Bevy attend la version compatible de lightyear (skill `bevy-upgrade`).
+- Only `game_net` imports lightyear. Messages stay in `game_protocol` and components in `game_sim`.
+- **The docs.rs build of lightyear 0.31.0 failed** (the last generated docs are for 0.30.1). Agents must check API names with `cargo doc -p lightyear --open` or in the repository's examples at tag 0.31, never from memory.
+- replicon's default of "resend everything every tick" does not scale to an MMO: visibility and bandwidth budget must be configured from the start.
+- Every Bevy upgrade waits for the compatible version of lightyear (skill `bevy-upgrade`).
 
 ### Confirmation
 
-- Test d'intégration client + serveur dans le même processus (transport mémoire).
-- Test de charge avec bots : octets par client et par seconde sous le budget fixé (à définir, par exemple 256 kbit/s).
-- Revenir à l'option 2 si lightyear bloque une montée de Bevy plus d'un cycle, ou si son modèle de prédiction ne convient pas.
+- Client + server integration test in the same process (in-memory transport).
+- Load test with bots: bytes per client per second under the set budget (to be defined, for example 256 kbit/s).
+- Go back to option 2 if lightyear blocks a Bevy upgrade for more than one cycle, or if its prediction model does not fit.
 
-## Amendement du 2026-12-07 : version confirmée, barrière de sécurité X1, carte des channels
+## Amendment (2026-12-07): confirmed version, X1 security gate, channel map
 
-> Direction approuvée par l'utilisateur le 2026-12-07 : il a demandé le serveur, le réseau et la génération procédurale, et fait confiance à la recherche (`reports/Network server and procedural generation.md`, notes `research_notes/Network server and procedural generation/lightyear.md`). Statut toujours « Proposé ».
+> Direction approved by the owner on 2026-12-07: they asked for the server, networking and procedural generation, and trust the research (`reports/Network server and procedural generation.md`, notes `research_notes/Network server and procedural generation/lightyear.md`). Status still "Proposed".
 
-### Version confirmée
+### Confirmed version
 
-Vérifié le 2026-12-07 sur crates.io et dans le code source du tag `0.31.0` :
-- **lightyear 0.31.0** (2026-10-21) reste la dernière version publiée, et la seule qui cible Bevy 0.20 ; MSRV 1.97.1 (la toolchain épinglée est 1.100) ; licence MIT OR Apache-2.0.
-- Sa réplication est **construite sur bevy_replicon 0.45** (`bevy_replicon = "0.45.2"` dans le `Cargo.toml` du tag). lightyear y ajoute inputs, prédiction, interpolation, synchronisation d'horloge et channels. L'option 2 (replicon seul) obligerait à réécrire tout cela : elle reste le repli si la maintenance de lightyear s'arrête.
-- Sérialisation par défaut : **postcard via serde**. Nos types de `game_protocol` s'enregistrent tels quels ; nos goldens couvrent le corps du message, pas l'en-tête de lightyear.
-- Pas de doc docs.rs pour 0.31.0 et pas de notes de version (issue #1811, ouverte).
-- lightyear contient de l'`unsafe` en interne (par exemple une transmutation de pointeurs de fonction dans le registre de prédiction). INV-04 ne vise que nos crates : ce n'est pas une violation, mais c'est noté.
-- Le conditionneur de lien existe toujours (`LinkConditionerConfig` : latence, gigue, perte), ce qui lève un point à confirmer ci-dessous.
+Verified on 2026-12-07 on crates.io and in the source code of tag `0.31.0`:
+- **lightyear 0.31.0** (2026-10-21) is still the latest published version, and the only one that targets Bevy 0.20; MSRV 1.97.1 (the pinned toolchain is 1.100); licence MIT OR Apache-2.0.
+- Its replication is **built on bevy_replicon 0.45** (`bevy_replicon = "0.45.2"` in the tag's `Cargo.toml`). lightyear adds inputs, prediction, interpolation, clock synchronisation and channels on top of it. Option 2 (replicon alone) would force us to rewrite all of that: it remains the fallback if lightyear's maintenance stops.
+- Default serialisation: **postcard through serde**. Our `game_protocol` types register as they are; our goldens cover the message body, not lightyear's header.
+- No docs.rs documentation for 0.31.0 and no release notes (issue #1811, open).
+- lightyear contains `unsafe` internally (for example a transmutation of function pointers in the prediction registry). INV-04 only targets our crates: it is not a violation, but it is noted.
+- The link conditioner still exists (`LinkConditionerConfig`: latency, jitter, loss), which settles an open point below.
 
-### Quatre problèmes de sécurité dans 0.31.0
+### Four security problems in 0.31.0
 
-| Problème dans 0.31.0 | Gravité | Correctif amont | Ce qu'on fait sur 0.31.0 |
+| Problem in 0.31.0 | Severity | Upstream fix | What we do on 0.31.0 |
 |---|---|---|---|
-| Allocation de fragments sans plafond : le récepteur lit le nombre de fragments sur le fil et alloue d'avance ; un seul fragment peut demander une allocation arbitraire ou faire avorter le processus. | Critique (DoS par un client connecté) | PR #1808, fusionnée sur `main` le 2026-10-27 : plafond par défaut de 16 Mio, réglable par `Transport::with_max_fragmented_message_size`. **Résiduel** : issue #1815 (ouverte au 2026-12-07), environ 32 000 messages fragmentés inachevés par channel fiable, jamais libérés. | Rien possible dans notre code (l'allocation précède nos systèmes) : barrière X1. |
-| Un client peut envoyer des inputs pour **n'importe quelle entité** : le validateur `authorize_controlled_targets` est optionnel ; le code dit « *lightyear does **not** enable this by default* ». | Critique (piloter le joueur d'un autre) | Aucun : choix de conception. | Enregistrer `authorize_controlled_targets` dès la première PR réseau, avec un test de rejet. |
-| `ProtocolCheckPlugin` ne fait que renvoyer une erreur côté client, sans déconnecter, et son hash de composants est une constante. | Moyenne | PR #1818, fusionnée sur `main` le 2026-11-24 (compare le `ProtocolHash` de replicon). | `PROTOCOL_VERSION` dans le `protocol_id` de netcode, plus notre handshake (ADR 0012). |
-| Le `Disconnect` déclenché côté serveur ne visait pas correctement un seul client. | Moyenne (notre handshake doit couper le fautif) | PR #1812, fusionnée sur `main` le 2026-11-05. | Inconnu : un test d'intégration rejette un client et vérifie que l'autre reste connecté (étape N7). |
+| Fragment allocation without a cap: the receiver reads the number of fragments off the wire and allocates up front; a single fragment can request an arbitrary allocation or abort the process. | Critical (DoS by a connected client) | PR #1808, merged into `main` on 2026-10-27: default cap of 16 MiB, configurable through `Transport::with_max_fragmented_message_size`. **Residual**: issue #1815 (open as of 2026-12-07), about 32,000 unfinished fragmented messages per reliable channel, never freed. | Nothing possible in our code (the allocation happens before our systems): X1 gate. |
+| A client can send inputs for **any entity**: the `authorize_controlled_targets` validator is optional; the code says "*lightyear does **not** enable this by default*". | Critical (driving someone else's player) | None: design choice. | Register `authorize_controlled_targets` from the first networking PR, with a rejection test. |
+| `ProtocolCheckPlugin` only returns an error on the client side, without disconnecting, and its component hash is a constant. | Medium | PR #1818, merged into `main` on 2026-11-24 (compares replicon's `ProtocolHash`). | `PROTOCOL_VERSION` in netcode's `protocol_id`, plus our handshake (ADR 0012). |
+| A server-triggered `Disconnect` did not correctly target a single client. | Medium (our handshake must cut off the offender) | PR #1812, merged into `main` on 2026-11-05. | Unknown: an integration test rejects one client and checks that the other stays connected (step N7). |
 
-D'autres bugs ouverts ne sont pas des failles, mais à surveiller : panique `debug_assert` après plusieurs secondes de blocage du client (#1813), rollbacks qui gardent une valeur courante ou marquent à tort des composants comme modifiés (#1827, #1828), mode hôte instable depuis Bevy 0.20 (#1816).
+Other open bugs are not vulnerabilities, but are worth watching: `debug_assert` panic after the client has been blocked for several seconds (#1813), rollbacks that keep a current value or wrongly mark components as changed (#1827, #1828), host mode unstable since Bevy 0.20 (#1816).
 
-### Décision
+### Decision
 
-- **On développe sur lightyear 0.31.0 depuis crates.io**, sans toucher `deny.toml`.
-- **Dès la première PR réseau** : `authorize_controlled_targets` enregistré ; notre propre validateur d'inputs (`add_input_validator` : débit par client, rejet compté) ; notre handshake de session (ADR 0012).
-- **`PROTOCOL_VERSION` alimente le `protocol_id: u64` de netcode** : un client d'une autre version est refusé avant même la connexion. **Non vérifié** : si le client voit une raison ou un simple délai expiré (test dès la PR réseau).
-- `Authentication::Manual` (clé privée côté client, « *only useful for testing purposes* ») reste derrière la feature `dev` du client. En production, jetons de connexion émis par un service de login ; leurs 256 octets de données utilisateur porteront plus tard l'identité de compte, convertie en `PlayerId` (INV-10).
-- **Barrière de sécurité X1** : **aucun serveur n'est joignable au-delà de la machine locale ou du réseau local** tant que la version de lightyear utilisée ne contient pas #1808, #1812 et #1818. Pour la lever (étape X1) : passer à une 0.31.1 si elle existe ; sinon épingler une révision git de `main` qui contient ces correctifs, déclarée dans `[workspace.dependencies]` (INV-14), avec une entrée **`allow-git` limitée au dépôt lightyear** dans `deny.toml` (aujourd'hui `unknown-git = "deny"`). Dans les deux cas : régler le plafond de fragments, vérifier l'état de #1815, et tester qu'un message fragmenté surdimensionné est refusé sans allocation. Le résiduel #1815 reste un risque connu à suivre en amont.
+- **We develop on lightyear 0.31.0 from crates.io**, without touching `deny.toml`.
+- **From the first networking PR**: `authorize_controlled_targets` registered; our own input validator (`add_input_validator`: per-client rate, counted rejections); our session handshake (ADR 0012).
+- **`PROTOCOL_VERSION` feeds netcode's `protocol_id: u64`**: a client of another version is refused before the connection is even made. **Not verified**: whether the client sees a reason or a mere timeout (test from the networking PR).
+- `Authentication::Manual` (private key on the client side, "*only useful for testing purposes*") stays behind the client's `dev` feature. In production, connection tokens issued by a login service; their 256 bytes of user data will later carry the account identity, converted to a `PlayerId` (INV-10).
+- **X1 security gate**: **no server is reachable beyond the local machine or the local network** as long as the lightyear version in use does not contain #1808, #1812 and #1818. To lift it (step X1): move to a 0.31.1 if it exists; otherwise pin a git revision of `main` that contains these fixes, declared in `[workspace.dependencies]` (INV-14), with an **`allow-git` entry limited to the lightyear repository** in `deny.toml` (today `unknown-git = "deny"`). In both cases: set the fragment cap, check the state of #1815, and test that an oversized fragmented message is refused without allocation. The #1815 residual remains a known risk to follow upstream.
 
-### Carte des channels
+### Channel map
 
-Elle remplace les puces « Channels » de la décision initiale. **Un enum par couple (channel, sens)**, enregistré dans un ordre fixe : lightyear attribue les identifiants réseau des messages dans l'ordre d'enregistrement, donc la règle « variantes ajoutées à la fin » (INV-06) s'applique aussi à l'ordre d'enregistrement.
+It replaces the "Channels" bullets of the initial decision. **One enum per (channel, direction) pair**, registered in a fixed order: lightyear assigns the network identifiers of messages in registration order, so the "variants added at the end" rule (INV-06) also applies to the registration order.
 
-| Voie | Sens | Mode | Contenu |
+| Lane | Direction | Mode | Content |
 |---|---|---|---|
-| Inputs | client → serveur | channel interne d'`InputPlugin::<MoveInput>` (feature `input_native`) | `MoveInput` par tick ; chaque envoi répète les 5 derniers ; un input manquant est remplacé par le dernier reçu (sans danger : le saut est un bouton maintenu, ADR 0008). |
-| Pré-jeu | les deux | `OrderedReliable` | Annonce du hash de contenu, instantané du registre, `Ready`, refus typé (ADR 0012). |
-| `World` | serveur → client | `OrderedReliable`, priorité basse | `ChunkData`, `ChunkUnload`, `BlockChanged`, `EditAck` (ADR 0014). |
-| Intentions client | client → serveur | `OrderedReliable` | `EditRequest`, `ChunkAck`, plus tard les autres intentions. |
-| Réplication d'entités | serveur → client | chemin propre de lightyear/replicon | `SimPos`, `SimVel`, `MoveState` en `.replicate().predict()` pour le joueur local ; les autres joueurs interpolés ou lissés au rendu. |
+| Inputs | client → server | internal channel of `InputPlugin::<MoveInput>` (feature `input_native`) | `MoveInput` per tick; each send repeats the last 5; a missing input is replaced by the last one received (harmless: jump is a held button, ADR 0008). |
+| Pre-game | both | `OrderedReliable` | Content hash announcement, registry snapshot, `Ready`, typed refusal (ADR 0012). |
+| `World` | server → client | `OrderedReliable`, low priority | `ChunkData`, `ChunkUnload`, `BlockChanged`, `EditAck` (ADR 0014). |
+| Client intents | client → server | `OrderedReliable` | `EditRequest`, `ChunkAck`, later the other intents. |
+| Entity replication | server → client | lightyear/replicon's own path | `SimPos`, `SimVel`, `MoveState` with `.replicate().predict()` for the local player; the other players interpolated or smoothed at render time. |
 
-- La priorité effective d'un message est « *`MessagePriority * ChannelPriority`* » ; la priorité basse de `World` laisse passer mouvements et accusés devant le gros du streaming.
-- Fragmentation automatique au-delà d'environ 1 200 octets (`DEFAULT_MTU = 1200`).
-- **Compression de lightyear (`compression_lz4`) désactivée** : son plafond de 64 Kio décompressés se superposerait à notre propre compression des chunks (ADR 0005).
-- Tests : recopier dans `game_net` le motif du banc de lightyear (`CrossbeamIo::new_pair()`, temps manuel `TimeUpdateStrategy::ManualInstant`, apps client et serveur séparées) plutôt que dépendre de `lightyear_tests` ; éviter le mode hôte (#1816). **Non vérifié** : le RNG de `LinkConditionerConfig` se seede-t-il ? D'ici là, les tests sous perte affirment des propriétés robustes (« converge en moins de N ticks »), pas des états exacts.
+- The effective priority of a message is "*`MessagePriority * ChannelPriority`*"; the low priority of `World` lets movement and acknowledgements through ahead of the bulk of streaming.
+- Automatic fragmentation beyond about 1,200 bytes (`DEFAULT_MTU = 1200`).
+- **lightyear's compression (`compression_lz4`) disabled**: its 64 KiB decompressed cap would stack on top of our own chunk compression (ADR 0005).
+- Tests: copy lightyear's test bench pattern into `game_net` (`CrossbeamIo::new_pair()`, manual time `TimeUpdateStrategy::ManualInstant`, separate client and server apps) rather than depending on `lightyear_tests`; avoid host mode (#1816). **Not verified**: can the RNG of `LinkConditionerConfig` be seeded? Until then, tests under loss assert robust properties ("converges in fewer than N ticks"), not exact states.
 
-Confirmation de l'amendement : un input visant l'entité d'un autre joueur est rejeté (test, étape N4) ; `cargo deny check` vert au passage de X1 ; revue `server-authority-review` sur chaque PR réseau.
+Confirmation of the amendment: an input targeting another player's entity is rejected (test, step N4); `cargo deny check` green when X1 is passed; `server-authority-review` review on every networking PR.
 
-## Avantages et inconvénients des options
+## Pros and cons of the options
 
 ### 1. lightyear
-- Pour : netcode complet, s'appuie sur replicon, compatible wasm via WebTransport.
-- Contre : couche plus épaisse, documentation 0.31 manquante sur docs.rs, informations sur son conditionneur réseau intégré non vérifiées.
+- Pro: complete netcode, builds on replicon, wasm-compatible through WebTransport.
+- Con: thicker layer, 0.31 documentation missing on docs.rs, information about its built-in network conditioner not verified.
 
 ### 2. replicon + backend
-- Pour : plus bas niveau, plus de contrôle, très actif.
-- Contre : prédiction et interpolation à écrire et à maintenir soi-même.
+- Pro: lower level, more control, very active.
+- Con: prediction and interpolation to write and maintain ourselves.
 
-## Points à confirmer et références
+## Open points and references
 
-- La couche netcode de lightyear chiffre-t-elle et authentifie-t-elle ? Vérifier avant toute exposition publique.
-- ~~Le conditionneur réseau intégré (latence/perte) existe-t-il encore en 0.31 ?~~ Oui : `LinkConditionerConfig` (amendement du 2026-12-07).
-- Notes de veille : `rust_networking.md` (crates.io, docs.rs, Gaffer On Games, Gambetta).
+- Does lightyear's netcode layer encrypt and authenticate? Check before any public exposure.
+- ~~Does the built-in network conditioner (latency/loss) still exist in 0.31?~~ Yes: `LinkConditionerConfig` (amendment of 2026-12-07).
+- Research notes: `rust_networking.md` (crates.io, docs.rs, Gaffer On Games, Gambetta).

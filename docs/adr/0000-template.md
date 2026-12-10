@@ -1,58 +1,58 @@
 ---
-# Statuts possibles : Proposé | Accepté | Rejeté | Déprécié | Remplacé par ADR-XXXX
-status: Proposé
-date: AAAA-MM-JJ
-decision-makers: <toi>
-consulted: <personnes/agents consultés, optionnel>
+# Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
+status: Proposed
+date: YYYY-MM-DD
+decision-makers: <you>
+consulted: <people/agents consulted, optional>
 ---
 
-<!-- Modèle inspiré de MADR 4.0 (traduit). Créer un ADR : `bash .agents/skills/write-adr/scripts/new-adr.sh "Titre"`.
-Garder 1 à 2 pages. Un ADR accepté ne se réécrit pas : on le remplace par un nouveau. -->
+<!-- Template inspired by MADR 4.0 (translated). Create an ADR: `bash .agents/skills/write-adr/scripts/new-adr.sh "Title"`.
+Keep it to 1 or 2 pages. An accepted ADR is not rewritten: it is superseded by a new one. -->
 
-# ADR-NNNN : <Titre court qui énonce la décision>
+# ADR-NNNN: <Short title that states the decision>
 
-## Contexte et problème
+## Context and problem statement
 
-Deux à cinq phrases : quelle force nous pousse à décider maintenant, quelle question exacte se pose ?
+Two to five sentences: what force pushes us to decide now, what exact question is being asked?
 
-## Facteurs de décision
+## Decision drivers
 
-- <facteur 1, ex. : simplicité pour un dev solo>
-- <facteur 2, ex. : bande passante par joueur>
+- <driver 1, e.g.: simplicity for a solo dev>
+- <driver 2, e.g.: bandwidth per player>
 
-## Options envisagées
+## Considered options
 
 1. <option A>
 2. <option B>
 3. <option C>
 
-## Décision
+## Decision
 
-Option retenue : **<option>**, parce que <justification courte reliée aux facteurs>.
+Chosen option: **<option>**, because <short justification tied to the drivers>.
 
-> Résumé : dans le contexte de <cas>, face à <problème>, nous choisissons <option> pour obtenir <qualité>, en acceptant <inconvénient>.
+> Summary: in the context of <case>, facing <problem>, we choose <option> to achieve <quality>, accepting <downside>.
 
-### Conséquences
+### Consequences
 
-- Positif : …
-- Négatif : …
-- Ce qui change pour les agents ou le code : (règles à ajouter dans AGENTS.md / INVARIANTS.md, lints, tests…)
+- Positive: …
+- Negative: …
+- What changes for agents or the code: (rules to add to AGENTS.md / INVARIANTS.md, lints, tests…)
 
 ### Confirmation
 
-Comment on vérifie que la décision est appliquée (test, lint, `cargo xtask …`, revue) et quel critère mesurable la remettrait en cause.
+How we check that the decision is applied (test, lint, `cargo xtask …`, review) and which measurable criterion would call it into question.
 
-## Avantages et inconvénients des options
+## Pros and cons of the options
 
 ### <option A>
-- Pour : …
-- Contre : …
+- Pro: …
+- Con: …
 
 ### <option B>
-- Pour : …
-- Contre : …
+- Pro: …
+- Con: …
 
-## Points à confirmer et références
+## Open points and references
 
-- <questions ouvertes, mesures à faire>
-- <liens vers docs, benchmarks, discussions>
+- <open questions, measurements to make>
+- <links to docs, benchmarks, discussions>

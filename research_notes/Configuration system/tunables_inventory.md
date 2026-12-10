@@ -136,7 +136,7 @@ The env readers already enforce "a set but invalid or non-Unicode value is an er
 | Window alternative | "32 chunks or 256 KiB in flight, to measure" | ADR 0014 |
 | Unmodified chunk unload grace | Luanti 29 s | ADR 0014 |
 | Per-player and global worldgen task caps | unspecified | ADR 0014 |
-| Pre-game (`AwaitingContent`) timeout | "délai à fixer" | ADR 0012 amendment |
+| Pre-game (`AwaitingContent`) timeout | "timeout to be set" | ADR 0012 amendment |
 | `RegistrySnapshot` caps (entries ≤ 65 536, name length, decompressed size) | step C3 | ADR 0012 |
 | lightyear fragment cap | 16 MiB default once #1808 lands (not in 0.31.0) | ADR 0003 amendment table |
 | Bandwidth budget per client | "for example 256 kbit/s" | ADR 0003 Confirmation |
