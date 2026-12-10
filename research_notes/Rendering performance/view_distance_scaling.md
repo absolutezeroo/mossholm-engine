@@ -2,6 +2,8 @@
 
 Scope: the owner reports that at a view distance of 32 chunks (F3+F, single player = client + integrated server in one process) the game is "full of micro-freezes", while 8 chunks is smooth (release: ~6 ms frames, worst ~7 ms). This note lists every piece of work whose cost grows with the number of loaded, streamed, queued or drawn chunks, says when it runs (per client frame, per server tick, per chunk crossing), estimates it at R = 8 and R = 32, ranks the likely hitch causes, and proposes a staged fix plan. A second part (section 5) answers the owner's addendum on view-direction techniques, occlusion and LOD.
 
+**Status (2026-12-10): stages 1, 2, 3, 4 and 6 of §4 implemented** (commits after `c8d4307`; summary and measurement plan in `reports/Rendering performance.md`, section "View distance scaling"), not built nor measured yet. Stage 2's unloads for a one-chunk move look at the ring left behind (the full sweep only for teleports and new cylinders); stage 1 decodes on the main thread but checks the palette instead of the voxels (no off-thread decode); stage 6 caps table builds (one per tick, 16 MiB in all) after a security review. Stages 5 and 7 remain.
+
 Method: code read on branch `voxel/foundation` (after `415a92d`). Bevy facts from the vendored `bevy_*-0.20.1` sources in the local cargo registry. **Nothing was built or run**: every duration is an **estimate** unless quoted from `reports/Rendering performance.md` or a code comment. Unverified claims are marked **(unverified)**. Read together with `cpu_pipeline.md` and `render_pipeline.md` in this folder, which this note does not repeat.
 
 ## 0. Summary
