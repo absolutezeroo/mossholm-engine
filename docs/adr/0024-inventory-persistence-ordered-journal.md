@@ -71,3 +71,12 @@ Chosen option: **1**, decided by the project owner on 2026-12-08.
 
 - Power-cut behaviour of WAL with `synchronous=NORMAL` (prefix property) to confirm by test.
 - Sources: `reports/Item system.md`, `research_notes/Item system/inventory_persistence.md` (SQLite documentation, sqlx 0.9 docs, Veloren and AzerothCore persistence, OSRS and PocketMine dupe reports).
+
+## Amendment (2026-12-10): every block edit journaled, chunk blobs as checkpoints
+
+Accepted by the owner on 2026-12-10, from `reports/Persistence.md` (`research_notes/Persistence/save_design.md`, `storage_technology.md`, `codebase_map.md`).
+
+- **Every block edit is a `chunk_edits` row** (position, new block, the chunk's revision), written in the tick's transaction with the item operations of that tick, not only the edits that grant or consume items. As first written, `chunk_edits` rows committed before the chunk blob was saved, so a load had to replay them anyway; making it general means that after any crash the whole world, blocks and items, is a consistent prefix of history.
+- **Chunk blobs are checkpoints** that compact the journal: loading a chunk = its latest blob + the newer `chunk_edits` rows; a checkpoint write deletes the rows it covers in the same transaction.
+- **A chunk unloads only after the writer has confirmed its latest revision**, and a chunk requested while its save is pending is served from the pending-save map, never reloaded from an older row (a stale reload would duplicate mined blocks). The bytes saved are the ones already encoded for the network: no second encode in the tick.
+- Journals are ordered by an autoincrement, never by the tick (the tick restarts at 0 on every start).

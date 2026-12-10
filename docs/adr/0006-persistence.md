@@ -96,3 +96,13 @@ Confirmation : les tests de la décision initiale tiennent (« deux échanges co
 - Version de `sqlx` (0.8 dans `Cargo.toml`) **non vérifiée** par la veille : contrôler sur crates.io.
 - Conteneur des chunks : fichiers de régions ou table SQL ? Proposition : table SQL au début, fichiers de régions si le volume l'exige.
 - Notes de veille `mmorpg_architecture.md` (Veloren, format de régions Minecraft, BitCraft/SpacetimeDB).
+
+## Amendment (2026-12-10): chunks in the world database, every explored chunk saved
+
+Accepted by the owner on 2026-12-10, from `reports/Persistence.md` (research notes in `research_notes/Persistence/`).
+
+- **Chunk container: a table in the world's SQLite file**, not region files, now and later: INV-24 needs a chunk edit and its item operation in one transaction, which only a single store gives. Rows keyed by the packed `ChunkPos` (`INTEGER PRIMARY KEY`), with `format` (chunk codec version), `codec` (compression, zstd level to fix by bench), `raw_len`, `revision` and the blob of `encode()`'s bytes; decompression is bounded before `decode`.
+- **Every chunk once sent to a player is saved** (compressed), not only modified chunks: the generator uses floats and a noise library, so an unmodified chunk could regenerate differently after a code change or on another OS; saved worlds stay independent of later generator versions (only new land changes). The disk cost is measured in step S4b.
+- sqlx is **0.9.1** (verified 2026-11-18, MIT/Apache, MSRV 1.94), feature `sqlite-bundled`; one writer connection (`BEGIN IMMEDIATE`) and a read-only pool on one dedicated thread with a current-thread tokio runtime; the tick talks to it only through bounded channels (INV-09). PRAGMAs: WAL, `synchronous=NORMAL` by default (`FULL` as a server setting), passive checkpoint every ~10 s, `foreign_keys=ON`, `busy_timeout` 5 s. The bundled SQLite must be newer than 3.51.2.
+- World folder: `world.ron` (written once at creation, step C2), `world.sqlite`, `world.lock` (`File::try_lock`), `backups/` made with `VACUUM INTO` (never a file copy of the live database).
+- These close the open points above on the chunk container and the sqlx version.
