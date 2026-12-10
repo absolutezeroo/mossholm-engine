@@ -11,8 +11,10 @@
 //!
 //! Before any of that, the world's folder is opened or created (`folder.rs`): its
 //! `world.ron`, written once, gives the seed and the generator settings, and its `world.lock`
-//! keeps a second process out.
+//! keeps a second process out. Then its database (`database.rs`, `world.sqlite`): the
+//! world's block ids and content hash, its writer thread closed with the lock after the app.
 
+mod database;
 mod folder;
 mod generation;
 mod unload;
@@ -29,6 +31,11 @@ use game_worldgen::WorldGenerator;
 
 use crate::streaming::{ChunkStream, Interest};
 
+pub(crate) use database::log_database;
+pub use database::{
+    ContentChange, DATABASE_FILE, DatabaseReport, LoadedWorld, OpenedStore, WorldCloser,
+    WorldDatabase, WorldDatabaseError, open_world_database,
+};
 pub use folder::{
     DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, LOCK_FILE, MAX_WORLD_NAME_LEN, Mismatch, OpenedWorld,
     PackWorldgen, WORLD_FILE, WORLD_FORMAT_VERSION, WorldFolderError, WorldLock, WorldMeta,
@@ -161,8 +168,11 @@ impl WorldLimits {
 }
 
 pub(crate) fn plugin(app: &mut App) {
-    app.init_resource::<WorldLimits>()
-        .add_plugins((generation::plugin, unload::plugin));
+    app.init_resource::<WorldLimits>().add_plugins((
+        generation::plugin,
+        unload::plugin,
+        database::plugin,
+    ));
 }
 
 /// The world at startup: the generator, the spawn point and the spawn area, generated.

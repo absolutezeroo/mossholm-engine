@@ -12,6 +12,10 @@ use game_content::config::{
     check_range, env_override, parse_layer,
 };
 use game_net::{DEFAULT_SERVER_PORT, InputLimits, MAX_INPUT_MESSAGES_PER_FRAME};
+use game_persistence::{
+    DEFAULT_BUSY_TIMEOUT_MS, DEFAULT_CHECKPOINT_INTERVAL_SECS, DEFAULT_JOURNAL_SIZE_LIMIT_MIB,
+    DEFAULT_QUEUE_CAPACITY, DEFAULT_READ_CONNECTIONS, DbSettings, Durability,
+};
 use game_sim::{FLY_SPEED_MAX, FLY_SPEED_MIN};
 use game_worldgen::DEFAULT_COLUMN_CACHE;
 use secrecy::ExposeSecret as _;
@@ -57,6 +61,15 @@ const EDIT_REFILL_TICKS_RANGE: std::ops::RangeInclusive<u32> = 1..=3_000;
 const COLUMN_CACHE_RANGE: std::ops::RangeInclusive<usize> = 16..=65_536;
 /// An honest client has no excess ack: any threshold works, a huge one disables throttling.
 const ACK_ABUSE_THRESHOLD_RANGE: std::ops::RangeInclusive<u32> = 1..=65_536;
+/// World database (ADR 0006 amendment of 2026-12-10). Up to an hour between checkpoints (the
+/// power-cut window under `NORMAL`), a minute of busy wait, 4 GiB of WAL kept.
+const DB_CHECKPOINT_INTERVAL_SECS_RANGE: std::ops::RangeInclusive<u32> = 1..=3_600;
+const DB_BUSY_TIMEOUT_MS_RANGE: std::ops::RangeInclusive<u32> = 0..=60_000;
+const DB_JOURNAL_SIZE_LIMIT_MIB_RANGE: std::ops::RangeInclusive<u32> = 1..=4_096;
+/// Each read connection is a SQLite worker thread.
+const DB_READ_CONNECTIONS_RANGE: std::ops::RangeInclusive<u32> = 1..=8;
+/// Requests queued for the writer: below 16 a busy tick would refuse writes for nothing.
+const DB_QUEUE_CAPACITY_RANGE: std::ops::RangeInclusive<usize> = 16..=65_536;
 
 /// One `server.ron` file: every field optional (missing = lower source or default), unknown
 /// keys refused with their position. No key for the netcode key: a secret never goes in it.
@@ -97,6 +110,13 @@ pub struct ServerConfigLayer {
     pub max_modified_chunks_per_client: Option<usize>,
     pub allow_flight: Option<bool>,
     pub max_fly_speed: Option<i8>,
+    pub db_full_sync: Option<bool>,
+    pub db_checkpoint_interval_secs: Option<u32>,
+    pub db_busy_timeout_ms: Option<u32>,
+    pub db_journal_size_limit_mib: Option<u32>,
+    pub db_read_connections: Option<u32>,
+    pub db_queue_capacity: Option<usize>,
+    pub db_quick_check: Option<bool>,
     pub log_filter: Option<String>,
 }
 
@@ -161,6 +181,15 @@ pub struct ServerConfig {
     /// amendment), `FLY_SPEED_MIN..=FLY_SPEED_MAX`. Not the integrated server's host, which
     /// may use every level.
     pub max_fly_speed: Sourced<i8>,
+    /// The world database's `synchronous`: `FULL` (every commit flushed to the disk) instead
+    /// of `NORMAL` (a power cut may lose the last seconds, never leaving a partial commit).
+    pub db_full_sync: Sourced<bool>,
+    pub db_checkpoint_interval_secs: Sourced<u32>,
+    pub db_busy_timeout_ms: Sourced<u32>,
+    pub db_journal_size_limit_mib: Sourced<u32>,
+    pub db_read_connections: Sourced<u32>,
+    pub db_queue_capacity: Sourced<usize>,
+    pub db_quick_check: Sourced<bool>,
     pub log_filter: Sourced<String>,
     pub netcode_key: Sourced<NetcodeKey>,
 }
@@ -417,6 +446,25 @@ impl ServerConfig {
             ),
             allow_flight: from_file(&file, false, layer.allow_flight),
             max_fly_speed: from_file(&file, DEFAULT_MAX_FLY_SPEED, layer.max_fly_speed),
+            db_full_sync: from_file(&file, false, layer.db_full_sync),
+            db_checkpoint_interval_secs: from_file(
+                &file,
+                DEFAULT_CHECKPOINT_INTERVAL_SECS,
+                layer.db_checkpoint_interval_secs,
+            ),
+            db_busy_timeout_ms: from_file(&file, DEFAULT_BUSY_TIMEOUT_MS, layer.db_busy_timeout_ms),
+            db_journal_size_limit_mib: from_file(
+                &file,
+                DEFAULT_JOURNAL_SIZE_LIMIT_MIB,
+                layer.db_journal_size_limit_mib,
+            ),
+            db_read_connections: from_file(
+                &file,
+                DEFAULT_READ_CONNECTIONS,
+                layer.db_read_connections,
+            ),
+            db_queue_capacity: from_file(&file, DEFAULT_QUEUE_CAPACITY, layer.db_queue_capacity),
+            db_quick_check: from_file(&file, true, layer.db_quick_check),
             log_filter: from_file(&file, DEFAULT_LOG_FILTER.to_owned(), layer.log_filter),
             netcode_key: load_key(lookup, sources.read_secret_file, errors),
             bind_addr,
@@ -627,6 +675,36 @@ impl ServerConfig {
             FLY_SPEED_MIN..=FLY_SPEED_MAX,
             errors,
         );
+        check_range(
+            "db_checkpoint_interval_secs",
+            &self.db_checkpoint_interval_secs,
+            DB_CHECKPOINT_INTERVAL_SECS_RANGE,
+            errors,
+        );
+        check_range(
+            "db_busy_timeout_ms",
+            &self.db_busy_timeout_ms,
+            DB_BUSY_TIMEOUT_MS_RANGE,
+            errors,
+        );
+        check_range(
+            "db_journal_size_limit_mib",
+            &self.db_journal_size_limit_mib,
+            DB_JOURNAL_SIZE_LIMIT_MIB_RANGE,
+            errors,
+        );
+        check_range(
+            "db_read_connections",
+            &self.db_read_connections,
+            DB_READ_CONNECTIONS_RANGE,
+            errors,
+        );
+        check_range(
+            "db_queue_capacity",
+            &self.db_queue_capacity,
+            DB_QUEUE_CAPACITY_RANGE,
+            errors,
+        );
         if let Err(e) = EnvFilter::builder().parse(&self.log_filter.value) {
             errors.push(ConfigError {
                 field: "log_filter".to_owned(),
@@ -757,6 +835,27 @@ impl ServerConfig {
             everyone: self.allow_flight.value,
             host: None,
             max_fly_speed: self.max_fly_speed.value,
+        }
+    }
+
+    /// How the world database is opened and served (validated by `load`).
+    pub fn database_settings(&self) -> DbSettings {
+        DbSettings {
+            durability: if self.db_full_sync.value {
+                Durability::Full
+            } else {
+                Durability::Normal
+            },
+            checkpoint_interval: std::time::Duration::from_secs(u64::from(
+                self.db_checkpoint_interval_secs.value,
+            )),
+            busy_timeout: std::time::Duration::from_millis(u64::from(
+                self.db_busy_timeout_ms.value,
+            )),
+            journal_size_limit: u64::from(self.db_journal_size_limit_mib.value) * 1024 * 1024,
+            read_connections: self.db_read_connections.value,
+            queue_capacity: self.db_queue_capacity.value,
+            quick_check: self.db_quick_check.value,
         }
     }
 
@@ -1021,6 +1120,71 @@ impl ServerConfig {
             &DEFAULT_MAX_FLY_SPEED,
         )
         .field(
+            "db_full_sync",
+            "World database (worlds_dir/world_name/world.sqlite): flush every commit to the\n\
+             disk (SQLite synchronous=FULL). Off (NORMAL): a crash of the server loses nothing\n\
+             committed, a power cut may lose the last db_checkpoint_interval_secs, never\n\
+             leaving the world half saved. On costs one disk flush per commit.",
+            &false,
+        )
+        .field(
+            "db_checkpoint_interval_secs",
+            &format!(
+                "Seconds between two passive checkpoints of the world database's WAL into its\n\
+                 file: the most a power cut can lose with db_full_sync off.\n\
+                 Range: {} to {}.",
+                DB_CHECKPOINT_INTERVAL_SECS_RANGE.start(),
+                DB_CHECKPOINT_INTERVAL_SECS_RANGE.end()
+            ),
+            &DEFAULT_CHECKPOINT_INTERVAL_SECS,
+        )
+        .field(
+            "db_busy_timeout_ms",
+            &format!(
+                "Milliseconds the world database waits for a lock held by another program (a\n\
+                 database browser) before a request fails. Range: {} to {}.",
+                DB_BUSY_TIMEOUT_MS_RANGE.start(),
+                DB_BUSY_TIMEOUT_MS_RANGE.end()
+            ),
+            &DEFAULT_BUSY_TIMEOUT_MS,
+        )
+        .field(
+            "db_journal_size_limit_mib",
+            &format!(
+                "Size, in MiB, the world database's WAL file is cut back to after a checkpoint.\n\
+                 Range: {} to {}.",
+                DB_JOURNAL_SIZE_LIMIT_MIB_RANGE.start(),
+                DB_JOURNAL_SIZE_LIMIT_MIB_RANGE.end()
+            ),
+            &DEFAULT_JOURNAL_SIZE_LIMIT_MIB,
+        )
+        .field(
+            "db_read_connections",
+            &format!(
+                "Read-only connections to the world database (one thread each).\n\
+                 Range: {} to {}.",
+                DB_READ_CONNECTIONS_RANGE.start(),
+                DB_READ_CONNECTIONS_RANGE.end()
+            ),
+            &DEFAULT_READ_CONNECTIONS,
+        )
+        .field(
+            "db_queue_capacity",
+            &format!(
+                "World database requests waiting for the writer at most; past it a new one is\n\
+                 refused (the server never waits for the disk). Range: {} to {}.",
+                DB_QUEUE_CAPACITY_RANGE.start(),
+                DB_QUEUE_CAPACITY_RANGE.end()
+            ),
+            &DEFAULT_QUEUE_CAPACITY,
+        )
+        .field(
+            "db_quick_check",
+            "Check the world database's integrity (PRAGMA quick_check, reads the whole file)\n\
+             when the server starts; a damaged file stops the start.",
+            &true,
+        )
+        .field(
             "log_filter",
             "Log filter, tracing EnvFilter syntax (\"info\", \"info,game_server=debug\").\n\
              RUST_LOG, when set, adds its directives on top (dedicated server only).",
@@ -1054,7 +1218,7 @@ fn floor_and_ceiling<T: PartialOrd + Display + Copy>(
 /// reveals the whole world: `debug` level only) and the key shows only its origin.
 impl Display for ServerConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let lines: [(&str, &dyn Display); 31] = [
+        let lines: [(&str, &dyn Display); 38] = [
             ("bind_addr", &self.bind_addr),
             ("allow_lan", &self.allow_lan),
             ("max_players", &self.max_players),
@@ -1108,6 +1272,16 @@ impl Display for ServerConfig {
             ),
             ("allow_flight", &self.allow_flight),
             ("max_fly_speed", &self.max_fly_speed),
+            ("db_full_sync", &self.db_full_sync),
+            (
+                "db_checkpoint_interval_secs",
+                &self.db_checkpoint_interval_secs,
+            ),
+            ("db_busy_timeout_ms", &self.db_busy_timeout_ms),
+            ("db_journal_size_limit_mib", &self.db_journal_size_limit_mib),
+            ("db_read_connections", &self.db_read_connections),
+            ("db_queue_capacity", &self.db_queue_capacity),
+            ("db_quick_check", &self.db_quick_check),
             ("log_filter", &self.log_filter),
             (
                 "content_dir",

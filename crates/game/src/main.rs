@@ -22,17 +22,22 @@ fn main() -> anyhow::Result<()> {
         game_client::settings::load_integrated(&game_client::settings::process_env)?;
     // Read once, for both sides, from the server's `content_dir` (the client's models too).
     let content_dir = config.content_dir.value.clone();
-    let (registry, worldgen) = game_server::load_core_pack(&content_dir)?;
+    let (content, worldgen) = game_server::load_core_pack(&content_dir)?;
     // The world first, before the window: a world another process holds, or one created with
     // other settings, stops the start here with every reason listed.
-    let world = game_server::open_world(&config, &registry, &worldgen)?;
+    let opened = game_server::open_world(&config, &content, &worldgen)?;
+    // Then its database, still before the client app: the world's block ids come from its own
+    // name table (ADR 0009), and the client must be built with the same registry as the
+    // server. From here an error (`?`) still closes the database and unlocks the world.
+    let store = game_server::open_world_database(&config, opened, &content)?;
+    let registry = store.world.registry.clone();
     // The client app first: it sets up logging for both apps (the server app has no
     // `LogPlugin`), and Bevy's task pools are process-wide, so its settings apply to both.
     let textures = game_client::content::load_block_textures(&content_dir, &registry)?;
     let humanoid = game_client::content::load_humanoid(&content_dir)?;
     let mut client = game_client::build_app(
         client_settings.settings,
-        registry.clone(),
+        registry,
         textures,
         humanoid,
         &content_dir,
@@ -42,17 +47,11 @@ fn main() -> anyhow::Result<()> {
         warn!("{warning}");
     }
     info!("integrated server configuration:\n{config}");
-    game_server::log_world(&world);
-    let server = integrated::start(
-        &mut client,
-        integrated::WorldSettings {
-            config,
-            registry,
-            world,
-        },
-    )?;
+    game_server::log_world(&store.world);
+    let server = integrated::start(&mut client, integrated::WorldSettings { config, store })?;
     // Returns when the window closes (or after an `AppExit`).
     let exit = client.run();
+    // The server thread, then the world's database and lock.
     server.stop()?;
     anyhow::ensure!(exit.is_success(), "the client exited with {exit:?}");
     Ok(())

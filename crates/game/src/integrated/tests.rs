@@ -46,22 +46,15 @@ fn started(worlds: &TempWorlds) -> (App, IntegratedServer) {
         _ => None,
     };
     let config = game_server::ServerConfig::from_env(&env).unwrap().config;
-    let (registry, worldgen) = game_server::load_core_pack(&config.content_dir.value).unwrap();
-    let world = game_server::open_world(&config, &registry, &worldgen).unwrap();
+    let (content, worldgen) = game_server::load_core_pack(&config.content_dir.value).unwrap();
+    let opened = game_server::open_world(&config, &content, &worldgen).unwrap();
+    let store = game_server::open_world_database(&config, opened, &content).unwrap();
     let mut client = App::new();
     client
         .add_plugins((MinimalPlugins, ClientCorePlugin))
-        .insert_resource(Blocks(registry.clone()))
+        .insert_resource(Blocks(store.world.registry.clone()))
         .init_resource::<Assets<Mesh>>();
-    let server = start(
-        &mut client,
-        WorldSettings {
-            config,
-            registry,
-            world,
-        },
-    )
-    .unwrap();
+    let server = start(&mut client, WorldSettings { config, store }).unwrap();
     client.finish();
     client.cleanup();
     (client, server)
@@ -147,8 +140,9 @@ fn stop_during_world_generation_joins_the_thread() {
     server.stop().unwrap();
 }
 
-/// The server thread holds the world's lock until it stops (a second game on the same world
-/// is refused), then a new start opens the same world: its seed, not the configuration's.
+/// The world stays locked until the server stops and its database is closed (a second game on
+/// the same world is refused), then a new start opens the same world: its seed, not the
+/// configuration's, and its block table, unchanged.
 #[test]
 fn the_world_is_locked_while_the_server_runs_and_reopens_after() {
     let worlds = TempWorlds::new("relock");
@@ -174,7 +168,16 @@ fn the_world_is_locked_while_the_server_runs_and_reopens_after() {
     let reopened = game_server::open_world(&config(None), &registry, &worldgen).unwrap();
     assert!(!reopened.created);
     assert_eq!(reopened.meta.seed, 7);
-    drop(reopened);
+    let store = game_server::open_world_database(&config(None), reopened, &registry).unwrap();
+    assert!(!store.world.report.created);
+    assert!(store.world.report.new_blocks.is_empty());
+    assert_eq!(
+        store.world.report.content,
+        game_server::ContentChange::Same
+    );
+    assert_eq!(store.world.registry, registry);
+    drop(store.world);
+    store.closer.close().unwrap();
     // Another seed asked for explicitly: refused, never a silent new world.
     let error = game_server::open_world(&config(Some("8")), &registry, &worldgen).unwrap_err();
     assert!(

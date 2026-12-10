@@ -1,0 +1,274 @@
+//! The world's database (`<world folder>/world.sqlite`, `reports/Persistence.md` step S4a-2,
+//! ADR 0006 amendment of 2026-12-10), opened right after the world folder, before the
+//! registry exists: [`open_world_database`] starts its writer thread (`game_persistence`),
+//! resolves the world's block ids from its name table (ADR 0009) and records the content hash
+//! (ADR 0012) in `world_meta`. Start-up only: the blocking calls happen before the app runs
+//! (INV-09).
+//!
+//! What it gives:
+//!
+//! - [`LoadedWorld`]: what generation and the app need (the `world.ron` settings, the world's
+//!   [`BlockRegistry`], the [`WorldDatabase`] resource: the tick's side of the database).
+//! - [`WorldCloser`]: the writer thread and the world's lock, kept by whoever runs the app and
+//!   closed after it returns, writer first: the world stays locked until its database is
+//!   flushed and closed.
+
+#[cfg(test)]
+mod tests;
+
+use std::path::PathBuf;
+
+use bevy::log::{error, info, warn};
+use bevy::prelude::*;
+use game_content::{BlockTableError, ContentHash, WorldgenSettings};
+use game_persistence::{DbClient, DbError, MetaKey, OpenError, Reply, WorldDb, WriterThread};
+use game_voxel::BlockRegistry;
+
+use super::{OpenedWorld, WorldLock, WorldMeta};
+use crate::ServerConfig;
+
+/// The world's database file, next to `world.ron`.
+pub const DATABASE_FILE: &str = "world.sqlite";
+
+/// The tick's side of the world database: requests queued with `try_send`, replies drained
+/// once per tick (by [`drain_replies`] until a system of its own reads them). Never a blocking
+/// call in a system.
+#[derive(Resource, Debug)]
+pub struct WorldDatabase(pub DbClient);
+
+/// An opened world, ready to generate and run.
+#[derive(Debug)]
+pub struct LoadedWorld {
+    /// `worlds_dir/world_name`.
+    pub dir: PathBuf,
+    /// Its `world.ron`.
+    pub meta: WorldMeta,
+    /// The settings it generates with (its snapshot).
+    pub worldgen: WorldgenSettings,
+    /// `world.ron` was written by this start.
+    pub created: bool,
+    /// The world's blocks, by the ids of its name table: the registry of the server **and**
+    /// of the single player's client (ADR 0009).
+    pub registry: BlockRegistry,
+    /// Insert it in the server app.
+    pub database: WorldDatabase,
+    /// What opening found, for [`crate::log_world`].
+    pub report: DatabaseReport,
+}
+
+/// What opening the database found, logged once logging is up.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct DatabaseReport {
+    /// `world.sqlite` was created by this start.
+    pub created: bool,
+    pub sqlite_version: String,
+    /// Names given a new id by this start (none on a reopened world with the same content).
+    pub new_blocks: Vec<String>,
+    /// Names of the world no pack defines anymore, kept as placeholders.
+    pub placeholders: Vec<String>,
+    pub content_hash: ContentHash,
+    pub content: ContentChange,
+}
+
+/// The content hash against the one stored when the world was last opened.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum ContentChange {
+    /// No hash stored yet: a new world (or one made before its database existed).
+    First,
+    Same,
+    /// Blocks were added, removed or changed since.
+    Changed {
+        previous: String,
+    },
+}
+
+/// Closes the world after the app has returned: flushes and joins the database writer, then
+/// releases the lock. Dropping it does the same (logging an error instead of returning it).
+#[derive(Debug)]
+#[must_use = "close the world after the app has returned"]
+pub struct WorldCloser {
+    // Field order is drop order: the writer is joined before the lock is released.
+    writer: WriterThread,
+    lock: WorldLock,
+}
+
+impl WorldCloser {
+    /// The writer's last checkpoint and join, then the lock released.
+    pub fn close(self) -> Result<(), DbError> {
+        let Self { writer, lock } = self;
+        let closed = writer.shutdown();
+        drop(lock);
+        closed
+    }
+
+    /// The locked `world.lock`.
+    pub fn lock_path(&self) -> &std::path::Path {
+        self.lock.path()
+    }
+}
+
+/// An opened world and its closer.
+#[derive(Debug)]
+pub struct OpenedStore {
+    pub world: LoadedWorld,
+    pub closer: WorldCloser,
+}
+
+/// Why the world database could not be opened or its block table resolved. Each names the
+/// file.
+#[derive(Debug, thiserror::Error)]
+pub enum WorldDatabaseError {
+    #[error(transparent)]
+    Open(#[from] OpenError),
+    #[error("{}: {source}", .path.display())]
+    Request { path: PathBuf, source: DbError },
+    #[error(
+        "{}: {source}\nThe world's block table is damaged: restore a backup of the world",
+        .path.display()
+    )]
+    Table {
+        path: PathBuf,
+        source: BlockTableError,
+    },
+}
+
+/// Opens (or creates) the database of the world `world` (opened and locked by
+/// [`super::open_world`]), with the blocks of `content` (the content packs' registry):
+///
+/// 1. the writer thread, PRAGMAs, integrity check and migrations ([`WorldDb::open`]);
+/// 2. the world's ids: its name table read, resolved against `content`
+///    ([`game_content::assign_block_ids`]: known names keep their id, new ones are appended,
+///    missing ones become placeholders), the new rows committed before anything uses them;
+/// 3. the content hash of the resulting registry compared with the stored one and stored.
+///
+/// Blocking, start-up only. On an error the writer is joined and the lock released.
+pub fn open_world_database(
+    config: &ServerConfig,
+    world: OpenedWorld,
+    content: &BlockRegistry,
+) -> Result<OpenedStore, WorldDatabaseError> {
+    let OpenedWorld {
+        dir,
+        meta,
+        worldgen,
+        created,
+        lock,
+    } = world;
+    let path = dir.join(DATABASE_FILE);
+    let WorldDb {
+        mut client,
+        writer,
+        info,
+    } = WorldDb::open(&path, config.database_settings())?;
+    // From here an error drops the closer: writer joined, then lock released.
+    let closer = WorldCloser { writer, lock };
+    let request = |source| WorldDatabaseError::Request {
+        path: path.clone(),
+        source,
+    };
+    let table = client.block_names_blocking().map_err(request)?;
+    let blocks = game_content::assign_block_ids(content, &table).map_err(|source| {
+        WorldDatabaseError::Table {
+            path: path.clone(),
+            source,
+        }
+    })?;
+    let new_blocks = blocks.new_rows.iter().map(|row| row.name.clone()).collect();
+    if !blocks.new_rows.is_empty() {
+        client
+            .record_block_names_blocking(blocks.new_rows)
+            .map_err(request)?;
+    }
+    let content_hash = game_content::content_hash(&blocks.registry);
+    let hash_text = content_hash.to_string();
+    let content_change = match client
+        .meta_blocking(MetaKey::ContentHash)
+        .map_err(request)?
+    {
+        None => ContentChange::First,
+        Some(previous) if previous == hash_text => ContentChange::Same,
+        Some(previous) => ContentChange::Changed { previous },
+    };
+    if content_change != ContentChange::Same {
+        client
+            .set_meta_blocking(MetaKey::ContentHash, hash_text)
+            .map_err(request)?;
+    }
+    Ok(OpenedStore {
+        world: LoadedWorld {
+            dir,
+            meta,
+            worldgen,
+            created,
+            registry: blocks.registry,
+            database: WorldDatabase(client),
+            report: DatabaseReport {
+                created: info.created,
+                sqlite_version: info.sqlite_version,
+                new_blocks,
+                placeholders: blocks.placeholders,
+                content_hash,
+                content: content_change,
+            },
+        },
+        closer,
+    })
+}
+
+/// Logs what opening the database found (after logging is up).
+pub(crate) fn log_database(world: &LoadedWorld) {
+    let report = &world.report;
+    info!(
+        sqlite = %report.sqlite_version,
+        blocks = world.registry.len(),
+        content_hash = %report.content_hash,
+        "world database {}",
+        if report.created { "created" } else { "opened" }
+    );
+    if !report.new_blocks.is_empty() && !report.created {
+        info!(blocks = ?report.new_blocks, "new blocks added to the world's block table");
+    }
+    if !report.placeholders.is_empty() {
+        warn!(
+            blocks = ?report.placeholders,
+            "blocks of this world that no content pack defines anymore: kept as placeholders \
+             (solid, unbreakable), their ids reserved; they come back with their pack"
+        );
+    }
+    if let ContentChange::Changed { previous } = &report.content {
+        warn!(
+            previous = %previous,
+            current = %report.content_hash,
+            "the world's content changed since it was last opened (blocks added, removed or \
+             redefined)"
+        );
+    }
+}
+
+pub(crate) fn plugin(app: &mut App) {
+    app.add_systems(First, drain_replies);
+}
+
+/// Drains the world database's replies, once per tick, never waiting. Nothing sends requests
+/// during the tick yet (step S4b: chunk saves); until then a failed reply is logged here.
+fn drain_replies(database: Option<ResMut<'_, WorldDatabase>>, mut gone: Local<'_, bool>) {
+    let Some(mut database) = database else {
+        return;
+    };
+    loop {
+        match database.0.try_recv() {
+            Ok(Some(Reply { id, result: Err(e) })) => {
+                error!(request = id.0, error = %e, "world database request failed")
+            }
+            Ok(Some(_)) => {}
+            Ok(None) => break,
+            Err(e) => {
+                if !*gone {
+                    error!(error = %e, "world database unreachable: nothing is saved anymore");
+                    *gone = true;
+                }
+                break;
+            }
+        }
+    }
+}

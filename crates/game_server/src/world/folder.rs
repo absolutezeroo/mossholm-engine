@@ -6,13 +6,14 @@
 //!   content pack's `worldgen.ron` and its hash, and the generator algorithm version. Every
 //!   later start generates from the snapshot, not from the pack, and refuses to start when the
 //!   configuration asks for something else ([`Mismatch`]): never a silent new world.
-//! - `world.lock`: an exclusive OS lock ([`File::try_lock`], stable since Rust 1.89) held by
-//!   the server for as long as it runs ([`WorldLock`], an ECS resource), so two processes
-//!   (a dedicated server and a single player game) never open the same world. The OS releases
-//!   it when the process dies: no stale lock after a crash. The file stays empty.
+//! - `world.lock`: an exclusive OS lock ([`File::try_lock`], stable since Rust 1.89) held for
+//!   as long as the world is open ([`WorldLock`], kept by the [`super::WorldCloser`] until the
+//!   world's database is closed, after the app), so two processes (a dedicated server and a
+//!   single player game) never open the same world. The OS releases it when the process dies:
+//!   no stale lock after a crash. The file stays empty.
 //!
-//! Later steps add the world's database next to them (`world.sqlite`, step S4a-2). Start-up
-//! only: blocking file I/O, never in the tick (INV-09).
+//! The world's database sits next to them (`world.sqlite`, `super::database`, step S4a-2).
+//! Start-up only: blocking file I/O, never in the tick (INV-09).
 
 mod meta;
 #[cfg(test)]
@@ -23,7 +24,6 @@ use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
-use bevy::prelude::Resource;
 use game_content::WorldgenSettings;
 use game_content::config::{ConfigError, ConfigErrors, ConfigOrigin, Sourced};
 use game_voxel::BlockRegistry;
@@ -90,8 +90,8 @@ pub struct PackWorldgen {
 }
 
 /// The exclusive lock on a world's `world.lock`, released when dropped (or when the process
-/// dies). An ECS resource of the server app, so it lives exactly as long as the server.
-#[derive(Resource, Debug)]
+/// dies). Held by the [`super::WorldCloser`], so it outlives the server app and its database.
+#[derive(Debug)]
 pub struct WorldLock {
     /// Held, never read: closing it releases the lock.
     _file: File,
@@ -116,8 +116,8 @@ pub struct OpenedWorld {
     pub worldgen: WorldgenSettings,
     /// `world.ron` was written by this start.
     pub created: bool,
-    /// Insert it in the server app ([`bevy::prelude::App::insert_resource`]) to hold the
-    /// world for as long as the server runs.
+    /// Moved into the [`super::WorldCloser`] by [`super::open_world_database`], which holds
+    /// the world until its database is closed.
     pub lock: WorldLock,
 }
 
