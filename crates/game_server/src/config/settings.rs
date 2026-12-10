@@ -22,9 +22,10 @@ use super::{Exposure, check_exposure, env};
 use crate::edit::{EDIT_BURST, EDIT_REFILL_TICKS, EditLimits, MAX_EDIT_REQUESTS_PER_FRAME};
 use crate::session::{DEFAULT_MAX_FLY_SPEED, FlightPolicy};
 use crate::streaming::{
-    DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK,
+    DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK, DEFAULT_VIEW_BONUS,
     DEFAULT_VIEW_COOLDOWN_TICKS, DEFAULT_WINDOW, Interest, MAX_BURST_BYTES, MAX_BYTES_PER_TICK,
-    MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS, MAX_VIEW_COOLDOWN_TICKS, MAX_WINDOW, StreamingLimits,
+    MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS, MAX_VIEW_BONUS, MAX_VIEW_COOLDOWN_TICKS, MAX_WINDOW,
+    StreamingLimits,
 };
 use crate::world::{
     AUTO_GENERATION_THREADS, DEFAULT_GENERATION_MAX_TASKS, DEFAULT_GENERATION_RESULTS_PER_TICK,
@@ -81,6 +82,7 @@ pub struct ServerConfigLayer {
     pub streaming_burst_bytes: Option<usize>,
     pub streaming_ack_abuse_threshold: Option<u32>,
     pub view_distance_cooldown_ticks: Option<u32>,
+    pub streaming_view_bonus: Option<u8>,
     pub max_input_messages_per_frame: Option<usize>,
     pub edit_burst: Option<u32>,
     pub edit_refill_ticks: Option<u32>,
@@ -135,6 +137,9 @@ pub struct ServerConfig {
     /// Server ticks between two view distance changes applied to one client (ADR 0014,
     /// amendment of 2026-12-09).
     pub view_distance_cooldown_ticks: Sourced<u32>,
+    /// How strongly the send order favours the chunks ahead of each player, in percent
+    /// (stage 6 of `research_notes/Rendering performance/view_distance_scaling.md`).
+    pub streaming_view_bonus: Sourced<u8>,
     pub max_input_messages_per_frame: Sourced<usize>,
     pub edit_burst: Sourced<u32>,
     pub edit_refill_ticks: Sourced<u32>,
@@ -345,6 +350,7 @@ impl ServerConfig {
                 DEFAULT_VIEW_COOLDOWN_TICKS,
                 layer.view_distance_cooldown_ticks,
             ),
+            streaming_view_bonus: from_file(&file, DEFAULT_VIEW_BONUS, layer.streaming_view_bonus),
             max_input_messages_per_frame: from_file(
                 &file,
                 MAX_INPUT_MESSAGES_PER_FRAME,
@@ -511,6 +517,12 @@ impl ServerConfig {
             MAX_VIEW_COOLDOWN_TICKS,
             errors,
         );
+        check_range(
+            "streaming_view_bonus",
+            &self.streaming_view_bonus,
+            0..=MAX_VIEW_BONUS,
+            errors,
+        );
         floor_and_ceiling(
             "max_input_messages_per_frame",
             &self.max_input_messages_per_frame,
@@ -664,6 +676,7 @@ impl ServerConfig {
             ack_abuse_threshold: self.streaming_ack_abuse_threshold.value,
             max_view_radius: None,
             view_cooldown_ticks: self.view_distance_cooldown_ticks.value,
+            view_bonus: self.streaming_view_bonus.value,
         }
     }
 
@@ -851,6 +864,16 @@ impl ServerConfig {
             &DEFAULT_VIEW_COOLDOWN_TICKS,
         )
         .field(
+            "streaming_view_bonus",
+            &format!(
+                "How strongly chunks ahead of a player are sent and generated first, in\n\
+                 percent: at 50 a chunk straight ahead goes as if half as far, 0 is nearest\n\
+                 first. The same chunks are sent either way, only the order changes.\n\
+                 Range: 0 to {MAX_VIEW_BONUS}."
+            ),
+            &DEFAULT_VIEW_BONUS,
+        )
+        .field(
             "max_input_messages_per_frame",
             &format!(
                 "Movement input messages read per client and server frame (excess dropped).\n\
@@ -1006,7 +1029,7 @@ fn floor_and_ceiling<T: PartialOrd + Display + Copy>(
 /// reveals the whole world: `debug` level only) and the key shows only its origin.
 impl Display for ServerConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let lines: [(&str, &dyn Display); 30] = [
+        let lines: [(&str, &dyn Display); 31] = [
             ("bind_addr", &self.bind_addr),
             ("allow_lan", &self.allow_lan),
             ("max_players", &self.max_players),
@@ -1033,6 +1056,7 @@ impl Display for ServerConfig {
                 "view_distance_cooldown_ticks",
                 &self.view_distance_cooldown_ticks,
             ),
+            ("streaming_view_bonus", &self.streaming_view_bonus),
             (
                 "max_input_messages_per_frame",
                 &self.max_input_messages_per_frame,

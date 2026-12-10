@@ -6,7 +6,7 @@ use std::fmt;
 use game_voxel::{ChunkPos, ChunkRevision};
 
 use super::interest::Interest;
-use super::order::Order;
+use super::order::{MAX_VIEW_BONUS, Order, View, next_sector, rank};
 
 /// Chunks sent but not yet acknowledged, at most (ADR 0014 starting value, to measure).
 pub const DEFAULT_WINDOW: usize = 32;
@@ -64,7 +64,13 @@ pub struct ClientChunks {
     chunks: BTreeMap<ChunkPos, ChunkState>,
     /// The keys of `chunks`, as bits, for the walks.
     held: HeldBits,
-    /// The send order of `interest`'s cylinder.
+    /// How strongly the order favours chunks ahead of the player, in percent (0: nearest
+    /// first whatever the heading).
+    view_bonus: u8,
+    /// The heading sector the order favours ([`Self::set_heading`]); `None` before the first
+    /// heading.
+    view: View,
+    /// The send order of `interest`'s cylinder under `view`.
     order: Order,
     /// Every entry of `order` before this index is not queued (outside the world, held, or
     /// missing): the queue's head. Reset to 0 when the centre or the cylinder changes.
@@ -99,12 +105,63 @@ impl ClientChunks {
             centre: None,
             chunks: BTreeMap::new(),
             held: HeldBits::new(interest),
-            order: Order::of(interest),
+            view_bonus: 0,
+            view: View::NONE,
+            order: Order::of(interest, View::NONE),
             cursor: 0,
             generated_up_to: 0,
             missing: BTreeSet::new(),
             in_flight: VecDeque::new(),
         }
+    }
+
+    /// Favours the chunks ahead of the player by `percent` (clamped to `MAX_VIEW_BONUS`; 0,
+    /// the default, keeps nearest first) once [`Self::set_heading`] gives a heading.
+    pub fn with_view_bonus(mut self, percent: u8) -> Self {
+        self.view_bonus = percent.min(MAX_VIEW_BONUS);
+        self
+    }
+
+    /// Follows the player's heading (`MoveInput::yaw`): when its sector changes (with
+    /// hysteresis, `order::next_sector`), the order becomes that sector's and the queue
+    /// restarts from its first chunk. Returns whether it changed. Constant work besides the
+    /// walk the restart costs (a bit test per held entry, bounded by the order's length): the
+    /// sector's table comes from the memo, sorted at most once per process (`Order::of`).
+    /// The set queued is unchanged: nothing is unloaded or dropped, what is behind is only
+    /// sent later. No effect without a view bonus.
+    pub fn set_heading(&mut self, yaw: u16) -> bool {
+        if self.view_bonus == 0 {
+            return false;
+        }
+        let sector = next_sector(self.view.sector(), yaw);
+        if self.view.sector() == Some(sector) {
+            return false;
+        }
+        self.view = View::new(Some(sector), self.view_bonus);
+        self.order = Order::of(self.interest, self.view);
+        // The missing chunks stay forgotten (the centre did not change).
+        self.cursor = 0;
+        self.generated_up_to = 0;
+        true
+    }
+
+    /// The heading sector the order favours, if any.
+    pub fn heading_sector(&self) -> Option<u8> {
+        self.view.sector()
+    }
+
+    /// The sort key of `pos` in this client's order (`order::rank`: the squared distance to the
+    /// centre, scaled down ahead of the player). Generation merges the clients' picks by it.
+    /// `u64::MAX` without a centre.
+    pub fn rank(&self, pos: ChunkPos) -> u64 {
+        let Some(centre) = self.centre else {
+            return u64::MAX;
+        };
+        let d = |a: i32, b: i32| i64::from(a) - i64::from(b);
+        rank(
+            [d(pos.x, centre.x), d(pos.y, centre.y), d(pos.z, centre.z)],
+            self.view,
+        )
     }
 
     pub fn interest(&self) -> Interest {
@@ -202,7 +259,7 @@ impl ClientChunks {
             return Vec::new();
         }
         self.interest = interest;
-        self.order = Order::of(interest);
+        self.order = Order::of(interest, self.view);
         let unload = match self.centre {
             Some(centre) => self.unload_outside(centre),
             None => Vec::new(),
@@ -965,5 +1022,93 @@ mod tests {
         assert_eq!(sent, ring);
         let (cursor, entries) = client.queue_cursor();
         assert_eq!(cursor, entries, "the whole order walked once");
+    }
+
+    /// Yaw of the centre of heading sector `sector` (16 sectors per turn).
+    fn yaw(sector: u16) -> u16 {
+        sector * 4096
+    }
+
+    /// Sends everything queued, acknowledging as it goes; returns the positions in send order.
+    fn drain_order(client: &mut ClientChunks) -> Vec<ChunkPos> {
+        let mut sent = Vec::new();
+        loop {
+            let batch = client.take_next(usize::MAX, |_| Availability::Ready(REV));
+            if batch.is_empty() {
+                return sent;
+            }
+            client.ack(u16::try_from(batch.len()).unwrap());
+            sent.extend(batch.into_iter().map(|(p, _)| p));
+        }
+    }
+
+    /// Stage 6: the queue follows the heading's sector order, a turn reorders what is left
+    /// without unloading or dropping anything (what is behind is still sent, later), and a
+    /// heading wavering within the hysteresis changes nothing.
+    #[test]
+    fn turning_reorders_the_queue_and_drops_nothing() {
+        let interest = Interest::new(6, 2).unwrap();
+        let origin = ChunkPos::new(0, 0, 0);
+        let mut client = ClientChunks::new(interest, 40).with_view_bonus(50);
+        client.set_centre(origin);
+        assert!(client.set_heading(yaw(0)));
+        assert_eq!(client.heading_sector(), Some(0));
+        let north: Vec<_> = Order::of(interest, View::new(Some(0), 50))
+            .around(origin)
+            .collect();
+        let first: Vec<_> = client
+            .take_next(usize::MAX, |_| Availability::Ready(REV))
+            .into_iter()
+            .map(|(p, _)| p)
+            .collect();
+        assert_eq!(first, north[..40], "the sector's order");
+        assert_ne!(first, interest.wanted(origin)[..40], "not nearest first");
+        client.ack(40);
+        let queued = client.queued_len();
+
+        // Facing south: same queue, other order.
+        assert!(client.set_heading(yaw(8)));
+        assert!(!client.set_heading(yaw(8) + 3000), "within the hysteresis");
+        assert!(!client.set_heading(yaw(8) - 3000), "within the hysteresis");
+        assert_eq!(client.queued_len(), queued, "nothing dropped");
+        assert!(first.iter().all(|&p| client.holds(p)), "nothing unloaded");
+        let south: Vec<_> = Order::of(interest, View::new(Some(8), 50))
+            .around(origin)
+            .filter(|p| !first.contains(p))
+            .collect();
+        assert_eq!(drain_order(&mut client), south, "behind chunks still sent");
+        assert_eq!(client.queued_len(), 0);
+    }
+
+    /// Turning around twice sorts nothing the second time: every sector's table is shared
+    /// from the memo, so a sector change only swaps a pointer and restarts the walk.
+    #[test]
+    fn turning_reuses_the_sector_tables() {
+        let interest = Interest::new(5, 1).unwrap();
+        let mut client = ClientChunks::new(interest, 8).with_view_bonus(30);
+        client.set_centre(ChunkPos::new(0, 0, 0));
+        let mut tables = Vec::new();
+        for sector in 0..16 {
+            assert!(client.set_heading(yaw(sector)));
+            tables.push(client.order.clone());
+        }
+        for sector in 0..16 {
+            assert!(client.set_heading(yaw(sector)));
+            assert!(client.order.same_table(&tables[usize::from(sector)]));
+        }
+    }
+
+    /// Without a view bonus (the default of a bare `ClientChunks`), the heading is ignored:
+    /// nearest first.
+    #[test]
+    fn no_bonus_no_heading() {
+        let mut client = ClientChunks::new(small(), 8);
+        client.set_centre(ChunkPos::new(0, 0, 0));
+        assert!(!client.set_heading(yaw(8)));
+        assert_eq!(client.heading_sector(), None);
+        assert_eq!(
+            drain_order(&mut client),
+            small().wanted(ChunkPos::new(0, 0, 0))
+        );
     }
 }

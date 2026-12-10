@@ -12,9 +12,11 @@
 //! - [`spawn_generation`] (after `stream_chunks`, which recentres each client's stream):
 //!   first cancels the tasks of chunks no stream wants any more (outside every stream's
 //!   retained cylinder, not pinned: the rule that would unload them, `unload.rs`), which
-//!   frees their slots; then takes from each client's send queue, nearest first, the chunks
-//!   neither loaded nor being generated, merges them by distance to the nearest interested
-//!   player (ties by `ChunkPos`: deterministic), and starts a task for each, within
+//!   frees their slots; then takes from each client's send queue, in its order, the chunks
+//!   neither loaded nor being generated, merges them by the key of that order (the squared
+//!   distance to the interested player, scaled down ahead of it: `ClientChunks::rank`; the
+//!   smallest when several clients want a chunk; ties by `ChunkPos`: deterministic), and
+//!   starts a task for each, within
 //!   [`WorldLimits`]' per-tick and in-flight caps. A client never names a chunk (INV-18): its
 //!   queue is the server's interest cylinder around its validated position.
 //! - [`collect_generated`] (before `stream_chunks`): polls the tasks with `check_ready`
@@ -41,7 +43,7 @@ use game_voxel::{ChunkPos, ChunkStorage};
 use game_worldgen::WorldGenerator;
 
 use super::{ChunkMessages, ChunkResidency, Retained, WorldLimits, chunk_data, round_robin};
-use crate::streaming::{ChunkStream, distance_squared};
+use crate::streaming::ChunkStream;
 
 /// Default generation tasks started per server tick: about 1,900 chunks/s at 30 Hz. A task
 /// takes 0.1 to 0.5 ms in a release build (measured with `cargo run --release -p game`, on 4
@@ -277,8 +279,8 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 /// Cancels the tasks no stream wants any more, then starts generation tasks for the chunks
-/// the clients wait for: within the per-tick cap and the in-flight cap, nearest to an
-/// interested player first.
+/// the clients wait for: within the per-tick cap and the in-flight cap, first in the
+/// interested players' send orders (nearest, favouring where they face).
 pub(crate) fn spawn_generation(
     mut streams: Query<'_, '_, &mut ChunkStream>,
     world: Res<'_, VoxelWorld>,
@@ -306,25 +308,24 @@ pub(crate) fn spawn_generation(
     if free == 0 {
         return;
     }
-    // Each stream's `free` nearest: the `free` nearest overall are among them.
-    let mut wanted: Vec<(i64, ChunkPos)> = Vec::new();
+    // Each stream's `free` first in its send order: the `free` first overall are among them.
+    let mut wanted: Vec<(u64, ChunkPos)> = Vec::new();
     for mut stream in &mut streams {
-        let Some(centre) = stream.chunks().centre() else {
+        if stream.chunks().centre().is_none() {
             continue;
-        };
+        }
         let found = stream
             .chunks_mut()
             .to_generate(free, SCAN_PER_STREAM, |pos| {
                 world.chunk(pos).is_some() || generation.in_progress(pos) || generation.missing(pos)
             });
-        wanted.extend(
-            found
-                .into_iter()
-                .map(|pos| (distance_squared(centre, pos), pos)),
-        );
+        // The key of the stream's own order (`ClientChunks::rank`: the squared distance,
+        // scaled down ahead of the player), comparable between streams.
+        let chunks = stream.chunks();
+        wanted.extend(found.into_iter().map(|pos| (chunks.rank(pos), pos)));
     }
-    // A chunk several clients wait for counts at its smallest distance. Sorted by value, not
-    // by query order: deterministic.
+    // A chunk several clients wait for counts at its smallest key. Sorted by value, not by
+    // query order: deterministic.
     wanted.sort_unstable_by_key(|&(distance, pos)| (pos, distance));
     wanted.dedup_by_key(|&mut (_, pos)| pos);
     wanted.sort_unstable();

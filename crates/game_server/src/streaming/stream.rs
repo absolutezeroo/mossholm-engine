@@ -22,7 +22,7 @@
 use bevy::prelude::*;
 use game_net::WorldChannel;
 use game_protocol::{ChunkPayload, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN, WorldToClient};
-use game_sim::SimPos;
+use game_sim::{PlayerInput, SimPos};
 use game_voxel::ChunkPos;
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
@@ -55,6 +55,11 @@ pub const THROTTLE_DIVISOR: i64 = 8;
 pub const DEFAULT_VIEW_COOLDOWN_TICKS: u32 = 15;
 /// Code ceiling of `view_distance_cooldown_ticks` (10 s at 30 Hz).
 pub const MAX_VIEW_COOLDOWN_TICKS: u32 = 300;
+/// Default view bonus of the send order, in percent (server setting `streaming_view_bonus`):
+/// a chunk straight ahead ranks as if half as far, like the client's meshing order
+/// (`MeshingSettings::view_bonus`), so the visible part of the cylinder fills about twice as
+/// fast as the whole.
+pub const DEFAULT_VIEW_BONUS: u8 = 50;
 /// Bytes counted for a message on top of its chunk bytes (variant, position, revision,
 /// lengths, lightyear's headers): a uniform chunk is not free.
 const MESSAGE_OVERHEAD: usize = 32;
@@ -79,8 +84,13 @@ pub struct StreamingLimits {
     /// `streaming_radius` was set explicitly (`ServerConfig::integrated_streaming_limits`).
     pub max_view_radius: Option<i32>,
     /// Server ticks between two view distance changes applied to one link, clamped to
-    /// `1..=MAX_VIEW_COOLDOWN_TICKS`.
+    /// `1..=MAX_VIEW_COOLDOWN_TICKS`. Also the ticks between two heading sector changes of
+    /// the send order ([`ChunkStream::follow_heading`]).
     pub view_cooldown_ticks: u32,
+    /// How strongly the send order (and generation) favours the chunks ahead of the player,
+    /// in percent, clamped to `0..=MAX_VIEW_BONUS`: a chunk straight ahead ranks as if
+    /// `1 - bonus` times as far. 0: nearest first whatever the heading.
+    pub view_bonus: u8,
 }
 
 impl Default for StreamingLimits {
@@ -93,6 +103,7 @@ impl Default for StreamingLimits {
             ack_abuse_threshold: DEFAULT_ACK_ABUSE_THRESHOLD,
             max_view_radius: None,
             view_cooldown_ticks: DEFAULT_VIEW_COOLDOWN_TICKS,
+            view_bonus: DEFAULT_VIEW_BONUS,
         }
     }
 }
@@ -156,6 +167,10 @@ pub struct ChunkStream {
     /// Requests outside `VIEW_DISTANCE_MIN..=VIEW_DISTANCE_MAX`, clamped. An honest client
     /// sends none.
     pub clamped_view_requests: u32,
+    /// Ticks left before the send order may follow the next heading sector (0: at once).
+    heading_cooldown_left: u32,
+    /// Heading sector changes applied to the send order.
+    pub heading_changes: u32,
 }
 
 impl ChunkStream {
@@ -165,7 +180,8 @@ impl ChunkStream {
         // The lower bound is `Interest::new`'s: a granted radius always makes a valid cylinder.
         let min_radius = i32::from(VIEW_DISTANCE_MIN);
         Self {
-            chunks: ClientChunks::new(limits.interest, limits.window.min(MAX_WINDOW)),
+            chunks: ClientChunks::new(limits.interest, limits.window.min(MAX_WINDOW))
+                .with_view_bonus(limits.view_bonus),
             bytes_per_tick: clamp(limits.bytes_per_tick, MAX_BYTES_PER_TICK),
             burst_bytes,
             ack_abuse_threshold: limits.ack_abuse_threshold.max(1),
@@ -186,11 +202,31 @@ impl ChunkStream {
             view_requests: 0,
             superseded_view_requests: 0,
             clamped_view_requests: 0,
+            heading_cooldown_left: 0,
+            heading_changes: 0,
         }
     }
 
     pub fn chunks(&self) -> &ClientChunks {
         &self.chunks
+    }
+
+    /// One server tick of the view-aware send order (stage 6 of
+    /// `research_notes/Rendering performance/view_distance_scaling.md`): the order follows
+    /// the sector of the player's heading `yaw` (`MoveInput::yaw`, applied by the simulation),
+    /// at most one sector change per `view_cooldown_ticks` (with the sector hysteresis, a
+    /// player turning sees the order follow within half a second; a client sending a new yaw
+    /// every tick costs at most one restart of the walk per cooldown). Returns whether the
+    /// order changed. The yaw is the client's, harmless here: it only reorders the client's
+    /// own cylinder (same chunks, same bounds and budgets).
+    pub fn follow_heading(&mut self, yaw: u16) -> bool {
+        self.heading_cooldown_left = self.heading_cooldown_left.saturating_sub(1);
+        if self.heading_cooldown_left > 0 || !self.chunks.set_heading(yaw) {
+            return false;
+        }
+        self.heading_cooldown_left = self.view_cooldown_ticks;
+        self.heading_changes = self.heading_changes.saturating_add(1);
+        true
     }
 
     pub(crate) fn chunks_mut(&mut self) -> &mut ClientChunks {
@@ -348,10 +384,11 @@ pub(crate) fn plugin(app: &mut App) {
 
 /// For every connected client: applies its pending view distance request when its cooldown
 /// allows (`ChunkUnload` for what leaves the new retained cylinder, then the `ViewDistance`
-/// answer), recentres its stream on its player's chunk (a no-op unless the
-/// player changed chunk), sends `ChunkUnload` for what left the retained cylinder, then sends
-/// the `ChunkData` its byte budget and window allow, nearest first, up to the first chunk not
-/// generated yet. After `handle_intents`, so this frame's acks are counted first, and after
+/// answer), turns its send order to its player's heading sector (rate limited,
+/// [`ChunkStream::follow_heading`]), recentres its stream on its player's chunk (a no-op
+/// unless the player changed chunk), sends `ChunkUnload` for what left the retained
+/// cylinder, then sends the `ChunkData` its byte budget and window allow, first in its order
+/// (nearest, favouring the heading), up to the first chunk not generated yet. After `handle_intents`, so this frame's acks are counted first, and after
 /// `collect_generated`, so chunks generated this frame go out at once. A link without a player yet streams nothing. One
 /// server frame is one tick (`add_server_plugins`).
 pub(crate) fn stream_chunks(
@@ -361,7 +398,7 @@ pub(crate) fn stream_chunks(
         (Entity, &mut ChunkStream, &mut MessageSender<WorldToClient>),
         (With<ClientOf>, With<Connected>),
     >,
-    players: Query<'_, '_, (&SimPos, &ControlledBy)>,
+    players: Query<'_, '_, (&SimPos, &ControlledBy, Option<&PlayerInput>)>,
     messages: Res<'_, ChunkMessages>,
     generation: Res<'_, ChunkGeneration>,
 ) {
@@ -384,10 +421,19 @@ pub(crate) fn stream_chunks(
             "view distance applied"
         );
     }
-    for (pos, owner) in &players {
+    for (pos, owner, input) in &players {
         let Ok((link, mut stream, mut sender)) = links.get_mut(owner.owner) else {
             continue;
         };
+        if let Some(input) = input
+            && stream.follow_heading(input.0.yaw)
+        {
+            debug!(
+                ?link,
+                sector = stream.chunks.heading_sector(),
+                "send order follows the heading"
+            );
+        }
         let centre = pos.0.block().chunk();
         if stream.chunks.centre() == Some(centre) {
             continue;
@@ -515,6 +561,7 @@ mod tests {
             ack_abuse_threshold: 0,
             max_view_radius: Some(i32::MAX),
             view_cooldown_ticks: u32::MAX,
+            view_bonus: u8::MAX,
         });
         assert_eq!(stream.chunks().window(), MAX_WINDOW);
         assert_eq!(stream.bytes_per_tick, MAX_BYTES_PER_TICK as i64);
@@ -722,5 +769,30 @@ mod tests {
             let sent = stream.next_messages(&cache, |_| false).len() as i64;
             assert!(sent * cost <= rate / THROTTLE_DIVISOR + cost, "{sent}");
         }
+    }
+
+    /// The send order follows the heading at once, then at most once per cooldown however
+    /// fast the yaw swings (a client spinning it every tick restarts the walk 1 tick in 4
+    /// here), and a link without a view bonus ignores it.
+    #[test]
+    fn the_heading_is_followed_at_a_bounded_rate() {
+        let mut stream = view_stream(16, 4);
+        assert!(stream.follow_heading(0), "at once");
+        assert_eq!(stream.chunks().heading_sector(), Some(0));
+        let mut changes = 0;
+        for tick in 0..40_u16 {
+            // Spinning two sectors per tick: another sector every tick.
+            changes += usize::from(stream.follow_heading(tick.wrapping_mul(8192)));
+        }
+        assert_eq!(changes, 10, "one change per 4 ticks");
+        assert_eq!(stream.heading_changes, 11);
+
+        let mut plain = ChunkStream::new(&StreamingLimits {
+            view_bonus: 0,
+            ..limits(4)
+        });
+        plain.chunks.set_centre(ChunkPos::new(0, 0, 0));
+        assert!(!plain.follow_heading(32_768));
+        assert_eq!(plain.chunks().heading_sector(), None);
     }
 }

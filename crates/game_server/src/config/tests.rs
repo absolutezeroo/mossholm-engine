@@ -12,7 +12,7 @@ use game_worldgen::DEFAULT_COLUMN_CACHE;
 use super::*;
 use crate::edit::{EDIT_BURST, EDIT_REFILL_TICKS, MAX_EDIT_REQUESTS_PER_FRAME};
 use crate::streaming::{
-    DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK,
+    DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK, DEFAULT_VIEW_BONUS,
     DEFAULT_VIEW_COOLDOWN_TICKS, DEFAULT_WINDOW, Interest, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS,
     MAX_VIEW_COOLDOWN_TICKS,
 };
@@ -653,6 +653,7 @@ fn template_parses_back_to_the_defaults() {
             streaming_burst_bytes: Some(DEFAULT_BURST_BYTES),
             streaming_ack_abuse_threshold: Some(DEFAULT_ACK_ABUSE_THRESHOLD),
             view_distance_cooldown_ticks: Some(DEFAULT_VIEW_COOLDOWN_TICKS),
+            streaming_view_bonus: Some(DEFAULT_VIEW_BONUS),
             max_input_messages_per_frame: Some(MAX_INPUT_MESSAGES_PER_FRAME),
             edit_burst: Some(EDIT_BURST),
             edit_refill_ticks: Some(EDIT_REFILL_TICKS),
@@ -711,5 +712,24 @@ fn the_integrated_view_distance_cap_is_the_ceiling_unless_set_explicitly() {
         cooldown.integrated_streaming_limits().max_view_radius,
         Some(MAX_STREAMING_RADIUS),
         "another field set explicitly does not count"
+    );
+}
+
+/// The view bonus of the send order: default 50, 0 to 90, the same for both servers.
+#[test]
+fn the_streaming_view_bonus_is_bounded() {
+    assert_eq!(
+        config(None, &[]).streaming_limits().view_bonus,
+        DEFAULT_VIEW_BONUS
+    );
+    for bonus in [0, 90] {
+        let loaded = config(Some(&format!("(streaming_view_bonus: {bonus})")), &[]);
+        assert_eq!(loaded.streaming_limits().view_bonus, bonus);
+        assert_eq!(loaded.integrated_streaming_limits().view_bonus, bonus);
+    }
+    let errors = load(Some("(streaming_view_bonus: 91)"), &[]).unwrap_err();
+    assert!(
+        errors.to_string().contains("streaming_view_bonus"),
+        "{errors}"
     );
 }
