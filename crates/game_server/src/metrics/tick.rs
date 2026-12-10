@@ -42,7 +42,7 @@ pub struct TickEnd;
 /// The instants of this tick's marks. Cleared at each start, so a mark that did not run reads
 /// as missing, never as the previous tick's.
 #[derive(Resource, Default, Debug)]
-struct TickClock {
+pub(super) struct TickClock {
     start: Option<Instant>,
     previous_start: Option<Instant>,
     simulation: Option<Instant>,
