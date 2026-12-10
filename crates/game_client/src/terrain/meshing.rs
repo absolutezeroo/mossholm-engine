@@ -22,9 +22,9 @@ use super::chunks::{ChunkMeshes, build_mesh};
 use crate::player::camera::OrbitCamera;
 use crate::player::control::LocalPlayer;
 
-/// Tunables of the chunk mesh pipeline. `Default` is the documented value set until the
-/// client `settings.ron` loads it (step C5 of `docs/specs/0020-configuration.md`); values out
-/// of range are clamped where they are used.
+/// Tunables of the chunk mesh pipeline. `Default` is the code default; the `meshing` section
+/// of the client's `client.ron` (`crate::settings`) overrides it. Values out of range are
+/// still clamped where they are used.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct MeshingSettings {
     /// Main-thread milliseconds a frame may spend putting finished meshes in the scene (an
@@ -63,7 +63,7 @@ impl Default for MeshingSettings {
 
 /// Highest [`MeshingSettings::view_bonus`] used: at 1 a chunk straight ahead would rank at
 /// distance 0 whatever its real distance.
-const MAX_VIEW_BONUS: f32 = 0.9;
+pub const MAX_VIEW_BONUS: f32 = 0.9;
 
 /// Where meshing work is ranked from: the player's chunk (the server streams around the
 /// player, INV-18) and the camera's forward direction.

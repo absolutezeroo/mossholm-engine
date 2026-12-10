@@ -23,7 +23,6 @@ dev = ["bevy/dynamic_linking"]
 debug_remote = [
     "dep:bevy_remote",
     "dep:async-channel",
-    "dep:serde",
     "dep:serde_json",
     "dep:crossbeam-channel",
 ]
@@ -36,6 +35,12 @@ game_net.workspace = true
 game_content.workspace = true
 anyhow.workspace = true
 thiserror.workspace = true
+# The client settings file (`src/settings/`, ADR 0020): read as a generic `ron::Value` first, so
+# a faulty value only resets itself; layer structs derive `Deserialize`.
+ron.workspace = true
+serde.workspace = true
+# The user config folder of `client.ron` (`src/settings/disk.rs`).
+dirs.workspace = true
 # `free_camera`: Bevy's first-party free camera controller, the F4 debug camera
 # (`src/debug/free_camera.rs`). Not in Bevy's default features.
 bevy = { workspace = true, default-features = true, features = ["free_camera"] }
@@ -61,7 +66,6 @@ lightyear = { workspace = true, features = [
 # `src/debug/remote/http.rs` is the transport, feeding bevy_remote's mailbox.
 bevy_remote = { workspace = true, optional = true }
 async-channel = { workspace = true, optional = true }
-serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 # The telemetry writer thread's bounded queue (`src/debug/remote/telemetry.rs`).
 crossbeam-channel = { workspace = true, optional = true }

@@ -10,6 +10,7 @@ pub mod graph;
 pub mod overlay;
 #[cfg(feature = "debug_remote")]
 pub mod remote;
+pub mod remote_settings;
 pub mod status;
 pub mod views;
 
@@ -60,9 +61,9 @@ pub struct GraphScale {
     pub budgets: Vec<f32>,
 }
 
-/// Every debug tunable in one place (INV-22). The client settings layer (`settings.ron`, step
-/// C5 of `docs/specs/0020-configuration.md`) does not exist yet: until it does, the windowed
-/// app uses [`Default`]; C5 will load this resource from the file instead. Insert it before
+/// Every debug tunable in one place (INV-22). [`Default`] is the code default; the `debug`
+/// section of the client's `client.ron` (`crate::settings`) overrides its scalar values
+/// (key bindings, graph scales and colours stay code values for now). Insert it before
 /// [`plugin`] runs to override it (the history length is read when the plugin is built).
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct DebugSettings {

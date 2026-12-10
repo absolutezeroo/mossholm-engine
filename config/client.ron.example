@@ -1,0 +1,207 @@
+// Client settings (ADR 0020), written by the game. Values set are kept; the others are
+// shown commented with their code default: uncomment a line to change it.
+// A faulty value is reset to its default with a warning in the log and this file rewritten
+// (the previous one kept as client.ron.bak); comments of your own are not kept.
+// Precedence: code default < this file < environment variable. Read at start-up.
+// Overrides: VOXEL_CONNECT_ADDR, VOXEL_VIEW_DISTANCE, VOXEL_CONTENT_DIR, VOXEL_CLIENT_ID;
+// this file's path: VOXEL_CLIENT_CONFIG (default: client.ron in the user config folder).
+// Optional: content_dir: "path/to/content" (default: the content/ folder of the repository
+// this client was built from; a relative path is from the working directory). Single player
+// (the game executable) ignores it: it uses the content of its integrated server.
+(
+    // Format version of this file (written by the game).
+    version: 1,
+    // Server the standalone network client joins (ip:port). Single player ignores it.
+    // connect_addr: "127.0.0.1:5000",
+    // How far around the player the world is wanted, in chunks of 32 blocks.
+    // The server caps it with its own streaming radius.
+    // Range: 2 to 32.
+    // view_distance: 8,
+    // Debug tools (F3 overlay and chords, graphs, gizmo views).
+    debug: (
+        // Samples kept per graphed diagnostic, one per frame (read at start-up).
+        // Range: 16 to 4096.
+        // graph_history: 240,
+        // Font size of the graph labels, in logical pixels.
+        // Range: 4 to 64.
+        // graph_font_size: 12.0,
+        // Chunks drawn around the player's chunk by F3+G (1 = the 26 neighbours).
+        // Range: 0 to 8.
+        // chunk_border_radius: 1,
+        // GPU and CPU time per render pass as diagnostics (read at start-up). Default: on
+        // in builds with the debug_remote feature, off otherwise.
+        // gpu_timings: false,
+    ),
+    // The F4 free camera.
+    free_camera: (
+        // Speed in blocks per second, before the scroll scale.
+        // Range: 0.1 to 1000.
+        // walk_speed: 10.0,
+        // Speed with Left Shift held, in blocks per second, before the scroll scale.
+        // Range: 0.1 to 5000.
+        // run_speed: 30.0,
+        // Lowest scroll speed scale (a multiplier of both speeds).
+        // Range: 0.001 to 1.
+        // min_speed_scale: 0.1,
+        // Highest scroll speed scale.
+        // Range: 1 to 1000.
+        // max_speed_scale: 20.0,
+        // Each scroll line multiplies the speed by e^scroll_factor.
+        // Range: 0 to 2.
+        // scroll_factor: 0.2,
+        // Mouse sensitivity: sensitivity / 180 radians per mouse count.
+        // Range: 0.01 to 10.
+        // sensitivity: 0.54,
+    ),
+    // Chunk meshes: how fast finished meshes are put in the scene, and in which order.
+    meshing: (
+        // Main-thread milliseconds a frame may spend putting finished meshes in the scene.
+        // Range: 0 to 100.
+        // upload_budget_ms: 1.0,
+        // Uploads done every frame whatever the time.
+        // Range: 1 to 1024.
+        // min_uploads_per_frame: 4,
+        // Uploads per frame at most (raised to min_uploads_per_frame if lower).
+        // Range: 1 to 4096.
+        // max_uploads_per_frame: 32,
+        // How strongly chunks in front of the camera come first: 0 nearest first, at 0.5 a
+        // chunk straight ahead ranks as if half as far.
+        // Range: 0 to 0.9.
+        // view_bonus: 0.5,
+    ),
+    // Grass cards on grass blocks (F3+V toggles them). Distances in blocks.
+    grass: (
+        // Whether grass is drawn.
+        // enabled: true,
+        // Grass is built for the chunks within this distance of the camera.
+        // Range: 0 to 256.
+        // radius: 48.0,
+        // Distance past radius before a chunk's grass is dropped.
+        // Range: 0 to 64.
+        // hysteresis: 8.0,
+        // Distance where cards start to shrink; they are gone at radius.
+        // Range: 0 to 256.
+        // fade_start: 36.0,
+        // Grass meshes built at once in the background.
+        // Range: 1 to 64.
+        // max_builds_in_flight: 2,
+        // Grass meshes rebuilt within the frame of an edit.
+        // Range: 0 to 256.
+        // max_sync_builds: 8,
+        // Cards per grass block.
+        // Range: 1 to 8.
+        // cards_per_block: 3,
+        // Width of a card.
+        // Range: 0.05 to 4.
+        // card_width: 0.9,
+        // Lowest card height.
+        // Range: 0.05 to 4.
+        // min_height: 0.3,
+        // Highest card height.
+        // Range: 0.05 to 4.
+        // max_height: 0.55,
+        // Largest offset of a card's root from its block's centre.
+        // Range: 0 to 0.5.
+        // jitter: 0.25,
+        // Brightness factor of the sprite at the root.
+        // Range: 0 to 4.
+        // root_value: 0.5,
+        // Brightness factor at the tip.
+        // Range: 0 to 4.
+        // tip_value: 0.95,
+        // Warm shift of the tip, 0 for none.
+        // Range: 0 to 1.
+        // tip_warmth: 0.08,
+        // Relative strength of the colour noise (clumps of lighter and darker grass).
+        // Range: 0 to 1.
+        // noise_strength: 0.15,
+        // Size of a colour noise cell.
+        // Range: 0.1 to 1000.
+        // noise_scale: 5.0,
+        // How far tips lean away from a camera looking down, per block of height.
+        // Range: 0 to 0.8.
+        // view_lean: 0.25,
+        // Tip displacement per block of height in the strongest gust, 0 for none.
+        // Range: 0 to 0.8.
+        // gust_strength: 0.35,
+        // Size of a gust noise cell.
+        // Range: 0.1 to 1000.
+        // gust_scale: 24.0,
+        // Speed of the gusts along the wind, in blocks per second.
+        // Range: 0 to 100.
+        // gust_speed: 5.0,
+        // Tip displacement per block of height of the flutter, 0 for none.
+        // Range: 0 to 0.8.
+        // flutter_strength: 0.12,
+        // Size of a flutter noise cell.
+        // Range: 0.1 to 1000.
+        // flutter_scale: 3.0,
+        // Speed of the flutter along the wind, in blocks per second.
+        // Range: 0 to 100.
+        // flutter_speed: 4.5,
+        // Characters the cards bend away from at once, 0 for none.
+        // Range: 0 to 16.
+        // max_interactors: 8,
+        // How far from a character's feet cards bend away from it, 0 for none.
+        // Range: 0 to 16.
+        // interact_radius: 1.0,
+        // Tip displacement per block of height at a character's feet, 0 for none.
+        // Range: 0 to 0.8.
+        // interact_strength: 0.7,
+    ),
+    // The cartoon look (F3+T next preset, F3+O outlines).
+    toon: (
+        // Lighting preset.
+        // One of "pbr", "soft_bands", "cel_hard", "painterly".
+        // preset: "soft_bands",
+        // Depth and normal outlines.
+        // outlines: true,
+    ),
+    // Flight, where the server allows it.
+    fly: (
+        // Longest gap between the two Space presses that toggle flight, in ms.
+        // Range: 100 to 1000.
+        // double_tap_window_ms: 300,
+    ),
+    // The local agent debug channel (ADR 0027). Read only by builds with the debug_remote
+    // feature (never a player build); its address is always 127.0.0.1.
+    remote: (
+        // HTTP port (cargo xtask fly-bench expects the default).
+        // Range: 1024 to 65535.
+        // port: 15742,
+        // Folder of screenshots and telemetry files, relative to the working directory.
+        // capture_dir: "target/debug-captures",
+        // Telemetry sample interval when game/telemetry does not give one.
+        // Range: 10 to 60000.
+        // telemetry_interval_ms: 250,
+        // Telemetry lines waiting for the writer thread; beyond, lines are dropped.
+        // Range: 1 to 4096.
+        // telemetry_queue: 64,
+        // Individual frame times kept per telemetry line.
+        // Range: 1 to 100000.
+        // telemetry_max_frame_times: 1000,
+        // Longest game/key hold, in frames.
+        // Range: 1 to 36000.
+        // max_key_frames: 600,
+        // Longest game/key hold given in milliseconds.
+        // Range: 1 to 600000.
+        // max_key_duration_ms: 60000,
+        // Keys in one game/key request.
+        // Range: 1 to 16.
+        // max_keys_per_request: 4,
+        // game/key requests played at once.
+        // Range: 1 to 64.
+        // max_key_batches: 8,
+        // File the per-session bearer token is written to.
+        // token_file: "target/debug-remote/token",
+        // Largest request body accepted, in bytes.
+        // Range: 1024 to 1048576.
+        // max_body_bytes: 65536,
+        // How long a request waits for the game to answer.
+        // Range: 100 to 60000.
+        // request_timeout_ms: 5000,
+        // Socket read and write timeout.
+        // Range: 100 to 60000.
+        // socket_timeout_ms: 2000,
+    ),
+)

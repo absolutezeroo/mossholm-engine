@@ -1,7 +1,7 @@
 //! The look-dev presets of step P7: complete [`ToonSettings`] value sets the owner compares
 //! on screenshots from fixed cameras (F3+T cycles them, `game/toon {preset}` picks one). Art
-//! direction, not content: the chosen one becomes the `Default` of [`ToonSettings`], then the
-//! client `settings.ron` at C5.
+//! direction, not content: the chosen one is the `Default` of [`ToonSettings`], and the
+//! client's `client.ron` picks one by name (`toon: (preset: "cel_hard")`).
 //!
 //! Brightness reference: with the sun of `build_app` (8000 lx, direction (-0.4, -1, -0.6)) a
 //! voxel face gets N·L = 0.80 on the top, 0.48 on +Z, 0.32 on +X and 0 on the three others;
@@ -33,7 +33,7 @@ impl ToonPreset {
     /// F3+T and `game/toon` switch presets at runtime.
     pub const DEFAULT: Self = Self::SoftBands;
 
-    /// Its name in `game/toon` and in the logs.
+    /// Its name in `client.ron` (`toon: (preset: "soft_bands")`), `game/toon` and the logs.
     pub const fn name(self) -> &'static str {
         match self {
             Self::Pbr => "pbr",
@@ -44,10 +44,6 @@ impl ToonPreset {
     }
 
     /// The preset called `name` ([`Self::name`], ASCII case ignored).
-    #[cfg_attr(
-        not(any(test, feature = "debug_remote")),
-        expect(dead_code, reason = "only the `game/toon` debug method parses names")
-    )]
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL
             .into_iter()

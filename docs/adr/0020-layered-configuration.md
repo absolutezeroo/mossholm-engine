@@ -40,7 +40,7 @@ Chosen option: **3, in-house layers on RON**, because it keeps one format and th
 | Server | `server.ron` (path overridable by `VOXEL_SERVER_CONFIG`) | bind address, LAN flag, player cap, streaming radius/half-height cap and window, rate limits, client timeout, worldgen cache size, log level | restart; a few marked `runtime` later |
 | World | `world.ron` inside the world directory, written once at creation | seed, world radius, snapshot of the effective `worldgen.ron` and its hash, worldgen algorithm version, content pack list and hash, spawn point, history of versions that opened it | **locked at creation** |
 | Content | packs (`content/<pack>/*.ron`), already in place | blocks, `worldgen.ron` (gains `SURFACE_DEPTH`, `BEDROCK_LAYERS`, bedrock salt, the block names still in `game_worldgen` code), later simulation rules | per world |
-| Client | `settings.ron` in the user config directory, written by the game | view distance (requested, capped by the server), sensitivity, zoom, keybindings, mesh budget, shadows, UI scale | in game |
+| Client | `client.ron` in the user config directory, written by the game (amendment of 2026-12-09) | view distance (requested, capped by the server), sensitivity, zoom, keybindings, mesh budget, shadows, UI scale | in game |
 
 **Precedence:** code defaults < file < environment variables < command line. Environment variables are an **allowlist**: one `VOXEL_*` variable per overridable field, parsed with the field's own type, its error naming the variable. Each value records its source, and the start-up log prints the effective configuration with sources (secrets excluded).
 
@@ -57,6 +57,13 @@ Chosen option: **3, in-house layers on RON**, because it keeps one format and th
 **Stay in code:** `MAX_CHUNK_PAYLOAD_LEN` (INV-19), the X1 exposure refusal, the dev key outside `dev`, protocol and format constants, `TICK_HZ`, the density lattice shape, and the hard ceilings that bound server work (a setting may lower them, never raise them).
 
 **Address split:** `VOXEL_SERVER_ADDR` is replaced by `VOXEL_BIND_ADDR` (server) and `VOXEL_CONNECT_ADDR` (client); the old name is still read for one release with a deprecation warning.
+
+**Amendment (2026-12-09, owner's decision, step C5): the client file is `client.ron`**, the pair of `server.ron` (not `settings.ron`, which reads like a generic name next to the per-scope ones).
+
+- **Location:** `dirs::config_dir()` + `voxel-mmo/client.ron` (Windows `%APPDATA%\voxel-mmo\`, Linux `$XDG_CONFIG_HOME` or `~/.config/voxel-mmo/`, macOS `~/Library/Application Support/voxel-mmo/`), overridable with `VOXEL_CLIENT_CONFIG` (a path); `dirs` 7.0.0 (MIT OR Apache-2.0, 2026-09-05) over `directories` 6.0.0 (adds an organisation naming scheme and a `config` subfolder on Windows) and `etcetera` 0.11.0 (its default strategy uses the XDG layout on macOS); without a home folder, `client.ron` in the working directory with a warning. The standalone client and the `game` binary share the file.
+- **Recovery:** the file is read as a generic `ron::Value` first (only a syntax error loses the whole file), then each known field is converted and range-checked on its own: a faulty value (wrong type, out of range, unknown preset) is reset to its code default and an unknown key dropped, each with a `warn!` naming the field and its `file:line:column`; the file is then rewritten atomically (temporary file in the same folder renamed over it), the previous one kept as `client.ron.bak`. A missing file is created. A file whose `version` is newer than the game's is read for the settings it knows and **never rewritten** (it would lose the newer ones). A byte order mark is ignored, `Some(x)` reads as `x` (values and sections), a read-only file is respected (one warning, never rewritten) and an unreadable path is never replaced. Environment variables are not recovered: an invalid one (an empty or non-Unicode path included) stops the start with every error listed, as on the server; when `VOXEL_CONNECT_ADDR` is set, the deprecated alias is not even parsed.
+- **Written values:** the game writes only the values the file set; the others appear as commented defaults (`// radius: 48.0,`), so a later change of a code default still reaches the player, and an environment override is never saved. Comments of the player's own are lost on a rewrite (only then: a valid file is never rewritten).
+- **Contents:** top-level `version`, `connect_addr` (`VOXEL_CONNECT_ADDR`, deprecated alias `VOXEL_SERVER_ADDR` with a warning), `view_distance` (chunks, 2 to 32, default 8; `VOXEL_VIEW_DISTANCE`), optional `content_dir` (`VOXEL_CONTENT_DIR`); one section per client settings resource (`debug`, `free_camera`, `meshing`, `grass`, `toon` as a preset name plus the outline toggle, `fly`, `remote`, read and rewritten by every build so a player build never drops it as unknown, applied only by `debug_remote` builds), each overriding the resource's code default. `VOXEL_CLIENT_ID` stays environment-only (an identity, not a preference). Key bindings, colours and graph scales stay code values for now.
 
 ### Consequences
 
@@ -93,5 +100,5 @@ Chosen option: **3, in-house layers on RON**, because it keeps one format and th
 
 - Hot reload is out of scope here; when needed, pin `notify-debouncer-full` 0.7.0 (the version Bevy 0.20 `file_watcher` uses), signal from the watcher, parse on a task pool, swap at a tick boundary, keep the old config on failure.
 - The ranges of server settings are proposals until measured with bots.
-- User config directory: crate to choose at implementation (none in the workspace yet).
+- User config directory: `dirs` 7.0.0 (amendment of 2026-12-09).
 - Sources: `reports/Configuration system.md`; Luanti `settingtypes.txt` and `map_settings_manager.cpp`; Minecraft `server.properties`, `level.dat`, `options.txt`; Veloren `settings/editable.rs`; Vintage Story world configuration; `ron` 0.12.3 errors; `secrecy` 0.10.3.

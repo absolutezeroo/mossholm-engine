@@ -28,9 +28,9 @@ use crate::player::camera::{CameraTarget, OrbitCamera};
 /// Toggles the free camera.
 pub const TOGGLE: KeyCode = KeyCode::F4;
 
-/// Free camera tunables. Not loaded from a file yet: the client settings layer
-/// (`settings.ron`, step C5 of `docs/specs/0020-configuration.md`) will load it (INV-22).
-/// Applied each time the free camera is switched on.
+/// Free camera tunables (INV-22): `Default` is the code default, the `free_camera` section of
+/// the client's `client.ron` (`crate::settings`) overrides it. Applied each time the free
+/// camera is switched on.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct FreeCameraSettings {
     /// Speed in blocks per second, before the scroll scale.

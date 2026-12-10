@@ -38,7 +38,7 @@ What to take from it: the **look recipe** (sprite cards + gradient ramp + colour
 - ADR 0022: three render buckets planned (opaque, cutout `Mask(0.5)`, translucent), stage F box/cross models for `short_grass`; "Water, leaves and short grass have textures but no block yet". The cutout bucket needs its own `prepass_fragment_shader` (otherwise square shadows and solid depth) (`research_notes/Rendering performance/render_pipeline.md` §4.4).
 - Camera: MSAA 4× (default), `DistanceFog` linear 90–250, one `DirectionalLight` with 4 cascades to 150 blocks, 2048² maps; no `DepthPrepass` yet; toon material, depth/normal outlines and `DepthPrepass` planned (step P7, skill `toon-rendering`).
 - Measured terrain budget (P5, release fly-bench): 0.80 M vertices on screen on average, GPU main opaque pass ≈ 0.20 ms, frame mean 5.88 ms (`reports/Rendering performance.md`).
-- Client settings land at step C5 (`docs/specs/0020-configuration.md`: `ClientSettings` in `settings.ron`, recoverable). Until then tunables live in `Default` impls of resources, like `DebugSettings`.
+- Client settings land at step C5 (`docs/specs/0020-configuration.md`: `ClientSettings` in `client.ron`, recoverable). Until then tunables live in `Default` impls of resources, like `DebugSettings`.
 
 ## 3. Techniques, and their fit for a streamed voxel world
 
@@ -159,7 +159,7 @@ A short **look comparison spike** with bevy_grass's `CEL_FIELD`/`STYLIZED` prese
 - The async mesh task returns, besides the terrain mesh, the chunk's **site list** (≈ 8 B per site, ≤ 8 KB per chunk; most chunks have none) kept in a `GrassSites` map [U: design]. Cheap to keep for every loaded chunk.
 - A `GrassField` system builds (async, budgeted like uploads) the grass mesh of chunks entering `fade_end + margin` around the camera from their stored sites, nearest first, and despawns those leaving `fade_end + 2 × margin` (hysteresis). A mesh appearing beyond `fade_end` is invisible (shrunk), so late builds never pop.
 - **Edits**: `remesh_now` already remeshes the edited chunk and its neighbours synchronously; it also rebuilds their sites and, for chunks in range, their grass meshes in the same scope, so a placed block removes the grass under it in the same frame and a broken one removes its cards [U: design, consistent with `crates/game_client/AGENTS.md`]. Unload: drop sites and grass mesh with the chunk.
-- **Settings** (a `GrassSettings` resource with documented `Default` until C5, then `settings.ron`, never a tunable `const`, INV-22): `enabled`, `distance` (fade end, blocks), `density` (0–1, rank thinning), `wind` (strength multiplier), `interaction` (off / list / trails), `quality` tier. A change of `distance` only changes the build radius; `density` and `wind` are uniforms (no rebuild).
+- **Settings** (a `GrassSettings` resource with documented `Default`, overridden by `client.ron` since C5, never a tunable `const`, INV-22): `enabled`, `distance` (fade end, blocks), `density` (0–1, rank thinning), `wind` (strength multiplier), `interaction` (off / list / trails), `quality` tier. A change of `distance` only changes the build radius; `density` and `wind` are uniforms (no rebuild).
 - **Content** (client appearance, ADR 0022 "appearance is client-side, texture packs override"): a `cover` field in `assets/blocks/grass.ron` [U: proposed syntax]:
   ```ron
   cover: (

@@ -6,8 +6,8 @@
 //! cartoon pixel look), linear between mip levels (no shimmer when the ground recedes: the
 //! research note's default, "Minecraft-like" `NEAREST_MIPMAP_LINEAR`). Anisotropy would need
 //! all-linear filters (wgpu), so it waits for the `fwidth` texel-snap shader variant.
-// ponytail: fixed sampler; expose nearest / linear + anisotropy as a client setting with the
-// client configuration layer (step C5 of docs/specs/0020-configuration.md).
+// ponytail: fixed sampler; expose nearest / linear + anisotropy as a setting of the client's
+// client.ron (`crate::settings`) with the texel-snap shader variant.
 
 use bevy::asset::RenderAssetUsages;
 use bevy::color::Srgba;

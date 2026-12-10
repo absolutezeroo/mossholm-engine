@@ -9,6 +9,7 @@ pub mod content;
 mod debug;
 pub mod net;
 mod player;
+pub mod settings;
 mod terrain;
 mod toon;
 
@@ -26,6 +27,7 @@ use game_voxel::BlockRegistry;
 pub use debug::remote as debug_remote;
 pub use net::connection::{ServerConnection, ServerTarget, Transport, authentication};
 use player::camera::OrbitCamera;
+pub use settings::{ClientSettings, ViewDistance};
 use terrain::chunks::Appearances;
 pub use terrain::textures::BlockTextures;
 
@@ -41,6 +43,8 @@ pub struct ClientCorePlugin;
 
 impl Plugin for ClientCorePlugin {
     fn build(&self, app: &mut App) {
+        // The default unless `ClientSettings::insert_into` put the player's value first.
+        app.init_resource::<ViewDistance>();
         // lightyear owns the tick: game_sim's own clock is off (game_net's wiring order).
         app.add_plugins(NetClientPlugin)
             .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>())
@@ -57,13 +61,17 @@ impl Plugin for ClientCorePlugin {
 /// `content_dir` is the folder the content was read from: the asset server (character
 /// models) is rooted there, so blocks and models always come from the same packs.
 /// `textures` ([`content::load_block_textures`]) must be resolved against `registry`.
+/// `settings` (the player's `client.ron`, [`settings`]) are inserted before any plugin is
+/// built, so the plugins keep them.
 pub fn build_app(
+    settings: ClientSettings,
     registry: BlockRegistry,
     textures: BlockTextures,
     humanoid: CharacterDef,
     content_dir: &Path,
 ) -> App {
     let mut app = App::new();
+    settings.insert_into(&mut app);
     app.add_plugins((
         DefaultPlugins.set(asset_plugin(content_dir)),
         ClientCorePlugin,

@@ -73,14 +73,14 @@ pub const TEMPORARY_COVER: CoverRule = CoverRule {
     sprite: "short_grass",
 };
 
-/// Grass tunables (INV-22). The client settings layer (`settings.ron`, step C5 of
-/// `docs/specs/0020-configuration.md`) does not exist yet: until it does, [`Default`] is the
-/// documented value set; C5 will load this resource from the file. Out-of-range values are
-/// clamped where they are used. The colour values are art direction of the spike: step G4
-/// moves them into the pack's `cover` data. Only the style and the shape of the active style
-/// rebuild the meshes (`field::MeshParams`: `cards::CardParams`, or `blades::BladeParams`,
-/// which also holds the blade density, hence `radius` and `fade_start`); colours, fade,
-/// lean, wind and interaction are material uniforms.
+/// Grass tunables (INV-22). [`Default`] is the code default; the `grass` section of the
+/// client's `client.ron` (`crate::settings`) overrides its scalar values (`wind_direction`
+/// stays a code value for now). Out-of-range values are clamped where they are used. The
+/// colour values are art direction of the spike: step G4 moves them into the pack's `cover`
+/// data. Only the style and the shape of the active style rebuild the meshes
+/// (`field::MeshParams`: `cards::CardParams`, or `blades::BladeParams`, which also holds the
+/// blade density, hence `radius` and `fade_start`); colours, fade, lean, wind and
+/// interaction are material uniforms.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct GrassSettings {
     /// Whether grass is drawn (F3+V toggles it).

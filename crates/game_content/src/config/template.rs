@@ -20,12 +20,32 @@ use super::{ConfigError, ConfigErrors, ConfigOrigin};
 /// );
 /// ```
 ///
-/// Values are written uncommented, so the file parses back to the defaults; each type has a
-/// test that checks it.
+/// Values written by [`field`](Self::field) are uncommented, so the file parses back to the
+/// defaults; each type has a test that checks it. A file the game writes back (the client's
+/// `client.ron`) uses [`optional_field`](Self::optional_field) instead: only the values set
+/// are written, the others are shown as commented defaults, so a later change of a code
+/// default still reaches the player. [`section`](Self::section) opens a nested struct:
+///
+/// ```
+/// # use game_content::config::Template;
+/// let text = Template::new("Toy client settings.")
+///     .section("grass", "Grass cards.")
+///     .optional_field("radius", "Blocks.", Some(&64.0_f32), &48.0)
+///     .optional_field("enabled", "", None, &true)
+///     .end_section()
+///     .finish()
+///     .unwrap();
+/// assert_eq!(
+///     text,
+///     "// Toy client settings.\n(\n    // Grass cards.\n    grass: (\n        // Blocks.\n        radius: 64.0,\n        // enabled: true,\n    ),\n)\n"
+/// );
+/// ```
 #[derive(Debug)]
 pub struct Template {
     text: String,
     errors: ConfigErrors,
+    /// Sections open (0: fields of the top-level struct).
+    depth: usize,
 }
 
 impl Template {
@@ -37,30 +57,96 @@ impl Template {
         Self {
             text,
             errors: ConfigErrors::default(),
+            depth: 0,
         }
     }
 
     /// One field: its doc as comment lines, then `name: default,`, `default` written by `ron`.
     #[must_use]
-    pub fn field<T: Serialize>(mut self, name: &str, doc: &str, default: &T) -> Self {
-        match ron::to_string(default) {
-            Ok(value) => {
-                push_comment(&mut self.text, "    ", doc);
-                self.text.push_str(&format!("    {name}: {value},\n"));
-            }
-            Err(e) => self.errors.push(ConfigError {
-                field: name.to_owned(),
-                origin: ConfigOrigin::Default,
-                message: format!("cannot write the default value: {e}"),
-            }),
+    pub fn field<T: Serialize>(self, name: &str, doc: &str, default: &T) -> Self {
+        self.entry(name, doc, default, false)
+    }
+
+    /// One field of a file the game rewrites: its doc as comment lines, then `name: value,`
+    /// when `value` is set, else `// name: default,` (a commented default: reading the file
+    /// back leaves the field unset).
+    #[must_use]
+    pub fn optional_field<T: Serialize>(
+        self,
+        name: &str,
+        doc: &str,
+        value: Option<&T>,
+        default: &T,
+    ) -> Self {
+        match value {
+            Some(value) => self.entry(name, doc, value, false),
+            None => self.entry(name, doc, default, true),
         }
+    }
+
+    /// Opens the nested struct `name: (`, its doc as comment lines above; the next fields go
+    /// inside it until [`end_section`](Self::end_section). A section whose fields are all
+    /// commented reads back as `()`, every field unset.
+    #[must_use]
+    pub fn section(mut self, name: &str, doc: &str) -> Self {
+        let indent = self.indent();
+        push_comment(&mut self.text, &indent, doc);
+        self.text.push_str(&format!("{indent}{name}: (\n"));
+        self.depth += 1;
+        self
+    }
+
+    /// Closes the innermost [`section`](Self::section).
+    #[must_use]
+    pub fn end_section(mut self) -> Self {
+        if self.depth == 0 {
+            self.errors.push(ConfigError {
+                field: String::new(),
+                origin: ConfigOrigin::Default,
+                message: "end_section without an open section".to_owned(),
+            });
+            return self;
+        }
+        self.depth -= 1;
+        let indent = self.indent();
+        self.text.push_str(&format!("{indent}),\n"));
         self
     }
 
     /// The template text, or the defaults `ron` could not write.
     pub fn finish(mut self) -> Result<String, ConfigErrors> {
+        if self.depth != 0 {
+            self.errors.push(ConfigError {
+                field: String::new(),
+                origin: ConfigOrigin::Default,
+                message: format!("{} section(s) left open", self.depth),
+            });
+        }
         self.text.push_str(")\n");
         self.errors.into_result(self.text)
+    }
+
+    /// Indentation of the fields at the current depth.
+    fn indent(&self) -> String {
+        "    ".repeat(self.depth + 1)
+    }
+
+    fn entry<T: Serialize>(mut self, name: &str, doc: &str, value: &T, commented: bool) -> Self {
+        match ron::to_string(value) {
+            Ok(value) => {
+                let indent = self.indent();
+                push_comment(&mut self.text, &indent, doc);
+                let comment = if commented { "// " } else { "" };
+                self.text
+                    .push_str(&format!("{indent}{comment}{name}: {value},\n"));
+            }
+            Err(e) => self.errors.push(ConfigError {
+                field: name.to_owned(),
+                origin: ConfigOrigin::Default,
+                message: format!("cannot write the value: {e}"),
+            }),
+        }
+        self
     }
 }
 

@@ -1,0 +1,218 @@
+//! [`ClientSettingsLayer`]: what one `client.ron` sets, read leniently ([`read_file`]) and
+//! written back ([`write_file`]) with only the values set.
+
+use std::net::SocketAddr;
+use std::path::PathBuf;
+
+use game_content::config::{ConfigErrors, Template, parse_layer};
+use ron::Value;
+use serde::Deserialize;
+
+use super::DEFAULT_CONNECT_ADDR;
+use super::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_section};
+use super::sections::{
+    DebugLayer, FlyLayer, FreeCameraLayer, GrassLayer, MeshingLayer, RemoteLayer, ToonLayer,
+};
+use super::view::ViewDistance;
+use crate::debug::DebugSettings;
+use crate::debug::free_camera::FreeCameraSettings;
+use crate::debug::remote_settings::RemoteSettings;
+use crate::player::control::FlyControls;
+use crate::terrain::grass::GrassSettings;
+use crate::terrain::meshing::MeshingSettings;
+use crate::toon::ToonSettings;
+
+/// Version of the `client.ron` format. An older one would be migrated by an infallible
+/// function per version, then the file rewritten (ADR 0020); none exists yet. A newer one
+/// (written by a newer game) is read for the settings this version knows and left unchanged.
+pub const SETTINGS_VERSION: u32 = 1;
+
+/// One `client.ron`: every value optional (unset = code default), every section a struct of
+/// optional values. The strict form (`deny_unknown_fields`, as [`parse_layer`] reads it)
+/// describes the format; the game reads the file leniently with [`read_file`], so a faulty
+/// value only resets itself.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClientSettingsLayer {
+    pub version: Option<u32>,
+    pub connect_addr: Option<SocketAddr>,
+    pub view_distance: Option<u32>,
+    pub content_dir: Option<PathBuf>,
+    #[serde(default)]
+    pub debug: DebugLayer,
+    #[serde(default)]
+    pub free_camera: FreeCameraLayer,
+    #[serde(default)]
+    pub meshing: MeshingLayer,
+    #[serde(default)]
+    pub grass: GrassLayer,
+    #[serde(default)]
+    pub toon: ToonLayer,
+    #[serde(default)]
+    pub fly: FlyLayer,
+    #[serde(default)]
+    pub remote: RemoteLayer,
+}
+
+/// A `client.ron` read leniently.
+#[derive(Debug)]
+pub struct ReadFile {
+    /// The valid values (a faulty one is unset: its default).
+    pub layer: ClientSettingsLayer,
+    /// One line per value reset or removed, with its position, and the notes.
+    pub warnings: Vec<String>,
+    /// Whether the file must be rewritten: something was reset or removed, or the version
+    /// is missing. Never for a file of a newer version.
+    pub rewrite: bool,
+}
+
+/// Reads `text` (the contents of the file `path`): a syntax error resets every setting (the
+/// caller keeps the old file as `.bak`); otherwise each faulty value is reset on its own.
+pub fn read_file(text: &str, path: &str) -> ReadFile {
+    // A Windows editor may save with a byte order mark, which `ron` refuses: it must never
+    // reset every setting.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let value: Value = match parse_layer(text, path) {
+        Ok(value) => value,
+        Err(error) => {
+            return ReadFile {
+                layer: ClientSettingsLayer::default(),
+                warnings: vec![format!(
+                    "{error}; the file cannot be read: every client setting is reset to its \
+                     default"
+                )],
+                rewrite: true,
+            };
+        }
+    };
+    let mut map = match value {
+        Value::Map(map) => map,
+        // `()` or `( // comments only )` (an empty tuple to `ron`): nothing set, no version.
+        Value::Unit => ron::Map::new(),
+        Value::Seq(items) if items.is_empty() => ron::Map::new(),
+        _ => {
+            return ReadFile {
+                layer: ClientSettingsLayer::default(),
+                warnings: vec![format!(
+                    "{path}: expected the settings struct `(version: {SETTINGS_VERSION}, ...)`; \
+                     every client setting is reset to its default"
+                )],
+                rewrite: true,
+            };
+        }
+    };
+
+    // The version first: it decides whether this game may rewrite the file.
+    let mut layer = ClientSettingsLayer::default();
+    // `Some(2)` like `2`, `None` as missing.
+    let version = map
+        .remove(&Value::String("version".to_owned()))
+        .and_then(unwrap_option);
+    let newer = version
+        .clone()
+        .and_then(|value| value.into_rust::<u32>().ok())
+        .filter(|&version| version > SETTINGS_VERSION);
+    let mut reader = Reader::new(text, path, newer.is_none());
+    match (version, newer) {
+        (_, Some(newer)) => reader.note(format!(
+            "{path}: written by a newer game (version {newer}, this one reads version \
+             {SETTINGS_VERSION}): only the settings this version knows are used, and the file \
+             is left unchanged"
+        )),
+        (None, None) => reader.reset(&["version"], "missing (read as the current version)"),
+        (Some(value), None) => {
+            // A future format change migrates here, version by version, before reading.
+            layer.version =
+                reader.value(&["version"], value, &(SETTINGS_VERSION..=SETTINGS_VERSION));
+        }
+    }
+
+    for (key, value) in map {
+        let Value::String(key) = key else {
+            reader.reset(&[], "a setting name must be an identifier");
+            continue;
+        };
+        // Guards, not patterns: the section names are trait constants.
+        let name = key.as_str();
+        match name {
+            "connect_addr" => layer.connect_addr = reader.value(&[name], value, &Any),
+            "view_distance" => {
+                layer.view_distance = reader.value(&[name], value, &ViewDistance::RANGE);
+            }
+            "content_dir" => layer.content_dir = reader.value(&[name], value, &Any),
+            _ if name == DebugLayer::NAME => layer.debug = read_section(value, &mut reader),
+            _ if name == FreeCameraLayer::NAME => {
+                layer.free_camera = read_section(value, &mut reader);
+            }
+            _ if name == MeshingLayer::NAME => layer.meshing = read_section(value, &mut reader),
+            _ if name == GrassLayer::NAME => layer.grass = read_section(value, &mut reader),
+            _ if name == ToonLayer::NAME => layer.toon = read_section(value, &mut reader),
+            _ if name == FlyLayer::NAME => layer.fly = read_section(value, &mut reader),
+            _ if name == RemoteLayer::NAME => layer.remote = read_section(value, &mut reader),
+            _ => reader.unknown(&[name]),
+        }
+    }
+    let (warnings, repaired) = reader.finish();
+    ReadFile {
+        layer,
+        warnings,
+        rewrite: repaired && newer.is_none(),
+    }
+}
+
+/// Header of the file; also the doc of the `cargo xtask config-template` example.
+const HEADER: &str = "Client settings (ADR 0020), written by the game. Values set are kept; the others are\n\
+shown commented with their code default: uncomment a line to change it.\n\
+A faulty value is reset to its default with a warning in the log and this file rewritten\n\
+(the previous one kept as client.ron.bak); comments of your own are not kept.\n\
+Precedence: code default < this file < environment variable. Read at start-up.\n\
+Overrides: VOXEL_CONNECT_ADDR, VOXEL_VIEW_DISTANCE, VOXEL_CONTENT_DIR, VOXEL_CLIENT_ID;\n\
+this file's path: VOXEL_CLIENT_CONFIG (default: client.ron in the user config folder).\n\
+Optional: content_dir: \"path/to/content\" (default: the content/ folder of the repository\n\
+this client was built from; a relative path is from the working directory). Single player\n\
+(the game executable) ignores it: it uses the content of its integrated server.";
+
+/// The file for `layer`: its set values, the others as commented defaults, so it reads back
+/// to `layer` (with the current version).
+pub fn write_file(layer: &ClientSettingsLayer) -> Result<String, ConfigErrors> {
+    let mut template = Template::new(HEADER)
+        .field(
+            "version",
+            "Format version of this file (written by the game).",
+            &SETTINGS_VERSION,
+        )
+        .optional_field(
+            "connect_addr",
+            "Server the standalone network client joins (ip:port). Single player ignores it.",
+            layer.connect_addr.as_ref(),
+            &DEFAULT_CONNECT_ADDR,
+        )
+        .optional_field(
+            "view_distance",
+            &doc::<u32, _>(
+                &[
+                    "How far around the player the world is wanted, in chunks of 32 blocks.",
+                    "The server caps it with its own streaming radius.",
+                ],
+                &ViewDistance::RANGE,
+            ),
+            layer.view_distance.as_ref(),
+            &ViewDistance::DEFAULT.chunks(),
+        );
+    if let Some(content_dir) = &layer.content_dir {
+        template = template.field(
+            "content_dir",
+            "Folder holding the content packs (relative: from the working directory). Single\n\
+             player ignores it (its integrated server's content is used).",
+            content_dir,
+        );
+    }
+    let template = write_section(&layer.debug, &DebugSettings::default(), template);
+    let template = write_section(&layer.free_camera, &FreeCameraSettings::default(), template);
+    let template = write_section(&layer.meshing, &MeshingSettings::default(), template);
+    let template = write_section(&layer.grass, &GrassSettings::default(), template);
+    let template = write_section(&layer.toon, &ToonSettings::default(), template);
+    let template = write_section(&layer.fly, &FlyControls::default(), template);
+    let template = write_section(&layer.remote, &RemoteSettings::default(), template);
+    template.finish()
+}

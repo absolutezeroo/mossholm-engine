@@ -89,8 +89,8 @@ impl FlyToggle {
     }
 }
 
-/// Fly controls. `Default` is the documented value until the client `settings.ron` loads it
-/// (step C5).
+/// Fly controls. `Default` is the code default; the `fly` section of the client's `client.ron`
+/// (`crate::settings`) overrides it.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct FlyControls {
     /// Longest gap between the two Space presses of a double tap (Minecraft: 7 ticks at
@@ -111,7 +111,7 @@ impl Default for FlyControls {
 /// wish, sent at every tick: the simulation caps it at the server-granted
 /// `MoveAbilities::max_fly_speed`, so the client never decides its speed. Starts at 0, the
 /// base fly speed, so nothing changes until the wheel is used; kept in memory only (the client
-/// `settings.ron`, step C5, may persist it).
+/// `client.ron` may persist it later).
 #[derive(Resource, Default, Debug, PartialEq)]
 pub struct FlySpeed {
     level: i8,
