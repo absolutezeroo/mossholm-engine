@@ -112,6 +112,13 @@
     // Single player lets its host use every level (ADR 0026).
     // Range: -4 to 6.
     max_fly_speed: 2,
+    // A server tick (all its work, 30 per second, budget 33 ms) longer than this, in
+    //                  milliseconds, is logged as a warning with where the time went. Every slow tick
+    //                  is counted. Range: 1 to 60000.
+    slow_tick_ms: 50,
+    // At most one slow-tick warning per this many milliseconds (the next one says
+    //                  how many were not logged). 0 logs every slow tick. Range: 0 to 3600000.
+    slow_tick_log_interval_ms: 10000,
     // Log filter, tracing EnvFilter syntax ("info", "info,game_server=debug").
     // RUST_LOG, when set, adds its directives on top (dedicated server only).
     log_filter: "info",

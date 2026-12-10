@@ -95,6 +95,52 @@ fn defaults_without_any_source() {
         config.flight_policy(),
         crate::session::FlightPolicy::default()
     );
+    assert_eq!(
+        config.slow_tick_settings(),
+        crate::metrics::SlowTickSettings::default()
+    );
+}
+
+/// The slow-tick log (step D4 of `reports/Debug tooling.md`): both settings from the file
+/// only, in milliseconds, bounded; 0 is a valid interval (every slow tick logged), never a
+/// valid threshold.
+#[test]
+fn slow_tick_settings_are_read_from_the_file_and_bounded() {
+    use std::time::Duration;
+
+    let loaded = config(
+        Some("(slow_tick_ms: 40, slow_tick_log_interval_ms: 0)"),
+        &[],
+    );
+    assert_eq!(loaded.slow_tick_ms.origin, ConfigOrigin::file(PATH));
+    assert_eq!(
+        loaded.slow_tick_settings(),
+        crate::metrics::SlowTickSettings {
+            threshold: Duration::from_millis(40),
+            log_interval: Duration::ZERO,
+        }
+    );
+    for (text, field) in [
+        ("(slow_tick_ms: 0)", "slow_tick_ms"),
+        ("(slow_tick_ms: 60001)", "slow_tick_ms"),
+        (
+            "(slow_tick_log_interval_ms: 3600001)",
+            "slow_tick_log_interval_ms",
+        ),
+    ] {
+        let found = errors(Some(text), &[]);
+        assert_eq!(found.len(), 1, "{text}: {found:?}");
+        assert_eq!(found[0].0, field, "{text}");
+    }
+    // Not a `u32`: a parse error, never a wrapped value.
+    assert_eq!(errors(Some("(slow_tick_ms: -1)"), &[]).len(), 1);
+    // In the start-up summary.
+    let summary = loaded.to_string();
+    assert!(summary.contains("slow_tick_ms = 40"), "{summary}");
+    assert!(
+        summary.contains("slow_tick_log_interval_ms = 0"),
+        "{summary}"
+    );
 }
 
 #[test]
@@ -671,6 +717,8 @@ fn template_parses_back_to_the_defaults() {
             max_modified_chunks_per_client: Some(DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT),
             allow_flight: Some(false),
             max_fly_speed: Some(crate::session::DEFAULT_MAX_FLY_SPEED),
+            slow_tick_ms: Some(crate::metrics::DEFAULT_SLOW_TICK_MS),
+            slow_tick_log_interval_ms: Some(crate::metrics::DEFAULT_SLOW_TICK_LOG_INTERVAL_MS),
             log_filter: Some("info".to_owned()),
         }
     );

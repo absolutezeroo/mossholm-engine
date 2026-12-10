@@ -12,6 +12,7 @@ use super::{add_method, to_result};
 use crate::debug::overlay::{
     blocks_per_second, cardinal, face_name, fly_speed_scale, fly_top_speed, to_blocks, yaw_degrees,
 };
+use crate::debug::server_metrics::ServerMetricsSample;
 use crate::debug::status::{ConnectionState, DebugStatus, StatusSource};
 
 pub const METHOD: &str = "game/status";
@@ -41,6 +42,84 @@ pub struct StatusJson {
     pub chunks: ChunksJson,
     pub view_distance: ViewDistanceJson,
     pub mesh_queue: MeshQueueJson,
+    /// The integrated server (single player only): absent against a remote server.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server: Option<ServerJson>,
+}
+
+/// The integrated server's last sample (`debug::server_metrics`). Its tick times are those
+/// of the slowest server tick since the previous sample the client read (`ticks` of them).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct ServerJson {
+    /// The simulation tick at the end of the newest server tick.
+    pub tick: u32,
+    pub ticks: u32,
+    /// Wall time of that tick and of its phases, in ms: receive (`First`, `PreUpdate`),
+    /// simulation (`FixedMain`), update (edits, streaming, generation), send (`PostUpdate`,
+    /// `Last`); period: since the previous tick started.
+    pub tick_ms: f64,
+    pub period_ms: f64,
+    pub receive_ms: f64,
+    pub simulation_ms: f64,
+    pub update_ms: f64,
+    pub send_ms: f64,
+    pub fixed_steps: u32,
+    /// Ticks slower than the server's `slow_tick_ms` since it started.
+    pub slow_ticks: u64,
+    pub clients: usize,
+    pub chunks: ServerChunksJson,
+    pub edits: ServerEditsJson,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ServerChunksJson {
+    pub loaded: usize,
+    pub generating: usize,
+    /// Since the server started.
+    pub generated: u64,
+    /// Sent, not acknowledged yet.
+    pub in_flight: usize,
+    /// To the connected clients since each connected.
+    pub sent: u64,
+    pub sent_bytes: u64,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ServerEditsJson {
+    pub accepted: u64,
+    pub rejected: u64,
+}
+
+impl From<&ServerMetricsSample> for ServerJson {
+    fn from(server: &ServerMetricsSample) -> Self {
+        let ms = |d: std::time::Duration| d.as_secs_f64() * 1000.0;
+        let tick = server.slowest;
+        ServerJson {
+            tick: server.tick,
+            ticks: server.ticks,
+            tick_ms: ms(tick.total),
+            period_ms: ms(tick.period),
+            receive_ms: ms(tick.receive),
+            simulation_ms: ms(tick.simulation),
+            update_ms: ms(tick.update),
+            send_ms: ms(tick.send),
+            fixed_steps: tick.fixed_steps,
+            slow_ticks: server.slow_ticks,
+            clients: server.clients,
+            chunks: ServerChunksJson {
+                loaded: server.chunks_loaded,
+                generating: server.chunks_generating,
+                generated: server.chunks_generated,
+                in_flight: server.chunks_in_flight,
+                sent: server.chunks_sent,
+                sent_bytes: server.bytes_sent,
+            },
+            edits: ServerEditsJson {
+                accepted: server.edits_accepted,
+                rejected: server.edits_rejected,
+            },
+        }
+    }
 }
 
 /// In chunks (ADR 0014, amendment of 2026-12-10).
@@ -201,6 +280,7 @@ impl From<&DebugStatus> for StatusJson {
                 in_flight: status.mesh_queue.in_flight,
                 finished: status.mesh_queue.finished,
             },
+            server: status.server.as_ref().map(ServerJson::from),
         }
     }
 }
@@ -214,6 +294,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::debug::server_metrics::ServerTickTimes;
     use crate::debug::status::tests::status_app;
     use crate::debug::status::{
         FreeCameraStatus, MeshQueueStatus, PlayerStatus, ViewDistanceStatus,
@@ -265,6 +346,21 @@ mod tests {
             connection: ConnectionState::Connected,
             rtt: Some(Duration::from_millis(12)),
             jitter: Some(Duration::from_millis(1)),
+            server: Some(ServerMetricsSample {
+                tick: 98,
+                slowest: ServerTickTimes {
+                    total: Duration::from_millis(12),
+                    update: Duration::from_millis(9),
+                    fixed_steps: 1,
+                    ..ServerTickTimes::default()
+                },
+                ticks: 1,
+                clients: 1,
+                chunks_loaded: 1773,
+                bytes_sent: 4096,
+                edits_accepted: 2,
+                ..ServerMetricsSample::default()
+            }),
         }
     }
 
@@ -306,6 +402,15 @@ mod tests {
             value["mesh_queue"],
             json!({"pending": 1, "in_flight": 2, "finished": 3})
         );
+        let server = &value["server"];
+        assert_eq!(server["tick"], json!(98));
+        assert_eq!(server["tick_ms"], json!(12.0));
+        assert_eq!(server["update_ms"], json!(9.0));
+        assert_eq!(server["fixed_steps"], json!(1));
+        assert_eq!(server["clients"], json!(1));
+        assert_eq!(server["chunks"]["loaded"], json!(1773));
+        assert_eq!(server["chunks"]["sent_bytes"], json!(4096));
+        assert_eq!(server["edits"], json!({"accepted": 2, "rejected": 0}));
     }
 
     #[test]
@@ -318,12 +423,17 @@ mod tests {
             rtt: None,
             jitter: None,
             connection: ConnectionState::Disconnected,
+            server: None,
             ..sample_status()
         };
         let value = serde_json::to_value(StatusJson::from(&empty)).unwrap();
         assert_eq!(value["player"], Value::Null);
         assert_eq!(value["target"], Value::Null);
         assert_eq!(value["connection"], json!("disconnected"));
+        assert!(
+            value.get("server").is_none(),
+            "no server part against a remote server"
+        );
         assert_eq!(
             value["free_camera"],
             json!({"enabled": false, "position": null, "yaw_deg": null, "pitch_deg": null})

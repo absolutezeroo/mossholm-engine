@@ -4,7 +4,13 @@
 //! `App` is not `Send` (its runner is a `Box<dyn FnOnce(App) -> AppExit>` without a `Send`
 //! bound, bevy_app 0.20.1), so the server app is built inside its thread: only `Send` data
 //! crosses (settings, content, the opened world and its lock, the server half of the link, the
-//! key, the stop flag).
+//! key, the stop flag, the publishing end of the server metrics mailbox).
+//!
+//! Server metrics (step D4 of `reports/Debug tooling.md`): the server app hands each tick's
+//! `game_server::ServerMetrics` to `game_server::publish_metrics`, whose sink converts it
+//! into the client's `ServerMetricsSample` and puts it in a latest-wins mailbox that never
+//! blocks; the client app reads it once per frame (`game_client::server_metrics`: F3+2,
+//! overlay, `game/status`, telemetry).
 
 #[cfg(test)]
 mod tests;
@@ -21,9 +27,13 @@ use bevy::prelude::{
     default, resource_exists,
 };
 use crossbeam_channel::{Receiver, Sender, TryRecvError};
+use game_client::server_metrics::{
+    ServerMetricsPublisher, ServerMetricsSample, ServerTickTimes, server_metrics_feed,
+    show_server_metrics,
+};
 use game_client::{ServerConnection, Transport};
 use game_net::PROTOCOL_ID;
-use game_server::{FlightPolicy, OpenedWorld, ServerConfig};
+use game_server::{FlightPolicy, OpenedWorld, ServerConfig, ServerMetrics};
 use game_sim::Blocks;
 use game_voxel::BlockRegistry;
 use lightyear::crossbeam::CrossbeamIo;
@@ -82,13 +92,15 @@ pub fn start(client: &mut App, settings: WorldSettings) -> anyhow::Result<Integr
     let (client_io, server_io) = CrossbeamIo::new_pair();
     let (started, started_rx) = crossbeam_channel::bounded(1);
     let stop = Arc::new(AtomicBool::new(false));
+    let (metrics, metrics_feed) = server_metrics_feed();
     let thread = std::thread::Builder::new()
         .name("server".to_owned())
         .spawn({
             let stop = Arc::clone(&stop);
-            move || run_server(settings, server_io, key, stop, started)
+            move || run_server(settings, server_io, key, stop, started, metrics)
         })
         .context("spawning the server thread")?;
+    show_server_metrics(client, metrics_feed);
     client
         .insert_resource(PendingConnection {
             started: started_rx,
@@ -132,6 +144,35 @@ fn connect_when_started(
     commands.remove_resource::<PendingConnection>();
 }
 
+/// The client's view of one server tick's snapshot: `game_client` may not depend on
+/// `game_server`, so the binary that assembles both converts.
+fn metrics_sample(metrics: &ServerMetrics) -> ServerMetricsSample {
+    let times = metrics.times;
+    ServerMetricsSample {
+        tick: metrics.tick,
+        slowest: ServerTickTimes {
+            total: times.total,
+            period: times.period,
+            receive: times.receive,
+            simulation: times.simulation,
+            update: times.update,
+            send: times.send,
+            fixed_steps: metrics.work.fixed_steps,
+        },
+        ticks: 1,
+        slow_ticks: metrics.slow_ticks,
+        clients: metrics.clients,
+        chunks_loaded: metrics.chunks_loaded,
+        chunks_generating: metrics.chunks_generating,
+        chunks_generated: metrics.chunks_generated,
+        chunks_in_flight: metrics.chunks_in_flight,
+        chunks_sent: metrics.chunks_sent,
+        bytes_sent: metrics.bytes_sent,
+        edits_accepted: metrics.edits_accepted,
+        edits_rejected: metrics.edits_rejected,
+    }
+}
+
 /// Server side: raised by [`IntegratedServer::stop`].
 #[derive(Resource)]
 struct StopFlag(Arc<AtomicBool>);
@@ -149,6 +190,7 @@ fn run_server(
     key: Key,
     stop: Arc<AtomicBool>,
     started: Sender<()>,
+    mut metrics: ServerMetricsPublisher,
 ) -> anyhow::Result<()> {
     info!("integrated server thread started");
     let WorldSettings {
@@ -174,6 +216,10 @@ fn run_server(
         .add_systems(Update, exit_when_stopped)
         .insert_resource(Blocks(registry))
         .insert_resource(opened.lock);
+    // Never blocks the tick: a latest-wins mailbox (INV-08).
+    game_server::publish_metrics(&mut app, move |snapshot| {
+        metrics.publish(metrics_sample(snapshot));
+    });
     world.insert_into(&mut app);
     app.finish();
     app.cleanup();

@@ -25,6 +25,10 @@ use game_voxel::BlockRegistry;
 /// methods with `debug_remote::add_method` (step D4).
 #[cfg(feature = "debug_remote")]
 pub use debug::remote as debug_remote;
+/// The integrated server's metrics, shown by this client in single player (step D4): the
+/// `game` binary makes the mailbox, publishes from its server thread and calls
+/// `server_metrics::show_server_metrics`.
+pub use debug::server_metrics;
 pub use net::connection::{ServerConnection, ServerTarget, Transport, authentication};
 use player::camera::OrbitCamera;
 pub use settings::{ClientSettings, ViewDistance};

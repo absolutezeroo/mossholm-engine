@@ -8,6 +8,7 @@ When a new term appears in the code or in an ADR, add it here.
 | Term | Definition | C#/.NET analogy |
 |---|---|---|
 | **Tick** | One server simulation step. At 30 Hz (ADR 0002), a tick lasts about 33.3 ms. Represented by the newtype `Tick(u32)`. Everything timestamped in the game is timestamped in ticks. | A fixed-step `Update()`, like `FixedUpdate` in Unity. |
+| **Server tick time** / **slow tick** | Wall time of one server tick: the whole app update the server runs per tick (network receive, the fixed simulation steps, edits, streaming, generation, network send), measured in `game_server` (`ServerMetrics`), never in `game_sim`. Its budget is the tick length (33.3 ms); a tick over `slow_tick_ms` (default 50) is a slow tick, counted and logged at `warn` (rate limited). | A request's duration in an APM trace, with its spans. |
 | **TPS** | Ticks per second: the simulation rate (30 proposed). Not to be confused with the network send rate or the client FPS. | — |
 | **Fixed timestep** | The simulation always advances by the same `dt`, whatever the real elapsed time. This is a precondition for determinism. In Bevy: the `FixedUpdate` schedule, the `Time<Fixed>` resource. | A loop with a constant `dt` instead of `Stopwatch.Elapsed`. |
 | **Determinism** | Same initial state + same inputs + same seed = same final state, bit for bit. Essential for prediction, replay and stable tests. | — |

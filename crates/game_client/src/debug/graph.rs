@@ -1,8 +1,10 @@
 //! Debug graphs: a bar graph of any `DiagnosticPath` history, with a fixed vertical scale,
-//! horizontal budget lines and a min/avg/p99 label. F3+1 shows the frame time, F3+4 the mesh
-//! pipeline (queue length, uploads per frame). F3+2 (server tick) and F3+3 (network) are
-//! later steps. Graphs sit in the top-right corner and stay toggled while the overlay is
-//! closed; hidden graphs cost a visibility check each.
+//! horizontal budget lines and a min/avg/p99 label. F3+1 shows the frame time, F3+2 the
+//! integrated server's tick time (single player: one bar per sample read, the slowest tick
+//! since the previous one; "no data" against a remote server), F3+4 the mesh pipeline (queue
+//! length, uploads per frame). F3+3 (network) is a later step. Graphs sit in the top-right
+//! corner and stay toggled while the overlay is closed; hidden graphs cost a visibility check
+//! each.
 //!
 //! The widget is adapted from Bevy 0.20.1's frame-time graph
 //! (`bevy_dev_tools/src/frame_time_graph/mod.rs`, Copyright (c) Bevy contributors, MIT OR
@@ -21,6 +23,7 @@ use bevy::{
 };
 
 use super::diagnostics::{MESH_QUEUE, MESH_UPLOADS};
+use super::server_metrics::TICK_MS;
 use super::{DebugAction, DebugSettings, GraphScale};
 
 /// `graph.wesl`, embedded in the binary like the terrain shader.
@@ -116,6 +119,13 @@ fn spawn_graphs(
             DebugAction::FrameGraph,
         ),
         (
+            "Server tick",
+            TICK_MS,
+            " ms",
+            &settings.server_tick_graph,
+            DebugAction::ServerGraph,
+        ),
+        (
             "Mesh queue",
             MESH_QUEUE,
             "",
@@ -209,6 +219,14 @@ fn update_graphs(
             continue;
         }
         let Some(diagnostic) = store.get(&graph.path) else {
+            // Not registered: the server graph without an integrated server. Written once
+            // (reading does not mark the text changed, so no relayout every frame).
+            let no_data = label(graph.title, graph.unit, graph.top, None);
+            if let Ok(mut text) = texts.get_mut(graph.label)
+                && text.0 != no_data
+            {
+                text.0 = no_data;
+            }
             continue;
         };
         // Mutable access marks the material changed, so its bind group picks up the new
