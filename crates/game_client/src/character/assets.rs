@@ -1,6 +1,7 @@
 //! Loads the character models through the asset server (its root is the content dir, see
 //! `main.rs`), then, once every glb is loaded, builds what each spawn reuses: the skeleton
-//! scene, the shared animation graph and the meshes of the default look.
+//! scene, the shared animation graph and the meshes of the default look, each with the
+//! shared toon material of its glTF material (`super::material`).
 
 use std::collections::BTreeSet;
 
@@ -12,6 +13,7 @@ use game_content::CORE_PACK_ID;
 
 use super::Humanoid;
 use super::animation::{Anim, AnimNodes};
+use super::material::{CharacterMaterial, ToonMaterials};
 
 /// The glbs being loaded.
 #[derive(Resource)]
@@ -40,7 +42,8 @@ pub(super) struct PartPiece {
     /// The region node's transform, relative to its bone (same hierarchy as the skeleton).
     pub transform: Transform,
     pub mesh: Handle<Mesh>,
-    pub material: Handle<StandardMaterial>,
+    /// The toon material of the primitive's glTF material, shared by every character.
+    pub material: Handle<CharacterMaterial>,
 }
 
 #[derive(SystemParam)]
@@ -82,6 +85,7 @@ fn finish_loading(
     humanoid: Res<'_, Humanoid>,
     assets: GltfAssets<'_>,
     mut graphs: ResMut<'_, Assets<AnimationGraph>>,
+    mut toon: ToonMaterials<'_>,
 ) {
     let handles = || std::iter::once(&loading.skeleton).chain(&loading.parts);
     for handle in handles() {
@@ -152,12 +156,13 @@ fn finish_loading(
                 continue;
             };
             for primitive in &mesh.primitives {
+                let source = standard_material(&server, primitive.material.as_ref());
                 pieces.push(PartPiece {
                     region: node.name.clone(),
                     bone: bone.clone(),
                     transform: node.transform,
                     mesh: primitive.mesh.clone(),
-                    material: standard_material(&server, primitive.material.as_ref()),
+                    material: toon.toon_of(&source),
                 });
             }
         }
