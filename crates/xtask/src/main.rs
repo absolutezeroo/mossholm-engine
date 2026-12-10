@@ -4,6 +4,8 @@
 //! - `cargo xtask ci`: runs the CI checks locally.
 //! - `cargo xtask check`: fast loop (`cargo check --workspace --all-targets`).
 //! - `cargo xtask deps-check`: checks the layering rules between crates.
+//! - `cargo xtask env-check`: environment variables read only by the configuration layers
+//!   (INV-22, [`env_check`]).
 //! - `cargo xtask sync-skills [--check]`: copies `.agents/skills` to `.claude/skills`
 //!   (or checks that they are identical).
 //! - `cargo xtask protocol-check [base]`: if a wire format golden snapshot
@@ -26,6 +28,7 @@
     reason = "a command-line tool: stdout is its output, there is no `tracing` subscriber"
 )]
 
+mod env_check;
 mod fly_bench;
 
 use std::collections::BTreeSet;
@@ -106,6 +109,7 @@ fn main() -> ExitCode {
         Some("ci") => ci(),
         Some("check") => cargo(&["check", "--workspace", "--all-targets"]),
         Some("deps-check") => deps_check(),
+        Some("env-check") => env_check::run(),
         Some("sync-skills") => sync_skills(args.iter().any(|a| a == "--check")),
         Some("protocol-check") => protocol_check(args.get(1).map_or("origin/main", String::as_str)),
         Some("config-template") => config_template(args.iter().any(|a| a == "--check")),
@@ -129,7 +133,7 @@ fn main() -> ExitCode {
 
 fn print_help() {
     println!(
-        "cargo xtask <command>\n\n  ci                     all CI checks\n  check                  cargo check --workspace --all-targets\n  deps-check             layering rules between crates\n  sync-skills [--check]  .agents/skills -> .claude/skills\n  protocol-check [base]  require a PROTOCOL_VERSION bump if the protocol changed\n  config-template [--check]  write (or check) config/server.ron.example and config/client.ron.example\n  fly-bench <game exe> [options]  fixed flight, frame time percentiles (see below)\n\n{}",
+        "cargo xtask <command>\n\n  ci                     all CI checks\n  check                  cargo check --workspace --all-targets\n  deps-check             layering rules between crates\n  env-check              environment read only by the configuration layers (INV-22)\n  sync-skills [--check]  .agents/skills -> .claude/skills\n  protocol-check [base]  require a PROTOCOL_VERSION bump if the protocol changed\n  config-template [--check]  write (or check) config/server.ron.example and config/client.ron.example\n  fly-bench <game exe> [options]  fixed flight, frame time percentiles (see below)\n\n{}",
         fly_bench::USAGE
     );
 }
@@ -255,6 +259,7 @@ fn ci() -> Result<()> {
         eprintln!("xtask: cargo-deny not found, step skipped (cargo install cargo-deny --locked)");
     }
     deps_check()?;
+    env_check::run()?;
     sync_skills(true)?;
     config_template(true)?;
     println!("xtask: local CI OK");

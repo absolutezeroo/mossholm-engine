@@ -32,26 +32,28 @@ measured check pending), **open** (planned, not started), **later**.
 | Characters step 1 (rigid parts on bones) | `reports/Optimized modular voxel characters.md` | done |
 | Fly mode and fly speed | ADR 0026 | done |
 | World folder, `world.ron`, `world.lock` | S4a-1 (`reports/Persistence.md`) | done |
+| World database: SQLite writer thread, migrations, stable block id table, content hash | S4a-2 (merge 7e1b1fa) | done |
+| `cargo xtask env-check`: environment read only by the config layers (INV-22) | C6 | done |
 
 ## Phase 1: close what is open (now)
 
-1. **S4a-2**: SQLite on a writer thread, migrations, the world's stable block id table,
-   content hash. Branch `worktree-agent-a3fb24f5ba1121d0d` (fixes in 87bd242): run the
-   tests, the `reviewer` agent, `cargo xtask config-template`, then merge.
-2. **Owner checks** (visual or measured, nothing to code unless they find something): grass
+Done on 2026-12-10: S4a-2 merged (7e1b1fa; a dropped `IntegratedServer` now joins its
+thread before the world closes, bbea035), skills `toon-rendering` and `debug-running-game`
+brought up to date, C6 (`cargo xtask env-check`, part of `cargo xtask ci`). What is left
+waits for the owner:
+
+1. **Owner checks** (visual or measured, nothing to code unless they find something): grass
    (blades refinement, chunk borders), characters' toon material, the view distance stages
    and P3/P6 with `cargo xtask fly-bench`.
-3. **Skills** to bring up to date: `toon-rendering` (characters' material),
-   `debug-running-game` (`game/status.server`, F3+2).
-4. **Housekeeping**: C6 (`cargo xtask` check of INV-22: no tunable outside the config
-   layer); needs the owner's approval: CI workflow changes, English translation of the
-   French ADRs and reports.
+2. **Needs the owner's approval**: `cargo xtask env-check` as a step of the GitHub CI
+   workflow (`.github/workflows/` is protected; it already runs locally in `cargo xtask
+   ci`), English translation of the French ADRs and reports.
 
 ## Phase 2: persistence (blocks everything that must survive a restart)
 
 | Step | What | Depends on |
 |---|---|---|
-| S4b | Chunks: `chunk_edits` journal in the tick transaction + compressed checkpoints (the zstd bytes of protocol v8; bench a dictionary first, before the disk format is frozen), load before generating, unload after a confirmed save, final save on exit, kill tests | S4a-2 |
+| S4b | Chunks: `chunk_edits` journal in the tick transaction + compressed checkpoints (the zstd bytes of protocol v8; bench a dictionary first, before the disk format is frozen), load before generating, unload after a confirmed save, final save on exit, kill tests. From the S4a-2 review: treat `SendError::Closed` on `WorldDatabase::try_send` as "database lost" (the writer keeps a `replies` sender, so `drain_replies` never sees the channel close), and decide whether the content hash is stored before or after the server really started (today: at open) | S4a-2 |
 | S4c | `PlayerId`, identity table, position / look / abilities loaded without blocking the tick, saved on leave and on an interval | S4a-2 |
 
 ## Phase 3: network hardening and content sync (before playing with others)
