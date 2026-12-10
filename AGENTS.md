@@ -11,7 +11,7 @@ Every important "always" rule must also be enforced by a lint, a test, CI or a h
 - Networking: lightyear 0.31 (prediction, interpolation); postcard on the wire. The choices are ADRs with status "Proposed".
 - Solo developer, French-speaking, coming from C#/.NET + Orleans: explain non-obvious Rust idioms in the PR (in English, since the PR is part of the repo).
 - **Language**: everything written into the repository is in **English**: code, identifiers, comments, doc comments, log/error messages, documentation, skills, data files and reports. Conversation and explanations with the developer are in French.
-- Docs: `docs/ARCHITECTURE.md` (code map), `docs/INVARIANTS.md`, `docs/GLOSSARY.md`, `docs/adr/`.
+- Docs: `docs/ROADMAP.md` (what is done and what comes next, in order: read it before picking work, update it when a step finishes), `docs/ARCHITECTURE.md` (code map), `docs/INVARIANTS.md`, `docs/GLOSSARY.md`, `docs/adr/`.
 
 ## Commands
 

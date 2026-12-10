@@ -1,0 +1,101 @@
+# Roadmap
+
+The single list of what is done, what is open and in which order the rest comes. Detailed
+plans stay in `reports/` (one per area, with step ids); this file only orders them. Update it
+when a step finishes or the order changes (status, date, commit), in the same commit.
+
+Rules of the road (the owner's, see `AGENTS.md`):
+- **Foundations before gameplay**: server, network, world generation, persistence,
+  synchronisation and mods come before gameplay features.
+- **One phase at a time**, steps in order unless marked independent. A step is a branch with
+  its tests and docs; a visual change waits for the owner's look before it counts as done.
+- A big new module starts with research (skill `anthropic-skills:deep-research`), then a plan.
+
+Status words: **done** (merged, checked), **built** (merged, tests pass, owner's visual or
+measured check pending), **open** (planned, not started), **later**.
+
+## Phase 0: what exists (2026-12-10)
+
+| Area | Steps | Status |
+|---|---|---|
+| Workspace, crates, dependency rules, xtask, CI | ADR 0001.. | done |
+| Network: lightyear, prediction, edits, content hash | N0 to N7 (`reports/Serveur réseau et génération procédurale.md`) | done |
+| Chunk streaming: interest, window, acks, async meshing, view distance (v7), zstd chunks (v8) | S1 to S5, ADR 0014 amendments, ADR 0005 note of 2026-12-10 | done |
+| World generation: climate, splines, density, `worldgen.ron` | W0 to W4 | done |
+| Content packs, block registry, block textures | A0 to A5, B0, B2 (`reports/Block system.md`) | done |
+| Configuration: `server.ron`, `world.ron`, `client.ron` | C1 to C5 (`reports/Configuration system.md`) | done |
+| Integrated server (single player in one executable) | ADR 0018 | done |
+| Debug tools: F3 chords and graphs, free camera, agent channel, server metrics | D1 to D4 (`reports/Debug tooling.md`) | done |
+| Rendering performance | P0 to P5 done; P3, P6 and the view distance stages built, not measured | built |
+| Toon look (terrain, grass, characters), outlines | P7 | built (owner check of the characters) |
+| Grass: cards, blades, wind, interaction, reach, chunk borders | G0 to G3, G5 (`reports/Stylized grass.md`) | built (owner check) |
+| Characters step 1 (rigid parts on bones) | `reports/Optimized modular voxel characters.md` | done |
+| Fly mode and fly speed | ADR 0026 | done |
+| World folder, `world.ron`, `world.lock` | S4a-1 (`reports/Persistence.md`) | done |
+
+## Phase 1: close what is open (now)
+
+1. **S4a-2**: SQLite on a writer thread, migrations, the world's stable block id table,
+   content hash. Branch `worktree-agent-a3fb24f5ba1121d0d` (fixes in 87bd242): run the
+   tests, the `reviewer` agent, `cargo xtask config-template`, then merge.
+2. **Owner checks** (visual or measured, nothing to code unless they find something): grass
+   (blades refinement, chunk borders), characters' toon material, the view distance stages
+   and P3/P6 with `cargo xtask fly-bench`.
+3. **Skills** to bring up to date: `toon-rendering` (characters' material),
+   `debug-running-game` (`game/status.server`, F3+2).
+4. **Housekeeping**: C6 (`cargo xtask` check of INV-22: no tunable outside the config
+   layer); needs the owner's approval: CI workflow changes, English translation of the
+   French ADRs and reports.
+
+## Phase 2: persistence (blocks everything that must survive a restart)
+
+| Step | What | Depends on |
+|---|---|---|
+| S4b | Chunks: `chunk_edits` journal in the tick transaction + compressed checkpoints (the zstd bytes of protocol v8; bench a dictionary first, before the disk format is frozen), load before generating, unload after a confirmed save, final save on exit, kill tests | S4a-2 |
+| S4c | `PlayerId`, identity table, position / look / abilities loaded without blocking the tick, saved on leave and on an interval | S4a-2 |
+
+## Phase 3: network hardening and content sync (before playing with others)
+
+| Step | What | Depends on |
+|---|---|---|
+| N8 | `RegistrySnapshot` + cache by content hash (C3/C4 of `reports/Contenu modulaire et mods voxel.md`): a network client uses the world's block ids, never its own pack's order | S4a-2 |
+| N9 | Tests under `LinkConditionerConfig` (latency, jitter, loss): prediction converges, no edit lost | — |
+| X1 | **Security gate** (INV-20): lightyear 0.31.1 or a pinned git revision with the known fixes, fragment cap; required before any server is reachable beyond the local network | — |
+| LAN | "Open to LAN" from the integrated server (ADR 0018) | N8, X1 for anything past the LAN |
+| D5 | Command system and roles, true noclip (ADR + protocol bump) | — |
+
+## Phase 4: the world
+
+| Step | What | Depends on |
+|---|---|---|
+| W5 | First placed features: trees (`core:log`, `core:leaves`), hashed cells, deterministic priority | — |
+| B1 | Block states as ids, behaviour composition (ADR) | — |
+| B3 | Block shapes: boxes on a 1/16 grid, collision, selection, partial-face culling (ADR; new vertex layout) | B1 |
+| B4 | Light: block light on the client, sky light from the server (ADR, protocol change) | B3 |
+| Caves | A carving pass (widens the early-exit bounds, goldens) | — |
+| P8 | Cave culling (useful once caves exist); far-field LOD (ADR: server heightfield tiles) | Caves |
+| G4 | Grass and plants as pack data (`cover`, foliage bucket, ADR 0022 amendment) | B1 |
+
+## Phase 5: items and the first gameplay
+
+| Step | What | Depends on |
+|---|---|---|
+| I0 | Item definitions, registry, block items, client snapshot; the six PrimitiveTools as data (`reports/Item system.md`) | N8 |
+| I1 | Mining and tools: block `mining`, item `tool`, shared integer formula, crack overlay | I0 |
+| I2 | Inventory persistence: item journal and ledger, one transaction per tick (INV-23 to 27) | S4b, S4c, I0 |
+| I3 | Inventory protocol and `Ui` channel, slot intents, durability (ADR) | I2 |
+| I4 | Inventory UI (bevy_ui), hotbar from the inventory | I3 |
+| I5+ | Tags and recipes, loot tables, Wasm item hooks | I4, Phase 6 |
+| B5 | Block entities: doors as states, signs, chests with sessions, furnace | I3 |
+| Characters | Per-player colours (`MeshTag` + palette row), equipment parts with `hides`, held items on `item_r`/`item_l` | I0 for held items |
+
+## Phase 6: mods
+
+Wasm mods on the server (`reports/Contenu modulaire et mods voxel.md`, D1 to D5, ADR 0013):
+wasmtime with fuel, commands through the existing validated paths, a small guest SDK and an
+example mod. Shared predicted Wasm only if a real need appears.
+
+## Later (measured need first)
+
+Grass trails (G3 second part), G6 optimisations, 8-byte vertices (P6 step 2), shadow cascade
+tuning, animation LOD, skinned character bodies (characters step 2), network graph (F3+3).
