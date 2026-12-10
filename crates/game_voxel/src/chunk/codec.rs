@@ -134,10 +134,32 @@ fn decode_paletted(r: &mut Reader<'_>) -> Result<Paletted, DecodeError> {
         bits,
         data,
     };
-    match (0..CHUNK_VOLUME).find(|&i| p.read(i) >= len) {
+    match index_past_palette(&p.data, bits, len) {
         Some(voxel) => Err(DecodeError::IndexOutOfPalette { voxel }),
         None => Ok(p),
     }
+}
+
+/// The first voxel whose `bits`-wide index is `len` or more, if any. A palette of exactly
+/// `2^bits` entries cannot be pointed past, so nothing is read then (a 2-, 4-, 16- or
+/// 256-entry palette); otherwise each word is read once and its indices shifted out in turn,
+/// without the per-voxel division of `Paletted::read` (a hot path: the client checks every
+/// paletted chunk it receives on the main thread). Same answer as testing `read(i)` for every
+/// voxel in order (`bits` divides 64, so index `i` is word `i / per_word`, slot
+/// `i % per_word`).
+fn index_past_palette(data: &[u64], bits: u8, len: usize) -> Option<usize> {
+    if len >= 1 << bits {
+        return None;
+    }
+    let per_word = 64 / usize::from(bits);
+    let mask = (1u64 << bits) - 1;
+    data.iter().enumerate().find_map(|(w, &word)| {
+        (0..per_word).find_map(|slot| {
+            // The mask keeps at most 8 bits: the cast is lossless.
+            let index = ((word >> (slot * usize::from(bits))) & mask) as usize;
+            (index >= len).then_some(w * per_word + slot)
+        })
+    })
 }
 
 /// Cursor over untrusted bytes: every read is bounds-checked, nothing indexes.
@@ -356,5 +378,47 @@ mod tests {
         fn random_bytes_never_panic(bytes in prop::collection::vec(any::<u8>(), 0..64)) {
             let _ = ChunkStorage::decode(&bytes);
         }
+
+        /// The word-wise scan finds the same first voxel as reading every index in order,
+        /// for every width and palette length, a few indices past the palette or none.
+        #[test]
+        fn the_word_scan_is_the_voxel_scan(
+            len in 2_usize..=256,
+            seed in any::<u64>(),
+            bad in prop::collection::vec(0_usize..CHUNK_VOLUME, 0..3),
+        ) {
+            let bits = bits_for(len);
+            let words = CHUNK_VOLUME * usize::from(bits) / 64;
+            // Valid indices everywhere, then a few voxels pointing at the last slot.
+            let mut p = Paletted {
+                palette: (0..len).map(|i| BlockId(u16::try_from(i).unwrap())).collect(),
+                bits,
+                data: vec![0; words],
+            };
+            let top = (1_usize << bits) - 1;
+            let mut state = seed;
+            for i in 0..CHUNK_VOLUME {
+                state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                p.write(i, usize::try_from(state >> 40).unwrap() % len);
+            }
+            for &voxel in &bad {
+                p.write(voxel, top);
+            }
+            let naive = (0..CHUNK_VOLUME).find(|&i| p.read(i) >= len);
+            prop_assert_eq!(index_past_palette(&p.data, bits, len), naive);
+        }
+    }
+
+    #[test]
+    fn palette_lists_the_possible_blocks() {
+        assert_eq!(
+            ChunkStorage::Uniform(BlockId(7)).palette(),
+            Some(&[BlockId(7)][..])
+        );
+        let mut chunk = ChunkStorage::default();
+        chunk.set(LocalPos::new(1, 2, 3).unwrap(), BlockId(9));
+        assert_eq!(chunk.palette(), Some(&[BlockId::AIR, BlockId(9)][..]));
+        let direct = ChunkStorage::Direct(direct_from(|i| BlockId((i % 300) as u16)));
+        assert_eq!(direct.palette(), None);
     }
 }

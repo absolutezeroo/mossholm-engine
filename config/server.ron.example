@@ -57,6 +57,11 @@
     // distance is capped by streaming_radius.
     // Range: 1 to 300 (code ceiling).
     view_distance_cooldown_ticks: 15,
+    // How strongly chunks ahead of a player are sent and generated first, in
+    // percent: at 50 a chunk straight ahead goes as if half as far, 0 is nearest
+    // first. The same chunks are sent either way, only the order changes.
+    // Range: 0 to 90.
+    streaming_view_bonus: 50,
     // Movement input messages read per client and server frame (excess dropped).
     // Range: 1 to 16 (code ceiling).
     max_input_messages_per_frame: 16,

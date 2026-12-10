@@ -5,6 +5,10 @@
 //! - [`Interest`] (pure): the *sent* cylinder `(R, H)`; [`Interest::drawn`] is what the client
 //!   can mesh (26 neighbours loaded), [`Interest::retained`] the `(R + 2, H + 2)` unload bound.
 //! - [`ClientChunks`] (pure): per-client `Queued` / `InFlight` / `Sent` state, queue and window.
+//!   The queue is a cursor over the cylinder's precomputed send order (`order.rs`: one sorted
+//!   offset table per cylinder shape and heading sector, shared), so neither a chunk crossing
+//!   nor a turn sorts or rebuilds anything. The order is nearest first, favouring the chunks
+//!   ahead of the player ([`StreamingLimits::view_bonus`], [`ChunkStream::follow_heading`]).
 //! - [`ChunkStream`] (Bevy, `stream.rs`): the component wrapping it on each link, the system
 //!   that recentres it on the player's chunk and sends from the `ChunkMessages` cache, and the
 //!   ack counters. Settings: [`StreamingLimits`], from the server configuration
@@ -21,13 +25,19 @@
 
 mod client_state;
 mod interest;
+mod order;
 mod stream;
 
 pub use client_state::{Availability, ChunkState, ClientChunks, DEFAULT_WINDOW, MAX_WINDOW};
 pub use interest::{HYSTERESIS, Interest, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS, distance_squared};
+pub use order::{
+    MAX_VIEW_BONUS, MAX_VIEW_TABLE_BUILDS_PER_TICK, MAX_VIEW_TABLE_BYTES, SECTORS, View, ViewTables,
+    rank, sector_of,
+};
 pub use stream::{
     ChunkStream, DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK,
-    DEFAULT_VIEW_COOLDOWN_TICKS, MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_VIEW_COOLDOWN_TICKS,
-    StreamingLimits, THROTTLE_DIVISOR, ViewChange, message_cost,
+    DEFAULT_VIEW_BONUS, DEFAULT_VIEW_COOLDOWN_TICKS, MAX_BURST_BYTES, MAX_BYTES_PER_TICK,
+    MAX_VIEW_COOLDOWN_TICKS, SendOrders, StreamingLimits, THROTTLE_DIVISOR, ViewChange,
+    message_cost,
 };
 pub(crate) use stream::{plugin, stream_chunks};

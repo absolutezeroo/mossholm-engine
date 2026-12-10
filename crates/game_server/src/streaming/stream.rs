@@ -22,11 +22,12 @@
 use bevy::prelude::*;
 use game_net::WorldChannel;
 use game_protocol::{ChunkPayload, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN, WorldToClient};
-use game_sim::SimPos;
+use game_sim::{PlayerInput, SimPos};
 use game_voxel::ChunkPos;
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
+use super::order::{Order, ViewTables};
 use super::{
     Availability, ClientChunks, DEFAULT_WINDOW, Interest, MAX_STREAMING_RADIUS, MAX_WINDOW,
 };
@@ -55,6 +56,11 @@ pub const THROTTLE_DIVISOR: i64 = 8;
 pub const DEFAULT_VIEW_COOLDOWN_TICKS: u32 = 15;
 /// Code ceiling of `view_distance_cooldown_ticks` (10 s at 30 Hz).
 pub const MAX_VIEW_COOLDOWN_TICKS: u32 = 300;
+/// Default view bonus of the send order, in percent (server setting `streaming_view_bonus`):
+/// a chunk straight ahead ranks as if half as far, like the client's meshing order
+/// (`MeshingSettings::view_bonus`), so the visible part of the cylinder fills about twice as
+/// fast as the whole.
+pub const DEFAULT_VIEW_BONUS: u8 = 50;
 /// Bytes counted for a message on top of its chunk bytes (variant, position, revision,
 /// lengths, lightyear's headers): a uniform chunk is not free.
 const MESSAGE_OVERHEAD: usize = 32;
@@ -79,8 +85,13 @@ pub struct StreamingLimits {
     /// `streaming_radius` was set explicitly (`ServerConfig::integrated_streaming_limits`).
     pub max_view_radius: Option<i32>,
     /// Server ticks between two view distance changes applied to one link, clamped to
-    /// `1..=MAX_VIEW_COOLDOWN_TICKS`.
+    /// `1..=MAX_VIEW_COOLDOWN_TICKS`. Also the ticks between two heading sector changes of
+    /// the send order ([`ChunkStream::follow_heading`]).
     pub view_cooldown_ticks: u32,
+    /// How strongly the send order (and generation) favours the chunks ahead of the player,
+    /// in percent, clamped to `0..=MAX_VIEW_BONUS`: a chunk straight ahead ranks as if
+    /// `1 - bonus` times as far. 0: nearest first whatever the heading.
+    pub view_bonus: u8,
 }
 
 impl Default for StreamingLimits {
@@ -93,6 +104,7 @@ impl Default for StreamingLimits {
             ack_abuse_threshold: DEFAULT_ACK_ABUSE_THRESHOLD,
             max_view_radius: None,
             view_cooldown_ticks: DEFAULT_VIEW_COOLDOWN_TICKS,
+            view_bonus: DEFAULT_VIEW_BONUS,
         }
     }
 }
@@ -156,6 +168,10 @@ pub struct ChunkStream {
     /// Requests outside `VIEW_DISTANCE_MIN..=VIEW_DISTANCE_MAX`, clamped. An honest client
     /// sends none.
     pub clamped_view_requests: u32,
+    /// Ticks left before the send order may follow the next heading sector (0: at once).
+    heading_cooldown_left: u32,
+    /// Heading sector changes applied to the send order.
+    pub heading_changes: u32,
 }
 
 impl ChunkStream {
@@ -165,7 +181,8 @@ impl ChunkStream {
         // The lower bound is `Interest::new`'s: a granted radius always makes a valid cylinder.
         let min_radius = i32::from(VIEW_DISTANCE_MIN);
         Self {
-            chunks: ClientChunks::new(limits.interest, limits.window.min(MAX_WINDOW)),
+            chunks: ClientChunks::new(limits.interest, limits.window.min(MAX_WINDOW))
+                .with_view_bonus(limits.view_bonus),
             bytes_per_tick: clamp(limits.bytes_per_tick, MAX_BYTES_PER_TICK),
             burst_bytes,
             ack_abuse_threshold: limits.ack_abuse_threshold.max(1),
@@ -186,11 +203,33 @@ impl ChunkStream {
             view_requests: 0,
             superseded_view_requests: 0,
             clamped_view_requests: 0,
+            heading_cooldown_left: 0,
+            heading_changes: 0,
         }
     }
 
     pub fn chunks(&self) -> &ClientChunks {
         &self.chunks
+    }
+
+    /// One server tick of the view-aware send order (stage 6 of
+    /// `research_notes/Rendering performance/view_distance_scaling.md`): the order follows
+    /// the sector of the player's heading `yaw` (`MoveInput::yaw`, applied by the simulation),
+    /// at most one sector change per `view_cooldown_ticks` (with the sector hysteresis, a
+    /// player turning sees the order follow within half a second; a client sending a new yaw
+    /// every tick costs at most one restart of the walk per cooldown). Returns whether the
+    /// order changed. The yaw is the client's, harmless here: it only reorders the client's
+    /// own cylinder (same chunks, same bounds and budgets), and the sector's table comes from
+    /// `tables`, whose builds per tick and memory are capped for all clients together: when
+    /// it may not build the table now, the order stays and a later tick retries.
+    pub fn follow_heading(&mut self, yaw: u16, tables: &mut ViewTables) -> bool {
+        self.heading_cooldown_left = self.heading_cooldown_left.saturating_sub(1);
+        if self.heading_cooldown_left > 0 || !self.chunks.set_heading(yaw, tables) {
+            return false;
+        }
+        self.heading_cooldown_left = self.view_cooldown_ticks;
+        self.heading_changes = self.heading_changes.saturating_add(1);
+        true
     }
 
     pub(crate) fn chunks_mut(&mut self) -> &mut ClientChunks {
@@ -243,6 +282,11 @@ impl ChunkStream {
         let radius = i32::from(requested).min(self.max_view_radius);
         // Valid by construction (both bounds are checked in `new`); never panic on it anyway.
         let interest = Interest::new(radius, current.half_height()).unwrap_or(current);
+        if interest != current {
+            // The new cylinder starts nearest first: let the heading come back at once (at
+            // most one more order switch per view cooldown).
+            self.heading_cooldown_left = 0;
+        }
         let unload = self.chunks.set_interest(interest);
         Some(ViewChange {
             chunks: u8::try_from(interest.radius()).unwrap_or(VIEW_DISTANCE_MAX),
@@ -341,17 +385,41 @@ impl ChunkStream {
     }
 }
 
+/// The view-aware send orders shared by every link ([`ViewTables`]: builds per tick and
+/// memory capped whatever the clients send).
+#[derive(Resource, Default, Debug, Deref, DerefMut)]
+pub struct SendOrders(pub ViewTables);
+
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<StreamingLimits>()
+        .init_resource::<SendOrders>()
+        .add_systems(Startup, warm_send_orders)
         .add_systems(Update, stream_chunks.after(crate::edit::handle_intents));
+}
+
+/// Builds, before the first tick, the nearest-first order of every cylinder a client can
+/// reach (`2..=` the view distance cap, at the server's half-height), so no view distance
+/// request ever sorts on the tick. About 30 sorts at most, tens of milliseconds once.
+fn warm_send_orders(limits: Res<'_, StreamingLimits>) {
+    let stream = ChunkStream::new(&limits);
+    let half_height = limits.interest.half_height();
+    let mut tables = 0;
+    for radius in i32::from(VIEW_DISTANCE_MIN)..=stream.max_view_radius {
+        if let Some(interest) = Interest::new(radius, half_height) {
+            let _ = Order::plain(interest);
+            tables += 1;
+        }
+    }
+    debug!(tables, half_height, "nearest-first send orders built");
 }
 
 /// For every connected client: applies its pending view distance request when its cooldown
 /// allows (`ChunkUnload` for what leaves the new retained cylinder, then the `ViewDistance`
-/// answer), recentres its stream on its player's chunk (a no-op unless the
-/// player changed chunk), sends `ChunkUnload` for what left the retained cylinder, then sends
-/// the `ChunkData` its byte budget and window allow, nearest first, up to the first chunk not
-/// generated yet. After `handle_intents`, so this frame's acks are counted first, and after
+/// answer), turns its send order to its player's heading sector (rate limited,
+/// [`ChunkStream::follow_heading`]), recentres its stream on its player's chunk (a no-op
+/// unless the player changed chunk), sends `ChunkUnload` for what left the retained
+/// cylinder, then sends the `ChunkData` its byte budget and window allow, first in its order
+/// (nearest, favouring the heading), up to the first chunk not generated yet. After `handle_intents`, so this frame's acks are counted first, and after
 /// `collect_generated`, so chunks generated this frame go out at once. A link without a player yet streams nothing. One
 /// server frame is one tick (`add_server_plugins`).
 pub(crate) fn stream_chunks(
@@ -361,10 +429,12 @@ pub(crate) fn stream_chunks(
         (Entity, &mut ChunkStream, &mut MessageSender<WorldToClient>),
         (With<ClientOf>, With<Connected>),
     >,
-    players: Query<'_, '_, (&SimPos, &ControlledBy)>,
+    players: Query<'_, '_, (&SimPos, &ControlledBy, Option<&PlayerInput>)>,
     messages: Res<'_, ChunkMessages>,
     generation: Res<'_, ChunkGeneration>,
+    mut orders: ResMut<'_, SendOrders>,
 ) {
+    orders.begin_tick();
     for (link, mut stream, mut sender) in &mut links {
         let Some(change) = stream.apply_view_request() else {
             continue;
@@ -379,15 +449,24 @@ pub(crate) fn stream_chunks(
             ?link,
             view_distance = change.chunks,
             unloaded = change.unload.len(),
-            queued = stream.chunks.queued_len(),
+            queue = ?stream.chunks.queue_cursor(),
             superseded = stream.superseded_view_requests,
             "view distance applied"
         );
     }
-    for (pos, owner) in &players {
+    for (pos, owner, input) in &players {
         let Ok((link, mut stream, mut sender)) = links.get_mut(owner.owner) else {
             continue;
         };
+        if let Some(input) = input
+            && stream.follow_heading(input.0.yaw, &mut orders)
+        {
+            debug!(
+                ?link,
+                sector = stream.chunks.heading_sector(),
+                "send order follows the heading"
+            );
+        }
         let centre = pos.0.block().chunk();
         if stream.chunks.centre() == Some(centre) {
             continue;
@@ -400,7 +479,7 @@ pub(crate) fn stream_chunks(
             ?link,
             ?centre,
             unloaded = unload.len(),
-            queued = stream.chunks.queued_len(),
+            queue = ?stream.chunks.queue_cursor(),
             "player changed chunk"
         );
     }
@@ -419,7 +498,7 @@ pub(crate) fn stream_chunks(
             total_sent = stream.sent,
             total_acked = stream.acked,
             in_flight = stream.chunks.in_flight_len(),
-            queued = stream.chunks.queued_len(),
+            queue = ?stream.chunks.queue_cursor(),
             budget = stream.budget,
             "chunks streamed"
         );
@@ -433,6 +512,8 @@ mod tests {
     use super::*;
     use game_protocol::EncodedChunk;
     use game_voxel::{BlockId, ChunkRevision, ChunkStorage, LocalPos};
+
+    use crate::streaming::MAX_VIEW_TABLE_BUILDS_PER_TICK;
 
     fn limits(window: usize) -> StreamingLimits {
         StreamingLimits {
@@ -515,6 +596,7 @@ mod tests {
             ack_abuse_threshold: 0,
             max_view_radius: Some(i32::MAX),
             view_cooldown_ticks: u32::MAX,
+            view_bonus: u8::MAX,
         });
         assert_eq!(stream.chunks().window(), MAX_WINDOW);
         assert_eq!(stream.bytes_per_tick, MAX_BYTES_PER_TICK as i64);
@@ -722,5 +804,83 @@ mod tests {
             let sent = stream.next_messages(&cache, |_| false).len() as i64;
             assert!(sent * cost <= rate / THROTTLE_DIVISOR + cost, "{sent}");
         }
+    }
+
+    /// The send order follows the heading at once, then at most once per cooldown however
+    /// fast the yaw swings (a client spinning it every tick restarts the walk 1 tick in 4
+    /// here), and a link without a view bonus ignores it.
+    #[test]
+    fn the_heading_is_followed_at_a_bounded_rate() {
+        let mut tables = ViewTables::default();
+        let mut stream = view_stream(16, 4);
+        assert!(stream.follow_heading(0, &mut tables), "at once");
+        assert_eq!(stream.chunks().heading_sector(), Some(0));
+        let mut changes = 0;
+        for tick in 0..40_u16 {
+            tables.begin_tick();
+            // Spinning two sectors per tick: another sector every tick.
+            changes += usize::from(stream.follow_heading(tick.wrapping_mul(8192), &mut tables));
+        }
+        assert_eq!(changes, 10, "one change per 4 ticks");
+        assert_eq!(stream.heading_changes, 11);
+
+        let mut plain = ChunkStream::new(&StreamingLimits {
+            view_bonus: 0,
+            ..limits(4)
+        });
+        plain.chunks.set_centre(ChunkPos::new(0, 0, 0));
+        assert!(!plain.follow_heading(32_768, &mut tables));
+        assert_eq!(plain.chunks().heading_sector(), None);
+    }
+
+    /// INV-02 against the client-chosen parts of a table's key (security review of stage 6):
+    /// 40 links at the largest cylinder, each changing its view distance and spinning its yaw
+    /// every tick, never make the server build more tables per tick, nor hold more table
+    /// memory, than the caps (pinned tables included); and the same inputs give the same
+    /// orders (deterministic).
+    #[test]
+    fn wiggling_links_never_exceed_the_table_caps() {
+        fn run() -> Vec<(Option<u8>, i32, Option<ChunkPos>)> {
+            // A small memory cap, so it is reached: 6 tables at radius 32, half-height 4.
+            let cap = 6 * Order::plain(Interest::new(32, 4).unwrap()).entries() * 3;
+            let mut tables = ViewTables::with_caps(MAX_VIEW_TABLE_BUILDS_PER_TICK, cap);
+            let mut streams: Vec<ChunkStream> = (0..40)
+                .map(|i| {
+                    let mut stream = ChunkStream::new(&StreamingLimits {
+                        max_view_radius: Some(MAX_STREAMING_RADIUS),
+                        view_cooldown_ticks: 2,
+                        ..StreamingLimits::default()
+                    });
+                    stream.chunks.set_centre(ChunkPos::new(i, 0, -i));
+                    stream
+                })
+                .collect();
+            for tick in 0..60_u16 {
+                tables.begin_tick();
+                for (i, stream) in (0_u16..).zip(&mut streams) {
+                    let radius = 2 + u8::try_from((tick + i) % 31).unwrap();
+                    stream.request_view(radius);
+                    stream.apply_view_request();
+                    let yaw = tick.wrapping_mul(7919).wrapping_add(i.wrapping_mul(4099));
+                    stream.follow_heading(yaw, &mut tables);
+                    assert!(tables.builds_this_tick() <= MAX_VIEW_TABLE_BUILDS_PER_TICK);
+                    assert!(tables.bytes() <= cap, "{} > {cap}", tables.bytes());
+                }
+            }
+            assert!(tables.refused > 0, "the caps were reached");
+            assert!(tables.builds <= 60, "at most one build per tick");
+            streams
+                .iter()
+                .map(|s| {
+                    let chunks = s.chunks();
+                    (
+                        chunks.heading_sector(),
+                        s.view_radius(),
+                        chunks.next_queued(),
+                    )
+                })
+                .collect()
+        }
+        assert_eq!(run(), run(), "deterministic");
     }
 }

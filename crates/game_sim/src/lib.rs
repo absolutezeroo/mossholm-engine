@@ -23,6 +23,7 @@ pub use physics::player::{
     PlayerState, SNEAK_ACCEL, SPRINT_ACCEL, TERMINAL_FALL_SPEED, VERTICAL_DRAG, WALK_ACCEL,
     fly_speed_factor, fly_speed_level, player_aabb, step_player,
 };
+pub use physics::trig::{cos_q16, sin_q16};
 pub use world::{Blocks, VoxelWorld};
 
 use std::time::Duration;

@@ -6,4 +6,5 @@ pub mod culling;
 pub mod grass;
 pub mod material;
 pub mod meshing;
+pub mod slabs;
 pub mod textures;

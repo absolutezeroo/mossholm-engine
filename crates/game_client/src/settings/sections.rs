@@ -35,6 +35,8 @@ section! {
         /// GPU and CPU time per render pass as diagnostics (read at start-up). Default: on
         /// in builds with the debug_remote feature, off otherwise.
         gpu_timings: bool = Any,
+        /// Frames over which the chunks in view are counted (a slice of them per frame).
+        visible_chunks_frames: u32 = 1..=240,
     }
 }
 
@@ -68,6 +70,21 @@ section! {
         /// How strongly chunks in front of the camera come first: 0 nearest first, at 0.5 a
         /// chunk straight ahead ranks as if half as far.
         view_bonus: f32 = 0.0..=MAX_VIEW_BONUS,
+        /// Degrees the camera turns before the chunks waiting for a mesh are ranked again.
+        rerank_degrees: f32 = 0.0..=180.0,
+        /// Main-thread milliseconds a frame may spend applying the chunks and changes
+        /// received from the server; the rest waits for the next frames.
+        arrival_budget_ms: f32 = 0.0..=100.0,
+        /// Received messages applied every frame whatever the time.
+        min_arrivals_per_frame: usize = 1..=4096,
+        /// Chunk unloads applied per frame at most (raised to min_arrivals_per_frame if lower).
+        max_unloads_per_frame: usize = 1..=65536,
+        /// First size of the GPU buffers chunk meshes share, in MiB (read at start-up).
+        mesh_slab_min_mib: u32 = 1..=256,
+        /// Largest such buffer, in MiB; a full one is never copied (read at start-up).
+        mesh_slab_max_mib: u32 = 8..=512,
+        /// Factor such a buffer grows by, copying it whole (read at start-up).
+        mesh_slab_growth: f32 = 1.1..=4.0,
     }
 }
 

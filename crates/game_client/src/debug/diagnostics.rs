@@ -9,8 +9,6 @@
 //! `debug::plugin` when `DebugSettings::gpu_timings` is set, under `render/<pass>/elapsed_gpu`
 //! (and `elapsed_cpu`) in ms.
 
-use std::collections::HashMap;
-
 use bevy::camera::primitives::{Aabb, Frustum};
 use bevy::diagnostic::{Diagnostic, DiagnosticPath, Diagnostics, RegisterDiagnostic};
 use bevy::prelude::*;
@@ -37,14 +35,16 @@ pub const MESH_UPLOAD_MS: DiagnosticPath = DiagnosticPath::const_new("client/mes
 /// buried opaque, outside the world), on the async and edit paths. A running total, so
 /// sampled telemetry loses none.
 pub const MESH_SKIPPED: DiagnosticPath = DiagnosticPath::const_new("client/mesh/skipped");
-/// Vertices and triangles of every chunk mesh in the scene (drawn or not).
+/// Vertices and triangles of every chunk mesh in the scene (drawn or not), kept by
+/// `ChunkEntities` as meshes are put in the scene or removed.
 pub const MESH_VERTICES: DiagnosticPath = DiagnosticPath::const_new("client/mesh/vertices");
 pub const MESH_TRIANGLES: DiagnosticPath = DiagnosticPath::const_new("client/mesh/triangles");
 pub const CHUNKS_LOADED: DiagnosticPath = DiagnosticPath::const_new("client/chunks/loaded");
 /// Chunks with a mesh entity (chunks with no visible face have none).
 pub const CHUNKS_MESHED: DiagnosticPath = DiagnosticPath::const_new("client/chunks/meshed");
 /// Chunk mesh entities visible (`ViewVisibility`) whose bounding box meets the frustum of an
-/// active 3D camera this frame. Tested here because chunks opt out of Bevy's CPU culling when
+/// active 3D camera, tested a slice per frame and published once per
+/// `DebugSettings::visible_chunks_frames` frames (so the count mixes those frames). Tested here because chunks opt out of Bevy's CPU culling when
 /// the GPU culls them (`terrain::culling`): their `ViewVisibility` then only says they are not
 /// hidden. The camera alone, not the shadow cascades, which see more (until P3 this counted
 /// chunks visible from any view, cascades included).
@@ -89,8 +89,8 @@ pub fn plugin(app: &mut App) {
         );
     }
     app.add_systems(Update, measure.after(run_meshing))
-        // `Last`: after this frame's mesh inserts (`Update`), their `AssetEvent`s (`PostUpdate`)
-        // and visibility (`PostUpdate`), before the render world takes the vertex data.
+        // `Last`: after this frame's mesh inserts (`Update`) and visibility and bounds
+        // (`PostUpdate`).
         .add_systems(Last, measure_chunk_meshes);
 }
 
@@ -109,9 +109,7 @@ fn measure(
         queue.last_upload_time().as_secs_f64() * 1000.0
     });
     diagnostics.add_measurement(&MESH_SKIPPED, || queue.skipped() as f64);
-    // ponytail: walks every loaded chunk each frame (a few µs for thousands); keep a count
-    // in `VoxelWorld` if the loaded area grows much larger.
-    diagnostics.add_measurement(&CHUNKS_LOADED, || world.chunk_positions().count() as f64);
+    diagnostics.add_measurement(&CHUNKS_LOADED, || world.len() as f64);
     diagnostics.add_measurement(&CHUNKS_MESHED, || chunk_entities.len() as f64);
     if let Some(grass) = grass {
         diagnostics.add_measurement(&GRASS_VERTICES, || grass.vertices() as f64);
@@ -125,68 +123,31 @@ fn measure(
     }
 }
 
-/// Size of one mesh.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct MeshSize {
-    pub vertices: u64,
-    pub triangles: u64,
-}
-
-impl MeshSize {
-    /// `None` once the render world has taken the mesh's data: chunk meshes are
-    /// `RenderAssetUsages::RENDER_WORLD` only, so the main world keeps no vertex after their
-    /// extraction (`Mesh::take_gpu_data`, bevy_mesh 0.20.1).
-    pub fn of(mesh: &Mesh) -> Option<Self> {
-        let vertices = mesh.try_attribute(Mesh::ATTRIBUTE_POSITION).ok()?.len();
-        let indices = mesh.try_indices_option().ok()?;
-        // Chunk meshes are indexed triangle lists; a non-indexed list has one triangle per
-        // three vertices.
-        let triangles = indices.map_or(vertices, |indices| indices.len()) / 3;
-        Some(Self {
-            vertices: vertices as u64,
-            triangles: triangles as u64,
-        })
-    }
-}
-
-/// The size of each mesh seen since it was added or last changed. The vertex data is gone
-/// after extraction, so sizes are read on the frame of the `Added`/`Modified` event and kept.
+//// The `client/chunks/visible` count in progress: the frame within the cycle, and the chunks
+/// of the slices tested so far found in view.
 #[derive(Default, Debug)]
-pub struct MeshSizes(HashMap<AssetId<Mesh>, MeshSize>);
-
-impl MeshSizes {
-    /// Applies one asset event: (re)reads the size of an added or changed mesh, forgets a
-    /// removed one. A mesh whose data is already gone keeps its last known size.
-    pub fn apply(&mut self, event: &AssetEvent<Mesh>, meshes: &Assets<Mesh>) {
-        match *event {
-            AssetEvent::Added { id } | AssetEvent::Modified { id } => {
-                if let Some(size) = meshes.get(id).and_then(MeshSize::of) {
-                    self.0.insert(id, size);
-                }
-            }
-            AssetEvent::Removed { id } | AssetEvent::Unused { id } => {
-                self.0.remove(&id);
-            }
-            AssetEvent::LoadedWithDependencies { .. } => {}
-        }
-    }
-
-    pub fn get(&self, id: AssetId<Mesh>) -> Option<MeshSize> {
-        self.0.get(&id).copied()
-    }
+struct VisibleCount {
+    frame: u32,
+    partial: u64,
 }
 
-/// Totals over the chunk mesh entities (those drawn with the terrain material; there are none
-/// headless): vertices, triangles, and how many are in the camera's view ([`CHUNKS_VISIBLE`]).
+/// Totals over the chunk meshes, and how many are in the camera's view ([`CHUNKS_VISIBLE`]).
+/// The totals are kept by `ChunkEntities` as meshes come and go (no walk). The view test is
+/// spread over `DebugSettings::visible_chunks_frames` frames: each frame tests the chunk
+/// entities whose index falls in that frame's slice, and the sum is published once every
+/// slice has been tested (stage 3 of
+/// `research_notes/Rendering performance/view_distance_scaling.md`: testing every chunk every
+/// frame cost ~0.5 ms at view distance 32). The terrain entities are those drawn with the
+/// terrain material (none headless).
 fn measure_chunk_meshes(
     mut diagnostics: Diagnostics<'_, '_>,
-    mut events: MessageReader<'_, '_, AssetEvent<Mesh>>,
-    meshes: Res<'_, Assets<Mesh>>,
+    chunk_entities: Res<'_, ChunkEntities>,
+    settings: Res<'_, DebugSettings>,
     chunks: Query<
         '_,
         '_,
         (
-            &Mesh3d,
+            Entity,
             &ViewVisibility,
             Option<&Aabb>,
             Option<&GlobalTransform>,
@@ -194,27 +155,29 @@ fn measure_chunk_meshes(
         With<MeshMaterial3d<TerrainMaterial>>,
     >,
     cameras: Query<'_, '_, (&Camera, &Frustum), With<Camera3d>>,
-    mut sizes: Local<'_, MeshSizes>,
+    mut visible: Local<'_, VisibleCount>,
 ) {
-    for event in events.read() {
-        sizes.apply(event, &meshes);
-    }
+    let total = chunk_entities.totals();
+    diagnostics.add_measurement(&MESH_VERTICES, || total.vertices as f64);
+    diagnostics.add_measurement(&MESH_TRIANGLES, || total.triangles as f64);
+
+    let slices = settings.visible_chunks_frames.max(1);
+    let slice = visible.frame % slices;
     let frusta: Vec<&Frustum> = cameras
         .iter()
         .filter(|(camera, _)| camera.is_active)
         .map(|(_, frustum)| frustum)
         .collect();
-    let (mut total, mut visible) = (MeshSize::default(), 0_u64);
-    for (mesh, visibility, aabb, transform) in &chunks {
-        if let Some(size) = sizes.get(mesh.id()) {
-            total.vertices += size.vertices;
-            total.triangles += size.triangles;
+    for (entity, visibility, aabb, transform) in &chunks {
+        if entity.index_u32() % slices == slice {
+            visible.partial += u64::from(visibility.get() && in_view(&frusta, aabb, transform));
         }
-        visible += u64::from(visibility.get() && in_view(&frusta, aabb, transform));
     }
-    diagnostics.add_measurement(&MESH_VERTICES, || total.vertices as f64);
-    diagnostics.add_measurement(&MESH_TRIANGLES, || total.triangles as f64);
-    diagnostics.add_measurement(&CHUNKS_VISIBLE, || visible as f64);
+    visible.frame = (slice + 1) % slices;
+    if visible.frame == 0 {
+        let count = std::mem::take(&mut visible.partial);
+        diagnostics.add_measurement(&CHUNKS_VISIBLE, || count as f64);
+    }
 }
 
 /// Whether a box meets one of `frusta`, by Bevy's own test (`check_visibility_cpu_culling`,
@@ -240,6 +203,7 @@ mod tests {
     use bevy::render::render_resource::PrimitiveTopology;
 
     use super::*;
+    use crate::terrain::chunks::MeshSize;
 
     /// A chunk-like mesh: `quads` quads, 4 vertices and 6 indices each.
     fn quads(quads: usize) -> Mesh {
@@ -266,29 +230,6 @@ mod tests {
         assert_eq!(MeshSize::of(&mesh), None);
     }
 
-    #[test]
-    fn sizes_follow_asset_events_and_survive_extraction() {
-        let mut meshes = Assets::<Mesh>::default();
-        let handle = meshes.add(quads(2));
-        let id = handle.id();
-        let mut sizes = MeshSizes::default();
-        sizes.apply(&AssetEvent::Added { id }, &meshes);
-        assert_eq!(sizes.get(id).map(|s| s.vertices), Some(8));
-
-        // Extracted: the data is gone, the last size stays.
-        meshes.get_mut(id).unwrap().take_gpu_data().unwrap();
-        sizes.apply(&AssetEvent::Modified { id }, &meshes);
-        assert_eq!(sizes.get(id).map(|s| s.vertices), Some(8));
-
-        // Replaced in place (a remesh): read again.
-        meshes.insert(id, quads(5)).unwrap();
-        sizes.apply(&AssetEvent::Modified { id }, &meshes);
-        assert_eq!(sizes.get(id).map(|s| s.triangles), Some(10));
-
-        sizes.apply(&AssetEvent::Unused { id }, &meshes);
-        assert_eq!(sizes.get(id), None);
-    }
-
     fn value(app: &App, path: &DiagnosticPath) -> Option<f64> {
         app.world()
             .resource::<DiagnosticsStore>()
@@ -296,38 +237,56 @@ mod tests {
             .and_then(Diagnostic::value)
     }
 
-    #[test]
-    fn chunk_totals_count_only_terrain_entities_and_visible_ones() {
+    /// An app with only `measure_chunk_meshes`, the view counted over `frames` frames.
+    fn app(frames: u32) -> App {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, DiagnosticsPlugin))
-            .init_resource::<Assets<Mesh>>()
-            .add_message::<AssetEvent<Mesh>>()
+            .init_resource::<ChunkEntities>()
+            .insert_resource(DebugSettings {
+                visible_chunks_frames: frames,
+                ..DebugSettings::default()
+            })
             .register_diagnostic(Diagnostic::new(MESH_VERTICES))
             .register_diagnostic(Diagnostic::new(MESH_TRIANGLES))
             .register_diagnostic(Diagnostic::new(CHUNKS_VISIBLE))
             .add_systems(Last, measure_chunk_meshes);
+        app
+    }
+
+    #[test]
+    fn visible_counts_only_terrain_entities_that_are_visible() {
+        let mut app = app(1);
         let terrain = MeshMaterial3d::<TerrainMaterial>(Handle::default());
-        let mut meshes = app.world_mut().resource_mut::<Assets<Mesh>>();
-        let (a, b, other) = (
-            meshes.add(quads(1)),
-            meshes.add(quads(10)),
-            meshes.add(quads(100)),
-        );
-        for handle in [&a, &b, &other] {
-            app.world_mut()
-                .write_message(AssetEvent::Added { id: handle.id() });
-        }
         app.world_mut()
-            .spawn((Mesh3d(a), terrain.clone(), ViewVisibility::VISIBLE));
-        app.world_mut()
-            .spawn((Mesh3d(b), terrain, ViewVisibility::HIDDEN));
+            .spawn((terrain.clone(), ViewVisibility::VISIBLE));
+        app.world_mut().spawn((terrain, ViewVisibility::HIDDEN));
         // Not a chunk (a character, say): left out.
-        app.world_mut()
-            .spawn((Mesh3d(other), ViewVisibility::VISIBLE));
+        app.world_mut().spawn(ViewVisibility::VISIBLE);
         app.update();
-        assert_eq!(value(&app, &MESH_VERTICES), Some(44.0));
-        assert_eq!(value(&app, &MESH_TRIANGLES), Some(22.0));
         assert_eq!(value(&app, &CHUNKS_VISIBLE), Some(1.0));
+        assert_eq!(value(&app, &MESH_VERTICES), Some(0.0), "no chunk mesh yet");
+    }
+
+    /// Spread over 4 frames: nothing published before the 4th, then every chunk counted
+    /// once, and the next cycle starts from zero.
+    #[test]
+    fn visible_chunks_are_counted_a_slice_per_frame() {
+        let mut app = app(4);
+        let terrain = MeshMaterial3d::<TerrainMaterial>(Handle::default());
+        for _ in 0..10 {
+            app.world_mut()
+                .spawn((terrain.clone(), ViewVisibility::VISIBLE));
+        }
+        for _ in 0..3 {
+            app.update();
+            assert_eq!(value(&app, &CHUNKS_VISIBLE), None);
+        }
+        app.update();
+        assert_eq!(value(&app, &CHUNKS_VISIBLE), Some(10.0));
+        for _ in 0..4 {
+            app.update();
+        }
+        assert_eq!(value(&app, &CHUNKS_VISIBLE), Some(10.0), "not accumulated");
     }
 
     /// With a 3D camera, a chunk behind it is not counted although its `ViewVisibility` says
@@ -335,14 +294,7 @@ mod tests {
     /// cannot be told and `ViewVisibility` alone decides.
     #[test]
     fn visible_chunks_are_those_in_the_camera_frustum() {
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, DiagnosticsPlugin))
-            .init_resource::<Assets<Mesh>>()
-            .add_message::<AssetEvent<Mesh>>()
-            .register_diagnostic(Diagnostic::new(MESH_VERTICES))
-            .register_diagnostic(Diagnostic::new(MESH_TRIANGLES))
-            .register_diagnostic(Diagnostic::new(CHUNKS_VISIBLE))
-            .add_systems(Last, measure_chunk_meshes);
+        let mut app = app(1);
         // At the origin, looking north (-Z), Bevy's default perspective (45°, far 1000).
         let eye = Transform::default();
         let frustum = PerspectiveProjection::default().compute_frustum(&GlobalTransform::from(eye));

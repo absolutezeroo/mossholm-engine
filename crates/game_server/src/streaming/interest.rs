@@ -2,6 +2,8 @@
 
 use game_voxel::ChunkPos;
 
+use super::order::Order;
+
 /// Extra chunks, horizontally and vertically, a sent chunk is kept before it is unloaded
 /// (ADR 0014: load inside `(R, H)`, unload only outside `(R + 2, H + 2)`).
 pub const HYSTERESIS: i32 = 2;
@@ -94,26 +96,10 @@ impl Interest {
 
     /// Every chunk of the cylinder around `centre`, nearest first: sorted by squared distance
     /// between chunk centres, ties broken by `ChunkPos`'s order. Bounded by the radius caps.
+    /// No sort: the cylinder's precomputed `Order` translated to `centre` (see `order.rs`
+    /// for why that is the same order).
     pub fn wanted(self, centre: ChunkPos) -> Vec<ChunkPos> {
-        let (r, h) = (self.radius, self.half_height);
-        let mut chunks = Vec::new();
-        for dy in -h..=h {
-            for dz in -r..=r {
-                for dx in -r..=r {
-                    // Saturation only moves far out of the world, which `contains` rejects.
-                    let pos = ChunkPos::new(
-                        centre.x.saturating_add(dx),
-                        centre.y.saturating_add(dy),
-                        centre.z.saturating_add(dz),
-                    );
-                    if self.contains(centre, pos) {
-                        chunks.push(pos);
-                    }
-                }
-            }
-        }
-        chunks.sort_unstable_by_key(|&pos| (distance_squared(centre, pos), pos));
-        chunks
+        Order::plain(self).around(centre).collect()
     }
 }
 

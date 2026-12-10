@@ -26,26 +26,78 @@ use super::culling::GpuCulling;
 use super::material::TerrainMaterial;
 use super::meshing::{BuiltMesh, MeshQueue, known_empty, neighbours_ready};
 
-/// Mesh entity of each chunk that has visible faces.
+/// Size of one mesh.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MeshSize {
+    pub vertices: u64,
+    pub triangles: u64,
+}
+
+impl MeshSize {
+    /// `None` once the render world has taken the mesh's data: chunk meshes are
+    /// `RenderAssetUsages::RENDER_WORLD` only, so the main world keeps no vertex after their
+    /// extraction (`Mesh::take_gpu_data`, bevy_mesh 0.20.1).
+    pub fn of(mesh: &Mesh) -> Option<Self> {
+        let vertices = mesh.try_attribute(Mesh::ATTRIBUTE_POSITION).ok()?.len();
+        let indices = mesh.try_indices_option().ok()?;
+        // Chunk meshes are indexed triangle lists; a non-indexed list has one triangle per
+        // three vertices.
+        let triangles = indices.map_or(vertices, |indices| indices.len()) / 3;
+        Some(Self {
+            vertices: vertices as u64,
+            triangles: triangles as u64,
+        })
+    }
+
+    fn add(&mut self, other: Self) {
+        self.vertices += other.vertices;
+        self.triangles += other.triangles;
+    }
+
+    fn subtract(&mut self, other: Self) {
+        self.vertices = self.vertices.saturating_sub(other.vertices);
+        self.triangles = self.triangles.saturating_sub(other.triangles);
+    }
+}
+
+/// Mesh entity of each chunk that has visible faces, with the running totals of their sizes
+/// (read when each mesh is put in the scene, while it still holds its data: stage 3 of
+/// `research_notes/Rendering performance/view_distance_scaling.md`, no walk of every chunk
+/// entity per frame).
 #[derive(Resource, Default)]
-pub struct ChunkEntities(HashMap<ChunkPos, (Entity, Handle<Mesh>)>);
+pub struct ChunkEntities {
+    map: HashMap<ChunkPos, (Entity, Handle<Mesh>, MeshSize)>,
+    totals: MeshSize,
+}
 
 impl ChunkEntities {
     /// Number of chunks that currently have a mesh entity.
     pub fn len(&self) -> usize {
-        self.0.len()
+        self.map.len()
+    }
+
+    /// Vertices and triangles of every chunk mesh in the scene, drawn or not.
+    pub fn totals(&self) -> MeshSize {
+        self.totals
     }
 
     /// Chunks that currently have a mesh entity.
     #[cfg(test)]
     pub fn positions(&self) -> impl Iterator<Item = ChunkPos> + '_ {
-        self.0.keys().copied()
+        self.map.keys().copied()
     }
 
     /// The mesh of chunk `pos`, if it has an entity.
     #[cfg(test)]
     pub fn handle(&self, pos: ChunkPos) -> Option<&Handle<Mesh>> {
-        self.0.get(&pos).map(|(_, handle)| handle)
+        self.map.get(&pos).map(|(_, handle, _)| handle)
+    }
+
+    /// Forgets chunk `pos`'s entity, if any, and returns it for despawning.
+    fn remove(&mut self, pos: ChunkPos) -> Option<Entity> {
+        let (entity, _, size) = self.map.remove(&pos)?;
+        self.totals.subtract(size);
+        Some(entity)
     }
 }
 
@@ -191,7 +243,7 @@ impl ChunkMeshes<'_, '_> {
     // streaming (S1, S2) makes it visible.
     pub fn unload(&mut self, pos: ChunkPos) {
         self.queue.chunk_unloaded(pos);
-        if let Some((entity, _)) = self.entities.0.remove(&pos) {
+        if let Some(entity) = self.entities.remove(pos) {
             // The mesh asset goes with the last handle, dropped with the map entry.
             self.commands.entity(entity).despawn();
         }
@@ -202,13 +254,19 @@ impl ChunkMeshes<'_, '_> {
     /// off the main thread.
     pub fn apply(&mut self, pos: ChunkPos, mesh: BuiltMesh) {
         let Some(mesh) = mesh else {
-            if let Some((entity, _)) = self.entities.0.remove(&pos) {
+            if let Some(entity) = self.entities.remove(pos) {
                 // The mesh asset goes with the last handle, dropped with the map entry.
                 self.commands.entity(entity).despawn();
             }
             return;
         };
-        if let Some((_, handle)) = self.entities.0.get(&pos) {
+        // Built off the main thread, not extracted yet: the data is there.
+        let size = MeshSize::of(&mesh).unwrap_or_default();
+        let entities = &mut *self.entities;
+        if let Some((_, handle, old)) = entities.map.get_mut(&pos) {
+            entities.totals.subtract(*old);
+            entities.totals.add(size);
+            *old = size;
             // An `Index` id from `Assets::add` is always accepted.
             let _ = self.meshes.insert(handle.id(), mesh);
             return;
@@ -229,7 +287,8 @@ impl ChunkMeshes<'_, '_> {
         if self.culling.as_ref().is_some_and(|c| c.is_supported()) {
             entity.insert(NoCpuCulling);
         }
-        self.entities.0.insert(pos, (entity.id(), handle));
+        self.entities.map.insert(pos, (entity.id(), handle, size));
+        self.entities.totals.add(size);
     }
 }
 

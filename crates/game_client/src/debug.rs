@@ -108,6 +108,13 @@ pub struct DebugSettings {
     /// times are recorded. On by default with the `debug_remote` feature (telemetry,
     /// `cargo xtask fly-bench`), off otherwise.
     pub gpu_timings: bool,
+    /// Frames over which `client/chunks/visible` is measured: each frame tests the chunk
+    /// mesh boxes of one slice (entity index modulo this) against the camera's frustum, and
+    /// the total is published once the slices have gone round. The frustum test of every
+    /// chunk mesh each frame cost ~0.5 ms at view distance 32 (stage 3 of
+    /// `research_notes/Rendering performance/view_distance_scaling.md`); 1 tests every chunk
+    /// every frame.
+    pub visible_chunks_frames: u32,
 }
 
 impl Default for DebugSettings {
@@ -159,6 +166,7 @@ impl Default for DebugSettings {
             current_chunk_color: Color::srgb(1.0, 0.85, 0.1),
             collision_box_color: Color::srgb(1.0, 0.25, 0.25),
             gpu_timings: cfg!(feature = "debug_remote"),
+            visible_chunks_frames: 8,
         }
     }
 }

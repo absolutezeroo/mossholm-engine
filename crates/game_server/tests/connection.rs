@@ -450,13 +450,15 @@ fn drain_world_messages(
 }
 
 /// Every chunk of the cylinder, generated on demand beyond the spawn area, arrives once,
-/// strictly nearest first, equal to the server's.
+/// strictly nearest first (no view bonus: the plain order; the view-aware order is tested in
+/// `streaming/order.rs` and `streaming/client_state.rs`), equal to the server's.
 #[test]
 fn client_receives_its_chunks_nearest_first_and_its_own_player() {
     let interest = Interest::new(4, 2).unwrap();
     let mut net = Net::with(
         StreamingLimits {
             interest,
+            view_bonus: 0,
             ..StreamingLimits::default()
         },
         true,
