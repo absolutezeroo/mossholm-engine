@@ -117,7 +117,7 @@ mod tests {
         };
         app.update();
         assert_eq!(end(&app), 6.0 * 32.0, "the default request, 8");
-        app.world_mut().resource_mut::<ViewDistance>().chunks = 24;
+        *app.world_mut().resource_mut::<ViewDistance>() = ViewDistance::from_clamped(24);
         app.update();
         assert_eq!(
             end(&app),

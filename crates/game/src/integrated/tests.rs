@@ -131,8 +131,9 @@ fn the_host_player_may_fly() {
 /// a radius of 24 in a debug build here.
 #[test]
 fn the_integrated_server_grants_the_requested_view_distance() {
-    let (mut client, server) = started();
-    client.insert_resource(ViewDistance { chunks: 24 });
+    let worlds = TempWorlds::new("view");
+    let (mut client, server) = started(&worlds);
+    client.insert_resource(ViewDistance::from_clamped(24));
     let granted = |app: &mut App| app.world().resource::<GrantedViewDistance>().0;
     update_until(&mut client, |app| granted(app).is_some());
     assert_eq!(granted(&mut client), Some(24));

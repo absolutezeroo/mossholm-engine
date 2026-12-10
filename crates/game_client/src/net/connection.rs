@@ -350,6 +350,10 @@ mod tests {
     #[cfg(not(feature = "dev"))]
     #[test]
     fn without_dev_there_is_no_way_to_authenticate() {
-        assert!(authentication(&from(&[]).unwrap()).is_err());
+        let target = ServerTarget::new(
+            SocketAddr::from(([127, 0, 0, 1], DEFAULT_SERVER_PORT)),
+            None,
+        );
+        assert!(authentication(&target).is_err());
     }
 }

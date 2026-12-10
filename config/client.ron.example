@@ -123,7 +123,7 @@
         // view_lean: 0.25,
         // Tip displacement per block of height in the strongest gust, 0 for none.
         // Range: 0 to 0.8.
-        // gust_strength: 0.35,
+        // gust_strength: 0.2,
         // Size of a gust noise cell.
         // Range: 0.1 to 1000.
         // gust_scale: 24.0,
@@ -132,7 +132,7 @@
         // gust_speed: 5.0,
         // Tip displacement per block of height of the flutter, 0 for none.
         // Range: 0 to 0.8.
-        // flutter_strength: 0.12,
+        // flutter_strength: 0.1,
         // Size of a flutter noise cell.
         // Range: 0.1 to 1000.
         // flutter_scale: 3.0,

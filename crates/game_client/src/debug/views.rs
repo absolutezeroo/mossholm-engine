@@ -251,13 +251,15 @@ mod tests {
         app.update();
         assert_eq!(send(&mut app, DebugAction::ViewFarther), (9, true));
         assert_eq!(send(&mut app, DebugAction::ViewNearer), (8, true));
-        *app.world_mut().resource_mut::<ViewDistance>() = ViewDistance::from_clamped(VIEW_DISTANCE_MAX);
+        *app.world_mut().resource_mut::<ViewDistance>() =
+            ViewDistance::from_clamped(VIEW_DISTANCE_MAX);
         app.update();
         assert_eq!(
             send(&mut app, DebugAction::ViewFarther),
             (VIEW_DISTANCE_MAX, false)
         );
-        *app.world_mut().resource_mut::<ViewDistance>() = ViewDistance::from_clamped(VIEW_DISTANCE_MIN);
+        *app.world_mut().resource_mut::<ViewDistance>() =
+            ViewDistance::from_clamped(VIEW_DISTANCE_MIN);
         app.update();
         assert_eq!(
             send(&mut app, DebugAction::ViewNearer),

@@ -42,9 +42,7 @@ pub fn process_env(name: &str) -> Option<String> {
 
 /// Where `client.ron` is: `VOXEL_CLIENT_CONFIG` if set (an empty value is an error), else the
 /// user config folder, else (no home folder) the working directory, with a warning.
-pub fn settings_path(
-    lookup: EnvLookup<'_>,
-) -> Result<(PathBuf, Option<String>), ConfigErrors> {
+pub fn settings_path(lookup: EnvLookup<'_>) -> Result<(PathBuf, Option<String>), ConfigErrors> {
     let mut errors = ConfigErrors::default();
     let named = env_override::<PathValue>(lookup, "client_config", env::CLIENT_CONFIG, &mut errors);
     if let Some(path) = named {
