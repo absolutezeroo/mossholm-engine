@@ -1,18 +1,21 @@
 //! The grass material: Bevy's `StandardMaterial` (lighting, shadows received, fog) extended
 //! with the block texture array, whose sprite layer the cards sample, and the [`GrassLook`]
 //! colour values. One instance shared by every grass mesh, so they batch together; separate
-//! from the terrain material, whose batch stays as it was.
+//! from the terrain material, whose batch stays as it was. Both styles use it: the vertex
+//! layout of a mesh picks the shader's path (`GRASS_BLADES` for blade meshes, added by
+//! [`GrassExtension::specialize`]).
 //!
 //! Alpha cutout (`AlphaMode::Mask(0.5)`, the `AlphaMask3d` phase, right after the opaque
-//! terrain in the same render pass), both faces drawn, casts no shadow (owner's decision;
-//! thin alpha-tested shadows flicker and multiply the cost by the cascades, research note
-//! §5.3). `grass.wesl` provides the vertex and fragment stages of both the main pass and the
-//! prepass, so a depth prepass (planned with the toon outlines, P7) gets the cut-out cards,
-//! not solid quads, moved the same way.
+//! terrain in the same render pass; blades never discard, so they keep early depth tests),
+//! both faces drawn, casts no shadow (owner's decision; thin shadows flicker and multiply
+//! the cost by the cascades, research note §5.3). `grass.wesl` provides the vertex and
+//! fragment stages of both the main pass and the prepass, so a depth prepass (planned with
+//! the toon outlines, P7) gets the cut-out cards and the blades, moved the same way.
 //!
 //! Three uniforms: [`GrassLook`] (colours), [`GrassShape`] (what the vertex stage does to
-//! the cards: distance fade, view lean, wind) and [`GrassInteraction`] (the characters the
-//! cards bend away from, step G3). The wind phases and the characters change every frame,
+//! the grass: distance fade, density thinning, view lean, wind) and [`GrassInteraction`]
+//! (the characters the grass bends away from, step G3). The wind phases and the characters
+//! change every frame,
 //! so the material is written every frame while grass is shown and the wind blows or a
 //! character moves: small uniform re-uploads and a pipeline cache lookup per grass chunk
 //! (Bevy re-specializes the entities of a changed material), the way Bevy's
@@ -32,11 +35,12 @@ use bevy::{
     shader::ShaderRef,
 };
 
+use super::blades::{ATTRIBUTE_BLADE, BladeParams};
 use super::cards::{ATTRIBUTE_CARD_ROOT, CoverLooks, Sprite, clamp_or_min};
 use super::field::sane_radius;
 use super::interaction::{INTERACTOR_CAPACITY, Interactors, gather_interactors};
 use super::wind::WindPhases;
-use super::{GrassSettings, MAX_BEND, TEMPORARY_COVER};
+use super::{GrassSettings, GrassStyle, MAX_BEND, TEMPORARY_COVER};
 use crate::terrain::chunks::{Appearances, BlockLooks};
 use crate::terrain::material::{BlockTextureArray, create_material};
 use crate::terrain::textures::{BlockTextures, TEXTURE_SIZE};
@@ -51,10 +55,14 @@ pub const MIN_NOISE_SCALE: f32 = 0.5;
 /// Narrowest distance fade, in blocks: the shader divides by it.
 const MIN_FADE_BAND: f32 = 0.01;
 
-/// Shader location of [`ATTRIBUTE_CARD_ROOT`] in both the main pass and the prepass (the
-/// `root` parameter of the vertex entry points in `grass.wesl`: checked by a test). Bevy's
-/// own attributes use 0 to 7 in both.
-pub const CARD_ROOT_LOCATION: u32 = 10;
+/// Shader location of the grass's own vertex attribute in both the main pass and the prepass
+/// (the `extra` parameter of the vertex entry points in `grass.wesl`: checked by a test):
+/// [`ATTRIBUTE_CARD_ROOT`] for a card mesh, [`ATTRIBUTE_BLADE`] for a blade mesh. Bevy's own
+/// attributes use 0 to 7 in both.
+pub const GRASS_DATA_LOCATION: u32 = 10;
+
+/// Shader def of the blade path of `grass.wesl`, set for meshes with [`ATTRIBUTE_BLADE`].
+pub const BLADES_SHADER_DEF: &str = "GRASS_BLADES";
 
 pub type GrassMaterial = ExtendedMaterial<StandardMaterial, GrassExtension>;
 
@@ -77,22 +85,34 @@ pub struct GrassExtension {
     pub toon: ToonLook,
 }
 
-/// Colour values of the cards, `GrassLook` in `grass.wesl` (same fields, same order: checked
+/// Colour values of the grass, `GrassLook` in `grass.wesl` (same fields, same order: checked
 /// by a test). From [`GrassSettings`]; a change updates the material, no rebuild.
 #[derive(ShaderType, Clone, Copy, Debug, PartialEq)]
 pub struct GrassLook {
+    /// Brightness factor at the root and at the tip: of the sprite for cards, of the block's
+    /// tint for blades (`blade_root_value`, `blade_tip_value`).
     pub root_value: f32,
     pub tip_value: f32,
     pub tip_warmth: f32,
     pub noise_strength: f32,
     pub noise_scale: f32,
+    // Blades only (step G5).
+    pub value_jitter: f32,
+    pub hue_jitter: f32,
+    pub translucency: f32,
+    /// Share of the blade's own normal in its lighting normal, in `0..=1`.
+    pub normal_blend: f32,
 }
 
 impl GrassLook {
     pub fn new(settings: &GrassSettings) -> Self {
+        let (root_value, tip_value) = match settings.style {
+            GrassStyle::Blades => (settings.blade_root_value, settings.blade_tip_value),
+            GrassStyle::Cards => (settings.root_value, settings.tip_value),
+        };
         Self {
-            root_value: settings.root_value,
-            tip_value: settings.tip_value,
+            root_value,
+            tip_value,
             tip_warmth: settings.tip_warmth,
             noise_strength: settings.noise_strength,
             // Not `max`, which keeps a NaN.
@@ -101,6 +121,12 @@ impl GrassLook {
             } else {
                 MIN_NOISE_SCALE
             },
+            value_jitter: settings.blade_value_jitter,
+            hue_jitter: settings.blade_hue_jitter,
+            translucency: settings.translucency,
+            // The shader normalizes a blend of two perpendicular unit vectors: never zero
+            // within `0..=1`.
+            normal_blend: clamp_or_min(settings.normal_blend, 0.0, 1.0),
         }
     }
 }
@@ -128,7 +154,30 @@ pub struct GrassShape {
     pub flutter_strength: f32,
     pub flutter_inv_scale: f32,
     pub flutter_scroll: f32,
+    // Rolling waves (step G5).
+    pub wave_strength: f32,
+    /// 1 / distance between crests: wavelengths per block.
+    pub wave_inv_length: f32,
+    /// [`WindPhases::wave`], in wavelengths.
+    pub wave_scroll: f32,
+    /// Share of a wave that bends the grass, in `MIN_WAVE_BAND..=1`.
+    pub wave_band: f32,
+    /// How far the gust noise shifts the wave fronts, in wavelengths.
+    pub wave_meander: f32,
+    // Blade density (step G5): `blades::Density` and `blades::BladeParams`, the very values
+    // the meshes were built for.
+    /// Blades per block at full density.
+    pub blades: f32,
+    pub density_full_radius: f32,
+    pub density_slope: f32,
+    pub min_density: f32,
+    pub max_widen: f32,
 }
+
+/// Narrowest wave crest: the shader's `smoothstep` needs distinct edges.
+const MIN_WAVE_BAND: f32 = 0.01;
+/// Farthest the gust noise shifts a wave front, in wavelengths.
+const MAX_WAVE_MEANDER: f32 = 4.0;
 
 impl GrassShape {
     pub fn new(settings: &GrassSettings, phases: WindPhases) -> Self {
@@ -137,6 +186,8 @@ impl GrassShape {
         let fade_start = clamp_or_min(settings.fade_start, 0.0, fade_end);
         let band = (fade_end - fade_start).max(MIN_FADE_BAND);
         let bend = |value: f32| clamp_or_min(value, 0.0, MAX_BEND);
+        let blades = BladeParams::new(settings);
+        let density = blades.density();
         Self {
             fade_end,
             fade_inv_band: 1.0 / band,
@@ -150,6 +201,16 @@ impl GrassShape {
             flutter_strength: bend(settings.flutter_strength),
             flutter_inv_scale: inverse_scale(settings.flutter_scale),
             flutter_scroll: phases.flutter,
+            wave_strength: bend(settings.wave_strength),
+            wave_inv_length: inverse_scale(settings.wave_length),
+            wave_scroll: phases.wave,
+            wave_band: clamp_or_min(settings.wave_band, MIN_WAVE_BAND, 1.0),
+            wave_meander: clamp_or_min(settings.wave_meander, 0.0, MAX_WAVE_MEANDER),
+            blades: f32::from(blades.blades()),
+            density_full_radius: density.full_radius,
+            density_slope: density.slope,
+            min_density: density.min,
+            max_widen: blades.max_widen(),
         }
     }
 }
@@ -223,29 +284,45 @@ impl MaterialExtension for GrassExtension {
         false
     }
 
-    /// Adds [`ATTRIBUTE_CARD_ROOT`] at [`CARD_ROOT_LOCATION`] to the vertex buffer layout
-    /// Bevy built for the pass: its mesh pipeline and its prepass pipeline each put the
-    /// standard attributes they use (at their own locations) in one interleaved buffer, and
-    /// call this for both, so the root reaches both vertex stages. A mesh without the
-    /// attribute is refused (a pipeline error), never drawn without wind.
+    /// Adds the grass's own attribute at [`GRASS_DATA_LOCATION`] to the vertex buffer layout
+    /// Bevy built for the pass: [`ATTRIBUTE_BLADE`] for a blade mesh, with the
+    /// [`BLADES_SHADER_DEF`] def in both stages, else [`ATTRIBUTE_CARD_ROOT`]. Bevy's mesh
+    /// pipeline and its prepass pipeline each put the standard attributes they use (at their
+    /// own locations) in one interleaved buffer, and call this for both, so the attribute
+    /// reaches both vertex stages. A mesh with neither is refused (a pipeline error), never
+    /// drawn without wind. The pipeline is specialized per vertex layout, so both styles
+    /// could even be drawn at once.
     fn specialize(
         _pipeline: &MaterialExtensionPipeline,
         descriptor: &mut RenderPipelineDescriptor,
         layout: &MeshVertexBufferLayoutRef,
         _key: MaterialExtensionKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
-        let root = layout
+        let blades = layout.0.contains(ATTRIBUTE_BLADE);
+        let attribute = if blades {
+            ATTRIBUTE_BLADE
+        } else {
+            ATTRIBUTE_CARD_ROOT
+        };
+        let extra = layout
             .0
-            .get_layout(&[ATTRIBUTE_CARD_ROOT.at_shader_location(CARD_ROOT_LOCATION)])?;
+            .get_layout(&[attribute.at_shader_location(GRASS_DATA_LOCATION)])?;
         if let Some(buffer) = descriptor.vertex.buffers.first_mut() {
-            buffer.attributes.extend(root.attributes);
+            buffer.attributes.extend(extra.attributes);
+        }
+        if blades {
+            descriptor.vertex.shader_defs.push(BLADES_SHADER_DEF.into());
+            if let Some(fragment) = descriptor.fragment.as_mut() {
+                fragment.shader_defs.push(BLADES_SHADER_DEF.into());
+            }
         }
         Ok(())
     }
 }
 
 /// Which blocks grow grass and its sprite, shared with the build tasks. Absent when the
-/// [`TEMPORARY_COVER`] rule finds no texture to use: then there is no grass.
+/// [`TEMPORARY_COVER`] rule finds no grass top texture: then there is no grass. Without the
+/// sprite, only the cards style grows nothing (blades need no sprite).
 #[derive(Resource, Clone, Debug)]
 pub struct GrassLooks(pub Arc<CoverLooks>);
 
@@ -281,32 +358,48 @@ fn prepare_looks(
     appearances: Res<'_, Appearances>,
 ) {
     match cover_looks(&textures, &appearances.0) {
-        Ok(looks) => {
-            let sprite = looks.sprite();
-            info!(
-                "grass cards: sprite `{}` (layer {}, uv {:?} to {:?})",
-                TEMPORARY_COVER.sprite, sprite.layer, sprite.uv_min, sprite.uv_max
-            );
+        Ok((looks, no_sprite)) => {
+            match (looks.sprite(), no_sprite) {
+                (Some(sprite), _) => info!(
+                    "grass cards: sprite `{}` (layer {}, uv {:?} to {:?})",
+                    TEMPORARY_COVER.sprite, sprite.layer, sprite.uv_min, sprite.uv_max
+                ),
+                (None, reason) => warn!(
+                    "no grass cards ({}): the cards style grows nothing, blades are unaffected",
+                    reason.unwrap_or_default()
+                ),
+            }
             commands.insert_resource(GrassLooks(Arc::new(looks)));
         }
-        Err(reason) => warn!("no grass cards: {reason}"),
+        Err(reason) => warn!("no grass: {reason}"),
     }
 }
 
-/// The [`TEMPORARY_COVER`] rule resolved against the loaded textures.
-fn cover_looks(textures: &BlockTextures, looks: &BlockLooks) -> Result<CoverLooks, String> {
+/// The [`TEMPORARY_COVER`] rule resolved against the loaded textures: an error without the
+/// grass top texture (no grass at all); without a usable sprite, looks without one and the
+/// reason (the blades still grow, the cards do not).
+fn cover_looks(
+    textures: &BlockTextures,
+    looks: &BlockLooks,
+) -> Result<(CoverLooks, Option<String>), String> {
     let rule = TEMPORARY_COVER;
     let top = textures
         .layer_of(rule.top_texture)
         .ok_or_else(|| format!("no block uses the `{}` texture", rule.top_texture))?;
-    let layer = textures
-        .layer_of(rule.sprite)
-        .ok_or_else(|| format!("no `{}` sprite texture", rule.sprite))?;
     let sprite = textures
-        .layer_rgba(layer)
-        .and_then(|rgba| Sprite::from_rgba(layer, rgba, TEXTURE_SIZE))
-        .ok_or_else(|| format!("the `{}` sprite is fully transparent", rule.sprite))?;
-    Ok(CoverLooks::from_top_layer(looks, top, sprite))
+        .layer_of(rule.sprite)
+        .ok_or_else(|| format!("no `{}` sprite texture", rule.sprite))
+        .and_then(|layer| {
+            textures
+                .layer_rgba(layer)
+                .and_then(|rgba| Sprite::from_rgba(layer, rgba, TEXTURE_SIZE))
+                .ok_or_else(|| format!("the `{}` sprite is fully transparent", rule.sprite))
+        });
+    let (sprite, no_sprite) = match sprite {
+        Ok(sprite) => (Some(sprite), None),
+        Err(reason) => (None, Some(reason)),
+    };
+    Ok((CoverLooks::from_top_layer(looks, top, sprite), no_sprite))
 }
 
 fn create_grass_material(
@@ -421,8 +514,41 @@ mod tests {
                 "tip_warmth: f32,",
                 "noise_strength: f32,",
                 "noise_scale: f32,",
+                "value_jitter: f32,",
+                "hue_jitter: f32,",
+                "translucency: f32,",
+                "normal_blend: f32,",
             ]
         );
+        // Same size as the WGSL struct: nine floats.
+        assert_eq!(GrassLook::min_size().get(), 36);
+    }
+
+    /// The look follows the style: the blade values for blades, the sprite ones for cards;
+    /// the normal blend stays within `0..=1`.
+    #[test]
+    fn the_look_follows_the_style() {
+        let settings = GrassSettings::default();
+        let blades = GrassLook::new(&settings);
+        assert_eq!(
+            (blades.root_value, blades.tip_value),
+            (settings.blade_root_value, settings.blade_tip_value)
+        );
+        let cards = GrassLook::new(&GrassSettings {
+            style: GrassStyle::Cards,
+            ..settings.clone()
+        });
+        assert_eq!(
+            (cards.root_value, cards.tip_value),
+            (settings.root_value, settings.tip_value)
+        );
+        for blend in [f32::NAN, -1.0, 7.0] {
+            let look = GrassLook::new(&GrassSettings {
+                normal_blend: blend,
+                ..settings.clone()
+            });
+            assert!((0.0..=1.0).contains(&look.normal_blend), "{blend}");
+        }
     }
 
     /// `GrassShape` in the shader has the Rust struct's fields, in the same order and with
@@ -443,11 +569,21 @@ mod tests {
                 "flutter_strength: f32,",
                 "flutter_inv_scale: f32,",
                 "flutter_scroll: f32,",
+                "wave_strength: f32,",
+                "wave_inv_length: f32,",
+                "wave_scroll: f32,",
+                "wave_band: f32,",
+                "wave_meander: f32,",
+                "blades: f32,",
+                "density_full_radius: f32,",
+                "density_slope: f32,",
+                "min_density: f32,",
+                "max_widen: f32,",
             ]
         );
-        // Same size as the WGSL struct: 4 + 2 + 6 floats, the vec2 8-byte aligned at 16,
-        // rounded up to 16 bytes for the uniform address space.
-        assert_eq!(GrassShape::min_size().get(), 48);
+        // Same size as the WGSL struct: 4 + 2 + 16 floats, the vec2 8-byte aligned at 16,
+        // the end (84 bytes) rounded up to the struct's 8-byte alignment.
+        assert_eq!(GrassShape::min_size().get(), 88);
         let source = SOURCE.replace("\r\n", "\n");
         assert!(
             source.contains("@binding(103)\nvar<uniform> grass_shape: GrassShape;"),
@@ -552,11 +688,17 @@ mod tests {
         assert!(interaction.interactors[0].w.is_finite());
     }
 
-    /// Both vertex entry points read the card root at the location `specialize` binds it.
+    /// Both vertex entry points read the grass attribute (card root or blade shape) at the
+    /// location `specialize` binds it, and the blade path is behind the def it sets.
     #[test]
-    fn shader_reads_the_card_root_where_specialize_puts_it() {
-        let parameter = format!("@location({CARD_ROOT_LOCATION}) root: vec3<f32>");
+    fn shader_reads_the_grass_attribute_where_specialize_puts_it() {
+        let parameter = format!("@location({GRASS_DATA_LOCATION}) extra: vec4<f32>");
         assert_eq!(SOURCE.matches(&parameter).count(), 2, "{parameter}");
+        assert!(SOURCE.contains(&format!("@if({BLADES_SHADER_DEF})")));
+        assert!(SOURCE.contains(&format!("@if(!{BLADES_SHADER_DEF})")));
+        // The blade's facing from its yaw, as `blades::push_site` builds its triangles.
+        assert!(SOURCE.contains("vec3<f32>(-sin(yaw), 0.0, cos(yaw))"));
+        assert!(SOURCE.contains("vec3<f32>(cos(yaw), 0.0, sin(yaw))"));
         let period = format!("const WIND_PERIOD_CELLS: i32 = {WIND_PERIOD_CELLS};");
         assert!(
             SOURCE.contains(&period),
@@ -571,13 +713,25 @@ mod tests {
         let phases = WindPhases {
             gust: 3.0,
             flutter: 9.0,
+            wave: 4.5,
         };
-        let shape = GrassShape::new(&GrassSettings::default(), phases);
-        assert_eq!(shape.fade_end, GrassSettings::default().radius);
+        let settings = GrassSettings::default();
+        let shape = GrassShape::new(&settings, phases);
+        assert_eq!(shape.fade_end, settings.radius);
         assert!((1.0 / shape.fade_inv_band - 12.0).abs() < 1e-4);
         assert!((shape.wind_direction.length() - 1.0).abs() < 1e-6);
-        assert_eq!((shape.gust_scroll, shape.flutter_scroll), (3.0, 9.0));
+        assert_eq!(
+            (shape.gust_scroll, shape.flutter_scroll, shape.wave_scroll),
+            (3.0, 9.0, 4.5)
+        );
         assert_eq!(shape.max_bend, MAX_BEND);
+        assert!((shape.wave_inv_length - 1.0 / settings.wave_length).abs() < 1e-7);
+        // The density the meshes were built for.
+        let blades = BladeParams::new(&settings);
+        assert_eq!(shape.blades, f32::from(blades.blades()));
+        assert_eq!(shape.density_slope, blades.density().slope);
+        assert_eq!(shape.min_density, settings.min_density);
+        assert_eq!(shape.max_widen, settings.max_widen);
 
         let bad = GrassSettings {
             radius: f32::NAN,
@@ -588,9 +742,21 @@ mod tests {
             gust_scale: 0.0,
             flutter_strength: f32::NAN,
             flutter_scale: f32::INFINITY,
+            wave_strength: f32::INFINITY,
+            wave_length: f32::NAN,
+            wave_band: 0.0,
+            wave_meander: f32::NAN,
+            min_density: 0.0,
+            max_widen: f32::NAN,
             ..GrassSettings::default()
         };
         let shape = GrassShape::new(&bad, phases);
+        assert_eq!(shape.wave_strength, MAX_BEND);
+        assert_eq!(shape.wave_inv_length, 1.0 / MIN_NOISE_SCALE);
+        assert_eq!(shape.wave_band, MIN_WAVE_BAND);
+        assert_eq!(shape.wave_meander, 0.0);
+        assert!(shape.min_density > 0.0 && shape.density_slope.is_finite());
+        assert_eq!(shape.max_widen, 1.0);
         assert_eq!(shape.fade_end, 0.0);
         assert_eq!(shape.fade_inv_band, 1.0 / MIN_FADE_BAND);
         assert_eq!(shape.view_lean, MAX_BEND);
@@ -636,8 +802,9 @@ mod tests {
         }
     }
 
-    /// The rule finds the grass top's layer and the sprite's; any missing piece turns grass
-    /// off with a reason instead of failing.
+    /// The rule finds the grass top's layer and the sprite's. No grass top turns grass off
+    /// with a reason; a missing or transparent sprite only drops the cards' sprite, with a
+    /// reason (blades need none), never failing.
     #[test]
     fn the_cover_rule_resolves_against_the_textures() {
         let mut top = BlockAppearance::MISSING;
@@ -651,16 +818,22 @@ mod tests {
         let new = |textures| BlockTextures::new(appearances.clone(), textures).unwrap();
 
         let mut textures = new(vec![texture("dirt", 255), texture("grass_top", 255)]);
-        let missing_sprite = cover_looks(&textures, &looks).unwrap_err();
+        let (bare, missing_sprite) = cover_looks(&textures, &looks).unwrap();
+        assert_eq!(bare.sprite(), None);
+        assert_eq!(bare.tint(game_voxel::BlockId(1)), Some([1.0; 3]));
+        let missing_sprite = missing_sprite.unwrap();
         assert!(missing_sprite.contains("short_grass"), "{missing_sprite}");
         let layer = textures.add_sprite(texture("short_grass", 255)).unwrap();
-        let cover = cover_looks(&textures, &looks).unwrap();
+        let (cover, no_sprite) = cover_looks(&textures, &looks).unwrap();
+        assert_eq!(no_sprite, None);
         assert_eq!(cover.tint(game_voxel::BlockId(1)), Some([1.0; 3]));
-        assert_eq!(cover.sprite().layer, layer);
+        assert_eq!(cover.sprite().map(|sprite| sprite.layer), Some(layer));
 
         let mut clear = new(vec![texture("grass_top", 255)]);
         clear.add_sprite(texture("short_grass", 0)).unwrap();
-        assert!(cover_looks(&clear, &looks).is_err());
+        let (clear_cover, transparent) = cover_looks(&clear, &looks).unwrap();
+        assert_eq!(clear_cover.sprite(), None);
+        assert!(transparent.unwrap().contains("transparent"));
         let no_top = new(vec![texture("dirt", 255)]);
         assert!(
             cover_looks(&no_top, &looks)

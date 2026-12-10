@@ -16,6 +16,10 @@ const DIAGNOSTICS: &[(&str, bool)] = &[
     ("client/chunks/visible", true),
     ("client/mesh/vertices", false),
     ("client/mesh/triangles", false),
+    // Grass (blades or cards): its vertex cost next to the terrain's, and the chunks its
+    // per-chunk budget cut.
+    ("client/grass/vertices", true),
+    ("client/grass/clamped", true),
 ];
 /// Plus every GPU pass time (`render/<pass>/elapsed_gpu`, Bevy's `RenderDiagnosticsPlugin`).
 const GPU_SUFFIX: &str = "/elapsed_gpu";

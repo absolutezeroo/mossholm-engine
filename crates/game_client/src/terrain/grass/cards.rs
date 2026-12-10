@@ -29,7 +29,7 @@ use crate::terrain::chunks::BlockLooks;
 /// The root of the card a vertex belongs to (the middle of its bottom edge), in the same space
 /// as `POSITION` (relative to the chunk): the shader shrinks, leans and bends each card around
 /// it, and samples the wind there once per card, so a card moves as one piece. Bound at
-/// `material::CARD_ROOT_LOCATION` in both the main pass and the prepass. A high arbitrary id,
+/// `material::GRASS_DATA_LOCATION` in both the main pass and the prepass. A high arbitrary id,
 /// as Bevy's custom attributes use (attribute order and collisions).
 pub const ATTRIBUTE_CARD_ROOT: MeshVertexAttribute =
     MeshVertexAttribute::new("GrassCardRoot", 2_614_970_013, VertexFormat::Float32x3);
@@ -88,18 +88,22 @@ impl Sprite {
 pub struct CoverLooks {
     /// `tints[i]`: linear tint of the cards on `BlockId(i)`, `None` if it grows no grass.
     tints: Vec<Option<[f32; 3]>>,
-    sprite: Sprite,
+    /// The cards' sprite; without it the cards style grows nothing (blades need none).
+    sprite: Option<Sprite>,
 }
 
 impl CoverLooks {
-    pub fn new(tints: Vec<Option<[f32; 3]>>, sprite: Sprite) -> Self {
-        Self { tints, sprite }
+    pub fn new(tints: Vec<Option<[f32; 3]>>, sprite: impl Into<Option<Sprite>>) -> Self {
+        Self {
+            tints,
+            sprite: sprite.into(),
+        }
     }
 
     /// Every block whose top face shows texture layer `top_layer` grows grass, tinted like
     /// that face (the block's tint if the face is tinted, white otherwise), so the root of a
     /// card has the colour of the ground under it.
-    pub fn from_top_layer(looks: &BlockLooks, top_layer: u16, sprite: Sprite) -> Self {
+    pub fn from_top_layer(looks: &BlockLooks, top_layer: u16, sprite: Option<Sprite>) -> Self {
         let appearances = looks.appearances();
         let tints = (0..=u16::MAX)
             .take(appearances.len())
@@ -123,7 +127,7 @@ impl CoverLooks {
         self.tints.get(usize::from(block.0)).copied().flatten()
     }
 
-    pub fn sprite(&self) -> Sprite {
+    pub fn sprite(&self) -> Option<Sprite> {
         self.sprite
     }
 
@@ -274,7 +278,8 @@ impl Cards {
     }
 }
 
-/// The cards of chunk `pos` (`chunk`), `above` being what lies over its top layer.
+/// The cards of chunk `pos` (`chunk`), `above` being what lies over its top layer. None
+/// without a sprite.
 pub fn build_cards(
     pos: ChunkPos,
     chunk: &ChunkStorage,
@@ -283,8 +288,28 @@ pub fn build_cards(
     params: &CardParams,
 ) -> Cards {
     let mut cards = Cards::default();
-    if !looks.may_grow(chunk) {
+    let Some(sprite) = looks.sprite else {
         return cards;
+    };
+    for_each_site(pos, chunk, above, looks, |block, local, tint| {
+        push_site(&mut cards, block, local, tint, sprite, params);
+    });
+    cards
+}
+
+/// Calls `site` with the world position, the position in the chunk and the tint of every
+/// site of chunk `pos` (`chunk`, `above` being what lies over its top layer), in [`LocalPos`]
+/// order: the top face of a block that grows grass with air right above it. Shared by the
+/// cards and the blades ([`super::blades`]).
+pub(super) fn for_each_site(
+    pos: ChunkPos,
+    chunk: &ChunkStorage,
+    above: Above<'_>,
+    looks: &CoverLooks,
+    mut site: impl FnMut(BlockPos, LocalPos, [f32; 3]),
+) {
+    if !looks.may_grow(chunk) {
+        return;
     }
     for local in LocalPos::all() {
         let Some(tint) = looks.tint(chunk.get(local)) else {
@@ -296,17 +321,9 @@ pub fn build_cards(
             None => above.is_air(local.x(), local.z()),
         };
         if open {
-            push_site(
-                &mut cards,
-                pos.block(local),
-                local,
-                tint,
-                looks.sprite,
-                params,
-            );
+            site(pos.block(local), local, tint);
         }
     }
-    cards
 }
 
 /// The cards of the site on top of block `block` (`local` in its chunk).
@@ -326,7 +343,7 @@ fn push_site(
     let layer = f32::from(sprite.layer);
     let color = [tint[0], tint[1], tint[2], 1.0];
     for card in 0..params.cards {
-        let seed = card_seed(block, u32::from(card));
+        let seed = grass_seed(block, u32::from(card));
         let random = |salt: u32| unit(seed, salt);
         let root = center
             + Vec3::new(
@@ -368,20 +385,21 @@ fn push_site(
     }
 }
 
-/// Integer hash of card `card` of the block at `block`: each axis times a distinct odd
-/// constant, then a 32-bit finalizer (the shape of `game_voxel::random_quarter_turns`, other
-/// constants). `cast_unsigned` keeps the bits of negative coordinates.
-fn card_seed(block: BlockPos, card: u32) -> u32 {
+/// Integer hash of element `index` (a card, a blade) of the block at `block`: each axis times
+/// a distinct odd constant, then a 32-bit finalizer (the shape of
+/// `game_voxel::random_quarter_turns`, other constants). `cast_unsigned` keeps the bits of
+/// negative coordinates.
+pub(super) fn grass_seed(block: BlockPos, index: u32) -> u32 {
     finalize(
         block.x.cast_unsigned().wrapping_mul(0x27d4_eb2f)
             ^ block.y.cast_unsigned().wrapping_mul(0x1656_67b1)
             ^ block.z.cast_unsigned().wrapping_mul(0x9e37_79b9)
-            ^ card.wrapping_mul(0x85eb_ca77),
+            ^ index.wrapping_mul(0x85eb_ca77),
     )
 }
 
-/// A value in `[0, 1)` drawn from `seed`, one `salt` per card property.
-fn unit(seed: u32, salt: u32) -> f32 {
+/// A value in `[0, 1)` drawn from `seed`, one `salt` per property.
+pub(super) fn unit(seed: u32, salt: u32) -> f32 {
     // 24 bits: exact in an f32.
     (finalize(seed ^ salt.wrapping_mul(0xc2b2_ae3d)) >> 8) as f32 / 16_777_216.0
 }
@@ -705,7 +723,7 @@ mod tests {
     fn card_values_are_spread_over_the_unit_interval() {
         let mut low = 0;
         for i in 0..4096 {
-            let value = unit(card_seed(BlockPos::new(i, 64, -i), 0), 4);
+            let value = unit(grass_seed(BlockPos::new(i, 64, -i), 0), 4);
             assert!((0.0..1.0).contains(&value));
             low += usize::from(value < 0.5);
         }
@@ -749,7 +767,7 @@ mod tests {
             block(face(5, FaceFlags::default()), [255, 0, 0]),
             block(face(6, FaceFlags::TINTED), [255, 0, 0]),
         ]));
-        let cover = CoverLooks::from_top_layer(&looks, 5, SPRITE);
+        let cover = CoverLooks::from_top_layer(&looks, 5, Some(SPRITE));
         assert_eq!(cover.tint(BlockId::AIR), None);
         assert_eq!(cover.tint(BlockId(1)), Some([1.0, 0.0, 0.0]));
         assert_eq!(
@@ -759,7 +777,21 @@ mod tests {
         );
         assert_eq!(cover.tint(BlockId(3)), None);
         assert_eq!(cover.tint(BlockId(99)), None, "unknown id");
-        assert_eq!(cover.sprite(), SPRITE);
+        assert_eq!(cover.sprite(), Some(SPRITE));
+        // Without a sprite: the same sites, no cards (blades need no sprite).
+        let bare = CoverLooks::from_top_layer(&looks, 5, None);
+        assert_eq!(bare.tint(BlockId(1)), Some([1.0, 0.0, 0.0]));
+        assert_eq!(bare.sprite(), None);
+        let mut chunk = ChunkStorage::default();
+        chunk.set(at(1, 1, 1), BlockId(1));
+        let cards = build_cards(
+            ChunkPos::new(0, 0, 0),
+            &chunk,
+            Above::OutsideWorld,
+            &bare,
+            &params(),
+        );
+        assert_eq!(cards, Cards::default());
     }
 
     #[test]

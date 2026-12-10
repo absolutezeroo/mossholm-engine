@@ -1,11 +1,13 @@
 //! The wind's clock: how far each wind noise has scrolled, advanced every frame.
 //!
-//! The grass shader moves card tips by two value noises sampled at the card's root in a frame
+//! The grass shader moves grass tips by two value noises sampled at the root in a frame
 //! turned with the wind (`grass.wesl`, `wind_bend`): a slow, large **gust** and a fast,
-//! small **flutter**, each scrolled along the wind by its phase here. A phase is a distance
-//! in noise cells, kept within [`WIND_PERIOD_CELLS`]; the shader wraps the noise lattice
-//! along the wind with the same period, so a wrapped phase shows exactly the same field: the
-//! wind never jumps, however long the session. Bevy's `globals.time` would jump once an hour
+//! small **flutter**, each scrolled along the wind by its phase here, plus rolling **waves**
+//! (a sine across the wind, sharpened into crests, step G5) scrolled by theirs. A phase is a
+//! distance in noise cells (in wavelengths for the waves), kept within [`WIND_PERIOD_CELLS`];
+//! the shader wraps the noise lattice along the wind with the same period, and the sine
+//! repeats every wavelength, so a wrapped phase shows exactly the same field: the wind never
+//! jumps, however long the session. Bevy's `globals.time` would jump once an hour
 //! (it wraps every 3600 s, `bevy_time` `DEFAULT_WRAP_PERIOD`), and an unwrapped `f32` time
 //! loses its precision after hours. The phases are pure functions of the elapsed time and
 //! the settings; the wind on a card depends only on its position and these phases (no RNG).
@@ -20,12 +22,13 @@ use super::material::MIN_NOISE_SCALE;
 /// With the default gust cell of 24 blocks, the gust field repeats every 6144 blocks.
 pub const WIND_PERIOD_CELLS: u32 = 256;
 
-/// How far each wind noise has scrolled along the wind, in noise cells, in
-/// `0..WIND_PERIOD_CELLS`.
+/// How far each wind noise has scrolled along the wind, in noise cells, and the waves, in
+/// wavelengths, in `0..WIND_PERIOD_CELLS`.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct WindPhases {
     pub gust: f32,
     pub flutter: f32,
+    pub wave: f32,
 }
 
 impl WindPhases {
@@ -38,6 +41,12 @@ impl WindPhases {
                 seconds,
                 settings.flutter_speed,
                 settings.flutter_scale,
+            ),
+            wave: advance(
+                self.wave,
+                seconds,
+                settings.wave_speed,
+                settings.wave_length,
             ),
         }
     }
@@ -117,14 +126,18 @@ mod tests {
         let still = GrassSettings {
             gust_speed: 0.0,
             flutter_speed: 0.0,
+            wave_speed: 0.0,
             ..GrassSettings::default()
         };
         let phases = WindPhases {
             gust: 7.0,
             flutter: 2.0,
+            wave: 5.0,
         };
         assert_eq!(phases.advanced(10.0, &still), phases);
         let moving = phases.advanced(0.1, &GrassSettings::default());
         assert!(moving.gust > phases.gust && moving.flutter > phases.flutter);
+        // 6 blocks per second, 20 blocks between crests: 0.1 s is 0.03 wavelength.
+        assert!((moving.wave - 5.03).abs() < 1e-5);
     }
 }
