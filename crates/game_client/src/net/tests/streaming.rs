@@ -10,6 +10,8 @@ use game_sim::VoxelWorld;
 use game_voxel::{ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::edits::{Game, flat_world};
+use crate::net::view_distance::GrantedViewDistance;
+use crate::settings::view::ViewDistance;
 use crate::terrain::chunks::ChunkEntities;
 
 const WINDOW: usize = 4;
@@ -136,4 +138,72 @@ fn moving_the_player_streams_new_chunks_and_unloads_far_ones() {
     for stream in check_streams(&mut game) {
         assert_eq!(stream.sent, stream.acked);
     }
+}
+
+/// ADR 0014, amendment of 2026-12-10: each client gets the cylinder of its own view distance,
+/// capped by the server and granted back to it; shrinking one client's view distance unloads
+/// chunks for that client only.
+#[test]
+fn each_client_streams_its_own_view_distance() {
+    let mut game = Game::start_with_views(
+        |stone| flat_world(stone, -1..=1, -1..=1),
+        StreamingLimits {
+            interest: interest(),
+            window: 32,
+            max_view_radius: Some(6),
+            view_cooldown_ticks: 1,
+            ..StreamingLimits::default()
+        },
+        // Client 1 asks for more than the server allows.
+        [ViewDistance { chunks: 3 }, ViewDistance { chunks: 9 }],
+    );
+    let origin = ChunkPos::new(0, 0, 0);
+    let around = |radius| -> BTreeSet<ChunkPos> {
+        Interest::new(radius, interest().half_height())
+            .unwrap()
+            .wanted(origin)
+            .into_iter()
+            .collect()
+    };
+    let held_by = |game: &Game, i: usize| -> BTreeSet<ChunkPos> {
+        game.clients[i]
+            .0
+            .world()
+            .resource::<VoxelWorld>()
+            .chunk_positions()
+            .collect()
+    };
+    let granted = |game: &Game, i: usize| {
+        game.clients[i]
+            .0
+            .world()
+            .resource::<GrantedViewDistance>()
+            .0
+    };
+    let (near, far) = (around(3), around(6));
+    game.step_until(|game| {
+        held_by(game, 0) == near
+            && held_by(game, 1) == far
+            && granted(game, 0) == Some(3)
+            && granted(game, 1) == Some(6)
+    });
+
+    // Client 1 comes down to 2: what leaves its new retained cylinder (R + 2 = 4) is
+    // unloaded on its side only.
+    game.clients[1]
+        .0
+        .world_mut()
+        .insert_resource(ViewDistance { chunks: 2 });
+    let kept: BTreeSet<_> = far
+        .iter()
+        .copied()
+        .filter(|&pos| interest().retained().contains(origin, pos))
+        .collect();
+    assert!(kept.len() < far.len());
+    game.step_until(|game| granted(game, 1) == Some(2) && held_by(game, 1) == kept);
+    for _ in 0..10 {
+        game.step();
+    }
+    assert_eq!(held_by(&game, 0), near, "the other client is untouched");
+    assert_eq!(held_by(&game, 1), kept);
 }

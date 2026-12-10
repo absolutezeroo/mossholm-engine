@@ -8,12 +8,15 @@
 //!   `Painterly`), cycled with F3+T and the `game/toon` debug method;
 //! - [`outline`]: terrain (and character) outlines as a depth and normal post-process on the
 //!   player's camera ([`ToonView`]), toggled with F3+O; the camera gets `DepthPrepass` and
-//!   `NormalPrepass` only while they are on.
+//!   `NormalPrepass` only while they are on;
+//! - [`fog`]: the distance fog fitted to the view distance the server grants (its colour,
+//!   the sky's, is not part of the presets).
 //!
 //! Characters keep Bevy's `StandardMaterial` for now (next step: the toon material per part
 //! texture of `reports/Optimized modular voxel characters.md`); they get the outlines.
 //! Windowed app only ([`build_app`](crate::build_app)).
 
+pub mod fog;
 pub mod lighting;
 pub mod outline;
 pub mod presets;
@@ -151,8 +154,11 @@ pub(crate) fn shader_struct_fields<'a>(source: &'a str, name: &str) -> Vec<&'a s
 }
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<ToonSettings>()
-        .add_plugins((lighting::plugin, outline::plugin));
+    app.init_resource::<ToonSettings>().add_plugins((
+        lighting::plugin,
+        outline::plugin,
+        fog::plugin,
+    ));
 }
 
 #[cfg(test)]

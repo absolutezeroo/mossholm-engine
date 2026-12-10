@@ -14,7 +14,7 @@ use game_voxel::{Face, RayHit, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::chord::key_label;
 pub use super::status::ConnectionState;
-use super::status::{DebugStatus, PlayerStatus, StatusSource};
+use super::status::{DebugStatus, PlayerStatus, StatusSource, ViewDistanceStatus};
 use super::{DebugAction, DebugSettings};
 use crate::debug::free_camera;
 use crate::player::control::LocalPlayer;
@@ -146,6 +146,7 @@ pub fn status_lines(status: &DebugStatus) -> Vec<String> {
         "Chunks: {} loaded, {} meshed",
         status.chunks_loaded, status.chunks_meshed
     ));
+    lines.push(view_distance_line(status.view_distance));
     lines.push(format!(
         "Mesh queue: {} pending, {} in flight, {} finished",
         queue.pending, queue.in_flight, queue.finished
@@ -322,6 +323,22 @@ pub fn fly_speed_line(player: &PlayerStatus) -> String {
     )
 }
 
+/// The view distance the server streams, and the request when it differs (capped by the
+/// server, or not applied yet) or is not answered yet.
+pub fn view_distance_line(view: ViewDistanceStatus) -> String {
+    match view.granted {
+        Some(granted) if granted == view.requested => format!("View distance: {granted} chunks"),
+        Some(granted) => format!(
+            "View distance: {granted} chunks  (requested {})",
+            view.requested
+        ),
+        None => format!(
+            "View distance: {} chunks requested, no answer yet",
+            view.requested
+        ),
+    }
+}
+
 /// The speed factor of a fly speed level (`game_sim::FLY_SPEED_FACTORS`), as a multiplier.
 pub fn fly_speed_scale(level: i8) -> f64 {
     f64::from(fly_speed_factor(level)) / 65_536.0
@@ -491,6 +508,27 @@ mod tests {
     }
 
     #[test]
+    fn view_distance_line_shows_the_grant_and_a_differing_request() {
+        let view = |requested: u8, granted: Option<u8>| ViewDistanceStatus {
+            requested,
+            granted,
+            effective: granted.unwrap_or(requested),
+        };
+        assert_eq!(
+            view_distance_line(view(8, Some(8))),
+            "View distance: 8 chunks"
+        );
+        assert_eq!(
+            view_distance_line(view(24, Some(12))),
+            "View distance: 12 chunks  (requested 24)"
+        );
+        assert_eq!(
+            view_distance_line(view(10, None)),
+            "View distance: 10 chunks requested, no answer yet"
+        );
+    }
+
+    #[test]
     fn tp_command_and_help_are_formatted() {
         assert_eq!(
             tp_command(SubBlockPos::new(-2048, 65 * 4096, 40 * 4096 + 1)),
@@ -503,6 +541,8 @@ mod tests {
         assert!(help.contains(&"F3+V: grass cards".to_owned()));
         assert!(help.contains(&"F3+T: next toon preset".to_owned()));
         assert!(help.contains(&"F3+O: toon outlines".to_owned()));
+        assert!(help.contains(&"F3+F: view distance +1 chunk".to_owned()));
+        assert!(help.contains(&"F3+N: view distance -1 chunk".to_owned()));
         assert!(help.contains(&"F4: free camera".to_owned()));
         assert_eq!(
             help.last().map(String::as_str),
@@ -524,6 +564,11 @@ mod tests {
             target_name: None,
             chunks_loaded: 12,
             chunks_meshed: 5,
+            view_distance: ViewDistanceStatus {
+                requested: 24,
+                granted: Some(12),
+                effective: 12,
+            },
             mesh_queue: MeshQueueStatus {
                 pending: 1,
                 in_flight: 2,
@@ -544,6 +589,7 @@ mod tests {
                 "Target: none".to_owned(),
                 String::new(),
                 "Chunks: 12 loaded, 5 meshed".to_owned(),
+                "View distance: 12 chunks  (requested 24)".to_owned(),
                 "Mesh queue: 1 pending, 2 in flight, 3 finished".to_owned(),
                 format!("Tick: 77  Protocol: v{PROTOCOL_VERSION}"),
                 "Server: connecting".to_owned(),

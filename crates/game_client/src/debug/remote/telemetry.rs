@@ -374,7 +374,7 @@ mod tests {
 
     use super::*;
     use crate::debug::status::tests::status_app;
-    use crate::debug::status::{ConnectionState, DebugStatus, MeshQueueStatus};
+    use crate::debug::status::{ConnectionState, DebugStatus, MeshQueueStatus, ViewDistanceStatus};
 
     fn temp_dir(test: &str) -> PathBuf {
         std::env::temp_dir().join(format!("voxel-telemetry-{test}-{}", std::process::id()))
@@ -391,6 +391,11 @@ mod tests {
             target_name: None,
             chunks_loaded: 0,
             chunks_meshed: 0,
+            view_distance: ViewDistanceStatus {
+                requested: 8,
+                granted: None,
+                effective: 8,
+            },
             mesh_queue: MeshQueueStatus::default(),
             tick: 5,
             connection: ConnectionState::Connecting,

@@ -31,6 +31,7 @@ use lightyear::prelude::{
 use crate::net::edits::PredictedEdits;
 use crate::net::world_sync::ChunkRevisions;
 use crate::player::control::{LocalEditCooldown, predict_edit};
+use crate::settings::view::ViewDistance;
 use crate::terrain::{chunks, meshing};
 
 const KEY: [u8; 32] = [5; 32];
@@ -133,10 +134,19 @@ impl Game {
     }
 
     /// The server with the world `world(stone)` and streaming `limits`, and two connected,
-    /// synchronized clients.
+    /// synchronized clients requesting the default view distance.
     pub(super) fn start(
         world: impl FnOnce(BlockId) -> ServerWorld,
         limits: StreamingLimits,
+    ) -> Self {
+        Self::start_with_views(world, limits, [ViewDistance::default(); 2])
+    }
+
+    /// Same, client `i` requesting `views[i]` from its connection on.
+    pub(super) fn start_with_views(
+        world: impl FnOnce(BlockId) -> ServerWorld,
+        limits: StreamingLimits,
+        views: [ViewDistance; 2],
     ) -> Self {
         let now = Instant::now();
         let registry = crate::content::load_core_registry().expect("core content loads");
@@ -167,7 +177,9 @@ impl Game {
         server.world_mut().trigger(Start { entity: endpoint });
         server.world_mut().flush();
 
-        let clients = [1, 2].map(|id| client(&mut server, endpoint, id, &registry, now));
+        let [first, second] = views;
+        let clients = [(1, first), (2, second)]
+            .map(|(id, view)| client(&mut server, endpoint, (id, view), &registry, now));
         let mut game = Self {
             server,
             clients,
@@ -247,12 +259,12 @@ impl Game {
     }
 }
 
-/// A client app as `main` builds it, minus window, rendering, input and camera, connected
-/// to `server` through a new in-memory link.
+/// A client app as `main` builds it, minus window, rendering, input and camera, with netcode
+/// id `id` and view distance `view`, connected to `server` through a new in-memory link.
 fn client(
     server: &mut App,
     endpoint: Entity,
-    id: u64,
+    (id, view): (u64, ViewDistance),
     registry: &BlockRegistry,
     now: Instant,
 ) -> (App, Entity) {
@@ -261,6 +273,7 @@ fn client(
         .add_plugins((MinimalPlugins, game_net::NetClientPlugin))
         .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>())
         .insert_resource(Blocks(registry.clone()))
+        .insert_resource(view)
         .init_resource::<Assets<Mesh>>()
         .init_resource::<LocalEditCooldown>()
         .add_plugins((crate::net::plugin, chunks::plugin, meshing::plugin));

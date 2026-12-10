@@ -9,6 +9,7 @@ pub mod content;
 mod debug;
 pub mod net;
 mod player;
+pub mod settings;
 mod terrain;
 mod toon;
 
@@ -110,12 +111,9 @@ fn spawn_camera_and_light(mut commands: Commands<'_, '_>) {
         OrbitCamera::default(),
         // The view that gets the toon outlines (F3+O).
         toon::ToonView,
+        // Its distances follow the view distance the server grants (`toon::fog`).
         DistanceFog {
             color: SKY,
-            falloff: FogFalloff::Linear {
-                start: 90.0,
-                end: 250.0,
-            },
             ..default()
         },
     ));

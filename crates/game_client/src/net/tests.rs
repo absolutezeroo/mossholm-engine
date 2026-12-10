@@ -28,6 +28,7 @@ use lightyear::prelude::{
     PeerId, Replicate, ReplicationSender,
 };
 
+use super::view_distance::GrantedViewDistance;
 use crate::character::Character;
 use crate::player::camera::CameraTarget;
 use crate::player::control::LocalPlayer;
@@ -287,6 +288,22 @@ fn invalid_chunks_are_dropped_and_the_stream_goes_on() {
     net.step_until(|net| net.client_world().chunk_positions().count() > 0);
     let stored: Vec<_> = net.client_world().chunk_positions().collect();
     assert_eq!(stored, [marker]);
+}
+
+/// The server's view distance answer becomes the granted view distance (the fog's), the
+/// latest answer winning.
+#[test]
+fn the_view_distance_answer_is_recorded() {
+    let mut net = Net::new();
+    let granted = |net: &Net| net.client.world().resource::<GrantedViewDistance>().0;
+    assert_eq!(granted(&net), None, "no answer from this test server yet");
+    net.send([
+        WorldToClient::ViewDistance { chunks: 5 },
+        WorldToClient::ViewDistance { chunks: 12 },
+    ]);
+    net.step_until(|net| granted(net) == Some(12));
+    net.step();
+    assert_eq!(granted(&net), Some(12), "the latest answer stays");
 }
 
 #[test]
