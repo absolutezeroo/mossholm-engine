@@ -4,9 +4,26 @@
 
 mod integrated;
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use bevy::log::{info, warn};
 
 fn main() -> anyhow::Result<()> {
+    // Stop requests from the system (Ctrl+C, the console closed) from the very start: they
+    // close the client app like the window does, then the integrated server saves the world
+    // (step S4b-8; Bevy's own Ctrl+C handler is off, `game_client::stop`). Windows sends no
+    // logoff or shutdown event to a process with a window: the journal covers those.
+    let stop = Arc::new(AtomicBool::new(false));
+    game_server::signals::listen({
+        let stop = Arc::clone(&stop);
+        move || {
+            stop.store(true, Ordering::Relaxed);
+            // Wakes a sleeping window loop (bevy_winit registers itself there). Called once
+            // only: a second call quits the process at once.
+            bevy::app::TerminalCtrlCHandlerPlugin::gracefully_exit();
+        }
+    })?;
     // The server's configuration: defaults and `VOXEL_*` overrides, plus the file named by
     // `VOXEL_SERVER_CONFIG` if any (solo needs no file).
     let loaded = game_server::load_integrated(&game_server::process_env)?;
@@ -41,6 +58,7 @@ fn main() -> anyhow::Result<()> {
         textures,
         humanoid,
         &content_dir,
+        game_client::stop::StopRequests::Flag(stop),
     );
     client_settings.report.log();
     for warning in &loaded.warnings {

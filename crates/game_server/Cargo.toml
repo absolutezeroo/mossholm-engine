@@ -33,6 +33,11 @@ serde.workspace = true
 secrecy.workspace = true
 # Startup errors only (`main.rs`, `startup.rs`: files, world generation), never in the tick.
 anyhow.workspace = true
+# The `signals` thread (src/signals.rs, step S4b-8): a current-thread runtime with the OS
+# stop requests (only tokio keeps Windows' console close grace period); its events reach the
+# thread's loop through a channel.
+tokio = { workspace = true, features = ["rt", "signal"] }
+async-channel.workspace = true
 
 [dev-dependencies]
 # In-memory transport and a client for the client + server tests (same process, manual time).
@@ -43,6 +48,5 @@ game_content = { workspace = true, features = ["test-support"] }
 # The final save's tests hold the world database's write lock from another connection
 # (src/shutdown/tests.rs), as game_persistence's own tests do.
 sqlx = { workspace = true, features = ["runtime-tokio", "sqlite-bundled"] }
-tokio = { workspace = true, features = ["rt"] }
 # tests/connection.rs builds its in-memory link by hand (a channel kept open on purpose).
 crossbeam-channel.workspace = true

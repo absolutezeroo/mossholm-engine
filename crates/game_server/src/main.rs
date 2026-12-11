@@ -8,7 +8,8 @@
 //! (`cargo xtask config-template` uses it).
 
 use std::io::Write as _;
-use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use bevy::log::LogPlugin;
 // Not the prelude glob: its `Context` extension trait clashes with `anyhow::Context`.
@@ -46,6 +47,14 @@ fn main() -> anyhow::Result<()> {
         ),
         ..default()
     });
+    // Stop requests (Ctrl+C, the console closed, SIGTERM) raise the flag `run` checks after
+    // every tick: the world is saved before the process ends (step S4b-8). After logging, so
+    // they are logged.
+    let stop = Arc::new(AtomicBool::new(false));
+    game_server::signals::listen({
+        let stop = Arc::clone(&stop);
+        move || stop.store(true, Ordering::Relaxed)
+    })?;
     for warning in &loaded.warnings {
         warn!("{warning}");
     }
@@ -125,9 +134,6 @@ fn main() -> anyhow::Result<()> {
     );
     info!(%bound, protocol_id = PROTOCOL_ID, "server listening");
 
-    // ponytail: nothing raises this yet; the signals thread does (step S4b-8). Until then
-    // Ctrl+C kills the process: every committed tick is in the journal anyway.
-    let stop = AtomicBool::new(false);
     let outcome = game_server::run(app, &stop, config.shutdown_settings());
     // The app (and its side of the database) is gone: the writer serves what is queued,
     // checkpoints and stops, then the world is unlocked.

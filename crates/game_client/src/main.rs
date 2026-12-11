@@ -34,7 +34,15 @@ fn main() -> anyhow::Result<()> {
     let registry = content::load_core_registry_from(&content_dir)?;
     let textures = content::load_block_textures(&content_dir, &registry)?;
     let humanoid = content::load_humanoid(&content_dir)?;
-    let mut app = game_client::build_app(settings, registry, textures, humanoid, &content_dir);
+    // Nothing to save on this side: Bevy's own Ctrl+C handler is enough.
+    let mut app = game_client::build_app(
+        settings,
+        registry,
+        textures,
+        humanoid,
+        &content_dir,
+        game_client::stop::StopRequests::Bevy,
+    );
     // Logging is up once the app is built.
     loaded.report.log();
     app.insert_resource(ServerConnection {

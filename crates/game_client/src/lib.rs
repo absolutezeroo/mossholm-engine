@@ -10,6 +10,7 @@ mod debug;
 pub mod net;
 mod player;
 pub mod settings;
+pub mod stop;
 mod terrain;
 mod toon;
 
@@ -66,18 +67,20 @@ impl Plugin for ClientCorePlugin {
 /// models) is rooted there, so blocks and models always come from the same packs.
 /// `textures` ([`content::load_block_textures`]) must be resolved against `registry`.
 /// `settings` (the player's `client.ron`, [`settings`]) are inserted before any plugin is
-/// built, so the plugins keep them.
+/// built, so the plugins keep them. `stop_requests` says who turns Ctrl+C and a closed console
+/// into `AppExit` ([`stop`]).
 pub fn build_app(
     settings: ClientSettings,
     registry: BlockRegistry,
     textures: BlockTextures,
     humanoid: CharacterDef,
     content_dir: &Path,
+    stop_requests: stop::StopRequests,
 ) -> App {
     let mut app = App::new();
     settings.insert_into(&mut app);
     app.add_plugins((
-        DefaultPlugins.set(asset_plugin(content_dir)),
+        stop::default_plugins(DefaultPlugins.set(asset_plugin(content_dir)), &stop_requests),
         ClientCorePlugin,
     ))
         .add_plugins(character::CharacterPlugin(humanoid))
@@ -100,6 +103,7 @@ pub fn build_app(
             ..default()
         })
         .add_systems(Startup, spawn_camera_and_light);
+    stop::plugin(&mut app, stop_requests);
     app
 }
 

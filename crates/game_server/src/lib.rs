@@ -21,6 +21,7 @@ pub mod edit;
 pub mod metrics;
 mod session;
 pub mod shutdown;
+pub mod signals;
 mod startup;
 pub mod streaming;
 pub mod world;
