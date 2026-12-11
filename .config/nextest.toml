@@ -6,3 +6,9 @@ slow-timeout = { period = "30s", terminate-after = 4 }
 fail-fast = false
 # No retries: a flaky test must be fixed or quarantined, not hidden.
 retries = 0
+
+# The long kill test (`--run-ignored only kills_at_many`): 300 child processes, ~100 s on a
+# desktop in debug; the default would end it at 120 s.
+[[profile.default.overrides]]
+filter = 'test(kills_at_many)'
+slow-timeout = { period = "60s", terminate-after = 10 }

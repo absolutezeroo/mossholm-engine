@@ -66,6 +66,7 @@ Items are never stored in chunk blobs (INV-26): an item on the ground is a row. 
 - For a schema change: migrations down and up; reopening an existing file keeps its rows.
 - For a request: nominal case, every refusal (bad state, missing row, reused id), atomicity (a failing row leaves nothing of the request written), the round trip through the writer thread (`writer/tests.rs`) and the tick side (`a_full_queue_refuses_without_waiting`).
 - For a world-level change: open, close (`WorldCloser::close`), reopen, compare (`game_server/src/world/database/tests.rs`).
+- For a change of what a tick commits (`TickBatch`, the commit's statements): extend the kill tests (`game_persistence/tests/kill.rs`): the test binary re-runs itself as a child (parameters on stdin, never an environment variable: INV-22) that commits a seeded workload and prints `sent N` / `acked N`; the parent kills it, reopens, and requires `integrity_check` ok, every chunk loadable and the database equal to the model after `N` ticks with `acked <= N <= sent`. Make the workload produce the new shape, and check the oracle still fails when the child lies (acks before the commit).
 - Items (I2): conservation proptest over random operation sequences, ECS-versus-database differential after each tick, kill-the-process tests at every step of a commit, the five dupe scenarios of ADR 0024.
 
 ```sh
