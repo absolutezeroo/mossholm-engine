@@ -18,6 +18,7 @@ mod acquire;
 mod database;
 mod folder;
 mod generation;
+mod prefill;
 mod save;
 mod unload;
 
@@ -54,6 +55,7 @@ pub use generation::{
     MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK, MAX_GENERATION_THREADS,
     MAX_LOAD_RETRY_TICKS, auto_generation_threads,
 };
+pub use prefill::{Prefilled, cylinder, prefill_world};
 pub use save::{ChunkSaves, DEFAULT_CHECKPOINT_EDITS, EditRecord, MAX_CHECKPOINT_EDITS};
 pub use unload::{
     ChunkResidency, DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
@@ -212,6 +214,18 @@ pub struct ServerWorld {
     pub on_disk: Vec<(ChunkPos, usize)>,
 }
 
+/// The spawn point: on top of the generated column [`SPAWN_COLUMN`], at the centre of the
+/// block, standing on the surface.
+pub fn spawn_feet(generator: &WorldGenerator) -> SubBlockPos {
+    let (x, z) = SPAWN_COLUMN;
+    // ponytail: the spawn point is the generated surface; a player build over the spawn
+    // column is not taken into account yet.
+    let surface = generator.column(x, z).height;
+    let corner = SubBlockPos::from_block(BlockPos::new(x, surface + 1, z));
+    let half = SUB_BLOCK_UNITS / 2;
+    SubBlockPos::new(corner.x + half, corner.y, corner.z + half)
+}
+
 /// Why the spawn area could not be made. A saved spawn chunk that cannot be read stops the
 /// start: generating it again would replace the players' work with fresh terrain.
 #[derive(Debug, thiserror::Error)]
@@ -254,15 +268,7 @@ impl ServerWorld {
         loads: Option<&ChunkLoads>,
         block_count: usize,
     ) -> Result<Self, SpawnAreaError> {
-        let (x, z) = SPAWN_COLUMN;
-        // ponytail: the spawn point is the generated surface; a player build over the spawn
-        // column is not taken into account yet.
-        let surface = generator.column(x, z).height;
-        let corner = SubBlockPos::from_block(BlockPos::new(x, surface + 1, z));
-        // Centre of the block, standing on the surface.
-        let half = SUB_BLOCK_UNITS / 2;
-        let feet = SubBlockPos::new(corner.x + half, corner.y, corner.z + half);
-
+        let feet = spawn_feet(&generator);
         let generator = ChunkGenerator::new(Arc::new(generator));
         let mut voxels = VoxelWorld::default();
         let mut messages = BTreeMap::new();
