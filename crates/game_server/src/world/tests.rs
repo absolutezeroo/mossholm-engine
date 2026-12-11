@@ -10,7 +10,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use bevy::prelude::*;
 use game_sim::{Tick, VoxelWorld};
 use game_voxel::{BlockId, ChunkPos, ChunkStorage};
 
