@@ -18,7 +18,6 @@ use lightyear::prelude::client::Client;
 
 use super::DebugSettings;
 use crate::terrain::chunks::ChunkEntities;
-use crate::terrain::grass::field::GrassField;
 use crate::terrain::material::TerrainMaterial;
 use crate::terrain::meshing::{MeshQueue, run_meshing};
 
@@ -49,20 +48,6 @@ pub const CHUNKS_MESHED: DiagnosticPath = DiagnosticPath::const_new("client/chun
 /// hidden. The camera alone, not the shadow cascades, which see more (until P3 this counted
 /// chunks visible from any view, cascades included).
 pub const CHUNKS_VISIBLE: DiagnosticPath = DiagnosticPath::const_new("client/chunks/visible");
-/// Vertices of every grass mesh in the scene (blades or cards, drawn or not,
-/// `terrain::grass::field`), and the chunks that have one. Absent without grass (headless).
-pub const GRASS_VERTICES: DiagnosticPath = DiagnosticPath::const_new("client/grass/vertices");
-pub const GRASS_CHUNKS: DiagnosticPath = DiagnosticPath::const_new("client/grass/chunks");
-/// Grass section entities (8×8 columns of a chunk each, `terrain::grass::field`).
-pub const GRASS_SECTIONS: DiagnosticPath = DiagnosticPath::const_new("client/grass/sections");
-/// Grass sections whose blades their vertex budget cut (`GrassSettings::max_chunk_vertices`
-/// shared by a chunk's 16 sections): stacked grass layers. Above 0, that budget is what
-/// limits the grass.
-pub const GRASS_CLAMPED: DiagnosticPath = DiagnosticPath::const_new("client/grass/clamped");
-/// Grass section meshes built since the start (a running total): within the frame of an edit
-/// or async. A still camera over a still world keeps it flat; an edit adds one to a few (the
-/// sections around the edited column, in this chunk and the chunks beside).
-pub const GRASS_BUILDS: DiagnosticPath = DiagnosticPath::const_new("client/grass/builds");
 /// Round-trip time and jitter of the link to the server (lightyear `Link::stats`), in ms.
 pub const RTT: DiagnosticPath = DiagnosticPath::const_new("client/net/rtt");
 pub const JITTER: DiagnosticPath = DiagnosticPath::const_new("client/net/jitter");
@@ -79,11 +64,6 @@ pub fn plugin(app: &mut App) {
         (CHUNKS_LOADED, ""),
         (CHUNKS_MESHED, ""),
         (CHUNKS_VISIBLE, ""),
-        (GRASS_VERTICES, ""),
-        (GRASS_CHUNKS, ""),
-        (GRASS_SECTIONS, ""),
-        (GRASS_CLAMPED, ""),
-        (GRASS_BUILDS, ""),
         (RTT, " ms"),
         (JITTER, " ms"),
     ] {
@@ -104,7 +84,6 @@ fn measure(
     queue: Res<'_, MeshQueue>,
     world: Res<'_, VoxelWorld>,
     chunk_entities: Res<'_, ChunkEntities>,
-    grass: Option<Res<'_, GrassField>>,
     links: Query<'_, '_, &Link, With<Client>>,
 ) {
     let (pending, in_flight, finished) = queue.counts();
@@ -116,13 +95,6 @@ fn measure(
     diagnostics.add_measurement(&MESH_SKIPPED, || queue.skipped() as f64);
     diagnostics.add_measurement(&CHUNKS_LOADED, || world.len() as f64);
     diagnostics.add_measurement(&CHUNKS_MESHED, || chunk_entities.len() as f64);
-    if let Some(grass) = grass {
-        diagnostics.add_measurement(&GRASS_VERTICES, || grass.vertices() as f64);
-        diagnostics.add_measurement(&GRASS_CHUNKS, || grass.chunks() as f64);
-        diagnostics.add_measurement(&GRASS_SECTIONS, || grass.sections() as f64);
-        diagnostics.add_measurement(&GRASS_CLAMPED, || grass.clamped() as f64);
-        diagnostics.add_measurement(&GRASS_BUILDS, || grass.builds() as f64);
-    }
     if let Ok(link) = links.single() {
         diagnostics.add_measurement(&RTT, || link.stats.rtt.as_secs_f64() * 1000.0);
         diagnostics.add_measurement(&JITTER, || link.stats.jitter.as_secs_f64() * 1000.0);

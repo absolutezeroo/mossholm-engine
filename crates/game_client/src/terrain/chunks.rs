@@ -18,8 +18,8 @@ use bevy::{
 };
 use game_sim::VoxelWorld;
 use game_voxel::{
-    BlockAppearance, BlockAppearances, BlockFlags, BlockId, BlockPos, BlockRegistry, CHUNK_SIZE,
-    ChunkMesh, ChunkPos, ChunkStorage, Neighbourhood, PaddedChunk, mesh_greedy,
+    BlockAppearances, BlockFlags, BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkMesh,
+    ChunkPos, ChunkStorage, Neighbourhood, PaddedChunk, mesh_greedy,
 };
 
 use super::culling::GpuCulling;
@@ -122,15 +122,10 @@ impl Appearances {
     }
 }
 
-/// The packs' block appearances (texture layer and flags per face, tint) and each block's tint
-/// in linear light, converted once when they load rather than per vertex (three `powf` each).
+/// The packs' block appearances (texture layer and flags per face, tint).
 #[derive(Debug)]
 pub struct BlockLooks {
     appearances: BlockAppearances,
-    /// `linear_tints[i]` is the tint of `BlockId(i)`.
-    linear_tints: Vec<[f32; 3]>,
-    /// Tint of the ids past the end of `appearances` ([`BlockAppearance::MISSING`]'s).
-    missing_tint: [f32; 3],
 }
 
 impl Default for BlockLooks {
@@ -141,36 +136,12 @@ impl Default for BlockLooks {
 
 impl BlockLooks {
     pub fn new(appearances: BlockAppearances) -> Self {
-        let linear_tints = (0..=u16::MAX)
-            .take(appearances.len())
-            .map(|id| linear_tint(appearances.get(BlockId(id)).tint))
-            .collect();
-        Self {
-            appearances,
-            linear_tints,
-            missing_tint: linear_tint(BlockAppearance::MISSING.tint),
-        }
+        Self { appearances }
     }
 
     pub fn appearances(&self) -> &BlockAppearances {
         &self.appearances
     }
-
-    /// Tint of `block` in linear light; the missing appearance's (white) past the end, like
-    /// [`BlockAppearances::get`].
-    pub fn linear_tint(&self, block: BlockId) -> [f32; 3] {
-        self.linear_tints
-            .get(usize::from(block.0))
-            .copied()
-            .unwrap_or(self.missing_tint)
-    }
-}
-
-/// An sRGB tint in linear light, as the grass cards' vertex colour carries it (the terrain's
-/// carries the sRGB bytes, [`to_bevy_mesh`]).
-fn linear_tint([r, g, b]: [u8; 3]) -> [f32; 3] {
-    let [r, g, b, _] = Color::srgb_u8(r, g, b).to_linear().to_f32_array();
-    [r, g, b]
 }
 
 pub fn plugin(app: &mut App) {
@@ -465,7 +436,7 @@ fn bounds(positions: &[[f32; 3]]) -> Option<Aabb3d> {
 
 #[cfg(test)]
 mod tests {
-    use game_voxel::{FaceFlags, FaceTexture};
+    use game_voxel::{BlockAppearance, FaceFlags, FaceTexture};
 
     use super::*;
 
@@ -519,7 +490,13 @@ mod tests {
     /// The vertex colour the terrain carried before P6: the tint in linear light and the AO
     /// light factor.
     fn colour_before(looks: &BlockLooks, block: BlockId, ao: u8) -> [f32; 4] {
-        let [r, g, b] = looks.linear_tint(block);
+        let [r, g, b, _] = Color::srgb_u8(
+            looks.appearances().get(block).tint[0],
+            looks.appearances().get(block).tint[1],
+            looks.appearances().get(block).tint[2],
+        )
+        .to_linear()
+        .to_f32_array();
         [r, g, b, 0.55 + 0.45 * f32::from(ao) / 3.0]
     }
 
@@ -680,34 +657,5 @@ mod tests {
     #[test]
     fn a_mesh_without_faces_is_none() {
         assert!(to_bevy_mesh(ChunkMesh::default(), &BlockLooks::default()).is_none());
-    }
-
-    /// The precomputed tints equal the per-vertex conversion they replace (`Color::srgb_u8` to
-    /// linear, three `powf`) within 1e-6, for every channel value and on each channel.
-    #[test]
-    fn linear_tints_match_the_per_vertex_conversion() {
-        let tints: Vec<[u8; 3]> = (0..=255_u8).map(|v| [v, 255 - v, v / 3 * 2]).collect();
-        let looks = BlockLooks::new(BlockAppearances::new(
-            tints
-                .iter()
-                .map(|&tint| BlockAppearance {
-                    tint,
-                    ..BlockAppearance::MISSING
-                })
-                .collect(),
-        ));
-        for (id, &[r, g, b]) in tints.iter().enumerate() {
-            let block = BlockId(u16::try_from(id).unwrap());
-            let [er, eg, eb, _] = Color::srgb_u8(r, g, b).to_linear().to_f32_array();
-            let [lr, lg, lb] = looks.linear_tint(block);
-            for (got, expected) in [(lr, er), (lg, eg), (lb, eb)] {
-                assert!(
-                    (got - expected).abs() <= 1e-6,
-                    "{block:?}: {got} != {expected}"
-                );
-            }
-        }
-        // Past the end of the table: the missing appearance's white.
-        assert_eq!(looks.linear_tint(BlockId(256)), [1.0; 3]);
     }
 }

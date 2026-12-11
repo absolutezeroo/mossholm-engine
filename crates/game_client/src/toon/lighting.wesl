@@ -1,5 +1,5 @@
-// Toon lighting shared by the terrain (`terrain.wesl`), the grass (`grass.wesl`) and the
-// characters (`character.wesl`), step P7 (skill `toon-rendering`). Imported as
+// Toon lighting shared by the terrain (`terrain.wesl`) and the characters
+// (`character.wesl`), step P7 (skill `toon-rendering`). Imported as
 // `game_client::toon::lighting` (the embedded path), in forward fragment shaders only: it
 // calls Bevy's `apply_pbr_lighting`, which does not exist in the prepass. Each material
 // binds its own `ToonLook` uniform at binding 110

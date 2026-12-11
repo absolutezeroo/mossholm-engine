@@ -96,22 +96,6 @@ impl BlockTextures {
         }
     }
 
-    /// Appends a texture that no block face uses and returns its layer: the grass card sprite
-    /// of the look-dev spike (`terrain::grass`, step G0), until step G4 declares cover sprites
-    /// in the packs so that `game_content` resolves them like face textures.
-    pub fn add_sprite(&mut self, texture: DecodedTexture) -> Result<u16, TextureError> {
-        let layer = u16::try_from(self.layers.len())
-            .ok()
-            .filter(|&layer| usize::from(layer) < MAX_TEXTURE_LAYERS);
-        let Some(layer) = layer else {
-            return Err(TextureError::TooManyLayers { file: texture.file });
-        };
-        let (name, rgba) = check_size(texture)?;
-        self.layers.push(rgba);
-        self.names.push(name);
-        Ok(layer)
-    }
-
     /// The layer of the texture called `name`, if the array holds it.
     pub fn layer_of(&self, name: &str) -> Option<u16> {
         let index = self.names.iter().position(|n| n == name)?;
@@ -346,11 +330,10 @@ mod tests {
         assert_eq!(view.dimension, Some(TextureViewDimension::D2Array));
     }
 
-    /// Layers are found by texture name; a sprite goes after the pack's textures, with the
-    /// same size check, and never past the array's limit.
+    /// Layers are found by texture name, from layer 1 (layer 0 is the missing texture).
     #[test]
-    fn sprites_are_appended_and_layers_found_by_name() {
-        let mut textures = BlockTextures::new(
+    fn layers_are_found_by_name() {
+        let textures = BlockTextures::new(
             BlockAppearances::default(),
             vec![texture("stone.png", 32), texture("dirt.png", 32)],
         )
@@ -358,33 +341,7 @@ mod tests {
         assert_eq!(textures.layer_of("stone"), Some(1));
         assert_eq!(textures.layer_of("dirt"), Some(2));
         assert_eq!(textures.layer_of("short_grass"), None);
-
-        let mut sprite = texture("short_grass.png", 32);
-        sprite.rgba[0] = 7;
-        assert_eq!(textures.add_sprite(sprite), Ok(3));
-        assert_eq!(textures.layer_of("short_grass"), Some(3));
-        assert_eq!(textures.layer_count(), 4);
-        assert_eq!(textures.layer_rgba(3).map(|rgba| rgba[0]), Some(7));
-        assert_eq!(textures.layer_rgba(4), None);
-        assert_eq!(
-            textures.add_sprite(texture("big.png", 64)),
-            Err(TextureError::WrongSize {
-                file: "big.png".into(),
-                width: 64,
-                height: 64,
-            })
-        );
-
-        let full: Vec<DecodedTexture> = (1..MAX_TEXTURE_LAYERS)
-            .map(|i| texture(&format!("t{i}.png"), 32))
-            .collect();
-        let mut full = BlockTextures::new(BlockAppearances::default(), full).unwrap();
-        assert_eq!(full.layer_count(), 256);
-        assert_eq!(
-            full.add_sprite(texture("one_more.png", 32)),
-            Err(TextureError::TooManyLayers {
-                file: "one_more.png".into()
-            })
-        );
+        assert_eq!(textures.layer_count(), 3);
+        assert_eq!(textures.layer_rgba(3), None);
     }
 }

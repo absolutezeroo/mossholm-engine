@@ -15,7 +15,7 @@
 //! - [`ClientSettings::insert_into`]: the resources, inserted before the plugins read them.
 //!
 //! The file has one section per settings resource (`debug`, `free_camera`, `meshing`,
-//! `grass`, `toon`, `fly`, `remote`): each resource's `Default` stays the code default and
+//! `toon`, `fly`, `remote`): each resource's `Default` stays the code default and
 //! the file only overrides it. Key bindings, colours and graph scales stay code values.
 
 mod disk;
@@ -48,7 +48,6 @@ use crate::debug::DebugSettings;
 use crate::debug::free_camera::FreeCameraSettings;
 use crate::debug::remote_settings::RemoteSettings;
 use crate::player::control::FlyControls;
-use crate::terrain::grass::GrassSettings;
 use crate::terrain::meshing::MeshingSettings;
 use crate::toon::ToonSettings;
 use read::Section as _;
@@ -89,7 +88,6 @@ pub struct ClientSettings {
     pub(crate) debug: DebugSettings,
     pub(crate) free_camera: FreeCameraSettings,
     pub(crate) meshing: MeshingSettings,
-    pub(crate) grass: GrassSettings,
     pub(crate) toon: ToonSettings,
     pub(crate) fly: FlyControls,
     /// Used by `debug_remote` builds only; kept in every build so the file's section is.
@@ -214,7 +212,6 @@ impl ClientSettings {
             layer.debug.set_values(),
             layer.free_camera.set_values(),
             layer.meshing.set_values(),
-            layer.grass.set_values(),
             layer.toon.set_values(),
             layer.fly.set_values(),
             layer.remote.set_values(),
@@ -229,7 +226,6 @@ impl ClientSettings {
             debug: DebugSettings::default(),
             free_camera: FreeCameraSettings::default(),
             meshing: MeshingSettings::default(),
-            grass: GrassSettings::default(),
             toon: ToonSettings::default(),
             fly: FlyControls::default(),
             remote: RemoteSettings::default(),
@@ -238,7 +234,6 @@ impl ClientSettings {
         layer.debug.apply(&mut settings.debug);
         layer.free_camera.apply(&mut settings.free_camera);
         layer.meshing.apply(&mut settings.meshing);
-        layer.grass.apply(&mut settings.grass);
         layer.toon.apply(&mut settings.toon);
         layer.fly.apply(&mut settings.fly);
         layer.remote.apply(&mut settings.remote);
@@ -272,7 +267,6 @@ impl ClientSettings {
             .insert_resource(self.debug)
             .insert_resource(self.free_camera)
             .insert_resource(self.meshing)
-            .insert_resource(self.grass)
             .insert_resource(self.toon)
             .insert_resource(self.fly);
         #[cfg(feature = "debug_remote")]

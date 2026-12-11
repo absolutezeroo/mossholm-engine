@@ -8,9 +8,7 @@
 //! Immediate mode: at the default radius that is 27 boxes (324 segments) per frame, which
 //! Bevy's docs put on the side where `Gizmos` beats a retained `GizmoAsset`.
 //!
-//! F3+V toggles the grass cards (`terrain::grass`, `GrassSettings::enabled`, on at start), to
-//! compare the look and the cost with and without them. F3+T switches to the next toon
-//! preset and F3+O toggles the toon outlines (`toon::ToonSettings`, step P7), to compare the
+//! F3+T switches to the next toon preset and F3+O toggles the toon outlines (`toon::ToonSettings`, step P7), to compare the
 //! looks from one camera.
 //!
 //! F3+F and F3+N step the view distance one chunk farther or nearer
@@ -25,7 +23,6 @@ use game_voxel::{CHUNK_SIZE, ChunkPos};
 use super::{DebugAction, DebugSettings};
 use crate::player::control::{LocalPlayer, to_vec3};
 use crate::settings::view::ViewDistance;
-use crate::terrain::grass::GrassSettings;
 use crate::toon::ToonSettings;
 
 #[derive(Default, Reflect, GizmoConfigGroup)]
@@ -44,7 +41,7 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                (toggle_views, toggle_grass, toggle_toon, step_view_distance),
+                (toggle_views, toggle_toon, step_view_distance),
                 (
                     draw_chunk_borders.run_if(enabled::<ChunkBorderGizmos>),
                     draw_collision_boxes.run_if(enabled::<CollisionBoxGizmos>),
@@ -69,23 +66,6 @@ fn toggle_views(
             _ => continue,
         };
         config.enabled = !config.enabled;
-    }
-}
-
-/// F3+V. No grass settings (headless): nothing to toggle.
-fn toggle_grass(
-    mut actions: MessageReader<'_, '_, DebugAction>,
-    grass: Option<ResMut<'_, GrassSettings>>,
-) {
-    let toggles = actions
-        .read()
-        .filter(|&&action| action == DebugAction::Grass)
-        .count();
-    if let Some(mut grass) = grass
-        && toggles % 2 == 1
-    {
-        grass.enabled = !grass.enabled;
-        info!("grass cards {}", if grass.enabled { "on" } else { "off" });
     }
 }
 

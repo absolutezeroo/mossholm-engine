@@ -27,9 +27,8 @@ measured check pending), **open** (planned, not started), **later**.
 | Integrated server (single player in one executable) | ADR 0018 | done |
 | Debug tools: F3 chords and graphs, free camera, agent channel, server metrics | D1 to D4 (`reports/Debug tooling.md`) | done |
 | Rendering performance | P0 to P5 done; P3, P6 and the view distance stages built, not measured | built |
-| Toon look (terrain, grass, characters), outlines | P7 | built (owner check of the characters) |
-| Grass: cards, blades, wind, interaction, reach, chunk borders | G0 to G3, G5 (`reports/Stylized grass.md`) | built (owner check) |
-| Grass sections: one mesh per 8×8 columns, an edit rebuilds 1 to 4 of them in its frame (the edit freeze: ~100 ms in dev, 22.6 ms in release for a chunk's blades, now 6.8 and 1.6 ms a section; S4b paused for it on 2026-12-11) | G5 fix | built (owner check: no seam; measured in game on 63 edits: no frame over 25 ms, 6 to 11 ms per edit in dev; still a small spike in release, about 2 ms: next, G6 blade generation optimisation) |
+| Toon look (terrain, characters), outlines | P7 | built (owner check of the characters) |
+| Grass decoration (cards, blades, sections, G6 optimisations) | G0 to G6 | **removed 2026-12-11**: built ahead of the block system; plants come back as blocks (B1, then G4; `reports/Grass as plant blocks.md`); the blade renderer is in the git history up to 81627d3 |
 | Characters step 1 (rigid parts on bones) | `reports/Optimized modular voxel characters.md` | done |
 | Fly mode and fly speed | ADR 0026 | done |
 | World folder, `world.ron`, `world.lock` | S4a-1 (`reports/Persistence.md`) | done |
@@ -44,8 +43,8 @@ brought up to date, C6 (`cargo xtask env-check`, in `cargo xtask ci` and the Git
 `architecture` job), the French ADRs, reports and research notes translated to English and
 renamed (4bb58c3, 4056922). What is left waits for the owner:
 
-1. **Owner checks** (visual or measured, nothing to code unless they find something): grass
-   (blades refinement, chunk borders), characters' toon material, the view distance stages
+1. **Owner checks** (visual or measured, nothing to code unless they find something):
+   characters' toon material, the view distance stages
    and P3/P6 with `cargo xtask fly-bench`.
 2. **Stop requests by hand** (S4b-7/S4b-8; each should log "stop requested", "world saved",
    "world closed"): Ctrl+C and the console window's X on `game_server.exe` and on `game.exe`
@@ -81,7 +80,7 @@ renamed (4bb58c3, 4056922). What is left waits for the owner:
 | B4 | Light: block light on the client, sky light from the server (ADR, protocol change) | B3 |
 | Caves | A carving pass (widens the early-exit bounds, goldens) | — |
 | P8 | Cave culling (useful once caves exist); far-field LOD (ADR: server heightfield tiles) | Caves |
-| G4 | Grass and plants as pack data (`cover`, foliage bucket, ADR 0022 amendment) | B1 |
+| G4 | Plants as blocks: short grass, tall grass, ferns, flowers from the packs, placed by world generation, a render kind declared in their appearance (the blade renderer of the removed decoration as one kind), `replaceable` and `requires_support` from B1; ADR first (`reports/Grass as plant blocks.md`, its 14 open decisions; measure chunk sizes and a Bevy spike of 10k to 200k plants before accepting) | B1 |
 
 ## Phase 5: items and the first gameplay
 
@@ -104,5 +103,5 @@ example mod. Shared predicted Wasm only if a real need appears.
 
 ## Later (measured need first)
 
-Grass trails (G3 second part), G6 optimisations, 8-byte vertices (P6 step 2), shadow cascade
+8-byte vertices (P6 step 2), shadow cascade
 tuning, animation LOD, skinned character bodies (characters step 2), network graph (F3+3).

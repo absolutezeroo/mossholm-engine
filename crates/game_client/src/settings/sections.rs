@@ -1,7 +1,7 @@
 //! The sections of `client.ron`, one per settings resource. Each one overrides the scalar
 //! fields of its resource; the resource's `Default` stays the code default. Key bindings
-//! (Bevy `KeyCode`), colours, graph scales and the grass wind direction stay code values for
-//! now: no section names them.
+//! (Bevy `KeyCode`), colours and graph scales stay code values for now: no section names
+//! them.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -15,11 +15,6 @@ use crate::debug::DebugSettings;
 use crate::debug::free_camera::FreeCameraSettings;
 use crate::debug::remote_settings::RemoteSettings;
 use crate::player::control::FlyControls;
-use crate::terrain::grass::GrassSettings;
-use crate::terrain::grass::MAX_BEND;
-use crate::terrain::grass::cards::MAX_CARDS_PER_BLOCK;
-use crate::terrain::grass::field::MAX_RADIUS;
-use crate::terrain::grass::interaction::INTERACTOR_CAPACITY;
 use crate::terrain::meshing::{MAX_VIEW_BONUS, MeshingSettings};
 use crate::toon::{ToonPreset, ToonSettings};
 
@@ -85,71 +80,6 @@ section! {
         mesh_slab_max_mib: u32 = 8..=512,
         /// Factor such a buffer grows by, copying it whole (read at start-up).
         mesh_slab_growth: f32 = 1.1..=4.0,
-    }
-}
-
-section! {
-    /// Grass cards on grass blocks (F3+V toggles them). Distances in blocks.
-    "grass": GrassLayer => GrassSettings {
-        /// Whether grass is drawn.
-        enabled: bool = Any,
-        /// Grass radius as a share of the view distance (in blocks), within the two bounds
-        /// below: a longer view distance shows grass farther.
-        radius_share: f32 = 0.0..=1.0,
-        /// Smallest grass radius.
-        min_radius: f32 = 0.0..=MAX_RADIUS,
-        /// Largest grass radius (its cost grows with the square of it).
-        max_radius: f32 = 0.0..=MAX_RADIUS,
-        /// Where grass starts to shrink, as a share of the radius; it is gone at the radius.
-        fade_start_share: f32 = 0.0..=1.0,
-        /// How fast the radius follows a view distance change, in blocks per second.
-        radius_speed: f32 = 0.0..=1000.0,
-        /// Distance past radius before a chunk's grass is dropped.
-        hysteresis: f32 = 0.0..=64.0,
-        /// Chunk grass builds at once in the background.
-        max_builds_in_flight: usize = 1..=64,
-        /// Grass sections (8x8 columns) rebuilt within the frame of an edit.
-        max_sync_builds: usize = 0..=256,
-        /// Cards per grass block.
-        cards_per_block: u8 = 1..=MAX_CARDS_PER_BLOCK,
-        /// Width of a card.
-        card_width: f32 = 0.05..=4.0,
-        /// Lowest card height.
-        min_height: f32 = 0.05..=4.0,
-        /// Highest card height.
-        max_height: f32 = 0.05..=4.0,
-        /// Largest offset of a card's root from its block's centre.
-        jitter: f32 = 0.0..=0.5,
-        /// Brightness factor of the sprite at the root.
-        root_value: f32 = 0.0..=4.0,
-        /// Brightness factor at the tip.
-        tip_value: f32 = 0.0..=4.0,
-        /// Warm shift of the tip, 0 for none.
-        tip_warmth: f32 = 0.0..=1.0,
-        /// Relative strength of the colour noise (clumps of lighter and darker grass).
-        noise_strength: f32 = 0.0..=1.0,
-        /// Size of a colour noise cell.
-        noise_scale: f32 = 0.1..=1000.0,
-        /// How far tips lean away from a camera looking down, per block of height.
-        view_lean: f32 = 0.0..=MAX_BEND,
-        /// Tip displacement per block of height in the strongest gust, 0 for none.
-        gust_strength: f32 = 0.0..=MAX_BEND,
-        /// Size of a gust noise cell.
-        gust_scale: f32 = 0.1..=1000.0,
-        /// Speed of the gusts along the wind, in blocks per second.
-        gust_speed: f32 = 0.0..=100.0,
-        /// Tip displacement per block of height of the flutter, 0 for none.
-        flutter_strength: f32 = 0.0..=MAX_BEND,
-        /// Size of a flutter noise cell.
-        flutter_scale: f32 = 0.1..=1000.0,
-        /// Speed of the flutter along the wind, in blocks per second.
-        flutter_speed: f32 = 0.0..=100.0,
-        /// Characters the cards bend away from at once, 0 for none.
-        max_interactors: usize = 0..=INTERACTOR_CAPACITY,
-        /// How far from a character's feet cards bend away from it, 0 for none.
-        interact_radius: f32 = 0.0..=16.0,
-        /// Tip displacement per block of height at a character's feet, 0 for none.
-        interact_strength: f32 = 0.0..=MAX_BEND,
     }
 }
 

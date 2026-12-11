@@ -1,5 +1,5 @@
 // Terrain fragment shader (ADR 0022): the block texture array, lit by the toon lighting
-// shared with the grass (`game_client::toon::lighting`, step P7) and Bevy's fog. Skeleton:
+// shared with the characters (`game_client::toon::lighting`, step P7) and Bevy's fog. Skeleton:
 // Bevy 0.20.1 `assets/shaders/extended_material.wesl` (forward path only: the client does not
 // use the deferred renderer).
 //

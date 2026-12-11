@@ -12,7 +12,7 @@
 //!
 //! The client's defaults (`MeshingSettings`): 8 MiB, ×2, 128 MiB. A terrain slab fills in 4
 //! copies (8 → 16 → 32 → 64 → 128 MiB, 120 MiB copied in all, the largest 64 MiB), then new
-//! slabs are opened without any copy. Costs: every vertex layout (terrain, grass, characters,
+//! slabs are opened without any copy. Costs: every vertex layout (terrain, characters,
 //! each index format) starts with an 8 MiB buffer instead of 1 MiB (a few tens of MiB of
 //! video memory at most), up to half of the last growing slab of each layout stays unused
 //! (≤ 64 MiB for the terrain), and a radius 32 world needs about 6 terrain slabs instead of

@@ -1,9 +1,8 @@
-//! The toon lighting shared by the terrain, the grass and the characters: `lighting.wesl`, a
-//! WESL module every material shader imports
-//! (`import game_client::toon::lighting::{ToonLook, toon_shade};`), so the ground's bands run
-//! through the grass and the characters unchanged. Its values are the [`ToonLook`] uniform,
-//! built from [`ToonSettings`] and bound at [`TOON_LOOK_BINDING`] in every material
-//! (`TerrainExtension::toon`, `GrassExtension::toon`, `CharacterExtension::toon`), written by
+//! The toon lighting shared by the terrain and the characters: `lighting.wesl`, a WESL module
+//! every material shader imports (`import game_client::toon::lighting::{ToonLook, toon_shade};`),
+//! so the ground's bands run through the characters unchanged. Its values are the [`ToonLook`]
+//! uniform, built from [`ToonSettings`] and bound at [`TOON_LOOK_BINDING`] in every material
+//! (`TerrainExtension::toon`, `CharacterExtension::toon`), written by
 //! [`sync_materials`] when the settings change (no rebuild, no new material: the terrain
 //! stays one batch).
 //!
@@ -20,7 +19,6 @@ use bevy::{
 use super::{ToonSettings, finite_clamp};
 use crate::character::material::{CharacterMaterial, CharacterMaterials};
 use crate::terrain::chunks::ChunkMaterial;
-use crate::terrain::grass::material::{GrassMaterial, GrassMaterialHandle};
 use crate::terrain::material::TerrainMaterial;
 
 /// `lighting.wesl`, embedded in the binary like the material shaders. Its import path is
@@ -28,8 +26,8 @@ use crate::terrain::material::TerrainMaterial;
 /// without its extension, `/` turned into `::`).
 pub const SHADER: &str = "embedded://game_client/toon/lighting.wesl";
 
-/// Binding of [`ToonLook`] in every material whose shader calls `toon_shade` (the terrain's,
-/// the grass's and the characters', all checked by tests): clear of the bindings each
+/// Binding of [`ToonLook`] in every material whose shader calls `toon_shade` (the terrain's
+/// and the characters', all checked by tests): clear of the bindings each
 /// extension numbers from 100. The `#[uniform(110)]` attributes cannot name it: tests check the shaders against it.
 #[cfg_attr(
     not(test),
@@ -127,29 +125,19 @@ pub fn plugin(app: &mut App) {
         .add_systems(Update, sync_materials);
 }
 
-/// Writes the current [`ToonLook`] into the terrain, grass and character materials when it
+/// Writes the current [`ToonLook`] into the terrain and character materials when it
 /// differs (compared through `Deref` first: a write through `DerefMut` marks the material
 /// changed and re-specializes its entities). Materials not created yet are skipped; the
 /// character materials are the few of [`CharacterMaterials`] (one per source material).
 pub fn sync_materials(
     settings: Res<'_, ToonSettings>,
     terrain: Option<Res<'_, ChunkMaterial>>,
-    grass: Option<Res<'_, GrassMaterialHandle>>,
     characters: Option<Res<'_, CharacterMaterials>>,
     terrain_materials: Option<ResMut<'_, Assets<TerrainMaterial>>>,
-    grass_materials: Option<ResMut<'_, Assets<GrassMaterial>>>,
     character_materials: Option<ResMut<'_, Assets<CharacterMaterial>>>,
 ) {
     let look = ToonLook::new(&settings);
     if let (Some(handle), Some(mut materials)) = (terrain, terrain_materials)
-        && materials
-            .get(&handle.0)
-            .is_some_and(|material| material.extension.toon != look)
-        && let Some(mut material) = materials.get_mut(&handle.0)
-    {
-        material.extension.toon = look;
-    }
-    if let (Some(handle), Some(mut materials)) = (grass, grass_materials)
         && materials
             .get(&handle.0)
             .is_some_and(|material| material.extension.toon != look)
@@ -171,7 +159,7 @@ pub fn sync_materials(
 }
 
 /// Shader errors only show at runtime: these tests check what the shaders share with Rust as
-/// text, like the terrain and grass materials' tests.
+/// text, like the terrain material's tests.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,7 +167,6 @@ mod tests {
 
     const SOURCE: &str = include_str!("lighting.wesl");
     const TERRAIN: &str = include_str!("../terrain/terrain.wesl");
-    const GRASS: &str = include_str!("../terrain/grass/grass.wesl");
     const CHARACTER: &str = include_str!("../character/character.wesl");
 
     /// `ToonLook` in the shader has the Rust struct's fields, in the same order and with the
@@ -226,11 +213,7 @@ mod tests {
     #[test]
     fn every_material_lights_through_the_shared_function() {
         let binding = format!("@binding({TOON_LOOK_BINDING})\nvar<uniform> toon_look: ToonLook;");
-        for (name, source) in [
-            ("terrain.wesl", TERRAIN),
-            ("grass.wesl", GRASS),
-            ("character.wesl", CHARACTER),
-        ] {
+        for (name, source) in [("terrain.wesl", TERRAIN), ("character.wesl", CHARACTER)] {
             let source = source.replace("\r\n", "\n");
             for part in [
                 "import game_client::toon::lighting::{ToonLook, toon_shade};",

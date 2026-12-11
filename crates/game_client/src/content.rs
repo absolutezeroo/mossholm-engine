@@ -63,20 +63,10 @@ pub fn load_block_textures(
     for name in &resolved.textures {
         decoded.push(decode_texture(&textures_dir, name)?);
     }
-    let mut textures = BlockTextures::new(resolved.blocks, decoded).map_err(|errors| {
+    BlockTextures::new(resolved.blocks, decoded).map_err(|errors| {
         let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
         anyhow::anyhow!("{} block texture error(s):{list}", errors.len())
-    })?;
-
-    // The grass card sprite (look-dev spike G0, `terrain::grass`): no block face uses it, so
-    // the pack resolution above leaves it out. Optional: a pack without it has no grass cards.
-    let sprite = crate::terrain::grass::TEMPORARY_COVER.sprite;
-    if textures.layer_of(sprite).is_none() && texture_files.contains(&format!("{sprite}.png")) {
-        textures
-            .add_sprite(decode_texture(&textures_dir, sprite)?)
-            .map_err(|error| anyhow::anyhow!("{error}"))?;
-    }
-    Ok(textures)
+    })
 }
 
 /// Reads and decodes `<dir>/<name>.png` into RGBA8.
@@ -165,10 +155,10 @@ mod tests {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
         let registry = load_core_registry().unwrap();
         let textures = load_block_textures(content, &registry).unwrap();
-        // 16 shipped, minus water and oak_leaves (later stages), plus the missing-texture
-        // layer; short_grass is the last layer, the grass card sprite (G0).
-        assert_eq!(textures.layer_count(), 15);
-        assert_eq!(textures.layer_of("short_grass"), Some(14));
+        // 16 shipped, minus water, oak_leaves and short_grass (no block uses them yet), plus
+        // the missing-texture layer.
+        assert_eq!(textures.layer_count(), 14);
+        assert_eq!(textures.layer_of("short_grass"), None);
     }
 
     #[test]

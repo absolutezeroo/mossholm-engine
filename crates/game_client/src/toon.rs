@@ -1,8 +1,8 @@
 //! The cartoon look (step P7 of `reports/Rendering performance.md`, skill `toon-rendering`),
 //! as a look-dev with switchable presets so the owner can pick the style from screenshots:
 //!
-//! - [`lighting`]: the toon lighting function shared by the terrain, grass and character
-//!   shaders (`lighting.wesl`, one WESL module all three import), fed by the [`ToonLook`]
+//! - [`lighting`]: the toon lighting function shared by the terrain and character shaders
+//!   (`lighting.wesl`, one WESL module both import), fed by the [`ToonLook`]
 //!   uniform built from [`ToonSettings`];
 //! - [`presets`]: the [`ToonPreset`] variants (`Pbr` reference, `SoftBands`, `CelHard`,
 //!   `Painterly`), cycled with F3+T and the `game/toon` debug method;
@@ -28,7 +28,7 @@ pub use lighting::ToonLook;
 pub use outline::ToonView;
 pub use presets::ToonPreset;
 
-/// How the terrain, the grass and the characters are lit.
+/// How the terrain and the characters are lit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToonLighting {
     /// Bevy's PBR lighting (`apply_pbr_lighting`): the look before P7, for reference. Only

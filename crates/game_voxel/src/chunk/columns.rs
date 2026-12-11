@@ -1,6 +1,7 @@
 //! Which columns of a chunk differ between two versions of it: what a consumer that depends
-//! on whole columns (the client's grass sections) rebuilds after an edit or a reload, without
-//! comparing anything itself.
+//! on whole columns (per-column decoration or meshes split by columns) rebuilds after an edit
+//! or a reload, without comparing anything itself. Written for the grass sections (removed
+//! on 2026-12-11 until plants become blocks); kept as a tested building block.
 
 use super::storage::ChunkStorage;
 use crate::spatial::coords::{CHUNK_SIZE, LocalPos};

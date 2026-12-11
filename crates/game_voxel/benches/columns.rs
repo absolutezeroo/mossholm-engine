@@ -1,6 +1,6 @@
 //! `cargo bench -p game_voxel --bench columns`: `ChunkStorage::differing_columns` on a
-//! terrain-like chunk and the same chunk after one edit (what the client's grass compares when
-//! an edit replaces a chunk). Its worst case reads every voxel of both chunks.
+//! terrain-like chunk and the same chunk after one edit (what a column consumer compares
+//! when an edit replaces a chunk). Its worst case reads every voxel of both chunks.
 
 use divan::{Bencher, black_box};
 use game_voxel::{BlockId, ChunkStorage, ColumnLayers, LocalPos};

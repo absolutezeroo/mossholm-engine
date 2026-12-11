@@ -11,14 +11,13 @@ use serde::Deserialize;
 use super::DEFAULT_CONNECT_ADDR;
 use super::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_section};
 use super::sections::{
-    DebugLayer, FlyLayer, FreeCameraLayer, GrassLayer, MeshingLayer, RemoteLayer, ToonLayer,
+    DebugLayer, FlyLayer, FreeCameraLayer, MeshingLayer, RemoteLayer, ToonLayer,
 };
 use super::view::ViewDistance;
 use crate::debug::DebugSettings;
 use crate::debug::free_camera::FreeCameraSettings;
 use crate::debug::remote_settings::RemoteSettings;
 use crate::player::control::FlyControls;
-use crate::terrain::grass::GrassSettings;
 use crate::terrain::meshing::MeshingSettings;
 use crate::toon::ToonSettings;
 
@@ -44,8 +43,6 @@ pub struct ClientSettingsLayer {
     pub free_camera: FreeCameraLayer,
     #[serde(default)]
     pub meshing: MeshingLayer,
-    #[serde(default)]
-    pub grass: GrassLayer,
     #[serde(default)]
     pub toon: ToonLayer,
     #[serde(default)]
@@ -145,7 +142,6 @@ pub fn read_file(text: &str, path: &str) -> ReadFile {
                 layer.free_camera = read_section(value, &mut reader);
             }
             _ if name == MeshingLayer::NAME => layer.meshing = read_section(value, &mut reader),
-            _ if name == GrassLayer::NAME => layer.grass = read_section(value, &mut reader),
             _ if name == ToonLayer::NAME => layer.toon = read_section(value, &mut reader),
             _ if name == FlyLayer::NAME => layer.fly = read_section(value, &mut reader),
             _ if name == RemoteLayer::NAME => layer.remote = read_section(value, &mut reader),
@@ -210,7 +206,6 @@ pub fn write_file(layer: &ClientSettingsLayer) -> Result<String, ConfigErrors> {
     let template = write_section(&layer.debug, &DebugSettings::default(), template);
     let template = write_section(&layer.free_camera, &FreeCameraSettings::default(), template);
     let template = write_section(&layer.meshing, &MeshingSettings::default(), template);
-    let template = write_section(&layer.grass, &GrassSettings::default(), template);
     let template = write_section(&layer.toon, &ToonSettings::default(), template);
     let template = write_section(&layer.fly, &FlyControls::default(), template);
     let template = write_section(&layer.remote, &RemoteSettings::default(), template);

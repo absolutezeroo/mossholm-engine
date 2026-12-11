@@ -2,7 +2,7 @@
 //! `reports/Optimized modular voxel characters.md`): Bevy's `StandardMaterial` as the glTF
 //! loader imports it (base colour texture with its NEAREST sampler, alpha mode, culling),
 //! extended with the shared toon lighting's [`ToonLook`] and lit by `character.wesl`
-//! through `toon_shade`, like the terrain and the grass.
+//! through `toon_shade`, like the terrain.
 //!
 //! **One material per source material, never per player**: [`ToonMaterials::toon_of`]
 //! turns an imported `StandardMaterial` into its [`CharacterMaterial`] once and caches it in
@@ -30,14 +30,14 @@ use bevy::{
 
 use crate::toon::{ToonLook, ToonSettings};
 
-/// `character.wesl`, embedded in the binary like the terrain and grass shaders (engine
+/// `character.wesl`, embedded in the binary like the terrain shader (engine
 /// code, not pack content).
 const SHADER: &str = "embedded://game_client/character/character.wesl";
 
 pub type CharacterMaterial = ExtendedMaterial<StandardMaterial, CharacterExtension>;
 
 /// The extension's only binding is the shared [`ToonLook`], at
-/// `toon::lighting::TOON_LOOK_BINDING` like the terrain's and the grass's. Not `#[bindless]`
+/// `toon::lighting::TOON_LOOK_BINDING` like the terrain's. Not `#[bindless]`
 /// (as the terrain's): there are only a few character materials, one per source material.
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
 pub struct CharacterExtension {
@@ -252,7 +252,7 @@ mod tests {
             assert!(SOURCE.contains(part), "character.wesl lost `{part}`");
         }
         // No prepass entry point of its own: `StandardMaterial`'s prepass writes normal alpha
-        // 1, which keeps characters outlined (the grass's writes 0).
+        // 1, which keeps characters outlined (a prepass writing 0 hides the outline).
         assert!(!SOURCE.contains("PREPASS_PIPELINE"));
         assert_eq!(
             SHADER.strip_prefix("embedded://game_client/"),

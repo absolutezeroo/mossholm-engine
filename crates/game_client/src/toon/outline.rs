@@ -11,7 +11,7 @@
 //! seen at a grazing angle never lines up), or when a neighbour no nearer than it has a
 //! normal more than `normal_threshold` apart (block edges, steps). Lines are drawn on the
 //! near side only, fade with distance, and skip the sky and pixels whose normal prepass
-//! alpha is 0 (the grass cards' prepass marks them so).
+//! alpha is 0 (a material's prepass may mark its pixels so; none does today).
 
 pub mod render;
 

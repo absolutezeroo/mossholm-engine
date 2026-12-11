@@ -12,8 +12,8 @@
 //   gets the line (lines hug the near object, never the background).
 // - Crease: a neighbour no nearer than this pixel whose normal is more than
 //   `normal_threshold` (a cosine) apart: block edges and steps, one pixel side only.
-// - The sky (depth 0) and pixels whose normal alpha is 0 (the grass cards' prepass marks
-//   them) get no line; lines fade out with the view depth before `fade_end`.
+// - The sky (depth 0) and pixels whose normal alpha is 0 (a prepass may mark them; none does
+//   today) get no line; lines fade out with the view depth before `fade_end`.
 
 import bevy_core_pipeline::fullscreen_vertex_shader::FullscreenVertexOutput;
 

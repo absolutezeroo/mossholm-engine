@@ -1,7 +1,7 @@
 // Character fragment shader (step P7, skill `toon-rendering`): every character model, part
 // and attached item, drawn with Bevy's `StandardMaterial` data imported from its glTF (base
 // colour texture with its NEAREST sampler, alpha mode, unlit flag) and lit by the toon
-// lighting shared with the terrain and the grass (`game_client::toon::lighting`), so the
+// lighting shared with the terrain (`game_client::toon::lighting`), so the
 // characters' bands match the ground's under every preset (`Pbr` keeps Bevy's PBR look).
 //
 // Forward fragment only (`game_client::character::material::CharacterExtension`): the vertex

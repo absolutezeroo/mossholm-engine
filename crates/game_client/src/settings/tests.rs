@@ -51,7 +51,6 @@ fn defaults_without_a_file_and_the_file_is_created() {
     assert_eq!(settings.connect_addr.origin, ConfigOrigin::Default);
     assert_eq!(settings.view_distance.value, ViewDistance::DEFAULT);
     assert_eq!(settings.client_id, None);
-    assert_eq!(settings.grass, GrassSettings::default());
     assert_eq!(settings.toon, ToonSettings::default());
     assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
     // A missing file is written: the template.
@@ -75,21 +74,16 @@ fn the_template_reads_back_to_the_defaults() {
     assert!(read.warnings.is_empty(), "{:?}", read.warnings);
     assert!(!read.rewrite);
     // Every section is there, its defaults commented.
-    for section in [
-        "debug",
-        "free_camera",
-        "meshing",
-        "grass",
-        "toon",
-        "fly",
-        "remote",
-    ] {
+    for section in ["debug", "free_camera", "meshing", "toon", "fly", "remote"] {
         assert!(
             text.contains(&format!("\n    {section}: (\n")),
             "{section}: {text}"
         );
     }
-    assert!(text.contains("        // max_radius: 80.0,\n"), "{text}");
+    assert!(
+        text.contains("        // graph_font_size: 12.0,\n"),
+        "{text}"
+    );
     assert!(text.contains("    // view_distance: 8,\n"), "{text}");
     assert!(text.contains("    // Range: 2 to 32.\n"), "{text}");
 }
@@ -167,9 +161,9 @@ fn invalid_environment_variables_are_errors_all_at_once() {
 const FAULTY: &str = "(
     version: 1,
     view_distance: 99,
-    grass: (
-        max_radius: \"far\",
-        cards_per_block: 2,
+    debug: (
+        graph_font_size: \"far\",
+        chunk_border_radius: 2,
     ),
     toon: (preset: \"neon\"),
 )
@@ -191,7 +185,10 @@ fn a_faulty_value_is_reset_with_a_warning_and_the_file_rewritten() {
     assert!(
         warned(
             warnings,
-            &["client.ron:5:9: grass.max_radius:", "reset to its default"]
+            &[
+                "client.ron:5:9: debug.graph_font_size:",
+                "reset to its default"
+            ]
         ),
         "{warnings:?}"
     );
@@ -208,18 +205,18 @@ fn a_faulty_value_is_reset_with_a_warning_and_the_file_rewritten() {
     assert_eq!(settings.view_distance.value, ViewDistance::DEFAULT);
     assert_eq!(settings.view_distance.origin, ConfigOrigin::Default);
     assert_eq!(
-        settings.grass.max_radius,
-        GrassSettings::default().max_radius
+        settings.debug.graph_font_size,
+        DebugSettings::default().graph_font_size
     );
-    assert_eq!(settings.grass.cards_per_block, 2);
+    assert_eq!(settings.debug.chunk_border_radius, 2);
     assert_eq!(settings.toon, ToonSettings::default());
 
     let rewritten = loaded.rewrite.unwrap();
     let read = read_file(&rewritten, PATH);
     assert!(read.warnings.is_empty(), "{:?}", read.warnings);
     assert!(!read.rewrite);
-    assert_eq!(read.layer.grass.cards_per_block, Some(2));
-    assert_eq!(read.layer.grass.max_radius, None);
+    assert_eq!(read.layer.debug.chunk_border_radius, Some(2));
+    assert_eq!(read.layer.debug.graph_font_size, None);
     assert_eq!(read.layer.view_distance, None);
     assert_eq!(read.layer.toon.preset, None);
 }
@@ -228,8 +225,7 @@ fn a_faulty_value_is_reset_with_a_warning_and_the_file_rewritten() {
 /// warning by the lenient reading, and removed from the rewritten file.
 #[test]
 fn unknown_settings_are_removed_with_a_warning() {
-    let text =
-        "(\n    version: 1,\n    colour_blind: true,\n    grass: (wind: 1, enabled: false),\n)\n";
+    let text = "(\n    version: 1,\n    colour_blind: true,\n    debug: (wind: 1, gpu_timings: false),\n)\n";
     let strict = parse_layer::<ClientSettingsLayer>(text, PATH).unwrap_err();
     assert!(strict.to_string().contains("colour_blind"), "{strict}");
 
@@ -240,13 +236,13 @@ fn unknown_settings_are_removed_with_a_warning() {
     ));
     assert!(warned(
         &loaded.warnings,
-        &["client.ron:4:13: grass.wind: unknown setting, removed"]
+        &["client.ron:4:13: debug.wind: unknown setting, removed"]
     ));
-    assert!(!loaded.settings.grass.enabled);
+    assert!(!loaded.settings.debug.gpu_timings);
     let rewritten = loaded.rewrite.unwrap();
     assert!(!rewritten.contains("colour_blind"), "{rewritten}");
     assert!(
-        rewritten.contains("        enabled: false,\n"),
+        rewritten.contains("        gpu_timings: false,\n"),
         "{rewritten}"
     );
 }
@@ -303,10 +299,9 @@ fn a_newer_version_is_read_but_never_rewritten() {
 fn sections_override_their_resources() {
     let text = "(
         version: 1,
-        debug: (graph_history: 120, gpu_timings: true),
+        debug: (graph_history: 120, gpu_timings: true, graph_font_size: 32),
         free_camera: (walk_speed: 20.0),
         meshing: (view_bonus: 0.25, max_uploads_per_frame: 64),
-        grass: (enabled: false, max_radius: 32),
         toon: (preset: \"cel_hard\", outlines: false),
         fly: (double_tap_window_ms: 400),
         remote: (port: 16000),
@@ -324,9 +319,8 @@ fn sections_override_their_resources() {
     );
     assert_eq!(settings.meshing.view_bonus, 0.25);
     assert_eq!(settings.meshing.max_uploads_per_frame, 64);
-    assert!(!settings.grass.enabled);
     // An integer where a float is expected is accepted.
-    assert_eq!(settings.grass.max_radius, 32.0);
+    assert_eq!(settings.debug.graph_font_size, 32.0);
     let mut cel_hard = ToonPreset::CelHard.settings();
     cel_hard.outline.enabled = false;
     assert_eq!(settings.toon, cel_hard);
@@ -335,7 +329,7 @@ fn sections_override_their_resources() {
     // The start-up log lists what the file set.
     let summary = settings.to_string();
     for line in [
-        "grass.max_radius = 32.0 (file)",
+        "debug.graph_font_size = 32.0 (file)",
         "toon.preset = \"cel_hard\" (file)",
         "fly.double_tap_window_ms = 400 (file)",
         "remote.port = 16000 (file)",
@@ -348,14 +342,14 @@ fn sections_override_their_resources() {
 #[test]
 fn explicit_some_and_none_are_accepted() {
     let loaded = load(
-        "(version: 1, view_distance: Some(12), grass: (max_radius: None))",
+        "(version: 1, view_distance: Some(12), debug: (graph_font_size: None))",
         &no_env,
     );
     assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
     assert_eq!(loaded.settings.view_distance.value.chunks(), 12);
     assert_eq!(
-        loaded.settings.grass.max_radius,
-        GrassSettings::default().max_radius
+        loaded.settings.debug.graph_font_size,
+        DebugSettings::default().graph_font_size
     );
 }
 
@@ -363,12 +357,15 @@ fn explicit_some_and_none_are_accepted() {
 #[test]
 fn insert_into_puts_the_resources_before_the_plugins() {
     let mut settings = ClientSettings::from_env(&no_env).unwrap();
-    settings.grass.max_radius = 12.0;
+    settings.debug.graph_font_size = 12.0;
     settings.view_distance.value = ViewDistance::new(5).unwrap();
     let mut app = App::new();
     settings.insert_into(&mut app);
-    app.init_resource::<GrassSettings>();
-    assert_eq!(app.world().resource::<GrassSettings>().max_radius, 12.0);
+    app.init_resource::<DebugSettings>();
+    assert_eq!(
+        app.world().resource::<DebugSettings>().graph_font_size,
+        12.0
+    );
     assert_eq!(app.world().resource::<ViewDistance>().chunks(), 5);
     assert!(app.world().contains_resource::<MeshingSettings>());
     assert!(app.world().contains_resource::<FlyControls>());
@@ -403,12 +400,12 @@ fn the_disk_side_creates_then_repairs_the_file_keeping_a_backup() {
     std::fs::write(&path, FAULTY).unwrap();
     let loaded = load_standalone(&lookup).unwrap();
     assert!(warned(&loaded.report.warnings, &["rewritten", ".bak"]));
-    assert_eq!(loaded.settings.grass.cards_per_block, 2);
+    assert_eq!(loaded.settings.debug.chunk_border_radius, 2);
     let backup = std::fs::read_to_string(path.with_file_name("client.ron.bak")).unwrap();
     assert_eq!(backup, FAULTY);
     let repaired = std::fs::read_to_string(&path).unwrap();
     assert!(
-        repaired.contains("        cards_per_block: 2,\n"),
+        repaired.contains("        chunk_border_radius: 2,\n"),
         "{repaired}"
     );
 
@@ -473,11 +470,11 @@ fn a_newer_version_written_as_some_is_still_newer() {
 #[test]
 fn a_section_written_as_some_is_read() {
     let loaded = load(
-        "(version: 1, grass: Some((max_radius: 20.0)), fly: None)",
+        "(version: 1, debug: Some((graph_font_size: 20.0)), fly: None)",
         &no_env,
     );
     assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
-    assert_eq!(loaded.settings.grass.max_radius, 20.0);
+    assert_eq!(loaded.settings.debug.graph_font_size, 20.0);
     assert_eq!(loaded.settings.fly, FlyControls::default());
 }
 
@@ -523,7 +520,7 @@ fn a_faulty_file_with_a_valid_environment_override() {
     );
     let rewritten = read_file(&loaded.rewrite.unwrap(), PATH);
     assert_eq!(rewritten.layer.view_distance, None);
-    assert_eq!(rewritten.layer.grass.cards_per_block, Some(2));
+    assert_eq!(rewritten.layer.debug.chunk_border_radius, Some(2));
 }
 
 /// An empty path variable (also what a non-Unicode value reads as) is an error naming it,
@@ -593,7 +590,6 @@ fn the_template_uncommented_reads_back_to_the_defaults_with_every_field() {
     assert_eq!(settings.debug, DebugSettings::default());
     assert_eq!(settings.free_camera, FreeCameraSettings::default());
     assert_eq!(settings.meshing, MeshingSettings::default());
-    assert_eq!(settings.grass, GrassSettings::default());
     assert_eq!(settings.toon, ToonSettings::default());
     assert_eq!(settings.fly, FlyControls::default());
     assert_eq!(settings.remote, RemoteSettings::default());
@@ -660,7 +656,6 @@ fn an_unreadable_path_is_never_replaced() {
     ));
     assert!(still_a_folder);
     assert_eq!(inside.unwrap(), "kept");
-    assert_eq!(loaded.settings.grass, GrassSettings::default());
 }
 
 #[expect(
@@ -693,5 +688,5 @@ fn a_read_only_file_is_respected() {
     assert!(!warned(&loaded.report.warnings, &["rewritten"]));
     assert_eq!(kept.unwrap(), FAULTY);
     assert!(!backup);
-    assert_eq!(loaded.settings.grass.cards_per_block, 2);
+    assert_eq!(loaded.settings.debug.chunk_border_radius, 2);
 }

@@ -575,7 +575,6 @@ mod tests {
         assert!(help.contains(&"F3+1: frame-time graph".to_owned()));
         assert!(help.contains(&"F3+2: server tick graph (single player)".to_owned()));
         assert!(help.contains(&"F3+G: chunk borders".to_owned()));
-        assert!(help.contains(&"F3+V: grass cards".to_owned()));
         assert!(help.contains(&"F3+T: next toon preset".to_owned()));
         assert!(help.contains(&"F3+O: toon outlines".to_owned()));
         assert!(help.contains(&"F3+F: view distance +1 chunk".to_owned()));
