@@ -968,7 +968,7 @@ fn crossing_chunks_streams_generated_chunks_and_unloads_with_hysteresis() {
 
     // Four chunks east, beyond the spawn area: generated on demand and sent, the far side of
     // the old cylinder is unloaded, the near side is kept.
-    let east = ChunkPos::new(home.x + 4, home.y, home.z);
+    let east = home.offset(4, 0, 0);
     assert!(!net.server_has(east), "not generated yet");
     net.hold_in(east);
     let retained = interest.retained();
@@ -1030,7 +1030,7 @@ fn walking_away_generates_ahead_and_unloads_behind() {
     let retained = interest.retained();
     let mut held = BTreeSet::new();
     for step in 0..=10 {
-        let here = ChunkPos::new(home.x + step, home.y, home.z);
+        let here = home.offset(step, 0, 0);
         net.hold_in(here);
         let wanted = Net::wanted(interest, here);
         net.step_until(|net| wanted.is_subset(&net.received().0));
@@ -1047,7 +1047,7 @@ fn walking_away_generates_ahead_and_unloads_behind() {
     );
 
     // Behind the player, beyond its retained cylinder and the spawn area: dropped once idle.
-    let end = ChunkPos::new(home.x + 10, home.y, home.z);
+    let end = home.offset(10, 0, 0);
     let behind: Vec<_> = Net::wanted(interest, home)
         .into_iter()
         .filter(|&pos| !retained.contains(end, pos))
@@ -1057,7 +1057,7 @@ fn walking_away_generates_ahead_and_unloads_behind() {
                 .resource::<ChunkResidency>()
                 .is_pinned(pos)
         })
-        .chain((3..6).map(|x| ChunkPos::new(home.x + x, home.y, home.z)))
+        .chain((3..6).map(|x| home.offset(x, 0, 0)))
         .collect();
     net.step_until(|net| behind.iter().all(|&pos| !net.server_has(pos)));
     assert!(
@@ -1319,6 +1319,7 @@ fn server_block(net: &Net, pos: game_voxel::BlockPos) -> Option<game_voxel::Bloc
 /// `ChunkSaves::is_unconfirmed`).
 #[track_caller]
 fn break_and_save(net: &mut Net, seq: u32, block: game_voxel::BlockPos) {
+    use game_protocol::EditResult;
     use game_server::world::ChunkSaves;
     use game_voxel::BlockId;
 
@@ -1326,33 +1327,32 @@ fn break_and_save(net: &mut Net, seq: u32, block: game_voxel::BlockPos) {
         server_block(net, block).is_some_and(|b| b != BlockId::AIR),
         "{block:?} must be a loaded, solid block"
     );
+    // The player's edit cooldown (a game rule: `game_sim::EDIT_COOLDOWN_TICKS` between two
+    // accepted edits) has passed since any earlier edit of this test. Without it, a test that
+    // edits twice in a row raced the rule: when the writer answered fast, fewer ticks passed
+    // and the second edit was refused (the flaky timeout of 2026-12-11).
+    net.steps(game_sim::EDIT_COOLDOWN_TICKS as usize);
     send_break(net, seq, block);
-    let chunk = block.chunk();
-    // What a timeout reports: the server's answer to this edit and the state of the saves.
-    let describe = |net: &Net| {
-        let acks: Vec<_> = net
-            .client
+    // The server's answer first: a refusal fails at once, with its block, never a silent wait.
+    let ack = |net: &Net| {
+        net.client
             .world()
             .resource::<Received>()
             .messages
             .iter()
-            .filter(|m| matches!(m, WorldToClient::EditAck { seq: s, .. } if *s == seq))
-            .collect();
-        let saves = net.server.world().resource::<ChunkSaves>();
-        format!(
-            "block {:?} now {:?}; edit acks {acks:?}; saves halted {}, accepting edits {}, \
-             chunk unconfirmed {}",
-            block,
-            server_block(net, block),
-            saves.halted(),
-            saves.accepts_edits(),
-            saves.is_unconfirmed(chunk)
-        )
+            .find_map(|m| match m {
+                WorldToClient::EditAck { seq: s, result } if *s == seq => Some(*result),
+                _ => None,
+            })
     };
-    net.step_until_or(
-        |net| server_block(net, block) == Some(BlockId::AIR),
-        describe,
+    net.step_until(|net| ack(net).is_some());
+    assert_eq!(
+        ack(net),
+        Some(EditResult::Accepted),
+        "edit {seq} of {block:?}"
     );
+    assert_eq!(server_block(net, block), Some(BlockId::AIR));
+    let chunk = block.chunk();
     net.step_until_or(
         |net| {
             !net.server
@@ -1360,7 +1360,14 @@ fn break_and_save(net: &mut Net, seq: u32, block: game_voxel::BlockPos) {
                 .resource::<ChunkSaves>()
                 .is_unconfirmed(chunk)
         },
-        describe,
+        |net| {
+            let saves = net.server.world().resource::<ChunkSaves>();
+            format!(
+                "saves halted {}, accepting edits {}",
+                saves.halted(),
+                saves.accepts_edits()
+            )
+        },
     );
     net.steps(2);
     assert!(net.server.world().resource::<ChunkSaves>().accepts_edits());
@@ -1394,7 +1401,7 @@ fn edits_survive_restarts_in_the_spawn_area_and_beyond() {
     break_and_save(&mut net, 0, near);
     let far_chunk = {
         let spawn = net.spawn_chunk();
-        ChunkPos::new(spawn.x + 4, spawn.y - 1, spawn.z)
+        spawn.offset(4, -1, 0)
     };
     let far = far_chunk.block(LocalPos::new(16, 14, 16).unwrap());
     net.hold_in(far_chunk);
@@ -1484,7 +1491,7 @@ fn an_edited_chunk_left_behind_unloads_and_comes_back_edited() {
     );
     net.own_player();
     let spawn = net.spawn_chunk();
-    let far_chunk = ChunkPos::new(spawn.x + 4, spawn.y - 1, spawn.z);
+    let far_chunk = spawn.offset(4, -1, 0);
     let far = far_chunk.block(LocalPos::new(16, 14, 16).unwrap());
     net.hold_in(far_chunk);
     net.step_until(|net| server_block(net, far).is_some());

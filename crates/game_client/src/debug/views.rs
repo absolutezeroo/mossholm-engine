@@ -139,7 +139,7 @@ fn draw_chunk_borders(
         for dz in -r..=r {
             for dx in -r..=r {
                 if (dx, dy, dz) != (0, 0, 0) {
-                    let chunk = ChunkPos::new(center.x + dx, center.y + dy, center.z + dz);
+                    let chunk = center.offset(dx, dy, dz);
                     gizmos.cube(chunk_box(chunk), settings.chunk_border_color);
                 }
             }

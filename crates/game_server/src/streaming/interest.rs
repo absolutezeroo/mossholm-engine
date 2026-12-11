@@ -208,13 +208,8 @@ mod tests {
         fn drawn_neighbours_are_sent(interest in any_interest(), centre in any_centre()) {
             let sent: BTreeSet<_> = interest.wanted(centre).into_iter().collect();
             for pos in interest.drawn().wanted(centre) {
-                for dy in -1..=1 {
-                    for dz in -1..=1 {
-                        for dx in -1..=1 {
-                            let n = ChunkPos::new(pos.x + dx, pos.y + dy, pos.z + dz);
-                            prop_assert!(!n.is_in_world() || sent.contains(&n), "{pos:?} {n:?}");
-                        }
-                    }
+                for n in pos.neighbourhood() {
+                    prop_assert!(!n.is_in_world() || sent.contains(&n), "{pos:?} {n:?}");
                 }
             }
         }

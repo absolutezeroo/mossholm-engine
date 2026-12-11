@@ -62,7 +62,7 @@ pub fn decode_chunk(
     if !pos.is_in_world() {
         return Err(ChunkError::OutOfWorld);
     }
-    let known = |block: BlockId| usize::from(block.0) < registry.len();
+    let known = |block: BlockId| registry.contains(block);
     match payload {
         ChunkPayload::Uniform(block) if known(*block) => Ok(ChunkStorage::Uniform(*block)),
         ChunkPayload::Uniform(block) => Err(ChunkError::UnknownBlock(*block)),
@@ -369,7 +369,7 @@ impl Arrivals<'_> {
             RevisionCheck::Next => {}
         }
         *held = revision;
-        if usize::from(block.0) >= self.registry.len() {
+        if !self.registry.contains(block) {
             // The chunk changed on the server and we cannot show how: stale, like a gap
             // (INV-16: an id outside the registry is never written).
             debug!(

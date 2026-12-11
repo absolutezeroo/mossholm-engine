@@ -116,9 +116,13 @@ pub fn parse_character(src: &str) -> Result<CharacterDef, ParseError> {
     parse_ron(src)
 }
 
-/// Parses and validates a character file.
-pub fn load_character(src: &str) -> Result<CharacterDef, LoadError> {
-    let def = parse_character(src).map_err(LoadError::Character)?;
+/// Parses and validates the character file `file` (its path as shown to the user, named by a
+/// parse error), whose text is `src`.
+pub fn load_character(file: &str, src: &str) -> Result<CharacterDef, LoadError> {
+    let def = parse_character(src).map_err(|error| LoadError::Character {
+        file: file.to_owned(),
+        error,
+    })?;
     let errors = validate_character(&def);
     if errors.is_empty() {
         Ok(def)
@@ -308,7 +312,7 @@ mod tests {
     const HUMANOID: &str = include_str!("../../../content/core/characters/humanoid.ron");
 
     fn humanoid() -> CharacterDef {
-        load_character(HUMANOID).unwrap()
+        load_character("humanoid.ron", HUMANOID).unwrap()
     }
 
     #[test]
@@ -443,5 +447,19 @@ mod tests {
         ] {
             assert!(!check(bad), "{bad}");
         }
+    }
+
+    /// A character file that does not parse is reported with its file name, like every
+    /// content file.
+    #[test]
+    fn a_character_parse_error_names_its_file() {
+        let error = load_character("content/core/characters/broken.ron", "(nodes: [").unwrap_err();
+        assert!(matches!(error, LoadError::Character { .. }), "{error:?}");
+        assert!(
+            error
+                .to_string()
+                .starts_with("content/core/characters/broken.ron:"),
+            "{error}"
+        );
     }
 }

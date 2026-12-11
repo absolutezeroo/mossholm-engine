@@ -43,7 +43,7 @@ fn cube(center: ChunkPos, r: i32, chunk: &ChunkStorage) -> VoxelWorld {
     for y in -r..=r {
         for z in -r..=r {
             for x in -r..=r {
-                let pos = ChunkPos::new(center.x + x, center.y + y, center.z + z);
+                let pos = center.offset(x, y, z);
                 world.insert_chunk(pos, chunk.clone());
             }
         }
@@ -459,16 +459,12 @@ fn view_rank_is_robust() {
     let forward = Vec3::new(1.0, -0.3, 0.2);
     let view = ViewPoint::new(center, forward, 5.0);
     let mut all: Vec<ChunkPos> = (-3..=3)
-        .flat_map(|y| {
-            (-3..=3).flat_map(move |z| {
-                (-3..=3).map(move |x| ChunkPos::new(center.x + x, center.y + y, center.z + z))
-            })
-        })
+        .flat_map(|y| (-3..=3).flat_map(move |z| (-3..=3).map(move |x| center.offset(x, y, z))))
         .collect();
     all.sort_by_key(|&pos| view.rank(pos));
     assert_eq!(all[0], center);
     // The neighbour most nearly ahead ranks at 0.1² of 1 chunk² at most, still above 0.
-    let next = view.rank(ChunkPos::new(center.x + 1, center.y, center.z));
+    let next = view.rank(center.offset(1, 0, 0));
     assert!(next.0 > 0, "{next:?}");
 }
 

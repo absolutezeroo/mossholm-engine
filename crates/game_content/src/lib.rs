@@ -122,8 +122,10 @@ pub enum LoadError {
     Manifest { file: String, error: ParseError },
     #[error("worldgen.ron:{0}")]
     Worldgen(ParseError),
-    #[error("character file:{0}")]
-    Character(ParseError),
+    /// A character file (`file` as shown to the user, such as
+    /// `content/core/characters/humanoid.ron`) that does not parse.
+    #[error("{file}:{error}")]
+    Character { file: String, error: ParseError },
     #[error("{} content error(s):{}", .0.len(), bullet_list(.0))]
     Invalid(Vec<ContentError>),
     #[error(transparent)]

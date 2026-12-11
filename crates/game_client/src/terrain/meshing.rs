@@ -116,7 +116,9 @@ pub const MAX_VIEW_BONUS: f32 = 0.9;
 /// world (where blocks read as air). Otherwise border faces and AO would be wrong. 27 lookups:
 /// for the edit path (a few chunks per edit); the async path reads [`MeshQueue`]'s counters.
 pub fn neighbours_ready(world: &VoxelWorld, pos: ChunkPos) -> bool {
-    neighbourhood(pos).all(|n| !n.is_in_world() || world.chunk(n).is_some())
+    pos.neighbourhood()
+        .into_iter()
+        .all(|n| !n.is_in_world() || world.chunk(n).is_some())
 }
 
 /// Whether chunk `pos` has no visible face, known without meshing it: outside the world (it
@@ -129,25 +131,13 @@ pub fn known_empty(world: &VoxelWorld, registry: &BlockRegistry, pos: ChunkPos) 
         return true;
     }
     world.chunk(pos).is_some_and(|chunk| {
-        mesh_known_empty(chunk, registry, |face| {
-            let [dx, dy, dz] = face.offset();
-            world.chunk(ChunkPos::new(pos.x + dx, pos.y + dy, pos.z + dz))
-        })
+        mesh_known_empty(chunk, registry, |face| world.chunk(pos.adjacent(face)))
     })
 }
 
 /// The 26 neighbours of `pos` (faces, edges, corners), without `pos`.
 fn neighbours(pos: ChunkPos) -> impl Iterator<Item = ChunkPos> {
-    neighbourhood(pos).filter(move |&n| n != pos)
-}
-
-/// `pos` and its 26 neighbours (faces, edges, corners).
-fn neighbourhood(pos: ChunkPos) -> impl Iterator<Item = ChunkPos> {
-    (-1..=1).flat_map(move |dy| {
-        (-1..=1).flat_map(move |dz| {
-            (-1..=1).map(move |dx| ChunkPos::new(pos.x + dx, pos.y + dy, pos.z + dz))
-        })
-    })
+    pos.neighbourhood().into_iter().filter(move |&n| n != pos)
 }
 
 pub fn plugin(app: &mut App) {

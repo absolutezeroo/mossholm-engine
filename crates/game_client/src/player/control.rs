@@ -346,8 +346,8 @@ fn select_block(
 
 /// Blocks the player may place, in registry order: the hotbar until there is an inventory.
 pub fn placeable_blocks(registry: &BlockRegistry) -> impl Iterator<Item = BlockId> + '_ {
-    (0..registry.len())
-        .filter_map(|i| u16::try_from(i).ok().map(BlockId))
+    registry
+        .ids()
         .filter(|&id| registry.is(id, BlockFlags::PLACEABLE))
 }
 

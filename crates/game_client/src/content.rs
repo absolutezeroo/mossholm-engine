@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
-use game_content::{CORE_PACK_ID, CharacterDef};
+use game_content::{CORE_PACK_ID, CharacterDef, folder_listing};
 use game_voxel::BlockRegistry;
 
 use crate::terrain::textures::{BlockTextures, DecodedTexture};
@@ -39,7 +39,8 @@ pub fn load_humanoid(content_dir: &Path) -> anyhow::Result<CharacterDef> {
         .join("characters/humanoid.ron");
     let source =
         std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
-    game_content::load_character(&source).with_context(|| format!("loading {}", path.display()))
+    game_content::load_character(&path.display().to_string(), &source)
+        .with_context(|| format!("loading {}", path.display()))
 }
 
 /// The block appearances and textures of the core pack (`<content_dir>/core/assets/`, ADR
@@ -100,49 +101,43 @@ fn read_file(path: &Path) -> anyhow::Result<String> {
 /// [`game_content::load_core_pack`], which validates the names: every entry except dotfiles,
 /// a subfolder as `name/` so that it is reported, **sorted by name** (`read_dir` order is
 /// unspecified).
-// ponytail: same lines as `read_block_files` in `game_server::startup` and in
-// `game_worldgen`'s `worldmap` example (the client may not depend on the server and
-// `game_content` does no I/O); keep the three identical, each has the same test. This one goes
-// away once the client receives the registry from the server (ADR 0012).
+// The listing rule is `game_content::folder_listing` (no I/O there); only the reading is
+// here, as in `game_client::content`/`game_server::startup` and the `worldmap` example.
 fn read_block_files(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
-    let mut files = Vec::new();
-    for entry in std::fs::read_dir(dir).with_context(|| format!("listing {}", dir.display()))? {
-        let entry = entry.with_context(|| format!("listing {}", dir.display()))?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') {
-            continue;
-        }
-        let path = entry.path();
-        if path.is_dir() {
-            files.push((format!("{name}/"), String::new()));
-        } else {
+    folder_listing(folder_entries(dir)?)
+        .into_iter()
+        .map(|(name, is_dir)| {
+            if is_dir {
+                return Ok((name, String::new()));
+            }
+            let path = dir.join(&name);
             let contents = std::fs::read_to_string(&path)
                 .with_context(|| format!("reading {}", path.display()))?;
-            files.push((name, contents));
-        }
-    }
-    files.sort();
-    Ok(files)
+            Ok((name, contents))
+        })
+        .collect()
+}
+
+/// The `(file name, is a folder)` pairs of `dir`, unsorted and unfiltered (the rule is
+/// `game_content::folder_listing`'s).
+fn folder_entries(dir: &Path) -> anyhow::Result<Vec<(String, bool)>> {
+    std::fs::read_dir(dir)
+        .with_context(|| format!("listing {}", dir.display()))?
+        .map(|entry| {
+            let entry = entry.with_context(|| format!("listing {}", dir.display()))?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            Ok((name, entry.path().is_dir()))
+        })
+        .collect()
 }
 
 /// The entry names of `dir` as [`read_block_files`] lists them (dotfiles left out, a
 /// subfolder as `name/`, sorted), without reading them: for binary assets such as PNGs.
 fn list_files(dir: &Path) -> anyhow::Result<Vec<String>> {
-    let mut names = Vec::new();
-    for entry in std::fs::read_dir(dir).with_context(|| format!("listing {}", dir.display()))? {
-        let entry = entry.with_context(|| format!("listing {}", dir.display()))?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') {
-            continue;
-        }
-        names.push(if entry.path().is_dir() {
-            format!("{name}/")
-        } else {
-            name
-        });
-    }
-    names.sort();
-    Ok(names)
+    Ok(folder_listing(folder_entries(dir)?)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect())
 }
 
 #[cfg(test)]

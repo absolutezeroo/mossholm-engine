@@ -394,7 +394,7 @@ proptest! {
         step in (-1..=1, -1..=1, -1..=1),
         trips in 2usize..6,
     ) {
-        let next = ChunkPos::new(centre.x + step.0, centre.y + step.1, centre.z + step.2);
+        let next = centre.offset(step.0, step.1, step.2);
         let mut client = ClientChunks::new(small(), 16);
         client.set_centre(centre);
         drain(&mut client);
@@ -454,7 +454,7 @@ proptest! {
             // Hold part of the cylinder, some of it in flight.
             let sent = client.take_next(sent_per_stop, |_| Availability::Ready(REV)).len();
             client.ack(u16::try_from(sent / 2).unwrap());
-            let next = ChunkPos::new(centre.x + x, centre.y + y, centre.z + z);
+            let next = centre.offset(x, y, z);
             let expected = client.clone().unload_outside(next);
             prop_assert_eq!(client.set_centre(next), expected);
             centre = next;

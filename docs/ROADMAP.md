@@ -52,20 +52,15 @@ renamed (4bb58c3, 4056922). What is left waits for the owner:
    game window (may kill without a save: note what happens); a network client
    (`game_client`) seeing the dedicated server stop at once over UDP; on Linux,
    `kill -TERM` and closing the terminal (`SIGHUP`).
-3. **An unexplained test timeout** (2026-12-11): `game_server::connection`
-   `edits_survive_restarts_in_the_spawn_area_and_beyond` hung past nextest's 120 s once, in a
-   full `cargo xtask ci` run (it takes under 1 s; not reproduced in 9 runs alone or beside the
-   kill tests). The harness deadline was 120 s too, so nextest killed it before the stuck wait
-   could say which one: it is now 60 s, and the waits (`step_until`, `own_player`,
-   `break_and_save`) are `#[track_caller]`, so a recurrence names its line. Investigate it
-   then; never rerun it until it passes. It recurred once more the same day, in a full CI run
-   with unrelated client changes: stuck in session 1's `break_and_save` of the far chunk (not
-   reproduced in 3 full `nextest` runs). `break_and_save` now reports on a timeout the server's
-   `EditAck` for that edit and the saves' state (halted, accepting edits, chunk unconfirmed).
-   Hypothesis to confirm: a transient SQLite I/O error under heavy temporary-file churn (the
-   kill tests run beside it; antivirus scanning) fails a commit, which halts the saves by
-   design, so the chunk stays unconfirmed for good. If confirmed, the fix is in the design
-   (a retry of transient write errors before halting), not in the test.
+3. **A flaky test, most likely explained** (2026-12-11): `game_server::connection`
+   `edits_survive_restarts_in_the_spawn_area_and_beyond` timed out three times in full CI runs,
+   always as the last test, when the machine got idle. The diagnosing wait showed the server
+   refusing the second edit while the saves were fine. Most likely cause (consistent with every
+   observation, not proven: `EditAck` carries no reason): the edit cooldown
+   (`game_sim::EDIT_COOLDOWN_TICKS`, 6 ticks between two accepted edits), since the harness only
+   waited for the first edit's save, which takes fewer steps when the writer answers fast.
+   `break_and_save` now lets the cooldown pass and fails at once, with the server's answer, on a
+   refused edit. If it recurs, look at the link's `EditLimiter` rejection counters.
 
 ## Phase 2: persistence (blocks everything that must survive a restart)
 

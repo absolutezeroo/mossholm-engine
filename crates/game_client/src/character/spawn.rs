@@ -229,7 +229,7 @@ mod tests {
     /// skeleton's meshes.
     fn character_world(index: AnimationNodeIndex) -> (World, Handle<StandardMaterial>) {
         let mut world = World::new();
-        world.insert_resource(Humanoid(load_character(HUMANOID).unwrap()));
+        world.insert_resource(Humanoid(load_character("humanoid.ron", HUMANOID).unwrap()));
         world.init_resource::<Assets<StandardMaterial>>();
         world.init_resource::<Assets<CharacterMaterial>>();
         world.init_resource::<CharacterMaterials>();

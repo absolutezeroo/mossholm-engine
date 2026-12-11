@@ -134,7 +134,7 @@ fn an_unreadable_chunk_stops_the_prefill_before_any_write() {
     let worlds = TempDir::new("prefill", "corrupt");
     let (mut store, generator) = open(&worlds);
     let centre = spawn_feet(&generator).block().chunk();
-    let beside = ChunkPos::new(centre.x + 1, centre.y, centre.z);
+    let beside = centre.offset(1, 0, 0);
     store
         .world
         .database

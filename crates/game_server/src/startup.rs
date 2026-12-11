@@ -79,29 +79,34 @@ pub fn load_core_pack(content_dir: &Path) -> anyhow::Result<(BlockRegistry, Pack
 /// [`game_content::load_core_pack`], which validates the names: every entry except dotfiles
 /// (editor swap files), a subfolder as `name/` so that it is reported, **sorted by name**
 /// (`read_dir` order is unspecified).
-// ponytail: same lines as `read_block_files` in `game_client::content` and in
-// `game_worldgen`'s `worldmap` example (the client may not depend on the server and
-// `game_content` does no I/O); keep the three identical, each has the same test. The client's
-// goes away once it receives the registry from the server (ADR 0012).
+// The listing rule is `game_content::folder_listing` (no I/O there); only the reading is
+// here, as in `game_client::content`/`game_server::startup` and the `worldmap` example.
 fn read_block_files(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
-    let mut files = Vec::new();
-    for entry in std::fs::read_dir(dir).with_context(|| format!("listing {}", dir.display()))? {
-        let entry = entry.with_context(|| format!("listing {}", dir.display()))?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') {
-            continue;
-        }
-        let path = entry.path();
-        if path.is_dir() {
-            files.push((format!("{name}/"), String::new()));
-        } else {
+    game_content::folder_listing(folder_entries(dir)?)
+        .into_iter()
+        .map(|(name, is_dir)| {
+            if is_dir {
+                return Ok((name, String::new()));
+            }
+            let path = dir.join(&name);
             let contents = std::fs::read_to_string(&path)
                 .with_context(|| format!("reading {}", path.display()))?;
-            files.push((name, contents));
-        }
-    }
-    files.sort();
-    Ok(files)
+            Ok((name, contents))
+        })
+        .collect()
+}
+
+/// The `(file name, is a folder)` pairs of `dir`, unsorted and unfiltered (the rule is
+/// `game_content::folder_listing`'s).
+fn folder_entries(dir: &Path) -> anyhow::Result<Vec<(String, bool)>> {
+    std::fs::read_dir(dir)
+        .with_context(|| format!("listing {}", dir.display()))?
+        .map(|entry| {
+            let entry = entry.with_context(|| format!("listing {}", dir.display()))?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            Ok((name, entry.path().is_dir()))
+        })
+        .collect()
 }
 
 /// Builds the world generator of the opened world (the seed and settings of its `world.ron`,
