@@ -105,7 +105,9 @@ pub struct TickTimes {
 }
 
 impl TickTimes {
-    /// The phase that took longest, by name, for the slow-tick log.
+    /// The phase that took longest, by name, for the slow-tick log. On a tie the earlier
+    /// phase wins (a later one must be strictly longer to replace it), so all-zero times name
+    /// `receive`.
     pub fn largest_phase(&self) -> (&'static str, Duration) {
         [
             ("receive", self.receive),

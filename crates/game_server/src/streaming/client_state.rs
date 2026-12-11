@@ -5,7 +5,7 @@ use std::fmt;
 
 use game_voxel::{ChunkPos, ChunkRevision};
 
-use super::interest::Interest;
+use super::interest::{Interest, offset};
 use super::order::{MAX_VIEW_BONUS, Order, View, ViewTables, next_sector, rank};
 
 /// Chunks sent but not yet acknowledged, at most (ADR 0014 starting value, to measure).
@@ -84,6 +84,10 @@ pub struct ClientChunks {
     /// Sent and not acknowledged, in send order: the channel is ordered, so a cumulative
     /// `ChunkAck { count }` acknowledges the `count` oldest.
     in_flight: VecDeque<ChunkPos>,
+    /// How many times each position is in `in_flight`: more than once for a chunk unloaded
+    /// while in flight and sent again. An ack asks it whether a later send of the chunk is
+    /// still in flight, instead of searching the window. At most a window of entries.
+    in_flight_sends: BTreeMap<ChunkPos, usize>,
 }
 
 /// What entry `i` of the order is for a client.
@@ -112,6 +116,7 @@ impl ClientChunks {
             generated_up_to: 0,
             missing: BTreeSet::new(),
             in_flight: VecDeque::new(),
+            in_flight_sends: BTreeMap::new(),
         }
     }
 
@@ -162,11 +167,7 @@ impl ClientChunks {
         let Some(centre) = self.centre else {
             return u64::MAX;
         };
-        let d = |a: i32, b: i32| i64::from(a) - i64::from(b);
-        rank(
-            [d(pos.x, centre.x), d(pos.y, centre.y), d(pos.z, centre.z)],
-            self.view,
-        )
+        rank(offset(centre, pos), self.view)
     }
 
     pub fn interest(&self) -> Interest {
@@ -324,10 +325,7 @@ impl ClientChunks {
                 let (Some(x), Some(z)) = (old.x.checked_add(dx), old.z.checked_add(dz)) else {
                     continue;
                 };
-                let (ndx, ndz) = (
-                    i64::from(x) - i64::from(new.x),
-                    i64::from(z) - i64::from(new.z),
-                );
+                let [ndx, _, ndz] = offset(new, ChunkPos::new(x, new.y, z));
                 let column_kept = ndx * ndx + ndz * ndz <= r2;
                 if column_kept && old.y == new.y {
                     continue;
@@ -336,10 +334,11 @@ impl ClientChunks {
                     let Some(y) = old.y.checked_add(dy) else {
                         continue;
                     };
-                    if column_kept && (i64::from(y) - i64::from(new.y)).abs() <= i64::from(h) {
+                    let pos = ChunkPos::new(x, y, z);
+                    let [_, ndy, _] = offset(new, pos);
+                    if column_kept && ndy.abs() <= i64::from(h) {
                         continue;
                     }
-                    let pos = ChunkPos::new(x, y, z);
                     // In the retained box around `old`, where a bit belongs to one position
                     // only: the bit is the map's answer, without the lookup.
                     if pos.is_in_world() && self.held.contains(pos) {
@@ -372,36 +371,53 @@ impl ClientChunks {
 
     /// Takes up to `max` queued chunks, nearest first, without exceeding the window, and marks
     /// them in flight at their revision. The caller sends one `ChunkData` per entry, in order.
-    ///
-    /// Strictly nearest first: it stops at the first [`Availability::Pending`] chunk, which
-    /// stays queued (generation is prioritised by distance, so the head of the queue is
-    /// generated next). A [`Availability::Missing`] chunk is dropped from the queue and
-    /// forgotten, so the next centre change queues it again. Each call asks `availability`
-    /// about the chunks it sends, the missing ones and one pending at most; the entries it
-    /// skips (held, outside the world) cost a bit test each, and the head only moves forward:
-    /// the whole order once per centre at most. A full window walks nothing.
+    /// [`Self::take_one`] repeated: see there.
     pub fn take_next(
         &mut self,
         max: usize,
         mut availability: impl FnMut(ChunkPos) -> Availability,
     ) -> Vec<(ChunkPos, ChunkRevision)> {
-        let free = self.window.saturating_sub(self.in_flight.len());
-        let count = max.min(free);
         let mut sent = Vec::new();
-        let Some(centre) = self.centre else {
-            return sent;
-        };
-        while sent.len() < count {
+        while sent.len() < max {
+            let Some(chunk) = self.take_one(&mut availability) else {
+                break;
+            };
+            sent.push(chunk);
+        }
+        sent
+    }
+
+    /// Takes the next queued chunk unless the window is full, and marks it in flight at its
+    /// revision: the caller sends its `ChunkData`. No allocation.
+    ///
+    /// Strictly nearest first: it stops at the first [`Availability::Pending`] chunk, which
+    /// stays queued (generation is prioritised by distance, so the head of the queue is
+    /// generated next). A [`Availability::Missing`] chunk is dropped from the queue and
+    /// forgotten, so the next centre change queues it again. Each call asks `availability`
+    /// about the chunk it sends, the missing ones and one pending at most; the entries it
+    /// skips (held, outside the world) cost a bit test each, and the head only moves forward:
+    /// the whole order once per centre at most. A full window walks nothing.
+    pub fn take_one(
+        &mut self,
+        mut availability: impl FnMut(ChunkPos) -> Availability,
+    ) -> Option<(ChunkPos, ChunkRevision)> {
+        if self.in_flight.len() >= self.window {
+            return None;
+        }
+        let centre = self.centre?;
+        loop {
             match self.step(centre, self.cursor) {
-                Step::End => break,
+                Step::End => return None,
                 Step::Skip => {}
                 Step::Queued(pos) => match availability(pos) {
-                    Availability::Pending => break,
+                    Availability::Pending => return None,
                     Availability::Ready(rev) => {
                         self.chunks.insert(pos, ChunkState::InFlight(rev));
                         self.held.insert(pos);
                         self.in_flight.push_back(pos);
-                        sent.push((pos, rev));
+                        *self.in_flight_sends.entry(pos).or_insert(0) += 1;
+                        self.cursor += 1;
+                        return Some((pos, rev));
                     }
                     Availability::Missing => {
                         self.missing.insert(pos);
@@ -410,7 +426,6 @@ impl ClientChunks {
             }
             self.cursor += 1;
         }
-        sent
     }
 
     /// The queued chunks the server should generate next for this client: up to `max` of
@@ -471,8 +486,14 @@ impl ClientChunks {
                 break;
             };
             // Unloaded then sent again: the later send is still in flight.
-            if self.in_flight.contains(&pos) {
-                continue;
+            match self.in_flight_sends.get_mut(&pos) {
+                Some(sends) if *sends > 1 => {
+                    *sends -= 1;
+                    continue;
+                }
+                _ => {
+                    self.in_flight_sends.remove(&pos);
+                }
             }
             if let Some(state) = self.chunks.get_mut(&pos)
                 && let ChunkState::InFlight(rev) = *state
@@ -487,8 +508,7 @@ impl ClientChunks {
 
 /// Whether `a` and `b` are the same chunk or neighbours (faces, edges, corners).
 fn is_adjacent(a: ChunkPos, b: ChunkPos) -> bool {
-    let near = |a: i32, b: i32| (i64::from(a) - i64::from(b)).abs() <= 1;
-    near(a.x, b.x) && near(a.y, b.y) && near(a.z, b.z)
+    offset(a, b).iter().all(|d| d.abs() <= 1)
 }
 
 /// The held chunks as one bit per cell of a box the size of the retained cylinder's bounding

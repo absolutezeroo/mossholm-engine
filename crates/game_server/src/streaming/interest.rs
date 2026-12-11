@@ -88,8 +88,7 @@ impl Interest {
 
     /// Whether `pos` is in this cylinder around `centre`. Total for every `i32`.
     pub fn contains(self, centre: ChunkPos, pos: ChunkPos) -> bool {
-        let d = |a: i32, b: i32| i64::from(a) - i64::from(b);
-        let (dx, dy, dz) = (d(pos.x, centre.x), d(pos.y, centre.y), d(pos.z, centre.z));
+        let [dx, dy, dz] = offset(centre, pos);
         let radius = i64::from(self.radius);
         pos.is_in_world()
             && dx * dx + dz * dz <= radius * radius
@@ -107,9 +106,14 @@ impl Interest {
 
 /// Squared distance between the centres of two chunks, in chunks. Total for every `i32`.
 pub fn distance_squared(a: ChunkPos, b: ChunkPos) -> i64 {
-    let d = |a: i32, b: i32| i64::from(a) - i64::from(b);
-    let (dx, dy, dz) = (d(a.x, b.x), d(a.y, b.y), d(a.z, b.z));
+    let [dx, dy, dz] = offset(a, b);
     dx * dx + dy * dy + dz * dz
+}
+
+/// `to - from` per axis, `[dx, dy, dz]` in chunks, as `i64`: total for every `i32`.
+pub(super) fn offset(from: ChunkPos, to: ChunkPos) -> [i64; 3] {
+    let d = |a: i32, b: i32| i64::from(a) - i64::from(b);
+    [d(to.x, from.x), d(to.y, from.y), d(to.z, from.z)]
 }
 
 #[cfg(test)]

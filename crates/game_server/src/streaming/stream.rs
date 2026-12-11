@@ -367,10 +367,10 @@ impl ChunkStream {
         self.budget = self.budget.saturating_add(refill).min(cap);
         let mut out = Vec::new();
         while self.budget > 0 {
-            let Some((pos, _)) = self.chunks.take_next(1, &availability).pop() else {
+            let Some((pos, _)) = self.chunks.take_one(&availability) else {
                 break;
             };
-            // Present: `take_next` only returns chunks `availability` found in the same cache.
+            // Present: `take_one` only returns chunks `availability` found in the same cache.
             // If not, the slot stays taken until an ack that will never come: say so loudly.
             let Some(message) = messages.0.get(&pos) else {
                 error!(?pos, "chunk in flight missing from the cache");

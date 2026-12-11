@@ -75,16 +75,17 @@ pub(super) fn plugin(app: &mut App) {
         });
     }
     app.add_systems(TickStart, start_tick)
-        .add_systems(SimulationStart, |mut clock: ResMut<'_, TickClock>| {
-            clock.simulation = Some(Instant::now());
-        })
-        .add_systems(UpdateStart, |mut clock: ResMut<'_, TickClock>| {
-            clock.update = Some(Instant::now());
-        })
-        .add_systems(SendStart, |mut clock: ResMut<'_, TickClock>| {
-            clock.send = Some(Instant::now());
-        })
+        .add_systems(SimulationStart, mark(|clock| &mut clock.simulation))
+        .add_systems(UpdateStart, mark(|clock| &mut clock.update))
+        .add_systems(SendStart, mark(|clock| &mut clock.send))
         .add_systems(TickEnd, end_tick);
+}
+
+/// The system of a phase mark: reads the clock into the [`TickClock`] field `field` picks.
+fn mark(
+    field: fn(&mut TickClock) -> &mut Option<Instant>,
+) -> impl FnMut(ResMut<'_, TickClock>) {
+    move |mut clock: ResMut<'_, TickClock>| *field(&mut clock) = Some(Instant::now())
 }
 
 /// [`TickStart`] first and [`TickEnd`] last, the phase marks right before the schedules that

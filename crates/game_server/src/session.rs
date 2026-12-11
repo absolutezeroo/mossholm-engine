@@ -107,8 +107,9 @@ fn spawn_player(
     stopping: Option<Res<'_, crate::shutdown::Stopping>>,
     mut commands: Commands<'_, '_>,
 ) {
-    // The server is closing: lightyear's `Stop` disconnects this link in the same frame.
-    if stopping.is_some() {
+    // The server is closing: lightyear's `Stop` disconnects this link in the same frame. An
+    // observer has no `run_if`: the same condition as the systems, called by hand.
+    if !crate::shutdown::running(stopping) {
         return;
     }
     let link = trigger.entity;
