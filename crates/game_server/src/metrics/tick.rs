@@ -154,9 +154,16 @@ pub(super) fn end_tick(
         chunks_generating: generation
             .as_ref()
             .map_or(0, |generation| generation.in_progress_len()),
-        chunks_generated: generation.map_or(0, |generation| generation.generated),
         ..Counters::default()
     };
+    if let Some(generation) = generation {
+        counters.chunks_generated = generation.generated;
+        counters.chunks_read = generation.loaded;
+        counters.chunk_loads_failed = generation.load_retries;
+        counters.chunks_quarantined = generation.quarantined;
+        counters.lookup_waits = generation.lookup_waits;
+        counters.acquire_updates = generation.acquire_updates;
+    }
     // One of each per connected link: at most `max_players`.
     for stream in &streams {
         counters.clients += 1;

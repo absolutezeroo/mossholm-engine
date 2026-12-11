@@ -43,8 +43,32 @@ pub const CLIENTS: DiagnosticPath = DiagnosticPath::const_new("server/clients");
 pub const CHUNKS_LOADED: DiagnosticPath = DiagnosticPath::const_new("server/chunks/loaded");
 /// Generation tasks in flight.
 pub const CHUNKS_GENERATING: DiagnosticPath = DiagnosticPath::const_new("server/chunks/generating");
-/// Chunks generated since the server started (a running total).
+/// Chunks generated since the server started (a running total): never saved, so misses.
 pub const CHUNKS_GENERATED: DiagnosticPath = DiagnosticPath::const_new("server/chunks/generated");
+/// Chunks read back from the world database since the server started (hits).
+pub const CHUNKS_READ: DiagnosticPath = DiagnosticPath::const_new("server/chunks/read");
+/// Chunk loads that failed for a passing reason (each retried) and saved chunks found
+/// unreadable (quarantined), since the server started: both should stay 0.
+pub const CHUNK_LOADS_FAILED: DiagnosticPath =
+    DiagnosticPath::const_new("server/chunks/load_failures");
+pub const CHUNKS_QUARANTINED: DiagnosticPath =
+    DiagnosticPath::const_new("server/chunks/quarantined");
+/// World database lookups since the server started, by wait from the acquire's start to the
+/// answer (running totals per bucket): under 1 ms, 1 to 5, 5 to 33 (a tick), 33 and over.
+pub const LOOKUP_UNDER_1MS: DiagnosticPath =
+    DiagnosticPath::const_new("server/acquire/lookup_under_1ms");
+pub const LOOKUP_1_TO_5MS: DiagnosticPath =
+    DiagnosticPath::const_new("server/acquire/lookup_1_to_5ms");
+pub const LOOKUP_5_TO_33MS: DiagnosticPath =
+    DiagnosticPath::const_new("server/acquire/lookup_5_to_33ms");
+pub const LOOKUP_33MS_AND_OVER: DiagnosticPath =
+    DiagnosticPath::const_new("server/acquire/lookup_33ms_and_over");
+/// Acquires integrated since the server started, by server updates from start to integration
+/// (running totals per bucket): 1 (no update added), 2, 3 and more.
+pub const ACQUIRE_UPDATES_1: DiagnosticPath = DiagnosticPath::const_new("server/acquire/updates_1");
+pub const ACQUIRE_UPDATES_2: DiagnosticPath = DiagnosticPath::const_new("server/acquire/updates_2");
+pub const ACQUIRE_UPDATES_3_AND_MORE: DiagnosticPath =
+    DiagnosticPath::const_new("server/acquire/updates_3_and_more");
 /// Chunks sent and not acknowledged yet.
 pub const CHUNKS_IN_FLIGHT: DiagnosticPath = DiagnosticPath::const_new("server/chunks/in_flight");
 /// Chunks and bytes sent to the connected clients (running totals).
@@ -55,7 +79,7 @@ pub const EDITS_ACCEPTED: DiagnosticPath = DiagnosticPath::const_new("server/edi
 pub const EDITS_REJECTED: DiagnosticPath = DiagnosticPath::const_new("server/edits/rejected");
 
 /// Every `server/...` diagnostic with its suffix.
-pub const PATHS: [(DiagnosticPath, &str); 18] = [
+pub const PATHS: [(DiagnosticPath, &str); 28] = [
     (TICK_MS, " ms"),
     (TICK_PERIOD_MS, " ms"),
     (TICK_RECEIVE_MS, " ms"),
@@ -69,6 +93,16 @@ pub const PATHS: [(DiagnosticPath, &str); 18] = [
     (CHUNKS_LOADED, ""),
     (CHUNKS_GENERATING, ""),
     (CHUNKS_GENERATED, ""),
+    (CHUNKS_READ, ""),
+    (CHUNK_LOADS_FAILED, ""),
+    (CHUNKS_QUARANTINED, ""),
+    (LOOKUP_UNDER_1MS, ""),
+    (LOOKUP_1_TO_5MS, ""),
+    (LOOKUP_5_TO_33MS, ""),
+    (LOOKUP_33MS_AND_OVER, ""),
+    (ACQUIRE_UPDATES_1, ""),
+    (ACQUIRE_UPDATES_2, ""),
+    (ACQUIRE_UPDATES_3_AND_MORE, ""),
     (CHUNKS_IN_FLIGHT, ""),
     (CHUNKS_SENT, ""),
     (BYTES_SENT, " B"),
@@ -108,6 +142,13 @@ pub struct ServerMetricsSample {
     pub chunks_loaded: usize,
     pub chunks_generating: usize,
     pub chunks_generated: u64,
+    /// Read back from the world database (`game_server::ServerMetrics::chunks_read`).
+    pub chunks_read: u64,
+    pub chunk_loads_failed: u64,
+    pub chunks_quarantined: u64,
+    /// Running totals per bucket (see [`LOOKUP_UNDER_1MS`] and [`ACQUIRE_UPDATES_1`]).
+    pub lookup_waits: [u64; 4],
+    pub acquire_updates: [u64; 3],
     pub chunks_in_flight: usize,
     pub chunks_sent: u64,
     pub bytes_sent: u64,
@@ -247,6 +288,16 @@ fn read_server_metrics(
         (CHUNKS_LOADED, sample.chunks_loaded as f64),
         (CHUNKS_GENERATING, sample.chunks_generating as f64),
         (CHUNKS_GENERATED, sample.chunks_generated as f64),
+        (CHUNKS_READ, sample.chunks_read as f64),
+        (CHUNK_LOADS_FAILED, sample.chunk_loads_failed as f64),
+        (CHUNKS_QUARANTINED, sample.chunks_quarantined as f64),
+        (LOOKUP_UNDER_1MS, sample.lookup_waits[0] as f64),
+        (LOOKUP_1_TO_5MS, sample.lookup_waits[1] as f64),
+        (LOOKUP_5_TO_33MS, sample.lookup_waits[2] as f64),
+        (LOOKUP_33MS_AND_OVER, sample.lookup_waits[3] as f64),
+        (ACQUIRE_UPDATES_1, sample.acquire_updates[0] as f64),
+        (ACQUIRE_UPDATES_2, sample.acquire_updates[1] as f64),
+        (ACQUIRE_UPDATES_3_AND_MORE, sample.acquire_updates[2] as f64),
         (CHUNKS_IN_FLIGHT, sample.chunks_in_flight as f64),
         (CHUNKS_SENT, sample.chunks_sent as f64),
         (BYTES_SENT, sample.bytes_sent as f64),

@@ -69,14 +69,19 @@ pub struct ServerJson {
     pub clients: usize,
     pub chunks: ServerChunksJson,
     pub edits: ServerEditsJson,
+    pub acquire: ServerAcquireJson,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ServerChunksJson {
     pub loaded: usize,
     pub generating: usize,
-    /// Since the server started.
+    /// Since the server started: generated (never saved), read back from the world database,
+    /// loads failed for a passing reason (retried), saved chunks found unreadable.
     pub generated: u64,
+    pub read: u64,
+    pub load_failures: u64,
+    pub quarantined: u64,
     /// Sent, not acknowledged yet.
     pub in_flight: usize,
     /// To the connected clients since each connected.
@@ -88,6 +93,15 @@ pub struct ServerChunksJson {
 pub struct ServerEditsJson {
     pub accepted: u64,
     pub rejected: u64,
+}
+
+/// Chunk acquires (load from the world database, else generate) since the server started.
+#[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ServerAcquireJson {
+    /// Lookups by wait: under 1 ms, 1 to 5, 5 to 33 (a tick), 33 and over.
+    pub lookup_waits: [u64; 4],
+    /// Acquires by server updates from start to integration: 1, 2, 3 and more.
+    pub updates: [u64; 3],
 }
 
 impl From<&ServerMetricsSample> for ServerJson {
@@ -110,6 +124,9 @@ impl From<&ServerMetricsSample> for ServerJson {
                 loaded: server.chunks_loaded,
                 generating: server.chunks_generating,
                 generated: server.chunks_generated,
+                read: server.chunks_read,
+                load_failures: server.chunk_loads_failed,
+                quarantined: server.chunks_quarantined,
                 in_flight: server.chunks_in_flight,
                 sent: server.chunks_sent,
                 sent_bytes: server.bytes_sent,
@@ -117,6 +134,10 @@ impl From<&ServerMetricsSample> for ServerJson {
             edits: ServerEditsJson {
                 accepted: server.edits_accepted,
                 rejected: server.edits_rejected,
+            },
+            acquire: ServerAcquireJson {
+                lookup_waits: server.lookup_waits,
+                updates: server.acquire_updates,
             },
         }
     }
@@ -357,6 +378,8 @@ mod tests {
                 ticks: 1,
                 clients: 1,
                 chunks_loaded: 1773,
+                chunks_read: 40,
+                acquire_updates: [1700, 2, 0],
                 bytes_sent: 4096,
                 edits_accepted: 2,
                 ..ServerMetricsSample::default()
@@ -410,6 +433,10 @@ mod tests {
         assert_eq!(server["clients"], json!(1));
         assert_eq!(server["chunks"]["loaded"], json!(1773));
         assert_eq!(server["chunks"]["sent_bytes"], json!(4096));
+        assert_eq!(server["chunks"]["read"], json!(40));
+        assert_eq!(server["chunks"]["quarantined"], json!(0));
+        assert_eq!(server["acquire"]["updates"], json!([1700, 2, 0]));
+        assert_eq!(server["acquire"]["lookup_waits"], json!([0, 0, 0, 0]));
         assert_eq!(server["edits"], json!({"accepted": 2, "rejected": 0}));
     }
 

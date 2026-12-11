@@ -55,10 +55,14 @@ pub(crate) enum Acquired {
     Retry(String),
 }
 
-/// An acquire's outcome and how long it took (logs only).
+/// An acquire's outcome and how long it took (logs and metrics only).
 pub(crate) struct Acquire {
     pub outcome: Acquired,
     pub elapsed: Duration,
+    /// From the task's start to the world database's answer (see
+    /// `ChunkGeneration::lookup_waits`); `None` without a lookup (no database) or when it
+    /// failed.
+    pub lookup_wait: Option<Duration>,
 }
 
 /// The acquire task: load (if there is a database), then decode or generate.
@@ -74,10 +78,13 @@ pub(crate) async fn acquire(
         // No database, or a chunk outside the world (never saved, never generated anyway).
         _ => None,
     };
+    // Answered lookups only (found or not): a failure is counted as a failed load.
+    let lookup_wait = matches!(lookup, Some(Ok(_))).then(|| started.elapsed());
     let outcome = finish(pos, decide(lookup), &generator, block_count);
     Acquire {
         outcome,
         elapsed: started.elapsed(),
+        lookup_wait,
     }
 }
 

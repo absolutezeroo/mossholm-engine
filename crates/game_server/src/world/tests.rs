@@ -13,6 +13,8 @@ use game_voxel::{BlockId, LocalPos};
 use super::*;
 use crate::streaming::{ChunkStream, Interest, StreamingLimits, distance_squared};
 
+mod fill;
+
 fn generator() -> WorldGenerator {
     let registry = game_content::load_core_pack(
         game_content::test_support::CORE_DIR,
@@ -773,4 +775,20 @@ fn a_failed_load_is_retried_after_its_back_off_and_never_generated_over() {
     drop(app);
     writer.shutdown().unwrap();
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The lookup wait buckets: under 1 ms, 1 to 5, 5 to 33 (a tick), 33 and over, each bound
+/// starting the next bucket.
+#[test]
+fn lookup_waits_fall_in_their_buckets() {
+    use super::generation::lookup_wait_bucket;
+    let ms = Duration::from_millis;
+    assert_eq!(lookup_wait_bucket(Duration::ZERO), 0);
+    assert_eq!(lookup_wait_bucket(Duration::from_micros(999)), 0);
+    assert_eq!(lookup_wait_bucket(ms(1)), 1);
+    assert_eq!(lookup_wait_bucket(ms(4)), 1);
+    assert_eq!(lookup_wait_bucket(ms(5)), 2);
+    assert_eq!(lookup_wait_bucket(ms(32)), 2);
+    assert_eq!(lookup_wait_bucket(ms(33)), 3);
+    assert_eq!(lookup_wait_bucket(Duration::from_secs(3600)), 3);
 }

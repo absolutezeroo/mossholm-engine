@@ -813,6 +813,19 @@ impl ServerConfig {
             DB_QUEUE_CAPACITY_RANGE,
             errors,
         );
+        // The load queue has this capacity too: every acquire in flight must find room in it,
+        // or its load waits for one (`reports/Chunk existence index.md`, settings table).
+        if self.db_queue_capacity.value < self.generation_max_tasks.value {
+            errors.push(ConfigError {
+                field: "db_queue_capacity".to_owned(),
+                origin: self.db_queue_capacity.origin.clone(),
+                message: format!(
+                    "must be at least generation_max_tasks ({}): each chunk acquire in flight \
+                     may queue a load",
+                    self.generation_max_tasks.value
+                ),
+            });
+        }
         if let Err(e) = EnvFilter::builder().parse(&self.log_filter.value) {
             errors.push(ConfigError {
                 field: "log_filter".to_owned(),

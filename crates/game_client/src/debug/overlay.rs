@@ -185,10 +185,11 @@ pub fn server_lines(server: &ServerMetricsSample) -> [String; 2] {
             server.slow_ticks
         ),
         format!(
-            "Server chunks: {} loaded, {} generating, {} generated, {} in flight  Clients: {}",
+            "Server chunks: {} loaded, {} generating, {} generated, {} read, {} in flight  Clients: {}",
             server.chunks_loaded,
             server.chunks_generating,
             server.chunks_generated,
+            server.chunks_read,
             server.chunks_in_flight,
             server.clients
         ),
@@ -657,6 +658,7 @@ mod tests {
             chunks_loaded: 1773,
             chunks_generating: 12,
             chunks_generated: 4000,
+            chunks_read: 250,
             chunks_in_flight: 64,
             ..ServerMetricsSample::default()
         };
@@ -664,7 +666,7 @@ mod tests {
             server_lines(&server),
             [
                 "Server tick: 12.3 ms (slowest of 2)  recv 0.1  sim 1.2  update 10.0  send 1.0  steps 1  slow 3",
-                "Server chunks: 1773 loaded, 12 generating, 4000 generated, 64 in flight  Clients: 1",
+                "Server chunks: 1773 loaded, 12 generating, 4000 generated, 250 read, 64 in flight  Clients: 1",
             ]
         );
         let one = ServerMetricsSample { ticks: 1, ..server };

@@ -95,6 +95,7 @@ pub(super) fn log_if_slow(
         send_ms = ms(times.send),
         fixed_steps = work.fixed_steps,
         chunks_generated = work.chunks_generated,
+        chunks_read = work.chunks_read,
         chunks_sent = work.chunks_sent,
         bytes_sent = work.bytes_sent,
         edits = work.edits,

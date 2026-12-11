@@ -188,6 +188,26 @@ fn shutdown_settings_are_read_from_the_file_and_the_reserve_fits_the_timeout() {
     }
 }
 
+/// Every acquire in flight may queue a load: the queue holds at least `generation_max_tasks`.
+#[test]
+fn the_database_queue_holds_every_acquire_in_flight() {
+    let found = errors(
+        Some("(generation_max_tasks: 200, db_queue_capacity: 199)"),
+        &[],
+    );
+    assert!(
+        found.iter().any(|e| e.0 == "db_queue_capacity"),
+        "{found:?}"
+    );
+    assert!(
+        load(
+            Some("(generation_max_tasks: 200, db_queue_capacity: 200)"),
+            &[]
+        )
+        .is_ok()
+    );
+}
+
 #[test]
 fn allow_flight_is_read_from_the_file_only() {
     let config = config(Some("(allow_flight: true)"), &[]);
@@ -878,7 +898,7 @@ fn database_settings_come_from_the_file_within_their_ranges() {
         Some(
             "(db_full_sync: true, db_checkpoint_interval_secs: 3, db_busy_timeout_ms: 250, \
              db_journal_size_limit_mib: 2, db_read_connections: 4, db_queue_capacity: 64, \
-             db_quick_check: false)",
+             db_quick_check: false, generation_max_tasks: 64)",
         ),
         &[],
     )
@@ -898,7 +918,8 @@ fn database_settings_come_from_the_file_within_their_ranges() {
     let fields: Vec<String> = errors(
         Some(
             "(db_checkpoint_interval_secs: 0, db_busy_timeout_ms: 60001, \
-             db_journal_size_limit_mib: 0, db_read_connections: 9, db_queue_capacity: 15)",
+             db_journal_size_limit_mib: 0, db_read_connections: 9, db_queue_capacity: 15, \
+             generation_max_tasks: 8)",
         ),
         &[],
     )

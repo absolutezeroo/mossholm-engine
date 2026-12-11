@@ -106,6 +106,7 @@ fn work_is_the_difference_between_two_snapshots() {
         tick: u32::MAX,
         ticks: 5,
         chunks_generated: 100,
+        chunks_read: 7,
         chunks_sent: 50,
         bytes_sent: 5000,
         edits_accepted: 4,
@@ -115,6 +116,11 @@ fn work_is_the_difference_between_two_snapshots() {
     let now = Counters {
         tick: 1,
         chunks_generated: 164,
+        chunks_read: 10,
+        chunk_loads_failed: 2,
+        chunks_quarantined: 1,
+        lookup_waits: [9, 1, 0, 0],
+        acquire_updates: [170, 3, 1],
         chunks_sent: 60,
         bytes_sent: 6000,
         edits_accepted: 6,
@@ -128,12 +134,24 @@ fn work_is_the_difference_between_two_snapshots() {
             // The tick wraps.
             fixed_steps: 2,
             chunks_generated: 64,
+            chunks_read: 3,
             chunks_sent: 10,
             bytes_sent: 1000,
             edits: 3,
         }
     );
     assert_eq!((after.ticks, after.slow_ticks), (6, 1));
+    // The running totals are the counters'.
+    assert_eq!(
+        (
+            after.chunks_read,
+            after.chunk_loads_failed,
+            after.chunks_quarantined
+        ),
+        (10, 2, 1)
+    );
+    assert_eq!(after.lookup_waits, [9, 1, 0, 0]);
+    assert_eq!(after.acquire_updates, [170, 3, 1]);
     // A client left: its share of the sums goes with it, the difference reads zero.
     let left = Counters {
         chunks_sent: 0,

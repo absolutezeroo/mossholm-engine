@@ -93,6 +93,25 @@ pub const GENERATION_THREAD_NAME: &str = "worldgen";
 /// Entries of one client's send queue looked at per tick when picking chunks to generate
 /// (`ClientChunks::to_generate`): bounded work per tick, whatever the interest radius.
 const SCAN_PER_STREAM: usize = 1024;
+/// Upper bounds, in milliseconds, of the first three buckets of
+/// [`ChunkGeneration::lookup_waits`]: under 1 ms, 1 to 5, 5 to 33 (a tick), then 33 and over.
+/// Metric definitions, not tunables.
+pub const LOOKUP_WAIT_BOUNDS_MS: [u64; 3] = [1, 5, 33];
+
+/// Buckets of [`ChunkGeneration::lookup_waits`]: one more than the bounds.
+pub const LOOKUP_WAIT_BUCKETS: usize = LOOKUP_WAIT_BOUNDS_MS.len() + 1;
+/// Buckets of [`ChunkGeneration::acquire_updates`]: 1 update, 2, 3 and more.
+pub const ACQUIRE_UPDATE_BUCKETS: usize = 3;
+
+/// The bucket of [`ChunkGeneration::lookup_waits`] a lookup that waited `wait` falls in.
+pub(crate) fn lookup_wait_bucket(wait: Duration) -> usize {
+    let ms = wait.as_millis();
+    LOOKUP_WAIT_BOUNDS_MS
+        .iter()
+        .position(|&bound| ms < u128::from(bound))
+        .unwrap_or(LOOKUP_WAIT_BOUNDS_MS.len())
+}
+
 /// A generation burst of at least this many chunks is logged at `info` (the others at
 /// `debug`).
 const INFO_BURST: u32 = 64;
@@ -161,7 +180,7 @@ pub struct ChunkGeneration {
     /// One task per chunk being generated (`BTreeMap`: polled in a deterministic order).
     /// Dropping a task cancels it: a queued one never runs, a running one finishes its chunk
     /// and its result is thrown away.
-    tasks: BTreeMap<ChunkPos, Task<Acquire>>,
+    tasks: BTreeMap<ChunkPos, Running>,
     /// The generation threads, built at the first task. Declared after `tasks`, and struct
     /// fields drop in declaration order: when the server's world is dropped, the tasks are
     /// cancelled first, then `TaskPool`'s `Drop` closes the pool and joins its threads, which
@@ -186,9 +205,28 @@ pub struct ChunkGeneration {
     pub quarantined: u64,
     /// Loads that failed for a passing reason since startup (each retried later).
     pub load_retries: u64,
+    /// Lookups the world database answered (found or not; failures are `load_retries`) since
+    /// startup, by wait: under 1 ms, 1 to 5, 5 to 33 (a tick), 33 and over
+    /// ([`LOOKUP_WAIT_BOUNDS_MS`]). From the task's first poll to its resumption after the
+    /// answer: the pool's queue before the first poll is not in it, the pool's wake-up after
+    /// the answer is. A long tail with a pool busy generating is the pool, not the database:
+    /// read it with `chunks_generating` before calling it a slow lookup (trigger T1 of
+    /// `reports/Chunk existence index.md`).
+    pub lookup_waits: [u64; LOOKUP_WAIT_BUCKETS],
+    /// Acquires integrated since startup, by server updates from their start to their
+    /// integration: 1 (the next update: no update added), 2, 3 and more.
+    pub acquire_updates: [u64; ACQUIRE_UPDATE_BUCKETS],
+    /// Updates `collect_generated` ran (the clock of [`Self::acquire_updates`]).
+    updates: u64,
     /// Loads are failing (one `warn` when it starts, one `info` when it stops).
     loads_failing: bool,
     burst: Option<Burst>,
+}
+
+/// A task in flight and the update it started in.
+struct Running {
+    task: Task<Acquire>,
+    update: u64,
 }
 
 /// From the first task started while none was running to the last one integrated: one line
@@ -196,6 +234,10 @@ pub struct ChunkGeneration {
 struct Burst {
     started: Instant,
     chunks: u32,
+    /// Of `chunks`, those read from the world database and those generated (the rest failed,
+    /// was quarantined or will be retried).
+    loaded: u32,
+    generated: u32,
     /// Sum of the tasks' own durations.
     busy: Duration,
 }
@@ -216,6 +258,15 @@ impl ChunkGeneration {
     /// Tasks in flight.
     pub fn in_progress_len(&self) -> usize {
         self.tasks.len()
+    }
+
+    /// Whether every task in flight has finished (its result waits to be integrated): lets a
+    /// test make every lookup answer within its tick.
+    #[cfg(test)]
+    pub(crate) fn all_finished(&self) -> bool {
+        self.tasks
+            .values()
+            .all(|running| running.task.is_finished())
     }
 
     /// Whether the server will never have `pos` this run: outside the world, its generation
@@ -256,10 +307,18 @@ impl ChunkGeneration {
             generator.clone(),
             block_count,
         ));
-        self.tasks.insert(pos, task);
+        self.tasks.insert(
+            pos,
+            Running {
+                task,
+                update: self.updates,
+            },
+        );
         self.burst.get_or_insert_with(|| Burst {
             started: Instant::now(),
             chunks: 0,
+            loaded: 0,
+            generated: 0,
             busy: Duration::ZERO,
         });
     }
@@ -291,18 +350,24 @@ impl ChunkGeneration {
         if burst.chunks >= INFO_BURST {
             info!(
                 chunks = burst.chunks,
+                loaded = burst.loaded,
+                generated = burst.generated,
                 wall_ms = wall.as_millis(),
                 chunks_per_second = per_second.round(),
                 mean_task_us,
-                total = self.generated,
+                total_generated = self.generated,
+                total_loaded = self.loaded,
                 "chunk generation burst"
             );
         } else {
             debug!(
                 chunks = burst.chunks,
+                loaded = burst.loaded,
+                generated = burst.generated,
                 wall_ms = wall.as_millis(),
                 mean_task_us,
-                total = self.generated,
+                total_generated = self.generated,
+                total_loaded = self.loaded,
                 "chunk generation burst"
             );
         }
@@ -425,6 +490,7 @@ pub(crate) fn collect_generated(
 ) {
     let cap = limits.results_per_tick();
     let generation = &mut *generation;
+    generation.updates = generation.updates.wrapping_add(1);
     let order: Vec<ChunkPos> = round_robin(&generation.tasks, generation.collect_cursor).collect();
     let mut done = Vec::new();
     for pos in order {
@@ -432,7 +498,11 @@ pub(crate) fn collect_generated(
             break;
         }
         // Polls once; a finished task must not be polled again: removed below.
-        if let Some(acquired) = generation.tasks.get_mut(&pos).and_then(check_ready) {
+        if let Some(acquired) = generation
+            .tasks
+            .get_mut(&pos)
+            .and_then(|running| check_ready(&mut running.task))
+        {
             done.push((pos, acquired));
             generation.collect_cursor = Some(pos);
         }
@@ -440,11 +510,38 @@ pub(crate) fn collect_generated(
     if done.is_empty() {
         return;
     }
-    for (pos, Acquire { outcome, elapsed }) in done {
-        generation.tasks.remove(&pos);
+    for (
+        pos,
+        Acquire {
+            outcome,
+            elapsed,
+            lookup_wait,
+        },
+    ) in done
+    {
+        if let Some(running) = generation.tasks.remove(&pos) {
+            // 1 for an acquire started in the previous update (no update added).
+            let updates = generation.updates.wrapping_sub(running.update);
+            let bucket = usize::try_from(updates.saturating_sub(1))
+                .unwrap_or(usize::MAX)
+                .min(ACQUIRE_UPDATE_BUCKETS - 1);
+            if let Some(count) = generation.acquire_updates.get_mut(bucket) {
+                *count = count.saturating_add(1);
+            }
+        }
+        if let Some(count) =
+            lookup_wait.and_then(|wait| generation.lookup_waits.get_mut(lookup_wait_bucket(wait)))
+        {
+            *count = count.saturating_add(1);
+        }
         if let Some(burst) = &mut generation.burst {
             burst.chunks = burst.chunks.saturating_add(1);
             burst.busy = burst.busy.saturating_add(elapsed);
+            match outcome {
+                Acquired::Loaded(..) => burst.loaded = burst.loaded.saturating_add(1),
+                Acquired::Generated(..) => burst.generated = burst.generated.saturating_add(1),
+                Acquired::Failed(_) | Acquired::Quarantined(_) | Acquired::Retry(_) => {}
+            }
         }
         if world.chunk(pos).is_some() {
             // Never: a task starts only for a chunk not loaded, and only it loads the chunk.

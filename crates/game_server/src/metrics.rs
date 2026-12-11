@@ -30,6 +30,8 @@ use std::time::Duration;
 
 use bevy::prelude::*;
 
+use crate::world::{ACQUIRE_UPDATE_BUCKETS, LOOKUP_WAIT_BUCKETS};
+
 pub use publish::publish_metrics;
 pub use slow_tick::{
     DEFAULT_SLOW_TICK_LOG_INTERVAL_MS, DEFAULT_SLOW_TICK_MS, SLOW_TICK_LOG_INTERVAL_MS_RANGE,
@@ -53,10 +55,23 @@ pub struct ServerMetrics {
     pub clients: usize,
     /// Chunks in memory (`VoxelWorld::len`).
     pub chunks_loaded: usize,
-    /// Generation tasks in flight (`ChunkGeneration::in_progress_len`).
+    /// Acquire tasks in flight (`ChunkGeneration::in_progress_len`): a load from the world
+    /// database, else a generation.
     pub chunks_generating: usize,
-    /// Chunks generated and loaded since start.
+    /// Chunks generated and put in the world since start (never saved: misses only).
     pub chunks_generated: u64,
+    /// Chunks read back from the world database and put in the world since start (hits).
+    pub chunks_read: u64,
+    /// Loads that failed for a passing reason since start (each retried later).
+    pub chunk_loads_failed: u64,
+    /// Saved chunks found unreadable since start (quarantined: should stay 0).
+    pub chunks_quarantined: u64,
+    /// Lookups answered by the world database since start, by wait: under 1 ms, 1 to 5,
+    /// 5 to 33 (a tick), 33 and over (`world::LOOKUP_WAIT_BOUNDS_MS`).
+    pub lookup_waits: [u64; LOOKUP_WAIT_BUCKETS],
+    /// Acquires integrated since start, by server updates from start to integration: 1 (no
+    /// update added), 2, 3 and more.
+    pub acquire_updates: [u64; ACQUIRE_UPDATE_BUCKETS],
     /// Chunks sent and not acknowledged yet, every client together.
     pub chunks_in_flight: usize,
     /// Chunks and their bytes (`message_cost`) sent to the clients connected now, since each
@@ -112,8 +127,10 @@ impl TickTimes {
 pub struct TickWork {
     /// Simulation steps run (the simulation tick's advance).
     pub fixed_steps: u32,
-    /// Generated chunks loaded into the world.
+    /// Generated chunks put in the world.
     pub chunks_generated: u64,
+    /// Chunks read from the world database and put in the world.
+    pub chunks_read: u64,
     pub chunks_sent: u64,
     pub bytes_sent: u64,
     /// Edits answered, accepted or refused.
@@ -128,6 +145,11 @@ pub(crate) struct Counters {
     pub chunks_loaded: usize,
     pub chunks_generating: usize,
     pub chunks_generated: u64,
+    pub chunks_read: u64,
+    pub chunk_loads_failed: u64,
+    pub chunks_quarantined: u64,
+    pub lookup_waits: [u64; LOOKUP_WAIT_BUCKETS],
+    pub acquire_updates: [u64; ACQUIRE_UPDATE_BUCKETS],
     pub chunks_in_flight: usize,
     pub chunks_sent: u64,
     pub bytes_sent: u64,
@@ -152,6 +174,7 @@ impl ServerMetrics {
                     now.tick.wrapping_sub(self.tick)
                 },
                 chunks_generated: now.chunks_generated.saturating_sub(self.chunks_generated),
+                chunks_read: now.chunks_read.saturating_sub(self.chunks_read),
                 chunks_sent: now.chunks_sent.saturating_sub(self.chunks_sent),
                 bytes_sent: now.bytes_sent.saturating_sub(self.bytes_sent),
                 edits: answered(now.edits_accepted, now.edits_rejected)
@@ -161,6 +184,11 @@ impl ServerMetrics {
             chunks_loaded: now.chunks_loaded,
             chunks_generating: now.chunks_generating,
             chunks_generated: now.chunks_generated,
+            chunks_read: now.chunks_read,
+            chunk_loads_failed: now.chunk_loads_failed,
+            chunks_quarantined: now.chunks_quarantined,
+            lookup_waits: now.lookup_waits,
+            acquire_updates: now.acquire_updates,
             chunks_in_flight: now.chunks_in_flight,
             chunks_sent: now.chunks_sent,
             bytes_sent: now.bytes_sent,
