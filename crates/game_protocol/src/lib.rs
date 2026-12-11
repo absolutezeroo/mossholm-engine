@@ -6,10 +6,12 @@
 
 mod edit;
 mod input;
+mod player;
 mod world;
 
 pub use edit::{ClientIntent, Edit, EditResult, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
 pub use input::MoveInput;
+pub use player::PlayerId;
 pub use world::{
     ChunkPayload, EncodedChunk, MAX_CHUNK_PAYLOAD_LEN, PayloadTooLarge, WorldToClient,
 };

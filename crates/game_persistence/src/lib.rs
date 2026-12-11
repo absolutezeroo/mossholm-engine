@@ -17,6 +17,7 @@ mod chunk;
 mod database;
 mod error;
 pub mod failpoints;
+mod player;
 mod request;
 mod settings;
 mod writer;
@@ -24,6 +25,9 @@ mod writer;
 pub use chunk::{Checkpoint, ChunkBlob, ChunkCodec, ChunkKey, JournalEdit, SavedChunk, TickBatch};
 pub use database::{MIN_SQLITE_VERSION, OpenInfo, PAGE_SIZE};
 pub use error::{DbError, OpenError, SendError};
+pub use player::{
+    IdentityKey, IdentityProvider, MAX_SUBJECT_LEN, PlayerSnapshot, player_id_from_db,
+};
 pub use request::{MetaKey, Outcome, Reply, Request, RequestId};
 pub use settings::{
     DEFAULT_BUSY_TIMEOUT_MS, DEFAULT_CHECKPOINT_INTERVAL_SECS, DEFAULT_JOURNAL_SIZE_LIMIT_MIB,

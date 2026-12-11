@@ -1,0 +1,174 @@
+//! Players in the world database (`reports/Player persistence S4c.md`, step S4c-1; ADR 0006
+//! amendment "player persistence design"): the rows of the `player`, `player_identity` and
+//! `player_state` tables (migration `20261211120000_players`) as types, and their decoding.
+//! Values read back are untrusted: each decoder mirrors its column's `CHECK`s and answers
+//! [`DbError::Corrupt`] otherwise. Writes (players in the tick batch) come with step S4c-2,
+//! reads (on the reader lane) with S4c-3.
+
+use game_protocol::PlayerId;
+use game_voxel::SubBlockPos;
+
+use crate::DbError;
+
+#[cfg(test)]
+mod tests;
+
+/// The longest identity subject (`player_identity.subject`).
+pub const MAX_SUBJECT_LEN: usize = 64;
+
+/// Where an outside identity comes from (`player_identity.provider`). Stored as text; new
+/// providers are appended by a migration (the column's `CHECK`), never renamed.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
+pub enum IdentityProvider {
+    /// The world's host (the `game` binary's own link): one per world, empty subject.
+    LocalHost,
+    /// A development client, identified by its netcode client id: anyone with the dev key can
+    /// claim any of them, so it is a throwaway identity.
+    DevClient,
+    /// Reserved for "open to LAN": a device's key.
+    LanDevice,
+    /// Reserved for accounts (X1).
+    Account,
+}
+
+impl IdentityProvider {
+    /// Every provider, in declaration order.
+    pub const ALL: [Self; 4] = [
+        Self::LocalHost,
+        Self::DevClient,
+        Self::LanDevice,
+        Self::Account,
+    ];
+
+    /// Its value in `player_identity.provider`.
+    pub const fn as_db(self) -> &'static str {
+        match self {
+            Self::LocalHost => "local_host",
+            Self::DevClient => "dev_client",
+            Self::LanDevice => "lan_device",
+            Self::Account => "account",
+        }
+    }
+
+    /// A provider read from `table`.
+    pub fn from_db(table: &'static str, raw: &str) -> Result<Self, DbError> {
+        Self::ALL
+            .into_iter()
+            .find(|provider| provider.as_db() == raw)
+            .ok_or_else(|| corrupt(table, format!("unknown identity provider {raw:?}")))
+    }
+}
+
+/// An outside identity: who connects, before it is resolved to a [`PlayerId`]. Built from the
+/// link (never from a message the client chose, INV-28) or read back from the database.
+#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
+pub struct IdentityKey {
+    provider: IdentityProvider,
+    subject: Vec<u8>,
+}
+
+impl IdentityKey {
+    /// The world's host.
+    pub fn local_host() -> Self {
+        Self {
+            provider: IdentityProvider::LocalHost,
+            subject: Vec::new(),
+        }
+    }
+
+    /// A development client with netcode client id `client_id` (big-endian).
+    pub fn dev_client(client_id: u64) -> Self {
+        Self {
+            provider: IdentityProvider::DevClient,
+            subject: client_id.to_be_bytes().to_vec(),
+        }
+    }
+
+    /// A key read from `table`: the host's subject is empty and every other one is not, and
+    /// none is longer than [`MAX_SUBJECT_LEN`]. Crate-only: outside, a key comes from the link
+    /// alone (`local_host`, `dev_client`), never from bytes a client could choose (INV-28).
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "read back by the player loads of step S4c-3")
+    )]
+    pub(crate) fn from_db(
+        table: &'static str,
+        provider: &str,
+        subject: Vec<u8>,
+    ) -> Result<Self, DbError> {
+        let provider = IdentityProvider::from_db(table, provider)?;
+        if (provider == IdentityProvider::LocalHost) != subject.is_empty() {
+            return Err(corrupt(
+                table,
+                format!(
+                    "{} identity with a subject of {} bytes",
+                    provider.as_db(),
+                    subject.len()
+                ),
+            ));
+        }
+        if subject.len() > MAX_SUBJECT_LEN {
+            return Err(corrupt(
+                table,
+                format!("identity subject of {} bytes", subject.len()),
+            ));
+        }
+        Ok(Self { provider, subject })
+    }
+
+    pub fn provider(&self) -> IdentityProvider {
+        self.provider
+    }
+
+    /// Its value in `player_identity.subject`.
+    pub fn subject(&self) -> &[u8] {
+        &self.subject
+    }
+}
+
+/// A player id read from `table` (`player.id` and the columns that reference it).
+pub fn player_id_from_db(table: &'static str, raw: i64) -> Result<PlayerId, DbError> {
+    u32::try_from(raw)
+        .ok()
+        .and_then(PlayerId::new)
+        .ok_or_else(|| corrupt(table, format!("player id {raw}")))
+}
+
+/// What the server restores at spawn (`player_state`): the feet position, the heading of the
+/// last input and the movement mode. Never a grant (`FlightPolicy` decides those) nor anything
+/// transferable (INV-29).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct PlayerSnapshot {
+    /// `game_sim::SimPos`: feet, in 1/4096 block.
+    pub pos: SubBlockPos,
+    /// `MoveInput::yaw` of the last input (one turn over `u16`).
+    pub yaw: u16,
+    /// `MoveState::flying`: the mode, not the right to fly.
+    pub flying: bool,
+}
+
+impl PlayerSnapshot {
+    /// A snapshot read from `table`'s `x`, `y`, `z`, `yaw` and `flying` columns.
+    pub fn from_db(
+        table: &'static str,
+        (x, y, z): (i64, i64, i64),
+        yaw: i64,
+        flying: i64,
+    ) -> Result<Self, DbError> {
+        let coordinate = |raw: i64| {
+            i32::try_from(raw).map_err(|_| corrupt(table, format!("player coordinate {raw}")))
+        };
+        let pos = SubBlockPos::new(coordinate(x)?, coordinate(y)?, coordinate(z)?);
+        let yaw = u16::try_from(yaw).map_err(|_| corrupt(table, format!("player yaw {yaw}")))?;
+        let flying = match flying {
+            0 => false,
+            1 => true,
+            other => return Err(corrupt(table, format!("player flying {other}"))),
+        };
+        Ok(Self { pos, yaw, flying })
+    }
+}
+
+fn corrupt(table: &'static str, detail: String) -> DbError {
+    DbError::Corrupt { table, detail }
+}
