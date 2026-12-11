@@ -192,7 +192,7 @@ impl LocalPos {
     }
 
     /// Every position of a chunk, in storage index order.
-    pub fn all() -> impl Iterator<Item = Self> {
+    pub fn all() -> impl Iterator<Item = Self> + Clone {
         // CHUNK_VOLUME = 32768 fits in u16.
         (0..CHUNK_VOLUME as u16).map(Self)
     }

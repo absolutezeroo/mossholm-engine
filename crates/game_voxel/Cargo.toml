@@ -34,3 +34,8 @@ harness = false
 [[bench]]
 name = "columns"
 harness = false
+
+# `cargo bench -p game_voxel --bench compact`: ChunkStorage::compact on generated, compact and direct chunks.
+[[bench]]
+name = "compact"
+harness = false

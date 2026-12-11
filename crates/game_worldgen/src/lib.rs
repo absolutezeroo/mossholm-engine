@@ -31,8 +31,8 @@ use column::{COLUMNS, ColumnCache, ColumnData, ColumnSampler};
 use density::LatticeColumn;
 use game_content::{ContentError, WorldgenSettings};
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, ChunkStorage, LocalPos, WORLD_MAX_Y,
-    WORLD_MIN_Y,
+    BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, ChunkStorage, LocalPos,
+    WORLD_MAX_Y, WORLD_MIN_Y,
 };
 
 /// Version of the generator's **code** (passes, noise library, splines, hashing): what the
@@ -232,7 +232,9 @@ impl WorldGenerator {
 
     /// Every voxel of the chunk, without early exits.
     fn fill_chunk(&self, pos: ChunkPos, columns: &ColumnData) -> ChunkStorage {
-        let mut chunk = ChunkStorage::Uniform(BlockId::AIR);
+        // Written column by column, top down, then built in one pass: never `set` (a palette
+        // search per write) and `compact` (a pass over every voxel) on a growing storage.
+        let mut blocks = vec![BlockId::AIR; CHUNK_VOLUME];
         let y_min = pos.block(LocalPos::default()).y;
         let y_max = y_min + CHUNK_SIZE - 1;
         let mut noise = LatticeColumn::default();
@@ -269,13 +271,12 @@ impl WorldGenerator {
                 };
                 // `y - y_min` is in 0..32 and `local` is in the y = 0 layer.
                 let index = local.index() + (y - y_min) as usize * COLUMNS;
-                if let Some(at) = LocalPos::from_index(index as u16) {
-                    chunk.set(at, block);
+                if let Some(cell) = blocks.get_mut(index) {
+                    *cell = block;
                 }
             }
         }
-        chunk.compact();
-        chunk
+        ChunkStorage::from_fn(|at| blocks[at.index()])
     }
 
     /// Shared by the 32 vertical chunks of `chunk`'s column (only its x and z count).

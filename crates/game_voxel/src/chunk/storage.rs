@@ -124,44 +124,128 @@ impl ChunkStorage {
     /// smallest width) up to 256, Direct above. The result depends only on the chunk's
     /// blocks, not on its edit history, so equal chunks encode to equal bytes.
     pub fn compact(&mut self) {
-        if let Self::Uniform(_) = self {
-            return;
-        }
-        // ponytail: sort-based, about a millisecond per chunk; fine at save/send cadence,
-        // count per palette slot instead if it shows up in profiles.
-        let blocks: Vec<BlockId> = LocalPos::all().map(|p| self.get(p)).collect();
-        let mut palette = blocks.clone();
-        palette.sort_unstable();
-        palette.dedup();
-        *self = match palette[..] {
-            [only] => Self::Uniform(only),
-            _ if palette.len() <= MAX_PALETTE => Self::Paletted(Paletted::new(
-                palette.clone(),
-                // Every block of the chunk is in the palette, so the search always succeeds.
-                |i| palette.binary_search(&blocks[i]).unwrap_or(0),
-            )),
-            // Already Direct: a Paletted chunk never holds more than 256 distinct blocks.
-            _ => return,
+        *self = match self {
+            Self::Uniform(_) => return,
+            Self::Paletted(p) => match p.compacted() {
+                Some(compacted) => compacted,
+                None => return,
+            },
+            // Already Direct when more than 256 blocks remain.
+            Self::Direct(blocks) => match Self::canonical(blocks.iter().copied()) {
+                Some(compacted) => compacted,
+                None => return,
+            },
         };
+    }
+
+    /// The canonical storage (as [`compact`](Self::compact) leaves it) of the chunk whose
+    /// voxel at `pos` is `block_at(pos)`, read twice per voxel, in index order (so it must
+    /// be a pure lookup). Builds it without growing through [`set`](Self::set) (a palette
+    /// search per write, a repack at each wider index) and compacting after: for a whole
+    /// chunk written at once, such as a generated one.
+    pub fn from_fn(block_at: impl Fn(LocalPos) -> BlockId) -> Self {
+        let blocks = LocalPos::all().map(&block_at);
+        Self::canonical(blocks.clone()).unwrap_or_else(|| Self::Direct(collect_direct(blocks)))
+    }
+
+    /// `Uniform` or the canonical `Paletted` form of `blocks` (all `CHUNK_VOLUME` voxels in
+    /// index order, walked twice), `None` when they hold more than 256 distinct blocks (then
+    /// `Direct` is canonical). Blocks seen are marked in a set over every id (8 KiB), so the
+    /// palette comes out sorted without sorting 32,768 blocks; runs of one block, the common
+    /// case, cost one comparison per voxel.
+    fn canonical(blocks: impl Iterator<Item = BlockId> + Clone) -> Option<Self> {
+        const WORDS: usize = (u16::MAX as usize + 1) / 64;
+        let mut seen = [0u64; WORDS];
+        let mut last = None;
+        for block in blocks.clone() {
+            if last != Some(block) {
+                last = Some(block);
+                seen[usize::from(block.0) / 64] |= 1 << (block.0 % 64);
+            }
+        }
+        let mut palette = Vec::new();
+        for (word, &bits) in seen.iter().enumerate() {
+            let mut bits = bits;
+            while bits != 0 {
+                if palette.len() == MAX_PALETTE {
+                    return None;
+                }
+                // word < 1024 and the bit < 64: the id fits in u16.
+                palette.push(BlockId((word * 64) as u16 + bits.trailing_zeros() as u16));
+                bits &= bits - 1;
+            }
+        }
+        if let [only] = palette[..] {
+            return Some(Self::Uniform(only));
+        }
+        // Every block is in the palette: the search always succeeds. Runs reuse the last slot.
+        let mut cached: Option<(BlockId, usize)> = None;
+        let slots = blocks.map(|block| match cached {
+            Some((last, slot)) if last == block => slot,
+            _ => {
+                let slot = palette.binary_search(&block).unwrap_or(0);
+                cached = Some((block, slot));
+                slot
+            }
+        });
+        Some(Self::Paletted(Paletted::pack(palette.clone(), slots)))
     }
 }
 
 impl Paletted {
     /// Packs `index_of(i)` for every voxel `i`, at the smallest width that fits `palette`.
-    fn new(palette: Vec<BlockId>, mut index_of: impl FnMut(usize) -> usize) -> Self {
+    fn new(palette: Vec<BlockId>, index_of: impl FnMut(usize) -> usize) -> Self {
+        Self::pack(palette, (0..CHUNK_VOLUME).map(index_of))
+    }
+
+    /// Packs `indices`, one per voxel in index order (at most `CHUNK_VOLUME` are read), at
+    /// the smallest width that fits `palette`.
+    fn pack(palette: Vec<BlockId>, indices: impl Iterator<Item = usize>) -> Self {
         let bits = bits_for(palette.len());
         let mut p = Self {
             palette,
             bits,
             data: vec![0; CHUNK_VOLUME * usize::from(bits) / 64],
         };
-        for i in 0..CHUNK_VOLUME {
-            let index = index_of(i);
+        for (i, index) in indices.take(CHUNK_VOLUME).enumerate() {
             if index != 0 {
                 p.write(i, index);
             }
         }
         p
+    }
+
+    /// This chunk's canonical form ([`ChunkStorage::compact`]): the blocks its voxels use,
+    /// sorted, at the smallest width, or `Uniform` for one; `None` when it is already that.
+    /// Counts the use of each palette slot (one read per voxel) instead of sorting 32,768
+    /// blocks, then remaps through a table of at most 256 slots. The palette never holds a
+    /// block twice (`set` searches it, `decode` refuses duplicates), so one slot is one block.
+    fn compacted(&self) -> Option<ChunkStorage> {
+        let mut used = [false; MAX_PALETTE];
+        for i in 0..CHUNK_VOLUME {
+            used[self.read(i)] = true;
+        }
+        let mut palette: Vec<BlockId> = self
+            .palette
+            .iter()
+            .zip(used)
+            .filter_map(|(&block, used)| used.then_some(block))
+            .collect();
+        palette.sort_unstable();
+        if let [only] = palette[..] {
+            return Some(ChunkStorage::Uniform(only));
+        }
+        if palette == self.palette && bits_for(palette.len()) == self.bits {
+            return None;
+        }
+        let mut remap = [0usize; MAX_PALETTE];
+        for (slot, block) in self.palette.iter().enumerate() {
+            // A used slot's block is in `palette`; an unused one is never read.
+            remap[slot] = palette.binary_search(block).unwrap_or(0);
+        }
+        Some(ChunkStorage::Paletted(Paletted::new(palette, |i| {
+            remap[self.read(i)]
+        })))
     }
 
     pub(crate) fn read(&self, i: usize) -> usize {
@@ -191,12 +275,17 @@ pub(crate) fn bits_for(len: usize) -> u8 {
 }
 
 /// Builds the array on the heap: `Box::new([..; CHUNK_VOLUME])` would first put 64 KiB on the stack.
+pub(crate) fn direct_from(block_at: impl Fn(usize) -> BlockId) -> Box<[BlockId; CHUNK_VOLUME]> {
+    collect_direct((0..CHUNK_VOLUME).map(block_at))
+}
+
+/// [`direct_from`] over `blocks`, which yields exactly `CHUNK_VOLUME` blocks.
 #[expect(
     clippy::expect_used,
-    reason = "the Vec has exactly CHUNK_VOLUME elements, the conversion cannot fail"
+    reason = "callers pass exactly CHUNK_VOLUME blocks, the conversion cannot fail"
 )]
-pub(crate) fn direct_from(block_at: impl Fn(usize) -> BlockId) -> Box<[BlockId; CHUNK_VOLUME]> {
-    let blocks: Vec<BlockId> = (0..CHUNK_VOLUME).map(block_at).collect();
+fn collect_direct(blocks: impl Iterator<Item = BlockId>) -> Box<[BlockId; CHUNK_VOLUME]> {
+    let blocks: Vec<BlockId> = blocks.collect();
     blocks
         .into_boxed_slice()
         .try_into()
@@ -278,6 +367,44 @@ pub(crate) mod tests {
         assert_eq!(s.get(at(2)), BlockId(2));
     }
 
+    /// A paletted chunk in a form `decode` accepts but `set` never makes (unsorted palette,
+    /// unused entries, a width too wide) compacts exactly like the same blocks stored direct.
+    #[test]
+    fn a_non_canonical_palette_compacts_like_its_blocks() {
+        let palette = vec![BlockId(9), BlockId(2), BlockId(40), BlockId(5), BlockId(7)];
+        // Slots 0, 1 and 3 only: 40 and 7 are unused.
+        let slot = |i: usize| [3, 0, 1, 0][i % 4];
+        let paletted = ChunkStorage::Paletted(Paletted::new(palette.clone(), slot));
+        let blocks = direct_from(|i| palette[slot(i)]);
+        let (mut compacted, mut expected) = (paletted, ChunkStorage::Direct(blocks));
+        compacted.compact();
+        expected.compact();
+        assert_eq!(compacted, expected);
+        assert_eq!(layout(&compacted), "2 bits");
+        assert_eq!(
+            compacted.palette(),
+            Some(&[BlockId(2), BlockId(5), BlockId(9)][..])
+        );
+
+        // Already canonical: unchanged.
+        let again = compacted.clone();
+        compacted.compact();
+        assert_eq!(compacted, again);
+    }
+
+    /// `from_fn` builds exactly what writing the blocks and compacting gives, for every
+    /// layout (up to Direct).
+    #[test]
+    fn from_fn_is_the_compacted_chunk() {
+        for distinct in [1u16, 2, 5, 256, 257, 400] {
+            let block_at = |i: usize| BlockId((i * 7 % usize::from(distinct)) as u16 + 3);
+            let mut expected = ChunkStorage::Direct(direct_from(block_at));
+            expected.compact();
+            let built = ChunkStorage::from_fn(|pos| block_at(pos.index()));
+            assert_eq!(built, expected, "{distinct} distinct blocks");
+        }
+    }
+
     /// Edits as (voxel index, block). The alphabet size picks which layouts get exercised:
     /// 2 stays at 1 bit, 16 reaches 4-8 bits, 400 usually reaches Direct.
     pub(crate) fn edits() -> impl Strategy<Value = Vec<(usize, BlockId)>> {
@@ -311,6 +438,14 @@ pub(crate) mod tests {
             assert_matches(&storage, &model);
             storage.compact();
             assert_matches(&storage, &model);
+        }
+
+        /// `from_fn` over a chunk's blocks is that chunk compacted.
+        #[test]
+        fn from_fn_matches_compact(edits in edits()) {
+            let (mut edited, model) = apply(&edits);
+            edited.compact();
+            prop_assert_eq!(ChunkStorage::from_fn(|pos| model[pos.index()]), edited);
         }
 
         /// Compaction is canonical: same blocks, same storage, whatever the edit history.
