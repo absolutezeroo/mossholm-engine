@@ -1,25 +1,21 @@
 //! Wire format tests for `MoveInput`: round-trip, golden bytes, maximum size, rejection.
 
+#[path = "support/wire.rs"]
+mod wire;
+
 use game_protocol::MoveInput;
 use proptest::prelude::*;
+use wire::{encode, hex};
 
 /// Upper bound of an encoded `MoveInput`: varint `u16` (up to 3 bytes) + `u8` + `i8`.
 const MAX_ENCODED_SIZE: usize = 5;
-
-#[expect(
-    clippy::unwrap_used,
-    reason = "test helper outside #[test]: encoding a fixed-size struct into a Vec cannot fail"
-)]
-fn encode(input: MoveInput) -> Vec<u8> {
-    postcard::to_stdvec(&input).unwrap()
-}
 
 proptest! {
     /// Every value survives the round trip and fits in `MAX_ENCODED_SIZE` bytes.
     #[test]
     fn roundtrip(yaw in any::<u16>(), buttons in any::<u8>(), fly_speed in any::<i8>()) {
         let input = MoveInput { yaw, buttons, fly_speed };
-        let bytes = encode(input);
+        let bytes = encode(&input);
         prop_assert!(bytes.len() <= MAX_ENCODED_SIZE);
         prop_assert_eq!(postcard::from_bytes::<MoveInput>(&bytes).unwrap(), input);
     }
@@ -32,7 +28,7 @@ fn largest_input_fits_in_five_bytes() {
         buttons: u8::MAX,
         fly_speed: i8::MIN,
     };
-    assert_eq!(encode(biggest).len(), MAX_ENCODED_SIZE);
+    assert_eq!(encode(&biggest).len(), MAX_ENCODED_SIZE);
 }
 
 /// The default input requests the base fly speed (level 0), so a client that never touches
@@ -97,14 +93,13 @@ fn golden_wire_format() {
     ];
     let dump: String = cases
         .iter()
-        .map(|&input| {
-            let hex: Vec<String> = encode(input).iter().map(|b| format!("{b:02x}")).collect();
+        .map(|input| {
             format!(
                 "yaw={:5} buttons={:#010b} fly_speed={:4} -> {}\n",
                 input.yaw,
                 input.buttons,
                 input.fly_speed,
-                hex.join(" ")
+                hex(input)
             )
         })
         .collect();
@@ -113,7 +108,7 @@ fn golden_wire_format() {
 
 #[test]
 fn truncated_input_is_an_error_not_a_panic() {
-    let bytes = encode(MoveInput {
+    let bytes = encode(&MoveInput {
         yaw: u16::MAX,
         buttons: MoveInput::JUMP,
         fly_speed: -1,

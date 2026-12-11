@@ -4,12 +4,15 @@
 //! distance answer (`WorldToClient::ViewDistance`). Round-trip, golden bytes, maximum size,
 //! rejection.
 
+#[path = "support/wire.rs"]
+mod wire;
+
 use game_protocol::{
     ClientIntent, Edit, EditResult, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN, WorldToClient,
 };
 use game_voxel::{BlockId, BlockPos, ChunkRevision, Face};
 use proptest::prelude::*;
-use serde::Serialize;
+use wire::{encode, hex};
 
 /// Largest `ClientIntent`: variant (1) + seq u32 varint (5) + edit variant (1) +
 /// 3 × i32 varint (15) + face (1) + u16 varint (3).
@@ -22,14 +25,6 @@ const VIEW_DISTANCE_SIZE: usize = 1 + 1;
 /// Largest edit `WorldToClient`: `EditAck` = variant (1) + seq (5) + result variant (1) +
 /// pos (15) + block (3); `BlockChanged` = 1 + 15 + 3 + 5 is smaller.
 const MAX_EDIT_WORLD_SIZE: usize = 1 + 5 + 1 + 15 + 3;
-
-#[expect(
-    clippy::unwrap_used,
-    reason = "test helper outside #[test]: encoding into a Vec cannot fail"
-)]
-fn encode<T: Serialize>(msg: &T) -> Vec<u8> {
-    postcard::to_stdvec(msg).unwrap()
-}
 
 fn block_pos() -> impl Strategy<Value = BlockPos> {
     (any::<i32>(), any::<i32>(), any::<i32>()).prop_map(|(x, y, z)| BlockPos::new(x, y, z))
@@ -225,11 +220,6 @@ fn edit_cell_and_target() {
     assert_eq!(place.cell(), BlockPos::new(1, 1, 3));
     let brk = Edit::Break { block: against };
     assert_eq!((brk.targeted(), brk.cell()), (against, against));
-}
-
-fn hex<T: Serialize>(msg: &T) -> String {
-    let hex: Vec<String> = encode(msg).iter().map(|b| format!("{b:02x}")).collect();
-    hex.join(" ")
 }
 
 /// Golden bytes: if this snapshot changes, the wire format changed. Bump PROTOCOL_VERSION,

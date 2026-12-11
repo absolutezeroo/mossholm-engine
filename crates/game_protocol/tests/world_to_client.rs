@@ -1,23 +1,19 @@
 //! Wire format tests for `WorldToClient`: round-trip, golden bytes, maximum size, rejection.
 
+#[path = "support/wire.rs"]
+mod wire;
+
 use game_protocol::{
     ChunkPayload, EncodedChunk, MAX_CHUNK_PAYLOAD_LEN, PayloadTooLarge, WorldToClient,
 };
 use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage};
 use proptest::prelude::*;
 use serde::Serialize;
+use wire::{encode, hex};
 
 /// Largest encoded message: variant (1) + 3 × i32 varint (5 each) + u32 varint (5) +
 /// payload variant (1) + length varint of 65 825 (3) + 65 825 bytes.
 const MAX_ENCODED_SIZE: usize = 1 + 15 + 5 + 1 + 3 + MAX_CHUNK_PAYLOAD_LEN;
-
-#[expect(
-    clippy::unwrap_used,
-    reason = "test helper outside #[test]: encoding into a Vec cannot fail"
-)]
-fn encode<T: Serialize>(msg: &T) -> Vec<u8> {
-    postcard::to_stdvec(msg).unwrap()
-}
 
 #[expect(
     clippy::unwrap_used,
@@ -212,10 +208,7 @@ fn golden_wire_format() {
     ];
     let dump: String = cases
         .iter()
-        .map(|(name, msg)| {
-            let hex: Vec<String> = encode(msg).iter().map(|b| format!("{b:02x}")).collect();
-            format!("{name}: {}\n", hex.join(" "))
-        })
+        .map(|(name, msg)| format!("{name}: {}\n", hex(msg)))
         .collect();
     insta::assert_snapshot!(dump);
 }

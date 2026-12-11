@@ -29,7 +29,8 @@ pub enum Edit {
 
 impl Edit {
     /// The block the player aims at: reach is measured to it.
-    pub fn targeted(self) -> BlockPos {
+    #[must_use]
+    pub const fn targeted(self) -> BlockPos {
         match self {
             Self::Break { block } => block,
             Self::Place { against, .. } => against,
@@ -37,7 +38,8 @@ impl Edit {
     }
 
     /// The cell the edit changes.
-    pub fn cell(self) -> BlockPos {
+    #[must_use]
+    pub const fn cell(self) -> BlockPos {
         match self {
             Self::Break { block } => block,
             Self::Place { against, face, .. } => face.neighbor(against),
