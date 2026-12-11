@@ -6,14 +6,13 @@
 //! correct server never would (invalid chunks).
 
 mod edits;
+mod harness;
 mod streaming;
-
-use std::net::{Ipv4Addr, SocketAddr};
 
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
-use game_net::{NetClientPlugin, NetServerPlugin, PROTOCOL_ID, WorldChannel, replicated_player};
+use game_net::{NetServerPlugin, WorldChannel, replicated_player};
 use game_protocol::{ChunkPayload, EncodedChunk, WorldToClient};
 use game_sim::{
     Blocks, LocalTickPlugin, PlayerInput, PrevSimPos, SimPlugin, SimPos, TICK_DURATION, VoxelWorld,
@@ -22,23 +21,21 @@ use game_sim::{
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkRevision, SubBlockPos};
 use lightyear::crossbeam::CrossbeamIo;
 use lightyear::prelude::client::LocalTimelineSync;
-use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
+use lightyear::prelude::server::Start;
 use lightyear::prelude::{
-    Authentication, Connected, Link, LinkOf, Linked, MessageSender, NetworkTarget, PeerAddr,
-    PeerId, Replicate, ReplicationSender,
+    Connected, Link, LinkOf, Linked, MessageSender, NetworkTarget, PeerAddr, PeerId, Replicate,
+    ReplicationSender,
 };
 
 use super::view_distance::GrantedViewDistance;
 use crate::character::Character;
 use crate::player::camera::CameraTarget;
 use crate::player::control::LocalPlayer;
-use crate::terrain::chunks::{self, ChunkEntities};
-use crate::terrain::meshing::{self, MeshQueue, MeshingSettings};
+use crate::terrain::chunks::ChunkEntities;
+use crate::terrain::meshing::{MeshQueue, MeshingSettings};
+use harness::{MAX_STEPS, authentication, client_app, netcode_server, peer_addr};
 
-const KEY: [u8; 32] = [3; 32];
-const SERVER_ADDR: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 5000);
 const CLIENT_ID: u64 = 9;
-const MAX_STEPS: usize = 600;
 
 struct Net {
     server: App,
@@ -60,25 +57,15 @@ impl Net {
     fn with_client(extra: impl FnOnce(&mut App)) -> Self {
         let now = Instant::now();
         let registry = crate::content::load_core_registry().expect("core content loads");
-        let sim = || SimPlugin.build().disable::<LocalTickPlugin>();
 
         let mut server = App::new();
         server
             .add_plugins((MinimalPlugins, NetServerPlugin))
-            .add_plugins(sim())
+            .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>())
             .insert_resource(Blocks(registry.clone()));
         server.finish();
         server.cleanup();
-        let server_entity = server
-            .world_mut()
-            .spawn(NetcodeServer::new(NetcodeConfig {
-                protocol_id: PROTOCOL_ID,
-                private_key: KEY,
-                // Crossbeam has no socket address to check tokens against.
-                server_addr_check: false,
-                ..default()
-            }))
-            .id();
+        let server_entity = server.world_mut().spawn(netcode_server()).id();
         server
             .world_mut()
             .resource_mut::<Time<Real>>()
@@ -88,24 +75,9 @@ impl Net {
         });
         server.world_mut().flush();
 
-        // The client as `main` builds it, minus window, rendering, input and camera.
-        let mut client = App::new();
-        client
-            .add_plugins((MinimalPlugins, NetClientPlugin))
-            .add_plugins(sim())
-            .insert_resource(Blocks(registry.clone()))
-            .init_resource::<Assets<Mesh>>()
-            .add_plugins((super::plugin, chunks::plugin, meshing::plugin));
-        extra(&mut client);
-        client.finish();
-        client.cleanup();
+        let mut client = client_app(&registry, extra);
         let (client_io, server_io) = CrossbeamIo::new_pair();
-        let auth = Authentication::Manual {
-            server_addr: SERVER_ADDR,
-            client_id: CLIENT_ID,
-            private_key: KEY,
-            protocol_id: PROTOCOL_ID,
-        };
+        let auth = authentication(CLIENT_ID);
         // The same entry point as the UDP client, on another transport.
         let client_entity = {
             let world = client.world_mut();
@@ -122,10 +94,7 @@ impl Net {
                     endpoint: server_entity,
                 },
                 Link::default(),
-                PeerAddr(SocketAddr::new(
-                    std::net::IpAddr::V4(Ipv4Addr::LOCALHOST),
-                    6000,
-                )),
+                PeerAddr(peer_addr(6000)),
                 Linked,
                 server_io,
                 ReplicationSender,

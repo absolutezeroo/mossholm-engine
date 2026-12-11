@@ -4,7 +4,6 @@
 //! rejected and rolled back.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::ops::RangeInclusive;
 use std::time::Duration;
 
@@ -12,31 +11,26 @@ use bevy::ecs::system::RunSystemOnce;
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
-use game_net::PROTOCOL_ID;
 use game_protocol::Edit;
 use game_server::streaming::{Interest, StreamingLimits};
 use game_server::world::ChunkGenerator;
 use game_server::{ChunkMessages, ServerPlugin, ServerWorld, SpawnPoint, chunk_data};
-use game_sim::{Blocks, LocalTickPlugin, SimPlugin, SimPos, TICK_DURATION, VoxelWorld};
+use game_sim::{Blocks, SimPos, TICK_DURATION, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, SUB_BLOCK_UNITS};
 use game_voxel::{BlockRegistry, SubBlockPos};
 use lightyear::crossbeam::CrossbeamIo;
 use lightyear::prelude::client::LocalTimelineSync;
-use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
+use lightyear::prelude::server::Start;
 use lightyear::prelude::{
-    Authentication, Connected, ControlledBy, Link, LinkOf, Linked, PeerAddr, PeerId, PingConfig,
-    PingManager, RemoteId,
+    Connected, ControlledBy, Link, LinkOf, Linked, PeerAddr, PeerId, PingConfig, PingManager,
+    RemoteId,
 };
 
+use super::harness::{MAX_STEPS, authentication, client_app, netcode_server, peer_addr};
 use crate::net::edits::PredictedEdits;
 use crate::net::world_sync::ChunkRevisions;
 use crate::player::control::{LocalEditCooldown, predict_edit};
 use crate::settings::view::ViewDistance;
-use crate::terrain::{chunks, meshing};
-
-const KEY: [u8; 32] = [5; 32];
-const SERVER_ADDR: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 5000);
-const MAX_STEPS: usize = 600;
 /// The spawn area: chunks x and z in -1..=1, y in -1..=1: stone below y = 1, air above.
 const SPAWN_AREA: RangeInclusive<i32> = -1..=1;
 /// In the spawn chunk, about 2 blocks from the spawn eye.
@@ -161,16 +155,7 @@ impl Game {
             .insert_resource(limits);
         server.finish();
         server.cleanup();
-        let endpoint = server
-            .world_mut()
-            .spawn(NetcodeServer::new(NetcodeConfig {
-                protocol_id: PROTOCOL_ID,
-                private_key: KEY,
-                // Crossbeam has no socket address to check tokens against.
-                server_addr_check: false,
-                ..default()
-            }))
-            .id();
+        let endpoint = server.world_mut().spawn(netcode_server()).id();
         server
             .world_mut()
             .resource_mut::<Time<Real>>()
@@ -269,24 +254,13 @@ fn client(
     registry: &BlockRegistry,
     now: Instant,
 ) -> (App, Entity) {
-    let mut client = App::new();
-    client
-        .add_plugins((MinimalPlugins, game_net::NetClientPlugin))
-        .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>())
-        .insert_resource(Blocks(registry.clone()))
-        .insert_resource(view)
-        .init_resource::<Assets<Mesh>>()
-        .init_resource::<LocalEditCooldown>()
-        .add_plugins((crate::net::plugin, chunks::plugin, meshing::plugin));
-    client.finish();
-    client.cleanup();
+    let mut client = client_app(registry, |client| {
+        client
+            .insert_resource(view)
+            .init_resource::<LocalEditCooldown>();
+    });
     let (client_io, server_io) = CrossbeamIo::new_pair();
-    let auth = Authentication::Manual {
-        server_addr: SERVER_ADDR,
-        client_id: id,
-        private_key: KEY,
-        protocol_id: PROTOCOL_ID,
-    };
+    let auth = authentication(id);
     let entity = {
         let world = client.world_mut();
         let mut commands = world.commands();
@@ -305,7 +279,7 @@ fn client(
     server.world_mut().spawn((
         LinkOf { endpoint },
         Link::default(),
-        PeerAddr(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port)),
+        PeerAddr(peer_addr(port)),
         Linked,
         server_io,
         ping(),
