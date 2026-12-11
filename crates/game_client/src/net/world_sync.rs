@@ -12,7 +12,7 @@
 //! deferred further: see [`WorldInbox`].
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use bevy::prelude::*;
 use game_net::IntentChannel;
@@ -27,7 +27,7 @@ use crate::net::edits::PredictedEdits;
 use crate::net::view_distance::GrantedViewDistance;
 
 use crate::terrain::chunks::ChunkMeshes;
-use crate::terrain::meshing::{self, MeshingSettings};
+use crate::terrain::meshing::{self, ArrivalPacing, MeshingSettings};
 
 pub fn plugin(app: &mut App) {
     // Every frame: lightyear drops unread messages in `Last`. Before meshing, so a chunk
@@ -159,40 +159,6 @@ impl RevisionCheck {
             d if d == 0 || d > u32::MAX / 2 => Self::Old,
             _ => Self::Gap,
         }
-    }
-}
-
-/// How much of the inbox a frame applies: while the time spent is under the budget, and at
-/// least `min` messages, whatever the time.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ArrivalPacing {
-    budget: Duration,
-    min: usize,
-    max_unloads: usize,
-}
-
-impl ArrivalPacing {
-    pub fn new(settings: &MeshingSettings) -> Self {
-        // A negative, NaN or huge budget is refused by `try_from_secs_f32`: no time budget,
-        // the floor alone.
-        let budget = Duration::try_from_secs_f32(settings.arrival_budget_ms / 1000.0)
-            .unwrap_or(Duration::ZERO);
-        let min = settings.min_arrivals_per_frame.max(1);
-        Self {
-            budget,
-            min,
-            max_unloads: settings.max_unloads_per_frame.max(min),
-        }
-    }
-
-    /// Whether one more message may be applied after `done` that took `spent`.
-    pub fn allows(&self, done: usize, spent: Duration) -> bool {
-        done < self.min || spent < self.budget
-    }
-
-    /// Whether one more pending unload may be done after `done` this frame, `spent` into it.
-    pub fn allows_unload(&self, done: usize, spent: Duration) -> bool {
-        done < self.max_unloads && (done < self.min || spent < self.budget)
     }
 }
 
@@ -531,38 +497,5 @@ mod tests {
             decode_chunk(ORIGIN, &encoded(&chunk), &registry),
             Err(ChunkError::UnknownBlock(unknown))
         );
-    }
-    fn ms(ms: u64) -> Duration {
-        Duration::from_millis(ms)
-    }
-
-    /// The floor goes through whatever the time, then the budget decides; unloads also stop
-    /// at their own ceiling, never below the floor.
-    #[test]
-    fn arrival_pacing_keeps_the_floor_the_budget_and_the_unload_ceiling() {
-        let pacing = ArrivalPacing::new(&MeshingSettings {
-            arrival_budget_ms: 2.0,
-            min_arrivals_per_frame: 3,
-            max_unloads_per_frame: 5,
-            ..MeshingSettings::default()
-        });
-        assert!(pacing.allows(2, ms(50)), "floor");
-        assert!(!pacing.allows(3, ms(2)), "budget spent");
-        assert!(pacing.allows(100, ms(1)), "budget left");
-        assert!(pacing.allows_unload(2, ms(50)), "floor");
-        assert!(pacing.allows_unload(4, ms(1)));
-        assert!(!pacing.allows_unload(5, ms(0)), "ceiling");
-        assert!(!pacing.allows_unload(3, ms(2)), "budget spent");
-        // Bad settings: no time budget, the floor alone (at least one message a frame).
-        let bad = ArrivalPacing::new(&MeshingSettings {
-            arrival_budget_ms: f32::NAN,
-            min_arrivals_per_frame: 0,
-            max_unloads_per_frame: 0,
-            ..MeshingSettings::default()
-        });
-        assert!(bad.allows(0, ms(9)));
-        assert!(!bad.allows(1, Duration::ZERO));
-        assert!(bad.allows_unload(0, ms(9)));
-        assert!(!bad.allows_unload(1, Duration::ZERO));
     }
 }
