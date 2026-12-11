@@ -46,7 +46,6 @@ pub use folder::{
     PackWorldgen, WORLD_FILE, WORLD_FORMAT_VERSION, WorldFolderError, WorldLock, WorldMeta,
     open_world, snapshot_hash, validate_world_name,
 };
-pub(crate) use generation::spawn_generation;
 pub use generation::{
     ACQUIRE_UPDATE_BUCKETS, AUTO_GENERATION_THREADS, ChunkGeneration, ChunkGenerator,
     DEFAULT_GENERATION_MAX_TASKS, DEFAULT_GENERATION_RESULTS_PER_TICK,
@@ -55,6 +54,7 @@ pub use generation::{
     MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK, MAX_GENERATION_THREADS,
     MAX_LOAD_RETRY_TICKS, auto_generation_threads,
 };
+pub(crate) use generation::{collect_generated, spawn_generation};
 pub use limits::WorldLimits;
 pub use prefill::{
     MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS, Prefilled, cylinder, prefill_world,
