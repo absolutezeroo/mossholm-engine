@@ -20,7 +20,7 @@ use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, SUB_B
 use game_voxel::{BlockRegistry, SubBlockPos};
 use lightyear::crossbeam::CrossbeamIo;
 use lightyear::prelude::client::LocalTimelineSync;
-use lightyear::prelude::server::Start;
+use lightyear::prelude::server::{NetcodeServer, Start};
 use lightyear::prelude::{
     Connected, ControlledBy, Link, LinkConditionerConfig, LinkOf, Linked, PeerAddr, PeerId,
     PingConfig, PingManager, RecvLinkConditioner, RemoteId,
@@ -167,8 +167,11 @@ impl Game {
         server.world_mut().flush();
 
         let [first, second] = views;
-        let clients = [(1, first), (2, second)]
-            .map(|(id, view)| client(&mut server, endpoint, (id, view), &registry, now));
+        let clients = [(1, first), (2, second)].map(|(id, view)| {
+            let port = 6000 + u16::try_from(id).unwrap();
+            let (app, entity, _) = client(&mut server, endpoint, (id, view), port, &registry, now);
+            (app, entity)
+        });
         let mut game = Self {
             server,
             clients,
@@ -187,6 +190,12 @@ impl Game {
     }
 
     pub(super) fn step(&mut self) {
+        self.step_with(&mut []);
+    }
+
+    /// One step, with the `extra` client apps stepped after the game's two (and before the
+    /// server, like them).
+    pub(super) fn step_with(&mut self, extra: &mut [&mut App]) {
         if let Some(last) = self.paced {
             // lightyear's conditioner delays packets in wall-clock time (`conditions`): a
             // conditioned step lasts at least one tick of it, whatever the machine's speed.
@@ -200,6 +209,7 @@ impl Game {
             .clients
             .iter_mut()
             .map(|(app, _)| app)
+            .chain(extra.iter_mut().map(|app| &mut **app))
             .chain([&mut self.server])
         {
             app.insert_resource(TimeUpdateStrategy::ManualInstant(self.now));
@@ -230,15 +240,21 @@ impl Game {
             .unwrap();
     }
 
-    /// Server: the player entity of netcode client `client_id` (client `i` is `i + 1`).
-    pub(super) fn server_player(&mut self, client_id: u64) -> Entity {
+    /// Server: the connected link of netcode client `client_id` (client `i` is `i + 1`).
+    pub(super) fn server_link(&mut self, client_id: u64) -> Entity {
         let world = self.server.world_mut();
-        let link = world
+        world
             .query::<(Entity, &RemoteId)>()
             .iter(world)
             .find(|(_, remote)| remote.0 == PeerId::Netcode(client_id))
             .map(|(link, _)| link)
-            .unwrap();
+            .unwrap()
+    }
+
+    /// Server: the player entity of netcode client `client_id` (client `i` is `i + 1`).
+    pub(super) fn server_player(&mut self, client_id: u64) -> Entity {
+        let link = self.server_link(client_id);
+        let world = self.server.world_mut();
         world
             .query::<(Entity, &ControlledBy)>()
             .iter(world)
@@ -272,6 +288,32 @@ impl Game {
         self.paced = Some(Instant::now());
     }
 
+    /// A client app beyond the game's two, with netcode id `id` (another client's id is
+    /// allowed: netcode then refuses it), connecting through a new in-memory link from `port`
+    /// (distinct from every other link's); step it with [`Game::step_with`].
+    pub(super) fn extra_client(&mut self, id: u64, port: u16) -> ExtraClient {
+        let registry = self.server.world().resource::<Blocks>().0.clone();
+        let world = self.server.world_mut();
+        let endpoint = world
+            .query_filtered::<Entity, With<NetcodeServer>>()
+            .single(world)
+            .unwrap();
+        let view = ViewDistance::default();
+        let (app, entity, link) = client(
+            &mut self.server,
+            endpoint,
+            (id, view),
+            port,
+            &registry,
+            self.now,
+        );
+        ExtraClient {
+            app,
+            client: entity,
+            link,
+        }
+    }
+
     pub(super) fn pending(&self, i: usize) -> usize {
         self.clients[i]
             .0
@@ -281,15 +323,26 @@ impl Game {
     }
 }
 
+/// A client of [`Game::extra_client`].
+pub(super) struct ExtraClient {
+    pub(super) app: App,
+    /// Its lightyear `Client` entity.
+    pub(super) client: Entity,
+    /// The server's link entity of its in-memory link.
+    pub(super) link: Entity,
+}
+
 /// A client app as `main` builds it, minus window, rendering, input and camera, with netcode
-/// id `id` and view distance `view`, connected to `server` through a new in-memory link.
+/// id `id` and view distance `view`, connected to `server` through a new in-memory link from
+/// `port`. Returns the app, its lightyear `Client` entity and the server's link entity.
 fn client(
     server: &mut App,
     endpoint: Entity,
     (id, view): (u64, ViewDistance),
+    port: u16,
     registry: &BlockRegistry,
     now: Instant,
-) -> (App, Entity) {
+) -> (App, Entity, Entity) {
     let mut client = client_app(registry, |client| {
         client
             .insert_resource(view)
@@ -311,16 +364,18 @@ fn client(
         .update_with_instant(now);
     // What the server's UDP endpoint spawns for a new remote address (the server adds the
     // rest when the link appears).
-    let port = 6000 + u16::try_from(id).unwrap();
-    server.world_mut().spawn((
-        LinkOf { endpoint },
-        Link::default(),
-        PeerAddr(peer_addr(port)),
-        Linked,
-        server_io,
-        ping(),
-    ));
-    (client, entity)
+    let link = server
+        .world_mut()
+        .spawn((
+            LinkOf { endpoint },
+            Link::default(),
+            PeerAddr(peer_addr(port)),
+            Linked,
+            server_io,
+            ping(),
+        ))
+        .id();
+    (client, entity, link)
 }
 
 #[test]

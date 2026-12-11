@@ -8,6 +8,7 @@
 mod conditions;
 mod edits;
 mod harness;
+mod players;
 mod streaming;
 
 use bevy::platform::time::Instant;
