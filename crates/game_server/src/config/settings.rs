@@ -493,9 +493,9 @@ server_settings! {
         /// Unset, it follows a lowered `max_modified_chunks` (`ServerConfig::load`).
         max_modified_chunks_per_client: usize = DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
             ceiling(1, MAX_MODIFIED_CHUNKS) then check_quota_within_cap,
-            "New chunks one connection may modify (its first edit of a chunk), so that\n\
-             one client cannot use up max_modified_chunks for everyone; a reconnection\n\
-             starts afresh. Range: 1 to max_modified_chunks.";
+            "Modified chunks in memory one player may have edited first, so that one player\n\
+             cannot use up max_modified_chunks for everyone; a chunk saved and unloaded\n\
+             frees its place, reconnecting does not. Range: 1 to max_modified_chunks.";
         /// Every player may fly (ADR 0026). The integrated server also grants it to its host,
         /// whatever this says ([`FlightPolicy::host`]).
         allow_flight: bool = false, none,
@@ -606,9 +606,9 @@ server_settings! {
             range(DB_QUEUE_CAPACITY_RANGE) then check_queue_holds_acquires,
             format!(
                 "World database requests waiting for the writer at most; past it a new one is\n\
-                 refused (the server never waits for the disk). Chunk loads queue in a queue of\n\
-                 this size too, so it is at least generation_max_tasks.\n\
-                 Range: {} to {}, and at least generation_max_tasks.",
+                 refused (the server never waits for the disk). Chunk and player loads queue in\n\
+                 a queue of this size too, so it is at least generation_max_tasks + max_players.\n\
+                 Range: {} to {}, and at least generation_max_tasks + max_players.",
                 DB_QUEUE_CAPACITY_RANGE.start(),
                 DB_QUEUE_CAPACITY_RANGE.end()
             );
@@ -933,16 +933,22 @@ impl ServerConfig {
 
     /// `then` check of `db_queue_capacity`. The load queue has this capacity too: every
     /// acquire in flight must find room in it, or its load waits for one
-    /// (`reports/Chunk existence index.md`, settings table).
+    /// (`reports/Chunk existence index.md`, settings table), and so must every join's player
+    /// load (step S4c-5c, review of S4c-3): with the chunk acquires alone filling it, a join
+    /// would find it full tick after tick until its timeout.
     fn check_queue_holds_acquires(&self, errors: &mut ConfigErrors) {
-        if self.db_queue_capacity.value < self.generation_max_tasks.value {
+        let needed = self
+            .generation_max_tasks
+            .value
+            .saturating_add(self.max_players.value);
+        if self.db_queue_capacity.value < needed {
             errors.push(ConfigError {
                 field: "db_queue_capacity".to_owned(),
                 origin: self.db_queue_capacity.origin.clone(),
                 message: format!(
-                    "must be at least generation_max_tasks ({}): each chunk acquire in flight \
-                     may queue a load",
-                    self.generation_max_tasks.value
+                    "must be at least generation_max_tasks + max_players ({} + {}): each \
+                     chunk acquire in flight and each joining player may queue a load",
+                    self.generation_max_tasks.value, self.max_players.value
                 ),
             });
         }

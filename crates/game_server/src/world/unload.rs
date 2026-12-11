@@ -36,6 +36,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
+use game_protocol::PlayerId;
 use game_sim::{TICK_HZ, Tick, VoxelWorld};
 use game_voxel::ChunkPos;
 
@@ -75,9 +76,15 @@ pub struct ModifiedCaps {
 pub struct ChunkResidency {
     /// Never unloaded: the spawn area.
     pinned: BTreeSet<ChunkPos>,
-    /// Edited since loaded: unloaded only once the edits are on disk, and then removed. At
-    /// most [`ModifiedCaps::global`].
-    modified: BTreeSet<ChunkPos>,
+    /// Edited since loaded, with the player who edited it first (whose quota counts it):
+    /// unloaded only once the edits are on disk, and then removed. At most
+    /// [`ModifiedCaps::global`].
+    modified: BTreeMap<ChunkPos, Option<PlayerId>>,
+    /// Each player's modified chunks in memory, those it edited first (step S4c-5c: the
+    /// quota `max_modified_chunks_per_client` is the player's, released as they unload).
+    modified_by: BTreeMap<PlayerId, usize>,
+    /// Players already warned of their used-up quota (one `warn` per player and run).
+    warned_quota: BTreeSet<PlayerId>,
     /// Whether the global cap was reached (logged once: an operator alert).
     warned_full: bool,
     /// Loaded chunks seen unwanted (modified or not), with the tick they were first seen so.
@@ -107,16 +114,49 @@ impl ChunkResidency {
         &self.pinned
     }
 
-    /// Records an edit of chunk `pos`: from now on it is unloaded only once its edits are on
-    /// disk. Returns whether it was not modified before (the editor's quota counts it).
+    /// Records an edit of chunk `pos` by no player in particular (tests, tools): see
+    /// [`mark_modified_by`](Self::mark_modified_by).
     pub fn mark_modified(&mut self, pos: ChunkPos) -> bool {
-        self.modified.insert(pos)
+        self.mark_modified_by(pos, None)
+    }
+
+    /// Records an edit of chunk `pos` by `player`: from now on it is unloaded only once its
+    /// edits are on disk. Returns whether it was not modified before; then it counts in
+    /// `player`'s quota until it unloads.
+    pub fn mark_modified_by(&mut self, pos: ChunkPos, player: Option<PlayerId>) -> bool {
+        if self.modified.contains_key(&pos) {
+            return false;
+        }
+        self.modified.insert(pos, player);
+        if let Some(player) = player {
+            let count = self.modified_by.entry(player).or_default();
+            *count = count.saturating_add(1);
+        }
+        true
     }
 
     /// Whether `pos` was edited since it was loaded: it unloads only once its edits are on
     /// disk.
     pub fn is_modified(&self, pos: ChunkPos) -> bool {
-        self.modified.contains(&pos)
+        self.modified.contains_key(&pos)
+    }
+
+    /// `player`'s modified chunks in memory (those it edited first): what
+    /// [`ModifiedCaps::per_client`] bounds. Keyed on the player, never the connection, so a
+    /// reconnection loop frees nothing (INV-20); unloading a saved chunk does.
+    pub fn modified_by(&self, player: PlayerId) -> usize {
+        self.modified_by.get(&player).copied().unwrap_or(0)
+    }
+
+    /// Records that `player` was refused for its quota. `true` the first time only (the
+    /// caller logs it).
+    pub(crate) fn warn_quota_once(&mut self, player: PlayerId) -> bool {
+        self.warned_quota.insert(player)
+    }
+
+    /// Whether `player` was refused for its quota at least once.
+    pub fn warned_quota(&self, player: PlayerId) -> bool {
+        self.warned_quota.contains(&player)
     }
 
     /// Modified chunks in memory: what [`ModifiedCaps::global`] bounds.
@@ -217,7 +257,7 @@ fn unload_idle_chunks(
                 continue;
             }
             residency.idle_since.remove(&pos);
-            residency.modified.remove(&pos);
+            release(&mut residency.modified, &mut residency.modified_by, pos);
             world.remove_chunk(pos);
             messages.0.remove(&pos);
             saves.forget(pos);
@@ -233,5 +273,23 @@ fn unload_idle_chunks(
             total_unloaded = residency.unloaded,
             "idle chunks unloaded"
         );
+    }
+}
+
+/// `pos` unloaded: no longer modified in memory, and out of its first editor's quota. On the
+/// two fields only: the sweep holds the pinned set meanwhile.
+fn release(
+    modified: &mut BTreeMap<ChunkPos, Option<PlayerId>>,
+    modified_by: &mut BTreeMap<PlayerId, usize>,
+    pos: ChunkPos,
+) {
+    let Some(Some(player)) = modified.remove(&pos) else {
+        return;
+    };
+    if let Some(count) = modified_by.get_mut(&player) {
+        *count = count.saturating_sub(1);
+        if *count == 0 {
+            modified_by.remove(&player);
+        }
     }
 }

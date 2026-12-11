@@ -1821,3 +1821,24 @@ fn a_saved_player_rejoins_from_the_world_database() {
     drop(net);
     writer.shutdown().unwrap();
 }
+
+/// Review of S4c-5c (failed before: the integrated server's `the_integrated_server_grants_the_
+/// requested_view_distance` timed out): the client asks for its view distance once, when
+/// connected, usually while its join still loads; the request is kept and answered once the
+/// player spawns.
+#[test]
+fn a_view_distance_asked_during_the_join_is_answered_at_spawn() {
+    let (mut net, manual) = Net::with_manual_player_loads(NetOptions::default());
+    let load = loop {
+        if let Some(load) = manual.next() {
+            break load;
+        }
+        net.steps(1);
+    };
+    net.view(&[6]);
+    net.steps(10);
+    assert!(net.view_answers().is_empty(), "no player yet");
+    load.answer(Ok(game_persistence::PlayerLookup::Absent));
+    net.step_until(|net| !net.view_answers().is_empty());
+    assert_eq!(net.view_answers(), [6]);
+}

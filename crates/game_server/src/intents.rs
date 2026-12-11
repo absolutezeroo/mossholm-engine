@@ -12,14 +12,25 @@ use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageReceiver, MessageSender};
 
 use crate::edit::{
-    EditContext, EditLimiter, EditLimits, FrameEdits, MAX_EDIT_REQUESTS_PER_FRAME, Requester,
+    EditContext, EditLimiter, EditLimits, Editor, FrameEdits, MAX_EDIT_REQUESTS_PER_FRAME,
+    Requester,
 };
+use crate::session::{Joining, SessionPlayer};
 use crate::streaming::ChunkStream;
 use crate::world::{ChunkMessages, ChunkResidency, ChunkSaves, WorldLimits};
 
 pub(crate) fn plugin(app: &mut App) {
     // Off while stopping: the world being saved stops changing.
-    app.add_systems(Update, handle_intents.run_if(crate::shutdown::running));
+    app.add_systems(
+        Update,
+        (
+            handle_intents,
+            // After: a player spawned this frame (its limiter inserted before `handle_intents`)
+            // has its intents read there, not dropped here.
+            read_intents_without_player.after(handle_intents),
+        )
+            .run_if(crate::shutdown::running),
+    );
 }
 
 /// Reads every connected client's intents. Chunk acks go to the link's [`ChunkStream`]
@@ -42,7 +53,7 @@ pub(crate) fn handle_intents(
         (&mut MessageSender<WorldToClient>, Option<&mut ChunkStream>),
         (With<ClientOf>, With<Connected>),
     >,
-    players: Query<'_, '_, (&SimPos, Option<&ControlledBy>)>,
+    players: Query<'_, '_, (&SimPos, Option<&ControlledBy>, Option<&SessionPlayer>)>,
     mut world: ResMut<'_, VoxelWorld>,
     mut messages: ResMut<'_, ChunkMessages>,
     mut residency: ResMut<'_, ChunkResidency>,
@@ -62,10 +73,16 @@ pub(crate) fn handle_intents(
         if !receiver.has_messages() {
             continue;
         }
+        // The link's player (spawned by a join, with its `SessionPlayer`).
         let editor = players
             .iter()
-            .find(|(_, owner)| owner.is_some_and(|o| o.owner == link))
-            .map(|(pos, _)| pos.0);
+            .find(|(_, owner, _)| owner.is_some_and(|o| o.owner == link))
+            .and_then(|(pos, _, session)| {
+                session.map(|session| Editor {
+                    feet: pos.0,
+                    player: session.player,
+                })
+            });
         let (mut requests, mut acks) = (0_usize, 0_usize);
         for message in receiver.receive() {
             match message {
@@ -75,7 +92,10 @@ pub(crate) fn handle_intents(
                 ClientIntent::EditRequest { seq, edit } => {
                     requests += 1;
                     let bodies = bodies.get_or_insert_with(|| {
-                        players.iter().map(|(pos, _)| player_aabb(pos.0)).collect()
+                        players
+                            .iter()
+                            .map(|(pos, _, _)| player_aabb(pos.0))
+                            .collect()
                     });
                     let mut ctx = EditContext {
                         world: &mut world,
@@ -146,6 +166,43 @@ pub(crate) fn handle_intents(
     for (link, ack) in acks {
         if let Ok((mut sender, _)) = senders.get_mut(link) {
             sender.send::<WorldChannel>(ack);
+        }
+    }
+}
+
+/// The intents of a connected link without a player: a joining link's view distance request
+/// is kept for its spawn (the client asks once, when connected, usually before its player is
+/// loaded: dropped, the player kept the default radius); anything else is dropped, counted at
+/// `debug` only (no chunk is in flight and nothing can be edited yet). Left unread, lightyear
+/// would drop them itself with a `warn` per frame: a log flood a client could drive (review of
+/// S4c-5c). Constant work per message.
+pub(crate) fn read_intents_without_player(
+    mut links: Query<
+        '_,
+        '_,
+        (
+            Entity,
+            &mut MessageReceiver<ClientIntent>,
+            Option<&mut Joining>,
+        ),
+        (With<ClientOf>, Without<EditLimiter>),
+    >,
+) {
+    for (link, mut receiver, mut joining) in &mut links {
+        if !receiver.has_messages() {
+            continue;
+        }
+        let mut dropped = 0_usize;
+        for message in receiver.receive() {
+            match (message, joining.as_mut()) {
+                (ClientIntent::SetViewDistance { chunks }, Some(joining)) => {
+                    joining.request_view(chunks);
+                }
+                _ => dropped += 1,
+            }
+        }
+        if dropped > 0 {
+            debug!(?link, dropped, "intents of a link without a player dropped");
         }
     }
 }

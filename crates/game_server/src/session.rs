@@ -14,6 +14,7 @@ use lightyear::prelude::{Connected, LinkOf, RemoteId, ReplicationSender};
 
 pub use identity::{HostLink, LinkIdentity};
 pub use ids::PlayerIds;
+pub(crate) use join::Joining;
 pub use join::{
     DEFAULT_PLAYER_LOAD_TIMEOUT_MS, JoinLimits, JoinRefusal, PLAYER_LOAD_TIMEOUT_MS_RANGE,
     SessionPlayer, Sessions,

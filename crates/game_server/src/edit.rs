@@ -12,9 +12,11 @@
 //! 5. reach: the closest point of the targeted block is within [`EDIT_REACH`] +
 //!    [`REACH_SLACK`] of the eye of the **server's** player position;
 //! 6. the changed cell's chunk is already modified (by anyone), or both fewer than
-//!    `max_modified_chunks` chunks are modified and this connection modified fewer than
-//!    `max_modified_chunks_per_client` (a modified chunk stays in memory until its edits are
-//!    on disk: `world/unload.rs`);
+//!    `max_modified_chunks` chunks are modified and fewer than
+//!    `max_modified_chunks_per_client` of those in memory were first modified by this
+//!    **player** (`ChunkResidency::modified_by`, step S4c-5c: keyed on the `PlayerId`, so a
+//!    reconnection frees nothing, INV-20; a modified chunk stays in memory until its edits are
+//!    on disk, then unloads and frees its place: `world/unload.rs`);
 //! 7. `try_edit` with every player's box and the per-connection cooldown, in server ticks.
 //!
 //! Line of sight is not checked: the client does not send a look direction, and the shared
@@ -25,7 +27,7 @@
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
-use game_protocol::{Edit, EditResult, WorldToClient};
+use game_protocol::{Edit, EditResult, PlayerId, WorldToClient};
 use game_sim::{
     Applied, EDIT_COOLDOWN_TICKS, EDIT_REACH, EYE_HEIGHT, EditCooldown, EditError, Tick,
     VoxelWorld, try_edit,
@@ -100,7 +102,7 @@ pub enum EditRejection {
     OutOfReach(BlockPos),
     #[error("chunk {0:?} would be modified past the server's cap of modified chunks")]
     ModifiedChunksFull(ChunkPos),
-    #[error("chunk {0:?} would be modified past the connection's quota of modified chunks")]
+    #[error("chunk {0:?} would be modified past the player's quota of modified chunks")]
     ModifiedChunkQuota(ChunkPos),
     #[error(transparent)]
     Rule(#[from] EditError),
@@ -124,12 +126,6 @@ pub struct EditLimiter {
     pub rejected: u32,
     /// Requests over [`MAX_EDIT_REQUESTS_PER_FRAME`], dropped unanswered.
     pub dropped: u32,
-    /// Chunks this connection modified first: its quota of modified chunks counts them.
-    /// Lives with the connection: a reconnection starts at 0 (`world/unload.rs`).
-    pub modified_chunks: usize,
-    /// Whether this connection was refused an edit for its quota (logged once per
-    /// connection at `warn`, then at `debug`).
-    pub warned_modified_quota: bool,
 }
 
 impl EditLimiter {
@@ -144,8 +140,6 @@ impl EditLimiter {
             accepted: 0,
             rejected: 0,
             dropped: 0,
-            modified_chunks: 0,
-            warned_modified_quota: false,
         }
     }
 
@@ -194,6 +188,13 @@ fn eye(feet: SubBlockPos) -> [i64; 3] {
     ]
 }
 
+/// The player who edits: its feet (the server's position) and its id (whose quota counts).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Editor {
+    pub feet: SubBlockPos,
+    pub player: PlayerId,
+}
+
 /// What an edit is checked against and applied to: the server's world and the state the rules
 /// read, for one frame of requests.
 pub struct EditContext<'a> {
@@ -208,13 +209,13 @@ pub struct EditContext<'a> {
     pub now: Tick,
 }
 
-/// Checks `edit` from the player at `editor` (feet, `None` if the connection has none) and
+/// Checks `edit` from `editor` (`None` if the connection has no player) and
 /// applies it to `ctx.world`. Pure: the whole rule set of the handler, testable without a
 /// network.
 pub fn check_and_apply(
     ctx: &mut EditContext<'_>,
     edit: Edit,
-    editor: Option<SubBlockPos>,
+    editor: Option<Editor>,
     limiter: &mut EditLimiter,
 ) -> Result<Applied, EditRejection> {
     if !limiter.take_token(ctx.now) {
@@ -233,7 +234,7 @@ pub fn check_and_apply(
             return Err(EditRejection::NotLoaded(pos));
         }
     }
-    if !within_reach(eye(editor), targeted, EDIT_REACH + REACH_SLACK) {
+    if !within_reach(eye(editor.feet), targeted, EDIT_REACH + REACH_SLACK) {
         return Err(EditRejection::OutOfReach(targeted));
     }
     let chunk = cell.chunk();
@@ -241,7 +242,7 @@ pub fn check_and_apply(
         if ctx.residency.modified_len() >= ctx.caps.global {
             return Err(EditRejection::ModifiedChunksFull(chunk));
         }
-        if limiter.modified_chunks >= ctx.caps.per_client {
+        if ctx.residency.modified_by(editor.player) >= ctx.caps.per_client {
             return Err(EditRejection::ModifiedChunkQuota(chunk));
         }
     }
@@ -290,8 +291,8 @@ pub(crate) fn plugin(app: &mut App) {
 /// The connection an edit request came from.
 pub(crate) struct Requester<'a> {
     pub link: Entity,
-    /// Its player's feet, `None` if it has no player.
-    pub editor: Option<SubBlockPos>,
+    /// Its player, `None` if it has none.
+    pub editor: Option<Editor>,
     pub limiter: &'a mut EditLimiter,
 }
 
@@ -344,9 +345,8 @@ impl FrameEdits {
             Ok(applied) => {
                 limiter.accepted = limiter.accepted.saturating_add(1);
                 // First: the edit is in `world`, the chunk must not unload before it is saved.
-                if ctx.residency.mark_modified(applied.pos.chunk()) {
-                    limiter.modified_chunks = limiter.modified_chunks.saturating_add(1);
-                }
+                ctx.residency
+                    .mark_modified_by(applied.pos.chunk(), editor.map(|editor| editor.player));
                 match edit_record(messages, ctx.world, applied) {
                     Some(record) => self.records.push(record),
                     None => self.unjournaled = true,
@@ -365,13 +365,16 @@ impl FrameEdits {
                          (an idle one unloads once its edits are on disk); edits that would \
                          modify a new chunk are refused for every player"
                     ),
-                    EditRejection::ModifiedChunkQuota(_) if !limiter.warned_modified_quota => {
-                        limiter.warned_modified_quota = true;
+                    EditRejection::ModifiedChunkQuota(_)
+                        if let Some(editor) = editor
+                            && ctx.residency.warn_quota_once(editor.player) =>
+                    {
                         warn!(
                             ?link,
+                            player_id = editor.player.get(),
                             quota = ctx.caps.per_client,
-                            "a client used up its quota of modified chunks: its edits of \
-                             unmodified chunks are refused"
+                            "a player used up its quota of modified chunks in memory: its \
+                             edits of unmodified chunks are refused until some unload"
                         );
                     }
                     _ => {}

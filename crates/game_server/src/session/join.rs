@@ -185,6 +185,27 @@ pub(crate) struct Joining {
     /// Ticks to wait before loading again after a transient error (`chunk_load_retry_ticks`,
     /// the same back-off as a chunk's: a failing database is not asked 30 times a second).
     retry_in: u32,
+    /// The latest view distance the client asked for while joining (it asks once, when
+    /// connected): applied to its chunk stream when the player spawns, never lost.
+    view_request: Option<u8>,
+}
+
+impl Joining {
+    /// Keeps `chunks` as the view distance to apply at spawn (the latest wins, like
+    /// `ChunkStream::request_view`; constant work per message).
+    pub(crate) fn request_view(&mut self, chunks: u8) {
+        self.view_request = Some(chunks);
+    }
+}
+
+/// A join that succeeded: the player to spawn.
+#[derive(Clone, Copy, Debug)]
+struct Joined {
+    player: PlayerId,
+    session: PlayerSession,
+    feet: SubBlockPos,
+    /// The view distance the client asked for while joining.
+    view_request: Option<u8>,
 }
 
 /// On a player entity: whose it is, and the session its save must carry (the session fence,
@@ -266,15 +287,13 @@ impl JoinContext<'_> {
             };
             self.sessions.known.insert(identity.clone(), player);
             let feet = self.spawn.0;
-            self.spawn_player(
-                commands,
-                link,
-                peer,
-                &identity,
+            let joined = Joined {
                 player,
-                PlayerSession::FIRST,
+                session: PlayerSession::FIRST,
                 feet,
-            );
+                view_request: None,
+            };
+            self.spawn_player(commands, link, peer, &identity, joined);
             return;
         }
         self.sessions.joining.insert(identity.clone(), link);
@@ -283,6 +302,7 @@ impl JoinContext<'_> {
             started: *self.tick,
             load: None,
             retry_in: 0,
+            view_request: None,
         });
     }
 
@@ -435,20 +455,20 @@ impl JoinContext<'_> {
     /// Spawns `player`, controlled and predicted by `link`'s client only, with the abilities
     /// [`FlightPolicy`] grants `identity`, and gives the link its edit rate limiter and its
     /// [`ChunkStream`] (the client never asks for chunks, INV-18).
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "one join's facts, used together once"
-    )]
     fn spawn_player(
         &mut self,
         commands: &mut Commands<'_, '_>,
         link: Entity,
         peer: PeerId,
         identity: &IdentityKey,
-        player: PlayerId,
-        session: PlayerSession,
-        feet: SubBlockPos,
+        joined: Joined,
     ) {
+        let Joined {
+            player,
+            session,
+            feet,
+            view_request,
+        } = joined;
         let abilities = self.flight.abilities(identity);
         // `insert` after the bundle: it already holds a default `MoveAbilities`, and a bundle
         // with a component twice panics.
@@ -460,10 +480,13 @@ impl JoinContext<'_> {
             ))
             .insert(abilities)
             .id();
-        commands.entity(link).insert((
-            EditLimiter::new(*self.tick, &self.edit_limits),
-            ChunkStream::new(&self.streaming),
-        ));
+        let mut stream = ChunkStream::new(&self.streaming);
+        if let Some(chunks) = view_request {
+            stream.request_view(chunks);
+        }
+        commands
+            .entity(link)
+            .insert((EditLimiter::new(*self.tick, &self.edit_limits), stream));
         self.sessions.online.insert(player, entity);
         // The provider, never the subject (the netcode id of a development client is one).
         info!(
@@ -521,15 +544,13 @@ pub(crate) fn advance_joins(
                 feet,
             } => {
                 let identity = joining.identity.clone();
-                join.spawn_player(
-                    &mut commands,
-                    link,
-                    remote.0,
-                    &identity,
+                let joined = Joined {
                     player,
                     session,
                     feet,
-                );
+                    view_request: joining.view_request,
+                };
+                join.spawn_player(&mut commands, link, remote.0, &identity, joined);
                 true
             }
         };

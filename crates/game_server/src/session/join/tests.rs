@@ -77,6 +77,7 @@ fn joining_app(identity: &IdentityKey) -> (App, game_persistence::ManualPlayerLo
                 started: Tick(0),
                 load: None,
                 retry_in: 0,
+                view_request: None,
             },
         ))
         .id();

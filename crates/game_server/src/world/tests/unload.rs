@@ -147,13 +147,16 @@ fn an_idle_chunk_waits_for_its_saves_before_it_is_unloaded() {
     writer.shutdown().unwrap();
 }
 
-/// As the edit handler does: `cell` set to `block` (chunk marked modified first, cache bumped,
-/// the edit journaled). Returns the chunk's new revision.
+/// As the edit handler does: `cell` set to `block` by the first player (chunk marked modified
+/// first, in that player's quota, cache bumped, the edit journaled). Returns the chunk's new
+/// revision.
 fn edit_cell(app: &mut App, cell: BlockPos, block: BlockId) -> ChunkRevision {
     let chunk = cell.chunk();
     app.world_mut()
         .resource_scope(|world, mut messages: Mut<'_, ChunkMessages>| {
-            world.resource_mut::<ChunkResidency>().mark_modified(chunk);
+            world
+                .resource_mut::<ChunkResidency>()
+                .mark_modified_by(chunk, Some(game_protocol::PlayerId::FIRST));
             let revision = {
                 let mut voxels = world.resource_mut::<VoxelWorld>();
                 voxels.set_block(cell, block);
@@ -219,6 +222,12 @@ fn an_edited_chunk_unloads_once_its_edits_are_on_disk_and_loads_back_edited() {
     let edited = BlockId(2);
     let revision = edit_cell(&mut app, cell, edited);
     assert_eq!(app.world().resource::<ChunkSaves>().journal_rows(centre), 1);
+    let quota = |app: &App| {
+        app.world()
+            .resource::<ChunkResidency>()
+            .modified_by(game_protocol::PlayerId::FIRST)
+    };
+    assert_eq!(quota(&app), 1, "in its first editor's quota");
 
     // Nobody wants them any more: the others unload, the edited one waits.
     assert!(app.world_mut().despawn(stream));
@@ -237,6 +246,8 @@ fn an_edited_chunk_unloads_once_its_edits_are_on_disk_and_loads_back_edited() {
     blocker.release();
     tick_until(&mut app, |app| loaded(app).is_empty());
     assert_eq!(app.world().resource::<ChunkResidency>().modified_len(), 0);
+    // Step S4c-5c: unloaded, it is out of the player's quota too.
+    assert_eq!(quota(&app), 0);
 
     // Back: every chunk loads from the database, the edit with it.
     calls.lock().unwrap().clear();

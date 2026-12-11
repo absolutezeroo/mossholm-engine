@@ -127,9 +127,9 @@
     // on disk): past it, an edit that would modify one more chunk is refused.
     // Range: 1 to 16384 (code ceiling).
     max_modified_chunks: 4096,
-    // New chunks one connection may modify (its first edit of a chunk), so that
-    // one client cannot use up max_modified_chunks for everyone; a reconnection
-    // starts afresh. Range: 1 to max_modified_chunks.
+    // Modified chunks in memory one player may have edited first, so that one player
+    // cannot use up max_modified_chunks for everyone; a chunk saved and unloaded
+    // frees its place, reconnecting does not. Range: 1 to max_modified_chunks.
     max_modified_chunks_per_client: 1024,
     // Let every player fly (double tap Space: no gravity, Space up, Ctrl down, Shift
     // faster; collisions stay on). Off by default; single player always lets its host
@@ -182,9 +182,9 @@
     // (one thread each): 2 suits an SSD, 1 a hard disk. Range: 1 to 8.
     db_read_connections: 2,
     // World database requests waiting for the writer at most; past it a new one is
-    // refused (the server never waits for the disk). Chunk loads queue in a queue of
-    // this size too, so it is at least generation_max_tasks.
-    // Range: 16 to 65536, and at least generation_max_tasks.
+    // refused (the server never waits for the disk). Chunk and player loads queue in
+    // a queue of this size too, so it is at least generation_max_tasks + max_players.
+    // Range: 16 to 65536, and at least generation_max_tasks + max_players.
     db_queue_capacity: 1024,
     // Check the world database's integrity (PRAGMA quick_check, reads the whole file)
     // when the server starts; a damaged file stops the start.

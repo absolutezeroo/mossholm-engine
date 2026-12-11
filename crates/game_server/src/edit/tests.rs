@@ -14,6 +14,25 @@ const NO_CAP: ModifiedCaps = ModifiedCaps {
     per_client: usize::MAX,
 };
 use crate::world::chunk_data;
+use game_protocol::PlayerId;
+
+/// Player `raw`'s id.
+fn player(raw: u32) -> PlayerId {
+    PlayerId::new(raw).unwrap()
+}
+
+/// The player of link `link` (player `link`) standing at `feet`.
+fn editor_of(link: u32, feet: SubBlockPos) -> Option<Editor> {
+    Some(Editor {
+        feet,
+        player: player(link),
+    })
+}
+
+/// The first player standing at `feet`.
+fn editor(feet: SubBlockPos) -> Option<Editor> {
+    editor_of(1, feet)
+}
 use game_protocol::ChunkPayload;
 use game_sim::{PLAYER_HEIGHT, player_aabb};
 use game_voxel::LocalPos;
@@ -81,7 +100,7 @@ impl Fixture {
                 now: NOW,
             },
             edit,
-            Some(self.feet),
+            editor(self.feet),
             limiter,
         )
     }
@@ -156,7 +175,7 @@ fn rate_limit_rejects_past_the_burst_then_refills() {
                 now,
             },
             brk(3, 0, 0),
-            Some(f.feet),
+            editor(f.feet),
             &mut limiter,
         )
     };
@@ -434,7 +453,7 @@ impl Quotas {
             &mut self.messages,
             Requester {
                 link: Entity::from_raw_u32(link).unwrap(),
-                editor: Some(feet),
+                editor: editor_of(link, feet),
                 limiter: &mut *limiter,
             },
             0,
@@ -470,12 +489,12 @@ fn a_client_over_its_quota_does_not_block_another() {
     );
     assert!(q.edit(1, &mut a, chunks[0], (10, 10)));
     assert!(q.edit(1, &mut a, chunks[1], (10, 10)));
-    assert_eq!(a.modified_chunks, 2);
+    assert_eq!(q.residency.modified_by(player(1)), 2);
     // A third new chunk: refused for A, typed, the world unchanged, warned once.
     let before = q.f.world.clone();
     assert!(!q.edit(1, &mut a, chunks[2], (10, 10)));
     assert_eq!(q.f.world, before);
-    assert!(a.warned_modified_quota);
+    assert!(q.residency.warned_quota(player(1)));
     assert!(!q.residency.is_modified(chunks[2]));
     let pure = check_and_apply(
         &mut EditContext {
@@ -489,21 +508,24 @@ fn a_client_over_its_quota_does_not_block_another() {
         Edit::Break {
             block: chunks[2].block(LocalPos::new(10, 0, 10).unwrap()),
         },
-        Some(SubBlockPos::new(
-            (chunks[2].block(LocalPos::default()).x + 8) * U,
-            U,
-            (chunks[2].block(LocalPos::default()).z + 10) * U,
-        )),
+        editor_of(
+            1,
+            SubBlockPos::new(
+                (chunks[2].block(LocalPos::default()).x + 8) * U,
+                U,
+                (chunks[2].block(LocalPos::default()).z + 10) * U,
+            ),
+        ),
         &mut a.clone(),
     );
     assert_eq!(pure, Err(EditRejection::ModifiedChunkQuota(chunks[2])));
     // B has its own quota: it modifies that chunk.
     assert!(q.edit(2, &mut b, chunks[2], (10, 10)));
-    assert_eq!(b.modified_chunks, 1);
+    assert_eq!(q.residency.modified_by(player(2)), 1);
     // A may edit in it now (modified by B), and in its own chunks, without using its quota.
     assert!(q.edit(1, &mut a, chunks[2], (11, 10)));
     assert!(q.edit(1, &mut a, chunks[0], (11, 10)));
-    assert_eq!(a.modified_chunks, 2);
+    assert_eq!(q.residency.modified_by(player(1)), 2);
     assert_eq!(q.residency.modified_len(), 3);
     assert!(
         !q.residency.warned_full(),
@@ -536,17 +558,20 @@ fn a_refused_edit_in_a_new_chunk_uses_no_quota() {
         &mut q.messages,
         Requester {
             link: Entity::from_raw_u32(1).unwrap(),
-            editor: Some(feet),
+            editor: editor_of(1, feet),
             limiter: &mut a,
         },
         0,
         Edit::Break { block: air },
     );
-    assert_eq!((a.accepted, a.rejected, a.modified_chunks), (0, 1, 0));
+    assert_eq!(
+        (a.accepted, a.rejected, q.residency.modified_by(player(1))),
+        (0, 1, 0)
+    );
     assert!(!q.residency.is_modified(chunk));
     // Its quota of one is intact.
     assert!(q.edit(1, &mut a, chunk, (10, 10)));
-    assert_eq!(a.modified_chunks, 1);
+    assert_eq!(q.residency.modified_by(player(1)), 1);
 }
 
 /// The global cap is the memory bound: past it, nobody may modify a new chunk (one operator
@@ -578,7 +603,7 @@ fn the_global_cap_bounds_modified_chunks_for_everyone() {
     assert_eq!((accepted, q.residency.modified_len()), (4, 4));
     assert!(q.residency.warned_full());
     assert!(
-        limiters.iter().all(|l| !l.warned_modified_quota),
+        (1..=3).all(|link| !q.residency.warned_quota(player(link))),
         "the global cap, not quotas"
     );
     // Every client may still edit inside the modified chunks.
@@ -633,7 +658,7 @@ fn a_refusal_ack_carries_the_block_after_the_whole_frame() {
             &mut messages,
             Requester {
                 link,
-                editor: Some(feet),
+                editor: editor(feet),
                 limiter,
             },
             seq,
@@ -715,7 +740,7 @@ fn changes_and_acks_go_only_to_clients_holding_the_chunk() {
         &mut messages,
         Requester {
             link,
-            editor: Some(f.feet),
+            editor: editor(f.feet),
             limiter: &mut limiter,
         },
         0,
@@ -789,7 +814,7 @@ fn accepted_edits_are_journaled_and_nothing_is_accepted_when_not_saving() {
             &mut messages,
             Requester {
                 link,
-                editor: Some(f.feet),
+                editor: editor(f.feet),
                 limiter: &mut limiter,
             },
             3,
@@ -811,4 +836,28 @@ fn accepted_edits_are_journaled_and_nothing_is_accepted_when_not_saving() {
             );
         }
     }
+}
+
+/// Step S4c-5c (INV-20): the quota is the player's, not the connection's: a player
+/// reconnecting (a new link and limiter) keeps what it uses, so a reconnect loop cannot fill
+/// the global cap.
+#[test]
+fn a_players_quota_survives_its_reconnection() {
+    let mut q = Quotas::new(ModifiedCaps {
+        global: 100,
+        per_client: 2,
+    });
+    let chunks = floor_chunks();
+    let mut first = EditLimiter::new(NOW, &EditLimits::default());
+    assert!(q.edit(1, &mut first, chunks[0], (10, 10)));
+    assert!(q.edit(1, &mut first, chunks[1], (10, 10)));
+    // Reconnected: a fresh limiter, the same player.
+    let mut again = EditLimiter::new(NOW, &EditLimits::default());
+    assert!(
+        !q.edit(1, &mut again, chunks[2], (10, 10)),
+        "its quota is used up"
+    );
+    assert!(q.residency.warned_quota(player(1)), "refused for its quota");
+    assert_eq!(q.residency.modified_by(player(1)), 2);
+    assert!(!q.residency.is_modified(chunks[2]));
 }
