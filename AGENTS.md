@@ -62,7 +62,7 @@ Each crate has its own `AGENTS.md` with its rules: read it before modifying the 
 
 ## Non-negotiable invariants
 
-The details, and how each rule is checked, are in `docs/INVARIANTS.md`.
+The details, and how each rule is checked, are in `docs/INVARIANTS.md`. The numbers below are this list's, not the `INV-xx` ids of that file: cite an invariant by its `INV-xx` id (for example "nothing blocking in the tick" is INV-09).
 
 1. **The server is authoritative.** The client sends *intents* (inputs, "break block X"), never a state ("I am at (10,10)", "I have 50 gold").
 2. **Never trust the client.** Every incoming message is bounded (size, range, NaN), rate-limited, and checked (ownership, reach, cooldown) on the server side. See the `server-authority-review` skill.

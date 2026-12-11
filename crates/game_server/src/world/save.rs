@@ -234,6 +234,18 @@ impl ChunkSaves {
         self.first_saves.contains(&pos)
     }
 
+    /// `pos` is wanted again (a stream holds it, or it is pinned): it no longer waits to be
+    /// unloaded, so it leaves the unload class and frees its place under `max_unload_waits`
+    /// (it keeps its first save, served later by its own class).
+    pub(crate) fn cancel_unload_wait(&mut self, pos: ChunkPos) {
+        self.unload_waiting.remove(&pos);
+    }
+
+    /// The current tick: rows read back by the next `mark_on_disk` count their age from it.
+    pub(crate) fn set_now(&mut self, now: Tick) {
+        self.now = now;
+    }
+
     /// The unload sweep wants to drop `pos`, which is confirmed: returns whether it must wait
     /// for its first save. If so, the scheduler serves it before anything else. With
     /// `max_waits` chunks already held for theirs, it is released instead (counted in
@@ -430,6 +442,10 @@ impl ChunkSaves {
         self.edits.clear();
         self.due.clear();
         self.unconfirmed.clear();
+        // The journal index, whole (rows, their total and both orders stay in step).
+        self.journal_rows.clear();
+        self.journal_total = 0;
+        self.by_rows.clear();
         self.dirty_since.clear();
         self.age_order.clear();
         self.first_saves.clear();

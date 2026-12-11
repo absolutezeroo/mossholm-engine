@@ -569,6 +569,8 @@ pub(crate) fn collect_generated(
                 messages.0.insert(pos, message);
                 world.insert_chunk(pos, chunk);
                 // Its checkpoint is on disk: its next edit needs none (until its journal is long).
+                // Its rows' age counts from now, whatever tick the resource saw last.
+                saves.set_now(*tick);
                 saves.mark_on_disk(pos, journal_rows);
                 if generation.loads_failing {
                     info!(retried = generation.load_retries, "chunk loads work again");

@@ -124,12 +124,7 @@ fn measure_chunk_meshes(
     chunks: Query<
         '_,
         '_,
-        (
-            Entity,
-            &ViewVisibility,
-            Option<&Aabb>,
-            Option<&GlobalTransform>,
-        ),
+        (&ViewVisibility, Option<&Aabb>, Option<&GlobalTransform>),
         With<MeshMaterial3d<TerrainMaterial>>,
     >,
     cameras: Query<'_, '_, (&Camera, &Frustum), With<Camera3d>>,
@@ -146,10 +141,12 @@ fn measure_chunk_meshes(
         .filter(|(camera, _)| camera.is_active)
         .map(|(_, frustum)| frustum)
         .collect();
-    for (entity, visibility, aabb, transform) in &chunks {
-        if entity.index_u32() % slices == slice {
-            visible.partial += u64::from(visibility.get() && in_view(&frusta, aabb, transform));
-        }
+    // Only this frame's slice of the chunk entities: never a walk of all of them (the
+    // crate's rule; ~0.5 to 1 ms a frame at view distance 32).
+    let this_slice = chunk_entities.slice(slice as usize, slices as usize);
+    // An entity the query does not match (a chunk despawned this frame) is skipped.
+    for (visibility, aabb, transform) in chunks.iter_many(this_slice).flatten() {
+        visible.partial += u64::from(visibility.get() && in_view(&frusta, aabb, transform));
     }
     visible.frame = (slice + 1) % slices;
     if visible.frame == 0 {
@@ -231,15 +228,26 @@ mod tests {
         app
     }
 
+    /// Spawns `bundle` as chunk `x`'s mesh entity, recorded in `ChunkEntities` as
+    /// `ChunkMeshes::apply` does.
+    fn spawn_chunk(app: &mut App, x: i32, bundle: impl Bundle) {
+        let entity = app.world_mut().spawn(bundle).id();
+        app.world_mut().resource_mut::<ChunkEntities>().insert(
+            game_voxel::ChunkPos::new(x, 0, 0),
+            entity,
+            Handle::default(),
+            MeshSize::default(),
+        );
+    }
+
     #[test]
     fn visible_counts_only_terrain_entities_that_are_visible() {
         let mut app = app(1);
         let terrain = MeshMaterial3d::<TerrainMaterial>(Handle::default());
-        app.world_mut()
-            .spawn((terrain.clone(), ViewVisibility::VISIBLE));
-        app.world_mut().spawn((terrain, ViewVisibility::HIDDEN));
-        // Not a chunk (a character, say): left out.
-        app.world_mut().spawn(ViewVisibility::VISIBLE);
+        spawn_chunk(&mut app, 0, (terrain.clone(), ViewVisibility::VISIBLE));
+        spawn_chunk(&mut app, 1, (terrain, ViewVisibility::HIDDEN));
+        // Not a chunk (a character, say), even recorded by mistake: the query leaves it out.
+        spawn_chunk(&mut app, 2, ViewVisibility::VISIBLE);
         app.update();
         assert_eq!(value(&app, &CHUNKS_VISIBLE), Some(1.0));
         assert_eq!(value(&app, &MESH_VERTICES), Some(0.0), "no chunk mesh yet");
@@ -251,9 +259,8 @@ mod tests {
     fn visible_chunks_are_counted_a_slice_per_frame() {
         let mut app = app(4);
         let terrain = MeshMaterial3d::<TerrainMaterial>(Handle::default());
-        for _ in 0..10 {
-            app.world_mut()
-                .spawn((terrain.clone(), ViewVisibility::VISIBLE));
+        for x in 0..10 {
+            spawn_chunk(&mut app, x, (terrain.clone(), ViewVisibility::VISIBLE));
         }
         for _ in 0..3 {
             app.update();
@@ -283,16 +290,20 @@ mod tests {
         let chunk_box = Aabb::from_min_max(Vec3::ZERO, Vec3::splat(32.0));
         let terrain = MeshMaterial3d::<TerrainMaterial>(Handle::default());
         // Two chunks centred on the view axis, 80 blocks ahead and 80 behind.
-        for z in [-96.0, 64.0] {
+        for (x, z) in [(0, -96.0), (1, 64.0)] {
             let at = Transform::from_xyz(-16.0, -16.0, z);
-            app.world_mut().spawn((
-                Mesh3d(Handle::default()),
-                terrain.clone(),
-                ViewVisibility::VISIBLE,
-                chunk_box,
-                at,
-                GlobalTransform::from(at),
-            ));
+            spawn_chunk(
+                &mut app,
+                x,
+                (
+                    Mesh3d(Handle::default()),
+                    terrain.clone(),
+                    ViewVisibility::VISIBLE,
+                    chunk_box,
+                    at,
+                    GlobalTransform::from(at),
+                ),
+            );
         }
         app.update();
         assert_eq!(value(&app, &CHUNKS_VISIBLE), Some(1.0));

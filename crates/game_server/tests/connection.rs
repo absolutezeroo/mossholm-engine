@@ -1228,34 +1228,24 @@ fn view_distance_requests_are_rate_limited_and_the_latest_wins() {
 #[test]
 fn a_client_edit_is_saved_in_the_world_database() {
     use game_persistence::{ChunkKey, DbSettings, WorldDb};
-    use game_protocol::Edit;
-    use game_server::world::{ChunkSaves, WorldDatabase};
+    use game_server::world::ChunkSaves;
     use game_voxel::{BlockId, BlockPos};
 
     let dir = std::env::temp_dir().join(format!("voxel-connection-save-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let WorldDb {
-        client,
-        loads,
-        writer,
-        ..
-    } = WorldDb::open(&dir.join("world.sqlite"), DbSettings::default()).unwrap();
-
-    let mut net = Net::new();
-    net.server.insert_resource(WorldDatabase(client));
+    let path = dir.join("world.sqlite");
+    // The server as the binaries wire it: the world database with its loads (a database
+    // without loads acquires nothing).
+    let db = WorldDb::open(&path, DbSettings::default()).unwrap();
+    // A handle on the loads, to read back what the server saved.
+    let loads = db.loads.clone();
+    let (mut net, writer) = Net::with_database(db);
     net.own_player();
     let (_, feet) = net.server_players()[0];
     let below = feet.0.block();
     let cell = BlockPos::new(below.x, below.y - 1, below.z);
-    net.client
-        .world_mut()
-        .get_mut::<MessageSender<ClientIntent>>(net.client_entity)
-        .unwrap()
-        .send::<IntentChannel>(ClientIntent::EditRequest {
-            seq: 0,
-            edit: Edit::Break { block: cell },
-        });
+    send_break(&mut net, 0, cell);
     let chunk = cell.chunk();
     net.step_until(|net| {
         net.server.world().resource::<VoxelWorld>().block(cell) == Some(BlockId::AIR)

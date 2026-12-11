@@ -25,6 +25,7 @@ use bevy::{
 use super::diagnostics::{MESH_QUEUE, MESH_UPLOADS};
 use super::server_metrics::TICK_MS;
 use super::{DebugAction, DebugSettings, GraphScale};
+use crate::terrain::meshing::MeshingSettings;
 
 /// `graph.wesl`, embedded in the binary like the terrain shader.
 const SHADER: &str = "embedded://game_client/debug/graph.wesl";
@@ -94,9 +95,27 @@ pub fn plugin(app: &mut App) {
         .add_systems(Update, (toggle_graphs, update_graphs).chain());
 }
 
+/// The uploads graph's scale: its own lines, or else the floor and the ceiling of the
+/// effective meshing settings (never the code defaults: `client.ron` may change them).
+fn upload_scale(scale: &GraphScale, meshing: Option<&MeshingSettings>) -> GraphScale {
+    if !scale.budgets.is_empty() {
+        return scale.clone();
+    }
+    GraphScale {
+        max: scale.max,
+        budgets: meshing.map_or_else(Vec::new, |meshing| {
+            vec![
+                meshing.min_uploads_per_frame as f32,
+                meshing.max_uploads_per_frame as f32,
+            ]
+        }),
+    }
+}
+
 fn spawn_graphs(
     mut commands: Commands<'_, '_>,
     settings: Res<'_, DebugSettings>,
+    meshing: Option<Res<'_, MeshingSettings>>,
     mut materials: ResMut<'_, Assets<GraphMaterial>>,
     mut buffers: ResMut<'_, Assets<ShaderBuffer>>,
 ) {
@@ -110,6 +129,7 @@ fn spawn_graphs(
             ..default()
         })
         .id();
+    let uploads = upload_scale(&settings.mesh_upload_graph, meshing.as_deref());
     let graphs = [
         (
             "Frame time",
@@ -136,7 +156,7 @@ fn spawn_graphs(
             "Mesh uploads/frame",
             MESH_UPLOADS,
             "",
-            &settings.mesh_upload_graph,
+            &uploads,
             DebugAction::MeshGraph,
         ),
     ];
@@ -345,5 +365,24 @@ mod tests {
         assert_eq!(frame.capacity, 240);
         let queue = GraphUniform::new(&settings.mesh_queue_graph, &settings);
         assert_eq!((queue.budget_low, queue.budget_high), (0.0, 0.0));
+    }
+
+    /// The uploads graph's lines follow the effective meshing settings, not the code defaults;
+    /// lines set in the debug settings win.
+    #[test]
+    fn the_uploads_lines_follow_the_effective_meshing_settings() {
+        let meshing = MeshingSettings {
+            min_uploads_per_frame: 3,
+            max_uploads_per_frame: 17,
+            ..MeshingSettings::default()
+        };
+        let default = DebugSettings::default().mesh_upload_graph;
+        assert_eq!(upload_scale(&default, Some(&meshing)).budgets, [3.0, 17.0]);
+        assert!(upload_scale(&default, None).budgets.is_empty());
+        let own = GraphScale {
+            max: 10.0,
+            budgets: vec![5.0],
+        };
+        assert_eq!(upload_scale(&own, Some(&meshing)), own);
     }
 }

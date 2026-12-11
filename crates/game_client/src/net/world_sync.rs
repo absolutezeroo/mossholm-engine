@@ -19,7 +19,7 @@ use game_net::IntentChannel;
 use game_protocol::{ChunkPayload, ClientIntent, EditResult, WorldToClient};
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{
-    BlockId, BlockRegistry, ChunkPos, ChunkRevision, ChunkStorage, DecodeError, LocalPos,
+    BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkRevision, ChunkStorage, DecodeError, LocalPos,
 };
 use lightyear::prelude::{MessageReceiver, MessageSender};
 
@@ -307,7 +307,14 @@ pub(crate) fn apply_world_messages(
                 }
                 *held = revision;
                 if usize::from(block.0) >= blocks.len() {
-                    debug!(?pos, ?block, "block change with an unknown id dropped");
+                    // The chunk changed on the server and we cannot show how: stale, like a
+                    // gap (INV-16: an id outside the registry is never written).
+                    debug!(
+                        ?pos,
+                        ?block,
+                        "block change with an unknown id dropped: chunk stale"
+                    );
+                    revisions.stale.insert(chunk);
                     dropped += 1;
                     continue;
                 }
@@ -318,6 +325,16 @@ pub(crate) fn apply_world_messages(
                 changed += 1;
             }
             WorldToClient::EditAck { seq, result } => {
+                let result = match trusted_ack(result, blocks.len()) {
+                    Ok(result) => result,
+                    Err(pos) => {
+                        debug!(seq, ?pos, "edit refusal with an unknown block: chunk stale");
+                        revisions.stale.insert(pos.chunk());
+                        dropped += 1;
+                        // Ends the prediction without adopting the unknown block.
+                        EditResult::Accepted
+                    }
+                };
                 for (pos, block) in predicted.acknowledge(seq, result) {
                     if world.block(pos).is_some_and(|b| b != block) {
                         world.set_block(pos, block);
@@ -384,9 +401,38 @@ fn chunk_acks(mut received: usize) -> impl Iterator<Item = u16> {
         (count > 0).then_some(count)
     })
 }
+/// An edit ack as the client may use it: a refusal's `actual` block must be in the registry of
+/// `block_count` ids (INV-16, as every block the server sends); else `Err` with its cell, and
+/// the caller ends the prediction without writing that block.
+fn trusted_ack(result: EditResult, block_count: usize) -> Result<EditResult, BlockPos> {
+    match result {
+        EditResult::Rejected { pos, actual } if usize::from(actual.0) >= block_count => Err(pos),
+        result => Ok(result),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use game_protocol::EncodedChunk;
+
+    #[test]
+    fn a_refusal_with_an_unknown_block_is_not_trusted() {
+        let pos = BlockPos::new(1, 2, 3);
+        let known = EditResult::Rejected {
+            pos,
+            actual: BlockId(4),
+        };
+        assert_eq!(trusted_ack(known, 5), Ok(known));
+        assert_eq!(
+            trusted_ack(EditResult::Accepted, 0),
+            Ok(EditResult::Accepted)
+        );
+        let unknown = EditResult::Rejected {
+            pos,
+            actual: BlockId(5),
+        };
+        assert_eq!(trusted_ack(unknown, 5), Err(pos));
+    }
 
     #[test]
     fn chunk_acks_cover_the_count_once() {

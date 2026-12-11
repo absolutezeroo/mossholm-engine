@@ -212,6 +212,9 @@ pub fn check_and_apply(
     }
     let editor = editor.ok_or(EditRejection::NoPlayer)?;
     let (targeted, cell) = (edit.targeted(), edit.cell());
+    // `game_sim::try_edit` checks these two again: here first, on purpose, so that the reach
+    // and the modified-chunk caps below are never measured against a cell that is not there
+    // (an out-of-world or unloaded target is its own rejection, never "out of reach").
     for pos in [targeted, cell] {
         if !pos.is_in_world() {
             return Err(EditRejection::OutOfWorld(pos));

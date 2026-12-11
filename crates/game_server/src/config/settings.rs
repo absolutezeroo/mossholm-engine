@@ -152,8 +152,9 @@ pub struct ServerConfigLayer {
 pub struct ServerConfig {
     pub bind_addr: Sourced<SocketAddr>,
     pub allow_lan: Sourced<bool>,
-    /// What `bind_addr` reaches, checked against INV-20 on the merged values.
-    pub exposure: Exposure,
+    /// What `bind_addr` reaches, checked against INV-20 on the merged values. Private: set
+    /// once by the validated load, never by a caller after it ([`ServerConfig::exposure`]).
+    exposure: Exposure,
     pub max_players: Sourced<usize>,
     /// The world to open or create: the folder `worlds_dir/world_name/` (`world::open_world`).
     /// Validated by [`validate_world_name`].
@@ -1057,6 +1058,11 @@ impl ServerConfig {
         }
     }
 
+    /// What `bind_addr` reaches (INV-20), as checked by the validated load.
+    pub fn exposure(&self) -> Exposure {
+        self.exposure
+    }
+
     /// The key bytes, for netcode only.
     pub fn netcode_key(&self) -> [u8; 32] {
         *self.netcode_key.value.expose_secret()
@@ -1475,7 +1481,9 @@ impl ServerConfig {
             "db_queue_capacity",
             &format!(
                 "World database requests waiting for the writer at most; past it a new one is\n\
-                 refused (the server never waits for the disk). Range: {} to {}.",
+                 refused (the server never waits for the disk). Chunk loads queue in a queue of\n\
+                 this size too, so it is at least generation_max_tasks.\n\
+                 Range: {} to {}, and at least generation_max_tasks.",
                 DB_QUEUE_CAPACITY_RANGE.start(),
                 DB_QUEUE_CAPACITY_RANGE.end()
             ),

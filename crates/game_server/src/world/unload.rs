@@ -195,6 +195,7 @@ fn unload_idle_chunks(
     for pos in batch {
         if residency.is_pinned(pos) || retained.contains(pos) {
             residency.idle_since.remove(&pos);
+            saves.cancel_unload_wait(pos);
             continue;
         }
         let since = *residency.idle_since.entry(pos).or_insert(*tick);

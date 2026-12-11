@@ -184,7 +184,7 @@ pub fn run(mut app: App, stop: &AtomicBool, settings: ShutdownSettings) -> RunOu
 /// Runs [`FinalSave`], queues the barrier and drains the replies until it answers or
 /// `deadline` passes. Without a world database (tests, a server without one) there is
 /// nothing to wait for.
-fn final_save(app: &mut App, deadline: Instant) -> FinalSaveReport {
+pub(crate) fn final_save(app: &mut App, deadline: Instant) -> FinalSaveReport {
     let world = app.world_mut();
     if !world.contains_resource::<WorldDatabase>() {
         return FinalSaveReport {
@@ -232,36 +232,45 @@ fn final_save(app: &mut App, deadline: Instant) -> FinalSaveReport {
         let Some(mut database) = world.get_resource_mut::<WorldDatabase>() else {
             return unsaved(failed_requests);
         };
-        let client = &mut database.0;
         // Drain every reply, not only the barrier's: a full reply queue stalls the writer.
-        loop {
-            match client.try_recv() {
-                Ok(Some(Reply { id, result })) => {
-                    if let Err(e) = &result {
-                        failed_requests += 1;
-                        error!(request = id.0, error = %e, "final save: a request failed");
-                    }
-                    if Some(id) == barrier {
-                        let saved = result.is_ok() && failed_requests == 0;
-                        if saved {
-                            info!("world saved");
-                        }
-                        return FinalSaveReport {
-                            saved,
-                            failed_requests,
-                        };
-                    }
-                }
-                Ok(None) => break,
-                Err(e) => {
-                    error!(error = %e, "final save: the world database has stopped");
-                    return unsaved(failed_requests);
-                }
+        let mut replies = Vec::new();
+        let drained = loop {
+            match database.0.try_recv() {
+                Ok(Some(reply)) => replies.push(reply),
+                Ok(None) => break Ok(()),
+                Err(e) => break Err(e),
             }
+        };
+        let pending = database.0.pending();
+        for reply in replies {
+            // As `drain_replies` does in the run: a failed tick commit halts the chunk saves,
+            // so the next round of `FinalSave` sends nothing after it.
+            if let Some(mut saves) = world.get_resource_mut::<ChunkSaves>() {
+                saves.on_reply(&reply);
+            }
+            let Reply { id, result } = reply;
+            if let Err(e) = &result {
+                failed_requests += 1;
+                error!(request = id.0, error = %e, "final save: a request failed");
+            }
+            if Some(id) == barrier {
+                let saved = result.is_ok() && failed_requests == 0;
+                if saved {
+                    info!("world saved");
+                }
+                return FinalSaveReport {
+                    saved,
+                    failed_requests,
+                };
+            }
+        }
+        if let Err(e) = drained {
+            error!(error = %e, "final save: the world database has stopped");
+            return unsaved(failed_requests);
         }
         if Instant::now() >= deadline {
             warn!(
-                unanswered = client.pending(),
+                unanswered = pending,
                 "final save: deadline passed; what is queued still commits while the world \
                  closes, the rest is in the journal"
             );

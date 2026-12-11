@@ -944,3 +944,102 @@ fn the_unload_class_serves_its_chunks_in_turn() {
         .unwrap();
     assert_eq!(checkpointed(&batch), [chunk_x(2), chunk_x(3)]);
 }
+
+/// A tick commit that fails while the final save drains the replies halts the chunk saves,
+/// as `drain_replies` does in the run: the next round of `FinalSave` sends nothing after it.
+/// (Before, the final save read the replies without telling `ChunkSaves`.)
+#[test]
+fn a_commit_failed_during_the_final_save_halts_the_chunk_saves() {
+    let temp = TempDir::new("final-drain");
+    let WorldDb {
+        mut client, writer, ..
+    } = WorldDb::open(&temp.0.join("world.sqlite"), DbSettings::default()).unwrap();
+    let pos = ChunkPos::new(0, 0, 0);
+    // The writer refuses this batch (two checkpoints of one chunk) and halts its journal, so
+    // the tick commit after it fails.
+    let blob = ChunkBlob::from_payload(&ChunkPayload::Uniform(BlockId(1))).unwrap();
+    let checkpoint = |revision| game_persistence::Checkpoint {
+        chunk: ChunkKey::of(pos).unwrap(),
+        revision: ChunkRevision(revision),
+        blob: blob.clone(),
+    };
+    client
+        .try_send(Request::CommitTick(TickBatch {
+            checkpoints: vec![checkpoint(1), checkpoint(2)],
+            ..Default::default()
+        }))
+        .unwrap();
+    let mut saves = ChunkSaves::default();
+    saves.record(
+        [record(pos.block(LocalPos::default()), 1)],
+        DEFAULT_CHECKPOINT_EDITS,
+        Tick(0),
+    );
+    #[expect(
+        clippy::result_large_err,
+        reason = "the closure hands `DbClient::try_send`'s result back as is"
+    )]
+    saves.send_with(&messages_with(pos, 1, 4), DUE_ONLY, |request| {
+        client.try_send(request)
+    });
+    assert!(!saves.halted());
+
+    let mut app = App::new();
+    app.insert_resource(WorldDatabase(client))
+        .insert_resource(saves);
+    let report = crate::shutdown::final_save(&mut app, Instant::now() + Duration::from_secs(10));
+    assert!(!report.saved);
+    assert!(
+        app.world().resource::<ChunkSaves>().halted(),
+        "the failed tick commit halted the saves"
+    );
+    drop(app);
+    let _ = writer.shutdown();
+}
+
+/// A chunk wanted again leaves the unload class and frees its place under the cap; it keeps
+/// its first save.
+#[test]
+fn a_chunk_wanted_again_leaves_the_unload_class() {
+    let mut saves = ChunkSaves::default();
+    saves.mark_explored(chunk_x(0));
+    saves.mark_explored(chunk_x(1));
+    assert!(saves.wants_unload(chunk_x(0), 1));
+    assert!(!saves.wants_unload(chunk_x(1), 1), "the cap is reached");
+    saves.cancel_unload_wait(chunk_x(0));
+    assert!(saves.unload_waiting.is_empty());
+    assert!(saves.needs_first_save(chunk_x(0)), "its first save stays");
+    saves.mark_explored(chunk_x(2));
+    assert!(saves.wants_unload(chunk_x(2), 1), "its place is free again");
+}
+
+/// Without a world database, nothing is kept: the journal index is cleared whole with the
+/// rest, so its parts stay in step.
+#[test]
+fn without_a_database_the_journal_index_is_cleared_whole() {
+    let mut saves = ChunkSaves::default();
+    saves.mark_on_disk(chunk_x(0), 0);
+    saves.record(
+        [record(chunk_x(0).block(LocalPos::default()), 1)],
+        1_000,
+        Tick(0),
+    );
+    assert_eq!(saves.journal_rows(chunk_x(0)), 1);
+    saves.discard();
+    assert_eq!(saves.journal_rows(chunk_x(0)), 0);
+    assert_eq!(saves.journal_total, 0);
+    assert!(saves.by_rows.is_empty() && saves.age_order.is_empty());
+}
+
+/// Rows read back count their age from the tick the integrating system gives, not from the
+/// last tick the resource saw.
+#[test]
+fn rows_read_back_age_from_the_tick_they_are_loaded_at() {
+    let mut saves = ChunkSaves::default();
+    saves.set_now(Tick(500));
+    saves.mark_on_disk(chunk_x(0), 3);
+    assert_eq!(
+        saves.dirty_since.get(&chunk_x(0)).map(|&(since, _)| since),
+        Some(Tick(500))
+    );
+}

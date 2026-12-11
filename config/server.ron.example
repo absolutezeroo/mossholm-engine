@@ -178,7 +178,9 @@
     // (one thread each): 2 suits an SSD, 1 a hard disk. Range: 1 to 8.
     db_read_connections: 2,
     // World database requests waiting for the writer at most; past it a new one is
-    // refused (the server never waits for the disk). Range: 16 to 65536.
+    // refused (the server never waits for the disk). Chunk loads queue in a queue of
+    // this size too, so it is at least generation_max_tasks.
+    // Range: 16 to 65536, and at least generation_max_tasks.
     db_queue_capacity: 1024,
     // Check the world database's integrity (PRAGMA quick_check, reads the whole file)
     // when the server starts; a damaged file stops the start.

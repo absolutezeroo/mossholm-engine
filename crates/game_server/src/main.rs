@@ -59,17 +59,17 @@ fn main() -> anyhow::Result<()> {
         warn!("{warning}");
     }
     info!("server configuration:\n{config}");
-    if config.exposure != Exposure::Loopback {
+    if config.exposure() != Exposure::Loopback {
         warn!(
             addr = %config.bind_addr.value,
-            exposure = ?config.exposure,
+            exposure = ?config.exposure(),
             "allow_lan: server reachable from the local network. lightyear 0.31.0 lets any \
              connected client exhaust memory (barrier X1, INV-20): never forward this port or \
              expose it beyond a trusted LAN"
         );
     }
     let dev_key = config.netcode_key() == game_net::DEV_PRIVATE_KEY;
-    if dev_key && config.exposure != Exposure::Loopback {
+    if dev_key && config.exposure() != Exposure::Loopback {
         warn!(
             "netcode: public development key on the local network: anyone on it can mint \
              connect tokens (set {} or {})",

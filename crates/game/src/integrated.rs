@@ -246,7 +246,7 @@ fn run_server(
         .insert_resource(Blocks(world.registry))
         .insert_resource(world.database)
         .insert_resource(world.loads);
-    // Never blocks the tick: a latest-wins mailbox (INV-08).
+    // Never blocks the tick: a latest-wins mailbox (INV-09).
     game_server::publish_metrics(&mut app, move |snapshot| {
         metrics.publish(metrics_sample(snapshot));
     });

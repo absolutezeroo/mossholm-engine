@@ -15,7 +15,7 @@
 //! `Last`, and marks in between give the phases (`tick.rs`). Measured with the wall clock
 //! (`Instant`) here, in the server: never in `game_sim` (INV-05).
 //!
-//! Nothing here blocks or walks the world (INV-08): the counters are kept by their owners
+//! Nothing here blocks or walks the world (INV-09): the counters are kept by their owners
 //! (`VoxelWorld::len`, `ChunkGeneration`, each link's `ChunkStream` and `EditLimiter`), summed
 //! over at most `max_players` links.
 

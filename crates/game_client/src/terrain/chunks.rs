@@ -66,8 +66,21 @@ impl MeshSize {
 /// entity per frame).
 #[derive(Resource, Default)]
 pub struct ChunkEntities {
-    map: HashMap<ChunkPos, (Entity, Handle<Mesh>, MeshSize)>,
+    map: HashMap<ChunkPos, ChunkEntity>,
+    /// Every chunk entity, in no order (removed by `swap_remove`, each entry's place kept in
+    /// its `ChunkEntity::slot`): a per-frame diagnostic walks one slice of it, never all.
+    order: Vec<(ChunkPos, Entity)>,
     totals: MeshSize,
+}
+
+/// A chunk's mesh entity.
+struct ChunkEntity {
+    entity: Entity,
+    /// The mesh asset, kept alive by this handle.
+    handle: Handle<Mesh>,
+    size: MeshSize,
+    /// Its place in `ChunkEntities::order`.
+    slot: usize,
 }
 
 impl ChunkEntities {
@@ -90,14 +103,54 @@ impl ChunkEntities {
     /// The mesh of chunk `pos`, if it has an entity.
     #[cfg(test)]
     pub fn handle(&self, pos: ChunkPos) -> Option<&Handle<Mesh>> {
-        self.map.get(&pos).map(|(_, handle, _)| handle)
+        self.map.get(&pos).map(|chunk| &chunk.handle)
+    }
+
+    /// The entities of slice `index` of `count`: every `count`-th one from `index`, without
+    /// visiting the others (a slice iterator's `step_by` jumps). Over `count` calls with
+    /// `index` from 0 to `count - 1`, each entity of an unchanged set comes once.
+    pub fn slice(&self, index: usize, count: usize) -> impl Iterator<Item = Entity> + '_ {
+        self.order
+            .iter()
+            .skip(index)
+            .step_by(count.max(1))
+            .map(|&(_, entity)| entity)
+    }
+
+    /// Records `entity` as the mesh entity of chunk `pos` (`ChunkMeshes::apply`, tests).
+    pub(crate) fn insert(
+        &mut self,
+        pos: ChunkPos,
+        entity: Entity,
+        handle: Handle<Mesh>,
+        size: MeshSize,
+    ) {
+        let slot = self.order.len();
+        self.order.push((pos, entity));
+        self.map.insert(
+            pos,
+            ChunkEntity {
+                entity,
+                handle,
+                size,
+                slot,
+            },
+        );
+        self.totals.add(size);
     }
 
     /// Forgets chunk `pos`'s entity, if any, and returns it for despawning.
     fn remove(&mut self, pos: ChunkPos) -> Option<Entity> {
-        let (entity, _, size) = self.map.remove(&pos)?;
-        self.totals.subtract(size);
-        Some(entity)
+        let removed = self.map.remove(&pos)?;
+        self.totals.subtract(removed.size);
+        self.order.swap_remove(removed.slot);
+        // The last entry moved into the freed place: record its new slot.
+        if let Some(&(moved, _)) = self.order.get(removed.slot)
+            && let Some(chunk) = self.map.get_mut(&moved)
+        {
+            chunk.slot = removed.slot;
+        }
+        Some(removed.entity)
     }
 }
 
@@ -234,12 +287,12 @@ impl ChunkMeshes<'_, '_> {
         // Built off the main thread, not extracted yet: the data is there.
         let size = MeshSize::of(&mesh).unwrap_or_default();
         let entities = &mut *self.entities;
-        if let Some((_, handle, old)) = entities.map.get_mut(&pos) {
-            entities.totals.subtract(*old);
+        if let Some(chunk) = entities.map.get_mut(&pos) {
+            entities.totals.subtract(chunk.size);
             entities.totals.add(size);
-            *old = size;
+            chunk.size = size;
             // An `Index` id from `Assets::add` is always accepted.
-            let _ = self.meshes.insert(handle.id(), mesh);
+            let _ = self.meshes.insert(chunk.handle.id(), mesh);
             return;
         }
         let handle = self.meshes.add(mesh);
@@ -258,8 +311,7 @@ impl ChunkMeshes<'_, '_> {
         if self.culling.as_ref().is_some_and(|c| c.is_supported()) {
             entity.insert(NoCpuCulling);
         }
-        self.entities.map.insert(pos, (entity.id(), handle, size));
-        self.entities.totals.add(size);
+        self.entities.insert(pos, entity.id(), handle, size);
     }
 }
 
@@ -439,6 +491,33 @@ mod tests {
     use game_voxel::{BlockAppearance, FaceFlags, FaceTexture};
 
     use super::*;
+
+    /// After removals (`swap_remove`), the slices still cover every chunk entity exactly once
+    /// and each entry's slot is its place in the list.
+    #[test]
+    fn chunk_entity_slices_cover_each_entity_once_after_removals() {
+        let mut world = World::new();
+        let mut entities = ChunkEntities::default();
+        let positions: Vec<ChunkPos> = (0..10).map(|x| ChunkPos::new(x, 0, 0)).collect();
+        for &pos in &positions {
+            let entity = world.spawn_empty().id();
+            entities.insert(pos, entity, Handle::default(), MeshSize::default());
+        }
+        for index in [0, 4, 9] {
+            assert!(entities.remove(positions[index]).is_some());
+        }
+        assert!(entities.remove(positions[0]).is_none(), "already removed");
+        let mut seen: Vec<Entity> = (0..3).flat_map(|index| entities.slice(index, 3)).collect();
+        seen.sort();
+        let mut all: Vec<Entity> = entities.map.values().map(|chunk| chunk.entity).collect();
+        all.sort();
+        assert_eq!(seen, all);
+        assert_eq!(seen.len(), 7);
+        for (slot, &(pos, entity)) in entities.order.iter().enumerate() {
+            let chunk = &entities.map[&pos];
+            assert_eq!((chunk.slot, chunk.entity), (slot, entity));
+        }
+    }
 
     /// A chunk mesh's vertices as the shaders see them, decoded from the terrain layout.
     struct Decoded {

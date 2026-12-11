@@ -80,7 +80,7 @@ fn defaults_without_any_source() {
     let config = config(None, &[]);
     assert_eq!(config.bind_addr.value, addr("127.0.0.1:5000"));
     assert_eq!(config.bind_addr.origin, ConfigOrigin::Default);
-    assert_eq!(config.exposure, Exposure::Loopback);
+    assert_eq!(config.exposure(), Exposure::Loopback);
     assert_eq!(config.seed.value, DEFAULT_SEED);
     assert_eq!(
         config.spawn_pregen_radius.value,
@@ -473,7 +473,7 @@ fn exposure_is_checked_on_the_merged_values() {
     );
     // The flag from the environment allows it.
     let config = config(Some(lan), &[(env::ALLOW_LAN, "1")]);
-    assert_eq!(config.exposure, Exposure::Lan);
+    assert_eq!(config.exposure(), Exposure::Lan);
     // The file allows LAN, the environment takes it back.
     let both = "(bind_addr: \"192.168.1.10:5000\", allow_lan: true)";
     assert_eq!(config_exposure(Some(both), &[]), Some(Exposure::Lan));
@@ -493,7 +493,7 @@ fn exposure_is_checked_on_the_merged_values() {
 }
 
 fn config_exposure(file: Option<&str>, vars: &[(&str, &str)]) -> Option<Exposure> {
-    load(file, vars).ok().map(|loaded| loaded.config.exposure)
+    load(file, vars).ok().map(|loaded| loaded.config.exposure())
 }
 
 #[test]

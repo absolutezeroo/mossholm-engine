@@ -584,3 +584,30 @@ fn the_free_camera_takes_the_keys_and_gives_the_orbit_camera_back() {
     );
     assert!(back.rotation.abs_diff_eq(orbit.rotation, 1e-6));
 }
+
+/// A block change carrying an id outside the registry is never written (INV-16): the cell
+/// keeps its block and the chunk is marked stale, since it differs from the server's now.
+#[test]
+fn a_block_change_with_an_unknown_id_marks_its_chunk_stale() {
+    let mut net = Net::new();
+    let stone = net.block("core:stone");
+    net.send(one_block_world(stone));
+    net.step_until(|net| net.client_world().block(BlockPos::new(5, 5, 5)) == Some(stone));
+    let unknown = BlockId(u16::try_from(net.registry.len()).unwrap());
+    net.send([WorldToClient::BlockChanged {
+        pos: BlockPos::new(5, 5, 5),
+        block: unknown,
+        revision: ChunkRevision(1),
+    }]);
+    net.step_until(|net| {
+        net.client
+            .world()
+            .resource::<crate::net::world_sync::ChunkRevisions>()
+            .stale
+            .contains(&CENTER)
+    });
+    assert_eq!(
+        net.client_world().block(BlockPos::new(5, 5, 5)),
+        Some(stone)
+    );
+}
