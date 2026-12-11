@@ -13,6 +13,7 @@
 //! [`ChunkBlob`], step S4b-1); chunk requests (S4b), players (S4c) and items (ADR 0023 to
 //! 0025) follow on the same writer and the same ordered stream.
 
+mod batch;
 mod chunk;
 mod database;
 mod error;
@@ -22,11 +23,13 @@ mod request;
 mod settings;
 mod writer;
 
-pub use chunk::{Checkpoint, ChunkBlob, ChunkCodec, ChunkKey, JournalEdit, SavedChunk, TickBatch};
+pub use batch::{NewPlayer, PlayerJoin, PlayerSave, TickBatch};
+pub use chunk::{Checkpoint, ChunkBlob, ChunkCodec, ChunkKey, JournalEdit, SavedChunk};
 pub use database::{MIN_SQLITE_VERSION, OpenInfo, PAGE_SIZE};
 pub use error::{DbError, OpenError, SendError};
 pub use player::{
-    IdentityKey, IdentityProvider, MAX_SUBJECT_LEN, PlayerSnapshot, player_id_from_db,
+    IdentityKey, IdentityProvider, MAX_SUBJECT_LEN, PlayerSession, PlayerSnapshot,
+    player_id_from_db,
 };
 pub use request::{MetaKey, Outcome, Reply, Request, RequestId};
 pub use settings::{

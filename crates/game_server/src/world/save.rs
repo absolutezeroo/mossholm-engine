@@ -341,6 +341,7 @@ impl ChunkSaves {
         let mut batch = TickBatch {
             edits: std::mem::take(&mut self.edits),
             checkpoints: Vec::new(),
+            ..Default::default()
         };
         let mut in_batch = BTreeSet::new();
         for pos in std::mem::take(&mut self.due) {
@@ -368,6 +369,10 @@ impl ChunkSaves {
     }
 
     /// Sends this tick's batch (or the one the full queue refused).
+    #[expect(
+        clippy::result_large_err,
+        reason = "a full queue gives the whole request back (`SendError::Full`) so the tick keeps its batch: boxing it would allocate every tick for nothing"
+    )]
     fn send(&mut self, client: &mut DbClient, messages: &ChunkMessages, schedule: SaveSchedule) {
         self.send_with(messages, schedule, |request| client.try_send(request));
     }

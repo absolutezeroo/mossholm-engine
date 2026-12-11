@@ -13,13 +13,18 @@
 //!
 //! The points of a tick commit, in order (each reached once per non-empty tick):
 //!
-//! - [`TICK_EDITS_WRITTEN`]: inside the transaction, its journal rows written, no checkpoint
-//!   yet;
+//! - [`TICK_EDITS_WRITTEN`]: inside the transaction, its new players, joins and journal rows
+//!   written, no checkpoint yet;
+//! - [`TICK_CHUNKS_WRITTEN`]: inside the transaction, everything but its player saves;
 //! - [`TICK_BEFORE_COMMIT`]: inside the transaction, everything written, before `COMMIT`;
 //! - [`TICK_COMMITTED`]: after `COMMIT`, before the reply is sent.
 
-/// Inside a tick's transaction: its journal rows written, no checkpoint yet.
+/// Inside a tick's transaction: its new players, joins and journal rows written, no
+/// checkpoint yet.
 pub const TICK_EDITS_WRITTEN: &str = "tick.edits_written";
+/// Inside a tick's transaction: its new players, joins, journal rows and checkpoints
+/// written, not its player saves.
+pub const TICK_CHUNKS_WRITTEN: &str = "tick.chunks_written";
 /// Inside a tick's transaction: everything written, before `COMMIT`.
 pub const TICK_BEFORE_COMMIT: &str = "tick.before_commit";
 /// After a tick's `COMMIT`, before its reply is sent.

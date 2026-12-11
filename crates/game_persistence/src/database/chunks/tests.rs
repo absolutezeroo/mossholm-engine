@@ -87,6 +87,7 @@ fn a_tick_commits_its_journal_then_its_checkpoints() {
             TickBatch {
                 edits: vec![edit(key(1), 1, 7, 3), edit(key(1), 2, 8, 0)],
                 checkpoints: vec![checkpoint(key(2), 4, &built)],
+                ..Default::default()
             },
         )
         .await;
@@ -117,6 +118,7 @@ fn a_checkpoint_deletes_every_journal_row_of_its_chunk_only() {
             TickBatch {
                 edits: vec![edit(key(1), 1, 0, 2), edit(key(3), 1, 0, 2)],
                 checkpoints: Vec::new(),
+                ..Default::default()
             },
         )
         .await;
@@ -127,6 +129,7 @@ fn a_checkpoint_deletes_every_journal_row_of_its_chunk_only() {
             TickBatch {
                 edits: vec![edit(key(1), 2, 1, 2)],
                 checkpoints: vec![checkpoint(key(1), 2, &at_end)],
+                ..Default::default()
             },
         )
         .await;
@@ -139,6 +142,7 @@ fn a_checkpoint_deletes_every_journal_row_of_its_chunk_only() {
             TickBatch {
                 edits: Vec::new(),
                 checkpoints: vec![checkpoint(key(1), 3, &later)],
+                ..Default::default()
             },
         )
         .await;
@@ -164,6 +168,7 @@ fn a_failed_tick_writes_nothing_and_halts_the_journal() {
             .handle(Request::CommitTick(TickBatch {
                 edits: vec![edit(key(5), 1, 0, 1), edit(key(5), 2, 1, 1)],
                 checkpoints: vec![checkpoint(key(6), 1, &ChunkStorage::Uniform(BlockId(1)))],
+                ..Default::default()
             }))
             .await;
         assert!(failed.is_err(), "{failed:?}");
@@ -175,6 +180,7 @@ fn a_failed_tick_writes_nothing_and_halts_the_journal() {
             .handle(Request::CommitTick(TickBatch {
                 edits: vec![edit(key(5), 3, 2, 1)],
                 checkpoints: Vec::new(),
+                ..Default::default()
             }))
             .await;
         assert!(matches!(next, Err(DbError::JournalHalted)), "{next:?}");
@@ -195,6 +201,7 @@ fn a_failure_after_a_checkpoint_rolls_back_its_row_and_its_journal_deletion() {
             TickBatch {
                 edits: vec![edit(key(1), 1, 0, 2)],
                 checkpoints: Vec::new(),
+                ..Default::default()
             },
         )
         .await;
@@ -213,6 +220,7 @@ fn a_failure_after_a_checkpoint_rolls_back_its_row_and_its_journal_deletion() {
                     checkpoint(key(1), 1, &ChunkStorage::Uniform(BlockId(2))),
                     checkpoint(key(2), 999, &ChunkStorage::Uniform(BlockId(2))),
                 ],
+                ..Default::default()
             }))
             .await;
         assert!(failed.is_err(), "{failed:?}");
@@ -235,6 +243,7 @@ fn a_batch_the_server_could_not_mean_is_refused_before_anything_is_written() {
                     checkpoint(key(1), 2, &uniform),
                     checkpoint(key(1), 1, &uniform),
                 ],
+                ..Default::default()
             },
         ),
         (
@@ -242,6 +251,7 @@ fn a_batch_the_server_could_not_mean_is_refused_before_anything_is_written() {
             TickBatch {
                 edits: vec![edit(key(1), 1, 0, 2), edit(key(1), 2, 1, 2)],
                 checkpoints: vec![checkpoint(key(1), 1, &uniform)],
+                ..Default::default()
             },
         ),
     ] {
@@ -271,6 +281,7 @@ fn new_rows_sort_after_the_survivors_when_a_checkpoint_lowered_the_largest_seq()
             TickBatch {
                 edits: vec![edit(key(1), 1, 0, 1), edit(key(2), 1, 0, 1)],
                 checkpoints: Vec::new(),
+                ..Default::default()
             },
         )
         .await;
@@ -279,6 +290,7 @@ fn new_rows_sort_after_the_survivors_when_a_checkpoint_lowered_the_largest_seq()
             TickBatch {
                 edits: Vec::new(),
                 checkpoints: vec![checkpoint(key(2), 1, &ChunkStorage::Uniform(BlockId(1)))],
+                ..Default::default()
             },
         )
         .await;
@@ -290,6 +302,7 @@ fn new_rows_sort_after_the_survivors_when_a_checkpoint_lowered_the_largest_seq()
             TickBatch {
                 edits: vec![edit(key(1), 2, 1, 1)],
                 checkpoints: Vec::new(),
+                ..Default::default()
             },
         )
         .await;
@@ -309,6 +322,7 @@ fn a_reopened_world_numbers_new_journal_rows_after_the_old_ones() {
             TickBatch {
                 edits: vec![edit(key(1), 1, 0, 1), edit(key(2), 1, 0, 1)],
                 checkpoints: Vec::new(),
+                ..Default::default()
             },
         )
         .await;
@@ -320,6 +334,7 @@ fn a_reopened_world_numbers_new_journal_rows_after_the_old_ones() {
             TickBatch {
                 edits: vec![edit(key(1), 2, 1, 1)],
                 checkpoints: Vec::new(),
+                ..Default::default()
             },
         )
         .await;

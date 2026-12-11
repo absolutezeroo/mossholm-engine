@@ -9,8 +9,9 @@ use std::sync::atomic::Ordering;
 use game_voxel::ChunkRevision;
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
-use super::{Database, rollback};
-use crate::chunk::{ChunkKey, SavedChunk, TickBatch};
+use super::{Database, players, rollback};
+use crate::TickBatch;
+use crate::chunk::{ChunkKey, SavedChunk};
 use crate::{DbError, failpoints};
 
 impl Database {
@@ -39,8 +40,10 @@ impl Database {
 
     async fn try_commit_tick(&self, batch: &TickBatch) -> Result<Vec<SavedChunk>, DbError> {
         check(batch)?;
+        players::check(batch)?;
+        let now_ms = players::now_ms();
         let mut tx = self.writer.begin_with("BEGIN IMMEDIATE").await?;
-        match self.write_tick(&mut tx, batch).await {
+        match self.write_tick(&mut tx, batch, now_ms).await {
             Ok(()) => {
                 failpoints::point(failpoints::TICK_BEFORE_COMMIT);
                 tx.commit().await?;
@@ -65,7 +68,11 @@ impl Database {
         &self,
         tx: &mut Transaction<'static, Sqlite>,
         batch: &TickBatch,
+        now_ms: i64,
     ) -> Result<(), DbError> {
+        // New players first: anything citing a player comes after its row.
+        players::write_new_players(tx, &batch.new_players, now_ms).await?;
+        players::write_joins(tx, &batch.joins, now_ms).await?;
         for edit in &batch.edits {
             // A failed tick leaves a gap in `seq`: harmless, only the order counts. The
             // journal halts on failure, so the counter never wraps past `i64::MAX`.
@@ -110,6 +117,9 @@ impl Database {
                 .execute(&mut **tx)
                 .await?;
         }
+        failpoints::point(failpoints::TICK_CHUNKS_WRITTEN);
+        // The players at the end of the tick, in the world state this transaction holds.
+        players::write_saves(tx, &batch.player_saves, now_ms).await?;
         Ok(())
     }
 }

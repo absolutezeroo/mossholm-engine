@@ -73,13 +73,18 @@ pub enum DbError {
          (each one is in the log)"
     )]
     Unreported(usize),
-    #[error("world database: invalid chunk batch: {0}")]
+    #[error("world database: invalid tick batch: {0}")]
     InvalidBatch(String),
     #[error(
-        "the world database refuses chunk saves since a tick failed to commit: the ticks after \
-         it assume it did (the server must stop editing the world)"
+        "the world database refuses tick commits since a tick failed to commit: the ticks \
+         after it assume it did (the server must stop editing the world)"
     )]
     JournalHalted,
+    /// A join or a save of player `player` at a session the database does not hold (an older
+    /// session writing after a newer one started, or no such player): the tick fails and the
+    /// journal halts, never a silent overwrite (INV-29).
+    #[error("world database: player {player} is not at session {session}")]
+    StaleSession { player: u32, session: u32 },
 }
 
 /// A request [`crate::DbClient::try_send`] could not queue; it is given back.

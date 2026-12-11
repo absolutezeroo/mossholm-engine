@@ -160,6 +160,7 @@ fn commit(world: &mut LoadedWorld, checkpoints: Vec<Checkpoint>) -> anyhow::Resu
         .call_blocking(Request::CommitTick(TickBatch {
             edits: Vec::new(),
             checkpoints,
+            ..Default::default()
         }))
         .context("committing prefilled chunks")?;
     Ok(count)

@@ -52,7 +52,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use game_persistence::failpoints::{TICK_BEFORE_COMMIT, TICK_COMMITTED, TICK_EDITS_WRITTEN};
+use game_persistence::failpoints::{
+    TICK_BEFORE_COMMIT, TICK_CHUNKS_WRITTEN, TICK_COMMITTED, TICK_EDITS_WRITTEN,
+};
 use game_persistence::{
     Checkpoint, ChunkBlob, ChunkKey, DbClient, DbSettings, JournalEdit, Outcome, Request,
     SendError, TickBatch, WorldDb, failpoints,
@@ -139,6 +141,7 @@ impl Workload {
         let mut batch = TickBatch {
             edits: Vec::new(),
             checkpoints: Vec::new(),
+            ..Default::default()
         };
         let mut due = BTreeSet::new();
         // Mostly a few edits in a corner; one tick in eight, a burst over a whole chunk.
@@ -550,6 +553,7 @@ fn kills_at_seeded_moments_never_lose_an_acknowledged_tick() {
 fn kills_at_each_kill_point_leave_whole_ticks() {
     for (index, (point, committed)) in [
         (TICK_EDITS_WRITTEN, false),
+        (TICK_CHUNKS_WRITTEN, false),
         (TICK_BEFORE_COMMIT, false),
         (TICK_COMMITTED, true),
     ]

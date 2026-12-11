@@ -69,6 +69,7 @@ fn saved_world(dir: &TempDir, saved: &[ChunkPos]) -> (ChunkLoads, DbClient, Writ
             .call_blocking(Request::CommitTick(TickBatch {
                 edits: Vec::new(),
                 checkpoints,
+                ..Default::default()
             }))
             .unwrap();
     }

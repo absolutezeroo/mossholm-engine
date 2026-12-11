@@ -150,6 +150,7 @@ fn a_saved_chunk_is_loaded_an_unreadable_one_quarantined_and_neither_is_generate
                 revision: ChunkRevision(9),
                 blob: uniform_blob(2),
             }],
+            ..Default::default()
         }))
         .unwrap();
     let (generator, calls) = counting();

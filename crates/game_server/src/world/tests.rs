@@ -789,6 +789,7 @@ fn a_failed_load_is_retried_after_its_back_off_and_never_generated_over() {
                 revision: ChunkRevision(3),
                 blob: ChunkBlob::from_payload(&ChunkPayload::Uniform(BlockId(2))).unwrap(),
             }],
+            ..Default::default()
         }))
         .unwrap();
 

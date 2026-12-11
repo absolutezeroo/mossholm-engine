@@ -66,6 +66,7 @@ fn a_load_answers_the_checkpoint_and_journal_nothing_or_corruption() {
     let batch = TickBatch {
         edits: vec![edit(key(2), 1, 0, 1), edit(key(3), 1, 0, 1)],
         checkpoints: vec![uniform_checkpoint(key(1), 4, 5)],
+        ..Default::default()
     };
     assert!(matches!(
         client.call_blocking(Request::CommitTick(batch)),
@@ -76,10 +77,12 @@ fn a_load_answers_the_checkpoint_and_journal_nothing_or_corruption() {
         TickBatch {
             edits: Vec::new(),
             checkpoints: vec![uniform_checkpoint(key(2), 1, 1)],
+            ..Default::default()
         },
         TickBatch {
             edits: vec![edit(key(2), 2, 9, 7), edit(key(2), 3, 9, 0)],
             checkpoints: Vec::new(),
+            ..Default::default()
         },
     ] {
         client.call_blocking(Request::CommitTick(batch)).unwrap();
@@ -132,6 +135,7 @@ fn a_load_is_served_while_a_write_waits_for_the_lock() {
         .call_blocking(Request::CommitTick(TickBatch {
             edits: Vec::new(),
             checkpoints: vec![uniform_checkpoint(key(1), 1, 3)],
+            ..Default::default()
         }))
         .unwrap();
 
@@ -153,6 +157,7 @@ fn a_load_is_served_while_a_write_waits_for_the_lock() {
         .try_send(Request::CommitTick(TickBatch {
             edits: vec![edit(key(1), 2, 0, 0)],
             checkpoints: Vec::new(),
+            ..Default::default()
         }))
         .unwrap();
     // ...and a load still answers (before this step, loads queued behind writes).
@@ -200,6 +205,7 @@ fn a_checkpoint_committed_during_a_load_does_not_reach_it() {
             TickBatch {
                 edits: Vec::new(),
                 checkpoints: vec![uniform_checkpoint(key(1), 1, 3)],
+                ..Default::default()
             },
         )
         .await;
@@ -208,6 +214,7 @@ fn a_checkpoint_committed_during_a_load_does_not_reach_it() {
             TickBatch {
                 edits: vec![edit(key(1), 2, 4, 6)],
                 checkpoints: Vec::new(),
+                ..Default::default()
             },
         )
         .await;
@@ -222,6 +229,7 @@ fn a_checkpoint_committed_during_a_load_does_not_reach_it() {
                 TickBatch {
                     edits: Vec::new(),
                     checkpoints: vec![uniform_checkpoint(key(1), 2, 7)],
+                    ..Default::default()
                 },
             )
             .await;
@@ -262,6 +270,7 @@ fn rows_a_build_never_writes_are_corrupt() {
                     uniform_checkpoint(key(1), 1, 3),
                     uniform_checkpoint(key(2), 1, 3),
                 ],
+                ..Default::default()
             },
         )
         .await;

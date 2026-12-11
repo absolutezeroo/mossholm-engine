@@ -122,6 +122,7 @@ fn a_stalled_writer_ends_the_final_save_at_its_deadline() {
                 revision: ChunkRevision(1),
                 blob: ChunkBlob::from_payload(&ChunkPayload::Uniform(BlockId(1))).unwrap(),
             }],
+            ..Default::default()
         }))
         .unwrap();
     let started = Instant::now();
@@ -189,6 +190,7 @@ fn a_request_that_failed_during_the_drain_means_not_saved() {
         .try_send(Request::CommitTick(TickBatch {
             edits: Vec::new(),
             checkpoints: vec![checkpoint(0, 1), checkpoint(0, 2)],
+            ..Default::default()
         }))
         .unwrap();
     let outcome = run(app, &AtomicBool::new(true), ShutdownSettings::default());
@@ -229,6 +231,7 @@ fn a_full_queue_delays_the_barrier_until_the_writer_catches_up() {
             .try_send(Request::CommitTick(TickBatch {
                 edits: Vec::new(),
                 checkpoints: vec![checkpoint(x, 1)],
+                ..Default::default()
             }))
             .unwrap();
         std::thread::sleep(Duration::from_millis(50));

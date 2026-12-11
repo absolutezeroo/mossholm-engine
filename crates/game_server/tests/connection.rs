@@ -43,7 +43,7 @@ use lightyear::prelude::{
 
 const SERVER_ADDR: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 5000);
 /// Generous: generation runs unoptimized in test builds.
-const DEADLINE: Duration = Duration::from_secs(120);
+const DEADLINE: Duration = Duration::from_secs(60);
 /// Spawn area: every chunk within distance² 2 of the spawn chunk is generated at startup, so
 /// the first windows of chunks never wait for generation.
 const PREGEN_RADIUS: i32 = 2;
@@ -295,6 +295,7 @@ impl Net {
         }
     }
 
+    #[track_caller]
     fn step_until(&mut self, mut done: impl FnMut(&mut Self) -> bool) {
         let deadline = std::time::Instant::now() + DEADLINE;
         while !done(&mut *self) {
@@ -413,6 +414,7 @@ impl Net {
 
     /// Client: waits for its own predicted player and gives it the simulation components the
     /// client crate adds.
+    #[track_caller]
     fn own_player(&mut self) -> Entity {
         let find = |net: &mut Self| {
             net.client
@@ -1315,6 +1317,7 @@ fn server_block(net: &Net, pos: game_voxel::BlockPos) -> Option<game_voxel::Bloc
 /// Breaks `block` from the client and waits until the server applied it and the world
 /// database confirmed everything of its chunk (its journal row and any checkpoint:
 /// `ChunkSaves::is_unconfirmed`).
+#[track_caller]
 fn break_and_save(net: &mut Net, seq: u32, block: game_voxel::BlockPos) {
     use game_server::world::ChunkSaves;
     use game_voxel::BlockId;

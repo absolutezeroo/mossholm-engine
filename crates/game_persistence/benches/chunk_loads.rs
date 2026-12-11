@@ -100,6 +100,7 @@ fn fill(db: &mut WorldDb) {
                     blob: blob.clone(),
                 })
                 .collect(),
+            ..Default::default()
         };
         db.client
             .call_blocking(Request::CommitTick(batch))
@@ -268,6 +269,7 @@ fn while_writing(path: &std::path::Path) {
                             blob: blob.clone(),
                         })
                         .collect(),
+                    ..Default::default()
                 };
                 client
                     .call_blocking(Request::CommitTick(batch))

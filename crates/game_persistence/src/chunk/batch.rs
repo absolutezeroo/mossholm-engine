@@ -1,5 +1,5 @@
-//! [`TickBatch`]: what one server tick saves of its chunks, committed in one transaction
-//! (ADR 0024's ordered stream, ADR 0006 amendment of 2026-12-10 "chunk persistence design").
+//! What one server tick saves of its chunks (the chunk part of `crate::TickBatch`, ADR 0006
+//! amendment of 2026-12-10 "chunk persistence design"), and what the writer reports back.
 
 use game_voxel::{BlockId, ChunkRevision, LocalPos};
 
@@ -22,22 +22,6 @@ pub struct Checkpoint {
     pub chunk: ChunkKey,
     pub revision: ChunkRevision,
     pub blob: ChunkBlob,
-}
-
-/// What a tick saves: its block edits, in the order the server applied them, then the
-/// checkpoints chosen for it, each holding the chunk's bytes at the end of the tick (every
-/// edit of the tick included). One `BEGIN IMMEDIATE` transaction, so after a crash the
-/// database holds every tick up to some tick, whole, and none after it.
-#[derive(Clone, PartialEq, Eq, Debug, Default)]
-pub struct TickBatch {
-    pub edits: Vec<JournalEdit>,
-    pub checkpoints: Vec<Checkpoint>,
-}
-
-impl TickBatch {
-    pub fn is_empty(&self) -> bool {
-        self.edits.is_empty() && self.checkpoints.is_empty()
-    }
 }
 
 /// A checkpoint the writer committed: the chunk and the exact revision now on disk (for

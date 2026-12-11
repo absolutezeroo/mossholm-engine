@@ -5,6 +5,8 @@
 //! [`DbError::Corrupt`] otherwise. Writes (players in the tick batch) come with step S4c-2,
 //! reads (on the reader lane) with S4c-3.
 
+use std::num::NonZeroU32;
+
 use game_protocol::PlayerId;
 use game_voxel::SubBlockPos;
 
@@ -132,6 +134,46 @@ pub fn player_id_from_db(table: &'static str, raw: i64) -> Result<PlayerId, DbEr
         .ok()
         .and_then(PlayerId::new)
         .ok_or_else(|| corrupt(table, format!("player id {raw}")))
+}
+
+/// A player's session (`player_state.session`): 1 at its first login, one more at each
+/// later login (a [`crate::PlayerJoin`]). A save carries the session it was taken in and is
+/// written only if that is still the current one: an older session can never overwrite a
+/// newer one (the session fence, INV-29).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
+pub struct PlayerSession(NonZeroU32);
+
+impl PlayerSession {
+    /// The session of a player's first login.
+    pub const FIRST: Self = Self(NonZeroU32::MIN);
+
+    /// The session `raw`, `None` for 0.
+    pub const fn new(raw: u32) -> Option<Self> {
+        match NonZeroU32::new(raw) {
+            Some(raw) => Some(Self(raw)),
+            None => None,
+        }
+    }
+
+    pub const fn get(self) -> u32 {
+        self.0.get()
+    }
+
+    /// The next login's session, `None` past `u32::MAX` logins of one player.
+    pub const fn next(self) -> Option<Self> {
+        match self.0.checked_add(1) {
+            Some(next) => Some(Self(next)),
+            None => None,
+        }
+    }
+
+    /// A session read from `table`.
+    pub fn from_db(table: &'static str, raw: i64) -> Result<Self, DbError> {
+        u32::try_from(raw)
+            .ok()
+            .and_then(Self::new)
+            .ok_or_else(|| corrupt(table, format!("player session {raw}")))
+    }
 }
 
 /// What the server restores at spawn (`player_state`): the feet position, the heading of the

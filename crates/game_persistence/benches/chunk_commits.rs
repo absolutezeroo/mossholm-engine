@@ -123,6 +123,7 @@ fn batch(tick: usize, per_tick: usize, blob: &ChunkBlob) -> TickBatch {
                 blob: blob.clone(),
             })
             .collect(),
+        ..Default::default()
     }
 }
 

@@ -124,6 +124,7 @@ fn an_edited_saved_chunk_is_left_intact() {
                 revision: ChunkRevision(3),
                 blob: blob.clone(),
             }],
+            ..Default::default()
         }))
         .unwrap();
     store
@@ -138,6 +139,7 @@ fn an_edited_saved_chunk_is_left_intact() {
                 block: game_voxel::BlockId(5),
             }],
             checkpoints: Vec::new(),
+            ..Default::default()
         }))
         .unwrap();
     let before = store.world.loads.0.load_blocking(key).unwrap();
@@ -172,6 +174,7 @@ fn an_unreadable_chunk_stops_the_prefill_before_any_write() {
                 block: game_voxel::BlockId(5),
             }],
             checkpoints: Vec::new(),
+            ..Default::default()
         }))
         .unwrap();
     assert!(prefill_world(&mut store.world, generator, 1, 0, 2).is_err());

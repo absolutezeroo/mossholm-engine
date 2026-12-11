@@ -5,7 +5,8 @@
 use game_voxel::BlockNameRow;
 
 use crate::DbError;
-use crate::chunk::{SavedChunk, TickBatch};
+use crate::TickBatch;
+use crate::chunk::SavedChunk;
 
 /// Number of a request, unique for the life of a [`crate::DbClient`]: its [`Reply`] carries it.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]

@@ -14,6 +14,7 @@
 //! - Opening runs `PRAGMA quick_check` (a setting) and the embedded migrations.
 
 mod chunks;
+mod players;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -50,6 +51,10 @@ pub struct OpenInfo {
     pub sqlite_version: String,
     /// The file did not exist: this open created it.
     pub created: bool,
+    /// The first `PlayerId` never written (above every `player.id` and its `AUTOINCREMENT`
+    /// ledger: ids are never reused, INV-29), where the tick's allocator starts; `None` once
+    /// every `u32` id was given.
+    pub next_player: Option<game_protocol::PlayerId>,
 }
 
 /// An open world database: its writer connection (the readers of chunk loads own their own
@@ -100,6 +105,25 @@ impl Database {
                 });
             }
         };
+        let next_player = match players::largest_player_id(&writer).await {
+            Ok(largest) => match u32::try_from(largest) {
+                Ok(largest) => game_protocol::PlayerId::new(largest).map_or(
+                    Some(game_protocol::PlayerId::FIRST),
+                    game_protocol::PlayerId::next,
+                ),
+                Err(_) => {
+                    writer.close().await;
+                    return Err(OpenError::Corrupt {
+                        path: path.to_owned(),
+                        problems: vec![format!("player id {largest} is not a u32")],
+                    });
+                }
+            },
+            Err(e) => {
+                writer.close().await;
+                return Err(connect(e));
+            }
+        };
         let database = Self {
             writer,
             next_seq: AtomicI64::new(next_seq),
@@ -114,6 +138,7 @@ impl Database {
                 OpenInfo {
                     sqlite_version,
                     created,
+                    next_player,
                 },
             )),
             Err(e) => {

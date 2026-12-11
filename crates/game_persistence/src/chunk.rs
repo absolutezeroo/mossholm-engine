@@ -9,6 +9,6 @@ mod key;
 #[cfg(test)]
 mod tests;
 
-pub use batch::{Checkpoint, JournalEdit, SavedChunk, TickBatch};
+pub use batch::{Checkpoint, JournalEdit, SavedChunk};
 pub use blob::{ChunkBlob, ChunkCodec};
 pub use key::ChunkKey;
