@@ -10,7 +10,7 @@ use lightyear::prelude::client::input::InputSystems as ClientInputSystems;
 use lightyear::prelude::input::native::{ActionState, InputMarker, NativeStateSequence};
 use lightyear::prelude::server::input::InputSystems as ServerInputSystems;
 use lightyear::prelude::{
-    Controlled, ControlledBy, Lifetime, MessageReceiver, NetworkTarget, PeerId, Predicted,
+    Client, Controlled, ControlledBy, Lifetime, MessageReceiver, NetworkTarget, PeerId, Predicted,
     PredictionTarget, Replicate, ReplicationSystems,
 };
 use serde::{Deserialize, Serialize};
@@ -115,6 +115,9 @@ pub(crate) fn validate_inputs(
             &mut MessageReceiver<InputMessage<MoveInputSequence>>,
             Option<&mut RejectedInputs>,
         ),
+        // Server links only: a client-side link (`Client`) belongs to lightyear's client
+        // input systems, and this filter lets Bevy see the two never share an entity.
+        Without<Client>,
     >,
 ) {
     let max = limits

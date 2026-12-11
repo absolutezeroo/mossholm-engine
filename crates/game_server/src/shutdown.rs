@@ -93,7 +93,7 @@ pub(crate) fn plugin(app: &mut App) {
 /// The first stopping frame: lightyear's `Stop` on the server (queued by `Commands`, applied
 /// in this `Update`, so its disconnect packets leave in this frame's `PostUpdate`) and every
 /// generation task cancelled (the running ones finish while the database drains).
-fn stop_server(
+pub(crate) fn stop_server(
     servers: Query<'_, '_, Entity, With<NetcodeServer>>,
     generation: Option<ResMut<'_, ChunkGeneration>>,
     mut commands: Commands<'_, '_>,

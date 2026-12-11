@@ -404,7 +404,15 @@ pub(super) fn plugin(app: &mut App) {
     app.init_resource::<ChunkGeneration>().add_systems(
         Update,
         (
-            collect_generated.before(crate::streaming::stream_chunks),
+            // First of the tick's world changes: a chunk acquired this tick is in the world
+            // for this tick's joins, edits and sends (their order: `session::plugin`,
+            // `intents`, `streaming`). After `stop_server`, which never runs in the same frame
+            // (`running` against `resource_added::<Stopping>`) but writes `ChunkGeneration` too:
+            // Bevy cannot see run conditions exclude each other.
+            collect_generated
+                .after(crate::shutdown::stop_server)
+                .before(crate::intents::handle_intents)
+                .before(crate::streaming::stream_chunks),
             spawn_generation.after(crate::streaming::stream_chunks),
         )
             .run_if(crate::shutdown::running),

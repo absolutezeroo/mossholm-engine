@@ -4,6 +4,7 @@
 //! unseeded RNG, `HashMap` iteration, transcendental float functions
 //! (see `crates/game_sim/clippy.toml`). Long test modules live in `foo/tests.rs`.
 
+mod ambiguity;
 mod edit;
 mod physics;
 mod world;
@@ -11,6 +12,7 @@ mod world;
 #[cfg(test)]
 mod test_app;
 
+pub use ambiguity::{Ambiguity, ambiguities};
 pub use edit::{
     Applied, EDIT_COOLDOWN_TICKS, EDIT_REACH, EYE_HEIGHT, Edit, EditCooldown, EditError, try_edit,
 };

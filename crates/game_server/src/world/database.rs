@@ -18,6 +18,7 @@ mod tests;
 
 use std::path::PathBuf;
 
+use bevy::ecs::message::MessageUpdateSystems;
 use bevy::prelude::*;
 use game_content::{BlockTableError, ContentHash, WorldgenSettings};
 use game_persistence::{
@@ -273,7 +274,9 @@ pub(crate) fn log_database(world: &LoadedWorld) {
 }
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(First, drain_replies);
+    // After Bevy's message swap: it does not touch the replies, but an exclusive system with
+    // no order against ours would leave which runs first to the executor.
+    app.add_systems(First, drain_replies.after(MessageUpdateSystems));
 }
 
 /// Drains the world database's replies, once per tick, never waiting: the chunk saves'

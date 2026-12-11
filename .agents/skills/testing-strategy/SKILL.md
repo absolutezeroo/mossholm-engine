@@ -68,6 +68,7 @@ for _ in 0..30 { app.update(); }   // about 1 s of simulation
 - No `LogPlugin` in tests: it registers only once per process. nextest isolates each test in its own process, which helps.
 - Fixed seeds for every RNG (`SimRng::from_seed(42)`).
 - **Schedule shuffling** (Bevy 0.20, `debug` feature): run the `game_sim` tests with several `shuffle_seed` values (`ScheduleBuildSettings`). A failure reveals an implicit ordering dependency. Fix it with an explicit order.
+- **Schedule ambiguities**: `game_sim::ambiguities(&mut app, &["game_"])`, on an app finished but never updated, lists the pairs of systems that touch the same data with no order between them (Bevy's ambiguity detection, ours only). The simulation and the server already require none (`crates/game_server/tests/schedule.rs`); a new app (the client) gets the same test.
 - **Determinism**: replay the same scenario twice, then compare the full state (serialized components or hash).
 
 ## 6. Client and server in the same process
