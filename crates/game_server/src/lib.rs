@@ -24,6 +24,8 @@ pub mod shutdown;
 pub mod signals;
 mod startup;
 pub mod streaming;
+#[cfg(test)]
+mod test_support;
 pub mod world;
 
 pub use config::{

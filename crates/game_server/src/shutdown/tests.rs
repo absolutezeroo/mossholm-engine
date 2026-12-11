@@ -1,7 +1,6 @@
 //! `run` on a headless app with a real world database: the stop flag, `AppExit`, the barrier,
 //! an expired deadline, the tick pace.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
@@ -14,33 +13,10 @@ use game_persistence::{
 use game_protocol::ChunkPayload;
 use game_sim::TICK_DURATION;
 use game_voxel::{BlockId, ChunkPos, ChunkRevision};
-use sqlx::{ConnectOptions, Connection};
 
 use super::{RunOutcome, ShutdownSettings, run};
+use crate::test_support::{TempDir, WriteLock};
 use crate::world::WorldDatabase;
-
-/// A fresh folder, removed when dropped (declare it before what holds files in it).
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(test: &str) -> Self {
-        let dir =
-            std::env::temp_dir().join(format!("voxel-shutdown-{test}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
-    }
-
-    fn db(&self) -> PathBuf {
-        self.0.join("world.sqlite")
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
 
 /// A headless app (no runner) with the world database's tick side.
 fn app_with_database(temp: &TempDir, settings: DbSettings) -> (App, WriterThread) {
@@ -62,7 +38,7 @@ fn short(timeout_ms: u64) -> ShutdownSettings {
 
 #[test]
 fn a_stop_request_saves_and_the_closed_world_leaves_no_wal() {
-    let temp = TempDir::new("stop");
+    let temp = TempDir::new("shutdown", "stop");
     let (app, writer) = app_with_database(&temp, DbSettings::default());
     let stop = AtomicBool::new(true);
     let outcome = run(app, &stop, ShutdownSettings::default());
@@ -76,7 +52,7 @@ fn a_stop_request_saves_and_the_closed_world_leaves_no_wal() {
 
 #[test]
 fn an_app_exit_also_saves() {
-    let temp = TempDir::new("exit");
+    let temp = TempDir::new("shutdown", "exit");
     let (mut app, writer) = app_with_database(&temp, DbSettings::default());
     app.add_systems(Update, |mut exit: MessageWriter<'_, AppExit>| {
         exit.write(AppExit::Success);
@@ -89,28 +65,14 @@ fn an_app_exit_also_saves() {
 
 #[test]
 fn a_stalled_writer_ends_the_final_save_at_its_deadline() {
-    let temp = TempDir::new("stalled");
+    let temp = TempDir::new("shutdown", "stalled");
     let settings = DbSettings {
         busy_timeout: Duration::from_secs(20),
         ..DbSettings::default()
     };
     let (mut app, writer) = app_with_database(&temp, settings);
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .build()
-        .unwrap();
     // Another connection holds the write lock: the writer stalls on the tick below.
-    let mut blocker = runtime.block_on(async {
-        let mut blocker = sqlx::sqlite::SqliteConnectOptions::new()
-            .filename(temp.db())
-            .connect()
-            .await
-            .unwrap();
-        sqlx::query("BEGIN IMMEDIATE")
-            .execute(&mut blocker)
-            .await
-            .unwrap();
-        blocker
-    });
+    let lock = WriteLock::hold(&temp.db());
     let chunk = ChunkKey::of(ChunkPos::new(0, 0, 0)).unwrap();
     app.world_mut()
         .resource_mut::<WorldDatabase>()
@@ -134,10 +96,7 @@ fn a_stalled_writer_ends_the_final_save_at_its_deadline() {
         "the final save took {took:?}"
     );
     // Released: the queued tick and the barrier commit while the world closes.
-    runtime.block_on(async {
-        sqlx::query("COMMIT").execute(&mut blocker).await.unwrap();
-        blocker.close().await.unwrap();
-    });
+    lock.release();
     writer.shutdown().unwrap();
 }
 
@@ -181,7 +140,7 @@ fn checkpoint(x: i32, revision: u32) -> Checkpoint {
 
 #[test]
 fn a_request_that_failed_during_the_drain_means_not_saved() {
-    let temp = TempDir::new("failed-request");
+    let temp = TempDir::new("shutdown", "failed-request");
     let (mut app, writer) = app_with_database(&temp, DbSettings::default());
     // Two checkpoints of one chunk: the writer refuses the batch (InvalidBatch).
     app.world_mut()
@@ -201,28 +160,14 @@ fn a_request_that_failed_during_the_drain_means_not_saved() {
 
 #[test]
 fn a_full_queue_delays_the_barrier_until_the_writer_catches_up() {
-    let temp = TempDir::new("full-queue");
+    let temp = TempDir::new("shutdown", "full-queue");
     let settings = DbSettings {
         busy_timeout: Duration::from_secs(20),
         queue_capacity: 1,
         ..DbSettings::default()
     };
     let (mut app, writer) = app_with_database(&temp, settings);
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .build()
-        .unwrap();
-    let mut blocker = runtime.block_on(async {
-        let mut blocker = sqlx::sqlite::SqliteConnectOptions::new()
-            .filename(temp.db())
-            .connect()
-            .await
-            .unwrap();
-        sqlx::query("BEGIN IMMEDIATE")
-            .execute(&mut blocker)
-            .await
-            .unwrap();
-        blocker
-    });
+    let lock = WriteLock::hold(&temp.db());
     // The writer takes the first tick and stalls on the lock; the second fills the queue, so
     // the barrier is refused at first (`Full`) and must be sent again later.
     let database = &mut app.world_mut().resource_mut::<WorldDatabase>().0;
@@ -238,10 +183,7 @@ fn a_full_queue_delays_the_barrier_until_the_writer_catches_up() {
     }
     let release = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(200));
-        runtime.block_on(async {
-            sqlx::query("COMMIT").execute(&mut blocker).await.unwrap();
-            blocker.close().await.unwrap();
-        });
+        lock.release();
     });
     let outcome = run(app, &AtomicBool::new(true), ShutdownSettings::default());
     release.join().unwrap();
@@ -252,7 +194,7 @@ fn a_full_queue_delays_the_barrier_until_the_writer_catches_up() {
 
 #[test]
 fn saves_halted_during_the_run_mean_the_world_is_not_saved() {
-    let temp = TempDir::new("halted-saves");
+    let temp = TempDir::new("shutdown", "halted-saves");
     let (mut app, writer) = app_with_database(&temp, DbSettings::default());
     let mut saves = crate::world::ChunkSaves::default();
     saves.halt("a commit failed in this test");
