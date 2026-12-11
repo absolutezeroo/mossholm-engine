@@ -56,13 +56,13 @@ pub const JUMP_VELOCITY: i32 = 1138;
 pub const TERMINAL_FALL_SPEED: i32 = 2 * game_voxel::SUB_BLOCK_UNITS;
 /// A velocity component whose magnitude drops below this after drag becomes 0, like
 /// Minecraft's 0.003 block/tick at 20 Hz (× 20/30 × 4096 ≈ 8 units/tick).
-pub const VELOCITY_EPSILON: i32 = 8;
+pub(crate) const VELOCITY_EPSILON: i32 = 8;
 /// Ticks after leaving the ground during which a jump is still accepted (100 ms).
 pub const COYOTE_TICKS: u8 = 3;
 /// Ticks a jump press is remembered while it cannot be performed, press tick included (133 ms).
 pub const JUMP_BUFFER_TICKS: u8 = 4;
 /// `1/√2` in Q16: a diagonal wish direction is not longer than a straight one.
-pub const INV_SQRT_2: i32 = 46_341;
+pub(crate) const INV_SQRT_2: i32 = 46_341;
 
 /// Velocity kept per tick while flying, on every axis, Q16: 0.8. Snappier than Minecraft's
 /// flight (0.91 at 20 Hz): a top speed `a / (1 − 0.8)` = 5 × the acceleration, reached at 90 %

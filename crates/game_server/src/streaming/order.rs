@@ -37,12 +37,12 @@ use super::interest::Interest;
 
 /// An offset from the centre chunk, `[dx, dy, dz]`: each fits an `i8`, since the radius and the
 /// half-height are at most `MAX_STREAMING_RADIUS` (32) and `MAX_HALF_HEIGHT` (16).
-pub type Offset = [i8; 3];
+pub(crate) type Offset = [i8; 3];
 
 /// Horizontal directions with a precomputed order: 16 sectors of 22.5°. Finer would cost more
 /// tables (memory, a sort each at first use) for a difference nobody sees in which chunks
 /// come first.
-pub const SECTORS: u8 = 16;
+pub(crate) const SECTORS: u8 = 16;
 /// Yaw units (the whole `u16` range is one turn) per sector.
 const SECTOR_WIDTH: u32 = 65_536 / SECTORS as u32;
 /// How far past a sector's edge the yaw must go before the sector changes: a quarter sector
@@ -100,14 +100,14 @@ impl View {
 
 /// The sector of `yaw` (1/65,536 of a turn, `MoveInput::yaw`): the one whose centre is
 /// nearest.
-pub fn sector_of(yaw: u16) -> u8 {
+pub(crate) fn sector_of(yaw: u16) -> u8 {
     let sector = (u32::from(yaw) + SECTOR_WIDTH / 2) / SECTOR_WIDTH % u32::from(SECTORS);
     u8::try_from(sector).unwrap_or(0)
 }
 
 /// The sector to use for `yaw` when `current` is in use: `current` while the yaw stays within
 /// its edges plus the hysteresis, else [`sector_of`].
-pub fn next_sector(current: Option<u8>, yaw: u16) -> u8 {
+pub(crate) fn next_sector(current: Option<u8>, yaw: u16) -> u8 {
     if let Some(sector) = current {
         let centre = u16::from(sector % SECTORS).wrapping_mul(SECTOR_WIDTH as u16);
         let gap = u32::from(yaw.wrapping_sub(centre));
@@ -125,7 +125,7 @@ pub fn next_sector(current: Option<u8>, yaw: u16) -> u8 {
 /// distances in the cylinder never share a key), so the order is nearest first. Ties are
 /// broken by the squared distance, then the offset (the tables) or the position
 /// (generation). Total for every offset (saturates far beyond any cylinder).
-pub fn rank(offset: [i64; 3], view: View) -> u64 {
+pub(crate) fn rank(offset: [i64; 3], view: View) -> u64 {
     let [dx, dy, dz] = offset;
     let squared = dx
         .saturating_mul(dx)
@@ -229,12 +229,12 @@ impl fmt::Debug for Order {
 /// key of a table (their view distance and heading), so without it a few clients could make
 /// every tick sort; with it, a client whose table is not built yet keeps its current order
 /// (or the nearest-first one) and gets the sector at a later tick.
-pub const MAX_VIEW_TABLE_BUILDS_PER_TICK: usize = 1;
+pub(crate) const MAX_VIEW_TABLE_BUILDS_PER_TICK: usize = 1;
 /// Code ceiling of the memory of every view-aware table together, those in use included
 /// (16 MiB: ~190 tables at `R = 32`, `H = 4`, ~50 at `H = 16`, so every sector of a few radii).
 /// Full: the least recently used table nobody holds goes; if all are in use, the client
 /// keeps the nearest-first order.
-pub const MAX_VIEW_TABLE_BYTES: usize = 16 * 1024 * 1024;
+pub(crate) const MAX_VIEW_TABLE_BYTES: usize = 16 * 1024 * 1024;
 
 /// The view-aware tables (one per cylinder shape and heading sector), shared by every
 /// client of a server, with hard bounds on what clients can make it do: at most

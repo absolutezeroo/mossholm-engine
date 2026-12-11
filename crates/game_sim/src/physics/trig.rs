@@ -5,7 +5,7 @@
 //! table is the same on every platform; at run time only integer lookups happen.
 
 /// Q16 fixed-point one (factors and directions are multiplied by this).
-pub const Q16_ONE: i32 = 1 << 16;
+pub(crate) const Q16_ONE: i32 = 1 << 16;
 
 /// Table resolution: 4096 steps per turn, so `yaw >> 4` indexes it (0.088° per step).
 const STEPS_PER_QUARTER: usize = 1024;

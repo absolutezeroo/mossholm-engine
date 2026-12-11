@@ -53,7 +53,7 @@ pub const DEFAULT_ACK_ABUSE_THRESHOLD: u32 = 64;
 /// threshold works, and a huge one disables throttling.
 pub const ACK_ABUSE_THRESHOLD_RANGE: RangeInclusive<u32> = 1..=65_536;
 /// A throttled link gets this fraction of the byte budget, and no burst.
-pub const THROTTLE_DIVISOR: i64 = 8;
+pub(crate) const THROTTLE_DIVISOR: i64 = 8;
 /// Default server ticks between two view distance changes applied to one link: 0.5 s at
 /// 30 Hz, so a player stepping through the setting sees it follow, while a client flooding
 /// `SetViewDistance` makes the server rebuild its cylinder at most twice a second. Server
@@ -116,7 +116,7 @@ impl Default for StreamingLimits {
 
 /// A view distance change [`ChunkStream::apply_view_request`] just applied: what to send.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub struct ViewChange {
+pub(crate) struct ViewChange {
     /// The radius now streamed, for `WorldToClient::ViewDistance`.
     pub chunks: u8,
     /// The chunks to unload first (`ChunkUnload`), sorted.
@@ -276,7 +276,7 @@ impl ChunkStream {
     /// it (half-height unchanged). Returns what to send (`ChunkUnload`s, then the answer),
     /// even when the radius did not change: every applied request is answered. At most one
     /// change per `view_cooldown_ticks` ticks; the rebuild costs what a centre change does.
-    pub fn apply_view_request(&mut self) -> Option<ViewChange> {
+    pub(crate) fn apply_view_request(&mut self) -> Option<ViewChange> {
         self.view_cooldown_left = self.view_cooldown_left.saturating_sub(1);
         if self.view_cooldown_left > 0 {
             return None;

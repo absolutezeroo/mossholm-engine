@@ -4,7 +4,7 @@ use super::*;
 use game_protocol::EncodedChunk;
 use game_voxel::{BlockId, ChunkRevision, ChunkStorage, LocalPos};
 
-use crate::streaming::MAX_VIEW_TABLE_BUILDS_PER_TICK;
+use crate::streaming::order::MAX_VIEW_TABLE_BUILDS_PER_TICK;
 
 fn limits(window: usize) -> StreamingLimits {
     StreamingLimits {

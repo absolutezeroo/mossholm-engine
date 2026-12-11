@@ -30,14 +30,10 @@ mod stream;
 
 pub use client_state::{Availability, ChunkState, ClientChunks, DEFAULT_WINDOW, MAX_WINDOW};
 pub use interest::{HYSTERESIS, Interest, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS, distance_squared};
-pub use order::{
-    MAX_VIEW_BONUS, MAX_VIEW_TABLE_BUILDS_PER_TICK, MAX_VIEW_TABLE_BYTES, SECTORS, View,
-    ViewTables, rank, sector_of,
-};
+pub use order::MAX_VIEW_BONUS;
 pub use stream::{
     ACK_ABUSE_THRESHOLD_RANGE, ChunkStream, DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES,
     DEFAULT_BYTES_PER_TICK, DEFAULT_VIEW_BONUS, DEFAULT_VIEW_COOLDOWN_TICKS, MAX_BURST_BYTES,
-    MAX_BYTES_PER_TICK, MAX_VIEW_COOLDOWN_TICKS, SendOrders, StreamingLimits, THROTTLE_DIVISOR,
-    ViewChange, message_cost,
+    MAX_BYTES_PER_TICK, MAX_VIEW_COOLDOWN_TICKS, SendOrders, StreamingLimits, message_cost,
 };
 pub(crate) use stream::{plugin, stream_chunks};
