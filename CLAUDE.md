@@ -8,8 +8,10 @@ any duplication. No symbolic link (Windows). Keep this file short. -->
 - Skills: `.claude/skills/`, which is a copy of `.agents/skills/` (the source of truth). Edit `.agents/skills/` then run `cargo xtask sync-skills`. CI checks that both are identical.
 - Hooks (`.claude/settings.json`):
   - after each Edit/Write of a `.rs` file, `rustfmt` runs automatically;
+  - after each Edit/Write under `.agents/skills/`, `cargo xtask sync-skills` regenerates `.claude/skills/` (a deletion done through Bash is not seen: run it by hand);
   - before Edit/Write, `protect-files` blocks `Cargo.lock`, already committed migrations, `.github/workflows/`, `.env*`/`secrets/`, the `.claude/` config and the `.claude/skills/` copy. If the task really requires it, ask the user;
   - at the end of a turn, the Stop hook runs `cargo check --workspace --all-targets`. If it blocks you, fix the displayed error instead of working around the hook.
+- Plugins enabled for this project (`enabledPlugins` in `.claude/settings.json`): `context7` (up-to-date library docs; docs.rs and the official migration guides remain the reference), `pr-review-toolkit` (specialized review agents, complementing `reviewer`). `ponytail` is disabled here: its "shortest diff" rule conflicts with this project's quality bar.
 - Per-crate rules are in `crates/<crate>/AGENTS.md`, imported by `crates/<crate>/CLAUDE.md` (loaded when you touch a file of the crate).
 - Before declaring done a change that touches a client message, a server handler or persistence, run the `reviewer` subagent (`.claude/agents/reviewer.md`) for a fresh-eyes review.
 - Large undertaking (new module: inventory, trading, combat, chunk streaming…): start with in-depth research (skill `anthropic-skills:deep-research`) on best practices and the state of the ecosystem, present the sourced synthesis, then switch to plan mode, write the plan in the PR or in a `SPEC.md`, then implement crate by crate. If the context was compacted, the task was probably too big: split it.

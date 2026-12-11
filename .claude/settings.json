@@ -71,6 +71,11 @@
           {
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/format-rust.sh\""
+          },
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/sync-skills.sh\"",
+            "timeout": 300
           }
         ]
       }
@@ -86,5 +91,11 @@
         ]
       }
     ]
+  },
+  "enabledPlugins": {
+    "context7@claude-plugins-official": true,
+    "pr-review-toolkit@claude-plugins-official": true,
+    "ponytail@ponytail": false,
+    "csharp-lsp@claude-plugins-official": false
   }
 }
