@@ -25,7 +25,7 @@ use bevy::{prelude::*, tasks::AsyncComputeTaskPool};
 use game_sim::{Blocks, SimPos, VoxelWorld};
 use game_voxel::{BlockRegistry, ChunkPos, Neighbourhood, mesh_known_empty};
 
-pub use pacing::{ArrivalPacing, UploadPacing, ViewPoint, next_upload_estimate};
+pub use pacing::{ArrivalPacing, UploadPacing, ViewPoint};
 pub use queue::{BuiltMesh, MeshQueue, NextChunk};
 
 use super::chunks::{ChunkMeshes, build_mesh};

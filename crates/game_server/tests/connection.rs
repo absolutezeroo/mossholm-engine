@@ -296,12 +296,24 @@ impl Net {
     }
 
     #[track_caller]
-    fn step_until(&mut self, mut done: impl FnMut(&mut Self) -> bool) {
+    fn step_until(&mut self, done: impl FnMut(&mut Self) -> bool) {
+        self.step_until_or(done, |_| String::new());
+    }
+
+    /// `step_until`, and on the deadline the panic tells what `describe` says of the state
+    /// (to diagnose a wait that never ends instead of guessing).
+    #[track_caller]
+    fn step_until_or(
+        &mut self,
+        mut done: impl FnMut(&mut Self) -> bool,
+        describe: impl Fn(&Self) -> String,
+    ) {
         let deadline = std::time::Instant::now() + DEADLINE;
         while !done(&mut *self) {
             assert!(
                 std::time::Instant::now() < deadline,
-                "condition not reached after {DEADLINE:?}"
+                "condition not reached after {DEADLINE:?}: {}",
+                describe(self)
             );
             self.step();
         }
@@ -1317,14 +1329,41 @@ fn break_and_save(net: &mut Net, seq: u32, block: game_voxel::BlockPos) {
         "{block:?} must be a loaded, solid block"
     );
     send_break(net, seq, block);
-    net.step_until(|net| server_block(net, block) == Some(BlockId::AIR));
     let chunk = block.chunk();
-    net.step_until(|net| {
-        !net.server
+    // What a timeout reports: the server's answer to this edit and the state of the saves.
+    let describe = |net: &Net| {
+        let acks: Vec<_> = net
+            .client
             .world()
-            .resource::<ChunkSaves>()
-            .is_unconfirmed(chunk)
-    });
+            .resource::<Received>()
+            .messages
+            .iter()
+            .filter(|m| matches!(m, WorldToClient::EditAck { seq: s, .. } if *s == seq))
+            .collect();
+        let saves = net.server.world().resource::<ChunkSaves>();
+        format!(
+            "block {:?} now {:?}; edit acks {acks:?}; saves halted {}, accepting edits {}, \
+             chunk unconfirmed {}",
+            block,
+            server_block(net, block),
+            saves.halted(),
+            saves.accepts_edits(),
+            saves.is_unconfirmed(chunk)
+        )
+    };
+    net.step_until_or(
+        |net| server_block(net, block) == Some(BlockId::AIR),
+        describe,
+    );
+    net.step_until_or(
+        |net| {
+            !net.server
+                .world()
+                .resource::<ChunkSaves>()
+                .is_unconfirmed(chunk)
+        },
+        describe,
+    );
     net.steps(2);
     assert!(net.server.world().resource::<ChunkSaves>().accepts_edits());
 }

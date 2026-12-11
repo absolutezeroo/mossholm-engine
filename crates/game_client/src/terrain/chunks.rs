@@ -119,13 +119,7 @@ impl ChunkEntities {
     }
 
     /// Records `entity` as the mesh entity of chunk `pos` (`ChunkMeshes::apply`, tests).
-    pub fn insert(
-        &mut self,
-        pos: ChunkPos,
-        entity: Entity,
-        handle: Handle<Mesh>,
-        size: MeshSize,
-    ) {
+    pub fn insert(&mut self, pos: ChunkPos, entity: Entity, handle: Handle<Mesh>, size: MeshSize) {
         let slot = self.order.len();
         self.order.push((pos, entity));
         self.map.insert(

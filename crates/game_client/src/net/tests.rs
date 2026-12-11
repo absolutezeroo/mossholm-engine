@@ -346,7 +346,10 @@ fn the_predicted_player_becomes_the_local_player() {
     )>();
     let (local_entity, prev, transform) = local.single(world).unwrap();
     assert_eq!(prev.0, feet, "drawn from where it is, not from the origin");
-    assert_eq!(transform.translation, crate::coords::sub_block_to_vec3(feet));
+    assert_eq!(
+        transform.translation,
+        crate::coords::sub_block_to_vec3(feet)
+    );
 
     let remote = players(&mut net)
         .into_iter()
@@ -572,7 +575,7 @@ fn a_block_change_with_an_unknown_id_marks_its_chunk_stale() {
         net.client
             .world()
             .resource::<crate::net::world_sync::ChunkRevisions>()
-            .stale
+            .stale()
             .contains(&CENTER)
     });
     assert_eq!(

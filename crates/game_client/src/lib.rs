@@ -38,8 +38,8 @@ pub use net::view_distance::GrantedViewDistance;
 use player::camera::OrbitCamera;
 pub use settings::ClientSettings;
 use terrain::chunks::Appearances;
-use toon::lighting::LightingSettings;
 pub use terrain::textures::BlockTextures;
+use toon::lighting::LightingSettings;
 
 const SKY: Color = Color::srgb(0.55, 0.78, 0.95);
 

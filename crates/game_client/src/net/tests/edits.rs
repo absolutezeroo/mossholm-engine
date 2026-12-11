@@ -325,7 +325,7 @@ fn an_accepted_edit_is_seen_by_the_other_client() {
     for (client, _) in &game.clients {
         let revisions = client.world().resource::<ChunkRevisions>();
         assert_eq!(revisions.get(chunk), Some(ChunkRevision(1)));
-        assert!(revisions.stale.is_empty());
+        assert!(revisions.stale().is_empty());
     }
     let cached = game
         .server

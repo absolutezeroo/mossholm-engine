@@ -126,6 +126,12 @@ pub struct ChunkRevisions {
 }
 
 impl ChunkRevisions {
+    /// The chunks marked stale (tests).
+    #[cfg(test)]
+    pub(crate) fn stale(&self) -> &HashSet<ChunkPos> {
+        &self.stale
+    }
+
     #[cfg(test)]
     pub fn get(&self, pos: ChunkPos) -> Option<ChunkRevision> {
         self.held.get(&pos).copied()

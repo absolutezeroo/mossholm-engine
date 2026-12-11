@@ -58,7 +58,14 @@ renamed (4bb58c3, 4056922). What is left waits for the owner:
    kill tests). The harness deadline was 120 s too, so nextest killed it before the stuck wait
    could say which one: it is now 60 s, and the waits (`step_until`, `own_player`,
    `break_and_save`) are `#[track_caller]`, so a recurrence names its line. Investigate it
-   then; never rerun it until it passes.
+   then; never rerun it until it passes. It recurred once more the same day, in a full CI run
+   with unrelated client changes: stuck in session 1's `break_and_save` of the far chunk (not
+   reproduced in 3 full `nextest` runs). `break_and_save` now reports on a timeout the server's
+   `EditAck` for that edit and the saves' state (halted, accepting edits, chunk unconfirmed).
+   Hypothesis to confirm: a transient SQLite I/O error under heavy temporary-file churn (the
+   kill tests run beside it; antivirus scanning) fails a commit, which halts the saves by
+   design, so the chunk stays unconfirmed for good. If confirmed, the fix is in the design
+   (a retry of transient write errors before halting), not in the test.
 
 ## Phase 2: persistence (blocks everything that must survive a restart)
 

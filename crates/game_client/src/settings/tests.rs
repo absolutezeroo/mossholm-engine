@@ -351,7 +351,10 @@ fn sections_override_their_resources() {
     let mut cel_hard = ToonPreset::CelHard.settings();
     cel_hard.outline.enabled = false;
     assert_eq!(settings.sections.toon, cel_hard);
-    assert_eq!(settings.sections.fly.double_tap_window, Duration::from_millis(400));
+    assert_eq!(
+        settings.sections.fly.double_tap_window,
+        Duration::from_millis(400)
+    );
     assert_eq!(settings.sections.orbit_camera.zoom_max, 30.0);
     assert_eq!(
         settings.sections.orbit_camera.zoom_min,
@@ -634,7 +637,10 @@ fn the_template_uncommented_reads_back_to_the_defaults_with_every_field() {
     assert_eq!(settings.sections.meshing, MeshingSettings::default());
     assert_eq!(settings.sections.toon, ToonSettings::default());
     assert_eq!(settings.sections.fly, FlyControls::default());
-    assert_eq!(settings.sections.orbit_camera, OrbitCameraSettings::default());
+    assert_eq!(
+        settings.sections.orbit_camera,
+        OrbitCameraSettings::default()
+    );
     assert_eq!(settings.sections.animation, AnimationSettings::default());
     assert_eq!(settings.sections.fog, FogSettings::default());
     assert_eq!(settings.sections.lighting, LightingSettings::default());

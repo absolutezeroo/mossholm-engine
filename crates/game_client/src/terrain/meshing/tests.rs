@@ -12,6 +12,7 @@ use game_voxel::{
     BlockId, BlockPos, ChunkStorage, LocalPos, PaddedChunk, WORLD_MAX_Y, mesh_greedy,
 };
 
+use super::pacing::next_upload_estimate;
 use super::*;
 use crate::terrain::chunks::{self, Appearances, ChunkEntities, block_or_air, to_bevy_mesh};
 use crate::terrain::culling::GpuCulling;

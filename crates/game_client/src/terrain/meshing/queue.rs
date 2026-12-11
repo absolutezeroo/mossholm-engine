@@ -106,7 +106,7 @@ impl ReadyQueue {
         self.set.remove(&pos)
     }
 
-    fn len(&self) -> usize {
+    pub(super) fn len(&self) -> usize {
         self.set.len()
     }
 

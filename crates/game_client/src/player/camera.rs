@@ -106,23 +106,24 @@ impl OrbitCamera {
 }
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<OrbitCameraSettings>().add_systems(
-        RunFixedMainLoop,
-        // Before the fixed loop: the tick must see this frame's yaw (Bevy's
-        // `physics_in_fixed_timestep` example).
-        // Paused while the F4 free camera drives the camera and the cursor.
-        (grab_cursor, mouse_look)
-            .chain()
-            .run_if(camera_attached)
-            .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
-    )
-    .add_systems(
-        RunFixedMainLoop,
-        // After the fixed loop: follows the (future) interpolated target position.
-        follow_target
-            .run_if(camera_attached)
-            .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
-    );
+    app.init_resource::<OrbitCameraSettings>()
+        .add_systems(
+            RunFixedMainLoop,
+            // Before the fixed loop: the tick must see this frame's yaw (Bevy's
+            // `physics_in_fixed_timestep` example).
+            // Paused while the F4 free camera drives the camera and the cursor.
+            (grab_cursor, mouse_look)
+                .chain()
+                .run_if(camera_attached)
+                .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
+        )
+        .add_systems(
+            RunFixedMainLoop,
+            // After the fixed loop: follows the (future) interpolated target position.
+            follow_target
+                .run_if(camera_attached)
+                .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
+        );
 }
 
 /// Left click grabs and hides the cursor, Escape (or losing focus) releases it.

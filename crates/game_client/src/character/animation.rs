@@ -319,10 +319,7 @@ mod tests {
 
     #[test]
     fn stepping_down_is_not_a_fall_but_a_drop_is() {
-        assert_eq!(
-            next(Anim::Walk, false, air(WALK_SPEED, -1.0)),
-            Anim::Walk
-        );
+        assert_eq!(next(Anim::Walk, false, air(WALK_SPEED, -1.0)), Anim::Walk);
         assert_eq!(next(Anim::Idle, false, air(0.0, -4.0)), Anim::Fall);
         // Already falling: stays so whatever the speed.
         assert_eq!(next(Anim::Fall, false, air(0.0, -0.5)), Anim::Fall);

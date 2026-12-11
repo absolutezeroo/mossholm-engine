@@ -25,6 +25,9 @@
         // Font size of the graph labels, in logical pixels.
         // Range: 4 to 64.
         // graph_font_size: 12.0,
+        // Font size of the F3 text overlay, in logical pixels (read at start-up).
+        // Range: 4 to 64.
+        // overlay_font_size: 14.0,
         // Chunks drawn around the player's chunk by F3+G (1 = the 26 neighbours).
         // Range: 0 to 8.
         // chunk_border_radius: 1,
@@ -107,6 +110,88 @@
         // Longest gap between the two Space presses that toggle flight, in ms.
         // Range: 100 to 1000.
         // double_tap_window_ms: 300,
+    ),
+    // The third-person camera that orbits the player.
+    orbit_camera: (
+        // Radians the camera turns per mouse count.
+        // Range: 0.0001 to 0.1.
+        // mouse_sensitivity: 0.003,
+        // Nearest scroll zoom, in blocks behind the player's eyes.
+        // Range: 0.5 to 10.
+        // zoom_min: 2.0,
+        // Farthest scroll zoom, in blocks behind the player's eyes.
+        // Range: 10 to 100.
+        // zoom_max: 15.0,
+        // Blocks of zoom per scroll line.
+        // Range: 0.1 to 10.
+        // zoom_per_line: 1.0,
+        // How fast the camera eases to the zoom and back out after a wall, per second.
+        // Range: 0.1 to 100.
+        // distance_lambda: 5.0,
+        // Blocks kept between the camera and the first solid block behind it.
+        // Range: 0 to 1.
+        // collision_margin: 0.2,
+        // Half size of the square of extra collision rays around the camera, in blocks.
+        // Range: 0 to 1.
+        // collision_spread: 0.25,
+        // Below this camera distance, in blocks, the player's model is hidden.
+        // Range: 0 to 5.
+        // hide_target_distance: 0.7,
+    ),
+    // Character animation, picked from each character's simulated motion.
+    animation: (
+        // Below this horizontal speed (blocks/s) a character on the ground idles.
+        // Range: 0 to 5.
+        // idle_max_speed: 0.5,
+        // Downward speed (blocks/s) past which a character that left the ground falls.
+        // Range: 0 to 50.
+        // fall_min_speed: 3.0,
+        // Slowest walk and run playback, as a multiplier of the clip's speed.
+        // Range: 0.1 to 1.
+        // playback_min: 0.5,
+        // Fastest walk and run playback, as a multiplier of the clip's speed.
+        // Range: 1 to 4.
+        // playback_max: 1.5,
+        // Speed (blocks/s) above which the model turns towards its movement.
+        // Range: 0 to 5.
+        // face_min_speed: 0.5,
+        // How fast the model turns towards its movement, per second.
+        // Range: 0.1 to 100.
+        // turn_rate: 12.0,
+        // Crossfade into a walk, run, idle or fall clip, in ms.
+        // Range: 0 to 2000.
+        // fade_ms: 200,
+        // Crossfade into the jump start and landing clips, in ms.
+        // Range: 0 to 2000.
+        // jump_fade_ms: 80,
+    ),
+    // The distance fog, fitted to the view distance the server grants.
+    fog: (
+        // Where the fog starts, as a fraction of where it is opaque.
+        // Range: 0 to 1.
+        // start_fraction: 0.45,
+        // The fog is opaque no nearer than this, in blocks, whatever the view distance.
+        // Range: 1 to 1024.
+        // min_end: 24.0,
+    ),
+    // The scene's light levels (every toon preset shades with them). Read at start-up.
+    lighting: (
+        // Brightness of the ambient light that fills the shadows.
+        // Range: 0 to 20000.
+        // ambient_brightness: 600.0,
+        // Illuminance of the sun, in lux.
+        // Range: 0 to 200000.
+        // sun_illuminance: 8000.0,
+    ),
+    // Joining a server over the network (single player ignores it).
+    connection: (
+        // Wait before the second attempt to reach the server, in ms; it doubles after each
+        // failure.
+        // Range: 100 to 60000.
+        // first_retry_ms: 2000,
+        // Longest wait between two attempts, in ms.
+        // Range: 1000 to 600000.
+        // max_retry_ms: 15000,
     ),
     // The local agent debug channel (ADR 0027). Read only by builds with the debug_remote
     // feature (never a player build); its address is always 127.0.0.1.

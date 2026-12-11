@@ -122,15 +122,16 @@ fn retry_delay(failures: u32, settings: &ConnectionSettings) -> Duration {
 }
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<ConnectionSettings>().add_systems(
-        Update,
-        (
-            connect.run_if(resource_exists::<ServerConnection>),
-            retry.run_if(resource_exists::<Reconnect>),
-        ),
-    )
-    .add_observer(log_connected)
-    .add_observer(log_disconnected);
+    app.init_resource::<ConnectionSettings>()
+        .add_systems(
+            Update,
+            (
+                connect.run_if(resource_exists::<ServerConnection>),
+                retry.run_if(resource_exists::<Reconnect>),
+            ),
+        )
+        .add_observer(log_connected)
+        .add_observer(log_disconnected);
 }
 
 /// The transport components of a UDP link to `server`, bound to an ephemeral local port of
