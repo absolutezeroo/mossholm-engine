@@ -4,7 +4,9 @@
 use game_voxel::{BlockId, ChunkRevision, ChunkStorage, LocalPos};
 
 use crate::database::Database;
-use crate::test_support::{TempDir, block_on, checkpoint, commit, edit, key, open, try_commit};
+use crate::test_support::{
+    TempDir, block_on, checkpoint, commit, edit, key, open, try_commit, uniform_checkpoint,
+};
 use crate::{ChunkBlob, ChunkKey, DbError, Outcome, Request, SavedChunk, TickBatch};
 
 /// The journal: `(chunk, seq, revision, local, block)` rows in key order.
@@ -322,5 +324,67 @@ fn a_reopened_world_numbers_new_journal_rows_after_the_old_ones() {
             .collect();
         assert_eq!(rows, [(k1, 1, 1, 0, 1), (k1, 3, 2, 1, 1)]);
         db.close().await.unwrap();
+    });
+}
+
+/// A journal whose sequence reaches its largest value (a damaged or hand-edited file: no batch
+/// can cause it) fails its tick as `Corrupt`, rolls it back and halts the journal; and a file
+/// whose largest `seq` is already the largest value is refused at open.
+#[test]
+fn an_exhausted_journal_sequence_is_corrupt() {
+    let temp = TempDir::new("chunk-seq-end");
+    block_on(async {
+        let db = open(&temp).await;
+        commit(
+            &db,
+            TickBatch {
+                checkpoints: vec![uniform_checkpoint(key(1), 1, 3)],
+                ..TickBatch::default()
+            },
+        )
+        .await;
+        sqlx::query(
+            "INSERT INTO chunk_edits (chunk, seq, revision, local, block) VALUES (?1, ?2, 2, 0, 3)",
+        )
+        .bind(key(1).get())
+        .bind(i64::MAX - 1)
+        .execute(db.writer())
+        .await
+        .unwrap();
+        db.close().await.unwrap();
+
+        // Reopened: the next row would take i64::MAX, the last one, which the writer refuses.
+        let db = open(&temp).await;
+        let tick = || TickBatch {
+            edits: vec![edit(key(1), 3, 1, 4)],
+            ..TickBatch::default()
+        };
+        let exhausted = try_commit(&db, tick()).await;
+        assert!(
+            matches!(
+                exhausted,
+                Err(DbError::Corrupt {
+                    table: "chunk_edits",
+                    ..
+                })
+            ),
+            "{exhausted:?}"
+        );
+        assert_eq!(journal(&db).await.len(), 1, "the tick rolled back");
+        let after = try_commit(&db, tick()).await;
+        assert!(matches!(after, Err(DbError::JournalHalted)), "{after:?}");
+        sqlx::query("UPDATE chunk_edits SET seq = ?1")
+            .bind(i64::MAX)
+            .execute(db.writer())
+            .await
+            .unwrap();
+        db.close().await.unwrap();
+
+        let reopened = Database::open(&temp.db(), &crate::DbSettings::default()).await;
+        assert!(
+            matches!(reopened, Err(crate::OpenError::Corrupt { .. })),
+            "{:?}",
+            reopened.map(|_| ())
+        );
     });
 }
