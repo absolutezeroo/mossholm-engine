@@ -14,7 +14,7 @@ use crate::{WorldGenError, block_id};
 pub struct Biome(pub u8);
 
 /// Climate point of a biome: `(temperature, humidity, erosion)`. Continentalness only
-/// shapes the height; shores and sea floors get sand from the sea-level rule.
+/// shapes the height; shores and sea floors get the shore block from the sea-level rule.
 pub(crate) type Point = [f32; 3];
 
 pub(crate) fn points(biomes: &[BiomeSettings]) -> Box<[Point]> {

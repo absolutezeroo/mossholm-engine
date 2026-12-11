@@ -95,11 +95,11 @@ pub struct WorldGenerator {
 
 /// Blocks resolved by name once, so content packs decide the ids.
 struct Blocks {
-    /// `default_block` of the settings.
-    stone: BlockId,
-    /// `shore_block` of the settings.
-    sand: BlockId,
-    /// Optional: without it the world floor is stone.
+    /// `default_block` of the settings: the terrain below the surface layers.
+    default_block: BlockId,
+    /// `shore_block` of the settings: top and filler near sea level.
+    shore_block: BlockId,
+    /// Optional: without it the world floor is the default block.
     bedrock: Option<Bedrock>,
     /// Surface layers, indexed by `Biome`.
     biomes: Box<[Layers]>,
@@ -150,8 +150,8 @@ impl WorldGenerator {
             None => None,
         };
         let blocks = Blocks {
-            stone: block_id(registry, &settings.default_block)?,
-            sand: block_id(registry, &settings.shore_block)?,
+            default_block: block_id(registry, &settings.default_block)?,
+            shore_block: block_id(registry, &settings.shore_block)?,
             bedrock,
             biomes: biome::resolve_layers(&settings.biomes, registry)?,
         };
@@ -202,7 +202,7 @@ impl WorldGenerator {
     #[must_use]
     pub fn generate_chunk(&self, pos: ChunkPos) -> ChunkStorage {
         let air = ChunkStorage::Uniform(BlockId::AIR);
-        let stone = ChunkStorage::Uniform(self.blocks.stone);
+        let deep = ChunkStorage::Uniform(self.blocks.default_block);
         if !pos.is_in_world() {
             return air;
         }
@@ -210,13 +210,13 @@ impl WorldGenerator {
         let y_max = y_min + CHUNK_SIZE - 1;
         let depth = self.surface_depth;
         let has_bedrock = self.blocks.bedrock.is_some_and(|b| y_min <= b.top);
-        // Early exits from the global bounds, before touching any column. A block is stone
-        // when it and the `surface_depth` blocks above it are solid.
+        // Early exits from the global bounds, before touching any column. A block is the default
+        // one when it and the `surface_depth` blocks above it are solid.
         if y_min > self.max_height {
             return air;
         }
         if !has_bedrock && y_max + depth <= self.min_height {
-            return stone;
+            return deep;
         }
 
         // Same early exits with this chunk column's own bounds.
@@ -225,7 +225,7 @@ impl WorldGenerator {
             return air;
         }
         if !has_bedrock && y_max + depth <= columns.solid_up_to {
-            return stone;
+            return deep;
         }
         self.fill_chunk(pos, &columns)
     }
@@ -265,7 +265,7 @@ impl WorldGenerator {
                     Some(b) if y <= b.top && y <= b.top_at(self.seed, x, z) => b.block,
                     _ if depth == 1 => top,
                     _ if depth <= surface_depth => filler,
-                    _ => self.blocks.stone,
+                    _ => self.blocks.default_block,
                 };
                 // `y - y_min` is in 0..32 and `local` is in the y = 0 layer.
                 let index = local.index() + (y - y_min) as usize * COLUMNS;
@@ -290,7 +290,7 @@ impl WorldGenerator {
             Some(layers) if column.height > self.sea_level.saturating_add(1) => {
                 (layers.top, layers.filler)
             }
-            _ => (b.sand, b.sand),
+            _ => (b.shore_block, b.shore_block),
         }
     }
 }
@@ -362,7 +362,7 @@ mod tests {
 
     /// Surface layers follow the air above each block, under overhangs too: a solid block
     /// right under air is the top block, one with air 2 to `surface_depth` blocks above is
-    /// filler, any other solid block is stone.
+    /// filler, any other solid block is the default block.
     #[test]
     fn layers_follow_the_air_above_each_block() {
         let generator = generator();
@@ -384,7 +384,7 @@ mod tests {
                     _ if !solid(p.y) => BlockId::AIR,
                     Some(1) => top,
                     Some(_) => filler,
-                    None => generator.blocks.stone,
+                    None => generator.blocks.default_block,
                 };
                 assert_eq!(chunk.get(local), expected, "{p:?}");
             }
