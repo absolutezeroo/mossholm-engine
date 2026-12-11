@@ -377,7 +377,7 @@ fn the_predicted_player_becomes_the_local_player() {
     )>();
     let (local_entity, prev, transform) = local.single(world).unwrap();
     assert_eq!(prev.0, feet, "drawn from where it is, not from the origin");
-    assert_eq!(transform.translation, crate::player::control::to_vec3(feet));
+    assert_eq!(transform.translation, crate::coords::sub_block_to_vec3(feet));
 
     let remote = players(&mut net)
         .into_iter()

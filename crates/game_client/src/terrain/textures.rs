@@ -59,6 +59,8 @@ pub enum TextureError {
 /// ([`super::material`]).
 #[derive(Resource)]
 pub struct BlockTextures {
+    /// Texture layer and flags per face, and tint, of every block: `build_app` moves them
+    /// into the `Appearances` resource the mesher reads (empty here afterwards).
     pub appearances: BlockAppearances,
     /// Mip 0 of each layer, RGBA8 sRGB, `TEXTURE_SIZE`² pixels.
     layers: Vec<Vec<u8>>,

@@ -21,7 +21,8 @@ use game_sim::{SimPos, player_aabb};
 use game_voxel::{CHUNK_SIZE, ChunkPos};
 
 use super::{DebugAction, DebugSettings};
-use crate::player::control::{LocalPlayer, to_vec3};
+use crate::coords::{chunk_origin, sub_block_to_vec3};
+use crate::player::control::LocalPlayer;
 use crate::settings::view::ViewDistance;
 use crate::toon::ToonSettings;
 
@@ -151,7 +152,7 @@ fn draw_chunk_borders(
 /// The transform that turns Bevy's unit cube into chunk `pos`.
 pub fn chunk_box(pos: ChunkPos) -> Transform {
     let size = CHUNK_SIZE as f32;
-    let min = Vec3::new(pos.x as f32, pos.y as f32, pos.z as f32) * size;
+    let min = chunk_origin(pos);
     Transform::from_translation(min + Vec3::splat(size / 2.0)).with_scale(Vec3::splat(size))
 }
 
@@ -162,7 +163,7 @@ fn draw_collision_boxes(
 ) {
     for pos in &bodies {
         let aabb = player_aabb(pos.0);
-        let (min, max) = (to_vec3(aabb.min), to_vec3(aabb.max));
+        let (min, max) = (sub_block_to_vec3(aabb.min), sub_block_to_vec3(aabb.max));
         let transform = Transform::from_translation((min + max) / 2.0).with_scale(max - min);
         gizmos.cube(transform, settings.collision_box_color);
     }

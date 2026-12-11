@@ -9,8 +9,8 @@
 
 use bevy::prelude::*;
 use game_protocol::PROTOCOL_VERSION;
-use game_sim::{FLY_ACCEL, FLY_MOMENTUM, MoveState, SimPos, TICK_HZ, fly_speed_factor};
-use game_voxel::{Face, RayHit, SUB_BLOCK_UNITS, SubBlockPos};
+use game_sim::{FLY_ACCEL, FLY_MOMENTUM, MoveState, SimPos, fly_speed_factor};
+use game_voxel::{Face, RayHit, SubBlockPos};
 
 use super::chord::key_label;
 use super::server_metrics::ServerMetricsSample;
@@ -19,6 +19,7 @@ use super::status::{DebugStatus, PlayerStatus, StatusSource, ViewDistanceStatus}
 use super::{DebugAction, DebugSettings};
 use crate::debug::free_camera;
 use crate::player::control::LocalPlayer;
+use crate::units::{blocks_per_second, to_blocks, top_speed};
 
 /// Whether the overlay is shown (F3 tap), and with the chord help (F3+H).
 #[derive(Resource, Default, PartialEq, Debug)]
@@ -249,16 +250,6 @@ pub fn connection_line(state: ConnectionState, rtt: Option<std::time::Duration>)
     }
 }
 
-/// Fixed-point coordinate (1/4096 block) to blocks.
-pub fn to_blocks(units: i32) -> f64 {
-    f64::from(units) / f64::from(SUB_BLOCK_UNITS)
-}
-
-/// Velocity in 1/4096 block per tick to blocks per second.
-pub fn blocks_per_second(units_per_tick: i32) -> f64 {
-    to_blocks(units_per_tick) * f64::from(TICK_HZ)
-}
-
 /// Cardinal direction faced at `yaw` (`MoveInput` convention): each covers ±45 degrees.
 pub fn cardinal(yaw: u16) -> &'static str {
     // Shifted by an eighth of a turn so that each quadrant is centred on its direction.
@@ -379,12 +370,10 @@ pub fn fly_speed_scale(level: i8) -> f64 {
 }
 
 /// Horizontal top speed of a fly speed level without sprint, in blocks per second: the
-/// scaled acceleration over the fly drag, `a / (1 − momentum)` (`game_sim` fly constants).
+/// scaled acceleration over the fly drag ([`top_speed`] with the `game_sim` fly constants).
 /// Display only: the simulation's integer steps land a few units below it.
 pub fn fly_top_speed(level: i8) -> f64 {
-    let accel = f64::from(FLY_ACCEL) * fly_speed_scale(level);
-    let top = accel / (1.0 - f64::from(FLY_MOMENTUM) / 65_536.0);
-    top / f64::from(SUB_BLOCK_UNITS) * f64::from(TICK_HZ)
+    top_speed(f64::from(FLY_ACCEL) * fly_speed_scale(level), FLY_MOMENTUM)
 }
 
 pub fn facing_line(yaw: u16) -> String {
@@ -416,20 +405,6 @@ mod tests {
     use game_voxel::BlockPos;
 
     use super::*;
-
-    #[test]
-    fn fixed_point_to_blocks_handles_negatives() {
-        assert_eq!(to_blocks(4096), 1.0);
-        assert_eq!(to_blocks(-2048), -0.5);
-        assert_eq!(to_blocks(-1), -1.0 / 4096.0);
-    }
-
-    #[test]
-    fn velocity_is_converted_to_blocks_per_second() {
-        // 4096/30 units per tick = 1 block per second at 30 Hz.
-        assert_eq!(blocks_per_second(4096), 30.0);
-        assert_eq!(blocks_per_second(-2048), -15.0);
-    }
 
     #[test]
     fn cardinal_follows_minus_z_is_north() {

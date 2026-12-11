@@ -9,8 +9,9 @@ use game_sim::{PlayerInput, PrevSimPos, SimPos};
 use lightyear::prelude::{Controlled, Predicted};
 
 use crate::character::Character;
+use crate::coords::sub_block_to_vec3;
 use crate::player::camera::CameraTarget;
-use crate::player::control::{LocalPlayer, to_vec3};
+use crate::player::control::LocalPlayer;
 
 pub fn plugin(app: &mut App) {
     app.add_observer(show_player)
@@ -29,7 +30,7 @@ fn show_player(
         return;
     };
     commands.entity(trigger.entity).insert((
-        Transform::from_translation(to_vec3(pos.0)),
+        Transform::from_translation(sub_block_to_vec3(pos.0)),
         Visibility::default(),
         Character,
     ));
@@ -68,7 +69,7 @@ fn place_remote_players(
     >,
 ) {
     for (pos, mut transform) in &mut players {
-        transform.translation = to_vec3(pos.0);
+        transform.translation = sub_block_to_vec3(pos.0);
     }
 }
 

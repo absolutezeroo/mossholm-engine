@@ -6,6 +6,7 @@
 
 mod character;
 pub mod content;
+mod coords;
 mod debug;
 pub mod net;
 mod player;
@@ -13,6 +14,7 @@ pub mod settings;
 pub mod stop;
 mod terrain;
 mod toon;
+mod units;
 
 use std::path::Path;
 
@@ -73,12 +75,15 @@ impl Plugin for ClientCorePlugin {
 pub fn build_app(
     settings: ClientSettings,
     registry: BlockRegistry,
-    textures: BlockTextures,
+    mut textures: BlockTextures,
     humanoid: CharacterDef,
     content_dir: &Path,
     stop_requests: stop::StopRequests,
 ) -> App {
     let mut app = App::new();
+    // Moved out, not cloned: once inserted, `BlockTextures` is only read for its layers
+    // (`terrain::material`), then removed.
+    let appearances = Appearances::new(std::mem::take(&mut textures.appearances));
     let ambient_brightness = settings.sections.lighting.ambient_brightness;
     settings.insert_into(&mut app);
     app.add_plugins((
@@ -88,7 +93,7 @@ pub fn build_app(
         .add_plugins(character::CharacterPlugin(humanoid))
         // ponytail: the local core pack until the server sends its registry (steps N7, N8).
         .insert_resource(Blocks(registry))
-        .insert_resource(Appearances::new(textures.appearances.clone()))
+        .insert_resource(appearances)
         .insert_resource(textures)
         .add_plugins((
             terrain::material::plugin,

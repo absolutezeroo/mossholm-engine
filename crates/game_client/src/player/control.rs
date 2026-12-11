@@ -21,10 +21,11 @@ use game_sim::{
     Blocks, Edit, EditCooldown, MoveAbilities, MoveState, PrevSimPos, SimPos, Tick, VoxelWorld,
     fly_speed_level, player_aabb, try_edit,
 };
-use game_voxel::{BlockFlags, BlockId, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
+use game_voxel::{BlockFlags, BlockId, BlockRegistry};
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, MessageSender, is_in_rollback};
 
+use crate::coords::sub_block_to_vec3;
 use crate::debug::free_camera::camera_attached;
 use crate::net::edits::PredictedEdits;
 use crate::player::aim::TargetedBlock;
@@ -315,13 +316,8 @@ fn interpolate_player(
 ) {
     let t = time.overstep_fraction();
     for (prev, current, mut transform) in &mut players {
-        transform.translation = to_vec3(prev.0).lerp(to_vec3(current.0), t);
+        transform.translation = sub_block_to_vec3(prev.0).lerp(sub_block_to_vec3(current.0), t);
     }
-}
-
-/// Fixed-point position to world units (blocks), for rendering only.
-pub fn to_vec3(pos: SubBlockPos) -> Vec3 {
-    Vec3::new(pos.x as f32, pos.y as f32, pos.z as f32) / SUB_BLOCK_UNITS as f32
 }
 
 fn select_block(
@@ -579,13 +575,5 @@ mod tests {
         // The half line left over from -2.5 still counts.
         assert!(speed.scroll(-0.5, 6));
         assert_eq!(speed.level(), -2);
-    }
-
-    #[test]
-    fn fixed_point_converts_to_blocks() {
-        assert_eq!(
-            to_vec3(SubBlockPos::new(4096, -2048, 6144)),
-            Vec3::new(1.0, -0.5, 1.5)
-        );
     }
 }

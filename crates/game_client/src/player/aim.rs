@@ -8,11 +8,13 @@ use game_voxel::{BlockPos, RayHit, raycast};
 use crate::player::camera::{CameraTarget, EYE_HEIGHT, OrbitCamera};
 use game_sim::VoxelWorld;
 
+use crate::coords::block_min;
 use crate::terrain::chunks;
+use crate::units::to_blocks_f32;
 
 /// Max distance from the eye to the closest point of a targeted block, in blocks: the shared
 /// `game_sim::EDIT_REACH` (the server allows one more block).
-pub const REACH: f32 = game_sim::EDIT_REACH as f32 / game_voxel::SUB_BLOCK_UNITS as f32;
+pub const REACH: f32 = to_blocks_f32(game_sim::EDIT_REACH);
 
 /// Block under the crosshair and the face the ray entered through, if within reach.
 #[derive(Resource, Default)]
@@ -51,7 +53,7 @@ fn update_target(
 
 fn draw_target(targeted: Res<'_, TargetedBlock>, mut gizmos: Gizmos<'_, '_>) {
     if let Some(hit) = targeted.0 {
-        let center = Vec3::new(hit.block.x as f32, hit.block.y as f32, hit.block.z as f32) + 0.5;
+        let center = block_min(hit.block) + 0.5;
         // Slightly larger than the block to avoid z-fighting with its faces.
         gizmos.cube(
             Transform::from_translation(center).with_scale(Vec3::splat(1.004)),
@@ -81,7 +83,7 @@ pub fn aim(
 /// Whether the closest point of `block` is at most [`REACH`] from `eye`. The server will
 /// replay the same check from its own eye position (with some slack).
 pub fn within_reach(eye: Vec3, block: BlockPos) -> bool {
-    let min = Vec3::new(block.x as f32, block.y as f32, block.z as f32);
+    let min = block_min(block);
     eye.clamp(min, min + 1.0).distance_squared(eye) <= REACH * REACH
 }
 

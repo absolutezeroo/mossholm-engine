@@ -20,9 +20,10 @@ use game_sim::{Blocks, MoveState, VoxelWorld};
 use crate::debug::free_camera::camera_attached;
 use crate::player::control::{LocalPlayer, wheel_sets_fly_speed};
 use crate::terrain::chunks;
+use crate::units::to_blocks_f32;
 
 /// Eye (and camera pivot) height above the target's feet, in blocks.
-pub const EYE_HEIGHT: f32 = game_sim::EYE_HEIGHT as f32 / game_voxel::SUB_BLOCK_UNITS as f32;
+pub const EYE_HEIGHT: f32 = to_blocks_f32(game_sim::EYE_HEIGHT);
 /// Pitch range; negative looks down. Also the range `game/look` accepts.
 pub const PITCH_MIN: f32 = -80.0 * TAU / 360.0;
 pub const PITCH_MAX: f32 = 60.0 * TAU / 360.0;

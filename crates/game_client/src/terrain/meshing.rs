@@ -22,8 +22,8 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use bevy::{prelude::*, tasks::AsyncComputeTaskPool};
-use game_sim::{Blocks, VoxelWorld};
-use game_voxel::{BlockPos, BlockRegistry, ChunkPos, LocalPos, Neighbourhood, mesh_known_empty};
+use game_sim::{Blocks, SimPos, VoxelWorld};
+use game_voxel::{BlockRegistry, ChunkPos, Neighbourhood, mesh_known_empty};
 
 pub use pacing::{ArrivalPacing, UploadPacing, ViewPoint, next_upload_estimate};
 pub use queue::{BuiltMesh, MeshQueue, NextChunk};
@@ -116,8 +116,7 @@ pub const MAX_VIEW_BONUS: f32 = 0.9;
 /// world (where blocks read as air). Otherwise border faces and AO would be wrong. 27 lookups:
 /// for the edit path (a few chunks per edit); the async path reads [`MeshQueue`]'s counters.
 pub fn neighbours_ready(world: &VoxelWorld, pos: ChunkPos) -> bool {
-    neighbourhood(pos)
-        .all(|n| !n.is_in_world() || world.block(n.block(LocalPos::default())).is_some())
+    neighbourhood(pos).all(|n| !n.is_in_world() || world.chunk(n).is_some())
 }
 
 /// Whether chunk `pos` has no visible face, known without meshing it: outside the world (it
@@ -163,15 +162,17 @@ pub(crate) fn run_meshing(
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
     settings: Res<'_, MeshingSettings>,
-    players: Query<'_, '_, &Transform, With<LocalPlayer>>,
+    players: Query<'_, '_, &SimPos, With<LocalPlayer>>,
     cameras: Query<'_, '_, &Transform, With<OrbitCamera>>,
     mut registry: Local<'_, Option<Arc<BlockRegistry>>>,
     mut chunks: ChunkMeshes<'_, '_>,
 ) {
-    let center = players.single().map_or(ChunkPos::default(), |transform| {
-        let p = transform.translation.floor();
-        BlockPos::new(p.x as i32, p.y as i32, p.z as i32).chunk()
-    });
+    // The simulated position, not the drawn `Transform` (interpolated between the last two
+    // ticks, at most one tick behind): what the server streams around, in integers, like
+    // F3+G's chunk borders. The two differ only in the frames the player crosses a border.
+    let center = players
+        .single()
+        .map_or(ChunkPos::default(), |pos| pos.0.block().chunk());
     // The orbit camera, or the F4 free camera (the same entity): what the player looks at.
     let forward = cameras
         .single()

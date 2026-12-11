@@ -8,7 +8,9 @@ use bevy::asset::RenderAssetUsages;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::render::render_resource::PrimitiveTopology;
 use bevy::tasks::{Task, TaskPool};
-use game_voxel::{BlockId, ChunkStorage, PaddedChunk, WORLD_MAX_Y, mesh_greedy};
+use game_voxel::{
+    BlockId, BlockPos, ChunkStorage, LocalPos, PaddedChunk, WORLD_MAX_Y, mesh_greedy,
+};
 
 use super::*;
 use crate::terrain::chunks::{self, Appearances, ChunkEntities, block_or_air, to_bevy_mesh};
@@ -648,7 +650,7 @@ fn reference_mesh(app: &App, pos: ChunkPos) -> Option<Mesh> {
     let registry = app.world().resource::<Blocks>();
     let looks = &app.world().resource::<Appearances>().0;
     let padded = PaddedChunk::sample(pos, |p| block_or_air(world, p));
-    to_bevy_mesh(mesh_greedy(&padded, registry, looks.appearances()), looks)
+    to_bevy_mesh(mesh_greedy(&padded, registry, looks), looks)
 }
 
 /// Headless app: the pipeline ends idle with a mesh entity for exactly the non-empty

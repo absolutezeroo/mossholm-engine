@@ -11,15 +11,15 @@ use std::time::Duration;
 
 use bevy::animation::ActiveAnimation;
 use bevy::prelude::*;
-use game_sim::{GROUND_MOMENTUM, MoveState, SPRINT_ACCEL, SimVel, TICK_HZ, WALK_ACCEL};
-use game_voxel::SUB_BLOCK_UNITS;
+use game_sim::{GROUND_MOMENTUM, MoveState, SPRINT_ACCEL, SimVel, WALK_ACCEL};
 
 use super::assets::CharacterKit;
+use crate::units::{BLOCKS_PER_SECOND_PER_UNIT, top_speed};
 
 /// Ground top speeds of the simulation, blocks/s: the clips' reference speeds (derived from
 /// `game_sim`, not tunables).
-const WALK_SPEED: f32 = top_speed(WALK_ACCEL);
-const RUN_SPEED: f32 = top_speed(SPRINT_ACCEL);
+const WALK_SPEED: f32 = top_speed(WALK_ACCEL as f64, GROUND_MOMENTUM) as f32;
+const RUN_SPEED: f32 = top_speed(SPRINT_ACCEL as f64, GROUND_MOMENTUM) as f32;
 /// From this speed on, the run clip plays: halfway between walking and sprinting.
 const RUN_MIN_SPEED: f32 = (WALK_SPEED + RUN_SPEED) / 2.0;
 
@@ -61,12 +61,6 @@ impl Default for AnimationSettings {
             jump_fade_ms: 80,
         }
     }
-}
-
-/// Blocks/s reached on the ground with this acceleration: `accel / (1 − momentum)`.
-const fn top_speed(accel: i32) -> f32 {
-    accel as f32 * 65_536.0 / (65_536 - GROUND_MOMENTUM) as f32 * TICK_HZ as f32
-        / SUB_BLOCK_UNITS as f32
 }
 
 /// What a character is doing, one clip each.
@@ -158,7 +152,7 @@ pub struct Motion {
 
 impl Motion {
     fn from_sim(vel: SimVel, state: MoveState) -> Self {
-        let per_second = TICK_HZ as f32 / SUB_BLOCK_UNITS as f32;
+        let per_second = BLOCKS_PER_SECOND_PER_UNIT;
         let v = vel.0;
         Self {
             speed: Vec2::new(v.x as f32, v.z as f32).length() * per_second,

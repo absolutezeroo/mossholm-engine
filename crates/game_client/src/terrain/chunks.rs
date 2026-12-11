@@ -18,13 +18,14 @@ use bevy::{
 };
 use game_sim::VoxelWorld;
 use game_voxel::{
-    BlockAppearances, BlockFlags, BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkMesh,
-    ChunkPos, ChunkStorage, Neighbourhood, PaddedChunk, mesh_greedy,
+    BlockAppearances, BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkMesh, ChunkPos,
+    ChunkStorage, Neighbourhood, PaddedChunk, mesh_greedy,
 };
 
 use super::culling::GpuCulling;
 use super::material::TerrainMaterial;
 use super::meshing::{BuiltMesh, MeshQueue, known_empty, neighbours_ready};
+use crate::coords::chunk_origin;
 
 /// Size of one mesh.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -163,37 +164,15 @@ pub struct ChunkMaterial(pub Handle<TerrainMaterial>);
 #[derive(Component, Debug, Default)]
 pub struct TerrainChunk;
 
-/// What each block looks like, shared with the meshing tasks. Empty by default: every block
-/// then shows the missing texture (headless tests); [`build_app`](crate::build_app) inserts
-/// the packs' appearances.
+/// What each block looks like (the packs' texture layer and flags per face, and tint), shared
+/// with the meshing tasks. Empty by default: every block then shows the missing texture
+/// (headless tests); [`build_app`](crate::build_app) inserts the packs' appearances.
 #[derive(Resource, Default, Clone)]
-pub struct Appearances(pub Arc<BlockLooks>);
+pub struct Appearances(pub Arc<BlockAppearances>);
 
 impl Appearances {
     pub fn new(appearances: BlockAppearances) -> Self {
-        Self(Arc::new(BlockLooks::new(appearances)))
-    }
-}
-
-/// The packs' block appearances (texture layer and flags per face, tint).
-#[derive(Debug)]
-pub struct BlockLooks {
-    appearances: BlockAppearances,
-}
-
-impl Default for BlockLooks {
-    fn default() -> Self {
-        Self::new(BlockAppearances::default())
-    }
-}
-
-impl BlockLooks {
-    pub fn new(appearances: BlockAppearances) -> Self {
-        Self { appearances }
-    }
-
-    pub fn appearances(&self) -> &BlockAppearances {
-        &self.appearances
+        Self(Arc::new(appearances))
     }
 }
 
@@ -245,8 +224,8 @@ impl ChunkMeshes<'_, '_> {
         if jobs.is_empty() {
             return;
         }
-        let shared = Arc::clone(&self.appearances.0);
-        let looks: &BlockLooks = &shared;
+        // Borrowed like `world`: the scope ends before `apply` needs `self` again.
+        let looks: &BlockAppearances = &self.appearances.0;
         let built = ComputeTaskPool::get().scope(|scope| {
             for &pos in &jobs {
                 scope.spawn(async move {
@@ -267,10 +246,7 @@ impl ChunkMeshes<'_, '_> {
     // streaming (S1, S2) makes it visible.
     pub fn unload(&mut self, pos: ChunkPos) {
         self.queue.chunk_unloaded(pos);
-        if let Some(entity) = self.entities.remove(pos) {
-            // The mesh asset goes with the last handle, dropped with the map entry.
-            self.commands.entity(entity).despawn();
-        }
+        self.apply(pos, None);
     }
 
     /// Shows `mesh` as the mesh of chunk `pos`, replacing the previous one in place; `None`
@@ -296,7 +272,7 @@ impl ChunkMeshes<'_, '_> {
             return;
         }
         let handle = self.meshes.add(mesh);
-        let origin = Vec3::new(pos.x as f32, pos.y as f32, pos.z as f32) * CHUNK_SIZE as f32;
+        let origin = chunk_origin(pos);
         let mut entity = self.commands.spawn((
             TerrainChunk,
             Mesh3d(handle.clone()),
@@ -320,10 +296,10 @@ impl ChunkMeshes<'_, '_> {
 pub(crate) fn build_mesh(
     hood: &Neighbourhood<&ChunkStorage>,
     registry: &BlockRegistry,
-    looks: &BlockLooks,
+    appearances: &BlockAppearances,
 ) -> BuiltMesh {
     let padded = PaddedChunk::from_neighbourhood(hood);
-    to_bevy_mesh(mesh_greedy(&padded, registry, looks.appearances()), looks)
+    to_bevy_mesh(mesh_greedy(&padded, registry, appearances), appearances)
 }
 
 /// Unloaded chunks read as air: only for chunks outside the world (meshing waits for loaded
@@ -393,11 +369,10 @@ const _: () = assert!(game_content::MAX_TEXTURE_LAYERS <= 256);
 
 /// The Bevy mesh of `mesh` in the terrain vertex layout (the constants above), `None` for a
 /// mesh without faces.
-pub(crate) fn to_bevy_mesh(mesh: ChunkMesh, looks: &BlockLooks) -> BuiltMesh {
+pub(crate) fn to_bevy_mesh(mesh: ChunkMesh, appearances: &BlockAppearances) -> BuiltMesh {
     if mesh.is_empty() {
         return None;
     }
-    let appearances = looks.appearances();
     let aabb = bounds(&mesh.positions);
     let positions = VertexAttributeValues::Float16x4(
         mesh.positions
@@ -488,7 +463,7 @@ fn bounds(positions: &[[f32; 3]]) -> Option<Aabb3d> {
 
 #[cfg(test)]
 mod tests {
-    use game_voxel::{BlockAppearance, FaceFlags, FaceTexture};
+    use game_voxel::{BlockAppearance, CHUNK_SIZE, FaceFlags, FaceTexture};
 
     use super::*;
 
@@ -568,11 +543,11 @@ mod tests {
 
     /// The vertex colour the terrain carried before P6: the tint in linear light and the AO
     /// light factor.
-    fn colour_before(looks: &BlockLooks, block: BlockId, ao: u8) -> [f32; 4] {
+    fn colour_before(looks: &BlockAppearances, block: BlockId, ao: u8) -> [f32; 4] {
         let [r, g, b, _] = Color::srgb_u8(
-            looks.appearances().get(block).tint[0],
-            looks.appearances().get(block).tint[1],
-            looks.appearances().get(block).tint[2],
+            looks.get(block).tint[0],
+            looks.get(block).tint[1],
+            looks.get(block).tint[2],
         )
         .to_linear()
         .to_f32_array();
@@ -596,7 +571,7 @@ mod tests {
             tint: [255, 0, 7],
             random_rotation: [false; 6],
         };
-        let looks = BlockLooks::new(BlockAppearances::new(vec![BlockAppearance::MISSING, grass]));
+        let looks = BlockAppearances::new(vec![BlockAppearance::MISSING, grass]);
         let mesh = ChunkMesh {
             positions: vec![[0.0, 32.0, 17.0], [32.0, 0.0, 31.0]],
             normals: vec![[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]],
@@ -631,7 +606,7 @@ mod tests {
         let id = |name: &str| registry.id_of(name).expect("a core block");
         let (stone, dirt, grass) = (id("core:stone"), id("core:dirt"), id("core:grass"));
         // Every id gets its own layer per face, a dark tint channel, and some flags.
-        let looks = BlockLooks::new(BlockAppearances::new(
+        let looks = BlockAppearances::new(
             (0..registry.len())
                 .map(|i| {
                     let i = u8::try_from(i).expect("a small registry");
@@ -649,7 +624,7 @@ mod tests {
                     }
                 })
                 .collect(),
-        ));
+        );
         let bumpy = |p: BlockPos| {
             let height = (p.x * 7 + p.z * 13).rem_euclid(9) - 4 + p.x.div_euclid(8);
             match p.y - height {
@@ -686,7 +661,7 @@ mod tests {
         ];
         let mut longest_uv = 0.0_f32;
         for padded in &chunks {
-            let reference = mesh_greedy(padded, &registry, looks.appearances());
+            let reference = mesh_greedy(padded, &registry, &looks);
             assert!(!reference.is_empty());
             let bevy_mesh = to_bevy_mesh(reference.clone(), &looks).expect("faces");
             assert_eq!(bevy_mesh.get_vertex_size(), 24);
@@ -714,7 +689,7 @@ mod tests {
             for (i, &colour) in decoded.colors.iter().enumerate() {
                 let (block, ao) = (reference.blocks[i], reference.ao[i]);
                 let [r, g, b, _] = colour;
-                assert_eq!([r, g, b], looks.appearances().get(block).tint);
+                assert_eq!([r, g, b], looks.get(block).tint);
                 let before = colour_before(&looks, block, ao);
                 let now = colour_in_shader(colour);
                 for (now, before) in now.into_iter().zip(before) {
@@ -735,6 +710,6 @@ mod tests {
 
     #[test]
     fn a_mesh_without_faces_is_none() {
-        assert!(to_bevy_mesh(ChunkMesh::default(), &BlockLooks::default()).is_none());
+        assert!(to_bevy_mesh(ChunkMesh::default(), &BlockAppearances::default()).is_none());
     }
 }
