@@ -72,12 +72,18 @@ pub(super) async fn write_edits(
         .bind(edit.chunk.get())
         .bind(seq)
         .bind(i64::from(edit.revision.0))
-        .bind(edit.local.index() as i64)
+        .bind(local_index(edit))
         .bind(i64::from(edit.block.0))
         .execute(&mut **tx)
         .await?;
     }
     Ok(())
+}
+
+/// `chunk_edits.local`: the cell's index, below 32³. An index past `i64` cannot exist; the
+/// column's `CHECK` would refuse the `i64::MAX` it would be written as.
+fn local_index(edit: &JournalEdit) -> i64 {
+    i64::try_from(edit.local.index()).unwrap_or(i64::MAX)
 }
 
 /// The tick's checkpoints: each replaces its chunk's row and deletes all of the chunk's

@@ -318,7 +318,7 @@ async fn append_block_names(
              WHERE ?1 = (SELECT COALESCE(MAX(id) + 1, 0) FROM block_names)",
         )
         .bind(i64::from(row.id.0))
-        .bind(row.name.clone())
+        .bind(row.name.as_str())
         .execute(&mut **tx)
         .await?;
         if written.rows_affected() != 1 {

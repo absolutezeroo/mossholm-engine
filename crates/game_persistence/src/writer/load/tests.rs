@@ -289,7 +289,10 @@ fn a_reader_is_read_only_without_a_memory_map() {
             .fetch_one(&mut reader)
             .await
             .unwrap();
-        assert_eq!(busy, settings.busy_timeout.as_millis() as i64);
+        assert_eq!(
+            busy,
+            i64::try_from(settings.busy_timeout.as_millis()).unwrap()
+        );
         let write = sqlx::query("INSERT INTO world_meta (key, value) VALUES ('x', 'y')")
             .execute(&mut reader)
             .await;

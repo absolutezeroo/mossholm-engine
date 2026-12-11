@@ -15,8 +15,6 @@
 //! every [`DbSettings::checkpoint_interval`].
 
 mod load;
-#[cfg(test)]
-mod tests;
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -31,9 +29,11 @@ use crate::request::Envelope;
 use crate::{
     DbError, DbSettings, MetaKey, OpenError, Outcome, Reply, Request, RequestId, SendError,
 };
-use load::LoadQueues;
-use load::LoadRequest;
 pub use load::{ChunkLoads, LoadAnswer, MAX_JOURNAL_ROWS, StoredChunk};
+use load::{LoadQueues, LoadRequest};
+
+#[cfg(test)]
+mod tests;
 
 /// Name of the writer thread (sqlx adds one worker thread per SQLite connection).
 pub(crate) const WRITER_THREAD_NAME: &str = "world-db";

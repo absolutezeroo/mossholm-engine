@@ -11,9 +11,6 @@
 //! player going back and forth cannot fill the queue with reads nobody wants; one that gives
 //! up during its read has its answer dropped. Neither stops the reader.
 
-#[cfg(test)]
-mod tests;
-
 use std::path::Path;
 
 use async_channel::{Receiver, Sender};
@@ -25,9 +22,25 @@ use tokio::task::JoinSet;
 use crate::database::{block_id_from_db, reader_options};
 use crate::{ChunkBlob, ChunkKey, DbError, DbSettings, JournalEdit};
 
+#[cfg(test)]
+mod tests;
+
 /// Most journal rows one chunk may have: a bound on what one load allocates from an untrusted
 /// file, far above what the checkpoint scheduler lets a chunk accumulate (step S4b-6).
 pub const MAX_JOURNAL_ROWS: usize = 1 << 16;
+
+/// [`MAX_COMPRESSED_CHUNK_LEN`] as SQL compares it with `length(data)`.
+const MAX_DATA_LEN_SQL: i64 = MAX_COMPRESSED_CHUNK_LEN as i64;
+/// The journal rows a load fetches at most: one past [`MAX_JOURNAL_ROWS`], so that a journal
+/// past the bound is seen (and refused) without reading all of it.
+const JOURNAL_ROWS_LIMIT_SQL: i64 = MAX_JOURNAL_ROWS as i64 + 1;
+// Both casts above are exact: non-negative, and back to the same `usize`.
+const _: () = assert!(
+    MAX_DATA_LEN_SQL >= 0
+        && MAX_DATA_LEN_SQL as usize == MAX_COMPRESSED_CHUNK_LEN
+        && JOURNAL_ROWS_LIMIT_SQL > 0
+        && JOURNAL_ROWS_LIMIT_SQL as usize == MAX_JOURNAL_ROWS + 1
+);
 
 /// A chunk as the database holds it: its last checkpoint, then its journal rows in the order
 /// the server applied them, each one revision after the previous (checked: the first is
@@ -170,7 +183,7 @@ async fn load_with(
          CASE WHEN length(data) <= ?2 THEN data END FROM chunk WHERE key = ?1",
     )
     .bind(chunk.get())
-    .bind(MAX_COMPRESSED_CHUNK_LEN as i64)
+    .bind(MAX_DATA_LEN_SQL)
     .fetch_optional(&mut *tx)
     .await?;
     between().await;
@@ -179,7 +192,7 @@ async fn load_with(
          LIMIT ?2",
     )
     .bind(chunk.get())
-    .bind(MAX_JOURNAL_ROWS as i64 + 1)
+    .bind(JOURNAL_ROWS_LIMIT_SQL)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;

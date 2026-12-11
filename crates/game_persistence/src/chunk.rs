@@ -7,9 +7,10 @@
 mod batch;
 mod blob;
 mod key;
-#[cfg(test)]
-mod tests;
 
 pub use batch::{Checkpoint, JournalEdit, SavedChunk};
 pub use blob::{ChunkBlob, ChunkCodec};
 pub use key::ChunkKey;
+
+#[cfg(test)]
+mod tests;
