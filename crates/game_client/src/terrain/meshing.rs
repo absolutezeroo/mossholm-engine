@@ -158,7 +158,7 @@ pub fn plugin(app: &mut App) {
 }
 
 /// Uploads what finished since the last frame, then handles the chunks that are ready.
-pub(crate) fn run_meshing(
+pub fn run_meshing(
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
     settings: Res<'_, MeshingSettings>,

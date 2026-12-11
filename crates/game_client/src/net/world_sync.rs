@@ -105,16 +105,8 @@ pub struct WorldInbox {
 }
 
 impl WorldInbox {
-    /// Messages waiting to be applied.
-    pub fn len(&self) -> usize {
-        self.queue.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.queue.is_empty()
-    }
-
     /// Unloads received and not done yet.
+    #[cfg(test)]
     pub fn pending_unloads(&self) -> usize {
         self.unloads.len()
     }
@@ -130,7 +122,7 @@ pub struct ChunkRevisions {
     /// again. The client never asks for a chunk (INV-18).
     // ponytail: only logged and recorded; nothing resends the chunk yet. ADR 0014 wants a
     // disconnection (reconnect = clean reload); step S2 can resend instead.
-    pub stale: HashSet<ChunkPos>,
+    stale: HashSet<ChunkPos>,
 }
 
 impl ChunkRevisions {
@@ -174,7 +166,7 @@ impl RevisionCheck {
 ///
 /// Every `ChunkData` applied, valid or not, is acknowledged: one `ChunkAck` per link and
 /// frame with their count, so the server's in-flight window never leaks a slot.
-pub(crate) fn apply_world_messages(
+fn apply_world_messages(
     mut links: Query<
         '_,
         '_,

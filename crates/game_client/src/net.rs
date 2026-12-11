@@ -4,9 +4,9 @@
 
 pub mod connection;
 pub mod edits;
-pub mod players;
+mod players;
 pub mod view_distance;
-pub mod world_sync;
+mod world_sync;
 
 #[cfg(test)]
 mod tests;

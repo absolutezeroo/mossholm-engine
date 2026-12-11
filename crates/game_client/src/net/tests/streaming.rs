@@ -11,7 +11,7 @@ use game_voxel::{ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::edits::{Game, flat_world};
 use crate::net::view_distance::GrantedViewDistance;
-use crate::settings::view::ViewDistance;
+use crate::settings::ViewDistance;
 use crate::terrain::chunks::ChunkEntities;
 
 const WINDOW: usize = 4;

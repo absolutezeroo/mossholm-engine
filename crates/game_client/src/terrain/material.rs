@@ -50,7 +50,7 @@ pub fn plugin(app: &mut App) {
 /// Uploads the texture array and creates the shared material. The CPU copy of the textures
 /// is dropped once uploaded (`RenderAssetUsages::RENDER_WORLD`) and the [`BlockTextures`]
 /// resource removed: a startup system that reads it runs `.before(create_material)`.
-pub(crate) fn create_material(
+pub fn create_material(
     mut commands: Commands<'_, '_>,
     textures: Res<'_, BlockTextures>,
     device: Option<Res<'_, RenderDevice>>,

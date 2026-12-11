@@ -13,7 +13,7 @@ use bevy::prelude::*;
 use game_voxel::CHUNK_SIZE;
 
 use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
-use crate::settings::view::ViewDistance;
+use crate::settings::ViewDistance;
 
 use super::finite_clamp;
 

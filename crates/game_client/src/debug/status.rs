@@ -23,7 +23,7 @@ use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::OrbitCamera;
 use crate::player::control::{FlySpeed, LocalPlayer};
-use crate::settings::view::ViewDistance;
+use crate::settings::ViewDistance;
 use crate::terrain::chunks::ChunkEntities;
 use crate::terrain::meshing::MeshQueue;
 

@@ -33,7 +33,7 @@ pub enum DebugAction {
     Help,
     ToonPreset,
     Outlines,
-    /// One chunk more of view distance (`settings::view::ViewDistance`).
+    /// One chunk more of view distance (`settings::ViewDistance`).
     ViewFarther,
     /// One chunk less of view distance.
     ViewNearer,

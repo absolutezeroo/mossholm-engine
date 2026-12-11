@@ -8,9 +8,9 @@ use std::time::{Duration, Instant};
 use bevy::diagnostic::DiagnosticsStore;
 use bevy::prelude::*;
 use game_client::ClientCorePlugin;
-use game_client::net::view_distance::GrantedViewDistance;
+use game_client::GrantedViewDistance;
 use game_client::server_metrics::{self, LatestServerMetrics};
-use game_client::settings::view::ViewDistance;
+use game_client::settings::ViewDistance;
 use game_sim::{Blocks, FLY_SPEED_MAX, MoveAbilities, TICK_DURATION, VoxelWorld};
 use lightyear::prelude::{Controlled, Predicted};
 

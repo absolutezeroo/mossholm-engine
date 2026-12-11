@@ -25,7 +25,7 @@ mod layer;
 mod locate;
 mod read;
 mod sections;
-pub mod view;
+mod view;
 
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};

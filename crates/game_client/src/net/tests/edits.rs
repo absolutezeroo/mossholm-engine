@@ -30,7 +30,7 @@ use super::harness::{MAX_STEPS, authentication, client_app, netcode_server, peer
 use crate::net::edits::PredictedEdits;
 use crate::net::world_sync::ChunkRevisions;
 use crate::player::control::{LocalEditCooldown, predict_edit};
-use crate::settings::view::ViewDistance;
+use crate::settings::ViewDistance;
 /// The spawn area: chunks x and z in -1..=1, y in -1..=1: stone below y = 1, air above.
 const SPAWN_AREA: RangeInclusive<i32> = -1..=1;
 /// In the spawn chunk, about 2 blocks from the spawn eye.

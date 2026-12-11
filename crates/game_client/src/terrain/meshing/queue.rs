@@ -327,7 +327,7 @@ impl MeshQueue {
     }
 
     /// A chunk of the edit path was found [`known_empty`] (`ChunkMeshes::remesh_now`).
-    pub(crate) fn count_skipped(&mut self) {
+    pub fn count_skipped(&mut self) {
         self.skipped += 1;
     }
 

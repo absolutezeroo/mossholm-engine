@@ -12,7 +12,7 @@
 //! looks from one camera.
 //!
 //! F3+F and F3+N step the view distance one chunk farther or nearer
-//! (`settings::view::ViewDistance`, sent to the server, which answers with what it grants),
+//! (`settings::ViewDistance`, sent to the server, which answers with what it grants),
 //! until the options menu exists.
 
 use bevy::prelude::*;
@@ -23,7 +23,7 @@ use game_voxel::{CHUNK_SIZE, ChunkPos};
 use super::{DebugAction, DebugSettings};
 use crate::coords::{chunk_origin, sub_block_to_vec3};
 use crate::player::control::LocalPlayer;
-use crate::settings::view::ViewDistance;
+use crate::settings::ViewDistance;
 use crate::toon::ToonSettings;
 
 #[derive(Default, Reflect, GizmoConfigGroup)]

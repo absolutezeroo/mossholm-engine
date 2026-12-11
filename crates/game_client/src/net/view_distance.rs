@@ -10,7 +10,7 @@ use game_net::IntentChannel;
 use game_protocol::{ClientIntent, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
 use lightyear::prelude::{Connected, MessageSender};
 
-use crate::settings::view::ViewDistance;
+use crate::settings::ViewDistance;
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<ViewDistance>()

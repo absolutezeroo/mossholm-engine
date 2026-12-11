@@ -8,7 +8,7 @@ mod character;
 pub mod content;
 mod coords;
 mod debug;
-pub mod net;
+mod net;
 mod player;
 pub mod settings;
 pub mod stop;
@@ -33,8 +33,10 @@ pub use debug::remote as debug_remote;
 /// `server_metrics::show_server_metrics`.
 pub use debug::server_metrics;
 pub use net::connection::{ServerConnection, ServerTarget, Transport, authentication};
+/// The view distance the server granted (single player's tests read it).
+pub use net::view_distance::GrantedViewDistance;
 use player::camera::OrbitCamera;
-pub use settings::{ClientSettings, ViewDistance};
+pub use settings::ClientSettings;
 use terrain::chunks::Appearances;
 use toon::lighting::LightingSettings;
 pub use terrain::textures::BlockTextures;
@@ -52,7 +54,7 @@ pub struct ClientCorePlugin;
 impl Plugin for ClientCorePlugin {
     fn build(&self, app: &mut App) {
         // The default unless `ClientSettings::insert_into` put the player's value first.
-        app.init_resource::<ViewDistance>();
+        app.init_resource::<settings::ViewDistance>();
         // lightyear owns the tick: game_sim's own clock is off (game_net's wiring order).
         app.add_plugins(NetClientPlugin)
             .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>())

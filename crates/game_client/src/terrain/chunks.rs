@@ -119,7 +119,7 @@ impl ChunkEntities {
     }
 
     /// Records `entity` as the mesh entity of chunk `pos` (`ChunkMeshes::apply`, tests).
-    pub(crate) fn insert(
+    pub fn insert(
         &mut self,
         pos: ChunkPos,
         entity: Entity,
@@ -189,9 +189,9 @@ pub struct ChunkMeshes<'w, 's> {
     material: Option<Res<'w, ChunkMaterial>>,
     /// Whether the GPU frustum-culls meshes; absent headless (`super::culling`).
     culling: Option<Res<'w, GpuCulling>>,
-    pub(crate) appearances: Res<'w, Appearances>,
+    pub appearances: Res<'w, Appearances>,
     entities: ResMut<'w, ChunkEntities>,
-    pub(crate) queue: ResMut<'w, MeshQueue>,
+    pub queue: ResMut<'w, MeshQueue>,
 }
 
 impl ChunkMeshes<'_, '_> {
@@ -293,7 +293,7 @@ impl ChunkMeshes<'_, '_> {
 
 /// The whole job of meshing the centre chunk of `hood`: sampling (34³ reads), greedy meshing
 /// and the Bevy mesh, off the main thread (an async task, or a scoped task for an edit).
-pub(crate) fn build_mesh(
+pub fn build_mesh(
     hood: &Neighbourhood<&ChunkStorage>,
     registry: &BlockRegistry,
     appearances: &BlockAppearances,
@@ -369,7 +369,7 @@ const _: () = assert!(game_content::MAX_TEXTURE_LAYERS <= 256);
 
 /// The Bevy mesh of `mesh` in the terrain vertex layout (the constants above), `None` for a
 /// mesh without faces.
-pub(crate) fn to_bevy_mesh(mesh: ChunkMesh, appearances: &BlockAppearances) -> BuiltMesh {
+pub fn to_bevy_mesh(mesh: ChunkMesh, appearances: &BlockAppearances) -> BuiltMesh {
     if mesh.is_empty() {
         return None;
     }
