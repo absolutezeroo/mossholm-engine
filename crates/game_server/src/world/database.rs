@@ -251,14 +251,20 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_systems(First, drain_replies);
 }
 
-/// Drains the world database's replies, once per tick, never waiting. Nothing sends requests
-/// during the tick yet (step S4b: chunk saves); until then a failed reply is logged here.
-fn drain_replies(database: Option<ResMut<'_, WorldDatabase>>, mut gone: Local<'_, bool>) {
+/// Drains the world database's replies, once per tick, never waiting: the chunk saves'
+/// commits go to [`super::ChunkSaves`] (pending saves cleared, a failure halts them); any
+/// other failed reply is logged here.
+fn drain_replies(
+    database: Option<ResMut<'_, WorldDatabase>>,
+    mut saves: Option<ResMut<'_, super::ChunkSaves>>,
+    mut gone: Local<'_, bool>,
+) {
     let Some(mut database) = database else {
         return;
     };
     loop {
         match database.0.try_recv() {
+            Ok(Some(reply)) if saves.as_mut().is_some_and(|saves| saves.on_reply(&reply)) => {}
             Ok(Some(Reply { id, result: Err(e) })) => {
                 error!(request = id.0, error = %e, "world database request failed");
             }
@@ -268,6 +274,10 @@ fn drain_replies(database: Option<ResMut<'_, WorldDatabase>>, mut gone: Local<'_
                 if !*gone {
                     error!(error = %e, "world database unreachable: nothing is saved anymore");
                     *gone = true;
+                }
+                // Before the next edit is accepted, not at the next `try_send`.
+                if let Some(saves) = saves.as_mut() {
+                    saves.halt("the world database is unreachable");
                 }
                 break;
             }

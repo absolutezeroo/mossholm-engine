@@ -36,7 +36,7 @@ use game_persistence::{Reply, Request, RequestId, SendError};
 use game_sim::TICK_DURATION;
 use lightyear::prelude::server::{NetcodeServer, Stop};
 
-use crate::world::{ChunkGeneration, WorldDatabase};
+use crate::world::{ChunkGeneration, ChunkSaves, WorldDatabase};
 
 /// Default `shutdown_save_timeout_ms`: under Windows' 5 s console close, Docker's 10 s and
 /// systemd's 90 s.
@@ -186,29 +186,53 @@ pub fn run(mut app: App, stop: &AtomicBool, settings: ShutdownSettings) -> RunOu
 /// nothing to wait for.
 fn final_save(app: &mut App, deadline: Instant) -> FinalSaveReport {
     let world = app.world_mut();
-    // Absent until a persistence owner adds a system to it: nothing to run then.
-    let _ = world.try_run_schedule(FinalSave);
-    let Some(mut database) = world.get_resource_mut::<WorldDatabase>() else {
+    if !world.contains_resource::<WorldDatabase>() {
         return FinalSaveReport {
             saved: true,
             failed_requests: 0,
         };
-    };
-    let client = &mut database.0;
+    }
     let mut barrier: Option<RequestId> = None;
     let mut failed_requests = 0;
+    if world
+        .get_resource::<ChunkSaves>()
+        .is_some_and(ChunkSaves::halted)
+    {
+        // A commit failed during the run: the ticks after it were refused, so whatever the
+        // barrier says, the world is not saved.
+        error!(
+            "final save: chunk saves halted during the run; the world is saved up to the failure"
+        );
+        failed_requests += 1;
+    }
     loop {
         if barrier.is_none() {
-            match client.try_send(Request::Flush) {
-                Ok(id) => barrier = Some(id),
-                // The writer is behind: the replies drained below make room.
-                Err(SendError::Full(_)) => {}
-                Err(SendError::Closed(_)) => {
-                    error!("final save: the world database has stopped");
+            // Each owner queues what it still holds; a full queue keeps some of it, so the
+            // schedule runs again next round, and the barrier waits until all of it is queued
+            // (the writer serves in order: the barrier then answers after all of it).
+            let _ = world.try_run_schedule(FinalSave);
+            let unsent = world
+                .get_resource::<ChunkSaves>()
+                .is_some_and(ChunkSaves::has_unsent);
+            if !unsent {
+                let Some(mut database) = world.get_resource_mut::<WorldDatabase>() else {
                     return unsaved(failed_requests);
+                };
+                match database.0.try_send(Request::Flush) {
+                    Ok(id) => barrier = Some(id),
+                    // The writer is behind: the replies drained below make room.
+                    Err(SendError::Full(_)) => {}
+                    Err(SendError::Closed(_)) => {
+                        error!("final save: the world database has stopped");
+                        return unsaved(failed_requests);
+                    }
                 }
             }
         }
+        let Some(mut database) = world.get_resource_mut::<WorldDatabase>() else {
+            return unsaved(failed_requests);
+        };
+        let client = &mut database.0;
         // Drain every reply, not only the barrier's: a full reply queue stalls the writer.
         loop {
             match client.try_recv() {

@@ -36,7 +36,9 @@ use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageReceiver, MessageSender};
 
 use crate::streaming::ChunkStream;
-use crate::world::{ChunkMessages, ChunkResidency, ModifiedCaps, WorldLimits, chunk_payload};
+use crate::world::{
+    ChunkMessages, ChunkResidency, ChunkSaves, EditRecord, ModifiedCaps, WorldLimits, chunk_payload,
+};
 
 /// Default edit requests one connection may send in a burst. An honest client sends at most
 /// one per [`EDIT_COOLDOWN_TICKS`] (its own cooldown), so a full bucket only absorbs network
@@ -98,6 +100,8 @@ pub enum EditRejection {
     ModifiedChunkQuota(ChunkPos),
     #[error(transparent)]
     Rule(#[from] EditError),
+    #[error("the world is not being saved (its database is behind or failed)")]
+    NotSaving,
 }
 
 /// Server, on each connected client's link entity: its edit rate limit, cooldown and
@@ -297,12 +301,16 @@ pub(crate) fn handle_intents(
     tick: Res<'_, Tick>,
     limits: Res<'_, EditLimits>,
     world_limits: Res<'_, WorldLimits>,
+    mut saves: ResMut<'_, ChunkSaves>,
 ) {
     let max_requests = limits
         .max_requests_per_frame
         .min(MAX_EDIT_REQUESTS_PER_FRAME);
     let bodies: Vec<Aabb> = players.iter().map(|(pos, _)| player_aabb(pos.0)).collect();
-    let mut frame = FrameEdits::default();
+    let mut frame = FrameEdits {
+        not_saving: !saves.accepts_edits(),
+        ..FrameEdits::default()
+    };
     for (link, mut receiver, mut limiter) in &mut links {
         if !receiver.has_messages() {
             continue;
@@ -363,6 +371,11 @@ pub(crate) fn handle_intents(
             }
         }
     }
+    // Journaled before anything is sent: committed with this tick (`commit_chunk_saves`).
+    saves.record(frame.journal.drain(..));
+    if frame.unjournaled {
+        saves.halt("an applied edit could not be journaled");
+    }
     // ponytail: no disconnection past a rejection threshold yet: lightyear 0.31.0 does not
     // reliably disconnect a single client (#1812, barrier X1). The counters are there for it.
     if !frame.changes.is_empty() {
@@ -386,12 +399,21 @@ pub(crate) fn handle_intents(
     }
 }
 
-/// The outcome of one frame of edit requests: the changes to broadcast, then the acks.
+/// The outcome of one frame of edit requests: the changes to broadcast, then the acks, and
+/// the journal rows of the accepted edits.
 #[derive(Default)]
 struct FrameEdits {
     changes: Vec<WorldToClient>,
     /// `(link, seq, None)` if accepted, `(link, seq, Some(cell))` if rejected.
     acks: Vec<(Entity, u32, Option<BlockPos>)>,
+    /// The accepted edits, in order, for `ChunkSaves` (step S4b-4).
+    journal: Vec<EditRecord>,
+    /// An edit was applied but could not be journaled (its chunk's bytes could not be
+    /// re-encoded): the saves must stop, the database would no longer match the world.
+    unjournaled: bool,
+    /// The world cannot be saved now (`ChunkSaves::accepts_edits`): every edit is refused
+    /// (an edit that is not journaled would be lost, or worse, half saved).
+    not_saving: bool,
 }
 
 impl FrameEdits {
@@ -413,16 +435,20 @@ impl FrameEdits {
         seq: u32,
         edit: Edit,
     ) {
-        let result = check_and_apply(
-            world,
-            registry,
-            edit,
-            editor,
-            players,
-            limiter,
-            now,
-            (residency, caps),
-        );
+        let result = if self.not_saving {
+            Err(EditRejection::NotSaving)
+        } else {
+            check_and_apply(
+                world,
+                registry,
+                edit,
+                editor,
+                players,
+                limiter,
+                now,
+                (residency, caps),
+            )
+        };
         let rejected = match result {
             Ok(applied) => {
                 limiter.accepted = limiter.accepted.saturating_add(1);
@@ -430,7 +456,19 @@ impl FrameEdits {
                 if residency.mark_modified(applied.pos.chunk()) {
                     limiter.modified_chunks = limiter.modified_chunks.saturating_add(1);
                 }
-                self.changes.extend(block_changed(messages, world, applied));
+                match block_changed(messages, world, applied) {
+                    Some(change) => {
+                        if let WorldToClient::BlockChanged { revision, .. } = change {
+                            self.journal.push(EditRecord {
+                                pos: applied.pos,
+                                revision,
+                                block: applied.new,
+                            });
+                        }
+                        self.changes.push(change);
+                    }
+                    None => self.unjournaled = true,
+                }
                 None
             }
             Err(rejection) => {

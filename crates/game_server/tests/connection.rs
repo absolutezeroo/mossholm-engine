@@ -1178,3 +1178,80 @@ fn view_distance_requests_are_rate_limited_and_the_latest_wins() {
     assert_eq!(net.view_answers(), [3, 4]);
     assert_eq!(net.stream().view_radius(), 4);
 }
+
+/// Step S4b-4, end to end: a client breaks a block, and the server journals it in its world
+/// database with the chunk's first checkpoint (one transaction); read back, the chunk has the
+/// block broken at the revision the client was told.
+#[test]
+fn a_client_edit_is_saved_in_the_world_database() {
+    use game_persistence::{ChunkKey, DbSettings, WorldDb};
+    use game_protocol::Edit;
+    use game_server::world::{ChunkSaves, WorldDatabase};
+    use game_voxel::{BlockId, BlockPos};
+
+    let dir = std::env::temp_dir().join(format!("voxel-connection-save-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let WorldDb {
+        client,
+        loads,
+        writer,
+        ..
+    } = WorldDb::open(&dir.join("world.sqlite"), DbSettings::default()).unwrap();
+
+    let mut net = Net::new();
+    net.server.insert_resource(WorldDatabase(client));
+    net.own_player();
+    let (_, feet) = net.server_players()[0];
+    let below = feet.0.block();
+    let cell = BlockPos::new(below.x, below.y - 1, below.z);
+    net.client
+        .world_mut()
+        .get_mut::<MessageSender<ClientIntent>>(net.client_entity)
+        .unwrap()
+        .send::<IntentChannel>(ClientIntent::EditRequest {
+            seq: 0,
+            edit: Edit::Break { block: cell },
+        });
+    let chunk = cell.chunk();
+    net.step_until(|net| {
+        net.server.world().resource::<VoxelWorld>().block(cell) == Some(BlockId::AIR)
+    });
+    net.step_until(|net| {
+        !net.server
+            .world()
+            .resource::<ChunkSaves>()
+            .is_pending(chunk)
+    });
+    assert!(net.server.world().resource::<ChunkSaves>().accepts_edits());
+
+    loads.try_load(ChunkKey::of(chunk).unwrap()).unwrap();
+    let deadline = std::time::Instant::now() + DEADLINE;
+    let stored = loop {
+        if let Some(result) = loads.try_recv().unwrap() {
+            break result.result.unwrap().unwrap();
+        }
+        assert!(std::time::Instant::now() < deadline, "no load answer");
+        std::thread::sleep(Duration::from_millis(2));
+    };
+    let storage = stored.blob.decode().unwrap();
+    assert_eq!(
+        storage.get(cell.split().1),
+        BlockId::AIR,
+        "the edit is in the checkpoint"
+    );
+    assert_eq!(
+        Some(stored.revision),
+        net.server
+            .world()
+            .resource::<ChunkMessages>()
+            .revision(chunk)
+    );
+    assert!(
+        stored.edits.is_empty(),
+        "the checkpoint holds the tick's edit"
+    );
+    drop(net);
+    writer.shutdown().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}

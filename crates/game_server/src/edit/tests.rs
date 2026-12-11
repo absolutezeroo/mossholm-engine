@@ -714,3 +714,51 @@ fn changes_and_acks_go_only_to_clients_holding_the_chunk() {
     assert_eq!(actual(true), f.stone);
     assert_eq!(actual(false), BlockId::AIR);
 }
+
+/// Step S4b-4: an accepted edit is journaled with its chunk's new revision; a frame that
+/// cannot save (`not_saving`) refuses every edit and journals nothing.
+#[test]
+fn accepted_edits_are_journaled_and_nothing_is_accepted_when_not_saving() {
+    let mut f = fixture();
+    let cell = BlockPos::new(1, 0, 0);
+    let pos = cell.chunk();
+    let mut messages = ChunkMessages(BTreeMap::from([(
+        pos,
+        chunk_data(pos, f.world.chunk(pos).unwrap()).unwrap(),
+    )]));
+    let players = [player_aabb(f.feet)];
+    let link = Entity::from_raw_u32(1).unwrap();
+    let edit = Edit::Break { block: cell };
+    for not_saving in [true, false] {
+        let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
+        let mut frame = FrameEdits {
+            not_saving,
+            ..FrameEdits::default()
+        };
+        frame.request(
+            &mut f.world,
+            &f.registry,
+            (&mut messages, &mut ChunkResidency::default(), NO_CAP),
+            &players,
+            NOW,
+            (link, Some(f.feet), &mut limiter),
+            3,
+            edit,
+        );
+        if not_saving {
+            assert_eq!(limiter.rejected, 1);
+            assert!(frame.journal.is_empty());
+            assert_ne!(f.world.block(cell), Some(BlockId::AIR), "nothing applied");
+        } else {
+            assert_eq!(limiter.accepted, 1);
+            assert_eq!(
+                frame.journal,
+                [crate::world::EditRecord {
+                    pos: cell,
+                    revision: ChunkRevision(1),
+                    block: BlockId::AIR,
+                }]
+            );
+        }
+    }
+}

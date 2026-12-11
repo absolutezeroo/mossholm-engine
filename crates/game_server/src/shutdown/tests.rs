@@ -246,3 +246,15 @@ fn a_full_queue_delays_the_barrier_until_the_writer_catches_up() {
     assert_eq!(outcome.save.failed_requests, 0);
     writer.shutdown().unwrap();
 }
+
+#[test]
+fn saves_halted_during_the_run_mean_the_world_is_not_saved() {
+    let temp = TempDir::new("halted-saves");
+    let (mut app, writer) = app_with_database(&temp, DbSettings::default());
+    let mut saves = crate::world::ChunkSaves::default();
+    saves.halt("a commit failed in this test");
+    app.insert_resource(saves);
+    let outcome = run(app, &AtomicBool::new(true), ShutdownSettings::default());
+    assert!(!outcome.save.saved, "{outcome:?}");
+    writer.shutdown().unwrap();
+}

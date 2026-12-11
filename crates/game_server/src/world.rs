@@ -17,6 +17,7 @@
 mod database;
 mod folder;
 mod generation;
+mod save;
 mod unload;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -49,6 +50,7 @@ pub use generation::{
     MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK,
     MAX_GENERATION_THREADS, auto_generation_threads,
 };
+pub use save::{ChunkSaves, EditRecord};
 pub use unload::{
     ChunkResidency, DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
     DEFAULT_UNLOAD_DELAY_TICKS, MAX_MODIFIED_CHUNKS, MAX_UNLOAD_DELAY_TICKS, ModifiedCaps,
@@ -173,6 +175,7 @@ pub(crate) fn plugin(app: &mut App) {
         generation::plugin,
         unload::plugin,
         database::plugin,
+        save::plugin,
     ));
 }
 
