@@ -19,7 +19,7 @@ measured check pending), **open** (planned, not started), **later**.
 | Area | Steps | Status |
 |---|---|---|
 | Workspace, crates, dependency rules, xtask, CI | ADR 0001.. | done |
-| Network: lightyear, prediction, edits, content hash | N0 to N7 (`reports/Network server and procedural generation.md`) | done |
+| Network: lightyear, prediction, edits, content hash | N0 to N6 and N7's content hash (`reports/Network server and procedural generation.md`) | done; N7's pre-game handshake (`Session`, hash announcement, `Ready` before the player exists) was never built: the player is still created at `Connected` (`session.rs`); folded into N8 (`reports/Registry sync N8.md`, decision D1) |
 | Chunk streaming: interest, window, acks, async meshing, view distance (v7), zstd chunks (v8) | S1 to S5, ADR 0014 amendments, ADR 0005 note of 2026-12-10 | done |
 | World generation: climate, splines, density, `worldgen.ron` | W0 to W4 | done |
 | Content packs, block registry, block textures | A0 to A5, B0, B2 (`reports/Block system.md`) | done |
@@ -64,7 +64,7 @@ renamed (4bb58c3, 4056922). What is left waits for the owner:
 
 | Step | What | Depends on |
 |---|---|---|
-| N8 | `RegistrySnapshot` + cache by content hash (C3/C4 of `reports/Modular content and voxel mods.md`): a network client uses the world's block ids, never its own pack's order | S4a-2 |
+| N8 | The pre-game handshake left from N7 (`Session`, `Ready` before the player exists), then `RegistrySnapshot` + cache by content hash (C3/C4 of `reports/Modular content and voxel mods.md`): a network client uses the world's block ids, never its own pack's order. Plan and owner decisions: `reports/Registry sync N8.md` | S4a-2 |
 | N9 | Tests under `LinkConditionerConfig` (latency, jitter, loss): prediction converges, no edit lost | — |
 | X1 | **Security gate** (INV-20): lightyear 0.31.1 or a pinned git revision with the known fixes, fragment cap; required before any server is reachable beyond the local network | — |
 | LAN | "Open to LAN" from the integrated server (ADR 0018) | N8, X1 for anything past the LAN |
