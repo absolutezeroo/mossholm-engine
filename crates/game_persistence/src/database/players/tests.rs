@@ -180,11 +180,9 @@ fn a_stale_session_save_rolls_its_tick_back_and_halts() {
         .await;
         assert!(
             matches!(
-                stale,
-                Err(DbError::StaleSession {
-                    player: 1,
-                    session: 1
-                })
+                &stale,
+                Err(DbError::StaleSession { player, session })
+                    if *player == id(1) && *session == PlayerSession::FIRST
             ),
             "{stale:?}"
         );

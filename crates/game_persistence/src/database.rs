@@ -141,15 +141,8 @@ impl Database {
                 .fetch_all(&self.writer)
                 .await?;
         rows.into_iter()
-            .map(|(id, name)| match u16::try_from(id) {
-                Ok(id) => Ok(BlockNameRow {
-                    id: BlockId(id),
-                    name,
-                }),
-                Err(_) => Err(DbError::Corrupt {
-                    table: "block_names",
-                    detail: format!("id {id} of `{name}` is not a block id"),
-                }),
+            .map(|(id, name)| {
+                block_id_from_db("block_names", id).map(|id| BlockNameRow { id, name })
             })
             .collect()
     }
@@ -296,6 +289,14 @@ async fn check_and_migrate(
             source,
         },
     })
+}
+
+/// A block id read from `table` (`block_names.id`, `chunk_edits.block`): a `u16`, else
+/// [`DbError::Corrupt`].
+pub(crate) fn block_id_from_db(table: &'static str, raw: i64) -> Result<BlockId, DbError> {
+    u16::try_from(raw)
+        .map(BlockId)
+        .map_err(|_| DbError::corrupt(table, format!("{raw} is not a block id")))
 }
 
 /// Appends each row at the next free id, checking it: `rows_affected` is 0 when the row's id

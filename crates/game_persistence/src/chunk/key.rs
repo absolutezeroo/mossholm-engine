@@ -40,10 +40,10 @@ impl ChunkKey {
     pub fn from_db(table: &'static str, raw: i64) -> Result<Self, DbError> {
         match Self::of(unpack(raw)) {
             Some(key) if key.0 == raw => Ok(key),
-            _ => Err(DbError::Corrupt {
+            _ => Err(DbError::corrupt(
                 table,
-                detail: format!("chunk key {raw} is not a chunk of the world"),
-            }),
+                format!("chunk key {raw} is not a chunk of the world"),
+            )),
         }
     }
 

@@ -44,7 +44,10 @@ impl ChunkCodec {
         match raw {
             0 => Ok(Self::Raw),
             1 => Ok(Self::Zstd),
-            _ => Err(corrupt(format!("unsupported chunk codec {raw}"))),
+            _ => Err(DbError::corrupt(
+                TABLE,
+                format!("unsupported chunk codec {raw}"),
+            )),
         }
     }
 }
@@ -87,22 +90,27 @@ impl ChunkBlob {
         bytes: Vec<u8>,
     ) -> Result<Self, DbError> {
         if format != i64::from(CHUNK_FORMAT_VERSION) {
-            return Err(corrupt(format!(
-                "chunk format {format}, this build reads {CHUNK_FORMAT_VERSION}"
-            )));
+            return Err(DbError::corrupt(
+                TABLE,
+                format!("chunk format {format}, this build reads {CHUNK_FORMAT_VERSION}"),
+            ));
         }
         let codec = ChunkCodec::from_db(codec)?;
         if let Some(dict_id) = dict_id {
-            return Err(corrupt(format!(
-                "chunk dictionary {dict_id} without a dictionary codec"
-            )));
+            return Err(DbError::corrupt(
+                TABLE,
+                format!("chunk dictionary {dict_id} without a dictionary codec"),
+            ));
         }
         if bytes.is_empty() || bytes.len() > codec.max_len() {
-            return Err(corrupt(format!(
-                "{} bytes of chunk data for {codec:?} (at most {})",
-                bytes.len(),
-                codec.max_len()
-            )));
+            return Err(DbError::corrupt(
+                TABLE,
+                format!(
+                    "{} bytes of chunk data for {codec:?} (at most {})",
+                    bytes.len(),
+                    codec.max_len()
+                ),
+            ));
         }
         Ok(Self {
             codec,
@@ -131,13 +139,6 @@ impl ChunkBlob {
             ChunkCodec::Raw => ChunkStorage::decode(&self.bytes),
             ChunkCodec::Zstd => ChunkStorage::decode_compressed(&self.bytes),
         }
-        .map_err(|error| corrupt(format!("undecodable chunk data: {error}")))
-    }
-}
-
-fn corrupt(detail: String) -> DbError {
-    DbError::Corrupt {
-        table: TABLE,
-        detail,
+        .map_err(|error| DbError::corrupt(TABLE, format!("undecodable chunk data: {error}")))
     }
 }

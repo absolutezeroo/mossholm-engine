@@ -4,7 +4,9 @@
 
 use std::path::PathBuf;
 
-use crate::Request;
+use game_protocol::PlayerId;
+
+use crate::{PlayerSession, Request};
 
 /// Why a world database could not be opened. Each one names the file.
 #[derive(Debug, thiserror::Error)]
@@ -45,46 +47,74 @@ fn bullet_list(items: &[String]) -> String {
 /// Why a request failed, or the writer thread ended badly.
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
+    /// SQLite or sqlx failed (I/O, a lock held past `busy_timeout`, a constraint): a write
+    /// rolled back.
     #[error("world database: {0}")]
     Sql(#[from] sqlx::Error),
+    /// A block name row not at the next free id: the whole request wrote nothing.
     #[error(
         "block name table: `{name}` cannot take id {id}, which is not the next free one (ids are \
          only appended, never reused)"
     )]
     NotAppended { id: u16, name: String },
+    /// A value read from `table` that this build never writes (the database is untrusted
+    /// input): for a chunk, quarantine it, never regenerate over it.
     #[error("world database: invalid value in {table}: {detail}")]
     Corrupt { table: &'static str, detail: String },
+    /// The writer thread has stopped (shutdown, or it never started): nothing was done.
     #[error("the world database writer has stopped")]
     Closed,
+    /// The writer thread panicked: its last requests may be lost, the file is not.
     #[error("the world database writer thread panicked")]
     Panicked,
+    /// A blocking call while `pending` requests are queued: refused, nothing sent.
     #[error(
         "{pending} database request(s) are still unanswered: a blocking call is for start-up, \
          before any queued request"
     )]
     Busy { pending: usize },
+    /// A typed blocking call got the answer of another kind of request (a bug in the writer).
     #[error("the world database answered {found} to a request expecting {expected}")]
     UnexpectedOutcome {
         expected: &'static str,
         found: &'static str,
     },
+    /// At shutdown: requests that failed when nobody could read their reply any more.
     #[error(
         "{0} world database request(s) failed after the server stopped reading the answers \
          (each one is in the log)"
     )]
     Unreported(usize),
+    /// A tick batch the server could not mean (a server bug), refused before anything is
+    /// written; the journal halts like after any failed tick.
     #[error("world database: invalid tick batch: {0}")]
     InvalidBatch(String),
+    /// A tick failed to commit earlier: every later tick commit is refused, because the ticks
+    /// queued after it assume it committed.
     #[error(
         "the world database refuses tick commits since a tick failed to commit: the ticks \
          after it assume it did (the server must stop editing the world)"
     )]
     JournalHalted,
-    /// A join or a save of player `player` at a session the database does not hold (an older
+    /// A join or a save of `player` at a `session` the database does not hold (an older
     /// session writing after a newer one started, or no such player): the tick fails and the
     /// journal halts, never a silent overwrite (INV-29).
-    #[error("world database: player {player} is not at session {session}")]
-    StaleSession { player: u32, session: u32 },
+    #[error(
+        "world database: player {} is not at session {}",
+        .player.get(),
+        .session.get()
+    )]
+    StaleSession {
+        player: PlayerId,
+        session: PlayerSession,
+    },
+}
+
+impl DbError {
+    /// [`DbError::Corrupt`]: `detail` about a value read from `table`.
+    pub(crate) fn corrupt(table: &'static str, detail: String) -> Self {
+        Self::Corrupt { table, detail }
+    }
 }
 
 /// A request [`crate::DbClient::try_send`] could not queue; it is given back.

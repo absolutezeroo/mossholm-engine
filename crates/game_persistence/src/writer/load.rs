@@ -17,12 +17,12 @@ mod tests;
 use std::path::Path;
 
 use async_channel::{Receiver, Sender};
-use game_voxel::{BlockId, ChunkRevision, LocalPos, MAX_COMPRESSED_CHUNK_LEN};
+use game_voxel::{ChunkRevision, LocalPos, MAX_COMPRESSED_CHUNK_LEN};
 use sqlx::sqlite::SqliteConnection;
 use sqlx::{ConnectOptions, Connection};
 use tokio::task::JoinSet;
 
-use crate::database::reader_options;
+use crate::database::{block_id_from_db, reader_options};
 use crate::{ChunkBlob, ChunkKey, DbError, DbSettings, JournalEdit};
 
 /// Most journal rows one chunk may have: a bound on what one load allocates from an untrusted
@@ -188,7 +188,7 @@ async fn load_with(
         return if edits.is_empty() {
             Ok(None)
         } else {
-            Err(corrupt(
+            Err(DbError::corrupt(
                 "chunk_edits",
                 format!(
                     "{} journal rows of chunk {:?} without a checkpoint",
@@ -198,8 +198,8 @@ async fn load_with(
             ))
         };
     };
-    let data =
-        data.ok_or_else(|| corrupt("chunk", format!("oversized data of {:?}", chunk.pos())))?;
+    let data = data
+        .ok_or_else(|| DbError::corrupt("chunk", format!("oversized data of {:?}", chunk.pos())))?;
     let revision = revision_from_db("chunk", revision)?;
     let edits = edits
         .into_iter()
@@ -222,7 +222,7 @@ impl StoredChunk {
     /// (the server's lifecycle proptest) reads chunks back exactly as a load does.
     pub fn check(&self, chunk: ChunkKey) -> Result<(), DbError> {
         if self.edits.len() > MAX_JOURNAL_ROWS {
-            return Err(corrupt(
+            return Err(DbError::corrupt(
                 "chunk_edits",
                 format!(
                     "chunk {:?} has more than {MAX_JOURNAL_ROWS} journal rows",
@@ -234,7 +234,7 @@ impl StoredChunk {
         for edit in &self.edits {
             expected = ChunkRevision(expected.0.wrapping_add(1));
             if edit.revision != expected {
-                return Err(corrupt(
+                return Err(DbError::corrupt(
                     "chunk_edits",
                     format!(
                         "chunk {:?}: journal revision {} where {} was expected",
@@ -258,23 +258,19 @@ fn edit_from_db(
     let local = u16::try_from(local)
         .ok()
         .and_then(LocalPos::from_index)
-        .ok_or_else(|| corrupt("chunk_edits", format!("position {local} is not in a chunk")))?;
-    let block = u16::try_from(block)
-        .map_err(|_| corrupt("chunk_edits", format!("{block} is not a block id")))?;
+        .ok_or_else(|| {
+            DbError::corrupt("chunk_edits", format!("position {local} is not in a chunk"))
+        })?;
     Ok(JournalEdit {
         chunk,
         revision: revision_from_db("chunk_edits", revision)?,
         local,
-        block: BlockId(block),
+        block: block_id_from_db("chunk_edits", block)?,
     })
 }
 
 fn revision_from_db(table: &'static str, revision: i64) -> Result<ChunkRevision, DbError> {
     u32::try_from(revision)
         .map(ChunkRevision)
-        .map_err(|_| corrupt(table, format!("{revision} is not a chunk revision")))
-}
-
-fn corrupt(table: &'static str, detail: String) -> DbError {
-    DbError::Corrupt { table, detail }
+        .map_err(|_| DbError::corrupt(table, format!("{revision} is not a chunk revision")))
 }

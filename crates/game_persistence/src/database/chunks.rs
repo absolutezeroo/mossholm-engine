@@ -57,8 +57,12 @@ pub(super) async fn write_edits(
         // journal halts on failure, so the counter never wraps past `i64::MAX`.
         let seq = next_seq.fetch_add(1, Ordering::Relaxed);
         if seq == i64::MAX {
-            return Err(DbError::InvalidBatch(
-                "the chunk journal's sequence is exhausted".to_owned(),
+            // Only a file whose `seq` was raised by hand or damaged gets here (at a million
+            // rows a second, `i64::MAX` is 290,000 years away), as at open: corrupt, not a
+            // batch the server could have built otherwise.
+            return Err(DbError::corrupt(
+                "chunk_edits",
+                "the journal's sequence is exhausted".to_owned(),
             ));
         }
         sqlx::query(

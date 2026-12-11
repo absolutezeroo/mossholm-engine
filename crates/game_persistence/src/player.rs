@@ -58,7 +58,7 @@ impl IdentityProvider {
         Self::ALL
             .into_iter()
             .find(|provider| provider.as_db() == raw)
-            .ok_or_else(|| corrupt(table, format!("unknown identity provider {raw:?}")))
+            .ok_or_else(|| DbError::corrupt(table, format!("unknown identity provider {raw:?}")))
     }
 }
 
@@ -101,7 +101,7 @@ impl IdentityKey {
     ) -> Result<Self, DbError> {
         let provider = IdentityProvider::from_db(table, provider)?;
         if (provider == IdentityProvider::LocalHost) != subject.is_empty() {
-            return Err(corrupt(
+            return Err(DbError::corrupt(
                 table,
                 format!(
                     "{} identity with a subject of {} bytes",
@@ -111,7 +111,7 @@ impl IdentityKey {
             ));
         }
         if subject.len() > MAX_SUBJECT_LEN {
-            return Err(corrupt(
+            return Err(DbError::corrupt(
                 table,
                 format!("identity subject of {} bytes", subject.len()),
             ));
@@ -134,7 +134,7 @@ pub fn player_id_from_db(table: &'static str, raw: i64) -> Result<PlayerId, DbEr
     u32::try_from(raw)
         .ok()
         .and_then(PlayerId::new)
-        .ok_or_else(|| corrupt(table, format!("player id {raw}")))
+        .ok_or_else(|| DbError::corrupt(table, format!("player id {raw}")))
 }
 
 /// A player's session (`player_state.session`): 1 at its first login, one more at each
@@ -173,7 +173,7 @@ impl PlayerSession {
         u32::try_from(raw)
             .ok()
             .and_then(Self::new)
-            .ok_or_else(|| corrupt(table, format!("player session {raw}")))
+            .ok_or_else(|| DbError::corrupt(table, format!("player session {raw}")))
     }
 }
 
@@ -199,19 +199,17 @@ impl PlayerSnapshot {
         flying: i64,
     ) -> Result<Self, DbError> {
         let coordinate = |raw: i64| {
-            i32::try_from(raw).map_err(|_| corrupt(table, format!("player coordinate {raw}")))
+            i32::try_from(raw)
+                .map_err(|_| DbError::corrupt(table, format!("player coordinate {raw}")))
         };
         let pos = SubBlockPos::new(coordinate(x)?, coordinate(y)?, coordinate(z)?);
-        let yaw = u16::try_from(yaw).map_err(|_| corrupt(table, format!("player yaw {yaw}")))?;
+        let yaw =
+            u16::try_from(yaw).map_err(|_| DbError::corrupt(table, format!("player yaw {yaw}")))?;
         let flying = match flying {
             0 => false,
             1 => true,
-            other => return Err(corrupt(table, format!("player flying {other}"))),
+            other => return Err(DbError::corrupt(table, format!("player flying {other}"))),
         };
         Ok(Self { pos, yaw, flying })
     }
-}
-
-fn corrupt(table: &'static str, detail: String) -> DbError {
-    DbError::Corrupt { table, detail }
 }

@@ -149,8 +149,8 @@ pub(super) async fn write_joins(
         .await?;
         if done.rows_affected() != 1 {
             return Err(DbError::StaleSession {
-                player: player.get(),
-                session: from.get(),
+                player,
+                session: from,
             });
         }
     }
@@ -185,10 +185,7 @@ pub(super) async fn write_saves(
         .execute(&mut **tx)
         .await?;
         if done.rows_affected() != 1 {
-            return Err(DbError::StaleSession {
-                player: player.get(),
-                session: session.get(),
-            });
+            return Err(DbError::StaleSession { player, session });
         }
     }
     Ok(())
