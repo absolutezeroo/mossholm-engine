@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
-use game_content::ClimateInput;
+use game_content::{ClimateInput, WorldgenSettings};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage};
 use game_worldgen::{Column, WorldGenerator};
 use image::{Rgb, RgbImage};
@@ -126,7 +126,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let generator = WorldGenerator::new(seed, &settings, &registry)?;
 
     let started = std::time::Instant::now();
-    let image = render(&generator, &registry, settings.sea_level, view);
+    let image = render(&generator, &registry, &settings, view);
     let out = out.unwrap_or_else(|| PathBuf::from(format!("worldmap-{layer_name}.png")));
     if let Some(dir) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir)?;
@@ -146,16 +146,27 @@ fn main() -> Result<(), Box<dyn Error>> {
 fn render(
     generator: &WorldGenerator,
     registry: &BlockRegistry,
-    sea_level: i32,
+    settings: &WorldgenSettings,
     view: View,
 ) -> RgbImage {
+    let sea_level = settings.sea_level;
     match view.layer {
         Layer::Section => section(generator, registry, sea_level, view),
-        _ => top_down(generator, sea_level, view),
+        _ => top_down(
+            generator,
+            &biome_colors(settings, registry),
+            sea_level,
+            view,
+        ),
     }
 }
 
-fn top_down(generator: &WorldGenerator, sea_level: i32, view: View) -> RgbImage {
+fn top_down(
+    generator: &WorldGenerator,
+    biome_colors: &[[u8; 3]],
+    sea_level: i32,
+    view: View,
+) -> RgbImage {
     let n = view.size as usize;
     let (cx, cz) = view.center;
     let columns: Vec<Column> = (0..view.size)
@@ -170,7 +181,10 @@ fn top_down(generator: &WorldGenerator, sea_level: i32, view: View) -> RgbImage 
         let underwater = column.height <= sea_level;
         let color = match view.layer {
             Layer::Biome => {
-                let color = biome_color(generator.biome_name(column.biome).unwrap_or(""));
+                let color = biome_colors
+                    .get(usize::from(column.biome.0))
+                    .copied()
+                    .unwrap_or(MISSING);
                 if underwater {
                     mix(color, WATER, 0.5)
                 } else {
@@ -245,21 +259,20 @@ const OUTSIDE: [u8; 3] = [40, 40, 40];
 /// A block without a colour.
 const MISSING: [u8; 3] = [255, 0, 255];
 
-/// Fixed colours for the known biomes; others get a colour hashed from their name.
-fn biome_color(name: &str) -> [u8; 3] {
-    match name {
-        "core:plains" => [110, 190, 80],
-        "core:desert" => [230, 205, 130],
-        "core:mountains" => [140, 135, 130],
-        _ => {
-            // FNV-1a of the name: stable, so a biome keeps its colour between runs.
-            let h = name.bytes().fold(0x811C_9DC5_u32, |h, b| {
-                (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
-            });
-            let [r, g, b, _] = h.to_le_bytes();
-            [r / 2 + 64, g / 2 + 64, b / 2 + 64]
-        }
-    }
+/// The biome layer's colour of each biome, indexed like the settings' table (`Biome(i)` is
+/// entry `i`): the map colour of its top block, so the map follows the content (a mod's
+/// biome included) instead of a list of names. Biomes with the same top block look alike.
+fn biome_colors(settings: &WorldgenSettings, registry: &BlockRegistry) -> Vec<[u8; 3]> {
+    settings
+        .biomes
+        .iter()
+        .map(|biome| {
+            registry
+                .id_of(&biome.top)
+                .and_then(|id| registry.color(id))
+                .unwrap_or(MISSING)
+        })
+        .collect()
 }
 
 /// Elevation ramp over the height above sea level: deep blue to light blue under water,
@@ -349,6 +362,10 @@ fn read_block_files(dir: &Path) -> Result<Vec<(String, String)>, String> {
 }
 
 #[cfg(test)]
+#[path = "../tests/support/fnv.rs"]
+mod fnv;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -374,12 +391,6 @@ mod tests {
                 ("wood/".to_owned(), String::new()),
             ]
         );
-    }
-
-    fn fnv(bytes: &[u8]) -> u64 {
-        bytes.iter().fold(0xCBF2_9CE4_8422_2325, |h, &b| {
-            (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01B3)
-        })
     }
 
     /// Every layer of a 64×64 map for a fixed seed: the same pixels twice (fresh generators,
@@ -415,11 +426,11 @@ mod tests {
             let hashes: Vec<u64> = (0..2)
                 .map(|_| {
                     let generator = WorldGenerator::new(42, &settings, &registry).unwrap();
-                    let image = render(&generator, &registry, settings.sea_level, view);
+                    let image = render(&generator, &registry, &settings, view);
                     assert_eq!(image.dimensions(), (64, 64));
                     let first = image.get_pixel(0, 0);
                     assert!(image.pixels().any(|p| p != first), "{name}: flat image");
-                    fnv(image.as_raw())
+                    fnv::fnv1a_64(image.as_raw())
                 })
                 .collect();
             assert_eq!(hashes[0], hashes[1], "{name}");

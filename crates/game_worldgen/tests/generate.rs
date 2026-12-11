@@ -1,6 +1,9 @@
 //! Generation tests through the public API: golden hashes, determinism, continuity,
 //! order independence, early exits, biomes.
 
+#[path = "support/fnv.rs"]
+mod fnv;
+
 use std::collections::BTreeMap;
 
 use game_content::{ContentError, WorldgenSettings};
@@ -66,9 +69,7 @@ fn generator(seed: u64) -> WorldGenerator {
 
 /// FNV-1a 64 of the canonical encoding: stable, and independent of the generator's own hash.
 fn chunk_hash(chunk: &ChunkStorage) -> u64 {
-    chunk.encode().iter().fold(0xCBF2_9CE4_8422_2325, |h, &b| {
-        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01B3)
-    })
+    fnv::fnv1a_64(&chunk.encode())
 }
 
 /// GOLDEN: update only on an intentional change of generation or chunk format, with human
