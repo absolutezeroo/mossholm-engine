@@ -128,6 +128,25 @@ impl BlockRegistry {
         self.names.is_empty()
     }
 
+    /// Whether `id` is registered (ids are dense: `BlockId(0)` to `BlockId(len - 1)`).
+    pub fn contains(&self, id: BlockId) -> bool {
+        usize::from(id.0) < self.len()
+    }
+
+    /// Every registered id, in order, from [`BlockId::AIR`]. Borrows nothing.
+    pub fn ids(&self) -> impl Iterator<Item = BlockId> + use<> {
+        // `new` caps the length at 65536, so every index fits in u16.
+        (0..self.len()).map_while(|index| u16::try_from(index).ok().map(BlockId))
+    }
+
+    /// Every block in id order: `(id, name, flags, map colour)`.
+    pub fn iter(&self) -> impl Iterator<Item = (BlockId, &str, BlockFlags, [u8; 3])> {
+        self.ids()
+            .zip(&self.names)
+            .zip(self.flags.iter().zip(&self.colors))
+            .map(|((id, name), (&flags, &color))| (id, name.as_str(), flags, color))
+    }
+
     /// Flags of `id`; an id past the end behaves as [`BlockFlags::UNKNOWN_BLOCK`].
     pub fn flags(&self, id: BlockId) -> BlockFlags {
         self.flags
@@ -200,6 +219,39 @@ mod tests {
         assert_eq!(r.name(BlockId(1)), Some("core:stone"));
         assert!(!r.is(BlockId::AIR, BlockFlags::SOLID));
         assert!(r.is(BlockId(1), BlockFlags::SOLID));
+    }
+
+    #[test]
+    fn ids_and_iter_list_every_block_in_order() {
+        let red = BlockDef {
+            color: [200, 10, 20],
+            ..def("core:stone", solid())
+        };
+        let r = BlockRegistry::new(vec![
+            def(AIR_NAME, BlockFlags::default()),
+            red,
+            def("core:glass", BlockFlags::SOLID),
+        ])
+        .unwrap();
+        let ids: Vec<BlockId> = r.ids().collect();
+        assert_eq!(ids, [BlockId(0), BlockId(1), BlockId(2)]);
+        let all: Vec<_> = r.iter().collect();
+        assert_eq!(
+            all,
+            [
+                (BlockId::AIR, AIR_NAME, BlockFlags::default(), [0, 0, 0]),
+                (BlockId(1), "core:stone", solid(), [200, 10, 20]),
+                (BlockId(2), "core:glass", BlockFlags::SOLID, [0, 0, 0]),
+            ]
+        );
+        for (id, name, flags, color) in r.iter() {
+            assert!(r.contains(id));
+            assert_eq!(r.name(id), Some(name));
+            assert_eq!(r.flags(id), flags);
+            assert_eq!(r.color(id), Some(color));
+        }
+        assert!(!r.contains(BlockId(3)));
+        assert!(!r.contains(BlockId(u16::MAX)));
     }
 
     #[test]

@@ -210,9 +210,7 @@ mod tests {
     #[test]
     fn shipped_core_pack_loads() {
         let r = load(CORE_BLOCK_FILES).unwrap();
-        let names: Vec<_> = (0..r.len())
-            .map(|i| r.name(BlockId(u16::try_from(i).unwrap())).unwrap())
-            .collect();
+        let names: Vec<_> = r.iter().map(|(_, name, _, _)| name).collect();
         assert_eq!(
             names,
             [

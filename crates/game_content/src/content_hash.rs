@@ -10,7 +10,7 @@
 
 use std::fmt;
 
-use game_voxel::{BlockId, BlockRegistry};
+use game_voxel::BlockRegistry;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
@@ -44,15 +44,11 @@ pub fn content_hash(registry: &BlockRegistry) -> ContentHash {
 /// The postcard bytes of the definitions (see [`content_hash`]).
 fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
     varint(registry.len(), out);
-    for index in 0..registry.len() {
-        let Ok(id) = u16::try_from(index).map(BlockId) else {
-            break;
-        };
-        let name = registry.name(id).unwrap_or_default();
+    for (_, name, flags, color) in registry.iter() {
         varint(name.len(), out);
         out.extend_from_slice(name.as_bytes());
-        out.push(registry.flags(id).0);
-        out.extend_from_slice(&registry.color(id).unwrap_or_default());
+        out.push(flags.0);
+        out.extend_from_slice(&color);
     }
 }
 
@@ -73,7 +69,7 @@ fn varint(mut value: usize, out: &mut Vec<u8>) {
 mod tests {
     use super::*;
     use crate::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
-    use game_voxel::{AIR_NAME, BlockDef, BlockFlags};
+    use game_voxel::{AIR_NAME, BlockDef, BlockFlags, BlockId};
 
     fn core() -> BlockRegistry {
         crate::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap()
@@ -82,15 +78,9 @@ mod tests {
     #[test]
     fn the_encoding_is_postcards() {
         let registry = core();
-        let list: Vec<(String, u8, [u8; 3])> = (0..registry.len())
-            .map(|i| {
-                let id = BlockId(u16::try_from(i).unwrap());
-                (
-                    registry.name(id).unwrap().to_owned(),
-                    registry.flags(id).0,
-                    registry.color(id).unwrap(),
-                )
-            })
+        let list: Vec<(String, u8, [u8; 3])> = registry
+            .iter()
+            .map(|(_, name, flags, color)| (name.to_owned(), flags.0, color))
             .collect();
         let mut ours = Vec::new();
         encode(&registry, &mut ours);
@@ -118,14 +108,12 @@ mod tests {
         assert_eq!(content_hash(&core()), hash);
         assert_eq!(hash.to_string().len(), 64);
         let defs = |registry: &BlockRegistry| -> Vec<BlockDef> {
-            (0..registry.len())
-                .map(|i| {
-                    let id = BlockId(u16::try_from(i).unwrap());
-                    BlockDef {
-                        name: registry.name(id).unwrap().to_owned(),
-                        flags: registry.flags(id),
-                        color: registry.color(id).unwrap(),
-                    }
+            registry
+                .iter()
+                .map(|(_, name, flags, color)| BlockDef {
+                    name: name.to_owned(),
+                    flags,
+                    color,
                 })
                 .collect()
         };

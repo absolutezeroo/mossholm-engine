@@ -222,15 +222,12 @@ pub fn load_core_appearances<S: AsRef<str>>(
             Err(error) => errors.push(ContentError::Parse { file, error }),
         }
     }
-    for index in 1..registry.len() {
-        let Ok(id) = u16::try_from(index).map(BlockId) else {
-            break;
-        };
+    for (id, name, flags, _) in registry.iter().skip(1) {
         // A placeholder has no file: it is drawn with the missing texture.
-        if !files_of.contains(&id) && !registry.is(id, BlockFlags::UNKNOWN) {
+        if !files_of.contains(&id) && !flags.contains(BlockFlags::UNKNOWN) {
             errors.push(ContentError::MissingEntry {
                 at: format!("{pack_dir}/assets/blocks"),
-                name: registry.name(id).unwrap_or_default().to_owned(),
+                name: name.to_owned(),
             });
         }
     }
@@ -259,12 +256,12 @@ pub fn load_core_appearances<S: AsRef<str>>(
         // At most 255 entries (checked above): `i + 1` fits in u16.
         .map(|(i, &name)| (name, u16::try_from(i + 1).unwrap_or(u16::MAX)))
         .collect();
-    let blocks = (0..registry.len())
-        .map(|index| {
-            let entry = u16::try_from(index)
-                .ok()
-                .and_then(|id| entries.get(&BlockId(id)));
-            entry.map_or(BlockAppearance::MISSING, |entry| resolve(entry, &layer_of))
+    let blocks = registry
+        .ids()
+        .map(|id| {
+            entries
+                .get(&id)
+                .map_or(BlockAppearance::MISSING, |entry| resolve(entry, &layer_of))
         })
         .collect();
     Ok(ResolvedAppearances {
@@ -445,15 +442,14 @@ mod tests {
             "baked light from above: sides stay upright"
         );
         // Every block but air is textured from the pack.
-        for i in 1..registry.len() {
-            let appearance = resolved.blocks.get(BlockId(u16::try_from(i).unwrap()));
+        for (id, name, _, _) in registry.iter().skip(1) {
+            let appearance = resolved.blocks.get(id);
             assert!(
                 appearance
                     .faces
                     .iter()
                     .all(|f| f.layer != MISSING_TEXTURE_LAYER),
-                "{:?}",
-                registry.name(BlockId(u16::try_from(i).unwrap()))
+                "{name}"
             );
         }
     }
