@@ -27,7 +27,7 @@ use crate::net::edits::PredictedEdits;
 use crate::net::view_distance::GrantedViewDistance;
 
 use crate::terrain::chunks::ChunkMeshes;
-use crate::terrain::meshing::{self, ArrivalPacing, MeshingSettings};
+use crate::terrain::meshing::{self, ArrivalPacing, MeshQueue, MeshingSettings};
 
 pub fn plugin(app: &mut App) {
     // Every frame: lightyear drops unread messages in `Last`. Before meshing, so a chunk
@@ -198,13 +198,23 @@ pub(crate) fn apply_world_messages(
             .queue
             .extend(receiver.receive().map(|message| (link, message)));
     }
-    let (mut loaded, mut unloaded, mut dropped, mut changed) = (0_usize, 0_usize, 0_usize, 0_usize);
-    let mut remesh = BTreeSet::new();
     // Chunks applied per link: few links (one), a `Vec` is enough.
     let mut acks: Vec<(Entity, usize)> = Vec::new();
-    // Plain `&mut`s, not the `ResMut` wrappers: lets the borrow checker split their fields.
-    let revisions = &mut *revisions;
+    // A plain `&mut`, not the `ResMut` wrapper: lets the borrow checker split its fields (the
+    // queue is read here while `arrivals` holds the unloads).
     let inbox = &mut *inbox;
+    let mut arrivals = Arrivals {
+        world: world.reborrow(),
+        registry: &blocks,
+        revisions: &mut revisions,
+        predicted: predicted.reborrow(),
+        unloads: &mut inbox.unloads,
+        queue: chunks.queue.reborrow(),
+        remesh: BTreeSet::new(),
+        loaded: 0,
+        changed: 0,
+        dropped: 0,
+    };
     let pacing = ArrivalPacing::new(&settings);
     let started = Instant::now();
     let mut applied = 0;
@@ -223,94 +233,17 @@ pub(crate) fn apply_world_messages(
                     Some((_, count)) => *count += 1,
                     None => acks.push((link, 1)),
                 }
-                // Newer than any unload of it received before (ordered channel).
-                inbox.unloads.remove(&pos);
-                match decode_chunk(pos, &payload, &blocks) {
-                    Ok(chunk) => {
-                        world.insert_chunk(pos, chunk);
-                        revisions.held.insert(pos, revision);
-                        revisions.stale.remove(&pos);
-                        predicted.chunk_replaced(pos);
-                        chunks.queue.chunk_loaded(pos);
-                        loaded += 1;
-                    }
-                    Err(error) => {
-                        debug!(?pos, %error, "chunk from the server dropped");
-                        dropped += 1;
-                    }
-                }
+                arrivals.chunk_data(pos, revision, &payload);
             }
             WorldToClient::ChunkUnload { pos } => {
-                inbox.unloads.insert(pos);
+                arrivals.unloads.insert(pos);
             }
             WorldToClient::BlockChanged {
                 pos,
                 block,
                 revision,
-            } => {
-                let chunk = pos.chunk();
-                let Some(held) = revisions.held.get_mut(&chunk) else {
-                    // Never sent by a correct server: it only sends changes of held chunks.
-                    debug!(?pos, "block change in a chunk the client does not hold");
-                    dropped += 1;
-                    continue;
-                };
-                match RevisionCheck::of(*held, revision) {
-                    RevisionCheck::Old => {
-                        debug!(?pos, ?revision, ?held, "old block change ignored");
-                        continue;
-                    }
-                    RevisionCheck::Gap => {
-                        warn!(
-                            ?chunk,
-                            ?revision,
-                            ?held,
-                            "missed chunk revisions: chunk marked stale"
-                        );
-                        revisions.stale.insert(chunk);
-                    }
-                    RevisionCheck::Next => {}
-                }
-                *held = revision;
-                if usize::from(block.0) >= blocks.len() {
-                    // The chunk changed on the server and we cannot show how: stale, like a
-                    // gap (INV-16: an id outside the registry is never written).
-                    debug!(
-                        ?pos,
-                        ?block,
-                        "block change with an unknown id dropped: chunk stale"
-                    );
-                    revisions.stale.insert(chunk);
-                    dropped += 1;
-                    continue;
-                }
-                if predicted.server_changed(pos, block) {
-                    world.set_block(pos, block);
-                    remesh.extend(pos.chunks_to_remesh());
-                }
-                changed += 1;
-            }
-            WorldToClient::EditAck { seq, result } => {
-                let result = match trusted_ack(result, blocks.len()) {
-                    Ok(result) => result,
-                    Err(pos) => {
-                        debug!(seq, ?pos, "edit refusal with an unknown block: chunk stale");
-                        revisions.stale.insert(pos.chunk());
-                        dropped += 1;
-                        // Ends the prediction without adopting the unknown block.
-                        EditResult::Accepted
-                    }
-                };
-                for (pos, block) in predicted.acknowledge(seq, result) {
-                    if world.block(pos).is_some_and(|b| b != block) {
-                        world.set_block(pos, block);
-                        remesh.extend(pos.chunks_to_remesh());
-                    }
-                }
-                if let EditResult::Rejected { pos, actual } = result {
-                    debug!(seq, ?pos, ?actual, "edit rejected by the server");
-                }
-            }
+            } => arrivals.block_changed(pos, block, revision),
+            WorldToClient::EditAck { seq, result } => arrivals.edit_ack(seq, result),
             WorldToClient::ViewDistance { chunks } => {
                 // Its unloads came first (same ordered channel); the fog follows it.
                 granted.set_if_neq(GrantedViewDistance(Some(chunks)));
@@ -318,6 +251,15 @@ pub(crate) fn apply_world_messages(
             }
         }
     }
+    // Ends the borrows of `arrivals`: the unloads below need the whole `chunks`.
+    let Arrivals {
+        remesh,
+        loaded,
+        changed,
+        dropped,
+        ..
+    } = arrivals;
+    let mut unloaded = 0_usize;
     // The deferred unloads: a few per frame, in `ChunkPos` order.
     while pacing.allows_unload(unloaded, started.elapsed()) {
         let Some(pos) = inbox.unloads.pop_first() else {
@@ -358,6 +300,122 @@ pub(crate) fn apply_world_messages(
     }
 }
 
+/// What one frame's world messages change (see [`apply_world_messages`]), and what they leave
+/// for the end of the frame: the chunks to remesh, and the counts the log reports. One method
+/// per message that touches the world, with every check it had. The resources a message may
+/// not touch are `Mut` reborrows, so they are marked changed only when written, as before.
+struct Arrivals<'a> {
+    world: Mut<'a, VoxelWorld>,
+    registry: &'a BlockRegistry,
+    revisions: &'a mut ChunkRevisions,
+    predicted: Mut<'a, PredictedEdits>,
+    /// The inbox's pending unloads ([`WorldInbox`]).
+    unloads: &'a mut BTreeSet<ChunkPos>,
+    queue: Mut<'a, MeshQueue>,
+    /// Chunks a block change or an edit ack touched: remeshed together at the end.
+    remesh: BTreeSet<ChunkPos>,
+    loaded: usize,
+    changed: usize,
+    dropped: usize,
+}
+
+impl Arrivals<'_> {
+    /// A chunk from the server (already counted for its ack): cancels a pending unload of it,
+    /// then, if valid, replaces the client's copy and the predictions in it and is queued for
+    /// meshing with its neighbours; if not, it is logged and dropped (the area stays unknown:
+    /// players there freeze, never fall).
+    fn chunk_data(&mut self, pos: ChunkPos, revision: ChunkRevision, payload: &ChunkPayload) {
+        // Newer than any unload of it received before (ordered channel).
+        self.unloads.remove(&pos);
+        match decode_chunk(pos, payload, self.registry) {
+            Ok(chunk) => {
+                self.world.insert_chunk(pos, chunk);
+                self.revisions.held.insert(pos, revision);
+                self.revisions.stale.remove(&pos);
+                self.predicted.chunk_replaced(pos);
+                self.queue.chunk_loaded(pos);
+                self.loaded += 1;
+            }
+            Err(error) => {
+                debug!(?pos, %error, "chunk from the server dropped");
+                self.dropped += 1;
+            }
+        }
+    }
+
+    /// A block change: checked against the held revision (an old one is ignored, a gap marks
+    /// the chunk stale), then against the registry (an unknown id is never written: the chunk
+    /// is marked stale), then shown unless a predicted edit covers the cell.
+    fn block_changed(&mut self, pos: BlockPos, block: BlockId, revision: ChunkRevision) {
+        let chunk = pos.chunk();
+        let Some(held) = self.revisions.held.get_mut(&chunk) else {
+            // Never sent by a correct server: it only sends changes of held chunks.
+            debug!(?pos, "block change in a chunk the client does not hold");
+            self.dropped += 1;
+            return;
+        };
+        match RevisionCheck::of(*held, revision) {
+            RevisionCheck::Old => {
+                debug!(?pos, ?revision, ?held, "old block change ignored");
+                return;
+            }
+            RevisionCheck::Gap => {
+                warn!(
+                    ?chunk,
+                    ?revision,
+                    ?held,
+                    "missed chunk revisions: chunk marked stale"
+                );
+                self.revisions.stale.insert(chunk);
+            }
+            RevisionCheck::Next => {}
+        }
+        *held = revision;
+        if usize::from(block.0) >= self.registry.len() {
+            // The chunk changed on the server and we cannot show how: stale, like a gap
+            // (INV-16: an id outside the registry is never written).
+            debug!(
+                ?pos,
+                ?block,
+                "block change with an unknown id dropped: chunk stale"
+            );
+            self.revisions.stale.insert(chunk);
+            self.dropped += 1;
+            return;
+        }
+        if self.predicted.server_changed(pos, block) {
+            self.world.set_block(pos, block);
+            self.remesh.extend(pos.chunks_to_remesh());
+        }
+        self.changed += 1;
+    }
+
+    /// An edit ack: ends the predictions of `seq` and puts back the server's block where none
+    /// is left. A refusal naming an unknown block ([`trusted_ack`]) ends them without writing
+    /// it and marks the chunk stale.
+    fn edit_ack(&mut self, seq: u32, result: EditResult) {
+        let result = match trusted_ack(result, self.registry.len()) {
+            Ok(result) => result,
+            Err(pos) => {
+                debug!(seq, ?pos, "edit refusal with an unknown block: chunk stale");
+                self.revisions.stale.insert(pos.chunk());
+                self.dropped += 1;
+                // Ends the prediction without adopting the unknown block.
+                EditResult::Accepted
+            }
+        };
+        for (pos, block) in self.predicted.acknowledge(seq, result) {
+            if self.world.block(pos).is_some_and(|b| b != block) {
+                self.world.set_block(pos, block);
+                self.remesh.extend(pos.chunks_to_remesh());
+            }
+        }
+        if let EditResult::Rejected { pos, actual } = result {
+            debug!(seq, ?pos, ?actual, "edit rejected by the server");
+        }
+    }
+}
+
 /// The `ChunkAck` counts acknowledging `received` chunks: one ack, split only past
 /// `u16::MAX` (never with the server's window of at most 256), none for zero.
 fn chunk_acks(mut received: usize) -> impl Iterator<Item = u16> {
@@ -367,6 +425,7 @@ fn chunk_acks(mut received: usize) -> impl Iterator<Item = u16> {
         (count > 0).then_some(count)
     })
 }
+
 /// An edit ack as the client may use it: a refusal's `actual` block must be in the registry of
 /// `block_count` ids (INV-16, as every block the server sends); else `Err` with its cell, and
 /// the caller ends the prediction without writing that block.
@@ -380,6 +439,14 @@ fn trusted_ack(result: EditResult, block_count: usize) -> Result<EditResult, Blo
 #[cfg(test)]
 mod tests {
     use game_protocol::EncodedChunk;
+
+    use super::*;
+
+    fn registry() -> BlockRegistry {
+        crate::content::load_core_registry().expect("core content loads")
+    }
+
+    const ORIGIN: ChunkPos = ChunkPos::new(0, 0, 0);
 
     #[test]
     fn a_refusal_with_an_unknown_block_is_not_trusted() {
@@ -424,14 +491,6 @@ mod tests {
         assert_eq!(check(5, 7), RevisionCheck::Gap);
         assert_eq!(check(u32::MAX, 3), RevisionCheck::Gap);
     }
-
-    use super::*;
-
-    fn registry() -> BlockRegistry {
-        crate::content::load_core_registry().expect("core content loads")
-    }
-
-    const ORIGIN: ChunkPos = ChunkPos::new(0, 0, 0);
 
     #[test]
     fn uniform_and_encoded_chunks_decode() {
