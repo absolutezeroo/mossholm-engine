@@ -66,6 +66,7 @@ impl ChunkBlob {
     /// `chunk` table refuses (empty, or longer than the codec writes), which
     /// `encode_compressed` never produces: saving them would fail the tick's whole
     /// transaction, so the caller treats `None` as a bug in the chunk, not as a save.
+    #[must_use]
     pub fn from_payload(payload: &ChunkPayload) -> Option<Self> {
         let blob = match payload {
             ChunkPayload::Uniform(block) => Self {

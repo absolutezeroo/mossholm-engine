@@ -273,7 +273,7 @@ impl Model {
                 "journal rows of a chunk with no checkpoint"
             );
             if let Some(stored) = self.disk.get_mut(&edit.chunk) {
-                stored.edits.push(edit.clone());
+                stored.edits.push(*edit);
             }
         }
         // Each checkpoint holds the chunk at the end of the tick: it replaces the chunk and

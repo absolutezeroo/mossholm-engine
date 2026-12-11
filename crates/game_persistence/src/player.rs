@@ -6,12 +6,16 @@
 //! Writes (players in the tick batch, `database/players.rs`) came with step S4c-2; reads (on
 //! the reader lane) come with S4c-3.
 
+mod batch;
+
 use std::num::NonZeroU32;
 
 use game_protocol::PlayerId;
 use game_voxel::SubBlockPos;
 
 use crate::DbError;
+
+pub use batch::{NewPlayer, PlayerJoin, PlayerSave};
 
 #[cfg(test)]
 mod tests;
@@ -161,6 +165,7 @@ impl PlayerSession {
     }
 
     /// The next login's session, `None` past `u32::MAX` logins of one player.
+    #[must_use]
     pub const fn next(self) -> Option<Self> {
         match self.0.checked_add(1) {
             Some(next) => Some(Self(next)),

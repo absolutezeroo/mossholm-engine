@@ -33,10 +33,15 @@ fn at(x: i32, flying: bool) -> PlayerSnapshot {
 
 fn new_player(raw: u32, client: u64) -> NewPlayer {
     NewPlayer {
-        id: id(raw),
+        player: id(raw),
         identity: IdentityKey::dev_client(client),
         snapshot: at(0, false),
     }
+}
+
+/// The join of player `raw` whose session in the database is `from`.
+fn join(raw: u32, from: u32) -> PlayerJoin {
+    PlayerJoin::new(id(raw), session(from)).unwrap()
 }
 
 fn save(raw: u32, at_session: u32, snapshot: PlayerSnapshot) -> PlayerSave {
@@ -119,11 +124,7 @@ fn players_commit_with_the_chunks_of_their_tick() {
         commit(
             &db,
             TickBatch {
-                joins: vec![PlayerJoin {
-                    player: id(1),
-                    from: PlayerSession::FIRST,
-                    to: session(2),
-                }],
+                joins: vec![join(1, 1)],
                 player_saves: vec![save(1, 2, at(4_096, true))],
                 ..TickBatch::default()
             },
@@ -157,11 +158,7 @@ fn a_stale_session_save_rolls_its_tick_back_and_halts() {
         commit(
             &db,
             TickBatch {
-                joins: vec![PlayerJoin {
-                    player: id(1),
-                    from: PlayerSession::FIRST,
-                    to: session(2),
-                }],
+                joins: vec![join(1, 1)],
                 ..TickBatch::default()
             },
         )
@@ -220,11 +217,7 @@ fn a_stale_session_save_rolls_its_tick_back_and_halts() {
 fn a_join_or_a_save_without_its_row_fails() {
     for batch in [
         TickBatch {
-            joins: vec![PlayerJoin {
-                player: id(1),
-                from: session(3),
-                to: session(4),
-            }],
+            joins: vec![join(1, 3)],
             ..TickBatch::default()
         },
         TickBatch {
@@ -253,16 +246,23 @@ fn a_join_or_a_save_without_its_row_fails() {
     }
 }
 
+/// A join moves to the next session, and there is none after the last `u32` session: a join
+/// to any other session cannot be built.
+#[test]
+fn a_join_moves_to_the_next_session() {
+    let joined = join(7, 41);
+    assert_eq!(
+        (joined.player(), joined.from(), joined.to()),
+        (id(7), session(41), session(42))
+    );
+    assert_eq!(PlayerJoin::new(id(7), session(u32::MAX)), None);
+}
+
 /// What the server never sends is refused before anything is written: a player created or
-/// joined twice in a tick, saved twice, or joining to another session than the next one; and
-/// an id the allocator already gave fails on the key.
+/// joined twice in a tick, or saved twice; and an id the allocator already gave fails on the
+/// key.
 #[test]
 fn batches_the_server_could_not_mean_are_refused() {
-    let join = |from, to| PlayerJoin {
-        player: id(1),
-        from: session(from),
-        to: session(to),
-    };
     for (batch, why) in [
         (
             TickBatch {
@@ -274,17 +274,10 @@ fn batches_the_server_could_not_mean_are_refused() {
         (
             TickBatch {
                 new_players: vec![new_player(1, 5)],
-                joins: vec![join(1, 2)],
+                joins: vec![join(1, 1)],
                 ..TickBatch::default()
             },
             "created and joined",
-        ),
-        (
-            TickBatch {
-                joins: vec![join(1, 3)],
-                ..TickBatch::default()
-            },
-            "a session skipped",
         ),
         (
             TickBatch {
@@ -310,7 +303,7 @@ fn batches_the_server_could_not_mean_are_refused() {
         ),
         (
             TickBatch {
-                joins: vec![join(1, 2)],
+                joins: vec![join(1, 1)],
                 player_saves: vec![save(1, 1, at(0, false))],
                 ..TickBatch::default()
             },

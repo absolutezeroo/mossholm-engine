@@ -8,8 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_protocol::PlayerId;
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
-use crate::batch::{NewPlayer, PlayerJoin, PlayerSave};
-use crate::player::{PlayerSession, PlayerSnapshot};
+use crate::player::{NewPlayer, PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot};
 use crate::{DbError, TickBatch};
 
 #[cfg(test)]
@@ -17,17 +16,17 @@ mod tests;
 
 /// What the server promises about a batch's players, checked before anything is written: a
 /// player is created or joins at most once per tick, two new players never share an
-/// identity, a join moves its session to the next one, a player is saved at most once (the
-/// tick keeps its newest snapshot), and the save of a player created or joining this tick
-/// carries the session it starts (an inconsistent batch is a server bug: refused as such,
-/// never reported as a stale session).
+/// identity, a player is saved at most once (the tick keeps its newest snapshot), and the
+/// save of a player created or joining this tick carries the session it starts (an
+/// inconsistent batch is a server bug: refused as such, never reported as a stale session).
+/// A join always moves to the next session: [`PlayerJoin::new`] builds nothing else.
 pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
     let mut starting = BTreeMap::new();
     for (player, session) in batch
         .new_players
         .iter()
-        .map(|new| (new.id, PlayerSession::FIRST))
-        .chain(batch.joins.iter().map(|join| (join.player, join.to)))
+        .map(|new| (new.player, PlayerSession::FIRST))
+        .chain(batch.joins.iter().map(|join| (join.player(), join.to())))
     {
         if starting.insert(player, session).is_some() {
             return Err(DbError::InvalidBatch(format!(
@@ -44,19 +43,7 @@ pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
     {
         return Err(DbError::InvalidBatch(format!(
             "two new players share the identity of player {}",
-            new.id.get()
-        )));
-    }
-    if let Some(join) = batch
-        .joins
-        .iter()
-        .find(|join| join.from.next() != Some(join.to))
-    {
-        return Err(DbError::InvalidBatch(format!(
-            "player {} joins from session {} to {}",
-            join.player.get(),
-            join.from.get(),
-            join.to.get()
+            new.player.get()
         )));
     }
     let mut saved = BTreeSet::new();
@@ -89,13 +76,13 @@ pub(super) async fn write_new_players(
     now_ms: i64,
 ) -> Result<(), DbError> {
     for NewPlayer {
-        id,
+        player,
         identity,
         snapshot,
     } in new_players
     {
         sqlx::query("INSERT INTO player (id, created_ms) VALUES (?1, ?2)")
-            .bind(i64::from(id.get()))
+            .bind(i64::from(player.get()))
             .bind(now_ms)
             .execute(&mut **tx)
             .await?;
@@ -105,7 +92,7 @@ pub(super) async fn write_new_players(
         )
         .bind(identity.provider().as_db())
         .bind(identity.subject())
-        .bind(i64::from(id.get()))
+        .bind(i64::from(player.get()))
         .bind(now_ms)
         .execute(&mut **tx)
         .await?;
@@ -115,7 +102,7 @@ pub(super) async fn write_new_players(
              (player, session, x, y, z, yaw, flying, login_ms, saved_ms) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
         )
-        .bind(i64::from(id.get()))
+        .bind(i64::from(player.get()))
         .bind(i64::from(PlayerSession::FIRST.get()))
         .bind(x)
         .bind(y)
@@ -136,14 +123,15 @@ pub(super) async fn write_joins(
     joins: &[PlayerJoin],
     now_ms: i64,
 ) -> Result<(), DbError> {
-    for &PlayerJoin { player, from, to } in joins {
+    for join in joins {
+        let (player, from) = (join.player(), join.from());
         let done = sqlx::query(
             "UPDATE player_state SET session = ?3, login_ms = ?4 \
              WHERE player = ?1 AND session = ?2",
         )
         .bind(i64::from(player.get()))
         .bind(i64::from(from.get()))
-        .bind(i64::from(to.get()))
+        .bind(i64::from(join.to().get()))
         .bind(now_ms)
         .execute(&mut **tx)
         .await?;

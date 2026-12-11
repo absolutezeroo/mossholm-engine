@@ -149,7 +149,9 @@ fn the_schema_refuses_rows_the_code_would_never_write() {
         let oversized = i64::try_from(MAX_COMPRESSED_CHUNK_LEN + 1).unwrap();
         // A dictionary id is set exactly for the dictionary codec.
         assert!(
-            execute(&db, chunk, ints(&[key, 1, 1, 0, 9, 430])).await.is_err(),
+            execute(&db, chunk, ints(&[key, 1, 1, 0, 9, 430]))
+                .await
+                .is_err(),
             "dictionary id without the dictionary codec"
         );
         assert_eq!(
@@ -169,7 +171,10 @@ fn the_schema_refuses_rows_the_code_would_never_write() {
         // Reading `dict_id` as NULL needs a NULL bind: the valid row goes through its own SQL.
         let valid = "INSERT INTO chunk (key, format, codec, revision, data) \
                      VALUES (?1, 1, ?2, ?3, zeroblob(?4))";
-        assert_eq!(execute(&db, valid, ints(&[key, 1, 9, 430])).await.unwrap(), 1);
+        assert_eq!(
+            execute(&db, valid, ints(&[key, 1, 9, 430])).await.unwrap(),
+            1
+        );
         for (values, why) in [
             (&[-1, 1, 9, 430][..], "negative key"),
             (&[key + 1, 3, 9, 430], "unknown codec"),
@@ -191,7 +196,9 @@ fn the_schema_refuses_rows_the_code_would_never_write() {
         let edit = "INSERT INTO chunk_edits (chunk, seq, revision, local, block) \
                     VALUES (?1, ?2, ?3, ?4, ?5)";
         assert_eq!(
-            execute(&db, edit, ints(&[key, 1, 10, 32_767, 0])).await.unwrap(),
+            execute(&db, edit, ints(&[key, 1, 10, 32_767, 0]))
+                .await
+                .unwrap(),
             1
         );
         for (values, why) in [

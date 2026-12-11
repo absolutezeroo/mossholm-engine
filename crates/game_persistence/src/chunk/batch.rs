@@ -6,7 +6,7 @@ use game_voxel::{BlockId, ChunkRevision, LocalPos};
 use super::{ChunkBlob, ChunkKey};
 
 /// One block edit of the tick, journaled in `chunk_edits`.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct JournalEdit {
     pub chunk: ChunkKey,
     /// The chunk's revision once this edit is applied.

@@ -26,13 +26,13 @@ mod settings;
 pub(crate) mod test_support;
 mod writer;
 
-pub use batch::{NewPlayer, PlayerJoin, PlayerSave, TickBatch};
+pub use batch::TickBatch;
 pub use chunk::{Checkpoint, ChunkBlob, ChunkCodec, ChunkKey, JournalEdit, SavedChunk};
 pub use database::{MIN_SQLITE_VERSION, OpenInfo, PAGE_SIZE};
 pub use error::{DbError, OpenError, SendError};
 pub use player::{
-    IdentityKey, IdentityProvider, MAX_SUBJECT_LEN, PlayerSession, PlayerSnapshot,
-    player_id_from_db,
+    IdentityKey, IdentityProvider, MAX_SUBJECT_LEN, NewPlayer, PlayerJoin, PlayerSave,
+    PlayerSession, PlayerSnapshot, player_id_from_db,
 };
 pub use request::{MetaKey, Outcome, Reply, Request, RequestId};
 pub use settings::{
