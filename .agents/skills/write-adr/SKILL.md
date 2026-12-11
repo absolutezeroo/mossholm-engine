@@ -39,7 +39,7 @@ No ADR needed for an implementation detail that is reversible in one PR.
 5. Add the row to the table in `docs/adr/README.md`.
 6. Propagate the consequences:
    - a new "always / never" rule goes into `docs/INVARIANTS.md`, with how it is checked, and into the relevant `AGENTS.md` if an agent needs to know it;
-   - a new crate or a new boundary goes into `docs/ARCHITECTURE.md`, the map in `AGENTS.md` and `FORBIDDEN_DEPS` in `crates/xtask/src/main.rs`;
+   - a new crate or a new boundary goes into `docs/ARCHITECTURE.md`, the map in `AGENTS.md` and `ALLOWED_DEPS` / `FORBIDDEN_DEPS` in `crates/xtask/src/main.rs`;
    - a new term goes into `docs/GLOSSARY.md`;
    - a procedure that changes updates the relevant skill (in `.agents/skills/`, then `cargo xtask sync-skills`).
 

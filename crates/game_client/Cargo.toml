@@ -74,5 +74,6 @@ crossbeam-channel = { workspace = true, optional = true }
 # A test server in the same process as the client (crossbeam transport, manual time).
 lightyear = { workspace = true, features = ["server"] }
 # The real server, in the same process, for the end-to-end edit tests (`net/tests/edits.rs`).
-# Test-only: `cargo xtask deps-check` checks normal dependencies, which never include it.
+# Test-only: the one dev-dependency exception of `cargo xtask deps-check` (`DEV_DEP_EXCEPTIONS`);
+# its normal dependencies never include it.
 game_server.workspace = true

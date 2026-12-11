@@ -143,3 +143,25 @@ fn explored_chunks_are_saved_and_load_back_without_the_generator() {
     drop(second);
     writer.shutdown().unwrap();
 }
+
+/// A load's back-off lasts exactly `chunk_load_retry_ticks` from the failure: still on one
+/// tick before, over at the delay, also across the tick counter's wrap.
+#[test]
+fn a_back_off_lasts_exactly_its_delay() {
+    let pos = ChunkPos::new(1, 0, 0);
+    for failed in [Tick(10), Tick(u32::MAX - 1)] {
+        let mut generation = ChunkGeneration::default();
+        generation.back_off_from(pos, failed);
+        let at = |after: u32| Tick(failed.0.wrapping_add(after));
+        assert!(
+            !generation.expire_back_offs(at(4), 5),
+            "{failed:?}: one tick early"
+        );
+        assert!(generation.backing_off(pos));
+        assert!(
+            generation.expire_back_offs(at(5), 5),
+            "{failed:?}: at the delay"
+        );
+        assert!(!generation.backing_off(pos));
+    }
+}

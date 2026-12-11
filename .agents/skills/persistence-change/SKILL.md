@@ -62,7 +62,7 @@ Items are never stored in chunk blobs (INV-26): an item on the ground is a row. 
 
 ## 6. Tests (mandatory)
 
-- Real files in a temporary folder per test (`database/tests.rs`'s `TempDir`, `block_on` on a current-thread runtime), no `DATABASE_URL`, no `#[sqlx::test]`.
+- Real files in a temporary folder per test (`TempDir` and the other shared helpers of `src/test_support.rs`: `block_on` on a current-thread runtime, `open`, `commit`, `execute`...; `game_server` has its own `src/test_support.rs` with `TempDir` and `WriteLock`, a write lock held from outside the writer), no `DATABASE_URL`, no `#[sqlx::test]`.
 - For a schema change: migrations down and up; reopening an existing file keeps its rows.
 - For a request: nominal case, every refusal (bad state, missing row, reused id), atomicity (a failing row leaves nothing of the request written), the round trip through the writer thread (`writer/tests.rs`) and the tick side (`a_full_queue_refuses_without_waiting`).
 - For a world-level change: open, close (`WorldCloser::close`), reopen, compare (`game_server/src/world/database/tests.rs`).

@@ -287,6 +287,21 @@ impl ChunkGeneration {
         self.failed_loads.contains_key(&pos)
     }
 
+    /// Starts `pos`'s back-off as if its load failed at `failed` (tests).
+    #[cfg(test)]
+    pub(crate) fn back_off_from(&mut self, pos: ChunkPos, failed: Tick) {
+        self.failed_loads.insert(pos, failed);
+    }
+
+    /// Ends the back-offs at least `retry_ticks` old at `now` (wrapping tick arithmetic):
+    /// those chunks may be acquired again. Returns whether one ended.
+    pub(crate) fn expire_back_offs(&mut self, now: Tick, retry_ticks: u32) -> bool {
+        let before = self.failed_loads.len();
+        self.failed_loads
+            .retain(|_, &mut failed| ticks_since(now, failed) < retry_ticks);
+        self.failed_loads.len() < before
+    }
+
     /// Threads of the generation pool, once built (at the first task).
     pub fn threads(&self) -> Option<usize> {
         self.pool.as_ref().map(TaskPool::thread_num)
@@ -444,12 +459,7 @@ pub(crate) fn spawn_generation(
     }
     // Back-offs that ran out: those chunks may be acquired again, and every stream looks at
     // its queue again, since it may have passed them as handled.
-    let backing_off = generation.failed_loads.len();
-    let retry_ticks = limits.load_retry_ticks();
-    generation
-        .failed_loads
-        .retain(|_, &mut failed| ticks_since(*tick, failed) < retry_ticks);
-    if generation.failed_loads.len() < backing_off {
+    if generation.expire_back_offs(*tick, limits.load_retry_ticks()) {
         for mut stream in &mut streams {
             stream.chunks_mut().rescan_generation();
         }

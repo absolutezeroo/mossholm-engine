@@ -57,7 +57,7 @@ Pitfalls:
    workspace = true
    ```
 4. Add it to `[workspace.dependencies]` (`game_xxx = { path = "crates/game_xxx" }`) if other crates use it.
-5. Update the code map in `AGENTS.md` and `docs/ARCHITECTURE.md`, and the `FORBIDDEN_DEPS` rules in `crates/xtask/src/main.rs`.
+5. Update the code map in `AGENTS.md` and `docs/ARCHITECTURE.md`, and the dependency rules in `crates/xtask/src/main.rs`: the crate's row in `ALLOWED_DEPS` (the workspace crates it may depend on, the map's "May depend on" column) and, if needed, `FORBIDDEN_DEPS` (external crates it must not pull in). `cargo xtask deps-check` refuses a workspace crate without a row.
 6. Create `crates/<name>/AGENTS.md` (local rules, short) and `crates/<name>/CLAUDE.md` containing `@AGENTS.md`.
 7. Check: `cargo check --workspace && cargo xtask deps-check`.
 
