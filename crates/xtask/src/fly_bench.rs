@@ -12,10 +12,9 @@
 //! `target/fly-bench/`; `--compare` prints several such files side by side.
 //!
 //! Std only: the channel is plain HTTP/1.1 on 127.0.0.1 ([`rpc`]), the JSON is read by
-//! [`json`], the analysis ([`analysis`]) is a pure function of the JSONL lines.
+//! [`crate::json`], the analysis ([`analysis`]) is a pure function of the JSONL lines.
 
 mod analysis;
-mod json;
 mod rpc;
 
 use std::fs::{self, File};
@@ -25,8 +24,8 @@ use std::process::{Child, Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use self::json::Json;
 use self::rpc::Client;
+use crate::json::Json;
 use crate::{Result, workspace_root};
 
 pub const USAGE: &str = "cargo xtask fly-bench <game executable> [options]

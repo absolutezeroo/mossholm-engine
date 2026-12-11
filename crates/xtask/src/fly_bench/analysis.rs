@@ -2,8 +2,8 @@
 //! remote/telemetry.rs`): frame time percentiles over every frame, distance flown, chunks
 //! streamed, and the rendering diagnostics, printed as a table with one column per run.
 
-use super::json::Json;
 use crate::Result;
+use crate::json::Json;
 
 /// A frame longer than this is a visible hitch (two frames at 60 Hz).
 pub const HITCH_MS: f64 = 33.0;

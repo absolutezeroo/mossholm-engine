@@ -3,7 +3,9 @@
 //! Commands:
 //! - `cargo xtask ci`: runs the CI checks locally.
 //! - `cargo xtask check`: fast loop (`cargo check --workspace --all-targets`).
-//! - `cargo xtask deps-check`: checks the layering rules between crates.
+//! - `cargo xtask deps-check`: checks the layering rules between crates: each crate's direct
+//!   workspace dependencies against its allowlist ([`ALLOWED_DEPS`]), and crates forbidden
+//!   anywhere in a crate's normal dependency tree ([`FORBIDDEN_DEPS`]).
 //! - `cargo xtask env-check`: environment variables read only by the configuration layers
 //!   (INV-22, [`env_check`]).
 //! - `cargo xtask sync-skills [--check]`: copies `.agents/skills` to `.claude/skills`
@@ -30,11 +32,14 @@
 
 mod env_check;
 mod fly_bench;
+mod json;
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+
+use crate::json::Json;
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -102,6 +107,74 @@ const FORBIDDEN_DEPS: &[(&str, &[&str])] = &[
         ],
     ),
 ];
+
+/// Workspace crates each workspace crate may name as a direct normal or build dependency: the
+/// "May depend on" column of the root `AGENTS.md` table (dependencies only go towards its
+/// left). A member without a row here is an error, so a new crate is placed in the layering
+/// before anything depends on it. External crates are not listed: [`FORBIDDEN_DEPS`] covers
+/// them.
+///
+/// A dev-dependency may also name any crate reachable through these rows (a test may use what
+/// its dependencies are built on), the crate itself (its own test-only features) and the
+/// documented [`DEV_DEP_EXCEPTIONS`].
+const ALLOWED_DEPS: &[(&str, &[&str])] = &[
+    ("game_voxel", &[]),
+    ("game_protocol", &["game_voxel"]),
+    ("game_content", &["game_voxel"]),
+    ("game_worldgen", &["game_voxel", "game_content"]),
+    ("game_sim", &["game_voxel", "game_protocol", "game_content"]),
+    ("game_net", &["game_protocol", "game_sim"]),
+    ("game_persistence", &["game_protocol", "game_voxel"]),
+    // Everything but the client (and the binaries).
+    (
+        "game_server",
+        &[
+            "game_voxel",
+            "game_protocol",
+            "game_content",
+            "game_worldgen",
+            "game_sim",
+            "game_net",
+            "game_persistence",
+        ],
+    ),
+    // Everything but persistence, world generation (INV-21) and the server (ADR 0018).
+    (
+        "game_client",
+        &[
+            "game_voxel",
+            "game_protocol",
+            "game_content",
+            "game_sim",
+            "game_net",
+        ],
+    ),
+    // The only crate that depends on both the client and the server (ADR 0018), and on the
+    // crates they are built on. Binary only: no row lists it.
+    (
+        "game",
+        &[
+            "game_voxel",
+            "game_protocol",
+            "game_content",
+            "game_worldgen",
+            "game_sim",
+            "game_net",
+            "game_persistence",
+            "game_server",
+            "game_client",
+        ],
+    ),
+    // Std only.
+    ("xtask", &[]),
+];
+
+/// Dev-dependencies allowed beyond the rule of [`ALLOWED_DEPS`]: `(crate, dependency, why)`.
+const DEV_DEP_EXCEPTIONS: &[(&str, &str, &str)] = &[(
+    "game_client",
+    "game_server",
+    "the real server in the same process, for the end-to-end tests (ADR 0018)",
+)];
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -312,7 +385,12 @@ fn config_template(check: bool) -> Result<()> {
 }
 
 fn deps_check() -> Result<()> {
-    let mut violations = Vec::new();
+    // `--no-deps`: the workspace members only, with the dependencies they declare.
+    let metadata = output("cargo", &["metadata", "--format-version", "1", "--no-deps"])?;
+    let metadata = Json::parse(&metadata).map_err(|e| format!("cargo metadata: {e}"))?;
+    let (members, dependencies) = workspace_dependencies(&metadata)?;
+    let mut violations =
+        layering_violations(&members, &dependencies, ALLOWED_DEPS, DEV_DEP_EXCEPTIONS);
     for (krate, forbidden) in FORBIDDEN_DEPS {
         let tree = output(
             "cargo",
@@ -343,10 +421,156 @@ fn deps_check() -> Result<()> {
         Ok(())
     } else {
         Err(format!(
-            "dependency rules violated (see ARCHITECTURE.md):\n  {}",
+            "dependency rules violated (see the workspace map of AGENTS.md and \
+             ARCHITECTURE.md):\n  {}",
             violations.join("\n  ")
         ))
     }
+}
+
+/// How a dependency is declared: `[dependencies]`, `[build-dependencies]` or
+/// `[dev-dependencies]` (target-specific tables included).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DepKind {
+    Normal,
+    Build,
+    Dev,
+}
+
+impl DepKind {
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Normal => "dependency",
+            Self::Build => "build-dependency",
+            Self::Dev => "dev-dependency",
+        }
+    }
+}
+
+/// A dependency a workspace member declares on another member.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct WorkspaceDep {
+    from: String,
+    to: String,
+    kind: DepKind,
+}
+
+/// The workspace members and their dependencies on each other, in `cargo metadata --no-deps`
+/// order (its `packages` are exactly the members). A dependency's `name` is the package's,
+/// even when the dependency is renamed; dependencies on other crates are left out.
+fn workspace_dependencies(metadata: &Json) -> Result<(Vec<String>, Vec<WorkspaceDep>)> {
+    let packages = metadata
+        .get("packages")
+        .and_then(Json::as_array)
+        .ok_or("cargo metadata: no `packages` array")?;
+    let mut members = Vec::with_capacity(packages.len());
+    for package in packages {
+        let name = package
+            .get("name")
+            .and_then(Json::as_str)
+            .ok_or("cargo metadata: a package has no name")?;
+        members.push(name.to_owned());
+    }
+    let mut dependencies = Vec::new();
+    for (package, from) in packages.iter().zip(&members) {
+        let declared = package
+            .get("dependencies")
+            .and_then(Json::as_array)
+            .ok_or_else(|| format!("cargo metadata: {from} has no `dependencies` array"))?;
+        for dependency in declared {
+            let to = dependency
+                .get("name")
+                .and_then(Json::as_str)
+                .ok_or_else(|| format!("cargo metadata: a dependency of {from} has no name"))?;
+            if !members.iter().any(|member| member == to) {
+                continue;
+            }
+            // `null` for a normal dependency.
+            let kind = match dependency.get("kind") {
+                None | Some(Json::Null) => DepKind::Normal,
+                Some(kind) => match kind.as_str() {
+                    Some("build") => DepKind::Build,
+                    Some("dev") => DepKind::Dev,
+                    _ => {
+                        return Err(format!(
+                            "cargo metadata: unknown dependency kind {kind:?} ({from} -> {to})"
+                        ));
+                    }
+                },
+            };
+            dependencies.push(WorkspaceDep {
+                from: from.clone(),
+                to: to.to_owned(),
+                kind,
+            });
+        }
+    }
+    Ok((members, dependencies))
+}
+
+/// A layering table: `(crate, workspace crates it may depend on)`.
+type Allowlist = [(&'static str, &'static [&'static str])];
+
+/// The row of `krate` in an allowlist, empty if it has none.
+fn allowed_for(krate: &str, allowed: &Allowlist) -> &'static [&'static str] {
+    match allowed.iter().find(|&&(name, _)| name == krate) {
+        Some(&(_, deps)) => deps,
+        None => &[],
+    }
+}
+
+/// Every crate reachable from `krate` through the allowlist, `krate` excluded unless a cycle
+/// leads back to it.
+fn reachable(krate: &str, allowed: &Allowlist) -> BTreeSet<&'static str> {
+    let mut seen = BTreeSet::new();
+    let mut stack = allowed_for(krate, allowed).to_vec();
+    while let Some(next) = stack.pop() {
+        if seen.insert(next) {
+            stack.extend_from_slice(allowed_for(next, allowed));
+        }
+    }
+    seen
+}
+
+/// The layering rule ([`ALLOWED_DEPS`]): every member has a row, its normal and build
+/// dependencies on other members are in that row, and its dev-dependencies are reachable
+/// through the rows, are the crate itself, or are listed in `dev_exceptions`.
+fn layering_violations(
+    members: &[String],
+    dependencies: &[WorkspaceDep],
+    allowed: &Allowlist,
+    dev_exceptions: &[(&str, &str, &str)],
+) -> Vec<String> {
+    let mut violations = Vec::new();
+    for member in members {
+        if !allowed.iter().any(|&(name, _)| name == member.as_str()) {
+            violations.push(format!(
+                "{member} has no row in ALLOWED_DEPS (crates/xtask/src/main.rs): place it in \
+                 the workspace map of AGENTS.md first"
+            ));
+        }
+    }
+    for WorkspaceDep { from, to, kind } in dependencies {
+        let (from, to) = (from.as_str(), to.as_str());
+        let ok = match kind {
+            DepKind::Normal | DepKind::Build => allowed_for(from, allowed).contains(&to),
+            DepKind::Dev => {
+                from == to
+                    || reachable(from, allowed).contains(to)
+                    || dev_exceptions
+                        .iter()
+                        .any(|&(krate, dependency, _)| krate == from && dependency == to)
+            }
+        };
+        if !ok {
+            violations.push(format!(
+                "{from} has a {} on {to}, which the layering does not allow (ALLOWED_DEPS, \
+                 DEV_DEP_EXCEPTIONS)",
+                kind.label()
+            ));
+        }
+    }
+    violations
 }
 
 fn sync_skills(check_only: bool) -> Result<()> {
@@ -556,5 +780,142 @@ mod tests {
             ]
         );
         assert_eq!(split_name_status(""), (vec![], vec![]));
+    }
+
+    /// A small layering: `c` on `b` on `a`.
+    const LAYERS: &Allowlist = &[("a", &[]), ("b", &["a"]), ("c", &["b"])];
+
+    fn dep(from: &str, to: &str, kind: DepKind) -> WorkspaceDep {
+        WorkspaceDep {
+            from: from.to_owned(),
+            to: to.to_owned(),
+            kind,
+        }
+    }
+
+    fn names(names: &[&str]) -> Vec<String> {
+        names.iter().map(|&name| name.to_owned()).collect()
+    }
+
+    #[test]
+    fn reachable_follows_the_rows() {
+        let from_c: Vec<&str> = reachable("c", LAYERS).into_iter().collect();
+        assert_eq!(from_c, ["a", "b"]);
+        assert!(reachable("a", LAYERS).is_empty());
+        assert!(reachable("unknown", LAYERS).is_empty());
+    }
+
+    #[test]
+    fn allowed_dependencies_pass() {
+        let deps = [
+            dep("b", "a", DepKind::Normal),
+            dep("c", "b", DepKind::Build),
+            // Reachable through `b`.
+            dep("c", "a", DepKind::Dev),
+            // Itself, for its own test-only features.
+            dep("b", "b", DepKind::Dev),
+            // A documented exception.
+            dep("a", "c", DepKind::Dev),
+        ];
+        let violations = layering_violations(
+            &names(&["a", "b", "c"]),
+            &deps,
+            LAYERS,
+            &[("a", "c", "a test")],
+        );
+        assert_eq!(violations, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_dependency_outside_the_rules_is_a_violation() {
+        let deps = [
+            // Reachable, but a normal dependency must be in the row itself.
+            dep("c", "a", DepKind::Normal),
+            // Upwards.
+            dep("a", "b", DepKind::Normal),
+            dep("b", "c", DepKind::Build),
+            // Upwards, no exception.
+            dep("a", "c", DepKind::Dev),
+        ];
+        let violations = layering_violations(&names(&["a", "b", "c"]), &deps, LAYERS, &[]);
+        assert_eq!(violations.len(), 4, "{violations:?}");
+        assert!(violations[0].starts_with("c has a dependency on a"));
+        assert!(violations[1].starts_with("a has a dependency on b"));
+        assert!(violations[2].starts_with("b has a build-dependency on c"));
+        assert!(violations[3].starts_with("a has a dev-dependency on c"));
+    }
+
+    #[test]
+    fn a_member_without_a_row_is_a_violation() {
+        let violations = layering_violations(&names(&["a", "d"]), &[], LAYERS, &[]);
+        assert_eq!(violations.len(), 1, "{violations:?}");
+        assert!(violations[0].starts_with("d has no row"));
+    }
+
+    #[test]
+    fn the_workspace_table_keeps_the_agents_md_rules() {
+        for &(krate, deps) in ALLOWED_DEPS {
+            for &dependency in deps {
+                assert!(
+                    ALLOWED_DEPS.iter().any(|&(name, _)| name == dependency),
+                    "{krate} lists {dependency}, which has no row"
+                );
+            }
+            // Dependencies go one way: no crate reaches itself.
+            assert!(
+                !reachable(krate, ALLOWED_DEPS).contains(krate),
+                "a cycle through {krate}"
+            );
+            // The binaries are never dependencies.
+            assert!(
+                !deps.contains(&"game") && !deps.contains(&"xtask"),
+                "{krate}"
+            );
+        }
+        // INV-21 and ADR 0018: the client reaches neither persistence, world generation nor
+        // the server, and the server does not reach the client.
+        let client = reachable("game_client", ALLOWED_DEPS);
+        for forbidden in ["game_persistence", "game_worldgen", "game_server"] {
+            assert!(
+                !client.contains(forbidden),
+                "game_client reaches {forbidden}"
+            );
+        }
+        assert!(!reachable("game_server", ALLOWED_DEPS).contains("game_client"));
+    }
+
+    #[test]
+    fn reads_workspace_dependencies_from_cargo_metadata() {
+        let metadata = Json::parse(
+            r#"{"packages": [
+                {"name": "a", "dependencies": [
+                    {"name": "serde", "kind": null},
+                    {"name": "b", "kind": null, "rename": "bee"},
+                    {"name": "b", "kind": "dev"},
+                    {"name": "a", "kind": "dev"}
+                ]},
+                {"name": "b", "dependencies": [
+                    {"name": "a", "kind": "build", "target": "cfg(unix)"}
+                ]}
+            ]}"#,
+        )
+        .unwrap();
+        let (members, deps) = workspace_dependencies(&metadata).unwrap();
+        assert_eq!(members, ["a", "b"]);
+        assert_eq!(
+            deps,
+            [
+                dep("a", "b", DepKind::Normal),
+                dep("a", "b", DepKind::Dev),
+                dep("a", "a", DepKind::Dev),
+                dep("b", "a", DepKind::Build),
+            ]
+        );
+        let unknown_kind = Json::parse(
+            r#"{"packages": [{"name": "a", "dependencies": [{"name": "a", "kind": "weird"}]}]}"#,
+        )
+        .unwrap();
+        assert!(workspace_dependencies(&unknown_kind).is_err());
+        assert!(workspace_dependencies(&Json::parse("{}").unwrap()).is_err());
     }
 }

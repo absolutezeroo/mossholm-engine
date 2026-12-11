@@ -40,7 +40,7 @@ Prefer `cargo xtask …` over shell scripts: it is the repository's entry point.
 
 ## Workspace map
 
-Allowed dependencies: only towards the left of the table (checked by `cargo xtask deps-check`).
+Allowed dependencies: only towards the left of the table, as listed in "May depend on" (checked by `cargo xtask deps-check`: `ALLOWED_DEPS` in `crates/xtask/src/main.rs` mirrors this column; a dev-dependency may also use what its allowed crates are built on, itself, and the documented exception `game_client` → `game_server`).
 
 | Crate | Role | May depend on | Forbidden |
 |---|---|---|---|
@@ -53,7 +53,7 @@ Allowed dependencies: only towards the left of the table (checked by `cargo xtas
 | `game_persistence` | SQL, migrations, transactional items | `game_protocol`, `game_voxel` | Bevy |
 | `game_server` (lib + bin) | authority, validation, AOI, chunk streaming | all except client | rendering (`wgpu`, `bevy_render`), `game_client` |
 | `game_client` (lib + bin, ADR 0018) | toon rendering, input, prediction | all except persistence/server/worldgen | `sqlx`, `game_persistence`, `game_worldgen`, `game_server` |
-| `game` (bin, ADR 0018) | player executable: client + integrated server on its own thread (single player; open to LAN planned) | `game_client`, `game_server` (the only crate allowed to depend on both) | being a dependency (binary only) |
+| `game` (bin, ADR 0018) | player executable: client + integrated server on its own thread (single player; open to LAN planned) | `game_client`, `game_server` (the only crate allowed to depend on both) and the crates they are built on | being a dependency (binary only) |
 | `xtask` (bin) | automation | std only | — |
 
 Each crate has its own `AGENTS.md` with its rules: read it before modifying the crate.

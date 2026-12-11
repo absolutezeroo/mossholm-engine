@@ -1,5 +1,5 @@
 //! A small JSON reader (xtask stays dependency-free): enough for the debug channel's JSON-RPC
-//! answers and the telemetry JSONL lines. Numbers are `f64`, objects keep their key order,
+//! answers, the telemetry JSONL lines (`fly_bench`) and `cargo metadata` (`deps-check`). Numbers are `f64`, objects keep their key order,
 //! nesting is bounded.
 
 /// Deepest nesting accepted: the telemetry lines nest 4 levels.
