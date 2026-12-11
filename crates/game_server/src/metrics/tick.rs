@@ -82,9 +82,7 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 /// The system of a phase mark: reads the clock into the [`TickClock`] field `field` picks.
-fn mark(
-    field: fn(&mut TickClock) -> &mut Option<Instant>,
-) -> impl FnMut(ResMut<'_, TickClock>) {
+fn mark(field: fn(&mut TickClock) -> &mut Option<Instant>) -> impl FnMut(ResMut<'_, TickClock>) {
     move |mut clock: ResMut<'_, TickClock>| *field(&mut clock) = Some(Instant::now())
 }
 

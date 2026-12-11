@@ -1,6 +1,7 @@
 //! Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 //!
-//! It validates every client intent against its own state; see `crates/game_server/AGENTS.md`.
+//! It validates every client intent against its own state (one reader routes them,
+//! `intents.rs`); see `crates/game_server/AGENTS.md` for the rules.
 //! The binary (`main.rs`) reads the settings, binds the UDP socket and runs the app; the
 //! `game` binary runs the same app on a thread with an in-memory link (integrated server,
 //! ADR 0018). This library holds what both share and everything a test can run in-process.
