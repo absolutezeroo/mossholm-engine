@@ -1,0 +1,145 @@
+//! The world database under the pipeline: explored chunks are saved and come back without
+//! the generator; a failed load is retried after its back-off and never generated over.
+
+use game_persistence::{DbSettings, Request, TickBatch, WorldDb};
+use game_voxel::{ChunkRevision, LocalPos};
+
+use super::*;
+use crate::test_support::{TempDir, uniform_checkpoint};
+
+/// Fix of the S4b-5c review, failed before (the streams' generation cursor had passed the
+/// chunks whose load failed, so after their back-off nothing acquired them again and a
+/// player standing still got no more chunks): loads fail for a while (a closed load queue
+/// stands for any passing failure), nothing is generated over them, then loads work again and
+/// the saved chunk reaches the idle stream, read from the database.
+#[test]
+fn a_failed_load_is_retried_after_its_back_off_and_never_generated_over() {
+    let closed_dir = TempDir::new("world", "retry-closed");
+    let live_dir = TempDir::new("world", "retry-live");
+    // A database already closed: every load answers `Closed`.
+    let closed = WorldDb::open(&closed_dir.db(), DbSettings::default()).unwrap();
+    let closed_loads = closed.loads.clone();
+    closed.writer.shutdown().unwrap();
+    // The live one holds the chunk at the stream's centre.
+    let centre = ChunkPos::new(0, 0, 0);
+    let WorldDb {
+        mut client,
+        loads,
+        writer,
+        ..
+    } = WorldDb::open(&live_dir.db(), DbSettings::default()).unwrap();
+    client
+        .call_blocking(Request::CommitTick(TickBatch {
+            checkpoints: vec![uniform_checkpoint(centre, ChunkRevision(3), BlockId(2))],
+            ..Default::default()
+        }))
+        .unwrap();
+
+    let generated = Arc::new(Mutex::new(Vec::new()));
+    let calls = Arc::clone(&generated);
+    let generator = ChunkGenerator::from_fn(move |pos| {
+        calls.lock().unwrap().push(pos);
+        ChunkStorage::Uniform(BlockId(1))
+    });
+    let limits = WorldLimits {
+        load_retry_ticks: 5,
+        ..WorldLimits::default()
+    };
+    let mut app = app(generator, limits);
+    app.insert_resource(WorldLoads(closed_loads));
+    add_stream(&mut app, SMALL, centre);
+    tick_until(&mut app, |app| {
+        app.world().resource::<ChunkGeneration>().load_retries > 0
+    });
+    for _ in 0..20 {
+        tick(&mut app);
+    }
+    assert!(loaded(&app).is_empty(), "nothing acquired while loads fail");
+    assert!(
+        generated.lock().unwrap().is_empty(),
+        "nothing generated over a failed load"
+    );
+
+    // Loads work again: the stream, which never moved, gets its chunks.
+    app.insert_resource(WorldLoads(loads));
+    tick_until(&mut app, |app| loaded(app).contains(&centre));
+    let world = app.world().resource::<VoxelWorld>();
+    assert_eq!(
+        world
+            .chunk(centre)
+            .map(|chunk| chunk.get(LocalPos::new(0, 0, 0).unwrap())),
+        Some(BlockId(2)),
+        "read from the database"
+    );
+    assert!(!generated.lock().unwrap().contains(&centre));
+    assert!(app.world().resource::<ChunkGeneration>().loaded >= 1);
+    drop(app);
+    writer.shutdown().unwrap();
+}
+
+/// Step S4b-6a, failed before (a chunk never edited was never saved, so every visit generated
+/// it again, and a later generator would change what players had seen): the chunks a stream
+/// explores get their first save from the checkpoint scheduler; after a restart they are read
+/// back from the world database, the generator never called.
+#[test]
+fn explored_chunks_are_saved_and_load_back_without_the_generator() {
+    let temp = TempDir::new("world", "explored");
+    let path = temp.db();
+    let centre = ChunkPos::new(0, 0, 0);
+    let wanted = SMALL.wanted(centre);
+
+    // Session 1: generated, never edited, saved.
+    let WorldDb {
+        client,
+        loads,
+        writer,
+        ..
+    } = WorldDb::open(&path, DbSettings::default()).unwrap();
+    let (generator, calls) = counting();
+    let mut first = app(generator, WorldLimits::default());
+    first
+        .insert_resource(WorldDatabase(client))
+        .insert_resource(WorldLoads(loads));
+    add_stream(&mut first, SMALL, centre);
+    tick_until(&mut first, |app| {
+        let saves = app.world().resource::<ChunkSaves>();
+        loaded(app).len() == wanted.len()
+            && wanted
+                .iter()
+                .all(|&pos| !saves.needs_first_save(pos) && !saves.is_unconfirmed(pos))
+    });
+    assert_eq!(calls.lock().unwrap().len(), wanted.len(), "a new world");
+    drop(first);
+    writer.shutdown().unwrap();
+
+    // Session 2: every chunk read back as it was generated; no generator call.
+    let WorldDb {
+        client,
+        loads,
+        writer,
+        ..
+    } = WorldDb::open(&path, DbSettings::default()).unwrap();
+    let (generator, calls) = counting();
+    let mut second = app(generator, WorldLimits::default());
+    second
+        .insert_resource(WorldDatabase(client))
+        .insert_resource(WorldLoads(loads));
+    add_stream(&mut second, SMALL, centre);
+    tick_until(&mut second, |app| loaded(app).len() == wanted.len());
+    assert!(calls.lock().unwrap().is_empty(), "nothing generated");
+    assert_eq!(
+        second.world().resource::<ChunkGeneration>().loaded,
+        wanted.len() as u64
+    );
+    let world = second.world().resource::<VoxelWorld>();
+    for &pos in &wanted {
+        assert_eq!(world.chunk(pos), Some(&uniform_at(pos)), "{pos:?}");
+    }
+    let saves = second.world().resource::<ChunkSaves>();
+    assert!(
+        wanted.iter().all(|&pos| !saves.needs_first_save(pos)),
+        "read back: on disk"
+    );
+    drop(second);
+    writer.shutdown().unwrap();
+}

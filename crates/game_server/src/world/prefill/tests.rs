@@ -1,46 +1,25 @@
 //! Prefilling writes the cylinder as checkpoints that load back as the generated chunks, and
 //! never overwrites a saved chunk. A real world folder and database in a temporary folder.
 
-use std::path::{Path, PathBuf};
+use game_persistence::JournalEdit;
+use game_protocol::WorldToClient;
+use game_voxel::{BlockId, ChunkRevision, LocalPos};
 
 use super::*;
-use crate::config::ServerConfig;
+use crate::open_world;
+use crate::test_support::{TempDir, core_pack, uniform_checkpoint, worlds_config};
 use crate::world::acquire::{Acquired, acquire_blocking};
 use crate::world::{OpenedStore, open_world_database};
-use crate::{load_core_pack, open_world};
 
-/// A fresh worlds folder, removed when dropped (after the world, which holds its lock).
-struct TempWorlds(PathBuf);
-
-impl TempWorlds {
-    fn new(test: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("voxel-prefill-{test}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        Self(dir)
-    }
-
-    fn open(&self) -> (OpenedStore, WorldGenerator) {
-        let dir = self.0.display().to_string();
-        let env = move |name: &str| (name == crate::env::WORLDS_DIR).then(|| dir.clone());
-        let config = ServerConfig::from_env(&env).unwrap().config;
-        let (registry, pack) = load_core_pack(Path::new(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../content"
-        )))
-        .unwrap();
-        let opened = open_world(&config, &registry, &pack).unwrap();
-        let store = open_world_database(&config, opened, &registry).unwrap();
-        let world = &store.world;
-        let generator =
-            WorldGenerator::new(world.meta.seed, &world.worldgen, &world.registry).unwrap();
-        (store, generator)
-    }
-}
-
-impl Drop for TempWorlds {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
+/// Opens (or creates) the default world in `worlds` with the core pack, and its generator.
+fn open(worlds: &TempDir) -> (OpenedStore, WorldGenerator) {
+    let config = worlds_config(&worlds.0);
+    let (registry, pack) = core_pack();
+    let opened = open_world(&config, &registry, &pack).unwrap();
+    let store = open_world_database(&config, opened, &registry).unwrap();
+    let world = &store.world;
+    let generator = WorldGenerator::new(world.meta.seed, &world.worldgen, &world.registry).unwrap();
+    (store, generator)
 }
 
 #[test]
@@ -65,8 +44,8 @@ fn the_cylinder_is_round_and_bounded() {
 /// (no generator call), and a second prefill writes nothing: it never overwrites a save.
 #[test]
 fn a_prefilled_world_loads_its_generated_chunks_and_is_never_overwritten() {
-    let worlds = TempWorlds::new("written");
-    let (mut store, generator) = worlds.open();
+    let worlds = TempDir::new("prefill", "written");
+    let (mut store, generator) = open(&worlds);
     let reference = ChunkGenerator::new(Arc::new(
         WorldGenerator::new(
             store.world.meta.seed,
@@ -84,7 +63,11 @@ fn a_prefilled_world_loads_its_generated_chunks_and_is_never_overwritten() {
     let block_count = store.world.registry.len();
     for pos in cylinder(done.centre, 2, 1) {
         match acquire_blocking(pos, Some(&store.world.loads.0), &never, block_count) {
-            Acquired::Loaded(chunk, WorldToClient::ChunkData { revision, .. }, 0) => {
+            Acquired::Loaded {
+                chunk,
+                message: WorldToClient::ChunkData { revision, .. },
+                journal_rows: 0,
+            } => {
                 assert_eq!(revision, ChunkRevision(0));
                 let (expected, _) = generate(&reference, pos).unwrap();
                 assert_eq!(chunk, expected, "{pos:?}");
@@ -105,25 +88,16 @@ fn a_prefilled_world_loads_its_generated_chunks_and_is_never_overwritten() {
 /// revision 4) is left exactly as it was: bytes, revision and journal.
 #[test]
 fn an_edited_saved_chunk_is_left_intact() {
-    let worlds = TempWorlds::new("edited");
-    let (mut store, generator) = worlds.open();
+    let worlds = TempDir::new("prefill", "edited");
+    let (mut store, generator) = open(&worlds);
     let centre = spawn_feet(&generator).block().chunk();
-    let blob = ChunkBlob::from_payload(&game_protocol::ChunkPayload::Uniform(game_voxel::BlockId(
-        3,
-    )))
-    .unwrap();
     let key = ChunkKey::of(centre).unwrap();
     store
         .world
         .database
         .0
         .call_blocking(Request::CommitTick(TickBatch {
-            edits: Vec::new(),
-            checkpoints: vec![Checkpoint {
-                chunk: key,
-                revision: ChunkRevision(3),
-                blob: blob.clone(),
-            }],
+            checkpoints: vec![uniform_checkpoint(centre, ChunkRevision(3), BlockId(3))],
             ..Default::default()
         }))
         .unwrap();
@@ -132,13 +106,12 @@ fn an_edited_saved_chunk_is_left_intact() {
         .database
         .0
         .call_blocking(Request::CommitTick(TickBatch {
-            edits: vec![game_persistence::JournalEdit {
+            edits: vec![JournalEdit {
                 chunk: key,
                 revision: ChunkRevision(4),
-                local: game_voxel::LocalPos::new(1, 2, 3).unwrap(),
-                block: game_voxel::BlockId(5),
+                local: LocalPos::new(1, 2, 3).unwrap(),
+                block: BlockId(5),
             }],
-            checkpoints: Vec::new(),
             ..Default::default()
         }))
         .unwrap();
@@ -158,8 +131,8 @@ fn an_edited_saved_chunk_is_left_intact() {
 /// fresh terrain where saved work was.
 #[test]
 fn an_unreadable_chunk_stops_the_prefill_before_any_write() {
-    let worlds = TempWorlds::new("corrupt");
-    let (mut store, generator) = worlds.open();
+    let worlds = TempDir::new("prefill", "corrupt");
+    let (mut store, generator) = open(&worlds);
     let centre = spawn_feet(&generator).block().chunk();
     let beside = ChunkPos::new(centre.x + 1, centre.y, centre.z);
     store
@@ -167,13 +140,12 @@ fn an_unreadable_chunk_stops_the_prefill_before_any_write() {
         .database
         .0
         .call_blocking(Request::CommitTick(TickBatch {
-            edits: vec![game_persistence::JournalEdit {
+            edits: vec![JournalEdit {
                 chunk: ChunkKey::of(beside).unwrap(),
                 revision: ChunkRevision(1),
-                local: game_voxel::LocalPos::new(0, 0, 0).unwrap(),
-                block: game_voxel::BlockId(5),
+                local: LocalPos::new(0, 0, 0).unwrap(),
+                block: BlockId(5),
             }],
-            checkpoints: Vec::new(),
             ..Default::default()
         }))
         .unwrap();

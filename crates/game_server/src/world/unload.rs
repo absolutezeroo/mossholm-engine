@@ -39,7 +39,7 @@ use bevy::prelude::*;
 use game_sim::{TICK_HZ, Tick, VoxelWorld};
 use game_voxel::ChunkPos;
 
-use super::{ChunkMessages, ChunkSaves, Retained, WorldLimits, round_robin};
+use super::{ChunkMessages, ChunkSaves, Retained, WorldLimits, round_robin, ticks_since};
 use crate::streaming::ChunkStream;
 
 /// Default ticks a chunk nobody wants stays loaded before it may unload (once everything about
@@ -97,8 +97,14 @@ impl ChunkResidency {
         }
     }
 
+    /// Whether `pos` is pinned (in the spawn area): never unloaded.
     pub fn is_pinned(&self, pos: ChunkPos) -> bool {
         self.pinned.contains(&pos)
+    }
+
+    /// The pinned chunks (for [`Retained`]).
+    pub(super) fn pinned_chunks(&self) -> &BTreeSet<ChunkPos> {
+        &self.pinned
     }
 
     /// Records an edit of chunk `pos`: from now on it is unloaded only once its edits are on
@@ -107,10 +113,13 @@ impl ChunkResidency {
         self.modified.insert(pos)
     }
 
+    /// Whether `pos` was edited since it was loaded: it unloads only once its edits are on
+    /// disk.
     pub fn is_modified(&self, pos: ChunkPos) -> bool {
         self.modified.contains(&pos)
     }
 
+    /// Modified chunks in memory: what [`ModifiedCaps::global`] bounds.
     pub fn modified_len(&self) -> usize {
         self.modified.len()
     }
@@ -181,24 +190,27 @@ fn unload_idle_chunks(
     limits: Res<'_, WorldLimits>,
     mut saves: ResMut<'_, ChunkSaves>,
 ) {
-    let retained = Retained::of(streams.iter());
     let batch: Vec<ChunkPos> = round_robin(&messages.0, residency.cursor)
         .take(SWEEP_PER_TICK)
         .collect();
     let Some(&last) = batch.last() else {
         return;
     };
+    // One `&mut` for the whole sweep: `retained` borrows the pinned set while the loop
+    // updates the other fields.
+    let residency = &mut *residency;
     residency.cursor = Some(last);
+    let retained = Retained::of(streams.iter(), &residency.pinned);
     let delay = limits.unload_delay_ticks();
     let mut unloaded = 0_u32;
     for pos in batch {
-        if residency.is_pinned(pos) || retained.contains(pos) {
+        if retained.wants(pos) {
             residency.idle_since.remove(&pos);
             saves.cancel_unload_wait(pos);
             continue;
         }
         let since = *residency.idle_since.entry(pos).or_insert(*tick);
-        if tick.0.wrapping_sub(since.0) >= delay {
+        if ticks_since(*tick, since) >= delay {
             // Its idle time is kept: a later sweep unloads it once saved.
             let modified = residency.is_modified(pos);
             if !may_unload(&mut saves, pos, modified, limits.max_unload_waits()) {

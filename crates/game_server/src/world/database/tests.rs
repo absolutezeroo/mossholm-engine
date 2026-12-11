@@ -1,48 +1,15 @@
 //! A world reopened with changing content keeps its block ids (ADR 0009), records the content
 //! hash, and the tick drains the database's replies. Real files in a temporary folder.
 
-use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use game_content::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
 use game_persistence::Request;
 use game_voxel::BlockId;
 
 use super::*;
-use crate::{PackWorldgen, open_world};
-
-/// A fresh worlds folder, removed when dropped (after the world, which holds its lock).
-struct TempWorlds(PathBuf);
-
-impl TempWorlds {
-    fn new(test: &str) -> Self {
-        let dir =
-            std::env::temp_dir().join(format!("voxel-world-db-{test}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        Self(dir)
-    }
-
-    fn config(&self) -> ServerConfig {
-        let dir = self.0.display().to_string();
-        let env = move |name: &str| (name == crate::env::WORLDS_DIR).then(|| dir.clone());
-        ServerConfig::from_env(&env).unwrap().config
-    }
-}
-
-impl Drop for TempWorlds {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-/// The repository's core pack, as the servers read it.
-fn core_pack() -> (BlockRegistry, PackWorldgen) {
-    crate::load_core_pack(Path::new(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../content"
-    )))
-    .unwrap()
-}
+use crate::open_world;
+use crate::test_support::{TempDir, core_pack, wait_until, worlds_config};
 
 /// The shipped core blocks, without the files named in `without`, plus `extra` ones.
 fn content(without: &[&str], extra: &[&str]) -> BlockRegistry {
@@ -61,8 +28,8 @@ fn content(without: &[&str], extra: &[&str]) -> BlockRegistry {
 }
 
 /// Opens the configured world with `content`, the folder checked against the shipped pack.
-fn open(worlds: &TempWorlds, content: &BlockRegistry) -> OpenedStore {
-    let config = worlds.config();
+fn open(worlds: &TempDir, content: &BlockRegistry) -> OpenedStore {
+    let config = worlds_config(&worlds.0);
     let (pack_registry, pack) = core_pack();
     let opened = open_world(&config, &pack_registry, &pack).unwrap();
     open_world_database(&config, opened, content).unwrap()
@@ -70,7 +37,7 @@ fn open(worlds: &TempWorlds, content: &BlockRegistry) -> OpenedStore {
 
 #[test]
 fn a_reopened_world_keeps_its_block_ids_whatever_the_content() {
-    let worlds = TempWorlds::new("ids");
+    let worlds = TempDir::new("world-db", "ids");
     let core = content(&[], &[]);
 
     // A new world takes the content's ids.
@@ -135,12 +102,12 @@ fn a_reopened_world_keeps_its_block_ids_whatever_the_content() {
 /// The world stays locked until its database is closed, then opens again.
 #[test]
 fn the_lock_is_held_until_the_database_is_closed() {
-    let worlds = TempWorlds::new("lock");
+    let worlds = TempDir::new("world-db", "lock");
     let core = content(&[], &[]);
     let OpenedStore { world, closer } = open(&worlds, &core);
     let (pack_registry, pack) = core_pack();
     assert!(matches!(
-        open_world(&worlds.config(), &pack_registry, &pack),
+        open_world(&worlds_config(&worlds.0), &pack_registry, &pack),
         Err(crate::WorldFolderError::Locked { .. })
     ));
     drop(world);
@@ -153,7 +120,7 @@ fn the_lock_is_held_until_the_database_is_closed() {
 /// INV-09: the tick only `try_send`s and drains replies; a reply arrives on a later tick.
 #[test]
 fn the_tick_drains_the_database_replies() {
-    let worlds = TempWorlds::new("drain");
+    let worlds = TempDir::new("world-db", "drain");
     let OpenedStore { world, closer } = open(&worlds, &content(&[], &[]));
     let mut app = App::new();
     app.add_plugins(plugin).insert_resource(world.database);
@@ -162,12 +129,11 @@ fn the_tick_drains_the_database_replies() {
         .0
         .try_send(Request::Flush)
         .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while app.world().resource::<WorldDatabase>().0.pending() > 0 {
-        assert!(Instant::now() < deadline, "the reply never came");
+    // The reply comes within 30 s.
+    wait_until(Duration::from_secs(30), || {
         app.update();
-        std::thread::sleep(Duration::from_millis(1));
-    }
+        app.world().resource::<WorldDatabase>().0.pending() == 0
+    });
     drop(app);
     closer.close().unwrap();
 }

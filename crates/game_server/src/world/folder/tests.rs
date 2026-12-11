@@ -11,37 +11,10 @@ use game_worldgen::{GENERATOR_VERSION, WorldGenerator};
 use super::meta::{fnv1a64, format_utc};
 use super::*;
 use crate::env;
-
-/// A fresh folder under the system's temporary folder, removed when dropped. One per test
-/// (named after it): `cargo test` runs the tests of a binary on threads of one process.
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(test: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("voxel-world-{test}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        Self(dir)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
+use crate::test_support::{TempDir, core_pack};
 
 const NAME: &str = "test_world";
 const NOW: &str = "2026-12-10T12:00:00Z";
-
-/// The repository's core pack, read from disk like the servers do.
-fn core_pack() -> (BlockRegistry, PackWorldgen) {
-    crate::load_core_pack(Path::new(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../content"
-    )))
-    .unwrap()
-}
 
 /// The core pack's world generator with `text` instead of the shipped file.
 fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
@@ -85,7 +58,7 @@ fn world_file(dir: &Path) -> PathBuf {
 
 #[test]
 fn create_then_reopen_gives_the_same_world() {
-    let temp = TempDir::new("reopen");
+    let temp = TempDir::new("world", "reopen");
     let (registry, pack) = core_pack();
     let seed = Sourced::new(42, ConfigOrigin::file("server.ron"));
     let created = open(&temp.0, &seed, &pack, &registry).unwrap();
@@ -116,7 +89,7 @@ fn create_then_reopen_gives_the_same_world() {
 
 #[test]
 fn tuning_the_pack_does_not_change_an_existing_world() {
-    let temp = TempDir::new("tuning");
+    let temp = TempDir::new("world", "tuning");
     let (registry, pack) = core_pack();
     drop(open(&temp.0, &default_seed(1), &pack, &registry).unwrap());
     // A comment only: same settings, the world opens with its own snapshot.
@@ -128,7 +101,7 @@ fn tuning_the_pack_does_not_change_an_existing_world() {
 
 #[test]
 fn every_mismatch_is_listed() {
-    let temp = TempDir::new("mismatch");
+    let temp = TempDir::new("world", "mismatch");
     let (registry, pack) = core_pack();
     drop(open(&temp.0, &default_seed(1), &pack, &registry).unwrap());
     let tuned = pack_with(
@@ -180,7 +153,7 @@ fn every_mismatch_is_listed() {
 
 #[test]
 fn an_unsupported_algorithm_version_is_refused() {
-    let temp = TempDir::new("algorithm");
+    let temp = TempDir::new("world", "algorithm");
     let (registry, pack) = core_pack();
     drop(open(&temp.0, &default_seed(1), &pack, &registry).unwrap());
     let path = world_file(&temp.0);
@@ -198,7 +171,7 @@ fn an_unsupported_algorithm_version_is_refused() {
 
 #[test]
 fn an_edited_snapshot_is_detected() {
-    let temp = TempDir::new("snapshot");
+    let temp = TempDir::new("world", "snapshot");
     let (registry, pack) = core_pack();
     drop(open(&temp.0, &default_seed(1), &pack, &registry).unwrap());
     let path = world_file(&temp.0);
@@ -216,7 +189,7 @@ fn an_edited_snapshot_is_detected() {
 
 #[test]
 fn another_format_version_is_refused_by_its_version() {
-    let temp = TempDir::new("format");
+    let temp = TempDir::new("world", "format");
     let (registry, pack) = core_pack();
     fs::create_dir_all(temp.0.join(NAME)).unwrap();
     fs::write(world_file(&temp.0), "(version: 2, regions: [(1, 2)])").unwrap();
@@ -226,7 +199,7 @@ fn another_format_version_is_refused_by_its_version() {
 
 #[test]
 fn an_invalid_world_file_is_refused_with_its_position() {
-    let temp = TempDir::new("invalid");
+    let temp = TempDir::new("world", "invalid");
     let (registry, pack) = core_pack();
     fs::create_dir_all(temp.0.join(NAME)).unwrap();
     fs::write(world_file(&temp.0), "(\n    version: 1,\n    bogus: 3,\n)").unwrap();
@@ -242,7 +215,7 @@ fn an_invalid_world_file_is_refused_with_its_position() {
 
 #[test]
 fn a_locked_world_does_not_open_twice() {
-    let temp = TempDir::new("lock");
+    let temp = TempDir::new("world", "lock");
     let (registry, pack) = core_pack();
     let first = open(&temp.0, &default_seed(1), &pack, &registry).unwrap();
     // A second handle on the same file, as a second process would have: refused.
@@ -264,7 +237,7 @@ fn a_locked_world_does_not_open_twice() {
 
 #[test]
 fn a_crash_mid_creation_leaves_no_partial_world_file() {
-    let temp = TempDir::new("atomic");
+    let temp = TempDir::new("world", "atomic");
     let (registry, pack) = core_pack();
     // What a crash while writing leaves: a partial temporary file, no world.ron.
     let dir = temp.0.join(NAME);
@@ -285,7 +258,7 @@ fn a_crash_mid_creation_leaves_no_partial_world_file() {
 
 #[test]
 fn a_folder_of_other_files_is_not_made_a_world() {
-    let temp = TempDir::new("foreign");
+    let temp = TempDir::new("world", "foreign");
     let (registry, pack) = core_pack();
     let dir = temp.0.join(NAME);
     fs::create_dir_all(&dir).unwrap();
@@ -300,7 +273,7 @@ fn a_folder_of_other_files_is_not_made_a_world() {
 
 #[test]
 fn an_invalid_name_creates_nothing() {
-    let temp = TempDir::new("name");
+    let temp = TempDir::new("world", "name");
     let (registry, pack) = core_pack();
     let result = open_or_create(&WorldRequest {
         worlds_dir: &temp.0,

@@ -1,0 +1,83 @@
+//! Every limit is clamped to its bounds when read.
+
+use super::*;
+
+#[test]
+fn generation_threads_default_to_a_quarter_of_the_cores() {
+    assert_eq!(auto_generation_threads(0), 1);
+    assert_eq!(auto_generation_threads(1), 1);
+    assert_eq!(auto_generation_threads(7), 1);
+    assert_eq!(auto_generation_threads(8), 2);
+    assert_eq!(auto_generation_threads(16), 4);
+    assert_eq!(auto_generation_threads(1024), MAX_GENERATION_THREADS);
+    let limits = |generation_threads| WorldLimits {
+        generation_threads,
+        ..WorldLimits::default()
+    };
+    assert_eq!(
+        limits(AUTO_GENERATION_THREADS).generation_threads(),
+        auto_generation_threads(bevy::tasks::available_parallelism())
+    );
+    assert_eq!(limits(5).generation_threads(), 5);
+    assert_eq!(
+        limits(usize::MAX).generation_threads(),
+        MAX_GENERATION_THREADS,
+        "clamped when read"
+    );
+}
+
+/// The checkpoint scheduler's settings are clamped to their bounds when read.
+#[test]
+fn checkpoint_settings_are_clamped_when_read() {
+    let limits = |budget, age, rows| WorldLimits {
+        checkpoints_per_tick: budget,
+        checkpoint_age_ticks: age,
+        max_journal_rows: rows,
+        max_unload_waits: budget,
+        ..WorldLimits::default()
+    };
+    let low = limits(0, 0, 0);
+    assert_eq!(low.max_unload_waits(), 1);
+    assert_eq!(
+        limits(usize::MAX, 0, 0).max_unload_waits(),
+        MAX_UNLOAD_WAITS
+    );
+    assert_eq!(
+        WorldLimits::default().max_unload_waits(),
+        DEFAULT_MAX_UNLOAD_WAITS
+    );
+    assert_eq!(
+        (
+            low.checkpoints_per_tick(),
+            low.checkpoint_age_ticks(),
+            low.max_journal_rows()
+        ),
+        (1, 1, MIN_JOURNAL_ROWS)
+    );
+    let high = limits(usize::MAX, u32::MAX, usize::MAX);
+    assert_eq!(
+        (
+            high.checkpoints_per_tick(),
+            high.checkpoint_age_ticks(),
+            high.max_journal_rows()
+        ),
+        (
+            MAX_CHECKPOINTS_PER_TICK,
+            MAX_CHECKPOINT_AGE_TICKS,
+            MAX_JOURNAL_ROWS_TOTAL
+        )
+    );
+    let default = WorldLimits::default();
+    assert_eq!(
+        (
+            default.checkpoints_per_tick(),
+            default.checkpoint_age_ticks(),
+            default.max_journal_rows()
+        ),
+        (
+            DEFAULT_CHECKPOINTS_PER_TICK,
+            DEFAULT_CHECKPOINT_AGE_TICKS,
+            DEFAULT_MAX_JOURNAL_ROWS
+        )
+    );
+}

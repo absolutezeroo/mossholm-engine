@@ -1,11 +1,20 @@
-//! What the crate's tests share: a temporary folder of their own and a write lock held on a
+//! What the crate's tests share: a temporary folder of their own, a write lock held on a
 //! world database from outside its writer (to stall the writer, as a slow disk or another
-//! process would). Test builds only.
+//! process would), the core pack and its generator, a configuration pointing at a worlds
+//! folder, a uniform checkpoint, and a bounded wait. Test builds only.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
 
+use game_content::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
+use game_persistence::{Checkpoint, ChunkBlob, ChunkKey};
+use game_protocol::ChunkPayload;
+use game_voxel::{BlockId, BlockRegistry, ChunkPos, ChunkRevision};
+use game_worldgen::WorldGenerator;
 use sqlx::{ConnectOptions, Connection, SqliteConnection};
+
+use crate::{PackWorldgen, ServerConfig};
 
 /// A fresh folder, removed when dropped (also when the test panics; declare it before what
 /// holds files in it, so it is dropped after them). Its name is unique in the machine: the
@@ -82,5 +91,55 @@ impl WriteLock {
                 .unwrap();
             connection.close().await.unwrap();
         });
+    }
+}
+
+/// The repository's core pack, read from disk like the servers do (`load_core_pack`).
+pub(crate) fn core_pack() -> (BlockRegistry, PackWorldgen) {
+    crate::load_core_pack(Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../content"
+    )))
+    .unwrap()
+}
+
+/// The core pack's world generator (its shipped `worldgen.ron`, the content's block ids),
+/// seed 7.
+pub(crate) fn core_generator() -> WorldGenerator {
+    let registry = game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap();
+    let worldgen = game_content::load_worldgen(
+        include_str!("../../../content/core/worldgen.ron"),
+        &registry,
+    )
+    .unwrap();
+    WorldGenerator::new(7, &worldgen, &registry).unwrap()
+}
+
+/// The default configuration, its worlds in `worlds_dir` (as `VOXEL_WORLDS_DIR` sets it).
+pub(crate) fn worlds_config(worlds_dir: &Path) -> ServerConfig {
+    let dir = worlds_dir.display().to_string();
+    let env = move |name: &str| (name == crate::env::WORLDS_DIR).then(|| dir.clone());
+    ServerConfig::from_env(&env).unwrap().config
+}
+
+/// A checkpoint of chunk `pos` holding `block` everywhere, at `revision`.
+pub(crate) fn uniform_checkpoint(
+    pos: ChunkPos,
+    revision: ChunkRevision,
+    block: BlockId,
+) -> Checkpoint {
+    Checkpoint {
+        chunk: ChunkKey::of(pos).unwrap(),
+        revision,
+        blob: ChunkBlob::from_payload(&ChunkPayload::Uniform(block)).unwrap(),
+    }
+}
+
+/// Polls `done` every millisecond until it holds; fails the test once `timeout` has passed.
+pub(crate) fn wait_until(timeout: Duration, mut done: impl FnMut() -> bool) {
+    let deadline = Instant::now() + timeout;
+    while !done() {
+        assert!(Instant::now() < deadline, "not reached in time");
+        std::thread::sleep(Duration::from_millis(1));
     }
 }

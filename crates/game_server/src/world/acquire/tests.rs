@@ -1,18 +1,17 @@
 //! The acquire rule, the restore of a saved chunk, and blocking acquires against a real world
 //! database with a generator that counts its calls.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use game_persistence::{
-    Checkpoint, ChunkBlob, ChunkKey, DbError, DbSettings, JournalEdit, Request, StoredChunk,
-    TickBatch, WorldDb,
+    ChunkBlob, ChunkKey, DbError, DbSettings, JournalEdit, Request, StoredChunk, TickBatch, WorldDb,
 };
 use game_protocol::{ChunkPayload, WorldToClient};
 use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
 
-use super::{Acquired, Next, acquire_blocking, decide, restore};
+use super::{Acquired, Next, RestoreError, UnreadableChunk, acquire_blocking, decide, restore};
+use crate::test_support::{TempDir, uniform_checkpoint};
 use crate::world::ChunkGenerator;
 
 fn uniform_blob(block: u16) -> ChunkBlob {
@@ -94,26 +93,11 @@ fn a_saved_chunk_comes_back_with_its_journal_replayed_at_its_last_revision() {
 fn a_saved_chunk_with_an_id_the_world_does_not_have_is_refused() {
     let pos = ChunkPos::new(0, 0, 0);
     // The world has 3 ids (0, 1, 2): block 7 comes from nowhere.
-    assert!(restore(pos, stored(1, vec![edit(pos, 2, 0, 7)]), 3).is_err());
+    assert!(matches!(
+        restore(pos, stored(1, vec![edit(pos, 2, 0, 7)]), 3),
+        Err(RestoreError::UnknownBlock(7))
+    ));
     assert!(restore(pos, stored(1, vec![edit(pos, 2, 0, 2)]), 3).is_ok());
-}
-
-/// A fresh folder, removed when dropped.
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(test: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("voxel-acquire-{test}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
 }
 
 /// A generator of stone that counts its calls.
@@ -129,13 +113,13 @@ fn counting() -> (ChunkGenerator, Arc<AtomicUsize>) {
 
 #[test]
 fn a_saved_chunk_is_loaded_an_unreadable_one_quarantined_and_neither_is_generated() {
-    let temp = TempDir::new("blocking");
+    let temp = TempDir::new("acquire", "blocking");
     let WorldDb {
         mut client,
         loads,
         writer,
         ..
-    } = WorldDb::open(&temp.0.join("world.sqlite"), DbSettings::default()).unwrap();
+    } = WorldDb::open(&temp.db(), DbSettings::default()).unwrap();
     let (saved, broken, fresh) = (
         ChunkPos::new(3, 0, 3),
         ChunkPos::new(4, 0, 4),
@@ -145,18 +129,18 @@ fn a_saved_chunk_is_loaded_an_unreadable_one_quarantined_and_neither_is_generate
         .call_blocking(Request::CommitTick(TickBatch {
             // Journal rows of `broken` without a checkpoint: corruption.
             edits: vec![edit(broken, 1, 0, 2)],
-            checkpoints: vec![Checkpoint {
-                chunk: ChunkKey::of(saved).unwrap(),
-                revision: ChunkRevision(9),
-                blob: uniform_blob(2),
-            }],
+            checkpoints: vec![uniform_checkpoint(saved, ChunkRevision(9), BlockId(2))],
             ..Default::default()
         }))
         .unwrap();
     let (generator, calls) = counting();
 
     match acquire_blocking(saved, Some(&loads), &generator, 16) {
-        Acquired::Loaded(chunk, WorldToClient::ChunkData { revision, .. }, 0) => {
+        Acquired::Loaded {
+            chunk,
+            message: WorldToClient::ChunkData { revision, .. },
+            journal_rows: 0,
+        } => {
             assert_eq!(chunk, ChunkStorage::Uniform(BlockId(2)));
             assert_eq!(revision, ChunkRevision(9));
         }
@@ -164,7 +148,7 @@ fn a_saved_chunk_is_loaded_an_unreadable_one_quarantined_and_neither_is_generate
     }
     assert!(matches!(
         acquire_blocking(broken, Some(&loads), &generator, 16),
-        Acquired::Quarantined(_)
+        Acquired::Quarantined(UnreadableChunk::Row(DbError::Corrupt { .. }))
     ));
     assert_eq!(
         calls.load(Ordering::Relaxed),
@@ -174,7 +158,7 @@ fn a_saved_chunk_is_loaded_an_unreadable_one_quarantined_and_neither_is_generate
 
     assert!(matches!(
         acquire_blocking(fresh, Some(&loads), &generator, 16),
-        Acquired::Generated(..)
+        Acquired::Generated { .. }
     ));
     assert_eq!(
         calls.load(Ordering::Relaxed),

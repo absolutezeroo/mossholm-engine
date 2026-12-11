@@ -1,0 +1,375 @@
+//! On-demand generation: off the tick, under its caps, nearest first, inside the world, never
+//! over a loaded chunk, cancelled when no player wants the chunk any more, on the server's own
+//! threads, and stopped with the server.
+
+use game_voxel::ChunkRevision;
+
+use super::*;
+use crate::streaming::distance_squared;
+
+/// INV-09: generation runs in tasks. While every task is blocked, ticks go on, the caps
+/// hold, and nothing is loaded; once they finish, results are loaded at the per-tick cap.
+#[test]
+fn ticks_go_on_while_generation_is_pending_and_caps_hold() {
+    let (generator, gate, calls) = gated();
+    let limits = WorldLimits {
+        generation_tasks_per_tick: 4,
+        generation_max_tasks: 10,
+        generation_results_per_tick: 3,
+        ..WorldLimits::default()
+    };
+    let mut app = app(generator, limits);
+    let origin = ChunkPos::new(0, 0, 0);
+    add_stream(&mut app, SMALL, origin);
+    let wanted = SMALL.wanted(origin);
+    assert!(wanted.len() > 10);
+
+    let mut previous = 0;
+    for frame in 1..=30 {
+        let started = Instant::now();
+        tick(&mut app);
+        assert!(
+            started.elapsed() < GATE_TIMEOUT,
+            "a tick waited for generation (is the `multi_threaded` feature of bevy on?)"
+        );
+        let running = in_progress(&app);
+        assert!(running <= 10, "in-flight cap: {running}");
+        assert!(running - previous <= 4, "per-tick cap");
+        previous = running;
+        if frame >= 3 {
+            assert_eq!(running, 10);
+        }
+    }
+    assert_eq!(app.world().resource::<Tick>().0, 30);
+    assert!(loaded(&app).is_empty(), "nothing loaded while blocked");
+    assert!(calls.lock().unwrap().is_empty());
+
+    gate.open();
+    let mut before = 0;
+    tick_until(&mut app, |app| {
+        let now = loaded(app).len();
+        assert!(now - before <= 3, "results per tick: {}", now - before);
+        before = now;
+        now == wanted.len()
+    });
+    let mut expected = wanted.clone();
+    expected.sort_unstable();
+    assert_eq!(loaded(&app), expected);
+    let messages = app.world().resource::<ChunkMessages>();
+    for &pos in &wanted {
+        assert_eq!(messages.revision(pos), Some(ChunkRevision(0)));
+    }
+    assert_eq!(calls.lock().unwrap().len(), wanted.len(), "each chunk once");
+    assert_eq!(in_progress(&app), 0);
+}
+
+/// With one task at a time, chunks are generated nearest to an interested client first
+/// (ties by `ChunkPos`), whatever the order of the streams.
+#[test]
+fn generation_is_nearest_first_across_clients() {
+    let (generator, gate, calls) = gated();
+    gate.open();
+    let limits = WorldLimits {
+        generation_tasks_per_tick: 1,
+        generation_max_tasks: 1,
+        ..WorldLimits::default()
+    };
+    let mut app = app(generator, limits);
+    let (a, b) = (ChunkPos::new(0, 0, 0), ChunkPos::new(3, 0, 0));
+    add_stream(&mut app, SMALL, b);
+    add_stream(&mut app, SMALL, a);
+    let mut expected: Vec<(i64, ChunkPos)> = Vec::new();
+    for centre in [a, b] {
+        for pos in SMALL.wanted(centre) {
+            expected.push((distance_squared(centre, pos), pos));
+        }
+    }
+    expected.sort_unstable_by_key(|&(d, p)| (p, d));
+    expected.dedup_by_key(|&mut (_, p)| p);
+    expected.sort_unstable();
+    let expected: Vec<ChunkPos> = expected.into_iter().map(|(_, p)| p).collect();
+    tick_until(&mut app, |app| loaded(app).len() == expected.len());
+    assert_eq!(*calls.lock().unwrap(), expected);
+}
+
+/// The world's bounds: a client at the corner of the world gets nothing generated outside.
+#[test]
+fn nothing_is_generated_outside_the_world() {
+    let (generator, gate, calls) = gated();
+    gate.open();
+    let mut app = app(generator, WorldLimits::default());
+    let corner = ChunkPos::new(1023, 15, -1024);
+    add_stream(&mut app, SMALL, corner);
+    let wanted = SMALL.wanted(corner);
+    tick_until(&mut app, |app| loaded(app).len() == wanted.len());
+    for _ in 0..10 {
+        tick(&mut app);
+    }
+    assert_eq!(calls.lock().unwrap().len(), wanted.len());
+    assert!(calls.lock().unwrap().iter().all(|p| p.is_in_world()));
+    assert!(loaded(&app).iter().all(|p| p.is_in_world()));
+    let generation = app.world().resource::<ChunkGeneration>();
+    assert!(generation.missing(ChunkPos::new(1024, 15, -1024)));
+    assert!(generation.missing(ChunkPos::new(1023, 16, -1024)));
+    assert!(!generation.missing(corner));
+}
+
+/// A task that finishes after its chunk was loaded (and edited) never replaces it.
+#[test]
+fn a_late_result_never_replaces_a_loaded_chunk() {
+    let (generator, gate, _) = gated();
+    let mut app = app(generator, WorldLimits::default());
+    let origin = ChunkPos::new(0, 0, 0);
+    add_stream(&mut app, SMALL, origin);
+    tick(&mut app);
+    assert!(
+        app.world()
+            .resource::<ChunkGeneration>()
+            .in_progress(origin)
+    );
+    // Loaded and edited meanwhile (no path does this today: the guard is defensive).
+    let edited = ChunkStorage::Uniform(BlockId(42));
+    let message = chunk_data_at(origin, &edited, ChunkRevision(3)).unwrap();
+    app.world_mut()
+        .resource_mut::<VoxelWorld>()
+        .insert_chunk(origin, edited.clone());
+    app.world_mut()
+        .resource_mut::<ChunkMessages>()
+        .0
+        .insert(origin, message);
+    gate.open();
+    tick_until(&mut app, |app| {
+        in_progress(app) == 0 && loaded(app).len() > 1
+    });
+    tick_until(&mut app, |app| in_progress(app) == 0);
+    assert_eq!(
+        app.world().resource::<VoxelWorld>().chunk(origin),
+        Some(&edited)
+    );
+    assert_eq!(
+        app.world().resource::<ChunkMessages>().revision(origin),
+        Some(ChunkRevision(3))
+    );
+}
+
+/// A generator bug (a panic) at one position fails that chunk only: the server goes on, the
+/// chunk is never loaded nor retried, and the streams skip it (`missing`).
+#[test]
+fn a_panicking_generator_fails_its_chunk_not_the_server() {
+    let origin = ChunkPos::new(0, 0, 0);
+    let broken = ChunkPos::new(1, 0, 0);
+    let generator = ChunkGenerator::from_fn(move |pos| {
+        assert_ne!(pos, broken, "worldgen bug");
+        ChunkStorage::Uniform(BlockId::AIR)
+    });
+    let mut app = app(generator, WorldLimits::default());
+    add_stream(&mut app, SMALL, origin);
+    let wanted = SMALL.wanted(origin);
+    tick_until(&mut app, |app| {
+        loaded(app).len() == wanted.len() - 1 && in_progress(app) == 0
+    });
+    for _ in 0..10 {
+        tick(&mut app);
+    }
+    assert!(!loaded(&app).contains(&broken));
+    assert_eq!(in_progress(&app), 0, "never retried");
+    assert!(app.world().resource::<ChunkGeneration>().missing(broken));
+}
+
+/// A client that moves on: the tasks of chunks no stream wants any more (outside every
+/// retained cylinder) are cancelled at once, their slots go to the chunks now wanted, a queued
+/// one never runs, and none of them is ever loaded.
+#[test]
+fn a_chunk_no_player_wants_any_more_is_cancelled_and_frees_its_slot() {
+    let (generator, gate, calls) = gated();
+    // One thread: of the two tasks, at most one can be running (blocked on the gate) when
+    // they are cancelled; the other is still queued.
+    let limits = WorldLimits {
+        generation_tasks_per_tick: 2,
+        generation_max_tasks: 2,
+        generation_threads: 1,
+        ..WorldLimits::default()
+    };
+    let mut app = app(generator, limits);
+    let home = ChunkPos::new(0, 0, 0);
+    let stream = add_stream(&mut app, SMALL, home);
+    tick(&mut app);
+    let generation = app.world().resource::<ChunkGeneration>();
+    let old: Vec<ChunkPos> = SMALL
+        .wanted(home)
+        .into_iter()
+        .filter(|&pos| generation.in_progress(pos))
+        .collect();
+    assert_eq!(old.len(), 2, "the cap is full");
+
+    // Far beyond the retained cylinder of `home`.
+    let far = ChunkPos::new(100, 0, 0);
+    assert!(old.iter().all(|&pos| !SMALL.retained().contains(far, pos)));
+    move_stream(&mut app, stream, far);
+    tick(&mut app);
+    let generation = app.world().resource::<ChunkGeneration>();
+    assert_eq!(generation.cancelled, 2);
+    assert!(old.iter().all(|&pos| !generation.in_progress(pos)));
+    let wanted_far = SMALL.wanted(far);
+    let running: Vec<ChunkPos> = wanted_far
+        .iter()
+        .copied()
+        .filter(|&pos| generation.in_progress(pos))
+        .collect();
+    assert_eq!(
+        running.len(),
+        2,
+        "the freed slots go to the chunks now wanted"
+    );
+
+    gate.open();
+    tick_until(&mut app, |app| {
+        loaded(app).len() == wanted_far.len() && in_progress(app) == 0
+    });
+    for _ in 0..10 {
+        tick(&mut app);
+    }
+    let world = app.world().resource::<VoxelWorld>();
+    let messages = app.world().resource::<ChunkMessages>();
+    for &pos in &old {
+        assert!(world.chunk(pos).is_none(), "{pos:?} loaded");
+        assert!(!messages.0.contains_key(&pos), "{pos:?} cached");
+    }
+    let generated_old = calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|pos| old.contains(pos))
+        .count();
+    assert!(
+        generated_old <= 1,
+        "a queued task ran after it was cancelled ({generated_old} generated)"
+    );
+}
+
+/// Generation runs on the server's own pool: built at the first task with the configured
+/// number of threads, which carry its name.
+#[test]
+fn generation_runs_on_the_servers_own_named_threads() {
+    let names = Arc::new(Mutex::new(Vec::new()));
+    let generator = ChunkGenerator::from_fn({
+        let names = Arc::clone(&names);
+        move |_| {
+            let name = std::thread::current().name().map(str::to_owned);
+            names.lock().unwrap().push(name);
+            ChunkStorage::Uniform(BlockId::AIR)
+        }
+    });
+    let limits = WorldLimits {
+        generation_threads: 3,
+        ..WorldLimits::default()
+    };
+    let mut app = app(generator, limits);
+    tick(&mut app);
+    assert_eq!(
+        app.world().resource::<ChunkGeneration>().threads(),
+        None,
+        "no pool before the first task"
+    );
+    let origin = ChunkPos::new(0, 0, 0);
+    add_stream(&mut app, SMALL, origin);
+    let wanted = SMALL.wanted(origin);
+    tick_until(&mut app, |app| loaded(app).len() == wanted.len());
+    assert_eq!(app.world().resource::<ChunkGeneration>().threads(), Some(3));
+    let names = names.lock().unwrap();
+    assert_eq!(names.len(), wanted.len());
+    let prefix = format!("{GENERATION_THREAD_NAME} (");
+    for name in names.iter() {
+        assert!(
+            name.as_deref().is_some_and(|n| n.starts_with(&prefix)),
+            "generated on {name:?}"
+        );
+    }
+}
+
+/// The reason for the pool (`game` binary): generation blocked on every one of its threads
+/// leaves Bevy's async compute pool, where the client meshes, free. On that pool, these tasks
+/// would hold every thread until the gate's timeout.
+#[test]
+fn blocked_generation_never_holds_up_the_async_compute_pool() {
+    use bevy::tasks::{AsyncComputeTaskPool, TaskPool, futures::check_ready};
+
+    let (generator, gate, _) = gated();
+    let limits = WorldLimits {
+        generation_tasks_per_tick: 16,
+        generation_max_tasks: 16,
+        generation_threads: 2,
+        ..WorldLimits::default()
+    };
+    let mut app = app(generator, limits);
+    add_stream(&mut app, SMALL, ChunkPos::new(0, 0, 0));
+    for _ in 0..3 {
+        tick(&mut app);
+    }
+    assert_eq!(in_progress(&app), 16);
+
+    let started = Instant::now();
+    let mut probe = AsyncComputeTaskPool::get_or_init(TaskPool::new).spawn(async { 42 });
+    let answer = loop {
+        if let Some(answer) = check_ready(&mut probe) {
+            break answer;
+        }
+        assert!(
+            started.elapsed() < GATE_TIMEOUT / 2,
+            "a task on the async compute pool waited behind generation"
+        );
+        std::thread::sleep(Duration::from_millis(1));
+    };
+    assert_eq!(answer, 42);
+    gate.open();
+}
+
+/// Step S4b-7b: the first stopping frame cancels every generation task (counted), and while
+/// stopping nothing is generated or loaded any more, even once the generator could answer.
+#[test]
+fn stopping_cancels_generation_and_loads_nothing_more() {
+    let (generator, gate, _calls) = gated();
+    let limits = WorldLimits {
+        generation_tasks_per_tick: 4,
+        generation_max_tasks: 10,
+        ..WorldLimits::default()
+    };
+    let mut app = app(generator, limits);
+    app.add_plugins(crate::shutdown::plugin);
+    add_stream(&mut app, SMALL, ChunkPos::new(0, 0, 0));
+    tick(&mut app);
+    tick(&mut app);
+    let running = in_progress(&app);
+    assert!(running > 0);
+    let cancelled = app.world().resource::<ChunkGeneration>().cancelled;
+
+    app.insert_resource(crate::shutdown::Stopping);
+    tick(&mut app);
+    assert_eq!(in_progress(&app), 0);
+    assert_eq!(
+        app.world().resource::<ChunkGeneration>().cancelled,
+        cancelled + running as u64
+    );
+    gate.open();
+    for _ in 0..10 {
+        tick(&mut app);
+    }
+    assert_eq!(in_progress(&app), 0, "nothing generated while stopping");
+    assert!(loaded(&app).is_empty(), "nothing loaded while stopping");
+}
+
+/// The lookup wait buckets: under 1 ms, 1 to 5, 5 to 33 (a tick), 33 and over, each bound
+/// starting the next bucket.
+#[test]
+fn lookup_waits_fall_in_their_buckets() {
+    use crate::world::generation::lookup_wait_bucket;
+    let ms = Duration::from_millis;
+    assert_eq!(lookup_wait_bucket(Duration::ZERO), 0);
+    assert_eq!(lookup_wait_bucket(Duration::from_micros(999)), 0);
+    assert_eq!(lookup_wait_bucket(ms(1)), 1);
+    assert_eq!(lookup_wait_bucket(ms(4)), 1);
+    assert_eq!(lookup_wait_bucket(ms(5)), 2);
+    assert_eq!(lookup_wait_bucket(ms(32)), 2);
+    assert_eq!(lookup_wait_bucket(ms(33)), 3);
+    assert_eq!(lookup_wait_bucket(Duration::from_secs(3600)), 3);
+}

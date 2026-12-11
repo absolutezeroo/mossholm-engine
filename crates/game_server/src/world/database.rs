@@ -18,7 +18,6 @@ mod tests;
 
 use std::path::PathBuf;
 
-use bevy::log::{error, info, warn};
 use bevy::prelude::*;
 use game_content::{BlockTableError, ContentHash, WorldgenSettings};
 use game_persistence::{
@@ -71,12 +70,15 @@ pub struct LoadedWorld {
 pub struct DatabaseReport {
     /// `world.sqlite` was created by this start.
     pub created: bool,
+    /// The version of the SQLite library the database runs on.
     pub sqlite_version: String,
     /// Names given a new id by this start (none on a reopened world with the same content).
     pub new_blocks: Vec<String>,
     /// Names of the world no pack defines anymore, kept as placeholders.
     pub placeholders: Vec<String>,
+    /// The content hash of the world's registry, stored in `world_meta`.
     pub content_hash: ContentHash,
+    /// That hash against the one stored when the world was last opened.
     pub content: ContentChange,
 }
 
@@ -274,11 +276,13 @@ fn drain_replies(
     };
     loop {
         match database.0.try_recv() {
-            Ok(Some(reply)) if saves.as_mut().is_some_and(|saves| saves.on_reply(&reply)) => {}
-            Ok(Some(Reply { id, result: Err(e) })) => {
-                error!(request = id.0, error = %e, "world database request failed");
+            Ok(Some(reply)) => {
+                // The chunk saves' commits are theirs; any other failure is logged here.
+                let handled = saves.as_mut().is_some_and(|saves| saves.on_reply(&reply));
+                if !handled && let Reply { id, result: Err(e) } = reply {
+                    error!(request = id.0, error = %e, "world database request failed");
+                }
             }
-            Ok(Some(_)) => {}
             Ok(None) => break,
             Err(e) => {
                 if !*gone {

@@ -6,16 +6,14 @@
 //! lookups, nothing saved ever generated), not the machine. The paced radius-32 variant
 //! (`#[ignore]`, real generator, real time) measures it on the machine.
 
-use std::path::PathBuf;
-
 use game_persistence::{
-    Checkpoint, ChunkBlob, ChunkKey, ChunkLoads, DbClient, DbSettings, Request, TickBatch, WorldDb,
-    WriterThread,
+    ChunkLoads, DbClient, DbSettings, Request, TickBatch, WorldDb, WriterThread,
 };
-use game_protocol::ChunkPayload;
+use game_protocol::WorldToClient;
 use game_voxel::ChunkRevision;
 
 use super::*;
+use crate::test_support::{TempDir, core_generator, uniform_checkpoint};
 
 /// The cylinder of the deterministic tests: radius 8, half-height 4 (1,773 chunks).
 const FILL: Interest = match Interest::new(8, 4) {
@@ -28,24 +26,6 @@ const GENERATED: BlockId = BlockId(1);
 const SAVED: BlockId = BlockId(2);
 const SAVED_REVISION: ChunkRevision = ChunkRevision(5);
 
-/// A fresh folder, removed when dropped.
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(test: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("voxel-fill-{test}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
 /// A world database in `dir` holding `saved` as checkpoints (uniform `SAVED`, at
 /// `SAVED_REVISION`), written in checkpoint-only ticks of 64 like a prefilled world.
 fn saved_world(dir: &TempDir, saved: &[ChunkPos]) -> (ChunkLoads, DbClient, WriterThread) {
@@ -54,20 +34,14 @@ fn saved_world(dir: &TempDir, saved: &[ChunkPos]) -> (ChunkLoads, DbClient, Writ
         loads,
         writer,
         ..
-    } = WorldDb::open(&dir.0.join("world.sqlite"), DbSettings::default()).unwrap();
-    let blob = ChunkBlob::from_payload(&ChunkPayload::Uniform(SAVED)).unwrap();
+    } = WorldDb::open(&dir.db(), DbSettings::default()).unwrap();
     for batch in saved.chunks(64) {
         let checkpoints = batch
             .iter()
-            .map(|&pos| Checkpoint {
-                chunk: ChunkKey::of(pos).unwrap(),
-                revision: SAVED_REVISION,
-                blob: blob.clone(),
-            })
+            .map(|&pos| uniform_checkpoint(pos, SAVED_REVISION, SAVED))
             .collect();
         client
             .call_blocking(Request::CommitTick(TickBatch {
-                edits: Vec::new(),
                 checkpoints,
                 ..Default::default()
             }))
@@ -168,7 +142,7 @@ fn a_fill_takes_no_more_ticks_with_the_database_and_never_generates_a_saved_chun
 
     // B2: a new world, every lookup a miss: the same ticks, every acquire integrated in the
     // update after it started.
-    let dir = TempDir::new("new");
+    let dir = TempDir::new("fill", "new");
     let (loads, _client, writer) = saved_world(&dir, &[]);
     let new = fill(FILL, Some(loads), None, None);
     assert_eq!(new.ticks, b1, "the lookups added ticks");
@@ -182,7 +156,7 @@ fn a_fill_takes_no_more_ticks_with_the_database_and_never_generates_a_saved_chun
 
     // B3: a saved world, every lookup a hit: no more ticks, no generator call, every chunk
     // its saved blocks at its saved revision.
-    let dir = TempDir::new("saved");
+    let dir = TempDir::new("fill", "saved");
     let (loads, _client, writer) = saved_world(&dir, &wanted);
     let saved = fill(FILL, Some(loads), None, None);
     assert!(saved.ticks <= b1, "{} > {b1}", saved.ticks);
@@ -207,7 +181,7 @@ fn a_fill_takes_no_more_ticks_with_the_database_and_never_generates_a_saved_chun
         .copied()
         .filter(|pos| (pos.x + pos.z).rem_euclid(2) == 0)
         .collect();
-    let dir = TempDir::new("half");
+    let dir = TempDir::new("fill", "half");
     let (loads, _client, writer) = saved_world(&dir, &half);
     let mixed = fill(FILL, Some(loads), None, None);
     assert!(mixed.ticks <= b1, "{} > {b1}", mixed.ticks);
@@ -249,7 +223,7 @@ fn a_fill_takes_no_more_ticks_with_the_database_and_never_generates_a_saved_chun
 fn fill_radius_32() {
     let interest = Interest::new(32, 4).unwrap();
     let wanted = interest.wanted(CENTRE);
-    let real = || ChunkGenerator::new(Arc::new(generator()));
+    let real = || ChunkGenerator::new(Arc::new(core_generator()));
     let timed = |name: &str, loads: Option<ChunkLoads>, client: Option<DbClient>| {
         let started = Instant::now();
         let mut filled = fill(interest, loads, client, Some(real()));
@@ -293,11 +267,11 @@ fn fill_radius_32() {
         (filled.ticks, next)
     };
     let (b1, _) = timed("B1 no database", None, None);
-    let dir = TempDir::new("paced-new");
+    let dir = TempDir::new("fill", "paced-new");
     let (loads, client, writer) = saved_world(&dir, &[]);
     let (b2, b2_next) = timed("B2 new world", Some(loads), Some(client));
     writer.shutdown().unwrap();
-    let dir = TempDir::new("paced-saved");
+    let dir = TempDir::new("fill", "paced-saved");
     let (loads, client, writer) = saved_world(&dir, &wanted);
     let (b3, b3_next) = timed("B3 saved world", Some(loads), Some(client));
     writer.shutdown().unwrap();

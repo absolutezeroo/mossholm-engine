@@ -4,15 +4,15 @@
 //! longest journals past `max_journal_rows`, then journals older than
 //! `chunk_checkpoint_age_ticks`, then the first saves of explored chunks.
 
-use std::collections::{BTreeSet, Bound};
+use std::collections::BTreeSet;
 
+use bevy::log::error;
 use game_persistence::TickBatch;
 use game_sim::Tick;
 use game_voxel::ChunkPos;
 
-use super::super::{ChunkMessages, WorldLimits};
 use super::{ChunkSaves, checkpoint_of};
-use bevy::log::error;
+use crate::world::{ChunkMessages, WorldLimits};
 
 /// Default checkpoints the scheduler adds to a tick, beyond the ones an edit makes due
 /// (server setting `chunk_checkpoints_per_tick`): the generation rate (64 acquires a tick),
@@ -87,35 +87,31 @@ impl ChunkSaves {
         // 1. Chunks the unload sweep waits to drop, round robin: under a sustained flight
         // every waiting chunk is served within `max_unload_waits / budget` ticks, never only
         // the smallest positions.
-        {
-            let waiting: Vec<ChunkPos> = after(&self.unload_waiting, self.unload_cursor)
-                .take(budget)
-                .collect();
-            for pos in waiting {
-                if budget == 0 {
-                    break;
-                }
-                if !self.first_saves.contains(&pos) {
-                    self.unload_waiting.remove(&pos);
-                    continue;
-                }
-                if self.add_optional(pos, messages, batch, in_batch) {
-                    budget -= 1;
-                    self.unload_cursor = Some(pos);
-                }
+        for pos in self.first_saves.unload_turn(budget) {
+            if budget == 0 {
+                break;
+            }
+            if !self.first_saves.needs(pos) {
+                // Saved since it started waiting (read back from the database).
+                self.first_saves.cancel_unload_wait(pos);
+                continue;
+            }
+            if self.add_optional(pos, messages, batch, in_batch) {
+                budget -= 1;
+                self.first_saves.served_unload(pos);
             }
         }
         // 2. The longest journals while all of them together exceed the cap.
-        if budget > 0 && self.journal_total > schedule.max_journal_rows {
+        if budget > 0 && self.journal.total() > schedule.max_journal_rows {
             // Most rows first, ties by position (the index's order): its head only.
             let longest: Vec<ChunkPos> = self
-                .by_rows
-                .iter()
-                .map(|&(_, pos)| pos)
+                .journal
+                .longest_first()
+                .map(|(_, pos)| pos)
                 .take(budget)
                 .collect();
             for pos in longest {
-                if budget == 0 || self.journal_total <= schedule.max_journal_rows {
+                if budget == 0 || self.journal.total() <= schedule.max_journal_rows {
                     break;
                 }
                 if self.add_optional(pos, messages, batch, in_batch) {
@@ -123,20 +119,11 @@ impl ChunkSaves {
                 }
             }
         }
-        // 3. Journals older than the age, oldest first.
+        // 3. Journals older than the age, oldest first (the head of the age order).
         if budget > 0 {
-            let now = schedule.now;
-            // Oldest first: the head of `age_order` until a journal younger than the age.
             let old: Vec<ChunkPos> = self
-                .age_order
-                .iter()
-                .map(|&(_, pos)| pos)
-                .take_while(|pos| {
-                    self.dirty_since.get(pos).is_some_and(|&(since, _)| {
-                        // Wrapping: ticks wrap after years.
-                        now.0.wrapping_sub(since.0) >= schedule.age_ticks
-                    })
-                })
+                .journal
+                .older_than(schedule.now, schedule.age_ticks)
                 .take(budget)
                 .collect();
             for pos in old {
@@ -147,13 +134,10 @@ impl ChunkSaves {
         }
         // 4. First saves of explored chunks, round robin.
         if budget > 0 {
-            let explored: Vec<ChunkPos> = after(&self.first_saves, self.first_save_cursor)
-                .take(budget)
-                .collect();
-            // The last class: `take(budget)` already bounds it.
-            for pos in explored {
+            // The last class: the turn's length already bounds it.
+            for pos in self.first_saves.first_turn(budget) {
                 if self.add_optional(pos, messages, batch, in_batch) {
-                    self.first_save_cursor = Some(pos);
+                    self.first_saves.served_first(pos);
                 }
             }
         }
@@ -183,10 +167,9 @@ impl ChunkSaves {
                 "a loaded chunk has no bytes to save: checkpoint skipped"
             );
             // Out of every class: never tried again each tick.
-            self.clear_dirty(pos);
-            self.set_rows(pos, Some(0));
-            self.first_saves.remove(&pos);
-            self.unload_waiting.remove(&pos);
+            self.journal.clear_dirty(pos);
+            self.journal.set_rows(pos, Some(0));
+            self.first_saves.remove(pos);
             return false;
         };
         self.checkpointed(pos);
@@ -194,17 +177,4 @@ impl ChunkSaves {
         batch.checkpoints.push(checkpoint);
         true
     }
-}
-
-/// The keys of `set` from the one after `cursor` to the last, then from the first: each key
-/// once (`round_robin` for a set).
-fn after(
-    set: &BTreeSet<ChunkPos>,
-    cursor: Option<ChunkPos>,
-) -> impl Iterator<Item = ChunkPos> + '_ {
-    let start = cursor.map_or(Bound::Unbounded, Bound::Excluded);
-    set.range((start, Bound::Unbounded))
-        .chain(set.iter())
-        .copied()
-        .take(set.len())
 }

@@ -1,0 +1,194 @@
+//! The world at startup: the spawn point on top of the generated column at the world origin,
+//! and the spawn area around it, each chunk loaded from the world database or, never saved,
+//! generated ([`ServerWorld::open`]), then pinned (never unloaded).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use bevy::prelude::*;
+use game_persistence::{ChunkLoads, DbError};
+use game_sim::VoxelWorld;
+use game_voxel::{BlockPos, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
+use game_worldgen::WorldGenerator;
+
+use super::acquire::{Acquired, UnreadableChunk, acquire_blocking};
+use super::generation::GenerationError;
+use super::prefill::cylinder;
+use super::{ANY_BLOCK_COUNT, ChunkGenerator, ChunkMessages, ChunkResidency, ChunkSaves};
+
+/// Block column players spawn on: the world origin.
+// ponytail: a constant, computed again at every start (same seed and settings, same spot);
+// `world.ron` (step C2 of `docs/specs/0020-configuration.md`) may record it once spawn
+// points can be chosen.
+const SPAWN_COLUMN: (i32, i32) = (0, 0);
+
+/// Default radius, in chunks, of the area made ready at startup around the spawn chunk
+/// ([`spawn_area`]): wide enough that the client can draw the 3 x 3 chunk columns around a
+/// new player (each needs its 26 neighbours) without waiting for generation. Server setting
+/// `spawn_pregen_radius`.
+pub const DEFAULT_SPAWN_PREGEN_RADIUS: i32 = 3;
+/// Code ceiling of `spawn_pregen_radius`: the spawn area is loaded or generated synchronously
+/// at startup (201 columns of 17 layers at 8).
+pub const MAX_SPAWN_PREGEN_RADIUS: i32 = 8;
+
+/// Feet position of a newly spawned player.
+#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SpawnPoint(pub SubBlockPos);
+
+/// The world at startup: the generator, the spawn point and the spawn area, each chunk loaded
+/// from the world database or, never saved, generated ([`ServerWorld::open`]).
+pub struct ServerWorld {
+    /// The spawn area's blocks.
+    pub voxels: VoxelWorld,
+    /// The spawn area's chunks as `ChunkData` messages, each at its revision (0 when
+    /// generated, the saved one when loaded).
+    pub messages: ChunkMessages,
+    /// Where new players stand.
+    pub spawn: SpawnPoint,
+    /// Generates the rest of the world on demand.
+    pub generator: ChunkGenerator,
+    /// The chunks made ready at startup, kept loaded for good (pinned) so that every new
+    /// player spawns on terrain at once, like Minecraft's spawn chunks.
+    pub spawn_area: BTreeSet<ChunkPos>,
+    /// The spawn chunks read back from the world database, with their journal rows.
+    pub on_disk: Vec<(ChunkPos, usize)>,
+}
+
+/// The spawn point: on top of the generated column [`SPAWN_COLUMN`], at the centre of the
+/// block, standing on the surface.
+pub fn spawn_feet(generator: &WorldGenerator) -> SubBlockPos {
+    let (x, z) = SPAWN_COLUMN;
+    // ponytail: the spawn point is the generated surface; a player build over the spawn
+    // column is not taken into account yet.
+    let surface = generator.column(x, z).height;
+    let corner = SubBlockPos::from_block(BlockPos::new(x, surface + 1, z));
+    let half = SUB_BLOCK_UNITS / 2;
+    SubBlockPos::new(corner.x + half, corner.y, corner.z + half)
+}
+
+/// Why the spawn area could not be made. A saved spawn chunk that cannot be read stops the
+/// start: generating it again would replace the players' work with fresh terrain.
+#[derive(Debug, thiserror::Error)]
+pub enum SpawnAreaError {
+    #[error("spawn chunk {pos:?} could not be generated: {error}")]
+    Generation {
+        pos: ChunkPos,
+        error: GenerationError,
+    },
+    #[error("saved spawn chunk {pos:?} is unreadable ({error}): restore a backup of the world")]
+    Unreadable {
+        pos: ChunkPos,
+        error: UnreadableChunk,
+    },
+    #[error("saved spawn chunk {pos:?} could not be loaded ({error}): try again")]
+    Load { pos: ChunkPos, error: DbError },
+}
+
+impl ServerWorld {
+    /// Puts the spawn point on top of the generated column [`SPAWN_COLUMN`], then generates
+    /// the [`spawn_area`] of `pregen_radius` around its chunk, synchronously. The rest of the
+    /// world is generated on demand. No world database: tests only. Never use it for an app
+    /// that has a `WorldDatabase`: it would generate over the saved spawn chunks, and their
+    /// next edit's checkpoint would replace what was saved (use [`ServerWorld::open`]).
+    pub fn new(generator: WorldGenerator, pregen_radius: i32) -> Result<Self, SpawnAreaError> {
+        Self::build(generator, pregen_radius, None, ANY_BLOCK_COUNT)
+    }
+
+    /// [`ServerWorld::new`] for a world with a database (step S4b-5c): each chunk of the
+    /// spawn area is loaded first (`load_blocking`, start-up only), at its saved revision, and
+    /// generated only when it was never saved, by the acquire rule (`acquire.rs`). A chunk
+    /// that cannot be read stops the start: never generated over. `block_count`: the ids of
+    /// the world's registry (a saved chunk's ids are checked against it).
+    pub fn open(
+        generator: WorldGenerator,
+        pregen_radius: i32,
+        loads: &ChunkLoads,
+        block_count: usize,
+    ) -> Result<Self, SpawnAreaError> {
+        Self::build(generator, pregen_radius, Some(loads), block_count)
+    }
+
+    fn build(
+        generator: WorldGenerator,
+        pregen_radius: i32,
+        loads: Option<&ChunkLoads>,
+        block_count: usize,
+    ) -> Result<Self, SpawnAreaError> {
+        let feet = spawn_feet(&generator);
+        let generator = ChunkGenerator::new(Arc::new(generator));
+        let mut voxels = VoxelWorld::default();
+        let mut messages = BTreeMap::new();
+        let mut on_disk = Vec::new();
+        let area = spawn_area(feet.block().chunk(), pregen_radius);
+        for &pos in &area {
+            let (chunk, message) = match acquire_blocking(pos, loads, &generator, block_count) {
+                Acquired::Generated { chunk, message } => (chunk, message),
+                Acquired::Loaded {
+                    chunk,
+                    message,
+                    journal_rows,
+                } => {
+                    on_disk.push((pos, journal_rows));
+                    (chunk, message)
+                }
+                Acquired::Failed(error) => {
+                    return Err(SpawnAreaError::Generation { pos, error });
+                }
+                Acquired::Quarantined(error) => {
+                    return Err(SpawnAreaError::Unreadable { pos, error });
+                }
+                Acquired::Retry(error) => {
+                    return Err(SpawnAreaError::Load { pos, error });
+                }
+            };
+            messages.insert(pos, message);
+            voxels.insert_chunk(pos, chunk);
+        }
+        Ok(Self {
+            voxels,
+            messages: ChunkMessages(messages),
+            spawn: SpawnPoint(feet),
+            generator,
+            spawn_area: area.into_iter().collect(),
+            on_disk,
+        })
+    }
+
+    /// Inserts the world into the server app: the blocks, the cached messages, the spawn
+    /// point, the generator and the spawn area pinned; tells `ChunkSaves` which spawn chunks
+    /// are on disk and which were generated (each gets its first save).
+    pub fn insert_into(self, app: &mut App) {
+        let mut saves = app.world_mut().get_resource_or_init::<ChunkSaves>();
+        // The spawn chunks read back from the database: their next edit needs no checkpoint.
+        for &(pos, journal_rows) in &self.on_disk {
+            saves.mark_on_disk(pos, journal_rows);
+        }
+        // The others were generated: explored, each gets its first save from the checkpoint
+        // scheduler (a spawn chunk is pinned, so this only guards against generator drift).
+        for &pos in &self.spawn_area {
+            saves.mark_explored(pos);
+        }
+        app.insert_resource(self.voxels)
+            .insert_resource(self.messages)
+            .insert_resource(self.spawn)
+            .insert_resource(self.generator)
+            .insert_resource(ChunkResidency::pinned(self.spawn_area));
+    }
+}
+
+/// The chunks made ready at startup around the spawn chunk `centre`: the [`cylinder`] of
+/// `radius` chunks and half-height `radius` (`dx² + dz² <= radius²`, `|dy| <= radius`), in
+/// the world, in `ChunkPos` order. A negative radius is empty; one above
+/// [`MAX_SPAWN_PREGEN_RADIUS`] counts as that ceiling.
+pub fn spawn_area(centre: ChunkPos, radius: i32) -> Vec<ChunkPos> {
+    if radius < 0 {
+        return Vec::new();
+    }
+    let radius = radius.min(MAX_SPAWN_PREGEN_RADIUS);
+    let mut area = cylinder(centre, radius, radius);
+    area.sort_unstable();
+    area
+}
+
+#[cfg(test)]
+mod tests;

@@ -42,6 +42,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{Task, TaskPool, TaskPoolBuilder};
@@ -52,8 +53,8 @@ use game_worldgen::WorldGenerator;
 
 use super::acquire::{Acquire, Acquired, acquire};
 use super::{
-    ChunkMessages, ChunkPayloadError, ChunkResidency, ChunkSaves, Retained, WorldDatabase,
-    WorldLimits, WorldLoads, chunk_data, round_robin,
+    ANY_BLOCK_COUNT, ChunkMessages, ChunkPayloadError, ChunkResidency, ChunkSaves, Retained,
+    WorldDatabase, WorldLimits, WorldLoads, chunk_data, round_robin, ticks_since,
 };
 use crate::streaming::ChunkStream;
 
@@ -145,14 +146,15 @@ impl ChunkGenerator {
         Self(Arc::new(generate))
     }
 
-    pub fn generate(&self, pos: ChunkPos) -> ChunkStorage {
+    /// Chunk `pos`, generated on the calling thread.
+    pub(crate) fn generate(&self, pos: ChunkPos) -> ChunkStorage {
         (self.0)(pos)
     }
 }
 
 /// Why a chunk could not be generated. Both are bugs; the chunk is then never loaded.
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum GenerationError {
+pub enum GenerationError {
     #[error("the generator panicked")]
     Panicked,
     #[error(transparent)]
@@ -193,9 +195,9 @@ pub struct ChunkGeneration {
     /// `MAX_ENCODED_CHUNK_LEN`); a quarantined chunk is a damaged database row. A subset of the
     /// world's chunks.
     failed: BTreeSet<ChunkPos>,
-    /// Chunks whose load failed for a passing reason, with the tick from which they may be
-    /// acquired again: never generated meanwhile.
-    retry_after: BTreeMap<ChunkPos, Tick>,
+    /// Chunks whose load failed for a passing reason, with the tick it failed at: acquired
+    /// again `chunk_load_retry_ticks` later, never generated meanwhile.
+    failed_loads: BTreeMap<ChunkPos, Tick>,
     /// The last chunk `collect_generated` loaded: the next poll starts after it.
     collect_cursor: Option<ChunkPos>,
     /// Chunks generated and loaded since startup.
@@ -249,12 +251,14 @@ impl ChunkGeneration {
     /// Drops every task (the server is stopping): a queued one never runs, a running one
     /// finishes its chunk and the result is thrown away.
     pub(crate) fn cancel_all(&mut self) {
-        self.cancelled += self.tasks.len() as u64;
+        self.cancelled = self
+            .cancelled
+            .saturating_add(u64::try_from(self.tasks.len()).unwrap_or(u64::MAX));
         self.tasks.clear();
     }
 
     /// Whether `pos` is being generated.
-    pub fn in_progress(&self, pos: ChunkPos) -> bool {
+    pub(crate) fn in_progress(&self, pos: ChunkPos) -> bool {
         self.tasks.contains_key(&pos)
     }
 
@@ -274,13 +278,13 @@ impl ChunkGeneration {
 
     /// Whether the server will never have `pos` this run: outside the world, its generation
     /// failed, or its saved bytes are unreadable (quarantined).
-    pub fn missing(&self, pos: ChunkPos) -> bool {
+    pub(crate) fn missing(&self, pos: ChunkPos) -> bool {
         !pos.is_in_world() || self.failed.contains(&pos)
     }
 
     /// Whether `pos` waits before its load is tried again.
-    pub fn backing_off(&self, pos: ChunkPos) -> bool {
-        self.retry_after.contains_key(&pos)
+    pub(crate) fn backing_off(&self, pos: ChunkPos) -> bool {
+        self.failed_loads.contains_key(&pos)
     }
 
     /// Threads of the generation pool, once built (at the first task).
@@ -288,14 +292,9 @@ impl ChunkGeneration {
         self.pool.as_ref().map(TaskPool::thread_num)
     }
 
-    /// Starts generating `pos` on the generation pool, built with `threads` threads if this
-    /// is the first task.
-    fn start(
-        &mut self,
-        pos: ChunkPos,
-        (generator, loads, block_count): (&ChunkGenerator, Option<&WorldLoads>, usize),
-        threads: usize,
-    ) {
+    /// Starts acquiring `pos` from `sources` on the generation pool, built with `threads`
+    /// threads if this is the first task.
+    fn start(&mut self, pos: ChunkPos, sources: &AcquireSources<'_>, threads: usize) {
         let pool = self.pool.get_or_insert_with(|| {
             let pool = TaskPoolBuilder::new()
                 .num_threads(threads)
@@ -306,9 +305,9 @@ impl ChunkGeneration {
         });
         let task = pool.spawn(acquire(
             pos,
-            loads.map(|loads| loads.0.clone()),
-            generator.clone(),
-            block_count,
+            sources.loads.as_deref().map(|loads| loads.0.clone()),
+            ChunkGenerator::clone(&sources.generator),
+            sources.block_count(),
         ));
         self.tasks.insert(
             pos,
@@ -337,6 +336,15 @@ impl ChunkGeneration {
             .cancelled
             .saturating_add(u64::try_from(cancelled).unwrap_or(u64::MAX));
         cancelled
+    }
+
+    /// The world database answered a load (found or not): if loads were failing, they work
+    /// again (one `info`).
+    fn loads_answered(&mut self) {
+        if self.loads_failing {
+            info!(retried = self.load_retries, "chunk loads work again");
+            self.loads_failing = false;
+        }
     }
 
     /// Logs the burst once no task is left.
@@ -388,6 +396,30 @@ pub(super) fn plugin(app: &mut App) {
     );
 }
 
+/// Where acquires come from: the generator, and the world database's loads and block ids
+/// (absent in tests: chunks are then only generated, and every id is accepted).
+#[derive(SystemParam)]
+pub(crate) struct AcquireSources<'w> {
+    generator: Res<'w, ChunkGenerator>,
+    loads: Option<Res<'w, WorldLoads>>,
+    database: Option<Res<'w, WorldDatabase>>,
+    blocks: Option<Res<'w, Blocks>>,
+}
+
+impl AcquireSources<'_> {
+    /// A world database without its load queue: acquiring would generate over saved chunks.
+    fn loads_missing(&self) -> bool {
+        self.database.is_some() && self.loads.is_none()
+    }
+
+    /// The ids a saved chunk may hold: the world registry's, every one without it (tests).
+    fn block_count(&self) -> usize {
+        self.blocks
+            .as_ref()
+            .map_or(ANY_BLOCK_COUNT, |blocks| blocks.0.len())
+    }
+}
+
 /// Cancels the tasks no stream wants any more, then starts generation tasks for the chunks
 /// the clients wait for: within the per-tick cap and the in-flight cap, first in the
 /// interested players' send orders (nearest, favouring where they face).
@@ -395,40 +427,36 @@ pub(crate) fn spawn_generation(
     mut streams: Query<'_, '_, &mut ChunkStream>,
     world: Res<'_, VoxelWorld>,
     mut generation: ResMut<'_, ChunkGeneration>,
-    generator: Res<'_, ChunkGenerator>,
     limits: Res<'_, WorldLimits>,
     residency: Res<'_, ChunkResidency>,
-    (loads, saves, blocks, tick): (
-        Option<Res<'_, WorldLoads>>,
-        Res<'_, ChunkSaves>,
-        Option<Res<'_, Blocks>>,
-        Res<'_, Tick>,
-    ),
-    (database, mut warned_no_loads): (Option<Res<'_, WorldDatabase>>, Local<'_, bool>),
+    saves: Res<'_, ChunkSaves>,
+    tick: Res<'_, Tick>,
+    sources: AcquireSources<'_>,
+    mut warned_no_loads: Local<'_, bool>,
 ) {
     // A world database without its load queue would generate over saved chunks: never.
-    if database.is_some() && loads.is_none() {
+    if sources.loads_missing() {
         if !*warned_no_loads {
             error!("the world database has no chunk loads: no chunk is acquired");
             *warned_no_loads = true;
         }
         return;
     }
-    // Back-offs that ran out (wrapping tick arithmetic): those chunks may be acquired again,
-    // and every stream looks at its queue again, since it may have passed them as handled.
-    let backing_off = generation.retry_after.len();
+    // Back-offs that ran out: those chunks may be acquired again, and every stream looks at
+    // its queue again, since it may have passed them as handled.
+    let backing_off = generation.failed_loads.len();
+    let retry_ticks = limits.load_retry_ticks();
     generation
-        .retry_after
-        .retain(|_, after| (tick.0.wrapping_sub(after.0) as i32) < 0);
-    if generation.retry_after.len() < backing_off {
+        .failed_loads
+        .retain(|_, &mut failed| ticks_since(*tick, failed) < retry_ticks);
+    if generation.failed_loads.len() < backing_off {
         for mut stream in &mut streams {
             stream.chunks_mut().rescan_generation();
         }
     }
     // At most `generation_max_tasks` tasks against each stream: bounded work.
-    let retained = Retained::of(streams.iter());
-    let cancelled =
-        generation.cancel_unwanted(|pos| residency.is_pinned(pos) || retained.contains(pos));
+    let retained = Retained::of(streams.iter(), residency.pinned_chunks());
+    let cancelled = generation.cancel_unwanted(|pos| retained.wants(pos));
     if cancelled > 0 {
         debug!(
             cancelled,
@@ -445,7 +473,8 @@ pub(crate) fn spawn_generation(
         return;
     }
     // Each stream's `free` first in its send order: the `free` first overall are among them.
-    let mut wanted: Vec<(u64, ChunkPos)> = Vec::new();
+    // A chunk several clients wait for counts at its smallest key.
+    let mut wanted: BTreeMap<ChunkPos, u64> = BTreeMap::new();
     for mut stream in &mut streams {
         if stream.chunks().centre().is_none() {
             continue;
@@ -464,17 +493,20 @@ pub(crate) fn spawn_generation(
         // The key of the stream's own order (`ClientChunks::rank`: the squared distance,
         // scaled down ahead of the player), comparable between streams.
         let chunks = stream.chunks();
-        wanted.extend(found.into_iter().map(|pos| (chunks.rank(pos), pos)));
+        for pos in found {
+            let rank = chunks.rank(pos);
+            wanted
+                .entry(pos)
+                .and_modify(|smallest| *smallest = (*smallest).min(rank))
+                .or_insert(rank);
+        }
     }
-    // A chunk several clients wait for counts at its smallest key. Sorted by value, not by
-    // query order: deterministic.
-    wanted.sort_unstable_by_key(|&(distance, pos)| (pos, distance));
-    wanted.dedup_by_key(|&mut (_, pos)| pos);
+    // Sorted by key then position, not by query order: deterministic.
+    let mut wanted: Vec<(u64, ChunkPos)> =
+        wanted.into_iter().map(|(pos, rank)| (rank, pos)).collect();
     wanted.sort_unstable();
-    // Without a registry (tests), every id is accepted.
-    let block_count = blocks.map_or(usize::from(u16::MAX) + 1, |blocks| blocks.0.len());
     for (_, pos) in wanted.into_iter().take(free) {
-        generation.start(pos, (&generator, loads.as_deref(), block_count), threads);
+        generation.start(pos, &sources, threads);
     }
     // Here, not after collecting: a burst ends with a tick that leaves nothing in flight,
     // not with each tick that drains it and starts more.
@@ -490,7 +522,8 @@ pub(crate) fn collect_generated(
     mut world: ResMut<'_, VoxelWorld>,
     mut messages: ResMut<'_, ChunkMessages>,
     limits: Res<'_, WorldLimits>,
-    (mut saves, tick): (ResMut<'_, ChunkSaves>, Res<'_, Tick>),
+    mut saves: ResMut<'_, ChunkSaves>,
+    tick: Res<'_, Tick>,
 ) {
     let cap = limits.results_per_tick();
     let generation = &mut *generation;
@@ -542,8 +575,10 @@ pub(crate) fn collect_generated(
             burst.chunks = burst.chunks.saturating_add(1);
             burst.busy = burst.busy.saturating_add(elapsed);
             match outcome {
-                Acquired::Loaded(..) => burst.loaded = burst.loaded.saturating_add(1),
-                Acquired::Generated(..) => burst.generated = burst.generated.saturating_add(1),
+                Acquired::Loaded { .. } => burst.loaded = burst.loaded.saturating_add(1),
+                Acquired::Generated { .. } => {
+                    burst.generated = burst.generated.saturating_add(1);
+                }
                 Acquired::Failed(_) | Acquired::Quarantined(_) | Acquired::Retry(_) => {}
             }
         }
@@ -554,30 +589,26 @@ pub(crate) fn collect_generated(
             continue;
         }
         match outcome {
-            Acquired::Generated(chunk, message) => {
-                messages.0.insert(pos, message);
-                world.insert_chunk(pos, chunk);
+            Acquired::Generated { chunk, message } => {
+                integrate(&mut world, &mut messages, pos, chunk, message);
                 // Explored: the checkpoint scheduler gives it its first save, so a later
                 // generator cannot change what the players saw.
                 saves.mark_explored(pos);
                 generation.generated = generation.generated.saturating_add(1);
                 // Generated while loads were failing: the database answered (never saved).
-                if generation.loads_failing {
-                    info!(retried = generation.load_retries, "chunk loads work again");
-                    generation.loads_failing = false;
-                }
+                generation.loads_answered();
             }
-            Acquired::Loaded(chunk, message, journal_rows) => {
-                messages.0.insert(pos, message);
-                world.insert_chunk(pos, chunk);
+            Acquired::Loaded {
+                chunk,
+                message,
+                journal_rows,
+            } => {
+                integrate(&mut world, &mut messages, pos, chunk, message);
                 // Its checkpoint is on disk: its next edit needs none (until its journal is long).
                 // Its rows' age counts from now, whatever tick the resource saw last.
                 saves.set_now(*tick);
                 saves.mark_on_disk(pos, journal_rows);
-                if generation.loads_failing {
-                    info!(retried = generation.load_retries, "chunk loads work again");
-                    generation.loads_failing = false;
-                }
+                generation.loads_answered();
                 generation.loaded = generation.loaded.saturating_add(1);
             }
             Acquired::Failed(error) => {
@@ -604,11 +635,21 @@ pub(crate) fn collect_generated(
                     warn!(?pos, %error, "chunk loads are failing: each is tried again later");
                     generation.loads_failing = true;
                 }
-                generation
-                    .retry_after
-                    .insert(pos, Tick(tick.0.wrapping_add(limits.load_retry_ticks())));
+                generation.failed_loads.insert(pos, *tick);
                 generation.load_retries = generation.load_retries.saturating_add(1);
             }
         }
     }
+}
+
+/// Puts an acquired chunk into the loaded world: its blocks and its message, always together.
+fn integrate(
+    world: &mut VoxelWorld,
+    messages: &mut ChunkMessages,
+    pos: ChunkPos,
+    chunk: ChunkStorage,
+    message: WorldToClient,
+) {
+    messages.0.insert(pos, message);
+    world.insert_chunk(pos, chunk);
 }

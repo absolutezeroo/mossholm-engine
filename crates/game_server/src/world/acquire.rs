@@ -13,9 +13,10 @@ use std::time::{Duration, Instant};
 
 use game_persistence::{ChunkKey, ChunkLoads, DbError, LoadAnswer, StoredChunk};
 use game_protocol::WorldToClient;
-use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
+use game_voxel::{BlockId, ChunkPos, ChunkStorage, LocalPos};
 
-use super::{ChunkGenerator, ChunkPayloadError, chunk_data};
+use super::generation::{GenerationError, generate};
+use super::{ChunkGenerator, ChunkPayloadError, chunk_data_at};
 
 /// What to do with a load's answer.
 #[derive(Debug)]
@@ -40,19 +41,51 @@ pub(crate) fn decide(lookup: Option<LoadAnswer>) -> Next {
     }
 }
 
+/// Why a saved chunk read from the database cannot be restored (the file is untrusted).
+#[derive(Debug, thiserror::Error)]
+pub enum RestoreError {
+    /// Its checkpoint's bytes do not decode.
+    #[error("undecodable checkpoint: {0}")]
+    Undecodable(DbError),
+    /// It holds a block id the world's registry does not have.
+    #[error("block id {0} is not one of the world's")]
+    UnknownBlock(u16),
+    /// The restored chunk does not become a `ChunkData` payload (a bug).
+    #[error("the restored chunk does not encode: {0}")]
+    Encode(ChunkPayloadError),
+}
+
+/// Why a saved chunk is quarantined: never loaded this run, never generated over.
+#[derive(Debug, thiserror::Error)]
+pub enum UnreadableChunk {
+    /// The database cannot read its rows (`DbError::Corrupt`).
+    #[error(transparent)]
+    Row(DbError),
+    /// Its rows read, but the chunk cannot be restored from them.
+    #[error(transparent)]
+    Restore(RestoreError),
+}
+
 /// What an acquire task gives back.
 pub(crate) enum Acquired {
     /// Fresh terrain, revision 0.
-    Generated(ChunkStorage, WorldToClient),
-    /// Read from the database: its `ChunkData` carries the saved revision; the journal rows
-    /// replayed after its checkpoint.
-    Loaded(ChunkStorage, WorldToClient, usize),
+    Generated {
+        chunk: ChunkStorage,
+        message: WorldToClient,
+    },
+    /// Read from the database: its `ChunkData` carries the saved revision.
+    Loaded {
+        chunk: ChunkStorage,
+        message: WorldToClient,
+        /// The journal rows replayed after its checkpoint.
+        journal_rows: usize,
+    },
     /// The generator panicked or the chunk could not be encoded (bugs): never loaded.
-    Failed(String),
+    Failed(GenerationError),
     /// Unreadable in the database: never loaded this run.
-    Quarantined(String),
+    Quarantined(UnreadableChunk),
     /// Not answered: tried again after `chunk_load_retry_ticks`.
-    Retry(String),
+    Retry(DbError),
 }
 
 /// An acquire's outcome and how long it took (logs and metrics only).
@@ -104,19 +137,23 @@ pub(crate) fn acquire_blocking(
 
 fn finish(pos: ChunkPos, next: Next, generator: &ChunkGenerator, block_count: usize) -> Acquired {
     match next {
-        Next::Generate => match super::generation::generate(generator, pos) {
-            Ok((chunk, message)) => Acquired::Generated(chunk, message),
-            Err(error) => Acquired::Failed(error.to_string()),
+        Next::Generate => match generate(generator, pos) {
+            Ok((chunk, message)) => Acquired::Generated { chunk, message },
+            Err(error) => Acquired::Failed(error),
         },
         Next::Decode(stored) => {
-            let rows = stored.edits.len();
+            let journal_rows = stored.edits.len();
             match restore(pos, stored, block_count) {
-                Ok((chunk, message)) => Acquired::Loaded(chunk, message, rows),
-                Err(error) => Acquired::Quarantined(error),
+                Ok((chunk, message)) => Acquired::Loaded {
+                    chunk,
+                    message,
+                    journal_rows,
+                },
+                Err(error) => Acquired::Quarantined(UnreadableChunk::Restore(error)),
             }
         }
-        Next::Quarantine(error) => Acquired::Quarantined(error.to_string()),
-        Next::Retry(error) => Acquired::Retry(error.to_string()),
+        Next::Quarantine(error) => Acquired::Quarantined(UnreadableChunk::Row(error)),
+        Next::Retry(error) => Acquired::Retry(error),
     }
 }
 
@@ -128,11 +165,8 @@ pub(crate) fn restore(
     pos: ChunkPos,
     stored: StoredChunk,
     block_count: usize,
-) -> Result<(ChunkStorage, WorldToClient), String> {
-    let mut chunk = stored
-        .blob
-        .decode()
-        .map_err(|error| format!("undecodable checkpoint: {error}"))?;
+) -> Result<(ChunkStorage, WorldToClient), RestoreError> {
+    let mut chunk = stored.blob.decode().map_err(RestoreError::Undecodable)?;
     let mut revision = stored.revision;
     for edit in &stored.edits {
         chunk.set(edit.local, edit.block);
@@ -145,24 +179,10 @@ pub(crate) fn restore(
         None => LocalPos::all().map(|l| chunk.get(l)).find(|&b| !known(b)),
     };
     if let Some(block) = unknown {
-        return Err(format!("block id {} is not one of the world's", block.0));
+        return Err(RestoreError::UnknownBlock(block.0));
     }
-    let message = chunk_data_at(pos, &chunk, revision)
-        .map_err(|error| format!("the restored chunk does not encode: {error}"))?;
+    let message = chunk_data_at(pos, &chunk, revision).map_err(RestoreError::Encode)?;
     Ok((chunk, message))
-}
-
-/// [`chunk_data`] at a given revision.
-fn chunk_data_at(
-    pos: ChunkPos,
-    chunk: &ChunkStorage,
-    at: ChunkRevision,
-) -> Result<WorldToClient, ChunkPayloadError> {
-    let mut message = chunk_data(pos, chunk)?;
-    if let WorldToClient::ChunkData { revision, .. } = &mut message {
-        *revision = at;
-    }
-    Ok(message)
 }
 
 #[cfg(test)]

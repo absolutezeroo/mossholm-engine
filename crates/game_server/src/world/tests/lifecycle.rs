@@ -29,10 +29,10 @@ use game_sim::Tick;
 use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
 use proptest::prelude::*;
 
-use super::super::acquire::restore;
-use super::super::save::SaveSchedule;
-use super::super::unload::may_unload;
-use super::super::{ChunkMessages, ChunkSaves, EditRecord, chunk_payload};
+use crate::world::acquire::restore;
+use crate::world::save::SaveSchedule;
+use crate::world::unload::may_unload;
+use crate::world::{ChunkMessages, ChunkSaves, EditRecord, chunk_payload};
 
 /// Chunks `x = 0..CHUNKS` on one row.
 const CHUNKS: i32 = 3;
@@ -413,16 +413,11 @@ fn check_batch(batch: &TickBatch) {
 /// The revision `batch` saves of each chunk: its checkpoint's, else its last row's.
 fn saved_revisions(batch: &TickBatch) -> BTreeMap<ChunkPos, ChunkRevision> {
     let mut saved = BTreeMap::new();
-    let pos_of = |wanted: ChunkKey| (0..CHUNKS).map(chunk).find(|&pos| key(pos) == wanted);
     for edit in &batch.edits {
-        if let Some(pos) = pos_of(edit.chunk) {
-            saved.insert(pos, edit.revision);
-        }
+        saved.insert(edit.chunk.pos(), edit.revision);
     }
     for checkpoint in &batch.checkpoints {
-        if let Some(pos) = pos_of(checkpoint.chunk) {
-            saved.insert(pos, checkpoint.revision);
-        }
+        saved.insert(checkpoint.chunk.pos(), checkpoint.revision);
     }
     saved
 }

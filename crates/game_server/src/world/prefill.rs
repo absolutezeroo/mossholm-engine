@@ -14,20 +14,22 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
-use game_persistence::{Checkpoint, ChunkBlob, ChunkKey, Request, TickBatch};
-use game_protocol::WorldToClient;
-use game_voxel::{ChunkPos, ChunkRevision};
+use game_persistence::{Checkpoint, ChunkKey, Request, TickBatch};
+use game_voxel::ChunkPos;
 use game_worldgen::WorldGenerator;
 
 use super::generation::generate;
+use super::save::checkpoint_from;
 use super::{ChunkGenerator, LoadedWorld, spawn_feet};
 
 /// Checkpoints per committed tick.
-pub const BATCH: usize = 64;
-/// Largest radius and half-height accepted, in chunks: bounds the work and the arithmetic
-/// (a cylinder of radius 64 and half-height 32 is about 840,000 chunks).
-pub const MAX_RADIUS: i32 = 64;
-pub const MAX_HALF_HEIGHT: i32 = 32;
+const BATCH: usize = 64;
+/// Largest radius accepted by [`cylinder`] (and so [`prefill_world`]), in chunks: bounds the
+/// work and the arithmetic (a cylinder of radius 64 and half-height 32 is about 840,000
+/// chunks).
+pub const MAX_PREFILL_RADIUS: i32 = 64;
+/// Largest half-height accepted by [`cylinder`] (and so [`prefill_world`]), in chunks.
+pub const MAX_PREFILL_HALF_HEIGHT: i32 = 32;
 
 /// What [`prefill_world`] did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,15 +42,17 @@ pub struct Prefilled {
     pub written: usize,
     /// Of those, the ones the database already held (left untouched).
     pub kept: usize,
+    /// Wall time of the whole prefill: look-ups, generation and commits.
     pub elapsed: Duration,
 }
 
 /// The chunks of the cylinder of `radius` chunks and `half_height` around `centre`
 /// (`dx² + dz² <= radius²`, `|dy| <= half_height`) that are in the world, in a fixed order.
-/// Both are clamped to `0..=`[`MAX_RADIUS`] and `0..=`[`MAX_HALF_HEIGHT`].
+/// Both are clamped to `0..=`[`MAX_PREFILL_RADIUS`] and `0..=`[`MAX_PREFILL_HALF_HEIGHT`].
+/// The prefilled area, and the spawn area (`spawn_area`, sorted).
 pub fn cylinder(centre: ChunkPos, radius: i32, half_height: i32) -> Vec<ChunkPos> {
-    let radius = radius.clamp(0, MAX_RADIUS);
-    let half_height = half_height.clamp(0, MAX_HALF_HEIGHT);
+    let radius = radius.clamp(0, MAX_PREFILL_RADIUS);
+    let half_height = half_height.clamp(0, MAX_PREFILL_HALF_HEIGHT);
     let mut chunks = Vec::new();
     for dy in -half_height..=half_height {
         for dz in -radius..=radius {
@@ -138,14 +142,8 @@ pub fn prefill_world(
 /// Chunk `pos` generated and encoded like the server does, as a checkpoint at revision 0.
 fn checkpoint(generator: &ChunkGenerator, pos: ChunkPos) -> anyhow::Result<Checkpoint> {
     let (_, message) = generate(generator, pos).with_context(|| format!("generating {pos:?}"))?;
-    let WorldToClient::ChunkData { payload, .. } = message else {
-        anyhow::bail!("generating {pos:?} gave no chunk data");
-    };
-    Ok(Checkpoint {
-        chunk: ChunkKey::of(pos).context("a cylinder chunk outside the world")?,
-        revision: ChunkRevision(0),
-        blob: ChunkBlob::from_payload(&payload)
-            .with_context(|| format!("chunk {pos:?} too large for the database"))?,
+    checkpoint_from(&message).with_context(|| {
+        format!("chunk {pos:?} cannot be saved (outside the world, or too large for the database)")
     })
 }
 
@@ -159,7 +157,6 @@ fn commit(world: &mut LoadedWorld, checkpoints: Vec<Checkpoint>) -> anyhow::Resu
         .database
         .0
         .call_blocking(Request::CommitTick(TickBatch {
-            edits: Vec::new(),
             checkpoints,
             ..Default::default()
         }))

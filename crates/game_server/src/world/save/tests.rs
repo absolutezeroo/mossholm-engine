@@ -4,7 +4,6 @@
 //! classes, budget and rules; and a headless app saving to a real world database, read back.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use game_persistence::{
@@ -14,6 +13,10 @@ use game_protocol::{ChunkPayload, WorldToClient};
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
 
 use super::*;
+use crate::test_support::{TempDir, WriteLock, uniform_checkpoint, wait_until};
+
+/// How long a test waits for the writer.
+const WAIT: Duration = Duration::from_secs(10);
 
 fn messages_with(pos: ChunkPos, revision: u32, block: u16) -> ChunkMessages {
     ChunkMessages(BTreeMap::from([(
@@ -95,8 +98,8 @@ fn the_first_edit_of_a_chunk_carries_its_checkpoint_and_later_ones_do_not() {
     assert_eq!(batch.checkpoints.len(), 1);
     assert_eq!(batch.checkpoints[0].revision, ChunkRevision(1));
     assert_eq!(
-        saves.unconfirmed.get(&pos),
-        Some(&None),
+        saves.confirmations.entry(pos),
+        Some(None),
         "recorded, not sent"
     );
 
@@ -192,7 +195,7 @@ fn a_forgotten_chunk_gets_a_checkpoint_with_its_next_edit() {
     let mut saves = ChunkSaves::default();
     saves.mark_on_disk(pos, 3);
     saves.forget(pos);
-    assert!(saves.on_disk.is_empty() && saves.journal_rows.is_empty());
+    assert!(saves.on_disk.is_empty() && saves.journal.known_len() == 0);
     saves.record(
         [record(BlockPos::new(0, 0, 0), 4)],
         DEFAULT_CHECKPOINT_EDITS,
@@ -230,10 +233,8 @@ fn a_journal_row_alone_makes_its_chunk_unconfirmed() {
 fn only_the_confirmation_of_the_last_request_clears_an_unconfirmed_chunk() {
     let (pos, other) = (chunk_x(0), chunk_x(1));
     let mut saves = ChunkSaves::default();
-    saves.unconfirmed.insert(pos, Some(RequestId(2)));
-    saves.unconfirmed.insert(other, Some(RequestId(1)));
-    saves.commits.insert(RequestId(1), vec![pos, other]);
-    saves.commits.insert(RequestId(2), vec![pos]);
+    saves.confirmations.sent(RequestId(1), vec![pos, other]);
+    saves.confirmations.sent(RequestId(2), vec![pos]);
     assert!(saves.on_reply(&committed(1, &[])));
     assert!(
         saves.is_unconfirmed(pos),
@@ -252,8 +253,7 @@ fn only_the_confirmation_of_the_last_request_clears_an_unconfirmed_chunk() {
 fn a_failed_commit_leaves_its_chunks_unconfirmed() {
     let pos = chunk_x(0);
     let mut saves = ChunkSaves::default();
-    saves.unconfirmed.insert(pos, Some(RequestId(4)));
-    saves.commits.insert(RequestId(4), vec![pos]);
+    saves.confirmations.sent(RequestId(4), vec![pos]);
     saves.mark_explored(chunk_x(1));
     assert!(saves.on_reply(&Reply {
         id: RequestId(4),
@@ -275,7 +275,7 @@ fn a_failed_commit_halts_the_saves_and_refuses_edits() {
         Ok(Outcome::Flushed),
     ] {
         let mut saves = ChunkSaves::default();
-        saves.commits.insert(RequestId(7), Vec::new());
+        saves.confirmations.sent(RequestId(7), Vec::new());
         assert!(saves.on_reply(&Reply {
             id: RequestId(7),
             result,
@@ -292,49 +292,25 @@ fn a_failed_commit_halts_the_saves_and_refuses_edits() {
     }
 }
 
-/// A fresh folder, removed when dropped.
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(test: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("voxel-saves-{test}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-fn wait(mut done: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while !done() {
-        assert!(Instant::now() < deadline, "not reached in time");
-        std::thread::sleep(Duration::from_millis(2));
-    }
-}
-
 /// A headless app that journals two ticks of edits of one chunk to a real world database;
 /// read back, the chunk is its first checkpoint (with the first tick's two edits, at the
 /// last one's revision) and the second tick's journal row.
 #[test]
 fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
-    let temp = TempDir::new("app");
+    let temp = TempDir::new("saves", "app");
     let WorldDb {
         client,
         loads,
         writer,
         ..
-    } = WorldDb::open(&temp.0.join("world.sqlite"), DbSettings::default()).unwrap();
+    } = WorldDb::open(&temp.db(), DbSettings::default()).unwrap();
     let pos = ChunkPos::new(2, 0, -1);
     let mut app = App::new();
     app.add_plugins(MinimalPlugins)
         .add_plugins(plugin)
-        .add_plugins(super::super::database::plugin)
+        .add_plugins(crate::world::database::plugin)
+        .init_resource::<WorldLimits>()
+        .init_resource::<Tick>()
         .insert_resource(WorldDatabase(client))
         .insert_resource(messages_with(pos, 1, 4));
     let cell = pos.block(LocalPos::new(1, 1, 1).unwrap());
@@ -349,7 +325,7 @@ fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
         Tick(0),
     );
     app.update();
-    wait(|| {
+    wait_until(WAIT, || {
         app.update();
         !app.world().resource::<ChunkSaves>().is_unconfirmed(pos)
     });
@@ -363,9 +339,13 @@ fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
     app.update();
     // Sent in this update's `PostUpdate`; its reply is drained in a later update's `First`.
     assert!(app.world().resource::<ChunkSaves>().is_unconfirmed(pos));
-    wait(|| {
+    wait_until(WAIT, || {
         app.update();
-        app.world().resource::<ChunkSaves>().commits.is_empty()
+        app.world()
+            .resource::<ChunkSaves>()
+            .confirmations
+            .in_flight()
+            == 0
     });
     let saves = app.world().resource::<ChunkSaves>();
     assert!(saves.accepts_edits());
@@ -393,10 +373,8 @@ fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
 /// another connection holds.
 #[test]
 fn a_full_queue_keeps_the_batch_and_refuses_edits_until_the_writer_catches_up() {
-    use sqlx::{ConnectOptions, Connection};
-
-    let temp = TempDir::new("full");
-    let path = temp.0.join("world.sqlite");
+    let temp = TempDir::new("saves", "full");
+    let path = temp.db();
     let settings = DbSettings {
         busy_timeout: Duration::from_secs(20),
         queue_capacity: 1,
@@ -405,21 +383,7 @@ fn a_full_queue_keeps_the_batch_and_refuses_edits_until_the_writer_catches_up() 
     let WorldDb {
         mut client, writer, ..
     } = WorldDb::open(&path, settings).unwrap();
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .build()
-        .unwrap();
-    let mut blocker = runtime.block_on(async {
-        let mut blocker = sqlx::sqlite::SqliteConnectOptions::new()
-            .filename(&path)
-            .connect()
-            .await
-            .unwrap();
-        sqlx::query("BEGIN IMMEDIATE")
-            .execute(&mut blocker)
-            .await
-            .unwrap();
-        blocker
-    });
+    let blocker = WriteLock::hold(&path);
     // The three chunks' bytes, whichever tick ends up carrying them.
     let mut messages = ChunkMessages::default();
     for x in 0..3 {
@@ -444,16 +408,20 @@ fn a_full_queue_keeps_the_batch_and_refuses_edits_until_the_writer_catches_up() 
     assert!(saves.has_unsent());
     // Every chunk is unconfirmed: the first sent with its request, the last one unsent (in
     // the carried batch, or behind it).
-    assert!(matches!(saves.unconfirmed.get(&chunk_x(0)), Some(Some(_))));
+    assert!(matches!(
+        saves.confirmations.entry(chunk_x(0)),
+        Some(Some(_))
+    ));
     assert!(saves.is_unconfirmed(chunk_x(1)));
-    assert_eq!(saves.unconfirmed.get(&chunk_x(2)), Some(&None), "not sent");
+    assert_eq!(
+        saves.confirmations.entry(chunk_x(2)),
+        Some(None),
+        "not sent"
+    );
 
-    runtime.block_on(async {
-        sqlx::query("COMMIT").execute(&mut blocker).await.unwrap();
-        blocker.close().await.unwrap();
-    });
+    blocker.release();
     // The replies make room; the kept batch goes first, then edits are accepted again.
-    wait(|| {
+    wait_until(WAIT, || {
         while let Some(reply) = client.try_recv().unwrap() {
             assert!(saves.on_reply(&reply), "{reply:?}");
         }
@@ -462,11 +430,11 @@ fn a_full_queue_keeps_the_batch_and_refuses_edits_until_the_writer_catches_up() 
     });
     // The carried batch is sent now: its chunk waits for that request.
     assert!(saves.is_unconfirmed(chunk_x(2)));
-    wait(|| {
+    wait_until(WAIT, || {
         while let Some(reply) = client.try_recv().unwrap() {
             assert!(saves.on_reply(&reply), "{reply:?}");
         }
-        saves.commits.is_empty()
+        saves.confirmations.in_flight() == 0
     });
     assert!(!saves.halted());
     assert!((0..3).all(|x| !saves.is_unconfirmed(chunk_x(x))));
@@ -548,7 +516,7 @@ fn optional_checkpoints_follow_the_class_order_within_the_budget() {
         DEFAULT_CHECKPOINT_EDITS,
         Tick(AGE + 1),
     );
-    assert_eq!(saves.journal_total, 56);
+    assert_eq!(saves.journal.total(), 56);
 
     let batch = saves
         .take_batch(&messages, scheduler(3, 10, AGE + 1))
@@ -558,11 +526,11 @@ fn optional_checkpoints_follow_the_class_order_within_the_budget() {
         [chunk_x(0), chunk_x(1), chunk_x(2), chunk_x(3)],
         "due, then one per class within a budget of 3"
     );
-    assert_eq!(saves.journal_total, 0);
-    assert!(saves.first_saves.contains(&chunk_x(4)) && saves.first_saves.contains(&chunk_x(5)));
-    assert!(saves.unload_waiting.is_empty());
+    assert_eq!(saves.journal.total(), 0);
+    assert!(saves.needs_first_save(chunk_x(4)) && saves.needs_first_save(chunk_x(5)));
+    assert_eq!(saves.first_saves.waiting_len(), 0);
     // Every checkpointed chunk waits for this batch's request.
-    assert!((0..4).all(|x| saves.unconfirmed.get(&chunk_x(x)) == Some(&None)));
+    assert!((0..4).all(|x| saves.confirmations.entry(chunk_x(x)) == Some(None)));
 
     let batch = saves
         .take_batch(&messages, scheduler(3, 10, AGE + 2))
@@ -666,16 +634,16 @@ fn past_the_global_cap_the_longest_journals_go_first() {
     // Young journals (age rule off): only the cap applies.
     let batch = saves.take_batch(&messages, scheduler(8, 500, 0)).unwrap();
     assert_eq!(checkpointed(&batch), [chunk_x(1)], "1,100 rows, then 500");
-    assert_eq!(saves.journal_total, 500);
+    assert_eq!(saves.journal.total(), 500);
     assert!(saves.take_batch(&messages, scheduler(8, 500, 0)).is_none());
     let batch = saves.take_batch(&messages, scheduler(8, 100, 0)).unwrap();
     assert_eq!(checkpointed(&batch), [chunk_x(2), chunk_x(0)]);
-    assert_eq!(saves.journal_total, 0);
+    assert_eq!(saves.journal.total(), 0);
 }
 
 /// A journal older than `chunk_checkpoint_age_ticks` gets a checkpoint, ticks compared with
 /// wrapping arithmetic (the tick wraps after years); old journals beyond the budget go in the
-/// next ticks, oldest first (the head of `age_order`).
+/// next ticks, oldest first (the head of the age order).
 #[test]
 fn old_journals_get_checkpoints_across_a_tick_wrap() {
     let messages = messages_of(0..3);
@@ -725,11 +693,11 @@ fn forgotten_chunks_leave_the_scheduler() {
     saves.mark_on_disk(chunk_x(0), 7);
     saves.mark_explored(chunk_x(1));
     assert!(saves.wants_unload(chunk_x(1), usize::MAX));
-    assert_eq!(saves.journal_total, 7);
+    assert_eq!(saves.journal.total(), 7);
     saves.forget(chunk_x(0));
     saves.forget(chunk_x(1));
-    assert_eq!(saves.journal_total, 0);
-    assert!(saves.dirty_since.is_empty() && saves.unload_waiting.is_empty());
+    assert_eq!(saves.journal.total(), 0);
+    assert!(saves.journal.dirty_len() == 0 && saves.first_saves.waiting_len() == 0);
     assert!(!saves.needs_first_save(chunk_x(1)));
     assert!(
         saves
@@ -751,15 +719,15 @@ fn forgotten_chunks_leave_the_scheduler() {
 #[test]
 fn only_a_chunk_needing_its_first_save_waits_in_the_unload_class() {
     let mut saves = ChunkSaves::default();
-    saves.unconfirmed.insert(chunk_x(0), Some(RequestId(1)));
+    saves.confirmations.sent(RequestId(1), vec![chunk_x(0)]);
     assert!(
         !saves.wants_unload(chunk_x(0), usize::MAX),
         "no first save to wait for (the sweep checks `is_unconfirmed` itself)"
     );
-    assert!(saves.unload_waiting.is_empty());
+    assert_eq!(saves.first_saves.waiting_len(), 0);
     saves.mark_explored(chunk_x(1));
     assert!(saves.wants_unload(chunk_x(1), usize::MAX));
-    assert!(saves.unload_waiting.contains(&chunk_x(1)));
+    assert!(saves.first_saves.is_waiting(chunk_x(1)));
 }
 
 /// Past `max_unload_waits` chunks held for their first save, an explored chunk the unload
@@ -778,12 +746,12 @@ fn explored_chunks_past_the_wait_cap_unload_unsaved() {
     );
     assert!(!saves.wants_unload(chunk_x(2), 2), "past the cap: released");
     assert!(!saves.needs_first_save(chunk_x(2)));
-    assert_eq!(saves.first_saves_dropped, 1);
+    assert_eq!(saves.first_saves_dropped(), 1);
     assert!(
         !saves.wants_unload(chunk_x(7), 2),
         "never explored: nothing to wait for"
     );
-    assert_eq!(saves.first_saves_dropped, 1);
+    assert_eq!(saves.first_saves_dropped(), 1);
 }
 
 /// While more than one commit is unanswered, a tick sends its journal rows and due
@@ -798,15 +766,15 @@ fn optional_checkpoints_wait_while_the_writer_is_behind() {
         DEFAULT_CHECKPOINT_EDITS,
         Tick(0),
     );
-    saves.commits.insert(RequestId(1), Vec::new());
-    saves.commits.insert(RequestId(2), Vec::new());
+    saves.confirmations.sent(RequestId(1), Vec::new());
+    saves.confirmations.sent(RequestId(2), Vec::new());
     let batch = saves
         .take_batch(&messages, scheduler(8, usize::MAX, 0))
         .unwrap();
     assert_eq!(batch.edits.len(), 1);
     assert_eq!(checkpointed(&batch), [chunk_x(0)], "the due one only");
     assert!(saves.needs_first_save(chunk_x(1)));
-    saves.commits.remove(&RequestId(1));
+    assert!(saves.confirmations.answered(RequestId(1)).is_some());
     let batch = saves
         .take_batch(&messages, scheduler(8, usize::MAX, 0))
         .unwrap();
@@ -817,12 +785,10 @@ fn optional_checkpoints_wait_while_the_writer_is_behind() {
     );
 }
 
-/// The scheduler's indexes (`by_rows`, `age_order`) follow the journals: rows read back and
-/// recorded, a checkpoint and an unload.
+/// The scheduler's indexes (longest and oldest journals first) follow the journals: rows read
+/// back and recorded, a checkpoint and an unload.
 #[test]
 fn the_scheduler_indexes_follow_the_journals() {
-    use std::cmp::Reverse;
-
     let mut saves = ChunkSaves::default();
     saves.mark_on_disk(chunk_x(0), 3);
     saves.mark_on_disk(chunk_x(1), 0);
@@ -830,24 +796,23 @@ fn the_scheduler_indexes_follow_the_journals() {
     for revision in 1..=2 {
         saves.record([record(cell, revision)], DEFAULT_CHECKPOINT_EDITS, Tick(5));
     }
-    let by_rows: Vec<(usize, ChunkPos)> = saves
-        .by_rows
-        .iter()
-        .map(|&(Reverse(rows), pos)| (rows, pos))
-        .collect();
+    let by_rows: Vec<(usize, ChunkPos)> = saves.journal.longest_first().collect();
     assert_eq!(by_rows, [(3, chunk_x(0)), (2, chunk_x(1))]);
-    let ages: Vec<ChunkPos> = saves.age_order.iter().map(|&(_, pos)| pos).collect();
+    let ages: Vec<ChunkPos> = saves.journal.dirty_order().collect();
     assert_eq!(
         ages,
         [chunk_x(0), chunk_x(1)],
         "in the order they became dirty"
     );
-    assert_eq!(saves.journal_total, 5);
+    assert_eq!(saves.journal.total(), 5);
     saves.forget(chunk_x(0));
     saves.checkpointed(chunk_x(1));
-    assert!(saves.by_rows.is_empty() && saves.age_order.is_empty());
-    assert!(saves.dirty_since.is_empty());
-    assert_eq!(saves.journal_total, 0);
+    assert!(
+        saves.journal.longest_first().next().is_none()
+            && saves.journal.dirty_order().next().is_none()
+    );
+    assert_eq!(saves.journal.dirty_len(), 0);
+    assert_eq!(saves.journal.total(), 0);
 }
 
 /// A chunk on disk edited this tick without a due checkpoint, and given one by the age rule
@@ -855,18 +820,18 @@ fn the_scheduler_indexes_follow_the_journals() {
 /// at that row's revision), and the chunk reads back at that revision with no journal left.
 #[test]
 fn an_optional_checkpoint_rides_with_its_chunks_edit_of_the_tick() {
-    let temp = TempDir::new("optional");
+    let temp = TempDir::new("saves", "optional");
     let WorldDb {
         client,
         loads,
         writer,
         ..
-    } = WorldDb::open(&temp.0.join("world.sqlite"), DbSettings::default()).unwrap();
+    } = WorldDb::open(&temp.db(), DbSettings::default()).unwrap();
     let pos = ChunkPos::new(-1, 0, 3);
     let mut app = App::new();
     app.add_plugins(MinimalPlugins)
         .add_plugins(plugin)
-        .add_plugins(super::super::database::plugin)
+        .add_plugins(crate::world::database::plugin)
         .insert_resource(WorldDatabase(client))
         .insert_resource(WorldLimits {
             checkpoint_age_ticks: 1,
@@ -884,7 +849,7 @@ fn an_optional_checkpoint_rides_with_its_chunks_edit_of_the_tick() {
         Tick(0),
     );
     app.update();
-    wait(|| {
+    wait_until(WAIT, || {
         app.update();
         !app.world().resource::<ChunkSaves>().is_unconfirmed(pos)
     });
@@ -903,9 +868,13 @@ fn an_optional_checkpoint_rides_with_its_chunks_edit_of_the_tick() {
         0,
         "the scheduler checkpointed it"
     );
-    wait(|| {
+    wait_until(WAIT, || {
         app.update();
-        app.world().resource::<ChunkSaves>().commits.is_empty()
+        app.world()
+            .resource::<ChunkSaves>()
+            .confirmations
+            .in_flight()
+            == 0
     });
     let saves = app.world().resource::<ChunkSaves>();
     assert!(saves.accepts_edits(), "the writer took the batch");
@@ -937,7 +906,7 @@ fn the_unload_class_serves_its_chunks_in_turn() {
         .unwrap();
     assert_eq!(checkpointed(&batch), [chunk_x(0), chunk_x(1)]);
     // A newcomer below the cursor waits for its turn.
-    saves.first_saves.insert(chunk_x(-1));
+    saves.mark_explored(chunk_x(-1));
     assert!(saves.wants_unload(chunk_x(-1), usize::MAX));
     let batch = saves
         .take_batch(&messages_of(-1..4), scheduler(2, usize::MAX, 0))
@@ -950,19 +919,14 @@ fn the_unload_class_serves_its_chunks_in_turn() {
 /// (Before, the final save read the replies without telling `ChunkSaves`.)
 #[test]
 fn a_commit_failed_during_the_final_save_halts_the_chunk_saves() {
-    let temp = TempDir::new("final-drain");
+    let temp = TempDir::new("saves", "final-drain");
     let WorldDb {
         mut client, writer, ..
-    } = WorldDb::open(&temp.0.join("world.sqlite"), DbSettings::default()).unwrap();
+    } = WorldDb::open(&temp.db(), DbSettings::default()).unwrap();
     let pos = ChunkPos::new(0, 0, 0);
     // The writer refuses this batch (two checkpoints of one chunk) and halts its journal, so
     // the tick commit after it fails.
-    let blob = ChunkBlob::from_payload(&ChunkPayload::Uniform(BlockId(1))).unwrap();
-    let checkpoint = |revision| game_persistence::Checkpoint {
-        chunk: ChunkKey::of(pos).unwrap(),
-        revision: ChunkRevision(revision),
-        blob: blob.clone(),
-    };
+    let checkpoint = |revision| uniform_checkpoint(pos, ChunkRevision(revision), BlockId(1));
     client
         .try_send(Request::CommitTick(TickBatch {
             checkpoints: vec![checkpoint(1), checkpoint(2)],
@@ -1007,7 +971,7 @@ fn a_chunk_wanted_again_leaves_the_unload_class() {
     assert!(saves.wants_unload(chunk_x(0), 1));
     assert!(!saves.wants_unload(chunk_x(1), 1), "the cap is reached");
     saves.cancel_unload_wait(chunk_x(0));
-    assert!(saves.unload_waiting.is_empty());
+    assert_eq!(saves.first_saves.waiting_len(), 0);
     assert!(saves.needs_first_save(chunk_x(0)), "its first save stays");
     saves.mark_explored(chunk_x(2));
     assert!(saves.wants_unload(chunk_x(2), 1), "its place is free again");
@@ -1027,8 +991,11 @@ fn without_a_database_the_journal_index_is_cleared_whole() {
     assert_eq!(saves.journal_rows(chunk_x(0)), 1);
     saves.discard();
     assert_eq!(saves.journal_rows(chunk_x(0)), 0);
-    assert_eq!(saves.journal_total, 0);
-    assert!(saves.by_rows.is_empty() && saves.age_order.is_empty());
+    assert_eq!(saves.journal.total(), 0);
+    assert!(
+        saves.journal.longest_first().next().is_none()
+            && saves.journal.dirty_order().next().is_none()
+    );
 }
 
 /// Rows read back count their age from the tick the integrating system gives, not from the
@@ -1038,8 +1005,5 @@ fn rows_read_back_age_from_the_tick_they_are_loaded_at() {
     let mut saves = ChunkSaves::default();
     saves.set_now(Tick(500));
     saves.mark_on_disk(chunk_x(0), 3);
-    assert_eq!(
-        saves.dirty_since.get(&chunk_x(0)).map(|&(since, _)| since),
-        Some(Tick(500))
-    );
+    assert_eq!(saves.journal.dirty_since(chunk_x(0)), Some(Tick(500)));
 }

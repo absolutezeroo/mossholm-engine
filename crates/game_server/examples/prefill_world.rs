@@ -13,6 +13,7 @@
 //! environment like the `game` binary's (`load_integrated`).
 
 use anyhow::{Context, bail};
+use game_server::world::{MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS};
 use game_server::{env, streaming};
 use game_worldgen::WorldGenerator;
 
@@ -44,9 +45,13 @@ fn options() -> anyhow::Result<Options> {
         };
         match flag.as_str() {
             "--seed" => seed = Some(value.parse().context("--seed: not a u64")?),
-            "--radius" => options.radius = Some(i32::try_from(number()?.clamp(1, 64))?),
+            "--radius" => {
+                let max = i64::from(MAX_PREFILL_RADIUS);
+                options.radius = Some(i32::try_from(number()?.clamp(1, max))?);
+            }
             "--half-height" => {
-                options.half_height = Some(i32::try_from(number()?.clamp(0, 32))?);
+                let max = i64::from(MAX_PREFILL_HALF_HEIGHT);
+                options.half_height = Some(i32::try_from(number()?.clamp(0, max))?);
             }
             "--threads" => options.threads = usize::try_from(number()?.clamp(1, 256))?,
             other => bail!(

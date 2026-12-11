@@ -28,10 +28,12 @@
 //! and sent first at the next tick, and edits are refused meanwhile; when a commit fails, the
 //! writer refuses every later tick (`DbError::JournalHalted`) and edits are refused for good
 //! (an operator alert): the database stays a prefix of the game's history.
+//!
+//! [`ChunkSaves`] is made of three parts with their own invariants: the journal index
+//! (`journal.rs`), the confirmations (`confirm.rs`) and the first saves (`first_save.rs`).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-use bevy::log::{error, info, warn};
 use bevy::prelude::*;
 use game_persistence::{
     Checkpoint, ChunkBlob, ChunkKey, DbClient, JournalEdit, Outcome, Reply, Request, RequestId,
@@ -44,8 +46,14 @@ use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision};
 use super::{ChunkMessages, WorldDatabase, WorldLimits};
 use crate::shutdown::{FinalSave, Stopping};
 
+mod confirm;
+mod first_save;
+mod journal;
 mod schedule;
 
+use confirm::Confirmations;
+use first_save::FirstSaves;
+use journal::JournalIndex;
 pub(crate) use schedule::SaveSchedule;
 pub use schedule::{
     DEFAULT_CHECKPOINT_AGE_TICKS, DEFAULT_CHECKPOINTS_PER_TICK, DEFAULT_MAX_JOURNAL_ROWS,
@@ -81,45 +89,14 @@ pub struct ChunkSaves {
     /// Loaded chunks with a checkpoint committed or queued (FIFO writer: a queued checkpoint
     /// commits before any later edit). Updated when queued, never when confirmed.
     on_disk: BTreeSet<ChunkPos>,
-    /// Chunks with a journal row or a checkpoint the writer has not confirmed: `None` until
-    /// the batch holding it is sent, then the `CommitTick` carrying its latest save. Entries
-    /// stay after a halt: never confirmed, so never unloaded.
-    unconfirmed: BTreeMap<ChunkPos, Option<RequestId>>,
-    /// Journal rows of each loaded chunk since its last checkpoint (read back at load, then
-    /// counted): past `chunk_checkpoint_edits`, its next edit carries a checkpoint, which
-    /// deletes them. Without it a chunk loaded from disk never got a checkpoint again, and
-    /// its journal grew across sessions until the loader quarantined it.
-    journal_rows: BTreeMap<ChunkPos, usize>,
-    /// The sum of `journal_rows` (the scheduler's global cap).
-    journal_total: usize,
-    /// Chunks with journal rows since their last checkpoint, with the tick of the first one
-    /// (or of their load, for rows read back) and its place in `age_order`: the age rule.
-    dirty_since: BTreeMap<ChunkPos, (Tick, u64)>,
-    /// `dirty_since` in the order the chunks became dirty (oldest first, a counter rather
-    /// than the wrapping tick): the age rule looks at its head only.
-    age_order: BTreeSet<(u64, ChunkPos)>,
-    /// The next place in `age_order`.
-    dirty_seq: u64,
-    /// The chunks with journal rows, longest journal first (ties by position): the global
-    /// cap looks at its head only.
-    by_rows: BTreeSet<(std::cmp::Reverse<usize>, ChunkPos)>,
-    /// Explored chunks unloaded without their first save because `max_unload_waits` chunks
-    /// were already held for theirs (generated again identical when needed; a sign the
-    /// saves fall behind the players' moves).
-    pub first_saves_dropped: u64,
-    /// Explored chunks (generated and integrated with nothing on disk) waiting for their
-    /// first save.
-    first_saves: BTreeSet<ChunkPos>,
-    /// Chunks the unload sweep wants to drop that still need their first save: served first.
-    unload_waiting: BTreeSet<ChunkPos>,
-    /// The last chunk given its first save: the next tick starts after it.
-    first_save_cursor: Option<ChunkPos>,
-    /// The last chunk the unload class saved: the next tick starts after it.
-    unload_cursor: Option<ChunkPos>,
+    /// What the writer has not confirmed yet.
+    confirmations: Confirmations,
+    /// Each loaded chunk's journal rows since its last checkpoint, and the scheduler's orders.
+    journal: JournalIndex,
+    /// Explored chunks waiting for their first save.
+    first_saves: FirstSaves,
     /// The latest tick the resource was told of (the age of rows read back at load).
     now: Tick,
-    /// `CommitTick` requests not answered yet, with the chunks each one carries.
-    commits: BTreeMap<RequestId, Vec<ChunkPos>>,
     /// A batch the full queue refused: sent first at the next tick.
     carry: Option<TickBatch>,
     /// A commit failed or the database is gone: nothing more is saved.
@@ -149,13 +126,12 @@ impl ChunkSaves {
     /// `chunk_checkpoint_edits`.
     pub(crate) fn mark_on_disk(&mut self, pos: ChunkPos, journal_rows: usize) {
         self.on_disk.insert(pos);
-        self.first_saves.remove(&pos);
-        self.set_rows(pos, Some(journal_rows));
+        self.first_saves.saved(pos);
+        self.journal.set_rows(pos, Some(journal_rows));
         if journal_rows > 0 {
             // The rows are older, but their age counts from the load: a restart does not make
             // every journal due at once.
-            let now = self.now;
-            self.mark_dirty(pos, now);
+            self.journal.mark_dirty(pos, self.now);
         }
     }
 
@@ -164,7 +140,7 @@ impl ChunkSaves {
     /// (nothing more is saved: a chunk never edited is generated again identical).
     pub(crate) fn mark_explored(&mut self, pos: ChunkPos) {
         if !self.halted && !self.on_disk.contains(&pos) {
-            self.first_saves.insert(pos);
+            self.first_saves.explored(pos);
         }
     }
 
@@ -174,53 +150,15 @@ impl ChunkSaves {
     /// chunk anyway).
     pub(crate) fn forget(&mut self, pos: ChunkPos) {
         self.on_disk.remove(&pos);
-        self.set_rows(pos, None);
-        self.clear_dirty(pos);
-        self.first_saves.remove(&pos);
-        self.unload_waiting.remove(&pos);
-    }
-
-    /// Sets chunk `pos`'s journal rows (`None`: forgotten), keeping `journal_total` and
-    /// `by_rows` in step.
-    fn set_rows(&mut self, pos: ChunkPos, rows: Option<usize>) {
-        let before = match rows {
-            Some(rows) => self.journal_rows.insert(pos, rows),
-            None => self.journal_rows.remove(&pos),
-        }
-        .unwrap_or(0);
-        let after = rows.unwrap_or(0);
-        self.journal_total = self
-            .journal_total
-            .saturating_sub(before)
-            .saturating_add(after);
-        if before > 0 {
-            self.by_rows.remove(&(std::cmp::Reverse(before), pos));
-        }
-        if after > 0 {
-            self.by_rows.insert((std::cmp::Reverse(after), pos));
-        }
-    }
-
-    /// `pos` has journal rows from `now` on (kept if it had some already).
-    fn mark_dirty(&mut self, pos: ChunkPos, now: Tick) {
-        if !self.dirty_since.contains_key(&pos) {
-            self.dirty_seq = self.dirty_seq.wrapping_add(1);
-            self.dirty_since.insert(pos, (now, self.dirty_seq));
-            self.age_order.insert((self.dirty_seq, pos));
-        }
-    }
-
-    /// `pos` has no journal rows any more.
-    fn clear_dirty(&mut self, pos: ChunkPos) {
-        if let Some((_, seq)) = self.dirty_since.remove(&pos) {
-            self.age_order.remove(&(seq, pos));
-        }
+        self.journal.set_rows(pos, None);
+        self.journal.clear_dirty(pos);
+        self.first_saves.remove(pos);
     }
 
     /// Something of `pos` (a journal row or a checkpoint) is recorded and not confirmed by
     /// the writer yet: its bytes on disk are older than in memory.
     pub fn is_unconfirmed(&self, pos: ChunkPos) -> bool {
-        self.unconfirmed.contains_key(&pos)
+        self.confirmations.contains(pos)
     }
 
     /// `pos` has a checkpoint committed or queued (FIFO writer): with
@@ -231,14 +169,21 @@ impl ChunkSaves {
 
     /// `pos` was explored and is not saved yet.
     pub fn needs_first_save(&self, pos: ChunkPos) -> bool {
-        self.first_saves.contains(&pos)
+        self.first_saves.needs(pos)
+    }
+
+    /// Explored chunks unloaded without their first save because `max_unload_waits` chunks
+    /// were already held for theirs (generated again identical when needed; a sign the saves
+    /// fall behind the players' moves).
+    pub fn first_saves_dropped(&self) -> u64 {
+        self.first_saves.dropped()
     }
 
     /// `pos` is wanted again (a stream holds it, or it is pinned): it no longer waits to be
     /// unloaded, so it leaves the unload class and frees its place under `max_unload_waits`
     /// (it keeps its first save, served later by its own class).
     pub(crate) fn cancel_unload_wait(&mut self, pos: ChunkPos) {
-        self.unload_waiting.remove(&pos);
+        self.first_saves.cancel_unload_wait(pos);
     }
 
     /// The current tick: rows read back by the next `mark_on_disk` count their age from it.
@@ -249,30 +194,11 @@ impl ChunkSaves {
     /// The unload sweep wants to drop `pos`, which is confirmed: returns whether it must wait
     /// for its first save. If so, the scheduler serves it before anything else. With
     /// `max_waits` chunks already held for theirs, it is released instead (counted in
-    /// `first_saves_dropped`, one warning per run) and unloads like a chunk never explored:
-    /// chunks left behind faster than the writer saves them never pile up in memory, and a
-    /// chunk never edited is generated again identical.
+    /// [`first_saves_dropped`](Self::first_saves_dropped), one warning per run) and unloads
+    /// like a chunk never explored: chunks left behind faster than the writer saves them
+    /// never pile up in memory, and a chunk never edited is generated again identical.
     pub(crate) fn wants_unload(&mut self, pos: ChunkPos, max_waits: usize) -> bool {
-        if !self.first_saves.contains(&pos) {
-            return false;
-        }
-        if self.unload_waiting.contains(&pos) {
-            return true;
-        }
-        if self.unload_waiting.len() < max_waits {
-            self.unload_waiting.insert(pos);
-            return true;
-        }
-        if self.first_saves_dropped == 0 {
-            warn!(
-                max_waits,
-                "explored chunks unload without their first save: the saves fall behind \
-                 (see `chunk_checkpoints_per_tick` and `max_unload_waits`)"
-            );
-        }
-        self.first_saves_dropped = self.first_saves_dropped.saturating_add(1);
-        self.first_saves.remove(&pos);
-        false
+        self.first_saves.wants_unload(pos, max_waits)
     }
 
     /// The journal rows waiting for this tick's commit.
@@ -282,7 +208,7 @@ impl ChunkSaves {
 
     /// Journal rows of loaded chunk `pos` since its last checkpoint (0 if unknown).
     pub fn journal_rows(&self, pos: ChunkPos) -> usize {
-        self.journal_rows.get(&pos).copied().unwrap_or(0)
+        self.journal.rows(pos)
     }
 
     /// Journals `edits`, in order, at tick `now`. The first edit of a chunk with nothing on
@@ -311,10 +237,10 @@ impl ChunkSaves {
                 self.halt("an applied edit is outside the saved world");
                 continue;
             };
-            let rows = self.journal_rows(chunk).saturating_add(1);
-            self.set_rows(chunk, Some(rows));
-            self.mark_dirty(chunk, now);
-            self.unconfirmed.insert(chunk, None);
+            let rows = self.journal.rows(chunk).saturating_add(1);
+            self.journal.set_rows(chunk, Some(rows));
+            self.journal.mark_dirty(chunk, now);
+            self.confirmations.recorded(chunk);
             if !self.on_disk.contains(&chunk) || rows >= checkpoint_edits {
                 self.due.insert(chunk);
             }
@@ -330,11 +256,10 @@ impl ChunkSaves {
     /// The bookkeeping of a checkpoint of `pos` put in the tick's batch: it deletes every
     /// journal row of the chunk, and commits before any later edit (FIFO writer).
     fn checkpointed(&mut self, pos: ChunkPos) {
-        self.unconfirmed.insert(pos, None);
-        self.set_rows(pos, Some(0));
-        self.clear_dirty(pos);
-        self.first_saves.remove(&pos);
-        self.unload_waiting.remove(&pos);
+        self.confirmations.recorded(pos);
+        self.journal.set_rows(pos, Some(0));
+        self.journal.clear_dirty(pos);
+        self.first_saves.remove(pos);
         self.on_disk.insert(pos);
     }
 
@@ -352,7 +277,6 @@ impl ChunkSaves {
         self.now = schedule.now;
         let mut batch = TickBatch {
             edits: std::mem::take(&mut self.edits),
-            checkpoints: Vec::new(),
             ..Default::default()
         };
         let mut in_batch = BTreeSet::new();
@@ -374,7 +298,7 @@ impl ChunkSaves {
         }
         // Optional checkpoints only while the writer keeps up (at most the previous tick's
         // commit unanswered): they must never delay the journal, which edits wait for.
-        if self.commits.len() <= 1 {
+        if self.confirmations.in_flight() <= 1 {
             self.schedule(messages, schedule, &mut batch, &mut in_batch);
         }
         (!batch.is_empty()).then_some(batch)
@@ -411,10 +335,7 @@ impl ChunkSaves {
         match try_send(Request::CommitTick(batch)) {
             Ok(id) => {
                 // Their latest save rides on this request: only its confirmation clears them.
-                for &pos in &chunks {
-                    self.unconfirmed.insert(pos, Some(id));
-                }
-                self.commits.insert(id, chunks);
+                self.confirmations.sent(id, chunks);
                 if behind {
                     info!("the world database caught up: edits are accepted again");
                 }
@@ -441,32 +362,18 @@ impl ChunkSaves {
     fn discard(&mut self) {
         self.edits.clear();
         self.due.clear();
-        self.unconfirmed.clear();
-        // The journal index, whole (rows, their total and both orders stay in step).
-        self.journal_rows.clear();
-        self.journal_total = 0;
-        self.by_rows.clear();
-        self.dirty_since.clear();
-        self.age_order.clear();
+        self.confirmations.clear_unconfirmed();
+        self.journal.clear();
         self.first_saves.clear();
-        self.unload_waiting.clear();
     }
 
     /// Handles `reply` if it answers one of this resource's commits; `false` otherwise.
     pub fn on_reply(&mut self, reply: &Reply) -> bool {
-        let Some(chunks) = self.commits.remove(&reply.id) else {
+        let Some(chunks) = self.confirmations.answered(reply.id) else {
             return false;
         };
         match &reply.result {
-            Ok(Outcome::TickCommitted(_)) => {
-                for pos in chunks {
-                    // A later request may carry a newer save of the chunk: only the
-                    // confirmation of the last one clears it.
-                    if self.unconfirmed.get(&pos) == Some(&Some(reply.id)) {
-                        self.unconfirmed.remove(&pos);
-                    }
-                }
-            }
+            Ok(Outcome::TickCommitted(_)) => self.confirmations.confirmed(reply.id, chunks),
             Ok(other) => {
                 self.halt(&format!(
                     "the world database answered {other:?} to a tick commit"
@@ -491,7 +398,6 @@ impl ChunkSaves {
         self.halted = true;
         self.carry = None;
         self.first_saves.clear();
-        self.unload_waiting.clear();
     }
 }
 
@@ -515,14 +421,23 @@ fn batch_chunks(batch: &TickBatch) -> Vec<ChunkPos> {
 
 /// The checkpoint of chunk `pos` as `messages` holds it now.
 fn checkpoint_of(messages: &ChunkMessages, pos: ChunkPos) -> Option<Checkpoint> {
+    checkpoint_from(messages.0.get(&pos)?)
+}
+
+/// The checkpoint of a `ChunkData` message: its chunk, at its revision, with its payload's
+/// bytes. `None` for another message, a chunk outside the saved world or bytes too large for
+/// the database.
+pub(super) fn checkpoint_from(message: &WorldToClient) -> Option<Checkpoint> {
     let WorldToClient::ChunkData {
-        revision, payload, ..
-    } = messages.0.get(&pos)?
+        pos,
+        revision,
+        payload,
+    } = message
     else {
         return None;
     };
     Some(Checkpoint {
-        chunk: ChunkKey::of(pos)?,
+        chunk: ChunkKey::of(*pos)?,
         revision: *revision,
         blob: ChunkBlob::from_payload(payload)?,
     })
@@ -535,18 +450,11 @@ pub(crate) fn commit_chunk_saves(
     mut saves: ResMut<'_, ChunkSaves>,
     database: Option<ResMut<'_, WorldDatabase>>,
     messages: Res<'_, ChunkMessages>,
-    (limits, tick, stopping): (
-        Option<Res<'_, WorldLimits>>,
-        Option<Res<'_, Tick>>,
-        Option<Res<'_, Stopping>>,
-    ),
+    limits: Res<'_, WorldLimits>,
+    tick: Res<'_, Tick>,
+    stopping: Option<Res<'_, Stopping>>,
 ) {
-    let limits = limits.map_or_else(WorldLimits::default, |limits| *limits);
-    let schedule = SaveSchedule::of(
-        &limits,
-        tick.map_or(Tick(0), |tick| *tick),
-        stopping.is_some(),
-    );
+    let schedule = SaveSchedule::of(&limits, *tick, stopping.is_some());
     match database {
         Some(mut database) => saves.send(&mut database.0, &messages, schedule),
         None => saves.discard(),
