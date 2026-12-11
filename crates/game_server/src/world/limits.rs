@@ -113,7 +113,7 @@ impl WorldLimits {
         self.unload_delay_ticks.clamp(1, MAX_UNLOAD_DELAY_TICKS)
     }
 
-    pub(super) fn load_retry_ticks(&self) -> u32 {
+    pub(crate) fn load_retry_ticks(&self) -> u32 {
         self.load_retry_ticks.clamp(1, MAX_LOAD_RETRY_TICKS)
     }
 

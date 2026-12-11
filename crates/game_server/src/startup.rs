@@ -45,6 +45,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.streaming_limits())
         .insert_resource(config.world_limits())
         .insert_resource(config.flight_policy())
+        .insert_resource(config.join_limits())
         .insert_resource(config.slow_tick_settings())
 }
 

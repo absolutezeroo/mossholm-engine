@@ -45,6 +45,8 @@ lightyear = { workspace = true, features = ["client", "crossbeam", "prediction"]
 proptest.workspace = true
 # The shipped `core` pack embedded (`game_content::test_support`), for tests and benches.
 game_content = { workspace = true, features = ["test-support"] }
+# The join tests answer player loads by hand (`ManualPlayerLoads`).
+game_persistence = { workspace = true, features = ["test-support"] }
 # The final save's tests hold the world database's write lock from another connection
 # (src/shutdown/tests.rs), as game_persistence's own tests do.
 sqlx = { workspace = true, features = ["runtime-tokio", "sqlite-bundled"] }

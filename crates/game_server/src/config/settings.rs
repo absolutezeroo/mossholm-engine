@@ -40,7 +40,10 @@ use crate::metrics::{
     DEFAULT_SLOW_TICK_LOG_INTERVAL_MS, DEFAULT_SLOW_TICK_MS, SLOW_TICK_LOG_INTERVAL_MS_RANGE,
     SLOW_TICK_MS_RANGE, SlowTickSettings,
 };
-use crate::session::{DEFAULT_MAX_FLY_SPEED, FlightPolicy};
+use crate::session::{
+    DEFAULT_MAX_FLY_SPEED, DEFAULT_PLAYER_LOAD_TIMEOUT_MS, FlightPolicy, JoinLimits,
+    PLAYER_LOAD_TIMEOUT_MS_RANGE,
+};
 use crate::shutdown::{
     DEFAULT_SHUTDOWN_CLOSE_RESERVE_MS, DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS, MIN_SHUTDOWN_DRAIN_MS,
     SHUTDOWN_CLOSE_RESERVE_MS_RANGE, SHUTDOWN_SAVE_TIMEOUT_MS_RANGE, ShutdownSettings,
@@ -527,6 +530,16 @@ server_settings! {
                  how many were not logged). 0 logs every slow tick. Range: {} to {}.",
                 SLOW_TICK_LOG_INTERVAL_MS_RANGE.start(),
                 SLOW_TICK_LOG_INTERVAL_MS_RANGE.end()
+            );
+        /// How long a join may wait for its player's load, in ms (`session/join.rs`).
+        player_load_timeout_ms: u32 = DEFAULT_PLAYER_LOAD_TIMEOUT_MS,
+            range(PLAYER_LOAD_TIMEOUT_MS_RANGE),
+            format!(
+                "Milliseconds a login may wait for its player to be read from the world\n\
+                 database (and for its earlier saves to be confirmed). Past it the login is\n\
+                 refused, never turned into a new player at the spawn point. Range: {} to {}.",
+                PLAYER_LOAD_TIMEOUT_MS_RANGE.start(),
+                PLAYER_LOAD_TIMEOUT_MS_RANGE.end()
             );
         /// From a stop request to the world closed, in ms (`shutdown::run`'s final save).
         shutdown_save_timeout_ms: u32 = DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,
@@ -1063,6 +1076,11 @@ impl ServerConfig {
             host: false,
             max_fly_speed: self.max_fly_speed.value,
         }
+    }
+
+    /// How long a join may wait for its player's load (validated by `load`).
+    pub fn join_limits(&self) -> JoinLimits {
+        JoinLimits::from_timeout_ms(self.player_load_timeout_ms.value)
     }
 
     /// The slow-tick log's threshold and rate limit (validated by `load`).

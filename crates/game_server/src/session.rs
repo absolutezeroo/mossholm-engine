@@ -4,25 +4,38 @@
 
 mod identity;
 mod ids;
+mod join;
 
 use bevy::prelude::*;
-use game_net::replicated_player;
 use game_persistence::{IdentityKey, IdentityProvider};
-use game_sim::{FLY_SPEED_MAX, MoveAbilities, Tick, player_bundle};
+use game_sim::{FLY_SPEED_MAX, MoveAbilities};
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, LinkOf, RemoteId, ReplicationSender};
 
 pub use identity::{HostLink, LinkIdentity};
 pub use ids::PlayerIds;
-
-use crate::edit::{EditLimiter, EditLimits};
-use crate::streaming::{ChunkStream, StreamingLimits};
-use crate::world::SpawnPoint;
+pub use join::{
+    DEFAULT_PLAYER_LOAD_TIMEOUT_MS, JoinLimits, JoinRefusal, PLAYER_LOAD_TIMEOUT_MS_RANGE,
+    SessionPlayer, Sessions,
+};
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<FlightPolicy>()
+        .init_resource::<JoinLimits>()
+        .init_resource::<Sessions>()
         .add_observer(enable_replication)
-        .add_observer(spawn_player);
+        .add_observer(start_join)
+        .add_observer(join::forget_join)
+        .add_observer(join::end_session)
+        .add_systems(
+            Update,
+            join::advance_joins
+                .run_if(crate::shutdown::running)
+                // A chunk acquired this tick is in the world for this tick's joins.
+                .after(crate::world::collect_generated)
+                .before(crate::intents::handle_intents)
+                .before(crate::streaming::stream_chunks),
+        );
 }
 
 /// Default of `max_fly_speed` in `server.ron` (ADR 0026 amendment): the fastest fly speed
@@ -95,25 +108,21 @@ fn enable_replication(trigger: On<'_, '_, Add<LinkOf>>, mut commands: Commands<'
 /// On `Connected` (netcode accepted the connect token, so the `RemoteId` is the token's
 /// client id, never a value from a game packet): resolves the link's identity
 /// ([`LinkIdentity`]: the host for a [`HostLink`], else a development client; a link without
-/// one gets nothing), spawns the player, controlled and predicted by this client only, and
-/// gives the link its edit rate limiter and its [`ChunkStream`], which streams the chunks
-/// around the player from the next frame on. The client never asks for chunks (INV-18). The
-/// player's [`MoveAbilities`] come from [`FlightPolicy::abilities`] for that identity.
+/// one gets nothing) and starts its join (`join.rs`): refused, done at once without a world
+/// database, else left to [`join::advance_joins`], which loads the identity's player and
+/// spawns it. The player's [`MoveAbilities`] come from [`FlightPolicy::abilities`] for that
+/// identity.
 ///
 /// Disconnection needs no code: the player is `ControlledBy` this link with
 /// `Lifetime::SessionBased`, so lightyear despawns it when the link gets `Disconnected`.
 ///
 // ponytail: `Connected` stands in for `Ready` until the pre-game handshake (ADR 0012, step
-// N7).
-fn spawn_player(
+// N8).
+fn start_join(
     trigger: On<'_, '_, Add<Connected>>,
     links: Query<'_, '_, (&RemoteId, Has<HostLink>), With<ClientOf>>,
-    spawn: Res<'_, SpawnPoint>,
-    tick: Res<'_, Tick>,
-    limits: Res<'_, EditLimits>,
-    streaming: Res<'_, StreamingLimits>,
-    flight: Res<'_, FlightPolicy>,
     stopping: Option<Res<'_, crate::shutdown::Stopping>>,
+    mut join: join::JoinContext<'_>,
     mut commands: Commands<'_, '_>,
 ) {
     // The server is closing: lightyear's `Stop` disconnects this link in the same frame. An
@@ -135,26 +144,8 @@ fn spawn_player(
         warn!("a link with no identity connected: no player");
         return;
     };
-    let abilities = flight.abilities(&identity);
-    // `insert` after the bundle: it already holds a default `MoveAbilities`, and a bundle
-    // with a component twice panics.
-    let player = commands
-        .spawn((player_bundle(spawn.0), replicated_player(link, remote.0)))
-        .insert(abilities)
-        .id();
-    // The provider, never the subject (the netcode id of a development client is one).
-    info!(
-        provider = identity.provider().as_db(),
-        ?player,
-        can_fly = abilities.fly,
-        max_fly_speed = abilities.max_fly_speed,
-        "client connected: player spawned, chunk stream started"
-    );
-    commands.entity(link).insert((
-        LinkIdentity(identity),
-        EditLimiter::new(*tick, &limits),
-        ChunkStream::new(&streaming),
-    ));
+    commands.entity(link).insert(LinkIdentity(identity.clone()));
+    join.start(&mut commands, link, remote.0, identity);
 }
 
 #[cfg(test)]

@@ -34,6 +34,8 @@ pub use load::{
     PlayerLookup, StoredChunk, StoredPlayer, TryLoadError,
 };
 use load::{LoadQueues, LoadRequest};
+#[cfg(any(test, feature = "test-support"))]
+pub use load::{ManualPlayerLoad, ManualPlayerLoads, manual_player_loads};
 
 #[cfg(test)]
 mod tests;

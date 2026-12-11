@@ -25,9 +25,14 @@ use tokio::task::JoinSet;
 use crate::database::{block_id_from_db, reader_options};
 use crate::{ChunkBlob, ChunkKey, DbError, DbSettings, IdentityKey, JournalEdit};
 
+#[cfg(any(test, feature = "test-support"))]
+mod manual;
 mod player;
 #[cfg(test)]
 mod tests;
+
+#[cfg(any(test, feature = "test-support"))]
+pub use manual::{ManualPlayerLoad, ManualPlayerLoads, manual_player_loads};
 
 pub use player::{
     PendingPlayerLoad, PlayerLoadAnswer, PlayerLoads, PlayerLookup, StoredPlayer, TryLoadError,

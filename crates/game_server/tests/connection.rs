@@ -26,8 +26,8 @@ use game_protocol::{ChunkPayload, ClientIntent, MoveInput, WorldToClient};
 use game_server::streaming::{ChunkStream, Interest, StreamingLimits, message_cost};
 use game_server::world::{ChunkGeneration, ChunkResidency};
 use game_server::{
-    ChunkMessages, FlightPolicy, HostLink, LinkIdentity, ServerPlugin, ServerWorld, SpawnPoint,
-    WorldLimits,
+    ChunkMessages, FlightPolicy, HostLink, LinkIdentity, PlayerIds, ServerPlugin, ServerWorld,
+    SessionPlayer, Sessions, SpawnPoint, WorldLimits,
 };
 use game_sim::{
     Blocks, FLY_MOMENTUM, FLY_SPEED_MAX, FLY_VERTICAL_ACCEL, LocalTickPlugin, MoveAbilities,
@@ -89,6 +89,8 @@ struct NetOptions {
     flight: FlightPolicy,
     /// The server-side link is marked [`HostLink`], as the `game` binary marks its own.
     host_link: bool,
+    /// How long a join may wait (step S4c-5b), set before the client connects.
+    join: game_server::JoinLimits,
     /// The client acknowledges every chunk it receives, as the real client does.
     auto_ack: bool,
 }
@@ -100,6 +102,7 @@ impl Default for NetOptions {
             world: WorldLimits::default(),
             flight: FlightPolicy::default(),
             host_link: false,
+            join: game_server::JoinLimits::default(),
             auto_ack: true,
         }
     }
@@ -114,7 +117,16 @@ impl Net {
 
     /// Same, with these `options`.
     fn with(options: NetOptions) -> Self {
-        Self::build(options, None)
+        Self::build(options, None, None)
+    }
+
+    /// Same, without a world database but with player loads the test answers by hand
+    /// (step S4c-5b): the client connects, and its join waits for the answer.
+    fn with_manual_player_loads(
+        options: NetOptions,
+    ) -> (Self, game_persistence::ManualPlayerLoads) {
+        let (loads, manual) = game_persistence::manual_player_loads(16);
+        (Self::build(options, None, Some(loads)), manual)
     }
 
     /// Same, on the world database `db` (step S4b-5c): the spawn area and every chunk
@@ -126,21 +138,32 @@ impl Net {
         let game_persistence::WorldDb {
             client,
             loads,
+            player_loads,
             writer,
-            ..
+            info,
         } = db;
-        (Self::build(options, Some((client, loads))), writer)
+        let players = (player_loads, PlayerIds::starting_at(info.next_player));
+        (
+            Self::build(options, Some((client, loads, players)), None),
+            writer,
+        )
     }
 
     fn build(
         options: NetOptions,
-        database: Option<(game_persistence::DbClient, game_persistence::ChunkLoads)>,
+        database: Option<(
+            game_persistence::DbClient,
+            game_persistence::ChunkLoads,
+            (game_persistence::PlayerLoads, PlayerIds),
+        )>,
+        manual_player_loads: Option<game_persistence::PlayerLoads>,
     ) -> Self {
         let NetOptions {
             limits,
             world,
             flight,
             host_link,
+            join,
             auto_ack,
         } = options;
         let now = Instant::now();
@@ -148,19 +171,29 @@ impl Net {
 
         let mut server = App::new();
         server.add_plugins((MinimalPlugins, ServerPlugin));
+        server.insert_resource(join);
         let generator = WorldGenerator::new(7, &worldgen(&registry), &registry).unwrap();
         match database {
-            Some((client, loads)) => {
+            Some((client, loads, (player_loads, player_ids))) => {
                 ServerWorld::open(generator, PREGEN_RADIUS, &loads, registry.len())
                     .unwrap()
                     .insert_into(&mut server);
                 server
                     .insert_resource(game_server::world::WorldDatabase(client))
-                    .insert_resource(game_server::world::WorldLoads(loads));
+                    .insert_resource(game_server::world::WorldLoads(loads))
+                    .insert_resource(game_server::world::WorldPlayerLoads(player_loads))
+                    .insert_resource(player_ids);
             }
-            None => ServerWorld::new(generator, PREGEN_RADIUS)
-                .unwrap()
-                .insert_into(&mut server),
+            None => {
+                ServerWorld::new(generator, PREGEN_RADIUS)
+                    .unwrap()
+                    .insert_into(&mut server);
+                if let Some(loads) = manual_player_loads {
+                    server
+                        .insert_resource(game_server::world::WorldPlayerLoads(loads))
+                        .insert_resource(PlayerIds::default());
+                }
+            }
         }
         server
             .insert_resource(Blocks(registry.clone()))
@@ -1566,6 +1599,225 @@ fn an_edited_chunk_left_behind_unloads_and_comes_back_edited() {
             )
         })
     });
+    drop(net);
+    writer.shutdown().unwrap();
+}
+
+/// Step S4c-5b: the server's `SessionPlayer` (id and session) and feet, `None` before the
+/// player is spawned.
+fn session_player(net: &mut Net) -> Option<(SessionPlayer, SimPos)> {
+    let world = net.server.world_mut();
+    let players: Vec<_> = world
+        .query::<(&SessionPlayer, &SimPos)>()
+        .iter(world)
+        .map(|(session, pos)| (*session, *pos))
+        .collect();
+    assert!(players.len() <= 1, "one player at most: {players:?}");
+    players.first().copied()
+}
+
+/// The server's join bookkeeping.
+fn sessions(net: &Net) -> &Sessions {
+    net.server.world().resource::<Sessions>()
+}
+
+fn stored_player(raw: u32, session: u32, feet: SubBlockPos) -> game_persistence::StoredPlayer {
+    game_persistence::StoredPlayer {
+        player: game_protocol::PlayerId::new(raw).unwrap(),
+        session: game_persistence::PlayerSession::new(session).unwrap(),
+        snapshot: game_persistence::PlayerSnapshot {
+            pos: feet,
+            yaw: 0,
+            flying: false,
+        },
+    }
+}
+
+/// Step S4c-5b: a join waits for its player's load while the ticks go on, then spawns the
+/// saved player where it was, in its next session; the load asked for the link's identity.
+#[test]
+fn a_join_waits_for_its_load_then_spawns_the_saved_player_where_it_was() {
+    let (mut net, manual) = Net::with_manual_player_loads(NetOptions::default());
+    let start = *net.server.world().resource::<game_sim::Tick>();
+    net.steps(30);
+    assert!(
+        net.server.world().resource::<game_sim::Tick>().0 > start.0 + 20,
+        "the ticks go on"
+    );
+    assert!(
+        session_player(&mut net).is_none(),
+        "no player before the answer"
+    );
+    let load = manual.next().expect("the join asked for its player");
+    assert_eq!(load.identity(), &IdentityKey::dev_client(1));
+    assert!(manual.next().is_none(), "one load at a time");
+
+    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let saved = SubBlockPos::new(spawn.x + 3 * game_voxel::SUB_BLOCK_UNITS, spawn.y, spawn.z);
+    load.answer(Ok(game_persistence::PlayerLookup::Found(stored_player(
+        7, 3, saved,
+    ))));
+    net.step_until(|net| session_player(net).is_some());
+    let (session, feet) = session_player(&mut net).unwrap();
+    assert_eq!(session.player, game_protocol::PlayerId::new(7).unwrap());
+    assert_eq!(session.session.get(), 4, "the next session");
+    assert_eq!(feet.0.x, saved.x, "spawned where it was saved");
+    assert_eq!(sessions(&net).online(), 1);
+    net.own_player();
+}
+
+/// Step S4c-5b: a first login (`Absent`) gets a new id and spawns at the spawn point in its
+/// first session; a transient error is retried with a new load first.
+#[test]
+fn a_first_login_gets_a_new_player_and_a_transient_error_is_retried() {
+    let (mut net, manual) = Net::with_manual_player_loads(NetOptions::default());
+    net.step_until(|_| true);
+    let load = loop {
+        if let Some(load) = manual.next() {
+            break load;
+        }
+        net.steps(1);
+    };
+    load.answer(Err(game_persistence::DbError::Busy { pending: 1 }));
+    let retried = loop {
+        if let Some(load) = manual.next() {
+            break load;
+        }
+        assert!(session_player(&mut net).is_none());
+        net.steps(1);
+    };
+    retried.answer(Ok(game_persistence::PlayerLookup::Absent));
+    net.step_until(|net| session_player(net).is_some());
+    let (session, _) = session_player(&mut net).unwrap();
+    assert_eq!(session.player, game_protocol::PlayerId::FIRST);
+    assert_eq!(session.session, game_persistence::PlayerSession::FIRST);
+    assert_eq!(
+        sessions(&net).player_of(&IdentityKey::dev_client(1)),
+        Some(game_protocol::PlayerId::FIRST)
+    );
+}
+
+/// Step S4c-5b: a player whose rows cannot be read is refused, never replaced by a new
+/// player at the spawn point (its next save would overwrite the real row).
+#[test]
+fn a_corrupt_player_is_refused_never_created_afresh() {
+    let (mut net, manual) = Net::with_manual_player_loads(NetOptions::default());
+    let load = loop {
+        if let Some(load) = manual.next() {
+            break load;
+        }
+        net.steps(1);
+    };
+    load.answer(Err(game_persistence::DbError::Corrupt {
+        table: "player_state",
+        detail: "a test".to_owned(),
+    }));
+    net.step_until(|net| sessions(net).refused() == 1);
+    assert_eq!(
+        sessions(&net).refused_for(game_server::JoinRefusal::Corrupt),
+        1
+    );
+    net.steps(30);
+    assert!(session_player(&mut net).is_none());
+    assert!(manual.next().is_none(), "never loaded again");
+    assert_eq!(sessions(&net).player_of(&IdentityKey::dev_client(1)), None);
+}
+
+/// Step S4c-5b: past `player_load_timeout_ms` the login is refused; an answer coming later
+/// spawns nothing.
+#[test]
+fn a_join_past_its_timeout_is_refused_and_a_late_answer_spawns_nothing() {
+    let (mut net, manual) = Net::with_manual_player_loads(NetOptions {
+        join: game_server::JoinLimits {
+            load_timeout_ticks: 10,
+        },
+        ..NetOptions::default()
+    });
+    let load = loop {
+        if let Some(load) = manual.next() {
+            break load;
+        }
+        net.steps(1);
+    };
+    net.step_until(|net| sessions(net).refused() == 1);
+    assert_eq!(
+        sessions(&net).refused_for(game_server::JoinRefusal::Timeout),
+        1
+    );
+    assert!(load.given_up(), "the refused join dropped its load");
+    load.answer(Ok(game_persistence::PlayerLookup::Absent));
+    net.steps(30);
+    assert!(session_player(&mut net).is_none());
+}
+
+/// Step S4c-5b: a link that leaves during its join gives its load up (a reader would skip
+/// it) and frees its identity; nothing is spawned.
+#[test]
+fn a_link_that_leaves_during_its_join_gives_its_load_up() {
+    let (mut net, manual) = Net::with_manual_player_loads(NetOptions::default());
+    let load = loop {
+        if let Some(load) = manual.next() {
+            break load;
+        }
+        net.steps(1);
+    };
+    let entity = net.client_entity;
+    net.client.world_mut().trigger(Disconnect { entity });
+    net.step_until(|net| net.server.world().get_entity(net.link).is_err());
+    assert!(load.given_up());
+    load.answer(Ok(game_persistence::PlayerLookup::Absent));
+    net.steps(10);
+    assert!(session_player(&mut net).is_none());
+    assert_eq!(sessions(&net).online(), 0);
+}
+
+/// Step S4c-5b, end to end on a real world database: a player saved before (here written by
+/// hand at session 1) rejoins in session 2 with the same id where it was, and once the
+/// writer confirms the join, a load reads session 2.
+#[test]
+fn a_saved_player_rejoins_from_the_world_database() {
+    use game_persistence::{
+        DbSettings, NewPlayer, PlayerLookup, PlayerSnapshot, Request, TickBatch, WorldDb,
+    };
+
+    let temp = TempDir::new("rejoin");
+    let mut db = WorldDb::open(&temp.path().join("world.sqlite"), DbSettings::default()).unwrap();
+    let player = db.info.next_player.unwrap();
+    let feet = SubBlockPos::new(5 * game_voxel::SUB_BLOCK_UNITS, 40 << 12, 0);
+    db.client
+        .call_blocking(Request::CommitTick(TickBatch {
+            new_players: vec![NewPlayer {
+                player,
+                identity: IdentityKey::dev_client(1),
+                snapshot: PlayerSnapshot {
+                    pos: feet,
+                    yaw: 0,
+                    flying: false,
+                },
+            }],
+            ..Default::default()
+        }))
+        .unwrap();
+    // The allocator's floor was read before the hand-written player: no new player is
+    // created here (the load finds it), so no id is allocated.
+    let loads = db.player_loads.clone();
+    let (mut net, writer) = Net::with_database(db, NetOptions::default());
+    net.step_until(|net| session_player(net).is_some());
+    let (session, pos) = session_player(&mut net).unwrap();
+    assert_eq!(session.player, player);
+    assert_eq!(session.session.get(), 2);
+    assert_eq!(pos.0.x, feet.x);
+    net.step_until(|net| {
+        !net.server
+            .world()
+            .resource::<game_server::world::ChunkSaves>()
+            .is_player_unconfirmed(player)
+    });
+    let found = loads.load_blocking(IdentityKey::dev_client(1));
+    assert!(
+        matches!(found, Ok(PlayerLookup::Found(stored)) if stored.session.get() == 2),
+        "{found:?}"
+    );
     drop(net);
     writer.shutdown().unwrap();
 }

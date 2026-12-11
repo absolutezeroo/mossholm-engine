@@ -34,6 +34,9 @@ tracing.workspace = true
 # any cargo invocation building this crate's tests, benches or examples has it (feature
 # unification), a shipped build (no `--all-targets`) never does.
 failpoints = []
+# `ManualPlayerLoads` (`src/writer/load/manual.rs`): player loads a test answers by hand, for the
+# server's join tests. Enabled by dev-dependencies only.
+test-support = []
 
 [dev-dependencies]
 # This crate with its kill points, for its own tests (`tests/kill.rs`).

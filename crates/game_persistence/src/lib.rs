@@ -43,3 +43,5 @@ pub use writer::{
     ChunkLoads, DbClient, LoadAnswer, MAX_JOURNAL_ROWS, PendingPlayerLoad, PlayerLoadAnswer,
     PlayerLoads, PlayerLookup, StoredChunk, StoredPlayer, TryLoadError, WorldDb, WriterThread,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use writer::{ManualPlayerLoad, ManualPlayerLoads, manual_player_loads};
