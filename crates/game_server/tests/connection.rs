@@ -21,11 +21,13 @@ use game_net::{
     DEV_PRIVATE_KEY, IntentChannel, LocalInputMarker, MoveAction, MoveActionState, NetClientPlugin,
     PROTOCOL_ID, WriteMoveInput,
 };
+use game_persistence::IdentityKey;
 use game_protocol::{ChunkPayload, ClientIntent, MoveInput, WorldToClient};
 use game_server::streaming::{ChunkStream, Interest, StreamingLimits, message_cost};
 use game_server::world::{ChunkGeneration, ChunkResidency};
 use game_server::{
-    ChunkMessages, FlightPolicy, ServerPlugin, ServerWorld, SpawnPoint, WorldLimits,
+    ChunkMessages, FlightPolicy, HostLink, LinkIdentity, ServerPlugin, ServerWorld, SpawnPoint,
+    WorldLimits,
 };
 use game_sim::{
     Blocks, FLY_MOMENTUM, FLY_SPEED_MAX, FLY_VERTICAL_ACCEL, LocalTickPlugin, MoveAbilities,
@@ -38,7 +40,7 @@ use lightyear::prelude::client::{Client, Connect, Disconnect, LocalTimelineSync,
 use lightyear::prelude::server::NetcodeConfig;
 use lightyear::prelude::{
     Authentication, Connected, Controlled, ControlledBy, Link, LinkOf, Linked, MessageReceiver,
-    MessageRegistry, MessageSender, PeerAddr, PeerId, PingConfig, PingManager, Predicted,
+    MessageRegistry, MessageSender, PeerAddr, PingConfig, PingManager, Predicted,
     ReplicationReceiver,
 };
 
@@ -85,6 +87,8 @@ struct NetOptions {
     limits: StreamingLimits,
     world: WorldLimits,
     flight: FlightPolicy,
+    /// The server-side link is marked [`HostLink`], as the `game` binary marks its own.
+    host_link: bool,
     /// The client acknowledges every chunk it receives, as the real client does.
     auto_ack: bool,
 }
@@ -95,6 +99,7 @@ impl Default for NetOptions {
             limits: StreamingLimits::default(),
             world: WorldLimits::default(),
             flight: FlightPolicy::default(),
+            host_link: false,
             auto_ack: true,
         }
     }
@@ -135,6 +140,7 @@ impl Net {
             limits,
             world,
             flight,
+            host_link,
             auto_ack,
         } = options;
         let now = Instant::now();
@@ -238,6 +244,9 @@ impl Net {
                 ping(),
             ))
             .id();
+        if host_link {
+            server.world_mut().entity_mut(link).insert(HostLink);
+        }
         client
             .world_mut()
             .resource_mut::<Time<Real>>()
@@ -666,7 +675,7 @@ fn fly_bit_with_the_capability_flies_on_the_server() {
     let mut net = Net::with(NetOptions {
         flight: FlightPolicy {
             everyone: true,
-            host: None,
+            host: false,
             max_fly_speed: 0,
         },
         ..NetOptions::default()
@@ -695,25 +704,39 @@ fn fly_bit_with_the_capability_flies_on_the_server() {
     assert_eq!((pos.0.x, pos.0.z), (spawn.x, spawn.z), "straight up");
 }
 
-/// ADR 0026, integrated server: `FlightPolicy::host` grants flight to that netcode client id
-/// only (the test client's id is 1), keyed on the link's `RemoteId`.
+/// ADR 0026, integrated server, and step S4c-4: `FlightPolicy::host` grants flight to the
+/// link marked [`HostLink`] only, resolved to the `local_host` identity. The test client's
+/// netcode id is 1, what the host used to be recognised by: without the marker it is a
+/// development client and does not fly.
 #[test]
 fn the_host_alone_may_fly() {
-    for (host, granted) in [(1, true), (2, false)] {
+    for (host_link, granted) in [(true, true), (false, false)] {
         let mut net = Net::with(NetOptions {
             flight: FlightPolicy {
                 everyone: false,
-                host: Some(PeerId::Netcode(host)),
+                host: true,
                 max_fly_speed: 0,
             },
+            host_link,
             ..NetOptions::default()
         });
         let player = net.own_player();
+        let identity = net.server.world().get::<LinkIdentity>(net.link).cloned();
+        let expected = if host_link {
+            IdentityKey::local_host()
+        } else {
+            IdentityKey::dev_client(1)
+        };
+        assert_eq!(
+            identity,
+            Some(LinkIdentity(expected)),
+            "host link {host_link}"
+        );
         let (_, _, abilities) = server_player(&mut net);
-        assert_eq!(abilities.fly, granted, "host id {host}");
+        assert_eq!(abilities.fly, granted, "host link {host_link}");
         // The host may fly at every speed level; the others keep the default abilities.
         let max = if granted { FLY_SPEED_MAX } else { 0 };
-        assert_eq!(abilities.max_fly_speed, max, "host id {host}");
+        assert_eq!(abilities.max_fly_speed, max, "host link {host_link}");
         assert_eq!(
             net.client.world().get::<MoveAbilities>(player),
             Some(&abilities),
@@ -756,7 +779,7 @@ fn a_fly_speed_above_the_grant_flies_at_the_grant_only() {
     let mut net = Net::with(NetOptions {
         flight: FlightPolicy {
             everyone: true,
-            host: None,
+            host: false,
             max_fly_speed: 0,
         },
         ..NetOptions::default()
@@ -778,7 +801,7 @@ fn a_granted_fly_speed_is_honoured_on_the_server() {
     let mut net = Net::with(NetOptions {
         flight: FlightPolicy {
             everyone: true,
-            host: None,
+            host: false,
             max_fly_speed: FLY_SPEED_MAX,
         },
         ..NetOptions::default()

@@ -35,7 +35,7 @@ pub use config::{
     NetcodeKey, ServerConfig, check_exposure, env, load_dedicated, load_integrated, process_env,
 };
 pub use metrics::{ServerMetrics, SlowTickSettings, TickTimes, TickWork, publish_metrics};
-pub use session::FlightPolicy;
+pub use session::{FlightPolicy, HostLink, LinkIdentity};
 pub use shutdown::{
     FinalSave, FinalSaveReport, RunOutcome, ShutdownSettings, Stopping, run, running,
 };

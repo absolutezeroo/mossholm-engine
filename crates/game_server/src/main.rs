@@ -83,6 +83,13 @@ fn main() -> anyhow::Result<()> {
             env::NETCODE_KEY_FILE
         );
     }
+    // Step S4c-4: until LAN devices and accounts exist, a network client is identified by its
+    // netcode client id, which anyone holding the key can put in a token.
+    warn!(
+        "players are identified by their netcode client id (development identities): anyone \
+         holding the netcode key can claim any player's id, and play and save as them; only \
+         run this server for trusted players"
+    );
     game_server::add_server_plugins(&mut app, &config);
 
     let (content, worldgen) = game_server::load_core_pack(&config.content_dir.value)?;

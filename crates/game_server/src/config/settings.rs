@@ -1060,7 +1060,7 @@ impl ServerConfig {
     pub fn flight_policy(&self) -> FlightPolicy {
         FlightPolicy {
             everyone: self.allow_flight.value,
-            host: None,
+            host: false,
             max_fly_speed: self.max_fly_speed.value,
         }
     }

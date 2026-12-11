@@ -36,13 +36,13 @@ use game_client::server_metrics::{
 use game_client::{ServerConnection, Transport};
 use game_net::PROTOCOL_ID;
 use game_server::{
-    FlightPolicy, LoadedWorld, OpenedStore, ServerConfig, ServerMetrics, WorldCloser,
+    FlightPolicy, HostLink, LoadedWorld, OpenedStore, ServerConfig, ServerMetrics, WorldCloser,
 };
 use game_sim::Blocks;
 use lightyear::crossbeam::CrossbeamIo;
 use lightyear::netcode::{Key, try_generate_key};
 use lightyear::prelude::server::NetcodeConfig;
-use lightyear::prelude::{Authentication, Link, LinkOf, LinkStart, PeerId};
+use lightyear::prelude::{Authentication, Link, LinkOf, LinkStart};
 
 /// netcode id of the local player. The host picks ids (LAN players will get others).
 const LOCAL_CLIENT_ID: u64 = 1;
@@ -236,7 +236,7 @@ fn run_server(
         // The host may fly whatever `allow_flight` says, at every speed level whatever
         // `max_fly_speed` says (ADR 0026 and its amendment), like "cheats allowed".
         .insert_resource(FlightPolicy {
-            host: Some(PeerId::Netcode(LOCAL_CLIENT_ID)),
+            host: true,
             ..config.flight_policy()
         })
         // The player's view distance is capped by the code ceiling, not by the default
@@ -266,10 +266,12 @@ fn run_server(
         (),
     );
     // The server-side mirror of the client's link (lightyear_crossbeam's documented setup):
-    // a UDP server would spawn it when a new address writes to its socket.
+    // a UDP server would spawn it when a new address writes to its socket. Marked as the
+    // host's (step S4c-4): the world's `local_host` player, whatever its client id; no UDP
+    // link can carry the marker.
     let world = app.world_mut();
     let mirror = world
-        .spawn((LinkOf { endpoint: server }, Link::default(), link))
+        .spawn((LinkOf { endpoint: server }, Link::default(), link, HostLink))
         .id();
     world.trigger(LinkStart { entity: mirror });
     world.flush();
