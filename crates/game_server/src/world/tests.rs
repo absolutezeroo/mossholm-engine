@@ -634,6 +634,62 @@ fn generation_threads_default_to_a_quarter_of_the_cores() {
     );
 }
 
+/// The checkpoint scheduler's settings are clamped to their bounds when read.
+#[test]
+fn checkpoint_settings_are_clamped_when_read() {
+    let limits = |budget, age, rows| WorldLimits {
+        checkpoints_per_tick: budget,
+        checkpoint_age_ticks: age,
+        max_journal_rows: rows,
+        max_unload_waits: budget,
+        ..WorldLimits::default()
+    };
+    let low = limits(0, 0, 0);
+    assert_eq!(low.max_unload_waits(), 1);
+    assert_eq!(
+        limits(usize::MAX, 0, 0).max_unload_waits(),
+        MAX_UNLOAD_WAITS
+    );
+    assert_eq!(
+        WorldLimits::default().max_unload_waits(),
+        DEFAULT_MAX_UNLOAD_WAITS
+    );
+    assert_eq!(
+        (
+            low.checkpoints_per_tick(),
+            low.checkpoint_age_ticks(),
+            low.max_journal_rows()
+        ),
+        (1, 1, MIN_JOURNAL_ROWS)
+    );
+    let high = limits(usize::MAX, u32::MAX, usize::MAX);
+    assert_eq!(
+        (
+            high.checkpoints_per_tick(),
+            high.checkpoint_age_ticks(),
+            high.max_journal_rows()
+        ),
+        (
+            MAX_CHECKPOINTS_PER_TICK,
+            MAX_CHECKPOINT_AGE_TICKS,
+            MAX_JOURNAL_ROWS_TOTAL
+        )
+    );
+    let default = WorldLimits::default();
+    assert_eq!(
+        (
+            default.checkpoints_per_tick(),
+            default.checkpoint_age_ticks(),
+            default.max_journal_rows()
+        ),
+        (
+            DEFAULT_CHECKPOINTS_PER_TICK,
+            DEFAULT_CHECKPOINT_AGE_TICKS,
+            DEFAULT_MAX_JOURNAL_ROWS
+        )
+    );
+}
+
 /// The round robin behind both per-tick caps (results loaded, chunks swept): each key once,
 /// starting after the cursor, even when the cursor key is gone. Without it, a finished task
 /// with a large `ChunkPos` could wait for good behind a stream of smaller ones.
@@ -791,4 +847,179 @@ fn lookup_waits_fall_in_their_buckets() {
     assert_eq!(lookup_wait_bucket(ms(32)), 2);
     assert_eq!(lookup_wait_bucket(ms(33)), 3);
     assert_eq!(lookup_wait_bucket(Duration::from_secs(3600)), 3);
+}
+
+/// The uniform chunk [`counting`] generates at `pos`.
+fn uniform_at(pos: ChunkPos) -> ChunkStorage {
+    ChunkStorage::Uniform(BlockId(u16::try_from(pos.x.rem_euclid(1000)).unwrap() + 1))
+}
+
+/// A generator that records each call and returns [`uniform_at`].
+fn counting() -> (ChunkGenerator, Arc<Mutex<Vec<ChunkPos>>>) {
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let generator = ChunkGenerator::from_fn({
+        let calls = Arc::clone(&calls);
+        move |pos: ChunkPos| {
+            calls.lock().unwrap().push(pos);
+            uniform_at(pos)
+        }
+    });
+    (generator, calls)
+}
+
+/// Step S4b-6a, failed before (a chunk never edited was never saved, so every visit generated
+/// it again, and a later generator would change what players had seen): the chunks a stream
+/// explores get their first save from the checkpoint scheduler; after a restart they are read
+/// back from the world database, the generator never called.
+#[test]
+fn explored_chunks_are_saved_and_load_back_without_the_generator() {
+    use game_persistence::{DbSettings, WorldDb};
+
+    let dir = std::env::temp_dir().join(format!("voxel-world-explored-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("world.sqlite");
+    let centre = ChunkPos::new(0, 0, 0);
+    let wanted = SMALL.wanted(centre);
+
+    // Session 1: generated, never edited, saved.
+    let WorldDb {
+        client,
+        loads,
+        writer,
+        ..
+    } = WorldDb::open(&path, DbSettings::default()).unwrap();
+    let (generator, calls) = counting();
+    let mut first = app(generator, WorldLimits::default());
+    first
+        .insert_resource(WorldDatabase(client))
+        .insert_resource(WorldLoads(loads));
+    add_stream(&mut first, SMALL, centre);
+    tick_until(&mut first, |app| {
+        let saves = app.world().resource::<ChunkSaves>();
+        loaded(app).len() == wanted.len()
+            && wanted
+                .iter()
+                .all(|&pos| !saves.needs_first_save(pos) && !saves.is_unconfirmed(pos))
+    });
+    assert_eq!(calls.lock().unwrap().len(), wanted.len(), "a new world");
+    drop(first);
+    writer.shutdown().unwrap();
+
+    // Session 2: every chunk read back as it was generated; no generator call.
+    let WorldDb {
+        client,
+        loads,
+        writer,
+        ..
+    } = WorldDb::open(&path, DbSettings::default()).unwrap();
+    let (generator, calls) = counting();
+    let mut second = app(generator, WorldLimits::default());
+    second
+        .insert_resource(WorldDatabase(client))
+        .insert_resource(WorldLoads(loads));
+    add_stream(&mut second, SMALL, centre);
+    tick_until(&mut second, |app| loaded(app).len() == wanted.len());
+    assert!(calls.lock().unwrap().is_empty(), "nothing generated");
+    assert_eq!(
+        second.world().resource::<ChunkGeneration>().loaded,
+        wanted.len() as u64
+    );
+    let world = second.world().resource::<VoxelWorld>();
+    for &pos in &wanted {
+        assert_eq!(world.chunk(pos), Some(&uniform_at(pos)), "{pos:?}");
+    }
+    let saves = second.world().resource::<ChunkSaves>();
+    assert!(
+        wanted.iter().all(|&pos| !saves.needs_first_save(pos)),
+        "read back: on disk"
+    );
+    drop(second);
+    writer.shutdown().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Step S4b-6a: an idle chunk is never unloaded before everything about it is confirmed on
+/// disk. The writer is stalled by a write lock another connection holds: the explored chunks
+/// nobody wants any more stay loaded past the delay, waiting for their first save; once the
+/// writer commits them, they are unloaded, and the database holds them.
+#[test]
+fn an_idle_chunk_waits_for_its_saves_before_it_is_unloaded() {
+    use game_persistence::{ChunkKey, DbSettings, WorldDb};
+    use sqlx::{ConnectOptions, Connection};
+
+    let dir = std::env::temp_dir().join(format!("voxel-world-unload-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("world.sqlite");
+    let settings = DbSettings {
+        busy_timeout: Duration::from_secs(30),
+        ..DbSettings::default()
+    };
+    let WorldDb {
+        client,
+        loads,
+        writer,
+        ..
+    } = WorldDb::open(&path, settings).unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    // Readers go on (WAL): the chunks are looked up, found missing and generated.
+    let mut blocker = runtime.block_on(async {
+        let mut blocker = sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(&path)
+            .connect()
+            .await
+            .unwrap();
+        sqlx::query("BEGIN IMMEDIATE")
+            .execute(&mut blocker)
+            .await
+            .unwrap();
+        blocker
+    });
+
+    let delay = 5;
+    let limits = WorldLimits {
+        unload_delay_ticks: delay,
+        ..WorldLimits::default()
+    };
+    let (generator, _calls) = counting();
+    let mut app = app(generator, limits);
+    app.insert_resource(WorldDatabase(client))
+        .insert_resource(WorldLoads(loads.clone()));
+    let centre = ChunkPos::new(0, 0, 0);
+    let wanted = SMALL.wanted(centre);
+    let stream = add_stream(&mut app, SMALL, centre);
+    tick_until(&mut app, |app| loaded(app).len() == wanted.len());
+    // Nobody wants them any more.
+    assert!(app.world_mut().despawn(stream));
+    for _ in 0..delay * 4 {
+        tick(&mut app);
+    }
+    assert_eq!(loaded(&app).len(), wanted.len(), "nothing confirmed: kept");
+    let saves = app.world().resource::<ChunkSaves>();
+    assert!(
+        wanted
+            .iter()
+            .all(|&pos| saves.needs_first_save(pos) || saves.is_unconfirmed(pos))
+    );
+    assert_eq!(app.world().resource::<ChunkResidency>().unloaded, 0);
+
+    // The writer commits: the confirmed chunks are unloaded.
+    runtime.block_on(async {
+        sqlx::query("COMMIT").execute(&mut blocker).await.unwrap();
+        blocker.close().await.unwrap();
+    });
+    tick_until(&mut app, |app| loaded(app).is_empty());
+    for &pos in &wanted {
+        let stored = loads
+            .load_blocking(ChunkKey::of(pos).unwrap())
+            .unwrap()
+            .unwrap_or_else(|| panic!("{pos:?} unloaded but not saved"));
+        assert_eq!(stored.blob.decode().unwrap(), uniform_at(pos), "{pos:?}");
+    }
+    drop(app);
+    writer.shutdown().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
 }

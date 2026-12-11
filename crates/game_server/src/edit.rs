@@ -372,7 +372,11 @@ pub(crate) fn handle_intents(
         }
     }
     // Journaled before anything is sent: committed with this tick (`commit_chunk_saves`).
-    saves.record(frame.journal.drain(..), world_limits.checkpoint_edits());
+    saves.record(
+        frame.journal.drain(..),
+        world_limits.checkpoint_edits(),
+        *tick,
+    );
     if frame.unjournaled {
         saves.halt("an applied edit could not be journaled");
     }

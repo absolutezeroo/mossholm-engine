@@ -28,9 +28,10 @@
 //! Since step S4b-5c each task is an **acquire** (`acquire.rs`): it loads the chunk from the
 //! world database first and generates it only when the database has never seen it, on the
 //! same pool, under the same caps (`generation_*` count acquires). A saved chunk comes back
-//! at its saved revision and is marked on disk (`ChunkSaves`); an unreadable one is
-//! quarantined (never loaded this run, never generated over); a load that failed for another
-//! reason is tried again after `chunk_load_retry_ticks`.
+//! at its saved revision and is marked on disk (`ChunkSaves`); a generated one is marked
+//! explored (the checkpoint scheduler gives it its first save, step S4b-6a); an unreadable
+//! one is quarantined (never loaded this run, never generated over); a load that failed for
+//! another reason is tried again after `chunk_load_retry_ticks`.
 //!
 //! The generator is a pure function of the seed (ADR 0015): the same chunk comes out
 //! identical whatever the order or the thread, which is what makes unloading unmodified
@@ -454,8 +455,9 @@ pub(crate) fn spawn_generation(
                     || generation.in_progress(pos)
                     || generation.missing(pos)
                     || generation.backing_off(pos)
-                    // Its last save is not confirmed: a load would read older bytes.
-                    || saves.is_pending(pos)
+                    // Its last save is not confirmed: a load would read older bytes. A chunk
+                    // is unloaded only once confirmed, so this is a defence only.
+                    || saves.is_unconfirmed(pos)
             });
         // The key of the stream's own order (`ClientChunks::rank`: the squared distance,
         // scaled down ahead of the player), comparable between streams.
@@ -553,6 +555,9 @@ pub(crate) fn collect_generated(
             Acquired::Generated(chunk, message) => {
                 messages.0.insert(pos, message);
                 world.insert_chunk(pos, chunk);
+                // Explored: the checkpoint scheduler gives it its first save, so a later
+                // generator cannot change what the players saw.
+                saves.mark_explored(pos);
                 generation.generated = generation.generated.saturating_add(1);
                 // Generated while loads were failing: the database answered (never saved).
                 if generation.loads_failing {

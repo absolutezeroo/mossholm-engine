@@ -528,6 +528,15 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
             "view_distance_cooldown_ticks",
             i64::from(MAX_VIEW_COOLDOWN_TICKS),
         ),
+        (
+            "chunk_checkpoints_per_tick",
+            crate::world::MAX_CHECKPOINTS_PER_TICK as i64,
+        ),
+        (
+            "chunk_checkpoint_age_ticks",
+            i64::from(crate::world::MAX_CHECKPOINT_AGE_TICKS),
+        ),
+        ("max_unload_waits", crate::world::MAX_UNLOAD_WAITS as i64),
     ] {
         assert!(load(Some(&at(field, ceiling)), &[]).is_ok(), "{field}");
         assert!(load(Some(&at(field, 2)), &[]).is_ok(), "{field}");
@@ -536,6 +545,17 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
         let errors = load(Some(&at(field, 0)), &[]).unwrap_err();
         assert!(errors.to_string().contains("out of range"), "{errors}");
     }
+    // The global journal cap has a floor above 1: a tiny cap would checkpoint every tick.
+    let (floor, ceiling) = (
+        crate::world::MIN_JOURNAL_ROWS as i64,
+        crate::world::MAX_JOURNAL_ROWS_TOTAL as i64,
+    );
+    assert!(load(Some(&at("max_journal_rows", floor)), &[]).is_ok());
+    assert!(load(Some(&at("max_journal_rows", ceiling)), &[]).is_ok());
+    let errors = load(Some(&at("max_journal_rows", ceiling + 1)), &[]).unwrap_err();
+    assert!(errors.to_string().contains("never raise it"), "{errors}");
+    let errors = load(Some(&at("max_journal_rows", floor - 1)), &[]).unwrap_err();
+    assert!(errors.to_string().contains("out of range"), "{errors}");
     // The generation pool: 0 is automatic (the default), any count up to the ceiling.
     let ceiling = MAX_GENERATION_THREADS;
     for threads in [0, 1, ceiling] {
@@ -650,7 +670,9 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
              generation_results_per_tick: 4, generation_threads: 7, \
              chunk_unload_delay_ticks: 5, max_modified_chunks: 6, \
              max_modified_chunks_per_client: 6, chunk_load_retry_ticks: 8, \
-             chunk_checkpoint_edits: 9)",
+             chunk_checkpoint_edits: 9, chunk_checkpoints_per_tick: 10, \
+             chunk_checkpoint_age_ticks: 11, max_journal_rows: 1200, \
+             max_unload_waits: 13)",
         ),
         &[],
     );
@@ -666,6 +688,10 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
             max_modified_chunks_per_client: 6,
             load_retry_ticks: 8,
             checkpoint_edits: 9,
+            checkpoints_per_tick: 10,
+            checkpoint_age_ticks: 11,
+            max_journal_rows: 1200,
+            max_unload_waits: 13,
         }
     );
 }
@@ -783,6 +809,10 @@ fn template_parses_back_to_the_defaults() {
             chunk_unload_delay_ticks: Some(DEFAULT_UNLOAD_DELAY_TICKS),
             chunk_load_retry_ticks: Some(crate::world::DEFAULT_LOAD_RETRY_TICKS),
             chunk_checkpoint_edits: Some(crate::world::DEFAULT_CHECKPOINT_EDITS),
+            chunk_checkpoints_per_tick: Some(crate::world::DEFAULT_CHECKPOINTS_PER_TICK),
+            chunk_checkpoint_age_ticks: Some(crate::world::DEFAULT_CHECKPOINT_AGE_TICKS),
+            max_journal_rows: Some(crate::world::DEFAULT_MAX_JOURNAL_ROWS),
+            max_unload_waits: Some(crate::world::DEFAULT_MAX_UNLOAD_WAITS),
             max_modified_chunks: Some(DEFAULT_MAX_MODIFIED_CHUNKS),
             max_modified_chunks_per_client: Some(DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT),
             allow_flight: Some(false),

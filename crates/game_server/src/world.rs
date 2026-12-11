@@ -56,7 +56,12 @@ pub use generation::{
     MAX_LOAD_RETRY_TICKS, auto_generation_threads,
 };
 pub use prefill::{Prefilled, cylinder, prefill_world};
-pub use save::{ChunkSaves, DEFAULT_CHECKPOINT_EDITS, EditRecord, MAX_CHECKPOINT_EDITS};
+pub use save::{
+    ChunkSaves, DEFAULT_CHECKPOINT_AGE_TICKS, DEFAULT_CHECKPOINT_EDITS,
+    DEFAULT_CHECKPOINTS_PER_TICK, DEFAULT_MAX_JOURNAL_ROWS, DEFAULT_MAX_UNLOAD_WAITS, EditRecord,
+    MAX_CHECKPOINT_AGE_TICKS, MAX_CHECKPOINT_EDITS, MAX_CHECKPOINTS_PER_TICK,
+    MAX_JOURNAL_ROWS_TOTAL, MAX_UNLOAD_WAITS, MIN_JOURNAL_ROWS,
+};
 pub use unload::{
     ChunkResidency, DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
     DEFAULT_UNLOAD_DELAY_TICKS, MAX_MODIFIED_CHUNKS, MAX_UNLOAD_DELAY_TICKS, ModifiedCaps,
@@ -126,6 +131,18 @@ pub struct WorldLimits {
     /// Journal rows after which a chunk's next edit carries a checkpoint
     /// (`chunk_checkpoint_edits`).
     pub checkpoint_edits: usize,
+    /// Checkpoints the scheduler adds to a tick, beyond the ones edits make due
+    /// (`chunk_checkpoints_per_tick`).
+    pub checkpoints_per_tick: usize,
+    /// Ticks a chunk's journal may grow, from its first row, before the scheduler gives it a
+    /// checkpoint (`chunk_checkpoint_age_ticks`).
+    pub checkpoint_age_ticks: u32,
+    /// Journal rows of all the loaded chunks past which the longest journals get checkpoints
+    /// first (`max_journal_rows`).
+    pub max_journal_rows: usize,
+    /// Explored chunks held past their unload delay for their first save, at most
+    /// (`max_unload_waits`).
+    pub max_unload_waits: usize,
 }
 
 impl Default for WorldLimits {
@@ -140,6 +157,10 @@ impl Default for WorldLimits {
             max_modified_chunks_per_client: DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
             load_retry_ticks: DEFAULT_LOAD_RETRY_TICKS,
             checkpoint_edits: DEFAULT_CHECKPOINT_EDITS,
+            checkpoints_per_tick: DEFAULT_CHECKPOINTS_PER_TICK,
+            checkpoint_age_ticks: DEFAULT_CHECKPOINT_AGE_TICKS,
+            max_journal_rows: DEFAULT_MAX_JOURNAL_ROWS,
+            max_unload_waits: DEFAULT_MAX_UNLOAD_WAITS,
         }
     }
 }
@@ -180,6 +201,23 @@ impl WorldLimits {
 
     pub(crate) fn checkpoint_edits(&self) -> usize {
         self.checkpoint_edits.clamp(1, MAX_CHECKPOINT_EDITS)
+    }
+
+    pub(crate) fn checkpoints_per_tick(&self) -> usize {
+        self.checkpoints_per_tick.clamp(1, MAX_CHECKPOINTS_PER_TICK)
+    }
+
+    pub(crate) fn checkpoint_age_ticks(&self) -> u32 {
+        self.checkpoint_age_ticks.clamp(1, MAX_CHECKPOINT_AGE_TICKS)
+    }
+
+    pub(crate) fn max_journal_rows(&self) -> usize {
+        self.max_journal_rows
+            .clamp(MIN_JOURNAL_ROWS, MAX_JOURNAL_ROWS_TOTAL)
+    }
+
+    pub(crate) fn max_unload_waits(&self) -> usize {
+        self.max_unload_waits.clamp(1, MAX_UNLOAD_WAITS)
     }
 
     /// Both caps, clamped to `1..=MAX_MODIFIED_CHUNKS`, the quota at most the global cap.
@@ -306,10 +344,15 @@ impl ServerWorld {
     }
 
     pub fn insert_into(self, app: &mut App) {
-        // The spawn chunks read back from the database: their next edit needs no checkpoint.
         let mut saves = app.world_mut().get_resource_or_init::<ChunkSaves>();
-        for (pos, journal_rows) in self.on_disk {
+        // The spawn chunks read back from the database: their next edit needs no checkpoint.
+        for &(pos, journal_rows) in &self.on_disk {
             saves.mark_on_disk(pos, journal_rows);
+        }
+        // The others were generated: explored, each gets its first save from the checkpoint
+        // scheduler (a spawn chunk is pinned, so this only guards against generator drift).
+        for &pos in &self.spawn_area {
+            saves.mark_explored(pos);
         }
         app.insert_resource(self.voxels)
             .insert_resource(self.messages)

@@ -41,14 +41,17 @@ use crate::streaming::{
     StreamingLimits,
 };
 use crate::world::{
-    AUTO_GENERATION_THREADS, DEFAULT_CHECKPOINT_EDITS, DEFAULT_GENERATION_MAX_TASKS,
+    AUTO_GENERATION_THREADS, DEFAULT_CHECKPOINT_AGE_TICKS, DEFAULT_CHECKPOINT_EDITS,
+    DEFAULT_CHECKPOINTS_PER_TICK, DEFAULT_GENERATION_MAX_TASKS,
     DEFAULT_GENERATION_RESULTS_PER_TICK, DEFAULT_GENERATION_TASKS_PER_TICK,
-    DEFAULT_LOAD_RETRY_TICKS, DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
-    DEFAULT_SPAWN_PREGEN_RADIUS, DEFAULT_UNLOAD_DELAY_TICKS, DEFAULT_WORLD_NAME,
-    DEFAULT_WORLDS_DIR, MAX_CHECKPOINT_EDITS, MAX_GENERATION_MAX_TASKS,
+    DEFAULT_LOAD_RETRY_TICKS, DEFAULT_MAX_JOURNAL_ROWS, DEFAULT_MAX_MODIFIED_CHUNKS,
+    DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT, DEFAULT_MAX_UNLOAD_WAITS, DEFAULT_SPAWN_PREGEN_RADIUS,
+    DEFAULT_UNLOAD_DELAY_TICKS, DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, MAX_CHECKPOINT_AGE_TICKS,
+    MAX_CHECKPOINT_EDITS, MAX_CHECKPOINTS_PER_TICK, MAX_GENERATION_MAX_TASKS,
     MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK, MAX_GENERATION_THREADS,
-    MAX_LOAD_RETRY_TICKS, MAX_MODIFIED_CHUNKS, MAX_SPAWN_PREGEN_RADIUS, MAX_UNLOAD_DELAY_TICKS,
-    MAX_WORLD_NAME_LEN, WorldLimits, validate_world_name,
+    MAX_JOURNAL_ROWS_TOTAL, MAX_LOAD_RETRY_TICKS, MAX_MODIFIED_CHUNKS, MAX_SPAWN_PREGEN_RADIUS,
+    MAX_UNLOAD_DELAY_TICKS, MAX_UNLOAD_WAITS, MAX_WORLD_NAME_LEN, MIN_JOURNAL_ROWS, WorldLimits,
+    validate_world_name,
 };
 
 /// Version of the `server.ron` format. A file with another version is refused (migrations
@@ -118,6 +121,10 @@ pub struct ServerConfigLayer {
     pub chunk_unload_delay_ticks: Option<u32>,
     pub chunk_load_retry_ticks: Option<u32>,
     pub chunk_checkpoint_edits: Option<usize>,
+    pub chunk_checkpoints_per_tick: Option<usize>,
+    pub chunk_checkpoint_age_ticks: Option<u32>,
+    pub max_journal_rows: Option<usize>,
+    pub max_unload_waits: Option<usize>,
     pub max_modified_chunks: Option<usize>,
     pub max_modified_chunks_per_client: Option<usize>,
     pub allow_flight: Option<bool>,
@@ -192,6 +199,14 @@ pub struct ServerConfig {
     pub chunk_load_retry_ticks: Sourced<u32>,
     /// Journal rows after which a chunk's next edit carries a checkpoint.
     pub chunk_checkpoint_edits: Sourced<usize>,
+    /// Checkpoints the scheduler adds to a tick, beyond the ones edits make due.
+    pub chunk_checkpoints_per_tick: Sourced<usize>,
+    /// Ticks a chunk's journal may grow (from its first row) before it gets a checkpoint.
+    pub chunk_checkpoint_age_ticks: Sourced<u32>,
+    /// Journal rows of all the loaded chunks past which the longest journals get checkpoints.
+    pub max_journal_rows: Sourced<usize>,
+    /// Explored chunks held past their unload delay for their first save, at most.
+    pub max_unload_waits: Sourced<usize>,
     pub max_modified_chunks: Sourced<usize>,
     pub max_modified_chunks_per_client: Sourced<usize>,
     /// Every player may fly (ADR 0026). The integrated server also grants it to its host,
@@ -467,6 +482,18 @@ impl ServerConfig {
                 DEFAULT_CHECKPOINT_EDITS,
                 layer.chunk_checkpoint_edits,
             ),
+            chunk_checkpoints_per_tick: from_file(
+                &file,
+                DEFAULT_CHECKPOINTS_PER_TICK,
+                layer.chunk_checkpoints_per_tick,
+            ),
+            chunk_checkpoint_age_ticks: from_file(
+                &file,
+                DEFAULT_CHECKPOINT_AGE_TICKS,
+                layer.chunk_checkpoint_age_ticks,
+            ),
+            max_journal_rows: from_file(&file, DEFAULT_MAX_JOURNAL_ROWS, layer.max_journal_rows),
+            max_unload_waits: from_file(&file, DEFAULT_MAX_UNLOAD_WAITS, layer.max_unload_waits),
             max_modified_chunks: from_file(
                 &file,
                 DEFAULT_MAX_MODIFIED_CHUNKS,
@@ -713,6 +740,34 @@ impl ServerConfig {
             errors,
         );
         floor_and_ceiling(
+            "chunk_checkpoints_per_tick",
+            &self.chunk_checkpoints_per_tick,
+            1,
+            MAX_CHECKPOINTS_PER_TICK,
+            errors,
+        );
+        floor_and_ceiling(
+            "chunk_checkpoint_age_ticks",
+            &self.chunk_checkpoint_age_ticks,
+            1,
+            MAX_CHECKPOINT_AGE_TICKS,
+            errors,
+        );
+        floor_and_ceiling(
+            "max_journal_rows",
+            &self.max_journal_rows,
+            MIN_JOURNAL_ROWS,
+            MAX_JOURNAL_ROWS_TOTAL,
+            errors,
+        );
+        floor_and_ceiling(
+            "max_unload_waits",
+            &self.max_unload_waits,
+            1,
+            MAX_UNLOAD_WAITS,
+            errors,
+        );
+        floor_and_ceiling(
             "max_modified_chunks",
             &self.max_modified_chunks,
             1,
@@ -932,6 +987,10 @@ impl ServerConfig {
             unload_delay_ticks: self.chunk_unload_delay_ticks.value,
             load_retry_ticks: self.chunk_load_retry_ticks.value,
             checkpoint_edits: self.chunk_checkpoint_edits.value,
+            checkpoints_per_tick: self.chunk_checkpoints_per_tick.value,
+            checkpoint_age_ticks: self.chunk_checkpoint_age_ticks.value,
+            max_journal_rows: self.max_journal_rows.value,
+            max_unload_waits: self.max_unload_waits.value,
             max_modified_chunks: self.max_modified_chunks.value,
             max_modified_chunks_per_client: self.max_modified_chunks_per_client.value,
         }
@@ -1244,6 +1303,46 @@ impl ServerConfig {
             &DEFAULT_CHECKPOINT_EDITS,
         )
         .field(
+            "chunk_checkpoints_per_tick",
+            &format!(
+                "Full chunk saves (checkpoints) the scheduler adds to a server tick, beyond the\n\
+                 ones edits make due (a chunk's first edit, chunk_checkpoint_edits): chunks\n\
+                 waiting to be unloaded, then the longest journals past max_journal_rows, then\n\
+                 journals older than chunk_checkpoint_age_ticks, then the first save of each\n\
+                 explored chunk. Range: 1 to {MAX_CHECKPOINTS_PER_TICK} (code ceiling)."
+            ),
+            &DEFAULT_CHECKPOINTS_PER_TICK,
+        )
+        .field(
+            "chunk_checkpoint_age_ticks",
+            &format!(
+                "Server ticks (30 per second) a chunk's journal may grow, from its first edit\n\
+                 after its last checkpoint, before the scheduler saves the chunk whole.\n\
+                 Range: 1 to {MAX_CHECKPOINT_AGE_TICKS} (code ceiling)."
+            ),
+            &DEFAULT_CHECKPOINT_AGE_TICKS,
+        )
+        .field(
+            "max_journal_rows",
+            &format!(
+                "Journaled edits of all the loaded chunks together past which the scheduler\n\
+                 saves whole the chunks with the longest journals first.\n\
+                 Range: {MIN_JOURNAL_ROWS} to {MAX_JOURNAL_ROWS_TOTAL} (code ceiling)."
+            ),
+            &DEFAULT_MAX_JOURNAL_ROWS,
+        )
+        .field(
+            "max_unload_waits",
+            &format!(
+                "Explored chunks (generated, never saved) kept in memory past their unload\n\
+                 delay until their first save, at most: past it, an explored chunk unloads\n\
+                 unsaved (generated again identical when needed; logged once, a sign that\n\
+                 chunk_checkpoints_per_tick is too low for the players' moves).\n\
+                 Range: 1 to {MAX_UNLOAD_WAITS} (code ceiling)."
+            ),
+            &DEFAULT_MAX_UNLOAD_WAITS,
+        )
+        .field(
             "max_modified_chunks",
             &format!(
                 "Edited chunks kept in memory at most (they cannot be unloaded until worlds\n\
@@ -1422,7 +1521,7 @@ fn floor_and_ceiling<T: PartialOrd + Display + Copy>(
 /// reveals the whole world: `debug` level only) and the key shows only its origin.
 impl Display for ServerConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let lines: [(&str, &dyn Display); 44] = [
+        let lines: [(&str, &dyn Display); 48] = [
             ("bind_addr", &self.bind_addr),
             ("allow_lan", &self.allow_lan),
             ("max_players", &self.max_players),
@@ -1471,6 +1570,16 @@ impl Display for ServerConfig {
             ("chunk_unload_delay_ticks", &self.chunk_unload_delay_ticks),
             ("chunk_load_retry_ticks", &self.chunk_load_retry_ticks),
             ("chunk_checkpoint_edits", &self.chunk_checkpoint_edits),
+            (
+                "chunk_checkpoints_per_tick",
+                &self.chunk_checkpoints_per_tick,
+            ),
+            (
+                "chunk_checkpoint_age_ticks",
+                &self.chunk_checkpoint_age_ticks,
+            ),
+            ("max_journal_rows", &self.max_journal_rows),
+            ("max_unload_waits", &self.max_unload_waits),
             ("max_modified_chunks", &self.max_modified_chunks),
             (
                 "max_modified_chunks_per_client",

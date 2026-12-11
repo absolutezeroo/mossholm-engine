@@ -40,8 +40,9 @@ impl TickBatch {
     }
 }
 
-/// A checkpoint the writer committed: the chunk and the exact revision now on disk. The tick
-/// clears a pending save only on equality (revisions wrap: never compare them by order).
+/// A checkpoint the writer committed: the chunk and the exact revision now on disk (for
+/// information: the tick confirms its saves by request id, `TickCommitted`'s; revisions wrap,
+/// never compare them by order).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct SavedChunk {
     pub chunk: ChunkKey,

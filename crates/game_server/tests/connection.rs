@@ -1211,8 +1211,9 @@ fn view_distance_requests_are_rate_limited_and_the_latest_wins() {
 }
 
 /// Step S4b-4, end to end: a client breaks a block, and the server journals it in its world
-/// database with the chunk's first checkpoint (one transaction); read back, the chunk has the
-/// block broken at the revision the client was told.
+/// database (with the chunk's first checkpoint in one transaction, unless the checkpoint
+/// scheduler saved the explored chunk before); read back, the chunk has the block broken at
+/// the revision the client was told.
 #[test]
 fn a_client_edit_is_saved_in_the_world_database() {
     use game_persistence::{ChunkKey, DbSettings, WorldDb};
@@ -1252,7 +1253,7 @@ fn a_client_edit_is_saved_in_the_world_database() {
         !net.server
             .world()
             .resource::<ChunkSaves>()
-            .is_pending(chunk)
+            .is_unconfirmed(chunk)
     });
     assert!(net.server.world().resource::<ChunkSaves>().accepts_edits());
 
@@ -1261,21 +1262,24 @@ fn a_client_edit_is_saved_in_the_world_database() {
         .unwrap()
         .unwrap();
     let storage = stored.blob.decode().unwrap();
+    // Since step S4b-6a the spawn chunks are explored: the checkpoint scheduler may have
+    // given this one its first save before the edit, which is then a journal row; otherwise
+    // the edit's tick carried the chunk's first checkpoint, with the edit in it.
+    let (block, revision) = match stored.edits.as_slice() {
+        [] => (storage.get(cell.split().1), stored.revision),
+        [row] => {
+            assert_eq!(row.local, cell.split().1);
+            (row.block, row.revision)
+        }
+        rows => panic!("one edit, {} journal rows", rows.len()),
+    };
+    assert_eq!(block, BlockId::AIR, "the edit is saved");
     assert_eq!(
-        storage.get(cell.split().1),
-        BlockId::AIR,
-        "the edit is in the checkpoint"
-    );
-    assert_eq!(
-        Some(stored.revision),
+        Some(revision),
         net.server
             .world()
             .resource::<ChunkMessages>()
             .revision(chunk)
-    );
-    assert!(
-        stored.edits.is_empty(),
-        "the checkpoint holds the tick's edit"
     );
     drop(net);
     writer.shutdown().unwrap();
@@ -1299,9 +1303,9 @@ fn server_block(net: &Net, pos: game_voxel::BlockPos) -> Option<game_voxel::Bloc
     net.server.world().resource::<VoxelWorld>().block(pos)
 }
 
-/// Breaks `block` from the client and waits until the server applied it and its chunk has no
-/// checkpoint waiting for the world database's confirmation (journal rows are only confirmed
-/// at the writer's shutdown, which each session of the test waits for).
+/// Breaks `block` from the client and waits until the server applied it and the world
+/// database confirmed everything of its chunk (its journal row and any checkpoint:
+/// `ChunkSaves::is_unconfirmed`).
 fn break_and_save(net: &mut Net, seq: u32, block: game_voxel::BlockPos) {
     use game_server::world::ChunkSaves;
     use game_voxel::BlockId;
@@ -1317,7 +1321,7 @@ fn break_and_save(net: &mut Net, seq: u32, block: game_voxel::BlockPos) {
         !net.server
             .world()
             .resource::<ChunkSaves>()
-            .is_pending(chunk)
+            .is_unconfirmed(chunk)
     });
     net.steps(2);
     assert!(net.server.world().resource::<ChunkSaves>().accepts_edits());
@@ -1376,11 +1380,13 @@ fn edits_survive_restarts_in_the_spawn_area_and_beyond() {
     let again = far_chunk.block(LocalPos::new(16, 13, 16).unwrap());
     send_break(&mut net, 0, again);
     net.step_until(|net| server_block(net, again) == Some(BlockId::AIR));
+    // A checkpoint would have reset its journal to 0 rows.
     assert!(
-        !net.server
+        net.server
             .world()
             .resource::<game_server::world::ChunkSaves>()
-            .is_pending(far_chunk),
+            .journal_rows(far_chunk)
+            > 0,
         "a chunk read back from disk needs no new checkpoint for its next edit"
     );
     drop(net);

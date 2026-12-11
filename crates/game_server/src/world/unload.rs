@@ -12,6 +12,10 @@
 //! Modified chunks are tracked here, not read from revisions: an edit marks its chunk before
 //! anything else, so no failure further on can let it be unloaded.
 //!
+//! Since step S4b-6a an idle chunk also waits for its saves (`ChunkSaves`): one whose last
+//! save the writer has not confirmed, or an explored one not saved yet, stays loaded; the
+//! checkpoint scheduler saves it first and a later sweep unloads it.
+//!
 //! Their number is capped twice (rules of `crate::edit`): each connection may modify at most
 //! `max_modified_chunks_per_client` new chunks (fairness: one client cannot use up the room
 //! of the others), and the server holds at most `max_modified_chunks` (the hard memory bound;
@@ -129,7 +133,7 @@ pub(super) fn plugin(app: &mut App) {
 
 /// Looks at the next [`SWEEP_PER_TICK`] loaded chunks (in `ChunkPos` order, wrapping
 /// around): a wanted, pinned or modified one is kept and its idle time forgotten; another is
-/// unloaded once idle for the delay.
+/// unloaded once idle for the delay and everything about it is confirmed on disk.
 fn unload_idle_chunks(
     streams: Query<'_, '_, &ChunkStream>,
     mut residency: ResMut<'_, ChunkResidency>,
@@ -157,6 +161,13 @@ fn unload_idle_chunks(
         }
         let since = *residency.idle_since.entry(pos).or_insert(*tick);
         if tick.0.wrapping_sub(since.0) >= delay {
+            // Never before everything about it is on disk: a later load would read older
+            // bytes, or a newer generator would change an explored chunk. The scheduler saves
+            // it first (`ChunkSaves::wants_unload`); its idle time is kept, so a later sweep
+            // unloads it once the writer has confirmed the save.
+            if saves.is_unconfirmed(pos) || saves.wants_unload(pos, limits.max_unload_waits()) {
+                continue;
+            }
             residency.idle_since.remove(&pos);
             world.remove_chunk(pos);
             messages.0.remove(&pos);

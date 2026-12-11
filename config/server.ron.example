@@ -103,6 +103,26 @@
     // next edit saves it whole again: bounds the journal replayed when the chunk
     // is loaded. Range: 1 to 4096 (code ceiling).
     chunk_checkpoint_edits: 256,
+    // Full chunk saves (checkpoints) the scheduler adds to a server tick, beyond the
+    // ones edits make due (a chunk's first edit, chunk_checkpoint_edits): chunks
+    // waiting to be unloaded, then the longest journals past max_journal_rows, then
+    // journals older than chunk_checkpoint_age_ticks, then the first save of each
+    // explored chunk. Range: 1 to 1024 (code ceiling).
+    chunk_checkpoints_per_tick: 64,
+    // Server ticks (30 per second) a chunk's journal may grow, from its first edit
+    // after its last checkpoint, before the scheduler saves the chunk whole.
+    // Range: 1 to 108000 (code ceiling).
+    chunk_checkpoint_age_ticks: 9000,
+    // Journaled edits of all the loaded chunks together past which the scheduler
+    // saves whole the chunks with the longest journals first.
+    // Range: 1000 to 10000000 (code ceiling).
+    max_journal_rows: 100000,
+    // Explored chunks (generated, never saved) kept in memory past their unload
+    // delay until their first save, at most: past it, an explored chunk unloads
+    // unsaved (generated again identical when needed; logged once, a sign that
+    // chunk_checkpoints_per_tick is too low for the players' moves).
+    // Range: 1 to 65536 (code ceiling).
+    max_unload_waits: 4096,
     // Edited chunks kept in memory at most (they cannot be unloaded until worlds
     // are saved): past it, an edit that would modify one more chunk is refused.
     // Range: 1 to 16384 (code ceiling).

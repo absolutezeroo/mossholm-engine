@@ -262,7 +262,7 @@ pub(crate) fn plugin(app: &mut App) {
 }
 
 /// Drains the world database's replies, once per tick, never waiting: the chunk saves'
-/// commits go to [`super::ChunkSaves`] (pending saves cleared, a failure halts them); any
+/// commits go to [`super::ChunkSaves`] (unconfirmed chunks cleared, a failure halts them); any
 /// other failed reply is logged here.
 fn drain_replies(
     database: Option<ResMut<'_, WorldDatabase>>,
