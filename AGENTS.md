@@ -11,7 +11,7 @@ Every important "always" rule must also be enforced by a lint, a test, CI or a h
 - Networking: lightyear 0.31 (prediction, interpolation); postcard on the wire. The choices are ADRs with status "Proposed".
 - Solo developer, French-speaking, coming from C#/.NET + Orleans: explain non-obvious Rust idioms in the PR (in English, since the PR is part of the repo).
 - **Language**: everything written into the repository is in **English**: code, identifiers, comments, doc comments, log/error messages, documentation, skills, data files and reports. Conversation and explanations with the developer are in French.
-- Docs: `docs/ROADMAP.md` (what is done and what comes next, in order: read it before picking work, update it when a step finishes), `docs/ARCHITECTURE.md` (code map), `docs/INVARIANTS.md`, `docs/GLOSSARY.md`, `docs/adr/`.
+- Docs: `docs/ROADMAP.md` (what is done and what comes next, in order: read it before picking work, update it when a step finishes), `docs/ARCHITECTURE.md` (architecture and why), `docs/CODEMAP.md` (generated: every module, what it does, what uses what; read it to find where to look before searching), `docs/INVARIANTS.md`, `docs/GLOSSARY.md`, `docs/adr/`.
 
 ## Commands
 
@@ -30,8 +30,9 @@ Show the command you ran and its output before saying "it passes".
 | Environment read only by the config layers (INV-22) | `cargo xtask env-check` |
 | Versioned protocol | `cargo xtask protocol-check origin/main` |
 | Default config files | `cargo xtask config-template` (check: `--check`) |
+| Code map (`docs/CODEMAP.md` + interactive graph `target/codemap/index.html`) | `cargo xtask codemap` (check: `--check`) |
 | Licenses / CVEs | `cargo deny check` |
-| Full CI locally | `cargo xtask ci` (fmt, clippy, nextest, clippy + debug tests with the dev feature `debug_remote`, doctests, deny, deps-check, env-check, sync-skills, config-template); `protocol-check` needs a base branch, run it separately |
+| Full CI locally | `cargo xtask ci` (fmt, clippy, nextest, clippy + debug tests with the dev feature `debug_remote`, doctests, deny, deps-check, env-check, sync-skills, config-template, codemap); `protocol-check` needs a base branch, run it separately |
 | Fly benchmark (frame pacing, two builds) | `cargo build -p game --profile profiling --features debug_remote`, then `cargo xtask fly-bench target/profiling/game.exe --label a` (one per build, alternately), then `cargo xtask fly-bench --compare target/fly-bench/fly-a-*.jsonl target/fly-bench/fly-b-*.jsonl`; skill `debug-running-game` |
 | Mesher bench | `cargo bench -p game_voxel --bench mesher` |
 | Run | Single player (client + integrated server): `cargo run -p game`. Network: `cargo run -p game_server` then `cargo run -p game_client --features dev` (the client retries until the server answers) |
@@ -81,7 +82,7 @@ The details, and how each rule is checked, are in `docs/INVARIANTS.md`. The numb
 - `cargo fmt --all --check`, `cargo clippy … -D warnings` and `cargo nextest run --workspace` pass, output shown.
 - A fixed bug comes with a test that failed before. All new logic comes with tests (unit, proptest, or headless Bevy App).
 - Modified snapshots: flag them explicitly for human review.
-- Docs up to date: `ARCHITECTURE.md` if the map changes, ADR if a decision changes, `GLOSSARY.md` if a new term appears, the crate's `AGENTS.md` if a rule changes.
+- Docs up to date: `cargo xtask codemap` if a module, its `//!` first sentence or a use between modules changed (`cargo xtask ci` checks it), `ARCHITECTURE.md` if the architecture changes, ADR if a decision changes, `GLOSSARY.md` if a new term appears, the crate's `AGENTS.md` if a rule changes.
 - Small, focused PR (one topic, ideally < 400 lines). Explain the "why" and the Rust idioms used.
 
 ## Do not

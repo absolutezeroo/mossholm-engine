@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Code map</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#111111,#f3ede9);--mute:light-dark(#6b6b6b,#a39a94);--line:light-dark(#d9d9d9,#3a302b);--panel:light-dark(#f6f6f6,#1b1512);--accent:#ff4a1c;--in:light-dark(#1240e0,#7c9bff)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Segoe UI",sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+header{grid-column:1/3;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
+h1{font:800 22px/1.05 "Arial Narrow","Sofia Sans Condensed",system-ui,sans-serif;margin:0 8px 0 0;letter-spacing:.01em}
+h1 b{color:var(--accent)}
+button,input{font:inherit;color:inherit}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:none;padding:6px 14px;min-height:36px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+input[type=search]{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 10px;min-height:36px;width:240px;font-size:16px}
+label.opt{display:flex;gap:6px;align-items:center;color:var(--mute);cursor:pointer}
+button.plain{border:1px solid var(--line);background:none;border-radius:8px;padding:6px 12px;min-height:36px;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#chips{display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:2px 10px 2px 6px;background:none;cursor:pointer;font-size:13px}
+.chip i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.chip[aria-pressed=false]{opacity:.35}
+main{position:relative}
+canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
+canvas.drag{cursor:grabbing}
+#hint{position:absolute;left:12px;bottom:10px;color:var(--mute);font-size:13px;pointer-events:none}
+aside{border-left:1px solid var(--line);background:var(--panel);overflow:auto;padding:16px 18px}
+aside h2{font:800 24px/1.1 "Arial Narrow","Sofia Sans Condensed",system-ui,sans-serif;margin:0 0 4px;overflow-wrap:anywhere}
+aside .file{color:var(--mute);font:13px ui-monospace,Consolas,monospace;overflow-wrap:anywhere;margin:0 0 10px}
+aside p{margin:0 0 14px}
+aside h3{font-size:13px;color:var(--mute);margin:16px 0 6px;font-weight:600}
+aside h3 b{color:var(--ink)}
+aside ul{list-style:none;margin:0;padding:0}
+aside li button{display:flex;gap:8px;align-items:baseline;width:100%;text-align:start;border:0;background:none;padding:3px 0;cursor:pointer;font:13px ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+aside li button:hover{color:var(--accent)}
+aside li i{flex:none;width:8px;height:8px;border-radius:50%;transform:translateY(-1px)}
+aside li small{color:var(--mute);margin-inline-start:auto;flex:none}
+.out{color:var(--accent)}.in{color:var(--in)}
+@media(max-width:800px){body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) 40%}header{grid-column:1}aside{border-left:0;border-top:1px solid var(--line)}input[type=search]{width:100%}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Code map <b id="count"></b></h1>
+  <div class="seg" role="group" aria-label="Level">
+    <button id="mode-crates" aria-pressed="true">Crates</button>
+    <button id="mode-modules" aria-pressed="false">Modules</button>
+  </div>
+  <input id="search" type="search" placeholder="Find a module (Enter)" aria-label="Find a module">
+  <label class="opt"><input id="focus" type="checkbox"> Selection and neighbours only</label>
+  <button id="fit" class="plain">Fit</button>
+  <div id="chips" aria-label="Crates shown"></div>
+</header>
+<main><canvas id="c"></canvas><div id="hint">Drag to pan, wheel to zoom, click a node for its links, double-click a crate to open its modules. <span class="out">Orange: uses</span>, <span class="in">blue: used by</span>.</div></main>
+<aside id="panel"></aside>
+<script id="data" type="application/json">__CODEMAP_DATA__</script>
+<script>
+{
+const D = JSON.parse(document.getElementById('data').textContent);
+const PALETTE = ['#e4572e','#1f77b4','#2a9d8f','#9b5de5','#e9a23b','#3a86ff','#c1121f','#6a994e','#c77dff','#8d6e63','#00a6a6','#ef476f','#577590'];
+const crateIndex = new Map(D.crates.map((c, i) => [c.name, i]));
+const colorOf = name => PALETTE[(crateIndex.get(name) ?? 0) % PALETTE.length];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const code = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
+
+// Crate layout: one column per dependency depth, left to right.
+const depth = {};
+const depthOf = n => {
+  if (depth[n] != null) return depth[n];
+  depth[n] = 0;
+  const c = D.crates[crateIndex.get(n)];
+  depth[n] = c && c.deps.length ? 1 + Math.max(...c.deps.map(depthOf)) : 0;
+  return depth[n];
+};
+D.crates.forEach(c => depthOf(c.name));
+const columns = {};
+D.crates.forEach(c => (columns[depth[c.name]] ||= []).push(c));
+const moduleCount = {};
+D.modules.forEach(m => moduleCount[m.crate] = (moduleCount[m.crate] || 0) + 1);
+const crateNodes = D.crates.map(c => {
+  const col = columns[depth[c.name]];
+  const k = col.indexOf(c);
+  return {kind: 'crate', key: 'c:' + c.name, crate: c.name, label: c.name, x: depth[c.name] * 240, y: (k - (col.length - 1) / 2) * 130, r: 14 + Math.sqrt(moduleCount[c.name] || 1) * 3, c};
+});
+const crateByName = new Map(crateNodes.map(n => [n.crate, n]));
+const crossWeight = {};
+D.edges.forEach(([a, b, n]) => {
+  const ca = D.modules[a].crate, cb = D.modules[b].crate;
+  if (ca !== cb) crossWeight[ca + '>' + cb] = (crossWeight[ca + '>' + cb] || 0) + n;
+});
+const crateEdges = [];
+D.crates.forEach(c => c.deps.forEach(d => {
+  if (crateByName.has(d)) crateEdges.push({a: crateByName.get(c.name), b: crateByName.get(d), w: crossWeight[c.name + '>' + d] || 0});
+}));
+
+// Modules start around their crate, spread wider than the crate view.
+let seed = 7;
+const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const SPREAD = 4.5;
+const moduleNodes = D.modules.map((m, i) => {
+  const anchor = crateByName.get(m.crate);
+  const ax = anchor.x * SPREAD, ay = anchor.y * SPREAD;
+  return {kind: 'module', key: 'm:' + i, i, crate: m.crate, label: m.path.length ? m.path[m.path.length - 1] : m.target, full: m.path.length ? m.target + '::' + m.path.join('::') : m.target,
+    ax, ay, x: ax + (rand() - .5) * 120, y: ay + (rand() - .5) * 120, vx: 0, vy: 0, r: 3 + Math.sqrt(m.lines) / 3, m};
+});
+const moduleEdges = D.edges.map(([a, b, n]) => ({a: moduleNodes[a], b: moduleNodes[b], w: n}));
+const out = new Map(), inn = new Map();
+moduleEdges.forEach(e => {
+  (out.get(e.a) || out.set(e.a, []).get(e.a)).push(e);
+  (inn.get(e.b) || inn.set(e.b, []).get(e.b)).push(e);
+});
+
+const state = {mode: 'crates', hidden: new Set(), hover: null, selected: null, focus: false, view: {x: 0, y: 0, k: 1}, alpha: 1};
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const panel = document.getElementById('panel');
+document.getElementById('count').textContent = D.crates.length + ' crates, ' + D.modules.length + ' modules';
+
+const nodes = () => state.mode === 'crates' ? crateNodes : moduleNodes;
+const edges = () => state.mode === 'crates' ? crateEdges : moduleEdges;
+const neighbours = n => {
+  const set = new Set([n]);
+  if (!n) return set;
+  edges().forEach(e => { if (e.a === n) set.add(e.b); if (e.b === n) set.add(e.a); });
+  return set;
+};
+const visible = n => {
+  if (state.hidden.has(n.crate)) return false;
+  if (state.focus && state.selected && state.selected.kind === n.kind) return neighbours(state.selected).has(n);
+  return true;
+};
+
+// Force layout for modules: repulsion, springs along edges, a pull towards the crate.
+function step() {
+  const ns = moduleNodes.filter(visible);
+  const a = state.alpha;
+  for (let i = 0; i < ns.length; i++) {
+    const p = ns[i];
+    for (let j = i + 1; j < ns.length; j++) {
+      const q = ns[j];
+      let dx = q.x - p.x, dy = q.y - p.y, d2 = dx * dx + dy * dy;
+      if (d2 > 160000) continue;
+      if (d2 < 1) { dx = rand() - .5; dy = rand() - .5; d2 = 1; }
+      const f = 700 * a / d2;
+      p.vx -= dx * f; p.vy -= dy * f; q.vx += dx * f; q.vy += dy * f;
+    }
+  }
+  moduleEdges.forEach(e => {
+    if (!visible(e.a) || !visible(e.b)) return;
+    const same = e.a.crate === e.b.crate;
+    const len = same ? 40 : 200, k = (same ? .05 : .0006) * a;
+    const dx = e.b.x - e.a.x, dy = e.b.y - e.a.y, d = Math.hypot(dx, dy) || 1, f = (d - len) / d * k;
+    e.a.vx += dx * f; e.a.vy += dy * f; e.b.vx -= dx * f; e.b.vy -= dy * f;
+  });
+  ns.forEach(n => {
+    if (n === drag.node) { n.vx = n.vy = 0; return; }
+    n.vx += (n.ax - n.x) * .03 * a; n.vy += (n.ay - n.y) * .03 * a;
+    n.vx *= .6; n.vy *= .6; n.x += n.vx; n.y += n.vy;
+  });
+  state.alpha *= .985;
+}
+
+function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+function resize() {
+  const r = canvas.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  canvas.width = r.width * dpr; canvas.height = r.height * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  draw();
+}
+const toScreen = (x, y) => [x * state.view.k + state.view.x, y * state.view.k + state.view.y];
+const toWorld = (x, y) => [(x - state.view.x) / state.view.k, (y - state.view.y) / state.view.k];
+
+function arrow(x1, y1, x2, y2, r) {
+  const ang = Math.atan2(y2 - y1, x2 - x1), tx = x2 - Math.cos(ang) * r, ty = y2 - Math.sin(ang) * r;
+  ctx.beginPath(); ctx.moveTo(tx, ty);
+  ctx.lineTo(tx - Math.cos(ang - .4) * 8, ty - Math.sin(ang - .4) * 8);
+  ctx.lineTo(tx - Math.cos(ang + .4) * 8, ty - Math.sin(ang + .4) * 8);
+  ctx.closePath(); ctx.fill();
+}
+
+function draw() {
+  const w = canvas.clientWidth, h = canvas.clientHeight, ink = css('--ink'), mute = css('--mute'), line = css('--line'), accent = css('--accent'), inc = css('--in');
+  ctx.clearRect(0, 0, w, h);
+  const focus = state.hover || state.selected;
+  const near = focus && focus.kind === (state.mode === 'crates' ? 'crate' : 'module') ? neighbours(focus) : null;
+  const k = state.view.k;
+  // Edges.
+  edges().forEach(e => {
+    if (!visible(e.a) || !visible(e.b)) return;
+    const [x1, y1] = toScreen(e.a.x, e.a.y), [x2, y2] = toScreen(e.b.x, e.b.y);
+    const lit = near && (e.a === focus || e.b === focus);
+    if (near && !lit) { ctx.globalAlpha = .06; }
+    else if (!near) { ctx.globalAlpha = state.mode === 'crates' ? .8 : .22; }
+    const col = lit ? (e.a === focus ? accent : inc) : (state.mode === 'crates' ? mute : line);
+    ctx.strokeStyle = col; ctx.fillStyle = col;
+    ctx.lineWidth = state.mode === 'crates' ? 1 + Math.min(6, Math.sqrt(e.w) / 3) : (lit ? 1.6 : 1);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    if (lit || state.mode === 'crates') arrow(x1, y1, x2, y2, e.b.r * (state.mode === 'crates' ? 1 : k) + 3);
+    ctx.globalAlpha = 1;
+  });
+  // Crate names over their modules.
+  if (state.mode === 'modules') {
+    crateNodes.forEach(c => {
+      const ms = moduleNodes.filter(n => n.crate === c.crate && visible(n));
+      if (!ms.length) return;
+      const cx = ms.reduce((s, n) => s + n.x, 0) / ms.length, top = Math.min(...ms.map(n => n.y));
+      const [sx, sy] = toScreen(cx, top);
+      ctx.font = '800 18px "Arial Narrow",system-ui,sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = colorOf(c.crate); ctx.globalAlpha = near ? .35 : 1;
+      ctx.fillText(c.crate, sx, sy - 14); ctx.globalAlpha = 1;
+    });
+  }
+  // Nodes.
+  nodes().forEach(n => {
+    if (!visible(n)) return;
+    const [x, y] = toScreen(n.x, n.y), r = state.mode === 'crates' ? n.r : Math.max(2, n.r * k);
+    ctx.globalAlpha = near && !near.has(n) ? .15 : 1;
+    ctx.fillStyle = colorOf(n.crate);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    if (n === state.selected || n === state.hover) { ctx.lineWidth = 3; ctx.strokeStyle = ink; ctx.stroke(); }
+    const label = state.mode === 'crates' || (near ? near.has(n) : k > .9) || n === state.selected;
+    if (label) {
+      ctx.fillStyle = ink; ctx.textAlign = 'center';
+      ctx.font = state.mode === 'crates' ? '700 14px system-ui,sans-serif' : '12px system-ui,sans-serif';
+      ctx.fillText(n.label, x, y + r + 14);
+    }
+    ctx.globalAlpha = 1;
+  });
+}
+
+function loop() {
+  if (state.mode === 'modules' && (state.alpha > .02 || drag.node)) { step(); step(); draw(); }
+  requestAnimationFrame(loop);
+}
+
+function fit(list) {
+  const ns = (list || nodes()).filter(visible);
+  if (!ns.length) return;
+  const xs = ns.map(n => n.x), ys = ns.map(n => n.y);
+  const minX = Math.min(...xs) - 60, maxX = Math.max(...xs) + 60, minY = Math.min(...ys) - 60, maxY = Math.max(...ys) + 60;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const k = Math.min(w / (maxX - minX), h / (maxY - minY), 2.5);
+  state.view = {k, x: w / 2 - (minX + maxX) / 2 * k, y: h / 2 - (minY + maxY) / 2 * k};
+  draw();
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  document.getElementById('mode-crates').setAttribute('aria-pressed', mode === 'crates');
+  document.getElementById('mode-modules').setAttribute('aria-pressed', mode === 'modules');
+  if (mode === 'modules') {
+    state.alpha = 1;
+    for (let i = 0; i < 250; i++) step();
+  }
+  fit();
+}
+
+// Panel.
+function item(n, cls, extra) {
+  const color = colorOf(n.crate);
+  return `<li><button data-key="${esc(n.key)}" class="${cls}"><i style="background:${color}"></i>${esc(n.kind === 'crate' ? n.crate : n.full)}${extra ? `<small>${esc(extra)}</small>` : ''}</button></li>`;
+}
+function showPanel() {
+  const n = state.selected;
+  if (!n) {
+    panel.innerHTML = `<h2>Workspace</h2><p>${D.crates.length} crates, ${D.modules.length} modules, ${D.edges.length} links between modules.</p><h3>Crates, in dependency order</h3><ul>${crateNodes.map(c => item(c, '', (moduleCount[c.crate] || 0) + ' modules')).join('')}</ul>`;
+    return;
+  }
+  if (n.kind === 'crate') {
+    const users = crateEdges.filter(e => e.b === n).map(e => e.a);
+    const mods = moduleNodes.filter(m => m.crate === n.crate);
+    panel.innerHTML = `<h2>${esc(n.crate)}</h2><p>${code(n.c.summary || '')}</p>
+      <h3 class="out">Depends on <b>${n.c.deps.length}</b></h3><ul>${n.c.deps.map(d => item(crateByName.get(d), 'out')).join('') || '<li>nothing in the workspace</li>'}</ul>
+      <h3 class="in">Used by <b>${users.length}</b></h3><ul>${users.map(u => item(u, 'in')).join('') || '<li>nothing (a binary or the top)</li>'}</ul>
+      <h3>Modules <b>${mods.length}</b></h3><ul>${mods.map(m => item(m, '', m.m.lines + ' lines')).join('')}</ul>`;
+    return;
+  }
+  const uses = (out.get(n) || []).map(e => item(e.b, 'out', '×' + e.w)).join('');
+  const usedBy = (inn.get(n) || []).map(e => item(e.a, 'in', '×' + e.w)).join('');
+  panel.innerHTML = `<h2>${esc(n.full)}</h2><p class="file">${esc(n.m.file)} · ${n.m.lines} lines</p><p>${code(n.m.summary || 'No module doc.')}</p>
+    <h3 class="out">Uses <b>${(out.get(n) || []).length}</b></h3><ul>${uses || '<li>no other workspace module</li>'}</ul>
+    <h3 class="in">Used by <b>${(inn.get(n) || []).length}</b></h3><ul>${usedBy || '<li>no other workspace module</li>'}</ul>`;
+}
+function select(n, center) {
+  if (n && n.kind === 'module' && state.mode !== 'modules') setMode('modules');
+  if (n && n.kind === 'crate' && state.mode !== 'crates') setMode('crates');
+  if (n) state.hidden.delete(n.crate);
+  state.selected = n;
+  if (n && center) {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    state.view.x = w / 2 - n.x * state.view.k; state.view.y = h / 2 - n.y * state.view.k;
+  }
+  renderChips(); showPanel(); draw();
+}
+panel.addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-key]');
+  if (!b) return;
+  const key = b.dataset.key;
+  select([...crateNodes, ...moduleNodes].find(n => n.key === key), true);
+});
+
+// Crate chips.
+const chips = document.getElementById('chips');
+function renderChips() {
+  chips.innerHTML = D.crates.map(c => `<button class="chip" data-crate="${esc(c.name)}" aria-pressed="${!state.hidden.has(c.name)}"><i style="background:${colorOf(c.name)}"></i>${esc(c.name)}</button>`).join('');
+}
+chips.addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-crate]');
+  if (!b) return;
+  const name = b.dataset.crate;
+  state.hidden.has(name) ? state.hidden.delete(name) : state.hidden.add(name);
+  state.alpha = Math.max(state.alpha, .3);
+  renderChips(); draw();
+});
+
+// Pointer: pan, drag a node, hover, click, double-click.
+const drag = {node: null, pan: false, moved: false, sx: 0, sy: 0};
+function hit(ev) {
+  const r = canvas.getBoundingClientRect();
+  const [wx, wy] = toWorld(ev.clientX - r.left, ev.clientY - r.top);
+  let best = null, bestD = Infinity;
+  nodes().forEach(n => {
+    if (!visible(n)) return;
+    const d = Math.hypot(n.x - wx, n.y - wy), r2 = (state.mode === 'crates' ? n.r / state.view.k : n.r) + 6 / state.view.k;
+    if (d < r2 && d < bestD) { best = n; bestD = d; }
+  });
+  return best;
+}
+canvas.addEventListener('pointerdown', ev => {
+  canvas.setPointerCapture(ev.pointerId);
+  drag.node = hit(ev); drag.pan = !drag.node; drag.moved = false; drag.sx = ev.clientX; drag.sy = ev.clientY;
+  canvas.classList.add('drag');
+});
+canvas.addEventListener('pointermove', ev => {
+  if (drag.pan || drag.node) {
+    const dx = ev.clientX - drag.sx, dy = ev.clientY - drag.sy;
+    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    if (drag.pan) { state.view.x += dx; state.view.y += dy; }
+    else { drag.node.x += dx / state.view.k; drag.node.y += dy / state.view.k; if (drag.node.kind === 'module') state.alpha = Math.max(state.alpha, .15); }
+    drag.sx = ev.clientX; drag.sy = ev.clientY;
+    draw();
+    return;
+  }
+  const n = hit(ev);
+  if (n !== state.hover) { state.hover = n; canvas.style.cursor = n ? 'pointer' : ''; draw(); }
+});
+canvas.addEventListener('pointerup', ev => {
+  if (!drag.moved) select(hit(ev), false);
+  drag.node = null; drag.pan = false; canvas.classList.remove('drag');
+});
+canvas.addEventListener('pointerleave', () => { state.hover = null; draw(); });
+canvas.addEventListener('dblclick', ev => {
+  const n = hit(ev);
+  if (n && n.kind === 'crate') {
+    setMode('modules');
+    state.selected = null; showPanel();
+    fit(moduleNodes.filter(m => m.crate === n.crate));
+  }
+});
+canvas.addEventListener('wheel', ev => {
+  ev.preventDefault();
+  const r = canvas.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+  const f = Math.exp(-ev.deltaY * .0015), k = Math.min(8, Math.max(.05, state.view.k * f));
+  state.view.x = mx - (mx - state.view.x) * k / state.view.k;
+  state.view.y = my - (my - state.view.y) * k / state.view.k;
+  state.view.k = k; draw();
+}, {passive: false});
+
+document.getElementById('mode-crates').addEventListener('click', () => setMode('crates'));
+document.getElementById('mode-modules').addEventListener('click', () => setMode('modules'));
+document.getElementById('fit').addEventListener('click', () => fit());
+document.getElementById('focus').addEventListener('change', ev => { state.focus = ev.target.checked; state.alpha = Math.max(state.alpha, .3); fit(); });
+const search = document.getElementById('search');
+search.addEventListener('keydown', ev => {
+  if (ev.key !== 'Enter') return;
+  const q = search.value.trim().toLowerCase();
+  if (!q) return;
+  const found = moduleNodes.find(n => n.full.toLowerCase().endsWith(q)) || moduleNodes.find(n => n.full.toLowerCase().includes(q)) || crateNodes.find(n => n.crate.includes(q));
+  if (found) select(found, true);
+});
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') select(null); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+new ResizeObserver(resize).observe(canvas);
+
+renderChips(); showPanel(); resize(); fit(); loop();
+}
+</script>
+</body>
+</html>
