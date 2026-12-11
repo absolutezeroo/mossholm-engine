@@ -74,7 +74,7 @@ renamed (4bb58c3, 4056922). What is left waits for the owner:
 | Step | What | Depends on |
 |---|---|---|
 | N8 | The pre-game handshake left from N7 (`Session`, `Ready` before the player exists), then `RegistrySnapshot` + cache by content hash (C3/C4 of `reports/Modular content and voxel mods.md`): a network client uses the world's block ids, never its own pack's order. Plan and owner decisions: `reports/Registry sync N8.md` | S4a-2 |
-| N9 | Tests under `LinkConditionerConfig` (latency, jitter, loss): prediction converges, no edit lost | — |
+| N9 | Tests under `LinkConditionerConfig` (latency, jitter, loss): prediction converges, no edit lost. **Done 2026-12-11** (`game_client/src/net/tests/conditions.rs`: the conditioner works in wall-clock time and cannot be seeded, so conditioned steps are paced to one real tick and every bound holds for any draw; streaming under loss left out: too slow at real time) | — |
 | X1 | **Security gate** (INV-20): lightyear 0.31.1 or a pinned git revision with the known fixes, fragment cap; required before any server is reachable beyond the local network | — |
 | LAN | "Open to LAN" from the integrated server (ADR 0018). From the S4c-4 review: the ids the host hands out must exclude `LOCAL_CLIENT_ID` (a guest using it blocks the host's reconnection, `ClientIdInUse`); with `server_addr_check` on, the host's token names `IN_MEMORY_ADDR`, which must be in `additional_expected_addresses`; netcode despawns a link at disconnection, so a recreated host mirror must get `HostLink` again | N8, X1 for anything past the LAN |
 | D5 | Command system and roles, true noclip (ADR + protocol bump) | — |

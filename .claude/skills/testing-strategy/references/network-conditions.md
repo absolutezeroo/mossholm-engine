@@ -1,6 +1,6 @@
 # Simulating a degraded network
 
-aeronet has no built-in conditioner and recommends the system tools: `tc` (Linux), dummynet (macOS), clumsy (Windows). Whether lightyear 0.31 has a built-in conditioner has not been verified: check its local docs before relying on it.
+In process, lightyear 0.31 has a conditioner (`LinkConditionerConfig`: latency, jitter, loss; receive side, wall clock, not seedable): see `crates/game_client/src/net/tests/conditions.rs` and the skill `netcode-prediction`. For manual sessions over real sockets, use the system tools: `tc` (Linux), dummynet (macOS), clumsy (Windows).
 
 ## Linux: `tc netem`
 

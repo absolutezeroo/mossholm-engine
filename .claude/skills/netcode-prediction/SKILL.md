@@ -68,7 +68,7 @@ Never "fix" by ignoring the server state or by increasing the correction toleran
 ## 6. Tests
 
 - Client + server integration in the same process, over an in-memory transport: a client input produces the same state on both sides after N ticks.
-- Under degraded conditions (100 and 200 ms RTT, ±20 ms jitter, 1 to 10 % loss): the prediction error stays bounded and the number of corrections per second stays under a threshold. Tools: `tc netem` (Linux), clumsy (Windows), or lightyear's conditioner if it exists in 0.31 (not verified). See the skill `testing-strategy`.
+- Under degraded conditions (100 and 200 ms RTT, ±20 ms jitter, 1 to 10 % loss): the prediction error stays bounded and the number of corrections per second stays under a threshold. In process: lightyear's conditioner (`LinkConditionerConfig`), as in `crates/game_client/src/net/tests/conditions.rs` (step N9: the prediction comes to rest on the server's state, no edit is lost). It conditions the **receiving** side (`Link::recv.conditioner`: put one on each end), on the **wall clock** (so `Game::condition_links` also makes each step last a tick of real time), with the thread RNG (**cannot be seeded**: assert what holds for every draw, within a step budget whose failure probability is stated). Manual runs: `tc netem` (Linux), clumsy (Windows). See the skill `testing-strategy`.
 - `game_sim` determinism test (replay): it is the best insurance against mispredictions.
 
 ```sh

@@ -24,7 +24,7 @@ General rules:
 | Client ↔ server (replication, prediction) | two Apps in the same process, in-memory transport | `crates/game_server/tests/netcode_*.rs` |
 | Persistence, transactions | `#[sqlx::test]`, concurrency, replay | `crates/game_persistence/tests/` |
 | Load, bandwidth | headless bots + metrics | dedicated binary or feature, outside the fast CI |
-| Degraded network | netem/clumsy or built-in conditioner | manual, or scheduled CI job |
+| Degraded network | lightyear's conditioner in process; netem/clumsy by hand | `crates/game_client/src/net/tests/conditions.rs`; manual |
 
 ## 2. Commands
 
@@ -96,7 +96,7 @@ A crash is minimized into `fuzz/artifacts/`. Turn it into a regression unit test
 
 ## Pitfalls
 
-- `std::time::Instant`, `thread::sleep` or a real wait in a test: slow and flaky. Advance time manually.
+- `std::time::Instant`, `thread::sleep` or a real wait in a test: slow and flaky. Advance time manually. One exception: lightyear's conditioner and pings run on the wall clock, so the conditioned tests pace each step to at least one tick of real time (`Game::condition_links`), which turns their delays into upper bounds in steps.
 - `HashMap` iteration order in an assertion or a snapshot.
 - Testing only the nominal case of a server handler: the rejections are what protect the game.
 - Accepting a snapshot without reviewing it.
