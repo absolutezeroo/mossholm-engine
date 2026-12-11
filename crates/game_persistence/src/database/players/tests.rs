@@ -5,6 +5,7 @@
 use game_protocol::PlayerId;
 use game_voxel::SubBlockPos;
 
+use super::next_player_after;
 use crate::database::Database;
 use crate::test_support::{
     TempDir, block_on, commit, edit, key, open_with_info, try_commit, uniform_checkpoint,
@@ -410,6 +411,18 @@ fn a_new_player_saved_in_its_first_tick_keeps_the_save() {
         assert_eq!(state(&db, 1).await, Some((1, 123, 1)));
         db.close().await.unwrap();
     });
+}
+
+/// The floor after the largest id ever written: the first id in a world without players, none
+/// past `u32::MAX`, and a reason to refuse the file for a value no `u32` holds.
+#[test]
+fn the_player_id_floor_follows_the_largest_id() {
+    assert_eq!(next_player_after(0), Ok(Some(PlayerId::FIRST)));
+    assert_eq!(next_player_after(41), Ok(Some(id(42))));
+    assert_eq!(next_player_after(i64::from(u32::MAX)), Ok(None));
+    for damaged in [-1, i64::from(u32::MAX) + 1, i64::MIN, i64::MAX] {
+        assert!(next_player_after(damaged).is_err(), "{damaged}");
+    }
 }
 
 /// The floor at the ends of the id range: once `u32::MAX` was written there is no next id;

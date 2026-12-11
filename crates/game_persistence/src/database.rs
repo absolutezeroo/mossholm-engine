@@ -16,12 +16,12 @@
 
 mod chunks;
 mod players;
-#[cfg(test)]
-mod tests;
+mod tick;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64};
 
+use game_protocol::PlayerId;
 use game_voxel::{BlockId, BlockNameRow};
 use sqlx::migrate::{MigrateError, Migrator};
 use sqlx::sqlite::{
@@ -31,6 +31,9 @@ use sqlx::sqlite::{
 use sqlx::{Sqlite, Transaction};
 
 use crate::{DbError, DbSettings, Durability, MetaKey, OpenError, Outcome, Request};
+
+#[cfg(test)]
+mod tests;
 
 /// The schema migrations of `migrations/`, embedded at compile time (`build.rs` rebuilds the
 /// crate when a file there changes).
@@ -55,7 +58,7 @@ pub struct OpenInfo {
     /// The first `PlayerId` never written (above every `player.id` and its `AUTOINCREMENT`
     /// ledger: ids are never reused, INV-29), where the tick's allocator starts; `None` once
     /// every `u32` id was given.
-    pub next_player: Option<game_protocol::PlayerId>,
+    pub next_player: Option<PlayerId>,
 }
 
 /// An open world database: its writer connection (the readers of chunk loads own their own
@@ -76,10 +79,6 @@ impl Database {
         settings: &DbSettings,
     ) -> Result<(Self, OpenInfo), OpenError> {
         let created = !matches!(path.try_exists(), Ok(true));
-        let connect = |source| OpenError::Connect {
-            path: path.to_owned(),
-            source,
-        };
         let writer = SqlitePoolOptions::new()
             .max_connections(1)
             .min_connections(1)
@@ -88,54 +87,22 @@ impl Database {
             .max_lifetime(None)
             .connect_with(writer_options(path, settings))
             .await
-            .map_err(connect)?;
-        if let Err(e) = check_and_migrate(&writer, path, settings).await {
-            writer.close().await;
-            return Err(e);
-        }
-        let next_seq = match chunks::next_seq(&writer).await {
-            Ok(Some(next_seq)) => next_seq,
-            failed => {
-                writer.close().await;
-                return Err(match failed {
-                    Err(e) => connect(e),
-                    Ok(_) => OpenError::Corrupt {
-                        path: path.to_owned(),
-                        problems: vec!["chunk_edits.seq is at its largest value".to_owned()],
-                    },
-                });
-            }
-        };
-        let next_player = match players::largest_player_id(&writer).await {
-            Ok(largest) => match u32::try_from(largest) {
-                Ok(largest) => game_protocol::PlayerId::new(largest).map_or(
-                    Some(game_protocol::PlayerId::FIRST),
-                    game_protocol::PlayerId::next,
-                ),
-                Err(_) => {
-                    writer.close().await;
-                    return Err(OpenError::Corrupt {
-                        path: path.to_owned(),
-                        problems: vec![format!("player id {largest} is not a u32")],
-                    });
-                }
-            },
-            Err(e) => {
-                writer.close().await;
-                return Err(connect(e));
-            }
-        };
-        let database = Self {
-            writer,
-            next_seq: AtomicI64::new(next_seq),
-            journal_halted: AtomicBool::new(false),
-        };
-        match sqlx::query_scalar::<_, String>("SELECT sqlite_version()")
-            .fetch_one(&database.writer)
-            .await
-        {
-            Ok(sqlite_version) => Ok((
-                database,
+            .map_err(|source| OpenError::Connect {
+                path: path.to_owned(),
+                source,
+            })?;
+        let initialized = init(&writer, path, settings).await;
+        match initialized {
+            Ok(Initialized {
+                next_seq,
+                next_player,
+                sqlite_version,
+            }) => Ok((
+                Self {
+                    writer,
+                    next_seq: AtomicI64::new(next_seq),
+                    journal_halted: AtomicBool::new(false),
+                },
                 OpenInfo {
                     sqlite_version,
                     created,
@@ -143,8 +110,8 @@ impl Database {
                 },
             )),
             Err(e) => {
-                database.close_pools().await;
-                Err(connect(e))
+                writer.close().await;
+                Err(e)
             }
         }
     }
@@ -249,15 +216,52 @@ impl Database {
         Ok(())
     }
 
-    async fn close_pools(self) {
-        self.writer.close().await;
-    }
-
     /// The writer pool, for tests that look at its connection's PRAGMAs and schema.
     #[cfg(test)]
     pub(crate) fn writer(&self) -> &SqlitePool {
         &self.writer
     }
+}
+
+/// What opening reads once the file is checked and migrated.
+struct Initialized {
+    next_seq: i64,
+    next_player: Option<PlayerId>,
+    sqlite_version: String,
+}
+
+/// Everything opening does on the new writer connection: integrity check and migrations, then
+/// the journal's next `seq`, the `PlayerId` floor and the SQLite version. On error the caller
+/// closes the writer (one place for every failure).
+async fn init(
+    writer: &SqlitePool,
+    path: &Path,
+    settings: &DbSettings,
+) -> Result<Initialized, OpenError> {
+    let connect = |source| OpenError::Connect {
+        path: path.to_owned(),
+        source,
+    };
+    let corrupt = |problem: String| OpenError::Corrupt {
+        path: path.to_owned(),
+        problems: vec![problem],
+    };
+    check_and_migrate(writer, path, settings).await?;
+    let next_seq = chunks::next_seq(writer)
+        .await
+        .map_err(connect)?
+        .ok_or_else(|| corrupt("chunk_edits.seq is at its largest value".to_owned()))?;
+    let largest = players::largest_player_id(writer).await.map_err(connect)?;
+    let next_player = players::next_player_after(largest).map_err(corrupt)?;
+    let sqlite_version = sqlx::query_scalar::<_, String>("SELECT sqlite_version()")
+        .fetch_one(writer)
+        .await
+        .map_err(connect)?;
+    Ok(Initialized {
+        next_seq,
+        next_player,
+        sqlite_version,
+    })
 }
 
 /// Integrity check (if enabled) then migrations, on the writer connection.

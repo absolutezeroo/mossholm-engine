@@ -1,10 +1,11 @@
 //! Players in a tick's transaction (step S4c-2 of `reports/Player persistence S4c.md`): the
 //! batch's player sections checked before anything is written, then written with the chunks
-//! (`chunks::commit_tick`), each statement affecting exactly one row; and the `PlayerId` floor
-//! read at open.
+//! by the tick commit (`tick.rs`), each statement affecting exactly one row; and the `PlayerId`
+//! floor read at open.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use game_protocol::PlayerId;
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
 use crate::batch::{NewPlayer, PlayerJoin, PlayerSave};
@@ -193,15 +194,6 @@ pub(super) async fn write_saves(
     Ok(())
 }
 
-/// Now, in Unix milliseconds (the rows' timestamps, bound by the writer).
-pub(super) fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| {
-            i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
-        })
-}
-
 /// `snapshot` as its `player_state` columns `x`, `y`, `z`, `yaw`, `flying`.
 fn columns(snapshot: &PlayerSnapshot) -> [i64; 5] {
     [
@@ -224,4 +216,13 @@ pub(super) async fn largest_player_id(writer: &SqlitePool) -> Result<i64, sqlx::
     .fetch_one(writer)
     .await?;
     Ok(largest.unwrap_or(0))
+}
+
+/// The first `PlayerId` after `largest`, the largest id ever written (0 for none): the
+/// allocator's floor, `None` once `u32::MAX` was given. A `largest` that is not a `u32` is a
+/// damaged file (the column's `CHECK` keeps ids within it): the reason, for the open's error.
+pub(super) fn next_player_after(largest: i64) -> Result<Option<PlayerId>, String> {
+    let largest =
+        u32::try_from(largest).map_err(|_| format!("player id {largest} is not a u32"))?;
+    Ok(PlayerId::new(largest).map_or(Some(PlayerId::FIRST), PlayerId::next))
 }
