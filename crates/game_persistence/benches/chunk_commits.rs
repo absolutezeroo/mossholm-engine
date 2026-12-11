@@ -11,6 +11,9 @@
 //! writer's shutdown time (its `wal_checkpoint(TRUNCATE)` and `optimize`) and the file size
 //! per 10,000 saved chunks. Run it on the machine and disk the server runs on.
 
+#[path = "support/fixtures.rs"]
+mod fixtures;
+
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -19,7 +22,9 @@ use game_persistence::{
     WorldDb,
 };
 use game_protocol::{ChunkPayload, EncodedChunk};
-use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
+use game_voxel::{BlockId, ChunkRevision, ChunkStorage, LocalPos};
+
+use fixtures::{position, realistic_blob};
 
 /// Ticks committed per run.
 const TICKS: usize = 300;
@@ -28,50 +33,13 @@ const EDITS: usize = 8;
 /// Chunk keys the checkpoints go round.
 const KEYS: usize = 10_000;
 
-/// A chunk position for key index `index`: a square of columns at 8 heights.
-fn position(index: usize) -> ChunkPos {
-    #[expect(clippy::expect_used, reason = "a small index")]
-    let index = i32::try_from(index).expect("small");
-    let side = 50;
-    ChunkPos::new(
-        index % side - 25,
-        (index / (side * side)) % 8 - 4,
-        (index / side) % side - 25,
-    )
-}
-
+/// The key of chunk index `index` (its position: `fixtures::position`).
 #[expect(
     clippy::expect_used,
-    reason = "positions near the origin are in the world"
+    reason = "a small index; positions near the origin are in the world"
 )]
 fn key(index: usize) -> ChunkKey {
-    ChunkKey::of(position(index)).expect("in the world")
-}
-
-/// A paletted chunk like generated terrain (a few block kinds in layers, some noise): the
-/// fixture of `chunk_loads`.
-fn realistic_blob() -> ChunkBlob {
-    let mut chunk = ChunkStorage::Uniform(BlockId(1));
-    for (i, local) in LocalPos::all().enumerate() {
-        let layer = local.y() / 6;
-        let noise = (i.wrapping_mul(2_654_435_761) >> 13) % 7;
-        let block = match (layer, noise) {
-            (0, _) => 1,
-            (1, 0) => 4,
-            (1, _) => 2,
-            (2, n) if n < 2 => 3,
-            (2, _) => 2,
-            _ => 0,
-        };
-        chunk.set(local, BlockId(block));
-    }
-    chunk.compact();
-    #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
-    let bytes = chunk.encode_compressed().expect("the chunk compresses");
-    #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
-    let payload = ChunkPayload::Encoded(EncodedChunk::try_from(bytes).expect("fits a payload"));
-    #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
-    ChunkBlob::from_payload(&payload).expect("a valid blob")
+    ChunkKey::of(position(i32::try_from(index).expect("small"))).expect("in the world")
 }
 
 /// The worst case of an edited chunk: 16 block kinds at random over the whole chunk (4 bits a
@@ -128,19 +96,9 @@ fn batch(tick: usize, per_tick: usize, blob: &ChunkBlob) -> TickBatch {
 }
 
 /// p50 / p95 / p99 / max of `samples`, in ms.
-fn percentiles(mut samples: Vec<Duration>) -> String {
-    samples.sort();
-    let at = |q: f64| {
-        let index = ((samples.len() as f64 - 1.0) * q).round() as usize;
-        samples.get(index).map_or(0.0, |d| d.as_secs_f64() * 1e3)
-    };
-    format!(
-        "p50 {:6.2} ms  p95 {:6.2} ms  p99 {:6.2} ms  max {:7.2} ms",
-        at(0.50),
-        at(0.95),
-        at(0.99),
-        at(1.0)
-    )
+fn percentiles(samples: Vec<Duration>) -> String {
+    let [p50, p95, p99, max] = fixtures::percentiles(samples).map(|d| d.as_secs_f64() * 1e3);
+    format!("p50 {p50:6.2} ms  p95 {p95:6.2} ms  p99 {p99:6.2} ms  max {max:7.2} ms")
 }
 
 fn file_size(path: &Path) -> u64 {

@@ -18,14 +18,16 @@
 //! In the server each acquire task awaits its own answer on its pool; this measures the path itself,
 //! not that wait. Run it on the machine and disk the server runs on.
 
+#[path = "support/fixtures.rs"]
+mod fixtures;
+
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use game_persistence::{
-    Checkpoint, ChunkBlob, ChunkKey, ChunkLoads, DbSettings, Request, TickBatch, WorldDb,
-};
-use game_protocol::{ChunkPayload, EncodedChunk};
-use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
+use game_persistence::{Checkpoint, ChunkKey, ChunkLoads, DbSettings, Request, TickBatch, WorldDb};
+use game_voxel::{ChunkPos, ChunkRevision};
+
+use fixtures::{position as saved, realistic_blob};
 
 /// Checkpoints saved before measuring.
 const CHUNKS: i32 = 10_000;
@@ -40,44 +42,9 @@ const THROUGHPUT: usize = 10_000;
 /// The server's tick, the pace of the concurrent writes.
 const TICK: Duration = Duration::from_millis(33);
 
-/// A saved chunk's position: a square of columns at 8 heights.
-fn saved(index: i32) -> ChunkPos {
-    let side = 50;
-    ChunkPos::new(
-        index % side - 25,
-        (index / (side * side)) % 8 - 4,
-        (index / side) % side - 25,
-    )
-}
-
 /// A position never saved: far from the saved square.
 fn unsaved(index: i32) -> ChunkPos {
     ChunkPos::new(500 + index % 100, 0, 500 + index / 100)
-}
-
-/// A paletted chunk like generated terrain (a few block kinds in layers, some noise).
-fn realistic_blob() -> ChunkBlob {
-    let mut chunk = ChunkStorage::Uniform(BlockId(1));
-    for (i, local) in LocalPos::all().enumerate() {
-        let layer = local.y() / 6;
-        let noise = (i.wrapping_mul(2_654_435_761) >> 13) % 7;
-        let block = match (layer, noise) {
-            (0, _) => 1,
-            (1, 0) => 4,
-            (1, _) => 2,
-            (2, n) if n < 2 => 3,
-            (2, _) => 2,
-            _ => 0,
-        };
-        chunk.set(local, BlockId(block));
-    }
-    chunk.compact();
-    #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
-    let bytes = chunk.encode_compressed().expect("the chunk compresses");
-    #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
-    let payload = ChunkPayload::Encoded(EncodedChunk::try_from(bytes).expect("fits a payload"));
-    #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
-    ChunkBlob::from_payload(&payload).expect("a valid blob")
 }
 
 #[expect(clippy::print_stdout, reason = "a bench prints its results")]
@@ -109,19 +76,9 @@ fn fill(db: &mut WorldDb) {
 }
 
 /// p50 / p95 / p99 / max of `samples`, in µs.
-fn percentiles(mut samples: Vec<Duration>) -> String {
-    samples.sort();
-    let at = |q: f64| {
-        let index = ((samples.len() as f64 - 1.0) * q).round() as usize;
-        samples.get(index).map_or(0.0, |d| d.as_secs_f64() * 1e6)
-    };
-    format!(
-        "p50 {:7.1} µs  p95 {:7.1} µs  p99 {:7.1} µs  max {:8.1} µs",
-        at(0.50),
-        at(0.95),
-        at(0.99),
-        at(1.0)
-    )
+fn percentiles(samples: Vec<Duration>) -> String {
+    let [p50, p95, p99, max] = fixtures::percentiles(samples).map(|d| d.as_secs_f64() * 1e6);
+    format!("p50 {p50:7.1} µs  p95 {p95:7.1} µs  p99 {p99:7.1} µs  max {max:8.1} µs")
 }
 
 #[expect(
