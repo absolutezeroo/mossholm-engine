@@ -185,7 +185,7 @@ fn generation_order_does_not_matter() {
         for dy in [1, -1, 0] {
             for dz in [1, -1, 0] {
                 for dx in [0, 1, -1] {
-                    let neighbour = ChunkPos::new(pos.x + dx, pos.y + dy, pos.z + dz);
+                    let neighbour = pos.offset(dx, dy, dz);
                     if neighbour != pos {
                         busy.generate_chunk(neighbour);
                     }

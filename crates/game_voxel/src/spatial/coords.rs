@@ -7,12 +7,14 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::spatial::raycast::Face;
+
 /// Edge length of a chunk, in blocks.
 pub const CHUNK_SIZE: i32 = 32;
 const CHUNK_SHIFT: u32 = 5;
 const CHUNK_MASK: i32 = CHUNK_SIZE - 1;
 /// Number of blocks in a chunk (32³).
-pub const CHUNK_VOLUME: usize = 32 * 32 * 32;
+pub const CHUNK_VOLUME: usize = (CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE) as usize;
 
 /// Horizontal world bound: playable X and Z are in `-WORLD_HALF_EXTENT..WORLD_HALF_EXTENT`.
 /// Keeps `f32` entity positions precise to ~0.004 block (ADR 0005).
@@ -99,10 +101,8 @@ impl BlockPos {
         let (xs, ys, zs) = (side(local.x()), side(local.y()), side(local.z()));
         // Chunk coordinates are within ±2^26, so the +-1 offsets cannot overflow.
         ys.iter().flat_map(move |&dy| {
-            zs.iter().flat_map(move |&dz| {
-                xs.iter()
-                    .map(move |&dx| ChunkPos::new(chunk.x + dx, chunk.y + dy, chunk.z + dz))
-            })
+            zs.iter()
+                .flat_map(move |&dz| xs.iter().map(move |&dx| chunk.offset(dx, dy, dz)))
         })
     }
 }
@@ -110,6 +110,43 @@ impl BlockPos {
 impl ChunkPos {
     pub const fn new(x: i32, y: i32, z: i32) -> Self {
         Self { x, y, z }
+    }
+
+    /// The chunk `(dx, dy, dz)` chunks away. Plain `+`, like any coordinate arithmetic: it
+    /// overflows only beyond ±2^31, far outside the world (check [`ChunkPos::is_in_world`] on
+    /// untrusted input first).
+    pub const fn offset(self, dx: i32, dy: i32, dz: i32) -> Self {
+        Self::new(self.x + dx, self.y + dy, self.z + dz)
+    }
+
+    /// The chunk across `face` of this one.
+    pub const fn adjacent(self, face: Face) -> Self {
+        let [dx, dy, dz] = face.offset();
+        self.offset(dx, dy, dz)
+    }
+
+    /// This chunk and its 26 neighbours (faces, edges, corners), x fastest, then z, then y:
+    /// entry `(dx + 1) + (dz + 1) * 3 + (dy + 1) * 9` is the chunk `(dx, dy, dz)` away, so
+    /// this chunk is entry 13. The order of [`Neighbourhood`](crate::Neighbourhood).
+    pub fn neighbourhood(self) -> [Self; 27] {
+        std::array::from_fn(|i| {
+            // i < 27: the cast is lossless.
+            let i = i as i32;
+            self.offset(i % 3 - 1, i / 9 - 1, i / 3 % 3 - 1)
+        })
+    }
+
+    /// Index of `other` in [`Self::neighbourhood`], `None` unless it is at most one chunk away
+    /// on every axis. Read for every block of a padded sample: small enough to inline.
+    #[inline]
+    pub(crate) fn neighbourhood_index(self, other: Self) -> Option<usize> {
+        let d = [other.x - self.x, other.y - self.y, other.z - self.z];
+        if d.iter().any(|c| !(-1..=1).contains(c)) {
+            return None;
+        }
+        let [dx, dy, dz] = d;
+        // In 0..27: the cast is lossless.
+        Some(((dx + 1) + (dz + 1) * 3 + (dy + 1) * 9) as usize)
     }
 
     /// World position of `local` in this chunk.
@@ -263,6 +300,51 @@ mod tests {
         assert!(!ChunkPos::new(0, 0, -hc - 1).is_in_world());
         assert!(!ChunkPos::new(0, WORLD_MAX_Y / CHUNK_SIZE, 0).is_in_world());
         assert!(!ChunkPos::new(0, WORLD_MIN_Y / CHUNK_SIZE - 1, 0).is_in_world());
+    }
+
+    #[test]
+    fn chunk_offsets_and_adjacent_chunks() {
+        let c = ChunkPos::new(-1, 0, 5);
+        assert_eq!(c.offset(2, -3, -6), ChunkPos::new(1, -3, -1));
+        assert_eq!(c.offset(0, 0, 0), c);
+        for face in [
+            Face::NegX,
+            Face::PosX,
+            Face::NegY,
+            Face::PosY,
+            Face::NegZ,
+            Face::PosZ,
+        ] {
+            // The chunk across a face holds the blocks across that face of the border blocks.
+            let border = c.block(LocalPos::new(0, 0, 0).unwrap());
+            let inner = c.block(LocalPos::new(31, 31, 31).unwrap());
+            let block = match face {
+                Face::NegX | Face::NegY | Face::NegZ => border,
+                Face::PosX | Face::PosY | Face::PosZ => inner,
+            };
+            assert_eq!(c.adjacent(face), face.neighbor(block).chunk(), "{face:?}");
+        }
+    }
+
+    #[test]
+    fn neighbourhood_order_and_index_agree() {
+        let c = ChunkPos::new(-1, 2, -3);
+        let hood = c.neighbourhood();
+        assert_eq!(hood[13], c);
+        // x fastest, then z, then y.
+        assert_eq!(hood[0], c.offset(-1, -1, -1));
+        assert_eq!(hood[1], c.offset(0, -1, -1));
+        assert_eq!(hood[3], c.offset(-1, -1, 0));
+        assert_eq!(hood[9], c.offset(-1, 0, -1));
+        assert_eq!(hood[26], c.offset(1, 1, 1));
+        let unique: BTreeSet<ChunkPos> = hood.iter().copied().collect();
+        assert_eq!(unique.len(), 27);
+        for (i, &n) in hood.iter().enumerate() {
+            assert_eq!(c.neighbourhood_index(n), Some(i), "{n:?}");
+        }
+        for far in [c.offset(2, 0, 0), c.offset(0, -2, 0), c.offset(0, 0, 2)] {
+            assert_eq!(c.neighbourhood_index(far), None, "{far:?}");
+        }
     }
 
     fn any_block() -> impl Strategy<Value = BlockPos> {

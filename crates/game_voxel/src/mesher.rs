@@ -31,18 +31,18 @@ const PADDED: i32 = 34;
 /// world changes, such as a scoped task. A missing neighbour reads as air.
 pub struct Neighbourhood<C = ChunkStorage> {
     center: ChunkPos,
-    /// Index `(dx + 1) + (dz + 1) * 3 + (dy + 1) * 9`, `d` the offset from `center`.
+    /// In the order of [`ChunkPos::neighbourhood`] of `center`.
     chunks: [Option<C>; 27],
 }
 
 impl<C: Borrow<ChunkStorage>> Neighbourhood<C> {
-    /// Takes `center` and its 26 neighbours from `chunk_at`.
-    pub fn collect(center: ChunkPos, mut chunk_at: impl FnMut(ChunkPos) -> Option<C>) -> Self {
-        let chunks = std::array::from_fn(|i| {
-            let (dx, dz, dy) = (i as i32 % 3 - 1, i as i32 / 3 % 3 - 1, i as i32 / 9 - 1);
-            chunk_at(ChunkPos::new(center.x + dx, center.y + dy, center.z + dz))
-        });
-        Self { center, chunks }
+    /// Takes `center` and its 26 neighbours from `chunk_at`, called in
+    /// [`ChunkPos::neighbourhood`] order.
+    pub fn collect(center: ChunkPos, chunk_at: impl FnMut(ChunkPos) -> Option<C>) -> Self {
+        Self {
+            center,
+            chunks: center.neighbourhood().map(chunk_at),
+        }
     }
 
     /// The chunk the neighbourhood is centred on.
@@ -64,17 +64,11 @@ impl<C: Borrow<ChunkStorage>> Neighbourhood<C> {
     /// Block at `pos`; air outside the 27 chunks or in a missing one.
     pub fn block(&self, pos: BlockPos) -> BlockId {
         let (chunk, local) = pos.split();
-        let d = [
-            chunk.x - self.center.x,
-            chunk.y - self.center.y,
-            chunk.z - self.center.z,
-        ];
-        if d.iter().any(|c| !(-1..=1).contains(c)) {
+        let Some(index) = self.center.neighbourhood_index(chunk) else {
             return BlockId::AIR;
-        }
-        let index = (d[0] + 1) + (d[2] + 1) * 3 + (d[1] + 1) * 9;
+        };
         self.chunks
-            .get(index as usize)
+            .get(index)
             .and_then(Option::as_ref)
             .map_or(BlockId::AIR, |c| {
                 <C as Borrow<ChunkStorage>>::borrow(c).get(local)
@@ -402,9 +396,7 @@ mod tests {
     fn neighbourhood_reads_like_the_world() {
         let center = ChunkPos::new(-1, 0, -3);
         let mut world: BTreeMap<ChunkPos, ChunkStorage> = BTreeMap::new();
-        for i in 0..27 {
-            let (dx, dz, dy) = (i % 3 - 1, i / 3 % 3 - 1, i / 9 - 1);
-            let pos = ChunkPos::new(center.x + dx, center.y + dy, center.z + dz);
+        for (i, pos) in center.neighbourhood().into_iter().enumerate() {
             if i == 4 {
                 continue; // one missing neighbour: air
             }
