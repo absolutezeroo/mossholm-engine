@@ -23,6 +23,7 @@
 //! The terrain keeps its own single material and batch: grass adds one batch of its own.
 //! Windowed app only ([`build_app`](crate::build_app)): headless apps have no grass.
 
+pub mod bench;
 pub mod blades;
 pub mod cards;
 pub mod field;

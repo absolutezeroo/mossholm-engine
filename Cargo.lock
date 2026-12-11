@@ -3944,6 +3944,7 @@ dependencies = [
  "bevy_remote",
  "crossbeam-channel",
  "dirs",
+ "divan",
  "game_content",
  "game_net",
  "game_protocol",

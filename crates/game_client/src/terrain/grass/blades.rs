@@ -926,6 +926,9 @@ struct Blade {
     /// The yaw at the root, and the twist added from root to tip.
     yaw: f32,
     twist: f32,
+    /// The side the root faces (across × up at the root): `(-sin yaw, cos yaw)`, computed
+    /// once (the curve reads it at every height).
+    facing: Vec2,
     /// Straight lean, per block of height (x, z).
     lean: Vec2,
     /// Reach of the tip toward the side it faces per block of height (quadratic).
@@ -954,8 +957,7 @@ impl Blade {
     /// The spine's horizontal drift at `t` (x, z) before `reach`: the lean, straight, and the
     /// curve toward the side the root faces (across × up), upright at the root.
     fn drift(&self, t: f32) -> Vec2 {
-        let facing = Vec2::new(-self.yaw.sin(), self.yaw.cos());
-        (self.lean * t + facing * (self.curve * t * t)) * self.height
+        (self.lean * t + self.facing * (self.curve * t * t)) * self.height
     }
 
     /// The spine at `t`, from the root.
@@ -970,11 +972,15 @@ impl Blade {
     /// vertices stay within `slack` of the side. A vertex at `t` moves by at most `bend × h t²`
     /// across (`grass.wesl`: its share `t` of the bend times its height `h t`).
     fn fit(&mut self, root: [f32; 2], openings: Openings, widen: f32, slack: f32) -> BendRoom {
-        let levels = (0..=CHECK_LEVELS).map(|level| f32::from(level) / f32::from(CHECK_LEVELS));
+        // Each level's drift and direction across, computed once for both passes (the
+        // direction costs a sine and a cosine).
+        let levels: [f32; CHECK_LEVELS as usize + 1] =
+            std::array::from_fn(|level| level as f32 / f32::from(CHECK_LEVELS));
+        let drifts = levels.map(|t| self.drift(t));
+        let acrosses = levels.map(|t| self.across(t).to_array());
         let mut reach = 1.0_f32;
-        for t in levels.clone() {
-            let drift = self.drift(t).to_array();
-            let across = self.across(t).to_array();
+        for ((&t, drift), across) in levels.iter().zip(&drifts).zip(&acrosses) {
+            let drift = drift.to_array();
             for axis in 0..2 {
                 let (low, high) = openings.bounds(axis);
                 let side = across[axis].abs() * self.half_width_at(t) * widen;
@@ -990,10 +996,9 @@ impl Blade {
         self.reach = if reach > 0.0 { reach.min(1.0) } else { 0.0 };
 
         let mut bend = [MAX_BEND; 4];
-        for t in levels.skip(1) {
+        for ((&t, &drift), across) in levels.iter().zip(&drifts).zip(&acrosses).skip(1) {
             let travel = self.height * t * t;
-            let drift = (self.drift(t) * self.reach).to_array();
-            let across = self.across(t).to_array();
+            let drift = (drift * self.reach).to_array();
             for axis in 0..2 {
                 let (low_open, high_open) = openings.axis(axis);
                 let point = root[axis] + drift[axis];
@@ -1151,11 +1156,13 @@ fn push_site(
             * tall)
             .clamp(MIN_BLADE_SIZE, MAX_BLADE_HEIGHT);
         let lean_direction = random(salt::LEAN_DIRECTION) * TAU;
+        let yaw = random(salt::YAW) * TAU;
         let mut blade = Blade {
             height,
             half_width: lerp(kind.min_width, kind.max_width, random(salt::WIDTH)) / 2.0,
-            yaw: random(salt::YAW) * TAU,
+            yaw,
             twist: (random(salt::TWIST) * 2.0 - 1.0) * params.max_twist,
+            facing: Vec2::new(-yaw.sin(), yaw.cos()),
             lean: Vec2::new(lean_direction.cos(), lean_direction.sin())
                 * (kind.max_lean * random(salt::LEAN)),
             curve: lerp(kind.min_curve, kind.max_curve, random(salt::CURVE)),
@@ -1187,24 +1194,26 @@ fn push_site(
         // A vertex at `t` up, on `side` (-1 left, 1 right, 0 the tip). Its triangles wind
         // counter-clockwise seen from the side it faces (across × up at its yaw), which
         // `grass.wesl` derives from the yaw.
-        let mut push = |t: f32, side: f32| {
+        // A level's direction across, spine and yaw, shared by its two vertices (the
+        // direction costs a sine and a cosine).
+        let level_at = |t: f32| (blade.across(t), blade.spine(t), blade.yaw_at(t));
+        let mut push = |t: f32, side: f32, (direction, spine, yaw): (Vec2, Vec3, f32)| {
             let half = blade.half_width_at(t) * side;
-            let across = blade.across(t) * half;
-            let offset = blade.spine(t) + Vec3::new(across.x, 0.0, across.y);
+            let across = direction * half;
+            let offset = spine + Vec3::new(across.x, 0.0, across.y);
             blades.roots.push(root.to_array());
-            blades
-                .shapes
-                .push([offset.x, offset.y, offset.z, blade.yaw_at(t)]);
+            blades.shapes.push([offset.x, offset.y, offset.z, yaw]);
             blades.spans.push([t, half]);
             blades.tags.push(tag);
             blades.colors.push(color);
         };
         for level in 0..segments {
             let t = f32::from(level) / f32::from(segments);
-            push(t, -1.0);
-            push(t, 1.0);
+            let at = level_at(t);
+            push(t, -1.0, at);
+            push(t, 1.0, at);
         }
-        push(1.0, 0.0);
+        push(1.0, 0.0, level_at(1.0));
         for level in 0..u32::from(segments) - 1 {
             let (left, right) = (first + 2 * level, first + 2 * level + 1);
             let (up_left, up_right) = (left + 2, right + 2);

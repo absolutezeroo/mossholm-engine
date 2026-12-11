@@ -14,6 +14,13 @@ pub mod stop;
 mod terrain;
 mod toon;
 
+/// What `benches/grass.rs` measures (the blade generation): not an API, nothing else may use
+/// it. A bench is a separate crate, so the type it drives must be reachable from outside.
+#[doc(hidden)]
+pub mod bench {
+    pub use crate::terrain::grass::bench::MeadowBench;
+}
+
 use std::path::Path;
 
 use bevy::prelude::*;
