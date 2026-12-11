@@ -1,4 +1,5 @@
-//! One rejection test per handler rule (INV-02), plus the accepted path and the cache bump.
+//! One rejection test per handler rule (INV-02), plus the accepted path and the cache bump,
+//! through [`check_and_apply`] and [`FrameEdits`].
 //! The network path (two clients) is tested in `game_client`'s `net` tests.
 
 use std::collections::BTreeMap;
@@ -14,7 +15,7 @@ const NO_CAP: ModifiedCaps = ModifiedCaps {
 };
 use crate::world::chunk_data;
 use game_protocol::ChunkPayload;
-use game_sim::PLAYER_HEIGHT;
+use game_sim::{PLAYER_HEIGHT, player_aabb};
 use game_voxel::LocalPos;
 use game_voxel::{ChunkStorage, Face, WORLD_MAX_Y};
 
@@ -71,14 +72,17 @@ impl Fixture {
     fn edit(&mut self, edit: Edit, limiter: &mut EditLimiter) -> Result<Applied, EditRejection> {
         let players = [player_aabb(self.feet)];
         check_and_apply(
-            &mut self.world,
-            &self.registry,
+            &mut EditContext {
+                world: &mut self.world,
+                registry: &self.registry,
+                players: &players,
+                residency: &mut ChunkResidency::default(),
+                caps: NO_CAP,
+                now: NOW,
+            },
             edit,
             Some(self.feet),
-            &players,
             limiter,
-            NOW,
-            (&ChunkResidency::default(), NO_CAP),
         )
     }
 
@@ -143,14 +147,17 @@ fn rate_limit_rejects_past_the_burst_then_refills() {
     let later = Tick(NOW.0 + EDIT_REFILL_TICKS);
     let mut run = |now| {
         check_and_apply(
-            &mut f.world,
-            &f.registry,
+            &mut EditContext {
+                world: &mut f.world,
+                registry: &f.registry,
+                players: &players,
+                residency: &mut ChunkResidency::default(),
+                caps: NO_CAP,
+                now,
+            },
             brk(3, 0, 0),
             Some(f.feet),
-            &players,
             &mut limiter,
-            now,
-            (&ChunkResidency::default(), NO_CAP),
         )
     };
     assert!(run(later).is_ok());
@@ -203,14 +210,17 @@ fn connection_without_player_is_rejected() {
     let mut f = fixture();
     let before = f.world.clone();
     let result = check_and_apply(
-        &mut f.world,
-        &f.registry,
+        &mut EditContext {
+            world: &mut f.world,
+            registry: &f.registry,
+            players: &[],
+            residency: &mut ChunkResidency::default(),
+            caps: NO_CAP,
+            now: NOW,
+        },
         brk(3, 0, 0),
         None,
-        &[],
         &mut EditLimiter::new(NOW, &EditLimits::default()),
-        NOW,
-        (&ChunkResidency::default(), NO_CAP),
     );
     assert_eq!(result, Err(EditRejection::NoPlayer));
     assert_eq!(f.world, before);
@@ -413,12 +423,20 @@ impl Quotas {
         // One refill per request: rate and cooldown never interfere.
         self.now = Tick(self.now.0 + EDIT_REFILL_TICKS);
         self.frame.request(
-            &mut self.f.world,
-            &self.f.registry,
-            (&mut self.messages, &mut self.residency, self.caps),
-            &[player_aabb(feet)],
-            self.now,
-            (Entity::from_raw_u32(link).unwrap(), Some(feet), limiter),
+            &mut EditContext {
+                world: &mut self.f.world,
+                registry: &self.f.registry,
+                players: &[player_aabb(feet)],
+                residency: &mut self.residency,
+                caps: self.caps,
+                now: self.now,
+            },
+            &mut self.messages,
+            Requester {
+                link: Entity::from_raw_u32(link).unwrap(),
+                editor: Some(feet),
+                limiter: &mut *limiter,
+            },
             0,
             Edit::Break { block },
         );
@@ -460,8 +478,14 @@ fn a_client_over_its_quota_does_not_block_another() {
     assert!(a.warned_modified_quota);
     assert!(!q.residency.is_modified(chunks[2]));
     let pure = check_and_apply(
-        &mut q.f.world.clone(),
-        &q.f.registry,
+        &mut EditContext {
+            world: &mut q.f.world.clone(),
+            registry: &q.f.registry,
+            players: &[],
+            residency: &mut q.residency,
+            caps: q.caps,
+            now: Tick(q.now.0 + EDIT_REFILL_TICKS),
+        },
         Edit::Break {
             block: chunks[2].block(LocalPos::new(10, 0, 10).unwrap()),
         },
@@ -470,10 +494,7 @@ fn a_client_over_its_quota_does_not_block_another() {
             U,
             (chunks[2].block(LocalPos::default()).z + 10) * U,
         )),
-        &[],
         &mut a.clone(),
-        Tick(q.now.0 + EDIT_REFILL_TICKS),
-        (&q.residency, q.caps),
     );
     assert_eq!(pure, Err(EditRejection::ModifiedChunkQuota(chunks[2])));
     // B has its own quota: it modifies that chunk.
@@ -504,12 +525,20 @@ fn a_refused_edit_in_a_new_chunk_uses_no_quota() {
     let air = chunk.block(LocalPos::new(10, 5, 10).unwrap());
     let feet = SubBlockPos::new((air.x - 2) * U + U / 2, U, air.z * U + U / 2);
     q.frame.request(
-        &mut q.f.world,
-        &q.f.registry,
-        (&mut q.messages, &mut q.residency, q.caps),
-        &[player_aabb(feet)],
-        Tick(NOW.0 + EDIT_REFILL_TICKS),
-        (Entity::from_raw_u32(1).unwrap(), Some(feet), &mut a),
+        &mut EditContext {
+            world: &mut q.f.world,
+            registry: &q.f.registry,
+            players: &[player_aabb(feet)],
+            residency: &mut q.residency,
+            caps: q.caps,
+            now: Tick(NOW.0 + EDIT_REFILL_TICKS),
+        },
+        &mut q.messages,
+        Requester {
+            link: Entity::from_raw_u32(1).unwrap(),
+            editor: Some(feet),
+            limiter: &mut a,
+        },
         0,
         Edit::Break { block: air },
     );
@@ -562,7 +591,7 @@ fn the_global_cap_bounds_modified_chunks_for_everyone() {
         ));
     }
     assert_eq!(q.residency.modified_len(), 4);
-    assert_eq!(q.frame.changes.len(), 4 + 3);
+    assert_eq!(q.frame.records.len(), 4 + 3);
 }
 
 /// Regression (review of N6): a refusal's ack is built after the whole frame. Here link A's
@@ -593,19 +622,27 @@ fn a_refusal_ack_carries_the_block_after_the_whole_frame() {
     for (link, feet, limiter, seq) in [(a, f.feet, &mut limiter_a, 7), (b, near, &mut limiter_b, 9)]
     {
         frame.request(
-            &mut f.world,
-            &f.registry,
-            (&mut messages, &mut ChunkResidency::default(), NO_CAP),
-            &players,
-            NOW,
-            (link, Some(feet), limiter),
+            &mut EditContext {
+                world: &mut f.world,
+                registry: &f.registry,
+                players: &players,
+                residency: &mut ChunkResidency::default(),
+                caps: NO_CAP,
+                now: NOW,
+            },
+            &mut messages,
+            Requester {
+                link,
+                editor: Some(feet),
+                limiter,
+            },
             seq,
             edit,
         );
     }
     assert_eq!((limiter_a.rejected, limiter_b.accepted), (1, 1));
     assert_eq!(
-        frame.changes,
+        frame.records.iter().map(block_changed).collect::<Vec<_>>(),
         [WorldToClient::BlockChanged {
             pos: cell,
             block: BlockId::AIR,
@@ -667,16 +704,24 @@ fn changes_and_acks_go_only_to_clients_holding_the_chunk() {
     let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
     let link = Entity::from_raw_u32(1).unwrap();
     frame.request(
-        &mut f.world,
-        &f.registry,
-        (&mut messages, &mut ChunkResidency::default(), NO_CAP),
-        &[player_aabb(f.feet)],
-        NOW,
-        (link, Some(f.feet), &mut limiter),
+        &mut EditContext {
+            world: &mut f.world,
+            registry: &f.registry,
+            players: &[player_aabb(f.feet)],
+            residency: &mut ChunkResidency::default(),
+            caps: NO_CAP,
+            now: NOW,
+        },
+        &mut messages,
+        Requester {
+            link,
+            editor: Some(f.feet),
+            limiter: &mut limiter,
+        },
         0,
         brk(3, 0, 0),
     );
-    assert_eq!(frame.changes.len(), 1);
+    assert_eq!(frame.records.len(), 1);
 
     let holder = stream_holding(chunk);
     // Queued only: it gets the chunk later, at its latest revision.
@@ -731,28 +776,33 @@ fn accepted_edits_are_journaled_and_nothing_is_accepted_when_not_saving() {
     let edit = Edit::Break { block: cell };
     for not_saving in [true, false] {
         let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
-        let mut frame = FrameEdits {
-            not_saving,
-            ..FrameEdits::default()
-        };
+        let mut frame = FrameEdits::new(not_saving);
         frame.request(
-            &mut f.world,
-            &f.registry,
-            (&mut messages, &mut ChunkResidency::default(), NO_CAP),
-            &players,
-            NOW,
-            (link, Some(f.feet), &mut limiter),
+            &mut EditContext {
+                world: &mut f.world,
+                registry: &f.registry,
+                players: &players,
+                residency: &mut ChunkResidency::default(),
+                caps: NO_CAP,
+                now: NOW,
+            },
+            &mut messages,
+            Requester {
+                link,
+                editor: Some(f.feet),
+                limiter: &mut limiter,
+            },
             3,
             edit,
         );
         if not_saving {
             assert_eq!(limiter.rejected, 1);
-            assert!(frame.journal.is_empty());
+            assert!(frame.records.is_empty());
             assert_ne!(f.world.block(cell), Some(BlockId::AIR), "nothing applied");
         } else {
             assert_eq!(limiter.accepted, 1);
             assert_eq!(
-                frame.journal,
+                frame.records,
                 [crate::world::EditRecord {
                     pos: cell,
                     revision: ChunkRevision(1),

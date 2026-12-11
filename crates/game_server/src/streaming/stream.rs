@@ -402,7 +402,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(
             Update,
             stream_chunks
-                .after(crate::edit::handle_intents)
+                .after(crate::intents::handle_intents)
                 .run_if(crate::shutdown::running),
         );
 }

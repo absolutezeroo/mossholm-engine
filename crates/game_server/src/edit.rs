@@ -1,8 +1,8 @@
 //! Block edit requests (ADR 0014, INV-01/02): each `ClientIntent::EditRequest` is checked
 //! against the server's own state, applied through the shared rules (`game_sim::try_edit`),
 //! sent as `BlockChanged` to the clients holding the chunk, and answered with an `EditAck` on
-//! the `World` channel. The intent reader [`handle_intents`] also hands each
-//! `ClientIntent::ChunkAck` and `ClientIntent::SetViewDistance` to the link's [`ChunkStream`].
+//! the `World` channel. The intent reader (`intents::handle_intents`) hands each request of
+//! a frame to one [`FrameEdits`], over an [`EditContext`].
 //!
 //! Checks, in order (first failure wins, each a typed [`EditRejection`]):
 //! 1. rate: a token bucket per connection ([`EDIT_BURST`], one token per [`EDIT_REFILL_TICKS`]);
@@ -25,21 +25,18 @@
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
-use game_net::WorldChannel;
-use game_protocol::{ClientIntent, Edit, EditResult, WorldToClient};
+use game_protocol::{Edit, EditResult, WorldToClient};
 use game_sim::{
-    Applied, Blocks, EDIT_COOLDOWN_TICKS, EDIT_REACH, EYE_HEIGHT, EditCooldown, EditError, SimPos,
-    Tick, VoxelWorld, player_aabb, try_edit,
+    Applied, EDIT_COOLDOWN_TICKS, EDIT_REACH, EYE_HEIGHT, EditCooldown, EditError, Tick,
+    VoxelWorld, try_edit,
 };
 use game_voxel::{
     Aabb, BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkRevision, SUB_BLOCK_UNITS, SubBlockPos,
 };
-use lightyear::prelude::server::ClientOf;
-use lightyear::prelude::{Connected, ControlledBy, MessageReceiver, MessageSender};
 
 use crate::streaming::ChunkStream;
 use crate::world::{
-    ChunkMessages, ChunkResidency, ChunkSaves, EditRecord, ModifiedCaps, WorldLimits, chunk_payload,
+    ChunkMessages, ChunkResidency, ChunkSaves, EditRecord, ModifiedCaps, chunk_payload,
 };
 
 /// Default edit requests one connection may send in a burst. An honest client sends at most
@@ -197,24 +194,30 @@ fn eye(feet: SubBlockPos) -> [i64; 3] {
     ]
 }
 
+/// What an edit is checked against and applied to: the server's world and the state the rules
+/// read, for one frame of requests.
+pub struct EditContext<'a> {
+    pub world: &'a mut VoxelWorld,
+    pub registry: &'a BlockRegistry,
+    /// Every player's box: `try_edit` never places a block inside one.
+    pub players: &'a [Aabb],
+    /// The modified chunks (rule 6); an accepted edit marks its chunk.
+    pub residency: &'a mut ChunkResidency,
+    /// The caps of the modified chunks (rule 6).
+    pub caps: ModifiedCaps,
+    pub now: Tick,
+}
+
 /// Checks `edit` from the player at `editor` (feet, `None` if the connection has none) and
-/// applies it to `world`. `(residency, caps)`: the modified chunks and their caps (rule 6).
-/// Pure: the whole rule set of the handler, testable without a network.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the whole rule set's inputs, passed explicitly to stay pure and testable"
-)]
+/// applies it to `ctx.world`. Pure: the whole rule set of the handler, testable without a
+/// network.
 pub fn check_and_apply(
-    world: &mut VoxelWorld,
-    registry: &BlockRegistry,
+    ctx: &mut EditContext<'_>,
     edit: Edit,
     editor: Option<SubBlockPos>,
-    players: &[Aabb],
     limiter: &mut EditLimiter,
-    now: Tick,
-    (residency, caps): (&ChunkResidency, ModifiedCaps),
 ) -> Result<Applied, EditRejection> {
-    if !limiter.take_token(now) {
+    if !limiter.take_token(ctx.now) {
         return Err(EditRejection::RateLimited);
     }
     let editor = editor.ok_or(EditRejection::NoPlayer)?;
@@ -226,7 +229,7 @@ pub fn check_and_apply(
         if !pos.is_in_world() {
             return Err(EditRejection::OutOfWorld(pos));
         }
-        if world.block(pos).is_none() {
+        if ctx.world.block(pos).is_none() {
             return Err(EditRejection::NotLoaded(pos));
         }
     }
@@ -234,21 +237,21 @@ pub fn check_and_apply(
         return Err(EditRejection::OutOfReach(targeted));
     }
     let chunk = cell.chunk();
-    if !residency.is_modified(chunk) {
-        if residency.modified_len() >= caps.global {
+    if !ctx.residency.is_modified(chunk) {
+        if ctx.residency.modified_len() >= ctx.caps.global {
             return Err(EditRejection::ModifiedChunksFull(chunk));
         }
-        if limiter.modified_chunks >= caps.per_client {
+        if limiter.modified_chunks >= ctx.caps.per_client {
             return Err(EditRejection::ModifiedChunkQuota(chunk));
         }
     }
     Ok(try_edit(
-        world,
-        registry,
+        ctx.world,
+        ctx.registry,
         edit,
-        players,
+        ctx.players,
         &mut limiter.cooldown,
-        now,
+        ctx.now,
     )?)
 }
 
@@ -278,151 +281,29 @@ pub(crate) fn bump_cached_chunk(
     Some(*revision)
 }
 
+/// The edit limits resource; the requests are read by `intents::handle_intents`, which hands
+/// them to a [`FrameEdits`].
 pub(crate) fn plugin(app: &mut App) {
-    app.init_resource::<EditLimits>()
-        // Off while stopping: the world being saved stops changing.
-        .add_systems(Update, handle_intents.run_if(crate::shutdown::running));
+    app.init_resource::<EditLimits>();
 }
 
-/// Reads every connected client's intents. Chunk acks go to the link's [`ChunkStream`]
-/// ([`ChunkStream::ack`] bounds them), view distance requests too
-/// ([`ChunkStream::request_view`]: recorded only, `stream_chunks` applies them under the rate
-/// limit). Edit requests: applies the valid ones, sends their
-/// `BlockChanged` to every connected client holding the chunk, then sends each editor its
-/// acks. On the ordered `World` channel, an editor thus sees the change of its edit before
-/// the edit's ack.
-pub(crate) fn handle_intents(
-    mut links: Query<
-        '_,
-        '_,
-        (Entity, &mut MessageReceiver<ClientIntent>, &mut EditLimiter),
-        With<ClientOf>,
-    >,
-    mut senders: Query<
-        '_,
-        '_,
-        (&mut MessageSender<WorldToClient>, Option<&mut ChunkStream>),
-        (With<ClientOf>, With<Connected>),
-    >,
-    players: Query<'_, '_, (&SimPos, Option<&ControlledBy>)>,
-    mut world: ResMut<'_, VoxelWorld>,
-    mut messages: ResMut<'_, ChunkMessages>,
-    mut residency: ResMut<'_, ChunkResidency>,
-    blocks: Res<'_, Blocks>,
-    tick: Res<'_, Tick>,
-    limits: Res<'_, EditLimits>,
-    world_limits: Res<'_, WorldLimits>,
-    mut saves: ResMut<'_, ChunkSaves>,
-) {
-    let max_requests = limits
-        .max_requests_per_frame
-        .min(MAX_EDIT_REQUESTS_PER_FRAME);
-    let bodies: Vec<Aabb> = players.iter().map(|(pos, _)| player_aabb(pos.0)).collect();
-    let mut frame = FrameEdits {
-        not_saving: !saves.accepts_edits(),
-        ..FrameEdits::default()
-    };
-    for (link, mut receiver, mut limiter) in &mut links {
-        if !receiver.has_messages() {
-            continue;
-        }
-        let editor = players
-            .iter()
-            .find(|(_, owner)| owner.is_some_and(|o| o.owner == link))
-            .map(|(pos, _)| pos.0);
-        let (mut requests, mut acks) = (0_usize, 0_usize);
-        for message in receiver.receive() {
-            match message {
-                ClientIntent::EditRequest { .. } if requests >= max_requests => {
-                    limiter.dropped = limiter.dropped.saturating_add(1);
-                }
-                ClientIntent::EditRequest { seq, edit } => {
-                    requests += 1;
-                    frame.request(
-                        &mut world,
-                        &blocks,
-                        (&mut messages, &mut residency, world_limits.modified_caps()),
-                        &bodies,
-                        *tick,
-                        (link, editor, &mut limiter),
-                        seq,
-                        edit,
-                    );
-                }
-                ClientIntent::ChunkAck { count } => {
-                    // A link without a stream (not connected yet) has nothing in flight.
-                    if let Ok((_, Some(mut stream))) = senders.get_mut(link) {
-                        if stream.ack(count, acks) {
-                            // Once per link: a `warn` per packet would be a DoS vector.
-                            // ponytail: throttle, not disconnect: lightyear 0.31.0 does not
-                            // reliably disconnect a single client (#1812, barrier X1).
-                            warn!(
-                                ?link,
-                                excess_acks = stream.excess_acks,
-                                dropped_acks = stream.dropped_acks,
-                                "abusive chunk acks: chunk stream throttled"
-                            );
-                        }
-                        acks += 1;
-                    }
-                }
-                ClientIntent::SetViewDistance { chunks } => {
-                    // Constant work per message: the value replaces the pending one.
-                    if let Ok((_, Some(mut stream))) = senders.get_mut(link) {
-                        stream.request_view(chunks);
-                    } else {
-                        // Never for a connected client: its stream is inserted with
-                        // `Connected`, before any of its messages is read.
-                        debug!(
-                            ?link,
-                            chunks, "view distance request without a stream ignored"
-                        );
-                    }
-                }
-            }
-        }
-    }
-    // Journaled before anything is sent: committed with this tick (`commit_chunk_saves`).
-    saves.record(
-        frame.journal.drain(..),
-        world_limits.checkpoint_edits(),
-        *tick,
-    );
-    if frame.unjournaled {
-        saves.halt("an applied edit could not be journaled");
-    }
-    // ponytail: no disconnection past a rejection threshold yet: lightyear 0.31.0 does not
-    // reliably disconnect a single client (#1812, barrier X1). The counters are there for it.
-    if !frame.changes.is_empty() {
-        for (mut sender, stream) in &mut senders {
-            for change in frame.changes_for(stream.as_deref()) {
-                sender.send::<WorldChannel>(change.clone());
-            }
-        }
-    }
-    let acks: Vec<_> = frame
-        .acks(&world, |link, chunk| {
-            senders
-                .get(link)
-                .is_ok_and(|(_, stream)| stream.is_some_and(|s| s.holds(chunk)))
-        })
-        .collect();
-    for (link, ack) in acks {
-        if let Ok((mut sender, _)) = senders.get_mut(link) {
-            sender.send::<WorldChannel>(ack);
-        }
-    }
+/// The connection an edit request came from.
+pub(crate) struct Requester<'a> {
+    pub link: Entity,
+    /// Its player's feet, `None` if it has no player.
+    pub editor: Option<SubBlockPos>,
+    pub limiter: &'a mut EditLimiter,
 }
 
-/// The outcome of one frame of edit requests: the changes to broadcast, then the acks, and
-/// the journal rows of the accepted edits.
+/// The outcome of one frame of edit requests: the accepted edits (journaled, then broadcast
+/// as `BlockChanged`), then the acks.
 #[derive(Default)]
-struct FrameEdits {
-    changes: Vec<WorldToClient>,
+pub(crate) struct FrameEdits {
+    /// The accepted edits, in order: the journal rows for `ChunkSaves` (step S4b-4) and the
+    /// `BlockChanged` messages, built when sent ([`block_changed`]).
+    records: Vec<EditRecord>,
     /// `(link, seq, None)` if accepted, `(link, seq, Some(cell))` if rejected.
     acks: Vec<(Entity, u32, Option<BlockPos>)>,
-    /// The accepted edits, in order, for `ChunkSaves` (step S4b-4).
-    journal: Vec<EditRecord>,
     /// An edit was applied but could not be journaled (its chunk's bytes could not be
     /// re-encoded): the saves must stop, the database would no longer match the world.
     unjournaled: bool,
@@ -432,56 +313,42 @@ struct FrameEdits {
 }
 
 impl FrameEdits {
-    /// Checks and applies request `seq` of the connection `(link, editor feet, limiter)`.
-    /// `(messages, residency, caps)`: the cache to update and the modified chunks, with their
-    /// caps.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the handler's whole context, passed explicitly to stay testable"
-    )]
-    fn request(
+    /// A frame whose edits are all refused when `not_saving`.
+    pub(crate) fn new(not_saving: bool) -> Self {
+        Self {
+            not_saving,
+            ..Self::default()
+        }
+    }
+
+    /// Checks and applies request `seq` of `from`, updating the cached chunk in `messages`.
+    pub(crate) fn request(
         &mut self,
-        world: &mut VoxelWorld,
-        registry: &BlockRegistry,
-        (messages, residency, caps): (&mut ChunkMessages, &mut ChunkResidency, ModifiedCaps),
-        players: &[Aabb],
-        now: Tick,
-        (link, editor, limiter): (Entity, Option<SubBlockPos>, &mut EditLimiter),
+        ctx: &mut EditContext<'_>,
+        messages: &mut ChunkMessages,
+        from: Requester<'_>,
         seq: u32,
         edit: Edit,
     ) {
+        let Requester {
+            link,
+            editor,
+            limiter,
+        } = from;
         let result = if self.not_saving {
             Err(EditRejection::NotSaving)
         } else {
-            check_and_apply(
-                world,
-                registry,
-                edit,
-                editor,
-                players,
-                limiter,
-                now,
-                (residency, caps),
-            )
+            check_and_apply(ctx, edit, editor, limiter)
         };
         let rejected = match result {
             Ok(applied) => {
                 limiter.accepted = limiter.accepted.saturating_add(1);
                 // First: the edit is in `world`, the chunk must not unload before it is saved.
-                if residency.mark_modified(applied.pos.chunk()) {
+                if ctx.residency.mark_modified(applied.pos.chunk()) {
                     limiter.modified_chunks = limiter.modified_chunks.saturating_add(1);
                 }
-                match block_changed(messages, world, applied) {
-                    Some(change) => {
-                        if let WorldToClient::BlockChanged { revision, .. } = change {
-                            self.journal.push(EditRecord {
-                                pos: applied.pos,
-                                revision,
-                                block: applied.new,
-                            });
-                        }
-                        self.changes.push(change);
-                    }
+                match edit_record(messages, ctx.world, applied) {
+                    Some(record) => self.records.push(record),
                     None => self.unjournaled = true,
                 }
                 None
@@ -491,9 +358,9 @@ impl FrameEdits {
                 // Each `warn` at most once (per server, per connection): a `warn` per request
                 // would be a DoS vector.
                 match rejection {
-                    EditRejection::ModifiedChunksFull(_) if residency.alert_full() => warn!(
-                        modified = residency.modified_len(),
-                        max_modified_chunks = caps.global,
+                    EditRejection::ModifiedChunksFull(_) if ctx.residency.alert_full() => warn!(
+                        modified = ctx.residency.modified_len(),
+                        max_modified_chunks = ctx.caps.global,
                         "operator alert: the server holds the most modified chunks it may \
                          (an idle one unloads once its edits are on disk); edits that would \
                          modify a new chunk are refused for every player"
@@ -502,7 +369,7 @@ impl FrameEdits {
                         limiter.warned_modified_quota = true;
                         warn!(
                             ?link,
-                            quota = caps.per_client,
+                            quota = ctx.caps.per_client,
                             "a client used up its quota of modified chunks: its edits of \
                              unmodified chunks are refused"
                         );
@@ -516,17 +383,32 @@ impl FrameEdits {
         self.acks.push((link, seq, rejected));
     }
 
+    /// Hands the frame's accepted edits to `saves`, before anything is sent: they are
+    /// committed with this tick (`commit_chunk_saves`). An edit applied but not journaled
+    /// halts the saves.
+    pub(crate) fn journal(&self, saves: &mut ChunkSaves, checkpoint_edits: usize, now: Tick) {
+        saves.record(self.records.iter().copied(), checkpoint_edits, now);
+        if self.unjournaled {
+            saves.halt("an applied edit could not be journaled");
+        }
+    }
+
+    /// Whether an edit was accepted this frame (a `BlockChanged` to send).
+    pub(crate) fn has_changes(&self) -> bool {
+        !self.records.is_empty()
+    }
+
     /// The changes of the frame for a client with `stream`: those in chunks it holds (has
     /// or is receiving). A queued chunk goes out later at its latest revision; a client
     /// without a stream holds nothing.
-    fn changes_for<'a>(
+    pub(crate) fn changes_for<'a>(
         &'a self,
         stream: Option<&'a ChunkStream>,
-    ) -> impl Iterator<Item = &'a WorldToClient> + 'a {
-        self.changes.iter().filter(move |change| match change {
-            WorldToClient::BlockChanged { pos, .. } => stream.is_some_and(|s| s.holds(pos.chunk())),
-            _ => false,
-        })
+    ) -> impl Iterator<Item = WorldToClient> + 'a {
+        self.records
+            .iter()
+            .filter(move |record| stream.is_some_and(|s| s.holds(record.pos.chunk())))
+            .map(block_changed)
     }
 
     /// The acks, sent after every change of the frame. A refusal's `actual` is read from
@@ -534,7 +416,7 @@ impl FrameEdits {
     /// reaches the client before this ack, so the ack must carry that edit's block. It is air
     /// unless the editor holds the chunk (`holds(link, chunk)`): a client is never told about
     /// a chunk it was not sent.
-    fn acks<'a>(
+    pub(crate) fn acks<'a>(
         &'a self,
         world: &'a VoxelWorld,
         holds: impl Fn(Entity, ChunkPos) -> bool + 'a,
@@ -556,21 +438,31 @@ impl FrameEdits {
     }
 }
 
-/// The `BlockChanged` of an applied edit, with its chunk's new revision.
-fn block_changed(
+/// The journal row of an applied edit, with its chunk's new revision (the cached chunk
+/// bumped and re-encoded).
+fn edit_record(
     messages: &mut ChunkMessages,
     world: &VoxelWorld,
     applied: Applied,
-) -> Option<WorldToClient> {
+) -> Option<EditRecord> {
     let Some(revision) = bump_cached_chunk(messages, world, applied.pos.chunk()) else {
         error!(pos = ?applied.pos, "edited chunk has no cached message: change not broadcast");
         return None;
     };
-    Some(WorldToClient::BlockChanged {
+    Some(EditRecord {
         pos: applied.pos,
-        block: applied.new,
         revision,
+        block: applied.new,
     })
+}
+
+/// The `BlockChanged` of an accepted edit, built when it is sent.
+fn block_changed(record: &EditRecord) -> WorldToClient {
+    WorldToClient::BlockChanged {
+        pos: record.pos,
+        block: record.block,
+        revision: record.revision,
+    }
 }
 
 #[cfg(test)]

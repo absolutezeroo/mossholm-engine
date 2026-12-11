@@ -18,6 +18,7 @@
 
 mod config;
 pub mod edit;
+mod intents;
 pub mod metrics;
 mod session;
 pub mod shutdown;
@@ -61,6 +62,7 @@ impl Plugin for ServerPlugin {
             .add_plugins((
                 session::plugin,
                 edit::plugin,
+                intents::plugin,
                 streaming::plugin,
                 world::plugin,
                 metrics::plugin,
