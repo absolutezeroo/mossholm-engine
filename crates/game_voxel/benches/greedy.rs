@@ -3,32 +3,22 @@
 //! the quads and vertices of both meshers per fixture (deterministic: the size gain does not
 //! depend on the machine).
 
+#[path = "support/fixtures.rs"]
+mod fixtures;
+
 use std::sync::LazyLock;
 
 use divan::{Bencher, black_box};
 use game_voxel::{
-    AIR_NAME, BlockAppearance, BlockAppearances, BlockDef, BlockFlags, BlockId, BlockPos,
-    BlockRegistry, ChunkMesh, ChunkPos, FaceFlags, FaceTexture, PaddedChunk, mesh_greedy,
-    mesh_naive,
+    BlockAppearance, BlockAppearances, BlockId, BlockPos, BlockRegistry, ChunkMesh, ChunkPos,
+    FaceFlags, FaceTexture, PaddedChunk, mesh_greedy, mesh_naive,
 };
 
 const STONE: BlockId = BlockId(1);
 const GRASS: BlockId = BlockId(2);
 
-#[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
-static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(|| {
-    let def = |name: &str| BlockDef {
-        name: name.to_owned(),
-        flags: if name == AIR_NAME {
-            BlockFlags::default()
-        } else {
-            BlockFlags::SOLID.union(BlockFlags::OPAQUE)
-        },
-        color: [0, 0, 0],
-    };
-    BlockRegistry::new(vec![def(AIR_NAME), def("bench:stone"), def("bench:grass")])
-        .expect("valid bench registry")
-});
+static REGISTRY: LazyLock<BlockRegistry> =
+    LazyLock::new(|| fixtures::opaque_registry(&["bench:stone", "bench:grass"]));
 
 /// Like the core pack: stone and grass rotate on their top and bottom, the grass top is
 /// tinted.

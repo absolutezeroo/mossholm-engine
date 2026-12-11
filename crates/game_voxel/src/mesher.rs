@@ -6,6 +6,8 @@
 //! checked against it face by face (`mesher/unit_faces.rs`). Output is plain vertex arrays;
 //! `game_client` turns them into a Bevy `Mesh`.
 
+#[cfg(test)]
+mod fixtures;
 mod greedy;
 #[cfg(test)]
 mod unit_faces;
@@ -364,9 +366,9 @@ pub fn mesh_naive(
 
 #[cfg(test)]
 mod tests {
+    use super::fixtures::{OPAQUE, sample_blocks};
     use super::*;
     use crate::appearance::{BlockAppearance, random_quarter_turns};
-    use crate::registry::{AIR_NAME, BlockDef};
     use std::collections::BTreeMap;
 
     const STONE: BlockId = BlockId(1);
@@ -376,17 +378,7 @@ mod tests {
     const UNKNOWN: BlockId = BlockId(99);
 
     fn registry() -> BlockRegistry {
-        let def = |name: &str, flags: BlockFlags| BlockDef {
-            name: name.to_owned(),
-            flags,
-            color: [0, 0, 0],
-        };
-        BlockRegistry::new(vec![
-            def(AIR_NAME, BlockFlags::default()),
-            def("test:stone", BlockFlags::SOLID.union(BlockFlags::OPAQUE)),
-            def("test:glass", BlockFlags::SOLID),
-        ])
-        .unwrap()
+        super::fixtures::registry(&[("test:stone", OPAQUE), ("test:glass", BlockFlags::SOLID)])
     }
 
     /// The owned neighbourhood reads exactly what the world reads, at every cell of the
@@ -508,14 +500,7 @@ mod tests {
         blocks: &[([i32; 3], BlockId)],
         appearances: &BlockAppearances,
     ) -> ChunkMesh {
-        let blocks: BTreeMap<[i32; 3], BlockId> = blocks.iter().copied().collect();
-        let padded = PaddedChunk::sample(chunk, |p| {
-            blocks
-                .get(&[p.x, p.y, p.z])
-                .copied()
-                .unwrap_or(BlockId::AIR)
-        });
-        mesh_naive(&padded, &registry(), appearances)
+        mesh_naive(&sample_blocks(chunk, blocks), &registry(), appearances)
     }
 
     /// Stone: layer `10 + face index` on each face, only the top tinted, `rotating` faces

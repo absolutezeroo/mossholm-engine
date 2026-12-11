@@ -11,13 +11,16 @@
 //! Appearances are the empty table (every face the missing texture, no random rotation): the
 //! texture lookup is a table read whatever the block, and the rotation is a per-face hash.
 
+#[path = "support/fixtures.rs"]
+mod fixtures;
+
 use std::sync::LazyLock;
 
 use divan::counter::ItemsCount;
 use divan::{Bencher, black_box};
 use game_voxel::{
-    BlockAppearances, BlockDef, BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkMesh, ChunkPos,
-    ChunkStorage, LocalPos, Neighbourhood, PaddedChunk, mesh_naive,
+    BlockAppearances, BlockId, BlockPos, BlockRegistry, ChunkMesh, ChunkPos, ChunkStorage,
+    LocalPos, Neighbourhood, PaddedChunk, mesh_naive,
 };
 
 const AIR: BlockId = BlockId::AIR;
@@ -28,22 +31,8 @@ const GRASS: BlockId = BlockId(3);
 /// The chunk meshed in every bench; its 26 neighbours come from the same terrain function.
 const CHUNK: ChunkPos = ChunkPos::new(0, 0, 0);
 
-#[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
-static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(|| {
-    let block = |name: &str, flags: BlockFlags| BlockDef {
-        name: name.to_owned(),
-        flags,
-        color: [128; 3],
-    };
-    let solid = BlockFlags::SOLID.union(BlockFlags::OPAQUE);
-    BlockRegistry::new(vec![
-        block("core:air", BlockFlags::default()),
-        block("bench:stone", solid),
-        block("bench:dirt", solid),
-        block("bench:grass", solid),
-    ])
-    .expect("the bench registry is valid")
-});
+static REGISTRY: LazyLock<BlockRegistry> =
+    LazyLock::new(|| fixtures::opaque_registry(&["bench:stone", "bench:dirt", "bench:grass"]));
 
 static APPEARANCES: LazyLock<BlockAppearances> = LazyLock::new(BlockAppearances::default);
 

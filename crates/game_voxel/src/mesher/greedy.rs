@@ -340,13 +340,12 @@ fn push_quad(
 mod tests {
     use super::*;
     use crate::appearance::BlockAppearance;
+    use crate::mesher::fixtures::{OPAQUE, sample_blocks};
     use crate::mesher::mesh_naive;
     use crate::mesher::unit_faces::{UnitFace, unit_faces};
-    use crate::registry::{AIR_NAME, BlockDef};
     use crate::spatial::coords::{ChunkPos, LocalPos};
     use crate::spatial::raycast::Face;
     use proptest::prelude::*;
-    use std::collections::BTreeMap;
 
     const STONE: BlockId = BlockId(1);
     /// Looks exactly like stone (another id): merges with it.
@@ -363,21 +362,13 @@ mod tests {
     const PALETTE: [BlockId; 6] = [STONE, STONE_TWIN, RED_STONE, GRASS, GLASS, UNKNOWN];
 
     fn registry() -> BlockRegistry {
-        let def = |name: &str, flags: BlockFlags| BlockDef {
-            name: name.to_owned(),
-            flags,
-            color: [0, 0, 0],
-        };
-        let opaque = BlockFlags::SOLID.union(BlockFlags::OPAQUE);
-        BlockRegistry::new(vec![
-            def(AIR_NAME, BlockFlags::default()),
-            def("test:stone", opaque),
-            def("test:stone_twin", opaque),
-            def("test:red_stone", opaque),
-            def("test:grass", opaque),
-            def("test:glass", BlockFlags::SOLID),
+        crate::mesher::fixtures::registry(&[
+            ("test:stone", OPAQUE),
+            ("test:stone_twin", OPAQUE),
+            ("test:red_stone", OPAQUE),
+            ("test:grass", OPAQUE),
+            ("test:glass", BlockFlags::SOLID),
         ])
-        .unwrap()
     }
 
     fn appearances() -> BlockAppearances {
@@ -434,10 +425,7 @@ mod tests {
         chunk: ChunkPos,
         blocks: &[([i32; 3], BlockId)],
     ) -> (ChunkMesh, ChunkMesh) {
-        let world: BTreeMap<[i32; 3], BlockId> = blocks.iter().copied().collect();
-        let padded = PaddedChunk::sample(chunk, |p| {
-            world.get(&[p.x, p.y, p.z]).copied().unwrap_or(BlockId::AIR)
-        });
+        let padded = sample_blocks(chunk, blocks);
         let (registry, appearances) = (registry(), appearances());
         let naive = mesh_naive(&padded, &registry, &appearances);
         let greedy = mesh_greedy(&padded, &registry, &appearances);
