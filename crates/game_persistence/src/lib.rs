@@ -16,6 +16,7 @@
 mod chunk;
 mod database;
 mod error;
+pub mod failpoints;
 mod request;
 mod settings;
 mod writer;

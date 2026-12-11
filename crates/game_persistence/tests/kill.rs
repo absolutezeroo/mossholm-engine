@@ -25,12 +25,17 @@
 //!
 //! What random kills cannot do: choose their moment. The seed sets when the parent kills,
 //! not where the child is then, so a failure names its seed but may not reproduce; and a kill
-//! lands inside a transaction's few milliseconds only by chance. Exact kill points (inside
-//! the transaction, after its `COMMIT` before the reply) are step S4b-9b; a moment between two
-//! of SQLite's own page writes stays out of reach of any Rust-side point, which is what the
-//! bursts and the frequent WAL checkpoints are for.
+//! lands inside a transaction's few milliseconds only by chance. So the child can also stop
+//! at an exact kill point (step S4b-9b, `game_persistence::failpoints`, enabled for this
+//! crate's tests): at the k-th pass of a named point it prints `at <point>` and parks the
+//! writer thread there, and the parent kills it then. The oracle is exact: killed inside tick
+//! k's transaction (its journal rows written, or everything before `COMMIT`), the database
+//! holds exactly k - 1 ticks; killed after its `COMMIT`, before the reply, exactly k. A moment
+//! between two of SQLite's own page writes stays out of reach of any Rust-side point, which
+//! is what the bursts and the frequent WAL checkpoints are for.
 //!
-//! `kills_at_seeded_moments_never_lose_an_acknowledged_tick` runs 20 seeds; the ignored
+//! `kills_at_seeded_moments_never_lose_an_acknowledged_tick` runs 20 seeds,
+//! `kills_at_each_kill_point_leave_whole_ticks` 5 per kill point; the ignored
 //! `kills_at_many_seeded_moments` runs 300
 //! (`cargo nextest run -p game_persistence --run-ignored only kills_at_many`).
 
@@ -47,9 +52,10 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
+use game_persistence::failpoints::{TICK_BEFORE_COMMIT, TICK_COMMITTED, TICK_EDITS_WRITTEN};
 use game_persistence::{
     Checkpoint, ChunkBlob, ChunkKey, DbClient, DbSettings, JournalEdit, Outcome, Request,
-    SendError, TickBatch, WorldDb,
+    SendError, TickBatch, WorldDb, failpoints,
 };
 use game_protocol::{ChunkPayload, EncodedChunk};
 use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
@@ -201,8 +207,9 @@ fn checkpoint(chunk: ChunkKey, revision: ChunkRevision, storage: &ChunkStorage) 
 }
 
 /// The child: commits the workload of its seed in the database of its folder, printing
-/// `sent N` and `acked N`, until killed. Run by the parent only (seed on stdin's first line,
-/// folder on the rest); with no stdin, or a terminal, it returns at once.
+/// `sent N` and `acked N`, until killed. Run by the parent only: stdin's first line is the
+/// seed, optionally followed by a kill point and the pass to stop at (`7 tick.committed 23`),
+/// the rest is the folder; with no stdin, or a terminal, it returns at once.
 #[test]
 #[ignore = "the child process of the kill tests, started by them"]
 fn kill_child() {
@@ -211,10 +218,14 @@ fn kill_child() {
     }
     let mut input = String::new();
     std::io::stdin().read_to_string(&mut input).unwrap();
-    let Some((seed, dir)) = input.split_once('\n') else {
+    let Some((first, dir)) = input.split_once('\n') else {
         return;
     };
-    let seed: u64 = seed.trim().parse().unwrap();
+    let mut words = first.split_whitespace();
+    let seed: u64 = words.next().unwrap().parse().unwrap();
+    if let (Some(point), Some(pass)) = (words.next(), words.next()) {
+        stop_at(point.to_owned(), pass.parse().unwrap());
+    }
     // libtest wrote `test kill_child ... ` without a newline: end that line first.
     println!();
     let settings = DbSettings {
@@ -266,6 +277,26 @@ fn kill_child() {
     }
 }
 
+/// Installs the kill point hook: at the `pass`-th pass of `point`, prints `at <point>` and
+/// parks the thread for good (the writer, inside or after a commit), for the parent to kill.
+#[expect(
+    clippy::print_stdout,
+    reason = "the child tells its parent where it stopped, on stdout"
+)]
+fn stop_at(point: String, pass: u32) {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    let passes = AtomicU32::new(0);
+    let installed = failpoints::set_hook(move |name| {
+        if name == point && passes.fetch_add(1, Ordering::SeqCst) + 1 == pass {
+            println!("at {name}");
+            loop {
+                std::thread::park();
+            }
+        }
+    });
+    assert!(installed);
+}
+
 /// A folder of its own, removed on drop.
 struct TempDir(PathBuf);
 
@@ -295,11 +326,31 @@ impl Drop for KillOnDrop {
     }
 }
 
-/// Runs the child on `seed`, kills it once it reported `kill_after` acknowledged ticks, and
+/// When the parent kills the child.
+#[derive(Clone, Copy, Debug)]
+enum Moment {
+    /// Once it reported this many acknowledged ticks.
+    Acked(u32),
+    /// Once it stopped at this pass of this kill point.
+    Point(&'static str, u32),
+}
+
+/// Runs the child on `seed`, kills it at a seeded number of acknowledged ticks (1 to 200), and
 /// checks the database it leaves.
 fn kill_and_check(seed: u64) {
-    let temp = TempDir::new(seed);
     let kill_after = 1 + Rng(seed ^ 0xD1CE).below(200) as u32;
+    let (temp, acked, sent) = run(seed, Moment::Acked(kill_after));
+    check(seed, &temp.0, acked, sent);
+}
+
+/// Runs the child on `seed` until `moment`, kills it, and returns its folder and the highest
+/// `acked` and `sent` it printed.
+fn run(seed: u64, moment: Moment) -> (TempDir, u32, u32) {
+    let temp = TempDir::new(seed);
+    let first = match moment {
+        Moment::Acked(_) => format!("{seed}"),
+        Moment::Point(point, pass) => format!("{seed} {point} {pass}"),
+    };
     let mut child = Command::new(std::env::current_exe().unwrap())
         .args(["kill_child", "--exact", "--ignored", "--nocapture", "--test-threads=1"])
         .stdin(Stdio::piped())
@@ -312,7 +363,7 @@ fn kill_and_check(seed: u64) {
     let stdout = child.stdout.take().unwrap();
     let mut child = KillOnDrop(child);
     stdin
-        .write_all(format!("{seed}\n{}", temp.0.to_str().unwrap()).as_bytes())
+        .write_all(format!("{first}\n{}", temp.0.to_str().unwrap()).as_bytes())
         .unwrap();
     drop(stdin);
     // Lines read on a thread, so that every wait has a deadline.
@@ -334,10 +385,17 @@ fn kill_and_check(seed: u64) {
         }
     };
     let deadline = Instant::now() + DEADLINE;
-    while acked < kill_after {
+    let mut stopped = false;
+    while !match moment {
+        Moment::Acked(kill_after) => acked >= kill_after,
+        Moment::Point(..) => stopped,
+    } {
         let left = deadline.saturating_duration_since(Instant::now());
         match received.recv_timeout(left) {
-            Ok(line) => note(&line, &mut sent, &mut acked),
+            Ok(line) => {
+                stopped |= line.starts_with("at ");
+                note(&line, &mut sent, &mut acked);
+            }
             Err(RecvTimeoutError::Timeout) => {
                 panic!("seed {seed}: the child reported {acked} acks in {DEADLINE:?}")
             }
@@ -354,7 +412,18 @@ fn kill_and_check(seed: u64) {
     for line in received.try_iter() {
         note(&line, &mut sent, &mut acked);
     }
-    check(seed, &temp.0, acked, sent);
+    (temp, acked, sent)
+}
+
+/// Kills the child at the `pass`-th pass of `point` and checks that the database holds exactly
+/// `expected(pass)` ticks.
+fn kill_at_point(seed: u64, point: &'static str, pass: u32, ticks: u32) {
+    let (temp, acked, sent) = run(seed, Moment::Point(point, pass));
+    assert!(
+        acked <= ticks && ticks <= sent,
+        "seed {seed}, {point} #{pass}: {ticks} ticks expected, acked {acked}, sent {sent}"
+    );
+    check(seed, &temp.0, ticks, ticks);
 }
 
 /// What a check reads of a killed child's database.
@@ -390,10 +459,7 @@ fn check(seed: u64, dir: &Path, acked: u32, sent: u32) {
             workload.next_batch();
         }
     }
-    panic!(
-        "seed {seed}: the database is the model after no tick count in {acked}..={sent} \
-         (killed after {acked} acknowledged ticks)"
-    );
+    panic!("seed {seed}: the database is the model after no tick count in {acked}..={sent}");
 }
 
 /// Reopens the world as a restarted server does, then reads it: integrity, orphan rows and
@@ -475,6 +541,27 @@ fn same_blocks(model: &[ModelChunk], found: &[Option<(ChunkStorage, ChunkRevisio
 fn kills_at_seeded_moments_never_lose_an_acknowledged_tick() {
     for seed in 0..20 {
         kill_and_check(seed);
+    }
+}
+
+/// Each kill point, 5 seeded passes (ticks 1 to 150): killed inside tick k's transaction the
+/// database holds exactly k - 1 ticks, killed after its `COMMIT` exactly k.
+#[test]
+fn kills_at_each_kill_point_leave_whole_ticks() {
+    for (index, (point, committed)) in [
+        (TICK_EDITS_WRITTEN, false),
+        (TICK_BEFORE_COMMIT, false),
+        (TICK_COMMITTED, true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for n in 0..5 {
+            let seed = 500 + 10 * index as u64 + n;
+            let pass = 1 + Rng(seed ^ 0xD1CE).below(150) as u32;
+            let ticks = if committed { pass } else { pass - 1 };
+            kill_at_point(seed, point, pass, ticks);
+        }
     }
 }
 

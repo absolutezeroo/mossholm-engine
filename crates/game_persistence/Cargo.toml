@@ -27,7 +27,16 @@ async-channel.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 
+[features]
+# The kill tests' exact kill points (`src/failpoints.rs`, step S4b-9b): a hook a test installs,
+# called at named places of a tick commit. Enabled by the dev-dependency on this crate below:
+# any cargo invocation building this crate's tests, benches or examples has it (feature
+# unification), a shipped build (no `--all-targets`) never does.
+failpoints = []
+
 [dev-dependencies]
+# This crate with its kill points, for its own tests (`tests/kill.rs`).
+game_persistence = { path = ".", features = ["failpoints"] }
 # Chunk keys over every position of the world (src/chunk/tests.rs).
 proptest.workspace = true
 

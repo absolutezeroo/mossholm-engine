@@ -10,8 +10,8 @@ use game_voxel::ChunkRevision;
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
 use super::{Database, rollback};
-use crate::DbError;
 use crate::chunk::{ChunkKey, SavedChunk, TickBatch};
+use crate::{DbError, failpoints};
 
 impl Database {
     /// Commits `batch` in one `BEGIN IMMEDIATE` transaction: the journal rows first, numbered
@@ -41,7 +41,11 @@ impl Database {
         check(batch)?;
         let mut tx = self.writer.begin_with("BEGIN IMMEDIATE").await?;
         match self.write_tick(&mut tx, batch).await {
-            Ok(()) => tx.commit().await?,
+            Ok(()) => {
+                failpoints::point(failpoints::TICK_BEFORE_COMMIT);
+                tx.commit().await?;
+                failpoints::point(failpoints::TICK_COMMITTED);
+            }
             Err(e) => {
                 rollback(tx).await;
                 return Err(e);
@@ -83,6 +87,7 @@ impl Database {
             .execute(&mut **tx)
             .await?;
         }
+        failpoints::point(failpoints::TICK_EDITS_WRITTEN);
         for checkpoint in &batch.checkpoints {
             sqlx::query(
                 "INSERT INTO chunk (key, format, codec, dict_id, revision, data) \
