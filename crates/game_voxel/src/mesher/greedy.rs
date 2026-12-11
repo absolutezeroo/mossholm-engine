@@ -59,6 +59,7 @@ const OTHER_AXES: [[usize; 2]; 3] = [[1, 2], [0, 2], [0, 1]];
 /// [`mesh_naive`]: crate::mesh_naive
 // ponytail: allocates its scratch buffers (~350 KB) on each call; a reusable `GreedyMesher`
 // per task thread if the bench shows the allocation.
+#[must_use]
 pub fn mesh_greedy(
     padded: &PaddedChunk,
     registry: &BlockRegistry,

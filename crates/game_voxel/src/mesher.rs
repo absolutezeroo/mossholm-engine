@@ -88,6 +88,7 @@ pub struct PaddedChunk {
 impl PaddedChunk {
     /// Samples `chunk` and its border through `block_at`. Only mesh once every neighbour
     /// is loaded, or border faces appear then vanish when the neighbour arrives.
+    #[must_use]
     pub fn sample(chunk: ChunkPos, mut block_at: impl FnMut(BlockPos) -> BlockId) -> Self {
         let origin = chunk.block(LocalPos::default());
         let mut blocks = Vec::with_capacity((PADDED * PADDED * PADDED) as usize);
@@ -284,6 +285,7 @@ fn quad_indices(aos: [u8; 4]) -> [u32; 6] {
 /// a face, `None` when it is missing (read as air). Conservative: `false` only means "mesh
 /// it"; other chunks may still come out empty. Ids missing from `registry` are opaque, as in
 /// the meshers.
+#[must_use]
 pub fn mesh_known_empty<'a>(
     center: &ChunkStorage,
     registry: &BlockRegistry,
@@ -313,6 +315,7 @@ pub fn mesh_known_empty<'a>(
 /// [`random_quarter_turns`]: crate::random_quarter_turns
 // ponytail: two touching non-opaque blocks keep their shared faces (glass walls show inner
 // faces); add a "same block culls itself" rule when glass or water arrive.
+#[must_use]
 pub fn mesh_naive(
     padded: &PaddedChunk,
     registry: &BlockRegistry,

@@ -58,6 +58,7 @@ pub enum DecodeError {
 impl ChunkStorage {
     /// Encodes the storage as is. Run [`ChunkStorage::compact`] first to get the canonical
     /// bytes (equal chunks give equal bytes), e.g. before caching or saving them.
+    #[must_use]
     pub fn encode(&self) -> Vec<u8> {
         let mut out = vec![CHUNK_FORMAT_VERSION];
         match self {

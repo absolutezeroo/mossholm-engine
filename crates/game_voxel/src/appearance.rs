@@ -110,6 +110,7 @@ impl BlockAppearances {
 /// and the mesher stays a pure function. No world seed: the look is purely visual, and
 /// sending the seed to clients would let them predict ore positions.
 /// Changing the constants reshuffles every rotated face of every world (pinned by a test).
+#[must_use]
 pub fn random_quarter_turns(pos: BlockPos) -> u8 {
     // Each axis times an odd constant (distinct per axis, so mirrored positions differ), then
     // murmur3's 32-bit finalizer to spread the bits. `cast_unsigned` keeps the bits of

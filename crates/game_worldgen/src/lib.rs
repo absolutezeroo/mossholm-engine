@@ -199,6 +199,7 @@ impl WorldGenerator {
     }
 
     /// The chunk at `pos`, compacted (canonical bytes). Chunks outside the world are air.
+    #[must_use]
     pub fn generate_chunk(&self, pos: ChunkPos) -> ChunkStorage {
         let air = ChunkStorage::Uniform(BlockId::AIR);
         let stone = ChunkStorage::Uniform(self.blocks.stone);
