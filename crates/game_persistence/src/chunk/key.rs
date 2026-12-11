@@ -37,7 +37,15 @@ impl ChunkKey {
 
     /// A key read from the database, which is untrusted: it must be exactly the key of a
     /// chunk inside the world, else [`DbError::Corrupt`].
-    pub fn from_db(table: &'static str, raw: i64) -> Result<Self, DbError> {
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "no read lists chunks yet (a load is asked by key): kept and tested for \
+                      the first one"
+        )
+    )]
+    pub(crate) fn from_db(table: &'static str, raw: i64) -> Result<Self, DbError> {
         match Self::of(unpack(raw)) {
             Some(key) if key.0 == raw => Ok(key),
             _ => Err(DbError::corrupt(
@@ -52,6 +60,7 @@ impl ChunkKey {
         self.0
     }
 
+    /// The chunk's position.
     pub const fn pos(self) -> ChunkPos {
         unpack(self.0)
     }

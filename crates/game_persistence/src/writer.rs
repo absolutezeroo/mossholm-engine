@@ -36,7 +36,7 @@ use load::LoadRequest;
 pub use load::{ChunkLoads, LoadAnswer, MAX_JOURNAL_ROWS, StoredChunk};
 
 /// Name of the writer thread (sqlx adds one worker thread per SQLite connection).
-pub const WRITER_THREAD_NAME: &str = "world-db";
+pub(crate) const WRITER_THREAD_NAME: &str = "world-db";
 
 /// A world database just opened: its two halves and what opening found.
 #[derive(Debug)]

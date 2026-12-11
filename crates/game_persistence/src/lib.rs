@@ -28,11 +28,11 @@ mod writer;
 
 pub use batch::TickBatch;
 pub use chunk::{Checkpoint, ChunkBlob, ChunkCodec, ChunkKey, JournalEdit, SavedChunk};
-pub use database::{MIN_SQLITE_VERSION, OpenInfo, PAGE_SIZE};
+pub use database::OpenInfo;
 pub use error::{DbError, OpenError, SendError};
 pub use player::{
     IdentityKey, IdentityProvider, MAX_SUBJECT_LEN, NewPlayer, PlayerJoin, PlayerSave,
-    PlayerSession, PlayerSnapshot, player_id_from_db,
+    PlayerSession, PlayerSnapshot,
 };
 pub use request::{MetaKey, Outcome, Reply, Request, RequestId};
 pub use settings::{
@@ -40,6 +40,5 @@ pub use settings::{
     DEFAULT_QUEUE_CAPACITY, DEFAULT_READ_CONNECTIONS, DbSettings, Durability,
 };
 pub use writer::{
-    ChunkLoads, DbClient, LoadAnswer, MAX_JOURNAL_ROWS, StoredChunk, WRITER_THREAD_NAME, WorldDb,
-    WriterThread,
+    ChunkLoads, DbClient, LoadAnswer, MAX_JOURNAL_ROWS, StoredChunk, WorldDb, WriterThread,
 };

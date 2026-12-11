@@ -58,7 +58,7 @@ impl IdentityProvider {
     }
 
     /// A provider read from `table`.
-    pub fn from_db(table: &'static str, raw: &str) -> Result<Self, DbError> {
+    pub(crate) fn from_db(table: &'static str, raw: &str) -> Result<Self, DbError> {
         Self::ALL
             .into_iter()
             .find(|provider| provider.as_db() == raw)
@@ -123,6 +123,7 @@ impl IdentityKey {
         Ok(Self { provider, subject })
     }
 
+    /// Where the identity comes from (`player_identity.provider`).
     pub fn provider(&self) -> IdentityProvider {
         self.provider
     }
@@ -134,7 +135,11 @@ impl IdentityKey {
 }
 
 /// A player id read from `table` (`player.id` and the columns that reference it).
-pub fn player_id_from_db(table: &'static str, raw: i64) -> Result<PlayerId, DbError> {
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "read back by the player loads of step S4c-3")
+)]
+pub(crate) fn player_id_from_db(table: &'static str, raw: i64) -> Result<PlayerId, DbError> {
     u32::try_from(raw)
         .ok()
         .and_then(PlayerId::new)
@@ -160,6 +165,7 @@ impl PlayerSession {
         }
     }
 
+    /// Its value (`player_state.session`).
     pub const fn get(self) -> u32 {
         self.0.get()
     }
@@ -174,7 +180,11 @@ impl PlayerSession {
     }
 
     /// A session read from `table`.
-    pub fn from_db(table: &'static str, raw: i64) -> Result<Self, DbError> {
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "read back by the player loads of step S4c-3")
+    )]
+    pub(crate) fn from_db(table: &'static str, raw: i64) -> Result<Self, DbError> {
         u32::try_from(raw)
             .ok()
             .and_then(Self::new)
@@ -197,7 +207,11 @@ pub struct PlayerSnapshot {
 
 impl PlayerSnapshot {
     /// A snapshot read from `table`'s `x`, `y`, `z`, `yaw` and `flying` columns.
-    pub fn from_db(
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "read back by the player loads of step S4c-3")
+    )]
+    pub(crate) fn from_db(
         table: &'static str,
         (x, y, z): (i64, i64, i64),
         yaw: i64,

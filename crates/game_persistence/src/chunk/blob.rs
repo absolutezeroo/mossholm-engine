@@ -25,7 +25,8 @@ pub enum ChunkCodec {
 }
 
 impl ChunkCodec {
-    pub const fn to_db(self) -> i64 {
+    /// Its value in `chunk.codec`.
+    pub(crate) const fn to_db(self) -> i64 {
         match self {
             Self::Raw => 0,
             Self::Zstd => 1,
@@ -33,7 +34,7 @@ impl ChunkCodec {
     }
 
     /// Largest `chunk.data` this codec writes.
-    pub const fn max_len(self) -> usize {
+    pub(crate) const fn max_len(self) -> usize {
         match self {
             Self::Raw => MAX_ENCODED_CHUNK_LEN,
             Self::Zstd => MAX_COMPRESSED_CHUNK_LEN,
@@ -84,7 +85,7 @@ impl ChunkBlob {
     /// A row's `format`, `codec`, `dict_id` and `data`, untrusted: a format, codec or
     /// dictionary this build cannot read, or bytes longer than the codec ever writes, is
     /// [`DbError::Corrupt`] (the chunk is quarantined, never regenerated over).
-    pub fn from_db(
+    pub(crate) fn from_db(
         format: i64,
         codec: i64,
         dict_id: Option<i64>,

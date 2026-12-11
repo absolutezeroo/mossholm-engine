@@ -42,11 +42,18 @@ pub(crate) static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 /// Page size of a new world file. A format decision rather than a tunable (ADR 0006 amendment:
 /// SQLite's recommended default; it cannot change once the file is in WAL mode): to revisit
 /// only with the chunk blob bench of step S4b.
-pub const PAGE_SIZE: u32 = 4_096;
+pub(crate) const PAGE_SIZE: u32 = 4_096;
 
 /// The SQLite this build runs must be newer than this one (WAL-reset bug fixed after it, ADR
 /// 0006 amendment of 2026-12-10). Checked by a test on the bundled library.
-pub const MIN_SQLITE_VERSION: (u32, u32, u32) = (3, 51, 3);
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "checked by the test `the_bundled_sqlite_is_recent_enough` only"
+    )
+)]
+pub(crate) const MIN_SQLITE_VERSION: (u32, u32, u32) = (3, 51, 3);
 
 /// What opening found.
 #[derive(Clone, PartialEq, Eq, Debug)]
