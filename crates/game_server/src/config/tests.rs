@@ -6,28 +6,21 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
 use game_content::config::{ConfigErrors, ConfigOrigin, parse_layer};
-use game_net::{DEV_PRIVATE_KEY, MAX_INPUT_MESSAGES_PER_FRAME};
-use game_worldgen::DEFAULT_COLUMN_CACHE;
+use game_net::DEV_PRIVATE_KEY;
 
-use super::*;
-use crate::config::settings::{
-    INTEGRATED_BURST_BYTES, INTEGRATED_BYTES_PER_TICK, INTEGRATED_WINDOW,
+use super::settings::{
+    CONFIG_VERSION, DEFAULT_SEED, INTEGRATED_BURST_BYTES, INTEGRATED_BYTES_PER_TICK,
+    INTEGRATED_WINDOW, ServerConfigLayer, file_setting_bounds,
 };
-use crate::edit::{EDIT_BURST, EDIT_REFILL_TICKS, MAX_EDIT_REQUESTS_PER_FRAME};
+use super::*;
 use crate::streaming::{
-    DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK, DEFAULT_VIEW_BONUS,
-    DEFAULT_VIEW_COOLDOWN_TICKS, DEFAULT_WINDOW, Interest, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS,
-    MAX_VIEW_COOLDOWN_TICKS,
+    DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK, DEFAULT_VIEW_BONUS, DEFAULT_WINDOW, Interest,
+    MAX_STREAMING_RADIUS,
 };
 use crate::world::{
-    AUTO_GENERATION_THREADS, DEFAULT_GENERATION_MAX_TASKS, DEFAULT_GENERATION_RESULTS_PER_TICK,
-    DEFAULT_GENERATION_TASKS_PER_TICK, DEFAULT_MAX_MODIFIED_CHUNKS,
-    DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT, DEFAULT_SPAWN_PREGEN_RADIUS,
-    DEFAULT_UNLOAD_DELAY_TICKS, MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK,
-    MAX_GENERATION_TASKS_PER_TICK, MAX_GENERATION_THREADS, MAX_MODIFIED_CHUNKS,
-    MAX_SPAWN_PREGEN_RADIUS, MAX_UNLOAD_DELAY_TICKS, WorldLimits,
+    DEFAULT_SPAWN_PREGEN_RADIUS, DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, MAX_GENERATION_THREADS,
+    MAX_MODIFIED_CHUNKS, MAX_SPAWN_PREGEN_RADIUS, WorldLimits,
 };
-use crate::world::{DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR};
 
 const PATH: &str = "server.ron";
 
@@ -496,67 +489,136 @@ fn config_exposure(file: Option<&str>, vars: &[(&str, &str)]) -> Option<Exposure
     load(file, vars).ok().map(|loaded| loaded.config.exposure())
 }
 
+/// Every bounded file-only setting, driven by the settings table: its minimum and its maximum
+/// load, and one past either is refused, naming the setting (past a code ceiling: "never
+/// raise it"). One below a minimum of 0 is negative, which an unsigned setting does not even
+/// read (a parse error).
+#[test]
+fn every_bounded_file_setting_accepts_its_range_and_refuses_one_past_it() {
+    let bounds = file_setting_bounds();
+    assert!(
+        bounds.len() >= 30,
+        "the table lost its bounds: {}",
+        bounds.len()
+    );
+    let bound = |field: &str| {
+        bounds
+            .iter()
+            .find(|b| b.field == field)
+            .unwrap_or_else(|| panic!("{field} is not a bounded setting"))
+    };
+    // The settings checked against one another, set so that only the bounds of the setting
+    // under test can fail, wherever it is in its range.
+    let context = [
+        (
+            "streaming_bytes_per_tick",
+            bound("streaming_bytes_per_tick").min,
+        ),
+        ("streaming_burst_bytes", bound("streaming_burst_bytes").max),
+        ("max_modified_chunks", bound("max_modified_chunks").max),
+        (
+            "max_modified_chunks_per_client",
+            bound("max_modified_chunks_per_client").min,
+        ),
+        (
+            "shutdown_save_timeout_ms",
+            bound("shutdown_save_timeout_ms").max,
+        ),
+        (
+            "shutdown_close_reserve_ms",
+            bound("shutdown_close_reserve_ms").min,
+        ),
+        ("generation_max_tasks", bound("generation_max_tasks").min),
+        ("db_queue_capacity", bound("db_queue_capacity").max),
+    ];
+    let file = |field: &str, value: i64| {
+        let mut text = format!("({field}: {value}");
+        for (other, other_value) in context {
+            if other != field {
+                text.push_str(&format!(", {other}: {other_value}"));
+            }
+        }
+        text.push(')');
+        text
+    };
+    let refused = |text: &str| -> Vec<game_content::config::ConfigError> {
+        load(Some(text), &[]).unwrap_err().as_slice().to_vec()
+    };
+    for b in &bounds {
+        for value in [b.min, b.max] {
+            let text = file(b.field, value);
+            if let Err(errors) = load(Some(&text), &[]) {
+                panic!("{text}: {errors}");
+            }
+        }
+        let above = file(b.field, b.max + 1);
+        let expected = if b.ceiling {
+            "never raise it"
+        } else {
+            "out of range"
+        };
+        let found = refused(&above);
+        assert!(
+            found
+                .iter()
+                .any(|e| e.field == b.field && e.message.contains(expected)),
+            "{above}: {found:?}"
+        );
+        let below = file(b.field, b.min - 1);
+        let found = refused(&below);
+        if b.min > 0 {
+            assert!(
+                found
+                    .iter()
+                    .any(|e| e.field == b.field && e.message.contains("out of range")),
+                "{below}: {found:?}"
+            );
+        } else {
+            assert!(!found.is_empty(), "{below}");
+        }
+    }
+}
+
+/// The ceilings written by hand (fields an environment variable may set, or outside the
+/// table): the code constant may be lowered, never raised.
 #[test]
 fn a_setting_may_lower_a_ceiling_never_raise_it() {
     let at = |field: &str, value: i64| format!("({field}: {value})");
-    for (field, ceiling) in [
-        ("streaming_radius", i64::from(MAX_STREAMING_RADIUS)),
-        ("streaming_half_height", i64::from(MAX_HALF_HEIGHT)),
-        (
-            "generation_tasks_per_tick",
-            MAX_GENERATION_TASKS_PER_TICK as i64,
-        ),
-        ("generation_max_tasks", MAX_GENERATION_MAX_TASKS as i64),
-        (
-            "generation_results_per_tick",
-            MAX_GENERATION_RESULTS_PER_TICK as i64,
-        ),
-        (
-            "chunk_unload_delay_ticks",
-            i64::from(MAX_UNLOAD_DELAY_TICKS),
-        ),
-        ("max_players", MAX_PLAYERS as i64),
-        (
-            "max_input_messages_per_frame",
-            MAX_INPUT_MESSAGES_PER_FRAME as i64,
-        ),
-        (
-            "max_edit_requests_per_frame",
-            MAX_EDIT_REQUESTS_PER_FRAME as i64,
-        ),
-        (
-            "view_distance_cooldown_ticks",
-            i64::from(MAX_VIEW_COOLDOWN_TICKS),
-        ),
-        (
-            "chunk_checkpoints_per_tick",
-            crate::world::MAX_CHECKPOINTS_PER_TICK as i64,
-        ),
-        (
-            "chunk_checkpoint_age_ticks",
-            i64::from(crate::world::MAX_CHECKPOINT_AGE_TICKS),
-        ),
-        ("max_unload_waits", crate::world::MAX_UNLOAD_WAITS as i64),
-    ] {
-        assert!(load(Some(&at(field, ceiling)), &[]).is_ok(), "{field}");
-        assert!(load(Some(&at(field, 2)), &[]).is_ok(), "{field}");
-        let errors = load(Some(&at(field, ceiling + 1)), &[]).unwrap_err();
-        assert!(errors.to_string().contains("never raise it"), "{errors}");
-        let errors = load(Some(&at(field, 0)), &[]).unwrap_err();
-        assert!(errors.to_string().contains("out of range"), "{errors}");
-    }
-    // The global journal cap has a floor above 1: a tiny cap would checkpoint every tick.
-    let (floor, ceiling) = (
-        crate::world::MIN_JOURNAL_ROWS as i64,
-        crate::world::MAX_JOURNAL_ROWS_TOTAL as i64,
-    );
-    assert!(load(Some(&at("max_journal_rows", floor)), &[]).is_ok());
-    assert!(load(Some(&at("max_journal_rows", ceiling)), &[]).is_ok());
-    let errors = load(Some(&at("max_journal_rows", ceiling + 1)), &[]).unwrap_err();
+    let ceiling = MAX_PLAYERS as i64;
+    assert!(load(Some(&at("max_players", ceiling)), &[]).is_ok());
+    assert!(load(Some(&at("max_players", 2)), &[]).is_ok());
+    let errors = load(Some(&at("max_players", ceiling + 1)), &[]).unwrap_err();
     assert!(errors.to_string().contains("never raise it"), "{errors}");
-    let errors = load(Some(&at("max_journal_rows", floor - 1)), &[]).unwrap_err();
+    let errors = load(Some(&at("max_players", 0)), &[]).unwrap_err();
     assert!(errors.to_string().contains("out of range"), "{errors}");
-    // The generation pool: 0 is automatic (the default), any count up to the ceiling.
+    // The spawn area may be a single chunk, not more than the ceiling.
+    let at_zero = config(Some("(spawn_pregen_radius: 0)"), &[]);
+    assert_eq!(at_zero.spawn_pregen_radius.value, 0);
+    assert!(
+        load(
+            Some(&at(
+                "spawn_pregen_radius",
+                i64::from(MAX_SPAWN_PREGEN_RADIUS)
+            )),
+            &[]
+        )
+        .is_ok()
+    );
+    let errors = load(
+        Some(&at(
+            "spawn_pregen_radius",
+            i64::from(MAX_SPAWN_PREGEN_RADIUS) + 1,
+        )),
+        &[],
+    )
+    .unwrap_err();
+    assert!(errors.to_string().contains("never raise it"), "{errors}");
+    assert!(load(Some("(spawn_pregen_radius: -1)"), &[]).is_err());
+}
+
+/// The generation pool: 0 is automatic (the default), any count up to the ceiling.
+#[test]
+fn generation_threads_are_automatic_at_zero_and_capped() {
     let ceiling = MAX_GENERATION_THREADS;
     for threads in [0, 1, ceiling] {
         let loaded = config(Some(&format!("(generation_threads: {threads})")), &[]);
@@ -565,6 +627,12 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
     let errors = load(Some(&format!("(generation_threads: {})", ceiling + 1)), &[]).unwrap_err();
     assert!(errors.to_string().contains("never raise it"), "{errors}");
     assert!(load(Some("(generation_threads: -1)"), &[]).is_err());
+}
+
+/// A lowered cylinder and byte budget reach the streaming limits; the burst is at least the
+/// per-tick budget.
+#[test]
+fn lowered_streaming_settings_reach_the_streaming_limits() {
     // The cylinder of a lowered setting.
     let lowered = config(
         Some("(streaming_radius: 4, streaming_half_height: 2, streaming_window: 9)"),
@@ -610,7 +678,12 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
     }
     // Below the lower bound that keeps `Interest::drawn` non-empty.
     assert!(load(Some("(streaming_radius: 1)"), &[]).is_err());
-    // The modified chunks caps: the quota is at most the global cap.
+}
+
+/// The modified chunks caps: the quota is at most the global cap, and an unset quota follows
+/// a lowered cap.
+#[test]
+fn the_modified_chunks_quota_is_at_most_the_global_cap() {
     let max = MAX_MODIFIED_CHUNKS;
     assert!(load(Some(&format!("(max_modified_chunks: {max})")), &[]).is_ok());
     let errors = load(Some(&format!("(max_modified_chunks: {})", max + 1)), &[]).unwrap_err();
@@ -640,30 +713,11 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
     .modified_caps();
     assert_eq!((caps.global, caps.per_client), (2, 1));
     assert!(load(Some("(max_modified_chunks_per_client: 0)"), &[]).is_err());
-    // The spawn area may be a single chunk, not more than the ceiling.
-    let at_zero = config(Some("(spawn_pregen_radius: 0)"), &[]);
-    assert_eq!(at_zero.spawn_pregen_radius.value, 0);
-    assert!(
-        load(
-            Some(&at(
-                "spawn_pregen_radius",
-                i64::from(MAX_SPAWN_PREGEN_RADIUS)
-            )),
-            &[]
-        )
-        .is_ok()
-    );
-    let errors = load(
-        Some(&at(
-            "spawn_pregen_radius",
-            i64::from(MAX_SPAWN_PREGEN_RADIUS) + 1,
-        )),
-        &[],
-    )
-    .unwrap_err();
-    assert!(errors.to_string().contains("never raise it"), "{errors}");
-    assert!(load(Some("(spawn_pregen_radius: -1)"), &[]).is_err());
-    // The world limits, lowered.
+}
+
+/// Every world limit, lowered, reaches `WorldLimits`.
+#[test]
+fn lowered_world_settings_reach_the_world_limits() {
     let lowered = config(
         Some(
             "(generation_tasks_per_tick: 2, generation_max_tasks: 3, \
@@ -789,46 +843,8 @@ fn template_parses_back_to_the_defaults() {
             world_radius: None,
             spawn_pregen_radius: Some(DEFAULT_SPAWN_PREGEN_RADIUS),
             content_dir: None,
-            streaming_radius: Some(Interest::DEFAULT.radius()),
-            streaming_half_height: Some(Interest::DEFAULT.half_height()),
-            streaming_window: Some(DEFAULT_WINDOW),
-            streaming_bytes_per_tick: Some(DEFAULT_BYTES_PER_TICK),
-            streaming_burst_bytes: Some(DEFAULT_BURST_BYTES),
-            streaming_ack_abuse_threshold: Some(DEFAULT_ACK_ABUSE_THRESHOLD),
-            view_distance_cooldown_ticks: Some(DEFAULT_VIEW_COOLDOWN_TICKS),
-            streaming_view_bonus: Some(DEFAULT_VIEW_BONUS),
-            max_input_messages_per_frame: Some(MAX_INPUT_MESSAGES_PER_FRAME),
-            edit_burst: Some(EDIT_BURST),
-            edit_refill_ticks: Some(EDIT_REFILL_TICKS),
-            max_edit_requests_per_frame: Some(MAX_EDIT_REQUESTS_PER_FRAME),
-            worldgen_column_cache: Some(DEFAULT_COLUMN_CACHE),
-            generation_tasks_per_tick: Some(DEFAULT_GENERATION_TASKS_PER_TICK),
-            generation_max_tasks: Some(DEFAULT_GENERATION_MAX_TASKS),
-            generation_results_per_tick: Some(DEFAULT_GENERATION_RESULTS_PER_TICK),
-            generation_threads: Some(AUTO_GENERATION_THREADS),
-            chunk_unload_delay_ticks: Some(DEFAULT_UNLOAD_DELAY_TICKS),
-            chunk_load_retry_ticks: Some(crate::world::DEFAULT_LOAD_RETRY_TICKS),
-            chunk_checkpoint_edits: Some(crate::world::DEFAULT_CHECKPOINT_EDITS),
-            chunk_checkpoints_per_tick: Some(crate::world::DEFAULT_CHECKPOINTS_PER_TICK),
-            chunk_checkpoint_age_ticks: Some(crate::world::DEFAULT_CHECKPOINT_AGE_TICKS),
-            max_journal_rows: Some(crate::world::DEFAULT_MAX_JOURNAL_ROWS),
-            max_unload_waits: Some(crate::world::DEFAULT_MAX_UNLOAD_WAITS),
-            max_modified_chunks: Some(DEFAULT_MAX_MODIFIED_CHUNKS),
-            max_modified_chunks_per_client: Some(DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT),
-            allow_flight: Some(false),
-            max_fly_speed: Some(crate::session::DEFAULT_MAX_FLY_SPEED),
-            slow_tick_ms: Some(crate::metrics::DEFAULT_SLOW_TICK_MS),
-            slow_tick_log_interval_ms: Some(crate::metrics::DEFAULT_SLOW_TICK_LOG_INTERVAL_MS),
-            shutdown_save_timeout_ms: Some(crate::shutdown::DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS),
-            shutdown_close_reserve_ms: Some(crate::shutdown::DEFAULT_SHUTDOWN_CLOSE_RESERVE_MS),
-            db_full_sync: Some(false),
-            db_checkpoint_interval_secs: Some(game_persistence::DEFAULT_CHECKPOINT_INTERVAL_SECS),
-            db_busy_timeout_ms: Some(game_persistence::DEFAULT_BUSY_TIMEOUT_MS),
-            db_journal_size_limit_mib: Some(game_persistence::DEFAULT_JOURNAL_SIZE_LIMIT_MIB),
-            db_read_connections: Some(game_persistence::DEFAULT_READ_CONNECTIONS),
-            db_queue_capacity: Some(game_persistence::DEFAULT_QUEUE_CAPACITY),
-            db_quick_check: Some(true),
-            log_filter: Some("info".to_owned()),
+            // Every file-only setting, at the default of its row in the settings table.
+            ..ServerConfigLayer::file_defaults()
         }
     );
     // And loads to the same effective values as no file at all.

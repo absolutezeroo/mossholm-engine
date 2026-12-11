@@ -29,9 +29,8 @@ mod test_support;
 pub mod world;
 
 pub use config::{
-    CONFIG_VERSION, DEFAULT_BIND_ADDR, DEFAULT_CONFIG_PATH, DEFAULT_SEED, Exposure, ExposureError,
-    LoadedConfig, MAX_PLAYERS, NetcodeKey, ServerConfig, ServerConfigLayer, Sources,
-    check_exposure, env, load_dedicated, load_integrated, process_env,
+    DEFAULT_BIND_ADDR, DEFAULT_CONFIG_PATH, Exposure, ExposureError, LoadedConfig, MAX_PLAYERS,
+    NetcodeKey, ServerConfig, check_exposure, env, load_dedicated, load_integrated, process_env,
 };
 pub use metrics::{ServerMetrics, SlowTickSettings, TickTimes, TickWork, publish_metrics};
 pub use session::FlightPolicy;

@@ -18,10 +18,8 @@ mod settings;
 pub use disk::{DEFAULT_CONFIG_PATH, load_dedicated, load_integrated, process_env};
 pub use exposure::{Exposure, ExposureError, check_exposure};
 pub use key::NetcodeKey;
-pub use settings::{
-    CONFIG_VERSION, DEFAULT_BIND_ADDR, DEFAULT_SEED, LoadedConfig, MAX_PLAYERS, ServerConfig,
-    ServerConfigLayer, Sources,
-};
+pub(crate) use settings::Sources;
+pub use settings::{DEFAULT_BIND_ADDR, LoadedConfig, MAX_PLAYERS, ServerConfig};
 
 /// The allowlisted environment variables (one per overridable field, ADR 0020).
 pub mod env {

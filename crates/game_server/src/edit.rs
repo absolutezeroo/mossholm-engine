@@ -22,6 +22,8 @@
 // ponytail: no line-of-sight check (building through a 1-block wall within reach is
 // possible); add a DDA from the server eye to the targeted block if it is abused.
 
+use std::ops::RangeInclusive;
+
 use bevy::prelude::*;
 use game_net::WorldChannel;
 use game_protocol::{ClientIntent, Edit, EditResult, WorldToClient};
@@ -48,6 +50,11 @@ pub const EDIT_BURST: u32 = 10;
 /// Default ticks per token added back to the bucket: the edit cooldown, so a client that
 /// respects it never runs dry. Server setting `edit_refill_ticks`.
 pub const EDIT_REFILL_TICKS: u32 = EDIT_COOLDOWN_TICKS;
+
+/// Ranges of `edit_burst` and `edit_refill_ticks`: proposed bounds, to measure with bots
+/// (ADR 0020 open points).
+pub const EDIT_BURST_RANGE: RangeInclusive<u32> = 1..=1_000;
+pub const EDIT_REFILL_TICKS_RANGE: RangeInclusive<u32> = 1..=3_000;
 
 /// Edit requests read per connection and per server frame; the rest are dropped unanswered
 /// and counted (bounded work and bounded acks per frame, whatever a client floods). The

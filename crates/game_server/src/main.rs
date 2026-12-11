@@ -68,7 +68,7 @@ fn main() -> anyhow::Result<()> {
              expose it beyond a trusted LAN"
         );
     }
-    let dev_key = config.netcode_key() == game_net::DEV_PRIVATE_KEY;
+    let dev_key = config.is_dev_key();
     if dev_key && config.exposure() != Exposure::Loopback {
         warn!(
             "netcode: public development key on the local network: anyone on it can mint \

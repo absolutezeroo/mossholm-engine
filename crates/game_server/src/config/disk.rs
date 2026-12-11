@@ -9,6 +9,7 @@ use std::path::Path;
 use anyhow::Context as _;
 use game_content::config::EnvLookup;
 
+use super::key::read_key_file;
 use super::{LoadedConfig, ServerConfig, Sources, env};
 
 /// Default path of the server configuration, relative to the working directory.
@@ -79,7 +80,7 @@ fn load_file(path: &str, text: &str, lookup: EnvLookup<'_>) -> anyhow::Result<Lo
     Ok(ServerConfig::load(&Sources {
         file: Some((path, text)),
         env: lookup,
-        read_secret_file: &|path: &Path| fs::read_to_string(path),
+        read_secret_file: &read_key_file,
     })?)
 }
 

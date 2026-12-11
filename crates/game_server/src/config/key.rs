@@ -1,6 +1,8 @@
 //! The netcode private key: from `VOXEL_NETCODE_KEY` or the file named by
 //! `VOXEL_NETCODE_KEY_FILE`, never from `server.ron`, never echoed in an error or a log.
 
+use std::fs::File;
+use std::io::{self, Read as _};
 use std::path::Path;
 
 use game_content::config::{ConfigError, ConfigErrors, ConfigOrigin, EnvLookup, Sourced};
@@ -14,9 +16,29 @@ use super::env;
 pub type NetcodeKey = SecretBox<[u8; 32]>;
 
 /// Reads a secret file (`std::fs::read_to_string` outside tests).
-pub(super) type ReadFile<'a> = &'a dyn Fn(&Path) -> std::io::Result<String>;
+pub(super) type ReadFile<'a> = &'a dyn Fn(&Path) -> io::Result<String>;
 
 const FIELD: &str = "netcode_key";
+
+/// The most bytes read from `VOXEL_NETCODE_KEY_FILE`: 64 hex digits and room for whitespace.
+/// A larger file is refused unread, never loaded whole (the path comes from the environment).
+const MAX_KEY_FILE_BYTES: u64 = 256;
+
+/// Reads the key file named by `VOXEL_NETCODE_KEY_FILE`, at most [`MAX_KEY_FILE_BYTES`]: a
+/// larger file is an error ([`ReadFile`] outside tests).
+pub(super) fn read_key_file(path: &Path) -> io::Result<String> {
+    let mut text = String::new();
+    File::open(path)?
+        .take(MAX_KEY_FILE_BYTES + 1)
+        .read_to_string(&mut text)?;
+    if text.len() as u64 > MAX_KEY_FILE_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("larger than {MAX_KEY_FILE_BYTES} bytes"),
+        ));
+    }
+    Ok(text)
+}
 
 /// The key from the environment, or the public development key (`DEV_PRIVATE_KEY`, origin
 /// `Default`) when neither variable is set. Errors name the variable or the file, never the
@@ -112,5 +134,25 @@ mod tests {
         assert!(parse_key(&"é".repeat(32)).is_none());
         assert!(parse_key(&"zz".repeat(32)).is_none());
         assert!(parse_key(&"+f".repeat(32)).is_none());
+    }
+
+    /// The key file is read bounded: a key with its newline is read, a file past
+    /// `MAX_KEY_FILE_BYTES` is refused without being read whole.
+    #[test]
+    fn the_key_file_is_read_bounded() {
+        let dir = std::env::temp_dir().join(format!("voxel-key-file-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let key = dir.join("key");
+        let hex = "ab".repeat(32);
+        std::fs::write(&key, format!("{hex}\n")).unwrap();
+        assert_eq!(read_key_file(&key).unwrap().trim(), hex);
+        let at_cap = " ".repeat(256);
+        std::fs::write(&key, &at_cap).unwrap();
+        assert_eq!(read_key_file(&key).unwrap(), at_cap);
+        std::fs::write(&key, " ".repeat(257)).unwrap();
+        let error = read_key_file(&key).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert!(read_key_file(&dir.join("missing")).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

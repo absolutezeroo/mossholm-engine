@@ -19,6 +19,8 @@
 // ponytail: the budget is a rate, not the bytes lightyear still holds unacknowledged for the
 // link (crate-private in lightyear 0.31.0: `Transport::senders`); gate on those once exposed.
 
+use std::ops::RangeInclusive;
+
 use bevy::prelude::*;
 use game_net::WorldChannel;
 use game_protocol::{ChunkPayload, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN, WorldToClient};
@@ -47,6 +49,9 @@ pub const MAX_BURST_BYTES: usize = 16 * 1024 * 1024;
 /// Default excess plus dropped acks after which a link is throttled. An honest client has
 /// none. Server setting `streaming_ack_abuse_threshold`.
 pub const DEFAULT_ACK_ABUSE_THRESHOLD: u32 = 64;
+/// Range of `streaming_ack_abuse_threshold`: an honest client has no excess ack, so any
+/// threshold works, and a huge one disables throttling.
+pub const ACK_ABUSE_THRESHOLD_RANGE: RangeInclusive<u32> = 1..=65_536;
 /// A throttled link gets this fraction of the byte budget, and no burst.
 pub const THROTTLE_DIVISOR: i64 = 8;
 /// Default server ticks between two view distance changes applied to one link: 0.5 s at
