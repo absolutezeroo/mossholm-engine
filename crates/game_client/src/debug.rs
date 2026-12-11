@@ -86,6 +86,10 @@ pub struct DebugSettings {
     pub graph_size: Vec2,
     /// Font size of the graph labels, in logical pixels.
     pub graph_font_size: f32,
+    /// Font size of the F3 text overlay, in logical pixels.
+    pub overlay_font_size: f32,
+    /// Background of the F3 text overlay.
+    pub overlay_background: Color,
     /// Frame time in ms; the default lines are the 60 FPS and 30 FPS budgets.
     pub frame_graph: GraphScale,
     /// The integrated server's slowest tick per read (`server/tick/ms`) in ms; the default
@@ -147,6 +151,8 @@ impl Default for DebugSettings {
             graph_history: 240,
             graph_size: Vec2::new(240.0, 60.0),
             graph_font_size: 12.0,
+            overlay_font_size: 14.0,
+            overlay_background: Color::srgba(0.0, 0.0, 0.0, 0.55),
             frame_graph: GraphScale {
                 max: 50.0,
                 budgets: vec![1000.0 / 60.0, 1000.0 / 30.0],

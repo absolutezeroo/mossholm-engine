@@ -16,22 +16,52 @@ use game_voxel::SUB_BLOCK_UNITS;
 
 use super::assets::CharacterKit;
 
-/// Below this horizontal speed (blocks/s) a grounded character idles.
-const IDLE_MAX_SPEED: f32 = 0.5;
-/// Ground top speeds of the simulation, blocks/s: the clips' reference speeds.
+/// Ground top speeds of the simulation, blocks/s: the clips' reference speeds (derived from
+/// `game_sim`, not tunables).
 const WALK_SPEED: f32 = top_speed(WALK_ACCEL);
 const RUN_SPEED: f32 = top_speed(SPRINT_ACCEL);
 /// From this speed on, the run clip plays: halfway between walking and sprinting.
 const RUN_MIN_SPEED: f32 = (WALK_SPEED + RUN_SPEED) / 2.0;
-/// A grounded character only starts falling past this downward speed (blocks/s, ≈ 3 ticks
-/// of free fall), so stepping down a block does not flash the fall clip.
-const FALL_MIN_SPEED: f32 = 3.0;
-/// Walk and run playback speed follows the actual speed, within this range.
-const PLAYBACK_RANGE: (f32, f32) = (0.5, 1.5);
-/// The model turns towards its movement only above this speed (blocks/s)...
-const FACE_MIN_SPEED: f32 = 0.5;
-/// ...at this smoothing rate (1/s).
-const TURN_RATE: f32 = 12.0;
+
+/// Animation tunables (INV-22): `Default` is the code default, the `animation` section of the
+/// client's `client.ron` (`crate::settings`) overrides it. The section's ranges of
+/// `playback_min` and `playback_max` do not overlap, so the playback range is never empty.
+#[derive(Resource, Clone, Debug, PartialEq)]
+pub struct AnimationSettings {
+    /// Below this horizontal speed (blocks/s) a grounded character idles.
+    pub idle_max_speed: f32,
+    /// A grounded character only starts falling past this downward speed (blocks/s, ≈ 3
+    /// ticks of free fall), so stepping down a block does not flash the fall clip.
+    pub fall_min_speed: f32,
+    /// Walk and run playback speed follows the actual speed, within `playback_min` to
+    /// `playback_max` (multipliers of the clip's own speed).
+    pub playback_min: f32,
+    pub playback_max: f32,
+    /// The model turns towards its movement only above this speed (blocks/s)...
+    pub face_min_speed: f32,
+    /// ...at this smoothing rate (1/s).
+    pub turn_rate: f32,
+    /// Crossfade into a locomotion or fall clip, in ms.
+    pub fade_ms: u64,
+    /// Crossfade into the jump's one-shot clips (`jump_start`, `land`), in ms: short, since
+    /// anticipation that lags feels like input lag.
+    pub jump_fade_ms: u64,
+}
+
+impl Default for AnimationSettings {
+    fn default() -> Self {
+        Self {
+            idle_max_speed: 0.5,
+            fall_min_speed: 3.0,
+            playback_min: 0.5,
+            playback_max: 1.5,
+            face_min_speed: 0.5,
+            turn_rate: 12.0,
+            fade_ms: 200,
+            jump_fade_ms: 80,
+        }
+    }
+}
 
 /// Blocks/s reached on the ground with this acceleration: `accel / (1 − momentum)`.
 const fn top_speed(accel: i32) -> f32 {
@@ -78,19 +108,21 @@ impl Anim {
 
     /// Crossfade into this clip: short into the jump's one-shot clips (anticipation that
     /// lags feels like input lag), longer between locomotion states.
-    fn fade(self) -> Duration {
+    fn fade(self, settings: &AnimationSettings) -> Duration {
         match self {
-            Self::JumpStart | Self::Land => Duration::from_millis(80),
-            _ => Duration::from_millis(200),
+            Self::JumpStart | Self::Land => Duration::from_millis(settings.jump_fade_ms),
+            _ => Duration::from_millis(settings.fade_ms),
         }
     }
 
     /// Clip playback speed: walk and run follow the actual speed (less foot sliding).
-    fn playback_speed(self, speed: f32) -> f32 {
-        let (min, max) = PLAYBACK_RANGE;
+    fn playback_speed(self, speed: f32, settings: &AnimationSettings) -> f32 {
+        // `max` then `min`, not `clamp`, which panics if a value set in code has
+        // `playback_min > playback_max`.
+        let fit = |ratio: f32| ratio.max(settings.playback_min).min(settings.playback_max);
         match self {
-            Self::Walk => (speed / WALK_SPEED).clamp(min, max),
-            Self::Run => (speed / RUN_SPEED).clamp(min, max),
+            Self::Walk => fit(speed / WALK_SPEED),
+            Self::Run => fit(speed / RUN_SPEED),
             _ => 1.0,
         }
     }
@@ -139,8 +171,13 @@ impl Motion {
 /// The clip to play next, given the current one (and whether that one-shot clip has ended).
 /// A jump plays `jump_start` once, then `jump_loop` until the ground, then `land` if the
 /// character stops there.
-pub fn next_anim(current: Anim, current_done: bool, motion: Motion) -> Anim {
-    let locomotion = if motion.speed < IDLE_MAX_SPEED {
+pub fn next_anim(
+    current: Anim,
+    current_done: bool,
+    motion: Motion,
+    settings: &AnimationSettings,
+) -> Anim {
+    let locomotion = if motion.speed < settings.idle_max_speed {
         Anim::Idle
     } else if motion.speed < RUN_MIN_SPEED {
         Anim::Walk
@@ -153,7 +190,7 @@ pub fn next_anim(current: Anim, current_done: bool, motion: Motion) -> Anim {
             Anim::JumpStart if !current_done => Anim::JumpStart,
             _ if grounded && motion.vertical > 0.0 => Anim::JumpStart,
             // Stepping down a block: a few airborne ticks, not a fall.
-            _ if grounded && motion.vertical > -FALL_MIN_SPEED => current,
+            _ if grounded && motion.vertical > -settings.fall_min_speed => current,
             _ => Anim::Fall,
         };
     }
@@ -178,12 +215,14 @@ pub struct Animator {
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(Update, animate.run_if(resource_exists::<CharacterKit>));
+    app.init_resource::<AnimationSettings>()
+        .add_systems(Update, animate.run_if(resource_exists::<CharacterKit>));
 }
 
 fn animate(
     time: Res<'_, Time>,
     kit: Res<'_, CharacterKit>,
+    settings: Res<'_, AnimationSettings>,
     mut models: Query<'_, '_, (&ChildOf, &mut Transform, &mut Animator)>,
     bodies: Query<'_, '_, (&SimVel, &MoveState)>,
     mut players: Query<'_, '_, (&mut AnimationPlayer, &mut AnimationTransitions)>,
@@ -191,13 +230,13 @@ fn animate(
     let Some(nodes) = kit.anims else {
         return;
     };
-    let turn = 1.0 - (-TURN_RATE * time.delta_secs()).exp();
+    let turn = 1.0 - (-settings.turn_rate * time.delta_secs()).exp();
     for (parent, mut transform, mut animator) in &mut models {
         let Ok((&vel, &state)) = bodies.get(parent.parent()) else {
             continue;
         };
         let motion = Motion::from_sim(vel, state);
-        if motion.speed > FACE_MIN_SPEED {
+        if motion.speed > settings.face_min_speed {
             let target = Quat::from_rotation_y(facing_yaw(vel.0.x as f32, vel.0.z as f32));
             transform.rotation = transform.rotation.slerp(target, turn);
         }
@@ -208,16 +247,16 @@ fn animate(
         let done = player
             .animation(nodes.get(animator.current))
             .is_none_or(ActiveAnimation::is_finished);
-        let next = next_anim(animator.current, done, motion);
+        let next = next_anim(animator.current, done, motion, &settings);
         if next != animator.current {
-            let active = transitions.play(&mut player, nodes.get(next), next.fade());
+            let active = transitions.play(&mut player, nodes.get(next), next.fade(&settings));
             if next.looping() {
                 active.repeat();
             }
             animator.current = next;
         }
         if let Some(active) = player.animation_mut(nodes.get(next)) {
-            active.set_speed(next.playback_speed(motion.speed));
+            active.set_speed(next.playback_speed(motion.speed, &settings));
         }
     }
 }
@@ -244,6 +283,11 @@ mod tests {
         }
     }
 
+    /// [`next_anim`] with the default settings.
+    fn next(current: Anim, current_done: bool, motion: Motion) -> Anim {
+        next_anim(current, current_done, motion, &AnimationSettings::default())
+    }
+
     #[test]
     fn reference_speeds_match_the_simulation() {
         assert!((WALK_SPEED - 4.31).abs() < 0.02, "{WALK_SPEED}");
@@ -253,41 +297,41 @@ mod tests {
     #[test]
     fn ground_speed_picks_idle_walk_or_run() {
         for current in [Anim::Idle, Anim::Walk, Anim::Run] {
-            assert_eq!(next_anim(current, false, ground(0.0)), Anim::Idle);
-            assert_eq!(next_anim(current, false, ground(1.28)), Anim::Walk, "sneak");
-            assert_eq!(next_anim(current, false, ground(WALK_SPEED)), Anim::Walk);
-            assert_eq!(next_anim(current, false, ground(RUN_SPEED)), Anim::Run);
+            assert_eq!(next(current, false, ground(0.0)), Anim::Idle);
+            assert_eq!(next(current, false, ground(1.28)), Anim::Walk, "sneak");
+            assert_eq!(next(current, false, ground(WALK_SPEED)), Anim::Walk);
+            assert_eq!(next(current, false, ground(RUN_SPEED)), Anim::Run);
         }
     }
 
     #[test]
     fn a_jump_starts_loops_then_lands() {
         let up = air(WALK_SPEED, 8.0);
-        assert_eq!(next_anim(Anim::Walk, false, up), Anim::JumpStart);
-        assert_eq!(next_anim(Anim::JumpStart, false, up), Anim::JumpStart);
-        assert_eq!(next_anim(Anim::JumpStart, true, up), Anim::Fall);
+        assert_eq!(next(Anim::Walk, false, up), Anim::JumpStart);
+        assert_eq!(next(Anim::JumpStart, false, up), Anim::JumpStart);
+        assert_eq!(next(Anim::JumpStart, true, up), Anim::Fall);
         let down = air(0.0, -6.0);
-        assert_eq!(next_anim(Anim::Fall, false, down), Anim::Fall);
-        assert_eq!(next_anim(Anim::Fall, false, ground(0.0)), Anim::Land);
-        assert_eq!(next_anim(Anim::Land, false, ground(0.0)), Anim::Land);
-        assert_eq!(next_anim(Anim::Land, true, ground(0.0)), Anim::Idle);
+        assert_eq!(next(Anim::Fall, false, down), Anim::Fall);
+        assert_eq!(next(Anim::Fall, false, ground(0.0)), Anim::Land);
+        assert_eq!(next(Anim::Land, false, ground(0.0)), Anim::Land);
+        assert_eq!(next(Anim::Land, true, ground(0.0)), Anim::Idle);
     }
 
     #[test]
     fn landing_while_moving_skips_the_landing_clip() {
-        assert_eq!(next_anim(Anim::Fall, false, ground(WALK_SPEED)), Anim::Walk);
-        assert_eq!(next_anim(Anim::Land, false, ground(RUN_SPEED)), Anim::Run);
+        assert_eq!(next(Anim::Fall, false, ground(WALK_SPEED)), Anim::Walk);
+        assert_eq!(next(Anim::Land, false, ground(RUN_SPEED)), Anim::Run);
     }
 
     #[test]
     fn stepping_down_is_not_a_fall_but_a_drop_is() {
         assert_eq!(
-            next_anim(Anim::Walk, false, air(WALK_SPEED, -1.0)),
+            next(Anim::Walk, false, air(WALK_SPEED, -1.0)),
             Anim::Walk
         );
-        assert_eq!(next_anim(Anim::Idle, false, air(0.0, -4.0)), Anim::Fall);
+        assert_eq!(next(Anim::Idle, false, air(0.0, -4.0)), Anim::Fall);
         // Already falling: stays so whatever the speed.
-        assert_eq!(next_anim(Anim::Fall, false, air(0.0, -0.5)), Anim::Fall);
+        assert_eq!(next(Anim::Fall, false, air(0.0, -0.5)), Anim::Fall);
     }
 
     #[test]

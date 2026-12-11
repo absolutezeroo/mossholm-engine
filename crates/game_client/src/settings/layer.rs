@@ -11,15 +11,21 @@ use serde::Deserialize;
 use super::DEFAULT_CONNECT_ADDR;
 use super::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_section};
 use super::sections::{
-    DebugLayer, FlyLayer, FreeCameraLayer, MeshingLayer, RemoteLayer, ToonLayer,
+    AnimationLayer, ConnectionLayer, DebugLayer, FlyLayer, FogLayer, FreeCameraLayer,
+    LightingLayer, MeshingLayer, OrbitCameraLayer, RemoteLayer, ToonLayer,
 };
 use super::view::ViewDistance;
+use crate::character::AnimationSettings;
 use crate::debug::DebugSettings;
 use crate::debug::free_camera::FreeCameraSettings;
 use crate::debug::remote_settings::RemoteSettings;
+use crate::net::connection::ConnectionSettings;
+use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
 use crate::terrain::meshing::MeshingSettings;
 use crate::toon::ToonSettings;
+use crate::toon::fog::FogSettings;
+use crate::toon::lighting::LightingSettings;
 
 /// Version of the `client.ron` format. An older one would be migrated by an infallible
 /// function per version, then the file rewritten (ADR 0020); none exists yet. A newer one
@@ -47,6 +53,16 @@ pub struct ClientSettingsLayer {
     pub toon: ToonLayer,
     #[serde(default)]
     pub fly: FlyLayer,
+    #[serde(default)]
+    pub orbit_camera: OrbitCameraLayer,
+    #[serde(default)]
+    pub animation: AnimationLayer,
+    #[serde(default)]
+    pub fog: FogLayer,
+    #[serde(default)]
+    pub lighting: LightingLayer,
+    #[serde(default)]
+    pub connection: ConnectionLayer,
     #[serde(default)]
     pub remote: RemoteLayer,
 }
@@ -144,6 +160,19 @@ pub fn read_file(text: &str, path: &str) -> ReadFile {
             _ if name == MeshingLayer::NAME => layer.meshing = read_section(value, &mut reader),
             _ if name == ToonLayer::NAME => layer.toon = read_section(value, &mut reader),
             _ if name == FlyLayer::NAME => layer.fly = read_section(value, &mut reader),
+            _ if name == OrbitCameraLayer::NAME => {
+                layer.orbit_camera = read_section(value, &mut reader);
+            }
+            _ if name == AnimationLayer::NAME => {
+                layer.animation = read_section(value, &mut reader);
+            }
+            _ if name == FogLayer::NAME => layer.fog = read_section(value, &mut reader),
+            _ if name == LightingLayer::NAME => {
+                layer.lighting = read_section(value, &mut reader);
+            }
+            _ if name == ConnectionLayer::NAME => {
+                layer.connection = read_section(value, &mut reader);
+            }
             _ if name == RemoteLayer::NAME => layer.remote = read_section(value, &mut reader),
             _ => reader.unknown(&[name]),
         }
@@ -208,6 +237,15 @@ pub fn write_file(layer: &ClientSettingsLayer) -> Result<String, ConfigErrors> {
     let template = write_section(&layer.meshing, &MeshingSettings::default(), template);
     let template = write_section(&layer.toon, &ToonSettings::default(), template);
     let template = write_section(&layer.fly, &FlyControls::default(), template);
+    let template = write_section(
+        &layer.orbit_camera,
+        &OrbitCameraSettings::default(),
+        template,
+    );
+    let template = write_section(&layer.animation, &AnimationSettings::default(), template);
+    let template = write_section(&layer.fog, &FogSettings::default(), template);
+    let template = write_section(&layer.lighting, &LightingSettings::default(), template);
+    let template = write_section(&layer.connection, &ConnectionSettings::default(), template);
     let template = write_section(&layer.remote, &RemoteSettings::default(), template);
     template.finish()
 }

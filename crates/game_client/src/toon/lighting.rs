@@ -44,6 +44,27 @@ pub const MIN_BAND_SPAN: f32 = 0.01;
 /// Largest tint component: tints are multipliers (brightness included), not colours.
 pub const MAX_TINT: f32 = 4.0;
 
+/// The scene's light levels, which every preset shades with (INV-22): `Default` is the code
+/// default, the `lighting` section of the client's `client.ron` (`crate::settings`) overrides
+/// it. Read once, when the windowed app is built (the ambient light) and when the sun is
+/// spawned (`crate::build_app`).
+#[derive(Resource, Clone, Debug, PartialEq)]
+pub struct LightingSettings {
+    /// Brightness of the ambient light that fills every shadow (Bevy's `GlobalAmbientLight`).
+    pub ambient_brightness: f32,
+    /// Illuminance of the sun (the directional light), in lux.
+    pub sun_illuminance: f32,
+}
+
+impl Default for LightingSettings {
+    fn default() -> Self {
+        Self {
+            ambient_brightness: 600.0,
+            sun_illuminance: 8_000.0,
+        }
+    }
+}
+
 /// The values of `toon_shade`, `ToonLook` in `lighting.wesl` (same fields, same order:
 /// checked by a test), every one in range (no NaN, no division by zero). Tints are linear
 /// RGB, alpha unused.

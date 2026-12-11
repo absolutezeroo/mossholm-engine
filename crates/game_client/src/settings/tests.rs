@@ -74,7 +74,19 @@ fn the_template_reads_back_to_the_defaults() {
     assert!(read.warnings.is_empty(), "{:?}", read.warnings);
     assert!(!read.rewrite);
     // Every section is there, its defaults commented.
-    for section in ["debug", "free_camera", "meshing", "toon", "fly", "remote"] {
+    for section in [
+        "debug",
+        "free_camera",
+        "meshing",
+        "toon",
+        "fly",
+        "orbit_camera",
+        "animation",
+        "fog",
+        "lighting",
+        "connection",
+        "remote",
+    ] {
         assert!(
             text.contains(&format!("\n    {section}: (\n")),
             "{section}: {text}"
@@ -304,6 +316,11 @@ fn sections_override_their_resources() {
         meshing: (view_bonus: 0.25, max_uploads_per_frame: 64),
         toon: (preset: \"cel_hard\", outlines: false),
         fly: (double_tap_window_ms: 400),
+        orbit_camera: (zoom_max: 30.0),
+        animation: (fade_ms: 150),
+        fog: (start_fraction: 0.6),
+        lighting: (sun_illuminance: 10000),
+        connection: (max_retry_ms: 30000),
         remote: (port: 16000),
     )";
     let loaded = load(text, &no_env);
@@ -325,6 +342,15 @@ fn sections_override_their_resources() {
     cel_hard.outline.enabled = false;
     assert_eq!(settings.toon, cel_hard);
     assert_eq!(settings.fly.double_tap_window, Duration::from_millis(400));
+    assert_eq!(settings.orbit_camera.zoom_max, 30.0);
+    assert_eq!(
+        settings.orbit_camera.zoom_min,
+        OrbitCameraSettings::default().zoom_min
+    );
+    assert_eq!(settings.animation.fade_ms, 150);
+    assert_eq!(settings.fog.start_fraction, 0.6);
+    assert_eq!(settings.lighting.sun_illuminance, 10_000.0);
+    assert_eq!(settings.connection.max_retry_ms, 30_000);
     assert_eq!(settings.remote.port, 16000);
     // The start-up log lists what the file set.
     let summary = settings.to_string();
@@ -332,6 +358,7 @@ fn sections_override_their_resources() {
         "debug.graph_font_size = 32.0 (file)",
         "toon.preset = \"cel_hard\" (file)",
         "fly.double_tap_window_ms = 400 (file)",
+        "connection.max_retry_ms = 30000 (file)",
         "remote.port = 16000 (file)",
     ] {
         assert!(summary.contains(line), "{line}: {summary}");
@@ -369,6 +396,11 @@ fn insert_into_puts_the_resources_before_the_plugins() {
     assert_eq!(app.world().resource::<ViewDistance>().chunks(), 5);
     assert!(app.world().contains_resource::<MeshingSettings>());
     assert!(app.world().contains_resource::<FlyControls>());
+    assert!(app.world().contains_resource::<OrbitCameraSettings>());
+    assert!(app.world().contains_resource::<AnimationSettings>());
+    assert!(app.world().contains_resource::<FogSettings>());
+    assert!(app.world().contains_resource::<LightingSettings>());
+    assert!(app.world().contains_resource::<ConnectionSettings>());
 }
 
 /// A fresh folder under the system temp folder, removed first.
@@ -592,6 +624,11 @@ fn the_template_uncommented_reads_back_to_the_defaults_with_every_field() {
     assert_eq!(settings.meshing, MeshingSettings::default());
     assert_eq!(settings.toon, ToonSettings::default());
     assert_eq!(settings.fly, FlyControls::default());
+    assert_eq!(settings.orbit_camera, OrbitCameraSettings::default());
+    assert_eq!(settings.animation, AnimationSettings::default());
+    assert_eq!(settings.fog, FogSettings::default());
+    assert_eq!(settings.lighting, LightingSettings::default());
+    assert_eq!(settings.connection, ConnectionSettings::default());
     assert_eq!(settings.remote, RemoteSettings::default());
     // Every field was set: written back, no commented default is left.
     let strict: ClientSettingsLayer = parse_layer(&text, PATH).unwrap();

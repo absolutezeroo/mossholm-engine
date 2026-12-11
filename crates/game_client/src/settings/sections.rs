@@ -11,11 +11,16 @@ use ron::Value;
 use serde::Deserialize;
 
 use super::read::{Any, Reader, Rule, Section, doc, section};
+use crate::character::AnimationSettings;
 use crate::debug::DebugSettings;
 use crate::debug::free_camera::FreeCameraSettings;
 use crate::debug::remote_settings::RemoteSettings;
+use crate::net::connection::ConnectionSettings;
+use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
 use crate::terrain::meshing::{MAX_VIEW_BONUS, MeshingSettings};
+use crate::toon::fog::FogSettings;
+use crate::toon::lighting::LightingSettings;
 use crate::toon::{ToonPreset, ToonSettings};
 
 section! {
@@ -25,6 +30,8 @@ section! {
         graph_history: usize = 16..=4096,
         /// Font size of the graph labels, in logical pixels.
         graph_font_size: f32 = 4.0..=64.0,
+        /// Font size of the F3 text overlay, in logical pixels (read at start-up).
+        overlay_font_size: f32 = 4.0..=64.0,
         /// Chunks drawn around the player's chunk by F3+G (1 = the 26 neighbours).
         chunk_border_radius: i32 = 0..=8,
         /// GPU and CPU time per render pass as diagnostics (read at start-up). Default: on
@@ -80,6 +87,81 @@ section! {
         mesh_slab_max_mib: u32 = 8..=512,
         /// Factor such a buffer grows by, copying it whole (read at start-up).
         mesh_slab_growth: f32 = 1.1..=4.0,
+    }
+}
+
+section! {
+    /// The third-person camera that orbits the player.
+    "orbit_camera": OrbitCameraLayer => OrbitCameraSettings {
+        /// Radians the camera turns per mouse count.
+        mouse_sensitivity: f32 = 0.0001..=0.1,
+        /// Nearest scroll zoom, in blocks behind the player's eyes.
+        zoom_min: f32 = 0.5..=10.0,
+        /// Farthest scroll zoom, in blocks behind the player's eyes.
+        zoom_max: f32 = 10.0..=100.0,
+        /// Blocks of zoom per scroll line.
+        zoom_per_line: f32 = 0.1..=10.0,
+        /// How fast the camera eases to the zoom and back out after a wall, per second.
+        distance_lambda: f32 = 0.1..=100.0,
+        /// Blocks kept between the camera and the first solid block behind it.
+        collision_margin: f32 = 0.0..=1.0,
+        /// Half size of the square of extra collision rays around the camera, in blocks.
+        collision_spread: f32 = 0.0..=1.0,
+        /// Below this camera distance, in blocks, the player's model is hidden.
+        hide_target_distance: f32 = 0.0..=5.0,
+    }
+}
+
+section! {
+    /// Character animation, picked from each character's simulated motion.
+    "animation": AnimationLayer => AnimationSettings {
+        /// Below this horizontal speed (blocks/s) a character on the ground idles.
+        idle_max_speed: f32 = 0.0..=5.0,
+        /// Downward speed (blocks/s) past which a character that left the ground falls.
+        fall_min_speed: f32 = 0.0..=50.0,
+        /// Slowest walk and run playback, as a multiplier of the clip's speed.
+        playback_min: f32 = 0.1..=1.0,
+        /// Fastest walk and run playback, as a multiplier of the clip's speed.
+        playback_max: f32 = 1.0..=4.0,
+        /// Speed (blocks/s) above which the model turns towards its movement.
+        face_min_speed: f32 = 0.0..=5.0,
+        /// How fast the model turns towards its movement, per second.
+        turn_rate: f32 = 0.1..=100.0,
+        /// Crossfade into a walk, run, idle or fall clip, in ms.
+        fade_ms: u64 = 0..=2000,
+        /// Crossfade into the jump start and landing clips, in ms.
+        jump_fade_ms: u64 = 0..=2000,
+    }
+}
+
+section! {
+    /// The distance fog, fitted to the view distance the server grants.
+    "fog": FogLayer => FogSettings {
+        /// Where the fog starts, as a fraction of where it is opaque.
+        start_fraction: f32 = 0.0..=1.0,
+        /// The fog is opaque no nearer than this, in blocks, whatever the view distance.
+        min_end: f32 = 1.0..=1024.0,
+    }
+}
+
+section! {
+    /// The scene's light levels (every toon preset shades with them). Read at start-up.
+    "lighting": LightingLayer => LightingSettings {
+        /// Brightness of the ambient light that fills the shadows.
+        ambient_brightness: f32 = 0.0..=20_000.0,
+        /// Illuminance of the sun, in lux.
+        sun_illuminance: f32 = 0.0..=200_000.0,
+    }
+}
+
+section! {
+    /// Joining a server over the network (single player ignores it).
+    "connection": ConnectionLayer => ConnectionSettings {
+        /// Wait before the second attempt to reach the server, in ms; it doubles after each
+        /// failure.
+        first_retry_ms: u64 = 100..=60_000,
+        /// Longest wait between two attempts, in ms.
+        max_retry_ms: u64 = 1_000..=600_000,
     }
 }
 

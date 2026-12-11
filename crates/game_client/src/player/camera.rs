@@ -23,22 +23,48 @@ use crate::terrain::chunks;
 
 /// Eye (and camera pivot) height above the target's feet, in blocks.
 pub const EYE_HEIGHT: f32 = game_sim::EYE_HEIGHT as f32 / game_voxel::SUB_BLOCK_UNITS as f32;
-/// Radians per mouse count (same order as Bevy's `physics_in_fixed_timestep` example).
-const MOUSE_SENSITIVITY: f32 = 0.003;
 /// Pitch range; negative looks down. Also the range `game/look` accepts.
 pub const PITCH_MIN: f32 = -80.0 * TAU / 360.0;
 pub const PITCH_MAX: f32 = 60.0 * TAU / 360.0;
-const ZOOM_MIN: f32 = 2.0;
-const ZOOM_MAX: f32 = 15.0;
-const ZOOM_PER_LINE: f32 = 1.0;
-/// Distance smoothing rate (1/s): scroll zoom and easing back out after a collision.
-const DISTANCE_LAMBDA: f32 = 5.0;
-/// Kept between the camera and the first solid block.
-const COLLISION_MARGIN: f32 = 0.2;
-/// Half size of the square of extra collision rays around the camera (near-plane padding).
-const COLLISION_SPREAD: f32 = 0.25;
-/// Below this camera distance the target's mesh is hidden (we would see inside it).
-const HIDE_TARGET_DISTANCE: f32 = 0.7;
+
+/// Orbit camera tunables (INV-22): `Default` is the code default, the `orbit_camera` section
+/// of the client's `client.ron` (`crate::settings`) overrides it. The section's ranges of
+/// `zoom_min` and `zoom_max` do not overlap, so the zoom range is never empty.
+#[derive(Resource, Clone, Debug, PartialEq)]
+pub struct OrbitCameraSettings {
+    /// Radians per mouse count (same order as Bevy's `physics_in_fixed_timestep` example).
+    pub mouse_sensitivity: f32,
+    /// Nearest scroll zoom, in blocks behind the pivot.
+    pub zoom_min: f32,
+    /// Farthest scroll zoom, in blocks behind the pivot.
+    pub zoom_max: f32,
+    /// Blocks of zoom per scroll line.
+    pub zoom_per_line: f32,
+    /// Distance smoothing rate (1/s): scroll zoom and easing back out after a collision.
+    pub distance_lambda: f32,
+    /// Kept between the camera and the first solid block, in blocks.
+    pub collision_margin: f32,
+    /// Half size of the square of extra collision rays around the camera (near-plane
+    /// padding), in blocks.
+    pub collision_spread: f32,
+    /// Below this camera distance the target's mesh is hidden (we would see inside it).
+    pub hide_target_distance: f32,
+}
+
+impl Default for OrbitCameraSettings {
+    fn default() -> Self {
+        Self {
+            mouse_sensitivity: 0.003,
+            zoom_min: 2.0,
+            zoom_max: 15.0,
+            zoom_per_line: 1.0,
+            distance_lambda: 5.0,
+            collision_margin: 0.2,
+            collision_spread: 0.25,
+            hide_target_distance: 0.7,
+        }
+    }
+}
 
 /// The entity the camera orbits around; its `Transform` translation is at its feet.
 #[derive(Component)]
@@ -79,7 +105,7 @@ impl OrbitCamera {
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(
+    app.init_resource::<OrbitCameraSettings>().add_systems(
         RunFixedMainLoop,
         // Before the fixed loop: the tick must see this frame's yaw (Bevy's
         // `physics_in_fixed_timestep` example).
@@ -123,6 +149,7 @@ pub(crate) fn mouse_look(
     scroll: Res<'_, AccumulatedMouseScroll>,
     pixels_per_line: Res<'_, MouseScrollPixelsPerLine>,
     players: Query<'_, '_, &MoveState, With<LocalPlayer>>,
+    settings: Res<'_, OrbitCameraSettings>,
     mut cameras: Query<'_, '_, &mut OrbitCamera>,
 ) {
     let Ok(mut orbit) = cameras.single_mut() else {
@@ -131,16 +158,20 @@ pub(crate) fn mouse_look(
     // While flying, the wheel is the fly speed's (ADR 0026 amendment).
     if !wheel_sets_fly_speed(&players) {
         let lines = scroll.to_lines(&pixels_per_line).delta.y;
-        orbit.zoom = (orbit.zoom - lines * ZOOM_PER_LINE).clamp(ZOOM_MIN, ZOOM_MAX);
+        // `max` then `min`, not `clamp`, which panics if a value set in code has
+        // `zoom_min > zoom_max`.
+        orbit.zoom = (orbit.zoom - lines * settings.zoom_per_line)
+            .max(settings.zoom_min)
+            .min(settings.zoom_max);
     }
     if windows
         .single()
         .is_ok_and(|cursor| cursor.grab_mode != CursorGrabMode::None)
     {
         // Not scaled by dt: the motion is already the whole frame's movement.
-        orbit.yaw = (orbit.yaw - motion.delta.x * MOUSE_SENSITIVITY).rem_euclid(TAU);
-        orbit.pitch =
-            (orbit.pitch - motion.delta.y * MOUSE_SENSITIVITY).clamp(PITCH_MIN, PITCH_MAX);
+        let sensitivity = settings.mouse_sensitivity;
+        orbit.yaw = (orbit.yaw - motion.delta.x * sensitivity).rem_euclid(TAU);
+        orbit.pitch = (orbit.pitch - motion.delta.y * sensitivity).clamp(PITCH_MIN, PITCH_MAX);
     }
 }
 
@@ -148,6 +179,7 @@ pub fn follow_target(
     time: Res<'_, Time>,
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
+    settings: Res<'_, OrbitCameraSettings>,
     mut cameras: Query<'_, '_, (&mut OrbitCamera, &mut Transform)>,
     mut targets: Query<
         '_,
@@ -170,14 +202,15 @@ pub fn follow_target(
         rotation * Vec3::X,
         rotation * Vec3::Y,
         orbit.zoom,
+        &settings,
         |p| chunks::is_solid(&world, &blocks, p),
     );
     // Smooth towards the zoom, but never stay behind a wall: pull in instantly.
-    let t = 1.0 - (-DISTANCE_LAMBDA * time.delta_secs()).exp();
+    let t = 1.0 - (-settings.distance_lambda * time.delta_secs()).exp();
     orbit.distance = (orbit.distance + (orbit.zoom - orbit.distance) * t).min(allowed);
 
     *transform = Transform::from_translation(pivot + back * orbit.distance).with_rotation(rotation);
-    visibility.set_if_neq(if orbit.distance < HIDE_TARGET_DISTANCE {
+    visibility.set_if_neq(if orbit.distance < settings.hide_target_distance {
         Visibility::Hidden
     } else {
         Visibility::Inherited
@@ -187,13 +220,15 @@ pub fn follow_target(
 /// How far behind `pivot` (along the unit vector `back`) the camera can sit, up to `wanted`,
 /// without terrain between the pivot and the camera. Casts a centre ray plus four rays
 /// towards the corners of a small square around the camera (`right`, `up`: unit vectors of
-/// the camera), like Veloren. Unknown blocks do not block.
+/// the camera; half size [`OrbitCameraSettings::collision_spread`]), like Veloren, and stops
+/// [`OrbitCameraSettings::collision_margin`] in front of a hit. Unknown blocks do not block.
 pub fn camera_distance(
     pivot: Vec3,
     back: Vec3,
     right: Vec3,
     up: Vec3,
     wanted: f32,
+    settings: &OrbitCameraSettings,
     mut is_solid: impl FnMut(BlockPos) -> Option<bool>,
 ) -> f32 {
     let mut distance = wanted;
@@ -204,12 +239,12 @@ pub fn camera_distance(
         (-1.0, 1.0),
         (1.0, 1.0),
     ] {
-        let ray = back * wanted + (right * dx + up * dy) * COLLISION_SPREAD;
+        let ray = back * wanted + (right * dx + up * dy) * settings.collision_spread;
         let length = ray.length();
         if let Some(hit) = raycast(pivot.into(), ray.into(), length, &mut is_solid) {
             // Projected on `back`: how far behind the pivot this ray gets.
             let along = hit.distance * ray.dot(back) / length;
-            distance = distance.min(along - COLLISION_MARGIN);
+            distance = distance.min(along - settings.collision_margin);
         }
     }
     distance.max(0.0)
@@ -231,10 +266,34 @@ mod tests {
         move |p| Some(p.z == wall_z)
     }
 
+    /// [`camera_distance`] with the default settings.
+    fn distance(
+        pivot: Vec3,
+        back: Vec3,
+        right: Vec3,
+        up: Vec3,
+        wanted: f32,
+        is_solid: impl FnMut(BlockPos) -> Option<bool>,
+    ) -> f32 {
+        camera_distance(
+            pivot,
+            back,
+            right,
+            up,
+            wanted,
+            &OrbitCameraSettings::default(),
+            is_solid,
+        )
+    }
+
+    fn margin() -> f32 {
+        OrbitCameraSettings::default().collision_margin
+    }
+
     #[test]
     fn camera_stops_in_front_of_a_wall() {
         // Pivot at z = 0.5, camera wanted 6 blocks behind (+Z), wall at z in [3, 4).
-        let d = camera_distance(
+        let d = distance(
             Vec3::new(0.5, 10.5, 0.5),
             Vec3::Z,
             Vec3::X,
@@ -242,19 +301,19 @@ mod tests {
             6.0,
             wall(3),
         );
-        assert!((d - (2.5 - COLLISION_MARGIN)).abs() < 1e-4, "{d}");
+        assert!((d - (2.5 - margin())).abs() < 1e-4, "{d}");
     }
 
     #[test]
     fn camera_keeps_its_distance_without_obstacle() {
-        let d = camera_distance(Vec3::splat(0.5), Vec3::Z, Vec3::X, Vec3::Y, 6.0, wall(50));
+        let d = distance(Vec3::splat(0.5), Vec3::Z, Vec3::X, Vec3::Y, 6.0, wall(50));
         assert_eq!(d, 6.0);
     }
 
     #[test]
     fn corner_ray_catches_a_thin_pillar_beside_the_centre_ray() {
         // A one-block pillar at x = 1, off the centre ray (x = 0.9) but within the spread.
-        let d = camera_distance(
+        let d = distance(
             Vec3::new(0.9, 10.5, 0.5),
             Vec3::Z,
             Vec3::X,
@@ -262,13 +321,13 @@ mod tests {
             6.0,
             |p| Some(p.x == 1 && p.z == 4),
         );
-        assert!(d < 6.0 - COLLISION_MARGIN, "{d}");
+        assert!(d < 6.0 - margin(), "{d}");
     }
 
     #[test]
     fn camera_never_goes_behind_the_pivot() {
         // Pivot inside a solid block.
-        let d = camera_distance(Vec3::splat(0.5), Vec3::Z, Vec3::X, Vec3::Y, 6.0, |_| {
+        let d = distance(Vec3::splat(0.5), Vec3::Z, Vec3::X, Vec3::Y, 6.0, |_| {
             Some(true)
         });
         assert_eq!(d, 0.0);
@@ -276,7 +335,7 @@ mod tests {
 
     #[test]
     fn unknown_blocks_do_not_pull_the_camera_in() {
-        let d = camera_distance(Vec3::splat(0.5), Vec3::Z, Vec3::X, Vec3::Y, 6.0, |_| None);
+        let d = distance(Vec3::splat(0.5), Vec3::Z, Vec3::X, Vec3::Y, 6.0, |_| None);
         assert_eq!(d, 6.0);
     }
 
@@ -295,6 +354,7 @@ mod tests {
             .init_resource::<AccumulatedMouseScroll>()
             .init_resource::<MouseScrollPixelsPerLine>()
             .init_resource::<FlySpeed>()
+            .init_resource::<OrbitCameraSettings>()
             .add_systems(Update, (scroll_fly_speed, mouse_look));
         let camera = app.world_mut().spawn(OrbitCamera::default()).id();
         let player = app

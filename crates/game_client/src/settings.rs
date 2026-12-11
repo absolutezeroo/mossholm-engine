@@ -15,8 +15,9 @@
 //! - [`ClientSettings::insert_into`]: the resources, inserted before the plugins read them.
 //!
 //! The file has one section per settings resource (`debug`, `free_camera`, `meshing`,
-//! `toon`, `fly`, `remote`): each resource's `Default` stays the code default and
-//! the file only overrides it. Key bindings, colours and graph scales stay code values.
+//! `toon`, `fly`, `orbit_camera`, `animation`, `fog`, `lighting`, `connection`, `remote`):
+//! each resource's `Default` stays the code default and the file only overrides it. Key
+//! bindings, colours and graph scales stay code values.
 
 mod disk;
 mod layer;
@@ -43,13 +44,18 @@ pub use disk::{
 pub use layer::{ClientSettingsLayer, SETTINGS_VERSION};
 pub use view::ViewDistance;
 
+use crate::character::AnimationSettings;
 use crate::content::default_content_dir;
 use crate::debug::DebugSettings;
 use crate::debug::free_camera::FreeCameraSettings;
 use crate::debug::remote_settings::RemoteSettings;
+use crate::net::connection::ConnectionSettings;
+use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
 use crate::terrain::meshing::MeshingSettings;
 use crate::toon::ToonSettings;
+use crate::toon::fog::FogSettings;
+use crate::toon::lighting::LightingSettings;
 use read::Section as _;
 
 /// The allowlisted environment variables of the client (one per overridable field, ADR
@@ -90,6 +96,11 @@ pub struct ClientSettings {
     pub(crate) meshing: MeshingSettings,
     pub(crate) toon: ToonSettings,
     pub(crate) fly: FlyControls,
+    pub(crate) orbit_camera: OrbitCameraSettings,
+    pub(crate) animation: AnimationSettings,
+    pub(crate) fog: FogSettings,
+    pub(crate) lighting: LightingSettings,
+    pub(crate) connection: ConnectionSettings,
     /// Used by `debug_remote` builds only; kept in every build so the file's section is.
     pub(crate) remote: RemoteSettings,
     /// `section.field = value` for each section value the file set (the start-up log).
@@ -214,6 +225,11 @@ impl ClientSettings {
             layer.meshing.set_values(),
             layer.toon.set_values(),
             layer.fly.set_values(),
+            layer.orbit_camera.set_values(),
+            layer.animation.set_values(),
+            layer.fog.set_values(),
+            layer.lighting.set_values(),
+            layer.connection.set_values(),
             layer.remote.set_values(),
         ]
         .concat();
@@ -228,6 +244,11 @@ impl ClientSettings {
             meshing: MeshingSettings::default(),
             toon: ToonSettings::default(),
             fly: FlyControls::default(),
+            orbit_camera: OrbitCameraSettings::default(),
+            animation: AnimationSettings::default(),
+            fog: FogSettings::default(),
+            lighting: LightingSettings::default(),
+            connection: ConnectionSettings::default(),
             remote: RemoteSettings::default(),
             file_values,
         };
@@ -236,6 +257,11 @@ impl ClientSettings {
         layer.meshing.apply(&mut settings.meshing);
         layer.toon.apply(&mut settings.toon);
         layer.fly.apply(&mut settings.fly);
+        layer.orbit_camera.apply(&mut settings.orbit_camera);
+        layer.animation.apply(&mut settings.animation);
+        layer.fog.apply(&mut settings.fog);
+        layer.lighting.apply(&mut settings.lighting);
+        layer.connection.apply(&mut settings.connection);
         layer.remote.apply(&mut settings.remote);
         errors.into_result(LoadedSettings {
             settings,
@@ -268,7 +294,12 @@ impl ClientSettings {
             .insert_resource(self.free_camera)
             .insert_resource(self.meshing)
             .insert_resource(self.toon)
-            .insert_resource(self.fly);
+            .insert_resource(self.fly)
+            .insert_resource(self.orbit_camera)
+            .insert_resource(self.animation)
+            .insert_resource(self.fog)
+            .insert_resource(self.lighting)
+            .insert_resource(self.connection);
         #[cfg(feature = "debug_remote")]
         app.insert_resource(self.remote);
         app

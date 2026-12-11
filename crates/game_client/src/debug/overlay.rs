@@ -20,9 +20,6 @@ use super::{DebugAction, DebugSettings};
 use crate::debug::free_camera;
 use crate::player::control::LocalPlayer;
 
-const FONT_SIZE: f32 = 14.0;
-const BACKGROUND: Color = Color::srgba(0.0, 0.0, 0.0, 0.55);
-
 /// Whether the overlay is shown (F3 tap), and with the chord help (F3+H).
 #[derive(Resource, Default, PartialEq, Debug)]
 pub struct OverlayState {
@@ -49,17 +46,17 @@ pub fn plugin(app: &mut App) {
         );
 }
 
-fn spawn_panel(mut commands: Commands<'_, '_>) {
+fn spawn_panel(mut commands: Commands<'_, '_>, settings: Res<'_, DebugSettings>) {
     commands.spawn((
         OverlayPanel,
         // Bevy's default font is a FiraMono subset: monospace, ASCII only.
         Text::new(""),
         TextFont {
-            font_size: FontSize::Px(FONT_SIZE),
+            font_size: FontSize::Px(settings.overlay_font_size),
             ..default()
         },
         TextColor(Color::WHITE),
-        BackgroundColor(BACKGROUND),
+        BackgroundColor(settings.overlay_background),
         Node {
             position_type: PositionType::Absolute,
             top: px(4),
@@ -678,6 +675,7 @@ mod tests {
         let mut app = App::new();
         app.add_message::<DebugAction>()
             .init_resource::<OverlayState>()
+            .init_resource::<DebugSettings>()
             .add_systems(Startup, spawn_panel)
             .add_systems(Update, toggle);
         app.update();

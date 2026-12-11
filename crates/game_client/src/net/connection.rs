@@ -77,10 +77,24 @@ pub struct ServerConnection {
     pub transport: Transport,
 }
 
-/// First wait before a new UDP connection attempt; it doubles after each failure.
-const FIRST_RETRY: Duration = Duration::from_secs(2);
-/// Longest wait between two UDP connection attempts.
-const MAX_RETRY: Duration = Duration::from_secs(15);
+/// Connection tunables (INV-22): `Default` is the code default, the `connection` section of
+/// the client's `client.ron` (`crate::settings`) overrides it.
+#[derive(Resource, Clone, Debug, PartialEq)]
+pub struct ConnectionSettings {
+    /// First wait before a new UDP connection attempt, in ms; it doubles after each failure.
+    pub first_retry_ms: u64,
+    /// Longest wait between two UDP connection attempts, in ms.
+    pub max_retry_ms: u64,
+}
+
+impl Default for ConnectionSettings {
+    fn default() -> Self {
+        Self {
+            first_retry_ms: 2_000,
+            max_retry_ms: 15_000,
+        }
+    }
+}
 
 /// A UDP connection that has not succeeded yet: each failure (netcode times out when nobody
 /// answers, e.g. the client started before the server) schedules a new client entity.
@@ -99,14 +113,16 @@ struct Reconnect {
 }
 
 /// Wait before the next attempt after `failures` failed ones (1 or more): doubling from
-/// [`FIRST_RETRY`], capped at [`MAX_RETRY`].
-fn retry_delay(failures: u32) -> Duration {
+/// [`ConnectionSettings::first_retry_ms`], capped at [`ConnectionSettings::max_retry_ms`].
+fn retry_delay(failures: u32, settings: &ConnectionSettings) -> Duration {
     let doublings = failures.saturating_sub(1).min(8);
-    FIRST_RETRY.saturating_mul(1 << doublings).min(MAX_RETRY)
+    Duration::from_millis(settings.first_retry_ms)
+        .saturating_mul(1 << doublings)
+        .min(Duration::from_millis(settings.max_retry_ms))
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(
+    app.init_resource::<ConnectionSettings>().add_systems(
         Update,
         (
             connect.run_if(resource_exists::<ServerConnection>),
@@ -217,6 +233,7 @@ fn log_disconnected(
     trigger: On<'_, '_, Add<Disconnected>>,
     clients: Query<'_, '_, &Disconnected, With<Client>>,
     reconnect: Option<ResMut<'_, Reconnect>>,
+    settings: Res<'_, ConnectionSettings>,
 ) {
     let Ok(disconnected) = clients.get(trigger.entity) else {
         return;
@@ -229,7 +246,7 @@ fn log_disconnected(
         return;
     };
     reconnect.failures = reconnect.failures.saturating_add(1);
-    let delay = retry_delay(reconnect.failures);
+    let delay = retry_delay(reconnect.failures, &settings);
     reconnect.failed = Some(trigger.entity);
     reconnect.wait = Some(delay);
     warn!(
@@ -268,9 +285,15 @@ mod tests {
 
     #[test]
     fn retry_delay_doubles_then_caps() {
-        let secs: Vec<u64> = (1..=6).map(|n| retry_delay(n).as_secs()).collect();
+        let settings = ConnectionSettings::default();
+        let secs: Vec<u64> = (1..=6)
+            .map(|n| retry_delay(n, &settings).as_secs())
+            .collect();
         assert_eq!(secs, [2, 4, 8, 15, 15, 15]);
-        assert_eq!(retry_delay(u32::MAX), MAX_RETRY);
+        assert_eq!(
+            retry_delay(u32::MAX, &settings),
+            Duration::from_millis(settings.max_retry_ms)
+        );
     }
 
     /// The reconnect logic alone: no lightyear plugin, so nothing binds a socket or talks

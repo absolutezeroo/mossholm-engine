@@ -21,6 +21,7 @@ mod spawn;
 use bevy::prelude::*;
 use game_content::CharacterDef;
 
+pub(crate) use animation::AnimationSettings;
 pub use spawn::Character;
 
 /// Adds modular characters, built from this definition (the core humanoid today).

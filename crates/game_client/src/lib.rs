@@ -34,6 +34,7 @@ pub use net::connection::{ServerConnection, ServerTarget, Transport, authenticat
 use player::camera::OrbitCamera;
 pub use settings::{ClientSettings, ViewDistance};
 use terrain::chunks::Appearances;
+use toon::lighting::LightingSettings;
 pub use terrain::textures::BlockTextures;
 
 const SKY: Color = Color::srgb(0.55, 0.78, 0.95);
@@ -78,6 +79,7 @@ pub fn build_app(
     stop_requests: stop::StopRequests,
 ) -> App {
     let mut app = App::new();
+    let ambient_brightness = settings.lighting.ambient_brightness;
     settings.insert_into(&mut app);
     app.add_plugins((
         stop::default_plugins(DefaultPlugins.set(asset_plugin(content_dir)), &stop_requests),
@@ -98,7 +100,7 @@ pub fn build_app(
         .insert_resource(ClearColor(SKY))
         .insert_resource(GlobalAmbientLight {
             color: Color::WHITE,
-            brightness: 600.0,
+            brightness: ambient_brightness,
             ..default()
         })
         .add_systems(Startup, spawn_camera_and_light);
@@ -119,7 +121,7 @@ fn asset_plugin(content_dir: &Path) -> AssetPlugin {
     }
 }
 
-fn spawn_camera_and_light(mut commands: Commands<'_, '_>) {
+fn spawn_camera_and_light(mut commands: Commands<'_, '_>, lighting: Res<'_, LightingSettings>) {
     commands.spawn((
         Camera3d::default(),
         // Placed every frame by `camera::follow_target`.
@@ -134,7 +136,7 @@ fn spawn_camera_and_light(mut commands: Commands<'_, '_>) {
     ));
     commands.spawn((
         DirectionalLight {
-            illuminance: 8_000.0,
+            illuminance: lighting.sun_illuminance,
             shadow_maps_enabled: true,
             ..default()
         },

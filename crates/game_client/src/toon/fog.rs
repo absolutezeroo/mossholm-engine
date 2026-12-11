@@ -17,7 +17,9 @@ use crate::settings::view::ViewDistance;
 
 use super::finite_clamp;
 
-/// The fog tunables (INV-22; `Default` until the client settings layer, step C5).
+/// The fog tunables (INV-22): `Default` is the code default, the `fog` section of the client's
+/// `client.ron` (`crate::settings`) overrides it. Values are clamped where used
+/// ([`fog_range`]).
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct FogSettings {
     /// Where the fog starts, as a fraction of where it is opaque (0 to 1).
