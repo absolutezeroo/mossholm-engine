@@ -28,9 +28,9 @@ fn main() -> anyhow::Result<()> {
     // `VOXEL_SERVER_CONFIG` if any (solo needs no file).
     let loaded = game_server::load_integrated(&game_server::process_env)?;
     // ponytail: the worlds folder is `worlds/` in the working directory (the server's code
-    // default) until the client settings (step C5) give the player's data folder: pass it here
-    // with `config.default_worlds_dir(...)`, which keeps `server.ron` and `VOXEL_WORLDS_DIR`
-    // first.
+    // default). The client settings (step C5) put `client.ron` in the user config folder but
+    // chose no data folder for worlds: once one is chosen, pass it here with
+    // `config.default_worlds_dir(...)`, which keeps `server.ron` and `VOXEL_WORLDS_DIR` first.
     let config = loaded.config;
     // The player's settings (`client.ron` in the user config folder, created if missing; a
     // faulty value resets itself with a warning). The connection variables are ignored: the

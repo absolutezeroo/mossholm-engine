@@ -206,8 +206,6 @@ impl StatusSource<'_, '_> {
             free_camera,
             target,
             target_name,
-            // ponytail: walks every loaded chunk; fine at debug time, keep a count in
-            // `VoxelWorld` if chunk streaming makes the world large.
             chunks_loaded: self.world.len(),
             chunks_meshed: self.chunk_entities.len(),
             view_distance: ViewDistanceStatus {

@@ -674,8 +674,8 @@ fn past_the_global_cap_the_longest_journals_go_first() {
 }
 
 /// A journal older than `chunk_checkpoint_age_ticks` gets a checkpoint, ticks compared with
-/// wrapping arithmetic (the tick wraps after years); old journals beyond the budget go round
-/// robin in the next ticks.
+/// wrapping arithmetic (the tick wraps after years); old journals beyond the budget go in the
+/// next ticks, oldest first (the head of `age_order`).
 #[test]
 fn old_journals_get_checkpoints_across_a_tick_wrap() {
     let messages = messages_of(0..3);

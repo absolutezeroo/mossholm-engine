@@ -60,8 +60,10 @@ fn draw_target(targeted: Res<'_, TargetedBlock>, mut gizmos: Gizmos<'_, '_>) {
     }
 }
 
-/// First solid block along the camera ray (`dir`: unit vector), ignoring what lies between
-/// the camera and the character's depth, accepted only if [`within_reach`] of `eye`.
+/// First block along the camera ray (`dir`: unit vector) that the predicate `is_solid` accepts
+/// (`Some(true)`; `None`, an unloaded cell, stops the ray without a hit), ignoring what lies
+/// between the camera and the character's depth, accepted only if [`within_reach`] of `eye`.
+/// The game passes `chunks::is_targetable` (any block but air, solid or not).
 pub fn aim(
     camera: Vec3,
     dir: Vec3,

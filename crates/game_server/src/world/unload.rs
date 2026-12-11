@@ -15,11 +15,10 @@
 //!
 //! An idle chunk waits for its saves (`ChunkSaves`, steps S4b-6a and S4b-6b): one whose last
 //! save the writer has not confirmed stays loaded; a modified one also needs a checkpoint
-//! (`ChunkSaves::is_on_disk`: never without a world database, where nothing saves edits, nor
-//! once the saves halted, as before S4b-6b); an
-//! explored one waits for its first save (the checkpoint scheduler serves it first, within
-//! `max_unload_waits`). A later sweep unloads it, and it leaves the modified set: the caps
-//! below count modified chunks **in memory**.
+//! (`ChunkSaves::is_on_disk`), so it stays loaded for good without a world database (nothing
+//! saves edits) or once the saves halted; an explored one waits for its first save (the
+//! checkpoint scheduler serves it first, within `max_unload_waits`). A later sweep unloads
+//! it, and it leaves the modified set: the caps below count modified chunks **in memory**.
 //!
 //! Their number is capped twice (rules of `crate::edit`): each connection may modify at most
 //! `max_modified_chunks_per_client` new chunks (fairness: one client cannot use up the room
@@ -30,9 +29,9 @@
 //! successive connections of one player (4 at the defaults) can fill the global cap, never
 //! exceed it.
 // ponytail: the quota counts every first edit of a chunk by a connection, also of chunks
-// unloaded since, so a long session that builds in many places reaches it. Once the crash
-// tests (S4b-9) back the saves, both caps can be raised and the quota can follow the
-// player's resident chunks (`PlayerId`) rather than the connection.
+// unloaded since, so a long session that builds in many places reaches it. The crash tests
+// (S4b-9) now back the saves: both caps can be raised and the quota can follow the player's
+// resident chunks (`PlayerId`) rather than the connection, as `docs/ROADMAP.md` schedules.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -43,9 +42,9 @@ use game_voxel::ChunkPos;
 use super::{ChunkMessages, ChunkSaves, Retained, WorldLimits, round_robin};
 use crate::streaming::ChunkStream;
 
-/// Default ticks an unmodified chunk nobody wants stays loaded: 30 s (Luanti: 29 s), so a
-/// player turning back finds it without regeneration. Server setting
-/// `chunk_unload_delay_ticks`.
+/// Default ticks a chunk nobody wants stays loaded before it may unload (once everything about
+/// it is on disk): 30 s (Luanti: 29 s), so a player turning back finds it without a load or a
+/// regeneration. Server setting `chunk_unload_delay_ticks`.
 pub const DEFAULT_UNLOAD_DELAY_TICKS: u32 = 30 * TICK_HZ;
 /// Code ceiling of `chunk_unload_delay_ticks`: one hour.
 pub const MAX_UNLOAD_DELAY_TICKS: u32 = 3600 * TICK_HZ;
@@ -81,7 +80,7 @@ pub struct ChunkResidency {
     modified: BTreeSet<ChunkPos>,
     /// Whether the global cap was reached (logged once: an operator alert).
     warned_full: bool,
-    /// Loaded, unmodified chunks seen unwanted, with the tick they were first seen so.
+    /// Loaded chunks seen unwanted (modified or not), with the tick they were first seen so.
     idle_since: BTreeMap<ChunkPos, Tick>,
     /// The last chunk the sweep looked at.
     cursor: Option<ChunkPos>,

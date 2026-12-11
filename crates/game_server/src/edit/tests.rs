@@ -436,7 +436,7 @@ fn floor_chunks() -> Vec<ChunkPos> {
     chunks
 }
 
-/// Modified chunks cannot be unloaded before chunk persistence, so each connection may
+/// Modified chunks stay in memory until their edits are on disk, so each connection may
 /// modify at most its quota of new chunks: one connection over its quota never blocks
 /// another, and edits in chunks already modified (by anyone) keep working.
 #[test]

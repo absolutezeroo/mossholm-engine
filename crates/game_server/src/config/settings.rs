@@ -166,7 +166,8 @@ pub struct ServerConfig {
     /// set here (file or environment) that differs from it refuses the start
     /// (`world::open_world`), the default does not.
     pub seed: Sourced<u64>,
-    /// Radius, in chunks, of the spawn area generated at startup (`world::spawn_area`).
+    /// Radius, in chunks, of the spawn area loaded or generated at startup
+    /// (`world::spawn_area`).
     pub spawn_pregen_radius: Sourced<i32>,
     /// Whether the file's value of `spawn_pregen_radius` came from its deprecated key
     /// `world_radius` (for error messages).

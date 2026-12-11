@@ -1,4 +1,6 @@
-//! Client <-> server network protocol: message types, versioning, codec.
+//! Client <-> server network protocol: message types and versioning. No codec of its own yet:
+//! lightyear, registered in `game_net`, encodes and decodes these types with postcard through
+//! their serde impls, and the hand-written ones bound what they read ([`EncodedChunk`]).
 //!
 //! Rules: see `crates/game_protocol/AGENTS.md` and `docs/adr/0004-serialization.md`.
 //! This crate does not depend on Bevy and must never panic on network input.

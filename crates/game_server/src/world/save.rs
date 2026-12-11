@@ -11,7 +11,7 @@
 //! optional checkpoints to each tick's batch, never two of one chunk, in this order: chunks
 //! the unload sweep waits to drop that still need a first save, then the longest journals
 //! while all the loaded chunks' rows together exceed `max_journal_rows`, then journals older
-//! than `chunk_checkpoint_age_ticks` (round robin), then the **first save** of each explored
+//! than `chunk_checkpoint_age_ticks` (oldest first), then the **first save** of each explored
 //! chunk (generated and integrated with nothing on disk; round robin). A chunk never edited is
 //! saved too, so a later generator version cannot change terrain players have seen. No first
 //! saves while the server stops: such a chunk is generated again identical, and the final
@@ -528,7 +528,7 @@ fn checkpoint_of(messages: &ChunkMessages, pos: ChunkPos) -> Option<Checkpoint> 
     })
 }
 
-/// Sends the tick's chunk saves, after every edit of the tick (`Update`). Also in
+/// Sends the tick's chunk saves, in `PostUpdate`, after every edit of the tick. Also in
 /// [`FinalSave`], which runs until its batch is queued; while the server stops, the scheduler
 /// gives no first saves. Without a world database (tests), nothing is kept.
 pub(crate) fn commit_chunk_saves(

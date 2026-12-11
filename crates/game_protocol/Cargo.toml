@@ -1,6 +1,6 @@
 [package]
 name = "game_protocol"
-description = "Client<->server network messages, versioning and codec. No Bevy."
+description = "Client<->server network messages and versioning (postcard through serde, decoded by lightyear in game_net). No Bevy."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

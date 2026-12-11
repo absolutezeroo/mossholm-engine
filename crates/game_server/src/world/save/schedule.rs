@@ -123,7 +123,7 @@ impl ChunkSaves {
                 }
             }
         }
-        // 3. Journals older than the age, round robin.
+        // 3. Journals older than the age, oldest first.
         if budget > 0 {
             let now = schedule.now;
             // Oldest first: the head of `age_order` until a journal younger than the age.

@@ -187,9 +187,11 @@ pub struct ChunkGeneration {
     /// cancelled first, then `TaskPool`'s `Drop` closes the pool and joins its threads, which
     /// waits at most for the chunks being generated at that moment.
     pool: Option<TaskPool>,
-    /// Chunks whose generation failed: never loaded, never retried, skipped by the streams.
-    /// Empty unless there is a bug (a panicking generator; an encoded chunk always fits a
-    /// payload, `game_voxel`'s `MAX_ENCODED_CHUNK_LEN`), and a subset of the world's chunks.
+    /// Chunks whose generation failed or whose saved bytes are unreadable (quarantined): never
+    /// loaded this run, never retried, skipped by the streams. A generation failure is a bug
+    /// (a panicking generator; an encoded chunk always fits a payload, `game_voxel`'s
+    /// `MAX_ENCODED_CHUNK_LEN`); a quarantined chunk is a damaged database row. A subset of the
+    /// world's chunks.
     failed: BTreeSet<ChunkPos>,
     /// Chunks whose load failed for a passing reason, with the tick from which they may be
     /// acquired again: never generated meanwhile.

@@ -13,8 +13,8 @@
 //!    [`REACH_SLACK`] of the eye of the **server's** player position;
 //! 6. the changed cell's chunk is already modified (by anyone), or both fewer than
 //!    `max_modified_chunks` chunks are modified and this connection modified fewer than
-//!    `max_modified_chunks_per_client` (modified chunks stay in memory until chunk
-//!    persistence: `world/unload.rs`);
+//!    `max_modified_chunks_per_client` (a modified chunk stays in memory until its edits are
+//!    on disk: `world/unload.rs`);
 //! 7. `try_edit` with every player's box and the per-connection cooldown, in server ticks.
 //!
 //! Line of sight is not checked: the client does not send a look direction, and the shared

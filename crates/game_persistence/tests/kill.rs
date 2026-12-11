@@ -419,7 +419,7 @@ fn run(seed: u64, moment: Moment) -> (TempDir, u32, u32) {
 }
 
 /// Kills the child at the `pass`-th pass of `point` and checks that the database holds exactly
-/// `expected(pass)` ticks.
+/// `ticks` ticks (the caller's expectation for that point and pass).
 fn kill_at_point(seed: u64, point: &'static str, pass: u32, ticks: u32) {
     let (temp, acked, sent) = run(seed, Moment::Point(point, pass));
     assert!(

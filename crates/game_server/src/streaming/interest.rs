@@ -41,7 +41,9 @@ impl Interest {
     };
 
     /// `None` unless `2 <= radius <= MAX_STREAMING_RADIUS` and `1 <= half_height <= MAX_HALF_HEIGHT`:
-    /// the lower bounds keep [`Interest::drawn`] non-empty.
+    /// the lower bounds keep [`Interest::drawn`] non-empty. These bounds apply to the sent
+    /// cylinder only: [`Interest::retained`] adds [`HYSTERESIS`] beyond them (up to
+    /// `MAX_STREAMING_RADIUS + 2` and `MAX_HALF_HEIGHT + 2`).
     pub const fn new(radius: i32, half_height: i32) -> Option<Self> {
         if 2 <= radius
             && radius <= MAX_STREAMING_RADIUS

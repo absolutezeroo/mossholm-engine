@@ -8,9 +8,10 @@
 //! - Start-up reads (block names, `world_meta`) go through the writer connection; chunk loads
 //!   through readers that own read-only connections (`writer/load.rs`): WAL readers never wait
 //!   for the writer and see the last commit.
-//! - PRAGMAs, set on every connection: WAL (persistent, set when the file is created, with
-//!   `page_size` and `auto_vacuum` before the first table), `synchronous` from
-//!   [`Durability`], `foreign_keys`, `busy_timeout`, `journal_size_limit`, no memory map.
+//! - PRAGMAs: on every connection `foreign_keys`, `busy_timeout` and no memory map; on the
+//!   writer also WAL (persistent, set when the file is created, with `page_size` and
+//!   `auto_vacuum` before the first table), `synchronous` from [`Durability`] and
+//!   `journal_size_limit`.
 //! - Opening runs `PRAGMA quick_check` (a setting) and the embedded migrations.
 
 mod chunks;

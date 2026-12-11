@@ -3,7 +3,7 @@
 This crate describes the wire format. It is read by code exposed to the Internet: every incoming byte can be hostile.
 
 - **No Bevy, no I/O.** Only `serde`, `postcard`, `thiserror` and `game_voxel`. Must remain fuzzable on its own.
-- **Decoding never panics**: no `unwrap`, `expect`, `panic!` or `[i]` indexing (`clippy::indexing_slicing` enabled). It returns `Result<_, DecodeError>`.
+- **Decoding never panics**: no `unwrap`, `expect`, `panic!` or `[i]` indexing (`clippy::indexing_slicing` enabled). The crate has no codec of its own yet: lightyear, registered in `game_net`, decodes messages with postcard through their serde impls, and a hand-written `Deserialize` (`EncodedChunk`) checks its bound before allocating and fails with a serde error. The planned codec of its own (`ClientMessage`/`ServerMessage`) will return `Result<_, DecodeError>` (planned: no such type here yet).
 - **Everything is bounded**: `Vec`/`String` have a maximum length checked at decoding (no unbounded `Vec<T>`). An encoded message fits in under 1200 bytes, except chunk data, which goes through the dedicated channel and is fragmented.
 - **Evolution**: postcard encodes the variant index and the field order. Add variants **at the end**, reorder nothing, remove nothing without a bump. No `#[non_exhaustive]`. `#[serde(default)]` provides **no** compatibility with postcard.
 - **Any format change**: `PROTOCOL_VERSION` + 1, entry in `PROTOCOL_CHANGELOG.md`, golden test (`tests/snapshots/`) updated. Check: `cargo xtask protocol-check origin/main`.

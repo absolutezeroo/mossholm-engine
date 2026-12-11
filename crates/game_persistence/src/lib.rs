@@ -9,8 +9,9 @@
 //! - [`WriterThread`]: flushed and joined after the app has returned.
 //!
 //! Today the database holds the world's block name table (ADR 0009), `world_meta` (the
-//! content hash) and the chunk tables with their key and blob types ([`ChunkKey`],
-//! [`ChunkBlob`], step S4b-1); chunk requests (S4b), players (S4c) and items (ADR 0023 to
+//! content hash), the chunk tables ([`ChunkKey`], [`ChunkBlob`]: written by each tick's
+//! [`TickBatch`], read by [`ChunkLoads`], step S4b) and the player tables (written by the
+//! same [`TickBatch`], step S4c-2; their loads come with step S4c-3). Items (ADR 0023 to
 //! 0025) follow on the same writer and the same ordered stream.
 
 mod batch;

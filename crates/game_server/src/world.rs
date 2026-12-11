@@ -1,7 +1,8 @@
-//! The world the server simulates and sends. Only the spawn area is generated at startup
-//! ([`ServerWorld::new`]); the rest is generated on demand around the players, off the tick
-//! (`generation.rs`), dropped from memory once no player has wanted it for a while if it was
-//! never modified (`unload.rs`), and streamed to each client around its player
+//! The world the server simulates and sends. Only the spawn area is made ready at startup
+//! ([`ServerWorld::open`]: loaded from the world database, else generated); the rest is
+//! acquired on demand around the players, off the tick (`generation.rs`: loaded, else
+//! generated), dropped from memory once no player has wanted it for a while and everything
+//! about it is on disk (`unload.rs`), and streamed to each client around its player
 //! (`crate::streaming`).
 //!
 //! The loaded world is two resources kept in step: [`VoxelWorld`] (the blocks, read by the
@@ -73,13 +74,13 @@ pub use unload::{
 // points can be chosen.
 const SPAWN_COLUMN: (i32, i32) = (0, 0);
 
-/// Default radius, in chunks, of the area generated at startup around the spawn chunk
+/// Default radius, in chunks, of the area made ready at startup around the spawn chunk
 /// ([`spawn_area`]): wide enough that the client can draw the 3 x 3 chunk columns around a
 /// new player (each needs its 26 neighbours) without waiting for generation. Server setting
 /// `spawn_pregen_radius`.
 pub const DEFAULT_SPAWN_PREGEN_RADIUS: i32 = 3;
-/// Code ceiling of `spawn_pregen_radius`: generation at startup is synchronous (201 columns of
-/// 17 layers at 8).
+/// Code ceiling of `spawn_pregen_radius`: the spawn area is loaded or generated synchronously
+/// at startup (201 columns of 17 layers at 8).
 pub const MAX_SPAWN_PREGEN_RADIUS: i32 = 8;
 
 /// Every loaded chunk as its `ChunkData` message (at its latest revision), keyed by its
@@ -117,8 +118,8 @@ pub struct WorldLimits {
     /// Threads of the server's generation pool; [`AUTO_GENERATION_THREADS`] (0) sizes it
     /// from the machine (`generation_threads`).
     pub generation_threads: usize,
-    /// Ticks an unmodified chunk stays loaded once no player wants it
-    /// (`chunk_unload_delay_ticks`).
+    /// Ticks a chunk stays loaded once no player wants it, before it may unload (once
+    /// everything about it is on disk, `unload.rs`) (`chunk_unload_delay_ticks`).
     pub unload_delay_ticks: u32,
     /// Modified chunks kept in memory at most; an edit that would modify one more is refused
     /// (`max_modified_chunks`).
@@ -239,13 +240,14 @@ pub(crate) fn plugin(app: &mut App) {
     ));
 }
 
-/// The world at startup: the generator, the spawn point and the spawn area, generated.
+/// The world at startup: the generator, the spawn point and the spawn area, each chunk loaded
+/// from the world database or, never saved, generated ([`ServerWorld::open`]).
 pub struct ServerWorld {
     pub voxels: VoxelWorld,
     pub messages: ChunkMessages,
     pub spawn: SpawnPoint,
     pub generator: ChunkGenerator,
-    /// The chunks generated at startup, kept loaded for good (pinned) so that every new
+    /// The chunks made ready at startup, kept loaded for good (pinned) so that every new
     /// player spawns on terrain at once, like Minecraft's spawn chunks.
     pub spawn_area: BTreeSet<ChunkPos>,
     /// The spawn chunks read back from the world database, with their journal rows.
@@ -362,7 +364,7 @@ impl ServerWorld {
     }
 }
 
-/// The chunks generated at startup around the spawn chunk `centre`: those within `radius`
+/// The chunks made ready at startup around the spawn chunk `centre`: those within `radius`
 /// horizontally (`dx² + dz² <= radius²`) and vertically (`|dy| <= radius`), in the world,
 /// in `ChunkPos` order. A negative radius is empty; one above [`MAX_SPAWN_PREGEN_RADIUS`]
 /// counts as that ceiling.

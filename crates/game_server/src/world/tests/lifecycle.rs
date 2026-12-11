@@ -431,7 +431,7 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
     /// Any sequence of explorations, edits, ticks, writer commits and failures, reply drains
-    /// and unload attempts keeps the four properties of the module documentation.
+    /// and unload attempts keeps the five properties of the module documentation.
     #[test]
     fn a_chunks_life_never_loses_a_confirmed_save(actions in prop::collection::vec(action(), 1..80)) {
         let mut model = Model::default();

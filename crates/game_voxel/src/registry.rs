@@ -46,7 +46,8 @@ pub struct BlockDef {
     /// Namespaced name, `namespace:path`, both parts in `[a-z0-9_]`, e.g. `core:stone`.
     pub name: String,
     pub flags: BlockFlags,
-    /// sRGB colour used by the client until blocks have textures.
+    /// Map colour, sRGB 0-255: one colour per block for maps and other flat uses; terrain
+    /// rendering uses the block's textures instead.
     pub color: [u8; 3],
 }
 

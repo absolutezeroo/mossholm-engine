@@ -7,8 +7,8 @@ The only crate that knows the network library (lightyear 0.31.0, ADR 0003). Swit
 - **lightyear features**: `std, client, server, netcode, udp, input_native, replication, prediction` (+ `crossbeam` as a dev-dependency). No `compression_lz4`, no `interpolation` as long as we smooth at render time, nothing that renders: `cargo xtask deps-check` forbids `wgpu`/`bevy_render`/`winit` under `game_net`. The workspace dependency uses `default-features = false`.
 - Channels (ADR 0003, amendment of 2026-12-07):
   - inputs: `InputPlugin::<MoveAction>` (lightyear's internal channel);
-  - `WorldChannel`, server → client, reliable ordered, priority `WORLD_CHANNEL_PRIORITY` (0.5): `WorldToClient` (ADR 0014);
-  - `IntentChannel`, client → server, ordered reliable, priority 1.0: `ClientIntent` (`EditRequest`, v3; `ChunkAck`, v4); registered after the input (v3);
+  - `WorldChannel`, server → client, reliable ordered, priority `WORLD_CHANNEL_PRIORITY` (0.5): `WorldToClient` (`ChunkData`, `ChunkUnload`, `BlockChanged`, `EditAck`, `ViewDistance` since v7; ADR 0014);
+  - `IntentChannel`, client → server, ordered reliable, priority 1.0: `ClientIntent` (`EditRequest`, v3; `ChunkAck`, v4; `SetViewDistance`, v7); registered after the input (v3);
   - pre-game: registered with its first messages (N7).
 - Sending: `MessageSender<M>::send::<Channel>(msg)` on the link entity (server: the client's `ClientOf`). Receiving: `MessageReceiver<M>::receive()` within the frame (`Update` works); lightyear clears unread messages in `Last`.
 - One message enum per (channel, direction) pair, registered **in a fixed order** in `protocol.rs` (channels, messages, components, inputs): lightyear numbers them in registration order. Add at the end.

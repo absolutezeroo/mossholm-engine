@@ -1,7 +1,8 @@
 //! Prefilling a world (step S4b-5e of `reports/Chunk existence index.md`): writes the
 //! generated cylinder around the spawn chunk into the world database as checkpoints, so a
-//! benchmark can fill from a saved world (every acquire a hit) before S4b-6 saves explored
-//! chunks by itself. A tool for `examples/prefill_world.rs`, never called by the server.
+//! benchmark (`cargo xtask fly-bench --seed N`) fills from a saved world, every acquire a
+//! hit, without first flying over it (the server saves explored chunks itself since S4b-6).
+//! A benchmark fixture for `examples/prefill_world.rs`, never called by the server.
 //!
 //! It never overwrites a saved chunk (that would replace players' edits with fresh terrain):
 //! every chunk is looked up first and skipped when the database has it. Generation runs on

@@ -106,8 +106,9 @@ fn read_block_files(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
 
 /// Builds the world generator of the opened world (the seed and settings of its `world.ron`,
 /// never the configuration's, and the world's own block ids), places the spawn point and
-/// generates the spawn area (see [`ServerWorld::new`]), synchronously, and logs how long it
-/// took. The rest of the world is generated on demand once the app runs. The seed is logged
+/// makes the spawn area ready (see [`ServerWorld::open`]: each chunk loaded from the world
+/// database, else generated), synchronously, and logs how long it took. The rest of the world
+/// is acquired on demand once the app runs. The seed is logged
 /// at `debug` only: it reveals the whole world. The caller then inserts the world's registry
 /// and database into the app.
 pub fn generate_world(config: &ServerConfig, world: &LoadedWorld) -> anyhow::Result<ServerWorld> {

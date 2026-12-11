@@ -12,7 +12,7 @@ pub const DEFAULT_BUSY_TIMEOUT_MS: u32 = 5_000;
 pub const DEFAULT_JOURNAL_SIZE_LIMIT_MIB: u32 = 64;
 /// Default number of chunk readers (one read-only connection each).
 pub const DEFAULT_READ_CONNECTIONS: u32 = 2;
-/// Default capacity of the request queue (and of the reply queue).
+/// Default capacity of the request queue (and of the reply and chunk load queues).
 pub const DEFAULT_QUEUE_CAPACITY: usize = 1_024;
 
 /// When a commit reaches the disk (`PRAGMA synchronous`, in WAL mode).
@@ -43,7 +43,9 @@ pub struct DbSettings {
     /// 1 is better on a hard disk; more than 4 only after a measurement.
     pub read_connections: u32,
     /// Requests queued for the writer at most: a full queue refuses the next one
-    /// ([`crate::SendError::Full`]), it never blocks the caller.
+    /// ([`crate::SendError::Full`]), it never blocks the caller. Also the capacity of the reply
+    /// queue and of the chunk load queue (where a full queue makes
+    /// [`crate::ChunkLoads::load`] wait for room, on its caller's task pool). At least 1.
     pub queue_capacity: usize,
     /// Run `PRAGMA quick_check` when opening (reads the whole file).
     pub quick_check: bool,

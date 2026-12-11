@@ -45,7 +45,8 @@ pub enum Request {
     /// Answers once every request sent before is committed, after a passive WAL checkpoint:
     /// [`Outcome::Flushed`].
     Flush,
-    /// Commits one tick's chunk journal rows and checkpoints in one transaction (step S4b-2):
+    /// Commits one tick's [`TickBatch`] in one transaction: its new players, joins, chunk
+    /// journal rows, checkpoints and player saves (steps S4b-2 and S4c-2).
     /// [`Outcome::TickCommitted`] with the checkpoints now on disk. A failure writes nothing
     /// of the tick.
     CommitTick(TickBatch),

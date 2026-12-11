@@ -29,11 +29,13 @@ pub const fn protocol_id(version: u32) -> u64 {
 pub const PROTOCOL_ID: u64 = protocol_id(PROTOCOL_VERSION);
 
 /// Server -> client, reliable ordered: `WorldToClient` only (chunks, unloads, block changes,
-/// edit acks; ADR 0014). Send with `MessageSender<WorldToClient>::send::<WorldChannel>`.
+/// edit acks, the applied `ViewDistance`; ADR 0014). Send with
+/// `MessageSender<WorldToClient>::send::<WorldChannel>`.
 pub struct WorldChannel;
 
-/// Client -> server, reliable ordered: `ClientIntent` only (edit requests, `ChunkAck`; later
-/// the other player intents, ADR 0003 amended). Default priority. Send with
+/// Client -> server, reliable ordered: `ClientIntent` only (edit requests, `ChunkAck`,
+/// `SetViewDistance`; later the other player intents, ADR 0003 amended). Default priority.
+/// Send with
 /// `MessageSender<ClientIntent>::send::<IntentChannel>` on the `Client` entity.
 pub struct IntentChannel;
 

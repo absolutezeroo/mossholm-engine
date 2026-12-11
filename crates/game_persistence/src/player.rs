@@ -1,9 +1,10 @@
 //! Players in the world database (`reports/Player persistence S4c.md`, step S4c-1; ADR 0006
 //! amendment "player persistence design"): the rows of the `player`, `player_identity` and
 //! `player_state` tables (migration `20261211120000_players`) as types, and their decoding.
-//! Values read back are untrusted: each decoder mirrors its column's `CHECK`s and answers
-//! [`DbError::Corrupt`] otherwise. Writes (players in the tick batch) come with step S4c-2,
-//! reads (on the reader lane) with S4c-3.
+//! Values read back are untrusted: each decoder is at least as strict as its column's
+//! `CHECK`s (a session must also fit in a `u32`) and answers [`DbError::Corrupt`] otherwise.
+//! Writes (players in the tick batch, `database/players.rs`) came with step S4c-2; reads (on
+//! the reader lane) come with S4c-3.
 
 use std::num::NonZeroU32;
 
