@@ -47,7 +47,9 @@ fn the_marks_wrap_main_and_split_it_into_phases() {
 
 #[test]
 fn a_tick_is_measured_whole_and_by_phase() {
-    let sleep = Duration::from_millis(5);
+    // Far above what an empty phase takes even when the machine is busy (a 5 ms sleep once
+    // lost to another phase preempted longer under a full parallel test run).
+    let sleep = Duration::from_millis(50);
     let mut app = app(sleep);
     app.update();
     let first = metrics(&app);
