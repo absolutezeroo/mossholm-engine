@@ -228,6 +228,8 @@ const MIN_DENSITY: f32 = 0.05;
 const MIN_DENSITY_BAND: f32 = 0.01;
 /// Fewest vertices allowed per section: one blade of one segment (a triangle).
 const MIN_CHUNK_VERTICES: usize = 3;
+/// Levels of a blade's check table ([`Blade::directions`]): `CHECK_LEVELS + 1` heights.
+const LEVELS: usize = CHECK_LEVELS as usize + 1;
 /// Heights at which a blade is checked against its region: `t = i / CHECK_LEVELS` holds every
 /// vertex level `k / n` of every segment count `n` up to [`MAX_SEGMENTS`] (12 is a multiple
 /// of 1, 2, 3 and 4: checked by a test), so a blade fits the same at every density step.
@@ -943,6 +945,27 @@ impl Blade {
         self.yaw + self.twist * t
     }
 
+    /// The direction across the blade at each check level `t = i / CHECK_LEVELS` (the levels
+    /// of every vertex, whatever its segment count): computed once per blade (a sine and a
+    /// cosine each), read by [`Blade::fit`] and by the vertices, so the fit checks exactly
+    /// the directions drawn.
+    fn directions(&self) -> [Vec2; LEVELS] {
+        // The yaw grows linearly with `t` (the twist): each level is the one below turned
+        // by the same angle, so two sines and two cosines for the 13 levels. Rounding drifts
+        // by about 1e-7 over the 12 turns, far below anything visible.
+        let (sin, cos) = self.yaw.sin_cos();
+        let (step_sin, step_cos) = (self.twist / f32::from(CHECK_LEVELS)).sin_cos();
+        let mut direction = Vec2::new(cos, sin);
+        std::array::from_fn(|_| {
+            let here = direction;
+            direction = Vec2::new(
+                direction.x * step_cos - direction.y * step_sin,
+                direction.x * step_sin + direction.y * step_cos,
+            );
+            here
+        })
+    }
+
     /// The direction across the blade at `t` (x, z): from its left vertex to its right one.
     fn across(&self, t: f32) -> Vec2 {
         let yaw = self.yaw_at(t);
@@ -971,13 +994,19 @@ impl Blade {
     /// corner), and returns how far the shader may bend it toward each closed side: its bent
     /// vertices stay within `slack` of the side. A vertex at `t` moves by at most `bend × h t²`
     /// across (`grass.wesl`: its share `t` of the bend times its height `h t`).
-    fn fit(&mut self, root: [f32; 2], openings: Openings, widen: f32, slack: f32) -> BendRoom {
-        // Each level's drift and direction across, computed once for both passes (the
-        // direction costs a sine and a cosine).
-        let levels: [f32; CHECK_LEVELS as usize + 1] =
+    fn fit(
+        &mut self,
+        root: [f32; 2],
+        openings: Openings,
+        widen: f32,
+        slack: f32,
+        directions: &[Vec2; LEVELS],
+    ) -> BendRoom {
+        // Each level's drift, computed once for both passes.
+        let levels: [f32; LEVELS] =
             std::array::from_fn(|level| level as f32 / f32::from(CHECK_LEVELS));
         let drifts = levels.map(|t| self.drift(t));
-        let acrosses = levels.map(|t| self.across(t).to_array());
+        let acrosses = directions.map(|direction| direction.to_array());
         let mut reach = 1.0_f32;
         for ((&t, drift), across) in levels.iter().zip(&drifts).zip(&acrosses) {
             let drift = drift.to_array();
@@ -1177,7 +1206,14 @@ fn push_site(
             let high = if high_open { 1.0 } else { 1.0 - inset };
             low + face[axis] * (high - low)
         });
-        let room = blade.fit(root, openings, params.max_widen, params.edge_slack);
+        let directions = blade.directions();
+        let room = blade.fit(
+            root,
+            openings,
+            params.max_widen,
+            params.edge_slack,
+            &directions,
+        );
         let root = corner + Vec3::new(root[0], 0.0, root[1]);
         let color = [
             (tint[0] * kind.tint[0]).min(1.0),
@@ -1194,9 +1230,17 @@ fn push_site(
         // A vertex at `t` up, on `side` (-1 left, 1 right, 0 the tip). Its triangles wind
         // counter-clockwise seen from the side it faces (across × up at its yaw), which
         // `grass.wesl` derives from the yaw.
-        // A level's direction across, spine and yaw, shared by its two vertices (the
-        // direction costs a sine and a cosine).
-        let level_at = |t: f32| (blade.across(t), blade.spine(t), blade.yaw_at(t));
+        // A level's direction across (from the table: `segments` divides `CHECK_LEVELS`),
+        // spine and yaw, shared by its two vertices.
+        let level_at = |level: u8| {
+            let t = f32::from(level) / f32::from(segments);
+            let check = usize::from(level) * usize::from(CHECK_LEVELS) / usize::from(segments);
+            let direction = directions
+                .get(check)
+                .copied()
+                .unwrap_or_else(|| blade.across(t));
+            (direction, blade.spine(t), blade.yaw_at(t))
+        };
         let mut push = |t: f32, side: f32, (direction, spine, yaw): (Vec2, Vec3, f32)| {
             let half = blade.half_width_at(t) * side;
             let across = direction * half;
@@ -1209,11 +1253,11 @@ fn push_site(
         };
         for level in 0..segments {
             let t = f32::from(level) / f32::from(segments);
-            let at = level_at(t);
+            let at = level_at(level);
             push(t, -1.0, at);
             push(t, 1.0, at);
         }
-        push(1.0, 0.0, level_at(1.0));
+        push(1.0, 0.0, level_at(segments));
         for level in 0..u32::from(segments) - 1 {
             let (left, right) = (first + 2 * level, first + 2 * level + 1);
             let (up_left, up_right) = (left + 2, right + 2);
@@ -1409,6 +1453,34 @@ mod tests {
                 thin.colors[site * thin_site..(site + 1) * thin_site],
                 dense.colors[site * dense_site..site * dense_site + thin_site]
             );
+        }
+    }
+
+    /// The direction table, turned level by level, stays within rounding of the direction
+    /// computed at each height, for any yaw and the largest twists either way.
+    #[test]
+    fn turned_directions_match_the_direct_ones() {
+        for i in 0..200 {
+            let yaw = i as f32 / 200.0 * TAU;
+            for twist in [-MAX_TWIST, -0.3, 0.0, 0.01, MAX_TWIST] {
+                let blade = Blade {
+                    height: 1.0,
+                    half_width: 0.05,
+                    yaw,
+                    twist,
+                    facing: Vec2::new(-yaw.sin(), yaw.cos()),
+                    lean: Vec2::ZERO,
+                    curve: 0.0,
+                    reach: 1.0,
+                };
+                for (level, direction) in blade.directions().iter().enumerate() {
+                    let direct = blade.across(level as f32 / f32::from(CHECK_LEVELS));
+                    assert!(
+                        (*direction - direct).length() < 1e-5,
+                        "yaw {yaw} twist {twist} level {level}: {direction} vs {direct}"
+                    );
+                }
+            }
         }
     }
 
