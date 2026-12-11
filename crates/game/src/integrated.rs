@@ -245,7 +245,9 @@ fn run_server(
         .insert_resource(config.integrated_streaming_limits())
         .insert_resource(Blocks(world.registry))
         .insert_resource(world.database)
-        .insert_resource(world.loads);
+        .insert_resource(world.loads)
+        .insert_resource(world.player_loads)
+        .insert_resource(world.player_ids);
     // Never blocks the tick: a latest-wins mailbox (INV-09).
     game_server::publish_metrics(&mut app, move |snapshot| {
         metrics.publish(metrics_sample(snapshot));

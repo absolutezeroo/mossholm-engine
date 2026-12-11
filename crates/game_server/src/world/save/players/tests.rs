@@ -1,0 +1,218 @@
+//! Player rows in the tick's batch: they ride the chunk rows' request, each player stays
+//! unconfirmed until the exact request carrying its latest row is confirmed, a full queue
+//! keeps them unconfirmed until sent, a halt keeps them so for good and drops pending rows.
+
+use game_persistence::{
+    DbError, IdentityKey, NewPlayer, Outcome, PlayerJoin, PlayerSession, PlayerSnapshot, Reply,
+    Request, RequestId, SendError, TickBatch,
+};
+use game_protocol::PlayerId;
+use game_sim::Tick;
+use game_voxel::SubBlockPos;
+
+use crate::world::ChunkMessages;
+use crate::world::save::{ChunkSaves, SaveSchedule};
+
+/// The scheduler adds nothing.
+const DUE_ONLY: SaveSchedule = SaveSchedule {
+    budget: 0,
+    age_ticks: u32::MAX,
+    max_journal_rows: usize::MAX,
+    now: Tick(0),
+};
+
+fn id(raw: u32) -> PlayerId {
+    PlayerId::new(raw).unwrap()
+}
+
+fn new_player(raw: u32) -> NewPlayer {
+    NewPlayer {
+        player: id(raw),
+        identity: IdentityKey::dev_client(u64::from(raw)),
+        snapshot: PlayerSnapshot {
+            pos: SubBlockPos::new(0, 0, 0),
+            yaw: 0,
+            flying: false,
+        },
+    }
+}
+
+fn join(raw: u32) -> PlayerJoin {
+    PlayerJoin::new(id(raw), PlayerSession::FIRST).unwrap()
+}
+
+fn committed(request: u64) -> Reply {
+    Reply {
+        id: RequestId(request),
+        result: Ok(Outcome::TickCommitted(Vec::new())),
+    }
+}
+
+/// Sends the tick's batch as request `request` and returns it.
+#[expect(
+    clippy::result_large_err,
+    reason = "the fake writer answers like `DbClient::try_send`, which gives a refused request back"
+)]
+fn send(saves: &mut ChunkSaves, request: u64) -> Option<TickBatch> {
+    let mut sent = None;
+    saves.send_with(&ChunkMessages::default(), DUE_ONLY, |message| {
+        let Request::CommitTick(batch) = message else {
+            panic!("{message:?}");
+        };
+        sent = Some(batch);
+        Ok(RequestId(request))
+    });
+    sent
+}
+
+#[test]
+fn players_ride_the_tick_batch_and_clear_on_their_last_request_only() {
+    let mut saves = ChunkSaves::default();
+    assert!(saves.record_new_player(new_player(1)));
+    assert!(saves.record_join(join(2)));
+    assert!(
+        saves.has_unsent(),
+        "the final save waits for player rows too"
+    );
+    let batch = send(&mut saves, 5).unwrap();
+    assert_eq!(batch.new_players, [new_player(1)]);
+    assert_eq!(batch.joins, [join(2)]);
+    assert!(!saves.has_unsent());
+
+    // Player 2 again in a later request (past the tick-side guard, as a later save will be):
+    // the first one's confirmation leaves it unconfirmed.
+    saves.players.join(join(2));
+    send(&mut saves, 6).unwrap();
+    assert!(saves.is_player_unconfirmed(id(1)) && saves.is_player_unconfirmed(id(2)));
+    assert!(saves.on_reply(&committed(5)));
+    assert!(!saves.is_player_unconfirmed(id(1)));
+    assert!(
+        saves.is_player_unconfirmed(id(2)),
+        "request 6 carries its latest row"
+    );
+    assert!(saves.on_reply(&committed(6)));
+    assert!(!saves.is_player_unconfirmed(id(2)));
+}
+
+/// A full queue keeps the batch, its player rows with it: unconfirmed (not sent) until the
+/// carried batch goes, then until its own confirmation.
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "the fake writer answers like `DbClient::try_send`, which gives a refused request back"
+)]
+fn a_refused_batch_keeps_its_players_unconfirmed_until_sent_and_confirmed() {
+    let mut saves = ChunkSaves::default();
+    assert!(saves.record_new_player(new_player(3)));
+    saves.send_with(&ChunkMessages::default(), DUE_ONLY, |request| {
+        Err(SendError::Full(request))
+    });
+    assert!(saves.is_player_unconfirmed(id(3)));
+    assert!(saves.has_unsent());
+    let carried = send(&mut saves, 9).unwrap();
+    assert_eq!(carried.new_players, [new_player(3)]);
+    assert!(saves.is_player_unconfirmed(id(3)));
+    assert!(saves.on_reply(&committed(9)));
+    assert!(!saves.is_player_unconfirmed(id(3)));
+}
+
+/// A failed commit leaves its players unconfirmed for good (never loaded back this run), and
+/// rows recorded after the halt are never sent.
+#[test]
+fn a_halt_keeps_players_unconfirmed_and_sends_nothing_more() {
+    let mut saves = ChunkSaves::default();
+    assert!(saves.record_new_player(new_player(4)));
+    send(&mut saves, 2).unwrap();
+    assert!(saves.on_reply(&Reply {
+        id: RequestId(2),
+        result: Err(DbError::JournalHalted),
+    }));
+    assert!(saves.halted());
+    assert!(saves.is_player_unconfirmed(id(4)));
+    assert!(!saves.record_join(join(5)), "halted: refused");
+    assert!(!saves.record_new_player(new_player(6)), "halted: refused");
+    assert!(!saves.has_unsent());
+    assert!(send(&mut saves, 3).is_none(), "nothing is sent once halted");
+}
+
+/// Without a world database nothing waits for a save: players are never unconfirmed.
+#[test]
+fn without_a_database_players_are_never_unconfirmed() {
+    let mut saves = ChunkSaves::default();
+    assert!(saves.record_new_player(new_player(6)));
+    saves.discard();
+    assert!(!saves.is_player_unconfirmed(id(6)));
+    assert!(!saves.has_unsent());
+}
+
+/// Review of S4c-5a: a row of a player recorded while an older batch holding it is carried
+/// is not in that batch: the carried batch's confirmation must not clear the player, whose
+/// latest row is still pending (a join would read an older row, INV-28).
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "the fake writer answers like `DbClient::try_send`, which gives a refused request back"
+)]
+fn a_row_recorded_while_its_batch_is_carried_keeps_the_player_unconfirmed() {
+    let mut saves = ChunkSaves::default();
+    assert!(saves.record_new_player(new_player(8)));
+    saves.send_with(&ChunkMessages::default(), DUE_ONLY, |request| {
+        Err(SendError::Full(request))
+    });
+    // A later row of the same player, recorded behind the carried batch (as S4c-7's saves
+    // will be; recorded on the rows directly, past the tick-side guards).
+    saves.players.join(join(8));
+    let carried = send(&mut saves, 7).unwrap();
+    assert_eq!(carried.new_players, [new_player(8)]);
+    assert!(saves.on_reply(&committed(7)));
+    assert!(
+        saves.is_player_unconfirmed(id(8)),
+        "its latest row is not sent yet"
+    );
+    send(&mut saves, 8).unwrap();
+    assert!(saves.on_reply(&committed(8)));
+    assert!(!saves.is_player_unconfirmed(id(8)));
+}
+
+/// The tick-side guards (review of S4c-5a): rows the writer would refuse, halting the saves
+/// for everyone, are never recorded.
+#[test]
+fn rows_the_writer_would_refuse_are_never_recorded() {
+    let mut saves = ChunkSaves::default();
+    assert!(saves.record_new_player(new_player(1)));
+    // The same id again, or another id for the same identity, in a batch not sent.
+    assert!(!saves.record_new_player(new_player(1)));
+    let same_identity = NewPlayer {
+        player: id(2),
+        ..new_player(1)
+    };
+    assert!(!saves.record_new_player(same_identity));
+    // A join of a player not confirmed yet (its creation is pending).
+    assert!(!saves.record_join(join(1)));
+    send(&mut saves, 3).unwrap();
+    assert!(!saves.record_join(join(1)), "sent, not confirmed");
+    assert!(saves.on_reply(&committed(3)));
+    assert!(saves.record_join(join(1)), "confirmed: it may join");
+    assert!(!saves.record_join(join(1)), "one join at a time");
+}
+
+/// A request carrying chunk rows and player rows clears both on its confirmation, and a
+/// reply that is not a commit halts both.
+#[test]
+fn a_request_with_chunks_and_players_is_confirmed_or_halted_as_one() {
+    let pos = game_voxel::ChunkPos::new(0, 0, 0);
+    let mut saves = ChunkSaves::default();
+    saves.confirmations.sent(RequestId(4), vec![pos]);
+    saves.players.confirmations.sent(RequestId(4), vec![id(1)]);
+    assert!(saves.on_reply(&committed(4)));
+    assert!(!saves.is_unconfirmed(pos) && !saves.is_player_unconfirmed(id(1)));
+
+    saves.confirmations.sent(RequestId(5), vec![pos]);
+    saves.players.confirmations.sent(RequestId(5), vec![id(1)]);
+    assert!(saves.on_reply(&Reply {
+        id: RequestId(5),
+        result: Ok(Outcome::Flushed),
+    }));
+    assert!(saves.halted());
+    assert!(saves.is_unconfirmed(pos) && saves.is_player_unconfirmed(id(1)));
+}

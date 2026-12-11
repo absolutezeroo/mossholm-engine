@@ -3,6 +3,7 @@
 //! chunk stream, a disconnected client loses its player.
 
 mod identity;
+mod ids;
 
 use bevy::prelude::*;
 use game_net::replicated_player;
@@ -12,6 +13,7 @@ use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, LinkOf, RemoteId, ReplicationSender};
 
 pub use identity::{HostLink, LinkIdentity};
+pub use ids::PlayerIds;
 
 use crate::edit::{EditLimiter, EditLimits};
 use crate::streaming::{ChunkStream, StreamingLimits};

@@ -137,3 +137,49 @@ fn the_tick_drains_the_database_replies() {
     drop(app);
     closer.close().unwrap();
 }
+
+/// Step S4c-5a: the opened world gives its `PlayerId` allocator the database's floor, past
+/// every id ever written (INV-29), and its player loads read what the ticks committed.
+#[test]
+fn a_reopened_world_allocates_player_ids_past_the_saved_ones() {
+    use game_persistence::{IdentityKey, NewPlayer, PlayerLookup, PlayerSnapshot, TickBatch};
+    use game_protocol::PlayerId;
+    use game_voxel::SubBlockPos;
+
+    let worlds = TempDir::new("world-db", "player-ids");
+    let core = content(&[], &[]);
+    let OpenedStore { mut world, closer } = open(&worlds, &core);
+    let first = world.player_ids.allocate().unwrap();
+    assert_eq!(first, PlayerId::FIRST, "a new world");
+    world
+        .database
+        .0
+        .call_blocking(Request::CommitTick(TickBatch {
+            new_players: vec![NewPlayer {
+                player: first,
+                identity: IdentityKey::local_host(),
+                snapshot: PlayerSnapshot {
+                    pos: SubBlockPos::new(1, 2, 3),
+                    yaw: 0,
+                    flying: false,
+                },
+            }],
+            ..Default::default()
+        }))
+        .unwrap();
+    drop(world);
+    closer.close().unwrap();
+
+    let OpenedStore { mut world, closer } = open(&worlds, &core);
+    assert_eq!(world.player_ids.allocate(), first.next(), "never reused");
+    let found = world
+        .player_loads
+        .0
+        .load_blocking(IdentityKey::local_host());
+    assert!(
+        matches!(found, Ok(PlayerLookup::Found(stored)) if stored.player == first),
+        "{found:?}"
+    );
+    drop(world);
+    closer.close().unwrap();
+}

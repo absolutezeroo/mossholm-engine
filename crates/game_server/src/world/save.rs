@@ -29,17 +29,22 @@
 //! writer refuses every later tick (`DbError::JournalHalted`) and edits are refused for good
 //! (an operator alert): the database stays a prefix of the game's history.
 //!
-//! [`ChunkSaves`] is made of three parts with their own invariants: the journal index
-//! (`journal.rs`), the confirmations (`confirm.rs`) and the first saves (`first_save.rs`).
+//! The tick's player rows (step S4c-5a: players created and joined) ride the same batch
+//! (`players.rs`), with their own confirmations: a player's row is loaded back only once
+//! every save of it is confirmed (INV-28), and a halt stops them with the chunks.
+//!
+//! [`ChunkSaves`] is made of four parts with their own invariants: the journal index
+//! (`journal.rs`), the confirmations (`confirm.rs`, one map for chunks, one for players), the
+//! first saves (`first_save.rs`) and the player rows (`players.rs`).
 
 use std::collections::BTreeSet;
 
 use bevy::prelude::*;
 use game_persistence::{
-    Checkpoint, ChunkBlob, ChunkKey, DbClient, JournalEdit, Outcome, Reply, Request, RequestId,
-    SendError, TickBatch,
+    Checkpoint, ChunkBlob, ChunkKey, DbClient, JournalEdit, NewPlayer, Outcome, PlayerJoin, Reply,
+    Request, RequestId, SendError, TickBatch,
 };
-use game_protocol::WorldToClient;
+use game_protocol::{PlayerId, WorldToClient};
 use game_sim::Tick;
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision};
 
@@ -49,11 +54,13 @@ use crate::shutdown::{FinalSave, Stopping};
 mod confirm;
 mod first_save;
 mod journal;
+mod players;
 mod schedule;
 
 use confirm::Confirmations;
 use first_save::FirstSaves;
 use journal::JournalIndex;
+use players::{PlayerRows, batch_players};
 pub(crate) use schedule::SaveSchedule;
 pub use schedule::{
     DEFAULT_CHECKPOINT_AGE_TICKS, DEFAULT_CHECKPOINTS_PER_TICK, DEFAULT_MAX_JOURNAL_ROWS,
@@ -79,7 +86,7 @@ pub struct EditRecord {
     pub block: BlockId,
 }
 
-/// The tick's side of chunk persistence.
+/// The tick's side of world persistence: chunk rows and, in the same batch, the player rows.
 #[derive(Resource, Debug, Default)]
 pub struct ChunkSaves {
     /// The tick's journal rows, in the order the edits were applied.
@@ -90,7 +97,9 @@ pub struct ChunkSaves {
     /// commits before any later edit). Updated when queued, never when confirmed.
     on_disk: BTreeSet<ChunkPos>,
     /// What the writer has not confirmed yet.
-    confirmations: Confirmations,
+    confirmations: Confirmations<ChunkPos>,
+    /// The tick's player rows and the players not confirmed yet.
+    players: PlayerRows,
     /// Each loaded chunk's journal rows since its last checkpoint, and the scheduler's orders.
     journal: JournalIndex,
     /// Explored chunks waiting for their first save.
@@ -118,7 +127,45 @@ impl ChunkSaves {
     /// [`FinalSave`] again while a full queue keeps them here). The scheduler's optional
     /// checkpoints never count: they must not hold the final save back.
     pub fn has_unsent(&self) -> bool {
-        !self.halted && (self.carry.is_some() || !self.edits.is_empty() || !self.due.is_empty())
+        !self.halted
+            && (self.carry.is_some()
+                || !self.edits.is_empty()
+                || !self.due.is_empty()
+                || self.players.has_pending())
+    }
+
+    /// `row`'s player was created this tick (its first login): its rows ride the tick's
+    /// batch. Refused (`false`, nothing recorded) while halted, for a player id already
+    /// waiting for its confirmation, or an identity already created in a batch not sent: the
+    /// writer would refuse the batch (`InvalidBatch`, or the identity's key), which halts the
+    /// saves for everyone. The caller refuses the login then.
+    #[must_use]
+    pub fn record_new_player(&mut self, row: NewPlayer) -> bool {
+        if self.halted || self.is_player_unconfirmed(row.player) || !self.players.may_create(&row) {
+            return false;
+        }
+        self.players.new_player(row);
+        true
+    }
+
+    /// A player saved before joined this tick: its session bump rides the tick's batch.
+    /// Refused (`false`, nothing recorded) while halted, or while something of the player is
+    /// not confirmed (its row would be older than what the server holds, INV-28, and a second
+    /// join from the same session would fail the commit as stale). The caller waits or
+    /// refuses the login then.
+    #[must_use]
+    pub fn record_join(&mut self, join: PlayerJoin) -> bool {
+        if self.halted || self.is_player_unconfirmed(join.player()) {
+            return false;
+        }
+        self.players.join(join);
+        true
+    }
+
+    /// Something of `player` is not confirmed by the writer yet: never load its row now (it
+    /// would be older than what the server holds, INV-28). Stays true after a halt.
+    pub fn is_player_unconfirmed(&self, player: PlayerId) -> bool {
+        self.players.confirmations.contains(player)
     }
 
     /// `pos` was read back from the database with `journal_rows` rows after its checkpoint:
@@ -279,6 +326,7 @@ impl ChunkSaves {
             edits: std::mem::take(&mut self.edits),
             ..Default::default()
         };
+        self.players.take_into(&mut batch);
         let mut in_batch = BTreeSet::new();
         for pos in std::mem::take(&mut self.due) {
             match checkpoint_of(messages, pos) {
@@ -322,9 +370,10 @@ impl ChunkSaves {
         try_send: impl FnOnce(Request) -> Result<RequestId, SendError>,
     ) {
         if self.halted {
-            // Edits are refused: only rows recorded before the halt can be here.
+            // Edits and joins are refused: only rows recorded before the halt can be here.
             self.edits.clear();
             self.due.clear();
+            self.players.clear_pending();
             return;
         }
         let behind = self.carry.is_some();
@@ -332,10 +381,18 @@ impl ChunkSaves {
             return;
         };
         let chunks = batch_chunks(&batch);
+        let players = batch_players(&batch);
         match try_send(Request::CommitTick(batch)) {
             Ok(id) => {
                 // Their latest save rides on this request: only its confirmation clears them.
                 self.confirmations.sent(id, chunks);
+                self.players.confirmations.sent(id, players);
+                // A carried batch went: a player with a later row recorded meanwhile, still
+                // pending, is not confirmed by this request (review of S4c-5a).
+                let pending: Vec<PlayerId> = self.players.pending().collect();
+                for player in pending {
+                    self.players.confirmations.recorded(player);
+                }
                 if behind {
                     info!("the world database caught up: edits are accepted again");
                 }
@@ -363,6 +420,8 @@ impl ChunkSaves {
         self.edits.clear();
         self.due.clear();
         self.confirmations.clear_unconfirmed();
+        self.players.clear_pending();
+        self.players.confirmations.clear_unconfirmed();
         self.journal.clear();
         self.first_saves.clear();
     }
@@ -372,8 +431,17 @@ impl ChunkSaves {
         let Some(chunks) = self.confirmations.answered(reply.id) else {
             return false;
         };
+        // Sent with the chunks' entry (`send_with`): answered together.
+        let players = self
+            .players
+            .confirmations
+            .answered(reply.id)
+            .unwrap_or_default();
         match &reply.result {
-            Ok(Outcome::TickCommitted(_)) => self.confirmations.confirmed(reply.id, chunks),
+            Ok(Outcome::TickCommitted(_)) => {
+                self.confirmations.confirmed(reply.id, chunks);
+                self.players.confirmations.confirmed(reply.id, players);
+            }
             Ok(other) => {
                 self.halt(&format!(
                     "the world database answered {other:?} to a tick commit"

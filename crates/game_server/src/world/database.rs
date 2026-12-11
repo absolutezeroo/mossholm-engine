@@ -21,12 +21,12 @@ use std::path::PathBuf;
 use bevy::prelude::*;
 use game_content::{BlockTableError, ContentHash, WorldgenSettings};
 use game_persistence::{
-    ChunkLoads, DbClient, DbError, MetaKey, OpenError, Reply, WorldDb, WriterThread,
+    ChunkLoads, DbClient, DbError, MetaKey, OpenError, PlayerLoads, Reply, WorldDb, WriterThread,
 };
 use game_voxel::BlockRegistry;
 
 use super::{OpenedWorld, WorldLock, WorldMeta};
-use crate::ServerConfig;
+use crate::{PlayerIds, ServerConfig};
 
 /// The world's database file, next to `world.ron`.
 pub const DATABASE_FILE: &str = "world.sqlite";
@@ -42,6 +42,12 @@ pub struct WorldDatabase(pub DbClient);
 /// only generated.
 #[derive(Resource, Clone, Debug)]
 pub struct WorldLoads(pub ChunkLoads);
+
+/// The world database's player loads (step S4c-3), started by the joins without waiting and
+/// polled once per tick (step S4c-5). Absent (tests), players are never loaded: each identity
+/// is a new player for the run.
+#[derive(Resource, Clone, Debug)]
+pub struct WorldPlayerLoads(pub PlayerLoads);
 
 /// An opened world, ready to generate and run.
 #[derive(Debug)]
@@ -61,6 +67,10 @@ pub struct LoadedWorld {
     pub database: WorldDatabase,
     /// The chunk load queue (step S4b-5c): insert it in the server app too.
     pub loads: WorldLoads,
+    /// The player loads (step S4c-3) and the `PlayerId` allocator, from the database's floor
+    /// (step S4c-5a): insert both in the server app too.
+    pub player_loads: WorldPlayerLoads,
+    pub player_ids: PlayerIds,
     /// What opening found, for [`crate::log_world`].
     pub report: DatabaseReport,
 }
@@ -172,8 +182,7 @@ pub fn open_world_database(
         writer,
         info,
         loads,
-        // Joins (step S4c-5) will load their players with it.
-        player_loads: _,
+        player_loads,
     } = WorldDb::open(&path, config.database_settings())?;
     // From here an error drops the closer: writer joined, then lock released.
     let closer = WorldCloser { writer, lock };
@@ -218,6 +227,8 @@ pub fn open_world_database(
             registry: blocks.registry,
             database: WorldDatabase(client),
             loads: WorldLoads(loads),
+            player_loads: WorldPlayerLoads(player_loads),
+            player_ids: PlayerIds::starting_at(info.next_player),
             report: DatabaseReport {
                 created: info.created,
                 sqlite_version: info.sqlite_version,

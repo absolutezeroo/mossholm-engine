@@ -1,57 +1,65 @@
-//! Which saves the writer has not confirmed yet: each chunk with a journal row or a checkpoint
-//! recorded and not confirmed, and each `CommitTick` request not answered yet with the chunks
-//! it carries. A chunk's entry is cleared only by the confirmation of the request carrying its
+//! Which saves the writer has not confirmed yet: each key (a chunk, a player) with a row
+//! recorded and not confirmed, and each `CommitTick` request not answered yet with the keys it
+//! carries. A key's entry is cleared only by the confirmation of the request carrying its
 //! latest save (the writer is FIFO: every earlier request is confirmed too).
 
 use std::collections::BTreeMap;
 
 use game_persistence::RequestId;
-use game_voxel::ChunkPos;
 
-#[derive(Debug, Default)]
-pub(super) struct Confirmations {
-    /// Chunks with a journal row or a checkpoint the writer has not confirmed: `None` until
-    /// the batch holding it is sent, then the `CommitTick` carrying its latest save. Entries
-    /// stay after a halt: never confirmed, so never unloaded.
-    unconfirmed: BTreeMap<ChunkPos, Option<RequestId>>,
-    /// `CommitTick` requests not answered yet, with the chunks each one carries.
-    commits: BTreeMap<RequestId, Vec<ChunkPos>>,
+#[derive(Debug)]
+pub(super) struct Confirmations<K> {
+    /// Keys with a row the writer has not confirmed: `None` until the batch holding it is
+    /// sent, then the `CommitTick` carrying its latest save. Entries stay after a halt: never
+    /// confirmed (a chunk is never unloaded, a player never loaded back).
+    unconfirmed: BTreeMap<K, Option<RequestId>>,
+    /// `CommitTick` requests not answered yet, with the keys each one carries.
+    commits: BTreeMap<RequestId, Vec<K>>,
 }
 
-impl Confirmations {
-    /// A save of `pos` was recorded and is not sent yet.
-    pub(super) fn recorded(&mut self, pos: ChunkPos) {
-        self.unconfirmed.insert(pos, None);
-    }
-
-    /// Request `id` was sent with the latest save of each of `chunks`: only its
-    /// confirmation clears them.
-    pub(super) fn sent(&mut self, id: RequestId, chunks: Vec<ChunkPos>) {
-        for &pos in &chunks {
-            self.unconfirmed.insert(pos, Some(id));
+impl<K> Default for Confirmations<K> {
+    fn default() -> Self {
+        Self {
+            unconfirmed: BTreeMap::new(),
+            commits: BTreeMap::new(),
         }
-        self.commits.insert(id, chunks);
+    }
+}
+
+impl<K: Ord + Copy> Confirmations<K> {
+    /// A save of `key` was recorded and is not sent yet.
+    pub(super) fn recorded(&mut self, key: K) {
+        self.unconfirmed.insert(key, None);
     }
 
-    /// Request `id` was answered: it is no longer in flight. Returns its chunks if it was one
+    /// Request `id` was sent with the latest save of each of `keys`: only its confirmation
+    /// clears them. Recorded even without keys, so that its answer is known as one of these.
+    pub(super) fn sent(&mut self, id: RequestId, keys: Vec<K>) {
+        for &key in &keys {
+            self.unconfirmed.insert(key, Some(id));
+        }
+        self.commits.insert(id, keys);
+    }
+
+    /// Request `id` was answered: it is no longer in flight. Returns its keys if it was one
     /// of these commits (`None`: a reply to someone else's request).
-    pub(super) fn answered(&mut self, id: RequestId) -> Option<Vec<ChunkPos>> {
+    pub(super) fn answered(&mut self, id: RequestId) -> Option<Vec<K>> {
         self.commits.remove(&id)
     }
 
-    /// Request `id`, carrying `chunks`, committed: clears those whose latest save it carried
-    /// (a later request may carry a newer save of a chunk: only its confirmation clears it).
-    pub(super) fn confirmed(&mut self, id: RequestId, chunks: Vec<ChunkPos>) {
-        for pos in chunks {
-            if self.unconfirmed.get(&pos) == Some(&Some(id)) {
-                self.unconfirmed.remove(&pos);
+    /// Request `id`, carrying `keys`, committed: clears those whose latest save it carried
+    /// (a later request may carry a newer save of a key: only its confirmation clears it).
+    pub(super) fn confirmed(&mut self, id: RequestId, keys: Vec<K>) {
+        for key in keys {
+            if self.unconfirmed.get(&key) == Some(&Some(id)) {
+                self.unconfirmed.remove(&key);
             }
         }
     }
 
-    /// Something of `pos` is not confirmed yet.
-    pub(super) fn contains(&self, pos: ChunkPos) -> bool {
-        self.unconfirmed.contains_key(&pos)
+    /// Something of `key` is not confirmed yet.
+    pub(super) fn contains(&self, key: K) -> bool {
+        self.unconfirmed.contains_key(&key)
     }
 
     /// `CommitTick` requests not answered yet.
@@ -59,16 +67,16 @@ impl Confirmations {
         self.commits.len()
     }
 
-    /// Forgets the unconfirmed chunks (no world database: nothing waits for a save). The
+    /// Forgets the unconfirmed keys (no world database: nothing waits for a save). The
     /// requests in flight stay.
     pub(super) fn clear_unconfirmed(&mut self) {
         self.unconfirmed.clear();
     }
 
-    /// `pos`'s entry: `None` if confirmed, `Some(None)` if recorded and not sent,
+    /// `key`'s entry: `None` if confirmed, `Some(None)` if recorded and not sent,
     /// `Some(Some(id))` if sent with request `id`.
     #[cfg(test)]
-    pub(super) fn entry(&self, pos: ChunkPos) -> Option<Option<RequestId>> {
-        self.unconfirmed.get(&pos).copied()
+    pub(super) fn entry(&self, key: K) -> Option<Option<RequestId>> {
+        self.unconfirmed.get(&key).copied()
     }
 }
