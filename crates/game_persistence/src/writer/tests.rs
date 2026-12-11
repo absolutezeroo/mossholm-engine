@@ -1,28 +1,11 @@
 //! The writer thread and its queues: a round trip, a full queue that refuses without waiting,
 //! start-up calls, shutdown that serves what is queued and flushes, failures nobody read.
 
-use std::time::{Duration, Instant};
-
 use super::*;
-use crate::database::tests::{TempDir, block_on, row};
-
-/// Generous: the writer runs on its own thread, the test only polls.
-const DEADLINE: Duration = Duration::from_secs(30);
+use crate::test_support::{TempDir, block_on, next_reply, open_world, row};
 
 fn open(temp: &TempDir) -> WorldDb {
-    WorldDb::open(&temp.db(), DbSettings::default()).unwrap()
-}
-
-/// Polls `client` (as the tick does, once per "tick") until a reply arrives.
-fn next_reply(client: &mut DbClient) -> Reply {
-    let deadline = Instant::now() + DEADLINE;
-    loop {
-        if let Some(reply) = client.try_recv().unwrap() {
-            return reply;
-        }
-        assert!(Instant::now() < deadline, "no reply after {DEADLINE:?}");
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    open_world(temp, DbSettings::default())
 }
 
 fn set(value: &str) -> Request {

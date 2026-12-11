@@ -8,9 +8,8 @@ use game_voxel::{
 use proptest::prelude::*;
 
 use super::{ChunkBlob, ChunkCodec, ChunkKey};
-use crate::database::Database;
-use crate::database::tests::{TempDir, block_on};
-use crate::{DbError, DbSettings};
+use crate::DbError;
+use crate::test_support::{TempDir, block_on, execute, ints, open};
 
 const H: i32 = WORLD_HALF_EXTENT / 32;
 const Y_MIN: i32 = WORLD_MIN_Y / 32;
@@ -139,35 +138,22 @@ fn a_row_this_build_cannot_read_is_corrupt() {
     }
 }
 
-/// Runs `sql` with the given integer parameters on the writer connection.
-async fn execute(db: &Database, sql: &'static str, values: &[i64]) -> Result<u64, sqlx::Error> {
-    let mut query = sqlx::query(sql);
-    for value in values {
-        query = query.bind(*value);
-    }
-    query
-        .execute(db.writer())
-        .await
-        .map(|done| done.rows_affected())
-}
-
 #[test]
 fn the_schema_refuses_rows_the_code_would_never_write() {
     let temp = TempDir::new("chunk-schema");
     block_on(async {
-        let (db, _) = Database::open(&temp.db(), &DbSettings::default())
-            .await
-            .unwrap();
+        let db = open(&temp).await;
         let chunk = "INSERT INTO chunk (key, format, codec, dict_id, revision, data) \
                      VALUES (?1, ?2, ?3, ?4, ?5, zeroblob(?6))";
         let key = ChunkKey::of(ChunkPos::new(-3, 1, 4)).unwrap().get();
+        let oversized = i64::try_from(MAX_COMPRESSED_CHUNK_LEN + 1).unwrap();
         // A dictionary id is set exactly for the dictionary codec.
         assert!(
-            execute(&db, chunk, &[key, 1, 1, 0, 9, 430]).await.is_err(),
+            execute(&db, chunk, ints(&[key, 1, 1, 0, 9, 430])).await.is_err(),
             "dictionary id without the dictionary codec"
         );
         assert_eq!(
-            execute(&db, chunk, &[key + 2, 1, 2, 1, 9, 430])
+            execute(&db, chunk, ints(&[key + 2, 1, 2, 1, 9, 430]))
                 .await
                 .unwrap(),
             1,
@@ -178,12 +164,12 @@ fn the_schema_refuses_rows_the_code_would_never_write() {
             (&[key + 3, 256, 2, 1, 9, 430][..], "format past u8"),
             (&[key + 3, -1, 2, 1, 9, 430], "negative format"),
         ] {
-            assert!(execute(&db, chunk, values).await.is_err(), "{why}");
+            assert!(execute(&db, chunk, ints(values)).await.is_err(), "{why}");
         }
         // Reading `dict_id` as NULL needs a NULL bind: the valid row goes through its own SQL.
         let valid = "INSERT INTO chunk (key, format, codec, revision, data) \
                      VALUES (?1, 1, ?2, ?3, zeroblob(?4))";
-        assert_eq!(execute(&db, valid, &[key, 1, 9, 430]).await.unwrap(), 1);
+        assert_eq!(execute(&db, valid, ints(&[key, 1, 9, 430])).await.unwrap(), 1);
         for (values, why) in [
             (&[-1, 1, 9, 430][..], "negative key"),
             (&[key + 1, 3, 9, 430], "unknown codec"),
@@ -194,18 +180,18 @@ fn the_schema_refuses_rows_the_code_would_never_write() {
             (&[key + 1, 1, 1 << 32, 430], "revision past u32"),
             (&[key + 1, 1, 9, 0], "empty data"),
             (
-                &[key + 1, 1, 9, 65_826],
+                &[key + 1, 1, 9, oversized],
                 "data past MAX_COMPRESSED_CHUNK_LEN",
             ),
             (&[key, 1, 9, 430], "duplicate key"),
         ] {
-            assert!(execute(&db, valid, values).await.is_err(), "{why}");
+            assert!(execute(&db, valid, ints(values)).await.is_err(), "{why}");
         }
 
         let edit = "INSERT INTO chunk_edits (chunk, seq, revision, local, block) \
                     VALUES (?1, ?2, ?3, ?4, ?5)";
         assert_eq!(
-            execute(&db, edit, &[key, 1, 10, 32_767, 0]).await.unwrap(),
+            execute(&db, edit, ints(&[key, 1, 10, 32_767, 0])).await.unwrap(),
             1
         );
         for (values, why) in [
@@ -219,7 +205,7 @@ fn the_schema_refuses_rows_the_code_would_never_write() {
             (&[key, 2, -1, 0, 1], "negative revision"),
             (&[-1, 2, 11, 0, 1], "negative chunk key"),
         ] {
-            assert!(execute(&db, edit, values).await.is_err(), "{why}");
+            assert!(execute(&db, edit, ints(values)).await.is_err(), "{why}");
         }
         db.close().await.unwrap();
     });

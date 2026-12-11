@@ -1,56 +1,11 @@
 //! `Request::CommitTick` on a real file: journal rows, checkpoints, rollback, `seq` across a
 //! reopen.
 
-use game_protocol::{ChunkPayload, EncodedChunk};
-use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
+use game_voxel::{BlockId, ChunkRevision, ChunkStorage, LocalPos};
 
 use crate::database::Database;
-use crate::database::tests::{TempDir, block_on};
-use crate::{
-    Checkpoint, ChunkBlob, ChunkKey, DbError, DbSettings, JournalEdit, Outcome, Request,
-    SavedChunk, TickBatch,
-};
-
-fn key(x: i32) -> ChunkKey {
-    ChunkKey::of(ChunkPos::new(x, 0, -x)).unwrap()
-}
-
-fn edit(chunk: ChunkKey, revision: u32, index: u16, block: u16) -> JournalEdit {
-    JournalEdit {
-        chunk,
-        revision: ChunkRevision(revision),
-        local: LocalPos::from_index(index).unwrap(),
-        block: BlockId(block),
-    }
-}
-
-fn checkpoint(chunk: ChunkKey, revision: u32, storage: &ChunkStorage) -> Checkpoint {
-    let payload = match storage {
-        ChunkStorage::Uniform(block) => ChunkPayload::Uniform(*block),
-        _ => ChunkPayload::Encoded(
-            EncodedChunk::try_from(storage.encode_compressed().unwrap()).unwrap(),
-        ),
-    };
-    Checkpoint {
-        chunk,
-        revision: ChunkRevision(revision),
-        blob: ChunkBlob::from_payload(&payload).unwrap(),
-    }
-}
-
-async fn open(temp: &TempDir) -> Database {
-    Database::open(&temp.db(), &DbSettings::default())
-        .await
-        .unwrap()
-        .0
-}
-
-async fn commit(db: &Database, batch: TickBatch) -> Vec<SavedChunk> {
-    match db.handle(Request::CommitTick(batch)).await.unwrap() {
-        Outcome::TickCommitted(saved) => saved,
-        other => panic!("{other:?}"),
-    }
-}
+use crate::test_support::{TempDir, block_on, checkpoint, commit, edit, key, open, try_commit};
+use crate::{ChunkBlob, ChunkKey, DbError, Outcome, Request, SavedChunk, TickBatch};
 
 /// The journal: `(chunk, seq, revision, local, block)` rows in key order.
 async fn journal(db: &Database) -> Vec<(i64, i64, i64, i64, i64)> {
@@ -164,25 +119,29 @@ fn a_failed_tick_writes_nothing_and_halts_the_journal() {
         .execute(db.writer())
         .await
         .unwrap();
-        let failed = db
-            .handle(Request::CommitTick(TickBatch {
+        let failed = try_commit(
+            &db,
+            TickBatch {
                 edits: vec![edit(key(5), 1, 0, 1), edit(key(5), 2, 1, 1)],
                 checkpoints: vec![checkpoint(key(6), 1, &ChunkStorage::Uniform(BlockId(1)))],
                 ..Default::default()
-            }))
-            .await;
-        assert!(failed.is_err(), "{failed:?}");
+            },
+        )
+        .await;
+        assert!(matches!(failed, Err(DbError::Sql(_))), "{failed:?}");
         assert_eq!(journal(&db).await, [(key(5).get(), 2, 9, 0, 0)]);
         assert_eq!(stored(&db, key(6)).await, None);
         // The next tick, already queued by a server that assumed the failed one committed,
         // is refused: committing it would leave a hole in the history.
-        let next = db
-            .handle(Request::CommitTick(TickBatch {
+        let next = try_commit(
+            &db,
+            TickBatch {
                 edits: vec![edit(key(5), 3, 2, 1)],
                 checkpoints: Vec::new(),
                 ..Default::default()
-            }))
-            .await;
+            },
+        )
+        .await;
         assert!(matches!(next, Err(DbError::JournalHalted)), "{next:?}");
         assert_eq!(journal(&db).await, [(key(5).get(), 2, 9, 0, 0)]);
         // Other requests still work.
@@ -213,17 +172,19 @@ fn a_failure_after_a_checkpoint_rolls_back_its_row_and_its_journal_deletion() {
         .execute(db.writer())
         .await
         .unwrap();
-        let failed = db
-            .handle(Request::CommitTick(TickBatch {
+        let failed = try_commit(
+            &db,
+            TickBatch {
                 edits: Vec::new(),
                 checkpoints: vec![
                     checkpoint(key(1), 1, &ChunkStorage::Uniform(BlockId(2))),
                     checkpoint(key(2), 999, &ChunkStorage::Uniform(BlockId(2))),
                 ],
                 ..Default::default()
-            }))
-            .await;
-        assert!(failed.is_err(), "{failed:?}");
+            },
+        )
+        .await;
+        assert!(matches!(failed, Err(DbError::Sql(_))), "{failed:?}");
         // The first checkpoint's row and its deletion of chunk 1's journal are undone.
         assert_eq!(stored(&db, key(1)).await, None);
         assert_eq!(journal(&db).await, [(key(1).get(), 1, 1, 0, 2)]);
@@ -258,13 +219,27 @@ fn a_batch_the_server_could_not_mean_is_refused_before_anything_is_written() {
         let temp = TempDir::new(name);
         block_on(async {
             let db = open(&temp).await;
-            let refused = db.handle(Request::CommitTick(batch)).await;
+            let refused = try_commit(&db, batch).await;
             assert!(
                 matches!(refused, Err(DbError::InvalidBatch(_))),
                 "{name}: {refused:?}"
             );
             assert!(journal(&db).await.is_empty(), "{name}");
             assert_eq!(stored(&db, key(1)).await, None, "{name}");
+            // A refused batch halts the journal too: the ticks after it assume it committed.
+            let after = try_commit(
+                &db,
+                TickBatch {
+                    edits: vec![edit(key(2), 1, 0, 2)],
+                    ..Default::default()
+                },
+            )
+            .await;
+            assert!(
+                matches!(after, Err(DbError::JournalHalted)),
+                "{name}: {after:?}"
+            );
+            assert!(journal(&db).await.is_empty(), "{name}");
             db.close().await.unwrap();
         });
     }

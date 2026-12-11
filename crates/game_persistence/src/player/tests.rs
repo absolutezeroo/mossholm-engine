@@ -6,12 +6,25 @@ use game_voxel::SubBlockPos;
 use proptest::prelude::*;
 
 use super::{IdentityKey, IdentityProvider, MAX_SUBJECT_LEN, PlayerSnapshot, player_id_from_db};
-use crate::database::tests::{TempDir, block_on};
+use crate::DbError;
 use crate::database::{Database, MIGRATOR};
-use crate::{DbError, DbSettings};
+use crate::test_support::{TempDir, Value, block_on, execute, open};
 
-/// The migration before the players' (`20261210180000_chunks`).
-const BEFORE_PLAYERS: i64 = 20_261_210_180_000;
+/// The version of the migration before the players' (`20261210180000_chunks`), read from the
+/// embedded migrations.
+fn before_players() -> i64 {
+    let players = MIGRATOR
+        .iter()
+        .find(|migration| migration.description == "players")
+        .unwrap()
+        .version;
+    MIGRATOR
+        .iter()
+        .map(|migration| migration.version)
+        .filter(|&version| version < players)
+        .max()
+        .unwrap()
+}
 
 fn is_corrupt<T: std::fmt::Debug>(result: Result<T, DbError>) -> bool {
     matches!(result, Err(DbError::Corrupt { .. }))
@@ -126,28 +139,6 @@ proptest! {
     }
 }
 
-/// A statement with its parameters (integers, text or blobs), on the writer connection.
-enum Value {
-    Int(i64),
-    Text(&'static str),
-    Blob(Vec<u8>),
-}
-
-async fn execute(db: &Database, sql: &'static str, values: Vec<Value>) -> Result<u64, sqlx::Error> {
-    let mut query = sqlx::query(sql);
-    for value in values {
-        query = match value {
-            Value::Int(value) => query.bind(value),
-            Value::Text(value) => query.bind(value),
-            Value::Blob(value) => query.bind(value),
-        };
-    }
-    query
-        .execute(db.writer())
-        .await
-        .map(|done| done.rows_affected())
-}
-
 const PLAYER: &str = "INSERT INTO player (id, created_ms) VALUES (?1, ?2)";
 const IDENTITY: &str =
     "INSERT INTO player_identity (provider, subject, player, created_ms) VALUES (?1, ?2, ?3, ?4)";
@@ -187,9 +178,7 @@ fn the_schema_refuses_player_rows_the_code_would_never_write() {
     use Value::{Blob, Int, Text};
     let temp = TempDir::new("player-schema");
     block_on(async {
-        let (db, _) = Database::open(&temp.db(), &DbSettings::default())
-            .await
-            .unwrap();
+        let db = open(&temp).await;
         // A valid player, a host identity, a client identity and its state.
         assert_eq!(execute(&db, PLAYER, vec![Int(1), Int(0)]).await.unwrap(), 1);
         let ok = execute(
@@ -290,9 +279,7 @@ fn the_ledger_never_gives_an_id_twice() {
     use Value::Int;
     let temp = TempDir::new("player-ledger");
     block_on(async {
-        let (db, _) = Database::open(&temp.db(), &DbSettings::default())
-            .await
-            .unwrap();
+        let db = open(&temp).await;
         let sequence = || async {
             sqlx::query_scalar::<_, i64>("SELECT seq FROM sqlite_sequence WHERE name = 'player'")
                 .fetch_optional(db.writer())
@@ -329,7 +316,8 @@ fn the_ledger_never_gives_an_id_twice() {
 /// The players' tables and index.
 async fn player_tables(db: &Database) -> Vec<String> {
     sqlx::query_scalar::<_, String>(
-        "SELECT name FROM sqlite_master WHERE type IN ('table', 'index')          AND name LIKE 'player%' ORDER BY name",
+        "SELECT name FROM sqlite_master WHERE type IN ('table', 'index') \
+         AND name LIKE 'player%' ORDER BY name",
     )
     .fetch_all(db.writer())
     .await
@@ -343,9 +331,7 @@ fn the_players_migration_goes_down_and_up_again() {
     use Value::Int;
     let temp = TempDir::new("player-migration");
     block_on(async {
-        let (db, _) = Database::open(&temp.db(), &DbSettings::default())
-            .await
-            .unwrap();
+        let db = open(&temp).await;
         let all = [
             "player",
             "player_identity",
@@ -365,7 +351,7 @@ fn the_players_migration_goes_down_and_up_again() {
             Int(0),
         ];
         execute(&db, IDENTITY, identity).await.unwrap();
-        MIGRATOR.undo(db.writer(), BEFORE_PLAYERS).await.unwrap();
+        MIGRATOR.undo(db.writer(), before_players()).await.unwrap();
         assert!(player_tables(&db).await.is_empty());
         let sequences: i64 =
             sqlx::query_scalar("SELECT count(*) FROM sqlite_sequence WHERE name = 'player'")

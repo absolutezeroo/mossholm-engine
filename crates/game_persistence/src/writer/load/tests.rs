@@ -3,44 +3,19 @@
 
 use std::time::{Duration, Instant};
 
-use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
+use game_voxel::{BlockId, ChunkRevision, ChunkStorage, MAX_COMPRESSED_CHUNK_LEN};
 use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{ConnectOptions, Connection};
 
 use super::load_with;
-use crate::database::Database;
 use crate::database::reader_options;
-use crate::database::tests::{TempDir, block_on};
-use crate::{
-    Checkpoint, ChunkBlob, ChunkKey, ChunkLoads, DbError, DbSettings, JournalEdit, LoadAnswer,
-    Outcome, Request, StoredChunk, TickBatch, WorldDb,
+use crate::test_support::{
+    TempDir, block_on, commit, edit, key, next_reply, open, open_world, uniform_checkpoint,
 };
-
-fn key(x: i32) -> ChunkKey {
-    ChunkKey::of(ChunkPos::new(x, 1, x)).unwrap()
-}
-
-fn edit(chunk: ChunkKey, revision: u32, index: u16, block: u16) -> JournalEdit {
-    JournalEdit {
-        chunk,
-        revision: ChunkRevision(revision),
-        local: LocalPos::from_index(index).unwrap(),
-        block: BlockId(block),
-    }
-}
-
-fn uniform_checkpoint(chunk: ChunkKey, revision: u32, block: u16) -> Checkpoint {
-    Checkpoint {
-        chunk,
-        revision: ChunkRevision(revision),
-        blob: ChunkBlob::from_payload(&game_protocol::ChunkPayload::Uniform(BlockId(block)))
-            .unwrap(),
-    }
-}
-
-fn open(temp: &TempDir, settings: DbSettings) -> WorldDb {
-    WorldDb::open(&temp.db(), settings).unwrap()
-}
+use crate::{
+    ChunkKey, ChunkLoads, DbError, DbSettings, LoadAnswer, Outcome, Request, StoredChunk,
+    TickBatch, WorldDb,
+};
 
 /// Loads `chunk` on another thread and waits (real time, bounded) for its answer.
 fn load(loads: &ChunkLoads, chunk: ChunkKey) -> LoadAnswer {
@@ -62,16 +37,17 @@ fn a_load_answers_the_checkpoint_and_journal_nothing_or_corruption() {
         loads,
         writer,
         ..
-    } = open(&temp, DbSettings::default());
+    } = open_world(&temp, DbSettings::default());
     let batch = TickBatch {
         edits: vec![edit(key(2), 1, 0, 1), edit(key(3), 1, 0, 1)],
         checkpoints: vec![uniform_checkpoint(key(1), 4, 5)],
         ..Default::default()
     };
-    assert!(matches!(
-        client.call_blocking(Request::CommitTick(batch)),
-        Ok(Outcome::TickCommitted(_))
-    ));
+    let committed = client.call_blocking(Request::CommitTick(batch));
+    assert!(
+        matches!(committed, Ok(Outcome::TickCommitted(_))),
+        "{committed:?}"
+    );
     // Chunk 2 gets its first checkpoint, then two more edits (in two ticks).
     for batch in [
         TickBatch {
@@ -130,7 +106,7 @@ fn a_load_is_served_while_a_write_waits_for_the_lock() {
         loads,
         writer,
         ..
-    } = open(&temp, settings);
+    } = open_world(&temp, settings);
     client
         .call_blocking(Request::CommitTick(TickBatch {
             edits: Vec::new(),
@@ -173,25 +149,10 @@ fn a_load_is_served_while_a_write_waits_for_the_lock() {
         sqlx::query("COMMIT").execute(&mut blocker).await.unwrap();
         blocker.close().await.unwrap();
     });
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let reply = loop {
-        if let Some(reply) = client.try_recv().unwrap() {
-            break reply;
-        }
-        assert!(Instant::now() < deadline, "the write never committed");
-        std::thread::sleep(Duration::from_millis(2));
-    };
+    let reply = next_reply(&mut client);
     assert_eq!(reply.id, write);
     assert!(reply.result.is_ok(), "{:?}", reply.result);
     writer.shutdown().unwrap();
-}
-
-/// Commits `batch` through the database directly (no writer thread).
-async fn commit(db: &Database, batch: TickBatch) {
-    assert!(matches!(
-        db.handle(Request::CommitTick(batch)).await,
-        Ok(Outcome::TickCommitted(_))
-    ));
 }
 
 #[test]
@@ -199,7 +160,7 @@ fn a_checkpoint_committed_during_a_load_does_not_reach_it() {
     let temp = TempDir::new("load-snapshot");
     let settings = DbSettings::default();
     block_on(async {
-        let (db, _) = Database::open(&temp.db(), &settings).await.unwrap();
+        let db = open(&temp).await;
         commit(
             &db,
             TickBatch {
@@ -261,7 +222,7 @@ fn rows_a_build_never_writes_are_corrupt() {
     let temp = TempDir::new("load-corrupt");
     let settings = DbSettings::default();
     block_on(async {
-        let (db, _) = Database::open(&temp.db(), &settings).await.unwrap();
+        let db = open(&temp).await;
         commit(
             &db,
             TickBatch {
@@ -287,8 +248,9 @@ fn rows_a_build_never_writes_are_corrupt() {
             .execute(db.writer())
             .await
             .unwrap();
-        sqlx::query("UPDATE chunk SET data = zeroblob(65826) WHERE key = ?1")
+        sqlx::query("UPDATE chunk SET data = zeroblob(?2) WHERE key = ?1")
             .bind(key(2).get())
+            .bind(i64::try_from(MAX_COMPRESSED_CHUNK_LEN + 1).unwrap())
             .execute(db.writer())
             .await
             .unwrap();
@@ -313,7 +275,7 @@ fn a_reader_is_read_only_without_a_memory_map() {
     let temp = TempDir::new("reader-pragmas");
     let settings = DbSettings::default();
     block_on(async {
-        let (db, _) = Database::open(&temp.db(), &settings).await.unwrap();
+        let db = open(&temp).await;
         let mut reader = reader_options(&temp.db(), &settings)
             .connect()
             .await
@@ -346,7 +308,7 @@ fn a_load_whose_caller_gave_up_does_not_stop_its_reader() {
         read_connections: 1,
         ..DbSettings::default()
     };
-    let WorldDb { loads, writer, .. } = open(&temp, settings);
+    let WorldDb { loads, writer, .. } = open_world(&temp, settings);
     for x in 0..4 {
         let (reply, answer) = async_channel::bounded(1);
         drop(answer);
@@ -376,7 +338,7 @@ fn shutdown_ends_with_loads_queued_and_waiting() {
         read_connections: 1,
         ..DbSettings::default()
     };
-    let WorldDb { loads, writer, .. } = open(&temp, settings);
+    let WorldDb { loads, writer, .. } = open_world(&temp, settings);
     let callers: Vec<_> = (0..8)
         .map(|x| {
             let loads = loads.clone();
@@ -422,7 +384,7 @@ fn an_abandoned_load_is_skipped_unread() {
         read_connections: 1,
         ..DbSettings::default()
     };
-    let WorldDb { loads, writer, .. } = open(&temp, settings);
+    let WorldDb { loads, writer, .. } = open_world(&temp, settings);
     let started = Instant::now();
     for x in 0..20_000 {
         let (reply, answer) = async_channel::bounded(1);

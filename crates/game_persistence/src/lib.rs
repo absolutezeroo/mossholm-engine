@@ -22,6 +22,8 @@ pub mod failpoints;
 mod player;
 mod request;
 mod settings;
+#[cfg(test)]
+pub(crate) mod test_support;
 mod writer;
 
 pub use batch::{NewPlayer, PlayerJoin, PlayerSave, TickBatch};
