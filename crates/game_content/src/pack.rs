@@ -46,8 +46,9 @@ pub fn parse_manifest(src: &str) -> Result<PackManifest, ParseError> {
 
 /// `[a-z0-9_]+`: exactly what a namespace may be in a block name.
 pub fn is_valid_pack_id(id: &str) -> bool {
-    // Reuse the block-name rule so a valid pack id always makes valid `id:path` names.
-    game_voxel::is_valid_name(&format!("{id}:x"))
+    // The block-name rule's own part check, so a valid pack id always makes valid `id:path`
+    // names.
+    game_voxel::is_valid_name_part(id)
 }
 
 impl PackManifest {

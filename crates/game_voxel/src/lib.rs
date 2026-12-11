@@ -23,6 +23,7 @@ pub use mesher::{
 };
 pub use registry::{
     AIR_NAME, BlockDef, BlockFlags, BlockNameRow, BlockRegistry, RegistryError, is_valid_name,
+    is_valid_name_part,
 };
 pub use spatial::coords::{
     BlockPos, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, LocalPos, WORLD_HALF_EXTENT, WORLD_MAX_Y,
