@@ -1,0 +1,157 @@
+//! Player loads (step S4c-3 of `reports/Player persistence S4c.md`; ADR 0006 amendment "player
+//! persistence design"): an identity's player, session and saved state, read on the chunk
+//! readers' queue (the reader lane), never on the writer, so a join never waits behind queued
+//! writes.
+//!
+//! The tick starts a load without waiting ([`PlayerLoads::try_load`]: a full queue is a typed
+//! refusal, INV-09) and polls its [`PendingPlayerLoad`] once per tick. Dropping the pending
+//! load gives the answer up: a reader skips a load given up before it took it (a link that
+//! left meanwhile), like a chunk load.
+
+use async_channel::{Receiver, Sender, TryRecvError, TrySendError};
+use game_protocol::PlayerId;
+use sqlx::Connection;
+use sqlx::sqlite::SqliteConnection;
+
+use super::LoadRequest;
+use crate::player::player_id_from_db;
+use crate::{DbError, IdentityKey, PlayerSession, PlayerSnapshot};
+
+#[cfg(test)]
+mod tests;
+
+/// A player as the database holds it: who the identity is, the session its last join
+/// started (the next join moves from it, [`crate::PlayerJoin::new`]) and what its last save
+/// (or its creation) wrote.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct StoredPlayer {
+    pub player: PlayerId,
+    pub session: PlayerSession,
+    pub snapshot: PlayerSnapshot,
+}
+
+/// What the database knows of an identity.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PlayerLookup {
+    /// Never seen in this world: a first login (allocate a `PlayerId`, spawn at the spawn
+    /// point).
+    Absent,
+    Found(StoredPlayer),
+}
+
+/// The answer to one player load. [`DbError::Corrupt`]: rows this build cannot read (an
+/// identity without its state, a value past what the decoders accept): refuse the login,
+/// never spawn the player afresh (its next save would overwrite the real row).
+/// [`DbError::Closed`]: the database stopped. Any other error is transient: load again later.
+pub type PlayerLoadAnswer = Result<PlayerLookup, DbError>;
+
+/// Why [`PlayerLoads::try_load`] could not start a load.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]
+pub enum TryLoadError {
+    /// The load queue is full (shared with chunk loads): try again on a later tick.
+    #[error("the world database's load queue is full")]
+    Full,
+    /// The database stopped.
+    #[error("the world database is closed")]
+    Closed,
+}
+
+/// The server's side of player loads: the same bounded queue as [`crate::ChunkLoads`], served
+/// by the same readers.
+#[derive(Clone, Debug)]
+pub struct PlayerLoads {
+    requests: Sender<LoadRequest>,
+}
+
+impl PlayerLoads {
+    pub(super) fn new(requests: Sender<LoadRequest>) -> Self {
+        Self { requests }
+    }
+
+    /// Starts loading `identity`'s player without waiting: for a system (INV-09). Poll the
+    /// answer with [`PendingPlayerLoad::try_answer`].
+    pub fn try_load(&self, identity: IdentityKey) -> Result<PendingPlayerLoad, TryLoadError> {
+        let (reply, answer) = async_channel::bounded(1);
+        match self
+            .requests
+            .try_send(LoadRequest::Player { identity, reply })
+        {
+            Ok(()) => Ok(PendingPlayerLoad { answer }),
+            Err(TrySendError::Full(_)) => Err(TryLoadError::Full),
+            Err(TrySendError::Closed(_)) => Err(TryLoadError::Closed),
+        }
+    }
+
+    /// Loads `identity`'s player, blocking the calling thread: start-up and tests only.
+    pub fn load_blocking(&self, identity: IdentityKey) -> PlayerLoadAnswer {
+        let (reply, answer) = async_channel::bounded(1);
+        self.requests
+            .send_blocking(LoadRequest::Player { identity, reply })
+            .map_err(|_| DbError::Closed)?;
+        answer.recv_blocking().map_err(|_| DbError::Closed)?
+    }
+}
+
+/// A player load on its way: its answer comes back once. Dropping it gives the answer up.
+#[derive(Debug)]
+#[must_use = "dropping a pending load gives its answer up"]
+pub struct PendingPlayerLoad {
+    answer: Receiver<PlayerLoadAnswer>,
+}
+
+impl PendingPlayerLoad {
+    /// The answer if it came, else the load itself back (still pending). Never waits.
+    pub fn try_answer(self) -> Result<PlayerLoadAnswer, Self> {
+        match self.answer.try_recv() {
+            Ok(answer) => Ok(answer),
+            Err(TryRecvError::Empty) => Err(self),
+            // The reader dropped the request unanswered: the database stopped.
+            Err(TryRecvError::Closed) => Ok(Err(DbError::Closed)),
+        }
+    }
+}
+
+/// `identity`'s player and state, read in **one** read transaction: the state is the one
+/// committed with the identity seen, never a later tick's row beside an earlier one (the
+/// same rule as a chunk's checkpoint and journal; items, step I2, will be read in it too).
+///
+/// `between` runs after the identity is read, inside the transaction, when it was found (a
+/// test commits a join there to prove the snapshot holds); nothing otherwise.
+pub(super) async fn load_player_with(
+    connection: &mut SqliteConnection,
+    identity: &IdentityKey,
+    between: impl AsyncFnOnce(),
+) -> PlayerLoadAnswer {
+    let mut tx = connection.begin().await?;
+    let player: Option<i64> = sqlx::query_scalar(
+        "SELECT player FROM player_identity WHERE provider = ?1 AND subject = ?2",
+    )
+    .bind(identity.provider().as_db())
+    .bind(identity.subject())
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(player) = player else {
+        tx.commit().await?;
+        return Ok(PlayerLookup::Absent);
+    };
+    between().await;
+    let state: Option<(i64, i64, i64, i64, i64, i64)> =
+        sqlx::query_as("SELECT session, x, y, z, yaw, flying FROM player_state WHERE player = ?1")
+            .bind(player)
+            .fetch_optional(&mut *tx)
+            .await?;
+    tx.commit().await?;
+
+    let player = player_id_from_db("player_identity", player)?;
+    let Some((session, x, y, z, yaw, flying)) = state else {
+        return Err(DbError::corrupt(
+            "player_state",
+            format!("player {} has an identity but no state", player.get()),
+        ));
+    };
+    Ok(PlayerLookup::Found(StoredPlayer {
+        player,
+        session: PlayerSession::from_db("player_state", session)?,
+        snapshot: PlayerSnapshot::from_db("player_state", (x, y, z), yaw, flying)?,
+    }))
+}

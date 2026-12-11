@@ -29,7 +29,10 @@ use crate::request::Envelope;
 use crate::{
     DbError, DbSettings, MetaKey, OpenError, Outcome, Reply, Request, RequestId, SendError,
 };
-pub use load::{ChunkLoads, LoadAnswer, MAX_JOURNAL_ROWS, StoredChunk};
+pub use load::{
+    ChunkLoads, LoadAnswer, MAX_JOURNAL_ROWS, PendingPlayerLoad, PlayerLoadAnswer, PlayerLoads,
+    PlayerLookup, StoredChunk, StoredPlayer, TryLoadError,
+};
 use load::{LoadQueues, LoadRequest};
 
 #[cfg(test)]
@@ -44,6 +47,8 @@ pub struct WorldDb {
     pub client: DbClient,
     /// The chunk load queue, served beside the writer (step S4b-3).
     pub loads: ChunkLoads,
+    /// Player loads, on the same queue and readers (step S4c-3).
+    pub player_loads: PlayerLoads,
     pub writer: WriterThread,
     pub info: OpenInfo,
 }
@@ -58,6 +63,7 @@ impl WorldDb {
         let (opened_tx, opened) = mpsc::sync_channel(1);
         let LoadQueues {
             client: loads,
+            players: player_loads,
             requests: load_requests,
             requests_tx: loads_tx,
         } = LoadQueues::new(capacity);
@@ -82,6 +88,7 @@ impl WorldDb {
             Ok(Ok(info)) => Ok(Self {
                 client: DbClient::new(requests.clone(), replies),
                 loads,
+                player_loads,
                 writer: WriterThread {
                     thread: Some(thread),
                     requests,
@@ -314,7 +321,7 @@ fn writer_main(
         // checkpoint, which would otherwise wait for them up to `busy_timeout`.
         while let Some(joined) = readers.join_next().await {
             if let Err(e) = joined {
-                tracing::error!(error = %e, "world database: a chunk reader panicked");
+                tracing::error!(error = %e, "world database: a reader panicked");
             }
         }
         // Loads left in the queue (only if every reader died early): dropping them drops

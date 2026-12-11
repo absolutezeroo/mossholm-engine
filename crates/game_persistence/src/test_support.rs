@@ -10,6 +10,9 @@ use std::time::{Duration, Instant};
 use game_protocol::{ChunkPayload, EncodedChunk};
 use game_voxel::{BlockId, BlockNameRow, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
 
+use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection};
+use sqlx::{ConnectOptions, Connection};
+
 use crate::database::{Database, OpenInfo};
 use crate::{
     Checkpoint, ChunkBlob, ChunkKey, DbClient, DbError, DbSettings, JournalEdit, Outcome, Reply,
@@ -65,6 +68,28 @@ pub(crate) async fn open_with_info(temp: &TempDir) -> (Database, OpenInfo) {
 /// The world of `temp` behind its writer thread, as the server opens it.
 pub(crate) fn open_world(temp: &TempDir, settings: DbSettings) -> WorldDb {
     WorldDb::open(&temp.db(), settings).unwrap()
+}
+
+/// Another connection taking `temp`'s write lock (`BEGIN IMMEDIATE`) and keeping it until
+/// [`release_write_lock`]: the writer's next transaction waits for it (up to
+/// `busy_timeout`), readers do not.
+pub(crate) async fn hold_write_lock(temp: &TempDir) -> SqliteConnection {
+    let mut blocker = SqliteConnectOptions::new()
+        .filename(temp.db())
+        .connect()
+        .await
+        .unwrap();
+    sqlx::query("BEGIN IMMEDIATE")
+        .execute(&mut blocker)
+        .await
+        .unwrap();
+    blocker
+}
+
+/// Ends [`hold_write_lock`]'s transaction and closes its connection.
+pub(crate) async fn release_write_lock(mut blocker: SqliteConnection) {
+    sqlx::query("COMMIT").execute(&mut blocker).await.unwrap();
+    blocker.close().await.unwrap();
 }
 
 /// A block name row.

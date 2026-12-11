@@ -1,0 +1,315 @@
+//! Player loads through a real writer thread and file: absent, found and corrupt answers, one
+//! snapshot per load, a load served while a write waits for a lock, a given-up load skipped,
+//! polling without waiting, and a closed database.
+
+use std::time::{Duration, Instant};
+
+use game_protocol::PlayerId;
+use game_voxel::SubBlockPos;
+use sqlx::sqlite::SqliteConnectOptions;
+use sqlx::{ConnectOptions, Connection};
+
+use super::{PendingPlayerLoad, PlayerLoadAnswer, PlayerLookup, StoredPlayer, load_player_with};
+use crate::database::reader_options;
+use crate::test_support::{
+    TempDir, block_on, commit, hold_write_lock, next_reply, open, open_world, release_write_lock,
+};
+use crate::writer::load::LoadRequest;
+use crate::{
+    DbError, DbSettings, IdentityKey, NewPlayer, PlayerJoin, PlayerLoads, PlayerSave,
+    PlayerSession, PlayerSnapshot, Request, TickBatch, TryLoadError, WorldDb,
+};
+
+fn id(raw: u32) -> PlayerId {
+    PlayerId::new(raw).unwrap()
+}
+
+fn at(x: i32, flying: bool) -> PlayerSnapshot {
+    PlayerSnapshot {
+        pos: SubBlockPos::new(x, 64 << 12, -x),
+        yaw: 4_096,
+        flying,
+    }
+}
+
+/// A tick creating player `raw` for dev client `client`, at `x`.
+fn creating(raw: u32, client: u64, x: i32) -> TickBatch {
+    TickBatch {
+        new_players: vec![NewPlayer {
+            player: id(raw),
+            identity: IdentityKey::dev_client(client),
+            snapshot: at(x, false),
+        }],
+        ..Default::default()
+    }
+}
+
+/// A tick joining player `raw` (session `from` in the database) and saving it at `x`, flying.
+fn joining(raw: u32, from: PlayerSession, x: i32) -> TickBatch {
+    let join = PlayerJoin::new(id(raw), from).unwrap();
+    TickBatch {
+        joins: vec![join],
+        player_saves: vec![PlayerSave {
+            player: id(raw),
+            session: join.to(),
+            snapshot: at(x, true),
+        }],
+        ..Default::default()
+    }
+}
+
+/// Starts a load of `identity` and polls it (real time, bounded) until it answers.
+fn load(loads: &PlayerLoads, identity: IdentityKey) -> PlayerLoadAnswer {
+    let mut pending = loads.try_load(identity).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        pending = match pending.try_answer() {
+            Ok(answer) => return answer,
+            Err(pending) => pending,
+        };
+        assert!(Instant::now() < deadline, "no player load answer");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+fn absent(answer: PlayerLoadAnswer) -> bool {
+    matches!(answer, Ok(PlayerLookup::Absent))
+}
+
+fn found(answer: PlayerLoadAnswer) -> StoredPlayer {
+    match answer {
+        Ok(PlayerLookup::Found(stored)) => stored,
+        other => panic!("not found: {other:?}"),
+    }
+}
+
+/// Runs `sql` on a connection of its own (rows no build writes).
+fn execute(temp: &TempDir, sql: &'static str) {
+    block_on(async {
+        let mut connection = SqliteConnectOptions::new()
+            .filename(temp.db())
+            .connect()
+            .await
+            .unwrap();
+        sqlx::query(sql).execute(&mut connection).await.unwrap();
+        connection.close().await.unwrap();
+    });
+}
+
+#[test]
+fn a_player_load_answers_absent_found_or_corrupt() {
+    let temp = TempDir::new("player-load-answers");
+    let WorldDb {
+        mut client,
+        player_loads,
+        writer,
+        ..
+    } = open_world(&temp, DbSettings::default());
+    let dev = IdentityKey::dev_client;
+    assert!(absent(load(&player_loads, dev(7))));
+
+    client
+        .call_blocking(Request::CommitTick(creating(1, 7, 10)))
+        .unwrap();
+    let created = StoredPlayer {
+        player: id(1),
+        session: PlayerSession::FIRST,
+        snapshot: at(10, false),
+    };
+    assert_eq!(found(load(&player_loads, dev(7))), created);
+    // Another identity is another player, or nobody.
+    assert!(absent(load(&player_loads, dev(8))));
+    assert!(absent(load(&player_loads, IdentityKey::local_host())));
+
+    // A join then a save: the load gives the new session and the saved state.
+    client
+        .call_blocking(Request::CommitTick(joining(1, PlayerSession::FIRST, 20)))
+        .unwrap();
+    let joined = found(load(&player_loads, dev(7)));
+    assert_eq!(joined.session, PlayerSession::new(2).unwrap());
+    assert_eq!(joined.snapshot, at(20, true));
+
+    // An identity without its state row: corrupt, never "absent" (a fresh spawn's next save
+    // would overwrite the real player).
+    execute(&temp, "INSERT INTO player (id, created_ms) VALUES (9, 0)");
+    execute(
+        &temp,
+        "INSERT INTO player_identity (provider, subject, player, created_ms) \
+         VALUES ('dev_client', x'0000000000000009', 9, 0)",
+    );
+    assert!(matches!(
+        load(&player_loads, dev(9)),
+        Err(DbError::Corrupt {
+            table: "player_state",
+            ..
+        })
+    ));
+    // A session the column accepts but no `u32` holds: corrupt too.
+    execute(
+        &temp,
+        "UPDATE player_state SET session = 8589934592 WHERE player = 1",
+    );
+    assert!(matches!(
+        load(&player_loads, dev(7)),
+        Err(DbError::Corrupt {
+            table: "player_state",
+            ..
+        })
+    ));
+    writer.shutdown().unwrap();
+}
+
+/// A join committed between the load's two statements does not reach it: the identity and
+/// the state come from one snapshot (without the read transaction, the load returned the
+/// joined state).
+#[test]
+fn a_join_committed_during_a_load_does_not_reach_it() {
+    let temp = TempDir::new("player-load-snapshot");
+    let settings = DbSettings::default();
+    block_on(async {
+        let db = open(&temp).await;
+        commit(&db, creating(1, 7, 10)).await;
+        let mut reader = reader_options(&temp.db(), &settings)
+            .connect()
+            .await
+            .unwrap();
+        let identity = IdentityKey::dev_client(7);
+        let loaded = load_player_with(&mut reader, &identity, async || {
+            commit(&db, joining(1, PlayerSession::FIRST, 20)).await;
+        })
+        .await;
+        assert_eq!(
+            found(loaded),
+            StoredPlayer {
+                player: id(1),
+                session: PlayerSession::FIRST,
+                snapshot: at(10, false),
+            }
+        );
+        // The next load sees the join.
+        let next = found(load_player_with(&mut reader, &identity, async || {}).await);
+        assert_eq!(next.session, PlayerSession::new(2).unwrap());
+        assert_eq!(next.snapshot, at(20, true));
+        reader.close().await.unwrap();
+        db.close().await.unwrap();
+    });
+}
+
+#[test]
+fn a_player_load_is_served_while_a_write_waits_for_the_lock() {
+    let temp = TempDir::new("player-load-beside-write");
+    let settings = DbSettings {
+        busy_timeout: Duration::from_secs(20),
+        ..DbSettings::default()
+    };
+    let WorldDb {
+        mut client,
+        player_loads,
+        writer,
+        ..
+    } = open_world(&temp, settings);
+    client
+        .call_blocking(Request::CommitTick(creating(1, 7, 10)))
+        .unwrap();
+
+    let blocker = block_on(hold_write_lock(&temp));
+    // The writer now waits for the lock on this join...
+    let write = client
+        .try_send(Request::CommitTick(joining(1, PlayerSession::FIRST, 20)))
+        .unwrap();
+    // ...and the load still answers, with the state before the join.
+    let loaded = found(load(&player_loads, IdentityKey::dev_client(7)));
+    assert_eq!(loaded.session, PlayerSession::FIRST);
+    assert!(
+        client.try_recv().unwrap().is_none(),
+        "the write was not stalled"
+    );
+
+    block_on(release_write_lock(blocker));
+    let reply = next_reply(&mut client);
+    assert_eq!(reply.id, write);
+    assert!(reply.result.is_ok(), "{:?}", reply.result);
+    writer.shutdown().unwrap();
+}
+
+/// A player load given up before a reader took it is skipped: with one reader, 100,000
+/// given-up loads cost no reads, and the next one is answered at once. Each is given up before
+/// it is queued, so no reader can take it first; 100,000 reads (60 to 100 µs each) would take
+/// seconds, far past the bound, while skipping them is channel traffic.
+#[test]
+fn an_abandoned_player_load_is_skipped_unread() {
+    let temp = TempDir::new("player-load-abandoned");
+    let settings = DbSettings {
+        read_connections: 1,
+        ..DbSettings::default()
+    };
+    let WorldDb {
+        player_loads,
+        writer,
+        ..
+    } = open_world(&temp, settings);
+    let started = Instant::now();
+    for client in 0..100_000 {
+        let (reply, answer) = async_channel::bounded(1);
+        drop(answer);
+        player_loads
+            .requests
+            .send_blocking(LoadRequest::Player {
+                identity: IdentityKey::dev_client(client),
+                reply,
+            })
+            .unwrap();
+    }
+    assert!(absent(load(&player_loads, IdentityKey::dev_client(1))));
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        started.elapsed()
+    );
+    writer.shutdown().unwrap();
+}
+
+/// A load queued before the shutdown is answered (the readers serve what is queued); after
+/// it, a load cannot start.
+#[test]
+fn a_closed_database_refuses_player_loads() {
+    let temp = TempDir::new("player-load-closed");
+    let settings = DbSettings {
+        read_connections: 1,
+        ..DbSettings::default()
+    };
+    let WorldDb {
+        player_loads,
+        writer,
+        ..
+    } = open_world(&temp, settings);
+    // Queued before the shutdown, which serves the loads already queued.
+    let pending: PendingPlayerLoad = player_loads.try_load(IdentityKey::local_host()).unwrap();
+    writer.shutdown().unwrap();
+    // The readers served it before they stopped: answered, never left pending.
+    assert!(matches!(pending.try_answer(), Ok(Ok(PlayerLookup::Absent))));
+    assert_eq!(
+        player_loads.try_load(IdentityKey::local_host()).err(),
+        Some(TryLoadError::Closed)
+    );
+    assert!(matches!(
+        player_loads.load_blocking(IdentityKey::local_host()),
+        Err(DbError::Closed)
+    ));
+}
+
+/// A pending load answers once its answer came, is given back while it has not, and answers
+/// `Closed` when its request was dropped unanswered (the database stopped).
+#[test]
+fn a_pending_load_is_given_back_until_it_answers() {
+    let (reply, answer) = async_channel::bounded::<PlayerLoadAnswer>(1);
+    let pending = PendingPlayerLoad { answer };
+    let pending = pending.try_answer().expect_err("nothing answered yet");
+    reply.try_send(Ok(PlayerLookup::Absent)).unwrap();
+    assert!(absent(pending.try_answer().unwrap()));
+
+    let (reply, answer) = async_channel::bounded::<PlayerLoadAnswer>(1);
+    drop(reply);
+    let dropped = PendingPlayerLoad { answer };
+    assert!(matches!(dropped.try_answer(), Ok(Err(DbError::Closed))));
+}

@@ -4,7 +4,7 @@
 //! Values read back are untrusted: each decoder is at least as strict as its column's
 //! `CHECK`s (a session must also fit in a `u32`) and answers [`DbError::Corrupt`] otherwise.
 //! Writes (players in the tick batch, `database/players.rs`) came with step S4c-2; reads (on
-//! the reader lane) come with S4c-3.
+//! the reader lane, `writer/load/player.rs`) with S4c-3.
 
 mod batch;
 
@@ -68,10 +68,21 @@ impl IdentityProvider {
 
 /// An outside identity: who connects, before it is resolved to a [`PlayerId`]. Built from the
 /// link (never from a message the client chose, INV-28) or read back from the database.
-#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
+/// Its `Debug` shows the provider and the subject's length, never the subject (an account
+/// id or a device key hash may identify a person): a log can print a key safely.
+#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct IdentityKey {
     provider: IdentityProvider,
     subject: Vec<u8>,
+}
+
+impl std::fmt::Debug for IdentityKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IdentityKey")
+            .field("provider", &self.provider)
+            .field("subject_len", &self.subject.len())
+            .finish()
+    }
 }
 
 impl IdentityKey {
@@ -96,7 +107,11 @@ impl IdentityKey {
     /// alone (`local_host`, `dev_client`), never from bytes a client could choose (INV-28).
     #[cfg_attr(
         not(test),
-        expect(dead_code, reason = "read back by the player loads of step S4c-3")
+        expect(
+            dead_code,
+            reason = "a load looks an identity up, never reads one back; listing a player's \
+                      identities (linking a LAN device to an account) will"
+        )
     )]
     pub(crate) fn from_db(
         table: &'static str,
@@ -135,10 +150,6 @@ impl IdentityKey {
 }
 
 /// A player id read from `table` (`player.id` and the columns that reference it).
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "read back by the player loads of step S4c-3")
-)]
 pub(crate) fn player_id_from_db(table: &'static str, raw: i64) -> Result<PlayerId, DbError> {
     u32::try_from(raw)
         .ok()
@@ -180,10 +191,6 @@ impl PlayerSession {
     }
 
     /// A session read from `table`.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "read back by the player loads of step S4c-3")
-    )]
     pub(crate) fn from_db(table: &'static str, raw: i64) -> Result<Self, DbError> {
         u32::try_from(raw)
             .ok()
@@ -207,10 +214,6 @@ pub struct PlayerSnapshot {
 
 impl PlayerSnapshot {
     /// A snapshot read from `table`'s `x`, `y`, `z`, `yaw` and `flying` columns.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "read back by the player loads of step S4c-3")
-    )]
     pub(crate) fn from_db(
         table: &'static str,
         (x, y, z): (i64, i64, i64),

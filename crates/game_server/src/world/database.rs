@@ -172,6 +172,8 @@ pub fn open_world_database(
         writer,
         info,
         loads,
+        // Joins (step S4c-5) will load their players with it.
+        player_loads: _,
     } = WorldDb::open(&path, config.database_settings())?;
     // From here an error drops the closer: writer joined, then lock released.
     let closer = WorldCloser { writer, lock };

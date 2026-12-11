@@ -387,3 +387,13 @@ fn the_players_migration_goes_down_and_up_again() {
         db.close().await.unwrap();
     });
 }
+
+/// A key's `Debug` names its provider, never its subject.
+#[test]
+fn an_identity_key_never_shows_its_subject() {
+    let key = IdentityKey::dev_client(0x00C0_FFEE);
+    let shown = format!("{key:?}");
+    assert!(shown.contains("DevClient"), "{shown}");
+    assert!(shown.contains("subject_len: 8"), "{shown}");
+    assert!(!shown.contains("192") && !shown.contains("255"), "{shown}");
+}

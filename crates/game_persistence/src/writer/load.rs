@@ -10,6 +10,9 @@
 //! whose caller gave up before a reader took it (its task was cancelled) is skipped, so a
 //! player going back and forth cannot fill the queue with reads nobody wants; one that gives
 //! up during its read has its answer dropped. Neither stops the reader.
+//!
+//! Player loads (step S4c-3, `load/player.rs`) share this queue and its readers: one reader
+//! lane for every read the tick starts.
 
 use std::path::Path;
 
@@ -20,10 +23,15 @@ use sqlx::{ConnectOptions, Connection};
 use tokio::task::JoinSet;
 
 use crate::database::{block_id_from_db, reader_options};
-use crate::{ChunkBlob, ChunkKey, DbError, DbSettings, JournalEdit};
+use crate::{ChunkBlob, ChunkKey, DbError, DbSettings, IdentityKey, JournalEdit};
 
+mod player;
 #[cfg(test)]
 mod tests;
+
+pub use player::{
+    PendingPlayerLoad, PlayerLoadAnswer, PlayerLoads, PlayerLookup, StoredPlayer, TryLoadError,
+};
 
 /// Most journal rows one chunk may have: a bound on what one load allocates from an untrusted
 /// file, far above what the checkpoint scheduler lets a chunk accumulate (step S4b-6).
@@ -63,9 +71,15 @@ pub type LoadAnswer = Result<Option<StoredChunk>, DbError>;
 
 /// One load on its way to a reader, with the channel its answer goes back on.
 #[derive(Debug)]
-pub(crate) struct LoadRequest {
-    chunk: ChunkKey,
-    reply: Sender<LoadAnswer>,
+pub(crate) enum LoadRequest {
+    Chunk {
+        chunk: ChunkKey,
+        reply: Sender<LoadAnswer>,
+    },
+    Player {
+        identity: IdentityKey,
+        reply: Sender<PlayerLoadAnswer>,
+    },
 }
 
 /// The server's side of the load queue: cloned into each acquire task.
@@ -81,7 +95,7 @@ impl ChunkLoads {
     pub async fn load(&self, chunk: ChunkKey) -> LoadAnswer {
         let (reply, answer) = async_channel::bounded(1);
         self.requests
-            .send(LoadRequest { chunk, reply })
+            .send(LoadRequest::Chunk { chunk, reply })
             .await
             .map_err(|_| DbError::Closed)?;
         answer.recv().await.map_err(|_| DbError::Closed)?
@@ -92,16 +106,17 @@ impl ChunkLoads {
     pub fn load_blocking(&self, chunk: ChunkKey) -> LoadAnswer {
         let (reply, answer) = async_channel::bounded(1);
         self.requests
-            .send_blocking(LoadRequest { chunk, reply })
+            .send_blocking(LoadRequest::Chunk { chunk, reply })
             .map_err(|_| DbError::Closed)?;
         answer.recv_blocking().map_err(|_| DbError::Closed)?
     }
 }
 
-/// Both ends of the load queue: the server's [`ChunkLoads`], what the readers take from, and
-/// the sender the shutdown closes.
+/// Both ends of the load queue: the server's [`ChunkLoads`] and [`PlayerLoads`], what the
+/// readers take from, and the sender the shutdown closes.
 pub(crate) struct LoadQueues {
     pub client: ChunkLoads,
+    pub players: PlayerLoads,
     pub requests: Receiver<LoadRequest>,
     /// Closes the request queue at shutdown.
     pub requests_tx: Sender<LoadRequest>,
@@ -114,6 +129,7 @@ impl LoadQueues {
             client: ChunkLoads {
                 requests: requests_tx.clone(),
             },
+            players: PlayerLoads::new(requests_tx.clone()),
             requests,
             requests_tx,
         }
@@ -147,18 +163,42 @@ pub(crate) async fn start_readers(
 }
 
 async fn serve_loads(mut connection: SqliteConnection, requests: Receiver<LoadRequest>) {
-    while let Ok(LoadRequest { chunk, reply }) = requests.recv().await {
-        // Its caller gave up (dropped its receiver): nobody wants this read.
-        if reply.is_closed() {
-            continue;
+    // A caller that gave up before the read (dropped its receiver) is skipped: nobody wants
+    // it. One that gave up during the read has its answer dropped, and the next request is
+    // served all the same. A reply channel holds one answer, so a send never waits.
+    while let Ok(request) = requests.recv().await {
+        match request {
+            LoadRequest::Chunk { chunk, reply } => {
+                if reply.is_closed() {
+                    continue;
+                }
+                let result = load_with(&mut connection, chunk, async || {}).await;
+                if let Err(e) = &result {
+                    tracing::warn!(
+                        chunk = ?chunk.pos(),
+                        error = %e,
+                        "world database: chunk load failed"
+                    );
+                }
+                let _ = reply.send(result).await;
+            }
+            LoadRequest::Player { identity, reply } => {
+                if reply.is_closed() {
+                    continue;
+                }
+                let result =
+                    player::load_player_with(&mut connection, &identity, async || {}).await;
+                if let Err(e) = &result {
+                    // The provider only: a subject may identify a person.
+                    tracing::warn!(
+                        provider = identity.provider().as_db(),
+                        error = %e,
+                        "world database: player load failed"
+                    );
+                }
+                let _ = reply.send(result).await;
+            }
         }
-        let result = load_with(&mut connection, chunk, async || {}).await;
-        if let Err(e) = &result {
-            tracing::warn!(chunk = ?chunk.pos(), error = %e, "world database: chunk load failed");
-        }
-        // A caller that gave up during the read dropped its receiver: the next request is
-        // served all the same. The reply channel holds one answer, so this never waits.
-        let _ = reply.send(result).await;
     }
     if let Err(e) = connection.close().await {
         tracing::warn!(error = %e, "world database: closing a reader failed");

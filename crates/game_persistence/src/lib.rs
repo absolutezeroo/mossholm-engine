@@ -11,7 +11,7 @@
 //! Today the database holds the world's block name table (ADR 0009), `world_meta` (the
 //! content hash), the chunk tables ([`ChunkKey`], [`ChunkBlob`]: written by each tick's
 //! [`TickBatch`], read by [`ChunkLoads`], step S4b) and the player tables (written by the
-//! same [`TickBatch`], step S4c-2; their loads come with step S4c-3). Items (ADR 0023 to
+//! same [`TickBatch`], step S4c-2; read by [`PlayerLoads`] on the same readers, step S4c-3). Items (ADR 0023 to
 //! 0025) follow on the same writer and the same ordered stream.
 
 mod batch;
@@ -40,5 +40,6 @@ pub use settings::{
     DEFAULT_QUEUE_CAPACITY, DEFAULT_READ_CONNECTIONS, DbSettings, Durability,
 };
 pub use writer::{
-    ChunkLoads, DbClient, LoadAnswer, MAX_JOURNAL_ROWS, StoredChunk, WorldDb, WriterThread,
+    ChunkLoads, DbClient, LoadAnswer, MAX_JOURNAL_ROWS, PendingPlayerLoad, PlayerLoadAnswer,
+    PlayerLoads, PlayerLookup, StoredChunk, StoredPlayer, TryLoadError, WorldDb, WriterThread,
 };

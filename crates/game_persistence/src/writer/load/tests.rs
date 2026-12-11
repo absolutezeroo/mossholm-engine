@@ -4,13 +4,13 @@
 use std::time::{Duration, Instant};
 
 use game_voxel::{BlockId, ChunkRevision, ChunkStorage, MAX_COMPRESSED_CHUNK_LEN};
-use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{ConnectOptions, Connection};
 
 use super::load_with;
 use crate::database::reader_options;
 use crate::test_support::{
-    TempDir, block_on, commit, edit, key, next_reply, open, open_world, uniform_checkpoint,
+    TempDir, block_on, commit, edit, hold_write_lock, key, next_reply, open, open_world,
+    release_write_lock, uniform_checkpoint,
 };
 use crate::{
     ChunkKey, ChunkLoads, DbError, DbSettings, LoadAnswer, Outcome, Request, StoredChunk,
@@ -116,18 +116,7 @@ fn a_load_is_served_while_a_write_waits_for_the_lock() {
         .unwrap();
 
     // Another connection takes the write lock and keeps it.
-    let mut blocker = block_on(async {
-        let mut blocker = SqliteConnectOptions::new()
-            .filename(temp.db())
-            .connect()
-            .await
-            .unwrap();
-        sqlx::query("BEGIN IMMEDIATE")
-            .execute(&mut blocker)
-            .await
-            .unwrap();
-        blocker
-    });
+    let blocker = block_on(hold_write_lock(&temp));
     // The writer now waits for the lock on this tick...
     let write = client
         .try_send(Request::CommitTick(TickBatch {
@@ -145,10 +134,7 @@ fn a_load_is_served_while_a_write_waits_for_the_lock() {
     );
 
     // Released: the write commits.
-    block_on(async {
-        sqlx::query("COMMIT").execute(&mut blocker).await.unwrap();
-        blocker.close().await.unwrap();
-    });
+    block_on(release_write_lock(blocker));
     let reply = next_reply(&mut client);
     assert_eq!(reply.id, write);
     assert!(reply.result.is_ok(), "{:?}", reply.result);
@@ -317,7 +303,7 @@ fn a_load_whose_caller_gave_up_does_not_stop_its_reader() {
         drop(answer);
         loads
             .requests
-            .send_blocking(super::LoadRequest {
+            .send_blocking(super::LoadRequest::Chunk {
                 chunk: key(x),
                 reply,
             })
@@ -394,7 +380,7 @@ fn an_abandoned_load_is_skipped_unread() {
         drop(answer);
         loads
             .requests
-            .send_blocking(super::LoadRequest {
+            .send_blocking(super::LoadRequest::Chunk {
                 chunk: key(x % 64),
                 reply,
             })
