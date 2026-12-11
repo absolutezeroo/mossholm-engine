@@ -5,7 +5,10 @@ use game_protocol::PlayerId;
 use game_voxel::SubBlockPos;
 use proptest::prelude::*;
 
-use super::{IdentityKey, IdentityProvider, MAX_SUBJECT_LEN, PlayerSnapshot, player_id_from_db};
+use super::{
+    IdentityKey, IdentityProvider, MAX_SUBJECT_LEN, PlayerSession, PlayerSnapshot,
+    player_id_from_db,
+};
 use crate::DbError;
 use crate::database::{Database, MIGRATOR};
 use crate::test_support::{TempDir, Value, block_on, execute, open};
@@ -28,6 +31,26 @@ fn before_players() -> i64 {
 
 fn is_corrupt<T: std::fmt::Debug>(result: Result<T, DbError>) -> bool {
     matches!(result, Err(DbError::Corrupt { .. }))
+}
+
+#[test]
+fn sessions_decode_only_from_u32_above_zero() {
+    assert_eq!(
+        PlayerSession::from_db("player_state", 1).unwrap(),
+        PlayerSession::FIRST
+    );
+    assert_eq!(
+        PlayerSession::from_db("player_state", i64::from(u32::MAX))
+            .unwrap()
+            .get(),
+        u32::MAX
+    );
+    for raw in [0, -1, i64::from(u32::MAX) + 1] {
+        assert!(
+            is_corrupt(PlayerSession::from_db("player_state", raw)),
+            "{raw}"
+        );
+    }
 }
 
 #[test]
