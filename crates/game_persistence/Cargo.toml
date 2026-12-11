@@ -30,3 +30,9 @@ tracing.workspace = true
 [dev-dependencies]
 # Chunk keys over every position of the world (src/chunk/tests.rs).
 proptest.workspace = true
+
+# `cargo bench -p game_persistence --bench chunk_loads`: hit and miss load latency and
+# throughput for 1, 2 and 4 readers (step S4b-5's existence-index decision).
+[[bench]]
+name = "chunk_loads"
+harness = false
