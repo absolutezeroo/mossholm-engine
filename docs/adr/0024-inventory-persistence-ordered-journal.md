@@ -80,3 +80,7 @@ Accepted by the owner on 2026-12-10, from `reports/Persistence.md` (`research_no
 - **Chunk blobs are checkpoints** that compact the journal: loading a chunk = its latest blob + the newer `chunk_edits` rows; a checkpoint write deletes the rows it covers in the same transaction.
 - **A chunk unloads only after the writer has confirmed its latest revision**, and a chunk requested while its save is pending is served from the pending-save map, never reloaded from an older row (a stale reload would duplicate mined blocks). The bytes saved are the ones already encoded for the network: no second encode in the tick.
 - Journals are ordered by an autoincrement, never by the tick (the tick restarts at 0 on every start).
+
+## Amendment (2026-12-11): players in the same transaction (step S4c)
+
+From step S4c (`reports/Player persistence S4c.md`), players' rows (new players, joins, saves of position and movement mode) ride the same `CommitTick` transaction as the tick's chunk edits, so the item rows of I2 join a transaction that already orders chunks and players. A player row holds no transferable value (INV-29): items stay in the item tables.

@@ -131,3 +131,7 @@ Chosen options: **1 and a**.
 - Keep or remove the thin `main.rs` of `game_client`.
 - Measurements: solo memory, actual crossbeam round trip (lightyear's RTT in the tests), contention on the task pools.
 - Sources: notes `research_notes/Integrated server solo and LAN/integrated_server.md` (source code of lightyear 0.31.0, bevy_app 0.20.1, bevy_tasks and bevy_log 0.20, socket2 0.6.5 in the cargo registry; lightyear examples at tag 0.31.0; minecraft.wiki; Yarn; lightyear issues #1348, #1808, #1812, #1815, #1816, #1818).
+
+## Amendment (2026-12-11): the host identified by its link (step S4c)
+
+From step S4c (`reports/Player persistence S4c.md`, decision 4, accepted on 2026-12-11), the `game` binary marks its in-memory link with a `HostLink` component, and the server resolves that link to the identity `local_host` (empty subject): the host's character belongs to the world, not to a profile, so a lost profile never strands a single-player character. The host's abilities (`FlightPolicy::host`) are keyed on that resolution instead of `PeerId::Netcode(1)`, which ends the temporary exception "Identity of the host before open to LAN" of `docs/INVARIANTS.md` once S4c-4 lands. At the LAN step a `lan_device` identity can be linked to the same `PlayerId`.
