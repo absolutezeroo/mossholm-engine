@@ -2,7 +2,7 @@
 //! transport with manual time: one `step()` = one `TICK_DURATION` on every app, clients first
 //! (same harness as `crates/game_net/tests/client_server.rs`). The world is generated on
 //! demand on the server's generation threads, in real time: waits are bounded by a wall-clock
-//! deadline, not a step count.
+//! deadline, not a step count. A test picks the server's settings with [`NetOptions`].
 
 #![expect(
     clippy::unwrap_used,
@@ -11,6 +11,7 @@
 
 use std::collections::BTreeSet;
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use bevy::platform::time::Instant;
@@ -34,7 +35,7 @@ use game_voxel::{BlockRegistry, ChunkPos, ChunkStorage, LocalPos, SubBlockPos};
 use game_worldgen::WorldGenerator;
 use lightyear::crossbeam::CrossbeamIo;
 use lightyear::prelude::client::{Client, Connect, Disconnect, LocalTimelineSync, NetcodeClient};
-use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
+use lightyear::prelude::server::NetcodeConfig;
 use lightyear::prelude::{
     Authentication, Connected, Controlled, ControlledBy, Link, LinkOf, Linked, MessageReceiver,
     MessageRegistry, MessageSender, PeerAddr, PeerId, PingConfig, PingManager, Predicted,
@@ -79,46 +80,43 @@ struct Net {
     _keep_open: Box<dyn std::any::Any>,
 }
 
+/// The server's settings of a test, and how its client acknowledges chunks.
+struct NetOptions {
+    limits: StreamingLimits,
+    world: WorldLimits,
+    flight: FlightPolicy,
+    /// The client acknowledges every chunk it receives, as the real client does.
+    auto_ack: bool,
+}
+
+impl Default for NetOptions {
+    fn default() -> Self {
+        Self {
+            limits: StreamingLimits::default(),
+            world: WorldLimits::default(),
+            flight: FlightPolicy::default(),
+            auto_ack: true,
+        }
+    }
+}
+
 impl Net {
     /// A started server with a small generated world and one connected, synchronized client
     /// that acknowledges every chunk it receives.
     fn new() -> Self {
-        Self::with(StreamingLimits::default(), true)
+        Self::with(NetOptions::default())
     }
 
-    /// Same, with the server's streaming `limits`, the client acknowledging chunks if
-    /// `auto_ack`.
-    fn with(limits: StreamingLimits, auto_ack: bool) -> Self {
-        Self::with_world(limits, WorldLimits::default(), auto_ack)
+    /// Same, with these `options`.
+    fn with(options: NetOptions) -> Self {
+        Self::build(options, None)
     }
 
-    /// Same, with the server's on-demand generation and unloading `world` limits.
-    fn with_world(limits: StreamingLimits, world: WorldLimits, auto_ack: bool) -> Self {
-        Self::build(limits, world, auto_ack, FlightPolicy::default(), None)
-    }
-
-    /// The defaults, with the server's `flight` policy.
-    fn with_flight(flight: FlightPolicy) -> Self {
-        Self::build(
-            StreamingLimits::default(),
-            WorldLimits::default(),
-            true,
-            flight,
-            None,
-        )
-    }
-
-    /// The defaults, on the world database `db` (step S4b-5c): the spawn area and every chunk
+    /// Same, on the world database `db` (step S4b-5c): the spawn area and every chunk
     /// acquired later are loaded from it first; edits are saved in it.
-    fn with_database(db: game_persistence::WorldDb) -> (Self, game_persistence::WriterThread) {
-        Self::with_database_and(db, StreamingLimits::default(), WorldLimits::default())
-    }
-
-    /// Same, with the server's streaming `limits` and `world` limits.
-    fn with_database_and(
+    fn with_database(
         db: game_persistence::WorldDb,
-        limits: StreamingLimits,
-        world: WorldLimits,
+        options: NetOptions,
     ) -> (Self, game_persistence::WriterThread) {
         let game_persistence::WorldDb {
             client,
@@ -126,23 +124,19 @@ impl Net {
             writer,
             ..
         } = db;
-        let net = Self::build(
-            limits,
-            world,
-            true,
-            FlightPolicy::default(),
-            Some((client, loads)),
-        );
-        (net, writer)
+        (Self::build(options, Some((client, loads))), writer)
     }
 
     fn build(
-        limits: StreamingLimits,
-        world: WorldLimits,
-        auto_ack: bool,
-        flight: FlightPolicy,
+        options: NetOptions,
         database: Option<(game_persistence::DbClient, game_persistence::ChunkLoads)>,
     ) -> Self {
+        let NetOptions {
+            limits,
+            world,
+            flight,
+            auto_ack,
+        } = options;
         let now = Instant::now();
         let registry = registry();
 
@@ -169,24 +163,22 @@ impl Net {
             .insert_resource(flight);
         server.finish();
         server.cleanup();
-        let server_entity = server
+        server
             .world_mut()
-            .spawn(NetcodeServer::new(NetcodeConfig {
+            .resource_mut::<Time<Real>>()
+            .update_with_instant(now);
+        // As the binaries start it; no transport: the link below is spawned by hand.
+        let server_entity = game_server::start_netcode(
+            &mut server,
+            NetcodeConfig {
                 protocol_id: PROTOCOL_ID,
                 private_key: DEV_PRIVATE_KEY,
                 // Crossbeam has no socket address to check tokens against.
                 server_addr_check: false,
                 ..default()
-            }))
-            .id();
-        server
-            .world_mut()
-            .resource_mut::<Time<Real>>()
-            .update_with_instant(now);
-        server.world_mut().trigger(Start {
-            entity: server_entity,
-        });
-        server.world_mut().flush();
+            },
+            (),
+        );
 
         let mut client = App::new();
         client
@@ -361,7 +353,7 @@ impl Net {
     /// Client: what it holds (received and not unloaded) and how many `ChunkData` it got.
     fn received(&self) -> (BTreeSet<ChunkPos>, usize) {
         let received = self.client.world().resource::<Received>();
-        (received.held(), received.chunk_data())
+        (received.held.clone(), received.chunk_data)
     }
 
     /// Client: sends `ChunkAck`s with these counts, in one frame.
@@ -449,6 +441,12 @@ impl Net {
 #[derive(Resource, Default)]
 struct Received {
     messages: Vec<WorldToClient>,
+    /// The chunks the client holds: received and not unloaded since.
+    held: BTreeSet<ChunkPos>,
+    /// `ChunkData` messages received.
+    chunk_data: usize,
+    /// `ChunkUnload` messages received.
+    unloads: usize,
     /// Acknowledge the chunks of each frame, as the real client does.
     auto_ack: bool,
     /// A modified client: every frame, acknowledge this many chunks, received or not.
@@ -456,35 +454,20 @@ struct Received {
 }
 
 impl Received {
-    /// The chunks the client holds: received and not unloaded since.
-    fn held(&self) -> BTreeSet<ChunkPos> {
-        let mut held = BTreeSet::new();
-        for message in &self.messages {
-            match message {
-                WorldToClient::ChunkData { pos, .. } => {
-                    held.insert(*pos);
-                }
-                WorldToClient::ChunkUnload { pos } => {
-                    held.remove(pos);
-                }
-                _ => {}
+    /// Keeps `message`, counted as it arrives (never by scanning the history again).
+    fn record(&mut self, message: WorldToClient) {
+        match &message {
+            WorldToClient::ChunkData { pos, .. } => {
+                self.held.insert(*pos);
+                self.chunk_data += 1;
             }
+            WorldToClient::ChunkUnload { pos } => {
+                self.held.remove(pos);
+                self.unloads += 1;
+            }
+            _ => {}
         }
-        held
-    }
-
-    fn chunk_data(&self) -> usize {
-        self.messages
-            .iter()
-            .filter(|m| matches!(m, WorldToClient::ChunkData { .. }))
-            .count()
-    }
-
-    fn unloads(&self) -> usize {
-        self.messages
-            .iter()
-            .filter(|m| matches!(m, WorldToClient::ChunkUnload { .. }))
-            .count()
+        self.messages.push(message);
     }
 }
 
@@ -501,9 +484,11 @@ fn drain_world_messages(
     mut received: ResMut<'_, Received>,
 ) {
     for (mut receiver, mut sender) in &mut receivers {
-        let before = received.chunk_data();
-        received.messages.extend(receiver.receive());
-        let count = u16::try_from(received.chunk_data() - before).unwrap();
+        let before = received.chunk_data;
+        for message in receiver.receive() {
+            received.record(message);
+        }
+        let count = u16::try_from(received.chunk_data - before).unwrap();
         if received.auto_ack && count > 0 {
             sender.send::<IntentChannel>(ClientIntent::ChunkAck { count });
         }
@@ -513,20 +498,45 @@ fn drain_world_messages(
     }
 }
 
+/// A temporary folder, removed when dropped (a failed test included). Integration tests do
+/// not see the crate's `cfg(test)` helpers.
+struct TempDir(PathBuf);
+
+impl TempDir {
+    /// An empty folder `voxel-connection-<name>-<process id>` in the system's temporary folder.
+    fn new(name: &str) -> Self {
+        let dir =
+            std::env::temp_dir().join(format!("voxel-connection-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// Every chunk of the cylinder, generated on demand beyond the spawn area, arrives once,
 /// strictly nearest first (no view bonus: the plain order; the view-aware order is tested in
 /// `streaming/order.rs` and `streaming/client_state.rs`), equal to the server's.
 #[test]
 fn client_receives_its_chunks_nearest_first_and_its_own_player() {
     let interest = Interest::new(4, 2).unwrap();
-    let mut net = Net::with(
-        StreamingLimits {
+    let mut net = Net::with(NetOptions {
+        limits: StreamingLimits {
             interest,
             view_bonus: 0,
             ..StreamingLimits::default()
         },
-        true,
-    );
+        ..NetOptions::default()
+    });
     let centre = net.spawn_chunk();
     let expected: Vec<_> = Net::wanted(interest, centre).into_iter().collect();
     assert!(expected.len() > 13 * 5, "more than the spawn area");
@@ -578,19 +588,7 @@ fn forward_input_moves_the_player_on_the_server() {
     let mut net = Net::new();
     net.own_player();
     let spawn = net.server.world().resource::<SpawnPoint>().0;
-    net.client.add_systems(
-        FixedPreUpdate,
-        (|mut inputs: Query<'_, '_, &mut MoveActionState, With<LocalInputMarker>>| {
-            for mut action in &mut inputs {
-                action.0 = MoveAction(MoveInput {
-                    yaw: 0,
-                    buttons: MoveInput::FORWARD,
-                    fly_speed: 0,
-                });
-            }
-        })
-        .in_set(WriteMoveInput),
-    );
+    hold_buttons(&mut net, MoveInput::FORWARD);
     net.steps(30);
 
     let players = net.server_players();
@@ -665,10 +663,13 @@ fn fly_bit_without_the_capability_does_not_fly() {
 /// capability is replicated to the client's predicted player.
 #[test]
 fn fly_bit_with_the_capability_flies_on_the_server() {
-    let mut net = Net::with_flight(FlightPolicy {
-        everyone: true,
-        host: None,
-        max_fly_speed: 0,
+    let mut net = Net::with(NetOptions {
+        flight: FlightPolicy {
+            everyone: true,
+            host: None,
+            max_fly_speed: 0,
+        },
+        ..NetOptions::default()
     });
     let player = net.own_player();
     let spawn = net.server.world().resource::<SpawnPoint>().0;
@@ -699,10 +700,13 @@ fn fly_bit_with_the_capability_flies_on_the_server() {
 #[test]
 fn the_host_alone_may_fly() {
     for (host, granted) in [(1, true), (2, false)] {
-        let mut net = Net::with_flight(FlightPolicy {
-            everyone: false,
-            host: Some(PeerId::Netcode(host)),
-            max_fly_speed: 0,
+        let mut net = Net::with(NetOptions {
+            flight: FlightPolicy {
+                everyone: false,
+                host: Some(PeerId::Netcode(host)),
+                max_fly_speed: 0,
+            },
+            ..NetOptions::default()
         });
         let player = net.own_player();
         let (_, _, abilities) = server_player(&mut net);
@@ -737,22 +741,30 @@ fn fastest_climb(net: &mut Net, ticks: usize) -> (i32, MoveState) {
     (fastest, state)
 }
 
+/// The base fly speed level's vertical top speed, the fixed point of the fly drag:
+/// `a / (1 − momentum)`, in units per tick.
+fn base_fly_top_speed() -> i32 {
+    FLY_VERTICAL_ACCEL * (1 << 16) / ((1 << 16) - FLY_MOMENTUM)
+}
+
 /// ADR 0026 amendment (fly speed levels): a client requesting a level above its grant flies
 /// on the server at the granted maximum only. Here the grant is the base level, so the upward
 /// speed never exceeds the base vertical top speed (≈ 1025 units/tick), although the input
 /// asks for 8 times that.
 #[test]
 fn a_fly_speed_above_the_grant_flies_at_the_grant_only() {
-    let mut net = Net::with_flight(FlightPolicy {
-        everyone: true,
-        host: None,
-        max_fly_speed: 0,
+    let mut net = Net::with(NetOptions {
+        flight: FlightPolicy {
+            everyone: true,
+            host: None,
+            max_fly_speed: 0,
+        },
+        ..NetOptions::default()
     });
     net.own_player();
     let (fastest, state) = fastest_climb(&mut net, 60);
     assert!(state.flying());
-    // `a / (1 − momentum)`: the base level's top speed, the fixed point of the fly drag.
-    let base_top = FLY_VERTICAL_ACCEL * (1 << 16) / ((1 << 16) - FLY_MOMENTUM);
+    let base_top = base_fly_top_speed();
     assert!(
         fastest > base_top * 9 / 10 && fastest <= base_top,
         "{fastest} against the base top speed {base_top}"
@@ -763,10 +775,13 @@ fn a_fly_speed_above_the_grant_flies_at_the_grant_only() {
 /// not a lower ceiling elsewhere.
 #[test]
 fn a_granted_fly_speed_is_honoured_on_the_server() {
-    let mut net = Net::with_flight(FlightPolicy {
-        everyone: true,
-        host: None,
-        max_fly_speed: FLY_SPEED_MAX,
+    let mut net = Net::with(NetOptions {
+        flight: FlightPolicy {
+            everyone: true,
+            host: None,
+            max_fly_speed: FLY_SPEED_MAX,
+        },
+        ..NetOptions::default()
     });
     let player = net.own_player();
     assert_eq!(
@@ -780,8 +795,7 @@ fn a_granted_fly_speed_is_honoured_on_the_server() {
     // A few ticks of the fastest climb (≈ 2 blocks per tick at its top) already exceed
     // twice the base top speed; few enough to stay in the generated spawn area.
     let (fastest, _) = fastest_climb(&mut net, 20);
-    let base_top = FLY_VERTICAL_ACCEL * (1 << 16) / ((1 << 16) - FLY_MOMENTUM);
-    assert!(fastest > 2 * base_top, "{fastest}");
+    assert!(fastest > 2 * base_fly_top_speed(), "{fastest}");
 }
 
 /// INV-18: the client never names a chunk. The client -> server messages are the inputs and
@@ -836,7 +850,6 @@ fn disconnect_despawns_the_player() {
 /// frames would despawn the link before the packets leave, and this test would time out.
 #[test]
 fn a_stopping_server_tells_its_clients_and_applies_no_more_edits() {
-    use game_protocol::Edit;
     use game_voxel::{BlockId, BlockPos};
     use lightyear::prelude::client::{Disconnected, DisconnectedReason};
 
@@ -844,18 +857,6 @@ fn a_stopping_server_tells_its_clients_and_applies_no_more_edits() {
     net.own_player();
     let (_, feet) = net.server_players()[0];
     let below = feet.0.block();
-    let send_break = |net: &mut Net, seq: u32, block: BlockPos| {
-        net.client
-            .world_mut()
-            .get_mut::<MessageSender<ClientIntent>>(net.client_entity)
-            .unwrap()
-            .send::<IntentChannel>(ClientIntent::EditRequest {
-                seq,
-                edit: Edit::Break { block },
-            });
-    };
-    let server_block =
-        |net: &Net, pos: BlockPos| net.server.world().resource::<VoxelWorld>().block(pos);
     // Control: while running, breaking the block under the feet is applied.
     let first = BlockPos::new(below.x, below.y - 1, below.z);
     assert_ne!(server_block(&net, first), Some(BlockId::AIR));
@@ -907,7 +908,11 @@ fn window_is_never_exceeded_and_excess_acks_are_ignored() {
         ack_abuse_threshold: 65_536,
         ..StreamingLimits::default()
     };
-    let mut net = Net::with(limits, false);
+    let mut net = Net::with(NetOptions {
+        limits,
+        auto_ack: false,
+        ..NetOptions::default()
+    });
     net.steps(20);
     assert_eq!(net.received().1, 4, "4 chunks, then nothing without an ack");
     assert_eq!(net.stream().chunks().in_flight_len(), 4);
@@ -947,14 +952,14 @@ fn window_is_never_exceeded_and_excess_acks_are_ignored() {
 #[test]
 fn crossing_chunks_streams_generated_chunks_and_unloads_with_hysteresis() {
     let interest = Interest::new(2, 1).unwrap();
-    let mut net = Net::with(
-        StreamingLimits {
+    let mut net = Net::with(NetOptions {
+        limits: StreamingLimits {
             interest,
             window: 8,
             ..StreamingLimits::default()
         },
-        true,
-    );
+        ..NetOptions::default()
+    });
     let home = net.spawn_chunk();
     net.hold_in(home);
     let first = Net::wanted(interest, home);
@@ -980,10 +985,7 @@ fn crossing_chunks_streams_generated_chunks_and_unloads_with_hysteresis() {
     let now_held: BTreeSet<_> = Net::wanted(interest, east).union(&kept).copied().collect();
     let unloaded = first.len() - kept.len();
     net.step_until(|net| net.received().0 == now_held);
-    assert_eq!(
-        net.client.world().resource::<Received>().unloads(),
-        unloaded
-    );
+    assert_eq!(net.client.world().resource::<Received>().unloads, unloaded);
     net.steps(10);
     assert_eq!(net.received().0, now_held, "nothing more");
 
@@ -1013,17 +1015,17 @@ fn crossing_chunks_streams_generated_chunks_and_unloads_with_hysteresis() {
 fn walking_away_generates_ahead_and_unloads_behind() {
     let interest = Interest::new(2, 1).unwrap();
     let delay = 15;
-    let mut net = Net::with_world(
-        StreamingLimits {
+    let mut net = Net::with(NetOptions {
+        limits: StreamingLimits {
             interest,
             ..StreamingLimits::default()
         },
-        WorldLimits {
+        world: WorldLimits {
             unload_delay_ticks: delay,
             ..WorldLimits::default()
         },
-        true,
-    );
+        ..NetOptions::default()
+    });
     let home = net.spawn_chunk();
     let retained = interest.retained();
     let mut held = BTreeSet::new();
@@ -1075,8 +1077,8 @@ fn a_client_acking_everything_instantly_gets_the_byte_budget_then_is_throttled()
     // A small budget: compressed chunks (protocol v8) are a few hundred bytes each, and the
     // test world must outlast ten ticks of it.
     let (window, rate) = (8_u16, 1024_u64);
-    let mut net = Net::with(
-        StreamingLimits {
+    let mut net = Net::with(NetOptions {
+        limits: StreamingLimits {
             interest: Interest::DEFAULT,
             window: usize::from(window),
             bytes_per_tick: 1024,
@@ -1085,8 +1087,9 @@ fn a_client_acking_everything_instantly_gets_the_byte_budget_then_is_throttled()
             ..StreamingLimits::default()
         },
         // No ack while connecting: at most a window is sent before the flood starts.
-        false,
-    );
+        auto_ack: false,
+        ..NetOptions::default()
+    });
     let costs: Vec<u64> = net
         .server
         .world()
@@ -1149,15 +1152,15 @@ fn a_client_acking_everything_instantly_gets_the_byte_budget_then_is_throttled()
 #[test]
 fn a_view_distance_request_is_capped_clamped_answered_and_streamed() {
     let interest = Interest::new(2, 1).unwrap();
-    let mut net = Net::with(
-        StreamingLimits {
+    let mut net = Net::with(NetOptions {
+        limits: StreamingLimits {
             interest,
             max_view_radius: Some(5),
             view_cooldown_ticks: 1,
             ..StreamingLimits::default()
         },
-        true,
-    );
+        ..NetOptions::default()
+    });
     let home = net.spawn_chunk();
     net.hold_in(home);
     let first = Net::wanted(interest, home);
@@ -1179,7 +1182,7 @@ fn a_view_distance_request_is_capped_clamped_answered_and_streamed() {
 
     // Asks for 0: clamped to 2. Only the chunks outside the new retained cylinder (R + 2)
     // are unloaded, before the answer on the same ordered channel.
-    let unloads = net.client.world().resource::<Received>().unloads();
+    let unloads = net.client.world().resource::<Received>().unloads;
     net.view(&[0]);
     net.step_until(|net| net.view_answers().len() == 2);
     assert_eq!(net.view_answers(), [5, 2]);
@@ -1191,7 +1194,7 @@ fn a_view_distance_request_is_capped_clamped_answered_and_streamed() {
     assert!(kept.len() < wide.len());
     assert_eq!(net.received().0, kept, "unloads arrive before the answer");
     assert_eq!(
-        net.client.world().resource::<Received>().unloads() - unloads,
+        net.client.world().resource::<Received>().unloads - unloads,
         wide.len() - kept.len()
     );
     let stream = net.stream();
@@ -1205,15 +1208,15 @@ fn a_view_distance_request_is_capped_clamped_answered_and_streamed() {
 #[test]
 fn view_distance_requests_are_rate_limited_and_the_latest_wins() {
     let cooldown = 10;
-    let mut net = Net::with(
-        StreamingLimits {
+    let mut net = Net::with(NetOptions {
+        limits: StreamingLimits {
             interest: Interest::new(2, 1).unwrap(),
             max_view_radius: Some(4),
             view_cooldown_ticks: cooldown,
             ..StreamingLimits::default()
         },
-        true,
-    );
+        ..NetOptions::default()
+    });
     // One frame: four requests, read together; the last one wins.
     net.view(&[3, 4, 2, 3]);
     net.step_until(|net| !net.view_answers().is_empty());
@@ -1243,25 +1246,21 @@ fn a_client_edit_is_saved_in_the_world_database() {
     use game_server::world::ChunkSaves;
     use game_voxel::{BlockId, BlockPos};
 
-    let dir = std::env::temp_dir().join(format!("voxel-connection-save-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("world.sqlite");
+    let dir = TempDir::new("save");
+    let path = dir.path().join("world.sqlite");
     // The server as the binaries wire it: the world database with its loads (a database
     // without loads acquires nothing).
     let db = WorldDb::open(&path, DbSettings::default()).unwrap();
     // A handle on the loads, to read back what the server saved.
     let loads = db.loads.clone();
-    let (mut net, writer) = Net::with_database(db);
+    let (mut net, writer) = Net::with_database(db, NetOptions::default());
     net.own_player();
     let (_, feet) = net.server_players()[0];
     let below = feet.0.block();
     let cell = BlockPos::new(below.x, below.y - 1, below.z);
     send_break(&mut net, 0, cell);
     let chunk = cell.chunk();
-    net.step_until(|net| {
-        net.server.world().resource::<VoxelWorld>().block(cell) == Some(BlockId::AIR)
-    });
+    net.step_until(|net| server_block(net, cell) == Some(BlockId::AIR));
     net.step_until(|net| {
         !net.server
             .world()
@@ -1296,7 +1295,6 @@ fn a_client_edit_is_saved_in_the_world_database() {
     );
     drop(net);
     writer.shutdown().unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Client: sends `EditRequest { seq, Break { block } }`.
@@ -1378,11 +1376,14 @@ fn edits_survive_restarts_in_the_spawn_area_and_beyond() {
     use game_server::world::ChunkGeneration;
     use game_voxel::{BlockId, BlockPos};
 
-    let dir = std::env::temp_dir().join(format!("voxel-connection-restart-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("world.sqlite");
-    let open = || Net::with_database(WorldDb::open(&path, DbSettings::default()).unwrap());
+    let dir = TempDir::new("restart");
+    let path = dir.path().join("world.sqlite");
+    let open = || {
+        Net::with_database(
+            WorldDb::open(&path, DbSettings::default()).unwrap(),
+            NetOptions::default(),
+        )
+    };
 
     // Session 1: one edit in the spawn area, one in a chunk out of it (acquired on demand).
     let (mut net, writer) = open();
@@ -1447,7 +1448,6 @@ fn edits_survive_restarts_in_the_spawn_area_and_beyond() {
     );
     drop(net);
     writer.shutdown().unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The world messages the client received from index `from` on.
@@ -1466,19 +1466,20 @@ fn an_edited_chunk_left_behind_unloads_and_comes_back_edited() {
     use game_server::world::ChunkMessages;
     use game_voxel::{BlockId, ChunkRevision};
 
-    let dir = std::env::temp_dir().join(format!("voxel-connection-unload-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = TempDir::new("unload");
     let interest = Interest::new(2, 1).unwrap();
-    let (mut net, writer) = Net::with_database_and(
-        WorldDb::open(&dir.join("world.sqlite"), DbSettings::default()).unwrap(),
-        StreamingLimits {
-            interest,
-            ..StreamingLimits::default()
-        },
-        WorldLimits {
-            unload_delay_ticks: 15,
-            ..WorldLimits::default()
+    let (mut net, writer) = Net::with_database(
+        WorldDb::open(&dir.path().join("world.sqlite"), DbSettings::default()).unwrap(),
+        NetOptions {
+            limits: StreamingLimits {
+                interest,
+                ..StreamingLimits::default()
+            },
+            world: WorldLimits {
+                unload_delay_ticks: 15,
+                ..WorldLimits::default()
+            },
+            ..NetOptions::default()
         },
     );
     net.own_player();
@@ -1537,5 +1538,4 @@ fn an_edited_chunk_left_behind_unloads_and_comes_back_edited() {
     });
     drop(net);
     writer.shutdown().unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
 }
