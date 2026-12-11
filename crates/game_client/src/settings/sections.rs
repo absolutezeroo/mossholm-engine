@@ -106,9 +106,9 @@ section! {
         radius_speed: f32 = 0.0..=1000.0,
         /// Distance past radius before a chunk's grass is dropped.
         hysteresis: f32 = 0.0..=64.0,
-        /// Grass meshes built at once in the background.
+        /// Chunk grass builds at once in the background.
         max_builds_in_flight: usize = 1..=64,
-        /// Grass meshes rebuilt within the frame of an edit.
+        /// Grass sections (8x8 columns) rebuilt within the frame of an edit.
         max_sync_builds: usize = 0..=256,
         /// Cards per grass block.
         cards_per_block: u8 = 1..=MAX_CARDS_PER_BLOCK,

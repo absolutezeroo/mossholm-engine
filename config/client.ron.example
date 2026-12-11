@@ -117,12 +117,12 @@
         // Distance past radius before a chunk's grass is dropped.
         // Range: 0 to 64.
         // hysteresis: 8.0,
-        // Grass meshes built at once in the background.
+        // Chunk grass builds at once in the background.
         // Range: 1 to 64.
         // max_builds_in_flight: 2,
-        // Grass meshes rebuilt within the frame of an edit.
+        // Grass sections (8x8 columns) rebuilt within the frame of an edit.
         // Range: 0 to 256.
-        // max_sync_builds: 8,
+        // max_sync_builds: 16,
         // Cards per grass block.
         // Range: 1 to 8.
         // cards_per_block: 3,

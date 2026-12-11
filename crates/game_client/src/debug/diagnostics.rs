@@ -53,11 +53,15 @@ pub const CHUNKS_VISIBLE: DiagnosticPath = DiagnosticPath::const_new("client/chu
 /// `terrain::grass::field`), and the chunks that have one. Absent without grass (headless).
 pub const GRASS_VERTICES: DiagnosticPath = DiagnosticPath::const_new("client/grass/vertices");
 pub const GRASS_CHUNKS: DiagnosticPath = DiagnosticPath::const_new("client/grass/chunks");
-/// Grass chunks whose blades their vertex budget cut (`GrassSettings::max_chunk_vertices`):
-/// stacked grass layers. Above 0, that budget is what limits the grass.
+/// Grass section entities (8×8 columns of a chunk each, `terrain::grass::field`).
+pub const GRASS_SECTIONS: DiagnosticPath = DiagnosticPath::const_new("client/grass/sections");
+/// Grass sections whose blades their vertex budget cut (`GrassSettings::max_chunk_vertices`
+/// shared by a chunk's 16 sections): stacked grass layers. Above 0, that budget is what
+/// limits the grass.
 pub const GRASS_CLAMPED: DiagnosticPath = DiagnosticPath::const_new("client/grass/clamped");
-/// Grass meshes built since the start (a running total): within the frame of an edit or async.
-/// A still camera over a still world keeps it flat; an edit adds one or two.
+/// Grass section meshes built since the start (a running total): within the frame of an edit
+/// or async. A still camera over a still world keeps it flat; an edit adds one to a few (the
+/// sections around the edited column, in this chunk and the chunks beside).
 pub const GRASS_BUILDS: DiagnosticPath = DiagnosticPath::const_new("client/grass/builds");
 /// Round-trip time and jitter of the link to the server (lightyear `Link::stats`), in ms.
 pub const RTT: DiagnosticPath = DiagnosticPath::const_new("client/net/rtt");
@@ -77,6 +81,7 @@ pub fn plugin(app: &mut App) {
         (CHUNKS_VISIBLE, ""),
         (GRASS_VERTICES, ""),
         (GRASS_CHUNKS, ""),
+        (GRASS_SECTIONS, ""),
         (GRASS_CLAMPED, ""),
         (GRASS_BUILDS, ""),
         (RTT, " ms"),
@@ -114,6 +119,7 @@ fn measure(
     if let Some(grass) = grass {
         diagnostics.add_measurement(&GRASS_VERTICES, || grass.vertices() as f64);
         diagnostics.add_measurement(&GRASS_CHUNKS, || grass.chunks() as f64);
+        diagnostics.add_measurement(&GRASS_SECTIONS, || grass.sections() as f64);
         diagnostics.add_measurement(&GRASS_CLAMPED, || grass.clamped() as f64);
         diagnostics.add_measurement(&GRASS_BUILDS, || grass.builds() as f64);
     }

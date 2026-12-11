@@ -29,6 +29,7 @@ measured check pending), **open** (planned, not started), **later**.
 | Rendering performance | P0 to P5 done; P3, P6 and the view distance stages built, not measured | built |
 | Toon look (terrain, grass, characters), outlines | P7 | built (owner check of the characters) |
 | Grass: cards, blades, wind, interaction, reach, chunk borders | G0 to G3, G5 (`reports/Stylized grass.md`) | built (owner check) |
+| Grass sections: one mesh per 8×8 columns, an edit rebuilds 1 to 4 of them in its frame (the edit freeze: ~100 ms in dev, 22.6 ms in release for a chunk's blades, now 6.8 and 1.6 ms a section; S4b paused for it on 2026-12-11) | G5 fix | built (owner check: no seam; measured in game on 63 edits: no frame over 25 ms, 6 to 11 ms per edit in dev; still a small spike in release, about 2 ms: next, G6 blade generation optimisation) |
 | Characters step 1 (rigid parts on bones) | `reports/Optimized modular voxel characters.md` | done |
 | Fly mode and fly speed | ADR 0026 | done |
 | World folder, `world.ron`, `world.lock` | S4a-1 (`reports/Persistence.md`) | done |

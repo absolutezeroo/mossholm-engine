@@ -110,11 +110,13 @@ pub struct GrassSettings {
     /// Blocks past the radius before a chunk's grass is dropped, so a chunk at the edge is
     /// not rebuilt each time the camera wobbles across it.
     pub hysteresis: f32,
-    /// Grass meshes built at once on the `AsyncComputeTaskPool` (shared with chunk meshing).
+    /// Chunk grass builds at once on the `AsyncComputeTaskPool` (shared with chunk meshing);
+    /// each builds the sections of its chunk that need it.
     pub max_builds_in_flight: usize,
-    /// Grass meshes rebuilt within the frame of an edit, like the terrain's
-    /// (`ChunkMeshes::remesh_now`): more changed chunks in one frame (a mass edit from the
-    /// server) go through the async builds.
+    /// Grass sections (8×8 columns of a chunk) rebuilt within the frame of an edit, like the
+    /// terrain's (`ChunkMeshes::remesh_now`): an edit dirties 1 to 4 sections of its chunk
+    /// (and those along the border of a chunk beside); a chunk whose dirty sections do not
+    /// fit (a mass edit from the server) goes through the async builds.
     pub max_sync_builds: usize,
     /// Cards per grass block, 1 to `cards::MAX_CARDS_PER_BLOCK` (cards style).
     pub cards_per_block: u8,
@@ -236,8 +238,9 @@ pub struct GrassSettings {
     /// A section keeps a denser mesh until the camera is this many blocks farther than the
     /// distance that asked for it: no rebuild back and forth at a step.
     pub lod_hysteresis: f32,
-    /// Most vertices of one chunk's blades: past it (stacked grass layers), every section of
-    /// the chunk gets proportionally fewer blades, counted by `client/grass/clamped`.
+    /// Most vertices of one chunk's blades, shared evenly by its 16 sections (each its own
+    /// mesh, rebuilt alone): past its share (stacked grass layers), a section gets
+    /// proportionally fewer blades, counted by `client/grass/clamped`.
     pub max_chunk_vertices: usize,
     /// Most vertices of all the grass together: past it, no section gets denser and new
     /// chunks get the thinnest density, until the total falls back under it.
@@ -296,7 +299,7 @@ impl Default for GrassSettings {
             radius_speed: 16.0,
             hysteresis: 8.0,
             max_builds_in_flight: 2,
-            max_sync_builds: 8,
+            max_sync_builds: 16,
             cards_per_block: 3,
             card_width: 0.9,
             min_height: 0.3,

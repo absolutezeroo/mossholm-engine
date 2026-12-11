@@ -23,6 +23,7 @@ use game_voxel::{
     BlockId, BlockPos, CHUNK_SIZE, ChunkPos, ChunkStorage, Face, FaceFlags, LocalPos,
 };
 
+use super::blades::{SectionMask, section_of};
 use super::{GrassSettings, MAX_BEND};
 use crate::terrain::chunks::BlockLooks;
 
@@ -205,15 +206,6 @@ impl Above<'_> {
     }
 }
 
-/// Whether two snapshots of a chunk open the same columns of the top layer of the chunk
-/// below (air in the same cells of their bottom layer): if they do, the chunk below grows
-/// the same grass under both, and an edit of the chunk above need not rebuild it.
-pub fn same_openings_below(a: &ChunkStorage, b: &ChunkStorage) -> bool {
-    let (a, b) = (Above::Loaded(a), Above::Loaded(b));
-    let size = CHUNK_SIZE as u16;
-    (0..size).all(|z| (0..size).all(|x| a.is_air(x, z) == b.is_air(x, z)))
-}
-
 /// The cards of one chunk, positions relative to the chunk's minimum corner. Every card is 4
 /// vertices and 6 indices.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -286,34 +278,50 @@ pub fn build_cards(
     above: Above<'_>,
     looks: &CoverLooks,
     params: &CardParams,
+    sections: SectionMask,
 ) -> Cards {
     let mut cards = Cards::default();
     let Some(sprite) = looks.sprite else {
         return cards;
     };
-    for_each_site(pos, chunk, above, looks, |block, local, tint| {
+    for_each_site(pos, chunk, above, looks, sections, |block, local, tint| {
         push_site(&mut cards, block, local, tint, sprite, params);
     });
     cards
 }
 
 /// Calls `site` with the world position, the position in the chunk and the tint of every
-/// site of chunk `pos` (`chunk`, `above` being what lies over its top layer), in [`LocalPos`]
-/// order: the top face of a block that grows grass with air right above it. Shared by the
-/// cards and the blades ([`super::blades`]).
+/// site of the `sections` of chunk `pos` (`chunk`, `above` being what lies over its top
+/// layer), in [`LocalPos`] order: the top face of a block that grows grass with air right
+/// above it. Reads only the columns of the box holding those sections. Shared by the cards
+/// and the blades ([`super::blades`]).
 pub(super) fn for_each_site(
     pos: ChunkPos,
     chunk: &ChunkStorage,
     above: Above<'_>,
     looks: &CoverLooks,
+    sections: SectionMask,
     mut site: impl FnMut(BlockPos, LocalPos, [f32; 3]),
 ) {
+    let Some(((x0, x1), (z0, z1))) = sections.bounds() else {
+        return;
+    };
     if !looks.may_grow(chunk) {
         return;
     }
-    for local in LocalPos::all() {
-        if let Some(tint) = site_tint(chunk, above, looks, local) {
-            site(pos.block(local), local, tint);
+    for y in 0..CHUNK_SIZE as u16 {
+        for z in z0..z1 {
+            for x in x0..x1 {
+                if !sections.contains(section_of(x, z)) {
+                    continue;
+                }
+                let Some(local) = LocalPos::new(x, y, z) else {
+                    continue;
+                };
+                if let Some(tint) = site_tint(chunk, above, looks, local) {
+                    site(pos.block(local), local, tint);
+                }
+            }
         }
     }
 }
@@ -457,7 +465,7 @@ mod tests {
     }
 
     fn build(pos: ChunkPos, chunk: &ChunkStorage, above: Above<'_>) -> Cards {
-        build_cards(pos, chunk, above, &looks(), &params())
+        build_cards(pos, chunk, above, &looks(), &params(), SectionMask::ALL)
     }
 
     /// Grass blocks covering the whole layer `y`, air elsewhere.
@@ -505,6 +513,7 @@ mod tests {
             Above::OutsideWorld,
             &looks(),
             &most,
+            SectionMask::ALL,
         );
         let sites = 16 * 1024;
         let per_block = usize::from(MAX_CARDS_PER_BLOCK);
@@ -655,6 +664,7 @@ mod tests {
             Above::OutsideWorld,
             &looks(),
             &most,
+            SectionMask::ALL,
         );
         assert_eq!(full.vertex_count(), 32768);
         assert_eq!(full.indices.iter().max(), Some(&32767));
@@ -711,21 +721,6 @@ mod tests {
         // Roots on the grass top (y = 11), tips at most `max_height` above.
         assert!((min.y - 11.0).abs() < 1e-5);
         assert!(max.y <= 11.0 + settings.max_height + 1e-5);
-    }
-
-    /// Only the air of the bottom layer matters to the chunk below.
-    #[test]
-    fn openings_below_compare_the_bottom_layer_air() {
-        let empty = ChunkStorage::default();
-        let mut high = ChunkStorage::default();
-        high.set(at(4, 1, 4), STONE);
-        assert!(same_openings_below(&empty, &high), "above the bottom layer");
-        let mut low = ChunkStorage::default();
-        low.set(at(4, 0, 4), STONE);
-        assert!(!same_openings_below(&empty, &low));
-        let mut water = ChunkStorage::default();
-        water.set(at(4, 0, 4), WATER);
-        assert!(same_openings_below(&low, &water), "any block closes it");
     }
 
     #[test]
@@ -799,6 +794,7 @@ mod tests {
             Above::OutsideWorld,
             &bare,
             &params(),
+            SectionMask::ALL,
         );
         assert_eq!(cards, Cards::default());
     }

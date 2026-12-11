@@ -59,8 +59,8 @@
 //! blade in a storage buffer, the blade rebuilt in the shader from `vertex_index`) would cut
 //! the memory about four times but draws the same number of vertices, needs the geometry
 //! written a second time in WGSL (untestable here, unlike this module) and leaves Bevy's mesh
-//! path. Per-chunk meshes keep everything the cards already have: async builds, edits in
-//! their frame, one batch, bounds, the radius and its hysteresis.
+//! path. Per-section meshes (8×8 columns, `super::field`) keep everything the cards already
+//! have: async builds, edits in their frame, one batch, bounds, the radius and its hysteresis.
 
 use std::f32::consts::TAU;
 
@@ -71,7 +71,7 @@ use bevy::{
     prelude::*,
     render::render_resource::{PrimitiveTopology, VertexFormat},
 };
-use game_voxel::{BlockPos, CHUNK_SIZE, ChunkPos, ChunkStorage, LocalPos};
+use game_voxel::{BlockPos, CHUNK_SIZE, ChunkPos, ChunkStorage, ColumnMask, LocalPos};
 
 use super::cards::{Above, CoverLooks, clamp_or_min, for_each_site, grass_seed, site_tint, unit};
 use super::field::{MAX_RADIUS, sane_radius};
@@ -115,6 +115,97 @@ pub const SECTIONS: usize = SECTIONS_PER_SIDE * SECTIONS_PER_SIDE;
 /// Blades per block of each section of a chunk, indexed by [`section_of`]. Cards ignore it.
 pub type Lod = [u8; SECTIONS];
 
+/// A set of the sections of a chunk (bit `s` for section `s`, [`section_of`]): the grass of
+/// each section is its own mesh, so an edit rebuilds only the sections it touches.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct SectionMask(u16);
+
+impl SectionMask {
+    /// Every section of the chunk.
+    pub const ALL: Self = Self(u16::MAX);
+
+    /// Section `section` alone; nothing past [`SECTIONS`].
+    pub fn one(section: usize) -> Self {
+        Self(
+            u32::try_from(section)
+                .ok()
+                .and_then(|s| 1_u16.checked_shl(s))
+                .unwrap_or(0),
+        )
+    }
+
+    pub fn contains(self, section: usize) -> bool {
+        !(self & Self::one(section)).is_empty()
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    pub fn len(self) -> usize {
+        self.0.count_ones() as usize
+    }
+
+    /// The sections, in increasing order.
+    pub fn iter(self) -> impl Iterator<Item = usize> {
+        (0..SECTIONS).filter(move |&s| self.contains(s))
+    }
+
+    /// The sections holding any of `columns`.
+    pub fn of_columns(columns: &ColumnMask) -> Self {
+        (0..SECTIONS)
+            .filter(|&s| {
+                let (x, z) = section_columns(s);
+                columns.any_in(x, z)
+            })
+            .fold(Self::default(), |mask, s| mask | Self::one(s))
+    }
+
+    /// The columns `(x0..x1, z0..z1)` of the box holding these sections, `None` without any.
+    pub(super) fn bounds(self) -> Option<((u16, u16), (u16, u16))> {
+        self.iter()
+            .map(section_columns)
+            .reduce(|(ax, az), (bx, bz)| {
+                (
+                    (ax.0.min(bx.0), ax.1.max(bx.1)),
+                    (az.0.min(bz.0), az.1.max(bz.1)),
+                )
+            })
+    }
+}
+
+impl std::ops::BitOr for SectionMask {
+    type Output = Self;
+    fn bitor(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+}
+
+impl std::ops::BitAnd for SectionMask {
+    type Output = Self;
+    fn bitand(self, other: Self) -> Self {
+        Self(self.0 & other.0)
+    }
+}
+
+impl FromIterator<usize> for SectionMask {
+    fn from_iter<I: IntoIterator<Item = usize>>(sections: I) -> Self {
+        sections
+            .into_iter()
+            .fold(Self::default(), |mask, s| mask | Self::one(s))
+    }
+}
+
+/// The columns `(x0..x1, z0..z1)` of section `section` (the last one past [`SECTIONS`]).
+pub fn section_columns(section: usize) -> ((u16, u16), (u16, u16)) {
+    let side = SECTIONS_PER_SIDE.max(1);
+    let section = section.min(SECTIONS - 1);
+    // At most `SECTIONS_PER_SIDE` (4): fits a `u16`.
+    let (sx, sz) = ((section % side) as u16, (section / side) as u16);
+    let span = |s: u16| (s * SECTION_SIZE, (s + 1) * SECTION_SIZE);
+    (span(sx), span(sz))
+}
+
 /// Sanity bounds of the blade sizes, in blocks (a bad setting is clamped, never a panic).
 const MIN_BLADE_SIZE: f32 = 0.01;
 const MAX_BLADE_HEIGHT: f32 = 2.0;
@@ -135,7 +226,7 @@ const MAX_NOISE_CELL: f32 = 4096.0;
 const MIN_DENSITY: f32 = 0.05;
 /// Narrowest density band, in blocks: the slope divides by it.
 const MIN_DENSITY_BAND: f32 = 0.01;
-/// Fewest vertices allowed per chunk: one blade of one segment (a triangle).
+/// Fewest vertices allowed per section: one blade of one segment (a triangle).
 const MIN_CHUNK_VERTICES: usize = 3;
 /// Heights at which a blade is checked against its region: `t = i / CHECK_LEVELS` holds every
 /// vertex level `k / n` of every segment count `n` up to [`MAX_SEGMENTS`] (12 is a multiple
@@ -405,6 +496,13 @@ impl BladeParams {
         }
     }
 
+    /// Most vertices of one section's mesh: `max_chunk_vertices` shared evenly by the
+    /// sections, so a section never depends on another. A section may hold more only for the
+    /// one blade per block a cut always keeps (`build_blades`).
+    pub fn section_budget(&self) -> usize {
+        (self.max_chunk_vertices / SECTIONS).max(MIN_CHUNK_VERTICES)
+    }
+
     /// Blades per block at full density.
     pub fn blades(&self) -> u8 {
         self.blades
@@ -614,7 +712,7 @@ pub struct Blades {
     /// 1); a = its [`BendRoom`], packed.
     pub colors: Vec<[f32; 4]>,
     pub indices: Vec<u32>,
-    /// Whether the chunk's vertex budget cut its blades.
+    /// Whether the vertex budget of a section cut its blades.
     pub clamped: bool,
 }
 
@@ -709,42 +807,6 @@ impl<'a> Sides<'a> {
         let index = SIDE_OFFSETS.iter().position(|&offset| offset == (dx, dz))?;
         self.chunks.get(index).copied().flatten()
     }
-}
-
-/// Which layers of a chunk beside [`same_border`] compares.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BorderLayers {
-    /// Every layer: the chunk beside at the same level (its sites and the air over them).
-    All,
-    /// The bottom layer only: the chunk above a chunk beside (the air over its top layer).
-    Bottom,
-}
-
-/// Whether two snapshots of the chunk beside a grass chunk at chunk offset `offset` (one of
-/// [`SIDE_OFFSETS`]) hold the same blocks along the border they share with it: the columns
-/// the openings of the grass chunk's border sites read (a plane for a side, a column for a
-/// diagonal). Called only when the snapshot changed, so an edit away from the border does
-/// not rebuild the grass beside (`super::field`).
-pub fn same_border(
-    a: &ChunkStorage,
-    b: &ChunkStorage,
-    (dx, dz): (i32, i32),
-    layers: BorderLayers,
-) -> bool {
-    let size = CHUNK_SIZE as u16;
-    // The column or columns of the chunk beside that touch the grass chunk on one axis.
-    let touching = |offset: i32| match offset {
-        -1 => size - 1..size,
-        1 => 0..1,
-        _ => 0..size,
-    };
-    let ys = match layers {
-        BorderLayers::All => 0..size,
-        BorderLayers::Bottom => 0..1,
-    };
-    ys.flat_map(|y| touching(dx).flat_map(move |x| touching(dz).map(move |z| (x, y, z))))
-        .filter_map(|(x, y, z)| LocalPos::new(x, y, z))
-        .all(|local| a.get(local) == b.get(local))
 }
 
 /// Which sides of a site's top face a blade may lean past (see the module docs): a side is
@@ -953,11 +1015,17 @@ impl Blade {
     }
 }
 
-/// The blades of chunk `pos` (`chunk`), `above` being what lies over its top layer, `sides`
-/// the chunks beside it (for the openings on its border), `lod` the blades per block of each
-/// section. Past [`BladeParams`]'s vertex budget, every
-/// section gets proportionally fewer blades (at least one per block where `lod` asks for
-/// any). A section at 0 grows nothing.
+/// The blades of the `sections` of chunk `pos` (`chunk`), `above` being what lies over its
+/// top layer, `sides` the chunks beside it (for the openings on its border), `lod` the blades
+/// per block of each section. The sites come in [`LocalPos`] order, so the blades of every
+/// section are those of the whole chunk's mesh, in the same order. Past
+/// [`BladeParams::section_budget`] vertices, a section gets proportionally fewer blades (at
+/// least one per block where `lod` asks for any), whatever the other sections hold: each is
+/// a mesh of its own, rebuilt alone. A section at 0 grows nothing.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a pure function of the chunks it reads and the settings: grouping them would only move the list"
+)]
 pub fn build_blades(
     pos: ChunkPos,
     chunk: &ChunkStorage,
@@ -966,35 +1034,38 @@ pub fn build_blades(
     looks: &CoverLooks,
     params: &BladeParams,
     lod: &Lod,
+    sections: SectionMask,
 ) -> Blades {
     let mut sites = Vec::new();
-    for_each_site(pos, chunk, above, looks, |block, local, tint| {
+    for_each_site(pos, chunk, above, looks, sections, |block, local, tint| {
         sites.push((block, local, tint));
     });
     let mut per_section = [0_usize; SECTIONS];
     for (_, local, _) in &sites {
         per_section[section_of(local.x(), local.z())] += 1;
     }
-    let mut counts: Lod = lod.map(|count| count.min(params.blades));
-    let vertices = |counts: &Lod| -> usize {
-        counts
-            .iter()
-            .zip(per_section)
-            .map(|(&count, sites)| sites * usize::from(count) * params.vertices_per_blade(count))
-            .sum()
-    };
-    let total = vertices(&counts);
-    let clamped = total > params.max_chunk_vertices;
-    if clamped {
+    let budget = params.section_budget();
+    let mut clamped = false;
+    let counts: Lod = std::array::from_fn(|section| {
+        let count = lod[section].min(params.blades);
+        let total = per_section[section] * usize::from(count) * params.vertices_per_blade(count);
+        if total <= budget {
+            return count;
+        }
+        clamped = true;
         // Fewer blades and maybe fewer segments: never more vertices than the scale allows.
-        let scale = params.max_chunk_vertices as f32 / total as f32;
-        counts = counts.map(|count| ((f32::from(count) * scale) as u8).clamp(count.min(1), count));
-    }
+        let scale = budget as f32 / total as f32;
+        ((f32::from(count) * scale) as u8).clamp(count.min(1), count)
+    });
     let mut blades = Blades {
         clamped,
         ..Blades::default()
     };
-    let capacity = vertices(&counts);
+    let capacity: usize = counts
+        .iter()
+        .zip(per_section)
+        .map(|(&count, sites)| sites * usize::from(count) * params.vertices_per_blade(count))
+        .sum();
     blades.roots.reserve_exact(capacity);
     blades.shapes.reserve_exact(capacity);
     blades.spans.reserve_exact(capacity);
@@ -1203,6 +1274,7 @@ mod tests {
             &looks(),
             &params(),
             lod,
+            SectionMask::ALL,
         )
     }
 
@@ -1217,6 +1289,7 @@ mod tests {
             chunk,
             Above::OutsideWorld,
             &looks(),
+            SectionMask::ALL,
             |_, local, _| {
                 let first = sites.len() * per_site;
                 sites.push((local, first..first + per_site));
@@ -1312,6 +1385,7 @@ mod tests {
                 &looks(),
                 &params,
                 &[count; SECTIONS],
+                SectionMask::ALL,
             )
         };
         let (dense, thin) = (build(params.blades()), build(5));
@@ -1531,44 +1605,6 @@ mod tests {
         assert!(!open(&corner, 31, 31).high_z);
     }
 
-    /// Only the blocks along the shared border count: an edit away from it keeps the grass
-    /// beside, one on it does not; a diagonal shares a single column.
-    #[test]
-    fn same_border_compares_the_touching_blocks_only() {
-        let held = meadow(10);
-        let mut away = meadow(10);
-        away.set(at(5, 10, 5), game_voxel::BlockId::AIR);
-        let mut on_east_border = meadow(10);
-        // The chunk beside at dx = 1 touches the grass chunk with its column x = 0.
-        on_east_border.set(at(0, 10, 7), game_voxel::BlockId::AIR);
-        assert!(same_border(&held, &away, (1, 0), BorderLayers::All));
-        assert!(!same_border(
-            &held,
-            &on_east_border,
-            (1, 0),
-            BorderLayers::All
-        ));
-        // Seen from the other side (dx = -1), x = 0 is far from the border.
-        assert!(same_border(
-            &held,
-            &on_east_border,
-            (-1, 0),
-            BorderLayers::All
-        ));
-        // A diagonal (1, 1) touches only the column x = 0, z = 0.
-        assert!(same_border(
-            &held,
-            &on_east_border,
-            (1, 1),
-            BorderLayers::All
-        ));
-        let mut corner = meadow(10);
-        corner.set(at(0, 10, 0), game_voxel::BlockId::AIR);
-        assert!(!same_border(&held, &corner, (1, 1), BorderLayers::All));
-        // The bottom layer only: y = 10 is not compared.
-        assert!(same_border(&held, &corner, (1, 1), BorderLayers::Bottom));
-    }
-
     /// The chunks `beside`, each at its chunk offset, air above them.
     fn with<'a>(beside: &[((i32, i32), &'a ChunkStorage)]) -> Sides<'a> {
         let mut sides = Sides::OPEN;
@@ -1713,6 +1749,7 @@ mod tests {
             &looks(),
             &params,
             &full(&params),
+            SectionMask::ALL,
         );
         assert!(!blades.clamped);
         assert!(blades.vertex_count() > usize::from(u16::MAX));
@@ -1731,7 +1768,171 @@ mod tests {
         );
     }
 
-    /// Past the chunk's vertex budget, every section gets fewer blades, at most the budget.
+    /// Uneven ground with a step and stone patches: sites in every section, openings that
+    /// cross section borders.
+    fn uneven() -> ChunkStorage {
+        let mut chunk = meadow(10);
+        for x in 0..32 {
+            for z in 0..32 {
+                if (x + 2 * z) % 7 == 0 {
+                    chunk.set(at(x, 10, z), STONE);
+                }
+                if x >= 13 && z >= 6 {
+                    chunk.set(at(x, 11, z), GRASS);
+                }
+            }
+        }
+        chunk
+    }
+
+    /// The vertices of `blades` (a full-density build of `chunk`) of the sites of `section`,
+    /// in order, as one mesh's attributes.
+    fn section_part(blades: &Blades, chunk: &ChunkStorage, section: usize) -> Blades {
+        let mut part = Blades::default();
+        for (local, vertices) in sites(chunk) {
+            if section_of(local.x(), local.z()) == section {
+                part.roots
+                    .extend_from_slice(&blades.roots[vertices.clone()]);
+                part.shapes
+                    .extend_from_slice(&blades.shapes[vertices.clone()]);
+                part.spans
+                    .extend_from_slice(&blades.spans[vertices.clone()]);
+                part.tags.extend_from_slice(&blades.tags[vertices.clone()]);
+                part.colors.extend_from_slice(&blades.colors[vertices]);
+            }
+        }
+        part
+    }
+
+    fn build_sections(chunk: &ChunkStorage, sections: SectionMask) -> Blades {
+        let params = params();
+        build_blades(
+            ChunkPos::new(2, 0, -1),
+            chunk,
+            Above::OutsideWorld,
+            &Sides::OPEN,
+            &looks(),
+            &params,
+            &full(&params),
+            sections,
+        )
+    }
+
+    /// Each section's mesh holds exactly the whole chunk's blades of its sites, in the same
+    /// order (below the budget): splitting the chunk changes no blade.
+    #[test]
+    fn each_section_holds_the_whole_chunks_blades_of_its_sites() {
+        let chunk = uneven();
+        let whole = build_sections(&chunk, SectionMask::ALL);
+        let mut total = 0;
+        for section in 0..SECTIONS {
+            let alone = build_sections(&chunk, SectionMask::one(section));
+            let expected = section_part(&whole, &chunk, section);
+            assert!(alone.vertex_count() > 0, "section {section} has sites");
+            assert_eq!(alone.roots, expected.roots, "section {section}");
+            assert_eq!(alone.shapes, expected.shapes, "section {section}");
+            assert_eq!(alone.spans, expected.spans, "section {section}");
+            assert_eq!(alone.tags, expected.tags, "section {section}");
+            assert_eq!(alone.colors, expected.colors, "section {section}");
+            assert!(!alone.clamped);
+            total += alone.vertex_count();
+        }
+        assert_eq!(total, whole.vertex_count());
+        // Two sections together: the union, in chunk order.
+        let pair = build_sections(&chunk, SectionMask::one(1) | SectionMask::one(6));
+        assert_eq!(
+            pair.vertex_count(),
+            build_sections(&chunk, SectionMask::one(1)).vertex_count()
+                + build_sections(&chunk, SectionMask::one(6)).vertex_count()
+        );
+        assert_eq!(
+            build_sections(&chunk, SectionMask::default()),
+            Blades::default()
+        );
+    }
+
+    /// A section's blades all grow from its own columns.
+    #[test]
+    fn a_sections_roots_are_in_its_columns() {
+        let chunk = uneven();
+        for section in 0..SECTIONS {
+            let ((x0, x1), (z0, z1)) = section_columns(section);
+            let blades = build_sections(&chunk, SectionMask::one(section));
+            for root in &blades.roots {
+                assert!(
+                    (f32::from(x0)..f32::from(x1)).contains(&root[0])
+                        && (f32::from(z0)..f32::from(z1)).contains(&root[2]),
+                    "section {section}: root {root:?}"
+                );
+            }
+        }
+    }
+
+    /// Fix of the edit spike: the budget is per section, so a dense section is cut alone and
+    /// rebuilding one section never depends on another.
+    #[test]
+    fn the_budget_cuts_a_dense_section_alone() {
+        // Section 0 (x < 8, z < 8) holds 16 stacked layers of grass, the others one.
+        let mut chunk = meadow(1);
+        for y in (3..32).step_by(2) {
+            for x in 0..8 {
+                for z in 0..8 {
+                    chunk.set(at(x, y, z), GRASS);
+                }
+            }
+        }
+        let params = params();
+        let budget = params.section_budget();
+        assert_eq!(
+            budget,
+            GrassSettings::default().max_chunk_vertices / SECTIONS
+        );
+        let dense = build_sections(&chunk, SectionMask::one(0));
+        assert!(dense.clamped);
+        assert!(dense.vertex_count() <= budget, "{}", dense.vertex_count());
+        let per_site = usize::from(params.blades()) * params.vertices_per_blade(params.blades());
+        for section in 1..SECTIONS {
+            let other = build_sections(&chunk, SectionMask::one(section));
+            assert!(!other.clamped, "section {section}");
+            assert_eq!(other.vertex_count(), 64 * per_site, "section {section}");
+        }
+        let whole = build_sections(&chunk, SectionMask::ALL);
+        assert!(whole.clamped);
+        assert_eq!(
+            whole.vertex_count(),
+            dense.vertex_count() + 15 * 64 * per_site
+        );
+    }
+
+    #[test]
+    fn section_masks_and_columns() {
+        assert_eq!(section_columns(0), ((0, 8), (0, 8)));
+        assert_eq!(section_columns(SECTIONS - 1), ((24, 32), (24, 32)));
+        for section in 0..SECTIONS {
+            let ((x0, _), (z0, _)) = section_columns(section);
+            assert_eq!(section_of(x0, z0), section);
+            assert_eq!(section_of(x0 + 7, z0 + 7), section);
+        }
+        assert_eq!(SectionMask::ALL.len(), SECTIONS);
+        assert!(
+            SectionMask::one(SECTIONS).is_empty(),
+            "past the last section"
+        );
+        let mut columns = ColumnMask::default();
+        columns.insert(8, 7);
+        assert_eq!(SectionMask::of_columns(&columns), SectionMask::one(1));
+        assert_eq!(
+            SectionMask::of_columns(&columns.dilated()),
+            [0, 1, 4, 5].into_iter().collect()
+        );
+        assert_eq!(
+            SectionMask::of_columns(&ColumnMask::default()),
+            SectionMask::default()
+        );
+        assert_eq!(SectionMask::of_columns(&ColumnMask::FULL), SectionMask::ALL);
+    }
+
+    /// Past a section's vertex budget, its blades are cut: at most the budget.
     #[test]
     fn the_chunk_budget_cuts_blades() {
         let params = BladeParams::new(&GrassSettings {
@@ -1746,8 +1947,10 @@ mod tests {
             &looks(),
             &params,
             &full(&params),
+            SectionMask::ALL,
         );
         assert!(blades.clamped);
+        // 64 sites a section, each cut to its share of the chunk's budget.
         assert!(blades.vertex_count() <= 50_000, "{}", blades.vertex_count());
         assert!(blades.vertex_count() > 25_000, "{}", blades.vertex_count());
         // A tiny budget still grows one blade per block.
@@ -1763,6 +1966,7 @@ mod tests {
             &looks(),
             &tiny,
             &full(&tiny),
+            SectionMask::ALL,
         );
         assert_eq!(one.vertex_count(), 1024 * tiny.vertices_per_blade(1));
     }
@@ -2056,6 +2260,7 @@ mod tests {
             &looks(),
             &params,
             &full(&params),
+            SectionMask::ALL,
         );
         assert!(blades.shapes.iter().flatten().all(|v| v.is_finite()));
         assert!(
