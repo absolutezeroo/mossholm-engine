@@ -11,6 +11,10 @@
 //! - throughput with `WINDOW` load tasks in flight (`load`, each awaiting its own answer, as
 //!   the server's acquire tasks do), hits then misses, in loads/s.
 //!
+//! Then (step S4b-10), with 2 readers, the same one-at-a-time hits while the writer commits a
+//! tick of `PER_TICK` checkpoints every `TICK` (the checkpoint scheduler's default budget, at
+//! the server's rate): what a load costs while explored chunks are being saved.
+//!
 //! In the server each acquire task awaits its own answer on its pool; this measures the path itself,
 //! not that wait. Run it on the machine and disk the server runs on.
 
@@ -33,6 +37,8 @@ const SINGLE: usize = 2_000;
 const WINDOW: usize = 64;
 /// Loads per throughput run.
 const THROUGHPUT: usize = 10_000;
+/// The server's tick, the pace of the concurrent writes.
+const TICK: Duration = Duration::from_millis(33);
 
 /// A saved chunk's position: a square of columns at 8 heights.
 fn saved(index: i32) -> ChunkPos {
@@ -213,5 +219,83 @@ fn main() {
         );
         db.writer.shutdown().expect("closes");
     }
+    while_writing(&path);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// One-at-a-time hits with 2 readers while another thread commits a tick of `PER_TICK`
+/// checkpoints (of saved keys, upserts) every `TICK`, as the checkpoint scheduler does.
+#[expect(clippy::print_stdout, reason = "a bench prints its results")]
+#[expect(
+    clippy::expect_used,
+    reason = "a bench without its database cannot run"
+)]
+fn while_writing(path: &std::path::Path) {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let WorldDb {
+        mut client,
+        loads,
+        writer,
+        ..
+    } = WorldDb::open(
+        path,
+        DbSettings {
+            read_connections: 2,
+            ..DbSettings::default()
+        },
+    )
+    .expect("the database opens");
+    let blob = realistic_blob();
+    let stop = Arc::new(AtomicBool::new(false));
+    let writing = std::thread::spawn({
+        let stop = Arc::clone(&stop);
+        move || {
+            let mut ticks = 0_u32;
+            let mut next = Instant::now();
+            while !stop.load(Ordering::Relaxed) {
+                let first = (ticks as usize * PER_TICK) % CHUNKS as usize;
+                let batch = TickBatch {
+                    edits: Vec::new(),
+                    checkpoints: (0..PER_TICK)
+                        .map(|i| Checkpoint {
+                            chunk: ChunkKey::of(saved(
+                                i32::try_from((first + i) % CHUNKS as usize).expect("small"),
+                            ))
+                            .expect("in the world"),
+                            revision: ChunkRevision(2 + ticks),
+                            blob: blob.clone(),
+                        })
+                        .collect(),
+                };
+                client
+                    .call_blocking(Request::CommitTick(batch))
+                    .expect("the tick commits");
+                ticks += 1;
+                next += TICK;
+                std::thread::sleep(next.saturating_duration_since(Instant::now()));
+            }
+            ticks
+        }
+    });
+    // Warm the page cache, then measure while the writes go on.
+    let _ = one_at_a_time(&loads, (0..SINGLE as i32).map(saved));
+    println!(
+        "\n2 readers, the writer committing {PER_TICK} checkpoints every {} ms",
+        TICK.as_millis()
+    );
+    println!(
+        "  hit,  one at a time: {}",
+        one_at_a_time(&loads, (0..SINGLE as i32).map(saved))
+    );
+    println!(
+        "  miss, one at a time: {}",
+        one_at_a_time(&loads, (0..SINGLE as i32).map(unsaved))
+    );
+    stop.store(true, Ordering::Relaxed);
+    let ticks = writing.join().expect("the writing thread");
+    println!("  ({ticks} ticks committed meanwhile)");
+    drop(loads);
+    writer.shutdown().expect("closes");
 }

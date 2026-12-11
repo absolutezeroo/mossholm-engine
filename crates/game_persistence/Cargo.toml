@@ -45,3 +45,9 @@ proptest.workspace = true
 [[bench]]
 name = "chunk_loads"
 harness = false
+
+# `cargo bench -p game_persistence --bench chunk_commits`: tick commit time for 1, 16 and 64
+# checkpoints per tick under NORMAL and FULL, shutdown time, file size (step S4b-10).
+[[bench]]
+name = "chunk_commits"
+harness = false
