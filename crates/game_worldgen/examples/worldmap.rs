@@ -323,32 +323,29 @@ fn scale_color(c: [u8; 3], k: f32) -> [u8; 3] {
 }
 
 /// The `(file name, contents)` pairs of a pack's `blocks/` folder, for
-/// [`game_content::load_core_pack`], which validates the names: every entry except dotfiles
-/// (editor swap files), a subfolder as `name/` so that it is reported, **sorted by name**
-/// (`read_dir` order is unspecified).
-// ponytail: same lines as `read_block_files` in `game_server::startup` and
-// `game_client::content` (an example cannot use the server, `game_content` does no I/O); keep
-// the three identical, each has the same test.
+/// [`game_content::load_core_pack`], which validates the names: the entries
+/// [`game_content::folder_listing`] keeps (no dotfiles, a subfolder as `name/` with empty
+/// contents, sorted), each file read.
 fn read_block_files(dir: &Path) -> Result<Vec<(String, String)>, String> {
     let listing = |e: std::io::Error| format!("listing {}: {e}", dir.display());
-    let mut files = Vec::new();
+    let mut entries = Vec::new();
     for entry in std::fs::read_dir(dir).map_err(listing)? {
         let entry = entry.map_err(listing)?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') {
-            continue;
-        }
-        let path = entry.path();
-        if path.is_dir() {
-            files.push((format!("{name}/"), String::new()));
-        } else {
+        entries.push((name, entry.path().is_dir()));
+    }
+    game_content::folder_listing(entries)
+        .into_iter()
+        .map(|(name, is_dir)| -> Result<(String, String), String> {
+            if is_dir {
+                return Ok((name, String::new()));
+            }
+            let path = dir.join(&name);
             let contents = std::fs::read_to_string(&path)
                 .map_err(|e| format!("reading {}: {e}", path.display()))?;
-            files.push((name, contents));
-        }
-    }
-    files.sort();
-    Ok(files)
+            Ok((name, contents))
+        })
+        .collect()
 }
 
 #[cfg(test)]

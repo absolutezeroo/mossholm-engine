@@ -18,6 +18,7 @@ mod blocks;
 mod character;
 pub mod config;
 mod content_hash;
+mod listing;
 mod pack;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
@@ -36,6 +37,7 @@ pub use character::{
     parse_character, validate_character,
 };
 pub use content_hash::{CONTENT_HASH_VERSION, ContentHash, content_hash};
+pub use listing::folder_listing;
 pub use pack::{CORE_PACK_ID, Dependency, PackManifest, is_valid_pack_id, parse_manifest};
 /// Re-exported so callers build and compare versions with the same `semver` as the manifest.
 pub use semver::{Version, VersionReq};
