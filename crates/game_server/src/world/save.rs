@@ -369,6 +369,17 @@ impl ChunkSaves {
 
     /// Sends this tick's batch (or the one the full queue refused).
     fn send(&mut self, client: &mut DbClient, messages: &ChunkMessages, schedule: SaveSchedule) {
+        self.send_with(messages, schedule, |request| client.try_send(request));
+    }
+
+    /// [`send`](Self::send) through `try_send` (the world database's `DbClient::try_send`, or a
+    /// fake writer in tests).
+    pub(crate) fn send_with(
+        &mut self,
+        messages: &ChunkMessages,
+        schedule: SaveSchedule,
+        try_send: impl FnOnce(Request) -> Result<RequestId, SendError>,
+    ) {
         if self.halted {
             // Edits are refused: only rows recorded before the halt can be here.
             self.edits.clear();
@@ -380,7 +391,7 @@ impl ChunkSaves {
             return;
         };
         let chunks = batch_chunks(&batch);
-        match client.try_send(Request::CommitTick(batch)) {
+        match try_send(Request::CommitTick(batch)) {
             Ok(id) => {
                 // Their latest save rides on this request: only its confirmation clears them.
                 for &pos in &chunks {

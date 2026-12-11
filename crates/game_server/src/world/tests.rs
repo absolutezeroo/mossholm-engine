@@ -14,6 +14,7 @@ use super::*;
 use crate::streaming::{ChunkStream, Interest, StreamingLimits, distance_squared};
 
 mod fill;
+mod lifecycle;
 
 fn generator() -> WorldGenerator {
     let registry = game_content::load_core_pack(

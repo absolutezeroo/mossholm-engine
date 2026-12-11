@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc c26836b7daf6a21928c267707d416234a28d7019f487ca6bf594a0c6c8c461d2 # shrinks to actions = [Explore(0), Tick, Fail, Edit { x: 0, cell: 0, block: 2 }, Tick, Commit]
+cc 9af23b8870d494d5f5d6cdca64c4ac8d48ff5c2c275f8fecc715acaed07bd103 # shrinks to actions = [Explore(2), Tick, Unload(2)]
+cc d3e6ce5a2e588defc3eea1bf1d447b1b61ed32f948e74be5e2d948f6854151f3 # shrinks to actions = [Explore(1), Tick, Edit { x: 1, cell: 0, block: 2 }, Commit, Tick, Commit, Drain]

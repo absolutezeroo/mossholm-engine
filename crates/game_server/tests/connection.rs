@@ -111,6 +111,15 @@ impl Net {
     /// The defaults, on the world database `db` (step S4b-5c): the spawn area and every chunk
     /// acquired later are loaded from it first; edits are saved in it.
     fn with_database(db: game_persistence::WorldDb) -> (Self, game_persistence::WriterThread) {
+        Self::with_database_and(db, StreamingLimits::default(), WorldLimits::default())
+    }
+
+    /// Same, with the server's streaming `limits` and `world` limits.
+    fn with_database_and(
+        db: game_persistence::WorldDb,
+        limits: StreamingLimits,
+        world: WorldLimits,
+    ) -> (Self, game_persistence::WriterThread) {
         let game_persistence::WorldDb {
             client,
             loads,
@@ -118,8 +127,8 @@ impl Net {
             ..
         } = db;
         let net = Self::build(
-            StreamingLimits::default(),
-            WorldLimits::default(),
+            limits,
+            world,
             true,
             FlightPolicy::default(),
             Some((client, loads)),
@@ -1404,6 +1413,96 @@ fn edits_survive_restarts_in_the_spawn_area_and_beyond() {
         0,
         "the journal replays on the restored revision"
     );
+    drop(net);
+    writer.shutdown().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The world messages the client received from index `from` on.
+fn received_since(net: &Net, from: usize) -> Vec<WorldToClient> {
+    net.client.world().resource::<Received>().messages[from..].to_vec()
+}
+
+/// Steps S4b-6b and S4b-6c, end to end: a client edits a chunk out of the spawn area, walks
+/// away past its retained cylinder, the server unloads the chunk (its edit saved and
+/// confirmed), the client comes back and receives it again from the world database, with
+/// the edit and at the same revision; a later edit there goes
+/// out as a `BlockChanged` at the next revision.
+#[test]
+fn an_edited_chunk_left_behind_unloads_and_comes_back_edited() {
+    use game_persistence::{DbSettings, WorldDb};
+    use game_server::world::ChunkMessages;
+    use game_voxel::{BlockId, ChunkRevision};
+
+    let dir = std::env::temp_dir().join(format!("voxel-connection-unload-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let interest = Interest::new(2, 1).unwrap();
+    let (mut net, writer) = Net::with_database_and(
+        WorldDb::open(&dir.join("world.sqlite"), DbSettings::default()).unwrap(),
+        StreamingLimits {
+            interest,
+            ..StreamingLimits::default()
+        },
+        WorldLimits {
+            unload_delay_ticks: 15,
+            ..WorldLimits::default()
+        },
+    );
+    net.own_player();
+    let spawn = net.spawn_chunk();
+    let far_chunk = ChunkPos::new(spawn.x + 4, spawn.y - 1, spawn.z);
+    let far = far_chunk.block(LocalPos::new(16, 14, 16).unwrap());
+    net.hold_in(far_chunk);
+    net.step_until(|net| server_block(net, far).is_some());
+    break_and_save(&mut net, 0, far);
+    let revision = net
+        .server
+        .world()
+        .resource::<ChunkMessages>()
+        .revision(far_chunk)
+        .unwrap();
+
+    // Away, past the retained cylinder: the client is told to unload it, the server drops it.
+    let away = ChunkPos::new(far_chunk.x - 12, spawn.y, spawn.z);
+    net.hold_in(away);
+    net.step_until(|net| !net.server_has(far_chunk) && !net.received().0.contains(&far_chunk));
+
+    // Back: read from the database, the edit included, at the same revision.
+    let mark = net.client.world().resource::<Received>().messages.len();
+    net.hold_in(far_chunk);
+    net.step_until(|net| net.received().0.contains(&far_chunk));
+    // Generated again, it would be solid at revision 0: read back from the world database.
+    assert_eq!(
+        server_block(&net, far),
+        Some(BlockId::AIR),
+        "the edit is back"
+    );
+    let sent = received_since(&net, mark)
+        .into_iter()
+        .find_map(|message| match message {
+            WorldToClient::ChunkData { pos, revision, .. } if pos == far_chunk => Some(revision),
+            _ => None,
+        });
+    assert_eq!(
+        sent,
+        Some(revision),
+        "sent again at the revision it was unloaded at"
+    );
+
+    // A later edit there: the next revision.
+    let mark = net.client.world().resource::<Received>().messages.len();
+    let again = far_chunk.block(LocalPos::new(16, 13, 16).unwrap());
+    send_break(&mut net, 1, again);
+    let next = ChunkRevision(revision.0.wrapping_add(1));
+    net.step_until(|net| {
+        received_since(net, mark).iter().any(|message| {
+            matches!(
+                message,
+                WorldToClient::BlockChanged { pos, revision, .. } if *pos == again && *revision == next
+            )
+        })
+    });
     drop(net);
     writer.shutdown().unwrap();
     let _ = std::fs::remove_dir_all(&dir);

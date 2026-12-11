@@ -183,15 +183,6 @@ async fn load_with(
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    if edits.len() > MAX_JOURNAL_ROWS {
-        return Err(corrupt(
-            "chunk_edits",
-            format!(
-                "chunk {:?} has more than {MAX_JOURNAL_ROWS} journal rows",
-                chunk.pos()
-            ),
-        ));
-    }
 
     let Some((format, codec, dict_id, revision, data)) = row else {
         return if edits.is_empty() {
@@ -214,28 +205,48 @@ async fn load_with(
         .into_iter()
         .map(|(revision, local, block)| edit_from_db(chunk, revision, local, block))
         .collect::<Result<Vec<_>, _>>()?;
-    // Each journal row is the next revision: a row its checkpoint already contains (a stale
-    // row) or a missing one would replay to a chunk that never existed.
-    let mut expected = revision;
-    for edit in &edits {
-        expected = ChunkRevision(expected.0.wrapping_add(1));
-        if edit.revision != expected {
-            return Err(corrupt(
-                "chunk_edits",
-                format!(
-                    "chunk {:?}: journal revision {} where {} was expected",
-                    chunk.pos(),
-                    edit.revision.0,
-                    expected.0
-                ),
-            ));
-        }
-    }
-    Ok(Some(StoredChunk {
+    let stored = StoredChunk {
         revision,
         blob: ChunkBlob::from_db(format, codec, dict_id, data)?,
         edits,
-    }))
+    };
+    stored.check(chunk)?;
+    Ok(Some(stored))
+}
+
+impl StoredChunk {
+    /// What a load refuses of a saved chunk `chunk` beyond its bytes, as `Corrupt`
+    /// (quarantine): more than [`MAX_JOURNAL_ROWS`] journal rows, or rows that are not each
+    /// the next revision (a row its checkpoint already contains, a stale one, or a missing
+    /// one would replay to a chunk that never existed). Public so that a model of the writer
+    /// (the server's lifecycle proptest) reads chunks back exactly as a load does.
+    pub fn check(&self, chunk: ChunkKey) -> Result<(), DbError> {
+        if self.edits.len() > MAX_JOURNAL_ROWS {
+            return Err(corrupt(
+                "chunk_edits",
+                format!(
+                    "chunk {:?} has more than {MAX_JOURNAL_ROWS} journal rows",
+                    chunk.pos()
+                ),
+            ));
+        }
+        let mut expected = self.revision;
+        for edit in &self.edits {
+            expected = ChunkRevision(expected.0.wrapping_add(1));
+            if edit.revision != expected {
+                return Err(corrupt(
+                    "chunk_edits",
+                    format!(
+                        "chunk {:?}: journal revision {} where {} was expected",
+                        chunk.pos(),
+                        edit.revision.0,
+                        expected.0
+                    ),
+                ));
+            }
+        }
+        Ok(())
+    }
 }
 
 fn edit_from_db(

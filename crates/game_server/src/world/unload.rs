@@ -145,6 +145,30 @@ pub(super) fn plugin(app: &mut App) {
     );
 }
 
+/// Whether the idle chunk `pos` (nobody has wanted it for the delay) may be unloaded now:
+/// everything about it is on disk. Never before: a later load would read older bytes (mined
+/// blocks back), lose its edits, or a newer generator would change an explored chunk. An
+/// explored chunk not saved yet is handed to the checkpoint scheduler
+/// ([`ChunkSaves::wants_unload`], which releases it past `max_waits`).
+pub(crate) fn may_unload(
+    saves: &mut ChunkSaves,
+    pos: ChunkPos,
+    modified: bool,
+    max_waits: usize,
+) -> bool {
+    if saves.is_unconfirmed(pos) {
+        return false;
+    }
+    if modified {
+        // Its edits are on disk only with a checkpoint (the first edit makes one due):
+        // without a world database nothing saves them, it stays. Once the saves halted it
+        // stays too: an edit that could not be journaled (the halt's cause) is in memory only,
+        // and its chunk is not marked unconfirmed.
+        return !saves.halted() && saves.is_on_disk(pos);
+    }
+    !saves.wants_unload(pos, max_waits)
+}
+
 /// Looks at the next [`SWEEP_PER_TICK`] loaded chunks (in `ChunkPos` order, wrapping
 /// around): a wanted or pinned one is kept and its idle time forgotten; another is unloaded
 /// once idle for the delay and everything about it is on disk (see the module
@@ -175,21 +199,9 @@ fn unload_idle_chunks(
         }
         let since = *residency.idle_since.entry(pos).or_insert(*tick);
         if tick.0.wrapping_sub(since.0) >= delay {
-            // Never before everything about it is on disk: a later load would read older
-            // bytes (mined blocks back), lose its edits, or a newer generator would change an
-            // explored chunk. Its idle time is kept, so a later sweep unloads it once saved.
-            if saves.is_unconfirmed(pos) {
-                continue;
-            }
-            if residency.is_modified(pos) {
-                // Its edits are on disk only with a checkpoint (the first edit makes one
-                // due): without a world database nothing saves them, it stays. Once the saves
-                // halted it stays too: an edit that could not be journaled (the halt's cause)
-                // is in memory only, and its chunk is not marked unconfirmed.
-                if saves.halted() || !saves.is_on_disk(pos) {
-                    continue;
-                }
-            } else if saves.wants_unload(pos, limits.max_unload_waits()) {
+            // Its idle time is kept: a later sweep unloads it once saved.
+            let modified = residency.is_modified(pos);
+            if !may_unload(&mut saves, pos, modified, limits.max_unload_waits()) {
                 continue;
             }
             residency.idle_since.remove(&pos);
