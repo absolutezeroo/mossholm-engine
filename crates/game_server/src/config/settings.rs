@@ -41,13 +41,14 @@ use crate::streaming::{
     StreamingLimits,
 };
 use crate::world::{
-    AUTO_GENERATION_THREADS, DEFAULT_GENERATION_MAX_TASKS, DEFAULT_GENERATION_RESULTS_PER_TICK,
-    DEFAULT_GENERATION_TASKS_PER_TICK, DEFAULT_MAX_MODIFIED_CHUNKS,
-    DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT, DEFAULT_SPAWN_PREGEN_RADIUS,
-    DEFAULT_UNLOAD_DELAY_TICKS, DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, MAX_GENERATION_MAX_TASKS,
+    AUTO_GENERATION_THREADS, DEFAULT_CHECKPOINT_EDITS, DEFAULT_GENERATION_MAX_TASKS,
+    DEFAULT_GENERATION_RESULTS_PER_TICK, DEFAULT_GENERATION_TASKS_PER_TICK,
+    DEFAULT_LOAD_RETRY_TICKS, DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
+    DEFAULT_SPAWN_PREGEN_RADIUS, DEFAULT_UNLOAD_DELAY_TICKS, DEFAULT_WORLD_NAME,
+    DEFAULT_WORLDS_DIR, MAX_CHECKPOINT_EDITS, MAX_GENERATION_MAX_TASKS,
     MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK, MAX_GENERATION_THREADS,
-    MAX_MODIFIED_CHUNKS, MAX_SPAWN_PREGEN_RADIUS, MAX_UNLOAD_DELAY_TICKS, MAX_WORLD_NAME_LEN,
-    WorldLimits, validate_world_name,
+    MAX_LOAD_RETRY_TICKS, MAX_MODIFIED_CHUNKS, MAX_SPAWN_PREGEN_RADIUS, MAX_UNLOAD_DELAY_TICKS,
+    MAX_WORLD_NAME_LEN, WorldLimits, validate_world_name,
 };
 
 /// Version of the `server.ron` format. A file with another version is refused (migrations
@@ -115,6 +116,8 @@ pub struct ServerConfigLayer {
     pub generation_results_per_tick: Option<usize>,
     pub generation_threads: Option<usize>,
     pub chunk_unload_delay_ticks: Option<u32>,
+    pub chunk_load_retry_ticks: Option<u32>,
+    pub chunk_checkpoint_edits: Option<usize>,
     pub max_modified_chunks: Option<usize>,
     pub max_modified_chunks_per_client: Option<usize>,
     pub allow_flight: Option<bool>,
@@ -185,6 +188,10 @@ pub struct ServerConfig {
     /// (`world::auto_generation_threads`).
     pub generation_threads: Sourced<usize>,
     pub chunk_unload_delay_ticks: Sourced<u32>,
+    /// Ticks before a chunk whose load failed for a passing reason is tried again.
+    pub chunk_load_retry_ticks: Sourced<u32>,
+    /// Journal rows after which a chunk's next edit carries a checkpoint.
+    pub chunk_checkpoint_edits: Sourced<usize>,
     pub max_modified_chunks: Sourced<usize>,
     pub max_modified_chunks_per_client: Sourced<usize>,
     /// Every player may fly (ADR 0026). The integrated server also grants it to its host,
@@ -450,6 +457,16 @@ impl ServerConfig {
                 DEFAULT_UNLOAD_DELAY_TICKS,
                 layer.chunk_unload_delay_ticks,
             ),
+            chunk_load_retry_ticks: from_file(
+                &file,
+                DEFAULT_LOAD_RETRY_TICKS,
+                layer.chunk_load_retry_ticks,
+            ),
+            chunk_checkpoint_edits: from_file(
+                &file,
+                DEFAULT_CHECKPOINT_EDITS,
+                layer.chunk_checkpoint_edits,
+            ),
             max_modified_chunks: from_file(
                 &file,
                 DEFAULT_MAX_MODIFIED_CHUNKS,
@@ -682,6 +699,20 @@ impl ServerConfig {
             errors,
         );
         floor_and_ceiling(
+            "chunk_load_retry_ticks",
+            &self.chunk_load_retry_ticks,
+            1,
+            MAX_LOAD_RETRY_TICKS,
+            errors,
+        );
+        floor_and_ceiling(
+            "chunk_checkpoint_edits",
+            &self.chunk_checkpoint_edits,
+            1,
+            MAX_CHECKPOINT_EDITS,
+            errors,
+        );
+        floor_and_ceiling(
             "max_modified_chunks",
             &self.max_modified_chunks,
             1,
@@ -886,6 +917,8 @@ impl ServerConfig {
             generation_results_per_tick: self.generation_results_per_tick.value,
             generation_threads: self.generation_threads.value,
             unload_delay_ticks: self.chunk_unload_delay_ticks.value,
+            load_retry_ticks: self.chunk_load_retry_ticks.value,
+            checkpoint_edits: self.chunk_checkpoint_edits.value,
             max_modified_chunks: self.max_modified_chunks.value,
             max_modified_chunks_per_client: self.max_modified_chunks_per_client.value,
         }
@@ -1179,6 +1212,25 @@ impl ServerConfig {
             &DEFAULT_UNLOAD_DELAY_TICKS,
         )
         .field(
+            "chunk_load_retry_ticks",
+            &format!(
+                "Server ticks before a chunk whose load from the world database failed for a\n\
+                 passing reason (a lock held by another program, an I/O error) is tried again;\n\
+                 it is never generated meanwhile. Range: 1 to {MAX_LOAD_RETRY_TICKS} (code\n\
+                 ceiling)."
+            ),
+            &DEFAULT_LOAD_RETRY_TICKS,
+        )
+        .field(
+            "chunk_checkpoint_edits",
+            &format!(
+                "Edits of a chunk journaled after its last full save (checkpoint) before its\n\
+                 next edit saves it whole again: bounds the journal replayed when the chunk\n\
+                 is loaded. Range: 1 to {MAX_CHECKPOINT_EDITS} (code ceiling)."
+            ),
+            &DEFAULT_CHECKPOINT_EDITS,
+        )
+        .field(
             "max_modified_chunks",
             &format!(
                 "Edited chunks kept in memory at most (they cannot be unloaded until worlds\n\
@@ -1357,7 +1409,7 @@ fn floor_and_ceiling<T: PartialOrd + Display + Copy>(
 /// reveals the whole world: `debug` level only) and the key shows only its origin.
 impl Display for ServerConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let lines: [(&str, &dyn Display); 42] = [
+        let lines: [(&str, &dyn Display); 44] = [
             ("bind_addr", &self.bind_addr),
             ("allow_lan", &self.allow_lan),
             ("max_players", &self.max_players),
@@ -1404,6 +1456,8 @@ impl Display for ServerConfig {
             ),
             ("generation_threads", &self.generation_threads),
             ("chunk_unload_delay_ticks", &self.chunk_unload_delay_ticks),
+            ("chunk_load_retry_ticks", &self.chunk_load_retry_ticks),
+            ("chunk_checkpoint_edits", &self.chunk_checkpoint_edits),
             ("max_modified_chunks", &self.max_modified_chunks),
             (
                 "max_modified_chunks_per_client",

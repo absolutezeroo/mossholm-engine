@@ -99,6 +99,7 @@ pub(super) fn flat_world(
         spawn: SpawnPoint(SubBlockPos::new(u / 2, u, u / 2)),
         generator: ChunkGenerator::from_fn(move |pos| flat_chunk(stone, pos)),
         spawn_area,
+        on_disk: Vec::new(),
     }
 }
 

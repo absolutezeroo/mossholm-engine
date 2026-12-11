@@ -14,6 +14,7 @@
 //! keeps a second process out. Then its database (`database.rs`, `world.sqlite`): the
 //! world's block ids and content hash, its writer thread closed with the lock after the app.
 
+mod acquire;
 mod database;
 mod folder;
 mod generation;
@@ -36,21 +37,23 @@ use crate::streaming::{ChunkStream, Interest};
 pub(crate) use database::log_database;
 pub use database::{
     ContentChange, DATABASE_FILE, DatabaseReport, LoadedWorld, OpenedStore, WorldCloser,
-    WorldDatabase, WorldDatabaseError, open_world_database,
+    WorldDatabase, WorldDatabaseError, WorldLoads, open_world_database,
 };
 pub use folder::{
     DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, LOCK_FILE, MAX_WORLD_NAME_LEN, Mismatch, OpenedWorld,
     PackWorldgen, WORLD_FILE, WORLD_FORMAT_VERSION, WorldFolderError, WorldLock, WorldMeta,
     open_world, snapshot_hash, validate_world_name,
 };
+use game_persistence::ChunkLoads;
 pub(crate) use generation::spawn_generation;
 pub use generation::{
     AUTO_GENERATION_THREADS, ChunkGeneration, ChunkGenerator, DEFAULT_GENERATION_MAX_TASKS,
-    DEFAULT_GENERATION_RESULTS_PER_TICK, DEFAULT_GENERATION_TASKS_PER_TICK, GENERATION_THREAD_NAME,
-    MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK,
-    MAX_GENERATION_THREADS, auto_generation_threads,
+    DEFAULT_GENERATION_RESULTS_PER_TICK, DEFAULT_GENERATION_TASKS_PER_TICK,
+    DEFAULT_LOAD_RETRY_TICKS, GENERATION_THREAD_NAME, MAX_GENERATION_MAX_TASKS,
+    MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK, MAX_GENERATION_THREADS,
+    MAX_LOAD_RETRY_TICKS, auto_generation_threads,
 };
-pub use save::{ChunkSaves, EditRecord};
+pub use save::{ChunkSaves, DEFAULT_CHECKPOINT_EDITS, EditRecord, MAX_CHECKPOINT_EDITS};
 pub use unload::{
     ChunkResidency, DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
     DEFAULT_UNLOAD_DELAY_TICKS, MAX_MODIFIED_CHUNKS, MAX_UNLOAD_DELAY_TICKS, ModifiedCaps,
@@ -114,6 +117,12 @@ pub struct WorldLimits {
     pub max_modified_chunks: usize,
     /// New chunks one connection may modify (`max_modified_chunks_per_client`).
     pub max_modified_chunks_per_client: usize,
+    /// Ticks before a chunk whose load failed for a passing reason is tried again
+    /// (`chunk_load_retry_ticks`).
+    pub load_retry_ticks: u32,
+    /// Journal rows after which a chunk's next edit carries a checkpoint
+    /// (`chunk_checkpoint_edits`).
+    pub checkpoint_edits: usize,
 }
 
 impl Default for WorldLimits {
@@ -126,6 +135,8 @@ impl Default for WorldLimits {
             unload_delay_ticks: DEFAULT_UNLOAD_DELAY_TICKS,
             max_modified_chunks: DEFAULT_MAX_MODIFIED_CHUNKS,
             max_modified_chunks_per_client: DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
+            load_retry_ticks: DEFAULT_LOAD_RETRY_TICKS,
+            checkpoint_edits: DEFAULT_CHECKPOINT_EDITS,
         }
     }
 }
@@ -160,6 +171,14 @@ impl WorldLimits {
         self.unload_delay_ticks.clamp(1, MAX_UNLOAD_DELAY_TICKS)
     }
 
+    fn load_retry_ticks(&self) -> u32 {
+        self.load_retry_ticks.clamp(1, MAX_LOAD_RETRY_TICKS)
+    }
+
+    pub(crate) fn checkpoint_edits(&self) -> usize {
+        self.checkpoint_edits.clamp(1, MAX_CHECKPOINT_EDITS)
+    }
+
     /// Both caps, clamped to `1..=MAX_MODIFIED_CHUNKS`, the quota at most the global cap.
     pub fn modified_caps(&self) -> ModifiedCaps {
         let global = self.max_modified_chunks.clamp(1, MAX_MODIFIED_CHUNKS);
@@ -188,38 +207,103 @@ pub struct ServerWorld {
     /// The chunks generated at startup, kept loaded for good (pinned) so that every new
     /// player spawns on terrain at once, like Minecraft's spawn chunks.
     pub spawn_area: BTreeSet<ChunkPos>,
+    /// The spawn chunks read back from the world database, with their journal rows.
+    pub on_disk: Vec<(ChunkPos, usize)>,
+}
+
+/// Why the spawn area could not be made. A saved spawn chunk that cannot be read stops the
+/// start: generating it again would replace the players' work with fresh terrain.
+#[derive(Debug, thiserror::Error)]
+pub enum SpawnAreaError {
+    #[error("spawn chunk {pos:?} could not be generated: {error}")]
+    Generation { pos: ChunkPos, error: String },
+    #[error("saved spawn chunk {pos:?} is unreadable ({error}): restore a backup of the world")]
+    Unreadable { pos: ChunkPos, error: String },
+    #[error("saved spawn chunk {pos:?} could not be loaded ({error}): try again")]
+    Load { pos: ChunkPos, error: String },
 }
 
 impl ServerWorld {
     /// Puts the spawn point on top of the generated column [`SPAWN_COLUMN`], then generates
     /// the [`spawn_area`] of `pregen_radius` around its chunk, synchronously. The rest of the
-    /// world is generated on demand.
-    pub fn new(generator: WorldGenerator, pregen_radius: i32) -> Result<Self, ChunkPayloadError> {
+    /// world is generated on demand. No world database: tests only. Never use it for an app
+    /// that has a `WorldDatabase`: it would generate over the saved spawn chunks, and their
+    /// next edit's checkpoint would replace what was saved (use [`ServerWorld::open`]).
+    pub fn new(generator: WorldGenerator, pregen_radius: i32) -> Result<Self, SpawnAreaError> {
+        Self::build(generator, pregen_radius, None, usize::from(u16::MAX) + 1)
+    }
+
+    /// [`ServerWorld::new`] for a world with a database (step S4b-5c): each chunk of the
+    /// spawn area is loaded first (`load_blocking`, start-up only), at its saved revision, and
+    /// generated only when it was never saved, by the acquire rule (`acquire.rs`). A chunk
+    /// that cannot be read stops the start: never generated over. `block_count`: the ids of
+    /// the world's registry (a saved chunk's ids are checked against it).
+    pub fn open(
+        generator: WorldGenerator,
+        pregen_radius: i32,
+        loads: &ChunkLoads,
+        block_count: usize,
+    ) -> Result<Self, SpawnAreaError> {
+        Self::build(generator, pregen_radius, Some(loads), block_count)
+    }
+
+    fn build(
+        generator: WorldGenerator,
+        pregen_radius: i32,
+        loads: Option<&ChunkLoads>,
+        block_count: usize,
+    ) -> Result<Self, SpawnAreaError> {
         let (x, z) = SPAWN_COLUMN;
+        // ponytail: the spawn point is the generated surface; a player build over the spawn
+        // column is not taken into account yet.
         let surface = generator.column(x, z).height;
         let corner = SubBlockPos::from_block(BlockPos::new(x, surface + 1, z));
         // Centre of the block, standing on the surface.
         let half = SUB_BLOCK_UNITS / 2;
         let feet = SubBlockPos::new(corner.x + half, corner.y, corner.z + half);
 
+        let generator = ChunkGenerator::new(Arc::new(generator));
         let mut voxels = VoxelWorld::default();
         let mut messages = BTreeMap::new();
+        let mut on_disk = Vec::new();
         let area = spawn_area(feet.block().chunk(), pregen_radius);
         for &pos in &area {
-            let chunk = generator.generate_chunk(pos);
-            messages.insert(pos, chunk_data(pos, &chunk)?);
+            let (chunk, message) =
+                match acquire::acquire_blocking(pos, loads, &generator, block_count) {
+                    acquire::Acquired::Generated(chunk, message) => (chunk, message),
+                    acquire::Acquired::Loaded(chunk, message, journal_rows) => {
+                        on_disk.push((pos, journal_rows));
+                        (chunk, message)
+                    }
+                    acquire::Acquired::Failed(error) => {
+                        return Err(SpawnAreaError::Generation { pos, error });
+                    }
+                    acquire::Acquired::Quarantined(error) => {
+                        return Err(SpawnAreaError::Unreadable { pos, error });
+                    }
+                    acquire::Acquired::Retry(error) => {
+                        return Err(SpawnAreaError::Load { pos, error });
+                    }
+                };
+            messages.insert(pos, message);
             voxels.insert_chunk(pos, chunk);
         }
         Ok(Self {
             voxels,
             messages: ChunkMessages(messages),
             spawn: SpawnPoint(feet),
-            generator: ChunkGenerator::new(Arc::new(generator)),
+            generator,
             spawn_area: area.into_iter().collect(),
+            on_disk,
         })
     }
 
     pub fn insert_into(self, app: &mut App) {
+        // The spawn chunks read back from the database: their next edit needs no checkpoint.
+        let mut saves = app.world_mut().get_resource_or_init::<ChunkSaves>();
+        for (pos, journal_rows) in self.on_disk {
+            saves.mark_on_disk(pos, journal_rows);
+        }
         app.insert_resource(self.voxels)
             .insert_resource(self.messages)
             .insert_resource(self.spawn)

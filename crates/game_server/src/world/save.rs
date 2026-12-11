@@ -30,6 +30,15 @@ use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision};
 use super::{ChunkMessages, WorldDatabase};
 use crate::shutdown::FinalSave;
 
+/// Default journal rows after which a chunk's next edit carries a checkpoint (server setting
+/// `chunk_checkpoint_edits`): replaying 256 rows costs little, and a checkpoint every 256
+/// edits of a chunk is rare.
+pub const DEFAULT_CHECKPOINT_EDITS: usize = 256;
+/// Code ceiling of `chunk_checkpoint_edits`: far below the loader's `MAX_JOURNAL_ROWS`, so a
+/// chunk's journal never reaches it.
+pub const MAX_CHECKPOINT_EDITS: usize = 4_096;
+const _: () = assert!(MAX_CHECKPOINT_EDITS < game_persistence::MAX_JOURNAL_ROWS);
+
 /// One accepted edit, as the edit handler hands it over.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct EditRecord {
@@ -51,6 +60,11 @@ pub struct ChunkSaves {
     on_disk: BTreeSet<ChunkPos>,
     /// Chunk → revision of its last queued checkpoint, until the writer confirms it.
     pending: BTreeMap<ChunkPos, ChunkRevision>,
+    /// Journal rows of each loaded chunk since its last checkpoint (read back at load, then
+    /// counted): past `chunk_checkpoint_edits`, its next edit carries a checkpoint, which
+    /// deletes them. Without it a chunk loaded from disk never got a checkpoint again, and
+    /// its journal grew across sessions until the loader quarantined it.
+    journal_rows: BTreeMap<ChunkPos, usize>,
     /// `CommitTick` requests not answered yet.
     commits: BTreeSet<RequestId>,
     /// A batch the full queue refused: sent first at the next tick.
@@ -76,6 +90,22 @@ impl ChunkSaves {
         !self.halted && (self.carry.is_some() || !self.edits.is_empty() || !self.due.is_empty())
     }
 
+    /// `pos` was read back from the database with `journal_rows` rows after its checkpoint:
+    /// its checkpoint is on disk, its next edit needs none until the journal reaches
+    /// `chunk_checkpoint_edits`.
+    pub(crate) fn mark_on_disk(&mut self, pos: ChunkPos, journal_rows: usize) {
+        self.on_disk.insert(pos);
+        self.journal_rows.insert(pos, journal_rows);
+    }
+
+    /// `pos` was unloaded (never modified, so nothing of it is queued): forget what was known
+    /// of it, so these maps stay the size of the chunks in memory; a later load marks it again
+    /// with the journal it reads back.
+    pub(crate) fn forget(&mut self, pos: ChunkPos) {
+        self.on_disk.remove(&pos);
+        self.journal_rows.remove(&pos);
+    }
+
     /// A checkpoint of `pos` is queued and not confirmed yet.
     pub fn is_pending(&self, pos: ChunkPos) -> bool {
         self.pending.contains_key(&pos)
@@ -86,9 +116,10 @@ impl ChunkSaves {
         self.edits.len()
     }
 
-    /// Journals `edits`, in order. The first edit of a chunk with nothing on disk makes its
-    /// checkpoint due this tick.
-    pub fn record(&mut self, edits: impl IntoIterator<Item = EditRecord>) {
+    /// Journals `edits`, in order. The first edit of a chunk with nothing on disk, or the
+    /// edit that brings its journal to `checkpoint_edits` rows, makes its checkpoint due this
+    /// tick: a chunk's journal stays bounded whatever the edits and the sessions.
+    pub fn record(&mut self, edits: impl IntoIterator<Item = EditRecord>, checkpoint_edits: usize) {
         for EditRecord {
             pos,
             revision,
@@ -101,7 +132,9 @@ impl ChunkSaves {
                 error!(?pos, "an edit outside the world cannot be saved");
                 continue;
             };
-            if !self.on_disk.contains(&chunk) {
+            let rows = self.journal_rows.entry(chunk).or_insert(0);
+            *rows += 1;
+            if !self.on_disk.contains(&chunk) || *rows >= checkpoint_edits {
                 self.due.insert(chunk);
             }
             self.edits.push(JournalEdit {
@@ -127,6 +160,8 @@ impl ChunkSaves {
             match checkpoint_of(messages, pos) {
                 Some(checkpoint) => {
                     self.pending.insert(pos, checkpoint.revision);
+                    // The checkpoint deletes every journal row of the chunk.
+                    self.journal_rows.insert(pos, 0);
                     self.on_disk.insert(pos);
                     batch.checkpoints.push(checkpoint);
                 }

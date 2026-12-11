@@ -239,7 +239,8 @@ fn run_server(
         // player; an explicitly configured `streaming_radius` still caps it.
         .insert_resource(config.integrated_streaming_limits())
         .insert_resource(Blocks(world.registry))
-        .insert_resource(world.database);
+        .insert_resource(world.database)
+        .insert_resource(world.loads);
     // Never blocks the tick: a latest-wins mailbox (INV-08).
     game_server::publish_metrics(&mut app, move |snapshot| {
         metrics.publish(metrics_sample(snapshot));

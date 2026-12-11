@@ -692,3 +692,85 @@ fn stopping_cancels_generation_and_loads_nothing_more() {
     assert_eq!(in_progress(&app), 0, "nothing generated while stopping");
     assert!(loaded(&app).is_empty(), "nothing loaded while stopping");
 }
+
+/// Fix of the S4b-5c review, failed before (the streams' generation cursor had passed the
+/// chunks whose load failed, so after their back-off nothing acquired them again and a
+/// player standing still got no more chunks): loads fail for a while (a closed load queue
+/// stands for any passing failure), nothing is generated over them, then loads work again and
+/// the saved chunk reaches the idle stream, read from the database.
+#[test]
+fn a_failed_load_is_retried_after_its_back_off_and_never_generated_over() {
+    use game_persistence::{
+        Checkpoint, ChunkBlob, ChunkKey, DbSettings, Request, TickBatch, WorldDb,
+    };
+    use game_protocol::ChunkPayload;
+
+    let dir = std::env::temp_dir().join(format!("voxel-world-retry-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("closed")).unwrap();
+    std::fs::create_dir_all(dir.join("live")).unwrap();
+    // A database already closed: every load answers `Closed`.
+    let closed = WorldDb::open(&dir.join("closed/world.sqlite"), DbSettings::default()).unwrap();
+    let closed_loads = closed.loads.clone();
+    closed.writer.shutdown().unwrap();
+    // The live one holds the chunk at the stream's centre.
+    let centre = ChunkPos::new(0, 0, 0);
+    let WorldDb {
+        mut client,
+        loads,
+        writer,
+        ..
+    } = WorldDb::open(&dir.join("live/world.sqlite"), DbSettings::default()).unwrap();
+    client
+        .call_blocking(Request::CommitTick(TickBatch {
+            edits: Vec::new(),
+            checkpoints: vec![Checkpoint {
+                chunk: ChunkKey::of(centre).unwrap(),
+                revision: ChunkRevision(3),
+                blob: ChunkBlob::from_payload(&ChunkPayload::Uniform(BlockId(2))).unwrap(),
+            }],
+        }))
+        .unwrap();
+
+    let generated = Arc::new(Mutex::new(Vec::new()));
+    let calls = Arc::clone(&generated);
+    let generator = ChunkGenerator::from_fn(move |pos| {
+        calls.lock().unwrap().push(pos);
+        ChunkStorage::Uniform(BlockId(1))
+    });
+    let limits = WorldLimits {
+        load_retry_ticks: 5,
+        ..WorldLimits::default()
+    };
+    let mut app = app(generator, limits);
+    app.insert_resource(WorldLoads(closed_loads));
+    add_stream(&mut app, SMALL, centre);
+    tick_until(&mut app, |app| {
+        app.world().resource::<ChunkGeneration>().load_retries > 0
+    });
+    for _ in 0..20 {
+        tick(&mut app);
+    }
+    assert!(loaded(&app).is_empty(), "nothing acquired while loads fail");
+    assert!(
+        generated.lock().unwrap().is_empty(),
+        "nothing generated over a failed load"
+    );
+
+    // Loads work again: the stream, which never moved, gets its chunks.
+    app.insert_resource(WorldLoads(loads));
+    tick_until(&mut app, |app| loaded(app).contains(&centre));
+    let world = app.world().resource::<VoxelWorld>();
+    assert_eq!(
+        world
+            .chunk(centre)
+            .map(|chunk| chunk.get(LocalPos::new(0, 0, 0).unwrap())),
+        Some(BlockId(2)),
+        "read from the database"
+    );
+    assert!(!generated.lock().unwrap().contains(&centre));
+    assert!(app.world().resource::<ChunkGeneration>().loaded >= 1);
+    drop(app);
+    writer.shutdown().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}

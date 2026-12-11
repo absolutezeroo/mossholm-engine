@@ -105,7 +105,8 @@ fn main() -> anyhow::Result<()> {
     }
     let spawn = game_server::generate_world(&config, &world)?;
     app.insert_resource(Blocks(world.registry))
-        .insert_resource(world.database);
+        .insert_resource(world.database)
+        .insert_resource(world.loads);
     spawn.insert_into(&mut app);
     app.finish();
     app.cleanup();

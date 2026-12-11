@@ -52,19 +52,98 @@ fn committed(id: u64, saved: &[(ChunkPos, u32)]) -> Reply {
 fn the_first_edit_of_a_chunk_carries_its_checkpoint_and_later_ones_do_not() {
     let pos = ChunkPos::new(0, 0, 0);
     let mut saves = ChunkSaves::default();
-    saves.record([record(BlockPos::new(1, 2, 3), 1)]);
+    saves.record(
+        [record(BlockPos::new(1, 2, 3), 1)],
+        DEFAULT_CHECKPOINT_EDITS,
+    );
     let batch = saves.take_batch(&messages_with(pos, 1, 0)).unwrap();
     assert_eq!(batch.edits.len(), 1);
     assert_eq!(batch.checkpoints.len(), 1);
     assert_eq!(batch.checkpoints[0].revision, ChunkRevision(1));
     assert!(saves.is_pending(pos));
 
-    saves.record([record(BlockPos::new(1, 2, 4), 2)]);
+    saves.record(
+        [record(BlockPos::new(1, 2, 4), 2)],
+        DEFAULT_CHECKPOINT_EDITS,
+    );
     let batch = saves.take_batch(&messages_with(pos, 2, 0)).unwrap();
     assert_eq!(batch.edits.len(), 1);
     assert!(batch.checkpoints.is_empty(), "already on disk (queued)");
     // Nothing recorded: nothing to send.
     assert!(saves.take_batch(&messages_with(pos, 2, 0)).is_none());
+}
+
+/// Fix of the S4b-5c review: a chunk loaded from disk got no checkpoint ever again, so its
+/// journal grew across sessions until the loader quarantined it (and, in the spawn area, the
+/// server could not start). Its journal rows read back at load count towards the threshold.
+#[test]
+fn a_loaded_chunks_journal_gets_a_checkpoint_at_the_threshold() {
+    let pos = ChunkPos::new(0, 0, 0);
+    let mut saves = ChunkSaves::default();
+    // Loaded with 2 rows after its checkpoint; threshold 4.
+    saves.mark_on_disk(pos, 2);
+    saves.record([record(BlockPos::new(0, 0, 0), 11)], 4);
+    let batch = saves.take_batch(&messages_with(pos, 11, 0)).unwrap();
+    assert!(batch.checkpoints.is_empty(), "3 rows: below the threshold");
+    saves.record([record(BlockPos::new(0, 0, 1), 12)], 4);
+    let batch = saves.take_batch(&messages_with(pos, 12, 0)).unwrap();
+    assert_eq!(
+        batch.checkpoints.len(),
+        1,
+        "the 4th row carries a checkpoint"
+    );
+    assert_eq!(batch.checkpoints[0].revision, ChunkRevision(12));
+    // The checkpoint deleted the rows: counting starts again.
+    for (i, revision) in (13..16).enumerate() {
+        let cell = BlockPos::new(0, 1, i as i32);
+        saves.record([record(cell, revision)], 4);
+        let batch = saves.take_batch(&messages_with(pos, revision, 0)).unwrap();
+        assert!(
+            batch.checkpoints.is_empty(),
+            "row {} after the checkpoint",
+            i + 1
+        );
+    }
+    saves.record([record(BlockPos::new(0, 2, 0), 16)], 4);
+    let batch = saves.take_batch(&messages_with(pos, 16, 0)).unwrap();
+    assert_eq!(batch.checkpoints.len(), 1);
+}
+
+/// However many edits a chunk gets, its journal never holds more than the threshold's rows:
+/// far below the loader's `MAX_JOURNAL_ROWS`.
+#[test]
+fn a_chunks_journal_stays_bounded_whatever_the_edits() {
+    let pos = ChunkPos::new(0, 0, 0);
+    let mut saves = ChunkSaves::default();
+    saves.mark_on_disk(pos, 0);
+    let mut since = 0_usize;
+    for revision in 1..=1_000_u32 {
+        saves.record([record(BlockPos::new(0, 0, 0), revision)], 8);
+        let batch = saves.take_batch(&messages_with(pos, revision, 0)).unwrap();
+        since = if batch.checkpoints.is_empty() {
+            since + 1
+        } else {
+            0
+        };
+        assert!(since < 8, "{since} rows on disk after the checkpoint");
+    }
+}
+
+/// An unloaded chunk is forgotten: its next edit (after it was loaded again and marked) or,
+/// if it never was, its first edit carries a checkpoint, which is always safe.
+#[test]
+fn a_forgotten_chunk_gets_a_checkpoint_with_its_next_edit() {
+    let pos = ChunkPos::new(0, 0, 0);
+    let mut saves = ChunkSaves::default();
+    saves.mark_on_disk(pos, 3);
+    saves.forget(pos);
+    assert!(saves.on_disk.is_empty() && saves.journal_rows.is_empty());
+    saves.record(
+        [record(BlockPos::new(0, 0, 0), 4)],
+        DEFAULT_CHECKPOINT_EDITS,
+    );
+    let batch = saves.take_batch(&messages_with(pos, 4, 0)).unwrap();
+    assert_eq!(batch.checkpoints.len(), 1);
 }
 
 #[test]
@@ -99,7 +178,10 @@ fn a_failed_commit_halts_the_saves_and_refuses_edits() {
         assert!(saves.halted());
         assert!(!saves.accepts_edits());
         // Halted: nothing more is sent, and nothing is held for the final save.
-        saves.record([record(BlockPos::new(0, 0, 0), 1)]);
+        saves.record(
+            [record(BlockPos::new(0, 0, 0), 1)],
+            DEFAULT_CHECKPOINT_EDITS,
+        );
         assert!(!saves.has_unsent());
     }
 }
@@ -157,7 +239,7 @@ fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
     app.insert_resource(messages_with(pos, 2, 4));
     app.world_mut()
         .resource_mut::<ChunkSaves>()
-        .record([record(cell, 1), record(cell, 2)]);
+        .record([record(cell, 1), record(cell, 2)], DEFAULT_CHECKPOINT_EDITS);
     app.update();
     wait(|| {
         app.update();
@@ -167,7 +249,7 @@ fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
     app.insert_resource(messages_with(pos, 3, 4));
     app.world_mut()
         .resource_mut::<ChunkSaves>()
-        .record([record(other, 3)]);
+        .record([record(other, 3)], DEFAULT_CHECKPOINT_EDITS);
     app.update();
     wait(|| {
         app.update();
@@ -236,7 +318,10 @@ fn a_full_queue_keeps_the_batch_and_refuses_edits_until_the_writer_catches_up() 
     // queue, the third is refused and kept.
     for x in 0..3 {
         let pos = ChunkPos::new(x, 0, 0);
-        saves.record([record(pos.block(LocalPos::new(0, 0, 0).unwrap()), 1)]);
+        saves.record(
+            [record(pos.block(LocalPos::new(0, 0, 0).unwrap()), 1)],
+            DEFAULT_CHECKPOINT_EDITS,
+        );
         saves.send(&mut client, &messages);
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -269,7 +354,10 @@ fn a_full_queue_keeps_the_batch_and_refuses_edits_until_the_writer_catches_up() 
 #[test]
 fn an_edited_chunk_without_bytes_halts_the_saves() {
     let mut saves = ChunkSaves::default();
-    saves.record([record(BlockPos::new(0, 0, 0), 1)]);
+    saves.record(
+        [record(BlockPos::new(0, 0, 0), 1)],
+        DEFAULT_CHECKPOINT_EDITS,
+    );
     // No cached message for the chunk: its checkpoint cannot be built.
     assert!(saves.take_batch(&ChunkMessages::default()).is_none());
     assert!(saves.halted());

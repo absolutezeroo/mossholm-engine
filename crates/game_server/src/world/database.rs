@@ -21,7 +21,9 @@ use std::path::PathBuf;
 use bevy::log::{error, info, warn};
 use bevy::prelude::*;
 use game_content::{BlockTableError, ContentHash, WorldgenSettings};
-use game_persistence::{DbClient, DbError, MetaKey, OpenError, Reply, WorldDb, WriterThread};
+use game_persistence::{
+    ChunkLoads, DbClient, DbError, MetaKey, OpenError, Reply, WorldDb, WriterThread,
+};
 use game_voxel::BlockRegistry;
 
 use super::{OpenedWorld, WorldLock, WorldMeta};
@@ -35,6 +37,12 @@ pub const DATABASE_FILE: &str = "world.sqlite";
 /// call in a system.
 #[derive(Resource, Debug)]
 pub struct WorldDatabase(pub DbClient);
+
+/// The world database's chunk loads, cloned into each acquire task (`world/acquire.rs`):
+/// a load is awaited on the generation pool, never in a system. Absent (tests), chunks are
+/// only generated.
+#[derive(Resource, Clone, Debug)]
+pub struct WorldLoads(pub ChunkLoads);
 
 /// An opened world, ready to generate and run.
 #[derive(Debug)]
@@ -52,6 +60,8 @@ pub struct LoadedWorld {
     pub registry: BlockRegistry,
     /// Insert it in the server app.
     pub database: WorldDatabase,
+    /// The chunk load queue (step S4b-5c): insert it in the server app too.
+    pub loads: WorldLoads,
     /// What opening found, for [`crate::log_world`].
     pub report: DatabaseReport,
 }
@@ -159,8 +169,7 @@ pub fn open_world_database(
         mut client,
         writer,
         info,
-        // Chunk loads start with step S4b-5 (load before generating); its readers idle until.
-        loads: _,
+        loads,
     } = WorldDb::open(&path, config.database_settings())?;
     // From here an error drops the closer: writer joined, then lock released.
     let closer = WorldCloser { writer, lock };
@@ -204,6 +213,7 @@ pub fn open_world_database(
             created,
             registry: blocks.registry,
             database: WorldDatabase(client),
+            loads: WorldLoads(loads),
             report: DatabaseReport {
                 created: info.created,
                 sqlite_version: info.sqlite_version,

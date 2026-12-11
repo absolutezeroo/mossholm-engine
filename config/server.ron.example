@@ -94,6 +94,15 @@
     // memory (modified chunks stay until worlds are saved).
     // Range: 1 to 108000 (code ceiling).
     chunk_unload_delay_ticks: 900,
+    // Server ticks before a chunk whose load from the world database failed for a
+    // passing reason (a lock held by another program, an I/O error) is tried again;
+    // it is never generated meanwhile. Range: 1 to 1800 (code
+    // ceiling).
+    chunk_load_retry_ticks: 30,
+    // Edits of a chunk journaled after its last full save (checkpoint) before its
+    // next edit saves it whole again: bounds the journal replayed when the chunk
+    // is loaded. Range: 1 to 4096 (code ceiling).
+    chunk_checkpoint_edits: 256,
     // Edited chunks kept in memory at most (they cannot be unloaded until worlds
     // are saved): past it, an edit that would modify one more chunk is refused.
     // Range: 1 to 16384 (code ceiling).

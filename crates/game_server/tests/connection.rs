@@ -94,7 +94,7 @@ impl Net {
 
     /// Same, with the server's on-demand generation and unloading `world` limits.
     fn with_world(limits: StreamingLimits, world: WorldLimits, auto_ack: bool) -> Self {
-        Self::build(limits, world, auto_ack, FlightPolicy::default())
+        Self::build(limits, world, auto_ack, FlightPolicy::default(), None)
     }
 
     /// The defaults, with the server's `flight` policy.
@@ -104,7 +104,27 @@ impl Net {
             WorldLimits::default(),
             true,
             flight,
+            None,
         )
+    }
+
+    /// The defaults, on the world database `db` (step S4b-5c): the spawn area and every chunk
+    /// acquired later are loaded from it first; edits are saved in it.
+    fn with_database(db: game_persistence::WorldDb) -> (Self, game_persistence::WriterThread) {
+        let game_persistence::WorldDb {
+            client,
+            loads,
+            writer,
+            ..
+        } = db;
+        let net = Self::build(
+            StreamingLimits::default(),
+            WorldLimits::default(),
+            true,
+            FlightPolicy::default(),
+            Some((client, loads)),
+        );
+        (net, writer)
     }
 
     fn build(
@@ -112,6 +132,7 @@ impl Net {
         world: WorldLimits,
         auto_ack: bool,
         flight: FlightPolicy,
+        database: Option<(game_persistence::DbClient, game_persistence::ChunkLoads)>,
     ) -> Self {
         let now = Instant::now();
         let registry = registry();
@@ -119,9 +140,19 @@ impl Net {
         let mut server = App::new();
         server.add_plugins((MinimalPlugins, ServerPlugin));
         let generator = WorldGenerator::new(7, &worldgen(&registry), &registry).unwrap();
-        ServerWorld::new(generator, PREGEN_RADIUS)
-            .unwrap()
-            .insert_into(&mut server);
+        match database {
+            Some((client, loads)) => {
+                ServerWorld::open(generator, PREGEN_RADIUS, &loads, registry.len())
+                    .unwrap()
+                    .insert_into(&mut server);
+                server
+                    .insert_resource(game_server::world::WorldDatabase(client))
+                    .insert_resource(game_server::world::WorldLoads(loads));
+            }
+            None => ServerWorld::new(generator, PREGEN_RADIUS)
+                .unwrap()
+                .insert_into(&mut server),
+        }
         server
             .insert_resource(Blocks(registry.clone()))
             .insert_resource(limits)
@@ -1245,6 +1276,127 @@ fn a_client_edit_is_saved_in_the_world_database() {
     assert!(
         stored.edits.is_empty(),
         "the checkpoint holds the tick's edit"
+    );
+    drop(net);
+    writer.shutdown().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Client: sends `EditRequest { seq, Break { block } }`.
+fn send_break(net: &mut Net, seq: u32, block: game_voxel::BlockPos) {
+    net.client
+        .world_mut()
+        .get_mut::<MessageSender<ClientIntent>>(net.client_entity)
+        .unwrap()
+        .send::<IntentChannel>(ClientIntent::EditRequest {
+            seq,
+            edit: game_protocol::Edit::Break { block },
+        });
+}
+
+/// Server: the block at `pos`, if its chunk is loaded.
+fn server_block(net: &Net, pos: game_voxel::BlockPos) -> Option<game_voxel::BlockId> {
+    net.server.world().resource::<VoxelWorld>().block(pos)
+}
+
+/// Breaks `block` from the client and waits until the server applied it and its chunk has no
+/// checkpoint waiting for the world database's confirmation (journal rows are only confirmed
+/// at the writer's shutdown, which each session of the test waits for).
+fn break_and_save(net: &mut Net, seq: u32, block: game_voxel::BlockPos) {
+    use game_server::world::ChunkSaves;
+    use game_voxel::BlockId;
+
+    assert!(
+        server_block(net, block).is_some_and(|b| b != BlockId::AIR),
+        "{block:?} must be a loaded, solid block"
+    );
+    send_break(net, seq, block);
+    net.step_until(|net| server_block(net, block) == Some(BlockId::AIR));
+    let chunk = block.chunk();
+    net.step_until(|net| {
+        !net.server
+            .world()
+            .resource::<ChunkSaves>()
+            .is_pending(chunk)
+    });
+    net.steps(2);
+    assert!(net.server.world().resource::<ChunkSaves>().accepts_edits());
+}
+
+/// Step S4b-5c, failed before (the server regenerated every chunk at each start, so an edit
+/// was lost at the restart): edits in the spawn area and in a chunk acquired on demand survive
+/// a restart, read back from the world database (never generated over), and a reloaded chunk
+/// edited again survives the next restart (its revision was restored, so its journal replays).
+#[test]
+fn edits_survive_restarts_in_the_spawn_area_and_beyond() {
+    use game_persistence::{DbSettings, WorldDb};
+    use game_server::world::ChunkGeneration;
+    use game_voxel::{BlockId, BlockPos};
+
+    let dir = std::env::temp_dir().join(format!("voxel-connection-restart-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("world.sqlite");
+    let open = || Net::with_database(WorldDb::open(&path, DbSettings::default()).unwrap());
+
+    // Session 1: one edit in the spawn area, one in a chunk out of it (acquired on demand).
+    let (mut net, writer) = open();
+    net.own_player();
+    let (_, feet) = net.server_players()[0];
+    let below = feet.0.block();
+    let near = BlockPos::new(below.x, below.y - 1, below.z);
+    break_and_save(&mut net, 0, near);
+    let far_chunk = {
+        let spawn = net.spawn_chunk();
+        ChunkPos::new(spawn.x + 4, spawn.y - 1, spawn.z)
+    };
+    let far = far_chunk.block(LocalPos::new(16, 14, 16).unwrap());
+    net.hold_in(far_chunk);
+    net.step_until(|net| server_block(net, far).is_some());
+    break_and_save(&mut net, 1, far);
+    drop(net);
+    writer.shutdown().unwrap();
+
+    // Session 2: both read back, not generated; then the far chunk is edited again.
+    let (mut net, writer) = open();
+    assert_eq!(
+        server_block(&net, near),
+        Some(BlockId::AIR),
+        "spawn area edit lost"
+    );
+    net.own_player();
+    net.hold_in(far_chunk);
+    net.step_until(|net| server_block(net, far).is_some());
+    assert_eq!(
+        server_block(&net, far),
+        Some(BlockId::AIR),
+        "on-demand chunk edit lost"
+    );
+    assert!(net.server.world().resource::<ChunkGeneration>().loaded > 0);
+    let again = far_chunk.block(LocalPos::new(16, 13, 16).unwrap());
+    send_break(&mut net, 0, again);
+    net.step_until(|net| server_block(net, again) == Some(BlockId::AIR));
+    assert!(
+        !net.server
+            .world()
+            .resource::<game_server::world::ChunkSaves>()
+            .is_pending(far_chunk),
+        "a chunk read back from disk needs no new checkpoint for its next edit"
+    );
+    drop(net);
+    writer.shutdown().unwrap();
+
+    // Session 3: the second edit of the reloaded chunk replays on its restored revision.
+    let (mut net, writer) = open();
+    net.own_player();
+    net.hold_in(far_chunk);
+    net.step_until(|net| server_block(net, again).is_some());
+    assert_eq!(server_block(&net, far), Some(BlockId::AIR));
+    assert_eq!(server_block(&net, again), Some(BlockId::AIR));
+    assert_eq!(
+        net.server.world().resource::<ChunkGeneration>().quarantined,
+        0,
+        "the journal replays on the restored revision"
     );
     drop(net);
     writer.shutdown().unwrap();

@@ -116,7 +116,8 @@ pub fn generate_world(config: &ServerConfig, world: &LoadedWorld) -> anyhow::Res
     let generator = WorldGenerator::new(seed, &world.worldgen, &world.registry)
         .context("world generator")?
         .with_column_cache(config.worldgen_column_cache.value);
-    let spawn = ServerWorld::new(generator, radius).context("generating the spawn area")?;
+    let spawn = ServerWorld::open(generator, radius, &world.loads.0, world.registry.len())
+        .context("loading or generating the spawn area")?;
     debug!(seed, world = %world.dir.display(), "world seed");
     info!(
         worldgen_version = world.worldgen.version,
@@ -124,7 +125,8 @@ pub fn generate_world(config: &ServerConfig, world: &LoadedWorld) -> anyhow::Res
         worldgen_algorithm = world.meta.worldgen_algorithm,
         chunks = spawn.messages.0.len(),
         elapsed_ms = started.elapsed().as_millis(),
-        "spawn area generated"
+        loaded = spawn.on_disk.len(),
+        "spawn area ready"
     );
     Ok(spawn)
 }

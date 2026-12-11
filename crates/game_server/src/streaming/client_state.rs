@@ -455,6 +455,13 @@ impl ClientChunks {
         found
     }
 
+    /// Makes [`ClientChunks::to_generate`] look again from the queue's head: a chunk it
+    /// passed as handled may need a new acquire (its load failed and its back-off ran out).
+    /// Bounded: the next scans cost at most `scan` entries per tick, as after a centre change.
+    pub fn rescan_generation(&mut self) {
+        self.generated_up_to = self.cursor;
+    }
+
     /// Frees window slots for `count` acknowledged chunks (oldest first). Returns the excess:
     /// how much of `count` exceeded the chunks in flight (ignored; the caller counts it).
     pub fn ack(&mut self, count: u16) -> u16 {
@@ -674,6 +681,35 @@ mod tests {
         // Generated: it goes out first.
         let sent = client.take_next(usize::MAX, ready_but(None));
         assert_eq!(sent.first().map(|&(p, _)| p), Some(third));
+    }
+
+    /// A chunk passed as handled (its acquire was in progress) that needs a new acquire (its
+    /// load failed) is found again only after `rescan_generation`.
+    #[test]
+    fn rescan_generation_finds_a_chunk_passed_as_handled() {
+        let mut client = ClientChunks::new(small(), 4);
+        let origin = ChunkPos::new(0, 0, 0);
+        client.set_centre(origin);
+        let order = small().wanted(origin);
+        // The first three are being acquired: handled, the cursor passes them.
+        let mut handled: BTreeSet<ChunkPos> = order[..3].iter().copied().collect();
+        assert_eq!(
+            client.to_generate(1, 100, |p| handled.contains(&p)),
+            order[3..4]
+        );
+        // The second one's load failed and its back-off ran out: not handled any more.
+        handled.remove(&order[1]);
+        handled.insert(order[3]);
+        assert_eq!(
+            client.to_generate(1, 100, |p| handled.contains(&p)),
+            order[4..5],
+            "the cursor is past it"
+        );
+        client.rescan_generation();
+        assert_eq!(
+            client.to_generate(1, 100, |p| handled.contains(&p)),
+            order[1..2]
+        );
     }
 
     #[test]

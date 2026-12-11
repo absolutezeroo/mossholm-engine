@@ -629,7 +629,8 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
             "(generation_tasks_per_tick: 2, generation_max_tasks: 3, \
              generation_results_per_tick: 4, generation_threads: 7, \
              chunk_unload_delay_ticks: 5, max_modified_chunks: 6, \
-             max_modified_chunks_per_client: 6)",
+             max_modified_chunks_per_client: 6, chunk_load_retry_ticks: 8, \
+             chunk_checkpoint_edits: 9)",
         ),
         &[],
     );
@@ -643,6 +644,8 @@ fn a_setting_may_lower_a_ceiling_never_raise_it() {
             unload_delay_ticks: 5,
             max_modified_chunks: 6,
             max_modified_chunks_per_client: 6,
+            load_retry_ticks: 8,
+            checkpoint_edits: 9,
         }
     );
 }
@@ -758,6 +761,8 @@ fn template_parses_back_to_the_defaults() {
             generation_results_per_tick: Some(DEFAULT_GENERATION_RESULTS_PER_TICK),
             generation_threads: Some(AUTO_GENERATION_THREADS),
             chunk_unload_delay_ticks: Some(DEFAULT_UNLOAD_DELAY_TICKS),
+            chunk_load_retry_ticks: Some(crate::world::DEFAULT_LOAD_RETRY_TICKS),
+            chunk_checkpoint_edits: Some(crate::world::DEFAULT_CHECKPOINT_EDITS),
             max_modified_chunks: Some(DEFAULT_MAX_MODIFIED_CHUNKS),
             max_modified_chunks_per_client: Some(DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT),
             allow_flight: Some(false),
