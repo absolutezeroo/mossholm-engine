@@ -105,7 +105,7 @@ It replaces the "Channels" bullets of the initial decision. **One enum per (chan
 - The effective priority of a message is "*`MessagePriority * ChannelPriority`*"; the low priority of `World` lets movement and acknowledgements through ahead of the bulk of streaming.
 - Automatic fragmentation beyond about 1,200 bytes (`DEFAULT_MTU = 1200`).
 - **lightyear's compression (`compression_lz4`) disabled**: its 64 KiB decompressed cap would stack on top of our own chunk compression (ADR 0005).
-- Tests: copy lightyear's test bench pattern into `game_net` (`CrossbeamIo::new_pair()`, manual time `TimeUpdateStrategy::ManualInstant`, separate client and server apps) rather than depending on `lightyear_tests`; avoid host mode (#1816). **Not verified**: can the RNG of `LinkConditionerConfig` be seeded? Until then, tests under loss assert robust properties ("converges in fewer than N ticks"), not exact states.
+- Tests: copy lightyear's test bench pattern into `game_net` (`CrossbeamIo::new_pair()`, manual time `TimeUpdateStrategy::ManualInstant`, separate client and server apps) rather than depending on `lightyear_tests`; avoid host mode (#1816). The RNG of `LinkConditionerConfig` cannot be seeded (thread RNG, checked on 2026-12-11) and its delays run on the wall clock: tests under loss assert robust properties ("converges in fewer than N ticks"), not exact states (`crates/game_client/src/net/tests/conditions.rs`, step N9).
 
 Confirmation of the amendment: an input targeting another player's entity is rejected (test, step N4); `cargo deny check` green when X1 is passed; `server-authority-review` review on every networking PR.
 

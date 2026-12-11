@@ -15,11 +15,11 @@
   - postcard by default;
   - client-server, P2P and host-client topologies; wasm via WebTransport.
 - **The docs.rs build of 0.31.0 failed**: docs.rs shows 0.30.1.
+- Network conditioner (checked in `lightyear_link-0.31.0/src/conditioner.rs` and `lib.rs`, 2026-12-11): `LinkConditionerConfig` (latency, jitter, fixed or Gilbert–Elliott loss) in a `RecvLinkConditioner` set on `Link::recv.conditioner` (or `Link::with_conditioner`), receive side only. Delays use `lightyear_core::time::Instant::now()`, the wall clock unless lightyear's `test_utils` feature swaps in `mock_instant`; losses and jitter use `rand::rng()`, not seedable. Applies to every transport that calls `LinkReceiver::push`, crossbeam included.
 
 ## What is not verified
 
 - Encryption and authentication of lightyear's netcode layer.
-- Whether a built-in network conditioner (latency/loss) exists in 0.31. Earlier versions had one.
 - The current shape of the "rooms" or visibility API, since the move to replicon.
 - The exact names of the registration methods (components, messages, channels, inputs).
 

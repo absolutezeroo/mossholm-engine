@@ -22,8 +22,8 @@ use lightyear::crossbeam::CrossbeamIo;
 use lightyear::prelude::client::LocalTimelineSync;
 use lightyear::prelude::server::Start;
 use lightyear::prelude::{
-    Connected, ControlledBy, Link, LinkOf, Linked, PeerAddr, PeerId, PingConfig, PingManager,
-    RemoteId,
+    Connected, ControlledBy, Link, LinkConditionerConfig, LinkOf, Linked, PeerAddr, PeerId,
+    PingConfig, PingManager, RecvLinkConditioner, RemoteId,
 };
 
 use super::harness::{MAX_STEPS, authentication, client_app, netcode_server, peer_addr};
@@ -102,13 +102,16 @@ pub(super) struct Game {
     /// Each client app and its lightyear `Client` entity.
     pub(super) clients: [(App, Entity); 2],
     now: Instant,
-    stone: BlockId,
+    pub(super) stone: BlockId,
+    /// Once the links are conditioned ([`Game::condition_links`]): the wall-clock start of the
+    /// last step, so that each step lasts at least one tick of wall time.
+    paced: Option<Instant>,
 }
 
 impl Game {
     /// The server and two connected, synchronized clients holding the spawn area (and the
     /// rest of a small interest cylinder).
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let mut game = Self::start(
             |stone| flat_world(stone, SPAWN_AREA, SPAWN_AREA),
             StreamingLimits {
@@ -171,6 +174,7 @@ impl Game {
             clients,
             now,
             stone,
+            paced: None,
         };
         game.step_until(|game| {
             game.clients.iter().all(|(app, entity)| {
@@ -183,6 +187,14 @@ impl Game {
     }
 
     pub(super) fn step(&mut self) {
+        if let Some(last) = self.paced {
+            // lightyear's conditioner delays packets in wall-clock time (`conditions`): a
+            // conditioned step lasts at least one tick of it, whatever the machine's speed.
+            if let Some(rest) = TICK_DURATION.checked_sub(last.elapsed()) {
+                std::thread::sleep(rest);
+            }
+            self.paced = Some(Instant::now());
+        }
         self.now += TICK_DURATION;
         for app in self
             .clients
@@ -205,12 +217,12 @@ impl Game {
         panic!("condition not reached after {MAX_STEPS} steps");
     }
 
-    fn block(app: &App, pos: BlockPos) -> Option<BlockId> {
+    pub(super) fn block(app: &App, pos: BlockPos) -> Option<BlockId> {
         app.world().resource::<VoxelWorld>().block(pos)
     }
 
     /// Client `i` predicts `edit` (what a click does) and sends it.
-    fn edit(&mut self, i: usize, edit: Edit) {
+    pub(super) fn edit(&mut self, i: usize, edit: Edit) {
         self.clients[i]
             .0
             .world_mut()
@@ -218,8 +230,8 @@ impl Game {
             .unwrap();
     }
 
-    /// Server: moves the player of netcode client `client_id` (an admin teleport).
-    pub(super) fn teleport(&mut self, client_id: u64, feet: SubBlockPos) {
+    /// Server: the player entity of netcode client `client_id` (client `i` is `i + 1`).
+    pub(super) fn server_player(&mut self, client_id: u64) -> Entity {
         let world = self.server.world_mut();
         let link = world
             .query::<(Entity, &RemoteId)>()
@@ -227,16 +239,40 @@ impl Game {
             .find(|(_, remote)| remote.0 == PeerId::Netcode(client_id))
             .map(|(link, _)| link)
             .unwrap();
-        let player = world
+        world
             .query::<(Entity, &ControlledBy)>()
             .iter(world)
             .find(|(_, owner)| owner.owner == link)
             .map(|(player, _)| player)
-            .unwrap();
+            .unwrap()
+    }
+
+    /// Server: moves the player of netcode client `client_id` (an admin teleport).
+    pub(super) fn teleport(&mut self, client_id: u64, feet: SubBlockPos) {
+        let player = self.server_player(client_id);
+        let world = self.server.world_mut();
         world.get_mut::<SimPos>(player).unwrap().0 = feet;
     }
 
-    fn pending(&self, i: usize) -> usize {
+    /// From now on, every packet either side receives goes through lightyear's conditioner
+    /// with `config`, and each step lasts at least one tick of wall time (`conditions`).
+    /// lightyear conditions the receiving side: each client's link conditions what the server
+    /// sends, the server's link of that client what the client sends.
+    pub(super) fn condition_links(&mut self, config: &LinkConditionerConfig) {
+        let conditioner = || Some(RecvLinkConditioner::new(config.clone()));
+        for (app, client) in &mut self.clients {
+            let mut link = app.world_mut().get_mut::<Link>(*client).unwrap();
+            link.recv.conditioner = conditioner();
+        }
+        let world = self.server.world_mut();
+        let mut links = world.query_filtered::<&mut Link, With<LinkOf>>();
+        for mut link in links.iter_mut(world) {
+            link.recv.conditioner = conditioner();
+        }
+        self.paced = Some(Instant::now());
+    }
+
+    pub(super) fn pending(&self, i: usize) -> usize {
         self.clients[i]
             .0
             .world()
