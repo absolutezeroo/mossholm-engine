@@ -473,6 +473,21 @@ fn a_full_queue_keeps_the_batch_and_refuses_edits_until_the_writer_catches_up() 
     writer.shutdown().unwrap();
 }
 
+/// An applied edit outside the saved world cannot be journaled: the saves halt, so its
+/// chunk is never unloaded with the edit in memory only.
+#[test]
+fn an_edit_outside_the_saved_world_halts_the_saves() {
+    let mut saves = ChunkSaves::default();
+    saves.record(
+        [record(BlockPos::new(i32::MAX, 0, 0), 1)],
+        DEFAULT_CHECKPOINT_EDITS,
+        Tick(0),
+    );
+    assert!(saves.halted());
+    assert!(!saves.accepts_edits());
+    assert_eq!(saves.queued_edits(), 0);
+}
+
 #[test]
 fn an_edited_chunk_without_bytes_halts_the_saves() {
     let mut saves = ChunkSaves::default();

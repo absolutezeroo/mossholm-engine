@@ -223,6 +223,12 @@ impl ChunkSaves {
         self.unconfirmed.contains_key(&pos)
     }
 
+    /// `pos` has a checkpoint committed or queued (FIFO writer): with
+    /// [`is_unconfirmed`](Self::is_unconfirmed) false, every edit of it is on disk.
+    pub fn is_on_disk(&self, pos: ChunkPos) -> bool {
+        self.on_disk.contains(&pos)
+    }
+
     /// `pos` was explored and is not saved yet.
     pub fn needs_first_save(&self, pos: ChunkPos) -> bool {
         self.first_saves.contains(&pos)
@@ -286,8 +292,11 @@ impl ChunkSaves {
         {
             let (chunk, local) = pos.split();
             let Some(key) = ChunkKey::of(chunk) else {
-                // An accepted edit is always in the world (`check_and_apply`).
-                error!(?pos, "an edit outside the world cannot be saved");
+                // Never: an accepted edit is always in the world (`check_and_apply`). Applied
+                // and not journaled, it lives in memory only: halt, so its chunk (modified)
+                // is never unloaded behind older bytes, as for an unjournaled edit.
+                error!(?pos, "an applied edit is outside the saved world");
+                self.halt("an applied edit is outside the saved world");
                 continue;
             };
             let rows = self.journal_rows(chunk).saturating_add(1);

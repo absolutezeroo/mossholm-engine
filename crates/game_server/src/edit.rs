@@ -246,7 +246,8 @@ pub fn check_and_apply(
 /// `world`, so a client that gets the chunk later gets the edited chunk. Returns the new
 /// revision, or `None` if the chunk has no cached message (never: a chunk is loaded into
 /// `VoxelWorld` and `ChunkMessages` together). The caller has marked the chunk modified
-/// first ([`ChunkResidency::mark_modified`]), so it stays loaded whatever happens here.
+/// first ([`ChunkResidency::mark_modified`]): if this fails, the saves halt and a modified
+/// chunk is never unloaded again, so the edit is never lost behind older bytes.
 // ponytail: a re-encode per edit (a copy of the bit-packed data, no compression yet); encode
 // lazily, on the next send, if edit bursts show up in profiles (compression: step S4).
 pub(crate) fn bump_cached_chunk(
@@ -456,7 +457,7 @@ impl FrameEdits {
         let rejected = match result {
             Ok(applied) => {
                 limiter.accepted = limiter.accepted.saturating_add(1);
-                // First: the edit is in `world`, the chunk must never be unloaded now.
+                // First: the edit is in `world`, the chunk must not unload before it is saved.
                 if residency.mark_modified(applied.pos.chunk()) {
                     limiter.modified_chunks = limiter.modified_chunks.saturating_add(1);
                 }
@@ -484,7 +485,7 @@ impl FrameEdits {
                         modified = residency.modified_len(),
                         max_modified_chunks = caps.global,
                         "operator alert: the server holds the most modified chunks it may \
-                         (they stay in memory until chunk persistence); edits that would \
+                         (an idle one unloads once its edits are on disk); edits that would \
                          modify a new chunk are refused for every player"
                     ),
                     EditRejection::ModifiedChunkQuota(_) if !limiter.warned_modified_quota => {

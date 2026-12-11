@@ -363,8 +363,9 @@ fn a_late_result_never_replaces_a_loaded_chunk() {
 }
 
 /// Unloading: once a client moves away, its old chunks are dropped after the delay, except
-/// pinned ones and edited ones (an edit's revision bump keeps the chunk). Coming back
-/// regenerates the dropped chunks through the pipeline, byte for byte identical.
+/// pinned ones and edited ones (no world database here: nothing saves the edit, so the chunk
+/// stays). Coming back regenerates the dropped chunks through the pipeline, byte for byte
+/// identical.
 #[test]
 fn idle_unmodified_chunks_are_unloaded_after_the_delay_and_regenerated_identically() {
     let delay = 20;
@@ -1022,4 +1023,187 @@ fn an_idle_chunk_waits_for_its_saves_before_it_is_unloaded() {
     drop(app);
     writer.shutdown().unwrap();
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// As the edit handler does: `cell` set to `block` (chunk marked modified first, cache bumped,
+/// the edit journaled). Returns the chunk's new revision.
+fn edit_cell(app: &mut App, cell: BlockPos, block: BlockId) -> ChunkRevision {
+    let chunk = cell.chunk();
+    app.world_mut()
+        .resource_scope(|world, mut messages: Mut<'_, ChunkMessages>| {
+            world.resource_mut::<ChunkResidency>().mark_modified(chunk);
+            let revision = {
+                let mut voxels = world.resource_mut::<VoxelWorld>();
+                voxels.set_block(cell, block);
+                crate::edit::bump_cached_chunk(&mut messages, &voxels, chunk)
+            }?;
+            world.resource_mut::<ChunkSaves>().record(
+                [EditRecord {
+                    pos: cell,
+                    revision,
+                    block,
+                }],
+                DEFAULT_CHECKPOINT_EDITS,
+                Tick(0),
+            );
+            Some(revision)
+        })
+        .unwrap()
+}
+
+/// Step S4b-6b: an edited chunk nobody wants unloads once its edits are confirmed on disk,
+/// never before (the writer is stalled by a write lock another connection holds, so its
+/// journal row stays unconfirmed), leaves the modified set, and a player coming back gets it
+/// from the database with the edit, without a generator call.
+#[test]
+fn an_edited_chunk_unloads_once_its_edits_are_on_disk_and_loads_back_edited() {
+    use game_persistence::{DbSettings, WorldDb};
+    use sqlx::{ConnectOptions, Connection};
+
+    let dir = std::env::temp_dir().join(format!("voxel-world-edited-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("world.sqlite");
+    let settings = DbSettings {
+        busy_timeout: Duration::from_secs(30),
+        ..DbSettings::default()
+    };
+    let WorldDb {
+        client,
+        loads,
+        writer,
+        ..
+    } = WorldDb::open(&path, settings).unwrap();
+
+    let delay = 5;
+    let limits = WorldLimits {
+        unload_delay_ticks: delay,
+        ..WorldLimits::default()
+    };
+    let (generator, calls) = counting();
+    let mut app = app(generator, limits);
+    app.insert_resource(WorldDatabase(client))
+        .insert_resource(WorldLoads(loads));
+    let centre = ChunkPos::new(0, 0, 0);
+    let wanted = SMALL.wanted(centre);
+    let stream = add_stream(&mut app, SMALL, centre);
+    tick_until(&mut app, |app| {
+        let saves = app.world().resource::<ChunkSaves>();
+        loaded(app).len() == wanted.len()
+            && wanted
+                .iter()
+                .all(|&pos| !saves.needs_first_save(pos) && !saves.is_unconfirmed(pos))
+    });
+
+    // The writer stalls, then a block of the centre chunk is edited: a journal row only (the
+    // chunk has its first save), unconfirmed.
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let mut blocker = runtime.block_on(async {
+        let mut blocker = sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(&path)
+            .connect()
+            .await
+            .unwrap();
+        sqlx::query("BEGIN IMMEDIATE")
+            .execute(&mut blocker)
+            .await
+            .unwrap();
+        blocker
+    });
+    let cell = centre.block(LocalPos::new(1, 2, 3).unwrap());
+    let edited = BlockId(2);
+    let revision = edit_cell(&mut app, cell, edited);
+    assert_eq!(app.world().resource::<ChunkSaves>().journal_rows(centre), 1);
+
+    // Nobody wants them any more: the others unload, the edited one waits.
+    assert!(app.world_mut().despawn(stream));
+    tick_until(&mut app, |app| loaded(app) == [centre]);
+    for _ in 0..delay * 4 {
+        tick(&mut app);
+    }
+    assert_eq!(
+        loaded(&app),
+        [centre],
+        "its journal row is not confirmed: kept"
+    );
+    assert!(app.world().resource::<ChunkSaves>().is_unconfirmed(centre));
+
+    // The writer commits: the edited chunk unloads and leaves the modified set.
+    runtime.block_on(async {
+        sqlx::query("COMMIT").execute(&mut blocker).await.unwrap();
+        blocker.close().await.unwrap();
+    });
+    tick_until(&mut app, |app| loaded(app).is_empty());
+    assert_eq!(app.world().resource::<ChunkResidency>().modified_len(), 0);
+
+    // Back: every chunk loads from the database, the edit with it.
+    calls.lock().unwrap().clear();
+    add_stream(&mut app, SMALL, centre);
+    tick_until(&mut app, |app| loaded(app).len() == wanted.len());
+    assert!(calls.lock().unwrap().is_empty(), "nothing generated");
+    assert_eq!(
+        app.world().resource::<VoxelWorld>().block(cell),
+        Some(edited)
+    );
+    assert_eq!(
+        app.world().resource::<ChunkMessages>().revision(centre),
+        Some(revision)
+    );
+    drop(app);
+    writer.shutdown().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The "global cap reached" alert is given once, then again only after the modified chunks
+/// in memory went back under the cap (they unload once saved).
+#[test]
+fn the_full_alert_rearms_below_the_cap() {
+    let mut residency = ChunkResidency::default();
+    residency.mark_modified(ChunkPos::new(0, 0, 0));
+    residency.mark_modified(ChunkPos::new(1, 0, 0));
+    assert!(residency.alert_full());
+    assert!(!residency.alert_full(), "once");
+    residency.rearm_full_alert(2);
+    assert!(!residency.alert_full(), "still at the cap");
+    residency.rearm_full_alert(3);
+    assert!(residency.alert_full(), "under the cap: alerts again");
+}
+
+/// Without a world database a modified chunk with a checkpoint unloads like any idle chunk
+/// once nothing about it is unconfirmed; once the saves halted, no modified chunk unloads
+/// any more (an edit that could not be journaled lives in memory only).
+#[test]
+fn a_modified_chunk_never_unloads_after_the_saves_halted() {
+    let delay = 5;
+    let limits = WorldLimits {
+        unload_delay_ticks: delay,
+        ..WorldLimits::default()
+    };
+    for halted in [false, true] {
+        let (generator, _calls) = counting();
+        let mut app = app(generator, limits);
+        let centre = ChunkPos::new(0, 0, 0);
+        let wanted = SMALL.wanted(centre);
+        let stream = add_stream(&mut app, SMALL, centre);
+        tick_until(&mut app, |app| loaded(app).len() == wanted.len());
+        app.world_mut()
+            .resource_mut::<ChunkResidency>()
+            .mark_modified(centre);
+        let mut saves = app.world_mut().resource_mut::<ChunkSaves>();
+        saves.mark_on_disk(centre, 0);
+        if halted {
+            saves.halt("test");
+        }
+        assert!(app.world_mut().despawn(stream));
+        for _ in 0..delay * 4 {
+            tick(&mut app);
+        }
+        if halted {
+            assert_eq!(loaded(&app), [centre], "halted: the modified chunk stays");
+        } else {
+            tick_until(&mut app, |app| loaded(app).is_empty());
+        }
+    }
 }

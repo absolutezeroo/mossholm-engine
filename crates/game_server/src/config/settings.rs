@@ -1345,8 +1345,8 @@ impl ServerConfig {
         .field(
             "max_modified_chunks",
             &format!(
-                "Edited chunks kept in memory at most (they cannot be unloaded until worlds\n\
-                 are saved): past it, an edit that would modify one more chunk is refused.\n\
+                "Edited chunks in memory at most (an idle one unloads once its edits are\n\
+                 on disk): past it, an edit that would modify one more chunk is refused.\n\
                  Range: 1 to {MAX_MODIFIED_CHUNKS} (code ceiling)."
             ),
             &DEFAULT_MAX_MODIFIED_CHUNKS,

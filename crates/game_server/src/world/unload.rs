@@ -1,6 +1,7 @@
 //! Unloading (ADR 0014): a loaded chunk that no player has wanted for
-//! `chunk_unload_delay_ticks` is dropped from memory, if it was never modified: the
-//! generator, pure and seeded, gives it back identical (revision 0) when a player comes back.
+//! `chunk_unload_delay_ticks` is dropped from memory once everything about it is on disk (or,
+//! never saved and never modified, once the generator, pure and seeded, can give it back
+//! identical): a player coming back gets it from the world database or the generator.
 //! A chunk is wanted while it is in the retained cylinder (`Interest::retained`, with
 //! hysteresis) of a client's stream, so a chunk a client holds or waits for is never dropped;
 //! the spawn area is pinned.
@@ -10,11 +11,15 @@
 //! between two visits may go unnoticed, which at worst regenerates an unmodified chunk.
 //!
 //! Modified chunks are tracked here, not read from revisions: an edit marks its chunk before
-//! anything else, so no failure further on can let it be unloaded.
+//! anything else, so no failure further on can let it be unloaded before its edits are saved.
 //!
-//! Since step S4b-6a an idle chunk also waits for its saves (`ChunkSaves`): one whose last
-//! save the writer has not confirmed, or an explored one not saved yet, stays loaded; the
-//! checkpoint scheduler saves it first and a later sweep unloads it.
+//! An idle chunk waits for its saves (`ChunkSaves`, steps S4b-6a and S4b-6b): one whose last
+//! save the writer has not confirmed stays loaded; a modified one also needs a checkpoint
+//! (`ChunkSaves::is_on_disk`: never without a world database, where nothing saves edits, nor
+//! once the saves halted, as before S4b-6b); an
+//! explored one waits for its first save (the checkpoint scheduler serves it first, within
+//! `max_unload_waits`). A later sweep unloads it, and it leaves the modified set: the caps
+//! below count modified chunks **in memory**.
 //!
 //! Their number is capped twice (rules of `crate::edit`): each connection may modify at most
 //! `max_modified_chunks_per_client` new chunks (fairness: one client cannot use up the room
@@ -24,9 +29,10 @@
 //! against the global cap. Fairness is per connection, not per person: simultaneous or
 //! successive connections of one player (4 at the defaults) can fill the global cap, never
 //! exceed it.
-// ponytail: a modified chunk stays in memory for good, under both caps. Chunk persistence
-// (ADR 0006, `game_persistence`) saves them and lifts this: then any idle chunk can be
-// unloaded, and the quota can follow the player (`PlayerId`) rather than the connection.
+// ponytail: the quota counts every first edit of a chunk by a connection, also of chunks
+// unloaded since, so a long session that builds in many places reaches it. Once the crash
+// tests (S4b-9) back the saves, both caps can be raised and the quota can follow the
+// player's resident chunks (`PlayerId`) rather than the connection.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -45,9 +51,9 @@ pub const DEFAULT_UNLOAD_DELAY_TICKS: u32 = 30 * TICK_HZ;
 pub const MAX_UNLOAD_DELAY_TICKS: u32 = 3600 * TICK_HZ;
 /// Loaded chunks the sweep looks at per tick: bounded work (each against every stream).
 const SWEEP_PER_TICK: usize = 1024;
-/// Default modified chunks kept in memory (they cannot be unloaded before persistence): at
-/// most 128 KiB each (storage and encoded bytes of a `Direct` chunk), so 512 MiB at worst,
-/// usually far less. Server setting `max_modified_chunks`.
+/// Default modified chunks in memory (a modified chunk unloads only once its edits are on
+/// disk): at most 128 KiB each (storage and encoded bytes of a `Direct` chunk), so 512 MiB at
+/// worst, usually far less. Server setting `max_modified_chunks`.
 pub const DEFAULT_MAX_MODIFIED_CHUNKS: usize = 4096;
 /// Code ceiling of `max_modified_chunks` (2 GiB at worst).
 pub const MAX_MODIFIED_CHUNKS: usize = 16_384;
@@ -70,8 +76,8 @@ pub struct ModifiedCaps {
 pub struct ChunkResidency {
     /// Never unloaded: the spawn area.
     pinned: BTreeSet<ChunkPos>,
-    /// Edited since loaded: never unloaded (until chunk persistence). At most
-    /// [`ModifiedCaps::global`].
+    /// Edited since loaded: unloaded only once the edits are on disk, and then removed. At
+    /// most [`ModifiedCaps::global`].
     modified: BTreeSet<ChunkPos>,
     /// Whether the global cap was reached (logged once: an operator alert).
     warned_full: bool,
@@ -96,8 +102,8 @@ impl ChunkResidency {
         self.pinned.contains(&pos)
     }
 
-    /// Records an edit of chunk `pos`: it is never unloaded from now on. Returns whether it
-    /// was not modified before (the editor's quota counts it).
+    /// Records an edit of chunk `pos`: from now on it is unloaded only once its edits are on
+    /// disk. Returns whether it was not modified before (the editor's quota counts it).
     pub fn mark_modified(&mut self, pos: ChunkPos) -> bool {
         self.modified.insert(pos)
     }
@@ -116,9 +122,17 @@ impl ChunkResidency {
     }
 
     /// Records that the global cap was reached. Returns `true` the first time only (the
-    /// caller logs the alert).
+    /// caller logs the alert), until [`rearm_full_alert`](Self::rearm_full_alert).
     pub(crate) fn alert_full(&mut self) -> bool {
         !std::mem::replace(&mut self.warned_full, true)
+    }
+
+    /// Modified chunks unload once saved (step S4b-6b), so the global cap can be reached
+    /// again: back under `global`, the next time alerts again.
+    pub(crate) fn rearm_full_alert(&mut self, global: usize) {
+        if self.modified.len() < global {
+            self.warned_full = false;
+        }
     }
 }
 
@@ -132,8 +146,9 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 /// Looks at the next [`SWEEP_PER_TICK`] loaded chunks (in `ChunkPos` order, wrapping
-/// around): a wanted, pinned or modified one is kept and its idle time forgotten; another is
-/// unloaded once idle for the delay and everything about it is confirmed on disk.
+/// around): a wanted or pinned one is kept and its idle time forgotten; another is unloaded
+/// once idle for the delay and everything about it is on disk (see the module
+/// documentation).
 fn unload_idle_chunks(
     streams: Query<'_, '_, &ChunkStream>,
     mut residency: ResMut<'_, ChunkResidency>,
@@ -154,21 +169,31 @@ fn unload_idle_chunks(
     let delay = limits.unload_delay_ticks();
     let mut unloaded = 0_u32;
     for pos in batch {
-        let wanted = residency.is_pinned(pos) || retained.contains(pos);
-        if wanted || residency.is_modified(pos) {
+        if residency.is_pinned(pos) || retained.contains(pos) {
             residency.idle_since.remove(&pos);
             continue;
         }
         let since = *residency.idle_since.entry(pos).or_insert(*tick);
         if tick.0.wrapping_sub(since.0) >= delay {
             // Never before everything about it is on disk: a later load would read older
-            // bytes, or a newer generator would change an explored chunk. The scheduler saves
-            // it first (`ChunkSaves::wants_unload`); its idle time is kept, so a later sweep
-            // unloads it once the writer has confirmed the save.
-            if saves.is_unconfirmed(pos) || saves.wants_unload(pos, limits.max_unload_waits()) {
+            // bytes (mined blocks back), lose its edits, or a newer generator would change an
+            // explored chunk. Its idle time is kept, so a later sweep unloads it once saved.
+            if saves.is_unconfirmed(pos) {
+                continue;
+            }
+            if residency.is_modified(pos) {
+                // Its edits are on disk only with a checkpoint (the first edit makes one
+                // due): without a world database nothing saves them, it stays. Once the saves
+                // halted it stays too: an edit that could not be journaled (the halt's cause)
+                // is in memory only, and its chunk is not marked unconfirmed.
+                if saves.halted() || !saves.is_on_disk(pos) {
+                    continue;
+                }
+            } else if saves.wants_unload(pos, limits.max_unload_waits()) {
                 continue;
             }
             residency.idle_since.remove(&pos);
+            residency.modified.remove(&pos);
             world.remove_chunk(pos);
             messages.0.remove(&pos);
             saves.forget(pos);
@@ -176,6 +201,7 @@ fn unload_idle_chunks(
         }
     }
     if unloaded > 0 {
+        residency.rearm_full_alert(limits.modified_caps().global);
         residency.unloaded = residency.unloaded.saturating_add(u64::from(unloaded));
         debug!(
             unloaded,

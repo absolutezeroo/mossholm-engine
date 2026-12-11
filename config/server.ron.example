@@ -123,8 +123,8 @@
     // chunk_checkpoints_per_tick is too low for the players' moves).
     // Range: 1 to 65536 (code ceiling).
     max_unload_waits: 4096,
-    // Edited chunks kept in memory at most (they cannot be unloaded until worlds
-    // are saved): past it, an edit that would modify one more chunk is refused.
+    // Edited chunks in memory at most (an idle one unloads once its edits are
+    // on disk): past it, an edit that would modify one more chunk is refused.
     // Range: 1 to 16384 (code ceiling).
     max_modified_chunks: 4096,
     // New chunks one connection may modify (its first edit of a chunk), so that
