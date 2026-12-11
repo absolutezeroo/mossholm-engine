@@ -12,7 +12,7 @@ use crate::database::Database;
 use crate::database::reader_options;
 use crate::database::tests::{TempDir, block_on};
 use crate::{
-    Checkpoint, ChunkBlob, ChunkKey, ChunkLoads, DbError, DbSettings, JournalEdit, LoadResult,
+    Checkpoint, ChunkBlob, ChunkKey, ChunkLoads, DbError, DbSettings, JournalEdit, LoadAnswer,
     Outcome, Request, StoredChunk, TickBatch, WorldDb,
 };
 
@@ -42,16 +42,16 @@ fn open(temp: &TempDir, settings: DbSettings) -> WorldDb {
     WorldDb::open(&temp.db(), settings).unwrap()
 }
 
-/// Waits (real time, bounded) for the next load answer.
-fn next_load(loads: &ChunkLoads) -> LoadResult {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        if let Some(result) = loads.try_recv().unwrap() {
-            return result;
-        }
-        assert!(Instant::now() < deadline, "no load answer");
-        std::thread::sleep(Duration::from_millis(2));
-    }
+/// Loads `chunk` on another thread and waits (real time, bounded) for its answer.
+fn load(loads: &ChunkLoads, chunk: ChunkKey) -> LoadAnswer {
+    let loads = loads.clone();
+    let (answer_tx, answer) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = answer_tx.send(loads.load_blocking(chunk));
+    });
+    answer
+        .recv_timeout(Duration::from_secs(10))
+        .expect("no load answer")
 }
 
 #[test]
@@ -84,10 +84,7 @@ fn a_load_answers_the_checkpoint_and_journal_nothing_or_corruption() {
     ] {
         client.call_blocking(Request::CommitTick(batch)).unwrap();
     }
-    loads.try_load(key(1)).unwrap();
-    let found = next_load(&loads);
-    assert_eq!(found.chunk, key(1));
-    let stored = found.result.unwrap().unwrap();
+    let stored = load(&loads, key(1)).unwrap().unwrap();
     assert_eq!(stored.revision, ChunkRevision(4));
     assert!(stored.edits.is_empty());
     assert_eq!(
@@ -95,19 +92,16 @@ fn a_load_answers_the_checkpoint_and_journal_nothing_or_corruption() {
         ChunkStorage::Uniform(BlockId(5))
     );
 
-    loads.try_load(key(2)).unwrap();
     let StoredChunk {
         revision, edits, ..
-    } = next_load(&loads).result.unwrap().unwrap();
+    } = load(&loads, key(2)).unwrap().unwrap();
     assert_eq!(revision, ChunkRevision(1));
     assert_eq!(edits, [edit(key(2), 2, 9, 7), edit(key(2), 3, 9, 0)]);
 
-    loads.try_load(key(9)).unwrap();
-    assert_eq!(next_load(&loads).result.unwrap(), None);
+    assert_eq!(load(&loads, key(9)).unwrap(), None);
 
     // Journal rows without a checkpoint: corruption to quarantine, never "absent".
-    loads.try_load(key(3)).unwrap();
-    let corrupt = next_load(&loads).result;
+    let corrupt = load(&loads, key(3));
     assert!(
         matches!(
             corrupt,
@@ -162,16 +156,8 @@ fn a_load_is_served_while_a_write_waits_for_the_lock() {
         }))
         .unwrap();
     // ...and a load still answers (before this step, loads queued behind writes).
-    loads.try_load(key(1)).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let loaded = loop {
-        if let Some(result) = loads.try_recv().unwrap() {
-            break result;
-        }
-        assert!(Instant::now() < deadline, "the load waited for the write");
-        std::thread::sleep(Duration::from_millis(2));
-    };
-    assert_eq!(loaded.result.unwrap().unwrap().revision, ChunkRevision(1));
+    let loaded = load(&loads, key(1));
+    assert_eq!(loaded.unwrap().unwrap().revision, ChunkRevision(1));
     assert!(
         client.try_recv().unwrap().is_none(),
         "the write was not stalled"
@@ -342,24 +328,111 @@ fn a_reader_is_read_only_without_a_memory_map() {
     });
 }
 
+/// Step S4b-5b, failed before (the reader stopped when an answer could not be delivered): a
+/// load whose caller gave up is served and its answer dropped; the only reader goes on.
 #[test]
-fn shutdown_ends_with_full_load_queues_nobody_reads() {
-    let temp = TempDir::new("load-shutdown");
+fn a_load_whose_caller_gave_up_does_not_stop_its_reader() {
+    let temp = TempDir::new("load-gave-up");
     let settings = DbSettings {
-        queue_capacity: 1,
+        read_connections: 1,
         ..DbSettings::default()
     };
     let WorldDb { loads, writer, .. } = open(&temp, settings);
-    // Fill the load queue; the readers answer into a result queue nobody reads, then wait.
-    for x in 0..8 {
-        let _ = loads.try_load(key(x));
-        std::thread::sleep(Duration::from_millis(20));
+    for x in 0..4 {
+        let (reply, answer) = async_channel::bounded(1);
+        drop(answer);
+        loads
+            .requests
+            .send_blocking(super::LoadRequest {
+                chunk: key(x),
+                reply,
+            })
+            .unwrap();
     }
+    assert_eq!(
+        load(&loads, key(9)).unwrap(),
+        None,
+        "the reader still serves"
+    );
+    writer.shutdown().unwrap();
+}
+
+/// Shutdown while loads are queued and others wait for room: it ends, and every load still
+/// waiting gets `Closed`.
+#[test]
+fn shutdown_ends_with_loads_queued_and_waiting() {
+    let temp = TempDir::new("load-shutdown");
+    let settings = DbSettings {
+        queue_capacity: 1,
+        read_connections: 1,
+        ..DbSettings::default()
+    };
+    let WorldDb { loads, writer, .. } = open(&temp, settings);
+    let callers: Vec<_> = (0..8)
+        .map(|x| {
+            let loads = loads.clone();
+            std::thread::spawn(move || {
+                // Until the database stops: answers, then `Closed`. Counts the answers.
+                let mut answers = 0_usize;
+                loop {
+                    match loads.load_blocking(key(x)) {
+                        Ok(_) => answers += 1,
+                        Err(DbError::Closed) => return answers,
+                        Err(other) => panic!("{other:?}"),
+                    }
+                }
+            })
+        })
+        .collect();
+    std::thread::sleep(Duration::from_millis(50));
     let (done_tx, done) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let _ = done_tx.send(writer.shutdown());
     });
     let ended = done.recv_timeout(Duration::from_secs(10));
     assert!(matches!(ended, Ok(Ok(()))), "{ended:?}");
-    drop(loads);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut answers = 0;
+    for caller in callers {
+        while !caller.is_finished() {
+            assert!(Instant::now() < deadline, "a load never ended");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        answers += caller.join().unwrap();
+    }
+    // Real answers came back (loads were served), then every caller saw `Closed`.
+    assert!(answers > 0);
+}
+
+/// An abandoned load is not read: with one reader, 20,000 abandoned loads cost no reads, and
+/// the next real load is answered at once.
+#[test]
+fn an_abandoned_load_is_skipped_unread() {
+    let temp = TempDir::new("load-abandoned");
+    let settings = DbSettings {
+        read_connections: 1,
+        ..DbSettings::default()
+    };
+    let WorldDb { loads, writer, .. } = open(&temp, settings);
+    let started = Instant::now();
+    for x in 0..20_000 {
+        let (reply, answer) = async_channel::bounded(1);
+        drop(answer);
+        loads
+            .requests
+            .send_blocking(super::LoadRequest {
+                chunk: key(x % 64),
+                reply,
+            })
+            .unwrap();
+    }
+    assert_eq!(load(&loads, key(9)).unwrap(), None);
+    // 20,000 reads would take about 2 s at ~100 µs each (the load bench); skipped, a few
+    // milliseconds of channel traffic.
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "{:?}",
+        started.elapsed()
+    );
+    writer.shutdown().unwrap();
 }

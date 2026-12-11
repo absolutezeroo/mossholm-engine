@@ -26,14 +26,14 @@ use async_channel::{Receiver, Sender, TryRecvError, TrySendError};
 use game_voxel::BlockNameRow;
 use tokio::time::{Instant, timeout_at};
 
-use crate::ChunkKey;
 use crate::database::{Database, OpenInfo};
 use crate::request::Envelope;
 use crate::{
     DbError, DbSettings, MetaKey, OpenError, Outcome, Reply, Request, RequestId, SendError,
 };
 use load::LoadQueues;
-pub use load::{ChunkLoads, LoadResult, LoadSendError, MAX_JOURNAL_ROWS, StoredChunk};
+use load::LoadRequest;
+pub use load::{ChunkLoads, LoadAnswer, MAX_JOURNAL_ROWS, StoredChunk};
 
 /// Name of the writer thread (sqlx adds one worker thread per SQLite connection).
 pub const WRITER_THREAD_NAME: &str = "world-db";
@@ -59,7 +59,6 @@ impl WorldDb {
         let LoadQueues {
             client: loads,
             requests: load_requests,
-            results: load_results,
             requests_tx: loads_tx,
         } = LoadQueues::new(capacity);
         let thread = std::thread::Builder::new()
@@ -67,14 +66,13 @@ impl WorldDb {
             .spawn({
                 let path = path.to_owned();
                 let replies_tx = replies_tx.clone();
-                let load_results = load_results.clone();
                 move || {
                     writer_main(
                         &path,
                         &settings,
                         &requests_rx,
                         &replies_tx,
-                        (&load_requests, &load_results),
+                        &load_requests,
                         &opened_tx,
                     )
                 }
@@ -89,7 +87,6 @@ impl WorldDb {
                     requests,
                     replies: replies_tx,
                     loads: loads_tx,
-                    load_results,
                 },
                 info,
             }),
@@ -236,9 +233,10 @@ pub struct WriterThread {
     /// To close the queues: the writer then serves what is queued and stops.
     requests: Sender<Envelope>,
     replies: Sender<Reply>,
-    /// To close the load queues: the readers stop before the last checkpoint.
-    loads: Sender<ChunkKey>,
-    load_results: Sender<LoadResult>,
+    /// To close the load queue: the readers serve the loads already queued, then stop before
+    /// the last checkpoint; a load still waiting for room in the queue gets
+    /// `DbError::Closed`.
+    loads: Sender<LoadRequest>,
 }
 
 impl WriterThread {
@@ -253,10 +251,9 @@ impl WriterThread {
     fn stop(&mut self) -> Result<(), DbError> {
         self.requests.close();
         self.loads.close();
-        // Nobody reads replies after the app returned: a writer (or reader) waiting for room in
-        // a reply queue would never finish.
+        // Nobody reads replies after the app returned: a writer waiting for room in the reply
+        // queue would never finish. (A load's reply channel holds its one answer: no wait.)
         self.replies.close();
-        self.load_results.close();
         match self.thread.take() {
             None => Ok(()),
             Some(thread) => thread.join().unwrap_or(Err(DbError::Panicked)),
@@ -279,7 +276,7 @@ fn writer_main(
     settings: &DbSettings,
     requests: &Receiver<Envelope>,
     replies: &Sender<Reply>,
-    (load_requests, load_results): (&Receiver<ChunkKey>, &Sender<LoadResult>),
+    load_requests: &Receiver<LoadRequest>,
     opened: &mpsc::SyncSender<Result<OpenInfo, OpenError>>,
 ) -> Result<(), DbError> {
     let runtime = match tokio::runtime::Builder::new_current_thread()
@@ -300,23 +297,29 @@ fn writer_main(
                 return Ok(());
             }
         };
-        let mut readers =
-            match load::start_readers(path, settings, load_requests, load_results).await {
-                Ok(readers) => readers,
-                Err(source) => {
-                    let _ = database.close().await;
-                    let _ = opened.send(Err(OpenError::Connect {
-                        path: path.to_owned(),
-                        source,
-                    }));
-                    return Ok(());
-                }
-            };
+        let mut readers = match load::start_readers(path, settings, load_requests).await {
+            Ok(readers) => readers,
+            Err(source) => {
+                let _ = database.close().await;
+                let _ = opened.send(Err(OpenError::Connect {
+                    path: path.to_owned(),
+                    source,
+                }));
+                return Ok(());
+            }
+        };
         let _ = opened.send(Ok(info));
         let unreported = serve(&database, settings, requests, replies).await;
         // The readers end once their queue is closed (shutdown): joined before the last
         // checkpoint, which would otherwise wait for them up to `busy_timeout`.
-        while readers.join_next().await.is_some() {}
+        while let Some(joined) = readers.join_next().await {
+            if let Err(e) = joined {
+                tracing::error!(error = %e, "world database: a chunk reader panicked");
+            }
+        }
+        // Loads left in the queue (only if every reader died early): dropping them drops
+        // their reply senders, so their callers get `Closed` instead of waiting forever.
+        while load_requests.try_recv().is_ok() {}
         let closed = database.close().await;
         closed?;
         match unreported {

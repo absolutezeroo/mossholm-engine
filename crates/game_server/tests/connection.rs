@@ -1225,15 +1225,10 @@ fn a_client_edit_is_saved_in_the_world_database() {
     });
     assert!(net.server.world().resource::<ChunkSaves>().accepts_edits());
 
-    loads.try_load(ChunkKey::of(chunk).unwrap()).unwrap();
-    let deadline = std::time::Instant::now() + DEADLINE;
-    let stored = loop {
-        if let Some(result) = loads.try_recv().unwrap() {
-            break result.result.unwrap().unwrap();
-        }
-        assert!(std::time::Instant::now() < deadline, "no load answer");
-        std::thread::sleep(Duration::from_millis(2));
-    };
+    let stored = loads
+        .load_blocking(ChunkKey::of(chunk).unwrap())
+        .unwrap()
+        .unwrap();
     let storage = stored.blob.decode().unwrap();
     assert_eq!(
         storage.get(cell.split().1),

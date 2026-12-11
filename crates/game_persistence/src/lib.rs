@@ -29,6 +29,6 @@ pub use settings::{
     DEFAULT_QUEUE_CAPACITY, DEFAULT_READ_CONNECTIONS, DbSettings, Durability,
 };
 pub use writer::{
-    ChunkLoads, DbClient, LoadResult, LoadSendError, MAX_JOURNAL_ROWS, StoredChunk,
-    WRITER_THREAD_NAME, WorldDb, WriterThread,
+    ChunkLoads, DbClient, LoadAnswer, MAX_JOURNAL_ROWS, StoredChunk, WRITER_THREAD_NAME, WorldDb,
+    WriterThread,
 };

@@ -175,17 +175,14 @@ fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
     });
     assert!(app.world().resource::<ChunkSaves>().accepts_edits());
 
-    loads.try_load(ChunkKey::of(pos).unwrap()).unwrap();
-    let mut loaded = None;
-    wait(|| {
-        loaded = loads.try_recv().unwrap();
-        loaded.is_some()
-    });
     let StoredChunk {
         revision,
         blob,
         edits,
-    } = loaded.unwrap().result.unwrap().unwrap();
+    } = loads
+        .load_blocking(ChunkKey::of(pos).unwrap())
+        .unwrap()
+        .unwrap();
     assert_eq!(revision, ChunkRevision(2));
     assert_eq!(blob.decode().unwrap(), ChunkStorage::Uniform(BlockId(4)));
     assert_eq!(edits.len(), 1);

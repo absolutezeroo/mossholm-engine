@@ -6,11 +6,12 @@
 //! bytes) committed in ticks of `PER_TICK`, in a temporary folder. Then, for 1, 2 and 4
 //! readers:
 //!
-//! - latency of one load at a time (send, then spin on `try_recv`): hits (saved chunks) and
-//!   misses (chunks never saved, the case of a new world), p50 / p95 / p99 / max in µs;
-//! - throughput with a window of `WINDOW` loads in flight, hits then misses, in loads/s.
+//! - latency of one load at a time (`load_blocking`): hits (saved chunks) and misses (chunks
+//!   never saved, the case of a new world), p50 / p95 / p99 / max in µs;
+//! - throughput with `WINDOW` load tasks in flight (`load`, each awaiting its own answer, as
+//!   the server's acquire tasks do), hits then misses, in loads/s.
 //!
-//! The tick drains answers once per 33 ms tick in the server; this measures the path itself,
+//! In the server each acquire task awaits its own answer on its pool; this measures the path itself,
 //! not that wait. Run it on the machine and disk the server runs on.
 
 use std::path::PathBuf;
@@ -125,44 +126,46 @@ fn one_at_a_time(loads: &ChunkLoads, keys: impl Iterator<Item = ChunkPos>) -> St
     for pos in keys {
         let key = ChunkKey::of(pos).expect("in the world");
         let started = Instant::now();
-        loads.try_load(key).expect("room for one load");
-        loop {
-            if let Some(answer) = loads.try_recv().expect("readers running") {
-                assert!(answer.result.is_ok(), "{:?}", answer.result);
-                break;
-            }
-            std::hint::spin_loop();
-        }
+        let answer = loads.load_blocking(key);
         samples.push(started.elapsed());
+        assert!(answer.is_ok(), "{answer:?}");
     }
     percentiles(samples)
 }
 
+/// `THROUGHPUT` loads as tasks on a current-thread runtime, `WINDOW` of them in flight, each
+/// awaiting its own answer (as the server's acquire tasks do).
 #[expect(
     clippy::expect_used,
     reason = "a bench that cannot reach its database cannot run"
 )]
 fn throughput(loads: &ChunkLoads, key: impl Fn(i32) -> ChunkPos) -> f64 {
-    let started = Instant::now();
-    let (mut sent, mut answered) = (0_usize, 0_usize);
-    while answered < THROUGHPUT {
-        while sent < THROUGHPUT && sent - answered < WINDOW {
-            let pos = key(i32::try_from(sent).expect("small") % CHUNKS);
-            if loads
-                .try_load(ChunkKey::of(pos).expect("in the world"))
-                .is_err()
-            {
-                break;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("a runtime");
+    runtime.block_on(async {
+        let started = Instant::now();
+        let mut in_flight = tokio::task::JoinSet::<game_persistence::LoadAnswer>::new();
+        for sent in 0..THROUGHPUT {
+            if in_flight.len() == WINDOW {
+                let answer = in_flight
+                    .join_next()
+                    .await
+                    .expect("a task")
+                    .expect("joined");
+                assert!(answer.is_ok(), "{answer:?}");
             }
-            sent += 1;
+            let pos = key(i32::try_from(sent).expect("small") % CHUNKS);
+            let loads = loads.clone();
+            in_flight
+                .spawn(async move { loads.load(ChunkKey::of(pos).expect("in the world")).await });
         }
-        while let Some(answer) = loads.try_recv().expect("readers running") {
-            assert!(answer.result.is_ok(), "{:?}", answer.result);
-            answered += 1;
+        while let Some(answer) = in_flight.join_next().await {
+            let answer = answer.expect("joined");
+            assert!(answer.is_ok(), "{answer:?}");
         }
-        std::hint::spin_loop();
-    }
-    THROUGHPUT as f64 / started.elapsed().as_secs_f64()
+        THROUGHPUT as f64 / started.elapsed().as_secs_f64()
+    })
 }
 
 #[expect(clippy::print_stdout, reason = "a bench prints its results")]
