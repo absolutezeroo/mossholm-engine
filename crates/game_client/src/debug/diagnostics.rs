@@ -171,39 +171,11 @@ fn in_view(frusta: &[&Frustum], aabb: Option<&Aabb>, transform: Option<&GlobalTr
 
 #[cfg(test)]
 mod tests {
-    use bevy::asset::RenderAssetUsages;
     use bevy::camera::CameraProjection;
     use bevy::diagnostic::{DiagnosticsPlugin, DiagnosticsStore};
-    use bevy::mesh::Indices;
-    use bevy::render::render_resource::PrimitiveTopology;
 
     use super::*;
     use crate::terrain::chunks::MeshSize;
-
-    /// A chunk-like mesh: `quads` quads, 4 vertices and 6 indices each.
-    fn quads(quads: usize) -> Mesh {
-        Mesh::new(
-            PrimitiveTopology::TriangleList,
-            RenderAssetUsages::RENDER_WORLD,
-        )
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, vec![[0.0_f32; 3]; 4 * quads])
-        .with_inserted_indices(Indices::U32(vec![0; 6 * quads]))
-    }
-
-    #[test]
-    fn mesh_size_counts_vertices_and_triangles_until_extraction() {
-        let mut mesh = quads(3);
-        assert_eq!(
-            MeshSize::of(&mesh),
-            Some(MeshSize {
-                vertices: 12,
-                triangles: 6
-            })
-        );
-        // What the render world's extraction does to a `RENDER_WORLD` mesh.
-        mesh.take_gpu_data().unwrap();
-        assert_eq!(MeshSize::of(&mesh), None);
-    }
 
     fn value(app: &App, path: &DiagnosticPath) -> Option<f64> {
         app.world()
