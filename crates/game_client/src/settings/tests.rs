@@ -7,7 +7,17 @@ use game_content::config::parse_layer;
 
 use super::layer::read_file;
 use super::*;
-use crate::toon::ToonPreset;
+use crate::character::AnimationSettings;
+use crate::debug::DebugSettings;
+use crate::debug::free_camera::FreeCameraSettings;
+use crate::debug::remote_settings::RemoteSettings;
+use crate::net::connection::ConnectionSettings;
+use crate::player::camera::OrbitCameraSettings;
+use crate::player::control::FlyControls;
+use crate::terrain::meshing::MeshingSettings;
+use crate::toon::fog::FogSettings;
+use crate::toon::lighting::LightingSettings;
+use crate::toon::{ToonPreset, ToonSettings};
 
 const PATH: &str = "client.ron";
 
@@ -51,7 +61,7 @@ fn defaults_without_a_file_and_the_file_is_created() {
     assert_eq!(settings.connect_addr.origin, ConfigOrigin::Default);
     assert_eq!(settings.view_distance.value, ViewDistance::DEFAULT);
     assert_eq!(settings.client_id, None);
-    assert_eq!(settings.toon, ToonSettings::default());
+    assert_eq!(settings.sections.toon, ToonSettings::default());
     assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
     // A missing file is written: the template.
     assert_eq!(loaded.rewrite, Some(ClientSettings::template().unwrap()));
@@ -217,11 +227,11 @@ fn a_faulty_value_is_reset_with_a_warning_and_the_file_rewritten() {
     assert_eq!(settings.view_distance.value, ViewDistance::DEFAULT);
     assert_eq!(settings.view_distance.origin, ConfigOrigin::Default);
     assert_eq!(
-        settings.debug.graph_font_size,
+        settings.sections.debug.graph_font_size,
         DebugSettings::default().graph_font_size
     );
-    assert_eq!(settings.debug.chunk_border_radius, 2);
-    assert_eq!(settings.toon, ToonSettings::default());
+    assert_eq!(settings.sections.debug.chunk_border_radius, 2);
+    assert_eq!(settings.sections.toon, ToonSettings::default());
 
     let rewritten = loaded.rewrite.unwrap();
     let read = read_file(&rewritten, PATH);
@@ -250,7 +260,7 @@ fn unknown_settings_are_removed_with_a_warning() {
         &loaded.warnings,
         &["client.ron:4:13: debug.wind: unknown setting, removed"]
     ));
-    assert!(!loaded.settings.debug.gpu_timings);
+    assert!(!loaded.settings.sections.debug.gpu_timings);
     let rewritten = loaded.rewrite.unwrap();
     assert!(!rewritten.contains("colour_blind"), "{rewritten}");
     assert!(
@@ -327,31 +337,31 @@ fn sections_override_their_resources() {
     assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
     assert!(loaded.rewrite.is_none());
     let settings = loaded.settings;
-    assert_eq!(settings.debug.graph_history, 120);
-    assert!(settings.debug.gpu_timings);
-    assert_eq!(settings.free_camera.walk_speed, 20.0);
+    assert_eq!(settings.sections.debug.graph_history, 120);
+    assert!(settings.sections.debug.gpu_timings);
+    assert_eq!(settings.sections.free_camera.walk_speed, 20.0);
     assert_eq!(
-        settings.free_camera.run_speed,
+        settings.sections.free_camera.run_speed,
         FreeCameraSettings::default().run_speed
     );
-    assert_eq!(settings.meshing.view_bonus, 0.25);
-    assert_eq!(settings.meshing.max_uploads_per_frame, 64);
+    assert_eq!(settings.sections.meshing.view_bonus, 0.25);
+    assert_eq!(settings.sections.meshing.max_uploads_per_frame, 64);
     // An integer where a float is expected is accepted.
-    assert_eq!(settings.debug.graph_font_size, 32.0);
+    assert_eq!(settings.sections.debug.graph_font_size, 32.0);
     let mut cel_hard = ToonPreset::CelHard.settings();
     cel_hard.outline.enabled = false;
-    assert_eq!(settings.toon, cel_hard);
-    assert_eq!(settings.fly.double_tap_window, Duration::from_millis(400));
-    assert_eq!(settings.orbit_camera.zoom_max, 30.0);
+    assert_eq!(settings.sections.toon, cel_hard);
+    assert_eq!(settings.sections.fly.double_tap_window, Duration::from_millis(400));
+    assert_eq!(settings.sections.orbit_camera.zoom_max, 30.0);
     assert_eq!(
-        settings.orbit_camera.zoom_min,
+        settings.sections.orbit_camera.zoom_min,
         OrbitCameraSettings::default().zoom_min
     );
-    assert_eq!(settings.animation.fade_ms, 150);
-    assert_eq!(settings.fog.start_fraction, 0.6);
-    assert_eq!(settings.lighting.sun_illuminance, 10_000.0);
-    assert_eq!(settings.connection.max_retry_ms, 30_000);
-    assert_eq!(settings.remote.port, 16000);
+    assert_eq!(settings.sections.animation.fade_ms, 150);
+    assert_eq!(settings.sections.fog.start_fraction, 0.6);
+    assert_eq!(settings.sections.lighting.sun_illuminance, 10_000.0);
+    assert_eq!(settings.sections.connection.max_retry_ms, 30_000);
+    assert_eq!(settings.sections.remote.port, 16000);
     // The start-up log lists what the file set.
     let summary = settings.to_string();
     for line in [
@@ -375,7 +385,7 @@ fn explicit_some_and_none_are_accepted() {
     assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
     assert_eq!(loaded.settings.view_distance.value.chunks(), 12);
     assert_eq!(
-        loaded.settings.debug.graph_font_size,
+        loaded.settings.sections.debug.graph_font_size,
         DebugSettings::default().graph_font_size
     );
 }
@@ -384,7 +394,7 @@ fn explicit_some_and_none_are_accepted() {
 #[test]
 fn insert_into_puts_the_resources_before_the_plugins() {
     let mut settings = ClientSettings::from_env(&no_env).unwrap();
-    settings.debug.graph_font_size = 12.0;
+    settings.sections.debug.graph_font_size = 12.0;
     settings.view_distance.value = ViewDistance::new(5).unwrap();
     let mut app = App::new();
     settings.insert_into(&mut app);
@@ -432,7 +442,7 @@ fn the_disk_side_creates_then_repairs_the_file_keeping_a_backup() {
     std::fs::write(&path, FAULTY).unwrap();
     let loaded = load_standalone(&lookup).unwrap();
     assert!(warned(&loaded.report.warnings, &["rewritten", ".bak"]));
-    assert_eq!(loaded.settings.debug.chunk_border_radius, 2);
+    assert_eq!(loaded.settings.sections.debug.chunk_border_radius, 2);
     let backup = std::fs::read_to_string(path.with_file_name("client.ron.bak")).unwrap();
     assert_eq!(backup, FAULTY);
     let repaired = std::fs::read_to_string(&path).unwrap();
@@ -506,8 +516,8 @@ fn a_section_written_as_some_is_read() {
         &no_env,
     );
     assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
-    assert_eq!(loaded.settings.debug.graph_font_size, 20.0);
-    assert_eq!(loaded.settings.fly, FlyControls::default());
+    assert_eq!(loaded.settings.sections.debug.graph_font_size, 20.0);
+    assert_eq!(loaded.settings.sections.fly, FlyControls::default());
 }
 
 #[test]
@@ -619,17 +629,17 @@ fn the_template_uncommented_reads_back_to_the_defaults_with_every_field() {
     assert_eq!(settings.connect_addr.value, DEFAULT_CONNECT_ADDR);
     assert_eq!(settings.connect_addr.origin, ConfigOrigin::file(PATH));
     assert_eq!(settings.view_distance.value, ViewDistance::DEFAULT);
-    assert_eq!(settings.debug, DebugSettings::default());
-    assert_eq!(settings.free_camera, FreeCameraSettings::default());
-    assert_eq!(settings.meshing, MeshingSettings::default());
-    assert_eq!(settings.toon, ToonSettings::default());
-    assert_eq!(settings.fly, FlyControls::default());
-    assert_eq!(settings.orbit_camera, OrbitCameraSettings::default());
-    assert_eq!(settings.animation, AnimationSettings::default());
-    assert_eq!(settings.fog, FogSettings::default());
-    assert_eq!(settings.lighting, LightingSettings::default());
-    assert_eq!(settings.connection, ConnectionSettings::default());
-    assert_eq!(settings.remote, RemoteSettings::default());
+    assert_eq!(settings.sections.debug, DebugSettings::default());
+    assert_eq!(settings.sections.free_camera, FreeCameraSettings::default());
+    assert_eq!(settings.sections.meshing, MeshingSettings::default());
+    assert_eq!(settings.sections.toon, ToonSettings::default());
+    assert_eq!(settings.sections.fly, FlyControls::default());
+    assert_eq!(settings.sections.orbit_camera, OrbitCameraSettings::default());
+    assert_eq!(settings.sections.animation, AnimationSettings::default());
+    assert_eq!(settings.sections.fog, FogSettings::default());
+    assert_eq!(settings.sections.lighting, LightingSettings::default());
+    assert_eq!(settings.sections.connection, ConnectionSettings::default());
+    assert_eq!(settings.sections.remote, RemoteSettings::default());
     // Every field was set: written back, no commented default is left.
     let strict: ClientSettingsLayer = parse_layer(&text, PATH).unwrap();
     let rewritten = layer::write_file(&strict).unwrap();
@@ -725,5 +735,5 @@ fn a_read_only_file_is_respected() {
     assert!(!warned(&loaded.report.warnings, &["rewritten"]));
     assert_eq!(kept.unwrap(), FAULTY);
     assert!(!backup);
-    assert_eq!(loaded.settings.debug.chunk_border_radius, 2);
+    assert_eq!(loaded.settings.sections.debug.chunk_border_radius, 2);
 }

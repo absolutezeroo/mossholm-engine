@@ -4,6 +4,7 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
+use bevy::prelude::App;
 use game_content::config::{ConfigErrors, Template, parse_layer};
 use ron::Value;
 use serde::Deserialize;
@@ -32,39 +33,104 @@ use crate::toon::lighting::LightingSettings;
 /// (written by a newer game) is read for the settings this version knows and left unchanged.
 pub const SETTINGS_VERSION: u32 = 1;
 
-/// One `client.ron`: every value optional (unset = code default), every section a struct of
-/// optional values. The strict form (`deny_unknown_fields`, as [`parse_layer`] reads it)
-/// describes the format; the game reads the file leniently with [`read_file`], so a faulty
-/// value only resets itself.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ClientSettingsLayer {
-    pub version: Option<u32>,
-    pub connect_addr: Option<SocketAddr>,
-    pub view_distance: Option<u32>,
-    pub content_dir: Option<PathBuf>,
-    #[serde(default)]
-    pub debug: DebugLayer,
-    #[serde(default)]
-    pub free_camera: FreeCameraLayer,
-    #[serde(default)]
-    pub meshing: MeshingLayer,
-    #[serde(default)]
-    pub toon: ToonLayer,
-    #[serde(default)]
-    pub fly: FlyLayer,
-    #[serde(default)]
-    pub orbit_camera: OrbitCameraLayer,
-    #[serde(default)]
-    pub animation: AnimationLayer,
-    #[serde(default)]
-    pub fog: FogLayer,
-    #[serde(default)]
-    pub lighting: LightingLayer,
-    #[serde(default)]
-    pub connection: ConnectionLayer,
-    #[serde(default)]
-    pub remote: RemoteLayer,
+/// Declares, from one list of sections, everything that names each of them: the section
+/// fields of [`ClientSettingsLayer`], the resources of [`Sections`], and the reading, writing,
+/// applying, logging and inserting of every section, in the list's order (the order of the
+/// file). Each line is `field: Layer => Resource`, the layer declared in `sections.rs`
+/// (`section!`), with `, inserted if <cfg>` when the resource is inserted only in some
+/// builds.
+macro_rules! sections {
+    ($( $field:ident: $layer:ident => $resource:ty $(, inserted if $cfg:meta)?; )*) => {
+        /// One `client.ron`: every value optional (unset = code default), every section a
+        /// struct of optional values. The strict form (`deny_unknown_fields`, as
+        /// [`parse_layer`] reads it) describes the format; the game reads the file leniently
+        /// with [`read_file`], so a faulty value only resets itself.
+        #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+        #[serde(deny_unknown_fields)]
+        pub struct ClientSettingsLayer {
+            pub version: Option<u32>,
+            pub connect_addr: Option<SocketAddr>,
+            pub view_distance: Option<u32>,
+            pub content_dir: Option<PathBuf>,
+            $(
+                #[serde(default)]
+                pub $field: $layer,
+            )*
+        }
+
+        /// The settings resource of every section: its code default with the file's values
+        /// applied ([`ClientSettingsLayer::sections`]).
+        #[derive(Clone, Debug, Default)]
+        pub struct Sections {
+            $(pub(crate) $field: $resource,)*
+        }
+
+        impl ClientSettingsLayer {
+            /// Reads the section `name`; `false` if no section has that name.
+            fn read_section_named(
+                &mut self,
+                name: &str,
+                value: Value,
+                reader: &mut Reader<'_>,
+            ) -> bool {
+                $(
+                    if name == $layer::NAME {
+                        self.$field = read_section(value, reader);
+                        return true;
+                    }
+                )*
+                false
+            }
+
+            /// Every section in the template, in order.
+            fn write_sections(&self, template: Template) -> Template {
+                $(
+                    let template = write_section(&self.$field, &<$resource>::default(), template);
+                )*
+                template
+            }
+
+            /// `section.field = value` for each section value this layer sets (the start-up
+            /// log).
+            pub(crate) fn section_values(&self) -> Vec<String> {
+                [$(self.$field.set_values()),*].concat()
+            }
+
+            /// The resources, each its code default overridden by this layer's section.
+            pub(crate) fn sections(&self) -> Sections {
+                let mut sections = Sections::default();
+                $(self.$field.clone().apply(&mut sections.$field);)*
+                sections
+            }
+        }
+
+        impl Sections {
+            /// Inserts every resource into `app` (some only in the builds that read them).
+            pub(crate) fn insert_into(self, app: &mut App) {
+                $(
+                    $(#[cfg($cfg)])?
+                    app.insert_resource(self.$field);
+                )*
+            }
+        }
+    };
+}
+
+// The sections of `client.ron`, in file order. A new section is one line here, plus its
+// `section!` in `sections.rs`.
+sections! {
+    debug: DebugLayer => DebugSettings;
+    free_camera: FreeCameraLayer => FreeCameraSettings;
+    meshing: MeshingLayer => MeshingSettings;
+    toon: ToonLayer => ToonSettings;
+    fly: FlyLayer => FlyControls;
+    orbit_camera: OrbitCameraLayer => OrbitCameraSettings;
+    animation: AnimationLayer => AnimationSettings;
+    fog: FogLayer => FogSettings;
+    lighting: LightingLayer => LightingSettings;
+    connection: ConnectionLayer => ConnectionSettings;
+    // Read by `debug_remote` builds only; kept in every build so the file's section is.
+    remote: RemoteLayer => RemoteSettings, inserted if feature = "debug_remote";
 }
 
 /// A `client.ron` read leniently.
@@ -145,7 +211,6 @@ pub fn read_file(text: &str, path: &str) -> ReadFile {
             reader.reset(&[], "a setting name must be an identifier");
             continue;
         };
-        // Guards, not patterns: the section names are trait constants.
         let name = key.as_str();
         match name {
             "connect_addr" => layer.connect_addr = reader.value(&[name], value, &Any),
@@ -153,28 +218,11 @@ pub fn read_file(text: &str, path: &str) -> ReadFile {
                 layer.view_distance = reader.value(&[name], value, &ViewDistance::RANGE);
             }
             "content_dir" => layer.content_dir = reader.value(&[name], value, &Any),
-            _ if name == DebugLayer::NAME => layer.debug = read_section(value, &mut reader),
-            _ if name == FreeCameraLayer::NAME => {
-                layer.free_camera = read_section(value, &mut reader);
+            _ => {
+                if !layer.read_section_named(name, value, &mut reader) {
+                    reader.unknown(&[name]);
+                }
             }
-            _ if name == MeshingLayer::NAME => layer.meshing = read_section(value, &mut reader),
-            _ if name == ToonLayer::NAME => layer.toon = read_section(value, &mut reader),
-            _ if name == FlyLayer::NAME => layer.fly = read_section(value, &mut reader),
-            _ if name == OrbitCameraLayer::NAME => {
-                layer.orbit_camera = read_section(value, &mut reader);
-            }
-            _ if name == AnimationLayer::NAME => {
-                layer.animation = read_section(value, &mut reader);
-            }
-            _ if name == FogLayer::NAME => layer.fog = read_section(value, &mut reader),
-            _ if name == LightingLayer::NAME => {
-                layer.lighting = read_section(value, &mut reader);
-            }
-            _ if name == ConnectionLayer::NAME => {
-                layer.connection = read_section(value, &mut reader);
-            }
-            _ if name == RemoteLayer::NAME => layer.remote = read_section(value, &mut reader),
-            _ => reader.unknown(&[name]),
         }
     }
     let (warnings, repaired) = reader.finish();
@@ -232,20 +280,5 @@ pub fn write_file(layer: &ClientSettingsLayer) -> Result<String, ConfigErrors> {
             content_dir,
         );
     }
-    let template = write_section(&layer.debug, &DebugSettings::default(), template);
-    let template = write_section(&layer.free_camera, &FreeCameraSettings::default(), template);
-    let template = write_section(&layer.meshing, &MeshingSettings::default(), template);
-    let template = write_section(&layer.toon, &ToonSettings::default(), template);
-    let template = write_section(&layer.fly, &FlyControls::default(), template);
-    let template = write_section(
-        &layer.orbit_camera,
-        &OrbitCameraSettings::default(),
-        template,
-    );
-    let template = write_section(&layer.animation, &AnimationSettings::default(), template);
-    let template = write_section(&layer.fog, &FogSettings::default(), template);
-    let template = write_section(&layer.lighting, &LightingSettings::default(), template);
-    let template = write_section(&layer.connection, &ConnectionSettings::default(), template);
-    let template = write_section(&layer.remote, &RemoteSettings::default(), template);
-    template.finish()
+    layer.write_sections(template).finish()
 }

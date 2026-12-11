@@ -79,7 +79,7 @@ pub fn build_app(
     stop_requests: stop::StopRequests,
 ) -> App {
     let mut app = App::new();
-    let ambient_brightness = settings.lighting.ambient_brightness;
+    let ambient_brightness = settings.sections.lighting.ambient_brightness;
     settings.insert_into(&mut app);
     app.add_plugins((
         stop::default_plugins(DefaultPlugins.set(asset_plugin(content_dir)), &stop_requests),
