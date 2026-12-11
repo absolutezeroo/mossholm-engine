@@ -110,6 +110,8 @@ pub const FLY_SPEED_FACTORS: [i32; 11] = [
     370_728, //  5: × 5.66
     524_288, //  6: × 8
 ];
+// One factor per level, `FLY_SPEED_MIN..=FLY_SPEED_MAX`.
+const _: () = assert!(FLY_SPEED_FACTORS.len() == (FLY_SPEED_MAX - FLY_SPEED_MIN + 1) as usize);
 
 /// The fly speed level a tick flies at: the `requested` level (`MoveInput::fly_speed`, from
 /// the client, never trusted) capped by the server-granted `max` ([`MoveAbilities`]), both

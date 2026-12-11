@@ -78,37 +78,38 @@ pub fn move_aabb(
 
     let mut result = MoveResult::default();
     let mut current = aabb;
-
-    let dy = clamp_axis(&solids, current, Axis::Y, delta.y);
-    result.hit_y = dy != delta.y;
-    result.moved.y = dy;
-    current = current.translated(SubBlockPos::new(0, dy, 0));
-
-    // Dominant horizontal axis first (Minecraft since 1.14): moving diagonally into a corner
-    // keeps the larger component.
-    let order = if delta.x.abs() >= delta.z.abs() {
+    // Y first, then the dominant horizontal axis (Minecraft since 1.14): moving diagonally
+    // into a corner keeps the larger component.
+    let [first, second] = if delta.x.abs() >= delta.z.abs() {
         [Axis::X, Axis::Z]
     } else {
         [Axis::Z, Axis::X]
     };
-    for axis in order {
-        match axis {
-            Axis::X => {
-                let dx = clamp_axis(&solids, current, Axis::X, delta.x);
-                result.hit_x = dx != delta.x;
-                result.moved.x = dx;
-                current = current.translated(SubBlockPos::new(dx, 0, 0));
-            }
-            Axis::Z => {
-                let dz = clamp_axis(&solids, current, Axis::Z, delta.z);
-                result.hit_z = dz != delta.z;
-                result.moved.z = dz;
-                current = current.translated(SubBlockPos::new(0, 0, dz));
-            }
-            Axis::Y => {}
-        }
+    for axis in [Axis::Y, first, second] {
+        sweep_axis(&solids, &mut current, axis, delta, &mut result);
     }
     result
+}
+
+/// Moves `current` along `axis` by `delta`'s component on it, clamped by `solids`, and
+/// records the move in `result`: the distance moved, and whether a block stopped it.
+fn sweep_axis(
+    solids: &[Aabb],
+    current: &mut Aabb,
+    axis: Axis,
+    delta: SubBlockPos,
+    result: &mut MoveResult,
+) {
+    let wanted = axis.of(delta);
+    let moved = clamp_axis(solids, *current, axis, wanted);
+    *current = current.translated(axis.vector(moved));
+    let (component, hit) = match axis {
+        Axis::X => (&mut result.moved.x, &mut result.hit_x),
+        Axis::Y => (&mut result.moved.y, &mut result.hit_y),
+        Axis::Z => (&mut result.moved.z, &mut result.hit_z),
+    };
+    *component = moved;
+    *hit = moved != wanted;
 }
 
 #[derive(Clone, Copy)]
@@ -116,6 +117,26 @@ enum Axis {
     X,
     Y,
     Z,
+}
+
+impl Axis {
+    /// The component of `v` on this axis.
+    fn of(self, v: SubBlockPos) -> i32 {
+        match self {
+            Self::X => v.x,
+            Self::Y => v.y,
+            Self::Z => v.z,
+        }
+    }
+
+    /// The vector of length `d` along this axis.
+    fn vector(self, d: i32) -> SubBlockPos {
+        match self {
+            Self::X => SubBlockPos::new(d, 0, 0),
+            Self::Y => SubBlockPos::new(0, d, 0),
+            Self::Z => SubBlockPos::new(0, 0, d),
+        }
+    }
 }
 
 /// `(min, max)` of `b` on `axis`.

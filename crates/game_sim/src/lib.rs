@@ -2,7 +2,7 @@
 //!
 //! Everything here runs in `FixedUpdate` through `SimPlugin`. Forbidden: wall clock,
 //! unseeded RNG, `HashMap` iteration, transcendental float functions
-//! (see `crates/game_sim/clippy.toml`). Tests longer than a screen live in `foo/tests.rs`.
+//! (see `crates/game_sim/clippy.toml`). Long test modules live in `foo/tests.rs`.
 
 mod edit;
 mod physics;
