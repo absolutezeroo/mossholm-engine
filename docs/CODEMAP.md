@@ -31,7 +31,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`(crate root)`** `crates/game_voxel/src/lib.rs`
 - **`appearance`** `crates/game_voxel/src/appearance.rs`: What each `BlockId` *looks like* to the mesher: one texture array layer and shading flags per face (ADR 0022).
   - uses: `chunk::storage`, `spatial::coords`, `spatial::raycast`
-  - used by: `mesher`, `mesher::greedy`, `game_content::appearance`, `game_client::terrain::chunks`, `game_client::terrain::textures`
+  - used by: `mesher`, `mesher::greedy`, `game_content::appearance`, `game_client::terrain::chunks`
 - **`chunk`** `crates/game_voxel/src/chunk.rs`: What a chunk holds: paletted block storage, its validated byte encoding, the compressed form of those bytes (zstd), and which columns differ between two versions of a chunk.
 - **`chunk::codec`** `crates/game_voxel/src/chunk/codec.rs`: Byte encoding of `ChunkStorage`, shared by the network and the disk (ADR 0005).
   - uses: `chunk::storage`, `spatial::coords`
@@ -52,7 +52,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_client::terrain::chunks`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
   - uses: `chunk::storage`
-  - used by: `mesher`, `mesher::greedy`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::ids`, `game_content::content_hash`, `game_content::pack`, `game_content::snapshot`, `game_content::worldgen`, `game_persistence::database`, `game_persistence::request` and 22 more
+  - used by: `mesher`, `mesher::greedy`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::ids`, `game_content::content_hash`, `game_content::pack`, `game_content::snapshot`, `game_content::worldgen`, `game_persistence::database`, `game_persistence::request` and 20 more
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
@@ -144,7 +144,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `appearance`, `blocks`, `game_client::character::assets`, `game_client::content`
 - **`snapshot`** `crates/game_content/src/snapshot.rs`: The registry snapshot (ADR 0012, amendment of 2026-12-12): what a server sends a client so it plays with the world's block ids, and how the client checks it.
   - uses: `game_voxel::registry`, `content_hash`
-  - used by: `game_server::session::pre_game`
+  - used by: `game_client::net::pre_game`, `game_server::session::pre_game`
 - **`test_support`** `crates/game_content/src/test_support.rs`: The shipped `core` pack embedded at compile time (`include_str!`), for the tests, benches and examples of crates that do not read the disk (`game_worldgen` is pure).
 - **`worldgen`** `crates/game_content/src/worldgen.rs`: `worldgen.ron`: the world generator's settings (noises, splines, density band, biomes) as plain data.
   - uses: `game_voxel::registry`, `(crate root)`
@@ -304,7 +304,7 @@ Networking glue shared by client and server: channels, messages, replicated comp
 Bevy game client: cartoon voxel rendering, input, local player prediction, interpolation of remote entities.
 
 - **`(crate root)`** `crates/game_client/src/lib.rs`
-  - uses: `game_voxel::registry`, `game_content::character`, `game_sim`, `game_net`, `character`, `debug`, `net`, `net::pre_game`, `player`, `player::camera`, `settings::view`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::slabs`, `toon`, `toon::lighting`, `toon::outline`
+  - uses: `game_content::character`, `game_sim`, `game_net`, `character`, `debug`, `net`, `player`, `player::camera`, `settings::view`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::slabs`, `toon`, `toon::lighting`, `toon::outline`
   - used by: `game_client (bin)`, `game`
 - **`character`** `crates/game_client/src/character.rs`: Modular voxel characters (step 1 of the pipeline in the "Optimized modular voxel characters" report): the skeleton glb is spawned once per player through `WorldAssetRoot`, the parts of its look become rigid children of the bones, and one shared `AnimationGraph` drives every character from its simulated motion.
   - uses: `game_content::character`, `character::animation`, `character::assets`, `character::material`, `character::spawn`
@@ -395,9 +395,9 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
 - **`net::players`** `crates/game_client/src/net/players.rs`: Player entities replicated by the server, made visible.
   - uses: `game_sim::physics::movement`, `character::spawn`, `coords`, `player::camera`, `player::control`
   - used by: `net`
-- **`net::pre_game`** `crates/game_client/src/net/pre_game.rs`: The client's side of the pre-game handshake (ADR 0012, amendments of 2026-12-07 and 2026-12-12) and its phases (`ClientPhase`, step N8-5).
-  - uses: `game_voxel::registry`, `game_content::content_hash`, `game_protocol::pre_game`, `game_sim::world`, `game_net::protocol`, `net::connection`
-  - used by: `(crate root)`, `net`
+- **`net::pre_game`** `crates/game_client/src/net/pre_game.rs`: The client's side of the pre-game handshake (ADR 0012, amendments of 2026-12-07 and 2026-12-12) and its phases (`ClientPhase`, steps N8-5 and N8-6).
+  - uses: `game_content::content_hash`, `game_content::snapshot`, `game_protocol::pre_game`, `game_sim::world`, `game_net::protocol`, `net::connection`, `terrain::chunks`
+  - used by: `net`
 - **`net::view_distance`** `crates/game_client/src/net/view_distance.rs`: The view distance request (ADR 0014, amendment of 2026-12-10): the client asks for the radius of `ViewDistance` once connected and whenever the setting changes (`ClientIntent::SetViewDistance`); the server answers with the radius it grants (`WorldToClient::ViewDistance`, read by `world_sync`), at most its own cap.
   - uses: `game_protocol::edit`, `game_net::protocol`, `settings::view`
   - used by: `debug::status`, `net`, `net::world_sync`, `toon::fog`
@@ -442,7 +442,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
 - **`terrain`** `crates/game_client/src/terrain.rs`: The world on screen: chunk meshes, built as the server's chunks arrive, drawn with the block texture array (ADR 0022).
 - **`terrain::chunks`** `crates/game_client/src/terrain/chunks.rs`: Chunk meshes: one entity per non-empty chunk, all sharing one material.
   - uses: `game_voxel::appearance`, `game_voxel::chunk::storage`, `game_voxel::mesher`, `game_voxel::mesher::greedy`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::appearance`, `game_sim::world`, `coords`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::meshing::queue`
-  - used by: `(crate root)`, `debug::diagnostics`, `debug::status`, `net::world_sync`, `player::aim`, `player::camera`, `player::control`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `toon::lighting`
+  - used by: `(crate root)`, `debug::diagnostics`, `debug::status`, `net::pre_game`, `net::world_sync`, `player::aim`, `player::camera`, `player::control`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `toon::lighting`
 - **`terrain::culling`** `crates/game_client/src/terrain/culling.rs`: GPU-only frustum culling of chunk meshes: chunk entities get Bevy's `NoCpuCulling` (0.19+) when the GPU culls meshes itself.
   - uses: `terrain::chunks`
   - used by: `(crate root)`, `terrain::chunks`
@@ -462,7 +462,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `terrain::meshing`
   - used by: `(crate root)`
 - **`terrain::textures`** `crates/game_client/src/terrain/textures.rs`: The block texture array (ADR 0022): every block texture of the packs as one layer of a `texture_2d_array`, 32×32 sRGB, with a mip chain built here on the CPU (Bevy 0.20's GPU mip generator rejects `Rgba8UnormSrgb`).
-  - uses: `game_voxel::appearance`, `game_content::appearance`
+  - uses: `game_content::appearance`
   - used by: `content`, `terrain::material`
 - **`toon`** `crates/game_client/src/toon.rs`: The cartoon look (step P7 of `reports/Rendering performance.md`, skill `toon-rendering`), as a look-dev with switchable presets so the owner can pick the style from screenshots:
   - uses: `toon::fog`, `toon::lighting`, `toon::outline`

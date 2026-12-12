@@ -44,17 +44,16 @@ fn main() -> anyhow::Result<()> {
     // other settings, stops the start here with every reason listed.
     let opened = game_server::open_world(&config, &content, &worldgen)?;
     // Then its database, still before the client app: the world's block ids come from its own
-    // name table (ADR 0009), and the client must be built with the same registry as the
-    // server. From here an error (`?`) still closes the database and unlocks the world.
+    // name table (ADR 0009); the client receives that registry from the server over the
+    // in-memory link (step N8-6), as a network client would. From here an error (`?`) still
+    // closes the database and unlocks the world.
     let store = game_server::open_world_database(&config, opened, &content)?;
-    let registry = store.world.registry.clone();
     // The client app first: it sets up logging for both apps (the server app has no
     // `LogPlugin`), and Bevy's task pools are process-wide, so its settings apply to both.
-    let textures = game_client::content::load_block_textures(&content_dir, &registry)?;
+    let textures = game_client::content::load_block_textures(&content_dir)?;
     let humanoid = game_client::content::load_humanoid(&content_dir)?;
     let mut client = game_client::build_app(
         client_settings.settings,
-        registry,
         textures,
         humanoid,
         &content_dir,

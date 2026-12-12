@@ -223,7 +223,7 @@ pub fn load_core_appearances<S: AsRef<str>>(
 /// and gives each block of the registry the server sends its appearance by name
 /// ([`resolve`](Self::resolve)). A block the client has no file for still plays with the
 /// server's flags; a file no block of that registry names is ignored.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct PackAppearances {
     /// Texture names in layer order, starting at layer 1 (layer 0 is the missing texture):
     /// every texture an appearance file uses, sorted by name.

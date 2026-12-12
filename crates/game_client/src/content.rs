@@ -10,17 +10,10 @@ use game_voxel::BlockRegistry;
 use crate::terrain::textures::{BlockTextures, DecodedTexture};
 
 /// Loads the base game content of the repository this client was built from
-/// ([`default_content_dir`]): tests and tools. The binaries use [`load_core_registry_from`]
-/// with the configured folder.
+/// ([`default_content_dir`]): tests and tools only. A playing client never builds a
+/// registry: it receives the server's with the pre-game handshake (step N8-6, ADR 0012).
 pub fn load_core_registry() -> anyhow::Result<BlockRegistry> {
-    load_core_registry_from(&default_content_dir())
-}
-
-/// Loads the base game content (`<content_dir>/core`).
-// ponytail: the client reads the core pack itself until the server sends its registry snapshot
-// (ADR 0012); the folder is the client settings' `content_dir` (`VOXEL_CONTENT_DIR`).
-pub fn load_core_registry_from(content_dir: &Path) -> anyhow::Result<BlockRegistry> {
-    let dir = content_dir.join(CORE_PACK_ID);
+    let dir = default_content_dir().join(CORE_PACK_ID);
     let registry = game_content::load_core_pack(
         &dir.display().to_string(),
         &read_file(&dir.join("pack.ron"))?,
@@ -44,16 +37,10 @@ pub fn load_humanoid(content_dir: &Path) -> anyhow::Result<CharacterDef> {
 }
 
 /// The block appearances and textures of the core pack (`<content_dir>/core/assets/`, ADR
-/// 0022), resolved against `registry` tolerantly (step N8-5, decision D11): the pack's files
-/// are checked on their own (every appearance and texture error is reported at once), then a
-/// block of `registry` without a file is drawn with the missing texture tinted by its map
-/// colour (named in [`BlockTextures::missing`], logged by `build_app`), and a file for a block
-/// `registry` lacks is ignored. The
-/// registry may be the server's: its blocks keep their flags whatever this client's files are.
-pub fn load_block_textures(
-    content_dir: &Path,
-    registry: &BlockRegistry,
-) -> anyhow::Result<BlockTextures> {
+/// 0022), checked on their own (every appearance and texture error is reported at once), with
+/// no registry: the pre-game handshake resolves them against the server's (steps N8-5 and
+/// N8-6, decision D11).
+pub fn load_block_textures(content_dir: &Path) -> anyhow::Result<BlockTextures> {
     let dir = content_dir.join(CORE_PACK_ID);
     let textures_dir = dir.join("assets/textures/blocks");
     let texture_files = list_files(&textures_dir)?;
@@ -63,18 +50,23 @@ pub fn load_block_textures(
         &texture_files,
     )
     .context("loading the core block appearances")?;
-    let resolved = pack.resolve(registry);
 
     let mut decoded = Vec::with_capacity(pack.textures.len());
     for name in &pack.textures {
         decoded.push(decode_texture(&textures_dir, name)?);
     }
-    BlockTextures::new(resolved.blocks, decoded)
-        .map(|textures| textures.with_missing(resolved.missing))
-        .map_err(|errors| {
-            let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
-            anyhow::anyhow!("{} block texture error(s):{list}", errors.len())
-        })
+    BlockTextures::new(pack, decoded).map_err(|errors| {
+        let list: String = errors
+            .iter()
+            .map(|e| {
+                format!(
+                    "
+  - {e}"
+                )
+            })
+            .collect();
+        anyhow::anyhow!("{} block texture error(s):{list}", errors.len())
+    })
 }
 
 /// Reads and decodes `<dir>/<name>.png` into RGBA8.
@@ -155,8 +147,7 @@ mod tests {
     #[test]
     fn the_core_block_textures_load() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
-        let registry = load_core_registry().unwrap();
-        let textures = load_block_textures(content, &registry).unwrap();
+        let textures = load_block_textures(content).unwrap();
         // 16 shipped, minus water, oak_leaves and short_grass (no block uses them yet), plus
         // the missing-texture layer.
         assert_eq!(textures.layer_count(), 14);
@@ -192,16 +183,7 @@ mod tests {
         image::RgbaImage::new(16, 16)
             .save(core.join("assets/textures/blocks/stone.png"))
             .unwrap();
-        let registry = game_content::load_core_pack(
-            "core",
-            r#"(id: "core", version: "0.1.0", api_version: 1)"#,
-            &[
-                ("air.ron", "(solid: false, color: (0, 0, 0))"),
-                ("stone.ron", "(color: (1, 2, 3))"),
-            ],
-        )
-        .unwrap();
-        let result = load_block_textures(&dir, &registry);
+        let result = load_block_textures(&dir);
         std::fs::remove_dir_all(&dir).unwrap();
         let error = format!("{:#}", result.err().unwrap());
         assert!(

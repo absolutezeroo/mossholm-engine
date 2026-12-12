@@ -170,6 +170,12 @@ impl Appearances {
     }
 }
 
+/// The local pack's appearances, by block name (step N8-6): resolved into [`Appearances`]
+/// against the registry the pre-game handshake installs, so each block of the server's
+/// registry gets its local look (or the tinted missing texture). Absent headless.
+#[derive(Resource, Clone, Debug, Default)]
+pub struct PackLooks(pub game_content::PackAppearances);
+
 pub fn plugin(app: &mut App) {
     app.init_resource::<ChunkEntities>()
         .init_resource::<Appearances>();

@@ -276,8 +276,9 @@ fn a_second_link_of_an_online_identity_gets_no_player() {
             sessions.refused_for(JoinRefusal::AlreadyOnline),
         )
     };
+    // Both handshakes done: one link joined, the other refused.
     for _ in 0..MAX_STEPS {
-        if is_connected(&first) && is_connected(&second) {
+        if is_connected(&first) && is_connected(&second) && refusals(&game).0 > 0 {
             break;
         }
         game.step_with(&mut [&mut first.app, &mut second.app]);

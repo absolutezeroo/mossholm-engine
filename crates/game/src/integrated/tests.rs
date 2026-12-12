@@ -54,7 +54,6 @@ fn started(worlds: &TempWorlds) -> (App, IntegratedServer) {
     let mut client = App::new();
     client
         .add_plugins((MinimalPlugins, ClientCorePlugin))
-        .insert_resource(game_client::LocalRegistry(store.world.registry.clone()))
         .init_resource::<Assets<Mesh>>();
     let server = start(&mut client, WorldSettings { config, store }).unwrap();
     client.finish();

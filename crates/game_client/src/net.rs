@@ -7,7 +7,7 @@ pub mod edits;
 mod players;
 mod pre_game;
 
-pub use pre_game::{ClientPhase, LocalRegistry};
+pub use pre_game::ClientPhase;
 pub mod view_distance;
 mod world_sync;
 

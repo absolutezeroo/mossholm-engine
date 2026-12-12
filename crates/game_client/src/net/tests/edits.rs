@@ -15,7 +15,7 @@ use game_protocol::Edit;
 use game_server::streaming::{Interest, StreamingLimits};
 use game_server::world::ChunkGenerator;
 use game_server::{ChunkMessages, ServerPlugin, ServerWorld, SpawnPoint, chunk_data};
-use game_sim::{Blocks, SimPos, TICK_DURATION, VoxelWorld};
+use game_sim::{SimPos, TICK_DURATION, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, SUB_BLOCK_UNITS};
 use game_voxel::{BlockRegistry, SubBlockPos};
 use lightyear::crossbeam::CrossbeamIo;
@@ -146,8 +146,19 @@ impl Game {
         limits: StreamingLimits,
         views: [ViewDistance; 2],
     ) -> Self {
-        let now = Instant::now();
         let registry = crate::content::load_core_registry().expect("core content loads");
+        Self::start_with_registry(registry, world, limits, views)
+    }
+
+    /// Same, the server playing with `registry` (a world's own ids, ADR 0009); the clients
+    /// receive it with the pre-game handshake.
+    pub(super) fn start_with_registry(
+        registry: BlockRegistry,
+        world: impl FnOnce(BlockId) -> ServerWorld,
+        limits: StreamingLimits,
+        views: [ViewDistance; 2],
+    ) -> Self {
+        let now = Instant::now();
         let stone = registry.id_of("core:stone").unwrap();
 
         let mut server = App::new();
@@ -169,7 +180,7 @@ impl Game {
         let [first, second] = views;
         let clients = [(1, first), (2, second)].map(|(id, view)| {
             let port = 6000 + u16::try_from(id).unwrap();
-            let (app, entity, _) = client(&mut server, endpoint, (id, view), port, &registry, now);
+            let (app, entity, _) = client(&mut server, endpoint, (id, view), port, now);
             (app, entity)
         });
         let mut game = Self {
@@ -292,21 +303,13 @@ impl Game {
     /// allowed: netcode then refuses it), connecting through a new in-memory link from `port`
     /// (distinct from every other link's); step it with [`Game::step_with`].
     pub(super) fn extra_client(&mut self, id: u64, port: u16) -> ExtraClient {
-        let registry = self.server.world().resource::<Blocks>().0.clone();
         let world = self.server.world_mut();
         let endpoint = world
             .query_filtered::<Entity, With<NetcodeServer>>()
             .single(world)
             .unwrap();
         let view = ViewDistance::default();
-        let (app, entity, link) = client(
-            &mut self.server,
-            endpoint,
-            (id, view),
-            port,
-            &registry,
-            self.now,
-        );
+        let (app, entity, link) = client(&mut self.server, endpoint, (id, view), port, self.now);
         ExtraClient {
             app,
             client: entity,
@@ -340,10 +343,9 @@ fn client(
     endpoint: Entity,
     (id, view): (u64, ViewDistance),
     port: u16,
-    registry: &BlockRegistry,
     now: Instant,
 ) -> (App, Entity, Entity) {
-    let mut client = client_app(registry, |client| {
+    let mut client = client_app(|client| {
         client
             .insert_resource(view)
             .init_resource::<LocalEditCooldown>();

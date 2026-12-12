@@ -120,8 +120,8 @@ struct PreGame {
     received: Vec<PreGameToClient>,
 }
 
-/// Client: records the server's pre-game messages and answers `Announce` as [`PreGame`] says
-/// (the `game_client` shim answers with its own registry's hash).
+/// Client: records the server's pre-game messages and answers `Announce` as [`PreGame`] says,
+/// with a `Ready` straight away (the real client requests and verifies the snapshot first).
 fn answer_pre_game(
     mut clients: Query<
         '_,

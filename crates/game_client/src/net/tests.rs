@@ -9,6 +9,7 @@ mod conditions;
 mod edits;
 mod harness;
 mod players;
+mod registry;
 mod streaming;
 
 use bevy::platform::time::Instant;
@@ -16,7 +17,8 @@ use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use game_net::{NetServerPlugin, PreGameChannel, WorldChannel, replicated_player};
 use game_protocol::{
-    ChunkPayload, EncodedChunk, PreGameToClient, PreGameToServer, WireContentHash, WorldToClient,
+    ChunkPayload, EncodedChunk, PreGameToClient, PreGameToServer, RegistrySnapshot,
+    SnapshotPayload, WireContentHash, WorldToClient,
 };
 use game_sim::{
     Blocks, LocalTickPlugin, PlayerInput, PrevSimPos, SimPlugin, SimPos, TICK_DURATION, VoxelWorld,
@@ -88,7 +90,7 @@ impl Net {
         });
         server.world_mut().flush();
 
-        let mut client = client_app(&registry, extra);
+        let mut client = client_app(extra);
         let (client_io, server_io) = CrossbeamIo::new_pair();
         let auth = authentication(CLIENT_ID);
         // The same entry point as the UDP client, on another transport.
@@ -142,21 +144,34 @@ impl Net {
     }
 
     /// The server's half of the pre-game handshake, by hand (this server is lightyear alone):
-    /// it announces the registry's hash, and the client installs its registry and answers
-    /// `Ready` (step N8-5). Before that the client reads no world message.
+    /// it announces the registry's hash and sends its snapshot; the client requests it,
+    /// verifies it, installs it and answers `Ready` (steps N8-5 and N8-6). Before that the
+    /// client reads no world message.
     fn complete_handshake(&mut self) {
-        let content_hash = WireContentHash(game_content::content_hash(&self.registry).0);
-        self.server
-            .world_mut()
-            .get_mut::<MessageSender<PreGameToClient>>(self.link)
-            .unwrap()
-            .send::<PreGameChannel>(PreGameToClient::Announce { content_hash });
+        let built = game_content::build_snapshot(&self.registry).unwrap();
+        let content_hash = WireContentHash(built.hash.0);
+        self.send_pre_game(PreGameToClient::Announce { content_hash });
+        // Ordered channel: the snapshot arrives after the announcement, so after the
+        // client's request (it ignores an unrequested one).
+        self.send_pre_game(PreGameToClient::Snapshot(RegistrySnapshot {
+            decompressed_len: built.preimage_len,
+            payload: SnapshotPayload::try_from(built.compressed).unwrap(),
+        }));
         self.step_until(|net| net.client.world().contains_resource::<Blocks>());
         assert_eq!(
             *net_phase(&self.client),
             ClientPhase::InGame,
             "installed once in game"
         );
+    }
+
+    /// Server: sends `message` to the client on the pre-game channel.
+    fn send_pre_game(&mut self, message: PreGameToClient) {
+        self.server
+            .world_mut()
+            .get_mut::<MessageSender<PreGameToClient>>(self.link)
+            .unwrap()
+            .send::<PreGameChannel>(message);
     }
 
     fn step(&mut self) {
@@ -703,4 +718,135 @@ fn a_second_announcement_is_ignored() {
     assert_eq!(net.server.world().resource::<ReadyCount>().0, 1);
     assert_eq!(*net_phase(&net.client), ClientPhase::InGame);
     assert_eq!(net.client.world().resource::<Blocks>().0, net.registry);
+}
+
+/// Step N8-6: a snapshot whose content is not the announced one (a well-formed snapshot of
+/// another registry) is refused: the client installs nothing and disconnects itself.
+#[test]
+fn a_tampered_snapshot_disconnects_the_client() {
+    use lightyear::prelude::client::Disconnected;
+
+    let mut net = Net::connected(|_| {});
+    let announced = game_content::content_hash(&net.registry);
+    let air_only = BlockRegistry::new(vec![game_voxel::BlockDef {
+        name: game_voxel::AIR_NAME.to_owned(),
+        flags: game_voxel::BlockFlags::default(),
+        color: [0; 3],
+    }])
+    .unwrap();
+    let other = game_content::build_snapshot(&air_only).unwrap();
+    net.send_pre_game(PreGameToClient::Announce {
+        content_hash: WireContentHash(announced.0),
+    });
+    net.send_pre_game(PreGameToClient::Snapshot(RegistrySnapshot {
+        decompressed_len: other.preimage_len,
+        payload: SnapshotPayload::try_from(other.compressed).unwrap(),
+    }));
+    net.step_until(|net| {
+        net.client
+            .world()
+            .get::<Disconnected>(net.client_entity)
+            .is_some()
+    });
+    net.step();
+    assert!(!net.client.world().contains_resource::<Blocks>());
+    assert_eq!(*net_phase(&net.client), ClientPhase::Offline);
+}
+
+/// The snapshot of a registry holding air alone: well formed, and never the core's.
+fn air_only_snapshot() -> RegistrySnapshot {
+    let air_only = BlockRegistry::new(vec![game_voxel::BlockDef {
+        name: game_voxel::AIR_NAME.to_owned(),
+        flags: game_voxel::BlockFlags::default(),
+        color: [0; 3],
+    }])
+    .unwrap();
+    let built = game_content::build_snapshot(&air_only).unwrap();
+    RegistrySnapshot {
+        decompressed_len: built.preimage_len,
+        payload: SnapshotPayload::try_from(built.compressed).unwrap(),
+    }
+}
+
+/// The core registry's announcement and snapshot.
+fn core_handshake(registry: &BlockRegistry) -> (PreGameToClient, PreGameToClient) {
+    let built = game_content::build_snapshot(registry).unwrap();
+    (
+        PreGameToClient::Announce {
+            content_hash: WireContentHash(built.hash.0),
+        },
+        PreGameToClient::Snapshot(RegistrySnapshot {
+            decompressed_len: built.preimage_len,
+            payload: SnapshotPayload::try_from(built.compressed).unwrap(),
+        }),
+    )
+}
+
+/// Step N8-6, review: a snapshot nobody requested (no announcement before it) is ignored.
+#[test]
+fn an_unrequested_snapshot_is_ignored() {
+    let mut net = Net::connected(|_| {});
+    let (_, snapshot) = core_handshake(&net.registry.clone());
+    net.send_pre_game(snapshot);
+    for _ in 0..30 {
+        net.step();
+    }
+    assert!(!net.client.world().contains_resource::<Blocks>());
+    assert_eq!(*net_phase(&net.client), ClientPhase::AwaitingAnnounce);
+}
+
+/// Step N8-6, review: once installed, another snapshot changes nothing and gets no second
+/// `Ready`.
+#[test]
+fn a_second_snapshot_after_the_installation_is_ignored() {
+    let mut net = Net::connected(|_| {});
+    net.server
+        .init_resource::<ReadyCount>()
+        .add_systems(Update, count_ready);
+    net.complete_handshake();
+    net.step_until(|net| net.server.world().resource::<ReadyCount>().0 == 1);
+    net.send_pre_game(PreGameToClient::Snapshot(air_only_snapshot()));
+    for _ in 0..30 {
+        net.step();
+    }
+    assert_eq!(net.server.world().resource::<ReadyCount>().0, 1);
+    assert_eq!(net.client.world().resource::<Blocks>().0, net.registry);
+}
+
+/// Step N8-6, review: after a refused snapshot nothing more is read from the connection, not
+/// even a valid snapshot right behind it.
+#[test]
+fn a_valid_snapshot_after_a_refused_one_is_ignored() {
+    use lightyear::prelude::client::Disconnected;
+
+    let mut net = Net::connected(|_| {});
+    net.server
+        .init_resource::<ReadyCount>()
+        .add_systems(Update, count_ready);
+    let (announce, valid) = core_handshake(&net.registry.clone());
+    net.send_pre_game(announce);
+    net.send_pre_game(PreGameToClient::Snapshot(air_only_snapshot()));
+    net.send_pre_game(valid);
+    net.step_until(|net| {
+        net.client
+            .world()
+            .get::<Disconnected>(net.client_entity)
+            .is_some()
+    });
+    for _ in 0..10 {
+        net.step();
+    }
+    assert!(!net.client.world().contains_resource::<Blocks>());
+    assert_eq!(*net_phase(&net.client), ClientPhase::Offline);
+    assert_eq!(net.server.world().resource::<ReadyCount>().0, 0);
+    // Nothing of the valid snapshot was used: its looks were never resolved.
+    let appearances = net
+        .client
+        .world()
+        .resource::<crate::terrain::chunks::Appearances>();
+    assert_eq!(
+        *appearances.0,
+        game_voxel::BlockAppearances::default(),
+        "the valid snapshot was installed"
+    );
 }

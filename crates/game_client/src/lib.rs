@@ -22,7 +22,6 @@ use bevy::prelude::*;
 use game_content::CharacterDef;
 use game_net::NetClientPlugin;
 use game_sim::{LocalTickPlugin, SimPlugin};
-use game_voxel::BlockRegistry;
 
 /// The local agent debug channel (ADR 0027): the `game` binary adds its integrated server's
 /// methods with `debug_remote::add_method` (step D4).
@@ -32,23 +31,23 @@ pub use debug::remote as debug_remote;
 /// `game` binary makes the mailbox, publishes from its server thread and calls
 /// `server_metrics::show_server_metrics`.
 pub use debug::server_metrics;
+/// The client's phase with the server (step N8-5).
+pub use net::ClientPhase;
 pub use net::connection::{ServerConnection, ServerTarget, Transport, authentication};
 /// The view distance the server granted (single player's tests read it).
 pub use net::view_distance::GrantedViewDistance;
-/// The client's phase with the server and the registry its handshake installs (step N8-5).
-pub use net::{ClientPhase, LocalRegistry};
 use player::camera::OrbitCamera;
 pub use settings::ClientSettings;
-use terrain::chunks::Appearances;
+use terrain::chunks::PackLooks;
 pub use terrain::textures::BlockTextures;
 use toon::lighting::LightingSettings;
 
 const SKY: Color = Color::srgb(0.55, 0.78, 0.95);
 
 /// The client minus the platform: network, prediction, chunk storage and meshing. No window,
-/// input, camera or debug UI, so a headless app (`MinimalPlugins`) can run it. Needs the
-/// [`LocalRegistry`] resource (installed as `game_sim::Blocks` by the pre-game handshake) and
-/// `Assets<Mesh>` (from `DefaultPlugins`, or `init_resource` headless). Chunk meshes get no material headless, and every block shows the missing
+/// input, camera or debug UI, so a headless app (`MinimalPlugins`) can run it. Needs
+/// `Assets<Mesh>` (from `DefaultPlugins`, or `init_resource` headless); the block registry is
+/// the server's, installed as `game_sim::Blocks` by the pre-game handshake (step N8-6). Chunk meshes get no material headless, and every block shows the missing
 /// texture unless block appearances are inserted (the windowed app does).
 /// Connects once a [`ServerConnection`] resource is inserted.
 pub struct ClientCorePlugin;
@@ -72,13 +71,13 @@ impl Plugin for ClientCorePlugin {
 /// camera, characters and debug UI. It connects once the caller inserts a [`ServerConnection`].
 /// `content_dir` is the folder the content was read from: the asset server (character
 /// models) is rooted there, so blocks and models always come from the same packs.
-/// `textures` ([`content::load_block_textures`]) must be resolved against `registry`.
+/// `textures` ([`content::load_block_textures`]): the local pack's textures and appearance
+/// files, resolved against the server's registry when the handshake installs it.
 /// `settings` (the player's `client.ron`, [`settings`]) are inserted before any plugin is
 /// built, so the plugins keep them. `stop_requests` says who turns Ctrl+C and a closed console
 /// into `AppExit` ([`stop`]).
 pub fn build_app(
     settings: ClientSettings,
-    registry: BlockRegistry,
     mut textures: BlockTextures,
     humanoid: CharacterDef,
     content_dir: &Path,
@@ -87,7 +86,7 @@ pub fn build_app(
     let mut app = App::new();
     // Moved out, not cloned: once inserted, `BlockTextures` is only read for its layers
     // (`terrain::material`), then removed.
-    let appearances = Appearances::new(std::mem::take(&mut textures.appearances));
+    let looks = PackLooks(std::mem::take(&mut textures.pack));
     let ambient_brightness = settings.sections.lighting.ambient_brightness;
     settings.insert_into(&mut app);
     app.add_plugins((
@@ -97,17 +96,10 @@ pub fn build_app(
         ),
         ClientCorePlugin,
     ))
-    .add_plugins(character::CharacterPlugin(humanoid));
-    // Logged here, once `LogPlugin` runs (the textures were loaded before the app).
-    for name in &textures.missing {
-        warn!(block = %name, "no local appearance: drawn with the missing texture");
-    }
-    app
-        // The registry the pre-game handshake installs as `Blocks` (step N8-5); the server's
-        // verified snapshot replaces it in network play at step N8-6.
-        .insert_resource(net::LocalRegistry(registry))
-        .insert_resource(appearances)
-        .insert_resource(textures)
+    .add_plugins(character::CharacterPlugin(humanoid))
+    // Resolved against the server's registry by the pre-game handshake (step N8-6).
+    .insert_resource(looks)
+    .insert_resource(textures)
         .add_plugins((
             terrain::material::plugin,
             terrain::culling::plugin,

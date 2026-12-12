@@ -77,3 +77,6 @@ lightyear = { workspace = true, features = ["server"] }
 # Test-only: the one dev-dependency exception of `cargo xtask deps-check` (`DEV_DEP_EXCEPTIONS`);
 # its normal dependencies never include it.
 game_server.workspace = true
+# The `core` pack's appearance files embedded, so test clients resolve appearances like the
+# windowed one (`net/tests/harness.rs`, step N8-6).
+game_content = { workspace = true, features = ["test-support"] }

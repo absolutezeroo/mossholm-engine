@@ -5,7 +5,6 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use bevy::prelude::*;
 use game_net::PROTOCOL_ID;
-use game_voxel::BlockRegistry;
 use lightyear::prelude::Authentication;
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer};
 
@@ -18,14 +17,21 @@ pub(super) const MAX_STEPS: usize = 600;
 
 /// A client app as `build_app` makes it, minus window, rendering, input and camera:
 /// [`ClientCorePlugin`](crate::ClientCorePlugin) on `MinimalPlugins`, like the `game`
-/// binary's integrated tests, with the block `registry` (its `LocalRegistry`, installed by
-/// the pre-game handshake); then `extra` (plugins and resources a test adds), and the app is
-/// finished.
-pub(super) fn client_app(registry: &BlockRegistry, extra: impl FnOnce(&mut App)) -> App {
+/// binary's integrated tests (no registry: the server's arrives with the pre-game handshake);
+/// then `extra` (plugins and resources a test adds), and the app is finished.
+pub(super) fn client_app(extra: impl FnOnce(&mut App)) -> App {
     let mut client = App::new();
+    let looks = game_content::parse_core_appearances(
+        game_content::test_support::CORE_DIR,
+        game_content::test_support::CORE_APPEARANCE_FILES,
+        game_content::test_support::CORE_TEXTURE_FILES,
+    )
+    .unwrap();
     client
         .add_plugins((MinimalPlugins, crate::ClientCorePlugin))
-        .insert_resource(crate::LocalRegistry(registry.clone()))
+        // The `core` pack's looks, resolved against the server's registry at the handshake,
+        // as the windowed client's (`build_app`).
+        .insert_resource(crate::terrain::chunks::PackLooks(looks))
         .init_resource::<Assets<Mesh>>();
     extra(&mut client);
     client.finish();

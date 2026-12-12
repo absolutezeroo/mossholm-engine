@@ -17,7 +17,7 @@ use bevy::render::render_resource::{
     Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
 };
 use game_content::MAX_TEXTURE_LAYERS;
-use game_voxel::BlockAppearances;
+use game_content::PackAppearances;
 
 /// Width and height of every block texture, in pixels: one texel per 1/32 block, the grid of
 /// the characters (ADR 0022).
@@ -53,29 +53,27 @@ pub enum TextureError {
     TooManyLayers { file: String },
 }
 
-/// The block textures of the loaded packs: what the mesher needs (layer per face) and the
-/// pixels of each layer, layer 0 being the engine's missing-texture pattern. Inserted by
-/// [`build_app`](crate::build_app), turned into the GPU array at startup
-/// ([`super::material`]).
+/// The block textures of the loaded packs: each file's appearance by block name (texture
+/// layer per face) and the pixels of each layer, layer 0 being the engine's missing-texture
+/// pattern. Inserted by [`build_app`](crate::build_app), turned into the GPU array at startup
+/// ([`super::material`]). No registry: the appearances are resolved against the server's
+/// when the pre-game handshake installs it (step N8-6).
 #[derive(Resource)]
 pub struct BlockTextures {
-    /// Texture layer and flags per face, and tint, of every block: `build_app` moves them
-    /// into the `Appearances` resource the mesher reads (empty here afterwards).
-    pub appearances: BlockAppearances,
+    /// Each appearance file's look, by block name: `build_app` moves it into the
+    /// `PackLooks` resource (empty here afterwards).
+    pub pack: PackAppearances,
     /// Mip 0 of each layer, RGBA8 sRGB, `TEXTURE_SIZE`² pixels.
     layers: Vec<Vec<u8>>,
     /// `names[i]` is the name of layer `i + 1` (layer 0, the missing texture, has none).
     names: Vec<String>,
-    /// The blocks of the registry drawn with the missing texture for want of a local
-    /// appearance file (step N8-5): `build_app` logs each once.
-    pub missing: Vec<String>,
 }
 
 impl BlockTextures {
     /// `textures` are the pack layers in order, starting at layer 1. Every texture with a
     /// wrong size is reported, each naming its file.
     pub fn new(
-        appearances: BlockAppearances,
+        pack: PackAppearances,
         textures: Vec<DecodedTexture>,
     ) -> Result<Self, Vec<TextureError>> {
         let mut errors = Vec::new();
@@ -92,20 +90,13 @@ impl BlockTextures {
         }
         if errors.is_empty() {
             Ok(Self {
-                appearances,
+                pack,
                 layers,
                 names,
-                missing: Vec::new(),
             })
         } else {
             Err(errors)
         }
-    }
-
-    /// The same, naming the blocks without a local appearance ([`Self::missing`]).
-    pub fn with_missing(mut self, missing: Vec<String>) -> Self {
-        self.missing = missing;
-        self
     }
 
     /// The layer of the texture called `name`, if the array holds it.
@@ -292,7 +283,7 @@ mod tests {
         let mut tall = texture("content/core/assets/textures/blocks/tall.png", 32);
         tall.height = 64;
         let errors = BlockTextures::new(
-            BlockAppearances::default(),
+            PackAppearances::default(),
             vec![
                 texture("content/core/assets/textures/blocks/stone.png", 32),
                 texture("content/core/assets/textures/blocks/big.png", 64),
@@ -316,8 +307,7 @@ mod tests {
     #[test]
     fn the_image_is_an_array_with_the_missing_texture_first() {
         let textures =
-            BlockTextures::new(BlockAppearances::default(), vec![texture("stone.png", 32)])
-                .unwrap();
+            BlockTextures::new(PackAppearances::default(), vec![texture("stone.png", 32)]).unwrap();
         assert_eq!(textures.layer_count(), 2);
         let image = textures.to_image();
         let descriptor = &image.texture_descriptor;
@@ -337,7 +327,7 @@ mod tests {
             "layer 1 is the texture"
         );
         // Even a lone layer is viewed as an array.
-        let alone = BlockTextures::new(BlockAppearances::default(), Vec::new()).unwrap();
+        let alone = BlockTextures::new(PackAppearances::default(), Vec::new()).unwrap();
         let view = alone.to_image().texture_view_descriptor.unwrap();
         assert_eq!(view.dimension, Some(TextureViewDimension::D2Array));
     }
@@ -346,7 +336,7 @@ mod tests {
     #[test]
     fn layers_are_found_by_name() {
         let textures = BlockTextures::new(
-            BlockAppearances::default(),
+            PackAppearances::default(),
             vec![texture("stone.png", 32), texture("dirt.png", 32)],
         )
         .unwrap();
