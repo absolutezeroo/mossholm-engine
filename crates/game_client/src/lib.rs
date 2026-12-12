@@ -22,6 +22,7 @@ mod units;
 
 use std::path::Path;
 
+use bevy::log::LogPlugin;
 use bevy::prelude::*;
 use game_content::CharacterDef;
 use game_net::NetClientPlugin;
@@ -113,7 +114,13 @@ pub fn build_app(
     settings.insert_into(&mut app);
     app.add_plugins((
         stop::default_plugins(
-            DefaultPlugins.set(asset_plugin(content_dir)),
+            DefaultPlugins.set(asset_plugin(content_dir)).set(LogPlugin {
+                // Bevy's filter, and lightyear's UDP endpoint above `info`: it logs every new
+                // source address there (an IP in `info` logs, and a line per address a LAN
+                // peer forges; the `game` binary's integrated server logs through this app).
+                filter: format!("{}lightyear_udp::endpoint=warn", bevy::log::DEFAULT_FILTER),
+                ..default()
+            }),
             &stop_requests,
         ),
         ClientCorePlugin,

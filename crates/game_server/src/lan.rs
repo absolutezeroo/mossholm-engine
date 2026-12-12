@@ -1,0 +1,318 @@
+//! Open to LAN (step LAN-1 of `reports/First game menu M0.md`, ADR 0018 amendment of
+//! 2026-12-12): a UDP socket added to an already started netcode server, on the machine's
+//! private address, and the guards lightyear 0.31.0 lacks.
+//!
+//! - [`lan_ip`]: the machine's address on its local network (the one the OS would use for
+//!   the default route; a UDP `connect` sends nothing), refused unless private (INV-20).
+//! - [`open_lan`]: binds the server entity's UDP endpoint (`LocalAddr` + `ServerUdpIo`, then
+//!   `LinkStart`) next to the links it already serves (the integrated server's in-memory host
+//!   link). Never `Unlink` or `Stop` the server to close it: lightyear despawns every link
+//!   then, the host's included; LAN stays open until the world closes.
+//! - Guards, for every UDP server (the dedicated one too): lightyear spawns a link for every new
+//!   source address, with no filter and no reaping. A link from outside the local network, or
+//!   past `max_pending_udp_links` waiting ones, has every packet dropped before netcode reads
+//!   it (despawning it at once would make lightyear log an error per packet and spawn it
+//!   again); a waiting link may send `pending_link_packets_per_second`, the rest is dropped;
+//!   a link that does not authenticate within `lan_link_timeout_ms` is despawned (a peer that
+//!   keeps sending is spawned again: about two lightyear log lines per timeout). Bounds
+//!   lightyear still lacks: its UDP endpoint keeps an address entry until that address sends
+//!   again, and netcode logs a warning per undecryptable request of a waiting peer within its
+//!   budget: LAN is for a trusted network until X1.
+
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use std::time::Duration;
+
+use bevy::prelude::*;
+use lightyear::connection::ConnectionSystems;
+use lightyear::link::LinkSystems;
+use lightyear::prelude::endpoint::UdpLinkOfIO;
+use lightyear::prelude::server::ServerUdpIo;
+use lightyear::prelude::{Connected, Link, LinkOf, LinkStart, Linked, LocalAddr, PeerAddr};
+
+use crate::config::{Exposure, ExposureError, check_exposure};
+
+/// Default of `lan_port`: 0, the OS picks a free port when LAN opens.
+pub const DEFAULT_LAN_PORT: u32 = 0;
+/// Range of `lan_port`.
+pub const LAN_PORT_RANGE: std::ops::RangeInclusive<u32> = 0..=65_535;
+/// Default of `lan_link_timeout_ms`: how long a new UDP link may stay unauthenticated.
+pub const DEFAULT_LAN_LINK_TIMEOUT_MS: u32 = 10_000;
+/// Range of `lan_link_timeout_ms`.
+pub const LAN_LINK_TIMEOUT_MS_RANGE: std::ops::RangeInclusive<u32> = 1_000..=120_000;
+/// Default of `max_pending_udp_links`: UDP links waiting to authenticate, all peers together.
+pub const DEFAULT_MAX_PENDING_UDP_LINKS: u32 = 64;
+/// Range of `max_pending_udp_links`.
+pub const MAX_PENDING_UDP_LINKS_RANGE: std::ops::RangeInclusive<u32> = 4..=4_096;
+/// Default of `pending_link_packets_per_second`: what a link waiting to authenticate may send
+/// netcode (a handshake needs a few packets; more is dropped before netcode reads it).
+pub const DEFAULT_PENDING_LINK_PACKETS_PER_SECOND: u32 = 10;
+/// Range of `pending_link_packets_per_second`.
+pub const PENDING_LINK_PACKETS_PER_SECOND_RANGE: std::ops::RangeInclusive<u32> = 2..=1_000;
+
+/// The UDP guards' limits (`ServerConfig::lan_limits`).
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LanLimits {
+    /// A UDP link not connected after this long is despawned.
+    pub link_timeout: Duration,
+    /// Past this many UDP links waiting to authenticate, a new one is ignored like an outside
+    /// peer (until it is reaped).
+    pub max_pending_links: u32,
+    /// Packets a waiting link may send per second (also its burst); the rest is dropped.
+    pub pending_packets_per_second: u32,
+}
+
+impl Default for LanLimits {
+    fn default() -> Self {
+        Self {
+            link_timeout: Duration::from_millis(u64::from(DEFAULT_LAN_LINK_TIMEOUT_MS)),
+            max_pending_links: DEFAULT_MAX_PENDING_UDP_LINKS,
+            pending_packets_per_second: DEFAULT_PENDING_LINK_PACKETS_PER_SECOND,
+        }
+    }
+}
+
+/// What the guards did, for logs and tests. A peer that keeps sending is spawned again after
+/// each reaping, so it counts once per `link_timeout`.
+#[derive(Resource, Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LanGuardCounts {
+    /// Links from outside the local network whose packets are dropped.
+    pub outside_links: u64,
+    /// Links ignored because `max_pending_links` were already waiting.
+    pub capped_links: u64,
+    /// Packets dropped past a waiting link's budget.
+    pub over_budget_packets: u64,
+    /// Links despawned for not authenticating in time.
+    pub reaped_links: u64,
+}
+
+/// UDP links waiting to authenticate (`UdpLinkOfIO`, neither `Connected` nor ignored), kept by
+/// observers: never counted by walking them.
+#[derive(Resource, Default, Debug)]
+struct PendingLinks(u32);
+
+/// A UDP link seen for the first time at this real time (`Time<Real>::elapsed`).
+#[derive(Component, Clone, Copy, Debug)]
+struct FirstSeen(Duration);
+
+/// A UDP link whose packets are all dropped: from outside the local network, or past the cap
+/// of waiting links.
+#[derive(Component, Clone, Copy, Debug)]
+struct IgnoredPeer;
+
+/// A waiting link's packet budget (a token bucket refilled per real second).
+#[derive(Component, Clone, Copy, Debug)]
+struct PacketBudget {
+    tokens: u32,
+    refilled: Duration,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum LanError {
+    #[error("no local network address: {0} (is this machine on a network?)")]
+    NoLanAddress(String),
+    #[error(transparent)]
+    Exposure(#[from] ExposureError),
+    #[error("{0} is the loopback address: LAN needs the machine's network address")]
+    Loopback(IpAddr),
+    #[error("could not open UDP {0} (see the error above)")]
+    Bind(SocketAddr),
+    #[error("the world is already open to LAN")]
+    AlreadyOpen,
+}
+
+/// The machine's private address on its local network: the source address the OS picks for
+/// the default route (a UDP `connect` to a documentation address sends nothing). Refused when
+/// it is not a private, link-local or unique-local address (INV-20).
+pub fn lan_ip() -> Result<IpAddr, LanError> {
+    let probe = || -> std::io::Result<IpAddr> {
+        let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
+        // TEST-NET-1 (RFC 5737): never answered, nothing is sent by `connect`.
+        socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9))?;
+        Ok(socket.local_addr()?.ip())
+    };
+    let ip = probe().map_err(|error| LanError::NoLanAddress(error.to_string()))?;
+    match check_exposure(ip, true)? {
+        Exposure::Lan => Ok(ip),
+        Exposure::Loopback => Err(LanError::Loopback(ip)),
+    }
+}
+
+/// Opens the started netcode server `server` to UDP on `address` (port 0: the OS picks) and
+/// returns the address bound. The app's error handler must not panic (`add_server_plugins`
+/// sets one that logs): the bind's error goes there. Loopback is accepted (tests); anything but a private address
+/// otherwise is refused (INV-20). The links the server already serves keep working.
+pub fn open_lan(
+    world: &mut World,
+    server: Entity,
+    address: SocketAddr,
+) -> Result<SocketAddr, LanError> {
+    check_exposure(address.ip(), true)?;
+    if world.get::<ServerUdpIo>(server).is_some() {
+        return Err(LanError::AlreadyOpen);
+    }
+    world
+        .entity_mut(server)
+        .insert((LocalAddr(address), ServerUdpIo));
+    world.trigger(LinkStart { entity: server });
+    world.flush();
+    // The bind runs in an observer: its error went to the error handler.
+    if world.get::<Linked>(server).is_none() {
+        world
+            .entity_mut(server)
+            .remove::<(LocalAddr, ServerUdpIo)>();
+        return Err(LanError::Bind(address));
+    }
+    Ok(world
+        .get::<LocalAddr>(server)
+        .map_or(address, |bound| bound.0))
+}
+
+pub fn plugin(app: &mut App) {
+    app.init_resource::<LanLimits>()
+        .init_resource::<LanGuardCounts>()
+        .init_resource::<PendingLinks>()
+        .add_observer(mark_new_udp_link)
+        .add_observer(count_connected_link)
+        .add_observer(count_removed_link)
+        .add_systems(
+            PreUpdate,
+            drop_unwanted_packets
+                .after(LinkSystems::Receive)
+                .before(ConnectionSystems::Receive),
+        )
+        .add_systems(Update, reap_unauthenticated_links);
+}
+
+/// A peer on this machine or the local network (`check_exposure`'s rule for bind addresses).
+/// Its address can be forged on the LAN, and a NAT can hide an outside one: a defence in
+/// depth only. INV-20's barrier is the bind on a private address with no port forwarding.
+pub fn is_local_peer(ip: IpAddr) -> bool {
+    check_exposure(ip, true).is_ok()
+}
+
+/// Dates a new UDP link at the flush that spawns it (whatever the schedule's order), and
+/// ignores it when it comes from outside the local network or too many links already wait.
+fn mark_new_udp_link(
+    add: On<'_, '_, Add<UdpLinkOfIO>>,
+    peers: Query<'_, '_, &PeerAddr>,
+    time: Res<'_, Time<Real>>,
+    limits: Res<'_, LanLimits>,
+    mut pending: ResMut<'_, PendingLinks>,
+    mut counts: ResMut<'_, LanGuardCounts>,
+    mut commands: Commands<'_, '_>,
+) {
+    let link = add.event_target();
+    let now = time.elapsed();
+    let mut entity = commands.entity(link);
+    entity.insert((
+        FirstSeen(now),
+        PacketBudget {
+            tokens: limits.pending_packets_per_second,
+            refilled: now,
+        },
+    ));
+    let outside = peers
+        .get(link)
+        .is_ok_and(|peer| !is_local_peer(peer.0.ip()));
+    if outside {
+        entity.insert(IgnoredPeer);
+        counts.outside_links += 1;
+        // Never the address in `info` logs (personal data).
+        if let Ok(peer) = peers.get(link) {
+            debug!(peer = %peer.0, "UDP link from outside the local network: ignored");
+        }
+    } else if pending.0 >= limits.max_pending_links {
+        entity.insert(IgnoredPeer);
+        counts.capped_links += 1;
+        debug!(?link, "too many UDP links waiting to authenticate: ignored");
+    } else {
+        // Only the links that may authenticate count: ignored ones never take a LAN guest's
+        // place (an outside flood cannot fill the cap).
+        pending.0 = pending.0.saturating_add(1);
+    }
+}
+
+/// A UDP link that authenticated no longer waits.
+fn count_connected_link(
+    add: On<'_, '_, Add<Connected>>,
+    links: Query<'_, '_, (), With<UdpLinkOfIO>>,
+    mut pending: ResMut<'_, PendingLinks>,
+) {
+    if links.contains(add.event_target()) {
+        pending.0 = pending.0.saturating_sub(1);
+    }
+}
+
+/// A UDP link gone while it waited (and counted) no longer waits.
+fn count_removed_link(
+    remove: On<'_, '_, Remove<UdpLinkOfIO>>,
+    not_waiting: Query<'_, '_, (), Or<(With<Connected>, With<IgnoredPeer>)>>,
+    mut pending: ResMut<'_, PendingLinks>,
+) {
+    if !not_waiting.contains(remove.event_target()) {
+        pending.0 = pending.0.saturating_sub(1);
+    }
+}
+
+/// Before netcode reads them: drops everything an ignored peer sent, and what a waiting link
+/// sends past its budget (an unauthenticated peer could otherwise make netcode log a warning
+/// per packet).
+fn drop_unwanted_packets(
+    mut ignored: Query<'_, '_, &mut Link, (With<UdpLinkOfIO>, With<IgnoredPeer>)>,
+    mut waiting: Query<
+        '_,
+        '_,
+        (&mut Link, &mut PacketBudget),
+        (With<UdpLinkOfIO>, Without<IgnoredPeer>, Without<Connected>),
+    >,
+    time: Res<'_, Time<Real>>,
+    limits: Res<'_, LanLimits>,
+    mut counts: ResMut<'_, LanGuardCounts>,
+) {
+    for mut link in &mut ignored {
+        link.recv.drain().for_each(drop);
+    }
+    let now = time.elapsed();
+    let rate = limits.pending_packets_per_second;
+    for (mut link, mut budget) in &mut waiting {
+        let whole_seconds = now.saturating_sub(budget.refilled).as_secs();
+        if whole_seconds > 0 {
+            budget.tokens = rate;
+            budget.refilled = now;
+        }
+        let packets: Vec<_> = link.recv.drain().collect();
+        let kept = packets.len().min(budget.tokens as usize);
+        budget.tokens -= u32::try_from(kept).unwrap_or(budget.tokens);
+        counts.over_budget_packets += (packets.len() - kept) as u64;
+        for packet in packets.into_iter().take(kept) {
+            link.recv.push_raw(packet);
+        }
+    }
+}
+
+/// Despawns the UDP links still not connected after `LanLimits::link_timeout` (a scan, a
+/// wrong game, an outside peer): lightyear keeps them for ever otherwise.
+fn reap_unauthenticated_links(
+    links: Query<
+        '_,
+        '_,
+        (Entity, &FirstSeen),
+        (With<UdpLinkOfIO>, With<LinkOf>, Without<Connected>),
+    >,
+    time: Res<'_, Time<Real>>,
+    limits: Res<'_, LanLimits>,
+    mut counts: ResMut<'_, LanGuardCounts>,
+    mut commands: Commands<'_, '_>,
+) {
+    let now = time.elapsed();
+    for (link, seen) in &links {
+        if now.saturating_sub(seen.0) >= limits.link_timeout {
+            commands.entity(link).despawn();
+            counts.reaped_links += 1;
+            debug!(?link, "UDP link not authenticated in time: dropped");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

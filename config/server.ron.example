@@ -157,6 +157,18 @@
     // Single player only: how many guests the world can take besides its host once
     //                  opened to the local network (fixed when the world starts). Range: 0 to 15.
     max_lan_guests: 4,
+    // Single player only: the UDP port the world opens to the local network on; 0
+    // lets the system pick a free one. Range: 0 to 65535.
+    lan_port: 0,
+    // Milliseconds a new UDP connection may take to authenticate before it is
+    // dropped (scans, wrong games). Range: 1000 to 120000.
+    lan_link_timeout_ms: 10000,
+    // UDP connections waiting to authenticate, all together; past it a new one is
+    // ignored until it times out. Range: 4 to 4096.
+    max_pending_udp_links: 64,
+    // Packets per second a UDP connection may send while it authenticates; the rest
+    // is dropped. Range: 2 to 1000.
+    pending_link_packets_per_second: 10,
     // Milliseconds a login may wait for its player to be read from the world
     // database (and for its earlier saves to be confirmed). Past it the login is
     // refused, never turned into a new player at the spawn point. Range: 100 to 120000.
@@ -209,5 +221,5 @@
     db_quick_check: true,
     // Log filter, tracing EnvFilter syntax ("info", "info,game_server=debug").
     // RUST_LOG, when set, adds its directives on top (dedicated server only).
-    log_filter: "info",
+    log_filter: "info,lightyear_udp::endpoint=warn",
 )

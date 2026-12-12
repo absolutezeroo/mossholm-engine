@@ -36,6 +36,11 @@ use crate::edit::{
     EDIT_BURST, EDIT_BURST_RANGE, EDIT_REFILL_TICKS, EDIT_REFILL_TICKS_RANGE, EditLimits,
     MAX_EDIT_REQUESTS_PER_FRAME,
 };
+use crate::lan::{
+    DEFAULT_LAN_LINK_TIMEOUT_MS, DEFAULT_LAN_PORT, DEFAULT_MAX_PENDING_UDP_LINKS,
+    DEFAULT_PENDING_LINK_PACKETS_PER_SECOND, LAN_LINK_TIMEOUT_MS_RANGE, LAN_PORT_RANGE, LanLimits,
+    MAX_PENDING_UDP_LINKS_RANGE, PENDING_LINK_PACKETS_PER_SECOND_RANGE,
+};
 use crate::metrics::{
     DEFAULT_SLOW_TICK_LOG_INTERVAL_MS, DEFAULT_SLOW_TICK_MS, SLOW_TICK_LOG_INTERVAL_MS_RANGE,
     SLOW_TICK_MS_RANGE, SlowTickSettings,
@@ -88,8 +93,10 @@ pub const DEFAULT_MAX_LAN_GUESTS: u32 = 4;
 /// Range of `max_lan_guests`: with the host, at most `MAX_PLAYERS` (checked at compile time).
 pub const MAX_LAN_GUESTS_RANGE: std::ops::RangeInclusive<u32> = 0..=15;
 const _: () = assert!((*MAX_LAN_GUESTS_RANGE.end() as usize) < MAX_PLAYERS);
-/// Default log filter (`tracing` `EnvFilter` syntax).
-const DEFAULT_LOG_FILTER: &str = "info";
+/// Default log filter (`tracing` `EnvFilter` syntax). lightyear's UDP endpoint logs every new
+/// source address at `info`: never an IP in `info` logs (personal data), and a log line per
+/// address a peer forges.
+const DEFAULT_LOG_FILTER: &str = "info,lightyear_udp::endpoint=warn";
 /// About 512 KiB to 2 GiB of cached chunk columns (32 KiB each). Here rather than next to its
 /// default: `game_worldgen` has no configuration.
 const COLUMN_CACHE_RANGE: RangeInclusive<usize> = 16..=65_536;
@@ -568,6 +575,42 @@ server_settings! {
                  opened to the local network (fixed when the world starts). Range: {} to {}.",
                 MAX_LAN_GUESTS_RANGE.start(),
                 MAX_LAN_GUESTS_RANGE.end()
+            );
+        /// The UDP port LAN opens on (`lan.rs`, step LAN-1); 0 lets the OS pick.
+        lan_port: u32 = DEFAULT_LAN_PORT,
+            range(LAN_PORT_RANGE),
+            format!(
+                "Single player only: the UDP port the world opens to the local network on; 0\n\
+                 lets the system pick a free one. Range: {} to {}.",
+                LAN_PORT_RANGE.start(),
+                LAN_PORT_RANGE.end()
+            );
+        /// How long a new UDP link may stay unauthenticated, in ms (`lan.rs`).
+        lan_link_timeout_ms: u32 = DEFAULT_LAN_LINK_TIMEOUT_MS,
+            range(LAN_LINK_TIMEOUT_MS_RANGE),
+            format!(
+                "Milliseconds a new UDP connection may take to authenticate before it is\n\
+                 dropped (scans, wrong games). Range: {} to {}.",
+                LAN_LINK_TIMEOUT_MS_RANGE.start(),
+                LAN_LINK_TIMEOUT_MS_RANGE.end()
+            );
+        /// UDP links waiting to authenticate, all peers together (`lan.rs`).
+        max_pending_udp_links: u32 = DEFAULT_MAX_PENDING_UDP_LINKS,
+            range(MAX_PENDING_UDP_LINKS_RANGE),
+            format!(
+                "UDP connections waiting to authenticate, all together; past it a new one is\n\
+                 ignored until it times out. Range: {} to {}.",
+                MAX_PENDING_UDP_LINKS_RANGE.start(),
+                MAX_PENDING_UDP_LINKS_RANGE.end()
+            );
+        /// Packets per second a waiting UDP link may send (`lan.rs`).
+        pending_link_packets_per_second: u32 = DEFAULT_PENDING_LINK_PACKETS_PER_SECOND,
+            range(PENDING_LINK_PACKETS_PER_SECOND_RANGE),
+            format!(
+                "Packets per second a UDP connection may send while it authenticates; the rest\n\
+                 is dropped. Range: {} to {}.",
+                PENDING_LINK_PACKETS_PER_SECOND_RANGE.start(),
+                PENDING_LINK_PACKETS_PER_SECOND_RANGE.end()
             );
         /// How long a join may wait for its player's load, in ms (`session/join.rs`).
         player_load_timeout_ms: u32 = DEFAULT_PLAYER_LOAD_TIMEOUT_MS,
@@ -1158,6 +1201,20 @@ impl ServerConfig {
             host: false,
             max_fly_speed: self.max_fly_speed.value,
         }
+    }
+
+    /// The UDP guards' limits (`lan.rs`).
+    pub fn lan_limits(&self) -> LanLimits {
+        LanLimits {
+            link_timeout: Duration::from_millis(u64::from(self.lan_link_timeout_ms.value)),
+            max_pending_links: self.max_pending_udp_links.value,
+            pending_packets_per_second: self.pending_link_packets_per_second.value,
+        }
+    }
+
+    /// The port LAN opens on (validated by `load`: at most 65,535).
+    pub fn lan_port(&self) -> u16 {
+        u16::try_from(self.lan_port.value).unwrap_or(0)
     }
 
     /// How long a join may wait for its player's load (validated by `load`).

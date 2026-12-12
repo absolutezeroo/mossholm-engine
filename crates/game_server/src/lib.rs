@@ -20,6 +20,7 @@
 mod config;
 pub mod edit;
 mod intents;
+pub mod lan;
 pub mod metrics;
 mod session;
 pub mod shutdown;
@@ -73,6 +74,8 @@ impl Plugin for ServerPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(NetServerPlugin)
             .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>())
+            // The UDP guards: outside peers ignored, unauthenticated links reaped (LAN-1).
+            .add_plugins(lan::plugin)
             .add_plugins((
                 session::plugin,
                 edit::plugin,

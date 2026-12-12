@@ -2535,3 +2535,140 @@ fn a_link_refused_while_its_player_loads_gets_no_player() {
     assert_eq!(sessions.online(), 0);
     assert_eq!(sessions.joining(), 0, "the identity is free again");
 }
+
+/// Step LAN-1 (ADR 0018 amendment of 2026-12-12): a server already started on its in-memory
+/// host link (the integrated server) opens to UDP, and a second client joins it over UDP
+/// while the host stays connected: netcode serves both transports at once. Read in the
+/// lightyear 0.31.0 sources, proved here.
+#[test]
+fn a_started_server_opens_to_udp_and_serves_both_links() {
+    use lightyear::prelude::endpoint::UdpLinkOfIO;
+    use lightyear::prelude::server::NetcodeServer;
+    use lightyear::prelude::{LocalAddr, UdpIo};
+
+    let mut net = Net::new();
+    let server_entity = {
+        let world = net.server.world_mut();
+        world
+            .query_filtered::<Entity, With<NetcodeServer>>()
+            .single(world)
+            .unwrap()
+    };
+    let bound = game_server::lan::open_lan(
+        net.server.world_mut(),
+        server_entity,
+        SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 0),
+    )
+    .unwrap();
+    assert_ne!(bound.port(), 0, "the OS picked a port");
+
+    let mut guest = App::new();
+    guest
+        .add_plugins((MinimalPlugins, NetClientPlugin))
+        .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>())
+        .insert_resource(Blocks(registry()));
+    guest.finish();
+    guest.cleanup();
+    let auth = Authentication::Manual {
+        server_addr: bound,
+        client_id: 2,
+        private_key: DEV_PRIVATE_KEY,
+        protocol_id: PROTOCOL_ID,
+    };
+    let guest_entity = guest
+        .world_mut()
+        .spawn((
+            Client,
+            ReplicationReceiver,
+            NetcodeClient::new(auth, default()).unwrap(),
+            UdpIo::default(),
+            LocalAddr(SocketAddr::new(
+                std::net::IpAddr::V4(Ipv4Addr::LOCALHOST),
+                0,
+            )),
+            PeerAddr(bound),
+        ))
+        .id();
+    guest.world_mut().trigger(Connect {
+        entity: guest_entity,
+    });
+    let deadline = std::time::Instant::now() + DEADLINE;
+    while guest.world().get::<Connected>(guest_entity).is_none() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the UDP guest never connected"
+        );
+        net.step();
+        guest.insert_resource(TimeUpdateStrategy::ManualInstant(net.now));
+        guest.update();
+    }
+    // Past netcode's 3 s client timeout: both links are still served, the host's in memory
+    // and the guest's over UDP (a server that stopped serving one would have dropped it).
+    for _ in 0..150 {
+        net.step();
+        guest.insert_resource(TimeUpdateStrategy::ManualInstant(net.now));
+        guest.update();
+    }
+    let udp_links = {
+        let world = net.server.world_mut();
+        world
+            .query_filtered::<(), (With<LinkOf>, With<Connected>, With<UdpLinkOfIO>)>()
+            .iter(world)
+            .count()
+    };
+    assert_eq!(udp_links, 1, "the guest's link, over UDP");
+    assert!(
+        net.server.world().get::<Connected>(net.link).is_some(),
+        "the host's link"
+    );
+    assert!(
+        net.client
+            .world()
+            .get::<Connected>(net.client_entity)
+            .is_some()
+    );
+    assert!(guest.world().get::<Connected>(guest_entity).is_some());
+}
+
+/// `open_lan` on a port another socket holds fails, leaves the server as it was (the host
+/// still served), and a later opening on a free port works.
+#[test]
+fn a_failed_lan_opening_changes_nothing_and_can_be_retried() {
+    use lightyear::prelude::server::{NetcodeServer, ServerUdpIo};
+
+    let mut net = Net::new();
+    // As `add_server_plugins` does: the bind's error is logged, never a panic.
+    net.server.set_error_handler(bevy::ecs::error::warn);
+    let server_entity = {
+        let world = net.server.world_mut();
+        world
+            .query_filtered::<Entity, With<NetcodeServer>>()
+            .single(world)
+            .unwrap()
+    };
+    let taken = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let error = game_server::lan::open_lan(
+        net.server.world_mut(),
+        server_entity,
+        taken.local_addr().unwrap(),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(error, game_server::lan::LanError::Bind(_)),
+        "{error}"
+    );
+    assert!(
+        net.server
+            .world()
+            .get::<ServerUdpIo>(server_entity)
+            .is_none()
+    );
+    net.steps(5);
+    assert!(net.server.world().get::<Connected>(net.link).is_some());
+    game_server::lan::open_lan(
+        net.server.world_mut(),
+        server_entity,
+        SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 0),
+    )
+    .unwrap();
+}
