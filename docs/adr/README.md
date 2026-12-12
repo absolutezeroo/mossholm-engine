@@ -23,7 +23,7 @@ As long as an ADR is "Proposed", the decision is a recommendation: validate it (
 | 0015 | [Pure `game_worldgen` crate, without Bevy, deterministic from the seed](0015-crate-game-worldgen.md) | Proposed (amended on 2026-12-07 and 2026-12-12) |
 | 0016 | [Coarse global map computed at server start, read-only input to chunk generation](0016-coarse-global-map-computed-at-server-start.md) | Proposed |
 | 0017 | [Static water, non-solid `core:water` block placed by generation, `LIQUID` flag](0017-static-water.md) | Proposed |
-| 0018 | [Integrated server for solo and LAN, in a `game` binary that assembles `game_client` and `game_server`](0018-integrated-server-solo-and-lan.md) | Proposed |
+| 0018 | [Integrated server for solo and LAN, in a `game` binary that assembles `game_client` and `game_server`](0018-integrated-server-solo-and-lan.md) | Proposed (amended on 2026-12-11 and 2026-12-12) |
 | 0019 | [Biome tint: per-column biome ids in `ChunkData`, blended client-side into the vertex colour](0019-biome-tint.md) | Proposed |
 | 0020 | [Layered configuration in RON: server file, world settings locked at creation, client file](0020-layered-configuration.md) | Accepted |
 | 0021 | [Block definition model: one id per state, engine behaviours selected by data, fields split by consumer](0021-block-definition-model.md) | Accepted |
@@ -33,3 +33,4 @@ As long as an ADR is "Proposed", the decision is a recommendation: validate it (
 | 0025 | [Inventory protocol: closed slot intents with expectations, server-computed results, slot deltas on a new `Ui` channel](0025-inventory-protocol.md) | Accepted |
 | 0026 | [Server-granted fly mode: a held input bit simulated in `game_sim`, gated by a replicated capability](0026-server-granted-fly-mode.md) | Accepted |
 | 0027 | [Local agent debug channel: Bevy Remote Protocol on loopback, behind a dev feature, with an allowlist of methods](0027-local-agent-debug-channel.md) | Accepted |
+| 0028 | [Client app states and in-process session lifecycle](0028-client-app-states-and-in-process-session-lifecycle.md) | Proposed |
