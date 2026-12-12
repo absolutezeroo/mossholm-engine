@@ -62,6 +62,12 @@ pub struct JoinLimits {
     /// Server ticks between two interval saves of a player (`player_save_interval_ticks`,
     /// `saves.rs`).
     pub save_interval_ticks: u32,
+    /// Server ticks a connected client may take to answer `Ready` (`pre_game_timeout_ms`,
+    /// `pre_game.rs`, step N8-4).
+    pub pre_game_timeout_ticks: u32,
+    /// A link is refused at this many out-of-turn pre-game messages
+    /// (`pre_game_violation_limit`).
+    pub pre_game_violation_limit: u32,
 }
 
 impl Default for JoinLimits {
@@ -73,15 +79,22 @@ impl Default for JoinLimits {
 impl JoinLimits {
     /// The limits of a timeout of `ms` milliseconds, rounded up to whole ticks (at least 1).
     pub fn from_timeout_ms(ms: u32) -> Self {
-        // From the exact rate, not `TICK_DURATION` (truncated to the nanosecond, it would make
-        // 10 s last 300.000003 ticks, rounded up to 301).
-        let ticks = (u64::from(ms) * u64::from(TICK_HZ)).div_ceil(1_000).max(1);
         Self {
-            load_timeout_ticks: u32::try_from(ticks).unwrap_or(u32::MAX),
+            load_timeout_ticks: ticks_of_ms(ms),
             max_rise_blocks: DEFAULT_MAX_RISE_BLOCKS,
             save_interval_ticks: DEFAULT_SAVE_INTERVAL_TICKS,
+            pre_game_timeout_ticks: ticks_of_ms(super::pre_game::DEFAULT_PRE_GAME_TIMEOUT_MS),
+            pre_game_violation_limit: super::pre_game::DEFAULT_PRE_GAME_VIOLATION_LIMIT,
         }
     }
+}
+
+/// `ms` milliseconds in whole server ticks, rounded up (at least 1).
+pub fn ticks_of_ms(ms: u32) -> u32 {
+    // From the exact rate, not `TICK_DURATION` (truncated to the nanosecond, it would make
+    // 10 s last 300.000003 ticks, rounded up to 301).
+    let ticks = (u64::from(ms) * u64::from(TICK_HZ)).div_ceil(1_000).max(1);
+    u32::try_from(ticks).unwrap_or(u32::MAX)
 }
 
 /// Why a login gets no player.
@@ -155,6 +168,11 @@ impl Sessions {
     /// Players online.
     pub fn online(&self) -> usize {
         self.online.len()
+    }
+
+    /// Identities joining (their player loading).
+    pub fn joining(&self) -> usize {
+        self.joining.len()
     }
 
     /// The player `identity` resolved to this run, if it did.

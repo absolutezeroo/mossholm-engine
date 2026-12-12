@@ -2415,3 +2415,123 @@ fn out_of_turn_pre_game_messages_are_counted_and_change_nothing() {
     );
     assert!(session_player(&mut refused).is_none());
 }
+
+/// Step N8-4: a client that never answers `Ready` is refused at the pre-game timeout.
+#[test]
+fn a_client_silent_past_the_pre_game_timeout_is_refused() {
+    let mut net = Net::with(NetOptions {
+        handshake: Handshake::Silent,
+        join: game_server::JoinLimits {
+            pre_game_timeout_ticks: 20,
+            ..game_server::JoinLimits::default()
+        },
+        ..NetOptions::default()
+    });
+    // Not before its timeout: still awaiting two ticks before it.
+    let Some(LinkPhase::AwaitingContent { since, .. }) = link_phase(&net) else {
+        panic!("refused before its timeout");
+    };
+    let elapsed = |net: &Net| {
+        net.server
+            .world()
+            .resource::<game_sim::Tick>()
+            .0
+            .wrapping_sub(since.0)
+    };
+    net.step_until(|net| elapsed(net) >= 18);
+    assert!(elapsed(&net) < 20, "stepped past the timeout");
+    assert!(
+        matches!(link_phase(&net), Some(LinkPhase::AwaitingContent { .. })),
+        "refused before its timeout"
+    );
+    net.step_until(|net| link_phase(net) == Some(LinkPhase::Refused(RefusalReason::Timeout)));
+    net.step_until(|net| {
+        net.client
+            .world()
+            .resource::<PreGame>()
+            .received
+            .contains(&PreGameToClient::Refused(RefusalReason::Timeout))
+    });
+    assert!(session_player(&mut net).is_none());
+}
+
+/// Step N8-4: a playing client that sends pre-game messages out of turn up to the limit is
+/// refused and quarantined: its player despawned (its session ended), its link no longer
+/// edits, streams nor replicates.
+#[test]
+fn a_client_past_the_violation_limit_is_refused_and_quarantined() {
+    use game_server::streaming::ChunkStream;
+
+    let mut net = Net::new();
+    net.step_until(|net| session_player(net).is_some());
+    let limit = game_server::JoinLimits::default().pre_game_violation_limit;
+    let tolerated = vec![PreGameToServer::RequestSnapshot; limit as usize - 1];
+    send_pre_game(&mut net, &tolerated);
+    net.step_until(|net| {
+        net.server.world().get::<PreGameViolations>(net.link) == Some(&PreGameViolations(limit - 1))
+    });
+    net.steps(10);
+    assert_eq!(
+        link_phase(&net),
+        Some(LinkPhase::Ready),
+        "refused below the limit"
+    );
+    assert!(session_player(&mut net).is_some());
+    send_pre_game(&mut net, &[PreGameToServer::RequestSnapshot]);
+    net.step_until(|net| link_phase(net) == Some(LinkPhase::Refused(RefusalReason::Violation)));
+    net.step_until(|net| session_player(net).is_none());
+    assert!(net.server_players().is_empty());
+    assert_eq!(net.server.world().resource::<Sessions>().online(), 0);
+    let link = net.server.world().entity(net.link);
+    assert!(!link.contains::<game_server::edit::EditLimiter>());
+    assert!(!link.contains::<ChunkStream>());
+    assert!(!link.contains::<lightyear::prelude::ReplicationSender>());
+    assert_eq!(
+        net.server.world().get::<PreGameViolations>(net.link),
+        Some(&PreGameViolations(limit))
+    );
+}
+
+/// Step N8-4, review: without a world database a `Ready` spawns its player in the same frame,
+/// through commands; violations that arrive with it refuse the link, and the player spawned
+/// that frame is despawned too (it survived while the refusal looked for players itself).
+#[test]
+fn a_player_spawned_in_the_frame_of_its_refusal_is_despawned() {
+    let mut net = Net::with(NetOptions {
+        handshake: Handshake::Silent,
+        ..NetOptions::default()
+    });
+    let hash = net.server.world().resource::<ContentSnapshot>().hash();
+    let limit = game_server::JoinLimits::default().pre_game_violation_limit as usize;
+    let mut burst = vec![PreGameToServer::Ready { content_hash: hash }];
+    burst.extend(vec![PreGameToServer::RequestSnapshot; limit + 1]);
+    send_pre_game(&mut net, &burst);
+    net.step_until(|net| link_phase(net) == Some(LinkPhase::Refused(RefusalReason::Violation)));
+    net.steps(10);
+    assert!(session_player(&mut net).is_none());
+    assert!(net.server_players().is_empty());
+    assert_eq!(net.server.world().resource::<Sessions>().online(), 0);
+}
+
+/// Step N8-4, review: a link refused while its player loads gets no player when the load
+/// answers, and its identity is free again.
+#[test]
+fn a_link_refused_while_its_player_loads_gets_no_player() {
+    let (mut net, manual) = Net::with_manual_player_loads(NetOptions::default());
+    let load = loop {
+        if let Some(load) = manual.next() {
+            break load;
+        }
+        net.steps(1);
+    };
+    let limit = game_server::JoinLimits::default().pre_game_violation_limit as usize;
+    send_pre_game(&mut net, &vec![PreGameToServer::RequestSnapshot; limit]);
+    net.step_until(|net| link_phase(net) == Some(LinkPhase::Refused(RefusalReason::Violation)));
+    load.answer(Ok(game_persistence::PlayerLookup::Absent));
+    net.steps(30);
+    assert!(session_player(&mut net).is_none());
+    assert!(net.server_players().is_empty());
+    let sessions = net.server.world().resource::<Sessions>();
+    assert_eq!(sessions.online(), 0);
+    assert_eq!(sessions.joining(), 0, "the identity is free again");
+}

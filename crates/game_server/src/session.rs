@@ -18,12 +18,17 @@ use game_sim::{FLY_SPEED_MAX, MoveAbilities};
 pub use identity::{HostLink, LinkIdentity};
 pub use ids::PlayerIds;
 pub(crate) use join::Joining;
+pub use join::ticks_of_ms;
 pub use join::{
     DEFAULT_PLAYER_LOAD_TIMEOUT_MS, JoinLimits, JoinRefusal, PLAYER_LOAD_TIMEOUT_MS_RANGE,
     SessionPlayer, Sessions,
 };
 pub use placement::{DEFAULT_MAX_RISE_BLOCKS, MAX_RISE_BLOCKS_RANGE, Placing};
-pub use pre_game::{ContentSnapshot, LinkPhase, PreGameViolations, insert_world_registry};
+pub use pre_game::{
+    ContentSnapshot, DEFAULT_PRE_GAME_TIMEOUT_MS, DEFAULT_PRE_GAME_VIOLATION_LIMIT, LinkPhase,
+    PRE_GAME_TIMEOUT_MS_RANGE, PRE_GAME_VIOLATION_LIMIT_RANGE, PreGameViolations,
+    insert_world_registry,
+};
 pub use saves::{DEFAULT_SAVE_INTERVAL_TICKS, LastSaved, SAVE_INTERVAL_TICKS_RANGE};
 
 pub(crate) fn plugin(app: &mut App) {
@@ -47,7 +52,12 @@ pub(crate) fn plugin(app: &mut App) {
             Update,
             // Every frame, stopping included (it then only reads): an unread pre-game message
             // is a lightyear `warn` per frame.
-            pre_game::run_pre_game
+            (
+                pre_game::run_pre_game,
+                // After its commands (a player spawned this frame is seen), before the joins.
+                pre_game::despawn_players_of_refused_links,
+            )
+                .chain()
                 .after(crate::world::collect_generated)
                 .before(join::advance_joins),
         )

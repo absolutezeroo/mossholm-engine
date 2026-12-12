@@ -330,3 +330,58 @@ fn a_second_link_of_an_online_identity_gets_no_player() {
     assert!(matches!(own[..], [(_, true, true)]), "{own:?}");
     assert_eq!(refusals(&game), (1, 1), "refused once, never retried");
 }
+
+/// Step N8-4 (ADR 0012, decision D12; lightyear #1812): of two playing clients, one sends
+/// pre-game messages out of turn until the server refuses it. It disconnects itself (the shim
+/// reacts to `Refused`; the server cannot disconnect one client on 0.31.0), the server takes
+/// its player away, and the other client keeps playing: still connected, its player still
+/// there.
+#[test]
+fn a_refused_client_leaves_and_the_other_keeps_playing() {
+    use game_net::PreGameChannel;
+    use game_protocol::PreGameToServer;
+    use lightyear::prelude::MessageSender;
+    use lightyear::prelude::client::Disconnected;
+
+    let mut game = Game::new();
+    game.server_player(1);
+    game.server_player(2);
+    let limit = game_server::JoinLimits::default().pre_game_violation_limit;
+    {
+        let (app, client) = &mut game.clients[1];
+        let mut sender = app
+            .world_mut()
+            .get_mut::<MessageSender<PreGameToServer>>(*client)
+            .unwrap();
+        for _ in 0..limit {
+            sender.send::<PreGameChannel>(PreGameToServer::RequestSnapshot);
+        }
+    }
+    game.step_until(|game| {
+        let (app, client) = &game.clients[1];
+        app.world().get::<Disconnected>(*client).is_some()
+    });
+    let refused_gone = |game: &mut Game| {
+        let world = game.server.world_mut();
+        world.query::<&ControlledBy>().iter(world).count() == 1
+    };
+    for _ in 0..MAX_STEPS {
+        if refused_gone(&mut game) {
+            break;
+        }
+        game.step();
+    }
+    assert!(
+        refused_gone(&mut game),
+        "the refused client's player is gone"
+    );
+
+    // The other one keeps playing.
+    for _ in 0..60 {
+        game.step();
+    }
+    let (app, client) = &game.clients[0];
+    assert!(app.world().get::<Connected>(*client).is_some());
+    let kept = game.server_player(1);
+    assert!(game.server.world().get::<SimPos>(kept).is_some());
+}

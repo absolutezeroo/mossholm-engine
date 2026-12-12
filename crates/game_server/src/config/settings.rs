@@ -42,8 +42,10 @@ use crate::metrics::{
 };
 use crate::session::{
     DEFAULT_MAX_FLY_SPEED, DEFAULT_MAX_RISE_BLOCKS, DEFAULT_PLAYER_LOAD_TIMEOUT_MS,
-    DEFAULT_SAVE_INTERVAL_TICKS, FlightPolicy, JoinLimits, MAX_RISE_BLOCKS_RANGE,
-    PLAYER_LOAD_TIMEOUT_MS_RANGE, SAVE_INTERVAL_TICKS_RANGE,
+    DEFAULT_PRE_GAME_TIMEOUT_MS, DEFAULT_PRE_GAME_VIOLATION_LIMIT, DEFAULT_SAVE_INTERVAL_TICKS,
+    FlightPolicy, JoinLimits, MAX_RISE_BLOCKS_RANGE, PLAYER_LOAD_TIMEOUT_MS_RANGE,
+    PRE_GAME_TIMEOUT_MS_RANGE, PRE_GAME_VIOLATION_LIMIT_RANGE, SAVE_INTERVAL_TICKS_RANGE,
+    ticks_of_ms,
 };
 use crate::shutdown::{
     DEFAULT_SHUTDOWN_CLOSE_RESERVE_MS, DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS, MIN_SHUTDOWN_DRAIN_MS,
@@ -531,6 +533,25 @@ server_settings! {
                  how many were not logged). 0 logs every slow tick. Range: {} to {}.",
                 SLOW_TICK_LOG_INTERVAL_MS_RANGE.start(),
                 SLOW_TICK_LOG_INTERVAL_MS_RANGE.end()
+            );
+        /// How long a connected client may take to answer `Ready`, in ms
+        /// (`session/pre_game.rs`, step N8-4).
+        pre_game_timeout_ms: u32 = DEFAULT_PRE_GAME_TIMEOUT_MS,
+            range(PRE_GAME_TIMEOUT_MS_RANGE),
+            format!(
+                "Milliseconds a connected client may take to check the server's content and\n\
+                 answer that it is ready; past it the client is refused. Range: {} to {}.",
+                PRE_GAME_TIMEOUT_MS_RANGE.start(),
+                PRE_GAME_TIMEOUT_MS_RANGE.end()
+            );
+        /// A client is refused at this many out-of-turn pre-game messages (`pre_game.rs`).
+        pre_game_violation_limit: u32 = DEFAULT_PRE_GAME_VIOLATION_LIMIT,
+            range(PRE_GAME_VIOLATION_LIMIT_RANGE),
+            format!(
+                "A client is refused at its Nth out-of-turn handshake message (an honest\n\
+                 client sends none; 4 tolerates 3). Range: {} to {}.",
+                PRE_GAME_VIOLATION_LIMIT_RANGE.start(),
+                PRE_GAME_VIOLATION_LIMIT_RANGE.end()
             );
         /// How long a join may wait for its player's load, in ms (`session/join.rs`).
         player_load_timeout_ms: u32 = DEFAULT_PLAYER_LOAD_TIMEOUT_MS,
@@ -1110,6 +1131,8 @@ impl ServerConfig {
         JoinLimits {
             max_rise_blocks: self.player_max_rise_blocks.value,
             save_interval_ticks: self.player_save_interval_ticks.value,
+            pre_game_timeout_ticks: ticks_of_ms(self.pre_game_timeout_ms.value),
+            pre_game_violation_limit: self.pre_game_violation_limit.value,
             ..JoinLimits::from_timeout_ms(self.player_load_timeout_ms.value)
         }
     }

@@ -10,7 +10,15 @@
 //! no direction on receipt and warns once per frame for an unread message, so an out-of-turn
 //! message costs a counter ([`PreGameViolations`]), never a log line per frame.
 //!
-// ponytail: no pre-game timeout, violation limit or refusal while stopping yet (step N8-4).
+//! Refusals (step N8-4): a link still awaiting content past `pre_game_timeout_ms`
+//! (`Timeout`), one reaching `pre_game_violation_limit` out-of-turn messages (`Violation`, in
+//! any phase), a `Ready` while the server stops (`Stopping`) or naming another content
+//! (`HashMismatch`). A refused link is told why and **quarantined** (`Refusal::refuse` and
+//! [`despawn_players_of_refused_links`]): its join given up, its player (if any) despawned and
+//! saved, its edit limiter, chunk stream and replication taken away, its later messages read
+//! and ignored. The client disconnects itself on `Refused`; the server cannot disconnect one
+//! client on lightyear 0.31.0 (#1812, step X1), so the quarantine, not the disconnection, is
+//! the rule.
 
 use bevy::prelude::*;
 use game_content::{SnapshotError, build_snapshot};
@@ -22,10 +30,25 @@ use game_protocol::{
 use game_sim::{Blocks, Tick};
 use game_voxel::{BlockRegistry, MAX_SNAPSHOT_COMPRESSED_LEN};
 use lightyear::prelude::server::ClientOf;
-use lightyear::prelude::{Connected, MessageReceiver, MessageSender, PeerId, RemoteId};
+use lightyear::prelude::{
+    Connected, ControlledBy, MessageReceiver, MessageSender, PeerId, RemoteId, ReplicationSender,
+};
 
 use super::identity::{self, HostLink, LinkIdentity};
-use super::join::JoinContext;
+use super::join::{JoinContext, JoinLimits, Joining, SessionPlayer};
+use crate::edit::EditLimiter;
+use crate::streaming::ChunkStream;
+
+/// Default of `pre_game_timeout_ms` in `server.ron`: how long a connected client may take to
+/// answer `Ready` (a snapshot of a few KiB, verified; the cache read later).
+pub const DEFAULT_PRE_GAME_TIMEOUT_MS: u32 = 30_000;
+/// Range of `pre_game_timeout_ms`.
+pub const PRE_GAME_TIMEOUT_MS_RANGE: std::ops::RangeInclusive<u32> = 1_000..=300_000;
+/// Default of `pre_game_violation_limit` in `server.ron`: a link is refused at its N-th
+/// out-of-turn pre-game message (3 are tolerated by default). An honest client sends none.
+pub const DEFAULT_PRE_GAME_VIOLATION_LIMIT: u32 = 4;
+/// Range of `pre_game_violation_limit`.
+pub const PRE_GAME_VIOLATION_LIMIT_RANGE: std::ops::RangeInclusive<u32> = 1..=64;
 
 /// The world's registry as clients receive it: its content hash and its snapshot, built once
 /// at start-up (never per client: a send is a copy).
@@ -169,6 +192,8 @@ pub(crate) fn run_pre_game(
     >,
     content: Option<Res<'_, ContentSnapshot>>,
     stopping: Option<Res<'_, crate::shutdown::Stopping>>,
+    limits: Res<'_, JoinLimits>,
+    tick: Res<'_, Tick>,
     mut join: JoinContext<'_>,
     mut commands: Commands<'_, '_>,
     mut no_content_logged: Local<'_, bool>,
@@ -206,6 +231,16 @@ pub(crate) fn run_pre_game(
             });
             *announced = true;
         }
+        if let LinkPhase::AwaitingContent { since, .. } = *phase
+            && tick.0.wrapping_sub(since.0) >= limits.pre_game_timeout_ticks
+        {
+            let mut refusal = Refusal {
+                link,
+                phase: &mut phase,
+                sender: &mut sender,
+            };
+            refusal.refuse(RefusalReason::Timeout, &mut commands);
+        }
         let Some(mut receiver) = receiver else {
             continue;
         };
@@ -213,38 +248,132 @@ pub(crate) fn run_pre_game(
             if matches!(*phase, LinkPhase::Refused(_)) {
                 continue;
             }
+            let mut refusal = Refusal {
+                link,
+                phase: &mut phase,
+                sender: &mut sender,
+            };
             match message {
-                PreGameToServer::RequestSnapshot => match &mut *phase {
+                PreGameToServer::RequestSnapshot => match &mut **refusal.phase {
                     LinkPhase::AwaitingContent { snapshot_sent, .. } if !*snapshot_sent => {
-                        sender.send::<PreGameChannel>(PreGameToClient::Snapshot(
-                            content.snapshot.clone(),
-                        ));
+                        refusal
+                            .sender
+                            .send::<PreGameChannel>(PreGameToClient::Snapshot(
+                                content.snapshot.clone(),
+                            ));
                         *snapshot_sent = true;
                     }
                     _ => violation(&mut violations, link, "a second snapshot request"),
                 },
                 PreGameToServer::Ready { content_hash } => {
-                    let LinkPhase::AwaitingContent { view_request, .. } = *phase else {
-                        violation(&mut violations, link, "`Ready` after `Ready`");
-                        continue;
-                    };
-                    if content_hash != content.hash {
-                        // Once per link: a link is refused once, then ignored.
-                        info!(?link, "a client with other content is refused");
-                        sender.send::<PreGameChannel>(PreGameToClient::Refused(
-                            RefusalReason::HashMismatch,
-                        ));
-                        *phase = LinkPhase::Refused(RefusalReason::HashMismatch);
-                        continue;
+                    match on_ready(refusal.phase, content_hash, content.hash, running) {
+                        ReadyOutcome::Join { view_request } => {
+                            **refusal.phase = LinkPhase::Ready;
+                            begin_join(
+                                &mut join,
+                                &mut commands,
+                                link,
+                                remote.0,
+                                host,
+                                view_request,
+                            );
+                        }
+                        ReadyOutcome::Refuse(reason) => {
+                            refusal.refuse(reason, &mut commands);
+                        }
+                        ReadyOutcome::OutOfTurn => {
+                            violation(&mut violations, link, "`Ready` after `Ready`");
+                        }
                     }
-                    if !running {
-                        continue;
-                    }
-                    *phase = LinkPhase::Ready;
-                    begin_join(&mut join, &mut commands, link, remote.0, host, view_request);
                 }
             }
+            if violations.0 >= limits.pre_game_violation_limit
+                && !matches!(**refusal.phase, LinkPhase::Refused(_))
+            {
+                refusal.refuse(RefusalReason::Violation, &mut commands);
+            }
         }
+    }
+}
+
+/// One link being refused: its phase and its sender.
+struct Refusal<'a, 'p, 's> {
+    link: Entity,
+    phase: &'p mut Mut<'a, LinkPhase>,
+    sender: &'s mut Mut<'a, MessageSender<PreGameToClient>>,
+}
+
+impl Refusal<'_, '_, '_> {
+    /// Refuses the link for `reason` and quarantines it: told why (`Refused`), its join given
+    /// up, its edit limiter, chunk stream and replication removed; its player is despawned by
+    /// [`despawn_players_of_refused_links`] (its leave save rides this tick). Its later
+    /// pre-game messages are read and ignored, its intents dropped
+    /// (`read_intents_without_player`). Once per link: one `info`.
+    ///
+    // ponytail: the server never disconnects the link (lightyear 0.31.0 has no server-side
+    // `Disconnect`, #1812): the client disconnects itself on `Refused`, and a modified one keeps
+    // a quarantined link (and a `max_players` place) until it leaves. At step X1, disconnect it
+    // a few ticks later, once `Refused` went out: a `Disconnect` in this frame would drop the
+    // link before its `Refused` is sent, and the client would never know why.
+    fn refuse(&mut self, reason: RefusalReason, commands: &mut Commands<'_, '_>) {
+        let link = self.link;
+        info!(?link, ?reason, "a client is refused");
+        self.sender
+            .send::<PreGameChannel>(PreGameToClient::Refused(reason));
+        **self.phase = LinkPhase::Refused(reason);
+        commands
+            .entity(link)
+            .remove::<(Joining, EditLimiter, ChunkStream, ReplicationSender)>();
+    }
+}
+
+/// Every frame, after [`run_pre_game`]'s commands: despawns the player of every refused link,
+/// whenever it was created (a join without a world database spawns its player in the same
+/// frame as the `Ready`, through commands the refusal could not see). Its leave save rides the
+/// tick (`saves::save_on_leave`), its session ends (`join::end_session`). At most
+/// `max_players` players: constant work.
+pub(crate) fn despawn_players_of_refused_links(
+    players: Query<'_, '_, (Entity, &ControlledBy), With<SessionPlayer>>,
+    phases: Query<'_, '_, &LinkPhase>,
+    mut commands: Commands<'_, '_>,
+) {
+    for (player, owner) in &players {
+        if matches!(phases.get(owner.owner), Ok(LinkPhase::Refused(_))) {
+            commands.entity(player).despawn();
+        }
+    }
+}
+
+/// What a `Ready` naming `hash` leads to, for a link in `phase`, the server announcing
+/// `announced` and `running` or stopping.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum ReadyOutcome {
+    /// Start the join, with the view distance the client asked for before.
+    Join {
+        view_request: Option<u8>,
+    },
+    Refuse(RefusalReason),
+    /// Not awaiting content (already `Ready`): a violation.
+    OutOfTurn,
+}
+
+/// The decision on a `Ready` (pure): only while awaiting content; another hash is refused
+/// before the server's state is looked at, then a stopping server refuses every join.
+fn on_ready(
+    phase: &LinkPhase,
+    hash: WireContentHash,
+    announced: WireContentHash,
+    running: bool,
+) -> ReadyOutcome {
+    let LinkPhase::AwaitingContent { view_request, .. } = *phase else {
+        return ReadyOutcome::OutOfTurn;
+    };
+    if hash != announced {
+        ReadyOutcome::Refuse(RefusalReason::HashMismatch)
+    } else if !running {
+        ReadyOutcome::Refuse(RefusalReason::Stopping)
+    } else {
+        ReadyOutcome::Join { view_request }
     }
 }
 
@@ -284,4 +413,73 @@ fn begin_join(
     };
     commands.entity(link).insert(LinkIdentity(identity.clone()));
     join.start(commands, link, peer, identity, view_request);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn awaiting(view_request: Option<u8>) -> LinkPhase {
+        LinkPhase::AwaitingContent {
+            since: Tick(0),
+            announced: true,
+            snapshot_sent: false,
+            view_request,
+        }
+    }
+
+    #[test]
+    fn a_ready_joins_only_while_awaiting_with_the_announced_hash_on_a_running_server() {
+        let (ours, theirs) = (WireContentHash([1; 32]), WireContentHash([2; 32]));
+        assert_eq!(
+            on_ready(&awaiting(Some(6)), ours, ours, true),
+            ReadyOutcome::Join {
+                view_request: Some(6)
+            }
+        );
+        assert_eq!(
+            on_ready(&awaiting(None), theirs, ours, true),
+            ReadyOutcome::Refuse(RefusalReason::HashMismatch)
+        );
+        assert_eq!(
+            on_ready(&awaiting(None), ours, ours, false),
+            ReadyOutcome::Refuse(RefusalReason::Stopping),
+            "a stopping server lets no one in"
+        );
+        assert_eq!(
+            on_ready(&awaiting(None), theirs, ours, false),
+            ReadyOutcome::Refuse(RefusalReason::HashMismatch),
+            "the content is judged first"
+        );
+        assert_eq!(
+            on_ready(&LinkPhase::Ready, ours, ours, true),
+            ReadyOutcome::OutOfTurn
+        );
+    }
+
+    /// A registry past the snapshot's caps stops the start: nothing is inserted.
+    #[test]
+    fn a_registry_past_the_snapshot_caps_is_refused_at_start() {
+        use game_voxel::{AIR_NAME, BlockDef, BlockFlags, MAX_BLOCK_NAME_LEN};
+
+        let name_len = MAX_BLOCK_NAME_LEN - "test:".len();
+        let mut defs = vec![BlockDef {
+            name: AIR_NAME.to_owned(),
+            flags: BlockFlags::default(),
+            color: [0; 3],
+        }];
+        defs.extend((1..60_000_u32).map(|i| BlockDef {
+            name: format!("test:{i:0>name_len$}"),
+            flags: BlockFlags::default(),
+            color: [0; 3],
+        }));
+        let mut app = App::new();
+        let result = insert_world_registry(&mut app, BlockRegistry::new(defs).unwrap());
+        assert!(
+            matches!(result, Err(SnapshotError::TooLarge { .. })),
+            "{result:?}"
+        );
+        assert!(app.world().get_resource::<Blocks>().is_none());
+        assert!(app.world().get_resource::<ContentSnapshot>().is_none());
+    }
 }

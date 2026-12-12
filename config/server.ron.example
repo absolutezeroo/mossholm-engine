@@ -148,6 +148,12 @@
     // At most one slow-tick warning per this many milliseconds (the next one says
     // how many were not logged). 0 logs every slow tick. Range: 0 to 3600000.
     slow_tick_log_interval_ms: 10000,
+    // Milliseconds a connected client may take to check the server's content and
+    // answer that it is ready; past it the client is refused. Range: 1000 to 300000.
+    pre_game_timeout_ms: 30000,
+    // A client is refused at its Nth out-of-turn handshake message (an honest
+    // client sends none; 4 tolerates 3). Range: 1 to 64.
+    pre_game_violation_limit: 4,
     // Milliseconds a login may wait for its player to be read from the world
     // database (and for its earlier saves to be confirmed). Past it the login is
     // refused, never turned into a new player at the spawn point. Range: 100 to 120000.
