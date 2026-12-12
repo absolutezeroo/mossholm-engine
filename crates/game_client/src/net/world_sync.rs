@@ -21,6 +21,7 @@ use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkRevision, ChunkStorage, DecodeError, LocalPos,
 };
+use lightyear::prelude::client::Disconnect;
 use lightyear::prelude::{MessageReceiver, MessageSender};
 
 use crate::net::edits::PredictedEdits;
@@ -169,8 +170,10 @@ impl RevisionCheck {
 /// Applies the server's world messages in order, under the frame's arrival budget (the rest
 /// waits in the [`WorldInbox`]): a valid chunk replaces the client's copy (and the
 /// predictions in it), cancels a pending unload of it and is queued for meshing with its
-/// neighbours; an invalid one is logged and dropped (the area stays unknown: players there
-/// freeze, never fall); an unload is recorded, then done a few per frame. A block change is
+/// neighbours; an invalid one is logged and dropped; an unload is recorded, then done a few per
+/// frame. A block id outside the registry (the server's, step N8-6b), in a chunk, a block
+/// change or an edit refusal, is invalid server data: applying stops at that message, the
+/// rest of the inbox is dropped and the client disconnects itself. A block change is
 /// checked (revision, world bounds, known id) and shown unless a predicted edit covers the
 /// cell; an edit ack ends predictions and puts back the server's block where none is left.
 /// Edited chunks are remeshed synchronously. A view distance answer becomes the
@@ -196,6 +199,7 @@ fn apply_world_messages(
     mut predicted: ResMut<'_, PredictedEdits>,
     mut granted: ResMut<'_, GrantedViewDistance>,
     mut chunks: ChunkMeshes<'_, '_>,
+    mut commands: Commands<'_, '_>,
 ) {
     for (link, mut receiver, _) in &mut links {
         inbox
@@ -218,7 +222,9 @@ fn apply_world_messages(
         loaded: 0,
         changed: 0,
         dropped: 0,
+        unknown_block: None,
     };
+    let mut invalid_from = None;
     let pacing = ArrivalPacing::new(&settings);
     let started = Instant::now();
     let mut applied = 0;
@@ -254,6 +260,19 @@ fn apply_world_messages(
                 debug!(chunks, "view distance granted by the server");
             }
         }
+        if let Some(block) = arrivals.unknown_block {
+            invalid_from = Some((link, block));
+            break;
+        }
+    }
+    if let Some((link, block)) = invalid_from {
+        // Nothing more from this server is applied: the connection ends.
+        error!(
+            ?block,
+            "the server sent a block id outside its registry: disconnecting"
+        );
+        inbox.queue.clear();
+        commands.trigger(Disconnect { entity: link });
     }
     // Ends the borrows of `arrivals`: the unloads below need the whole `chunks`.
     let Arrivals {
@@ -321,24 +340,31 @@ struct Arrivals<'a> {
     loaded: usize,
     changed: usize,
     dropped: usize,
+    /// A block id outside the installed registry, in a chunk or a block change: invalid server
+    /// data (ADR 0012, decision D11), which ends the connection.
+    unknown_block: Option<BlockId>,
 }
 
 impl Arrivals<'_> {
-    /// A chunk from the server (already counted for its ack): cancels a pending unload of it,
-    /// then, if valid, replaces the client's copy and the predictions in it and is queued for
-    /// meshing with its neighbours; if not, it is logged and dropped (the area stays unknown:
-    /// players there freeze, never fall).
+    /// A chunk from the server (already counted for its ack): if valid, it cancels a pending
+    /// unload of it, replaces the client's copy and the predictions in it and is queued for
+    /// meshing with its neighbours; a block id outside the registry ends the connection
+    /// ([`Self::unknown_block`]); any other invalid one is logged and dropped (the area stays
+    /// as it was: an unload pending for it still happens).
     fn chunk_data(&mut self, pos: ChunkPos, revision: ChunkRevision, payload: &ChunkPayload) {
-        // Newer than any unload of it received before (ordered channel).
-        self.unloads.remove(&pos);
         match decode_chunk(pos, payload, self.registry) {
             Ok(chunk) => {
+                // Newer than any unload of it received before (ordered channel).
+                self.unloads.remove(&pos);
                 self.world.insert_chunk(pos, chunk);
                 self.revisions.held.insert(pos, revision);
                 self.revisions.stale.remove(&pos);
                 self.predicted.chunk_replaced(pos);
                 self.queue.chunk_loaded(pos);
                 self.loaded += 1;
+            }
+            Err(ChunkError::UnknownBlock(block)) => {
+                self.unknown_block = Some(block);
             }
             Err(error) => {
                 debug!(?pos, %error, "chunk from the server dropped");
@@ -374,19 +400,13 @@ impl Arrivals<'_> {
             }
             RevisionCheck::Next => {}
         }
-        *held = revision;
         if !self.registry.contains(block) {
-            // The chunk changed on the server and we cannot show how: stale, like a gap
-            // (INV-16: an id outside the registry is never written).
-            debug!(
-                ?pos,
-                ?block,
-                "block change with an unknown id dropped: chunk stale"
-            );
-            self.revisions.stale.insert(chunk);
-            self.dropped += 1;
+            // The registry is the server's (step N8-6): an id outside it is invalid server
+            // data, never written (INV-16), and ends the connection.
+            self.unknown_block = Some(block);
             return;
         }
+        *held = revision;
         if self.predicted.server_changed(pos, block) {
             self.world.set_block(pos, block);
             self.remesh.extend(pos.chunks_to_remesh());
@@ -395,17 +415,20 @@ impl Arrivals<'_> {
     }
 
     /// An edit ack: ends the predictions of `seq` and puts back the server's block where none
-    /// is left. A refusal naming an unknown block ([`trusted_ack`]) ends them without writing
-    /// it and marks the chunk stale.
+    /// is left. A refusal naming a block outside the registry ([`trusted_ack`]) is invalid
+    /// server data, like an unknown id in a chunk: nothing of it is used, and the connection
+    /// ends ([`Self::unknown_block`]).
     fn edit_ack(&mut self, seq: u32, result: EditResult) {
         let result = match trusted_ack(result, self.registry.len()) {
             Ok(result) => result,
-            Err(pos) => {
-                debug!(seq, ?pos, "edit refusal with an unknown block: chunk stale");
-                self.revisions.stale.insert(pos.chunk());
-                self.dropped += 1;
-                // Ends the prediction without adopting the unknown block.
-                EditResult::Accepted
+            Err(actual) => {
+                debug!(
+                    seq,
+                    ?actual,
+                    "edit refusal with a block outside the registry"
+                );
+                self.unknown_block = Some(actual);
+                return;
             }
         };
         for (pos, block) in self.predicted.acknowledge(seq, result) {
@@ -431,11 +454,11 @@ fn chunk_acks(mut received: usize) -> impl Iterator<Item = u16> {
 }
 
 /// An edit ack as the client may use it: a refusal's `actual` block must be in the registry of
-/// `block_count` ids (INV-16, as every block the server sends); else `Err` with its cell, and
-/// the caller ends the prediction without writing that block.
-fn trusted_ack(result: EditResult, block_count: usize) -> Result<EditResult, BlockPos> {
+/// `block_count` ids (INV-16, as every block the server sends); else `Err` with that block,
+/// invalid server data.
+fn trusted_ack(result: EditResult, block_count: usize) -> Result<EditResult, BlockId> {
     match result {
-        EditResult::Rejected { pos, actual } if usize::from(actual.0) >= block_count => Err(pos),
+        EditResult::Rejected { actual, .. } if usize::from(actual.0) >= block_count => Err(actual),
         result => Ok(result),
     }
 }
@@ -468,7 +491,7 @@ mod tests {
             pos,
             actual: BlockId(5),
         };
-        assert_eq!(trusted_ack(unknown, 5), Err(pos));
+        assert_eq!(trusted_ack(unknown, 5), Err(BlockId(5)));
     }
 
     #[test]

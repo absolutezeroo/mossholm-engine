@@ -4045,6 +4045,7 @@ name = "game_sim"
 version = "0.0.0"
 dependencies = [
  "bevy",
+ "game_content",
  "game_protocol",
  "game_voxel",
  "proptest",

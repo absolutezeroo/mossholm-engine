@@ -326,11 +326,9 @@ fn unloads_are_paced_and_a_newer_chunk_cancels_its_unload() {
 #[test]
 fn invalid_chunks_are_dropped_and_the_stream_goes_on() {
     let mut net = Net::new();
-    let unknown = BlockId(u16::try_from(net.registry.len()).unwrap());
     let marker = ChunkPos::new(3, 0, 0);
     net.send([
         uniform(ChunkPos::new(0, -10_000, 0), BlockId::AIR),
-        uniform(ChunkPos::new(1, 0, 0), unknown),
         WorldToClient::ChunkData {
             pos: ChunkPos::new(2, 0, 0),
             revision: ChunkRevision(0),
@@ -608,31 +606,49 @@ fn the_free_camera_takes_the_keys_and_gives_the_orbit_camera_back() {
     assert!(back.rotation.abs_diff_eq(orbit.rotation, 1e-6));
 }
 
-/// A block change carrying an id outside the registry is never written (INV-16): the cell
-/// keeps its block and the chunk is marked stale, since it differs from the server's now.
+/// Step N8-6b (ADR 0012, decision D11): the registry is the server's, so a block id outside
+/// it, in a chunk, a block change or an edit refusal, is invalid server data: nothing of it is written, nothing
+/// after it is applied, and the client disconnects itself.
 #[test]
-fn a_block_change_with_an_unknown_id_marks_its_chunk_stale() {
-    let mut net = Net::new();
-    let stone = net.block("core:stone");
-    net.send(one_block_world(stone));
-    net.step_until(|net| net.client_world().block(BlockPos::new(5, 5, 5)) == Some(stone));
-    let unknown = BlockId(u16::try_from(net.registry.len()).unwrap());
-    net.send([WorldToClient::BlockChanged {
-        pos: BlockPos::new(5, 5, 5),
-        block: unknown,
-        revision: ChunkRevision(1),
-    }]);
-    net.step_until(|net| {
-        net.client
-            .world()
-            .resource::<crate::net::world_sync::ChunkRevisions>()
-            .stale()
-            .contains(&CENTER)
-    });
-    assert_eq!(
-        net.client_world().block(BlockPos::new(5, 5, 5)),
-        Some(stone)
-    );
+fn a_block_id_outside_the_registry_disconnects_the_client() {
+    use lightyear::prelude::client::Disconnected;
+
+    for case in ["chunk", "block change", "edit refusal"] {
+        let mut net = Net::new();
+        let stone = net.block("core:stone");
+        net.send(one_block_world(stone));
+        net.step_until(|net| net.client_world().block(BlockPos::new(5, 5, 5)) == Some(stone));
+        let unknown = BlockId(u16::try_from(net.registry.len()).unwrap());
+        let after = ChunkPos::new(10, 0, 0);
+        let invalid = match case {
+            "chunk" => uniform(ChunkPos::new(9, 0, 0), unknown),
+            "block change" => WorldToClient::BlockChanged {
+                pos: BlockPos::new(5, 5, 5),
+                block: unknown,
+                revision: ChunkRevision(1),
+            },
+            _ => WorldToClient::EditAck {
+                seq: 0,
+                result: game_protocol::EditResult::Rejected {
+                    pos: BlockPos::new(5, 5, 5),
+                    actual: unknown,
+                },
+            },
+        };
+        net.send([invalid, uniform(after, BlockId::AIR)]);
+        net.step_until(|net| {
+            net.client
+                .world()
+                .get::<Disconnected>(net.client_entity)
+                .is_some()
+        });
+        net.step();
+        assert_eq!(*net_phase(&net.client), ClientPhase::Offline, "{case}");
+        let world = net.client_world();
+        assert!(world.chunk(ChunkPos::new(9, 0, 0)).is_none());
+        assert!(world.chunk(after).is_none(), "nothing after it is applied");
+        assert_eq!(world.block(BlockPos::new(5, 5, 5)), Some(stone));
+    }
 }
 
 /// Step N8-5: connected to a server that never announces its content, the client runs with
