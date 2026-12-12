@@ -48,16 +48,14 @@ fn started(worlds: &TempWorlds) -> (App, IntegratedServer) {
         _ => None,
     };
     let config = game_server::ServerConfig::from_env(&env).unwrap().config;
-    let (content, worldgen) = game_server::load_core_pack(&config.content_dir.value).unwrap();
-    let opened = game_server::open_world(&config, &content, &worldgen).unwrap();
-    let store = game_server::open_world_database(&config, opened, &content).unwrap();
+    let content = game_server::load_core_pack(&config.content_dir.value).unwrap();
     let mut client = App::new();
     client
         .add_plugins((MinimalPlugins, ClientCorePlugin))
         // In a session from the start, as `build_app` (step M0-1).
         .insert_state(game_client::AppState::Session)
         .init_resource::<Assets<Mesh>>();
-    let server = start(&mut client, WorldSettings { config, store }).unwrap();
+    let server = start(&mut client, WorldSettings { config, content }).unwrap();
     client.finish();
     client.cleanup();
     (client, server)
@@ -174,7 +172,17 @@ fn stop_during_world_generation_joins_the_thread() {
 #[test]
 fn the_world_is_locked_while_the_server_runs_and_reopens_after() {
     let worlds = TempWorlds::new("relock");
-    let (_client, server) = started(&worlds);
+    let (mut client, server) = started(&worlds);
+    // The server thread opens the world (step M0-3a): it holds it once it reported its start.
+    update_until(&mut client, |app| {
+        !app.world().contains_resource::<super::PendingConnection>()
+    });
+    assert!(
+        !client
+            .world()
+            .contains_resource::<game_client::MenuNotice>(),
+        "the server failed to start"
+    );
     let config = |seed: Option<&str>| {
         let worlds_dir = worlds.0.display().to_string();
         let seed = seed.map(str::to_owned);
@@ -302,4 +310,99 @@ fn a_player_saved_flying_comes_back_flying() {
         "not on the ground"
     );
     server.stop().unwrap();
+}
+
+/// Step M0-3a: the server thread opens the world, so a world another game holds no longer
+/// stops the process before the window: the client goes back to the title with the reason
+/// (`MenuNotice`), never connects, and `stop` reports the thread's error.
+#[test]
+fn a_world_another_game_holds_brings_the_client_back_to_the_title() {
+    let worlds = TempWorlds::new("held");
+    let worlds_dir = worlds.0.display().to_string();
+    let env = |name: &str| (name == "VOXEL_WORLDS_DIR").then(|| worlds_dir.clone());
+    let config = game_server::ServerConfig::from_env(&env).unwrap().config;
+    let (registry, worldgen) = game_server::load_core_pack(&config.content_dir.value).unwrap();
+    let _held = game_server::open_world(&config, &registry, &worldgen).unwrap();
+
+    let (mut client, server) = started(&worlds);
+    update_until(&mut client, |app| {
+        *app.world().resource::<State<game_client::AppState>>().get()
+            == game_client::AppState::Title
+    });
+    let notice = client.world().resource::<game_client::MenuNotice>();
+    assert!(notice.0.contains("already open"), "{notice:?}");
+    assert!(
+        !client
+            .world()
+            .contains_resource::<game_client::ServerConnection>()
+    );
+    assert_eq!(clients(&mut client), 0, "never connected");
+    let error = server.stop().unwrap_err();
+    assert!(format!("{error:#}").contains("already open"), "{error:#}");
+}
+
+/// The client entities (`connect` consumes `ServerConnection` when it spawns one).
+fn clients(app: &mut App) -> usize {
+    let world = app.world_mut();
+    world
+        .query_filtered::<(), With<lightyear::prelude::client::Client>>()
+        .iter(world)
+        .count()
+}
+
+/// Step M0-3a: a failure once the world is locked (here its database is unreadable) still
+/// closes and unlocks it: the client goes back to the title with the reason, and the world
+/// opens again.
+#[test]
+fn a_damaged_world_database_brings_the_client_back_and_unlocks_the_world() {
+    let worlds = TempWorlds::new("damaged");
+    // A world created by a first run, then its database replaced by garbage.
+    let (mut client, server) = started(&worlds);
+    update_until(&mut client, |app| {
+        !app.world().contains_resource::<super::PendingConnection>()
+    });
+    server.stop().unwrap();
+    let folder = worlds.0.join("default");
+    for stale in ["world.sqlite-wal", "world.sqlite-shm"] {
+        let _ = std::fs::remove_file(folder.join(stale));
+    }
+    std::fs::write(folder.join("world.sqlite"), [0x5a_u8; 4096]).unwrap();
+
+    let (mut client, server) = started(&worlds);
+    update_until(&mut client, |app| {
+        *app.world().resource::<State<game_client::AppState>>().get()
+            == game_client::AppState::Title
+    });
+    assert!(
+        client
+            .world()
+            .contains_resource::<game_client::MenuNotice>()
+    );
+    assert_eq!(clients(&mut client), 0, "never connected");
+    server.stop().unwrap_err();
+    // Unlocked: the folder opens again (its seed and settings unchanged).
+    let worlds_dir = worlds.0.display().to_string();
+    let env = |name: &str| match name {
+        "VOXEL_SEED" => Some("7".to_owned()),
+        "VOXEL_WORLDS_DIR" => Some(worlds_dir.clone()),
+        _ => None,
+    };
+    let config = game_server::ServerConfig::from_env(&env).unwrap().config;
+    let (registry, worldgen) = game_server::load_core_pack(&config.content_dir.value).unwrap();
+    game_server::open_world(&config, &registry, &worldgen).unwrap();
+}
+
+/// While the world is not open to LAN only the host's netcode id may connect (ADR 0018
+/// amendment of 2026-12-12).
+#[test]
+fn only_the_host_may_connect_before_lan() {
+    use lightyear::connection::shared::ConnectionRequestHandler as _;
+    use lightyear::prelude::PeerId;
+
+    let gate = super::HostOnly;
+    assert!(
+        gate.handle_request(PeerId::Netcode(super::LOCAL_CLIENT_ID))
+            .is_none()
+    );
+    assert!(gate.handle_request(PeerId::Netcode(2)).is_some());
 }

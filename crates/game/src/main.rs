@@ -9,6 +9,17 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use bevy::log::{info, warn};
 
+fn exit_at_title(
+    notice: Option<bevy::prelude::Res<'_, game_client::MenuNotice>>,
+    mut exit: bevy::prelude::MessageWriter<'_, bevy::prelude::AppExit>,
+) {
+    exit.write(if notice.is_some() {
+        bevy::prelude::AppExit::error()
+    } else {
+        bevy::prelude::AppExit::Success
+    });
+}
+
 fn main() -> anyhow::Result<()> {
     // Stop requests from the system (Ctrl+C, the console closed) from the very start: they
     // close the client app like the window does, then the integrated server saves the world
@@ -39,15 +50,7 @@ fn main() -> anyhow::Result<()> {
         game_client::settings::load_integrated(&game_client::settings::process_env)?;
     // Read once, for both sides, from the server's `content_dir` (the client's models too).
     let content_dir = config.content_dir.value.clone();
-    let (content, worldgen) = game_server::load_core_pack(&content_dir)?;
-    // The world first, before the window: a world another process holds, or one created with
-    // other settings, stops the start here with every reason listed.
-    let opened = game_server::open_world(&config, &content, &worldgen)?;
-    // Then its database, still before the client app: the world's block ids come from its own
-    // name table (ADR 0009); the client receives that registry from the server over the
-    // in-memory link (step N8-6), as a network client would. From here an error (`?`) still
-    // closes the database and unlocks the world.
-    let store = game_server::open_world_database(&config, opened, &content)?;
+    let content = game_server::load_core_pack(&content_dir)?;
     // The client app first: it sets up logging for both apps (the server app has no
     // `LogPlugin`), and Bevy's task pools are process-wide, so its settings apply to both.
     let textures = game_client::content::load_block_textures(&content_dir)?;
@@ -64,11 +67,20 @@ fn main() -> anyhow::Result<()> {
         warn!("{warning}");
     }
     info!("integrated server configuration:\n{config}");
-    game_server::log_world(&store.world);
-    let server = integrated::start(&mut client, integrated::WorldSettings { config, store })?;
+    // The server thread opens the world (a world another game holds, or one created with other
+    // settings, brings the player back to the title with the reason), generates, runs, saves
+    // and closes it (ADR 0018 amendment of 2026-12-12, step M0-3a).
+    let server = integrated::start(&mut client, integrated::WorldSettings { config, content })?;
+    // ponytail: no title screen before step M0-4: reaching the title (the world could not
+    // start, the session ended) closes the game, with an error when there is a reason.
+    client.add_systems(
+        bevy::prelude::OnEnter(game_client::AppState::Title),
+        exit_at_title,
+    );
     // Returns when the window closes (or after an `AppExit`).
     let exit = client.run();
-    // The server thread, then the world's database and lock.
+    // The server thread, which closes the world (its database, then its lock); its error (a
+    // world that could not open) first.
     server.stop()?;
     anyhow::ensure!(exit.is_success(), "the client exited with {exit:?}");
     Ok(())

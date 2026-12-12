@@ -20,6 +20,11 @@ use lightyear::prelude::client::{Client, Connected, Connecting, Disconnect};
 
 use crate::app_state::AppState;
 
+/// Why the last session ended or could not start, shown by the title screen (step M0-4):
+/// a session's error never exits the game, it brings the player back to the title.
+#[derive(Resource, Clone, PartialEq, Eq, Debug)]
+pub struct MenuNotice(pub String);
+
 /// Leave the current session: disconnect, reset, back to the title.
 #[derive(Event, Clone, Copy, Debug, Default)]
 pub struct LeaveSession;

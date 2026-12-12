@@ -82,6 +82,12 @@ pub(crate) const DEFAULT_SEED: u64 = 0x564F_584D_0000_0001;
 /// Code ceiling (and default) of simultaneous connections, to measure with bots: each one
 /// holds a chunk stream (bounded by the interest cylinder and the in-flight window).
 pub const MAX_PLAYERS: usize = 16;
+/// Default of `max_lan_guests`: the players besides the host an integrated server makes room
+/// for when it is created (ADR 0018 amendment of 2026-12-12: netcode fixes its size then).
+pub const DEFAULT_MAX_LAN_GUESTS: u32 = 4;
+/// Range of `max_lan_guests`: with the host, at most `MAX_PLAYERS` (checked at compile time).
+pub const MAX_LAN_GUESTS_RANGE: std::ops::RangeInclusive<u32> = 0..=15;
+const _: () = assert!((*MAX_LAN_GUESTS_RANGE.end() as usize) < MAX_PLAYERS);
 /// Default log filter (`tracing` `EnvFilter` syntax).
 const DEFAULT_LOG_FILTER: &str = "info";
 /// About 512 KiB to 2 GiB of cached chunk columns (32 KiB each). Here rather than next to its
@@ -552,6 +558,16 @@ server_settings! {
                  client sends none; 4 tolerates 3). Range: {} to {}.",
                 PRE_GAME_VIOLATION_LIMIT_RANGE.start(),
                 PRE_GAME_VIOLATION_LIMIT_RANGE.end()
+            );
+        /// Guests an integrated server makes room for besides its host (the `game` binary,
+        /// ADR 0018 amendment of 2026-12-12); the dedicated server ignores it.
+        max_lan_guests: u32 = DEFAULT_MAX_LAN_GUESTS,
+            range(MAX_LAN_GUESTS_RANGE),
+            format!(
+                "Single player only: how many guests the world can take besides its host once
+                 opened to the local network (fixed when the world starts). Range: {} to {}.",
+                MAX_LAN_GUESTS_RANGE.start(),
+                MAX_LAN_GUESTS_RANGE.end()
             );
         /// How long a join may wait for its player's load, in ms (`session/join.rs`).
         player_load_timeout_ms: u32 = DEFAULT_PLAYER_LOAD_TIMEOUT_MS,
@@ -1114,6 +1130,15 @@ impl ServerConfig {
         InputLimits {
             max_messages_per_frame: self.max_input_messages_per_frame.value,
         }
+    }
+
+    /// The integrated server's netcode capacity: its host and `max_lan_guests` guests, never
+    /// more than `max_players` (which sizes the load queue, `check_queue_holds_acquires`).
+    pub fn integrated_max_clients(&self) -> usize {
+        usize::try_from(self.max_lan_guests.value)
+            .unwrap_or(usize::MAX)
+            .saturating_add(1)
+            .min(self.max_players.value)
     }
 
     /// Who may fly: everyone if `allow_flight` (up to `max_fly_speed`), else nobody. No

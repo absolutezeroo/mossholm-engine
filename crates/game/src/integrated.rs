@@ -3,10 +3,13 @@
 //!
 //! `App` is not `Send` (its runner is a `Box<dyn FnOnce(App) -> AppExit>` without a `Send`
 //! bound, bevy_app 0.20.1), so the server app is built inside its thread: only `Send` data
-//! crosses (settings, the loaded world with its registry and database client, the server half
-//! of the link, the key, the stop flag, the publishing end of the server metrics mailbox). The
-//! world's closer (its database writer and its lock) stays on this side and is closed after
-//! the server thread is joined.
+//! crosses (settings, the content, the server half of the link, the key, the stop flag, the
+//! publishing end of the server metrics mailbox). The thread owns its world from open to
+//! close (ADR 0018 amendment of 2026-12-12, step M0-3a): it opens it (lock, database),
+//! generates the spawn area, runs, saves and closes it, so its end means "saved, closed and
+//! unlocked", and no blocking work happens on the client's thread. It reports its progress on
+//! a channel; an error before it started reaches the client, which goes back to the title with
+//! a [`MenuNotice`] instead of exiting.
 //!
 //! Server metrics (step D4 of `reports/Debug tooling.md`): the server app hands each tick's
 //! `game_server::ServerMetrics` to `game_server::publish_metrics`, whose sink converts it
@@ -25,67 +28,59 @@ use std::thread::JoinHandle;
 use anyhow::Context as _;
 use bevy::log::{error, info};
 use bevy::prelude::{
-    App, AppExit, Commands, IntoScheduleConfigs as _, MessageWriter, Res, Resource, Update,
-    default, resource_exists,
+    App, AppExit, Commands, IntoScheduleConfigs as _, NextState, OnExit, Res, ResMut, Resource,
+    Update, default, resource_exists,
 };
 use crossbeam_channel::{Receiver, Sender, TryRecvError};
 use game_client::server_metrics::{
     ServerMetricsPublisher, ServerMetricsSample, ServerTickTimes, server_metrics_feed,
     show_server_metrics,
 };
-use game_client::{ServerConnection, Transport};
+use game_client::{AppState, MenuNotice, ServerConnection, SessionReset, Transport};
 use game_net::PROTOCOL_ID;
 use game_server::{
-    FlightPolicy, HostLink, LoadedWorld, OpenedStore, ServerConfig, ServerMetrics, WorldCloser,
+    FlightPolicy, HostLink, LoadedWorld, OpenedStore, PackWorldgen, ServerConfig, ServerMetrics,
 };
+use game_voxel::BlockRegistry;
+use lightyear::connection::shared::{ConnectionRequestHandler, DeniedReason};
 use lightyear::crossbeam::CrossbeamIo;
 use lightyear::netcode::{Key, try_generate_key};
 use lightyear::prelude::server::NetcodeConfig;
-use lightyear::prelude::{Authentication, Link, LinkOf, LinkStart};
+use lightyear::prelude::{Authentication, Link, LinkOf, LinkStart, PeerId};
 
 /// netcode id of the local player. The host picks ids (LAN players will get others).
 const LOCAL_CLIENT_ID: u64 = 1;
 /// Crossbeam has no socket: tokens name this placeholder and the server does not check it.
 const IN_MEMORY_ADDR: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 0);
 
-/// What the server thread needs to make its world.
+/// What the server thread needs to open and make its world.
 pub struct WorldSettings {
-    /// Limits and spawn area. Its bind address and netcode key are not used: the link is in
-    /// memory and the key is generated per session; nor its seed: the world's is in `store`.
+    /// Which world (`worlds_dir`, `world_name`), its seed if new, limits and spawn area. Its
+    /// bind address and netcode key are not used: the link is in memory and the key is
+    /// generated per session.
     pub config: ServerConfig,
-    /// The world, opened (or created), locked, its database open and its block ids resolved by
-    /// the caller before the client app is built ([`game_server::open_world`] then
-    /// [`game_server::open_world_database`]), so that the client gets the world's registry.
-    /// The world goes to the server thread; its closer stays with [`IntegratedServer`].
-    pub store: OpenedStore,
+    /// The content's registry and the pack's generator settings
+    /// ([`game_server::load_core_pack`]): the thread opens (or creates) the world with them.
+    pub content: (BlockRegistry, PackWorldgen),
 }
 
 /// The running server thread. Stop it with [`IntegratedServer::stop`], from the client
 /// thread (never from the server thread: it would wait for itself). Dropped without `stop`
-/// (the client app panicked), it still stops and joins the thread before the world is
-/// closed, so the world is never unlocked nor its database closed under a running server.
+/// (the client app panicked), it still stops and joins the thread. The thread closes its
+/// world itself: once joined, the world is saved, closed and unlocked.
 #[must_use = "the server thread runs until `stop` is called"]
 pub struct IntegratedServer {
     stop: Arc<AtomicBool>,
     /// `None` once joined.
     thread: Option<JoinHandle<anyhow::Result<()>>>,
-    /// The world's database writer and lock: closed once the server thread has ended.
-    /// `None` once closed by `stop`; otherwise dropped after `Drop::drop` joined the thread.
-    closer: Option<WorldCloser>,
 }
 
 impl IntegratedServer {
-    /// Raises the stop flag and waits for the server thread (a server still generating its
-    /// spawn area finishes that first, then stops at its first frame), then closes the world:
-    /// its database flushed and closed, its lock released. The world is closed whatever the
-    /// thread's outcome; the first error is returned.
+    /// Raises the stop flag and waits for the server thread: a server still opening or
+    /// generating its world finishes that first, then stops at its first frame; it saves and
+    /// closes the world (database flushed and closed, lock released) whatever happened.
     pub fn stop(mut self) -> anyhow::Result<()> {
-        let ran = self.join_thread();
-        let closed = match self.closer.take() {
-            Some(closer) => closer.close().context("closing the world's database"),
-            None => Ok(()),
-        };
-        ran.and(closed)
+        self.join_thread()
     }
 
     /// Raises the stop flag and joins the thread, once.
@@ -100,8 +95,7 @@ impl IntegratedServer {
 }
 
 impl Drop for IntegratedServer {
-    /// Only when `stop` was not called. The fields drop after this returns, so the closer
-    /// (`WorldCloser`'s own `Drop`: writer joined, then the lock released) runs after the join.
+    /// Only when `stop` was not called: stops and joins the thread, which closes its world.
     fn drop(&mut self) {
         if let Err(error) = self.join_thread() {
             error!("integrated server: {error:#}");
@@ -109,17 +103,18 @@ impl Drop for IntegratedServer {
     }
 }
 
-/// Starts the server thread (spawn area generation, then the tick loop, which generates the
-/// rest of the world on demand) and makes `client` connect to it once its netcode server is
-/// started: before that, connection requests would time out (netcode gives up after 3 s,
-/// generation may take longer), and once it is, the chunks around the spawn are ready. If
-/// the thread ends before, the client exits with an error.
+/// Starts the server thread (the world opened, its spawn area generated, then the tick loop,
+/// which generates the rest of the world on demand) and makes `client` connect to it once its
+/// netcode server is started: before that, connection requests would time out (netcode gives
+/// up after 3 s, generation may take longer), and once it is, the chunks around the spawn are
+/// ready. If the thread fails before (a world locked by another game, created with other
+/// settings, a damaged database), the client goes back to the title with a [`MenuNotice`].
 ///
 /// Build the client app first (logging, task pools), then call this, then run it.
 pub fn start(client: &mut App, settings: WorldSettings) -> anyhow::Result<IntegratedServer> {
     let WorldSettings {
         config,
-        store: OpenedStore { world, closer },
+        content: (content, worldgen),
     } = settings;
     // A random key per session, kept in memory: never the public dev key, which would let
     // anyone who reaches the server mint tokens (INV-20).
@@ -132,7 +127,10 @@ pub fn start(client: &mut App, settings: WorldSettings) -> anyhow::Result<Integr
         .name("server".to_owned())
         .spawn({
             let stop = Arc::clone(&stop);
-            move || run_server(config, world, server_io, key, stop, started, metrics)
+            move || {
+                let content = (content, worldgen);
+                run_server(config, content, server_io, key, stop, started, metrics)
+            }
         })
         .context("spawning the server thread")?;
     show_server_metrics(client, metrics_feed);
@@ -152,35 +150,97 @@ pub fn start(client: &mut App, settings: WorldSettings) -> anyhow::Result<Integr
         .add_systems(
             Update,
             connect_when_started.run_if(resource_exists::<PendingConnection>),
+        )
+        // A session left while the server starts never connects later (ADR 0028).
+        .add_systems(
+            OnExit(AppState::Session),
+            forget_pending_connection.in_set(SessionReset),
         );
     Ok(IntegratedServer {
         stop,
         thread: Some(thread),
-        closer: Some(closer),
     })
+}
+
+/// What the server thread tells the client before it plays.
+enum Progress {
+    /// The netcode server is started: the client may connect.
+    Started,
+    /// Opening, generating or starting failed (the message, every cause on one line).
+    Failed(String),
+}
+
+/// Server side: the thread's end of the progress channel. Never blocks the server for the
+/// client: the channel holds one message, `Started` is the first, and `Failed` is sent only
+/// when `Started` was not (after it, the client no longer reads the channel; at step M0-3b
+/// the client app outlives the server, and a blocking send would never return).
+struct ProgressSender {
+    sender: Sender<Progress>,
+    started: bool,
+}
+
+impl ProgressSender {
+    fn started(&mut self) {
+        self.started = true;
+        // The client may already be gone (window closed during generation).
+        let _ = self.sender.try_send(Progress::Started);
+    }
+
+    fn failed(&self, reason: String) {
+        if !self.started {
+            // The client may already be gone (window closed).
+            let _ = self.sender.try_send(Progress::Failed(reason));
+        }
+    }
 }
 
 /// Client side: the connection to make once the server thread says it has started.
 #[derive(Resource)]
 struct PendingConnection {
-    started: Receiver<()>,
+    started: Receiver<Progress>,
     connection: ServerConnection,
+}
+
+fn forget_pending_connection(mut commands: Commands<'_, '_>) {
+    commands.remove_resource::<PendingConnection>();
 }
 
 fn connect_when_started(
     pending: Res<'_, PendingConnection>,
+    mut next: ResMut<'_, NextState<AppState>>,
     mut commands: Commands<'_, '_>,
-    mut exit: MessageWriter<'_, AppExit>,
 ) {
-    match pending.started.try_recv() {
+    let failure = match pending.started.try_recv() {
         Err(TryRecvError::Empty) => return,
-        Ok(()) => commands.insert_resource(pending.connection.clone()),
-        Err(TryRecvError::Disconnected) => {
-            error!("the integrated server stopped before it started");
-            exit.write(AppExit::error());
+        Ok(Progress::Started) => {
+            commands.insert_resource(pending.connection.clone());
+            None
         }
-    }
+        Ok(Progress::Failed(reason)) => Some(reason),
+        Err(TryRecvError::Disconnected) => {
+            Some("the integrated server stopped before it started".to_owned())
+        }
+    };
     commands.remove_resource::<PendingConnection>();
+    if let Some(reason) = failure {
+        // Back to the title with the reason, never an exit (ADR 0028).
+        error!("{reason}");
+        commands.insert_resource(MenuNotice(reason));
+        next.set_if_different(AppState::Title);
+    }
+}
+
+/// The integrated server's connection filter while it is not open to LAN: only the host's
+/// netcode id connects (defence in depth: nobody else holds the per-session key, and no
+/// socket exists yet). The LAN step lets guests through once the host opens the world.
+#[derive(Debug)]
+struct HostOnly;
+
+impl ConnectionRequestHandler for HostOnly {
+    fn handle_request(&self, client_id: PeerId) -> Option<DeniedReason> {
+        (client_id != PeerId::Netcode(LOCAL_CLIENT_ID))
+            .then(|| DeniedReason::Custom("this world is not open to LAN".to_owned()))
+    }
 }
 
 /// The client's view of one server tick's snapshot: `game_client` may not depend on
@@ -217,17 +277,80 @@ fn metrics_sample(metrics: &ServerMetrics) -> ServerMetricsSample {
     }
 }
 
-/// The server thread: the dedicated server's app on an in-memory link instead of a socket.
+/// The server thread: opens the world, runs the dedicated server's app on an in-memory link
+/// instead of a socket, then closes the world, whatever happened in between. A failure is
+/// also sent to the client (`Progress::Failed`): before the netcode server started, nothing
+/// else would tell it.
 fn run_server(
+    config: ServerConfig,
+    (content, worldgen): (BlockRegistry, PackWorldgen),
+    link: CrossbeamIo,
+    key: Key,
+    stop: Arc<AtomicBool>,
+    progress: Sender<Progress>,
+    metrics: ServerMetricsPublisher,
+) -> anyhow::Result<()> {
+    info!("integrated server thread started");
+    let mut progress = ProgressSender {
+        sender: progress,
+        started: false,
+    };
+    let result = open_and_run(
+        config,
+        &content,
+        &worldgen,
+        link,
+        key,
+        &stop,
+        &mut progress,
+        metrics,
+    );
+    if let Err(error) = &result {
+        progress.failed(format!("{error:#}"));
+    }
+    result
+}
+
+/// Opens the world (a world another game holds, or one created with other settings, is
+/// refused with every reason), runs it, then closes it: its database flushed and closed, its
+/// lock released, even when running failed.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the thread's own inputs, moved in once; a struct would only rename them"
+)]
+fn open_and_run(
+    config: ServerConfig,
+    content: &BlockRegistry,
+    worldgen: &PackWorldgen,
+    link: CrossbeamIo,
+    key: Key,
+    stop: &AtomicBool,
+    progress: &mut ProgressSender,
+    metrics: ServerMetricsPublisher,
+) -> anyhow::Result<()> {
+    let opened = game_server::open_world(&config, content, worldgen)?;
+    let OpenedStore { world, closer } = game_server::open_world_database(&config, opened, content)?;
+    game_server::log_world(&world);
+    let ran = run_world(config, world, link, key, stop, progress, metrics);
+    let closed = closer.close().context("closing the world's database");
+    if let (Err(_), Err(error)) = (&ran, &closed) {
+        // Only the first error is returned: the other one is logged.
+        error!("integrated server: {error:#}");
+    }
+    ran.and(closed)
+}
+
+/// The world opened: its spawn area generated, the server app built and run until `stop`,
+/// then its final save.
+fn run_world(
     config: ServerConfig,
     world: LoadedWorld,
     link: CrossbeamIo,
     key: Key,
-    stop: Arc<AtomicBool>,
-    started: Sender<()>,
+    stop: &AtomicBool,
+    progress: &mut ProgressSender,
     mut metrics: ServerMetricsPublisher,
 ) -> anyhow::Result<()> {
-    info!("integrated server thread started");
     let spawn = game_server::generate_world(&config, &world)?;
 
     let mut app = App::new();
@@ -260,9 +383,13 @@ fn run_server(
         NetcodeConfig {
             protocol_id: PROTOCOL_ID,
             private_key: key,
-            // Crossbeam has no socket address to check tokens against.
+            // Crossbeam has no socket address to check tokens against; the per-session key is
+            // this server's alone (ADR 0018 amendment of 2026-12-12).
             server_addr_check: false,
-            max_clients: 1,
+            // LAN-ready at creation: netcode fixes its size when the server is created, so
+            // room for the guests is made now; `HostOnly` lets none in until LAN opens.
+            max_clients: config.integrated_max_clients(),
+            connection_request_handler: Some(Arc::new(HostOnly)),
             ..default()
         },
         (),
@@ -278,12 +405,11 @@ fn run_server(
     world.trigger(LinkStart { entity: mirror });
     world.flush();
 
-    // The client may already be gone (window closed during generation).
-    let _ = started.send(());
+    progress.started();
     info!("integrated server started");
     // The dedicated server's loop and final save; `stop` is raised by `IntegratedServer::stop`
     // (window closed), checked after every tick.
-    let outcome = game_server::run(app, &stop, config.shutdown_settings());
+    let outcome = game_server::run(app, stop, config.shutdown_settings());
     info!(exit = ?outcome.exit, saved = outcome.save.saved, "integrated server stopped");
     anyhow::ensure!(
         outcome.save.saved,

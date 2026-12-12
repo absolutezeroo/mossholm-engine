@@ -181,6 +181,19 @@ fn shutdown_settings_are_read_from_the_file_and_the_reserve_fits_the_timeout() {
     }
 }
 
+/// The integrated server makes room for its host and `max_lan_guests`, never past
+/// `max_players`, which sizes the load queue (step M0-3a).
+#[test]
+fn the_integrated_capacity_is_the_host_and_its_guests_within_max_players() {
+    let config = |file: &str| load(Some(file), &[]).unwrap().config;
+    assert_eq!(config("()").integrated_max_clients(), 5);
+    assert_eq!(config("(max_lan_guests: 0)").integrated_max_clients(), 1);
+    assert_eq!(
+        config("(max_players: 2, max_lan_guests: 4)").integrated_max_clients(),
+        2
+    );
+}
+
 /// Every acquire in flight may queue a load: the queue holds at least `generation_max_tasks`.
 #[test]
 fn the_database_queue_holds_every_acquire_and_join_in_flight() {

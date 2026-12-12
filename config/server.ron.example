@@ -154,6 +154,9 @@
     // A client is refused at its Nth out-of-turn handshake message (an honest
     // client sends none; 4 tolerates 3). Range: 1 to 64.
     pre_game_violation_limit: 4,
+    // Single player only: how many guests the world can take besides its host once
+    //                  opened to the local network (fixed when the world starts). Range: 0 to 15.
+    max_lan_guests: 4,
     // Milliseconds a login may wait for its player to be read from the world
     // database (and for its earlier saves to be confirmed). Past it the login is
     // refused, never turned into a new player at the spawn point. Range: 100 to 120000.
