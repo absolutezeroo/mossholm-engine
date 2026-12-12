@@ -216,3 +216,60 @@ fn a_request_with_chunks_and_players_is_confirmed_or_halted_as_one() {
     assert!(saves.halted());
     assert!(saves.is_unconfirmed(pos) && saves.is_player_unconfirmed(id(1)));
 }
+
+fn save(raw: u32, x: i32) -> game_persistence::PlayerSave {
+    game_persistence::PlayerSave {
+        player: id(raw),
+        session: PlayerSession::FIRST,
+        snapshot: PlayerSnapshot {
+            pos: SubBlockPos::new(x, 0, 0),
+            yaw: 0,
+            flying: false,
+        },
+    }
+}
+
+/// Step S4c-7: two saves of one player before a batch keep the newest only (the writer refuses
+/// two saves of a player in a batch, which would halt every save).
+#[test]
+fn a_later_save_of_a_player_replaces_the_pending_one() {
+    let mut saves = ChunkSaves::default();
+    assert!(saves.record_player_save(save(1, 3)));
+    assert!(saves.record_player_save(save(1, 7)));
+    assert!(saves.record_player_save(save(2, 1)));
+    let batch = send(&mut saves, 1).unwrap();
+    assert_eq!(batch.player_saves, [save(1, 7), save(2, 1)]);
+}
+
+/// Step S4c-7: a player leaving while an earlier batch of it is carried (the queue full): its
+/// leave save goes in the next batch, never merged with the carried one, and the player stays
+/// unconfirmed until that later batch is confirmed.
+#[test]
+#[expect(
+    clippy::result_large_err,
+    reason = "the fake writer answers like `DbClient::try_send`, which gives a refused request back"
+)]
+fn a_leave_save_while_a_batch_is_carried_goes_in_the_next_one() {
+    let mut saves = ChunkSaves::default();
+    assert!(saves.record_player_save(save(1, 3)));
+    saves.send_with(&ChunkMessages::default(), DUE_ONLY, |request| {
+        Err(SendError::Full(request))
+    });
+    // It leaves meanwhile.
+    assert!(saves.record_player_save(save(1, 9)));
+    let carried = send(&mut saves, 4).unwrap();
+    assert_eq!(
+        carried.player_saves,
+        [save(1, 3)],
+        "the carried batch alone"
+    );
+    let next = send(&mut saves, 5).unwrap();
+    assert_eq!(next.player_saves, [save(1, 9)]);
+    assert!(saves.on_reply(&committed(4)));
+    assert!(
+        saves.is_player_unconfirmed(id(1)),
+        "its leave save is not confirmed"
+    );
+    assert!(saves.on_reply(&committed(5)));
+    assert!(!saves.is_player_unconfirmed(id(1)));
+}

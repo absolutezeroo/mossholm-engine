@@ -6,6 +6,7 @@ mod identity;
 mod ids;
 mod join;
 mod placement;
+mod saves;
 
 use bevy::prelude::*;
 use game_persistence::{IdentityKey, IdentityProvider};
@@ -21,6 +22,7 @@ pub use join::{
     SessionPlayer, Sessions,
 };
 pub use placement::{DEFAULT_MAX_RISE_BLOCKS, MAX_RISE_BLOCKS_RANGE, Placing};
+pub use saves::{DEFAULT_SAVE_INTERVAL_TICKS, LastSaved, SAVE_INTERVAL_TICKS_RANGE};
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<FlightPolicy>()
@@ -30,6 +32,16 @@ pub(crate) fn plugin(app: &mut App) {
         .add_observer(start_join)
         .add_observer(join::forget_join)
         .add_observer(join::end_session)
+        .add_observer(saves::save_on_leave)
+        // The tick's player saves ride its commit, as the leave saves recorded this tick do.
+        .add_systems(
+            PostUpdate,
+            saves::save_players_on_interval.before(crate::world::commit_chunk_saves),
+        )
+        .add_systems(
+            crate::shutdown::FinalSave,
+            saves::save_players_on_stop.before(crate::world::commit_chunk_saves),
+        )
         .add_systems(
             Update,
             join::advance_joins

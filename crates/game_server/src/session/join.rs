@@ -37,6 +37,7 @@ use lightyear::prelude::PeerId;
 use super::FlightPolicy;
 use super::ids::PlayerIds;
 use super::placement::{DEFAULT_MAX_RISE_BLOCKS, Placing, in_world};
+use super::saves::{DEFAULT_SAVE_INTERVAL_TICKS, LastSaved};
 use crate::edit::{EditLimiter, EditLimits};
 use crate::streaming::{ChunkStream, StreamingLimits};
 use crate::world::{ChunkSaves, SpawnPoint, WorldDatabase, WorldLimits, WorldPlayerLoads};
@@ -58,6 +59,9 @@ pub struct JoinLimits {
     /// Blocks a returning player found inside blocks may be lifted (`player_max_rise_blocks`,
     /// `placement.rs`).
     pub max_rise_blocks: u32,
+    /// Server ticks between two interval saves of a player (`player_save_interval_ticks`,
+    /// `saves.rs`).
+    pub save_interval_ticks: u32,
 }
 
 impl Default for JoinLimits {
@@ -75,6 +79,7 @@ impl JoinLimits {
         Self {
             load_timeout_ticks: u32::try_from(ticks).unwrap_or(u32::MAX),
             max_rise_blocks: DEFAULT_MAX_RISE_BLOCKS,
+            save_interval_ticks: DEFAULT_SAVE_INTERVAL_TICKS,
         }
     }
 }
@@ -211,6 +216,8 @@ struct Joined {
     feet: SubBlockPos,
     /// Spawned at its saved feet: to be checked by `placement::place_players`.
     placing: bool,
+    /// The snapshot its row holds now (`saves::LastSaved`).
+    saved: PlayerSnapshot,
     /// The view distance the client asked for while joining.
     view_request: Option<u8>,
 }
@@ -240,6 +247,8 @@ enum Step {
         feet: SubBlockPos,
         /// Spawned at its saved feet: placed once its chunks are loaded (S4c-6).
         placing: bool,
+        /// The snapshot its row holds now.
+        saved: PlayerSnapshot,
     },
 }
 
@@ -301,6 +310,12 @@ impl JoinContext<'_> {
                 session: PlayerSession::FIRST,
                 feet,
                 placing: false,
+                // Nothing is saved without a world database: never differs.
+                saved: PlayerSnapshot {
+                    pos: feet,
+                    yaw: 0,
+                    flying: false,
+                },
                 view_request: None,
             };
             self.spawn_player(commands, link, peer, &identity, joined);
@@ -417,14 +432,15 @@ impl JoinContext<'_> {
             return Step::Refuse(JoinRefusal::NoPlayerIds);
         };
         let feet = self.spawn.0;
+        let saved = PlayerSnapshot {
+            pos: feet,
+            yaw: 0,
+            flying: false,
+        };
         let row = NewPlayer {
             player,
             identity: identity.clone(),
-            snapshot: PlayerSnapshot {
-                pos: feet,
-                yaw: 0,
-                flying: false,
-            },
+            snapshot: saved,
         };
         // An id allocated but never written is simply never used: ids are not reused.
         if !self.saves.record_new_player(row) {
@@ -436,6 +452,7 @@ impl JoinContext<'_> {
             session: PlayerSession::FIRST,
             feet,
             placing: false,
+            saved,
         }
     }
 
@@ -472,6 +489,7 @@ impl JoinContext<'_> {
             session: join.to(),
             feet,
             placing,
+            saved: stored.snapshot,
         }
     }
 
@@ -491,6 +509,7 @@ impl JoinContext<'_> {
             session,
             feet,
             placing,
+            saved,
             view_request,
         } = joined;
         let abilities = self.flight.abilities(identity);
@@ -501,6 +520,7 @@ impl JoinContext<'_> {
                 player_bundle(feet),
                 replicated_player(link, peer),
                 SessionPlayer { player, session },
+                LastSaved(saved),
             ))
             .insert(abilities)
             .id();
@@ -572,6 +592,7 @@ pub(crate) fn advance_joins(
                 session,
                 feet,
                 placing,
+                saved,
             } => {
                 let identity = joining.identity.clone();
                 let joined = Joined {
@@ -579,6 +600,7 @@ pub(crate) fn advance_joins(
                     session,
                     feet,
                     placing,
+                    saved,
                     view_request: joining.view_request,
                 };
                 join.spawn_player(&mut commands, link, remote.0, &identity, joined);

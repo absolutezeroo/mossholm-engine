@@ -1934,3 +1934,64 @@ fn a_returning_player_stuck_in_blocks_goes_to_the_spawn_point() {
     assert!(!placing(&mut net));
     assert_eq!(feet.0, spawn);
 }
+
+/// Step S4c-7, end to end on a real world database: a player that moved and left is saved
+/// where it left, and once the writer confirms the leave save, a load reads that position
+/// (the `Remove` observer reads the player's components during lightyear's despawn).
+#[test]
+fn a_player_that_left_is_saved_where_it_left() {
+    use game_persistence::{DbSettings, PlayerLookup, WorldDb};
+    use game_server::world::ChunkSaves;
+
+    let temp = TempDir::new("leave-save");
+    let db = WorldDb::open(&temp.path().join("world.sqlite"), DbSettings::default()).unwrap();
+    let loads = db.player_loads.clone();
+    // No interval save during the test: only the leave save can write the position.
+    let options = NetOptions {
+        join: game_server::JoinLimits {
+            save_interval_ticks: 18_000,
+            ..game_server::JoinLimits::default()
+        },
+        ..NetOptions::default()
+    };
+    let (mut net, writer) = Net::with_database(db, options);
+    net.step_until(|net| session_player(net).is_some());
+    let (session, _) = session_player(&mut net).unwrap();
+    let unconfirmed = |net: &Net| {
+        net.server
+            .world()
+            .resource::<ChunkSaves>()
+            .is_player_unconfirmed(session.player)
+    };
+    net.step_until(|net| !unconfirmed(net));
+
+    // Moved two blocks east and dropped: it comes to rest somewhere else than the spawn.
+    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    net.teleport(SubBlockPos::new(
+        spawn.x + 2 * game_voxel::SUB_BLOCK_UNITS,
+        spawn.y + game_voxel::SUB_BLOCK_UNITS,
+        spawn.z,
+    ));
+    let mut rest = None;
+    net.step_until(|net| {
+        let (_, state, _) = server_player(net);
+        let (_, feet) = session_player(net).unwrap();
+        let settled = state.on_ground && rest == Some(feet.0);
+        rest = Some(feet.0);
+        settled
+    });
+    let left_at = rest.unwrap();
+    assert_ne!(left_at, spawn);
+
+    let entity = net.client_entity;
+    net.client.world_mut().trigger(Disconnect { entity });
+    net.step_until(|net| session_player(net).is_none());
+    net.step_until(|net| !unconfirmed(net));
+    let found = loads.load_blocking(IdentityKey::dev_client(1));
+    assert!(
+        matches!(found, Ok(PlayerLookup::Found(stored)) if stored.snapshot.pos == left_at),
+        "{found:?}, left at {left_at:?}"
+    );
+    drop(net);
+    writer.shutdown().unwrap();
+}

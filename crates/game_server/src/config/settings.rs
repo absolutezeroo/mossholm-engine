@@ -41,8 +41,9 @@ use crate::metrics::{
     SLOW_TICK_MS_RANGE, SlowTickSettings,
 };
 use crate::session::{
-    DEFAULT_MAX_FLY_SPEED, DEFAULT_MAX_RISE_BLOCKS, DEFAULT_PLAYER_LOAD_TIMEOUT_MS, FlightPolicy,
-    JoinLimits, MAX_RISE_BLOCKS_RANGE, PLAYER_LOAD_TIMEOUT_MS_RANGE,
+    DEFAULT_MAX_FLY_SPEED, DEFAULT_MAX_RISE_BLOCKS, DEFAULT_PLAYER_LOAD_TIMEOUT_MS,
+    DEFAULT_SAVE_INTERVAL_TICKS, FlightPolicy, JoinLimits, MAX_RISE_BLOCKS_RANGE,
+    PLAYER_LOAD_TIMEOUT_MS_RANGE, SAVE_INTERVAL_TICKS_RANGE,
 };
 use crate::shutdown::{
     DEFAULT_SHUTDOWN_CLOSE_RESERVE_MS, DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS, MIN_SHUTDOWN_DRAIN_MS,
@@ -549,6 +550,17 @@ server_settings! {
                  Range: {} to {}.",
                 MAX_RISE_BLOCKS_RANGE.start(),
                 MAX_RISE_BLOCKS_RANGE.end()
+            );
+        /// Server ticks between two saves of a player that moved (`session/saves.rs`).
+        player_save_interval_ticks: u32 = DEFAULT_SAVE_INTERVAL_TICKS,
+            range(SAVE_INTERVAL_TICKS_RANGE),
+            format!(
+                "Server ticks (30 per second) between two saves of a player that moved; a\n\
+                 player is also saved when it leaves and when the server stops. A crash loses\n\
+                 at most this much of each player's movement, never consistency.\n\
+                 Range: {} to {}.",
+                SAVE_INTERVAL_TICKS_RANGE.start(),
+                SAVE_INTERVAL_TICKS_RANGE.end()
             );
         /// From a stop request to the world closed, in ms (`shutdown::run`'s final save).
         shutdown_save_timeout_ms: u32 = DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,
@@ -1097,6 +1109,7 @@ impl ServerConfig {
     pub fn join_limits(&self) -> JoinLimits {
         JoinLimits {
             max_rise_blocks: self.player_max_rise_blocks.value,
+            save_interval_ticks: self.player_save_interval_ticks.value,
             ..JoinLimits::from_timeout_ms(self.player_load_timeout_ms.value)
         }
     }

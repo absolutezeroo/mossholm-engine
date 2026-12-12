@@ -59,6 +59,7 @@ pub use limits::WorldLimits;
 pub use prefill::{
     MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS, Prefilled, cylinder, prefill_world,
 };
+pub(crate) use save::commit_chunk_saves;
 pub use save::{
     ChunkSaves, DEFAULT_CHECKPOINT_AGE_TICKS, DEFAULT_CHECKPOINT_EDITS,
     DEFAULT_CHECKPOINTS_PER_TICK, DEFAULT_MAX_JOURNAL_ROWS, DEFAULT_MAX_UNLOAD_WAITS, EditRecord,

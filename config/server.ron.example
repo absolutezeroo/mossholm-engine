@@ -156,6 +156,11 @@
     // saved; past it (or saved outside the world) it goes to the spawn point.
     // Range: 0 to 64.
     player_max_rise_blocks: 16,
+    // Server ticks (30 per second) between two saves of a player that moved; a
+    // player is also saved when it leaves and when the server stops. A crash loses
+    // at most this much of each player's movement, never consistency.
+    // Range: 30 to 18000.
+    player_save_interval_ticks: 900,
     // Milliseconds a stop request (Ctrl+C, closing the window) gives the final save:
     // it waits for the world database at most this long minus
     // shutdown_close_reserve_ms (what is not saved by then is replayed from the

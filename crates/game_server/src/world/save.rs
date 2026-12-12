@@ -41,8 +41,8 @@ use std::collections::BTreeSet;
 
 use bevy::prelude::*;
 use game_persistence::{
-    Checkpoint, ChunkBlob, ChunkKey, DbClient, JournalEdit, NewPlayer, Outcome, PlayerJoin, Reply,
-    Request, RequestId, SendError, TickBatch,
+    Checkpoint, ChunkBlob, ChunkKey, DbClient, JournalEdit, NewPlayer, Outcome, PlayerJoin,
+    PlayerSave, Reply, Request, RequestId, SendError, TickBatch,
 };
 use game_protocol::{PlayerId, WorldToClient};
 use game_sim::Tick;
@@ -160,6 +160,24 @@ impl ChunkSaves {
         }
         self.players.join(join);
         true
+    }
+
+    /// `save` (a player's state at the end of the tick, in its current session) rides the
+    /// tick's batch, replacing any save of that player not sent yet (step S4c-7). Refused
+    /// (`false`, nothing recorded) while halted.
+    #[must_use]
+    pub fn record_player_save(&mut self, save: PlayerSave) -> bool {
+        if self.halted {
+            return false;
+        }
+        self.players.save(save);
+        true
+    }
+
+    /// The player saves not sent yet (tests).
+    #[cfg(test)]
+    pub(crate) fn pending_player_saves(&self) -> Vec<PlayerSave> {
+        self.players.pending_saves()
     }
 
     /// Something of `player` is not confirmed by the writer yet: never load its row now (it
