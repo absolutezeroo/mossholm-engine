@@ -36,6 +36,7 @@ use lightyear::prelude::PeerId;
 
 use super::FlightPolicy;
 use super::ids::PlayerIds;
+use super::placement::{DEFAULT_MAX_RISE_BLOCKS, Placing, in_world};
 use crate::edit::{EditLimiter, EditLimits};
 use crate::streaming::{ChunkStream, StreamingLimits};
 use crate::world::{ChunkSaves, SpawnPoint, WorldDatabase, WorldLimits, WorldPlayerLoads};
@@ -54,6 +55,9 @@ pub const PLAYER_LOAD_TIMEOUT_MS_RANGE: std::ops::RangeInclusive<u32> = 100..=12
 pub struct JoinLimits {
     /// Server ticks a join may wait before its login is refused.
     pub load_timeout_ticks: u32,
+    /// Blocks a returning player found inside blocks may be lifted (`player_max_rise_blocks`,
+    /// `placement.rs`).
+    pub max_rise_blocks: u32,
 }
 
 impl Default for JoinLimits {
@@ -70,6 +74,7 @@ impl JoinLimits {
         let ticks = (u64::from(ms) * u64::from(TICK_HZ)).div_ceil(1_000).max(1);
         Self {
             load_timeout_ticks: u32::try_from(ticks).unwrap_or(u32::MAX),
+            max_rise_blocks: DEFAULT_MAX_RISE_BLOCKS,
         }
     }
 }
@@ -204,6 +209,8 @@ struct Joined {
     player: PlayerId,
     session: PlayerSession,
     feet: SubBlockPos,
+    /// Spawned at its saved feet: to be checked by `placement::place_players`.
+    placing: bool,
     /// The view distance the client asked for while joining.
     view_request: Option<u8>,
 }
@@ -231,6 +238,8 @@ enum Step {
         player: PlayerId,
         session: PlayerSession,
         feet: SubBlockPos,
+        /// Spawned at its saved feet: placed once its chunks are loaded (S4c-6).
+        placing: bool,
     },
 }
 
@@ -291,6 +300,7 @@ impl JoinContext<'_> {
                 player,
                 session: PlayerSession::FIRST,
                 feet,
+                placing: false,
                 view_request: None,
             };
             self.spawn_player(commands, link, peer, &identity, joined);
@@ -425,6 +435,7 @@ impl JoinContext<'_> {
             player,
             session: PlayerSession::FIRST,
             feet,
+            placing: false,
         }
     }
 
@@ -443,12 +454,24 @@ impl JoinContext<'_> {
             return Step::Wait;
         }
         self.sessions.known.insert(identity.clone(), stored.player);
-        // ponytail: spawned at its saved feet as is; step S4c-6 places it (in-world check,
-        // nudged out of blocks placed since), S4c-8 restores the flying mode.
+        // Step S4c-6: a saved position outside the world goes to the spawn point; any other
+        // is checked once its chunks are in the world (`placement.rs`).
+        // ponytail: S4c-8 restores the flying mode.
+        let saved = stored.snapshot.pos;
+        let (feet, placing) = if in_world(saved) {
+            (saved, true)
+        } else {
+            warn!(
+                player_id = stored.player.get(),
+                "a returning player was saved outside the world: moved to the spawn point"
+            );
+            (self.spawn.0, false)
+        };
         Step::Spawn {
             player: stored.player,
             session: join.to(),
-            feet: stored.snapshot.pos,
+            feet,
+            placing,
         }
     }
 
@@ -467,6 +490,7 @@ impl JoinContext<'_> {
             player,
             session,
             feet,
+            placing,
             view_request,
         } = joined;
         let abilities = self.flight.abilities(identity);
@@ -480,6 +504,11 @@ impl JoinContext<'_> {
             ))
             .insert(abilities)
             .id();
+        if placing {
+            commands
+                .entity(entity)
+                .insert(Placing { since: *self.tick });
+        }
         let mut stream = ChunkStream::new(&self.streaming);
         if let Some(chunks) = view_request {
             stream.request_view(chunks);
@@ -542,12 +571,14 @@ pub(crate) fn advance_joins(
                 player,
                 session,
                 feet,
+                placing,
             } => {
                 let identity = joining.identity.clone();
                 let joined = Joined {
                     player,
                     session,
                     feet,
+                    placing,
                     view_request: joining.view_request,
                 };
                 join.spawn_player(&mut commands, link, remote.0, &identity, joined);

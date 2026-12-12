@@ -5,6 +5,7 @@
 mod identity;
 mod ids;
 mod join;
+mod placement;
 
 use bevy::prelude::*;
 use game_persistence::{IdentityKey, IdentityProvider};
@@ -19,6 +20,7 @@ pub use join::{
     DEFAULT_PLAYER_LOAD_TIMEOUT_MS, JoinLimits, JoinRefusal, PLAYER_LOAD_TIMEOUT_MS_RANGE,
     SessionPlayer, Sessions,
 };
+pub use placement::{DEFAULT_MAX_RISE_BLOCKS, MAX_RISE_BLOCKS_RANGE, Placing};
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<FlightPolicy>()
@@ -34,6 +36,16 @@ pub(crate) fn plugin(app: &mut App) {
                 .run_if(crate::shutdown::running)
                 // A chunk acquired this tick is in the world for this tick's joins.
                 .after(crate::world::collect_generated)
+                .before(crate::intents::handle_intents)
+                .before(crate::streaming::stream_chunks),
+        )
+        .add_systems(
+            Update,
+            placement::place_players
+                .run_if(crate::shutdown::running)
+                // The joins of this tick spawned, its chunks integrated; before anything reads
+                // the players' positions (and before the next simulation step).
+                .after(join::advance_joins)
                 .before(crate::intents::handle_intents)
                 .before(crate::streaming::stream_chunks),
         );

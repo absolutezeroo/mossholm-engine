@@ -1,0 +1,179 @@
+//! Placement of a returning player (step S4c-6 of `reports/Player persistence S4c.md`,
+//! decision 10): it spawns at its saved feet, marked [`Placing`]; once the cells it needs are
+//! loaded, [`place_players`] checks its box. Blocks placed there since the save (by anyone:
+//! `try_edit` only checks the boxes of players present) lift it up, at most
+//! `player_max_rise_blocks`; still stuck, saved outside the world, next to a chunk the server
+//! will never have (quarantined, failed generation), or not placed within
+//! `player_load_timeout_ms`, it goes to the spawn point with a `warn`: never stuck for good.
+//!
+//! Meanwhile the simulation moves it only through loaded terrain: a move that touches an
+//! unloaded chunk freezes the player (`game_sim::step_player`), so while its own box waits
+//! for a chunk it stays where it was saved; when only the space above it waits (lifting), it
+//! may move inside loaded terrain, and the decision is taken at its current position.
+//! Placement runs in the tick that integrates a chunk, before the next simulation step.
+// ponytail: lifting goes straight up through whatever is above (a floor of a closed base),
+// and `Stuck` sends to the spawn point; once areas can be protected (claims), require the
+// cells between the feet and the free place to be filled, or push sideways first.
+
+use std::ops::RangeInclusive;
+
+use bevy::prelude::*;
+use game_sim::{Blocks, PrevSimPos, SimPos, SimVel, Tick, VoxelWorld, player_aabb};
+use game_voxel::{Aabb, BlockFlags, BlockRegistry, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
+
+use super::join::{JoinLimits, SessionPlayer};
+use crate::world::{ChunkGeneration, SpawnPoint};
+
+#[cfg(test)]
+mod tests;
+
+/// Default of `player_max_rise_blocks` in `server.ron`: how far up a returning player found
+/// inside blocks may be lifted before it goes to the spawn point instead.
+pub const DEFAULT_MAX_RISE_BLOCKS: u32 = 16;
+/// Range of `player_max_rise_blocks` (0: never lifted, straight to the spawn point).
+pub const MAX_RISE_BLOCKS_RANGE: RangeInclusive<u32> = 0..=64;
+
+/// On a player spawned at its saved feet, until [`place_players`] has checked them, with the
+/// tick it spawned.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Placing {
+    pub since: Tick,
+}
+
+/// Where a player saved at some feet may stand.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Placement {
+    /// A cell of its box (or of the space above, while lifting) is in a chunk not loaded yet.
+    Unknown,
+    /// Its box is free where it was saved.
+    Fits,
+    /// Its box is free this many whole blocks higher (blocks placed since the save).
+    Lifted(SubBlockPos),
+    /// No free place within the rise allowed (or the world's top reached first).
+    Stuck,
+    /// Its box is not entirely inside the world (the world's bounds changed, or a bad row).
+    OutOfWorld,
+}
+
+/// Whether a player's box at `feet` is entirely inside the world. Checked on the feet' block
+/// first: in the world, its coordinates are far from `i32`'s ends, so the box cannot overflow.
+pub(crate) fn in_world(feet: SubBlockPos) -> bool {
+    feet.block().is_in_world() && player_aabb(feet).cells().all(|cell| cell.is_in_world())
+}
+
+/// Where the player saved at `feet` may stand in `world`, lifted at most `max_rise` blocks
+/// (itself at most the end of [`MAX_RISE_BLOCKS_RANGE`]). A cell in a chunk the server will
+/// never have (`missing`) is solid: such a chunk never ends the wait.
+pub(crate) fn place(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    missing: impl Fn(ChunkPos) -> bool,
+    feet: SubBlockPos,
+    max_rise: u32,
+) -> Placement {
+    if !in_world(feet) {
+        return Placement::OutOfWorld;
+    }
+    for rise in 0..=max_rise.min(*MAX_RISE_BLOCKS_RANGE.end()) {
+        // `rise` ≤ 64 and `feet` is in the world: no overflow.
+        let lift = i32::try_from(rise)
+            .unwrap_or(0)
+            .saturating_mul(SUB_BLOCK_UNITS);
+        let candidate = SubBlockPos::new(feet.x, feet.y.saturating_add(lift), feet.z);
+        if !in_world(candidate) {
+            // Higher is outside too.
+            break;
+        }
+        match free(world, registry, &missing, player_aabb(candidate)) {
+            None => return Placement::Unknown,
+            Some(true) if rise == 0 => return Placement::Fits,
+            Some(true) => return Placement::Lifted(candidate),
+            Some(false) => {}
+        }
+    }
+    Placement::Stuck
+}
+
+/// Whether no cell of `aabb` is solid (`None`: one is in a chunk not loaded yet). Cells outside
+/// the world are solid, as in the simulation's collisions, and so are those of a chunk the
+/// server will never have.
+fn free(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    missing: &impl Fn(ChunkPos) -> bool,
+    aabb: Aabb,
+) -> Option<bool> {
+    for cell in aabb.cells() {
+        if !cell.is_in_world() {
+            return Some(false);
+        }
+        match world.block(cell) {
+            None if missing(cell.chunk()) => return Some(false),
+            None => return None,
+            Some(block) if registry.is(block, BlockFlags::SOLID) => return Some(false),
+            Some(_) => {}
+        }
+    }
+    Some(true)
+}
+
+/// Places every player marked [`Placing`] whose cells are known: left where it was saved if
+/// its box is free, lifted out of blocks placed since, or moved to the spawn point (one `warn`
+/// naming the player) when stuck or not placed within the join timeout. Runs after the chunks
+/// of the tick are integrated and the joins spawned, before anything reads the players'
+/// positions.
+#[expect(clippy::too_many_arguments, reason = "a system's parameters")]
+pub(crate) fn place_players(
+    mut players: Query<
+        '_,
+        '_,
+        (
+            Entity,
+            &SessionPlayer,
+            &Placing,
+            &mut SimPos,
+            &mut PrevSimPos,
+            &mut SimVel,
+        ),
+    >,
+    world: Res<'_, VoxelWorld>,
+    blocks: Res<'_, Blocks>,
+    generation: Res<'_, ChunkGeneration>,
+    spawn: Res<'_, SpawnPoint>,
+    limits: Res<'_, JoinLimits>,
+    tick: Res<'_, Tick>,
+    mut commands: Commands<'_, '_>,
+) {
+    for (entity, session, placing, mut pos, mut prev, mut vel) in &mut players {
+        let player_id = session.player.get();
+        let missing = |chunk: ChunkPos| generation.missing(chunk);
+        let placement = place(&world, &blocks.0, missing, pos.0, limits.max_rise_blocks);
+        let feet = match placement {
+            Placement::Unknown
+                if tick.0.wrapping_sub(placing.since.0) < limits.load_timeout_ticks =>
+            {
+                continue;
+            }
+            Placement::Fits => None,
+            Placement::Lifted(feet) => {
+                debug!(player_id, "a returning player was lifted out of blocks");
+                Some(feet)
+            }
+            Placement::Unknown | Placement::Stuck | Placement::OutOfWorld => {
+                warn!(
+                    player_id,
+                    ?placement,
+                    "a returning player's saved position cannot be used: moved to the spawn \
+                     point"
+                );
+                Some(spawn.0)
+            }
+        };
+        if let Some(feet) = feet {
+            pos.0 = feet;
+            prev.0 = feet;
+            vel.0 = SubBlockPos::new(0, 0, 0);
+        }
+        commands.entity(entity).remove::<Placing>();
+    }
+}

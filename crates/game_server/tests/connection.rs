@@ -1730,6 +1730,7 @@ fn a_join_past_its_timeout_is_refused_and_a_late_answer_spawns_nothing() {
     let (mut net, manual) = Net::with_manual_player_loads(NetOptions {
         join: game_server::JoinLimits {
             load_timeout_ticks: 10,
+            ..game_server::JoinLimits::default()
         },
         ..NetOptions::default()
     });
@@ -1841,4 +1842,95 @@ fn a_view_distance_asked_during_the_join_is_answered_at_spawn() {
     load.answer(Ok(game_persistence::PlayerLookup::Absent));
     net.step_until(|net| !net.view_answers().is_empty());
     assert_eq!(net.view_answers(), [6]);
+}
+
+/// Answers the join's player load of `net` with player 7, saved at `feet` in session 1.
+fn rejoin_saved_at(net: &mut Net, manual: &game_persistence::ManualPlayerLoads, feet: SubBlockPos) {
+    let load = loop {
+        if let Some(load) = manual.next() {
+            break load;
+        }
+        net.steps(1);
+    };
+    load.answer(Ok(game_persistence::PlayerLookup::Found(stored_player(
+        7, 1, feet,
+    ))));
+    net.step_until(|net| session_player(net).is_some());
+}
+
+/// Whether the server's player still waits for its placement.
+fn placing(net: &mut Net) -> bool {
+    let world = net.server.world_mut();
+    world
+        .query_filtered::<(), With<game_server::Placing>>()
+        .iter(world)
+        .next()
+        .is_some()
+}
+
+/// Step S4c-6: a player saved where blocks stand now (here three blocks under the spawn
+/// point's surface, in the loaded spawn area) is lifted out, onto the surface, before any
+/// simulation step: never stuck inside the ground.
+#[test]
+fn a_returning_player_inside_blocks_is_lifted_out() {
+    let (mut net, manual) = Net::with_manual_player_loads(NetOptions::default());
+    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let buried = SubBlockPos::new(spawn.x, spawn.y - 3 * game_voxel::SUB_BLOCK_UNITS, spawn.z);
+    rejoin_saved_at(&mut net, &manual, buried);
+    let (_, feet) = session_player(&mut net).unwrap();
+    assert!(!placing(&mut net), "placed in the tick it spawned");
+    assert_eq!(feet.0, spawn, "lifted onto the surface");
+}
+
+/// Step S4c-6: a position saved outside the world (the bounds changed, or a bad row) goes
+/// to the spawn point, never placed.
+#[test]
+fn a_returning_player_saved_outside_the_world_goes_to_the_spawn_point() {
+    let (mut net, manual) = Net::with_manual_player_loads(NetOptions::default());
+    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let outside = SubBlockPos::new(spawn.x, game_voxel::WORLD_MAX_Y << 12, spawn.z);
+    rejoin_saved_at(&mut net, &manual, outside);
+    let (_, feet) = session_player(&mut net).unwrap();
+    assert_eq!(feet.0, spawn);
+    assert!(!placing(&mut net));
+}
+
+/// Step S4c-6: a player saved far from anything loaded stays exactly where it was saved
+/// (the simulation freezes it next to unloaded chunks) until its chunks arrive and it is
+/// placed: it never falls through terrain that is not there yet.
+#[test]
+fn a_returning_player_waits_unmoved_until_its_chunks_are_loaded() {
+    let (mut net, manual) = Net::with_manual_player_loads(NetOptions::default());
+    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let far = SubBlockPos::new(
+        spawn.x + 12 * 32 * game_voxel::SUB_BLOCK_UNITS,
+        spawn.y + 40 * game_voxel::SUB_BLOCK_UNITS,
+        spawn.z,
+    );
+    rejoin_saved_at(&mut net, &manual, far);
+    assert!(placing(&mut net), "its chunks are not loaded yet");
+    net.step_until(|net| {
+        let unmoved = session_player(net).is_some_and(|(_, feet)| feet.0 == far);
+        assert!(!placing(net) || unmoved, "moved before it was placed");
+        !placing(net)
+    });
+}
+
+/// Step S4c-6, review: a player buried deeper than it may be lifted (here `player_max_rise_
+/// blocks` 0) goes to the spawn point, unmoving there: never left inside blocks.
+#[test]
+fn a_returning_player_stuck_in_blocks_goes_to_the_spawn_point() {
+    let (mut net, manual) = Net::with_manual_player_loads(NetOptions {
+        join: game_server::JoinLimits {
+            max_rise_blocks: 0,
+            ..game_server::JoinLimits::default()
+        },
+        ..NetOptions::default()
+    });
+    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let buried = SubBlockPos::new(spawn.x, spawn.y - 3 * game_voxel::SUB_BLOCK_UNITS, spawn.z);
+    rejoin_saved_at(&mut net, &manual, buried);
+    let (_, feet) = session_player(&mut net).unwrap();
+    assert!(!placing(&mut net));
+    assert_eq!(feet.0, spawn);
 }

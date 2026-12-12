@@ -41,8 +41,8 @@ use crate::metrics::{
     SLOW_TICK_MS_RANGE, SlowTickSettings,
 };
 use crate::session::{
-    DEFAULT_MAX_FLY_SPEED, DEFAULT_PLAYER_LOAD_TIMEOUT_MS, FlightPolicy, JoinLimits,
-    PLAYER_LOAD_TIMEOUT_MS_RANGE,
+    DEFAULT_MAX_FLY_SPEED, DEFAULT_MAX_RISE_BLOCKS, DEFAULT_PLAYER_LOAD_TIMEOUT_MS, FlightPolicy,
+    JoinLimits, MAX_RISE_BLOCKS_RANGE, PLAYER_LOAD_TIMEOUT_MS_RANGE,
 };
 use crate::shutdown::{
     DEFAULT_SHUTDOWN_CLOSE_RESERVE_MS, DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS, MIN_SHUTDOWN_DRAIN_MS,
@@ -540,6 +540,15 @@ server_settings! {
                  refused, never turned into a new player at the spawn point. Range: {} to {}.",
                 PLAYER_LOAD_TIMEOUT_MS_RANGE.start(),
                 PLAYER_LOAD_TIMEOUT_MS_RANGE.end()
+            );
+        /// Blocks a returning player found inside blocks may be lifted (`session/placement.rs`).
+        player_max_rise_blocks: u32 = DEFAULT_MAX_RISE_BLOCKS, range(MAX_RISE_BLOCKS_RANGE),
+            format!(
+                "Blocks a returning player may be lifted when blocks were placed where it was\n\
+                 saved; past it (or saved outside the world) it goes to the spawn point.\n\
+                 Range: {} to {}.",
+                MAX_RISE_BLOCKS_RANGE.start(),
+                MAX_RISE_BLOCKS_RANGE.end()
             );
         /// From a stop request to the world closed, in ms (`shutdown::run`'s final save).
         shutdown_save_timeout_ms: u32 = DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,
@@ -1086,7 +1095,10 @@ impl ServerConfig {
 
     /// How long a join may wait for its player's load (validated by `load`).
     pub fn join_limits(&self) -> JoinLimits {
-        JoinLimits::from_timeout_ms(self.player_load_timeout_ms.value)
+        JoinLimits {
+            max_rise_blocks: self.player_max_rise_blocks.value,
+            ..JoinLimits::from_timeout_ms(self.player_load_timeout_ms.value)
+        }
     }
 
     /// The slow-tick log's threshold and rate limit (validated by `load`).

@@ -152,6 +152,10 @@
     // database (and for its earlier saves to be confirmed). Past it the login is
     // refused, never turned into a new player at the spawn point. Range: 100 to 120000.
     player_load_timeout_ms: 10000,
+    // Blocks a returning player may be lifted when blocks were placed where it was
+    // saved; past it (or saved outside the world) it goes to the spawn point.
+    // Range: 0 to 64.
+    player_max_rise_blocks: 16,
     // Milliseconds a stop request (Ctrl+C, closing the window) gives the final save:
     // it waits for the world database at most this long minus
     // shutdown_close_reserve_ms (what is not saved by then is replayed from the
