@@ -29,5 +29,7 @@ postcard.workspace = true
 zstd.workspace = true
 
 [dev-dependencies]
+# The preimage golden (`snapshot/tests.rs`), watched by `cargo xtask protocol-check`.
+insta.workspace = true
 # The id assignment property test (`blocks/ids.rs`).
 proptest.workspace = true

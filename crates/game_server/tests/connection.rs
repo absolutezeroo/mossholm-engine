@@ -884,6 +884,11 @@ fn no_message_lets_a_client_ask_for_a_chunk() {
             "lightyear_inputs::input_message::InputMessage<lightyear_inputs_native::input_message::NativeStateSequence<game_net::input::MoveAction>>",
             // Client -> server: edit intents, validated by `game_server::edit`.
             "game_protocol::edit::ClientIntent",
+            // Server -> client only: the pre-game handshake (protocol v9).
+            "game_protocol::pre_game::PreGameToClient",
+            // Client -> server: `RequestSnapshot` asks for the registry, once per session,
+            // never for a chunk; `Ready` names a content hash. Both fixed-size (N8-2).
+            "game_protocol::pre_game::PreGameToServer",
         ],
         "{names:#?}"
     );

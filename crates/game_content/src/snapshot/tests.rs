@@ -60,6 +60,9 @@ fn the_preimage_layout_is_pinned() {
     .concat();
     assert_eq!(CONTENT_HASH_VERSION, 1);
     assert_eq!(encode_preimage(&registry), expected);
+    // The same bytes as a golden `cargo xtask protocol-check` watches.
+    let hex: Vec<String> = expected.iter().map(|byte| format!("{byte:02x}")).collect();
+    insta::assert_snapshot!(hex.join(" "));
 }
 
 #[test]

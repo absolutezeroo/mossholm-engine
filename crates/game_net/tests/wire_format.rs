@@ -13,11 +13,11 @@
 )]
 
 use bevy::prelude::*;
-use game_net::{MoveAction, NetClientPlugin, NetServerPlugin};
+use game_net::{MoveAction, NetClientPlugin, NetServerPlugin, PRE_GAME_RESEND_MIN_DELAY};
 use game_protocol::MoveInput;
 use game_sim::{MoveAbilities, MoveState, SimPos, SimVel};
 use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
-use lightyear::prelude::{ChannelRegistry, ComponentRegistry, MessageRegistry};
+use lightyear::prelude::{ChannelMode, ChannelRegistry, ComponentRegistry, MessageRegistry};
 use serde::Serialize;
 
 fn hex<T: Serialize>(value: &T) -> String {
@@ -153,4 +153,27 @@ fn golden_registration_order() {
     // Both peers must number everything identically, or they decode each other's ids wrongly.
     assert_eq!(registration_order(client), server);
     insta::assert_snapshot!(server);
+}
+
+/// The pre-game channel keeps its minimum resend delay (protocol v9): without it, a handshake
+/// message lost before the first pong waits for the RTT estimate to be resent.
+#[test]
+fn the_pre_game_channel_has_its_minimum_resend_delay() {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, NetServerPlugin));
+    app.finish();
+    app.cleanup();
+    let channels = app.world().resource::<ChannelRegistry>();
+    let map = channels.kind_map();
+    let kind = (0..=u16::MAX)
+        .map_while(|id| map.kind(id).copied())
+        .find(|kind| {
+            map.name(kind)
+                .is_some_and(|name| name.ends_with("::PreGameChannel"))
+        })
+        .unwrap();
+    let ChannelMode::OrderedReliable(reliable) = &channels.settings(kind).unwrap().mode else {
+        panic!("the pre-game channel is ordered reliable");
+    };
+    assert_eq!(reliable.rtt_resend_min_delay, PRE_GAME_RESEND_MIN_DELAY);
 }

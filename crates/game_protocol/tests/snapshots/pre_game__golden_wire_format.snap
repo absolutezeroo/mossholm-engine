@@ -1,0 +1,12 @@
+---
+source: crates/game_protocol/tests/pre_game.rs
+expression: "lines.join(\"\\n\")"
+---
+to client, announce: 00 00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f 10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f
+to client, snapshot: 01 ac 02 04 28 b5 2f fd
+to client, refused timeout: 02 00
+to client, refused violation: 02 01
+to client, refused stopping: 02 02
+to client, refused hash mismatch: 02 03
+to server, request snapshot: 00
+to server, ready: 01 00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f 10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f

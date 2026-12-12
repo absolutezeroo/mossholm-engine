@@ -1,0 +1,135 @@
+//! The pre-game handshake (ADR 0012, amendments of 2026-12-07 and 2026-12-12; protocol v9): on
+//! the bidirectional, reliable ordered `PreGameChannel`, before the server creates the
+//! client's player. The server announces its content hash; the client requests the registry
+//! snapshot, verifies it, and answers `Ready` with the hash it verified; only then does the
+//! server spawn the player and stream chunks.
+//!
+//! The snapshot's bytes are opaque here: [`SnapshotPayload`] only bounds their length, before
+//! any allocation, like `EncodedChunk`. Decompressing and checking them is
+//! `game_content::verify_snapshot`'s job, against the same caps (re-exported here).
+
+use std::fmt;
+
+pub use game_voxel::{MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN};
+use serde::de::{self, Visitor};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+/// A content hash on the wire: the 32 bytes of BLAKE3 (`game_content::ContentHash`, which
+/// this crate cannot see; `From` conversions live with the callers). Encoded as 32 raw bytes.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
+pub struct WireContentHash(pub [u8; 32]);
+
+/// Server -> client, `PreGameChannel`.
+///
+/// Wire format: postcard encodes the variant index and the field order. Append new variants
+/// at the end only, and bump `PROTOCOL_VERSION`.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum PreGameToClient {
+    /// The hash of the server's registry, sent once when the connection is established. The
+    /// registry never changes while the server runs.
+    Announce { content_hash: WireContentHash },
+    /// The registry snapshot, sent once, only in answer to `RequestSnapshot`.
+    Snapshot(RegistrySnapshot),
+    /// The server will not let this client play; the client disconnects itself (lightyear
+    /// 0.31.0 cannot disconnect one client from the server side, #1812).
+    Refused(RefusalReason),
+}
+
+/// Client -> server, `PreGameChannel`. Both are fixed-size and accepted at most once each.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum PreGameToServer {
+    /// Send me the registry snapshot (the client has no verified copy of the announced hash).
+    RequestSnapshot,
+    /// The client verified the registry of `content_hash` and installed it: the server may
+    /// create its player. A hash other than the announced one is refused.
+    Ready { content_hash: WireContentHash },
+}
+
+/// Why the server refuses a client (`PreGameToClient::Refused`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum RefusalReason {
+    /// The client did not answer `Ready` within the server's pre-game timeout.
+    Timeout,
+    /// The client sent pre-game messages out of order or too often.
+    Violation,
+    /// The server is shutting down.
+    Stopping,
+    /// The client's `Ready` named another content hash than the announced one.
+    HashMismatch,
+}
+
+/// The registry snapshot: `game_content::BuiltSnapshot` on the wire. `payload` is zstd over the
+/// content preimage, which decompresses to exactly `decompressed_len` bytes. Decoding bounds
+/// the payload's length only; the receiver checks the rest (`game_content::verify_snapshot`,
+/// which refuses `decompressed_len` past [`MAX_SNAPSHOT_LEN`] before allocating).
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct RegistrySnapshot {
+    pub decompressed_len: u32,
+    pub payload: SnapshotPayload,
+}
+
+/// The compressed bytes of a [`RegistrySnapshot`], at most [`MAX_SNAPSHOT_COMPRESSED_LEN`]
+/// long: checked on construction and before any allocation when decoding.
+///
+/// On the wire: varint length, then the raw bytes (postcard `bytes`, the layout of a
+/// `Vec<u8>`).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct SnapshotPayload(Vec<u8>);
+
+impl SnapshotPayload {
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+/// A snapshot payload longer than [`MAX_SNAPSHOT_COMPRESSED_LEN`].
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[error("snapshot payload of {len} bytes exceeds the {MAX_SNAPSHOT_COMPRESSED_LEN}-byte limit")]
+pub struct SnapshotTooLarge {
+    pub len: usize,
+}
+
+impl TryFrom<Vec<u8>> for SnapshotPayload {
+    type Error = SnapshotTooLarge;
+
+    fn try_from(bytes: Vec<u8>) -> Result<Self, Self::Error> {
+        if bytes.len() > MAX_SNAPSHOT_COMPRESSED_LEN {
+            return Err(SnapshotTooLarge { len: bytes.len() });
+        }
+        Ok(Self(bytes))
+    }
+}
+
+impl Serialize for SnapshotPayload {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bytes(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for SnapshotPayload {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        // As `EncodedChunk`: postcard hands the borrowed input bytes to `visit_bytes`, so the
+        // bound is checked before the only copy.
+        deserializer.deserialize_byte_buf(SnapshotPayloadVisitor)
+    }
+}
+
+struct SnapshotPayloadVisitor;
+
+impl Visitor<'_> for SnapshotPayloadVisitor {
+    type Value = SnapshotPayload;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "at most {MAX_SNAPSHOT_COMPRESSED_LEN} bytes of registry snapshot"
+        )
+    }
+
+    fn visit_bytes<E: de::Error>(self, v: &[u8]) -> Result<Self::Value, E> {
+        if v.len() > MAX_SNAPSHOT_COMPRESSED_LEN {
+            return Err(E::invalid_length(v.len(), &self));
+        }
+        Ok(SnapshotPayload(v.to_vec()))
+    }
+}

@@ -663,6 +663,8 @@ fn copy_dir(src: &Path, dst: &Path) -> Result<()> {
 const WIRE_SNAPSHOTS: &[&str] = &[
     "crates/game_protocol/tests/snapshots",
     "crates/game_net/tests/snapshots",
+    // The registry snapshot's payload is the content hash's preimage (protocol v9).
+    "crates/game_content/src/snapshot/snapshots",
 ];
 
 /// Sources that define the wire format. Warning only when they change without a snapshot:
@@ -674,6 +676,11 @@ const WIRE_SOURCES: &[&str] = &[
     "crates/game_sim/src/physics/movement.rs",
     "crates/game_sim/src/physics/player.rs",
     "crates/game_voxel/src/spatial/fixed.rs",
+    // The registry snapshot's preimage and its caps (`MAX_SNAPSHOT_*`, `MAX_BLOCK_NAME_LEN`,
+    // `BlockFlags::KNOWN`).
+    "crates/game_content/src/content_hash.rs",
+    "crates/game_content/src/snapshot.rs",
+    "crates/game_voxel/src/registry.rs",
 ];
 
 /// Splits `git diff --name-status` output into (added, changed) paths. A changed, deleted or

@@ -2,7 +2,11 @@
 //! registered in a fixed order on both sides.
 
 use bevy::prelude::*;
-use game_protocol::{ClientIntent, PROTOCOL_VERSION, WorldToClient};
+use std::time::Duration;
+
+use game_protocol::{
+    ClientIntent, PROTOCOL_VERSION, PreGameToClient, PreGameToServer, WorldToClient,
+};
 use game_sim::{MoveAbilities, MoveState, SimPos, SimVel};
 use lightyear::prelude::input::native::InputPlugin;
 use lightyear::prelude::server::input::{InputValidationAppExt, authorize_controlled_targets};
@@ -38,6 +42,20 @@ pub struct WorldChannel;
 /// Send with
 /// `MessageSender<ClientIntent>::send::<IntentChannel>` on the `Client` entity.
 pub struct IntentChannel;
+
+/// Both directions, reliable ordered: the pre-game handshake (ADR 0012, amendment of
+/// 2026-12-12; protocol v9), `PreGameToClient` from the server and `PreGameToServer` from the
+/// client, before the player exists. Send with `MessageSender<PreGameToClient>` (server, on the
+/// link) or `MessageSender<PreGameToServer>` (client, on the `Client` entity)
+/// `::send::<PreGameChannel>`.
+pub struct PreGameChannel;
+
+/// Shortest wait before [`PreGameChannel`] resends an unacknowledged message. lightyear 0.31.0
+/// resends a reliable message only when its resend delay (`rtt × factor`, at least this) is
+/// not zero (`send_reliable.rs`): with the default zero minimum, a message lost before the
+/// first pong sets the RTT is not resent until then, and the handshake happens exactly then.
+/// On a LAN it also keeps a tiny `1.5 × rtt` from resending every frame.
+pub const PRE_GAME_RESEND_MIN_DELAY: Duration = Duration::from_millis(100);
 
 /// Priority of [`WorldChannel`] relative to lightyear's default of 1.0 (replication, inputs):
 /// under a bandwidth cap, chunk bulk yields to movement (ADR 0003 amended). Only ratios matter.
@@ -93,6 +111,21 @@ impl Plugin for ProtocolPlugin {
         //    replays with the value the server had at that tick. Appended last so no existing
         //    id moves.
         app.component::<MoveAbilities>().replicate().predict();
+
+        // 7. The pre-game handshake (protocol v9, ADR 0012 amendment of 2026-12-12): one
+        //    bidirectional channel and one message enum per direction, appended last.
+        app.add_channel::<PreGameChannel>(ChannelSettings {
+            mode: ChannelMode::OrderedReliable(ReliableSettings {
+                rtt_resend_min_delay: PRE_GAME_RESEND_MIN_DELAY,
+                ..default()
+            }),
+            ..default()
+        })
+        .add_direction(NetworkDirection::Bidirectional);
+        app.register_message::<PreGameToClient>()
+            .add_direction(NetworkDirection::ServerToClient);
+        app.register_message::<PreGameToServer>()
+            .add_direction(NetworkDirection::ClientToServer);
 
         app.add_plugins((tick::plugin, input::plugin));
     }

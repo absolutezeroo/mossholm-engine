@@ -1,0 +1,5 @@
+---
+source: crates/game_content/src/snapshot/tests.rs
+expression: "hex.join(\" \")"
+---
+01 02 08 63 6f 72 65 3a 61 69 72 00 00 00 00 0a 63 6f 72 65 3a 73 74 6f 6e 65 03 01 02 03

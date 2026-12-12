@@ -9,11 +9,16 @@
 mod edit;
 mod input;
 mod player;
+mod pre_game;
 mod world;
 
 pub use edit::{ClientIntent, Edit, EditResult, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
 pub use input::MoveInput;
 pub use player::PlayerId;
+pub use pre_game::{
+    MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, PreGameToClient, PreGameToServer, RefusalReason,
+    RegistrySnapshot, SnapshotPayload, SnapshotTooLarge, WireContentHash,
+};
 pub use world::{
     ChunkPayload, EncodedChunk, MAX_CHUNK_PAYLOAD_LEN, PayloadTooLarge, WorldToClient,
 };
@@ -21,4 +26,4 @@ pub use world::{
 /// Protocol version exchanged during the handshake. Any wire format change (adding, removing
 /// or reordering a variant or field) increments this value and adds an entry to
 /// `PROTOCOL_CHANGELOG.md`. Checked by `cargo xtask protocol-check`.
-pub const PROTOCOL_VERSION: u32 = 8;
+pub const PROTOCOL_VERSION: u32 = 9;
