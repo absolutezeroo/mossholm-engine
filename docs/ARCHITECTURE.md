@@ -58,6 +58,7 @@ game_voxel ◀── game_protocol ◀── game_sim ◀── game_net ◀─�
 game_voxel ◀── game_content ◀── game_sim, game_server, game_client      (ADR 0010)
 game_voxel, game_content ◀── game_worldgen ◀── game_server (only)       (ADR 0015)
 game_client, game_server ◀── game (only crate that depends on both)     (ADR 0018)
+game_net, game_sim, game_protocol ◀── game_bots (load-test bots)       (ADR 0030)
 ```
 
 ### `crates/game_voxel`
@@ -160,6 +161,9 @@ The player's binary (`cargo run -p game`): the only crate that depends on both `
 - The client gets no registry and receives the world's (its own block ids, ADR 0009) from the integrated server with the pre-game handshake, as any network client (step N8-6).
 - Random netcode key per session (`try_generate_key`, never `DEV_PRIVATE_KEY`), kept in memory; `server_addr_check: false` (the key is this server's alone). *(planned, LAN-2)* tokens handed by the host to LAN players.
 - *(planned)* "Open to LAN": `ServerUdpIo` bound to the LAN address on the same server entity, multicast announcement `239.255.86.79:45860` with TTL 1; simulation paused only in solo when no LAN player is connected.
+
+### `crates/game_bots` (ADR 0030)
+Load-test bots: headless lightyear clients, one minimal app each (lightyear 0.31 allows one connected client per app), that answer the pre-game handshake, acknowledge chunks by count without decoding them and send movement inputs, so that the dedicated server does a real player's work. No content, no world, no rendering; never depends on the server (only its tests do). Steps LT-4 to LT-7 of `docs/ROADMAP.md`.
 
 ### `crates/xtask`
 Automation: `ci`, `check`, `deps-check`, `sync-skills`, `protocol-check`, `config-template [--check]` (runs `game_server --print-config-template` and `game_client --print-config-template`, so xtask stays std-only).

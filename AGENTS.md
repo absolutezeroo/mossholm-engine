@@ -32,7 +32,7 @@ Show the command you ran and its output before saying "it passes".
 | Default config files | `cargo xtask config-template` (check: `--check`) |
 | Code map (`docs/CODEMAP.md` + interactive graph `target/codemap/index.html`) | `cargo xtask codemap` (check: `--check`) |
 | Licenses / CVEs | `cargo deny check` |
-| Full CI locally | `cargo xtask ci` (fmt, clippy, nextest, clippy + debug tests with the dev feature `debug_remote`, clippy + config tests of the `load_test` build (ADR 0030), doctests, deny, deps-check, env-check, sync-skills, config-template, codemap); `protocol-check` needs a base branch, run it separately |
+| Full CI locally | `cargo xtask ci` (fmt, clippy, nextest, clippy + debug tests with the dev feature `debug_remote`, clippy + config tests of the `load_test` build in `target/load-test` (ADR 0030), doctests, deny, deps-check, env-check, sync-skills, config-template, codemap); `protocol-check` needs a base branch, run it separately |
 | Fly benchmark (frame pacing, two builds) | `cargo build -p game --profile profiling --features debug_remote`, then `cargo xtask fly-bench target/profiling/game.exe --label a` (one per build, alternately), then `cargo xtask fly-bench --compare target/fly-bench/fly-a-*.jsonl target/fly-bench/fly-b-*.jsonl`; skill `debug-running-game` |
 | Menu loop on the real game (title, Solo, New world, Play, leave, Play again, Delete, Quit; screenshots) | `cargo build -p game --features debug_remote`, then `cargo xtask menu-check target/debug/game.exe` (opens the window about a minute: ask first); skill `debug-running-game` |
 | Mesher bench | `cargo bench -p game_voxel --bench mesher` |
@@ -55,6 +55,7 @@ Allowed dependencies: only towards the left of the table, as listed in "May depe
 | `game_persistence` | SQL, migrations, transactional items | `game_protocol`, `game_voxel` | Bevy |
 | `game_server` (lib + bin) | authority, validation, AOI, chunk streaming | all except client | rendering (`wgpu`, `bevy_render`), `game_client` |
 | `game_client` (lib + bin, ADR 0018) | toon rendering, input, prediction | all except persistence/server/worldgen | `sqlx`, `game_persistence`, `game_worldgen`, `game_server` |
+| `game_bots` (lib + bin, ADR 0030) | load-test bots: headless clients that play the protocol | `game_voxel`, `game_protocol`, `game_content`, `game_sim`, `game_net` (dev: `game_server`) | rendering, `game_client`, `game_server`, `game_persistence`, `game_worldgen` |
 | `game` (bin, ADR 0018) | player executable: client + integrated server on its own thread (single player; open to LAN planned) | `game_client`, `game_server` (the only crate allowed to depend on both) and the crates they are built on | being a dependency (binary only) |
 | `xtask` (bin) | automation | std only | — |
 

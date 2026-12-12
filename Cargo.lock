@@ -3936,6 +3936,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "game_bots"
+version = "0.0.0"
+dependencies = [
+ "bevy",
+ "game_content",
+ "game_net",
+ "game_protocol",
+ "game_server",
+ "game_sim",
+ "game_voxel",
+ "lightyear",
+]
+
+[[package]]
 name = "game_client"
 version = "0.0.0"
 dependencies = [

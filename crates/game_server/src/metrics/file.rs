@@ -51,6 +51,9 @@ pub const DEFAULT_METRICS_INTERVAL_MS: u32 = 1_000;
 /// distinct tick time, at most 1,800 ticks a phase); at least three ticks.
 pub const METRICS_INTERVAL_MS_RANGE: RangeInclusive<u32> = 100..=60_000;
 
+/// How long dropping the metrics file waits for its writer to finish.
+const WRITER_JOIN_TIMEOUT: Duration = Duration::from_secs(2);
+
 /// Rows waiting for the writer thread. One row a second by default: a minute of a stalled
 /// disk before the first row is dropped.
 const QUEUE_ROWS: usize = 64;
@@ -124,7 +127,13 @@ fn install(
     };
     file.send(Row::Header(header));
     app.insert_resource(file)
-        .add_systems(TickEnd, write_interval.after(end_tick));
+        // Never while stopping: the `end` row, queued before the stopping frames, stays last.
+        .add_systems(
+            TickEnd,
+            write_interval
+                .after(end_tick)
+                .run_if(crate::shutdown::running),
+        );
     Ok(())
 }
 
@@ -206,12 +215,26 @@ impl MetricsFile {
 }
 
 impl Drop for MetricsFile {
+    /// Closes the queue and waits for the writer to write what is queued, at most
+    /// [`WRITER_JOIN_TIMEOUT`]: a file on a stalled disk or network share never holds the
+    /// server's exit (the world is closed after the app is dropped). Past it the thread is left
+    /// to the process's end, and its last rows may be lost.
     fn drop(&mut self) {
-        // Closing the queue ends the writer's loop once it has written what is queued.
         self.sender = None;
-        if let Some(writer) = self.writer.take()
-            && writer.join().is_err()
-        {
+        let Some(writer) = self.writer.take() else {
+            return;
+        };
+        let deadline = Instant::now() + WRITER_JOIN_TIMEOUT;
+        while !writer.is_finished() {
+            if Instant::now() >= deadline {
+                warn!(
+                    "the metrics file's writer did not finish in time: its last rows may be lost"
+                );
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if writer.join().is_err() {
             warn!("the metrics file's writer thread panicked");
         }
     }

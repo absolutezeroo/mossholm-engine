@@ -20,6 +20,7 @@ In dependency order: each crate depends only on crates above it.
 | [`game_sim`](#game_sim) | `game_protocol`, `game_voxel` | Deterministic simulation shared by the server (authority) and the client (prediction). |
 | [`game_worldgen`](#game_worldgen) | `game_content`, `game_voxel` | Procedural world generation: a pure function of (seed, settings, block registry, chunk position). |
 | [`game_net`](#game_net) | `game_protocol`, `game_sim` | Networking glue shared by client and server: channels, messages, replicated components, inputs. |
+| [`game_bots`](#game_bots) | `game_net`, `game_protocol`, `game_sim` | Load-test bots (ADR 0030): headless lightyear clients that connect to the dedicated server, answer its pre-game handshake, acknowledge the chunks it streams and send movement inputs, so that the server does a real player's work: replication, streaming, generation, saves. |
 | [`game_client`](#game_client) | `game_content`, `game_net`, `game_protocol`, `game_sim`, `game_voxel` | Bevy game client: cartoon voxel rendering, input, local player prediction, interpolation of remote entities. |
 | [`game_server`](#game_server) | `game_content`, `game_net`, `game_persistence`, `game_protocol`, `game_sim`, `game_voxel`, `game_worldgen` | Headless, authoritative game server (Bevy without rendering, fixed-step loop). |
 | [`game`](#game) | `game_client`, `game_content`, `game_net`, `game_server`, `game_sim`, `game_voxel` | The player's executable. |
@@ -163,9 +164,9 @@ Client <-> server network protocol: message types and versioning.
   - used by: `edit`, `world`, `game_server::command::spec`
 - **`edit`** `crates/game_protocol/src/edit.rs`: Block edits: the client's intent (client -> server, reliable ordered intent channel) and the server's answer (`WorldToClient::EditAck`, `WorldToClient::BlockChanged`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `command`
-  - used by: `world`, `game_net::protocol`, `game_client::debug::views`, `game_client::net::edits`, `game_client::net::view_distance`, `game_client::net::world_sync`, `game_client::player::control`, `game_client::settings::view`, `game_server::edit`, `game_server::intents`, `game_server::streaming::stream`
+  - used by: `world`, `game_net::protocol`, `game_bots::bot`, `game_client::debug::views`, `game_client::net::edits`, `game_client::net::view_distance`, `game_client::net::world_sync`, `game_client::player::control`, `game_client::settings::view`, `game_server::edit`, `game_server::intents`, `game_server::streaming::stream`
 - **`input`** `crates/game_protocol/src/input.rs`: Per-tick player inputs (client -> server, unreliable and redundant channel).
-  - used by: `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `game_client::player::control`, `game_server::session::join`
+  - used by: `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `game_bots::bot`, `game_client::player::control`, `game_server::session::join`
 - **`lan`** `crates/game_protocol/src/lan.rs`: The LAN token exchange (step LAN-2 of `reports/First game menu M0.md`, ADR 0018 amendment of 2026-12-12; protocol v10).
   - uses: `(crate root)`
   - used by: `lan::discovery`, `game_client::net::discovery`, `game_client::net::invitation`, `game_server::lan::tokens`, `game_server::session::identity`, `game_server::session::pre_game`
@@ -175,10 +176,10 @@ Client <-> server network protocol: message types and versioning.
 - **`player`** `crates/game_protocol/src/player.rs`: Players' identifiers (step S4c of `reports/Player persistence S4c.md`).
   - used by: `game_persistence::database`, `game_persistence::database::players`, `game_persistence::error`, `game_persistence::player`, `game_persistence::player::batch`, `game_persistence::writer::load::player`, `game_server::edit`, `game_server::roles::rules`, `game_server::session::ids`, `game_server::session::join`, `game_server::world::save`, `game_server::world::save::players` and 1 more
 - **`pre_game`** `crates/game_protocol/src/pre_game.rs`: The pre-game handshake (ADR 0012, amendments of 2026-12-07 and 2026-12-12; protocol v9): on the bidirectional, reliable ordered `PreGameChannel`, before the server creates the client's player.
-  - used by: `game_net::protocol`, `game_client::net::pre_game`, `game_server::session::pre_game`
+  - used by: `game_net::protocol`, `game_bots::bot`, `game_client::net::pre_game`, `game_server::session::pre_game`
 - **`world`** `crates/game_protocol/src/world.rs`: World streaming (server -> client, reliable ordered `World` channel).
   - uses: `game_voxel::chunk::compression`, `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `command`, `edit`
-  - used by: `game_persistence::chunk::blob`, `game_net::protocol`, `game_client::net::world_sync`, `game_server::edit`, `game_server::intents`, `game_server::streaming::stream`, `game_server::world`, `game_server::world::acquire`, `game_server::world::generation`, `game_server::world::save`
+  - used by: `game_persistence::chunk::blob`, `game_net::protocol`, `game_bots::bot`, `game_client::net::world_sync`, `game_server::edit`, `game_server::intents`, `game_server::streaming::stream`, `game_server::world`, `game_server::world::acquire`, `game_server::world::generation`, `game_server::world::save`
 
 ## game_persistence
 
@@ -243,7 +244,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
 
 - **`(crate root)`** `crates/game_sim/src/lib.rs`
   - uses: `physics::movement`
-  - used by: `edit`, `physics::movement`, `game_net`, `game_net::input`, `game_net::tick`, `game_client`, `game_client::debug`, `game_client::debug::status`, `game_client::player::control`, `game_client::units`, `game_server`, `game_server::edit` and 15 more
+  - used by: `edit`, `physics::movement`, `game_net`, `game_net::input`, `game_net::tick`, `game_bots::bot`, `game_bots (bin)`, `game_client`, `game_client::debug`, `game_client::debug::status`, `game_client::player::control`, `game_client::units` and 17 more
 - **`ambiguity`** `crates/game_sim/src/ambiguity.rs`: Schedule ambiguities: two systems of one schedule that touch the same data (one of them writing it) with no order between them, so which runs first changes from one build or run to the next.
 - **`edit`** `crates/game_sim/src/edit.rs`: Block edit rules (break / place), shared by client prediction and the authoritative server.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `(crate root)`, `world`
@@ -297,18 +298,29 @@ Networking glue shared by client and server: channels, messages, replicated comp
 
 - **`(crate root)`** `crates/game_net/src/lib.rs`
   - uses: `game_sim`, `protocol`
-  - used by: `game_client`, `game_server`
+  - used by: `game_bots::bot`, `game_client`, `game_server`
 - **`connection`** `crates/game_net/src/connection.rs`: Connection settings shared by the server and the dev client.
-  - used by: `game_client::net::connection`, `game_client::settings`, `game_server::config::key`, `game_server::config::settings`
+  - used by: `game_bots::bot`, `game_client::net::connection`, `game_client::settings`, `game_server::config::key`, `game_server::config::settings`
 - **`input`** `crates/game_net/src/input.rs`: Movement input: lightyear's `ActionState` on the wire, `game_sim::PlayerInput` in the simulation.
   - uses: `game_protocol::input`, `game_sim`, `game_sim::physics::movement`
-  - used by: `protocol`, `game_client::player::control`, `game_server::config::settings`, `game_server::metrics::tick`, `game_server::session::join`
+  - used by: `protocol`, `game_bots::bot`, `game_client::player::control`, `game_server::config::settings`, `game_server::metrics::tick`, `game_server::session::join`
 - **`protocol`** `crates/game_net/src/protocol.rs`: The shared protocol: channels, messages, replicated components and the input type, registered in a fixed order on both sides.
   - uses: `game_protocol`, `game_protocol::edit`, `game_protocol::pre_game`, `game_protocol::world`, `game_sim::physics::movement`, `game_sim::physics::player`, `input`, `tick`
-  - used by: `(crate root)`, `game_client::net::connection`, `game_client::net::pre_game`, `game_client::net::view_distance`, `game_client::net::world_sync`, `game_client::player::control`, `game_server::intents`, `game_server::session::pre_game`, `game_server::streaming::stream`, `game_server (bin)`, `game::integrated`, `game::lan`
+  - used by: `(crate root)`, `game_bots::bot`, `game_client::net::connection`, `game_client::net::pre_game`, `game_client::net::view_distance`, `game_client::net::world_sync`, `game_client::player::control`, `game_server::intents`, `game_server::session::pre_game`, `game_server::streaming::stream`, `game_server (bin)`, `game::integrated` and 1 more
 - **`tick`** `crates/game_net/src/tick.rs`: lightyear's `LocalTimeline` is the only clock; `game_sim::Tick` is a copy of it.
   - uses: `game_sim`
   - used by: `protocol`
+
+## game_bots
+
+Load-test bots (ADR 0030): headless lightyear clients that connect to the dedicated server, answer its pre-game handshake, acknowledge the chunks it streams and send movement inputs, so that the server does a real player's work: replication, streaming, generation, saves.
+
+- **`(crate root)`** `crates/game_bots/src/lib.rs`
+- **`bot`** `crates/game_bots/src/bot.rs`: One bot: its app, its connection, and the systems that play the protocol (pre-game answer, chunk acknowledgements, movement input).
+  - uses: `game_protocol::edit`, `game_protocol::input`, `game_protocol::pre_game`, `game_protocol::world`, `game_sim`, `game_net`, `game_net::connection`, `game_net::input`, `game_net::protocol`
+  - used by: `game_bots (bin)`
+- **`game_bots (bin)`** `crates/game_bots/src/main.rs`: One bot against a server, for a quick look (ADR 0030, step LT-4): `game_bots --server ADDRESS --id N --seconds S` connects as the development client `N` (default 1) to `ADDRESS` (default `127.0.0.1:5000`) with the development key, plays for `S` seconds (default 60, standing still), and logs what it saw every five seconds.
+  - uses: `game_sim`, `bot`
 
 ## game_client
 
@@ -601,7 +613,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `metrics::file`, `metrics::tick`, `world::generation`
   - used by: `(crate root)`, `metrics::file`, `metrics::histogram`, `metrics::publish`, `metrics::slow_tick`, `metrics::tick`, `shutdown`, `game::integrated`
 - **`metrics::file`** `crates/game_server/src/metrics/file.rs`: The metrics file (ADR 0030, step LT-2a): with `metrics_file` set in `server.ron`, the dedicated server appends its measurements to a JSON Lines file, for load tests and operators.
-  - uses: `game_sim`, `config::settings`, `metrics`, `metrics::histogram`, `metrics::tick`, `streaming::stream`
+  - uses: `game_sim`, `config::settings`, `metrics`, `metrics::histogram`, `metrics::tick`, `shutdown`, `streaming::stream`
   - used by: `config::settings`, `metrics`, `game_server (bin)`
 - **`metrics::histogram`** `crates/game_server/src/metrics/histogram.rs`: Tick histograms (ADR 0030, step LT-1): every server tick's wall time, by phase, with its period and its lateness, kept as HdrHistograms so that a run reads as percentiles (p50, p99, p99.9, max), never as an average that hides the rare slow ticks players feel.
   - uses: `game_sim`, `metrics`
@@ -646,7 +658,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `config::settings`, `session`, `session::join`
 - **`shutdown`** `crates/game_server/src/shutdown.rs`: The server's own tick loop and its bounded final save (step S4b-7 of `reports/Chunk persistence S4b.md`, as corrected by `reports/Chunk loads and server shutdown.md`).
   - uses: `game_persistence::error`, `game_persistence::request`, `game_sim`, `metrics`, `world::database`, `world::generation`, `world::save`
-  - used by: `(crate root)`, `config::settings`, `intents`, `session`, `session::pre_game`, `streaming::stream`, `world::generation`, `world::save`, `world::unload`, `game_server (bin)`, `game::integrated`
+  - used by: `(crate root)`, `config::settings`, `intents`, `metrics::file`, `session`, `session::pre_game`, `streaming::stream`, `world::generation`, `world::save`, `world::unload`, `game_server (bin)`, `game::integrated`
 - **`signals`** `crates/game_server/src/signals.rs`: Stop requests from the operating system (step S4b-8 of `reports/Chunk persistence S4b.md`, as corrected by `reports/Chunk loads and server shutdown.md`): a thread named `signals` turns them into one call of the caller's `on_stop`, which raises the stop flag `run` (`shutdown.rs`) checks after every tick, so the world is saved before the process ends.
   - used by: `game_server (bin)`, `game`
 - **`startup`** `crates/game_server/src/startup.rs`: Startup steps shared by the dedicated binary (`main.rs`) and the integrated server of the `game` binary (ADR 0018): content loading, the spawn area's generation, the app's plugins, and the started netcode server entity.

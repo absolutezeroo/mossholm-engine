@@ -94,6 +94,23 @@ const FORBIDDEN_DEPS: &[(&str, &[&str])] = &[
             "game",
         ],
     ),
+    // Bots are headless clients: no rendering, no database, no server (ADR 0030).
+    (
+        "game_bots",
+        &[
+            "wgpu",
+            "bevy_render",
+            "bevy_winit",
+            "winit",
+            "bevy_pbr",
+            "game_persistence",
+            "sqlx",
+            "game_worldgen",
+            "game_server",
+            "game_client",
+            "game",
+        ],
+    ),
     // Pure crates stay Bevy-free (fast builds, fuzzable).
     ("game_protocol", &["bevy", "bevy_ecs", "bevy_app"]),
     ("game_voxel", &["bevy", "bevy_ecs", "bevy_app"]),
@@ -182,16 +199,35 @@ const ALLOWED_DEPS: &[(&str, &[&str])] = &[
             "game_client",
         ],
     ),
+    // Load-test bots (ADR 0030): a headless client's layer without rendering, content files
+    // or the server. Binary and library; no row lists it.
+    (
+        "game_bots",
+        &[
+            "game_voxel",
+            "game_protocol",
+            "game_content",
+            "game_sim",
+            "game_net",
+        ],
+    ),
     // Std only.
     ("xtask", &[]),
 ];
 
 /// Dev-dependencies allowed beyond the rule of [`ALLOWED_DEPS`]: `(crate, dependency, why)`.
-const DEV_DEP_EXCEPTIONS: &[(&str, &str, &str)] = &[(
-    "game_client",
-    "game_server",
-    "the real server in the same process, for the end-to-end tests (ADR 0018)",
-)];
+const DEV_DEP_EXCEPTIONS: &[(&str, &str, &str)] = &[
+    (
+        "game_client",
+        "game_server",
+        "the real server in the same process, for the end-to-end tests (ADR 0018)",
+    ),
+    (
+        "game_bots",
+        "game_server",
+        "the real server in the same process, for the bots' end-to-end tests (ADR 0030)",
+    ),
+];
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -242,6 +278,24 @@ fn workspace_root() -> PathBuf {
 
 fn cargo(args: &[&str]) -> Result<()> {
     run("cargo", args)
+}
+
+/// `cargo` with its own target folder, `target/<name>`: a build with test-only features (the
+/// `load_test` server) never replaces the binaries of `target/debug`.
+fn cargo_in_target(name: &str, args: &[&str]) -> Result<()> {
+    println!("$ CARGO_TARGET_DIR=target/{name} cargo {}", args.join(" "));
+    let root = workspace_root();
+    let status = Command::new("cargo")
+        .args(args)
+        .env("CARGO_TARGET_DIR", root.join("target").join(name))
+        .current_dir(&root)
+        .status()
+        .map_err(|e| format!("failed to run `cargo`: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("`cargo {}` failed ({status})", args.join(" ")))
+    }
 }
 
 fn run(program: &str, args: &[&str]) -> Result<()> {
@@ -345,19 +399,22 @@ fn ci() -> Result<()> {
         ])?;
     }
     // The load test build (ADR 0030, step LT-3): its player ceiling and the configuration
-    // rules that depend on it.
-    cargo(&[
-        "clippy",
-        "-p",
-        "game_server",
-        "--features",
-        "load_test",
-        "--all-targets",
-        "--locked",
-        "--",
-        "-D",
-        "warnings",
-    ])?;
+    // rules that depend on it, in its own target folder (never the `target/debug` server).
+    cargo_in_target(
+        "load-test",
+        &[
+            "clippy",
+            "-p",
+            "game_server",
+            "--features",
+            "load_test",
+            "--all-targets",
+            "--locked",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    )?;
     let load_test_config = [
         "-p",
         "game_server",
@@ -367,9 +424,15 @@ fn ci() -> Result<()> {
         "config::",
     ];
     if has_cargo_subcommand("nextest") {
-        cargo(&[&["nextest", "run"][..], &load_test_config[..]].concat())?;
+        cargo_in_target(
+            "load-test",
+            &[&["nextest", "run"][..], &load_test_config[..]].concat(),
+        )?;
     } else {
-        cargo(&[&["test"][..], &load_test_config[..]].concat())?;
+        cargo_in_target(
+            "load-test",
+            &[&["test"][..], &load_test_config[..]].concat(),
+        )?;
     }
     // nextest does not run doctests.
     cargo(&["test", "--doc", "--workspace", "--locked"])?;

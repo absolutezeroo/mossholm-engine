@@ -1,0 +1,46 @@
+# game_bots: local rules
+
+Load-test bots (ADR 0030, plan in `reports/Server load testing with bots.md`, row LT of
+`docs/ROADMAP.md`): headless lightyear clients that play the protocol against the dedicated
+server, so that a load test measures a real player's cost (replication, chunk streaming,
+generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
+
+- **One bot = one minimal `App`** (`bot_app`, or `add_bot_plugins` then `finish`): lightyear
+  0.31.0 marks two connected `Client` entities in one app as `NetworkTopology::Invalid` (time
+  sync, input sending and prediction stop; replication of both lands in one replicon
+  resource). Never spawn a second `Client` in a bot's app. No runner plugin: the caller steps
+  each app with `update`, one per tick.
+- **No content, no world.** A bot never decodes a chunk: it acknowledges `ChunkData` by count
+  in the frame it arrives (`chunk_acks`, one `ChunkAck` per `u16::MAX`), which is all the
+  server's window needs. Without `Blocks` the client simulation never moves the bot's player
+  (`game_sim`'s movement runs only with `Blocks`); the server simulates every input. Inputs go
+  through `MoveActionState` in `WriteMoveInput` from the `BotInput` resource, on the player
+  marked `LocalInputMarker` (lightyear sends inputs only from the predicted, controlled
+  player).
+- **Pre-game**, as the real client plays it, so that a join costs the server what a
+  player's does: on `Announce`, `RequestSnapshot`; on the snapshot (not decoded: a bot has
+  nothing to check it against), `Ready` with the announced hash. On `Refused` the bot records
+  it (`BotStats::refused`) and disconnects itself, as the real client does (the server cannot
+  disconnect one client, lightyear #1812; a refused link left connected would hold a netcode
+  slot). Test `a_refused_bot_disconnects_itself`.
+- **Acknowledgements on receipt**: the real client acknowledges a chunk when it applies it,
+  within a time budget; a bot acknowledges in the frame it arrives. A bot is therefore the
+  most demanding client (its window never stays full, so the byte budget is its only bound):
+  its streaming cost is an upper bound of a real client's.
+- **Identity**: each bot connects as the development client of its own id
+  (`dev_authentication`, `Authentication::Manual` with `game_net::DEV_PRIVATE_KEY`): its
+  player is `dev_client(id)`. A second link of one id gets no player, and every new id is a
+  permanent player row: a load test reuses a fixed id range on a fresh copy of its world.
+- Bots connect only on loopback or a private network (INV-20): the binary refuses any other
+  address (`is_local_address`: loopback, private IPv4, link-local, IPv6 unique-local and
+  link-local). The server's address is logged at `debug` only.
+- Dependencies (`cargo xtask deps-check`): `game_voxel`, `game_protocol`, `game_content`,
+  `game_sim`, `game_net`; never rendering, `game_client` (it meshes every chunk),
+  `game_server`, `game_persistence` or `game_worldgen`. Dev-dependency exception
+  `game_bots` -> `game_server` for the end-to-end tests (`DEV_DEP_EXCEPTIONS`).
+- Tests: `src/bot/tests.rs` (acknowledgement counts, the app, the local addresses),
+  `tests/one_bot.rs` (the real server in the same process on a flat world, one bot over
+  loopback UDP: it plays and acknowledges exactly what it received; its input moves its
+  player on the server; refused by a one-tick pre-game timeout, it disconnects itself).
+- Run: `cargo run -p game_bots -- --server 127.0.0.1:5000 --id 1 --seconds 60` against a
+  `game_server` started with the development key.

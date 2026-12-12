@@ -1,0 +1,266 @@
+//! One bot: its app, its connection, and the systems that play the protocol (pre-game answer,
+//! chunk acknowledgements, movement input).
+
+#[cfg(test)]
+mod tests;
+
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+
+use bevy::app::ScheduleRunnerPlugin;
+use bevy::prelude::*;
+use game_net::{
+    DEV_PRIVATE_KEY, IntentChannel, LocalInputMarker, MoveAction, MoveActionState, NetClientPlugin,
+    PROTOCOL_ID, PreGameChannel, WriteMoveInput,
+};
+use game_protocol::{
+    ClientIntent, MoveInput, PreGameToClient, PreGameToServer, RefusalReason, WireContentHash,
+    WorldToClient,
+};
+use game_sim::{LocalTickPlugin, SimPlugin};
+use lightyear::prelude::client::{Client, Connect, Disconnect, NetcodeClient};
+use lightyear::prelude::{
+    Authentication, Connected, Controlled, LocalAddr, MessageReceiver, MessageSender, PeerAddr,
+    Predicted, ReplicationReceiver, UdpIo,
+};
+
+/// What the bot sends as its movement input at every tick: its behaviour writes it (step
+/// LT-5); the default stands still.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BotInput(pub MoveInput);
+
+/// What the bot saw since its app started.
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct BotStats {
+    /// The netcode connection is established (now).
+    pub connected: bool,
+    /// It received the registry snapshot it asked for, then answered `Ready`.
+    pub snapshot_received: bool,
+    pub ready_sent: bool,
+    /// The server refused it in the pre-game handshake: it disconnected itself.
+    pub refused: Option<RefusalReason>,
+    /// Its own player exists (replicated, predicted, with its input marker): it plays.
+    pub in_game: bool,
+    /// `ChunkData` messages received, and how many it acknowledged (always all of them, in
+    /// the frame they arrived).
+    pub chunks_received: u64,
+    pub chunks_acked: u64,
+    pub chunk_unloads: u64,
+    /// Every world message received.
+    pub world_messages: u64,
+}
+
+/// The bot's protocol: pre-game answer, chunk acknowledgements, input.
+pub struct BotPlugin;
+
+impl Plugin for BotPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<BotStats>()
+            .init_resource::<BotInput>()
+            .add_systems(
+                Update,
+                (
+                    follow_connection,
+                    answer_pre_game,
+                    read_world,
+                    follow_player,
+                ),
+            )
+            .add_systems(FixedPreUpdate, write_input.in_set(WriteMoveInput));
+    }
+}
+
+/// One bot's app, finished: [`add_bot_plugins`]. No runner: the caller steps it with
+/// `update` (one per tick).
+pub fn bot_app() -> App {
+    let mut app = App::new();
+    add_bot_plugins(&mut app);
+    app.finish();
+    app.cleanup();
+    app
+}
+
+/// What a bot's app runs: lightyear's client and the shared protocol, the simulation's clock
+/// (no `Blocks`: the client never simulates its player's movement), the bot's systems. For a
+/// caller that adds a plugin of its own first (the binary's `LogPlugin`), then finishes the
+/// app.
+pub fn add_bot_plugins(app: &mut App) {
+    app.add_plugins((
+        MinimalPlugins.build().disable::<ScheduleRunnerPlugin>(),
+        NetClientPlugin,
+        BotPlugin,
+    ))
+    // lightyear drives the tick (ADR 0002 amendment).
+    .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>());
+}
+
+/// How a bot authenticates to a server that uses the development netcode key: as the netcode
+/// client `client_id`, so as the player of the identity `dev_client(client_id)`. Each bot of
+/// a run needs its own id (a second link of one identity gets no player).
+pub fn dev_authentication(server: SocketAddr, client_id: u64) -> Authentication {
+    Authentication::Manual {
+        server_addr: server,
+        client_id,
+        private_key: DEV_PRIVATE_KEY,
+        protocol_id: PROTOCOL_ID,
+    }
+}
+
+/// The transport components of a UDP link to `server`, from an ephemeral port of the same
+/// address family.
+pub fn udp_transport(server: SocketAddr) -> impl Bundle {
+    let any = match server {
+        SocketAddr::V4(_) => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+        SocketAddr::V6(_) => IpAddr::V6(Ipv6Addr::UNSPECIFIED),
+    };
+    (
+        UdpIo::default(),
+        LocalAddr(SocketAddr::new(any, 0)),
+        PeerAddr(server),
+    )
+}
+
+/// Whether bots may connect to `server`: loopback, private IPv4 (10/8, 172.16/12,
+/// 192.168/16), link-local, or IPv6 unique-local (fc00::/7) and link-local (fe80::/10). A load
+/// test never targets a public address (INV-20; the same ranges as the server's own exposure
+/// check, which this crate may not depend on).
+pub fn is_local_address(server: SocketAddr) -> bool {
+    match server.ip() {
+        IpAddr::V4(ip) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),
+        IpAddr::V6(ip) => {
+            let first = ip.segments()[0];
+            ip.is_loopback() || (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80
+        }
+    }
+}
+
+/// Spawns the bot's lightyear client on `transport` and starts connecting.
+pub fn connect(world: &mut World, auth: Authentication, transport: impl Bundle) -> Result<Entity> {
+    let netcode = NetcodeClient::new(auth, default())?;
+    let entity = world
+        .spawn((Client, ReplicationReceiver, netcode, transport))
+        .id();
+    world.trigger(Connect { entity });
+    Ok(entity)
+}
+
+/// The `ChunkAck` counts that acknowledge `received` chunks: one per `u16::MAX`, never a
+/// zero.
+pub fn chunk_acks(received: u64) -> impl Iterator<Item = u16> {
+    let mut left = received;
+    std::iter::from_fn(move || {
+        let count = u16::try_from(left).unwrap_or(u16::MAX);
+        left -= u64::from(count);
+        (count > 0).then_some(count)
+    })
+}
+
+fn follow_connection(
+    clients: Query<'_, '_, (), (With<Client>, With<Connected>)>,
+    mut stats: ResMut<'_, BotStats>,
+) {
+    let connected = !clients.is_empty();
+    if stats.connected != connected {
+        stats.connected = connected;
+    }
+}
+
+/// The pre-game handshake as the real client plays it, so that each join costs the server
+/// what a player's does: on `Announce`, `RequestSnapshot`; on the snapshot, `Ready` with the
+/// announced hash (a bot has no content to check it against: it only notes that a snapshot
+/// came). On `Refused` the bot disconnects itself, as the real client does: the server cannot
+/// disconnect one client (lightyear #1812), and a refused link left connected would hold a
+/// netcode slot no real client holds.
+fn answer_pre_game(
+    mut clients: Query<
+        '_,
+        '_,
+        (
+            Entity,
+            &mut MessageReceiver<PreGameToClient>,
+            &mut MessageSender<PreGameToServer>,
+        ),
+    >,
+    mut stats: ResMut<'_, BotStats>,
+    mut announced: Local<'_, Option<WireContentHash>>,
+    mut commands: Commands<'_, '_>,
+) {
+    for (client, mut receiver, mut sender) in &mut clients {
+        for message in receiver.receive() {
+            if stats.refused.is_some() {
+                continue;
+            }
+            match message {
+                PreGameToClient::Announce { content_hash } => {
+                    if announced.is_none() {
+                        *announced = Some(content_hash);
+                        sender.send::<PreGameChannel>(PreGameToServer::RequestSnapshot);
+                    }
+                }
+                PreGameToClient::Snapshot(_) => {
+                    if let Some(content_hash) = *announced
+                        && !stats.ready_sent
+                    {
+                        stats.snapshot_received = true;
+                        sender.send::<PreGameChannel>(PreGameToServer::Ready { content_hash });
+                        stats.ready_sent = true;
+                    }
+                }
+                PreGameToClient::Refused(reason) => {
+                    stats.refused = Some(reason);
+                    commands.trigger(Disconnect { entity: client });
+                }
+            }
+        }
+    }
+}
+
+/// Reads every world message in the frame it arrives (lightyear drops unread ones in `Last`)
+/// and acknowledges the chunks received, so that the server's in-flight window never leaks.
+fn read_world(
+    mut clients: Query<
+        '_,
+        '_,
+        (
+            &mut MessageReceiver<WorldToClient>,
+            &mut MessageSender<ClientIntent>,
+        ),
+    >,
+    mut stats: ResMut<'_, BotStats>,
+) {
+    for (mut receiver, mut sender) in &mut clients {
+        let mut chunks = 0_u64;
+        for message in receiver.receive() {
+            stats.world_messages += 1;
+            match message {
+                WorldToClient::ChunkData { .. } => chunks += 1,
+                WorldToClient::ChunkUnload { .. } => stats.chunk_unloads += 1,
+                _ => {}
+            }
+        }
+        stats.chunks_received += chunks;
+        for count in chunk_acks(chunks) {
+            sender.send::<IntentChannel>(ClientIntent::ChunkAck { count });
+            stats.chunks_acked += u64::from(count);
+        }
+    }
+}
+
+fn follow_player(
+    players: Query<'_, '_, (), (With<Controlled>, With<Predicted>, With<LocalInputMarker>)>,
+    mut stats: ResMut<'_, BotStats>,
+) {
+    let in_game = !players.is_empty();
+    if stats.in_game != in_game {
+        stats.in_game = in_game;
+    }
+}
+
+/// The bot's input at every tick, on its own player.
+fn write_input(
+    input: Res<'_, BotInput>,
+    mut players: Query<'_, '_, &mut MoveActionState, With<LocalInputMarker>>,
+) {
+    for mut action in &mut players {
+        action.0 = MoveAction(input.0);
+    }
+}

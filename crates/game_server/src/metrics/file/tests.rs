@@ -263,3 +263,41 @@ fn rows_carry_the_process_memory_where_it_can_be_read() {
         }
     }
 }
+
+#[test]
+fn dropping_the_file_never_waits_long_for_a_stalled_writer() {
+    let (release, wait): (Sender<()>, _) = std::sync::mpsc::channel();
+    let app = app(Box::new(Stalled(Mutex::new(wait))), 1, QUEUE_ROWS);
+    // Released only after the drop: the writer is stuck on the header the whole time.
+    let release = release;
+    let started = Instant::now();
+    drop(app);
+    let took = started.elapsed();
+    // The bound plus a generous margin for a loaded machine; a join without a bound would
+    // never return here.
+    assert!(took >= WRITER_JOIN_TIMEOUT, "{took:?}");
+    assert!(
+        took < WRITER_JOIN_TIMEOUT + Duration::from_secs(10),
+        "{took:?}"
+    );
+    drop(release);
+}
+
+#[test]
+fn no_interval_row_is_written_while_the_server_stops() {
+    let out = Shared::default();
+    let mut app = app(Box::new(out.clone()), 1, QUEUE_ROWS);
+    app.update();
+    write_end(app.world_mut());
+    // The stopping frames run after the `end` row.
+    app.insert_resource(crate::shutdown::Stopping);
+    app.update();
+    app.update();
+    drop(app);
+    let kinds: Vec<String> = out
+        .rows()
+        .iter()
+        .map(|row| row["kind"].as_str().expect("a kind").to_owned())
+        .collect();
+    assert_eq!(kinds, ["header", "interval", "end"]);
+}

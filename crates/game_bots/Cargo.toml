@@ -1,0 +1,38 @@
+[package]
+name = "game_bots"
+description = "Load-test bots: headless lightyear clients that play against the dedicated server (ADR 0030)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+game_protocol.workspace = true
+game_sim.workspace = true
+game_net.workspace = true
+# Headless: no rendering feature, ever (`cargo xtask deps-check`, FORBIDDEN_DEPS). `bevy_log`
+# for the binary's logs.
+bevy = { workspace = true, features = ["std", "bevy_log"] }
+# A client only: the netcode client over UDP, replication received and the input buffer
+# (`prediction`: lightyear sends inputs from the predicted player). Feature names from
+# lightyear 0.31.0's Cargo.toml.
+lightyear = { workspace = true, features = [
+    "std",
+    "client",
+    "netcode",
+    "udp",
+    "replication",
+    "prediction",
+] }
+
+[dev-dependencies]
+# The real server in the same process, for the bot's end-to-end tests: the documented
+# dev-dependency exception `game_bots` -> `game_server` of `cargo xtask deps-check` (ADR 0030).
+game_server.workspace = true
+# The `core` pack embedded, for the test server's registry.
+game_content = { workspace = true, features = ["test-support"] }
+game_voxel.workspace = true
