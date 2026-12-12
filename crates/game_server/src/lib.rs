@@ -17,6 +17,7 @@
 //! world is generated on demand around the players ([`world`]). Every tick is measured
 //! ([`metrics`]); the `game` binary reads the measurements with [`publish_metrics`].
 
+pub mod command;
 mod config;
 pub mod edit;
 mod intents;

@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted
 date: 2026-12-12
 decision-makers: the owner
 consulted: Claude Code (research `reports/Système de commandes et rôles.md`, conversation of 2026-12-12)
