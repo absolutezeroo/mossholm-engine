@@ -81,6 +81,34 @@ This settles the "dedicated channel or pre-game messages" point: pre-game messag
 
 Confirmation: same content ⇒ same hash; different hash ⇒ disconnection, the other client stays connected; no entity replicated before `Ready` (in-memory tests, step N7).
 
+## Amendment (2026-12-12): the registry snapshot, its checks and its cache (step N8)
+
+> Decisions D1 to D17 of `reports/Registry sync N8.md` accepted by the owner on 2026-12-12, as recommended there. Status still "Proposed".
+
+**N7 is folded into N8 (D1).** The `Session` state of the amendment of 2026-12-07 was never built: the server still creates the player at `Connected`. N8 builds it first; the temporary deviation of that amendment (the client compares its local pack's hash and answers `Ready`) is the shim that keeps the game playable between N8's branches, and it ends with N8 (branch N8-6), when a networked client stops reading its local pack.
+
+**Wire (D7, D8).** One bidirectional `PreGameChannel` (`OrderedReliable`), registered after every existing channel and message. Server to client: `PreGameToClient { Announce { content_hash }, Snapshot(RegistrySnapshot), Refused(RefusalReason) }`; client to server: `PreGameToServer { RequestSnapshot, Ready { content_hash } }`; `RefusalReason { Timeout, Violation, Stopping, HashMismatch }`. The snapshot is one message (lightyear fragments it); application-level parts only if it ever nears its cap. `PROTOCOL_VERSION` 8 → 9 in the one branch that adds all of them.
+
+**The payload is the hash preimage (D4, D5, D6, D10).** `RegistrySnapshot { decompressed_len: u32, payload }`, zstd over the content preimage: the `CONTENT_HASH_VERSION` byte, then the canonical postcard of today's hashed definitions (per block: name, flags, map colour). Ids are implicit (position = id: the world table is dense, `assign_block_ids` refuses gaps). The client re-encodes what it decoded, requires byte equality with the preimage (`NonCanonical` otherwise), then hashes: the hash is a function of the definitions, as this ADR requires, and the cache file is byte for byte what was verified. **BLAKE3-256** is confirmed (already in the tree; SHA-1 is broken, SHA-256 slower). A layout change of the preimage bumps `CONTENT_HASH_VERSION` (and `PROTOCOL_VERSION`); an insta golden of the preimage bytes, watched by `cargo xtask protocol-check`, enforces it. N8 sends only today's definitions: tints, item types (amendment of 2026-12-08), behaviours and `SimRules` each join later with one bump of both versions (postcard has no forward compatibility, ADR 0004).
+
+**Caps (D9).** Sizes are protocol constants, because lightyear 0.31.0 drops an over-cap message silently (#1815), so the server must know the client's limit: preimage ≤ `MAX_SNAPSHOT_LEN` (4 MiB) decompressed, payload ≤ `MAX_SNAPSHOT_COMPRESSED_LEN` (4 MiB), block names ≤ `MAX_BLOCK_NAME_LEN` (96 bytes, also at pack load), flag bits within `BlockFlags::KNOWN`, at most 65,536 blocks. The server checks its own built snapshot against them at start-up (it refuses to start, pointing to a chunked transfer). Timeouts and limits are tunables: server pre-game timeout (30 s, in ticks) and violation limit (4) in `server.ron`, client pre-game timeout (60 s) and cache budget (32 MiB) in `client.ron`.
+
+**Client checks, in order.** State (`Snapshot` only after our `RequestSnapshot`, once; `Announce` once), payload length in a bounded visitor before any copy, `decompressed_len` within its cap, zstd with exactly the declared length, the version byte, a bounded postcard decode with no trailing bytes, structure (`BlockRegistry::new`, names, flags), canonical re-encoding, BLAKE3 against the announced hash; only then is anything installed, and on a networked client `Blocks` is built from a verified snapshot only. Each failure is a typed `SnapshotError`, a disconnection with its reason, and nothing written to the cache. The snapshot decoder faces hostile servers: the no-panic rules of INV-03 extend to it (D17: `clippy::indexing_slicing` on its module).
+
+**Unknowns (D11).** A block with no local appearance keeps the **server's flags** (prediction and culling) and is drawn with the missing-texture layer tinted by its map colour, logged once per name (this closes ADR 0009's "magenta?" point: appearances resolve tolerantly, local extras are ignored). A block id outside the snapshot, in a chunk palette or a `BlockChanged`, is invalid server data: typed error and disconnection.
+
+**Server side.** One snapshot per session (a second `RequestSnapshot` is ignored and counted); `Ready` accepted once, in `AwaitingContent`, with the server's hash; any `ClientIntent` before `Ready` dropped and counted; any pre-game message after `Ready`, past the violation limit, or a session still waiting past the timeout → `Refused`. **Refusal under #1812 (D12):** the server sends the typed `Refused`, ignores the link from then on and attempts `Disconnect`; correctness rests on the client disconnecting itself on `Refused`. A two-client test checks the other client keeps playing. The snapshot bytes are built once at start-up: a send is a copy, never a rebuild.
+
+**Single player (D13)** runs the same handshake over its in-memory link (ADR 0018: no `Arc` shortcut for the host); every solo session tests the path LAN guests take.
+
+**Cache (D2, D3, D14).** `RequestSnapshot` is in the protocol from the start and the server sends the snapshot only on request, so the cache adds no byte to the wire and comes last (branch N8-7), droppable. Key: the content hash alone (the file is the preimage, self-versioned by its first byte). File `dirs::cache_dir()/voxel-mmo/content/<64 hex digits>.bin`, named only from our own hash formatting; written after verification through a temporary file and a rename; read with its hash recomputed against its name, then checks 4 to 7; a bad file is deleted and the snapshot requested; least recently used eviction under the budget; every cache failure means "request the snapshot", never a disconnection; folder override in `client.ron`. Keying by hash tells a server whether the client saw that content before: empty for `core` worlds, to be revisited at C5 or X1.
+
+**Fuzzing (D15).** No `fuzz/` crate in N8 (the toolchain is pinned stable): a proptest "arbitrary bytes never panic and never allocate past a cap" covers the snapshot decoder; cargo-fuzz targets for every decoder of peer data (snapshot, chunks, intents) come with X1, before any untrusted peer can reach them.
+
+**Later (D16).** Reconnecting inside one client process (a world reset) is its own step; N8 tests "served from the cache" with a second client app sharing the cache folder.
+
+Confirmation: no entity replicated and no chunk sent before `Ready`; a wrong hash refused; a world whose ids differ from the content's order is played with the server's ids; a tampered snapshot disconnects with its reason; a chunk with an id past the snapshot disconnects; client and server built from the same snapshot bytes simulate identically; two clients, one refused, the other keeps playing (in-memory tests, branches N8-3 to N8-6).
+
 ## Pros and cons of the options
 
 ### 2. The client reads its own packs
@@ -96,7 +124,7 @@ Confirmation: same content ⇒ same hash; different hash ⇒ disconnection, the 
 ## Open points and references
 
 - ~~**Not verified**: how lightyear 0.31 handles custom handshake data and a pre-game state before replication.~~ Verified on 2026-12-07: lightyear does not provide them (see the amendment below).
-- Hash algorithm: BLAKE3 proposed (`blake3` 1.8.9, verified on crates.io on 2026-12-07); SHA-256 (`sha2` 0.11.3, verified the same day) remains acceptable. To be confirmed.
-- Exact caps (decompressed size, name length): to be set at step C3.
+- ~~Hash algorithm: BLAKE3 proposed (`blake3` 1.8.9, verified on crates.io on 2026-12-07); SHA-256 (`sha2` 0.11.3, verified the same day) remains acceptable. To be confirmed.~~ BLAKE3-256 confirmed (amendment of 2026-12-12).
+- ~~Exact caps (decompressed size, name length): to be set at step C3.~~ Set by the amendment of 2026-12-12.
 - Actual size of a snapshot of a few hundred blocks: estimate, to be measured.
 - Luanti `networkprotocol.h` (`TOCLIENT_NODEDEF`, `TOCLIENT_ANNOUNCE_MEDIA`) and `lua_api.md`; minecraft.wiki *Registry data*, *Packets*; Hytale *Modding Strategy* (2025-11) and *Update 7* (2026-10, declared asset sizes).

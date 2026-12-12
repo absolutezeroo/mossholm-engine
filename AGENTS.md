@@ -70,7 +70,7 @@ The details, and how each rule is checked, are in `docs/INVARIANTS.md`. The numb
 3. **No `unwrap`/`expect`/`panic!`** in `game_protocol`, `game_server`, `game_persistence` outside tests, and no `[i]` indexing on data coming from the network (`.get(i)`). Invalid input yields a typed error and, if needed, a disconnection.
 4. **No `unsafe`** (`unsafe_code = "forbid"` in the workspace). Exception only in a dedicated crate created through an ADR.
 5. **Deterministic simulation** in `game_sim`: no wall clock, no unseeded RNG, no `HashMap` iteration, no I/O. Same input + same seed = same state. Positions as `i32` in 1/4096 of a block, no `sin`/`cos`/`atan2`/`powf`/`exp`/`mul_add` (ADR 0007).
-6. **Network format change = `PROTOCOL_VERSION` + 1, entry in `PROTOCOL_CHANGELOG.md`, golden test updated.** A new channel or a change of semantics also requires an ADR. Enum variants are added **at the end** only (postcard encodes the index).
+6. **Network format change = `PROTOCOL_VERSION` + 1, entry in `crates/game_protocol/PROTOCOL_CHANGELOG.md`, golden test updated.** A new channel or a change of semantics also requires an ADR. Enum variants are added **at the end** only (postcard encodes the index).
 7. **Item/currency operations = a single SQL transaction.** Never "remove from A" then "add to B" in two writes.
 8. **Nothing blocking in the tick** (DB, files, heavy compression): go through async tasks or channels.
 9. **Network/persisted identifiers = our newtypes** (`PlayerId`, `ItemId`, `ChunkPos`…), never `bevy::Entity`.

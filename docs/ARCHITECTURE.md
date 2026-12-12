@@ -62,7 +62,7 @@ Wire format, without Bevy or I/O.
 - `ChunkData` will carry the biome ids of its column (`BiomeId` *(planned)*, paletted 32 × 32 plane, ADR 0019).
 - `PROTOCOL_VERSION`, `MoveInput` (movement input for one tick: `yaw: u16`, `buttons: u8`), one message enum per (channel, direction): `WorldToClient` (`world.rs`, chunks and edits pushed by the server) and `ClientIntent` (`edit.rs`, `EditRequest`). Pre-game messages *(planned, ADR 0012)*.
 - Positions on the wire: the simulation's `i32` in 1/4096 of a block, sent as is (ADR 0007). Network identifiers: `NetEntityId`, `PlayerId`, `ItemId` *(all planned)*.
-- History: `PROTOCOL_CHANGELOG.md`.
+- History: `crates/game_protocol/PROTOCOL_CHANGELOG.md`.
 
 ### `crates/game_content` (ADR 0010)
 Pure content logic, without Bevy or I/O; depends on `game_voxel` only.

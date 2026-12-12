@@ -7,20 +7,20 @@ As long as an ADR is "Proposed", the decision is a recommendation: validate it (
 | No. | Title | Status |
 |---|---|---|
 | 0001 | [Flat Cargo workspace with a virtual manifest](0001-workspace-layout.md) | Proposed |
-| 0002 | [Authoritative server with a fixed 30 Hz step](0002-authoritative-server-tick-rate.md) | Proposed (amended on 2026-12-07) |
-| 0003 | [Networking stack: lightyear 0.31](0003-networking-stack.md) | Proposed (amended on 2026-12-07) |
-| 0004 | [Serialisation: postcard, bitcode for the hot path](0004-serialization.md) | Proposed (amended on 2026-12-07) |
-| 0005 | [Chunk format: paletted 32³](0005-chunk-format.md) | Proposed (amended on 2026-12-07) |
+| 0002 | [Authoritative server with a fixed 30 Hz step](0002-authoritative-server-tick-rate.md) | Proposed (amended on 2026-12-07 and 2026-12-12) |
+| 0003 | [Networking stack: lightyear 0.31](0003-networking-stack.md) | Proposed (amended on 2026-12-07 and 2026-12-12) |
+| 0004 | [Serialisation: postcard, bitcode for the hot path](0004-serialization.md) | Proposed (amended on 2026-12-07 and 2026-12-12) |
+| 0005 | [Chunk format: paletted 32³](0005-chunk-format.md) | Proposed (amended on 2026-12-07 and 2026-12-12) |
 | 0006 | [Persistence: SQLite, one file per world, item transactions](0006-persistence.md) | Proposed (amended on 2026-12-08) |
 | 0007 | [Fixed-point simulation at 1/4096 of a block, without transcendental functions](0007-fixed-point-simulation.md) | Proposed |
 | 0008 | [In-house kinematic character controller, without a physics engine](0008-in-house-kinematic-controller.md) | Proposed |
-| 0009 | [Data-driven content, `BlockId` = id in the world's name→id table](0009-data-driven-content.md) | Proposed (amended on 2026-12-07) |
+| 0009 | [Data-driven content, `BlockId` = id in the world's name→id table](0009-data-driven-content.md) | Proposed (amended on 2026-12-07 and 2026-12-12) |
 | 0010 | [`game_content` crate, pure and Bevy-free, for packs, ids and the content hash](0010-crate-game-content.md) | Proposed |
 | 0011 | [Packs with a `pack.ron` manifest, topological order with ties broken by id, enforced namespace](0011-packs-and-manifest.md) | Proposed (amendment of 2026-12-08, one file per definition: accepted) |
-| 0012 | [The server sends the client a hash-verified registry snapshot, never code](0012-content-synchronisation.md) | Proposed (amended on 2026-12-07) |
+| 0012 | [The server sends the client a hash-verified registry snapshot, never code](0012-content-synchronisation.md) | Proposed (amended on 2026-12-07 and 2026-12-12) |
 | 0013 | [Server-side Wasm mod scripts, on wasmtime, with a WIT contract (component model)](0013-wasmtime-script-runtime-and-component-model.md) | Proposed |
 | 0014 | [Chunks pushed by the server on a reliable ordered `World` channel, edits acknowledged by `seq` and checked by revision](0014-server-pushed-chunks.md) | Proposed |
-| 0015 | [Pure `game_worldgen` crate, without Bevy, deterministic from the seed](0015-crate-game-worldgen.md) | Proposed (amended on 2026-12-07) |
+| 0015 | [Pure `game_worldgen` crate, without Bevy, deterministic from the seed](0015-crate-game-worldgen.md) | Proposed (amended on 2026-12-07 and 2026-12-12) |
 | 0016 | [Coarse global map computed at server start, read-only input to chunk generation](0016-coarse-global-map-computed-at-server-start.md) | Proposed |
 | 0017 | [Static water, non-solid `core:water` block placed by generation, `LIQUID` flag](0017-static-water.md) | Proposed |
 | 0018 | [Integrated server for solo and LAN, in a `game` binary that assembles `game_client` and `game_server`](0018-integrated-server-solo-and-lan.md) | Proposed |
