@@ -44,10 +44,12 @@ fn main() -> anyhow::Result<()> {
     );
     // Logging is up once the app is built.
     loaded.report.log();
-    app.insert_resource(ServerConnection {
-        auth,
-        transport: Transport::Udp(target.server),
-    })
-    .run();
+    // Straight into a session (the standalone client's title and auto-join: step M0-9).
+    bevy::state::app::AppExtStates::insert_state(&mut app, game_client::AppState::Session)
+        .insert_resource(ServerConnection {
+            auth,
+            transport: Transport::Udp(target.server),
+        })
+        .run();
     Ok(())
 }

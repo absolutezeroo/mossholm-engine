@@ -107,6 +107,7 @@ impl OrbitCamera {
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<OrbitCameraSettings>()
+        .add_systems(OnExit(crate::app_state::AppState::Session), release_cursor)
         .add_systems(
             RunFixedMainLoop,
             // Before the fixed loop: the tick must see this frame's yaw (Bevy's
@@ -115,6 +116,8 @@ pub fn plugin(app: &mut App) {
             (grab_cursor, mouse_look)
                 .chain()
                 .run_if(camera_attached)
+                // The menus own the mouse outside a session (step M0-4).
+                .run_if(in_state(crate::app_state::AppState::Session))
                 .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
         )
         .add_systems(
@@ -126,6 +129,14 @@ pub fn plugin(app: &mut App) {
                 .run_if(resource_exists::<Blocks>)
                 .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
         );
+}
+
+/// Leaving a session gives the cursor back to the menus.
+fn release_cursor(mut cursors: Query<'_, '_, &mut CursorOptions, With<PrimaryWindow>>) {
+    for mut cursor in &mut cursors {
+        cursor.grab_mode = CursorGrabMode::None;
+        cursor.visible = true;
+    }
 }
 
 /// Left click grabs and hides the cursor, Escape (or losing focus) releases it.

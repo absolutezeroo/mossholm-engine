@@ -9,6 +9,7 @@ mod character;
 pub mod content;
 mod coords;
 mod debug;
+mod menu;
 mod net;
 mod player;
 mod session;
@@ -16,6 +17,7 @@ pub mod settings;
 pub mod stop;
 mod terrain;
 mod toon;
+mod ui;
 mod units;
 
 use std::path::Path;
@@ -35,6 +37,8 @@ pub use debug::remote as debug_remote;
 /// `game` binary makes the mailbox, publishes from its server thread and calls
 /// `server_metrics::show_server_metrics`.
 pub use debug::server_metrics;
+/// The title screen's requests (ADR 0028, step M0-4).
+pub use menu::{PlaySolo, SoloAvailable, TitleAction};
 /// The client's phase with the server (step N8-5).
 pub use net::ClientPhase;
 pub use net::connection::{ServerConnection, ServerTarget, Transport, authentication};
@@ -105,9 +109,6 @@ pub fn build_app(
         ClientCorePlugin,
     ))
     .add_plugins(character::CharacterPlugin(humanoid))
-    // Straight into a session until the title screen exists (step M0-4): the binaries insert
-    // their `ServerConnection` right away, as before (ADR 0028, step M0-1).
-    .insert_state(AppState::Session)
     // Resolved against the server's registry by the pre-game handshake (step N8-6).
     .insert_resource(looks)
     .insert_resource(textures)
@@ -117,7 +118,7 @@ pub fn build_app(
             terrain::slabs::plugin,
             toon::plugin,
         ))
-        .add_plugins((player::plugin, debug::plugin))
+        .add_plugins((player::plugin, debug::plugin, ui::plugin, menu::plugin))
         .insert_resource(ClearColor(SKY))
         .insert_resource(GlobalAmbientLight {
             color: Color::WHITE,

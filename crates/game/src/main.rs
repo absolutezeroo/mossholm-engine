@@ -9,17 +9,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use bevy::log::{info, warn};
 
-fn exit_at_title(
-    notice: Option<bevy::prelude::Res<'_, game_client::MenuNotice>>,
-    mut exit: bevy::prelude::MessageWriter<'_, bevy::prelude::AppExit>,
-) {
-    exit.write(if notice.is_some() {
-        bevy::prelude::AppExit::error()
-    } else {
-        bevy::prelude::AppExit::Success
-    });
-}
-
 fn main() -> anyhow::Result<()> {
     // Stop requests from the system (Ctrl+C, the console closed) from the very start: they
     // close the client app like the window does, then the integrated server saves the world
@@ -67,23 +56,28 @@ fn main() -> anyhow::Result<()> {
         warn!("{warning}");
     }
     info!("integrated server configuration:\n{config}");
-    // The server thread opens the world (a world another game holds, or one created with other
-    // settings, brings the player back to the title with the reason), generates, runs, saves
-    // and closes it (ADR 0018 amendment of 2026-12-12, step M0-3a).
-    client.add_plugins(integrated::plugin);
-    let server = integrated::start(&mut client, integrated::WorldSettings { config, content })?;
-    // ponytail: no title screen before step M0-4: reaching the title (the world could not
-    // start, the session ended) closes the game, with an error when there is a reason.
-    client.add_systems(
-        bevy::prelude::OnEnter(game_client::AppState::Title),
-        exit_at_title,
-    );
+    // The game opens on the title screen (step M0-4): Solo starts the server thread, which
+    // opens the world (a world another game holds, or one created with other settings, brings
+    // the player back to the title with the reason), generates, runs, saves and closes it
+    // (ADR 0018 amendment of 2026-12-12).
+    client
+        .add_plugins(integrated::plugin)
+        .insert_resource(game_client::SoloAvailable)
+        .insert_resource(integrated::SoloWorld {
+            // The same layers again: defaults, `VOXEL_*`, the file named by
+            // `VOXEL_SERVER_CONFIG` (their warnings were logged above).
+            config: Box::new(
+                || Ok(game_server::load_integrated(&game_server::process_env)?.config),
+            ),
+            content,
+        });
+    let servers = client.world().resource::<integrated::ServerSlots>().clone();
     // Returns when the window closes (or after an `AppExit`).
     let exit = client.run();
     // The server thread is joined by then (collected on leaving, or when the client app was
     // dropped); if a runner kept the app alive, this stops and joins it. Joined, it closed the
     // world. Its error (a world that could not open) first.
-    server.finish()?;
+    servers.finish()?;
     anyhow::ensure!(exit.is_success(), "the client exited with {exit:?}");
     Ok(())
 }

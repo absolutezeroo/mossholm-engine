@@ -55,7 +55,7 @@ fn started(worlds: &TempWorlds) -> App {
         // In a session from the start, as `build_app` (step M0-1).
         .insert_state(game_client::AppState::Session)
         .init_resource::<Assets<Mesh>>();
-    let slot = start(&mut client, WorldSettings { config, content }).unwrap();
+    let slot = start(client.world_mut(), WorldSettings { config, content }).unwrap();
     client.insert_resource(TestSlot(slot));
     client.finish();
     client.cleanup();
@@ -550,5 +550,66 @@ fn a_server_ending_during_the_session_ends_it_with_a_notice() {
     let notice = client.world().resource::<game_client::MenuNotice>();
     assert!(notice.0.contains("disconnected"), "{notice:?}");
     finish(&client).unwrap();
+    reopens(&worlds);
+}
+
+/// Step M0-4, the whole loop the title screen drives: Solo starts the world and plays, leaving
+/// saves it and returns to the title, and Solo again plays the same world (reopened: it was
+/// closed and unlocked). The title screen's button only triggers `PlaySolo`.
+#[test]
+fn solo_from_the_title_plays_then_plays_the_same_world_again() {
+    let worlds = TempWorlds::new("title");
+    let worlds_dir = worlds.0.display().to_string();
+    let mut client = App::new();
+    client
+        .add_plugins((MinimalPlugins, ClientCorePlugin, super::plugin))
+        .init_resource::<Assets<Mesh>>()
+        .insert_resource(game_client::SoloAvailable)
+        .insert_resource(super::SoloWorld {
+            config: Box::new(move || {
+                let env = |name: &str| match name {
+                    "VOXEL_SEED" => Some("7".to_owned()),
+                    "VOXEL_SPAWN_PREGEN_RADIUS" => Some("1".to_owned()),
+                    "VOXEL_WORLDS_DIR" => Some(worlds_dir.clone()),
+                    _ => None,
+                };
+                Ok(game_server::ServerConfig::from_env(&env)?.config)
+            }),
+            content: game_server::load_core_pack(std::path::Path::new(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../content"
+            )))
+            .unwrap(),
+        });
+    client.finish();
+    client.cleanup();
+    let state = |app: &App| *app.world().resource::<State<game_client::AppState>>().get();
+    let in_game = |app: &mut App| {
+        app.world()
+            .get_resource::<State<game_client::ClientPhase>>()
+            .is_some_and(|phase| *phase.get() == game_client::ClientPhase::InGame)
+    };
+    client.update();
+    assert_eq!(state(&client), game_client::AppState::Title);
+    for round in 0..2 {
+        client.world_mut().trigger(game_client::PlaySolo);
+        update_until(&mut client, in_game);
+        client.world_mut().trigger(game_client::LeaveSession);
+        update_until(&mut client, |app| {
+            state(app) == game_client::AppState::Title
+        });
+        assert!(
+            !client
+                .world()
+                .contains_resource::<game_client::MenuNotice>(),
+            "round {round}"
+        );
+        assert!(take_server(&mut client).is_none(), "round {round}");
+    }
+    client
+        .world()
+        .resource::<super::ServerSlots>()
+        .finish()
+        .unwrap();
     reopens(&worlds);
 }

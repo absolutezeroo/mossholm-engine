@@ -38,8 +38,8 @@ use std::thread::JoinHandle;
 use anyhow::Context as _;
 use bevy::log::{error, info};
 use bevy::prelude::{
-    App, AppExit, Commands, Component, Entity, IntoScheduleConfigs as _, NextState, OnEnter,
-    OnExit, Query, Res, ResMut, Resource, State, Update, default, resource_exists,
+    App, AppExit, Commands, Component, Entity, IntoScheduleConfigs as _, NextState, On, OnEnter,
+    OnExit, Query, Res, ResMut, Resource, State, Update, With, World, default, resource_exists,
 };
 use crossbeam_channel::{Receiver, Sender, TryRecvError};
 use game_client::server_metrics::{
@@ -47,7 +47,8 @@ use game_client::server_metrics::{
     show_server_metrics,
 };
 use game_client::{
-    AppState, LeaveSession, LeavingWork, ServerConnection, SessionReset, Transport, notify,
+    AppState, LeaveSession, LeavingWork, PlaySolo, ServerConnection, SessionReset, Transport,
+    notify,
 };
 use game_net::PROTOCOL_ID;
 use game_server::{
@@ -167,7 +168,10 @@ impl Drop for IntegratedServer {
 /// The client side of the integrated server, added once to the client app (`start` may run
 /// once per session from step M0-6).
 pub fn plugin(app: &mut App) {
-    app.add_systems(
+    show_server_metrics(app);
+    app.init_resource::<ServerSlots>()
+        .add_observer(play_solo)
+        .add_systems(
         Update,
         (
             // First: a start failure's reason is the notice `collect_servers` then keeps.
@@ -182,6 +186,71 @@ pub fn plugin(app: &mut App) {
         forget_pending_connection.in_set(SessionReset),
     )
     .add_systems(OnEnter(AppState::Leaving), stop_servers);
+}
+
+/// Every server thread started in this process, for `main` once the client app returned
+/// (ADR 0028: `main` keeps a slot to stop a server still running when the window closes).
+#[derive(Resource, Clone, Default)]
+pub struct ServerSlots(Arc<Mutex<Vec<ServerSlot>>>);
+
+impl ServerSlots {
+    /// Stops and joins every thread nothing collected, and returns the first error.
+    pub fn finish(&self) -> anyhow::Result<()> {
+        let slots = std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner));
+        slots
+            .iter()
+            .map(ServerSlot::finish)
+            .fold(Ok(()), anyhow::Result::and)
+    }
+}
+
+/// What Solo starts: kept for every Solo of the title screen (step M0-4; the world list and
+/// creation come with steps M0-5 and M0-6).
+#[derive(Resource)]
+pub struct SoloWorld {
+    /// The server's configuration, read again at each start: `ServerConfig` holds the netcode
+    /// key and is not `Clone` (the integrated server never uses that key).
+    pub config: Box<dyn Fn() -> anyhow::Result<ServerConfig> + Send + Sync>,
+    /// The content's registry and the pack's generator settings, read once.
+    pub content: (BlockRegistry, PackWorldgen),
+}
+
+/// Solo on the title screen: starts the world's server and the session. A server still
+/// running (a click repeated before the state changed) starts nothing more; a failure stays on
+/// the title with its reason.
+fn play_solo(_: On<'_, '_, PlaySolo>, mut commands: Commands<'_, '_>) {
+    commands.queue(|world: &mut World| {
+        let on_title = world
+            .get_resource::<State<AppState>>()
+            .is_some_and(|state| *state.get() == AppState::Title);
+        let running = world
+            .query_filtered::<(), With<IntegratedServer>>()
+            .iter(world)
+            .next()
+            .is_some();
+        if !on_title || running {
+            return;
+        }
+        let Some(solo) = world.get_resource::<SoloWorld>() else {
+            return;
+        };
+        let content = solo.content.clone();
+        let started =
+            (solo.config)().and_then(|config| start(world, WorldSettings { config, content }));
+        match started {
+            Ok(_) => world
+                .resource_mut::<NextState<AppState>>()
+                .set_if_different(AppState::Session),
+            Err(error) => {
+                error!("integrated server: {error:#}");
+                world.insert_resource(game_client::MenuNotice(format!("{error:#}")));
+                // The title again, with the reason and its buttons enabled.
+                world
+                    .resource_mut::<NextState<AppState>>()
+                    .set(AppState::Title);
+            }
+        }
+    });
 }
 
 /// Entering `Leaving` stops the integrated server (the session's world is saved and closed).
@@ -228,9 +297,8 @@ fn collect_servers(
 /// The thread's handle becomes an entity of `client` ([`IntegratedServer`]); `main` keeps the
 /// returned [`ServerSlot`] and calls [`ServerSlot::finish`] once the client app returned.
 ///
-/// Build the client app first (logging, task pools) with [`plugin`], then call this, then run
-/// it.
-pub fn start(client: &mut App, settings: WorldSettings) -> anyhow::Result<ServerSlot> {
+/// The slot is also kept in [`ServerSlots`] when the client app has it ([`plugin`]).
+pub fn start(client: &mut World, settings: WorldSettings) -> anyhow::Result<ServerSlot> {
     let WorldSettings {
         config,
         content: (content, worldgen),
@@ -252,9 +320,8 @@ pub fn start(client: &mut App, settings: WorldSettings) -> anyhow::Result<Server
             }
         })
         .context("spawning the server thread")?;
-    // ponytail: registers the server metrics' diagnostics and systems; once `start` runs per
-    // session (step M0-6), split the registration (once) from the feed (per session).
-    show_server_metrics(client, metrics_feed);
+    // This session's mailbox (`plugin` registered the diagnostics once).
+    client.insert_resource(metrics_feed);
     client.insert_resource(PendingConnection {
         started: started_rx,
         connection: ServerConnection {
@@ -274,9 +341,14 @@ pub fn start(client: &mut App, settings: WorldSettings) -> anyhow::Result<Server
             error: None,
         }),
     }));
-    client
-        .world_mut()
-        .spawn((IntegratedServer { slot: slot.clone() }, LeavingWork));
+    client.spawn((IntegratedServer { slot: slot.clone() }, LeavingWork));
+    if let Some(slots) = client.get_resource::<ServerSlots>() {
+        slots
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(slot.clone());
+    }
     Ok(slot)
 }
 

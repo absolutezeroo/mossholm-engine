@@ -241,10 +241,11 @@ fn try_lock(slot: &Slot) -> Option<MutexGuard<'_, Option<ServerMetricsSample>>> 
 pub struct LatestServerMetrics(pub Option<ServerMetricsSample>);
 
 /// Shows the integrated server's metrics in this client app: registers the `server/...`
-/// diagnostics (history `DebugSettings::graph_history`), inserts `feed` and
-/// [`LatestServerMetrics`], and reads the feed in `PreUpdate`, so this frame's overlay and
-/// status see the sample. The `game` binary calls it; a client of a remote server does not.
-pub fn show_server_metrics(app: &mut App, feed: ServerMetricsFeed) {
+/// diagnostics (history `DebugSettings::graph_history`) and [`LatestServerMetrics`], and reads
+/// the [`ServerMetricsFeed`] resource in `PreUpdate` while there is one, so this frame's
+/// overlay and status see the sample. The `game` binary calls it once, then inserts each
+/// session's feed; a client of a remote server does not.
+pub fn show_server_metrics(app: &mut App) {
     let history = app.world().get_resource::<DebugSettings>().map_or_else(
         || DebugSettings::default().graph_history,
         |s| s.graph_history,
@@ -256,9 +257,10 @@ pub fn show_server_metrics(app: &mut App, feed: ServerMetricsFeed) {
                 .with_max_history_length(history),
         );
     }
-    app.insert_resource(feed)
-        .init_resource::<LatestServerMetrics>()
-        .add_systems(PreUpdate, read_server_metrics);
+    app.init_resource::<LatestServerMetrics>().add_systems(
+        PreUpdate,
+        read_server_metrics.run_if(resource_exists::<ServerMetricsFeed>),
+    );
 }
 
 /// Takes the new sample, if any: one measurement per sample, so the graphs and the telemetry
@@ -412,7 +414,8 @@ mod tests {
         let (publisher, feed) = server_metrics_feed();
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, DiagnosticsPlugin));
-        show_server_metrics(&mut app, feed);
+        show_server_metrics(&mut app);
+        app.insert_resource(feed);
         (app, publisher)
     }
 
