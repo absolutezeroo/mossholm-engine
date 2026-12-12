@@ -90,6 +90,12 @@ pub struct LanGuardCounts {
 #[derive(Resource, Default, Debug)]
 struct PendingLinks(u32);
 
+/// A UDP link counted in [`PendingLinks`]: the count goes down exactly once, when this marker
+/// goes (removed at `Connected`, or with the link). Never inferred from other components at
+/// removal: lightyear replaces `Connected` before it despawns a disconnected link.
+#[derive(Component, Clone, Copy, Debug)]
+struct Pending;
+
 /// A UDP link seen for the first time at this real time (`Time<Real>::elapsed`).
 #[derive(Component, Clone, Copy, Debug)]
 struct FirstSeen(Duration);
@@ -227,31 +233,27 @@ fn mark_new_udp_link(
         debug!(?link, "too many UDP links waiting to authenticate: ignored");
     } else {
         // Only the links that may authenticate count: ignored ones never take a LAN guest's
-        // place (an outside flood cannot fill the cap).
+        // place (an outside flood cannot fill the cap). Counted now, at once: several links
+        // spawned in one flush are each checked against the count.
         pending.0 = pending.0.saturating_add(1);
+        entity.insert(Pending);
     }
 }
 
 /// A UDP link that authenticated no longer waits.
 fn count_connected_link(
     add: On<'_, '_, Add<Connected>>,
-    links: Query<'_, '_, (), With<UdpLinkOfIO>>,
-    mut pending: ResMut<'_, PendingLinks>,
+    pending_links: Query<'_, '_, (), With<Pending>>,
+    mut commands: Commands<'_, '_>,
 ) {
-    if links.contains(add.event_target()) {
-        pending.0 = pending.0.saturating_sub(1);
+    if pending_links.contains(add.event_target()) {
+        commands.entity(add.event_target()).remove::<Pending>();
     }
 }
 
-/// A UDP link gone while it waited (and counted) no longer waits.
-fn count_removed_link(
-    remove: On<'_, '_, Remove<UdpLinkOfIO>>,
-    not_waiting: Query<'_, '_, (), Or<(With<Connected>, With<IgnoredPeer>)>>,
-    mut pending: ResMut<'_, PendingLinks>,
-) {
-    if !not_waiting.contains(remove.event_target()) {
-        pending.0 = pending.0.saturating_sub(1);
-    }
+/// The count goes down when a counted link stops waiting: connected, or despawned.
+fn count_removed_link(_: On<'_, '_, Remove<Pending>>, mut pending: ResMut<'_, PendingLinks>) {
+    pending.0 = pending.0.saturating_sub(1);
 }
 
 /// Before netcode reads them: drops everything an ignored peer sent, and what a waiting link

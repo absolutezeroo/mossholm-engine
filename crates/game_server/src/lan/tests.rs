@@ -153,3 +153,30 @@ fn a_waiting_link_gets_its_budget_of_packets_and_no_more() {
         3
     );
 }
+
+/// A guest that connected, then left (lightyear replaces `Connected`, then despawns the link),
+/// is uncounted once: the count never drifts below the waiting links (security review).
+#[test]
+fn a_link_that_connected_then_left_is_uncounted_once() {
+    let (mut app, _) = guard_app();
+    let waiting = udp_link(&mut app, [192, 168, 1, 60]);
+    let guest = udp_link(&mut app, [192, 168, 1, 61]);
+    app.update();
+    assert_eq!(app.world().resource::<PendingLinks>().0, 2);
+    app.world_mut()
+        .entity_mut(guest)
+        .insert((RemoteId(PeerId::Netcode(4)), Connected));
+    app.update();
+    assert_eq!(app.world().resource::<PendingLinks>().0, 1);
+    app.world_mut().entity_mut(guest).remove::<Connected>();
+    app.world_mut().entity_mut(guest).despawn();
+    app.update();
+    assert_eq!(
+        app.world().resource::<PendingLinks>().0,
+        1,
+        "still the one waiting"
+    );
+    app.world_mut().entity_mut(waiting).despawn();
+    app.update();
+    assert_eq!(app.world().resource::<PendingLinks>().0, 0);
+}
