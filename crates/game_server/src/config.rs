@@ -19,7 +19,10 @@ pub use disk::{DEFAULT_CONFIG_PATH, load_dedicated, load_integrated, process_env
 pub use exposure::{Exposure, ExposureError, check_exposure};
 pub use key::NetcodeKey;
 pub(crate) use settings::Sources;
-pub use settings::{DEFAULT_BIND_ADDR, LoadedConfig, MAX_PLAYERS, ServerConfig};
+pub use settings::{
+    DEFAULT_BIND_ADDR, DEFAULT_MAX_PLAYERS, LOAD_TEST_MAX_PLAYERS, LoadedConfig, MAX_PLAYERS,
+    ServerConfig,
+};
 
 /// The allowlisted environment variables (one per overridable field, ADR 0020).
 pub mod env {

@@ -51,6 +51,15 @@ use crate::json::Json;
 
 type Result<T> = std::result::Result<T, String>;
 
+/// Features that only tests and load tests may turn on: `(crate, feature, why)`. No workspace
+/// member may enable one through a normal or build dependency, through one of its own
+/// features, nor may the crate list it in its `default` features (dev-dependencies may).
+const TEST_ONLY_FEATURES: &[(&str, &str, &str)] = &[(
+    "game_server",
+    "load_test",
+    "raises the player ceiling past what was measured (ADR 0030)",
+)];
+
 /// Crates forbidden in the (normal) dependency tree of a given crate.
 const FORBIDDEN_DEPS: &[(&str, &[&str])] = &[
     // The headless server must never pull in rendering or windowing, nor the client. Only the
@@ -335,6 +344,33 @@ fn ci() -> Result<()> {
             "debug::",
         ])?;
     }
+    // The load test build (ADR 0030, step LT-3): its player ceiling and the configuration
+    // rules that depend on it.
+    cargo(&[
+        "clippy",
+        "-p",
+        "game_server",
+        "--features",
+        "load_test",
+        "--all-targets",
+        "--locked",
+        "--",
+        "-D",
+        "warnings",
+    ])?;
+    let load_test_config = [
+        "-p",
+        "game_server",
+        "--features",
+        "load_test",
+        "--locked",
+        "config::",
+    ];
+    if has_cargo_subcommand("nextest") {
+        cargo(&[&["nextest", "run"][..], &load_test_config[..]].concat())?;
+    } else {
+        cargo(&[&["test"][..], &load_test_config[..]].concat())?;
+    }
     // nextest does not run doctests.
     cargo(&["test", "--doc", "--workspace", "--locked"])?;
     if has_cargo_subcommand("deny") {
@@ -403,6 +439,7 @@ fn deps_check() -> Result<()> {
     let (members, dependencies) = workspace_dependencies(&metadata)?;
     let mut violations =
         layering_violations(&members, &dependencies, ALLOWED_DEPS, DEV_DEP_EXCEPTIONS);
+    violations.extend(test_only_feature_violations(&metadata, TEST_ONLY_FEATURES)?);
     for (krate, forbidden) in FORBIDDEN_DEPS {
         let tree = output(
             "cargo",
@@ -518,6 +555,69 @@ fn workspace_dependencies(metadata: &Json) -> Result<(Vec<String>, Vec<Workspace
         }
     }
     Ok((members, dependencies))
+}
+
+/// Every way a workspace member turns on one of `features` outside tests, in `cargo metadata
+/// --no-deps` output: a normal or build dependency on the crate listing the feature, a
+/// member's feature naming `crate/feature` (or `crate?/feature`), the crate's own `default`.
+fn test_only_feature_violations(
+    metadata: &Json,
+    features: &[(&str, &str, &str)],
+) -> Result<Vec<String>> {
+    let packages = metadata
+        .get("packages")
+        .and_then(Json::as_array)
+        .ok_or("cargo metadata: no `packages` array")?;
+    let mut violations = Vec::new();
+    for package in packages {
+        let from = package
+            .get("name")
+            .and_then(Json::as_str)
+            .ok_or("cargo metadata: a package has no name")?;
+        let own_features = package
+            .get("features")
+            .and_then(Json::as_object)
+            .unwrap_or(&[]);
+        for &(krate, feature, why) in features {
+            let named = [format!("{krate}/{feature}"), format!("{krate}?/{feature}")];
+            for (own, enables) in own_features {
+                let enables = enables.as_array().unwrap_or(&[]);
+                let turns_on = enables.iter().filter_map(Json::as_str).any(|item| {
+                    named.iter().any(|name| name == item)
+                        || (from == krate && own == "default" && item == feature)
+                });
+                if turns_on {
+                    violations.push(format!(
+                        "{from}'s feature `{own}` turns on {krate}/{feature}, which {why}"
+                    ));
+                }
+            }
+            let declared = package
+                .get("dependencies")
+                .and_then(Json::as_array)
+                .unwrap_or(&[]);
+            for dependency in declared {
+                if dependency.get("name").and_then(Json::as_str) != Some(krate) {
+                    continue;
+                }
+                if dependency.get("kind").and_then(Json::as_str) == Some("dev") {
+                    continue;
+                }
+                let enabled = dependency
+                    .get("features")
+                    .and_then(Json::as_array)
+                    .unwrap_or(&[])
+                    .iter()
+                    .any(|item| item.as_str() == Some(feature));
+                if enabled {
+                    violations.push(format!(
+                        "{from} depends on {krate} with `{feature}`, which {why}"
+                    ));
+                }
+            }
+        }
+    }
+    Ok(violations)
 }
 
 /// A layering table: `(crate, workspace crates it may depend on)`.
@@ -938,5 +1038,36 @@ mod tests {
         .unwrap();
         assert!(workspace_dependencies(&unknown_kind).is_err());
         assert!(workspace_dependencies(&Json::parse("{}").unwrap()).is_err());
+    }
+
+    #[test]
+    fn a_test_only_feature_may_be_turned_on_by_tests_only() {
+        const ONLY: &[(&str, &str, &str)] = &[("s", "lt", "is for tests")];
+        let check =
+            |text: &str| test_only_feature_violations(&Json::parse(text).unwrap(), ONLY).unwrap();
+        // Declared, and used by a dev-dependency: fine.
+        assert!(
+            check(
+                r#"{"packages": [
+                    {"name": "s", "features": {"lt": []}, "dependencies": []},
+                    {"name": "bots", "features": {}, "dependencies": [
+                        {"name": "s", "kind": "dev", "features": ["lt"]}
+                    ]}
+                ]}"#
+            )
+            .is_empty()
+        );
+        // A normal dependency, a build dependency, a member's feature (plain or weak), the
+        // crate's own default: each one is refused.
+        let found = check(
+            r#"{"packages": [
+                {"name": "s", "features": {"default": ["lt"], "lt": []}, "dependencies": []},
+                {"name": "game", "features": {"x": ["s/lt"], "y": ["s?/lt"]}, "dependencies": [
+                    {"name": "s", "kind": null, "features": ["lt"]},
+                    {"name": "s", "kind": "build", "features": ["lt"]}
+                ]}
+            ]}"#,
+        );
+        assert_eq!(found.len(), 5, "{found:?}");
     }
 }

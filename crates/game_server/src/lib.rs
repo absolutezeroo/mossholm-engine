@@ -22,6 +22,7 @@ pub mod edit;
 mod intents;
 pub mod lan;
 pub mod metrics;
+pub mod roles;
 mod session;
 pub mod shutdown;
 pub mod signals;
@@ -32,8 +33,9 @@ mod test_support;
 pub mod world;
 
 pub use config::{
-    DEFAULT_BIND_ADDR, DEFAULT_CONFIG_PATH, Exposure, ExposureError, LoadedConfig, MAX_PLAYERS,
-    NetcodeKey, ServerConfig, check_exposure, env, load_dedicated, load_integrated, process_env,
+    DEFAULT_BIND_ADDR, DEFAULT_CONFIG_PATH, DEFAULT_MAX_PLAYERS, Exposure, ExposureError,
+    LOAD_TEST_MAX_PLAYERS, LoadedConfig, MAX_PLAYERS, NetcodeKey, ServerConfig, check_exposure,
+    env, load_dedicated, load_integrated, process_env,
 };
 pub use metrics::{
     MetricsFile, MetricsFileError, Percentiles, ServerMetrics, SlowTickSettings, TickHistograms,

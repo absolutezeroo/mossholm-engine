@@ -171,7 +171,7 @@ Client <-> server network protocol: message types and versioning.
   - uses: `(crate root)`, `lan`
   - used by: `game_client`, `game_client::menu::multiplayer`, `game_client::net::discovery`, `game_server::lan::discovery`, `game_server::world::store`
 - **`player`** `crates/game_protocol/src/player.rs`: Players' identifiers (step S4c of `reports/Player persistence S4c.md`).
-  - used by: `game_persistence::database`, `game_persistence::database::players`, `game_persistence::error`, `game_persistence::player`, `game_persistence::player::batch`, `game_persistence::writer::load::player`, `game_server::edit`, `game_server::session::ids`, `game_server::session::join`, `game_server::world::save`, `game_server::world::save::players`, `game_server::world::unload`
+  - used by: `game_persistence::database`, `game_persistence::database::players`, `game_persistence::error`, `game_persistence::player`, `game_persistence::player::batch`, `game_persistence::writer::load::player`, `game_server::edit`, `game_server::roles::rules`, `game_server::session::ids`, `game_server::session::join`, `game_server::world::save`, `game_server::world::save::players` and 1 more
 - **`pre_game`** `crates/game_protocol/src/pre_game.rs`: The pre-game handshake (ADR 0012, amendments of 2026-12-07 and 2026-12-12; protocol v9): on the bidirectional, reliable ordered `PreGameChannel`, before the server creates the client's player.
   - used by: `game_net::protocol`, `game_client::net::pre_game`, `game_server::session::pre_game`
 - **`world`** `crates/game_protocol/src/world.rs`: World streaming (server -> client, reliable ordered `World` channel).
@@ -603,6 +603,14 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`metrics::tick`** `crates/game_server/src/metrics/tick.rs`: Tick measurement: five marker schedules inserted into `Main`'s order, each with one system that reads the clock (`TickStart` before `First`, `SimulationStart` before `RunFixedMainLoop`, `UpdateStart` before `Update`, `SendStart` before `PostUpdate`, `TickEnd` after `Last`), then `end_tick` turns the instants and the counters into the `ServerMetrics` resource, records the tick in the `TickHistograms` and logs a slow tick.
   - uses: `game_sim`, `game_sim::world`, `game_net::input`, `edit`, `metrics`, `metrics::histogram`, `metrics::slow_tick`, `session::join`, `streaming::stream`, `world::database`, `world::generation`
   - used by: `metrics`, `metrics::file`, `metrics::publish`
+- **`roles`** `crates/game_server/src/roles.rs`: Capabilities and ranked roles (step D5-2, ADR 0031): the pure core, without Bevy or storage.
+- **`roles::capability`** `crates/game_server/src/roles/capability.rs`: Capabilities: registered once at start-up, each given a small id (in registration order, like block ids within a run; never stored: storage uses names), checked through a bitset.
+  - used by: `roles::role`, `roles::rules`
+- **`roles::role`** `crates/game_server/src/roles/role.rs`: Roles: ranked bundles of capabilities, built once from their definitions with their parents' capabilities and the capabilities registered with them by default.
+  - uses: `roles::capability`
+  - used by: `roles::rules`
+- **`roles::rules`** `crates/game_server/src/roles/rules.rs`: The five rules of who may change whose rights (ADR 0031), pure and the only behaviour:
+  - uses: `game_protocol::player`, `roles::capability`, `roles::role`
 - **`session`** `crates/game_server/src/session.rs`: Client lifecycle on the server: a new link may replicate, a connected client goes through the pre-game handshake (`pre_game.rs`: the content announced, the registry snapshot on request, `Ready`), then gets its identity (`identity.rs`), its player (with the abilities `FlightPolicy` grants) and its chunk stream; a disconnected client loses its player.
   - uses: `game_persistence::player`, `game_sim::physics::player`, `intents`, `session::join`, `session::placement`, `session::pre_game`, `session::saves`, `shutdown`, `streaming::stream`, `world::generation`, `world::save`
   - used by: `(crate root)`, `config::settings`, `session::join`, `game::integrated`

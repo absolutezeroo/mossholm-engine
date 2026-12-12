@@ -611,7 +611,10 @@ fn every_bounded_file_setting_accepts_its_range_and_refuses_one_past_it() {
 fn a_setting_may_lower_a_ceiling_never_raise_it() {
     let at = |field: &str, value: i64| format!("({field}: {value})");
     let ceiling = MAX_PLAYERS as i64;
-    assert!(load(Some(&at("max_players", ceiling)), &[]).is_ok());
+    // The database queue holds a request per player (a `load_test` build's ceiling needs more
+    // than the default).
+    let at_ceiling = format!("(max_players: {ceiling}, db_queue_capacity: 65536)");
+    assert!(load(Some(&at_ceiling), &[]).is_ok());
     assert!(load(Some(&at("max_players", 2)), &[]).is_ok());
     let errors = load(Some(&at("max_players", ceiling + 1)), &[]).unwrap_err();
     assert!(errors.to_string().contains("never raise it"), "{errors}");
@@ -860,7 +863,7 @@ fn template_parses_back_to_the_defaults() {
             version: Some(CONFIG_VERSION),
             bind_addr: Some(DEFAULT_BIND_ADDR),
             allow_lan: Some(false),
-            max_players: Some(MAX_PLAYERS),
+            max_players: Some(DEFAULT_MAX_PLAYERS),
             world_name: Some(DEFAULT_WORLD_NAME.to_owned()),
             worlds_dir: Some(PathBuf::from(DEFAULT_WORLDS_DIR)),
             // Described in the header, not written: a seed in the file is a request.
@@ -1033,4 +1036,39 @@ fn the_metrics_file_is_off_unless_a_path_is_given() {
     let found = errors(Some("(metrics_interval_ms: 99)"), &[]);
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].0, "metrics_interval_ms");
+}
+
+/// A shipped build never lets a `server.ron` past the measured ceiling (ADR 0029); the code
+/// constant is the default.
+#[cfg(not(feature = "load_test"))]
+#[test]
+fn a_shipped_build_allows_sixteen_players_at_most() {
+    assert_eq!(MAX_PLAYERS, DEFAULT_MAX_PLAYERS);
+    assert_eq!(MAX_PLAYERS, 16);
+    let errors = load(Some("(max_players: 17)"), &[]).unwrap_err();
+    assert!(errors.to_string().contains("never raise it"), "{errors}");
+}
+
+/// A `load_test` build (ADR 0030, step LT-3) takes a thousand bots, still with the database
+/// queue's room for each of them, and keeps the shipped default.
+#[cfg(feature = "load_test")]
+#[test]
+fn a_load_test_build_takes_a_thousand_players_with_their_database_queue() {
+    assert_eq!(MAX_PLAYERS, LOAD_TEST_MAX_PLAYERS);
+    assert_eq!(config(None, &[]).max_players.value, DEFAULT_MAX_PLAYERS);
+    let thousand = config(Some("(max_players: 1000, db_queue_capacity: 2048)"), &[]);
+    assert_eq!(thousand.max_players.value, 1000);
+    // The queue must hold a request per player plus the generation's: refused below.
+    let found = errors(Some("(max_players: 1000)"), &[]);
+    assert!(
+        found.iter().any(|(field, _)| field == "db_queue_capacity"),
+        "{found:?}"
+    );
+    assert!(
+        load(
+            Some(&format!("(max_players: {})", LOAD_TEST_MAX_PLAYERS + 1)),
+            &[]
+        )
+        .is_err()
+    );
 }

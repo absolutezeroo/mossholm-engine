@@ -91,15 +91,29 @@ pub const DEFAULT_BIND_ADDR: SocketAddr =
     SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), DEFAULT_SERVER_PORT);
 /// Default seed of new worlds: any constant works, this one is just recognisable.
 pub(crate) const DEFAULT_SEED: u64 = 0x564F_584D_0000_0001;
-/// Code ceiling (and default) of simultaneous connections, to measure with bots: each one
-/// holds a chunk stream (bounded by the interest cylinder and the in-flight window).
-pub const MAX_PLAYERS: usize = 16;
+/// Default `max_players`: simultaneous connections, each holding a chunk stream (bounded by
+/// the interest cylinder and the in-flight window).
+pub const DEFAULT_MAX_PLAYERS: usize = 16;
+/// Code ceiling of `max_players` (a `server.ron` may lower it, never raise it): the default in
+/// every shipped build, until load tests with bots measure more (ADR 0029). Only a build with
+/// the non-default `load_test` feature (ADR 0030, step LT-3) raises it, to
+/// [`LOAD_TEST_MAX_PLAYERS`]; `cargo xtask deps-check` refuses any crate that turns the
+/// feature on outside its tests.
+#[cfg(not(feature = "load_test"))]
+pub const MAX_PLAYERS: usize = DEFAULT_MAX_PLAYERS;
+/// See the other `MAX_PLAYERS`: a load test build.
+#[cfg(feature = "load_test")]
+pub const MAX_PLAYERS: usize = LOAD_TEST_MAX_PLAYERS;
+/// The ceiling of `max_players` in a `load_test` build: bots for ADR 0029's 1000-player
+/// target, with room above it to find the knee.
+pub const LOAD_TEST_MAX_PLAYERS: usize = 1_024;
 /// Default of `max_lan_guests`: the players besides the host an integrated server makes room
 /// for when it is created (ADR 0018 amendment of 2026-12-12: netcode fixes its size then).
 pub const DEFAULT_MAX_LAN_GUESTS: u32 = 4;
-/// Range of `max_lan_guests`: with the host, at most `MAX_PLAYERS` (checked at compile time).
+/// Range of `max_lan_guests`: with the host, at most `DEFAULT_MAX_PLAYERS` (checked at compile
+/// time; a shipped build's ceiling).
 pub const MAX_LAN_GUESTS_RANGE: std::ops::RangeInclusive<u32> = 0..=15;
-const _: () = assert!((*MAX_LAN_GUESTS_RANGE.end() as usize) < MAX_PLAYERS);
+const _: () = assert!((*MAX_LAN_GUESTS_RANGE.end() as usize) < DEFAULT_MAX_PLAYERS);
 /// Default log filter (`tracing` `EnvFilter` syntax). lightyear's UDP endpoint logs every new
 /// source address at `info`: never an IP in `info` logs (personal data), and a log line per
 /// address a peer forges.
@@ -979,7 +993,7 @@ impl ServerConfig {
         );
         let resolved = Resolved {
             exposure: Exposure::Loopback,
-            max_players: from_file(&file, MAX_PLAYERS, layer.max_players),
+            max_players: from_file(&file, DEFAULT_MAX_PLAYERS, layer.max_players),
             netcode_key: load_key(lookup, sources.read_secret_file, &mut errors),
             bind_addr,
             allow_lan,
@@ -1422,7 +1436,7 @@ impl ServerConfig {
         .field(
             "max_players",
             &format!("Simultaneous connections. Range: 1 to {MAX_PLAYERS} (code ceiling)."),
-            &MAX_PLAYERS,
+            &DEFAULT_MAX_PLAYERS,
         )
         .field(
             "world_name",

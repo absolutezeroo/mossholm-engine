@@ -32,7 +32,7 @@ Show the command you ran and its output before saying "it passes".
 | Default config files | `cargo xtask config-template` (check: `--check`) |
 | Code map (`docs/CODEMAP.md` + interactive graph `target/codemap/index.html`) | `cargo xtask codemap` (check: `--check`) |
 | Licenses / CVEs | `cargo deny check` |
-| Full CI locally | `cargo xtask ci` (fmt, clippy, nextest, clippy + debug tests with the dev feature `debug_remote`, doctests, deny, deps-check, env-check, sync-skills, config-template, codemap); `protocol-check` needs a base branch, run it separately |
+| Full CI locally | `cargo xtask ci` (fmt, clippy, nextest, clippy + debug tests with the dev feature `debug_remote`, clippy + config tests of the `load_test` build (ADR 0030), doctests, deny, deps-check, env-check, sync-skills, config-template, codemap); `protocol-check` needs a base branch, run it separately |
 | Fly benchmark (frame pacing, two builds) | `cargo build -p game --profile profiling --features debug_remote`, then `cargo xtask fly-bench target/profiling/game.exe --label a` (one per build, alternately), then `cargo xtask fly-bench --compare target/fly-bench/fly-a-*.jsonl target/fly-bench/fly-b-*.jsonl`; skill `debug-running-game` |
 | Menu loop on the real game (title, Solo, New world, Play, leave, Play again, Delete, Quit; screenshots) | `cargo build -p game --features debug_remote`, then `cargo xtask menu-check target/debug/game.exe` (opens the window about a minute: ask first); skill `debug-running-game` |
 | Mesher bench | `cargo bench -p game_voxel --bench mesher` |

@@ -90,6 +90,12 @@ fn main() -> anyhow::Result<()> {
          holding the netcode key can claim any player's id, and play and save as them; only \
          run this server for trusted players"
     );
+    #[cfg(feature = "load_test")]
+    warn!(
+        ceiling = game_server::LOAD_TEST_MAX_PLAYERS,
+        "load test build (ADR 0030): max_players may go past what a shipped server allows; \
+         never ship or expose this binary"
+    );
     game_server::add_server_plugins(&mut app, &config);
     // `metrics_file` (ADR 0030): opened now, a file that cannot be written stops the start.
     game_server::start_metrics_file(&mut app, &config)?;

@@ -10,6 +10,12 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# A load test build (ADR 0030, step LT-3): raises the code ceiling of `max_players` from 16 to
+# `LOAD_TEST_MAX_PLAYERS` so that bots can connect past it. Never enabled by a shipped build:
+# `cargo xtask deps-check` refuses a normal dependency or a feature that turns it on.
+load_test = []
+
 [dependencies]
 game_protocol.workspace = true
 game_voxel.workspace = true

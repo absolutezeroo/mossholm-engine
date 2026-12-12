@@ -1,0 +1,218 @@
+//! Capabilities: registered once at start-up, each given a small id (in registration order,
+//! like block ids within a run; never stored: storage uses names), checked through a bitset.
+
+use std::collections::BTreeMap;
+
+/// The longest capability name, in bytes.
+pub const MAX_CAPABILITY_NAME_LEN: usize = 64;
+
+/// A capability's id for this run: an index into [`CapabilitySet`]s.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CapabilityId(pub u16);
+
+/// A registered capability.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CapabilityDef {
+    /// `namespace.name` (`core.build`).
+    pub name: String,
+    pub description: String,
+    /// The built-in roles that hold it without configuration (lower roles pass it upward
+    /// through inheritance: `player` holds what `visitor` does).
+    pub default_roles: Vec<String>,
+    /// Bypasses survival rules (give, fly, noclip, teleport): counts only in a world that
+    /// allows cheats (ADR 0031).
+    pub cheat: bool,
+}
+
+/// The engine's own capabilities, registered first: (name, description, default role, cheat).
+pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
+    ("core.chat", "Send chat messages", "visitor", false),
+    ("core.build", "Place and break blocks", "player", false),
+    ("core.kick", "Disconnect a player", "moderator", false),
+    ("core.see_hidden", "See spectators", "moderator", false),
+    ("core.teleport", "Teleport self or others", "admin", true),
+    ("core.fly", "Fly", "admin", true),
+    ("core.noclip", "Fly through blocks", "admin", true),
+    ("core.spectate", "Become a spectator", "admin", true),
+    (
+        "core.role.assign",
+        "Assign roles below one's own rank",
+        "admin",
+        false,
+    ),
+    (
+        "core.capability.grant",
+        "Grant single capabilities one holds",
+        "admin",
+        false,
+    ),
+];
+
+/// Why a capability cannot be registered (start-up: a programming or mod error).
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum CapabilityError {
+    #[error("`{0}` is not a capability name (`namespace.name`, a-z, 0-9, `_`, at most 64 bytes)")]
+    InvalidName(String),
+    #[error("capability `{0}` is registered twice")]
+    Duplicate(String),
+    #[error("too many capabilities (at most {})", usize::from(u16::MAX) + 1)]
+    TooMany,
+}
+
+/// Whether `name` is a capability name: two or more `[a-z0-9_]+` parts joined by dots, at
+/// most [`MAX_CAPABILITY_NAME_LEN`] bytes.
+pub fn valid_capability_name(name: &str) -> bool {
+    name.len() <= MAX_CAPABILITY_NAME_LEN
+        && name.split('.').count() >= 2
+        && name.split('.').all(|part| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        })
+}
+
+/// Every capability of this run.
+#[derive(Clone, Debug, Default)]
+pub struct Capabilities {
+    defs: Vec<CapabilityDef>,
+    by_name: BTreeMap<String, CapabilityId>,
+}
+
+impl Capabilities {
+    /// The engine's capabilities ([`BUILTIN_CAPABILITIES`]).
+    pub fn builtin() -> Self {
+        let mut capabilities = Self::default();
+        for (name, description, role, cheat) in BUILTIN_CAPABILITIES {
+            // The table is ours and valid (test `the_builtin_tables_are_valid`).
+            let _ = capabilities.register(CapabilityDef {
+                name: (*name).to_owned(),
+                description: (*description).to_owned(),
+                default_roles: vec![(*role).to_owned()],
+                cheat: *cheat,
+            });
+        }
+        capabilities
+    }
+
+    pub fn register(&mut self, def: CapabilityDef) -> Result<CapabilityId, CapabilityError> {
+        if !valid_capability_name(&def.name) {
+            return Err(CapabilityError::InvalidName(def.name));
+        }
+        if self.by_name.contains_key(&def.name) {
+            return Err(CapabilityError::Duplicate(def.name));
+        }
+        let id =
+            CapabilityId(u16::try_from(self.defs.len()).map_err(|_| CapabilityError::TooMany)?);
+        self.by_name.insert(def.name.clone(), id);
+        self.defs.push(def);
+        Ok(id)
+    }
+
+    pub fn id(&self, name: &str) -> Option<CapabilityId> {
+        self.by_name.get(name).copied()
+    }
+
+    pub fn def(&self, id: CapabilityId) -> Option<&CapabilityDef> {
+        self.defs.get(usize::from(id.0))
+    }
+
+    pub fn len(&self) -> usize {
+        self.defs.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.defs.is_empty()
+    }
+
+    /// Every capability, in id order.
+    pub fn iter(&self) -> impl Iterator<Item = (CapabilityId, &CapabilityDef)> {
+        self.defs
+            .iter()
+            .enumerate()
+            .map(|(index, def)| (CapabilityId(u16::try_from(index).unwrap_or(u16::MAX)), def))
+    }
+
+    /// Every capability.
+    pub fn all(&self) -> CapabilitySet {
+        let mut set = CapabilitySet::default();
+        for (id, _) in self.iter() {
+            set.insert(id);
+        }
+        set
+    }
+
+    /// The cheat capabilities.
+    pub fn cheats(&self) -> CapabilitySet {
+        let mut set = CapabilitySet::default();
+        for (id, def) in self.iter() {
+            if def.cheat {
+                set.insert(id);
+            }
+        }
+        set
+    }
+}
+
+/// A set of capabilities: one bit each. Equal when the same bits are set, whatever the
+/// length of the words behind them.
+#[derive(Clone, Debug, Default)]
+pub struct CapabilitySet {
+    words: Vec<u64>,
+}
+
+impl PartialEq for CapabilitySet {
+    fn eq(&self, other: &Self) -> bool {
+        let longest = self.words.len().max(other.words.len());
+        (0..longest).all(|index| {
+            self.words.get(index).copied().unwrap_or(0)
+                == other.words.get(index).copied().unwrap_or(0)
+        })
+    }
+}
+
+impl Eq for CapabilitySet {}
+
+impl CapabilitySet {
+    /// Whether every capability of `self` is in `other`.
+    pub fn is_subset(&self, other: &CapabilitySet) -> bool {
+        self.words
+            .iter()
+            .enumerate()
+            .all(|(index, bits)| bits & !other.words.get(index).copied().unwrap_or(0) == 0)
+    }
+
+    pub fn insert(&mut self, id: CapabilityId) {
+        let (word, bit) = (usize::from(id.0) / 64, id.0 % 64);
+        if self.words.len() <= word {
+            self.words.resize(word + 1, 0);
+        }
+        if let Some(slot) = self.words.get_mut(word) {
+            *slot |= 1 << bit;
+        }
+    }
+
+    pub fn contains(&self, id: CapabilityId) -> bool {
+        let (word, bit) = (usize::from(id.0) / 64, id.0 % 64);
+        self.words
+            .get(word)
+            .is_some_and(|slot| slot & (1 << bit) != 0)
+    }
+
+    /// Adds every capability of `other`.
+    pub fn extend(&mut self, other: &CapabilitySet) {
+        if self.words.len() < other.words.len() {
+            self.words.resize(other.words.len(), 0);
+        }
+        for (slot, bits) in self.words.iter_mut().zip(&other.words) {
+            *slot |= bits;
+        }
+    }
+
+    /// Removes every capability of `other`.
+    pub fn remove_all(&mut self, other: &CapabilitySet) {
+        for (slot, bits) in self.words.iter_mut().zip(&other.words) {
+            *slot &= !bits;
+        }
+    }
+}
