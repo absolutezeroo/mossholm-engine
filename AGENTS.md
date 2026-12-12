@@ -11,7 +11,7 @@ Every important "always" rule must also be enforced by a lint, a test, CI or a h
 - Networking: lightyear 0.31 (prediction, interpolation); postcard on the wire. The choices are ADRs with status "Proposed".
 - Solo developer, French-speaking, coming from C#/.NET + Orleans: explain non-obvious Rust idioms in the PR (in English, since the PR is part of the repo).
 - **Language**: everything written into the repository is in **English**: code, identifiers, comments, doc comments, log/error messages, documentation, skills, data files and reports. Conversation and explanations with the developer are in French.
-- Docs: `docs/ROADMAP.md` (what is done and what comes next, in order: read it before picking work, update it when a step finishes), `docs/ARCHITECTURE.md` (architecture and why), `docs/CODEMAP.md` (generated: every module, what it does, what uses what; read it to find where to look before searching), `docs/INVARIANTS.md`, `docs/GLOSSARY.md`, `docs/adr/`.
+- Docs: `docs/ROADMAP.md` (what is done and what comes next, in order: read it before picking work, update it when a step finishes), `docs/ARCHITECTURE.md` (architecture and why), `docs/CODEMAP.md` (generated: every module, what it does, what uses what; read it to find where to look before searching), `docs/INVARIANTS.md`, `docs/GLOSSARY.md`, `docs/PITFALLS.md` (defects reviews found, and the rule that prevents each), `docs/adr/`.
 
 ## Commands
 
@@ -77,6 +77,10 @@ The details, and how each rule is checked, are in `docs/INVARIANTS.md`. The numb
 9. **Network/persisted identifiers = our newtypes** (`PlayerId`, `ItemId`, `ChunkPos`…), never `bevy::Entity`.
 10. **Content as data, mod code on the server side.** Blocks and items come from packs (`core` included); only `BlockId::AIR` is fixed and a world id is never reused. The server never sends code to the client (ADR 0009 to 0013).
 11. **Every tunable in a validated config file** (ADR 0020, INV-22): code default < RON file of its scope (`server.ron`, world `world.ron` locked at creation, pack, client `client.ron`) < allowlisted `VOXEL_*` variable < command line. Never a new `std::env::var` or a tunable `const` outside the config layer; no secret in a config file or a log.
+
+## Before writing a step
+
+Read `docs/PITFALLS.md` (defects reviews found here, by cause). Then list the step's failure modes (twice in one frame, failing half way, concurrent, interrupted, a hostile peer for network code) and write each as a test before the code; network code goes through the `server-authority-review` checklist at design time, not only in review.
 
 ## Definition of done
 

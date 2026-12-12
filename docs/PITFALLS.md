@@ -1,0 +1,77 @@
+# Known pitfalls
+
+Defects that reviews found in this repository, grouped by cause, with the rule that prevents
+each. Read it before writing a step; add to it when a review finds a new kind of defect (the
+cause, the rule, the real case). The aim: the review finds nothing but minor points.
+
+## 1. Write the failure modes first
+
+Most defects were in paths nobody wrote down: the happy path worked, the second click, the
+failure half way or the concurrent action did not. Before writing a step, list for each action:
+
+- **twice**: the same request twice in one frame, or again before the first finished;
+- **half way**: it fails in the middle (a file in use, a full disk, a dead thread): what is left
+  on disk or in memory, and can it be finished or retried;
+- **concurrently**: with what else can it run (a world starting while the store lists, a leave
+  while the server starts, a reply arriving after the session ended);
+- **interrupted**: the window closes, the process is killed, the connection drops;
+- **hostile peer** (network code): what it can make grow (entities, maps, logs, CPU per packet),
+  per peer and in total.
+
+Each item becomes a test written before the code, seen failing, then passing; then mutate the
+rule once to prove the test catches its removal.
+
+Real cases: two activations in one frame started two worlds (M0-4); a Play on a world deleted
+since the list was shown made it again, empty (M0-6); a deletion stopped by a file in use left
+data the menu could no longer reach (M0-5); a blocking `send` could freeze the server thread
+once the client stopped reading (M0-3a).
+
+## 2. Bevy 0.20: verify, never assume
+
+- **An observer's commands apply after it returns.** A component it inserts (such as
+  `InteractionDisabled`) is not visible to a second trigger in the same frame: guard with a
+  resource or local written at once (`SoloScreen::played`, `Submitted`).
+- **Entering the same state again does not reset its sub-states**: `NextState::set(Title)` kept
+  the Solo screen. Set the sub-state itself (`MenuScreen::Main`).
+- **Every run condition of a system is evaluated**, even when an earlier one is false: one that
+  reads a resource must take it as `Option`.
+- **`On<Add<T>>`**, not `On<Add, T>`; a plugin cannot be added after `App::finish`.
+- **Event propagation** (`FocusedInput`) bubbles up to a `Window`; a test with a fake window
+  entity loops for ever.
+- Read the source in `~/.cargo/registry/src/` for any behaviour the code depends on; a test that
+  relies on it says so in a comment.
+
+## 3. Track state explicitly, never infer it
+
+A counter that inferred "still waiting" from components present at removal decremented twice:
+lightyear replaces `Connected` before it despawns a disconnected link (LAN-1a). Mark what is
+counted (`Pending`) and act when that marker goes, exactly once.
+
+## 4. One function per intent
+
+`open_or_create` served both "start a server on this world" and "play the world chosen in a
+list"; the second must never create (`open_existing_world`, M0-6). When two callers mean
+different things, give them two functions, and name the dangerous one.
+
+## 5. Network code: bounds and logs at design time
+
+Apply `.agents/skills/server-authority-review/SKILL.md` while designing, not only in review:
+
+- bound everything a peer can make grow, per peer **and** in total (waiting links, their
+  packets per second), and never let ignored peers count against the honest ones' limits;
+- never an address in `info` or `warn` logs (a public one names the machine): log the kind of
+  failure, the full error at `debug`;
+- a library's own logs count too: lightyear logs every new UDP address at `info` (filtered in
+  the default log filters).
+
+## 6. Tests that can fail
+
+- Assert the exact expected value (`[Create, Refresh]`), not `.first()` or `.is_some()`.
+- A property test must check something its generator does not already guarantee.
+- Prove a timing-based check cannot pass by accident (state the margin in the test).
+- Every new rule gets a mutation check: remove it, see the test fail, restore it.
+
+## 7. Docs follow the code in the same commit
+
+Several reviews found stale sentences (a removed function still documented, a default folder
+changed). Search the crate's `AGENTS.md` and `docs/` for the names a change touches.
