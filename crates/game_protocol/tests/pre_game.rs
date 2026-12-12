@@ -33,6 +33,7 @@ fn reason() -> impl Strategy<Value = RefusalReason> {
         Just(RefusalReason::Violation),
         Just(RefusalReason::Stopping),
         Just(RefusalReason::HashMismatch),
+        Just(RefusalReason::NoIdentity),
     ]
 }
 
@@ -188,8 +189,8 @@ fn truncated_messages_are_errors_not_panics() {
 #[test]
 fn unknown_variants_are_rejected() {
     assert!(postcard::from_bytes::<PreGameToClient>(&[3]).is_err());
-    // `Refused` with reason 4.
-    assert!(postcard::from_bytes::<PreGameToClient>(&[2, 4]).is_err());
+    // `Refused` with reason 5 (4 is `NoIdentity`, protocol v10).
+    assert!(postcard::from_bytes::<PreGameToClient>(&[2, 5]).is_err());
     assert!(postcard::from_bytes::<PreGameToServer>(&[2]).is_err());
 }
 

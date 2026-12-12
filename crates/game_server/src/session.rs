@@ -15,7 +15,7 @@ use bevy::prelude::*;
 use game_persistence::{IdentityKey, IdentityProvider};
 use game_sim::{FLY_SPEED_MAX, MoveAbilities};
 
-pub use identity::{HostLink, LinkIdentity};
+pub use identity::{HostLink, LanIdentities, LinkIdentity};
 pub use ids::PlayerIds;
 pub(crate) use join::Joining;
 pub use join::ticks_of_ms;

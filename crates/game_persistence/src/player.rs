@@ -32,7 +32,7 @@ pub enum IdentityProvider {
     /// A development client, identified by its netcode client id: anyone with the dev key can
     /// claim any of them, so it is a throwaway identity.
     DevClient,
-    /// Reserved for "open to LAN": a device's key.
+    /// A LAN guest's device (step LAN-2): the random id its host signed into its token.
     LanDevice,
     /// Reserved for accounts (X1).
     Account,
@@ -66,6 +66,10 @@ impl IdentityProvider {
     }
 }
 
+/// The BLAKE3 key derivation context of a LAN device's stored identity (fixed: changing it
+/// would make every guest a new player).
+const LAN_DEVICE_CONTEXT: &str = "voxel-mmo 2026-12-12 lan_device identity v1";
+
 /// An outside identity: who connects, before it is resolved to a [`PlayerId`]. Built from the
 /// link (never from a message the client chose, INV-28) or read back from the database.
 /// Its `Debug` shows the provider and the subject's length, never the subject (an account
@@ -94,6 +98,18 @@ impl IdentityKey {
         }
     }
 
+    /// A LAN guest's device (step LAN-2), from its 16-byte random id, read by the integrated
+    /// server from the connect token its host signed (never from a message, INV-28). Stored as
+    /// a keyed BLAKE3 hash of the id, never the id: the id is what the guest presents to join,
+    /// so a copy of the world's database must not let anyone pose as its guests (the schema's
+    /// "never a usable secret").
+    pub fn lan_device(device: [u8; 16]) -> Self {
+        Self {
+            provider: IdentityProvider::LanDevice,
+            subject: blake3::derive_key(LAN_DEVICE_CONTEXT, &device).to_vec(),
+        }
+    }
+
     /// A development client with netcode client id `client_id` (big-endian).
     pub fn dev_client(client_id: u64) -> Self {
         Self {
@@ -104,7 +120,8 @@ impl IdentityKey {
 
     /// A key read from `table`: the host's subject is empty and every other one is not, and
     /// none is longer than [`MAX_SUBJECT_LEN`]. Crate-only: outside, a key comes from the link
-    /// alone (`local_host`, `dev_client`), never from bytes a client could choose (INV-28).
+    /// alone (`local_host`, `dev_client`, `lan_device`), never from bytes a client could choose
+    /// (INV-28).
     #[cfg_attr(
         not(test),
         expect(

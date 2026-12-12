@@ -3994,6 +3994,7 @@ name = "game_persistence"
 version = "0.0.0"
 dependencies = [
  "async-channel",
+ "blake3",
  "game_persistence",
  "game_protocol",
  "game_voxel",

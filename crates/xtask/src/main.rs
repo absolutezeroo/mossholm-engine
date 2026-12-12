@@ -663,11 +663,13 @@ fn copy_dir(src: &Path, dst: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Folders of "golden" snapshots of the encoded bytes: `game_protocol`'s messages, and
-/// `game_net`'s replicated components, input and lightyear registration order.
-/// A changed or deleted snapshot means a wire format change.
+/// Folders (and files) of "golden" bytes: `game_protocol`'s messages, and `game_net`'s
+/// replicated components, input and lightyear registration order. A changed or deleted golden
+/// means a wire format change.
 const WIRE_SNAPSHOTS: &[&str] = &[
     "crates/game_protocol/tests/snapshots",
+    // The LAN token exchange's pinned bytes (protocol v10), in a file of their own.
+    "crates/game_protocol/tests/lan_golden.rs",
     "crates/game_net/tests/snapshots",
     // The registry snapshot's payload is the content hash's preimage (protocol v9).
     "crates/game_content/src/snapshot/snapshots",

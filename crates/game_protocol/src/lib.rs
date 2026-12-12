@@ -1,6 +1,7 @@
-//! Client <-> server network protocol: message types and versioning. No codec of its own yet:
-//! lightyear, registered in `game_net`, encodes and decodes these types with postcard through
-//! their serde impls, and the hand-written ones bound what they read ([`EncodedChunk`]).
+//! Client <-> server network protocol: message types and versioning. Lightyear, registered in
+//! `game_net`, encodes and decodes the game messages with postcard through their serde impls,
+//! and the hand-written ones bound what they read ([`EncodedChunk`]); the LAN token exchange
+//! (plain TCP, outside lightyear) has its own bounded codec (`lan.rs`).
 //!
 //! Rules: see `crates/game_protocol/AGENTS.md` and `docs/adr/0004-serialization.md`.
 //! This crate does not depend on Bevy and must never panic on network input.
@@ -8,12 +9,19 @@
 
 mod edit;
 mod input;
+mod lan;
 mod player;
 mod pre_game;
 mod world;
 
 pub use edit::{ClientIntent, Edit, EditResult, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
 pub use input::MoveInput;
+pub use lan::{
+    CONNECT_TOKEN_LEN, ConnectTokenBytes, DeviceId, LanWireError, MAX_ACCESS_CODE, MAX_REPLY_LEN,
+    MAX_REQUEST_LEN, TOKEN_REQUEST_MAGIC, TokenRefusal, TokenReply, TokenRequest, USER_DATA_LEN,
+    decode_reply, decode_request, device_from_user_data, device_user_data, encode_reply,
+    encode_request,
+};
 pub use player::PlayerId;
 pub use pre_game::{
     MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, PreGameToClient, PreGameToServer, RefusalReason,
@@ -26,4 +34,4 @@ pub use world::{
 /// Protocol version exchanged during the handshake. Any wire format change (adding, removing
 /// or reordering a variant or field) increments this value and adds an entry to
 /// `PROTOCOL_CHANGELOG.md`. Checked by `cargo xtask protocol-check`.
-pub const PROTOCOL_VERSION: u32 = 9;
+pub const PROTOCOL_VERSION: u32 = 10;

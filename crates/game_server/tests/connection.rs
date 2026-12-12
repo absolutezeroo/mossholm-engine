@@ -100,6 +100,12 @@ struct NetOptions {
     client_id: u64,
     /// How the client answers the server's content announcement (step N8-3).
     handshake: Handshake,
+    /// The client connects with a connect token carrying this user data (step LAN-2), instead
+    /// of building its own from the key.
+    user_data: Option<[u8; 256]>,
+    /// The server resolves LAN guests from their token's user data, as the `game` binary's
+    /// integrated server does (`LanIdentities`, step LAN-2).
+    lan_identities: bool,
 }
 
 /// How the test client answers the server's `Announce` (step N8-3).
@@ -161,6 +167,8 @@ impl Default for NetOptions {
             auto_ack: true,
             client_id: 1,
             handshake: Handshake::Ready,
+            user_data: None,
+            lan_identities: false,
         }
     }
 }
@@ -224,6 +232,8 @@ impl Net {
             auto_ack,
             client_id,
             handshake,
+            user_data,
+            lan_identities,
         } = options;
         let now = Instant::now();
         let registry = registry();
@@ -255,6 +265,9 @@ impl Net {
             }
         }
         game_server::insert_world_registry(&mut server, registry.clone()).unwrap();
+        if lan_identities {
+            server.insert_resource(game_server::LanIdentities);
+        }
         server
             .insert_resource(limits)
             .insert_resource(world)
@@ -300,11 +313,25 @@ impl Net {
         let keep_open = to_client.clone();
         let client_io = CrossbeamIo::new(to_server, client_rx);
         let server_io = CrossbeamIo::new(to_client, server_rx);
-        let auth = Authentication::Manual {
-            server_addr: SERVER_ADDR,
-            client_id,
-            private_key: DEV_PRIVATE_KEY,
-            protocol_id: PROTOCOL_ID,
+        let auth = match user_data {
+            None => Authentication::Manual {
+                server_addr: SERVER_ADDR,
+                client_id,
+                private_key: DEV_PRIVATE_KEY,
+                protocol_id: PROTOCOL_ID,
+            },
+            // As the host's token service mints them (step LAN-2).
+            Some(data) => Authentication::Token(
+                lightyear::netcode::ConnectToken::build(
+                    SERVER_ADDR,
+                    PROTOCOL_ID,
+                    client_id,
+                    DEV_PRIVATE_KEY,
+                )
+                .user_data(data)
+                .generate()
+                .unwrap(),
+            ),
         };
         let ping = || {
             // Ping every frame: the clock syncs in a few steps.
@@ -2671,4 +2698,69 @@ fn a_failed_lan_opening_changes_nothing_and_can_be_retried() {
         SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 0),
     )
     .unwrap();
+}
+
+/// The identity the server recorded on the client's link, once it has one.
+fn link_identity(net: &mut Net) -> Option<game_persistence::IdentityKey> {
+    net.server
+        .world()
+        .get::<LinkIdentity>(net.link)
+        .map(|id| id.0.clone())
+}
+
+/// Step LAN-2: on a server resolving LAN guests (the integrated server), a guest is the device
+/// its connect token names; the same token on a dedicated server is still a development client
+/// (anyone with the dev key mints those, user data included). Fails if the server ignores the
+/// user data, or reads it without `LanIdentities`.
+#[test]
+fn a_lan_guest_is_the_device_its_token_names_on_the_integrated_server_only() {
+    let device = game_protocol::DeviceId([7; 16]);
+    let data = game_protocol::device_user_data(device);
+    let mut lan = Net::with(NetOptions {
+        client_id: 9,
+        user_data: Some(data),
+        lan_identities: true,
+        ..NetOptions::default()
+    });
+    lan.step_until(|net| link_identity(net).is_some());
+    assert_eq!(
+        link_identity(&mut lan),
+        Some(game_persistence::IdentityKey::lan_device([7; 16]))
+    );
+    let mut dedicated = Net::with(NetOptions {
+        client_id: 9,
+        user_data: Some(data),
+        ..NetOptions::default()
+    });
+    dedicated.step_until(|net| link_identity(net).is_some());
+    assert_eq!(
+        link_identity(&mut dedicated),
+        Some(game_persistence::IdentityKey::dev_client(9))
+    );
+}
+
+/// Step LAN-2: a LAN guest whose token names no device gets no identity and no player, and is
+/// told why (`NoIdentity`): it never waits for ever.
+#[test]
+fn a_lan_guest_whose_token_names_no_device_is_refused() {
+    let mut net = Net::with(NetOptions {
+        client_id: 9,
+        user_data: Some([0; 256]),
+        lan_identities: true,
+        ..NetOptions::default()
+    });
+    net.step_until(|net| {
+        net.client
+            .world()
+            .resource::<PreGame>()
+            .received
+            .contains(&PreGameToClient::Refused(RefusalReason::NoIdentity))
+    });
+    assert!(link_identity(&mut net).is_none());
+    net.steps(10);
+    let players = {
+        let world = net.server.world_mut();
+        world.query::<&SessionPlayer>().iter(world).count()
+    };
+    assert_eq!(players, 0);
 }

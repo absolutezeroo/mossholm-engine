@@ -445,3 +445,40 @@ fn the_player_id_floor_at_the_end_of_the_ids() {
         );
     });
 }
+
+/// Step LAN-2: a LAN guest's identity is stored as a keyed hash of its device id, never the id
+/// (the schema's "never a usable secret"): a copy of the world's database does not let anyone
+/// pose as its guests. The same device always gives the same row, another device another.
+#[test]
+fn a_lan_device_is_stored_as_a_hash_never_its_id() {
+    let device = [0x5a; 16];
+    let key = IdentityKey::lan_device(device);
+    assert_eq!(key, IdentityKey::lan_device(device));
+    assert_ne!(key, IdentityKey::lan_device([0x5b; 16]));
+    let temp = TempDir::new("players-lan-device");
+    block_on(async {
+        let (db, _) = open(&temp).await;
+        let mut player = new_player(1, 0);
+        player.identity = key;
+        commit(
+            &db,
+            TickBatch {
+                new_players: vec![player],
+                ..TickBatch::default()
+            },
+        )
+        .await;
+        let (provider, subject): (String, Vec<u8>) =
+            sqlx::query_as("SELECT provider, subject FROM player_identity")
+                .fetch_one(db.writer())
+                .await
+                .unwrap();
+        assert_eq!(provider, "lan_device");
+        assert_eq!(subject.len(), 32);
+        assert!(
+            !subject.windows(16).any(|window| window == device),
+            "the device id itself is never stored"
+        );
+        db.close().await.unwrap();
+    });
+}

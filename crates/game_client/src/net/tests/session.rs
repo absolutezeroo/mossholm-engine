@@ -31,6 +31,9 @@ fn count<F: bevy::ecs::query::QueryFilter>(app: &mut App) -> usize {
 #[test]
 fn a_client_leaves_then_joins_again_in_the_same_app() {
     let mut game = Game::new();
+    // Meshing is asynchronous: wait for the first meshed chunks (asserting them at once after
+    // the connection failed when the mesh tasks were slower, `docs/PITFALLS.md` section 6).
+    game.step_until(|game| game.clients[0].0.world().resource::<ChunkEntities>().len() > 0);
     assert!(
         count::<With<TerrainChunk>>(&mut game.clients[0].0) > 0,
         "meshed chunks"

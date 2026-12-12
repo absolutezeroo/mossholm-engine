@@ -29,12 +29,12 @@ use game_protocol::{
 };
 use game_sim::{Blocks, Tick};
 use game_voxel::{BlockRegistry, MAX_SNAPSHOT_COMPRESSED_LEN};
-use lightyear::prelude::server::ClientOf;
+use lightyear::prelude::server::{ClientOf, TokenUserData};
 use lightyear::prelude::{
     Connected, ControlledBy, MessageReceiver, MessageSender, PeerId, RemoteId, ReplicationSender,
 };
 
-use super::identity::{self, HostLink, LinkIdentity};
+use super::identity::{self, Guest, HostLink, LanIdentities, LinkIdentity};
 use super::join::{JoinContext, JoinLimits, Joining, SessionPlayer};
 use crate::edit::EditLimiter;
 use crate::streaming::ChunkStream;
@@ -181,9 +181,12 @@ pub(crate) fn run_pre_game(
             // link that sent nothing yet would never be announced to.
             Option<&mut MessageReceiver<PreGameToServer>>,
             &mut MessageSender<PreGameToClient>,
+            // What the link's connect token carries: a LAN guest's device (step LAN-2).
+            Option<&TokenUserData>,
         ),
         With<ClientOf>,
     >,
+    lan_identities: Option<Res<'_, LanIdentities>>,
     mut unphased: Query<
         '_,
         '_,
@@ -215,14 +218,16 @@ pub(crate) fn run_pre_game(
             error!("the server has no content snapshot: no client can join");
             *no_content_logged = true;
         }
-        for (.., receiver, _) in &mut links {
+        for (.., receiver, _, _) in &mut links {
             if let Some(mut receiver) = receiver {
                 receiver.receive().for_each(drop);
             }
         }
         return;
     };
-    for (link, remote, host, mut phase, mut violations, receiver, mut sender) in &mut links {
+    for (link, remote, host, mut phase, mut violations, receiver, mut sender, user_data) in
+        &mut links
+    {
         if let LinkPhase::AwaitingContent { announced, .. } = &mut *phase
             && !*announced
         {
@@ -268,15 +273,31 @@ pub(crate) fn run_pre_game(
                 PreGameToServer::Ready { content_hash } => {
                     match on_ready(refusal.phase, content_hash, content.hash, running) {
                         ReadyOutcome::Join { view_request } => {
-                            **refusal.phase = LinkPhase::Ready;
-                            begin_join(
-                                &mut join,
-                                &mut commands,
-                                link,
-                                remote.0,
-                                host,
-                                view_request,
-                            );
+                            let guest =
+                                if lan_identities.is_some() {
+                                    Guest::LanDevice(user_data.and_then(|data| {
+                                        game_protocol::device_from_user_data(&data.0)
+                                    }))
+                                } else {
+                                    Guest::DevClient
+                                };
+                            match identity::resolve(host, remote.0, guest) {
+                                Some(identity) => {
+                                    **refusal.phase = LinkPhase::Ready;
+                                    begin_join(
+                                        &mut join,
+                                        &mut commands,
+                                        link,
+                                        remote.0,
+                                        identity,
+                                        view_request,
+                                    );
+                                }
+                                // A LAN guest whose token names no device (never minted by
+                                // the host's service), or a peer that is not a netcode client:
+                                // told why, so it does not wait for ever.
+                                None => refusal.refuse(RefusalReason::NoIdentity, &mut commands),
+                            }
                         }
                         ReadyOutcome::Refuse(reason) => {
                             refusal.refuse(reason, &mut commands);
@@ -388,10 +409,11 @@ fn violation(violations: &mut PreGameViolations, link: Entity, what: &str) {
     );
 }
 
-/// Resolves the link's identity ([`LinkIdentity`]: the host for a [`HostLink`], else a
-/// development client; a link without one gets nothing) and starts its join (`join.rs`):
-/// refused, done at once without a world database, else left to `advance_joins`, which loads
-/// the identity's player and spawns it with the view distance asked before `Ready`.
+/// Records the link's identity ([`LinkIdentity`], resolved from the link alone by
+/// `identity::resolve`: the host, a LAN guest's device or a development client; a link with
+/// none was refused before) and starts its join (`join.rs`): refused, done at once without a
+/// world database, else left to `advance_joins`, which loads the identity's player and spawns
+/// it with the view distance asked before `Ready`.
 ///
 /// Disconnection needs no code: the player is `ControlledBy` this link with
 /// `Lifetime::SessionBased`, so lightyear despawns it when the link gets `Disconnected`.
@@ -400,17 +422,9 @@ fn begin_join(
     commands: &mut Commands<'_, '_>,
     link: Entity,
     peer: PeerId,
-    host: bool,
+    identity: game_persistence::IdentityKey,
     view_request: Option<u8>,
 ) {
-    let Some(identity) = identity::resolve(host, peer) else {
-        // Not a netcode client: this server accepts no other kind of link, so this is never
-        // reached today (netcode only inserts `PeerId::Netcode`).
-        // ponytail: such a link stays connected without a player; disconnect it once a
-        // single-client `Disconnect` is available (lightyear #1812, step X1).
-        warn!("a link with no identity is ready: no player");
-        return;
-    };
     commands.entity(link).insert(LinkIdentity(identity.clone()));
     join.start(commands, link, peer, identity, view_request);
 }

@@ -5,6 +5,15 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order).
 
+## v10 — 2026-12-12
+
+- New exchange outside lightyear: the LAN token request (step LAN-2, ADR 0018 amendment of 2026-12-12, `reports/First game menu M0.md`). Over a TCP connection to the host's LAN address and the game's UDP port number, one frame each way, each a big-endian `u16` length then postcard bytes: `TokenRequest { magic: [u8; 4] = "VXLN", protocol_version: u32 (varint), access_code: u32 (varint, 0 to 999,999), device: DeviceId([u8; 16]) }` (at most 30 bytes, frames past `MAX_REQUEST_LEN` = 64 refused before reading), and `TokenReply { Token(ConnectTokenBytes), Refused(TokenRefusal) }` with `ConnectTokenBytes` exactly 2,048 bytes (varint length, then the netcode connect token, refused at decode for any other length) and `TokenRefusal { WrongCode, TooManyAttempts, OtherVersion, Full, InvalidDevice }` (frames past `MAX_REPLY_LEN` = 2,056 refused). Decoding refuses trailing bytes and a wrong magic.
+- The connect token's 256 bytes of user data name the guest's device: `VXDEV001`, the 16-byte `DeviceId`, then zeros (`device_user_data`); the integrated server resolves the `lan_device` identity from it (`TokenUserData` on the link, never a message; INV-28). Any other layout names no device.
+- `PROTOCOL_VERSION` 10: a guest of another version is refused with `OtherVersion` before any token is minted.
+- `RefusalReason`: variant appended at the end, 4 `NoIdentity` (`PreGameToClient::Refused`, `02 04`): the server has no identity for the link (a LAN guest whose token names no device); the client disconnects itself as for the other refusals.
+- A request with an access code past 999,999 is refused at decode (`LanWireError::CodeOutOfRange`); `TokenRequest`'s `Debug` never shows the code.
+- Golden: the exact bytes pinned in `tests/lan_golden.rs` (a file of its own, watched by `cargo xtask protocol-check` like the snapshot folders, reviewed in the diff; not an insta snapshot), `NoIdentity`'s bytes included; round trip, size, hostile input and user data tests in `tests/lan_tokens.rs`. No lightyear channel or registration changes: the `game_net` goldens are unchanged.
+
 ## v9 — 2026-12-12
 
 - New channel `game_net::PreGameChannel` (`OrderedReliable`, bidirectional, `rtt_resend_min_delay` of 100 ms: lightyear 0.31.0 never resends a reliable message while its resend delay is zero, which it is before the first RTT estimate), registered **last** (channel 8), then two messages: `PreGameToClient` (message 7, server to client) and `PreGameToServer` (message 8, client to server). No existing id moves.

@@ -56,6 +56,9 @@ pub enum RefusalReason {
     Stopping,
     /// The client's `Ready` named another content hash than the announced one.
     HashMismatch,
+    /// The server has no identity for this link (protocol v10: a LAN guest whose connect token
+    /// names no device).
+    NoIdentity,
 }
 
 /// The registry snapshot: `game_content::BuiltSnapshot` on the wire. `payload` is zstd over the

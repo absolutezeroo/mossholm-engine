@@ -14,7 +14,9 @@ workspace = true
 game_voxel.workspace = true
 serde.workspace = true
 thiserror.workspace = true
-# postcard: dev-only until the crate has its own codec (ClientMessage/ServerMessage, step 12).
+# postcard: the LAN token exchange's own codec (`lan.rs`, step LAN-2: plain TCP, outside
+# lightyear); lightyear encodes the game messages itself.
+postcard.workspace = true
 
 [dev-dependencies]
 postcard.workspace = true
