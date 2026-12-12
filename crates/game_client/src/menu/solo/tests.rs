@@ -1,0 +1,140 @@
+//! The Solo screen headless: the rows from a `WorldList`, Play asked once, Delete only after
+//! its confirmation, every action waiting while the binary is busy.
+
+use std::time::{Duration, SystemTime};
+
+use bevy::ui::InteractionDisabled;
+
+use super::super::title::tests::{Requests, button, menu_app, press, screen, texts};
+use super::*;
+
+fn world(id: &str, status: WorldStatus) -> WorldEntry {
+    WorldEntry {
+        id: id.to_owned(),
+        name: format!("World {id}"),
+        last_played: None,
+        status,
+    }
+}
+
+/// The Solo screen over three worlds: ready, locked, partly deleted.
+fn solo_app() -> App {
+    let mut app = menu_app(true, None);
+    press(&mut app, "solo");
+    app.update();
+    *app.world_mut().resource_mut::<WorldList>() = WorldList {
+        worlds: vec![
+            world("a", WorldStatus::Ready),
+            world("b", WorldStatus::Locked),
+            world("c", WorldStatus::PartlyDeleted),
+        ],
+        loaded: true,
+        busy: false,
+        error: None,
+    };
+    app.update();
+    app.world_mut().resource_mut::<Requests>().0.clear();
+    app
+}
+
+fn enabled(app: &mut App, name: &str) -> bool {
+    let entity = button(app, name).unwrap_or_else(|| panic!("no button `{name}`"));
+    !app.world().entity(entity).contains::<InteractionDisabled>()
+}
+
+#[test]
+fn each_world_offers_what_its_status_allows() {
+    let mut app = solo_app();
+    assert!(texts(&mut app).iter().any(|text| text == "World a"));
+    assert!(enabled(&mut app, "play:a"));
+    assert!(enabled(&mut app, "delete:a"));
+    assert!(!enabled(&mut app, "play:b"), "open elsewhere");
+    assert!(!enabled(&mut app, "delete:b"), "open elsewhere");
+    assert!(!enabled(&mut app, "play:c"), "partly deleted");
+    assert!(
+        enabled(&mut app, "delete:c"),
+        "partly deleted: delete again"
+    );
+}
+
+#[test]
+fn play_asks_once_and_disables_the_actions() {
+    let mut app = solo_app();
+    let play = button(&mut app, "play:a").unwrap();
+    app.world_mut()
+        .trigger(bevy::ui_widgets::Activate { entity: play });
+    app.world_mut()
+        .trigger(bevy::ui_widgets::Activate { entity: play });
+    app.update();
+    assert_eq!(
+        app.world().resource::<Requests>().0,
+        [SoloRequest::Play("a".to_owned())]
+    );
+    assert!(!enabled(&mut app, "play:a"));
+    assert!(!enabled(&mut app, "delete:a"));
+}
+
+#[test]
+fn delete_waits_for_its_confirmation() {
+    let mut app = solo_app();
+    press(&mut app, "delete:a");
+    assert!(app.world().resource::<Requests>().0.is_empty());
+    assert!(
+        texts(&mut app)
+            .iter()
+            .any(|text| text.contains("Delete \"World a\"?"))
+    );
+    press(&mut app, "cancel-delete");
+    assert!(app.world().resource::<Requests>().0.is_empty());
+    assert!(button(&mut app, "play:a").is_some(), "the list is back");
+
+    press(&mut app, "delete:a");
+    press(&mut app, "confirm-delete");
+    assert_eq!(
+        app.world().resource::<Requests>().0,
+        [SoloRequest::Delete("a".to_owned())]
+    );
+}
+
+#[test]
+fn every_action_waits_while_the_binary_is_busy_and_errors_show() {
+    let mut app = solo_app();
+    {
+        let mut list = app.world_mut().resource_mut::<WorldList>();
+        list.busy = true;
+        list.error = Some("deleting: in use".to_owned());
+    }
+    app.update();
+    assert!(!enabled(&mut app, "play:a"));
+    assert!(!enabled(&mut app, "delete:a"));
+    assert!(
+        texts(&mut app)
+            .iter()
+            .any(|text| text == "deleting: in use")
+    );
+}
+
+#[test]
+fn back_returns_to_the_main_screen() {
+    let mut app = solo_app();
+    press(&mut app, "back");
+    app.update();
+    assert_eq!(screen(&app), MenuScreen::Main);
+}
+
+#[test]
+fn last_played_reads_as_a_duration() {
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(100 * 86_400);
+    let ago = |secs: u64| last_played_text(Some(now - Duration::from_secs(secs)), now);
+    assert_eq!(ago(5), "played just now");
+    assert_eq!(ago(300), "played 5 min ago");
+    assert_eq!(ago(7_200), "played 2 h ago");
+    assert_eq!(ago(3 * 86_400), "played 3 days ago");
+    assert_eq!(ago(65 * 86_400), "played 2 months ago");
+    assert_eq!(last_played_text(None, now), "");
+    // A clock set back: never a negative duration.
+    assert_eq!(
+        last_played_text(Some(now + Duration::from_secs(60)), now),
+        "played just now"
+    );
+}

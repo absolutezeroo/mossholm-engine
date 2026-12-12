@@ -16,6 +16,8 @@ pub struct UiTheme {
     pub notice_font_size: f32,
     pub button_font_size: f32,
     pub button_width: f32,
+    /// A list row's buttons.
+    pub compact_button_width: f32,
     pub button_height: f32,
     pub button_border: f32,
     pub button_radius: f32,
@@ -26,6 +28,8 @@ pub struct UiTheme {
     pub button_pressed: Color,
     pub button_disabled: Color,
     pub button_border_color: Color,
+    /// A text field's background.
+    pub field: Color,
 }
 
 impl Default for UiTheme {
@@ -38,6 +42,7 @@ impl Default for UiTheme {
             notice_font_size: 20.0,
             button_font_size: 28.0,
             button_width: 280.0,
+            compact_button_width: 140.0,
             button_height: 60.0,
             button_border: 3.0,
             button_radius: 14.0,
@@ -47,6 +52,7 @@ impl Default for UiTheme {
             button_pressed: Color::srgb(0.2, 0.36, 0.55),
             button_disabled: Color::srgb(0.35, 0.37, 0.4),
             button_border_color: Color::srgb(0.1, 0.16, 0.26),
+            field: Color::srgb(0.12, 0.2, 0.32),
         }
     }
 }

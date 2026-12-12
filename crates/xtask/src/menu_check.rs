@@ -1,13 +1,14 @@
-//! `cargo xtask menu-check`: the menu loop on the real game, not a test harness (step M0-4b
-//! of `reports/First game menu M0.md`): the given executable (built with `--features
-//! debug_remote`) is started on a throwaway world and driven through its debug channel
-//! (ADR 0027) as a player would through the title screen: Solo, play, leave to the title,
-//! Solo again on the same world (it was saved, closed and unlocked), leave, Quit. Each step
-//! waits on what the game reports (`game/menu`, `game/status`), screenshots are kept in
-//! `target/debug-captures/menu-*.png`, and the run fails on an `ERROR` log line, a game that
-//! does not exit cleanly, or a world still locked afterwards.
+//! `cargo xtask menu-check`: the menu loop on the real game, not a test harness (steps M0-4b
+//! and M0-6 of `reports/First game menu M0.md`): the given executable (built with
+//! `--features debug_remote`) is started on a throwaway worlds folder and driven through its
+//! debug channel (ADR 0027) as a player would through the menus: Solo (an empty list), New
+//! world (a name and a seed typed), Create, Play, leave to the title, Solo and Play again on
+//! the same world (it was saved, closed and unlocked), leave, Delete with its confirmation,
+//! Quit. Each step waits on what the game reports (`game/menu`, `game/status`), screenshots
+//! are kept in `target/debug-captures/menu-*.png`, and the run fails on an `ERROR` log line,
+//! a game that does not exit cleanly, or a world left on the disk.
 
-use std::fs::{self, File};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -24,7 +25,9 @@ pub const USAGE: &str = "cargo xtask menu-check <game executable> [options]
   --port N          the game's debug channel port (default 15742)
   --timeout-s N     longest wait for each step, 10 to 600 (default 180)";
 
-/// The world the run creates (and removes first) under `target/menu-check/worlds`.
+/// The world the run creates in `target/menu-check/worlds` (cleared first): its name, and
+/// the folder id the game derives from it.
+const WORLD_NAME: &str = "Menu Check";
 const WORLD: &str = "menu-check";
 
 #[derive(Debug, Clone, PartialEq)]
@@ -81,10 +84,7 @@ pub fn run(args: &[String]) -> Result<()> {
         fs::remove_dir_all(&worlds).map_err(|e| format!("clearing {}: {e}", worlds.display()))?;
     }
     fs::create_dir_all(&worlds).map_err(|e| format!("creating {}: {e}", worlds.display()))?;
-    let env = [
-        ("VOXEL_WORLDS_DIR", worlds.display().to_string()),
-        ("VOXEL_WORLD", WORLD.to_owned()),
-    ];
+    let env = [("VOXEL_WORLDS_DIR", worlds.display().to_string())];
     let mut game = Game::spawn(&options.exe, &root, out.join("game.log"), &env)?;
     game.wait_listening(options.timeout)?;
     let token = fs::read_to_string(root.join(TOKEN_FILE))
@@ -99,27 +99,69 @@ pub fn run(args: &[String]) -> Result<()> {
         shots: Vec::new(),
     };
 
-    run.step("the title screen offers Solo and Quit", |view| {
-        view.state == "title" && view.has_button("solo") && view.has_button("quit")
+    let on = |screen: &'static str| {
+        move |view: &MenuView| view.state == "title" && view.screen.as_deref() == Some(screen)
+    };
+    run.step("the title offers Solo and Quit", |view| {
+        on("main")(view) && view.has_button("solo") && view.has_button("quit")
     })?;
     run.screenshot("menu-1-title")?;
+    run.press("solo")?;
+    run.step("an empty world list", |view| {
+        on("solo")(view) && view.has_button("new-world")
+    })?;
+    run.press("new-world")?;
+    run.step("the new world form", on("create_world"))?;
+    run.call(
+        "game/menu",
+        &format!(r#"{{"fill":{{"field":"world-name","text":"{WORLD_NAME}"}}}}"#),
+    )?;
+    run.call("game/menu", r#"{"fill":{"field":"seed","text":"12345"}}"#)?;
+    run.screenshot("menu-2-new-world")?;
+    run.press("create")?;
+    let play = format!("play:{WORLD}");
+    run.step("the created world in the list", |view| {
+        on("solo")(view) && view.has_button(&play)
+    })?;
+    run.screenshot("menu-3-world-list")?;
     for round in 1..=2 {
-        run.press("solo")?;
+        run.press(&play)?;
         run.step(&format!("round {round}: in game"), |view| {
             view.state == "session" && view.phase.as_deref() == Some("in_game")
         })?;
         run.wait_terrain()?;
-        run.screenshot(&format!("menu-{}-in-game", round * 2))?;
+        run.screenshot(&format!("menu-{}-in-game", 3 + round))?;
         run.call("game/menu", r#"{"leave":true}"#)?;
         run.step(&format!("round {round}: back on the title"), |view| {
-            view.state == "title" && view.has_button("solo")
+            on("main")(view) && view.has_button("solo")
         })?;
-        let view = run.view()?;
-        if let Some(notice) = view.notice {
+        if let Some(notice) = run.view()?.notice {
             return Err(format!("round {round}: the title shows a notice: {notice}"));
         }
-        run.screenshot(&format!("menu-{}-title-again", round * 2 + 1))?;
+        run.press("solo")?;
+        run.step(&format!("round {round}: the world listed again"), |view| {
+            on("solo")(view) && view.has_button(&play)
+        })?;
     }
+    run.press(&format!("delete:{WORLD}"))?;
+    run.step("the deletion asks for a confirmation", |view| {
+        view.has_button("confirm-delete")
+    })?;
+    run.press("confirm-delete")?;
+    run.step("the list without the world", |view| {
+        on("solo")(view)
+            && view.has_button("new-world")
+            && !view.buttons.iter().any(|(name, _)| *name == play)
+    })?;
+    if worlds.join(WORLD).exists() {
+        return Err(format!(
+            "{} is still on the disk",
+            worlds.join(WORLD).display()
+        ));
+    }
+    run.screenshot("menu-6-deleted")?;
+    run.press("back")?;
+    run.step("back on the main screen", on("main"))?;
     run.press("quit")?;
     let shots = run.shots.clone();
     wait_exit(&mut game, options.timeout)?;
@@ -135,15 +177,10 @@ pub fn run(args: &[String]) -> Result<()> {
             machine.len()
         );
     }
-    let lock = worlds.join(WORLD).join("world.lock");
-    let file = File::options()
-        .read(true)
-        .write(true)
-        .open(&lock)
-        .map_err(|e| format!("opening {}: {e}", lock.display()))?;
-    file.try_lock()
-        .map_err(|e| format!("the world is still locked after the game exited: {e}"))?;
-    println!("menu-check: OK (title, Solo, play, leave, Solo again, leave, Quit; world unlocked)");
+    println!(
+        "menu-check: OK (title, Solo, New world, Create, Play, leave, Play again, leave, Delete, \
+         Quit; the world made, played twice and gone from the disk)"
+    );
     for shot in shots {
         println!("  {}", shot.display());
     }
@@ -154,6 +191,7 @@ pub fn run(args: &[String]) -> Result<()> {
 #[derive(Debug, Clone, PartialEq, Default)]
 struct MenuView {
     state: String,
+    screen: Option<String>,
     phase: Option<String>,
     notice: Option<String>,
     buttons: Vec<(String, bool)>,
@@ -176,6 +214,7 @@ impl MenuView {
             .collect();
         Self {
             state: text("state").unwrap_or_default(),
+            screen: text("screen"),
             phase: text("phase"),
             notice: text("notice"),
             buttons,
@@ -360,11 +399,12 @@ mod tests {
     #[test]
     fn the_menu_view_reads_game_menu() {
         let json = Json::parse(
-            r#"{"state":"title","phase":null,"notice":"gone","buttons":[{"name":"quit","disabled":false},{"name":"solo","disabled":true}]}"#,
+            r#"{"state":"title","screen":"solo","phase":null,"notice":"gone","buttons":[{"name":"quit","disabled":false},{"name":"solo","disabled":true}]}"#,
         )
         .unwrap();
         let view = MenuView::of(&json);
         assert_eq!(view.state, "title");
+        assert_eq!(view.screen.as_deref(), Some("solo"));
         assert_eq!(view.phase, None);
         assert_eq!(view.notice.as_deref(), Some("gone"));
         assert!(view.has_button("quit"));

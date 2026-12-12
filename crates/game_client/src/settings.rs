@@ -39,8 +39,8 @@ use game_content::config::{
 use game_net::DEFAULT_SERVER_PORT;
 
 pub use disk::{
-    FILE_NAME, LoadedClientSettings, SettingsReport, load_integrated, load_standalone, process_env,
-    settings_path,
+    FILE_NAME, LoadedClientSettings, SettingsReport, data_dir, load_integrated, load_standalone,
+    process_env, settings_path,
 };
 pub use layer::{ClientSettingsLayer, SETTINGS_VERSION};
 pub use view::ViewDistance;

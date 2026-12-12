@@ -1,33 +1,30 @@
-//! The title screen headless: its buttons are found by name and activated as a click, Enter
-//! or Space would (`Activate`, from `bevy_ui_widgets::Button`).
+//! The title's main screen headless: its buttons are found by name and activated as a click,
+//! Enter or Space would (`Activate`, from `bevy_ui_widgets::Button`).
 
 use bevy::input_focus::InputFocusPlugin;
 use bevy::prelude::*;
-use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
-use super::{PlaySolo, SoloAvailable};
+use super::super::{MenuScreen, SoloRequest};
+use super::SoloAvailable;
 use crate::app_state::AppState;
 use crate::session::MenuNotice;
 use crate::ui::button::UiButton;
 
-/// How many `PlaySolo` were asked.
-#[derive(Resource, Default)]
-struct SoloAsked(u32);
-
-fn title_app(solo: bool, notice: Option<&str>) -> App {
+/// The menus headless, on the title, with the requests they make recorded.
+pub(in crate::menu) fn menu_app(solo: bool, notice: Option<&str>) -> App {
     let mut app = App::new();
     app.add_plugins((
         MinimalPlugins,
         InputFocusPlugin,
         crate::app_state::plugin,
         crate::ui::theme::plugin,
-        super::plugin,
+        crate::menu::plugin,
     ))
-    .init_resource::<SoloAsked>()
+    .init_resource::<Requests>()
     .add_observer(
-        |_: On<'_, '_, PlaySolo>, mut asked: ResMut<'_, SoloAsked>| {
-            asked.0 += 1;
+        |request: On<'_, '_, SoloRequest>, mut requests: ResMut<'_, Requests>| {
+            requests.0.push(request.event().clone());
         },
     );
     if solo {
@@ -40,7 +37,11 @@ fn title_app(solo: bool, notice: Option<&str>) -> App {
     app
 }
 
-fn button(app: &mut App, name: &str) -> Option<Entity> {
+/// The `SoloRequest`s asked so far.
+#[derive(Resource, Default)]
+pub(in crate::menu) struct Requests(pub Vec<SoloRequest>);
+
+pub(in crate::menu) fn button(app: &mut App, name: &str) -> Option<Entity> {
     let world = app.world_mut();
     world
         .query::<(Entity, &UiButton)>()
@@ -49,7 +50,14 @@ fn button(app: &mut App, name: &str) -> Option<Entity> {
         .map(|(entity, _)| entity)
 }
 
-fn texts(app: &mut App) -> Vec<String> {
+/// Activates the button `name` as a click would, then runs a frame.
+pub(in crate::menu) fn press(app: &mut App, name: &str) {
+    let entity = button(app, name).unwrap_or_else(|| panic!("no button `{name}`"));
+    app.world_mut().trigger(Activate { entity });
+    app.update();
+}
+
+pub(in crate::menu) fn texts(app: &mut App) -> Vec<String> {
     let world = app.world_mut();
     world
         .query::<&Text>()
@@ -58,43 +66,41 @@ fn texts(app: &mut App) -> Vec<String> {
         .collect()
 }
 
+pub(in crate::menu) fn screen(app: &App) -> MenuScreen {
+    *app.world().resource::<State<MenuScreen>>().get()
+}
+
 #[test]
 fn the_title_offers_solo_only_when_the_binary_can_start_a_world() {
-    let mut app = title_app(true, None);
+    let mut app = menu_app(true, None);
     assert!(button(&mut app, "solo").is_some());
     assert!(button(&mut app, "quit").is_some());
-    let mut app = title_app(false, None);
+    let mut app = menu_app(false, None);
     assert!(button(&mut app, "solo").is_none());
     assert!(button(&mut app, "quit").is_some());
 }
 
 #[test]
-fn solo_asks_once_and_disables_the_buttons() {
-    let mut app = title_app(true, None);
-    let solo = button(&mut app, "solo").unwrap();
-    app.world_mut().trigger(Activate { entity: solo });
-    app.world_mut().trigger(Activate { entity: solo });
+fn solo_opens_the_world_list_which_asks_for_the_worlds() {
+    let mut app = menu_app(true, None);
+    press(&mut app, "solo");
     app.update();
-    assert_eq!(app.world().resource::<SoloAsked>().0, 1);
-    for name in ["solo", "quit"] {
-        let entity = button(&mut app, name).unwrap();
-        assert!(app.world().entity(entity).contains::<InteractionDisabled>());
-    }
+    assert_eq!(screen(&app), MenuScreen::Solo);
+    assert!(button(&mut app, "solo").is_none(), "the main screen left");
+    assert_eq!(app.world().resource::<Requests>().0, [SoloRequest::Refresh]);
 }
 
 #[test]
 fn quit_exits_the_game() {
-    let mut app = title_app(true, None);
-    let quit = button(&mut app, "quit").unwrap();
-    app.world_mut().trigger(Activate { entity: quit });
-    app.update();
+    let mut app = menu_app(true, None);
+    press(&mut app, "quit");
     assert_eq!(app.should_exit(), Some(AppExit::Success));
 }
 
 /// The last session's notice is shown; the screen goes with the title state.
 #[test]
 fn the_notice_is_shown_and_the_screen_leaves_with_the_title() {
-    let mut app = title_app(true, Some("the world is already open"));
+    let mut app = menu_app(true, Some("the world is already open"));
     assert!(
         texts(&mut app)
             .iter()

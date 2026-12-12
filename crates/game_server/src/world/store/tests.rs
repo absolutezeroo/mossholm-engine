@@ -41,6 +41,7 @@ fn a_created_world_keeps_its_display_name_and_seed_and_opens_as_a_server_world()
         worlds_dir: &temp.0,
         name: &id,
         display_name: None,
+        existing_only: false,
         seed: &Sourced::new(1, ConfigOrigin::Default),
         pack: &content.1,
         registry: &content.0,
@@ -109,6 +110,7 @@ fn a_partly_deleted_world_lists_as_such_opens_nowhere_and_deletes_again() {
         worlds_dir: &temp.0,
         name: &id,
         display_name: None,
+        existing_only: false,
         seed: &Sourced::new(5, ConfigOrigin::Default),
         pack: &content.1,
         registry: &content.0,
@@ -187,6 +189,7 @@ fn a_server_made_world_is_listed_under_its_folder_name() {
         worlds_dir: &temp.0,
         name: "default",
         display_name: None,
+        existing_only: false,
         seed: &Sourced::new(7, ConfigOrigin::Default),
         pack: &content.1,
         registry: &content.0,
@@ -265,4 +268,27 @@ proptest! {
             prop_assert!(valid.chars().count() <= MAX_DISPLAY_NAME_CHARS);
         }
     }
+}
+
+/// A world chosen in a list and deleted since is refused when opened, and nothing is made
+/// again in its place (step M0-6).
+#[test]
+fn opening_a_missing_chosen_world_creates_nothing() {
+    let temp = TempDir::new("store", "missing");
+    let content = core_pack();
+    let result = open_or_create(&WorldRequest {
+        worlds_dir: &temp.0,
+        name: "gone",
+        display_name: None,
+        existing_only: true,
+        seed: &Sourced::new(1, ConfigOrigin::Default),
+        pack: &content.1,
+        registry: &content.0,
+        now_utc: folder::utc_now(),
+    });
+    assert!(
+        matches!(result, Err(WorldFolderError::NoSuchWorld { .. })),
+        "{result:?}"
+    );
+    assert!(!temp.0.join("gone").exists(), "not even a folder");
 }

@@ -312,6 +312,7 @@ pub fn create(world: &NewWorld<'_>) -> Result<String, StoreError> {
             worlds_dir: world.worlds_dir,
             name: &id,
             display_name: Some(name),
+            existing_only: false,
             seed: &Sourced::new(seed, ConfigOrigin::Default),
             pack: world.pack,
             registry: world.registry,

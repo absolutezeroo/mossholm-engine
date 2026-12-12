@@ -40,6 +40,13 @@ pub fn process_env(name: &str) -> Option<String> {
     }
 }
 
+/// The player's data folder, `dirs::data_dir()` + `voxel-mmo` (Windows `%APPDATA%\voxel-mmo`):
+/// the `game` binary keeps the single-player worlds in its `worlds` folder (step M0-6).
+/// `None` without a home folder.
+pub fn data_dir() -> Option<PathBuf> {
+    dirs::data_dir().map(|dir| dir.join(APP_DIR))
+}
+
 /// Where `client.ron` is: `VOXEL_CLIENT_CONFIG` if set (an empty value is an error), else the
 /// user config folder, else (no home folder) the working directory, with a warning.
 pub fn settings_path(lookup: EnvLookup<'_>) -> Result<(PathBuf, Option<String>), ConfigErrors> {

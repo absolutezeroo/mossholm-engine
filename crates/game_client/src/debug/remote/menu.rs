@@ -1,11 +1,14 @@
 //! `game/menu`: the menus as a player sees them, and their buttons pressed as a click would
 //! (step M0-4b): `cargo xtask menu-check` drives the real game through it. Parameters, all
-//! optional: `activate` (a button's `UiButton` name, e.g. `"solo"`: triggers its `Activate`,
-//! exactly what `bevy_ui_widgets::Button` triggers on a click; a disabled or missing button is
-//! an error), `leave` (`true`: leaves the session, `LeaveSession`, as the pause menu will).
+//! optional: `fill` (`{"field": name, "text": text}`: replaces a form field's text, as typing
+//! would; applied first), `activate` (a button's `UiButton` name, e.g. `"solo"`: triggers its
+//! `Activate`, exactly what `bevy_ui_widgets::Button` triggers on a click; a disabled or
+//! missing button is an error), `leave` (`true`: leaves the session, `LeaveSession`, as the
+//! pause menu will).
 //!
-//! Returns `{state, phase, notice, buttons}`: the `AppState` (`title`, `session`,
-//! `leaving`), the `ClientPhase` in a session (`offline`, `connecting`, `awaiting_announce`,
+//! Returns `{state, screen, phase, notice, buttons}`: the `AppState` (`title`, `session`,
+//! `leaving`), the title's screen (`main`, `solo`, `create_world`) else `null`, the
+//! `ClientPhase` in a session (`offline`, `connecting`, `awaiting_announce`,
 //! `loading_content`, `in_game`) else `null`, the title's notice or `null`, and the buttons
 //! on screen (`{name, disabled}`, sorted by name), as they were before this request acted.
 
@@ -18,7 +21,10 @@ use serde_json::Value;
 
 use super::{add_method, invalid_params, parse_params, to_result};
 use crate::ClientPhase;
+use bevy::text::{EditableText, TextEdit};
+
 use crate::app_state::AppState;
+use crate::menu::{MenuScreen, UiField};
 use crate::session::{LeaveSession, MenuNotice};
 use crate::ui::button::UiButton;
 
@@ -31,20 +37,29 @@ pub fn plugin(app: &mut App) {
 #[derive(Deserialize, Debug, Default, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Params {
+    pub fill: Option<Fill>,
     pub activate: Option<String>,
     #[serde(default)]
     pub leave: bool,
 }
 
+#[derive(Deserialize, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Fill {
+    pub field: String,
+    pub text: String,
+}
+
 #[derive(Serialize, Debug, PartialEq)]
 pub struct ButtonJson {
-    pub name: &'static str,
+    pub name: String,
     pub disabled: bool,
 }
 
 #[derive(Serialize, Debug)]
 pub struct Answer {
     pub state: &'static str,
+    pub screen: Option<&'static str>,
     pub phase: Option<&'static str>,
     pub notice: Option<String>,
     pub buttons: Vec<ButtonJson>,
@@ -58,6 +73,10 @@ pub enum MenuError {
     Disabled(String),
     #[error("not in a session: nothing to leave")]
     NotInSession,
+    #[error("no field named `{0}` on screen")]
+    NoField(String),
+    #[error("the text is longer than the field `{0}` takes")]
+    TooLong(String),
 }
 
 impl From<MenuError> for BrpError {
@@ -74,6 +93,14 @@ pub fn state_name(state: AppState) -> &'static str {
     }
 }
 
+pub fn screen_name(screen: MenuScreen) -> &'static str {
+    match screen {
+        MenuScreen::Main => "main",
+        MenuScreen::Solo => "solo",
+        MenuScreen::CreateWorld => "create_world",
+    }
+}
+
 pub fn phase_name(phase: ClientPhase) -> &'static str {
     match phase {
         ClientPhase::Offline => "offline",
@@ -87,24 +114,40 @@ pub fn phase_name(phase: ClientPhase) -> &'static str {
 fn menu(
     In(params): In<Option<Value>>,
     state: Res<'_, State<AppState>>,
+    screen: Option<Res<'_, State<MenuScreen>>>,
     phase: Option<Res<'_, State<ClientPhase>>>,
     notice: Option<Res<'_, MenuNotice>>,
     buttons: Query<'_, '_, (Entity, &UiButton, Has<InteractionDisabled>)>,
+    mut fields: Query<'_, '_, (&UiField, &mut EditableText)>,
     mut commands: Commands<'_, '_>,
 ) -> BrpResult {
     let params: Params = parse_params(params)?;
+    if let Some(fill) = &params.fill {
+        let (_, mut editable) = fields
+            .iter_mut()
+            .find(|(field, _)| field.name == fill.field)
+            .ok_or_else(|| MenuError::NoField(fill.field.clone()))?;
+        if editable
+            .max_characters
+            .is_some_and(|max| fill.text.chars().count() > max)
+        {
+            return Err(MenuError::TooLong(fill.field.clone()).into());
+        }
+        editable.editor.set_text(&fill.text);
+        editable.queue_edit(TextEdit::TextEnd(false));
+    }
     let mut listed: Vec<ButtonJson> = buttons
         .iter()
         .map(|(_, button, disabled)| ButtonJson {
-            name: button.name,
+            name: button.name.clone(),
             disabled,
         })
         .collect();
-    listed.sort_by_key(|button| button.name);
+    listed.sort_by(|a, b| a.name.cmp(&b.name));
     if let Some(name) = &params.activate {
         let (entity, _, disabled) = buttons
             .iter()
-            .find(|(_, button, _)| button.name == name.as_str())
+            .find(|(_, button, _)| button.name == *name)
             .ok_or_else(|| MenuError::NoButton(name.clone()))?;
         if disabled {
             return Err(MenuError::Disabled(name.clone()).into());
@@ -119,6 +162,7 @@ fn menu(
     }
     to_result(&Answer {
         state: state_name(*state.get()),
+        screen: screen.map(|screen| screen_name(*screen.get())),
         phase: phase.map(|phase| phase_name(*phase.get())),
         notice: notice.map(|notice| notice.0.clone()),
         buttons: listed,
@@ -142,19 +186,25 @@ mod tests {
                  buttons: Query<'_, '_, &UiButton>,
                  mut activated: ResMut<'_, Activated>| {
                     if let Ok(button) = buttons.get(activate.entity) {
-                        activated.0.push(button.name);
+                        activated.0.push(button.name.clone());
                     }
                 },
             );
-        app.world_mut().spawn(UiButton { name: "solo" });
-        app.world_mut()
-            .spawn((UiButton { name: "quit" }, InteractionDisabled));
+        app.world_mut().spawn(UiButton {
+            name: "solo".to_owned(),
+        });
+        app.world_mut().spawn((
+            UiButton {
+                name: "quit".to_owned(),
+            },
+            InteractionDisabled,
+        ));
         app.update();
         app
     }
 
     #[derive(Resource, Default)]
-    struct Activated(Vec<&'static str>);
+    struct Activated(Vec<String>);
 
     fn call(app: &mut App, params: Value) -> BrpResult {
         app.world_mut()
@@ -173,6 +223,48 @@ mod tests {
             json!([{"name": "quit", "disabled": true}, {"name": "solo", "disabled": false}])
         );
         assert_eq!(app.world().resource::<Activated>().0, ["solo"]);
+    }
+
+    #[test]
+    fn fill_types_into_a_field_within_its_bound() {
+        let mut app = app();
+        let field = app
+            .world_mut()
+            .spawn((
+                UiField { name: "seed" },
+                EditableText {
+                    max_characters: Some(4),
+                    ..EditableText::new("")
+                },
+            ))
+            .id();
+        call(&mut app, json!({"fill": {"field": "seed", "text": "1234"}})).unwrap();
+        let typed = app
+            .world()
+            .get::<EditableText>(field)
+            .unwrap()
+            .value()
+            .to_string();
+        assert_eq!(typed, "1234");
+        for params in [
+            json!({"fill": {"field": "seed", "text": "12345"}}),
+            json!({"fill": {"field": "name", "text": "x"}}),
+            json!({"fill": {"field": "seed"}}),
+        ] {
+            let error = call(&mut app, params.clone()).unwrap_err();
+            assert_eq!(
+                error.code,
+                bevy_remote::error_codes::INVALID_PARAMS,
+                "{params}"
+            );
+        }
+        let kept = app
+            .world()
+            .get::<EditableText>(field)
+            .unwrap()
+            .value()
+            .to_string();
+        assert_eq!(kept, "1234", "a refused fill changes nothing");
     }
 
     #[test]

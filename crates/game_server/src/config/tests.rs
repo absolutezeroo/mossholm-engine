@@ -181,6 +181,16 @@ fn shutdown_settings_are_read_from_the_file_and_the_reserve_fits_the_timeout() {
     }
 }
 
+/// A world chosen in the menu opens with its own seed: a configured seed is dropped, or it
+/// would refuse every world made with another (step M0-6).
+#[test]
+fn a_chosen_world_drops_a_configured_seed() {
+    let mut config = load(Some("(seed: 99)"), &[]).unwrap().config;
+    config.choose_world("viking-bay".to_owned());
+    assert_eq!(config.world_name.value, "viking-bay");
+    assert_eq!(config.seed.origin, ConfigOrigin::Default);
+}
+
 /// The integrated server makes room for its host and `max_lan_guests`, never past
 /// `max_players`, which sizes the load queue (step M0-3a).
 #[test]

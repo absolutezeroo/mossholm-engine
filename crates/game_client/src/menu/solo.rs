@@ -1,0 +1,314 @@
+//! The world list (`MenuScreen::Solo`, step M0-6): the worlds of the binary's worlds folder
+//! ([`WorldList`], filled by the binary that offers Solo), each with Play and Delete (after a
+//! confirmation), and Back. Every action is a [`SoloRequest`]: the client never touches world
+//! files (it may not depend on the server crate that owns them, ADR 0018); the `game` binary
+//! answers off the main thread and refills the list.
+
+use std::time::{Duration, SystemTime};
+
+use bevy::prelude::*;
+use bevy::ui::InteractionDisabled;
+use bevy::ui_widgets::Activate;
+
+use super::MenuScreen;
+use super::title::{screen_root, text};
+use crate::ui::button::{button, compact_button};
+use crate::ui::theme::UiTheme;
+
+/// A world as the list shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorldEntry {
+    /// Its folder name: what plays and deletes it.
+    pub id: String,
+    pub name: String,
+    pub last_played: Option<SystemTime>,
+    pub status: WorldStatus,
+}
+
+/// Whether a listed world can be played or deleted now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WorldStatus {
+    Ready,
+    /// Open in another game or server: neither played nor deleted.
+    Locked,
+    /// This build cannot read it (the reason): deleted only.
+    Unreadable(String),
+    /// A deletion stopped half way: deleted only.
+    PartlyDeleted,
+}
+
+/// The world list the Solo screen shows. Written by the binary that offers Solo.
+#[derive(Resource, Default, Debug)]
+pub struct WorldList {
+    pub worlds: Vec<WorldEntry>,
+    /// The list was read at least once (until then the screen says it is loading).
+    pub loaded: bool,
+    /// A request is being answered: the actions wait.
+    pub busy: bool,
+    /// Why the last request failed.
+    pub error: Option<String>,
+}
+
+/// What the Solo screen asks of the binary.
+#[derive(Event, Clone, Debug, PartialEq, Eq)]
+pub enum SoloRequest {
+    /// Read the worlds folder again.
+    Refresh,
+    /// Start the world `id` and enter its session.
+    Play(String),
+    /// Delete the world `id`, then read the folder again.
+    Delete(String),
+    /// Create a world named `name` (the binary checks it), with `seed` or a random one, then
+    /// read the folder again.
+    Create { name: String, seed: Option<u64> },
+}
+
+/// What a Solo screen button does.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+enum SoloAction {
+    Play(String),
+    /// Asks for a confirmation first (the world's id and name).
+    Delete(String, String),
+    ConfirmDelete,
+    CancelDelete,
+    NewWorld,
+    Back,
+}
+
+/// The screen's own state. `played` is written at once by the observer (its commands apply
+/// later), so a second Play in the same frame asks nothing.
+#[derive(Resource, Default)]
+struct SoloScreen {
+    /// The world whose deletion awaits a confirmation (id, name).
+    confirm: Option<(String, String)>,
+    played: bool,
+}
+
+/// The container of the rows, rebuilt when the list or the screen changes.
+#[derive(Component)]
+struct WorldRows;
+
+pub fn plugin(app: &mut App) {
+    app.init_resource::<WorldList>()
+        .init_resource::<SoloScreen>()
+        .add_systems(OnEnter(MenuScreen::Solo), open_solo)
+        .add_systems(
+            Update,
+            show_worlds
+                .run_if(in_state(MenuScreen::Solo))
+                .run_if(list_or_screen_changed),
+        )
+        .add_observer(on_activate);
+}
+
+fn open_solo(
+    mut commands: Commands<'_, '_>,
+    mut state: ResMut<'_, SoloScreen>,
+    theme: Res<'_, UiTheme>,
+) {
+    *state = SoloScreen::default();
+    commands.trigger(SoloRequest::Refresh);
+    let theme = theme.clone();
+    commands
+        .spawn(screen_root(&theme, MenuScreen::Solo))
+        .with_children(|screen| {
+            screen.spawn(text("Solo", theme.title_font_size * 0.6, theme.text));
+            screen.spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(theme.gap * 0.5),
+                    min_width: px(theme.button_width * 2.2),
+                    ..default()
+                },
+                WorldRows,
+            ));
+            screen.spawn((
+                button("new-world", "New world", &theme),
+                SoloAction::NewWorld,
+            ));
+            screen.spawn((button("back", "Back", &theme), SoloAction::Back));
+        });
+}
+
+/// "5 min ago", from the file times: relative, so no time zone is needed.
+pub fn last_played_text(last_played: Option<SystemTime>, now: SystemTime) -> String {
+    let Some(at) = last_played else {
+        return String::new();
+    };
+    let ago = now.duration_since(at).unwrap_or(Duration::ZERO).as_secs();
+    match ago {
+        0..60 => "played just now".to_owned(),
+        60..3_600 => format!("played {} min ago", ago / 60),
+        3_600..86_400 => format!("played {} h ago", ago / 3_600),
+        86_400..2_592_000 => format!("played {} days ago", ago / 86_400),
+        _ => format!("played {} months ago", ago / 2_592_000),
+    }
+}
+
+fn status_text(status: &WorldStatus) -> Option<String> {
+    match status {
+        WorldStatus::Ready => None,
+        WorldStatus::Locked => Some("open in another game".to_owned()),
+        WorldStatus::Unreadable(reason) => Some(format!("cannot be read: {reason}")),
+        WorldStatus::PartlyDeleted => Some("partly deleted: delete it again".to_owned()),
+    }
+}
+
+fn list_or_screen_changed(list: Res<'_, WorldList>, screen: Res<'_, SoloScreen>) -> bool {
+    list.is_changed() || screen.is_changed()
+}
+
+/// Rebuilds the rows (and the confirmation, the loading and error lines) from the list.
+fn show_worlds(
+    rows: Query<'_, '_, Entity, With<WorldRows>>,
+    list: Res<'_, WorldList>,
+    state: Res<'_, SoloScreen>,
+    theme: Res<'_, UiTheme>,
+    mut commands: Commands<'_, '_>,
+) {
+    let Ok(rows) = rows.single() else {
+        return;
+    };
+    let theme = theme.clone();
+    let now = SystemTime::now();
+    let idle = !list.busy && !state.played;
+    commands.entity(rows).despawn_children();
+    commands.entity(rows).with_children(|rows| {
+        if let Some(error) = &list.error {
+            rows.spawn(text(
+                error.clone(),
+                theme.notice_font_size,
+                theme.notice_text,
+            ));
+        }
+        if let Some((_, name)) = &state.confirm {
+            rows.spawn(text(
+                format!("Delete \"{name}\"? This cannot be undone."),
+                theme.notice_font_size,
+                theme.notice_text,
+            ));
+            rows.spawn(row(&theme)).with_children(|row| {
+                spawn_enabled(
+                    row,
+                    (
+                        compact_button("confirm-delete", "Delete", &theme),
+                        SoloAction::ConfirmDelete,
+                    ),
+                    idle,
+                );
+                row.spawn((
+                    compact_button("cancel-delete", "Cancel", &theme),
+                    SoloAction::CancelDelete,
+                ));
+            });
+            return;
+        }
+        if !list.loaded {
+            // A first reading that failed shows its error (above), not a load that never ends.
+            if list.error.is_none() {
+                rows.spawn(text(
+                    "Loading worlds...",
+                    theme.notice_font_size,
+                    theme.text,
+                ));
+            }
+            return;
+        }
+        if list.worlds.is_empty() {
+            rows.spawn(text("No world yet.", theme.notice_font_size, theme.text));
+        }
+        for world in &list.worlds {
+            let details = [
+                Some(last_played_text(world.last_played, now)),
+                status_text(&world.status),
+            ]
+            .into_iter()
+            .flatten()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" - ");
+            rows.spawn(row(&theme)).with_children(|row| {
+                row.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    flex_grow: 1.0,
+                    ..default()
+                })
+                .with_children(|label| {
+                    label.spawn(text(world.name.clone(), theme.button_font_size, theme.text));
+                    label.spawn(text(details, theme.notice_font_size * 0.8, theme.text));
+                });
+                let playable = idle && world.status == WorldStatus::Ready;
+                let deletable = idle && world.status != WorldStatus::Locked;
+                spawn_enabled(
+                    row,
+                    (
+                        compact_button(format!("play:{}", world.id), "Play", &theme),
+                        SoloAction::Play(world.id.clone()),
+                    ),
+                    playable,
+                );
+                spawn_enabled(
+                    row,
+                    (
+                        compact_button(format!("delete:{}", world.id), "Delete", &theme),
+                        SoloAction::Delete(world.id.clone(), world.name.clone()),
+                    ),
+                    deletable,
+                );
+            });
+        }
+    });
+}
+
+fn row(theme: &UiTheme) -> impl Bundle {
+    Node {
+        flex_direction: FlexDirection::Row,
+        align_items: AlignItems::Center,
+        column_gap: px(theme.gap),
+        ..default()
+    }
+}
+
+/// Spawns `bundle` under `parent`, disabled unless `enabled`.
+fn spawn_enabled(parent: &mut ChildSpawnerCommands<'_>, bundle: impl Bundle, enabled: bool) {
+    let mut button = parent.spawn(bundle);
+    if !enabled {
+        button.insert(InteractionDisabled);
+    }
+}
+
+fn on_activate(
+    activate: On<'_, '_, Activate>,
+    actions: Query<'_, '_, (&SoloAction, Has<InteractionDisabled>)>,
+    screen: Option<Res<'_, State<MenuScreen>>>,
+    mut state: ResMut<'_, SoloScreen>,
+    mut next: ResMut<'_, NextState<MenuScreen>>,
+    mut commands: Commands<'_, '_>,
+) {
+    let Ok((action, disabled)) = actions.get(activate.entity) else {
+        return;
+    };
+    if disabled || screen.is_none_or(|screen| *screen.get() != MenuScreen::Solo) {
+        return;
+    }
+    match action.clone() {
+        SoloAction::Play(id) => {
+            if !state.played {
+                state.played = true;
+                commands.trigger(SoloRequest::Play(id));
+            }
+        }
+        SoloAction::Delete(id, name) => state.confirm = Some((id, name)),
+        SoloAction::ConfirmDelete => {
+            if let Some((id, _)) = state.confirm.take() {
+                commands.trigger(SoloRequest::Delete(id));
+            }
+        }
+        SoloAction::CancelDelete => state.confirm = None,
+        SoloAction::NewWorld => next.set_if_different(MenuScreen::CreateWorld),
+        SoloAction::Back => next.set_if_different(MenuScreen::Main),
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -38,7 +38,10 @@ pub use debug::remote as debug_remote;
 /// `server_metrics::show_server_metrics`.
 pub use debug::server_metrics;
 /// The title screen's requests (ADR 0028, step M0-4).
-pub use menu::{PlaySolo, SoloAvailable, TitleAction};
+pub use menu::{
+    MenuScreen, SoloAvailable, SoloRequest, TitleAction, UiField, WorldEntry, WorldList,
+    WorldStatus, last_played_text, read_form,
+};
 /// The client's phase with the server (step N8-5).
 pub use net::ClientPhase;
 pub use net::connection::{ServerConnection, ServerTarget, Transport, authentication};

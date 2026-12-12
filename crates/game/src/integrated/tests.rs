@@ -55,7 +55,12 @@ fn started(worlds: &TempWorlds) -> App {
         // In a session from the start, as `build_app` (step M0-1).
         .insert_state(game_client::AppState::Session)
         .init_resource::<Assets<Mesh>>();
-    let slot = start(client.world_mut(), WorldSettings { config, content }).unwrap();
+    let settings = WorldSettings {
+        config,
+        content,
+        existing_only: false,
+    };
+    let slot = start(client.world_mut(), settings).unwrap();
     client.insert_resource(TestSlot(slot));
     client.finish();
     client.cleanup();
@@ -553,33 +558,42 @@ fn a_server_ending_during_the_session_ends_it_with_a_notice() {
     reopens(&worlds);
 }
 
-/// Step M0-4, the whole loop the title screen drives: Solo starts the world and plays, leaving
-/// saves it and returns to the title, and Solo again plays the same world (reopened: it was
-/// closed and unlocked). The title screen's button only triggers `PlaySolo`.
+/// Steps M0-4 and M0-6, the whole loop the menus drive, through the Solo adapter: an empty
+/// folder lists no world, Create makes one that lists with its display name, Play starts it
+/// and plays, leaving saves it
+/// and returns to the title, Play again plays the same world (reopened: it was closed and
+/// unlocked), and Delete removes it from the disk and the list. The screens' buttons only
+/// trigger these `SoloRequest`s.
 #[test]
-fn solo_from_the_title_plays_then_plays_the_same_world_again() {
+fn the_solo_adapter_lists_plays_twice_and_deletes_a_world() {
     let worlds = TempWorlds::new("title");
     let worlds_dir = worlds.0.display().to_string();
+    let content = game_server::load_core_pack(std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../content"
+    )))
+    .unwrap();
     let mut client = App::new();
     client
-        .add_plugins((MinimalPlugins, ClientCorePlugin, super::plugin))
+        .add_plugins((
+            MinimalPlugins,
+            ClientCorePlugin,
+            super::plugin,
+            crate::solo::plugin,
+        ))
         .init_resource::<Assets<Mesh>>()
         .insert_resource(game_client::SoloAvailable)
-        .insert_resource(super::SoloWorld {
+        .insert_resource(crate::solo::SoloWorld {
             config: Box::new(move || {
                 let env = |name: &str| match name {
-                    "VOXEL_SEED" => Some("7".to_owned()),
                     "VOXEL_SPAWN_PREGEN_RADIUS" => Some("1".to_owned()),
                     "VOXEL_WORLDS_DIR" => Some(worlds_dir.clone()),
                     _ => None,
                 };
                 Ok(game_server::ServerConfig::from_env(&env)?.config)
             }),
-            content: game_server::load_core_pack(std::path::Path::new(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../content"
-            )))
-            .unwrap(),
+            content,
+            worlds_dir: worlds.0.clone(),
         });
     client.finish();
     client.cleanup();
@@ -589,10 +603,37 @@ fn solo_from_the_title_plays_then_plays_the_same_world_again() {
             .get_resource::<State<game_client::ClientPhase>>()
             .is_some_and(|phase| *phase.get() == game_client::ClientPhase::InGame)
     };
+    let listed = |app: &mut App| {
+        let list = app.world().resource::<game_client::WorldList>();
+        (list.loaded && !list.busy).then(|| list.worlds.clone())
+    };
     client.update();
     assert_eq!(state(&client), game_client::AppState::Title);
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Refresh);
+    update_until(&mut client, |app| listed(app).is_some());
+    assert!(listed(&mut client).unwrap().is_empty());
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Create {
+            name: "Mon Monde".to_owned(),
+            seed: Some(7),
+        });
+    update_until(&mut client, |app| {
+        listed(app).is_some_and(|worlds| !worlds.is_empty())
+    });
+    let worlds_listed = listed(&mut client).unwrap();
+    let id = worlds_listed[0].id.clone();
+    assert_eq!(id, "mon-monde");
+    assert_eq!(worlds_listed.len(), 1);
+    assert_eq!(worlds_listed[0].name, "Mon Monde");
+    assert_eq!(worlds_listed[0].status, game_client::WorldStatus::Ready);
+
     for round in 0..2 {
-        client.world_mut().trigger(game_client::PlaySolo);
+        client
+            .world_mut()
+            .trigger(game_client::SoloRequest::Play(id.clone()));
         update_until(&mut client, in_game);
         client.world_mut().trigger(game_client::LeaveSession);
         update_until(&mut client, |app| {
@@ -611,5 +652,104 @@ fn solo_from_the_title_plays_then_plays_the_same_world_again() {
         .resource::<super::ServerSlots>()
         .finish()
         .unwrap();
-    reopens(&worlds);
+
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Delete(id.clone()));
+    update_until(&mut client, |app| {
+        listed(app).is_some_and(|worlds| worlds.is_empty())
+    });
+    assert!(
+        client
+            .world()
+            .resource::<game_client::WorldList>()
+            .error
+            .is_none()
+    );
+    assert!(!worlds.0.join(&id).exists());
+}
+
+/// A client with the Solo adapter over `worlds`, its menu screens' state added (the menus
+/// themselves are windowed), on the Solo screen; `config` fails when `failing`.
+fn solo_client(worlds: &TempWorlds, failing: bool) -> App {
+    let worlds_dir = worlds.0.display().to_string();
+    let mut client = App::new();
+    client
+        .add_plugins((
+            MinimalPlugins,
+            ClientCorePlugin,
+            super::plugin,
+            crate::solo::plugin,
+        ))
+        .add_sub_state::<game_client::MenuScreen>()
+        .init_resource::<Assets<Mesh>>()
+        .insert_resource(game_client::SoloAvailable)
+        .insert_resource(crate::solo::SoloWorld {
+            config: Box::new(move || {
+                anyhow::ensure!(!failing, "the server configuration is broken");
+                let env = |name: &str| match name {
+                    "VOXEL_SPAWN_PREGEN_RADIUS" => Some("1".to_owned()),
+                    "VOXEL_WORLDS_DIR" => Some(worlds_dir.clone()),
+                    _ => None,
+                };
+                Ok(game_server::ServerConfig::from_env(&env)?.config)
+            }),
+            content: game_server::load_core_pack(std::path::Path::new(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../content"
+            )))
+            .unwrap(),
+            worlds_dir: worlds.0.clone(),
+        });
+    client.finish();
+    client.cleanup();
+    client.update();
+    client
+        .world_mut()
+        .resource_mut::<NextState<game_client::MenuScreen>>()
+        .set(game_client::MenuScreen::Solo);
+    client.update();
+    client
+}
+
+fn on_main_screen_with_a_notice(app: &mut App) -> bool {
+    app.world()
+        .get_resource::<State<game_client::MenuScreen>>()
+        .is_some_and(|screen| *screen.get() == game_client::MenuScreen::Main)
+        && app.world().contains_resource::<game_client::MenuNotice>()
+}
+
+/// Review of M0-6: a Play of a world deleted since the list was shown is refused and makes
+/// nothing (it was made again, empty, before), and the player is back on the main screen
+/// with the reason (it stayed on a greyed-out list before, its reason unseen).
+#[test]
+fn playing_a_deleted_world_creates_nothing_and_shows_why() {
+    let worlds = TempWorlds::new("gone");
+    let mut client = solo_client(&worlds, false);
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Play("gone".to_owned()));
+    update_until(&mut client, on_main_screen_with_a_notice);
+    let notice = client.world().resource::<game_client::MenuNotice>();
+    assert!(notice.0.contains("no world"), "{notice:?}");
+    assert!(!worlds.0.join("gone").exists(), "nothing made again");
+}
+
+#[test]
+fn a_play_failing_before_its_thread_shows_why_on_the_main_screen() {
+    let worlds = TempWorlds::new("brokencfg");
+    let mut client = solo_client(&worlds, true);
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Play("any".to_owned()));
+    update_until(&mut client, on_main_screen_with_a_notice);
+    let notice = client.world().resource::<game_client::MenuNotice>();
+    assert!(notice.0.contains("broken"), "{notice:?}");
+    assert_eq!(
+        *client
+            .world()
+            .resource::<State<game_client::AppState>>()
+            .get(),
+        game_client::AppState::Title
+    );
 }

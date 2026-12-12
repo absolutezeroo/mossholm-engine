@@ -3,6 +3,7 @@
 //! (`game_server`) and the standalone network client (`game_client`) stay separate binaries.
 
 mod integrated;
+mod solo;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,11 +28,15 @@ fn main() -> anyhow::Result<()> {
     // The server's configuration: defaults and `VOXEL_*` overrides, plus the file named by
     // `VOXEL_SERVER_CONFIG` if any (solo needs no file).
     let loaded = game_server::load_integrated(&game_server::process_env)?;
-    // ponytail: the worlds folder is `worlds/` in the working directory (the server's code
-    // default). The client settings (step C5) put `client.ron` in the user config folder but
-    // chose no data folder for worlds: once one is chosen, pass it here with
-    // `config.default_worlds_dir(...)`, which keeps `server.ron` and `VOXEL_WORLDS_DIR` first.
-    let config = loaded.config;
+    let mut config = loaded.config;
+    // The worlds are in the player's data folder (step M0-6: `%APPDATA%\voxel-mmo\worlds` on
+    // Windows), unless `server.ron` or `VOXEL_WORLDS_DIR` names another; the working
+    // directory's `worlds/` without a home folder.
+    let data_worlds = game_client::settings::data_dir().map(|dir| dir.join("worlds"));
+    if let Some(dir) = &data_worlds {
+        config.default_worlds_dir(dir.clone());
+    }
+    let worlds_dir = config.worlds_dir.value.clone();
     // The player's settings (`client.ron` in the user config folder, created if missing; a
     // faulty value resets itself with a warning). The connection variables are ignored: the
     // server is joined in memory.
@@ -56,20 +61,27 @@ fn main() -> anyhow::Result<()> {
         warn!("{warning}");
     }
     info!("integrated server configuration:\n{config}");
-    // The game opens on the title screen (step M0-4): Solo starts the server thread, which
-    // opens the world (a world another game holds, or one created with other settings, brings
-    // the player back to the title with the reason), generates, runs, saves and closes it
-    // (ADR 0018 amendment of 2026-12-12).
+    info!(worlds = %worlds_dir.display(), "single-player worlds folder");
+    // The game opens on the title screen (step M0-4); Solo lists the worlds folder (step
+    // M0-6, `solo`), and Play starts the server thread, which opens the world (a world another
+    // game holds, or one created with other settings, brings the player back to the title
+    // with the reason), generates, runs, saves and closes it (ADR 0018 amendment of
+    // 2026-12-12).
     client
-        .add_plugins(integrated::plugin)
+        .add_plugins((integrated::plugin, solo::plugin))
         .insert_resource(game_client::SoloAvailable)
-        .insert_resource(integrated::SoloWorld {
+        .insert_resource(solo::SoloWorld {
             // The same layers again: defaults, `VOXEL_*`, the file named by
-            // `VOXEL_SERVER_CONFIG` (their warnings were logged above).
-            config: Box::new(
-                || Ok(game_server::load_integrated(&game_server::process_env)?.config),
-            ),
+            // `VOXEL_SERVER_CONFIG` (their warnings were logged above), the data folder.
+            config: Box::new(move || {
+                let mut config = game_server::load_integrated(&game_server::process_env)?.config;
+                if let Some(dir) = &data_worlds {
+                    config.default_worlds_dir(dir.clone());
+                }
+                Ok(config)
+            }),
             content,
+            worlds_dir,
         });
     let servers = client.world().resource::<integrated::ServerSlots>().clone();
     // Returns when the window closes (or after an `AppExit`).

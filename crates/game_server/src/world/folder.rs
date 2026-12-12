@@ -127,6 +127,8 @@ pub struct OpenedWorld {
 pub enum WorldFolderError {
     #[error("invalid world name {0}")]
     InvalidName(String),
+    #[error("there is no world `{name}` in {} (deleted?)", .dir.display())]
+    NoSuchWorld { name: String, dir: PathBuf },
     #[error("{action} {}: {source}", .path.display())]
     Io {
         action: &'static str,
@@ -174,6 +176,9 @@ pub(crate) struct WorldRequest<'a> {
     /// The name a new world shows in the menus (`world.ron`'s `name`); `None` = its folder
     /// name. An existing world keeps its own.
     pub display_name: Option<&'a str>,
+    /// Open only: a folder without `world.ron` is [`WorldFolderError::NoSuchWorld`], and
+    /// nothing is created (a world chosen in a list, perhaps deleted since).
+    pub existing_only: bool,
     /// The configured seed with its origin: only a set one (not the default) must match an
     /// existing world's.
     pub seed: &'a Sourced<u64>,
@@ -195,6 +200,26 @@ pub fn open_world(
         worlds_dir: &config.worlds_dir.value,
         name: &config.world_name.value,
         display_name: None,
+        existing_only: false,
+        seed: &config.seed,
+        pack,
+        registry,
+        now_utc: meta::utc_now(),
+    })
+}
+
+/// [`open_world`] for a world that must exist (one chosen in the game's world list, step
+/// M0-6): a missing one is [`WorldFolderError::NoSuchWorld`], and nothing is created.
+pub fn open_existing_world(
+    config: &ServerConfig,
+    registry: &BlockRegistry,
+    pack: &PackWorldgen,
+) -> Result<OpenedWorld, WorldFolderError> {
+    open_or_create(&WorldRequest {
+        worlds_dir: &config.worlds_dir.value,
+        name: &config.world_name.value,
+        display_name: None,
+        existing_only: true,
         seed: &config.seed,
         pack,
         registry,
@@ -205,6 +230,13 @@ pub fn open_world(
 pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, WorldFolderError> {
     validate_world_name(request.name).map_err(WorldFolderError::InvalidName)?;
     let dir = request.worlds_dir.join(request.name);
+    // Before anything is created: no folder, no lock file.
+    if request.existing_only && !dir.join(WORLD_FILE).is_file() {
+        return Err(WorldFolderError::NoSuchWorld {
+            name: request.name.to_owned(),
+            dir,
+        });
+    }
     fs::create_dir_all(&dir).map_err(io_error("creating the world folder", &dir))?;
     let lock = lock(&dir, request.name)?;
     let path = dir.join(WORLD_FILE);

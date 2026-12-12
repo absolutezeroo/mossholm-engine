@@ -1033,6 +1033,15 @@ impl ServerConfig {
         })
     }
 
+    /// The world the game's menu chose (step M0-6): replaces `world_name` whatever set it;
+    /// the name is checked when the world opens (`validate_world_name`). Its seed is the
+    /// world's own: a seed set by `VOXEL_SEED` or a file is dropped, or it would refuse every
+    /// world made with another seed (a chosen world is opened, never created).
+    pub fn choose_world(&mut self, name: String) {
+        self.world_name = Sourced::new(name, ConfigOrigin::Default);
+        self.seed = Sourced::new(DEFAULT_SEED, ConfigOrigin::Default);
+    }
+
     /// The integrated server's worlds folder, from its caller (the `game` binary: the
     /// player's data folder). It only replaces the **code default**: a `worlds_dir` set by
     /// `server.ron` or `VOXEL_WORLDS_DIR` still wins (ADR 0020 precedence).

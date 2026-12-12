@@ -47,8 +47,8 @@ pub use startup::{add_server_plugins, generate_world, load_core_pack, log_world,
 pub use world::{
     ChunkMessages, ChunkPayloadError, ContentChange, DatabaseReport, LoadedWorld, OpenedStore,
     OpenedWorld, PackWorldgen, ServerWorld, SpawnPoint, WorldCloser, WorldDatabase,
-    WorldDatabaseError, WorldFolderError, WorldLimits, WorldLock, chunk_data, open_world,
-    open_world_database,
+    WorldDatabaseError, WorldFolderError, WorldLimits, WorldLock, chunk_data, open_existing_world,
+    open_world, open_world_database,
 };
 
 /// The world store the menus use (step M0-5): the worlds of a worlds folder listed, created

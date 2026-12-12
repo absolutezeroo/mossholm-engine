@@ -9,17 +9,31 @@ use bevy::ui_widgets::Button;
 
 use super::theme::UiTheme;
 
-/// A themed button and its stable name, which tools and tests use to find and activate it.
-#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+/// A themed button and its stable name, which tools and tests use to find and activate it
+/// (`play:<world id>` for a button of a list row).
+#[derive(Component, Clone, PartialEq, Eq, Debug)]
 pub struct UiButton {
-    pub name: &'static str,
+    pub name: String,
 }
 
 /// A button named `name` showing `label`; observe its `Activate` to act on it.
-pub fn button(name: &'static str, label: impl Into<String>, theme: &UiTheme) -> impl Bundle {
+pub fn button(name: impl Into<String>, label: impl Into<String>, theme: &UiTheme) -> impl Bundle {
+    sized_button(name.into(), label.into(), theme, theme.button_width)
+}
+
+/// A narrower button, for the actions of a list row.
+pub fn compact_button(
+    name: impl Into<String>,
+    label: impl Into<String>,
+    theme: &UiTheme,
+) -> impl Bundle {
+    sized_button(name.into(), label.into(), theme, theme.compact_button_width)
+}
+
+fn sized_button(name: String, label: String, theme: &UiTheme, width: f32) -> impl Bundle {
     (
         Node {
-            width: px(theme.button_width),
+            width: px(width),
             height: px(theme.button_height),
             border: UiRect::all(px(theme.button_border)),
             border_radius: BorderRadius::all(px(theme.button_radius)),

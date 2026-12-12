@@ -38,7 +38,7 @@ use std::thread::JoinHandle;
 use anyhow::Context as _;
 use bevy::log::{error, info};
 use bevy::prelude::{
-    App, AppExit, Commands, Component, Entity, IntoScheduleConfigs as _, NextState, On, OnEnter,
+    App, AppExit, Commands, Component, Entity, IntoScheduleConfigs as _, NextState, OnEnter,
     OnExit, Query, Res, ResMut, Resource, State, Update, With, World, default, resource_exists,
 };
 use crossbeam_channel::{Receiver, Sender, TryRecvError};
@@ -47,8 +47,7 @@ use game_client::server_metrics::{
     show_server_metrics,
 };
 use game_client::{
-    AppState, LeaveSession, LeavingWork, PlaySolo, ServerConnection, SessionReset, Transport,
-    notify,
+    AppState, LeaveSession, LeavingWork, ServerConnection, SessionReset, Transport, notify,
 };
 use game_net::PROTOCOL_ID;
 use game_server::{
@@ -74,8 +73,13 @@ pub struct WorldSettings {
     pub config: ServerConfig,
     /// The content's registry and the pack's generator settings
     /// ([`game_server::load_core_pack`]): the thread opens (or creates) the world with them.
-    pub content: (BlockRegistry, PackWorldgen),
+    pub content: Content,
+    /// Open only, never create (a world chosen in the world list, perhaps deleted since).
+    pub existing_only: bool,
 }
+
+/// The content's registry and the pack's generator settings ([`game_server::load_core_pack`]).
+pub type Content = (BlockRegistry, PackWorldgen);
 
 /// The server thread, shared by its entity in the client app and by `main` (ADR 0028: `main`
 /// keeps a slot to stop a server still running when the window closes, whatever the runner
@@ -170,7 +174,6 @@ impl Drop for IntegratedServer {
 pub fn plugin(app: &mut App) {
     show_server_metrics(app);
     app.init_resource::<ServerSlots>()
-        .add_observer(play_solo)
         .add_systems(
         Update,
         (
@@ -204,53 +207,42 @@ impl ServerSlots {
     }
 }
 
-/// What Solo starts: kept for every Solo of the title screen (step M0-4; the world list and
-/// creation come with steps M0-5 and M0-6).
-#[derive(Resource)]
-pub struct SoloWorld {
-    /// The server's configuration, read again at each start: `ServerConfig` holds the netcode
-    /// key and is not `Clone` (the integrated server never uses that key).
-    pub config: Box<dyn Fn() -> anyhow::Result<ServerConfig> + Send + Sync>,
-    /// The content's registry and the pack's generator settings, read once.
-    pub content: (BlockRegistry, PackWorldgen),
-}
-
-/// Solo on the title screen: starts the world's server and the session. A server still
-/// running (a click repeated before the state changed) starts nothing more; a failure stays on
-/// the title with its reason.
-fn play_solo(_: On<'_, '_, PlaySolo>, mut commands: Commands<'_, '_>) {
-    commands.queue(|world: &mut World| {
-        let on_title = world
-            .get_resource::<State<AppState>>()
-            .is_some_and(|state| *state.get() == AppState::Title);
-        let running = world
-            .query_filtered::<(), With<IntegratedServer>>()
-            .iter(world)
-            .next()
-            .is_some();
-        if !on_title || running {
-            return;
-        }
-        let Some(solo) = world.get_resource::<SoloWorld>() else {
-            return;
-        };
-        let content = solo.content.clone();
-        let started =
-            (solo.config)().and_then(|config| start(world, WorldSettings { config, content }));
-        match started {
-            Ok(_) => world
-                .resource_mut::<NextState<AppState>>()
-                .set_if_different(AppState::Session),
-            Err(error) => {
-                error!("integrated server: {error:#}");
-                world.insert_resource(game_client::MenuNotice(format!("{error:#}")));
-                // The title again, with the reason and its buttons enabled.
-                world
-                    .resource_mut::<NextState<AppState>>()
-                    .set(AppState::Title);
+/// Starts the world `id` of the worlds folder and enters its session (the Solo screen's
+/// Play, step M0-6): only on the title and when no server thread runs (a Play repeated
+/// before the state changed starts nothing more). A failure shows the title again with the
+/// reason.
+pub fn play(world: &mut World, config: anyhow::Result<ServerConfig>, content: Content) {
+    let on_title = world
+        .get_resource::<State<AppState>>()
+        .is_some_and(|state| *state.get() == AppState::Title);
+    let running = world
+        .query_filtered::<(), With<IntegratedServer>>()
+        .iter(world)
+        .next()
+        .is_some();
+    if !on_title || running {
+        return;
+    }
+    let settings = |config| WorldSettings {
+        config,
+        content,
+        existing_only: true,
+    };
+    match config.and_then(|config| start(world, settings(config))) {
+        Ok(_) => world
+            .resource_mut::<NextState<AppState>>()
+            .set_if_different(AppState::Session),
+        Err(error) => {
+            error!("integrated server: {error:#}");
+            world.insert_resource(game_client::MenuNotice(format!("{error:#}")));
+            // The title's main screen, which shows the reason, with every button enabled
+            // again. Its sub-state must be set: entering `Title` again (`NextState::set`)
+            // would keep the Solo screen as it was (bevy_state 0.20.1).
+            if let Some(mut next) = world.get_resource_mut::<NextState<game_client::MenuScreen>>() {
+                next.set(game_client::MenuScreen::Main);
             }
         }
-    });
+    }
 }
 
 /// Entering `Leaving` stops the integrated server (the session's world is saved and closed).
@@ -299,10 +291,6 @@ fn collect_servers(
 ///
 /// The slot is also kept in [`ServerSlots`] when the client app has it ([`plugin`]).
 pub fn start(client: &mut World, settings: WorldSettings) -> anyhow::Result<ServerSlot> {
-    let WorldSettings {
-        config,
-        content: (content, worldgen),
-    } = settings;
     // A random key per session, kept in memory: never the public dev key, which would let
     // anyone who reaches the server mint tokens (INV-20).
     let key = try_generate_key().context("generating the session's netcode key")?;
@@ -314,10 +302,7 @@ pub fn start(client: &mut World, settings: WorldSettings) -> anyhow::Result<Serv
         .name("server".to_owned())
         .spawn({
             let stop = Arc::clone(&stop);
-            move || {
-                let content = (content, worldgen);
-                run_server(config, content, server_io, key, stop, started, metrics)
-            }
+            move || run_server(settings, server_io, key, stop, started, metrics)
         })
         .context("spawning the server thread")?;
     // This session's mailbox (`plugin` registered the diagnostics once).
@@ -472,8 +457,11 @@ fn metrics_sample(metrics: &ServerMetrics) -> ServerMetricsSample {
 /// also sent to the client (`Progress::Failed`): before the netcode server started, nothing
 /// else would tell it.
 fn run_server(
-    config: ServerConfig,
-    (content, worldgen): (BlockRegistry, PackWorldgen),
+    WorldSettings {
+        config,
+        content: (content, worldgen),
+        existing_only,
+    }: WorldSettings,
     link: CrossbeamIo,
     key: Key,
     stop: Arc<AtomicBool>,
@@ -487,6 +475,7 @@ fn run_server(
     };
     let result = open_and_run(
         config,
+        existing_only,
         &content,
         &worldgen,
         link,
@@ -510,6 +499,7 @@ fn run_server(
 )]
 fn open_and_run(
     config: ServerConfig,
+    existing_only: bool,
     content: &BlockRegistry,
     worldgen: &PackWorldgen,
     link: CrossbeamIo,
@@ -518,7 +508,11 @@ fn open_and_run(
     progress: &mut ProgressSender,
     metrics: ServerMetricsPublisher,
 ) -> anyhow::Result<()> {
-    let opened = game_server::open_world(&config, content, worldgen)?;
+    let opened = if existing_only {
+        game_server::open_existing_world(&config, content, worldgen)?
+    } else {
+        game_server::open_world(&config, content, worldgen)?
+    };
     let OpenedStore { world, closer } = game_server::open_world_database(&config, opened, content)?;
     game_server::log_world(&world);
     let ran = run_world(config, world, link, key, stop, progress, metrics);
