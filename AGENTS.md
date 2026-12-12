@@ -36,7 +36,7 @@ Show the command you ran and its output before saying "it passes".
 | Fly benchmark (frame pacing, two builds) | `cargo build -p game --profile profiling --features debug_remote`, then `cargo xtask fly-bench target/profiling/game.exe --label a` (one per build, alternately), then `cargo xtask fly-bench --compare target/fly-bench/fly-a-*.jsonl target/fly-bench/fly-b-*.jsonl`; skill `debug-running-game` |
 | Menu loop on the real game (title, Solo, New world, Play, leave, Play again, Delete, Quit; screenshots) | `cargo build -p game --features debug_remote`, then `cargo xtask menu-check target/debug/game.exe` (opens the window about a minute: ask first); skill `debug-running-game` |
 | Mesher bench | `cargo bench -p game_voxel --bench mesher` |
-| Run | Single player (client + integrated server): `cargo run -p game`. Network: `cargo run -p game_server` then `cargo run -p game_client --features dev` (the client retries until the server answers) |
+| Run | Single player (client + integrated server): `cargo run -p game` (title, Solo). Network: `cargo run -p game_server`, then `VOXEL_CONNECT_ADDR=127.0.0.1:5000 cargo run -p game_client --features dev` (joins at once and retries until the server answers), or without the variable the title's Multiplayer screen (Join); `cargo run -p game --features dev` offers both |
 
 Prefer `cargo xtask …` over shell scripts: it is the repository's entry point.
 

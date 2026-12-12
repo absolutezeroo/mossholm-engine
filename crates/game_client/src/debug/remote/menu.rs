@@ -7,7 +7,7 @@
 //! pause menu will).
 //!
 //! Returns `{state, screen, phase, notice, buttons}`: the `AppState` (`title`, `session`,
-//! `leaving`), the title's screen (`main`, `solo`, `create_world`) else `null`, the
+//! `leaving`), the title's screen (`main`, `solo`, `create_world`, `multiplayer`) else `null`, the
 //! `ClientPhase` in a session (`offline`, `connecting`, `awaiting_announce`,
 //! `loading_content`, `in_game`) else `null`, the title's notice or `null`, and the buttons
 //! on screen (`{name, disabled}`, sorted by name), as they were before this request acted.
@@ -98,6 +98,7 @@ pub fn screen_name(screen: MenuScreen) -> &'static str {
         MenuScreen::Main => "main",
         MenuScreen::Solo => "solo",
         MenuScreen::CreateWorld => "create_world",
+        MenuScreen::Multiplayer => "multiplayer",
     }
 }
 

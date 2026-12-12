@@ -130,7 +130,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `(crate root)`, `config::origin`
   - used by: `config::check`, `config::source`, `config::template`, `game_client::settings`, `game_client::settings::disk`, `game_client::settings::layer`, `game_client::settings::read`, `game_server::config::key`, `game_server::config::settings`, `game_server::world::folder`, `game_server::world::folder::meta`
 - **`config::origin`** `crates/game_content/src/config/origin.rs`: Where a configuration value came from, kept next to the value for errors and for the start-up log of the effective configuration.
-  - used by: `config::check`, `config::error`, `config::source`, `config::template`, `game_client::settings`, `game_client::settings::locate`, `game_client::settings::read`, `game_server::config::key`, `game_server::config::settings`, `game_server::world::folder`, `game_server::world::folder::meta`, `game_server::world::store`
+  - used by: `config::check`, `config::error`, `config::source`, `config::template`, `game_client::settings`, `game_client::settings::locate`, `game_client::settings::read`, `game_client (bin)`, `game_server::config::key`, `game_server::config::settings`, `game_server::world::folder`, `game_server::world::folder::meta` and 1 more
 - **`config::source`** `crates/game_content/src/config/source.rs`: Reading one layer from its source: a RON file's contents, or one environment variable.
   - uses: `(crate root)`, `config::error`, `config::origin`
   - used by: `game_client::settings`, `game_client::settings::disk`, `game_client::settings::layer`, `game_server::config::disk`, `game_server::config::key`, `game_server::config::settings`, `game_server::world::folder::meta`
@@ -307,10 +307,10 @@ Networking glue shared by client and server: channels, messages, replicated comp
 Bevy game client: cartoon voxel rendering, input, local player prediction, interpolation of remote entities.
 
 - **`(crate root)`** `crates/game_client/src/lib.rs`
-  - uses: `game_content::character`, `game_sim`, `game_net`, `app_state`, `character`, `debug`, `menu`, `net`, `player`, `player::camera`, `session`, `settings::view`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::slabs`, `toon`, `toon::lighting`, `toon::outline`, `ui`
+  - uses: `game_content::character`, `game_sim`, `game_net`, `app_state`, `character`, `debug`, `menu`, `menu::multiplayer`, `net`, `player`, `player::camera`, `session`, `settings::view`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::slabs`, `toon`, `toon::lighting`, `toon::outline`, `ui`
   - used by: `game_client (bin)`, `game`
 - **`app_state`** `crates/game_client/src/app_state.rs`: The client's top-level state (ADR 0028, step M0-1): the title menu, a session with a server, or leaving one.
-  - used by: `(crate root)`, `debug::remote::menu`, `menu`, `menu::loading`, `menu::saving`, `net::connection`, `net::pre_game`, `player::camera`, `session`, `terrain::chunks`, `game_client (bin)`, `game::integrated` and 1 more
+  - used by: `(crate root)`, `debug::remote::menu`, `menu`, `menu::loading`, `menu::multiplayer`, `menu::saving`, `net::connection`, `net::pre_game`, `player::camera`, `session`, `terrain::chunks`, `game_client (bin)` and 2 more
 - **`character`** `crates/game_client/src/character.rs`: Modular voxel characters (step 1 of the pipeline in the "Optimized modular voxel characters" report): the skeleton glb is spawned once per player through `WorldAssetRoot`, the parts of its look become rigid children of the bones, and one shared `AnimationGraph` drives every character from its simulated motion.
   - uses: `game_content::character`, `character::animation`, `character::assets`, `character::material`, `character::spawn`
   - used by: `(crate root)`, `character::assets`, `character::spawn`
@@ -392,29 +392,32 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `game_voxel::spatial::coords`, `game_protocol::edit`, `game_sim::physics::movement`, `game_sim::physics::player`, `coords`, `debug`, `player::control`, `settings::view`, `toon`
   - used by: `debug`
 - **`menu`** `crates/game_client/src/menu.rs`: The menus (ADR 0028, steps M0-4 and M0-6 of `reports/First game menu M0.md`), built from the UI kit (`crate::ui`).
-  - uses: `app_state`, `menu::create`, `menu::loading`, `menu::saving`, `menu::solo`, `menu::title`
-  - used by: `(crate root)`, `debug::remote::menu`, `menu::create`, `menu::solo`, `menu::title`, `game::integrated`
+  - uses: `app_state`, `menu::create`, `menu::loading`, `menu::multiplayer`, `menu::saving`, `menu::solo`, `menu::title`
+  - used by: `(crate root)`, `debug::remote::menu`, `menu::create`, `menu::multiplayer`, `menu::solo`, `menu::title`, `game::integrated`
 - **`menu::create`** `crates/game_client/src/menu/create.rs`: The world creation form (`MenuScreen::CreateWorld`, step M0-6): a name (any text, checked again by the binary) and an optional seed (digits only, `EditableTextFilter`; empty = random), Create (or Enter in a field) and Cancel.
   - uses: `menu`, `menu::solo`, `menu::title`, `ui::button`, `ui::theme`
-  - used by: `debug::remote::menu`, `menu`
+  - used by: `debug::remote::menu`, `menu`, `menu::multiplayer`
 - **`menu::loading`** `crates/game_client/src/menu/loading.rs`: The loading screen (step M0-7): from the start of a session until the local player is in the world, an opaque screen says what the client waits for (the world starting, the connection, the server's content, the player), so the empty sky before the first chunks and the player is never seen.
-  - uses: `app_state`, `menu::title`, `net::pre_game`, `player::control`, `ui::theme`
+  - uses: `app_state`, `menu::title`, `net::pre_game`, `player::control`, `session`, `ui::button`, `ui::theme`
   - used by: `menu`
+- **`menu::multiplayer`** `crates/game_client/src/menu/multiplayer.rs`: The Multiplayer screen (`MenuScreen::Multiplayer`, step M0-9): a server's address (prefilled from `client.ron`'s `connect_addr`, `JoinDefaults`) and Join, which starts a session over UDP; Back.
+  - uses: `app_state`, `menu`, `menu::create`, `menu::title`, `net::connection`, `ui::button`, `ui::theme`
+  - used by: `(crate root)`, `menu`
 - **`menu::saving`** `crates/game_client/src/menu/saving.rs`: The leaving screen (step M0-7): while `AppState::Leaving` lasts, an opaque screen says "Saving world..." when the session left work behind (`LeavingWork`: the `game` binary's integrated server saving and closing its world), else "Leaving...".
   - uses: `app_state`, `menu::title`, `session`, `ui::theme`
   - used by: `menu`
 - **`menu::solo`** `crates/game_client/src/menu/solo.rs`: The world list (`MenuScreen::Solo`, step M0-6): the worlds of the binary's worlds folder (`WorldList`, filled by the binary that offers Solo), each with Play and Delete (after a confirmation), and Back.
   - uses: `menu`, `menu::title`, `ui::button`, `ui::theme`
   - used by: `menu`, `menu::create`, `game::solo`
-- **`menu::title`** `crates/game_client/src/menu/title.rs`: The title's main screen (`MenuScreen::Main`): the game's name, why the last session ended (`MenuNotice`), Solo when the binary can start a world (`SoloAvailable`: it opens the world list, `MenuScreen::Solo`), and Quit.
+- **`menu::title`** `crates/game_client/src/menu/title.rs`: The title's main screen (`MenuScreen::Main`): the game's name, why the last session ended (`MenuNotice`), Solo when the binary can start a world (`SoloAvailable`: it opens the world list, `MenuScreen::Solo`), Multiplayer (`MenuScreen::Multiplayer`) and Quit.
   - uses: `menu`, `session`, `ui::button`, `ui::theme`
-  - used by: `menu`, `menu::create`, `menu::loading`, `menu::saving`, `menu::solo`, `game`
+  - used by: `menu`, `menu::create`, `menu::loading`, `menu::multiplayer`, `menu::saving`, `menu::solo`, `game`
 - **`net`** `crates/game_client/src/net.rs`: The client side of the network: the connection to the server, the world it pushes (chunks) and the player entities it replicates. game_sim runs on the client for prediction only, through game_net's bridges (`NetClientPlugin`).
   - uses: `net::connection`, `net::edits`, `net::players`, `net::pre_game`, `net::view_distance`, `net::world_sync`, `session`
   - used by: `(crate root)`
 - **`net::connection`** `crates/game_client/src/net/connection.rs`: Connecting to the server.
   - uses: `game_net::connection`, `game_net::protocol`, `app_state`, `session`
-  - used by: `net`, `net::pre_game`, `settings::layer`, `settings::sections`, `game_client (bin)`, `game::integrated`
+  - used by: `menu::multiplayer`, `net`, `net::pre_game`, `settings::layer`, `settings::sections`, `game_client (bin)`, `game::integrated`
 - **`net::edits`** `crates/game_client/src/net/edits.rs`: Predicted block edits (ADR 0014, Minecraft's sequence model): the client applies its edit at once, sends it with an increasing `seq`, and keeps the prediction until the server acknowledges that `seq`.
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_protocol::edit`, `game_sim::edit`
   - used by: `net`, `net::world_sync`, `player::control`
@@ -444,7 +447,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `debug::overlay`, `debug::status`, `debug::views`, `menu::loading`, `net::players`, `player`, `player::camera`, `settings::layer`, `settings::sections`, `terrain::meshing`
 - **`session`** `crates/game_client/src/session.rs`: The client's session lifecycle (ADR 0028, step M0-2): leaving a session, on request or when the connection is lost, and the reset that makes the next session start from exactly the state of a fresh app.
   - uses: `game_sim::world`, `app_state`
-  - used by: `(crate root)`, `debug::remote::menu`, `menu::saving`, `menu::title`, `net`, `net::connection`, `net::pre_game`, `net::world_sync`, `player::aim`, `player::control`, `terrain::chunks`, `terrain::meshing` and 1 more
+  - used by: `(crate root)`, `debug::remote::menu`, `menu::loading`, `menu::saving`, `menu::title`, `net`, `net::connection`, `net::pre_game`, `net::world_sync`, `player::aim`, `player::control`, `terrain::chunks` and 2 more
 - **`settings`** `crates/game_client/src/settings.rs`: Client settings (ADR 0020, INV-22): `client.ron` in the user config folder < allowlisted `VOXEL_*` variables (no command-line flag yet), read once at start-up, never in the tick.
   - uses: `game_content::config::check`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_net::connection`, `content`, `settings::layer`
   - used by: `settings::disk`, `settings::layer`, `game_client (bin)`
@@ -516,14 +519,14 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `(crate root)`
 - **`ui::button`** `crates/game_client/src/ui/button.rs`: The themed button: `bevy_ui_widgets::Button` (it triggers `Activate` on a click, or on Enter or Space while focused) with the `UiTheme` colours for hover, press and disabled.
   - uses: `ui::theme`
-  - used by: `debug::remote::menu`, `menu::create`, `menu::solo`, `menu::title`, `ui`
+  - used by: `debug::remote::menu`, `menu::create`, `menu::loading`, `menu::multiplayer`, `menu::solo`, `menu::title`, `ui`
 - **`ui::theme`** `crates/game_client/src/ui/theme.rs`: `UiTheme`: the sizes and colours of the menu widgets, in one place.
-  - used by: `menu::create`, `menu::loading`, `menu::saving`, `menu::solo`, `menu::title`, `ui`, `ui::button`
+  - used by: `menu::create`, `menu::loading`, `menu::multiplayer`, `menu::saving`, `menu::solo`, `menu::title`, `ui`, `ui::button`
 - **`units`** `crates/game_client/src/units.rs`: The simulation's units for display and animation: `game_sim` counts lengths in fixed point (1/4096 of a block, `SUB_BLOCK_UNITS`) and velocities per tick (`TICK_HZ`); the client shows and animates blocks and blocks per second.
   - uses: `game_voxel::spatial::fixed`, `game_sim`
   - used by: `character::animation`, `debug::overlay`, `debug::remote::status`, `player::aim`, `player::camera`
-- **`game_client (bin)`** `crates/game_client/src/main.rs`: Standalone network client: joins a server process over UDP (`connect_addr` of the player's `client.ron`, or `VOXEL_CONNECT_ADDR`).
-  - uses: `(crate root)`, `app_state`, `content`, `net::connection`, `settings`, `settings::disk`, `stop`
+- **`game_client (bin)`** `crates/game_client/src/main.rs`: Standalone network client: opens on the title (Multiplayer: a server's address, then Join); with `connect_addr` set (the player's `client.ron` or `VOXEL_CONNECT_ADDR`) it joins that server at once, as the development loop expects (step M0-9).
+  - uses: `game_content::config::origin`, `(crate root)`, `app_state`, `content`, `net::connection`, `settings`, `settings::disk`, `stop`
 
 ## game_server
 

@@ -7,17 +7,21 @@
 //! - `solo`: the world list ([`WorldList`], filled by the binary): Play, Delete with a
 //!   confirmation, New world, Back; every action is a [`SoloRequest`] the binary answers.
 //! - `create`: the new world form: a name and an optional seed ([`SoloRequest::Create`]).
+//! - `multiplayer`: a server's address and Join (a UDP session; the `dev` feature only, until
+//!   connect tokens exist).
 //! - `loading`: from a session's start until the local player is in the world, what the
 //!   client waits for, over an opaque screen (no empty sky).
 //! - `saving`: while leaving, "Saving world..." until the session's work is done.
 
 mod create;
 mod loading;
+mod multiplayer;
 mod saving;
 mod solo;
 mod title;
 
 pub use create::{UiField, read_form};
+pub use multiplayer::{CAN_JOIN, JoinDefaults, parse_address};
 pub use solo::{SoloRequest, WorldEntry, WorldList, WorldStatus, last_played_text};
 pub use title::{SoloAvailable, TitleAction};
 
@@ -33,10 +37,11 @@ pub enum MenuScreen {
     Main,
     Solo,
     CreateWorld,
+    Multiplayer,
 }
 
 pub fn plugin(app: &mut App) {
     app.add_sub_state::<MenuScreen>()
         .add_plugins((title::plugin, solo::plugin, create::plugin))
-        .add_plugins((loading::plugin, saving::plugin));
+        .add_plugins((loading::plugin, saving::plugin, multiplayer::plugin));
 }

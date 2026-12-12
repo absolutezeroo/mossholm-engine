@@ -1,7 +1,7 @@
 //! The loading screen headless: shown from a session's start, its line following the phase,
 //! gone once the local player exists (the empty sky before it is never seen).
 
-use super::super::title::tests::{menu_app, texts};
+use super::super::title::tests::{menu_app, press, texts};
 use super::*;
 
 fn session_app() -> App {
@@ -62,3 +62,20 @@ fn the_screen_goes_with_a_session_that_ends_first() {
     app.update();
     assert!(!shown(&mut app));
 }
+
+/// Cancel gives up a session still loading (a server that does not answer).
+#[test]
+fn cancel_leaves_the_session() {
+    let mut app = session_app();
+    app.init_resource::<Left>().add_observer(
+        |_: On<'_, '_, LeaveSession>, mut left: ResMut<'_, Left>| {
+            left.0 += 1;
+        },
+    );
+    press(&mut app, "cancel-loading");
+    assert_eq!(app.world().resource::<Left>().0, 1);
+}
+
+/// How many `LeaveSession` were triggered (the session plugin, which answers it, is not here).
+#[derive(Resource, Default)]
+struct Left(u32);

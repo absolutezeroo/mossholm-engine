@@ -74,6 +74,7 @@ pub(in crate::menu) fn screen(app: &App) -> MenuScreen {
 fn the_title_offers_solo_only_when_the_binary_can_start_a_world() {
     let mut app = menu_app(true, None);
     assert!(button(&mut app, "solo").is_some());
+    assert!(button(&mut app, "multiplayer").is_some());
     assert!(button(&mut app, "quit").is_some());
     let mut app = menu_app(false, None);
     assert!(button(&mut app, "solo").is_none());

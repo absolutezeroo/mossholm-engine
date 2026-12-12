@@ -7,13 +7,22 @@ use bevy::prelude::*;
 
 use super::title::{screen_root_in, text};
 use crate::ClientPhase;
+use bevy::ui::InteractionDisabled;
+use bevy::ui_widgets::Activate;
+
 use crate::app_state::AppState;
 use crate::player::control::LocalPlayer;
+use crate::session::LeaveSession;
+use crate::ui::button::button;
 use crate::ui::theme::UiTheme;
 
 /// The loading screen's root.
 #[derive(Component)]
 struct LoadingScreen;
+
+/// The loading screen's Cancel.
+#[derive(Component)]
+struct CancelLoading;
 
 /// Its line saying what is awaited.
 #[derive(Component)]
@@ -26,7 +35,8 @@ pub fn plugin(app: &mut App) {
             follow_loading
                 .run_if(in_state(AppState::Session))
                 .run_if(any_with_component::<LoadingScreen>),
-        );
+        )
+        .add_observer(cancel_loading);
 }
 
 /// What the client waits for in `phase` (`None`: the session's phase is not known yet).
@@ -57,7 +67,19 @@ fn open_loading(mut commands: Commands<'_, '_>, theme: Res<'_, UiTheme>) {
                 text(loading_text(None), theme.button_font_size, theme.text),
                 LoadingText,
             ));
+            screen.spawn((button("cancel-loading", "Cancel", &theme), CancelLoading));
         });
+}
+
+/// Cancel leaves the session (`LeaveSession` acts only in a session, once).
+fn cancel_loading(
+    activate: On<'_, '_, Activate>,
+    buttons: Query<'_, '_, Has<InteractionDisabled>, With<CancelLoading>>,
+    mut commands: Commands<'_, '_>,
+) {
+    if buttons.get(activate.entity) == Ok(false) {
+        commands.trigger(LeaveSession);
+    }
 }
 
 /// Keeps the line in step with the phase; removes the screen once the local player exists.

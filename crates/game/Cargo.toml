@@ -15,6 +15,9 @@ default = []
 # The client's local debug channel (ADR 0027): `cargo run -p game --features debug_remote`.
 # Dev only, never a default.
 debug_remote = ["game_client/debug_remote"]
+# Network play from the Multiplayer screen with the public dev netcode key (step M0-9): the
+# client's `dev` feature. Dev only, never a default, never shipped.
+dev = ["game_client/dev"]
 
 [dependencies]
 # The only crate allowed to depend on both (`cargo xtask deps-check`, ADR 0018).

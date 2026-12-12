@@ -39,8 +39,8 @@ pub use debug::remote as debug_remote;
 pub use debug::server_metrics;
 /// The title screen's requests (ADR 0028, step M0-4).
 pub use menu::{
-    MenuScreen, SoloAvailable, SoloRequest, TitleAction, UiField, WorldEntry, WorldList,
-    WorldStatus, last_played_text, read_form,
+    CAN_JOIN, JoinDefaults, MenuScreen, SoloAvailable, SoloRequest, TitleAction, UiField,
+    WorldEntry, WorldList, WorldStatus, last_played_text, parse_address, read_form,
 };
 /// The client's phase with the server (step N8-5).
 pub use net::ClientPhase;
@@ -103,6 +103,11 @@ pub fn build_app(
     // (`terrain::material`), then removed.
     let looks = PackLooks(std::mem::take(&mut textures.pack));
     let ambient_brightness = settings.sections.lighting.ambient_brightness;
+    // The Multiplayer screen's starting point (step M0-9).
+    app.insert_resource(menu::JoinDefaults {
+        address: settings.connect_addr.value,
+        client_id: settings.client_id.as_ref().map(|id| id.value),
+    });
     settings.insert_into(&mut app);
     app.add_plugins((
         stop::default_plugins(

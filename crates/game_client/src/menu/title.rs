@@ -1,6 +1,6 @@
 //! The title's main screen (`MenuScreen::Main`): the game's name, why the last session ended
 //! ([`MenuNotice`]), Solo when the binary can start a world ([`SoloAvailable`]: it opens the
-//! world list, `MenuScreen::Solo`), and Quit.
+//! world list, `MenuScreen::Solo`), Multiplayer (`MenuScreen::Multiplayer`) and Quit.
 
 use bevy::input_focus::AutoFocus;
 use bevy::input_focus::tab_navigation::TabGroup;
@@ -22,6 +22,7 @@ pub struct SoloAvailable;
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TitleAction {
     Solo,
+    Multiplayer,
     Quit,
 }
 
@@ -101,6 +102,10 @@ fn spawn_title(
             if solo.is_some() {
                 screen.spawn((button("solo", "Solo", &theme), TitleAction::Solo, AutoFocus));
             }
+            screen.spawn((
+                button("multiplayer", "Multiplayer", &theme),
+                TitleAction::Multiplayer,
+            ));
             screen.spawn((button("quit", "Quit", &theme), TitleAction::Quit));
         });
 }
@@ -122,6 +127,7 @@ fn on_activate(
     }
     match action {
         TitleAction::Solo => next.set_if_different(MenuScreen::Solo),
+        TitleAction::Multiplayer => next.set_if_different(MenuScreen::Multiplayer),
         TitleAction::Quit => {
             exit.write(AppExit::Success);
         }
