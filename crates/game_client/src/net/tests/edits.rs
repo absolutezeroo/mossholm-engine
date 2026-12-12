@@ -153,9 +153,9 @@ impl Game {
         let mut server = App::new();
         server.add_plugins((MinimalPlugins, ServerPlugin));
         world(stone).insert_into(&mut server);
-        server
-            .insert_resource(Blocks(registry.clone()))
-            .insert_resource(limits);
+        game_server::insert_world_registry(&mut server, registry.clone())
+            .expect("the core registry's snapshot builds");
+        server.insert_resource(limits);
         server.finish();
         server.cleanup();
         let endpoint = server.world_mut().spawn(netcode_server()).id();

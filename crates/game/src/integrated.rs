@@ -38,7 +38,6 @@ use game_net::PROTOCOL_ID;
 use game_server::{
     FlightPolicy, HostLink, LoadedWorld, OpenedStore, ServerConfig, ServerMetrics, WorldCloser,
 };
-use game_sim::Blocks;
 use lightyear::crossbeam::CrossbeamIo;
 use lightyear::netcode::{Key, try_generate_key};
 use lightyear::prelude::server::NetcodeConfig;
@@ -243,11 +242,12 @@ fn run_server(
         // `streaming_radius` (ADR 0014, amendment of 2026-12-10), like Minecraft's single
         // player; an explicitly configured `streaming_radius` still caps it.
         .insert_resource(config.integrated_streaming_limits())
-        .insert_resource(Blocks(world.registry))
         .insert_resource(world.database)
         .insert_resource(world.loads)
         .insert_resource(world.player_loads)
         .insert_resource(world.player_ids);
+    game_server::insert_world_registry(&mut app, world.registry)
+        .context("building the registry snapshot the client receives")?;
     // Never blocks the tick: a latest-wins mailbox (INV-09).
     game_server::publish_metrics(&mut app, move |snapshot| {
         metrics.publish(metrics_sample(snapshot));

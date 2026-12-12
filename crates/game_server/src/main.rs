@@ -11,13 +11,13 @@ use std::io::Write as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use anyhow::Context as _;
 use bevy::log::LogPlugin;
 // Not the prelude glob: its `Context` extension trait clashes with `anyhow::Context`.
 use bevy::log::{info, warn};
 use bevy::prelude::{App, AppExit, default};
 use game_net::PROTOCOL_ID;
 use game_server::{Exposure, ServerConfig, env};
-use game_sim::Blocks;
 use lightyear::prelude::server::{NetcodeConfig, ServerUdpIo};
 use lightyear::prelude::{Linked, LocalAddr};
 
@@ -103,16 +103,17 @@ fn main() -> anyhow::Result<()> {
     game_server::log_world(&world);
     if world.registry != content {
         // ponytail: network clients build their registry from their own pack files, in
-        // content order, until they receive the server's (ADR 0012, step N8).
+        // content order, until they receive the server's (ADR 0012, step N8-6).
         warn!(
             "this world's block ids differ from the content's order (blocks were added or \
-             removed since it was created): network clients will show and predict wrong \
-             blocks until the registry snapshot (ADR 0012, step N8)"
+             removed since it was created): network clients, whose registry follows their own \
+             pack, are refused until the registry snapshot (ADR 0012, step N8-6)"
         );
     }
     let spawn = game_server::generate_world(&config, &world)?;
-    app.insert_resource(Blocks(world.registry))
-        .insert_resource(world.database)
+    game_server::insert_world_registry(&mut app, world.registry)
+        .context("building the registry snapshot clients receive")?;
+    app.insert_resource(world.database)
         .insert_resource(world.loads)
         .insert_resource(world.player_loads)
         .insert_resource(world.player_ids);

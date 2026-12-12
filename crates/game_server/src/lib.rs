@@ -36,8 +36,9 @@ pub use config::{
 };
 pub use metrics::{ServerMetrics, SlowTickSettings, TickTimes, TickWork, publish_metrics};
 pub use session::{
-    FlightPolicy, HostLink, JoinLimits, JoinRefusal, LastSaved, LinkIdentity, Placing, PlayerIds,
-    SessionPlayer, Sessions,
+    ContentSnapshot, FlightPolicy, HostLink, JoinLimits, JoinRefusal, LastSaved, LinkIdentity,
+    LinkPhase, Placing, PlayerIds, PreGameViolations, SessionPlayer, Sessions,
+    insert_world_registry,
 };
 pub use shutdown::{
     FinalSave, FinalSaveReport, RunOutcome, ShutdownSettings, Stopping, run, running,

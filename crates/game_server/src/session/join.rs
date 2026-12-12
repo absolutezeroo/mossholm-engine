@@ -32,7 +32,7 @@ use game_persistence::{
 use game_protocol::{MoveInput, PlayerId};
 use game_sim::{MoveState, TICK_HZ, Tick, player_bundle};
 use game_voxel::SubBlockPos;
-use lightyear::prelude::PeerId;
+use lightyear::prelude::{PeerId, ReplicationSender};
 
 use super::FlightPolicy;
 use super::ids::PlayerIds;
@@ -270,14 +270,16 @@ pub(crate) struct JoinContext<'w> {
 }
 
 impl JoinContext<'_> {
-    /// Starts the join of `link` (identity `identity`, netcode peer `peer`): refused, done
-    /// at once (no world database), or left to [`advance_joins`].
+    /// Starts the join of `link` (identity `identity`, netcode peer `peer`, the view
+    /// distance its client asked for before `Ready`): refused, done at once (no world
+    /// database), or left to [`advance_joins`].
     pub(crate) fn start(
         &mut self,
         commands: &mut Commands<'_, '_>,
         link: Entity,
         peer: PeerId,
         identity: IdentityKey,
+        view_request: Option<u8>,
     ) {
         if let Err(refusal) = self.sessions.admit(&identity) {
             self.refuse(&identity, refusal);
@@ -316,7 +318,7 @@ impl JoinContext<'_> {
                     yaw: 0,
                     flying: false,
                 },
-                view_request: None,
+                view_request,
             };
             self.spawn_player(commands, link, peer, &identity, joined);
             return;
@@ -327,7 +329,7 @@ impl JoinContext<'_> {
             started: *self.tick,
             load: None,
             retry_in: 0,
-            view_request: None,
+            view_request,
         });
     }
 
@@ -553,9 +555,14 @@ impl JoinContext<'_> {
         if let Some(chunks) = view_request {
             stream.request_view(chunks);
         }
-        commands
-            .entity(link)
-            .insert((EditLimiter::new(*self.tick, &self.edit_limits), stream));
+        // `ReplicationSender` only now (step N8-3, review): a link replicates nothing before
+        // its player exists, not even the other players (lightyear admits a link into
+        // replication when it gains the sender, and then sends what already exists).
+        commands.entity(link).insert((
+            EditLimiter::new(*self.tick, &self.edit_limits),
+            stream,
+            ReplicationSender,
+        ));
         self.sessions.online.insert(player, entity);
         // The provider, never the subject (the netcode id of a development client is one).
         info!(

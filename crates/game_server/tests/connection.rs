@@ -19,15 +19,18 @@ use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use game_net::{
     DEV_PRIVATE_KEY, IntentChannel, LocalInputMarker, MoveAction, MoveActionState, NetClientPlugin,
-    PROTOCOL_ID, WriteMoveInput,
+    PROTOCOL_ID, PreGameChannel, WriteMoveInput,
 };
 use game_persistence::IdentityKey;
-use game_protocol::{ChunkPayload, ClientIntent, MoveInput, WorldToClient};
+use game_protocol::{
+    ChunkPayload, ClientIntent, MoveInput, PreGameToClient, PreGameToServer, RefusalReason,
+    WireContentHash, WorldToClient,
+};
 use game_server::streaming::{ChunkStream, Interest, StreamingLimits, message_cost};
 use game_server::world::{ChunkGeneration, ChunkResidency};
 use game_server::{
-    ChunkMessages, FlightPolicy, HostLink, LinkIdentity, PlayerIds, ServerPlugin, ServerWorld,
-    SessionPlayer, Sessions, SpawnPoint, WorldLimits,
+    ChunkMessages, ContentSnapshot, FlightPolicy, HostLink, LinkIdentity, LinkPhase, PlayerIds,
+    PreGameViolations, ServerPlugin, ServerWorld, SessionPlayer, Sessions, SpawnPoint, WorldLimits,
 };
 use game_sim::{
     Blocks, FLY_MOMENTUM, FLY_SPEED_MAX, FLY_VERTICAL_ACCEL, LocalTickPlugin, MoveAbilities,
@@ -40,8 +43,8 @@ use lightyear::prelude::client::{Client, Connect, Disconnect, LocalTimelineSync,
 use lightyear::prelude::server::NetcodeConfig;
 use lightyear::prelude::{
     Authentication, Connected, Controlled, ControlledBy, Link, LinkOf, Linked, MessageReceiver,
-    MessageRegistry, MessageSender, PeerAddr, PingConfig, PingManager, Predicted,
-    ReplicationReceiver,
+    MessageRegistry, MessageSender, NetworkTarget, PeerAddr, PingConfig, PingManager, Predicted,
+    Replicate, ReplicationReceiver,
 };
 
 const SERVER_ADDR: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 5000);
@@ -95,6 +98,56 @@ struct NetOptions {
     auto_ack: bool,
     /// The client's netcode id: its identity is `dev_client(client_id)` (step S4c-9).
     client_id: u64,
+    /// How the client answers the server's content announcement (step N8-3).
+    handshake: Handshake,
+}
+
+/// How the test client answers the server's `Announce` (step N8-3).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Handshake {
+    /// `Ready` with the announced hash: a client with the server's content.
+    Ready,
+    /// Nothing: the test drives the handshake itself.
+    Silent,
+    /// `Ready` with another hash: a client with other content.
+    OtherContent,
+}
+
+/// Client: the pre-game messages received, and how to answer `Announce`.
+#[derive(Resource)]
+struct PreGame {
+    handshake: Handshake,
+    received: Vec<PreGameToClient>,
+}
+
+/// Client: records the server's pre-game messages and answers `Announce` as [`PreGame`] says
+/// (the `game_client` shim answers with its own registry's hash).
+fn answer_pre_game(
+    mut clients: Query<
+        '_,
+        '_,
+        (
+            &mut MessageReceiver<PreGameToClient>,
+            &mut MessageSender<PreGameToServer>,
+        ),
+    >,
+    mut pre_game: ResMut<'_, PreGame>,
+) {
+    for (mut receiver, mut sender) in &mut clients {
+        for message in receiver.receive() {
+            if let PreGameToClient::Announce { content_hash } = message {
+                let answer = match pre_game.handshake {
+                    Handshake::Ready => Some(content_hash),
+                    Handshake::OtherContent => Some(WireContentHash([0xee; 32])),
+                    Handshake::Silent => None,
+                };
+                if let Some(content_hash) = answer {
+                    sender.send::<PreGameChannel>(PreGameToServer::Ready { content_hash });
+                }
+            }
+            pre_game.received.push(message);
+        }
+    }
 }
 
 impl Default for NetOptions {
@@ -107,6 +160,7 @@ impl Default for NetOptions {
             join: game_server::JoinLimits::default(),
             auto_ack: true,
             client_id: 1,
+            handshake: Handshake::Ready,
         }
     }
 }
@@ -169,6 +223,7 @@ impl Net {
             join,
             auto_ack,
             client_id,
+            handshake,
         } = options;
         let now = Instant::now();
         let registry = registry();
@@ -199,8 +254,8 @@ impl Net {
                 }
             }
         }
+        game_server::insert_world_registry(&mut server, registry.clone()).unwrap();
         server
-            .insert_resource(Blocks(registry.clone()))
             .insert_resource(limits)
             .insert_resource(world)
             .insert_resource(flight);
@@ -232,7 +287,11 @@ impl Net {
                 auto_ack,
                 ..default()
             })
-            .add_systems(Update, drain_world_messages);
+            .insert_resource(PreGame {
+                handshake,
+                received: Vec::new(),
+            })
+            .add_systems(Update, (drain_world_messages, answer_pre_game));
         client.finish();
         client.cleanup();
         // `CrossbeamIo::new_pair`, with a spare sender to the client (`_keep_open`).
@@ -2122,4 +2181,237 @@ fn players_come_back_where_they_left_across_restarts() {
         );
     }
     db.writer.shutdown().unwrap();
+}
+
+/// Step N8-3: the server's phase of the test link.
+fn link_phase(net: &Net) -> Option<LinkPhase> {
+    net.server.world().get::<LinkPhase>(net.link).cloned()
+}
+
+/// Step N8-3: a connected client gets the content announced and nothing else: no player is
+/// created, nothing is replicated and no chunk is sent until it answers `Ready` with the
+/// announced hash; then its player spawns and the chunks come. A view distance asked before
+/// `Ready` is kept for the spawn.
+#[test]
+fn nothing_is_replicated_nor_streamed_before_ready() {
+    let mut net = Net::with(NetOptions {
+        handshake: Handshake::Silent,
+        ..NetOptions::default()
+    });
+    net.view(&[5]);
+    net.steps(60);
+    let announced = net.server.world().resource::<ContentSnapshot>().hash();
+    assert_eq!(
+        net.client.world().resource::<PreGame>().received,
+        [PreGameToClient::Announce {
+            content_hash: announced
+        }]
+    );
+    assert!(matches!(
+        link_phase(&net),
+        Some(LinkPhase::AwaitingContent {
+            announced: true,
+            snapshot_sent: false,
+            ..
+        })
+    ));
+    assert!(
+        session_player(&mut net).is_none(),
+        "no player before `Ready`"
+    );
+    assert!(net.server_players().is_empty());
+    assert_eq!(net.received().1, 0, "no chunk before `Ready`");
+    assert!(net.view_answers().is_empty());
+
+    let client = net.client_entity;
+    net.client
+        .world_mut()
+        .get_mut::<MessageSender<PreGameToServer>>(client)
+        .unwrap()
+        .send::<PreGameChannel>(PreGameToServer::Ready {
+            content_hash: announced,
+        });
+    net.step_until(|net| session_player(net).is_some());
+    assert_eq!(link_phase(&net), Some(LinkPhase::Ready));
+    net.step_until(|net| net.received().1 > 0);
+    net.step_until(|net| !net.view_answers().is_empty());
+    assert_eq!(
+        net.view_answers(),
+        [5],
+        "the view asked before `Ready` is granted"
+    );
+}
+
+/// Step N8-3: a client whose `Ready` names another content is refused (it disconnects
+/// itself, #1812) and never gets a player.
+#[test]
+fn a_ready_with_another_content_is_refused() {
+    let mut net = Net::with(NetOptions {
+        handshake: Handshake::OtherContent,
+        ..NetOptions::default()
+    });
+    net.step_until(|net| {
+        net.client
+            .world()
+            .resource::<PreGame>()
+            .received
+            .contains(&PreGameToClient::Refused(RefusalReason::HashMismatch))
+    });
+    assert_eq!(
+        link_phase(&net),
+        Some(LinkPhase::Refused(RefusalReason::HashMismatch))
+    );
+    net.steps(30);
+    assert!(session_player(&mut net).is_none());
+    assert_eq!(net.received().1, 0);
+}
+
+/// Step N8-3: the snapshot is sent once, on request, and is the server's registry: it
+/// verifies against the announced hash. A second request is ignored and counted.
+#[test]
+fn the_snapshot_is_sent_once_on_request_and_verifies() {
+    let mut net = Net::with(NetOptions {
+        handshake: Handshake::Silent,
+        ..NetOptions::default()
+    });
+    let client = net.client_entity;
+    for _ in 0..2 {
+        net.client
+            .world_mut()
+            .get_mut::<MessageSender<PreGameToServer>>(client)
+            .unwrap()
+            .send::<PreGameChannel>(PreGameToServer::RequestSnapshot);
+    }
+    let snapshots = |net: &Net| {
+        net.client
+            .world()
+            .resource::<PreGame>()
+            .received
+            .iter()
+            .filter_map(|message| match message {
+                PreGameToClient::Snapshot(snapshot) => Some(snapshot.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    net.step_until(|net| !snapshots(net).is_empty());
+    net.steps(30);
+    let received = snapshots(&net);
+    assert_eq!(received.len(), 1, "one snapshot per session");
+    assert_eq!(
+        net.server.world().get::<PreGameViolations>(net.link),
+        Some(&PreGameViolations(1))
+    );
+    let announced = net.server.world().resource::<ContentSnapshot>().hash();
+    let snapshot = received.first().unwrap();
+    let verified = game_content::verify_snapshot(
+        game_content::ContentHash(announced.0),
+        snapshot.decompressed_len,
+        snapshot.payload.as_bytes(),
+    )
+    .unwrap();
+    assert_eq!(verified.registry(), &registry());
+}
+
+/// Client: the replicated entities it holds (anything with a `SimPos`: players).
+fn client_bodies(net: &mut Net) -> usize {
+    net.client
+        .world_mut()
+        .query::<&SimPos>()
+        .iter(net.client.world())
+        .count()
+}
+
+/// Step N8-3, review: a link replicates nothing before `Ready`, not even the other players
+/// (an entity replicated to every client stands in for one here). Failed while every link got
+/// its `ReplicationSender` when created.
+#[test]
+fn no_entity_is_replicated_to_a_link_before_ready() {
+    let mut net = Net::with(NetOptions {
+        handshake: Handshake::Silent,
+        ..NetOptions::default()
+    });
+    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    net.server
+        .world_mut()
+        .spawn((SimPos(spawn), Replicate::to_clients(NetworkTarget::All)));
+    net.steps(60);
+    assert_eq!(client_bodies(&mut net), 0, "replicated before `Ready`");
+
+    let announced = net.server.world().resource::<ContentSnapshot>().hash();
+    let client = net.client_entity;
+    net.client
+        .world_mut()
+        .get_mut::<MessageSender<PreGameToServer>>(client)
+        .unwrap()
+        .send::<PreGameChannel>(PreGameToServer::Ready {
+            content_hash: announced,
+        });
+    // Its own player and the other one.
+    net.step_until(|net| client_bodies(net) == 2);
+}
+
+/// Client: sends `messages` on the pre-game channel.
+fn send_pre_game(net: &mut Net, messages: &[PreGameToServer]) {
+    let client = net.client_entity;
+    let mut sender = net
+        .client
+        .world_mut()
+        .get_mut::<MessageSender<PreGameToServer>>(client)
+        .unwrap();
+    for message in messages {
+        sender.send::<PreGameChannel>(message.clone());
+    }
+}
+
+/// Step N8-3, review: messages out of turn are counted and change nothing: a second `Ready`
+/// starts no second join, a snapshot request after `Ready` gets no snapshot, and a refused
+/// link stays refused whatever it sends next.
+#[test]
+fn out_of_turn_pre_game_messages_are_counted_and_change_nothing() {
+    let mut net = Net::with(NetOptions {
+        handshake: Handshake::Silent,
+        ..NetOptions::default()
+    });
+    let hash = net.server.world().resource::<ContentSnapshot>().hash();
+    let ready = PreGameToServer::Ready { content_hash: hash };
+    send_pre_game(
+        &mut net,
+        &[ready.clone(), ready, PreGameToServer::RequestSnapshot],
+    );
+    net.step_until(|net| session_player(net).is_some());
+    net.steps(30);
+    assert_eq!(
+        net.server.world().get::<PreGameViolations>(net.link),
+        Some(&PreGameViolations(2))
+    );
+    assert_eq!(net.server_players().len(), 1, "one join");
+    assert_eq!(net.server.world().resource::<Sessions>().refused(), 0);
+    let received = &net.client.world().resource::<PreGame>().received;
+    assert!(
+        !received
+            .iter()
+            .any(|message| matches!(message, PreGameToClient::Snapshot(_))),
+        "no snapshot after `Ready`"
+    );
+
+    let mut refused = Net::with(NetOptions {
+        handshake: Handshake::OtherContent,
+        ..NetOptions::default()
+    });
+    refused
+        .step_until(|net| link_phase(net) == Some(LinkPhase::Refused(RefusalReason::HashMismatch)));
+    send_pre_game(
+        &mut refused,
+        &[
+            PreGameToServer::Ready { content_hash: hash },
+            PreGameToServer::RequestSnapshot,
+        ],
+    );
+    refused.steps(30);
+    assert_eq!(
+        link_phase(&refused),
+        Some(LinkPhase::Refused(RefusalReason::HashMismatch))
+    );
+    assert!(session_player(&mut refused).is_none());
 }

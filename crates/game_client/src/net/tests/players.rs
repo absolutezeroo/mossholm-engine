@@ -259,7 +259,8 @@ fn a_second_connection_of_a_connected_client_id_gets_no_player() {
 /// marker on both (`HostLink`: the `game` binary marks only its own link, so this is not a
 /// production path but the fence that LAN devices and accounts will rely on). The first link
 /// joins, the second gets no player, counted as `JoinRefusal::AlreadyOnline`, and its client,
-/// connected, receives every player while controlling and predicting none.
+/// connected, receives nothing: a link replicates only once its player exists (step N8-3,
+/// review; before it, the refused client received every player).
 #[test]
 fn a_second_link_of_an_online_identity_gets_no_player() {
     let mut game = Game::new();
@@ -305,14 +306,19 @@ fn a_second_link_of_an_online_identity_gets_no_player() {
         "clients 1, 2 and the host"
     );
 
-    // The refused client gets the three players, none of them its own.
+    // The host gets the three players; the refused client none, while the same steps run.
     for _ in 0..MAX_STEPS {
-        if received(&mut refused.app) == 3 && received(&mut host.app) == 3 {
+        if received(&mut host.app) == 3 {
             break;
         }
         game.step_with(&mut [&mut host.app, &mut refused.app]);
     }
-    assert_eq!(received(&mut refused.app), 3);
+    assert_eq!(received(&mut host.app), 3);
+    assert_eq!(
+        received(&mut refused.app),
+        0,
+        "nothing replicated without a player"
+    );
     assert!(predicted(&mut refused.app).is_empty());
     let world = refused.app.world_mut();
     let controlled = world

@@ -1,18 +1,19 @@
-//! Client lifecycle on the server: a new link may replicate, a connected client gets its
-//! identity (`identity.rs`), its player (with the abilities [`FlightPolicy`] grants) and its
-//! chunk stream, a disconnected client loses its player.
+//! Client lifecycle on the server: a new link may replicate, a connected client goes
+//! through the pre-game handshake (`pre_game.rs`: the content announced, the registry
+//! snapshot on request, `Ready`), then gets its identity (`identity.rs`), its player (with the
+//! abilities [`FlightPolicy`] grants) and its chunk stream; a disconnected client loses its
+//! player.
 
 mod identity;
 mod ids;
 mod join;
 mod placement;
+mod pre_game;
 mod saves;
 
 use bevy::prelude::*;
 use game_persistence::{IdentityKey, IdentityProvider};
 use game_sim::{FLY_SPEED_MAX, MoveAbilities};
-use lightyear::prelude::server::ClientOf;
-use lightyear::prelude::{Connected, LinkOf, RemoteId, ReplicationSender};
 
 pub use identity::{HostLink, LinkIdentity};
 pub use ids::PlayerIds;
@@ -22,14 +23,14 @@ pub use join::{
     SessionPlayer, Sessions,
 };
 pub use placement::{DEFAULT_MAX_RISE_BLOCKS, MAX_RISE_BLOCKS_RANGE, Placing};
+pub use pre_game::{ContentSnapshot, LinkPhase, PreGameViolations, insert_world_registry};
 pub use saves::{DEFAULT_SAVE_INTERVAL_TICKS, LastSaved, SAVE_INTERVAL_TICKS_RANGE};
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<FlightPolicy>()
         .init_resource::<JoinLimits>()
         .init_resource::<Sessions>()
-        .add_observer(enable_replication)
-        .add_observer(start_join)
+        .add_observer(pre_game::await_content)
         .add_observer(join::forget_join)
         .add_observer(join::end_session)
         .add_observer(saves::save_on_leave)
@@ -41,6 +42,14 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(
             crate::shutdown::FinalSave,
             saves::save_players_on_stop.before(crate::world::commit_chunk_saves),
+        )
+        .add_systems(
+            Update,
+            // Every frame, stopping included (it then only reads): an unread pre-game message
+            // is a lightyear `warn` per frame.
+            pre_game::run_pre_game
+                .after(crate::world::collect_generated)
+                .before(join::advance_joins),
         )
         .add_systems(
             Update,
@@ -122,55 +131,6 @@ impl FlightPolicy {
             MoveAbilities::default()
         }
     }
-}
-
-/// Every new link (one per remote address, created before netcode checks anything) may
-/// receive replicated entities; nothing is replicated to it before it is `Connected`.
-fn enable_replication(trigger: On<'_, '_, Add<LinkOf>>, mut commands: Commands<'_, '_>) {
-    commands.entity(trigger.entity).insert(ReplicationSender);
-}
-
-/// On `Connected` (netcode accepted the connect token, so the `RemoteId` is the token's
-/// client id, never a value from a game packet): resolves the link's identity
-/// ([`LinkIdentity`]: the host for a [`HostLink`], else a development client; a link without
-/// one gets nothing) and starts its join (`join.rs`): refused, done at once without a world
-/// database, else left to [`join::advance_joins`], which loads the identity's player and
-/// spawns it. The player's [`MoveAbilities`] come from [`FlightPolicy::abilities`] for that
-/// identity.
-///
-/// Disconnection needs no code: the player is `ControlledBy` this link with
-/// `Lifetime::SessionBased`, so lightyear despawns it when the link gets `Disconnected`.
-///
-// ponytail: `Connected` stands in for `Ready` until the pre-game handshake (ADR 0012, step
-// N8).
-fn start_join(
-    trigger: On<'_, '_, Add<Connected>>,
-    links: Query<'_, '_, (&RemoteId, Has<HostLink>), With<ClientOf>>,
-    stopping: Option<Res<'_, crate::shutdown::Stopping>>,
-    mut join: join::JoinContext<'_>,
-    mut commands: Commands<'_, '_>,
-) {
-    // The server is closing: lightyear's `Stop` disconnects this link in the same frame. An
-    // observer has no `run_if`: the same condition as the systems, called by hand.
-    if !crate::shutdown::running(stopping) {
-        return;
-    }
-    let link = trigger.entity;
-    // A client-side `Connected` (host mode, never used here) has no `ClientOf`.
-    let Ok((remote, host)) = links.get(link) else {
-        return;
-    };
-    let Some(identity) = identity::resolve(host, remote.0) else {
-        // Not a netcode client: this server accepts no other kind of link, so this is never
-        // reached today (netcode only inserts `PeerId::Netcode`).
-        // ponytail: such a link would stay connected without a player, and lightyear would
-        // drop its messages with a `warn` each frame; disconnect it once a single-client
-        // `Disconnect` is available (lightyear #1812, step X1).
-        warn!("a link with no identity connected: no player");
-        return;
-    };
-    commands.entity(link).insert(LinkIdentity(identity.clone()));
-    join.start(&mut commands, link, remote.0, identity);
 }
 
 #[cfg(test)]

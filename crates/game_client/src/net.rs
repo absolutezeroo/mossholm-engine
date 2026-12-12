@@ -5,6 +5,7 @@
 pub mod connection;
 pub mod edits;
 mod players;
+mod pre_game;
 pub mod view_distance;
 mod world_sync;
 
@@ -18,6 +19,7 @@ pub fn plugin(app: &mut App) {
         connection::plugin,
         world_sync::plugin,
         players::plugin,
+        pre_game::plugin,
         view_distance::plugin,
     ));
 }

@@ -15,7 +15,7 @@ use crate::edit::{
     EditContext, EditLimiter, EditLimits, Editor, FrameEdits, MAX_EDIT_REQUESTS_PER_FRAME,
     Requester,
 };
-use crate::session::{Joining, SessionPlayer};
+use crate::session::{Joining, LinkPhase, SessionPlayer};
 use crate::streaming::ChunkStream;
 use crate::world::{ChunkMessages, ChunkResidency, ChunkSaves, WorldLimits};
 
@@ -170,9 +170,10 @@ pub(crate) fn handle_intents(
     }
 }
 
-/// The intents of a connected link without a player: a joining link's view distance request
-/// is kept for its spawn (the client asks once, when connected, usually before its player is
-/// loaded: dropped, the player kept the default radius); anything else is dropped, counted at
+/// The intents of a connected link without a player: a view distance request of a link
+/// awaiting content ([`LinkPhase`]) or joining is kept for its spawn (the client asks once,
+/// when connected, before `Ready` and usually before its player is loaded: dropped, the
+/// player kept the default radius); anything else is dropped, counted at
 /// `debug` only (no chunk is in flight and nothing can be edited yet). Left unread, lightyear
 /// would drop them itself with a `warn` per frame: a log flood a client could drive (review of
 /// S4c-5c). Constant work per message.
@@ -184,21 +185,29 @@ pub(crate) fn read_intents_without_player(
             Entity,
             &mut MessageReceiver<ClientIntent>,
             Option<&mut Joining>,
+            Option<&mut LinkPhase>,
         ),
         (With<ClientOf>, Without<EditLimiter>),
     >,
 ) {
-    for (link, mut receiver, mut joining) in &mut links {
+    for (link, mut receiver, mut joining, mut phase) in &mut links {
         if !receiver.has_messages() {
             continue;
         }
         let mut dropped = 0_usize;
         for message in receiver.receive() {
-            match (message, joining.as_mut()) {
-                (ClientIntent::SetViewDistance { chunks }, Some(joining)) => {
-                    joining.request_view(chunks);
+            match message {
+                ClientIntent::SetViewDistance { chunks } => {
+                    if let Some(joining) = joining.as_mut() {
+                        joining.request_view(chunks);
+                    } else if !phase
+                        .as_mut()
+                        .is_some_and(|phase| phase.request_view(chunks))
+                    {
+                        dropped += 1;
+                    }
                 }
-                _ => dropped += 1,
+                ClientIntent::EditRequest { .. } | ClientIntent::ChunkAck { .. } => dropped += 1,
             }
         }
         if dropped > 0 {
