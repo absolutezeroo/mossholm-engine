@@ -1,0 +1,70 @@
+//! The leaving screen (step M0-7): while `AppState::Leaving` lasts, an opaque screen says
+//! "Saving world..." when the session left work behind (`LeavingWork`: the `game` binary's
+//! integrated server saving and closing its world), else "Leaving...". The client waits there
+//! without freezing (ADR 0028: the server thread is polled, never joined on the main thread);
+//! the title follows once the work is done.
+
+use bevy::prelude::*;
+
+use super::title::{screen_root_in, text};
+use crate::app_state::AppState;
+use crate::session::LeavingWork;
+use crate::ui::theme::UiTheme;
+
+/// The leaving screen's line.
+#[derive(Component)]
+struct LeavingText;
+
+pub fn plugin(app: &mut App) {
+    app.add_systems(OnEnter(AppState::Leaving), open_leaving)
+        .add_systems(Update, follow_leaving.run_if(in_state(AppState::Leaving)));
+}
+
+/// The line for a leave with or without work left behind.
+pub fn leaving_text(saving: bool) -> &'static str {
+    if saving {
+        "Saving world..."
+    } else {
+        "Leaving..."
+    }
+}
+
+fn open_leaving(
+    mut commands: Commands<'_, '_>,
+    work: Query<'_, '_, (), With<LeavingWork>>,
+    theme: Res<'_, UiTheme>,
+) {
+    let theme = theme.clone();
+    commands
+        .spawn(screen_root_in(
+            &theme,
+            theme.loading_backdrop,
+            DespawnOnExit(AppState::Leaving),
+        ))
+        .with_children(|screen| {
+            screen.spawn((
+                text(
+                    leaving_text(!work.is_empty()),
+                    theme.button_font_size,
+                    theme.text,
+                ),
+                LeavingText,
+            ));
+        });
+}
+
+/// "Saving world..." until the work is done (the client entities go first, the work last).
+fn follow_leaving(
+    work: Query<'_, '_, (), With<LeavingWork>>,
+    mut lines: Query<'_, '_, &mut Text, With<LeavingText>>,
+) {
+    let wanted = leaving_text(!work.is_empty());
+    for mut line in &mut lines {
+        if line.0 != wanted {
+            wanted.clone_into(&mut line.0);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

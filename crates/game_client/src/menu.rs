@@ -7,8 +7,13 @@
 //! - `solo`: the world list ([`WorldList`], filled by the binary): Play, Delete with a
 //!   confirmation, New world, Back; every action is a [`SoloRequest`] the binary answers.
 //! - `create`: the new world form: a name and an optional seed ([`SoloRequest::Create`]).
+//! - `loading`: from a session's start until the local player is in the world, what the
+//!   client waits for, over an opaque screen (no empty sky).
+//! - `saving`: while leaving, "Saving world..." until the session's work is done.
 
 mod create;
+mod loading;
+mod saving;
 mod solo;
 mod title;
 
@@ -32,5 +37,6 @@ pub enum MenuScreen {
 
 pub fn plugin(app: &mut App) {
     app.add_sub_state::<MenuScreen>()
-        .add_plugins((title::plugin, solo::plugin, create::plugin));
+        .add_plugins((title::plugin, solo::plugin, create::plugin))
+        .add_plugins((loading::plugin, saving::plugin));
 }

@@ -310,7 +310,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `game_content::character`, `game_sim`, `game_net`, `app_state`, `character`, `debug`, `menu`, `net`, `player`, `player::camera`, `session`, `settings::view`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::slabs`, `toon`, `toon::lighting`, `toon::outline`, `ui`
   - used by: `game_client (bin)`, `game`
 - **`app_state`** `crates/game_client/src/app_state.rs`: The client's top-level state (ADR 0028, step M0-1): the title menu, a session with a server, or leaving one.
-  - used by: `(crate root)`, `debug::remote::menu`, `menu`, `net::connection`, `net::pre_game`, `player::camera`, `session`, `terrain::chunks`, `game_client (bin)`, `game::integrated`, `game::solo`
+  - used by: `(crate root)`, `debug::remote::menu`, `menu`, `menu::loading`, `menu::saving`, `net::connection`, `net::pre_game`, `player::camera`, `session`, `terrain::chunks`, `game_client (bin)`, `game::integrated` and 1 more
 - **`character`** `crates/game_client/src/character.rs`: Modular voxel characters (step 1 of the pipeline in the "Optimized modular voxel characters" report): the skeleton glb is spawned once per player through `WorldAssetRoot`, the parts of its look become rigid children of the bones, and one shared `AnimationGraph` drives every character from its simulated motion.
   - uses: `game_content::character`, `character::animation`, `character::assets`, `character::material`, `character::spawn`
   - used by: `(crate root)`, `character::assets`, `character::spawn`
@@ -392,17 +392,23 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `game_voxel::spatial::coords`, `game_protocol::edit`, `game_sim::physics::movement`, `game_sim::physics::player`, `coords`, `debug`, `player::control`, `settings::view`, `toon`
   - used by: `debug`
 - **`menu`** `crates/game_client/src/menu.rs`: The menus (ADR 0028, steps M0-4 and M0-6 of `reports/First game menu M0.md`), built from the UI kit (`crate::ui`).
-  - uses: `app_state`, `menu::create`, `menu::solo`, `menu::title`
+  - uses: `app_state`, `menu::create`, `menu::loading`, `menu::saving`, `menu::solo`, `menu::title`
   - used by: `(crate root)`, `debug::remote::menu`, `menu::create`, `menu::solo`, `menu::title`, `game::integrated`
 - **`menu::create`** `crates/game_client/src/menu/create.rs`: The world creation form (`MenuScreen::CreateWorld`, step M0-6): a name (any text, checked again by the binary) and an optional seed (digits only, `EditableTextFilter`; empty = random), Create (or Enter in a field) and Cancel.
   - uses: `menu`, `menu::solo`, `menu::title`, `ui::button`, `ui::theme`
   - used by: `debug::remote::menu`, `menu`
+- **`menu::loading`** `crates/game_client/src/menu/loading.rs`: The loading screen (step M0-7): from the start of a session until the local player is in the world, an opaque screen says what the client waits for (the world starting, the connection, the server's content, the player), so the empty sky before the first chunks and the player is never seen.
+  - uses: `app_state`, `menu::title`, `net::pre_game`, `player::control`, `ui::theme`
+  - used by: `menu`
+- **`menu::saving`** `crates/game_client/src/menu/saving.rs`: The leaving screen (step M0-7): while `AppState::Leaving` lasts, an opaque screen says "Saving world..." when the session left work behind (`LeavingWork`: the `game` binary's integrated server saving and closing its world), else "Leaving...".
+  - uses: `app_state`, `menu::title`, `session`, `ui::theme`
+  - used by: `menu`
 - **`menu::solo`** `crates/game_client/src/menu/solo.rs`: The world list (`MenuScreen::Solo`, step M0-6): the worlds of the binary's worlds folder (`WorldList`, filled by the binary that offers Solo), each with Play and Delete (after a confirmation), and Back.
   - uses: `menu`, `menu::title`, `ui::button`, `ui::theme`
   - used by: `menu`, `menu::create`, `game::solo`
 - **`menu::title`** `crates/game_client/src/menu/title.rs`: The title's main screen (`MenuScreen::Main`): the game's name, why the last session ended (`MenuNotice`), Solo when the binary can start a world (`SoloAvailable`: it opens the world list, `MenuScreen::Solo`), and Quit.
   - uses: `menu`, `session`, `ui::button`, `ui::theme`
-  - used by: `menu`, `menu::create`, `menu::solo`, `game`
+  - used by: `menu`, `menu::create`, `menu::loading`, `menu::saving`, `menu::solo`, `game`
 - **`net`** `crates/game_client/src/net.rs`: The client side of the network: the connection to the server, the world it pushes (chunks) and the player entities it replicates. game_sim runs on the client for prediction only, through game_net's bridges (`NetClientPlugin`).
   - uses: `net::connection`, `net::edits`, `net::players`, `net::pre_game`, `net::view_distance`, `net::world_sync`, `session`
   - used by: `(crate root)`
@@ -417,7 +423,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `net`
 - **`net::pre_game`** `crates/game_client/src/net/pre_game.rs`: The client's side of the pre-game handshake (ADR 0012, amendments of 2026-12-07 and 2026-12-12) and its phases (`ClientPhase`, steps N8-5 and N8-6).
   - uses: `game_content::content_hash`, `game_content::snapshot`, `game_protocol::pre_game`, `game_sim::world`, `game_net::protocol`, `app_state`, `net::connection`, `session`, `terrain::chunks`
-  - used by: `debug::remote::menu`, `net`
+  - used by: `debug::remote::menu`, `menu::loading`, `net`
 - **`net::view_distance`** `crates/game_client/src/net/view_distance.rs`: The view distance request (ADR 0014, amendment of 2026-12-10): the client asks for the radius of `ViewDistance` once connected and whenever the setting changes (`ClientIntent::SetViewDistance`); the server answers with the radius it grants (`WorldToClient::ViewDistance`, read by `world_sync`), at most its own cap.
   - uses: `game_protocol::edit`, `game_net::protocol`, `settings::view`
   - used by: `debug::status`, `net`, `net::world_sync`, `toon::fog`
@@ -435,10 +441,10 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `(crate root)`, `debug::free_camera`, `debug::remote::look`, `debug::status`, `net::players`, `player`, `player::aim`, `player::control`, `settings::layer`, `settings::sections`, `terrain::meshing`
 - **`player::control`** `crates/game_client/src/player/control.rs`: Local player: keyboard + camera yaw sampled into the networked input at each tick, which game_net hands to `game_sim` (prediction) and sends to the server; drawn interpolated between ticks; block editing; the fly toggle (double tap of Space, ADR 0026) and the fly speed level (mouse wheel while flying, ADR 0026 amendment of 2026-12-09).
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_protocol::edit`, `game_protocol::input`, `game_sim`, `game_sim::edit`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `game_net::input`, `game_net::protocol`, `coords`, `debug::free_camera`, `net::edits`, `player::aim`, `player::camera`, `session`, `terrain::chunks`
-  - used by: `debug::overlay`, `debug::status`, `debug::views`, `net::players`, `player`, `player::camera`, `settings::layer`, `settings::sections`, `terrain::meshing`
+  - used by: `debug::overlay`, `debug::status`, `debug::views`, `menu::loading`, `net::players`, `player`, `player::camera`, `settings::layer`, `settings::sections`, `terrain::meshing`
 - **`session`** `crates/game_client/src/session.rs`: The client's session lifecycle (ADR 0028, step M0-2): leaving a session, on request or when the connection is lost, and the reset that makes the next session start from exactly the state of a fresh app.
   - uses: `game_sim::world`, `app_state`
-  - used by: `(crate root)`, `debug::remote::menu`, `menu::title`, `net`, `net::connection`, `net::pre_game`, `net::world_sync`, `player::aim`, `player::control`, `terrain::chunks`, `terrain::meshing`, `game::integrated`
+  - used by: `(crate root)`, `debug::remote::menu`, `menu::saving`, `menu::title`, `net`, `net::connection`, `net::pre_game`, `net::world_sync`, `player::aim`, `player::control`, `terrain::chunks`, `terrain::meshing` and 1 more
 - **`settings`** `crates/game_client/src/settings.rs`: Client settings (ADR 0020, INV-22): `client.ron` in the user config folder < allowlisted `VOXEL_*` variables (no command-line flag yet), read once at start-up, never in the tick.
   - uses: `game_content::config::check`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_net::connection`, `content`, `settings::layer`
   - used by: `settings::disk`, `settings::layer`, `game_client (bin)`
@@ -512,7 +518,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `ui::theme`
   - used by: `debug::remote::menu`, `menu::create`, `menu::solo`, `menu::title`, `ui`
 - **`ui::theme`** `crates/game_client/src/ui/theme.rs`: `UiTheme`: the sizes and colours of the menu widgets, in one place.
-  - used by: `menu::create`, `menu::solo`, `menu::title`, `ui`, `ui::button`
+  - used by: `menu::create`, `menu::loading`, `menu::saving`, `menu::solo`, `menu::title`, `ui`, `ui::button`
 - **`units`** `crates/game_client/src/units.rs`: The simulation's units for display and animation: `game_sim` counts lengths in fixed point (1/4096 of a block, `SUB_BLOCK_UNITS`) and velocities per tick (`TICK_HZ`); the client shows and animates blocks and blocks per second.
   - uses: `game_voxel::spatial::fixed`, `game_sim`
   - used by: `character::animation`, `debug::overlay`, `debug::remote::status`, `player::aim`, `player::camera`

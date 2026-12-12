@@ -111,5 +111,10 @@ fn the_notice_is_shown_and_the_screen_leaves_with_the_title() {
         .set(AppState::Session);
     app.update();
     assert!(button(&mut app, "quit").is_none());
-    assert!(texts(&mut app).is_empty());
+    // The session's loading screen replaces the title's texts.
+    assert!(
+        !texts(&mut app)
+            .iter()
+            .any(|text| text == "the world is already open")
+    );
 }

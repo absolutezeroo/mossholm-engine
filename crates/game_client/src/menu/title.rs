@@ -32,6 +32,15 @@ pub fn plugin(app: &mut App) {
 
 /// A full-screen column of the theme's backdrop, despawned with `screen`.
 pub(super) fn screen_root(theme: &UiTheme, screen: MenuScreen) -> impl Bundle {
+    screen_root_in(theme, theme.backdrop, DespawnOnExit(screen))
+}
+
+/// A full-screen column of `backdrop`, despawned as `despawn` says (a state's exit).
+pub(super) fn screen_root_in(
+    theme: &UiTheme,
+    backdrop: Color,
+    despawn: impl Component,
+) -> impl Bundle {
     (
         Node {
             width: percent(100),
@@ -42,9 +51,9 @@ pub(super) fn screen_root(theme: &UiTheme, screen: MenuScreen) -> impl Bundle {
             row_gap: px(theme.gap),
             ..default()
         },
-        BackgroundColor(theme.backdrop),
+        BackgroundColor(backdrop),
         TabGroup::default(),
-        DespawnOnExit(screen),
+        despawn,
     )
 }
 

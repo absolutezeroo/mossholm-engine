@@ -9,6 +9,8 @@ use bevy::prelude::*;
 pub struct UiTheme {
     /// The screen behind the menus.
     pub backdrop: Color,
+    /// The loading and saving screens: opaque, they hide the world while it is not ready.
+    pub loading_backdrop: Color,
     pub text: Color,
     /// A notice (why the last session ended).
     pub notice_text: Color,
@@ -36,6 +38,7 @@ impl Default for UiTheme {
     fn default() -> Self {
         Self {
             backdrop: Color::srgba(0.08, 0.12, 0.2, 0.55),
+            loading_backdrop: Color::srgb(0.16, 0.24, 0.34),
             text: Color::srgb(0.97, 0.96, 0.92),
             notice_text: Color::srgb(1.0, 0.78, 0.55),
             title_font_size: 64.0,
