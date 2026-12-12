@@ -233,3 +233,72 @@ fn dropping_the_server_without_stop_joins_its_thread_before_closing_the_world() 
     let reopened = game_server::open_world(&config, &registry, &worldgen).unwrap();
     assert!(!reopened.created);
 }
+
+/// Step S4c-8, end to end with the real world database: the host flies up and the server
+/// stops (its leave save records the flight); started again on the same world, its player
+/// comes back where it was, still flying (restored by the server, replicated to the client's
+/// predicted player), not on the ground.
+#[test]
+fn a_player_saved_flying_comes_back_flying() {
+    use game_net::{LocalInputMarker, MoveAction, MoveActionState};
+    use game_protocol::MoveInput;
+    use game_sim::{MoveState, SimPos};
+
+    let worlds = TempWorlds::new("fly-restore");
+    let local = |app: &mut App| {
+        app.world_mut()
+            .query_filtered::<(&SimPos, &MoveState), (With<Controlled>, With<Predicted>)>()
+            .iter(app.world())
+            .next()
+            .map(|(pos, state)| (pos.0, *state))
+    };
+    // The headless client has no camera, so it writes no input: hold one by hand.
+    let hold = |app: &mut App, buttons: u8| {
+        let world = app.world_mut();
+        let mut inputs = world.query_filtered::<&mut MoveActionState, With<LocalInputMarker>>();
+        for mut action in inputs.iter_mut(world) {
+            action.0 = MoveAction(MoveInput {
+                yaw: 0,
+                buttons,
+                fly_speed: 0,
+            });
+        }
+    };
+
+    let (mut client, server) = started(&worlds);
+    update_until(&mut client, |app| local(app).is_some());
+    let ground = local(&mut client).unwrap().0;
+    // Fly up for a while, then hover.
+    let climbing = MoveInput::FLY | MoveInput::JUMP;
+    update_until(&mut client, |app| {
+        hold(app, climbing);
+        local(app).is_some_and(|(pos, state)| {
+            state.flying() && pos.y > ground.y + 6 * game_voxel::SUB_BLOCK_UNITS
+        })
+    });
+    let mut hovering = 0;
+    update_until(&mut client, |app| {
+        hold(app, MoveInput::FLY);
+        hovering += 1;
+        hovering > 30
+    });
+    let (left_at, state) = local(&mut client).unwrap();
+    assert!(state.flying());
+    server.stop().unwrap();
+    drop(client);
+
+    let (mut client, server) = started(&worlds);
+    update_until(&mut client, |app| local(app).is_some());
+    let (back_at, state) = local(&mut client).unwrap();
+    assert!(state.flying(), "restored flying");
+    // Hovering, the height barely changed between the last tick seen and the save.
+    assert!(
+        (back_at.y - left_at.y).abs() < game_voxel::SUB_BLOCK_UNITS,
+        "{back_at:?} against {left_at:?}"
+    );
+    assert!(
+        back_at.y > ground.y + 6 * game_voxel::SUB_BLOCK_UNITS,
+        "not on the ground"
+    );
+    server.stop().unwrap();
+}

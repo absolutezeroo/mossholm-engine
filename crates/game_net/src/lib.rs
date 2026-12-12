@@ -19,7 +19,7 @@ mod tick;
 pub use connection::{DEFAULT_SERVER_PORT, DEV_PRIVATE_KEY};
 pub use input::{
     InputLimits, LocalInputMarker, MAX_INPUT_MESSAGES_PER_FRAME, MoveAction, MoveActionState,
-    MoveInputSequence, RejectedInputs, WriteMoveInput, replicated_player,
+    MoveInputSequence, RejectedInputs, WriteMoveInput, held_input, replicated_player,
 };
 pub use protocol::{IntentChannel, PROTOCOL_ID, WORLD_CHANNEL_PRIORITY, WorldChannel, protocol_id};
 

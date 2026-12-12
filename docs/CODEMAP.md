@@ -157,7 +157,7 @@ Client <-> server network protocol: message types and versioning.
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`
   - used by: `world`, `game_net::protocol`, `game_client::debug::views`, `game_client::net::edits`, `game_client::net::view_distance`, `game_client::net::world_sync`, `game_client::player::control`, `game_client::settings::view`, `game_server::edit`, `game_server::intents`, `game_server::streaming::stream`
 - **`input`** `crates/game_protocol/src/input.rs`: Per-tick player inputs (client -> server, unreliable and redundant channel).
-  - used by: `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `game_client::player::control`
+  - used by: `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `game_client::player::control`, `game_server::session::join`
 - **`player`** `crates/game_protocol/src/player.rs`: Players' identifiers (step S4c of `reports/Player persistence S4c.md`).
   - used by: `game_persistence::database`, `game_persistence::database::players`, `game_persistence::error`, `game_persistence::player`, `game_persistence::player::batch`, `game_persistence::writer::load::player`, `game_server::edit`, `game_server::session::ids`, `game_server::session::join`, `game_server::world::save`, `game_server::world::save::players`, `game_server::world::unload`
 - **`world`** `crates/game_protocol/src/world.rs`: World streaming (server -> client, reliable ordered `World` channel).
@@ -227,7 +227,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
 
 - **`(crate root)`** `crates/game_sim/src/lib.rs`
   - uses: `physics::movement`
-  - used by: `edit`, `physics::movement`, `game_net`, `game_net::tick`, `game_client`, `game_client::debug`, `game_client::debug::status`, `game_client::player::control`, `game_client::units`, `game_server`, `game_server::edit`, `game_server::intents` and 11 more
+  - used by: `edit`, `physics::movement`, `game_net`, `game_net::input`, `game_net::tick`, `game_client`, `game_client::debug`, `game_client::debug::status`, `game_client::player::control`, `game_client::units`, `game_server`, `game_server::edit` and 12 more
 - **`ambiguity`** `crates/game_sim/src/ambiguity.rs`: Schedule ambiguities: two systems of one schedule that touch the same data (one of them writing it) with no order between them, so which runs first changes from one build or run to the next.
 - **`edit`** `crates/game_sim/src/edit.rs`: Block edit rules (break / place), shared by client prediction and the authoritative server.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `(crate root)`, `world`
@@ -241,7 +241,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `(crate root)`, `game_net::input`, `game_net::protocol`, `game_client::character::animation`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::debug::views`, `game_client::net::players`, `game_client::player::control`, `game_client::terrain::meshing`, `game_server::intents`, `game_server::session::join` and 3 more
 - **`physics::player`** `crates/game_sim/src/physics/player.rs`: Player movement for one tick, as a pure function (ADR 0008), testable without an `App`.
   - uses: `game_voxel::registry`, `game_voxel::spatial::fixed`, `game_protocol::input`, `physics::collision`, `physics::trig`, `world`
-  - used by: `physics::movement`, `game_net::protocol`, `game_client::character::animation`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::debug::views`, `game_client::player::camera`, `game_client::player::control`, `game_server::config::settings`, `game_server::intents`, `game_server::session`, `game_server::session::placement` and 1 more
+  - used by: `physics::movement`, `game_net::protocol`, `game_client::character::animation`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::debug::views`, `game_client::player::camera`, `game_client::player::control`, `game_server::config::settings`, `game_server::intents`, `game_server::session`, `game_server::session::join` and 2 more
 - **`physics::trig`** `crates/game_sim/src/physics/trig.rs`: Integer sine and cosine of a `u16` yaw, in Q16 (65 536 = 1.0).
   - used by: `physics::player`, `game_server::streaming::order`
 - **`world`** `crates/game_sim/src/world.rs`: Voxel world as seen by the simulation.
@@ -285,7 +285,7 @@ Networking glue shared by client and server: channels, messages, replicated comp
 - **`connection`** `crates/game_net/src/connection.rs`: Connection settings shared by the server and the dev client.
   - used by: `game_client::net::connection`, `game_client::settings`, `game_server::config::key`, `game_server::config::settings`
 - **`input`** `crates/game_net/src/input.rs`: Movement input: lightyear's `ActionState` on the wire, `game_sim::PlayerInput` in the simulation.
-  - uses: `game_protocol::input`, `game_sim::physics::movement`
+  - uses: `game_protocol::input`, `game_sim`, `game_sim::physics::movement`
   - used by: `protocol`, `game_client::player::control`, `game_server::config::settings`, `game_server::session::join`
 - **`protocol`** `crates/game_net/src/protocol.rs`: The shared protocol: channels, messages, replicated components and the input type, registered in a fixed order on both sides.
   - uses: `game_protocol`, `game_protocol::edit`, `game_protocol::world`, `game_sim::physics::movement`, `game_sim::physics::player`, `input`, `tick`
@@ -529,7 +529,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_protocol::player`
   - used by: `session::join`, `world::database`
 - **`session::join`** `crates/game_server/src/session/join.rs`: Joins (step S4c-5b of `reports/Player persistence S4c.md`; ADR 0006 amendment "player persistence design", INV-28 and INV-29): from a link's `Connected` to its player.
-  - uses: `game_voxel::spatial::fixed`, `game_protocol::player`, `game_persistence::error`, `game_persistence::player`, `game_persistence::player::batch`, `game_persistence::writer::load::player`, `game_sim`, `game_sim::physics::movement`, `game_net::input`, `edit`, `session`, `session::ids`, `session::placement`, `session::saves`, `streaming::stream`, `world::database`, `world::limits`, `world::save`, `world::spawn`
+  - uses: `game_voxel::spatial::fixed`, `game_protocol::input`, `game_protocol::player`, `game_persistence::error`, `game_persistence::player`, `game_persistence::player::batch`, `game_persistence::writer::load::player`, `game_sim`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `edit`, `session`, `session::ids`, `session::placement`, `session::saves`, `streaming::stream`, `world::database`, `world::limits`, `world::save`, `world::spawn`
   - used by: `config::settings`, `intents`, `session`, `session::placement`, `session::saves`
 - **`session::placement`** `crates/game_server/src/session/placement.rs`: Placement of a returning player (step S4c-6 of `reports/Player persistence S4c.md`, decision 10): it spawns at its saved feet, marked `Placing`; once the cells it needs are loaded, `place_players` checks its box.
   - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_sim`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `session::join`, `world::generation`, `world::spawn`

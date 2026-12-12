@@ -24,13 +24,13 @@ use std::fmt;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_net::replicated_player;
+use game_net::{held_input, replicated_player};
 use game_persistence::{
     DbError, IdentityKey, NewPlayer, PendingPlayerLoad, PlayerJoin, PlayerLoadAnswer, PlayerLookup,
     PlayerSession, PlayerSnapshot, StoredPlayer, TryLoadError,
 };
-use game_protocol::PlayerId;
-use game_sim::{TICK_HZ, Tick, player_bundle};
+use game_protocol::{MoveInput, PlayerId};
+use game_sim::{MoveState, TICK_HZ, Tick, player_bundle};
 use game_voxel::SubBlockPos;
 use lightyear::prelude::PeerId;
 
@@ -528,6 +528,26 @@ impl JoinContext<'_> {
             commands
                 .entity(entity)
                 .insert(Placing { since: *self.tick });
+        }
+        // Step S4c-8: a player saved flying comes back flying, if it may still fly (the grant
+        // is the policy's, never the row's). It holds the fly bit and its heading until its
+        // client's inputs cover the simulated ticks (`game_net::held_input` prefills lightyear's
+        // input buffer: its first message would otherwise reset the input to the default, and
+        // the player fell for the ticks the client runs ahead); its client seeds its toggle
+        // from the replicated `MoveState`.
+        if saved.flying && abilities.fly {
+            let input = MoveInput {
+                yaw: saved.yaw,
+                buttons: MoveInput::FLY,
+                fly_speed: 0,
+            };
+            commands.entity(entity).insert((
+                MoveState {
+                    prev_buttons: MoveInput::FLY,
+                    ..MoveState::default()
+                },
+                held_input(*self.tick, input),
+            ));
         }
         let mut stream = ChunkStream::new(&self.streaming);
         if let Some(chunks) = view_request {

@@ -7,7 +7,9 @@ use game_protocol::MoveInput;
 use game_sim::PlayerInput;
 use lightyear::input::input_message::{InputMessage, InputTarget};
 use lightyear::prelude::client::input::InputSystems as ClientInputSystems;
-use lightyear::prelude::input::native::{ActionState, InputMarker, NativeStateSequence};
+use lightyear::prelude::input::native::{
+    ActionState, InputMarker, NativeBuffer, NativeStateSequence,
+};
 use lightyear::prelude::server::input::InputSystems as ServerInputSystems;
 use lightyear::prelude::{
     Client, Controlled, ControlledBy, Lifetime, MessageReceiver, NetworkTarget, PeerId, Predicted,
@@ -46,6 +48,23 @@ pub type MoveInputSequence = NativeStateSequence<MoveAction>;
 /// into `PlayerInput`. During a rollback, lightyear replaces it with the recorded input.
 #[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct WriteMoveInput;
+
+/// Server: the input a player entity holds from its spawn at `now` until its client's inputs
+/// cover the ticks being simulated (step S4c-8: a player restored flying keeps the fly bit).
+/// It prefills lightyear's input buffer at `now`: on the client's first input message,
+/// lightyear then keeps this buffer instead of inserting a default action state, and fills the
+/// ticks between `now` and the client's first tick (the client runs ahead) with this input
+/// (hold-last), so the server never simulates a default input in between. Insert it after the
+/// player's bundle.
+pub fn held_input(now: game_sim::Tick, input: MoveInput) -> impl Bundle {
+    let action = ActionState(MoveAction(input));
+    let mut buffer = NativeBuffer::<MoveAction>::default();
+    buffer.set(
+        lightyear::prelude::Tick(now.0),
+        ActionState(MoveAction(input)),
+    );
+    (buffer, action, PlayerInput(input))
+}
 
 /// Server: the replication components of a player entity driven by the client at
 /// `owner_link` (its `ClientOf` link entity). `owner` must be that link's `RemoteId`, or one

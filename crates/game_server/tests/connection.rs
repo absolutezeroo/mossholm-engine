@@ -1995,3 +1995,41 @@ fn a_player_that_left_is_saved_where_it_left() {
     drop(net);
     writer.shutdown().unwrap();
 }
+
+/// Step S4c-8, review: a player saved flying keeps flying on the server at every tick from its
+/// spawn, through its client's first input message (which reset the input to the default
+/// before `game_net::held_input` prefilled lightyear's buffer: the player fell for the ticks
+/// the client runs ahead), its client holding the fly bit as its seeded toggle does.
+#[test]
+fn a_player_restored_flying_never_stops_flying_on_the_server() {
+    let (mut net, manual) = Net::with_manual_player_loads(NetOptions {
+        flight: FlightPolicy {
+            everyone: true,
+            host: false,
+            max_fly_speed: 0,
+        },
+        ..NetOptions::default()
+    });
+    hold_buttons(&mut net, MoveInput::FLY);
+    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    let aloft = SubBlockPos::new(spawn.x, spawn.y + 8 * game_voxel::SUB_BLOCK_UNITS, spawn.z);
+    let load = loop {
+        if let Some(load) = manual.next() {
+            break load;
+        }
+        net.steps(1);
+    };
+    let mut saved = stored_player(7, 1, aloft);
+    saved.snapshot.flying = true;
+    load.answer(Ok(game_persistence::PlayerLookup::Found(saved)));
+    net.step_until(|net| session_player(net).is_some());
+    for step in 0..60 {
+        let (pos, state, _) = server_player(&mut net);
+        assert!(state.flying(), "step {step}: not flying on the server");
+        assert!(
+            pos.0.y >= aloft.y - game_voxel::SUB_BLOCK_UNITS / 64,
+            "step {step}: fell to {pos:?}"
+        );
+        net.steps(1);
+    }
+}

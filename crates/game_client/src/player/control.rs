@@ -82,6 +82,14 @@ impl FlyToggle {
         }
     }
 
+    /// The local player appeared already flying (step S4c-8: it was saved flying and the
+    /// server restored it): the toggle starts on, so the client keeps sending the fly bit
+    /// instead of dropping it, and the player does not fall.
+    pub fn seed(&mut self, flying: bool) {
+        self.wanted = flying;
+        self.last_tap = None;
+    }
+
     /// Whether `MoveInput::FLY` is sent, once the ability is known: without it the toggle
     /// turns off (a revoked ability does not come back on by itself).
     pub fn wanted(&mut self, allowed: bool) -> bool {
@@ -194,7 +202,8 @@ pub fn plugin(app: &mut App) {
         // consume the jump latch for a tick that is not sent.
         .add_systems(
             FixedPreUpdate,
-            write_move_input
+            (seed_fly_toggle, write_move_input)
+                .chain()
                 .in_set(WriteMoveInput)
                 .run_if(not(is_in_rollback)),
         )
@@ -226,6 +235,18 @@ fn toggle_fly(
         if fly.tap(time.elapsed(), controls.double_tap_window, allowed) {
             info!(flying = fly.wanted, "fly mode toggled");
         }
+    }
+}
+
+/// When the local player appears, the fly toggle takes its replicated flying mode (step
+/// S4c-8): a player the server restored flying keeps flying, one that was not starts with the
+/// toggle off (also after a reconnection that ended a flight).
+fn seed_fly_toggle(
+    players: Query<'_, '_, &MoveState, Added<LocalPlayer>>,
+    mut fly: ResMut<'_, FlyToggle>,
+) {
+    if let Ok(state) = players.single() {
+        fly.seed(state.flying());
     }
 }
 
@@ -555,6 +576,58 @@ mod tests {
             .entity_mut(player)
             .insert(MoveAbilities::default());
         assert_eq!(buttons(&mut app), 0, "revoked: not sent");
+    }
+
+    /// Step S4c-8: a local player that appears flying (restored by the server) starts with the
+    /// toggle on, so the fly bit is sent from the first tick and it does not fall; one that
+    /// appears on the ground starts with it off, whatever an earlier session left.
+    #[test]
+    fn the_fly_toggle_starts_from_the_appearing_players_flying_mode() {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<TargetedBlock>()
+            .add_plugins(plugin);
+        app.world_mut().spawn(OrbitCamera::default());
+        let flying = MoveState {
+            prev_buttons: MoveInput::FLY,
+            ..MoveState::default()
+        };
+        let player = app
+            .world_mut()
+            .spawn((
+                flying,
+                LocalPlayer,
+                MoveActionState::default(),
+                LocalInputMarker::default(),
+                MoveAbilities {
+                    fly: true,
+                    ..MoveAbilities::default()
+                },
+            ))
+            .id();
+        app.world_mut().run_schedule(FixedPreUpdate);
+        let sent = app.world().get::<MoveActionState>(player).unwrap().0.0;
+        assert_eq!(sent.buttons, MoveInput::FLY, "flying from the first tick");
+
+        // A later appearance on the ground (a reconnection): the toggle starts off.
+        app.world_mut().despawn(player);
+        let grounded = app
+            .world_mut()
+            .spawn((
+                MoveState::default(),
+                LocalPlayer,
+                MoveActionState::default(),
+                LocalInputMarker::default(),
+                MoveAbilities {
+                    fly: true,
+                    ..MoveAbilities::default()
+                },
+            ))
+            .id();
+        app.world_mut().run_schedule(FixedPreUpdate);
+        let sent = app.world().get::<MoveActionState>(grounded).unwrap().0.0;
+        assert_eq!(sent.buttons, 0);
     }
 
     #[test]
