@@ -18,6 +18,13 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::PROTOCOL_VERSION;
 
+mod discovery;
+
+pub use discovery::{
+    ANNOUNCEMENT_MAGIC, DISCOVERY_GROUP, DISCOVERY_PORT, LanAnnouncement, MAX_ANNOUNCED_NAME_CHARS,
+    MAX_ANNOUNCEMENT_LEN, decode_announcement, encode_announcement, is_hidden,
+};
+
 /// The first bytes of a request: anything else connecting to the port is not this game.
 pub const TOKEN_REQUEST_MAGIC: [u8; 4] = *b"VXLN";
 /// A netcode connect token's size (lightyear 0.31.0's `CONNECT_TOKEN_BYTES`).
@@ -168,10 +175,12 @@ pub enum LanWireError {
     Invalid(String),
     #[error("{0} bytes after the message")]
     Trailing(usize),
-    #[error("not this game's token request")]
+    #[error("not this game's message")]
     WrongMagic,
     #[error("an access code has at most six digits")]
     CodeOutOfRange,
+    #[error("a message of protocol version {0}")]
+    OtherVersion(u32),
 }
 
 /// Encodes `value`, refused past `max` bytes.

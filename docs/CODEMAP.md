@@ -158,7 +158,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 Client <-> server network protocol: message types and versioning.
 
 - **`(crate root)`** `crates/game_protocol/src/lib.rs`
-  - used by: `lan`, `game_net::protocol`, `game_client::debug::overlay`, `game_client::debug::remote::status`, `game_server::lan::tokens`
+  - used by: `lan`, `lan::discovery`, `game_net::protocol`, `game_client::debug::overlay`, `game_client::debug::remote::status`, `game_server::lan::tokens`
 - **`edit`** `crates/game_protocol/src/edit.rs`: Block edits: the client's intent (client -> server, reliable ordered intent channel) and the server's answer (`WorldToClient::EditAck`, `WorldToClient::BlockChanged`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`
   - used by: `world`, `game_net::protocol`, `game_client::debug::views`, `game_client::net::edits`, `game_client::net::view_distance`, `game_client::net::world_sync`, `game_client::player::control`, `game_client::settings::view`, `game_server::edit`, `game_server::intents`, `game_server::streaming::stream`
@@ -166,7 +166,9 @@ Client <-> server network protocol: message types and versioning.
   - used by: `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `game_client::player::control`, `game_server::session::join`
 - **`lan`** `crates/game_protocol/src/lan.rs`: The LAN token exchange (step LAN-2 of `reports/First game menu M0.md`, ADR 0018 amendment of 2026-12-12; protocol v10).
   - uses: `(crate root)`
-  - used by: `game_client::net::invitation`, `game_server::lan::tokens`, `game_server::session::identity`, `game_server::session::pre_game`
+  - used by: `lan::discovery`, `game_client::net::invitation`, `game_server::lan::tokens`, `game_server::session::identity`, `game_server::session::pre_game`
+- **`lan::discovery`** `crates/game_protocol/src/lan/discovery.rs`: LAN discovery (step LAN-3 of `reports/First game menu M0.md`, ADR 0018 amendment of 2026-12-12; protocol v11): a host whose world is open to LAN multicasts one `LanAnnouncement` (its world's name and the port its world and token service listen on) to `DISCOVERY_GROUP`:`DISCOVERY_PORT` every few seconds, with a TTL of 1 (never routed past the local network); a guest's Multiplayer screen lists what it hears.
+  - uses: `(crate root)`, `lan`
 - **`player`** `crates/game_protocol/src/player.rs`: Players' identifiers (step S4c of `reports/Player persistence S4c.md`).
   - used by: `game_persistence::database`, `game_persistence::database::players`, `game_persistence::error`, `game_persistence::player`, `game_persistence::player::batch`, `game_persistence::writer::load::player`, `game_server::edit`, `game_server::session::ids`, `game_server::session::join`, `game_server::world::save`, `game_server::world::save::players`, `game_server::world::unload`
 - **`pre_game`** `crates/game_protocol/src/pre_game.rs`: The pre-game handshake (ADR 0012, amendments of 2026-12-07 and 2026-12-12; protocol v9): on the bidirectional, reliable ordered `PreGameChannel`, before the server creates the client's player.

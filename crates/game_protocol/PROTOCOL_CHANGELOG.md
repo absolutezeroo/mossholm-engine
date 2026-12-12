@@ -5,6 +5,14 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order).
 
+## v11 — 2026-12-12
+
+- New datagram outside lightyear: the LAN discovery announcement (step LAN-3, ADR 0018 amendment of 2026-12-12). A host whose world is open to LAN multicasts `LanAnnouncement { magic: [u8; 4] = "VXAN", protocol_version: u32 (varint), port: u16 (varint), name: String (varint length, UTF-8) }` to `DISCOVERY_GROUP` 239.255.86.79, `DISCOVERY_PORT` 45860, TTL 1; one datagram per announcement, at most `MAX_ANNOUNCEMENT_LEN` = 160 bytes. `magic` and `protocol_version` stay the first two fields in every version: `decode_announcement` reads them alone first, and another version is `LanWireError::OtherVersion(v)` whatever follows. Refused at decode: a wrong magic, trailing bytes, port 0, a name past `MAX_ANNOUNCED_NAME_CHARS` = 32 characters, blank, or with a control or invisible formatting character (`is_hidden`, `world_store`'s rule). Never the access code.
+- `PROTOCOL_VERSION` 11: the token request's version byte becomes `0b`.
+- `LanWireError`: `WrongMagic`'s text no longer names the token request; `OtherVersion(u32)` appended (an error type, not on the wire).
+- `MAX_TOKEN_LIFETIME_SECS` = 300 (a constant, not on the wire): the host's ceiling for a token's life, which guests now check.
+- Golden: `tests/lan_golden.rs` (the announcement's bytes, the request's new version byte); tests `tests/lan_discovery.rs`. No lightyear channel or registration change.
+
 ## v10 — 2026-12-12
 
 - New exchange outside lightyear: the LAN token request (step LAN-2, ADR 0018 amendment of 2026-12-12, `reports/First game menu M0.md`). Over a TCP connection to the host's LAN address and the game's UDP port number, one frame each way, each a big-endian `u16` length then postcard bytes: `TokenRequest { magic: [u8; 4] = "VXLN", protocol_version: u32 (varint), access_code: u32 (varint, 0 to 999,999), device: DeviceId([u8; 16]) }` (at most 30 bytes, frames past `MAX_REQUEST_LEN` = 64 refused before reading), and `TokenReply { Token(ConnectTokenBytes), Refused(TokenRefusal) }` with `ConnectTokenBytes` exactly 2,048 bytes (varint length, then the netcode connect token, refused at decode for any other length) and `TokenRefusal { WrongCode, TooManyAttempts, OtherVersion, Full, InvalidDevice }` (frames past `MAX_REPLY_LEN` = 2,056 refused). Decoding refuses trailing bytes and a wrong magic.

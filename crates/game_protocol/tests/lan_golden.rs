@@ -1,4 +1,4 @@
-//! The golden bytes of the LAN token exchange (protocol v10): watched by `cargo xtask
+//! The golden bytes of the LAN token exchange (protocol v10) and of LAN discovery (v11): watched by `cargo xtask
 //! protocol-check` like the snapshot folders, so any change of these bytes needs a
 //! `PROTOCOL_VERSION` bump and a changelog entry, and the owner reviews it in the diff.
 //! Nothing else goes in this file (a new test elsewhere is not a format change).
@@ -7,21 +7,21 @@
 mod wire;
 
 use game_protocol::{
-    CONNECT_TOKEN_LEN, ConnectTokenBytes, DeviceId, PROTOCOL_VERSION, PreGameToClient,
-    RefusalReason, TokenRefusal, TokenReply, TokenRequest, device_user_data,
+    CONNECT_TOKEN_LEN, ConnectTokenBytes, DeviceId, LanAnnouncement, PROTOCOL_VERSION,
+    PreGameToClient, RefusalReason, TokenRefusal, TokenReply, TokenRequest, device_user_data,
 };
 use wire::{encode, hex};
 
 #[test]
 fn golden_wire_format() {
     assert_eq!(
-        PROTOCOL_VERSION, 10,
+        PROTOCOL_VERSION, 11,
         "a new version: update these bytes and their comment"
     );
-    // "VXLN", version 10 (varint), code 123456 (varint c0 c4 07), the device's 16 bytes.
+    // "VXLN", version 11 (varint), code 123456 (varint c0 c4 07), the device's 16 bytes.
     assert_eq!(
         hex(&TokenRequest::new(123_456, DeviceId([0xab; 16]))),
-        "56 58 4c 4e 0a c0 c4 07 ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab"
+        "56 58 4c 4e 0b c0 c4 07 ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab"
     );
     assert_eq!(hex(&TokenReply::Refused(TokenRefusal::WrongCode)), "01 00");
     assert_eq!(
@@ -47,6 +47,12 @@ fn golden_wire_format() {
     assert_eq!(
         hex(&PreGameToClient::Refused(RefusalReason::NoIdentity)),
         "02 04"
+    );
+    // Discovery (v11): "VXAN", version 11, port 51234 (varint a2 90 03), the name "Cozy" (varint
+    // length 4, then its UTF-8 bytes).
+    assert_eq!(
+        hex(&LanAnnouncement::new(51_234, "Cozy")),
+        "56 58 41 4e 0b a2 90 03 04 43 6f 7a 79"
     );
     // The token's user data: "VXDEV001", the device, then zeros.
     let data = device_user_data(DeviceId([0xcd; 16]));

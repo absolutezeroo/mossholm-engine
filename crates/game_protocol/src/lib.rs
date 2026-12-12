@@ -17,10 +17,12 @@ mod world;
 pub use edit::{ClientIntent, Edit, EditResult, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
 pub use input::MoveInput;
 pub use lan::{
-    CONNECT_TOKEN_LEN, ConnectTokenBytes, DeviceId, LanWireError, MAX_ACCESS_CODE, MAX_REPLY_LEN,
-    MAX_REQUEST_LEN, MAX_TOKEN_LIFETIME_SECS, TOKEN_REQUEST_MAGIC, TokenRefusal, TokenReply,
-    TokenRequest, USER_DATA_LEN, decode_reply, decode_request, device_from_user_data,
-    device_user_data, encode_reply, encode_request,
+    ANNOUNCEMENT_MAGIC, CONNECT_TOKEN_LEN, ConnectTokenBytes, DISCOVERY_GROUP, DISCOVERY_PORT,
+    DeviceId, LanAnnouncement, LanWireError, MAX_ACCESS_CODE, MAX_ANNOUNCED_NAME_CHARS,
+    MAX_ANNOUNCEMENT_LEN, MAX_REPLY_LEN, MAX_REQUEST_LEN, MAX_TOKEN_LIFETIME_SECS,
+    TOKEN_REQUEST_MAGIC, TokenRefusal, TokenReply, TokenRequest, USER_DATA_LEN,
+    decode_announcement, decode_reply, decode_request, device_from_user_data, device_user_data,
+    encode_announcement, encode_reply, encode_request, is_hidden,
 };
 pub use player::PlayerId;
 pub use pre_game::{
@@ -34,4 +36,4 @@ pub use world::{
 /// Protocol version exchanged during the handshake. Any wire format change (adding, removing
 /// or reordering a variant or field) increments this value and adds an entry to
 /// `PROTOCOL_CHANGELOG.md`. Checked by `cargo xtask protocol-check`.
-pub const PROTOCOL_VERSION: u32 = 10;
+pub const PROTOCOL_VERSION: u32 = 11;
