@@ -6,6 +6,7 @@
 
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{KeyCode, KeyboardInput};
+use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::input_focus::{AutoFocus, FocusedInput};
 use bevy::prelude::*;
 use bevy::text::{EditableText, EditableTextFilter, TextCursorStyle};
@@ -75,6 +76,9 @@ fn field(
             },
             UiField { name },
             TextInput,
+            // Clickable into: `PointerFocusPlugin` gives a click's focus only to a `TabIndex`
+            // entity, else the click clears the focus (Bevy 0.20.1).
+            TabIndex(0),
             EditableText {
                 max_characters: Some(max),
                 ..EditableText::new(initial)

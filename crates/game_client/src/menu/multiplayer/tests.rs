@@ -338,3 +338,39 @@ fn a_world_heard_on_the_lan_is_listed_and_picking_it_fills_the_address() {
             .contains_resource::<crate::net::discovery::LanWorlds>()
     );
 }
+
+/// A click focuses the field it lands on (see `create::tests::clicking_a_field_focuses_it`).
+#[test]
+fn clicking_a_field_focuses_it() {
+    use bevy::input_focus::pointer_focus::PointerFocusPlugin;
+    use bevy::input_focus::{AcquireFocus, InputFocus};
+    use bevy::window::{PrimaryWindow, Window};
+
+    let mut app = multiplayer_app(None);
+    app.add_plugins(PointerFocusPlugin);
+    let window = app
+        .world_mut()
+        .spawn((Window::default(), PrimaryWindow))
+        .id();
+    for name in ["server-address", "access-code"] {
+        let target = {
+            let world = app.world_mut();
+            world
+                .query::<(Entity, &UiField)>()
+                .iter(world)
+                .find(|(_, field)| field.name == name)
+                .map(|(entity, _)| entity)
+                .unwrap()
+        };
+        app.world_mut().trigger(AcquireFocus {
+            focused_entity: target,
+            window,
+        });
+        app.world_mut().flush();
+        assert_eq!(
+            app.world().resource::<InputFocus>().get(),
+            Some(target),
+            "{name}"
+        );
+    }
+}

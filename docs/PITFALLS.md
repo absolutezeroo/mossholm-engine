@@ -40,6 +40,9 @@ once the client stopped reading (M0-3a).
   entity loops for ever.
 - Read the source in `~/.cargo/registry/src/` for any behaviour the code depends on; a test that
   relies on it says so in a comment.
+- **A click focuses only a `TabIndex` entity** (`PointerFocusPlugin`, 0.20.1): on anything else
+  the bubbling `AcquireFocus` reaches the window and clears the focus. Text fields without
+  `TabIndex` could never be typed into (found by the owner on the real game, 2026-12-12).
 
 ## 3. Track state explicitly, never infer it
 
@@ -70,6 +73,11 @@ Apply `.agents/skills/server-authority-review/SKILL.md` while designing, not onl
 - A property test must check something its generator does not already guarantee.
 - Prove a timing-based check cannot pass by accident (state the margin in the test).
 - Every new rule gets a mutation check: remove it, see the test fail, restore it.
+- **A proof that bypasses the input path does not prove it.** `game/menu fill` and tests that
+  set a field's text directly never typed a key nor clicked: the text fields shipped unusable
+  while every check was green. For each kind of widget, at least one test or scripted run goes
+  through the real events (a pointer press's `AcquireFocus`, a `KeyboardInput`), and the
+  owner's manual check covers what no script can drive.
 
 ## 7. Docs follow the code in the same commit
 

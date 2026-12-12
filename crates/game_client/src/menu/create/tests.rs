@@ -150,3 +150,35 @@ fn the_form_is_sent_once_per_visit() {
         .count();
     assert_eq!(creates, 1);
 }
+
+/// A click focuses the field it lands on, as in the real game: `PointerFocusPlugin` asks with a
+/// bubbling `AcquireFocus`, which only a `TabIndex` entity takes; otherwise it reaches the
+/// window, which clears the focus (click outside to unfocus). Failed without the fields'
+/// `TabIndex`: a click took the focus away and nothing could be typed (the fields had only
+/// been filled by `game/menu fill` and in tests, never typed into).
+#[test]
+fn clicking_a_field_focuses_it() {
+    use bevy::input_focus::pointer_focus::PointerFocusPlugin;
+    use bevy::input_focus::{AcquireFocus, InputFocus};
+    use bevy::window::PrimaryWindow;
+
+    let mut app = form_app();
+    app.add_plugins(PointerFocusPlugin);
+    let window = app
+        .world_mut()
+        .spawn((Window::default(), PrimaryWindow))
+        .id();
+    for name in ["world-name", "seed"] {
+        let target = field(&mut app, name);
+        app.world_mut().trigger(AcquireFocus {
+            focused_entity: target,
+            window,
+        });
+        app.world_mut().flush();
+        assert_eq!(
+            app.world().resource::<InputFocus>().get(),
+            Some(target),
+            "{name}"
+        );
+    }
+}
