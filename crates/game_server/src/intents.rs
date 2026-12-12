@@ -142,6 +142,12 @@ pub(crate) fn handle_intents(
                         );
                     }
                 }
+                // ponytail: dropped until the dispatcher and its rate limit (step D5-4): a
+                // reply per command without a limit would let a client make the server send
+                // as much as it sends.
+                ClientIntent::Command { request_id, .. } => {
+                    debug!(?link, request_id, "command dropped: no dispatcher yet");
+                }
             }
         }
     }
@@ -207,7 +213,9 @@ pub(crate) fn read_intents_without_player(
                         dropped += 1;
                     }
                 }
-                ClientIntent::EditRequest { .. } | ClientIntent::ChunkAck { .. } => dropped += 1,
+                ClientIntent::EditRequest { .. }
+                | ClientIntent::ChunkAck { .. }
+                | ClientIntent::Command { .. } => dropped += 1,
             }
         }
         if dropped > 0 {

@@ -53,6 +53,12 @@ pub enum WorldToClient {
     /// `ChunkUnload`s that shrinking caused. The client fits its fog to it; it never changes
     /// what the client may ask. Decoding does not validate it (any byte is a radius).
     ViewDistance { chunks: u8 },
+    /// The answer to the client's `ClientIntent::Command` number `request_id` (protocol v12,
+    /// ADR 0031). Replies come in request order.
+    CommandReply {
+        request_id: u32,
+        outcome: crate::CommandOutcome,
+    },
 }
 
 /// Content of a chunk on the wire.

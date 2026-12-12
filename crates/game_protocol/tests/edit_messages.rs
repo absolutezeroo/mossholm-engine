@@ -14,7 +14,8 @@ use game_voxel::{BlockId, BlockPos, ChunkRevision, Face};
 use proptest::prelude::*;
 use wire::{encode, hex};
 
-/// Largest `ClientIntent`: variant (1) + seq u32 varint (5) + edit variant (1) +
+/// Largest `EditRequest` (the largest `ClientIntent` but `Command`, whose bound is checked in
+/// `tests/command_messages.rs`): variant (1) + seq u32 varint (5) + edit variant (1) +
 /// 3 × i32 varint (15) + face (1) + u16 varint (3).
 /// `ChunkAck` = variant (1) + u16 varint (3) is smaller.
 const MAX_INTENT_SIZE: usize = 1 + 5 + 1 + 15 + 1 + 3;
@@ -150,8 +151,8 @@ fn largest_messages_hit_the_max_size() {
 
 #[test]
 fn invalid_bytes_are_rejected() {
-    // ClientIntent variant 3 does not exist (yet).
-    assert!(postcard::from_bytes::<ClientIntent>(&[3, 0, 0, 0, 0, 0]).is_err());
+    // ClientIntent variant 4 does not exist (yet; 3 is `Command`, protocol v12).
+    assert!(postcard::from_bytes::<ClientIntent>(&[4, 0, 0, 0, 0, 0]).is_err());
     // SetViewDistance without its byte.
     assert!(postcard::from_bytes::<ClientIntent>(&[2]).is_err());
     // WorldToClient::ViewDistance without its byte.

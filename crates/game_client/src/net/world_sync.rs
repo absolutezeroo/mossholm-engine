@@ -259,6 +259,11 @@ fn apply_world_messages(
                 granted.set_if_neq(GrantedViewDistance(Some(chunks)));
                 debug!(chunks, "view distance granted by the server");
             }
+            // ponytail: shown by the console from step D5-7; nothing sends commands yet.
+            WorldToClient::CommandReply {
+                request_id,
+                outcome,
+            } => debug!(request_id, ?outcome, "command reply"),
         }
         if let Some(block) = arrivals.unknown_block {
             invalid_from = Some((link, block));

@@ -770,6 +770,7 @@ const WIRE_SNAPSHOTS: &[&str] = &[
     "crates/game_protocol/tests/snapshots",
     // The LAN token exchange's pinned bytes (protocol v10), in a file of their own.
     "crates/game_protocol/tests/lan_golden.rs",
+    "crates/game_protocol/tests/command_golden.rs",
     "crates/game_net/tests/snapshots",
     // The registry snapshot's payload is the content hash's preimage (protocol v9).
     "crates/game_content/src/snapshot/snapshots",

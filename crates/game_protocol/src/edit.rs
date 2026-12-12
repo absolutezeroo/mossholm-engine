@@ -48,11 +48,12 @@ impl Edit {
 }
 
 /// Client -> server messages of the intent channel (reliable ordered). Rare, player-driven
-/// actions and stream acks; the server bounds and rate limits each connection. Encoded size:
-/// at most 26 bytes.
+/// actions, stream acks and commands; the server bounds and rate limits each connection.
+/// Encoded size: at most 26 bytes, except `Command`, at most about 520 (its line, 512 bytes
+/// at most).
 ///
 /// Wire format: append variants at the end only, and bump `PROTOCOL_VERSION`.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum ClientIntent {
     /// Apply `edit`. `seq` is chosen by the client (increasing, wrapping) and only echoed in
     /// the `EditAck`: the server never trusts it for anything else.
@@ -69,6 +70,15 @@ pub enum ClientIntent {
     /// pending one) and answers with `WorldToClient::ViewDistance`. It names a radius around
     /// the player's server-validated position, never a chunk (INV-18). One raw byte.
     SetViewDistance { chunks: u8 },
+    /// A command line the player typed, without its leading `/` (protocol v12, ADR 0031). The
+    /// server parses it, checks the player's rights (from the link, never from the line) and
+    /// answers `WorldToClient::CommandReply` with the same `request_id` (chosen by the client,
+    /// only echoed). Rate limited per connection. At most `MAX_COMMAND_LINE_BYTES`, checked at
+    /// decode.
+    Command {
+        request_id: u32,
+        line: crate::CommandLine,
+    },
 }
 
 /// Smallest view distance, in chunks, `ClientIntent::SetViewDistance` means: below it the
