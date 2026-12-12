@@ -247,7 +247,9 @@ fn the_lan_line_and_button_follow_the_status() {
         shown(&app),
         "Open to LAN on 192.168.1.20:51234, access code 004321\n\
          Give them only to people on your network: anyone on it can read them.\n\
-         The world's name is announced on your network."
+         The world's name is announced on your network.\n\
+         Guests cannot join? Allow the game in your firewall for private networks, \
+         and set this network's profile to private."
     );
     assert_eq!(app.world().resource::<InputFocus>().get(), Some(resume));
 }
