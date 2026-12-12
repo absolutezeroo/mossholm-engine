@@ -22,7 +22,8 @@ pub use mesher::{
     ChunkMesh, Neighbourhood, PaddedChunk, mesh_greedy, mesh_known_empty, mesh_naive,
 };
 pub use registry::{
-    AIR_NAME, BlockDef, BlockFlags, BlockNameRow, BlockRegistry, RegistryError, is_valid_name,
+    AIR_NAME, BlockDef, BlockFlags, BlockNameRow, BlockRegistry, MAX_BLOCK_NAME_LEN,
+    MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, RegistryError, is_valid_name,
     is_valid_name_part,
 };
 pub use spatial::coords::{

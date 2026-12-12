@@ -4,9 +4,11 @@
 //! always gives the same hash, on every machine.
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
-//! changes; the pre-game handshake (step N7) will compare it with the client's. Block
-//! appearances (client-side files) never enter it. The tint fields of ADR 0019 join it with the
-//! registry snapshot (step N8), as a new [`CONTENT_HASH_VERSION`].
+//! changes. The hashed bytes, [`encode_preimage`], are also the registry snapshot's payload
+//! (`snapshot.rs`, step N8): a change of their layout bumps [`CONTENT_HASH_VERSION`] (and
+//! `PROTOCOL_VERSION`), and `the_preimage_layout_is_pinned` fails until it does. Block
+//! appearances (client-side files) never enter it. The tint fields of ADR 0019 join it later,
+//! as a new [`CONTENT_HASH_VERSION`].
 
 use std::fmt;
 
@@ -33,12 +35,20 @@ impl fmt::Display for ContentHash {
 /// name's bytes, the flags byte and the three colour bytes; arrays have no length), written
 /// here directly so hashing cannot fail; a test checks them against postcard.
 pub fn content_hash(registry: &BlockRegistry) -> ContentHash {
-    let mut hasher = blake3::Hasher::new();
-    hasher.update(&[CONTENT_HASH_VERSION]);
-    let mut buffer = Vec::new();
-    encode(registry, &mut buffer);
-    hasher.update(&buffer);
-    ContentHash(*hasher.finalize().as_bytes())
+    hash_preimage(&encode_preimage(registry))
+}
+
+/// The bytes [`content_hash`] hashes: the version byte, then the definitions (the registry
+/// snapshot's payload, and the content cache's files).
+pub fn encode_preimage(registry: &BlockRegistry) -> Vec<u8> {
+    let mut out = vec![CONTENT_HASH_VERSION];
+    encode(registry, &mut out);
+    out
+}
+
+/// BLAKE3 of a preimage.
+pub(crate) fn hash_preimage(preimage: &[u8]) -> ContentHash {
+    ContentHash(*blake3::hash(preimage).as_bytes())
 }
 
 /// The postcard bytes of the definitions (see [`content_hash`]).

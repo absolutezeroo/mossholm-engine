@@ -20,6 +20,7 @@ pub mod config;
 mod content_hash;
 mod listing;
 mod pack;
+mod snapshot;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 mod worldgen;
@@ -36,11 +37,15 @@ pub use character::{
     CharacterDef, CharacterDefaults, KeyColor, MAX_PALETTE_COLORS, PartDef, load_character,
     parse_character, validate_character,
 };
-pub use content_hash::{CONTENT_HASH_VERSION, ContentHash, content_hash};
+pub use content_hash::{CONTENT_HASH_VERSION, ContentHash, content_hash, encode_preimage};
 pub use listing::folder_listing;
 pub use pack::{CORE_PACK_ID, Dependency, PackManifest, is_valid_pack_id, parse_manifest};
 /// Re-exported so callers build and compare versions with the same `semver` as the manifest.
 pub use semver::{Version, VersionReq};
+pub use snapshot::{
+    BuiltSnapshot, SNAPSHOT_ZSTD_LEVEL, SnapshotError, VerifiedContent, build_snapshot,
+    verify_cached, verify_snapshot,
+};
 pub use worldgen::{
     BedrockSettings, BiomeClimate, BiomeSettings, ClimateInput, DensitySettings,
     MAX_BEDROCK_LAYERS, MAX_BIOMES, MAX_OCTAVES, MAX_SURFACE_DEPTH, NoiseSettings, Noises,
@@ -72,6 +77,8 @@ pub enum ContentError {
     WrongNamespace { name: String, pack: String },
     #[error("block `{0}` is defined twice")]
     Duplicate(String),
+    #[error("block name `{name}` is {len} bytes, past the {max} a name may have", max = game_voxel::MAX_BLOCK_NAME_LEN)]
+    NameTooLong { name: String, len: usize },
     #[error("expected the `{CORE_PACK_ID}` pack, found `{0}`")]
     NotCore(String),
     #[error("the `{CORE_PACK_ID}` pack must define `{}`", game_voxel::AIR_NAME)]

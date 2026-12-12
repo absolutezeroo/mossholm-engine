@@ -10,6 +10,19 @@ use crate::chunk::storage::BlockId;
 /// Name of the block that must be registered first, as `BlockId(0)`.
 pub const AIR_NAME: &str = "core:air";
 
+/// Longest block name, in bytes (ADR 0012, amendment of 2026-12-12): checked at pack load and
+/// in a registry snapshot, so a hostile snapshot cannot amplify memory through long names.
+pub const MAX_BLOCK_NAME_LEN: usize = 96;
+
+/// Most bytes of a registry snapshot's content preimage, decompressed (ADR 0012, amendment of
+/// 2026-12-12): a format constant, since lightyear 0.31.0 drops an over-cap message silently
+/// (#1815), so both ends must know it. About a hundred times a large modpack's block set
+/// (estimate); a world past it needs a chunked transfer, never a larger cap.
+pub const MAX_SNAPSHOT_LEN: usize = 4 << 20;
+
+/// Most bytes of a registry snapshot's compressed payload (see [`MAX_SNAPSHOT_LEN`]).
+pub const MAX_SNAPSHOT_COMPRESSED_LEN: usize = 4 << 20;
+
 /// Properties the engine needs to know about a block. A bit set rather than bools so a
 /// registry snapshot sent to clients stays compact.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
@@ -30,6 +43,12 @@ impl BlockFlags {
     /// What an id without definition behaves like: solid and opaque so nothing falls through
     /// or shows holes, never breakable nor placeable so the original block survives untouched.
     pub const UNKNOWN_BLOCK: Self = Self(Self::SOLID.0 | Self::OPAQUE.0 | Self::UNKNOWN.0);
+
+    /// Every flag bit this build knows. A registry refuses any other bit (a snapshot carrying
+    /// one comes from a newer format, which bumps `CONTENT_HASH_VERSION` instead).
+    pub const KNOWN: Self = Self(
+        Self::SOLID.0 | Self::OPAQUE.0 | Self::BREAKABLE.0 | Self::PLACEABLE.0 | Self::UNKNOWN.0,
+    );
 
     pub const fn contains(self, other: Self) -> bool {
         self.0 & other.0 == other.0
@@ -62,16 +81,23 @@ pub struct BlockNameRow {
 
 #[derive(Clone, Debug, thiserror::Error, PartialEq, Eq)]
 pub enum RegistryError {
-    #[error("the first block must be `{AIR_NAME}`, found `{0}`")]
+    // Names print escaped (`{0:?}`): a snapshot's may come from a hostile server, and the
+    // message becomes a disconnection reason and a log line.
+    #[error("the first block must be `{AIR_NAME}`, found {0:?}")]
     FirstNotAir(String),
     #[error("the registry is empty: `{AIR_NAME}` is required")]
     Empty,
-    #[error("block `{0}` is defined twice")]
+    #[error("block {0:?} is defined twice")]
     Duplicate(String),
-    #[error("invalid block name `{0}`: expected `namespace:path` with `[a-z0-9_]` parts")]
+    #[error("invalid block name {0:?}: expected `namespace:path` with `[a-z0-9_]` parts")]
     InvalidName(String),
     #[error("{0} blocks exceed the 65536 a `BlockId` can address")]
     TooMany(usize),
+    /// The name is cut to its first bytes here: it may come from a hostile snapshot.
+    #[error("a block name of {len} bytes (starting {start:?}) exceeds {MAX_BLOCK_NAME_LEN}")]
+    NameTooLong { start: String, len: usize },
+    #[error("block {name:?} has flag bits {bits:#010b} this build does not know")]
+    UnknownFlags { name: String, bits: u8 },
 }
 
 /// Blocks indexed by `BlockId`. Built once at load; immutable afterwards, so the simulation
@@ -85,8 +111,15 @@ pub struct BlockRegistry {
 
 impl BlockRegistry {
     /// Assigns `BlockId(i)` to `defs[i]`. The caller decides the order (the content loader
-    /// makes it deterministic, and later the world's persisted name table fixes it).
+    /// makes it deterministic, and later the world's persisted name table fixes it). Names
+    /// are checked for length first, so no error ever carries a long name.
     pub fn new(defs: Vec<BlockDef>) -> Result<Self, RegistryError> {
+        if let Some(def) = defs.iter().find(|def| def.name.len() > MAX_BLOCK_NAME_LEN) {
+            return Err(RegistryError::NameTooLong {
+                start: def.name.chars().take(32).collect(),
+                len: def.name.len(),
+            });
+        }
         match defs.first() {
             None => return Err(RegistryError::Empty),
             Some(first) if first.name != AIR_NAME => {
@@ -101,6 +134,13 @@ impl BlockRegistry {
         for def in &defs {
             if !is_valid_name(&def.name) {
                 return Err(RegistryError::InvalidName(def.name.clone()));
+            }
+            let unknown = def.flags.0 & !BlockFlags::KNOWN.0;
+            if unknown != 0 {
+                return Err(RegistryError::UnknownFlags {
+                    name: def.name.clone(),
+                    bits: unknown,
+                });
             }
             if !seen.insert(def.name.as_str()) {
                 return Err(RegistryError::Duplicate(def.name.clone()));
@@ -300,6 +340,34 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn rejects_long_names_and_unknown_flags() {
+        let air = || def(AIR_NAME, BlockFlags::default());
+        let longest = format!("core:{}", "a".repeat(MAX_BLOCK_NAME_LEN - 5));
+        assert!(BlockRegistry::new(vec![air(), def(&longest, solid())]).is_ok());
+        let long = format!("{longest}a");
+        assert_eq!(
+            BlockRegistry::new(vec![air(), def(&long, solid())]),
+            Err(RegistryError::NameTooLong {
+                start: long.chars().take(32).collect(),
+                len: MAX_BLOCK_NAME_LEN + 1,
+            })
+        );
+        // Checked before anything else: a long first name is not echoed by `FirstNotAir`.
+        assert!(matches!(
+            BlockRegistry::new(vec![def(&long, solid())]),
+            Err(RegistryError::NameTooLong { .. })
+        ));
+        assert!(BlockRegistry::new(vec![air(), def("core:x", BlockFlags::KNOWN)]).is_ok());
+        assert_eq!(
+            BlockRegistry::new(vec![air(), def("core:x", BlockFlags(1 << 5))]),
+            Err(RegistryError::UnknownFlags {
+                name: "core:x".into(),
+                bits: 1 << 5,
+            })
+        );
     }
 
     #[test]

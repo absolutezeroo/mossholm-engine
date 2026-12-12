@@ -5,7 +5,9 @@ mod ids;
 
 use std::collections::BTreeSet;
 
-use game_voxel::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry, is_valid_name};
+use game_voxel::{
+    AIR_NAME, BlockDef, BlockFlags, BlockRegistry, MAX_BLOCK_NAME_LEN, is_valid_name,
+};
 use serde::Deserialize;
 
 use crate::{CORE_PACK_ID, ContentError, LoadError, PackManifest, file_stem, parse_ron};
@@ -109,6 +111,12 @@ pub fn validate(pack: &PackManifest, blocks: &[BlockEntry]) -> Vec<ContentError>
                 }
             }
             _ => errors.push(ContentError::InvalidName(block.name.clone())),
+        }
+        if block.name.len() > MAX_BLOCK_NAME_LEN {
+            errors.push(ContentError::NameTooLong {
+                name: block.name.clone(),
+                len: block.name.len(),
+            });
         }
         if !seen.insert(block.name.as_str()) {
             errors.push(ContentError::Duplicate(block.name.clone()));
@@ -399,6 +407,18 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn a_name_past_the_cap_is_reported() {
+        let long = format!("core:{}", "a".repeat(MAX_BLOCK_NAME_LEN));
+        assert_eq!(
+            validate(&core(), &[entry(&long)]),
+            [ContentError::NameTooLong {
+                name: long.clone(),
+                len: MAX_BLOCK_NAME_LEN + 5,
+            }]
+        );
     }
 
     #[test]

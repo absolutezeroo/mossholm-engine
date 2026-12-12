@@ -3971,6 +3971,7 @@ dependencies = [
  "semver",
  "serde",
  "thiserror 2.0.21",
+ "zstd",
 ]
 
 [[package]]
