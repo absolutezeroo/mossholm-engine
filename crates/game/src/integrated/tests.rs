@@ -14,7 +14,7 @@ use game_client::settings::ViewDistance;
 use game_sim::{FLY_SPEED_MAX, MoveAbilities, TICK_DURATION, VoxelWorld};
 use lightyear::prelude::{Controlled, Predicted};
 
-use super::{IntegratedServer, WorldSettings, start};
+use super::{IntegratedServer, ServerSlot, WorldSettings, start};
 
 /// Generous: world generation runs unoptimized in test builds.
 const DEADLINE: Duration = Duration::from_secs(120);
@@ -39,7 +39,7 @@ impl Drop for TempWorlds {
     }
 }
 
-fn started(worlds: &TempWorlds) -> (App, IntegratedServer) {
+fn started(worlds: &TempWorlds) -> App {
     let worlds_dir = worlds.0.display().to_string();
     let env = |name: &str| match name {
         "VOXEL_SEED" => Some("7".to_owned()),
@@ -51,14 +51,39 @@ fn started(worlds: &TempWorlds) -> (App, IntegratedServer) {
     let content = game_server::load_core_pack(&config.content_dir.value).unwrap();
     let mut client = App::new();
     client
-        .add_plugins((MinimalPlugins, ClientCorePlugin))
+        .add_plugins((MinimalPlugins, ClientCorePlugin, super::plugin))
         // In a session from the start, as `build_app` (step M0-1).
         .insert_state(game_client::AppState::Session)
         .init_resource::<Assets<Mesh>>();
-    let server = start(&mut client, WorldSettings { config, content }).unwrap();
+    let slot = start(&mut client, WorldSettings { config, content }).unwrap();
+    client.insert_resource(TestSlot(slot));
     client.finish();
     client.cleanup();
-    (client, server)
+    client
+}
+
+/// The slot `main` keeps, kept by the test client.
+#[derive(Resource)]
+struct TestSlot(ServerSlot);
+
+/// What `main` would get once the client app returned.
+fn finish(client: &App) -> anyhow::Result<()> {
+    client.world().resource::<TestSlot>().0.finish()
+}
+
+/// The server thread's handle, taken out of the client app (`None` once collected).
+fn take_server(client: &mut App) -> Option<IntegratedServer> {
+    let world = client.world_mut();
+    let entity = world
+        .query_filtered::<Entity, With<IntegratedServer>>()
+        .iter(world)
+        .next()?;
+    world.entity_mut(entity).take::<IntegratedServer>()
+}
+
+/// Stops the server thread and waits for it, as `main` did before step M0-3b.
+fn stop(client: &mut App) -> anyhow::Result<()> {
+    take_server(client).map_or(Ok(()), IntegratedServer::stop)
 }
 
 /// Updates `client` once per tick until `done`, or panics after [`DEADLINE`].
@@ -74,7 +99,7 @@ fn update_until(client: &mut App, mut done: impl FnMut(&mut App) -> bool) {
 #[test]
 fn the_client_joins_the_integrated_server_and_stop_joins_its_thread() {
     let worlds = TempWorlds::new("join");
-    let (mut client, server) = started(&worlds);
+    let mut client = started(&worlds);
     let local_players = |app: &mut App| {
         app.world_mut()
             .query_filtered::<(), (With<Controlled>, With<Predicted>)>()
@@ -89,7 +114,7 @@ fn the_client_joins_the_integrated_server_and_stop_joins_its_thread() {
             > 0
             && local_players(app) == 1
     });
-    server.stop().unwrap();
+    stop(&mut client).unwrap();
 }
 
 /// ADR 0026: the integrated server grants flight to its own host (`FlightPolicy::host`), at
@@ -98,7 +123,7 @@ fn the_client_joins_the_integrated_server_and_stop_joins_its_thread() {
 #[test]
 fn the_host_player_may_fly() {
     let worlds = TempWorlds::new("fly");
-    let (mut client, server) = started(&worlds);
+    let mut client = started(&worlds);
     let local_abilities = |app: &mut App| {
         app.world_mut()
             .query_filtered::<&MoveAbilities, (With<Controlled>, With<Predicted>)>()
@@ -114,7 +139,7 @@ fn the_host_player_may_fly() {
             max_fly_speed: FLY_SPEED_MAX,
         })
     );
-    server.stop().unwrap();
+    stop(&mut client).unwrap();
 }
 
 /// ADR 0014, amendment of 2026-12-10: with the default configuration, the integrated server
@@ -126,12 +151,12 @@ fn the_host_player_may_fly() {
 #[test]
 fn the_integrated_server_grants_the_requested_view_distance() {
     let worlds = TempWorlds::new("view");
-    let (mut client, server) = started(&worlds);
+    let mut client = started(&worlds);
     client.insert_resource(ViewDistance::from_clamped(24));
     let granted = |app: &mut App| app.world().resource::<GrantedViewDistance>().0;
     update_until(&mut client, |app| granted(app).is_some());
     assert_eq!(granted(&mut client), Some(24));
-    server.stop().unwrap();
+    stop(&mut client).unwrap();
 }
 
 /// Step D4: the server thread publishes every tick's metrics, the client reads them into
@@ -140,7 +165,7 @@ fn the_integrated_server_grants_the_requested_view_distance() {
 #[test]
 fn the_integrated_server_publishes_its_tick_metrics() {
     let worlds = TempWorlds::new("metrics");
-    let (mut client, server) = started(&worlds);
+    let mut client = started(&worlds);
     let latest = |app: &mut App| app.world().resource::<LatestServerMetrics>().0;
     update_until(&mut client, |app| {
         latest(app).is_some_and(|m| m.clients == 1)
@@ -156,14 +181,14 @@ fn the_integrated_server_publishes_its_tick_metrics() {
             .and_then(|d| d.value())
             .is_some()
     );
-    server.stop().unwrap();
+    stop(&mut client).unwrap();
 }
 
 #[test]
 fn stop_during_world_generation_joins_the_thread() {
     let worlds = TempWorlds::new("stop");
-    let (_client, server) = started(&worlds);
-    server.stop().unwrap();
+    let mut client = started(&worlds);
+    stop(&mut client).unwrap();
 }
 
 /// The world stays locked until the server stops and its database is closed (a second game on
@@ -172,7 +197,7 @@ fn stop_during_world_generation_joins_the_thread() {
 #[test]
 fn the_world_is_locked_while_the_server_runs_and_reopens_after() {
     let worlds = TempWorlds::new("relock");
-    let (mut client, server) = started(&worlds);
+    let mut client = started(&worlds);
     // The server thread opens the world (step M0-3a): it holds it once it reported its start.
     update_until(&mut client, |app| {
         !app.world().contains_resource::<super::PendingConnection>()
@@ -200,7 +225,7 @@ fn the_world_is_locked_while_the_server_runs_and_reopens_after() {
         matches!(error, game_server::WorldFolderError::Locked { .. }),
         "{error:?}"
     );
-    server.stop().unwrap();
+    stop(&mut client).unwrap();
     let reopened = game_server::open_world(&config(None), &registry, &worldgen).unwrap();
     assert!(!reopened.created);
     assert_eq!(reopened.meta.seed, 7);
@@ -225,14 +250,16 @@ fn the_world_is_locked_while_the_server_runs_and_reopens_after() {
 #[test]
 fn dropping_the_server_without_stop_joins_its_thread_before_closing_the_world() {
     let worlds = TempWorlds::new("drop");
-    let (_client, server) = started(&worlds);
+    let mut client = started(&worlds);
     // `run_server` holds the other count (its stop flag) until the thread ends.
-    let stop = std::sync::Arc::clone(&server.stop);
+    let server = take_server(&mut client).unwrap();
+    let stop = std::sync::Arc::clone(&server.slot.0.stop);
     drop(server);
     assert!(stop.load(std::sync::atomic::Ordering::Relaxed));
+    // This test's clone and the slot `main` keeps: the thread's own clone went with it.
     assert_eq!(
         std::sync::Arc::strong_count(&stop),
-        1,
+        2,
         "server thread still running"
     );
     let worlds_dir = worlds.0.display().to_string();
@@ -274,7 +301,7 @@ fn a_player_saved_flying_comes_back_flying() {
         }
     };
 
-    let (mut client, server) = started(&worlds);
+    let mut client = started(&worlds);
     update_until(&mut client, |app| local(app).is_some());
     let ground = local(&mut client).unwrap().0;
     // Fly up for a while, then hover.
@@ -293,10 +320,10 @@ fn a_player_saved_flying_comes_back_flying() {
     });
     let (left_at, state) = local(&mut client).unwrap();
     assert!(state.flying());
-    server.stop().unwrap();
+    stop(&mut client).unwrap();
     drop(client);
 
-    let (mut client, server) = started(&worlds);
+    let mut client = started(&worlds);
     update_until(&mut client, |app| local(app).is_some());
     let (back_at, state) = local(&mut client).unwrap();
     assert!(state.flying(), "restored flying");
@@ -309,12 +336,12 @@ fn a_player_saved_flying_comes_back_flying() {
         back_at.y > ground.y + 6 * game_voxel::SUB_BLOCK_UNITS,
         "not on the ground"
     );
-    server.stop().unwrap();
+    stop(&mut client).unwrap();
 }
 
 /// Step M0-3a: the server thread opens the world, so a world another game holds no longer
 /// stops the process before the window: the client goes back to the title with the reason
-/// (`MenuNotice`), never connects, and `stop` reports the thread's error.
+/// (`MenuNotice`), never connects, and the slot `main` keeps reports the thread's error.
 #[test]
 fn a_world_another_game_holds_brings_the_client_back_to_the_title() {
     let worlds = TempWorlds::new("held");
@@ -324,7 +351,7 @@ fn a_world_another_game_holds_brings_the_client_back_to_the_title() {
     let (registry, worldgen) = game_server::load_core_pack(&config.content_dir.value).unwrap();
     let _held = game_server::open_world(&config, &registry, &worldgen).unwrap();
 
-    let (mut client, server) = started(&worlds);
+    let mut client = started(&worlds);
     update_until(&mut client, |app| {
         *app.world().resource::<State<game_client::AppState>>().get()
             == game_client::AppState::Title
@@ -337,7 +364,12 @@ fn a_world_another_game_holds_brings_the_client_back_to_the_title() {
             .contains_resource::<game_client::ServerConnection>()
     );
     assert_eq!(clients(&mut client), 0, "never connected");
-    let error = server.stop().unwrap_err();
+    // Collected on leaving, never joined by hand: the error waits for `main`.
+    assert!(
+        take_server(&mut client).is_none(),
+        "the thread is collected"
+    );
+    let error = finish(&client).unwrap_err();
     assert!(format!("{error:#}").contains("already open"), "{error:#}");
 }
 
@@ -357,18 +389,18 @@ fn clients(app: &mut App) -> usize {
 fn a_damaged_world_database_brings_the_client_back_and_unlocks_the_world() {
     let worlds = TempWorlds::new("damaged");
     // A world created by a first run, then its database replaced by garbage.
-    let (mut client, server) = started(&worlds);
+    let mut client = started(&worlds);
     update_until(&mut client, |app| {
         !app.world().contains_resource::<super::PendingConnection>()
     });
-    server.stop().unwrap();
+    stop(&mut client).unwrap();
     let folder = worlds.0.join("default");
     for stale in ["world.sqlite-wal", "world.sqlite-shm"] {
         let _ = std::fs::remove_file(folder.join(stale));
     }
     std::fs::write(folder.join("world.sqlite"), [0x5a_u8; 4096]).unwrap();
 
-    let (mut client, server) = started(&worlds);
+    let mut client = started(&worlds);
     update_until(&mut client, |app| {
         *app.world().resource::<State<game_client::AppState>>().get()
             == game_client::AppState::Title
@@ -379,7 +411,11 @@ fn a_damaged_world_database_brings_the_client_back_and_unlocks_the_world() {
             .contains_resource::<game_client::MenuNotice>()
     );
     assert_eq!(clients(&mut client), 0, "never connected");
-    server.stop().unwrap_err();
+    assert!(
+        take_server(&mut client).is_none(),
+        "the thread is collected"
+    );
+    assert!(finish(&client).is_err());
     // Unlocked: the folder opens again (its seed and settings unchanged).
     let worlds_dir = worlds.0.display().to_string();
     let env = |name: &str| match name {
@@ -405,4 +441,114 @@ fn only_the_host_may_connect_before_lan() {
             .is_none()
     );
     assert!(gate.handle_request(PeerId::Netcode(2)).is_some());
+}
+
+/// Step M0-3b: leaving the session stops the integrated server at runtime. The client waits
+/// in `Leaving` while the thread saves and closes the world, polling it (the frames go on:
+/// a blocking join would collect it in the frame that entered `Leaving`), then reaches the
+/// title with no notice; the world is closed and unlocked.
+#[test]
+fn leaving_the_session_stops_the_server_without_blocking_and_unlocks_the_world() {
+    let worlds = TempWorlds::new("leave");
+    let mut client = started(&worlds);
+    update_until(&mut client, |app| {
+        app.world()
+            .get_resource::<State<game_client::ClientPhase>>()
+            .is_some_and(|phase| *phase.get() == game_client::ClientPhase::InGame)
+    });
+    client.world_mut().trigger(game_client::LeaveSession);
+    let state = |app: &App| *app.world().resource::<State<game_client::AppState>>().get();
+    let mut polled_while_saving = false;
+    update_until(&mut client, |app| {
+        if state(app) == game_client::AppState::Leaving {
+            let world = app.world_mut();
+            polled_while_saving |= world
+                .query_filtered::<(), With<IntegratedServer>>()
+                .iter(world)
+                .next()
+                .is_some();
+        }
+        state(app) == game_client::AppState::Title
+    });
+    assert!(polled_while_saving, "the thread was joined, not polled");
+    assert!(
+        take_server(&mut client).is_none(),
+        "the thread is collected"
+    );
+    assert!(
+        !client
+            .world()
+            .contains_resource::<game_client::MenuNotice>()
+    );
+    finish(&client).unwrap();
+    let worlds_dir = worlds.0.display().to_string();
+    let env = |name: &str| match name {
+        "VOXEL_SEED" => Some("7".to_owned()),
+        "VOXEL_WORLDS_DIR" => Some(worlds_dir.clone()),
+        _ => None,
+    };
+    let config = game_server::ServerConfig::from_env(&env).unwrap().config;
+    let (registry, worldgen) = game_server::load_core_pack(&config.content_dir.value).unwrap();
+    game_server::open_world(&config, &registry, &worldgen).unwrap();
+}
+
+/// The world under `worlds` opens: it is closed and unlocked.
+fn reopens(worlds: &TempWorlds) {
+    let worlds_dir = worlds.0.display().to_string();
+    let env = |name: &str| match name {
+        "VOXEL_SEED" => Some("7".to_owned()),
+        "VOXEL_WORLDS_DIR" => Some(worlds_dir.clone()),
+        _ => None,
+    };
+    let config = game_server::ServerConfig::from_env(&env).unwrap().config;
+    let (registry, worldgen) = game_server::load_core_pack(&config.content_dir.value).unwrap();
+    game_server::open_world(&config, &registry, &worldgen).unwrap();
+}
+
+fn reaches_title(client: &mut App) {
+    update_until(client, |app| {
+        *app.world().resource::<State<game_client::AppState>>().get()
+            == game_client::AppState::Title
+    });
+    assert!(take_server(client).is_none(), "the thread is collected");
+}
+
+/// Step M0-3b: a session left while the server still opens and generates its world stops it
+/// through the real path (`stop_servers`, then `collect_servers`): the title is reached once
+/// the world is saved and closed, without a notice, and the client never connects.
+#[test]
+fn leaving_before_the_server_started_stops_it_and_unlocks_the_world() {
+    let worlds = TempWorlds::new("early");
+    let mut client = started(&worlds);
+    client.world_mut().trigger(game_client::LeaveSession);
+    reaches_title(&mut client);
+    assert!(
+        !client
+            .world()
+            .contains_resource::<game_client::MenuNotice>()
+    );
+    assert_eq!(clients(&mut client), 0, "never connected");
+    finish(&client).unwrap();
+    reopens(&worlds);
+}
+
+/// Step M0-3b: a server thread that ends during the session (here it stops by itself) ends
+/// the session with a notice, never silently (ADR 0028), and nothing waits for it.
+#[test]
+fn a_server_ending_during_the_session_ends_it_with_a_notice() {
+    let worlds = TempWorlds::new("ended");
+    let mut client = started(&worlds);
+    update_until(&mut client, |app| {
+        app.world()
+            .get_resource::<State<game_client::ClientPhase>>()
+            .is_some_and(|phase| *phase.get() == game_client::ClientPhase::InGame)
+    });
+    client.world().resource::<TestSlot>().0.request_stop();
+    reaches_title(&mut client);
+    // The server's disconnection reaches the client before its thread ends: that is the
+    // notice (the first reason wins).
+    let notice = client.world().resource::<game_client::MenuNotice>();
+    assert!(notice.0.contains("disconnected"), "{notice:?}");
+    finish(&client).unwrap();
+    reopens(&worlds);
 }

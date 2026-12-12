@@ -25,9 +25,31 @@ use crate::app_state::AppState;
 #[derive(Resource, Clone, PartialEq, Eq, Debug)]
 pub struct MenuNotice(pub String);
 
+/// Shows `reason` on the title unless the session already has a reason: the first wins
+/// (the cause, not the disconnection it led to). Applied with the commands.
+pub fn notify(commands: &mut Commands<'_, '_>, reason: String) {
+    commands.queue(move |world: &mut World| {
+        if !world.contains_resource::<MenuNotice>() {
+            world.insert_resource(MenuNotice(reason));
+        }
+    });
+}
+
+/// The player asked to leave ([`LeaveSession`]): the disconnection that follows is no loss and
+/// leaves no notice. Removed when the session ends.
+#[derive(Resource, Debug)]
+pub struct LeaveRequested;
+
 /// Leave the current session: disconnect, reset, back to the title.
 #[derive(Event, Clone, Copy, Debug, Default)]
 pub struct LeaveSession;
+
+/// Work a session leaves behind that must end before the title: the client stays in
+/// `AppState::Leaving` (the "Saving world" screen, step M0-7) while any entity carries it,
+/// and whoever owns that work polls it and despawns the entity once done, never waiting on
+/// the main thread (step M0-3b: the integrated server saving and closing its world).
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct LeavingWork;
 
 /// The systems that reset the client's session state, run when leaving `AppState::Session`.
 #[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -39,7 +61,13 @@ const LEAVING_FRAMES: u32 = 2;
 
 pub fn plugin(app: &mut App) {
     app.add_observer(leave_on_request)
-        .add_systems(Update, finish_leaving.run_if(in_state(AppState::Leaving)));
+        .add_systems(Update, finish_leaving.run_if(in_state(AppState::Leaving)))
+        // The notice is the last session's: a new session starts without one.
+        .add_systems(OnEnter(AppState::Session), forget_notice)
+        .add_systems(
+            OnExit(AppState::Session),
+            forget_leave_request.in_set(SessionReset),
+        );
     // The registry is the session's (installed by the handshake) and the world its server's.
     reset_on_leave::<VoxelWorld>(app);
     app.add_systems(
@@ -60,6 +88,14 @@ fn reset<R: Resource<Mutability = Mutable> + Default>(resource: Option<ResMut<'_
     }
 }
 
+fn forget_leave_request(mut commands: Commands<'_, '_>) {
+    commands.remove_resource::<LeaveRequested>();
+}
+
+fn forget_notice(mut commands: Commands<'_, '_>) {
+    commands.remove_resource::<MenuNotice>();
+}
+
 fn remove_registry(mut commands: Commands<'_, '_>) {
     commands.remove_resource::<Blocks>();
 }
@@ -75,6 +111,8 @@ fn leave_on_request(
     if state.is_none_or(|state| *state.get() != AppState::Session) {
         return;
     }
+    // Before the disconnections: `log_disconnected` reads it when they land.
+    commands.insert_resource(LeaveRequested);
     for client in &clients {
         commands.trigger(Disconnect { entity: client });
     }
@@ -83,20 +121,26 @@ fn leave_on_request(
 }
 
 /// Two frames into `Leaving`: despawns the old client entities (their disconnect packets went
-/// out) and goes back to the title.
+/// out), then goes back to the title once no [`LeavingWork`] remains.
 fn finish_leaving(
     clients: Query<'_, '_, Entity, With<Client>>,
+    work: Query<'_, '_, (), With<LeavingWork>>,
     mut frames: Local<'_, u32>,
     mut next: ResMut<'_, NextState<AppState>>,
     mut commands: Commands<'_, '_>,
 ) {
-    *frames += 1;
+    *frames = frames.saturating_add(1);
     if *frames < LEAVING_FRAMES {
         return;
     }
-    *frames = 0;
-    for client in &clients {
-        commands.entity(client).despawn();
+    if *frames == LEAVING_FRAMES {
+        for client in &clients {
+            commands.entity(client).despawn();
+        }
     }
+    if !work.is_empty() {
+        return;
+    }
+    *frames = 0;
     next.set_if_different(AppState::Title);
 }

@@ -192,6 +192,10 @@ fn answer_pre_game(
                         Ok(verified) => verified,
                         Err(error) => {
                             error!(%error, "the server's registry snapshot is invalid: disconnecting");
+                            crate::session::notify(
+                                &mut commands,
+                                format!("the server's content is invalid: {error}"),
+                            );
                             requested.failed = true;
                             commands.trigger(Disconnect { entity: client });
                             continue;
@@ -228,6 +232,10 @@ fn answer_pre_game(
                 }
                 PreGameToClient::Refused(reason) => {
                     error!(?reason, "the server refused this client: disconnecting");
+                    crate::session::notify(
+                        &mut commands,
+                        format!("the server refused this client ({reason:?})"),
+                    );
                     requested.failed = true;
                     commands.trigger(Disconnect { entity: client });
                 }
@@ -261,6 +269,10 @@ fn leave_a_silent_server(
         return;
     }
     error!("the server's content did not arrive in time: disconnecting");
+    crate::session::notify(
+        &mut commands,
+        "the server's content did not arrive in time".to_owned(),
+    );
     deadline.0 = None;
     for client in &clients {
         commands.trigger(Disconnect { entity: client });

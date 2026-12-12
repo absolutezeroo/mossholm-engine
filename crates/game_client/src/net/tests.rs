@@ -657,6 +657,12 @@ fn a_block_id_outside_the_registry_disconnects_the_client() {
         // A lost connection ends the session (ADR 0028): back to the title, world reset.
         net.step_until(|net| app_state(&net.client) == AppState::Title);
         assert_eq!(net.client_world().len(), 0);
+        // The cause the client found, not the disconnection it led to (the first wins).
+        let notice = net.client.world().resource::<crate::MenuNotice>();
+        assert!(
+            notice.0.contains("invalid world data"),
+            "{case}: {notice:?}"
+        );
     }
 }
 

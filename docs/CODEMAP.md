@@ -404,7 +404,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `game_protocol::edit`, `game_net::protocol`, `settings::view`
   - used by: `debug::status`, `net`, `net::world_sync`, `toon::fog`
 - **`net::world_sync`** `crates/game_client/src/net/world_sync.rs`: Chunks and block changes pushed by the server (ADR 0014) into the client's `VoxelWorld` and the meshing queue, and the acks that settle the client's predicted edits.
-  - uses: `game_voxel::chunk::codec`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_protocol::edit`, `game_protocol::world`, `game_sim::world`, `game_net::protocol`, `net::edits`, `net::view_distance`, `terrain::chunks`, `terrain::meshing`, `terrain::meshing::pacing`, `terrain::meshing::queue`
+  - uses: `game_voxel::chunk::codec`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_protocol::edit`, `game_protocol::world`, `game_sim::world`, `game_net::protocol`, `net::edits`, `net::view_distance`, `session`, `terrain::chunks`, `terrain::meshing`, `terrain::meshing::pacing`, `terrain::meshing::queue`
   - used by: `net`
 - **`player`** `crates/game_client/src/player.rs`: The local player: control and simulation glue, third-person camera, block aiming.
   - uses: `player::aim`, `player::camera`, `player::control`
@@ -420,7 +420,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `debug::overlay`, `debug::status`, `debug::views`, `net::players`, `player`, `player::camera`, `settings::layer`, `settings::sections`, `terrain::meshing`
 - **`session`** `crates/game_client/src/session.rs`: The client's session lifecycle (ADR 0028, step M0-2): leaving a session, on request or when the connection is lost, and the reset that makes the next session start from exactly the state of a fresh app.
   - uses: `game_sim::world`, `app_state`
-  - used by: `(crate root)`, `net`, `net::connection`, `net::pre_game`, `player::aim`, `player::control`, `terrain::chunks`, `terrain::meshing`, `game`, `game::integrated`
+  - used by: `(crate root)`, `net`, `net::connection`, `net::pre_game`, `net::world_sync`, `player::aim`, `player::control`, `terrain::chunks`, `terrain::meshing`, `game`, `game::integrated`
 - **`settings`** `crates/game_client/src/settings.rs`: Client settings (ADR 0020, INV-22): `client.ron` in the user config folder < allowlisted `VOXEL_*` variables (no command-line flag yet), read once at start-up, never in the tick.
   - uses: `game_content::config::check`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_net::connection`, `content`, `settings::layer`
   - used by: `settings::disk`, `settings::layer`, `game_client (bin)`

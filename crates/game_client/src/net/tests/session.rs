@@ -55,6 +55,8 @@ fn a_client_leaves_then_joins_again_in_the_same_app() {
 
     let app = &mut game.clients[0].0;
     assert_eq!(count::<With<Client>>(app), 0, "the old client entity");
+    // Asked for: no notice on the title (a lost session has one).
+    assert!(!app.world().contains_resource::<crate::MenuNotice>());
     assert!(!app.world().contains_resource::<Blocks>());
     assert!(app.world().get_resource::<State<ClientPhase>>().is_none());
     assert_eq!(app.world().resource::<VoxelWorld>().len(), 0);

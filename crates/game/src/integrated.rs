@@ -9,7 +9,17 @@
 //! generates the spawn area, runs, saves and closes it, so its end means "saved, closed and
 //! unlocked", and no blocking work happens on the client's thread. It reports its progress on
 //! a channel; an error before it started reaches the client, which goes back to the title with
-//! a [`MenuNotice`] instead of exiting.
+//! a [`game_client::MenuNotice`] instead of exiting.
+//!
+//! Runtime stop (step M0-3b, ADR 0028): the thread's handle is an entity of the client app,
+//! [`IntegratedServer`] with `game_client::LeavingWork`. Entering `AppState::Leaving` raises
+//! its stop flag; `collect_servers` polls `JoinHandle::is_finished` every frame (never a
+//! blocking join on the main thread), joins the finished thread, turns its error into the
+//! title's notice and despawns the entity, which lets the client reach the title. A thread
+//! that ends on its own during a session ends the session the same way, with a notice. When
+//! the client app is dropped (the window closed), `Drop` joins on the main thread, and `main`
+//! still holds the thread's [`ServerSlot`]: it joins a thread nothing collected and returns
+//! the first error.
 //!
 //! Server metrics (step D4 of `reports/Debug tooling.md`): the server app hands each tick's
 //! `game_server::ServerMetrics` to `game_server::publish_metrics`, whose sink converts it
@@ -21,22 +31,24 @@
 mod tests;
 
 use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
 use anyhow::Context as _;
 use bevy::log::{error, info};
 use bevy::prelude::{
-    App, AppExit, Commands, IntoScheduleConfigs as _, NextState, OnExit, Res, ResMut, Resource,
-    Update, default, resource_exists,
+    App, AppExit, Commands, Component, Entity, IntoScheduleConfigs as _, NextState, OnEnter,
+    OnExit, Query, Res, ResMut, Resource, State, Update, default, resource_exists,
 };
 use crossbeam_channel::{Receiver, Sender, TryRecvError};
 use game_client::server_metrics::{
     ServerMetricsPublisher, ServerMetricsSample, ServerTickTimes, server_metrics_feed,
     show_server_metrics,
 };
-use game_client::{AppState, MenuNotice, ServerConnection, SessionReset, Transport};
+use game_client::{
+    AppState, LeaveSession, LeavingWork, ServerConnection, SessionReset, Transport, notify,
+};
 use game_net::PROTOCOL_ID;
 use game_server::{
     FlightPolicy, HostLink, LoadedWorld, OpenedStore, PackWorldgen, ServerConfig, ServerMetrics,
@@ -64,41 +76,144 @@ pub struct WorldSettings {
     pub content: (BlockRegistry, PackWorldgen),
 }
 
-/// The running server thread. Stop it with [`IntegratedServer::stop`], from the client
-/// thread (never from the server thread: it would wait for itself). Dropped without `stop`
-/// (the client app panicked), it still stops and joins the thread. The thread closes its
-/// world itself: once joined, the world is saved, closed and unlocked.
-#[must_use = "the server thread runs until `stop` is called"]
-pub struct IntegratedServer {
+/// The server thread, shared by its entity in the client app and by `main` (ADR 0028: `main`
+/// keeps a slot to stop a server still running when the window closes, whatever the runner
+/// does with the app). Joined once, by whoever comes first; its first error is kept for
+/// `main`, later ones only logged.
+#[derive(Clone)]
+pub struct ServerSlot(Arc<SlotInner>);
+
+struct SlotInner {
     stop: Arc<AtomicBool>,
+    state: Mutex<SlotState>,
+}
+
+#[derive(Default)]
+struct SlotState {
     /// `None` once joined.
     thread: Option<JoinHandle<anyhow::Result<()>>>,
+    error: Option<anyhow::Error>,
+}
+
+impl ServerSlot {
+    fn state(&self) -> std::sync::MutexGuard<'_, SlotState> {
+        self.0.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Asks the thread to stop: a server still opening or generating its world finishes that
+    /// first, then stops at its first frame; it saves and closes the world whatever happened.
+    fn request_stop(&self) {
+        self.0.stop.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether the thread ended (or was joined): joining it then does not wait.
+    fn is_finished(&self) -> bool {
+        self.state()
+            .thread
+            .as_ref()
+            .is_none_or(JoinHandle::is_finished)
+    }
+
+    /// Raises the stop flag and joins the thread, once; the text of its error, if it failed.
+    fn join(&self) -> Option<String> {
+        self.request_stop();
+        let mut state = self.state();
+        let error = match state.thread.take().map(JoinHandle::join)? {
+            Ok(Ok(())) => return None,
+            Ok(Err(error)) => error,
+            Err(_) => anyhow::anyhow!("the integrated server thread panicked"),
+        };
+        error!("integrated server: {error:#}");
+        let text = format!("{error:#}");
+        if state.error.is_none() {
+            state.error = Some(error);
+        }
+        Some(text)
+    }
+
+    /// For `main` once the client app returned: stops and joins the thread if nothing did
+    /// (the world is then saved, closed and unlocked), and returns its first error.
+    pub fn finish(&self) -> anyhow::Result<()> {
+        self.join();
+        self.state().error.take().map_or(Ok(()), Err)
+    }
+}
+
+/// The running server thread, an entity of the client app with `LeavingWork` (step M0-3b).
+/// Entering `AppState::Leaving` stops it and `collect_servers` joins it once finished; never
+/// join it from the server thread (it would wait for itself). Dropped first (the client app
+/// dropped, or panicked), it still stops and joins the thread. The thread closes its world
+/// itself: once joined, the world is saved, closed and unlocked.
+#[derive(Component)]
+pub struct IntegratedServer {
+    slot: ServerSlot,
 }
 
 impl IntegratedServer {
-    /// Raises the stop flag and waits for the server thread: a server still opening or
-    /// generating its world finishes that first, then stops at its first frame; it saves and
-    /// closes the world (database flushed and closed, lock released) whatever happened.
-    pub fn stop(mut self) -> anyhow::Result<()> {
-        self.join_thread()
-    }
-
-    /// Raises the stop flag and joins the thread, once.
-    fn join_thread(&mut self) -> anyhow::Result<()> {
-        self.stop.store(true, Ordering::Relaxed);
-        match self.thread.take().map(JoinHandle::join) {
-            None => Ok(()),
-            Some(Ok(result)) => result,
-            Some(Err(_)) => Err(anyhow::anyhow!("the integrated server thread panicked")),
-        }
+    /// Stops the thread and waits for it (tests: the game never waits on its main thread).
+    #[cfg(test)]
+    pub fn stop(self) -> anyhow::Result<()> {
+        self.slot.finish()
     }
 }
 
 impl Drop for IntegratedServer {
-    /// Only when `stop` was not called: stops and joins the thread, which closes its world.
+    /// Only when the thread was not collected (the client app dropped): stops and joins it.
     fn drop(&mut self) {
-        if let Err(error) = self.join_thread() {
-            error!("integrated server: {error:#}");
+        self.slot.join();
+    }
+}
+
+/// The client side of the integrated server, added once to the client app (`start` may run
+/// once per session from step M0-6).
+pub fn plugin(app: &mut App) {
+    app.add_systems(
+        Update,
+        (
+            // First: a start failure's reason is the notice `collect_servers` then keeps.
+            connect_when_started.run_if(resource_exists::<PendingConnection>),
+            collect_servers,
+        )
+            .chain(),
+    )
+    // A session left while the server starts never connects later (ADR 0028).
+    .add_systems(
+        OnExit(AppState::Session),
+        forget_pending_connection.in_set(SessionReset),
+    )
+    .add_systems(OnEnter(AppState::Leaving), stop_servers);
+}
+
+/// Entering `Leaving` stops the integrated server (the session's world is saved and closed).
+fn stop_servers(servers: Query<'_, '_, &IntegratedServer>) {
+    for server in &servers {
+        server.slot.request_stop();
+    }
+}
+
+/// Joins each server thread that ended, without ever waiting: its error becomes the title's
+/// notice (the first reason wins), and its entity (the session's `LeavingWork`) goes. One
+/// that ended during a session (it failed, or stopped by itself) ends the session with a
+/// notice: a lost session never returns to the title silently (ADR 0028).
+fn collect_servers(
+    servers: Query<'_, '_, (Entity, &IntegratedServer)>,
+    state: Res<'_, State<AppState>>,
+    mut commands: Commands<'_, '_>,
+) {
+    for (entity, server) in &servers {
+        if !server.slot.is_finished() {
+            continue;
+        }
+        let failure = server.slot.join();
+        commands.entity(entity).despawn();
+        let in_session = *state.get() == AppState::Session;
+        let reason =
+            failure.or_else(|| in_session.then(|| "the integrated server stopped".to_owned()));
+        if let Some(reason) = reason {
+            notify(&mut commands, reason);
+        }
+        if in_session {
+            commands.trigger(LeaveSession);
         }
     }
 }
@@ -108,10 +223,14 @@ impl Drop for IntegratedServer {
 /// netcode server is started: before that, connection requests would time out (netcode gives
 /// up after 3 s, generation may take longer), and once it is, the chunks around the spawn are
 /// ready. If the thread fails before (a world locked by another game, created with other
-/// settings, a damaged database), the client goes back to the title with a [`MenuNotice`].
+/// settings, a damaged database), the client goes back to the title with a [`game_client::MenuNotice`].
 ///
-/// Build the client app first (logging, task pools), then call this, then run it.
-pub fn start(client: &mut App, settings: WorldSettings) -> anyhow::Result<IntegratedServer> {
+/// The thread's handle becomes an entity of `client` ([`IntegratedServer`]); `main` keeps the
+/// returned [`ServerSlot`] and calls [`ServerSlot::finish`] once the client app returned.
+///
+/// Build the client app first (logging, task pools) with [`plugin`], then call this, then run
+/// it.
+pub fn start(client: &mut App, settings: WorldSettings) -> anyhow::Result<ServerSlot> {
     let WorldSettings {
         config,
         content: (content, worldgen),
@@ -133,33 +252,32 @@ pub fn start(client: &mut App, settings: WorldSettings) -> anyhow::Result<Integr
             }
         })
         .context("spawning the server thread")?;
+    // ponytail: registers the server metrics' diagnostics and systems; once `start` runs per
+    // session (step M0-6), split the registration (once) from the feed (per session).
     show_server_metrics(client, metrics_feed);
-    client
-        .insert_resource(PendingConnection {
-            started: started_rx,
-            connection: ServerConnection {
-                auth: Authentication::Manual {
-                    server_addr: IN_MEMORY_ADDR,
-                    client_id: LOCAL_CLIENT_ID,
-                    private_key: key,
-                    protocol_id: PROTOCOL_ID,
-                },
-                transport: Transport::InProcess(client_io),
+    client.insert_resource(PendingConnection {
+        started: started_rx,
+        connection: ServerConnection {
+            auth: Authentication::Manual {
+                server_addr: IN_MEMORY_ADDR,
+                client_id: LOCAL_CLIENT_ID,
+                private_key: key,
+                protocol_id: PROTOCOL_ID,
             },
-        })
-        .add_systems(
-            Update,
-            connect_when_started.run_if(resource_exists::<PendingConnection>),
-        )
-        // A session left while the server starts never connects later (ADR 0028).
-        .add_systems(
-            OnExit(AppState::Session),
-            forget_pending_connection.in_set(SessionReset),
-        );
-    Ok(IntegratedServer {
+            transport: Transport::InProcess(client_io),
+        },
+    });
+    let slot = ServerSlot(Arc::new(SlotInner {
         stop,
-        thread: Some(thread),
-    })
+        state: Mutex::new(SlotState {
+            thread: Some(thread),
+            error: None,
+        }),
+    }));
+    client
+        .world_mut()
+        .spawn((IntegratedServer { slot: slot.clone() }, LeavingWork));
+    Ok(slot)
 }
 
 /// What the server thread tells the client before it plays.
@@ -223,10 +341,10 @@ fn connect_when_started(
     };
     commands.remove_resource::<PendingConnection>();
     if let Some(reason) = failure {
-        // Back to the title with the reason, never an exit (ADR 0028).
-        error!("{reason}");
-        commands.insert_resource(MenuNotice(reason));
-        next.set_if_different(AppState::Title);
+        // Back to the title with the reason, never an exit (ADR 0028), through `Leaving`,
+        // which collects the ended thread.
+        notify(&mut commands, reason);
+        next.set_if_different(AppState::Leaving);
     }
 }
 
@@ -407,8 +525,8 @@ fn run_world(
 
     progress.started();
     info!("integrated server started");
-    // The dedicated server's loop and final save; `stop` is raised by `IntegratedServer::stop`
-    // (window closed), checked after every tick.
+    // The dedicated server's loop and final save; `stop` is raised by `stop_servers` (entering
+    // `Leaving`) or by the slot's join (window closed), checked after every tick.
     let outcome = game_server::run(app, stop, config.shutdown_settings());
     info!(exit = ?outcome.exit, saved = outcome.save.saved, "integrated server stopped");
     anyhow::ensure!(

@@ -70,6 +70,7 @@ fn main() -> anyhow::Result<()> {
     // The server thread opens the world (a world another game holds, or one created with other
     // settings, brings the player back to the title with the reason), generates, runs, saves
     // and closes it (ADR 0018 amendment of 2026-12-12, step M0-3a).
+    client.add_plugins(integrated::plugin);
     let server = integrated::start(&mut client, integrated::WorldSettings { config, content })?;
     // ponytail: no title screen before step M0-4: reaching the title (the world could not
     // start, the session ended) closes the game, with an error when there is a reason.
@@ -79,9 +80,10 @@ fn main() -> anyhow::Result<()> {
     );
     // Returns when the window closes (or after an `AppExit`).
     let exit = client.run();
-    // The server thread, which closes the world (its database, then its lock); its error (a
-    // world that could not open) first.
-    server.stop()?;
+    // The server thread is joined by then (collected on leaving, or when the client app was
+    // dropped); if a runner kept the app alive, this stops and joins it. Joined, it closed the
+    // world. Its error (a world that could not open) first.
+    server.finish()?;
     anyhow::ensure!(exit.is_success(), "the client exited with {exit:?}");
     Ok(())
 }

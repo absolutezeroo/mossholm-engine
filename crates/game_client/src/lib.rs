@@ -42,7 +42,7 @@ pub use net::connection::{ServerConnection, ServerTarget, Transport, authenticat
 pub use net::view_distance::GrantedViewDistance;
 use player::camera::OrbitCamera;
 /// Leaving a session and the reset that ends it (ADR 0028, step M0-2).
-pub use session::{LeaveSession, MenuNotice, SessionReset};
+pub use session::{LeaveSession, LeavingWork, MenuNotice, SessionReset, notify};
 pub use settings::ClientSettings;
 use terrain::chunks::PackLooks;
 pub use terrain::textures::BlockTextures;

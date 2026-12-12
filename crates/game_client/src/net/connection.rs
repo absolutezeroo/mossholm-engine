@@ -256,6 +256,8 @@ fn log_disconnected(
     settings: Res<'_, ConnectionSettings>,
     state: Option<Res<'_, State<AppState>>>,
     mut next: Option<ResMut<'_, NextState<AppState>>>,
+    requested: Option<Res<'_, crate::session::LeaveRequested>>,
+    mut commands: Commands<'_, '_>,
 ) {
     let Ok(disconnected) = clients.get(trigger.entity) else {
         return;
@@ -268,6 +270,14 @@ fn log_disconnected(
         if state.is_some_and(|state| *state.get() == AppState::Session)
             && let Some(next) = next.as_mut()
         {
+            // A lost session returns to the title with a notice (ADR 0028); a cause the
+            // client found itself (a refusal, invalid data) was noted first and wins.
+            if requested.is_none() {
+                crate::session::notify(
+                    &mut commands,
+                    format!("disconnected from the server ({})", disconnected.reason),
+                );
+            }
             next.set_if_different(AppState::Leaving);
         }
         return;

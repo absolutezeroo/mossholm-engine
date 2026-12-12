@@ -272,6 +272,10 @@ fn apply_world_messages(
             "the server sent a block id outside its registry: disconnecting"
         );
         inbox.queue.clear();
+        crate::session::notify(
+            &mut commands,
+            "the server sent invalid world data".to_owned(),
+        );
         commands.trigger(Disconnect { entity: link });
     }
     // Ends the borrows of `arrivals`: the unloads below need the whole `chunks`.
