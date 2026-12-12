@@ -14,7 +14,9 @@
 //! Bots only connect on loopback or a private network (INV-20), with the development netcode
 //! key or a key the runner is given.
 
+pub mod behaviour;
 pub mod bot;
+pub mod config;
 
 pub use bot::{
     BotInput, BotPlugin, BotStats, add_bot_plugins, bot_app, chunk_acks, connect,

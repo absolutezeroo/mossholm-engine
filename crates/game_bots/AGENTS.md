@@ -27,6 +27,25 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   within a time budget; a bot acknowledges in the frame it arrives. A bot is therefore the
   most demanding client (its window never stays full, so the byte budget is its only bound):
   its streaming cost is an upper bound of a real client's.
+- **Behaviours** (`behaviour.rs`, step LT-5): a `Profile` (`idle`, `crowd`: short random legs
+  that keep it near the spawn, the replication worst case; `spread`: one heading, sprinting,
+  a jump a second, the streaming and generation worst case; `builder`: breaks the block under
+  its feet every `edit_interval_ticks`, never faster than `game_sim::EDIT_COOLDOWN_TICKS`) and
+  a `BotRng` (SplitMix64, `BotRng::for_bot(seed, index)`): the same seed decides the same way.
+  `Behaviour::next(feet)` is pure; `drive` applies it once per frame in `Update` (never in the
+  fixed loop, so a rollback never draws again), only while in game, from the bot's own
+  player's `SimPos` (the server's position, through prediction corrections) into `BotInput`
+  and an `EditRequest`. Without a `Behaviour` resource a bot stands still.
+- **Configuration** (`config.rs`, ADR 0020 layering, INV-22): `bots.ron` named by `--config`
+  (`game_content::config::parse_layer`, unknown keys refused) < flags (`--server`, `--bots`,
+  `--threads`, `--seed`, `--seconds`, `--stats-file`); no environment variable. Every check on
+  the merged value, every error at once: the server on this machine or a private network,
+  ids from `first_id` (default 1,000,000) fitting a `u64`, `bots` 1 to 2,048, `threads` 1 to
+  64, the `mix` of profiles (relative weights 0 to 1,000, one above 0; `BotsConfig::bot(i)`
+  draws bot `i`'s profile from the run's seed), `edit_interval_ticks`, `joins_per_second`,
+  `duration_secs`, `stats_file`. `config/bots.ron.example` is `BotsConfig::template()`
+  (`game_bots --print-config-template`; the test `the_example_file_is_the_template...` fails
+  when it is stale: regenerate it with that command).
 - **Identity**: each bot connects as the development client of its own id
   (`dev_authentication`, `Authentication::Manual` with `game_net::DEV_PRIVATE_KEY`): its
   player is `dev_client(id)`. A second link of one id gets no player, and every new id is a
@@ -38,9 +57,13 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   `game_sim`, `game_net`; never rendering, `game_client` (it meshes every chunk),
   `game_server`, `game_persistence` or `game_worldgen`. Dev-dependency exception
   `game_bots` -> `game_server` for the end-to-end tests (`DEV_DEP_EXCEPTIONS`).
-- Tests: `src/bot/tests.rs` (acknowledgement counts, the app, the local addresses),
+- Tests: `src/behaviour/tests.rs` (same seed same decisions, each profile's promise, the
+  builder's interval floor), `src/config/tests.rs` (defaults, layering, every check, the
+  profiles' draw, the example file), `src/bot/tests.rs` (acknowledgement counts, the app, the local addresses),
   `tests/one_bot.rs` (the real server in the same process on a flat world, one bot over
   loopback UDP: it plays and acknowledges exactly what it received; its input moves its
-  player on the server; refused by a one-tick pre-game timeout, it disconnects itself).
-- Run: `cargo run -p game_bots -- --server 127.0.0.1:5000 --id 1 --seconds 60` against a
-  `game_server` started with the development key.
+  player on the server; refused by a one-tick pre-game timeout, it disconnects itself; a
+  builder digs and the server accepts its edits).
+- Run: `cargo run -p game_bots -- --config bots.ron` (or flags only) against a `game_server`
+  started with the development key. Until the runner (step LT-6) the binary plays the
+  configuration's first bot only.

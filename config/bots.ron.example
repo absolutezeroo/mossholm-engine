@@ -1,0 +1,28 @@
+// Load-test bots (ADR 0030): `game_bots --config bots.ron`. Flags override the
+// file: --server, --bots, --threads, --seed, --seconds, --stats-file.
+(
+    // Format version.
+    version: 1,
+    // The server's UDP address: this machine or a private network only.
+    server: "127.0.0.1:5000",
+    // Netcode id of the first bot; bot i is first_id + i (development identities: reuse
+    // the same range on a fresh copy of the world, each new id is a player row).
+    first_id: 1000000,
+    // Bots in the run. Range: 1 to 2048.
+    bots: 10,
+    // OS threads stepping the bots. Range: 1 to 64.
+    threads: 4,
+    // Seed of the bots' behaviours and profiles: the same seed, the same run.
+    seed: 4778130445122404353,
+    // Relative weights of the profiles: idle stands still, crowd walks around the
+    // spawn, spread walks away, builder digs. Each 0 to 1000.
+    mix: (idle:10,crowd:50,spread:30,builder:10),
+    // Ticks between two of a builder's edits. Range: 6 to 3600.
+    edit_interval_ticks: 30,
+    // Bots started per second. Range: 1 to 1000.
+    joins_per_second: 20,
+    // How long the bots play, from the first join. Range: 1 to 86400.
+    duration_secs: 600,
+    // JSON Lines file of the bots' statistics. Empty: none.
+    stats_file: "",
+)

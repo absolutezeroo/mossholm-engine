@@ -14,6 +14,10 @@ workspace = true
 game_protocol.workspace = true
 game_sim.workspace = true
 game_net.workspace = true
+game_voxel.workspace = true
+# `bots.ron` (ADR 0020 layering through `game_content::config`) and the profiles' names.
+game_content.workspace = true
+serde.workspace = true
 # Headless: no rendering feature, ever (`cargo xtask deps-check`, FORBIDDEN_DEPS). `bevy_log`
 # for the binary's logs.
 bevy = { workspace = true, features = ["std", "bevy_log"] }
@@ -35,4 +39,3 @@ lightyear = { workspace = true, features = [
 game_server.workspace = true
 # The `core` pack embedded, for the test server's registry.
 game_content = { workspace = true, features = ["test-support"] }
-game_voxel.workspace = true

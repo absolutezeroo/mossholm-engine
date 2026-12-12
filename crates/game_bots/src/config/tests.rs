@@ -1,0 +1,113 @@
+//! `bots.ron`: defaults, layering, every check, the profiles' draw and the example file.
+
+use super::*;
+
+fn load(text: Option<&str>, line: &CommandLine) -> Result<BotsConfig, ConfigErrors> {
+    BotsConfig::load(text.map(|text| ("bots.ron", text)), line)
+}
+
+fn fields(errors: &ConfigErrors) -> Vec<String> {
+    errors.as_slice().iter().map(|e| e.field.clone()).collect()
+}
+
+#[test]
+fn the_defaults_are_valid_and_from_the_code() {
+    let config = load(None, &CommandLine::default()).expect("valid defaults");
+    assert_eq!(config.bots.value, DEFAULT_BOTS);
+    assert_eq!(config.server.origin, ConfigOrigin::Default);
+    assert_eq!(config.id_of(3), DEFAULT_FIRST_ID + 3);
+}
+
+#[test]
+fn the_command_line_overrides_the_file() {
+    let line = CommandLine::parse(
+        [
+            "--bots",
+            "200",
+            "--seconds",
+            "30",
+            "--server",
+            "192.168.1.5:5000",
+        ]
+        .into_iter()
+        .map(String::from),
+    )
+    .expect("valid flags");
+    let config = load(Some("(bots: 50, duration_secs: 120, threads: 8)"), &line).expect("valid");
+    assert_eq!(config.bots.value, 200);
+    assert_eq!(config.bots.origin, ConfigOrigin::Cli { flag: "--bots" });
+    assert_eq!(config.duration_secs.value, 30);
+    assert_eq!(config.threads.value, 8);
+    assert_eq!(config.threads.origin, ConfigOrigin::file("bots.ron"));
+    assert!(CommandLine::parse(["--bots"].into_iter().map(String::from)).is_err());
+    assert!(CommandLine::parse(["--what", "1"].into_iter().map(String::from)).is_err());
+}
+
+#[test]
+fn every_check_reports_its_field_at_once() {
+    let errors = load(
+        Some(
+            "(version: 2, server: \"8.8.8.8:5000\", bots: 0, threads: 65, \
+             edit_interval_ticks: 1, joins_per_second: 0, duration_secs: 0, \
+             first_id: 0, mix: (idle: 0, crowd: 0, spread: 0, builder: 0))",
+        ),
+        &CommandLine::default(),
+    )
+    .expect_err("all invalid");
+    assert_eq!(
+        fields(&errors),
+        [
+            "version",
+            "server",
+            "first_id",
+            "mix",
+            "bots",
+            "threads",
+            "edit_interval_ticks",
+            "joins_per_second",
+            "duration_secs"
+        ]
+    );
+    let unknown = load(Some("(bot: 3)"), &CommandLine::default()).expect_err("unknown key");
+    assert!(unknown.to_string().contains("bots.ron:1:"), "{unknown}");
+    let heavy = load(
+        Some("(mix: (idle: 1001, crowd: 0, spread: 0, builder: 0))"),
+        &CommandLine::default(),
+    )
+    .expect_err("weight past the maximum");
+    assert_eq!(fields(&heavy), ["mix"]);
+}
+
+#[test]
+fn profiles_follow_the_mix_and_the_seed() {
+    let config = load(
+        Some("(bots: 1000, mix: (idle: 0, crowd: 3, spread: 1, builder: 0))"),
+        &CommandLine::default(),
+    )
+    .expect("valid");
+    let profiles: Vec<Profile> = (0..1000).map(|i| config.bot(i).1).collect();
+    let crowd = profiles.iter().filter(|p| **p == Profile::Crowd).count();
+    let spread = profiles.iter().filter(|p| **p == Profile::Spread).count();
+    assert_eq!(crowd + spread, 1000, "no profile of weight 0");
+    // 750 expected; 6 standard deviations is about ±82.
+    assert!((668..=832).contains(&crowd), "{crowd}");
+    let again: Vec<Profile> = (0..1000).map(|i| config.bot(i).1).collect();
+    assert_eq!(profiles, again);
+}
+
+#[test]
+fn the_example_file_is_the_template_and_reads_back_as_the_defaults() {
+    let template = BotsConfig::template().expect("the template builds");
+    let example = include_str!("../../../../config/bots.ron.example");
+    assert_eq!(
+        example.replace("\r\n", "\n"),
+        template,
+        "config/bots.ron.example is stale: write BotsConfig::template() to it"
+    );
+    let read = load(Some(&template), &CommandLine::default()).expect("the template reads back");
+    let defaults = load(None, &CommandLine::default()).expect("valid defaults");
+    assert_eq!(read.bots.value, defaults.bots.value);
+    assert_eq!(read.mix.value, defaults.mix.value);
+    assert_eq!(read.server.value, defaults.server.value);
+    assert_eq!(read.stats_file.value, defaults.stats_file.value);
+}

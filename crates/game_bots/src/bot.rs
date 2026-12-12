@@ -13,8 +13,8 @@ use game_net::{
     PROTOCOL_ID, PreGameChannel, WriteMoveInput,
 };
 use game_protocol::{
-    ClientIntent, MoveInput, PreGameToClient, PreGameToServer, RefusalReason, WireContentHash,
-    WorldToClient,
+    ClientIntent, EditResult, MoveInput, PreGameToClient, PreGameToServer, RefusalReason,
+    WireContentHash, WorldToClient,
 };
 use game_sim::{LocalTickPlugin, SimPlugin};
 use lightyear::prelude::client::{Client, Connect, Disconnect, NetcodeClient};
@@ -47,6 +47,10 @@ pub struct BotStats {
     pub chunk_unloads: u64,
     /// Every world message received.
     pub world_messages: u64,
+    /// Edit requests sent by its behaviour, and the server's answers.
+    pub edits_sent: u64,
+    pub edits_accepted: u64,
+    pub edits_rejected: u64,
 }
 
 /// The bot's protocol: pre-game answer, chunk acknowledgements, input.
@@ -64,6 +68,13 @@ impl Plugin for BotPlugin {
                     read_world,
                     follow_player,
                 ),
+            )
+            .add_systems(
+                Update,
+                crate::behaviour::drive
+                    .run_if(resource_exists::<crate::behaviour::Behaviour>)
+                    .after(follow_player)
+                    .after(read_world),
             )
             .add_systems(FixedPreUpdate, write_input.in_set(WriteMoveInput));
     }
@@ -234,6 +245,10 @@ fn read_world(
             match message {
                 WorldToClient::ChunkData { .. } => chunks += 1,
                 WorldToClient::ChunkUnload { .. } => stats.chunk_unloads += 1,
+                WorldToClient::EditAck { result, .. } => match result {
+                    EditResult::Accepted => stats.edits_accepted += 1,
+                    EditResult::Rejected { .. } => stats.edits_rejected += 1,
+                },
                 _ => {}
             }
         }

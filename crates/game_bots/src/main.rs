@@ -1,79 +1,73 @@
-//! One bot against a server, for a quick look (ADR 0030, step LT-4): `game_bots [--server
-//! ADDRESS] [--id N] [--seconds S]` connects as the development client `N` (default 1) to
-//! `ADDRESS` (default `127.0.0.1:5000`) with the development key, plays for `S` seconds
-//! (default 60, standing still), and logs what it saw every five seconds. Many bots, their
-//! behaviours and their configuration file come with steps LT-5 and LT-6.
+//! `game_bots`: load-test bots against a server (ADR 0030). Configuration: `bots.ron` named by
+//! `--config`, overridden by flags (`--server`, `--bots`, `--threads`, `--seed`, `--seconds`,
+//! `--stats-file`); `--print-config-template` prints the commented default file. Until the
+//! runner (step LT-6) this runs the configuration's first bot only, with its profile, and
+//! logs what it saw every five seconds.
 
-use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use bevy::log::LogPlugin;
 use bevy::prelude::*;
-use game_bots::{
-    BotStats, add_bot_plugins, connect, dev_authentication, is_local_address, udp_transport,
-};
+use game_bots::behaviour::Behaviour;
+use game_bots::config::{BotsConfig, CommandLine};
+use game_bots::{BotStats, add_bot_plugins, connect, dev_authentication, udp_transport};
 use game_sim::TICK_DURATION;
 
-/// The command line, validated.
-struct Args {
-    server: SocketAddr,
-    id: u64,
-    seconds: u64,
-}
-
-fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
-    let mut parsed = Args {
-        server: SocketAddr::from(([127, 0, 0, 1], 5000)),
-        id: 1,
-        seconds: 60,
-    };
-    while let Some(flag) = args.next() {
-        let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
-        match flag.as_str() {
-            "--server" => {
-                parsed.server = value
-                    .parse()
-                    .map_err(|e| format!("--server {value}: {e}"))?;
-            }
-            "--id" => parsed.id = value.parse().map_err(|e| format!("--id {value}: {e}"))?,
-            "--seconds" => {
-                parsed.seconds = value
-                    .parse()
-                    .map_err(|e| format!("--seconds {value}: {e}"))?;
-            }
-            other => return Err(format!("unknown argument {other}")),
-        }
-    }
-    Ok(parsed)
-}
-
 fn main() -> Result<(), String> {
-    let args = parse(std::env::args().skip(1))?;
-    if !is_local_address(args.server) {
-        return Err("bots only connect to this machine or a private network (INV-20)".into());
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|arg| arg == "--print-config-template") {
+        let template = BotsConfig::template().map_err(|e| e.to_string())?;
+        // The template on stdout is the command's output.
+        #[expect(clippy::print_stdout, reason = "the command prints the template")]
+        {
+            print!("{template}");
+        }
+        return Ok(());
     }
+    let line = CommandLine::parse(args.into_iter())?;
+    let text = match &line.config {
+        Some(path) => Some((
+            path.display().to_string(),
+            std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?,
+        )),
+        None => None,
+    };
+    let config = BotsConfig::load(
+        text.as_ref()
+            .map(|(path, text)| (path.as_str(), text.as_str())),
+        &line,
+    )
+    .map_err(|errors| errors.to_string())?;
+
     let mut app = App::new();
     app.add_plugins(LogPlugin::default());
     add_bot_plugins(&mut app);
     app.finish();
     app.cleanup();
+    let (rng, profile) = config.bot(0);
+    app.insert_resource(Behaviour::new(
+        profile,
+        rng,
+        config.edit_interval_ticks.value,
+    ));
+    let server = config.server.value;
     connect(
         app.world_mut(),
-        dev_authentication(args.server, args.id),
-        udp_transport(args.server),
+        dev_authentication(server, config.id_of(0)),
+        udp_transport(server),
     )
     .map_err(|e| format!("starting the bot: {e}"))?;
     // The address at `debug` only (never an address in `info`, PITFALLS 5).
-    debug!(server = %args.server, "bot server");
-    info!(id = args.id, "bot connecting");
+    debug!(%server, "bot server");
+    info!(id = config.id_of(0), ?profile, "bot connecting");
     let started = Instant::now();
+    let duration = Duration::from_secs(u64::from(config.duration_secs.value));
     let mut next_log = started + Duration::from_secs(5);
-    while started.elapsed() < Duration::from_secs(args.seconds) {
+    while started.elapsed() < duration {
         let tick = Instant::now();
         app.update();
         if Instant::now() >= next_log {
-            let stats = app.world().resource::<BotStats>();
-            info!(?stats, "bot");
+            info!(stats = ?app.world().resource::<BotStats>(), "bot");
             next_log += Duration::from_secs(5);
         }
         if let Some(rest) = TICK_DURATION.checked_sub(tick.elapsed()) {

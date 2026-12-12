@@ -20,7 +20,7 @@ In dependency order: each crate depends only on crates above it.
 | [`game_sim`](#game_sim) | `game_protocol`, `game_voxel` | Deterministic simulation shared by the server (authority) and the client (prediction). |
 | [`game_worldgen`](#game_worldgen) | `game_content`, `game_voxel` | Procedural world generation: a pure function of (seed, settings, block registry, chunk position). |
 | [`game_net`](#game_net) | `game_protocol`, `game_sim` | Networking glue shared by client and server: channels, messages, replicated components, inputs. |
-| [`game_bots`](#game_bots) | `game_net`, `game_protocol`, `game_sim` | Load-test bots (ADR 0030): headless lightyear clients that connect to the dedicated server, answer its pre-game handshake, acknowledge the chunks it streams and send movement inputs, so that the server does a real player's work: replication, streaming, generation, saves. |
+| [`game_bots`](#game_bots) | `game_content`, `game_net`, `game_protocol`, `game_sim`, `game_voxel` | Load-test bots (ADR 0030): headless lightyear clients that connect to the dedicated server, answer its pre-game handshake, acknowledge the chunks it streams and send movement inputs, so that the server does a real player's work: replication, streaming, generation, saves. |
 | [`game_client`](#game_client) | `game_content`, `game_net`, `game_protocol`, `game_sim`, `game_voxel` | Bevy game client: cartoon voxel rendering, input, local player prediction, interpolation of remote entities. |
 | [`game_server`](#game_server) | `game_content`, `game_net`, `game_persistence`, `game_protocol`, `game_sim`, `game_voxel`, `game_worldgen` | Headless, authoritative game server (Bevy without rendering, fixed-step loop). |
 | [`game`](#game) | `game_client`, `game_content`, `game_net`, `game_server`, `game_sim`, `game_voxel` | The player's executable. |
@@ -57,7 +57,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
-  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::storage`, `mesher`, `spatial::fixed`, `spatial::raycast`, `game_protocol::edit`, `game_protocol::world`, `game_persistence::chunk::batch`, `game_persistence::chunk::key`, `game_persistence::writer::load` and 32 more
+  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::storage`, `mesher`, `spatial::fixed`, `spatial::raycast`, `game_protocol::edit`, `game_protocol::world`, `game_persistence::chunk::batch`, `game_persistence::chunk::key`, `game_persistence::writer::load` and 33 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `game_persistence::player`, `game_sim::edit`, `game_sim::physics::collision`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_client::coords`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::units`, `game_server::edit`, `game_server::intents`, `game_server::session::join` and 2 more
@@ -126,18 +126,18 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 - **`config`** `crates/game_content/src/config.rs`: Shared helpers of the layered configuration (ADR 0020, INV-22).
 - **`config::check`** `crates/game_content/src/config/check.rs`: Validation helpers run on the merged value, so no source can skip them.
   - uses: `config::error`, `config::origin`
-  - used by: `game_client::settings`, `game_server::config::settings`
+  - used by: `game_bots::config`, `game_client::settings`, `game_server::config::settings`
 - **`config::error`** `crates/game_content/src/config/error.rs`: Configuration errors, collected rather than returned one by one: a start must list every problem of every source at once (ADR 0020, "fail loudly").
   - uses: `(crate root)`, `config::origin`
-  - used by: `config::check`, `config::source`, `config::template`, `game_client::settings`, `game_client::settings::disk`, `game_client::settings::layer`, `game_client::settings::read`, `game_server::config::key`, `game_server::config::settings`, `game_server::world::folder`, `game_server::world::folder::meta`
+  - used by: `config::check`, `config::source`, `config::template`, `game_bots::config`, `game_client::settings`, `game_client::settings::disk`, `game_client::settings::layer`, `game_client::settings::read`, `game_server::config::key`, `game_server::config::settings`, `game_server::world::folder`, `game_server::world::folder::meta`
 - **`config::origin`** `crates/game_content/src/config/origin.rs`: Where a configuration value came from, kept next to the value for errors and for the start-up log of the effective configuration.
-  - used by: `config::check`, `config::error`, `config::source`, `config::template`, `game_client::settings`, `game_client::settings::locate`, `game_client::settings::read`, `game_client (bin)`, `game_server::config::key`, `game_server::config::settings`, `game_server::world::folder`, `game_server::world::folder::meta` and 1 more
+  - used by: `config::check`, `config::error`, `config::source`, `config::template`, `game_bots::config`, `game_client::settings`, `game_client::settings::locate`, `game_client::settings::read`, `game_client (bin)`, `game_server::config::key`, `game_server::config::settings`, `game_server::world::folder` and 2 more
 - **`config::source`** `crates/game_content/src/config/source.rs`: Reading one layer from its source: a RON file's contents, or one environment variable.
   - uses: `(crate root)`, `config::error`, `config::origin`
-  - used by: `game_client::settings`, `game_client::settings::disk`, `game_client::settings::layer`, `game_server::config::disk`, `game_server::config::key`, `game_server::config::settings`, `game_server::world::folder::meta`
+  - used by: `game_bots::config`, `game_client::settings`, `game_client::settings::disk`, `game_client::settings::layer`, `game_server::config::disk`, `game_server::config::key`, `game_server::config::settings`, `game_server::world::folder::meta`
 - **`config::template`** `crates/game_content/src/config/template.rs`: Commented default file of a configuration type, generated from its field docs and code defaults: written on first start when the file is missing, and committed as `config/*.ron.example` (checked by `cargo xtask config-template --check`).
   - uses: `config::error`, `config::origin`
-  - used by: `game_client::settings::layer`, `game_client::settings::read`, `game_client::settings::sections`, `game_server::config::settings`, `game_server::world::folder::meta`
+  - used by: `game_bots::config`, `game_client::settings::layer`, `game_client::settings::read`, `game_client::settings::sections`, `game_server::config::settings`, `game_server::world::folder::meta`
 - **`content_hash`** `crates/game_content/src/content_hash.rs`: The content hash of a block registry (ADR 0012): BLAKE3 of one `CONTENT_HASH_VERSION` byte followed by the postcard encoding of the list of definitions in id order (name, flags, map colour).
   - uses: `game_voxel::registry`
   - used by: `snapshot`, `game_client::net::pre_game`, `game_server::world::database`
@@ -164,9 +164,9 @@ Client <-> server network protocol: message types and versioning.
   - used by: `edit`, `world`, `game_server::command::spec`
 - **`edit`** `crates/game_protocol/src/edit.rs`: Block edits: the client's intent (client -> server, reliable ordered intent channel) and the server's answer (`WorldToClient::EditAck`, `WorldToClient::BlockChanged`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `command`
-  - used by: `world`, `game_net::protocol`, `game_bots::bot`, `game_client::debug::views`, `game_client::net::edits`, `game_client::net::view_distance`, `game_client::net::world_sync`, `game_client::player::control`, `game_client::settings::view`, `game_server::edit`, `game_server::intents`, `game_server::streaming::stream`
+  - used by: `world`, `game_net::protocol`, `game_bots::behaviour`, `game_bots::bot`, `game_client::debug::views`, `game_client::net::edits`, `game_client::net::view_distance`, `game_client::net::world_sync`, `game_client::player::control`, `game_client::settings::view`, `game_server::edit`, `game_server::intents` and 1 more
 - **`input`** `crates/game_protocol/src/input.rs`: Per-tick player inputs (client -> server, unreliable and redundant channel).
-  - used by: `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `game_bots::bot`, `game_client::player::control`, `game_server::session::join`
+  - used by: `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `game_bots::behaviour`, `game_bots::bot`, `game_client::player::control`, `game_server::session::join`
 - **`lan`** `crates/game_protocol/src/lan.rs`: The LAN token exchange (step LAN-2 of `reports/First game menu M0.md`, ADR 0018 amendment of 2026-12-12; protocol v10).
   - uses: `(crate root)`
   - used by: `lan::discovery`, `game_client::net::discovery`, `game_client::net::invitation`, `game_server::lan::tokens`, `game_server::session::identity`, `game_server::session::pre_game`
@@ -248,14 +248,14 @@ Deterministic simulation shared by the server (authority) and the client (predic
 - **`ambiguity`** `crates/game_sim/src/ambiguity.rs`: Schedule ambiguities: two systems of one schedule that touch the same data (one of them writing it) with no order between them, so which runs first changes from one build or run to the next.
 - **`edit`** `crates/game_sim/src/edit.rs`: Block edit rules (break / place), shared by client prediction and the authoritative server.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `(crate root)`, `world`
-  - used by: `game_client::net::edits`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control`, `game_server::edit`
+  - used by: `game_bots::behaviour`, `game_bots::config`, `game_client::net::edits`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control`, `game_server::edit`
 - **`physics`** `crates/game_sim/src/physics.rs`: Player physics: the axis-by-axis AABB sweep, the integer trig table, the pure player controller and its ECS wiring (ADR 0008).
 - **`physics::collision`** `crates/game_sim/src/physics/collision.rs`: Axis-by-axis sweep of a box through the voxel world (ADR 0008, Minecraft method).
   - uses: `game_voxel::registry`, `game_voxel::spatial::fixed`, `world`
   - used by: `physics::player`
 - **`physics::movement`** `crates/game_sim/src/physics/movement.rs`: ECS wiring of the player controller: components and the `SimSet::Movement` systems.
   - uses: `game_voxel::spatial::fixed`, `game_protocol::input`, `(crate root)`, `physics::player`, `world`
-  - used by: `(crate root)`, `game_net::input`, `game_net::protocol`, `game_client::character::animation`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::debug::views`, `game_client::net::players`, `game_client::player::control`, `game_client::terrain::meshing`, `game_server::intents`, `game_server::session::join` and 3 more
+  - used by: `(crate root)`, `game_net::input`, `game_net::protocol`, `game_bots::behaviour`, `game_client::character::animation`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::debug::views`, `game_client::net::players`, `game_client::player::control`, `game_client::terrain::meshing`, `game_server::intents` and 4 more
 - **`physics::player`** `crates/game_sim/src/physics/player.rs`: Player movement for one tick, as a pure function (ADR 0008), testable without an `App`.
   - uses: `game_voxel::registry`, `game_voxel::spatial::fixed`, `game_protocol::input`, `physics::collision`, `physics::trig`, `world`
   - used by: `physics::movement`, `game_net::protocol`, `game_client::character::animation`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::debug::views`, `game_client::player::camera`, `game_client::player::control`, `game_server::config::settings`, `game_server::intents`, `game_server::session`, `game_server::session::join` and 2 more
@@ -303,10 +303,10 @@ Networking glue shared by client and server: channels, messages, replicated comp
   - used by: `game_bots::bot`, `game_client::net::connection`, `game_client::settings`, `game_server::config::key`, `game_server::config::settings`
 - **`input`** `crates/game_net/src/input.rs`: Movement input: lightyear's `ActionState` on the wire, `game_sim::PlayerInput` in the simulation.
   - uses: `game_protocol::input`, `game_sim`, `game_sim::physics::movement`
-  - used by: `protocol`, `game_bots::bot`, `game_client::player::control`, `game_server::config::settings`, `game_server::metrics::tick`, `game_server::session::join`
+  - used by: `protocol`, `game_bots::behaviour`, `game_bots::bot`, `game_client::player::control`, `game_server::config::settings`, `game_server::metrics::tick`, `game_server::session::join`
 - **`protocol`** `crates/game_net/src/protocol.rs`: The shared protocol: channels, messages, replicated components and the input type, registered in a fixed order on both sides.
   - uses: `game_protocol`, `game_protocol::edit`, `game_protocol::pre_game`, `game_protocol::world`, `game_sim::physics::movement`, `game_sim::physics::player`, `input`, `tick`
-  - used by: `(crate root)`, `game_bots::bot`, `game_client::net::connection`, `game_client::net::pre_game`, `game_client::net::view_distance`, `game_client::net::world_sync`, `game_client::player::control`, `game_server::intents`, `game_server::session::pre_game`, `game_server::streaming::stream`, `game_server (bin)`, `game::integrated` and 1 more
+  - used by: `(crate root)`, `game_bots::behaviour`, `game_bots::bot`, `game_client::net::connection`, `game_client::net::pre_game`, `game_client::net::view_distance`, `game_client::net::world_sync`, `game_client::player::control`, `game_server::intents`, `game_server::session::pre_game`, `game_server::streaming::stream`, `game_server (bin)` and 2 more
 - **`tick`** `crates/game_net/src/tick.rs`: lightyear's `LocalTimeline` is the only clock; `game_sim::Tick` is a copy of it.
   - uses: `game_sim`
   - used by: `protocol`
@@ -316,11 +316,17 @@ Networking glue shared by client and server: channels, messages, replicated comp
 Load-test bots (ADR 0030): headless lightyear clients that connect to the dedicated server, answer its pre-game handshake, acknowledge the chunks it streams and send movement inputs, so that the server does a real player's work: replication, streaming, generation, saves.
 
 - **`(crate root)`** `crates/game_bots/src/lib.rs`
+- **`behaviour`** `crates/game_bots/src/behaviour.rs`: What a bot does (ADR 0030, step LT-5): a profile and a seeded random source decide its input and its edits, the same way for the same seed, so that two runs load the server the same way.
+  - uses: `game_voxel::spatial::coords`, `game_protocol::edit`, `game_protocol::input`, `game_sim::edit`, `game_sim::physics::movement`, `game_net::input`, `game_net::protocol`, `bot`
+  - used by: `bot`, `config`, `game_bots (bin)`
 - **`bot`** `crates/game_bots/src/bot.rs`: One bot: its app, its connection, and the systems that play the protocol (pre-game answer, chunk acknowledgements, movement input).
-  - uses: `game_protocol::edit`, `game_protocol::input`, `game_protocol::pre_game`, `game_protocol::world`, `game_sim`, `game_net`, `game_net::connection`, `game_net::input`, `game_net::protocol`
+  - uses: `game_protocol::edit`, `game_protocol::input`, `game_protocol::pre_game`, `game_protocol::world`, `game_sim`, `game_net`, `game_net::connection`, `game_net::input`, `game_net::protocol`, `behaviour`
+  - used by: `behaviour`, `config`, `game_bots (bin)`
+- **`config`** `crates/game_bots/src/config.rs`: `bots.ron`, the configuration of a load test's bots (ADR 0030 step LT-5, layered as ADR 0020 asks, INV-22): code default < the file named by `--config` < command-line flags.
+  - uses: `game_content::config::check`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_content::config::template`, `game_sim::edit`, `behaviour`, `bot`
   - used by: `game_bots (bin)`
-- **`game_bots (bin)`** `crates/game_bots/src/main.rs`: One bot against a server, for a quick look (ADR 0030, step LT-4): `game_bots --server ADDRESS --id N --seconds S` connects as the development client `N` (default 1) to `ADDRESS` (default `127.0.0.1:5000`) with the development key, plays for `S` seconds (default 60, standing still), and logs what it saw every five seconds.
-  - uses: `game_sim`, `bot`
+- **`game_bots (bin)`** `crates/game_bots/src/main.rs`: `game_bots`: load-test bots against a server (ADR 0030).
+  - uses: `game_sim`, `behaviour`, `bot`, `config`
 
 ## game_client
 

@@ -250,3 +250,19 @@ fn a_refused_bot_disconnects_itself() {
     });
     assert!(!stats(&run.bot).in_game);
 }
+
+/// A builder bot digs under its feet on the real server: its edits are accepted, one per
+/// interval, from the position prediction gives it (the bot itself never simulates).
+#[test]
+fn a_builder_bot_digs_and_the_server_accepts_its_edits() {
+    use game_bots::behaviour::{Behaviour, BotRng, Profile};
+
+    let mut run = Run::new(JoinLimits::default());
+    run.bot
+        .insert_resource(Behaviour::new(Profile::Builder, BotRng::for_bot(1, 0), 10));
+    run.step_until("the builder's edits were never accepted", |run| {
+        stats(&run.bot).edits_accepted >= 3
+    });
+    let seen = stats(&run.bot);
+    assert!(seen.edits_sent >= seen.edits_accepted, "{seen:?}");
+}

@@ -3947,6 +3947,7 @@ dependencies = [
  "game_sim",
  "game_voxel",
  "lightyear",
+ "serde",
 ]
 
 [[package]]
