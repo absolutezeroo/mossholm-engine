@@ -1,5 +1,6 @@
-//! Kill tests (step S4b-9a of `reports/Chunk persistence S4b.md`): the world database survives
-//! its process being killed while it commits ticks.
+//! Kill tests (step S4b-9a of `reports/Chunk persistence S4b.md`, players since step S4c-9 of
+//! `reports/Player persistence S4c.md`): the world database survives its process being killed
+//! while it commits ticks.
 //!
 //! The test binary re-executes itself as a child (the ignored test [`kill_child`], which reads
 //! its seed on the first line of stdin and its folder on the rest, so no environment variable
@@ -8,20 +9,32 @@
 //! edits on a few chunks, now and then a burst over a whole chunk (large blobs, overflow
 //! pages), checkpoints on a chunk's first edit, every few rows and at random, and a WAL
 //! checkpoint every few milliseconds (so kills also land while the WAL is copied into the
-//! main file). It prints `sent N` before tick `N` is handed to the writer and `acked N` once
-//! its `TickCommitted` is read. The parent kills it (`Child::kill`: `TerminateProcess` on
-//! Windows, `SIGKILL` on Unix) after a seeded number of acknowledged ticks, then reopens the
-//! world the way a restarted server does (`WorldDb::open`: WAL recovery on the writer
-//! connection, `quick_check`, migrations) and checks the oracle:
+//! main file). The same ticks carry two to four players (their own seeded sequence, so the
+//! chunk part is the same as before them): created now and then (a `dev_client` identity, ids
+//! from `OpenInfo::next_player` up), joined again (session + 1), saved with a new snapshot
+//! (any `i32` position, any yaw, flying or not), every batch valid (one creation or join and
+//! one save per player a tick, a save at the session the player ends the tick in); most ticks
+//! carry players and blocks, some blocks only, a few players only. It prints `sent N` before
+//! tick `N` is handed to the writer and `acked N` once its `TickCommitted` is read. The parent
+//! kills it (`Child::kill`: `TerminateProcess` on Windows, `SIGKILL` on Unix) after a seeded
+//! number of acknowledged ticks, then reopens the world the way a restarted server does
+//! (`WorldDb::open`: WAL recovery on the writer connection, `quick_check`, migrations) and
+//! checks the oracle:
 //!
 //! - `PRAGMA integrity_check` is `ok` (run while the world is open, on a connection of its
 //!   own);
 //! - no journal row without its chunk's checkpoint, anywhere, and every chunk loads (the real
 //!   loader's checks: rows in revision sequence);
+//! - `PRAGMA foreign_key_check` is empty, and no `player_state` without its `player`, no
+//!   `player` without its state, no identity without its state;
+//! - every player of the model after `acked` ticks is there, its session never behind;
 //! - the database is exactly the model after `N` ticks for some `N` with
-//!   `acked <= N <= sent`, every block of every chunk and its revision, and holds as many
-//!   chunks as the model saved: whole ticks, in order, none lost once acknowledged (WAL makes
-//!   a commit durable across a process crash whatever `synchronous` says).
+//!   `acked <= N <= sent`, chunks and players at the **same** `N`: every block of every chunk
+//!   and its revision, as many chunks as the model saved, and every player (its id, identity,
+//!   session and snapshot, read through `PlayerLoads` as the server does) and no other
+//!   (`player` and `player_identity` rows counted): whole ticks, in order, none lost once
+//!   acknowledged (WAL makes a commit durable across a process crash whatever `synchronous`
+//!   says).
 //!
 //! What random kills cannot do: choose their moment. The seed sets when the parent kills,
 //! not where the child is then, so a failure names its seed but may not reproduce; and a kill
@@ -29,13 +42,17 @@
 //! at an exact kill point (step S4b-9b, `game_persistence::failpoints`, enabled for this
 //! crate's tests): at the k-th pass of a named point it prints `at <point>` and parks the
 //! writer thread there, and the parent kills it then. The oracle is exact: killed inside tick
-//! k's transaction (its journal rows written, or everything before `COMMIT`), the database
-//! holds exactly k - 1 ticks; killed after its `COMMIT`, before the reply, exactly k. A moment
-//! between two of SQLite's own page writes stays out of reach of any Rust-side point, which
-//! is what the bursts and the frequent WAL checkpoints are for.
+//! k's transaction (its new players, joins and journal rows written, then its checkpoints,
+//! then everything before `COMMIT`), the database holds exactly k - 1 ticks, neither its
+//! chunk rows nor its player rows; killed after its `COMMIT`, before the reply, exactly k,
+//! both. Besides the seeded passes, each point is also hit inside a tick that creates a
+//! player, joins another, saves one and writes journal rows and checkpoints (the first such
+//! tick of a seed, found by the parent). A moment between two of SQLite's own page writes
+//! stays out of reach of any Rust-side point, which is what the bursts and the frequent WAL
+//! checkpoints are for.
 //!
 //! `kills_at_seeded_moments_never_lose_an_acknowledged_tick` runs 20 seeds,
-//! `kills_at_each_kill_point_leave_whole_ticks` 5 per kill point; the ignored
+//! `kills_at_each_kill_point_leave_whole_ticks` 6 per kill point; the ignored
 //! `kills_at_many_seeded_moments` runs 300
 //! (`cargo nextest run -p game_persistence --run-ignored only kills_at_many`).
 
@@ -56,11 +73,12 @@ use game_persistence::failpoints::{
     TICK_BEFORE_COMMIT, TICK_CHUNKS_WRITTEN, TICK_COMMITTED, TICK_EDITS_WRITTEN,
 };
 use game_persistence::{
-    Checkpoint, ChunkBlob, ChunkKey, DbClient, DbSettings, JournalEdit, Outcome, Request,
-    SendError, TickBatch, WorldDb, failpoints,
+    Checkpoint, ChunkBlob, ChunkKey, DbClient, DbSettings, IdentityKey, IdentityProvider,
+    JournalEdit, NewPlayer, OpenInfo, Outcome, PlayerJoin, PlayerLookup, PlayerSave, PlayerSession,
+    PlayerSnapshot, Request, SendError, StoredPlayer, TickBatch, WorldDb, failpoints,
 };
-use game_protocol::{ChunkPayload, EncodedChunk};
-use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
+use game_protocol::{ChunkPayload, EncodedChunk, PlayerId};
+use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos, SubBlockPos};
 
 /// Chunks the workload edits.
 const CHUNKS: i32 = 6;
@@ -79,6 +97,16 @@ const MAX_TICKS: u32 = 5_000;
 const GENERATED: BlockId = BlockId(1);
 /// Every wait of the parent.
 const DEADLINE: Duration = Duration::from_secs(60);
+/// Players the workload creates: between these two, seeded.
+const MIN_PLAYERS: u64 = 2;
+const MAX_PLAYERS: u64 = 4;
+/// The kill points, and whether a kill there comes after the tick's `COMMIT`.
+const POINTS: [(&str, bool); 4] = [
+    (TICK_EDITS_WRITTEN, false),
+    (TICK_CHUNKS_WRITTEN, false),
+    (TICK_BEFORE_COMMIT, false),
+    (TICK_COMMITTED, true),
+];
 
 fn key(x: i32) -> ChunkKey {
     ChunkKey::of(ChunkPos::new(x, 0, 0)).unwrap()
@@ -116,10 +144,26 @@ struct ModelChunk {
     rows: usize,
 }
 
+/// One player of the model: its identity and what the database holds of it (id, session,
+/// snapshot), as a load answers it.
+struct ModelPlayer {
+    identity: IdentityKey,
+    stored: StoredPlayer,
+}
+
 /// The workload: what the database holds after each tick, and each tick's batch.
 struct Workload {
     rng: Rng,
     chunks: Vec<ModelChunk>,
+    /// The players' own sequence: the chunk part draws only from `rng`, so it is the same as
+    /// before players were added, whatever they do.
+    player_rng: Rng,
+    /// Created so far, in id order.
+    players: Vec<ModelPlayer>,
+    /// How many it creates in all.
+    planned_players: usize,
+    /// The next id to give (`OpenInfo::next_player` of a new world).
+    next_player: PlayerId,
 }
 
 impl Workload {
@@ -130,19 +174,84 @@ impl Workload {
             saved: false,
             rows: 0,
         };
+        let mut player_rng = Rng(seed ^ 0x504C_4159_4552);
+        let planned_players =
+            (MIN_PLAYERS + player_rng.below(MAX_PLAYERS - MIN_PLAYERS + 1)) as usize;
         Self {
             rng: Rng(seed),
             chunks: vec![chunk; CHUNKS as usize],
+            player_rng,
+            players: Vec::new(),
+            planned_players,
+            next_player: PlayerId::FIRST,
         }
     }
 
-    /// The next tick's batch, applied to the model.
+    /// The next tick's batch, applied to the model: its players, then (unless the tick
+    /// carries players only) its blocks. Never empty, so every tick passes every kill point.
     fn next_batch(&mut self) -> TickBatch {
-        let mut batch = TickBatch {
-            edits: Vec::new(),
-            checkpoints: Vec::new(),
-            ..Default::default()
-        };
+        let mut batch = TickBatch::default();
+        self.next_players(&mut batch);
+        let has_players = !batch.new_players.is_empty()
+            || !batch.joins.is_empty()
+            || !batch.player_saves.is_empty();
+        // A tick in which no block changed, but players did.
+        if has_players && self.player_rng.below(8) == 0 {
+            return batch;
+        }
+        self.next_chunks(&mut batch);
+        batch
+    }
+
+    /// The tick's player rows, valid as the server's: a join now and then (the session one
+    /// further), a creation until the planned count (after the joins, so a player never joins
+    /// in the tick that creates it), then at most one save per player, at the session it ends
+    /// the tick in.
+    fn next_players(&mut self, batch: &mut TickBatch) {
+        let rng = &mut self.player_rng;
+        for model in &mut self.players {
+            if rng.below(12) == 0 {
+                let join = PlayerJoin::new(model.stored.player, model.stored.session).unwrap();
+                model.stored.session = join.to();
+                batch.joins.push(join);
+            }
+        }
+        if self.players.len() < self.planned_players && rng.below(8) == 0 {
+            let player = self.next_player;
+            self.next_player = player.next().unwrap();
+            // Unique per player: its id in the high half.
+            let identity =
+                IdentityKey::dev_client((u64::from(player.get()) << 32) | rng.below(1 << 32));
+            let snapshot = snapshot(rng);
+            batch.new_players.push(NewPlayer {
+                player,
+                identity: identity.clone(),
+                snapshot,
+            });
+            self.players.push(ModelPlayer {
+                identity,
+                stored: StoredPlayer {
+                    player,
+                    session: PlayerSession::FIRST,
+                    snapshot,
+                },
+            });
+        }
+        // Interval and leave saves: the newest snapshot of the tick.
+        for model in &mut self.players {
+            if rng.below(3) == 0 {
+                model.stored.snapshot = snapshot(rng);
+                batch.player_saves.push(PlayerSave {
+                    player: model.stored.player,
+                    session: model.stored.session,
+                    snapshot: model.stored.snapshot,
+                });
+            }
+        }
+    }
+
+    /// The tick's chunk rows (draws only from `rng`).
+    fn next_chunks(&mut self, batch: &mut TickBatch) {
         let mut due = BTreeSet::new();
         // Mostly a few edits in a corner; one tick in eight, a burst over a whole chunk.
         let burst = self.rng.below(8) == 0;
@@ -191,7 +300,15 @@ impl Workload {
             chunk.saved = true;
             chunk.rows = 0;
         }
-        batch
+    }
+}
+
+/// A snapshot anywhere in the `i32` range, any yaw, flying or not.
+fn snapshot(rng: &mut Rng) -> PlayerSnapshot {
+    PlayerSnapshot {
+        pos: SubBlockPos::new(rng.next() as i32, rng.next() as i32, rng.next() as i32),
+        yaw: rng.next() as u16,
+        flying: rng.below(2) == 1,
     }
 }
 
@@ -239,8 +356,11 @@ fn kill_child() {
     let WorldDb {
         mut client,
         writer: _writer,
+        info: OpenInfo { next_player, .. },
         ..
     } = WorldDb::open(&Path::new(dir).join("world.sqlite"), settings).unwrap();
+    // The workload gives ids from a new world's floor up.
+    assert_eq!(next_player, Some(PlayerId::FIRST));
     let mut workload = Workload::new(seed);
     let mut ticks = BTreeMap::new();
     let drain = |client: &mut DbClient, ticks: &mut BTreeMap<_, u32>| {
@@ -435,6 +555,10 @@ struct Found {
     chunks: Vec<Option<(ChunkStorage, ChunkRevision)>>,
     /// Rows of the `chunk` table.
     saved: i64,
+    /// Each identity of `player_identity` and what a load of it answers, in player id order.
+    players: Vec<(IdentityKey, StoredPlayer)>,
+    /// Rows of the `player` table.
+    player_rows: i64,
 }
 
 /// The oracle (module documentation).
@@ -444,12 +568,28 @@ fn check(seed: u64, dir: &Path, acked: u32, sent: u32) {
     for _ in 0..acked {
         workload.next_batch();
     }
+    // No acknowledged creation lost, no session behind an acknowledged join.
+    for model in &workload.players {
+        let stored = found
+            .players
+            .iter()
+            .find(|(_, stored)| stored.player == model.stored.player);
+        assert!(
+            stored.is_some_and(|(_, stored)| stored.session >= model.stored.session),
+            "seed {seed}: player {} lost or behind an acknowledged tick: {stored:?}",
+            model.stored.player.get()
+        );
+    }
     for ticks in acked..=sent {
-        // The revisions name the tick count (every tick edits): the blocks are compared once.
-        if same_revisions(&workload.chunks, &found.chunks) {
+        // The revisions name the tick count (every tick edits a chunk or changes players, and
+        // a tick without edits is told apart by its players): the blocks are compared once.
+        if same_revisions(&workload.chunks, &found.chunks)
+            && same_players(&workload.players, &found)
+        {
             assert!(
                 same_blocks(&workload.chunks, &found.chunks),
-                "seed {seed}: after {ticks} ticks, the revisions are right and the blocks wrong"
+                "seed {seed}: after {ticks} ticks, the revisions and the players are right and \
+                 the blocks wrong"
             );
             let saved = workload.chunks.iter().filter(|chunk| chunk.saved).count();
             assert_eq!(
@@ -465,42 +605,55 @@ fn check(seed: u64, dir: &Path, acked: u32, sent: u32) {
     panic!("seed {seed}: the database is the model after no tick count in {acked}..={sent}");
 }
 
-/// Reopens the world as a restarted server does, then reads it: integrity, orphan rows and
-/// the chunk count on a connection of its own while the world is open (so the writer
-/// connection did the WAL recovery and that connection is not the last to close), then every
-/// chunk through the real loader.
+/// Reopens the world as a restarted server does, then reads it: integrity, orphan rows, the
+/// chunk and player counts and the identity rows on a connection of its own while the world is
+/// open (so the writer connection did the WAL recovery and that connection is not the last to
+/// close), then every chunk and every identity's player through the real loaders.
 fn read(seed: u64, path: &Path) -> Found {
-    let WorldDb { loads, writer, .. } = WorldDb::open(path, DbSettings::default())
+    let WorldDb {
+        loads,
+        player_loads,
+        writer,
+        ..
+    } = WorldDb::open(path, DbSettings::default())
         .unwrap_or_else(|e| panic!("seed {seed}: the world does not open: {e}"));
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
-    let (integrity, orphans, saved): (String, i64, i64) = runtime.block_on(async {
+    let (integrity, orphans, saved, rows) = runtime.block_on(async {
         use sqlx::{ConnectOptions, Connection};
         let mut connection = sqlx::sqlite::SqliteConnectOptions::new()
             .filename(path)
             .connect()
             .await
             .unwrap();
-        let integrity = sqlx::query_scalar("PRAGMA integrity_check")
+        let integrity: String = sqlx::query_scalar("PRAGMA integrity_check")
             .fetch_one(&mut connection)
             .await
             .unwrap();
-        let orphans = sqlx::query_scalar(
+        let orphans: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM chunk_edits WHERE chunk NOT IN (SELECT key FROM chunk)",
         )
         .fetch_one(&mut connection)
         .await
         .unwrap();
-        let saved = sqlx::query_scalar("SELECT count(*) FROM chunk")
+        let saved: i64 = sqlx::query_scalar("SELECT count(*) FROM chunk")
             .fetch_one(&mut connection)
             .await
             .unwrap();
+        let rows = read_player_rows(&mut connection).await;
         connection.close().await.unwrap();
-        (integrity, orphans, saved)
+        (integrity, orphans, saved, rows)
     });
     assert_eq!(integrity, "ok", "seed {seed}");
     assert_eq!(orphans, 0, "seed {seed}: journal rows without a checkpoint");
+    assert_eq!(rows.foreign_keys, 0, "seed {seed}: foreign key violations");
+    assert_eq!(
+        rows.orphans,
+        (0, 0, 0),
+        "seed {seed}: states without their player, players without their state, identities \
+         without their state"
+    );
     let mut chunks = Vec::new();
     for x in 0..CHUNKS {
         let chunk = loads
@@ -516,9 +669,89 @@ fn read(seed: u64, path: &Path) -> Found {
             (storage, revision)
         }));
     }
+    let mut players = Vec::new();
+    for (provider, subject, player) in rows.identities {
+        assert_eq!(
+            provider,
+            IdentityProvider::DevClient.as_db(),
+            "seed {seed}: the identity of player {player}"
+        );
+        let subject: [u8; 8] = subject.try_into().unwrap_or_else(|subject: Vec<u8>| {
+            panic!(
+                "seed {seed}: a dev_client subject of {} bytes",
+                subject.len()
+            )
+        });
+        let identity = IdentityKey::dev_client(u64::from_be_bytes(subject));
+        let stored = match player_loads.load_blocking(identity.clone()) {
+            Ok(PlayerLookup::Found(stored)) => stored,
+            other => panic!("seed {seed}: the identity of player {player} loads {other:?}"),
+        };
+        assert_eq!(
+            i64::from(stored.player.get()),
+            player,
+            "seed {seed}: an identity loads another player than its row names"
+        );
+        players.push((identity, stored));
+    }
     drop(loads);
+    drop(player_loads);
     writer.shutdown().unwrap();
-    Found { chunks, saved }
+    Found {
+        chunks,
+        saved,
+        players,
+        player_rows: rows.players,
+    }
+}
+
+/// What a check reads of the player tables in SQL.
+struct PlayerRows {
+    /// Rows of `PRAGMA foreign_key_check`.
+    foreign_keys: usize,
+    /// States without their `player`, `player` rows without their state, identities without
+    /// their state.
+    orphans: (i64, i64, i64),
+    /// Rows of the `player` table.
+    players: i64,
+    /// Every `player_identity` row (provider, subject, player), in player id order.
+    identities: Vec<(String, Vec<u8>, i64)>,
+}
+
+/// The player tables' rows a check counts or compares, read in SQL on `connection`.
+async fn read_player_rows(connection: &mut sqlx::sqlite::SqliteConnection) -> PlayerRows {
+    let foreign_keys = sqlx::query("PRAGMA foreign_key_check")
+        .fetch_all(&mut *connection)
+        .await
+        .unwrap()
+        .len();
+    let orphans = sqlx::query_as(
+        "SELECT \
+         (SELECT count(*) FROM player_state WHERE player NOT IN (SELECT id FROM player)), \
+         (SELECT count(*) FROM player WHERE id NOT IN (SELECT player FROM player_state)), \
+         (SELECT count(*) FROM player_identity \
+          WHERE player NOT IN (SELECT player FROM player_state))",
+    )
+    .fetch_one(&mut *connection)
+    .await
+    .unwrap();
+    let players = sqlx::query_scalar("SELECT count(*) FROM player")
+        .fetch_one(&mut *connection)
+        .await
+        .unwrap();
+    let identities = sqlx::query_as(
+        "SELECT provider, subject, player FROM player_identity \
+         ORDER BY player, provider, subject",
+    )
+    .fetch_all(&mut *connection)
+    .await
+    .unwrap();
+    PlayerRows {
+        foreign_keys,
+        orphans,
+        players,
+        identities,
+    }
 }
 
 /// Whether every chunk is saved as in the model and at its revision.
@@ -527,6 +760,19 @@ fn same_revisions(model: &[ModelChunk], found: &[Option<(ChunkStorage, ChunkRevi
         None => !chunk.saved,
         Some((_, revision)) => chunk.saved && *revision == chunk.revision,
     })
+}
+
+/// Whether the database holds exactly the model's players: the same ids, identities, sessions
+/// and snapshots, and no other `player` row or identity.
+fn same_players(model: &[ModelPlayer], found: &Found) -> bool {
+    found.player_rows == model.len() as i64
+        && found.players.len() == model.len()
+        && model
+            .iter()
+            .zip(&found.players)
+            .all(|(model, (identity, stored))| {
+                model.identity == *identity && model.stored == *stored
+            })
 }
 
 /// Whether every block of every saved chunk is the model's.
@@ -547,26 +793,47 @@ fn kills_at_seeded_moments_never_lose_an_acknowledged_tick() {
     }
 }
 
-/// Each kill point, 5 seeded passes (ticks 1 to 150): killed inside tick k's transaction the
-/// database holds exactly k - 1 ticks, killed after its `COMMIT` exactly k.
+/// Each kill point, 5 seeded passes (ticks 1 to 150), then the first tick of a seed that
+/// writes every kind of row: killed inside tick k's transaction the database holds exactly
+/// k - 1 ticks (none of tick k's chunk or player rows), killed after its `COMMIT` exactly k.
 #[test]
 fn kills_at_each_kill_point_leave_whole_ticks() {
-    for (index, (point, committed)) in [
-        (TICK_EDITS_WRITTEN, false),
-        (TICK_CHUNKS_WRITTEN, false),
-        (TICK_BEFORE_COMMIT, false),
-        (TICK_COMMITTED, true),
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    for (index, (point, committed)) in POINTS.into_iter().enumerate() {
         for n in 0..5 {
             let seed = 500 + 10 * index as u64 + n;
             let pass = 1 + Rng(seed ^ 0xD1CE).below(150) as u32;
             let ticks = if committed { pass } else { pass - 1 };
             kill_at_point(seed, point, pass, ticks);
         }
+        let (seed, pass) = tick_with_every_row(600 + 100 * index as u64);
+        let ticks = if committed { pass } else { pass - 1 };
+        kill_at_point(seed, point, pass, ticks);
     }
+}
+
+/// The first seed from `from` (and its first tick within 150) whose tick creates a player,
+/// joins another, saves one, and writes journal rows and checkpoints: a kill inside it must
+/// show none of them, a kill after its `COMMIT` all of them. Every tick passes every kill
+/// point once (no batch is empty), so the tick is the pass.
+fn tick_with_every_row(from: u64) -> (u64, u32) {
+    for seed in from..from + 100 {
+        let mut workload = Workload::new(seed);
+        for tick in 1..=150 {
+            let batch = workload.next_batch();
+            if !batch.new_players.is_empty()
+                && !batch.joins.is_empty()
+                && !batch.player_saves.is_empty()
+                && !batch.edits.is_empty()
+                && !batch.checkpoints.is_empty()
+            {
+                return (seed, tick);
+            }
+        }
+    }
+    panic!(
+        "no seed in {from}..{} makes a tick with every kind of row",
+        from + 100
+    );
 }
 
 /// 300 more (`cargo nextest run -p game_persistence --run-ignored only kills_at_many`).
