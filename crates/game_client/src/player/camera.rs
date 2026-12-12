@@ -19,6 +19,7 @@ use game_sim::{Blocks, MoveState, VoxelWorld};
 
 use crate::debug::free_camera::camera_attached;
 use crate::player::control::{LocalPlayer, wheel_sets_fly_speed};
+use crate::player::input_gate::player_controls_active;
 use crate::terrain::chunks;
 use crate::units::to_blocks_f32;
 
@@ -112,10 +113,11 @@ pub fn plugin(app: &mut App) {
             RunFixedMainLoop,
             // Before the fixed loop: the tick must see this frame's yaw (Bevy's
             // `physics_in_fixed_timestep` example).
-            // Paused while the F4 free camera drives the camera and the cursor.
+            // Off while the F4 free camera drives the camera and the cursor, the pause menu
+            // is open, or a text field has focus.
             (grab_cursor, mouse_look)
                 .chain()
-                .run_if(camera_attached)
+                .run_if(player_controls_active)
                 // The menus own the mouse outside a session (step M0-4).
                 .run_if(in_state(crate::app_state::AppState::Session))
                 .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
@@ -131,8 +133,8 @@ pub fn plugin(app: &mut App) {
         );
 }
 
-/// Leaving a session gives the cursor back to the menus.
-fn release_cursor(mut cursors: Query<'_, '_, &mut CursorOptions, With<PrimaryWindow>>) {
+/// Leaving a session gives the cursor back to the menus; so does opening the pause menu.
+pub fn release_cursor(mut cursors: Query<'_, '_, &mut CursorOptions, With<PrimaryWindow>>) {
     for mut cursor in &mut cursors {
         cursor.grab_mode = CursorGrabMode::None;
         cursor.visible = true;

@@ -48,6 +48,8 @@ pub use net::connection::{ServerConnection, ServerTarget, Transport, authenticat
 /// The view distance the server granted (single player's tests read it).
 pub use net::view_distance::GrantedViewDistance;
 use player::camera::OrbitCamera;
+/// Inserted by the `game` binary when its integrated server plays the session (step M0-8).
+pub use session::LocalWorld;
 /// Leaving a session and the reset that ends it (ADR 0028, step M0-2).
 pub use session::{LeaveSession, LeavingWork, MenuNotice, SessionReset, notify};
 pub use settings::ClientSettings;

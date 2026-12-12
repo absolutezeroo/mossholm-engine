@@ -21,6 +21,10 @@ pub(in crate::menu) fn menu_app(solo: bool, notice: Option<&str>) -> App {
         crate::ui::theme::plugin,
         crate::menu::plugin,
     ))
+    // The pause menu's source state (the net plugin's in the real app).
+    .add_sub_state::<crate::ClientPhase>()
+    // The keys the pause menu reads (a headless app has no input plugin).
+    .init_resource::<ButtonInput<KeyCode>>()
     .init_resource::<Requests>()
     .add_observer(
         |request: On<'_, '_, SoloRequest>, mut requests: ResMut<'_, Requests>| {

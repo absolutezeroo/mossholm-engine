@@ -12,16 +12,20 @@
 //! - `loading`: from a session's start until the local player is in the world, what the
 //!   client waits for, over an opaque screen (no empty sky).
 //! - `saving`: while leaving, "Saving world..." until the session's work is done.
+//! - `pause`: in game, Escape's pause menu ([`Pause`], a sub-state of `ClientPhase::InGame`):
+//!   Resume, and "Save and quit to title" or "Disconnect" ([`crate::session::LeaveSession`]).
 
 mod create;
 mod loading;
 mod multiplayer;
+mod pause;
 mod saving;
 mod solo;
 mod title;
 
 pub use create::{UiField, read_form};
 pub use multiplayer::{CAN_JOIN, JoinDefaults, parse_address};
+pub use pause::Pause;
 pub use solo::{SoloRequest, WorldEntry, WorldList, WorldStatus, last_played_text};
 pub use title::{SoloAvailable, TitleAction};
 
@@ -43,5 +47,6 @@ pub enum MenuScreen {
 pub fn plugin(app: &mut App) {
     app.add_sub_state::<MenuScreen>()
         .add_plugins((title::plugin, solo::plugin, create::plugin))
-        .add_plugins((loading::plugin, saving::plugin, multiplayer::plugin));
+        .add_plugins((loading::plugin, saving::plugin, multiplayer::plugin))
+        .add_plugins(pause::plugin);
 }

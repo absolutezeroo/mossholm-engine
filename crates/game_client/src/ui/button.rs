@@ -30,6 +30,15 @@ pub fn compact_button(
     sized_button(name.into(), label.into(), theme, theme.compact_button_width)
 }
 
+/// A wider button, for a long label.
+pub fn wide_button(
+    name: impl Into<String>,
+    label: impl Into<String>,
+    theme: &UiTheme,
+) -> impl Bundle {
+    sized_button(name.into(), label.into(), theme, theme.wide_button_width)
+}
+
 fn sized_button(name: String, label: String, theme: &UiTheme, width: f32) -> impl Bundle {
     (
         Node {

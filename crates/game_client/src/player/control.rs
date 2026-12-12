@@ -10,7 +10,6 @@
 use std::time::Duration;
 
 use bevy::{
-    camera_controller::free_camera::FreeCameraState,
     input::mouse::{AccumulatedMouseScroll, MouseScrollPixelsPerLine},
     prelude::*,
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
@@ -26,10 +25,10 @@ use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, MessageSender, is_in_rollback};
 
 use crate::coords::sub_block_to_vec3;
-use crate::debug::free_camera::camera_attached;
 use crate::net::edits::PredictedEdits;
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::{self, OrbitCamera};
+use crate::player::input_gate::{PlayerControls, player_controls_active};
 use crate::terrain::chunks::ChunkMeshes;
 
 /// The locally controlled player.
@@ -201,8 +200,9 @@ pub fn plugin(app: &mut App) {
                 toggle_fly,
                 scroll_fly_speed,
             )
-                // The F4 free camera owns the keys and the mouse while it is on.
-                .run_if(camera_attached)
+                // Off while the F4 free camera owns the keys and the mouse, the pause menu is
+                // open, or a text field has focus (`input_gate`).
+                .run_if(player_controls_active)
                 .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
         )
         // Each tick, after this frame's camera yaw (`mouse_look`, before the fixed loop). Not
@@ -230,7 +230,7 @@ fn latch_jump(keys: Res<'_, ButtonInput<KeyCode>>, mut latch: ResMut<'_, JumpLat
 }
 
 /// A double tap of Space toggles flight, while the local player may fly (ADR 0026). Under
-/// `camera_attached` like the jump: the free camera owns Space.
+/// `player_controls_active` like the jump: the free camera owns Space.
 fn toggle_fly(
     keys: Res<'_, ButtonInput<KeyCode>>,
     time: Res<'_, Time<Real>>,
@@ -259,8 +259,8 @@ fn seed_fly_toggle(
 }
 
 /// While the local player flies, the mouse wheel changes the requested fly speed level
-/// instead of zooming the orbit camera (ADR 0026 amendment). Under `camera_attached`: the F4
-/// free camera uses the wheel for its own speed.
+/// instead of zooming the orbit camera (ADR 0026 amendment). Under `player_controls_active`:
+/// the F4 free camera uses the wheel for its own speed.
 pub(crate) fn scroll_fly_speed(
     scroll: Res<'_, AccumulatedMouseScroll>,
     pixels_per_line: Res<'_, MouseScrollPixelsPerLine>,
@@ -296,13 +296,15 @@ pub(crate) fn scroll_fly_speed(
 ///
 /// Keys are physical positions: W/A/S/D is Z/Q/S/D on an AZERTY keyboard.
 ///
-/// While the F4 free camera is on, the keys are its own: the input is still sent every tick
-/// (the server and prediction keep ticking), with no button, so the player stands still. The
-/// fly toggle and the fly speed level are modes, not keys: they are still sent, so a flying
-/// player keeps hovering.
+/// While the player's controls are off (the F4 free camera owns the keys, the pause menu is
+/// open, a text field has focus: `input_gate`), the input is still sent every tick (the server
+/// and prediction keep ticking), with no button, so the player stands still. The fly toggle
+/// and the fly speed level are modes, not keys: they are still sent, so a flying player keeps
+/// hovering.
 fn write_move_input(
     keys: Res<'_, ButtonInput<KeyCode>>,
-    cameras: Query<'_, '_, (&OrbitCamera, Option<&FreeCameraState>)>,
+    cameras: Query<'_, '_, &OrbitCamera>,
+    controls: PlayerControls<'_, '_>,
     mut latch: ResMut<'_, JumpLatch>,
     mut fly: ResMut<'_, FlyToggle>,
     fly_speed: Res<'_, FlySpeed>,
@@ -313,15 +315,14 @@ fn write_move_input(
         With<LocalInputMarker>,
     >,
 ) {
-    let (Ok((orbit, free)), Ok((mut action, abilities))) = (cameras.single(), players.single_mut())
-    else {
+    let (Ok(orbit), Ok((mut action, abilities))) = (cameras.single(), players.single_mut()) else {
         return;
     };
     let flying = fly.wanted(abilities.is_some_and(|abilities| abilities.fly));
-    let attached = !free.is_some_and(|state| state.enabled);
-    // Consumed either way: a tap from before F4 must not jump after it.
+    let active = controls.active();
+    // Consumed either way: a tap from before F4 or the pause must not jump after it.
     let jump = latch.take() || keys.pressed(KeyCode::Space);
-    let bit = |held: bool, button: u8| if held && attached { button } else { 0 };
+    let bit = |held: bool, button: u8| if held && active { button } else { 0 };
     let buttons = bit(keys.pressed(KeyCode::KeyW), MoveInput::FORWARD)
         | bit(keys.pressed(KeyCode::KeyS), MoveInput::BACK)
         | bit(keys.pressed(KeyCode::KeyA), MoveInput::LEFT)
@@ -445,6 +446,8 @@ pub fn predict_edit(
 
 #[cfg(test)]
 mod tests {
+    use bevy::camera_controller::free_camera::FreeCameraState;
+
     use super::*;
 
     #[test]

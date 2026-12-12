@@ -47,7 +47,8 @@ use game_client::server_metrics::{
     show_server_metrics,
 };
 use game_client::{
-    AppState, LeaveSession, LeavingWork, ServerConnection, SessionReset, Transport, notify,
+    AppState, LeaveSession, LeavingWork, LocalWorld, ServerConnection, SessionReset, Transport,
+    notify,
 };
 use game_net::PROTOCOL_ID;
 use game_server::{
@@ -307,6 +308,9 @@ pub fn start(client: &mut World, settings: WorldSettings) -> anyhow::Result<Serv
         .context("spawning the server thread")?;
     // This session's mailbox (`plugin` registered the diagnostics once).
     client.insert_resource(metrics_feed);
+    // This session plays a world in this process: the pause menu saves and quits rather than
+    // disconnects (removed with the session's other state, `SessionReset`).
+    client.insert_resource(LocalWorld);
     client.insert_resource(PendingConnection {
         started: started_rx,
         connection: ServerConnection {

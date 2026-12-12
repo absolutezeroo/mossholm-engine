@@ -1,8 +1,10 @@
-//! The local player: control and simulation glue, third-person camera, block aiming.
+//! The local player: control and simulation glue, third-person camera, block aiming, and
+//! when the controls read the keys and the mouse (`input_gate`).
 
 pub mod aim;
 pub mod camera;
 pub mod control;
+pub mod input_gate;
 
 use bevy::prelude::*;
 

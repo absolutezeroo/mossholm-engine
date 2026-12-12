@@ -20,6 +20,8 @@ pub struct UiTheme {
     pub button_width: f32,
     /// A list row's buttons.
     pub compact_button_width: f32,
+    /// Buttons with a long label (the pause menu's "Save and quit to title").
+    pub wide_button_width: f32,
     pub button_height: f32,
     pub button_border: f32,
     pub button_radius: f32,
@@ -46,6 +48,8 @@ impl Default for UiTheme {
             button_font_size: 28.0,
             button_width: 280.0,
             compact_button_width: 140.0,
+            // 22 characters of Bevy's default font (FiraMono) at 28 px, with some margin.
+            wide_button_width: 440.0,
             button_height: 60.0,
             button_border: 3.0,
             button_radius: 14.0,

@@ -1,10 +1,10 @@
-//! `cargo xtask menu-check`: the menu loop on the real game, not a test harness (steps M0-4b
-//! and M0-6 of `reports/First game menu M0.md`): the given executable (built with
+//! `cargo xtask menu-check`: the menu loop on the real game, not a test harness (steps M0-4b,
+//! M0-6 and M0-8 of `reports/First game menu M0.md`): the given executable (built with
 //! `--features debug_remote`) is started on a throwaway worlds folder and driven through its
 //! debug channel (ADR 0027) as a player would through the menus: Solo (an empty list), New
-//! world (a name and a seed typed), Create, Play, leave to the title, Solo and Play again on
-//! the same world (it was saved, closed and unlocked), leave, Delete with its confirmation,
-//! Quit. Each step waits on what the game reports (`game/menu`, `game/status`), screenshots
+//! world (a name and a seed typed), Create, Play, Escape and the pause menu's "Save and quit to
+//! title", Solo and Play again on the same world (it was saved, closed and unlocked), leave
+//! (`game/menu {"leave": true}`), Delete with its confirmation, Quit. Each step waits on what the game reports (`game/menu`, `game/status`), screenshots
 //! are kept in `target/debug-captures/menu-*.png`, and the run fails on an `ERROR` log line,
 //! a game that does not exit cleanly, or a world left on the disk.
 
@@ -19,8 +19,8 @@ use crate::json::Json;
 use crate::{Result, workspace_root};
 
 pub const USAGE: &str = "cargo xtask menu-check <game executable> [options]
-  Drives the real game through its title screen: Solo, play, leave, Solo again on the same
-  world, leave, Quit; screenshots in target/debug-captures/menu-*.png. The executable must be
+  Drives the real game through its title screen: Solo, play, pause and quit to the title, Solo
+  again on the same world, leave, Quit; screenshots in target/debug-captures/menu-*.png. The executable must be
   built with `--features debug_remote`. It opens the game window for about a minute.
   --port N          the game's debug channel port (default 15742)
   --timeout-s N     longest wait for each step, 10 to 600 (default 180)";
@@ -131,7 +131,20 @@ pub fn run(args: &[String]) -> Result<()> {
         })?;
         run.wait_terrain()?;
         run.screenshot(&format!("menu-{}-in-game", 3 + round))?;
-        run.call("game/menu", r#"{"leave":true}"#)?;
+        if round == 1 {
+            // The player's path: Escape opens the pause menu, its quit button leaves.
+            run.call("game/key", r#"{"key":"Escape"}"#)?;
+            run.step("round 1: the pause menu", |view| {
+                view.state == "session"
+                    && view.screen.as_deref() == Some("pause")
+                    && view.has_button("resume")
+                    && view.has_button("quit-to-title")
+            })?;
+            run.screenshot("menu-4-paused")?;
+            run.press("quit-to-title")?;
+        } else {
+            run.call("game/menu", r#"{"leave":true}"#)?;
+        }
         run.step(&format!("round {round}: back on the title"), |view| {
             on("main")(view) && view.has_button("solo")
         })?;
@@ -178,8 +191,8 @@ pub fn run(args: &[String]) -> Result<()> {
         );
     }
     println!(
-        "menu-check: OK (title, Solo, New world, Create, Play, leave, Play again, leave, Delete, \
-         Quit; the world made, played twice and gone from the disk)"
+        "menu-check: OK (title, Solo, New world, Create, Play, pause, quit to title, Play again, \
+         leave, Delete, Quit; the world made, played twice and gone from the disk)"
     );
     for shot in shots {
         println!("  {}", shot.display());
@@ -410,6 +423,14 @@ mod tests {
         assert!(view.has_button("quit"));
         assert!(!view.has_button("solo"), "disabled");
         assert!(!view.has_button("multiplayer"));
+        let paused = Json::parse(
+            r#"{"state":"session","screen":"pause","phase":"in_game","notice":null,"buttons":[{"name":"quit-to-title","disabled":false},{"name":"resume","disabled":false}]}"#,
+        )
+        .unwrap();
+        let view = MenuView::of(&paused);
+        assert_eq!(view.screen.as_deref(), Some("pause"));
+        assert_eq!(view.phase.as_deref(), Some("in_game"));
+        assert!(view.has_button("quit-to-title"));
     }
 
     #[test]

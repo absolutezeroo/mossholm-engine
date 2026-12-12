@@ -51,6 +51,13 @@ pub struct LeaveSession;
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct LeavingWork;
 
+/// This session plays a world in this process: the `game` binary's integrated server, which
+/// inserts it when it starts one (`integrated::start`). Leaving then saves the world, so the
+/// pause menu offers "Save and quit to title" rather than "Disconnect" (step M0-8). Removed
+/// when the session ends ([`SessionReset`]).
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct LocalWorld;
+
 /// The systems that reset the client's session state, run when leaving `AppState::Session`.
 #[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct SessionReset;
@@ -66,7 +73,7 @@ pub fn plugin(app: &mut App) {
         .add_systems(OnEnter(AppState::Session), forget_notice)
         .add_systems(
             OnExit(AppState::Session),
-            forget_leave_request.in_set(SessionReset),
+            (forget_leave_request, forget_local_world).in_set(SessionReset),
         );
     // The registry is the session's (installed by the handshake) and the world its server's.
     reset_on_leave::<VoxelWorld>(app);
@@ -90,6 +97,10 @@ fn reset<R: Resource<Mutability = Mutable> + Default>(resource: Option<ResMut<'_
 
 fn forget_leave_request(mut commands: Commands<'_, '_>) {
     commands.remove_resource::<LeaveRequested>();
+}
+
+fn forget_local_world(mut commands: Commands<'_, '_>) {
+    commands.remove_resource::<LocalWorld>();
 }
 
 fn forget_notice(mut commands: Commands<'_, '_>) {

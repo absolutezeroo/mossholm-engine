@@ -1,16 +1,18 @@
 //! `game/menu`: the menus as a player sees them, and their buttons pressed as a click would
-//! (step M0-4b): `cargo xtask menu-check` drives the real game through it. Parameters, all
-//! optional: `fill` (`{"field": name, "text": text}`: replaces a form field's text, as typing
-//! would; applied first), `activate` (a button's `UiButton` name, e.g. `"solo"`: triggers its
-//! `Activate`, exactly what `bevy_ui_widgets::Button` triggers on a click; a disabled or
-//! missing button is an error), `leave` (`true`: leaves the session, `LeaveSession`, as the
-//! pause menu will).
+//! (steps M0-4b, M0-6 and M0-8): `cargo xtask menu-check` drives the real game through it.
+//! Parameters, all optional: `fill` (`{"field": name, "text": text}`: replaces a form field's
+//! text, as typing would; applied first), `activate` (a button's `UiButton` name, e.g.
+//! `"solo"`, or the pause menu's `resume` and `quit-to-title`: triggers its `Activate`,
+//! exactly what `bevy_ui_widgets::Button` triggers on a click; a disabled or missing button is
+//! an error), `leave` (`true`: leaves the session, `LeaveSession`, as the pause menu's quit
+//! button does). The pause menu opens with Escape: `game/key {"key": "Escape"}`.
 //!
 //! Returns `{state, screen, phase, notice, buttons}`: the `AppState` (`title`, `session`,
-//! `leaving`), the title's screen (`main`, `solo`, `create_world`, `multiplayer`) else `null`, the
-//! `ClientPhase` in a session (`offline`, `connecting`, `awaiting_announce`,
-//! `loading_content`, `in_game`) else `null`, the title's notice or `null`, and the buttons
-//! on screen (`{name, disabled}`, sorted by name), as they were before this request acted.
+//! `leaving`), the screen shown (on the title `main`, `solo`, `create_world`, `multiplayer`; in game `pause`
+//! while the pause menu is open) else `null`, the `ClientPhase` in a session (`offline`,
+//! `connecting`, `awaiting_announce`, `loading_content`, `in_game`) else `null`, the title's
+//! notice or `null`, and the buttons on screen (`{name, disabled}`, sorted by name), as they
+//! were before this request acted.
 
 use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
@@ -24,7 +26,7 @@ use crate::ClientPhase;
 use bevy::text::{EditableText, TextEdit};
 
 use crate::app_state::AppState;
-use crate::menu::{MenuScreen, UiField};
+use crate::menu::{MenuScreen, Pause, UiField};
 use crate::session::{LeaveSession, MenuNotice};
 use crate::ui::button::UiButton;
 
@@ -112,10 +114,21 @@ pub fn phase_name(phase: ClientPhase) -> &'static str {
     }
 }
 
+/// The screen on display: a title screen, or the pause menu in game (they never coexist:
+/// `MenuScreen` exists only on the title, `Pause` only in game).
+pub fn screen_shown(screen: Option<MenuScreen>, pause: Option<Pause>) -> Option<&'static str> {
+    match (screen, pause) {
+        (Some(screen), _) => Some(screen_name(screen)),
+        (None, Some(Pause::Paused)) => Some("pause"),
+        (None, Some(Pause::Running) | None) => None,
+    }
+}
+
 fn menu(
     In(params): In<Option<Value>>,
     state: Res<'_, State<AppState>>,
     screen: Option<Res<'_, State<MenuScreen>>>,
+    pause: Option<Res<'_, State<Pause>>>,
     phase: Option<Res<'_, State<ClientPhase>>>,
     notice: Option<Res<'_, MenuNotice>>,
     buttons: Query<'_, '_, (Entity, &UiButton, Has<InteractionDisabled>)>,
@@ -163,7 +176,10 @@ fn menu(
     }
     to_result(&Answer {
         state: state_name(*state.get()),
-        screen: screen.map(|screen| screen_name(*screen.get())),
+        screen: screen_shown(
+            screen.map(|screen| *screen.get()),
+            pause.map(|pause| *pause.get()),
+        ),
         phase: phase.map(|phase| phase_name(*phase.get())),
         notice: notice.map(|notice| notice.0.clone()),
         buttons: listed,
@@ -266,6 +282,14 @@ mod tests {
             .value()
             .to_string();
         assert_eq!(kept, "1234", "a refused fill changes nothing");
+    }
+
+    #[test]
+    fn the_pause_menu_is_reported_as_a_screen() {
+        assert_eq!(screen_shown(Some(MenuScreen::Solo), None), Some("solo"));
+        assert_eq!(screen_shown(None, Some(Pause::Paused)), Some("pause"));
+        assert_eq!(screen_shown(None, Some(Pause::Running)), None);
+        assert_eq!(screen_shown(None, None), None);
     }
 
     #[test]

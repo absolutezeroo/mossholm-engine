@@ -1,0 +1,70 @@
+//! Whether the player's controls read the keyboard and the mouse (step M0-8, ADR 0028):
+//! [`player_controls_active`], the run condition of every system that reads them for the
+//! player (movement, jump and fly toggle, fly speed wheel, mouse look and zoom, cursor grab,
+//! aiming, editing, block bar). They are off while:
+//!
+//! - the F4 free camera is on (it owns the keys and the mouse, `debug::free_camera`);
+//! - the game is paused ([`Pause::Paused`], the pause menu);
+//! - a text field has input focus: a `TextInput` consumes its keys for the text, but Bevy's
+//!   `ButtonInput<KeyCode>` still sees them pressed, so typing "w" would also walk.
+//!
+//! Off, the movement input is still written and sent every tick with no button
+//! (`control::write_move_input` reads [`PlayerControls::active`]): the player stands still,
+//! the server and prediction keep ticking. The fly toggle and fly speed are modes, not keys:
+//! still sent. F3 chords and F4 stay usable.
+
+use bevy::camera_controller::free_camera::FreeCameraState;
+use bevy::ecs::system::SystemParam;
+use bevy::input_focus::InputFocus;
+use bevy::prelude::*;
+use bevy::text::EditableText;
+
+use crate::menu::Pause;
+
+/// What decides whether the player's controls are on. Read-only, so it also makes a run
+/// condition. Every part is optional: a headless app without a free camera, a pause state or
+/// input focus has its controls on.
+#[derive(SystemParam)]
+pub struct PlayerControls<'w, 's> {
+    free_cameras: Query<'w, 's, &'static FreeCameraState>,
+    pause: Option<Res<'w, State<Pause>>>,
+    focus: Option<Res<'w, InputFocus>>,
+    text_fields: Query<'w, 's, (), With<EditableText>>,
+}
+
+impl PlayerControls<'_, '_> {
+    /// The camera follows the player: the F4 free camera is off (as
+    /// `debug::free_camera::camera_attached`).
+    pub fn camera_attached(&self) -> bool {
+        !self.free_cameras.iter().any(|state| state.enabled)
+    }
+
+    /// The pause menu is open.
+    pub fn paused(&self) -> bool {
+        self.pause
+            .as_ref()
+            .is_some_and(|pause| *pause.get() == Pause::Paused)
+    }
+
+    /// A text field has input focus: the keys are its text.
+    pub fn typing(&self) -> bool {
+        self.focus
+            .as_ref()
+            .and_then(|focus| focus.get())
+            .is_some_and(|focused| self.text_fields.contains(focused))
+    }
+
+    /// The player's controls read the keys and the mouse.
+    pub fn active(&self) -> bool {
+        self.camera_attached() && !self.paused() && !self.typing()
+    }
+}
+
+/// Run condition: the player's controls read the keys and the mouse ([`PlayerControls`]).
+/// Every system that reads them for the player runs under it: a new one must too.
+pub fn player_controls_active(controls: PlayerControls<'_, '_>) -> bool {
+    controls.active()
+}
+
+#[cfg(test)]
+mod tests;

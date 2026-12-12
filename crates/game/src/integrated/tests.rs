@@ -461,6 +461,12 @@ fn leaving_the_session_stops_the_server_without_blocking_and_unlocks_the_world()
             .get_resource::<State<game_client::ClientPhase>>()
             .is_some_and(|phase| *phase.get() == game_client::ClientPhase::InGame)
     });
+    assert!(
+        client
+            .world()
+            .contains_resource::<game_client::LocalWorld>(),
+        "the pause menu saves and quits"
+    );
     client.world_mut().trigger(game_client::LeaveSession);
     let state = |app: &App| *app.world().resource::<State<game_client::AppState>>().get();
     let mut polled_while_saving = false;
@@ -479,6 +485,12 @@ fn leaving_the_session_stops_the_server_without_blocking_and_unlocks_the_world()
     assert!(
         take_server(&mut client).is_none(),
         "the thread is collected"
+    );
+    assert!(
+        !client
+            .world()
+            .contains_resource::<game_client::LocalWorld>(),
+        "removed with the session"
     );
     assert!(
         !client

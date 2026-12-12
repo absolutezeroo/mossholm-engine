@@ -1,0 +1,196 @@
+//! The pause menu headless: Escape opens and closes it in game only, Resume closes it, the
+//! quit button leaves the session once and says what leaving does, and the pause, its screen
+//! and `LocalWorld` end with the session.
+
+use bevy::camera_controller::free_camera::FreeCameraState;
+use bevy::input_focus::{InputFocus, InputFocusPlugin};
+use bevy::text::EditableText;
+
+use super::super::title::tests::{button, press, texts};
+use super::*;
+use crate::app_state::AppState;
+
+/// The `LeaveSession`s triggered so far.
+#[derive(Resource, Default)]
+struct Leaves(u32);
+
+/// The menus and the session lifecycle headless, on the title; `local`: the session plays a
+/// world in this process (the `game` binary inserts `LocalWorld` when it starts its server).
+fn pause_app(local: bool) -> App {
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        InputFocusPlugin,
+        crate::app_state::plugin,
+        crate::session::plugin,
+        crate::ui::theme::plugin,
+        crate::menu::plugin,
+    ))
+    // The net plugin's in the real app.
+    .add_sub_state::<ClientPhase>()
+    .init_resource::<ButtonInput<KeyCode>>()
+    .init_resource::<Leaves>()
+    .add_observer(
+        |_leave: On<'_, '_, LeaveSession>, mut leaves: ResMut<'_, Leaves>| {
+            leaves.0 += 1;
+        },
+    );
+    if local {
+        app.insert_resource(LocalWorld);
+    }
+    app.update();
+    app
+}
+
+/// Enters a session, in `phase` (`follow_phase`'s job in the real app).
+fn enter_session(app: &mut App, phase: ClientPhase) {
+    app.world_mut()
+        .resource_mut::<NextState<AppState>>()
+        .set(AppState::Session);
+    app.update();
+    app.world_mut()
+        .resource_mut::<NextState<ClientPhase>>()
+        .set(phase);
+    app.update();
+}
+
+/// Presses `key` for one frame (no `InputPlugin` here to clear it).
+fn tap(app: &mut App, key: KeyCode) {
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(key);
+    app.update();
+    let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+    keys.release(key);
+    keys.clear();
+}
+
+fn pause(app: &App) -> Option<Pause> {
+    app.world()
+        .get_resource::<State<Pause>>()
+        .map(|pause| *pause.get())
+}
+
+fn app_state(app: &App) -> AppState {
+    *app.world().resource::<State<AppState>>().get()
+}
+
+#[test]
+fn escape_in_game_opens_the_pause_and_escape_or_resume_closes_it() {
+    let mut app = pause_app(false);
+    enter_session(&mut app, ClientPhase::InGame);
+    assert_eq!(pause(&app), Some(Pause::Running));
+    assert!(button(&mut app, "resume").is_none());
+
+    tap(&mut app, KeyCode::Escape);
+    assert_eq!(pause(&app), Some(Pause::Paused));
+    assert!(texts(&mut app).iter().any(|text| text == "Paused"));
+    assert!(button(&mut app, "resume").is_some());
+    assert!(button(&mut app, "quit-to-title").is_some());
+
+    tap(&mut app, KeyCode::Escape);
+    assert_eq!(pause(&app), Some(Pause::Running));
+    assert!(
+        button(&mut app, "resume").is_none(),
+        "the screen goes with the pause"
+    );
+
+    tap(&mut app, KeyCode::Escape);
+    press(&mut app, "resume");
+    assert_eq!(pause(&app), Some(Pause::Running));
+    assert!(button(&mut app, "quit-to-title").is_none());
+    assert_eq!(app.world().resource::<Leaves>().0, 0, "nobody left");
+    assert_eq!(app_state(&app), AppState::Session);
+}
+
+#[test]
+fn escape_opens_nothing_on_the_title_before_the_game_with_the_free_camera_or_while_typing() {
+    let mut app = pause_app(false);
+    tap(&mut app, KeyCode::Escape);
+    assert_eq!(pause(&app), None, "the title has no pause");
+    assert!(button(&mut app, "resume").is_none());
+
+    enter_session(&mut app, ClientPhase::LoadingContent);
+    tap(&mut app, KeyCode::Escape);
+    assert_eq!(pause(&app), None, "not in game yet");
+
+    app.world_mut()
+        .resource_mut::<NextState<ClientPhase>>()
+        .set(ClientPhase::InGame);
+    app.update();
+    // A private field: no struct literal.
+    let mut free = FreeCameraState::default();
+    free.enabled = true;
+    let camera = app.world_mut().spawn(free).id();
+    tap(&mut app, KeyCode::Escape);
+    assert_eq!(
+        pause(&app),
+        Some(Pause::Running),
+        "Escape only leaves the free camera"
+    );
+    app.world_mut()
+        .get_mut::<FreeCameraState>(camera)
+        .unwrap()
+        .enabled = false;
+
+    let field = app.world_mut().spawn(EditableText::new("")).id();
+    app.insert_resource(InputFocus::from_entity(field));
+    tap(&mut app, KeyCode::Escape);
+    assert_eq!(pause(&app), Some(Pause::Running), "Escape is the field's");
+
+    app.world_mut().resource_mut::<InputFocus>().clear();
+    tap(&mut app, KeyCode::Escape);
+    assert_eq!(pause(&app), Some(Pause::Paused));
+}
+
+/// The observer's commands apply later: two activations in one frame would leave twice
+/// without the screen's own flag.
+#[test]
+fn quit_leaves_the_session_once() {
+    let mut app = pause_app(false);
+    enter_session(&mut app, ClientPhase::InGame);
+    tap(&mut app, KeyCode::Escape);
+    let quit = button(&mut app, "quit-to-title").unwrap();
+    app.world_mut().trigger(Activate { entity: quit });
+    app.world_mut().trigger(Activate { entity: quit });
+    app.update();
+    assert_eq!(app.world().resource::<Leaves>().0, 1);
+    assert_eq!(app_state(&app), AppState::Leaving);
+}
+
+#[test]
+fn the_quit_button_says_what_leaving_does() {
+    for (local, label, other) in [
+        (true, "Save and quit to title", "Disconnect"),
+        (false, "Disconnect", "Save and quit to title"),
+    ] {
+        let mut app = pause_app(local);
+        enter_session(&mut app, ClientPhase::InGame);
+        tap(&mut app, KeyCode::Escape);
+        let texts = texts(&mut app);
+        assert!(texts.iter().any(|text| text == label), "{texts:?}");
+        assert!(!texts.iter().any(|text| text == other), "{texts:?}");
+    }
+}
+
+#[test]
+fn the_pause_and_local_world_end_with_the_session() {
+    let mut app = pause_app(true);
+    enter_session(&mut app, ClientPhase::InGame);
+    tap(&mut app, KeyCode::Escape);
+    assert!(app.world().contains_resource::<LocalWorld>());
+
+    press(&mut app, "quit-to-title");
+    assert_eq!(app_state(&app), AppState::Leaving);
+    assert_eq!(pause(&app), None);
+    assert!(button(&mut app, "resume").is_none(), "the screen went too");
+    assert!(
+        !app.world().contains_resource::<LocalWorld>(),
+        "removed by `SessionReset`"
+    );
+    for _ in 0..3 {
+        app.update();
+    }
+    assert_eq!(app_state(&app), AppState::Title);
+    assert_eq!(app.world().resource::<Leaves>().0, 1);
+}
