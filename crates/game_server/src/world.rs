@@ -12,7 +12,8 @@
 //!
 //! Before any of that, the world's folder is opened or created (`folder.rs`): its
 //! `world.ron`, written once, gives the seed and the generator settings, and its `world.lock`
-//! keeps a second process out. Then its database (`database.rs`, `world.sqlite`): the
+//! keeps a second process out (`store.rs` lists, creates and deletes world folders for the
+//! menus, step M0-5). Then its database (`database.rs`, `world.sqlite`): the
 //! world's block ids and content hash, its writer thread closed with the lock after the app.
 
 mod acquire;
@@ -23,6 +24,7 @@ mod limits;
 mod prefill;
 mod save;
 mod spawn;
+mod store;
 mod unload;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -69,6 +71,10 @@ pub use save::{
 pub use spawn::{
     DEFAULT_SPAWN_PREGEN_RADIUS, MAX_SPAWN_PREGEN_RADIUS, ServerWorld, SpawnAreaError, SpawnPoint,
     spawn_area, spawn_feet,
+};
+pub use store::{
+    DELETING_FILE, MAX_DISPLAY_NAME_CHARS, NewWorld, StoreError, WorldEntry, WorldStatus, create,
+    delete, display_name_or, folder_ids, list, slug, validate_display_name,
 };
 pub use unload::{
     ChunkResidency, DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,

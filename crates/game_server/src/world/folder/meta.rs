@@ -35,7 +35,9 @@ const HASH_PREFIX: &str = "fnv1a64:";
 pub struct WorldMeta {
     /// [`WORLD_FORMAT_VERSION`] of the build that created it.
     pub version: u32,
-    /// The world's name at creation (its folder's name then).
+    /// The name the menus show (step M0-5): the player's text for a world made from the menu
+    /// (`world::store`, `validate_display_name`), its folder's name for one a server created.
+    /// Read as is: a list shows a hand-edited one through `display_name_or`.
     pub name: String,
     /// Creation date, UTC, `YYYY-MM-DDTHH:MM:SSZ`. Information only.
     pub created_utc: String,
@@ -160,7 +162,11 @@ impl WorldMeta {
              settings, refuses to open it rather than change it.",
         )
         .field("version", "Format version of this file.", &self.version)
-        .field("name", "Name of the world when it was created.", &self.name)
+        .field(
+            "name",
+            "The world's name, as the menus show it.",
+            &self.name,
+        )
         .field("created_utc", "Creation date (UTC).", &self.created_utc)
         .field("seed", "World seed.", &self.seed)
         .field(
@@ -266,7 +272,7 @@ pub(super) fn fnv1a64(bytes: &[u8]) -> u64 {
 }
 
 /// Now, UTC, as [`format_utc`] writes it. A clock before 1970 reads as 1970.
-pub(super) fn utc_now() -> String {
+pub(crate) fn utc_now() -> String {
     format_utc(
         SystemTime::now()
             .duration_since(UNIX_EPOCH)

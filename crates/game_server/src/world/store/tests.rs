@@ -1,0 +1,268 @@
+//! The world store on a real file system, a temporary worlds folder per test.
+
+use std::fs;
+
+use proptest::prelude::*;
+
+use super::*;
+use crate::test_support::{TempDir, core_pack};
+use crate::world::folder::{WorldMeta, open_or_create};
+
+fn new_world<'a>(
+    dir: &'a Path,
+    name: &'a str,
+    seed: Option<u64>,
+    content: &'a (BlockRegistry, PackWorldgen),
+) -> NewWorld<'a> {
+    NewWorld {
+        worlds_dir: dir,
+        name,
+        seed,
+        registry: &content.0,
+        pack: &content.1,
+    }
+}
+
+fn meta(dir: &Path, id: &str) -> WorldMeta {
+    folder::read_meta(&dir.join(id)).unwrap()
+}
+
+#[test]
+fn a_created_world_keeps_its_display_name_and_seed_and_opens_as_a_server_world() {
+    let temp = TempDir::new("store", "create");
+    let content = core_pack();
+    let id = create(&new_world(&temp.0, "  Mon Monde Été  ", Some(42), &content)).unwrap();
+    assert_eq!(id, "mon-monde-ete");
+    let meta = meta(&temp.0, &id);
+    assert_eq!(meta.name, "Mon Monde Été");
+    assert_eq!(meta.seed, 42);
+    // Released: the server path opens it (not created again), with its seed.
+    let opened = open_or_create(&WorldRequest {
+        worlds_dir: &temp.0,
+        name: &id,
+        display_name: None,
+        seed: &Sourced::new(1, ConfigOrigin::Default),
+        pack: &content.1,
+        registry: &content.0,
+        now_utc: folder::utc_now(),
+    })
+    .unwrap();
+    assert!(!opened.created);
+    assert_eq!(opened.meta.seed, 42);
+}
+
+#[test]
+fn two_worlds_of_one_name_get_two_folders_and_no_seed_is_random() {
+    let temp = TempDir::new("store", "twice");
+    let content = core_pack();
+    let first = create(&new_world(&temp.0, "My World", None, &content)).unwrap();
+    let second = create(&new_world(&temp.0, "My World", None, &content)).unwrap();
+    assert_eq!(
+        (first.as_str(), second.as_str()),
+        ("my-world", "my-world-2")
+    );
+    assert_ne!(meta(&temp.0, &first).seed, meta(&temp.0, &second).seed);
+}
+
+#[test]
+fn an_invalid_name_creates_nothing() {
+    let temp = TempDir::new("store", "invalid");
+    let content = core_pack();
+    let too_long = "x".repeat(MAX_DISPLAY_NAME_CHARS + 1);
+    for name in [
+        "",
+        "   ",
+        "a\nb",
+        "a\u{2028}b",
+        "\u{202E}dlrow",
+        "\u{200B}",
+        "\u{200B}\u{200B} ",
+        too_long.as_str(),
+    ] {
+        let error = create(&new_world(&temp.0, name, Some(1), &content)).unwrap_err();
+        assert!(
+            matches!(error, StoreError::InvalidName(_)),
+            "{name:?}: {error}"
+        );
+    }
+    // Not even an empty folder.
+    assert!(!temp.0.exists() || fs::read_dir(&temp.0).unwrap().next().is_none());
+}
+
+/// A deletion stopped half way (a file another program had open) leaves the marker: the
+/// folder lists as partly deleted, no server opens it (never a world regenerated over part of
+/// its data), and deleting it again finishes.
+#[test]
+fn a_partly_deleted_world_lists_as_such_opens_nowhere_and_deletes_again() {
+    let temp = TempDir::new("store", "partly");
+    let content = core_pack();
+    let id = create(&new_world(&temp.0, "Half", Some(5), &content)).unwrap();
+    let dir = temp.0.join(&id);
+    fs::write(dir.join(DATABASE_FILE), b"data").unwrap();
+    // What `delete` leaves when removing world.sqlite fails.
+    fs::rename(dir.join(WORLD_FILE), dir.join(DELETING_FILE)).unwrap();
+
+    let worlds = list(&temp.0).unwrap();
+    assert_eq!(worlds.len(), 1);
+    assert_eq!(worlds[0].status, WorldStatus::PartlyDeleted);
+    let opened = open_or_create(&WorldRequest {
+        worlds_dir: &temp.0,
+        name: &id,
+        display_name: None,
+        seed: &Sourced::new(5, ConfigOrigin::Default),
+        pack: &content.1,
+        registry: &content.0,
+        now_utc: folder::utc_now(),
+    });
+    assert!(
+        matches!(opened, Err(WorldFolderError::NotAWorld { .. })),
+        "{opened:?}"
+    );
+
+    delete(&temp.0, &id).unwrap();
+    assert!(!dir.exists());
+}
+
+/// A world folder that is a link (moved to another disk) is never emptied through the link.
+#[cfg(unix)]
+#[test]
+fn delete_refuses_a_world_folder_that_is_a_link() {
+    let temp = TempDir::new("store", "link");
+    let content = core_pack();
+    let id = create(&new_world(&temp.0, "Real", Some(6), &content)).unwrap();
+    std::os::unix::fs::symlink(temp.0.join(&id), temp.0.join("alias")).unwrap();
+    let error = delete(&temp.0, "alias").unwrap_err();
+    assert!(matches!(error, StoreError::Link(_)), "{error}");
+    assert!(temp.0.join(&id).join(WORLD_FILE).exists());
+}
+
+#[test]
+fn the_list_shows_names_and_status_most_recently_played_first() {
+    let temp = TempDir::new("store", "list");
+    let content = core_pack();
+    assert!(list(&temp.0.join("missing")).unwrap().is_empty());
+    let older = create(&new_world(&temp.0, "Older", Some(1), &content)).unwrap();
+    let newer = create(&new_world(&temp.0, "Newer", Some(2), &content)).unwrap();
+    // Unreadable: a broken world.ron.
+    fs::create_dir(temp.0.join("broken")).unwrap();
+    fs::write(temp.0.join("broken").join(WORLD_FILE), b"(version: 9)").unwrap();
+    // Played: its database is newer than every world.ron.
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    fs::write(temp.0.join(&newer).join(DATABASE_FILE), b"").unwrap();
+    // Not worlds: a stray file, a folder without world.ron, a name no server opens.
+    fs::write(temp.0.join("notes.txt"), b"").unwrap();
+    fs::create_dir(temp.0.join("empty")).unwrap();
+    fs::create_dir(temp.0.join("Bad Name")).unwrap();
+    fs::write(temp.0.join("Bad Name").join(WORLD_FILE), b"").unwrap();
+    let held = folder::lock(&temp.0.join(&older), &older).unwrap();
+
+    let worlds = list(&temp.0).unwrap();
+    let ids: Vec<&str> = worlds.iter().map(|w| w.id.as_str()).collect();
+    assert_eq!(ids[0], newer, "{ids:?}");
+    assert_eq!(ids.len(), 3, "{ids:?}");
+    let by_id = |id: &str| worlds.iter().find(|w| w.id == id).unwrap();
+    assert_eq!(by_id(&newer).name, "Newer");
+    assert_eq!(by_id(&newer).status, WorldStatus::Ready);
+    assert_eq!(by_id(&older).status, WorldStatus::Locked);
+    assert!(matches!(by_id("broken").status, WorldStatus::Unreadable(_)));
+    assert_eq!(by_id("broken").name, "broken");
+    drop(held);
+    assert_eq!(
+        list(&temp.0)
+            .unwrap()
+            .into_iter()
+            .find(|w| w.id == older)
+            .unwrap()
+            .status,
+        WorldStatus::Ready,
+        "listing never keeps a lock"
+    );
+}
+
+#[test]
+fn a_server_made_world_is_listed_under_its_folder_name() {
+    let temp = TempDir::new("store", "server");
+    let content = core_pack();
+    open_or_create(&WorldRequest {
+        worlds_dir: &temp.0,
+        name: "default",
+        display_name: None,
+        seed: &Sourced::new(7, ConfigOrigin::Default),
+        pack: &content.1,
+        registry: &content.0,
+        now_utc: folder::utc_now(),
+    })
+    .unwrap();
+    let worlds = list(&temp.0).unwrap();
+    assert_eq!(worlds.len(), 1);
+    assert_eq!(
+        (worlds[0].id.as_str(), worlds[0].name.as_str()),
+        ("default", "default")
+    );
+}
+
+#[test]
+fn delete_refuses_a_held_world_and_foreign_folders_then_removes_a_free_one() {
+    let temp = TempDir::new("store", "delete");
+    let content = core_pack();
+    let id = create(&new_world(&temp.0, "Doomed", Some(3), &content)).unwrap();
+    fs::write(temp.0.join(&id).join(DATABASE_FILE), b"data").unwrap();
+    let held = folder::lock(&temp.0.join(&id), &id).unwrap();
+    let error = delete(&temp.0, &id).unwrap_err();
+    assert!(
+        matches!(error, StoreError::Folder(WorldFolderError::Locked { .. })),
+        "{error}"
+    );
+    assert!(
+        temp.0.join(&id).join(DATABASE_FILE).exists(),
+        "nothing deleted"
+    );
+    drop(held);
+
+    fs::create_dir(temp.0.join("mine")).unwrap();
+    fs::write(temp.0.join("mine").join("photo.png"), b"").unwrap();
+    assert!(matches!(
+        delete(&temp.0, "mine").unwrap_err(),
+        StoreError::NotFound(_)
+    ));
+    assert!(temp.0.join("mine").join("photo.png").exists());
+    assert!(matches!(
+        delete(&temp.0, "../mine").unwrap_err(),
+        StoreError::InvalidName(_)
+    ));
+
+    delete(&temp.0, &id).unwrap();
+    assert!(!temp.0.join(&id).exists());
+    assert!(list(&temp.0).unwrap().is_empty());
+}
+
+#[test]
+fn slugs_fold_accents_and_symbols_and_reserved_names_get_a_suffix() {
+    assert_eq!(slug("Château de Glace"), "chateau-de-glace");
+    assert_eq!(slug("--Œuvre__Ñ!!"), "oeuvre-n");
+    assert_eq!(slug("!!!"), "world");
+    assert_eq!(slug("日本"), "world");
+    assert_eq!(folder_ids("con").next().as_deref(), Some("con-2"));
+    assert_eq!(folder_ids("my-world").nth(1).as_deref(), Some("my-world-2"));
+}
+
+proptest! {
+    /// Whatever the player types, the slug is a valid world name (a Windows device name
+    /// aside, which its first suffix fixes), it keeps room for every suffix, and a valid
+    /// display name survives `display_name_or` unchanged.
+    #[test]
+    fn every_slug_is_a_world_name_with_room_for_its_suffixes(name in "\\PC{0,64}") {
+        let slug = slug(&name);
+        let first = folder_ids(&slug).next();
+        let suffixed = format!("{slug}-2");
+        prop_assert!(
+            validate_world_name(&slug).is_ok() || first.as_deref() == Some(suffixed.as_str()),
+            "{name:?} -> {slug:?}"
+        );
+        prop_assert!(validate_world_name(&format!("{slug}-999")).is_ok(), "{slug:?}");
+        if let Ok(valid) = validate_display_name(&name) {
+            prop_assert_eq!(display_name_or(valid, "id"), valid);
+            prop_assert!(valid.chars().count() <= MAX_DISPLAY_NAME_CHARS);
+        }
+    }
+}

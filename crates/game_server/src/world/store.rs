@@ -1,0 +1,407 @@
+//! The world store (step M0-5 of `reports/First game menu M0.md`): the worlds of a worlds
+//! folder as a menu sees them, created and deleted. Plain Rust, no Bevy: the `game` binary runs
+//! it off the main thread and hands the menu plain data.
+//!
+//! - [`list`]: every world folder (a valid folder id holding a `world.ron`), its display name
+//!   (`world.ron`'s `name`), when it was last played (the modification time of its
+//!   `world.sqlite`, else of its `world.ron`: `world.ron` stays written once, ADR 0020) and
+//!   whether it can be opened ([`WorldStatus`]), most recently played first.
+//! - [`create`]: a new world from a display name ([`validate_display_name`]) and an optional
+//!   seed (random when absent): its folder id is derived from the name ([`folder_id`], a
+//!   numbered suffix when taken), and its `world.ron` written through the same path a server's
+//!   first start uses (`open_or_create`). Its database is made at its first start.
+//! - [`delete`]: removes a world's folder, refused while a game or a server holds it. It first
+//!   renames `world.ron` to a marker ([`DELETING_FILE`]), so a deletion stopped half way (a
+//!   file another program has open) never leaves a world that opens again with part of its
+//!   data, nor data the menu can no longer reach: such a folder lists as
+//!   [`WorldStatus::PartlyDeleted`] and a later `delete` finishes it.
+//!
+//! These calls try the world's lock (to report or to refuse a held world): the `game` binary
+//! runs them one at a time and never while it starts a world, or that start could find the
+//! lock briefly taken and refuse ("already open").
+
+#[cfg(test)]
+mod tests;
+
+use std::fs::{self, OpenOptions, TryLockError};
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use game_content::config::{ConfigOrigin, Sourced};
+use game_voxel::BlockRegistry;
+
+use super::DATABASE_FILE;
+use super::folder::{
+    self, LOCK_FILE, MAX_WORLD_NAME_LEN, PackWorldgen, WORLD_FILE, WorldFolderError, WorldRequest,
+    validate_world_name,
+};
+
+/// Longest display name, in characters.
+pub const MAX_DISPLAY_NAME_CHARS: usize = 32;
+/// The folder id of a name with nothing to keep (`"!!!"`, an all-symbol name).
+const FALLBACK_ID: &str = "world";
+/// What a world folder holds while [`delete`] removes it: `world.ron`, renamed. A server
+/// refuses such a folder (a file other than the lock, `refuse_foreign_files`).
+pub const DELETING_FILE: &str = "world.deleting";
+/// Room kept for a numbered suffix (`-999`) in a derived folder id.
+const SUFFIX_ROOM: usize = 4;
+/// Folder ids tried for one name (`id`, `id-2`, ... `id-999`).
+const MAX_SUFFIX: u32 = 999;
+
+/// A world of the list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorldEntry {
+    /// Its folder name: what opens, plays and deletes it.
+    pub id: String,
+    /// The name to show.
+    pub name: String,
+    /// When it was last played (or created, if never), from the file system.
+    pub last_played: Option<SystemTime>,
+    pub status: WorldStatus,
+}
+
+/// Whether a listed world can be opened now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WorldStatus {
+    Ready,
+    /// Another game or server holds it.
+    Locked,
+    /// Its `world.ron` cannot be read by this build, or its lock cannot be checked (the
+    /// reason).
+    Unreadable(String),
+    /// A deletion stopped before its end (a file was in use): delete it again.
+    PartlyDeleted,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    #[error("{0}")]
+    InvalidName(String),
+    #[error("there is no world `{0}`")]
+    NotFound(String),
+    #[error("every folder name for this world is taken (`{0}` to `{0}-{MAX_SUFFIX}`)")]
+    NoFreeId(String),
+    #[error("drawing a random seed: {0}")]
+    Random(String),
+    #[error(
+        "`{0}` is a link to another folder: delete it in the file explorer (the menu never \
+         deletes what a link points to)"
+    )]
+    Link(String),
+    #[error("{action} {}: {source}", .path.display())]
+    Io {
+        action: &'static str,
+        path: PathBuf,
+        source: io::Error,
+    },
+    #[error(transparent)]
+    Folder(#[from] WorldFolderError),
+}
+
+fn io_error(action: &'static str, path: &Path) -> impl FnOnce(io::Error) -> StoreError {
+    let path = path.to_owned();
+    move |source| StoreError::Io {
+        action,
+        path,
+        source,
+    }
+}
+
+/// A name the player typed, trimmed: 1 to [`MAX_DISPLAY_NAME_CHARS`] characters, at least one
+/// of them visible, no control or invisible formatting character ([`is_hidden`]: line
+/// breaks, text direction overrides, zero width characters would break or disguise the
+/// list). Any script and any symbol otherwise.
+pub fn validate_display_name(name: &str) -> Result<&str, String> {
+    let name = name.trim();
+    let chars = name.chars().count();
+    if chars == 0 || chars > MAX_DISPLAY_NAME_CHARS {
+        Err(format!(
+            "a world name has 1 to {MAX_DISPLAY_NAME_CHARS} characters"
+        ))
+    } else if name.chars().any(is_hidden) {
+        Err("a world name has no control or invisible character".to_owned())
+    } else if name.chars().all(char::is_whitespace) {
+        Err("a world name has a visible character".to_owned())
+    } else {
+        Ok(name)
+    }
+}
+
+/// Control characters and the invisible ones that change how text shows: Unicode line and
+/// paragraph separators, zero width characters, text direction marks, embeddings, overrides
+/// and isolates, the word joiner and the byte order mark.
+fn is_hidden(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{2028}'
+                | '\u{2029}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'..='\u{2064}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{FEFF}'
+        )
+}
+
+/// The name to show for a world: its `world.ron` name if it is a valid display name (a
+/// hand-edited one may not be), else its folder id.
+pub fn display_name_or<'a>(name: &'a str, id: &'a str) -> &'a str {
+    validate_display_name(name).unwrap_or(id)
+}
+
+/// The folder id a display name suggests, before any suffix: lower case ASCII letters and
+/// digits kept, common Latin accents folded (`é` to `e`, `œ` to `oe`), everything else a
+/// single `-`, no `-` at either end, at most [`MAX_WORLD_NAME_LEN`] − [`SUFFIX_ROOM`] bytes;
+/// [`FALLBACK_ID`] when nothing is left.
+pub fn slug(name: &str) -> String {
+    let mut slug = String::new();
+    for c in name.chars().flat_map(char::to_lowercase) {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            slug.push(c);
+        } else if let Some(folded) = fold_accent(c) {
+            slug.push_str(folded);
+        } else if !slug.ends_with('-') {
+            slug.push('-');
+        }
+    }
+    let mut slug = slug.trim_matches('-').to_owned();
+    slug.truncate(MAX_WORLD_NAME_LEN - SUFFIX_ROOM);
+    let slug = slug.trim_end_matches('-');
+    if slug.is_empty() {
+        FALLBACK_ID.to_owned()
+    } else {
+        slug.to_owned()
+    }
+}
+
+/// A lower case accented letter's ASCII spelling, for the Latin languages the game is likely
+/// to see; `None` for anything else (then replaced by `-`).
+fn fold_accent(c: char) -> Option<&'static str> {
+    Some(match c {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => "a",
+        'æ' => "ae",
+        'ç' => "c",
+        'è' | 'é' | 'ê' | 'ë' => "e",
+        'ì' | 'í' | 'î' | 'ï' => "i",
+        'ñ' => "n",
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' => "o",
+        'œ' => "oe",
+        'ß' => "ss",
+        'ù' | 'ú' | 'û' | 'ü' => "u",
+        'ý' | 'ÿ' => "y",
+        _ => return None,
+    })
+}
+
+/// The folder ids tried for `slug`, in order: itself, then `slug-2` to `slug-999`, each a
+/// valid world name (a Windows device name such as `con` is skipped to `con-2`).
+pub fn folder_ids(slug: &str) -> impl Iterator<Item = String> + '_ {
+    std::iter::once(slug.to_owned())
+        .chain((2..=MAX_SUFFIX).map(move |n| format!("{slug}-{n}")))
+        .filter(|id| validate_world_name(id).is_ok())
+}
+
+/// Every world of `worlds_dir`, most recently played first (then by id). A missing folder is
+/// an empty list. Folders that are not worlds (no `world.ron`, a name no server could open)
+/// are left out.
+pub fn list(worlds_dir: &Path) -> Result<Vec<WorldEntry>, StoreError> {
+    let entries = match fs::read_dir(worlds_dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(io_error("listing", worlds_dir)(e)),
+    };
+    let mut worlds = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(io_error("listing", worlds_dir))?;
+        let Ok(id) = entry.file_name().into_string() else {
+            continue;
+        };
+        let dir = entry.path();
+        if validate_world_name(&id).is_err() {
+            continue;
+        }
+        let (name, status) = if dir.join(WORLD_FILE).is_file() {
+            match folder::read_meta(&dir) {
+                // One world's lock that cannot be checked never hides the others.
+                Ok(meta) => (
+                    display_name_or(&meta.name, &id).to_owned(),
+                    match is_locked(&dir) {
+                        Ok(true) => WorldStatus::Locked,
+                        Ok(false) => WorldStatus::Ready,
+                        Err(error) => WorldStatus::Unreadable(error.to_string()),
+                    },
+                ),
+                Err(reason) => (id.clone(), WorldStatus::Unreadable(reason)),
+            }
+        } else if dir.join(DELETING_FILE).is_file() {
+            (id.clone(), WorldStatus::PartlyDeleted)
+        } else {
+            continue;
+        };
+        let last_played =
+            modified(&dir.join(DATABASE_FILE)).or_else(|| modified(&dir.join(WORLD_FILE)));
+        worlds.push(WorldEntry {
+            id,
+            name,
+            last_played,
+            status,
+        });
+    }
+    worlds.sort_by(|a, b| {
+        b.last_played
+            .cmp(&a.last_played)
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    Ok(worlds)
+}
+
+fn modified(path: &Path) -> Option<SystemTime> {
+    fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+
+/// Whether another process holds the world (its lock is taken). The lock is tried and released
+/// at once, never kept; a world without a lock file was never opened, so it is free.
+fn is_locked(dir: &Path) -> Result<bool, StoreError> {
+    let path = dir.join(LOCK_FILE);
+    // Read only (a lock needs no write access: fewer permission refusals), never created.
+    let file = match OpenOptions::new().read(true).open(&path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(io_error("opening", &path)(e)),
+    };
+    match file.try_lock() {
+        Ok(()) => Ok(false),
+        Err(TryLockError::WouldBlock) => Ok(true),
+        Err(TryLockError::Error(e)) => Err(io_error("locking", &path)(e)),
+    }
+}
+
+/// What [`create`] needs besides the name.
+pub struct NewWorld<'a> {
+    pub worlds_dir: &'a Path,
+    /// The player's text ([`validate_display_name`]).
+    pub name: &'a str,
+    /// `None`: a random seed.
+    pub seed: Option<u64>,
+    pub registry: &'a BlockRegistry,
+    pub pack: &'a PackWorldgen,
+}
+
+/// Creates a world: claims a free folder id derived from the name, then writes its
+/// `world.ron` (display name, seed, the pack's generator settings) as a server's first start
+/// would, and releases it. Returns its id. Nothing is left behind when it fails.
+pub fn create(world: &NewWorld<'_>) -> Result<String, StoreError> {
+    let name = validate_display_name(world.name).map_err(StoreError::InvalidName)?;
+    let seed = match world.seed {
+        Some(seed) => seed,
+        None => random_seed()?,
+    };
+    fs::create_dir_all(world.worlds_dir).map_err(io_error("creating", world.worlds_dir))?;
+    let slug = slug(name);
+    for id in folder_ids(&slug) {
+        let dir = world.worlds_dir.join(&id);
+        // `create_dir` fails when the folder exists: claiming it is atomic.
+        match fs::create_dir(&dir) {
+            Ok(()) => {}
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(io_error("creating", &dir)(e)),
+        }
+        let created = folder::open_or_create(&WorldRequest {
+            worlds_dir: world.worlds_dir,
+            name: &id,
+            display_name: Some(name),
+            seed: &Sourced::new(seed, ConfigOrigin::Default),
+            pack: world.pack,
+            registry: world.registry,
+            now_utc: folder::utc_now(),
+        });
+        return match created {
+            // Dropping it releases the lock: the world is written, not opened.
+            Ok(opened) if opened.created => Ok(id),
+            // A `world.ron` appeared since the claim (another process made this world): not
+            // ours, nothing removed, the next id.
+            Ok(_) => continue,
+            // Another process made or holds it since the claim: nothing removed.
+            Err(
+                error @ (WorldFolderError::Locked { .. }
+                | WorldFolderError::NotAWorld { .. }
+                | WorldFolderError::Refused { .. }
+                | WorldFolderError::Unreadable(_)),
+            ) => Err(error.into()),
+            Err(error) => {
+                // Only what this call made, by name, and the folder if it is then empty.
+                for file in [WORLD_FILE, folder::TEMP_FILE, LOCK_FILE] {
+                    let _ = fs::remove_file(dir.join(file));
+                }
+                let _ = fs::remove_dir(&dir);
+                Err(error.into())
+            }
+        };
+    }
+    Err(StoreError::NoFreeId(slug))
+}
+
+/// A seed from the operating system's random source (the netcode key generator's).
+fn random_seed() -> Result<u64, StoreError> {
+    let bytes =
+        lightyear::netcode::try_generate_key().map_err(|e| StoreError::Random(format!("{e:?}")))?;
+    let mut seed = [0; 8];
+    seed.copy_from_slice(&bytes[..8]);
+    Ok(u64::from_le_bytes(seed))
+}
+
+/// Deletes the world `id` of `worlds_dir`, its whole folder: refused for a name no server could
+/// open (never a path outside the folder), a folder that is a link (never what it points to),
+/// a folder holding neither `world.ron` nor [`DELETING_FILE`] (never a folder that is not a
+/// world) and a world another process holds. Under the lock, `world.ron` is first renamed to
+/// [`DELETING_FILE`]; then everything else goes (links inside are removed, never followed),
+/// the marker, the lock file and the folder. A file in use stops it with the marker left:
+/// the world then lists as [`WorldStatus::PartlyDeleted`] and opens nowhere.
+pub fn delete(worlds_dir: &Path, id: &str) -> Result<(), StoreError> {
+    validate_world_name(id).map_err(StoreError::InvalidName)?;
+    let dir = worlds_dir.join(id);
+    match fs::symlink_metadata(&dir) {
+        Ok(meta) if meta.file_type().is_symlink() => return Err(StoreError::Link(id.to_owned())),
+        Ok(meta) if meta.is_dir() => {}
+        Ok(_) => return Err(StoreError::NotFound(id.to_owned())),
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            return Err(StoreError::NotFound(id.to_owned()));
+        }
+        Err(e) => return Err(io_error("reading", &dir)(e)),
+    }
+    let world_file = dir.join(WORLD_FILE);
+    let marker = dir.join(DELETING_FILE);
+    if !world_file.is_file() && !marker.is_file() {
+        return Err(StoreError::NotFound(id.to_owned()));
+    }
+    let lock = folder::lock(&dir, id)?;
+    if world_file.is_file() {
+        fs::rename(&world_file, &marker).map_err(io_error("marking for deletion", &world_file))?;
+    }
+    let entries = fs::read_dir(&dir).map_err(io_error("listing", &dir))?;
+    for entry in entries {
+        let entry = entry.map_err(io_error("listing", &dir))?;
+        let name = entry.file_name();
+        if name == LOCK_FILE || name == DELETING_FILE {
+            continue;
+        }
+        let path = entry.path();
+        let kind = entry.file_type().map_err(io_error("reading", &path))?;
+        let removed = if kind.is_symlink() {
+            // The link only (a link to a folder is a directory entry on Windows).
+            fs::remove_file(&path).or_else(|_| fs::remove_dir(&path))
+        } else if kind.is_dir() {
+            fs::remove_dir_all(&path)
+        } else {
+            fs::remove_file(&path)
+        };
+        removed.map_err(io_error("deleting", &path))?;
+    }
+    fs::remove_file(&marker).map_err(io_error("deleting", &marker))?;
+    drop(lock);
+    let lock_path = dir.join(LOCK_FILE);
+    fs::remove_file(&lock_path).map_err(io_error("deleting", &lock_path))?;
+    fs::remove_dir(&dir).map_err(io_error("deleting", &dir))
+}

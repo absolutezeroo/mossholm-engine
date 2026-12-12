@@ -30,6 +30,7 @@ use game_voxel::BlockRegistry;
 
 use crate::ServerConfig;
 
+pub(crate) use meta::utc_now;
 pub use meta::{Mismatch, WORLD_FORMAT_VERSION, WorldMeta, snapshot_hash};
 
 /// The world's settings, written once at creation.
@@ -38,7 +39,7 @@ pub const WORLD_FILE: &str = "world.ron";
 pub const LOCK_FILE: &str = "world.lock";
 /// `world.ron` is written here first, then renamed: a crash mid-write leaves this file,
 /// never a partial `world.ron`. A leftover one is overwritten by the next creation.
-const TEMP_FILE: &str = "world.ron.tmp";
+pub(crate) const TEMP_FILE: &str = "world.ron.tmp";
 /// Default `worlds_dir`, relative to the working directory (the dedicated server's).
 pub const DEFAULT_WORLDS_DIR: &str = "worlds";
 /// Default `world_name`.
@@ -170,6 +171,9 @@ fn bullet_list<T: Display>(items: &[T]) -> String {
 pub(crate) struct WorldRequest<'a> {
     pub worlds_dir: &'a Path,
     pub name: &'a str,
+    /// The name a new world shows in the menus (`world.ron`'s `name`); `None` = its folder
+    /// name. An existing world keeps its own.
+    pub display_name: Option<&'a str>,
     /// The configured seed with its origin: only a set one (not the default) must match an
     /// existing world's.
     pub seed: &'a Sourced<u64>,
@@ -190,6 +194,7 @@ pub fn open_world(
     open_or_create(&WorldRequest {
         worlds_dir: &config.worlds_dir.value,
         name: &config.world_name.value,
+        display_name: None,
         seed: &config.seed,
         pack,
         registry,
@@ -233,7 +238,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
         Err(e) if e.kind() == ErrorKind::NotFound => {
             refuse_foreign_files(&dir)?;
             let meta = WorldMeta::new(
-                request.name,
+                request.display_name.unwrap_or(request.name),
                 request.seed.value,
                 &request.pack.text,
                 request.now_utc.clone(),
@@ -264,6 +269,19 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
     }
 }
 
+/// Reads `dir/world.ron` without opening the world (no lock, no check): what a world list
+/// shows. A file of another format version is an error naming it.
+pub(crate) fn read_meta(dir: &Path) -> Result<WorldMeta, String> {
+    let path = dir.join(WORLD_FILE);
+    let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let shown = path.display().to_string();
+    match meta::format_version(&text, &shown) {
+        Ok(WORLD_FORMAT_VERSION) => WorldMeta::parse(&text, &shown).map_err(|e| e.to_string()),
+        Ok(found) => Err(Mismatch::FormatVersion { found }.to_string()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 fn refused(
     request: &WorldRequest<'_>,
     dir: PathBuf,
@@ -276,7 +294,10 @@ fn refused(
     }
 }
 
-fn io_error(action: &'static str, path: &Path) -> impl FnOnce(io::Error) -> WorldFolderError {
+pub(crate) fn io_error(
+    action: &'static str,
+    path: &Path,
+) -> impl FnOnce(io::Error) -> WorldFolderError {
     let path = path.to_owned();
     move |source| WorldFolderError::Io {
         action,
@@ -286,7 +307,7 @@ fn io_error(action: &'static str, path: &Path) -> impl FnOnce(io::Error) -> Worl
 }
 
 /// Opens (or creates) `dir/world.lock` and takes its exclusive lock, without waiting.
-fn lock(dir: &Path, name: &str) -> Result<WorldLock, WorldFolderError> {
+pub(crate) fn lock(dir: &Path, name: &str) -> Result<WorldLock, WorldFolderError> {
     let path = dir.join(LOCK_FILE);
     // Read and write: on Windows, a file opened for appending only cannot be locked (std
     // docs of `File::try_lock`). Never truncated: another process may hold it.

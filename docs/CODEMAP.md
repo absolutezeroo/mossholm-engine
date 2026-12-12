@@ -52,7 +52,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_client::terrain::chunks`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
   - uses: `chunk::storage`
-  - used by: `mesher`, `mesher::greedy`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::ids`, `game_content::content_hash`, `game_content::pack`, `game_content::snapshot`, `game_content::worldgen`, `game_persistence::database`, `game_persistence::request` and 21 more
+  - used by: `mesher`, `mesher::greedy`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::ids`, `game_content::content_hash`, `game_content::pack`, `game_content::snapshot`, `game_content::worldgen`, `game_persistence::database`, `game_persistence::request` and 22 more
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
@@ -130,7 +130,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `(crate root)`, `config::origin`
   - used by: `config::check`, `config::source`, `config::template`, `game_client::settings`, `game_client::settings::disk`, `game_client::settings::layer`, `game_client::settings::read`, `game_server::config::key`, `game_server::config::settings`, `game_server::world::folder`, `game_server::world::folder::meta`
 - **`config::origin`** `crates/game_content/src/config/origin.rs`: Where a configuration value came from, kept next to the value for errors and for the start-up log of the effective configuration.
-  - used by: `config::check`, `config::error`, `config::source`, `config::template`, `game_client::settings`, `game_client::settings::locate`, `game_client::settings::read`, `game_server::config::key`, `game_server::config::settings`, `game_server::world::folder`, `game_server::world::folder::meta`
+  - used by: `config::check`, `config::error`, `config::source`, `config::template`, `game_client::settings`, `game_client::settings::locate`, `game_client::settings::read`, `game_server::config::key`, `game_server::config::settings`, `game_server::world::folder`, `game_server::world::folder::meta`, `game_server::world::store`
 - **`config::source`** `crates/game_content/src/config/source.rs`: Reading one layer from its source: a RON file's contents, or one environment variable.
   - uses: `(crate root)`, `config::error`, `config::origin`
   - used by: `game_client::settings`, `game_client::settings::disk`, `game_client::settings::layer`, `game_server::config::disk`, `game_server::config::key`, `game_server::config::settings`, `game_server::world::folder::meta`
@@ -602,13 +602,13 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `world::generation`, `world::spawn`
 - **`world::database`** `crates/game_server/src/world/database.rs`: The world's database (`<world folder>/world.sqlite`, `reports/Persistence.md` step S4a-2, ADR 0006 amendment of 2026-12-10), opened right after the world folder, before the registry exists: `open_world_database` starts its writer thread (`game_persistence`), resolves the world's block ids from its name table (ADR 0009) and records the content hash (ADR 0012) in `world_meta`.
   - uses: `game_voxel::registry`, `game_content::blocks::ids`, `game_content::content_hash`, `game_content::worldgen`, `game_persistence::error`, `game_persistence::request`, `game_persistence::writer`, `game_persistence::writer::load`, `game_persistence::writer::load::player`, `config::settings`, `session::ids`, `world::folder`, `world::folder::meta`, `world::save`
-  - used by: `session::join`, `shutdown`, `startup`, `world`, `world::generation`, `world::prefill`, `world::save`, `game_server (bin)`, `game::integrated`
+  - used by: `session::join`, `shutdown`, `startup`, `world`, `world::generation`, `world::prefill`, `world::save`, `world::store`, `game_server (bin)`, `game::integrated`
 - **`world::folder`** `crates/game_server/src/world/folder.rs`: The world folder (ADR 0020 step C2, `reports/Persistence.md` step S4a-1): `<worlds_dir>/<world_name>/` holds
   - uses: `game_voxel::registry`, `game_content::config::error`, `game_content::config::origin`, `game_content::worldgen`, `config::settings`, `world::folder::meta`
-  - used by: `config::settings`, `startup`, `world::database`, `world::folder::meta`, `game_server (bin)`, `game::integrated`
+  - used by: `config::settings`, `startup`, `world::database`, `world::folder::meta`, `world::store`, `game_server (bin)`, `game::integrated`
 - **`world::folder::meta`** `crates/game_server/src/world/folder/meta.rs`: `world.ron` (`WorldMeta`): what made a world, written once at its creation and checked against the configuration at every start (`WorldMeta::check`).
   - uses: `game_voxel::registry`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_content::config::template`, `game_content::worldgen`, `game_worldgen`, `world::folder`
-  - used by: `world::database`, `world::folder`
+  - used by: `world::database`, `world::folder`, `world::store`
 - **`world::generation`** `crates/game_server/src/world/generation.rs`: On-demand chunk generation, off the tick (ADR 0014, INV-09): the chunks the clients wait for are generated and encoded in tasks on the server's own generation thread pool, and the finished tasks are picked up without waiting, once per tick.
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_protocol::world`, `game_sim`, `game_sim::world`, `game_worldgen`, `intents`, `shutdown`, `streaming::stream`, `world`, `world::acquire`, `world::database`, `world::limits`, `world::save`, `world::unload`
   - used by: `config::settings`, `metrics`, `metrics::tick`, `session`, `session::placement`, `shutdown`, `streaming::stream`, `world`, `world::acquire`, `world::limits`, `world::prefill`, `world::spawn` and 1 more
@@ -639,6 +639,8 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`world::spawn`** `crates/game_server/src/world/spawn.rs`: The world at startup: the spawn point on top of the generated column at the world origin, and the spawn area around it, each chunk loaded from the world database or, never saved, generated (`ServerWorld::open`), then pinned (never unloaded).
   - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_persistence::error`, `game_persistence::writer::load`, `game_sim::world`, `game_worldgen`, `world`, `world::acquire`, `world::generation`, `world::prefill`, `world::save`, `world::unload`
   - used by: `config::settings`, `session::join`, `session::placement`, `startup`, `world::prefill`
+- **`world::store`** `crates/game_server/src/world/store.rs`: The world store (step M0-5 of `reports/First game menu M0.md`): the worlds of a worlds folder as a menu sees them, created and deleted.
+  - uses: `game_voxel::registry`, `game_content::config::origin`, `world::database`, `world::folder`, `world::folder::meta`
 - **`world::unload`** `crates/game_server/src/world/unload.rs`: Unloading (ADR 0014): a loaded chunk that no player has wanted for `chunk_unload_delay_ticks` is dropped from memory once everything about it is on disk (or, never saved and never modified, once the generator, pure and seeded, can give it back identical): a player coming back gets it from the world database or the generator.
   - uses: `game_voxel::spatial::coords`, `game_protocol::player`, `game_sim`, `game_sim::world`, `shutdown`, `streaming::stream`, `world`, `world::generation`, `world::limits`, `world::save`
   - used by: `config::settings`, `edit`, `intents`, `world`, `world::generation`, `world::limits`, `world::spawn`

@@ -51,6 +51,15 @@ pub use world::{
     open_world_database,
 };
 
+/// The world store the menus use (step M0-5): the worlds of a worlds folder listed, created
+/// and deleted, without Bevy.
+pub mod world_store {
+    pub use crate::world::{
+        DELETING_FILE, MAX_DISPLAY_NAME_CHARS, NewWorld, StoreError, WorldEntry, WorldStatus,
+        create, delete, display_name_or, folder_ids, list, slug, validate_display_name,
+    };
+}
+
 use bevy::prelude::*;
 use game_net::NetServerPlugin;
 use game_sim::{LocalTickPlugin, SimPlugin};

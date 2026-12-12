@@ -38,6 +38,7 @@ fn open(
     open_or_create(&WorldRequest {
         worlds_dir: dir,
         name: NAME,
+        display_name: None,
         seed,
         pack,
         registry,
@@ -278,6 +279,7 @@ fn an_invalid_name_creates_nothing() {
     let result = open_or_create(&WorldRequest {
         worlds_dir: &temp.0,
         name: "../escape",
+        display_name: None,
         seed: &default_seed(1),
         pack: &pack,
         registry: &registry,
