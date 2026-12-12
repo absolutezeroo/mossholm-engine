@@ -128,6 +128,12 @@ socket2 = "0.6.5"
 # `serialization` (flate2, nom, base64) and `sync` (crossbeam-channel) are not used; what is
 # left depends on `byteorder` and `num-traits`, both already in Cargo.lock.
 hdrhistogram = { version = "7.6.0", default-features = false }
+# The server process's memory in the metrics file (ADR 0030, step LT-2b): a safe API (INV-04
+# rules out calling Windows' `GetProcessMemoryInfo` ourselves). 0.39.6 is the version already in
+# Cargo.lock through `bevy_diagnostic` (0.40.5 is the latest on crates.io, checked on
+# 2026-12-12); MIT. Only `system` (processes); on Windows `memory()` is the working set and
+# `virtual_memory()` the private commit (`PrivateUsage`, read in its `windows/process.rs`).
+sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
 
 # --- Tests / bench ---
 proptest = "1"                    # VERIFY

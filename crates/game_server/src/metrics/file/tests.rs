@@ -193,3 +193,73 @@ fn a_server_without_a_metrics_file_writes_nothing() {
     // The end of the run still works without a file.
     crate::metrics::end_of_run(app.world_mut());
 }
+
+#[test]
+fn link_bytes_are_a_nearest_rank_distribution() {
+    assert_eq!(LinkBytes::of_sorted(&[]), LinkBytes::default());
+    let one = LinkBytes::of_sorted(&[5]);
+    assert_eq!((one.links, one.p50, one.p99, one.max), (1, 5, 5, 5));
+    let hundred: Vec<u64> = (1..=100).collect();
+    let spread = LinkBytes::of_sorted(&hundred);
+    assert_eq!(
+        (spread.links, spread.p50, spread.p99, spread.max),
+        (100, 50, 99, 100)
+    );
+}
+
+#[test]
+fn each_row_counts_the_bytes_each_link_got_during_its_interval() {
+    use crate::streaming::{ChunkStream, StreamingLimits};
+
+    let out = Shared::default();
+    let mut app = app(Box::new(out.clone()), 1, QUEUE_ROWS);
+    let stream = |bytes: u64| {
+        let mut stream = ChunkStream::new(&StreamingLimits::default());
+        stream.sent_bytes = bytes;
+        stream
+    };
+    let first = app.world_mut().spawn(stream(100)).id();
+    app.world_mut().spawn(stream(300));
+    app.update();
+    app.world_mut()
+        .get_mut::<ChunkStream>(first)
+        .expect("spawned")
+        .sent_bytes = 400;
+    app.update();
+    drop(app);
+    let rows = out.rows();
+    let per_link = |row: &Value| {
+        let bytes = &row["chunk_bytes_per_link"];
+        (
+            bytes["links"].clone(),
+            bytes["p50"].clone(),
+            bytes["max"].clone(),
+        )
+    };
+    // Since they connected: 100 and 300.
+    assert_eq!(per_link(&rows[1]), (2.into(), 100.into(), 300.into()));
+    // Then only what each got since the last row: 300 and 0.
+    assert_eq!(per_link(&rows[2]), (2.into(), 0.into(), 300.into()));
+}
+
+#[test]
+fn rows_carry_the_process_memory_where_it_can_be_read() {
+    let out = Shared::default();
+    let mut app = app(Box::new(out.clone()), 1, QUEUE_ROWS);
+    app.update();
+    write_end(app.world_mut());
+    drop(app);
+    let rows = out.rows();
+    for row in &rows[1..] {
+        let memory = &row["memory"];
+        if sysinfo::IS_SUPPORTED_SYSTEM {
+            let working_set = memory["working_set_bytes"].as_u64().expect("a size");
+            let private = memory["private_bytes"].as_u64().expect("a size");
+            // A running test process holds at least a megabyte of each.
+            assert!(working_set > 1 << 20, "{memory}");
+            assert!(private > 1 << 20, "{memory}");
+        } else {
+            assert!(memory.is_null(), "{memory}");
+        }
+    }
+}

@@ -30,14 +30,17 @@ use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use bevy::ecs::entity::EntityHashMap;
 use bevy::prelude::*;
 use game_sim::TICK_HZ;
 use serde::Serialize;
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 use super::ServerMetrics;
 use super::histogram::{PhaseHistograms, TickHistograms, TickPhase};
 use super::tick::{TickEnd, end_tick};
 use crate::config::ServerConfig;
+use crate::streaming::ChunkStream;
 
 /// Version of the rows' format: a reader refuses another one.
 pub const FORMAT_VERSION: u32 = 1;
@@ -117,6 +120,7 @@ fn install(
         ticks: 0,
         started: Instant::now(),
         dropped: 0,
+        link_bytes: EntityHashMap::default(),
     };
     file.send(Row::Header(header));
     app.insert_resource(file)
@@ -136,6 +140,10 @@ pub struct MetricsFile {
     ticks: u32,
     started: Instant,
     dropped: u64,
+    /// Each connected link's chunk bytes sent at the last row: what it got since is its share
+    /// of the interval. Rebuilt every row, so a link that left is forgotten (at most
+    /// `max_players` entries).
+    link_bytes: EntityHashMap<u64>,
 }
 
 impl MetricsFile {
@@ -154,6 +162,24 @@ impl MetricsFile {
 
     fn elapsed(&self) -> Duration {
         self.started.elapsed()
+    }
+
+    /// The chunk bytes each connected link was sent since the last row (all of them for a
+    /// link that connected since), as a distribution over the links; remembers the totals.
+    /// Once per row, over at most `max_players` links.
+    fn link_bytes(&mut self, streams: &Query<'_, '_, (Entity, &ChunkStream)>) -> LinkBytes {
+        let mut totals = EntityHashMap::default();
+        let mut shares: Vec<u64> = streams
+            .iter()
+            .map(|(link, stream)| {
+                totals.insert(link, stream.sent_bytes);
+                let before = self.link_bytes.get(&link).copied().unwrap_or(0);
+                stream.sent_bytes.saturating_sub(before)
+            })
+            .collect();
+        self.link_bytes = totals;
+        shares.sort_unstable();
+        LinkBytes::of_sorted(&shares)
     }
 
     /// Queues `row` without waiting; a row that cannot be queued is counted.
@@ -196,6 +222,7 @@ fn write_interval(
     mut file: ResMut<'_, MetricsFile>,
     metrics: Res<'_, ServerMetrics>,
     histograms: Option<ResMut<'_, TickHistograms>>,
+    streams: Query<'_, '_, (Entity, &ChunkStream)>,
 ) {
     file.ticks = file.ticks.saturating_add(1);
     if file.ticks < file.interval_ticks {
@@ -205,11 +232,13 @@ fn write_interval(
     let Some(mut histograms) = histograms else {
         return;
     };
+    let link_bytes = file.link_bytes(&streams);
     let row = Row::Interval(Interval::new(
         &metrics,
         histograms.interval(),
         file.elapsed(),
         file.dropped,
+        link_bytes,
     ));
     histograms.reset_interval();
     file.send(row);
@@ -230,6 +259,7 @@ pub(crate) fn write_end(world: &mut World) {
         t_ms: millis(file.elapsed()),
         ticks,
         dropped_rows: file.dropped,
+        memory: None,
         phases,
     });
     file.send(row);
@@ -238,7 +268,14 @@ pub(crate) fn write_end(world: &mut World) {
 /// The writer thread: one JSON object per line, flushed. Stops at the first error (logged
 /// once): the tick then counts every row as dropped.
 fn write_rows(rows: &Receiver<Row>, mut out: Box<dyn Write + Send>) {
-    for row in rows {
+    let mut memory = MemorySampler::new();
+    for mut row in rows {
+        // Sampled here, off the tick: when the row is written, a moment after its interval.
+        match &mut row {
+            Row::Interval(interval) => interval.memory = memory.sample(),
+            Row::End(end) => end.memory = memory.sample(),
+            Row::Header(_) => {}
+        }
         if let Err(error) = write_row(&mut out, &row) {
             warn!(%error, "the metrics file cannot be written: no more rows this run");
             return;
@@ -347,6 +384,19 @@ struct Interval {
     edits_accepted: u64,
     edits_rejected: u64,
     slow_ticks: u64,
+    db_pending: usize,
+    db_full_sends: u64,
+    players_online: usize,
+    players_joining: usize,
+    joins_refused: u64,
+    inputs_rejected: u64,
+    edit_requests_dropped: u64,
+    acks_dropped: u64,
+    throttled_links: usize,
+    /// Chunk bytes each connected link was sent during the interval.
+    chunk_bytes_per_link: LinkBytes,
+    /// The process's memory when the row was written; `None` where `sysinfo` cannot read it.
+    memory: Option<Memory>,
     /// Rows dropped since the file was opened (this one excluded).
     dropped_rows: u64,
     phases: BTreeMap<&'static str, PhaseRow>,
@@ -358,6 +408,7 @@ impl Interval {
         interval: &PhaseHistograms,
         elapsed: Duration,
         dropped: u64,
+        link_bytes: LinkBytes,
     ) -> Self {
         Self {
             t_ms: millis(elapsed),
@@ -376,6 +427,17 @@ impl Interval {
             edits_accepted: metrics.edits_accepted,
             edits_rejected: metrics.edits_rejected,
             slow_ticks: metrics.slow_ticks,
+            db_pending: metrics.db_pending,
+            db_full_sends: metrics.db_full_sends,
+            players_online: metrics.players_online,
+            players_joining: metrics.players_joining,
+            joins_refused: metrics.joins_refused,
+            inputs_rejected: metrics.inputs_rejected,
+            edit_requests_dropped: metrics.edit_requests_dropped,
+            acks_dropped: metrics.acks_dropped,
+            throttled_links: metrics.throttled_links,
+            chunk_bytes_per_link: link_bytes,
+            memory: None,
             dropped_rows: dropped,
             phases: phase_rows(interval),
         }
@@ -388,7 +450,72 @@ struct End {
     t_ms: u64,
     ticks: u64,
     dropped_rows: u64,
+    memory: Option<Memory>,
     phases: BTreeMap<&'static str, PhaseRow>,
+}
+
+/// A distribution over the connected links, in bytes. Zero when no link is connected.
+#[derive(Serialize, Debug, Default, PartialEq, Eq)]
+struct LinkBytes {
+    links: usize,
+    p50: u64,
+    p99: u64,
+    max: u64,
+}
+
+impl LinkBytes {
+    /// `sorted`'s distribution (nearest rank: the smallest value at least that share of the
+    /// links reach).
+    fn of_sorted(sorted: &[u64]) -> Self {
+        // The value at nearest rank `per_mille` / 1000 of the links: index ceil(q * n) - 1.
+        let rank = |per_mille: usize| -> u64 {
+            let index = (per_mille * sorted.len()).div_ceil(1000).saturating_sub(1);
+            sorted.get(index).copied().unwrap_or(0)
+        };
+        Self {
+            links: sorted.len(),
+            p50: rank(500),
+            p99: rank(990),
+            max: sorted.last().copied().unwrap_or(0),
+        }
+    }
+}
+
+/// The process's memory, as `sysinfo` reads it: on Windows the working set and the private
+/// commit (`PrivateUsage`), elsewhere the resident set and the virtual size.
+#[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
+struct Memory {
+    working_set_bytes: u64,
+    private_bytes: u64,
+}
+
+/// Reads this process's memory, in the writer thread (a system call per row, off the tick).
+struct MemorySampler {
+    system: System,
+    pid: Option<Pid>,
+}
+
+impl MemorySampler {
+    fn new() -> Self {
+        Self {
+            system: System::new(),
+            pid: sysinfo::get_current_pid().ok(),
+        }
+    }
+
+    fn sample(&mut self) -> Option<Memory> {
+        let pid = self.pid?;
+        self.system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&[pid]),
+            true,
+            ProcessRefreshKind::nothing().with_memory(),
+        );
+        let process = self.system.process(pid)?;
+        Some(Memory {
+            working_set_bytes: process.memory(),
+            private_bytes: process.virtual_memory(),
+        })
+    }
 }
 
 /// One phase over a span of ticks, in microseconds.

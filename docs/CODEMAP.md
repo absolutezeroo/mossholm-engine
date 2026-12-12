@@ -300,7 +300,7 @@ Networking glue shared by client and server: channels, messages, replicated comp
   - used by: `game_client::net::connection`, `game_client::settings`, `game_server::config::key`, `game_server::config::settings`
 - **`input`** `crates/game_net/src/input.rs`: Movement input: lightyear's `ActionState` on the wire, `game_sim::PlayerInput` in the simulation.
   - uses: `game_protocol::input`, `game_sim`, `game_sim::physics::movement`
-  - used by: `protocol`, `game_client::player::control`, `game_server::config::settings`, `game_server::session::join`
+  - used by: `protocol`, `game_client::player::control`, `game_server::config::settings`, `game_server::metrics::tick`, `game_server::session::join`
 - **`protocol`** `crates/game_net/src/protocol.rs`: The shared protocol: channels, messages, replicated components and the input type, registered in a fixed order on both sides.
   - uses: `game_protocol`, `game_protocol::edit`, `game_protocol::pre_game`, `game_protocol::world`, `game_sim::physics::movement`, `game_sim::physics::player`, `input`, `tick`
   - used by: `(crate root)`, `game_client::net::connection`, `game_client::net::pre_game`, `game_client::net::view_distance`, `game_client::net::world_sync`, `game_client::player::control`, `game_server::intents`, `game_server::session::pre_game`, `game_server::streaming::stream`, `game_server (bin)`, `game::integrated`, `game::lan`
@@ -589,7 +589,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `metrics::file`, `metrics::tick`, `world::generation`
   - used by: `(crate root)`, `metrics::file`, `metrics::histogram`, `metrics::publish`, `metrics::slow_tick`, `metrics::tick`, `shutdown`, `game::integrated`
 - **`metrics::file`** `crates/game_server/src/metrics/file.rs`: The metrics file (ADR 0030, step LT-2a): with `metrics_file` set in `server.ron`, the dedicated server appends its measurements to a JSON Lines file, for load tests and operators.
-  - uses: `game_sim`, `config::settings`, `metrics`, `metrics::histogram`, `metrics::tick`
+  - uses: `game_sim`, `config::settings`, `metrics`, `metrics::histogram`, `metrics::tick`, `streaming::stream`
   - used by: `config::settings`, `metrics`, `game_server (bin)`
 - **`metrics::histogram`** `crates/game_server/src/metrics/histogram.rs`: Tick histograms (ADR 0030, step LT-1): every server tick's wall time, by phase, with its period and its lateness, kept as HdrHistograms so that a run reads as percentiles (p50, p99, p99.9, max), never as an average that hides the rare slow ticks players feel.
   - uses: `game_sim`, `metrics`
@@ -601,7 +601,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `metrics`
   - used by: `config::settings`, `metrics::tick`
 - **`metrics::tick`** `crates/game_server/src/metrics/tick.rs`: Tick measurement: five marker schedules inserted into `Main`'s order, each with one system that reads the clock (`TickStart` before `First`, `SimulationStart` before `RunFixedMainLoop`, `UpdateStart` before `Update`, `SendStart` before `PostUpdate`, `TickEnd` after `Last`), then `end_tick` turns the instants and the counters into the `ServerMetrics` resource, records the tick in the `TickHistograms` and logs a slow tick.
-  - uses: `game_sim`, `game_sim::world`, `edit`, `metrics`, `metrics::histogram`, `metrics::slow_tick`, `streaming::stream`, `world::generation`
+  - uses: `game_sim`, `game_sim::world`, `game_net::input`, `edit`, `metrics`, `metrics::histogram`, `metrics::slow_tick`, `session::join`, `streaming::stream`, `world::database`, `world::generation`
   - used by: `metrics`, `metrics::file`, `metrics::publish`
 - **`session`** `crates/game_server/src/session.rs`: Client lifecycle on the server: a new link may replicate, a connected client goes through the pre-game handshake (`pre_game.rs`: the content announced, the registry snapshot on request, `Ready`), then gets its identity (`identity.rs`), its player (with the abilities `FlightPolicy` grants) and its chunk stream; a disconnected client loses its player.
   - uses: `game_persistence::player`, `game_sim::physics::player`, `intents`, `session::join`, `session::placement`, `session::pre_game`, `session::saves`, `shutdown`, `streaming::stream`, `world::generation`, `world::save`
@@ -614,7 +614,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `session::join`, `world::database`
 - **`session::join`** `crates/game_server/src/session/join.rs`: Joins (step S4c-5b of `reports/Player persistence S4c.md`; ADR 0006 amendment "player persistence design", INV-28 and INV-29): from a link's `Connected` to its player.
   - uses: `game_voxel::spatial::fixed`, `game_protocol::input`, `game_protocol::player`, `game_persistence::error`, `game_persistence::player`, `game_persistence::player::batch`, `game_persistence::writer::load::player`, `game_sim`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `edit`, `session`, `session::ids`, `session::placement`, `session::pre_game`, `session::saves`, `streaming::stream`, `world::database`, `world::limits`, `world::save`, `world::spawn`
-  - used by: `config::settings`, `intents`, `session`, `session::placement`, `session::pre_game`, `session::saves`
+  - used by: `config::settings`, `intents`, `metrics::tick`, `session`, `session::placement`, `session::pre_game`, `session::saves`
 - **`session::placement`** `crates/game_server/src/session/placement.rs`: Placement of a returning player (step S4c-6 of `reports/Player persistence S4c.md`, decision 10): it spawns at its saved feet, marked `Placing`; once the cells it needs are loaded, `place_players` checks its box.
   - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_sim`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `session::join`, `world::generation`, `world::spawn`
   - used by: `config::settings`, `session`, `session::join`, `session::saves`
@@ -644,7 +644,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `config::settings`, `streaming::client_state`, `streaming::interest`, `streaming::stream`
 - **`streaming::stream`** `crates/game_server/src/streaming/stream.rs`: The Bevy side of chunk streaming (step S2): each connected client's `ChunkStream` follows its player's chunk, sends the queued chunks from the cache, unloads what leaves the retained cylinder, and frees window slots on `ChunkAck`.
   - uses: `game_voxel::spatial::coords`, `game_protocol::edit`, `game_protocol::world`, `game_sim::physics::movement`, `game_net::protocol`, `intents`, `shutdown`, `streaming::client_state`, `streaming::interest`, `streaming::order`, `world`, `world::generation`
-  - used by: `(crate root)`, `config::settings`, `edit`, `intents`, `metrics::tick`, `session`, `session::join`, `session::pre_game`, `world`, `world::generation`, `world::unload`
+  - used by: `(crate root)`, `config::settings`, `edit`, `intents`, `metrics::file`, `metrics::tick`, `session`, `session::join`, `session::pre_game`, `world`, `world::generation`, `world::unload`
 - **`world`** `crates/game_server/src/world.rs`: The world the server simulates and sends.
   - uses: `game_voxel::chunk::compression`, `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_protocol::world`, `game_sim`, `streaming::interest`, `streaming::stream`, `world::database`, `world::generation`, `world::save`, `world::unload`
   - used by: `(crate root)`, `edit`, `intents`, `streaming::stream`, `world::acquire`, `world::generation`, `world::save`, `world::save::first_save`, `world::save::journal`, `world::save::schedule`, `world::spawn`, `world::unload`
@@ -653,7 +653,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `world::generation`, `world::spawn`
 - **`world::database`** `crates/game_server/src/world/database.rs`: The world's database (`<world folder>/world.sqlite`, `reports/Persistence.md` step S4a-2, ADR 0006 amendment of 2026-12-10), opened right after the world folder, before the registry exists: `open_world_database` starts its writer thread (`game_persistence`), resolves the world's block ids from its name table (ADR 0009) and records the content hash (ADR 0012) in `world_meta`.
   - uses: `game_voxel::registry`, `game_content::blocks::ids`, `game_content::content_hash`, `game_content::worldgen`, `game_persistence::error`, `game_persistence::request`, `game_persistence::writer`, `game_persistence::writer::load`, `game_persistence::writer::load::player`, `config::settings`, `session::ids`, `world::folder`, `world::folder::meta`, `world::save`
-  - used by: `session::join`, `shutdown`, `startup`, `world`, `world::generation`, `world::prefill`, `world::save`, `world::store`, `game_server (bin)`, `game::integrated`
+  - used by: `metrics::tick`, `session::join`, `shutdown`, `startup`, `world`, `world::generation`, `world::prefill`, `world::save`, `world::store`, `game_server (bin)`, `game::integrated`
 - **`world::folder`** `crates/game_server/src/world/folder.rs`: The world folder (ADR 0020 step C2, `reports/Persistence.md` step S4a-1): `<worlds_dir>/<world_name>/` holds
   - uses: `game_voxel::registry`, `game_content::config::error`, `game_content::config::origin`, `game_content::worldgen`, `config::settings`, `world::folder::meta`
   - used by: `config::settings`, `startup`, `world::database`, `world::folder::meta`, `world::store`, `game_server (bin)`, `game::integrated`

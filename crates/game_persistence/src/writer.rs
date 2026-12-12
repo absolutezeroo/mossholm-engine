@@ -124,6 +124,8 @@ pub struct DbClient {
     next_id: u64,
     /// Requests queued by `try_send` whose reply `try_recv` has not returned yet.
     pending: usize,
+    /// Requests `try_send` gave back because the queue was full (the writer behind).
+    full_sends: u64,
 }
 
 impl DbClient {
@@ -133,6 +135,7 @@ impl DbClient {
             replies,
             next_id: 0,
             pending: 0,
+            full_sends: 0,
         }
     }
 
@@ -146,7 +149,10 @@ impl DbClient {
                 self.pending += 1;
                 Ok(id)
             }
-            Err(TrySendError::Full(envelope)) => Err(SendError::Full(envelope.request)),
+            Err(TrySendError::Full(envelope)) => {
+                self.full_sends = self.full_sends.saturating_add(1);
+                Err(SendError::Full(envelope.request))
+            }
             Err(TrySendError::Closed(envelope)) => Err(SendError::Closed(envelope.request)),
         }
     }
@@ -167,6 +173,12 @@ impl DbClient {
     /// Requests sent and not answered yet (replies not read included).
     pub fn pending(&self) -> usize {
         self.pending
+    }
+
+    /// Requests refused because the queue was full, since this client was made: how often the
+    /// writer fell behind the tick (the server's metrics, ADR 0030).
+    pub fn full_sends(&self) -> u64 {
+        self.full_sends
     }
 
     /// Sends `request` and waits for its reply. **Start-up only**, before the app runs (it

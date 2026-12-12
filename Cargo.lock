@@ -4041,6 +4041,7 @@ dependencies = [
  "serde_json",
  "socket2",
  "sqlx",
+ "sysinfo",
  "thiserror 2.0.21",
  "tokio",
 ]

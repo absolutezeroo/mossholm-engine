@@ -78,18 +78,35 @@ fn the_counters_come_from_their_owners() {
     let mut limiter = EditLimiter::new(Tick(0), &EditLimits::default());
     limiter.accepted = 3;
     limiter.rejected = 1;
+    limiter.dropped = 4;
     let mut stream = ChunkStream::new(&StreamingLimits::default());
     stream.sent = 7;
     stream.sent_bytes = 700;
-    app.world_mut().spawn((stream, limiter));
+    stream.dropped_acks = 5;
+    app.world_mut()
+        .spawn((stream, limiter, game_net::RejectedInputs(6)));
+    // A second link that never sent anything, with no limiter yet: counted as a client only.
+    app.world_mut()
+        .spawn(ChunkStream::new(&StreamingLimits::default()));
     app.update();
     let m = metrics(&app);
     assert_eq!(
         (m.tick, m.clients, m.chunks_loaded, m.chunks_generating),
-        (10, 1, 2, 0)
+        (10, 2, 2, 0)
     );
     assert_eq!((m.chunks_sent, m.bytes_sent), (7, 700));
     assert_eq!((m.edits_accepted, m.edits_rejected), (3, 1));
+    assert_eq!(
+        (m.edit_requests_dropped, m.acks_dropped, m.inputs_rejected),
+        (4, 5, 6)
+    );
+    assert_eq!(m.throttled_links, 0);
+    // No world database nor sessions in this app: zero, never a failure.
+    assert_eq!((m.db_pending, m.db_full_sends), (0, 0));
+    assert_eq!(
+        (m.players_online, m.players_joining, m.joins_refused),
+        (0, 0, 0)
+    );
     assert_eq!(
         m.work.fixed_steps, 0,
         "the first tick has nothing to count from"

@@ -33,6 +33,8 @@ socket2.workspace = true
 hdrhistogram.workspace = true
 # The metrics file's JSON Lines (`src/metrics/file.rs`, ADR 0030 step LT-2a).
 serde_json.workspace = true
+# The process's memory, sampled by the metrics file's writer thread (ADR 0030 step LT-2b).
+sysinfo.workspace = true
 # Configuration (ADR 0020): `server.ron` layer and template (serde + ron through game_content),
 # the netcode key in a redacting box.
 serde.workspace = true

@@ -105,8 +105,9 @@ fn a_full_queue_refuses_without_waiting() {
         Err(SendError::Full(request)) => assert_eq!(request, set("x")),
         other => panic!("expected Full, got {other:?}"),
     }
-    // A refused request takes no id and is not pending.
+    // A refused request takes no id and is not pending, but it is counted.
     assert_eq!(client.pending(), 2);
+    assert_eq!(client.full_sends(), 1);
     drop(requests_rx);
     assert!(matches!(
         client.try_send(Request::Flush),

@@ -18,9 +18,12 @@ use lightyear::prelude::ReplicationSystems;
 use super::histogram::{TickHistograms, lateness};
 use super::slow_tick::{SlowTickLog, SlowTickSettings, log_if_slow};
 use super::{Counters, ServerMetrics, TickTimes};
+use game_net::RejectedInputs;
+
 use crate::edit::EditLimiter;
+use crate::session::Sessions;
 use crate::streaming::ChunkStream;
-use crate::world::ChunkGeneration;
+use crate::world::{ChunkGeneration, WorldDatabase};
 
 /// Runs first in every server tick, before `First`.
 #[derive(ScheduleLabel, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -153,6 +156,9 @@ pub(super) fn end_tick(
     generation: Option<Res<'_, ChunkGeneration>>,
     streams: Query<'_, '_, &ChunkStream>,
     limiters: Query<'_, '_, &EditLimiter>,
+    rejected_inputs: Query<'_, '_, &RejectedInputs>,
+    database: Option<Res<'_, WorldDatabase>>,
+    sessions: Option<Res<'_, Sessions>>,
 ) {
     let now = Instant::now();
     let Some(start) = clock.start else {
@@ -198,6 +204,10 @@ pub(super) fn end_tick(
         counters.chunks_in_flight += stream.chunks().in_flight_len();
         counters.chunks_sent = counters.chunks_sent.saturating_add(u64::from(stream.sent));
         counters.bytes_sent = counters.bytes_sent.saturating_add(stream.sent_bytes);
+        counters.acks_dropped = counters
+            .acks_dropped
+            .saturating_add(u64::from(stream.dropped_acks));
+        counters.throttled_links += usize::from(stream.throttled());
     }
     for limiter in &limiters {
         counters.edits_accepted = counters
@@ -206,6 +216,23 @@ pub(super) fn end_tick(
         counters.edits_rejected = counters
             .edits_rejected
             .saturating_add(u64::from(limiter.rejected));
+        counters.edit_requests_dropped = counters
+            .edit_requests_dropped
+            .saturating_add(u64::from(limiter.dropped));
+    }
+    for rejected in &rejected_inputs {
+        counters.inputs_rejected = counters
+            .inputs_rejected
+            .saturating_add(u64::from(rejected.0));
+    }
+    if let Some(database) = database {
+        counters.db_pending = database.0.pending();
+        counters.db_full_sends = database.0.full_sends();
+    }
+    if let Some(sessions) = sessions {
+        counters.players_online = sessions.online();
+        counters.players_joining = sessions.joining();
+        counters.joins_refused = sessions.refused();
     }
     let slow = times.total > settings.threshold;
     *metrics = metrics.next(times, counters, slow);

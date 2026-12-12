@@ -94,6 +94,24 @@ pub struct ServerMetrics {
     pub edits_rejected: u64,
     /// Ticks slower than `slow_tick_ms` since start (logged or not).
     pub slow_ticks: u64,
+    /// Requests to the world database's writer not answered yet (`DbClient::pending`).
+    pub db_pending: usize,
+    /// Requests the writer's queue refused since start because it was full (the writer
+    /// behind the tick: edits are refused meanwhile).
+    pub db_full_sends: u64,
+    /// Players online and identities whose player is loading (`Sessions`).
+    pub players_online: usize,
+    pub players_joining: usize,
+    /// Logins refused since start, whatever the reason (`Sessions::refused`).
+    pub joins_refused: u64,
+    /// For the clients connected now, since each connected: movement inputs dropped by the
+    /// rate limit (`game_net::RejectedInputs`), edit requests dropped past the per-frame cap
+    /// (`EditLimiter::dropped`), chunk acks dropped past the window (`ChunkStream`).
+    pub inputs_rejected: u64,
+    pub edit_requests_dropped: u64,
+    pub acks_dropped: u64,
+    /// Connected clients whose chunk stream is throttled for abusing acks.
+    pub throttled_links: usize,
 }
 
 /// One tick's wall time, by phase (each phase ends where the next starts). A phase whose
@@ -176,6 +194,15 @@ pub(crate) struct Counters {
     pub bytes_sent: u64,
     pub edits_accepted: u64,
     pub edits_rejected: u64,
+    pub db_pending: usize,
+    pub db_full_sends: u64,
+    pub players_online: usize,
+    pub players_joining: usize,
+    pub joins_refused: u64,
+    pub inputs_rejected: u64,
+    pub edit_requests_dropped: u64,
+    pub acks_dropped: u64,
+    pub throttled_links: usize,
 }
 
 impl ServerMetrics {
@@ -216,6 +243,15 @@ impl ServerMetrics {
             edits_accepted: now.edits_accepted,
             edits_rejected: now.edits_rejected,
             slow_ticks: self.slow_ticks.saturating_add(u64::from(slow)),
+            db_pending: now.db_pending,
+            db_full_sends: now.db_full_sends,
+            players_online: now.players_online,
+            players_joining: now.players_joining,
+            joins_refused: now.joins_refused,
+            inputs_rejected: now.inputs_rejected,
+            edit_requests_dropped: now.edit_requests_dropped,
+            acks_dropped: now.acks_dropped,
+            throttled_links: now.throttled_links,
         }
     }
 }
