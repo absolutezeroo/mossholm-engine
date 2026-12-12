@@ -65,6 +65,7 @@ pub const CORE_TEXTURE_FILES: &[&str] = &[
     "copper_ore.png",
     "dirt.png",
     "gold_ore.png",
+    "grass_side_overlay.png",
     "grass_top.png",
     "gravel.png",
     "iron_ore.png",

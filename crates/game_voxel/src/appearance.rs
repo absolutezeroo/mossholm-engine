@@ -23,6 +23,11 @@ impl FaceFlags {
     /// differ by their quarter turns carry identical vertex data (a greedy mesher can merge
     /// them).
     pub const RANDOM_ROTATION: Self = Self(1 << 1);
+    /// The face's layer is an overlaid layer (ADR 0022 stage B, amendment of 2026-12-12): a
+    /// base texture with an overlay drawn over it, the overlay's coverage kept in the alpha
+    /// channel. The shader multiplies only the covered texels by the block's tint (the grass
+    /// fringe of a grass side over its dirt) and draws the face opaque.
+    pub const OVERLAY: Self = Self(1 << 2);
 
     pub const fn contains(self, other: Self) -> bool {
         self.0 & other.0 == other.0

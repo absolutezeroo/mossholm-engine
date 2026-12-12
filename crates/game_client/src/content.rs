@@ -7,7 +7,7 @@ use anyhow::Context as _;
 use game_content::{CORE_PACK_ID, CharacterDef, folder_listing};
 use game_voxel::BlockRegistry;
 
-use crate::terrain::textures::{BlockTextures, DecodedTexture};
+use crate::terrain::textures::{BlockTextures, DecodedTexture, OverlaidTexture};
 
 /// Loads the base game content of the repository this client was built from
 /// ([`default_content_dir`]): tests and tools only. A playing client never builds a
@@ -55,7 +55,15 @@ pub fn load_block_textures(content_dir: &Path) -> anyhow::Result<BlockTextures> 
     for name in &pack.textures {
         decoded.push(decode_texture(&textures_dir, name)?);
     }
-    BlockTextures::new(pack, decoded).map_err(|errors| {
+    // Overlaid layers (ADR 0022 stage B): both textures of each, composed by `BlockTextures`.
+    let mut overlaid = Vec::with_capacity(pack.overlaid.len());
+    for layer in &pack.overlaid {
+        overlaid.push(OverlaidTexture {
+            base: decode_texture(&textures_dir, &layer.base)?,
+            overlay: decode_texture(&textures_dir, &layer.overlay)?,
+        });
+    }
+    BlockTextures::new(pack, decoded, overlaid).map_err(|errors| {
         let list: String = errors
             .iter()
             .map(|e| {
@@ -148,10 +156,13 @@ mod tests {
     fn the_core_block_textures_load() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
         let textures = load_block_textures(content).unwrap();
-        // 16 shipped, minus water, oak_leaves and short_grass (no block uses them yet), plus
-        // the missing-texture layer.
-        assert_eq!(textures.layer_count(), 14);
+        // 17 shipped, minus water, oak_leaves and short_grass (no block uses them yet) and
+        // grass_side_overlay (only overlaid), plus the missing-texture layer and the grass
+        // sides' overlaid layer.
+        assert_eq!(textures.layer_count(), 15);
         assert_eq!(textures.layer_of("short_grass"), None);
+        assert_eq!(textures.layer_of("grass_side_overlay"), None);
+        assert_eq!(textures.layer_of("dirt+grass_side_overlay"), Some(14));
     }
 
     #[test]

@@ -8,7 +8,8 @@
 // - `uv`: tiling coordinates in blocks (UV_0), wrapped by the `Repeat` sampler, never rotated
 //   by the mesher (image right x image down, `FACES` in `game_voxel/src/mesher.rs`);
 // - `uv_b`: (texture layer, face flags) as floats (UV_1), constant over a quad; interpolated,
-//   so rounded before use;
+//   so rounded before use; an overlaid layer (flag `OVERLAY`) carries its overlay's mask in
+//   alpha;
 // - `color`: rgb = tint as sRGB (Unorm8, converted to linear light here), a = ambient
 //   occlusion level, 0 (fully occluded) to 1 (open), turned into light by `toon_shade`'s AO
 //   curve (`ToonSettings::ao_min`, `ao_exponent`).
@@ -32,6 +33,9 @@ var<uniform> toon_look: ToonLook;
 // `game_voxel::FaceFlags` (values checked by `game_client`'s `terrain::material` tests).
 const FLAG_TINTED: u32 = 1u;
 const FLAG_RANDOM_ROTATION: u32 = 2u;
+// The layer is an overlaid layer (ADR 0022 stage B): alpha is the overlay's mask, not
+// coverage. Only the overlay's texels take the tint; the face is opaque.
+const FLAG_OVERLAY: u32 = 4u;
 
 // Port of `game_voxel::random_quarter_turns`, bit for bit (ADR 0022, amendment of
 // 2026-12-09): WGSL `*` on u32 wraps modulo 2^32 like `wrapping_mul`, `>>` on u32 is a
@@ -138,10 +142,14 @@ fn fragment(
         turn(ddx, turns),
         turn(ddy, turns),
     );
-    if (flags & FLAG_TINTED) != 0u {
-        // The tint arrives as its exact sRGB bytes: Bevy's conversion, the formula of
-        // `Color::to_linear` that the client applied on the CPU before P6.
-        albedo = vec4(albedo.rgb * srgb_to_linear(in.color.rgb), albedo.a);
+    // The tint arrives as its exact sRGB bytes: Bevy's conversion, the formula of
+    // `Color::to_linear` that the client applied on the CPU before P6.
+    let tint = srgb_to_linear(in.color.rgb);
+    if (flags & FLAG_OVERLAY) != 0u {
+        // Mask 1 on the overlay (tinted), 0 on the base (untinted), fractional in the mips.
+        albedo = vec4(albedo.rgb * mix(vec3(1.0), tint, albedo.a), 1.0);
+    } else if (flags & FLAG_TINTED) != 0u {
+        albedo = vec4(albedo.rgb * tint, albedo.a);
     }
     pbr_input.material.base_color = alpha_discard(
         pbr_input.material.flags,
