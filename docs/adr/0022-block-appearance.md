@@ -86,6 +86,7 @@ Chosen option: **1**.
 - Texture array (`game_client::terrain::textures`): the overlaid layer's mip 0 is the overlay's texel where its alpha is at least one half (the pack's pixel-art cutout), else the base's; its alpha is the **mask** (255 overlay, 0 base). Its mips average colour and mask without alpha weighting (the coverage rule would erase the base where the mask is 0), so the tint fades in proportion at distance.
 - Face flag `FaceFlags::OVERLAY` (bit 2, `FLAG_OVERLAY` in `terrain.wesl`, checked by the material test): the shader multiplies the albedo by `mix(1, tint, mask)` and draws the face opaque. The vertex layout, the batch and greedy merging (the flag is in the merge key) are unchanged.
 - Limits: an overlaid face of a cutout or translucent block (stage D) would need the alpha for coverage; none exists, to be decided with stage D. Content: `grass.ron` uses it for the grass sides; `grass_side_overlay.png` is the fringe in grey for the tint.
+- Random rotation in the core pack (owner, same day, with the soft repaint of grass, dirt and sand by `tools/terrain_textures/build.py`): grass and sand no longer turn (their new textures tile with themselves and carry a direction: grass tufts, sand ripples; turned, they made a patchwork); dirt still turns on every face (its edge profile is the same under every quarter turn), and so does gravel, not repainted yet. This replaces the core pack line of the amendment of 2026-12-08 for grass and sand.
 
 ### Consequences
 

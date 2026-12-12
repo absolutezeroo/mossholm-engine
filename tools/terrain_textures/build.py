@@ -3,6 +3,7 @@
   grass_top.png           32 x 32 grey, biome tinted; tiles with itself (no random rotation)
   dirt.png                32 x 32 colour; a palindromic shared edge, so no seam under random rotation
   grass_side_overlay.png  32 x 32 grey + alpha: the grass fringe drawn over dirt on grass sides
+  sand.png                32 x 32 colour, seamless, not rotated (sand.py, 2026-12-12)
 
 Usage: python tools/terrain_textures/build.py [--write]
 Writes target/terrain_textures/*.png; with --write also content/core/assets/textures/blocks/.
@@ -16,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)  # -I drops the script dir
 from build_grass import PNoise, N, build as grass_top  # noqa: E402
 from tiles import dirt_tile  # noqa: E402
+from sand import sand  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(REPO, 'target', 'terrain_textures')
@@ -50,7 +52,8 @@ def grass_side_overlay(top):
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     top = grass_top()
-    textures = {'grass_top.png': top, 'dirt.png': dirt_tile(1), 'grass_side_overlay.png': grass_side_overlay(top)}
+    textures = {'grass_top.png': top, 'dirt.png': dirt_tile(1), 'grass_side_overlay.png': grass_side_overlay(top),
+                'sand.png': sand()}
     for name, im in textures.items():
         im.save(os.path.join(OUT, name))
         if '--write' in sys.argv[1:]:
