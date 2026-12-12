@@ -38,6 +38,14 @@ pub struct DecodedTexture {
     pub rgba: Vec<u8>,
 }
 
+/// The two decoded textures of an overlaid layer (ADR 0022 stage B, amendment of
+/// 2026-12-12): `overlay` drawn over `base`, in the order of
+/// [`PackAppearances::overlaid`].
+pub struct OverlaidTexture {
+    pub base: DecodedTexture,
+    pub overlay: DecodedTexture,
+}
+
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TextureError {
     #[error(
@@ -64,28 +72,64 @@ pub struct BlockTextures {
     /// `PackLooks` resource (empty here afterwards).
     pub pack: PackAppearances,
     /// Mip 0 of each layer, RGBA8 sRGB, `TEXTURE_SIZE`² pixels.
-    layers: Vec<Vec<u8>>,
-    /// `names[i]` is the name of layer `i + 1` (layer 0, the missing texture, has none).
+    layers: Vec<Layer>,
+    /// `names[i]` is the name of layer `i + 1` (layer 0, the missing texture, has none); an
+    /// overlaid layer is called `base+overlay`.
     names: Vec<String>,
 }
 
+/// One layer's mip 0 and what its alpha channel means.
+struct Layer {
+    rgba: Vec<u8>,
+    alpha: Alpha,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Alpha {
+    /// Coverage: a transparent texel shows what is behind the face (cutout, stage D).
+    Coverage,
+    /// An overlaid layer's overlay mask: every texel is opaque, alpha says which ones are the
+    /// overlay (the shader tints them, `FLAG_OVERLAY`).
+    OverlayMask,
+}
+
 impl BlockTextures {
-    /// `textures` are the pack layers in order, starting at layer 1. Every texture with a
-    /// wrong size is reported, each naming its file.
+    /// `textures` are the pack's texture layers in order, starting at layer 1, then `overlaid`
+    /// its overlaid layers, composed here ([`overlaid_layer`]). Every texture with a wrong
+    /// size is reported, each naming its file.
     pub fn new(
         pack: PackAppearances,
         textures: Vec<DecodedTexture>,
+        overlaid: Vec<OverlaidTexture>,
     ) -> Result<Self, Vec<TextureError>> {
         let mut errors = Vec::new();
-        let mut layers = vec![missing_texture()];
+        let mut layers = vec![Layer {
+            rgba: missing_texture(),
+            alpha: Alpha::Coverage,
+        }];
         let mut names = Vec::new();
         for texture in textures {
             match check_size(texture) {
                 Ok((name, rgba)) => {
-                    layers.push(rgba);
+                    layers.push(Layer {
+                        rgba,
+                        alpha: Alpha::Coverage,
+                    });
                     names.push(name);
                 }
                 Err(error) => errors.push(error),
+            }
+        }
+        for OverlaidTexture { base, overlay } in overlaid {
+            match (check_size(base), check_size(overlay)) {
+                (Ok((base_name, base)), Ok((overlay_name, overlay))) => {
+                    layers.push(Layer {
+                        rgba: overlaid_layer(&base, &overlay),
+                        alpha: Alpha::OverlayMask,
+                    });
+                    names.push(format!("{base_name}+{overlay_name}"));
+                }
+                (base, overlay) => errors.extend(base.err().into_iter().chain(overlay.err())),
             }
         }
         if errors.is_empty() {
@@ -107,7 +151,9 @@ impl BlockTextures {
 
     /// Mip 0 of `layer` (RGBA8 sRGB, `TEXTURE_SIZE`² pixels, rows top to bottom).
     pub fn layer_rgba(&self, layer: u16) -> Option<&[u8]> {
-        self.layers.get(usize::from(layer)).map(Vec::as_slice)
+        self.layers
+            .get(usize::from(layer))
+            .map(|layer| layer.rgba.as_slice())
     }
 
     /// Layers of the array, the missing texture included.
@@ -121,7 +167,10 @@ impl BlockTextures {
         let mut data = Vec::new();
         for layer in &self.layers {
             // `TextureDataOrder::LayerMajor` (the default): layer 0 mips 0..n, layer 1...
-            data.extend(mip_chain(layer, TEXTURE_SIZE));
+            data.extend(match layer.alpha {
+                Alpha::Coverage => mip_chain(&layer.rgba, TEXTURE_SIZE),
+                Alpha::OverlayMask => mask_mip_chain(&layer.rgba, TEXTURE_SIZE),
+            });
         }
         let size = Extent3d {
             width: TEXTURE_SIZE,
@@ -187,13 +236,44 @@ fn missing_texture() -> Vec<u8> {
     rgba
 }
 
+/// An overlaid layer's mip 0 (ADR 0022 stage B): each texel of `overlay` with alpha of at least
+/// one half (the pack's pixel-art cutout), else the texel of `base`; its alpha 255 where the
+/// overlay is, 0 where the base shows. Both are `TEXTURE_SIZE`² RGBA8 sRGB.
+pub fn overlaid_layer(base: &[u8], overlay: &[u8]) -> Vec<u8> {
+    // `as_chunks`: whole RGBA texels as `[u8; 4]` (a trailing partial texel, impossible for
+    // checked 32×32 images, is ignored).
+    let (base, _) = base.as_chunks::<4>();
+    let (overlay, _) = overlay.as_chunks::<4>();
+    base.iter()
+        .zip(overlay)
+        .flat_map(|(&[r, g, b, _], &[or, og, ob, oa])| {
+            if oa >= 128 {
+                [or, og, ob, 255]
+            } else {
+                [r, g, b, 0]
+            }
+        })
+        .collect()
+}
+
 /// `level0` (`size`² RGBA8 sRGB pixels, `size` a power of two) followed by every smaller mip
-/// level down to 1×1.
+/// level down to 1×1, alpha being coverage.
 pub fn mip_chain(level0: &[u8], size: u32) -> Vec<u8> {
+    chain(level0, size, true)
+}
+
+/// The same for an overlaid layer: alpha is the overlay mask, every texel opaque, so colours
+/// are averaged without weighting (the base's colour must not vanish where the mask is 0) and
+/// the mask is averaged like a value (the tint fades in proportion at distance).
+fn mask_mip_chain(level0: &[u8], size: u32) -> Vec<u8> {
+    chain(level0, size, false)
+}
+
+fn chain(level0: &[u8], size: u32, alpha_weighted: bool) -> Vec<u8> {
     let mut chain = level0.to_vec();
     let (mut level, mut size) = (level0.to_vec(), size);
     while size > 1 {
-        level = downsample(&level, size);
+        level = downsample(&level, size, alpha_weighted);
         size /= 2;
         chain.extend_from_slice(&level);
     }
@@ -201,11 +281,11 @@ pub fn mip_chain(level0: &[u8], size: u32) -> Vec<u8> {
 }
 
 /// Halves a `size`² RGBA8 sRGB image with a 2×2 box filter, averaged in **linear** light
-/// (averaging sRGB bytes darkens every mip) and weighted by alpha, so the colour of a fully
-/// transparent texel never bleeds into its neighbours.
+/// (averaging sRGB bytes darkens every mip) and, if `alpha_weighted`, weighted by alpha, so
+/// the colour of a fully transparent texel never bleeds into its neighbours.
 // ponytail: plain alpha average; cutout textures (leaves, stage D) need a coverage-preserving
 // alpha rule, or their holes close at distance.
-fn downsample(src: &[u8], size: u32) -> Vec<u8> {
+fn downsample(src: &[u8], size: u32, alpha_weighted: bool) -> Vec<u8> {
     let half = size / 2;
     let mut out = Vec::with_capacity((half * half * 4) as usize);
     let to_linear = |byte: u8| Srgba::gamma_function(f32::from(byte) / 255.0);
@@ -216,13 +296,15 @@ fn downsample(src: &[u8], size: u32) -> Vec<u8> {
             for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
                 let i = (((2 * y + dy) * size + 2 * x + dx) * 4) as usize;
                 let a = f32::from(src[i + 3]) / 255.0;
+                let weight = if alpha_weighted { a } else { 1.0 };
                 for (c, sum) in rgb.iter_mut().enumerate() {
-                    *sum += to_linear(src[i + c]) * a;
+                    *sum += to_linear(src[i + c]) * weight;
                 }
                 alpha += a;
             }
-            let rgb = if alpha > 0.0 {
-                rgb.map(|c| c / alpha)
+            let total = if alpha_weighted { alpha } else { 4.0 };
+            let rgb = if total > 0.0 {
+                rgb.map(|c| c / total)
             } else {
                 [0.0; 3]
             };
@@ -289,6 +371,7 @@ mod tests {
                 texture("content/core/assets/textures/blocks/big.png", 64),
                 tall,
             ],
+            Vec::new(),
         )
         .err()
         .unwrap();
@@ -306,8 +389,12 @@ mod tests {
 
     #[test]
     fn the_image_is_an_array_with_the_missing_texture_first() {
-        let textures =
-            BlockTextures::new(PackAppearances::default(), vec![texture("stone.png", 32)]).unwrap();
+        let textures = BlockTextures::new(
+            PackAppearances::default(),
+            vec![texture("stone.png", 32)],
+            Vec::new(),
+        )
+        .unwrap();
         assert_eq!(textures.layer_count(), 2);
         let image = textures.to_image();
         let descriptor = &image.texture_descriptor;
@@ -327,7 +414,7 @@ mod tests {
             "layer 1 is the texture"
         );
         // Even a lone layer is viewed as an array.
-        let alone = BlockTextures::new(PackAppearances::default(), Vec::new()).unwrap();
+        let alone = BlockTextures::new(PackAppearances::default(), Vec::new(), Vec::new()).unwrap();
         let view = alone.to_image().texture_view_descriptor.unwrap();
         assert_eq!(view.dimension, Some(TextureViewDimension::D2Array));
     }
@@ -338,6 +425,7 @@ mod tests {
         let textures = BlockTextures::new(
             PackAppearances::default(),
             vec![texture("stone.png", 32), texture("dirt.png", 32)],
+            Vec::new(),
         )
         .unwrap();
         assert_eq!(textures.layer_of("stone"), Some(1));
@@ -345,5 +433,93 @@ mod tests {
         assert_eq!(textures.layer_of("short_grass"), None);
         assert_eq!(textures.layer_count(), 3);
         assert_eq!(textures.layer_rgba(3), None);
+    }
+
+    /// An overlaid layer takes the overlay's texels where it is opaque (alpha at least one
+    /// half), marked 255, and the base's elsewhere, marked 0.
+    #[test]
+    fn an_overlaid_layer_keeps_the_mask_in_alpha() {
+        let base = [[100, 70, 40, 255]; 4].concat();
+        let overlay = [
+            [200, 200, 200, 255],
+            [9, 9, 9, 0],
+            [180, 180, 180, 128],
+            [7, 7, 7, 127],
+        ]
+        .concat();
+        assert_eq!(
+            overlaid_layer(&base, &overlay),
+            [
+                [200, 200, 200, 255],
+                [100, 70, 40, 0],
+                [180, 180, 180, 255],
+                [100, 70, 40, 0],
+            ]
+            .concat()
+        );
+    }
+
+    /// The base colour does not vanish from the mips where the mask is 0 (the coverage rule
+    /// would drop it), and the mask is averaged like a value.
+    #[test]
+    fn overlaid_mips_average_colours_and_mask_unweighted() {
+        // Two grey overlay texels over two dirt texels (mask 0): grey 200 and dirt 100, 70, 40.
+        let rgba = [
+            [200, 200, 200, 255],
+            [100, 70, 40, 0],
+            [200, 200, 200, 255],
+            [100, 70, 40, 0],
+        ]
+        .concat();
+        let mips = mask_mip_chain(&rgba, 2);
+        let linear = |byte: u8| Srgba::gamma_function(f32::from(byte) / 255.0);
+        let expected = |a: u8, b: u8| {
+            let mean = f32::midpoint(linear(a), linear(b));
+            (Srgba::gamma_function_inverse(mean) * 255.0).round() as u8
+        };
+        assert_eq!(
+            mips[16..],
+            [
+                expected(200, 100),
+                expected(200, 70),
+                expected(200, 40),
+                128
+            ]
+        );
+        // The coverage chain of the same texels would have lost the dirt entirely.
+        assert_eq!(mip_chain(&rgba, 2)[16..19], [200, 200, 200]);
+    }
+
+    /// Overlaid layers come after the textures, named `base+overlay`; a wrong size in either
+    /// of their textures is reported.
+    #[test]
+    fn overlaid_layers_follow_the_textures() {
+        let overlaid = |base: &str, overlay: &str, size: u32| OverlaidTexture {
+            base: texture(base, 32),
+            overlay: texture(overlay, size),
+        };
+        let textures = BlockTextures::new(
+            PackAppearances::default(),
+            vec![texture("dirt.png", 32), texture("stone.png", 32)],
+            vec![overlaid("dirt.png", "grass_side_overlay.png", 32)],
+        )
+        .unwrap();
+        assert_eq!(textures.layer_of("dirt+grass_side_overlay"), Some(3));
+        assert_eq!(textures.layer_count(), 4);
+        let errors = BlockTextures::new(
+            PackAppearances::default(),
+            Vec::new(),
+            vec![overlaid("dirt.png", "moss_overlay.png", 16)],
+        )
+        .err()
+        .unwrap();
+        assert_eq!(
+            errors,
+            [TextureError::WrongSize {
+                file: "moss_overlay.png".into(),
+                width: 16,
+                height: 16,
+            }]
+        );
     }
 }

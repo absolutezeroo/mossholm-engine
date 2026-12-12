@@ -27,8 +27,8 @@ const _: () = assert!(MAX_TEXTURE_LAYERS == 256);
 /// // content/core/assets/blocks/grass.ron: the look of `core:grass`
 /// (
 ///     textures: top_bottom_side(top: "grass_top", bottom: "dirt", side: "dirt"),
-///     tint: (faces: [up], color: "#9aa82e"),
-///     random_rotation: [up, down],
+///     tint: (faces: [up], color: "#8cb950"),
+///     overlay: (texture: "grass_side_overlay", faces: [north, south, east, west]),
 /// )
 /// ```
 ///
@@ -48,6 +48,29 @@ pub struct AppearanceEntry {
     /// mirroring, as Minecraft's random `y` rotations: a mirror would flip baked lighting.
     #[serde(default)]
     pub random_rotation: Option<Vec<FaceName>>,
+    /// `overlay: (texture: "grass_side_overlay", faces: [north, south, east, west])`: a texture
+    /// with transparency drawn over these faces' own texture (ADR 0022 stage B, amendment of
+    /// 2026-12-12). Its opaque texels are multiplied by the block's tint colour (white without
+    /// a `tint`); the face's own texture shows through the transparent ones, untinted.
+    #[serde(default)]
+    pub overlay: Option<Overlay>,
+}
+
+/// `overlay: (texture: .., faces: [..])`, see [`AppearanceEntry::overlay`].
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Overlay {
+    pub texture: String,
+    pub faces: Vec<FaceName>,
+}
+
+/// One overlaid layer of the texture array: `overlay` drawn over `base`, both texture names.
+/// The client composes it once at load (the overlay's coverage kept in the alpha channel), so
+/// an overlaid face still needs a single layer per vertex and the vertex layout is unchanged.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct OverlaidLayer {
+    pub base: String,
+    pub overlay: String,
 }
 
 /// Which texture goes on which face. Compass names follow Minecraft: north is -Z, south +Z,
@@ -145,6 +168,14 @@ impl Textures {
             ],
         }
     }
+
+    /// The texture name written for `face`.
+    fn texture_of(&self, face: Face) -> &str {
+        self.slots()
+            .into_iter()
+            .find(|(_, _, faces)| faces.contains(&face))
+            .map_or("", |(_, name, _)| name)
+    }
 }
 
 /// The appearance of every block of a registry, ready for the client.
@@ -154,6 +185,8 @@ pub struct ResolvedAppearances {
     /// texture ([`game_voxel::MISSING_TEXTURE_LAYER`]). Only textures some block uses, sorted
     /// by name, so the same pack always gives the same layers.
     pub textures: Vec<String>,
+    /// The overlaid layers, after the textures (layer `textures.len() + 1` onwards), sorted.
+    pub overlaid: Vec<OverlaidLayer>,
     /// Indexed by `BlockId`, like the registry it was resolved against.
     pub blocks: BlockAppearances,
 }
@@ -197,7 +230,7 @@ pub fn load_core_appearances<S: AsRef<str>>(
             });
         }
     }
-    let used = used_textures(pack_dir, &entries, &textures, &mut errors);
+    let used = used_layers(pack_dir, &entries, &textures, &mut errors);
     if !errors.is_empty() {
         return Err(LoadError::Invalid(errors));
     }
@@ -213,6 +246,7 @@ pub fn load_core_appearances<S: AsRef<str>>(
         .collect();
     Ok(ResolvedAppearances {
         textures: pack.textures,
+        overlaid: pack.overlaid,
         blocks: BlockAppearances::new(blocks),
     })
 }
@@ -228,6 +262,9 @@ pub struct PackAppearances {
     /// Texture names in layer order, starting at layer 1 (layer 0 is the missing texture):
     /// every texture an appearance file uses, sorted by name.
     pub textures: Vec<String>,
+    /// The overlaid layers, after the textures (layer `textures.len() + 1` onwards), sorted:
+    /// the client composes each from its two textures.
+    pub overlaid: Vec<OverlaidLayer>,
     /// Each file's appearance, by block name (`core:stone`).
     by_name: BTreeMap<String, BlockAppearance>,
 }
@@ -243,18 +280,36 @@ pub struct TolerantAppearances {
 }
 
 impl PackAppearances {
-    fn build(used: &[&str], entries: &BTreeMap<String, AppearanceEntry>) -> Self {
-        let layer_of: BTreeMap<&str, u16> = used
-            .iter()
-            .enumerate()
-            // At most 255 entries (checked by `used_textures`): `i + 1` fits in u16.
-            .map(|(i, &name)| (name, u16::try_from(i + 1).unwrap_or(u16::MAX)))
-            .collect();
+    fn build(used: &UsedLayers<'_>, entries: &BTreeMap<String, AppearanceEntry>) -> Self {
+        // At most 255 layers in all (checked by `used_layers`): every number fits in u16.
+        let number = |i: usize| u16::try_from(i + 1).unwrap_or(u16::MAX);
+        let layers = Layers {
+            textures: used
+                .textures
+                .iter()
+                .enumerate()
+                .map(|(i, &name)| (name, number(i)))
+                .collect(),
+            overlaid: used
+                .overlaid
+                .iter()
+                .enumerate()
+                .map(|(i, &pair)| (pair, number(used.textures.len() + i)))
+                .collect(),
+        };
         Self {
-            textures: used.iter().map(|&name| name.to_owned()).collect(),
+            textures: used.textures.iter().map(|&name| name.to_owned()).collect(),
+            overlaid: used
+                .overlaid
+                .iter()
+                .map(|&(base, overlay)| OverlaidLayer {
+                    base: base.to_owned(),
+                    overlay: overlay.to_owned(),
+                })
+                .collect(),
             by_name: entries
                 .iter()
-                .map(|(name, entry)| (name.clone(), resolve(entry, &layer_of)))
+                .map(|(name, entry)| (name.clone(), resolve(entry, &layers)))
                 .collect(),
         }
     }
@@ -308,7 +363,7 @@ pub fn parse_core_appearances<S: AsRef<str>>(
     let mut errors = Vec::new();
     let textures = texture_names(pack_dir, texture_files, &mut errors);
     let (entries, _) = read_entries(pack_dir, None, appearance_files, &textures, &mut errors);
-    let used = used_textures(pack_dir, &entries, &textures, &mut errors);
+    let used = used_layers(pack_dir, &entries, &textures, &mut errors);
     if !errors.is_empty() {
         return Err(LoadError::Invalid(errors));
     }
@@ -371,28 +426,59 @@ fn read_entries<S: AsRef<str>>(
     (entries, files_of)
 }
 
-/// The textures the entries use, sorted (only they become layers: the core pack ships some
-/// for later stages), checked against the layer cap.
-fn used_textures<'a>(
+/// The texture array's layers the entries use, by name, sorted.
+struct UsedLayers<'a> {
+    textures: Vec<&'a str>,
+    /// `(base, overlay)` texture names.
+    overlaid: Vec<(&'a str, &'a str)>,
+}
+
+/// Layer numbers by name, for [`resolve`].
+struct Layers<'a> {
+    textures: BTreeMap<&'a str, u16>,
+    overlaid: BTreeMap<(&'a str, &'a str), u16>,
+}
+
+/// The layers the entries use (only they become layers: the core pack ships some textures for
+/// later stages): the textures, sorted, then each (face texture, overlay) pair, sorted; checked
+/// against the layer cap. Unknown names are left out (`check_entry` reports them).
+fn used_layers<'a>(
     pack_dir: &str,
     entries: &'a BTreeMap<String, AppearanceEntry>,
     textures: &BTreeSet<&str>,
     errors: &mut Vec<ContentError>,
-) -> Vec<&'a str> {
+) -> UsedLayers<'a> {
     let used: BTreeSet<&str> = entries
         .values()
         .flat_map(|entry| entry.textures.slots())
         .map(|(_, name, _)| name)
         .filter(|name| textures.contains(name))
         .collect();
-    if used.len() >= MAX_TEXTURE_LAYERS {
+    let overlaid: BTreeSet<(&str, &str)> = entries
+        .values()
+        .flat_map(|entry| {
+            entry.overlay.iter().flat_map(|overlay| {
+                overlay.faces.iter().map(|face| {
+                    (
+                        entry.textures.texture_of(face.face()),
+                        overlay.texture.as_str(),
+                    )
+                })
+            })
+        })
+        .filter(|(base, overlay)| textures.contains(base) && textures.contains(overlay))
+        .collect();
+    if used.len() + overlaid.len() >= MAX_TEXTURE_LAYERS {
         errors.push(ContentError::OutOfRange {
             at: format!("{pack_dir}/assets/textures/blocks"),
-            expected: "at most 255 textures used by blocks (256 array layers with the missing \
-                       texture, the WebGPU minimum)",
+            expected: "at most 255 textures and overlaid textures used by blocks (256 array \
+                       layers with the missing texture, the WebGPU minimum)",
         });
     }
-    used.into_iter().collect()
+    UsedLayers {
+        textures: used.into_iter().collect(),
+        overlaid: overlaid.into_iter().collect(),
+    }
 }
 
 /// The stems of the valid texture file names; an error for each other entry.
@@ -457,13 +543,32 @@ fn check_entry(
             "random_rotation",
         )));
     }
+    if let Some(overlay) = &entry.overlay {
+        if !textures.contains(overlay.texture.as_str()) {
+            errors.push(ContentError::UnknownName {
+                at: at(&format!("\"{}\"", overlay.texture), "overlay.texture"),
+                kind: "texture",
+                name: overlay.texture.clone(),
+            });
+        }
+        if overlay.faces.is_empty() {
+            errors.push(ContentError::EmptyTable(at("overlay:", "overlay.faces")));
+        }
+        let tinted = entry.tint.as_ref().map_or(&[][..], |tint| &tint.faces);
+        if overlay.faces.iter().any(|face| tinted.contains(face)) {
+            errors.push(ContentError::OutOfRange {
+                at: at("overlay:", "overlay.faces"),
+                expected: "faces not also in tint.faces: an overlaid face tints its overlay only",
+            });
+        }
+    }
 }
 
 /// A checked entry as mesher data.
-fn resolve(entry: &AppearanceEntry, layer_of: &BTreeMap<&str, u16>) -> BlockAppearance {
+fn resolve(entry: &AppearanceEntry, layers: &Layers<'_>) -> BlockAppearance {
     let mut appearance = BlockAppearance::MISSING;
     for (_, name, faces) in entry.textures.slots() {
-        let layer = layer_of.get(name).copied().unwrap_or_default();
+        let layer = layers.textures.get(name).copied().unwrap_or_default();
         for &face in faces {
             appearance.faces[face as usize] = FaceTexture {
                 layer,
@@ -480,6 +585,15 @@ fn resolve(entry: &AppearanceEntry, layer_of: &BTreeMap<&str, u16>) -> BlockAppe
     }
     for face in entry.random_rotation.iter().flatten() {
         appearance.random_rotation[face.face() as usize] = true;
+    }
+    if let Some(overlay) = &entry.overlay {
+        for face in &overlay.faces {
+            let face = face.face();
+            let pair = (entry.textures.texture_of(face), overlay.texture.as_str());
+            let slot = &mut appearance.faces[face as usize];
+            slot.layer = layers.overlaid.get(&pair).copied().unwrap_or_default();
+            slot.flags = slot.flags.union(FaceFlags::OVERLAY);
+        }
     }
     appearance
 }
@@ -542,13 +656,26 @@ mod tests {
         let grass = resolved.blocks.get(registry.id_of("core:grass").unwrap());
         assert_eq!(grass.face(Face::PosY).layer, layer("grass_top"));
         assert!(grass.face(Face::PosY).flags.contains(FaceFlags::TINTED));
-        for face in [Face::NegY, Face::PosX, Face::NegZ] {
-            assert_eq!(grass.face(face).layer, layer("dirt"), "{face:?}");
-            assert_eq!(grass.face(face).flags, FaceFlags::default(), "{face:?}");
+        assert_eq!(grass.face(Face::NegY).layer, layer("dirt"));
+        assert_eq!(grass.face(Face::NegY).flags, FaceFlags::default());
+        // The sides: the grass fringe overlaid on the dirt, one layer after the textures.
+        assert_eq!(
+            resolved.overlaid,
+            [OverlaidLayer {
+                base: "dirt".to_owned(),
+                overlay: "grass_side_overlay".to_owned(),
+            }]
+        );
+        let overlaid = u16::try_from(resolved.textures.len() + 1).unwrap();
+        for face in SIDES {
+            assert_eq!(grass.face(face).layer, overlaid, "{face:?}");
+            assert_eq!(grass.face(face).flags, FaceFlags::OVERLAY, "{face:?}");
         }
-        assert_eq!(grass.tint, [0x9a, 0xa8, 0x2e]);
-        // Grass sides stay upright (dirt now, a grass overlay later).
-        assert_eq!(grass.random_rotation, rotating(&[Face::PosY, Face::NegY]));
+        // Only as an overlay: no layer of its own.
+        assert!(!resolved.textures.iter().any(|t| t == "grass_side_overlay"));
+        assert_eq!(grass.tint, [0x8c, 0xb9, 0x50]);
+        // No face turns: the top tiles with itself and stays aligned with the side's fringe.
+        assert_eq!(grass.random_rotation, [false; 6]);
         let log = resolved.blocks.get(registry.id_of("core:oak_log").unwrap());
         assert_eq!(log.face(Face::PosY).layer, layer("oak_log_top"));
         assert_eq!(log.face(Face::NegY).layer, layer("oak_log_top"));
@@ -675,6 +802,84 @@ mod tests {
             );
         }
         assert_eq!(a.tint, [0x78, 0xbc, 0x60]);
+    }
+
+    #[test]
+    fn overlays_get_one_layer_per_base_after_the_textures() {
+        // `a` overlays grass on its dirt sides and its stone bottom; `b` shares the dirt pair.
+        let files = [
+            (
+                "a.ron",
+                r##"(
+    textures: faces(north: "dirt", south: "dirt", east: "dirt", west: "dirt", up: "grass_top",
+                    down: "stone"),
+    tint: (faces: [up], color: "#8cb950"),
+    overlay: (texture: "grass_top", faces: [north, south, down]),
+)"##,
+            ),
+            (
+                "b.ron",
+                r#"(textures: all("dirt"), overlay: (texture: "grass_top", faces: [up]))"#,
+            ),
+        ];
+        let resolved = load(&files).unwrap();
+        assert_eq!(resolved.textures, ["dirt", "grass_top", "stone"]);
+        let pair = |base: &str| OverlaidLayer {
+            base: base.to_owned(),
+            overlay: "grass_top".to_owned(),
+        };
+        // Sorted after the three textures: (dirt, grass_top) is layer 4, (stone, ..) layer 5.
+        assert_eq!(resolved.overlaid, [pair("dirt"), pair("stone")]);
+        let a = resolved.blocks.get(BlockId(1));
+        let b = resolved.blocks.get(BlockId(2));
+        for (face, layer) in [(Face::NegZ, 4), (Face::PosZ, 4), (Face::NegY, 5)] {
+            assert_eq!(a.face(face).layer, layer, "{face:?}");
+            assert_eq!(a.face(face).flags, FaceFlags::OVERLAY, "{face:?}");
+        }
+        // Faces without the overlay keep their own texture and flags.
+        assert_eq!(a.face(Face::PosX).layer, 1);
+        assert_eq!(a.face(Face::PosX).flags, FaceFlags::default());
+        assert_eq!(a.face(Face::PosY).flags, FaceFlags::TINTED);
+        // No tint: the overlay is multiplied by white.
+        assert_eq!(b.face(Face::PosY).layer, 4);
+        assert_eq!(b.face(Face::PosY).flags, FaceFlags::OVERLAY);
+        assert_eq!(b.tint, [255; 3]);
+    }
+
+    #[test]
+    fn bad_overlays_are_reported_with_their_line() {
+        let errors = errors(&[
+            (
+                "a.ron",
+                "(
+    textures: all(\"dirt\"),
+    overlay: (texture: \"moss\", faces: []),
+)",
+            ),
+            (
+                "b.ron",
+                "(
+    textures: all(\"dirt\"),
+    tint: (faces: [up], color: \"#8cb950\"),
+                     overlay: (texture: \"grass_top\", faces: [north, up]),
+)",
+            ),
+        ]);
+        let messages: Vec<String> = errors.iter().map(ToString::to_string).collect();
+        assert_eq!(messages.len(), 3, "{messages:#?}");
+        assert!(
+            messages[0].contains("a.ron:3: overlay.texture") && messages[0].contains("moss"),
+            "{messages:#?}"
+        );
+        assert!(
+            messages[1].contains("a.ron:3: overlay.faces"),
+            "{messages:#?}"
+        );
+        assert!(
+            messages[2].contains("b.ron:4: overlay.faces")
+                && messages[2].contains("not also in tint.faces"),
+            "{messages:#?}"
+        );
     }
 
     /// `random_rotation` as resolved: `true` on the given faces.
@@ -909,6 +1114,17 @@ mod tests {
         }
         let fits = load_core_appearances(CORE_DIR, &registry, &appearances, &pngs).unwrap();
         assert_eq!(fits.textures.len() + 1, MAX_TEXTURE_LAYERS);
+        // An overlaid layer is a layer too: the same 255 textures plus one overlay do not fit.
+        if let Some(last) = appearances.last_mut() {
+            last.1 = last
+                .1
+                .replacen('(', "(overlay: (texture: \"t1\", faces: [up]), ", 1);
+        }
+        let overlaid = load_core_appearances(CORE_DIR, &registry, &appearances, &pngs);
+        assert!(
+            matches!(&overlaid, Err(LoadError::Invalid(e)) if matches!(e[..], [ContentError::OutOfRange { .. }])),
+            "{overlaid:?}"
+        );
     }
 
     /// Step N8-5: the tolerant path gives the core registry exactly what the strict one does.

@@ -97,6 +97,7 @@ mod tests {
         for (name, flag) in [
             ("FLAG_TINTED", FaceFlags::TINTED),
             ("FLAG_RANDOM_ROTATION", FaceFlags::RANDOM_ROTATION),
+            ("FLAG_OVERLAY", FaceFlags::OVERLAY),
         ] {
             let line = format!("const {name}: u32 = {}u;", flag.0);
             assert!(SOURCE.contains(&line), "terrain.wesl must declare `{line}`");
