@@ -304,8 +304,10 @@ Networking glue shared by client and server: channels, messages, replicated comp
 Bevy game client: cartoon voxel rendering, input, local player prediction, interpolation of remote entities.
 
 - **`(crate root)`** `crates/game_client/src/lib.rs`
-  - uses: `game_content::character`, `game_sim`, `game_net`, `character`, `debug`, `net`, `player`, `player::camera`, `settings::view`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::slabs`, `toon`, `toon::lighting`, `toon::outline`
+  - uses: `game_content::character`, `game_sim`, `game_net`, `app_state`, `character`, `debug`, `net`, `player`, `player::camera`, `settings::view`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::slabs`, `toon`, `toon::lighting`, `toon::outline`
   - used by: `game_client (bin)`, `game`
+- **`app_state`** `crates/game_client/src/app_state.rs`: The client's top-level state (ADR 0028, step M0-1): the title menu, a session with a server, or leaving one.
+  - used by: `(crate root)`, `net::pre_game`
 - **`character`** `crates/game_client/src/character.rs`: Modular voxel characters (step 1 of the pipeline in the "Optimized modular voxel characters" report): the skeleton glb is spawned once per player through `WorldAssetRoot`, the parts of its look become rigid children of the bones, and one shared `AnimationGraph` drives every character from its simulated motion.
   - uses: `game_content::character`, `character::animation`, `character::assets`, `character::material`, `character::spawn`
   - used by: `(crate root)`, `character::assets`, `character::spawn`
@@ -396,7 +398,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `game_sim::physics::movement`, `character::spawn`, `coords`, `player::camera`, `player::control`
   - used by: `net`
 - **`net::pre_game`** `crates/game_client/src/net/pre_game.rs`: The client's side of the pre-game handshake (ADR 0012, amendments of 2026-12-07 and 2026-12-12) and its phases (`ClientPhase`, steps N8-5 and N8-6).
-  - uses: `game_content::content_hash`, `game_content::snapshot`, `game_protocol::pre_game`, `game_sim::world`, `game_net::protocol`, `net::connection`, `terrain::chunks`
+  - uses: `game_content::content_hash`, `game_content::snapshot`, `game_protocol::pre_game`, `game_sim::world`, `game_net::protocol`, `app_state`, `net::connection`, `terrain::chunks`
   - used by: `net`
 - **`net::view_distance`** `crates/game_client/src/net/view_distance.rs`: The view distance request (ADR 0014, amendment of 2026-12-10): the client asks for the radius of `ViewDistance` once connected and whenever the setting changes (`ClientIntent::SetViewDistance`); the server answers with the radius it grants (`WorldToClient::ViewDistance`, read by `world_sync`), at most its own cap.
   - uses: `game_protocol::edit`, `game_net::protocol`, `settings::view`

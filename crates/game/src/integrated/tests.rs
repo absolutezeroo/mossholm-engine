@@ -54,6 +54,8 @@ fn started(worlds: &TempWorlds) -> (App, IntegratedServer) {
     let mut client = App::new();
     client
         .add_plugins((MinimalPlugins, ClientCorePlugin))
+        // In a session from the start, as `build_app` (step M0-1).
+        .insert_state(game_client::AppState::Session)
         .init_resource::<Assets<Mesh>>();
     let server = start(&mut client, WorldSettings { config, store }).unwrap();
     client.finish();

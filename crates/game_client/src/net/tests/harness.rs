@@ -29,6 +29,8 @@ pub(super) fn client_app(extra: impl FnOnce(&mut App)) -> App {
     .unwrap();
     client
         .add_plugins((MinimalPlugins, crate::ClientCorePlugin))
+        // In a session from the start, as `build_app` (step M0-1).
+        .insert_state(crate::AppState::Session)
         // The `core` pack's looks, resolved against the server's registry at the handshake,
         // as the windowed client's (`build_app`).
         .insert_resource(crate::terrain::chunks::PackLooks(looks))

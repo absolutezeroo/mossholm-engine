@@ -4,6 +4,7 @@
 //! The binary `game_client` (standalone network client) and the `game` binary (client plus
 //! integrated server, ADR 0018) both assemble the app from here.
 
+mod app_state;
 mod character;
 pub mod content;
 mod coords;
@@ -23,6 +24,8 @@ use game_content::CharacterDef;
 use game_net::NetClientPlugin;
 use game_sim::{LocalTickPlugin, SimPlugin};
 
+/// The client's top-level state: title menu, session, leaving (ADR 0028).
+pub use app_state::AppState;
 /// The local agent debug channel (ADR 0027): the `game` binary adds its integrated server's
 /// methods with `debug_remote::add_method` (step D4).
 #[cfg(feature = "debug_remote")]
@@ -60,6 +63,7 @@ impl Plugin for ClientCorePlugin {
         app.add_plugins(NetClientPlugin)
             .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>())
             .add_plugins((
+                app_state::plugin,
                 net::plugin,
                 terrain::chunks::plugin,
                 terrain::meshing::plugin,
@@ -97,6 +101,9 @@ pub fn build_app(
         ClientCorePlugin,
     ))
     .add_plugins(character::CharacterPlugin(humanoid))
+    // Straight into a session until the title screen exists (step M0-4): the binaries insert
+    // their `ServerConnection` right away, as before (ADR 0028, step M0-1).
+    .insert_state(AppState::Session)
     // Resolved against the server's registry by the pre-game handshake (step N8-6).
     .insert_resource(looks)
     .insert_resource(textures)

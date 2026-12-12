@@ -21,7 +21,6 @@
 use std::time::Duration;
 
 use bevy::prelude::*;
-use bevy::state::app::StatesPlugin;
 use game_content::{ContentHash, verify_snapshot};
 use game_net::PreGameChannel;
 use game_protocol::{PreGameToClient, PreGameToServer, WireContentHash};
@@ -30,10 +29,13 @@ use lightyear::prelude::client::{Client, Connected, Connecting, Disconnect};
 use lightyear::prelude::{MessageReceiver, MessageSender, MessageSystems};
 
 use super::connection::ConnectionSettings;
+use crate::app_state::AppState;
 use crate::terrain::chunks::{Appearances, PackLooks};
 
-/// Where the client stands with the server.
-#[derive(States, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+/// Where the client stands with the server: a sub-state of [`AppState::Session`] (ADR 0028),
+/// absent on the title screen.
+#[derive(SubStates, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+#[source(AppState = AppState::Session)]
 pub enum ClientPhase {
     /// No connection, or the last one ended: no registry.
     #[default]
@@ -62,11 +64,8 @@ struct RequestedSnapshot {
 struct PreGameDeadline(Option<Duration>);
 
 pub fn plugin(app: &mut App) {
-    // `DefaultPlugins` has it; a headless app (`MinimalPlugins`) does not.
-    if !app.is_plugin_added::<StatesPlugin>() {
-        app.add_plugins(StatesPlugin);
-    }
-    app.init_state::<ClientPhase>()
+    // After `app_state::plugin` (the source state must exist first).
+    app.add_sub_state::<ClientPhase>()
         .init_resource::<RequestedSnapshot>()
         .init_resource::<PreGameDeadline>()
         .add_systems(
@@ -74,7 +73,11 @@ pub fn plugin(app: &mut App) {
             // Right after lightyear hands this frame's messages over, so the registry is
             // installed before this frame's `StateTransition` and fixed steps; the phase
             // follows from what is installed (chained: the insertion is applied in between).
-            (answer_pre_game, follow_phase)
+            (
+                answer_pre_game,
+                // `ClientPhase` exists only in a session: reading an absent state panics.
+                follow_phase.run_if(in_state(AppState::Session)),
+            )
                 .chain()
                 .after(MessageSystems::Receive),
         )
@@ -232,11 +235,13 @@ fn answer_pre_game(
 }
 
 /// Waiting for the server's content: its announcement or its snapshot.
-fn in_pre_game(phase: Res<'_, State<ClientPhase>>) -> bool {
-    matches!(
-        phase.get(),
-        ClientPhase::AwaitingAnnounce | ClientPhase::LoadingContent
-    )
+fn in_pre_game(phase: Option<Res<'_, State<ClientPhase>>>) -> bool {
+    phase.is_some_and(|phase| {
+        matches!(
+            phase.get(),
+            ClientPhase::AwaitingAnnounce | ClientPhase::LoadingContent
+        )
+    })
 }
 
 /// A server whose content never comes (another game, a stuck server): the client gives up at
