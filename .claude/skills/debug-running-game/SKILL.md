@@ -1,6 +1,6 @@
 ---
 name: debug-running-game
-description: Covers debugging the running voxel MMO client from a shell without seeing the screen, through the local debug channel (cargo feature debug_remote, Bevy Remote Protocol, JSON-RPC 2.0 over HTTP on 127.0.0.1:15742 with a per-session bearer token). Includes starting the game in the background, waiting for the listening log line, exact curl calls for game/status, game/screenshot (then waiting for the PNG and viewing it), game/camera, game/key (movement for frames or milliseconds, F3 chords), game/look (movement heading) and game/telemetry (JSONL time series with every frame time), the read-only built-ins, errors, the cargo xtask fly-bench flight benchmark (two builds compared like with like), and trace recipes (trace_chrome; Tracy only with only-localhost). Use when asked to look at the running game, reproduce a visual or gameplay bug, check what the player sees, measure frame time or chunk streaming over time, compare the frame pacing of two builds, or take a screenshot of the game.
+description: Covers debugging the running voxel MMO client from a shell without seeing the screen, through the local debug channel (cargo feature debug_remote, Bevy Remote Protocol, JSON-RPC 2.0 over HTTP on 127.0.0.1:15742 with a per-session bearer token). Includes starting the game in the background, waiting for the listening log line, exact curl calls for game/status, game/screenshot (then waiting for the PNG and viewing it), game/camera, game/key (movement for frames or milliseconds, F3 chords), game/look (movement heading), game/menu (menu state and buttons pressed by name, leaving a session) and game/telemetry (JSONL time series with every frame time), the read-only built-ins, errors, the cargo xtask fly-bench flight benchmark (two builds compared like with like), the cargo xtask menu-check run of the title screen loop on the real game, and trace recipes (trace_chrome; Tracy only with only-localhost). Use when asked to look at the running game, reproduce a visual or gameplay bug, check what the player sees, measure frame time or chunk streaming over time, compare the frame pacing of two builds, or take a screenshot of the game.
 ---
 
 # Debugging the running game (agent channel)
@@ -112,6 +112,10 @@ python -c "import json,sys; [print(d['t_ms'], d['frame_time_ms']['max']) for d i
 
 p99 and other statistics are computed offline from the file (`cargo xtask fly-bench --compare <file.jsonl>` prints them for any telemetry file). `interval_ms`: 10 to 60000 (default 250).
 
+### `game/menu`
+
+The menus as a player sees them (step M0-4b): `{"state":"title","phase":null,"notice":null,"buttons":[{"name":"quit","disabled":false},{"name":"solo","disabled":false}]}` (`state`: `title`, `session`, `leaving`; `phase` in a session: `offline`, `connecting`, `awaiting_announce`, `loading_content`, `in_game`). `{"activate":"solo"}` presses a button by its name (the `Activate` a click triggers; a missing or disabled button is an error), `{"leave":true}` leaves the session (`LeaveSession`, as the pause menu will). The answer shows the screen before the request acted: poll it to see the next state.
+
 ### Read-only built-ins
 
 `rpc.discover` (the method list), `world.query`, `world.get_components`, `world.list_components`, `world.get_resources`, `world.list_resources`, `registry.schema`, `schedule.list`, `schedule.graph`. Game types do not derive `Reflect`, so `world.query` mostly shows Bevy and lightyear components; prefer `game/status`. Mutating built-ins are removed.
@@ -137,6 +141,15 @@ Reading the results:
 - Keep the game window focused and leave the mouse alone: an unfocused Bevy window updates at 60 Hz at most (`WinitSettings::game`), and VSync caps the frame rate at the display's, so the mean says little; the percentiles, the worst frame and the frames over 33 ms are the signal.
 - Compare the distance: the same `duration_ms` gives the same ticks, so the same distance, unless the player hit terrain or an unloaded chunk (flight stops there, collisions stay on). A shorter distance means the two runs did not cross the same terrain.
 - Dev builds (`opt-level = 0` for our crates) multiply main-thread costs: use them to find hot spots, not to judge pacing.
+
+## 4b. Menu check: the title screen loop on the real game (`cargo xtask menu-check`)
+
+```sh
+cargo build -p game --features debug_remote
+cargo xtask menu-check target/debug/game.exe
+```
+
+Starts the game on a throwaway world (`target/menu-check/worlds`, cleared first; the player's own worlds are untouched) and plays the loop a player would: title (Solo and Quit offered), Solo, wait for `in_game`, a player and the meshed terrain, leave, title without a notice, Solo again on the same world (it was saved, closed and unlocked), leave, Quit; then the game must exit with success, log no `ERROR` line (the Vulkan loader's messages about the machine's graphics layers, `wgpu_hal::vulkan::instance`, are counted apart: other software's overlays, not the game), and leave its `world.lock` free. Screenshots `target/debug-captures/menu-*.png` (title, in game, title again, twice): look at them. It opens the game window for about a minute: ask the user first. Run it after a change to the menus, the session lifecycle or the integrated server.
 
 ## 5. Traces (no code, dev builds only)
 

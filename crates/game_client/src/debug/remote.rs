@@ -30,6 +30,7 @@ pub mod camera;
 pub mod http;
 pub mod key;
 pub mod look;
+pub mod menu;
 pub mod screenshot;
 pub mod status;
 pub mod telemetry;
@@ -84,6 +85,7 @@ pub fn methods_plugin(app: &mut App) {
         camera::plugin,
         key::plugin,
         look::plugin,
+        menu::plugin,
         telemetry::plugin,
         toon::plugin,
     ));
@@ -158,6 +160,7 @@ mod tests {
                 camera::METHOD,
                 key::METHOD,
                 look::METHOD,
+                menu::METHOD,
                 telemetry::METHOD,
                 toon::METHOD,
             ])

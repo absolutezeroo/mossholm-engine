@@ -266,7 +266,11 @@ fn log_disconnected(
         return;
     }
     let Some(mut reconnect) = reconnect else {
-        warn!(reason = %disconnected.reason, "disconnected from the server");
+        if requested.is_some() {
+            info!(reason = %disconnected.reason, "disconnected from the server");
+        } else {
+            warn!(reason = %disconnected.reason, "disconnected from the server");
+        }
         if state.is_some_and(|state| *state.get() == AppState::Session)
             && let Some(next) = next.as_mut()
         {

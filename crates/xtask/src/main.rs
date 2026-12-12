@@ -26,6 +26,9 @@
 //!   terrain over the game's debug channel, then frame time percentiles, distance, chunks and
 //!   rendering diagnostics; `--compare a.jsonl b.jsonl` puts runs side by side
 //!   ([`fly_bench`]).
+//! - `cargo xtask menu-check <game executable> [options]`: the title screen loop on the real
+//!   game over its debug channel (Solo, play, leave, Solo again, Quit), screenshots, then no
+//!   `ERROR` line and the world unlocked ([`menu_check`]).
 //!
 //! Deliberately dependency-free.
 #![expect(
@@ -37,6 +40,7 @@ mod codemap;
 mod env_check;
 mod fly_bench;
 mod json;
+mod menu_check;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -192,6 +196,7 @@ fn main() -> ExitCode {
         Some("config-template") => config_template(args.iter().any(|a| a == "--check")),
         Some("codemap") => codemap::run(args.iter().any(|a| a == "--check")),
         Some("fly-bench") => fly_bench::run(args.get(1..).unwrap_or_default()),
+        Some("menu-check") => menu_check::run(args.get(1..).unwrap_or_default()),
         Some("help" | "--help" | "-h") | None => {
             print_help();
             Ok(())
@@ -211,8 +216,9 @@ fn main() -> ExitCode {
 
 fn print_help() {
     println!(
-        "cargo xtask <command>\n\n  ci                     all CI checks\n  check                  cargo check --workspace --all-targets\n  deps-check             layering rules between crates\n  env-check              environment read only by the configuration layers (INV-22)\n  sync-skills [--check]  .agents/skills -> .claude/skills\n  protocol-check [base]  require a PROTOCOL_VERSION bump if the protocol changed\n  config-template [--check]  write (or check) config/server.ron.example and config/client.ron.example\n  codemap [--check]      write (or check) docs/CODEMAP.md, and the graph target/codemap/index.html\n  fly-bench <game exe> [options]  fixed flight, frame time percentiles (see below)\n\n{}",
-        fly_bench::USAGE
+        "cargo xtask <command>\n\n  ci                     all CI checks\n  check                  cargo check --workspace --all-targets\n  deps-check             layering rules between crates\n  env-check              environment read only by the configuration layers (INV-22)\n  sync-skills [--check]  .agents/skills -> .claude/skills\n  protocol-check [base]  require a PROTOCOL_VERSION bump if the protocol changed\n  config-template [--check]  write (or check) config/server.ron.example and config/client.ron.example\n  codemap [--check]      write (or check) docs/CODEMAP.md, and the graph target/codemap/index.html\n  fly-bench <game exe> [options]  fixed flight, frame time percentiles (see below)\n  menu-check <game exe> [options]  the title screen loop on the real game (see below)\n\n{}\n\n{}",
+        fly_bench::USAGE,
+        menu_check::USAGE
     );
 }
 

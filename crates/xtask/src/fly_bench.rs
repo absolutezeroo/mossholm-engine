@@ -15,7 +15,7 @@
 //! [`crate::json`], the analysis ([`analysis`]) is a pure function of the JSONL lines.
 
 mod analysis;
-mod rpc;
+pub(crate) mod rpc;
 
 use std::fs::{self, File};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
@@ -49,10 +49,10 @@ cargo xtask fly-bench --compare <a.jsonl> [<b.jsonl> ...]
 
 /// The game's `RemoteSettings` defaults (`crates/game_client/src/debug/remote.rs`): the
 /// token file and log line are a contract with the game, relative to its working directory.
-const TOKEN_FILE: &str = "target/debug-remote/token";
-const LISTENING: &str = "debug remote listening on";
+pub(crate) const TOKEN_FILE: &str = "target/debug-remote/token";
+pub(crate) const LISTENING: &str = "debug remote listening on";
 const CANNOT_LISTEN: &str = "debug remote: cannot listen";
-const DEFAULT_PORT: u16 = 15742;
+pub(crate) const DEFAULT_PORT: u16 = 15742;
 /// `game/key`'s longest `duration_ms` (`RemoteSettings::max_key_duration_ms`).
 const MAX_HOLD_MS: u32 = 60_000;
 /// The fly double tap: two presses closer than the game's 300 ms window
@@ -180,44 +180,64 @@ fn unix_millis() -> u128 {
 }
 
 /// The game process, killed when dropped (also on every error path).
-struct Game {
-    child: Child,
+pub(crate) struct Game {
+    pub(crate) child: Child,
     log: PathBuf,
 }
 
 impl Game {
     fn start(options: &Options, root: &Path, log: PathBuf) -> Result<Self> {
+        // A world keeps the seed it was created with (`world.ron`): one world per seed.
+        let env: Vec<(&str, String)> = options
+            .seed
+            .map(|seed| {
+                vec![
+                    ("VOXEL_WORLD", format!("bench-{seed}")),
+                    ("VOXEL_SEED", seed.to_string()),
+                ]
+            })
+            .unwrap_or_default();
+        Self::spawn(&options.exe, root, log, &env)
+    }
+
+    /// Starts `exe` in `root` with `env` added, its output in `log`.
+    pub(crate) fn spawn(
+        exe: &Path,
+        root: &Path,
+        log: PathBuf,
+        env: &[(&str, String)],
+    ) -> Result<Self> {
         let out = File::create(&log).map_err(|e| format!("creating {}: {e}", log.display()))?;
         let err = out
             .try_clone()
             .map_err(|e| format!("opening {}: {e}", log.display()))?;
-        let mut command = Command::new(&options.exe);
+        let mut command = Command::new(exe);
         command
             .current_dir(root)
             .stdin(Stdio::null())
             .stdout(out)
-            .stderr(err);
-        // A world keeps the seed it was created with (`world.ron`): one world per seed.
-        if let Some(seed) = options.seed {
-            command
-                .env("VOXEL_WORLD", format!("bench-{seed}"))
-                .env("VOXEL_SEED", seed.to_string());
-        }
+            .stderr(err)
+            .envs(env.iter().map(|(name, value)| (*name, value)));
         let child = command
             .spawn()
-            .map_err(|e| format!("starting {}: {e}", options.exe.display()))?;
+            .map_err(|e| format!("starting {}: {e}", exe.display()))?;
         Ok(Self { child, log })
     }
 
+    /// The whole log so far.
+    pub(crate) fn log_text(&self) -> String {
+        fs::read_to_string(&self.log).unwrap_or_default()
+    }
+
     /// The last lines of the log, for an error message.
-    fn log_tail(&self) -> String {
+    pub(crate) fn log_tail(&self) -> String {
         let text = fs::read_to_string(&self.log).unwrap_or_default();
         let lines: Vec<&str> = text.lines().collect();
         lines[lines.len().saturating_sub(15)..].join("\n")
     }
 
     /// Fails if the game has exited.
-    fn check_alive(&mut self) -> Result<()> {
+    pub(crate) fn check_alive(&mut self) -> Result<()> {
         match self.child.try_wait() {
             Ok(None) => Ok(()),
             Ok(Some(status)) => Err(format!(
@@ -229,7 +249,7 @@ impl Game {
     }
 
     /// Waits for the debug channel's listening line.
-    fn wait_listening(&mut self, timeout: Duration) -> Result<()> {
+    pub(crate) fn wait_listening(&mut self, timeout: Duration) -> Result<()> {
         let deadline = Instant::now() + timeout;
         loop {
             self.check_alive()?;

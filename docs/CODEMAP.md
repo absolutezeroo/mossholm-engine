@@ -69,8 +69,8 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 
 - **`(crate root)`** `crates/xtask/src/main.rs`
-  - uses: `codemap`, `env_check`, `fly_bench`, `json`
-  - used by: `codemap`, `codemap::model`, `env_check`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`
+  - uses: `codemap`, `env_check`, `fly_bench`, `json`, `menu_check`
+  - used by: `codemap`, `codemap::model`, `env_check`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `menu_check`
 - **`codemap`** `crates/xtask/src/codemap.rs`: `cargo xtask codemap --check`: a map of the code, generated from the sources so that it cannot drift.
   - uses: `(crate root)`, `codemap::html`, `codemap::markdown`, `codemap::model`, `json`
   - used by: `(crate root)`
@@ -90,15 +90,18 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - used by: `(crate root)`
 - **`fly_bench`** `crates/xtask/src/fly_bench.rs`: `cargo xtask fly-bench`: a reproducible flight through freshly streamed terrain, measured through the game's debug channel (ADR 0027), to compare two builds like with like (`reports/Rendering performance.md`, step P0).
   - uses: `(crate root)`, `fly_bench::analysis`, `fly_bench::rpc`, `json`
-  - used by: `(crate root)`
+  - used by: `(crate root)`, `menu_check`
 - **`fly_bench::analysis`** `crates/xtask/src/fly_bench/analysis.rs`: Pure analysis of `game/telemetry` JSONL lines (format: `crates/game_client/src/debug/ remote/telemetry.rs`): frame time percentiles over every frame, distance flown, chunks streamed, and the rendering diagnostics, printed as a table with one column per run.
   - uses: `(crate root)`, `json`
   - used by: `fly_bench`
 - **`fly_bench::rpc`** `crates/xtask/src/fly_bench/rpc.rs`: JSON-RPC 2.0 calls to the game's local debug channel (ADR 0027): one HTTP/1.1 POST per connection over `std::net::TcpStream` to `127.0.0.1`, with the headers the channel requires (`Host`, bearer token, `Content-Type`, `Content-Length`, no `Origin`).
   - uses: `(crate root)`, `json`
-  - used by: `fly_bench`
+  - used by: `fly_bench`, `menu_check`
 - **`json`** `crates/xtask/src/json.rs`: A small JSON reader (xtask stays dependency-free): enough for the debug channel's JSON-RPC answers, the telemetry JSONL lines (`fly_bench`) and `cargo metadata` (`deps-check`).
-  - used by: `(crate root)`, `codemap`, `codemap::model`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`
+  - used by: `(crate root)`, `codemap`, `codemap::model`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `menu_check`
+- **`menu_check`** `crates/xtask/src/menu_check.rs`: `cargo xtask menu-check`: the menu loop on the real game, not a test harness (step M0-4b of `reports/First game menu M0.md`): the given executable (built with `--features debug_remote`) is started on a throwaway world and driven through its debug channel (ADR 0027) as a player would through the title screen: Solo, play, leave to the title, Solo again on the same world (it was saved, closed and unlocked), leave, Quit.
+  - uses: `(crate root)`, `fly_bench`, `fly_bench::rpc`, `json`
+  - used by: `(crate root)`
 
 ## game_content
 
@@ -307,7 +310,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `game_content::character`, `game_sim`, `game_net`, `app_state`, `character`, `debug`, `menu`, `net`, `player`, `player::camera`, `session`, `settings::view`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::slabs`, `toon`, `toon::lighting`, `toon::outline`, `ui`
   - used by: `game_client (bin)`, `game`
 - **`app_state`** `crates/game_client/src/app_state.rs`: The client's top-level state (ADR 0028, step M0-1): the title menu, a session with a server, or leaving one.
-  - used by: `(crate root)`, `menu::title`, `net::connection`, `net::pre_game`, `player::camera`, `session`, `terrain::chunks`, `game_client (bin)`, `game::integrated`
+  - used by: `(crate root)`, `debug::remote::menu`, `menu::title`, `net::connection`, `net::pre_game`, `player::camera`, `session`, `terrain::chunks`, `game_client (bin)`, `game::integrated`
 - **`character`** `crates/game_client/src/character.rs`: Modular voxel characters (step 1 of the pipeline in the "Optimized modular voxel characters" report): the skeleton glb is spawned once per player through `WorldAssetRoot`, the parts of its look become rigid children of the bones, and one shared `AnimationGraph` drives every character from its simulated motion.
   - uses: `game_content::character`, `character::animation`, `character::assets`, `character::material`, `character::spawn`
   - used by: `(crate root)`, `character::assets`, `character::spawn`
@@ -348,8 +351,8 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `game_voxel::spatial::fixed`, `game_voxel::spatial::raycast`, `game_protocol`, `game_sim::physics::movement`, `game_sim::physics::player`, `debug`, `debug::chord`, `debug::free_camera`, `debug::server_metrics`, `debug::status`, `player::control`, `units`
   - used by: `debug`, `debug::remote::status`
 - **`debug::remote`** `crates/game_client/src/debug/remote.rs`: Local debug channel for AI coding agents and scripts (feature `debug_remote`, ADR 0027): the Bevy Remote Protocol (JSON-RPC 2.0 over HTTP POST) on `127.0.0.1` only, with the method table pruned to read-only built-ins plus our `game/*` methods.
-  - uses: `debug::remote::camera`, `debug::remote::http`, `debug::remote::key`, `debug::remote::look`, `debug::remote::screenshot`, `debug::remote::status`, `debug::remote::telemetry`, `debug::remote::toon`
-  - used by: `debug`, `debug::remote::camera`, `debug::remote::key`, `debug::remote::look`, `debug::remote::screenshot`, `debug::remote::status`, `debug::remote::telemetry`, `debug::remote::toon`
+  - uses: `debug::remote::camera`, `debug::remote::http`, `debug::remote::key`, `debug::remote::look`, `debug::remote::menu`, `debug::remote::screenshot`, `debug::remote::status`, `debug::remote::telemetry`, `debug::remote::toon`
+  - used by: `debug`, `debug::remote::camera`, `debug::remote::key`, `debug::remote::look`, `debug::remote::menu`, `debug::remote::screenshot`, `debug::remote::status`, `debug::remote::telemetry`, `debug::remote::toon`
 - **`debug::remote::camera`** `crates/game_client/src/debug/remote/camera.rs`: `game/camera`: places the free camera (F4), switching it on if needed, so an agent can look at a place and take a screenshot.
   - uses: `debug::free_camera`, `debug::remote`
   - used by: `debug::remote`
@@ -361,6 +364,9 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `debug::remote`
 - **`debug::remote::look`** `crates/game_client/src/debug/remote/look.rs`: `game/look`: turns the player's orbit camera, as the mouse does.
   - uses: `debug::remote`, `player::camera`
+  - used by: `debug::remote`
+- **`debug::remote::menu`** `crates/game_client/src/debug/remote/menu.rs`: `game/menu`: the menus as a player sees them, and their buttons pressed as a click would (step M0-4b): `cargo xtask menu-check` drives the real game through it.
+  - uses: `app_state`, `debug::remote`, `net::pre_game`, `session`, `ui::button`
   - used by: `debug::remote`
 - **`debug::remote::screenshot`** `crates/game_client/src/debug/remote/screenshot.rs`: `game/screenshot {"name"?: "..."}`: captures the primary window to `<capture_dir>/<name>.png` and returns that absolute path at once.
   - uses: `debug::remote`, `debug::remote_settings`
@@ -405,7 +411,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `net`
 - **`net::pre_game`** `crates/game_client/src/net/pre_game.rs`: The client's side of the pre-game handshake (ADR 0012, amendments of 2026-12-07 and 2026-12-12) and its phases (`ClientPhase`, steps N8-5 and N8-6).
   - uses: `game_content::content_hash`, `game_content::snapshot`, `game_protocol::pre_game`, `game_sim::world`, `game_net::protocol`, `app_state`, `net::connection`, `session`, `terrain::chunks`
-  - used by: `net`
+  - used by: `debug::remote::menu`, `net`
 - **`net::view_distance`** `crates/game_client/src/net/view_distance.rs`: The view distance request (ADR 0014, amendment of 2026-12-10): the client asks for the radius of `ViewDistance` once connected and whenever the setting changes (`ClientIntent::SetViewDistance`); the server answers with the radius it grants (`WorldToClient::ViewDistance`, read by `world_sync`), at most its own cap.
   - uses: `game_protocol::edit`, `game_net::protocol`, `settings::view`
   - used by: `debug::status`, `net`, `net::world_sync`, `toon::fog`
@@ -426,7 +432,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `debug::overlay`, `debug::status`, `debug::views`, `net::players`, `player`, `player::camera`, `settings::layer`, `settings::sections`, `terrain::meshing`
 - **`session`** `crates/game_client/src/session.rs`: The client's session lifecycle (ADR 0028, step M0-2): leaving a session, on request or when the connection is lost, and the reset that makes the next session start from exactly the state of a fresh app.
   - uses: `game_sim::world`, `app_state`
-  - used by: `(crate root)`, `menu::title`, `net`, `net::connection`, `net::pre_game`, `net::world_sync`, `player::aim`, `player::control`, `terrain::chunks`, `terrain::meshing`, `game::integrated`
+  - used by: `(crate root)`, `debug::remote::menu`, `menu::title`, `net`, `net::connection`, `net::pre_game`, `net::world_sync`, `player::aim`, `player::control`, `terrain::chunks`, `terrain::meshing`, `game::integrated`
 - **`settings`** `crates/game_client/src/settings.rs`: Client settings (ADR 0020, INV-22): `client.ron` in the user config folder < allowlisted `VOXEL_*` variables (no command-line flag yet), read once at start-up, never in the tick.
   - uses: `game_content::config::check`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_net::connection`, `content`, `settings::layer`
   - used by: `settings::disk`, `settings::layer`, `game_client (bin)`
@@ -498,7 +504,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `(crate root)`
 - **`ui::button`** `crates/game_client/src/ui/button.rs`: The themed button: `bevy_ui_widgets::Button` (it triggers `Activate` on a click, or on Enter or Space while focused) with the `UiTheme` colours for hover, press and disabled.
   - uses: `ui::theme`
-  - used by: `menu::title`, `ui`
+  - used by: `debug::remote::menu`, `menu::title`, `ui`
 - **`ui::theme`** `crates/game_client/src/ui/theme.rs`: `UiTheme`: the sizes and colours of the menu widgets, in one place.
   - used by: `menu::title`, `ui`, `ui::button`
 - **`units`** `crates/game_client/src/units.rs`: The simulation's units for display and animation: `game_sim` counts lengths in fixed point (1/4096 of a block, `SUB_BLOCK_UNITS`) and velocities per tick (`TICK_HZ`); the client shows and animates blocks and blocks per second.
