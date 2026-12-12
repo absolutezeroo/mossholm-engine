@@ -11,6 +11,7 @@ mod coords;
 mod debug;
 mod net;
 mod player;
+mod session;
 pub mod settings;
 pub mod stop;
 mod terrain;
@@ -40,6 +41,8 @@ pub use net::connection::{ServerConnection, ServerTarget, Transport, authenticat
 /// The view distance the server granted (single player's tests read it).
 pub use net::view_distance::GrantedViewDistance;
 use player::camera::OrbitCamera;
+/// Leaving a session and the reset that ends it (ADR 0028, step M0-2).
+pub use session::{LeaveSession, SessionReset};
 pub use settings::ClientSettings;
 use terrain::chunks::PackLooks;
 pub use terrain::textures::BlockTextures;
@@ -64,6 +67,7 @@ impl Plugin for ClientCorePlugin {
             .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>())
             .add_plugins((
                 app_state::plugin,
+                session::plugin,
                 net::plugin,
                 terrain::chunks::plugin,
                 terrain::meshing::plugin,

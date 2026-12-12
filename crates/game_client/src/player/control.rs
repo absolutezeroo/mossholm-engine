@@ -178,6 +178,11 @@ pub struct SelectedBlock(pub usize);
 pub struct LocalEditCooldown(EditCooldown);
 
 pub fn plugin(app: &mut App) {
+    // A session's input state; `SelectedBlock` indexes the session's registry (ADR 0028).
+    crate::session::reset_on_leave::<JumpLatch>(app);
+    crate::session::reset_on_leave::<FlyToggle>(app);
+    crate::session::reset_on_leave::<LocalEditCooldown>(app);
+    crate::session::reset_on_leave::<SelectedBlock>(app);
     app.init_resource::<JumpLatch>()
         .init_resource::<FlyToggle>()
         .init_resource::<FlySpeed>()

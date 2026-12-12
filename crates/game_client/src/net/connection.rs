@@ -4,6 +4,7 @@
 //! chunk sync, players and input only see lightyear's client entity and the replicated
 //! entities.
 
+use crate::app_state::AppState;
 use std::hash::{BuildHasher, RandomState};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
@@ -132,7 +133,13 @@ pub fn plugin(app: &mut App) {
             (
                 connect.run_if(resource_exists::<ServerConnection>),
                 retry.run_if(resource_exists::<Reconnect>),
-            ),
+            )
+                // A connection belongs to a session (ADR 0028).
+                .run_if(in_state(AppState::Session)),
+        )
+        .add_systems(
+            OnExit(AppState::Session),
+            forget_connection.in_set(crate::session::SessionReset),
         )
         .add_observer(log_connected)
         .add_observer(log_disconnected);
@@ -221,6 +228,13 @@ fn retry(
     Ok(())
 }
 
+/// A session's end forgets its connection: a later one starts from its own
+/// [`ServerConnection`].
+fn forget_connection(mut commands: Commands<'_, '_>) {
+    commands.remove_resource::<ServerConnection>();
+    commands.remove_resource::<Reconnect>();
+}
+
 fn log_connected(
     trigger: On<'_, '_, Add<Connected>>,
     clients: Query<'_, '_, (), With<Client>>,
@@ -233,12 +247,15 @@ fn log_connected(
 }
 
 /// `Disconnected` is also inserted, with an unknown reason, when the client entity spawns.
-/// Before the first connection over UDP, a failure schedules a new attempt.
+/// Before the first connection over UDP, a failure schedules a new attempt; after it, a lost
+/// connection ends the session (ADR 0028).
 fn log_disconnected(
     trigger: On<'_, '_, Add<Disconnected>>,
     clients: Query<'_, '_, &Disconnected, With<Client>>,
     reconnect: Option<ResMut<'_, Reconnect>>,
     settings: Res<'_, ConnectionSettings>,
+    state: Option<Res<'_, State<AppState>>>,
+    mut next: Option<ResMut<'_, NextState<AppState>>>,
 ) {
     let Ok(disconnected) = clients.get(trigger.entity) else {
         return;
@@ -248,6 +265,11 @@ fn log_disconnected(
     }
     let Some(mut reconnect) = reconnect else {
         warn!(reason = %disconnected.reason, "disconnected from the server");
+        if state.is_some_and(|state| *state.get() == AppState::Session)
+            && let Some(next) = next.as_mut()
+        {
+            next.set_if_different(AppState::Leaving);
+        }
         return;
     };
     reconnect.failures = reconnect.failures.saturating_add(1);
@@ -308,7 +330,9 @@ mod tests {
         use lightyear::prelude::{Connecting, PeerId, RemoteId};
 
         let mut app = App::new();
-        app.add_plugins((MinimalPlugins, plugin))
+        app.add_plugins((MinimalPlugins, crate::app_state::plugin, plugin))
+            // A connection belongs to a session (ADR 0028).
+            .insert_state(AppState::Session)
             // Read by the hooks of lightyear's connection markers.
             .init_resource::<lightyear::prelude::NetworkingMetadata>()
             .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(

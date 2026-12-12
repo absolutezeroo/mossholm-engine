@@ -21,6 +21,7 @@ pub const REACH: f32 = to_blocks_f32(game_sim::EDIT_REACH);
 pub struct TargetedBlock(pub Option<RayHit>);
 
 pub fn plugin(app: &mut App) {
+    crate::session::reset_on_leave::<TargetedBlock>(app);
     app.init_resource::<TargetedBlock>()
         .add_systems(
             RunFixedMainLoop,

@@ -179,6 +179,10 @@ pub struct PackLooks(pub game_content::PackAppearances);
 pub fn plugin(app: &mut App) {
     app.init_resource::<ChunkEntities>()
         .init_resource::<Appearances>();
+    // Chunk entities carry `DespawnOnExit(AppState::Session)`; their table and the looks
+    // (resolved against the session's registry) go too (ADR 0028, step M0-2).
+    crate::session::reset_on_leave::<ChunkEntities>(app);
+    crate::session::reset_on_leave::<Appearances>(app);
 }
 
 /// Everything that puts chunk meshes in the scene: used by the async upload and by edits.
@@ -275,6 +279,7 @@ impl ChunkMeshes<'_, '_> {
         let origin = chunk_origin(pos);
         let mut entity = self.commands.spawn((
             TerrainChunk,
+            DespawnOnExit(crate::app_state::AppState::Session),
             Mesh3d(handle.clone()),
             Transform::from_translation(origin),
         ));

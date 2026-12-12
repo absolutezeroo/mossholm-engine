@@ -141,6 +141,9 @@ fn neighbours(pos: ChunkPos) -> impl Iterator<Item = ChunkPos> {
 }
 
 pub fn plugin(app: &mut App) {
+    // A new queue at a session's end: its in-flight tasks are dropped (cancelled), so no old
+    // mesh reaches the next session's world (ADR 0028, step M0-2).
+    crate::session::reset_on_leave::<MeshQueue>(app);
     // Chunks are queued by whatever inserts them (`net::world_sync`).
     app.init_resource::<MeshQueue>()
         .init_resource::<MeshingSettings>()

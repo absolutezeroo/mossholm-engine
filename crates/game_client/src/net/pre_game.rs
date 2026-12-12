@@ -82,6 +82,8 @@ pub fn plugin(app: &mut App) {
                 .after(MessageSystems::Receive),
         )
         .add_systems(Update, leave_a_silent_server.run_if(in_pre_game));
+    crate::session::reset_on_leave::<RequestedSnapshot>(app);
+    crate::session::reset_on_leave::<PreGameDeadline>(app);
 }
 
 /// The phase, read from the connection, the request and the registry every frame (never set

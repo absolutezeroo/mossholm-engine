@@ -17,6 +17,11 @@ mod tests;
 use bevy::prelude::*;
 
 pub fn plugin(app: &mut App) {
+    // A session's world state (ADR 0028, step M0-2).
+    crate::session::reset_on_leave::<world_sync::WorldInbox>(app);
+    crate::session::reset_on_leave::<world_sync::ChunkRevisions>(app);
+    crate::session::reset_on_leave::<edits::PredictedEdits>(app);
+    crate::session::reset_on_leave::<view_distance::GrantedViewDistance>(app);
     app.add_plugins((
         connection::plugin,
         world_sync::plugin,

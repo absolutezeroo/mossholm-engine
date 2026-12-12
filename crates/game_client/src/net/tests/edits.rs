@@ -302,6 +302,38 @@ impl Game {
     /// A client app beyond the game's two, with netcode id `id` (another client's id is
     /// allowed: netcode then refuses it), connecting through a new in-memory link from `port`
     /// (distinct from every other link's); step it with [`Game::step_with`].
+    /// Client `i` joins again (netcode id `id`) in its own app, after leaving: a new
+    /// in-memory link from `port` and a new client entity, as a new session (ADR 0028).
+    pub(super) fn rejoin(&mut self, i: usize, id: u64, port: u16) {
+        let world = self.server.world_mut();
+        let endpoint = world
+            .query_filtered::<Entity, With<NetcodeServer>>()
+            .single(world)
+            .unwrap();
+        let (client_io, server_io) = CrossbeamIo::new_pair();
+        self.server.world_mut().spawn((
+            LinkOf { endpoint },
+            Link::default(),
+            PeerAddr(peer_addr(port)),
+            Linked,
+            server_io,
+            ping(),
+        ));
+        let (app, entity) = &mut self.clients[i];
+        app.world_mut()
+            .resource_mut::<NextState<crate::AppState>>()
+            .set_if_different(crate::AppState::Session);
+        let world = app.world_mut();
+        let mut commands = world.commands();
+        *entity = crate::net::connection::spawn_client(
+            &mut commands,
+            authentication(id),
+            (client_io, ping()),
+        )
+        .unwrap();
+        world.flush();
+    }
+
     pub(super) fn extra_client(&mut self, id: u64, port: u16) -> ExtraClient {
         let world = self.server.world_mut();
         let endpoint = world

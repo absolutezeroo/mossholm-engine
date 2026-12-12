@@ -1,0 +1,97 @@
+//! The client's session lifecycle (ADR 0028, step M0-2): leaving a session, on request or when
+//! the connection is lost, and the reset that makes the next session start from exactly the
+//! state of a fresh app.
+//!
+//! Leaving: [`LeaveSession`] triggers lightyear's `Disconnect` on the client entity while it is
+//! still linked and moves to [`AppState::Leaving`]; a lost connection moves there too
+//! (`net::connection`). Leaving `Session` runs the [`SessionReset`] set: each plugin resets what
+//! it owns there ([`reset_on_leave`] for a resource with a `Default`), session entities carry
+//! `DespawnOnExit(AppState::Session)`. lightyear resets its own state on `Disconnected`
+//! (replicated entities, message receivers, timelines). The client entity is despawned two
+//! frames into `Leaving`, never in the frame of the `Disconnect`: its disconnect packets leave
+//! in that frame's `PostUpdate`, and a rejoin before the server hears them is refused
+//! (`ClientIdInUse`). A later session spawns a new client entity (a connect token expires, an
+//! in-memory link cannot be reused).
+
+use bevy::ecs::component::Mutable;
+use bevy::prelude::*;
+use game_sim::{Blocks, VoxelWorld};
+use lightyear::prelude::client::{Client, Connected, Connecting, Disconnect};
+
+use crate::app_state::AppState;
+
+/// Leave the current session: disconnect, reset, back to the title.
+#[derive(Event, Clone, Copy, Debug, Default)]
+pub struct LeaveSession;
+
+/// The systems that reset the client's session state, run when leaving `AppState::Session`.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct SessionReset;
+
+/// Updates spent in `Leaving` before the client entity is despawned: one full frame after the
+/// state changed, so the frame that triggered `Disconnect` sent its packets.
+const LEAVING_FRAMES: u32 = 2;
+
+pub fn plugin(app: &mut App) {
+    app.add_observer(leave_on_request)
+        .add_systems(Update, finish_leaving.run_if(in_state(AppState::Leaving)));
+    // The registry is the session's (installed by the handshake) and the world its server's.
+    reset_on_leave::<VoxelWorld>(app);
+    app.add_systems(
+        OnExit(AppState::Session),
+        remove_registry.in_set(SessionReset),
+    );
+}
+
+/// Resets the resource `R` to its default when a session ends, if the app has it (a headless
+/// app lacks the windowed plugins' resources).
+pub fn reset_on_leave<R: Resource<Mutability = Mutable> + Default>(app: &mut App) {
+    app.add_systems(OnExit(AppState::Session), reset::<R>.in_set(SessionReset));
+}
+
+fn reset<R: Resource<Mutability = Mutable> + Default>(resource: Option<ResMut<'_, R>>) {
+    if let Some(mut resource) = resource {
+        *resource = R::default();
+    }
+}
+
+fn remove_registry(mut commands: Commands<'_, '_>) {
+    commands.remove_resource::<Blocks>();
+}
+
+/// Disconnects every client entity still linked and leaves the session.
+fn leave_on_request(
+    _: On<'_, '_, LeaveSession>,
+    clients: Query<'_, '_, Entity, (With<Client>, Or<(With<Connected>, With<Connecting>)>)>,
+    state: Option<Res<'_, State<AppState>>>,
+    mut next: ResMut<'_, NextState<AppState>>,
+    mut commands: Commands<'_, '_>,
+) {
+    if state.is_none_or(|state| *state.get() != AppState::Session) {
+        return;
+    }
+    for client in &clients {
+        commands.trigger(Disconnect { entity: client });
+    }
+    info!("leaving the session");
+    next.set_if_different(AppState::Leaving);
+}
+
+/// Two frames into `Leaving`: despawns the old client entities (their disconnect packets went
+/// out) and goes back to the title.
+fn finish_leaving(
+    clients: Query<'_, '_, Entity, With<Client>>,
+    mut frames: Local<'_, u32>,
+    mut next: ResMut<'_, NextState<AppState>>,
+    mut commands: Commands<'_, '_>,
+) {
+    *frames += 1;
+    if *frames < LEAVING_FRAMES {
+        return;
+    }
+    *frames = 0;
+    for client in &clients {
+        commands.entity(client).despawn();
+    }
+    next.set_if_different(AppState::Title);
+}

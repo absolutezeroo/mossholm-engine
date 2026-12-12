@@ -10,6 +10,7 @@ mod edits;
 mod harness;
 mod players;
 mod registry;
+mod session;
 mod streaming;
 
 use bevy::platform::time::Instant;
@@ -35,6 +36,7 @@ use lightyear::prelude::{
 
 use super::ClientPhase;
 use super::view_distance::GrantedViewDistance;
+use crate::AppState;
 use crate::character::Character;
 use crate::player::camera::CameraTarget;
 use crate::player::control::LocalPlayer;
@@ -210,6 +212,11 @@ impl Net {
     fn block(&self, name: &str) -> BlockId {
         self.registry.id_of(name).unwrap()
     }
+}
+
+/// The client's top-level state.
+fn app_state(client: &App) -> AppState {
+    *client.world().resource::<State<AppState>>().get()
 }
 
 /// The client's phase with the server.
@@ -642,12 +649,14 @@ fn a_block_id_outside_the_registry_disconnects_the_client() {
                 .get::<Disconnected>(net.client_entity)
                 .is_some()
         });
-        net.step();
-        assert_eq!(*net_phase(&net.client), ClientPhase::Offline, "{case}");
+        // Checked in the frame of the disconnection, before the session's reset.
         let world = net.client_world();
         assert!(world.chunk(ChunkPos::new(9, 0, 0)).is_none());
         assert!(world.chunk(after).is_none(), "nothing after it is applied");
         assert_eq!(world.block(BlockPos::new(5, 5, 5)), Some(stone));
+        // A lost connection ends the session (ADR 0028): back to the title, world reset.
+        net.step_until(|net| app_state(&net.client) == AppState::Title);
+        assert_eq!(net.client_world().len(), 0);
     }
 }
 
@@ -678,7 +687,7 @@ fn a_client_waits_for_the_announcement_then_leaves_a_silent_server() {
             .is_some()
     });
     net.step();
-    assert_eq!(*net_phase(&net.client), ClientPhase::Offline);
+    net.step_until(|net| app_state(&net.client) == AppState::Title);
 }
 
 /// Step N8-5: the handshake installs the registry; leaving the server removes it.
@@ -691,7 +700,7 @@ fn the_registry_is_installed_in_game_and_removed_when_the_client_leaves() {
     assert_eq!(net.client.world().resource::<Blocks>().0, net.registry);
     let entity = net.client_entity;
     net.client.world_mut().trigger(Disconnect { entity });
-    net.step_until(|net| *net_phase(&net.client) == ClientPhase::Offline);
+    net.step_until(|net| app_state(&net.client) == AppState::Title);
     net.step();
     assert!(!net.client.world().contains_resource::<Blocks>());
 }
@@ -766,7 +775,7 @@ fn a_tampered_snapshot_disconnects_the_client() {
     });
     net.step();
     assert!(!net.client.world().contains_resource::<Blocks>());
-    assert_eq!(*net_phase(&net.client), ClientPhase::Offline);
+    net.step_until(|net| app_state(&net.client) == AppState::Title);
 }
 
 /// The snapshot of a registry holding air alone: well formed, and never the core's.
@@ -853,7 +862,7 @@ fn a_valid_snapshot_after_a_refused_one_is_ignored() {
         net.step();
     }
     assert!(!net.client.world().contains_resource::<Blocks>());
-    assert_eq!(*net_phase(&net.client), ClientPhase::Offline);
+    net.step_until(|net| app_state(&net.client) == AppState::Title);
     assert_eq!(net.server.world().resource::<ReadyCount>().0, 0);
     // Nothing of the valid snapshot was used: its looks were never resolved.
     let appearances = net
