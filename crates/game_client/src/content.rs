@@ -44,7 +44,12 @@ pub fn load_humanoid(content_dir: &Path) -> anyhow::Result<CharacterDef> {
 }
 
 /// The block appearances and textures of the core pack (`<content_dir>/core/assets/`, ADR
-/// 0022), resolved against `registry`: every appearance and texture error is reported at once.
+/// 0022), resolved against `registry` tolerantly (step N8-5, decision D11): the pack's files
+/// are checked on their own (every appearance and texture error is reported at once), then a
+/// block of `registry` without a file is drawn with the missing texture tinted by its map
+/// colour (named in [`BlockTextures::missing`], logged by `build_app`), and a file for a block
+/// `registry` lacks is ignored. The
+/// registry may be the server's: its blocks keep their flags whatever this client's files are.
 pub fn load_block_textures(
     content_dir: &Path,
     registry: &BlockRegistry,
@@ -52,22 +57,24 @@ pub fn load_block_textures(
     let dir = content_dir.join(CORE_PACK_ID);
     let textures_dir = dir.join("assets/textures/blocks");
     let texture_files = list_files(&textures_dir)?;
-    let resolved = game_content::load_core_appearances(
+    let pack = game_content::parse_core_appearances(
         &dir.display().to_string(),
-        registry,
         &read_block_files(&dir.join("assets/blocks"))?,
         &texture_files,
     )
     .context("loading the core block appearances")?;
+    let resolved = pack.resolve(registry);
 
-    let mut decoded = Vec::with_capacity(resolved.textures.len());
-    for name in &resolved.textures {
+    let mut decoded = Vec::with_capacity(pack.textures.len());
+    for name in &pack.textures {
         decoded.push(decode_texture(&textures_dir, name)?);
     }
-    BlockTextures::new(resolved.blocks, decoded).map_err(|errors| {
-        let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
-        anyhow::anyhow!("{} block texture error(s):{list}", errors.len())
-    })
+    BlockTextures::new(resolved.blocks, decoded)
+        .map(|textures| textures.with_missing(resolved.missing))
+        .map_err(|errors| {
+            let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
+            anyhow::anyhow!("{} block texture error(s):{list}", errors.len())
+        })
 }
 
 /// Reads and decodes `<dir>/<name>.png` into RGBA8.

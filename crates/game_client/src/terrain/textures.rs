@@ -66,6 +66,9 @@ pub struct BlockTextures {
     layers: Vec<Vec<u8>>,
     /// `names[i]` is the name of layer `i + 1` (layer 0, the missing texture, has none).
     names: Vec<String>,
+    /// The blocks of the registry drawn with the missing texture for want of a local
+    /// appearance file (step N8-5): `build_app` logs each once.
+    pub missing: Vec<String>,
 }
 
 impl BlockTextures {
@@ -92,10 +95,17 @@ impl BlockTextures {
                 appearances,
                 layers,
                 names,
+                missing: Vec::new(),
             })
         } else {
             Err(errors)
         }
+    }
+
+    /// The same, naming the blocks without a local appearance ([`Self::missing`]).
+    pub fn with_missing(mut self, missing: Vec<String>) -> Self {
+        self.missing = missing;
+        self
     }
 
     /// The layer of the texture called `name`, if the array holds it.

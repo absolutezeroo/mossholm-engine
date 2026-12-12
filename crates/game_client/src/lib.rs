@@ -89,10 +89,18 @@ pub fn build_app(
     let ambient_brightness = settings.sections.lighting.ambient_brightness;
     settings.insert_into(&mut app);
     app.add_plugins((
-        stop::default_plugins(DefaultPlugins.set(asset_plugin(content_dir)), &stop_requests),
+        stop::default_plugins(
+            DefaultPlugins.set(asset_plugin(content_dir)),
+            &stop_requests,
+        ),
         ClientCorePlugin,
     ))
-        .add_plugins(character::CharacterPlugin(humanoid))
+    .add_plugins(character::CharacterPlugin(humanoid));
+    // Logged here, once `LogPlugin` runs (the textures were loaded before the app).
+    for name in &textures.missing {
+        warn!(block = %name, "no local appearance: drawn with the missing texture");
+    }
+    app
         // ponytail: the local core pack until the server sends its registry (steps N7, N8).
         .insert_resource(Blocks(registry))
         .insert_resource(appearances)

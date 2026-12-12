@@ -26,8 +26,8 @@ pub mod test_support;
 mod worldgen;
 
 pub use appearance::{
-    AppearanceEntry, FaceName, MAX_TEXTURE_LAYERS, ResolvedAppearances, Textures, Tint,
-    load_core_appearances,
+    AppearanceEntry, FaceName, MAX_TEXTURE_LAYERS, PackAppearances, ResolvedAppearances, Textures,
+    Tint, TolerantAppearances, load_core_appearances, parse_core_appearances,
 };
 pub use blocks::{
     BlockEntry, BlockTableError, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,

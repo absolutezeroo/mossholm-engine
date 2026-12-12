@@ -5,8 +5,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::{
-    BlockAppearance, BlockAppearances, BlockFlags, BlockId, BlockRegistry, Face, FaceFlags,
-    FaceTexture,
+    AIR_NAME, BlockAppearance, BlockAppearances, BlockFlags, BlockId, BlockRegistry, Face,
+    FaceFlags, FaceTexture,
 };
 use serde::Deserialize;
 
@@ -170,7 +170,9 @@ pub struct ResolvedAppearances {
 /// Every block but `core:air` needs an appearance, except a world's placeholders (flag
 /// `UNKNOWN`, a block no pack defines anymore, ADR 0009), which get the missing texture and
 /// may not have one. All errors are reported at once, each
-/// naming its file, with the line of the offending value for unknown names.
+/// naming its file, with the line of the offending value for unknown names. The strict check
+/// of a pack against its own blocks; a client resolving the server's registry uses
+/// [`parse_core_appearances`] and [`PackAppearances::resolve`] instead.
 pub fn load_core_appearances<S: AsRef<str>>(
     pack_dir: &str,
     registry: &BlockRegistry,
@@ -179,11 +181,154 @@ pub fn load_core_appearances<S: AsRef<str>>(
 ) -> Result<ResolvedAppearances, LoadError> {
     let mut errors = Vec::new();
     let textures = texture_names(pack_dir, texture_files, &mut errors);
+    let (entries, files_of) = read_entries(
+        pack_dir,
+        Some(registry),
+        appearance_files,
+        &textures,
+        &mut errors,
+    );
+    for (_, name, flags, _) in registry.iter().skip(1) {
+        // A placeholder has no file: it is drawn with the missing texture.
+        if !files_of.contains(name) && !flags.contains(BlockFlags::UNKNOWN) {
+            errors.push(ContentError::MissingEntry {
+                at: format!("{pack_dir}/assets/blocks"),
+                name: name.to_owned(),
+            });
+        }
+    }
+    let used = used_textures(pack_dir, &entries, &textures, &mut errors);
+    if !errors.is_empty() {
+        return Err(LoadError::Invalid(errors));
+    }
+    let pack = PackAppearances::build(&used, &entries);
+    let blocks = registry
+        .iter()
+        .map(|(_, name, _, _)| {
+            pack.by_name
+                .get(name)
+                .copied()
+                .unwrap_or(BlockAppearance::MISSING)
+        })
+        .collect();
+    Ok(ResolvedAppearances {
+        textures: pack.textures,
+        blocks: BlockAppearances::new(blocks),
+    })
+}
 
+/// The core pack's appearances, checked on their own and turned into texture layers, before
+/// any registry (step N8-5, ADR 0012 amendment of 2026-12-12, decision D11): a networked
+/// client reads them at start-up, builds its texture array from [`textures`](Self::textures),
+/// and gives each block of the registry the server sends its appearance by name
+/// ([`resolve`](Self::resolve)). A block the client has no file for still plays with the
+/// server's flags; a file no block of that registry names is ignored.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct PackAppearances {
+    /// Texture names in layer order, starting at layer 1 (layer 0 is the missing texture):
+    /// every texture an appearance file uses, sorted by name.
+    pub textures: Vec<String>,
+    /// Each file's appearance, by block name (`core:stone`).
+    by_name: BTreeMap<String, BlockAppearance>,
+}
+
+/// A registry's appearances resolved tolerantly ([`PackAppearances::resolve`]).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct TolerantAppearances {
+    /// Indexed by `BlockId`, like the registry.
+    pub blocks: BlockAppearances,
+    /// The blocks drawn with the missing texture for want of a local file (placeholders and
+    /// air excluded), in id order: the client logs each once.
+    pub missing: Vec<String>,
+}
+
+impl PackAppearances {
+    fn build(used: &[&str], entries: &BTreeMap<String, AppearanceEntry>) -> Self {
+        let layer_of: BTreeMap<&str, u16> = used
+            .iter()
+            .enumerate()
+            // At most 255 entries (checked by `used_textures`): `i + 1` fits in u16.
+            .map(|(i, &name)| (name, u16::try_from(i + 1).unwrap_or(u16::MAX)))
+            .collect();
+        Self {
+            textures: used.iter().map(|&name| name.to_owned()).collect(),
+            by_name: entries
+                .iter()
+                .map(|(name, entry)| (name.clone(), resolve(entry, &layer_of)))
+                .collect(),
+        }
+    }
+
+    /// Every block of `registry` gets the appearance of the file of its name. A block without
+    /// one is drawn with the missing texture tinted by its map colour (it keeps the registry's
+    /// flags: prediction and culling never depend on local files), a world's placeholder
+    /// (`UNKNOWN`) and air with the plain missing texture; files for blocks the registry does
+    /// not have are ignored.
+    pub fn resolve(&self, registry: &BlockRegistry) -> TolerantAppearances {
+        let mut missing = Vec::new();
+        let blocks = registry
+            .iter()
+            .map(|(id, name, flags, color)| match self.by_name.get(name) {
+                Some(&appearance) => appearance,
+                None if id == BlockId::AIR || flags.contains(BlockFlags::UNKNOWN) => {
+                    BlockAppearance::MISSING
+                }
+                None => {
+                    missing.push(name.to_owned());
+                    missing_tinted(color)
+                }
+            })
+            .collect();
+        TolerantAppearances {
+            blocks: BlockAppearances::new(blocks),
+            missing,
+        }
+    }
+}
+
+/// The missing texture on every face, tinted by `color` (a block's map colour), so a block
+/// the client has no file for is still told apart from its neighbours.
+fn missing_tinted(color: [u8; 3]) -> BlockAppearance {
+    let mut appearance = BlockAppearance::MISSING;
+    for face in &mut appearance.faces {
+        face.flags = face.flags.union(FaceFlags::TINTED);
+    }
+    appearance.tint = color;
+    appearance
+}
+
+/// Parses and checks the `core` pack's appearance files on their own (names, textures,
+/// tints, rotations, the layer cap), for [`PackAppearances::resolve`]. Same arguments and
+/// errors as [`load_core_appearances`], without the checks against a registry.
+pub fn parse_core_appearances<S: AsRef<str>>(
+    pack_dir: &str,
+    appearance_files: &[(S, S)],
+    texture_files: &[S],
+) -> Result<PackAppearances, LoadError> {
+    let mut errors = Vec::new();
+    let textures = texture_names(pack_dir, texture_files, &mut errors);
+    let (entries, _) = read_entries(pack_dir, None, appearance_files, &textures, &mut errors);
+    let used = used_textures(pack_dir, &entries, &textures, &mut errors);
+    if !errors.is_empty() {
+        return Err(LoadError::Invalid(errors));
+    }
+    Ok(PackAppearances::build(&used, &entries))
+}
+
+/// Each appearance file parsed and checked, by block name; with a `registry`, a file naming
+/// no block of it (or a placeholder) is an error and skipped. Also the names that have a
+/// file, parsed or not (a file that does not parse is reported once, not also as missing).
+fn read_entries<S: AsRef<str>>(
+    pack_dir: &str,
+    registry: Option<&BlockRegistry>,
+    appearance_files: &[(S, S)],
+    textures: &BTreeSet<&str>,
+    errors: &mut Vec<ContentError>,
+) -> (BTreeMap<String, AppearanceEntry>, BTreeSet<String>) {
     // implicit_some: the file writes `tint: (..)`, not `tint: Some((..))`.
     let options =
         ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
-    let mut entries: BTreeMap<BlockId, AppearanceEntry> = BTreeMap::new();
+    let mut entries = BTreeMap::new();
     let mut files_of = BTreeSet::new();
     for (path, src) in appearance_files {
         let (path, src) = (path.as_ref(), src.as_ref());
@@ -196,43 +341,44 @@ pub fn load_core_appearances<S: AsRef<str>>(
             continue;
         };
         let name = format!("{CORE_PACK_ID}:{stem}");
-        let id = match registry.id_of(&name) {
-            Some(BlockId::AIR) => {
-                errors.push(ContentError::OutOfRange {
-                    at: file,
-                    expected: "no appearance for `core:air`, which is never drawn",
-                });
-                continue;
-            }
+        if name == AIR_NAME {
+            errors.push(ContentError::OutOfRange {
+                at: file,
+                expected: "no appearance for `core:air`, which is never drawn",
+            });
+            continue;
+        }
+        if let Some(registry) = registry {
             // A world's placeholder for a block no pack defines (ADR 0009) is not a block of
             // this pack either.
-            Some(id) if !registry.is(id, BlockFlags::UNKNOWN) => id,
-            Some(_) | None => {
+            let known = registry
+                .id_of(&name)
+                .is_some_and(|id| !registry.is(id, BlockFlags::UNKNOWN));
+            if !known {
                 errors.push(ContentError::UnknownBlock { at: file, name });
                 continue;
             }
-        };
-        // A file that does not parse is reported once, not also as a missing appearance.
-        files_of.insert(id);
+        }
+        files_of.insert(name.clone());
         match parse_ron_with::<AppearanceEntry>(&options, src) {
             Ok(entry) => {
-                check_entry(&file, src, &entry, &textures, &mut errors);
-                entries.insert(id, entry);
+                check_entry(&file, src, &entry, textures, errors);
+                entries.insert(name, entry);
             }
             Err(error) => errors.push(ContentError::Parse { file, error }),
         }
     }
-    for (id, name, flags, _) in registry.iter().skip(1) {
-        // A placeholder has no file: it is drawn with the missing texture.
-        if !files_of.contains(&id) && !flags.contains(BlockFlags::UNKNOWN) {
-            errors.push(ContentError::MissingEntry {
-                at: format!("{pack_dir}/assets/blocks"),
-                name: name.to_owned(),
-            });
-        }
-    }
+    (entries, files_of)
+}
 
-    // Only the textures blocks use become layers (the core pack ships some for later stages).
+/// The textures the entries use, sorted (only they become layers: the core pack ships some
+/// for later stages), checked against the layer cap.
+fn used_textures<'a>(
+    pack_dir: &str,
+    entries: &'a BTreeMap<String, AppearanceEntry>,
+    textures: &BTreeSet<&str>,
+    errors: &mut Vec<ContentError>,
+) -> Vec<&'a str> {
     let used: BTreeSet<&str> = entries
         .values()
         .flat_map(|entry| entry.textures.slots())
@@ -246,28 +392,7 @@ pub fn load_core_appearances<S: AsRef<str>>(
                        texture, the WebGPU minimum)",
         });
     }
-    if !errors.is_empty() {
-        return Err(LoadError::Invalid(errors));
-    }
-
-    let layer_of: BTreeMap<&str, u16> = used
-        .iter()
-        .enumerate()
-        // At most 255 entries (checked above): `i + 1` fits in u16.
-        .map(|(i, &name)| (name, u16::try_from(i + 1).unwrap_or(u16::MAX)))
-        .collect();
-    let blocks = registry
-        .ids()
-        .map(|id| {
-            entries
-                .get(&id)
-                .map_or(BlockAppearance::MISSING, |entry| resolve(entry, &layer_of))
-        })
-        .collect();
-    Ok(ResolvedAppearances {
-        textures: used.into_iter().map(str::to_owned).collect(),
-        blocks: BlockAppearances::new(blocks),
-    })
+    used.into_iter().collect()
 }
 
 /// The stems of the valid texture file names; an error for each other entry.
@@ -784,5 +909,92 @@ mod tests {
         }
         let fits = load_core_appearances(CORE_DIR, &registry, &appearances, &pngs).unwrap();
         assert_eq!(fits.textures.len() + 1, MAX_TEXTURE_LAYERS);
+    }
+
+    /// Step N8-5: the tolerant path gives the core registry exactly what the strict one does.
+    #[test]
+    fn the_core_pack_resolves_the_same_both_ways() {
+        let registry = core_registry();
+        let strict = load_core_appearances(
+            CORE_DIR,
+            &registry,
+            CORE_APPEARANCE_FILES,
+            CORE_TEXTURE_FILES,
+        )
+        .unwrap();
+        let pack =
+            parse_core_appearances(CORE_DIR, CORE_APPEARANCE_FILES, CORE_TEXTURE_FILES).unwrap();
+        assert_eq!(pack.textures, strict.textures);
+        let tolerant = pack.resolve(&registry);
+        assert_eq!(tolerant.blocks, strict.blocks);
+        assert!(tolerant.missing.is_empty());
+    }
+
+    /// Step N8-5 (decision D11): against the server's registry, a block the client has no
+    /// file for is drawn with the missing texture tinted by its map colour and listed; a file
+    /// for a block the registry lacks is ignored; a world's placeholder keeps the plain
+    /// missing texture and is not listed.
+    #[test]
+    fn a_server_registry_resolves_tolerantly() {
+        let files = [
+            ("a.ron", r#"(textures: all("stone"))"#),
+            ("gone.ron", r#"(textures: all("dirt"))"#),
+        ];
+        let pack = parse_core_appearances(CORE_DIR, &files, TEXTURES).unwrap();
+        assert_eq!(
+            pack.textures,
+            ["dirt", "stone"],
+            "every file's textures are layers"
+        );
+        // air, `core:a` (a file), `core:b` (no file, map colour (1, 2, 3)), and a placeholder.
+        let registry = BlockRegistry::new(vec![
+            game_voxel::BlockDef {
+                name: AIR_NAME.to_owned(),
+                flags: BlockFlags::default(),
+                color: [0; 3],
+            },
+            game_voxel::BlockDef {
+                name: "core:a".to_owned(),
+                flags: BlockFlags::SOLID,
+                color: [9; 3],
+            },
+            game_voxel::BlockDef {
+                name: "core:b".to_owned(),
+                flags: BlockFlags::SOLID,
+                color: [1, 2, 3],
+            },
+            game_voxel::BlockDef {
+                name: "core:old".to_owned(),
+                flags: BlockFlags::UNKNOWN_BLOCK,
+                color: crate::UNKNOWN_BLOCK_COLOR,
+            },
+        ])
+        .unwrap();
+        let resolved = pack.resolve(&registry);
+        assert_eq!(resolved.missing, ["core:b"]);
+        let a = resolved.blocks.get(BlockId(1));
+        assert!(
+            a.faces.iter().all(|face| face.layer == 2),
+            "stone is layer 2"
+        );
+        let b = resolved.blocks.get(BlockId(2));
+        assert!(
+            b.faces
+                .iter()
+                .all(|face| face.layer == MISSING_TEXTURE_LAYER
+                    && face.flags.contains(FaceFlags::TINTED))
+        );
+        assert_eq!(b.tint, [1, 2, 3]);
+        assert_eq!(resolved.blocks.get(BlockId(3)), BlockAppearance::MISSING);
+        assert_eq!(resolved.blocks.get(BlockId::AIR), BlockAppearance::MISSING);
+    }
+
+    /// The pack's own rules still hold without a registry: an unknown texture is an error.
+    #[test]
+    fn appearance_files_are_checked_without_a_registry() {
+        let files = [("a.ron", r#"(textures: all("nope"))"#)];
+        assert!(parse_core_appearances(CORE_DIR, &files, TEXTURES).is_err());
+        let air = [("air.ron", r#"(textures: all("stone"))"#)];
+        assert!(parse_core_appearances(CORE_DIR, &air, TEXTURES).is_err());
     }
 }
