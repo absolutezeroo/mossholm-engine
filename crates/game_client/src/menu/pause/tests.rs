@@ -229,13 +229,20 @@ fn the_lan_line_and_button_follow_the_status() {
     assert_eq!(shown(&app), "Could not open to LAN: no network");
 
     let address = "192.168.1.20:51234".parse().unwrap();
-    *app.world_mut().resource_mut::<LanStatus>() = LanStatus::Open(address);
+    *app.world_mut().resource_mut::<LanStatus>() = LanStatus::Open {
+        address,
+        code: 4_321,
+    };
     app.update();
     assert!(
         app.world().get_entity(button).is_err(),
         "the button goes once open"
     );
-    assert_eq!(shown(&app), "Open to LAN on 192.168.1.20:51234");
+    assert_eq!(
+        shown(&app),
+        "Open to LAN on 192.168.1.20:51234, access code 004321\n\
+         Give them only to people on your network: anyone on it can read them."
+    );
     assert_eq!(app.world().resource::<InputFocus>().get(), Some(resume));
 }
 

@@ -221,7 +221,7 @@ fn show_lan_status(
             LanStatus::Opening => {
                 commands.entity(button).insert(InteractionDisabled);
             }
-            LanStatus::Open(_) => {
+            LanStatus::Open { .. } => {
                 // A focused button that goes would leave the keyboard nowhere: Resume takes it.
                 if let Some(focus) = focus.as_mut()
                     && focus.get() == Some(button)

@@ -778,18 +778,23 @@ fn open_to_lan_binds_the_servers_udp_port_and_closes_with_the_session() {
     update_until(&mut client, |app| {
         matches!(
             *app.world().resource::<game_client::LanStatus>(),
-            game_client::LanStatus::Open(_)
+            game_client::LanStatus::Open { .. }
         )
     });
-    let game_client::LanStatus::Open(address) =
+    let game_client::LanStatus::Open { address, code } =
         client.world().resource::<game_client::LanStatus>().clone()
     else {
         unreachable!()
     };
     assert!(address.ip().is_loopback());
+    assert!(code <= game_protocol::MAX_ACCESS_CODE);
     assert!(
         std::net::UdpSocket::bind(address).is_err(),
-        "the server holds {address}"
+        "the server holds UDP {address}"
+    );
+    assert!(
+        std::net::TcpListener::bind(address).is_err(),
+        "the token service holds TCP {address}"
     );
     // Asked again: nothing more (already open).
     client.world_mut().trigger(game_client::OpenLan);
@@ -803,28 +808,48 @@ fn open_to_lan_binds_the_servers_udp_port_and_closes_with_the_session() {
         game_client::LanStatus::Closed
     );
     finish(&client).unwrap();
+    // The world closed: both ports are free again (the token service stopped with it).
+    assert!(std::net::UdpSocket::bind(address).is_ok());
+    assert!(std::net::TcpListener::bind(address).is_ok());
 }
 
-/// Step LAN-1 (review of LAN-1b): once the world is open to LAN, a guest joins the integrated
-/// server over UDP and plays next to the host: the netcode server serves both transports and
-/// `LanGate` lets the guest through. Its token is signed with the session's key, read here
-/// from the host's connection (step LAN-2 hands it out). Fails without the gate's opening,
-/// without the gate in the netcode configuration or with its rule inverted.
+/// Asks the host's token service at `address` for a token, as a guest typing `code` does.
+fn invitation(
+    address: std::net::SocketAddr,
+    code: u32,
+    device: [u8; 16],
+) -> game_protocol::TokenReply {
+    use std::io::{Read, Write};
+
+    let mut stream = std::net::TcpStream::connect(address).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let request = game_protocol::encode_request(&game_protocol::TokenRequest::new(
+        code,
+        game_protocol::DeviceId(device),
+    ))
+    .unwrap();
+    let mut frame = u16::try_from(request.len()).unwrap().to_be_bytes().to_vec();
+    frame.extend_from_slice(&request);
+    stream.write_all(&frame).unwrap();
+    let mut reply = Vec::new();
+    stream.read_to_end(&mut reply).unwrap();
+    game_protocol::decode_reply(reply.get(2..).unwrap()).unwrap()
+}
+
+/// Steps LAN-1 and LAN-2: once the world is open to LAN, a guest asks the host's token service
+/// with the code the host shows, gets a token (a wrong code gets none) and joins the
+/// integrated server over UDP next to the host: the netcode server serves both transports,
+/// `LanGate` lets the guest through and the server resolves it as the device it asked for.
+/// Fails without the gate's opening, without the token service, or with a token the session's
+/// key did not sign.
 #[test]
 fn a_guest_joins_over_udp_once_the_world_is_open_to_lan() {
     use lightyear::prelude::Authentication;
 
     let worlds = TempWorlds::new("guest");
     let mut host = started(&worlds);
-    let key = match &host
-        .world()
-        .resource::<super::PendingConnection>()
-        .connection
-        .auth
-    {
-        Authentication::Manual { private_key, .. } => *private_key,
-        other => panic!("the host's token is local: {other:?}"),
-    };
     let in_game = |app: &mut App| {
         app.world()
             .get_resource::<State<game_client::ClientPhase>>()
@@ -835,14 +860,23 @@ fn a_guest_joins_over_udp_once_the_world_is_open_to_lan() {
     update_until(&mut host, |app| {
         matches!(
             *app.world().resource::<game_client::LanStatus>(),
-            game_client::LanStatus::Open(_)
+            game_client::LanStatus::Open { .. }
         )
     });
-    let game_client::LanStatus::Open(address) =
+    let game_client::LanStatus::Open { address, code } =
         host.world().resource::<game_client::LanStatus>().clone()
     else {
         unreachable!()
     };
+    let wrong = (code + 1) % (game_protocol::MAX_ACCESS_CODE + 1);
+    assert_eq!(
+        invitation(address, wrong, [5; 16]),
+        game_protocol::TokenReply::Refused(game_protocol::TokenRefusal::WrongCode)
+    );
+    let game_protocol::TokenReply::Token(token) = invitation(address, code, [5; 16]) else {
+        panic!("the right code gets no token");
+    };
+    let token = lightyear::netcode::ConnectToken::try_from_bytes(token.as_bytes()).unwrap();
 
     let mut guest = App::new();
     guest
@@ -850,12 +884,7 @@ fn a_guest_joins_over_udp_once_the_world_is_open_to_lan() {
         .insert_state(game_client::AppState::Session)
         .init_resource::<Assets<Mesh>>()
         .insert_resource(game_client::ServerConnection {
-            auth: Authentication::Manual {
-                server_addr: address,
-                client_id: 2,
-                private_key: key,
-                protocol_id: game_net::PROTOCOL_ID,
-            },
+            auth: Authentication::Token(token),
             transport: game_client::Transport::Udp(address),
         });
     guest.finish();

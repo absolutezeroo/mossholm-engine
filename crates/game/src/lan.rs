@@ -1,8 +1,9 @@
-//! Open to LAN in the `game` binary (step LAN-1, ADR 0018 amendment of 2026-12-12): the
-//! client's pause menu asks (`game_client::OpenLan`), the server thread opens its started
-//! netcode server to UDP on the machine's LAN address (`game_server::lan::open_lan`) and
-//! answers; the connection filter ([`LanGate`]) then lets guests through. Both sides talk over
-//! two small channels and never wait for each other.
+//! Open to LAN in the `game` binary (steps LAN-1 and LAN-2, ADR 0018 amendment of
+//! 2026-12-12): the client's pause menu asks (`game_client::OpenLan`), the server thread
+//! reserves the invitation port (TCP), opens its started netcode server to UDP on the same
+//! port number (`game_server::lan::open_lan`), starts the token service with a fresh access
+//! code and answers with the address and the code; the connection filter ([`LanGate`]) then
+//! lets guests through. Both sides talk over two small channels and never wait for each other.
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -10,12 +11,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use bevy::log::{debug, info, warn};
 use bevy::prelude::{
-    App, Commands, Entity, IntoScheduleConfigs as _, On, OnExit, Res, ResMut, Resource, Update,
-    World, resource_exists,
+    App, Commands, Entity, IntoScheduleConfigs as _, Mut, On, OnExit, Res, ResMut, Resource,
+    Update, World, resource_exists,
 };
 use crossbeam_channel::{Receiver, Sender, TrySendError};
 use game_client::{AppState, LanStatus, OpenLan, SessionReset};
+use game_server::lan::{
+    LanError, TokenLimits, TokenListener, TokenService, TokenServiceConfig, access_code,
+};
 use lightyear::connection::shared::{ConnectionRequestHandler, DeniedReason};
+use lightyear::netcode::Key;
 use lightyear::prelude::PeerId;
 
 /// What the client asks the server thread.
@@ -25,13 +30,17 @@ pub(crate) enum LanCommand {
 
 /// What the server thread answers.
 pub(crate) enum LanReply {
-    Opened(SocketAddr),
+    /// Open on this UDP address; guests ask for a token with this code.
+    Opened {
+        address: SocketAddr,
+        code: u32,
+    },
     Failed(String),
 }
 
 /// The integrated server's connection filter: the host's netcode id always connects, another
 /// only once the world is open to LAN (defence in depth: a guest also needs a token signed
-/// with the per-session key, from step LAN-2).
+/// with the per-session key, which only the token service hands out).
 #[derive(Debug)]
 pub(crate) struct LanGate {
     pub host: u64,
@@ -52,7 +61,7 @@ pub(crate) struct LanClient {
     pub replies: Receiver<LanReply>,
 }
 
-/// The server thread's end, with what opening needs.
+/// The server thread's end, with what opening needs and what it opened.
 #[derive(Resource)]
 pub(crate) struct LanServer {
     pub commands: Receiver<LanCommand>,
@@ -64,6 +73,15 @@ pub(crate) struct LanServer {
     pub port: u16,
     /// Tests: open on this address instead of the machine's LAN address.
     pub ip: Option<IpAddr>,
+    /// The session's netcode key, which signs the guests' tokens.
+    pub key: Key,
+    pub limits: TokenLimits,
+    /// The UDP address once opened: an opening cannot be undone, so a later failure (the
+    /// token service) is retried on it.
+    pub udp: Option<SocketAddr>,
+    /// The running token service and its code, once open. Dropped with the server app (the
+    /// service's thread is joined then).
+    pub invitations: Option<(TokenService, u32)>,
 }
 
 /// The client side: asks on `OpenLan`, follows the answers, forgets them with the session.
@@ -84,7 +102,7 @@ fn ask_to_open(
     let Some(client) = client else {
         return;
     };
-    if matches!(*status, LanStatus::Opening | LanStatus::Open(_)) {
+    if matches!(*status, LanStatus::Opening | LanStatus::Open { .. }) {
         return;
     }
     *status = match client.commands.try_send(LanCommand::Open) {
@@ -98,7 +116,7 @@ fn ask_to_open(
 fn follow_replies(client: Res<'_, LanClient>, mut status: ResMut<'_, LanStatus>) {
     while let Ok(reply) = client.replies.try_recv() {
         *status = match reply {
-            LanReply::Opened(address) => LanStatus::Open(address),
+            LanReply::Opened { address, code } => LanStatus::Open { address, code },
             LanReply::Failed(reason) => LanStatus::Failed(reason),
         };
     }
@@ -109,45 +127,69 @@ fn forget_lan_client(mut commands: Commands<'_, '_>) {
 }
 
 /// The server thread: answers the client's requests (exclusive: opening binds the socket on
-/// the server entity). A bind is one system call: never blocks the tick for long.
+/// the server entity). Two binds and a thread spawn: never blocks the tick for long.
 pub(crate) fn serve_lan_commands(world: &mut World) {
     let Some(lan) = world.get_resource::<LanServer>() else {
         return;
     };
     let commands: Vec<LanCommand> = lan.commands.try_iter().collect();
     for LanCommand::Open in commands {
-        let Some(lan) = world.get_resource::<LanServer>() else {
-            return;
-        };
-        let (server, port, ip_override, gate, replies) = (
-            lan.server,
-            lan.port,
-            lan.ip,
-            Arc::clone(&lan.gate),
-            lan.replies.clone(),
-        );
-        let opened = ip_override
-            .map_or_else(game_server::lan::lan_ip, Ok)
-            .and_then(|ip| game_server::lan::open_lan(world, server, SocketAddr::new(ip, port)));
-        let reply = match opened {
-            Ok(address) => {
-                gate.store(true, Ordering::Release);
-                // The address only at the host's own screen: not in `info` logs.
-                info!("the world is open to LAN");
-                LanReply::Opened(address)
-            }
-            // Already open: the client shows the address again.
-            Err(game_server::lan::LanError::AlreadyOpen(address)) => LanReply::Opened(address),
-            Err(error) => {
-                // Never an address above `debug` (a public one would name the machine).
-                warn!("could not open the world to LAN: {}", error.kind());
-                debug!("could not open the world to LAN: {error}");
-                LanReply::Failed(error.to_string())
-            }
-        };
-        // The client may be gone (leaving): nothing to tell then.
-        let _ = replies.try_send(reply);
+        world.resource_scope(|world, mut lan: Mut<'_, LanServer>| {
+            let reply = match open(world, &mut lan) {
+                Ok((address, code)) => LanReply::Opened { address, code },
+                Err(error) => {
+                    // Never an address above `debug` (a public one would name the machine).
+                    warn!("could not open the world to LAN: {}", error.kind());
+                    debug!("could not open the world to LAN: {error}");
+                    LanReply::Failed(error.to_string())
+                }
+            };
+            // The client may be gone (leaving): nothing to tell then.
+            let _ = lan.replies.try_send(reply);
+        });
     }
+}
+
+/// Opens the world to LAN, or answers what is already open: the invitation port first (it
+/// may be taken, and the UDP opening cannot be undone), then UDP on the same port number,
+/// then the token service with a fresh code, and last the gate.
+fn open(world: &mut World, lan: &mut LanServer) -> Result<(SocketAddr, u32), LanError> {
+    if let (Some(udp), Some((_, code))) = (lan.udp, lan.invitations.as_ref()) {
+        return Ok((udp, *code));
+    }
+    let listener = match lan.udp {
+        // UDP opened by an earlier attempt whose token service failed: same port.
+        Some(udp) => TokenListener::bind(udp)?,
+        None => {
+            let ip = lan.ip.map_or_else(game_server::lan::lan_ip, Ok)?;
+            TokenListener::bind(SocketAddr::new(ip, lan.port))?
+        }
+    };
+    let udp = match lan.udp {
+        Some(udp) => udp,
+        None => {
+            let address = listener.address();
+            let udp = game_server::lan::open_lan(world, lan.server, address)?;
+            lan.udp = Some(udp);
+            udp
+        }
+    };
+    let code = access_code()?;
+    let service = TokenService::start(
+        listener,
+        TokenServiceConfig {
+            udp_address: udp,
+            key: lan.key,
+            protocol_id: game_net::PROTOCOL_ID,
+            access_code: code,
+            limits: lan.limits,
+        },
+    )?;
+    lan.invitations = Some((service, code));
+    lan.gate.store(true, Ordering::Release);
+    // The address and the code only on the host's own screen: not in `info` logs.
+    info!("the world is open to LAN");
+    Ok((udp, code))
 }
 
 #[cfg(test)]

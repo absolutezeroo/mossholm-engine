@@ -573,7 +573,11 @@ fn run_world(
         .insert_resource(world.database)
         .insert_resource(world.loads)
         .insert_resource(world.player_loads)
-        .insert_resource(world.player_ids);
+        .insert_resource(world.player_ids)
+        // Guests are the devices their tokens name (step LAN-2): every token of this server
+        // comes from its own token service, signed with the per-session key. Never on a
+        // dedicated server, whose tokens anyone with the dev key mints.
+        .insert_resource(game_server::LanIdentities);
     game_server::insert_world_registry(&mut app, world.registry)
         .context("building the registry snapshot the client receives")?;
     // Never blocks the tick: a latest-wins mailbox (INV-09).
@@ -625,6 +629,10 @@ fn run_world(
         server,
         port: config.lan_port(),
         ip: lan_ip,
+        key: links.key,
+        limits: config.token_limits(),
+        udp: None,
+        invitations: None,
     });
     // Never while stopping: nothing lets players in then (`game_server::shutdown`).
     app.add_systems(

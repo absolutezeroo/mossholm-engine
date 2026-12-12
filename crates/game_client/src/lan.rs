@@ -21,8 +21,9 @@ pub enum LanStatus {
     Closed,
     /// Asked; the server thread has not answered yet.
     Opening,
-    /// Open on this address (shown to the host so guests can type it).
-    Open(SocketAddr),
+    /// Open on this address, guests asking with this six-digit access code (both shown to
+    /// the host, who gives them to the guests; step LAN-2).
+    Open { address: SocketAddr, code: u32 },
     /// Could not open (the reason); it can be asked again.
     Failed(String),
 }
@@ -33,7 +34,10 @@ impl LanStatus {
         match self {
             Self::Closed => None,
             Self::Opening => Some("Opening to LAN...".to_owned()),
-            Self::Open(address) => Some(format!("Open to LAN on {address}")),
+            Self::Open { address, code } => Some(format!(
+                "Open to LAN on {address}, access code {code:06}\n\
+                 Give them only to people on your network: anyone on it can read them."
+            )),
             Self::Failed(reason) => Some(format!("Could not open to LAN: {reason}")),
         }
     }
