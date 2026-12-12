@@ -52,7 +52,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_client::terrain::chunks`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
   - uses: `chunk::storage`
-  - used by: `mesher`, `mesher::greedy`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::ids`, `game_content::content_hash`, `game_content::pack`, `game_content::snapshot`, `game_content::worldgen`, `game_persistence::database`, `game_persistence::request` and 21 more
+  - used by: `mesher`, `mesher::greedy`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::ids`, `game_content::content_hash`, `game_content::pack`, `game_content::snapshot`, `game_content::worldgen`, `game_persistence::database`, `game_persistence::request` and 22 more
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
@@ -251,7 +251,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `physics::player`, `game_server::streaming::order`
 - **`world`** `crates/game_sim/src/world.rs`: Voxel world as seen by the simulation.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`
-  - used by: `edit`, `physics::collision`, `physics::movement`, `physics::player`, `game_client`, `game_client::debug::diagnostics`, `game_client::debug::status`, `game_client::net::pre_game`, `game_client::net::world_sync`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control` and 11 more
+  - used by: `edit`, `physics::collision`, `physics::movement`, `physics::player`, `game_client::debug::diagnostics`, `game_client::debug::status`, `game_client::net::pre_game`, `game_client::net::world_sync`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control`, `game_client::terrain::chunks` and 10 more
 
 ## game_worldgen
 
@@ -304,7 +304,7 @@ Networking glue shared by client and server: channels, messages, replicated comp
 Bevy game client: cartoon voxel rendering, input, local player prediction, interpolation of remote entities.
 
 - **`(crate root)`** `crates/game_client/src/lib.rs`
-  - uses: `game_voxel::registry`, `game_content::character`, `game_sim`, `game_sim::world`, `game_net`, `character`, `debug`, `net`, `player`, `player::camera`, `settings::view`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::slabs`, `toon`, `toon::lighting`, `toon::outline`
+  - uses: `game_voxel::registry`, `game_content::character`, `game_sim`, `game_net`, `character`, `debug`, `net`, `net::pre_game`, `player`, `player::camera`, `settings::view`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::slabs`, `toon`, `toon::lighting`, `toon::outline`
   - used by: `game_client (bin)`, `game`
 - **`character`** `crates/game_client/src/character.rs`: Modular voxel characters (step 1 of the pipeline in the "Optimized modular voxel characters" report): the skeleton glb is spawned once per player through `WorldAssetRoot`, the parts of its look become rigid children of the bones, and one shared `AnimationGraph` drives every character from its simulated motion.
   - uses: `game_content::character`, `character::animation`, `character::assets`, `character::material`, `character::spawn`
@@ -388,16 +388,16 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `(crate root)`
 - **`net::connection`** `crates/game_client/src/net/connection.rs`: Connecting to the server.
   - uses: `game_net::connection`, `game_net::protocol`
-  - used by: `net`, `settings::layer`, `settings::sections`, `game_client (bin)`, `game::integrated`
+  - used by: `net`, `net::pre_game`, `settings::layer`, `settings::sections`, `game_client (bin)`, `game::integrated`
 - **`net::edits`** `crates/game_client/src/net/edits.rs`: Predicted block edits (ADR 0014, Minecraft's sequence model): the client applies its edit at once, sends it with an increasing `seq`, and keeps the prediction until the server acknowledges that `seq`.
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_protocol::edit`, `game_sim::edit`
   - used by: `net::world_sync`, `player::control`
 - **`net::players`** `crates/game_client/src/net/players.rs`: Player entities replicated by the server, made visible.
   - uses: `game_sim::physics::movement`, `character::spawn`, `coords`, `player::camera`, `player::control`
   - used by: `net`
-- **`net::pre_game`** `crates/game_client/src/net/pre_game.rs`: The client's side of the pre-game handshake (ADR 0012, amendments of 2026-12-07 and 2026-12-12).
-  - uses: `game_content::content_hash`, `game_protocol::pre_game`, `game_sim::world`, `game_net::protocol`
-  - used by: `net`
+- **`net::pre_game`** `crates/game_client/src/net/pre_game.rs`: The client's side of the pre-game handshake (ADR 0012, amendments of 2026-12-07 and 2026-12-12) and its phases (`ClientPhase`, step N8-5).
+  - uses: `game_voxel::registry`, `game_content::content_hash`, `game_protocol::pre_game`, `game_sim::world`, `game_net::protocol`, `net::connection`
+  - used by: `(crate root)`, `net`
 - **`net::view_distance`** `crates/game_client/src/net/view_distance.rs`: The view distance request (ADR 0014, amendment of 2026-12-10): the client asks for the radius of `ViewDistance` once connected and whenever the setting changes (`ClientIntent::SetViewDistance`); the server answers with the radius it grants (`WorldToClient::ViewDistance`, read by `world_sync`), at most its own cap.
   - uses: `game_protocol::edit`, `game_net::protocol`, `settings::view`
   - used by: `debug::status`, `net`, `net::world_sync`, `toon::fog`

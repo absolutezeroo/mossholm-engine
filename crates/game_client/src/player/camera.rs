@@ -122,6 +122,8 @@ pub fn plugin(app: &mut App) {
             // After the fixed loop: follows the (future) interpolated target position.
             follow_target
                 .run_if(camera_attached)
+                // Not before the handshake installs the registry (step N8-5).
+                .run_if(resource_exists::<Blocks>)
                 .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
         );
 }

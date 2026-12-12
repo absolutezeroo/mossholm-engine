@@ -188,7 +188,10 @@ pub fn plugin(app: &mut App) {
             RunFixedMainLoop,
             (
                 // Before `grab_cursor`, so the click that grabs the cursor edits nothing.
-                (select_block, edit_from_mouse.pipe(predict_edit)).before(camera::grab_cursor),
+                (select_block, edit_from_mouse.pipe(predict_edit))
+                    // Not before the handshake installs the registry (step N8-5).
+                    .run_if(resource_exists::<Blocks>)
+                    .before(camera::grab_cursor),
                 latch_jump,
                 toggle_fly,
                 scroll_fly_speed,

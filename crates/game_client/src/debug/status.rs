@@ -145,7 +145,8 @@ pub struct StatusSource<'w, 's> {
     free_cameras: Query<'w, 's, (&'static Transform, &'static FreeCameraState)>,
     fly_speed: Res<'w, FlySpeed>,
     targeted: Res<'w, TargetedBlock>,
-    blocks: Res<'w, Blocks>,
+    /// Absent before the handshake installs the registry (step N8-5).
+    blocks: Option<Res<'w, Blocks>>,
     world: Res<'w, VoxelWorld>,
     chunk_entities: Res<'w, ChunkEntities>,
     view: Res<'w, ViewDistance>,
@@ -190,7 +191,7 @@ impl StatusSource<'_, '_> {
         let target = self.targeted.0;
         let target_name = target
             .and_then(|hit| self.world.block(hit.block))
-            .and_then(|id| self.blocks.name(id))
+            .and_then(|id| self.blocks.as_ref()?.name(id))
             .map(str::to_owned);
         let (pending, in_flight, finished) = self.queue.counts();
         let (connection, ping) = match self.connections.single() {

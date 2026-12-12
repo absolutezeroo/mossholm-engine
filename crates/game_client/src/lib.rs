@@ -21,7 +21,7 @@ use std::path::Path;
 use bevy::prelude::*;
 use game_content::CharacterDef;
 use game_net::NetClientPlugin;
-use game_sim::{Blocks, LocalTickPlugin, SimPlugin};
+use game_sim::{LocalTickPlugin, SimPlugin};
 use game_voxel::BlockRegistry;
 
 /// The local agent debug channel (ADR 0027): the `game` binary adds its integrated server's
@@ -35,6 +35,8 @@ pub use debug::server_metrics;
 pub use net::connection::{ServerConnection, ServerTarget, Transport, authentication};
 /// The view distance the server granted (single player's tests read it).
 pub use net::view_distance::GrantedViewDistance;
+/// The client's phase with the server and the registry its handshake installs (step N8-5).
+pub use net::{ClientPhase, LocalRegistry};
 use player::camera::OrbitCamera;
 pub use settings::ClientSettings;
 use terrain::chunks::Appearances;
@@ -45,8 +47,8 @@ const SKY: Color = Color::srgb(0.55, 0.78, 0.95);
 
 /// The client minus the platform: network, prediction, chunk storage and meshing. No window,
 /// input, camera or debug UI, so a headless app (`MinimalPlugins`) can run it. Needs the
-/// [`Blocks`] resource and `Assets<Mesh>` (from `DefaultPlugins`, or `init_resource`
-/// headless). Chunk meshes get no material headless, and every block shows the missing
+/// [`LocalRegistry`] resource (installed as `game_sim::Blocks` by the pre-game handshake) and
+/// `Assets<Mesh>` (from `DefaultPlugins`, or `init_resource` headless). Chunk meshes get no material headless, and every block shows the missing
 /// texture unless block appearances are inserted (the windowed app does).
 /// Connects once a [`ServerConnection`] resource is inserted.
 pub struct ClientCorePlugin;
@@ -101,8 +103,9 @@ pub fn build_app(
         warn!(block = %name, "no local appearance: drawn with the missing texture");
     }
     app
-        // ponytail: the local core pack until the server sends its registry (steps N7, N8).
-        .insert_resource(Blocks(registry))
+        // The registry the pre-game handshake installs as `Blocks` (step N8-5); the server's
+        // verified snapshot replaces it in network play at step N8-6.
+        .insert_resource(net::LocalRegistry(registry))
         .insert_resource(appearances)
         .insert_resource(textures)
         .add_plugins((

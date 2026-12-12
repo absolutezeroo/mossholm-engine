@@ -144,7 +144,8 @@ pub fn plugin(app: &mut App) {
     // Chunks are queued by whatever inserts them (`net::world_sync`).
     app.init_resource::<MeshQueue>()
         .init_resource::<MeshingSettings>()
-        .add_systems(Update, run_meshing);
+        // Not before the handshake installs the registry (step N8-5).
+        .add_systems(Update, run_meshing.run_if(resource_exists::<Blocks>));
 }
 
 /// Uploads what finished since the last frame, then handles the chunks that are ready.

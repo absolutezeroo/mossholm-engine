@@ -85,6 +85,9 @@ pub struct ConnectionSettings {
     pub first_retry_ms: u64,
     /// Longest wait between two UDP connection attempts, in ms.
     pub max_retry_ms: u64,
+    /// Longest wait, once connected, for the server to announce its content (step N8-5);
+    /// past it the client disconnects itself. Network play and single player alike.
+    pub pre_game_timeout_ms: u64,
 }
 
 impl Default for ConnectionSettings {
@@ -92,6 +95,7 @@ impl Default for ConnectionSettings {
         Self {
             first_retry_ms: 2_000,
             max_retry_ms: 15_000,
+            pre_game_timeout_ms: 60_000,
         }
     }
 }

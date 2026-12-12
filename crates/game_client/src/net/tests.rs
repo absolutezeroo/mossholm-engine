@@ -14,8 +14,10 @@ mod streaming;
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
-use game_net::{NetServerPlugin, WorldChannel, replicated_player};
-use game_protocol::{ChunkPayload, EncodedChunk, WorldToClient};
+use game_net::{NetServerPlugin, PreGameChannel, WorldChannel, replicated_player};
+use game_protocol::{
+    ChunkPayload, EncodedChunk, PreGameToClient, PreGameToServer, WireContentHash, WorldToClient,
+};
 use game_sim::{
     Blocks, LocalTickPlugin, PlayerInput, PrevSimPos, SimPlugin, SimPos, TICK_DURATION, VoxelWorld,
     player_bundle,
@@ -29,6 +31,7 @@ use lightyear::prelude::{
     ReplicationSender,
 };
 
+use super::ClientPhase;
 use super::view_distance::GrantedViewDistance;
 use crate::character::Character;
 use crate::player::camera::CameraTarget;
@@ -57,6 +60,14 @@ impl Net {
 
     /// Same, with `extra` plugins and resources in the client app (before it is finished).
     fn with_client(extra: impl FnOnce(&mut App)) -> Self {
+        let mut net = Self::connected(extra);
+        net.complete_handshake();
+        net
+    }
+
+    /// Connected and synchronized, before the pre-game handshake: the client has no registry
+    /// yet (step N8-5).
+    fn connected(extra: impl FnOnce(&mut App)) -> Self {
         let now = Instant::now();
         let registry = crate::content::load_core_registry().expect("core content loads");
 
@@ -130,6 +141,24 @@ impl Net {
         net
     }
 
+    /// The server's half of the pre-game handshake, by hand (this server is lightyear alone):
+    /// it announces the registry's hash, and the client installs its registry and answers
+    /// `Ready` (step N8-5). Before that the client reads no world message.
+    fn complete_handshake(&mut self) {
+        let content_hash = WireContentHash(game_content::content_hash(&self.registry).0);
+        self.server
+            .world_mut()
+            .get_mut::<MessageSender<PreGameToClient>>(self.link)
+            .unwrap()
+            .send::<PreGameChannel>(PreGameToClient::Announce { content_hash });
+        self.step_until(|net| net.client.world().contains_resource::<Blocks>());
+        assert_eq!(
+            *net_phase(&self.client),
+            ClientPhase::InGame,
+            "installed once in game"
+        );
+    }
+
     fn step(&mut self) {
         self.now += TICK_DURATION;
         for app in [&mut self.client, &mut self.server] {
@@ -166,6 +195,11 @@ impl Net {
     fn block(&self, name: &str) -> BlockId {
         self.registry.id_of(name).unwrap()
     }
+}
+
+/// The client's phase with the server.
+fn net_phase(client: &App) -> &ClientPhase {
+    client.world().resource::<State<ClientPhase>>().get()
 }
 
 fn uniform(pos: ChunkPos, block: BlockId) -> WorldToClient {
@@ -584,4 +618,89 @@ fn a_block_change_with_an_unknown_id_marks_its_chunk_stale() {
         net.client_world().block(BlockPos::new(5, 5, 5)),
         Some(stone)
     );
+}
+
+/// Step N8-5: connected to a server that never announces its content, the client runs with
+/// no registry (nothing that reads it runs, nothing panics), waits in `AwaitingAnnounce`, and
+/// leaves at its pre-game timeout.
+#[test]
+fn a_client_waits_for_the_announcement_then_leaves_a_silent_server() {
+    use lightyear::prelude::client::Disconnected;
+
+    let mut net = Net::connected(|client| {
+        client.insert_resource(super::connection::ConnectionSettings {
+            pre_game_timeout_ms: 5_000,
+            ..Default::default()
+        });
+    });
+    // Two seconds of a five-second timeout (connecting took fewer than 90 steps): still
+    // waiting, so the timeout, not something else, ends it below.
+    for _ in 0..60 {
+        net.step();
+    }
+    assert_eq!(*net_phase(&net.client), ClientPhase::AwaitingAnnounce);
+    assert!(!net.client.world().contains_resource::<Blocks>());
+    net.step_until(|net| {
+        net.client
+            .world()
+            .get::<Disconnected>(net.client_entity)
+            .is_some()
+    });
+    net.step();
+    assert_eq!(*net_phase(&net.client), ClientPhase::Offline);
+}
+
+/// Step N8-5: the handshake installs the registry; leaving the server removes it.
+#[test]
+fn the_registry_is_installed_in_game_and_removed_when_the_client_leaves() {
+    use lightyear::prelude::client::Disconnect;
+
+    let mut net = Net::new();
+    assert_eq!(*net_phase(&net.client), ClientPhase::InGame);
+    assert_eq!(net.client.world().resource::<Blocks>().0, net.registry);
+    let entity = net.client_entity;
+    net.client.world_mut().trigger(Disconnect { entity });
+    net.step_until(|net| *net_phase(&net.client) == ClientPhase::Offline);
+    net.step();
+    assert!(!net.client.world().contains_resource::<Blocks>());
+}
+
+/// Server: the `Ready`s received.
+#[derive(Resource, Default)]
+struct ReadyCount(usize);
+
+fn count_ready(
+    mut links: Query<'_, '_, &mut lightyear::prelude::MessageReceiver<PreGameToServer>>,
+    mut count: ResMut<'_, ReadyCount>,
+) {
+    for mut receiver in &mut links {
+        count.0 += receiver
+            .receive()
+            .filter(|message| matches!(message, PreGameToServer::Ready { .. }))
+            .count();
+    }
+}
+
+/// Step N8-5, review: an announcement once the registry is installed is out of turn: the
+/// client keeps its registry and answers no second `Ready`.
+#[test]
+fn a_second_announcement_is_ignored() {
+    let mut net = Net::connected(|_| {});
+    net.server
+        .init_resource::<ReadyCount>()
+        .add_systems(Update, count_ready);
+    net.complete_handshake();
+    net.step_until(|net| net.server.world().resource::<ReadyCount>().0 == 1);
+    let content_hash = WireContentHash([7; 32]);
+    net.server
+        .world_mut()
+        .get_mut::<MessageSender<PreGameToClient>>(net.link)
+        .unwrap()
+        .send::<PreGameChannel>(PreGameToClient::Announce { content_hash });
+    for _ in 0..30 {
+        net.step();
+    }
+    assert_eq!(net.server.world().resource::<ReadyCount>().0, 1);
+    assert_eq!(*net_phase(&net.client), ClientPhase::InGame);
+    assert_eq!(net.client.world().resource::<Blocks>().0, net.registry);
 }

@@ -67,7 +67,8 @@ pub enum SimSet {
 /// `SimPlugin.build().disable::<LocalTickPlugin>()` and writes `Tick` itself in `FixedFirst`.
 ///
 /// The app must insert the [`Blocks`] resource itself (the content is data, not code): the
-/// movement systems read it and fail on the first tick if it is missing.
+/// movement systems read it, and do not run while it is missing (a client before its
+/// pre-game handshake).
 pub struct SimPlugin;
 
 impl PluginGroup for SimPlugin {
@@ -87,6 +88,9 @@ impl Plugin for SimCorePlugin {
             .init_resource::<Tick>()
             .init_resource::<VoxelWorld>()
             .configure_sets(FixedUpdate, (SimSet::Input, SimSet::Movement).chain())
+            // A client has no registry until its pre-game handshake installs the server's
+            // (step N8-5, ADR 0012): nothing moves before. A server always has it.
+            .configure_sets(FixedUpdate, SimSet::Movement.run_if(resource_exists::<Blocks>))
             .add_plugins(physics::movement::plugin);
     }
 }

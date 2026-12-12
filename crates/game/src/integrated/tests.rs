@@ -11,7 +11,7 @@ use game_client::ClientCorePlugin;
 use game_client::GrantedViewDistance;
 use game_client::server_metrics::{self, LatestServerMetrics};
 use game_client::settings::ViewDistance;
-use game_sim::{Blocks, FLY_SPEED_MAX, MoveAbilities, TICK_DURATION, VoxelWorld};
+use game_sim::{FLY_SPEED_MAX, MoveAbilities, TICK_DURATION, VoxelWorld};
 use lightyear::prelude::{Controlled, Predicted};
 
 use super::{IntegratedServer, WorldSettings, start};
@@ -54,7 +54,7 @@ fn started(worlds: &TempWorlds) -> (App, IntegratedServer) {
     let mut client = App::new();
     client
         .add_plugins((MinimalPlugins, ClientCorePlugin))
-        .insert_resource(Blocks(store.world.registry.clone()))
+        .insert_resource(game_client::LocalRegistry(store.world.registry.clone()))
         .init_resource::<Assets<Mesh>>();
     let server = start(&mut client, WorldSettings { config, store }).unwrap();
     client.finish();

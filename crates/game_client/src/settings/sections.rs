@@ -155,13 +155,15 @@ section! {
 }
 
 section! {
-    /// Joining a server over the network (single player ignores it).
+    /// Joining a server (single player ignores the retries).
     "connection": ConnectionLayer => ConnectionSettings {
         /// Wait before the second attempt to reach the server, in ms; it doubles after each
         /// failure.
         first_retry_ms: u64 = 100..=60_000,
         /// Longest wait between two attempts, in ms.
         max_retry_ms: u64 = 1_000..=600_000,
+        /// Longest wait, once connected, for the server to announce its content, in ms.
+        pre_game_timeout_ms: u64 = 1_000..=600_000,
     }
 }
 

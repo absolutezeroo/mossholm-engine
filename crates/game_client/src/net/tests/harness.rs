@@ -5,7 +5,6 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 use bevy::prelude::*;
 use game_net::PROTOCOL_ID;
-use game_sim::Blocks;
 use game_voxel::BlockRegistry;
 use lightyear::prelude::Authentication;
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer};
@@ -19,13 +18,14 @@ pub(super) const MAX_STEPS: usize = 600;
 
 /// A client app as `build_app` makes it, minus window, rendering, input and camera:
 /// [`ClientCorePlugin`](crate::ClientCorePlugin) on `MinimalPlugins`, like the `game`
-/// binary's integrated tests, with the block `registry`; then `extra` (plugins and resources
-/// a test adds), and the app is finished.
+/// binary's integrated tests, with the block `registry` (its `LocalRegistry`, installed by
+/// the pre-game handshake); then `extra` (plugins and resources a test adds), and the app is
+/// finished.
 pub(super) fn client_app(registry: &BlockRegistry, extra: impl FnOnce(&mut App)) -> App {
     let mut client = App::new();
     client
         .add_plugins((MinimalPlugins, crate::ClientCorePlugin))
-        .insert_resource(Blocks(registry.clone()))
+        .insert_resource(crate::LocalRegistry(registry.clone()))
         .init_resource::<Assets<Mesh>>();
     extra(&mut client);
     client.finish();

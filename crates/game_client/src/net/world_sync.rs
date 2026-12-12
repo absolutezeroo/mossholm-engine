@@ -35,7 +35,13 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<ChunkRevisions>()
         .init_resource::<PredictedEdits>()
         .init_resource::<WorldInbox>()
-        .add_systems(Update, apply_world_messages.before(meshing::run_meshing));
+        // Not before the handshake installs the registry (step N8-5).
+        .add_systems(
+            Update,
+            apply_world_messages
+                .run_if(resource_exists::<Blocks>)
+                .before(meshing::run_meshing),
+        );
 }
 
 /// A `ChunkData` the client refuses to store.
