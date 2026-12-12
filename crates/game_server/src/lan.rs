@@ -31,6 +31,17 @@ use lightyear::prelude::{Connected, Link, LinkOf, LinkStart, Linked, LocalAddr, 
 
 use crate::config::{Exposure, ExposureError, check_exposure};
 
+mod tokens;
+
+pub use tokens::{
+    DEFAULT_LAN_CODE_ATTEMPTS_PER_MINUTE, DEFAULT_LAN_CODE_FAILURES_PER_MINUTE,
+    DEFAULT_LAN_CONNECTIONS_PER_MINUTE, DEFAULT_LAN_REQUEST_TIMEOUT_MS,
+    DEFAULT_LAN_TOKEN_LIFETIME_SECS, HOST_CLIENT_ID, LAN_CODE_ATTEMPTS_PER_MINUTE_RANGE,
+    LAN_CODE_FAILURES_PER_MINUTE_RANGE, LAN_CONNECTIONS_PER_MINUTE_RANGE,
+    LAN_REQUEST_TIMEOUT_MS_RANGE, LAN_TOKEN_LIFETIME_SECS_RANGE, MAX_TRACKED_SOURCES, TokenLimits,
+    TokenListener, TokenService, TokenServiceConfig, access_code, guest_client_id,
+};
+
 /// Default of `lan_port`: 0, the OS picks a free port when LAN opens.
 pub const DEFAULT_LAN_PORT: u32 = 0;
 /// Range of `lan_port`.
@@ -126,6 +137,12 @@ pub enum LanError {
     AlreadyOpen(SocketAddr),
     #[error("the server is gone")]
     NoServer,
+    #[error("could not open TCP {0} for invitations (is the port taken?)")]
+    TokenBind(SocketAddr),
+    #[error("the OS's random source failed: {0}")]
+    Random(String),
+    #[error("invitations need the UDP address the world is open on, not port 0")]
+    UnboundAddress,
 }
 
 impl LanError {
@@ -139,6 +156,9 @@ impl LanError {
             Self::Bind(_) => "the UDP port could not be opened",
             Self::AlreadyOpen(_) => "already open",
             Self::NoServer => "the server is gone",
+            Self::TokenBind(_) => "the invitation port could not be opened",
+            Self::Random(_) => "the random source failed",
+            Self::UnboundAddress => "no UDP address for the invitations",
         }
     }
 }

@@ -103,6 +103,9 @@ struct NetOptions {
     /// The client connects with a connect token carrying this user data (step LAN-2), instead
     /// of building its own from the key.
     user_data: Option<[u8; 256]>,
+    /// The client connects with this connect token as it is (one the host's token service
+    /// handed out, step LAN-2b); it wins over `user_data` and `client_id`.
+    token: Option<lightyear::netcode::ConnectToken>,
     /// The server resolves LAN guests from their token's user data, as the `game` binary's
     /// integrated server does (`LanIdentities`, step LAN-2).
     lan_identities: bool,
@@ -168,6 +171,7 @@ impl Default for NetOptions {
             client_id: 1,
             handshake: Handshake::Ready,
             user_data: None,
+            token: None,
             lan_identities: false,
         }
     }
@@ -233,6 +237,7 @@ impl Net {
             client_id,
             handshake,
             user_data,
+            token,
             lan_identities,
         } = options;
         let now = Instant::now();
@@ -313,15 +318,16 @@ impl Net {
         let keep_open = to_client.clone();
         let client_io = CrossbeamIo::new(to_server, client_rx);
         let server_io = CrossbeamIo::new(to_client, server_rx);
-        let auth = match user_data {
-            None => Authentication::Manual {
+        let auth = match (token, user_data) {
+            (Some(token), _) => Authentication::Token(token),
+            (None, None) => Authentication::Manual {
                 server_addr: SERVER_ADDR,
                 client_id,
                 private_key: DEV_PRIVATE_KEY,
                 protocol_id: PROTOCOL_ID,
             },
             // As the host's token service mints them (step LAN-2).
-            Some(data) => Authentication::Token(
+            (None, Some(data)) => Authentication::Token(
                 lightyear::netcode::ConnectToken::build(
                     SERVER_ADDR,
                     PROTOCOL_ID,
@@ -2763,4 +2769,54 @@ fn a_lan_guest_whose_token_names_no_device_is_refused() {
         world.query::<&SessionPlayer>().iter(world).count()
     };
     assert_eq!(players, 0);
+}
+
+/// Step LAN-2b, end to end: a token the host's token service hands out for the right code
+/// connects to a netcode server holding the same key, and the guest is the device it asked
+/// for. Fails if the service signs with another key or protocol id, names no device, or the
+/// server reads another identity.
+#[test]
+fn a_token_from_the_token_service_joins_as_the_device_it_was_asked_for() {
+    use std::io::{Read, Write};
+
+    use game_server::lan::{TokenLimits, TokenListener, TokenService, TokenServiceConfig};
+
+    let code = 123_456;
+    let device = game_protocol::DeviceId([42; 16]);
+    let listener = TokenListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).unwrap();
+    let service = TokenService::start(
+        listener,
+        TokenServiceConfig {
+            udp_address: SERVER_ADDR,
+            key: DEV_PRIVATE_KEY,
+            protocol_id: PROTOCOL_ID,
+            access_code: code,
+            limits: TokenLimits::default(),
+        },
+    )
+    .unwrap();
+    let mut stream = std::net::TcpStream::connect(service.address()).unwrap();
+    let request =
+        game_protocol::encode_request(&game_protocol::TokenRequest::new(code, device)).unwrap();
+    let mut frame = u16::try_from(request.len()).unwrap().to_be_bytes().to_vec();
+    frame.extend_from_slice(&request);
+    stream.write_all(&frame).unwrap();
+    let mut reply = Vec::new();
+    stream.read_to_end(&mut reply).unwrap();
+    let Ok(game_protocol::TokenReply::Token(token)) =
+        game_protocol::decode_reply(reply.get(2..).unwrap())
+    else {
+        panic!("no token");
+    };
+    let token = lightyear::netcode::ConnectToken::try_from_bytes(token.as_bytes()).unwrap();
+    let mut net = Net::with(NetOptions {
+        token: Some(token),
+        lan_identities: true,
+        ..NetOptions::default()
+    });
+    net.step_until(|net| link_identity(net).is_some());
+    assert_eq!(
+        link_identity(&mut net),
+        Some(game_persistence::IdentityKey::lan_device([42; 16]))
+    );
 }

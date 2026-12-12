@@ -169,6 +169,22 @@
     // Packets per second a UDP connection may send while it authenticates; the rest
     // is dropped. Range: 2 to 1000.
     pending_link_packets_per_second: 10,
+    // Single player only: seconds a guest's invitation (connect token) stays valid
+    // once handed out (a token can be replayed meanwhile). Range: 5 to 300.
+    lan_token_lifetime_secs: 30,
+    // Single player only: invitation connections per minute from one address,
+    // counted before anything is read. Range: 1 to 120.
+    lan_connections_per_minute: 10,
+    // Single player only: access code requests per minute from one address.
+    // Range: 1 to 60.
+    lan_code_attempts_per_minute: 5,
+    // Single player only: wrong access codes per minute from all addresses
+    // together; past it every invitation waits for the minute to pass. The
+    // default makes guessing the code take weeks. Range: 1 to 60.
+    lan_code_failures_per_minute: 20,
+    // Single player only: milliseconds a whole invitation request may take to
+    // arrive, however slowly it is sent. Range: 100 to 5000.
+    lan_request_timeout_ms: 500,
     // Milliseconds a login may wait for its player to be read from the world
     // database (and for its earlier saves to be confirmed). Past it the login is
     // refused, never turned into a new player at the spawn point. Range: 100 to 120000.

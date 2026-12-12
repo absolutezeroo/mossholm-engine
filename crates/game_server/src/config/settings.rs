@@ -37,9 +37,14 @@ use crate::edit::{
     MAX_EDIT_REQUESTS_PER_FRAME,
 };
 use crate::lan::{
-    DEFAULT_LAN_LINK_TIMEOUT_MS, DEFAULT_LAN_PORT, DEFAULT_MAX_PENDING_UDP_LINKS,
-    DEFAULT_PENDING_LINK_PACKETS_PER_SECOND, LAN_LINK_TIMEOUT_MS_RANGE, LAN_PORT_RANGE, LanLimits,
-    MAX_PENDING_UDP_LINKS_RANGE, PENDING_LINK_PACKETS_PER_SECOND_RANGE,
+    DEFAULT_LAN_CODE_ATTEMPTS_PER_MINUTE, DEFAULT_LAN_CODE_FAILURES_PER_MINUTE,
+    DEFAULT_LAN_CONNECTIONS_PER_MINUTE, DEFAULT_LAN_LINK_TIMEOUT_MS, DEFAULT_LAN_PORT,
+    DEFAULT_LAN_REQUEST_TIMEOUT_MS, DEFAULT_LAN_TOKEN_LIFETIME_SECS, DEFAULT_MAX_PENDING_UDP_LINKS,
+    DEFAULT_PENDING_LINK_PACKETS_PER_SECOND, LAN_CODE_ATTEMPTS_PER_MINUTE_RANGE,
+    LAN_CODE_FAILURES_PER_MINUTE_RANGE, LAN_CONNECTIONS_PER_MINUTE_RANGE,
+    LAN_LINK_TIMEOUT_MS_RANGE, LAN_PORT_RANGE, LAN_REQUEST_TIMEOUT_MS_RANGE,
+    LAN_TOKEN_LIFETIME_SECS_RANGE, LanLimits, MAX_PENDING_UDP_LINKS_RANGE,
+    PENDING_LINK_PACKETS_PER_SECOND_RANGE, TokenLimits,
 };
 use crate::metrics::{
     DEFAULT_SLOW_TICK_LOG_INTERVAL_MS, DEFAULT_SLOW_TICK_MS, SLOW_TICK_LOG_INTERVAL_MS_RANGE,
@@ -611,6 +616,52 @@ server_settings! {
                  is dropped. Range: {} to {}.",
                 PENDING_LINK_PACKETS_PER_SECOND_RANGE.start(),
                 PENDING_LINK_PACKETS_PER_SECOND_RANGE.end()
+            );
+        /// How long a LAN guest's connect token stays valid, in seconds (`lan/tokens.rs`).
+        lan_token_lifetime_secs: u32 = DEFAULT_LAN_TOKEN_LIFETIME_SECS,
+            range(LAN_TOKEN_LIFETIME_SECS_RANGE),
+            format!(
+                "Single player only: seconds a guest's invitation (connect token) stays valid\n\
+                 once handed out (a token can be replayed meanwhile). Range: {} to {}.",
+                LAN_TOKEN_LIFETIME_SECS_RANGE.start(),
+                LAN_TOKEN_LIFETIME_SECS_RANGE.end()
+            );
+        /// Invitation connections per minute from one address (`lan/tokens.rs`).
+        lan_connections_per_minute: u32 = DEFAULT_LAN_CONNECTIONS_PER_MINUTE,
+            range(LAN_CONNECTIONS_PER_MINUTE_RANGE),
+            format!(
+                "Single player only: invitation connections per minute from one address,\n\
+                 counted before anything is read. Range: {} to {}.",
+                LAN_CONNECTIONS_PER_MINUTE_RANGE.start(),
+                LAN_CONNECTIONS_PER_MINUTE_RANGE.end()
+            );
+        /// Invitation requests per minute from one address (`lan/tokens.rs`).
+        lan_code_attempts_per_minute: u32 = DEFAULT_LAN_CODE_ATTEMPTS_PER_MINUTE,
+            range(LAN_CODE_ATTEMPTS_PER_MINUTE_RANGE),
+            format!(
+                "Single player only: access code requests per minute from one address.\n\
+                 Range: {} to {}.",
+                LAN_CODE_ATTEMPTS_PER_MINUTE_RANGE.start(),
+                LAN_CODE_ATTEMPTS_PER_MINUTE_RANGE.end()
+            );
+        /// Wrong access codes per minute from everyone (`lan/tokens.rs`).
+        lan_code_failures_per_minute: u32 = DEFAULT_LAN_CODE_FAILURES_PER_MINUTE,
+            range(LAN_CODE_FAILURES_PER_MINUTE_RANGE),
+            format!(
+                "Single player only: wrong access codes per minute from all addresses\n\
+                 together; past it every invitation waits for the minute to pass. The\n\
+                 default makes guessing the code take weeks. Range: {} to {}.",
+                LAN_CODE_FAILURES_PER_MINUTE_RANGE.start(),
+                LAN_CODE_FAILURES_PER_MINUTE_RANGE.end()
+            );
+        /// How long a whole invitation request may take to arrive, in ms (`lan/tokens.rs`).
+        lan_request_timeout_ms: u32 = DEFAULT_LAN_REQUEST_TIMEOUT_MS,
+            range(LAN_REQUEST_TIMEOUT_MS_RANGE),
+            format!(
+                "Single player only: milliseconds a whole invitation request may take to\n\
+                 arrive, however slowly it is sent. Range: {} to {}.",
+                LAN_REQUEST_TIMEOUT_MS_RANGE.start(),
+                LAN_REQUEST_TIMEOUT_MS_RANGE.end()
             );
         /// How long a join may wait for its player's load, in ms (`session/join.rs`).
         player_load_timeout_ms: u32 = DEFAULT_PLAYER_LOAD_TIMEOUT_MS,
@@ -1209,6 +1260,17 @@ impl ServerConfig {
             link_timeout: Duration::from_millis(u64::from(self.lan_link_timeout_ms.value)),
             max_pending_links: self.max_pending_udp_links.value,
             pending_packets_per_second: self.pending_link_packets_per_second.value,
+        }
+    }
+
+    /// The LAN token service's limits (`lan/tokens.rs`).
+    pub fn token_limits(&self) -> TokenLimits {
+        TokenLimits {
+            token_lifetime: Duration::from_secs(u64::from(self.lan_token_lifetime_secs.value)),
+            connections_per_source: self.lan_connections_per_minute.value,
+            attempts_per_source: self.lan_code_attempts_per_minute.value,
+            failures_overall: self.lan_code_failures_per_minute.value,
+            request_timeout: Duration::from_millis(u64::from(self.lan_request_timeout_ms.value)),
         }
     }
 
