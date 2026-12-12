@@ -93,6 +93,8 @@ struct NetOptions {
     join: game_server::JoinLimits,
     /// The client acknowledges every chunk it receives, as the real client does.
     auto_ack: bool,
+    /// The client's netcode id: its identity is `dev_client(client_id)` (step S4c-9).
+    client_id: u64,
 }
 
 impl Default for NetOptions {
@@ -104,6 +106,7 @@ impl Default for NetOptions {
             host_link: false,
             join: game_server::JoinLimits::default(),
             auto_ack: true,
+            client_id: 1,
         }
     }
 }
@@ -165,6 +168,7 @@ impl Net {
             host_link,
             join,
             auto_ack,
+            client_id,
         } = options;
         let now = Instant::now();
         let registry = registry();
@@ -239,7 +243,7 @@ impl Net {
         let server_io = CrossbeamIo::new(to_client, server_rx);
         let auth = Authentication::Manual {
             server_addr: SERVER_ADDR,
-            client_id: 1,
+            client_id,
             private_key: DEV_PRIVATE_KEY,
             protocol_id: PROTOCOL_ID,
         };
@@ -1965,27 +1969,8 @@ fn a_player_that_left_is_saved_where_it_left() {
     };
     net.step_until(|net| !unconfirmed(net));
 
-    // Moved two blocks east and dropped: it comes to rest somewhere else than the spawn.
-    let spawn = net.server.world().resource::<SpawnPoint>().0;
-    net.teleport(SubBlockPos::new(
-        spawn.x + 2 * game_voxel::SUB_BLOCK_UNITS,
-        spawn.y + game_voxel::SUB_BLOCK_UNITS,
-        spawn.z,
-    ));
-    let mut rest = None;
-    net.step_until(|net| {
-        let (_, state, _) = server_player(net);
-        let (_, feet) = session_player(net).unwrap();
-        let settled = state.on_ground && rest == Some(feet.0);
-        rest = Some(feet.0);
-        settled
-    });
-    let left_at = rest.unwrap();
-    assert_ne!(left_at, spawn);
-
-    let entity = net.client_entity;
-    net.client.world_mut().trigger(Disconnect { entity });
-    net.step_until(|net| session_player(net).is_none());
+    let left_at = move_and_settle(&mut net, 2);
+    leave(&mut net);
     net.step_until(|net| !unconfirmed(net));
     let found = loads.load_blocking(IdentityKey::dev_client(1));
     assert!(
@@ -2032,4 +2017,104 @@ fn a_player_restored_flying_never_stops_flying_on_the_server() {
         );
         net.steps(1);
     }
+}
+
+/// Server: drops the client's player `blocks` east of the spawn point and steps until it
+/// rests on the ground; returns its feet there (never the spawn point).
+fn move_and_settle(net: &mut Net, blocks: i32) -> SubBlockPos {
+    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    net.teleport(SubBlockPos::new(
+        spawn.x + blocks * game_voxel::SUB_BLOCK_UNITS,
+        spawn.y + game_voxel::SUB_BLOCK_UNITS,
+        spawn.z,
+    ));
+    let mut rest = None;
+    net.step_until(|net| {
+        let (_, state, _) = server_player(net);
+        let (_, feet) = session_player(net).unwrap();
+        let settled = state.on_ground && rest == Some(feet.0);
+        rest = Some(feet.0);
+        settled
+    });
+    let rest = rest.unwrap();
+    assert_ne!(rest, spawn);
+    rest
+}
+
+/// The client disconnects; steps until the server despawned its player (its leave save is
+/// recorded then).
+fn leave(net: &mut Net) {
+    let entity = net.client_entity;
+    net.client.world_mut().trigger(Disconnect { entity });
+    net.step_until(|net| session_player(net).is_none());
+}
+
+/// Step S4c-9: three runs of the server on one world database. The first identity moves and
+/// leaves; a second identity gets a player of its own (a second row); the first comes back,
+/// after a restart, exactly where it left, in its next session.
+#[test]
+fn players_come_back_where_they_left_across_restarts() {
+    use game_persistence::{DbSettings, PlayerLookup, WorldDb};
+    use game_server::world::ChunkSaves;
+
+    let temp = TempDir::new("player-restarts");
+    let path = temp.path().join("world.sqlite");
+    // Runs a server on the file with the client `client_id`, does `play` once its player is
+    // confirmed, lets it leave, waits for its saves and closes the database.
+    let run = |client_id: u64, play: &mut dyn FnMut(&mut Net, SessionPlayer, SimPos)| {
+        let db = WorldDb::open(&path, DbSettings::default()).unwrap();
+        let options = NetOptions {
+            client_id,
+            ..NetOptions::default()
+        };
+        let (mut net, writer) = Net::with_database(db, options);
+        net.step_until(|net| session_player(net).is_some());
+        let (session, feet) = session_player(&mut net).unwrap();
+        let unconfirmed = |net: &Net| {
+            net.server
+                .world()
+                .resource::<ChunkSaves>()
+                .is_player_unconfirmed(session.player)
+        };
+        net.step_until(|net| !unconfirmed(net));
+        play(&mut net, session, feet);
+        leave(&mut net);
+        net.step_until(|net| !unconfirmed(net));
+        drop(net);
+        writer.shutdown().unwrap();
+    };
+
+    let mut first = None;
+    let mut left_at = None;
+    run(1, &mut |net, session, _| {
+        assert_eq!(session.session.get(), 1, "a new player");
+        first = Some(session.player);
+        left_at = Some(move_and_settle(net, 3));
+    });
+    let (first, left_at) = (first.unwrap(), left_at.unwrap());
+
+    let mut second = None;
+    run(2, &mut |_, session, _| {
+        assert_eq!(session.session.get(), 1, "a new player");
+        second = Some(session.player);
+    });
+    assert_ne!(second, Some(first), "two identities, two players");
+
+    run(1, &mut |_, session, feet| {
+        assert_eq!(session.player, first);
+        assert_eq!(session.session.get(), 2, "the next session");
+        assert_eq!(feet.0, left_at, "where it left");
+    });
+
+    let db = WorldDb::open(&path, DbSettings::default()).unwrap();
+    for (client, player) in [(1, Some(first)), (2, second)] {
+        let found = db
+            .player_loads
+            .load_blocking(IdentityKey::dev_client(client));
+        assert!(
+            matches!(&found, Ok(PlayerLookup::Found(stored)) if Some(stored.player) == player),
+            "{found:?}"
+        );
+    }
+    db.writer.shutdown().unwrap();
 }

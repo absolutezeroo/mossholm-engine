@@ -7,3 +7,5 @@
 cc c26836b7daf6a21928c267707d416234a28d7019f487ca6bf594a0c6c8c461d2 # shrinks to actions = [Explore(0), Tick, Fail, Edit { x: 0, cell: 0, block: 2 }, Tick, Commit]
 cc 9af23b8870d494d5f5d6cdca64c4ac8d48ff5c2c275f8fecc715acaed07bd103 # shrinks to actions = [Explore(2), Tick, Unload(2)]
 cc d3e6ce5a2e588defc3eea1bf1d447b1b61ed32f948e74be5e2d948f6854151f3 # shrinks to actions = [Explore(1), Tick, Edit { x: 1, cell: 0, block: 2 }, Commit, Tick, Commit, Drain]
+cc abafd43cffba538c38483f0494654f3fa4483ef3329cc7a76a4aceea98f1dbac # shrinks to actions = [Join(2), Move { player: 2, x: -1 }, Leave(2), Tick, Commit, Drain, Join(2), Tick, Commit, Drain]
+cc 53963b51d829bc05a9358fda899cd0e3b6ddd8f4a644da6917396e9d4e46df9a # shrinks to actions = [Explore(0), Join(2), Explore(0), Leave(2), Join(2)]

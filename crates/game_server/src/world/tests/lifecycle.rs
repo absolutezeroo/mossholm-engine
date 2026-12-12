@@ -18,15 +18,28 @@
 //!   and a checkpoint (`is_on_disk`) reads back exactly as it is in memory;
 //! - every read back passes the real loader's checks (`StoredChunk::check`: journal rows in
 //!   revision sequence, bounded): the loader would never quarantine a saved chunk.
+//!
+//! Step S4c-9 adds players to the same batches (the real `ChunkSaves` player rows and their
+//! guards): they join (created, or loaded and joined again), move, are saved on an interval
+//! and on leave. The fake writer applies their rows as the real one does and refuses what it
+//! refuses (a join or a save at another session than the row's: `StaleSession`). Checked:
+//!
+//! - a join never loads a player while something of it is unconfirmed, and what it loads is
+//!   exactly the last row recorded for it (a load never reads an older row, INV-28);
+//! - one player entity per `PlayerId`, and a batch never holds a player created or joined
+//!   twice, two saves of one player, or a save at another session than the one it starts in
+//!   the tick (the writer refuses each, which halts every save);
+//! - a crash keeps every confirmed player row.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use game_persistence::{
-    ChunkKey, DbError, Outcome, Reply, Request, RequestId, SendError, StoredChunk, TickBatch,
+    ChunkKey, DbError, IdentityKey, NewPlayer, Outcome, PlayerJoin, PlayerSave, PlayerSession,
+    PlayerSnapshot, Reply, Request, RequestId, SendError, StoredChunk, TickBatch,
 };
-use game_protocol::WorldToClient;
+use game_protocol::{PlayerId, WorldToClient};
 use game_sim::Tick;
-use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
+use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos, SubBlockPos};
 use proptest::prelude::*;
 
 use crate::world::acquire::restore;
@@ -47,6 +60,21 @@ const MAX_JOURNAL_ROWS: usize = 4;
 const BLOCK_COUNT: usize = 64;
 /// What the generator gives every chunk.
 const GENERATED: BlockId = BlockId(1);
+/// Players `1..=PLAYERS`.
+const PLAYERS: u32 = 2;
+
+fn player(raw: u32) -> PlayerId {
+    PlayerId::new(raw).unwrap()
+}
+
+/// A player standing at `x` (in 1/4096 block).
+fn at(x: i32) -> PlayerSnapshot {
+    PlayerSnapshot {
+        pos: SubBlockPos::new(x, 0, 0),
+        yaw: 0,
+        flying: false,
+    }
+}
 
 fn chunk(x: i32) -> ChunkPos {
     ChunkPos::new(x, 0, 0)
@@ -87,6 +115,14 @@ enum Action {
     Drain,
     /// The unload sweep finds the chunk idle past its delay.
     Unload(i32),
+    /// A player's client connects (`advance_joins`).
+    Join(u32),
+    /// A player moves.
+    Move { player: u32, x: i32 },
+    /// A player's interval save.
+    Save(u32),
+    /// A player's client leaves (its leave save, then its session ends).
+    Leave(u32),
 }
 
 fn action() -> impl Strategy<Value = Action> {
@@ -102,7 +138,19 @@ fn action() -> impl Strategy<Value = Action> {
         1 => Just(Action::Fail),
         4 => Just(Action::Drain),
         6 => (0..CHUNKS).prop_map(Action::Unload),
+        3 => (1..=PLAYERS).prop_map(Action::Join),
+        4 => (1..=PLAYERS, -3..3_i32).prop_map(|(player, x)| Action::Move { player, x }),
+        2 => (1..=PLAYERS).prop_map(Action::Save),
+        2 => (1..=PLAYERS).prop_map(Action::Leave),
     ]
+}
+
+/// A player online: its session, where it stands, and what its last recorded save holds.
+#[derive(Clone, Copy, Debug)]
+struct Online {
+    session: PlayerSession,
+    now: PlayerSnapshot,
+    last_saved: PlayerSnapshot,
 }
 
 #[derive(Default)]
@@ -126,6 +174,16 @@ struct Model {
     carried: BTreeMap<RequestId, BTreeMap<ChunkPos, ChunkRevision>>,
     /// The newest revision of each chunk a drained `TickCommitted` confirmed.
     confirmed: BTreeMap<ChunkPos, ChunkRevision>,
+    /// Players online (one entity each).
+    online: BTreeMap<PlayerId, Online>,
+    /// What the writer committed of each player: its session and state.
+    player_disk: BTreeMap<PlayerId, (PlayerSession, PlayerSnapshot)>,
+    /// The last row recorded for each player (its creation, join or save), sent or not.
+    recorded: BTreeMap<PlayerId, (PlayerSession, PlayerSnapshot)>,
+    /// For each request, the row it carries of each player.
+    carried_players: BTreeMap<RequestId, BTreeMap<PlayerId, (PlayerSession, PlayerSnapshot)>>,
+    /// The newest row of each player a drained `TickCommitted` confirmed.
+    confirmed_players: BTreeMap<PlayerId, (PlayerSession, PlayerSnapshot)>,
 }
 
 impl Model {
@@ -158,16 +216,106 @@ impl Model {
             Action::Drain => {
                 for reply in std::mem::take(&mut self.replies) {
                     let carried = self.carried.remove(&reply.id).unwrap_or_default();
+                    let players = self.carried_players.remove(&reply.id).unwrap_or_default();
                     if reply.result.is_ok() {
                         for (pos, revision) in carried {
                             let newest = self.confirmed.entry(pos).or_insert(revision);
                             newest.0 = newest.0.max(revision.0);
                         }
+                        // FIFO: a later request's row is newer.
+                        self.confirmed_players.extend(players);
                     }
                     assert!(self.saves.on_reply(&reply), "a reply to our commit");
                 }
             }
             Action::Unload(x) => self.unload(chunk(x)),
+            Action::Join(raw) => self.join(player(raw)),
+            Action::Move { player: raw, x } => {
+                if let Some(online) = self.online.get_mut(&player(raw)) {
+                    online.now = at(x);
+                }
+            }
+            Action::Save(raw) => self.save(player(raw)),
+            Action::Leave(raw) => {
+                let id = player(raw);
+                self.save(id);
+                self.online.remove(&id);
+            }
+        }
+    }
+
+    /// A join: refuse-new, wait while unconfirmed, else load and create or join again.
+    fn join(&mut self, id: PlayerId) {
+        if self.online.contains_key(&id) || self.saves.halted() {
+            return;
+        }
+        // The join waits: never a load now (a load would read an older row).
+        if self.saves.is_player_unconfirmed(id) {
+            return;
+        }
+        match self.player_disk.get(&id).copied() {
+            None => {
+                assert!(
+                    !self.recorded.contains_key(&id),
+                    "{id:?}: created, confirmed, missing from the database"
+                );
+                let row = NewPlayer {
+                    player: id,
+                    identity: IdentityKey::dev_client(u64::from(id.get())),
+                    snapshot: at(0),
+                };
+                if !self.saves.record_new_player(row) {
+                    return;
+                }
+                self.recorded.insert(id, (PlayerSession::FIRST, at(0)));
+                self.online.insert(
+                    id,
+                    Online {
+                        session: PlayerSession::FIRST,
+                        now: at(0),
+                        last_saved: at(0),
+                    },
+                );
+            }
+            Some((session, snapshot)) => {
+                assert_eq!(
+                    self.recorded.get(&id),
+                    Some(&(session, snapshot)),
+                    "{id:?}: the load reads another row than the last recorded"
+                );
+                let join = PlayerJoin::new(id, session).unwrap();
+                if !self.saves.record_join(join) {
+                    return;
+                }
+                self.recorded.insert(id, (join.to(), snapshot));
+                self.online.insert(
+                    id,
+                    Online {
+                        session: join.to(),
+                        now: snapshot,
+                        last_saved: snapshot,
+                    },
+                );
+            }
+        }
+    }
+
+    /// A save of an online player that moved since its last one.
+    fn save(&mut self, id: PlayerId) {
+        let Some(online) = self.online.get_mut(&id) else {
+            return;
+        };
+        if online.now == online.last_saved {
+            return;
+        }
+        let save = PlayerSave {
+            player: id,
+            session: online.session,
+            snapshot: online.now,
+        };
+        if self.saves.record_player_save(save) {
+            online.last_saved = online.now;
+            self.recorded.insert(id, (online.session, online.now));
         }
     }
 
@@ -234,6 +382,8 @@ impl Model {
             queue,
             next_id,
             carried,
+            carried_players,
+            recorded,
             ..
         } = self;
         #[expect(
@@ -253,6 +403,7 @@ impl Model {
             // Every batch the tick makes, sent or not, committed or not.
             check_batch(&batch);
             carried.insert(id, saved_revisions(&batch));
+            carried_players.insert(id, player_rows(&batch, recorded));
             queue.push_back((id, batch));
             Ok(id)
         });
@@ -262,6 +413,33 @@ impl Model {
     /// The writer commits `batch` in one transaction, after checking what the real one
     /// refuses or the loader would quarantine.
     fn commit(&mut self, batch: &TickBatch) {
+        // The player rows, in the real writer's order and with its expectations (a row at
+        // another session would be `StaleSession`, which halts every save).
+        for row in &batch.new_players {
+            assert!(
+                self.player_disk
+                    .insert(row.player, (PlayerSession::FIRST, row.snapshot))
+                    .is_none(),
+                "{:?} created twice",
+                row.player
+            );
+        }
+        for join in &batch.joins {
+            let stored = self
+                .player_disk
+                .get_mut(&join.player())
+                .unwrap_or_else(|| panic!("{:?}: a join without its row", join.player()));
+            assert_eq!(stored.0, join.from(), "a join of a stale session");
+            stored.0 = join.to();
+        }
+        for save in &batch.player_saves {
+            let stored = self
+                .player_disk
+                .get_mut(&save.player)
+                .unwrap_or_else(|| panic!("{:?}: a save without its row", save.player));
+            assert_eq!(stored.0, save.session, "a save of a stale session");
+            stored.1 = save.snapshot;
+        }
         let checkpointed: BTreeSet<ChunkKey> = batch
             .checkpoints
             .iter()
@@ -349,6 +527,21 @@ impl Model {
                 "{pos:?}: confirmed with other blocks"
             );
         }
+        // A crash now: the database holds every confirmed player row (or a newer one).
+        for (&id, &(session, snapshot)) in &self.confirmed_players {
+            let (on_disk, stored) = self
+                .player_disk
+                .get(&id)
+                .copied()
+                .unwrap_or_else(|| panic!("{id:?}: confirmed, not on disk"));
+            assert!(
+                on_disk >= session,
+                "{id:?}: confirmed at session {session:?}, on disk at {on_disk:?}"
+            );
+            if on_disk == session && !self.saves.is_player_unconfirmed(id) {
+                assert_eq!(stored, snapshot, "{id:?}: confirmed with another state");
+            }
+        }
         // A crash now: the database holds every confirmed save.
         for (&pos, &revision) in &self.confirmed {
             let stored = self
@@ -389,8 +582,36 @@ fn same_blocks(a: &ChunkStorage, b: &ChunkStorage) -> bool {
 }
 
 /// Checks what the real writer refuses in a batch: two checkpoints of one chunk, or a
-/// checkpoint at another revision than the tick's last edit of the chunk.
+/// checkpoint at another revision than the tick's last edit of the chunk; a player created
+/// or joined twice, saved twice, or saved at another session than the one it starts in the
+/// tick.
 fn check_batch(batch: &TickBatch) {
+    let mut starts: BTreeMap<PlayerId, PlayerSession> = BTreeMap::new();
+    for row in &batch.new_players {
+        assert!(
+            starts.insert(row.player, PlayerSession::FIRST).is_none(),
+            "a player created twice in a batch"
+        );
+    }
+    for join in &batch.joins {
+        assert!(
+            starts.insert(join.player(), join.to()).is_none(),
+            "a player created or joined twice in a batch"
+        );
+    }
+    let mut saved = BTreeSet::new();
+    for save in &batch.player_saves {
+        assert!(
+            saved.insert(save.player),
+            "two saves of a player in a batch"
+        );
+        if let Some(&start) = starts.get(&save.player) {
+            assert_eq!(
+                start, save.session,
+                "a save at another session than its start"
+            );
+        }
+    }
     let mut checkpointed = BTreeSet::new();
     for checkpoint in &batch.checkpoints {
         assert!(
@@ -410,6 +631,30 @@ fn check_batch(batch: &TickBatch) {
     }
 }
 
+/// The row `batch` leaves of each player it touches: the last row recorded for it, since
+/// every row recorded goes into the next batch (a join carries no state: it keeps the
+/// stored one).
+fn player_rows(
+    batch: &TickBatch,
+    recorded: &BTreeMap<PlayerId, (PlayerSession, PlayerSnapshot)>,
+) -> BTreeMap<PlayerId, (PlayerSession, PlayerSnapshot)> {
+    let touched = batch
+        .new_players
+        .iter()
+        .map(|row| row.player)
+        .chain(batch.joins.iter().map(|join| join.player()))
+        .chain(batch.player_saves.iter().map(|save| save.player));
+    touched
+        .map(|id| {
+            let row = recorded
+                .get(&id)
+                .copied()
+                .unwrap_or_else(|| panic!("{id:?}: a row in a batch, none recorded"));
+            (id, row)
+        })
+        .collect()
+}
+
 /// The revision `batch` saves of each chunk: its checkpoint's, else its last row's.
 fn saved_revisions(batch: &TickBatch) -> BTreeMap<ChunkPos, ChunkRevision> {
     let mut saved = BTreeMap::new();
@@ -425,8 +670,9 @@ fn saved_revisions(batch: &TickBatch) -> BTreeMap<ChunkPos, ChunkRevision> {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
-    /// Any sequence of explorations, edits, ticks, writer commits and failures, reply drains
-    /// and unload attempts keeps the five properties of the module documentation.
+    /// Any sequence of explorations, edits, ticks, writer commits and failures, reply drains,
+    /// unload attempts and players joining, moving, saved and leaving keeps the properties of
+    /// the module documentation.
     #[test]
     fn a_chunks_life_never_loses_a_confirmed_save(actions in prop::collection::vec(action(), 1..80)) {
         let mut model = Model::default();
