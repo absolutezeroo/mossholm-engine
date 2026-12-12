@@ -29,6 +29,8 @@ lightyear = { workspace = true, features = ["std", "server", "netcode", "udp", "
 thiserror.workspace = true
 # LAN discovery's multicast announcer (`src/lan/discovery.rs`).
 socket2.workspace = true
+# Tick histograms (`src/metrics/histogram.rs`, ADR 0030 step LT-1).
+hdrhistogram.workspace = true
 # Configuration (ADR 0020): `server.ron` layer and template (serde + ron through game_content),
 # the netcode key in a redacting box.
 serde.workspace = true

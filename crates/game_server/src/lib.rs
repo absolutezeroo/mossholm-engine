@@ -35,7 +35,10 @@ pub use config::{
     DEFAULT_BIND_ADDR, DEFAULT_CONFIG_PATH, Exposure, ExposureError, LoadedConfig, MAX_PLAYERS,
     NetcodeKey, ServerConfig, check_exposure, env, load_dedicated, load_integrated, process_env,
 };
-pub use metrics::{ServerMetrics, SlowTickSettings, TickTimes, TickWork, publish_metrics};
+pub use metrics::{
+    Percentiles, ServerMetrics, SlowTickSettings, TickHistograms, TickPhase, TickTimes, TickWork,
+    publish_metrics,
+};
 pub use session::{
     ContentSnapshot, FlightPolicy, HostLink, JoinLimits, JoinRefusal, LanIdentities, LastSaved,
     LinkIdentity, LinkPhase, Placing, PlayerIds, PreGameViolations, SessionPlayer, Sessions,

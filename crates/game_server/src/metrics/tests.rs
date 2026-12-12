@@ -174,6 +174,9 @@ fn the_largest_phase_names_where_a_tick_went() {
         simulation: ms(3),
         update: ms(4),
         send: ms(70),
+        // Part of `send`, never a phase of its own.
+        replication: ms(69),
+        lateness: lateness(ms(80)),
     };
     assert_eq!(times.largest_phase(), ("send", ms(70)));
     assert_eq!(
@@ -258,4 +261,133 @@ fn every_tick_is_published_once_measured() {
     let ticks: Vec<u64> = published.iter().map(|m| m.ticks).collect();
     assert_eq!(ticks, [1, 2, 3]);
     assert_eq!(published.last(), Some(&metrics(&app)));
+}
+
+fn histograms(app: &App) -> &PhaseHistograms {
+    app.world().resource::<TickHistograms>().since_start()
+}
+
+#[test]
+fn a_slow_tick_stays_in_the_histograms_and_makes_the_next_one_late() {
+    // Real time: a sleep lasts at least its length, so these are lower bounds, met whatever
+    // the machine's load (which only makes ticks longer).
+    let slow = Duration::from_millis(100);
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, plugin)).add_systems(
+        Update,
+        move |mut updates: Local<'_, u32>| {
+            *updates += 1;
+            if *updates == 2 {
+                std::thread::sleep(slow);
+            }
+        },
+    );
+    for _ in 0..4 {
+        app.update();
+    }
+    let set = histograms(&app);
+    let total = set.summary(TickPhase::Total);
+    assert_eq!(total.samples, 4);
+    assert!(total.max >= slow, "{total:?}");
+    // The first tick has no period: three periods, one of them after the slow tick.
+    let period = set.summary(TickPhase::Period);
+    assert_eq!(period.samples, 3);
+    assert!(period.max >= slow, "{period:?}");
+    let late = set.summary(TickPhase::Lateness);
+    assert_eq!(late.samples, 3);
+    assert!(late.max >= slow - game_sim::TICK_DURATION, "{late:?}");
+    // The snapshot carries the same lateness the histogram got.
+    assert_eq!(
+        metrics(&app).times.lateness,
+        lateness(metrics(&app).times.period)
+    );
+}
+
+#[test]
+fn replication_is_timed_around_lightyears_replication_send_set() {
+    use lightyear::prelude::ReplicationSystems;
+    // A stand-in for Replicon's send systems, which lightyear puts in this set.
+    let replication = Duration::from_millis(40);
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, plugin)).add_systems(
+        PostUpdate,
+        (move || std::thread::sleep(replication)).in_set(ReplicationSystems::Send),
+    );
+    app.update();
+    app.update();
+    let times = metrics(&app).times;
+    // Both marks run inside `PostUpdate`, so the sub-phase never exceeds the send phase.
+    assert!(times.replication >= replication, "{times:?}");
+    assert!(times.replication <= times.send, "{times:?}");
+    let summary = histograms(&app).summary(TickPhase::Replication);
+    assert_eq!(summary.samples, 2);
+    assert!(summary.max >= replication, "{summary:?}");
+}
+
+/// Measurement, not a check (`#[ignore]`; ADR 0030 step LT-1, results in
+/// `research_notes/Server load testing with bots/lt1_idle_measurements.md`): ten seconds of
+/// the real runner with nothing to do, to see how precisely it keeps `TICK_DURATION` on this
+/// machine (period and lateness at rest), and what recording one tick costs. Run it in
+/// release: `cargo nextest run -p game_server --release --run-ignored only --no-capture
+/// idle_runner_pace_and_recording_cost`.
+#[test]
+#[ignore = "measurement: ten seconds of real time, run in release"]
+fn idle_runner_pace_and_recording_cost() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use bevy::app::ScheduleRunnerPlugin;
+
+    use crate::shutdown::{ShutdownSettings, run};
+
+    const TICKS: u32 = 300;
+    #[derive(Resource)]
+    struct Shared(Arc<AtomicBool>, Arc<Mutex<Vec<(TickPhase, Percentiles)>>>);
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let report = Arc::new(Mutex::new(Vec::new()));
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins.build().disable::<ScheduleRunnerPlugin>(),
+        plugin,
+    ))
+    .insert_resource(Shared(Arc::clone(&stop), Arc::clone(&report)))
+    .add_systems(
+        Update,
+        |shared: Res<'_, Shared>, histograms: Res<'_, TickHistograms>| {
+            let set = histograms.since_start();
+            if set.summary(TickPhase::Total).samples + 1 >= u64::from(TICKS) {
+                let mut report = shared.1.lock().expect("not poisoned");
+                *report = TickPhase::ALL
+                    .iter()
+                    .map(|phase| (*phase, set.summary(*phase)))
+                    .collect();
+                shared.0.store(true, Ordering::Relaxed);
+            }
+        },
+    );
+    run(app, &stop, ShutdownSettings::default());
+    for (phase, summary) in report.lock().expect("not poisoned").iter() {
+        println!("{:<12} {summary:?}", phase.name());
+    }
+
+    let mut set = PhaseHistograms::new().expect("constant bounds are valid");
+    let times = TickTimes {
+        total: Duration::from_micros(4_321),
+        period: Duration::from_micros(33_400),
+        lateness: lateness(Duration::from_micros(33_400)),
+        receive: Duration::from_micros(321),
+        simulation: Duration::from_micros(1_234),
+        update: Duration::from_micros(2_000),
+        send: Duration::from_micros(766),
+        replication: Duration::from_micros(500),
+    };
+    const RECORDS: u32 = 1_000_000;
+    let started = Instant::now();
+    for _ in 0..RECORDS {
+        set.record(std::hint::black_box(&times));
+    }
+    println!(
+        "recording one tick (8 histograms): {:?}",
+        started.elapsed() / RECORDS
+    );
 }

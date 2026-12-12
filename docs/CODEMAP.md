@@ -241,7 +241,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
 
 - **`(crate root)`** `crates/game_sim/src/lib.rs`
   - uses: `physics::movement`
-  - used by: `edit`, `physics::movement`, `game_net`, `game_net::input`, `game_net::tick`, `game_client`, `game_client::debug`, `game_client::debug::status`, `game_client::player::control`, `game_client::units`, `game_server`, `game_server::edit` and 13 more
+  - used by: `edit`, `physics::movement`, `game_net`, `game_net::input`, `game_net::tick`, `game_client`, `game_client::debug`, `game_client::debug::status`, `game_client::player::control`, `game_client::units`, `game_server`, `game_server::edit` and 14 more
 - **`ambiguity`** `crates/game_sim/src/ambiguity.rs`: Schedule ambiguities: two systems of one schedule that touch the same data (one of them writing it) with no order between them, so which runs first changes from one build or run to the next.
 - **`edit`** `crates/game_sim/src/edit.rs`: Block edit rules (break / place), shared by client prediction and the authoritative server.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `(crate root)`, `world`
@@ -585,17 +585,20 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`lan::tokens`** `crates/game_server/src/lan/tokens.rs`: The LAN token service (step LAN-2b, ADR 0018 amendment of 2026-12-12): a TCP listener on the host's LAN address and the game's UDP port number, on a thread of its own (blocking I/O, never in the tick, INV-09).
   - uses: `game_protocol`, `game_protocol::lan`, `config::exposure`, `lan`
   - used by: `config::settings`, `game::lan`
-- **`metrics`** `crates/game_server/src/metrics.rs`: Server metrics (step D4 of `reports/Debug tooling.md`): the wall time of every server tick, split by phase, a few counters the server already keeps, and a rate-limited `warn!` when a tick is slow (`slow_tick.rs`).
+- **`metrics`** `crates/game_server/src/metrics.rs`: Server metrics (step D4 of `reports/Debug tooling.md`): the wall time of every server tick, split by phase, a few counters the server already keeps, and a rate-limited `warn!` when a tick is slow (`slow_tick.rs`); every tick also goes into histograms (`histogram.rs`, ADR 0030), summarised when the server stops.
   - uses: `metrics::tick`, `world::generation`
-  - used by: `(crate root)`, `metrics::publish`, `metrics::slow_tick`, `metrics::tick`, `game::integrated`
+  - used by: `(crate root)`, `metrics::histogram`, `metrics::publish`, `metrics::slow_tick`, `metrics::tick`, `game::integrated`
+- **`metrics::histogram`** `crates/game_server/src/metrics/histogram.rs`: Tick histograms (ADR 0030, step LT-1): every server tick's wall time, by phase, with its period and its lateness, kept as HdrHistograms so that a run reads as percentiles (p50, p99, p99.9, max), never as an average that hides the rare slow ticks players feel.
+  - uses: `game_sim`, `metrics`
+  - used by: `metrics::tick`, `shutdown`
 - **`metrics::publish`** `crates/game_server/src/metrics/publish.rs`: Handing each tick's `ServerMetrics` to the outside: the `game` binary passes them to its client app (single player), which shows them.
   - uses: `metrics`, `metrics::tick`
   - used by: `game::integrated`
 - **`metrics::slow_tick`** `crates/game_server/src/metrics/slow_tick.rs`: The slow-tick log: a `warn!` when a server tick takes longer than `slow_tick_ms`, with its phases and what it did, at most once per `slow_tick_log_interval_ms` (a server that cannot keep up would otherwise log 30 lines a second).
   - uses: `metrics`
   - used by: `config::settings`, `metrics::tick`
-- **`metrics::tick`** `crates/game_server/src/metrics/tick.rs`: Tick measurement: five marker schedules inserted into `Main`'s order, each with one system that reads the clock (`TickStart` before `First`, `SimulationStart` before `RunFixedMainLoop`, `UpdateStart` before `Update`, `SendStart` before `PostUpdate`, `TickEnd` after `Last`), then `end_tick` turns the instants and the counters into the `ServerMetrics` resource and logs a slow tick.
-  - uses: `game_sim`, `game_sim::world`, `edit`, `metrics`, `metrics::slow_tick`, `streaming::stream`, `world::generation`
+- **`metrics::tick`** `crates/game_server/src/metrics/tick.rs`: Tick measurement: five marker schedules inserted into `Main`'s order, each with one system that reads the clock (`TickStart` before `First`, `SimulationStart` before `RunFixedMainLoop`, `UpdateStart` before `Update`, `SendStart` before `PostUpdate`, `TickEnd` after `Last`), then `end_tick` turns the instants and the counters into the `ServerMetrics` resource, records the tick in the `TickHistograms` and logs a slow tick.
+  - uses: `game_sim`, `game_sim::world`, `edit`, `metrics`, `metrics::histogram`, `metrics::slow_tick`, `streaming::stream`, `world::generation`
   - used by: `metrics`, `metrics::publish`
 - **`session`** `crates/game_server/src/session.rs`: Client lifecycle on the server: a new link may replicate, a connected client goes through the pre-game handshake (`pre_game.rs`: the content announced, the registry snapshot on request, `Ready`), then gets its identity (`identity.rs`), its player (with the abilities `FlightPolicy` grants) and its chunk stream; a disconnected client loses its player.
   - uses: `game_persistence::player`, `game_sim::physics::player`, `intents`, `session::join`, `session::placement`, `session::pre_game`, `session::saves`, `shutdown`, `streaming::stream`, `world::generation`, `world::save`
@@ -619,7 +622,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_persistence::player`, `game_persistence::player::batch`, `game_sim`, `game_sim::physics::movement`, `game_sim::physics::player`, `session::join`, `session::placement`, `world::save`
   - used by: `config::settings`, `session`, `session::join`
 - **`shutdown`** `crates/game_server/src/shutdown.rs`: The server's own tick loop and its bounded final save (step S4b-7 of `reports/Chunk persistence S4b.md`, as corrected by `reports/Chunk loads and server shutdown.md`).
-  - uses: `game_persistence::error`, `game_persistence::request`, `game_sim`, `world::database`, `world::generation`, `world::save`
+  - uses: `game_persistence::error`, `game_persistence::request`, `game_sim`, `metrics::histogram`, `world::database`, `world::generation`, `world::save`
   - used by: `(crate root)`, `config::settings`, `intents`, `session`, `session::pre_game`, `streaming::stream`, `world::generation`, `world::save`, `world::unload`, `game_server (bin)`, `game::integrated`
 - **`signals`** `crates/game_server/src/signals.rs`: Stop requests from the operating system (step S4b-8 of `reports/Chunk persistence S4b.md`, as corrected by `reports/Chunk loads and server shutdown.md`): a thread named `signals` turns them into one call of the caller's `on_stop`, which raises the stop flag `run` (`shutdown.rs`) checks after every tick, so the world is saved before the process ends.
   - used by: `game_server (bin)`, `game`

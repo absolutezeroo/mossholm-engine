@@ -122,6 +122,12 @@ dirs = "7.0.0"
 # Cargo.lock through tokio and mio; MIT OR Apache-2.0; the API checked in its 0.6.5 sources
 # (no `all` feature needed).
 socket2 = "0.6.5"
+# Server tick histograms (ADR 0030, step LT-1): fixed memory and constant recording cost per
+# tick, percentiles without averages. 7.6.0 (latest on crates.io, checked with `cargo info` on
+# 2026-12-12), MIT OR Apache-2.0, MSRV 1.88, `#![forbid(unsafe_code)]`. No default features:
+# `serialization` (flate2, nom, base64) and `sync` (crossbeam-channel) are not used; what is
+# left depends on `byteorder` and `num-traits`, both already in Cargo.lock.
+hdrhistogram = { version = "7.6.0", default-features = false }
 
 # --- Tests / bench ---
 proptest = "1"                    # VERIFY

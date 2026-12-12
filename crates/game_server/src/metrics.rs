@@ -1,6 +1,7 @@
 //! Server metrics (step D4 of `reports/Debug tooling.md`): the wall time of every server tick,
 //! split by phase, a few counters the server already keeps, and a rate-limited `warn!` when a
-//! tick is slow (`slow_tick.rs`). Both binaries get them through `ServerPlugin`: the dedicated
+//! tick is slow (`slow_tick.rs`); every tick also goes into histograms (`histogram.rs`, ADR
+//! 0030), summarised when the server stops. Both binaries get them through `ServerPlugin`: the dedicated
 //! server only logs; the `game` binary also hands each snapshot to its client app
 //! ([`publish_metrics`]), which graphs it (F3+2) and shows it in the F3 overlay and the agent
 //! channel's `game/status`.
@@ -19,6 +20,7 @@
 //! (`VoxelWorld::len`, `ChunkGeneration`, each link's `ChunkStream` and `EditLimiter`), summed
 //! over at most `max_players` links.
 
+mod histogram;
 mod publish;
 mod slow_tick;
 mod tick;
@@ -32,6 +34,9 @@ use bevy::prelude::*;
 
 use crate::world::{ACQUIRE_UPDATE_BUCKETS, LOOKUP_WAIT_BUCKETS};
 
+pub use histogram::{
+    MAX_RECORDED, Percentiles, PhaseHistograms, TickHistograms, TickPhase, lateness,
+};
 pub use publish::publish_metrics;
 pub use slow_tick::{
     DEFAULT_SLOW_TICK_LOG_INTERVAL_MS, DEFAULT_SLOW_TICK_MS, SLOW_TICK_LOG_INTERVAL_MS_RANGE,
@@ -92,8 +97,11 @@ pub struct TickTimes {
     /// From before `First` to after `Last`.
     pub total: Duration,
     /// From the previous tick's start to this one's: the runner keeps it at `TICK_DURATION`
-    /// while ticks fit in it.
+    /// while ticks fit in it. Zero on the first tick.
     pub period: Duration,
+    /// How late this tick started: the part of `period` past `TICK_DURATION` ([`lateness`]).
+    /// A slow tick makes the next one late.
+    pub lateness: Duration,
     /// `First` and `PreUpdate`: time update, lightyear's receive, input buffering.
     pub receive: Duration,
     /// `RunFixedMainLoop`: [`TickWork::fixed_steps`] simulation steps.
@@ -102,6 +110,11 @@ pub struct TickTimes {
     pub update: Duration,
     /// `PostUpdate` and `Last`: lightyear's replication and send.
     pub send: Duration,
+    /// Part of `send`: from just before lightyear's `ReplicationSystems::Send` set (Replicon's
+    /// change collection and message writing) to just after it, an upper bound of their wall
+    /// time (other `PostUpdate` systems may run in parallel). Not a phase of its own: never
+    /// added to the others.
+    pub replication: Duration,
 }
 
 impl TickTimes {

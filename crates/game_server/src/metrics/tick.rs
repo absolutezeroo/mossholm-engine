@@ -2,8 +2,10 @@
 //! that reads the clock ([`TickStart`] before `First`, [`SimulationStart`] before
 //! `RunFixedMainLoop`, [`UpdateStart`] before `Update`, [`SendStart`] before `PostUpdate`,
 //! [`TickEnd`] after `Last`), then `end_tick` turns the instants and the counters into the
-//! [`ServerMetrics`] resource and logs a slow tick. Marker schedules rather than systems in
-//! `First` and `Last`: an ordering inside those would miss whatever runs before or after it.
+//! [`ServerMetrics`] resource, records the tick in the [`TickHistograms`] and logs a slow tick.
+//! Marker schedules rather than systems in `First` and `Last`: an ordering inside those would
+//! miss whatever runs before or after it. The replication sub-phase is the one exception: two
+//! systems in `PostUpdate`, ordered around lightyear's `ReplicationSystems::Send` set.
 
 use std::time::Instant;
 
@@ -11,7 +13,9 @@ use bevy::app::MainScheduleOrder;
 use bevy::ecs::schedule::{InternedScheduleLabel, ScheduleLabel, SingleThreadedExecutor};
 use bevy::prelude::*;
 use game_sim::{Tick, VoxelWorld};
+use lightyear::prelude::ReplicationSystems;
 
+use super::histogram::{TickHistograms, lateness};
 use super::slow_tick::{SlowTickLog, SlowTickSettings, log_if_slow};
 use super::{Counters, ServerMetrics, TickTimes};
 use crate::edit::EditLimiter;
@@ -48,6 +52,8 @@ pub(super) struct TickClock {
     simulation: Option<Instant>,
     update: Option<Instant>,
     send: Option<Instant>,
+    replication_start: Option<Instant>,
+    replication_end: Option<Instant>,
 }
 
 pub(super) fn plugin(app: &mut App) {
@@ -55,6 +61,13 @@ pub(super) fn plugin(app: &mut App) {
         .init_resource::<SlowTickSettings>()
         .init_resource::<SlowTickLog>()
         .init_resource::<TickClock>();
+    match TickHistograms::new() {
+        Ok(histograms) => {
+            app.insert_resource(histograms);
+        }
+        // Constant bounds: never in practice. The ticks are still measured, only not kept.
+        Err(error) => warn!(%error, "no tick histograms: the run's percentiles are not kept"),
+    }
     match app.world_mut().get_resource_mut::<MainScheduleOrder>() {
         Some(mut order) => insert_marks(&mut order),
         None => {
@@ -78,7 +91,16 @@ pub(super) fn plugin(app: &mut App) {
         .add_systems(SimulationStart, mark(|clock| &mut clock.simulation))
         .add_systems(UpdateStart, mark(|clock| &mut clock.update))
         .add_systems(SendStart, mark(|clock| &mut clock.send))
-        .add_systems(TickEnd, end_tick);
+        .add_systems(TickEnd, end_tick)
+        // Lightyear puts Replicon's `ServerSystems::Send` (change collection, message writing)
+        // in this set, and nothing else on a server (lightyear_replication 0.31.0, send.rs).
+        .add_systems(
+            PostUpdate,
+            (
+                mark(|clock| &mut clock.replication_start).before(ReplicationSystems::Send),
+                mark(|clock| &mut clock.replication_end).after(ReplicationSystems::Send),
+            ),
+        );
 }
 
 /// The system of a phase mark: reads the clock into the [`TickClock`] field `field` picks.
@@ -123,6 +145,7 @@ fn start_tick(mut clock: ResMut<'_, TickClock>) {
 pub(super) fn end_tick(
     clock: Res<'_, TickClock>,
     mut metrics: ResMut<'_, ServerMetrics>,
+    histograms: Option<ResMut<'_, TickHistograms>>,
     settings: Res<'_, SlowTickSettings>,
     mut log: ResMut<'_, SlowTickLog>,
     tick: Option<Res<'_, Tick>>,
@@ -139,14 +162,20 @@ pub(super) fn end_tick(
         (Some(from), Some(to)) => to.saturating_duration_since(from),
         _ => std::time::Duration::ZERO,
     };
+    let period = span(clock.previous_start, Some(start));
     let times = TickTimes {
         total: now.saturating_duration_since(start),
-        period: span(clock.previous_start, Some(start)),
+        period,
+        lateness: lateness(period),
         receive: span(Some(start), clock.simulation),
         simulation: span(clock.simulation, clock.update),
         update: span(clock.update, clock.send),
         send: span(clock.send, Some(now)),
+        replication: span(clock.replication_start, clock.replication_end),
     };
+    if let Some(mut histograms) = histograms {
+        histograms.record(&times);
+    }
     let mut counters = Counters {
         tick: tick.map_or(0, |tick| tick.0),
         chunks_loaded: world.map_or(0, |world| world.len()),
