@@ -3,6 +3,7 @@
 //! through game_net's bridges (`NetClientPlugin`).
 
 pub mod connection;
+pub mod discovery;
 pub mod edits;
 pub mod invitation;
 mod players;

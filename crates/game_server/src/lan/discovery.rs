@@ -26,7 +26,8 @@ const POLL: Duration = Duration::from_millis(50);
 /// Default of `lan_announce_interval_ms`.
 pub const DEFAULT_LAN_ANNOUNCE_INTERVAL_MS: u32 = 1_500;
 /// Range of `lan_announce_interval_ms`.
-pub const LAN_ANNOUNCE_INTERVAL_MS_RANGE: std::ops::RangeInclusive<u32> = 500..=10_000;
+/// At most 2 s: guests forget a world not heard for `lan_world_expiry_ms` (6 s at least).
+pub const LAN_ANNOUNCE_INTERVAL_MS_RANGE: std::ops::RangeInclusive<u32> = 500..=2_000;
 
 /// What an announcer sends, from where, to where, how often.
 pub struct AnnouncerConfig {
@@ -73,7 +74,8 @@ impl Announcer {
                 if config.target.ip().is_multicast() {
                     socket.set_multicast_if_v4(&config.source)?;
                     socket.set_multicast_ttl_v4(1)?;
-                    // A guest on this machine hears it too (a second game, a test).
+                    // A guest on this machine hears it too (a second game, a test); on
+                    // Windows the receiving socket's setting decides, on by default.
                     socket.set_multicast_loop_v4(true)?;
                 }
                 Ok(socket)
@@ -85,7 +87,9 @@ impl Announcer {
             .spawn({
                 let stop = Arc::clone(&stop);
                 let target = SockAddr::from(config.target);
-                move || announce(&socket, &target, &bytes, config.interval, &stop)
+                // Never a busy loop, whatever a caller passes.
+                let interval = config.interval.max(POLL);
+                move || announce(&socket, &target, &bytes, interval, &stop)
             })
             .map_err(|error| LanError::Announce(error.kind().to_string()))?;
         info!("announcing the world on the local network");

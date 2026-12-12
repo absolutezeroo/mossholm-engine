@@ -41,6 +41,8 @@ ron.workspace = true
 serde.workspace = true
 # The user config folder of `client.ron` (`src/settings/disk.rs`).
 dirs.workspace = true
+# LAN discovery's listening socket (`src/net/discovery.rs`): reuse and group membership.
+socket2.workspace = true
 # `free_camera`: Bevy's first-party free camera controller, the F4 debug camera
 # (`src/debug/free_camera.rs`). Not in Bevy's default features.
 bevy = { workspace = true, default-features = true, features = ["free_camera"] }

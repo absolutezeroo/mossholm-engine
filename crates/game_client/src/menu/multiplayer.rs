@@ -9,6 +9,9 @@
 //! - Without: a dedicated server, which needs the dev key, so only the `dev` feature until the
 //!   X1 security gate (ADR 0003, INV-20); otherwise the screen asks for a code.
 //!
+//! - The worlds hosts announce on the LAN (`net::discovery`, step LAN-3c) are listed while the
+//!   screen is shown; picking one fills the address (the code is still typed).
+//!
 //! A server that does not answer is retried; the loading screen's Cancel gives up.
 
 use std::net::{Ipv4Addr, SocketAddr};
@@ -20,12 +23,13 @@ use std::time::Duration;
 use bevy::ecs::system::SystemParam;
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{KeyCode, KeyboardInput};
-use bevy::input_focus::{AutoFocus, FocusedInput};
+use bevy::input_focus::{AutoFocus, FocusCause, FocusedInput, InputFocus};
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
 use bevy::text::{EditableText, EditableTextFilter, TextCursorStyle};
 use bevy::ui_widgets::{Activate, TextInput};
+use game_protocol::DISCOVERY_PORT;
 use lightyear::netcode::ConnectToken;
 use lightyear::prelude::Authentication;
 
@@ -36,8 +40,9 @@ use crate::app_state::AppState;
 use crate::net::connection::{
     ConnectionSettings, ServerConnection, ServerTarget, Transport, authentication,
 };
+use crate::net::discovery::LanWorlds;
 use crate::net::invitation::{InvitationError, device_id, request_token};
-use crate::ui::button::button;
+use crate::ui::button::{button, wide_button};
 use crate::ui::theme::UiTheme;
 
 /// Longest address typed (an IPv6 address with its port is under 50).
@@ -58,7 +63,17 @@ pub struct JoinDefaults {
     /// Where `net::invitation::DEVICE_FILE` is (`settings::data_dir()`); `None`: no home
     /// folder, no LAN join.
     pub device_folder: Option<PathBuf>,
+    /// The port LAN discovery listens on (`game_protocol::DISCOVERY_PORT`; tests: 0).
+    pub discovery_port: u16,
 }
+
+/// The list of worlds heard on the LAN.
+#[derive(Component)]
+struct LanWorldRows;
+
+/// A listed world: picking it fills the address.
+#[derive(Component, Clone, Copy)]
+struct LanWorldPick(SocketAddr);
 
 /// The line under the fields saying what Join is doing, or why it did nothing.
 #[derive(Component)]
@@ -101,12 +116,25 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<Joined>()
         .init_resource::<InvitationInFlight>()
         .add_systems(OnEnter(MenuScreen::Multiplayer), open_multiplayer)
-        .add_systems(OnExit(MenuScreen::Multiplayer), forget_invitation)
+        .add_systems(
+            OnExit(MenuScreen::Multiplayer),
+            (forget_invitation, stop_listening),
+        )
         .add_systems(
             Update,
-            follow_invitation.run_if(resource_exists::<PendingInvitation>),
+            (
+                follow_invitation.run_if(resource_exists::<PendingInvitation>),
+                (
+                    listen_for_worlds.run_if(resource_exists::<LanWorlds>),
+                    show_lan_worlds
+                        .run_if(in_state(MenuScreen::Multiplayer))
+                        .run_if(lan_list_stale),
+                )
+                    .chain(),
+            ),
         )
         .add_observer(on_activate)
+        .add_observer(pick_lan_world)
         .add_observer(join_on_enter);
 }
 
@@ -152,11 +180,29 @@ fn open_multiplayer(
 ) {
     joined.0 = false;
     let theme = theme.clone();
-    let address = defaults.map_or_else(String::new, |defaults| defaults.address.to_string());
+    let address = defaults
+        .as_ref()
+        .map_or_else(String::new, |defaults| defaults.address.to_string());
+    let port = defaults.map_or(DISCOVERY_PORT, |defaults| defaults.discovery_port);
+    commands.insert_resource(LanWorlds::listen(port));
     commands
         .spawn(screen_root(&theme, MenuScreen::Multiplayer))
         .with_children(|screen| {
             screen.spawn(text("Multiplayer", theme.title_font_size * 0.6, theme.text));
+            screen.spawn(text(
+                "Worlds on your network (check the address against the one the host shows)",
+                theme.notice_font_size,
+                theme.text,
+            ));
+            screen.spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: px(theme.gap * 0.4),
+                    ..default()
+                },
+                LanWorldRows,
+            ));
             screen.spawn(text(
                 "Server address (IP and port)",
                 theme.notice_font_size,
@@ -341,6 +387,119 @@ fn follow_invitation(
 /// Leaving the screen gives a pending request up.
 fn forget_invitation(mut commands: Commands<'_, '_>) {
     commands.remove_resource::<PendingInvitation>();
+}
+
+/// Leaving the screen closes the discovery socket.
+fn stop_listening(mut commands: Commands<'_, '_>) {
+    commands.remove_resource::<LanWorlds>();
+}
+
+/// Reads the announcements that arrived and forgets the silent worlds; marks the list changed
+/// only when it did (the rows are rebuilt then, never every frame).
+fn listen_for_worlds(
+    mut worlds: ResMut<'_, LanWorlds>,
+    time: Res<'_, Time<Real>>,
+    settings: Option<Res<'_, ConnectionSettings>>,
+) {
+    let expiry = Duration::from_millis(settings.as_ref().map_or(
+        ConnectionSettings::default().lan_world_expiry_ms,
+        |settings| settings.lan_world_expiry_ms,
+    ));
+    let now = time.elapsed();
+    let quiet = worlds.bypass_change_detection();
+    quiet.poll(now, expiry);
+    if quiet.take_change(now) {
+        worlds.set_changed();
+    }
+}
+
+/// The list changed, or its node is new.
+fn lan_list_stale(
+    worlds: Option<Res<'_, LanWorlds>>,
+    new: Query<'_, '_, (), Added<LanWorldRows>>,
+) -> bool {
+    worlds.is_some_and(|worlds| worlds.is_changed()) || !new.is_empty()
+}
+
+/// Rebuilds the rows of the worlds heard: a button per world (its name and address), a line
+/// for a host of another version, or what is going on.
+fn show_lan_worlds(
+    rows: Query<'_, '_, Entity, With<LanWorldRows>>,
+    worlds: Option<Res<'_, LanWorlds>>,
+    theme: Res<'_, UiTheme>,
+    mut commands: Commands<'_, '_>,
+) {
+    let (Ok(rows), Some(worlds)) = (rows.single(), worlds) else {
+        return;
+    };
+    let theme = theme.clone();
+    commands.entity(rows).despawn_children();
+    commands.entity(rows).with_children(|rows| {
+        if let Some(error) = &worlds.error {
+            rows.spawn(text(
+                format!("Cannot look for worlds on your network: {error}"),
+                theme.notice_font_size,
+                theme.notice_text,
+            ));
+            return;
+        }
+        let mut any = false;
+        for (address, world) in worlds.worlds() {
+            any = true;
+            match &world.name {
+                Some(name) => {
+                    rows.spawn((
+                        wide_button(
+                            format!("lan-world:{address}"),
+                            // The address first: a name proves nothing, any peer can use
+                            // any name, and a name could imitate an address.
+                            format!("{address}  {name}"),
+                            &theme,
+                        ),
+                        LanWorldPick(*address),
+                    ));
+                }
+                None => {
+                    rows.spawn(text(
+                        format!("A world of another version of the game at {}", address.ip()),
+                        theme.notice_font_size,
+                        theme.notice_text,
+                    ));
+                }
+            }
+        }
+        if !any {
+            rows.spawn(text(
+                "Looking for worlds on your network. If none shows (a firewall may block \
+                 the game), type the address the host shows.",
+                theme.notice_font_size,
+                theme.text,
+            ));
+        }
+    });
+}
+
+/// A listed world picked: its address in the field, the keyboard on the code.
+fn pick_lan_world(
+    activate: On<'_, '_, Activate>,
+    picks: Query<'_, '_, &LanWorldPick>,
+    mut fields: Query<'_, '_, (Entity, &UiField, &mut EditableText)>,
+    focus: Option<ResMut<'_, InputFocus>>,
+) {
+    let Ok(LanWorldPick(address)) = picks.get(activate.entity) else {
+        return;
+    };
+    let mut code_field = None;
+    for (entity, field, mut text) in &mut fields {
+        match field.name {
+            "server-address" => text.editor.set_text(&address.to_string()),
+            "access-code" => code_field = Some(entity),
+            _ => {}
+        }
+    }
+    if let (Some(mut focus), Some(code)) = (focus, code_field) {
+        focus.set(code, FocusCause::Navigated);
+    }
 }
 
 fn on_activate(

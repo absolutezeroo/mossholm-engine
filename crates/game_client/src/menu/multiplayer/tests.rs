@@ -19,6 +19,7 @@ fn multiplayer_app(device_folder: Option<PathBuf>) -> App {
         address: "127.0.0.1:5000".parse().unwrap(),
         client_id: None,
         device_folder,
+        discovery_port: 0,
     });
     press(&mut app, "multiplayer");
     app.update();
@@ -272,4 +273,68 @@ fn leaving_while_asking_starts_nothing_and_one_request_runs_at_a_time() {
     activate(&mut app, "join");
     assert!(app.world().contains_resource::<PendingInvitation>());
     let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// Step LAN-3c: a world announced to the screen's discovery socket is listed; picking it fills
+/// the address and moves the keyboard to the code. Leaving the screen closes the socket.
+#[test]
+fn a_world_heard_on_the_lan_is_listed_and_picking_it_fills_the_address() {
+    use bevy::input_focus::InputFocus;
+    use game_protocol::{LanAnnouncement, encode_announcement};
+
+    let mut app = multiplayer_app(None);
+    app.init_resource::<InputFocus>();
+    app.update();
+    assert!(
+        texts(&mut app)
+            .iter()
+            .any(|t| t.contains("Looking for worlds"))
+    );
+    let port = app
+        .world()
+        .resource::<crate::net::discovery::LanWorlds>()
+        .port()
+        .unwrap();
+    let sender = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let announcement = encode_announcement(&LanAnnouncement::new(51_234, "Cozy")).unwrap();
+    sender
+        .send_to(&announcement, (Ipv4Addr::LOCALHOST, port))
+        .unwrap();
+    let host = SocketAddr::from((Ipv4Addr::LOCALHOST, 51_234));
+    let name = format!("lan-world:{host}");
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while button(&mut app, &name).is_none() {
+        assert!(Instant::now() < deadline, "the world was never listed");
+        app.update();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        texts(&mut app)
+            .iter()
+            .any(|t| t == &format!("{host}  Cozy"))
+    );
+    activate(&mut app, &name);
+    let world = app.world_mut();
+    let fields: Vec<(String, Entity, String)> = world
+        .query::<(Entity, &UiField, &EditableText)>()
+        .iter(world)
+        .map(|(entity, field, text)| (field.name.to_owned(), entity, text.value().to_string()))
+        .collect();
+    let address = fields
+        .iter()
+        .find(|(name, ..)| name == "server-address")
+        .unwrap();
+    assert_eq!(address.2, host.to_string());
+    let code = fields
+        .iter()
+        .find(|(name, ..)| name == "access-code")
+        .unwrap();
+    assert_eq!(app.world().resource::<InputFocus>().get(), Some(code.1));
+
+    press(&mut app, "back");
+    app.update();
+    assert!(
+        !app.world()
+            .contains_resource::<crate::net::discovery::LanWorlds>()
+    );
 }

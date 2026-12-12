@@ -166,10 +166,10 @@ Client <-> server network protocol: message types and versioning.
   - used by: `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `game_client::player::control`, `game_server::session::join`
 - **`lan`** `crates/game_protocol/src/lan.rs`: The LAN token exchange (step LAN-2 of `reports/First game menu M0.md`, ADR 0018 amendment of 2026-12-12; protocol v10).
   - uses: `(crate root)`
-  - used by: `lan::discovery`, `game_client::net::invitation`, `game_server::lan::tokens`, `game_server::session::identity`, `game_server::session::pre_game`
+  - used by: `lan::discovery`, `game_client::net::discovery`, `game_client::net::invitation`, `game_server::lan::tokens`, `game_server::session::identity`, `game_server::session::pre_game`
 - **`lan::discovery`** `crates/game_protocol/src/lan/discovery.rs`: LAN discovery (step LAN-3 of `reports/First game menu M0.md`, ADR 0018 amendment of 2026-12-12; protocol v11): a host whose world is open to LAN multicasts one `LanAnnouncement` (its world's name and the port its world and token service listen on) to `DISCOVERY_GROUP`:`DISCOVERY_PORT` every few seconds, with a TTL of 1 (never routed past the local network); a guest's Multiplayer screen lists what it hears.
   - uses: `(crate root)`, `lan`
-  - used by: `game_server::lan::discovery`
+  - used by: `game_client`, `game_client::menu::multiplayer`, `game_client::net::discovery`, `game_server::lan::discovery`, `game_server::world::store`
 - **`player`** `crates/game_protocol/src/player.rs`: Players' identifiers (step S4c of `reports/Player persistence S4c.md`).
   - used by: `game_persistence::database`, `game_persistence::database::players`, `game_persistence::error`, `game_persistence::player`, `game_persistence::player::batch`, `game_persistence::writer::load::player`, `game_server::edit`, `game_server::session::ids`, `game_server::session::join`, `game_server::world::save`, `game_server::world::save::players`, `game_server::world::unload`
 - **`pre_game`** `crates/game_protocol/src/pre_game.rs`: The pre-game handshake (ADR 0012, amendments of 2026-12-07 and 2026-12-12; protocol v9): on the bidirectional, reliable ordered `PreGameChannel`, before the server creates the client's player.
@@ -313,7 +313,7 @@ Networking glue shared by client and server: channels, messages, replicated comp
 Bevy game client: cartoon voxel rendering, input, local player prediction, interpolation of remote entities.
 
 - **`(crate root)`** `crates/game_client/src/lib.rs`
-  - uses: `game_content::character`, `game_sim`, `game_net`, `app_state`, `character`, `debug`, `lan`, `menu`, `menu::multiplayer`, `net`, `player`, `player::camera`, `session`, `settings::disk`, `settings::view`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::slabs`, `toon`, `toon::lighting`, `toon::outline`, `ui`
+  - uses: `game_content::character`, `game_protocol::lan::discovery`, `game_sim`, `game_net`, `app_state`, `character`, `debug`, `lan`, `menu`, `menu::multiplayer`, `net`, `player`, `player::camera`, `session`, `settings::disk`, `settings::view`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::slabs`, `toon`, `toon::lighting`, `toon::outline`, `ui`
   - used by: `game_client (bin)`, `game`
 - **`app_state`** `crates/game_client/src/app_state.rs`: The client's top-level state (ADR 0028, step M0-1): the title menu, a session with a server, or leaving one.
   - used by: `(crate root)`, `debug::remote::menu`, `menu`, `menu::loading`, `menu::multiplayer`, `menu::saving`, `net::connection`, `net::pre_game`, `player::camera`, `session`, `terrain::chunks`, `game_client (bin)` and 3 more
@@ -410,7 +410,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `app_state`, `menu::title`, `net::pre_game`, `player::control`, `session`, `ui::button`, `ui::theme`
   - used by: `menu`
 - **`menu::multiplayer`** `crates/game_client/src/menu/multiplayer.rs`: The Multiplayer screen (`MenuScreen::Multiplayer`, steps M0-9 and LAN-2c): a server's address (prefilled from `client.ron`'s `connect_addr`, `JoinDefaults`), an access code, and Join, which starts a session over UDP; Back.
-  - uses: `app_state`, `menu`, `menu::create`, `menu::title`, `net::connection`, `net::invitation`, `ui::button`, `ui::theme`
+  - uses: `game_protocol::lan::discovery`, `app_state`, `menu`, `menu::create`, `menu::title`, `net::connection`, `net::discovery`, `net::invitation`, `ui::button`, `ui::theme`
   - used by: `(crate root)`, `menu`
 - **`menu::pause`** `crates/game_client/src/menu/pause.rs`: The pause menu (step M0-8 of `reports/First game menu M0.md`, ADR 0028): Escape in game opens a translucent screen over the world (which keeps rendering and simulating behind it: the pause does not freeze the simulation, that is step P-1), with Resume and a quit button that leaves the session (`LeaveSession`).
   - uses: `debug::chord`, `lan`, `menu::title`, `net::pre_game`, `player::aim`, `player::camera`, `player::input_gate`, `session`, `ui::button`, `ui::theme`
@@ -430,6 +430,9 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
 - **`net::connection`** `crates/game_client/src/net/connection.rs`: Connecting to the server.
   - uses: `game_net::connection`, `game_net::protocol`, `app_state`, `session`
   - used by: `menu::multiplayer`, `net`, `net::pre_game`, `settings::layer`, `settings::sections`, `game_client (bin)`, `game::integrated`
+- **`net::discovery`** `crates/game_client/src/net/discovery.rs`: LAN discovery, the guest's side (step LAN-3c, ADR 0018 amendment of 2026-12-12): while the Multiplayer screen is shown, a socket that joined `DISCOVERY_GROUP` on `DISCOVERY_PORT` hears the worlds hosts announce (`game_server::lan::Announcer`), and `LanWorlds` lists them: the world's name and the address to join (the datagram's source and the announced port).
+  - uses: `game_protocol::lan`, `game_protocol::lan::discovery`
+  - used by: `menu::multiplayer`
 - **`net::edits`** `crates/game_client/src/net/edits.rs`: Predicted block edits (ADR 0014, Minecraft's sequence model): the client applies its edit at once, sends it with an increasing `seq`, and keeps the prediction until the server acknowledges that `seq`.
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_protocol::edit`, `game_sim::edit`
   - used by: `net`, `net::world_sync`, `player::control`
@@ -682,7 +685,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_persistence::error`, `game_persistence::writer::load`, `game_sim::world`, `game_worldgen`, `world`, `world::acquire`, `world::generation`, `world::prefill`, `world::save`, `world::unload`
   - used by: `config::settings`, `session::join`, `session::placement`, `startup`, `world::prefill`
 - **`world::store`** `crates/game_server/src/world/store.rs`: The world store (step M0-5 of `reports/First game menu M0.md`): the worlds of a worlds folder as a menu sees them, created and deleted.
-  - uses: `game_voxel::registry`, `game_content::config::origin`, `world::database`, `world::folder`, `world::folder::meta`
+  - uses: `game_voxel::registry`, `game_content::config::origin`, `game_protocol::lan::discovery`, `world::database`, `world::folder`, `world::folder::meta`
 - **`world::unload`** `crates/game_server/src/world/unload.rs`: Unloading (ADR 0014): a loaded chunk that no player has wanted for `chunk_unload_delay_ticks` is dropped from memory once everything about it is on disk (or, never saved and never modified, once the generator, pure and seeded, can give it back identical): a player coming back gets it from the world database or the generator.
   - uses: `game_voxel::spatial::coords`, `game_protocol::player`, `game_sim`, `game_sim::world`, `shutdown`, `streaming::stream`, `world`, `world::generation`, `world::limits`, `world::save`
   - used by: `config::settings`, `edit`, `intents`, `world`, `world::generation`, `world::limits`, `world::spawn`

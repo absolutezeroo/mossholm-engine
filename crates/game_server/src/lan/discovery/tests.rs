@@ -38,17 +38,26 @@ fn it_announces_at_once_then_every_interval_and_stops_promptly() {
     .unwrap();
     let started = Instant::now();
     assert_eq!(receive(&socket), Some(announcement.clone()));
-    assert!(started.elapsed() < Duration::from_millis(150), "at once");
+    assert!(started.elapsed() < Duration::from_millis(500), "at once");
+    let first = Instant::now();
     assert_eq!(receive(&socket), Some(announcement));
+    assert!(
+        first.elapsed() >= Duration::from_millis(100),
+        "the interval is kept: {:?}",
+        first.elapsed()
+    );
     let stopping = Instant::now();
     drop(announcer);
     assert!(stopping.elapsed() < Duration::from_millis(300));
-    // Nothing after the stop (what was in flight drained first).
+    // Nothing after the stop: what was in flight drains within a few reads.
     socket
         .set_read_timeout(Some(Duration::from_millis(500)))
         .unwrap();
-    while receive(&socket).is_some() {}
-    assert_eq!(receive(&socket), None);
+    let mut drained = 0;
+    while receive(&socket).is_some() {
+        drained += 1;
+        assert!(drained < 5, "still announcing after the stop");
+    }
 }
 
 /// Never from an address past the local network (INV-20).

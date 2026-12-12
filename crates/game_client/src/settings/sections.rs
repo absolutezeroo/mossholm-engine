@@ -166,6 +166,8 @@ section! {
         pre_game_timeout_ms: u64 = 1_000..=600_000,
         /// Longest wait for a LAN host's invitation (the access code's answer), in ms.
         invitation_timeout_ms: u64 = 500..=30_000,
+        /// How long a world heard on the LAN stays listed without being heard again, in ms.
+        lan_world_expiry_ms: u64 = 6_000..=60_000,
     }
 }
 

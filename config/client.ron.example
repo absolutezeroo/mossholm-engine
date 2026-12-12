@@ -198,6 +198,9 @@
         // Longest wait for a LAN host's invitation (the access code's answer), in ms.
         // Range: 500 to 30000.
         // invitation_timeout_ms: 5000,
+        // How long a world heard on the LAN stays listed without being heard again, in ms.
+        // Range: 6000 to 60000.
+        // lan_world_expiry_ms: 6000,
     ),
     // The local agent debug channel (ADR 0027). Read only by builds with the debug_remote
     // feature (never a player build); its address is always 127.0.0.1.

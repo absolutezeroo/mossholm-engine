@@ -92,6 +92,10 @@ pub struct ConnectionSettings {
     /// Longest wait for a LAN host's invitation (its token service, step LAN-2c), in ms:
     /// connecting, sending the code and reading the answer together.
     pub invitation_timeout_ms: u64,
+    /// How long a world heard on the LAN stays listed without being heard again, in ms
+    /// (hosts announce at least every 2 s, `lan_announce_interval_ms`: three chances at
+    /// least; step LAN-3c).
+    pub lan_world_expiry_ms: u64,
 }
 
 impl Default for ConnectionSettings {
@@ -101,6 +105,7 @@ impl Default for ConnectionSettings {
             max_retry_ms: 15_000,
             pre_game_timeout_ms: 60_000,
             invitation_timeout_ms: 5_000,
+            lan_world_expiry_ms: 6_000,
         }
     }
 }

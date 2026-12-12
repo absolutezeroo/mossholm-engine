@@ -50,6 +50,7 @@ pub use menu::{
 /// The client's phase with the server (step N8-5).
 pub use net::ClientPhase;
 pub use net::connection::{ServerConnection, ServerTarget, Transport, authentication};
+pub use net::discovery::LanWorlds;
 /// The view distance the server granted (single player's tests read it).
 pub use net::view_distance::GrantedViewDistance;
 use player::camera::OrbitCamera;
@@ -115,6 +116,7 @@ pub fn build_app(
         address: settings.connect_addr.value,
         client_id: settings.client_id.as_ref().map(|id| id.value),
         device_folder: settings::data_dir(),
+        discovery_port: game_protocol::DISCOVERY_PORT,
     });
     settings.insert_into(&mut app);
     app.add_plugins((

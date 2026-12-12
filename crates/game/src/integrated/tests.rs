@@ -40,6 +40,12 @@ impl Drop for TempWorlds {
 }
 
 fn started(worlds: &TempWorlds) -> App {
+    // Loopback: a test machine may have no LAN.
+    started_on(worlds, std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST))
+}
+
+/// [`started`], opening to LAN on `lan_ip`.
+fn started_on(worlds: &TempWorlds, lan_ip: std::net::IpAddr) -> App {
     let worlds_dir = worlds.0.display().to_string();
     let env = |name: &str| match name {
         "VOXEL_SEED" => Some("7".to_owned()),
@@ -64,8 +70,7 @@ fn started(worlds: &TempWorlds) -> App {
         config,
         content,
         existing_only: false,
-        // Loopback: a test machine may have no LAN.
-        lan_ip: Some(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)),
+        lan_ip: Some(lan_ip),
     };
     let slot = start(client.world_mut(), settings).unwrap();
     client.insert_resource(TestSlot(slot));
@@ -940,5 +945,49 @@ fn a_guest_joins_over_udp_once_the_world_is_open_to_lan() {
         std::thread::sleep(TICK_DURATION);
     }
     assert_eq!(local_players(&mut same_device), 0, "one player per device");
+    finish(&host).unwrap();
+}
+
+/// Step LAN-3, end to end on a real network (ignored: it needs one; run with `cargo nextest
+/// run -p game --run-ignored only announced`): a world opened to LAN on this machine's LAN
+/// address is heard by a guest's discovery listener under its display name, at the port its
+/// pause menu shows.
+#[test]
+#[ignore = "needs a local network"]
+fn a_world_open_to_lan_is_announced_and_heard_by_guests() {
+    let lan_ip = game_server::lan::lan_ip().unwrap();
+    let worlds = TempWorlds::new("announced");
+    let mut host = started_on(&worlds, lan_ip);
+    update_until(&mut host, |app| {
+        app.world()
+            .get_resource::<State<game_client::ClientPhase>>()
+            .is_some_and(|phase| *phase.get() == game_client::ClientPhase::InGame)
+    });
+    let mut guest = game_client::LanWorlds::listen(game_protocol::DISCOVERY_PORT);
+    assert_eq!(guest.error, None);
+    host.world_mut().trigger(game_client::OpenLan);
+    update_until(&mut host, |app| {
+        matches!(
+            *app.world().resource::<game_client::LanStatus>(),
+            game_client::LanStatus::Open { .. }
+        )
+    });
+    let game_client::LanStatus::Open { address, .. } =
+        host.world().resource::<game_client::LanStatus>().clone()
+    else {
+        unreachable!()
+    };
+    let started = Instant::now();
+    let heard = loop {
+        assert!(started.elapsed() < Duration::from_secs(5), "never heard");
+        guest.poll(started.elapsed(), Duration::from_secs(60));
+        if let Some((_, world)) = guest.worlds().find(|(heard, _)| **heard == address) {
+            break world.name.clone();
+        }
+        host.update();
+        std::thread::sleep(TICK_DURATION);
+    };
+    // The default world's display name is its folder's.
+    assert_eq!(heard.as_deref(), Some("default"));
     finish(&host).unwrap();
 }

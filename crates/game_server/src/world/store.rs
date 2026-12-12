@@ -128,21 +128,11 @@ pub fn validate_display_name(name: &str) -> Result<&str, String> {
     }
 }
 
-/// Control characters and the invisible ones that change how text shows: Unicode line and
-/// paragraph separators, zero width characters, text direction marks, embeddings, overrides
-/// and isolates, the word joiner and the byte order mark.
+/// Control characters and the invisible ones that change how text shows: the protocol's rule
+/// (`game_protocol::is_hidden`), shared so that every name a host can create, guests accept
+/// when it is announced on the LAN.
 fn is_hidden(c: char) -> bool {
-    c.is_control()
-        || matches!(
-            c,
-            '\u{2028}'
-                | '\u{2029}'
-                | '\u{200B}'..='\u{200F}'
-                | '\u{202A}'..='\u{202E}'
-                | '\u{2060}'..='\u{2064}'
-                | '\u{2066}'..='\u{2069}'
-                | '\u{FEFF}'
-        )
+    game_protocol::is_hidden(c)
 }
 
 /// The name to show for a world: its `world.ron` name if it is a valid display name (a

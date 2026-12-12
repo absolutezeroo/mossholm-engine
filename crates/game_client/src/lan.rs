@@ -34,7 +34,8 @@ impl LanStatus {
             Self::Opening => Some("Opening to LAN...".to_owned()),
             Self::Open { address, code } => Some(format!(
                 "Open to LAN on {address}, access code {code:06}\n\
-                 Give them only to people on your network: anyone on it can read them."
+                 Give them only to people on your network: anyone on it can read them.\n\
+                 The world's name is announced on your network."
             )),
             Self::Failed(reason) => Some(format!("Could not open to LAN: {reason}")),
         }
