@@ -84,12 +84,13 @@ renamed (4bb58c3, 4056922). What is left waits for the owner:
 | Step | What | Depends on |
 |---|---|---|
 | W5 | First placed features: trees (`core:log`, `core:leaves`), hashed cells, deterministic priority | — |
+| A6 | `core` embedded in the executable (owner's decision of 2026-12-12): our own assets and definitions are compiled in (`include_bytes!` / `include_str!`, or Bevy's embedded assets), never shipped as loose files and never sent over the network (each client has them); mod packs stay folders and override through the API with their own files. Required by the licences of third-party assets (PrimitiveTools, any bought vegetation cards): use only as an integrated, non-extractable part of a compiled build. Amends ADR 0011 (`core` read from `content/core/` today, embedded only under `test-support`) and ADR 0022 (appearance files); open point: a dev-only option that reads `content/core/` from disk so an asset change needs no rebuild | N8 |
 | B1 | Block states as ids, behaviour composition (ADR) | — |
 | B3 | Block shapes: boxes on a 1/16 grid, collision, selection, partial-face culling (ADR; new vertex layout) | B1 |
 | B4 | Light: block light on the client, sky light from the server (ADR, protocol change) | B3 |
 | Caves | A carving pass (widens the early-exit bounds, goldens) | — |
 | P8 | Cave culling (useful once caves exist); far-field LOD (ADR: server heightfield tiles) | Caves |
-| G4 | Plants as blocks: short grass, tall grass, ferns, flowers from the packs, placed by world generation, a render kind declared in their appearance (the blade renderer of the removed decoration as one kind), `replaceable` and `requires_support` from B1; ADR first (`reports/Grass as plant blocks.md`, its 14 open decisions; measure chunk sizes and a Bevy spike of 10k to 200k plants before accepting) | B1 |
+| G4 | Plants as blocks: short grass, tall grass, ferns, flowers from the packs, placed by world generation, a render kind declared in their appearance (the blade renderer of the removed decoration as one kind), `replaceable` and `requires_support` from B1; ADR first (`reports/Grass as plant blocks.md`, its 14 open decisions; measure chunk sizes and a Bevy spike of 10k to 200k plants before accepting) | B1, A6 if it ships third-party cards |
 
 ## Phase 5: items and the first gameplay
 
