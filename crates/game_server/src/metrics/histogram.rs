@@ -170,6 +170,15 @@ impl PhaseHistograms {
         }
     }
 
+    /// `phase`'s histogram as `[value in µs, count]` pairs, by increasing value, empty buckets
+    /// left out: each value is the top of its bucket. Enough to merge spans exactly.
+    pub fn recorded(&self, phase: TickPhase) -> Vec<[u64; 2]> {
+        self.histograms[phase.index()]
+            .iter_recorded()
+            .map(|value| [value.value_iterated_to(), value.count_at_value()])
+            .collect()
+    }
+
     /// Forgets every tick recorded, keeping the memory.
     pub fn reset(&mut self) {
         for histogram in &mut self.histograms {

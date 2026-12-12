@@ -36,7 +36,6 @@ use game_persistence::{Reply, Request, RequestId, SendError};
 use game_sim::TICK_DURATION;
 use lightyear::prelude::server::{NetcodeServer, Stop};
 
-use crate::metrics::TickHistograms;
 use crate::world::{ChunkGeneration, ChunkSaves, WorldDatabase};
 
 /// Default `shutdown_save_timeout_ms`: under Windows' 5 s console close, Docker's 10 s and
@@ -164,9 +163,7 @@ pub fn run(mut app: App, stop: &AtomicBool, settings: ShutdownSettings) -> RunOu
     // The budget counts from the stop request.
     let deadline = Instant::now() + settings.save_timeout.saturating_sub(settings.close_reserve);
     // The run's tick distribution, before the stopping frames add their own.
-    if let Some(histograms) = app.world().get_resource::<TickHistograms>() {
-        histograms.log_summary();
-    }
+    crate::metrics::end_of_run(app.world_mut());
     info!("server stopping: saving the world");
     app.insert_resource(Stopping);
     // Part of the budget (about 2 ticks); no wait after the last one.

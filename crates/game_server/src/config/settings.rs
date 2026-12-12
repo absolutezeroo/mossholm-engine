@@ -48,8 +48,9 @@ use crate::lan::{
     MAX_PENDING_UDP_LINKS_RANGE, PENDING_LINK_PACKETS_PER_SECOND_RANGE, TokenLimits,
 };
 use crate::metrics::{
-    DEFAULT_SLOW_TICK_LOG_INTERVAL_MS, DEFAULT_SLOW_TICK_MS, SLOW_TICK_LOG_INTERVAL_MS_RANGE,
-    SLOW_TICK_MS_RANGE, SlowTickSettings,
+    DEFAULT_METRICS_INTERVAL_MS, DEFAULT_SLOW_TICK_LOG_INTERVAL_MS, DEFAULT_SLOW_TICK_MS,
+    METRICS_INTERVAL_MS_RANGE, SLOW_TICK_LOG_INTERVAL_MS_RANGE, SLOW_TICK_MS_RANGE,
+    SlowTickSettings,
 };
 use crate::session::{
     DEFAULT_MAX_FLY_SPEED, DEFAULT_MAX_RISE_BLOCKS, DEFAULT_PLAYER_LOAD_TIMEOUT_MS,
@@ -552,6 +553,23 @@ server_settings! {
                  how many were not logged). 0 logs every slow tick. Range: {} to {}.",
                 SLOW_TICK_LOG_INTERVAL_MS_RANGE.start(),
                 SLOW_TICK_LOG_INTERVAL_MS_RANGE.end()
+            );
+        /// A JSON Lines file the dedicated server appends its metrics to; empty: none
+        /// (`metrics/file.rs`, ADR 0030 step LT-2a).
+        metrics_file: String = String::new(), none,
+            String::from(
+                "A JSON Lines file the dedicated server appends its metrics to (tick times by\n\
+                 phase as histograms, counters), one row per metrics_interval_ms, for load tests\n\
+                 and monitoring. Relative to the working directory. Empty: no file.",
+            );
+        /// Milliseconds between two rows of the metrics file.
+        metrics_interval_ms: u32 = DEFAULT_METRICS_INTERVAL_MS,
+            range(METRICS_INTERVAL_MS_RANGE),
+            format!(
+                "Milliseconds between two rows of the metrics file (rounded to whole server\n\
+                 ticks). Range: {} to {}.",
+                METRICS_INTERVAL_MS_RANGE.start(),
+                METRICS_INTERVAL_MS_RANGE.end()
             );
         /// How long a connected client may take to answer `Ready`, in ms
         /// (`session/pre_game.rs`, step N8-4).
@@ -1311,6 +1329,18 @@ impl ServerConfig {
             threshold: Duration::from_millis(u64::from(self.slow_tick_ms.value)),
             log_interval: Duration::from_millis(u64::from(self.slow_tick_log_interval_ms.value)),
         }
+    }
+
+    /// The metrics file to write, if `metrics_file` is set (relative to the working
+    /// directory, like `worlds_dir`).
+    pub fn metrics_file_path(&self) -> Option<PathBuf> {
+        let path = self.metrics_file.value.trim();
+        (!path.is_empty()).then(|| PathBuf::from(path))
+    }
+
+    /// Server ticks between two rows of the metrics file, at least one.
+    pub fn metrics_interval_ticks(&self) -> u32 {
+        ticks_of_ms(self.metrics_interval_ms.value).max(1)
     }
 
     /// How long the final save may take (validated by `load`: reserve < timeout).

@@ -1,0 +1,424 @@
+//! The metrics file (ADR 0030, step LT-2a): with `metrics_file` set in `server.ron`, the
+//! dedicated server appends its measurements to a JSON Lines file, for load tests and
+//! operators. Off by default.
+//!
+//! One line per row, each a JSON object with a `kind`:
+//! - `header`, once when the file opens: the format version, the build, the start time, the
+//!   settings that shape a run;
+//! - `interval`, every `metrics_interval_ms`: the counters of [`ServerMetrics`] and, per
+//!   [`TickPhase`], the interval's percentiles and its recorded values as `[µs, count]` pairs
+//!   (each value is the top of its histogram bucket), so that a reader can merge intervals
+//!   exactly into the distribution of a whole plateau;
+//! - `end`, when the server stops: the same for every tick of the run.
+//!
+//! **Never blocking the tick (INV-09).** The tick only builds a row once per interval and
+//! hands it to a bounded queue ([`QUEUE_ROWS`]) with `try_send`; a thread writes the rows and
+//! flushes each one (a killed server keeps every row written). A full queue (a stalled disk)
+//! drops the row and counts it, as does a writer that stopped on an error; the next row that
+//! gets through says how many were dropped. The file is opened in append mode, so a restart
+//! never erases an earlier run: each run starts with its `header` row.
+
+#[cfg(test)]
+mod tests;
+
+use std::collections::BTreeMap;
+use std::fs::OpenOptions;
+use std::io::{self, BufWriter, Write};
+use std::ops::RangeInclusive;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use bevy::prelude::*;
+use game_sim::TICK_HZ;
+use serde::Serialize;
+
+use super::ServerMetrics;
+use super::histogram::{PhaseHistograms, TickHistograms, TickPhase};
+use super::tick::{TickEnd, end_tick};
+use crate::config::ServerConfig;
+
+/// Version of the rows' format: a reader refuses another one.
+pub const FORMAT_VERSION: u32 = 1;
+
+/// Default `metrics_interval_ms`: one row a second.
+pub const DEFAULT_METRICS_INTERVAL_MS: u32 = 1_000;
+/// Range of `metrics_interval_ms`. At most a minute keeps a row's values bounded (a value per
+/// distinct tick time, at most 1,800 ticks a phase); at least three ticks.
+pub const METRICS_INTERVAL_MS_RANGE: RangeInclusive<u32> = 100..=60_000;
+
+/// Rows waiting for the writer thread. One row a second by default: a minute of a stalled
+/// disk before the first row is dropped.
+const QUEUE_ROWS: usize = 64;
+
+/// Why the metrics file could not be started. Either one stops the server's start: a file
+/// that was asked for and cannot be written is a configuration error.
+#[derive(Debug, thiserror::Error)]
+pub enum MetricsFileError {
+    #[error("cannot open the metrics file {}: {source}", path.display())]
+    Open { path: PathBuf, source: io::Error },
+    #[error("cannot start the metrics file's writer thread: {0}")]
+    Thread(io::Error),
+}
+
+/// Opens the metrics file `config` names and writes it during the run: nothing when
+/// `metrics_file` is empty (the default). Call it once, after `add_server_plugins`, at
+/// start-up (it opens the file: blocking I/O, never in the tick). Returns whether a file was
+/// opened.
+pub fn start_metrics_file(app: &mut App, config: &ServerConfig) -> Result<bool, MetricsFileError> {
+    let Some(path) = config.metrics_file_path() else {
+        return Ok(false);
+    };
+    let out = open(&path)?;
+    let header = Header::new(config);
+    install(
+        app,
+        Box::new(out),
+        config.metrics_interval_ticks(),
+        QUEUE_ROWS,
+        header,
+    )?;
+    info!(path = %path.display(), "writing the server's metrics to a file");
+    Ok(true)
+}
+
+/// `path` in append mode, created if missing, buffered.
+fn open(path: &Path) -> Result<BufWriter<std::fs::File>, MetricsFileError> {
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .map(BufWriter::new)
+        .map_err(|source| MetricsFileError::Open {
+            path: path.to_owned(),
+            source,
+        })
+}
+
+/// Starts the writer thread on `out`, queues `header` and adds the system that writes a row
+/// every `interval_ticks` ticks (at least one).
+fn install(
+    app: &mut App,
+    out: Box<dyn Write + Send>,
+    interval_ticks: u32,
+    queue_rows: usize,
+    header: Header,
+) -> Result<(), MetricsFileError> {
+    let (sender, receiver) = mpsc::sync_channel(queue_rows);
+    let writer = std::thread::Builder::new()
+        .name("metrics-file".into())
+        .spawn(move || write_rows(&receiver, out))
+        .map_err(MetricsFileError::Thread)?;
+    let mut file = MetricsFile {
+        sender: Some(sender),
+        writer: Some(writer),
+        interval_ticks: interval_ticks.max(1),
+        ticks: 0,
+        started: Instant::now(),
+        dropped: 0,
+    };
+    file.send(Row::Header(header));
+    app.insert_resource(file)
+        .add_systems(TickEnd, write_interval.after(end_tick));
+    Ok(())
+}
+
+/// The tick's side of the metrics file: the queue to the writer thread and the interval's
+/// count. Dropping it (with the app) closes the queue and waits for the thread to write what
+/// is queued (at most [`QUEUE_ROWS`] rows).
+#[derive(Resource)]
+pub struct MetricsFile {
+    sender: Option<SyncSender<Row>>,
+    writer: Option<JoinHandle<()>>,
+    interval_ticks: u32,
+    /// Ticks since the last interval row.
+    ticks: u32,
+    started: Instant,
+    dropped: u64,
+}
+
+impl MetricsFile {
+    /// Rows never queued since the file was opened: the queue was full or the writer stopped.
+    pub fn dropped_rows(&self) -> u64 {
+        self.dropped
+    }
+
+    /// Whether the writer thread has ended (it ends only on a write error, or once the queue
+    /// is closed).
+    pub fn writer_stopped(&self) -> bool {
+        self.writer
+            .as_ref()
+            .is_none_or(std::thread::JoinHandle::is_finished)
+    }
+
+    fn elapsed(&self) -> Duration {
+        self.started.elapsed()
+    }
+
+    /// Queues `row` without waiting; a row that cannot be queued is counted.
+    fn send(&mut self, row: Row) {
+        let Some(sender) = &self.sender else {
+            self.dropped = self.dropped.saturating_add(1);
+            return;
+        };
+        match sender.try_send(row) {
+            Ok(()) => {}
+            Err(TrySendError::Full(_)) => {
+                self.dropped = self.dropped.saturating_add(1);
+                debug!(
+                    dropped = self.dropped,
+                    "metrics file queue full: row dropped"
+                );
+            }
+            // The writer logged why it stopped.
+            Err(TrySendError::Disconnected(_)) => {
+                self.dropped = self.dropped.saturating_add(1);
+            }
+        }
+    }
+}
+
+impl Drop for MetricsFile {
+    fn drop(&mut self) {
+        // Closing the queue ends the writer's loop once it has written what is queued.
+        self.sender = None;
+        if let Some(writer) = self.writer.take()
+            && writer.join().is_err()
+        {
+            warn!("the metrics file's writer thread panicked");
+        }
+    }
+}
+
+/// Every `interval_ticks` ticks: the interval's row, then a new interval.
+fn write_interval(
+    mut file: ResMut<'_, MetricsFile>,
+    metrics: Res<'_, ServerMetrics>,
+    histograms: Option<ResMut<'_, TickHistograms>>,
+) {
+    file.ticks = file.ticks.saturating_add(1);
+    if file.ticks < file.interval_ticks {
+        return;
+    }
+    file.ticks = 0;
+    let Some(mut histograms) = histograms else {
+        return;
+    };
+    let row = Row::Interval(Interval::new(
+        &metrics,
+        histograms.interval(),
+        file.elapsed(),
+        file.dropped,
+    ));
+    histograms.reset_interval();
+    file.send(row);
+}
+
+/// Queues the run's `end` row, if the server writes a metrics file (`shutdown::run`, when the
+/// server stops).
+pub(crate) fn write_end(world: &mut World) {
+    let Some(histograms) = world.get_resource::<TickHistograms>() else {
+        return;
+    };
+    let ticks = histograms.since_start().summary(TickPhase::Total).samples;
+    let phases = phase_rows(histograms.since_start());
+    let Some(mut file) = world.get_resource_mut::<MetricsFile>() else {
+        return;
+    };
+    let row = Row::End(End {
+        t_ms: millis(file.elapsed()),
+        ticks,
+        dropped_rows: file.dropped,
+        phases,
+    });
+    file.send(row);
+}
+
+/// The writer thread: one JSON object per line, flushed. Stops at the first error (logged
+/// once): the tick then counts every row as dropped.
+fn write_rows(rows: &Receiver<Row>, mut out: Box<dyn Write + Send>) {
+    for row in rows {
+        if let Err(error) = write_row(&mut out, &row) {
+            warn!(%error, "the metrics file cannot be written: no more rows this run");
+            return;
+        }
+    }
+}
+
+fn write_row(out: &mut dyn Write, row: &Row) -> io::Result<()> {
+    serde_json::to_writer(&mut *out, row).map_err(io::Error::other)?;
+    out.write_all(b"\n")?;
+    out.flush()
+}
+
+fn millis(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+
+fn micros(duration: Duration) -> u64 {
+    u64::try_from(duration.as_micros()).unwrap_or(u64::MAX)
+}
+
+/// One line of the file.
+#[derive(Serialize, Debug)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Row {
+    Header(Header),
+    Interval(Interval),
+    End(End),
+}
+
+/// What a reader needs to compare runs: the format, the build, when, and the settings that
+/// shape the load.
+#[derive(Serialize, Debug)]
+struct Header {
+    format: u32,
+    package_version: &'static str,
+    /// `debug` or `release` (`profiling` is a release build).
+    build: &'static str,
+    started_unix_ms: u64,
+    pid: u32,
+    logical_cpus: usize,
+    tick_hz: u32,
+    interval_ticks: u32,
+    max_players: usize,
+    streaming_radius: i32,
+    streaming_half_height: i32,
+    streaming_bytes_per_tick: usize,
+}
+
+impl Header {
+    fn new(config: &ServerConfig) -> Self {
+        Self {
+            max_players: config.max_players.value,
+            streaming_radius: config.streaming_radius.value,
+            streaming_half_height: config.streaming_half_height.value,
+            streaming_bytes_per_tick: config.streaming_bytes_per_tick.value,
+            interval_ticks: config.metrics_interval_ticks(),
+            ..Self::bare()
+        }
+    }
+
+    /// The fields that come from the build and the machine.
+    fn bare() -> Self {
+        Self {
+            format: FORMAT_VERSION,
+            package_version: env!("CARGO_PKG_VERSION"),
+            build: if cfg!(debug_assertions) {
+                "debug"
+            } else {
+                "release"
+            },
+            started_unix_ms: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, millis),
+            pid: std::process::id(),
+            logical_cpus: std::thread::available_parallelism().map_or(0, usize::from),
+            tick_hz: TICK_HZ,
+            interval_ticks: 0,
+            max_players: 0,
+            streaming_radius: 0,
+            streaming_half_height: 0,
+            streaming_bytes_per_tick: 0,
+        }
+    }
+}
+
+/// One interval: the counters at its end and its ticks' distributions.
+#[derive(Serialize, Debug)]
+struct Interval {
+    /// Since the file was opened.
+    t_ms: u64,
+    /// The simulation tick.
+    tick: u32,
+    /// Server ticks since start.
+    ticks: u64,
+    clients: usize,
+    chunks_loaded: usize,
+    chunks_generating: usize,
+    chunks_generated: u64,
+    chunks_read: u64,
+    chunk_loads_failed: u64,
+    chunks_quarantined: u64,
+    chunks_in_flight: usize,
+    chunks_sent: u64,
+    bytes_sent: u64,
+    edits_accepted: u64,
+    edits_rejected: u64,
+    slow_ticks: u64,
+    /// Rows dropped since the file was opened (this one excluded).
+    dropped_rows: u64,
+    phases: BTreeMap<&'static str, PhaseRow>,
+}
+
+impl Interval {
+    fn new(
+        metrics: &ServerMetrics,
+        interval: &PhaseHistograms,
+        elapsed: Duration,
+        dropped: u64,
+    ) -> Self {
+        Self {
+            t_ms: millis(elapsed),
+            tick: metrics.tick,
+            ticks: metrics.ticks,
+            clients: metrics.clients,
+            chunks_loaded: metrics.chunks_loaded,
+            chunks_generating: metrics.chunks_generating,
+            chunks_generated: metrics.chunks_generated,
+            chunks_read: metrics.chunks_read,
+            chunk_loads_failed: metrics.chunk_loads_failed,
+            chunks_quarantined: metrics.chunks_quarantined,
+            chunks_in_flight: metrics.chunks_in_flight,
+            chunks_sent: metrics.chunks_sent,
+            bytes_sent: metrics.bytes_sent,
+            edits_accepted: metrics.edits_accepted,
+            edits_rejected: metrics.edits_rejected,
+            slow_ticks: metrics.slow_ticks,
+            dropped_rows: dropped,
+            phases: phase_rows(interval),
+        }
+    }
+}
+
+/// The whole run, written when the server stops.
+#[derive(Serialize, Debug)]
+struct End {
+    t_ms: u64,
+    ticks: u64,
+    dropped_rows: u64,
+    phases: BTreeMap<&'static str, PhaseRow>,
+}
+
+/// One phase over a span of ticks, in microseconds.
+#[derive(Serialize, Debug)]
+struct PhaseRow {
+    samples: u64,
+    clamped: u64,
+    p50_us: u64,
+    p99_us: u64,
+    p999_us: u64,
+    max_us: u64,
+    /// `[value, count]`, by increasing value: the histogram itself, to merge spans exactly.
+    values: Vec<[u64; 2]>,
+}
+
+fn phase_rows(set: &PhaseHistograms) -> BTreeMap<&'static str, PhaseRow> {
+    TickPhase::ALL
+        .into_iter()
+        .map(|phase| {
+            let summary = set.summary(phase);
+            let row = PhaseRow {
+                samples: summary.samples,
+                clamped: summary.clamped,
+                p50_us: micros(summary.p50),
+                p99_us: micros(summary.p99),
+                p999_us: micros(summary.p999),
+                max_us: micros(summary.max),
+                values: set.recorded(phase),
+            };
+            (phase.name(), row)
+        })
+        .collect()
+}

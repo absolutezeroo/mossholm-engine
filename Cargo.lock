@@ -4038,6 +4038,7 @@ dependencies = [
  "proptest",
  "secrecy",
  "serde",
+ "serde_json",
  "socket2",
  "sqlx",
  "thiserror 2.0.21",

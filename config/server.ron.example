@@ -148,6 +148,13 @@
     // At most one slow-tick warning per this many milliseconds (the next one says
     // how many were not logged). 0 logs every slow tick. Range: 0 to 3600000.
     slow_tick_log_interval_ms: 10000,
+    // A JSON Lines file the dedicated server appends its metrics to (tick times by
+    // phase as histograms, counters), one row per metrics_interval_ms, for load tests
+    // and monitoring. Relative to the working directory. Empty: no file.
+    metrics_file: "",
+    // Milliseconds between two rows of the metrics file (rounded to whole server
+    // ticks). Range: 100 to 60000.
+    metrics_interval_ms: 1000,
     // Milliseconds a connected client may take to check the server's content and
     // answer that it is ready; past it the client is refused. Range: 1000 to 300000.
     pre_game_timeout_ms: 30000,

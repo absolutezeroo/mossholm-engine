@@ -1009,3 +1009,28 @@ fn database_settings_come_from_the_file_within_their_ranges() {
         ]
     );
 }
+
+/// The metrics file (ADR 0030, step LT-2a): off by default and for a blank path, a path
+/// otherwise; the interval in whole ticks.
+#[test]
+fn the_metrics_file_is_off_unless_a_path_is_given() {
+    let default = config(None, &[]);
+    assert_eq!(default.metrics_file_path(), None);
+    assert_eq!(default.metrics_interval_ticks(), 30, "one row a second");
+    assert_eq!(
+        config(Some("(metrics_file: \"  \")"), &[]).metrics_file_path(),
+        None
+    );
+    let set = config(
+        Some("(metrics_file: \"runs/load.jsonl\", metrics_interval_ms: 100)"),
+        &[],
+    );
+    assert_eq!(
+        set.metrics_file_path(),
+        Some(PathBuf::from("runs/load.jsonl"))
+    );
+    assert_eq!(set.metrics_interval_ticks(), 3);
+    let found = errors(Some("(metrics_interval_ms: 99)"), &[]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, "metrics_interval_ms");
+}

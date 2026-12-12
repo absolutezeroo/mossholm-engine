@@ -1,0 +1,195 @@
+//! The metrics file on a headless app, with in-memory writers: the rows and their contents, a
+//! stalled writer that never holds the tick up, a writer that fails, the file itself.
+
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex};
+
+use serde_json::Value;
+
+use super::*;
+
+/// What the writer thread wrote, shared with the test.
+#[derive(Clone, Default)]
+struct Shared(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Shared {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0
+            .lock()
+            .expect("not poisoned")
+            .extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Shared {
+    fn rows(&self) -> Vec<Value> {
+        let bytes = self.0.lock().expect("not poisoned").clone();
+        String::from_utf8(bytes)
+            .expect("UTF-8")
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("one JSON object per line"))
+            .collect()
+    }
+}
+
+/// A writer that waits, at its first write, until the test lets it go: a stalled disk.
+struct Stalled(Mutex<std::sync::mpsc::Receiver<()>>);
+
+impl Write for Stalled {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        // Released (or the test ended): write normally from then on.
+        let _ = self.0.lock().expect("not poisoned").recv();
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A writer whose every write fails: a full disk.
+struct Failing;
+
+impl Write for Failing {
+    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+        Err(io::Error::other("disk full"))
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// The metrics alone with a metrics file on `out`, a row every `interval_ticks` ticks.
+fn app(out: Box<dyn Write + Send>, interval_ticks: u32, queue_rows: usize) -> App {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, crate::metrics::plugin));
+    install(&mut app, out, interval_ticks, queue_rows, Header::bare()).expect("thread started");
+    app
+}
+
+fn file(app: &App) -> &MetricsFile {
+    app.world().resource::<MetricsFile>()
+}
+
+#[test]
+fn a_run_writes_a_header_its_intervals_and_an_end() {
+    let out = Shared::default();
+    let mut app = app(Box::new(out.clone()), 3, QUEUE_ROWS);
+    for _ in 0..7 {
+        app.update();
+    }
+    write_end(app.world_mut());
+    // Dropping the app closes the queue and waits for the writer.
+    drop(app);
+    let rows = out.rows();
+    let kinds: Vec<&str> = rows
+        .iter()
+        .map(|row| row["kind"].as_str().expect("a kind"))
+        .collect();
+    assert_eq!(kinds, ["header", "interval", "interval", "end"]);
+    assert_eq!(rows[0]["format"], FORMAT_VERSION);
+    for interval in &rows[1..3] {
+        let total = &interval["phases"]["total"];
+        // Each interval holds its own three ticks: the histograms start again after a row.
+        assert_eq!(total["samples"], 3, "{interval}");
+        let counted: u64 = total["values"]
+            .as_array()
+            .expect("values")
+            .iter()
+            .map(|pair| pair[1].as_u64().expect("a count"))
+            .sum();
+        assert_eq!(counted, 3, "the values are the whole histogram");
+        assert_eq!(interval["dropped_rows"], 0);
+        assert_eq!(
+            interval["phases"].as_object().expect("phases").len(),
+            TickPhase::ALL.len()
+        );
+    }
+    assert_eq!(rows[1]["ticks"], 3);
+    assert_eq!(rows[2]["ticks"], 6);
+    let end = &rows[3];
+    assert_eq!(end["ticks"], 7);
+    assert_eq!(end["phases"]["total"]["samples"], 7);
+    // The first tick has no period: six of seven.
+    assert_eq!(end["phases"]["period"]["samples"], 6);
+}
+
+#[test]
+fn a_stalled_writer_never_holds_the_tick_up() {
+    let (release, wait): (Sender<()>, _) = std::sync::mpsc::channel();
+    let mut app = app(Box::new(Stalled(Mutex::new(wait))), 1, 1);
+    // Declared after the app, so dropped before it even when an assertion fails: the writer
+    // is released before the app's drop waits for it (else a failure would hang the test).
+    let release = release;
+    // The writer takes the header and stalls on it; the queue holds one row; the tick goes on
+    // and drops the rest. With a blocking send this loop would never end.
+    for _ in 0..10 {
+        app.update();
+    }
+    let dropped = file(&app).dropped_rows();
+    // Nine if the writer had already taken the header off the queue, ten if not yet.
+    assert!((9..=10).contains(&dropped), "{dropped}");
+    // Every row the queue still holds is written once the disk comes back.
+    drop(release);
+    drop(app);
+}
+
+#[test]
+fn a_failed_write_stops_the_file_and_the_rows_are_counted() {
+    let mut app = app(Box::new(Failing), 1, QUEUE_ROWS);
+    // The header's write fails: the writer stops and closes its end of the queue.
+    let started = Instant::now();
+    while !file(&app).writer_stopped() {
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "the writer never stopped"
+        );
+        std::thread::yield_now();
+    }
+    for _ in 0..3 {
+        app.update();
+    }
+    assert_eq!(file(&app).dropped_rows(), 3);
+    write_end(app.world_mut());
+    assert_eq!(file(&app).dropped_rows(), 4);
+}
+
+#[test]
+fn the_file_is_appended_never_truncated() {
+    let temp = crate::test_support::TempDir::new("metrics", "append");
+    let path = temp.0.join("metrics.jsonl");
+    std::fs::write(&path, "{\"kind\":\"earlier run\"}\n").expect("written");
+    let out = open(&path).expect("opened");
+    let mut app = app(Box::new(out), 1, QUEUE_ROWS);
+    app.update();
+    drop(app);
+    let text = std::fs::read_to_string(&path).expect("read");
+    let kinds: Vec<String> = text
+        .lines()
+        .map(|line| {
+            let row: Value = serde_json::from_str(line).expect("JSON");
+            row["kind"].as_str().expect("a kind").to_owned()
+        })
+        .collect();
+    assert_eq!(kinds, ["earlier run", "header", "interval"]);
+}
+
+#[test]
+fn a_file_that_cannot_be_opened_is_an_error() {
+    let temp = crate::test_support::TempDir::new("metrics", "missing");
+    let path = temp.0.join("no such folder").join("metrics.jsonl");
+    assert!(matches!(open(&path), Err(MetricsFileError::Open { .. })));
+}
+
+#[test]
+fn a_server_without_a_metrics_file_writes_nothing() {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, crate::metrics::plugin));
+    app.update();
+    assert!(app.world().get_resource::<MetricsFile>().is_none());
+    // The end of the run still works without a file.
+    crate::metrics::end_of_run(app.world_mut());
+}

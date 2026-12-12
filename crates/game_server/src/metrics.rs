@@ -1,7 +1,8 @@
 //! Server metrics (step D4 of `reports/Debug tooling.md`): the wall time of every server tick,
 //! split by phase, a few counters the server already keeps, and a rate-limited `warn!` when a
 //! tick is slow (`slow_tick.rs`); every tick also goes into histograms (`histogram.rs`, ADR
-//! 0030), summarised when the server stops. Both binaries get them through `ServerPlugin`: the dedicated
+//! 0030), summarised when the server stops, and the dedicated server may write them to a
+//! JSON Lines file (`file.rs`, `metrics_file`). Both binaries get them through `ServerPlugin`: the dedicated
 //! server only logs; the `game` binary also hands each snapshot to its client app
 //! ([`publish_metrics`]), which graphs it (F3+2) and shows it in the F3 overlay and the agent
 //! channel's `game/status`.
@@ -20,6 +21,7 @@
 //! (`VoxelWorld::len`, `ChunkGeneration`, each link's `ChunkStream` and `EditLimiter`), summed
 //! over at most `max_players` links.
 
+mod file;
 mod histogram;
 mod publish;
 mod slow_tick;
@@ -34,6 +36,10 @@ use bevy::prelude::*;
 
 use crate::world::{ACQUIRE_UPDATE_BUCKETS, LOOKUP_WAIT_BUCKETS};
 
+pub use file::{
+    DEFAULT_METRICS_INTERVAL_MS, FORMAT_VERSION, METRICS_INTERVAL_MS_RANGE, MetricsFile,
+    MetricsFileError, start_metrics_file,
+};
 pub use histogram::{
     MAX_RECORDED, Percentiles, PhaseHistograms, TickHistograms, TickPhase, lateness,
 };
@@ -212,6 +218,15 @@ impl ServerMetrics {
             slow_ticks: self.slow_ticks.saturating_add(u64::from(slow)),
         }
     }
+}
+
+/// When the server stops (`shutdown::run`, before the stopping frames): the run's tick
+/// distribution in the log and, with a metrics file, its `end` row.
+pub(crate) fn end_of_run(world: &mut World) {
+    if let Some(histograms) = world.get_resource::<TickHistograms>() {
+        histograms.log_summary();
+    }
+    file::write_end(world);
 }
 
 /// The tick measurement and the slow-tick log, in every server (`ServerPlugin`).

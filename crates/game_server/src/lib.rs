@@ -36,8 +36,8 @@ pub use config::{
     NetcodeKey, ServerConfig, check_exposure, env, load_dedicated, load_integrated, process_env,
 };
 pub use metrics::{
-    Percentiles, ServerMetrics, SlowTickSettings, TickHistograms, TickPhase, TickTimes, TickWork,
-    publish_metrics,
+    MetricsFile, MetricsFileError, Percentiles, ServerMetrics, SlowTickSettings, TickHistograms,
+    TickPhase, TickTimes, TickWork, publish_metrics, start_metrics_file,
 };
 pub use session::{
     ContentSnapshot, FlightPolicy, HostLink, JoinLimits, JoinRefusal, LanIdentities, LastSaved,
