@@ -1,14 +1,12 @@
-//! Open to LAN on the client side (step LAN-1, ADR 0018 amendment of 2026-12-12): the pause
-//! menu asks ([`OpenLan`]) and shows [`LanStatus`]; the `game` binary, whose server thread
-//! owns the world, opens it and writes the status. The client never opens a socket itself.
+//! Open to LAN on the client side (steps LAN-1 and LAN-2c, ADR 0018 amendment of
+//! 2026-12-12): the pause menu asks ([`OpenLan`]) and shows [`LanStatus`] (the address and
+//! the access code guests type in their Multiplayer screen, any build); the `game` binary,
+//! whose server thread owns the world, opens it and writes the status. The client never opens
+//! a socket itself to host.
 
 use std::net::SocketAddr;
 
 use bevy::prelude::*;
-
-/// Whether this build offers "Open to LAN": a guest needs a connect token, which the host can
-/// hand out only from step LAN-2; until then the button is in `dev` builds only.
-pub const CAN_OPEN_LAN: bool = cfg!(feature = "dev");
 
 /// The pause menu's "Open to LAN": the binary that runs the world opens it.
 #[derive(Event, Clone, Copy, Debug, Default)]

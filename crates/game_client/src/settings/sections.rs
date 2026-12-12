@@ -164,6 +164,8 @@ section! {
         max_retry_ms: u64 = 1_000..=600_000,
         /// Longest wait, once connected, for the server to announce its content, in ms.
         pre_game_timeout_ms: u64 = 1_000..=600_000,
+        /// Longest wait for a LAN host's invitation (the access code's answer), in ms.
+        invitation_timeout_ms: u64 = 500..=30_000,
     }
 }
 

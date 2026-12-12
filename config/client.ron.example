@@ -195,6 +195,9 @@
         // Longest wait, once connected, for the server to announce its content, in ms.
         // Range: 1000 to 600000.
         // pre_game_timeout_ms: 60000,
+        // Longest wait for a LAN host's invitation (the access code's answer), in ms.
+        // Range: 500 to 30000.
+        // invitation_timeout_ms: 5000,
     ),
     // The local agent debug channel (ADR 0027). Read only by builds with the debug_remote
     // feature (never a player build); its address is always 127.0.0.1.

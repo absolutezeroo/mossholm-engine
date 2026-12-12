@@ -166,7 +166,7 @@ Client <-> server network protocol: message types and versioning.
   - used by: `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `game_client::player::control`, `game_server::session::join`
 - **`lan`** `crates/game_protocol/src/lan.rs`: The LAN token exchange (step LAN-2 of `reports/First game menu M0.md`, ADR 0018 amendment of 2026-12-12; protocol v10).
   - uses: `(crate root)`
-  - used by: `game_server::lan::tokens`, `game_server::session::identity`, `game_server::session::pre_game`
+  - used by: `game_client::net::invitation`, `game_server::lan::tokens`, `game_server::session::identity`, `game_server::session::pre_game`
 - **`player`** `crates/game_protocol/src/player.rs`: Players' identifiers (step S4c of `reports/Player persistence S4c.md`).
   - used by: `game_persistence::database`, `game_persistence::database::players`, `game_persistence::error`, `game_persistence::player`, `game_persistence::player::batch`, `game_persistence::writer::load::player`, `game_server::edit`, `game_server::session::ids`, `game_server::session::join`, `game_server::world::save`, `game_server::world::save::players`, `game_server::world::unload`
 - **`pre_game`** `crates/game_protocol/src/pre_game.rs`: The pre-game handshake (ADR 0012, amendments of 2026-12-07 and 2026-12-12; protocol v9): on the bidirectional, reliable ordered `PreGameChannel`, before the server creates the client's player.
@@ -310,7 +310,7 @@ Networking glue shared by client and server: channels, messages, replicated comp
 Bevy game client: cartoon voxel rendering, input, local player prediction, interpolation of remote entities.
 
 - **`(crate root)`** `crates/game_client/src/lib.rs`
-  - uses: `game_content::character`, `game_sim`, `game_net`, `app_state`, `character`, `debug`, `lan`, `menu`, `menu::multiplayer`, `net`, `player`, `player::camera`, `session`, `settings::view`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::slabs`, `toon`, `toon::lighting`, `toon::outline`, `ui`
+  - uses: `game_content::character`, `game_sim`, `game_net`, `app_state`, `character`, `debug`, `lan`, `menu`, `menu::multiplayer`, `net`, `player`, `player::camera`, `session`, `settings::disk`, `settings::view`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::slabs`, `toon`, `toon::lighting`, `toon::outline`, `ui`
   - used by: `game_client (bin)`, `game`
 - **`app_state`** `crates/game_client/src/app_state.rs`: The client's top-level state (ADR 0028, step M0-1): the title menu, a session with a server, or leaving one.
   - used by: `(crate root)`, `debug::remote::menu`, `menu`, `menu::loading`, `menu::multiplayer`, `menu::saving`, `net::connection`, `net::pre_game`, `player::camera`, `session`, `terrain::chunks`, `game_client (bin)` and 3 more
@@ -394,7 +394,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
 - **`debug::views`** `crates/game_client/src/debug/views.rs`: Gizmo debug views, each in its own `GizmoConfigGroup` toggled by its chord (off at start): - F3+G chunk borders: the player's 32³ chunk and its neighbours within `DebugSettings::chunk_border_radius`; - F3+B collision boxes: the simulation box (`game_sim::player_aabb`) of every entity with a `SimPos`.
   - uses: `game_voxel::spatial::coords`, `game_protocol::edit`, `game_sim::physics::movement`, `game_sim::physics::player`, `coords`, `debug`, `player::control`, `settings::view`, `toon`
   - used by: `debug`
-- **`lan`** `crates/game_client/src/lan.rs`: Open to LAN on the client side (step LAN-1, ADR 0018 amendment of 2026-12-12): the pause menu asks (`OpenLan`) and shows `LanStatus`; the `game` binary, whose server thread owns the world, opens it and writes the status.
+- **`lan`** `crates/game_client/src/lan.rs`: Open to LAN on the client side (steps LAN-1 and LAN-2c, ADR 0018 amendment of 2026-12-12): the pause menu asks (`OpenLan`) and shows `LanStatus` (the address and the access code guests type in their Multiplayer screen, any build); the `game` binary, whose server thread owns the world, opens it and writes the status.
   - uses: `session`
   - used by: `(crate root)`, `menu::pause`, `game::lan`
 - **`menu`** `crates/game_client/src/menu.rs`: The menus (ADR 0028, steps M0-4 and M0-6 of `reports/First game menu M0.md`), built from the UI kit (`crate::ui`).
@@ -406,8 +406,8 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
 - **`menu::loading`** `crates/game_client/src/menu/loading.rs`: The loading screen (step M0-7): from the start of a session until the local player is in the world, an opaque screen says what the client waits for (the world starting, the connection, the server's content, the player), so the empty sky before the first chunks and the player is never seen.
   - uses: `app_state`, `menu::title`, `net::pre_game`, `player::control`, `session`, `ui::button`, `ui::theme`
   - used by: `menu`
-- **`menu::multiplayer`** `crates/game_client/src/menu/multiplayer.rs`: The Multiplayer screen (`MenuScreen::Multiplayer`, step M0-9): a server's address (prefilled from `client.ron`'s `connect_addr`, `JoinDefaults`) and Join, which starts a session over UDP; Back.
-  - uses: `app_state`, `menu`, `menu::create`, `menu::title`, `net::connection`, `ui::button`, `ui::theme`
+- **`menu::multiplayer`** `crates/game_client/src/menu/multiplayer.rs`: The Multiplayer screen (`MenuScreen::Multiplayer`, steps M0-9 and LAN-2c): a server's address (prefilled from `client.ron`'s `connect_addr`, `JoinDefaults`), an access code, and Join, which starts a session over UDP; Back.
+  - uses: `app_state`, `menu`, `menu::create`, `menu::title`, `net::connection`, `net::invitation`, `ui::button`, `ui::theme`
   - used by: `(crate root)`, `menu`
 - **`menu::pause`** `crates/game_client/src/menu/pause.rs`: The pause menu (step M0-8 of `reports/First game menu M0.md`, ADR 0028): Escape in game opens a translucent screen over the world (which keeps rendering and simulating behind it: the pause does not freeze the simulation, that is step P-1), with Resume and a quit button that leaves the session (`LeaveSession`).
   - uses: `debug::chord`, `lan`, `menu::title`, `net::pre_game`, `player::aim`, `player::camera`, `player::input_gate`, `session`, `ui::button`, `ui::theme`
@@ -430,6 +430,9 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
 - **`net::edits`** `crates/game_client/src/net/edits.rs`: Predicted block edits (ADR 0014, Minecraft's sequence model): the client applies its edit at once, sends it with an increasing `seq`, and keeps the prediction until the server acknowledges that `seq`.
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_protocol::edit`, `game_sim::edit`
   - used by: `net`, `net::world_sync`, `player::control`
+- **`net::invitation`** `crates/game_client/src/net/invitation.rs`: Joining a world opened to LAN (step LAN-2c, ADR 0018 amendment of 2026-12-12): the guest types the host's address and access code; `request_token` asks the host's token service (TCP, the same port number as the world's UDP one) for a connect token naming this device (`device_id`), which the client then presents over UDP.
+  - uses: `game_protocol::lan`
+  - used by: `menu::multiplayer`
 - **`net::players`** `crates/game_client/src/net/players.rs`: Player entities replicated by the server, made visible.
   - uses: `game_sim::physics::movement`, `character::spawn`, `coords`, `player::camera`, `player::control`
   - used by: `net`
@@ -465,7 +468,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `settings::disk`, `settings::layer`, `game_client (bin)`
 - **`settings::disk`** `crates/game_client/src/settings/disk.rs`: The disk and process side of the client settings: where `client.ron` is, reading it, writing it back (atomically, previous file kept as `.bak`), and the process environment.
   - uses: `game_content::config::error`, `game_content::config::source`, `settings`
-  - used by: `game_client (bin)`, `game`
+  - used by: `(crate root)`, `game_client (bin)`, `game`
 - **`settings::layer`** `crates/game_client/src/settings/layer.rs`: `ClientSettingsLayer`: what one `client.ron` sets, read leniently (`read_file`) and written back (`write_file`) with only the values set.
   - uses: `game_content::config::error`, `game_content::config::source`, `game_content::config::template`, `character::animation`, `debug`, `debug::free_camera`, `debug::remote_settings`, `net::connection`, `player::camera`, `player::control`, `settings`, `settings::read`, `settings::sections`, `settings::view`, `terrain::meshing`, `toon`, `toon::fog`, `toon::lighting`
   - used by: `settings`

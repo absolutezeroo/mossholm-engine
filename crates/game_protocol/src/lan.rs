@@ -30,6 +30,9 @@ pub const MAX_REQUEST_LEN: usize = 64;
 pub const MAX_REPLY_LEN: usize = CONNECT_TOKEN_LEN + 8;
 /// The largest access code: six digits.
 pub const MAX_ACCESS_CODE: u32 = 999_999;
+/// The longest life of a LAN guest's connect token, in seconds: the host never sets more
+/// (`lan_token_lifetime_secs`), the guest refuses a token that would live longer.
+pub const MAX_TOKEN_LIFETIME_SECS: u32 = 300;
 /// The user data's first bytes when it names a device.
 const DEVICE_MAGIC: [u8; 8] = *b"VXDEV001";
 

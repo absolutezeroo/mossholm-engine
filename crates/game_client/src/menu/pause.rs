@@ -16,8 +16,8 @@
 //! and while a text field has focus it opens nothing. Run before `StateTransition`, the pause
 //! opens in the frame of the press, before any gameplay system of that frame reads the keys.
 //!
-//! With `LocalWorld`, in a build that can let guests in (`CAN_OPEN_LAN`), it also offers "Open
-//! to LAN" (step LAN-1) and a line following `LanStatus` (the address once open).
+//! With `LocalWorld` it also offers "Open to LAN" (steps LAN-1 and LAN-2c) and a line
+//! following `LanStatus` (the address and the access code once open).
 
 use bevy::input::InputSystems;
 use bevy::input_focus::tab_navigation::TabGroup;
@@ -28,7 +28,7 @@ use bevy::ui_widgets::Activate;
 
 use super::title::text;
 use crate::ClientPhase;
-use crate::lan::{CAN_OPEN_LAN, LanStatus, OpenLan};
+use crate::lan::{LanStatus, OpenLan};
 use crate::player::aim::TargetedBlock;
 use crate::player::input_gate::PlayerControls;
 use crate::session::{LeaveSession, LocalWorld};
@@ -164,9 +164,8 @@ fn open_pause(
                 PauseAction::Resume,
                 AutoFocus,
             ));
-            // "Open to LAN" (step LAN-1): only for a world this binary runs, in a build that
-            // can let guests in.
-            if local.is_some() && CAN_OPEN_LAN {
+            // "Open to LAN" (step LAN-1): only for a world this binary runs.
+            if local.is_some() {
                 screen.spawn((
                     wide_button("open-lan", "Open to LAN", &theme),
                     PauseAction::OpenLan,

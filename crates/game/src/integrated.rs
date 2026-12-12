@@ -56,7 +56,9 @@ use game_server::{
 };
 use game_voxel::BlockRegistry;
 
-use crate::lan::{LanClient, LanCommand, LanGate, LanReply, LanServer, serve_lan_commands};
+use crate::lan::{
+    LanClient, LanCommand, LanGate, LanReply, LanServer, close_lan_on_stop, serve_lan_commands,
+};
 use lightyear::crossbeam::CrossbeamIo;
 use lightyear::netcode::{Key, try_generate_key};
 use lightyear::prelude::server::NetcodeConfig;
@@ -637,7 +639,11 @@ fn run_world(
     // Never while stopping: nothing lets players in then (`game_server::shutdown`).
     app.add_systems(
         Update,
-        serve_lan_commands.run_if(game_server::shutdown::running),
+        (
+            serve_lan_commands.run_if(game_server::shutdown::running),
+            close_lan_on_stop
+                .run_if(bevy::prelude::resource_added::<game_server::shutdown::Stopping>),
+        ),
     );
 
     progress.started();

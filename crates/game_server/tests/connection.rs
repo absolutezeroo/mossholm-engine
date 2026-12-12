@@ -2820,3 +2820,58 @@ fn a_token_from_the_token_service_joins_as_the_device_it_was_asked_for() {
         Some(game_persistence::IdentityKey::lan_device([42; 16]))
     );
 }
+
+/// Step LAN-2c: on the integrated server a LAN guest is its device, whatever netcode client id
+/// its token carries (the host's token service draws a new one for every token): the same
+/// device gets its player back in its next session, another device gets another player. Fails
+/// if the identity followed the client id (`dev_client`).
+#[test]
+fn a_lan_guest_gets_its_player_back_whatever_its_client_id() {
+    use game_persistence::{DbSettings, WorldDb};
+    use game_server::world::ChunkSaves;
+
+    let temp = TempDir::new("lan-device-rejoin");
+    let path = temp.path().join("world.sqlite");
+    // Runs a server on the file with a LAN guest of `device` under `client_id`, until its
+    // player is confirmed, lets it leave, waits for its saves and closes the database.
+    let run = |client_id: u64, device: [u8; 16]| -> SessionPlayer {
+        let db = WorldDb::open(&path, DbSettings::default()).unwrap();
+        let options = NetOptions {
+            client_id,
+            user_data: Some(game_protocol::device_user_data(game_protocol::DeviceId(
+                device,
+            ))),
+            lan_identities: true,
+            ..NetOptions::default()
+        };
+        let (mut net, writer) = Net::with_database(db, options);
+        net.step_until(|net| session_player(net).is_some());
+        let (session, _) = session_player(&mut net).unwrap();
+        let unconfirmed = |net: &Net| {
+            net.server
+                .world()
+                .resource::<ChunkSaves>()
+                .is_player_unconfirmed(session.player)
+        };
+        net.step_until(|net| !unconfirmed(net));
+        leave(&mut net);
+        net.step_until(|net| !unconfirmed(net));
+        drop(net);
+        writer.shutdown().unwrap();
+        session
+    };
+
+    let first = run(9, [1; 16]);
+    assert_eq!(first.session.get(), 1, "a new player");
+    let again = run(10, [1; 16]);
+    assert_eq!(
+        again.player, first.player,
+        "the same device, another client id"
+    );
+    assert_eq!(again.session.get(), 2, "its next session");
+    let other = run(9, [2; 16]);
+    assert_ne!(
+        other.player, first.player,
+        "another device, the same client id"
+    );
+}

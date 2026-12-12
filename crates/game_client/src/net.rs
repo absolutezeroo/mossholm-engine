@@ -4,6 +4,7 @@
 
 pub mod connection;
 pub mod edits;
+pub mod invitation;
 mod players;
 mod pre_game;
 

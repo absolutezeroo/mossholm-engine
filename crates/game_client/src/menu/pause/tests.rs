@@ -198,8 +198,7 @@ fn the_pause_and_local_world_end_with_the_session() {
 
 /// The LAN line and button follow `LanStatus` (LAN-1b review): the button waits while opening,
 /// comes back after a failure, goes once open (the focus moving to Resume), and the line says
-/// each state. The button is spawned by hand: a test build has no `dev`, so the menu offers
-/// none (`CAN_OPEN_LAN`).
+/// each state. Any build offers it for a world this process runs (step LAN-2c).
 #[test]
 fn the_lan_line_and_button_follow_the_status() {
     use crate::lan::LanStatus;
@@ -210,8 +209,14 @@ fn the_lan_line_and_button_follow_the_status() {
     tap(&mut app, KeyCode::Escape);
     app.update();
     assert_eq!(pause(&app), Some(Pause::Paused));
-    let button = app.world_mut().spawn(PauseAction::OpenLan).id();
-    let line = app.world_mut().spawn((Text::default(), LanLine)).id();
+    let button = button_named(&mut app, "open-lan");
+    let line = {
+        let world = app.world_mut();
+        world
+            .query_filtered::<Entity, With<LanLine>>()
+            .single(world)
+            .unwrap()
+    };
     let resume = button_named(&mut app, "resume");
     app.world_mut()
         .resource_mut::<InputFocus>()

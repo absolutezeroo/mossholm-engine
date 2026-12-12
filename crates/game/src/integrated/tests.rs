@@ -877,18 +877,28 @@ fn a_guest_joins_over_udp_once_the_world_is_open_to_lan() {
         panic!("the right code gets no token");
     };
     let token = lightyear::netcode::ConnectToken::try_from_bytes(token.as_bytes()).unwrap();
-
-    let mut guest = App::new();
-    guest
-        .add_plugins((MinimalPlugins, ClientCorePlugin))
-        .insert_state(game_client::AppState::Session)
-        .init_resource::<Assets<Mesh>>()
-        .insert_resource(game_client::ServerConnection {
-            auth: Authentication::Token(token),
-            transport: game_client::Transport::Udp(address),
-        });
-    guest.finish();
-    guest.cleanup();
+    // A guest app connecting with `token`.
+    let guest_app = |token| {
+        let mut guest = App::new();
+        guest
+            .add_plugins((MinimalPlugins, ClientCorePlugin))
+            .insert_state(game_client::AppState::Session)
+            .init_resource::<Assets<Mesh>>()
+            .insert_resource(game_client::ServerConnection {
+                auth: Authentication::Token(token),
+                transport: game_client::Transport::Udp(address),
+            });
+        guest.finish();
+        guest.cleanup();
+        guest
+    };
+    let token_for = |device: [u8; 16]| {
+        let game_protocol::TokenReply::Token(token) = invitation(address, code, device) else {
+            panic!("the right code gets no token");
+        };
+        lightyear::netcode::ConnectToken::try_from_bytes(token.as_bytes()).unwrap()
+    };
+    let mut guest = guest_app(token);
     let local_players = |app: &mut App| {
         app.world_mut()
             .query_filtered::<(), (With<Controlled>, With<Predicted>)>()
@@ -909,5 +919,26 @@ fn a_guest_joins_over_udp_once_the_world_is_open_to_lan() {
             .as_ref()
             .is_some_and(|sample| sample.clients == 2)
     });
+
+    // The server knows guests by their device (`LanIdentities`): a second token for the same
+    // device, under another client id, gets no second player (that device is online); another
+    // device plays. As development clients, both would have played.
+    let mut same_device = guest_app(token_for([5; 16]));
+    let mut other_device = guest_app(token_for([6; 16]));
+    let deadline = Instant::now() + DEADLINE;
+    while local_players(&mut other_device) == 0 {
+        assert!(Instant::now() < deadline, "another device never played");
+        for app in [&mut host, &mut guest, &mut same_device, &mut other_device] {
+            app.update();
+        }
+        std::thread::sleep(TICK_DURATION);
+    }
+    for _ in 0..30 {
+        for app in [&mut host, &mut guest, &mut same_device, &mut other_device] {
+            app.update();
+        }
+        std::thread::sleep(TICK_DURATION);
+    }
+    assert_eq!(local_players(&mut same_device), 0, "one player per device");
     finish(&host).unwrap();
 }

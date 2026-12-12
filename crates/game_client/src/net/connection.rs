@@ -89,6 +89,9 @@ pub struct ConnectionSettings {
     /// Longest wait, once connected, for the server to announce its content (step N8-5);
     /// past it the client disconnects itself. Network play and single player alike.
     pub pre_game_timeout_ms: u64,
+    /// Longest wait for a LAN host's invitation (its token service, step LAN-2c), in ms:
+    /// connecting, sending the code and reading the answer together.
+    pub invitation_timeout_ms: u64,
 }
 
 impl Default for ConnectionSettings {
@@ -97,6 +100,7 @@ impl Default for ConnectionSettings {
             first_retry_ms: 2_000,
             max_retry_ms: 15_000,
             pre_game_timeout_ms: 60_000,
+            invitation_timeout_ms: 5_000,
         }
     }
 }
@@ -182,13 +186,17 @@ fn connect(mut commands: Commands<'_, '_>, connection: Res<'_, ServerConnection>
     match transport {
         Transport::Udp(server) => {
             spawn_client(&mut commands, auth.clone(), udp_transport(server))?;
-            commands.insert_resource(Reconnect {
-                server,
-                auth,
-                failures: 0,
-                failed: None,
-                wait: None,
-            });
+            if matches!(auth, Authentication::Token(_)) {
+                commands.insert_resource(InvitationAttempt);
+            } else {
+                commands.insert_resource(Reconnect {
+                    server,
+                    auth,
+                    failures: 0,
+                    failed: None,
+                    wait: None,
+                });
+            }
             // Address at debug only: no IP in info logs (INV-13).
             debug!(%server, "connecting over UDP");
         }
@@ -228,11 +236,18 @@ fn retry(
     Ok(())
 }
 
+/// A connection with a LAN host's invitation (step LAN-2c), until it is established: never
+/// retried (the token is valid for seconds, and a retry would wait for ever on an expired
+/// one); its failure ends the session with what to check.
+#[derive(Resource)]
+struct InvitationAttempt;
+
 /// A session's end forgets its connection: a later one starts from its own
 /// [`ServerConnection`].
 fn forget_connection(mut commands: Commands<'_, '_>) {
     commands.remove_resource::<ServerConnection>();
     commands.remove_resource::<Reconnect>();
+    commands.remove_resource::<InvitationAttempt>();
 }
 
 fn log_connected(
@@ -243,6 +258,7 @@ fn log_connected(
     if clients.contains(trigger.entity) {
         info!("connected to the server");
         commands.remove_resource::<Reconnect>();
+        commands.remove_resource::<InvitationAttempt>();
     }
 }
 
@@ -252,7 +268,10 @@ fn log_connected(
 fn log_disconnected(
     trigger: On<'_, '_, Add<Disconnected>>,
     clients: Query<'_, '_, &Disconnected, With<Client>>,
-    reconnect: Option<ResMut<'_, Reconnect>>,
+    (reconnect, invitation): (
+        Option<ResMut<'_, Reconnect>>,
+        Option<Res<'_, InvitationAttempt>>,
+    ),
     settings: Res<'_, ConnectionSettings>,
     state: Option<Res<'_, State<AppState>>>,
     mut next: Option<ResMut<'_, NextState<AppState>>>,
@@ -277,10 +296,18 @@ fn log_disconnected(
             // A lost session returns to the title with a notice (ADR 0028); a cause the
             // client found itself (a refusal, invalid data) was noted first and wins.
             if requested.is_none() {
-                crate::session::notify(
-                    &mut commands,
-                    format!("disconnected from the server ({})", disconnected.reason),
-                );
+                let notice = if invitation.is_some() {
+                    // Never connected with the host's invitation: the host's UDP port blocked
+                    // (its firewall), the world full, or the token expired meanwhile.
+                    format!(
+                        "could not join the host ({}): check that its firewall lets the game \
+                         in on private networks and that its world has room, then join again",
+                        disconnected.reason
+                    )
+                } else {
+                    format!("disconnected from the server ({})", disconnected.reason)
+                };
+                crate::session::notify(&mut commands, notice);
             }
             next.set_if_different(AppState::Leaving);
         }
@@ -339,6 +366,62 @@ mod tests {
 
     /// The reconnect logic alone: no lightyear plugin, so nothing binds a socket or talks
     /// netcode; failures are `Disconnected` inserted by hand, time advances 100 ms a frame.
+    /// Step LAN-2c (review): a join with a LAN host's invitation is never retried (its token
+    /// lives seconds; retries waited for ever on an expired one): a failed attempt ends the
+    /// session with a notice saying what to check. Failed with the retries of a dev join.
+    #[test]
+    fn an_invitation_join_is_never_retried_and_its_failure_says_why() {
+        use lightyear::prelude::Connecting;
+
+        let server = SocketAddr::from(([127, 0, 0, 1], DEFAULT_SERVER_PORT));
+        let token = lightyear::netcode::ConnectToken::build(server, 0, 9, [0; 32])
+            .generate()
+            .unwrap();
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, crate::app_state::plugin, plugin))
+            .insert_state(AppState::Session)
+            .init_resource::<lightyear::prelude::NetworkingMetadata>()
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                Duration::from_millis(100),
+            ))
+            .insert_resource(ServerConnection {
+                auth: Authentication::Token(token),
+                transport: Transport::Udp(server),
+            });
+        app.update();
+        assert!(!app.world().contains_resource::<Reconnect>());
+        let first = app
+            .world_mut()
+            .query_filtered::<Entity, With<Client>>()
+            .single(app.world())
+            .unwrap();
+        let world = app.world_mut();
+        world.entity_mut(first).insert(Connecting);
+        world.flush();
+        world.entity_mut(first).insert(Disconnected {
+            reason: DisconnectedReason::TransportError("ConnectionRequestTimedOut".into()),
+        });
+        for _ in 0..50 {
+            app.update();
+        }
+        let clients = app
+            .world_mut()
+            .query_filtered::<Entity, With<Client>>()
+            .iter(app.world())
+            .count();
+        assert!(clients <= 1, "no new attempt");
+        assert_ne!(
+            *app.world().resource::<State<AppState>>().get(),
+            AppState::Session
+        );
+        let notice = app
+            .world()
+            .get_resource::<crate::session::MenuNotice>()
+            .map(|notice| notice.0.clone())
+            .unwrap_or_default();
+        assert!(notice.contains("firewall"), "{notice:?}");
+    }
+
     #[test]
     fn udp_retries_until_the_first_connection() {
         use lightyear::prelude::{Connecting, PeerId, RemoteId};

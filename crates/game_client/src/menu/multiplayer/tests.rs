@@ -1,24 +1,91 @@
-//! The Multiplayer screen headless. Tests build without the `dev` feature: Join is disabled
-//! with its reason, and a Join forced through says why it cannot connect, never starting a
-//! session.
+//! The Multiplayer screen headless. Tests build without the `dev` feature: a Join without a
+//! code says it needs one and starts nothing; a Join with a code asks a real token service
+//! (`game_server`'s, on loopback) and connects with its token.
 
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
-use bevy::ui::InteractionDisabled;
+use game_server::lan::{TokenLimits, TokenListener, TokenService, TokenServiceConfig};
 
 use super::super::title::tests::{button, menu_app, press, screen, texts};
 use super::*;
 
-fn multiplayer_app() -> App {
+const CODE: u32 = 314_159;
+
+fn multiplayer_app(device_folder: Option<PathBuf>) -> App {
     let mut app = menu_app(true, None);
     app.insert_resource(JoinDefaults {
         address: "127.0.0.1:5000".parse().unwrap(),
         client_id: None,
+        device_folder,
     });
     press(&mut app, "multiplayer");
     app.update();
     assert_eq!(screen(&app), MenuScreen::Multiplayer);
     app
+}
+
+/// A fresh folder under the system temp folder, removed first.
+fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("game_client_{name}_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+fn service() -> TokenService {
+    let listener = TokenListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).unwrap();
+    let udp_address = listener.address();
+    TokenService::start(
+        listener,
+        TokenServiceConfig {
+            udp_address,
+            key: [6; 32],
+            protocol_id: game_net::PROTOCOL_ID,
+            access_code: CODE,
+            limits: TokenLimits::default(),
+        },
+    )
+    .unwrap()
+}
+
+fn type_in(app: &mut App, name: &str, text: &str) {
+    let world = app.world_mut();
+    let entity = world
+        .query::<(Entity, &UiField)>()
+        .iter(world)
+        .find(|(_, field)| field.name == name)
+        .map(|(entity, _)| entity)
+        .unwrap_or_else(|| panic!("no field `{name}`"));
+    world
+        .get_mut::<EditableText>(entity)
+        .unwrap()
+        .editor
+        .set_text(text);
+}
+
+/// Activates the button `name` as a click would, without running a frame: the observer's
+/// commands are applied by the flush, before any system could read the task's answer.
+fn activate(app: &mut App, name: &str) {
+    let entity = button(app, name).unwrap_or_else(|| panic!("no button `{name}`"));
+    let world = app.world_mut();
+    world.trigger(bevy::ui_widgets::Activate { entity });
+    world.flush();
+}
+
+fn app_state(app: &App) -> AppState {
+    *app.world().resource::<State<AppState>>().get()
+}
+
+/// Updates until the LAN host answered (no request pending), within a few seconds.
+fn until_answered(app: &mut App) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while app.world().contains_resource::<PendingInvitation>() {
+        assert!(Instant::now() < deadline, "the host never answered");
+        app.update();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    app.update();
 }
 
 #[test]
@@ -45,46 +112,164 @@ fn addresses_are_an_ip_and_a_port() {
 }
 
 #[test]
-fn without_a_dev_build_join_is_disabled_and_says_why() {
-    let mut app = multiplayer_app();
-    let join = button(&mut app, "join").unwrap();
-    assert!(app.world().entity(join).contains::<InteractionDisabled>());
+fn codes_are_empty_or_six_digits() {
+    assert_eq!(parse_code(""), Ok(None));
+    assert_eq!(parse_code(" 004321 "), Ok(Some(4_321)));
+    assert_eq!(parse_code("999999"), Ok(Some(999_999)));
+    for invalid in ["12345", "1234567", "12a456", "-12345"] {
+        assert!(parse_code(invalid).is_err(), "{invalid:?}");
+    }
+}
+
+/// Without `dev` and without a code, Join asks for a code and starts nothing; the address is
+/// prefilled from `client.ron`.
+#[test]
+fn without_a_dev_build_a_join_without_code_asks_for_one() {
+    let mut app = multiplayer_app(None);
+    let world = app.world_mut();
+    let typed: Vec<String> = world
+        .query::<(&UiField, &EditableText)>()
+        .iter(world)
+        .filter(|(field, _)| field.name == "server-address")
+        .map(|(_, text)| text.value().to_string())
+        .collect();
+    assert_eq!(typed, ["127.0.0.1:5000"], "prefilled from client.ron");
+    press(&mut app, "join");
+    app.update();
+    assert_eq!(app_state(&app), AppState::Title);
+    assert!(!app.world().contains_resource::<ServerConnection>());
+    assert!(texts(&mut app).iter().any(|t| t.contains("access code")));
+}
+
+/// Step LAN-2c: the address and code a host shows get a token from its service (this device's
+/// id made in the data folder), and the session starts with it over UDP.
+#[test]
+fn a_join_with_the_hosts_code_connects_with_its_token() {
+    let service = service();
+    let folder = temp_dir("join_with_code");
+    let mut app = multiplayer_app(Some(folder.clone()));
+    type_in(&mut app, "server-address", &service.address().to_string());
+    type_in(&mut app, "access-code", &format!("{CODE:06}"));
+    activate(&mut app, "join");
+    assert!(app.world().contains_resource::<PendingInvitation>());
     assert!(
         texts(&mut app)
             .iter()
-            .any(|t| t.contains("development build"))
+            .any(|t| t.contains("Asking the host"))
     );
-    let world = app.world_mut();
-    let typed: Vec<String> = world
-        .query::<&EditableText>()
-        .iter(world)
-        .map(|field| field.value().to_string())
-        .collect();
-    assert_eq!(typed, ["127.0.0.1:5000"], "prefilled from client.ron");
+    until_answered(&mut app);
+    assert_eq!(app_state(&app), AppState::Session);
+    let connection = app.world().resource::<ServerConnection>();
+    assert!(matches!(connection.auth, Authentication::Token(_)));
+    assert!(
+        matches!(connection.transport, Transport::Udp(address) if address == service.address())
+    );
+    assert!(folder.join(crate::net::invitation::DEVICE_FILE).is_file());
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
-/// A Join that cannot authenticate (no `dev`) shows the reason and starts nothing.
+/// A wrong code is said as the host said it, starts nothing, and Join works again.
 #[test]
-fn a_join_that_cannot_connect_says_why_and_stays() {
-    let mut app = multiplayer_app();
-    let join = button(&mut app, "join").unwrap();
-    app.world_mut()
-        .entity_mut(join)
-        .remove::<InteractionDisabled>();
+fn a_wrong_code_says_so_and_join_works_again() {
+    let service = service();
+    let folder = temp_dir("join_wrong_code");
+    let mut app = multiplayer_app(Some(folder.clone()));
+    type_in(&mut app, "server-address", &service.address().to_string());
+    type_in(&mut app, "access-code", "000001");
+    press(&mut app, "join");
+    until_answered(&mut app);
+    assert_eq!(app_state(&app), AppState::Title);
+    assert!(!app.world().contains_resource::<ServerConnection>());
+    assert!(texts(&mut app).iter().any(|t| t == "wrong access code"));
+    type_in(&mut app, "access-code", &format!("{CODE:06}"));
+    press(&mut app, "join");
+    until_answered(&mut app);
+    assert_eq!(app_state(&app), AppState::Session);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// A malformed code is refused before any request.
+#[test]
+fn a_malformed_code_is_refused_before_asking() {
+    let mut app = multiplayer_app(Some(temp_dir("join_malformed")));
+    type_in(&mut app, "access-code", "123");
     press(&mut app, "join");
     app.update();
-    assert_eq!(
-        *app.world().resource::<State<AppState>>().get(),
-        AppState::Title
-    );
-    assert!(!app.world().contains_resource::<ServerConnection>());
-    assert!(texts(&mut app).iter().any(|t| t.contains("connect token")));
+    assert!(!app.world().contains_resource::<PendingInvitation>());
+    assert!(texts(&mut app).iter().any(|t| t.contains("six digits")));
 }
 
 #[test]
 fn back_returns_to_the_main_screen() {
-    let mut app = multiplayer_app();
+    let mut app = multiplayer_app(None);
+    assert!(button(&mut app, "join").is_some());
     press(&mut app, "back");
     app.update();
     assert_eq!(screen(&app), MenuScreen::Main);
+}
+
+/// A host that accepts and never answers, for `hold`.
+fn silent_host(hold: Duration) -> SocketAddr {
+    let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let address = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        if let Ok((_stream, _)) = listener.accept() {
+            std::thread::sleep(hold);
+        }
+    });
+    address
+}
+
+/// Review of step LAN-2c: leaving the screen while a host is asked gives the request up (its
+/// late answer starts nothing), and a request still running blocks a second one, whatever the
+/// visit, so Join, Back, Join... never piles blocking requests up on the `IoTaskPool`. Failed
+/// without `forget_invitation` (the late answer entered a session from the main screen) and
+/// without the in-flight flag.
+#[test]
+fn leaving_while_asking_starts_nothing_and_one_request_runs_at_a_time() {
+    let folder = temp_dir("join_leave_asking");
+    let mut app = multiplayer_app(Some(folder.clone()));
+    app.insert_resource(ConnectionSettings {
+        invitation_timeout_ms: 600,
+        ..ConnectionSettings::default()
+    });
+    type_in(
+        &mut app,
+        "server-address",
+        &silent_host(Duration::from_secs(2)).to_string(),
+    );
+    type_in(&mut app, "access-code", &format!("{CODE:06}"));
+    activate(&mut app, "join");
+    assert!(app.world().contains_resource::<PendingInvitation>());
+    press(&mut app, "back");
+    app.update();
+    assert_eq!(screen(&app), MenuScreen::Main);
+    assert!(!app.world().contains_resource::<PendingInvitation>());
+
+    // Back on the screen while the first request still runs: a second one waits.
+    press(&mut app, "multiplayer");
+    app.update();
+    type_in(&mut app, "access-code", &format!("{CODE:06}"));
+    activate(&mut app, "join");
+    assert!(!app.world().contains_resource::<PendingInvitation>());
+    assert!(texts(&mut app).iter().any(|t| t.contains("Still waiting")));
+
+    // Once it timed out, nothing happened and Join works again.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while app
+        .world()
+        .resource::<InvitationInFlight>()
+        .0
+        .load(Ordering::Acquire)
+    {
+        assert!(Instant::now() < deadline, "the first request never ended");
+        app.update();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    app.update();
+    assert_eq!(app_state(&app), AppState::Title);
+    assert!(!app.world().contains_resource::<ServerConnection>());
+    activate(&mut app, "join");
+    assert!(app.world().contains_resource::<PendingInvitation>());
+    let _ = std::fs::remove_dir_all(&folder);
 }

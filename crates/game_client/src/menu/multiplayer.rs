@@ -1,49 +1,95 @@
-//! The Multiplayer screen (`MenuScreen::Multiplayer`, step M0-9): a server's address
-//! (prefilled from `client.ron`'s `connect_addr`, [`JoinDefaults`]) and Join, which starts a
-//! session over UDP; Back. Network play needs a connect token, which only the `dev` feature
-//! can make until the X1 security gate (ADR 0003, INV-20): without it Join is disabled and the
-//! screen says why. A server that does not answer is retried; the loading screen's Cancel
-//! gives up.
+//! The Multiplayer screen (`MenuScreen::Multiplayer`, steps M0-9 and LAN-2c): a server's
+//! address (prefilled from `client.ron`'s `connect_addr`, [`JoinDefaults`]), an access code,
+//! and Join, which starts a session over UDP; Back.
+//!
+//! - With a code: a world a player opened to LAN (the address and code its pause menu shows).
+//!   Join asks the host's token service for a connect token naming this device
+//!   (`net::invitation`, a task on the `IoTaskPool`: blocking TCP, bounded by
+//!   `invitation_timeout_ms`), then connects with it. Any build.
+//! - Without: a dedicated server, which needs the dev key, so only the `dev` feature until the
+//!   X1 security gate (ADR 0003, INV-20); otherwise the screen asks for a code.
+//!
+//! A server that does not answer is retried; the loading screen's Cancel gives up.
 
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
+use bevy::ecs::system::SystemParam;
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{KeyCode, KeyboardInput};
 use bevy::input_focus::{AutoFocus, FocusedInput};
 use bevy::prelude::*;
+use bevy::tasks::futures::check_ready;
+use bevy::tasks::{IoTaskPool, Task};
 use bevy::text::{EditableText, EditableTextFilter, TextCursorStyle};
-use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::{Activate, TextInput};
+use lightyear::netcode::ConnectToken;
+use lightyear::prelude::Authentication;
 
 use super::MenuScreen;
 use super::create::UiField;
 use super::title::{screen_root, text};
 use crate::app_state::AppState;
-use crate::net::connection::{ServerConnection, ServerTarget, Transport, authentication};
+use crate::net::connection::{
+    ConnectionSettings, ServerConnection, ServerTarget, Transport, authentication,
+};
+use crate::net::invitation::{InvitationError, device_id, request_token};
 use crate::ui::button::button;
 use crate::ui::theme::UiTheme;
 
 /// Longest address typed (an IPv6 address with its port is under 50).
 const ADDRESS_CHARS: usize = 64;
+/// The access code's digits.
+const CODE_DIGITS: usize = 6;
 
-/// Whether this build can join a server: only the `dev` feature makes a connect token.
+/// Whether this build can join a dedicated server (no code): only the `dev` feature makes a
+/// connect token from the dev key. Joining a LAN world with its code works in every build.
 pub const CAN_JOIN: bool = cfg!(feature = "dev");
 
-/// What Join starts from: `client.ron`'s `connect_addr` and `VOXEL_CLIENT_ID` (inserted by
-/// `build_app`).
-#[derive(Resource, Clone, Copy, Debug)]
+/// What Join starts from: `client.ron`'s `connect_addr`, `VOXEL_CLIENT_ID` and the player's
+/// data folder, which holds this device's id (inserted by `build_app`).
+#[derive(Resource, Clone, Debug)]
 pub struct JoinDefaults {
     pub address: SocketAddr,
     pub client_id: Option<u64>,
+    /// Where `net::invitation::DEVICE_FILE` is (`settings::data_dir()`); `None`: no home
+    /// folder, no LAN join.
+    pub device_folder: Option<PathBuf>,
 }
 
-/// The line under the field saying why Join did nothing.
+/// The line under the fields saying what Join is doing, or why it did nothing.
 #[derive(Component)]
 struct JoinError;
 
-/// Whether this visit already joined: written at once (the state changes the next frame).
+/// Whether this visit already joined, or is asking a host: written at once (the state changes
+/// the next frame, the task answers later).
 #[derive(Resource, Default)]
 struct Joined(bool);
+
+/// Whether a request to a LAN host is still running, whatever screen is shown: its task
+/// does blocking I/O on the `IoTaskPool` and leaving the screen does not stop it (no await
+/// point), so Join, Back, Join... must not pile requests up on that pool.
+#[derive(Resource, Default)]
+struct InvitationInFlight(Arc<AtomicBool>);
+
+/// Lowers the flag when the request ends, or when its task is dropped before it ran.
+struct InFlightGuard(Arc<AtomicBool>);
+
+impl Drop for InFlightGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+/// A token asked from a LAN host, and where to connect with it.
+#[derive(Resource)]
+struct PendingInvitation {
+    task: Task<Result<ConnectToken, InvitationError>>,
+    address: SocketAddr,
+}
 
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 enum MultiplayerAction {
@@ -53,9 +99,49 @@ enum MultiplayerAction {
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Joined>()
+        .init_resource::<InvitationInFlight>()
         .add_systems(OnEnter(MenuScreen::Multiplayer), open_multiplayer)
+        .add_systems(OnExit(MenuScreen::Multiplayer), forget_invitation)
+        .add_systems(
+            Update,
+            follow_invitation.run_if(resource_exists::<PendingInvitation>),
+        )
         .add_observer(on_activate)
         .add_observer(join_on_enter);
+}
+
+/// A text field of this screen.
+fn field(
+    theme: &UiTheme,
+    name: &'static str,
+    value: &str,
+    max: usize,
+    filter: fn(char) -> bool,
+) -> impl Bundle {
+    (
+        Node {
+            width: px(theme.button_width * 1.6),
+            border: UiRect::all(px(theme.button_border)),
+            padding: UiRect::all(px(theme.gap * 0.6)),
+            border_radius: BorderRadius::all(px(theme.button_radius * 0.5)),
+            ..default()
+        },
+        UiField { name },
+        TextInput,
+        EditableText {
+            max_characters: Some(max),
+            ..EditableText::new(value)
+        },
+        EditableTextFilter::new(filter),
+        TextCursorStyle::default(),
+        TextFont {
+            font_size: FontSize::Px(theme.button_font_size),
+            ..default()
+        },
+        TextColor(theme.text),
+        BackgroundColor(theme.field),
+        BorderColor::all(theme.button_border_color),
+    )
 }
 
 fn open_multiplayer(
@@ -77,41 +163,21 @@ fn open_multiplayer(
                 theme.text,
             ));
             screen.spawn((
-                Node {
-                    width: px(theme.button_width * 1.6),
-                    border: UiRect::all(px(theme.button_border)),
-                    padding: UiRect::all(px(theme.gap * 0.6)),
-                    border_radius: BorderRadius::all(px(theme.button_radius * 0.5)),
-                    ..default()
-                },
-                UiField {
-                    name: "server-address",
-                },
-                TextInput,
-                EditableText {
-                    max_characters: Some(ADDRESS_CHARS),
-                    ..EditableText::new(&address)
-                },
-                EditableTextFilter::new(|c| c.is_ascii_graphic()),
-                TextCursorStyle::default(),
-                TextFont {
-                    font_size: FontSize::Px(theme.button_font_size),
-                    ..default()
-                },
-                TextColor(theme.text),
-                BackgroundColor(theme.field),
-                BorderColor::all(theme.button_border_color),
+                field(&theme, "server-address", &address, ADDRESS_CHARS, |c| {
+                    c.is_ascii_graphic()
+                }),
                 AutoFocus,
             ));
-            let reason = if CAN_JOIN {
-                String::new()
-            } else {
-                "This build cannot join a server: network play needs a development build \
-                 (`--features dev`) until connect tokens exist."
-                    .to_owned()
-            };
+            screen.spawn(text(
+                "Access code (a world opened to LAN shows it in its pause menu)",
+                theme.notice_font_size,
+                theme.text,
+            ));
+            screen.spawn(field(&theme, "access-code", "", CODE_DIGITS, |c| {
+                c.is_ascii_digit()
+            }));
             screen.spawn((
-                text(reason, theme.notice_font_size, theme.notice_text),
+                text(String::new(), theme.notice_font_size, theme.notice_text),
                 TextLayout::justify(Justify::Center),
                 Node {
                     max_width: px(theme.button_width * 2.5),
@@ -119,10 +185,7 @@ fn open_multiplayer(
                 },
                 JoinError,
             ));
-            let mut join = screen.spawn((button("join", "Join", &theme), MultiplayerAction::Join));
-            if !CAN_JOIN {
-                join.insert(InteractionDisabled);
-            }
+            screen.spawn((button("join", "Join", &theme), MultiplayerAction::Join));
             screen.spawn((button("back", "Back", &theme), MultiplayerAction::Back));
         });
 }
@@ -139,101 +202,175 @@ pub fn parse_address(text: &str) -> Result<SocketAddr, String> {
     text.parse::<SocketAddr>().map_err(|_| invalid())
 }
 
-/// Joins the typed address (a session over UDP), or says why not.
-fn join(
-    joined: &mut Joined,
-    fields: &Query<'_, '_, (&UiField, &EditableText)>,
-    errors: &mut Query<'_, '_, &mut Text, With<JoinError>>,
-    defaults: Option<&JoinDefaults>,
-    next: &mut NextState<AppState>,
-    commands: &mut Commands<'_, '_>,
-) {
-    if joined.0 {
-        return;
+/// A typed access code: empty (`None`, a dedicated server), or the host's six digits.
+pub fn parse_code(text: &str) -> Result<Option<u32>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
     }
-    let typed = fields
-        .iter()
-        .find(|(field, _)| field.name == "server-address")
-        .map(|(_, text)| text.value().to_string())
-        .unwrap_or_default();
-    let target = parse_address(&typed)
-        .map(|address| ServerTarget::new(address, defaults.and_then(|d| d.client_id)));
-    let started = target.and_then(|target| {
-        authentication(&target)
-            .map(|auth| (auth, target.server))
-            .map_err(|error| format!("{error:#}"))
-    });
-    match started {
-        Ok((auth, server)) => {
-            joined.0 = true;
+    if text.len() != CODE_DIGITS || !text.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("the access code is the six digits the host's pause menu shows".to_owned());
+    }
+    text.parse::<u32>()
+        .map(Some)
+        .map_err(|_| "the access code is six digits".to_owned())
+}
+
+/// What Join reads and starts.
+#[derive(SystemParam)]
+struct JoinContext<'w, 's> {
+    joined: ResMut<'w, Joined>,
+    in_flight: Res<'w, InvitationInFlight>,
+    fields: Query<'w, 's, (&'static UiField, &'static EditableText)>,
+    errors: Query<'w, 's, &'static mut Text, With<JoinError>>,
+    defaults: Option<Res<'w, JoinDefaults>>,
+    settings: Option<Res<'w, ConnectionSettings>>,
+    next: ResMut<'w, NextState<AppState>>,
+    commands: Commands<'w, 's>,
+}
+
+impl JoinContext<'_, '_> {
+    fn typed(&self, name: &str) -> String {
+        self.fields
+            .iter()
+            .find(|(field, _)| field.name == name)
+            .map(|(_, text)| text.value().to_string())
+            .unwrap_or_default()
+    }
+
+    fn say(&mut self, line: &str) {
+        for mut error in self.errors.iter_mut() {
+            if error.0 != line {
+                line.clone_into(&mut error.0);
+            }
+        }
+    }
+
+    /// Joins the typed address (a session over UDP), asks the LAN host first when a code is
+    /// typed, or says why not.
+    fn join(&mut self) {
+        if self.joined.0 {
+            return;
+        }
+        let parsed = parse_address(&self.typed("server-address"))
+            .and_then(|address| parse_code(&self.typed("access-code")).map(|code| (address, code)));
+        let (address, code) = match parsed {
+            Ok(parsed) => parsed,
+            Err(reason) => return self.say(&reason),
+        };
+        match code {
+            Some(code) => self.ask_host(address, code),
+            None => self.join_dedicated(address),
+        }
+    }
+
+    fn ask_host(&mut self, address: SocketAddr, code: u32) {
+        let Some(folder) = self.defaults.as_ref().and_then(|d| d.device_folder.clone()) else {
+            return self.say("this computer has no data folder to keep this device's id in");
+        };
+        let timeout = Duration::from_millis(self.settings.as_ref().map_or(
+            ConnectionSettings::default().invitation_timeout_ms,
+            |settings| settings.invitation_timeout_ms,
+        ));
+        if self.in_flight.0.swap(true, Ordering::AcqRel) {
+            return self.say("Still waiting for the previous host's answer: try again shortly.");
+        }
+        let guard = InFlightGuard(Arc::clone(&self.in_flight.0));
+        self.joined.0 = true;
+        let task = IoTaskPool::get().spawn(async move {
+            let _guard = guard;
+            let device = device_id(&folder)?;
+            request_token(address, code, device, timeout)
+        });
+        self.commands
+            .insert_resource(PendingInvitation { task, address });
+        self.say("Asking the host for an invitation...");
+    }
+
+    fn join_dedicated(&mut self, address: SocketAddr) {
+        if !CAN_JOIN {
+            return self.say(
+                "Type the access code of a world opened to LAN. Joining a dedicated server \
+                 needs a development build (`--features dev`) until connect tokens exist.",
+            );
+        }
+        let target = ServerTarget::new(address, self.defaults.as_ref().and_then(|d| d.client_id));
+        match authentication(&target) {
+            Ok(auth) => {
+                self.joined.0 = true;
+                self.commands.insert_resource(ServerConnection {
+                    auth,
+                    transport: Transport::Udp(target.server),
+                });
+                self.next.set_if_different(AppState::Session);
+            }
+            Err(error) => self.say(&format!("{error:#}")),
+        }
+    }
+}
+
+/// The LAN host answered: connect with its token, or say why not (Join works again).
+fn follow_invitation(
+    mut pending: ResMut<'_, PendingInvitation>,
+    mut joined: ResMut<'_, Joined>,
+    mut errors: Query<'_, '_, &mut Text, With<JoinError>>,
+    mut next: ResMut<'_, NextState<AppState>>,
+    mut commands: Commands<'_, '_>,
+) {
+    let Some(answer) = check_ready(&mut pending.task) else {
+        return;
+    };
+    commands.remove_resource::<PendingInvitation>();
+    match answer {
+        Ok(token) => {
             commands.insert_resource(ServerConnection {
-                auth,
-                transport: Transport::Udp(server),
+                auth: Authentication::Token(token),
+                transport: Transport::Udp(pending.address),
             });
             next.set_if_different(AppState::Session);
         }
-        Err(reason) => {
-            for mut error in errors {
-                error.0.clone_from(&reason);
+        Err(error) => {
+            joined.0 = false;
+            for mut line in &mut errors {
+                line.0 = error.to_string();
             }
         }
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "an observer's system parameters: each is a separate resource or query"
-)]
+/// Leaving the screen gives a pending request up.
+fn forget_invitation(mut commands: Commands<'_, '_>) {
+    commands.remove_resource::<PendingInvitation>();
+}
+
 fn on_activate(
     activate: On<'_, '_, Activate>,
-    actions: Query<'_, '_, (&MultiplayerAction, Has<InteractionDisabled>)>,
+    actions: Query<'_, '_, &MultiplayerAction>,
     screen: Option<Res<'_, State<MenuScreen>>>,
-    fields: Query<'_, '_, (&UiField, &EditableText)>,
-    mut errors: Query<'_, '_, &mut Text, With<JoinError>>,
-    mut joined: ResMut<'_, Joined>,
-    defaults: Option<Res<'_, JoinDefaults>>,
-    mut next_app: ResMut<'_, NextState<AppState>>,
     mut next_screen: ResMut<'_, NextState<MenuScreen>>,
-    mut commands: Commands<'_, '_>,
+    mut join: JoinContext<'_, '_>,
 ) {
-    let Ok((action, disabled)) = actions.get(activate.entity) else {
+    let Ok(action) = actions.get(activate.entity) else {
         return;
     };
-    if disabled || screen.is_none_or(|screen| *screen.get() != MenuScreen::Multiplayer) {
+    if screen.is_none_or(|screen| *screen.get() != MenuScreen::Multiplayer) {
         return;
     }
     match action {
-        MultiplayerAction::Join => join(
-            &mut joined,
-            &fields,
-            &mut errors,
-            defaults.as_deref(),
-            &mut next_app,
-            &mut commands,
-        ),
+        MultiplayerAction::Join => join.join(),
         MultiplayerAction::Back => next_screen.set_if_different(MenuScreen::Main),
     }
 }
 
-/// Enter in the address field joins (a one-line `TextInput` lets Enter through).
-#[expect(
-    clippy::too_many_arguments,
-    reason = "an observer's system parameters: each is a separate resource or query"
-)]
+/// Enter in a field joins (a one-line `TextInput` lets Enter through).
 fn join_on_enter(
     input: On<'_, '_, FocusedInput<KeyboardInput>>,
     screen: Option<Res<'_, State<MenuScreen>>>,
-    fields: Query<'_, '_, (&UiField, &EditableText)>,
-    mut errors: Query<'_, '_, &mut Text, With<JoinError>>,
-    mut joined: ResMut<'_, Joined>,
-    defaults: Option<Res<'_, JoinDefaults>>,
-    mut next_app: ResMut<'_, NextState<AppState>>,
-    mut commands: Commands<'_, '_>,
+    mut join: JoinContext<'_, '_>,
 ) {
     let key = &input.input;
-    if !CAN_JOIN
-        || input.event_target() != input.focused_entity
-        || !fields.contains(input.focused_entity)
+    if input.event_target() != input.focused_entity
+        || !join.fields.contains(input.focused_entity)
         || key.key_code != KeyCode::Enter
         || key.state != ButtonState::Pressed
         || key.repeat
@@ -241,14 +378,7 @@ fn join_on_enter(
     {
         return;
     }
-    join(
-        &mut joined,
-        &fields,
-        &mut errors,
-        defaults.as_deref(),
-        &mut next_app,
-        &mut commands,
-    );
+    join.join();
 }
 
 #[cfg(test)]

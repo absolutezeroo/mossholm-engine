@@ -150,6 +150,19 @@ pub(crate) fn serve_lan_commands(world: &mut World) {
     }
 }
 
+/// The server stops: no more invitations, and the gate closes (a token handed out now could
+/// not be used: netcode is stopping). Never waits: the service's thread is joined when the
+/// server app is dropped.
+pub(crate) fn close_lan_on_stop(lan: Option<ResMut<'_, LanServer>>) {
+    let Some(lan) = lan else {
+        return;
+    };
+    if let Some((service, _)) = lan.invitations.as_ref() {
+        service.stop();
+    }
+    lan.gate.store(false, Ordering::Release);
+}
+
 /// Opens the world to LAN, or answers what is already open: the invitation port first (it
 /// may be taken, and the UDP opening cannot be undone), then UDP on the same port number,
 /// then the token service with a fresh code, and last the gate.
@@ -157,6 +170,8 @@ fn open(world: &mut World, lan: &mut LanServer) -> Result<(SocketAddr, u32), Lan
     if let (Some(udp), Some((_, code))) = (lan.udp, lan.invitations.as_ref()) {
         return Ok((udp, *code));
     }
+    // First, so that it cannot fail after the UDP opening (which cannot be undone).
+    let code = access_code()?;
     let listener = match lan.udp {
         // UDP opened by an earlier attempt whose token service failed: same port.
         Some(udp) => TokenListener::bind(udp)?,
@@ -174,7 +189,6 @@ fn open(world: &mut World, lan: &mut LanServer) -> Result<(SocketAddr, u32), Lan
             udp
         }
     };
-    let code = access_code()?;
     let service = TokenService::start(
         listener,
         TokenServiceConfig {
@@ -207,5 +221,74 @@ mod tests {
         assert!(gate.handle_request(PeerId::Netcode(2)).is_some());
         open.store(true, Ordering::Release);
         assert!(gate.handle_request(PeerId::Netcode(2)).is_none());
+    }
+
+    /// Review of step LAN-2c: once the server stops, the gate closes and the token service
+    /// hands nothing out any more (netcode is stopping: a token would be useless), without
+    /// the system waiting for its thread.
+    #[test]
+    fn stopping_closes_the_gate_and_the_invitations() {
+        use std::io::{Read, Write};
+        use std::time::{Duration, Instant};
+
+        use bevy::prelude::resource_added;
+        use game_server::shutdown::Stopping;
+
+        let listener =
+            TokenListener::bind(SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, 0))).unwrap();
+        let address = listener.address();
+        let service = TokenService::start(
+            listener,
+            TokenServiceConfig {
+                udp_address: address,
+                key: [1; 32],
+                protocol_id: game_net::PROTOCOL_ID,
+                access_code: 42,
+                limits: TokenLimits::default(),
+            },
+        )
+        .unwrap();
+        let (_commands_tx, commands) = crossbeam_channel::bounded(1);
+        let (replies, _replies_rx) = crossbeam_channel::bounded(1);
+        let gate = Arc::new(AtomicBool::new(true));
+        let mut app = App::new();
+        app.insert_resource(LanServer {
+            commands,
+            replies,
+            gate: Arc::clone(&gate),
+            server: Entity::PLACEHOLDER,
+            port: 0,
+            ip: None,
+            key: [1; 32],
+            limits: TokenLimits::default(),
+            udp: Some(address),
+            invitations: Some((service, 42)),
+        })
+        .add_systems(Update, close_lan_on_stop.run_if(resource_added::<Stopping>));
+        app.update();
+        assert!(gate.load(Ordering::Acquire), "open while running");
+        app.insert_resource(Stopping);
+        let started = Instant::now();
+        app.update();
+        assert!(started.elapsed() < Duration::from_millis(40), "never waits");
+        assert!(!gate.load(Ordering::Acquire));
+
+        // The service's thread ends within its poll: no token for the right code.
+        std::thread::sleep(Duration::from_millis(300));
+        let request = game_protocol::encode_request(&game_protocol::TokenRequest::new(
+            42,
+            game_protocol::DeviceId([2; 16]),
+        ))
+        .unwrap();
+        let answered = std::net::TcpStream::connect(address).is_ok_and(|mut stream| {
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+            let mut frame = u16::try_from(request.len()).unwrap().to_be_bytes().to_vec();
+            frame.extend_from_slice(&request);
+            let mut reply = Vec::new();
+            stream.write_all(&frame).is_ok()
+                && stream.read_to_end(&mut reply).is_ok()
+                && !reply.is_empty()
+        });
+        assert!(!answered, "no invitation once stopping");
     }
 }

@@ -18,9 +18,9 @@ pub use edit::{ClientIntent, Edit, EditResult, VIEW_DISTANCE_MAX, VIEW_DISTANCE_
 pub use input::MoveInput;
 pub use lan::{
     CONNECT_TOKEN_LEN, ConnectTokenBytes, DeviceId, LanWireError, MAX_ACCESS_CODE, MAX_REPLY_LEN,
-    MAX_REQUEST_LEN, TOKEN_REQUEST_MAGIC, TokenRefusal, TokenReply, TokenRequest, USER_DATA_LEN,
-    decode_reply, decode_request, device_from_user_data, device_user_data, encode_reply,
-    encode_request,
+    MAX_REQUEST_LEN, MAX_TOKEN_LIFETIME_SECS, TOKEN_REQUEST_MAGIC, TokenRefusal, TokenReply,
+    TokenRequest, USER_DATA_LEN, decode_reply, decode_request, device_from_user_data,
+    device_user_data, encode_reply, encode_request,
 };
 pub use player::PlayerId;
 pub use pre_game::{

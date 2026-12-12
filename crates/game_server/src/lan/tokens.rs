@@ -64,7 +64,8 @@ const MINUTE: Duration = Duration::from_secs(60);
 /// Default of `lan_token_lifetime_secs`: a token is used within seconds of being handed out.
 pub const DEFAULT_LAN_TOKEN_LIFETIME_SECS: u32 = 30;
 /// Range of `lan_token_lifetime_secs`.
-pub const LAN_TOKEN_LIFETIME_SECS_RANGE: std::ops::RangeInclusive<u32> = 5..=300;
+pub const LAN_TOKEN_LIFETIME_SECS_RANGE: std::ops::RangeInclusive<u32> =
+    5..=game_protocol::MAX_TOKEN_LIFETIME_SECS;
 /// Default of `lan_connections_per_minute` (per source address, counted before reading).
 pub const DEFAULT_LAN_CONNECTIONS_PER_MINUTE: u32 = 10;
 /// Range of `lan_connections_per_minute`.
@@ -201,6 +202,12 @@ impl TokenService {
             thread: Some(thread),
             address,
         })
+    }
+
+    /// Stops handing tokens out within about `POLL`, without waiting: for a system (the
+    /// server stopping). The thread is joined when the service is dropped.
+    pub fn stop(&self) {
+        self.stop.store(true, Ordering::Relaxed);
     }
 
     /// The address the listener is bound to.

@@ -41,7 +41,7 @@ pub use debug::remote as debug_remote;
 pub use debug::server_metrics;
 /// Leaving a session and the reset that ends it (ADR 0028, step M0-2).
 /// Open to LAN on the client side (step LAN-1).
-pub use lan::{CAN_OPEN_LAN, LanStatus, OpenLan};
+pub use lan::{LanStatus, OpenLan};
 /// The title screen's requests (ADR 0028, step M0-4).
 pub use menu::{
     CAN_JOIN, JoinDefaults, MenuScreen, SoloAvailable, SoloRequest, TitleAction, UiField,
@@ -114,6 +114,7 @@ pub fn build_app(
     app.insert_resource(menu::JoinDefaults {
         address: settings.connect_addr.value,
         client_id: settings.client_id.as_ref().map(|id| id.value),
+        device_folder: settings::data_dir(),
     });
     settings.insert_into(&mut app);
     app.add_plugins((
