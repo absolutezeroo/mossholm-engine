@@ -20,6 +20,7 @@ pub(in crate::menu) fn menu_app(solo: bool, notice: Option<&str>) -> App {
         crate::app_state::plugin,
         crate::ui::theme::plugin,
         crate::menu::plugin,
+        crate::lan::plugin,
     ))
     // The pause menu's source state (the net plugin's in the real app).
     .add_sub_state::<crate::ClientPhase>()

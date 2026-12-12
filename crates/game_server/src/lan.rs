@@ -122,8 +122,25 @@ pub enum LanError {
     Loopback(IpAddr),
     #[error("could not open UDP {0} (see the error above)")]
     Bind(SocketAddr),
-    #[error("the world is already open to LAN")]
-    AlreadyOpen,
+    #[error("the world is already open to LAN on {0}")]
+    AlreadyOpen(SocketAddr),
+    #[error("the server is gone")]
+    NoServer,
+}
+
+impl LanError {
+    /// What went wrong, without any address: for logs above `debug` (an address is personal
+    /// data, and a public one would name the machine on the Internet).
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::NoLanAddress(_) => "no local network address",
+            Self::Exposure(_) => "the machine's address is not a private one",
+            Self::Loopback(_) => "only the loopback address was found",
+            Self::Bind(_) => "the UDP port could not be opened",
+            Self::AlreadyOpen(_) => "already open",
+            Self::NoServer => "the server is gone",
+        }
+    }
 }
 
 /// The machine's private address on its local network: the source address the OS picks for
@@ -154,18 +171,22 @@ pub fn open_lan(
 ) -> Result<SocketAddr, LanError> {
     check_exposure(address.ip(), true)?;
     if world.get::<ServerUdpIo>(server).is_some() {
-        return Err(LanError::AlreadyOpen);
+        let bound = world
+            .get::<LocalAddr>(server)
+            .map_or(address, |bound| bound.0);
+        return Err(LanError::AlreadyOpen(bound));
     }
     world
-        .entity_mut(server)
+        .get_entity_mut(server)
+        .map_err(|_| LanError::NoServer)?
         .insert((LocalAddr(address), ServerUdpIo));
     world.trigger(LinkStart { entity: server });
     world.flush();
     // The bind runs in an observer: its error went to the error handler.
     if world.get::<Linked>(server).is_none() {
-        world
-            .entity_mut(server)
-            .remove::<(LocalAddr, ServerUdpIo)>();
+        if let Ok(mut entity) = world.get_entity_mut(server) {
+            entity.remove::<(LocalAddr, ServerUdpIo)>();
+        }
         return Err(LanError::Bind(address));
     }
     Ok(world

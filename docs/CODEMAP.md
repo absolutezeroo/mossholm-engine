@@ -307,10 +307,10 @@ Networking glue shared by client and server: channels, messages, replicated comp
 Bevy game client: cartoon voxel rendering, input, local player prediction, interpolation of remote entities.
 
 - **`(crate root)`** `crates/game_client/src/lib.rs`
-  - uses: `game_content::character`, `game_sim`, `game_net`, `app_state`, `character`, `debug`, `menu`, `menu::multiplayer`, `net`, `player`, `player::camera`, `session`, `settings::view`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::slabs`, `toon`, `toon::lighting`, `toon::outline`, `ui`
+  - uses: `game_content::character`, `game_sim`, `game_net`, `app_state`, `character`, `debug`, `lan`, `menu`, `menu::multiplayer`, `net`, `player`, `player::camera`, `session`, `settings::view`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::slabs`, `toon`, `toon::lighting`, `toon::outline`, `ui`
   - used by: `game_client (bin)`, `game`
 - **`app_state`** `crates/game_client/src/app_state.rs`: The client's top-level state (ADR 0028, step M0-1): the title menu, a session with a server, or leaving one.
-  - used by: `(crate root)`, `debug::remote::menu`, `menu`, `menu::loading`, `menu::multiplayer`, `menu::saving`, `net::connection`, `net::pre_game`, `player::camera`, `session`, `terrain::chunks`, `game_client (bin)` and 2 more
+  - used by: `(crate root)`, `debug::remote::menu`, `menu`, `menu::loading`, `menu::multiplayer`, `menu::saving`, `net::connection`, `net::pre_game`, `player::camera`, `session`, `terrain::chunks`, `game_client (bin)` and 3 more
 - **`character`** `crates/game_client/src/character.rs`: Modular voxel characters (step 1 of the pipeline in the "Optimized modular voxel characters" report): the skeleton glb is spawned once per player through `WorldAssetRoot`, the parts of its look become rigid children of the bones, and one shared `AnimationGraph` drives every character from its simulated motion.
   - uses: `game_content::character`, `character::animation`, `character::assets`, `character::material`, `character::spawn`
   - used by: `(crate root)`, `character::assets`, `character::spawn`
@@ -391,6 +391,9 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
 - **`debug::views`** `crates/game_client/src/debug/views.rs`: Gizmo debug views, each in its own `GizmoConfigGroup` toggled by its chord (off at start): - F3+G chunk borders: the player's 32³ chunk and its neighbours within `DebugSettings::chunk_border_radius`; - F3+B collision boxes: the simulation box (`game_sim::player_aabb`) of every entity with a `SimPos`.
   - uses: `game_voxel::spatial::coords`, `game_protocol::edit`, `game_sim::physics::movement`, `game_sim::physics::player`, `coords`, `debug`, `player::control`, `settings::view`, `toon`
   - used by: `debug`
+- **`lan`** `crates/game_client/src/lan.rs`: Open to LAN on the client side (step LAN-1, ADR 0018 amendment of 2026-12-12): the pause menu asks (`OpenLan`) and shows `LanStatus`; the `game` binary, whose server thread owns the world, opens it and writes the status.
+  - uses: `session`
+  - used by: `(crate root)`, `menu::pause`, `game::lan`
 - **`menu`** `crates/game_client/src/menu.rs`: The menus (ADR 0028, steps M0-4 and M0-6 of `reports/First game menu M0.md`), built from the UI kit (`crate::ui`).
   - uses: `app_state`, `menu::create`, `menu::loading`, `menu::multiplayer`, `menu::pause`, `menu::saving`, `menu::solo`, `menu::title`
   - used by: `(crate root)`, `debug::remote::menu`, `menu::create`, `menu::multiplayer`, `menu::solo`, `menu::title`, `game::integrated`
@@ -404,7 +407,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `app_state`, `menu`, `menu::create`, `menu::title`, `net::connection`, `ui::button`, `ui::theme`
   - used by: `(crate root)`, `menu`
 - **`menu::pause`** `crates/game_client/src/menu/pause.rs`: The pause menu (step M0-8 of `reports/First game menu M0.md`, ADR 0028): Escape in game opens a translucent screen over the world (which keeps rendering and simulating behind it: the pause does not freeze the simulation, that is step P-1), with Resume and a quit button that leaves the session (`LeaveSession`).
-  - uses: `debug::chord`, `menu::title`, `net::pre_game`, `player::aim`, `player::camera`, `player::input_gate`, `session`, `ui::button`, `ui::theme`
+  - uses: `debug::chord`, `lan`, `menu::title`, `net::pre_game`, `player::aim`, `player::camera`, `player::input_gate`, `session`, `ui::button`, `ui::theme`
   - used by: `debug::remote::menu`, `menu`, `player::input_gate`
 - **`menu::saving`** `crates/game_client/src/menu/saving.rs`: The leaving screen (step M0-7): while `AppState::Leaving` lasts, an opaque screen says "Saving world..." when the session left work behind (`LeavingWork`: the `game` binary's integrated server saving and closing its world), else "Leaving...".
   - uses: `app_state`, `menu::title`, `session`, `ui::theme`
@@ -453,7 +456,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `menu::pause`, `player::aim`, `player::camera`, `player::control`
 - **`session`** `crates/game_client/src/session.rs`: The client's session lifecycle (ADR 0028, step M0-2): leaving a session, on request or when the connection is lost, and the reset that makes the next session start from exactly the state of a fresh app.
   - uses: `game_sim::world`, `app_state`
-  - used by: `(crate root)`, `debug::remote::menu`, `menu::loading`, `menu::pause`, `menu::saving`, `menu::title`, `net`, `net::connection`, `net::pre_game`, `net::world_sync`, `player::aim`, `player::control` and 3 more
+  - used by: `(crate root)`, `debug::remote::menu`, `lan`, `menu::loading`, `menu::pause`, `menu::saving`, `menu::title`, `net`, `net::connection`, `net::pre_game`, `net::world_sync`, `player::aim` and 5 more
 - **`settings`** `crates/game_client/src/settings.rs`: Client settings (ADR 0020, INV-22): `client.ron` in the user config folder < allowlisted `VOXEL_*` variables (no command-line flag yet), read once at start-up, never in the tick.
   - uses: `game_content::config::check`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_net::connection`, `content`, `settings::layer`
   - used by: `settings::disk`, `settings::layer`, `game_client (bin)`
@@ -563,7 +566,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `(crate root)`, `session`, `streaming::stream`, `world::generation`
 - **`lan`** `crates/game_server/src/lan.rs`: Open to LAN (step LAN-1 of `reports/First game menu M0.md`, ADR 0018 amendment of 2026-12-12): a UDP socket added to an already started netcode server, on the machine's private address, and the guards lightyear 0.31.0 lacks.
   - uses: `config::exposure`
-  - used by: `(crate root)`, `config::settings`
+  - used by: `(crate root)`, `config::settings`, `game::lan`
 - **`metrics`** `crates/game_server/src/metrics.rs`: Server metrics (step D4 of `reports/Debug tooling.md`): the wall time of every server tick, split by phase, a few counters the server already keeps, and a rate-limited `warn!` when a tick is slow (`slow_tick.rs`).
   - uses: `metrics::tick`, `world::generation`
   - used by: `(crate root)`, `metrics::publish`, `metrics::slow_tick`, `metrics::tick`, `game::integrated`
@@ -676,10 +679,13 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 The player's executable.
 
 - **`(crate root)`** `crates/game/src/main.rs`
-  - uses: `game_client`, `game_client::content`, `game_client::menu::title`, `game_client::settings::disk`, `game_client::stop`, `game_server::config::disk`, `game_server::signals`, `game_server::startup`, `integrated`, `solo`
+  - uses: `game_client`, `game_client::content`, `game_client::menu::title`, `game_client::settings::disk`, `game_client::stop`, `game_server::config::disk`, `game_server::signals`, `game_server::startup`, `integrated`, `lan`, `solo`
 - **`integrated`** `crates/game/src/integrated.rs`: The integrated server (ADR 0018): the dedicated server's app, built and run on its own thread, linked to the client app by lightyear's in-memory crossbeam transport.
-  - uses: `game_voxel::registry`, `game_net::protocol`, `game_client::app_state`, `game_client::debug::server_metrics`, `game_client::menu`, `game_client::net::connection`, `game_client::session`, `game_server::config::settings`, `game_server::metrics`, `game_server::metrics::publish`, `game_server::session`, `game_server::session::identity`, `game_server::session::pre_game`, `game_server::shutdown`, `game_server::startup`, `game_server::world::database`, `game_server::world::folder`
+  - uses: `game_voxel::registry`, `game_net::protocol`, `game_client::app_state`, `game_client::debug::server_metrics`, `game_client::menu`, `game_client::net::connection`, `game_client::session`, `game_server::config::settings`, `game_server::metrics`, `game_server::metrics::publish`, `game_server::session`, `game_server::session::identity`, `game_server::session::pre_game`, `game_server::shutdown`, `game_server::startup`, `game_server::world::database`, `game_server::world::folder`, `lan`
   - used by: `(crate root)`, `solo`
+- **`lan`** `crates/game/src/lan.rs`: Open to LAN in the `game` binary (step LAN-1, ADR 0018 amendment of 2026-12-12): the client's pause menu asks (`game_client::OpenLan`), the server thread opens its started netcode server to UDP on the machine's LAN address (`game_server::lan::open_lan`) and answers; the connection filter (`LanGate`) then lets guests through.
+  - uses: `game_client::app_state`, `game_client::lan`, `game_client::session`, `game_server::lan`
+  - used by: `(crate root)`, `integrated`
 - **`solo`** `crates/game/src/solo.rs`: The Solo screen's adapter (step M0-6 of `reports/First game menu M0.md`, ADR 0028): the client's menu asks (`SoloRequest`), this answers with the server's world store (`game_server::world_store`) and the integrated server, and fills the client's `WorldList`.
   - uses: `game_client::app_state`, `game_client::menu::solo`, `game_server`, `game_server::config::settings`, `integrated`
   - used by: `(crate root)`

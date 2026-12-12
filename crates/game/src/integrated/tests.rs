@@ -51,7 +51,12 @@ fn started(worlds: &TempWorlds) -> App {
     let content = game_server::load_core_pack(&config.content_dir.value).unwrap();
     let mut client = App::new();
     client
-        .add_plugins((MinimalPlugins, ClientCorePlugin, super::plugin))
+        .add_plugins((
+            MinimalPlugins,
+            ClientCorePlugin,
+            super::plugin,
+            crate::lan::client_plugin,
+        ))
         // In a session from the start, as `build_app` (step M0-1).
         .insert_state(game_client::AppState::Session)
         .init_resource::<Assets<Mesh>>();
@@ -59,6 +64,8 @@ fn started(worlds: &TempWorlds) -> App {
         config,
         content,
         existing_only: false,
+        // Loopback: a test machine may have no LAN.
+        lan_ip: Some(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)),
     };
     let slot = start(client.world_mut(), settings).unwrap();
     client.insert_resource(TestSlot(slot));
@@ -433,21 +440,6 @@ fn a_damaged_world_database_brings_the_client_back_and_unlocks_the_world() {
     game_server::open_world(&config, &registry, &worldgen).unwrap();
 }
 
-/// While the world is not open to LAN only the host's netcode id may connect (ADR 0018
-/// amendment of 2026-12-12).
-#[test]
-fn only_the_host_may_connect_before_lan() {
-    use lightyear::connection::shared::ConnectionRequestHandler as _;
-    use lightyear::prelude::PeerId;
-
-    let gate = super::HostOnly;
-    assert!(
-        gate.handle_request(PeerId::Netcode(super::LOCAL_CLIENT_ID))
-            .is_none()
-    );
-    assert!(gate.handle_request(PeerId::Netcode(2)).is_some());
-}
-
 /// Step M0-3b: leaving the session stops the integrated server at runtime. The client waits
 /// in `Leaving` while the thread saves and closes the world, polling it (the frames go on:
 /// a blocking join would collect it in the frame that entered `Leaving`), then reaches the
@@ -764,4 +756,129 @@ fn a_play_failing_before_its_thread_shows_why_on_the_main_screen() {
             .get(),
         game_client::AppState::Title
     );
+}
+
+/// Step LAN-1: in game, "Open to LAN" makes the server thread open its started netcode server
+/// to UDP (on loopback here: a test machine may have no LAN), the client shows the address,
+/// the port is really bound, and the status is closed again once the session ends.
+#[test]
+fn open_to_lan_binds_the_servers_udp_port_and_closes_with_the_session() {
+    let worlds = TempWorlds::new("lan");
+    let mut client = started(&worlds);
+    update_until(&mut client, |app| {
+        app.world()
+            .get_resource::<State<game_client::ClientPhase>>()
+            .is_some_and(|phase| *phase.get() == game_client::ClientPhase::InGame)
+    });
+    client.world_mut().trigger(game_client::OpenLan);
+    assert_eq!(
+        *client.world().resource::<game_client::LanStatus>(),
+        game_client::LanStatus::Opening
+    );
+    update_until(&mut client, |app| {
+        matches!(
+            *app.world().resource::<game_client::LanStatus>(),
+            game_client::LanStatus::Open(_)
+        )
+    });
+    let game_client::LanStatus::Open(address) =
+        client.world().resource::<game_client::LanStatus>().clone()
+    else {
+        unreachable!()
+    };
+    assert!(address.ip().is_loopback());
+    assert!(
+        std::net::UdpSocket::bind(address).is_err(),
+        "the server holds {address}"
+    );
+    // Asked again: nothing more (already open).
+    client.world_mut().trigger(game_client::OpenLan);
+    client.world_mut().trigger(game_client::LeaveSession);
+    update_until(&mut client, |app| {
+        *app.world().resource::<State<game_client::AppState>>().get()
+            == game_client::AppState::Title
+    });
+    assert_eq!(
+        *client.world().resource::<game_client::LanStatus>(),
+        game_client::LanStatus::Closed
+    );
+    finish(&client).unwrap();
+}
+
+/// Step LAN-1 (review of LAN-1b): once the world is open to LAN, a guest joins the integrated
+/// server over UDP and plays next to the host: the netcode server serves both transports and
+/// `LanGate` lets the guest through. Its token is signed with the session's key, read here
+/// from the host's connection (step LAN-2 hands it out). Fails without the gate's opening,
+/// without the gate in the netcode configuration or with its rule inverted.
+#[test]
+fn a_guest_joins_over_udp_once_the_world_is_open_to_lan() {
+    use lightyear::prelude::Authentication;
+
+    let worlds = TempWorlds::new("guest");
+    let mut host = started(&worlds);
+    let key = match &host
+        .world()
+        .resource::<super::PendingConnection>()
+        .connection
+        .auth
+    {
+        Authentication::Manual { private_key, .. } => *private_key,
+        other => panic!("the host's token is local: {other:?}"),
+    };
+    let in_game = |app: &mut App| {
+        app.world()
+            .get_resource::<State<game_client::ClientPhase>>()
+            .is_some_and(|phase| *phase.get() == game_client::ClientPhase::InGame)
+    };
+    update_until(&mut host, in_game);
+    host.world_mut().trigger(game_client::OpenLan);
+    update_until(&mut host, |app| {
+        matches!(
+            *app.world().resource::<game_client::LanStatus>(),
+            game_client::LanStatus::Open(_)
+        )
+    });
+    let game_client::LanStatus::Open(address) =
+        host.world().resource::<game_client::LanStatus>().clone()
+    else {
+        unreachable!()
+    };
+
+    let mut guest = App::new();
+    guest
+        .add_plugins((MinimalPlugins, ClientCorePlugin))
+        .insert_state(game_client::AppState::Session)
+        .init_resource::<Assets<Mesh>>()
+        .insert_resource(game_client::ServerConnection {
+            auth: Authentication::Manual {
+                server_addr: address,
+                client_id: 2,
+                private_key: key,
+                protocol_id: game_net::PROTOCOL_ID,
+            },
+            transport: game_client::Transport::Udp(address),
+        });
+    guest.finish();
+    guest.cleanup();
+    let local_players = |app: &mut App| {
+        app.world_mut()
+            .query_filtered::<(), (With<Controlled>, With<Predicted>)>()
+            .iter(app.world())
+            .count()
+    };
+    let deadline = Instant::now() + DEADLINE;
+    while local_players(&mut guest) == 0 {
+        assert!(Instant::now() < deadline, "the guest never played");
+        host.update();
+        guest.update();
+        std::thread::sleep(TICK_DURATION);
+    }
+    update_until(&mut host, |app| {
+        app.world()
+            .resource::<LatestServerMetrics>()
+            .0
+            .as_ref()
+            .is_some_and(|sample| sample.clients == 2)
+    });
+    finish(&host).unwrap();
 }

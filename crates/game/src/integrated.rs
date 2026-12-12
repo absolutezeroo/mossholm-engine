@@ -4,7 +4,7 @@
 //! `App` is not `Send` (its runner is a `Box<dyn FnOnce(App) -> AppExit>` without a `Send`
 //! bound, bevy_app 0.20.1), so the server app is built inside its thread: only `Send` data
 //! crosses (settings, the content, the server half of the link, the key, the stop flag, the
-//! publishing end of the server metrics mailbox). The thread owns its world from open to
+//! publishing end of the server metrics mailbox, the LAN channels and gate). The thread owns its world from open to
 //! close (ADR 0018 amendment of 2026-12-12, step M0-3a): it opens it (lock, database),
 //! generates the spawn area, runs, saves and closes it, so its end means "saved, closed and
 //! unlocked", and no blocking work happens on the client's thread. It reports its progress on
@@ -30,7 +30,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
@@ -55,11 +55,12 @@ use game_server::{
     FlightPolicy, HostLink, LoadedWorld, OpenedStore, PackWorldgen, ServerConfig, ServerMetrics,
 };
 use game_voxel::BlockRegistry;
-use lightyear::connection::shared::{ConnectionRequestHandler, DeniedReason};
+
+use crate::lan::{LanClient, LanCommand, LanGate, LanReply, LanServer, serve_lan_commands};
 use lightyear::crossbeam::CrossbeamIo;
 use lightyear::netcode::{Key, try_generate_key};
 use lightyear::prelude::server::NetcodeConfig;
-use lightyear::prelude::{Authentication, Link, LinkOf, LinkStart, PeerId};
+use lightyear::prelude::{Authentication, Link, LinkOf, LinkStart};
 
 /// netcode id of the local player. The host picks ids (LAN players will get others).
 const LOCAL_CLIENT_ID: u64 = 1;
@@ -77,6 +78,20 @@ pub struct WorldSettings {
     pub content: Content,
     /// Open only, never create (a world chosen in the world list, perhaps deleted since).
     pub existing_only: bool,
+    /// Tests only: "Open to LAN" opens on this address instead of the machine's LAN address
+    /// (`game_server::lan::lan_ip`). Always `None` in the game (`play`); `open_lan` refuses a
+    /// public address whatever is set here.
+    pub lan_ip: Option<IpAddr>,
+}
+
+/// What links the server thread to the client: the server half of the in-memory link, the
+/// per-session key, and the LAN channels.
+struct ThreadLinks {
+    link: CrossbeamIo,
+    key: Key,
+    lan_commands: Receiver<LanCommand>,
+    lan_replies: Sender<LanReply>,
+    lan_gate: Arc<AtomicBool>,
 }
 
 /// The content's registry and the pack's generator settings ([`game_server::load_core_pack`]).
@@ -228,6 +243,7 @@ pub fn play(world: &mut World, config: anyhow::Result<ServerConfig>, content: Co
         config,
         content,
         existing_only: true,
+        lan_ip: None,
     };
     match config.and_then(|config| start(world, settings(config))) {
         Ok(_) => world
@@ -299,13 +315,27 @@ pub fn start(client: &mut World, settings: WorldSettings) -> anyhow::Result<Serv
     let (started, started_rx) = crossbeam_channel::bounded(1);
     let stop = Arc::new(AtomicBool::new(false));
     let (metrics, metrics_feed) = server_metrics_feed();
+    // "Open to LAN" (step LAN-1): requests one way, answers the other, never waited on.
+    let (lan_commands, lan_commands_rx) = crossbeam_channel::bounded(4);
+    let (lan_replies_tx, lan_replies) = crossbeam_channel::bounded(4);
+    let links = ThreadLinks {
+        link: server_io,
+        key,
+        lan_commands: lan_commands_rx,
+        lan_replies: lan_replies_tx,
+        lan_gate: Arc::new(AtomicBool::new(false)),
+    };
     let thread = std::thread::Builder::new()
         .name("server".to_owned())
         .spawn({
             let stop = Arc::clone(&stop);
-            move || run_server(settings, server_io, key, stop, started, metrics)
+            move || run_server(settings, links, stop, started, metrics)
         })
         .context("spawning the server thread")?;
+    client.insert_resource(LanClient {
+        commands: lan_commands,
+        replies: lan_replies,
+    });
     // This session's mailbox (`plugin` registered the diagnostics once).
     client.insert_resource(metrics_feed);
     // This session plays a world in this process: the pause menu saves and quits rather than
@@ -409,19 +439,6 @@ fn connect_when_started(
     }
 }
 
-/// The integrated server's connection filter while it is not open to LAN: only the host's
-/// netcode id connects (defence in depth: nobody else holds the per-session key, and no
-/// socket exists yet). The LAN step lets guests through once the host opens the world.
-#[derive(Debug)]
-struct HostOnly;
-
-impl ConnectionRequestHandler for HostOnly {
-    fn handle_request(&self, client_id: PeerId) -> Option<DeniedReason> {
-        (client_id != PeerId::Netcode(LOCAL_CLIENT_ID))
-            .then(|| DeniedReason::Custom("this world is not open to LAN".to_owned()))
-    }
-}
-
 /// The client's view of one server tick's snapshot: `game_client` may not depend on
 /// `game_server`, so the binary that assembles both converts.
 fn metrics_sample(metrics: &ServerMetrics) -> ServerMetricsSample {
@@ -465,9 +482,9 @@ fn run_server(
         config,
         content: (content, worldgen),
         existing_only,
+        lan_ip,
     }: WorldSettings,
-    link: CrossbeamIo,
-    key: Key,
+    links: ThreadLinks,
     stop: Arc<AtomicBool>,
     progress: Sender<Progress>,
     metrics: ServerMetricsPublisher,
@@ -480,10 +497,10 @@ fn run_server(
     let result = open_and_run(
         config,
         existing_only,
+        lan_ip,
         &content,
         &worldgen,
-        link,
-        key,
+        links,
         &stop,
         &mut progress,
         metrics,
@@ -504,10 +521,10 @@ fn run_server(
 fn open_and_run(
     config: ServerConfig,
     existing_only: bool,
+    lan_ip: Option<IpAddr>,
     content: &BlockRegistry,
     worldgen: &PackWorldgen,
-    link: CrossbeamIo,
-    key: Key,
+    links: ThreadLinks,
     stop: &AtomicBool,
     progress: &mut ProgressSender,
     metrics: ServerMetricsPublisher,
@@ -519,7 +536,7 @@ fn open_and_run(
     };
     let OpenedStore { world, closer } = game_server::open_world_database(&config, opened, content)?;
     game_server::log_world(&world);
-    let ran = run_world(config, world, link, key, stop, progress, metrics);
+    let ran = run_world(config, world, links, lan_ip, stop, progress, metrics);
     let closed = closer.close().context("closing the world's database");
     if let (Err(_), Err(error)) = (&ran, &closed) {
         // Only the first error is returned: the other one is logged.
@@ -533,8 +550,8 @@ fn open_and_run(
 fn run_world(
     config: ServerConfig,
     world: LoadedWorld,
-    link: CrossbeamIo,
-    key: Key,
+    links: ThreadLinks,
+    lan_ip: Option<IpAddr>,
     stop: &AtomicBool,
     progress: &mut ProgressSender,
     mut metrics: ServerMetricsPublisher,
@@ -570,14 +587,17 @@ fn run_world(
         &mut app,
         NetcodeConfig {
             protocol_id: PROTOCOL_ID,
-            private_key: key,
+            private_key: links.key,
             // Crossbeam has no socket address to check tokens against; the per-session key is
             // this server's alone (ADR 0018 amendment of 2026-12-12).
             server_addr_check: false,
             // LAN-ready at creation: netcode fixes its size when the server is created, so
-            // room for the guests is made now; `HostOnly` lets none in until LAN opens.
+            // room for the guests is made now; `LanGate` lets none in until LAN opens.
             max_clients: config.integrated_max_clients(),
-            connection_request_handler: Some(Arc::new(HostOnly)),
+            connection_request_handler: Some(Arc::new(LanGate {
+                host: LOCAL_CLIENT_ID,
+                open: Arc::clone(&links.lan_gate),
+            })),
             ..default()
         },
         (),
@@ -588,10 +608,29 @@ fn run_world(
     // link can carry the marker.
     let world = app.world_mut();
     let mirror = world
-        .spawn((LinkOf { endpoint: server }, Link::default(), link, HostLink))
+        .spawn((
+            LinkOf { endpoint: server },
+            Link::default(),
+            links.link,
+            HostLink,
+        ))
         .id();
     world.trigger(LinkStart { entity: mirror });
     world.flush();
+    // "Open to LAN" on request (step LAN-1).
+    world.insert_resource(LanServer {
+        commands: links.lan_commands,
+        replies: links.lan_replies,
+        gate: links.lan_gate,
+        server,
+        port: config.lan_port(),
+        ip: lan_ip,
+    });
+    // Never while stopping: nothing lets players in then (`game_server::shutdown`).
+    app.add_systems(
+        Update,
+        serve_lan_commands.run_if(game_server::shutdown::running),
+    );
 
     progress.started();
     info!("integrated server started");

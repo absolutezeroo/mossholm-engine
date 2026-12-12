@@ -3,7 +3,7 @@
 //! and `LocalWorld` end with the session.
 
 use bevy::camera_controller::free_camera::FreeCameraState;
-use bevy::input_focus::{InputFocus, InputFocusPlugin};
+use bevy::input_focus::{FocusCause, InputFocus, InputFocusPlugin};
 use bevy::text::EditableText;
 
 use super::super::title::tests::{button, press, texts};
@@ -25,6 +25,7 @@ fn pause_app(local: bool) -> App {
         crate::session::plugin,
         crate::ui::theme::plugin,
         crate::menu::plugin,
+        crate::lan::plugin,
     ))
     // The net plugin's in the real app.
     .add_sub_state::<ClientPhase>()
@@ -193,4 +194,62 @@ fn the_pause_and_local_world_end_with_the_session() {
     }
     assert_eq!(app_state(&app), AppState::Title);
     assert_eq!(app.world().resource::<Leaves>().0, 1);
+}
+
+/// The LAN line and button follow `LanStatus` (LAN-1b review): the button waits while opening,
+/// comes back after a failure, goes once open (the focus moving to Resume), and the line says
+/// each state. The button is spawned by hand: a test build has no `dev`, so the menu offers
+/// none (`CAN_OPEN_LAN`).
+#[test]
+fn the_lan_line_and_button_follow_the_status() {
+    use crate::lan::LanStatus;
+    use bevy::ui::InteractionDisabled;
+
+    let mut app = pause_app(true);
+    enter_session(&mut app, ClientPhase::InGame);
+    tap(&mut app, KeyCode::Escape);
+    app.update();
+    assert_eq!(pause(&app), Some(Pause::Paused));
+    let button = app.world_mut().spawn(PauseAction::OpenLan).id();
+    let line = app.world_mut().spawn((Text::default(), LanLine)).id();
+    let resume = button_named(&mut app, "resume");
+    app.world_mut()
+        .resource_mut::<InputFocus>()
+        .set(button, FocusCause::Navigated);
+    let shown = |app: &App| app.world().get::<Text>(line).unwrap().0.clone();
+
+    *app.world_mut().resource_mut::<LanStatus>() = LanStatus::Opening;
+    app.update();
+    assert!(app.world().entity(button).contains::<InteractionDisabled>());
+    assert_eq!(shown(&app), "Opening to LAN...");
+
+    *app.world_mut().resource_mut::<LanStatus>() = LanStatus::Failed("no network".to_owned());
+    app.update();
+    assert!(!app.world().entity(button).contains::<InteractionDisabled>());
+    assert_eq!(shown(&app), "Could not open to LAN: no network");
+
+    let address = "192.168.1.20:51234".parse().unwrap();
+    *app.world_mut().resource_mut::<LanStatus>() = LanStatus::Open(address);
+    app.update();
+    assert!(
+        app.world().get_entity(button).is_err(),
+        "the button goes once open"
+    );
+    assert_eq!(shown(&app), "Open to LAN on 192.168.1.20:51234");
+    assert_eq!(app.world().resource::<InputFocus>().get(), Some(resume));
+}
+
+/// Against a remote server (no `LocalWorld`) the pause menu never offers to open the world.
+#[test]
+fn no_lan_button_against_a_remote_server() {
+    let mut app = pause_app(false);
+    enter_session(&mut app, ClientPhase::InGame);
+    tap(&mut app, KeyCode::Escape);
+    app.update();
+    assert!(button(&mut app, "resume").is_some());
+    assert!(button(&mut app, "open-lan").is_none());
+}
+
+fn button_named(app: &mut App, name: &str) -> Entity {
+    button(app, name).unwrap_or_else(|| panic!("no button `{name}`"))
 }

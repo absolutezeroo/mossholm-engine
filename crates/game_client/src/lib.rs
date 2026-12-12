@@ -9,6 +9,7 @@ mod character;
 pub mod content;
 mod coords;
 mod debug;
+mod lan;
 mod menu;
 mod net;
 mod player;
@@ -38,6 +39,9 @@ pub use debug::remote as debug_remote;
 /// `game` binary makes the mailbox, publishes from its server thread and calls
 /// `server_metrics::show_server_metrics`.
 pub use debug::server_metrics;
+/// Leaving a session and the reset that ends it (ADR 0028, step M0-2).
+/// Open to LAN on the client side (step LAN-1).
+pub use lan::{CAN_OPEN_LAN, LanStatus, OpenLan};
 /// The title screen's requests (ADR 0028, step M0-4).
 pub use menu::{
     CAN_JOIN, JoinDefaults, MenuScreen, SoloAvailable, SoloRequest, TitleAction, UiField,
@@ -51,7 +55,6 @@ pub use net::view_distance::GrantedViewDistance;
 use player::camera::OrbitCamera;
 /// Inserted by the `game` binary when its integrated server plays the session (step M0-8).
 pub use session::LocalWorld;
-/// Leaving a session and the reset that ends it (ADR 0028, step M0-2).
 pub use session::{LeaveSession, LeavingWork, MenuNotice, SessionReset, notify};
 pub use settings::ClientSettings;
 use terrain::chunks::PackLooks;
@@ -77,6 +80,7 @@ impl Plugin for ClientCorePlugin {
             .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>())
             .add_plugins((
                 app_state::plugin,
+                lan::plugin,
                 session::plugin,
                 net::plugin,
                 terrain::chunks::plugin,

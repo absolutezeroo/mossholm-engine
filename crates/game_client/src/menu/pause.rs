@@ -15,16 +15,20 @@
 //! while the free camera is on, Escape only leaves it (the pause neither opens nor closes),
 //! and while a text field has focus it opens nothing. Run before `StateTransition`, the pause
 //! opens in the frame of the press, before any gameplay system of that frame reads the keys.
+//!
+//! With `LocalWorld`, in a build that can let guests in (`CAN_OPEN_LAN`), it also offers "Open
+//! to LAN" (step LAN-1) and a line following `LanStatus` (the address once open).
 
 use bevy::input::InputSystems;
-use bevy::input_focus::AutoFocus;
 use bevy::input_focus::tab_navigation::TabGroup;
+use bevy::input_focus::{AutoFocus, FocusCause, InputFocus};
 use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
 use super::title::text;
 use crate::ClientPhase;
+use crate::lan::{CAN_OPEN_LAN, LanStatus, OpenLan};
 use crate::player::aim::TargetedBlock;
 use crate::player::input_gate::PlayerControls;
 use crate::session::{LeaveSession, LocalWorld};
@@ -47,8 +51,13 @@ pub enum Pause {
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 enum PauseAction {
     Resume,
+    OpenLan,
     Quit,
 }
+
+/// The pause menu's LAN line.
+#[derive(Component)]
+struct LanLine;
 
 /// The screen's own state. `quitting` is written at once by the observer (its commands apply
 /// later), so a second activation of the quit button in the same frame leaves nothing twice.
@@ -79,7 +88,13 @@ pub fn plugin(app: &mut App) {
                 forget_target,
             ),
         )
-        .add_observer(on_activate);
+        .add_observer(on_activate)
+        .add_systems(
+            Update,
+            show_lan_status
+                .run_if(in_state(Pause::Paused))
+                .run_if(lan_line_stale),
+        );
 }
 
 /// Escape opens the pause in game and closes it (Resume) while it is open; neither while the
@@ -149,11 +164,75 @@ fn open_pause(
                 PauseAction::Resume,
                 AutoFocus,
             ));
+            // "Open to LAN" (step LAN-1): only for a world this binary runs, in a build that
+            // can let guests in.
+            if local.is_some() && CAN_OPEN_LAN {
+                screen.spawn((
+                    wide_button("open-lan", "Open to LAN", &theme),
+                    PauseAction::OpenLan,
+                ));
+                screen.spawn((
+                    text(String::new(), theme.notice_font_size, theme.text),
+                    LanLine,
+                ));
+            }
             screen.spawn((
                 wide_button("quit-to-title", quit, &theme),
                 PauseAction::Quit,
             ));
         });
+}
+
+/// The LAN line is new (the screen just opened) or the status changed.
+fn lan_line_stale(
+    status: Option<Res<'_, LanStatus>>,
+    new: Query<'_, '_, (), Added<LanLine>>,
+) -> bool {
+    status.is_some_and(|status| status.is_changed()) || !new.is_empty()
+}
+
+/// The LAN line follows `LanStatus`; the button waits while opening and goes once open.
+fn show_lan_status(
+    status: Res<'_, LanStatus>,
+    mut lines: Query<'_, '_, &mut Text, With<LanLine>>,
+    buttons: Query<'_, '_, (Entity, &PauseAction)>,
+    focus: Option<ResMut<'_, InputFocus>>,
+    mut commands: Commands<'_, '_>,
+) {
+    let resume = buttons
+        .iter()
+        .find(|(_, action)| **action == PauseAction::Resume)
+        .map(|(button, _)| button);
+    let mut focus = focus;
+    let line = status.line().unwrap_or_default();
+    for mut text in &mut lines {
+        if text.0 != line {
+            text.0.clone_from(&line);
+        }
+    }
+    for (button, action) in &buttons {
+        if *action != PauseAction::OpenLan {
+            continue;
+        }
+        match *status {
+            LanStatus::Closed | LanStatus::Failed(_) => {
+                commands.entity(button).remove::<InteractionDisabled>();
+            }
+            LanStatus::Opening => {
+                commands.entity(button).insert(InteractionDisabled);
+            }
+            LanStatus::Open(_) => {
+                // A focused button that goes would leave the keyboard nowhere: Resume takes it.
+                if let Some(focus) = focus.as_mut()
+                    && focus.get() == Some(button)
+                    && let Some(resume) = resume
+                {
+                    focus.set(resume, FocusCause::Navigated);
+                }
+                commands.entity(button).despawn();
+            }
+        }
+    }
 }
 
 /// A pause button was activated (click, or Enter or Space while focused).
@@ -174,6 +253,7 @@ fn on_activate(
     }
     match action {
         PauseAction::Resume => next.set_if_different(Pause::Running),
+        PauseAction::OpenLan => commands.trigger(OpenLan),
         PauseAction::Quit => {
             if !state.quitting {
                 state.quitting = true;

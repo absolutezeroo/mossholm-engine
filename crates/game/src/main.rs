@@ -3,6 +3,7 @@
 //! (`game_server`) and the standalone network client (`game_client`) stay separate binaries.
 
 mod integrated;
+mod lan;
 mod solo;
 
 use std::sync::Arc;
@@ -68,7 +69,7 @@ fn main() -> anyhow::Result<()> {
     // with the reason), generates, runs, saves and closes it (ADR 0018 amendment of
     // 2026-12-12).
     client
-        .add_plugins((integrated::plugin, solo::plugin))
+        .add_plugins((integrated::plugin, solo::plugin, lan::client_plugin))
         .insert_resource(game_client::SoloAvailable)
         .insert_resource(solo::SoloWorld {
             // The same layers again: defaults, `VOXEL_*`, the file named by
