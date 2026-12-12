@@ -71,6 +71,10 @@ Rejected: registering `Tick` as a rollback resource (`add_resource_rollback`) an
 
 Confirmation: in-memory test (client + server, step N3) where `game_sim::Tick` equals `LocalTimeline` on both sides after connection; test that the fixed steps are equal; existing `game_sim` tests unchanged with the option turned off (step N1).
 
+## Amendment (2026-12-12): the game is a survival sandbox on large servers (ADR 0029)
+
+The context above speaks of an MMORPG with RPG-style combat. ADR 0029 turns the game into a realistic survival sandbox and keeps the scale goal: 100 players with ease, 1000 as the target. The decision stands: combat remains (creatures, survival), so does 30 Hz with an authoritative server and inputs-only movement. What changes is the budget the open point above measures: the CPU cost per tick is measured with bots at 100 and 1000 players, and every mechanic follows ADR 0029's cost model (INV-30), so that the tick's cost grows with player activity, not with the loaded world.
+
 ## Pros and cons of the options
 
 ### 1. Client-authoritative movement

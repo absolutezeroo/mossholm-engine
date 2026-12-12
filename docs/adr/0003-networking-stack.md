@@ -109,6 +109,16 @@ It replaces the "Channels" bullets of the initial decision. **One enum per (chan
 
 Confirmation of the amendment: an input targeting another player's entity is rejected (test, step N4); `cargo deny check` green when X1 is passed; `server-authority-review` review on every networking PR.
 
+## Amendment (2026-12-12): scale target of ADR 0029 and the known limits on the way
+
+ADR 0029 sets the target to 100 players with ease and 1000 per server. Facts checked on 2026-12-12:
+
+- lightyear's netcode server accepts `MAX_CLIENTS` = 256 clients by default, configurable with `ServerConfig::with_max_clients` (`lightyear_netcode` 0.31.0, `src/server.rs`).
+- Since 0.27 lightyear replicates through bevy_replicon (0.45.9 in our `Cargo.lock`); rooms are built on Replicon's visibility. Replicon's change collection was profiled as roughly proportional to replicated entities × replicated components × connected clients ([lightyear#1350](https://github.com/cBournhonesque/lightyear/issues/1350), open; the Replicon author suggested several worlds rather than a per-client index).
+- No published benchmark of lightyear or Replicon with hundreds or 1000 clients was found; lightyear's own replication benches go up to 16 clients.
+
+Consequences: the decision stands until measured. The load test with bots (ADR 0029, Confirmation) measures the replication cost per client along with the tick and the bytes per client; if one process cannot hold the target, a new ADR decides (fewer replicated components, our own replication of distant entities, several worlds or processes, or another stack). Chunks are already outside entity replication (ADR 0014), which keeps the largest volume out of that cost.
+
 ## Pros and cons of the options
 
 ### 1. lightyear

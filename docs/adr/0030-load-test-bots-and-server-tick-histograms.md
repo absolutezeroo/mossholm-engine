@@ -1,0 +1,86 @@
+---
+# Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
+status: Proposed
+date: 2026-12-12
+decision-makers: the owner
+consulted: research agents (reports/Server load testing with bots.md)
+---
+
+<!-- Template inspired by MADR 4.0 (translated). Create an ADR: `bash .agents/skills/write-adr/scripts/new-adr.sh "Title"`.
+Keep it to 1 or 2 pages. An accepted ADR is not rewritten: it is superseded by a new one. -->
+
+# ADR-0030: Load-test bots in a `game_bots` crate, measured through server tick histograms
+
+## Context and problem statement
+
+ADR 0029 sets the target to 100 players with ease and 1000 as the goal, and makes a load test with bots its confirmation. Nothing can run it today: `MAX_PLAYERS` is 16 and no file may raise a code ceiling (ADR 0020); the dedicated server publishes no metrics (only slow-tick logs); no harness runs more than two clients. The research (`reports/Server load testing with bots.md`) found that lightyear 0.31.0 refuses several connected clients in one App (`NetworkTopology::Invalid(MultipleConnectedClients)`: time sync, input sending and prediction stop), and that no published measurement of lightyear or bevy_replicon exists past 20 clients. The question: where the bots live, how they connect, how the server's player ceiling is lifted for a test without changing the shipped game, and how the server measures itself.
+
+## Decision drivers
+
+- Representative load: bots must cost the server what a real client costs (handshake, replication, inputs, chunk streaming, edits).
+- The shipped game must not change: default and ceiling of `max_players` stay 16 until the results justify more (ADR 0029).
+- The repository's rules: dependency layering (`cargo xtask deps-check`), ADR 0020 layering, nothing blocking in the tick (INV-09), no `unsafe` (INV-04), no server beyond the LAN before X1 (INV-20).
+- Trustworthy numbers: distributions rather than averages, the tick's lateness as well as its work, bot cost separated from server cost on one machine.
+
+## Considered options
+
+1. **Bot location**: (a) a new `game_bots` crate (lib + bin); (b) a `headless-bot` feature of `game_client`.
+2. **Bot shape**: (a) one minimal headless App per bot, many Apps per process on a few threads, real UDP for capacity runs and crossbeam for correctness tests; (b) several lightyear clients in one App; (c) a raw protocol client without Bevy.
+3. **Player ceiling**: (a) a second ceiling exposed only by a non-default `load_test` cargo feature of `game_server`; (b) raise `MAX_PLAYERS` itself; (c) a separate load-test server binary.
+4. **Metrics export**: (a) a default-off file setting of the shipped server (JSONL); (b) only behind the `load_test` feature.
+5. **Process memory**: (a) `sysinfo`, already in the tree (0.39.6 through `bevy_diagnostic`); (b) `memory-stats` 1.2.0; (c) `windows-sys` calls.
+
+## Decision
+
+Chosen: **1a, 2a, 3a, 4a, 5a** (owner's choices of 2026-12-12; 5 corrected from `windows-sys`, see below).
+
+- **`game_bots` crate** (lib + bin). May depend on `game_voxel`, `game_protocol`, `game_content`, `game_sim`, `game_net`: `game_client`'s layer without rendering. Forbidden: `game_client` (it meshes every chunk), `game_server` and `game_persistence` as normal dependencies, `game_worldgen`, rendering crates (`wgpu`, `bevy_render`). A documented dev-dependency exception `game_bots` → `game_server`, like `game_client`'s, lets its tests run the real server in process. Its `ALLOWED_DEPS` row, `DEV_DEP_EXCEPTIONS` entry, `FORBIDDEN_DEPS` row and `AGENTS.md` table row land with the crate (step LT-4), never before.
+- **One bot = one minimal headless App** (`MinimalPlugins`, lightyear client plugins, `SimPlugin` as the client's prediction needs it, no rendering, no meshing); a runner steps many Apps on a few OS threads at 30 Hz and records its own lateness, and a run whose bots fall behind fails. Capacity runs use real UDP against the dedicated `game_server` in the `profiling` profile; in-process crossbeam is for correctness tests only. Each bot is a `dev_client` with a fixed id range per run, against a fresh copy of a pre-generated world (every new id is a permanent player row). Bots connect only on loopback or the private LAN (INV-20). A bot acks chunks by count without decoding them; it sends the inputs and edits its seeded behaviour profile (idle, crowd, spread, builder) asks for, within the server's rules.
+- **Ceiling**: the shipped default and ceiling of `max_players` stay 16. A non-default `load_test` feature of `game_server` exposes a second, separately named ceiling (1,024 proposed). A file still never raises the ceiling in force (ADR 0020 unchanged): the feature selects which code ceiling is compiled. CI proves that the shipped binaries never enable it. A run's `server.ron` also raises `db_queue_capacity` past 896 players and sets `streaming_bytes_per_tick` to the per-client budget under test.
+- **Server measurement**: `hdrhistogram` (7.6.0 on crates.io, added through `[workspace.dependencies]`) records every tick's work, each phase, the replication sub-phase, the period and the **lateness** (actual start minus scheduled start: a late tick delays the next ones, so work alone hides the delay). A default-off `server.ron` setting enables a JSONL sink: the tick hands its row to a bounded latest-wins mailbox, a writer thread writes (never blocking the tick: INV-09), with a run header, interval rows and plateau histograms. Added counters: the database writer's queue, join latency, refusals by reason, rejected inputs, per-link chunk bytes, process memory.
+- **Memory** through `sysinfo` (the version already in the tree), directly or through Bevy's `SystemInformationDiagnosticsPlugin`; the exact counter (working set or private commit) is settled at step LT-2b. `windows-sys`, the first choice, is rejected: its functions are `unsafe` FFI calls, and INV-04 forbids `unsafe` in the workspace.
+- **Orchestration**: `cargo xtask load-test` (std only) copies the world, writes the run's `server.ron`, starts the server and the bot processes pinned to disjoint cores, collects the JSONL and applies the pass rule.
+
+> Summary: in the context of ADR 0029's 100/1000-player target, facing a server that cannot exceed 16 players nor measure itself and a network stack that allows one client per App, we choose a `game_bots` crate of one-App bots over UDP, a feature-gated test ceiling and tick histograms with lateness exported by a default-off JSONL sink, to turn the target into measured numbers without changing the shipped game, accepting one App per bot (bot CPU to measure) and a new crate.
+
+### Consequences
+
+- Positive: the first measurements of this stack past 20 clients; the server's tick, lateness, queues and memory become observable for every later optimisation (and for INV-09's planned check); the shipped game is unchanged.
+- Negative: one App per bot costs CPU and memory that one machine may not afford at 1000 bots (measured, and a LAN machine used if needed); a new crate and a cargo feature to keep out of releases; the histograms and the sink cost a little on every tick (measured at 0 bots in LT-1).
+- What changes for agents and the code: the plan's steps LT-0 to LT-8 (`docs/ROADMAP.md`); `game_bots` gets its `AGENTS.md` at LT-4; the `testing-strategy` skill describes the harness at LT-7.
+
+### Confirmation
+
+- `cargo xtask deps-check` with the `game_bots` rows; a CI check that no shipped binary enables `load_test`; tests per step (listed in the report's plan).
+- Called into question if a minimal bot App costs too much to run 1000 per machine pair (then a lighter bot, ADR), or if the histograms or sink cost measurable tick time at 0 bots.
+
+## Pros and cons of the options
+
+### Bot location
+- (a) Pro: separate from the shipped client, narrow features, its own rules. Con: a new crate.
+- (b) Pro: no new crate. Con: bot code in the shipped client, which must still avoid `ClientCorePlugin`'s meshing.
+
+### Bot shape
+- (a) Pro: behaves like the real client. Con: one App per bot.
+- (b) Con: lightyear 0.31.0 marks the topology invalid and stops time sync, inputs and prediction; replication of all clients lands in one replicon resource.
+- (c) Con: lightyear builds packets inside crate-private ECS systems and replicon has its own wire format: a rewrite of the client stack.
+
+### Ceiling
+- (a) Pro: shipped game unchanged, ADR 0020 intact. Con: a feature to keep out of releases.
+- (b) Con: changes the shipped game before any measurement.
+- (c) Con: a second server binary to keep in step with the first.
+
+### Metrics export
+- (a) Pro: the same server measured as shipped; useful to operators later (Veloren keeps its metrics always on). Con: one more setting.
+- (b) Pro: nothing in the shipped server. Con: measures a different build.
+
+### Memory
+- (a) Pro: safe API, already in the tree. Con: larger crate than needed.
+- (b) Pro: small, safe. Con: a new dependency.
+- (c) Con: `unsafe` calls, forbidden by INV-04.
+
+## Open points and references
+
+- Research: `reports/Server load testing with bots.md` and `research_notes/Server load testing with bots/`.
+- Open questions listed in the report: bot App cost, a bot without prediction, the server loop's timer resolution on Windows, replicon 0.45.9's system sets around `collect_changes`, raw bytes per link, whether lightyear's `metrics` feature breaks the server's `FORBIDDEN_DEPS`, UDP receive buffer drops, real size of a player's replicated update, run-to-run noise on this machine.
+- The proposed ceiling of 1,024 and the plateau lengths are starting values, not measured.

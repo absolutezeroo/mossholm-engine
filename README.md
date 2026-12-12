@@ -1,6 +1,6 @@
-# AI agent kit for a voxel MMORPG in Rust
+# AI agent kit for a voxel survival sandbox in Rust
 
-This kit is a starting point for the repository of a cartoon-style voxel MMORPG: Bevy 0.20 client, authoritative headless Bevy server, Rust 1.100 / edition 2024. It aims to make coding agents (Claude Code, Codex, GitHub Copilot, Cursor...) **reliable**. To do so, it gives them the exact commands, the project-specific rules and step-by-step procedures. Above all, it mechanically enforces what must always be true: lints, CI, hooks, permissions.
+This kit is a starting point for the repository of a cartoon-style voxel survival sandbox with realistic mechanics, built for large servers (ADR 0029): Bevy 0.20 client, authoritative headless Bevy server, Rust 1.100 / edition 2024. It aims to make coding agents (Claude Code, Codex, GitHub Copilot, Cursor...) **reliable**. To do so, it gives them the exact commands, the project-specific rules and step-by-step procedures. Above all, it mechanically enforces what must always be true: lints, CI, hooks, permissions.
 
 > Once the kit is installed, this file can be moved to `docs/agents/KIT.md` and replaced by your game's README.
 

@@ -144,3 +144,7 @@ Design and sources: `reports/Player persistence S4c.md` (notes in `research_note
 - **Spawn** (decisions 5, 6, 10): at the saved position, frozen by the simulation until its chunks are integrated, then checked and nudged up out of a solid block (or sent to the spawn point when out of the world). The flying state is saved and restored through the replicated `MoveState`; the grant always comes from `FlightPolicy` at spawn, never from the row. The yaw is saved; the client restores it with the next protocol change (a new message). The pitch never reaches the server and is not saved.
 - **Quota** (decision 13): the modified-chunk quota is keyed on `PlayerId` for the run, no longer on the connection.
 - **Settings** (INV-22): `player_save_interval_ticks` and `player_load_timeout_ms` in `server.ron`.
+
+## Amendment (2026-12-12): large servers (ADR 0029)
+
+The note of 2026-12-08 re-evaluates PostgreSQL "if a large-scale MMO server requires it". ADR 0029 sets that scale as the goal (100 players with ease, 1000 as the target), in a survival sandbox rather than an MMORPG. The decision stands (SQLite, one file per world, a single writer thread off the tick): what it is checked against is now explicit. The load test of ADR 0029 also measures the writer's queue and commit times at 100 and 1000 players; if the single writer cannot keep up, a new ADR decides (batching, several files per world, or another engine). The item rules (one transaction, ADR 0024) do not change: trades between players remain likely on large servers.

@@ -7,12 +7,24 @@ description: Covers, step by step, adding a gameplay mechanic as a Bevy 0.20 ECS
 
 Architecture reference: `docs/ARCHITECTURE.md`. Local rules: `crates/game_sim/AGENTS.md`. The Bevy API names quoted here are from 0.20: check them in the docs for that version, because Bevy renames things often (Event/Message, `DespawnOnExit`...).
 
+## 0. Fit the cost model first (ADR 0029, INV-30)
+
+Servers target 100 players with ease and 1000 as the goal. Before writing a mechanic, write down what its server cost grows with: it must be player activity (players, their actions, what they observe), never the size of the loaded world.
+
+- **No periodic sweep** over loaded blocks, chunks or block entities to make the world evolve (no "random ticks").
+- **A process that lasts** (growth, spoilage, firing, cooling, decay) stores its start tick (or its last evaluated state and tick) and is computed from the elapsed ticks when a player observes it, interacts with it, or its chunk loads (catch-up). The catch-up is a pure function of (stored state, elapsed ticks, seed, climate at that position): same inputs, same result, whatever the number of evaluations. Test it: evaluating once after N ticks equals evaluating at every step in between (proptest). Bound it too: a capped number of steps and a cap on the elapsed time it replays, so a chunk loaded after a year costs the same as one loaded after a day.
+- **Block updates** (falling soil, collapses, spreading) are triggered by an event (a neighbour changed, a block was placed), propagate through a bounded queue with a per-tick budget, and never poll.
+- **Climate and seasons** are pure functions of position, seed and world time, never stored state advanced every tick.
+- What a mechanic sends to clients counts against the per-player bandwidth budget (ADR 0003, 0014): state that only changes when observed is sent when observed.
+
+If a mechanic cannot fit these rules, stop and ask: it needs a design decision (ADR), not a workaround.
+
 ## 1. Choose where the code lives
 
 | If the logic... | It goes in | Examples |
 |---|---|---|
 | must be **predicted** by the client to feel instant, and depends only on inputs and replicated state | `game_sim` | movement, jump, collision with voxels, local cooldown animation |
-| decides an outcome the client must not be able to influence or anticipate | `game_server` | final damage, loot, random reward roll, economy, mob spawning, AI |
+| decides an outcome the client must not be able to influence or anticipate | `game_server` | final damage, drops, random reward roll, mob spawning, AI, the authoritative catch-up of lasting processes |
 | is purely visual | `game_client` | particles, sounds, interpolation, UI |
 
 When in doubt: server only. Moving logic to `game_sim` later to predict it is easy. The reverse often reveals a vulnerability.

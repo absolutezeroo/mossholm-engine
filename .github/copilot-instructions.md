@@ -5,7 +5,8 @@ The Copilot cloud agent, Copilot CLI and VS Code already read AGENTS.md: this fi
 
 The source of truth is the root `AGENTS.md`, with each crate's `AGENTS.md`. Summary:
 
-- Voxel MMORPG in Rust 2024: Bevy 0.20 client, **authoritative** headless Bevy server, **deterministic** shared simulation `game_sim`.
+- Voxel survival sandbox with realistic mechanics, built for large servers (100 players with ease, 1000 as the target; ADR 0029), in Rust 2024: Bevy 0.20 client, **authoritative** headless Bevy server, **deterministic** shared simulation `game_sim`.
+- Cost model (ADR 0029, INV-30): the server's cost follows player activity, never the size of the loaded world (no random ticks; lasting processes caught up when observed; block updates on events).
 - Check with `cargo clippy --workspace --all-targets --locked -- -D warnings` and `cargo nextest run --workspace --locked`; full local CI: `cargo xtask ci`.
 - Never trust the client: every message is bounded, rate-limited and validated on the server side.
 - No `unwrap`/`expect`/`panic!` in `game_protocol`, `game_server`, `game_persistence` outside tests. No `unsafe`.

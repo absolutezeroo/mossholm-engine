@@ -11,7 +11,7 @@ As long as an ADR is "Proposed", the decision is a recommendation: validate it (
 | 0003 | [Networking stack: lightyear 0.31](0003-networking-stack.md) | Proposed (amended on 2026-12-07 and 2026-12-12) |
 | 0004 | [Serialisation: postcard, bitcode for the hot path](0004-serialization.md) | Proposed (amended on 2026-12-07 and 2026-12-12) |
 | 0005 | [Chunk format: paletted 32³](0005-chunk-format.md) | Proposed (amended on 2026-12-07 and 2026-12-12) |
-| 0006 | [Persistence: SQLite, one file per world, item transactions](0006-persistence.md) | Proposed (amended on 2026-12-08) |
+| 0006 | [Persistence: SQLite, one file per world, item transactions](0006-persistence.md) | Proposed (amended on 2026-12-08, 2026-12-10, 2026-12-11 and 2026-12-12) |
 | 0007 | [Fixed-point simulation at 1/4096 of a block, without transcendental functions](0007-fixed-point-simulation.md) | Proposed |
 | 0008 | [In-house kinematic character controller, without a physics engine](0008-in-house-kinematic-controller.md) | Proposed |
 | 0009 | [Data-driven content, `BlockId` = id in the world's name→id table](0009-data-driven-content.md) | Proposed (amended on 2026-12-07 and 2026-12-12) |
@@ -34,3 +34,5 @@ As long as an ADR is "Proposed", the decision is a recommendation: validate it (
 | 0026 | [Server-granted fly mode: a held input bit simulated in `game_sim`, gated by a replicated capability](0026-server-granted-fly-mode.md) | Accepted |
 | 0027 | [Local agent debug channel: Bevy Remote Protocol on loopback, behind a dev feature, with an allowlist of methods](0027-local-agent-debug-channel.md) | Accepted |
 | 0028 | [Client app states and in-process session lifecycle](0028-client-app-states-and-in-process-session-lifecycle.md) | Proposed |
+| 0029 | [Realistic survival sandbox on large servers: 100 players with ease, 1000 as the target](0029-realistic-survival-sandbox-on-large-servers.md) | Proposed |
+| 0030 | [Load-test bots in a `game_bots` crate, measured through server tick histograms](0030-load-test-bots-and-server-tick-histograms.md) | Proposed |

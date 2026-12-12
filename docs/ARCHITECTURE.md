@@ -6,7 +6,7 @@ Names marked *(planned)* do not exist yet. They are the names to use when they a
 
 ## Overview
 
-A cartoon-style voxel MMORPG. The world is a grid of blocks split into 32³ chunks. It is edited by players and simulated by **an authoritative server**.
+A cartoon-style voxel survival sandbox with realistic mechanics (seasons, food, heat, crafting in steps), built for large servers: 100 players with ease, 1000 as the target (ADR 0029). The world is a grid of blocks split into 32³ chunks. It is edited by players and simulated by **an authoritative server**.
 
 ```
                  inputs (unreliable, numbered by tick)
@@ -27,12 +27,24 @@ The cycle of a server tick (30 Hz proposed, ADR 0002):
 1. Drain received messages. Each intent is validated; a rejection is counted.
 2. Apply the inputs of tick N.
 3. Run `SimPlugin` in `FixedUpdate`.
-4. Run server-only logic (loot, economy).
+4. Run server-only logic (drops, block updates triggered by events, catch-up of the processes a player observes).
 5. Compute each client's AOI.
 6. Replicate visible changes and push chunks within the bandwidth budget.
 7. Queue persistent writes for the world database's writer thread (`try_send` on a bounded queue), never waiting; its replies are drained once per tick.
 
 On the client side, `game_sim` runs on the same ticks to **predict** the local player. When server state arrives, the client reconciles by replaying unacknowledged inputs. Other entities are **interpolated** in the past.
+
+### Cost model (ADR 0029)
+
+Every mechanic is designed so that the server's cost follows player activity, never the size of the loaded world:
+
+1. No periodic sweep over loaded blocks (no "random ticks").
+2. A process that lasts (crop growth, food spoilage, firing, cooling) stores its start time and is evaluated when someone observes it or when its chunk loads (catch-up), never stepped every tick while nobody looks. The catch-up itself is bounded (capped steps, capped elapsed time replayed).
+3. Block updates (falling soil, collapses) are triggered by events (a neighbour changed), never by polling.
+4. Climate and seasons are pure functions of position, seed and world time, not stored state advanced every tick.
+5. Bandwidth per player stays within a budget (chunks, entities; ADR 0003, 0014).
+
+The 1000-player target is checked by a load test with bots (tick duration, replication cost per client, memory, bytes per client), not assumed. Known limits on the way (ADR 0029): our `MAX_PLAYERS` ceiling (16), lightyear netcode's default client cap (256, configurable), and Replicon's change collection, which grows with entities × components × clients.
 
 ## Code map
 

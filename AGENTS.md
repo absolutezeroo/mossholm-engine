@@ -6,7 +6,7 @@ Every important "always" rule must also be enforced by a lint, a test, CI or a h
 
 ## The project in 5 lines
 
-- Voxel MMORPG with a cartoon style, in Rust (edition 2024, toolchain 1.100 pinned in `rust-toolchain.toml`).
+- Voxel survival sandbox with realistic mechanics and a cartoon style, built for large servers (100 players with ease, 1000 as the target), in Rust (edition 2024, toolchain 1.100 pinned in `rust-toolchain.toml`). Every mechanic follows the cost model of ADR 0029 (`docs/ARCHITECTURE.md`): the server's cost follows player activity, never the size of the loaded world.
 - Bevy 0.20 client (`game_client`) and authoritative headless Bevy server (`game_server`), shared simulation (`game_sim`).
 - Networking: lightyear 0.31 (prediction, interpolation); postcard on the wire. The choices are ADRs with status "Proposed".
 - Solo developer, French-speaking, coming from C#/.NET + Orleans: explain non-obvious Rust idioms in the PR (in English, since the PR is part of the repo).
@@ -77,6 +77,7 @@ The details, and how each rule is checked, are in `docs/INVARIANTS.md`. The numb
 9. **Network/persisted identifiers = our newtypes** (`PlayerId`, `ItemId`, `ChunkPos`…), never `bevy::Entity`.
 10. **Content as data, mod code on the server side.** Blocks and items come from packs (`core` included); only `BlockId::AIR` is fixed and a world id is never reused. The server never sends code to the client (ADR 0009 to 0013).
 11. **Every tunable in a validated config file** (ADR 0020, INV-22): code default < RON file of its scope (`server.ron`, world `world.ron` locked at creation, pack, client `client.ron`) < allowlisted `VOXEL_*` variable < command line. Never a new `std::env::var` or a tunable `const` outside the config layer; no secret in a config file or a log.
+12. **The server's cost follows player activity, never the loaded world** (ADR 0029, INV-30). No random ticks or sweeps over loaded blocks; a lasting process (growth, spoilage, cooling) is caught up, bounded, when observed or loaded; block updates come from events through a budgeted queue. Servers target 100 players with ease, 1000 as the goal: never raise `MAX_PLAYERS` without a load test.
 
 ## Before writing a step
 

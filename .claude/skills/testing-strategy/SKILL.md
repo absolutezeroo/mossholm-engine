@@ -85,6 +85,7 @@ Details and commands: `references/network-conditions.md`. Minimal matrix: 50/100
 
 - A bot mode of the client (`--headless-bot`): client plugins without rendering, scripted inputs (random walk, block edits, chat), logging of RTT, corrections and bytes.
 - Hundreds to thousands of bots per machine against a server in `--profile profiling`. Watch the tick duration (p99), bytes per client, memory and the chunk queue.
+- Targets (ADR 0029): 100 players with ease, 1000 as the goal. Also measure the replication cost per client (Replicon's change collection grows with entities × components × clients, lightyear#1350) and the world database writer's queue. The test needs our `MAX_PLAYERS` ceiling (16) and lightyear netcode's client cap (256 by default, `ServerConfig::with_max_clients`) raised for the run; raising them for real players waits for the results.
 - Not in the fast CI: scheduled or manual job, results noted in the PR that touches performance.
 
 ## 9. Fuzzing
