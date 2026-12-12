@@ -169,6 +169,7 @@ Client <-> server network protocol: message types and versioning.
   - used by: `lan::discovery`, `game_client::net::invitation`, `game_server::lan::tokens`, `game_server::session::identity`, `game_server::session::pre_game`
 - **`lan::discovery`** `crates/game_protocol/src/lan/discovery.rs`: LAN discovery (step LAN-3 of `reports/First game menu M0.md`, ADR 0018 amendment of 2026-12-12; protocol v11): a host whose world is open to LAN multicasts one `LanAnnouncement` (its world's name and the port its world and token service listen on) to `DISCOVERY_GROUP`:`DISCOVERY_PORT` every few seconds, with a TTL of 1 (never routed past the local network); a guest's Multiplayer screen lists what it hears.
   - uses: `(crate root)`, `lan`
+  - used by: `game_server::lan::discovery`
 - **`player`** `crates/game_protocol/src/player.rs`: Players' identifiers (step S4c of `reports/Player persistence S4c.md`).
   - used by: `game_persistence::database`, `game_persistence::database::players`, `game_persistence::error`, `game_persistence::player`, `game_persistence::player::batch`, `game_persistence::writer::load::player`, `game_server::edit`, `game_server::session::ids`, `game_server::session::join`, `game_server::world::save`, `game_server::world::save::players`, `game_server::world::unload`
 - **`pre_game`** `crates/game_protocol/src/pre_game.rs`: The pre-game handshake (ADR 0012, amendments of 2026-12-07 and 2026-12-12; protocol v9): on the bidirectional, reliable ordered `PreGameChannel`, before the server creates the client's player.
@@ -551,7 +552,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 
 - **`(crate root)`** `crates/game_server/src/lib.rs`
   - uses: `game_sim`, `game_net`, `edit`, `intents`, `lan`, `metrics`, `session`, `shutdown`, `streaming::stream`, `world`
-  - used by: `startup`, `game::solo`
+  - used by: `startup`, `game::integrated`, `game::solo`
 - **`config`** `crates/game_server/src/config.rs`: Server configuration (ADR 0020, INV-22): `server.ron` < allowlisted `VOXEL_*` variables, merged with the shared helpers of `game_content::config`, validated once (every error at once), then the X1 exposure barrier (INV-20) on the merged bind address, so no source can skip it.
   - used by: `config::disk`, `config::exposure`, `config::key`, `config::settings`, `game_server (bin)`
 - **`config::disk`** `crates/game_server/src/config/disk.rs`: The disk and process side of the configuration: where `server.ron` is, writing its template when it is missing, and the process environment.
@@ -559,12 +560,12 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `game_server (bin)`, `game`
 - **`config::exposure`** `crates/game_server/src/config/exposure.rs`: The exposure barrier (INV-20): which bind addresses are allowed before X1.
   - uses: `config`
-  - used by: `config::settings`, `lan`, `lan::tokens`, `game_server (bin)`
+  - used by: `config::settings`, `lan`, `lan::discovery`, `lan::tokens`, `game_server (bin)`
 - **`config::key`** `crates/game_server/src/config/key.rs`: The netcode private key: from `VOXEL_NETCODE_KEY` or the file named by `VOXEL_NETCODE_KEY_FILE`, never from `server.ron`, never echoed in an error or a log.
   - uses: `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_net::connection`, `config`
   - used by: `config::disk`, `config::settings`
 - **`config::settings`** `crates/game_server/src/config/settings.rs`: `ServerConfig`: every server setting with its default, range and source, merged from `server.ron` (`ServerConfigLayer`) and the allowlisted variables, validated once.
-  - uses: `game_content::config::check`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_content::config::template`, `game_persistence::settings`, `game_sim::physics::player`, `game_worldgen::column`, `game_net::connection`, `game_net::input`, `config`, `config::exposure`, `config::key`, `edit`, `lan`, `lan::tokens`, `metrics::slow_tick`, `session`, `session::join`, `session::placement`, `session::pre_game`, `session::saves`, `shutdown`, `streaming::client_state`, `streaming::interest`, `streaming::order`, `streaming::stream`, `world::folder`, `world::generation`, `world::limits`, `world::save`, `world::save::schedule`, `world::spawn`, `world::unload`
+  - uses: `game_content::config::check`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_content::config::template`, `game_persistence::settings`, `game_sim::physics::player`, `game_worldgen::column`, `game_net::connection`, `game_net::input`, `config`, `config::exposure`, `config::key`, `edit`, `lan`, `lan::discovery`, `lan::tokens`, `metrics::slow_tick`, `session`, `session::join`, `session::placement`, `session::pre_game`, `session::saves`, `shutdown`, `streaming::client_state`, `streaming::interest`, `streaming::order`, `streaming::stream`, `world::folder`, `world::generation`, `world::limits`, `world::save`, `world::save::schedule`, `world::spawn`, `world::unload`
   - used by: `config::disk`, `startup`, `world::database`, `world::folder`, `game_server (bin)`, `game::integrated`, `game::solo`
 - **`edit`** `crates/game_server/src/edit.rs`: Block edit requests (ADR 0014, INV-01/02): each `ClientIntent::EditRequest` is checked against the server's own state, applied through the shared rules (`game_sim::try_edit`), sent as `BlockChanged` to the clients holding the chunk, and answered with an `EditAck` on the `World` channel.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_protocol::edit`, `game_protocol::player`, `game_protocol::world`, `game_sim`, `game_sim::edit`, `game_sim::world`, `streaming::stream`, `world`, `world::save`, `world::unload`
@@ -574,7 +575,10 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `(crate root)`, `session`, `streaming::stream`, `world::generation`
 - **`lan`** `crates/game_server/src/lan.rs`: Open to LAN (step LAN-1 of `reports/First game menu M0.md`, ADR 0018 amendment of 2026-12-12): a UDP socket added to an already started netcode server, on the machine's private address, and the guards lightyear 0.31.0 lacks.
   - uses: `config::exposure`
-  - used by: `(crate root)`, `config::settings`, `lan::tokens`, `game::lan`
+  - used by: `(crate root)`, `config::settings`, `lan::discovery`, `lan::tokens`, `game::lan`
+- **`lan::discovery`** `crates/game_server/src/lan/discovery.rs`: LAN discovery, the host's side (step LAN-3b, ADR 0018 amendment of 2026-12-12): while a world is open to LAN, an `Announcer` thread multicasts its `game_protocol::LanAnnouncement` (the world's name and port, never the access code) to `DISCOVERY_GROUP`:`DISCOVERY_PORT` every `lan_announce_interval_ms`, from the host's LAN address, with a TTL of 1: the datagrams never leave the local network (INV-20).
+  - uses: `game_protocol::lan::discovery`, `config::exposure`, `lan`
+  - used by: `config::settings`, `game::lan`
 - **`lan::tokens`** `crates/game_server/src/lan/tokens.rs`: The LAN token service (step LAN-2b, ADR 0018 amendment of 2026-12-12): a TCP listener on the host's LAN address and the game's UDP port number, on a thread of its own (blocking I/O, never in the tick, INV-09).
   - uses: `game_protocol`, `game_protocol::lan`, `config::exposure`, `lan`
   - used by: `config::settings`, `game::lan`
@@ -692,10 +696,10 @@ The player's executable.
 - **`(crate root)`** `crates/game/src/main.rs`
   - uses: `game_client`, `game_client::content`, `game_client::menu::title`, `game_client::settings::disk`, `game_client::stop`, `game_server::config::disk`, `game_server::signals`, `game_server::startup`, `integrated`, `lan`, `solo`
 - **`integrated`** `crates/game/src/integrated.rs`: The integrated server (ADR 0018): the dedicated server's app, built and run on its own thread, linked to the client app by lightyear's in-memory crossbeam transport.
-  - uses: `game_voxel::registry`, `game_net::protocol`, `game_client::app_state`, `game_client::debug::server_metrics`, `game_client::menu`, `game_client::net::connection`, `game_client::session`, `game_server::config::settings`, `game_server::metrics`, `game_server::metrics::publish`, `game_server::session`, `game_server::session::identity`, `game_server::session::pre_game`, `game_server::shutdown`, `game_server::startup`, `game_server::world::database`, `game_server::world::folder`, `lan`
+  - uses: `game_voxel::registry`, `game_net::protocol`, `game_client::app_state`, `game_client::debug::server_metrics`, `game_client::menu`, `game_client::net::connection`, `game_client::session`, `game_server`, `game_server::config::settings`, `game_server::metrics`, `game_server::metrics::publish`, `game_server::session`, `game_server::session::identity`, `game_server::session::pre_game`, `game_server::shutdown`, `game_server::startup`, `game_server::world::database`, `game_server::world::folder`, `lan`
   - used by: `(crate root)`, `solo`
 - **`lan`** `crates/game/src/lan.rs`: Open to LAN in the `game` binary (steps LAN-1 and LAN-2, ADR 0018 amendment of 2026-12-12): the client's pause menu asks (`game_client::OpenLan`), the server thread reserves the invitation port (TCP), opens its started netcode server to UDP on the same port number (`game_server::lan::open_lan`), starts the token service with a fresh access code and answers with the address and the code; the connection filter (`LanGate`) then lets guests through.
-  - uses: `game_net::protocol`, `game_client::app_state`, `game_client::lan`, `game_client::session`, `game_server::lan`, `game_server::lan::tokens`
+  - uses: `game_net::protocol`, `game_client::app_state`, `game_client::lan`, `game_client::session`, `game_server::lan`, `game_server::lan::discovery`, `game_server::lan::tokens`
   - used by: `(crate root)`, `integrated`
 - **`solo`** `crates/game/src/solo.rs`: The Solo screen's adapter (step M0-6 of `reports/First game menu M0.md`, ADR 0028): the client's menu asks (`SoloRequest`), this answers with the server's world store (`game_server::world_store`) and the integrated server, and fills the client's `WorldList`.
   - uses: `game_client::app_state`, `game_client::menu::solo`, `game_server`, `game_server::config::settings`, `integrated`

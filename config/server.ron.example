@@ -185,6 +185,9 @@
     // Single player only: milliseconds a whole invitation request may take to
     // arrive, however slowly it is sent. Range: 100 to 5000.
     lan_request_timeout_ms: 500,
+    // Single player only: milliseconds between two announcements of a world open
+    // to LAN on the local network. Range: 500 to 10000.
+    lan_announce_interval_ms: 1500,
     // Milliseconds a login may wait for its player to be read from the world
     // database (and for its earlier saves to be confirmed). Past it the login is
     // refused, never turned into a new player at the spawn point. Range: 100 to 120000.

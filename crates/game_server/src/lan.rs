@@ -31,7 +31,12 @@ use lightyear::prelude::{Connected, Link, LinkOf, LinkStart, Linked, LocalAddr, 
 
 use crate::config::{Exposure, ExposureError, check_exposure};
 
+mod discovery;
 mod tokens;
+
+pub use discovery::{
+    Announcer, AnnouncerConfig, DEFAULT_LAN_ANNOUNCE_INTERVAL_MS, LAN_ANNOUNCE_INTERVAL_MS_RANGE,
+};
 
 pub use tokens::{
     DEFAULT_LAN_CODE_ATTEMPTS_PER_MINUTE, DEFAULT_LAN_CODE_FAILURES_PER_MINUTE,
@@ -143,6 +148,8 @@ pub enum LanError {
     Random(String),
     #[error("invitations need the UDP address the world is open on, not port 0")]
     UnboundAddress,
+    #[error("could not announce the world on the local network: {0}")]
+    Announce(String),
 }
 
 impl LanError {
@@ -159,6 +166,7 @@ impl LanError {
             Self::TokenBind(_) => "the invitation port could not be opened",
             Self::Random(_) => "the random source failed",
             Self::UnboundAddress => "no UDP address for the invitations",
+            Self::Announce(_) => "the world could not be announced",
         }
     }
 }

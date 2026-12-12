@@ -117,6 +117,11 @@ secrecy = "0.10.3"
 # (`option-ext` 0.2.0, MPL-2.0; `windows-sys`, already in the tree). Chosen over `directories`
 # and `etcetera`: `game_client/src/settings/disk.rs`.
 dirs = "7.0.0"
+# LAN discovery (step LAN-3): multicast sockets (`SO_REUSEADDR`, group membership, multicast
+# interface and TTL), which std's `UdpSocket` cannot set before binding. 0.6.5, already in
+# Cargo.lock through tokio and mio; MIT OR Apache-2.0; the API checked in its 0.6.5 sources
+# (no `all` feature needed).
+socket2 = "0.6.5"
 
 # --- Tests / bench ---
 proptest = "1"                    # VERIFY

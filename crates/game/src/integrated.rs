@@ -536,9 +536,15 @@ fn open_and_run(
     } else {
         game_server::open_world(&config, content, worldgen)?
     };
+    // The name LAN discovery announces (step LAN-3b).
+    let world_name =
+        game_server::world_store::display_name_or(&opened.meta.name, &config.world_name.value)
+            .to_owned();
     let OpenedStore { world, closer } = game_server::open_world_database(&config, opened, content)?;
     game_server::log_world(&world);
-    let ran = run_world(config, world, links, lan_ip, stop, progress, metrics);
+    let ran = run_world(
+        config, world, world_name, links, lan_ip, stop, progress, metrics,
+    );
     let closed = closer.close().context("closing the world's database");
     if let (Err(_), Err(error)) = (&ran, &closed) {
         // Only the first error is returned: the other one is logged.
@@ -549,9 +555,14 @@ fn open_and_run(
 
 /// The world opened: its spawn area generated, the server app built and run until `stop`,
 /// then its final save.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the thread's state, moved in once: each argument is a separate piece of it"
+)]
 fn run_world(
     config: ServerConfig,
     world: LoadedWorld,
+    world_name: String,
     links: ThreadLinks,
     lan_ip: Option<IpAddr>,
     stop: &AtomicBool,
@@ -635,6 +646,9 @@ fn run_world(
         limits: config.token_limits(),
         udp: None,
         invitations: None,
+        announcer: None,
+        world_name,
+        announce_interval: config.lan_announce_interval(),
     });
     // Never while stopping: nothing lets players in then (`game_server::shutdown`).
     app.add_systems(

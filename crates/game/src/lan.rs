@@ -8,6 +8,7 @@
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use bevy::log::{debug, info, warn};
 use bevy::prelude::{
@@ -17,7 +18,8 @@ use bevy::prelude::{
 use crossbeam_channel::{Receiver, Sender, TrySendError};
 use game_client::{AppState, LanStatus, OpenLan, SessionReset};
 use game_server::lan::{
-    LanError, TokenLimits, TokenListener, TokenService, TokenServiceConfig, access_code,
+    Announcer, AnnouncerConfig, LanError, TokenLimits, TokenListener, TokenService,
+    TokenServiceConfig, access_code,
 };
 use lightyear::connection::shared::{ConnectionRequestHandler, DeniedReason};
 use lightyear::netcode::Key;
@@ -82,6 +84,12 @@ pub(crate) struct LanServer {
     /// The running token service and its code, once open. Dropped with the server app (the
     /// service's thread is joined then).
     pub invitations: Option<(TokenService, u32)>,
+    /// The discovery announcer once open (step LAN-3b; none on an IPv6 LAN address, or when
+    /// it could not start: guests then type the address).
+    pub announcer: Option<Announcer>,
+    /// The world's display name, which it announces.
+    pub world_name: String,
+    pub announce_interval: Duration,
 }
 
 /// The client side: asks on `OpenLan`, follows the answers, forgets them with the session.
@@ -150,6 +158,19 @@ pub(crate) fn serve_lan_commands(world: &mut World) {
     }
 }
 
+/// Announces the world open on `udp` to the local network: never a reason to close LAN when
+/// it fails (guests can still type the address the host shows).
+fn announce(lan: &LanServer, udp: SocketAddr) -> Option<Announcer> {
+    let IpAddr::V4(source) = udp.ip() else {
+        info!("the world is not announced: discovery needs an IPv4 address");
+        return None;
+    };
+    let config = AnnouncerConfig::new(source, udp.port(), &lan.world_name, lan.announce_interval);
+    Announcer::start(config)
+        .inspect_err(|error| warn!("the world is not announced: {}", error.kind()))
+        .ok()
+}
+
 /// The server stops: no more invitations, and the gate closes (a token handed out now could
 /// not be used: netcode is stopping). Never waits: the service's thread is joined when the
 /// server app is dropped.
@@ -159,6 +180,9 @@ pub(crate) fn close_lan_on_stop(lan: Option<ResMut<'_, LanServer>>) {
     };
     if let Some((service, _)) = lan.invitations.as_ref() {
         service.stop();
+    }
+    if let Some(announcer) = lan.announcer.as_ref() {
+        announcer.stop();
     }
     lan.gate.store(false, Ordering::Release);
 }
@@ -201,6 +225,7 @@ fn open(world: &mut World, lan: &mut LanServer) -> Result<(SocketAddr, u32), Lan
     )?;
     lan.invitations = Some((service, code));
     lan.gate.store(true, Ordering::Release);
+    lan.announcer = announce(lan, udp);
     // The address and the code only on the host's own screen: not in `info` logs.
     info!("the world is open to LAN");
     Ok((udp, code))
@@ -263,6 +288,9 @@ mod tests {
             limits: TokenLimits::default(),
             udp: Some(address),
             invitations: Some((service, 42)),
+            announcer: None,
+            world_name: "World".to_owned(),
+            announce_interval: Duration::from_secs(1),
         })
         .add_systems(Update, close_lan_on_stop.run_if(resource_added::<Stopping>));
         app.update();

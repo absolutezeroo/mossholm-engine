@@ -27,6 +27,8 @@ bevy = { workspace = true, features = ["std", "bevy_log", "multi_threaded"] }
 # lives in game_net. Same feature names as game_net's (lightyear 0.31.0's Cargo.toml).
 lightyear = { workspace = true, features = ["std", "server", "netcode", "udp", "replication"] }
 thiserror.workspace = true
+# LAN discovery's multicast announcer (`src/lan/discovery.rs`).
+socket2.workspace = true
 # Configuration (ADR 0020): `server.ron` layer and template (serde + ron through game_content),
 # the netcode key in a redacting box.
 serde.workspace = true

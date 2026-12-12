@@ -1,0 +1,105 @@
+//! The announcer over real UDP: to a loopback port (any machine), and to the multicast group
+//! from this machine's LAN address (ignored: it needs a network, `--run-ignored only`).
+
+use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
+use std::time::{Duration, Instant};
+
+use game_protocol::{LanAnnouncement, decode_announcement};
+
+use super::*;
+
+fn listener() -> UdpSocket {
+    let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    socket
+}
+
+fn receive(socket: &UdpSocket) -> Option<LanAnnouncement> {
+    let mut buffer = [0; 512];
+    let (len, _) = socket.recv_from(&mut buffer).ok()?;
+    decode_announcement(buffer.get(..len)?).ok()
+}
+
+#[test]
+fn it_announces_at_once_then_every_interval_and_stops_promptly() {
+    let socket = listener();
+    let Ok(std::net::SocketAddr::V4(target)) = socket.local_addr() else {
+        panic!("an IPv4 listener");
+    };
+    let announcement = LanAnnouncement::new(51_234, "Cozy world");
+    let announcer = Announcer::start(AnnouncerConfig {
+        source: Ipv4Addr::LOCALHOST,
+        target,
+        announcement: announcement.clone(),
+        interval: Duration::from_millis(200),
+    })
+    .unwrap();
+    let started = Instant::now();
+    assert_eq!(receive(&socket), Some(announcement.clone()));
+    assert!(started.elapsed() < Duration::from_millis(150), "at once");
+    assert_eq!(receive(&socket), Some(announcement));
+    let stopping = Instant::now();
+    drop(announcer);
+    assert!(stopping.elapsed() < Duration::from_millis(300));
+    // Nothing after the stop (what was in flight drained first).
+    socket
+        .set_read_timeout(Some(Duration::from_millis(500)))
+        .unwrap();
+    while receive(&socket).is_some() {}
+    assert_eq!(receive(&socket), None);
+}
+
+/// Never from an address past the local network (INV-20).
+#[test]
+fn it_refuses_a_public_or_unspecified_source() {
+    for source in [Ipv4Addr::UNSPECIFIED, Ipv4Addr::new(8, 8, 8, 8)] {
+        let config = AnnouncerConfig::new(source, 5, "World", Duration::from_secs(1));
+        assert!(
+            matches!(Announcer::start(config), Err(LanError::Exposure(_))),
+            "{source}"
+        );
+    }
+}
+
+/// The real path: multicast to the discovery group from this machine's LAN address, heard by
+/// a socket that joined the group (loopback of multicast on). Needs a network: run with
+/// `cargo nextest run -p game_server --run-ignored only multicast`.
+#[test]
+#[ignore = "needs a local network"]
+fn a_multicast_announcement_is_heard_on_the_group() {
+    use socket2::{Domain, Protocol, SockAddr, Socket, Type};
+
+    let std::net::IpAddr::V4(lan) = super::super::lan_ip().unwrap() else {
+        panic!("an IPv4 LAN address");
+    };
+    let receiver = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP)).unwrap();
+    receiver.set_reuse_address(true).unwrap();
+    receiver
+        .bind(&SockAddr::from(SocketAddrV4::new(
+            Ipv4Addr::UNSPECIFIED,
+            DISCOVERY_PORT,
+        )))
+        .unwrap();
+    receiver.join_multicast_v4(&DISCOVERY_GROUP, &lan).unwrap();
+    let receiver: UdpSocket = receiver.into();
+    receiver
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    let announcement = LanAnnouncement::new(40_000, "Multicast test");
+    let _announcer = Announcer::start(AnnouncerConfig::new(
+        lan,
+        40_000,
+        "Multicast test",
+        Duration::from_millis(200),
+    ))
+    .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        assert!(Instant::now() < deadline, "nothing heard on the group");
+        if receive(&receiver).as_ref() == Some(&announcement) {
+            break;
+        }
+    }
+}

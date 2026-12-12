@@ -37,14 +37,15 @@ use crate::edit::{
     MAX_EDIT_REQUESTS_PER_FRAME,
 };
 use crate::lan::{
-    DEFAULT_LAN_CODE_ATTEMPTS_PER_MINUTE, DEFAULT_LAN_CODE_FAILURES_PER_MINUTE,
-    DEFAULT_LAN_CONNECTIONS_PER_MINUTE, DEFAULT_LAN_LINK_TIMEOUT_MS, DEFAULT_LAN_PORT,
-    DEFAULT_LAN_REQUEST_TIMEOUT_MS, DEFAULT_LAN_TOKEN_LIFETIME_SECS, DEFAULT_MAX_PENDING_UDP_LINKS,
-    DEFAULT_PENDING_LINK_PACKETS_PER_SECOND, LAN_CODE_ATTEMPTS_PER_MINUTE_RANGE,
-    LAN_CODE_FAILURES_PER_MINUTE_RANGE, LAN_CONNECTIONS_PER_MINUTE_RANGE,
-    LAN_LINK_TIMEOUT_MS_RANGE, LAN_PORT_RANGE, LAN_REQUEST_TIMEOUT_MS_RANGE,
-    LAN_TOKEN_LIFETIME_SECS_RANGE, LanLimits, MAX_PENDING_UDP_LINKS_RANGE,
-    PENDING_LINK_PACKETS_PER_SECOND_RANGE, TokenLimits,
+    DEFAULT_LAN_ANNOUNCE_INTERVAL_MS, DEFAULT_LAN_CODE_ATTEMPTS_PER_MINUTE,
+    DEFAULT_LAN_CODE_FAILURES_PER_MINUTE, DEFAULT_LAN_CONNECTIONS_PER_MINUTE,
+    DEFAULT_LAN_LINK_TIMEOUT_MS, DEFAULT_LAN_PORT, DEFAULT_LAN_REQUEST_TIMEOUT_MS,
+    DEFAULT_LAN_TOKEN_LIFETIME_SECS, DEFAULT_MAX_PENDING_UDP_LINKS,
+    DEFAULT_PENDING_LINK_PACKETS_PER_SECOND, LAN_ANNOUNCE_INTERVAL_MS_RANGE,
+    LAN_CODE_ATTEMPTS_PER_MINUTE_RANGE, LAN_CODE_FAILURES_PER_MINUTE_RANGE,
+    LAN_CONNECTIONS_PER_MINUTE_RANGE, LAN_LINK_TIMEOUT_MS_RANGE, LAN_PORT_RANGE,
+    LAN_REQUEST_TIMEOUT_MS_RANGE, LAN_TOKEN_LIFETIME_SECS_RANGE, LanLimits,
+    MAX_PENDING_UDP_LINKS_RANGE, PENDING_LINK_PACKETS_PER_SECOND_RANGE, TokenLimits,
 };
 use crate::metrics::{
     DEFAULT_SLOW_TICK_LOG_INTERVAL_MS, DEFAULT_SLOW_TICK_MS, SLOW_TICK_LOG_INTERVAL_MS_RANGE,
@@ -663,6 +664,15 @@ server_settings! {
                 LAN_REQUEST_TIMEOUT_MS_RANGE.start(),
                 LAN_REQUEST_TIMEOUT_MS_RANGE.end()
             );
+        /// How often a world open to LAN is announced, in ms (`lan/discovery.rs`).
+        lan_announce_interval_ms: u32 = DEFAULT_LAN_ANNOUNCE_INTERVAL_MS,
+            range(LAN_ANNOUNCE_INTERVAL_MS_RANGE),
+            format!(
+                "Single player only: milliseconds between two announcements of a world open\n\
+                 to LAN on the local network. Range: {} to {}.",
+                LAN_ANNOUNCE_INTERVAL_MS_RANGE.start(),
+                LAN_ANNOUNCE_INTERVAL_MS_RANGE.end()
+            );
         /// How long a join may wait for its player's load, in ms (`session/join.rs`).
         player_load_timeout_ms: u32 = DEFAULT_PLAYER_LOAD_TIMEOUT_MS,
             range(PLAYER_LOAD_TIMEOUT_MS_RANGE),
@@ -1261,6 +1271,11 @@ impl ServerConfig {
             max_pending_links: self.max_pending_udp_links.value,
             pending_packets_per_second: self.pending_link_packets_per_second.value,
         }
+    }
+
+    /// How often a world open to LAN is announced (`lan/discovery.rs`).
+    pub fn lan_announce_interval(&self) -> Duration {
+        Duration::from_millis(u64::from(self.lan_announce_interval_ms.value))
     }
 
     /// The LAN token service's limits (`lan/tokens.rs`).

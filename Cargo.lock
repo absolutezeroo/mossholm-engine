@@ -4036,6 +4036,7 @@ dependencies = [
  "proptest",
  "secrecy",
  "serde",
+ "socket2",
  "sqlx",
  "thiserror 2.0.21",
  "tokio",
