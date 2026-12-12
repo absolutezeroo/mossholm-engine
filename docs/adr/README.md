@@ -36,3 +36,4 @@ As long as an ADR is "Proposed", the decision is a recommendation: validate it (
 | 0028 | [Client app states and in-process session lifecycle](0028-client-app-states-and-in-process-session-lifecycle.md) | Proposed |
 | 0029 | [Realistic survival sandbox on large servers: 100 players with ease, 1000 as the target](0029-realistic-survival-sandbox-on-large-servers.md) | Proposed |
 | 0030 | [Load-test bots in a `game_bots` crate, measured through server tick histograms](0030-load-test-bots-and-server-tick-histograms.md) | Proposed |
+| 0031 | [Commands, capabilities and ranked roles, noclip and spectator](0031-commands-capabilities-and-ranked-roles-noclip-and-spectator.md) | Proposed |

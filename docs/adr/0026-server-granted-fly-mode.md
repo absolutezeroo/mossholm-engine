@@ -8,6 +8,8 @@ consulted: research agent (reports/Debug tooling.md, research_notes/Debug toolin
 
 # ADR-0026: Server-granted fly mode: a held input bit simulated in `game_sim`, gated by a replicated capability
 
+> Amended by ADR 0031 (proposed, 2026-12-12): flight becomes the capability `core.fly` with a per-role `max_fly_speed` quota (`FlightPolicy` folds into roles), noclip is a granted ability held like `FLY` in a new `MoveInput.modes` field, and spectator a server-set `GameMode`.
+
 ## Context and problem statement
 
 The developer needs to travel fast over the world to test on-demand generation and chunk streaming (does the game lag when a lot is generated?). The F4 free camera (D2) cannot do it: it only moves the render camera, and the server streams chunks around the **player** (INV-18). The player itself must fly. With an authoritative server and client prediction, flying cannot be a client decision (INV-01): if the client flies and the server does not, every tick is a misprediction; if the client could declare "I am flying", the server would accept a state. Minecraft grants flight as a server ability and the client only reports `is_flying`; Veloren sends fly as an input to its simulation; Luanti grants privileges but simulates on the client, which we must not copy (research notes, section 4). `MoveInput.buttons` has one free bit (bit 7), masked by the simulation until now.
