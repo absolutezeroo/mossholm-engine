@@ -1,0 +1,6 @@
+// Load-test mix: every bot runs away from the spawn on its own heading (ADR 0032, step IM-1).
+// Players far apart: where interest management must remove most of the replication.
+// Use: cargo xtask load-test --bots 100 --warmup 30 --bots-config config/load-test/spread.ron
+(
+    mix: (idle: 0, crowd: 0, spread: 1, builder: 0),
+)

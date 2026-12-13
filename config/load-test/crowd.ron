@@ -1,0 +1,6 @@
+// Load-test mix: every bot stays near the spawn (ADR 0032, step IM-1).
+// The replication worst case: interest management alone hides nobody here.
+// Use: cargo xtask load-test --bots 100 --bots-config config/load-test/crowd.ron
+(
+    mix: (idle: 0, crowd: 1, spread: 0, builder: 0),
+)

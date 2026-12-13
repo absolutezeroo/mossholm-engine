@@ -130,3 +130,35 @@ the calibrated server binary of the `calibrated` run.
 Next: interest management (replicate players to the clients near them, an ADR first), then
 the ramp again (100, 200, 500); a crowd-only and a spread-only plateau at 100 to tell the two
 costs apart.
+
+## 2026-12-13, crowd-only and spread-only mixes, bevy_replicon 0.45.9 vs 0.45.11 (ADR 0032, IM-1 and IM-2)
+
+Mixes committed in `config/load-test/crowd.ron` (every bot a crowd bot near the spawn) and
+`config/load-test/spread.ron` (every bot sprinting away on its own heading); `--bots 100
+--threads 8 --seconds 120 --warmup 30`. The A/B swapped the two builds' binaries between runs
+(same build options as `cargo xtask load-test`), alternating; the other session compiled at
+times (`rustc` counted before each run), so the noise is about ±20 %.
+
+| Run | Build | Machine | Tick p50 / p99 | Replication p50 / p99 | Send p50 |
+|---|---|---|---|---|---|
+| spread | 0.45.9 | 4 rustc, bots saturated | 10.08 / 21.20 ms | 4.63 / 10.50 ms | 7.53 ms |
+| spread | 0.45.11 | quiet | 10.72 / 17.12 ms | 4.85 / 8.27 ms | 7.99 ms |
+| crowd | 0.45.9 | quiet | 6.59 / 9.65 ms | 3.08 / 5.03 ms | 4.60 ms |
+| crowd | 0.45.11 | 1 rustc, bots saturated | 5.74 / 10.70 ms | 2.48 / 4.97 ms | 3.88 ms |
+| spread | 0.45.9 | quiet | 8.64 / 15.59 ms | 3.80 / 7.28 ms | 6.37 ms |
+| spread | 0.45.11 | quiet | 10.21 / 15.94 ms | 4.58 / 7.54 ms | 7.59 ms |
+
+- **0.45.11 changes nothing measurable today**, as the interest management report predicted:
+  its gain (each client's visibility cached once per entity) needs hidden pairs, and every
+  player is visible to every client. Kept (ADR 0032, decision 8; patch release, only
+  `Cargo.lock`, the workspace's 1,317 tests pass); measured again after IM-6.
+- **Spread costs more than crowd** at 100 players (replication p50 about 4 to 5 ms against
+  2.5 to 3): spread bots sprint and jump without pause, so every player changes every tick;
+  crowd bots stop between legs.
+- **Spread-only fails at 100 bots** on its worst ticks: every spread run had 2 to 9 ticks
+  over 50 ms (max 65 to 105 ms), mostly in `send` (up to 102 ms) or `receive` (up to 47 ms),
+  while replication's own max stayed near 30 ms and `update` small. Not explained yet; one
+  lead: the world generation pool (`generation_threads`, a quarter of the logical cores)
+  runs on the server's pinned cores and spread bots generate new terrain all the time, so
+  the tick thread may be preempted. To investigate before the 200-bot ramp (a tick trace of
+  one slow tick, or generation threads at a lower priority or on other cores).
