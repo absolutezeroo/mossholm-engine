@@ -305,7 +305,7 @@ fn a_permission_change_recorded_behind_a_carried_batch_keeps_its_target_unconfir
     assert!(saves.record_permission_change(PermissionChange::Grant {
         actor: PermissionActor::Console,
         target: id(8),
-        capability: "core.fly".to_owned(),
+        capability: "mossholm.fly".to_owned(),
         expires_ms: None,
     }));
     let carried = send(&mut saves, 7).unwrap();

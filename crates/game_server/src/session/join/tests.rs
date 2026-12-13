@@ -239,11 +239,11 @@ fn a_returning_player_gets_its_stored_role_and_grants() {
         role: Some(role.to_owned()),
         capabilities: vec![
             StoredCapability {
-                name: "core.role.assign".to_owned(),
+                name: "mossholm.role.assign".to_owned(),
                 expires_ms: None,
             },
             StoredCapability {
-                name: "core.capability.grant".to_owned(),
+                name: "mossholm.capability.grant".to_owned(),
                 expires_ms: Some(1),
             },
         ],
@@ -275,13 +275,18 @@ fn a_returning_player_gets_its_stored_role_and_grants() {
     let id = |name: &str| server.capabilities.id(name).unwrap();
     let rights = app.world().get::<Rights>(link).expect("rights at spawn");
     assert_eq!((rights.role.as_str(), rights.rank), ("moderator", 200));
-    assert!(rights.capabilities.contains(id("core.kick")), "the role's");
     assert!(
-        rights.capabilities.contains(id("core.role.assign")),
+        rights.capabilities.contains(id("mossholm.kick")),
+        "the role's"
+    );
+    assert!(
+        rights.capabilities.contains(id("mossholm.role.assign")),
         "its grant"
     );
     assert!(
-        !rights.capabilities.contains(id("core.capability.grant")),
+        !rights
+            .capabilities
+            .contains(id("mossholm.capability.grant")),
         "a grant that ended"
     );
     assert_eq!(
@@ -487,7 +492,7 @@ fn a_configured_admin_spawns_admin() {
 }
 
 /// Steps S4c-8 and D5-5d: a player saved flying comes back flying only if its rights let it
-/// fly now (`core.fly`, here a grant, in a world that allows cheats), at its role's quota;
+/// fly now (`mossholm.fly`, here a grant, in a world that allows cheats), at its role's quota;
 /// otherwise it spawns with the default abilities, the fly bit not held. The row's flying mode
 /// is never a grant.
 #[test]
@@ -553,7 +558,7 @@ fn a_player_saved_flying_comes_back_flying_only_if_it_may_still_fly() {
     assert_eq!(
         spawn_saved_flying(true, StoredGrants::default()),
         (MoveAbilities::default(), false),
-        "no core.fly"
+        "no mossholm.fly"
     );
 }
 
@@ -624,12 +629,12 @@ fn a_player_saved_noclipping_comes_back_noclipping_only_if_it_may_still() {
     assert_eq!(
         spawn(true, true, &[FLY]),
         (true, false, Some(false), 0),
-        "no core.noclip"
+        "no mossholm.noclip"
     );
     assert_eq!(
         spawn(true, true, &[NOCLIP]),
         (false, false, Some(false), 0),
-        "no core.fly"
+        "no mossholm.fly"
     );
     assert_eq!(
         spawn(true, true, &[]),

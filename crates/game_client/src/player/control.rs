@@ -100,7 +100,7 @@ impl FlyToggle {
 
 /// The local "wants to noclip" toggle (ADR 0031, step D5-8b), sent as `MoveInput::NOCLIP` in
 /// `MoveInput::modes` at every tick while on. Set by the server's answer to this client's
-/// `/noclip` (`core.noclip.on` or `core.noclip.off`, [`follow_noclip_replies`]): no key yet (a
+/// `/noclip` (`mossholm.noclip.on` or `mossholm.noclip.off`, [`follow_noclip_replies`]): no key yet (a
 /// later decision, the keys near the movement ones are taken). Only a wish, like the fly
 /// toggle: the simulation noclips only while flying and with the server-granted
 /// `MoveAbilities::noclip`, and the toggle turns off when the ability is missing.
@@ -291,8 +291,8 @@ fn seed_fly_toggle(
 }
 
 /// The server's answer to this client's `/noclip` turns the noclip toggle (ADR 0031, step
-/// D5-8b): `core.noclip.on` also turns flight on (noclip works only while flying),
-/// `core.noclip.off` leaves flight as it is. Only a `Done` answer counts (a refusal changes
+/// D5-8b): `mossholm.noclip.on` also turns flight on (noclip works only while flying),
+/// `mossholm.noclip.off` leaves flight as it is. Only a `Done` answer counts (a refusal changes
 /// nothing); replies only ever answer this client's own commands.
 pub(crate) fn follow_noclip_replies(
     mut replies: MessageReader<'_, '_, CommandReplied>,
@@ -304,12 +304,12 @@ pub(crate) fn follow_noclip_replies(
             continue;
         };
         match text.key.as_str() {
-            "core.noclip.on" => {
+            "mossholm.noclip.on" => {
                 noclip.set(true);
                 fly.seed(true);
                 info!("noclip on");
             }
-            "core.noclip.off" => {
+            "mossholm.noclip.off" => {
                 noclip.set(false);
                 info!("noclip off");
             }
@@ -691,26 +691,26 @@ mod tests {
             app.world().get::<MoveActionState>(player).unwrap().0.0
         };
         let done = |key: &str| CommandOutcome::Done(ReplyText::new(key, &[]));
-        let sent = reply(&mut app, done("core.noclip.on"));
+        let sent = reply(&mut app, done("mossholm.noclip.on"));
         assert_eq!(
             (sent.buttons, sent.modes),
             (MoveInput::FLY, MoveInput::NOCLIP)
         );
         let refused = CommandOutcome::Failed {
-            failure: CommandFailure::Refused(ReplyText::new("core.noclip.off", &[])),
+            failure: CommandFailure::Refused(ReplyText::new("mossholm.noclip.off", &[])),
             start: 0,
             end: 0,
         };
         let sent = reply(&mut app, refused);
         assert_eq!(sent.modes, MoveInput::NOCLIP, "a refusal changes nothing");
-        let sent = reply(&mut app, done("core.noclip.off"));
+        let sent = reply(&mut app, done("mossholm.noclip.off"));
         assert_eq!(
             (sent.buttons, sent.modes),
             (MoveInput::FLY, 0),
             "flight kept"
         );
         // Without the ability the toggle turns off and stays off.
-        let _ = reply(&mut app, done("core.noclip.on"));
+        let _ = reply(&mut app, done("mossholm.noclip.on"));
         app.world_mut()
             .get_mut::<MoveAbilities>(player)
             .unwrap()

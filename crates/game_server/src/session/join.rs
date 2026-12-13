@@ -580,7 +580,7 @@ impl JoinContext<'_> {
     }
 
     /// Spawns `player`, controlled and predicted by `link`'s client only, with the movement
-    /// abilities its rights give (step D5-5d: `core.fly` and its role's fly speed quota), and
+    /// abilities its rights give (step D5-5d: `mossholm.fly` and its role's fly speed quota), and
     /// gives the link its rights, its edit rate limiter and its [`ChunkStream`] (the client
     /// never asks for chunks, INV-18).
     fn spawn_player(

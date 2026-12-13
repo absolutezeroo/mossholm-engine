@@ -249,7 +249,7 @@ fn allow_flight_is_read_from_the_file_only() {
     let config = config(Some("(allow_flight: true)"), &[]);
     assert_eq!(config.allow_flight.origin, ConfigOrigin::file(PATH));
     let flight = config.default_role_flight();
-    assert!(flight.fly, "the default role holds core.fly");
+    assert!(flight.fly, "the default role holds mossholm.fly");
     assert_eq!(flight.max_fly_speed, crate::roles::DEFAULT_MAX_FLY_SPEED);
     // A non-boolean is a parse error at its position, never a silent "no".
     let found = errors(Some("(allow_flight: 1)"), &[]);

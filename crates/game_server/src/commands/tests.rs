@@ -16,15 +16,15 @@ fn app() -> App {
             CommandSpec {
                 name: "kick".to_owned(),
                 description: "Kick".to_owned(),
-                capability: "core.kick".to_owned(),
+                capability: "mossholm.kick".to_owned(),
                 args: vec![ArgSpec::required("player", ArgKind::Word)],
             },
             |In(call): In<CommandCall>| -> CommandResult {
                 match call.args.first() {
                     Some(ArgValue::Word(name)) if name == "nobody" => {
-                        Err(ReplyText::new("core.kick.none", &[name]))
+                        Err(ReplyText::new("mossholm.kick.none", &[name]))
                     }
-                    _ => Ok(ReplyText::new("core.kick.done", &[])),
+                    _ => Ok(ReplyText::new("mossholm.kick.done", &[])),
                 }
             },
         )
@@ -32,7 +32,7 @@ fn app() -> App {
             CommandSpec {
                 name: "boom".to_owned(),
                 description: "A handler that panics".to_owned(),
-                capability: "core.basic".to_owned(),
+                capability: "mossholm.basic".to_owned(),
                 args: Vec::new(),
             },
             |In(_): In<CommandCall>| -> CommandResult { panic!("a handler bug") },
@@ -67,7 +67,7 @@ fn the_host_is_the_owner_and_others_get_the_default_role() {
         let guest = rights(&app, provider);
         assert_eq!((guest.role.as_str(), guest.rank), (PLAYER, 0));
         let server = app.world().resource::<ServerRights>();
-        let kick = server.capabilities.id("core.kick").unwrap();
+        let kick = server.capabilities.id("mossholm.kick").unwrap();
         assert!(!guest.capabilities.contains(kick));
         assert!(host.capabilities.contains(kick));
     }
@@ -92,7 +92,7 @@ fn a_forbidden_command_answers_as_an_unknown_one() {
     let host = rights(&app, IdentityProvider::LocalHost);
     assert_eq!(
         outcome(&mut app, &host, "kick someone"),
-        CommandOutcome::Done(ReplyText::new("core.kick.done", &[]))
+        CommandOutcome::Done(ReplyText::new("mossholm.kick.done", &[]))
     );
 }
 
@@ -118,7 +118,7 @@ fn a_refusal_and_a_parse_error_keep_their_reason_and_span() {
     assert_eq!(
         outcome(&mut app, &host, "kick nobody"),
         CommandOutcome::Failed {
-            failure: CommandFailure::Refused(ReplyText::new("core.kick.none", &["nobody"])),
+            failure: CommandFailure::Refused(ReplyText::new("mossholm.kick.none", &["nobody"])),
             start: 0,
             end: 11
         }
@@ -141,13 +141,16 @@ fn help_lists_and_describes_only_runnable_commands() {
     let guest = rights(&app, IdentityProvider::DevClient);
     assert_eq!(
         outcome(&mut app, &guest, "help"),
-        CommandOutcome::Done(ReplyText::new("core.help.list", &["boom, help, whoami"]))
+        CommandOutcome::Done(ReplyText::new(
+            "mossholm.help.list",
+            &["boom, help, whoami"]
+        ))
     );
     let host = rights(&app, IdentityProvider::LocalHost);
     assert_eq!(
         outcome(&mut app, &host, "help"),
         CommandOutcome::Done(ReplyText::new(
-            "core.help.list",
+            "mossholm.help.list",
             &["boom, grant, help, kick, remember, revoke, role, whoami"]
         ))
     );
@@ -158,7 +161,7 @@ fn help_lists_and_describes_only_runnable_commands() {
         CommandOutcome::Failed {
             failure: CommandFailure::Refused(text),
             ..
-        } if text.key.as_str() == "core.help.unknown"
+        } if text.key.as_str() == "mossholm.help.unknown"
     ));
     // The same reason, naming what was typed.
     let reason = |outcome: &CommandOutcome| match outcome {
@@ -171,7 +174,7 @@ fn help_lists_and_describes_only_runnable_commands() {
     assert_eq!(reason(&forbidden), reason(&unknown));
     assert_eq!(
         outcome(&mut app, &host, "help kick"),
-        CommandOutcome::Done(ReplyText::new("core.help.command", &["kick", "Kick"]))
+        CommandOutcome::Done(ReplyText::new("mossholm.help.command", &["kick", "Kick"]))
     );
 }
 
@@ -181,7 +184,7 @@ fn whoami_names_the_role_and_no_player_before_it_exists() {
     let guest = rights(&app, IdentityProvider::DevClient);
     assert_eq!(
         outcome(&mut app, &guest, "whoami"),
-        CommandOutcome::Done(ReplyText::new("core.whoami", &["player", ""]))
+        CommandOutcome::Done(ReplyText::new("mossholm.whoami", &["player", ""]))
     );
 }
 
@@ -221,7 +224,7 @@ fn a_panicking_handler_is_answered_as_failed() {
     assert_eq!(
         outcome(&mut app, &guest, "boom"),
         CommandOutcome::Failed {
-            failure: CommandFailure::Refused(ReplyText::new("core.command.failed", &[])),
+            failure: CommandFailure::Refused(ReplyText::new("mossholm.command.failed", &[])),
             start: 0,
             end: 4
         }
@@ -263,11 +266,11 @@ fn cheats_count_only_where_the_world_allows_them_the_host_included() {
     let mut app = app();
     let fly = |app: &App| {
         let server = app.world().resource::<ServerRights>();
-        server.capabilities.id("core.fly").unwrap()
+        server.capabilities.id("mossholm.fly").unwrap()
     };
     let kick = |app: &App| {
         let server = app.world().resource::<ServerRights>();
-        server.capabilities.id("core.kick").unwrap()
+        server.capabilities.id("mossholm.kick").unwrap()
     };
     assert!(!app.world().resource::<ServerRights>().cheats_allowed);
     let host = rights(&app, IdentityProvider::LocalHost);
@@ -373,15 +376,15 @@ fn a_cheat_command_that_succeeded_marks_the_world() {
         args: Vec::new(),
     };
     app.add_command(
-        spec("soar", "core.fly"),
+        spec("soar", "mossholm.fly"),
         |_: In<CommandCall>| -> CommandResult { Ok(ReplyText::new("ok", &[])) },
     )
     .add_command(
-        spec("stall", "core.fly"),
+        spec("stall", "mossholm.fly"),
         |_: In<CommandCall>| -> CommandResult { Err(ReplyText::new("no", &[])) },
     )
     .add_command(
-        spec("boot", "core.kick"),
+        spec("boot", "mossholm.kick"),
         |_: In<CommandCall>| -> CommandResult { Ok(ReplyText::new("ok", &[])) },
     );
     let host = rights(&app, IdentityProvider::LocalHost);
@@ -425,8 +428,8 @@ fn rights_come_from_the_stored_role_and_grants() {
     let stored = StoredGrants {
         role: Some("moderator".to_owned()),
         capabilities: vec![
-            grant("core.role.assign", Some(100)),
-            grant("core.fly", None),
+            grant("mossholm.role.assign", Some(100)),
+            grant("mossholm.fly", None),
             grant("mymod.gone", None),
         ],
     };
@@ -436,14 +439,14 @@ fn rights_come_from_the_stored_role_and_grants() {
     assert_eq!(host.rank, OWNER_RANK);
     let guest = server.rights_with(IdentityProvider::LanDevice, &stored, 50);
     assert_eq!(guest.role, "moderator");
-    assert!(guest.capabilities.contains(id("core.role.assign")));
+    assert!(guest.capabilities.contains(id("mossholm.role.assign")));
     assert!(
-        !guest.capabilities.contains(id("core.fly")),
+        !guest.capabilities.contains(id("mossholm.fly")),
         "no cheats here"
     );
     let later = server.rights_with(IdentityProvider::LanDevice, &stored, 100);
     assert!(
-        !later.capabilities.contains(id("core.role.assign")),
+        !later.capabilities.contains(id("mossholm.role.assign")),
         "ended at its time"
     );
     let unknown = StoredGrants {
@@ -460,7 +463,7 @@ fn rights_come_from_the_stored_role_and_grants() {
     assert!(
         guest
             .capabilities
-            .contains(server.capabilities.id("core.fly").unwrap())
+            .contains(server.capabilities.id("mossholm.fly").unwrap())
     );
 }
 
@@ -474,12 +477,12 @@ fn a_grant_that_ends_during_the_session_stops_counting_at_the_next_command() {
     let stored = StoredGrants {
         role: None,
         capabilities: vec![StoredCapability {
-            name: "core.kick".to_owned(),
+            name: "mossholm.kick".to_owned(),
             expires_ms: Some(1_000),
         }],
     };
     let server = app.world().resource::<ServerRights>();
-    let kick = server.capabilities.id("core.kick").unwrap();
+    let kick = server.capabilities.id("mossholm.kick").unwrap();
     let rights = server.rights_with(IdentityProvider::DevClient, &stored, 500);
     assert!(rights.capabilities.contains(kick));
     assert_eq!(rights.until_ms, Some(1_000));
@@ -577,7 +580,7 @@ fn a_configured_admin_stays_admin_when_a_grant_ends() {
     let stored = StoredGrants {
         role: None,
         capabilities: vec![StoredCapability {
-            name: "core.kick".to_owned(),
+            name: "mossholm.kick".to_owned(),
             expires_ms: Some(1),
         }],
     };

@@ -636,7 +636,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`commands`** `crates/game_server/src/commands.rs`: Commands, the server's side (step D5-4, ADR 0031): who may run what, and running it.
   - uses: `game_protocol::command`, `game_protocol::player`, `game_protocol::world`, `game_persistence::permission`, `game_persistence::player`, `game_sim`, `game_sim::physics::player`, `game_net::protocol`, `cheats`, `command`, `command::parse`, `command::spec`, `commands::builtin`, `commands::console`, `commands::names`, `commands::noclip`, `commands::permissions`, `intents`, `roles::capability`, `roles::role`, `session::abilities`, `session::identity`, `session::join`, `shutdown`, `streaming::stream`
   - used by: `(crate root)`, `commands::builtin`, `commands::console`, `commands::names`, `commands::noclip`, `commands::permissions`, `config::settings`, `intents`, `lan`, `session`, `session::abilities`, `session::join` and 2 more
-- **`commands::builtin`** `crates/game_server/src/commands/builtin.rs`: The built-in commands everyone may run (capability `core.basic`): `/help command` and `/whoami`.
+- **`commands::builtin`** `crates/game_server/src/commands/builtin.rs`: The built-in commands everyone may run (capability `mossholm.basic`): `/help command` and `/whoami`.
   - uses: `game_protocol::command`, `command::parse`, `command::spec`, `commands`, `session::join`
   - used by: `commands`
 - **`commands::console`** `crates/game_server/src/commands/console.rs`: The dedicated server's operator console (step D5-6, ADR 0031 "Owner and bootstrap"): the lines typed on its stdin run as the owner, through the same parser, registry and handlers as the players' commands, the issuer being `Issuer::Console` (rules: the console acts on anyone; the owner is changed only from the console or the configuration).
@@ -648,7 +648,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`commands::names`** `crates/game_server/src/commands/names.rs`: The commands a player may run, sent to its client for completion (step D5-10, ADR 0031 "completion, first phase": names only, the ADR's `CapabilitiesChanged`).
   - uses: `game_protocol::command`, `game_protocol::world`, `game_net::protocol`, `command::spec`, `commands`
   - used by: `commands`
-- **`commands::noclip`** `crates/game_server/src/commands/noclip.rs`: `/noclip on|off` (capability `core.noclip`, a cheat; ADR 0031, step D5-8b): turns the issuer's own noclip on or off.
+- **`commands::noclip`** `crates/game_server/src/commands/noclip.rs`: `/noclip on|off` (capability `mossholm.noclip`, a cheat; ADR 0031, step D5-8b): turns the issuer's own noclip on or off.
   - uses: `game_protocol::command`, `game_protocol::input`, `game_sim::physics::movement`, `command::parse`, `command::spec`, `commands`, `roles::capability`, `session::identity`, `session::join`
   - used by: `commands`
 - **`commands::permissions`** `crates/game_server/src/commands/permissions.rs`: `/role`, `/grant` and `/revoke` (step D5-5c1, ADR 0031): a player's role and its single grants, on an **online** player named by its number (`/whoami` shows it).
@@ -724,7 +724,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`session`** `crates/game_server/src/session.rs`: Client lifecycle on the server: a new link may replicate, a connected client goes through the pre-game handshake (`pre_game.rs`: the content announced, the registry snapshot on request, `Ready`), then gets its identity (`identity.rs`), its player (with the movement abilities its rights give, `abilities.rs`, kept in step with them) and its chunk stream; a disconnected client loses its player.
   - uses: `commands`, `intents`, `session::join`, `session::placement`, `session::pre_game`, `session::saves`, `shutdown`, `streaming::stream`, `world::generation`, `world::save`
   - used by: `(crate root)`
-- **`session::abilities`** `crates/game_server/src/session/abilities.rs`: Movement abilities from rights (ADR 0026 and ADR 0031, step D5-5d): a player flies iff its link's effective capabilities (`Rights`) hold `core.fly` (a cheat: held by nobody, the owner included, where the world forbids cheats), up to its rights' fly speed quota.
+- **`session::abilities`** `crates/game_server/src/session/abilities.rs`: Movement abilities from rights (ADR 0026 and ADR 0031, step D5-5d): a player flies iff its link's effective capabilities (`Rights`) hold `mossholm.fly` (a cheat: held by nobody, the owner included, where the world forbids cheats), up to its rights' fly speed quota.
   - uses: `game_voxel::spatial::fixed`, `game_sim`, `game_sim::physics::collision`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `commands`, `roles::capability`, `session::join`, `session::placement`, `world::generation`, `world::spawn`
   - used by: `commands`, `session::join`
 - **`session::identity`** `crates/game_server/src/session/identity.rs`: Who a connected link is (step S4c-4 of `reports/Player persistence S4c.md`, ADR 0018 amendment "host link", INV-28): an `IdentityKey` resolved from the link alone, never from a game message.

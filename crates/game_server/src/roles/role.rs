@@ -35,7 +35,7 @@ pub struct RoleDef {
     pub capabilities: Vec<String>,
     /// Holds every capability, mods' included (the `admin` role).
     pub all: bool,
-    /// The fastest fly speed level its players may use when they may fly (`core.fly`, from
+    /// The fastest fly speed level its players may use when they may fly (`mossholm.fly`, from
     /// the role or a grant), `game_sim::FLY_SPEED_MIN..=FLY_SPEED_MAX` (clamped when
     /// resolved). `None`: its parent's, else [`DEFAULT_MAX_FLY_SPEED`].
     pub max_fly_speed: Option<i8>,
@@ -62,11 +62,11 @@ pub fn builtin_roles() -> Vec<RoleDef> {
 }
 
 /// `server.ron`'s `allow_flight` and `max_fly_speed` (step D5-5d): flight for the default role,
-/// so for everyone ranking above it through inheritance. Flying is a cheat (`core.fly`): it
+/// so for everyone ranking above it through inheritance. Flying is a cheat (`mossholm.fly`): it
 /// counts only in a world that allows cheats, like any capability flagged so.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DefaultRoleFlight {
-    /// The default role holds `core.fly` (`allow_flight`).
+    /// The default role holds `mossholm.fly` (`allow_flight`).
     pub fly: bool,
     /// The default role's fly speed quota (`max_fly_speed`).
     pub max_fly_speed: i8,

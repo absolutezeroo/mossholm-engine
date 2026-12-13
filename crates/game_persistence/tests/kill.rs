@@ -161,7 +161,7 @@ struct ModelPlayer {
 
 /// Roles and capabilities the workload's permission changes use.
 const ROLES: [&str; 3] = ["moderator", "admin", "builder"];
-const CAPABILITIES: [&str; 3] = ["core.fly", "core.teleport", "mymod.warp.use"];
+const CAPABILITIES: [&str; 3] = ["mossholm.fly", "mossholm.teleport", "mymod.warp.use"];
 
 /// The workload: what the database holds after each tick, and each tick's batch.
 struct Workload {

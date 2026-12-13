@@ -158,7 +158,7 @@ fn local_abilities(app: &mut App) -> Option<MoveAbilities> {
         .copied()
 }
 
-/// ADR 0026: the integrated server's host is the owner, which holds `core.fly` at every fly
+/// ADR 0026: the integrated server's host is the owner, which holds `mossholm.fly` at every fly
 /// speed level (amendment of 2026-12-09; step D5-5d, the roles decide), and the ability reaches
 /// the client's predicted player, without `allow_flight`, in a world that allows cheats (step
 /// D5-5a). Fails without the `insert_world_rules` call (a server that never read its world's
@@ -173,7 +173,7 @@ fn the_host_player_may_fly() {
         Some(MoveAbilities {
             fly: true,
             max_fly_speed: FLY_SPEED_MAX,
-            // The owner holds every capability, `core.noclip` included (step D5-8b).
+            // The owner holds every capability, `mossholm.noclip` included (step D5-8b).
             noclip: true,
         })
     );
@@ -1016,7 +1016,7 @@ fn a_world_open_to_lan_is_announced_and_heard_by_guests() {
 }
 
 /// Step D5-5a (ADR 0031): in a world created without cheats the host does not fly, although
-/// it is the owner (`core.fly` is a cheat, removed from everyone's rights there, step D5-5d).
+/// it is the owner (`mossholm.fly` is a cheat, removed from everyone's rights there, step D5-5d).
 #[test]
 fn the_host_of_a_world_without_cheats_may_not_fly() {
     let worlds = TempWorlds::new("no-cheats");

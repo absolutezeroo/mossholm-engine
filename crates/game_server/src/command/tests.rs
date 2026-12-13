@@ -13,7 +13,7 @@ fn specs() -> CommandSpecs {
         CommandSpec {
             name: "tp".to_owned(),
             description: "Teleport".to_owned(),
-            capability: "core.teleport".to_owned(),
+            capability: "mossholm.teleport".to_owned(),
             args: vec![
                 ArgSpec::required(
                     "x",
@@ -35,13 +35,13 @@ fn specs() -> CommandSpecs {
         CommandSpec {
             name: "say".to_owned(),
             description: "Say".to_owned(),
-            capability: "core.chat".to_owned(),
+            capability: "mossholm.chat".to_owned(),
             args: vec![ArgSpec::required("message", ArgKind::Rest)],
         },
         CommandSpec {
             name: "admin:kick".to_owned(),
             description: "Kick".to_owned(),
-            capability: "core.kick".to_owned(),
+            capability: "mossholm.kick".to_owned(),
             args: vec![ArgSpec::required("player", ArgKind::Word)],
         },
     ] {
@@ -169,7 +169,7 @@ fn each_failure_names_its_span() {
 /// same span, nothing tells them apart.
 #[test]
 fn a_forbidden_command_reads_as_unknown() {
-    let only_chat = |spec: &CommandSpec| spec.capability == "core.chat";
+    let only_chat = |spec: &CommandSpec| spec.capability == "mossholm.chat";
     // Whatever follows the name, valid or not, missing or extra: nothing after it is looked
     // at (review of D5-1: parsing the arguments first would have told them apart).
     for args in [" someone", "", " a b", " \"open"] {
@@ -213,11 +213,15 @@ fn a_spec_names_a_capability_and_valid_argument_names() {
         vec![word("a"), word("a")],
     ] {
         assert!(matches!(
-            specs.register(spec("core.test", args)),
+            specs.register(spec("mossholm.test", args)),
             Err(SpecError::InvalidArgName(_))
         ));
     }
-    assert!(specs.register(spec("core.test", vec![word("a")])).is_ok());
+    assert!(
+        specs
+            .register(spec("mossholm.test", vec![word("a")]))
+            .is_ok()
+    );
 }
 
 #[test]
@@ -225,7 +229,7 @@ fn malformed_specs_are_refused_at_registration() {
     let spec = |name: &str, args: Vec<ArgSpec>| CommandSpec {
         name: name.to_owned(),
         description: String::new(),
-        capability: "core.test".to_owned(),
+        capability: "mossholm.test".to_owned(),
         args,
     };
     let mut specs = specs();

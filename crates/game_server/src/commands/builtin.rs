@@ -1,6 +1,6 @@
-//! The built-in commands everyone may run (capability `core.basic`): `/help [command]` and
-//! `/whoami`. Their replies are message keys the client renders (`core.help.list`,
-//! `core.help.command`, `core.help.unknown`, `core.whoami`, and `core.whoami.console` for the
+//! The built-in commands everyone may run (capability `mossholm.basic`): `/help [command]` and
+//! `/whoami`. Their replies are message keys the client renders (`mossholm.help.list`,
+//! `mossholm.help.command`, `mossholm.help.unknown`, `mossholm.whoami`, and `mossholm.whoami.console` for the
 //! operator console).
 
 use bevy::prelude::*;
@@ -44,10 +44,10 @@ fn help(
     if let Some(ArgValue::Word(name)) = call.args.first() {
         return match registry.specs().get(name).filter(|spec| runnable(spec)) {
             Some(spec) => Ok(ReplyText::new(
-                "core.help.command",
+                "mossholm.help.command",
                 &[&spec.name, &spec.description],
             )),
-            None => Err(ReplyText::new("core.help.unknown", &[name])),
+            None => Err(ReplyText::new("mossholm.help.unknown", &[name])),
         };
     }
     let mut packed: Vec<String> = Vec::new();
@@ -68,7 +68,7 @@ fn help(
         }
     }
     let args: Vec<&str> = packed.iter().map(String::as_str).collect();
-    Ok(ReplyText::new("core.help.list", &args))
+    Ok(ReplyText::new("mossholm.help.list", &args))
 }
 
 /// `/whoami`: the issuer's role and player number (none before its player exists); the
@@ -78,12 +78,18 @@ fn whoami(
     players: Query<'_, '_, (&ControlledBy, &SessionPlayer)>,
 ) -> CommandResult {
     let Some(link) = call.link() else {
-        return Ok(ReplyText::new("core.whoami.console", &[&call.rights.role]));
+        return Ok(ReplyText::new(
+            "mossholm.whoami.console",
+            &[&call.rights.role],
+        ));
     };
     let player = players
         .iter()
         .find(|(owner, _)| owner.owner == link)
         .map(|(_, session)| session.player.get().to_string())
         .unwrap_or_default();
-    Ok(ReplyText::new("core.whoami", &[&call.rights.role, &player]))
+    Ok(ReplyText::new(
+        "mossholm.whoami",
+        &[&call.rights.role, &player],
+    ))
 }

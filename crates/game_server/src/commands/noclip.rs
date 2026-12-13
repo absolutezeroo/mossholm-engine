@@ -1,8 +1,8 @@
-//! `/noclip [on|off]` (capability `core.noclip`, a cheat; ADR 0031, step D5-8b): turns the
+//! `/noclip [on|off]` (capability `mossholm.noclip`, a cheat; ADR 0031, step D5-8b): turns the
 //! issuer's own noclip on or off. Noclip is a held mode of the client's input
 //! (`MoveInput::NOCLIP`, honoured by the simulation only while flying and with
 //! `MoveAbilities::noclip`), so the server holds no noclip state of its own: the reply says
-//! which way to turn (`core.noclip.on` or `core.noclip.off`) and the issuer's client sets its
+//! which way to turn (`mossholm.noclip.on` or `mossholm.noclip.off`) and the issuer's client sets its
 //! toggle from it (a client key is a later decision). Without an argument it turns the other
 //! way from the mode the player's latest input holds. A modified client gains nothing from
 //! this command: it could set the bit anyway, and the simulation ignores it without the
@@ -41,7 +41,7 @@ fn noclip(
     links: Query<'_, '_, &LinkIdentity>,
     players: Query<'_, '_, &PlayerInput>,
 ) -> CommandResult {
-    let no_player = || ReplyText::new("core.noclip.no_player", &[]);
+    let no_player = || ReplyText::new("mossholm.noclip.no_player", &[]);
     let link = call.link().ok_or_else(no_player)?;
     let input = links
         .get(link)
@@ -62,13 +62,13 @@ fn noclip(
         .id(FLY)
         .is_some_and(|id| call.rights.capabilities.contains(id));
     if on && !may_fly {
-        return Err(ReplyText::new("core.noclip.needs_fly", &[]));
+        return Err(ReplyText::new("mossholm.noclip.needs_fly", &[]));
     }
     Ok(ReplyText::new(
         if on {
-            "core.noclip.on"
+            "mossholm.noclip.on"
         } else {
-            "core.noclip.off"
+            "mossholm.noclip.off"
         },
         &[],
     ))

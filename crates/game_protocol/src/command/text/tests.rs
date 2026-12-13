@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn the_console_is_told_it_is_the_console() {
     assert_eq!(
-        reply_text(&ReplyText::new("core.whoami.console", &["owner"])),
+        reply_text(&ReplyText::new("mossholm.whoami.console", &["owner"])),
         "You are the server console (owner)."
     );
 }

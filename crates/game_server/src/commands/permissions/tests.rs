@@ -124,7 +124,7 @@ fn the_owner_gives_a_role_applied_at_once_and_recorded() {
     let (mut app, host, guest) = host_and_guest();
     assert_eq!(
         command(&mut app, host, "role 2 moderator"),
-        done("core.role.set", &["2", MODERATOR])
+        done("mossholm.role.set", &["2", MODERATOR])
     );
     assert_eq!(rights(&app, guest).role, MODERATOR);
     assert_eq!(stored(&app, guest), role(MODERATOR));
@@ -132,7 +132,7 @@ fn the_owner_gives_a_role_applied_at_once_and_recorded() {
     // The default role clears it.
     assert_eq!(
         command(&mut app, host, "role 2 player"),
-        done("core.role.set", &["2", PLAYER])
+        done("mossholm.role.set", &["2", PLAYER])
     );
     assert_eq!(rights(&app, guest).role, PLAYER);
     assert_eq!(stored(&app, guest), StoredGrants::default());
@@ -144,7 +144,7 @@ fn a_role_already_held_changes_nothing() {
     let (mut app, host, _) = host_and_guest();
     assert_eq!(
         command(&mut app, host, "role 2 player"),
-        done("core.role.unchanged", &["2", PLAYER])
+        done("mossholm.role.unchanged", &["2", PLAYER])
     );
     assert!(
         !recorded(&app, 2),
@@ -153,7 +153,7 @@ fn a_role_already_held_changes_nothing() {
     let _ = online(&mut app, 3, IdentityKey::dev_client(3), role(MODERATOR));
     assert_eq!(
         command(&mut app, host, "role 3 moderator"),
-        done("core.role.unchanged", &["3", MODERATOR])
+        done("mossholm.role.unchanged", &["3", MODERATOR])
     );
     assert!(!recorded(&app, 3));
 }
@@ -179,14 +179,22 @@ fn the_rules_refuse_and_change_nothing() {
     );
     let _ = other_admin;
     let cases = [
-        (admin, "role 3 moderator", "core.rule.target_not_below"),
-        (admin, "role 4 admin", "core.rule.role_not_below"),
-        (admin, "role 2 moderator", "core.rule.self_change"),
-        (admin, "role 1 player", "core.rule.owner"),
-        (admin, "grant 3 core.kick", "core.rule.target_not_below"),
-        (admin, "revoke 1 core.kick", "core.rule.owner"),
-        (admin, "revoke 3 core.kick", "core.rule.target_not_below"),
-        (admin, "revoke 2 core.kick", "core.rule.self_change"),
+        (admin, "role 3 moderator", "mossholm.rule.target_not_below"),
+        (admin, "role 4 admin", "mossholm.rule.role_not_below"),
+        (admin, "role 2 moderator", "mossholm.rule.self_change"),
+        (admin, "role 1 player", "mossholm.rule.owner"),
+        (
+            admin,
+            "grant 3 mossholm.kick",
+            "mossholm.rule.target_not_below",
+        ),
+        (admin, "revoke 1 mossholm.kick", "mossholm.rule.owner"),
+        (
+            admin,
+            "revoke 3 mossholm.kick",
+            "mossholm.rule.target_not_below",
+        ),
+        (admin, "revoke 2 mossholm.kick", "mossholm.rule.self_change"),
     ];
     for (link, line, key) in cases {
         let outcome = command(&mut app, link, line);
@@ -202,7 +210,7 @@ fn the_rules_refuse_and_change_nothing() {
     // An admin may give a role below its own.
     assert_eq!(
         command(&mut app, admin, "role 4 moderator"),
-        done("core.role.set", &["4", MODERATOR])
+        done("mossholm.role.set", &["4", MODERATOR])
     );
     let _ = owner;
 }
@@ -211,7 +219,11 @@ fn the_rules_refuse_and_change_nothing() {
 #[test]
 fn a_player_without_the_capability_cannot_run_them() {
     let (mut app, _, guest) = host_and_guest();
-    for line in ["role 1 admin", "grant 1 core.kick", "revoke 1 core.kick"] {
+    for line in [
+        "role 1 admin",
+        "grant 1 mossholm.kick",
+        "revoke 1 mossholm.kick",
+    ] {
         assert!(matches!(
             command(&mut app, guest, line),
             CommandOutcome::Failed {
@@ -229,11 +241,11 @@ fn a_grant_counts_at_once_until_its_end_and_a_revoke_takes_it_back() {
         .world()
         .resource::<ServerRights>()
         .capabilities
-        .id("core.kick")
+        .id("mossholm.kick")
         .unwrap();
     assert_eq!(
-        command(&mut app, host, "grant 2 core.kick 10"),
-        done("core.grant.done", &["2", "core.kick"])
+        command(&mut app, host, "grant 2 mossholm.kick 10"),
+        done("mossholm.grant.done", &["2", "mossholm.kick"])
     );
     let granted = rights(&app, guest);
     assert!(granted.capabilities.contains(kick));
@@ -241,17 +253,17 @@ fn a_grant_counts_at_once_until_its_end_and_a_revoke_takes_it_back() {
     assert_eq!(stored(&app, guest).capabilities.len(), 1);
     assert!(recorded(&app, 2));
     // Granted again for good: the end goes.
-    command(&mut app, host, "grant 2 core.kick");
+    command(&mut app, host, "grant 2 mossholm.kick");
     assert_eq!(
         stored(&app, guest).capabilities,
         [StoredCapability {
-            name: "core.kick".to_owned(),
+            name: "mossholm.kick".to_owned(),
             expires_ms: None,
         }]
     );
     assert_eq!(
-        command(&mut app, host, "revoke 2 core.kick"),
-        done("core.revoke.done", &["2", "core.kick"])
+        command(&mut app, host, "revoke 2 mossholm.kick"),
+        done("mossholm.revoke.done", &["2", "mossholm.kick"])
     );
     assert!(!rights(&app, guest).capabilities.contains(kick));
     assert!(stored(&app, guest).capabilities.is_empty());
@@ -266,13 +278,17 @@ fn what_cannot_be_granted_or_revoked_is_refused() {
         let outcome = command(app, host, line);
         assert!(refused_with(&outcome, key), "{line}: {outcome:?}");
     };
-    refused(&mut app, "revoke 2 core.kick", "core.revoke.none");
-    refused(&mut app, "grant 2 mymod.nothing", "core.capability.unknown");
-    refused(&mut app, "grant 9 core.kick", "core.target.offline");
-    refused(&mut app, "role 9 moderator", "core.target.offline");
-    refused(&mut app, "role 2 emperor", "core.role.unknown");
-    // No cheats in this world: the owner does not hold core.fly, so cannot grant it.
-    refused(&mut app, "grant 2 core.fly", "core.rule.not_held");
+    refused(&mut app, "revoke 2 mossholm.kick", "mossholm.revoke.none");
+    refused(
+        &mut app,
+        "grant 2 mymod.nothing",
+        "mossholm.capability.unknown",
+    );
+    refused(&mut app, "grant 9 mossholm.kick", "mossholm.target.offline");
+    refused(&mut app, "role 9 moderator", "mossholm.target.offline");
+    refused(&mut app, "role 2 emperor", "mossholm.role.unknown");
+    // No cheats in this world: the owner does not hold mossholm.fly, so cannot grant it.
+    refused(&mut app, "grant 2 mossholm.fly", "mossholm.rule.not_held");
     assert!(!recorded(&app, 2));
 }
 
@@ -295,8 +311,8 @@ fn a_player_holds_at_most_max_grants() {
             .collect(),
     };
     let _ = online(&mut app, 2, IdentityKey::dev_client(2), full);
-    let outcome = command(&mut app, host, "grant 2 core.kick");
-    assert!(refused_with(&outcome, "core.grant.full"), "{outcome:?}");
+    let outcome = command(&mut app, host, "grant 2 mossholm.kick");
+    assert!(refused_with(&outcome, "mossholm.grant.full"), "{outcome:?}");
 }
 
 /// While the saves are halted nothing changes (a change that cannot be recorded must not be
@@ -306,7 +322,10 @@ fn nothing_changes_while_the_saves_are_halted() {
     let (mut app, host, guest) = host_and_guest();
     app.world_mut().resource_mut::<ChunkSaves>().halt("test");
     let outcome = command(&mut app, host, "role 2 moderator");
-    assert!(refused_with(&outcome, "core.saves.halted"), "{outcome:?}");
+    assert!(
+        refused_with(&outcome, "mossholm.saves.halted"),
+        "{outcome:?}"
+    );
     assert_eq!(rights(&app, guest).role, PLAYER);
     assert_eq!(stored(&app, guest), StoredGrants::default());
 }
@@ -340,7 +359,7 @@ fn the_owner_names_an_admin_in_a_world_without_cheats() {
     assert!(!app.world().resource::<ServerRights>().cheats_allowed);
     assert_eq!(
         command(&mut app, host, "role 2 admin"),
-        done("core.role.set", &["2", ADMIN])
+        done("mossholm.role.set", &["2", ADMIN])
     );
     assert_eq!(rights(&app, guest).role, ADMIN);
 }
@@ -358,13 +377,13 @@ fn a_role_beyond_the_assigners_rights_is_refused() {
             id: "warden".to_owned(),
             rank: 100,
             parent: Some(PLAYER.to_owned()),
-            capabilities: vec!["core.kick".to_owned(), "core.see_hidden".to_owned()],
+            capabilities: vec!["mossholm.kick".to_owned(), "mossholm.see_hidden".to_owned()],
             all: false,
             max_fly_speed: None,
         });
         server.roles = Roles::build(&server.capabilities, &defs).unwrap().0;
     }
-    // A builder (rank 0 role + the assign grant) that lacks core.kick, over a visitor.
+    // A builder (rank 0 role + the assign grant) that lacks mossholm.kick, over a visitor.
     let issuer = online(
         &mut app,
         2,
@@ -372,18 +391,18 @@ fn a_role_beyond_the_assigners_rights_is_refused() {
         StoredGrants {
             role: Some(MODERATOR.to_owned()),
             capabilities: vec![StoredCapability {
-                name: "core.role.assign".to_owned(),
+                name: "mossholm.role.assign".to_owned(),
                 expires_ms: None,
             }],
         },
     );
     let _ = online(&mut app, 3, IdentityKey::dev_client(3), role("visitor"));
-    // The moderator holds core.kick: warden (kick, see_hidden) is within its rights.
+    // The moderator holds mossholm.kick: warden (kick, see_hidden) is within its rights.
     assert_eq!(
         command(&mut app, issuer, "role 3 warden"),
-        done("core.role.set", &["3", "warden"])
+        done("mossholm.role.set", &["3", "warden"])
     );
-    // Without core.see_hidden it would exceed them: a player with only the assign grant.
+    // Without mossholm.see_hidden it would exceed them: a player with only the assign grant.
     let weak = online(
         &mut app,
         4,
@@ -391,7 +410,7 @@ fn a_role_beyond_the_assigners_rights_is_refused() {
         StoredGrants {
             role: None,
             capabilities: vec![StoredCapability {
-                name: "core.role.assign".to_owned(),
+                name: "mossholm.role.assign".to_owned(),
                 expires_ms: None,
             }],
         },
@@ -399,8 +418,8 @@ fn a_role_beyond_the_assigners_rights_is_refused() {
     let _ = online(&mut app, 5, IdentityKey::dev_client(5), role("visitor"));
     let outcome = command(&mut app, weak, "role 5 warden");
     assert!(
-        refused_with(&outcome, "core.rule.role_not_below")
-            || refused_with(&outcome, "core.rule.role_exceeds_actor"),
+        refused_with(&outcome, "mossholm.rule.role_not_below")
+            || refused_with(&outcome, "mossholm.rule.role_exceeds_actor"),
         "{outcome:?}"
     );
     // At a rank above warden's, only the rights are missing.
@@ -410,7 +429,7 @@ fn a_role_beyond_the_assigners_rights_is_refused() {
     }
     let outcome = command(&mut app, weak, "role 5 warden");
     assert!(
-        refused_with(&outcome, "core.rule.role_exceeds_actor"),
+        refused_with(&outcome, "mossholm.rule.role_exceeds_actor"),
         "{outcome:?}"
     );
 }
@@ -423,9 +442,9 @@ fn the_recorded_changes_name_the_issuer_and_the_end() {
     command(&mut app, host, "role 2 moderator");
     command(&mut app, host, "role 2 player");
     let before = crate::commands::now_ms();
-    command(&mut app, host, "grant 2 core.kick 10");
+    command(&mut app, host, "grant 2 mossholm.kick 10");
     let after = crate::commands::now_ms();
-    command(&mut app, host, "revoke 2 core.kick");
+    command(&mut app, host, "revoke 2 mossholm.kick");
     let changes = batch(&mut app);
     let actor = PermissionActor::Player(id(1));
     assert_eq!(changes.len(), 4, "{changes:?}");
@@ -455,7 +474,7 @@ fn the_recorded_changes_name_the_issuer_and_the_end() {
     };
     assert_eq!(
         (*grant_actor, *target, capability.as_str()),
-        (actor, id(2), "core.kick")
+        (actor, id(2), "mossholm.kick")
     );
     assert!(
         (before + 600_000..=after + 600_000).contains(end),
@@ -466,7 +485,7 @@ fn the_recorded_changes_name_the_issuer_and_the_end() {
         PermissionChange::Revoke {
             actor,
             target: id(2),
-            capability: "core.kick".to_owned(),
+            capability: "mossholm.kick".to_owned(),
         }
     );
 }
@@ -489,7 +508,7 @@ fn only_who_may_grant_a_capability_revokes_it() {
         StoredGrants {
             role: Some(MODERATOR.to_owned()),
             capabilities: vec![StoredCapability {
-                name: "core.capability.grant".to_owned(),
+                name: "mossholm.capability.grant".to_owned(),
                 expires_ms: None,
             }],
         },
@@ -501,16 +520,19 @@ fn only_who_may_grant_a_capability_revokes_it() {
         StoredGrants::default(),
     );
     assert_eq!(
-        command(&mut app, host, "grant 3 core.role.assign"),
-        done("core.grant.done", &["3", "core.role.assign"])
+        command(&mut app, host, "grant 3 mossholm.role.assign"),
+        done("mossholm.grant.done", &["3", "mossholm.role.assign"])
     );
-    let outcome = command(&mut app, moderator, "revoke 3 core.role.assign");
-    assert!(refused_with(&outcome, "core.rule.not_held"), "{outcome:?}");
+    let outcome = command(&mut app, moderator, "revoke 3 mossholm.role.assign");
+    assert!(
+        refused_with(&outcome, "mossholm.rule.not_held"),
+        "{outcome:?}"
+    );
     // What the moderator holds, it may take back.
-    command(&mut app, host, "grant 3 core.kick");
+    command(&mut app, host, "grant 3 mossholm.kick");
     assert_eq!(
-        command(&mut app, moderator, "revoke 3 core.kick"),
-        done("core.revoke.done", &["3", "core.kick"])
+        command(&mut app, moderator, "revoke 3 mossholm.kick"),
+        done("mossholm.revoke.done", &["3", "mossholm.kick"])
     );
 }
 
@@ -526,15 +548,15 @@ fn a_configured_admin_keeps_its_floor_and_is_not_demoted_by_a_command() {
         .insert(id(2));
     // Its rights at spawn would be admin; here the grant computes them again.
     assert_eq!(
-        command(&mut app, host, "grant 2 core.kick"),
-        done("core.grant.done", &["2", "core.kick"])
+        command(&mut app, host, "grant 2 mossholm.kick"),
+        done("mossholm.grant.done", &["2", "mossholm.kick"])
     );
     assert_eq!(rights(&app, guest).role, ADMIN);
     let changes_before = batch(&mut app).len();
     assert_eq!(changes_before, 1);
     let outcome = command(&mut app, host, "role 2 moderator");
     assert!(
-        refused_with(&outcome, "core.rule.configured_admin"),
+        refused_with(&outcome, "mossholm.rule.configured_admin"),
         "{outcome:?}"
     );
     assert!(batch(&mut app).is_empty(), "nothing recorded");
@@ -557,7 +579,7 @@ fn an_inert_grant_is_revoked_by_a_higher_rank_only() {
         role: Some(ADMIN.to_owned()),
         capabilities: vec![
             StoredCapability {
-                name: "core.fly".to_owned(),
+                name: "mossholm.fly".to_owned(),
                 expires_ms: None,
             },
             StoredCapability {
@@ -569,14 +591,14 @@ fn an_inert_grant_is_revoked_by_a_higher_rank_only() {
     let _ = online(&mut app, 3, IdentityKey::dev_client(3), inert);
     let outcome = command(&mut app, admin, "revoke 3 mymod.gone");
     assert!(
-        refused_with(&outcome, "core.rule.target_not_below"),
+        refused_with(&outcome, "mossholm.rule.target_not_below"),
         "{outcome:?}"
     );
-    // No cheats here: core.fly is held by nobody, yet the owner takes it back.
-    for name in ["mymod.gone", "core.fly"] {
+    // No cheats here: mossholm.fly is held by nobody, yet the owner takes it back.
+    for name in ["mymod.gone", "mossholm.fly"] {
         assert_eq!(
             command(&mut app, host, &format!("revoke 3 {name}")),
-            done("core.revoke.done", &["3", name])
+            done("mossholm.revoke.done", &["3", name])
         );
     }
 }
@@ -610,30 +632,33 @@ fn a_lan_guests_changes_last_its_session() {
     let (mut app, host, guest) = host_and_lan_guest();
     assert_eq!(
         command(&mut app, host, "role 3 moderator"),
-        done("core.role.set.session", &["3", MODERATOR])
+        done("mossholm.role.set.session", &["3", MODERATOR])
     );
     assert_eq!(
-        command(&mut app, host, "grant 3 core.role.assign"),
-        done("core.grant.done.session", &["3", "core.role.assign"])
+        command(&mut app, host, "grant 3 mossholm.role.assign"),
+        done(
+            "mossholm.grant.done.session",
+            &["3", "mossholm.role.assign"]
+        )
     );
     let held = rights(&app, guest);
     assert_eq!(held.role, MODERATOR);
     let server = app.world().resource::<ServerRights>();
     assert!(
         held.capabilities
-            .contains(server.capabilities.id("core.role.assign").unwrap())
+            .contains(server.capabilities.id("mossholm.role.assign").unwrap())
     );
     assert!(!recorded(&app, 3), "nothing recorded");
     assert!(batch(&mut app).is_empty());
     assert_eq!(stored(&app, guest), StoredGrants::default());
     assert_eq!(session(&app, guest).role.as_deref(), Some(MODERATOR));
     assert_eq!(
-        command(&mut app, host, "revoke 3 core.role.assign"),
-        done("core.revoke.done", &["3", "core.role.assign"])
+        command(&mut app, host, "revoke 3 mossholm.role.assign"),
+        done("mossholm.revoke.done", &["3", "mossholm.role.assign"])
     );
     assert_eq!(
         command(&mut app, host, "role 3 player"),
-        done("core.role.set.session", &["3", PLAYER])
+        done("mossholm.role.set.session", &["3", PLAYER])
     );
     assert_eq!(session(&app, guest), StoredGrants::default());
     assert_eq!(rights(&app, guest).role, PLAYER);
@@ -647,10 +672,10 @@ fn remember_keeps_a_lan_guests_changes_and_later_ones_are_recorded() {
     use game_persistence::{PermissionActor, PermissionChange};
     let (mut app, host, guest) = host_and_lan_guest();
     command(&mut app, host, "role 3 moderator");
-    command(&mut app, host, "grant 3 core.role.assign 10");
+    command(&mut app, host, "grant 3 mossholm.role.assign 10");
     assert_eq!(
         command(&mut app, host, "remember 3"),
-        done("core.remember.done", &["3"])
+        done("mossholm.remember.done", &["3"])
     );
     let changes = batch(&mut app);
     let actor = PermissionActor::Player(id(1));
@@ -666,7 +691,7 @@ fn remember_keeps_a_lan_guests_changes_and_later_ones_are_recorded() {
     assert!(matches!(
         &changes[1],
         PermissionChange::Grant { capability, expires_ms: Some(_), .. }
-            if capability == "core.role.assign"
+            if capability == "mossholm.role.assign"
     ));
     assert_eq!(stored(&app, guest).role.as_deref(), Some(MODERATOR));
     assert_eq!(session(&app, guest), StoredGrants::default());
@@ -677,8 +702,8 @@ fn remember_keeps_a_lan_guests_changes_and_later_ones_are_recorded() {
     );
     // Remembered: the next change is recorded.
     assert_eq!(
-        command(&mut app, host, "grant 3 core.kick"),
-        done("core.grant.done", &["3", "core.kick"])
+        command(&mut app, host, "grant 3 mossholm.kick"),
+        done("mossholm.grant.done", &["3", "mossholm.kick"])
     );
     assert_eq!(batch(&mut app).len(), 1);
 }
@@ -696,18 +721,21 @@ fn remember_refuses_what_it_cannot_keep() {
         let outcome = command(app, host, line);
         assert!(refused_with(&outcome, key), "{line}: {outcome:?}");
     };
-    refused(&mut app, "remember 3", "core.remember.nothing");
-    refused(&mut app, "remember 2", "core.remember.not_guest");
-    refused(&mut app, "remember 9", "core.target.offline");
+    refused(&mut app, "remember 3", "mossholm.remember.nothing");
+    refused(&mut app, "remember 2", "mossholm.remember.not_guest");
+    refused(&mut app, "remember 9", "mossholm.target.offline");
     command(&mut app, host, "role 3 moderator");
     command(&mut app, host, "remember 3");
-    refused(&mut app, "remember 3", "core.remember.already");
+    refused(&mut app, "remember 3", "mossholm.remember.already");
     // The saves halted: nothing is remembered (all or none).
     let (mut app, host, guest) = host_and_lan_guest();
     command(&mut app, host, "role 3 moderator");
     app.world_mut().resource_mut::<ChunkSaves>().halt("test");
     let outcome = command(&mut app, host, "remember 3");
-    assert!(refused_with(&outcome, "core.saves.halted"), "{outcome:?}");
+    assert!(
+        refused_with(&outcome, "mossholm.saves.halted"),
+        "{outcome:?}"
+    );
     assert_eq!(stored(&app, guest), StoredGrants::default());
     assert_eq!(session(&app, guest).role.as_deref(), Some(MODERATOR));
 }
@@ -718,7 +746,7 @@ fn remember_follows_the_rules() {
     let (mut app, host, _) = host_and_lan_guest();
     command(&mut app, host, "role 3 admin");
     let moderator = online(&mut app, 4, IdentityKey::dev_client(4), role(MODERATOR));
-    // A moderator lacks core.role.assign: the command is unknown to it.
+    // A moderator lacks mossholm.role.assign: the command is unknown to it.
     assert!(matches!(
         command(&mut app, moderator, "remember 3"),
         CommandOutcome::Failed {
@@ -739,20 +767,26 @@ fn session_grants_count_on_top_of_the_stored_ones() {
     };
     let stored = StoredGrants {
         role: Some(MODERATOR.to_owned()),
-        capabilities: vec![grant("core.kick", None), grant("core.teleport", Some(5))],
+        capabilities: vec![
+            grant("mossholm.kick", None),
+            grant("mossholm.teleport", Some(5)),
+        ],
     };
     let overlay = SessionGrants(StoredGrants {
         role: Some(ADMIN.to_owned()),
-        capabilities: vec![grant("core.teleport", None), grant("core.fly", Some(9))],
+        capabilities: vec![
+            grant("mossholm.teleport", None),
+            grant("mossholm.fly", Some(9)),
+        ],
     });
     let merged = merged_grants(&stored, Some(&overlay));
     assert_eq!(merged.role.as_deref(), Some(ADMIN));
     assert_eq!(
         merged.capabilities,
         [
-            grant("core.fly", Some(9)),
-            grant("core.kick", None),
-            grant("core.teleport", None)
+            grant("mossholm.fly", Some(9)),
+            grant("mossholm.kick", None),
+            grant("mossholm.teleport", None)
         ]
     );
     assert_eq!(merged_grants(&stored, None), stored);
@@ -762,7 +796,7 @@ fn session_grants_count_on_top_of_the_stored_ones() {
     );
 }
 
-/// Step D5-5d (ADR 0031: a change applies at once): `/grant` of `core.fly` to an online player
+/// Step D5-5d (ADR 0031: a change applies at once): `/grant` of `mossholm.fly` to an online player
 /// in a world that allows cheats makes it fly at the next update, at its role's quota, and
 /// `/revoke` takes the flight away as fast (`session::follow_rights`, which runs after the
 /// dispatcher). Fails if the abilities are set at spawn only.
@@ -805,8 +839,8 @@ fn a_fly_grant_and_its_revoke_reach_the_player_at_once() {
     );
 
     assert_eq!(
-        command(&mut app, host, "grant 2 core.fly"),
-        done("core.grant.done", &["2", FLY])
+        command(&mut app, host, "grant 2 mossholm.fly"),
+        done("mossholm.grant.done", &["2", FLY])
     );
     app.update();
     assert_eq!(
@@ -820,14 +854,14 @@ fn a_fly_grant_and_its_revoke_reach_the_player_at_once() {
     );
 
     assert_eq!(
-        command(&mut app, host, "revoke 2 core.fly"),
-        done("core.revoke.done", &["2", FLY])
+        command(&mut app, host, "revoke 2 mossholm.fly"),
+        done("mossholm.revoke.done", &["2", FLY])
     );
     app.update();
     assert_eq!(abilities(&app), MoveAbilities::default(), "revoked at once");
 }
 
-/// Security review of D5-5d: an ended `core.fly` grant stops the flight at its end, at the next
+/// Security review of D5-5d: an ended `mossholm.fly` grant stops the flight at its end, at the next
 /// tick, without the player running any command (`end_grants`; it flew until its next command
 /// before).
 #[test]
@@ -862,7 +896,7 @@ fn an_ended_fly_grant_stops_the_flight_without_any_command() {
     app.world_mut()
         .entity_mut(player)
         .insert(MoveAbilities::default());
-    command(&mut app, host, "grant 2 core.fly 1");
+    command(&mut app, host, "grant 2 mossholm.fly 1");
     app.update();
     assert!(app.world().get::<MoveAbilities>(player).unwrap().fly);
     // The minute passes: its end moved to the past, no command sent.
@@ -888,7 +922,7 @@ fn an_ended_fly_grant_stops_the_flight_without_any_command() {
 fn remember_keeps_only_what_its_issuer_could_give() {
     let (mut app, host, guest) = host_and_lan_guest();
     // A moderator given the assign capability (so it may run `/remember`) but not the grant
-    // one: it could never grant core.kick itself, so it cannot make the owner's grant last.
+    // one: it could never grant mossholm.kick itself, so it cannot make the owner's grant last.
     let limited = online(
         &mut app,
         2,
@@ -896,15 +930,15 @@ fn remember_keeps_only_what_its_issuer_could_give() {
         StoredGrants {
             role: Some(MODERATOR.to_owned()),
             capabilities: vec![StoredCapability {
-                name: "core.role.assign".to_owned(),
+                name: "mossholm.role.assign".to_owned(),
                 expires_ms: None,
             }],
         },
     );
-    command(&mut app, host, "grant 3 core.kick");
+    command(&mut app, host, "grant 3 mossholm.kick");
     let outcome = command(&mut app, limited, "remember 3");
     assert!(
-        refused_with(&outcome, "core.remember.owner_only"),
+        refused_with(&outcome, "mossholm.remember.owner_only"),
         "{outcome:?}"
     );
     assert!(batch(&mut app).is_empty(), "nothing recorded");
@@ -912,7 +946,7 @@ fn remember_keeps_only_what_its_issuer_could_give() {
     // The owner may: it gave it.
     assert_eq!(
         command(&mut app, host, "remember 3"),
-        done("core.remember.done", &["3"])
+        done("mossholm.remember.done", &["3"])
     );
 }
 
@@ -931,23 +965,23 @@ fn only_the_owner_remembers_a_guest() {
     command(&mut app, host, "role 3 moderator");
     let outcome = command(&mut app, admin_guest, "remember 3");
     assert!(
-        refused_with(&outcome, "core.remember.owner_only"),
+        refused_with(&outcome, "mossholm.remember.owner_only"),
         "{outcome:?}"
     );
     assert!(batch(&mut app).is_empty(), "nothing recorded");
     assert_eq!(
         command(&mut app, host, "remember 3"),
-        done("core.remember.done", &["3"])
+        done("mossholm.remember.done", &["3"])
     );
 }
 
-/// Review: a LAN guest's session grant of core.fly also ends at its end, without a command
+/// Review: a LAN guest's session grant of mossholm.fly also ends at its end, without a command
 /// (the ended rights merge the session's grants).
 #[test]
 fn an_ended_session_fly_grant_stops_the_flight() {
     use game_sim::MoveAbilities;
 
-    // Cheats allowed before anyone's rights are computed: the host holds core.fly.
+    // Cheats allowed before anyone's rights are computed: the host holds mossholm.fly.
     let mut app = app();
     app.world_mut()
         .resource_mut::<ServerRights>()
@@ -977,8 +1011,8 @@ fn an_ended_session_fly_grant_stops_the_flight() {
         .entity_mut(player)
         .insert(MoveAbilities::default());
     assert_eq!(
-        command(&mut app, host, "grant 3 core.fly 1"),
-        done("core.grant.done.session", &["3", "core.fly"])
+        command(&mut app, host, "grant 3 mossholm.fly 1"),
+        done("mossholm.grant.done.session", &["3", "mossholm.fly"])
     );
     // A session role too: it must outlive the grant's end (the end merges the session).
     command(&mut app, host, "role 3 moderator");

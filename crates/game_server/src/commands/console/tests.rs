@@ -300,19 +300,19 @@ fn console_lines_run_as_the_owner_on_players_of_any_rank() {
     else {
         panic!("{refused:?}");
     };
-    assert_eq!(text.key.as_str(), "core.rule.target_not_below");
+    assert_eq!(text.key.as_str(), "mossholm.rule.target_not_below");
     assert_eq!(app.world().get::<Rights>(other_admin).unwrap().role, ADMIN);
 
     type_line(&sender, "role 3 moderator");
-    type_line(&sender, "grant 2 core.kick");
-    type_line(&sender, "revoke 2 core.kick");
+    type_line(&sender, "grant 2 mossholm.kick");
+    type_line(&sender, "revoke 2 mossholm.kick");
     dispatch_commands(app.world_mut());
     assert_eq!(
         printed.lines(),
         [
             "Player 3 is now moderator.",
-            "Player 2 now holds core.kick.",
-            "Player 2 no longer holds core.kick as a grant.",
+            "Player 2 now holds mossholm.kick.",
+            "Player 2 no longer holds mossholm.kick as a grant.",
         ]
     );
     assert_eq!(
@@ -330,13 +330,13 @@ fn console_lines_run_as_the_owner_on_players_of_any_rank() {
             PermissionChange::Grant {
                 actor: PermissionActor::Console,
                 target: id(2),
-                capability: "core.kick".to_owned(),
+                capability: "mossholm.kick".to_owned(),
                 expires_ms: None,
             },
             PermissionChange::Revoke {
                 actor: PermissionActor::Console,
                 target: id(2),
-                capability: "core.kick".to_owned(),
+                capability: "mossholm.kick".to_owned(),
             },
         ]
     );
@@ -411,13 +411,13 @@ fn the_console_grants_no_cheat_the_world_forbids() {
         StoredGrants::default(),
     );
     assert!(!app.world().resource::<ServerRights>().cheats_allowed);
-    type_line(&sender, "grant 2 core.fly");
+    type_line(&sender, "grant 2 mossholm.fly");
     dispatch_commands(app.world_mut());
     assert_eq!(
         printed.lines(),
         [
             "You cannot grant a capability you do not hold.",
-            "/[grant 2 core.fly]"
+            "/[grant 2 mossholm.fly]"
         ]
     );
     assert!(batch(&mut app).is_empty());

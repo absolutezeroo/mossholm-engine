@@ -636,7 +636,7 @@ fn replies_are_matched_to_their_line_by_id_and_a_failure_marks_its_part() {
     reply(
         &mut app,
         1,
-        CommandOutcome::Done(ReplyText::new("core.whoami", &["player", "7"])),
+        CommandOutcome::Done(ReplyText::new("mossholm.whoami", &["player", "7"])),
     );
     reply(
         &mut app,
@@ -705,7 +705,7 @@ fn a_reply_arriving_while_closed_is_shown_when_the_console_opens() {
     reply(
         &mut app,
         0,
-        CommandOutcome::Done(ReplyText::new("core.help.list", &["help, whoami"])),
+        CommandOutcome::Done(ReplyText::new("mossholm.help.list", &["help, whoami"])),
     );
     assert_eq!(log(&app), ["/help", "Commands: help, whoami"]);
     open(&mut app);
@@ -790,21 +790,24 @@ fn the_log_keeps_its_newest_lines_and_request_ids_wrap() {
 fn replies_render_the_built_in_keys_in_english_and_others_as_key_and_arguments() {
     let text = |key: &str, args: &[&str]| reply_text(&ReplyText::new(key, args));
     assert_eq!(
-        text("core.help.list", &["help, whoami", "tp"]),
+        text("mossholm.help.list", &["help, whoami", "tp"]),
         "Commands: help, whoami, tp"
     );
-    assert_eq!(text("core.help.list", &[]), "You may run no command.");
+    assert_eq!(text("mossholm.help.list", &[]), "You may run no command.");
     assert_eq!(
-        text("core.help.command", &["tp", "Teleport a player"]),
+        text("mossholm.help.command", &["tp", "Teleport a player"]),
         "/tp: Teleport a player"
     );
-    assert_eq!(text("core.help.unknown", &["fly"]), "Unknown command: /fly");
     assert_eq!(
-        text("core.whoami", &["admin", "42"]),
+        text("mossholm.help.unknown", &["fly"]),
+        "Unknown command: /fly"
+    );
+    assert_eq!(
+        text("mossholm.whoami", &["admin", "42"]),
         "You are admin, player 42."
     );
     assert_eq!(
-        text("core.whoami", &["player", ""]),
+        text("mossholm.whoami", &["player", ""]),
         "You are player (no player yet)."
     );
     // Unknown keys, and known keys with unexpected arguments.
@@ -813,22 +816,25 @@ fn replies_render_the_built_in_keys_in_english_and_others_as_key_and_arguments()
         "mymod.warp.done: home, 3"
     );
     assert_eq!(text("mymod.ok", &[]), "mymod.ok");
-    assert_eq!(text("core.help.command", &["tp"]), "core.help.command: tp");
+    assert_eq!(
+        text("mossholm.help.command", &["tp"]),
+        "mossholm.help.command: tp"
+    );
     // Roles and grants (step D5-5c1).
     assert_eq!(
-        text("core.role.set", &["2", "moderator"]),
+        text("mossholm.role.set", &["2", "moderator"]),
         "Player 2 is now moderator."
     );
     assert_eq!(
-        text("core.revoke.none", &["2", "core.kick"]),
-        "Player 2 was not granted core.kick."
+        text("mossholm.revoke.none", &["2", "mossholm.kick"]),
+        "Player 2 was not granted mossholm.kick."
     );
     assert_eq!(
-        text("core.rule.target_not_below", &[]),
+        text("mossholm.rule.target_not_below", &[]),
         "That player ranks at or above you."
     );
     assert_eq!(
-        text("core.target.offline", &["9"]),
+        text("mossholm.target.offline", &["9"]),
         "Player 9 is not online."
     );
 }
@@ -847,7 +853,7 @@ fn failures_render_in_english() {
     );
     assert_eq!(
         failure_text(&CommandFailure::Refused(ReplyText::new(
-            "core.help.unknown",
+            "mossholm.help.unknown",
             &["ban"]
         ))),
         "Unknown command: /ban"

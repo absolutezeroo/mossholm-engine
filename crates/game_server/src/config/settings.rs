@@ -652,16 +652,16 @@ server_settings! {
             "Modified chunks in memory one player may have edited first, so that one player\n\
              cannot use up max_modified_chunks for everyone; a chunk saved and unloaded\n\
              frees its place, reconnecting does not. Range: 1 to max_modified_chunks.";
-        /// The default role (`player`) holds `core.fly` (ADR 0026, step D5-5d: flight is a
+        /// The default role (`player`) holds `mossholm.fly` (ADR 0026, step D5-5d: flight is a
         /// capability of the roles, ADR 0031), so every role above it too. A cheat: it counts
         /// only in a world that allows cheats. The owner (single player's host) and `admin`
         /// fly there whatever this says.
         allow_flight: bool = false, none,
             "Let every player fly (double tap Space: no gravity, Space up, Ctrl down, Shift\n\
-             faster; collisions stay on): the default role gets the core.fly capability.\n\
+             faster; collisions stay on): the default role gets the mossholm.fly capability.\n\
              Flying is a cheat: only in a world that allows cheats. Off by default; the\n\
              owner (single player's host) and admins fly there anyway, and /grant gives\n\
-             core.fly to one player. Fly speeds are simulation rules (ADR 0026):\n\
+             mossholm.fly to one player. Fly speeds are simulation rules (ADR 0026):\n\
              max_fly_speed only caps them.";
         /// The default role's fly speed quota (ADR 0026 amendment, step D5-5d), inherited by
         /// the roles above it that set none; `FLY_SPEED_MIN..=FLY_SPEED_MAX`. Not the owner's
@@ -1504,7 +1504,7 @@ impl ServerConfig {
             .min(self.max_players.value)
     }
 
-    /// The default role's flight (step D5-5d): `core.fly` if `allow_flight`, and the
+    /// The default role's flight (step D5-5d): `mossholm.fly` if `allow_flight`, and the
     /// `max_fly_speed` quota (`startup::insert_default_role_flight`).
     pub fn default_role_flight(&self) -> DefaultRoleFlight {
         DefaultRoleFlight {

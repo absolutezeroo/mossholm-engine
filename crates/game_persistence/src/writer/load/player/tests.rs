@@ -335,7 +335,7 @@ fn grants_are_loaded_with_the_player_in_one_transaction() {
             change(vec![PermissionChange::Grant {
                 actor: PermissionActor::Console,
                 target: id(1),
-                capability: "core.fly".to_owned(),
+                capability: "mossholm.fly".to_owned(),
                 expires_ms: Some(9),
             }]),
         )
@@ -358,7 +358,7 @@ fn grants_are_loaded_with_the_player_in_one_transaction() {
         })
         .await;
         let fly = StoredCapability {
-            name: "core.fly".to_owned(),
+            name: "mossholm.fly".to_owned(),
             expires_ms: Some(9),
         };
         assert_eq!(

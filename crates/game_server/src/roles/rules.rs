@@ -3,7 +3,7 @@
 //! 1. assign a role only if its rank is strictly below the actor's **and** the actor holds
 //!    every capability the role would give (else a low role configured with high rights would
 //!    hand them out; review of D5-2);
-//! 2. grant a single capability only if the actor holds it and holds `core.capability.grant`;
+//! 2. grant a single capability only if the actor holds it and holds `mossholm.capability.grant`;
 //! 3. act on a player (kick, ban, revoke, teleport, assign) only if its rank is strictly below
 //!    the actor's;
 //! 4. nobody changes their own role or grants;
@@ -77,7 +77,7 @@ pub fn may_act_on(actor: &Actor<'_>, target: Target) -> Result<(), RuleRefusal> 
 
 /// Rule 1, with 3 to 5: whether `actor` may give `target` the role of `role_rank`, whose
 /// effective capabilities (cheats removed where the world forbids them) are
-/// `role_capabilities`; `assign` is `core.role.assign`'s id.
+/// `role_capabilities`; `assign` is `mossholm.role.assign`'s id.
 pub fn may_assign_role(
     actor: &Actor<'_>,
     target: Target,
@@ -105,7 +105,7 @@ pub fn may_assign_role(
 }
 
 /// Rule 2, with 3 to 5: whether `actor` may grant (or revoke) `capability` to `target`;
-/// `grant` is `core.capability.grant`'s id.
+/// `grant` is `mossholm.capability.grant`'s id.
 pub fn may_grant_capability(
     actor: &Actor<'_>,
     target: Target,

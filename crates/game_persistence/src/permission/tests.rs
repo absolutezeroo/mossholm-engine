@@ -19,7 +19,7 @@ fn role_and_capability_names() {
         assert!(!valid_role(role), "{role}");
     }
     let long = "a".repeat(MAX_CAPABILITY_LEN);
-    for name in ["core.fly", "mymod.warp.use", "a.b", long.as_str()] {
+    for name in ["mossholm.fly", "mymod.warp.use", "a.b", long.as_str()] {
         assert!(valid_capability(name), "{name}");
     }
     let too_long = "a".repeat(MAX_CAPABILITY_LEN + 1);
@@ -36,14 +36,14 @@ fn the_decoders_refuse_what_the_server_never_writes() {
         Err(DbError::Corrupt { .. })
     ));
     assert_eq!(
-        capability_from_db("core.fly".to_owned(), Some(5)).unwrap(),
+        capability_from_db("mossholm.fly".to_owned(), Some(5)).unwrap(),
         StoredCapability {
-            name: "core.fly".to_owned(),
+            name: "mossholm.fly".to_owned(),
             expires_ms: Some(5),
         }
     );
     assert!(capability_from_db("core fly".to_owned(), None).is_err());
-    assert!(capability_from_db("core.fly".to_owned(), Some(-1)).is_err());
+    assert!(capability_from_db("mossholm.fly".to_owned(), Some(-1)).is_err());
 }
 
 /// One byte past the audit's subject.
@@ -102,7 +102,7 @@ fn the_schema_checks_its_rows() {
                 grant,
                 vec![
                     Value::Int(1),
-                    Value::Text("core.fly\0X"),
+                    Value::Text("mossholm.fly\0X"),
                     Value::Int(0),
                     Value::Null,
                 ],
@@ -134,7 +134,7 @@ fn the_schema_checks_its_rows() {
                 grant,
                 vec![
                     Value::Int(1),
-                    Value::Text("core.fly"),
+                    Value::Text("mossholm.fly"),
                     Value::Int(0),
                     Value::Int(-5),
                 ],
@@ -143,7 +143,7 @@ fn the_schema_checks_its_rows() {
                 grant,
                 vec![
                     Value::Int(2),
-                    Value::Text("core.fly"),
+                    Value::Text("mossholm.fly"),
                     Value::Int(0),
                     Value::Null,
                 ],
@@ -225,7 +225,7 @@ fn the_schema_checks_its_rows() {
             grant,
             vec![
                 Value::Int(1),
-                Value::Text("core.fly"),
+                Value::Text("mossholm.fly"),
                 Value::Int(0),
                 Value::Null,
             ],
@@ -299,7 +299,7 @@ fn the_permissions_migration_goes_down_and_up_again() {
                     PermissionChange::Grant {
                         actor: PermissionActor::Player(PlayerId::new(1).unwrap()),
                         target: PlayerId::new(1).unwrap(),
-                        capability: "core.fly".to_owned(),
+                        capability: "mossholm.fly".to_owned(),
                         expires_ms: None,
                     },
                 ],

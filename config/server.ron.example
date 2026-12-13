@@ -176,10 +176,10 @@
     // frees its place, reconnecting does not. Range: 1 to max_modified_chunks.
     max_modified_chunks_per_client: 1024,
     // Let every player fly (double tap Space: no gravity, Space up, Ctrl down, Shift
-    // faster; collisions stay on): the default role gets the core.fly capability.
+    // faster; collisions stay on): the default role gets the mossholm.fly capability.
     // Flying is a cheat: only in a world that allows cheats. Off by default; the
     // owner (single player's host) and admins fly there anyway, and /grant gives
-    // core.fly to one player. Fly speeds are simulation rules (ADR 0026):
+    // mossholm.fly to one player. Fly speeds are simulation rules (ADR 0026):
     // max_fly_speed only caps them.
     allow_flight: false,
     // Fastest fly speed level a player of the default role (and the roles above it

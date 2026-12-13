@@ -9,12 +9,12 @@ pub const MAX_CAPABILITY_NAME_LEN: usize = 64;
 /// The capability to fly (ADR 0026, step D5-5d): a player flies iff its effective
 /// capabilities hold it, at its role's fly speed quota (`ResolvedRole::max_fly_speed`). A
 /// cheat: held by nobody in a world that forbids cheats.
-pub const FLY: &str = "core.fly";
+pub const FLY: &str = "mossholm.fly";
 
 /// The capability to noclip (ADR 0031, step D5-8b): `/noclip`, and the simulation honours
 /// `MoveInput::NOCLIP` while flying. A cheat; useless without [`FLY`] (noclip only while
 /// flying).
-pub const NOCLIP: &str = "core.noclip";
+pub const NOCLIP: &str = "mossholm.noclip";
 
 /// A capability's id for this run: an index into [`CapabilitySet`]s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -23,7 +23,7 @@ pub struct CapabilityId(pub u16);
 /// A registered capability.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CapabilityDef {
-    /// `namespace.name` (`core.build`).
+    /// `namespace.name` (`mossholm.build`).
     pub name: String,
     pub description: String,
     /// The built-in roles that hold it without configuration (lower roles pass it upward
@@ -37,27 +37,32 @@ pub struct CapabilityDef {
 /// The engine's own capabilities, registered first: (name, description, default role, cheat).
 pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
     (
-        "core.basic",
+        "mossholm.basic",
         "Run the basic commands (help, whoami)",
         "visitor",
         false,
     ),
-    ("core.chat", "Send chat messages", "visitor", false),
-    ("core.build", "Place and break blocks", "player", false),
-    ("core.kick", "Disconnect a player", "moderator", false),
-    ("core.see_hidden", "See spectators", "moderator", false),
-    ("core.teleport", "Teleport self or others", "admin", true),
+    ("mossholm.chat", "Send chat messages", "visitor", false),
+    ("mossholm.build", "Place and break blocks", "player", false),
+    ("mossholm.kick", "Disconnect a player", "moderator", false),
+    ("mossholm.see_hidden", "See spectators", "moderator", false),
+    (
+        "mossholm.teleport",
+        "Teleport self or others",
+        "admin",
+        true,
+    ),
     (FLY, "Fly", "admin", true),
     (NOCLIP, "Fly through blocks", "admin", true),
-    ("core.spectate", "Become a spectator", "admin", true),
+    ("mossholm.spectate", "Become a spectator", "admin", true),
     (
-        "core.role.assign",
+        "mossholm.role.assign",
         "Assign roles below one's own rank",
         "admin",
         false,
     ),
     (
-        "core.capability.grant",
+        "mossholm.capability.grant",
         "Grant single capabilities one holds",
         "admin",
         false,

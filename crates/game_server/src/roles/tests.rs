@@ -34,17 +34,17 @@ fn the_builtin_tables_are_valid() {
 
 #[test]
 fn capability_names_are_namespaced() {
-    for name in ["core.build", "my_mod.warp.use", "a.b"] {
+    for name in ["mossholm.build", "my_mod.warp.use", "a.b"] {
         assert!(valid_capability_name(name), "{name}");
     }
     let long = format!("a.{}", "b".repeat(MAX_CAPABILITY_NAME_LEN));
     for name in [
         "build",
         "Core.build",
-        "core..build",
+        "mossholm..build",
         ".build",
         "core.",
-        "core.bu ild",
+        "mossholm.bu ild",
         &long,
     ] {
         assert!(!valid_capability_name(name), "{name}");
@@ -57,8 +57,8 @@ fn capability_names_are_namespaced() {
         cheat: false,
     };
     assert_eq!(
-        capabilities.register(def("core.build")),
-        Err(CapabilityError::Duplicate("core.build".to_owned()))
+        capabilities.register(def("mossholm.build")),
+        Err(CapabilityError::Duplicate("mossholm.build".to_owned()))
     );
     assert_eq!(
         capabilities.register(def("Bad")),
@@ -88,9 +88,9 @@ fn roles_inherit_and_admin_holds_everything() {
             .capabilities
             .contains(id(&capabilities, name))
     };
-    assert!(holds(VISITOR, "core.chat") && !holds(VISITOR, "core.build"));
-    assert!(holds(PLAYER, "core.chat") && holds(PLAYER, "core.build"));
-    assert!(holds(MODERATOR, "core.kick") && !holds(MODERATOR, "core.fly"));
+    assert!(holds(VISITOR, "mossholm.chat") && !holds(VISITOR, "mossholm.build"));
+    assert!(holds(PLAYER, "mossholm.chat") && holds(PLAYER, "mossholm.build"));
+    assert!(holds(MODERATOR, "mossholm.kick") && !holds(MODERATOR, "mossholm.fly"));
     for (capability, _) in capabilities.iter() {
         assert!(roles.get(ADMIN).unwrap().capabilities.contains(capability));
     }
@@ -142,15 +142,18 @@ fn bad_role_definitions_are_refused_and_unknown_capabilities_inert() {
         Roles::build(&capabilities, &[owner]).unwrap_err(),
         RoleError::OwnerRank("god".to_owned())
     );
-    let (roles, unknown) =
-        Roles::build(&capabilities, &[role("a", None, &["core.fly", "gone.mod"])]).unwrap();
+    let (roles, unknown) = Roles::build(
+        &capabilities,
+        &[role("a", None, &["mossholm.fly", "gone.mod"])],
+    )
+    .unwrap();
     assert_eq!(unknown, ["gone.mod"]);
     assert!(
         roles
             .get("a")
             .unwrap()
             .capabilities
-            .contains(id(&capabilities, "core.fly"))
+            .contains(id(&capabilities, "mossholm.fly"))
     );
 }
 
@@ -160,8 +163,8 @@ fn bad_role_definitions_are_refused_and_unknown_capabilities_inert() {
 fn cheats_count_only_where_the_world_allows_them() {
     let (capabilities, roles) = built();
     let admin = roles.get(ADMIN).unwrap();
-    let fly = id(&capabilities, "core.fly");
-    let kick = id(&capabilities, "core.kick");
+    let fly = id(&capabilities, "mossholm.fly");
+    let kick = id(&capabilities, "mossholm.kick");
     let strict = Roles::effective(admin, &[], &capabilities, false);
     assert!(!strict.contains(fly) && strict.contains(kick));
     assert!(Roles::effective(admin, &[], &capabilities, true).contains(fly));
@@ -198,11 +201,11 @@ fn one_acts_only_on_lower_ranks_never_on_oneself_nor_the_owner() {
     assert_eq!(may_act_on(&Actor::Console, target(2, OWNER_RANK)), Ok(()));
 }
 
-/// Rule 1: a role is assigned only below one's rank, with `core.role.assign`.
+/// Rule 1: a role is assigned only below one's rank, with `mossholm.role.assign`.
 #[test]
 fn roles_are_assigned_only_below_ones_rank() {
     let (capabilities, roles) = built();
-    let assign = id(&capabilities, "core.role.assign");
+    let assign = id(&capabilities, "mossholm.role.assign");
     let admin_set = roles.get(ADMIN).unwrap().capabilities.clone();
     let admin = Actor::Player {
         player: player(1),
@@ -255,12 +258,12 @@ fn roles_are_assigned_only_below_ones_rank() {
 }
 
 /// Review of D5-2: a low role configured with high rights cannot be handed out by an actor
-/// who lacks them (a moderator given `core.role.assign` assigning a "helper" role that holds
+/// who lacks them (a moderator given `mossholm.role.assign` assigning a "helper" role that holds
 /// everything): the role's capabilities must be the actor's too.
 #[test]
 fn a_role_is_assigned_only_if_the_actor_holds_all_it_gives() {
     let (capabilities, roles) = built();
-    let assign = id(&capabilities, "core.role.assign");
+    let assign = id(&capabilities, "mossholm.role.assign");
     let mut moderator_set = roles.get(MODERATOR).unwrap().capabilities.clone();
     moderator_set.insert(assign);
     let moderator = Actor::Player {
@@ -288,8 +291,8 @@ fn a_role_is_assigned_only_if_the_actor_holds_all_it_gives() {
 #[test]
 fn grants_follow_the_target_rules_and_the_console_grants_anything() {
     let (capabilities, roles) = built();
-    let grant = id(&capabilities, "core.capability.grant");
-    let fly = id(&capabilities, "core.fly");
+    let grant = id(&capabilities, "mossholm.capability.grant");
+    let fly = id(&capabilities, "mossholm.fly");
     let admin_set = roles.get(ADMIN).unwrap().capabilities.clone();
     let admin = Actor::Player {
         player: player(1),
@@ -355,13 +358,13 @@ fn a_parent_ranks_strictly_below_its_child_and_sets_compare_by_bits() {
     assert!(three.is_subset(&wide) && !only.is_subset(&three));
 }
 
-/// Rule 2: a single capability is granted only if held, with `core.capability.grant`.
+/// Rule 2: a single capability is granted only if held, with `mossholm.capability.grant`.
 #[test]
 fn capabilities_are_granted_only_if_held() {
     let (capabilities, _) = built();
-    let grant = id(&capabilities, "core.capability.grant");
-    let fly = id(&capabilities, "core.fly");
-    let kick = id(&capabilities, "core.kick");
+    let grant = id(&capabilities, "mossholm.capability.grant");
+    let fly = id(&capabilities, "mossholm.fly");
+    let kick = id(&capabilities, "mossholm.kick");
     let mut set = CapabilitySet::default();
     set.insert(grant);
     set.insert(kick);

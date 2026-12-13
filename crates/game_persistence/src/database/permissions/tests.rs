@@ -111,8 +111,8 @@ fn changes_are_written_with_their_audit_rows() {
             &db,
             changes(vec![
                 set_role(2, "moderator"),
-                grant(2, "core.fly", Some(5_000)),
-                grant(2, "core.teleport", None),
+                grant(2, "mossholm.fly", Some(5_000)),
+                grant(2, "mossholm.teleport", None),
             ]),
         )
         .await;
@@ -120,18 +120,21 @@ fn changes_are_written_with_their_audit_rows() {
         assert_eq!(
             grants_of(&db, 2).await,
             [
-                ("core.fly".to_owned(), Some(5_000)),
-                ("core.teleport".to_owned(), None)
+                ("mossholm.fly".to_owned(), Some(5_000)),
+                ("mossholm.teleport".to_owned(), None)
             ]
         );
         // Replaced, not duplicated: a new role, a new end.
         commit(
             &db,
-            changes(vec![set_role(2, "admin"), grant(2, "core.fly", None)]),
+            changes(vec![set_role(2, "admin"), grant(2, "mossholm.fly", None)]),
         )
         .await;
         assert_eq!(role_of(&db, 2).await.as_deref(), Some("admin"));
-        assert_eq!(grants_of(&db, 2).await[0], ("core.fly".to_owned(), None));
+        assert_eq!(
+            grants_of(&db, 2).await[0],
+            ("mossholm.fly".to_owned(), None)
+        );
         // Cleared and revoked: the audit names what went.
         commit(
             &db,
@@ -140,7 +143,7 @@ fn changes_are_written_with_their_audit_rows() {
                     actor: PermissionActor::Console,
                     target: id(2),
                 },
-                revoke(2, "core.teleport"),
+                revoke(2, "mossholm.teleport"),
             ]),
         )
         .await;
@@ -156,14 +159,14 @@ fn changes_are_written_with_their_audit_rows() {
                     None,
                     2,
                     p("capability_granted"),
-                    p("core.fly")
+                    p("mossholm.fly")
                 ),
                 (
                     p("console"),
                     None,
                     2,
                     p("capability_granted"),
-                    p("core.teleport")
+                    p("mossholm.teleport")
                 ),
                 (p("player"), Some(1), 2, p("role_set"), p("admin")),
                 (
@@ -171,7 +174,7 @@ fn changes_are_written_with_their_audit_rows() {
                     None,
                     2,
                     p("capability_granted"),
-                    p("core.fly")
+                    p("mossholm.fly")
                 ),
                 (p("console"), None, 2, p("role_cleared"), p("admin")),
                 (
@@ -179,7 +182,7 @@ fn changes_are_written_with_their_audit_rows() {
                     Some(1),
                     2,
                     p("capability_revoked"),
-                    p("core.teleport")
+                    p("mossholm.teleport")
                 ),
             ]
         );
@@ -217,7 +220,7 @@ fn a_missing_row_fails_the_tick_and_halts_the_journal() {
             actor: PermissionActor::Console,
             target: id(2),
         },
-        revoke(2, "core.fly"),
+        revoke(2, "mossholm.fly"),
     ] {
         let temp = TempDir::new("permissions-missing");
         block_on(async {
@@ -283,7 +286,7 @@ fn a_batch_with_names_the_table_refuses_is_invalid() {
         grant(2, "core fly", None),
         grant(2, "ab", None),
         grant(2, &"a".repeat(65), None),
-        grant(2, "core.fly", Some(-1)),
+        grant(2, "mossholm.fly", Some(-1)),
         revoke(2, "CORE.FLY"),
     ] {
         let temp = TempDir::new("permissions-invalid");

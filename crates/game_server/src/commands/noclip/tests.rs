@@ -105,11 +105,17 @@ fn the_owner_turns_noclip_on_and_off_explicitly_or_the_other_way() {
         &StoredGrants::default(),
         0,
     );
-    assert_eq!(command(&mut app, host, "noclip"), done("core.noclip.on"));
-    assert_eq!(command(&mut app, host, "noclip on"), done("core.noclip.on"));
+    assert_eq!(
+        command(&mut app, host, "noclip"),
+        done("mossholm.noclip.on")
+    );
+    assert_eq!(
+        command(&mut app, host, "noclip on"),
+        done("mossholm.noclip.on")
+    );
     assert_eq!(
         command(&mut app, host, "noclip off"),
-        done("core.noclip.off")
+        done("mossholm.noclip.off")
     );
     // The latest input holds the mode: the other way is off.
     let mut app = server_app(true);
@@ -120,8 +126,14 @@ fn the_owner_turns_noclip_on_and_off_explicitly_or_the_other_way() {
         &StoredGrants::default(),
         MoveInput::NOCLIP,
     );
-    assert_eq!(command(&mut app, host, "noclip"), done("core.noclip.off"));
-    assert_eq!(command(&mut app, host, "noclip on"), done("core.noclip.on"));
+    assert_eq!(
+        command(&mut app, host, "noclip"),
+        done("mossholm.noclip.off")
+    );
+    assert_eq!(
+        command(&mut app, host, "noclip on"),
+        done("mossholm.noclip.on")
+    );
 }
 
 #[test]
@@ -160,13 +172,13 @@ fn noclip_without_the_right_to_fly_is_refused() {
     let player = online(&mut app, 2, IdentityKey::dev_client(2), &grants, 0);
     let outcome = command(&mut app, player, "noclip on");
     assert!(
-        refused_with(&outcome, "core.noclip.needs_fly"),
+        refused_with(&outcome, "mossholm.noclip.needs_fly"),
         "{outcome:?}"
     );
     // Off works without flight (a flight grant that ended must not leave the toggle on).
     assert_eq!(
         command(&mut app, player, "noclip off"),
-        done("core.noclip.off")
+        done("mossholm.noclip.off")
     );
 }
 
@@ -179,7 +191,7 @@ fn the_console_and_a_link_without_a_player_have_no_noclip() {
         .rights_of(game_persistence::IdentityProvider::LocalHost);
     let outcome = run_as(app.world_mut(), Issuer::Console, &rights, "noclip on", 256);
     assert!(
-        refused_with(&outcome, "core.noclip.no_player"),
+        refused_with(&outcome, "mossholm.noclip.no_player"),
         "{outcome:?}"
     );
     let link = app
@@ -188,7 +200,7 @@ fn the_console_and_a_link_without_a_player_have_no_noclip() {
         .id();
     let outcome = run(app.world_mut(), link, &rights, "noclip on", 256);
     assert!(
-        refused_with(&outcome, "core.noclip.no_player"),
+        refused_with(&outcome, "mossholm.noclip.no_player"),
         "{outcome:?}"
     );
 }

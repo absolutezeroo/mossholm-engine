@@ -85,7 +85,7 @@ pub fn insert_initial_admins(app: &mut App, config: &ServerConfig, rules: WorldR
 }
 
 /// `server.ron`'s `allow_flight` and `max_fly_speed` (step D5-5d, ADR 0026 folded into ADR
-/// 0031's roles): the default role holds `core.fly` when `flight.fly`, and its fly speed quota
+/// 0031's roles): the default role holds `mossholm.fly` when `flight.fly`, and its fly speed quota
 /// is `flight.max_fly_speed` (the roles above it inherit both unless they set their own). The
 /// roles are built again from the built-in definitions, on the rights the commands plugin
 /// inserted; [`add_server_plugins`] calls it. Flying stays a cheat: it counts only in a world
@@ -110,8 +110,8 @@ pub fn insert_default_role_flight(app: &mut App, flight: DefaultRoleFlight) {
 /// The opened world's own rules, from its `world.ron`: whether it allows cheats (ADR 0031,
 /// step D5-5a). Call after [`add_server_plugins`], in both binaries, before the app runs:
 /// without it the server grants no cheat command (fail closed). In a world without cheats
-/// nobody flies (flying is a cheat, `core.fly`), the owner included and whatever
-/// `allow_flight` says (one `warn` when the default role holds `core.fly`).
+/// nobody flies (flying is a cheat, `mossholm.fly`), the owner included and whatever
+/// `allow_flight` says (one `warn` when the default role holds `mossholm.fly`).
 ///
 /// Also whether a cheat was ever used here (step D5-5a2, [`CheatMark`]): a world already
 /// marked is not marked again.

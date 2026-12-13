@@ -13,7 +13,7 @@
 //!   [`CommandRegistry`] (a command whose capability the link lacks, or names no capability
 //!   registered, reads as unknown: fail closed), runs its handler, a one-shot system
 //!   registered by [`AppCommandExt::add_command`], and answers `WorldToClient::CommandReply`.
-//!   A privileged command (any capability but `core.basic`) is logged at `info` with the
+//!   A privileged command (any capability but `mossholm.basic`) is logged at `info` with the
 //!   player's number and the command's name, never the line; the rest at `debug`. A handler
 //!   that panics is answered as failed. Past `command_silence_after` refusals in a row, a
 //!   flooding link is no longer answered (one `warn`) until it takes a token again.
@@ -65,7 +65,7 @@ use crate::session::{LinkIdentity, SessionPlayer};
 pub const MAX_COMMANDS_PER_FRAME: usize = 4;
 /// The capability of the commands everyone may run (`/help`, `/whoami`): not audited at
 /// `info`.
-pub const BASIC: &str = "core.basic";
+pub const BASIC: &str = "mossholm.basic";
 
 /// This run's capabilities and roles (built-in until D5-5 reads them from configuration).
 #[derive(Resource)]
@@ -286,7 +286,7 @@ pub struct Rights {
     /// D5-5b2: a grant must stop counting at its end, not at the next login).
     pub until_ms: Option<i64>,
     /// The fastest fly speed level it allows (step D5-5d): its role's quota, every level for
-    /// the owner. Counts only while `core.fly` is held (`session::move_abilities`).
+    /// the owner. Counts only while `mossholm.fly` is held (`session::move_abilities`).
     pub max_fly_speed: i8,
 }
 
@@ -518,7 +518,7 @@ pub(crate) fn dispatch_commands(world: &mut World) {
 }
 
 /// Every tick, the links whose grants ended get their rights computed again (security review
-/// of D5-5d): an ended `core.fly` grant must stop the flight at its end, not at the player's
+/// of D5-5d): an ended `mossholm.fly` grant must stop the flight at its end, not at the player's
 /// next command. The wall clock is read only when some link's rights have an end; only links
 /// past theirs are computed (their players found by `ControlledBy`), so the cost follows the
 /// grants that end (INV-30). `session::follow_rights` then applies the change to the player.
@@ -687,7 +687,7 @@ fn run_as(
     }
     let failed_to_run = || {
         failed(
-            CommandFailure::Refused(ReplyText::new("core.command.failed", &[])),
+            CommandFailure::Refused(ReplyText::new("mossholm.command.failed", &[])),
             0,
             line.len(),
         )

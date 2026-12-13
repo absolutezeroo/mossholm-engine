@@ -1,14 +1,14 @@
 //! Movement abilities from rights (ADR 0026 and ADR 0031, step D5-5d): a player flies iff its
-//! link's effective capabilities ([`Rights`]) hold `core.fly` (a cheat: held by nobody, the
+//! link's effective capabilities ([`Rights`]) hold `mossholm.fly` (a cheat: held by nobody, the
 //! owner included, where the world forbids cheats), up to its rights' fly speed quota. Set at
 //! spawn (`join.rs`, which also restores a player saved flying only if it may still fly), then
 //! kept in step by [`follow_rights`] whenever the link's rights change (a command, a grant
 //! that ended): a change applies at once, never at the next login. `MoveAbilities` is
 //! replicated and predicted, so the client follows without code of its own; a player that
-//! loses `core.fly` while flying simply stops flying (`game_sim` honours the fly bit only with
+//! loses `mossholm.fly` while flying simply stops flying (`game_sim` honours the fly bit only with
 //! the ability).
 //!
-//! Noclip (ADR 0031, step D5-8b): `core.noclip` gives `MoveAbilities::noclip`. A player that
+//! Noclip (ADR 0031, step D5-8b): `mossholm.noclip` gives `MoveAbilities::noclip`. A player that
 //! loses noclip (or the flight it needs) while noclipping inside blocks is rescued in the
 //! same pass, before the next simulation step (ADR 0031: "in the same tick"): `placement`'s
 //! rule lifts it out (up to `player_max_rise_blocks`) or sends it to the spawn point; only
@@ -31,9 +31,9 @@ use crate::commands::{Rights, ServerRights};
 use crate::roles::{FLY, NOCLIP};
 use crate::world::{ChunkGeneration, SpawnPoint};
 
-/// The movement abilities `rights` give: flight at the rights' quota with `core.fly`, else
+/// The movement abilities `rights` give: flight at the rights' quota with `mossholm.fly`, else
 /// the default abilities (no flight, the base level: the quota of a player who may not fly is
-/// never sent); noclip with `core.noclip` (inert without flight).
+/// never sent); noclip with `mossholm.noclip` (inert without flight).
 pub fn move_abilities(server: &ServerRights, rights: &Rights) -> MoveAbilities {
     let holds = |name: &str| {
         server

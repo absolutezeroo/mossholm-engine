@@ -1,6 +1,6 @@
-//! Movement abilities from rights (step D5-5d): flight with `core.fly` only, at the rights'
+//! Movement abilities from rights (step D5-5d): flight with `mossholm.fly` only, at the rights'
 //! quota, never where the world forbids cheats; and the system that keeps them in step with
-//! the rights of changed links only; noclip with `core.noclip` (step D5-8b), and the rescue of
+//! the rights of changed links only; noclip with `mossholm.noclip` (step D5-8b), and the rescue of
 //! a player that loses it inside blocks.
 
 use bevy::prelude::*;
@@ -53,7 +53,7 @@ fn flying(max_fly_speed: i8) -> MoveAbilities {
     }
 }
 
-/// Flying at `max_fly_speed` and noclipping (the owner and admins: `core.noclip` is admin's).
+/// Flying at `max_fly_speed` and noclipping (the owner and admins: `mossholm.noclip` is admin's).
 fn noclipping(max_fly_speed: i8) -> MoveAbilities {
     MoveAbilities {
         noclip: true,
@@ -62,7 +62,7 @@ fn noclipping(max_fly_speed: i8) -> MoveAbilities {
 }
 
 /// In a world that allows cheats: the owner flies at every level, an admin too (its role's
-/// quota), a player only with a grant of `core.fly`, at its role's quota; without it, the
+/// quota), a player only with a grant of `mossholm.fly`, at its role's quota; without it, the
 /// default abilities whatever the quota.
 #[test]
 fn flight_comes_with_core_fly_at_the_rights_quota() {
@@ -105,7 +105,7 @@ fn flight_comes_with_core_fly_at_the_rights_quota() {
         abilities_of(
             &server,
             IdentityProvider::DevClient,
-            &stored(Some(MODERATOR), &["core.kick"])
+            &stored(Some(MODERATOR), &["mossholm.kick"])
         ),
         MoveAbilities::default(),
         "another capability gives no flight"
@@ -113,7 +113,7 @@ fn flight_comes_with_core_fly_at_the_rights_quota() {
 }
 
 /// Flying is a cheat: where the world forbids cheats nobody flies, the owner, an admin and a
-/// player granted `core.fly` included.
+/// player granted `mossholm.fly` included.
 #[test]
 fn nobody_flies_where_the_world_forbids_cheats() {
     let server = server(false);
@@ -190,7 +190,7 @@ fn abilities_follow_the_rights_of_changed_links_only() {
     assert_eq!(abilities(&app, changing_player), MoveAbilities::default());
 }
 
-/// `core.noclip` gives the noclip ability, with flight or without (then inert: noclip only
+/// `mossholm.noclip` gives the noclip ability, with flight or without (then inert: noclip only
 /// while flying); nobody noclips where the world forbids cheats.
 #[test]
 fn noclip_comes_with_core_noclip() {

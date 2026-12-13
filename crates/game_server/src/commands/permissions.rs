@@ -5,8 +5,8 @@
 //! rows, its audit row with it) and applied at once: the target's [`Rights`] computed again
 //! and its [`StoredRights`] kept in step, so clearing and revoking are decided from what the
 //! database holds plus what this run recorded, never from a fresh read. While the saves are
-//! halted nothing changes. Replies are keys the client renders (`core.role.*`,
-//! `core.grant.*`, `core.revoke.*`, `core.remember.*`, `core.rule.*`, `core.target.*`). The
+//! halted nothing changes. Replies are keys the client renders (`mossholm.role.*`,
+//! `mossholm.grant.*`, `mossholm.revoke.*`, `mossholm.remember.*`, `mossholm.rule.*`, `mossholm.target.*`). The
 //! dedicated server's operator console (step D5-6) acts as `Actor::Console` (on anyone) and is
 //! recorded as `PermissionActor::Console`.
 //!
@@ -37,9 +37,9 @@ use crate::world::ChunkSaves;
 use game_persistence::IdentityProvider;
 
 /// The capability of `/role`.
-pub const ASSIGN: &str = "core.role.assign";
+pub const ASSIGN: &str = "mossholm.role.assign";
 /// The capability of `/grant` and `/revoke`.
-pub const GRANT: &str = "core.capability.grant";
+pub const GRANT: &str = "mossholm.capability.grant";
 /// Longest grant, in minutes (a year); none: no end.
 pub const MAX_GRANT_MINUTES: i64 = 525_600;
 
@@ -145,7 +145,7 @@ impl PermissionContext<'_, '_> {
         };
         let issuer = self
             .issuer(link)
-            .ok_or_else(|| ReplyText::new("core.target.offline", &[]))?;
+            .ok_or_else(|| ReplyText::new("mossholm.target.offline", &[]))?;
         let actor = Actor::Player {
             player: issuer,
             rank: call.rights.rank,
@@ -157,7 +157,7 @@ impl PermissionContext<'_, '_> {
     /// The online player numbered `raw`, its link and rank.
     fn target(&self, raw: i64) -> Result<Found, ReplyText> {
         let number = raw.to_string();
-        let not_online = || ReplyText::new("core.target.offline", &[&number]);
+        let not_online = || ReplyText::new("mossholm.target.offline", &[&number]);
         let player = u32::try_from(raw)
             .ok()
             .and_then(PlayerId::new)
@@ -209,16 +209,16 @@ impl PermissionContext<'_, '_> {
         // The link first: a change recorded but not applied would leave `StoredRights` out of
         // step, and a later clear or revoke from it would halt the saves.
         if !self.links.contains(target.link) {
-            return Err(ReplyText::new("core.target.offline", &[]));
+            return Err(ReplyText::new("mossholm.target.offline", &[]));
         }
         let session = self.session_only(target.link);
         if !session && !self.saves.record_permission_change(change) {
-            return Err(ReplyText::new("core.saves.halted", &[]));
+            return Err(ReplyText::new("mossholm.saves.halted", &[]));
         }
         let Ok((mut rights, mut stored, identity, mut overlay)) = self.links.get_mut(target.link)
         else {
             // Never: checked above, in the same system.
-            return Err(ReplyText::new("core.target.offline", &[]));
+            return Err(ReplyText::new("mossholm.target.offline", &[]));
         };
         if session {
             update(&mut overlay.0);
@@ -254,14 +254,14 @@ fn word(args: &[ArgValue], index: usize) -> &str {
 /// A rule's refusal, as the client renders it.
 fn refusal(refusal: RuleRefusal) -> ReplyText {
     let key = match refusal {
-        RuleRefusal::RoleNotBelow => "core.rule.role_not_below",
-        RuleRefusal::RoleExceedsActor => "core.rule.role_exceeds_actor",
-        RuleRefusal::NotHeld => "core.rule.not_held",
-        RuleRefusal::MayNotGrant => "core.rule.may_not_grant",
-        RuleRefusal::MayNotAssign => "core.rule.may_not_assign",
-        RuleRefusal::TargetNotBelow => "core.rule.target_not_below",
-        RuleRefusal::SelfChange => "core.rule.self_change",
-        RuleRefusal::Owner => "core.rule.owner",
+        RuleRefusal::RoleNotBelow => "mossholm.rule.role_not_below",
+        RuleRefusal::RoleExceedsActor => "mossholm.rule.role_exceeds_actor",
+        RuleRefusal::NotHeld => "mossholm.rule.not_held",
+        RuleRefusal::MayNotGrant => "mossholm.rule.may_not_grant",
+        RuleRefusal::MayNotAssign => "mossholm.rule.may_not_assign",
+        RuleRefusal::TargetNotBelow => "mossholm.rule.target_not_below",
+        RuleRefusal::SelfChange => "mossholm.rule.self_change",
+        RuleRefusal::Owner => "mossholm.rule.owner",
     };
     ReplyText::new(key, &[])
 }
@@ -276,7 +276,7 @@ fn set_role(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -
     let role = server
         .roles
         .get(&role_id)
-        .ok_or_else(|| ReplyText::new("core.role.unknown", &[&role_id]))?;
+        .ok_or_else(|| ReplyText::new("mossholm.role.unknown", &[&role_id]))?;
     let assign = server
         .capabilities
         .id(ASSIGN)
@@ -304,7 +304,7 @@ fn set_role(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -
             .get(crate::roles::ADMIN)
             .is_some_and(|admin| admin.rank > role.rank);
     if configured {
-        return Err(ReplyText::new("core.rule.configured_admin", &[]));
+        return Err(ReplyText::new("mossholm.rule.configured_admin", &[]));
     }
     let default = role.id == server.default_role;
     let shown = target.player.get().to_string();
@@ -312,9 +312,17 @@ fn set_role(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -
     let actor = recorded_actor;
     let change = match (default, stored_role) {
         // Already so: nothing to record.
-        (true, None) => return Ok(ReplyText::new("core.role.unchanged", &[&shown, &role_id])),
+        (true, None) => {
+            return Ok(ReplyText::new(
+                "mossholm.role.unchanged",
+                &[&shown, &role_id],
+            ));
+        }
         (false, Some(stored)) if stored == role_id => {
-            return Ok(ReplyText::new("core.role.unchanged", &[&shown, &role_id]));
+            return Ok(ReplyText::new(
+                "mossholm.role.unchanged",
+                &[&shown, &role_id],
+            ));
         }
         (true, Some(_)) => PermissionChange::ClearRole {
             actor,
@@ -329,7 +337,7 @@ fn set_role(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -
     let stored = (!default).then(|| role_id.clone());
     let session = context.apply(&target, change, |grants| grants.role = stored)?;
     Ok(ReplyText::new(
-        set_key("core.role.set", session),
+        set_key("mossholm.role.set", session),
         &[&shown, &role_id],
     ))
 }
@@ -348,7 +356,7 @@ fn grant(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> C
     let capability = server
         .capabilities
         .id(&name)
-        .ok_or_else(|| ReplyText::new("core.capability.unknown", &[&name]))?;
+        .ok_or_else(|| ReplyText::new("mossholm.capability.unknown", &[&name]))?;
     // Held by nobody where the world forbids cheats: never granted, the console included
     // (its rule never checks what it holds; the row would be inert and its audit misleading).
     let forbidden_cheat = !server.cheats_allowed
@@ -377,7 +385,7 @@ fn grant(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> C
     let view = context.view(target.link);
     let present = view.capabilities.iter().any(|grant| grant.name == name);
     if !present && view.capabilities.len() >= MAX_GRANTS {
-        return Err(ReplyText::new("core.grant.full", &[&shown]));
+        return Err(ReplyText::new("mossholm.grant.full", &[&shown]));
     }
     let expires_ms = minutes.map(|minutes| now_ms().saturating_add(minutes * 60_000));
     let change = PermissionChange::Grant {
@@ -398,7 +406,7 @@ fn grant(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> C
         grants.capabilities.sort_by(|a, b| a.name.cmp(&b.name));
     })?;
     Ok(ReplyText::new(
-        set_key("core.grant.done", session),
+        set_key("mossholm.grant.done", session),
         &[&shown, &name],
     ))
 }
@@ -442,7 +450,7 @@ fn revoke(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> 
         .iter()
         .any(|grant| grant.name == name);
     if !granted {
-        return Err(ReplyText::new("core.revoke.none", &[&shown, &name]));
+        return Err(ReplyText::new("mossholm.revoke.none", &[&shown, &name]));
     }
     let change = PermissionChange::Revoke {
         actor: recorded_actor,
@@ -453,15 +461,15 @@ fn revoke(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> 
     context.apply(&target, change, move |grants| {
         grants.capabilities.retain(|grant| grant.name != revoked);
     })?;
-    Ok(ReplyText::new("core.revoke.done", &[&shown, &name]))
+    Ok(ReplyText::new("mossholm.revoke.done", &[&shown, &name]))
 }
 
 /// A change's reply key: the session-only form (`<key>.session`) tells the host it goes
 /// with the guest unless remembered.
 fn set_key(key: &'static str, session: bool) -> &'static str {
     match (key, session) {
-        ("core.role.set", true) => "core.role.set.session",
-        ("core.grant.done", true) => "core.grant.done.session",
+        ("mossholm.role.set", true) => "mossholm.role.set.session",
+        ("mossholm.grant.done", true) => "mossholm.grant.done.session",
         (key, _) => key,
     }
 }
@@ -475,7 +483,7 @@ fn remember(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -
     // dedicated server's console, which runs with the owner's rights) may: else a guest made
     // admin for the session could make rights last for good (review of D5-5c2b).
     if call.rights.rank != crate::roles::OWNER_RANK {
-        return Err(ReplyText::new("core.remember.owner_only", &[]));
+        return Err(ReplyText::new("mossholm.remember.owner_only", &[]));
     }
     let target = context.target(number(&call.args, 0))?;
     let (actor, recorded_actor) = context.actor(&call)?;
@@ -489,17 +497,17 @@ fn remember(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -
     .map_err(refusal)?;
     let shown = target.player.get().to_string();
     let Ok((_, stored, identity, overlay)) = context.links.get(target.link) else {
-        return Err(ReplyText::new("core.target.offline", &[&shown]));
+        return Err(ReplyText::new("mossholm.target.offline", &[&shown]));
     };
     if identity.0.provider() != IdentityProvider::LanDevice {
-        return Err(ReplyText::new("core.remember.not_guest", &[&shown]));
+        return Err(ReplyText::new("mossholm.remember.not_guest", &[&shown]));
     }
     if stored.0 != StoredGrants::default() {
-        return Err(ReplyText::new("core.remember.already", &[&shown]));
+        return Err(ReplyText::new("mossholm.remember.already", &[&shown]));
     }
     let kept = overlay.0.clone();
     if kept == StoredGrants::default() {
-        return Err(ReplyText::new("core.remember.nothing", &[&shown]));
+        return Err(ReplyText::new("mossholm.remember.nothing", &[&shown]));
     }
     // Each kept item passes the rule of the command that would give it (security review of
     // D5-5c2b): remembering never makes lasting what the issuer could not give itself (a role
@@ -513,7 +521,7 @@ fn remember(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -
         let role = server
             .roles
             .get(role_id)
-            .ok_or_else(|| ReplyText::new("core.role.unknown", &[role_id]))?;
+            .ok_or_else(|| ReplyText::new("mossholm.role.unknown", &[role_id]))?;
         let assign = server
             .capabilities
             .id(ASSIGN)
@@ -531,12 +539,12 @@ fn remember(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -
             let capability = server
                 .capabilities
                 .id(&grant.name)
-                .ok_or_else(|| ReplyText::new("core.capability.unknown", &[&grant.name]))?;
+                .ok_or_else(|| ReplyText::new("mossholm.capability.unknown", &[&grant.name]))?;
             may_grant_capability(&actor, on, capability, grant_id).map_err(refusal)?;
         }
     }
     if context.saves.halted() {
-        return Err(ReplyText::new("core.saves.halted", &[]));
+        return Err(ReplyText::new("mossholm.saves.halted", &[]));
     }
     let actor = recorded_actor;
     let mut changes = Vec::new();
@@ -558,14 +566,14 @@ fn remember(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -
     for change in changes {
         // Not halted a moment ago, in the same system: every one is recorded.
         if !context.saves.record_permission_change(change) {
-            return Err(ReplyText::new("core.saves.halted", &[]));
+            return Err(ReplyText::new("mossholm.saves.halted", &[]));
         }
     }
     if let Ok((_, mut stored, _, mut overlay)) = context.links.get_mut(target.link) {
         stored.0 = kept;
         overlay.0 = StoredGrants::default();
     }
-    Ok(ReplyText::new("core.remember.done", &[&shown]))
+    Ok(ReplyText::new("mossholm.remember.done", &[&shown]))
 }
 
 #[cfg(test)]

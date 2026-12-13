@@ -866,7 +866,7 @@ fn fly_bit_with_the_capability_flies_on_the_server() {
     assert_eq!((pos.0.x, pos.0.z), (spawn.x, spawn.z), "straight up");
 }
 
-/// ADR 0031 (step D5-8b): the owner of a world that allows cheats holds `core.noclip` and
+/// ADR 0031 (step D5-8b): the owner of a world that allows cheats holds `mossholm.noclip` and
 /// flies down through the ground on the server; a player that may fly but not noclip, sending
 /// the same input (the noclip bit included), lands on it.
 #[test]
@@ -962,7 +962,7 @@ fn a_noclipper_losing_noclip_underground_is_moved_out_on_the_server() {
 }
 
 /// ADR 0026, integrated server, steps S4c-4 and D5-5d: the link marked [`HostLink`] only,
-/// resolved to the `local_host` identity, is the owner, which holds `core.fly` at every speed
+/// resolved to the `local_host` identity, is the owner, which holds `mossholm.fly` at every speed
 /// level without `allow_flight`, in a world that allows cheats only (flying is one). The test
 /// client's netcode id is 1, what the host used to be recognised by: without the marker it is
 /// a development client of the default role and does not fly.
@@ -3059,11 +3059,11 @@ fn a_players_commands_are_answered_in_order_with_its_rights() {
         [
             (
                 1,
-                CommandOutcome::Done(ReplyText::new("core.help.list", &["help, whoami"]))
+                CommandOutcome::Done(ReplyText::new("mossholm.help.list", &["help, whoami"]))
             ),
             (
                 2,
-                CommandOutcome::Done(ReplyText::new("core.whoami", &["player", &player]))
+                CommandOutcome::Done(ReplyText::new("mossholm.whoami", &["player", &player]))
             ),
             (
                 3,
