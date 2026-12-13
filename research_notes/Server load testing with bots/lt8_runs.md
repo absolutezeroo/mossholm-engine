@@ -91,8 +91,8 @@ idle). `validation-2` (pinned): verdict **PASS**, tick p50 1.53 ms, p99 2.04 ms,
   the real binaries (`calibrated` run, 10 bots, 60 s): **0 slow ticks** (was one of 202 ms),
   bots' lateness max 28 ms (was 200.7 ms), join p99 271 ms (was 439 ms: the bots no longer
   pay it at their connection), tick p99 2.04 ms, max 3.36 ms, verdict PASS.
-- Still paying it: the game client, at its first connection (a 200 ms frame on the loading
-  screen); to call at its start-up too. Upstream: lightyear could build the limiter only
+- The game client paid it too, in its first connection's frame: `ClientCorePlugin::build` now
+  calibrates while the app is built (test `game_client` `tests/transport_clock.rs`). Upstream: lightyear could build the limiter only
   when bandwidth limiting is on, or use a clock without calibration.
 
 At 10 players the server uses about 2 ms of its 33.3 ms tick at p99: the next runs climb.

@@ -75,6 +75,10 @@ pub struct ClientCorePlugin;
 
 impl Plugin for ClientCorePlugin {
     fn build(&self, app: &mut App) {
+        // lightyear's link clock calibrates once per process on first use (up to 200 ms of
+        // busy loop): here, while the app is built, rather than in the frame of the first
+        // connection (`game_net::calibrate_transport_clock`).
+        game_net::calibrate_transport_clock();
         // The default unless `ClientSettings::insert_into` put the player's value first.
         app.init_resource::<settings::ViewDistance>();
         // lightyear owns the tick: game_sim's own clock is off (game_net's wiring order).
