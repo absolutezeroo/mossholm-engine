@@ -78,6 +78,8 @@ fn joining_app(identity: &IdentityKey) -> (App, game_persistence::ManualPlayerLo
                 load: None,
                 retry_in: 0,
                 view_request: None,
+                load_events: 0,
+                wait_for: None,
             },
         ))
         .id();
@@ -213,6 +215,7 @@ fn a_player_known_under_another_identity_is_refused() {
                 yaw: 0,
                 flying: false,
             },
+            grants: game_persistence::StoredGrants::default(),
         })));
     app.update();
     let sessions = app.world().resource::<Sessions>();
@@ -221,4 +224,229 @@ fn a_player_known_under_another_identity_is_refused() {
         1
     );
     assert_eq!(sessions.online(), 0);
+}
+
+/// Step D5-5b2: a returning player gets the rights its stored role and grants give, and the
+/// link keeps what is stored; a grant that ended and a role this run does not define count
+/// for nothing. Without the server's rights (an app without commands) it gets none.
+#[test]
+fn a_returning_player_gets_its_stored_role_and_grants() {
+    use crate::commands::{Rights, ServerRights, StoredRights};
+    use game_persistence::{StoredCapability, StoredGrants};
+
+    let grants = |role: &str| StoredGrants {
+        role: Some(role.to_owned()),
+        capabilities: vec![
+            StoredCapability {
+                name: "core.role.assign".to_owned(),
+                expires_ms: None,
+            },
+            StoredCapability {
+                name: "core.capability.grant".to_owned(),
+                expires_ms: Some(1),
+            },
+        ],
+    };
+    let spawn = |app: &mut App, manual: &game_persistence::ManualPlayerLoads, grants| {
+        app.update();
+        manual
+            .next()
+            .unwrap()
+            .answer(Ok(PlayerLookup::Found(StoredPlayer {
+                player: PlayerId::new(5).unwrap(),
+                session: PlayerSession::FIRST,
+                snapshot: PlayerSnapshot {
+                    pos: SubBlockPos::new(0, 0, 0),
+                    yaw: 0,
+                    flying: false,
+                },
+                grants,
+            })));
+        app.update();
+    };
+
+    let identity = IdentityKey::dev_client(1);
+    let (mut app, manual, link) = joining_app(&identity);
+    app.insert_resource(ServerRights::builtin());
+    spawn(&mut app, &manual, grants("moderator"));
+    let server = app.world().resource::<ServerRights>();
+    let id = |name: &str| server.capabilities.id(name).unwrap();
+    let rights = app.world().get::<Rights>(link).expect("rights at spawn");
+    assert_eq!((rights.role.as_str(), rights.rank), ("moderator", 200));
+    assert!(rights.capabilities.contains(id("core.kick")), "the role's");
+    assert!(
+        rights.capabilities.contains(id("core.role.assign")),
+        "its grant"
+    );
+    assert!(
+        !rights.capabilities.contains(id("core.capability.grant")),
+        "a grant that ended"
+    );
+    assert_eq!(
+        app.world().get::<StoredRights>(link),
+        Some(&StoredRights(grants("moderator")))
+    );
+
+    // A role this run does not define: the default one, its grants still counted.
+    let (mut app, manual, link) = joining_app(&identity);
+    app.insert_resource(ServerRights::builtin());
+    spawn(&mut app, &manual, grants("retired_role"));
+    let rights = app.world().get::<Rights>(link).unwrap();
+    assert_eq!(rights.role, crate::roles::PLAYER);
+
+    // No server rights: no rights at all.
+    let (mut app, manual, link) = joining_app(&identity);
+    spawn(&mut app, &manual, grants("moderator"));
+    assert!(app.world().get::<Rights>(link).is_none());
+}
+
+/// Review of D5-5b2 (INV-28): a permission change of the player committed while its load was
+/// in flight makes the answer stale: thrown away, the player is loaded again and spawns with
+/// the new grants (it spawned with the old ones before the fix: a demoted admin kept its
+/// role, and a later revoke from that stale view halted the saves).
+#[test]
+fn a_load_that_predates_a_permission_change_is_loaded_again() {
+    use crate::commands::{Rights, ServerRights};
+    use game_persistence::{
+        Outcome, PermissionActor, PermissionChange, Reply, Request, RequestId, StoredGrants,
+    };
+
+    let player = PlayerId::new(5).unwrap();
+    let found = |grants: StoredGrants| {
+        Ok(PlayerLookup::Found(StoredPlayer {
+            player,
+            session: PlayerSession::FIRST,
+            snapshot: PlayerSnapshot {
+                pos: SubBlockPos::new(0, 0, 0),
+                yaw: 0,
+                flying: false,
+            },
+            grants,
+        }))
+    };
+    let identity = IdentityKey::dev_client(1);
+    let (mut app, manual, link) = joining_app(&identity);
+    app.insert_resource(ServerRights::builtin());
+    app.update();
+    let stale = manual.next().expect("the load started");
+
+    // Meanwhile a change of that player is recorded, sent and committed.
+    {
+        let mut saves = app.world_mut().resource_mut::<ChunkSaves>();
+        assert!(saves.record_permission_change(PermissionChange::SetRole {
+            actor: PermissionActor::Console,
+            target: player,
+            role: "moderator".to_owned(),
+        }));
+        saves.send_with(
+            &crate::world::ChunkMessages::default(),
+            crate::world::SaveSchedule {
+                budget: 0,
+                age_ticks: u32::MAX,
+                max_journal_rows: usize::MAX,
+                now: game_sim::Tick(0),
+            },
+            |request| {
+                assert!(matches!(request, Request::CommitTick(_)));
+                Ok(RequestId(1))
+            },
+        );
+        assert!(saves.on_reply(&Reply {
+            id: RequestId(1),
+            result: Ok(Outcome::TickCommitted(Vec::new())),
+        }));
+    }
+    // The answer the reader read before that commit: the old grants.
+    stale.answer(found(StoredGrants::default()));
+    app.update();
+    assert!(
+        app.world().get::<Rights>(link).is_none(),
+        "the stale answer spawned"
+    );
+    assert_eq!(app.world().resource::<Sessions>().online(), 0);
+    app.update();
+    let fresh = manual.next().expect("loaded again");
+    fresh.answer(found(StoredGrants {
+        role: Some("moderator".to_owned()),
+        capabilities: Vec::new(),
+    }));
+    app.update();
+    let rights = app.world().get::<Rights>(link).expect("spawned");
+    assert_eq!(rights.role, "moderator");
+}
+
+/// The same race the other way round: a change recorded and sent before the load started,
+/// committed after it (the reader may have read before the commit). Only the confirmation
+/// dates it: the answer is thrown away all the same.
+#[test]
+fn a_load_that_predates_the_commit_of_an_earlier_change_is_loaded_again() {
+    use crate::commands::{Rights, ServerRights};
+    use game_persistence::{
+        Outcome, PermissionActor, PermissionChange, Reply, Request, RequestId, StoredGrants,
+    };
+
+    let player = PlayerId::new(5).unwrap();
+    let found = |grants: StoredGrants| {
+        Ok(PlayerLookup::Found(StoredPlayer {
+            player,
+            session: PlayerSession::FIRST,
+            snapshot: PlayerSnapshot {
+                pos: SubBlockPos::new(0, 0, 0),
+                yaw: 0,
+                flying: false,
+            },
+            grants,
+        }))
+    };
+    let identity = IdentityKey::dev_client(1);
+    let (mut app, manual, link) = joining_app(&identity);
+    app.insert_resource(ServerRights::builtin());
+    {
+        let mut saves = app.world_mut().resource_mut::<ChunkSaves>();
+        assert!(saves.record_permission_change(PermissionChange::SetRole {
+            actor: PermissionActor::Console,
+            target: player,
+            role: "moderator".to_owned(),
+        }));
+        saves.send_with(
+            &crate::world::ChunkMessages::default(),
+            crate::world::SaveSchedule {
+                budget: 0,
+                age_ticks: u32::MAX,
+                max_journal_rows: usize::MAX,
+                now: game_sim::Tick(0),
+            },
+            |request| {
+                assert!(matches!(request, Request::CommitTick(_)));
+                Ok(RequestId(1))
+            },
+        );
+    }
+    // The identity is new to this run: nothing tells the join to wait, the load starts.
+    app.update();
+    let stale = manual.next().expect("the load started");
+    assert!(
+        app.world_mut()
+            .resource_mut::<ChunkSaves>()
+            .on_reply(&Reply {
+                id: RequestId(1),
+                result: Ok(Outcome::TickCommitted(Vec::new())),
+            })
+    );
+    stale.answer(found(StoredGrants::default()));
+    app.update();
+    assert!(
+        app.world().get::<Rights>(link).is_none(),
+        "the stale answer spawned"
+    );
+    app.update();
+    manual
+        .next()
+        .expect("loaded again")
+        .answer(found(StoredGrants {
+            role: Some("moderator".to_owned()),
+            capabilities: Vec::new(),
+        }));
+    app.update();
+    assert_eq!(app.world().get::<Rights>(link).unwrap().role, "moderator");
 }

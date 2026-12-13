@@ -177,7 +177,7 @@ fn a_reopened_world_allocates_player_ids_past_the_saved_ones() {
         .0
         .load_blocking(IdentityKey::local_host());
     assert!(
-        matches!(found, Ok(PlayerLookup::Found(stored)) if stored.player == first),
+        matches!(&found, Ok(PlayerLookup::Found(stored)) if stored.player == first),
         "{found:?}"
     );
     drop(world);

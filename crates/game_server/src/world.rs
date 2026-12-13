@@ -63,6 +63,9 @@ pub use limits::WorldLimits;
 pub use prefill::{
     MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS, Prefilled, cylinder, prefill_world,
 };
+/// The checkpoint scheduler's settings, for the join tests that drive the saves by hand.
+#[cfg(test)]
+pub(crate) use save::SaveSchedule;
 pub(crate) use save::commit_chunk_saves;
 pub use save::{
     ChunkSaves, DEFAULT_CHECKPOINT_AGE_TICKS, DEFAULT_CHECKPOINT_EDITS,

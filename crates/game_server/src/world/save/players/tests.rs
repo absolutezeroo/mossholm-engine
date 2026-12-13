@@ -257,3 +257,67 @@ fn a_leave_save_while_a_batch_is_carried_goes_in_the_next_one() {
     assert!(saves.on_reply(&committed(5)));
     assert!(!saves.is_player_unconfirmed(id(1)));
 }
+
+/// Step D5-5b2: a permission change rides the batch after the player rows and keeps its
+/// target unconfirmed until the request carrying it is confirmed; a full queue carries it;
+/// nothing is recorded once halted.
+#[test]
+fn a_permission_change_keeps_its_target_unconfirmed_until_confirmed() {
+    use game_persistence::{PermissionActor, PermissionChange};
+    let change = PermissionChange::SetRole {
+        actor: PermissionActor::Console,
+        target: id(4),
+        role: "moderator".to_owned(),
+    };
+    let mut saves = ChunkSaves::default();
+    assert!(saves.record_permission_change(change.clone()));
+    assert!(saves.is_player_unconfirmed(id(4)));
+    assert!(saves.has_unsent());
+    saves.send_with(&ChunkMessages::default(), DUE_ONLY, |request| {
+        Err(SendError::Full(Box::new(request)))
+    });
+    assert!(
+        saves.is_player_unconfirmed(id(4)),
+        "carried, still unconfirmed"
+    );
+    let batch = send(&mut saves, 9).unwrap();
+    assert_eq!(batch.permissions, std::slice::from_ref(&change));
+    assert!(saves.is_player_unconfirmed(id(4)), "sent, not confirmed");
+    assert!(saves.on_reply(&committed(9)));
+    assert!(!saves.is_player_unconfirmed(id(4)));
+    saves.halt("test");
+    assert!(!saves.record_permission_change(change));
+    assert!(!saves.has_unsent());
+}
+
+/// Review of D5-5b2: a permission change recorded while a batch of its target is carried
+/// keeps the target unconfirmed past that batch's confirmation (`pending` names it).
+#[test]
+fn a_permission_change_recorded_behind_a_carried_batch_keeps_its_target_unconfirmed() {
+    use game_persistence::{PermissionActor, PermissionChange};
+    let mut saves = ChunkSaves::default();
+    assert!(saves.record_new_player(new_player(8)));
+    saves.send_with(&ChunkMessages::default(), DUE_ONLY, |request| {
+        Err(SendError::Full(Box::new(request)))
+    });
+    assert!(saves.record_permission_change(PermissionChange::Grant {
+        actor: PermissionActor::Console,
+        target: id(8),
+        capability: "core.fly".to_owned(),
+        expires_ms: None,
+    }));
+    let carried = send(&mut saves, 7).unwrap();
+    assert!(
+        carried.permissions.is_empty(),
+        "the carried batch goes alone"
+    );
+    assert!(saves.on_reply(&committed(7)));
+    assert!(
+        saves.is_player_unconfirmed(id(8)),
+        "its change is not sent yet"
+    );
+    let next = send(&mut saves, 8).unwrap();
+    assert_eq!(next.permissions.len(), 1);
+    assert!(saves.on_reply(&committed(8)));
+    assert!(!saves.is_player_unconfirmed(id(8)));
+}

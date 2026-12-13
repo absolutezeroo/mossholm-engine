@@ -34,8 +34,8 @@ pub use database::OpenInfo;
 pub use error::{DbError, OpenError, SendError};
 pub use peek::peek_meta;
 pub use permission::{
-    MAX_CAPABILITY_LEN, MAX_ROLE_LEN, PermissionActor, PermissionChange, StoredCapability,
-    StoredGrants, valid_capability, valid_role,
+    MAX_CAPABILITY_LEN, MAX_GRANTS, MAX_ROLE_LEN, PermissionActor, PermissionChange,
+    StoredCapability, StoredGrants, valid_capability, valid_role,
 };
 pub use player::{
     IdentityKey, IdentityProvider, MAX_SUBJECT_LEN, NewPlayer, PlayerJoin, PlayerSave,

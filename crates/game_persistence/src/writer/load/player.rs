@@ -14,6 +14,7 @@ use sqlx::Connection;
 use sqlx::sqlite::SqliteConnection;
 
 use super::LoadRequest;
+use crate::permission::{MAX_GRANTS, StoredGrants, capability_from_db, role_from_db};
 use crate::player::player_id_from_db;
 use crate::{DbError, IdentityKey, PlayerSession, PlayerSnapshot};
 
@@ -21,17 +22,19 @@ use crate::{DbError, IdentityKey, PlayerSession, PlayerSnapshot};
 mod tests;
 
 /// A player as the database holds it: who the identity is, the session its last join
-/// started (the next join moves from it, [`crate::PlayerJoin::new`]) and what its last save
-/// (or its creation) wrote.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// started (the next join moves from it, [`crate::PlayerJoin::new`]), what its last save
+/// (or its creation) wrote, and its stored role and grants (step D5-5b2).
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct StoredPlayer {
     pub player: PlayerId,
     pub session: PlayerSession,
     pub snapshot: PlayerSnapshot,
+    /// What it holds beyond the server's default role (none: the default).
+    pub grants: StoredGrants,
 }
 
 /// What the database knows of an identity.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum PlayerLookup {
     /// Never seen in this world: a first login (allocate a `PlayerId`, spawn at the spawn
     /// point).
@@ -111,9 +114,10 @@ impl PendingPlayerLoad {
     }
 }
 
-/// `identity`'s player and state, read in **one** read transaction: the state is the one
-/// committed with the identity seen, never a later tick's row beside an earlier one (the
-/// same rule as a chunk's checkpoint and journal; items, step I2, will be read in it too).
+/// `identity`'s player, state and grants, read in **one** read transaction: the state and the
+/// grants are the ones committed with the identity seen, never a later tick's rows beside an
+/// earlier one (the same rule as a chunk's checkpoint and journal; items, step I2, will be
+/// read in it too).
 ///
 /// `between` runs after the identity is read, inside the transaction, when it was found (a
 /// test commits a join there to prove the snapshot holds); nothing otherwise.
@@ -140,8 +144,20 @@ pub(super) async fn load_player_with(
             .bind(player)
             .fetch_optional(&mut *tx)
             .await?;
+    let role: Option<String> = sqlx::query_scalar("SELECT role FROM player_role WHERE player = ?1")
+        .bind(player)
+        .fetch_optional(&mut *tx)
+        .await?;
+    // Bounded: one past the most a player may hold, so too many is seen, never allocated.
+    let capabilities: Vec<(String, Option<i64>)> = sqlx::query_as(
+        "SELECT capability, expires_ms FROM player_capability WHERE player = ?1 \
+         ORDER BY capability LIMIT ?2",
+    )
+    .bind(player)
+    .bind(i64::try_from(MAX_GRANTS + 1).unwrap_or(i64::MAX))
+    .fetch_all(&mut *tx)
+    .await?;
     tx.commit().await?;
-
     let player = player_id_from_db("player_identity", player)?;
     let Some((session, x, y, z, yaw, flying)) = state else {
         return Err(DbError::corrupt(
@@ -149,9 +165,23 @@ pub(super) async fn load_player_with(
             format!("player {} has an identity but no state", player.get()),
         ));
     };
+    if capabilities.len() > MAX_GRANTS {
+        return Err(DbError::corrupt(
+            "player_capability",
+            format!("player {} has more than {MAX_GRANTS} grants", player.get()),
+        ));
+    }
+    let grants = StoredGrants {
+        role: role.map(role_from_db).transpose()?,
+        capabilities: capabilities
+            .into_iter()
+            .map(|(name, end)| capability_from_db(name, end))
+            .collect::<Result<_, _>>()?,
+    };
     Ok(PlayerLookup::Found(StoredPlayer {
         player,
         session: PlayerSession::from_db("player_state", session)?,
         snapshot: PlayerSnapshot::from_db("player_state", (x, y, z), yaw, flying)?,
+        grants,
     }))
 }

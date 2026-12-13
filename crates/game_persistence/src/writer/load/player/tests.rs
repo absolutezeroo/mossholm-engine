@@ -17,7 +17,7 @@ use crate::test_support::{
 use crate::writer::load::LoadRequest;
 use crate::{
     DbError, DbSettings, IdentityKey, NewPlayer, PlayerJoin, PlayerLoads, PlayerSave,
-    PlayerSession, PlayerSnapshot, Request, TickBatch, TryLoadError, WorldDb,
+    PlayerSession, PlayerSnapshot, Request, StoredGrants, TickBatch, TryLoadError, WorldDb,
 };
 
 fn id(raw: u32) -> PlayerId {
@@ -115,6 +115,7 @@ fn a_player_load_answers_absent_found_or_corrupt() {
         player: id(1),
         session: PlayerSession::FIRST,
         snapshot: at(10, false),
+        grants: StoredGrants::default(),
     };
     assert_eq!(found(load(&player_loads, dev(7))), created);
     // Another identity is another player, or nobody.
@@ -184,6 +185,7 @@ fn a_join_committed_during_a_load_does_not_reach_it() {
                 player: id(1),
                 session: PlayerSession::FIRST,
                 snapshot: at(10, false),
+                grants: StoredGrants::default(),
             }
         );
         // The next load sees the join.
@@ -312,4 +314,104 @@ fn a_pending_load_is_given_back_until_it_answers() {
     drop(reply);
     let dropped = PendingPlayerLoad { answer };
     assert!(matches!(dropped.try_answer(), Ok(Err(DbError::Closed))));
+}
+
+/// Step D5-5b2: a player's role and grants come with it, read in the same transaction as its
+/// identity: a change committed between the reads is not seen, the next load sees it.
+#[test]
+fn grants_are_loaded_with_the_player_in_one_transaction() {
+    use crate::{PermissionActor, PermissionChange, StoredCapability};
+    let temp = TempDir::new("load-player-grants");
+    block_on(async {
+        let db = open(&temp).await;
+        commit(&db, creating(1, 7, 10)).await;
+        let change = |permissions| TickBatch {
+            permissions,
+            ..TickBatch::default()
+        };
+        commit(
+            &db,
+            change(vec![PermissionChange::Grant {
+                actor: PermissionActor::Console,
+                target: id(1),
+                capability: "core.fly".to_owned(),
+                expires_ms: Some(9),
+            }]),
+        )
+        .await;
+        let mut reader = reader_options(&temp.db(), &DbSettings::default())
+            .connect()
+            .await
+            .unwrap();
+        let identity = IdentityKey::dev_client(7);
+        let loaded = load_player_with(&mut reader, &identity, async || {
+            commit(
+                &db,
+                change(vec![PermissionChange::SetRole {
+                    actor: PermissionActor::Console,
+                    target: id(1),
+                    role: "admin".to_owned(),
+                }]),
+            )
+            .await;
+        })
+        .await;
+        let fly = StoredCapability {
+            name: "core.fly".to_owned(),
+            expires_ms: Some(9),
+        };
+        assert_eq!(
+            found(loaded).grants,
+            StoredGrants {
+                role: None,
+                capabilities: vec![fly.clone()],
+            }
+        );
+        let next = found(load_player_with(&mut reader, &identity, async || {}).await);
+        assert_eq!(
+            next.grants,
+            StoredGrants {
+                role: Some("admin".to_owned()),
+                capabilities: vec![fly],
+            }
+        );
+        reader.close().await.unwrap();
+        db.close().await.unwrap();
+    });
+}
+
+/// Review of D5-5b2: a player holding more grants than `MAX_GRANTS` (a database edited by
+/// hand) is refused as corrupt, never allocated whole.
+#[test]
+fn a_player_with_too_many_grants_is_corrupt() {
+    use crate::{MAX_GRANTS, PermissionActor, PermissionChange};
+    let temp = TempDir::new("load-player-grants-bound");
+    block_on(async {
+        let db = open(&temp).await;
+        commit(&db, creating(1, 7, 10)).await;
+        let grants = (0..=MAX_GRANTS)
+            .map(|i| PermissionChange::Grant {
+                actor: PermissionActor::Console,
+                target: id(1),
+                capability: format!("mod.cap_{i}"),
+                expires_ms: None,
+            })
+            .collect();
+        commit(
+            &db,
+            TickBatch {
+                permissions: grants,
+                ..TickBatch::default()
+            },
+        )
+        .await;
+        let mut reader = reader_options(&temp.db(), &DbSettings::default())
+            .connect()
+            .await
+            .unwrap();
+        let loaded = load_player_with(&mut reader, &IdentityKey::dev_client(7), async || {}).await;
+        assert!(matches!(loaded, Err(DbError::Corrupt { .. })), "{loaded:?}");
+        reader.close().await.unwrap();
+        db.close().await.unwrap();
+    });
 }

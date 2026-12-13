@@ -1731,6 +1731,7 @@ fn stored_player(raw: u32, session: u32, feet: SubBlockPos) -> game_persistence:
             yaw: 0,
             flying: false,
         },
+        grants: game_persistence::StoredGrants::default(),
     }
 }
 
@@ -1917,7 +1918,7 @@ fn a_saved_player_rejoins_from_the_world_database() {
     });
     let found = loads.load_blocking(IdentityKey::dev_client(1));
     assert!(
-        matches!(found, Ok(PlayerLookup::Found(stored)) if stored.session.get() == 2),
+        matches!(&found, Ok(PlayerLookup::Found(stored)) if stored.session.get() == 2),
         "{found:?}"
     );
     drop(net);
@@ -2071,7 +2072,7 @@ fn a_player_that_left_is_saved_where_it_left() {
     net.step_until(|net| !unconfirmed(net));
     let found = loads.load_blocking(IdentityKey::dev_client(1));
     assert!(
-        matches!(found, Ok(PlayerLookup::Found(stored)) if stored.snapshot.pos == left_at),
+        matches!(&found, Ok(PlayerLookup::Found(stored)) if stored.snapshot.pos == left_at),
         "{found:?}, left at {left_at:?}"
     );
     drop(net);

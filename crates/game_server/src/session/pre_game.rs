@@ -342,9 +342,14 @@ impl Refusal<'_, '_, '_> {
         self.sender
             .send::<PreGameChannel>(PreGameToClient::Refused(reason));
         **self.phase = LinkPhase::Refused(reason);
-        commands
-            .entity(link)
-            .remove::<(Joining, EditLimiter, ChunkStream, ReplicationSender)>();
+        commands.entity(link).remove::<(
+            Joining,
+            EditLimiter,
+            ChunkStream,
+            ReplicationSender,
+            crate::commands::Rights,
+            crate::commands::StoredRights,
+        )>();
     }
 }
 

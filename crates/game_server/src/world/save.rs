@@ -41,8 +41,8 @@ use std::collections::BTreeSet;
 
 use bevy::prelude::*;
 use game_persistence::{
-    Checkpoint, ChunkBlob, ChunkKey, DbClient, JournalEdit, NewPlayer, Outcome, PlayerJoin,
-    PlayerSave, Reply, Request, RequestId, SendError, TickBatch,
+    Checkpoint, ChunkBlob, ChunkKey, DbClient, JournalEdit, NewPlayer, Outcome, PermissionChange,
+    PlayerJoin, PlayerSave, Reply, Request, RequestId, SendError, TickBatch,
 };
 use game_protocol::{PlayerId, WorldToClient};
 use game_sim::Tick;
@@ -162,6 +162,19 @@ impl ChunkSaves {
         true
     }
 
+    /// `change` (a player's role or grant, step D5-5b2) rides the tick's batch, after the
+    /// player rows, with its audit row; its target is unconfirmed until the request carrying
+    /// it is confirmed (a join never loads grants older than the server's). Refused (`false`,
+    /// nothing recorded) while halted: the change must then not be applied either.
+    #[must_use]
+    pub fn record_permission_change(&mut self, change: PermissionChange) -> bool {
+        if self.halted {
+            return false;
+        }
+        self.players.permission(change);
+        true
+    }
+
     /// `save` (a player's state at the end of the tick, in its current session) rides the
     /// tick's batch, replacing any save of that player not sent yet (step S4c-7). Refused
     /// (`false`, nothing recorded) while halted.
@@ -178,6 +191,20 @@ impl ChunkSaves {
     #[cfg(test)]
     pub(crate) fn pending_player_saves(&self) -> Vec<PlayerSave> {
         self.players.pending_saves()
+    }
+
+    /// The count of player row events so far: date a player load with it when it starts
+    /// ([`Self::player_changed_since`]).
+    pub fn player_events(&self) -> u64 {
+        self.players.events()
+    }
+
+    /// Whether a load of `player` started at event count `since` may be stale (review of
+    /// D5-5b2, INV-28): something of it is unconfirmed, or a row of it was recorded or
+    /// confirmed since (a row committed after the reader read would be missing from the
+    /// answer: a permission change for a target joining, or offline, would be lost).
+    pub fn player_changed_since(&self, player: PlayerId, since: u64) -> bool {
+        self.is_player_unconfirmed(player) || self.players.touched_since(player, since)
     }
 
     /// Something of `player` is not confirmed by the writer yet: never load its row now (it
@@ -454,6 +481,11 @@ impl ChunkSaves {
         match &reply.result {
             Ok(Outcome::TickCommitted(_)) => {
                 self.confirmations.confirmed(reply.id, chunks);
+                // A confirmation dates the loads too: one started before it may have read the
+                // rows before their commit.
+                for &player in &players {
+                    self.players.touch(player);
+                }
                 self.players.confirmations.confirmed(reply.id, players);
             }
             Ok(other) => {

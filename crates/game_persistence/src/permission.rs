@@ -17,6 +17,9 @@ mod tests;
 pub const MAX_ROLE_LEN: usize = 32;
 /// Longest capability name stored (`player_capability.capability`).
 pub const MAX_CAPABILITY_LEN: usize = 64;
+/// Single grants one player may hold: a load reading more answers `Corrupt` (the database is
+/// untrusted input; the server never grants past it, step D5-5c).
+pub const MAX_GRANTS: usize = 256;
 
 /// Who made a change: a player, or the owner's console (a dedicated server's operator).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -116,10 +119,6 @@ pub fn valid_capability(name: &str) -> bool {
 
 /// A role read back: refused unless the server could have written it (the database is
 /// untrusted input).
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "read by the player load of step D5-5b2")
-)]
 pub(crate) fn role_from_db(role: String) -> Result<String, DbError> {
     if valid_role(&role) {
         Ok(role)
@@ -129,10 +128,6 @@ pub(crate) fn role_from_db(role: String) -> Result<String, DbError> {
 }
 
 /// A grant read back, likewise.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "read by the player load of step D5-5b2")
-)]
 pub(crate) fn capability_from_db(
     name: String,
     expires_ms: Option<i64>,

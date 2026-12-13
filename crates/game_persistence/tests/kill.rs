@@ -81,7 +81,7 @@ use game_persistence::{
     JournalEdit, NewPlayer, OpenInfo, Outcome, PlayerJoin, PlayerLookup, PlayerSave, PlayerSession,
     PlayerSnapshot, Request, SendError, StoredPlayer, TickBatch, WorldDb, failpoints,
 };
-use game_persistence::{PermissionActor, PermissionChange};
+use game_persistence::{PermissionActor, PermissionChange, StoredCapability, StoredGrants};
 use game_protocol::{ChunkPayload, EncodedChunk, PlayerId};
 use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos, SubBlockPos};
 
@@ -254,6 +254,7 @@ impl Workload {
                     player,
                     session: PlayerSession::FIRST,
                     snapshot,
+                    grants: StoredGrants::default(),
                 },
                 role: None,
                 grants: BTreeMap::new(),
@@ -326,6 +327,18 @@ impl Workload {
                     expires_ms,
                 }
             }
+        };
+        // What a load answers: the role, the grants by name (step D5-5b2).
+        model.stored.grants = StoredGrants {
+            role: model.role.clone(),
+            capabilities: model
+                .grants
+                .iter()
+                .map(|(name, expires_ms)| StoredCapability {
+                    name: name.clone(),
+                    expires_ms: *expires_ms,
+                })
+                .collect(),
         };
         batch.permissions.push(change);
         self.audit_rows += 1;

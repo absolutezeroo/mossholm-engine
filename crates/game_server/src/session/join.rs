@@ -27,7 +27,7 @@ use bevy::prelude::*;
 use game_net::{held_input, replicated_player};
 use game_persistence::{
     DbError, IdentityKey, NewPlayer, PendingPlayerLoad, PlayerJoin, PlayerLoadAnswer, PlayerLookup,
-    PlayerSession, PlayerSnapshot, StoredPlayer, TryLoadError,
+    PlayerSession, PlayerSnapshot, StoredGrants, StoredPlayer, TryLoadError,
 };
 use game_protocol::{MoveInput, PlayerId};
 use game_sim::{MoveState, TICK_HZ, Tick, player_bundle};
@@ -38,6 +38,7 @@ use super::FlightPolicy;
 use super::ids::PlayerIds;
 use super::placement::{DEFAULT_MAX_RISE_BLOCKS, Placing, in_world};
 use super::saves::{DEFAULT_SAVE_INTERVAL_TICKS, LastSaved};
+use crate::commands::{ServerRights, StoredRights};
 use crate::edit::{EditLimiter, EditLimits};
 use crate::streaming::{ChunkStream, StreamingLimits};
 use crate::world::{ChunkSaves, SpawnPoint, WorldDatabase, WorldLimits, WorldPlayerLoads};
@@ -216,6 +217,12 @@ pub(crate) struct Joining {
     /// The latest view distance the client asked for while joining (it asks once, when
     /// connected): applied to its chunk stream when the player spawns, never lost.
     view_request: Option<u8>,
+    /// `ChunkSaves::player_events` when the load started: its answer is thrown away when
+    /// the player's rows changed since (review of D5-5b2).
+    load_events: u64,
+    /// A player whose answer was thrown away: wait until nothing of it is unconfirmed
+    /// before loading again.
+    wait_for: Option<PlayerId>,
 }
 
 impl Joining {
@@ -227,7 +234,7 @@ impl Joining {
 }
 
 /// A join that succeeded: the player to spawn.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct Joined {
     player: PlayerId,
     session: PlayerSession,
@@ -238,6 +245,8 @@ struct Joined {
     saved: PlayerSnapshot,
     /// The view distance the client asked for while joining.
     view_request: Option<u8>,
+    /// Its stored role and grants (step D5-5b2): its rights at spawn.
+    grants: StoredGrants,
 }
 
 /// On a player entity: whose it is, and the session its save must carry (the session fence,
@@ -252,6 +261,9 @@ pub struct SessionPlayer {
 enum Answered {
     Step(Step),
     Retry,
+    /// The answer predates a row of its player (recorded or confirmed since the load
+    /// started): thrown away, loaded again once that player is confirmed.
+    Stale(PlayerId),
 }
 
 /// What a join does next.
@@ -267,6 +279,8 @@ enum Step {
         placing: bool,
         /// The snapshot its row holds now.
         saved: PlayerSnapshot,
+        /// Its stored role and grants (none for a new player).
+        grants: StoredGrants,
     },
 }
 
@@ -277,6 +291,8 @@ pub(crate) struct JoinContext<'w> {
     limits: Res<'w, JoinLimits>,
     spawn: Res<'w, SpawnPoint>,
     flight: Res<'w, FlightPolicy>,
+    /// This run's roles (`None` in apps without commands: no rights, fail closed).
+    rights: Option<Res<'w, ServerRights>>,
     edit_limits: Res<'w, EditLimits>,
     streaming: Res<'w, StreamingLimits>,
     sessions: ResMut<'w, Sessions>,
@@ -337,6 +353,7 @@ impl JoinContext<'_> {
                     flying: false,
                 },
                 view_request,
+                grants: StoredGrants::default(),
             };
             self.spawn_player(commands, link, peer, &identity, joined);
             return;
@@ -348,6 +365,8 @@ impl JoinContext<'_> {
             load: None,
             retry_in: 0,
             view_request,
+            load_events: 0,
+            wait_for: None,
         });
     }
 
@@ -362,10 +381,14 @@ impl JoinContext<'_> {
         }
         if let Some(pending) = joining.load.take() {
             return match pending.try_answer() {
-                Ok(answer) => match self.answered(&joining.identity, answer) {
+                Ok(answer) => match self.answered(&joining.identity, answer, joining.load_events) {
                     Answered::Step(step) => step,
                     Answered::Retry => {
                         joining.retry_in = self.world_limits.load_retry_ticks();
+                        Step::Wait
+                    }
+                    Answered::Stale(player) => {
+                        joining.wait_for = Some(player);
                         Step::Wait
                     }
                 },
@@ -378,6 +401,12 @@ impl JoinContext<'_> {
         if joining.retry_in > 0 {
             joining.retry_in -= 1;
             return Step::Wait;
+        }
+        if let Some(player) = joining.wait_for {
+            if self.saves.is_player_unconfirmed(player) {
+                return Step::Wait;
+            }
+            joining.wait_for = None;
         }
         if let Some(&player) = self.sessions.known.get(&joining.identity) {
             if self.sessions.online.contains_key(&player) {
@@ -393,6 +422,7 @@ impl JoinContext<'_> {
         };
         match loads.0.try_load(joining.identity.clone()) {
             Ok(pending) => {
+                joining.load_events = self.saves.player_events();
                 joining.load = Some(pending);
                 Step::Wait
             }
@@ -402,7 +432,12 @@ impl JoinContext<'_> {
         }
     }
 
-    fn answered(&mut self, identity: &IdentityKey, answer: PlayerLoadAnswer) -> Answered {
+    fn answered(
+        &mut self,
+        identity: &IdentityKey,
+        answer: PlayerLoadAnswer,
+        load_events: u64,
+    ) -> Answered {
         Answered::Step(match answer {
             Ok(PlayerLookup::Absent) => {
                 if self.sessions.known.contains_key(identity) {
@@ -414,6 +449,15 @@ impl JoinContext<'_> {
                     return Answered::Step(Step::Refuse(JoinRefusal::Corrupt));
                 }
                 self.create(identity)
+            }
+            Ok(PlayerLookup::Found(stored))
+                if self.saves.player_changed_since(stored.player, load_events) =>
+            {
+                debug!(
+                    player_id = stored.player.get(),
+                    "a player load predates a row of the player: loaded again"
+                );
+                return Answered::Stale(stored.player);
             }
             Ok(PlayerLookup::Found(stored)) => {
                 // The wait for confirmations covers this identity's player only: a player this
@@ -473,6 +517,7 @@ impl JoinContext<'_> {
             feet,
             placing: false,
             saved,
+            grants: StoredGrants::default(),
         }
     }
 
@@ -510,6 +555,7 @@ impl JoinContext<'_> {
             feet,
             placing,
             saved: stored.snapshot,
+            grants: stored.grants,
         }
     }
 
@@ -531,6 +577,7 @@ impl JoinContext<'_> {
             placing,
             saved,
             view_request,
+            grants,
         } = joined;
         let abilities = self.flight.abilities(identity);
         // `insert` after the bundle: it already holds a default `MoveAbilities`, and a bundle
@@ -581,6 +628,17 @@ impl JoinContext<'_> {
             stream,
             ReplicationSender,
         ));
+        // Its rights (step D5-5b2): from what the world database holds of it, and that kept
+        // on the link for the commands that change it. Without the server's rights (an app
+        // without commands), none: fail closed.
+        if let Some(rights) = &self.rights {
+            commands.entity(link).insert(rights.rights_with(
+                identity.provider(),
+                &grants,
+                crate::commands::now_ms(),
+            ));
+        }
+        commands.entity(link).insert(StoredRights(grants));
         self.sessions.online.insert(player, entity);
         // The provider, never the subject (the netcode id of a development client is one).
         info!(
@@ -638,6 +696,7 @@ pub(crate) fn advance_joins(
                 feet,
                 placing,
                 saved,
+                grants,
             } => {
                 let identity = joining.identity.clone();
                 let joined = Joined {
@@ -647,6 +706,7 @@ pub(crate) fn advance_joins(
                     placing,
                     saved,
                     view_request: joining.view_request,
+                    grants,
                 };
                 join.spawn_player(&mut commands, link, remote.0, &identity, joined);
                 true

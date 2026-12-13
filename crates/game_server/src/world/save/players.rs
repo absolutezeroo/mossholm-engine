@@ -1,6 +1,6 @@
 //! The player rows of the tick's batch (steps S4c-5a and S4c-7 of `reports/Player persistence
 //! S4c.md`; ADR 0006 amendment "player persistence design"): players created, joined and saved
-//! this tick,
+//! this tick, and changes of their roles and grants (step D5-5b2, ADR 0031),
 //! committed in the same `CommitTick` as the tick's chunk rows (never a separate request: a
 //! player must never be durable without the chunks it acted on, nor the reverse), and which
 //! of them the writer has not confirmed yet. A player's row is loaded back only once every
@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use game_persistence::{NewPlayer, PlayerJoin, PlayerSave, TickBatch};
+use game_persistence::{NewPlayer, PermissionChange, PlayerJoin, PlayerSave, TickBatch};
 use game_protocol::PlayerId;
 
 use super::confirm::Confirmations;
@@ -25,30 +25,71 @@ pub(super) struct PlayerRows {
     /// Saves not taken into a batch yet: the newest per player (the writer refuses two saves of
     /// one player in a batch).
     saves: BTreeMap<PlayerId, PlayerSave>,
-    /// Players with a row the writer has not confirmed.
+    /// Permission changes, in the order they were made (each with its audit row; written
+    /// after the player rows).
+    permissions: Vec<PermissionChange>,
+    /// Players with a row the writer has not confirmed (a permission change counts for its
+    /// target: its grants must never be loaded while one is in flight).
     pub(super) confirmations: Confirmations<PlayerId>,
+    /// Events of players' rows (one recorded, or confirmed), counted: the dating of a load
+    /// (review of D5-5b2). A load started at count `n` is stale for a player whose last event
+    /// is past `n`: a row recorded after it started, or confirmed after it (committed while
+    /// the reader may already have read).
+    events: u64,
+    /// Each player's last event, for the players with a row this run.
+    last_event: BTreeMap<PlayerId, u64>,
 }
 
 impl PlayerRows {
+    /// An event of `player`'s rows: recorded, or confirmed.
+    pub(super) fn touch(&mut self, player: PlayerId) {
+        self.events = self.events.wrapping_add(1);
+        self.last_event.insert(player, self.events);
+    }
+
+    /// The count of events so far: what a load starting now is dated with.
+    pub(super) fn events(&self) -> u64 {
+        self.events
+    }
+
+    /// Whether `player` had an event since count `since`.
+    pub(super) fn touched_since(&self, player: PlayerId, since: u64) -> bool {
+        self.last_event
+            .get(&player)
+            .is_some_and(|&event| event > since)
+    }
+
     pub(super) fn new_player(&mut self, row: NewPlayer) {
+        self.touch(row.player);
         self.confirmations.recorded(row.player);
         self.new_players.push(row);
     }
 
     pub(super) fn join(&mut self, join: PlayerJoin) {
+        self.touch(join.player());
         self.confirmations.recorded(join.player());
         self.joins.push(join);
     }
 
+    pub(super) fn permission(&mut self, change: PermissionChange) {
+        self.touch(change.target());
+        self.confirmations.recorded(change.target());
+        self.permissions.push(change);
+    }
+
     /// `save` replaces any save of its player not taken into a batch yet.
     pub(super) fn save(&mut self, save: PlayerSave) {
+        self.touch(save.player);
         self.confirmations.recorded(save.player);
         self.saves.insert(save.player, save);
     }
 
     /// Rows recorded and not taken into a batch yet.
     pub(super) fn has_pending(&self) -> bool {
-        !self.new_players.is_empty() || !self.joins.is_empty() || !self.saves.is_empty()
+        !self.new_players.is_empty()
+            || !self.joins.is_empty()
+            || !self.saves.is_empty()
+            || !self.permissions.is_empty()
     }
 
     /// The saves not taken into a batch yet (tests).
@@ -64,6 +105,7 @@ impl PlayerRows {
         batch
             .player_saves
             .extend(std::mem::take(&mut self.saves).into_values());
+        batch.permissions.append(&mut self.permissions);
     }
 
     /// A player is created at most once per batch, and two new players never share an
@@ -82,6 +124,7 @@ impl PlayerRows {
             .map(|row| row.player)
             .chain(self.joins.iter().map(|join| join.player()))
             .chain(self.saves.keys().copied())
+            .chain(self.permissions.iter().map(PermissionChange::target))
     }
 
     /// Drops the pending rows (halted: nothing more is saved; or no world database).
@@ -89,6 +132,7 @@ impl PlayerRows {
         self.new_players.clear();
         self.joins.clear();
         self.saves.clear();
+        self.permissions.clear();
     }
 }
 
@@ -100,6 +144,7 @@ pub(super) fn batch_players(batch: &TickBatch) -> Vec<PlayerId> {
         .map(|row| row.player)
         .chain(batch.joins.iter().map(|join| join.player()))
         .chain(batch.player_saves.iter().map(|save| save.player))
+        .chain(batch.permissions.iter().map(PermissionChange::target))
         .collect();
     players.sort_unstable();
     players.dedup();

@@ -1,8 +1,10 @@
 //! Commands, the server's side (step D5-4, ADR 0031): who may run what, and running it.
 //!
-//! - Each link gets its [`Rights`] when its identity is resolved (`LinkIdentity`): the host is
-//!   the owner (every capability), anyone else the default role (`player`); stored grants come
-//!   with step D5-5. And a [`CommandLimiter`], a token bucket in ticks.
+//! - Each link gets a [`CommandLimiter`] (a token bucket in ticks) when its identity is
+//!   resolved (`LinkIdentity`), and its [`Rights`] when its player spawns
+//!   (`session::join`, step D5-5b2): the host is the owner (every capability), anyone else its
+//!   stored role and grants ([`ServerRights::rights_with`], what the database holds is kept on
+//!   the link as [`StoredRights`]), else the default role (`player`).
 //! - `intents::handle_intents`, the single `ClientIntent` reader, queues each link's command
 //!   lines ([`FrameCommands`], at most [`MAX_COMMANDS_PER_FRAME`] per link and frame, the rest
 //!   dropped and counted).
@@ -24,7 +26,7 @@ use bevy::ecs::system::SystemId;
 use bevy::log::{debug, error, info, warn};
 use bevy::prelude::*;
 use game_net::WorldChannel;
-use game_persistence::IdentityProvider;
+use game_persistence::{IdentityProvider, StoredGrants};
 use game_protocol::{
     BoundedText, CommandFailure, CommandLine, CommandOutcome, ReplyText, WorldToClient,
 };
@@ -85,9 +87,23 @@ impl ServerRights {
         }
     }
 
-    /// The rights of a link of `provider`: the owner for the world's host, else the default
-    /// role, its cheats removed where the world forbids them.
+    /// The rights of a link of `provider` with nothing stored: the owner for the world's
+    /// host, else the default role, its cheats removed where the world forbids them.
     pub fn rights_of(&self, provider: IdentityProvider) -> Rights {
+        self.rights_with(provider, &StoredGrants::default(), 0)
+    }
+
+    /// The rights of a link of `provider` whose player holds `grants` in the world database,
+    /// at `now_ms` (Unix ms, wall clock): the owner for the world's host (never stored),
+    /// else its stored role if this run defines it (a role no longer defined is inert: the
+    /// default one), plus its grants of registered capabilities that have not ended, minus
+    /// the cheats where the world forbids them.
+    pub fn rights_with(
+        &self,
+        provider: IdentityProvider,
+        grants: &StoredGrants,
+        now_ms: i64,
+    ) -> Rights {
         if provider == IdentityProvider::LocalHost {
             let mut capabilities = self.capabilities.all();
             if !self.cheats_allowed {
@@ -97,19 +113,44 @@ impl ServerRights {
                 role: "owner".to_owned(),
                 rank: OWNER_RANK,
                 capabilities,
+                until_ms: None,
             };
         }
-        match self.roles.get(&self.default_role) {
+        let stored_role = grants.role.as_deref().and_then(|id| self.roles.get(id));
+        if let Some(id) = &grants.role
+            && stored_role.is_none()
+        {
+            debug!(role = %id, "a stored role this run does not define: the default one");
+        }
+        let current = || {
+            grants
+                .capabilities
+                .iter()
+                .filter(move |grant| grant.expires_ms.is_none_or(|end| end > now_ms))
+        };
+        let extra: Vec<CapabilityId> = current()
+            .filter_map(|grant| self.capabilities.id(&grant.name))
+            .collect();
+        // The next end among the grants that count: the rights are computed again then.
+        let until_ms = current().filter_map(|grant| grant.expires_ms).min();
+        match stored_role.or_else(|| self.roles.get(&self.default_role)) {
             Some(role) => Rights {
                 role: role.id.clone(),
                 rank: role.rank,
-                capabilities: Roles::effective(role, &[], &self.capabilities, self.cheats_allowed),
+                capabilities: Roles::effective(
+                    role,
+                    &extra,
+                    &self.capabilities,
+                    self.cheats_allowed,
+                ),
+                until_ms,
             },
             // A default role nobody defined: no rights at all (fail closed).
             None => Rights {
                 role: self.default_role.clone(),
                 rank: i32::MIN,
                 capabilities: CapabilitySet::default(),
+                until_ms: None,
             },
         }
     }
@@ -122,12 +163,34 @@ impl ServerRights {
     }
 }
 
+/// What the world database holds of a link's player's role and grants (step D5-5b2), as
+/// loaded at its join and kept in step with the changes recorded since: whether a clear or a
+/// revoke has a row to remove is decided from it, never from a fresh read (a change in flight
+/// would not be seen; a clear without its row halts the saves).
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct StoredRights(pub StoredGrants);
+
+/// Now, in Unix milliseconds (grants' ends; the wall clock is the server's, never the
+/// simulation's).
+pub fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        // A clock before 1970 ends every grant with an end (fail closed).
+        .map_or(i64::MAX, |since| {
+            i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+        })
+}
+
 /// A link's rights: its role, rank and effective capabilities.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct Rights {
     pub role: String,
     pub rank: i32,
     pub capabilities: CapabilitySet,
+    /// The next end (Unix ms) among the grants these rights count: past it, they are
+    /// computed again from [`StoredRights`] before the link's next command (review of
+    /// D5-5b2: a grant must stop counting at its end, not at the next login).
+    pub until_ms: Option<i64>,
 }
 
 /// What a handler receives: the issuing link, its rights, the parsed arguments (one per
@@ -223,24 +286,19 @@ pub(crate) fn plugin(app: &mut App) {
     builtin::register(app);
 }
 
-/// A link's identity is resolved: its rights and its command bucket.
+/// A link's identity is resolved: its command bucket. Its rights come with its player
+/// (`session::join`), which knows its stored grants.
 fn grant_rights(
     add: On<'_, '_, Add<LinkIdentity>>,
-    identities: Query<'_, '_, &LinkIdentity>,
-    rights: Res<'_, ServerRights>,
     limits: Option<Res<'_, CommandLimits>>,
     tick: Option<Res<'_, Tick>>,
     mut commands: Commands<'_, '_>,
 ) {
-    let Ok(identity) = identities.get(add.entity) else {
-        return;
-    };
     let limits = limits.map(|limits| *limits).unwrap_or_default();
     let now = tick.map(|tick| *tick).unwrap_or(Tick(0));
-    commands.entity(add.entity).insert((
-        rights.rights_of(identity.0.provider()),
-        CommandLimiter::new(now, &limits),
-    ));
+    commands
+        .entity(add.entity)
+        .insert(CommandLimiter::new(now, &limits));
 }
 
 /// The wire's failure for a parse error.
@@ -286,7 +344,10 @@ pub(crate) fn dispatch_commands(world: &mut World) {
         .copied()
         .unwrap_or_default()
         .max_bytes;
+    // One read of the wall clock per frame with commands (grants' ends).
+    let now_ms = if lines.is_empty() { 0 } else { now_ms() };
     for (link, request_id, line) in lines {
+        refresh_ended_rights(world, link, now_ms);
         let Some(rights) = world.get::<Rights>(link).cloned() else {
             // No identity yet (or gone): nothing to run as.
             debug!(
@@ -322,6 +383,28 @@ pub(crate) fn dispatch_commands(world: &mut World) {
             });
         }
     }
+}
+
+/// Computes `link`'s rights again when a grant they count has ended (`Rights::until_ms`),
+/// from what is stored ([`StoredRights`]) and its identity; untouched otherwise.
+fn refresh_ended_rights(world: &mut World, link: Entity, now_ms: i64) {
+    let ended = world
+        .get::<Rights>(link)
+        .and_then(|rights| rights.until_ms)
+        .is_some_and(|end| end <= now_ms);
+    if !ended {
+        return;
+    }
+    let (Some(identity), Some(stored), Some(server)) = (
+        world.get::<LinkIdentity>(link),
+        world.get::<StoredRights>(link),
+        world.get_resource::<ServerRights>(),
+    ) else {
+        return;
+    };
+    let rights = server.rights_with(identity.0.provider(), &stored.0, now_ms);
+    debug!(?link, role = %rights.role, "a grant ended: rights computed again");
+    world.entity_mut(link).insert(rights);
 }
 
 /// The player number of `link` (its player's `SessionPlayer`), for the audit log: a stable id

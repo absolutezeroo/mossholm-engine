@@ -375,3 +375,108 @@ fn the_worlds_rules_carry_whether_a_cheat_was_used() {
     crate::insert_world_rules(&mut app, rules(false));
     assert!(!app.world().resource::<CheatMark>().is_recorded());
 }
+
+/// Step D5-5b2: rights from stored grants. The host stays the owner whatever is stored; a
+/// stored role counts, an unknown one is the default; grants count until their end; a cheat
+/// granted counts only where the world allows cheats.
+#[test]
+fn rights_come_from_the_stored_role_and_grants() {
+    use game_persistence::{StoredCapability, StoredGrants};
+    let mut app = app();
+    let grant = |name: &str, expires_ms| StoredCapability {
+        name: name.to_owned(),
+        expires_ms,
+    };
+    let stored = StoredGrants {
+        role: Some("moderator".to_owned()),
+        capabilities: vec![
+            grant("core.role.assign", Some(100)),
+            grant("core.fly", None),
+            grant("mymod.gone", None),
+        ],
+    };
+    let server = app.world().resource::<ServerRights>();
+    let id = |name: &str| server.capabilities.id(name).unwrap();
+    let host = server.rights_with(IdentityProvider::LocalHost, &stored, 50);
+    assert_eq!(host.rank, OWNER_RANK);
+    let guest = server.rights_with(IdentityProvider::LanDevice, &stored, 50);
+    assert_eq!(guest.role, "moderator");
+    assert!(guest.capabilities.contains(id("core.role.assign")));
+    assert!(
+        !guest.capabilities.contains(id("core.fly")),
+        "no cheats here"
+    );
+    let later = server.rights_with(IdentityProvider::LanDevice, &stored, 100);
+    assert!(
+        !later.capabilities.contains(id("core.role.assign")),
+        "ended at its time"
+    );
+    let unknown = StoredGrants {
+        role: Some("retired_role".to_owned()),
+        capabilities: Vec::new(),
+    };
+    let default = server.rights_with(IdentityProvider::DevClient, &unknown, 0);
+    assert_eq!((default.role.as_str(), default.rank), (PLAYER, 0));
+    app.world_mut()
+        .resource_mut::<ServerRights>()
+        .cheats_allowed = true;
+    let server = app.world().resource::<ServerRights>();
+    let guest = server.rights_with(IdentityProvider::LanDevice, &stored, 50);
+    assert!(
+        guest
+            .capabilities
+            .contains(server.capabilities.id("core.fly").unwrap())
+    );
+}
+
+/// Review of D5-5b2: a grant that ends during the session stops counting at the link's next
+/// command (computed again from what is stored), not at its next login.
+#[test]
+fn a_grant_that_ends_during_the_session_stops_counting_at_the_next_command() {
+    use crate::session::LinkIdentity;
+    use game_persistence::{IdentityKey, StoredCapability, StoredGrants};
+    let mut app = app();
+    let stored = StoredGrants {
+        role: None,
+        capabilities: vec![StoredCapability {
+            name: "core.kick".to_owned(),
+            expires_ms: Some(1_000),
+        }],
+    };
+    let server = app.world().resource::<ServerRights>();
+    let kick = server.capabilities.id("core.kick").unwrap();
+    let rights = server.rights_with(IdentityProvider::DevClient, &stored, 500);
+    assert!(rights.capabilities.contains(kick));
+    assert_eq!(rights.until_ms, Some(1_000));
+    let link = app
+        .world_mut()
+        .spawn((
+            rights,
+            StoredRights(stored),
+            LinkIdentity(IdentityKey::dev_client(3)),
+            CommandLimiter::new(game_sim::Tick(0), &CommandLimits::default()),
+        ))
+        .id();
+    // Before its end: untouched.
+    refresh_ended_rights(app.world_mut(), link, 999);
+    assert!(
+        app.world()
+            .get::<Rights>(link)
+            .unwrap()
+            .capabilities
+            .contains(kick)
+    );
+    // Through the dispatcher, with the real clock long past the end.
+    app.world_mut().resource_mut::<FrameCommands>().push(
+        link,
+        1,
+        game_protocol::CommandLine::new("kick someone").unwrap(),
+    );
+    dispatch_commands(app.world_mut());
+    let rights = app.world().get::<Rights>(link).unwrap();
+    assert!(
+        !rights.capabilities.contains(kick),
+        "an ended grant still counted"
+    );
+    assert_eq!(rights.until_ms, None);
+}
