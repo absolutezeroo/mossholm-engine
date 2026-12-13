@@ -256,13 +256,13 @@ fn write_interval(
         return;
     };
     let link_bytes = file.link_bytes(&streams);
-    let row = Row::Interval(Interval::new(
+    let row = Row::Interval(Box::new(Interval::new(
         &metrics,
         histograms.interval(),
         file.elapsed(),
         file.dropped,
         link_bytes,
-    ));
+    )));
     histograms.reset_interval();
     file.send(row);
 }
@@ -325,7 +325,9 @@ fn micros(duration: Duration) -> u64 {
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Row {
     Header(Header),
-    Interval(Interval),
+    // Boxed: an interval row is several times the others (clippy::large_enum_variant); one
+    // allocation per interval, never per tick. Serde writes a box as its content.
+    Interval(Box<Interval>),
     End(End),
 }
 
