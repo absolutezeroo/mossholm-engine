@@ -1,11 +1,18 @@
 //! Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded
 //! (report "Modular content and voxel mods", ADR 0009).
 //!
-//! A block has three identities: its namespaced name (`core:stone`, stable on disk and in
-//! content files), its `BlockId` (index in this registry), and its flags (looked up by id
-//! in flat tables, cheap enough for the mesher and the simulation's inner loops).
+//! A block state has three identities: its state key (`core:stone`, or `core:oak_log[axis=y]`
+//! once blocks have properties: ADR 0033, [`StateKey`]; stable on disk and in content files),
+//! its `BlockId` (index in this registry), and its flags (looked up by id in flat tables,
+//! cheap enough for the mesher and the simulation's inner loops).
+
+use std::collections::BTreeMap;
 
 use crate::chunk::storage::BlockId;
+
+mod state_key;
+
+pub use state_key::{MAX_PROPERTIES, StateKey, StateKeyError};
 
 /// Name of the block that must be registered first, as `BlockId(0)`.
 pub const AIR_NAME: &str = "core:air";
@@ -91,6 +98,10 @@ pub enum RegistryError {
     Duplicate(String),
     #[error("invalid block name {0:?}: expected `namespace:path` with `[a-z0-9_]` parts")]
     InvalidName(String),
+    /// A state key whose properties are not sorted by name (ADR 0033): a registry holds the
+    /// canonical form only, so one state has one key.
+    #[error("state key {0:?} does not list its properties sorted by name")]
+    NotCanonical(String),
     #[error("{0} blocks exceed the 65536 a `BlockId` can address")]
     TooMany(usize),
     /// The name is cut to its first bytes here: it may come from a hostile snapshot.
@@ -107,6 +118,8 @@ pub struct BlockRegistry {
     names: Vec<String>,
     flags: Vec<BlockFlags>,
     colors: Vec<[u8; 3]>,
+    /// Key → id, for [`BlockRegistry::id_of`] (step B1-1: a linear scan before).
+    index: BTreeMap<String, BlockId>,
 }
 
 impl BlockRegistry {
@@ -132,8 +145,13 @@ impl BlockRegistry {
         }
         let mut seen = std::collections::BTreeSet::new();
         for def in &defs {
-            if !is_valid_name(&def.name) {
-                return Err(RegistryError::InvalidName(def.name.clone()));
+            // A state key (ADR 0033): a bare name or one with sorted properties.
+            match StateKey::parse(&def.name) {
+                Err(_) => return Err(RegistryError::InvalidName(def.name.clone())),
+                Ok(key) if !key.is_canonical() => {
+                    return Err(RegistryError::NotCanonical(def.name.clone()));
+                }
+                Ok(_) => {}
             }
             let unknown = def.flags.0 & !BlockFlags::KNOWN.0;
             if unknown != 0 {
@@ -150,8 +168,11 @@ impl BlockRegistry {
             names: Vec::with_capacity(defs.len()),
             flags: Vec::with_capacity(defs.len()),
             colors: Vec::with_capacity(defs.len()),
+            index: BTreeMap::new(),
         };
-        for def in defs {
+        // `defs.len()` is at most 65536 (checked above), so every index fits in u16.
+        for (id, def) in (0..=u16::MAX).map(BlockId).zip(defs) {
+            registry.index.insert(def.name.clone(), id);
             registry.names.push(def.name);
             registry.flags.push(def.flags);
             registry.colors.push(def.color);
@@ -207,12 +228,9 @@ impl BlockRegistry {
         self.colors.get(usize::from(id.0)).copied()
     }
 
-    // ponytail: linear scan; names are looked up at load time only. Add a BTreeMap index
-    // if a hot path ever needs it.
+    /// The id of the state key `name` (exact, canonical text), in O(log n).
     pub fn id_of(&self, name: &str) -> Option<BlockId> {
-        let index = self.names.iter().position(|n| n == name)?;
-        // `new` caps the length at 65536, so every index fits in u16.
-        u16::try_from(index).ok().map(BlockId)
+        self.index.get(name).copied()
     }
 }
 
@@ -306,6 +324,49 @@ mod tests {
         assert!(flags.contains(BlockFlags::SOLID) && flags.contains(BlockFlags::OPAQUE));
         assert!(!flags.contains(BlockFlags::BREAKABLE) && !flags.contains(BlockFlags::PLACEABLE));
         assert_eq!(r.name(BlockId(42)), None);
+    }
+
+    #[test]
+    fn state_keys_are_registered_canonical_and_found_by_key() {
+        let registry = BlockRegistry::new(vec![
+            def(AIR_NAME, BlockFlags::default()),
+            def("core:oak_log[axis=x]", solid()),
+            def("core:oak_log[axis=y]", solid()),
+            def("core:furnace[facing=north,lit=false]", solid()),
+        ])
+        .unwrap();
+        assert_eq!(registry.id_of("core:oak_log[axis=y]"), Some(BlockId(2)));
+        assert_eq!(
+            registry.id_of("core:furnace[facing=north,lit=false]"),
+            Some(BlockId(3))
+        );
+        assert_eq!(registry.id_of("core:oak_log"), None, "exact keys only");
+        assert_eq!(registry.id_of(AIR_NAME), Some(BlockId::AIR));
+        // One state, one key: unsorted properties are refused, and so is a malformed list.
+        assert_eq!(
+            BlockRegistry::new(vec![
+                def(AIR_NAME, BlockFlags::default()),
+                def("core:furnace[lit=false,facing=north]", solid()),
+            ]),
+            Err(RegistryError::NotCanonical(
+                "core:furnace[lit=false,facing=north]".into()
+            ))
+        );
+        for bad in [
+            "core:log[]",
+            "core:log[axis]",
+            "core:log[axis=y",
+            "core:log[a=b,a=c]",
+        ] {
+            assert_eq!(
+                BlockRegistry::new(vec![
+                    def(AIR_NAME, BlockFlags::default()),
+                    def(bad, solid())
+                ]),
+                Err(RegistryError::InvalidName(bad.into())),
+                "{bad}"
+            );
+        }
     }
 
     #[test]

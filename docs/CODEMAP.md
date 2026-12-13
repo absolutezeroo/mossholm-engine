@@ -53,7 +53,9 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_client::terrain::chunks`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
   - uses: `chunk::storage`
-  - used by: `mesher`, `mesher::greedy`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::ids`, `game_content::content_hash`, `game_content::pack`, `game_content::snapshot`, `game_content::worldgen`, `game_persistence::database`, `game_persistence::request` and 22 more
+  - used by: `mesher`, `mesher::greedy`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::ids`, `game_content::content_hash`, `game_content::pack`, `game_content::snapshot`, `game_content::worldgen`, `game_persistence::database` and 23 more
+- **`registry::state_key`** `crates/game_voxel/src/registry/state_key.rs`: State keys (step B1-1, ADR 0033): the text that names one block state, the block's name followed by its properties, `core:oak_logaxis=y`.
+  - uses: `registry`
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
