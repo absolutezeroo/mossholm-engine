@@ -89,6 +89,8 @@ impl Plugin for ServerPlugin {
             // The UDP guards: outside peers ignored, unauthenticated links reaped (LAN-1).
             .add_plugins(lan::plugin)
             .add_plugins(cheats::plugin)
+            // Which players each client receives (ADR 0032).
+            .add_plugins(player_interest::plugin)
             .add_plugins((
                 session::plugin,
                 edit::plugin,

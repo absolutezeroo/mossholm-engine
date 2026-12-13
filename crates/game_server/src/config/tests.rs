@@ -1130,3 +1130,35 @@ fn admins_are_player_numbers_listed_once() {
             .any(|(field, _)| field == "admins")
     );
 }
+
+/// ADR 0032 (step IM-4): the interest radius never passes the drawn terrain. Set past it, the
+/// start is refused; left to its default, it follows a lowered `streaming_radius`.
+#[test]
+fn the_interest_radius_stays_within_the_drawn_terrain() {
+    let default = config(None, &[]).interest_limits();
+    assert_eq!(
+        (
+            default.radius,
+            default.hysteresis,
+            default.crossings_per_tick
+        ),
+        (4, 1, 256)
+    );
+    let lowered = config(Some("(streaming_radius: 4)"), &[]).interest_limits();
+    assert_eq!(lowered.radius, 2, "the default follows the drawn radius");
+    let set = config(
+        Some("(entity_interest_radius: 3, entity_interest_hysteresis: 2, interest_crossings_per_tick: 9)"),
+        &[],
+    )
+    .interest_limits();
+    assert_eq!(
+        (set.radius, set.hysteresis, set.crossings_per_tick),
+        (3, 2, 9)
+    );
+    let refused = errors(
+        Some("(streaming_radius: 4, entity_interest_radius: 3)"),
+        &[],
+    );
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert_eq!(refused[0].0, "entity_interest_radius");
+}

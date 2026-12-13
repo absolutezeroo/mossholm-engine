@@ -55,6 +55,18 @@
     // Excess plus dropped chunk acks after which a client's stream is throttled.
     // Range: 1 to 65536.
     streaming_ack_abuse_threshold: 64,
+    // Players are sent to the clients whose player is within this many chunk
+    // columns (32 blocks each, square around the player).
+    // Range: 1 to 6, and at most streaming_radius - 2 (the drawn terrain).
+    entity_interest_radius: 4,
+    // Extra chunk columns before a visible player is hidden again, so that walking
+    // along a border does not show and hide it over and over.
+    // Range: 1 to 4.
+    entity_interest_hysteresis: 1,
+    // Players changing chunk column whose visibility is updated per tick; the rest
+    // wait for the next ticks (bounds the work of a crowd crossing at once).
+    // Range: 1 to 4096.
+    interest_crossings_per_tick: 256,
     // Server ticks (30 per second) between two view distance changes applied to a
     // client (its requests in between replace the pending one). A client's view
     // distance is capped by streaming_radius.

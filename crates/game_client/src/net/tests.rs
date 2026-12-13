@@ -8,6 +8,7 @@
 mod conditions;
 mod edits;
 mod harness;
+mod interest;
 mod players;
 mod registry;
 mod session;

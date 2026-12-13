@@ -57,6 +57,10 @@ use crate::metrics::{
     METRICS_INTERVAL_MS_RANGE, SLOW_TICK_LOG_INTERVAL_MS_RANGE, SLOW_TICK_MS_RANGE,
     SlowTickSettings,
 };
+use crate::player_interest::{
+    CROSSINGS_PER_TICK_RANGE, DEFAULT_CROSSINGS_PER_TICK, DEFAULT_HYSTERESIS, DEFAULT_RADIUS,
+    HYSTERESIS_RANGE, PlayerInterestLimits, RADIUS_RANGE,
+};
 use crate::roles::{DEFAULT_MAX_FLY_SPEED, DefaultRoleFlight};
 use crate::session::{
     DEFAULT_MAX_RISE_BLOCKS, DEFAULT_PLAYER_LOAD_TIMEOUT_MS, DEFAULT_PRE_GAME_TIMEOUT_MS,
@@ -395,6 +399,38 @@ server_settings! {
                  Range: {} to {}.",
                 ACK_ABUSE_THRESHOLD_RANGE.start(),
                 ACK_ABUSE_THRESHOLD_RANGE.end()
+            );
+        /// Player interest (ADR 0032): a player is replicated to the clients whose player is
+        /// within this many chunk columns (Chebyshev distance).
+        entity_interest_radius: u32 = DEFAULT_RADIUS,
+            range(RADIUS_RANGE) then check_interest_within_drawn,
+            format!(
+                "Players are sent to the clients whose player is within this many chunk\n\
+                 columns (32 blocks each, square around the player).\n\
+                 Range: {} to {}, and at most streaming_radius - 2 (the drawn terrain).",
+                RADIUS_RANGE.start(),
+                RADIUS_RANGE.end()
+            );
+        /// Player interest (ADR 0032): a visible player is hidden again only past
+        /// `entity_interest_radius` plus this many columns, so a border is no flicker.
+        entity_interest_hysteresis: u32 = DEFAULT_HYSTERESIS, range(HYSTERESIS_RANGE),
+            format!(
+                "Extra chunk columns before a visible player is hidden again, so that walking\n\
+                 along a border does not show and hide it over and over.\n\
+                 Range: {} to {}.",
+                HYSTERESIS_RANGE.start(),
+                HYSTERESIS_RANGE.end()
+            );
+        /// Player interest (ADR 0032): players whose change of column is handled per tick;
+        /// the others wait for the next ticks, keeping what they saw.
+        interest_crossings_per_tick: u32 = DEFAULT_CROSSINGS_PER_TICK,
+            range(CROSSINGS_PER_TICK_RANGE),
+            format!(
+                "Players changing chunk column whose visibility is updated per tick; the rest\n\
+                 wait for the next ticks (bounds the work of a crowd crossing at once).\n\
+                 Range: {} to {}.",
+                CROSSINGS_PER_TICK_RANGE.start(),
+                CROSSINGS_PER_TICK_RANGE.end()
             );
         /// Server ticks between two view distance changes applied to one client (ADR 0014,
         /// amendment of 2026-12-09).
@@ -1147,6 +1183,38 @@ impl ServerConfig {
         }
     }
 
+    /// The drawn radius of `streaming_radius` (`R - 2`, at least 1): what bounds the player
+    /// interest radius (ADR 0032).
+    fn drawn_radius(&self) -> u32 {
+        u32::try_from(self.streaming_radius.value.saturating_sub(2))
+            .unwrap_or(0)
+            .max(1)
+    }
+
+    /// `then` check of `entity_interest_radius` (ADR 0032): the radius stays within the terrain
+    /// its observers draw along the axes. A radius set past it is refused; the default one is
+    /// lowered to it (`interest_limits`), so lowering `streaming_radius` alone still works.
+    /// The bound is approximate on purpose: interest is a square of columns and the drawn
+    /// terrain a disc, so in the corners and in the hysteresis band a player may stay
+    /// visible up to about `(R + h + 1) * sqrt(2)` chunks, past the drawn edge (the fog,
+    /// opaque at `(streaming_radius - 2) * 32` blocks, hides it there).
+    fn check_interest_within_drawn(&self, errors: &mut ConfigErrors) {
+        let drawn = self.drawn_radius();
+        if self.entity_interest_radius.origin != ConfigOrigin::Default
+            && self.entity_interest_radius.value > drawn
+        {
+            errors.push(ConfigError {
+                field: "entity_interest_radius".to_owned(),
+                origin: self.entity_interest_radius.origin.clone(),
+                message: format!(
+                    "{} is above the drawn radius ({drawn}, streaming_radius - 2): players \
+                     would be shown standing beyond the terrain their observers draw",
+                    self.entity_interest_radius.value
+                ),
+            });
+        }
+    }
+
     /// `then` check of `max_modified_chunks_per_client`. A quota above the global cap would
     /// never apply: say so rather than clamp.
     fn check_quota_within_cap(&self, errors: &mut ConfigErrors) {
@@ -1290,6 +1358,15 @@ impl ServerConfig {
             self.streaming_half_height.value,
         )
         .unwrap_or_default()
+    }
+
+    /// Player interest (ADR 0032), validated by `load`; the radius at most the drawn radius.
+    pub fn interest_limits(&self) -> PlayerInterestLimits {
+        PlayerInterestLimits {
+            radius: self.entity_interest_radius.value.min(self.drawn_radius()),
+            hysteresis: self.entity_interest_hysteresis.value,
+            crossings_per_tick: self.interest_crossings_per_tick.value,
+        }
     }
 
     /// The streaming cylinder and window (validated by `load`). A client's view distance

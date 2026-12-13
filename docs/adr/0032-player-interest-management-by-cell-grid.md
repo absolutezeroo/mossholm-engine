@@ -72,3 +72,4 @@ The research (`reports/Player interest management.md`, three notes in `research_
 - How lightyear's prediction and smoothing of remote players behave with mutations spaced by distance bands.
 - The frame cost of one character spawn on the client (sets the spawn budget).
 - Vertical interest (caves, towers): horizontal only until measured.
+- Implementation note (IM-4, review): `R` is checked against the drawn radius along the axes only. Interest is a square of columns and the drawn terrain a disc, so in the corners and in the band a player may stay visible up to about `(R + h + 1) × √2` chunks, past the drawn edge, where the fog hides it. A strict bound (`2 (R + h + 1)² ≤ drawn²`) would make the default radius 2 columns: to decide with the measurements.
