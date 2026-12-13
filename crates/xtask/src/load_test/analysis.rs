@@ -1,0 +1,246 @@
+//! What a load test's two JSON Lines files say (ADR 0030, step LT-7), without I/O: the
+//! server's `metrics_file` rows (`interval`: counters and each tick phase's histogram as
+//! `[µs, count]` pairs) and the bots' `stats_file` (its `end` row). The **plateau** is the
+//! server's interval rows once every bot is connected, after a warm-up; its phase histograms
+//! are merged exactly (the pairs are the histograms themselves) before any percentile is read.
+
+use crate::json::Json;
+
+type Result<T> = std::result::Result<T, String>;
+
+/// The server's tick budget at the target load: tick work p99 (`performance-profiling` skill).
+pub const TICK_P99_BUDGET_US: u64 = 16_000;
+/// One tick at 30 Hz: no tick of the plateau may take longer.
+pub const TICK_US: u64 = 33_334;
+
+/// One merged phase: `(value µs, count)` pairs.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Distribution(Vec<(u64, u64)>);
+
+impl Distribution {
+    fn add(&mut self, pairs: &[Json]) -> Result<()> {
+        for pair in pairs {
+            let items = pair.as_array().ok_or("a histogram pair is not an array")?;
+            let number = |i: usize| {
+                items
+                    .get(i)
+                    .and_then(Json::as_f64)
+                    .and_then(whole)
+                    .ok_or("a histogram pair is not two whole numbers")
+            };
+            self.0.push((number(0)?, number(1)?));
+        }
+        Ok(())
+    }
+
+    pub fn samples(&self) -> u64 {
+        self.0.iter().map(|&(_, count)| count).sum()
+    }
+
+    /// The smallest value at least `quantile` of the samples reach (nearest rank); 0 when
+    /// empty.
+    pub fn quantile(&self, quantile: f64) -> u64 {
+        let mut sorted = self.0.clone();
+        sorted.sort_unstable();
+        let total = self.samples();
+        if total == 0 {
+            return 0;
+        }
+        // Rank in 1..=total; exact for any realistic sample count.
+        let rank = ((quantile * total as f64).ceil() as u64).clamp(1, total);
+        let mut seen = 0;
+        for (value, count) in sorted {
+            seen += count;
+            if seen >= rank {
+                return value;
+            }
+        }
+        0
+    }
+
+    pub fn max(&self) -> u64 {
+        self.0.iter().map(|&(value, _)| value).max().unwrap_or(0)
+    }
+}
+
+/// A JSON number that is a whole, non-negative value.
+fn whole(value: f64) -> Option<u64> {
+    let as_int = value as u64;
+    (value >= 0.0 && value.fract() == 0.0 && value < 1.8e19).then_some(as_int)
+}
+
+fn number(row: &Json, key: &str) -> u64 {
+    row.get(key)
+        .and_then(Json::as_f64)
+        .and_then(whole)
+        .unwrap_or(0)
+}
+
+/// The plateau of a server's metrics file.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ServerPlateau {
+    /// Interval rows in the plateau.
+    pub rows: u64,
+    pub total: Distribution,
+    pub lateness: Distribution,
+    pub replication: Distribution,
+    pub update: Distribution,
+    pub send: Distribution,
+    /// The largest per-link chunk bytes of any interval (one second by default) at p50 and p99.
+    pub link_bytes_p50_max: u64,
+    pub link_bytes_p99_max: u64,
+    pub db_pending_max: u64,
+    /// Sends the database queue refused during the plateau.
+    pub db_full_sends: u64,
+    pub slow_ticks: u64,
+    pub private_bytes_max: u64,
+    pub working_set_max: u64,
+}
+
+/// Reads `text` (the server's `metrics_file`): the plateau is the last run's interval rows
+/// with `clients >= bots`, the first `warmup_rows` of them left out.
+pub fn server_plateau(text: &str, bots: u64, warmup_rows: usize) -> Result<ServerPlateau> {
+    let mut rows = Vec::new();
+    for (number_line, line) in text.lines().enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let row =
+            Json::parse(line).map_err(|e| format!("metrics line {}: {e}", number_line + 1))?;
+        match row.get("kind").and_then(Json::as_str) {
+            // A new run in the same file: only the last one counts.
+            Some("header") => rows.clear(),
+            Some("interval") => rows.push(row),
+            _ => {}
+        }
+    }
+    let at_load: Vec<&Json> = rows
+        .iter()
+        .filter(|row| number(row, "clients") >= bots)
+        .collect();
+    let mut plateau = ServerPlateau::default();
+    let mut first_full_sends = None;
+    for row in at_load.iter().skip(warmup_rows) {
+        plateau.rows += 1;
+        let phases = row.get("phases").ok_or("an interval row without phases")?;
+        for (name, target) in [
+            ("total", &mut plateau.total),
+            ("lateness", &mut plateau.lateness),
+            ("replication", &mut plateau.replication),
+            ("update", &mut plateau.update),
+            ("send", &mut plateau.send),
+        ] {
+            let values = phases
+                .get(name)
+                .and_then(|phase| phase.get("values"))
+                .and_then(Json::as_array)
+                .ok_or_else(|| format!("phase {name} without values"))?;
+            target.add(values)?;
+        }
+        let links = row.get("chunk_bytes_per_link");
+        let link = |key: &str| links.map_or(0, |links| number(links, key));
+        plateau.link_bytes_p50_max = plateau.link_bytes_p50_max.max(link("p50"));
+        plateau.link_bytes_p99_max = plateau.link_bytes_p99_max.max(link("p99"));
+        plateau.db_pending_max = plateau.db_pending_max.max(number(row, "db_pending"));
+        let full = number(row, "db_full_sends");
+        let first = *first_full_sends.get_or_insert(full);
+        plateau.db_full_sends = full.saturating_sub(first);
+        plateau.slow_ticks = number(row, "slow_ticks");
+        if let Some(memory) = row.get("memory") {
+            plateau.private_bytes_max = plateau
+                .private_bytes_max
+                .max(number(memory, "private_bytes"));
+            plateau.working_set_max = plateau
+                .working_set_max
+                .max(number(memory, "working_set_bytes"));
+        }
+    }
+    Ok(plateau)
+}
+
+/// The bots' side, from their stats file's last `end` row.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct BotsEnd {
+    pub joined: u64,
+    pub refused: u64,
+    pub failed: u64,
+    pub saturated: bool,
+    pub thread_failures: u64,
+    pub join_p99_ms: u64,
+    pub edits_accepted: u64,
+    pub edits_rejected: u64,
+}
+
+pub fn bots_end(text: &str) -> Result<BotsEnd> {
+    let mut end = None;
+    for line in text.lines().filter(|line| !line.trim().is_empty()) {
+        let row = Json::parse(line).map_err(|e| format!("bots stats: {e}"))?;
+        if row.get("kind").and_then(Json::as_str) == Some("end") {
+            end = Some(row);
+        }
+    }
+    let row = end.ok_or("the bots' stats file has no end row: did the bots finish?")?;
+    Ok(BotsEnd {
+        joined: number(&row, "joined"),
+        refused: number(&row, "refused"),
+        failed: number(&row, "failed"),
+        saturated: row.get("saturated").and_then(Json::as_bool).unwrap_or(true),
+        thread_failures: number(&row, "thread_failures"),
+        join_p99_ms: number(&row, "join_p99_ms"),
+        edits_accepted: number(&row, "edits_accepted"),
+        edits_rejected: number(&row, "edits_rejected"),
+    })
+}
+
+/// The pass rule: every check that failed, by name; empty means the run passed.
+pub fn failures(bots: u64, plateau: &ServerPlateau, end: &BotsEnd, min_rows: u64) -> Vec<String> {
+    let mut failed = Vec::new();
+    let mut check = |ok: bool, what: String| {
+        if !ok {
+            failed.push(what);
+        }
+    };
+    check(
+        plateau.rows >= min_rows,
+        format!(
+            "plateau rows {} < {min_rows} (not every bot connected long enough)",
+            plateau.rows
+        ),
+    );
+    check(
+        plateau.total.quantile(0.99) <= TICK_P99_BUDGET_US,
+        format!(
+            "tick p99 {} µs > {TICK_P99_BUDGET_US} µs",
+            plateau.total.quantile(0.99)
+        ),
+    );
+    check(
+        plateau.total.max() <= TICK_US,
+        format!(
+            "a tick took {} µs > one tick ({TICK_US} µs)",
+            plateau.total.max()
+        ),
+    );
+    check(
+        end.joined == bots,
+        format!("joined {} of {bots} bots", end.joined),
+    );
+    check(end.refused == 0, format!("{} bots refused", end.refused));
+    check(
+        end.failed == 0,
+        format!("{} bots failed to start", end.failed),
+    );
+    check(
+        end.thread_failures == 0,
+        format!("{} bot threads failed", end.thread_failures),
+    );
+    check(
+        !end.saturated,
+        "the bots' threads fell behind: this measured the bots' machine".to_owned(),
+    );
+    check(
+        plateau.db_full_sends == 0,
+        format!("the database queue refused {} sends", plateau.db_full_sends),
+    );
+    failed
+}

@@ -70,8 +70,8 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 
 - **`(crate root)`** `crates/xtask/src/main.rs`
-  - uses: `codemap`, `env_check`, `fly_bench`, `json`, `menu_check`
-  - used by: `codemap`, `codemap::model`, `env_check`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `menu_check`
+  - uses: `codemap`, `env_check`, `fly_bench`, `json`, `load_test`, `menu_check`
+  - used by: `codemap`, `codemap::model`, `env_check`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `load_test`, `menu_check`
 - **`codemap`** `crates/xtask/src/codemap.rs`: `cargo xtask codemap --check`: a map of the code, generated from the sources so that it cannot drift.
   - uses: `(crate root)`, `codemap::html`, `codemap::markdown`, `codemap::model`, `json`
   - used by: `(crate root)`
@@ -91,7 +91,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - used by: `(crate root)`
 - **`fly_bench`** `crates/xtask/src/fly_bench.rs`: `cargo xtask fly-bench`: a reproducible flight through freshly streamed terrain, measured through the game's debug channel (ADR 0027), to compare two builds like with like (`reports/Rendering performance.md`, step P0).
   - uses: `(crate root)`, `fly_bench::analysis`, `fly_bench::rpc`, `json`
-  - used by: `(crate root)`, `menu_check`
+  - used by: `(crate root)`, `load_test`, `menu_check`
 - **`fly_bench::analysis`** `crates/xtask/src/fly_bench/analysis.rs`: Pure analysis of `game/telemetry` JSONL lines (format: `crates/game_client/src/debug/ remote/telemetry.rs`): frame time percentiles over every frame, distance flown, chunks streamed, and the rendering diagnostics, printed as a table with one column per run.
   - uses: `(crate root)`, `json`
   - used by: `fly_bench`
@@ -99,7 +99,13 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - uses: `(crate root)`, `json`
   - used by: `fly_bench`, `menu_check`
 - **`json`** `crates/xtask/src/json.rs`: A small JSON reader (xtask stays dependency-free): enough for the debug channel's JSON-RPC answers, the telemetry JSONL lines (`fly_bench`) and `cargo metadata` (`deps-check`).
-  - used by: `(crate root)`, `codemap`, `codemap::model`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `menu_check`
+  - used by: `(crate root)`, `codemap`, `codemap::model`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `load_test::analysis`, `menu_check`
+- **`load_test`** `crates/xtask/src/load_test.rs`: `cargo xtask load-test` (ADR 0030, step LT-7): one load test run, end to end, std only.
+  - uses: `(crate root)`, `fly_bench`, `load_test::analysis`
+  - used by: `(crate root)`
+- **`load_test::analysis`** `crates/xtask/src/load_test/analysis.rs`: What a load test's two JSON Lines files say (ADR 0030, step LT-7), without I/O: the server's `metrics_file` rows (`interval`: counters and each tick phase's histogram as `µs, count` pairs) and the bots' `stats_file` (its `end` row).
+  - uses: `json`
+  - used by: `load_test`
 - **`menu_check`** `crates/xtask/src/menu_check.rs`: `cargo xtask menu-check`: the menu loop on the real game, not a test harness (steps M0-4b, M0-6 and M0-8 of `reports/First game menu M0.md`): the given executable (built with `--features debug_remote`) is started on a throwaway worlds folder and driven through its debug channel (ADR 0027) as a player would through the menus: Solo (an empty list), New world (a name and a seed typed), Create, Play, Escape and the pause menu's "Save and quit to title", Solo and Play again on the same world (it was saved, closed and unlocked), leave (`game/menu {"leave": true}`), Delete with its confirmation, Quit.
   - uses: `(crate root)`, `fly_bench`, `fly_bench::rpc`, `json`
   - used by: `(crate root)`
@@ -363,6 +369,12 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
 - **`console::text`** `crates/game_client/src/console/text.rs`: The console's text, pure: the line typed made ready to send (`prepare_line`), and the server's replies turned into English log lines (`outcome_lines`).
   - uses: `game_protocol::command`
   - used by: `console`
+- **`content`** `crates/game_client/src/content.rs`: Loading the game content from disk.
+  - uses: `game_voxel::registry`, `game_content::appearance`, `game_content::blocks`, `game_content::character`, `game_content::listing`, `game_content::pack`, `terrain::textures`
+  - used by: `settings`, `game_client (bin)`, `game`
+- **`coords`** `crates/game_client/src/coords.rs`: The grid's integer coordinates in Bevy's world space (`Vec3`, one unit = one block), for rendering, gizmos and aiming only: the simulation never reads them back.
+  - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`
+  - used by: `debug::views`, `net::players`, `player::aim`, `player::control`, `terrain::chunks`
 - **`debug`** `crates/game_client/src/debug.rs`: Developer tools, mostly behind the F3 modifier (Minecraft style, `reports/Debug tooling.md`): a plain F3 tap toggles the text overlay, F3+key runs a debug action (graphs, gizmo views, copy position, view distance, help); F4 alone toggles the free camera.
   - uses: `game_sim`, `debug::chord`, `debug::diagnostics`, `debug::free_camera`, `debug::graph`, `debug::overlay`, `debug::remote`, `debug::views`
   - used by: `(crate root)`, `debug::chord`, `debug::diagnostics`, `debug::graph`, `debug::overlay`, `debug::server_metrics`, `debug::views`, `settings::layer`, `settings::sections`
@@ -371,12 +383,6 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `console`, `debug`, `debug::overlay`, `menu::pause`
 - **`debug::diagnostics`** `crates/game_client/src/debug/diagnostics.rs`: Client metrics in Bevy's `DiagnosticsStore`, under `client/...`, sampled once per frame: the history the debug graphs plot and the agent channel's telemetry records.
   - uses: `game_sim::world`, `debug`, `terrain::chunks`, `terrain::material`, `terrain::meshing`, `terrain::meshing::queue`
-- **`content`** `crates/game_client/src/content.rs`: Loading the game content from disk.
-  - uses: `game_voxel::registry`, `game_content::appearance`, `game_content::blocks`, `game_content::character`, `game_content::listing`, `game_content::pack`, `terrain::textures`
-  - used by: `settings`, `game_client (bin)`, `game`
-- **`coords`** `crates/game_client/src/coords.rs`: The grid's integer coordinates in Bevy's world space (`Vec3`, one unit = one block), for rendering, gizmos and aiming only: the simulation never reads them back.
-  - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`
-  - used by: `debug::views`, `net::players`, `player::aim`, `player::control`, `terrain::chunks`
   - used by: `debug`, `debug::graph`
 - **`debug::free_camera`** `crates/game_client/src/debug/free_camera.rs`: F4 free camera: detaches the camera from the player to look around, with Bevy's own controller (`bevy::camera_controller::free_camera`, feature `bevy/free_camera`).
   - uses: `player::aim`, `player::camera`
