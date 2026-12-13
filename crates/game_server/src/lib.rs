@@ -46,16 +46,16 @@ pub use metrics::{
     TickPhase, TickTimes, TickWork, publish_metrics, start_metrics_file,
 };
 pub use session::{
-    ContentSnapshot, FlightPolicy, HostLink, JoinLimits, JoinRefusal, LanIdentities, LastSaved,
-    LinkIdentity, LinkPhase, Placing, PlayerIds, PreGameViolations, SessionPlayer, Sessions,
+    ContentSnapshot, HostLink, JoinLimits, JoinRefusal, LanIdentities, LastSaved, LinkIdentity,
+    LinkPhase, Placing, PlayerIds, PreGameViolations, SessionPlayer, Sessions,
     insert_world_registry,
 };
 pub use shutdown::{
     FinalSave, FinalSaveReport, RunOutcome, ShutdownSettings, Stopping, run, running,
 };
 pub use startup::{
-    add_server_plugins, generate_world, insert_initial_admins, insert_world_rules, load_core_pack,
-    log_world, start_netcode,
+    add_server_plugins, generate_world, insert_default_role_flight, insert_initial_admins,
+    insert_world_rules, load_core_pack, log_world, start_netcode,
 };
 pub use world::{
     ChunkMessages, ChunkPayloadError, ContentChange, DatabaseReport, LoadedWorld, OpenedStore,

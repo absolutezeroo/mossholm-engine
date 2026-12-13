@@ -30,12 +30,12 @@ use game_persistence::{
     PlayerSession, PlayerSnapshot, StoredGrants, StoredPlayer, TryLoadError,
 };
 use game_protocol::{MoveInput, PlayerId};
-use game_sim::{MoveState, TICK_HZ, Tick, player_bundle};
+use game_sim::{MoveAbilities, MoveState, TICK_HZ, Tick, player_bundle};
 use game_voxel::SubBlockPos;
 use lightyear::prelude::{PeerId, ReplicationSender};
 
-use super::FlightPolicy;
 use super::ids::PlayerIds;
+use super::move_abilities;
 use super::placement::{DEFAULT_MAX_RISE_BLOCKS, Placing, in_world};
 use super::saves::{DEFAULT_SAVE_INTERVAL_TICKS, LastSaved};
 use crate::commands::{ServerRights, SessionGrants, StoredRights};
@@ -302,7 +302,6 @@ pub(crate) struct JoinContext<'w> {
     tick: Res<'w, Tick>,
     limits: Res<'w, JoinLimits>,
     spawn: Res<'w, SpawnPoint>,
-    flight: Res<'w, FlightPolicy>,
     /// This run's roles (`None` in apps without commands: no rights, fail closed).
     rights: Option<Res<'w, ServerRights>>,
     edit_limits: Res<'w, EditLimits>,
@@ -571,9 +570,10 @@ impl JoinContext<'_> {
         }
     }
 
-    /// Spawns `player`, controlled and predicted by `link`'s client only, with the abilities
-    /// [`FlightPolicy`] grants `identity`, and gives the link its edit rate limiter and its
-    /// [`ChunkStream`] (the client never asks for chunks, INV-18).
+    /// Spawns `player`, controlled and predicted by `link`'s client only, with the movement
+    /// abilities its rights give (step D5-5d: `core.fly` and its role's fly speed quota), and
+    /// gives the link its rights, its edit rate limiter and its [`ChunkStream`] (the client
+    /// never asks for chunks, INV-18).
     fn spawn_player(
         &mut self,
         commands: &mut Commands<'_, '_>,
@@ -591,7 +591,20 @@ impl JoinContext<'_> {
             view_request,
             grants,
         } = joined;
-        let abilities = self.flight.abilities(identity);
+        // Its rights (step D5-5b2): from what the world database holds of it. Without the
+        // server's rights (an app without commands), none: fail closed, no flight.
+        let rights = self.rights.as_ref().map(|server| {
+            server.rights_for(
+                identity.provider(),
+                Some(player),
+                &grants,
+                crate::commands::now_ms(),
+            )
+        });
+        let abilities = match (&self.rights, &rights) {
+            (Some(server), Some(rights)) => move_abilities(server, rights),
+            _ => MoveAbilities::default(),
+        };
         // `insert` after the bundle: it already holds a default `MoveAbilities`, and a bundle
         // with a component twice panics.
         let entity = commands
@@ -609,11 +622,11 @@ impl JoinContext<'_> {
                 .insert(Placing { since: *self.tick });
         }
         // Step S4c-8: a player saved flying comes back flying, if it may still fly (the grant
-        // is the policy's, never the row's). It holds the fly bit and its heading until its
-        // client's inputs cover the simulated ticks (`game_net::held_input` prefills lightyear's
-        // input buffer: its first message would otherwise reset the input to the default, and
-        // the player fell for the ticks the client runs ahead); its client seeds its toggle
-        // from the replicated `MoveState`.
+        // is its rights', never the row's: step D5-5d). It holds the fly bit and its heading
+        // until its client's inputs cover the simulated ticks (`game_net::held_input`
+        // prefills lightyear's input buffer: its first message would otherwise reset the input
+        // to the default, and the player fell for the ticks the client runs ahead); its client
+        // seeds its toggle from the replicated `MoveState`.
         if saved.flying && abilities.fly {
             let input = MoveInput {
                 yaw: saved.yaw,
@@ -640,16 +653,10 @@ impl JoinContext<'_> {
             stream,
             ReplicationSender,
         ));
-        // Its rights (step D5-5b2): from what the world database holds of it, and that kept
-        // on the link for the commands that change it. Without the server's rights (an app
-        // without commands), none: fail closed.
-        if let Some(rights) = &self.rights {
-            commands.entity(link).insert(rights.rights_for(
-                identity.provider(),
-                Some(player),
-                &grants,
-                crate::commands::now_ms(),
-            ));
+        // Its rights, and what the world database holds of it kept on the link for the
+        // commands that change it (`session::follow_rights` keeps the abilities in step).
+        if let Some(rights) = rights {
+            commands.entity(link).insert(rights);
         }
         commands
             .entity(link)

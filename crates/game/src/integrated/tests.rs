@@ -158,9 +158,11 @@ fn local_abilities(app: &mut App) -> Option<MoveAbilities> {
         .copied()
 }
 
-/// ADR 0026: the integrated server grants flight to its own host (`FlightPolicy::host`), at
-/// every fly speed level (amendment of 2026-12-09), and the ability reaches the client's
-/// predicted player, without `allow_flight`, in a world that allows cheats (step D5-5a).
+/// ADR 0026: the integrated server's host is the owner, which holds `core.fly` at every fly
+/// speed level (amendment of 2026-12-09; step D5-5d, the roles decide), and the ability reaches
+/// the client's predicted player, without `allow_flight`, in a world that allows cheats (step
+/// D5-5a). Fails without the `insert_world_rules` call (a server that never read its world's
+/// rules grants no cheat).
 #[test]
 fn the_host_player_may_fly() {
     let worlds = TempWorlds::new("fly");
@@ -1010,8 +1012,8 @@ fn a_world_open_to_lan_is_announced_and_heard_by_guests() {
     finish(&host).unwrap();
 }
 
-/// Step D5-5a (ADR 0031): in a world created without cheats the host does not fly; proves
-/// the integrated server applies the world's rules (`insert_world_rules`).
+/// Step D5-5a (ADR 0031): in a world created without cheats the host does not fly, although
+/// it is the owner (`core.fly` is a cheat, removed from everyone's rights there, step D5-5d).
 #[test]
 fn the_host_of_a_world_without_cheats_may_not_fly() {
     let worlds = TempWorlds::new("no-cheats");

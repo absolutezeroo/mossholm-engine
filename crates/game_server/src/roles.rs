@@ -1,8 +1,9 @@
 //! Capabilities and ranked roles (step D5-2, ADR 0031): the pure core, without Bevy or
 //! storage. A capability is a namespaced right (`core.build`, `mymod.warp.use`) registered at
 //! start-up ([`Capabilities`]); a role bundles capabilities and has a rank ([`Roles`], built
-//! from [`RoleDef`]s: the built-in ones, later overridable by configuration); a player's
-//! effective rights are a [`CapabilitySet`], checked in constant time. Who may change whose
+//! from [`RoleDef`]s: the built-in ones, later overridable by configuration), and quotas
+//! (its fly speed, step D5-5d); a player's effective rights are a [`CapabilitySet`], checked
+//! in constant time. Who may change whose
 //! rights is decided by the five rules of [`rules`], the only behaviour (never opt-in).
 
 mod capability;
@@ -11,11 +12,11 @@ pub mod rules;
 
 pub use capability::{
     BUILTIN_CAPABILITIES, Capabilities, CapabilityDef, CapabilityError, CapabilityId,
-    CapabilitySet, MAX_CAPABILITY_NAME_LEN, valid_capability_name,
+    CapabilitySet, FLY, MAX_CAPABILITY_NAME_LEN, valid_capability_name,
 };
 pub use role::{
-    ADMIN, MODERATOR, OWNER_RANK, PLAYER, ResolvedRole, RoleDef, RoleError, Roles, VISITOR,
-    builtin_roles,
+    ADMIN, DEFAULT_MAX_FLY_SPEED, DefaultRoleFlight, MODERATOR, OWNER_RANK, PLAYER, ResolvedRole,
+    RoleDef, RoleError, Roles, VISITOR, builtin_roles,
 };
 
 #[cfg(test)]

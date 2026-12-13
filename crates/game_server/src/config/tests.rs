@@ -85,8 +85,8 @@ fn defaults_without_any_source() {
     assert_eq!(config.edit_limits(), crate::edit::EditLimits::default());
     assert_eq!(config.input_limits(), game_net::InputLimits::default());
     assert_eq!(
-        config.flight_policy(),
-        crate::session::FlightPolicy::default()
+        config.default_role_flight(),
+        crate::roles::DefaultRoleFlight::default()
     );
     assert_eq!(
         config.slow_tick_settings(),
@@ -248,9 +248,9 @@ fn the_database_queue_holds_every_acquire_and_join_in_flight() {
 fn allow_flight_is_read_from_the_file_only() {
     let config = config(Some("(allow_flight: true)"), &[]);
     assert_eq!(config.allow_flight.origin, ConfigOrigin::file(PATH));
-    let policy = config.flight_policy();
-    assert!(policy.everyone && !policy.host);
-    assert_eq!(policy.max_fly_speed, crate::session::DEFAULT_MAX_FLY_SPEED);
+    let flight = config.default_role_flight();
+    assert!(flight.fly, "the default role holds core.fly");
+    assert_eq!(flight.max_fly_speed, crate::roles::DEFAULT_MAX_FLY_SPEED);
     // A non-boolean is a parse error at its position, never a silent "no".
     let found = errors(Some("(allow_flight: 1)"), &[]);
     assert_eq!(found, [(String::new(), format!("{PATH}:1:15"))]);
@@ -261,9 +261,10 @@ fn max_fly_speed_is_read_from_the_file_and_bounded_by_the_level_table() {
     use game_sim::{FLY_SPEED_MAX, FLY_SPEED_MIN};
     let fast = config(Some("(allow_flight: true, max_fly_speed: 6)"), &[]);
     assert_eq!(fast.max_fly_speed.origin, ConfigOrigin::file(PATH));
-    assert_eq!(fast.flight_policy().max_fly_speed, FLY_SPEED_MAX);
+    assert_eq!(fast.default_role_flight().max_fly_speed, FLY_SPEED_MAX);
     let slow = config(Some(&format!("(max_fly_speed: {FLY_SPEED_MIN})")), &[]);
-    assert_eq!(slow.flight_policy().max_fly_speed, FLY_SPEED_MIN);
+    assert_eq!(slow.default_role_flight().max_fly_speed, FLY_SPEED_MIN);
+    assert!(!slow.default_role_flight().fly, "allow_flight unset");
     // Outside the table: refused, never clamped silently.
     for level in [FLY_SPEED_MAX + 1, FLY_SPEED_MIN - 1, i8::MAX] {
         let text = format!("(max_fly_speed: {level})");

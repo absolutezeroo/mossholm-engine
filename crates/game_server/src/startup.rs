@@ -18,9 +18,9 @@ use game_voxel::BlockRegistry;
 use game_worldgen::WorldGenerator;
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 
-use crate::FlightPolicy;
 use crate::cheats::CheatMark;
 use crate::commands::ServerRights;
+use crate::roles::{DefaultRoleFlight, FLY, Roles, builtin_roles};
 use crate::world::{LoadedWorld, PackWorldgen, WorldRules, log_database};
 use crate::{ServerConfig, ServerPlugin, ServerWorld};
 use game_protocol::PlayerId;
@@ -32,25 +32,27 @@ use std::collections::BTreeSet;
 /// ([`EditLimits`](crate::edit::EditLimits),
 /// [`InputLimits`](game_net::InputLimits),
 /// [`StreamingLimits`](crate::streaming::StreamingLimits),
-/// [`WorldLimits`](crate::WorldLimits), [`FlightPolicy`](crate::FlightPolicy),
-/// [`SlowTickSettings`](crate::SlowTickSettings)). No `LogPlugin`, no transport.
+/// [`WorldLimits`](crate::WorldLimits),
+/// [`SlowTickSettings`](crate::SlowTickSettings)), and its default role's flight
+/// ([`insert_default_role_flight`]). No `LogPlugin`, no transport.
 pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mut App {
     // ponytail: no error metric yet; add a counter with the metrics endpoint.
-    app.set_error_handler(bevy::ecs::error::error)
-        .add_plugins((
-            // The tick loop is `shutdown::run` (one update per `TICK_DURATION`, then the final
-            // save): without the stock runner, a stray `app.run()` returns after one frame
-            // instead of looping with no final save.
-            MinimalPlugins.build().disable::<ScheduleRunnerPlugin>(),
-            ServerPlugin,
-        ))
+    app.set_error_handler(bevy::ecs::error::error).add_plugins((
+        // The tick loop is `shutdown::run` (one update per `TICK_DURATION`, then the final
+        // save): without the stock runner, a stray `app.run()` returns after one frame
+        // instead of looping with no final save.
+        MinimalPlugins.build().disable::<ScheduleRunnerPlugin>(),
+        ServerPlugin,
+    ));
+    // After the plugins: the commands plugin inserts the built-in rights.
+    insert_default_role_flight(app, config.default_role_flight());
+    app
         // After the plugins, which initialize them to the defaults.
         .insert_resource(config.edit_limits())
         .insert_resource(config.command_limits())
         .insert_resource(config.input_limits())
         .insert_resource(config.streaming_limits())
         .insert_resource(config.world_limits())
-        .insert_resource(config.flight_policy())
         .insert_resource(config.join_limits())
         .insert_resource(config.slow_tick_settings())
         .insert_resource(config.lan_limits())
@@ -81,12 +83,34 @@ pub fn insert_initial_admins(app: &mut App, config: &ServerConfig, rules: WorldR
     }
 }
 
+/// `server.ron`'s `allow_flight` and `max_fly_speed` (step D5-5d, ADR 0026 folded into ADR
+/// 0031's roles): the default role holds `core.fly` when `flight.fly`, and its fly speed quota
+/// is `flight.max_fly_speed` (the roles above it inherit both unless they set their own). The
+/// roles are built again from the built-in definitions, on the rights the commands plugin
+/// inserted; [`add_server_plugins`] calls it. Flying stays a cheat: it counts only in a world
+/// that allows cheats ([`insert_world_rules`]).
+pub fn insert_default_role_flight(app: &mut App, flight: DefaultRoleFlight) {
+    let Some(mut rights) = app.world_mut().get_resource_mut::<ServerRights>() else {
+        // Never: `ServerPlugin` inserts them; a server without them grants nothing.
+        error!("no server rights to apply the default role's flight to");
+        return;
+    };
+    let mut defs = builtin_roles();
+    let default_role = rights.default_role.clone();
+    flight.apply(&mut defs, &default_role);
+    match Roles::build(&rights.capabilities, &defs) {
+        Ok((roles, _)) => rights.roles = roles,
+        // Never: the built-in roles are tested, and the settings add a built-in capability
+        // and a quota only (clamped).
+        Err(error) => error!("the default role's flight could not be applied: {error}"),
+    }
+}
+
 /// The opened world's own rules, from its `world.ron`: whether it allows cheats (ADR 0031,
-/// step D5-5a). Call after [`add_server_plugins`] and after inserting the
-/// [`FlightPolicy`](crate::FlightPolicy), in both binaries, before the app runs: without it the
-/// server grants no cheat command (fail closed). In a world without cheats nobody flies (flying
-/// is a cheat), the host included and whatever `allow_flight` says, until the policy folds
-/// into the roles (step D5-5d).
+/// step D5-5a). Call after [`add_server_plugins`], in both binaries, before the app runs:
+/// without it the server grants no cheat command (fail closed). In a world without cheats
+/// nobody flies (flying is a cheat, `core.fly`), the owner included and whatever
+/// `allow_flight` says (one `warn` when the default role holds `core.fly`).
 ///
 /// Also whether a cheat was ever used here (step D5-5a2, [`CheatMark`]): a world already
 /// marked is not marked again.
@@ -101,12 +125,16 @@ pub fn insert_world_rules(app: &mut App, rules: WorldRules) {
     if rules.allow_cheats {
         return;
     }
-    if let Some(mut flight) = world.get_resource_mut::<FlightPolicy>() {
-        if flight.everyone {
-            warn!("allow_flight is ignored: this world does not allow cheats, and flying is one");
-        }
-        flight.everyone = false;
-        flight.host = false;
+    let default_flies = world.get_resource::<ServerRights>().is_some_and(|rights| {
+        let fly = rights.capabilities.id(FLY);
+        rights
+            .roles
+            .get(&rights.default_role)
+            .zip(fly)
+            .is_some_and(|(role, fly)| role.capabilities.contains(fly))
+    });
+    if default_flies {
+        warn!("allow_flight is ignored: this world does not allow cheats, and flying is one");
     }
 }
 

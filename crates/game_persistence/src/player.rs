@@ -217,7 +217,7 @@ impl PlayerSession {
 }
 
 /// What the server restores at spawn (`player_state`): the feet position, the heading of the
-/// last input and the movement mode. Never a grant (`FlightPolicy` decides those) nor anything
+/// last input and the movement mode. Never a grant (the server's rights decide those) nor anything
 /// transferable (INV-29).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct PlayerSnapshot {

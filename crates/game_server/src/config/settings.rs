@@ -57,12 +57,12 @@ use crate::metrics::{
     METRICS_INTERVAL_MS_RANGE, SLOW_TICK_LOG_INTERVAL_MS_RANGE, SLOW_TICK_MS_RANGE,
     SlowTickSettings,
 };
+use crate::roles::{DEFAULT_MAX_FLY_SPEED, DefaultRoleFlight};
 use crate::session::{
-    DEFAULT_MAX_FLY_SPEED, DEFAULT_MAX_RISE_BLOCKS, DEFAULT_PLAYER_LOAD_TIMEOUT_MS,
-    DEFAULT_PRE_GAME_TIMEOUT_MS, DEFAULT_PRE_GAME_VIOLATION_LIMIT, DEFAULT_SAVE_INTERVAL_TICKS,
-    FlightPolicy, JoinLimits, MAX_RISE_BLOCKS_RANGE, PLAYER_LOAD_TIMEOUT_MS_RANGE,
-    PRE_GAME_TIMEOUT_MS_RANGE, PRE_GAME_VIOLATION_LIMIT_RANGE, SAVE_INTERVAL_TICKS_RANGE,
-    ticks_of_ms,
+    DEFAULT_MAX_RISE_BLOCKS, DEFAULT_PLAYER_LOAD_TIMEOUT_MS, DEFAULT_PRE_GAME_TIMEOUT_MS,
+    DEFAULT_PRE_GAME_VIOLATION_LIMIT, DEFAULT_SAVE_INTERVAL_TICKS, JoinLimits,
+    MAX_RISE_BLOCKS_RANGE, PLAYER_LOAD_TIMEOUT_MS_RANGE, PRE_GAME_TIMEOUT_MS_RANGE,
+    PRE_GAME_VIOLATION_LIMIT_RANGE, SAVE_INTERVAL_TICKS_RANGE, ticks_of_ms,
 };
 use crate::shutdown::{
     DEFAULT_SHUTDOWN_CLOSE_RESERVE_MS, DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS, MIN_SHUTDOWN_DRAIN_MS,
@@ -584,21 +584,27 @@ server_settings! {
             "Modified chunks in memory one player may have edited first, so that one player\n\
              cannot use up max_modified_chunks for everyone; a chunk saved and unloaded\n\
              frees its place, reconnecting does not. Range: 1 to max_modified_chunks.";
-        /// Every player may fly (ADR 0026). The integrated server also grants it to its host,
-        /// whatever this says ([`FlightPolicy::host`]).
+        /// The default role (`player`) holds `core.fly` (ADR 0026, step D5-5d: flight is a
+        /// capability of the roles, ADR 0031), so every role above it too. A cheat: it counts
+        /// only in a world that allows cheats. The owner (single player's host) and `admin`
+        /// fly there whatever this says.
         allow_flight: bool = false, none,
             "Let every player fly (double tap Space: no gravity, Space up, Ctrl down, Shift\n\
-             faster; collisions stay on). Off by default; single player always lets its host\n\
-             fly. Fly speeds are simulation rules (ADR 0026): max_fly_speed only caps them.";
-        /// Fastest fly speed level the players `allow_flight` lets fly may use (ADR 0026
-        /// amendment), `FLY_SPEED_MIN..=FLY_SPEED_MAX`. Not the integrated server's host, which
-        /// may use every level.
+             faster; collisions stay on): the default role gets the core.fly capability.\n\
+             Flying is a cheat: only in a world that allows cheats. Off by default; the\n\
+             owner (single player's host) and admins fly there anyway, and /grant gives\n\
+             core.fly to one player. Fly speeds are simulation rules (ADR 0026):\n\
+             max_fly_speed only caps them.";
+        /// The default role's fly speed quota (ADR 0026 amendment, step D5-5d), inherited by
+        /// the roles above it that set none; `FLY_SPEED_MIN..=FLY_SPEED_MAX`. Not the owner's
+        /// nor `admin`'s, which may use every level.
         max_fly_speed: i8 = DEFAULT_MAX_FLY_SPEED, range(FLY_SPEED_MIN..=FLY_SPEED_MAX),
             format!(
-                "Fastest fly speed level the players allowed to fly may pick with the mouse\n\
-                 wheel: 0 is the base fly speed (about 11 m/s), each level about x1.41, 2 is x2,\n\
-                 {FLY_SPEED_MAX} is x8. Slower levels, down to {FLY_SPEED_MIN} (x0.25), are always allowed.\n\
-                 Single player lets its host use every level (ADR 0026).\n\
+                "Fastest fly speed level a player of the default role (and the roles above it\n\
+                 but admin) may pick with the mouse wheel when it may fly: 0 is the base fly\n\
+                 speed (about 11 m/s), each level about x1.41, 2 is x2, {FLY_SPEED_MAX} is x8. Slower\n\
+                 levels, down to {FLY_SPEED_MIN} (x0.25), are always allowed. The owner (single\n\
+                 player's host) and admins may use every level (ADR 0026).\n\
                  Range: {FLY_SPEED_MIN} to {FLY_SPEED_MAX}."
             );
         /// A server tick longer than this, in ms, is logged as slow (`metrics::slow_tick`).
@@ -1386,12 +1392,11 @@ impl ServerConfig {
             .min(self.max_players.value)
     }
 
-    /// Who may fly: everyone if `allow_flight` (up to `max_fly_speed`), else nobody. No
-    /// host: the integrated server sets [`FlightPolicy::host`] itself.
-    pub fn flight_policy(&self) -> FlightPolicy {
-        FlightPolicy {
-            everyone: self.allow_flight.value,
-            host: false,
+    /// The default role's flight (step D5-5d): `core.fly` if `allow_flight`, and the
+    /// `max_fly_speed` quota (`startup::insert_default_role_flight`).
+    pub fn default_role_flight(&self) -> DefaultRoleFlight {
+        DefaultRoleFlight {
+            fly: self.allow_flight.value,
             max_fly_speed: self.max_fly_speed.value,
         }
     }

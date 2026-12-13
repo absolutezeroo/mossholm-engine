@@ -6,6 +6,11 @@ use std::collections::BTreeMap;
 /// The longest capability name, in bytes.
 pub const MAX_CAPABILITY_NAME_LEN: usize = 64;
 
+/// The capability to fly (ADR 0026, step D5-5d): a player flies iff its effective
+/// capabilities hold it, at its role's fly speed quota (`ResolvedRole::max_fly_speed`). A
+/// cheat: held by nobody in a world that forbids cheats.
+pub const FLY: &str = "core.fly";
+
 /// A capability's id for this run: an index into [`CapabilitySet`]s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CapabilityId(pub u16);
@@ -37,7 +42,7 @@ pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
     ("core.kick", "Disconnect a player", "moderator", false),
     ("core.see_hidden", "See spectators", "moderator", false),
     ("core.teleport", "Teleport self or others", "admin", true),
-    ("core.fly", "Fly", "admin", true),
+    (FLY, "Fly", "admin", true),
     ("core.noclip", "Fly through blocks", "admin", true),
     ("core.spectate", "Become a spectator", "admin", true),
     (

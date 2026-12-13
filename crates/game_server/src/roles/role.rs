@@ -1,9 +1,12 @@
 //! Roles: ranked bundles of capabilities, built once from their definitions with their
-//! parents' capabilities and the capabilities registered with them by default.
+//! parents' capabilities and the capabilities registered with them by default, and their
+//! quotas (the fly speed, step D5-5d), inherited from the nearest role that sets one.
 
 use std::collections::BTreeMap;
 
-use super::capability::{Capabilities, CapabilityId, CapabilitySet};
+use game_sim::{FLY_SPEED_MAX, FLY_SPEED_MIN};
+
+use super::capability::{Capabilities, CapabilityId, CapabilitySet, FLY};
 
 pub const VISITOR: &str = "visitor";
 pub const PLAYER: &str = "player";
@@ -11,6 +14,14 @@ pub const MODERATOR: &str = "moderator";
 pub const ADMIN: &str = "admin";
 /// The implicit owner's rank: above every role, which may not reach it.
 pub const OWNER_RANK: i32 = i32::MAX;
+
+/// The fly speed quota of a role that sets none, nor any of its parents (ADR 0026 amendment,
+/// step D5-5d), and the default of `max_fly_speed` in `server.ron` (the default role's). Level
+/// 2 is twice the base fly speed (about 21.8 m/s, today's sprint flight; about 43.6 m/s
+/// sprinting): a little above the base, so the wheel is useful to whoever may fly, while the
+/// chunk streaming and generation load per player stays within twice what sprint flight
+/// already asks for. Lower is always allowed to the player (down to `game_sim::FLY_SPEED_MIN`).
+pub const DEFAULT_MAX_FLY_SPEED: i8 = 2;
 
 /// A role as defined (built in, or in configuration).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,31 +35,74 @@ pub struct RoleDef {
     pub capabilities: Vec<String>,
     /// Holds every capability, mods' included (the `admin` role).
     pub all: bool,
+    /// The fastest fly speed level its players may use when they may fly (`core.fly`, from
+    /// the role or a grant), `game_sim::FLY_SPEED_MIN..=FLY_SPEED_MAX` (clamped when
+    /// resolved). `None`: its parent's, else [`DEFAULT_MAX_FLY_SPEED`].
+    pub max_fly_speed: Option<i8>,
 }
 
-/// The built-in roles: visitor (-100) < player (0) < moderator (200) < admin (900).
+/// The built-in roles: visitor (-100) < player (0) < moderator (200) < admin (900). Fly speed
+/// quotas: [`DEFAULT_MAX_FLY_SPEED`] from `visitor` up, every level (`FLY_SPEED_MAX`) for
+/// `admin`.
 pub fn builtin_roles() -> Vec<RoleDef> {
-    let role = |id: &str, rank, parent: Option<&str>, all| RoleDef {
+    let role = |id: &str, rank, parent: Option<&str>, all, max_fly_speed| RoleDef {
         id: id.to_owned(),
         rank,
         parent: parent.map(str::to_owned),
         capabilities: Vec::new(),
         all,
+        max_fly_speed,
     };
     vec![
-        role(VISITOR, -100, None, false),
-        role(PLAYER, 0, Some(VISITOR), false),
-        role(MODERATOR, 200, Some(PLAYER), false),
-        role(ADMIN, 900, Some(MODERATOR), true),
+        role(VISITOR, -100, None, false, Some(DEFAULT_MAX_FLY_SPEED)),
+        role(PLAYER, 0, Some(VISITOR), false, None),
+        role(MODERATOR, 200, Some(PLAYER), false, None),
+        role(ADMIN, 900, Some(MODERATOR), true, Some(FLY_SPEED_MAX)),
     ]
 }
 
-/// A role with its capabilities resolved.
+/// `server.ron`'s `allow_flight` and `max_fly_speed` (step D5-5d): flight for the default role,
+/// so for everyone ranking above it through inheritance. Flying is a cheat (`core.fly`): it
+/// counts only in a world that allows cheats, like any capability flagged so.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DefaultRoleFlight {
+    /// The default role holds `core.fly` (`allow_flight`).
+    pub fly: bool,
+    /// The default role's fly speed quota (`max_fly_speed`).
+    pub max_fly_speed: i8,
+}
+
+impl Default for DefaultRoleFlight {
+    fn default() -> Self {
+        Self {
+            fly: false,
+            max_fly_speed: DEFAULT_MAX_FLY_SPEED,
+        }
+    }
+}
+
+impl DefaultRoleFlight {
+    /// Applies these settings to the definition of the role `role` in `defs` (none: nothing).
+    pub fn apply(self, defs: &mut [RoleDef], role: &str) {
+        let Some(def) = defs.iter_mut().find(|def| def.id == role) else {
+            return;
+        };
+        if self.fly && !def.capabilities.iter().any(|name| name == FLY) {
+            def.capabilities.push(FLY.to_owned());
+        }
+        def.max_fly_speed = Some(self.max_fly_speed);
+    }
+}
+
+/// A role with its capabilities and quotas resolved.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResolvedRole {
     pub id: String,
     pub rank: i32,
     pub capabilities: CapabilitySet,
+    /// Its fly speed quota: its own, else its nearest parent's, else
+    /// [`DEFAULT_MAX_FLY_SPEED`], clamped to `FLY_SPEED_MIN..=FLY_SPEED_MAX`.
+    pub max_fly_speed: i8,
 }
 
 /// Why roles cannot be built (start-up: a configuration error, the first found).
@@ -111,6 +165,8 @@ impl Roles {
         let mut roles = BTreeMap::new();
         for def in defs {
             let mut capabilities_of = CapabilitySet::default();
+            // The nearest quota on the walk up: the role's own first.
+            let mut max_fly_speed = None;
             // Walk up the parents, at most once per role (a longer walk is a cycle).
             let mut current = Some(def);
             let mut steps = 0;
@@ -119,6 +175,7 @@ impl Roles {
                 if steps > defs.len() {
                     return Err(RoleError::Cycle(def.id.clone()));
                 }
+                max_fly_speed = max_fly_speed.or(role.max_fly_speed);
                 if role.all {
                     capabilities_of.extend(&capabilities.all());
                 }
@@ -147,6 +204,10 @@ impl Roles {
                     id: def.id.clone(),
                     rank: def.rank,
                     capabilities: capabilities_of,
+                    // Constant bounds in order: `clamp` cannot panic.
+                    max_fly_speed: max_fly_speed
+                        .unwrap_or(DEFAULT_MAX_FLY_SPEED)
+                        .clamp(FLY_SPEED_MIN, FLY_SPEED_MAX),
                 },
             );
         }

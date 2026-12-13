@@ -106,6 +106,7 @@ fn bad_role_definitions_are_refused_and_unknown_capabilities_inert() {
         parent: parent.map(str::to_owned),
         capabilities: capabilities.iter().map(|c| (*c).to_owned()).collect(),
         all: false,
+        max_fly_speed: None,
     };
     assert_eq!(
         Roles::build(&capabilities, &[role("a", None, &[]), role("a", None, &[])]).unwrap_err(),
@@ -325,6 +326,7 @@ fn a_parent_ranks_strictly_below_its_child_and_sets_compare_by_bits() {
         parent: parent.map(str::to_owned),
         capabilities: Vec::new(),
         all: false,
+        max_fly_speed: None,
     };
     assert_eq!(
         Roles::build(
@@ -406,4 +408,109 @@ fn a_capability_set_holds_ids_past_one_word() {
     other.insert(CapabilityId(64));
     set.remove_all(&other);
     assert!(!set.contains(CapabilityId(64)) && set.contains(CapabilityId(200)));
+}
+
+/// Step D5-5d: a role's fly speed quota is its own, else its nearest parent's, else
+/// `DEFAULT_MAX_FLY_SPEED`, clamped to the level table; built in, `admin` flies at every level
+/// and the others at the default.
+#[test]
+fn fly_speed_quotas_are_inherited_clamped_and_built_in() {
+    use game_sim::{FLY_SPEED_MAX, FLY_SPEED_MIN};
+
+    let (_, roles) = built();
+    let quota = |roles: &Roles, id: &str| roles.get(id).unwrap().max_fly_speed;
+    for id in [VISITOR, PLAYER, MODERATOR] {
+        assert_eq!(quota(&roles, id), DEFAULT_MAX_FLY_SPEED, "{id}");
+    }
+    assert_eq!(quota(&roles, ADMIN), FLY_SPEED_MAX);
+
+    let capabilities = Capabilities::builtin();
+    let role = |id: &str, rank, parent: Option<&str>, max_fly_speed| RoleDef {
+        id: id.to_owned(),
+        rank,
+        parent: parent.map(str::to_owned),
+        capabilities: Vec::new(),
+        all: false,
+        max_fly_speed,
+    };
+    let (roles, _) = Roles::build(
+        &capabilities,
+        &[
+            role("base", 0, None, Some(4)),
+            role("heir", 10, Some("base"), None),
+            role("grandheir", 20, Some("heir"), None),
+            role("own", 30, Some("base"), Some(-2)),
+            role("lone", 1, None, None),
+            role("wild", 2, None, Some(100)),
+            role("wild_heir", 3, Some("wild"), None),
+            role("crawl", 4, None, Some(i8::MIN)),
+        ],
+    )
+    .unwrap();
+    assert_eq!(quota(&roles, "heir"), 4, "the parent's");
+    assert_eq!(
+        quota(&roles, "grandheir"),
+        4,
+        "the nearest one set, up the chain"
+    );
+    assert_eq!(quota(&roles, "own"), -2, "its own wins over its parent's");
+    assert_eq!(quota(&roles, "lone"), DEFAULT_MAX_FLY_SPEED, "none set");
+    assert_eq!(quota(&roles, "wild"), FLY_SPEED_MAX, "clamped");
+    assert_eq!(
+        quota(&roles, "wild_heir"),
+        FLY_SPEED_MAX,
+        "inherited, clamped"
+    );
+    assert_eq!(quota(&roles, "crawl"), FLY_SPEED_MIN, "clamped");
+}
+
+/// Step D5-5d: `server.ron`'s `allow_flight` and `max_fly_speed` are the default role's, so
+/// the roles above it inherit them unless they set their own; the roles below keep theirs.
+#[test]
+fn the_default_role_flight_settings_are_the_default_roles() {
+    let capabilities = Capabilities::builtin();
+    let fly = id(&capabilities, FLY);
+    let resolve = |flight: DefaultRoleFlight, role: &str| {
+        let mut defs = builtin_roles();
+        flight.apply(&mut defs, role);
+        // Applied twice: the capability is listed once.
+        flight.apply(&mut defs, role);
+        let listed = defs
+            .iter()
+            .flat_map(|def| def.capabilities.iter())
+            .filter(|name| name.as_str() == FLY)
+            .count();
+        assert!(listed <= 1, "{defs:?}");
+        Roles::build(&capabilities, &defs).unwrap().0
+    };
+    let open = DefaultRoleFlight {
+        fly: true,
+        max_fly_speed: 5,
+    };
+    let roles = resolve(open, PLAYER);
+    let holds = |roles: &Roles, role: &str| roles.get(role).unwrap().capabilities.contains(fly);
+    let quota = |roles: &Roles, role: &str| roles.get(role).unwrap().max_fly_speed;
+    assert!(holds(&roles, PLAYER) && holds(&roles, MODERATOR));
+    assert!(!holds(&roles, VISITOR), "below the default role");
+    assert_eq!((quota(&roles, PLAYER), quota(&roles, MODERATOR)), (5, 5));
+    assert_eq!(quota(&roles, VISITOR), DEFAULT_MAX_FLY_SPEED);
+    assert_eq!(quota(&roles, ADMIN), game_sim::FLY_SPEED_MAX, "its own");
+
+    let closed = DefaultRoleFlight {
+        fly: false,
+        max_fly_speed: 1,
+    };
+    let roles = resolve(closed, PLAYER);
+    assert!(!holds(&roles, PLAYER) && !holds(&roles, MODERATOR));
+    assert_eq!(quota(&roles, PLAYER), 1);
+    assert_eq!(
+        DefaultRoleFlight::default().max_fly_speed,
+        DEFAULT_MAX_FLY_SPEED
+    );
+    assert!(!DefaultRoleFlight::default().fly);
+
+    // A role nobody defines: nothing changes.
+    let mut defs = builtin_roles();
+    open.apply(&mut defs, "nobody");
+    assert_eq!(defs, builtin_roles());
 }

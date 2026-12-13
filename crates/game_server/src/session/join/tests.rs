@@ -59,7 +59,6 @@ fn joining_app(identity: &IdentityKey) -> (App, game_persistence::ManualPlayerLo
     app.insert_resource(Tick(0))
         .insert_resource(JoinLimits::default())
         .insert_resource(SpawnPoint(SubBlockPos::new(0, 0, 0)))
-        .insert_resource(FlightPolicy::default())
         .insert_resource(EditLimits::default())
         .insert_resource(StreamingLimits::default())
         .insert_resource(WorldLimits::default())
@@ -478,5 +477,74 @@ fn a_configured_admin_spawns_admin() {
     assert_eq!(
         app.world().get::<Rights>(link).unwrap().role,
         crate::roles::ADMIN
+    );
+}
+
+/// Steps S4c-8 and D5-5d: a player saved flying comes back flying only if its rights let it
+/// fly now (`core.fly`, here a grant, in a world that allows cheats), at its role's quota;
+/// otherwise it spawns with the default abilities, the fly bit not held. The row's flying mode
+/// is never a grant.
+#[test]
+fn a_player_saved_flying_comes_back_flying_only_if_it_may_still_fly() {
+    use crate::commands::ServerRights;
+    use crate::roles::{DEFAULT_MAX_FLY_SPEED, FLY};
+    use game_persistence::StoredCapability;
+
+    let spawn_saved_flying = |cheats_allowed: bool, grants: StoredGrants| {
+        let identity = IdentityKey::dev_client(1);
+        let (mut app, manual, _) = joining_app(&identity);
+        let mut server = ServerRights::builtin();
+        server.cheats_allowed = cheats_allowed;
+        app.insert_resource(server);
+        app.update();
+        manual
+            .next()
+            .unwrap()
+            .answer(Ok(PlayerLookup::Found(StoredPlayer {
+                player: PlayerId::new(5).unwrap(),
+                session: PlayerSession::FIRST,
+                snapshot: PlayerSnapshot {
+                    pos: SubBlockPos::new(0, 0, 0),
+                    yaw: 0,
+                    flying: true,
+                },
+                grants,
+            })));
+        app.update();
+        let world = app.world_mut();
+        let mut players = world.query::<(&MoveAbilities, &MoveState)>();
+        let found: Vec<(MoveAbilities, bool)> = players
+            .iter(world)
+            .map(|(abilities, state)| (*abilities, state.flying()))
+            .collect();
+        assert_eq!(found.len(), 1, "{found:?}");
+        found[0]
+    };
+    let fly = || StoredGrants {
+        role: None,
+        capabilities: vec![StoredCapability {
+            name: FLY.to_owned(),
+            expires_ms: None,
+        }],
+    };
+    assert_eq!(
+        spawn_saved_flying(true, fly()),
+        (
+            MoveAbilities {
+                fly: true,
+                max_fly_speed: DEFAULT_MAX_FLY_SPEED,
+            },
+            true
+        )
+    );
+    assert_eq!(
+        spawn_saved_flying(false, fly()),
+        (MoveAbilities::default(), false),
+        "a world without cheats: nobody flies"
+    );
+    assert_eq!(
+        spawn_saved_flying(true, StoredGrants::default()),
+        (MoveAbilities::default(), false),
+        "no core.fly"
     );
 }

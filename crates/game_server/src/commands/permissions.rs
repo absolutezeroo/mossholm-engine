@@ -494,6 +494,40 @@ fn remember(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -
     if kept == StoredGrants::default() {
         return Err(ReplyText::new("core.remember.nothing", &[&shown]));
     }
+    // Each kept item passes the rule of the command that would give it (security review of
+    // D5-5c2b): remembering never makes lasting what the issuer could not give itself (a role
+    // or a grant a higher player gave for the session). All pass, or nothing is kept.
+    let server = &context.server;
+    let on = Target {
+        player: target.player,
+        rank: target.rank,
+    };
+    if let Some(role_id) = &kept.role {
+        let role = server
+            .roles
+            .get(role_id)
+            .ok_or_else(|| ReplyText::new("core.role.unknown", &[role_id]))?;
+        let assign = server
+            .capabilities
+            .id(ASSIGN)
+            .ok_or_else(|| refusal(RuleRefusal::MayNotAssign))?;
+        let role_capabilities =
+            Roles::effective(role, &[], &server.capabilities, server.cheats_allowed);
+        may_assign_role(&actor, on, role.rank, &role_capabilities, assign).map_err(refusal)?;
+    }
+    if !kept.capabilities.is_empty() {
+        let grant_id = server
+            .capabilities
+            .id(GRANT)
+            .ok_or_else(|| refusal(RuleRefusal::MayNotGrant))?;
+        for grant in &kept.capabilities {
+            let capability = server
+                .capabilities
+                .id(&grant.name)
+                .ok_or_else(|| ReplyText::new("core.capability.unknown", &[&grant.name]))?;
+            may_grant_capability(&actor, on, capability, grant_id).map_err(refusal)?;
+        }
+    }
     if context.saves.halted() {
         return Err(ReplyText::new("core.saves.halted", &[]));
     }

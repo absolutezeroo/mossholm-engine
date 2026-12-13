@@ -26,10 +26,12 @@ use game_protocol::{
     ChunkPayload, ClientIntent, MoveInput, PreGameToClient, PreGameToServer, RefusalReason,
     WireContentHash, WorldToClient,
 };
+use game_server::commands::ServerRights;
+use game_server::roles::DefaultRoleFlight;
 use game_server::streaming::{ChunkStream, Interest, StreamingLimits, message_cost};
 use game_server::world::{ChunkGeneration, ChunkResidency};
 use game_server::{
-    ChunkMessages, ContentSnapshot, FlightPolicy, HostLink, LinkIdentity, LinkPhase, PlayerIds,
+    ChunkMessages, ContentSnapshot, HostLink, LinkIdentity, LinkPhase, PlayerIds,
     PreGameViolations, ServerPlugin, ServerWorld, SessionPlayer, Sessions, SpawnPoint, WorldLimits,
 };
 use game_sim::{
@@ -89,7 +91,12 @@ struct Net {
 struct NetOptions {
     limits: StreamingLimits,
     world: WorldLimits,
-    flight: FlightPolicy,
+    /// The default role's flight (`allow_flight`, `max_fly_speed`), as `add_server_plugins`
+    /// applies it (step D5-5d).
+    flight: DefaultRoleFlight,
+    /// The world allows cheats (its `world.ron`, as `insert_world_rules` applies it): flying
+    /// is one, so nobody flies without it.
+    allow_cheats: bool,
     /// The server-side link is marked [`HostLink`], as the `game` binary marks its own.
     host_link: bool,
     /// How long a join may wait (step S4c-5b), set before the client connects.
@@ -164,7 +171,8 @@ impl Default for NetOptions {
         Self {
             limits: StreamingLimits::default(),
             world: WorldLimits::default(),
-            flight: FlightPolicy::default(),
+            flight: DefaultRoleFlight::default(),
+            allow_cheats: false,
             host_link: false,
             join: game_server::JoinLimits::default(),
             auto_ack: true,
@@ -231,6 +239,7 @@ impl Net {
             limits,
             world,
             flight,
+            allow_cheats,
             host_link,
             join,
             auto_ack,
@@ -273,10 +282,12 @@ impl Net {
         if lan_identities {
             server.insert_resource(game_server::LanIdentities);
         }
+        server.insert_resource(limits).insert_resource(world);
+        game_server::insert_default_role_flight(&mut server, flight);
         server
-            .insert_resource(limits)
-            .insert_resource(world)
-            .insert_resource(flight);
+            .world_mut()
+            .resource_mut::<ServerRights>()
+            .cheats_allowed = allow_cheats;
         server.finish();
         server.cleanup();
         server
@@ -802,11 +813,11 @@ fn fly_bit_without_the_capability_does_not_fly() {
 #[test]
 fn fly_bit_with_the_capability_flies_on_the_server() {
     let mut net = Net::with(NetOptions {
-        flight: FlightPolicy {
-            everyone: true,
-            host: false,
+        flight: DefaultRoleFlight {
+            fly: true,
             max_fly_speed: 0,
         },
+        allow_cheats: true,
         ..NetOptions::default()
     });
     let player = net.own_player();
@@ -833,19 +844,20 @@ fn fly_bit_with_the_capability_flies_on_the_server() {
     assert_eq!((pos.0.x, pos.0.z), (spawn.x, spawn.z), "straight up");
 }
 
-/// ADR 0026, integrated server, and step S4c-4: `FlightPolicy::host` grants flight to the
-/// link marked [`HostLink`] only, resolved to the `local_host` identity. The test client's
-/// netcode id is 1, what the host used to be recognised by: without the marker it is a
-/// development client and does not fly.
+/// ADR 0026, integrated server, steps S4c-4 and D5-5d: the link marked [`HostLink`] only,
+/// resolved to the `local_host` identity, is the owner, which holds `core.fly` at every speed
+/// level without `allow_flight`, in a world that allows cheats only (flying is one). The test
+/// client's netcode id is 1, what the host used to be recognised by: without the marker it is
+/// a development client of the default role and does not fly.
 #[test]
 fn the_host_alone_may_fly() {
-    for (host_link, granted) in [(true, true), (false, false)] {
+    for (host_link, allow_cheats, granted) in [
+        (true, true, true),
+        (false, true, false),
+        (true, false, false),
+    ] {
         let mut net = Net::with(NetOptions {
-            flight: FlightPolicy {
-                everyone: false,
-                host: true,
-                max_fly_speed: 0,
-            },
+            allow_cheats,
             host_link,
             ..NetOptions::default()
         });
@@ -862,10 +874,11 @@ fn the_host_alone_may_fly() {
             "host link {host_link}"
         );
         let (_, _, abilities) = server_player(&mut net);
-        assert_eq!(abilities.fly, granted, "host link {host_link}");
+        let case = format!("host link {host_link}, cheats {allow_cheats}");
+        assert_eq!(abilities.fly, granted, "{case}");
         // The host may fly at every speed level; the others keep the default abilities.
         let max = if granted { FLY_SPEED_MAX } else { 0 };
-        assert_eq!(abilities.max_fly_speed, max, "host link {host_link}");
+        assert_eq!(abilities.max_fly_speed, max, "{case}");
         assert_eq!(
             net.client.world().get::<MoveAbilities>(player),
             Some(&abilities),
@@ -906,11 +919,11 @@ fn base_fly_top_speed() -> i32 {
 #[test]
 fn a_fly_speed_above_the_grant_flies_at_the_grant_only() {
     let mut net = Net::with(NetOptions {
-        flight: FlightPolicy {
-            everyone: true,
-            host: false,
+        flight: DefaultRoleFlight {
+            fly: true,
             max_fly_speed: 0,
         },
+        allow_cheats: true,
         ..NetOptions::default()
     });
     net.own_player();
@@ -928,11 +941,11 @@ fn a_fly_speed_above_the_grant_flies_at_the_grant_only() {
 #[test]
 fn a_granted_fly_speed_is_honoured_on_the_server() {
     let mut net = Net::with(NetOptions {
-        flight: FlightPolicy {
-            everyone: true,
-            host: false,
+        flight: DefaultRoleFlight {
+            fly: true,
             max_fly_speed: FLY_SPEED_MAX,
         },
+        allow_cheats: true,
         ..NetOptions::default()
     });
     let player = net.own_player();
@@ -2086,11 +2099,11 @@ fn a_player_that_left_is_saved_where_it_left() {
 #[test]
 fn a_player_restored_flying_never_stops_flying_on_the_server() {
     let (mut net, manual) = Net::with_manual_player_loads(NetOptions {
-        flight: FlightPolicy {
-            everyone: true,
-            host: false,
+        flight: DefaultRoleFlight {
+            fly: true,
             max_fly_speed: 0,
         },
+        allow_cheats: true,
         ..NetOptions::default()
     });
     hold_buttons(&mut net, MoveInput::FLY);

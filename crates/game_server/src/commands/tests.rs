@@ -301,27 +301,57 @@ fn the_worlds_rules_set_whether_cheats_count() {
     assert!(!app.world().resource::<ServerRights>().cheats_allowed);
 }
 
-/// In a world without cheats nobody flies, the host included and whatever `allow_flight`
-/// says (flying is a cheat); a world that allows them keeps the policy as configured.
+/// In a world without cheats nobody flies, the owner included and whatever `allow_flight`
+/// says (flying is a cheat, step D5-5d); a world that allows them lets the owner fly at every
+/// level and, with `allow_flight`, the default role at its `max_fly_speed`.
 #[test]
 fn a_world_without_cheats_grants_no_flight() {
+    use game_sim::{FLY_SPEED_MAX, MoveAbilities};
+
     let meta = |allow_cheats| crate::world::WorldRules {
         allow_cheats,
         cheats_used: false,
         next_player: None,
     };
-    let policy = crate::FlightPolicy {
-        everyone: true,
-        host: true,
-        max_fly_speed: 2,
-    };
     let mut app = app();
-    app.insert_resource(policy);
+    crate::insert_default_role_flight(
+        &mut app,
+        crate::roles::DefaultRoleFlight {
+            fly: true,
+            max_fly_speed: 3,
+        },
+    );
+    let abilities = |app: &App, provider| {
+        let server = app.world().resource::<ServerRights>();
+        crate::session::move_abilities(server, &server.rights_of(provider))
+    };
     crate::insert_world_rules(&mut app, meta(true));
-    assert_eq!(*app.world().resource::<crate::FlightPolicy>(), policy);
+    assert_eq!(
+        abilities(&app, IdentityProvider::LocalHost),
+        MoveAbilities {
+            fly: true,
+            max_fly_speed: FLY_SPEED_MAX,
+        }
+    );
+    assert_eq!(
+        abilities(&app, IdentityProvider::DevClient),
+        MoveAbilities {
+            fly: true,
+            max_fly_speed: 3,
+        }
+    );
     crate::insert_world_rules(&mut app, meta(false));
-    let flight = *app.world().resource::<crate::FlightPolicy>();
-    assert!(!flight.everyone && !flight.host, "{flight:?}");
+    for provider in [
+        IdentityProvider::LocalHost,
+        IdentityProvider::DevClient,
+        IdentityProvider::LanDevice,
+    ] {
+        assert_eq!(
+            abilities(&app, provider),
+            MoveAbilities::default(),
+            "{provider:?}"
+        );
+    }
 }
 
 /// Step D5-5a2: a cheat command that succeeded marks the world; one that failed, or a command

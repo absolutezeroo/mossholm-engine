@@ -32,7 +32,7 @@ use game_persistence::{IdentityProvider, StoredGrants};
 use game_protocol::{
     BoundedText, CommandFailure, CommandLine, CommandOutcome, PlayerId, ReplyText, WorldToClient,
 };
-use game_sim::Tick;
+use game_sim::{FLY_SPEED_MAX, FLY_SPEED_MIN, Tick};
 use lightyear::prelude::{ControlledBy, MessageSender};
 
 pub use limiter::{
@@ -134,6 +134,7 @@ impl ServerRights {
                 rank: OWNER_RANK,
                 capabilities,
                 until_ms: None,
+                max_fly_speed: FLY_SPEED_MAX,
             };
         }
         let stored_role = grants.role.as_deref().and_then(|id| self.roles.get(id));
@@ -173,6 +174,7 @@ impl ServerRights {
                     self.cheats_allowed,
                 ),
                 until_ms,
+                max_fly_speed: role.max_fly_speed,
             },
             // A default role nobody defined: no rights at all (fail closed).
             None => Rights {
@@ -180,6 +182,7 @@ impl ServerRights {
                 rank: i32::MIN,
                 capabilities: CapabilitySet::default(),
                 until_ms: None,
+                max_fly_speed: FLY_SPEED_MIN,
             },
         }
     }
@@ -260,7 +263,8 @@ pub fn now_ms() -> i64 {
         })
 }
 
-/// A link's rights: its role, rank and effective capabilities.
+/// A link's rights: its role, rank, effective capabilities and quotas. Its player's movement
+/// abilities follow them whenever they change (`session::follow_rights`, step D5-5d).
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct Rights {
     pub role: String,
@@ -270,6 +274,9 @@ pub struct Rights {
     /// computed again from [`StoredRights`] before the link's next command (review of
     /// D5-5b2: a grant must stop counting at its end, not at the next login).
     pub until_ms: Option<i64>,
+    /// The fastest fly speed level it allows (step D5-5d): its role's quota, every level for
+    /// the owner. Counts only while `core.fly` is held (`session::move_abilities`).
+    pub max_fly_speed: i8,
 }
 
 /// What a handler receives: the issuing link, its rights, the parsed arguments (one per
@@ -361,7 +368,10 @@ pub(crate) fn plugin(app: &mut App) {
                 .after(crate::intents::read_intents_without_player)
                 .before(crate::streaming::stream_chunks)
                 .run_if(crate::shutdown::running),
-        );
+        )
+        // Before the dispatcher (both write `Rights`), so a command runs with rights whose ended
+        // grants are already gone, and before `follow_rights` (after the dispatcher).
+        .add_systems(Update, end_grants.before(dispatch_commands));
     builtin::register(app);
     permissions::register(app);
 }
@@ -462,6 +472,50 @@ pub(crate) fn dispatch_commands(world: &mut World) {
                 outcome,
             });
         }
+    }
+}
+
+/// Every tick, the links whose grants ended get their rights computed again (security review
+/// of D5-5d): an ended `core.fly` grant must stop the flight at its end, not at the player's
+/// next command. The wall clock is read only when some link's rights have an end; only links
+/// past theirs are computed (their players found by `ControlledBy`), so the cost follows the
+/// grants that end (INV-30). `session::follow_rights` then applies the change to the player.
+pub(crate) fn end_grants(
+    mut links: Query<
+        '_,
+        '_,
+        (
+            Entity,
+            &mut Rights,
+            &StoredRights,
+            Option<&SessionGrants>,
+            &LinkIdentity,
+        ),
+    >,
+    players: Query<'_, '_, (&SessionPlayer, &ControlledBy)>,
+    server: Option<Res<'_, ServerRights>>,
+) {
+    let Some(server) = server else {
+        return;
+    };
+    if !links
+        .iter()
+        .any(|(_, rights, ..)| rights.until_ms.is_some())
+    {
+        return;
+    }
+    let now = now_ms();
+    for (link, mut rights, stored, session, identity) in &mut links {
+        if !rights.until_ms.is_some_and(|end| end <= now) {
+            continue;
+        }
+        let player = players
+            .iter()
+            .find(|(_, owner)| owner.owner == link)
+            .map(|(session, _)| session.player);
+        let grants = merged_grants(&stored.0, session);
+        *rights = server.rights_for(identity.0.provider(), player, &grants, now);
+        debug!(?link, role = %rights.role, "a grant ended: rights computed again");
     }
 }
 

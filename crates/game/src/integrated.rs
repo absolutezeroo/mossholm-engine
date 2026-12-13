@@ -51,9 +51,7 @@ use game_client::{
     notify,
 };
 use game_net::PROTOCOL_ID;
-use game_server::{
-    FlightPolicy, HostLink, LoadedWorld, OpenedStore, PackWorldgen, ServerConfig, ServerMetrics,
-};
+use game_server::{HostLink, LoadedWorld, OpenedStore, PackWorldgen, ServerConfig, ServerMetrics};
 use game_voxel::BlockRegistry;
 
 use crate::lan::{
@@ -573,13 +571,10 @@ fn run_world(
     let rules = world.rules();
 
     let mut app = App::new();
+    // The host is the owner (its link is marked `HostLink`): it flies at every speed level
+    // whatever `allow_flight` and `max_fly_speed` say, in a world that allows cheats (ADR 0026
+    // folded into ADR 0031's roles, step D5-5d; `insert_world_rules` below).
     game_server::add_server_plugins(&mut app, &config)
-        // The host may fly whatever `allow_flight` says, at every speed level whatever
-        // `max_fly_speed` says (ADR 0026 and its amendment), like "cheats allowed".
-        .insert_resource(FlightPolicy {
-            host: true,
-            ..config.flight_policy()
-        })
         // The player's view distance is capped by the code ceiling, not by the default
         // `streaming_radius` (ADR 0014, amendment of 2026-12-10), like Minecraft's single
         // player; an explicitly configured `streaming_radius` still caps it.
