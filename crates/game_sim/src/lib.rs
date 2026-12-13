@@ -17,6 +17,7 @@ pub use ambiguity::{Ambiguity, ambiguities};
 pub use edit::{
     Applied, EDIT_COOLDOWN_TICKS, EDIT_REACH, EYE_HEIGHT, Edit, EditCooldown, EditError, try_edit,
 };
+pub use game_protocol::PlaceAim;
 pub use physics::collision::{Collide, MoveResult, move_aabb, overlaps_solid};
 pub use physics::movement::{PlayerInput, PrevSimPos, SimPos, SimVel, player_bundle};
 pub use physics::player::{
@@ -27,7 +28,7 @@ pub use physics::player::{
     fly_speed_factor, fly_speed_level, player_aabb, step_player,
 };
 pub use physics::trig::{cos_q16, sin_q16};
-pub use placement::{PlaceAim, STEEP_PITCH, look_quarter, placement_state};
+pub use placement::{STEEP_PITCH, look_quarter, placement_state};
 pub use world::{Blocks, VoxelWorld};
 
 use std::time::Duration;

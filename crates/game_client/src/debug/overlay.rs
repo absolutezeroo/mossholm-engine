@@ -511,6 +511,7 @@ mod tests {
             block: BlockPos::new(3, 64, -7),
             face: Some(Face::PosY),
             distance: 2.0,
+            point: [0.0; 3],
         };
         assert_eq!(
             target_line(Some(hit), Some("mossholm:grass")),

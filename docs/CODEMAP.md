@@ -44,7 +44,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_protocol::world`, `game_persistence::chunk::blob`, `game_persistence::writer::load`, `game_server::world`
 - **`chunk::storage`** `crates/game_voxel/src/chunk/storage.rs`: Paletted chunk storage (ADR 0005).
   - uses: `spatial::coords`
-  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `mesher`, `mesher::greedy`, `registry`, `game_content::appearance`, `game_content::blocks::ids`, `game_protocol::edit`, `game_protocol::world`, `game_persistence::chunk::batch` and 19 more
+  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `mesher`, `mesher::greedy`, `registry`, `game_content::appearance`, `game_content::blocks::ids`, `game_protocol::edit`, `game_protocol::world`, `game_persistence::chunk::batch` and 20 more
 - **`mesher`** `crates/game_voxel/src/mesher.rs`: Chunk meshers, with 0fps per-vertex ambient occlusion and per-face texture coordinates (ADR 0022).
   - uses: `appearance`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::raycast`
   - used by: `mesher::greedy`, `game_client::terrain::chunks`, `game_client::terrain::meshing`
@@ -191,7 +191,7 @@ Client <-> server network protocol: message types and versioning.
   - used by: `game_client::console::text`, `game_server::commands::console`
 - **`edit`** `crates/game_protocol/src/edit.rs`: Block edits: the client's intent (client -> server, reliable ordered intent channel) and the server's answer (`WorldToClient::EditAck`, `WorldToClient::BlockChanged`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `command`
-  - used by: `world`, `game_net::protocol`, `game_bots::behaviour`, `game_bots::bot`, `game_client::console`, `game_client::debug::views`, `game_client::net::edits`, `game_client::net::view_distance`, `game_client::net::world_sync`, `game_client::player::control`, `game_client::settings::view`, `game_server::edit` and 2 more
+  - used by: `world`, `game_sim::placement`, `game_net::protocol`, `game_bots::behaviour`, `game_bots::bot`, `game_client::console`, `game_client::debug::views`, `game_client::net::edits`, `game_client::net::view_distance`, `game_client::net::world_sync`, `game_client::player::aim`, `game_client::player::control` and 4 more
 - **`input`** `crates/game_protocol/src/input.rs`: Per-tick player inputs (client -> server, unreliable and redundant channel).
   - used by: `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `game_bots::behaviour`, `game_bots::bot`, `game_client::player::control`, `game_server::commands::noclip`, `game_server::session::join`
 - **`lan`** `crates/game_protocol/src/lan.rs`: The LAN token exchange (step LAN-2 of `reports/First game menu M0.md`, ADR 0018 amendment of 2026-12-12; protocol v10).
@@ -283,7 +283,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `edit`, `physics::movement`, `game_net`, `game_net::input`, `game_net::tick`, `game_bots::bot`, `game_bots::runner`, `game_client`, `game_client::debug`, `game_client::debug::status`, `game_client::player::control`, `game_client::units` and 20 more
 - **`ambiguity`** `crates/game_sim/src/ambiguity.rs`: Schedule ambiguities: two systems of one schedule that touch the same data (one of them writing it) with no order between them, so which runs first changes from one build or run to the next.
 - **`edit`** `crates/game_sim/src/edit.rs`: Block edit rules (break / place), shared by client prediction and the authoritative server.
-  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `(crate root)`, `world`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `(crate root)`, `placement`, `world`
   - used by: `game_bots::behaviour`, `game_bots::config`, `game_client::net::edits`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control`, `game_server::edit`
 - **`physics`** `crates/game_sim/src/physics.rs`: Player physics: the axis-by-axis AABB sweep, the integer trig table, the pure player controller and its ECS wiring (ADR 0008).
 - **`physics::collision`** `crates/game_sim/src/physics/collision.rs`: Axis-by-axis sweep of a box through the voxel world (ADR 0008, Minecraft method).
@@ -298,7 +298,8 @@ Deterministic simulation shared by the server (authority) and the client (predic
 - **`physics::trig`** `crates/game_sim/src/physics/trig.rs`: Integer sine and cosine of a `u16` yaw, in Q16 (65 536 = 1.0).
   - used by: `physics::player`, `game_server::streaming::order`
 - **`placement`** `crates/game_sim/src/placement.rs`: The state a placed block takes (ADR 0033 decision 5, step B1-6c): a placement names the block's **default** state and how the player aimed; `placement_state` chooses the state.
-  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::raycast`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::raycast`, `game_protocol::edit`
+  - used by: `edit`
 - **`world`** `crates/game_sim/src/world.rs`: Voxel world as seen by the simulation.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`
   - used by: `edit`, `physics::collision`, `physics::movement`, `physics::player`, `game_client::debug::diagnostics`, `game_client::debug::status`, `game_client::net::pre_game`, `game_client::net::world_sync`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control`, `game_client::session` and 12 more
@@ -526,7 +527,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `player::aim`, `player::camera`, `player::control`
   - used by: `(crate root)`
 - **`player::aim`** `crates/game_client/src/player/aim.rs`: Block targeting in third person: the ray goes from the camera through the screen centre, but starts at the character's depth and the reach is measured from the character's eye (report "Local playable voxel loop", third-person targeting section).
-  - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::edit`, `game_sim::world`, `coords`, `player::camera`, `player::input_gate`, `session`, `terrain::chunks`, `units`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_protocol::edit`, `game_sim::edit`, `game_sim::world`, `coords`, `player::camera`, `player::input_gate`, `session`, `terrain::chunks`, `units`
   - used by: `debug::free_camera`, `debug::status`, `menu::pause`, `player`, `player::control`
 - **`player::camera`** `crates/game_client/src/player/camera.rs`: Hand-written third-person orbit camera (no Bevy 0.20 crate offers one, see the "Local playable voxel loop" report): mouse yaw/pitch, scroll zoom (except while the local player flies: the wheel sets the fly speed then, `control::scroll_fly_speed`), pivot at eye height above the `CameraTarget`, voxel collision "fast in, slow out".
   - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::edit`, `game_sim::physics::player`, `game_sim::world`, `app_state`, `debug::free_camera`, `player::control`, `player::input_gate`, `terrain::chunks`, `units`

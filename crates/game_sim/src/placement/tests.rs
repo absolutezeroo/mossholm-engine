@@ -7,6 +7,15 @@ use game_voxel::{BlockFlags, BlockRegistry, Face};
 
 use super::*;
 
+/// `placement_state` with an aim as `aim` builds it.
+fn placement_state_at(
+    registry: &BlockRegistry,
+    block: BlockId,
+    (face, aim): (Face, PlaceAim),
+) -> BlockId {
+    placement_state(registry, block, face, &aim)
+}
+
 const FACES: [Face; 6] = [
     Face::NegX,
     Face::PosX,
@@ -48,17 +57,20 @@ fn default_of(registry: &BlockRegistry, name: &str) -> BlockId {
     registry.default_state(block).unwrap()
 }
 
-fn aim(face: Face, hit_y: u8, yaw: u16, pitch: i16) -> PlaceAim {
-    PlaceAim {
+/// A placement against `face`, hit at height `hit_y`, looking along `yaw` and `pitch`.
+fn aim(face: Face, hit_y: u8, yaw: u16, pitch: i16) -> (Face, PlaceAim) {
+    (
         face,
-        hit: [128, hit_y, 128],
-        yaw,
-        pitch,
-    }
+        PlaceAim {
+            hit: [128, hit_y, 128],
+            yaw,
+            pitch,
+        },
+    )
 }
 
-fn placed(registry: &BlockRegistry, name: &str, aim: PlaceAim) -> String {
-    let state = placement_state(registry, default_of(registry, name), &aim);
+fn placed(registry: &BlockRegistry, name: &str, (face, aim): (Face, PlaceAim)) -> String {
+    let state = placement_state(registry, default_of(registry, name), face, &aim);
     registry.name(state).unwrap().to_owned()
 }
 
@@ -191,7 +203,7 @@ fn other_properties_keep_their_default_and_untyped_blocks_are_placed_as_named() 
     let registry = registry();
     let stone = default_of(&registry, "mossholm:stone");
     assert_eq!(
-        placement_state(&registry, stone, &aim(Face::PosY, 0, 0, 0)),
+        placement_state_at(&registry, stone, aim(Face::PosY, 0, 0, 0)),
         stone
     );
     let untyped = BlockRegistry::new(vec![game_voxel::BlockDef {
@@ -201,7 +213,7 @@ fn other_properties_keep_their_default_and_untyped_blocks_are_placed_as_named() 
     }])
     .unwrap();
     assert_eq!(
-        placement_state(&untyped, BlockId::AIR, &aim(Face::PosY, 0, 0, 0)),
+        placement_state_at(&untyped, BlockId::AIR, aim(Face::PosY, 0, 0, 0)),
         BlockId::AIR
     );
 }
@@ -247,7 +259,7 @@ fn every_aim_places_a_legal_state_of_the_block() {
                 for &yaw in &yaws {
                     for pitch in pitches {
                         let state =
-                            placement_state(&registry, default, &aim(face, hit_y, yaw, pitch));
+                            placement_state_at(&registry, default, aim(face, hit_y, yaw, pitch));
                         assert_eq!(registry.block_type(state), Some(block), "{name}");
                         // `lit` is no trait's: always its default.
                         if let Some(lit) = registry.property_id(block, "lit") {

@@ -355,6 +355,7 @@ mod tests {
             target: Some(RayHit {
                 block: BlockPos::new(3, 64, -7),
                 face: Some(Face::PosY),
+                point: [3.5, 65.0, -6.5],
                 distance: 2.0,
             }),
             target_name: Some("mossholm:grass".to_owned()),

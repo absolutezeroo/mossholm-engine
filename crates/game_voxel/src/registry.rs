@@ -64,8 +64,9 @@ impl BlockFlags {
     /// Placeholder for an id whose definition is missing (removed pack, unknown id).
     pub const UNKNOWN: Self = Self(1 << 4);
     /// A placed block may take its cell (grass, a snow layer): the `replaceable` component
-    /// (ADR 0033, step B1-6b).
-    pub const REPLACEABLE: Self = Self(1 << 5);
+    /// (ADR 0033, step B1-6b). Bit 5 stays reserved for `LIQUID` (ADR 0017, ADR 0033
+    /// decision 7).
+    pub const REPLACEABLE: Self = Self(1 << 6);
 
     /// What an id without definition behaves like: solid and opaque so nothing falls through
     /// or shows holes, never breakable nor placeable so the original block survives untouched.
@@ -756,10 +757,10 @@ mod tests {
         ));
         assert!(BlockRegistry::new(vec![air(), def("mossholm:x", BlockFlags::KNOWN)]).is_ok());
         assert_eq!(
-            BlockRegistry::new(vec![air(), def("mossholm:x", BlockFlags(1 << 6))]),
+            BlockRegistry::new(vec![air(), def("mossholm:x", BlockFlags(1 << 5))]),
             Err(RegistryError::UnknownFlags {
                 name: "mossholm:x".into(),
-                bits: 1 << 6,
+                bits: 1 << 5,
             })
         );
     }

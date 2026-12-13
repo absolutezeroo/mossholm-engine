@@ -54,6 +54,8 @@ pub struct RayHit {
     /// Face the ray entered through; `None` if the ray starts inside `block`, or on its
     /// boundary heading inwards (it can be broken, but nothing can be placed against it).
     pub face: Option<Face>,
+    /// Where the ray entered `block` (the origin if it starts inside), in blocks.
+    pub point: [f32; 3],
     /// Distance from the origin to the entry point, in blocks (0 if the ray starts inside).
     pub distance: f32,
 }
@@ -115,9 +117,11 @@ pub fn raycast(
         match is_solid(block) {
             None => return None,
             Some(true) => {
+                let point = [0, 1, 2].map(|axis| origin[axis] + dir[axis] / len * t);
                 return Some(RayHit {
                     block,
                     face,
+                    point,
                     distance: t,
                 });
             }
@@ -153,6 +157,33 @@ mod tests {
     use proptest::prelude::*;
     use std::collections::BTreeSet;
 
+    /// [`super::raycast`], checking its entry point (on the ray, at `distance`, on the hit
+    /// block's closed box), then cleared so the tests compare the rest.
+    fn raycast(
+        origin: [f32; 3],
+        dir: [f32; 3],
+        max_distance: f32,
+        is_solid: impl FnMut(BlockPos) -> Option<bool>,
+    ) -> Option<RayHit> {
+        let hit = super::raycast(origin, dir, max_distance, is_solid)?;
+        let len = (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]).sqrt();
+        let block = [hit.block.x, hit.block.y, hit.block.z];
+        for axis in 0..3 {
+            let expected = origin[axis] + dir[axis] / len * hit.distance;
+            let slack = 1e-3 * (1.0 + expected.abs());
+            assert!((hit.point[axis] - expected).abs() <= slack, "{hit:?}");
+            let low = block[axis] as f32;
+            assert!(
+                hit.point[axis] >= low - slack && hit.point[axis] <= low + 1.0 + slack,
+                "{hit:?}"
+            );
+        }
+        Some(RayHit {
+            point: [0.0; 3],
+            ..hit
+        })
+    }
+
     /// World where exactly the listed blocks are solid and everything is known.
     fn world(solid: &[BlockPos]) -> impl FnMut(BlockPos) -> Option<bool> + '_ {
         |p| Some(solid.contains(&p))
@@ -167,6 +198,7 @@ mod tests {
             block,
             face: Some(face),
             distance,
+            point: [0.0; 3],
         })
     }
 
@@ -305,7 +337,8 @@ mod tests {
             Some(RayHit {
                 block: b(-1, 0, 0),
                 face: None,
-                distance: 0.0
+                distance: 0.0,
+                point: [0.0; 3],
             })
         );
     }

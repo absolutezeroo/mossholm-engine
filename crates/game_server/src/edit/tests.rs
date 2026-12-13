@@ -138,6 +138,7 @@ fn valid_break_and_place_are_applied() {
         against: BlockPos::new(-2, 0, 0),
         face: Face::PosY,
         block: f.stone,
+        aim: game_protocol::PlaceAim::default(),
     };
     let applied = f.edit(place, &mut limiter).unwrap();
     assert_eq!(applied.pos, BlockPos::new(-2, 1, 0));
@@ -259,6 +260,7 @@ fn out_of_world_is_rejected() {
         against: edge,
         face: Face::PosX,
         block: f.stone,
+        aim: game_protocol::PlaceAim::default(),
     };
     f.assert_rejected(place, EditRejection::OutOfWorld(edge));
 }
@@ -276,6 +278,7 @@ fn unloaded_chunk_is_rejected() {
         against: top,
         face: Face::PosY,
         block: f.stone,
+        aim: game_protocol::PlaceAim::default(),
     };
     f.assert_rejected(place, EditRejection::NotLoaded(BlockPos::new(0, 32, 0)));
 }
@@ -294,6 +297,7 @@ fn reach_is_measured_from_the_server_eye_with_one_block_of_slack() {
         against: far,
         face: Face::NegX,
         block: f.stone,
+        aim: game_protocol::PlaceAim::default(),
     };
     f.assert_rejected(place, EditRejection::OutOfReach(far));
 }
@@ -307,6 +311,7 @@ fn shared_rules_are_applied_after_the_server_checks() {
         against: BlockPos::new(0, 0, 0),
         face: Face::PosY,
         block: f.stone,
+        aim: game_protocol::PlaceAim::default(),
     };
     f.assert_rejected(
         into_player,
@@ -316,6 +321,7 @@ fn shared_rules_are_applied_after_the_server_checks() {
         against: BlockPos::new(1, 0, 0),
         face: Face::PosY,
         block: f.bedrock,
+        aim: game_protocol::PlaceAim::default(),
     };
     f.assert_rejected(
         not_placeable,

@@ -16,24 +16,8 @@
 //! or value a registry lacks (a hostile or modified one) leaves the default: the output is
 //! always a state of the requested block.
 
+use game_protocol::PlaceAim;
 use game_voxel::{BlockId, BlockRegistry, Face};
-
-/// How a placement was aimed, in integers (the wire's units, B1-7).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct PlaceAim {
-    /// The face of the clicked block the new block is placed against: its outward normal
-    /// points from the clicked block to the new cell.
-    pub face: Face,
-    /// Where the ray hit, inside the clicked block's cell, in 1/256 of a block per axis (x, y,
-    /// z; 0 is the cell's low side, 255 its high side).
-    pub hit: [u8; 3],
-    /// The look's heading, `MoveInput::yaw`'s units: `0` faces −Z (north), a quarter turn
-    /// (16,384) faces −X (west), the angle grows counter-clockwise seen from above.
-    pub yaw: u16,
-    /// The look's pitch: `0` level, positive up, 16,384 straight up (a quarter turn per
-    /// 16,384, like the yaw); values past ±16,384 are read as straight up or down.
-    pub pitch: i16,
-}
 
 /// A look steeper than this (strictly, 45°) faces a six-way block up or down.
 pub const STEEP_PITCH: i16 = 8192;
@@ -47,10 +31,16 @@ pub const fn look_quarter(yaw: u16) -> u8 {
     (yaw.wrapping_add(8192) >> 14) as u8
 }
 
-/// The state of `block` (its default state, as a placement names it) that `aim` places; `block`
-/// itself when it has no type or no trait property.
+/// The state of `block` (its default state, as a placement names it) that a placement against
+/// `face` (of the clicked block: its normal points to the new cell) aimed as `aim` places;
+/// `block` itself when it has no type or no trait property.
 #[must_use]
-pub fn placement_state(registry: &BlockRegistry, block: BlockId, aim: &PlaceAim) -> BlockId {
+pub fn placement_state(
+    registry: &BlockRegistry,
+    block: BlockId,
+    face: Face,
+    aim: &PlaceAim,
+) -> BlockId {
     let Some(block_type) = registry.block_type(block) else {
         return block;
     };
@@ -61,8 +51,8 @@ pub fn placement_state(registry: &BlockRegistry, block: BlockId, aim: &PlaceAim)
         };
         let wanted = match property.name.as_str() {
             "facing" => facing(aim, property.values.iter().any(|value| value == "up")),
-            "axis" => axis(aim.face),
-            "half" => half(aim),
+            "axis" => axis(face),
+            "half" => half(face, aim),
             _ => continue,
         };
         let Some(value) = property
@@ -107,8 +97,8 @@ fn axis(face: Face) -> &'static str {
     }
 }
 
-fn half(aim: &PlaceAim) -> &'static str {
-    match aim.face {
+fn half(face: Face, aim: &PlaceAim) -> &'static str {
+    match face {
         Face::PosY => "bottom",
         Face::NegY => "top",
         _ if aim.hit[1] >= 128 => "top",

@@ -287,7 +287,7 @@ fn another_content_version_is_refused() {
 fn an_invalid_registry_is_refused() {
     // A long name and an unknown flag bit, as a hostile server would write them.
     let long = format!("mossholm:{}", "a".repeat(MAX_BLOCK_NAME_LEN));
-    for (name, flags) in [(long.as_str(), 0), ("mossholm:x", 1 << 6), ("Core:x", 0)] {
+    for (name, flags) in [(long.as_str(), 0), ("mossholm:x", 1 << 5), ("Core:x", 0)] {
         let blocks: Vec<(String, u8, [u8; 3])> = vec![
             (AIR_NAME.to_owned(), 0, [0; 3]),
             (name.to_owned(), flags, [0; 3]),

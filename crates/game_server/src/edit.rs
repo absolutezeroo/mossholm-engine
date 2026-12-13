@@ -19,8 +19,9 @@
 //!    on disk, then unloads and frees its place: `world/unload.rs`);
 //! 7. `try_edit` with every player's box and the per-connection cooldown, in server ticks.
 //!
-//! Line of sight is not checked: the client does not send a look direction, and the shared
-//! rules need a solid support anyway.
+//! Line of sight is not checked: the shared rules need a solid support anyway. A placement's
+//! aim (yaw, pitch, hit point; protocol v14) only chooses the state placed
+//! (`game_sim::placement_state`), never a check: any aim is one a player could take.
 // ponytail: no line-of-sight check (building through a 1-block wall within reach is
 // possible); add a DDA from the server eye to the targeted block if it is abused.
 

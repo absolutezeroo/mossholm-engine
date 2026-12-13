@@ -74,13 +74,13 @@ pub enum EditError {
 /// Applies `edit` at tick `now` if every rule passes.
 ///
 /// Rules, from `registry`: only [`BlockFlags::BREAKABLE`] blocks break; only registered
-/// [`BlockFlags::PLACEABLE`] blocks are placed, against a [`BlockFlags::SOLID`] block, into an
-/// air cell. Ids missing from the registry behave as [`BlockFlags::UNKNOWN_BLOCK`]: solid,
-/// never broken.
+/// [`BlockFlags::PLACEABLE`] blocks (a block's default state) are placed, against a
+/// [`BlockFlags::SOLID`] block, into an air or [`BlockFlags::REPLACEABLE`] cell, as the state
+/// [`crate::placement_state`] chooses from the aim (ADR 0033, step B1-7). Ids missing from the
+/// registry behave as [`BlockFlags::UNKNOWN_BLOCK`]: solid, never broken.
 ///
 /// `players` are the colliders of **all** players, the editor included. Standing exactly on
 /// the boundary of the target cell is allowed ([`Aabb::overlaps`] is strict).
-// ponytail: only air is replaceable; add a `REPLACEABLE` flag when tall grass or water arrive.
 pub fn try_edit(
     world: &mut VoxelWorld,
     registry: &BlockRegistry,
@@ -107,6 +107,7 @@ pub fn try_edit(
             against,
             face,
             block,
+            aim,
         } => {
             if registry.name(block).is_none() {
                 return Err(EditError::UnknownBlock(block));
@@ -118,14 +119,15 @@ pub fn try_edit(
                 return Err(EditError::NoSupport);
             }
             let pos = face.neighbor(against);
-            if loaded_block(world, pos)? != BlockId::AIR {
+            let there = loaded_block(world, pos)?;
+            if there != BlockId::AIR && !registry.is(there, BlockFlags::REPLACEABLE) {
                 return Err(EditError::Occupied);
             }
             let cell = Aabb::block(pos);
             if players.iter().any(|p| p.overlaps(cell)) {
                 return Err(EditError::ObstructedByPlayer);
             }
-            (pos, block)
+            (pos, crate::placement_state(registry, block, face, &aim))
         }
     };
     let old = world.set_block(pos, new).ok_or(EditError::NotLoaded(pos))?;
@@ -182,6 +184,7 @@ mod tests {
             against,
             face: Face::PosY,
             block,
+            aim: game_protocol::PlaceAim::default(),
         }
     }
 
@@ -279,6 +282,7 @@ mod tests {
             against: BlockPos::new(2, 5, 2),
             face: Face::PosX,
             block: STONE,
+            aim: game_protocol::PlaceAim::default(),
         };
         assert_rejected(edit, &[], EditCooldown::default(), EditError::NoSupport);
     }
@@ -290,6 +294,7 @@ mod tests {
             against: BlockPos::new(1, 0, 2),
             face: Face::PosX,
             block: STONE,
+            aim: game_protocol::PlaceAim::default(),
         };
         assert_rejected(edit, &[], EditCooldown::default(), EditError::Occupied);
     }
@@ -300,6 +305,7 @@ mod tests {
             against: BlockPos::new(2, 0, 2),
             face: Face::PosY,
             block: BlockId::AIR,
+            aim: game_protocol::PlaceAim::default(),
         };
         assert_rejected(
             edit,
@@ -379,6 +385,7 @@ mod tests {
             against: BlockPos::new(0, 0, 0),
             face: Face::NegX,
             block: STONE,
+            aim: game_protocol::PlaceAim::default(),
         };
         let expected = EditError::NotLoaded(BlockPos::new(-1, 0, 0));
         assert_rejected(edit, &[], EditCooldown::default(), expected);
@@ -413,6 +420,7 @@ mod tests {
             against: top,
             face: Face::PosY,
             block: STONE,
+            aim: game_protocol::PlaceAim::default(),
         };
         let out = Edit::Break { block: above };
         for (edit, expected) in [
@@ -427,6 +435,7 @@ mod tests {
             against: BlockPos::new(i32::MAX, 0, 0),
             face: Face::PosX,
             block: STONE,
+            aim: game_protocol::PlaceAim::default(),
         };
         let expected = EditError::OutOfWorld(BlockPos::new(i32::MAX, 0, 0));
         assert_rejected(wrap, &[], EditCooldown::default(), expected);
@@ -517,5 +526,127 @@ mod tests {
             (w, cd, results)
         };
         assert_eq!(run(), run());
+    }
+
+    /// Step B1-7: a placement writes the state `placement_state` chooses from the aim, into
+    /// air or a `replaceable` cell; any state but the block's default is refused.
+    #[test]
+    fn a_placement_writes_the_aimed_state_into_air_or_a_replaceable_cell() {
+        use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
+        use game_protocol::PlaceAim;
+        let registry = game_content::load_core_pack(
+            CORE_DIR,
+            CORE_MANIFEST,
+            &[
+                ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+                (
+                    "grass.ron",
+                    "(solid: false, opaque: false, color: (0, 0, 0), components: [replaceable])",
+                ),
+                (
+                    "log.ron",
+                    "(color: (1, 1, 1), components: [orientable(family: axis)])",
+                ),
+                ("stone.ron", "(color: (1, 1, 1))"),
+            ],
+        )
+        .unwrap();
+        let id = |key: &str| registry.id_of(key).unwrap();
+        let mut world = VoxelWorld::default();
+        world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+        world.set_block(BlockPos::new(0, 0, 0), id("mossholm:stone"));
+        world.set_block(BlockPos::new(1, 0, 0), id("mossholm:grass"));
+        let log = id("mossholm:log[axis=y]");
+        let place = |face, block| Edit::Place {
+            against: BlockPos::new(0, 0, 0),
+            face,
+            block,
+            aim: PlaceAim::default(),
+        };
+        let mut cooldown = EditCooldown::default();
+        let mut now = Tick(1000);
+        let mut edit = |world: &mut VoxelWorld, edit| {
+            now = Tick(now.0 + 100);
+            super::try_edit(world, &registry, edit, &[], &mut cooldown, now)
+        };
+        // Into the grass beside: replaced, the log lying along x.
+        let applied = edit(&mut world, place(Face::PosX, log)).unwrap();
+        assert_eq!(applied.new, id("mossholm:log[axis=x]"));
+        assert_eq!(applied.old, id("mossholm:grass"));
+        // Into the air above: standing.
+        assert_eq!(
+            edit(&mut world, place(Face::PosY, log)).unwrap().new,
+            id("mossholm:log[axis=y]")
+        );
+        // A log is not replaceable; another state than the default is not placeable.
+        assert_eq!(
+            edit(&mut world, place(Face::PosX, log)),
+            Err(EditError::Occupied)
+        );
+        let lying = id("mossholm:log[axis=z]");
+        assert_eq!(
+            edit(&mut world, place(Face::NegZ, lying)),
+            Err(EditError::NotPlaceable(lying))
+        );
+    }
+
+    /// Step B1-7: a `replaceable` cell is taken even when its block is not breakable (the
+    /// liquids' rule: a pack protects a block by not making it replaceable), but never while a
+    /// player stands in it.
+    #[test]
+    fn a_replaceable_cell_is_taken_whatever_breakable_says_but_never_from_a_player() {
+        use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
+        use game_protocol::PlaceAim;
+        let registry = game_content::load_core_pack(
+            CORE_DIR,
+            CORE_MANIFEST,
+            &[
+                ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+                (
+                    "water.ron",
+                    "(solid: false, opaque: false, breakable: false, color: (0, 0, 9), components: [replaceable])",
+                ),
+                ("stone.ron", "(color: (1, 1, 1))"),
+            ],
+        )
+        .unwrap();
+        let (stone, water) = (
+            registry.id_of("mossholm:stone").unwrap(),
+            registry.id_of("mossholm:water").unwrap(),
+        );
+        let fresh = || {
+            let mut world = VoxelWorld::default();
+            world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+            world.set_block(BlockPos::new(0, 0, 0), stone);
+            world.set_block(BlockPos::new(0, 1, 0), water);
+            world
+        };
+        let place = Edit::Place {
+            against: BlockPos::new(0, 0, 0),
+            face: Face::PosY,
+            block: stone,
+            aim: PlaceAim::default(),
+        };
+        // A player in the water cell: refused, nothing changed.
+        let mut world = fresh();
+        let mut cooldown = EditCooldown::default();
+        let in_water = player(SubBlockPos::new(U / 2, U, U / 2));
+        assert_eq!(
+            super::try_edit(
+                &mut world,
+                &registry,
+                place,
+                &[in_water],
+                &mut cooldown,
+                NOW
+            ),
+            Err(EditError::ObstructedByPlayer)
+        );
+        assert_eq!(world, fresh());
+        assert_eq!(cooldown, EditCooldown::default());
+        // Nobody there: the unbreakable water is replaced.
+        let applied =
+            super::try_edit(&mut world, &registry, place, &[], &mut cooldown, NOW).unwrap();
+        assert_eq!((applied.old, applied.new), (water, stone));
     }
 }

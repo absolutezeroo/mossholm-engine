@@ -151,6 +151,7 @@ fn a_block_is_never_placed_in_another_players_body() {
         against: BlockPos::new(2, 0, 0),
         face: Face::PosY,
         block: stone,
+        aim: game_protocol::PlaceAim::default(),
     };
     let inside = feet(cell.x, cell.z);
     game.teleport(2, inside);

@@ -8,7 +8,7 @@
 mod wire;
 
 use game_protocol::{
-    ClientIntent, Edit, EditResult, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN, WorldToClient,
+    ClientIntent, Edit, EditResult, PlaceAim, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN, WorldToClient,
 };
 use game_voxel::{BlockId, BlockPos, ChunkRevision, Face};
 use proptest::prelude::*;
@@ -16,9 +16,10 @@ use wire::{encode, hex};
 
 /// Largest `EditRequest` (the largest `ClientIntent` but `Command`, whose bound is checked in
 /// `tests/command_messages.rs`): variant (1) + seq u32 varint (5) + edit variant (1) +
-/// 3 × i32 varint (15) + face (1) + u16 varint (3).
+/// 3 × i32 varint (15) + face (1) + u16 varint (3) + the aim (protocol v14): hit (3 raw
+/// bytes), yaw u16 varint (3) and pitch i16 zigzag varint (3).
 /// `ChunkAck` = variant (1) + u16 varint (3) is smaller.
-const MAX_INTENT_SIZE: usize = 1 + 5 + 1 + 15 + 1 + 3;
+const MAX_INTENT_SIZE: usize = 1 + 5 + 1 + 15 + 1 + 3 + 3 + 3 + 3;
 const MAX_CHUNK_ACK_SIZE: usize = 1 + 3;
 /// `SetViewDistance` and `WorldToClient::ViewDistance`: variant (1) + one raw byte (postcard
 /// writes a `u8` as is, never as a varint).
@@ -42,13 +43,25 @@ fn face() -> impl Strategy<Value = Face> {
     ]
 }
 
+/// Any aim (protocol v14): every value is valid.
+fn place_aim() -> impl Strategy<Value = PlaceAim> {
+    (any::<[u8; 3]>(), any::<u16>(), any::<i16>()).prop_map(|(hit, yaw, pitch)| PlaceAim {
+        hit,
+        yaw,
+        pitch,
+    })
+}
+
 fn edit() -> impl Strategy<Value = Edit> {
     prop_oneof![
         block_pos().prop_map(|block| Edit::Break { block }),
-        (block_pos(), face(), any::<u16>()).prop_map(|(against, face, b)| Edit::Place {
-            against,
-            face,
-            block: BlockId(b),
+        (block_pos(), face(), any::<u16>(), place_aim()).prop_map(|(against, face, b, aim)| {
+            Edit::Place {
+                against,
+                face,
+                block: BlockId(b),
+                aim,
+            }
         }),
     ]
 }
@@ -128,6 +141,11 @@ fn largest_messages_hit_the_max_size() {
             against: MIN,
             face: Face::PosZ,
             block: BlockId(u16::MAX),
+            aim: PlaceAim {
+                hit: [255; 3],
+                yaw: u16::MAX,
+                pitch: i16::MIN,
+            },
         },
     };
     assert_eq!(encode(&intent).len(), MAX_INTENT_SIZE);
@@ -180,6 +198,7 @@ fn truncated_messages_are_errors_not_panics() {
             against: BlockPos::new(-5, 300, 1 << 20),
             face: Face::NegZ,
             block: BlockId(1000),
+            aim: PlaceAim::default(),
         },
     });
     for cut in 0..intent.len() {
@@ -216,6 +235,7 @@ fn edit_cell_and_target() {
         against,
         face: Face::NegY,
         block: BlockId(4),
+        aim: PlaceAim::default(),
     };
     assert_eq!(place.targeted(), against);
     assert_eq!(place.cell(), BlockPos::new(1, 1, 3));
@@ -238,13 +258,30 @@ fn golden_wire_format() {
             },
         ),
         (
-            "place block 300 on +Y of (-1, 64, 1023), seq 300",
+            "place block 300 on +Y of (-1, 64, 1023), seq 300, unaimed",
             ClientIntent::EditRequest {
                 seq: 300,
                 edit: Edit::Place {
                     against: BlockPos::new(-1, 64, 1023),
                     face: Face::PosY,
                     block: BlockId(300),
+                    aim: PlaceAim::default(),
+                },
+            },
+        ),
+        (
+            "place block 5 on -X of (2, 3, 4), seq 7, hit (0, 128, 255), yaw 16384, pitch -8192",
+            ClientIntent::EditRequest {
+                seq: 7,
+                edit: Edit::Place {
+                    against: BlockPos::new(2, 3, 4),
+                    face: Face::NegX,
+                    block: BlockId(5),
+                    aim: PlaceAim {
+                        hit: [0, 128, 255],
+                        yaw: 16_384,
+                        pitch: -8192,
+                    },
                 },
             },
         ),

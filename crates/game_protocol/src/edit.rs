@@ -19,12 +19,32 @@ use serde::{Deserialize, Serialize};
 pub enum Edit {
     /// Break `block`.
     Break { block: BlockPos },
-    /// Place `block` against `face` of `against`, i.e. at `face.neighbor(against)`.
+    /// Place `block` against `face` of `against`, i.e. at `face.neighbor(against)`. `block`
+    /// names the block's **default** state (the only `PLACEABLE` one, ADR 0033); `aim` says how
+    /// the player aimed, from which `game_sim::placement_state` chooses the state placed, on the
+    /// client to predict and on the server to decide (protocol v14, step B1-7).
     Place {
         against: BlockPos,
         face: Face,
         block: BlockId,
+        aim: PlaceAim,
     },
+}
+
+/// How a placement was aimed (protocol v14, step B1-7, ADR 0033): the player's choice, so any
+/// value is valid and none needs checking; the server computes the state from it, never takes
+/// one from the client. 9 bytes at most on the wire.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
+pub struct PlaceAim {
+    /// Where the ray entered the clicked block, in 1/256 of a block per axis (x, y, z) from
+    /// the cell's low corner, 255 the high side (three raw bytes).
+    pub hit: [u8; 3],
+    /// The look's heading, in `MoveInput::yaw`'s units: `0` faces −Z (north), a quarter turn
+    /// (16,384) faces −X (west), counter-clockwise seen from above.
+    pub yaw: u16,
+    /// The look's pitch: `0` level, positive up, 16,384 straight up (a quarter turn per
+    /// 16,384, like the yaw); values past ±16,384 read as straight up or down.
+    pub pitch: i16,
 }
 
 impl Edit {
@@ -49,7 +69,7 @@ impl Edit {
 
 /// Client -> server messages of the intent channel (reliable ordered). Rare, player-driven
 /// actions, stream acks and commands; the server bounds and rate limits each connection.
-/// Encoded size: at most 26 bytes, except `Command`, at most about 520 (its line, 512 bytes
+/// Encoded size: at most 35 bytes, except `Command`, at most about 520 (its line, 512 bytes
 /// at most).
 ///
 /// Wire format: append variants at the end only, and bump `PROTOCOL_VERSION`.

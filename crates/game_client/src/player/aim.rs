@@ -3,7 +3,8 @@
 //! (report "Local playable voxel loop", third-person targeting section).
 
 use bevy::prelude::*;
-use game_voxel::{BlockPos, RayHit, raycast};
+use game_protocol::{Edit, PlaceAim};
+use game_voxel::{BlockId, BlockPos, RayHit, raycast};
 
 use crate::player::camera::{CameraTarget, EYE_HEIGHT, OrbitCamera};
 use game_sim::VoxelWorld;
@@ -82,6 +83,61 @@ pub fn aim(
     within_reach(eye, hit.block).then_some(hit)
 }
 
+/// The aim of a placement against `hit` with the camera turned by `yaw` and `pitch` (radians,
+/// negative looks down): the entry point in 1/256 of the hit block per axis, the heading in
+/// `MoveInput`'s units, the pitch in quarter turns of 16,384 (ADR 0033, step B1-7). The server
+/// computes the placed state from it with the same `game_sim::placement_state`.
+pub fn place_aim(hit: &RayHit, yaw: u16, pitch: f32) -> PlaceAim {
+    let min = block_min(hit.block);
+    let fraction = |axis: usize, low: f32| {
+        // `as` saturates and maps NaN to 0: always a byte.
+        ((hit.point[axis] - low) * 256.0).floor().clamp(0.0, 255.0) as u8
+    };
+    PlaceAim {
+        hit: [fraction(0, min.x), fraction(1, min.y), fraction(2, min.z)],
+        yaw,
+        pitch: (pitch / std::f32::consts::FRAC_PI_2 * 16_384.0)
+            .round()
+            .clamp(-16_384.0, 16_384.0) as i16,
+    }
+}
+
+/// The placement of `block` (its default state) for a click on `hit` (step B1-7). Against the
+/// hit face as a rule; when the hit block is `replaceable` (`BlockFlags::REPLACEABLE`), **into
+/// its cell**, against the block behind it along the ray (whose face toward it is the hit
+/// face), as Minecraft does for tall grass: the server checks that block is a solid support.
+/// `None` without a face (the ray started inside the block).
+pub fn place_edit(
+    hit: &RayHit,
+    replaceable: bool,
+    block: BlockId,
+    yaw: u16,
+    pitch: f32,
+) -> Option<Edit> {
+    let face = hit.face?;
+    let against = if replaceable {
+        let [x, y, z] = face.offset();
+        BlockPos::new(hit.block.x - x, hit.block.y - y, hit.block.z - z)
+    } else {
+        hit.block
+    };
+    // The hit point measured in the support's cell, as the server reads it.
+    let aim = place_aim(
+        &RayHit {
+            block: against,
+            ..*hit
+        },
+        yaw,
+        pitch,
+    );
+    Some(Edit::Place {
+        against,
+        face,
+        block,
+        aim,
+    })
+}
+
 /// Whether the closest point of `block` is at most [`REACH`] from `eye`. The server will
 /// replay the same check from its own eye position (with some slack).
 pub fn within_reach(eye: Vec3, block: BlockPos) -> bool {
@@ -92,6 +148,63 @@ pub fn within_reach(eye: Vec3, block: BlockPos) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The aim's bytes: the entry point within the block, the heading as given, the pitch in
+    /// quarter turns, NaN and out-of-range values kept within their range.
+    #[test]
+    fn a_place_aim_is_quantized_within_its_ranges() {
+        let hit = |point: [f32; 3]| RayHit {
+            block: BlockPos::new(-2, 5, 3),
+            face: Some(game_voxel::Face::PosX),
+            point,
+            distance: 1.0,
+        };
+        let aim = place_aim(&hit([-1.0, 5.875, 3.5]), 1234, -std::f32::consts::FRAC_PI_4);
+        assert_eq!(aim.hit, [255, 224, 128]);
+        assert_eq!((aim.yaw, aim.pitch), (1234, -8192));
+        let aim = place_aim(&hit([f32::NAN, 4.0, 9.0]), 0, 10.0);
+        assert_eq!(aim.hit, [0, 0, 255]);
+        assert_eq!(aim.pitch, 16_384);
+        assert_eq!(place_aim(&hit([-2.0, 5.0, 3.0]), 0, -10.0).pitch, -16_384);
+    }
+
+    /// A click places against the hit face, or into a replaceable block's own cell, against
+    /// the block behind it along the ray.
+    #[test]
+    fn a_click_on_a_replaceable_block_places_into_its_cell() {
+        use game_voxel::Face;
+        // Looking down at (3, 1, 0) from above: the ray entered through its top face.
+        let hit = RayHit {
+            block: BlockPos::new(3, 1, 0),
+            face: Some(Face::PosY),
+            point: [3.5, 2.0, 0.5],
+            distance: 1.0,
+        };
+        let block = BlockId(7);
+        let Some(Edit::Place { against, face, .. }) = place_edit(&hit, false, block, 0, 0.0) else {
+            panic!("a placement");
+        };
+        assert_eq!((against, face), (BlockPos::new(3, 1, 0), Face::PosY));
+        let replace = place_edit(&hit, true, block, 0, 0.0).unwrap();
+        let Edit::Place { against, face, .. } = replace else {
+            panic!("a placement");
+        };
+        assert_eq!((against, face), (BlockPos::new(3, 0, 0), Face::PosY));
+        assert_eq!(replace.cell(), hit.block);
+        // From the side, through the east face: the support is west of it.
+        let side = RayHit {
+            face: Some(Face::PosX),
+            ..hit
+        };
+        assert_eq!(
+            place_edit(&side, true, block, 0, 0.0).map(|edit| edit.targeted()),
+            Some(BlockPos::new(2, 1, 0))
+        );
+        assert_eq!(
+            place_edit(&RayHit { face: None, ..hit }, true, block, 0, 0.0),
+            None
+        );
+    }
 
     #[test]
     fn reach_is_measured_to_the_closest_point() {
