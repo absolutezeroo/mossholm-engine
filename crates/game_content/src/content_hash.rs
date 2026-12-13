@@ -1,7 +1,7 @@
 //! The content hash of a block registry (ADR 0012): BLAKE3 of one [`CONTENT_HASH_VERSION`]
 //! byte followed by the postcard encoding of the definitions in id order (name, flags, map
 //! colour), then (version 2, step B1-5, ADR 0033) the block types (name, properties with their
-//! values, default) and the state each id names. Built from the registry's lists, never from a
+//! values, default, support and connection group, step B1-10) and the state each id names. Built from the registry's lists, never from a
 //! `HashMap`: the same registry always gives the same hash, on every machine. Aliases are
 //! never hashed nor sent (a registry and its `BlockRegistry::without_aliases` hash alike).
 //!
@@ -77,6 +77,15 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
         varint(def.default.len(), out);
         for value in &def.default {
             varint(usize::from(*value), out);
+        }
+        // Step B1-10: what it needs to stand (one byte) and its connection group (an option).
+        out.push(def.support as u8);
+        match &def.connects {
+            None => out.push(0),
+            Some(group) => {
+                out.push(1);
+                string(group, out);
+            }
         }
     }
     // The state each id names: none for an untyped registry (no row list at all).

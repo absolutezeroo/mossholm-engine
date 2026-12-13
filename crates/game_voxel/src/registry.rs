@@ -14,8 +14,8 @@ mod state;
 mod state_key;
 
 pub use state::{
-    BlockType, BlockTypeDef, MAX_STATES_PER_BLOCK, PropertyDef, PropertyId, RowState, TypeError,
-    ValueAlias,
+    BlockType, BlockTypeDef, MAX_STATES_PER_BLOCK, PropertyDef, PropertyId, RowState, Support,
+    TypeError, ValueAlias,
 };
 use state::{StateRef, TypeEntry};
 pub use state_key::{MAX_PROPERTIES, StateKey, StateKeyError};
@@ -487,6 +487,29 @@ impl BlockRegistry {
                     .copied()
             })
             .unwrap_or(id)
+    }
+
+    /// What `id`'s block needs to stand (`Support::None` for an untyped or unknown id).
+    #[must_use]
+    pub fn support(&self, id: BlockId) -> Support {
+        self.block_type(id)
+            .and_then(|block| self.types.get(usize::from(block.0)))
+            .map_or(Support::None, |entry| entry.support)
+    }
+
+    /// `id`'s connection group, if its block has one.
+    #[must_use]
+    pub fn connects_group(&self, id: BlockId) -> Option<&str> {
+        self.block_type(id)
+            .and_then(|block| self.types.get(usize::from(block.0)))
+            .and_then(|entry| entry.connects.as_deref())
+    }
+
+    /// Whether `a` connects to `b`: both in one connection group (fences, walls, step B1-10).
+    #[must_use]
+    pub fn connects(&self, a: BlockId, b: BlockId) -> bool {
+        self.connects_group(a)
+            .is_some_and(|group| self.connects_group(b) == Some(group))
     }
 
     /// The number of block types (0 in an untyped registry).

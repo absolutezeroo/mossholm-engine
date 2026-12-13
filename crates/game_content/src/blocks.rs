@@ -14,7 +14,7 @@ use game_voxel::{
 
 pub use components::{
     Component, Family, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS,
-    Permutation, Placed, Scope, ScriptParam, scope,
+    Permutation, Placed, Scope, ScriptParam, SupportSide, scope,
 };
 pub use ids::{
     BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,

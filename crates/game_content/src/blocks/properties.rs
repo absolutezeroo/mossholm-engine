@@ -178,12 +178,15 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
             values,
         });
     }
+    let (support, connects) = super::components::type_facts(block);
     let def = BlockTypeDef {
         name: name.to_owned(),
         properties: definitions,
         default: default_numbers,
         aliases: block.aliases.clone(),
         value_aliases,
+        support,
+        connects,
     };
     if let Some(key) = def
         .state_keys()

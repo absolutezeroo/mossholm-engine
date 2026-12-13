@@ -71,6 +71,12 @@ pub enum Component {
     Half,
     /// A placed block may take this block's cell (grass, snow layer): shared.
     Replaceable,
+    /// The block needs a support (step B1-10): refused where it has none, broken by the server
+    /// when it loses it. Per type (root list only).
+    RequiresSupport { side: SupportSide },
+    /// The block connects to the blocks of its group (`namespace:name`, any pack's: fences
+    /// of two mods may share one), for the shapes of B3. Per type (root list only).
+    Connects { group: String },
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     Script {
         id: String,
@@ -89,6 +95,14 @@ pub enum Family {
     Facing,
     /// `axis`: `x`, `y`, `z` (a log, a pillar).
     Axis,
+}
+
+/// Where a `requires_support` block's support is (more sides come with wall mounting).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SupportSide {
+    /// The block right below: a `SOLID` one.
+    Below,
 }
 
 /// A script's parameter: plain data a WIT record can hold (ADR 0013: no float).
@@ -118,7 +132,9 @@ pub enum Scope {
 pub const fn scope(component: &Component) -> Scope {
     match component {
         Component::Orientable { .. } | Component::Half => Scope::Trait,
-        Component::Replaceable => Scope::Shared,
+        Component::Replaceable | Component::RequiresSupport { .. } | Component::Connects { .. } => {
+            Scope::Shared
+        }
         Component::Script { .. } => Scope::Server,
     }
 }
@@ -130,8 +146,22 @@ impl Component {
             Self::Orientable { .. } => "orientable".to_owned(),
             Self::Half => "half".to_owned(),
             Self::Replaceable => "replaceable".to_owned(),
+            Self::RequiresSupport { .. } => "requires_support".to_owned(),
+            Self::Connects { .. } => "connects".to_owned(),
             Self::Script { id, .. } => format!("script({id})"),
         }
+    }
+
+    /// Whether the component is one per block type, never per state (traits, which generate
+    /// the properties; `requires_support` and `connects`, carried by the type): root only.
+    const fn per_type(&self) -> bool {
+        matches!(
+            self,
+            Self::Orientable { .. }
+                | Self::Half
+                | Self::RequiresSupport { .. }
+                | Self::Connects { .. }
+        )
     }
 
     /// The property a trait generates: its name, values in canonical order and default.
@@ -158,7 +188,10 @@ impl Component {
                 family: Family::Axis,
             } => Some(("axis", values(&["x", "y", "z"]), "y")),
             Self::Half => Some(("half", values(&["bottom", "top"]), "bottom")),
-            Self::Replaceable | Self::Script { .. } => None,
+            Self::Replaceable
+            | Self::RequiresSupport { .. }
+            | Self::Connects { .. }
+            | Self::Script { .. } => None,
         }
     }
 }
@@ -189,6 +222,25 @@ pub(super) fn all_properties(block: &BlockEntry) -> BTreeMap<String, PropertyKin
         properties.entry(name.to_owned()).or_insert(kind);
     }
     properties
+}
+
+/// What the block needs to stand and its connection group, from its root components.
+pub(super) fn type_facts(block: &BlockEntry) -> (game_voxel::Support, Option<String>) {
+    let mut support = game_voxel::Support::None;
+    let mut connects = None;
+    for placed in &block.components {
+        match &placed.component {
+            Component::RequiresSupport {
+                side: SupportSide::Below,
+            } => support = game_voxel::Support::Below,
+            Component::Connects { group } => connects = Some(group.clone()),
+            Component::Orientable { .. }
+            | Component::Half
+            | Component::Replaceable
+            | Component::Script { .. } => {}
+        }
+    }
+    (support, connects)
 }
 
 /// The block's default values: its traits' defaults, then those its file declares.
@@ -255,11 +307,20 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                     format!("`{kind}` is already {list_at}[{first}]"),
                 ));
             }
-            if scope(&placed.component) == Scope::Trait && !root {
+            if placed.component.per_type() && !root {
                 errors.push(error(
                     Some(placed),
                     at.clone(),
-                    format!("the trait `{kind}` belongs in the root `components` list"),
+                    format!("`{kind}` is the same for every state: it belongs in the root `components` list"),
+                ));
+            }
+            if let Component::Connects { group } = &placed.component
+                && (!is_valid_name(group) || group.len() > game_voxel::MAX_BLOCK_NAME_LEN)
+            {
+                errors.push(error(
+                    Some(placed),
+                    at.clone(),
+                    format!("connection group `{group}` is not a `namespace:name` id"),
                 ));
             }
             if let Component::Script { id, .. } = &placed.component

@@ -35,6 +35,8 @@ fn air_type() -> BlockTypeDef {
         default: Vec::new(),
         aliases: Vec::new(),
         value_aliases: Vec::new(),
+        connects: None,
+        support: Support::None,
     }
 }
 
@@ -48,6 +50,8 @@ fn furnace_type() -> BlockTypeDef {
         default: vec![0, 0],
         aliases: Vec::new(),
         value_aliases: Vec::new(),
+        connects: None,
+        support: Support::None,
     }
 }
 
@@ -156,6 +160,8 @@ fn bad_types_and_keys_are_refused() {
         default,
         aliases: Vec::new(),
         value_aliases: Vec::new(),
+        connects: None,
+        support: Support::None,
     };
     let refused = |def: BlockTypeDef| BlockRegistry::with_types(vec![air()], vec![air_type(), def]);
     // 5 × 5 × 5 = 125 states: refused before any table is sized.
@@ -247,6 +253,8 @@ fn arbitrary_type() -> impl Strategy<Value = BlockTypeDef> {
             default,
             aliases: Vec::new(),
             value_aliases: Vec::new(),
+            connects: None,
+            support: Support::None,
         })
     })
 }
@@ -353,4 +361,31 @@ fn a_types_long_text_is_refused_without_being_echoed() {
         );
         assert!(error.to_string().len() < 200);
     }
+}
+
+/// Step B1-10: a connection group is a `namespace:name` id within the name bound, refused
+/// without being echoed otherwise.
+#[test]
+fn a_bad_connection_group_is_refused() {
+    let with_group = |group: String| BlockTypeDef {
+        name: "mossholm:fence".to_owned(),
+        connects: Some(group),
+        ..BlockTypeDef::default()
+    };
+    let refused = |def| BlockRegistry::with_types(vec![air()], vec![air_type(), def]).unwrap_err();
+    for group in ["", "nogroup", "Bad:Group"] {
+        assert!(
+            matches!(
+                refused(with_group(group.to_owned())),
+                RegistryError::Type(TypeError::InvalidGroup(_))
+            ),
+            "{group:?}"
+        );
+    }
+    let long = refused(with_group(format!("a:{}", "a".repeat(MAX_BLOCK_NAME_LEN))));
+    assert!(matches!(
+        long,
+        RegistryError::Type(TypeError::TextTooLong { .. })
+    ));
+    assert!(long.to_string().len() < 200);
 }

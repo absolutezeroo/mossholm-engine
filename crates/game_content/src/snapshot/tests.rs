@@ -78,6 +78,9 @@ fn typed_lamp() -> BlockRegistry {
                 }],
                 default: vec![0],
                 aliases: vec!["core:old_lamp".to_owned()],
+                // Step B1-10: it stands on a block, and connects to its group.
+                support: game_voxel::Support::Below,
+                connects: Some("core:lamps".to_owned()),
                 ..BlockTypeDef::default()
             },
         ],
@@ -112,7 +115,8 @@ fn the_preimage_layout_is_pinned() {
     assert_eq!(CONTENT_HASH_VERSION, 2);
     assert_eq!(encode_preimage(&registry), untyped);
     // Typed (version 2, step B1-5): the blocks, the types (name, properties with their values,
-    // default value numbers; never the aliases), then each id's type and state index.
+    // default value numbers, support and connection group since B1-10; never the aliases),
+    // then each id's type and state index.
     let typed = [
         &[CONTENT_HASH_VERSION, 3, 8][..],
         b"core:air",
@@ -123,7 +127,8 @@ fn the_preimage_layout_is_pinned() {
         &[0b11, 4, 5, 6],
         &[2, 8],
         b"core:air",
-        &[0, 0, 9],
+        // No property, no default value, no support, no group.
+        &[0, 0, 0, 0, 9],
         b"core:lamp",
         &[1, 3],
         b"lit",
@@ -131,7 +136,9 @@ fn the_preimage_layout_is_pinned() {
         b"false",
         &[4],
         b"true",
-        &[1, 0],
+        // Its default value, its support (below), its group.
+        &[1, 0, 1, 1, 10],
+        b"core:lamps",
         &[3, 1, 0, 0, 1, 1, 0, 1, 1, 1],
     ]
     .concat();
@@ -178,7 +185,7 @@ fn a_typed_snapshot_past_its_bounds_is_refused_while_decoding() {
         })
     ));
     // The lamp's property count (after the air type: name, no property, no default).
-    let properties_at = types_at + 1 + (1 + 8 + 1 + 1) + (1 + 9);
+    let properties_at = types_at + 1 + (1 + 8 + 1 + 1 + 1 + 1) + (1 + 9);
     assert_eq!(canonical.get(properties_at), Some(&1));
     assert!(matches!(
         refused(&with(properties_at, 17)),
@@ -506,4 +513,61 @@ fn a_long_type_name_is_refused_without_being_copied() {
         }
     );
     assert!(error.to_string().len() < 200);
+}
+
+/// The hand-written encoder equals postcard's encoding on a typed registry with a support and
+/// a connection group (step B1-10), not only on the core pack.
+#[test]
+fn the_typed_encoding_is_postcards() {
+    let lamp = typed_lamp();
+    let expected = [
+        vec![CONTENT_HASH_VERSION],
+        postcard::to_stdvec(&ContentPreimage::of(&lamp)).unwrap(),
+    ]
+    .concat();
+    assert_eq!(encode_preimage(&lamp), expected);
+}
+
+/// Step B1-10: a support byte or an option tag the decoder does not know, and a group the
+/// registry refuses, are refused with their typed errors.
+#[test]
+fn a_bad_support_or_group_is_refused() {
+    let canonical = encode_preimage(&typed_lamp());
+    // The lamp's group, `01 0a "core:lamps"` (its tag, length and 10 bytes), is the last 12
+    // bytes before the rows (1 count + 3 rows of 3 bytes); its support byte is right before.
+    let rows = 1 + 3 * 3;
+    let group_at = canonical.len() - rows - 12;
+    assert_eq!(
+        canonical.get(group_at - 1..group_at + 2),
+        Some(&[1, 1, 10][..])
+    );
+    let refused = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
+    let with = |at: usize, byte: u8| {
+        let mut bytes = canonical.clone();
+        *bytes.get_mut(at).unwrap() = byte;
+        bytes
+    };
+    assert_eq!(
+        refused(&with(group_at - 1, 2)),
+        Err(SnapshotError::UnknownSupport(2))
+    );
+    assert_eq!(
+        refused(&with(group_at, 2)),
+        Err(SnapshotError::BadOption(2))
+    );
+    // The group replaced by an empty one, and by one without a namespace.
+    for group in ["", "nogroup"] {
+        let mut bytes = canonical.get(..group_at + 1).unwrap().to_vec();
+        bytes.extend(postcard::to_stdvec(group).unwrap());
+        bytes.extend(canonical.get(canonical.len() - rows..).unwrap());
+        assert!(
+            matches!(
+                refused(&bytes),
+                Err(SnapshotError::InvalidRegistry(RegistryError::Type(
+                    game_voxel::TypeError::InvalidGroup(_)
+                )))
+            ),
+            "{group:?}"
+        );
+    }
 }

@@ -42,6 +42,35 @@ pub struct BlockTypeDef {
     pub default: Vec<u16>,
     pub aliases: Vec<String>,
     pub value_aliases: Vec<ValueAlias>,
+    /// What the block needs to stand (the `requires_support` component, step B1-10).
+    pub support: Support,
+    /// The connection group (`namespace:name`) of the `connects` component, if any: blocks of
+    /// one group connect to each other (fences, walls; their shapes come with B3).
+    pub connects: Option<String>,
+}
+
+/// What a block needs to stand (ADR 0033, step B1-10): checked when it is placed (shared,
+/// predicted) and when its support changes (the server breaks it). The snapshot carries it as
+/// one byte (`as u8`); a new variant is appended.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub enum Support {
+    /// Stands anywhere.
+    #[default]
+    None = 0,
+    /// Needs a `SOLID` block right below it (a flower, a snow layer, a floor torch).
+    Below = 1,
+}
+
+impl Support {
+    /// The support of byte `byte`, if it names one.
+    #[must_use]
+    pub const fn from_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Self::None),
+            1 => Some(Self::Below),
+            _ => None,
+        }
+    }
 }
 
 /// A removed value of a property and the current value its keys resolve to.
@@ -111,6 +140,8 @@ pub enum TypeError {
     TooManyTypes,
     #[error("a block type's name, property or value of {len} bytes exceeds {MAX_BLOCK_NAME_LEN}")]
     TextTooLong { len: usize },
+    #[error("block type {0:?}: its connection group is not a `namespace:name` id")]
+    InvalidGroup(String),
 }
 
 /// A block type's tables.
@@ -125,6 +156,8 @@ pub(super) struct TypeEntry {
     pub(super) states: Vec<BlockId>,
     pub(super) aliases: Vec<String>,
     pub(super) value_aliases: Vec<ValueAlias>,
+    pub(super) support: Support,
+    pub(super) connects: Option<String>,
 }
 
 impl TypeEntry {
@@ -138,6 +171,7 @@ impl TypeEntry {
             .iter()
             .flat_map(|property| std::iter::once(&property.name).chain(&property.values))
             .chain(std::iter::once(&def.name))
+            .chain(def.connects.as_ref())
             .map(String::len)
             .max()
             .unwrap_or(0);
@@ -147,6 +181,13 @@ impl TypeEntry {
         let name = def.name;
         if !is_valid_name(&name) {
             return Err(TypeError::InvalidName(name));
+        }
+        if def
+            .connects
+            .as_deref()
+            .is_some_and(|group| !is_valid_name(group))
+        {
+            return Err(TypeError::InvalidGroup(name));
         }
         if def.properties.len() > MAX_PROPERTIES {
             return Err(TypeError::TooManyProperties(name));
@@ -222,6 +263,8 @@ impl TypeEntry {
             states: Vec::with_capacity(count),
             aliases: def.aliases,
             value_aliases: def.value_aliases,
+            support: def.support,
+            connects: def.connects,
         })
     }
 
@@ -237,6 +280,8 @@ impl TypeEntry {
             default,
             aliases: self.aliases.clone(),
             value_aliases: self.value_aliases.clone(),
+            support: self.support,
+            connects: self.connects.clone(),
         }
     }
 

@@ -166,7 +166,7 @@ fn permutations_load_and_their_conditions_are_checked() {
     assert_has(&found, "permutations[2].when: an empty condition");
     assert_has(
         &found,
-        "the trait `orientable` belongs in the root `components` list",
+        "`orientable` is the same for every state: it belongs in the root `components` list",
     );
 }
 
@@ -385,4 +385,68 @@ fn components_compile_into_per_state_flags() {
     // Air has no `replaceable` (placing into air is the plain rule).
     let air = registry.id_of(game_voxel::AIR_NAME).unwrap();
     assert!(!registry.flags(air).contains(BlockFlags::REPLACEABLE));
+}
+
+/// Step B1-10: `requires_support` and `connects` are carried by the block type; both are per
+/// type (root list only), and a group is a `namespace:name` id of any pack.
+#[test]
+fn support_and_connection_groups_compile_into_the_type() {
+    let registry = load(&[
+        block(
+            "fence",
+            r#"(color: (1, 1, 1), components: [connects(group: "othermod:wooden_fences")])"#,
+        ),
+        block(
+            "gate",
+            r#"(color: (1, 1, 1), components: [connects(group: "othermod:wooden_fences"), orientable(family: horizontal)])"#,
+        ),
+        block(
+            "flower",
+            "(solid: false, color: (1, 1, 1), components: [requires_support(side: below)])",
+        ),
+        block("stone", "(color: (1, 1, 1))"),
+    ])
+    .unwrap();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    let (fence, gate, flower, stone) = (
+        id("mossholm:fence"),
+        id("mossholm:gate[facing=east]"),
+        id("mossholm:flower"),
+        id("mossholm:stone"),
+    );
+    assert!(registry.connects(fence, gate) && registry.connects(gate, fence));
+    assert!(!registry.connects(fence, stone) && !registry.connects(stone, stone));
+    assert_eq!(registry.support(flower), game_voxel::Support::Below);
+    assert_eq!(registry.support(fence), game_voxel::Support::None);
+    let found = errors(&[
+        block(
+            "badgroup",
+            r#"(color: (1, 1, 1), components: [connects(group: "no namespace")])"#,
+        ),
+        block(
+            "perstate",
+            r#"(color: (1, 1, 1), properties: { "lit": bool }, permutations: [(when: { "lit": true }, components: [requires_support(side: below)])])"#,
+        ),
+        block(
+            "side",
+            "(color: (1, 1, 1), components: [requires_support(side: above)])",
+        ),
+        block(
+            "longgroup",
+            &format!(
+                r#"(color: (1, 1, 1), components: [connects(group: "a:{}")])"#,
+                "a".repeat(game_voxel::MAX_BLOCK_NAME_LEN)
+            ),
+        ),
+    ]);
+    assert_has(&found, &format!("{CORE_DIR}/blocks/longgroup.ron:1:"));
+    assert_has(
+        &found,
+        "connection group `no namespace` is not a `namespace:name` id",
+    );
+    assert_has(
+        &found,
+        "`requires_support` is the same for every state: it belongs in the root `components` list",
+    );
+    assert_has(&found, &format!("{CORE_DIR}/blocks/side.ron:1:"));
 }

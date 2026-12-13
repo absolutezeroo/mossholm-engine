@@ -27,7 +27,7 @@
 use game_voxel::{
     BlockDef, BlockFlags, BlockRegistry, BlockType, BlockTypeDef, MAX_BLOCK_NAME_LEN,
     MAX_PROPERTIES, MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, MAX_STATES_PER_BLOCK,
-    PropertyDef, RegistryError, RowState,
+    PropertyDef, RegistryError, RowState, Support,
 };
 use serde::de::DeserializeOwned;
 
@@ -48,7 +48,13 @@ const MAX_BLOCKS: usize = u16::MAX as usize + 1;
 #[derive(serde::Serialize)]
 pub(crate) struct ContentPreimage {
     blocks: Vec<(String, u8, [u8; 3])>,
-    types: Vec<(String, Vec<(String, Vec<String>)>, Vec<u16>)>,
+    types: Vec<(
+        String,
+        Vec<(String, Vec<String>)>,
+        Vec<u16>,
+        u8,
+        Option<String>,
+    )>,
     rows: Vec<Option<(u16, u16)>>,
 }
 
@@ -77,7 +83,13 @@ impl ContentPreimage {
                         .into_iter()
                         .map(|property| (property.name, property.values))
                         .collect();
-                    (def.name, properties, def.default)
+                    (
+                        def.name,
+                        properties,
+                        def.default,
+                        def.support as u8,
+                        def.connects,
+                    )
                 })
                 .collect(),
             rows,
@@ -142,6 +154,10 @@ pub enum SnapshotError {
     TooMany { what: &'static str, max: usize },
     #[error("the snapshot lists a property of {0} values, not two or more")]
     TooFewValues(usize),
+    #[error("the snapshot names support {0}, which this build does not know")]
+    UnknownSupport(u8),
+    #[error("the snapshot holds an option tagged {0}, not 0 or 1")]
+    BadOption(u8),
     #[error("{0} bytes follow the snapshot's definitions")]
     TrailingBytes(usize),
     #[error("the snapshot's registry is invalid: {0}")]
@@ -277,10 +293,19 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
         for _ in 0..default_count {
             default.push(reader.take()?);
         }
+        let support = reader.take::<u8>()?;
+        let support = Support::from_byte(support).ok_or(SnapshotError::UnknownSupport(support))?;
+        let connects = match reader.take::<u8>()? {
+            0 => None,
+            1 => Some(reader.text()?),
+            tag => return Err(SnapshotError::BadOption(tag)),
+        };
         types.push(BlockTypeDef {
             name,
             properties,
             default,
+            support,
+            connects,
             ..BlockTypeDef::default()
         });
     }

@@ -8,7 +8,9 @@
 //! position before calling this function.
 
 pub use game_protocol::Edit;
-use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS};
+use game_voxel::{
+    Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Face, SUB_BLOCK_UNITS, Support,
+};
 
 use crate::{Tick, VoxelWorld};
 
@@ -76,7 +78,8 @@ pub enum EditError {
 /// Rules, from `registry`: only [`BlockFlags::BREAKABLE`] blocks break; only registered
 /// [`BlockFlags::PLACEABLE`] blocks (a block's default state) are placed, against a
 /// [`BlockFlags::SOLID`] block, into an air or [`BlockFlags::REPLACEABLE`] cell, as the state
-/// [`crate::placement_state`] chooses from the aim (ADR 0033, step B1-7). Ids missing from the
+/// [`crate::placement_state`] chooses from the aim (ADR 0033, step B1-7), and a block that
+/// needs a support ([`Support::Below`], step B1-10) only on a `SOLID` block. Ids missing from the
 /// registry behave as [`BlockFlags::UNKNOWN_BLOCK`]: solid, never broken.
 ///
 /// `players` are the colliders of **all** players, the editor included. Standing exactly on
@@ -127,7 +130,15 @@ pub fn try_edit(
             if players.iter().any(|p| p.overlaps(cell)) {
                 return Err(EditError::ObstructedByPlayer);
             }
-            (pos, crate::placement_state(registry, block, face, &aim))
+            let state = crate::placement_state(registry, block, face, &aim);
+            // A block that needs a support stands only on one (step B1-10).
+            if registry.support(state) == Support::Below {
+                let below = Face::NegY.neighbor(pos);
+                if !registry.is(loaded_block(world, below)?, BlockFlags::SOLID) {
+                    return Err(EditError::NoSupport);
+                }
+            }
+            (pos, state)
         }
     };
     let old = world.set_block(pos, new).ok_or(EditError::NotLoaded(pos))?;
@@ -648,5 +659,107 @@ mod tests {
         let applied =
             super::try_edit(&mut world, &registry, place, &[], &mut cooldown, NOW).unwrap();
         assert_eq!((applied.old, applied.new), (water, stone));
+    }
+
+    /// Step B1-10: a block that needs a support is placed only on a solid block (here on the
+    /// stone floor, not against a wall with air below).
+    #[test]
+    fn a_block_that_needs_support_stands_only_on_a_solid_block() {
+        use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
+        use game_protocol::PlaceAim;
+        let registry = game_content::load_core_pack(
+            CORE_DIR,
+            CORE_MANIFEST,
+            &[
+                ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+                (
+                    "flower.ron",
+                    "(solid: false, opaque: false, color: (9, 0, 0), components: [requires_support(side: below)])",
+                ),
+                (
+                    "grass.ron",
+                    "(solid: false, opaque: false, color: (0, 9, 0), components: [replaceable])",
+                ),
+                ("stone.ron", "(color: (1, 1, 1))"),
+            ],
+        )
+        .unwrap();
+        let (stone, flower) = (
+            registry.id_of("mossholm:stone").unwrap(),
+            registry.id_of("mossholm:flower").unwrap(),
+        );
+        assert_eq!(registry.support(flower), Support::Below);
+        let mut world = VoxelWorld::default();
+        world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+        world.set_block(BlockPos::new(0, 0, 0), stone);
+        world.set_block(BlockPos::new(1, 1, 0), stone);
+        let place = |against, face| Edit::Place {
+            against,
+            face,
+            block: flower,
+            aim: PlaceAim::default(),
+        };
+        let mut cooldown = EditCooldown::default();
+        // Against the wall block's west face, into (0, 1, 0): stone below, it stands.
+        assert!(
+            super::try_edit(
+                &mut world,
+                &registry,
+                place(BlockPos::new(1, 1, 0), Face::NegX),
+                &[],
+                &mut cooldown,
+                NOW
+            )
+            .is_ok()
+        );
+        // Against its east face, into (2, 1, 0): air below, refused, nothing changed.
+        let before = world.clone();
+        let mut cooldown = EditCooldown::default();
+        assert_eq!(
+            super::try_edit(
+                &mut world,
+                &registry,
+                place(BlockPos::new(1, 1, 0), Face::PosX),
+                &[],
+                &mut cooldown,
+                NOW
+            ),
+            Err(EditError::NoSupport)
+        );
+        assert_eq!(world, before);
+        // Above a replaceable, not solid block (grass): no support either.
+        let grass = registry.id_of("mossholm:grass").unwrap();
+        world.set_block(BlockPos::new(2, 0, 0), grass);
+        let before = world.clone();
+        assert_eq!(
+            super::try_edit(
+                &mut world,
+                &registry,
+                place(BlockPos::new(1, 1, 0), Face::PosX),
+                &[],
+                &mut cooldown,
+                NOW
+            ),
+            Err(EditError::NoSupport)
+        );
+        assert_eq!(world, before);
+        // The cell below in a chunk not loaded: refused as unknown, nothing changed.
+        let mut edge = VoxelWorld::default();
+        edge.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+        edge.set_block(BlockPos::new(1, 0, 0), stone);
+        let before = edge.clone();
+        assert_eq!(
+            super::try_edit(
+                &mut edge,
+                &registry,
+                place(BlockPos::new(1, 0, 0), Face::NegX),
+                &[],
+                &mut cooldown,
+                NOW
+            ),
+            Err(EditError::NotLoaded(BlockPos::new(0, -1, 0)))
+        );
+        assert_eq!(edge, before);
+        assert_eq!(cooldown, EditCooldown::default());
     }
 }

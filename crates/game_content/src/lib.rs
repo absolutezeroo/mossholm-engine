@@ -32,8 +32,8 @@ pub use appearance::{
 pub use blocks::{
     BlockEntry, BlockTableError, Component, Family, HowResolved, MAX_COMPONENT_BYTES,
     MAX_COMPONENTS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, Permutation, Placed, Resolution, Scope,
-    ScriptParam, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids, build_core_registry,
-    load_core_pack, scope, validate,
+    ScriptParam, SupportSide, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
+    build_core_registry, load_core_pack, scope, validate,
 };
 pub use character::{
     CharacterDef, CharacterDefaults, KeyColor, MAX_PALETTE_COLORS, PartDef, load_character,
