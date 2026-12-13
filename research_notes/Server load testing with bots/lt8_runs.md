@@ -38,6 +38,25 @@ plateau took 36.9 ms, over one tick (33.3 ms). Every other check passed.
   its metrics file (`server-metrics.jsonl`: header and interval rows; the `end` row is lost
   since the runner kills the throwaway server).
 
-Next: repeat `validation` to see whether the replication spike recurs, force builders in the
-mix (`--bots-config` with a builder weight), then the ramp (50, 100, 250, 500 bots, crowd and
-spread).
+## 2026-12-13, `validation-2` and `validation-nopin`: the same run again
+
+Same binaries (`--no-build`), no build running on the machine (the other session confirmed
+idle). `validation-2` (pinned): verdict **PASS**, tick p50 1.53 ms, p99 2.04 ms, p99.9
+2.35 ms, **max 2.65 ms**; replication max 0.47 ms; lateness max 0.95 ms; join p99 441 ms;
+51 MiB private. `validation-nopin` (`--no-pin`): **PASS**, tick max under 5 ms (send max
+4.57 ms).
+
+- **The 36.9 ms replication tick of the first run did not recur**: noise of the machine, not
+  a property of the server at 10 players (it happened while the machine was shared).
+- **The 202 ms receive tick recurs in every run** (202.8, 202.3, 202.4 ms), pinned or not:
+  once per server process, at the very first connection (one slow tick although ten bots
+  connect within half a second), all in the receive phase (`First` and `PreUpdate`:
+  lightyear's receive), before any player exists. A one-time cost on the first connection,
+  not yet explained; it never shows in the plateau. To profile (a `trace_chrome` capture of
+  the first connection) before the join spike scenario, since a stall of 200 ms freezes
+  every connected player.
+
+At 10 players the server uses about 2 ms of its 33.3 ms tick at p99: the next runs climb.
+
+Next: force builders in the mix (`--bots-config` with a builder weight), then the ramp
+(50, 100, 250, 500 bots, crowd and spread), each run repeated once.
