@@ -24,8 +24,8 @@ pub use mesher::{
 pub use registry::{
     AIR_NAME, BlockDef, BlockFlags, BlockNameRow, BlockRegistry, BlockType, BlockTypeDef,
     MAX_BLOCK_NAME_LEN, MAX_PROPERTIES, MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN,
-    MAX_STATES_PER_BLOCK, PropertyDef, PropertyId, RegistryError, StateKey, StateKeyError,
-    TypeError, is_valid_name, is_valid_name_part,
+    MAX_STATES_PER_BLOCK, PropertyDef, PropertyId, RegistryError, RowState, StateKey,
+    StateKeyError, TypeError, ValueAlias, is_valid_name, is_valid_name_part,
 };
 pub use spatial::coords::{
     BlockPos, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, LocalPos, WORLD_HALF_EXTENT, WORLD_MAX_Y,

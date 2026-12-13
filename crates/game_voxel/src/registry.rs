@@ -14,7 +14,8 @@ mod state;
 mod state_key;
 
 pub use state::{
-    BlockType, BlockTypeDef, MAX_STATES_PER_BLOCK, PropertyDef, PropertyId, TypeError,
+    BlockType, BlockTypeDef, MAX_STATES_PER_BLOCK, PropertyDef, PropertyId, RowState, TypeError,
+    ValueAlias,
 };
 use state::{StateRef, TypeEntry};
 pub use state_key::{MAX_PROPERTIES, StateKey, StateKeyError};
@@ -123,6 +124,8 @@ pub enum RegistryError {
     /// A state of a declared type that no id names.
     #[error("block type {block:?}: its state number {index} has no id")]
     MissingState { block: String, index: u16 },
+    #[error("{rows} row states for {ids} ids")]
+    RowCount { rows: usize, ids: usize },
 }
 
 /// Blocks indexed by `BlockId`. Built once at load; immutable afterwards, so the simulation
@@ -212,6 +215,74 @@ impl BlockRegistry {
         defs: Vec<BlockDef>,
         types: Vec<BlockTypeDef>,
     ) -> Result<Self, RegistryError> {
+        let mut registry = Self::typed(defs, types)?;
+        let mut rows = Vec::with_capacity(registry.len());
+        for (name, flags) in registry.names.iter().zip(&registry.flags) {
+            // A placeholder belongs to no type, even when its block has one now (an older key
+            // of it, such as a bare name before the block gained properties).
+            if flags.contains(BlockFlags::UNKNOWN) {
+                rows.push(None);
+                continue;
+            }
+            // Every name passed `new`'s key check.
+            let key =
+                StateKey::parse(name).map_err(|_| RegistryError::InvalidName(name.clone()))?;
+            let state = registry
+                .type_index
+                .get(key.block())
+                .and_then(|&block| {
+                    let index = registry
+                        .types
+                        .get(usize::from(block.0))?
+                        .index_of(key.properties())?;
+                    Some(RowState { block, index })
+                })
+                .ok_or_else(|| RegistryError::NoSuchState(name.clone()))?;
+            rows.push(Some(state));
+        }
+        registry.assign_states(rows)?;
+        Ok(registry)
+    }
+
+    /// A typed registry whose rows' states are given (step B1-4, ADR 0033: a world's rows
+    /// resolved by the current content, `game_content::assign_block_ids`): `rows[i]` is the
+    /// state id `i` names (`None` for a placeholder, and only for one). Several rows may name
+    /// one state: the smallest id is its canonical one, the others are aliases. Every state of
+    /// every type must be named.
+    pub fn with_states(
+        defs: Vec<BlockDef>,
+        types: Vec<BlockTypeDef>,
+        rows: Vec<Option<RowState>>,
+    ) -> Result<Self, RegistryError> {
+        let mut registry = Self::typed(defs, types)?;
+        if rows.len() != registry.len() {
+            return Err(RegistryError::RowCount {
+                rows: rows.len(),
+                ids: registry.len(),
+            });
+        }
+        for ((name, flags), row) in registry.names.iter().zip(&registry.flags).zip(&rows) {
+            let placeholder = flags.contains(BlockFlags::UNKNOWN);
+            let valid = match row {
+                None => placeholder,
+                Some(state) => {
+                    !placeholder
+                        && registry
+                            .types
+                            .get(usize::from(state.block.0))
+                            .is_some_and(|entry| usize::from(state.index) < entry.state_count())
+                }
+            };
+            if !valid {
+                return Err(RegistryError::NoSuchState(name.clone()));
+            }
+        }
+        registry.assign_states(rows)?;
+        Ok(registry)
+    }
+
+    /// `defs` as [`BlockRegistry::new`], with `types` attached and no state assigned yet.
+    fn typed(defs: Vec<BlockDef>, types: Vec<BlockTypeDef>) -> Result<Self, RegistryError> {
         if types.len() > usize::from(u16::MAX) + 1 {
             return Err(TypeError::TooManyTypes.into());
         }
@@ -227,55 +298,38 @@ impl BlockRegistry {
             }
             registry.types.push(entry);
         }
-        for ((id, name), flags) in registry.ids().zip(&registry.names).zip(&registry.flags) {
-            // Every name passed `new`'s key check.
-            let Ok(key) = StateKey::parse(name) else {
-                return Err(RegistryError::InvalidName(name.clone()));
-            };
-            // A placeholder belongs to no type, even when its block has one now (an older key
-            // of it, such as a bare name before the block gained properties).
-            if flags.contains(BlockFlags::UNKNOWN) {
-                continue;
-            }
-            let Some(&block) = registry.type_index.get(key.block()) else {
-                return Err(RegistryError::NoSuchState(name.clone()));
-            };
-            let Some(index) = registry
-                .types
-                .get(usize::from(block.0))
-                .and_then(|entry| entry.index_of(key.properties()))
-            else {
-                return Err(RegistryError::NoSuchState(name.clone()));
-            };
-            if let Some(slot) = registry.state_of.get_mut(usize::from(id.0)) {
-                *slot = Some(StateRef { block, index });
-            }
-        }
-        // Each state's canonical id: the smallest id naming it (ids are visited in order).
-        for entry in &mut registry.types {
+        Ok(registry)
+    }
+
+    /// Records each row's state and each state's canonical id (the smallest id naming it: ids
+    /// are visited in order); refuses a state no row names.
+    fn assign_states(&mut self, rows: Vec<Option<RowState>>) -> Result<(), RegistryError> {
+        for entry in &mut self.types {
             entry.states = vec![BlockId::AIR; entry.state_count()];
         }
-        let mut named = vec![Vec::<bool>::new(); registry.types.len()];
-        for (entry, seen) in registry.types.iter().zip(&mut named) {
-            *seen = vec![false; entry.state_count()];
-        }
-        for (id, state) in registry.ids().zip(&registry.state_of) {
-            let Some(StateRef { block, index }) = *state else {
+        let mut named: Vec<Vec<bool>> = self
+            .types
+            .iter()
+            .map(|entry| vec![false; entry.state_count()])
+            .collect();
+        for ((id, row), slot) in self.ids().zip(rows).zip(&mut self.state_of) {
+            let Some(RowState { block, index }) = row else {
                 continue;
             };
-            let slot = (usize::from(block.0), usize::from(index));
+            *slot = Some(StateRef { block, index });
+            let at = (usize::from(block.0), usize::from(index));
             if let (Some(entry), Some(seen)) = (
-                registry.types.get_mut(slot.0),
-                named.get_mut(slot.0).and_then(|seen| seen.get_mut(slot.1)),
+                self.types.get_mut(at.0),
+                named.get_mut(at.0).and_then(|seen| seen.get_mut(at.1)),
             ) && !*seen
             {
                 *seen = true;
-                if let Some(canonical) = entry.states.get_mut(slot.1) {
+                if let Some(canonical) = entry.states.get_mut(at.1) {
                     *canonical = id;
                 }
             }
         }
-        for (entry, seen) in registry.types.iter().zip(&named) {
+        for (entry, seen) in self.types.iter().zip(&named) {
             if let Some(index) = seen.iter().position(|named| !named) {
                 return Err(RegistryError::MissingState {
                     block: entry.name.clone(),
@@ -283,7 +337,7 @@ impl BlockRegistry {
                 });
             }
         }
-        Ok(registry)
+        Ok(())
     }
 
     pub fn len(&self) -> usize {
@@ -327,6 +381,32 @@ impl BlockRegistry {
             .iter()
             .position(|property| property.name == name)?;
         u8::try_from(index).ok().map(PropertyId)
+    }
+
+    /// The canonical key of the state `id` names (`ns:path[a=x,b=y]`), whatever key its row
+    /// stores (an alias, or a bare name resolved to a default: step B1-4); `None` as for
+    /// [`BlockRegistry::block_type`].
+    pub fn state_key(&self, id: BlockId) -> Option<String> {
+        let state = self.state_ref(id)?;
+        let entry = self.entry(state.block)?;
+        let mut key = entry.name.clone();
+        for (slot, property) in entry.properties.iter().enumerate() {
+            let value = entry.value(state.index, PropertyId(u8::try_from(slot).ok()?))?;
+            let name = property.values.get(usize::from(value))?;
+            key.push(if slot == 0 { '[' } else { ',' });
+            key.push_str(&property.name);
+            key.push('=');
+            key.push_str(name);
+        }
+        if !entry.properties.is_empty() {
+            key.push(']');
+        }
+        Some(key)
+    }
+
+    /// The state index of `id` within its type (`None` as for [`BlockRegistry::block_type`]).
+    pub fn state_index(&self, id: BlockId) -> Option<u16> {
+        self.state_ref(id).map(|state| state.index)
     }
 
     /// The value number of `property` in state `id`.

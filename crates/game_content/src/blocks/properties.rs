@@ -19,14 +19,13 @@
 //! first value. Names and values are `[a-z0-9_]+`, at most 16 properties and 64 states per
 //! block (the count is checked with `checked_mul` before anything is expanded).
 
-use std::collections::BTreeMap;
-
 use game_voxel::{
     BlockTypeDef, MAX_BLOCK_NAME_LEN, MAX_PROPERTIES, MAX_STATES_PER_BLOCK, PropertyDef,
     is_valid_name_part,
 };
 use serde::Deserialize;
 
+use super::BlockEntry;
 use crate::ContentError;
 
 /// One property's kind, as written in a block file.
@@ -60,12 +59,9 @@ impl PropertyKind {
     }
 }
 
-/// The type of block `name` from its `properties` and `default`, or every error found.
-pub(super) fn block_type(
-    name: &str,
-    properties: &BTreeMap<String, PropertyKind>,
-    default: &BTreeMap<String, String>,
-) -> Result<BlockTypeDef, Vec<ContentError>> {
+/// The type of `block` from its `properties`, `default` and aliases, or every error found.
+pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<ContentError>> {
+    let (name, properties, default) = (block.name.as_str(), &block.properties, &block.default);
     let mut errors = Vec::new();
     let invalid = |property: &str, reason: &'static str| ContentError::InvalidProperty {
         block: name.to_owned(),
@@ -128,6 +124,37 @@ pub(super) fn block_type(
             Some(_) => {}
         }
     }
+    // Value aliases (step B1-4): a removed value of a property going to a current one.
+    let mut value_aliases = Vec::new();
+    for (property, map) in &block.value_aliases {
+        for (from, to) in map {
+            let reason = match properties.get(property) {
+                None => Some("the block has no such property"),
+                Some(kind) => {
+                    let values = kind.values();
+                    if !values.contains(to) {
+                        Some("its target is not one of the property's values")
+                    } else if values.contains(from) || !is_valid_name_part(from) {
+                        Some("its source is a current value, or not `[a-z0-9_]+`")
+                    } else {
+                        None
+                    }
+                }
+            };
+            match reason {
+                Some(reason) => errors.push(ContentError::InvalidProperty {
+                    block: name.to_owned(),
+                    property: property.clone(),
+                    reason,
+                }),
+                None => value_aliases.push(game_voxel::ValueAlias {
+                    property: property.clone(),
+                    from: from.clone(),
+                    to: to.clone(),
+                }),
+            }
+        }
+    }
     if !errors.is_empty() {
         return Err(errors);
     }
@@ -150,6 +177,8 @@ pub(super) fn block_type(
         name: name.to_owned(),
         properties: definitions,
         default: default_numbers,
+        aliases: block.aliases.clone(),
+        value_aliases,
     };
     if let Some(key) = def
         .state_keys()

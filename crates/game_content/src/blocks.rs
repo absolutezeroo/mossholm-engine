@@ -13,7 +13,9 @@ use serde::Deserialize;
 
 use crate::{CORE_PACK_ID, ContentError, LoadError, PackManifest, file_stem, parse_ron};
 
-pub use ids::{BlockTableError, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids};
+pub use ids::{
+    BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
+};
 pub use properties::PropertyKind;
 
 /// One block, the contents of `blocks/<name>.ron` (ADR 0011, amendment of 2026-12-08):
@@ -53,6 +55,15 @@ pub struct BlockEntry {
     /// value.
     #[serde(default)]
     pub default: BTreeMap<String, String>,
+    /// Block names (`namespace:path`, any namespace) this block replaces (step B1-4): rows of a
+    /// world's table under these names resolve to this block. Never a block a pack defines,
+    /// never claimed by two blocks.
+    #[serde(default)]
+    pub aliases: Vec<String>,
+    /// Removed values and the current value their keys resolve to, by property:
+    /// `{ "facing": { "north_east": "north" } }`.
+    #[serde(default)]
+    pub value_aliases: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 fn yes() -> bool {
@@ -62,7 +73,7 @@ fn yes() -> bool {
 impl BlockEntry {
     /// The block's type: its properties and default (every error found otherwise).
     fn block_type(&self) -> Result<BlockTypeDef, Vec<ContentError>> {
-        properties::block_type(&self.name, &self.properties, &self.default)
+        properties::block_type(self)
     }
 
     /// The definition of the state named `key` (every state of a block shares its flags and
@@ -136,6 +147,28 @@ pub fn validate(pack: &PackManifest, blocks: &[BlockEntry]) -> Vec<ContentError>
         }
         if !seen.insert(block.name.as_str()) {
             errors.push(ContentError::Duplicate(block.name.clone()));
+        }
+    }
+    // Block aliases (step B1-4): valid names, never a defined block, claimed once.
+    let mut claimed: BTreeMap<&str, &str> = BTreeMap::new();
+    for block in blocks {
+        for alias in &block.aliases {
+            let problem = if !is_valid_name(alias) {
+                Some("not a `namespace:path` name")
+            } else if seen.contains(alias.as_str()) {
+                Some("a block of the pack has this name")
+            } else if claimed.insert(alias, &block.name).is_some() {
+                Some("another block claims it too")
+            } else {
+                None
+            };
+            if let Some(reason) = problem {
+                errors.push(ContentError::InvalidAlias {
+                    block: block.name.clone(),
+                    alias: alias.clone(),
+                    reason,
+                });
+            }
         }
     }
     errors
@@ -236,6 +269,8 @@ mod tests {
             color: [1, 2, 3],
             properties: BTreeMap::new(),
             default: BTreeMap::new(),
+            aliases: Vec::new(),
+            value_aliases: BTreeMap::new(),
         }
     }
 

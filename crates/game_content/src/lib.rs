@@ -30,8 +30,8 @@ pub use appearance::{
     Tint, TolerantAppearances, load_core_appearances, parse_core_appearances,
 };
 pub use blocks::{
-    BlockEntry, BlockTableError, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
-    build_core_registry, load_core_pack, validate,
+    BlockEntry, BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks,
+    assign_block_ids, build_core_registry, load_core_pack, validate,
 };
 pub use character::{
     CharacterDef, CharacterDefaults, KeyColor, MAX_PALETTE_COLORS, PartDef, load_character,
@@ -121,6 +121,12 @@ pub enum ContentError {
     InvalidProperty {
         block: String,
         property: String,
+        reason: &'static str,
+    },
+    #[error("block `{block}`: alias `{alias}`: {reason}")]
+    InvalidAlias {
+        block: String,
+        alias: String,
         reason: &'static str,
     },
     #[error(

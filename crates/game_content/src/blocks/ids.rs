@@ -1,9 +1,21 @@
-//! The world's block ids (ADR 0009): [`assign_block_ids`] turns the content's blocks and the
-//! world's persisted name table into the registry the world runs with. Pure: the server reads
-//! the table from the world database and stores the new rows.
+//! The world's block ids (ADR 0009, ADR 0033): [`assign_block_ids`] turns the content's blocks
+//! and the world's persisted name table into the registry the world runs with. Pure: the
+//! server reads the table from the world database and stores the new rows.
+//!
+//! The table is a record, never rewritten (step B1-4): at every open each stored key is
+//! interpreted by the current content. Its block name goes to a definition, else to a block
+//! declaring it among its `aliases`, else to a named placeholder; each current property takes
+//! the key's value (through the block's `value_aliases`), else its default; properties the key
+//! has but the block no longer has are dropped. The first row (smallest id) to reach a state
+//! is its canonical id; later ones are aliases (never placeable, so new edits never write
+//! them). Every state no row reaches gets a new row, in content order. Indexes are `BTreeMap`s:
+//! O(n log n) for n rows (a scan per row before).
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::{
-    AIR_NAME, BlockDef, BlockFlags, BlockId, BlockNameRow, BlockRegistry, RegistryError,
+    AIR_NAME, BlockDef, BlockFlags, BlockId, BlockNameRow, BlockRegistry, BlockType, PropertyId,
+    RegistryError, RowState, StateKey,
 };
 
 /// Colour of a placeholder block (ADR 0009: magenta), for maps.
@@ -21,6 +33,42 @@ pub struct WorldBlocks {
     /// [`UNKNOWN_BLOCK_COLOR`], same name), so their blocks stay in the world untouched and
     /// come back when the pack does.
     pub placeholders: Vec<String>,
+    /// The rows resolved otherwise than to exactly their own key (step B1-4), in id order: for
+    /// the start-up report (a changed default or a value without its alias shows here).
+    pub resolutions: Vec<Resolution>,
+}
+
+/// How one row of the table was resolved, when not to exactly its own key.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Resolution {
+    pub id: BlockId,
+    /// The key the table stores.
+    pub key: String,
+    /// The canonical key of the state it resolves to.
+    pub state: String,
+    pub how: Vec<HowResolved>,
+}
+
+/// One step of a resolution.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum HowResolved {
+    /// The key's block is an alias of the block that replaced it.
+    BlockAlias,
+    /// The key lacks this property (written before it existed): the default value.
+    DefaultFilled(String),
+    /// The key's value of `property` was removed and declared as an alias of `to`.
+    ValueAlias {
+        property: String,
+        from: String,
+        to: String,
+    },
+    /// The key's value of `property` was removed without an alias: the default value (a
+    /// warning: declare a `value_aliases` entry).
+    ValueFallback { property: String, value: String },
+    /// The key has a property its block no longer has: ignored.
+    DroppedProperty(String),
+    /// A smaller id already names this state: this row is an alias of it.
+    SharedState,
 }
 
 /// Why a world's name table cannot be used. A table this code wrote never has these: they
@@ -41,17 +89,19 @@ pub enum BlockTableError {
     Full { needed: usize },
     #[error("world block table: {0}")]
     Registry(#[from] RegistryError),
+    /// A stored key that is not one (damaged or hand-edited database).
+    #[error("world block table: row {id} holds {key:?}, which is no state key")]
+    BadKey { id: u16, key: String },
 }
 
 /// The registry of a world whose persisted table is `table` (rows by id, as stored), for the
-/// blocks of `content` (a registry built from the packs, whose order is the order new names
-/// are added in: pack load order, then name).
+/// blocks of `content` (a registry built from the packs, whose order is the order new rows are
+/// added in: pack load order, then name, then state index). See the module for the rules.
 ///
 /// - An empty table (a new world) takes the content's ids as they are.
-/// - A known name keeps its id; a name new to the world gets the next id after the largest;
-///   a name the content no longer defines keeps its id as a named placeholder. An id is never
-///   reused, so a rename is a removal plus an addition, and `core:air` stays 0.
+/// - An id is never reused nor its row rewritten; `core:air` stays 0.
 /// - Same inputs, same result (no `HashMap` order).
+/// - An untyped content registry (`BlockRegistry::new`) matches keys exactly.
 pub fn assign_block_ids(
     content: &BlockRegistry,
     table: &[BlockNameRow],
@@ -69,30 +119,181 @@ pub fn assign_block_ids(
     {
         return Err(BlockTableError::FirstNotAir(first.name.clone()));
     }
+    if content.type_count() == 0 {
+        return assign_untyped(content, table);
+    }
+    let types = content.type_defs();
+    let mut alias_of: BTreeMap<&str, BlockType> = BTreeMap::new();
+    for (number, def) in (0..=u16::MAX).map(BlockType).zip(&types) {
+        for alias in &def.aliases {
+            // Content validation refuses an alias claimed twice; the first wins otherwise.
+            alias_of.entry(alias.as_str()).or_insert(number);
+        }
+    }
+    let capacity = table.len().max(content.len());
+    let mut defs = Vec::with_capacity(capacity);
+    let mut rows: Vec<Option<RowState>> = Vec::with_capacity(capacity);
+    let mut placeholders = Vec::new();
+    let mut resolutions = Vec::new();
+    let mut reached: BTreeSet<(u16, u16)> = BTreeSet::new();
+    for row in table {
+        let key = StateKey::parse(&row.name).map_err(|_| BlockTableError::BadKey {
+            id: row.id.0,
+            key: row.name.chars().take(48).collect(),
+        })?;
+        let found = match content.type_of(key.block()) {
+            Some(block) => Some((block, false)),
+            None => alias_of.get(key.block()).map(|block| (*block, true)),
+        };
+        let Some((block, via_alias)) = found else {
+            placeholders.push(row.name.clone());
+            defs.push(placeholder(&row.name));
+            rows.push(None);
+            continue;
+        };
+        let value_aliases = types
+            .get(usize::from(block.0))
+            .map_or(&[][..], |def| def.value_aliases.as_slice());
+        let (content_id, mut how) = resolve(content, block, value_aliases, &key);
+        if via_alias {
+            how.insert(0, HowResolved::BlockAlias);
+        }
+        let Some(index) = content.state_index(content_id) else {
+            // Every content id of a typed content registry has a state.
+            placeholders.push(row.name.clone());
+            defs.push(placeholder(&row.name));
+            rows.push(None);
+            continue;
+        };
+        let mut def = def_of(content, content_id, &row.name);
+        if !reached.insert((block.0, index)) {
+            how.push(HowResolved::SharedState);
+            // An alias is never placed: new edits write canonical ids only.
+            def.flags = BlockFlags(def.flags.0 & !BlockFlags::PLACEABLE.0);
+        }
+        let state = content.name(content_id).unwrap_or_default();
+        if !how.is_empty() || state != row.name {
+            resolutions.push(Resolution {
+                id: row.id,
+                key: row.name.clone(),
+                state: state.to_owned(),
+                how,
+            });
+        }
+        defs.push(def);
+        rows.push(Some(RowState { block, index }));
+    }
+    let mut new_rows = Vec::new();
+    for content_id in content.ids() {
+        let (Some(block), Some(index)) = (
+            content.block_type(content_id),
+            content.state_index(content_id),
+        ) else {
+            continue;
+        };
+        if !reached.insert((block.0, index)) {
+            continue;
+        }
+        let Some(name) = content.name(content_id) else {
+            continue;
+        };
+        let id = u16::try_from(defs.len()).map_err(|_| BlockTableError::Full {
+            needed: defs.len() + 1,
+        })?;
+        new_rows.push(BlockNameRow {
+            id: BlockId(id),
+            name: name.to_owned(),
+        });
+        defs.push(def_of(content, content_id, name));
+        rows.push(Some(RowState { block, index }));
+    }
+    Ok(WorldBlocks {
+        registry: BlockRegistry::with_states(defs, types, rows)?,
+        new_rows,
+        placeholders,
+        resolutions,
+    })
+}
+
+/// The content id of the state `key` resolves to within `block`, and how.
+fn resolve(
+    content: &BlockRegistry,
+    block: BlockType,
+    value_aliases: &[game_voxel::ValueAlias],
+    key: &StateKey,
+) -> (BlockId, Vec<HowResolved>) {
+    let mut how = Vec::new();
+    let Some(mut id) = content.default_state(block) else {
+        return (BlockId::AIR, how);
+    };
+    let properties = content.properties(block);
+    for (number, property) in properties.iter().enumerate() {
+        let Ok(slot) = u8::try_from(number) else {
+            break;
+        };
+        let Some(written) = key.property(&property.name) else {
+            how.push(HowResolved::DefaultFilled(property.name.clone()));
+            continue;
+        };
+        let target = if property.values.iter().any(|value| value == written) {
+            Some(written.to_owned())
+        } else if let Some(alias) = value_aliases
+            .iter()
+            .find(|alias| alias.property == property.name && alias.from == written)
+        {
+            how.push(HowResolved::ValueAlias {
+                property: property.name.clone(),
+                from: written.to_owned(),
+                to: alias.to.clone(),
+            });
+            Some(alias.to.clone())
+        } else {
+            how.push(HowResolved::ValueFallback {
+                property: property.name.clone(),
+                value: written.to_owned(),
+            });
+            None
+        };
+        let number =
+            target.and_then(|target| property.values.iter().position(|value| *value == target));
+        if let Some(number) = number.and_then(|number| u16::try_from(number).ok())
+            && let Some(changed) = content.with_property(id, PropertyId(slot), number)
+        {
+            id = changed;
+        }
+    }
+    for (name, _) in key.properties() {
+        if !properties.iter().any(|property| property.name == *name) {
+            how.push(HowResolved::DroppedProperty(name.clone()));
+        }
+    }
+    (id, how)
+}
+
+/// The registry of an untyped content registry: keys matched exactly, new names appended in
+/// content order, removed ones placeholders.
+fn assign_untyped(
+    content: &BlockRegistry,
+    table: &[BlockNameRow],
+) -> Result<WorldBlocks, BlockTableError> {
     let mut defs = Vec::with_capacity(table.len().max(content.len()));
     let mut placeholders = Vec::new();
+    let stored: BTreeSet<&str> = table.iter().map(|row| row.name.as_str()).collect();
     for row in table {
         defs.push(match content.id_of(&row.name) {
             Some(id) => def_of(content, id, &row.name),
             None => {
                 placeholders.push(row.name.clone());
-                BlockDef {
-                    name: row.name.clone(),
-                    flags: BlockFlags::UNKNOWN_BLOCK,
-                    color: UNKNOWN_BLOCK_COLOR,
-                }
+                placeholder(&row.name)
             }
         });
     }
     let mut new_rows = Vec::new();
-    for index in 0..content.len() {
-        let Ok(content_id) = u16::try_from(index).map(BlockId) else {
-            break;
-        };
+    for content_id in content.ids() {
         let Some(name) = content.name(content_id) else {
             continue;
         };
-        if table.iter().any(|row| row.name == name) {
+        if stored.contains(name) {
             continue;
         }
         let id = u16::try_from(defs.len()).map_err(|_| BlockTableError::Full {
@@ -104,21 +305,24 @@ pub fn assign_block_ids(
         });
         defs.push(def_of(content, content_id, name));
     }
-    // The content's types (step B1-3): a key the content defines names one of its states, a
-    // removed one is a placeholder. An untyped content registry gives an untyped one.
-    let registry = if content.type_count() == 0 {
-        BlockRegistry::new(defs)?
-    } else {
-        BlockRegistry::with_types(defs, content.type_defs())?
-    };
     Ok(WorldBlocks {
-        registry,
+        registry: BlockRegistry::new(defs)?,
         new_rows,
         placeholders,
+        resolutions: Vec::new(),
     })
 }
 
-/// The content's definition of `id`, under the world's id.
+/// A named placeholder: a block no pack defines any more.
+fn placeholder(name: &str) -> BlockDef {
+    BlockDef {
+        name: name.to_owned(),
+        flags: BlockFlags::UNKNOWN_BLOCK,
+        color: UNKNOWN_BLOCK_COLOR,
+    }
+}
+
+/// The content's definition of `id`, under the world's key `name`.
 fn def_of(content: &BlockRegistry, id: BlockId, name: &str) -> BlockDef {
     BlockDef {
         name: name.to_owned(),
@@ -127,6 +331,9 @@ fn def_of(content: &BlockRegistry, id: BlockId, name: &str) -> BlockDef {
         color: content.color(id).unwrap_or(UNKNOWN_BLOCK_COLOR),
     }
 }
+
+#[cfg(test)]
+mod resolution_tests;
 
 #[cfg(test)]
 mod tests {

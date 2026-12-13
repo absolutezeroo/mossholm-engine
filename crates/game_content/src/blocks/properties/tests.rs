@@ -14,13 +14,33 @@ fn defaults(list: &[(&str, &str)]) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// `block_type` of a block named `name` with these properties and default.
+fn typed(
+    name: &str,
+    properties: &BTreeMap<String, PropertyKind>,
+    default: &BTreeMap<String, String>,
+) -> Result<BlockTypeDef, Vec<ContentError>> {
+    super::block_type(&BlockEntry {
+        name: name.to_owned(),
+        solid: true,
+        opaque: true,
+        breakable: true,
+        placeable: true,
+        color: [0; 3],
+        properties: properties.clone(),
+        default: default.clone(),
+        aliases: Vec::new(),
+        value_aliases: BTreeMap::new(),
+    })
+}
+
 fn enumeration(values: &[&str]) -> PropertyKind {
     PropertyKind::Enum(values.iter().map(|value| (*value).to_owned()).collect())
 }
 
 #[test]
 fn properties_expand_in_canonical_order_with_their_default() {
-    let def = block_type(
+    let def = typed(
         "core:furnace",
         &kinds(&[
             ("lit", PropertyKind::Bool),
@@ -41,14 +61,14 @@ fn properties_expand_in_canonical_order_with_their_default() {
         "core:furnace[age=1,facing=north,lit=false]"
     );
     // No property: one state, the bare name.
-    let stone = block_type("core:stone", &BTreeMap::new(), &BTreeMap::new()).unwrap();
+    let stone = typed("core:stone", &BTreeMap::new(), &BTreeMap::new()).unwrap();
     assert_eq!(stone.state_keys(), ["core:stone"]);
 }
 
 /// Every problem of a block is reported at once.
 #[test]
 fn every_property_error_is_reported() {
-    let errors = block_type(
+    let errors = typed(
         "core:thing",
         &kinds(&[
             ("Bad", PropertyKind::Bool),
@@ -82,14 +102,14 @@ fn every_property_error_is_reported() {
 #[test]
 fn too_many_states_are_refused_before_expanding() {
     let five = || PropertyKind::Int(0, 4);
-    let errors = block_type(
+    let errors = typed(
         "core:thing",
         &kinds(&[("a", five()), ("b", five()), ("c", five())]),
         &BTreeMap::new(),
     )
     .unwrap_err();
     assert!(matches!(errors[..], [ContentError::TooManyStates { .. }]));
-    let wide = block_type(
+    let wide = typed(
         "core:thing",
         &kinds(&[("a", PropertyKind::Int(0, 255))]),
         &BTreeMap::new(),
@@ -102,11 +122,57 @@ fn too_many_states_are_refused_before_expanding() {
 #[test]
 fn a_state_key_past_the_name_bound_is_refused() {
     let long = "x".repeat(40);
-    let errors = block_type(
+    let errors = typed(
         &format!("core:{long}"),
         &kinds(&[("property_name", enumeration(&[&long]))]),
         &BTreeMap::new(),
     )
     .unwrap_err();
     assert!(matches!(errors[..], [ContentError::NameTooLong { .. }]));
+}
+
+/// Step B1-4: a value alias maps a removed value to a current one; one whose property, target
+/// or source is wrong is refused, every one reported.
+#[test]
+fn value_aliases_go_into_the_type_and_bad_ones_are_refused() {
+    let mut block = BlockEntry {
+        name: "core:furnace".to_owned(),
+        solid: true,
+        opaque: true,
+        breakable: true,
+        placeable: true,
+        color: [0; 3],
+        properties: kinds(&[("facing", enumeration(&["north", "east"]))]),
+        default: BTreeMap::new(),
+        aliases: vec!["core:old_furnace".to_owned()],
+        value_aliases: BTreeMap::from([(
+            "facing".to_owned(),
+            BTreeMap::from([("north_east".to_owned(), "north".to_owned())]),
+        )]),
+    };
+    let def = super::block_type(&block).unwrap();
+    assert_eq!(def.aliases, ["core:old_furnace"]);
+    assert_eq!(
+        def.value_aliases,
+        [game_voxel::ValueAlias {
+            property: "facing".to_owned(),
+            from: "north_east".to_owned(),
+            to: "north".to_owned(),
+        }]
+    );
+    block.value_aliases = BTreeMap::from([
+        (
+            "age".to_owned(),
+            BTreeMap::from([("a".to_owned(), "b".to_owned())]),
+        ),
+        (
+            "facing".to_owned(),
+            BTreeMap::from([
+                ("east".to_owned(), "north".to_owned()),
+                ("west".to_owned(), "up".to_owned()),
+            ]),
+        ),
+    ]);
+    let errors = super::block_type(&block).unwrap_err();
+    assert_eq!(errors.len(), 3, "{errors:?}");
 }

@@ -31,6 +31,8 @@ fn air_type() -> BlockTypeDef {
         name: AIR_NAME.to_owned(),
         properties: Vec::new(),
         default: Vec::new(),
+        aliases: Vec::new(),
+        value_aliases: Vec::new(),
     }
 }
 
@@ -42,6 +44,8 @@ fn furnace_type() -> BlockTypeDef {
             property("lit", &["false", "true"]),
         ],
         default: vec![0, 0],
+        aliases: Vec::new(),
+        value_aliases: Vec::new(),
     }
 }
 
@@ -148,6 +152,8 @@ fn bad_types_and_keys_are_refused() {
         name: "core:thing".to_owned(),
         properties,
         default,
+        aliases: Vec::new(),
+        value_aliases: Vec::new(),
     };
     let refused = |def: BlockTypeDef| BlockRegistry::with_types(vec![air()], vec![air_type(), def]);
     // 5 × 5 × 5 = 125 states: refused before any table is sized.
@@ -237,6 +243,8 @@ fn arbitrary_type() -> impl Strategy<Value = BlockTypeDef> {
             name: "test:thing".to_owned(),
             properties,
             default,
+            aliases: Vec::new(),
+            value_aliases: Vec::new(),
         })
     })
 }

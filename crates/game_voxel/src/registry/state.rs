@@ -31,12 +31,32 @@ pub struct PropertyDef {
 }
 
 /// One block type, as the content declares it: its name (`namespace:path`), its properties
-/// sorted by name, and the value number of each in its default state.
-#[derive(Clone, PartialEq, Eq, Debug)]
+/// sorted by name, the value number of each in its default state, and how keys of older
+/// packs resolve to it (step B1-4): the block names it replaces (`aliases`) and removed
+/// values mapped to current ones (`value_aliases`). The registry only keeps the aliases for
+/// the resolution (`game_content::assign_block_ids`); it never reads them.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct BlockTypeDef {
     pub name: String,
     pub properties: Vec<PropertyDef>,
     pub default: Vec<u16>,
+    pub aliases: Vec<String>,
+    pub value_aliases: Vec<ValueAlias>,
+}
+
+/// A removed value of a property and the current value its keys resolve to.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ValueAlias {
+    pub property: String,
+    pub from: String,
+    pub to: String,
+}
+
+/// The state a row of a world's table names: its type and its state index there.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct RowState {
+    pub block: BlockType,
+    pub index: u16,
 }
 
 impl BlockTypeDef {
@@ -99,6 +119,8 @@ pub(super) struct TypeEntry {
     pub(super) default: u16,
     /// Per state index: its canonical id (the smallest id of the state).
     pub(super) states: Vec<BlockId>,
+    pub(super) aliases: Vec<String>,
+    pub(super) value_aliases: Vec<ValueAlias>,
 }
 
 impl TypeEntry {
@@ -178,6 +200,8 @@ impl TypeEntry {
             strides,
             default,
             states: Vec::with_capacity(count),
+            aliases: def.aliases,
+            value_aliases: def.value_aliases,
         })
     }
 
@@ -191,6 +215,8 @@ impl TypeEntry {
             name: self.name.clone(),
             properties: self.properties.clone(),
             default,
+            aliases: self.aliases.clone(),
+            value_aliases: self.value_aliases.clone(),
         }
     }
 
