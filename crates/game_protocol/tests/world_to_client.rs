@@ -156,9 +156,9 @@ fn truncated_message_is_an_error_not_a_panic() {
 
 #[test]
 fn unknown_variants_are_rejected() {
-    // WorldToClient variant 6 does not exist (2, 3 and 4: `tests/edit_messages.rs`; 5 is
-    // `CommandReply`, protocol v12: `tests/command_messages.rs`).
-    assert!(postcard::from_bytes::<WorldToClient>(&[6, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // WorldToClient variant 7 does not exist (2, 3 and 4: `tests/edit_messages.rs`; 5 is
+    // `CommandReply`, protocol v12, and 6 `CommandNames`, v13: `tests/command_messages.rs`).
+    assert!(postcard::from_bytes::<WorldToClient>(&[7, 0, 0, 0, 0, 0, 0, 0]).is_err());
     // ChunkPayload variant 2 does not exist.
     assert!(postcard::from_bytes::<WorldToClient>(&[0, 0, 0, 0, 0, 2, 0]).is_err());
 }

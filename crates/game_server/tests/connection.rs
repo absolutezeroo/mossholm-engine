@@ -689,12 +689,21 @@ fn client_receives_its_chunks_nearest_first_and_its_own_player() {
     let centre = net.spawn_chunk();
     let expected: Vec<_> = Net::wanted(interest, centre).into_iter().collect();
     assert!(expected.len() > 13 * 5, "more than the spawn area");
-    net.step_until(|net| {
-        net.client.world().resource::<Received>().messages.len() >= expected.len()
-    });
+    // The world messages but the list of commands the player may run (step D5-10).
+    let world_messages = |net: &Net| -> Vec<WorldToClient> {
+        net.client
+            .world()
+            .resource::<Received>()
+            .messages
+            .iter()
+            .filter(|message| !matches!(message, WorldToClient::CommandNames { .. }))
+            .cloned()
+            .collect()
+    };
+    net.step_until(|net| world_messages(net).len() >= expected.len());
 
     let server_world = net.server.world().resource::<VoxelWorld>().clone();
-    let received = &net.client.world().resource::<Received>().messages;
+    let received = &world_messages(&net);
     assert_eq!(received.len(), expected.len(), "one message per chunk");
     let mut positions: Vec<ChunkPos> = Vec::new();
     for message in received {
@@ -3061,6 +3070,53 @@ fn a_players_commands_are_answered_in_order_with_its_rights() {
                 }
             ),
         ]
+    );
+}
+
+/// Client: every command-name list received so far, each one assembled from its parts.
+fn command_name_lists(net: &Net) -> Vec<Vec<String>> {
+    let mut lists: Vec<Vec<String>> = Vec::new();
+    for message in &net.client.world().resource::<Received>().messages {
+        if let WorldToClient::CommandNames { first, names } = message {
+            if *first || lists.is_empty() {
+                lists.push(Vec::new());
+            }
+            if let Some(list) = lists.last_mut() {
+                list.extend(names.as_slice().iter().map(|name| name.as_str().to_owned()));
+            }
+        }
+    }
+    lists
+}
+
+/// Step D5-10 (ADR 0031, completion's first phase): the client gets the names its player may
+/// run when it spawns, and a new list when its rights change what it may run; rights that
+/// change nothing it may run send nothing.
+#[test]
+fn a_client_learns_the_commands_it_may_run_and_their_changes() {
+    use game_server::commands::Rights;
+
+    let mut net = Net::new();
+    net.step_until(|net| !command_name_lists(net).is_empty());
+    assert_eq!(command_name_lists(&net), [vec!["help", "whoami"]]);
+    // The same rights inserted again: the same names, nothing sent.
+    let rights = net.server.world().get::<Rights>(net.link).unwrap().clone();
+    net.server.world_mut().entity_mut(net.link).insert(rights);
+    net.steps(10);
+    assert_eq!(command_name_lists(&net).len(), 1);
+    // The owner's rights (in a world without cheats: no /noclip): every other command too.
+    let owner = net
+        .server
+        .world()
+        .resource::<ServerRights>()
+        .rights_of(game_persistence::IdentityProvider::LocalHost);
+    net.server.world_mut().entity_mut(net.link).insert(owner);
+    net.step_until(|net| command_name_lists(net).len() == 2);
+    let names = command_name_lists(&net).pop().unwrap();
+    assert_eq!(
+        names,
+        ["grant", "help", "remember", "revoke", "role", "whoami"],
+        "sorted, no cheat command where cheats are forbidden"
     );
 }
 

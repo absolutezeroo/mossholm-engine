@@ -24,6 +24,7 @@
 mod builtin;
 mod console;
 mod limiter;
+mod names;
 mod noclip;
 mod permissions;
 
@@ -401,7 +402,15 @@ pub(crate) fn plugin(app: &mut App) {
         )
         // Before the dispatcher (both write `Rights`), so a command runs with rights whose ended
         // grants are already gone, and before `follow_rights` (after the dispatcher).
-        .add_systems(Update, end_grants.before(dispatch_commands));
+        .add_systems(Update, end_grants.before(dispatch_commands))
+        // Once a tick's rights are settled (`follow_rights` comes after every change), and
+        // before the chunks are streamed (both send on the world channel).
+        .add_systems(
+            Update,
+            names::send_command_names
+                .after(crate::session::follow_rights)
+                .before(crate::streaming::stream_chunks),
+        );
     builtin::register(app);
     permissions::register(app);
     noclip::register(app);

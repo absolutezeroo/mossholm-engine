@@ -24,6 +24,17 @@ pub const MAX_REPLY_ARG_BYTES: usize = 96;
 pub const MAX_REPLY_ARGS: usize = 8;
 /// The longest argument name in a `MissingArgument` failure.
 pub const MAX_ARG_NAME_BYTES: usize = 32;
+/// The longest command name (the server's rule: `[a-z0-9_-]`, one optional `namespace:`,
+/// 32 bytes; protocol v13, step D5-10).
+pub const MAX_COMMAND_NAME_BYTES: usize = 32;
+/// The most command names in one `WorldToClient::CommandNames` part: a longer list goes in
+/// several parts, so a part stays under 1,200 bytes (1 + 1 + 1 + 32 × 33 = 1,059).
+pub const MAX_COMMAND_NAMES_PER_PART: usize = 32;
+
+/// One part of the list of the commands a player may run (step D5-10, ADR 0031 "completion,
+/// first phase"): names only, no grammar.
+pub type CommandNamesPart =
+    BoundedList<BoundedText<MAX_COMMAND_NAME_BYTES>, MAX_COMMAND_NAMES_PER_PART>;
 
 /// A UTF-8 text of at most `MAX` bytes, checked when built and when decoded (on the borrowed
 /// input, before the only copy).

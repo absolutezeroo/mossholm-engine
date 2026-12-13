@@ -7,7 +7,7 @@
 mod wire;
 
 use game_protocol::{
-    BoundedText, ClientIntent, CommandFailure, CommandLine, CommandOutcome, ReplyText,
+    BoundedList, BoundedText, ClientIntent, CommandFailure, CommandLine, CommandOutcome, ReplyText,
     WorldToClient,
 };
 use wire::hex;
@@ -63,4 +63,14 @@ fn golden_wire_format() {
     for (tag, failure) in failures.into_iter().enumerate() {
         assert!(hex(&failure).starts_with(&format!("{tag:02x}")), "{tag}");
     }
+    // v13 (step D5-10): `WorldToClient` variant 6, `first` (1), two names "help" and "tp"
+    // (varint count, then each as varint length and UTF-8).
+    let names = ["help", "tp"].map(|name| BoundedText::new(name).unwrap());
+    assert_eq!(
+        hex(&WorldToClient::CommandNames {
+            first: true,
+            names: BoundedList::new(names.to_vec()).unwrap(),
+        }),
+        "06 01 02 04 68 65 6c 70 02 74 70"
+    );
 }

@@ -9,7 +9,8 @@
 mod wire;
 
 use game_protocol::{
-    BoundedText, ClientIntent, CommandFailure, CommandLine, CommandOutcome, MAX_COMMAND_LINE_BYTES,
+    BoundedList, BoundedText, ClientIntent, CommandFailure, CommandLine, CommandOutcome,
+    MAX_COMMAND_LINE_BYTES, MAX_COMMAND_NAME_BYTES, MAX_COMMAND_NAMES_PER_PART,
     MAX_REPLY_ARG_BYTES, MAX_REPLY_ARGS, MAX_REPLY_KEY_BYTES, ReplyText, WorldToClient,
 };
 use proptest::prelude::*;
@@ -132,4 +133,57 @@ fn the_largest_messages_fit_a_packet() {
         },
     });
     assert!(message.len() < 1_200, "{}", message.len());
+    // The fullest part of the command names (step D5-10).
+    let name = BoundedText::new(&"n".repeat(MAX_COMMAND_NAME_BYTES)).unwrap();
+    let names = encode(&WorldToClient::CommandNames {
+        first: true,
+        names: BoundedList::new(vec![name; MAX_COMMAND_NAMES_PER_PART]).unwrap(),
+    });
+    assert!(names.len() < 1_200, "{}", names.len());
+}
+
+proptest! {
+    /// Step D5-10: any part of command names round trips.
+    #[test]
+    fn command_names_round_trip(
+        first in any::<bool>(),
+        names in proptest::collection::vec("[a-z0-9_:-]{0,32}", 0..=MAX_COMMAND_NAMES_PER_PART),
+    ) {
+        let names: Vec<BoundedText<MAX_COMMAND_NAME_BYTES>> =
+            names.iter().map(|name| BoundedText::new(name).unwrap()).collect();
+        let message = WorldToClient::CommandNames {
+            first,
+            names: BoundedList::new(names).unwrap(),
+        };
+        let back: WorldToClient = postcard::from_bytes(&encode(&message)).unwrap();
+        prop_assert_eq!(back, message);
+    }
+}
+
+/// Step D5-10: a part past its count of names, or a name past its length, is refused at
+/// decode; a valid part round trips.
+#[test]
+fn command_name_bounds_are_checked_at_decode() {
+    let part = |count: usize, len: usize| {
+        let mut bytes = vec![6u8, 1];
+        bytes.push(u8::try_from(count).unwrap());
+        for _ in 0..count {
+            bytes.push(u8::try_from(len).unwrap());
+            bytes.extend(std::iter::repeat_n(b'a', len));
+        }
+        postcard::from_bytes::<WorldToClient>(&bytes)
+    };
+    let fine = part(MAX_COMMAND_NAMES_PER_PART, MAX_COMMAND_NAME_BYTES).unwrap();
+    assert!(
+        matches!(fine, WorldToClient::CommandNames { first: true, names }
+        if names.as_slice().len() == MAX_COMMAND_NAMES_PER_PART)
+    );
+    assert!(
+        part(MAX_COMMAND_NAMES_PER_PART + 1, 1).is_err(),
+        "too many names"
+    );
+    assert!(
+        part(1, MAX_COMMAND_NAME_BYTES + 1).is_err(),
+        "a name too long"
+    );
 }

@@ -24,8 +24,11 @@
 //! - Enter sends the line once (a flag written at once, read in `PostUpdate` after Bevy applied
 //!   this frame's typing), clears the field and keeps the console open. A line over
 //!   `MAX_COMMAND_LINE_BYTES` once its `/` is removed is refused here with a log line. Up and
-//!   Down recall the lines sent ([`history`]). Tab does nothing yet (completion is D5-10) and
-//!   keeps the focus in the field.
+//!   Down recall the lines sent ([`history`]). Tab completes the command's name (step D5-10,
+//!   [`complete`]) against the names the server says the player may run
+//!   (`WorldToClient::CommandNames`, forwarded as [`CommandNamesArrived`] into
+//!   [`KnownCommands`]): one match is written whole with a space, several are completed to
+//!   their common prefix and listed in the log; Tab always keeps the focus in the field.
 //! - Replies (`WorldToClient::CommandReply`, forwarded by `net::world_sync` as
 //!   [`CommandReplied`]) are matched to their request by id and rendered in English
 //!   ([`text`]); a failure shows the line sent with its failing part marked. The log keeps the
@@ -36,6 +39,7 @@
 //! every key after the widget queued its edit and can replace it (history recall drops the
 //! widget's `TextEdit::Up`), whatever the order among global observers (unspecified).
 
+mod complete;
 mod history;
 mod text;
 
@@ -99,6 +103,35 @@ pub enum Console {
 pub struct CommandReplied {
     pub request_id: u32,
     pub outcome: CommandOutcome,
+}
+
+/// A part of the server's list of the commands the player may run (step D5-10), forwarded
+/// by `net::world_sync`: `first` starts a new list.
+#[derive(Message, Clone, PartialEq, Eq, Debug)]
+pub struct CommandNamesArrived {
+    pub first: bool,
+    pub names: Vec<String>,
+}
+
+/// The most command names kept for completion: a server sending more is cut there (the list
+/// only helps typing; the server checks every command).
+const MAX_KNOWN_COMMANDS: usize = 1_024;
+
+/// The commands the server says the player may run, for completion (step D5-10). Reset with
+/// the session.
+#[derive(Resource, Default, Debug)]
+pub(crate) struct KnownCommands {
+    names: Vec<String>,
+}
+
+impl KnownCommands {
+    fn learn(&mut self, part: &CommandNamesArrived) {
+        if part.first {
+            self.names.clear();
+        }
+        let room = MAX_KNOWN_COMMANDS.saturating_sub(self.names.len());
+        self.names.extend(part.names.iter().take(room).cloned());
+    }
 }
 
 /// A line to send, written by the console and sent on the connection by
@@ -168,6 +201,10 @@ struct ConsoleInput {
     /// Enter was pressed: the line is sent in `PostUpdate` ([`submit_line`]). Written at
     /// once by the observer, so two Enters in one frame send one line.
     submit: bool,
+    /// Tab was pressed: the line is completed in `PostUpdate` ([`complete_line`]), once this
+    /// frame's typing is applied (review of D5-10: completing the text applied so far lost
+    /// the keys typed in the same frame).
+    complete: bool,
     /// The key that opened the console, until it is released: its OS repeats are not typed.
     opening_key: Option<KeyCode>,
 }
@@ -201,8 +238,10 @@ pub fn plugin(app: &mut App) {
     app.add_sub_state::<Console>()
         // Also registered by `net::world_sync` (a headless client has no console).
         .add_message::<CommandReplied>()
+        .add_message::<CommandNamesArrived>()
         .add_message::<CommandRequest>()
         .init_resource::<ConsoleLog>()
+        .init_resource::<KnownCommands>()
         .init_resource::<CommandHistory>()
         .init_resource::<ConsoleInput>()
         .init_resource::<ConsoleKeys>()
@@ -223,6 +262,9 @@ pub fn plugin(app: &mut App) {
             Update,
             (
                 read_replies,
+                // In a session only: a part read after it ended (messages live two frames)
+                // must not refill the list `SessionReset` emptied.
+                learn_command_names.run_if(in_state(crate::AppState::Session)),
                 keep_field_focused.run_if(in_state(Console::Open)),
                 show_log
                     .run_if(in_state(Console::Open))
@@ -233,6 +275,7 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             PostUpdate,
             (
+                complete_line.run_if(in_state(Console::Open)),
                 submit_line.run_if(in_state(Console::Open)),
                 send_command_requests,
             )
@@ -244,6 +287,17 @@ pub fn plugin(app: &mut App) {
     reset_on_leave::<ConsoleLog>(app);
     reset_on_leave::<CommandHistory>(app);
     reset_on_leave::<ConsoleInput>(app);
+    reset_on_leave::<KnownCommands>(app);
+}
+
+/// The server's list of the commands the player may run, kept for completion.
+fn learn_command_names(
+    mut parts: MessageReader<'_, '_, CommandNamesArrived>,
+    mut known: ResMut<'_, KnownCommands>,
+) {
+    for part in parts.read() {
+        known.learn(part);
+    }
 }
 
 /// T or `/` opens the console in game, when the player's controls are on (not paused, no
@@ -417,7 +471,7 @@ fn close_screen(
 
 /// The field's keys, after the text widget's own handler (an entity observer runs after the
 /// global ones at the same hop, Bevy 0.20.1 `event/trigger.rs`): Enter sends, Up and Down
-/// recall, Tab stays in the field, the opening key's repeats are dropped.
+/// recall, Tab completes and stays in the field, the opening key's repeats are dropped.
 fn on_field_key(
     mut input: On<'_, '_, FocusedInput<KeyboardInput>>,
     mut fields: Query<'_, '_, &mut EditableText, With<ConsoleField>>,
@@ -450,6 +504,9 @@ fn on_field_key(
     if is_tab(&key) {
         // Otherwise Tab navigation, at the window, moves the focus out of the field.
         input.propagate(false);
+        if !field.is_composing() {
+            state.complete = true;
+        }
         return;
     }
     // While an input method composes, Enter and the arrows are its own (the widget stops
@@ -500,6 +557,54 @@ fn is_up(key: &KeyboardInput) -> bool {
 
 fn is_down(key: &KeyboardInput) -> bool {
     key.key_code == KeyCode::ArrowDown || key.logical_key == Key::ArrowDown
+}
+
+/// The most names a completion lists in the log; the rest are counted.
+const MAX_LISTED_CHOICES: usize = 32;
+
+/// Tab was pressed this frame: the line (this frame's typing applied) has its command's name
+/// completed ([`complete`]): one match written whole with a space, several completed to their
+/// common prefix and listed in the log (at most [`MAX_LISTED_CHOICES`]).
+fn complete_line(
+    mut state: ResMut<'_, ConsoleInput>,
+    mut fields: Query<'_, '_, &mut EditableText, With<ConsoleField>>,
+    known: Res<'_, KnownCommands>,
+    mut log: ResMut<'_, ConsoleLog>,
+) {
+    if !std::mem::take(&mut state.complete) {
+        return;
+    }
+    let Ok(mut field) = fields.single_mut() else {
+        return;
+    };
+    let current = field.value().to_string();
+    let completed = match complete::complete(&current, &known.names) {
+        complete::Completion::None => None,
+        complete::Completion::Line(line) => Some(line),
+        complete::Completion::Choices { line, names } => {
+            let mut shown = names
+                .iter()
+                .take(MAX_LISTED_CHOICES)
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join("  ");
+            if names.len() > MAX_LISTED_CHOICES {
+                shown.push_str(&format!(
+                    "  ... ({} more)",
+                    names.len() - MAX_LISTED_CHOICES
+                ));
+            }
+            log.push(LogLine::one(Tone::Reply, &shown));
+            Some(line)
+        }
+    };
+    if let Some(line) = completed.filter(|line| *line != current) {
+        // As a history recall does: within `max_characters`, since a name is at most
+        // `MAX_COMMAND_NAME_BYTES`.
+        field.editor.set_text(&line);
+        field.pending_edits.clear();
+        field.queue_edit(TextEdit::TextEnd(false));
+    }
 }
 
 /// Enter was pressed this frame: the line (this frame's typing applied) is sent, or refused

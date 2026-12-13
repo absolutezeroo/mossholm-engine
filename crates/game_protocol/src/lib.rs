@@ -16,8 +16,9 @@ mod pre_game;
 mod world;
 
 pub use command::{
-    BoundedList, BoundedText, CommandFailure, CommandLine, CommandOutcome, MAX_ARG_NAME_BYTES,
-    MAX_COMMAND_LINE_BYTES, MAX_REPLY_ARG_BYTES, MAX_REPLY_ARGS, MAX_REPLY_KEY_BYTES, ReplyText,
+    BoundedList, BoundedText, CommandFailure, CommandLine, CommandNamesPart, CommandOutcome,
+    MAX_ARG_NAME_BYTES, MAX_COMMAND_LINE_BYTES, MAX_COMMAND_NAME_BYTES, MAX_COMMAND_NAMES_PER_PART,
+    MAX_REPLY_ARG_BYTES, MAX_REPLY_ARGS, MAX_REPLY_KEY_BYTES, ReplyText,
 };
 // The replies in English, for both consoles (step D5-6).
 pub use command::text::{MarkedLine, failure_text, printable, reply_text};

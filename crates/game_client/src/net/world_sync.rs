@@ -24,7 +24,7 @@ use game_voxel::{
 use lightyear::prelude::client::Disconnect;
 use lightyear::prelude::{MessageReceiver, MessageSender};
 
-use crate::console::CommandReplied;
+use crate::console::{CommandNamesArrived, CommandReplied};
 use crate::net::edits::PredictedEdits;
 use crate::net::view_distance::GrantedViewDistance;
 
@@ -39,6 +39,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<WorldInbox>()
         // Command replies, for the console (read only by the windowed client's).
         .add_message::<CommandReplied>()
+        .add_message::<CommandNamesArrived>()
         // Not before the handshake installs the registry (step N8-5).
         .add_systems(
             Update,
@@ -202,6 +203,7 @@ fn apply_world_messages(
     mut predicted: ResMut<'_, PredictedEdits>,
     mut granted: ResMut<'_, GrantedViewDistance>,
     mut replies: MessageWriter<'_, CommandReplied>,
+    mut command_names: MessageWriter<'_, CommandNamesArrived>,
     mut chunks: ChunkMeshes<'_, '_>,
     mut commands: Commands<'_, '_>,
 ) {
@@ -271,6 +273,17 @@ fn apply_world_messages(
                 replies.write(CommandReplied {
                     request_id,
                     outcome,
+                });
+            }
+            // Kept by the console for completion (step D5-10).
+            WorldToClient::CommandNames { first, names } => {
+                command_names.write(CommandNamesArrived {
+                    first,
+                    names: names
+                        .as_slice()
+                        .iter()
+                        .map(|name| name.as_str().to_owned())
+                        .collect(),
                 });
             }
         }

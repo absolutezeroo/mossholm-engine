@@ -59,6 +59,16 @@ pub enum WorldToClient {
         request_id: u32,
         outcome: crate::CommandOutcome,
     },
+    /// The commands this client's player may run, for completion (protocol v13, step D5-10,
+    /// ADR 0031 "completion, first phase": names only; the ADR's `CapabilitiesChanged`). Sent
+    /// when the player spawns and whenever its rights change what it may run, as one or more
+    /// parts in order on this ordered channel: a part with `first` starts a new list (it
+    /// replaces the client's), the following ones append. Only for completion: the server
+    /// checks every command whatever the client believes.
+    CommandNames {
+        first: bool,
+        names: crate::CommandNamesPart,
+    },
 }
 
 /// Content of a chunk on the wire.

@@ -558,6 +558,54 @@ fn up_and_down_recall_the_lines_sent_then_the_line_being_typed() {
     );
 }
 
+/// Step D5-10: Tab completes the command's name from the server's list (its parts
+/// assembled, a new first part replacing it): one match whole with a space, several to their
+/// common prefix and listed in the log; nothing past the first word; the focus stays.
+#[test]
+fn tab_completes_command_names_from_the_servers_list() {
+    let mut app = console_app();
+    open(&mut app);
+    let learn = |app: &mut App, first: bool, names: &[&str]| {
+        app.world_mut().write_message(CommandNamesArrived {
+            first,
+            names: names.iter().map(|name| (*name).to_owned()).collect(),
+        });
+        app.update();
+    };
+    learn(&mut app, true, &["stale"]);
+    learn(&mut app, true, &["help", "revoke"]);
+    learn(&mut app, false, &["remember", "role"]);
+    let tab = |app: &mut App| tap(app, KeyCode::Tab, Key::Tab, None);
+
+    set_field(&mut app, "/he");
+    tab(&mut app);
+    assert_eq!(field_text(&mut app), "/help ");
+    assert_eq!(pending(&mut app), [TextEdit::TextEnd(false)]);
+
+    set_field(&mut app, "r");
+    tab(&mut app);
+    assert_eq!(field_text(&mut app), "r", "no longer common prefix");
+    assert_eq!(
+        log(&app).last().map(String::as_str),
+        Some("remember  revoke  role")
+    );
+    set_field(&mut app, "rev");
+    tab(&mut app);
+    assert_eq!(field_text(&mut app), "revoke ");
+
+    set_field(&mut app, "st");
+    tab(&mut app);
+    assert_eq!(field_text(&mut app), "st", "the first list was replaced");
+    set_field(&mut app, "role 2 ");
+    tab(&mut app);
+    assert_eq!(
+        field_text(&mut app),
+        "role 2 ",
+        "nothing past the first word"
+    );
+    assert_eq!(console(&app), Some(Console::Open));
+}
+
 #[test]
 fn a_line_over_the_wire_bound_is_refused_here_and_kept_in_the_field() {
     let mut app = console_app();
@@ -992,4 +1040,23 @@ fn t_and_escape_in_one_frame_never_open_both() {
     app.update();
     app.update();
     assert_ne!(console(&app), Some(Console::Open));
+}
+
+/// Step D5-10: the list kept for completion stops at `MAX_KNOWN_COMMANDS` whatever a server
+/// sends, and a first part starts it again.
+#[test]
+fn known_commands_are_capped_and_a_first_part_starts_again() {
+    let mut known = KnownCommands::default();
+    for part in 0..40 {
+        known.learn(&CommandNamesArrived {
+            first: part == 0,
+            names: (0..32).map(|index| format!("c{part}_{index}")).collect(),
+        });
+    }
+    assert_eq!(known.names.len(), MAX_KNOWN_COMMANDS);
+    known.learn(&CommandNamesArrived {
+        first: true,
+        names: vec!["help".to_owned()],
+    });
+    assert_eq!(known.names, ["help"]);
 }
