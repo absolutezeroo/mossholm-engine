@@ -167,7 +167,7 @@ Client <-> server network protocol: message types and versioning.
 - **`(crate root)`** `crates/game_protocol/src/lib.rs`
   - used by: `lan`, `lan::discovery`, `game_net::protocol`, `game_client::debug::overlay`, `game_client::debug::remote::status`, `game_server::lan::tokens`
 - **`command`** `crates/game_protocol/src/command.rs`: Commands on the wire (step D5-3, ADR 0031; protocol v12): the client sends the raw line it typed, `ClientIntent::Command`, and the server answers `WorldToClient::CommandReply`.
-  - used by: `edit`, `world`, `game_client::console`, `game_client::console::text`, `game_server::command::spec`, `game_server::commands`, `game_server::commands::builtin`, `game_server::commands::limiter`
+  - used by: `edit`, `world`, `game_client::console`, `game_client::console::text`, `game_server::command::spec`, `game_server::commands`, `game_server::commands::builtin`, `game_server::commands::limiter`, `game_server::commands::permissions`
 - **`edit`** `crates/game_protocol/src/edit.rs`: Block edits: the client's intent (client -> server, reliable ordered intent channel) and the server's answer (`WorldToClient::EditAck`, `WorldToClient::BlockChanged`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `command`
   - used by: `world`, `game_net::protocol`, `game_bots::behaviour`, `game_bots::bot`, `game_client::console`, `game_client::debug::views`, `game_client::net::edits`, `game_client::net::view_distance`, `game_client::net::world_sync`, `game_client::player::control`, `game_client::settings::view`, `game_server::edit` and 2 more
@@ -180,7 +180,7 @@ Client <-> server network protocol: message types and versioning.
   - uses: `(crate root)`, `lan`
   - used by: `game_client`, `game_client::menu::multiplayer`, `game_client::net::discovery`, `game_server::lan::discovery`, `game_server::world::store`
 - **`player`** `crates/game_protocol/src/player.rs`: Players' identifiers (step S4c of `reports/Player persistence S4c.md`).
-  - used by: `game_persistence::database`, `game_persistence::database::players`, `game_persistence::error`, `game_persistence::permission`, `game_persistence::player`, `game_persistence::player::batch`, `game_persistence::writer::load::player`, `game_server::edit`, `game_server::roles::rules`, `game_server::session::ids`, `game_server::session::join`, `game_server::world::save` and 2 more
+  - used by: `game_persistence::database`, `game_persistence::database::players`, `game_persistence::error`, `game_persistence::permission`, `game_persistence::player`, `game_persistence::player::batch`, `game_persistence::writer::load::player`, `game_server::commands::permissions`, `game_server::edit`, `game_server::roles::rules`, `game_server::session::ids`, `game_server::session::join` and 3 more
 - **`pre_game`** `crates/game_protocol/src/pre_game.rs`: The pre-game handshake (ADR 0012, amendments of 2026-12-07 and 2026-12-12; protocol v9): on the bidirectional, reliable ordered `PreGameChannel`, before the server creates the client's player.
   - used by: `game_net::protocol`, `game_bots::bot`, `game_client::net::pre_game`, `game_server::session::pre_game`
 - **`world`** `crates/game_protocol/src/world.rs`: World streaming (server -> client, reliable ordered `World` channel).
@@ -229,7 +229,7 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
   - used by: `game_server::world::store`
 - **`permission`** `crates/game_persistence/src/permission.rs`: Roles and capability grants stored for a player (ADR 0031, step D5-5b): only what differs from the server's default role (`player_role`, `player_capability`), every change audited (`permission_audit`), written in the tick's transaction (`PermissionChange` in `TickBatch`) so a player's grants are confirmed like its other rows (INV-28), and read back with the player (`StoredGrants`).
   - uses: `game_protocol::player`, `error`
-  - used by: `batch`, `database::permissions`, `writer::load::player`, `game_server::commands`, `game_server::roles::role`, `game_server::session::join`, `game_server::world::save`, `game_server::world::save::players`
+  - used by: `batch`, `database::permissions`, `writer::load::player`, `game_server::commands`, `game_server::commands::permissions`, `game_server::roles::role`, `game_server::session::join`, `game_server::world::save`, `game_server::world::save::players`
 - **`player`** `crates/game_persistence/src/player.rs`: Players in the world database (`reports/Player persistence S4c.md`, step S4c-1; ADR 0006 amendment "player persistence design"): the rows of the `player`, `player_identity` and `player_state` tables (migration `20261211120000_players`) as types, and their decoding.
   - uses: `game_voxel::spatial::fixed`, `game_protocol::player`, `error`
   - used by: `database::players`, `error`, `player::batch`, `writer::load`, `writer::load::manual`, `writer::load::player`, `game_server::commands`, `game_server::session`, `game_server::session::identity`, `game_server::session::join`, `game_server::session::pre_game`, `game_server::session::saves`
@@ -609,22 +609,25 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `command::parse`, `command::token`, `commands`
 - **`command::parse`** `crates/game_server/src/command/parse.rs`: A command line against the registry: the command, then each argument by its kind, taking only the tokens the command needs (a `Rest` argument takes the line as typed).
   - uses: `command`, `command::spec`, `command::token`
-  - used by: `commands`, `commands::builtin`
+  - used by: `commands`, `commands::builtin`, `commands::permissions`
 - **`command::spec`** `crates/game_server/src/command/spec.rs`: What a command looks like: its name, the capability that lets one run it, and its arguments, from a small closed set of kinds (`ArgKind`).
   - uses: `game_protocol::command`, `roles::capability`
-  - used by: `command::parse`, `commands`, `commands::builtin`
+  - used by: `command::parse`, `commands`, `commands::builtin`, `commands::permissions`
 - **`command::token`** `crates/game_server/src/command/token.rs`: Cutting a command line into tokens with their byte spans: words separated by whitespace, or `"quoted text"` in which `\"` and `\\` stand for `"` and `\`.
   - uses: `command`
   - used by: `command::parse`
 - **`commands`** `crates/game_server/src/commands.rs`: Commands, the server's side (step D5-4, ADR 0031): who may run what, and running it.
-  - uses: `game_protocol::command`, `game_protocol::world`, `game_persistence::permission`, `game_persistence::player`, `game_sim`, `game_net::protocol`, `cheats`, `command`, `command::parse`, `command::spec`, `commands::builtin`, `intents`, `roles::capability`, `roles::role`, `session::identity`, `session::join`, `shutdown`, `streaming::stream`
-  - used by: `(crate root)`, `commands::builtin`, `intents`, `lan`, `session::join`, `session::pre_game`, `startup`
+  - uses: `game_protocol::command`, `game_protocol::world`, `game_persistence::permission`, `game_persistence::player`, `game_sim`, `game_net::protocol`, `cheats`, `command`, `command::parse`, `command::spec`, `commands::builtin`, `commands::permissions`, `intents`, `roles::capability`, `roles::role`, `session::identity`, `session::join`, `shutdown`, `streaming::stream`
+  - used by: `(crate root)`, `commands::builtin`, `commands::permissions`, `intents`, `lan`, `session::join`, `session::pre_game`, `startup`
 - **`commands::builtin`** `crates/game_server/src/commands/builtin.rs`: The built-in commands everyone may run (capability `core.basic`): `/help command` and `/whoami`.
   - uses: `game_protocol::command`, `command::parse`, `command::spec`, `commands`, `session::join`
   - used by: `commands`
 - **`commands::limiter`** `crates/game_server/src/commands/limiter.rs`: The command rate limit: a token bucket per link, refilled in server ticks (never the wall clock), and the limits from `server.ron` (INV-22).
   - uses: `game_protocol::command`, `game_sim`
   - used by: `config::settings`, `intents`
+- **`commands::permissions`** `crates/game_server/src/commands/permissions.rs`: `/role`, `/grant` and `/revoke` (step D5-5c1, ADR 0031): a player's role and its single grants, on an **online** player named by its number (`/whoami` shows it).
+  - uses: `game_protocol::command`, `game_protocol::player`, `game_persistence::permission`, `command::parse`, `command::spec`, `commands`, `roles::role`, `roles::rules`, `session::identity`, `session::join`, `world::save`
+  - used by: `commands`
 - **`config`** `crates/game_server/src/config.rs`: Server configuration (ADR 0020, INV-22): `server.ron` < allowlisted `VOXEL_*` variables, merged with the shared helpers of `game_content::config`, validated once (every error at once), then the X1 exposure barrier (INV-20) on the merged bind address, so no source can skip it.
   - used by: `config::disk`, `config::exposure`, `config::key`, `config::settings`, `game_server (bin)`
 - **`config::disk`** `crates/game_server/src/config/disk.rs`: The disk and process side of the configuration: where `server.ron` is, writing its template when it is missing, and the process environment.
@@ -677,21 +680,22 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `command::spec`, `commands`, `roles::role`, `roles::rules`
 - **`roles::role`** `crates/game_server/src/roles/role.rs`: Roles: ranked bundles of capabilities, built once from their definitions with their parents' capabilities and the capabilities registered with them by default.
   - uses: `game_persistence::permission`, `roles::capability`
-  - used by: `commands`, `roles::rules`
+  - used by: `commands`, `commands::permissions`, `roles::rules`
 - **`roles::rules`** `crates/game_server/src/roles/rules.rs`: The five rules of who may change whose rights (ADR 0031), pure and the only behaviour:
   - uses: `game_protocol::player`, `roles::capability`, `roles::role`
+  - used by: `commands::permissions`
 - **`session`** `crates/game_server/src/session.rs`: Client lifecycle on the server: a new link may replicate, a connected client goes through the pre-game handshake (`pre_game.rs`: the content announced, the registry snapshot on request, `Ready`), then gets its identity (`identity.rs`), its player (with the abilities `FlightPolicy` grants) and its chunk stream; a disconnected client loses its player.
   - uses: `game_persistence::player`, `game_sim::physics::player`, `intents`, `session::join`, `session::placement`, `session::pre_game`, `session::saves`, `shutdown`, `streaming::stream`, `world::generation`, `world::save`
   - used by: `(crate root)`, `config::settings`, `session::join`, `startup`, `game::integrated`
 - **`session::identity`** `crates/game_server/src/session/identity.rs`: Who a connected link is (step S4c-4 of `reports/Player persistence S4c.md`, ADR 0018 amendment "host link", INV-28): an `IdentityKey` resolved from the link alone, never from a game message.
   - uses: `game_protocol::lan`, `game_persistence::player`
-  - used by: `commands`, `session::pre_game`, `game::integrated`
+  - used by: `commands`, `commands::permissions`, `session::pre_game`, `game::integrated`
 - **`session::ids`** `crates/game_server/src/session/ids.rs`: The `PlayerId` allocator (step S4c-5a of `reports/Player persistence S4c.md`, decision 2): the tick gives each new player the next id, written with its rows in the tick's batch.
   - uses: `game_protocol::player`
   - used by: `session::join`, `world::database`
 - **`session::join`** `crates/game_server/src/session/join.rs`: Joins (step S4c-5b of `reports/Player persistence S4c.md`; ADR 0006 amendment "player persistence design", INV-28 and INV-29): from a link's `Connected` to its player.
   - uses: `game_voxel::spatial::fixed`, `game_protocol::input`, `game_protocol::player`, `game_persistence::error`, `game_persistence::permission`, `game_persistence::player`, `game_persistence::player::batch`, `game_persistence::writer::load::player`, `game_sim`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `commands`, `edit`, `session`, `session::ids`, `session::placement`, `session::pre_game`, `session::saves`, `streaming::stream`, `world::database`, `world::limits`, `world::save`, `world::spawn`
-  - used by: `cheats`, `commands`, `commands::builtin`, `config::settings`, `intents`, `metrics::tick`, `session`, `session::placement`, `session::pre_game`, `session::saves`
+  - used by: `cheats`, `commands`, `commands::builtin`, `commands::permissions`, `config::settings`, `intents`, `metrics::tick`, `session`, `session::placement`, `session::pre_game`, `session::saves`
 - **`session::placement`** `crates/game_server/src/session/placement.rs`: Placement of a returning player (step S4c-6 of `reports/Player persistence S4c.md`, decision 10): it spawns at its saved feet, marked `Placing`; once the cells it needs are loaded, `place_players` checks its box.
   - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_sim`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `session::join`, `world::generation`, `world::spawn`
   - used by: `config::settings`, `session`, `session::join`, `session::saves`
@@ -748,7 +752,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `world::spawn`
 - **`world::save`** `crates/game_server/src/world/save.rs`: Chunk saves, tick side (steps S4b-4 and S4b-6a of `reports/Chunk persistence S4b.md`; ADR 0006 amendment of 2026-12-10 "chunk persistence design"; ADR 0024's ordered stream).
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_protocol::player`, `game_protocol::world`, `game_persistence::batch`, `game_persistence::chunk::batch`, `game_persistence::chunk::blob`, `game_persistence::chunk::key`, `game_persistence::error`, `game_persistence::permission`, `game_persistence::player::batch`, `game_persistence::request`, `game_persistence::writer`, `game_persistence::writer::load`, `game_sim`, `shutdown`, `world`, `world::database`, `world::limits`, `world::save::confirm`, `world::save::first_save`, `world::save::journal`, `world::save::players`
-  - used by: `cheats`, `config::settings`, `edit`, `intents`, `session`, `session::join`, `session::saves`, `shutdown`, `world`, `world::database`, `world::generation`, `world::limits` and 4 more
+  - used by: `cheats`, `commands::permissions`, `config::settings`, `edit`, `intents`, `session`, `session::join`, `session::saves`, `shutdown`, `world`, `world::database`, `world::generation` and 5 more
 - **`world::save::confirm`** `crates/game_server/src/world/save/confirm.rs`: Which saves the writer has not confirmed yet: each key (a chunk, a player) with a row recorded and not confirmed, and each `CommitTick` request not answered yet with the keys it carries.
   - uses: `game_persistence::request`
   - used by: `world::save`, `world::save::players`

@@ -132,6 +132,38 @@ pub fn reply_text(reply: &ReplyText) -> String {
         ("core.help.unknown", [name]) => format!("Unknown command: /{name}"),
         ("core.whoami", [role, ""]) => format!("You are {role} (no player yet)."),
         ("core.whoami", [role, player]) => format!("You are {role}, player {player}."),
+        // Roles and grants (step D5-5c1).
+        ("core.role.set", [player, role]) => format!("Player {player} is now {role}."),
+        ("core.role.unchanged", [player, role]) => format!("Player {player} is already {role}."),
+        ("core.role.unknown", [role]) => format!("There is no role {role}."),
+        ("core.grant.done", [player, capability]) => {
+            format!("Player {player} now holds {capability}.")
+        }
+        ("core.grant.full", [player]) => format!("Player {player} holds too many grants."),
+        ("core.revoke.done", [player, capability]) => {
+            format!("Player {player} no longer holds {capability} as a grant.")
+        }
+        ("core.revoke.none", [player, capability]) => {
+            format!("Player {player} was not granted {capability}.")
+        }
+        ("core.capability.unknown", [capability]) => {
+            format!("There is no capability {capability}.")
+        }
+        ("core.target.offline", [player]) => format!("Player {player} is not online."),
+        ("core.target.offline", []) => "That player is not online.".to_owned(),
+        ("core.saves.halted", []) => {
+            "The world cannot be saved right now: nothing was changed.".to_owned()
+        }
+        ("core.rule.role_not_below", []) => "That role ranks at or above your own.".to_owned(),
+        ("core.rule.role_exceeds_actor", []) => {
+            "That role gives rights you do not hold.".to_owned()
+        }
+        ("core.rule.not_held", []) => "You cannot grant a capability you do not hold.".to_owned(),
+        ("core.rule.may_not_grant", []) => "You may not grant capabilities.".to_owned(),
+        ("core.rule.may_not_assign", []) => "You may not assign roles.".to_owned(),
+        ("core.rule.target_not_below", []) => "That player ranks at or above you.".to_owned(),
+        ("core.rule.self_change", []) => "You cannot change your own rights.".to_owned(),
+        ("core.rule.owner", []) => "The owner is changed only from the console.".to_owned(),
         (key, []) => key.to_owned(),
         (key, args) => format!("{key}: {}", args.join(", ")),
     }

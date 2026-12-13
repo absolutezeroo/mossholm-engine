@@ -1,0 +1,371 @@
+//! `/role`, `/grant` and `/revoke` (step D5-5c1, ADR 0031): a player's role and its single
+//! grants, on an **online** player named by its number (`/whoami` shows it). The five rules
+//! (`roles::rules`) decide, from the issuer's rights and the target's rank; a change is
+//! recorded in the tick's batch (`ChunkSaves::record_permission_change`, after the player
+//! rows, its audit row with it) and applied at once: the target's [`Rights`] computed again
+//! and its [`StoredRights`] kept in step, so clearing and revoking are decided from what the
+//! database holds plus what this run recorded, never from a fresh read. While the saves are
+//! halted nothing changes. Replies are keys the client renders (`core.role.*`,
+//! `core.grant.*`, `core.revoke.*`, `core.rule.*`, `core.target.*`).
+
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::*;
+use game_persistence::{
+    MAX_GRANTS, PermissionActor, PermissionChange, StoredCapability, StoredGrants,
+};
+use game_protocol::{PlayerId, ReplyText};
+use lightyear::prelude::ControlledBy;
+
+use super::{
+    AppCommandExt, CommandCall, CommandResult, Rights, ServerRights, StoredRights, now_ms,
+};
+use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
+use crate::roles::Roles;
+use crate::roles::rules::{
+    Actor, RuleRefusal, Target, may_act_on, may_assign_role, may_grant_capability,
+};
+use crate::session::{LinkIdentity, SessionPlayer, Sessions};
+use crate::world::ChunkSaves;
+
+/// The capability of `/role`.
+pub const ASSIGN: &str = "core.role.assign";
+/// The capability of `/grant` and `/revoke`.
+pub const GRANT: &str = "core.capability.grant";
+/// Longest grant, in minutes (a year); none: no end.
+pub const MAX_GRANT_MINUTES: i64 = 525_600;
+
+pub(super) fn register(app: &mut App) {
+    let player = || {
+        ArgSpec::required(
+            "player",
+            ArgKind::Integer {
+                min: 1,
+                max: i64::from(u32::MAX),
+            },
+        )
+    };
+    app.add_command(
+        CommandSpec {
+            name: "role".to_owned(),
+            description: "Give a player a role below your own".to_owned(),
+            capability: ASSIGN.to_owned(),
+            args: vec![player(), ArgSpec::required("role", ArgKind::Word)],
+        },
+        set_role,
+    )
+    .add_command(
+        CommandSpec {
+            name: "grant".to_owned(),
+            description: "Grant a player one capability you hold, for some minutes or for good"
+                .to_owned(),
+            capability: GRANT.to_owned(),
+            args: vec![
+                player(),
+                ArgSpec::required("capability", ArgKind::Word),
+                ArgSpec::optional(
+                    "minutes",
+                    ArgKind::Integer {
+                        min: 1,
+                        max: MAX_GRANT_MINUTES,
+                    },
+                ),
+            ],
+        },
+        grant,
+    )
+    .add_command(
+        CommandSpec {
+            name: "revoke".to_owned(),
+            description: "Take back a capability granted to a player".to_owned(),
+            capability: GRANT.to_owned(),
+            args: vec![player(), ArgSpec::required("capability", ArgKind::Word)],
+        },
+        revoke,
+    );
+}
+
+/// What the three commands read and change.
+#[derive(SystemParam)]
+struct PermissionContext<'w, 's> {
+    server: Res<'w, ServerRights>,
+    saves: ResMut<'w, ChunkSaves>,
+    sessions: Res<'w, Sessions>,
+    players: Query<'w, 's, (&'static SessionPlayer, &'static ControlledBy)>,
+    links: Query<
+        'w,
+        's,
+        (
+            &'static mut Rights,
+            &'static mut StoredRights,
+            &'static LinkIdentity,
+        ),
+    >,
+}
+
+/// A target found online: its player and link, and its rank now.
+struct Found {
+    player: PlayerId,
+    link: Entity,
+    rank: i32,
+}
+
+impl PermissionContext<'_, '_> {
+    /// The issuer's player number (every link that runs commands has a player).
+    fn issuer(&self, link: Entity) -> Option<PlayerId> {
+        self.players
+            .iter()
+            .find(|(_, owner)| owner.owner == link)
+            .map(|(session, _)| session.player)
+    }
+
+    /// The online player numbered `raw`, its link and rank.
+    fn target(&self, raw: i64) -> Result<Found, ReplyText> {
+        let number = raw.to_string();
+        let not_online = || ReplyText::new("core.target.offline", &[&number]);
+        let player = u32::try_from(raw)
+            .ok()
+            .and_then(PlayerId::new)
+            .ok_or_else(not_online)?;
+        let entity = self.sessions.player_entity(player).ok_or_else(not_online)?;
+        let (_, owner) = self.players.get(entity).map_err(|_| not_online())?;
+        let (rights, _, _) = self.links.get(owner.owner).map_err(|_| not_online())?;
+        Ok(Found {
+            player,
+            link: owner.owner,
+            rank: rights.rank,
+        })
+    }
+
+    /// Records `change` and applies it to `target`'s link: what is stored, then its rights.
+    fn apply(
+        &mut self,
+        target: &Found,
+        change: PermissionChange,
+        update: impl FnOnce(&mut StoredGrants),
+    ) -> Result<(), ReplyText> {
+        // The link first: a change recorded but not applied would leave `StoredRights` out of
+        // step, and a later clear or revoke from it would halt the saves.
+        if !self.links.contains(target.link) {
+            return Err(ReplyText::new("core.target.offline", &[]));
+        }
+        if !self.saves.record_permission_change(change) {
+            return Err(ReplyText::new("core.saves.halted", &[]));
+        }
+        let Ok((mut rights, mut stored, identity)) = self.links.get_mut(target.link) else {
+            // Never: checked above, in the same system.
+            return Err(ReplyText::new("core.target.offline", &[]));
+        };
+        update(&mut stored.0);
+        *rights = self
+            .server
+            .rights_with(identity.0.provider(), &stored.0, now_ms());
+        Ok(())
+    }
+}
+
+/// The player number argument.
+fn number(args: &[ArgValue], index: usize) -> i64 {
+    match args.get(index) {
+        Some(ArgValue::Integer(value)) => *value,
+        _ => 0,
+    }
+}
+
+/// A word argument.
+fn word(args: &[ArgValue], index: usize) -> &str {
+    match args.get(index) {
+        Some(ArgValue::Word(value)) => value,
+        _ => "",
+    }
+}
+
+/// A rule's refusal, as the client renders it.
+fn refusal(refusal: RuleRefusal) -> ReplyText {
+    let key = match refusal {
+        RuleRefusal::RoleNotBelow => "core.rule.role_not_below",
+        RuleRefusal::RoleExceedsActor => "core.rule.role_exceeds_actor",
+        RuleRefusal::NotHeld => "core.rule.not_held",
+        RuleRefusal::MayNotGrant => "core.rule.may_not_grant",
+        RuleRefusal::MayNotAssign => "core.rule.may_not_assign",
+        RuleRefusal::TargetNotBelow => "core.rule.target_not_below",
+        RuleRefusal::SelfChange => "core.rule.self_change",
+        RuleRefusal::Owner => "core.rule.owner",
+    };
+    ReplyText::new(key, &[])
+}
+
+/// `/role <player> <role>`: the target's role becomes `role` (the default role clears the
+/// stored one).
+fn set_role(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> CommandResult {
+    let role_id = word(&call.args, 1).to_owned();
+    let target = context.target(number(&call.args, 0))?;
+    let issuer = context
+        .issuer(call.link)
+        .ok_or_else(|| ReplyText::new("core.target.offline", &[]))?;
+    let server = &context.server;
+    let role = server
+        .roles
+        .get(&role_id)
+        .ok_or_else(|| ReplyText::new("core.role.unknown", &[&role_id]))?;
+    let assign = server
+        .capabilities
+        .id(ASSIGN)
+        .ok_or_else(|| refusal(RuleRefusal::MayNotAssign))?;
+    let actor = Actor::Player {
+        player: issuer,
+        rank: call.rights.rank,
+        capabilities: &call.rights.capabilities,
+    };
+    // What the role gives in this world (review of D5-5c1): its cheats count for nobody
+    // where the world forbids them, so they never make a role exceed its assigner.
+    let role_capabilities =
+        Roles::effective(role, &[], &server.capabilities, server.cheats_allowed);
+    may_assign_role(
+        &actor,
+        Target {
+            player: target.player,
+            rank: target.rank,
+        },
+        role.rank,
+        &role_capabilities,
+        assign,
+    )
+    .map_err(refusal)?;
+    let default = role.id == server.default_role;
+    let shown = target.player.get().to_string();
+    let stored_role = context
+        .links
+        .get(target.link)
+        .ok()
+        .and_then(|(_, stored, _)| stored.0.role.clone());
+    let actor = PermissionActor::Player(issuer);
+    let change = match (default, stored_role) {
+        // Already so: nothing to record.
+        (true, None) => return Ok(ReplyText::new("core.role.unchanged", &[&shown, &role_id])),
+        (false, Some(stored)) if stored == role_id => {
+            return Ok(ReplyText::new("core.role.unchanged", &[&shown, &role_id]));
+        }
+        (true, Some(_)) => PermissionChange::ClearRole {
+            actor,
+            target: target.player,
+        },
+        (false, _) => PermissionChange::SetRole {
+            actor,
+            target: target.player,
+            role: role_id.clone(),
+        },
+    };
+    let stored = (!default).then(|| role_id.clone());
+    context.apply(&target, change, |grants| grants.role = stored)?;
+    Ok(ReplyText::new("core.role.set", &[&shown, &role_id]))
+}
+
+/// `/grant <player> <capability> [minutes]`: the target holds `capability` on top of its
+/// role, until the end if one is given; granted again, the end is replaced.
+fn grant(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> CommandResult {
+    let name = word(&call.args, 1).to_owned();
+    let minutes = match call.args.get(2) {
+        Some(ArgValue::Integer(minutes)) => Some(*minutes),
+        _ => None,
+    };
+    let target = context.target(number(&call.args, 0))?;
+    let issuer = context
+        .issuer(call.link)
+        .ok_or_else(|| ReplyText::new("core.target.offline", &[]))?;
+    let server = &context.server;
+    let capability = server
+        .capabilities
+        .id(&name)
+        .ok_or_else(|| ReplyText::new("core.capability.unknown", &[&name]))?;
+    let grant_id = server
+        .capabilities
+        .id(GRANT)
+        .ok_or_else(|| refusal(RuleRefusal::MayNotGrant))?;
+    let actor = Actor::Player {
+        player: issuer,
+        rank: call.rights.rank,
+        capabilities: &call.rights.capabilities,
+    };
+    may_grant_capability(
+        &actor,
+        Target {
+            player: target.player,
+            rank: target.rank,
+        },
+        capability,
+        grant_id,
+    )
+    .map_err(refusal)?;
+    let shown = target.player.get().to_string();
+    let held = context.links.get(target.link).ok().map(|(_, stored, _)| {
+        let count = stored.0.capabilities.len();
+        let present = stored.0.capabilities.iter().any(|grant| grant.name == name);
+        (count, present)
+    });
+    if held.is_some_and(|(count, present)| !present && count >= MAX_GRANTS) {
+        return Err(ReplyText::new("core.grant.full", &[&shown]));
+    }
+    let expires_ms = minutes.map(|minutes| now_ms().saturating_add(minutes * 60_000));
+    let change = PermissionChange::Grant {
+        actor: PermissionActor::Player(issuer),
+        target: target.player,
+        capability: name.clone(),
+        expires_ms,
+    };
+    let stored_name = name.clone();
+    context.apply(&target, change, move |grants| {
+        grants
+            .capabilities
+            .retain(|grant| grant.name != stored_name);
+        grants.capabilities.push(StoredCapability {
+            name: stored_name,
+            expires_ms,
+        });
+        grants.capabilities.sort_by(|a, b| a.name.cmp(&b.name));
+    })?;
+    Ok(ReplyText::new("core.grant.done", &[&shown, &name]))
+}
+
+/// `/revoke <player> <capability>`: the target no longer holds `capability` as a grant (its
+/// role may still give it). A name no longer registered is revocable too.
+fn revoke(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> CommandResult {
+    let name = word(&call.args, 1).to_owned();
+    let target = context.target(number(&call.args, 0))?;
+    let issuer = context
+        .issuer(call.link)
+        .ok_or_else(|| ReplyText::new("core.target.offline", &[]))?;
+    let actor = Actor::Player {
+        player: issuer,
+        rank: call.rights.rank,
+        capabilities: &call.rights.capabilities,
+    };
+    may_act_on(
+        &actor,
+        Target {
+            player: target.player,
+            rank: target.rank,
+        },
+    )
+    .map_err(refusal)?;
+    let shown = target.player.get().to_string();
+    let granted = context
+        .links
+        .get(target.link)
+        .is_ok_and(|(_, stored, _)| stored.0.capabilities.iter().any(|grant| grant.name == name));
+    if !granted {
+        return Err(ReplyText::new("core.revoke.none", &[&shown, &name]));
+    }
+    let change = PermissionChange::Revoke {
+        actor: PermissionActor::Player(issuer),
+        target: target.player,
+        capability: name.clone(),
+    };
+    let revoked = name.clone();
+    context.apply(&target, change, move |grants| {
+        grants.capabilities.retain(|grant| grant.name != revoked);
+    })?;
+    Ok(ReplyText::new("core.revoke.done", &[&shown, &name]))
+}
+
+#[cfg(test)]
+mod tests;

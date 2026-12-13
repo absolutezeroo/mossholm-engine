@@ -19,6 +19,7 @@
 
 mod builtin;
 mod limiter;
+mod permissions;
 
 use std::collections::BTreeMap;
 
@@ -284,6 +285,7 @@ pub(crate) fn plugin(app: &mut App) {
                 .run_if(crate::shutdown::running),
         );
     builtin::register(app);
+    permissions::register(app);
 }
 
 /// A link's identity is resolved: its command bucket. Its rights come with its player

@@ -166,6 +166,18 @@ impl Sessions {
         self.online.contains_key(&player)
     }
 
+    /// Marks `player` online with its entity, as a spawn does (tests driving commands
+    /// without a join).
+    #[cfg(test)]
+    pub(crate) fn mark_online(&mut self, player: PlayerId, entity: Entity) {
+        self.online.insert(player, entity);
+    }
+
+    /// The player entity of `player`, if online.
+    pub fn player_entity(&self, player: PlayerId) -> Option<Entity> {
+        self.online.get(&player).copied()
+    }
+
     /// Players online.
     pub fn online(&self) -> usize {
         self.online.len()
