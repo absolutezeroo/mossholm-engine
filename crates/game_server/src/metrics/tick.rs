@@ -238,6 +238,7 @@ pub(super) fn end_tick(
     }
     if let Some(interest) = interest {
         counters.visible_pairs = interest.visible_pairs();
+        counters.interest_received = interest.received();
         counters.interest_shown = interest.shown;
         counters.interest_hidden = interest.hidden;
         counters.interest_queued = interest.queued();

@@ -1,30 +1,38 @@
 //! Player interest management (ADR 0032): which players each client receives.
 //!
-//! The server indexes players by interest cell (a chunk column) and decides, on cell
-//! crossings only, which pairs of players see each other: visible within `R` cells, hidden
-//! past `R + h`, unchanged in between. `grid` is the pure index (no Bevy); this module sets
-//! lightyear's manual visibility bit from the changes it returns, every tick in `PostUpdate`
-//! before `ReplicationSystems::Send`, so a pair is never sent for one tick it should not be.
+//! Two layers. `grid` (pure) indexes players by interest cell (a chunk column) and keeps the
+//! **candidate** pairs, on cell crossings only: within `R` cells, dropped past `R + h`,
+//! unchanged in between (symmetric). `cap` (pure, step IM-10) chooses what each client
+//! **receives** among its candidates: at most `max_visible`, the nearest first, with a swap
+//! margin (directed: a client may receive a player that does not receive it). This module
+//! sets lightyear's manual visibility bit from what the cap reports, every tick in
+//! `PostUpdate` before `ReplicationSystems::Send`, so a pair is never sent for one tick it
+//! should not be.
 //!
 //! Guarded pairs (each by a test): a player is never hidden from its own link (lightyear
-//! would despawn its predicted copy); a player that appears is hidden from every far link,
-//! and every far player from its link, in the frame it appears (replicon's default is
-//! visible); a link admitted into replication (it gained `ReplicationSender`, and with it a
-//! fresh, all-visible `ClientVisibility`) gets every pair set again in that frame. Links
-//! before `Ready` or refused have no `ReplicationSender`: they receive nothing, unchanged.
+//! would despawn its predicted copy); a player that appears is hidden from every link not
+//! receiving it, and every player its link does not receive from that link, in the frame it
+//! appears (replicon's default is visible); a link admitted into replication (it gained
+//! `ReplicationSender`, and with it a fresh, all-visible `ClientVisibility`) gets every pair
+//! set again in that frame. Links before `Ready` or refused have no `ReplicationSender`: they
+//! receive nothing, unchanged.
 //!
 //! Bounds (INV-02, INV-30): a crossing costs the cells of the new window edge and the mover's
 //! pairs, never the server's population; at most `crossings_per_tick` crossings are handled
 //! per tick, the others wait in a queue (one entry per player, its latest cell), keeping the
-//! pairs they have. A join costs one pass over the indexed players (to hide the far ones),
-//! bounded by `max_players`. The budget counts crossings, not pairs: a crossing into a crowd
-//! changes up to one pair per player of it, so the worst tick is about budget × players pair
-//! changes (two visibility writes each); the crowd layers of ADR 0032 (§7) come next.
+//! pairs they have. A join costs one pass over the indexed players (to hide the others),
+//! bounded by `max_players`. The crossing budget counts crossings, not pairs: a crossing into
+//! a crowd changes up to one candidate pair per player of it. Choosing the nearest
+//! (`cap::VisibleCap::recompute`, a sort of the observer's candidates) runs for at most
+//! `cap_recomputes_per_tick` observers per tick: first those whose candidates changed while
+//! full or that lost a target, then every player in turn (players drift nearer and farther
+//! without changing their candidates).
 
+pub mod cap;
 pub mod grid;
 pub mod queue;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
@@ -32,6 +40,7 @@ use game_sim::SimPos;
 use lightyear::prelude::{ControlledBy, ReplicationSender, ReplicationSystems, VisibilityExt};
 
 use crate::session::SessionPlayer;
+use cap::{SeenChange, VisibleCap};
 use grid::{Cell, InterestGrid, PairChange};
 use queue::CrossingQueue;
 
@@ -43,6 +52,14 @@ pub const DEFAULT_HYSTERESIS: u32 = 1;
 pub const HYSTERESIS_RANGE: RangeInclusive<u32> = 1..=4;
 pub const DEFAULT_CROSSINGS_PER_TICK: u32 = 256;
 pub const CROSSINGS_PER_TICK_RANGE: RangeInclusive<u32> = 1..=4096;
+/// Default visible cap: players a client receives at most (ADR 0032, IM-10).
+pub const DEFAULT_MAX_VISIBLE: u32 = 64;
+pub const MAX_VISIBLE_RANGE: RangeInclusive<u32> = 1..=1024;
+/// Default swap margin in blocks: a received player is replaced only by one nearer by more.
+pub const DEFAULT_SWAP_MARGIN: u32 = 8;
+pub const SWAP_MARGIN_RANGE: RangeInclusive<u32> = 0..=64;
+pub const DEFAULT_CAP_RECOMPUTES_PER_TICK: u32 = 32;
+pub const CAP_RECOMPUTES_PER_TICK_RANGE: RangeInclusive<u32> = 1..=4096;
 
 /// The interest settings (`server.ron`, read through `ServerConfig::interest_limits`).
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +67,9 @@ pub struct PlayerInterestLimits {
     pub radius: u32,
     pub hysteresis: u32,
     pub crossings_per_tick: u32,
+    pub max_visible: u32,
+    pub swap_margin: u32,
+    pub cap_recomputes_per_tick: u32,
 }
 
 impl Default for PlayerInterestLimits {
@@ -58,20 +78,32 @@ impl Default for PlayerInterestLimits {
             radius: DEFAULT_RADIUS,
             hysteresis: DEFAULT_HYSTERESIS,
             crossings_per_tick: DEFAULT_CROSSINGS_PER_TICK,
+            max_visible: DEFAULT_MAX_VISIBLE,
+            swap_margin: DEFAULT_SWAP_MARGIN,
+            cap_recomputes_per_tick: DEFAULT_CAP_RECOMPUTES_PER_TICK,
         }
     }
 }
 
-/// The server's interest state: the grid of players, each player's link, and the crossings
-/// waiting for a later tick. Player entities are in-memory keys only (never sent nor saved).
+/// The server's interest state: the grid of candidates, the cap, each player's link and feet,
+/// and the work waiting for a later tick. Player entities are in-memory keys only (never sent
+/// nor saved).
 #[derive(Resource, Debug)]
 pub struct PlayerInterest {
     grid: InterestGrid<Entity>,
+    cap: VisibleCap<Entity>,
     limits: Option<PlayerInterestLimits>,
     link_of: HashMap<Entity, Entity>,
+    /// Each player's feet column, in blocks (x, z), for the cap's distances.
+    feet: HashMap<Entity, (i32, i32)>,
     /// Crossings not handled yet, oldest first.
     crossings: CrossingQueue<Entity>,
-    /// Running totals: pairs shown and hidden, crossings deferred past the per-tick budget.
+    /// Observers to recompute first (their candidates changed while full, or they lost a
+    /// target), once each; then `rotation` gives every player its turn.
+    urgent: VecDeque<Entity>,
+    urgent_set: HashSet<Entity>,
+    rotation: VecDeque<Entity>,
+    /// Running totals: targets shown and hidden, crossings deferred past the per-tick budget.
     pub shown: u64,
     pub hidden: u64,
     pub deferred: u64,
@@ -79,11 +111,17 @@ pub struct PlayerInterest {
 
 impl Default for PlayerInterest {
     fn default() -> Self {
+        let limits = PlayerInterestLimits::default();
         Self {
-            grid: InterestGrid::new(DEFAULT_RADIUS, DEFAULT_HYSTERESIS),
+            grid: InterestGrid::new(limits.radius, limits.hysteresis),
+            cap: VisibleCap::new(max_visible(&limits), limits.swap_margin),
             limits: None,
             link_of: HashMap::new(),
+            feet: HashMap::new(),
             crossings: CrossingQueue::default(),
+            urgent: VecDeque::new(),
+            urgent_set: HashSet::new(),
+            rotation: VecDeque::new(),
             shown: 0,
             hidden: 0,
             deferred: 0,
@@ -92,19 +130,24 @@ impl Default for PlayerInterest {
 }
 
 impl PlayerInterest {
-    /// Whether players `a` and `b` currently see each other.
-    pub fn sees(&self, a: Entity, b: Entity) -> bool {
-        self.grid.is_visible(a, b)
+    /// Whether `observer`'s client receives `target`.
+    pub fn sees(&self, observer: Entity, target: Entity) -> bool {
+        self.cap.sees(observer, target)
     }
 
-    /// Pairs of players that see each other now (each pair once).
+    /// Candidate pairs (within the radius, each pair once).
     pub fn visible_pairs(&self) -> usize {
         self.grid.pair_count()
     }
 
-    /// How many players `player` currently sees.
+    /// Players received over all clients (`received / players` is the average per client).
+    pub fn received(&self) -> usize {
+        self.cap.received()
+    }
+
+    /// How many players `player`'s client receives.
     pub fn visible_count(&self, player: Entity) -> usize {
-        self.grid.visible_count(player)
+        self.cap.count(player)
     }
 
     /// Players whose crossing waits for a later tick.
@@ -117,6 +160,70 @@ impl PlayerInterest {
     pub fn queue_len(&self) -> usize {
         self.crossings.len()
     }
+
+    fn mark_urgent(&mut self, observer: Entity) {
+        if self.urgent_set.insert(observer) {
+            self.urgent.push_back(observer);
+        }
+    }
+
+    /// Feeds the grid's candidate changes to the cap and applies what the clients receive.
+    fn follow(&mut self, changes: &[PairChange<Entity>], commands: &mut Commands<'_, '_>) {
+        let mut seen = Vec::new();
+        let mut waiting = Vec::new();
+        for change in changes {
+            if change.visible {
+                self.cap
+                    .candidate_gained(change.a, change.b, &mut seen, &mut waiting);
+            } else {
+                self.cap
+                    .candidate_lost(change.a, change.b, &mut seen, &mut waiting);
+            }
+        }
+        for observer in waiting {
+            self.mark_urgent(observer);
+        }
+        self.apply(&seen, commands);
+    }
+
+    /// Recomputes `observer`'s nearest targets among its candidates.
+    fn recompute(&mut self, observer: Entity, commands: &mut Commands<'_, '_>) {
+        let Some(&(x, z)) = self.feet.get(&observer) else {
+            return;
+        };
+        let candidates: Vec<(Entity, u32)> = self
+            .grid
+            .visible_to(observer)
+            .into_iter()
+            .filter_map(|target| {
+                let &(tx, tz) = self.feet.get(&target)?;
+                Some((target, x.abs_diff(tx).max(z.abs_diff(tz))))
+            })
+            .collect();
+        let mut seen = Vec::new();
+        self.cap.recompute(observer, &candidates, &mut seen);
+        self.apply(&seen, commands);
+    }
+
+    /// Sets lightyear's visibility of each target for its observer's link.
+    fn apply(&mut self, seen: &[SeenChange<Entity>], commands: &mut Commands<'_, '_>) {
+        for change in seen {
+            let Some(&link) = self.link_of.get(&change.observer) else {
+                continue;
+            };
+            if change.visible {
+                self.shown += 1;
+                commands.gain_visibility(change.target, link);
+            } else {
+                self.hidden += 1;
+                commands.lose_visibility(change.target, link);
+            }
+        }
+    }
+}
+
+fn max_visible(limits: &PlayerInterestLimits) -> usize {
+    usize::try_from(limits.max_visible).unwrap_or(usize::MAX)
 }
 
 pub(crate) fn plugin(app: &mut App) {
@@ -133,24 +240,6 @@ fn cell_of(pos: &SimPos) -> Cell {
     Cell::of(pos.0.block().chunk())
 }
 
-/// Sets lightyear's visibility of `change`'s two players for each other's link.
-fn apply(
-    commands: &mut Commands<'_, '_>,
-    link_of: &HashMap<Entity, Entity>,
-    change: PairChange<Entity>,
-) {
-    let (Some(&link_a), Some(&link_b)) = (link_of.get(&change.a), link_of.get(&change.b)) else {
-        return;
-    };
-    if change.visible {
-        commands.gain_visibility(change.a, link_b);
-        commands.gain_visibility(change.b, link_a);
-    } else {
-        commands.lose_visibility(change.a, link_b);
-        commands.lose_visibility(change.b, link_a);
-    }
-}
-
 fn update_player_interest(
     mut interest: ResMut<'_, PlayerInterest>,
     limits: Res<'_, PlayerInterestLimits>,
@@ -161,19 +250,29 @@ fn update_player_interest(
 ) {
     let interest = &mut *interest;
     let mut changes = Vec::new();
-    // Settings changed (set at start-up): start again from an empty grid; every player is
-    // placed again below as a join, which sets every pair.
+    // Settings changed (set at start-up): start again from empty; every player is placed
+    // again below as a join, which sets every pair.
     if interest.limits != Some(*limits) {
         interest.grid = InterestGrid::new(limits.radius, limits.hysteresis);
+        interest.cap = VisibleCap::new(max_visible(&limits), limits.swap_margin);
         interest.limits = Some(*limits);
         interest.crossings.clear();
+        interest.urgent.clear();
+        interest.urgent_set.clear();
+        interest.rotation.clear();
     }
     // Players gone: forget them. Their entity is despawned (replicon tells every client) or
-    // no longer a player; pairs of the others are not touched.
+    // no longer a player; the clients that received them have room for another.
     for player in removed.read() {
         changes.clear();
         interest.grid.remove(player, &mut changes);
+        let mut freed = Vec::new();
+        interest.cap.remove(player, &mut freed);
+        for observer in freed {
+            interest.mark_urgent(observer);
+        }
         interest.link_of.remove(&player);
+        interest.feet.remove(&player);
         interest.crossings.forget(player);
     }
     // New players are placed now (a pair must not be sent for one tick); a player whose cell
@@ -181,7 +280,9 @@ fn update_player_interest(
     let mut joined = Vec::new();
     for (player, pos, owner) in &players {
         let cell = cell_of(pos);
+        let block = pos.0.block();
         interest.link_of.insert(player, owner.owner);
+        interest.feet.insert(player, (block.x, block.z));
         match interest.grid.cell_of(player) {
             None => joined.push((player, cell)),
             Some(indexed) => interest.crossings.note(player, cell, indexed),
@@ -190,25 +291,26 @@ fn update_player_interest(
     for (player, cell) in joined {
         changes.clear();
         interest.grid.place(player, cell, &mut changes);
-        for &change in &changes {
-            apply(&mut commands, &interest.link_of, change);
-        }
-        interest.shown += changes.len() as u64;
-        // Replicon shows every pair by default: hide each far one, both ways.
-        let link = interest.link_of.get(&player).copied();
-        let far: Vec<Entity> = interest
+        interest.follow(&changes, &mut commands);
+        // Its own choice at once (the candidates it took first-come are not the nearest).
+        interest.recompute(player, &mut commands);
+        interest.rotation.push_back(player);
+        // Replicon shows every pair by default: hide each pair the cap does not show, both
+        // ways (the pairs it shows were just written).
+        let Some(&link) = interest.link_of.get(&player) else {
+            continue;
+        };
+        let others: Vec<(Entity, Entity)> = interest
             .link_of
-            .keys()
-            .copied()
-            .filter(|&other| {
-                other != player
-                    && interest.grid.cell_of(other).is_some()
-                    && !interest.grid.is_visible(player, other)
-            })
+            .iter()
+            .filter(|&(&other, _)| other != player && interest.grid.cell_of(other).is_some())
+            .map(|(&other, &other_link)| (other, other_link))
             .collect();
-        for other in far {
-            if let (Some(link), Some(&other_link)) = (link, interest.link_of.get(&other)) {
+        for (other, other_link) in others {
+            if !interest.cap.sees(other, player) {
                 commands.lose_visibility(player, other_link);
+            }
+            if !interest.cap.sees(player, other) {
                 commands.lose_visibility(other, link);
             }
         }
@@ -224,22 +326,41 @@ fn update_player_interest(
         handled += 1;
         changes.clear();
         interest.grid.place(player, cell, &mut changes);
-        for &change in &changes {
-            if change.visible {
-                interest.shown += 1;
-            } else {
-                interest.hidden += 1;
-            }
-            apply(&mut commands, &interest.link_of, change);
-        }
+        interest.follow(&changes, &mut commands);
     }
     interest.deferred += interest.crossings.waiting() as u64;
+    // Nearest-first choices: urgent observers first, then every player in turn.
+    let mut budget = usize::try_from(limits.cap_recomputes_per_tick).unwrap_or(usize::MAX);
+    while budget > 0 {
+        let Some(observer) = interest.urgent.pop_front() else {
+            break;
+        };
+        interest.urgent_set.remove(&observer);
+        if interest.grid.cell_of(observer).is_some() {
+            interest.recompute(observer, &mut commands);
+            budget -= 1;
+        }
+    }
+    let mut turns = interest.rotation.len();
+    while budget > 0 && turns > 0 {
+        turns -= 1;
+        let Some(observer) = interest.rotation.pop_front() else {
+            break;
+        };
+        // A player gone leaves the rotation here.
+        if interest.grid.cell_of(observer).is_none() {
+            continue;
+        }
+        interest.rotation.push_back(observer);
+        interest.recompute(observer, &mut commands);
+        budget -= 1;
+    }
     // A link admitted into replication starts with every entity visible: set each pair of
     // its player again (never its own player).
     if !admitted.is_empty() {
         let player_of: HashMap<Entity, Entity> =
             interest.link_of.iter().map(|(&p, &l)| (l, p)).collect();
-        let indexed: HashSet<Entity> = interest.link_of.keys().copied().collect();
+        let indexed: Vec<Entity> = interest.link_of.keys().copied().collect();
         for link in &admitted {
             let Some(&player) = player_of.get(&link) else {
                 continue;
@@ -248,7 +369,7 @@ fn update_player_interest(
                 if other == player || interest.grid.cell_of(other).is_none() {
                     continue;
                 }
-                if interest.grid.is_visible(player, other) {
+                if interest.cap.sees(player, other) {
                     commands.gain_visibility(other, link);
                 } else {
                     commands.lose_visibility(other, link);

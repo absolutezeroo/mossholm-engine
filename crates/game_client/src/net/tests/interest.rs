@@ -16,6 +16,9 @@ const LIMITS: PlayerInterestLimits = PlayerInterestLimits {
     radius: 2,
     hysteresis: 1,
     crossings_per_tick: 256,
+    max_visible: 64,
+    swap_margin: 8,
+    cap_recomputes_per_tick: 32,
 };
 
 /// Feet on the floor of the flat world, in the middle of chunk column (`cx`, 0).
@@ -213,4 +216,72 @@ fn a_backlog_of_oscillating_players_keeps_the_queue_bounded() {
         );
         assert!(interest.queued() <= 2);
     }
+}
+
+/// Feet on the floor of the flat world on block (`x`, `z`).
+fn block(x: i32, z: i32) -> SubBlockPos {
+    let u = SUB_BLOCK_UNITS;
+    SubBlockPos::new(x * u + u / 2, u, z * u + u / 2)
+}
+
+/// Step IM-10: with a cap of one, each client receives only its nearest player, and a nearer
+/// newcomer replaces it only when nearer by more than the swap margin.
+#[test]
+fn a_capped_client_receives_its_nearest_players_only() {
+    let mut game = game();
+    game.server.insert_resource(PlayerInterestLimits {
+        max_visible: 1,
+        ..LIMITS
+    });
+    game.step();
+    let mut extra = game.extra_client(3, 6104);
+    let step = |game: &mut Game, extra: &mut super::edits::ExtraClient| {
+        game.step_with(&mut [&mut extra.app]);
+    };
+    for _ in 0..super::harness::MAX_STEPS {
+        // Its own player arrived: it is in game.
+        if received(&mut extra.app) >= 1 {
+            break;
+        }
+        step(&mut game, &mut extra);
+    }
+    // 1 and 2 two blocks apart, 3 twenty blocks farther.
+    game.teleport(1, block(16, 16));
+    game.teleport(2, block(18, 16));
+    let third = game.server_player(3);
+    game.server.world_mut().get_mut::<SimPos>(third).unwrap().0 = block(40, 16);
+    let (one, two) = (game.server_player(1), game.server_player(2));
+    for _ in 0..60 {
+        step(&mut game, &mut extra);
+    }
+    let interest = game.server.world().resource::<PlayerInterest>();
+    // 1 and 2 receive each other; 3 receives one of them (whichever it took first: the
+    // other is nearer by two blocks only, within the swap margin), and nobody receives 3.
+    assert!(interest.sees(one, two) && interest.sees(two, one));
+    assert_eq!(interest.visible_count(third), 1);
+    assert!(!interest.sees(one, third) && !interest.sees(two, third));
+    assert_eq!(
+        [
+            received(&mut game.clients[0].0),
+            received(&mut game.clients[1].0),
+            received(&mut extra.app)
+        ],
+        [2, 2, 2],
+        "each client receives itself and one player"
+    );
+    // 3 comes one block from 1: nearer than 2, but not by more than the margin: no swap.
+    game.server.world_mut().get_mut::<SimPos>(third).unwrap().0 = block(17, 17);
+    for _ in 0..60 {
+        step(&mut game, &mut extra);
+    }
+    let interest = game.server.world().resource::<PlayerInterest>();
+    assert!(interest.sees(one, two) && !interest.sees(one, third));
+    // 2 walks away (still a candidate, 34 blocks): 3 replaces it for 1.
+    game.teleport(2, block(50, 16));
+    for _ in 0..60 {
+        step(&mut game, &mut extra);
+    }
+    let interest = game.server.world().resource::<PlayerInterest>();
+    assert!(interest.sees(one, third) && !interest.sees(one, two));
+    assert_eq!(received(&mut game.clients[0].0), 2);
 }

@@ -1144,6 +1144,27 @@ fn the_interest_radius_stays_within_the_drawn_terrain() {
         ),
         (4, 1, 256)
     );
+    assert_eq!(
+        (
+            default.max_visible,
+            default.swap_margin,
+            default.cap_recomputes_per_tick
+        ),
+        (64, 8, 32)
+    );
+    let capped = config(
+        Some("(interest_max_visible: 5, interest_swap_margin: 0, interest_cap_recomputes_per_tick: 7)"),
+        &[],
+    )
+    .interest_limits();
+    assert_eq!(
+        (
+            capped.max_visible,
+            capped.swap_margin,
+            capped.cap_recomputes_per_tick
+        ),
+        (5, 0, 7)
+    );
     let lowered = config(Some("(streaming_radius: 4)"), &[]).interest_limits();
     assert_eq!(lowered.radius, 2, "the default follows the drawn radius");
     let set = config(

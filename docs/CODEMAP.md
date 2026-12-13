@@ -690,11 +690,13 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `metrics`
   - used by: `config::settings`, `metrics::tick`
 - **`metrics::tick`** `crates/game_server/src/metrics/tick.rs`: Tick measurement: five marker schedules inserted into `Main`'s order, each with one system that reads the clock (`TickStart` before `First`, `SimulationStart` before `RunFixedMainLoop`, `UpdateStart` before `Update`, `SendStart` before `PostUpdate`, `TickEnd` after `Last`), then `end_tick` turns the instants and the counters into the `ServerMetrics` resource, records the tick in the `TickHistograms` and logs a slow tick.
-  - uses: `game_sim`, `game_sim::world`, `game_net::input`, `edit`, `metrics`, `metrics::histogram`, `metrics::slow_tick`, `session::join`, `streaming::stream`, `world::database`, `world::generation`
+  - uses: `game_sim`, `game_sim::world`, `game_net::input`, `edit`, `metrics`, `metrics::histogram`, `metrics::slow_tick`, `player_interest`, `session::join`, `streaming::stream`, `world::database`, `world::generation`
   - used by: `metrics`, `metrics::file`, `metrics::publish`
 - **`player_interest`** `crates/game_server/src/player_interest.rs`: Player interest management (ADR 0032): which players each client receives.
-  - uses: `game_sim::physics::movement`, `player_interest::grid`, `player_interest::queue`, `session::join`
-  - used by: `(crate root)`, `config::settings`
+  - uses: `game_sim::physics::movement`, `player_interest::cap`, `player_interest::grid`, `player_interest::queue`, `session::join`
+  - used by: `(crate root)`, `config::settings`, `metrics::tick`
+- **`player_interest::cap`** `crates/game_server/src/player_interest/cap.rs`: The visible cap (ADR 0032, step IM-10): each client receives at most `max` of its candidate players (the grid's visible pairs), the nearest first.
+  - used by: `player_interest`
 - **`player_interest::grid`** `crates/game_server/src/player_interest/grid.rs`: Pure index of players by interest cell, with the visible pairs and their hysteresis.
   - uses: `game_voxel::spatial::coords`
   - used by: `player_interest`, `player_interest::queue`

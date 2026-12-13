@@ -67,6 +67,18 @@
     // wait for the next ticks (bounds the work of a crowd crossing at once).
     // Range: 1 to 4096.
     interest_crossings_per_tick: 256,
+    // Players a client receives at most, the nearest first (a crowd's cost per
+    // client stops growing past it).
+    // Range: 1 to 1024.
+    interest_max_visible: 64,
+    // Blocks by which a player must be nearer than a received one to replace it
+    // when a client is at interest_max_visible.
+    // Range: 0 to 64.
+    interest_swap_margin: 8,
+    // Clients whose nearest players are chosen again per tick (those whose
+    // players changed first, then every client in turn).
+    // Range: 1 to 4096.
+    interest_cap_recomputes_per_tick: 32,
     // Server ticks (30 per second) between two view distance changes applied to a
     // client (its requests in between replace the pending one). A client's view
     // distance is capped by streaming_radius.

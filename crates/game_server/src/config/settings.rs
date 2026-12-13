@@ -58,8 +58,10 @@ use crate::metrics::{
     SlowTickSettings,
 };
 use crate::player_interest::{
-    CROSSINGS_PER_TICK_RANGE, DEFAULT_CROSSINGS_PER_TICK, DEFAULT_HYSTERESIS, DEFAULT_RADIUS,
-    HYSTERESIS_RANGE, PlayerInterestLimits, RADIUS_RANGE,
+    CAP_RECOMPUTES_PER_TICK_RANGE, CROSSINGS_PER_TICK_RANGE, DEFAULT_CAP_RECOMPUTES_PER_TICK,
+    DEFAULT_CROSSINGS_PER_TICK, DEFAULT_HYSTERESIS, DEFAULT_MAX_VISIBLE, DEFAULT_RADIUS,
+    DEFAULT_SWAP_MARGIN, HYSTERESIS_RANGE, MAX_VISIBLE_RANGE, PlayerInterestLimits, RADIUS_RANGE,
+    SWAP_MARGIN_RANGE,
 };
 use crate::roles::{DEFAULT_MAX_FLY_SPEED, DefaultRoleFlight};
 use crate::session::{
@@ -431,6 +433,36 @@ server_settings! {
                  Range: {} to {}.",
                 CROSSINGS_PER_TICK_RANGE.start(),
                 CROSSINGS_PER_TICK_RANGE.end()
+            );
+        /// Visible cap (ADR 0032, IM-10): players a client receives at most, the nearest
+        /// first among those within `entity_interest_radius`.
+        interest_max_visible: u32 = DEFAULT_MAX_VISIBLE, range(MAX_VISIBLE_RANGE),
+            format!(
+                "Players a client receives at most, the nearest first (a crowd's cost per\n\
+                 client stops growing past it).\n\
+                 Range: {} to {}.",
+                MAX_VISIBLE_RANGE.start(),
+                MAX_VISIBLE_RANGE.end()
+            );
+        /// Visible cap: a received player is replaced only by one nearer by more than this
+        /// many blocks, so a crowd standing still swaps nobody.
+        interest_swap_margin: u32 = DEFAULT_SWAP_MARGIN, range(SWAP_MARGIN_RANGE),
+            format!(
+                "Blocks by which a player must be nearer than a received one to replace it\n\
+                 when a client is at interest_max_visible.\n\
+                 Range: {} to {}.",
+                SWAP_MARGIN_RANGE.start(),
+                SWAP_MARGIN_RANGE.end()
+            );
+        /// Visible cap: clients whose nearest players are chosen again per tick.
+        interest_cap_recomputes_per_tick: u32 = DEFAULT_CAP_RECOMPUTES_PER_TICK,
+            range(CAP_RECOMPUTES_PER_TICK_RANGE),
+            format!(
+                "Clients whose nearest players are chosen again per tick (those whose\n\
+                 players changed first, then every client in turn).\n\
+                 Range: {} to {}.",
+                CAP_RECOMPUTES_PER_TICK_RANGE.start(),
+                CAP_RECOMPUTES_PER_TICK_RANGE.end()
             );
         /// Server ticks between two view distance changes applied to one client (ADR 0014,
         /// amendment of 2026-12-09).
@@ -1366,6 +1398,9 @@ impl ServerConfig {
             radius: self.entity_interest_radius.value.min(self.drawn_radius()),
             hysteresis: self.entity_interest_hysteresis.value,
             crossings_per_tick: self.interest_crossings_per_tick.value,
+            max_visible: self.interest_max_visible.value,
+            swap_margin: self.interest_swap_margin.value,
+            cap_recomputes_per_tick: self.interest_cap_recomputes_per_tick.value,
         }
     }
 
