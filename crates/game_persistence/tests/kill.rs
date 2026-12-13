@@ -397,12 +397,13 @@ impl Workload {
     }
 }
 
-/// A snapshot anywhere in the `i32` range, any yaw, flying or not.
+/// A snapshot anywhere in the `i32` range, any yaw, flying or not, noclipping or not.
 fn snapshot(rng: &mut Rng) -> PlayerSnapshot {
     PlayerSnapshot {
         pos: SubBlockPos::new(rng.next() as i32, rng.next() as i32, rng.next() as i32),
         yaw: rng.next() as u16,
         flying: rng.below(2) == 1,
+        noclip: rng.below(2) == 1,
     }
 }
 

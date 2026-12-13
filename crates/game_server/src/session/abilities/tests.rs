@@ -377,15 +377,44 @@ fn a_rescue_waiting_for_its_chunks_is_left_to_placement() {
 
     let mut app = rescue_app(31);
     let (link, player) = admin_player_at(&mut app, feet_at(5, 28), MoveInput::NOCLIP);
-    app.world_mut()
-        .entity_mut(player)
-        .insert(Placing { since: Tick(3) });
+    // A restored noclipper's mark: it must stand free now (its noclip variant goes).
+    app.world_mut().entity_mut(player).insert(Placing {
+        since: Tick(3),
+        noclip: true,
+    });
     app.world_mut().entity_mut(link).insert(guest_rights());
     app.update();
     assert_eq!(
-        app.world()
-            .get::<Placing>(player)
-            .map(|placing| placing.since),
-        Some(Tick(3))
+        app.world().get::<Placing>(player).copied(),
+        Some(Placing {
+            since: Tick(3),
+            noclip: false
+        })
+    );
+}
+
+/// A restored noclipper (its mark's noclip variant) that loses noclip and is moved out at
+/// once keeps an ordinary mark: placement never leaves it in blocks again.
+#[test]
+fn a_restored_noclippers_mark_becomes_ordinary_when_it_loses_noclip() {
+    let mut app = rescue_app(3);
+    let (link, player) = admin_player(&mut app, 5, MoveInput::NOCLIP);
+    app.world_mut().entity_mut(player).insert(Placing {
+        since: Tick(3),
+        noclip: true,
+    });
+    app.world_mut().entity_mut(link).insert(guest_rights());
+    app.update();
+    assert_eq!(
+        app.world().get::<SimPos>(player).unwrap().0,
+        SubBlockPos::new(feet(5).x, 4 * U, feet(5).z),
+        "moved out"
+    );
+    assert_eq!(
+        app.world().get::<Placing>(player).copied(),
+        Some(Placing {
+            since: Tick(3),
+            noclip: false
+        })
     );
 }

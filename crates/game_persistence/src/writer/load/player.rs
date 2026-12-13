@@ -139,11 +139,12 @@ pub(super) async fn load_player_with(
         return Ok(PlayerLookup::Absent);
     };
     between().await;
-    let state: Option<(i64, i64, i64, i64, i64, i64)> =
-        sqlx::query_as("SELECT session, x, y, z, yaw, flying FROM player_state WHERE player = ?1")
-            .bind(player)
-            .fetch_optional(&mut *tx)
-            .await?;
+    let state: Option<(i64, i64, i64, i64, i64, i64, i64)> = sqlx::query_as(
+        "SELECT session, x, y, z, yaw, flying, noclip FROM player_state WHERE player = ?1",
+    )
+    .bind(player)
+    .fetch_optional(&mut *tx)
+    .await?;
     let role: Option<String> = sqlx::query_scalar("SELECT role FROM player_role WHERE player = ?1")
         .bind(player)
         .fetch_optional(&mut *tx)
@@ -159,7 +160,7 @@ pub(super) async fn load_player_with(
     .await?;
     tx.commit().await?;
     let player = player_id_from_db("player_identity", player)?;
-    let Some((session, x, y, z, yaw, flying)) = state else {
+    let Some((session, x, y, z, yaw, flying, noclip)) = state else {
         return Err(DbError::corrupt(
             "player_state",
             format!("player {} has an identity but no state", player.get()),
@@ -181,7 +182,7 @@ pub(super) async fn load_player_with(
     Ok(PlayerLookup::Found(StoredPlayer {
         player,
         session: PlayerSession::from_db("player_state", session)?,
-        snapshot: PlayerSnapshot::from_db("player_state", (x, y, z), yaw, flying)?,
+        snapshot: PlayerSnapshot::from_db("player_state", (x, y, z), yaw, (flying, noclip))?,
         grants,
     }))
 }

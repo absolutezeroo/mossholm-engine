@@ -49,6 +49,7 @@ pub(crate) fn snapshot(pos: &SimPos, input: &PlayerInput, state: &MoveState) -> 
         pos: pos.0,
         yaw: input.0.yaw,
         flying: state.flying(),
+        noclip: state.noclipping(),
     }
 }
 

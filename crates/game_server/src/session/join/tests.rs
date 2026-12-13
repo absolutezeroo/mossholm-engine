@@ -107,6 +107,7 @@ fn a_rejoin_loads_only_once_the_players_saves_are_confirmed() {
             pos: SubBlockPos::new(0, 0, 0),
             yaw: 0,
             flying: false,
+            noclip: false,
         },
     };
     assert!(
@@ -213,6 +214,7 @@ fn a_player_known_under_another_identity_is_refused() {
                 pos: SubBlockPos::new(0, 0, 0),
                 yaw: 0,
                 flying: false,
+                noclip: false,
             },
             grants: game_persistence::StoredGrants::default(),
         })));
@@ -258,6 +260,7 @@ fn a_returning_player_gets_its_stored_role_and_grants() {
                     pos: SubBlockPos::new(0, 0, 0),
                     yaw: 0,
                     flying: false,
+                    noclip: false,
                 },
                 grants,
             })));
@@ -319,6 +322,7 @@ fn a_load_that_predates_a_permission_change_is_loaded_again() {
                 pos: SubBlockPos::new(0, 0, 0),
                 yaw: 0,
                 flying: false,
+                noclip: false,
             },
             grants,
         }))
@@ -393,6 +397,7 @@ fn a_load_that_predates_the_commit_of_an_earlier_change_is_loaded_again() {
                 pos: SubBlockPos::new(0, 0, 0),
                 yaw: 0,
                 flying: false,
+                noclip: false,
             },
             grants,
         }))
@@ -470,6 +475,7 @@ fn a_configured_admin_spawns_admin() {
                 pos: SubBlockPos::new(0, 0, 0),
                 yaw: 0,
                 flying: false,
+                noclip: false,
             },
             grants: game_persistence::StoredGrants::default(),
         })));
@@ -507,6 +513,7 @@ fn a_player_saved_flying_comes_back_flying_only_if_it_may_still_fly() {
                     pos: SubBlockPos::new(0, 0, 0),
                     yaw: 0,
                     flying: true,
+                    noclip: false,
                 },
                 grants,
             })));
@@ -547,5 +554,96 @@ fn a_player_saved_flying_comes_back_flying_only_if_it_may_still_fly() {
         spawn_saved_flying(true, StoredGrants::default()),
         (MoveAbilities::default(), false),
         "no core.fly"
+    );
+}
+
+/// Step D5-8c (ADR 0031): a player saved noclipping comes back noclipping, without the
+/// inside-blocks check, only if it may still fly and noclip (the grant is its rights', never
+/// the row's); otherwise it is placed like anyone (`Placing`), noclip off, flying if it may.
+#[test]
+fn a_player_saved_noclipping_comes_back_noclipping_only_if_it_may_still() {
+    use crate::commands::ServerRights;
+    use crate::roles::{FLY, NOCLIP};
+    use crate::session::Placing;
+    use game_persistence::StoredCapability;
+    use game_sim::PlayerInput;
+
+    let spawn = |flying: bool, noclip: bool, grants: &[&str]| {
+        let identity = IdentityKey::dev_client(1);
+        let (mut app, manual, _) = joining_app(&identity);
+        let mut server = ServerRights::builtin();
+        server.cheats_allowed = true;
+        app.insert_resource(server);
+        app.update();
+        manual
+            .next()
+            .unwrap()
+            .answer(Ok(PlayerLookup::Found(StoredPlayer {
+                player: PlayerId::new(5).unwrap(),
+                session: PlayerSession::FIRST,
+                snapshot: PlayerSnapshot {
+                    pos: SubBlockPos::new(0, 0, 0),
+                    yaw: 0,
+                    flying,
+                    noclip,
+                },
+                grants: StoredGrants {
+                    role: None,
+                    capabilities: grants
+                        .iter()
+                        .map(|name| StoredCapability {
+                            name: (*name).to_owned(),
+                            expires_ms: None,
+                        })
+                        .collect(),
+                },
+            })));
+        app.update();
+        let world = app.world_mut();
+        let mut players = world.query::<(&MoveState, Option<&Placing>, Option<&PlayerInput>)>();
+        let found: Vec<_> = players
+            .iter(world)
+            .map(|(state, placing, input)| {
+                (
+                    state.flying(),
+                    state.noclipping(),
+                    placing.map(|placing| placing.noclip),
+                    input.map_or(0, |input| input.0.modes),
+                )
+            })
+            .collect();
+        assert_eq!(found.len(), 1, "{found:?}");
+        found[0]
+    };
+    // (flying, noclipping, placed: Some(noclip variant), the held input's modes)
+    assert_eq!(
+        spawn(true, true, &[FLY, NOCLIP]),
+        (true, true, Some(true), MoveInput::NOCLIP),
+        "both rights: noclipping, never lifted, the mode held until the client's inputs"
+    );
+    assert_eq!(
+        spawn(true, true, &[FLY]),
+        (true, false, Some(false), 0),
+        "no core.noclip"
+    );
+    assert_eq!(
+        spawn(true, true, &[NOCLIP]),
+        (false, false, Some(false), 0),
+        "no core.fly"
+    );
+    assert_eq!(
+        spawn(true, true, &[]),
+        (false, false, Some(false), 0),
+        "neither"
+    );
+    assert_eq!(
+        spawn(true, false, &[FLY, NOCLIP]),
+        (true, false, Some(false), 0),
+        "saved flying only: not noclipping"
+    );
+    assert_eq!(
+        spawn(false, true, &[FLY, NOCLIP]),
+        (false, false, Some(false), 0),
+        "a row noclipping without flying (never written): placed like anyone"
     );
 }

@@ -65,6 +65,7 @@ fn the_schema_checks_its_rows() {
                         pos: SubBlockPos::new(0, 0, 0),
                         yaw: 0,
                         flying: false,
+                        noclip: false,
                     },
                 }],
                 ..TickBatch::default()
@@ -286,6 +287,7 @@ fn the_permissions_migration_goes_down_and_up_again() {
                         pos: SubBlockPos::new(0, 0, 0),
                         yaw: 0,
                         flying: false,
+                        noclip: false,
                     },
                 }],
                 permissions: vec![

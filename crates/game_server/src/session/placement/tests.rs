@@ -165,3 +165,74 @@ fn lifting_stops_at_the_top_of_the_world_and_is_bounded() {
         Placement::Stuck
     );
 }
+
+/// Step D5-8c: a player restored noclipping is never lifted (blocks are where it may be),
+/// waits for its own box's chunks, and goes to the spawn point (`Stuck`) next to a chunk that
+/// will never load or out of the world: never frozen for good.
+#[test]
+fn a_restored_noclipper_stays_in_blocks_but_never_next_to_a_missing_chunk() {
+    let (_, stone) = registry();
+    let world = world(stone, 10);
+    assert_eq!(
+        place_noclipper(&world, |_| false, feet(3)),
+        Placement::Fits,
+        "in stone"
+    );
+    // Its box from y = 63 reaches chunk (0, 2, 0), not loaded: wait, or stuck if it never
+    // loads.
+    assert_eq!(
+        place_noclipper(&world, |_| false, feet(63)),
+        Placement::Unknown
+    );
+    let missing = |chunk: ChunkPos| chunk == ChunkPos::new(0, 2, 0);
+    assert_eq!(place_noclipper(&world, missing, feet(63)), Placement::Stuck);
+    let above = SubBlockPos::new(feet(0).x, WORLD_MAX_Y * U, feet(0).z);
+    assert_eq!(
+        place_noclipper(&world, |_| false, above),
+        Placement::OutOfWorld
+    );
+}
+
+/// `place_players` on a restored noclipper (step D5-8c): left in the stone (its mark gone),
+/// where an ordinary returning player is lifted out.
+#[test]
+fn place_players_leaves_a_restored_noclipper_in_blocks() {
+    use game_persistence::PlayerSession;
+    use game_protocol::PlayerId;
+
+    for noclip in [true, false] {
+        let (registry, stone) = registry();
+        let mut app = App::new();
+        app.insert_resource(world(stone, 10))
+            .insert_resource(Blocks(registry))
+            .insert_resource(ChunkGeneration::default())
+            .insert_resource(SpawnPoint(SubBlockPos::new(0, 40 * U, 0)))
+            .insert_resource(JoinLimits::default())
+            .insert_resource(Tick(5))
+            .add_systems(Update, place_players);
+        let player = app
+            .world_mut()
+            .spawn((
+                SessionPlayer {
+                    player: PlayerId::new(1).unwrap(),
+                    session: PlayerSession::FIRST,
+                },
+                Placing {
+                    since: Tick(5),
+                    noclip,
+                },
+                SimPos(feet(3)),
+                PrevSimPos(feet(3)),
+                SimVel(SubBlockPos::new(0, 0, 0)),
+            ))
+            .id();
+        app.update();
+        let at = app.world().get::<SimPos>(player).unwrap().0;
+        if noclip {
+            assert_eq!(at, feet(3), "never lifted");
+        } else {
+            assert_eq!(at, feet(10), "lifted on top of the stone");
+        }
+        assert!(app.world().get::<Placing>(player).is_none());
+    }
+}

@@ -36,6 +36,7 @@ fn spawn(app: &mut App, raw: u32, x: i32) -> Entity {
         pos: feet(x),
         yaw: 0,
         flying: false,
+        noclip: false,
     };
     app.world_mut()
         .spawn((
@@ -109,9 +110,10 @@ fn a_leaving_player_is_saved_where_it_left() {
 fn a_player_waiting_for_its_placement_is_never_saved() {
     let mut app = app();
     let player = spawn(&mut app, 5, 0);
-    app.world_mut()
-        .entity_mut(player)
-        .insert(Placing { since: Tick(0) });
+    app.world_mut().entity_mut(player).insert(Placing {
+        since: Tick(0),
+        noclip: false,
+    });
     app.world_mut().get_mut::<SimPos>(player).unwrap().0 = feet(7);
     for tick in 0..INTERVAL {
         run_at(&mut app, tick, save_players_on_interval);
@@ -185,4 +187,26 @@ fn an_odd_phase_is_saved_when_ticks_advance_by_two() {
     app.insert_resource(Tick(4));
     system.run((), app.world_mut()).unwrap();
     assert_eq!(pending(&app), [(1, 5)]);
+}
+
+/// Step D5-8c: a save carries the movement modes in effect (`MoveState`), flying and
+/// noclipping, never the input's wishes.
+#[test]
+fn a_snapshot_carries_the_modes_in_effect() {
+    let input = PlayerInput(MoveInput {
+        yaw: 9,
+        buttons: 0,
+        fly_speed: 0,
+        modes: 0,
+    });
+    let state = MoveState {
+        prev_buttons: MoveInput::FLY,
+        prev_modes: MoveInput::NOCLIP,
+        ..MoveState::default()
+    };
+    let saved = snapshot(&SimPos(feet(3)), &input, &state);
+    assert!(saved.flying && saved.noclip);
+    assert_eq!(saved.yaw, 9);
+    let walking = snapshot(&SimPos(feet(3)), &input, &MoveState::default());
+    assert!(!walking.flying && !walking.noclip);
 }

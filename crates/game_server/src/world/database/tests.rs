@@ -162,6 +162,7 @@ fn a_reopened_world_allocates_player_ids_past_the_saved_ones() {
                     pos: SubBlockPos::new(1, 2, 3),
                     yaw: 0,
                     flying: false,
+                    noclip: false,
                 },
             }],
             ..Default::default()

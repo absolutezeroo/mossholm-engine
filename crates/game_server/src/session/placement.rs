@@ -11,6 +11,9 @@
 //! for a chunk it stays where it was saved; when only the space above it waits (lifting), it
 //! may move inside loaded terrain, and the decision is taken at its current position.
 //! Placement runs in the tick that integrates a chunk, before the next simulation step.
+//! A player restored noclipping (step D5-8c, ADR 0031) is marked with the noclip variant: never
+//! lifted ([`place_noclipper`]), but sent to the spawn point next to a chunk that will never
+//! load, past the timeout, or out of the world, like anyone.
 // ponytail: lifting goes straight up through whatever is above (a floor of a closed base),
 // and `Stuck` sends to the spawn point; once areas can be protected (claims), require the
 // cells between the feet and the free place to be filled, or push sideways first.
@@ -38,6 +41,10 @@ pub const MAX_RISE_BLOCKS_RANGE: RangeInclusive<u32> = 0..=64;
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Placing {
     pub since: Tick,
+    /// Restored noclipping (step D5-8c, ADR 0031): blocks are where it may be, so it is never
+    /// lifted ([`place_noclipper`]); a chunk that will never load, or the timeout, still sends
+    /// it to the spawn point (never stuck for good). A rescue (noclip revoked) clears it.
+    pub noclip: bool,
 }
 
 /// Where a player saved at some feet may stand.
@@ -92,6 +99,30 @@ pub(crate) fn place(
         }
     }
     Placement::Stuck
+}
+
+/// Where a player restored noclipping at `feet` may stand: where it is (`Fits`, blocks
+/// included), once every cell of its box is loaded; `Stuck` if one is in a chunk the server
+/// will never have (it would freeze there for good: `move_aabb` never moves a box touching an
+/// unknown cell); `OutOfWorld` past the world's bounds.
+pub(crate) fn place_noclipper(
+    world: &VoxelWorld,
+    missing: impl Fn(ChunkPos) -> bool,
+    feet: SubBlockPos,
+) -> Placement {
+    if !in_world(feet) {
+        return Placement::OutOfWorld;
+    }
+    for cell in player_aabb(feet).cells() {
+        if world.block(cell).is_none() {
+            return if missing(cell.chunk()) {
+                Placement::Stuck
+            } else {
+                Placement::Unknown
+            };
+        }
+    }
+    Placement::Fits
 }
 
 /// Whether no cell of `aabb` is solid (`None`: one is in a chunk not loaded yet). Cells outside
@@ -167,7 +198,11 @@ pub(crate) fn place_players(
     for (entity, session, placing, mut pos, mut prev, mut vel) in &mut players {
         let player_id = session.player.get();
         let missing = |chunk: ChunkPos| generation.missing(chunk);
-        let placement = place(&world, &blocks.0, missing, pos.0, limits.max_rise_blocks);
+        let placement = if placing.noclip {
+            place_noclipper(&world, missing, pos.0)
+        } else {
+            place(&world, &blocks.0, missing, pos.0, limits.max_rise_blocks)
+        };
         let timed_out = tick.0.wrapping_sub(placing.since.0) >= limits.load_timeout_ticks;
         match settle(placement, spawn.0, timed_out) {
             Settle::Wait => continue,

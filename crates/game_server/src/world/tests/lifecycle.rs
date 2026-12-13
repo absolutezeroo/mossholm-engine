@@ -73,6 +73,7 @@ fn at(x: i32) -> PlayerSnapshot {
         pos: SubBlockPos::new(x, 0, 0),
         yaw: 0,
         flying: false,
+        noclip: false,
     }
 }
 

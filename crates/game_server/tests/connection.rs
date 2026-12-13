@@ -1848,6 +1848,7 @@ fn stored_player(raw: u32, session: u32, feet: SubBlockPos) -> game_persistence:
             pos: feet,
             yaw: 0,
             flying: false,
+            noclip: false,
         },
         grants: game_persistence::StoredGrants::default(),
     }
@@ -2014,6 +2015,7 @@ fn a_saved_player_rejoins_from_the_world_database() {
                     pos: feet,
                     yaw: 0,
                     flying: false,
+                    noclip: false,
                 },
             }],
             ..Default::default()

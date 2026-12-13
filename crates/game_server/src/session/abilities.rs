@@ -171,12 +171,25 @@ pub(crate) fn follow_rights(
                     prev.0 = feet;
                     vel.0 = SubBlockPos::new(0, 0, 0);
                 }
-                Settle::Wait if placing.is_none() => {
+                Settle::Wait => {
+                    // An existing mark keeps its start (its timeout never restarts); a
+                    // restored noclipper's mark loses its noclip: it must stand free now.
+                    let since = placing.map_or_else(|| rescue.tick(), |placing| placing.since);
                     commands.entity(entity).insert(Placing {
-                        since: rescue.tick(),
+                        since,
+                        noclip: false,
                     });
                 }
-                Settle::Wait => {}
+            }
+            if let Some(placing) = placing
+                && placing.noclip
+            {
+                // Moved out or free already: the restored noclipper's mark, if any, is an
+                // ordinary one now (it never keeps a player in blocks).
+                commands.entity(entity).insert(Placing {
+                    noclip: false,
+                    ..*placing
+                });
             }
         }
         abilities.set_if_neq(next);

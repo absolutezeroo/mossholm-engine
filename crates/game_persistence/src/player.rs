@@ -227,15 +227,17 @@ pub struct PlayerSnapshot {
     pub yaw: u16,
     /// `MoveState::flying`: the mode, not the right to fly.
     pub flying: bool,
+    /// `MoveState::noclipping` (step D5-8c, ADR 0031): the mode, not the right to noclip.
+    pub noclip: bool,
 }
 
 impl PlayerSnapshot {
-    /// A snapshot read from `table`'s `x`, `y`, `z`, `yaw` and `flying` columns.
+    /// A snapshot read from `table`'s `x`, `y`, `z`, `yaw`, `flying` and `noclip` columns.
     pub(crate) fn from_db(
         table: &'static str,
         (x, y, z): (i64, i64, i64),
         yaw: i64,
-        flying: i64,
+        (flying, noclip): (i64, i64),
     ) -> Result<Self, DbError> {
         let coordinate = |raw: i64| {
             i32::try_from(raw)
@@ -244,11 +246,16 @@ impl PlayerSnapshot {
         let pos = SubBlockPos::new(coordinate(x)?, coordinate(y)?, coordinate(z)?);
         let yaw =
             u16::try_from(yaw).map_err(|_| DbError::corrupt(table, format!("player yaw {yaw}")))?;
-        let flying = match flying {
-            0 => false,
-            1 => true,
-            other => return Err(DbError::corrupt(table, format!("player flying {other}"))),
+        let flag = |raw: i64, what: &str| match raw {
+            0 => Ok(false),
+            1 => Ok(true),
+            other => Err(DbError::corrupt(table, format!("player {what} {other}"))),
         };
-        Ok(Self { pos, yaw, flying })
+        Ok(Self {
+            pos,
+            yaw,
+            flying: flag(flying, "flying")?,
+            noclip: flag(noclip, "noclip")?,
+        })
     }
 }

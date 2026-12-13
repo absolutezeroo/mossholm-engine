@@ -28,6 +28,7 @@ fn at(x: i32, flying: bool) -> PlayerSnapshot {
         pos: SubBlockPos::new(x, 64 << 12, -x),
         yaw: 1_000,
         flying,
+        noclip: false,
     }
 }
 
@@ -479,6 +480,61 @@ fn a_lan_device_is_stored_as_a_hash_never_its_id() {
             !subject.windows(16).any(|window| window == device),
             "the device id itself is never stored"
         );
+        db.close().await.unwrap();
+    });
+}
+
+/// Step D5-8c: the noclip mode is written by a new player's row and by a save, and read back
+/// by a load, independently of flying.
+#[test]
+fn the_noclip_mode_is_saved_and_loaded() {
+    let temp = TempDir::new("noclip_mode");
+    block_on(async {
+        let (db, _) = open(&temp).await;
+        let noclipping = PlayerSnapshot {
+            noclip: true,
+            ..at(5, true)
+        };
+        let created = NewPlayer {
+            snapshot: noclipping,
+            ..new_player(1, 1)
+        };
+        commit(
+            &db,
+            TickBatch {
+                new_players: vec![created],
+                ..TickBatch::default()
+            },
+        )
+        .await;
+        let noclip = |db: &Database| {
+            let db = db.writer().clone();
+            async move {
+                sqlx::query_scalar::<_, i64>("SELECT noclip FROM player_state WHERE player = 1")
+                    .fetch_one(&db)
+                    .await
+                    .unwrap()
+            }
+        };
+        assert_eq!(noclip(&db).await, 1);
+        commit(
+            &db,
+            TickBatch {
+                player_saves: vec![save(1, 1, at(5, true))],
+                ..TickBatch::default()
+            },
+        )
+        .await;
+        assert_eq!(noclip(&db).await, 0);
+        commit(
+            &db,
+            TickBatch {
+                player_saves: vec![save(1, 1, noclipping)],
+                ..TickBatch::default()
+            },
+        )
+        .await;
+        assert_eq!(noclip(&db).await, 1);
         db.close().await.unwrap();
     });
 }

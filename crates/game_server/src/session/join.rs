@@ -369,6 +369,7 @@ impl JoinContext<'_> {
                     pos: feet,
                     yaw: 0,
                     flying: false,
+                    noclip: false,
                 },
                 view_request,
                 grants: StoredGrants::default(),
@@ -518,6 +519,7 @@ impl JoinContext<'_> {
             pos: feet,
             yaw: 0,
             flying: false,
+            noclip: false,
         };
         let row = NewPlayer {
             player,
@@ -623,27 +625,38 @@ impl JoinContext<'_> {
             ))
             .insert(abilities)
             .id();
+        // Step D5-8c (ADR 0031): a player saved noclipping (it was flying too: noclip only
+        // while flying) comes back noclipping only if it may still fly and noclip; then it
+        // skips the inside-blocks check (blocks are where a noclipper may be: `Placing`'s
+        // noclip variant never lifts it, but still sends it to the spawn point next to a chunk
+        // that will never load, or past the timeout), and the simulation's stay-inside rule
+        // keeps it noclipping there. Otherwise it is placed like anyone (lifted out, or to the
+        // spawn point).
+        let noclip = saved.noclip && saved.flying && abilities.noclip && abilities.fly;
         if placing {
-            commands
-                .entity(entity)
-                .insert(Placing { since: *self.tick });
+            commands.entity(entity).insert(Placing {
+                since: *self.tick,
+                noclip,
+            });
         }
         // Step S4c-8: a player saved flying comes back flying, if it may still fly (the grant
-        // is its rights', never the row's: step D5-5d). It holds the fly bit and its heading
-        // until its client's inputs cover the simulated ticks (`game_net::held_input`
-        // prefills lightyear's input buffer: its first message would otherwise reset the input
-        // to the default, and the player fell for the ticks the client runs ahead); its client
-        // seeds its toggle from the replicated `MoveState`.
+        // is its rights', never the row's: step D5-5d). It holds the fly bit (and the noclip
+        // mode, above) and its heading until its client's inputs cover the simulated ticks
+        // (`game_net::held_input` prefills lightyear's input buffer: its first message would
+        // otherwise reset the input to the default, and the player fell for the ticks the
+        // client runs ahead); its client seeds its toggles from the replicated `MoveState`.
         if saved.flying && abilities.fly {
+            let modes = if noclip { MoveInput::NOCLIP } else { 0 };
             let input = MoveInput {
                 yaw: saved.yaw,
                 buttons: MoveInput::FLY,
                 fly_speed: 0,
-                modes: 0,
+                modes,
             };
             commands.entity(entity).insert((
                 MoveState {
                     prev_buttons: MoveInput::FLY,
+                    prev_modes: modes,
                     ..MoveState::default()
                 },
                 held_input(*self.tick, input),

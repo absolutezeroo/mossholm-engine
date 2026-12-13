@@ -33,6 +33,7 @@ fn new_player(raw: u32) -> NewPlayer {
             pos: SubBlockPos::new(0, 0, 0),
             yaw: 0,
             flying: false,
+            noclip: false,
         },
     }
 }
@@ -213,6 +214,7 @@ fn save(raw: u32, x: i32) -> game_persistence::PlayerSave {
             pos: SubBlockPos::new(x, 0, 0),
             yaw: 0,
             flying: false,
+            noclip: false,
         },
     }
 }

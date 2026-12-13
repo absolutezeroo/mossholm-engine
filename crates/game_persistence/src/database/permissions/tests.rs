@@ -22,6 +22,7 @@ fn new_player(raw: u32) -> NewPlayer {
             pos: SubBlockPos::new(0, 0, 0),
             yaw: 0,
             flying: false,
+            noclip: false,
         },
     }
 }

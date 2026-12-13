@@ -119,26 +119,28 @@ fn identity_keys_follow_the_columns_rules() {
 
 #[test]
 fn snapshots_out_of_their_types_are_corrupt() {
-    let ok = PlayerSnapshot::from_db("t", (-5, 6, 7), 65_535, 1).unwrap();
+    let ok = PlayerSnapshot::from_db("t", (-5, 6, 7), 65_535, (1, 1)).unwrap();
     assert_eq!(
         ok,
         PlayerSnapshot {
             pos: SubBlockPos::new(-5, 6, 7),
             yaw: u16::MAX,
             flying: true,
+            noclip: true,
         }
     );
     let big = i64::from(i32::MAX) + 1;
-    for (pos, yaw, flying, why) in [
-        ((big, 0, 0), 0, 0, "x past i32"),
-        ((0, i64::from(i32::MIN) - 1, 0), 0, 0, "y under i32"),
-        ((0, 0, big), 0, 0, "z past i32"),
-        ((0, 0, 0), 65_536, 0, "yaw past u16"),
-        ((0, 0, 0), -1, 0, "negative yaw"),
-        ((0, 0, 0), 0, 2, "flying neither 0 nor 1"),
+    for (pos, yaw, modes, why) in [
+        ((big, 0, 0), 0, (0, 0), "x past i32"),
+        ((0, i64::from(i32::MIN) - 1, 0), 0, (0, 0), "y under i32"),
+        ((0, 0, big), 0, (0, 0), "z past i32"),
+        ((0, 0, 0), 65_536, (0, 0), "yaw past u16"),
+        ((0, 0, 0), -1, (0, 0), "negative yaw"),
+        ((0, 0, 0), 0, (2, 0), "flying neither 0 nor 1"),
+        ((0, 0, 0), 0, (0, -1), "noclip neither 0 nor 1"),
     ] {
         assert!(
-            is_corrupt(PlayerSnapshot::from_db("t", pos, yaw, flying)),
+            is_corrupt(PlayerSnapshot::from_db("t", pos, yaw, modes)),
             "{why}"
         );
     }
@@ -149,14 +151,14 @@ proptest! {
     #[test]
     fn a_snapshot_round_trips_through_its_columns(
         x in any::<i32>(), y in any::<i32>(), z in any::<i32>(),
-        yaw in any::<u16>(), flying in any::<bool>(),
+        yaw in any::<u16>(), flying in any::<bool>(), noclip in any::<bool>(),
     ) {
-        let snapshot = PlayerSnapshot { pos: SubBlockPos::new(x, y, z), yaw, flying };
+        let snapshot = PlayerSnapshot { pos: SubBlockPos::new(x, y, z), yaw, flying, noclip };
         let back = PlayerSnapshot::from_db(
             "player_state",
             (i64::from(x), i64::from(y), i64::from(z)),
             i64::from(yaw),
-            i64::from(flying),
+            (i64::from(flying), i64::from(noclip)),
         );
         prop_assert_eq!(back.unwrap(), snapshot);
     }
@@ -284,6 +286,11 @@ fn the_schema_refuses_player_rows_the_code_would_never_write() {
         ] {
             assert!(execute(&db, STATE, values).await.is_err(), "state: {why}");
         }
+        // Step D5-8c's column: 0 by default, 0 or 1 only.
+        let noclip = "UPDATE player_state SET noclip = ?2 WHERE player = ?1";
+        assert!(execute(&db, noclip, vec![Int(1), Int(2)]).await.is_err());
+        assert!(execute(&db, noclip, vec![Int(1), Int(-1)]).await.is_err());
+        assert_eq!(execute(&db, noclip, vec![Int(1), Int(1)]).await.unwrap(), 1);
         // A player with children cannot be deleted (ids are never deleted).
         assert!(
             execute(&db, "DELETE FROM player WHERE id = ?1", vec![Int(1)])
