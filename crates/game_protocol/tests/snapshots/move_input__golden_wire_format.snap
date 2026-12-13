@@ -2,13 +2,15 @@
 source: crates/game_protocol/tests/move_input.rs
 expression: dump
 ---
-yaw=    0 buttons=0b00000000 fly_speed=   0 -> 00 00 00
-yaw=  127 buttons=0b00000001 fly_speed=   0 -> 7f 01 00
-yaw=  128 buttons=0b00100001 fly_speed=   0 -> 80 01 21 00
-yaw=16384 buttons=0b00010100 fly_speed=   0 -> 80 80 01 14 00
-yaw=65535 buttons=0b01001010 fly_speed=   0 -> ff ff 03 4a 00
-yaw=32768 buttons=0b10110001 fly_speed=   0 -> 80 80 02 b1 00
-yaw=    0 buttons=0b10000001 fly_speed=   6 -> 00 81 06
-yaw=    0 buttons=0b10000000 fly_speed=  -4 -> 00 80 fc
-yaw=    1 buttons=0b10000000 fly_speed= 127 -> 01 80 7f
-yaw=    1 buttons=0b10000000 fly_speed=-128 -> 01 80 80
+yaw=    0 buttons=0b00000000 fly_speed=   0 modes=0b00000000 -> 00 00 00 00
+yaw=  127 buttons=0b00000001 fly_speed=   0 modes=0b00000000 -> 7f 01 00 00
+yaw=  128 buttons=0b00100001 fly_speed=   0 modes=0b00000000 -> 80 01 21 00 00
+yaw=16384 buttons=0b00010100 fly_speed=   0 modes=0b00000000 -> 80 80 01 14 00 00
+yaw=65535 buttons=0b01001010 fly_speed=   0 modes=0b00000000 -> ff ff 03 4a 00 00
+yaw=32768 buttons=0b10110001 fly_speed=   0 modes=0b00000000 -> 80 80 02 b1 00 00
+yaw=    0 buttons=0b10000001 fly_speed=   6 modes=0b00000000 -> 00 81 06 00
+yaw=    0 buttons=0b10000000 fly_speed=  -4 modes=0b00000000 -> 00 80 fc 00
+yaw=    1 buttons=0b10000000 fly_speed= 127 modes=0b00000000 -> 01 80 7f 00
+yaw=    1 buttons=0b10000000 fly_speed=-128 modes=0b00000000 -> 01 80 80 00
+yaw=    0 buttons=0b10000001 fly_speed=   0 modes=0b00000001 -> 00 81 00 01
+yaw=    0 buttons=0b00000000 fly_speed=   0 modes=0b11111111 -> 00 00 00 ff
