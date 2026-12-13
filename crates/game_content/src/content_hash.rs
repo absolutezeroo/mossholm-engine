@@ -140,7 +140,7 @@ mod tests {
         assert_ne!(changed(&|list| list.swap(1, 2)), hash);
         assert_ne!(
             changed(&|list| list.push(BlockDef {
-                name: "core:zzz".to_owned(),
+                name: "mossholm:zzz".to_owned(),
                 flags: BlockFlags::default(),
                 color: [0; 3],
             })),

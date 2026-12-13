@@ -14,7 +14,7 @@ pub const MAX_PALETTE_COLORS: usize = 256;
 // The validation message spells it out ("at most 256 colours", `&'static str`).
 const _: () = assert!(MAX_PALETTE_COLORS == 256);
 
-/// Contents of a character file. Shortened example (`content/core/characters/humanoid.ron`
+/// Contents of a character file. Shortened example (`content/mossholm/characters/humanoid.ron`
 /// has every field):
 ///
 /// ```ron
@@ -309,7 +309,7 @@ fn check_path(errors: &mut Vec<ContentError>, at: String, path: &str) {
 mod tests {
     use super::*;
 
-    const HUMANOID: &str = include_str!("../../../content/core/characters/humanoid.ron");
+    const HUMANOID: &str = include_str!("../../../content/mossholm/characters/humanoid.ron");
 
     fn humanoid() -> CharacterDef {
         load_character("humanoid.ron", HUMANOID).unwrap()
@@ -453,12 +453,13 @@ mod tests {
     /// content file.
     #[test]
     fn a_character_parse_error_names_its_file() {
-        let error = load_character("content/core/characters/broken.ron", "(nodes: [").unwrap_err();
+        let error =
+            load_character("content/mossholm/characters/broken.ron", "(nodes: [").unwrap_err();
         assert!(matches!(error, LoadError::Character { .. }), "{error:?}");
         assert!(
             error
                 .to_string()
-                .starts_with("content/core/characters/broken.ron:"),
+                .starts_with("content/mossholm/characters/broken.ron:"),
             "{error}"
         );
     }

@@ -21,7 +21,7 @@ pub use properties::PropertyKind;
 /// One block, the contents of `blocks/<name>.ron` (ADR 0011, amendment of 2026-12-08):
 ///
 /// ```ron
-/// // content/core/blocks/bedrock.ron: the block `core:bedrock`
+/// // content/mossholm/blocks/bedrock.ron: the block `mossholm:bedrock`
 /// (breakable: false, placeable: false, color: (48, 48, 52))
 /// ```
 ///
@@ -176,7 +176,7 @@ pub fn validate(pack: &PackManifest, blocks: &[BlockEntry]) -> Vec<ContentError>
 
 /// Builds the registry from the `core` pack alone.
 ///
-/// Id order: `core:air` is `BlockId(0)`, the other blocks follow **sorted by name** (never
+/// Id order: `mossholm:air` is `BlockId(0)`, the other blocks follow **sorted by name** (never
 /// file or `HashMap` order), so the same content always gives the same ids. These are the
 /// **content's** ids, and the order new names join a world in: a world runs with the ids of
 /// its own persisted name table ([`assign_block_ids`]), where adding a block never shifts the
@@ -207,7 +207,18 @@ fn build_core_registry_after(
     let mut types = Vec::with_capacity(sorted.len());
     for block in &sorted {
         match block.block_type() {
-            Ok(def) => types.push(def),
+            Ok(mut def) => {
+                // The pack's former ids (step B1-4b): `former:path` resolves to this block.
+                if let Some((_, path)) = block.name.split_once(':') {
+                    for former in &pack.former_ids {
+                        let alias = format!("{former}:{path}");
+                        if !def.aliases.contains(&alias) {
+                            def.aliases.push(alias);
+                        }
+                    }
+                }
+                types.push(def);
+            }
             Err(found) => errors.extend(found),
         }
     }
@@ -226,7 +237,7 @@ fn build_core_registry_after(
 /// Parses, validates and builds the `core` registry from the contents of `pack.ron` and of
 /// the files of its `blocks/` folder. No I/O: the caller reads the disk.
 ///
-/// - `pack_dir` is only used in messages (`content/core`): errors name
+/// - `pack_dir` is only used in messages (`content/mossholm`): errors name
 ///   `{pack_dir}/pack.ron` and `{pack_dir}/blocks/<path>`.
 /// - `block_files` holds `(path relative to blocks/, contents)` pairs. Every entry must be
 ///   `[a-z0-9_]+.ron`: the caller passes everything it finds (a subfolder as `name/`), and a
@@ -256,7 +267,11 @@ mod tests {
     use game_voxel::BlockId;
 
     fn core() -> PackManifest {
-        parse_manifest(r#"(id: "core", version: "0.1.0", api_version: 1)"#).unwrap()
+        // As the shipped manifest: the base pack was `core` before step B1-4b.
+        parse_manifest(
+            r#"(id: "mossholm", former_ids: ["core"], version: "0.1.0", api_version: 1)"#,
+        )
+        .unwrap()
     }
 
     fn entry(name: &str) -> BlockEntry {
@@ -294,24 +309,24 @@ mod tests {
         assert_eq!(
             names,
             [
-                "core:air",
-                "core:furnace[facing=north,lit=false]",
-                "core:furnace[facing=north,lit=true]",
-                "core:furnace[facing=east,lit=false]",
-                "core:furnace[facing=east,lit=true]",
-                "core:stone"
+                "mossholm:air",
+                "mossholm:furnace[facing=north,lit=false]",
+                "mossholm:furnace[facing=north,lit=true]",
+                "mossholm:furnace[facing=east,lit=false]",
+                "mossholm:furnace[facing=east,lit=true]",
+                "mossholm:stone"
             ]
         );
-        let block = r.type_of("core:furnace").unwrap();
+        let block = r.type_of("mossholm:furnace").unwrap();
         assert_eq!(
             r.default_state(block).and_then(|id| r.name(id)),
-            Some("core:furnace[facing=north,lit=true]")
+            Some("mossholm:furnace[facing=north,lit=true]")
         );
         let lit = r.property_id(block, "lit").unwrap();
-        let first = r.id_of("core:furnace[facing=north,lit=false]").unwrap();
+        let first = r.id_of("mossholm:furnace[facing=north,lit=false]").unwrap();
         assert_eq!(
             r.with_property(first, lit, 1),
-            r.id_of("core:furnace[facing=north,lit=true]")
+            r.id_of("mossholm:furnace[facing=north,lit=true]")
         );
 
         let bad = (
@@ -332,28 +347,28 @@ mod tests {
         assert_eq!(
             names,
             [
-                "core:air",
-                "core:bedrock",
-                "core:coal_ore",
-                "core:cobblestone",
-                "core:copper_ore",
-                "core:dirt",
-                "core:gold_ore",
-                "core:grass",
-                "core:gravel",
-                "core:iron_ore",
-                "core:oak_log",
-                "core:sand",
-                "core:stone"
+                "mossholm:air",
+                "mossholm:bedrock",
+                "mossholm:coal_ore",
+                "mossholm:cobblestone",
+                "mossholm:copper_ore",
+                "mossholm:dirt",
+                "mossholm:gold_ore",
+                "mossholm:grass",
+                "mossholm:gravel",
+                "mossholm:iron_ore",
+                "mossholm:oak_log",
+                "mossholm:sand",
+                "mossholm:stone"
             ]
         );
         assert_eq!(r.flags(BlockId::AIR), BlockFlags::default());
-        let bedrock = r.flags(r.id_of("core:bedrock").unwrap());
+        let bedrock = r.flags(r.id_of("mossholm:bedrock").unwrap());
         assert!(bedrock.contains(BlockFlags::SOLID.union(BlockFlags::OPAQUE)));
         assert!(
             !bedrock.contains(BlockFlags::BREAKABLE) && !bedrock.contains(BlockFlags::PLACEABLE)
         );
-        let grass = r.id_of("core:grass").unwrap();
+        let grass = r.id_of("mossholm:grass").unwrap();
         assert!(r.is(grass, BlockFlags::BREAKABLE) && r.is(grass, BlockFlags::PLACEABLE));
         assert_eq!(r.color(grass), Some([115, 199, 84]));
     }
@@ -374,16 +389,16 @@ mod tests {
                 opaque: false,
                 breakable: false,
                 placeable: false,
-                ..full("core:air", [0, 0, 0])
+                ..full("mossholm:air", [0, 0, 0])
             },
-            full("core:stone", [140, 145, 158]),
-            full("core:dirt", [148, 107, 69]),
-            full("core:grass", [115, 199, 84]),
-            full("core:sand", [237, 217, 153]),
+            full("mossholm:stone", [140, 145, 158]),
+            full("mossholm:dirt", [148, 107, 69]),
+            full("mossholm:grass", [115, 199, 84]),
+            full("mossholm:sand", [237, 217, 153]),
             BlockEntry {
                 breakable: false,
                 placeable: false,
-                ..full("core:bedrock", [48, 48, 52])
+                ..full("mossholm:bedrock", [48, 48, 52])
             },
         ];
         let before = build_core_registry(&core(), &old_blocks_ron).unwrap();
@@ -391,7 +406,7 @@ mod tests {
             .iter()
             .copied()
             .filter(|(file, _)| {
-                let name = format!("core:{}", file.trim_end_matches(".ron"));
+                let name = format!("mossholm:{}", file.trim_end_matches(".ron"));
                 old_blocks_ron.iter().any(|b| b.name == name)
             })
             .collect();
@@ -406,7 +421,7 @@ mod tests {
     #[test]
     fn id_comes_from_the_file_name() {
         let r = load(&[AIR, ("my_block_2.ron", "(color: (1, 2, 3))")]).unwrap();
-        assert_eq!(r.id_of("core:my_block_2"), Some(BlockId(1)));
+        assert_eq!(r.id_of("mossholm:my_block_2"), Some(BlockId(1)));
         assert_eq!(r.color(BlockId(1)), Some([1, 2, 3]));
     }
 
@@ -418,7 +433,7 @@ mod tests {
 
     #[test]
     fn a_name_field_is_rejected() {
-        let err = load(&[AIR, ("x.ron", r#"(name: "core:y", color: (1, 2, 3))"#)]).unwrap_err();
+        let err = load(&[AIR, ("x.ron", r#"(name: "mossholm:y", color: (1, 2, 3))"#)]).unwrap_err();
         assert!(
             err.to_string().contains("Unexpected field named `name`"),
             "{err}"
@@ -438,12 +453,13 @@ mod tests {
         .unwrap_err();
         let shown = err.to_string();
         assert!(
-            shown.contains("\n  - content/core/blocks/dirt.ron:1:"),
+            shown.contains("\n  - content/mossholm/blocks/dirt.ron:1:"),
             "{shown}"
         );
         assert!(
-            shown
-                .contains("\n  - content/core/blocks/stone.ron:4:5: Unexpected field named `sold`"),
+            shown.contains(
+                "\n  - content/mossholm/blocks/stone.ron:4:5: Unexpected field named `sold`"
+            ),
             "{shown}"
         );
         assert!(shown.starts_with("2 content error(s)"), "{shown}");
@@ -474,7 +490,7 @@ mod tests {
         let expected: Vec<_> = bad
             .iter()
             .map(|name| ContentError::InvalidFileName {
-                file: format!("content/core/blocks/{name}"),
+                file: format!("content/mossholm/blocks/{name}"),
                 extension: "ron",
             })
             .collect();
@@ -485,15 +501,15 @@ mod tests {
     fn manifest_errors_name_their_file() {
         let err = load_core_pack(CORE_DIR, "(id: \"core\")", &[AIR]).unwrap_err();
         assert!(
-            err.to_string().starts_with("content/core/pack.ron:1:"),
+            err.to_string().starts_with("content/mossholm/pack.ron:1:"),
             "{err}"
         );
     }
 
     #[test]
     fn duplicate_is_reported() {
-        let errors = validate(&core(), &[entry("core:x"), entry("core:x")]);
-        assert_eq!(errors, [ContentError::Duplicate("core:x".into())]);
+        let errors = validate(&core(), &[entry("mossholm:x"), entry("mossholm:x")]);
+        assert_eq!(errors, [ContentError::Duplicate("mossholm:x".into())]);
     }
 
     #[test]
@@ -503,14 +519,20 @@ mod tests {
             errors,
             [ContentError::WrongNamespace {
                 name: "other:x".into(),
-                pack: "core".into()
+                pack: "mossholm".into()
             }]
         );
     }
 
     #[test]
     fn invalid_names_are_reported() {
-        for bad in ["stone", "core:Stone", "core:", "core:st-one", "core:a:b"] {
+        for bad in [
+            "stone",
+            "core:Stone",
+            "core:",
+            "mossholm:st-one",
+            "mossholm:a:b",
+        ] {
             assert_eq!(
                 validate(&core(), &[entry(bad)]),
                 [ContentError::InvalidName(bad.into())],
@@ -521,12 +543,12 @@ mod tests {
 
     #[test]
     fn a_name_past_the_cap_is_reported() {
-        let long = format!("core:{}", "a".repeat(MAX_BLOCK_NAME_LEN));
+        let long = format!("mossholm:{}", "a".repeat(MAX_BLOCK_NAME_LEN));
         assert_eq!(
             validate(&core(), &[entry(&long)]),
             [ContentError::NameTooLong {
                 name: long.clone(),
-                len: MAX_BLOCK_NAME_LEN + 5,
+                len: MAX_BLOCK_NAME_LEN + "mossholm:".len(),
             }]
         );
     }
@@ -537,7 +559,10 @@ mod tests {
             r#"(id: "Bad-Id", version: "1.0.0", api_version: 1, depends: [(id: "no way", version: "*")])"#,
         )
         .unwrap();
-        let errors = validate(&pack, &[entry("bad"), entry("core:x"), entry("core:x")]);
+        let errors = validate(
+            &pack,
+            &[entry("bad"), entry("mossholm:x"), entry("mossholm:x")],
+        );
         assert_eq!(
             errors,
             [
@@ -545,14 +570,14 @@ mod tests {
                 ContentError::InvalidDependencyId("no way".into()),
                 ContentError::InvalidName("bad".into()),
                 ContentError::WrongNamespace {
-                    name: "core:x".into(),
+                    name: "mossholm:x".into(),
                     pack: "Bad-Id".into()
                 },
                 ContentError::WrongNamespace {
-                    name: "core:x".into(),
+                    name: "mossholm:x".into(),
                     pack: "Bad-Id".into()
                 },
-                ContentError::Duplicate("core:x".into()),
+                ContentError::Duplicate("mossholm:x".into()),
             ]
         );
         let shown = LoadError::Invalid(errors).to_string();
@@ -565,7 +590,7 @@ mod tests {
     #[test]
     fn core_registry_needs_core_and_air() {
         assert_eq!(
-            build_core_registry(&core(), &[entry("core:x")]),
+            build_core_registry(&core(), &[entry("mossholm:x")]),
             Err(LoadError::Invalid(vec![ContentError::MissingAir]))
         );
         let mut other = core();
@@ -581,16 +606,16 @@ mod tests {
     #[test]
     fn ids_do_not_depend_on_file_order() {
         let mut blocks = vec![
-            entry("core:b"),
-            entry("core:a"),
+            entry("mossholm:b"),
+            entry("mossholm:a"),
             entry(AIR_NAME),
-            entry("core:c"),
+            entry("mossholm:c"),
         ];
         let first = build_core_registry(&core(), &blocks).unwrap();
         blocks.reverse();
         assert_eq!(build_core_registry(&core(), &blocks).unwrap(), first);
         assert_eq!(first.id_of(AIR_NAME), Some(BlockId::AIR));
-        assert_eq!(first.id_of("core:a"), Some(BlockId(1)));
-        assert_eq!(first.id_of("core:c"), Some(BlockId(3)));
+        assert_eq!(first.id_of("mossholm:a"), Some(BlockId(1)));
+        assert_eq!(first.id_of("mossholm:c"), Some(BlockId(3)));
     }
 }

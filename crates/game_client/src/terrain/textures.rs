@@ -362,13 +362,13 @@ mod tests {
 
     #[test]
     fn wrong_sizes_are_all_reported_with_their_file() {
-        let mut tall = texture("content/core/assets/textures/blocks/tall.png", 32);
+        let mut tall = texture("content/mossholm/assets/textures/blocks/tall.png", 32);
         tall.height = 64;
         let errors = BlockTextures::new(
             PackAppearances::default(),
             vec![
-                texture("content/core/assets/textures/blocks/stone.png", 32),
-                texture("content/core/assets/textures/blocks/big.png", 64),
+                texture("content/mossholm/assets/textures/blocks/stone.png", 32),
+                texture("content/mossholm/assets/textures/blocks/big.png", 64),
                 tall,
             ],
             Vec::new(),
@@ -379,9 +379,9 @@ mod tests {
         assert_eq!(
             shown,
             [
-                "content/core/assets/textures/blocks/big.png: a block texture must be 32×32 \
+                "content/mossholm/assets/textures/blocks/big.png: a block texture must be 32×32 \
                  pixels, found 64×64",
-                "content/core/assets/textures/blocks/tall.png: a block texture must be 32×32 \
+                "content/mossholm/assets/textures/blocks/tall.png: a block texture must be 32×32 \
                  pixels, found 32×64",
             ]
         );

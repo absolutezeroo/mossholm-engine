@@ -55,7 +55,7 @@ fn a_request_round_trips_through_the_writer_thread() {
 #[test]
 fn shutdown_serves_the_queued_requests_and_a_reopened_world_keeps_them() {
     let temp = TempDir::new("shutdown");
-    let table = vec![row(0, "core:air"), row(1, "core:stone")];
+    let table = vec![row(0, "mossholm:air"), row(1, "mossholm:stone")];
     let WorldDb {
         mut client, writer, ..
     } = open(&temp);
@@ -131,7 +131,7 @@ fn a_blocking_call_refuses_while_a_request_is_pending() {
     assert_eq!(client.block_names_blocking().unwrap(), Vec::new());
     // The typed helpers check the kind of answer.
     client
-        .record_block_names_blocking(vec![row(0, "core:air")])
+        .record_block_names_blocking(vec![row(0, "mossholm:air")])
         .unwrap();
     client
         .set_meta_blocking(MetaKey::ContentHash, "h".to_owned())
@@ -159,7 +159,7 @@ fn a_failure_nobody_read_is_reported_by_the_writer() {
         requests
             .try_send(envelope(
                 0,
-                Request::RecordBlockNames(vec![row(5, "core:x")]),
+                Request::RecordBlockNames(vec![row(5, "mossholm:x")]),
             ))
             .unwrap();
         requests.try_send(envelope(1, Request::Flush)).unwrap();

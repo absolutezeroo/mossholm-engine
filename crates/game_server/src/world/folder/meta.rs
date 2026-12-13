@@ -325,7 +325,11 @@ impl WorldMeta {
         }
         let settings = match game_content::load_worldgen(&self.worldgen, registry) {
             Ok(settings) => {
-                if settings != pack.settings {
+                // Block names compared through the world's registry (step B1-4b): a world of
+                // the `core` era says `core:stone` where the pack says `mossholm:stone`.
+                if settings.with_canonical_blocks(registry)
+                    != pack.settings.with_canonical_blocks(registry)
+                {
                     mismatches.push(Mismatch::Worldgen {
                         world_version: settings.version,
                         world_hash: self.worldgen_hash.clone(),

@@ -48,7 +48,7 @@ fn a_reopened_world_keeps_its_block_ids_whatever_the_content() {
     assert_eq!(world.report.content, ContentChange::First);
     assert_eq!(world.report.content_hash, game_content::content_hash(&core));
     assert!(closer.lock_path().ends_with("world.lock"));
-    let stone = world.registry.id_of("core:stone").unwrap();
+    let stone = world.registry.id_of("mossholm:stone").unwrap();
     drop(world);
     closer.close().unwrap();
 
@@ -63,12 +63,12 @@ fn a_reopened_world_keeps_its_block_ids_whatever_the_content() {
 
     // A block added: sorted first by name in the content, last in the world.
     let added = content(&[], &["aaa.ron"]);
-    assert_eq!(added.id_of("core:aaa"), Some(BlockId(1)));
+    assert_eq!(added.id_of("mossholm:aaa"), Some(BlockId(1)));
     let OpenedStore { world, closer } = open(&worlds, &added);
     let new_id = BlockId(u16::try_from(core.len()).unwrap());
-    assert_eq!(world.registry.id_of("core:aaa"), Some(new_id));
-    assert_eq!(world.registry.id_of("core:stone"), Some(stone));
-    assert_eq!(world.report.new_blocks, ["core:aaa"]);
+    assert_eq!(world.registry.id_of("mossholm:aaa"), Some(new_id));
+    assert_eq!(world.registry.id_of("mossholm:stone"), Some(stone));
+    assert_eq!(world.report.new_blocks, ["mossholm:aaa"]);
     assert!(matches!(
         world.report.content,
         ContentChange::Changed { .. }
@@ -79,21 +79,24 @@ fn a_reopened_world_keeps_its_block_ids_whatever_the_content() {
     // Two blocks removed: placeholders with their names and ids, nothing reused.
     let removed = content(&["cobblestone.ron"], &[]);
     let OpenedStore { world, closer } = open(&worlds, &removed);
-    assert_eq!(world.report.placeholders, ["core:cobblestone", "core:aaa"]);
+    assert_eq!(
+        world.report.placeholders,
+        ["mossholm:cobblestone", "mossholm:aaa"]
+    );
     assert_eq!(world.registry.len(), core.len() + 1);
-    assert_eq!(world.registry.id_of("core:aaa"), Some(new_id));
+    assert_eq!(world.registry.id_of("mossholm:aaa"), Some(new_id));
     assert_eq!(
         world.registry.flags(new_id),
         game_voxel::BlockFlags::UNKNOWN_BLOCK
     );
-    assert_eq!(world.registry.id_of("core:stone"), Some(stone));
+    assert_eq!(world.registry.id_of("mossholm:stone"), Some(stone));
     drop(world);
     closer.close().unwrap();
 
     // The pack is back: the same ids, real definitions again.
     let OpenedStore { world, closer } = open(&worlds, &added);
     assert!(world.report.placeholders.is_empty() && world.report.new_blocks.is_empty());
-    assert_eq!(world.registry.id_of("core:aaa"), Some(new_id));
+    assert_eq!(world.registry.id_of("mossholm:aaa"), Some(new_id));
     assert!(!world.registry.is(new_id, game_voxel::BlockFlags::UNKNOWN));
     drop(world);
     closer.close().unwrap();

@@ -16,7 +16,7 @@ fn registry() -> (BlockRegistry, BlockId) {
         game_content::test_support::CORE_BLOCK_FILES,
     )
     .unwrap();
-    let stone = registry.id_of("core:stone").unwrap();
+    let stone = registry.id_of("mossholm:stone").unwrap();
     (registry, stone)
 }
 

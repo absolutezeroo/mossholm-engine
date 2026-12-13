@@ -64,7 +64,7 @@ game_net, game_sim, game_protocol ◀── game_bots (load-test bots)       (AD
 ### `crates/game_voxel`
 Pure voxel data, without Bevy.
 - Coordinates: `BlockPos`, `ChunkPos`, `LocalPos`. Blocks: `BlockId`.
-- Block registry (ADR 0009): `BlockRegistry` (flat tables indexed by `BlockId`), `BlockDef`, `BlockFlags` (including `LIQUID` *(planned, ADR 0017)* for static water), `AIR_NAME` (`core:air` = `BlockId::AIR`).
+- Block registry (ADR 0009): `BlockRegistry` (flat tables indexed by `BlockId`), `BlockDef`, `BlockFlags` (including `LIQUID` *(planned, ADR 0017)* for static water), `AIR_NAME` (`mossholm:air` = `BlockId::AIR`).
 - Storage: `ChunkStorage` (Uniform / Paletted / Direct), its versioned codec (`encode` / `decode`, `CHUNK_FORMAT_VERSION`), and `ChunkRevision` (ADR 0005 and 0014).
 - Meshing: `mesh_naive` takes a 34³ `PaddedChunk`, the registry and the `BlockAppearances` table (per block and face: texture array layer + `FaceFlags`, client-only data, ADR 0022) and produces one quad per visible face, with AO, tiling UVs (upright on side faces) and the face's layer and flags; `mesh_greedy` (`mesher/greedy.rs`, binary greedy meshing) draws the same visible surface with merged quads, proven face by face against `mesh_naive` (`mesher/unit_faces.rs`); the client meshes with `mesh_greedy` (fly benchmark: 39 % fewer vertices on screen, same pixels), `mesh_naive` stays the reference.
 - Spatial: `SubBlockPos` and `Aabb` (1/4096 of a block, ADR 0007), `raycast` (client aiming), world bounds `is_in_world`.
@@ -80,7 +80,7 @@ Wire format, without Bevy or I/O.
 ### `crates/game_content` (ADR 0010)
 Pure content logic, without Bevy or I/O; depends on `game_voxel` only.
 - RON parsing of `pack.ron` manifests and of definitions, one file per definition (`blocks/<name>.ron`, id `<pack>:<name>` from the path, ADR 0011 amendment), validation that collects all errors and names each bad file (ADR 0009, 0011).
-- Pack load order; a world's ids from its persisted name table (`assign_block_ids(content, table)`, pure, ADR 0009: known names keep their id, new ones are appended after the largest, removed ones stay as named `UNKNOWN_BLOCK` placeholders, ids never reused, `core:air` = 0); `content_hash` (ADR 0012: BLAKE3 of `CONTENT_HASH_VERSION` and the postcard encoding of the definitions in id order).
+- Pack load order; a world's ids from its persisted name table (`assign_block_ids(content, table)`, pure, ADR 0009: known names keep their id, new ones are appended after the largest, removed ones stay as named `UNKNOWN_BLOCK` placeholders, ids never reused, `mossholm:air` = 0); `content_hash` (ADR 0012: BLAKE3 of `CONTENT_HASH_VERSION` and the postcard encoding of the definitions in id order).
 - `worldgen.ron` → `WorldgenSettings` (`load_worldgen`): plain data (sea level, terrain and shore blocks, surface depth, bedrock floor, noises, splines, density, biomes), validated against the registry; `game_worldgen` turns it into a generator.
 - `characters/<name>.ron` → `CharacterDef` (`load_character`): skeleton, bones, regions, tint slots, key colours, palettes, parts with `hides`, defaults; model paths confined to the pack.
 - `assets/blocks/<name>.ron` → `ResolvedAppearances` (`load_core_appearances`, ADR 0022): per-face texture names (`all`, `top_bottom_side`, `faces`) and an optional tint, checked against the registry (every block but air needs one) and the names of `assets/textures/blocks/*.png`; the used textures, sorted, become array layers 1.. (layer 0 = missing texture), at most `MAX_TEXTURE_LAYERS` = 256.
@@ -90,7 +90,7 @@ Pure content logic, without Bevy or I/O; depends on `game_voxel` only.
 
 ### `crates/game_worldgen` (ADR 0015, 0016)
 World generation, pure and seeded, without Bevy or I/O; depends on `game_voxel` and `game_content`. Only `game_server` uses it: the client never regenerates anything.
-- `WorldGenerator::new(seed, &WorldgenSettings, &BlockRegistry)` then `generate_chunk(ChunkPos) -> ChunkStorage` and `column(x, z)`: same seed + same settings (the world's snapshot of `content/core/worldgen.ron`) + same registry (+ same global map, ADR 0016) = same bytes, whatever the generation order. `GENERATOR_VERSION` (recorded in each world's `world.ron`) is bumped with any intended change of the chunks generated; a build opens only worlds of `SUPPORTED_GENERATOR_VERSIONS`.
+- `WorldGenerator::new(seed, &WorldgenSettings, &BlockRegistry)` then `generate_chunk(ChunkPos) -> ChunkStorage` and `column(x, z)`: same seed + same settings (the world's snapshot of `content/mossholm/worldgen.ron`) + same registry (+ same global map, ADR 0016) = same bytes, whatever the generation order. `GENERATOR_VERSION` (recorded in each world's `world.ron`) is bumped with any intended change of the chunks generated; a build opens only worlds of `SUPPORTED_GENERATOR_VERSIONS`.
 - Coarse global map (ADR 0016): `GlobalMap::compute` *(planned)*, pure code in the crate. Grid of one node per 64 blocks over the whole world, integer heights, priority-flood, D8 receivers, flow accumulation. Each chunk reads it read-only (`Arc<GlobalMap>`) for rivers, lakes and large landmarks; the crate neither reads nor writes it on disk.
 - 2D climate per column → splines → 3D density in a surface band (4×8×4 lattice), `ColumnData` shared through `Arc` (bounded cache), early `Uniform` exit, features drawn by hashed cells (splitmix64, salts by name).
 - Noise: `fastnoise-lite` behind an internal facade. Settings and biomes in `worldgen.ron` of the `core` pack.
@@ -171,7 +171,7 @@ Automation: `ci`, `check`, `deps-check`, `sync-skills`, `protocol-check`, `confi
 ### Outside crates
 - `docs/adr/`: decisions and their rationale.
 - `config/`: committed default configuration files (`server.ron.example`, `client.ron.example`), generated from the code (ADR 0020).
-- `content/`: content packs, today `content/core/` only (base game, ADR 0011): `pack.ron`, `blocks/<name>.ron`, `worldgen.ron`, `characters/`, `models/`, `assets/` (textures, ADR 0022).
+- `content/`: content packs, today `content/mossholm/` only (base game, ADR 0011): `pack.ron`, `blocks/<name>.ron`, `worldgen.ron`, `characters/`, `models/`, `assets/` (textures, ADR 0022).
 - `wit/` *(planned)*: the versioned WIT contract between the server and mods (ADR 0013).
 - `.agents/skills/`: procedures for AI agents (copy in `.claude/skills/`).
 - `fuzz/` *(planned, outside the workspace, nightly)*: cargo-fuzz targets for the decoders.

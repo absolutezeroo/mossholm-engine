@@ -2,7 +2,7 @@
 
 Study sheets of the best-rated free models on the Blockbench Workshop. They are used to learn techniques: we never reuse these models or their textures, and several are fan art of other games.
 
-The measurements come from `python -I tools/voxel_models/study.py <files> --compare content/core/models/humanoid`. The observations come from Blockbench screenshots and texture sheets. Rules that recur across several sheets are then promoted into `SKILL.md`.
+The measurements come from `python -I tools/voxel_models/study.py <files> --compare content/mossholm/models/humanoid`. The observations come from Blockbench screenshots and texture sheets. Rules that recur across several sheets are then promoted into `SKILL.md`.
 
 Each sheet follows the same template:
 

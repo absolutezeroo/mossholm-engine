@@ -553,7 +553,7 @@ mod tests {
     #[test]
     fn uniform_and_encoded_chunks_decode() {
         let registry = registry();
-        let stone = registry.id_of("core:stone").unwrap();
+        let stone = registry.id_of("mossholm:stone").unwrap();
         let uniform = decode_chunk(ORIGIN, &ChunkPayload::Uniform(stone), &registry);
         assert_eq!(uniform, Ok(ChunkStorage::Uniform(stone)));
 

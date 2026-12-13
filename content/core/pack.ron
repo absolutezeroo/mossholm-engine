@@ -1,7 +1,0 @@
-// The base game, loaded by the same code as any other pack (crates/game_content).
-(
-    id: "core",
-    version: "0.1.0",
-    api_version: 1,
-    depends: [],
-)

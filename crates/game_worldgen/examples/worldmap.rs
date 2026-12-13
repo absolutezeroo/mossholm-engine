@@ -29,7 +29,7 @@ worldmap: top-down PNG map of a region of the world generator.
                     (default biome)
   --out PATH        PNG to write (default worldmap-<layer>.png)
   --content DIR     pack directory with pack.ron, blocks/, worldgen.ron
-                    (default the repo's content/core)";
+                    (default the repo's content/mossholm)";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Layer {
@@ -83,7 +83,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let mut layer_name = "biome".to_owned();
     let mut out = None;
-    let mut content = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content/core"));
+    let mut content = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../content/mossholm"
+    ));
 
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
@@ -404,7 +407,7 @@ mod tests {
         )
         .unwrap();
         let settings = game_content::load_worldgen(
-            include_str!("../../../content/core/worldgen.ron"),
+            include_str!("../../../content/mossholm/worldgen.ron"),
             &registry,
         )
         .unwrap();

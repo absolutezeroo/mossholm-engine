@@ -634,7 +634,11 @@ mod tests {
     fn the_compact_layout_decodes_to_the_values_before_p6() {
         let registry = crate::content::load_core_registry().expect("core content loads");
         let id = |name: &str| registry.id_of(name).expect("a core block");
-        let (stone, dirt, grass) = (id("core:stone"), id("core:dirt"), id("core:grass"));
+        let (stone, dirt, grass) = (
+            id("mossholm:stone"),
+            id("mossholm:dirt"),
+            id("mossholm:grass"),
+        );
         // Every id gets its own layer per face, a dark tint channel, and some flags.
         let looks = BlockAppearances::new(
             (0..registry.len())

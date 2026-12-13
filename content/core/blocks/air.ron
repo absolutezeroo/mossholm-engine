@@ -1,9 +1,0 @@
-// Block `core:air`: the id is `core:` + the file name. Format: `BlockEntry` in
-// crates/game_content/src/blocks.rs; omitted flags default to a full cube, air turns them off.
-(
-    solid: false,
-    opaque: false,
-    breakable: false,
-    placeable: false,
-    color: (0, 0, 0),
-)

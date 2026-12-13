@@ -185,7 +185,7 @@ impl WorldGenerator {
         self
     }
 
-    /// Name of a biome (`core:plains`), `None` for an index outside the settings' table.
+    /// Name of a biome (`mossholm:plains`), `None` for an index outside the settings' table.
     pub fn biome_name(&self, biome: Biome) -> Option<&str> {
         self.biome_names
             .get(usize::from(biome.0))
@@ -307,12 +307,12 @@ mod tests {
 
     fn generator() -> WorldGenerator {
         let defs = [
-            "core:air",
-            "core:stone",
-            "core:dirt",
-            "core:grass",
-            "core:sand",
-            "core:bedrock",
+            "mossholm:air",
+            "mossholm:stone",
+            "mossholm:dirt",
+            "mossholm:grass",
+            "mossholm:sand",
+            "mossholm:bedrock",
         ]
         .iter()
         .map(|name| game_voxel::BlockDef {

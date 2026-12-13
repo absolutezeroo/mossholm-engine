@@ -62,8 +62,8 @@ struct Fixture {
 
 fn fixture() -> Fixture {
     let registry = registry();
-    let stone = registry.id_of("core:stone").unwrap();
-    let bedrock = registry.id_of("core:bedrock").unwrap();
+    let stone = registry.id_of("mossholm:stone").unwrap();
+    let bedrock = registry.id_of("mossholm:bedrock").unwrap();
     let mut world = VoxelWorld::default();
     for x in -1..=1 {
         for z in -1..=1 {

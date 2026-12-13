@@ -5,8 +5,9 @@ use serde::Deserialize;
 
 use crate::{ContentError, ParseError, parse_ron};
 
-/// Id of the base game pack. It defines `core:air` and every other built-in block.
-pub const CORE_PACK_ID: &str = "core";
+/// Id of the base game pack, the game's name (step B1-4b; `core` before). It defines
+/// `mossholm:air` and every other built-in block. Code still calls it the core pack.
+pub const CORE_PACK_ID: &str = "mossholm";
 
 /// Contents of `pack.ron`.
 ///
@@ -15,7 +16,7 @@ pub const CORE_PACK_ID: &str = "core";
 ///     id: "my_mod",
 ///     version: "1.2.0",
 ///     api_version: 1,
-///     depends: [(id: "core", version: "^0.1")],
+///     depends: [(id: "mossholm", version: "^0.1")],
 /// )
 /// ```
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
@@ -28,6 +29,11 @@ pub struct PackManifest {
     pub api_version: u32,
     #[serde(default)]
     pub depends: Vec<Dependency>,
+    /// Ids this pack had before (step B1-4b, ADR 0033): every block `id:path` of the pack also
+    /// claims `former:path` as a block alias, so a world's rows written under a former id
+    /// resolve to it. Never the pack's own id.
+    #[serde(default)]
+    pub former_ids: Vec<String>,
 }
 
 /// A hard dependency on another pack, within a semver range.
@@ -61,6 +67,11 @@ impl PackManifest {
                 errors.push(ContentError::InvalidDependencyId(dep.id.clone()));
             }
         }
+        for former in &self.former_ids {
+            if !is_valid_pack_id(former) || *former == self.id {
+                errors.push(ContentError::InvalidPackId(former.clone()));
+            }
+        }
     }
 }
 
@@ -72,7 +83,7 @@ mod tests {
     fn parses_a_full_manifest() {
         let m = parse_manifest(
             r#"(id: "my_mod", version: "1.2.0", api_version: 3,
-                depends: [(id: "core", version: "^0.1")])"#,
+                depends: [(id: "mossholm", version: "^0.1")])"#,
         )
         .unwrap();
         assert_eq!(m.id, "my_mod");
@@ -85,13 +96,13 @@ mod tests {
 
     #[test]
     fn depends_defaults_to_empty() {
-        let m = parse_manifest(r#"(id: "core", version: "0.1.0", api_version: 1)"#).unwrap();
+        let m = parse_manifest(r#"(id: "mossholm", version: "0.1.0", api_version: 1)"#).unwrap();
         assert!(m.depends.is_empty());
     }
 
     #[test]
     fn missing_field_is_rejected() {
-        let err = parse_manifest(r#"(id: "core", version: "0.1.0")"#).unwrap_err();
+        let err = parse_manifest(r#"(id: "mossholm", version: "0.1.0")"#).unwrap_err();
         assert!(err.message.contains("api_version"), "{err}");
     }
 

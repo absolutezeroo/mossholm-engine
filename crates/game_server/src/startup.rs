@@ -144,7 +144,7 @@ pub fn insert_world_rules(app: &mut App, rules: WorldRules) {
 /// setting (`VOXEL_CONTENT_DIR`, default the repo's `content/`). An existing world generates
 /// with its own snapshot, not with these settings ([`open_world`](crate::world::open_world)).
 pub fn load_core_pack(content_dir: &Path) -> anyhow::Result<(BlockRegistry, PackWorldgen)> {
-    let dir = content_dir.join("core");
+    let dir = content_dir.join(game_content::CORE_PACK_ID);
     let read = |file: &str| {
         let path = dir.join(file);
         std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))

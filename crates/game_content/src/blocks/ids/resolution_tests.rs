@@ -1,5 +1,5 @@
 //! Step B1-4: a world's rows resolved by typed content, each pack edit of the report's table
-//! (`reports/Block states B1.md`) worked on `core:oak_log`, and a proptest over successive
+//! (`reports/Block states B1.md`) worked on `mossholm:oak_log`, and a proptest over successive
 //! random edits (ids never reused nor rewritten, an edit then its revert gives the original
 //! resolution exactly).
 
@@ -31,7 +31,7 @@ const fn plain(name: &str) -> Block<'_> {
 }
 
 fn content(blocks: &[Block<'_>]) -> BlockRegistry {
-    let manifest = parse_manifest(r#"(id: "core", version: "0.1.0", api_version: 1)"#).unwrap();
+    let manifest = parse_manifest(r#"(id: "mossholm", version: "0.1.0", api_version: 1)"#).unwrap();
     let entries: Vec<BlockEntry> = std::iter::once(plain("air"))
         .chain(blocks.iter().copied())
         .map(|block| {
@@ -43,7 +43,7 @@ fn content(blocks: &[Block<'_>]) -> BlockRegistry {
                     .insert((*from).to_owned(), (*to).to_owned());
             }
             BlockEntry {
-                name: format!("core:{}", block.name),
+                name: format!("mossholm:{}", block.name),
                 solid: block.name != "air",
                 opaque: block.name != "air",
                 breakable: block.name != "air",
@@ -97,23 +97,32 @@ const LOG_AXIS: Block<'static> = Block {
 
 #[test]
 fn a_bare_log_keeps_its_id_when_logs_gain_an_axis() {
-    let world =
-        assign_block_ids(&content(&[LOG_AXIS]), &rows(&["core:air", "core:oak_log"])).unwrap();
+    let world = assign_block_ids(
+        &content(&[LOG_AXIS]),
+        &rows(&["mossholm:air", "mossholm:oak_log"]),
+    )
+    .unwrap();
     let log = &world.registry;
-    assert_eq!(states(&world)[1].as_deref(), Some("core:oak_log[axis=y]"));
+    assert_eq!(
+        states(&world)[1].as_deref(),
+        Some("mossholm:oak_log[axis=y]")
+    );
     assert_eq!(
         log.canonical(BlockId(1)),
         BlockId(1),
         "the old row is canonical"
     );
     let new: Vec<&str> = world.new_rows.iter().map(|row| row.name.as_str()).collect();
-    assert_eq!(new, ["core:oak_log[axis=x]", "core:oak_log[axis=z]"]);
+    assert_eq!(
+        new,
+        ["mossholm:oak_log[axis=x]", "mossholm:oak_log[axis=z]"]
+    );
     assert_eq!(
         world.resolutions,
         [Resolution {
             id: BlockId(1),
-            key: "core:oak_log".to_owned(),
-            state: "core:oak_log[axis=y]".to_owned(),
+            key: "mossholm:oak_log".to_owned(),
+            state: "mossholm:oak_log[axis=y]".to_owned(),
             how: vec![HowResolved::DefaultFilled("axis".to_owned())],
         }]
     );
@@ -122,10 +131,10 @@ fn a_bare_log_keeps_its_id_when_logs_gain_an_axis() {
 #[test]
 fn a_removed_value_goes_to_its_alias_or_the_default() {
     let table = rows(&[
-        "core:air",
-        "core:oak_log[axis=x]",
-        "core:oak_log[axis=y]",
-        "core:oak_log[axis=z]",
+        "mossholm:air",
+        "mossholm:oak_log[axis=x]",
+        "mossholm:oak_log[axis=y]",
+        "mossholm:oak_log[axis=z]",
     ]);
     // `z` removed without an alias: the default `y`, already named by id 2: an alias.
     let without = assign_block_ids(
@@ -169,10 +178,10 @@ fn a_removed_value_goes_to_its_alias_or_the_default() {
 #[test]
 fn a_removed_property_makes_aliases_and_adding_it_back_restores_every_row() {
     let table = rows(&[
-        "core:air",
-        "core:oak_log[axis=x]",
-        "core:oak_log[axis=y]",
-        "core:oak_log[axis=z]",
+        "mossholm:air",
+        "mossholm:oak_log[axis=x]",
+        "mossholm:oak_log[axis=y]",
+        "mossholm:oak_log[axis=z]",
     ]);
     let removed = assign_block_ids(&content(&[plain("oak_log")]), &table).unwrap();
     assert_eq!(
@@ -187,10 +196,10 @@ fn a_removed_property_makes_aliases_and_adding_it_back_restores_every_row() {
     assert_eq!(
         states(&back),
         [
-            Some("core:air".to_owned()),
-            Some("core:oak_log[axis=x]".to_owned()),
-            Some("core:oak_log[axis=y]".to_owned()),
-            Some("core:oak_log[axis=z]".to_owned()),
+            Some("mossholm:air".to_owned()),
+            Some("mossholm:oak_log[axis=x]".to_owned()),
+            Some("mossholm:oak_log[axis=y]".to_owned()),
+            Some("mossholm:oak_log[axis=z]".to_owned()),
         ]
     );
     assert!(back.resolutions.is_empty() && back.new_rows.is_empty());
@@ -198,27 +207,34 @@ fn a_removed_property_makes_aliases_and_adding_it_back_restores_every_row() {
 
 #[test]
 fn a_renamed_block_resolves_through_its_alias() {
-    let table = rows(&["core:air", "core:old_log[axis=x]", "core:old_log[axis=y]"]);
+    let table = rows(&[
+        "mossholm:air",
+        "mossholm:old_log[axis=x]",
+        "mossholm:old_log[axis=y]",
+    ]);
     let world = assign_block_ids(
         &content(&[Block {
-            aliases: &["core:old_log"],
+            aliases: &["mossholm:old_log"],
             ..LOG_AXIS
         }]),
         &table,
     )
     .unwrap();
-    assert_eq!(states(&world)[1].as_deref(), Some("core:oak_log[axis=x]"));
+    assert_eq!(
+        states(&world)[1].as_deref(),
+        Some("mossholm:oak_log[axis=x]")
+    );
     assert_eq!(world.registry.canonical(BlockId(1)), BlockId(1));
     assert_eq!(world.resolutions[0].how, [HowResolved::BlockAlias]);
     // Only `z` had no old row.
     let new: Vec<&str> = world.new_rows.iter().map(|row| row.name.as_str()).collect();
-    assert_eq!(new, ["core:oak_log[axis=z]"]);
+    assert_eq!(new, ["mossholm:oak_log[axis=z]"]);
     assert!(world.placeholders.is_empty());
     // Without the alias: placeholders, keys kept.
     let gone = assign_block_ids(&content(&[LOG_AXIS]), &table).unwrap();
     assert_eq!(
         gone.placeholders,
-        ["core:old_log[axis=x]", "core:old_log[axis=y]"]
+        ["mossholm:old_log[axis=x]", "mossholm:old_log[axis=y]"]
     );
 }
 
@@ -226,10 +242,10 @@ fn a_renamed_block_resolves_through_its_alias() {
 fn a_property_the_block_lost_is_dropped_and_a_bad_key_refused() {
     let world = assign_block_ids(
         &content(&[plain("stone")]),
-        &rows(&["core:air", "core:stone[polished=true]"]),
+        &rows(&["mossholm:air", "mossholm:stone[polished=true]"]),
     )
     .unwrap();
-    assert_eq!(states(&world)[1].as_deref(), Some("core:stone"));
+    assert_eq!(states(&world)[1].as_deref(), Some("mossholm:stone"));
     assert_eq!(
         world.resolutions[0].how,
         [HowResolved::DroppedProperty("polished".to_owned())]
@@ -237,7 +253,7 @@ fn a_property_the_block_lost_is_dropped_and_a_bad_key_refused() {
     assert!(matches!(
         assign_block_ids(
             &content(&[plain("stone")]),
-            &rows(&["core:air", "core:stone[x"])
+            &rows(&["mossholm:air", "mossholm:stone[x"])
         ),
         Err(BlockTableError::BadKey { id: 1, .. })
     ));
@@ -319,4 +335,75 @@ proptest! {
             prop_assert_eq!(&now[..old_table.len()], &old_resolved[..]);
         }
     }
+}
+
+/// Step B1-4b: a world made when the base pack was `core` (its rows `core:air` at 0,
+/// `core:stone`...) opens with the `mossholm` pack: the same ids, every row resolved through
+/// the pack's `former_ids`, nothing appended, no placeholder.
+#[test]
+fn a_world_of_the_core_pack_keeps_its_ids_under_mossholm() {
+    use crate::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
+
+    let content = crate::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap();
+    let old: Vec<String> = content
+        .iter()
+        .map(|(_, name, _, _)| name.replacen("mossholm:", "core:", 1))
+        .collect();
+    let keys: Vec<&str> = old.iter().map(String::as_str).collect();
+    let world = assign_block_ids(&content, &rows(&keys)).unwrap();
+    assert!(world.placeholders.is_empty(), "{:?}", world.placeholders);
+    assert!(world.new_rows.is_empty());
+    for (id, name) in content.ids().zip(&old) {
+        assert_eq!(
+            world.registry.name(id),
+            Some(name.as_str()),
+            "the row keeps its key"
+        );
+        assert_eq!(
+            world.registry.state_key(id),
+            content.state_key(id),
+            "{name}"
+        );
+    }
+    assert_eq!(world.registry.name(BlockId::AIR), Some("core:air"));
+    assert!(
+        world
+            .resolutions
+            .iter()
+            .all(|r| r.how == [HowResolved::BlockAlias])
+    );
+}
+
+/// Step B1-4b: a world's worldgen snapshot of the `core` era (`core:stone`...) and the renamed
+/// pack's (`mossholm:stone`...) name the same blocks through the world's registry, so the
+/// world still opens; a real change of a block still differs.
+#[test]
+fn a_core_era_worldgen_snapshot_equals_the_renamed_packs() {
+    use crate::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
+    const CORE_WORLDGEN: &str = include_str!("../../../../../content/mossholm/worldgen.ron");
+
+    let content = crate::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap();
+    let keys: Vec<String> = content
+        .iter()
+        .map(|(_, name, _, _)| name.replacen("mossholm:", "core:", 1))
+        .collect();
+    let world = assign_block_ids(
+        &content,
+        &rows(&keys.iter().map(String::as_str).collect::<Vec<_>>()),
+    )
+    .unwrap();
+    let pack = crate::load_worldgen(CORE_WORLDGEN, &content).unwrap();
+    let old_text = CORE_WORLDGEN.replace("\"mossholm:", "\"core:");
+    let old = crate::load_worldgen(&old_text, &world.registry).unwrap();
+    assert_ne!(old, pack, "the names differ as written");
+    assert_eq!(
+        old.with_canonical_blocks(&world.registry),
+        pack.with_canonical_blocks(&world.registry)
+    );
+    let mut changed = pack.clone();
+    changed.default_block = "mossholm:dirt".to_owned();
+    assert_ne!(
+        old.with_canonical_blocks(&world.registry),
+        changed.with_canonical_blocks(&world.registry)
+    );
 }

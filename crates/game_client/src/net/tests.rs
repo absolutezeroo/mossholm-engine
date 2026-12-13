@@ -261,7 +261,7 @@ fn one_block_world(stone: BlockId) -> Vec<WorldToClient> {
 #[test]
 fn received_chunks_are_stored_meshed_and_unloaded() {
     let mut net = Net::new();
-    let stone = net.block("core:stone");
+    let stone = net.block("mossholm:stone");
     net.send(one_block_world(stone));
     net.step_until(|net| {
         net.client
@@ -623,7 +623,7 @@ fn a_block_id_outside_the_registry_disconnects_the_client() {
 
     for case in ["chunk", "block change", "edit refusal"] {
         let mut net = Net::new();
-        let stone = net.block("core:stone");
+        let stone = net.block("mossholm:stone");
         net.send(one_block_world(stone));
         net.step_until(|net| net.client_world().block(BlockPos::new(5, 5, 5)) == Some(stone));
         let unknown = BlockId(u16::try_from(net.registry.len()).unwrap());

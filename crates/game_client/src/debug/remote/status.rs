@@ -357,7 +357,7 @@ mod tests {
                 face: Some(Face::PosY),
                 distance: 2.0,
             }),
-            target_name: Some("core:grass".to_owned()),
+            target_name: Some("mossholm:grass".to_owned()),
             chunks_loaded: 10,
             chunks_meshed: 4,
             view_distance: ViewDistanceStatus {
@@ -422,7 +422,7 @@ mod tests {
         assert_eq!(value["free_camera"]["position"], json!([1.0, 2.0, 3.0]));
         assert_eq!(value["free_camera"]["yaw_deg"], json!(90.0));
         assert_eq!(value["target"]["face"], json!("up (+Y)"));
-        assert_eq!(value["target"]["name"], json!("core:grass"));
+        assert_eq!(value["target"]["name"], json!("mossholm:grass"));
         assert_eq!(value["chunks"], json!({"loaded": 10, "meshed": 4}));
         assert_eq!(
             value["view_distance"],

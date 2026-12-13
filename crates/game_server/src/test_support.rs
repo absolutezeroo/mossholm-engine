@@ -108,7 +108,7 @@ pub(crate) fn core_pack() -> (BlockRegistry, PackWorldgen) {
 pub(crate) fn core_generator() -> WorldGenerator {
     let registry = game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap();
     let worldgen = game_content::load_worldgen(
-        include_str!("../../../content/core/worldgen.ron"),
+        include_str!("../../../content/mossholm/worldgen.ron"),
         &registry,
     )
     .unwrap();

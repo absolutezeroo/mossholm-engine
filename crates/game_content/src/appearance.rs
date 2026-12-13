@@ -24,7 +24,7 @@ const _: () = assert!(MAX_TEXTURE_LAYERS == 256);
 /// One block's appearance, the contents of `assets/blocks/<name>.ron`:
 ///
 /// ```ron
-/// // content/core/assets/blocks/grass.ron: the look of `core:grass`
+/// // content/mossholm/assets/blocks/grass.ron: the look of `mossholm:grass`
 /// (
 ///     textures: top_bottom_side(top: "grass_top", bottom: "dirt", side: "dirt"),
 ///     tint: (faces: [up], color: "#8cb950"),
@@ -32,7 +32,7 @@ const _: () = assert!(MAX_TEXTURE_LAYERS == 256);
 /// )
 /// ```
 ///
-/// As for gameplay files, the block comes from the path (`core:` + file stem). A texture name
+/// As for gameplay files, the block comes from the path (`mossholm:` + file stem). A texture name
 /// is the stem of a PNG in the pack's `assets/textures/blocks/` (`"stone"` is `stone.png`).
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -194,13 +194,13 @@ pub struct ResolvedAppearances {
 /// Parses, validates and resolves the `core` pack's appearance files against `registry`. No
 /// I/O: the caller reads the disk, as for [`load_core_pack`](crate::load_core_pack).
 ///
-/// - `pack_dir` is only used in messages (`content/core`).
+/// - `pack_dir` is only used in messages (`content/mossholm`).
 /// - `appearance_files`: `(file name, contents)` of `assets/blocks/`, listed like `blocks/`
 ///   (every entry but dotfiles, a subfolder as `name/`, sorted).
 /// - `texture_files`: the file names in `assets/textures/blocks/`, listed the same way. Their
 ///   pixels are the client's business (size checks, mipmaps); here they are only names.
 ///
-/// Every block but `core:air` needs an appearance, except a world's placeholders (flag
+/// Every block but `mossholm:air` needs an appearance, except a world's placeholders (flag
 /// `UNKNOWN`, a block no pack defines anymore, ADR 0009), which get the missing texture and
 /// may not have one. All errors are reported at once, each
 /// naming its file, with the line of the offending value for unknown names. The strict check
@@ -265,7 +265,7 @@ pub struct PackAppearances {
     /// The overlaid layers, after the textures (layer `textures.len() + 1` onwards), sorted:
     /// the client composes each from its two textures.
     pub overlaid: Vec<OverlaidLayer>,
-    /// Each file's appearance, by block name (`core:stone`).
+    /// Each file's appearance, by block name (`mossholm:stone`).
     by_name: BTreeMap<String, BlockAppearance>,
 }
 
@@ -399,7 +399,7 @@ fn read_entries<S: AsRef<str>>(
         if name == AIR_NAME {
             errors.push(ContentError::OutOfRange {
                 at: file,
-                expected: "no appearance for `core:air`, which is never drawn",
+                expected: "no appearance for `mossholm:air`, which is never drawn",
             });
             continue;
         }
@@ -610,7 +610,7 @@ mod tests {
         crate::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap()
     }
 
-    /// A registry of air, `core:a` and `core:b`.
+    /// A registry of air, `mossholm:a` and `mossholm:b`.
     fn small_registry() -> BlockRegistry {
         let files = [
             ("a.ron", "(color: (1, 2, 3))"),
@@ -653,7 +653,9 @@ mod tests {
             let i = resolved.textures.iter().position(|t| t == name).unwrap();
             u16::try_from(i + 1).unwrap()
         };
-        let grass = resolved.blocks.get(registry.id_of("core:grass").unwrap());
+        let grass = resolved
+            .blocks
+            .get(registry.id_of("mossholm:grass").unwrap());
         assert_eq!(grass.face(Face::PosY).layer, layer("grass_top"));
         assert!(grass.face(Face::PosY).flags.contains(FaceFlags::TINTED));
         assert_eq!(grass.face(Face::NegY).layer, layer("dirt"));
@@ -676,7 +678,9 @@ mod tests {
         assert_eq!(grass.tint, [0x8c, 0xb9, 0x50]);
         // No face turns: the top tiles with itself and stays aligned with the side's fringe.
         assert_eq!(grass.random_rotation, [false; 6]);
-        let log = resolved.blocks.get(registry.id_of("core:oak_log").unwrap());
+        let log = resolved
+            .blocks
+            .get(registry.id_of("mossholm:oak_log").unwrap());
         assert_eq!(log.face(Face::PosY).layer, layer("oak_log_top"));
         assert_eq!(log.face(Face::NegY).layer, layer("oak_log_top"));
         assert_eq!(log.face(Face::PosZ).layer, layer("oak_log_side"));
@@ -687,9 +691,9 @@ mod tests {
                 .get(registry.id_of(name).unwrap())
                 .random_rotation
         };
-        assert_eq!(rotation_of("core:dirt"), [true; 6]);
+        assert_eq!(rotation_of("mossholm:dirt"), [true; 6]);
         assert_eq!(
-            rotation_of("core:stone"),
+            rotation_of("mossholm:stone"),
             rotating(&[Face::PosY, Face::NegY]),
             "baked light from above: sides stay upright"
         );
@@ -706,12 +710,12 @@ mod tests {
         }
     }
 
-    /// A world that still holds `core:gone`, a block its pack no longer defines (ADR 0009):
+    /// A world that still holds `mossholm:gone`, a block its pack no longer defines (ADR 0009):
     /// the placeholder needs no appearance file, gets the missing texture, and a leftover
     /// file for it is still an unknown block.
     #[test]
     fn a_world_placeholder_needs_no_appearance() {
-        let table: Vec<_> = ["core:air", "core:gone", "core:a", "core:b"]
+        let table: Vec<_> = ["mossholm:air", "mossholm:gone", "mossholm:a", "mossholm:b"]
             .iter()
             .enumerate()
             .map(|(i, name)| game_voxel::BlockNameRow {
@@ -720,7 +724,7 @@ mod tests {
             })
             .collect();
         let world = crate::assign_block_ids(&small_registry(), &table).unwrap();
-        assert_eq!(world.placeholders, ["core:gone"]);
+        assert_eq!(world.placeholders, ["mossholm:gone"]);
         let a = ("a.ron", r#"(textures: all("dirt"))"#);
         let resolved =
             load_core_appearances(CORE_DIR, &world.registry, &[a, B_STONE], TEXTURES).unwrap();
@@ -729,7 +733,7 @@ mod tests {
         let leftover = ("gone.ron", r#"(textures: all("dirt"))"#);
         match load_core_appearances(CORE_DIR, &world.registry, &[a, B_STONE, leftover], TEXTURES) {
             Err(LoadError::Invalid(errors)) => assert!(
-                matches!(&errors[..], [ContentError::UnknownBlock { name, .. }] if name == "core:gone"),
+                matches!(&errors[..], [ContentError::UnknownBlock { name, .. }] if name == "mossholm:gone"),
                 "{errors:?}"
             ),
             other => panic!("expected an unknown block, got {other:?}"),
@@ -934,10 +938,11 @@ mod tests {
         assert_eq!(shown.len(), 2, "{shown:#?}");
         assert_eq!(
             shown[0],
-            "content/core/assets/blocks/a.ron:3: random_rotation: must not be empty"
+            "content/mossholm/assets/blocks/a.ron:3: random_rotation: must not be empty"
         );
         assert!(
-            shown[1].starts_with("content/core/assets/blocks/b.ron:3:") && shown[1].contains("top"),
+            shown[1].starts_with("content/mossholm/assets/blocks/b.ron:3:")
+                && shown[1].contains("top"),
             "{}",
             shown[1]
         );
@@ -957,12 +962,12 @@ mod tests {
             found,
             [
                 ContentError::UnknownName {
-                    at: "content/core/assets/blocks/a.ron:5: textures.side".into(),
+                    at: "content/mossholm/assets/blocks/a.ron:5: textures.side".into(),
                     kind: "texture",
                     name: "cobble".into(),
                 },
                 ContentError::UnknownName {
-                    at: "content/core/assets/blocks/b.ron:2: textures".into(),
+                    at: "content/mossholm/assets/blocks/b.ron:2: textures".into(),
                     kind: "texture",
                     name: "granite".into(),
                 },
@@ -970,7 +975,7 @@ mod tests {
         );
         assert_eq!(
             found[0].to_string(),
-            "content/core/assets/blocks/a.ron:5: textures.side: unknown texture `cobble`"
+            "content/mossholm/assets/blocks/a.ron:5: textures.side: unknown texture `cobble`"
         );
     }
 
@@ -981,12 +986,12 @@ mod tests {
             found,
             [
                 ContentError::OutOfRange {
-                    at: "content/core/assets/blocks/air.ron".into(),
-                    expected: "no appearance for `core:air`, which is never drawn",
+                    at: "content/mossholm/assets/blocks/air.ron".into(),
+                    expected: "no appearance for `mossholm:air`, which is never drawn",
                 },
                 ContentError::MissingEntry {
-                    at: "content/core/assets/blocks".into(),
-                    name: "core:a".into(),
+                    at: "content/mossholm/assets/blocks".into(),
+                    name: "mossholm:a".into(),
                 },
             ]
         );
@@ -1002,8 +1007,8 @@ mod tests {
         assert_eq!(
             found,
             [ContentError::UnknownBlock {
-                at: "content/core/assets/blocks/c.ron".into(),
-                name: "core:c".into(),
+                at: "content/mossholm/assets/blocks/c.ron".into(),
+                name: "mossholm:c".into(),
             }]
         );
     }
@@ -1022,22 +1027,22 @@ mod tests {
         assert_eq!(shown.len(), 4, "{shown:#?}");
         assert_eq!(
             shown[0],
-            "content/core/assets/blocks/a.ron:3: tint.faces: must not be empty"
+            "content/mossholm/assets/blocks/a.ron:3: tint.faces: must not be empty"
         );
         assert_eq!(
             shown[1],
-            "content/core/assets/blocks/a.ron:3: tint.color: invalid colour `#9AA82E`, expected \
+            "content/mossholm/assets/blocks/a.ron:3: tint.color: invalid colour `#9AA82E`, expected \
              `#rrggbb` (lowercase)"
         );
         assert!(
-            shown[2].starts_with("content/core/assets/blocks/b.ron:1:")
+            shown[2].starts_with("content/mossholm/assets/blocks/b.ron:1:")
                 && shown[2].contains("Unexpected field named `color`"),
             "{}",
             shown[2]
         );
         assert_eq!(
             shown[3],
-            "content/core/assets/blocks/B.ron: invalid file name, expected `[a-z0-9_]+.ron` \
+            "content/mossholm/assets/blocks/B.ron: invalid file name, expected `[a-z0-9_]+.ron` \
              directly in the folder"
         );
     }
@@ -1072,10 +1077,10 @@ mod tests {
         assert_eq!(
             files,
             [
-                "content/core/assets/textures/blocks/Stone.png",
-                "content/core/assets/textures/blocks/stone.png.bak",
-                "content/core/assets/textures/blocks/stone.jpg",
-                "content/core/assets/textures/blocks/old/",
+                "content/mossholm/assets/textures/blocks/Stone.png",
+                "content/mossholm/assets/textures/blocks/stone.png.bak",
+                "content/mossholm/assets/textures/blocks/stone.jpg",
+                "content/mossholm/assets/textures/blocks/old/",
             ]
         );
     }
@@ -1162,7 +1167,7 @@ mod tests {
             ["dirt", "stone"],
             "every file's textures are layers"
         );
-        // air, `core:a` (a file), `core:b` (no file, map colour (1, 2, 3)), and a placeholder.
+        // air, `mossholm:a` (a file), `mossholm:b` (no file, map colour (1, 2, 3)), and a placeholder.
         let registry = BlockRegistry::new(vec![
             game_voxel::BlockDef {
                 name: AIR_NAME.to_owned(),
@@ -1170,24 +1175,24 @@ mod tests {
                 color: [0; 3],
             },
             game_voxel::BlockDef {
-                name: "core:a".to_owned(),
+                name: "mossholm:a".to_owned(),
                 flags: BlockFlags::SOLID,
                 color: [9; 3],
             },
             game_voxel::BlockDef {
-                name: "core:b".to_owned(),
+                name: "mossholm:b".to_owned(),
                 flags: BlockFlags::SOLID,
                 color: [1, 2, 3],
             },
             game_voxel::BlockDef {
-                name: "core:old".to_owned(),
+                name: "mossholm:old".to_owned(),
                 flags: BlockFlags::UNKNOWN_BLOCK,
                 color: crate::UNKNOWN_BLOCK_COLOR,
             },
         ])
         .unwrap();
         let resolved = pack.resolve(&registry);
-        assert_eq!(resolved.missing, ["core:b"]);
+        assert_eq!(resolved.missing, ["mossholm:b"]);
         let a = resolved.blocks.get(BlockId(1));
         assert!(
             a.faces.iter().all(|face| face.layer == 2),

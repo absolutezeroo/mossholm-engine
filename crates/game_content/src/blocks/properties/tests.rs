@@ -41,7 +41,7 @@ fn enumeration(values: &[&str]) -> PropertyKind {
 #[test]
 fn properties_expand_in_canonical_order_with_their_default() {
     let def = typed(
-        "core:furnace",
+        "mossholm:furnace",
         &kinds(&[
             ("lit", PropertyKind::Bool),
             ("facing", enumeration(&["north", "east", "south", "west"])),
@@ -58,18 +58,18 @@ fn properties_expand_in_canonical_order_with_their_default() {
     assert_eq!(def.state_keys().len(), 3 * 4 * 2);
     assert_eq!(
         def.state_keys()[0],
-        "core:furnace[age=1,facing=north,lit=false]"
+        "mossholm:furnace[age=1,facing=north,lit=false]"
     );
     // No property: one state, the bare name.
-    let stone = typed("core:stone", &BTreeMap::new(), &BTreeMap::new()).unwrap();
-    assert_eq!(stone.state_keys(), ["core:stone"]);
+    let stone = typed("mossholm:stone", &BTreeMap::new(), &BTreeMap::new()).unwrap();
+    assert_eq!(stone.state_keys(), ["mossholm:stone"]);
 }
 
 /// Every problem of a block is reported at once.
 #[test]
 fn every_property_error_is_reported() {
     let errors = typed(
-        "core:thing",
+        "mossholm:thing",
         &kinds(&[
             ("Bad", PropertyKind::Bool),
             ("empty", enumeration(&[])),
@@ -103,14 +103,14 @@ fn every_property_error_is_reported() {
 fn too_many_states_are_refused_before_expanding() {
     let five = || PropertyKind::Int(0, 4);
     let errors = typed(
-        "core:thing",
+        "mossholm:thing",
         &kinds(&[("a", five()), ("b", five()), ("c", five())]),
         &BTreeMap::new(),
     )
     .unwrap_err();
     assert!(matches!(errors[..], [ContentError::TooManyStates { .. }]));
     let wide = typed(
-        "core:thing",
+        "mossholm:thing",
         &kinds(&[("a", PropertyKind::Int(0, 255))]),
         &BTreeMap::new(),
     )
@@ -123,7 +123,7 @@ fn too_many_states_are_refused_before_expanding() {
 fn a_state_key_past_the_name_bound_is_refused() {
     let long = "x".repeat(40);
     let errors = typed(
-        &format!("core:{long}"),
+        &format!("mossholm:{long}"),
         &kinds(&[("property_name", enumeration(&[&long]))]),
         &BTreeMap::new(),
     )
@@ -136,7 +136,7 @@ fn a_state_key_past_the_name_bound_is_refused() {
 #[test]
 fn value_aliases_go_into_the_type_and_bad_ones_are_refused() {
     let mut block = BlockEntry {
-        name: "core:furnace".to_owned(),
+        name: "mossholm:furnace".to_owned(),
         solid: true,
         opaque: true,
         breakable: true,
@@ -144,14 +144,14 @@ fn value_aliases_go_into_the_type_and_bad_ones_are_refused() {
         color: [0; 3],
         properties: kinds(&[("facing", enumeration(&["north", "east"]))]),
         default: BTreeMap::new(),
-        aliases: vec!["core:old_furnace".to_owned()],
+        aliases: vec!["mossholm:old_furnace".to_owned()],
         value_aliases: BTreeMap::from([(
             "facing".to_owned(),
             BTreeMap::from([("north_east".to_owned(), "north".to_owned())]),
         )]),
     };
     let def = super::block_type(&block).unwrap();
-    assert_eq!(def.aliases, ["core:old_furnace"]);
+    assert_eq!(def.aliases, ["mossholm:old_furnace"]);
     assert_eq!(
         def.value_aliases,
         [game_voxel::ValueAlias {

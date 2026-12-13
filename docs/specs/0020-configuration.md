@@ -31,11 +31,11 @@ Done with step S4a-1 of `reports/Persistence.md` (ADR 0020 amendment of 2026-12-
 
 - A world directory (`worlds/<name>/`, name from `server.ron`, `VOXEL_WORLD` override). At creation: `world.ron` written once (version, seed, radius, worldgen settings snapshot and hash, algorithm version, pack list and content hash, spawn point, opened-by history). At load: the stored snapshot is used for generation; a different seed, radius or worldgen hash requested by file, env or CLI is an error that names both values.
 - Atomic write (temp file + rename), `.bak` before a migration rewrite.
-- Tests: create then reopen gives identical chunks; reopening with another seed fails; tuning `content/core/worldgen.ron` does not change an existing world.
+- Tests: create then reopen gives identical chunks; reopening with another seed fails; tuning `content/mossholm/worldgen.ron` does not change an existing world.
 
 ## C3. Worldgen values still in code (`game_content` + `game_worldgen`) (done)
 
-Done with these names: `default_block` (stone), `shore_block` (sand near sea level), `surface_depth` (1 to 32), `bedrock: Option<(block, max_layers, salt)>` (`max_layers` 1 to 32, salt unique among the noise salts; `None` replaces "no `core:bedrock` block in the registry" as the way to have no floor). Every block named must exist in the registry. The shipped file keeps `version: 1`: chunks do not change, and the goldens did not move.
+Done with these names: `default_block` (stone), `shore_block` (sand near sea level), `surface_depth` (1 to 32), `bedrock: Option<(block, max_layers, salt)>` (`max_layers` 1 to 32, salt unique among the noise salts; `None` replaces "no `mossholm:bedrock` block in the registry" as the way to have no floor). Every block named must exist in the registry. The shipped file keeps `version: 1`: chunks do not change, and the goldens did not move.
 
 - `worldgen.ron` gains `surface_depth`, `bedrock_layers`, the bedrock salt name and the block names (stone, sand/filler defaults, bedrock); validation ranges; `version` bump of the shipped file.
 - The frozen copy `tests/data/worldgen.ron` gains the same values with the current constants: **goldens must not move** (proof that the move is a pure refactor).

@@ -20,7 +20,7 @@ static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(|| {
 #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
 static SETTINGS: LazyLock<WorldgenSettings> = LazyLock::new(|| {
     game_content::load_worldgen(
-        include_str!("../../../content/core/worldgen.ron"),
+        include_str!("../../../content/mossholm/worldgen.ron"),
         &REGISTRY,
     )
     .expect("the core worldgen settings load")

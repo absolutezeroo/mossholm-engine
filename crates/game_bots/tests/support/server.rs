@@ -73,7 +73,7 @@ fn flat_world(stone: BlockId) -> ServerWorld {
 /// that address.
 pub fn server(now: Instant, join: JoinLimits) -> (App, SocketAddr) {
     let registry = registry();
-    let stone = registry.id_of("core:stone").unwrap();
+    let stone = registry.id_of("mossholm:stone").unwrap();
     let mut server = App::new();
     server.add_plugins((MinimalPlugins, ServerPlugin));
     // As `add_server_plugins` does: a failed bind is logged, never a panic.

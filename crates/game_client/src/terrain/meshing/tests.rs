@@ -24,7 +24,9 @@ fn registry() -> BlockRegistry {
 }
 
 fn stone(registry: &BlockRegistry) -> BlockId {
-    registry.id_of("core:stone").expect("core:stone exists")
+    registry
+        .id_of("mossholm:stone")
+        .expect("mossholm:stone exists")
 }
 
 /// Air with one stone block: not uniform, so never [`known_empty`].

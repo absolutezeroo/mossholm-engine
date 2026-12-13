@@ -103,7 +103,7 @@ Read `docs/PITFALLS.md` (defects reviews found here, by cause). Then list the st
 - Disable a lint without `#[expect(clippy::…, reason = "…")]`, weaken a test to make it pass, rerun a flaky test until it goes green.
 - Read or display `.env`, `secrets/`, tokens or passwords; log personal data.
 - `git push --force`, rewrite history, publish crates.
-- Make the repository public or push it to a public remote: it contains purchased assets whose licence forbids it (`content/core/models/items/primitive_tools/source/LICENSE.txt`).
+- Make the repository public or push it to a public remote: it contains purchased assets whose licence forbids it (`content/mossholm/models/items/primitive_tools/source/LICENSE.txt`).
 - Make a server reachable beyond the local machine or the local network before the X1 security gate (lightyear 0.31.0 has known vulnerabilities, ADR 0003, INV-20).
 - Make large unrequested refactors. When in doubt about a rule, ask rather than guess.
 

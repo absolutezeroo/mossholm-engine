@@ -159,7 +159,7 @@ impl Game {
         views: [ViewDistance; 2],
     ) -> Self {
         let now = Instant::now();
-        let stone = registry.id_of("core:stone").unwrap();
+        let stone = registry.id_of("mossholm:stone").unwrap();
 
         let mut server = App::new();
         server.add_plugins((MinimalPlugins, ServerPlugin));

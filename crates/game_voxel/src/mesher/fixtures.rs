@@ -12,7 +12,7 @@ use crate::spatial::coords::ChunkPos;
 /// Solid and opaque, like terrain blocks: hides the faces it touches and darkens the AO.
 pub(super) const OPAQUE: BlockFlags = BlockFlags::SOLID.union(BlockFlags::OPAQUE);
 
-/// `core:air` as id 0, then `blocks` in order as ids 1, 2... (black map colour: the meshers
+/// `mossholm:air` as id 0, then `blocks` in order as ids 1, 2... (black map colour: the meshers
 /// read only the flags).
 pub(super) fn registry(blocks: &[(&str, BlockFlags)]) -> BlockRegistry {
     let def = |name: &str, flags| BlockDef {

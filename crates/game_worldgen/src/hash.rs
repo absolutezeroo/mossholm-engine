@@ -11,7 +11,7 @@ pub(crate) const fn splitmix64(x: u64) -> u64 {
     z ^ (z >> 31)
 }
 
-/// Salt derived from a string id such as `core:height`, never from a registry index:
+/// Salt derived from a string id such as `mossholm:height`, never from a registry index:
 /// adding a pack must not reshuffle what other ids generate.
 /// `const` so salts are computed at compile time.
 pub(crate) const fn salt(id: &str) -> u64 {

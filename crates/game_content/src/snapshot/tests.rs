@@ -50,7 +50,9 @@ fn the_core_snapshot_round_trips_to_the_same_registry_and_hash() {
 /// `PROTOCOL_VERSION` before the expected bytes are updated.
 #[test]
 fn the_preimage_layout_is_pinned() {
-    let registry = registry(&[(AIR_NAME, 0, [0, 0, 0]), ("core:stone", 0b11, [1, 2, 3])]);
+    // Names of the `core` era (the legacy air name is still valid at id 0): the pinned bytes
+    // stay those of the format, whatever the base pack is called.
+    let registry = registry(&[("core:air", 0, [0, 0, 0]), ("core:stone", 0b11, [1, 2, 3])]);
     let expected = [
         &[CONTENT_HASH_VERSION, 2, 8][..],
         b"core:air",
@@ -116,7 +118,10 @@ fn bytes_after_the_definitions_are_refused() {
 /// canonical encoding differs from the bytes, so two byte strings would share a meaning.
 #[test]
 fn a_non_canonical_encoding_is_refused() {
-    let registry = registry(&[(AIR_NAME, 0, [0, 0, 0]), ("core:stone", 0b11, [1, 2, 3])]);
+    let registry = registry(&[
+        (AIR_NAME, 0, [0, 0, 0]),
+        ("mossholm:stone", 0b11, [1, 2, 3]),
+    ]);
     let canonical = encode_preimage(&registry);
     let (&version, rest) = canonical.split_first().unwrap();
     let (&count, rest) = rest.split_first().unwrap();
@@ -146,8 +151,8 @@ fn another_content_version_is_refused() {
 #[test]
 fn an_invalid_registry_is_refused() {
     // A long name and an unknown flag bit, as a hostile server would write them.
-    let long = format!("core:{}", "a".repeat(MAX_BLOCK_NAME_LEN));
-    for (name, flags) in [(long.as_str(), 0), ("core:x", 1 << 6), ("Core:x", 0)] {
+    let long = format!("mossholm:{}", "a".repeat(MAX_BLOCK_NAME_LEN));
+    for (name, flags) in [(long.as_str(), 0), ("mossholm:x", 1 << 6), ("Core:x", 0)] {
         let preimage = [
             vec![CONTENT_HASH_VERSION],
             postcard::to_stdvec(&ContentPreimage {
@@ -262,7 +267,10 @@ fn more_than_65536_entries_are_refused_while_decoding() {
 /// first. A preimage with two faults shows which check ran first.
 #[test]
 fn a_snapshot_is_hashed_last_and_a_cached_file_first() {
-    let registry = registry(&[(AIR_NAME, 0, [0, 0, 0]), ("core:stone", 0b11, [1, 2, 3])]);
+    let registry = registry(&[
+        (AIR_NAME, 0, [0, 0, 0]),
+        ("mossholm:stone", 0b11, [1, 2, 3]),
+    ]);
     let canonical = encode_preimage(&registry);
     let (&version, rest) = canonical.split_first().unwrap();
     let (&count, rest) = rest.split_first().unwrap();

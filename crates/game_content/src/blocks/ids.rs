@@ -99,7 +99,7 @@ pub enum BlockTableError {
 /// added in: pack load order, then name, then state index). See the module for the rules.
 ///
 /// - An empty table (a new world) takes the content's ids as they are.
-/// - An id is never reused nor its row rewritten; `core:air` stays 0.
+/// - An id is never reused nor its row rewritten; `mossholm:air` stays 0.
 /// - Same inputs, same result (no `HashMap` order).
 /// - An untyped content registry (`BlockRegistry::new`) matches keys exactly.
 pub fn assign_block_ids(
@@ -115,7 +115,7 @@ pub fn assign_block_ids(
         }
     }
     if let Some(first) = table.first()
-        && first.name != AIR_NAME
+        && !game_voxel::is_air_name(&first.name)
     {
         return Err(BlockTableError::FirstNotAir(first.name.clone()));
     }
@@ -382,60 +382,68 @@ mod tests {
 
     #[test]
     fn a_new_world_takes_the_content_ids() {
-        let content = content(&["core:dirt", "core:stone"]);
+        let content = content(&["mossholm:dirt", "mossholm:stone"]);
         let world = assign_block_ids(&content, &[]).unwrap();
         assert_eq!(world.registry, content);
-        assert_eq!(world.new_rows, rows(&[AIR_NAME, "core:dirt", "core:stone"]));
+        assert_eq!(
+            world.new_rows,
+            rows(&[AIR_NAME, "mossholm:dirt", "mossholm:stone"])
+        );
         assert!(world.placeholders.is_empty());
     }
 
     #[test]
     fn an_added_block_goes_after_the_largest_id() {
-        let table = rows(&[AIR_NAME, "core:dirt", "core:stone"]);
-        // Sorted content order would put `core:clay` at 1: the world keeps its ids.
-        let world =
-            assign_block_ids(&content(&["core:clay", "core:dirt", "core:stone"]), &table).unwrap();
+        let table = rows(&[AIR_NAME, "mossholm:dirt", "mossholm:stone"]);
+        // Sorted content order would put `mossholm:clay` at 1: the world keeps its ids.
+        let world = assign_block_ids(
+            &content(&["mossholm:clay", "mossholm:dirt", "mossholm:stone"]),
+            &table,
+        )
+        .unwrap();
         assert_eq!(
             world.new_rows,
             [BlockNameRow {
                 id: BlockId(3),
-                name: "core:clay".to_owned()
+                name: "mossholm:clay".to_owned()
             }]
         );
-        assert_eq!(world.registry.id_of("core:dirt"), Some(BlockId(1)));
-        assert_eq!(world.registry.id_of("core:stone"), Some(BlockId(2)));
-        assert_eq!(world.registry.id_of("core:clay"), Some(BlockId(3)));
+        assert_eq!(world.registry.id_of("mossholm:dirt"), Some(BlockId(1)));
+        assert_eq!(world.registry.id_of("mossholm:stone"), Some(BlockId(2)));
+        assert_eq!(world.registry.id_of("mossholm:clay"), Some(BlockId(3)));
         // The definition follows the name, not the content's id.
         assert_eq!(world.registry.color(BlockId(3)), Some([1; 3]));
     }
 
     #[test]
     fn a_removed_block_keeps_its_id_as_a_named_placeholder() {
-        let table = rows(&[AIR_NAME, "core:dirt", "core:stone"]);
-        let world = assign_block_ids(&content(&["core:stone"]), &table).unwrap();
+        let table = rows(&[AIR_NAME, "mossholm:dirt", "mossholm:stone"]);
+        let world = assign_block_ids(&content(&["mossholm:stone"]), &table).unwrap();
         assert!(world.new_rows.is_empty());
-        assert_eq!(world.placeholders, ["core:dirt"]);
+        assert_eq!(world.placeholders, ["mossholm:dirt"]);
         let dirt = BlockId(1);
-        assert_eq!(world.registry.name(dirt), Some("core:dirt"));
+        assert_eq!(world.registry.name(dirt), Some("mossholm:dirt"));
         assert_eq!(world.registry.flags(dirt), BlockFlags::UNKNOWN_BLOCK);
         assert_eq!(world.registry.color(dirt), Some(UNKNOWN_BLOCK_COLOR));
-        assert_eq!(world.registry.id_of("core:stone"), Some(BlockId(2)));
+        assert_eq!(world.registry.id_of("mossholm:stone"), Some(BlockId(2)));
         // The pack comes back: same id, its definition again.
-        let back = assign_block_ids(&content(&["core:dirt", "core:stone"]), &table).unwrap();
+        let back =
+            assign_block_ids(&content(&["mossholm:dirt", "mossholm:stone"]), &table).unwrap();
         assert!(back.placeholders.is_empty() && back.new_rows.is_empty());
         assert!(back.registry.is(dirt, BlockFlags::BREAKABLE));
     }
 
     #[test]
     fn a_rename_is_a_removal_and_an_addition() {
-        let table = rows(&[AIR_NAME, "core:dirt", "core:stone"]);
-        let world = assign_block_ids(&content(&["core:soil", "core:stone"]), &table).unwrap();
-        assert_eq!(world.placeholders, ["core:dirt"]);
+        let table = rows(&[AIR_NAME, "mossholm:dirt", "mossholm:stone"]);
+        let world =
+            assign_block_ids(&content(&["mossholm:soil", "mossholm:stone"]), &table).unwrap();
+        assert_eq!(world.placeholders, ["mossholm:dirt"]);
         assert_eq!(
             world.new_rows,
             [BlockNameRow {
                 id: BlockId(3),
-                name: "core:soil".to_owned()
+                name: "mossholm:soil".to_owned()
             }]
         );
         assert_eq!(world.registry.len(), 4);
@@ -443,21 +451,24 @@ mod tests {
 
     #[test]
     fn a_bad_table_is_refused() {
-        let content = content(&["core:stone"]);
-        let mut gap = rows(&[AIR_NAME, "core:stone"]);
+        let content = content(&["mossholm:stone"]);
+        let mut gap = rows(&[AIR_NAME, "mossholm:stone"]);
         gap[1].id = BlockId(2);
         assert_eq!(
             assign_block_ids(&content, &gap),
             Err(BlockTableError::Gap { index: 1, found: 2 })
         );
         assert_eq!(
-            assign_block_ids(&content, &rows(&["core:stone", AIR_NAME])),
-            Err(BlockTableError::FirstNotAir("core:stone".to_owned()))
+            assign_block_ids(&content, &rows(&["mossholm:stone", AIR_NAME])),
+            Err(BlockTableError::FirstNotAir("mossholm:stone".to_owned()))
         );
         assert_eq!(
-            assign_block_ids(&content, &rows(&[AIR_NAME, "core:stone", "core:stone"])),
+            assign_block_ids(
+                &content,
+                &rows(&[AIR_NAME, "mossholm:stone", "mossholm:stone"])
+            ),
             Err(BlockTableError::Registry(RegistryError::Duplicate(
-                "core:stone".to_owned()
+                "mossholm:stone".to_owned()
             )))
         );
     }
@@ -469,7 +480,7 @@ mod tests {
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let table = rows(&names);
         assert_eq!(
-            assign_block_ids(&content(&["core:new"]), &table),
+            assign_block_ids(&content(&["mossholm:new"]), &table),
             Err(BlockTableError::Full { needed: 65_537 })
         );
     }
@@ -477,7 +488,7 @@ mod tests {
     /// Names drawn from a small pool, so that runs share, drop and add names.
     fn name_set() -> impl Strategy<Value = Vec<String>> {
         prop::collection::btree_set(0..12u8, 0..8)
-            .prop_map(|set| set.into_iter().map(|i| format!("core:b{i}")).collect())
+            .prop_map(|set| set.into_iter().map(|i| format!("mossholm:b{i}")).collect())
     }
 
     proptest! {

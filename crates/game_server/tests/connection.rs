@@ -57,8 +57,11 @@ const DEADLINE: Duration = Duration::from_secs(60);
 const PREGEN_RADIUS: i32 = 2;
 
 fn worldgen(registry: &BlockRegistry) -> game_content::WorldgenSettings {
-    game_content::load_worldgen(include_str!("../../../content/core/worldgen.ron"), registry)
-        .unwrap()
+    game_content::load_worldgen(
+        include_str!("../../../content/mossholm/worldgen.ron"),
+        registry,
+    )
+    .unwrap()
 }
 
 fn registry() -> BlockRegistry {

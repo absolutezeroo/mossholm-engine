@@ -1,0 +1,10 @@
+// The base game, loaded by the same code as any other pack (crates/game_content).
+(
+    id: "mossholm",
+    // The base pack was `core` until 2026-12-13 (ADR 0033, step B1-4b): worlds made before
+    // keep `core:...` rows, which resolve to `mossholm:...` blocks.
+    former_ids: ["core"],
+    version: "0.1.0",
+    api_version: 1,
+    depends: [],
+)

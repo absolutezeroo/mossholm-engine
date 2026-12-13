@@ -236,7 +236,7 @@ fn rescue_app(stone_top: i32) -> App {
         game_content::test_support::CORE_BLOCK_FILES,
     )
     .unwrap();
-    let stone = registry.id_of("core:stone").unwrap();
+    let stone = registry.id_of("mossholm:stone").unwrap();
     let mut world = VoxelWorld::default();
     world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
     for x in 4..=6 {

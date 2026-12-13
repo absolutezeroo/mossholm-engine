@@ -38,7 +38,7 @@ fn air_type() -> BlockTypeDef {
 
 fn furnace_type() -> BlockTypeDef {
     BlockTypeDef {
-        name: "core:furnace".to_owned(),
+        name: "mossholm:furnace".to_owned(),
         properties: vec![
             property("facing", &["north", "east", "south", "west"]),
             property("lit", &["false", "true"]),
@@ -57,19 +57,19 @@ fn keys(def: &BlockTypeDef) -> Vec<String> {
 /// Air, stone, then the furnace's states in reverse order with stone's neighbour between:
 /// a type's ids are neither contiguous nor in index order (an append-only world).
 fn furnace_registry() -> BlockRegistry {
-    let mut defs = vec![air(), block("core:stone")];
+    let mut defs = vec![air(), block("mossholm:stone")];
     let mut furnace = keys(&furnace_type());
     furnace.reverse();
     let (first, rest) = furnace.split_at(3);
     defs.extend(first.iter().map(|key| block(key)));
-    defs.push(block("core:dirt"));
+    defs.push(block("mossholm:dirt"));
     defs.extend(rest.iter().map(|key| block(key)));
     let stone = BlockTypeDef {
-        name: "core:stone".to_owned(),
+        name: "mossholm:stone".to_owned(),
         ..air_type()
     };
     let dirt = BlockTypeDef {
-        name: "core:dirt".to_owned(),
+        name: "mossholm:dirt".to_owned(),
         ..air_type()
     };
     BlockRegistry::with_types(defs, vec![air_type(), stone, furnace_type(), dirt]).unwrap()
@@ -78,8 +78,8 @@ fn furnace_registry() -> BlockRegistry {
 #[test]
 fn a_typed_registry_knows_each_states_type_value_and_neighbours() {
     let registry = furnace_registry();
-    let furnace = registry.type_of("core:furnace").unwrap();
-    assert_eq!(registry.type_name(furnace), Some("core:furnace"));
+    let furnace = registry.type_of("mossholm:furnace").unwrap();
+    assert_eq!(registry.type_name(furnace), Some("mossholm:furnace"));
     assert_eq!(registry.type_count(), 4);
     let facing = registry.property_id(furnace, "facing").unwrap();
     let lit = registry.property_id(furnace, "lit").unwrap();
@@ -88,10 +88,10 @@ fn a_typed_registry_knows_each_states_type_value_and_neighbours() {
     let default = registry.default_state(furnace).unwrap();
     assert_eq!(
         registry.name(default),
-        Some("core:furnace[facing=north,lit=false]")
+        Some("mossholm:furnace[facing=north,lit=false]")
     );
     let lit_west = registry
-        .id_of("core:furnace[facing=west,lit=true]")
+        .id_of("mossholm:furnace[facing=west,lit=true]")
         .unwrap();
     assert_eq!(registry.block_type(lit_west), Some(furnace));
     assert_eq!(registry.value_name(lit_west, facing), Some("west"));
@@ -99,18 +99,18 @@ fn a_typed_registry_knows_each_states_type_value_and_neighbours() {
     let east = registry.with_property(lit_west, facing, 1).unwrap();
     assert_eq!(
         registry.name(east),
-        Some("core:furnace[facing=east,lit=true]")
+        Some("mossholm:furnace[facing=east,lit=true]")
     );
     let unlit = registry.with_property(east, lit, 0).unwrap();
     assert_eq!(
         registry.name(unlit),
-        Some("core:furnace[facing=east,lit=false]")
+        Some("mossholm:furnace[facing=east,lit=false]")
     );
     assert_eq!(registry.with_property(east, lit, 2), None, "no third value");
     assert_eq!(registry.canonical(east), east);
 
     // Stone has no property; a stone id is no furnace.
-    let stone = registry.id_of("core:stone").unwrap();
+    let stone = registry.id_of("mossholm:stone").unwrap();
     assert_eq!(registry.with_property(stone, facing, 0), None);
     assert_eq!(
         registry.default_state(registry.block_type(stone).unwrap()),
@@ -121,8 +121,8 @@ fn a_typed_registry_knows_each_states_type_value_and_neighbours() {
 /// An untyped registry (`new`) has no types: every query answers nothing, as before B1.
 #[test]
 fn an_untyped_registry_has_no_states() {
-    let registry = BlockRegistry::new(vec![air(), block("core:stone")]).unwrap();
-    let stone = registry.id_of("core:stone").unwrap();
+    let registry = BlockRegistry::new(vec![air(), block("mossholm:stone")]).unwrap();
+    let stone = registry.id_of("mossholm:stone").unwrap();
     assert_eq!(registry.block_type(stone), None);
     assert_eq!(registry.type_count(), 0);
     assert_eq!(registry.canonical(stone), stone);
@@ -149,7 +149,7 @@ fn a_placeholder_needs_no_type() {
 #[test]
 fn bad_types_and_keys_are_refused() {
     let with = |properties: Vec<PropertyDef>, default: Vec<u16>| BlockTypeDef {
-        name: "core:thing".to_owned(),
+        name: "mossholm:thing".to_owned(),
         properties,
         default,
         aliases: Vec::new(),
@@ -202,9 +202,9 @@ fn bad_types_and_keys_are_refused() {
 
     // A key naming a property the type lacks, a value it lacks, or missing one.
     for key in [
-        "core:furnace[facing=north]",
-        "core:furnace[facing=up,lit=false]",
-        "core:furnace[age=1,facing=north,lit=false]",
+        "mossholm:furnace[facing=north]",
+        "mossholm:furnace[facing=up,lit=false]",
+        "mossholm:furnace[age=1,facing=north,lit=false]",
     ] {
         assert_eq!(
             BlockRegistry::with_types(vec![air(), block(key)], vec![air_type(), furnace_type()]),
@@ -218,7 +218,7 @@ fn bad_types_and_keys_are_refused() {
     assert_eq!(
         BlockRegistry::with_types(partial, vec![air_type(), furnace_type()]),
         Err(RegistryError::MissingState {
-            block: "core:furnace".to_owned(),
+            block: "mossholm:furnace".to_owned(),
             index: 0
         })
     );
@@ -297,9 +297,9 @@ fn state_keys_follow_the_index_and_types_come_back() {
     assert_eq!(
         furnace_type().state_keys()[..3],
         [
-            "core:furnace[facing=north,lit=false]",
-            "core:furnace[facing=north,lit=true]",
-            "core:furnace[facing=east,lit=false]",
+            "mossholm:furnace[facing=north,lit=false]",
+            "mossholm:furnace[facing=north,lit=true]",
+            "mossholm:furnace[facing=east,lit=false]",
         ]
     );
     assert_eq!(air_type().state_keys(), [AIR_NAME]);
@@ -307,7 +307,7 @@ fn state_keys_follow_the_index_and_types_come_back() {
     let furnace = registry
         .type_defs()
         .into_iter()
-        .find(|def| def.name == "core:furnace");
+        .find(|def| def.name == "mossholm:furnace");
     assert_eq!(furnace, Some(furnace_type()));
 }
 
@@ -315,7 +315,7 @@ fn state_keys_follow_the_index_and_types_come_back() {
 #[test]
 fn a_placeholder_of_a_typed_block_stays_a_placeholder() {
     let old = BlockDef {
-        name: "core:furnace".to_owned(),
+        name: "mossholm:furnace".to_owned(),
         flags: BlockFlags::UNKNOWN_BLOCK,
         color: [0; 3],
     };
@@ -323,7 +323,7 @@ fn a_placeholder_of_a_typed_block_stays_a_placeholder() {
     defs.extend(keys(&furnace_type()).iter().map(|key| block(key)));
     let registry = BlockRegistry::with_types(defs, vec![air_type(), furnace_type()]).unwrap();
     assert_eq!(
-        registry.block_type(registry.id_of("core:furnace").unwrap()),
+        registry.block_type(registry.id_of("mossholm:furnace").unwrap()),
         None
     );
 }

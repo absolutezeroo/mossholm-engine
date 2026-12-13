@@ -30,10 +30,10 @@ const _: () = assert!(
 /// (
 ///     version: 1,
 ///     sea_level: 0,
-///     default_block: "core:stone",
-///     shore_block: "core:sand",
+///     default_block: "mossholm:stone",
+///     shore_block: "mossholm:sand",
 ///     surface_depth: 4,
-///     bedrock: Some((block: "core:bedrock", max_layers: 3, salt: "core:bedrock")),
+///     bedrock: Some((block: "mossholm:bedrock", max_layers: 3, salt: "core:bedrock")),
 ///     noises: (
 ///         continentalness: (salt: "core:continentalness", period: 1024.0, octaves: 3, gain: 0.5, lacunarity: 2.0),
 ///         // erosion, temperature, humidity, detail, density: same shape
@@ -45,7 +45,7 @@ const _: () = assert!(
 ///     density: (amplitude_scale: 0.005, y_scale: 0.5),
 ///     biomes: [
 ///         (name: "core:plains", climate: (temperature: 0.0, humidity: 0.1, erosion: 0.2),
-///          top: "core:grass", filler: "core:dirt"),
+///          top: "mossholm:grass", filler: "mossholm:dirt"),
 ///     ],
 /// )
 /// ```
@@ -74,6 +74,32 @@ pub struct WorldgenSettings {
     pub biomes: Vec<BiomeSettings>,
 }
 
+impl WorldgenSettings {
+    /// These settings with every block name replaced by the canonical key of the state it names
+    /// in `registry` (step B1-4b): a world's snapshot written with `core:stone` and a pack
+    /// saying `mossholm:stone` compare equal when the world resolves both to one state. A name
+    /// the registry cannot place is kept as written (so a real change still differs).
+    #[must_use]
+    pub fn with_canonical_blocks(&self, registry: &BlockRegistry) -> Self {
+        let canonical = |name: &str| {
+            registry
+                .resolve_name(name)
+                .unwrap_or_else(|| name.to_owned())
+        };
+        let mut settings = self.clone();
+        settings.default_block = canonical(&self.default_block);
+        settings.shore_block = canonical(&self.shore_block);
+        if let Some(bedrock) = &mut settings.bedrock {
+            bedrock.block = canonical(&bedrock.block);
+        }
+        for biome in &mut settings.biomes {
+            biome.top = canonical(&biome.top);
+            biome.filler = canonical(&biome.filler);
+        }
+        settings
+    }
+}
+
 /// The world floor: 1 to `max_layers` blocks of `block` from the world's lowest y, the count
 /// chosen per column by a hash of the seed and `salt`.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
@@ -82,8 +108,8 @@ pub struct BedrockSettings {
     pub block: String,
     /// 1 to [`MAX_BEDROCK_LAYERS`].
     pub max_layers: i32,
-    /// Name hashed into the world seed (`core:bedrock`): renaming it changes the floor. Must
-    /// differ from every noise salt.
+    /// Name hashed into the world seed (`core:bedrock`, kept after the base pack's rename):
+    /// renaming it changes the floor. Must differ from every noise salt.
     pub salt: String,
 }
 
@@ -108,7 +134,7 @@ pub struct Noises {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NoiseSettings {
-    /// Name hashed into the world seed (`core:erosion`): renaming it changes the noise.
+    /// Name hashed into the world seed (`mossholm:erosion`): renaming it changes the noise.
     pub salt: String,
     /// Wavelength of the first octave, in blocks: the frequency is `1 / period`. Written as
     /// a period because `1 / 48` has no short exact decimal form.
@@ -370,7 +396,7 @@ mod tests {
     use super::*;
     use crate::load_core_pack;
 
-    const CORE_WORLDGEN: &str = include_str!("../../../content/core/worldgen.ron");
+    const CORE_WORLDGEN: &str = include_str!("../../../content/mossholm/worldgen.ron");
 
     fn registry() -> BlockRegistry {
         use crate::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
@@ -406,12 +432,12 @@ mod tests {
     #[test]
     fn unknown_block_is_reported() {
         let mut s = core();
-        s.biomes[1].filler = "core:sandd".into();
+        s.biomes[1].filler = "mossholm:sandd".into();
         assert_eq!(
             validate_worldgen(&s, &registry()),
             [ContentError::UnknownBlock {
                 at: "biomes[1].filler".into(),
-                name: "core:sandd".into()
+                name: "mossholm:sandd".into()
             }]
         );
     }
@@ -480,15 +506,15 @@ mod tests {
             name: name.into(),
         };
         let mut s = core();
-        s.default_block = "core:stonee".into();
-        s.shore_block = "core:sandd".into();
+        s.default_block = "mossholm:stonee".into();
+        s.shore_block = "mossholm:sandd".into();
         s.surface_depth = 0;
         assert_eq!(
             validate_worldgen(&s, &registry()),
             [
                 range("surface_depth"),
-                unknown("default_block", "core:stonee"),
-                unknown("shore_block", "core:sandd"),
+                unknown("default_block", "mossholm:stonee"),
+                unknown("shore_block", "mossholm:sandd"),
             ]
         );
         s = core();
@@ -502,7 +528,7 @@ mod tests {
     fn bedrock_is_validated() {
         let mut s = core();
         let bedrock = s.bedrock.as_mut().unwrap();
-        bedrock.block = "core:bedrok".into();
+        bedrock.block = "mossholm:bedrok".into();
         bedrock.max_layers = 0;
         bedrock.salt = "core:height".into();
         assert_eq!(
@@ -514,7 +540,7 @@ mod tests {
                 },
                 ContentError::UnknownBlock {
                     at: "bedrock.block".into(),
-                    name: "core:bedrok".into(),
+                    name: "mossholm:bedrok".into(),
                 },
                 ContentError::DuplicateId {
                     at: "bedrock.salt".into(),
@@ -523,7 +549,7 @@ mod tests {
             ]
         );
         let bedrock = s.bedrock.as_mut().unwrap();
-        bedrock.block = "core:bedrock".into();
+        bedrock.block = "mossholm:bedrock".into();
         bedrock.max_layers = MAX_BEDROCK_LAYERS + 1;
         bedrock.salt = "Bedrock".into();
         assert_eq!(

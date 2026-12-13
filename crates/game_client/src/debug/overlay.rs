@@ -513,8 +513,8 @@ mod tests {
             distance: 2.0,
         };
         assert_eq!(
-            target_line(Some(hit), Some("core:grass")),
-            "Target: 3 64 -7  Face: up (+Y)  core:grass"
+            target_line(Some(hit), Some("mossholm:grass")),
+            "Target: 3 64 -7  Face: up (+Y)  mossholm:grass"
         );
         let inside = RayHit { face: None, ..hit };
         assert_eq!(

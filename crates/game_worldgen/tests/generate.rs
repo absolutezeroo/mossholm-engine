@@ -27,7 +27,7 @@ const GENTLE_STEP: i32 = 4;
 /// does: air 0, stone 1, dirt 2, grass 3, sand 4, bedrock 5.
 #[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
 fn registry(names: &[&str]) -> BlockRegistry {
-    let defs = ["core:air"]
+    let defs = ["mossholm:air"]
         .iter()
         .chain(names)
         .map(|name| BlockDef {
@@ -41,11 +41,11 @@ fn registry(names: &[&str]) -> BlockRegistry {
 
 fn full_registry() -> BlockRegistry {
     registry(&[
-        "core:stone",
-        "core:dirt",
-        "core:grass",
-        "core:sand",
-        "core:bedrock",
+        "mossholm:stone",
+        "mossholm:dirt",
+        "mossholm:grass",
+        "mossholm:sand",
+        "mossholm:bedrock",
     ])
 }
 
@@ -55,7 +55,7 @@ fn floor_chunk() -> ChunkPos {
 }
 
 /// Frozen copy of the settings the goldens were computed with: tuning the shipped
-/// `content/core/worldgen.ron` does not move them. Update both together only for an
+/// `content/mossholm/worldgen.ron` does not move them. Update both together only for an
 /// intentional change of generation, with human review.
 #[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
 fn settings() -> WorldgenSettings {
@@ -127,7 +127,7 @@ fn golden_chunk_hashes() {
 #[test]
 fn deep_and_high_chunks_are_uniform() {
     let generator = generator(SEED);
-    let stone = full_registry().id_of("core:stone").unwrap();
+    let stone = full_registry().id_of("mossholm:stone").unwrap();
     for x in -3..3 {
         assert_eq!(
             generator.generate_chunk(ChunkPos::new(x, -8, -x)),
@@ -326,7 +326,7 @@ fn concurrent_generation_gives_the_same_chunks() {
 /// checked like the biomes' (all errors at once).
 #[test]
 fn missing_block_is_a_typed_error() {
-    let registry = registry(&["core:stone", "core:dirt", "core:grass"]);
+    let registry = registry(&["mossholm:stone", "mossholm:dirt", "mossholm:grass"]);
     let unknown = |at: &str, name: &str| ContentError::UnknownBlock {
         at: at.into(),
         name: name.into(),
@@ -334,10 +334,10 @@ fn missing_block_is_a_typed_error() {
     assert_eq!(
         WorldGenerator::new(SEED, &settings(), &registry).err(),
         Some(WorldGenError::Invalid(vec![
-            unknown("shore_block", "core:sand"),
-            unknown("bedrock.block", "core:bedrock"),
-            unknown("biomes[1].top", "core:sand"),
-            unknown("biomes[1].filler", "core:sand"),
+            unknown("shore_block", "mossholm:sand"),
+            unknown("bedrock.block", "mossholm:bedrock"),
+            unknown("biomes[1].top", "mossholm:sand"),
+            unknown("biomes[1].filler", "mossholm:sand"),
         ]))
     );
 }
@@ -345,7 +345,12 @@ fn missing_block_is_a_typed_error() {
 /// `bedrock: None` gives a stone floor, and no bedrock block is needed.
 #[test]
 fn bedrock_is_optional() {
-    let registry = registry(&["core:stone", "core:dirt", "core:grass", "core:sand"]);
+    let registry = registry(&[
+        "mossholm:stone",
+        "mossholm:dirt",
+        "mossholm:grass",
+        "mossholm:sand",
+    ]);
     let mut settings = settings();
     settings.bedrock = None;
     let generator = WorldGenerator::new(SEED, &settings, &registry).unwrap();
@@ -381,7 +386,7 @@ fn core_pack_provides_every_block_and_valid_settings() {
     )
     .unwrap();
     let settings = game_content::load_worldgen(
-        include_str!("../../../content/core/worldgen.ron"),
+        include_str!("../../../content/mossholm/worldgen.ron"),
         &registry,
     )
     .unwrap();
@@ -393,7 +398,7 @@ fn core_pack_provides_every_block_and_valid_settings() {
 #[test]
 fn invalid_settings_are_a_typed_error() {
     let mut bad = settings();
-    bad.biomes[0].top = "core:snow".into();
+    bad.biomes[0].top = "mossholm:snow".into();
     bad.splines.base_height.points.reverse();
     match WorldGenerator::new(SEED, &bad, &full_registry()) {
         Err(WorldGenError::Invalid(errors)) => assert_eq!(errors.len(), 2, "{errors:?}"),

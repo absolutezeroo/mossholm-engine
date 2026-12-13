@@ -184,7 +184,7 @@ mod tests {
     use super::*;
     use crate::toon::ToonSettings;
 
-    const HUMANOID: &str = include_str!("../../../../content/core/characters/humanoid.ron");
+    const HUMANOID: &str = include_str!("../../../../content/mossholm/characters/humanoid.ron");
 
     /// A fake skeleton instance shaped like the glTF loader's: named nodes carrying animation
     /// targets, region nodes under their bone holding one mesh child each, the player on

@@ -94,15 +94,55 @@ fn the_migrations_go_down_and_up_again() {
         db.close().await.unwrap();
         // Opening an up-to-date file applies nothing and keeps its rows.
         let db = open(&temp).await;
-        db.handle(Request::RecordBlockNames(vec![row(0, "core:air")]))
+        db.handle(Request::RecordBlockNames(vec![row(0, "mossholm:air")]))
             .await
             .unwrap();
         db.close().await.unwrap();
         let db = open(&temp).await;
         assert_eq!(
             db.handle(Request::BlockNames).await.unwrap(),
-            Outcome::BlockNames(vec![row(0, "core:air")])
+            Outcome::BlockNames(vec![row(0, "mossholm:air")])
         );
+        db.close().await.unwrap();
+    });
+}
+
+/// Step B1-4b: the migration that lets id 0 be `mossholm:air` keeps a world of the `core` era
+/// (its `core:air` row and the others) through the table's rebuild, and still refuses any
+/// other name at id 0.
+#[test]
+fn the_air_name_migration_keeps_a_core_world() {
+    let temp = TempDir::new("air_name");
+    block_on(async {
+        let db = open(&temp).await;
+        // Back to the schema before the migration, with a world of that era in it.
+        MIGRATOR
+            .undo(db.writer(), 20_261_213_180_000)
+            .await
+            .unwrap();
+        db.handle(Request::RecordBlockNames(vec![
+            row(0, "core:air"),
+            row(1, "core:stone"),
+        ]))
+        .await
+        .unwrap();
+        MIGRATOR.run(db.writer()).await.unwrap();
+        assert_eq!(
+            db.handle(Request::BlockNames).await.unwrap(),
+            Outcome::BlockNames(vec![row(0, "core:air"), row(1, "core:stone")])
+        );
+        db.close().await.unwrap();
+        // A new world takes `mossholm:air`; another name at id 0 is refused.
+        let fresh = TempDir::new("air_name_fresh");
+        let db = open(&fresh).await;
+        assert!(
+            db.handle(Request::RecordBlockNames(vec![row(0, "mossholm:stone")]))
+                .await
+                .is_err()
+        );
+        db.handle(Request::RecordBlockNames(vec![row(0, "mossholm:air")]))
+            .await
+            .unwrap();
         db.close().await.unwrap();
     });
 }
@@ -149,7 +189,7 @@ fn block_names_are_only_appended() {
     let temp = TempDir::new("append");
     block_on(async {
         let db = open(&temp).await;
-        let table = vec![row(0, "core:air"), row(1, "core:stone")];
+        let table = vec![row(0, "mossholm:air"), row(1, "mossholm:stone")];
         assert_eq!(
             db.handle(Request::RecordBlockNames(table.clone()))
                 .await
@@ -158,11 +198,11 @@ fn block_names_are_only_appended() {
         );
         let refused = [
             // Reuses an id.
-            vec![row(1, "core:dirt")],
+            vec![row(1, "mossholm:dirt")],
             // Skips one.
-            vec![row(3, "core:dirt")],
+            vec![row(3, "mossholm:dirt")],
             // The second row reuses the first's id: nothing of the request is written.
-            vec![row(2, "core:dirt"), row(2, "core:sand")],
+            vec![row(2, "mossholm:dirt"), row(2, "mossholm:sand")],
         ];
         for rows in refused {
             match db.handle(Request::RecordBlockNames(rows.clone())).await {
@@ -172,7 +212,7 @@ fn block_names_are_only_appended() {
         }
         // A name already in the table (UNIQUE).
         assert!(matches!(
-            db.handle(Request::RecordBlockNames(vec![row(2, "core:stone")]))
+            db.handle(Request::RecordBlockNames(vec![row(2, "mossholm:stone")]))
                 .await,
             Err(DbError::Sql(_))
         ));
@@ -190,7 +230,7 @@ fn id_zero_is_air_only() {
     block_on(async {
         let db = open(&temp).await;
         assert!(matches!(
-            db.handle(Request::RecordBlockNames(vec![row(0, "core:stone")]))
+            db.handle(Request::RecordBlockNames(vec![row(0, "mossholm:stone")]))
                 .await,
             Err(DbError::Sql(_))
         ));

@@ -22,7 +22,10 @@ fn reordered_core() -> BlockRegistry {
         .collect();
     defs[1..].reverse();
     let reordered = BlockRegistry::new(defs).unwrap();
-    assert_ne!(reordered.id_of("core:stone"), core.id_of("core:stone"));
+    assert_ne!(
+        reordered.id_of("mossholm:stone"),
+        core.id_of("mossholm:stone")
+    );
     reordered
 }
 
@@ -32,7 +35,7 @@ fn reordered_core() -> BlockRegistry {
 #[test]
 fn clients_play_with_the_servers_ids() {
     let registry = reordered_core();
-    let stone = registry.id_of("core:stone").unwrap();
+    let stone = registry.id_of("mossholm:stone").unwrap();
     let mut game = Game::start_with_registry(
         registry.clone(),
         |stone| flat_world(stone, -1..=1, -1..=1),
@@ -54,7 +57,7 @@ fn clients_play_with_the_servers_ids() {
         let chunk = app.world().resource::<VoxelWorld>().chunk(below).unwrap();
         let block = chunk.get(game_voxel::LocalPos::new(0, 0, 0).unwrap());
         assert_eq!(block, stone);
-        assert_eq!(installed.name(block), Some("core:stone"));
+        assert_eq!(installed.name(block), Some("mossholm:stone"));
         // Its looks are resolved against that registry too: the server's stone id shows the
         // stone texture, not the look of the block that id names in the content's order.
         let looks = app.world().resource::<crate::terrain::chunks::PackLooks>();

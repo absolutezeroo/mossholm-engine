@@ -1,6 +1,6 @@
 //! State keys (step B1-1, ADR 0033): the text that names one block state, the block's name
-//! followed by its properties, `core:oak_log[axis=y]`. A world's name table stores these keys
-//! (ADR 0009); a block without properties keeps its bare name (`core:stone`).
+//! followed by its properties, `mossholm:oak_log[axis=y]`. A world's name table stores these keys
+//! (ADR 0009); a block without properties keeps its bare name (`mossholm:stone`).
 //!
 //! Syntax: `namespace:path`, then optionally `[name=value,name=value]`; every part
 //! `[a-z0-9_]+`, at most [`MAX_PROPERTIES`] properties, no property twice, the whole key at

@@ -11,19 +11,19 @@
 //! pack shifts the ids sorted after it (step C1 fixes ids per world).
 
 /// Shown in error messages in place of the real folder.
-pub const CORE_DIR: &str = "content/core";
+pub const CORE_DIR: &str = "content/mossholm";
 
-/// `content/core/pack.ron`.
-pub const CORE_MANIFEST: &str = include_str!("../../../content/core/pack.ron");
+/// `content/mossholm/pack.ron`.
+pub const CORE_MANIFEST: &str = include_str!("../../../content/mossholm/pack.ron");
 
-/// `(file name, contents)` of every file of a folder of `content/core`.
+/// `(file name, contents)` of every file of a folder of `content/mossholm`.
 macro_rules! embed {
     ($folder:literal: $($name:literal),* $(,)?) => {
-        &[$(($name, include_str!(concat!("../../../content/core/", $folder, "/", $name)))),*]
+        &[$(($name, include_str!(concat!("../../../content/mossholm/", $folder, "/", $name)))),*]
     };
 }
 
-/// `content/core/blocks/`, sorted by file name like a disk listing. A test keeps it equal to
+/// `content/mossholm/blocks/`, sorted by file name like a disk listing. A test keeps it equal to
 /// the folder: adding a block file means adding its line here.
 pub const CORE_BLOCK_FILES: &[(&str, &str)] = embed!("blocks":
     "air.ron",
@@ -41,7 +41,7 @@ pub const CORE_BLOCK_FILES: &[(&str, &str)] = embed!("blocks":
     "stone.ron",
 );
 
-/// `content/core/assets/blocks/` (block appearances), sorted; kept equal to the folder.
+/// `content/mossholm/assets/blocks/` (block appearances), sorted; kept equal to the folder.
 pub const CORE_APPEARANCE_FILES: &[(&str, &str)] = embed!("assets/blocks":
     "bedrock.ron",
     "coal_ore.ron",
@@ -57,7 +57,7 @@ pub const CORE_APPEARANCE_FILES: &[(&str, &str)] = embed!("assets/blocks":
     "stone.ron",
 );
 
-/// The file names of `content/core/assets/textures/blocks/`, sorted; kept equal to the folder.
+/// The file names of `content/mossholm/assets/textures/blocks/`, sorted; kept equal to the folder.
 pub const CORE_TEXTURE_FILES: &[&str] = &[
     "bedrock.png",
     "coal_ore.png",
@@ -82,9 +82,12 @@ pub const CORE_TEXTURE_FILES: &[&str] = &[
 mod tests {
     use super::*;
 
-    /// `(file name, contents)` of a folder of `content/core`, dotfiles left out, sorted.
+    /// `(file name, contents)` of a folder of `content/mossholm`, dotfiles left out, sorted.
     fn on_disk(folder: &str, read: bool) -> Vec<(String, String)> {
-        let dir = format!("{}/../../content/core/{folder}", env!("CARGO_MANIFEST_DIR"));
+        let dir = format!(
+            "{}/../../content/mossholm/{folder}",
+            env!("CARGO_MANIFEST_DIR")
+        );
         let mut files: Vec<(String, String)> = std::fs::read_dir(dir)
             .unwrap()
             .map(|entry| {

@@ -1,7 +1,7 @@
 //! Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded
 //! (report "Modular content and voxel mods", ADR 0009).
 //!
-//! A block state has three identities: its state key (`core:stone`, or `core:oak_log[axis=y]`
+//! A block state has three identities: its state key (`mossholm:stone`, or `mossholm:oak_log[axis=y]`
 //! once blocks have properties: ADR 0033, [`StateKey`]; stable on disk and in content files),
 //! its `BlockId` (index in this registry), and its flags (looked up by id in flat tables,
 //! cheap enough for the mesher and the simulation's inner loops).
@@ -21,7 +21,17 @@ use state::{StateRef, TypeEntry};
 pub use state_key::{MAX_PROPERTIES, StateKey, StateKeyError};
 
 /// Name of the block that must be registered first, as `BlockId(0)`.
-pub const AIR_NAME: &str = "core:air";
+pub const AIR_NAME: &str = "mossholm:air";
+
+/// Names the air row (id 0) of a world created before the base pack was renamed from `core`
+/// to `mossholm` (step B1-4b) keeps: rows are never rewritten, so such a world still has it at
+/// id 0, and its registry (and the snapshot sent to its clients) starts with it.
+pub const LEGACY_AIR_NAMES: &[&str] = &["core:air"];
+
+/// Whether `name` may name id 0: [`AIR_NAME`], or a [`LEGACY_AIR_NAMES`] entry.
+pub fn is_air_name(name: &str) -> bool {
+    name == AIR_NAME || LEGACY_AIR_NAMES.contains(&name)
+}
 
 /// Longest block name, in bytes (ADR 0012, amendment of 2026-12-12): checked at pack load and
 /// in a registry snapshot, so a hostile snapshot cannot amplify memory through long names.
@@ -75,7 +85,7 @@ impl BlockFlags {
 /// One block definition, as produced by the content loader.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct BlockDef {
-    /// Namespaced name, `namespace:path`, both parts in `[a-z0-9_]`, e.g. `core:stone`.
+    /// Namespaced name, `namespace:path`, both parts in `[a-z0-9_]`, e.g. `mossholm:stone`.
     pub name: String,
     pub flags: BlockFlags,
     /// Map colour, sRGB 0-255: one colour per block for maps and other flat uses; terrain
@@ -158,7 +168,7 @@ impl BlockRegistry {
         }
         match defs.first() {
             None => return Err(RegistryError::Empty),
-            Some(first) if first.name != AIR_NAME => {
+            Some(first) if !is_air_name(&first.name) => {
                 return Err(RegistryError::FirstNotAir(first.name.clone()));
             }
             Some(_) => {}
@@ -404,6 +414,18 @@ impl BlockRegistry {
         Some(key)
     }
 
+    /// The canonical key of the state `name` names here: a row's key (its state, whatever key
+    /// it stores), else a type's name (its default state). `None` when it names neither (step
+    /// B1-4b: comparing a world's stored settings with a renamed pack's).
+    pub fn resolve_name(&self, name: &str) -> Option<String> {
+        if let Some(id) = self.id_of(name) {
+            return self.state_key(id).or_else(|| Some(name.to_owned()));
+        }
+        self.type_of(name)
+            .and_then(|block| self.default_state(block))
+            .and_then(|id| self.state_key(id))
+    }
+
     /// The state index of `id` within its type (`None` as for [`BlockRegistry::block_type`]).
     pub fn state_index(&self, id: BlockId) -> Option<u16> {
         self.state_ref(id).map(|state| state.index)
@@ -480,7 +502,7 @@ impl BlockRegistry {
         self.types.iter().map(TypeEntry::def).collect()
     }
 
-    /// Never true: `core:air` is always registered.
+    /// Never true: `mossholm:air` is always registered.
     pub fn is_empty(&self) -> bool {
         self.names.is_empty()
     }
@@ -569,12 +591,12 @@ mod tests {
     fn air_is_id_zero_and_ids_follow_definition_order() {
         let r = BlockRegistry::new(vec![
             def(AIR_NAME, BlockFlags::default()),
-            def("core:stone", solid()),
+            def("mossholm:stone", solid()),
         ])
         .unwrap();
         assert_eq!(r.id_of(AIR_NAME), Some(BlockId::AIR));
-        assert_eq!(r.id_of("core:stone"), Some(BlockId(1)));
-        assert_eq!(r.name(BlockId(1)), Some("core:stone"));
+        assert_eq!(r.id_of("mossholm:stone"), Some(BlockId(1)));
+        assert_eq!(r.name(BlockId(1)), Some("mossholm:stone"));
         assert!(!r.is(BlockId::AIR, BlockFlags::SOLID));
         assert!(r.is(BlockId(1), BlockFlags::SOLID));
     }
@@ -583,12 +605,12 @@ mod tests {
     fn ids_and_iter_list_every_block_in_order() {
         let red = BlockDef {
             color: [200, 10, 20],
-            ..def("core:stone", solid())
+            ..def("mossholm:stone", solid())
         };
         let r = BlockRegistry::new(vec![
             def(AIR_NAME, BlockFlags::default()),
             red,
-            def("core:glass", BlockFlags::SOLID),
+            def("mossholm:glass", BlockFlags::SOLID),
         ])
         .unwrap();
         let ids: Vec<BlockId> = r.ids().collect();
@@ -598,8 +620,8 @@ mod tests {
             all,
             [
                 (BlockId::AIR, AIR_NAME, BlockFlags::default(), [0, 0, 0]),
-                (BlockId(1), "core:stone", solid(), [200, 10, 20]),
-                (BlockId(2), "core:glass", BlockFlags::SOLID, [0, 0, 0]),
+                (BlockId(1), "mossholm:stone", solid(), [200, 10, 20]),
+                (BlockId(2), "mossholm:glass", BlockFlags::SOLID, [0, 0, 0]),
             ]
         );
         for (id, name, flags, color) in r.iter() {
@@ -626,33 +648,33 @@ mod tests {
     fn state_keys_are_registered_canonical_and_found_by_key() {
         let registry = BlockRegistry::new(vec![
             def(AIR_NAME, BlockFlags::default()),
-            def("core:oak_log[axis=x]", solid()),
-            def("core:oak_log[axis=y]", solid()),
-            def("core:furnace[facing=north,lit=false]", solid()),
+            def("mossholm:oak_log[axis=x]", solid()),
+            def("mossholm:oak_log[axis=y]", solid()),
+            def("mossholm:furnace[facing=north,lit=false]", solid()),
         ])
         .unwrap();
-        assert_eq!(registry.id_of("core:oak_log[axis=y]"), Some(BlockId(2)));
+        assert_eq!(registry.id_of("mossholm:oak_log[axis=y]"), Some(BlockId(2)));
         assert_eq!(
-            registry.id_of("core:furnace[facing=north,lit=false]"),
+            registry.id_of("mossholm:furnace[facing=north,lit=false]"),
             Some(BlockId(3))
         );
-        assert_eq!(registry.id_of("core:oak_log"), None, "exact keys only");
+        assert_eq!(registry.id_of("mossholm:oak_log"), None, "exact keys only");
         assert_eq!(registry.id_of(AIR_NAME), Some(BlockId::AIR));
         // One state, one key: unsorted properties are refused, and so is a malformed list.
         assert_eq!(
             BlockRegistry::new(vec![
                 def(AIR_NAME, BlockFlags::default()),
-                def("core:furnace[lit=false,facing=north]", solid()),
+                def("mossholm:furnace[lit=false,facing=north]", solid()),
             ]),
             Err(RegistryError::NotCanonical(
-                "core:furnace[lit=false,facing=north]".into()
+                "mossholm:furnace[lit=false,facing=north]".into()
             ))
         );
         for bad in [
-            "core:log[]",
-            "core:log[axis]",
-            "core:log[axis=y",
-            "core:log[a=b,a=c]",
+            "mossholm:log[]",
+            "mossholm:log[axis]",
+            "mossholm:log[axis=y",
+            "mossholm:log[a=b,a=c]",
         ] {
             assert_eq!(
                 BlockRegistry::new(vec![
@@ -669,23 +691,23 @@ mod tests {
     fn rejects_invalid_registries() {
         assert_eq!(BlockRegistry::new(vec![]), Err(RegistryError::Empty));
         assert_eq!(
-            BlockRegistry::new(vec![def("core:stone", solid())]),
-            Err(RegistryError::FirstNotAir("core:stone".into()))
+            BlockRegistry::new(vec![def("mossholm:stone", solid())]),
+            Err(RegistryError::FirstNotAir("mossholm:stone".into()))
         );
         assert_eq!(
             BlockRegistry::new(vec![
                 def(AIR_NAME, BlockFlags::default()),
-                def("core:stone", solid()),
-                def("core:stone", solid()),
+                def("mossholm:stone", solid()),
+                def("mossholm:stone", solid()),
             ]),
-            Err(RegistryError::Duplicate("core:stone".into()))
+            Err(RegistryError::Duplicate("mossholm:stone".into()))
         );
         for bad in [
             "stone",
             "Core:stone",
             "core:",
             ":stone",
-            "core:st-one",
+            "mossholm:st-one",
             "a:b:c",
         ] {
             assert_eq!(
@@ -702,7 +724,10 @@ mod tests {
     #[test]
     fn rejects_long_names_and_unknown_flags() {
         let air = || def(AIR_NAME, BlockFlags::default());
-        let longest = format!("core:{}", "a".repeat(MAX_BLOCK_NAME_LEN - 5));
+        let longest = format!(
+            "mossholm:{}",
+            "a".repeat(MAX_BLOCK_NAME_LEN - "mossholm:".len())
+        );
         assert!(BlockRegistry::new(vec![air(), def(&longest, solid())]).is_ok());
         let long = format!("{longest}a");
         assert_eq!(
@@ -717,11 +742,11 @@ mod tests {
             BlockRegistry::new(vec![def(&long, solid())]),
             Err(RegistryError::NameTooLong { .. })
         ));
-        assert!(BlockRegistry::new(vec![air(), def("core:x", BlockFlags::KNOWN)]).is_ok());
+        assert!(BlockRegistry::new(vec![air(), def("mossholm:x", BlockFlags::KNOWN)]).is_ok());
         assert_eq!(
-            BlockRegistry::new(vec![air(), def("core:x", BlockFlags(1 << 5))]),
+            BlockRegistry::new(vec![air(), def("mossholm:x", BlockFlags(1 << 5))]),
             Err(RegistryError::UnknownFlags {
-                name: "core:x".into(),
+                name: "mossholm:x".into(),
                 bits: 1 << 5,
             })
         );

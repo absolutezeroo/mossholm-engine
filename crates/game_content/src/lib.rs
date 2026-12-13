@@ -109,7 +109,7 @@ pub enum ContentError {
     InvalidColor { at: String, value: String },
     #[error("{at}: invalid model path `{path}`")]
     InvalidPath { at: String, path: String },
-    /// `file` is the path shown to the user, such as `content/core/blocks/Stone.ron`;
+    /// `file` is the path shown to the user, such as `content/mossholm/blocks/Stone.ron`;
     /// `extension` the one the folder holds (`ron`, `png`).
     #[error("{file}: invalid file name, expected `[a-z0-9_]+.{extension}` directly in the folder")]
     InvalidFileName {
@@ -141,7 +141,7 @@ pub enum ContentError {
         property: String,
         reason: &'static str,
     },
-    /// A syntax or type error in one file of a folder (`content/core/blocks/stone.ron:3:5`).
+    /// A syntax or type error in one file of a folder (`content/mossholm/blocks/stone.ron:3:5`).
     #[error("{file}:{error}")]
     Parse { file: String, error: ParseError },
 }
@@ -149,13 +149,13 @@ pub enum ContentError {
 /// Why a pack could not become a registry. The `Display` names the file.
 #[derive(PartialEq, Eq, Debug, thiserror::Error)]
 pub enum LoadError {
-    /// `file` is the path shown to the user, such as `content/core/pack.ron`.
+    /// `file` is the path shown to the user, such as `content/mossholm/pack.ron`.
     #[error("{file}:{error}")]
     Manifest { file: String, error: ParseError },
     #[error("worldgen.ron:{0}")]
     Worldgen(ParseError),
     /// A character file (`file` as shown to the user, such as
-    /// `content/core/characters/humanoid.ron`) that does not parse.
+    /// `content/mossholm/characters/humanoid.ron`) that does not parse.
     #[error("{file}:{error}")]
     Character { file: String, error: ParseError },
     #[error("{} content error(s):{}", .0.len(), bullet_list(.0))]

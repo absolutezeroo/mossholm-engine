@@ -8,39 +8,45 @@ fn key(text: &str) -> StateKey {
 
 #[test]
 fn bare_and_stateful_keys_parse_and_print_back() {
-    let stone = key("core:stone");
-    assert_eq!(stone.block(), "core:stone");
+    let stone = key("mossholm:stone");
+    assert_eq!(stone.block(), "mossholm:stone");
     assert!(stone.properties().is_empty() && stone.is_canonical());
-    assert_eq!(stone.to_string(), "core:stone");
+    assert_eq!(stone.to_string(), "mossholm:stone");
 
-    let furnace = key("core:furnace[facing=north,lit=false]");
-    assert_eq!(furnace.block(), "core:furnace");
+    let furnace = key("mossholm:furnace[facing=north,lit=false]");
+    assert_eq!(furnace.block(), "mossholm:furnace");
     assert_eq!(furnace.property("facing"), Some("north"));
     assert_eq!(furnace.property("lit"), Some("false"));
     assert_eq!(furnace.property("age"), None);
     assert!(furnace.is_canonical());
-    assert_eq!(furnace.to_string(), "core:furnace[facing=north,lit=false]");
+    assert_eq!(
+        furnace.to_string(),
+        "mossholm:furnace[facing=north,lit=false]"
+    );
 }
 
 /// A stored key from an older pack may list its properties in another order: parsed, not
 /// canonical, sorted by `canonical`.
 #[test]
 fn unsorted_properties_parse_and_sort() {
-    let unsorted = key("core:furnace[lit=true,facing=east]");
+    let unsorted = key("mossholm:furnace[lit=true,facing=east]");
     assert!(!unsorted.is_canonical());
     let sorted = unsorted.canonical();
     assert!(sorted.is_canonical());
-    assert_eq!(sorted.to_string(), "core:furnace[facing=east,lit=true]");
-    assert_eq!(StateKey::bare("core:stone").unwrap(), key("core:stone"));
-    assert!(StateKey::bare("core:log[axis=y]").is_err());
+    assert_eq!(sorted.to_string(), "mossholm:furnace[facing=east,lit=true]");
+    assert_eq!(
+        StateKey::bare("mossholm:stone").unwrap(),
+        key("mossholm:stone")
+    );
+    assert!(StateKey::bare("mossholm:log[axis=y]").is_err());
 }
 
 #[test]
 fn malformed_keys_are_refused() {
-    let long = format!("core:{}", "a".repeat(MAX_BLOCK_NAME_LEN));
+    let long = format!("mossholm:{}", "a".repeat(MAX_BLOCK_NAME_LEN));
     // Seventeen one-letter properties: within the length bound, past the count.
     let many = format!(
-        "core:x[{}]",
+        "mossholm:x[{}]",
         ('a'..='q')
             .map(|name| format!("{name}=v"))
             .collect::<Vec<_>>()
@@ -53,36 +59,40 @@ fn malformed_keys_are_refused() {
         ("Core:stone", |e| {
             matches!(e, StateKeyError::InvalidBlock(_))
         }),
-        ("core:stone[", |e| matches!(e, StateKeyError::Unclosed(_))),
-        ("core:stone[[a=b]]", |e| {
+        ("mossholm:stone[", |e| {
+            matches!(e, StateKeyError::Unclosed(_))
+        }),
+        ("mossholm:stone[[a=b]]", |e| {
             matches!(e, StateKeyError::InvalidProperty(_))
         }),
-        ("core:stone[a=b]x", |e| {
+        ("mossholm:stone[a=b]x", |e| {
             matches!(e, StateKeyError::Trailing(_))
         }),
-        ("core:stone[]", |e| matches!(e, StateKeyError::EmptyList(_))),
-        ("core:stone[a]", |e| {
+        ("mossholm:stone[]", |e| {
+            matches!(e, StateKeyError::EmptyList(_))
+        }),
+        ("mossholm:stone[a]", |e| {
             matches!(e, StateKeyError::InvalidProperty(_))
         }),
-        ("core:stone[a=]", |e| {
+        ("mossholm:stone[a=]", |e| {
             matches!(e, StateKeyError::InvalidProperty(_))
         }),
-        ("core:stone[=b]", |e| {
+        ("mossholm:stone[=b]", |e| {
             matches!(e, StateKeyError::InvalidProperty(_))
         }),
-        ("core:stone[a=b,]", |e| {
+        ("mossholm:stone[a=b,]", |e| {
             matches!(e, StateKeyError::InvalidProperty(_))
         }),
-        ("core:stone[a=B]", |e| {
+        ("mossholm:stone[a=B]", |e| {
             matches!(e, StateKeyError::InvalidProperty(_))
         }),
-        ("core:stone[a=b,a=c]", |e| {
+        ("mossholm:stone[a=b,a=c]", |e| {
             matches!(e, StateKeyError::DuplicateProperty(_))
         }),
-        ("core:stone[a=b=c]", |e| {
+        ("mossholm:stone[a=b=c]", |e| {
             matches!(e, StateKeyError::InvalidProperty(_))
         }),
-        ("core:st one", |e| {
+        ("mossholm:st one", |e| {
             matches!(e, StateKeyError::InvalidBlock(_))
         }),
     ];
