@@ -37,6 +37,7 @@ Show the command you ran and its output before saying "it passes".
 | Menu loop on the real game (title, Solo, New world, Play, leave, Play again, Delete, Quit; screenshots) | `cargo build -p game --features debug_remote`, then `cargo xtask menu-check target/debug/game.exe` (opens the window about a minute: ask first); skill `debug-running-game` |
 | Load test (ADR 0030: the `load_test` server and the bots, profiling build in `target/load-test`, pinned to separate cores, a verdict) | `cargo xtask load-test --bots 100 --threads 8 --seconds 180 --label crowd` (`--dry-run` shows the plan; the run folder is `target/load-test/runs/`); uses most of the CPU for minutes: ask first |
 | Mesher bench | `cargo bench -p game_voxel --bench mesher` |
+| Free disk space (`target/` keeps every build variant forever: hundreds of GB) | `cargo xtask target-gc` removes the artifact folders no build touched for 3 days (`--keep-days N`, `--dry-run`); a removed one that is needed again is rebuilt |
 | Run | Single player (client + integrated server): `cargo run -p game` (title, Solo). Network: `cargo run -p game_server`, then `VOXEL_CONNECT_ADDR=127.0.0.1:5000 cargo run -p game_client --features dev` (joins at once and retries until the server answers), or without the variable the title's Multiplayer screen (Join); `cargo run -p game --features dev` offers both |
 
 Prefer `cargo xtask …` over shell scripts: it is the repository's entry point.

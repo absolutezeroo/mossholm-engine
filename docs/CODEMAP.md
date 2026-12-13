@@ -70,8 +70,8 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 
 - **`(crate root)`** `crates/xtask/src/main.rs`
-  - uses: `codemap`, `env_check`, `fly_bench`, `json`, `load_test`, `menu_check`
-  - used by: `codemap`, `codemap::model`, `env_check`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `load_test`, `menu_check`
+  - uses: `codemap`, `env_check`, `fly_bench`, `json`, `load_test`, `menu_check`, `target_gc`
+  - used by: `codemap`, `codemap::model`, `env_check`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `load_test`, `menu_check`, `target_gc`
 - **`codemap`** `crates/xtask/src/codemap.rs`: `cargo xtask codemap --check`: a map of the code, generated from the sources so that it cannot drift.
   - uses: `(crate root)`, `codemap::html`, `codemap::markdown`, `codemap::model`, `json`
   - used by: `(crate root)`
@@ -108,6 +108,9 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - used by: `load_test`
 - **`menu_check`** `crates/xtask/src/menu_check.rs`: `cargo xtask menu-check`: the menu loop on the real game, not a test harness (steps M0-4b, M0-6 and M0-8 of `reports/First game menu M0.md`): the given executable (built with `--features debug_remote`) is started on a throwaway worlds folder and driven through its debug channel (ADR 0027) as a player would through the menus: Solo (an empty list), New world (a name and a seed typed), Create, Play, Escape and the pause menu's "Save and quit to title", Solo and Play again on the same world (it was saved, closed and unlocked), leave (`game/menu {"leave": true}`), Delete with its confirmation, Quit.
   - uses: `(crate root)`, `fly_bench`, `fly_bench::rpc`, `json`
+  - used by: `(crate root)`
+- **`target_gc`** `crates/xtask/src/target_gc.rs`: `cargo xtask target-gc`: removes build artifacts no build has used for a while, so `target/` stops growing for good.
+  - uses: `(crate root)`
   - used by: `(crate root)`
 
 ## game_content
