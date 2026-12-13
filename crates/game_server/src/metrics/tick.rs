@@ -21,6 +21,7 @@ use super::{Counters, ServerMetrics, TickTimes};
 use game_net::RejectedInputs;
 
 use crate::edit::EditLimiter;
+use crate::player_interest::PlayerInterest;
 use crate::session::Sessions;
 use crate::streaming::ChunkStream;
 use crate::world::{ChunkGeneration, WorldDatabase};
@@ -159,6 +160,7 @@ pub(super) fn end_tick(
     rejected_inputs: Query<'_, '_, &RejectedInputs>,
     database: Option<Res<'_, WorldDatabase>>,
     sessions: Option<Res<'_, Sessions>>,
+    interest: Option<Res<'_, PlayerInterest>>,
 ) {
     let now = Instant::now();
     let Some(start) = clock.start else {
@@ -233,6 +235,12 @@ pub(super) fn end_tick(
         counters.players_online = sessions.online();
         counters.players_joining = sessions.joining();
         counters.joins_refused = sessions.refused();
+    }
+    if let Some(interest) = interest {
+        counters.visible_pairs = interest.visible_pairs();
+        counters.interest_shown = interest.shown;
+        counters.interest_hidden = interest.hidden;
+        counters.interest_queued = interest.queued();
     }
     let slow = times.total > settings.threshold;
     *metrics = metrics.next(times, counters, slow);

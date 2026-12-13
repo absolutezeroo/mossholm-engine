@@ -63,6 +63,8 @@ pub struct InterestGrid<K> {
     at: HashMap<K, Cell>,
     cells: HashMap<Cell, Vec<K>>,
     visible: HashMap<K, HashSet<K>>,
+    /// Visible pairs, kept with `visible` (each pair once).
+    pairs: usize,
 }
 
 impl<K: Copy + Eq + Hash + Ord> InterestGrid<K> {
@@ -75,6 +77,7 @@ impl<K: Copy + Eq + Hash + Ord> InterestGrid<K> {
             at: HashMap::new(),
             cells: HashMap::new(),
             visible: HashMap::new(),
+            pairs: 0,
         }
     }
 
@@ -107,6 +110,11 @@ impl<K: Copy + Eq + Hash + Ord> InterestGrid<K> {
             .unwrap_or_default();
         keys.sort_unstable();
         keys
+    }
+
+    /// Visible pairs (each pair once), in constant time.
+    pub fn pair_count(&self) -> usize {
+        self.pairs
     }
 
     /// How many players `key` sees.
@@ -185,6 +193,7 @@ impl<K: Copy + Eq + Hash + Ord> InterestGrid<K> {
             .map(|set| set.into_iter().collect())
             .unwrap_or_default();
         others.sort_unstable();
+        self.pairs = self.pairs.saturating_sub(others.len());
         for other in others {
             if let Some(set) = self.visible.get_mut(&other) {
                 set.remove(&key);
@@ -210,11 +219,16 @@ impl<K: Copy + Eq + Hash + Ord> InterestGrid<K> {
     }
 
     fn link(&mut self, a: K, b: K) {
-        self.visible.entry(a).or_default().insert(b);
+        if self.visible.entry(a).or_default().insert(b) {
+            self.pairs += 1;
+        }
         self.visible.entry(b).or_default().insert(a);
     }
 
     fn unlink(&mut self, a: K, b: K) {
+        if self.is_visible(a, b) {
+            self.pairs = self.pairs.saturating_sub(1);
+        }
         for (x, y) in [(a, b), (b, a)] {
             if let Some(set) = self.visible.get_mut(&x) {
                 set.remove(&y);

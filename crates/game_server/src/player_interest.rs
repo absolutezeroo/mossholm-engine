@@ -97,6 +97,11 @@ impl PlayerInterest {
         self.grid.is_visible(a, b)
     }
 
+    /// Pairs of players that see each other now (each pair once).
+    pub fn visible_pairs(&self) -> usize {
+        self.grid.pair_count()
+    }
+
     /// How many players `player` currently sees.
     pub fn visible_count(&self, player: Entity) -> usize {
         self.grid.visible_count(player)

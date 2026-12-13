@@ -201,6 +201,7 @@ proptest! {
                 Op::Remove(k) => grid.remove(k, &mut out),
             }
             prop_assert_eq!(&grid_pairs(&grid), &model.pairs);
+            prop_assert_eq!(grid.pair_count(), model.pairs.len());
             // The reported changes are exactly the difference, each pair once.
             let mut reported = BTreeSet::new();
             for change in &out {

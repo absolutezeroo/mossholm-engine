@@ -99,6 +99,13 @@ pub struct ServerMetrics {
     /// Requests the writer's queue refused since start because it was full (the writer
     /// behind the tick: edits are refused meanwhile).
     pub db_full_sends: u64,
+    /// Player interest (ADR 0032, `PlayerInterest`): pairs of players that see each other
+    /// now; pairs shown and hidden since start; players whose cell change waits past the
+    /// per-tick budget. Average players a client receives: `2 × visible_pairs / players`.
+    pub visible_pairs: usize,
+    pub interest_shown: u64,
+    pub interest_hidden: u64,
+    pub interest_queued: usize,
     /// Players online and identities whose player is loading (`Sessions`).
     pub players_online: usize,
     pub players_joining: usize,
@@ -196,6 +203,10 @@ pub(crate) struct Counters {
     pub edits_rejected: u64,
     pub db_pending: usize,
     pub db_full_sends: u64,
+    pub visible_pairs: usize,
+    pub interest_shown: u64,
+    pub interest_hidden: u64,
+    pub interest_queued: usize,
     pub players_online: usize,
     pub players_joining: usize,
     pub joins_refused: u64,
@@ -245,6 +256,10 @@ impl ServerMetrics {
             slow_ticks: self.slow_ticks.saturating_add(u64::from(slow)),
             db_pending: now.db_pending,
             db_full_sends: now.db_full_sends,
+            visible_pairs: now.visible_pairs,
+            interest_shown: now.interest_shown,
+            interest_hidden: now.interest_hidden,
+            interest_queued: now.interest_queued,
             players_online: now.players_online,
             players_joining: now.players_joining,
             joins_refused: now.joins_refused,
