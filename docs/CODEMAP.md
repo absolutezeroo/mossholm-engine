@@ -52,10 +52,14 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `appearance`, `chunk::storage`, `mesher`, `registry`
   - used by: `game_client::terrain::chunks`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
-  - uses: `chunk::storage`
-  - used by: `mesher`, `mesher::greedy`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::ids`, `game_content::content_hash`, `game_content::pack`, `game_content::snapshot`, `game_content::worldgen`, `game_persistence::database` and 23 more
+  - uses: `chunk::storage`, `registry::state`
+  - used by: `mesher`, `mesher::greedy`, `registry::state`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::ids`, `game_content::content_hash`, `game_content::pack`, `game_content::snapshot`, `game_content::worldgen` and 24 more
+- **`registry::state`** `crates/game_voxel/src/registry/state.rs`: Block types and their states (step B1-2, ADR 0033): which block a state id belongs to, its properties, its default state, and how to change one property, all from tables built once when the registry is (struct-of-arrays, no string comparison after load).
+  - uses: `registry`, `registry::state_key`
+  - used by: `registry`
 - **`registry::state_key`** `crates/game_voxel/src/registry/state_key.rs`: State keys (step B1-1, ADR 0033): the text that names one block state, the block's name followed by its properties, `core:oak_logaxis=y`.
   - uses: `registry`
+  - used by: `registry::state`
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`

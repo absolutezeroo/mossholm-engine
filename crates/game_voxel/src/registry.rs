@@ -10,8 +10,13 @@ use std::collections::BTreeMap;
 
 use crate::chunk::storage::BlockId;
 
+mod state;
 mod state_key;
 
+pub use state::{
+    BlockType, BlockTypeDef, MAX_STATES_PER_BLOCK, PropertyDef, PropertyId, TypeError,
+};
+use state::{StateRef, TypeEntry};
 pub use state_key::{MAX_PROPERTIES, StateKey, StateKeyError};
 
 /// Name of the block that must be registered first, as `BlockId(0)`.
@@ -109,6 +114,15 @@ pub enum RegistryError {
     NameTooLong { start: String, len: usize },
     #[error("block {name:?} has flag bits {bits:#010b} this build does not know")]
     UnknownFlags { name: String, bits: u8 },
+    #[error(transparent)]
+    Type(#[from] TypeError),
+    /// A key whose block is no declared type and which is no placeholder (`UNKNOWN`), or whose
+    /// properties are not exactly its type's.
+    #[error("state key {0:?} names no state of a declared block type")]
+    NoSuchState(String),
+    /// A state of a declared type that no id names.
+    #[error("block type {block:?}: its state number {index} has no id")]
+    MissingState { block: String, index: u16 },
 }
 
 /// Blocks indexed by `BlockId`. Built once at load; immutable afterwards, so the simulation
@@ -120,6 +134,12 @@ pub struct BlockRegistry {
     colors: Vec<[u8; 3]>,
     /// Key → id, for [`BlockRegistry::id_of`] (step B1-1: a linear scan before).
     index: BTreeMap<String, BlockId>,
+    /// Block types (step B1-2), empty in an untyped registry ([`BlockRegistry::new`]).
+    types: Vec<TypeEntry>,
+    /// Type name → type.
+    type_index: BTreeMap<String, BlockType>,
+    /// Per id: its type and state index; `None` for a placeholder or an untyped registry.
+    state_of: Vec<Option<StateRef>>,
 }
 
 impl BlockRegistry {
@@ -169,6 +189,9 @@ impl BlockRegistry {
             flags: Vec::with_capacity(defs.len()),
             colors: Vec::with_capacity(defs.len()),
             index: BTreeMap::new(),
+            types: Vec::new(),
+            type_index: BTreeMap::new(),
+            state_of: vec![None; defs.len()],
         };
         // `defs.len()` is at most 65536 (checked above), so every index fits in u16.
         for (id, def) in (0..=u16::MAX).map(BlockId).zip(defs) {
@@ -180,8 +203,181 @@ impl BlockRegistry {
         Ok(registry)
     }
 
+    /// A typed registry (step B1-2, ADR 0033): `defs` as [`BlockRegistry::new`], and `types`
+    /// the block types the content declares. Every key must name one state of its type (its
+    /// properties exactly the type's, each with one of its values), except a placeholder
+    /// (`UNKNOWN`, a block no pack defines any more); every state of every type must have an
+    /// id, the smallest being its canonical one.
+    pub fn with_types(
+        defs: Vec<BlockDef>,
+        types: Vec<BlockTypeDef>,
+    ) -> Result<Self, RegistryError> {
+        if types.len() > usize::from(u16::MAX) + 1 {
+            return Err(TypeError::TooManyTypes.into());
+        }
+        let mut registry = Self::new(defs)?;
+        for (number, def) in (0..=u16::MAX).map(BlockType).zip(types) {
+            let entry = TypeEntry::new(def)?;
+            if registry
+                .type_index
+                .insert(entry.name.clone(), number)
+                .is_some()
+            {
+                return Err(TypeError::Duplicate(entry.name).into());
+            }
+            registry.types.push(entry);
+        }
+        for ((id, name), flags) in registry.ids().zip(&registry.names).zip(&registry.flags) {
+            // Every name passed `new`'s key check.
+            let Ok(key) = StateKey::parse(name) else {
+                return Err(RegistryError::InvalidName(name.clone()));
+            };
+            let Some(&block) = registry.type_index.get(key.block()) else {
+                if flags.contains(BlockFlags::UNKNOWN) {
+                    continue;
+                }
+                return Err(RegistryError::NoSuchState(name.clone()));
+            };
+            let Some(index) = registry
+                .types
+                .get(usize::from(block.0))
+                .and_then(|entry| entry.index_of(key.properties()))
+            else {
+                return Err(RegistryError::NoSuchState(name.clone()));
+            };
+            if let Some(slot) = registry.state_of.get_mut(usize::from(id.0)) {
+                *slot = Some(StateRef { block, index });
+            }
+        }
+        // Each state's canonical id: the smallest id naming it (ids are visited in order).
+        for entry in &mut registry.types {
+            entry.states = vec![BlockId::AIR; entry.state_count()];
+        }
+        let mut named = vec![Vec::<bool>::new(); registry.types.len()];
+        for (entry, seen) in registry.types.iter().zip(&mut named) {
+            *seen = vec![false; entry.state_count()];
+        }
+        for (id, state) in registry.ids().zip(&registry.state_of) {
+            let Some(StateRef { block, index }) = *state else {
+                continue;
+            };
+            let slot = (usize::from(block.0), usize::from(index));
+            if let (Some(entry), Some(seen)) = (
+                registry.types.get_mut(slot.0),
+                named.get_mut(slot.0).and_then(|seen| seen.get_mut(slot.1)),
+            ) && !*seen
+            {
+                *seen = true;
+                if let Some(canonical) = entry.states.get_mut(slot.1) {
+                    *canonical = id;
+                }
+            }
+        }
+        for (entry, seen) in registry.types.iter().zip(&named) {
+            if let Some(index) = seen.iter().position(|named| !named) {
+                return Err(RegistryError::MissingState {
+                    block: entry.name.clone(),
+                    index: u16::try_from(index).unwrap_or(u16::MAX),
+                });
+            }
+        }
+        Ok(registry)
+    }
+
     pub fn len(&self) -> usize {
         self.names.len()
+    }
+
+    /// The block type of `id` (`None`: a placeholder, an id past the end, or an untyped
+    /// registry).
+    pub fn block_type(&self, id: BlockId) -> Option<BlockType> {
+        self.state_ref(id).map(|state| state.block)
+    }
+
+    fn state_ref(&self, id: BlockId) -> Option<StateRef> {
+        self.state_of.get(usize::from(id.0)).copied().flatten()
+    }
+
+    fn entry(&self, block: BlockType) -> Option<&TypeEntry> {
+        self.types.get(usize::from(block.0))
+    }
+
+    /// The type named `name` (`namespace:path`).
+    pub fn type_of(&self, name: &str) -> Option<BlockType> {
+        self.type_index.get(name).copied()
+    }
+
+    /// The name of type `block`.
+    pub fn type_name(&self, block: BlockType) -> Option<&str> {
+        self.entry(block).map(|entry| entry.name.as_str())
+    }
+
+    /// The properties of type `block`, sorted by name (empty for an unknown type).
+    pub fn properties(&self, block: BlockType) -> &[PropertyDef] {
+        self.entry(block)
+            .map_or(&[], |entry| entry.properties.as_slice())
+    }
+
+    /// The property named `name` of type `block`.
+    pub fn property_id(&self, block: BlockType, name: &str) -> Option<PropertyId> {
+        let index = self
+            .properties(block)
+            .iter()
+            .position(|property| property.name == name)?;
+        u8::try_from(index).ok().map(PropertyId)
+    }
+
+    /// The value number of `property` in state `id`.
+    pub fn value(&self, id: BlockId, property: PropertyId) -> Option<u16> {
+        let state = self.state_ref(id)?;
+        self.entry(state.block)?.value(state.index, property)
+    }
+
+    /// The value name of `property` in state `id`.
+    pub fn value_name(&self, id: BlockId, property: PropertyId) -> Option<&str> {
+        let state = self.state_ref(id)?;
+        let entry = self.entry(state.block)?;
+        let value = entry.value(state.index, property)?;
+        entry
+            .properties
+            .get(usize::from(property.0))?
+            .values
+            .get(usize::from(value))
+            .map(String::as_str)
+    }
+
+    /// The canonical id of state `id` with `property` set to value number `value`: two array
+    /// loads, no string comparison.
+    pub fn with_property(&self, id: BlockId, property: PropertyId, value: u16) -> Option<BlockId> {
+        let state = self.state_ref(id)?;
+        let entry = self.entry(state.block)?;
+        let index = entry.with_value(state.index, property, value)?;
+        entry.states.get(usize::from(index)).copied()
+    }
+
+    /// The canonical id of type `block`'s default state.
+    pub fn default_state(&self, block: BlockType) -> Option<BlockId> {
+        let entry = self.entry(block)?;
+        entry.states.get(usize::from(entry.default)).copied()
+    }
+
+    /// The canonical id of `id`'s state (itself unless it is an alias; a placeholder or an
+    /// untyped id is its own). Compare states with this or [`BlockRegistry::block_type`],
+    /// never raw ids: an alias and its canonical id are different numbers in chunks.
+    pub fn canonical(&self, id: BlockId) -> BlockId {
+        self.state_ref(id)
+            .and_then(|state| {
+                self.entry(state.block)?
+                    .states
+                    .get(usize::from(state.index))
+                    .copied()
+            })
+            .unwrap_or(id)
+    }
+
+    /// The number of block types (0 in an untyped registry).
+    pub fn type_count(&self) -> usize {
+        self.types.len()
     }
 
     /// Never true: `core:air` is always registered.

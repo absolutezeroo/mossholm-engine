@@ -1,0 +1,212 @@
+//! Block types and their states (step B1-2, ADR 0033): which block a state id belongs to, its
+//! properties, its default state, and how to change one property, all from tables built once
+//! when the registry is (struct-of-arrays, no string comparison after load).
+//!
+//! A block type's properties are sorted by name, each with its values in canonical order (the
+//! content decides: `false, true`, ascending integers, declared enum order). A state's
+//! **index** within its type is `Σ value_i · stride_i`, the last property varying fastest
+//! (`stride_i` = the product of the later properties' value counts): Minecraft's order, as
+//! Valence computes it. World ids are append-only, so a type's states are not contiguous ids:
+//! the arithmetic runs on the index, and `states[index]` gives the state's canonical id.
+
+use super::{BlockId, MAX_PROPERTIES, is_valid_name, is_valid_name_part};
+
+/// Most states one block type may have (ADR 0033 decision 1).
+pub const MAX_STATES_PER_BLOCK: usize = 64;
+
+/// A block type of this registry, in content order: in memory only, never stored nor sent.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct BlockType(pub u16);
+
+/// A property of a block type: its index in the type's sorted properties.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct PropertyId(pub u8);
+
+/// One property of a block type, as the content declares it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct PropertyDef {
+    pub name: String,
+    /// The values in canonical order (an index into this list is the value's number).
+    pub values: Vec<String>,
+}
+
+/// One block type, as the content declares it: its name (`namespace:path`), its properties
+/// sorted by name, and the value number of each in its default state.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct BlockTypeDef {
+    pub name: String,
+    pub properties: Vec<PropertyDef>,
+    pub default: Vec<u16>,
+}
+
+/// Why a block type definition is refused.
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+pub enum TypeError {
+    #[error("block type {0:?}: invalid name")]
+    InvalidName(String),
+    #[error("block type {0:?} is defined twice")]
+    Duplicate(String),
+    #[error("block type {0:?}: more than {MAX_PROPERTIES} properties")]
+    TooManyProperties(String),
+    #[error("block type {name:?}: property {property:?} is invalid, unsorted or repeated")]
+    InvalidProperty { name: String, property: String },
+    #[error("block type {name:?}: property {property:?} has no value, a repeated or invalid one")]
+    InvalidValues { name: String, property: String },
+    #[error("block type {0:?}: more than {MAX_STATES_PER_BLOCK} states")]
+    TooManyStates(String),
+    #[error("block type {0:?}: its default does not name a value of each property")]
+    InvalidDefault(String),
+    #[error("more than 65536 block types")]
+    TooManyTypes,
+}
+
+/// A block type's tables.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(super) struct TypeEntry {
+    pub(super) name: String,
+    pub(super) properties: Vec<PropertyDef>,
+    /// Per property: the product of the later properties' value counts.
+    pub(super) strides: Vec<u16>,
+    pub(super) default: u16,
+    /// Per state index: its canonical id (the smallest id of the state).
+    pub(super) states: Vec<BlockId>,
+}
+
+impl TypeEntry {
+    /// Checks `def` and computes its strides and default index; `states` is filled by the
+    /// registry.
+    pub(super) fn new(def: BlockTypeDef) -> Result<Self, TypeError> {
+        let name = def.name;
+        if !is_valid_name(&name) {
+            return Err(TypeError::InvalidName(name));
+        }
+        if def.properties.len() > MAX_PROPERTIES {
+            return Err(TypeError::TooManyProperties(name));
+        }
+        // The count first, with `checked_mul`, before any table is sized from it: a hostile
+        // pack's 16 properties of 64 values never expands.
+        let mut count: usize = 1;
+        for (index, property) in def.properties.iter().enumerate() {
+            let sorted = index == 0
+                || def
+                    .properties
+                    .get(index - 1)
+                    .is_some_and(|before| before.name < property.name);
+            if !is_valid_name_part(&property.name) || !sorted {
+                return Err(TypeError::InvalidProperty {
+                    property: property.name.clone(),
+                    name,
+                });
+            }
+            let mut values: Vec<&str> = property.values.iter().map(String::as_str).collect();
+            values.sort_unstable();
+            values.dedup();
+            let valid = !property.values.is_empty()
+                && values.len() == property.values.len()
+                && property
+                    .values
+                    .iter()
+                    .all(|value| is_valid_name_part(value));
+            if !valid {
+                return Err(TypeError::InvalidValues {
+                    property: property.name.clone(),
+                    name,
+                });
+            }
+            count = count
+                .checked_mul(property.values.len())
+                .filter(|count| *count <= MAX_STATES_PER_BLOCK)
+                .ok_or_else(|| TypeError::TooManyStates(name.clone()))?;
+        }
+        let mut strides = vec![0u16; def.properties.len()];
+        let mut stride: u16 = 1;
+        for (index, property) in def.properties.iter().enumerate().rev() {
+            // At most 64 states: every product fits in u16.
+            if let Some(slot) = strides.get_mut(index) {
+                *slot = stride;
+            }
+            stride =
+                stride.saturating_mul(u16::try_from(property.values.len()).unwrap_or(u16::MAX));
+        }
+        let default_ok = def.default.len() == def.properties.len()
+            && def
+                .default
+                .iter()
+                .zip(&def.properties)
+                .all(|(value, property)| usize::from(*value) < property.values.len());
+        if !default_ok {
+            return Err(TypeError::InvalidDefault(name));
+        }
+        let default = def
+            .default
+            .iter()
+            .zip(&strides)
+            .map(|(value, stride)| value * stride)
+            .sum();
+        Ok(Self {
+            name,
+            properties: def.properties,
+            strides,
+            default,
+            states: Vec::with_capacity(count),
+        })
+    }
+
+    /// The number of states (the product of the value counts).
+    pub(super) fn state_count(&self) -> usize {
+        self.properties
+            .iter()
+            .map(|property| property.values.len())
+            .product()
+    }
+
+    /// The state index named by `key`'s properties, if they are exactly this type's (every
+    /// property, each with one of its values).
+    pub(super) fn index_of(&self, properties: &[(String, String)]) -> Option<u16> {
+        if properties.len() != self.properties.len() {
+            return None;
+        }
+        let mut index = 0u16;
+        for ((name, value), (property, stride)) in properties
+            .iter()
+            .zip(self.properties.iter().zip(&self.strides))
+        {
+            if *name != property.name {
+                return None;
+            }
+            let number = property.values.iter().position(|known| known == value)?;
+            index += u16::try_from(number).ok()? * stride;
+        }
+        Some(index)
+    }
+
+    /// The value number of property `property` in state `index`.
+    pub(super) fn value(&self, index: u16, property: PropertyId) -> Option<u16> {
+        let slot = usize::from(property.0);
+        let stride = *self.strides.get(slot)?;
+        let count = u16::try_from(self.properties.get(slot)?.values.len()).ok()?;
+        Some(index / stride % count)
+    }
+
+    /// State `index` with property `property` set to value number `value`.
+    pub(super) fn with_value(&self, index: u16, property: PropertyId, value: u16) -> Option<u16> {
+        let slot = usize::from(property.0);
+        let count = u16::try_from(self.properties.get(slot)?.values.len()).ok()?;
+        if value >= count {
+            return None;
+        }
+        let stride = *self.strides.get(slot)?;
+        let current = self.value(index, property)?;
+        Some(index - current * stride + value * stride)
+    }
+}
+
+/// Where a world id sits: its type and its state index there.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct StateRef {
+    pub(super) block: BlockType,
+    pub(super) index: u16,
+}
+
+#[cfg(test)]
+mod tests;
