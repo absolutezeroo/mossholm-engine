@@ -9,6 +9,9 @@
 // used when world_name does not exist yet. An existing world keeps its own: a seed
 // set here or by VOXEL_SEED that differs refuses the start (never a silent new
 // world); the default never does. Choose a new world_name to use another seed.
+// Optional: allow_cheats: true (default: false), whether a NEW world allows cheats
+// (flying, teleporting, noclip...) for everyone; chosen once, like the seed, and
+// a value set here that differs from an existing world's refuses the start.
 // The netcode key is never written here: VOXEL_NETCODE_KEY (64 hex digits) or
 // VOXEL_NETCODE_KEY_FILE (a file holding them).
 (

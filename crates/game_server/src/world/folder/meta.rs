@@ -20,10 +20,15 @@ use serde::Deserialize;
 
 use super::PackWorldgen;
 
-/// Version of the `world.ron` format this build reads and writes. A world with another one is
-/// refused by name ([`Mismatch::FormatVersion`]); migrations come with the first change of
-/// format (ADR 0020: `.bak` copy, then an atomic rewrite).
-pub const WORLD_FORMAT_VERSION: u32 = 1;
+/// Version of the `world.ron` format this build writes. Version 2 (step D5-5a, ADR 0031) adds
+/// `allow_cheats`; a version 1 file is still read, as a world that allows cheats (before the
+/// setting the host could always fly), and never rewritten (`world.ron` is written once). A
+/// world with any other version is refused by name ([`Mismatch::FormatVersion`]), so an older
+/// build refuses a version 2 world instead of opening it with cheats it would allow.
+pub const WORLD_FORMAT_VERSION: u32 = 2;
+
+/// The `world.ron` format this build reads besides [`WORLD_FORMAT_VERSION`].
+const FORMAT_VERSION_1: u32 = 1;
 
 /// Prefix of [`snapshot_hash`]: the algorithm is part of the value, so a later switch (to the
 /// BLAKE3 content hash of ADR 0012, say) cannot be mistaken for an edit.
@@ -43,6 +48,10 @@ pub struct WorldMeta {
     pub created_utc: String,
     /// The world seed. Never logged above `debug`: it reveals the whole world.
     pub seed: u64,
+    /// Whether the capabilities flagged `cheat` (flying, teleporting...) count in this world,
+    /// for everyone, the host included (ADR 0031). Chosen at creation, never changed. A version
+    /// 1 file has none and reads as `true`.
+    pub allow_cheats: bool,
     /// [`GENERATOR_VERSION`] of the build that created it.
     pub worldgen_algorithm: u32,
     /// [`snapshot_hash`] of `worldgen`.
@@ -51,6 +60,44 @@ pub struct WorldMeta {
     /// settings this world generates with, whatever the pack says later. Text rather than the
     /// parsed settings, so that no float goes through a write and a read.
     pub worldgen: String,
+}
+
+/// A version 1 `world.ron`: [`WorldMeta`] without `allow_cheats`, unknown keys refused.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WorldMetaV1 {
+    version: u32,
+    name: String,
+    created_utc: String,
+    seed: u64,
+    worldgen_algorithm: u32,
+    worldgen_hash: String,
+    worldgen: String,
+}
+
+impl From<WorldMetaV1> for WorldMeta {
+    fn from(v1: WorldMetaV1) -> Self {
+        Self {
+            version: v1.version,
+            name: v1.name,
+            created_utc: v1.created_utc,
+            seed: v1.seed,
+            // Worlds made before the setting: the host could always fly (ADR 0031).
+            allow_cheats: true,
+            worldgen_algorithm: v1.worldgen_algorithm,
+            worldgen_hash: v1.worldgen_hash,
+            worldgen: v1.worldgen,
+        }
+    }
+}
+
+/// Why a `world.ron` text could not be read.
+#[derive(Debug)]
+pub(super) enum ReadError {
+    /// A format version this build does not read.
+    Format(u32),
+    /// Not a valid file of its version (with line and column).
+    Invalid(ConfigError),
 }
 
 /// Only the format version, read before the rest so that another format is refused by its
@@ -80,6 +127,13 @@ pub enum Mismatch {
         requested: u64,
         origin: ConfigOrigin,
     },
+    /// `allow_cheats` set by the configuration (not the default) differs from the world's:
+    /// an operator who asked for no cheats never opens a world that allows them unawares.
+    Cheats {
+        world: bool,
+        requested: bool,
+        origin: ConfigOrigin,
+    },
     /// The content pack's world generator settings differ from the world's snapshot.
     Worldgen {
         world_version: u32,
@@ -95,8 +149,8 @@ impl fmt::Display for Mismatch {
         match self {
             Self::FormatVersion { found } => write!(
                 f,
-                "format version: world.ron has {found}, this build reads {WORLD_FORMAT_VERSION} \
-                 only (open it with a newer build)"
+                "format version: world.ron has {found}, this build reads {FORMAT_VERSION_1} and \
+                 {WORLD_FORMAT_VERSION} only (open it with a newer build)"
             ),
             Self::Algorithm { found } => write!(
                 f,
@@ -122,6 +176,16 @@ impl fmt::Display for Mismatch {
                 f,
                 "seed: {origin} asks for {requested}, which is not this world's seed"
             ),
+            Self::Cheats {
+                world,
+                requested,
+                origin,
+            } => write!(
+                f,
+                "allow_cheats: {origin} asks for {requested}, this world allows cheats: {world} \
+                 (chosen once, when a world is created; worlds made before the setting allow \
+                 them)"
+            ),
             Self::Worldgen {
                 world_version,
                 world_hash,
@@ -140,12 +204,19 @@ impl fmt::Display for Mismatch {
 
 impl WorldMeta {
     /// The settings of a world created now from `seed` and the pack's `worldgen.ron` text.
-    pub fn new(name: &str, seed: u64, worldgen: &str, created_utc: String) -> Self {
+    pub fn new(
+        name: &str,
+        seed: u64,
+        allow_cheats: bool,
+        worldgen: &str,
+        created_utc: String,
+    ) -> Self {
         Self {
             version: WORLD_FORMAT_VERSION,
             name: name.to_owned(),
             created_utc,
             seed,
+            allow_cheats,
             worldgen_algorithm: GENERATOR_VERSION,
             worldgen_hash: snapshot_hash(worldgen),
             worldgen: worldgen.to_owned(),
@@ -170,6 +241,12 @@ impl WorldMeta {
         .field("created_utc", "Creation date (UTC).", &self.created_utc)
         .field("seed", "World seed.", &self.seed)
         .field(
+            "allow_cheats",
+            "Whether cheats (flying, teleporting, noclip...) are allowed in this world, for\n\
+             everyone, the host included. Chosen when the world was created.",
+            &self.allow_cheats,
+        )
+        .field(
             "worldgen_algorithm",
             "Version of the world generator's code that made this world.",
             &self.worldgen_algorithm,
@@ -187,9 +264,22 @@ impl WorldMeta {
         .finish()
     }
 
-    /// Parses `world.ron`; `path` only names the file in errors (with line and column).
+    /// Parses a `world.ron` of the current format; `path` only names the file in errors (with
+    /// line and column).
     pub fn parse(text: &str, path: &str) -> Result<Self, ConfigError> {
         parse_layer(text, path)
+    }
+
+    /// Reads a `world.ron` of any format this build reads: the current one, or version 1 (as
+    /// a world that allows cheats).
+    pub(super) fn read(text: &str, path: &str) -> Result<Self, ReadError> {
+        match format_version(text, path).map_err(ReadError::Invalid)? {
+            WORLD_FORMAT_VERSION => Self::parse(text, path).map_err(ReadError::Invalid),
+            FORMAT_VERSION_1 => parse_layer::<WorldMetaV1>(text, path)
+                .map(Self::from)
+                .map_err(ReadError::Invalid),
+            found => Err(ReadError::Format(found)),
+        }
     }
 
     /// Checks this world against what the configuration asks for and what this build can do,
@@ -202,6 +292,7 @@ impl WorldMeta {
     pub fn check(
         &self,
         seed: &Sourced<u64>,
+        allow_cheats: &Sourced<bool>,
         pack: &PackWorldgen,
         registry: &BlockRegistry,
     ) -> Result<WorldgenSettings, Vec<Mismatch>> {
@@ -223,6 +314,13 @@ impl WorldMeta {
                 world: self.seed,
                 requested: seed.value,
                 origin: seed.origin.clone(),
+            });
+        }
+        if allow_cheats.origin != ConfigOrigin::Default && allow_cheats.value != self.allow_cheats {
+            mismatches.push(Mismatch::Cheats {
+                world: self.allow_cheats,
+                requested: allow_cheats.value,
+                origin: allow_cheats.origin.clone(),
             });
         }
         let settings = match game_content::load_worldgen(&self.worldgen, registry) {
@@ -253,7 +351,7 @@ impl WorldMeta {
 }
 
 /// The `version` field of a `world.ron` text, whatever its other fields.
-pub(super) fn format_version(text: &str, path: &str) -> Result<u32, ConfigError> {
+fn format_version(text: &str, path: &str) -> Result<u32, ConfigError> {
     parse_layer::<FormatProbe>(text, path).map(|probe| probe.version)
 }
 

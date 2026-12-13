@@ -255,3 +255,63 @@ fn a_flood_past_the_limit_is_silenced_until_it_slows_down() {
     assert!(limiter.take_token(Tick(100)));
     assert!(!limiter.silenced(), "answered again once it slows down");
 }
+
+/// Step D5-5a: cheats count only in a world that allows them, for everyone, the host
+/// included; the built-in rights allow none until the world's rules are read (fail closed).
+#[test]
+fn cheats_count_only_where_the_world_allows_them_the_host_included() {
+    let mut app = app();
+    let fly = |app: &App| {
+        let server = app.world().resource::<ServerRights>();
+        server.capabilities.id("core.fly").unwrap()
+    };
+    let kick = |app: &App| {
+        let server = app.world().resource::<ServerRights>();
+        server.capabilities.id("core.kick").unwrap()
+    };
+    assert!(!app.world().resource::<ServerRights>().cheats_allowed);
+    let host = rights(&app, IdentityProvider::LocalHost);
+    assert!(
+        !host.capabilities.contains(fly(&app)),
+        "a cheat without the world's leave"
+    );
+    assert!(host.capabilities.contains(kick(&app)), "not a cheat: kept");
+    app.world_mut()
+        .resource_mut::<ServerRights>()
+        .cheats_allowed = true;
+    let host = rights(&app, IdentityProvider::LocalHost);
+    assert!(host.capabilities.contains(fly(&app)));
+    // The default role holds no cheat either way.
+    let guest = rights(&app, IdentityProvider::LanDevice);
+    assert!(!guest.capabilities.contains(fly(&app)));
+}
+
+/// Both binaries apply the world's `allow_cheats` through `insert_world_rules`.
+#[test]
+fn the_worlds_rules_set_whether_cheats_count() {
+    let mut app = app();
+    let meta = |allow| crate::world::WorldMeta::new("w", 1, allow, "", String::new());
+    crate::insert_world_rules(&mut app, &meta(true));
+    assert!(app.world().resource::<ServerRights>().cheats_allowed);
+    crate::insert_world_rules(&mut app, &meta(false));
+    assert!(!app.world().resource::<ServerRights>().cheats_allowed);
+}
+
+/// In a world without cheats nobody flies, the host included and whatever `allow_flight`
+/// says (flying is a cheat); a world that allows them keeps the policy as configured.
+#[test]
+fn a_world_without_cheats_grants_no_flight() {
+    let meta = |allow| crate::world::WorldMeta::new("w", 1, allow, "", String::new());
+    let policy = crate::FlightPolicy {
+        everyone: true,
+        host: true,
+        max_fly_speed: 2,
+    };
+    let mut app = app();
+    app.insert_resource(policy);
+    crate::insert_world_rules(&mut app, &meta(true));
+    assert_eq!(*app.world().resource::<crate::FlightPolicy>(), policy);
+    crate::insert_world_rules(&mut app, &meta(false));
+    let flight = *app.world().resource::<crate::FlightPolicy>();
+    assert!(!flight.everyone && !flight.host, "{flight:?}");
+}

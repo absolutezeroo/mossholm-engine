@@ -189,6 +189,25 @@ fn a_chosen_world_drops_a_configured_seed() {
     config.choose_world("viking-bay".to_owned());
     assert_eq!(config.world_name.value, "viking-bay");
     assert_eq!(config.seed.origin, ConfigOrigin::Default);
+    // Its cheats too: a chosen world opens with its own (step D5-5a).
+    let mut config = load(Some("(allow_cheats: true)"), &[]).unwrap().config;
+    config.choose_world("viking-bay".to_owned());
+    assert_eq!(config.allow_cheats.origin, ConfigOrigin::Default);
+}
+
+/// `allow_cheats` (step D5-5a) is read from the file only, defaults to `false`, and is never
+/// written in the template (a written one would be a request every world must match).
+#[test]
+fn allow_cheats_is_read_from_the_file_only_and_not_written_in_the_template() {
+    let unset = load(Some("()"), &[]).unwrap().config;
+    assert!(!unset.allow_cheats.value);
+    assert_eq!(unset.allow_cheats.origin, ConfigOrigin::Default);
+    let set = load(Some("(allow_cheats: true)"), &[]).unwrap().config;
+    assert!(set.allow_cheats.value);
+    assert_eq!(set.allow_cheats.origin, ConfigOrigin::file(PATH));
+    let template = ServerConfig::template().unwrap();
+    assert!(!template.contains("\n    allow_cheats:"), "{template}");
+    assert!(template.contains("allow_cheats: true (default: false)"));
 }
 
 /// The integrated server makes room for its host and `max_lan_guests`, never past

@@ -18,6 +18,7 @@ fn new_world<'a>(
         worlds_dir: dir,
         name,
         seed,
+        allow_cheats: false,
         registry: &content.0,
         pack: &content.1,
     }
@@ -43,6 +44,7 @@ fn a_created_world_keeps_its_display_name_and_seed_and_opens_as_a_server_world()
         display_name: None,
         existing_only: false,
         seed: &Sourced::new(1, ConfigOrigin::Default),
+        allow_cheats: &Sourced::new(false, ConfigOrigin::Default),
         pack: &content.1,
         registry: &content.0,
         now_utc: folder::utc_now(),
@@ -112,6 +114,7 @@ fn a_partly_deleted_world_lists_as_such_opens_nowhere_and_deletes_again() {
         display_name: None,
         existing_only: false,
         seed: &Sourced::new(5, ConfigOrigin::Default),
+        allow_cheats: &Sourced::new(false, ConfigOrigin::Default),
         pack: &content.1,
         registry: &content.0,
         now_utc: folder::utc_now(),
@@ -191,6 +194,7 @@ fn a_server_made_world_is_listed_under_its_folder_name() {
         display_name: None,
         existing_only: false,
         seed: &Sourced::new(7, ConfigOrigin::Default),
+        allow_cheats: &Sourced::new(false, ConfigOrigin::Default),
         pack: &content.1,
         registry: &content.0,
         now_utc: folder::utc_now(),
@@ -282,6 +286,7 @@ fn opening_a_missing_chosen_world_creates_nothing() {
         display_name: None,
         existing_only: true,
         seed: &Sourced::new(1, ConfigOrigin::Default),
+        allow_cheats: &Sourced::new(false, ConfigOrigin::Default),
         pack: &content.1,
         registry: &content.0,
         now_utc: folder::utc_now(),
@@ -291,4 +296,29 @@ fn opening_a_missing_chosen_world_creates_nothing() {
         "{result:?}"
     );
     assert!(!temp.0.join("gone").exists(), "not even a folder");
+}
+
+/// Step D5-5a: a world created with cheats allowed says so in its `world.ron` and in the list;
+/// one created without, too.
+#[test]
+fn a_new_worlds_cheats_are_written_and_listed() {
+    let temp = TempDir::new("store", "cheats");
+    let content = core_pack();
+    let cheats = create(&NewWorld {
+        allow_cheats: true,
+        ..new_world(&temp.0, "Creative", Some(1), &content)
+    })
+    .unwrap();
+    let plain = create(&new_world(&temp.0, "Survival", Some(2), &content)).unwrap();
+    assert!(meta(&temp.0, &cheats).allow_cheats);
+    assert!(!meta(&temp.0, &plain).allow_cheats);
+    let listed = list(&temp.0).unwrap();
+    let allowed = |id: &str| {
+        listed
+            .iter()
+            .find(|world| world.id == id)
+            .map(|world| world.allow_cheats)
+    };
+    assert_eq!(allowed(&cheats), Some(true));
+    assert_eq!(allowed(&plain), Some(false));
 }

@@ -355,12 +355,6 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
 - **`character::spawn`** `crates/game_client/src/character/spawn.rs`: Gives each `Character` its model: a child entity spawning the skeleton glb (`WorldAssetRoot`, which also carries the facing rotation), then, when that instance is ready, the assembly the report describes: bones stored by name, animation targets kept on the clip-driven bones only, the skeleton's meshes switched to the shared toon materials (`super::material`), the default parts attached under their bones, the body regions they cover hidden, and the shared animation graph started on idle.
   - uses: `character`, `character::animation`, `character::assets`, `character::material`
   - used by: `character`, `net::players`
-- **`content`** `crates/game_client/src/content.rs`: Loading the game content from disk.
-  - uses: `game_voxel::registry`, `game_content::appearance`, `game_content::blocks`, `game_content::character`, `game_content::listing`, `game_content::pack`, `terrain::textures`
-  - used by: `settings`, `game_client (bin)`, `game`
-- **`coords`** `crates/game_client/src/coords.rs`: The grid's integer coordinates in Bevy's world space (`Vec3`, one unit = one block), for rendering, gizmos and aiming only: the simulation never reads them back.
-  - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`
-  - used by: `debug::views`, `net::players`, `player::aim`, `player::control`, `terrain::chunks`
 - **`console`** `crates/game_client/src/console.rs`: The in-game command console, client side (step D5-7a, ADR 0031): a one-line field to type a command, sent as `ClientIntent::Command` for the server to parse and check, and a log of the server's replies.
   - uses: `game_protocol::command`, `game_protocol::edit`, `game_net::protocol`, `console::history`, `console::text`, `debug::chord`, `debug::free_camera`, `net::pre_game`, `player::camera`, `player::input_gate`, `session`, `ui::theme`
   - used by: `(crate root)`, `menu::pause`, `net::world_sync`, `player::input_gate`
@@ -377,6 +371,12 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `console`, `debug`, `debug::overlay`, `menu::pause`
 - **`debug::diagnostics`** `crates/game_client/src/debug/diagnostics.rs`: Client metrics in Bevy's `DiagnosticsStore`, under `client/...`, sampled once per frame: the history the debug graphs plot and the agent channel's telemetry records.
   - uses: `game_sim::world`, `debug`, `terrain::chunks`, `terrain::material`, `terrain::meshing`, `terrain::meshing::queue`
+- **`content`** `crates/game_client/src/content.rs`: Loading the game content from disk.
+  - uses: `game_voxel::registry`, `game_content::appearance`, `game_content::blocks`, `game_content::character`, `game_content::listing`, `game_content::pack`, `terrain::textures`
+  - used by: `settings`, `game_client (bin)`, `game`
+- **`coords`** `crates/game_client/src/coords.rs`: The grid's integer coordinates in Bevy's world space (`Vec3`, one unit = one block), for rendering, gizmos and aiming only: the simulation never reads them back.
+  - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`
+  - used by: `debug::views`, `net::players`, `player::aim`, `player::control`, `terrain::chunks`
   - used by: `debug`, `debug::graph`
 - **`debug::free_camera`** `crates/game_client/src/debug/free_camera.rs`: F4 free camera: detaches the camera from the player to look around, with Bevy's own controller (`bevy::camera_controller::free_camera`, feature `bevy/free_camera`).
   - uses: `player::aim`, `player::camera`
@@ -434,7 +434,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
 - **`menu`** `crates/game_client/src/menu.rs`: The menus (ADR 0028, steps M0-4 and M0-6 of `reports/First game menu M0.md`), built from the UI kit (`crate::ui`).
   - uses: `app_state`, `menu::create`, `menu::loading`, `menu::multiplayer`, `menu::pause`, `menu::saving`, `menu::solo`, `menu::title`
   - used by: `(crate root)`, `debug::remote::menu`, `menu::create`, `menu::multiplayer`, `menu::solo`, `menu::title`, `game::integrated`
-- **`menu::create`** `crates/game_client/src/menu/create.rs`: The world creation form (`MenuScreen::CreateWorld`, step M0-6): a name (any text, checked again by the binary) and an optional seed (digits only, `EditableTextFilter`; empty = random), Create (or Enter in a field) and Cancel.
+- **`menu::create`** `crates/game_client/src/menu/create.rs`: The world creation form (`MenuScreen::CreateWorld`, step M0-6): a name (any text, checked again by the binary), an optional seed (digits only, `EditableTextFilter`; empty = random), "Allow cheats" (a toggle, off by default: chosen for good, ADR 0031, step D5-5a), Create (or Enter in a field) and Cancel.
   - uses: `menu`, `menu::solo`, `menu::title`, `ui::button`, `ui::theme`
   - used by: `debug::remote::menu`, `menu`, `menu::multiplayer`
 - **`menu::loading`** `crates/game_client/src/menu/loading.rs`: The loading screen (step M0-7): from the start of a session until the local player is in the world, an opaque screen says what the client waits for (the world starting, the connection, the server's content, the player), so the empty sky before the first chunks and the player is never seen.
@@ -600,7 +600,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `command::parse`
 - **`commands`** `crates/game_server/src/commands.rs`: Commands, the server's side (step D5-4, ADR 0031): who may run what, and running it.
   - uses: `game_protocol::command`, `game_protocol::world`, `game_persistence::player`, `game_sim`, `game_net::protocol`, `command`, `command::parse`, `command::spec`, `commands::builtin`, `intents`, `roles::capability`, `roles::role`, `session::identity`, `session::join`, `shutdown`, `streaming::stream`
-  - used by: `(crate root)`, `commands::builtin`, `intents`, `lan`
+  - used by: `(crate root)`, `commands::builtin`, `intents`, `lan`, `startup`
 - **`commands::builtin`** `crates/game_server/src/commands/builtin.rs`: The built-in commands everyone may run (capability `core.basic`): `/help command` and `/whoami`.
   - uses: `game_protocol::command`, `command::parse`, `command::spec`, `commands`, `session::join`
   - used by: `commands`
@@ -664,7 +664,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_protocol::player`, `roles::capability`, `roles::role`
 - **`session`** `crates/game_server/src/session.rs`: Client lifecycle on the server: a new link may replicate, a connected client goes through the pre-game handshake (`pre_game.rs`: the content announced, the registry snapshot on request, `Ready`), then gets its identity (`identity.rs`), its player (with the abilities `FlightPolicy` grants) and its chunk stream; a disconnected client loses its player.
   - uses: `game_persistence::player`, `game_sim::physics::player`, `intents`, `session::join`, `session::placement`, `session::pre_game`, `session::saves`, `shutdown`, `streaming::stream`, `world::generation`, `world::save`
-  - used by: `(crate root)`, `config::settings`, `session::join`, `game::integrated`
+  - used by: `(crate root)`, `config::settings`, `session::join`, `startup`, `game::integrated`
 - **`session::identity`** `crates/game_server/src/session/identity.rs`: Who a connected link is (step S4c-4 of `reports/Player persistence S4c.md`, ADR 0018 amendment "host link", INV-28): an `IdentityKey` resolved from the link alone, never from a game message.
   - uses: `game_protocol::lan`, `game_persistence::player`
   - used by: `commands`, `session::pre_game`, `game::integrated`
@@ -689,7 +689,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`signals`** `crates/game_server/src/signals.rs`: Stop requests from the operating system (step S4b-8 of `reports/Chunk persistence S4b.md`, as corrected by `reports/Chunk loads and server shutdown.md`): a thread named `signals` turns them into one call of the caller's `on_stop`, which raises the stop flag `run` (`shutdown.rs`) checks after every tick, so the world is saved before the process ends.
   - used by: `game_server (bin)`, `game`
 - **`startup`** `crates/game_server/src/startup.rs`: Startup steps shared by the dedicated binary (`main.rs`) and the integrated server of the `game` binary (ADR 0018): content loading, the spawn area's generation, the app's plugins, and the started netcode server entity.
-  - uses: `game_voxel::registry`, `game_content::blocks`, `game_content::listing`, `game_content::worldgen`, `game_worldgen`, `(crate root)`, `config::settings`, `world::database`, `world::folder`, `world::spawn`
+  - uses: `game_voxel::registry`, `game_content::blocks`, `game_content::listing`, `game_content::worldgen`, `game_worldgen`, `(crate root)`, `commands`, `config::settings`, `session`, `world::database`, `world::folder`, `world::folder::meta`, `world::spawn`
   - used by: `game_server (bin)`, `game`, `game::integrated`
 - **`streaming`** `crates/game_server/src/streaming.rs`: Chunk streaming (ADR 0014, INV-18): the server alone picks the chunks a client gets, from its validated chunk, in a cylinder with hysteresis, nearest first, through a bounded in-flight window freed by the client's cumulative `ChunkAck`.
 - **`streaming::client_state`** `crates/game_server/src/streaming/client_state.rs`: What one client has, is receiving and still needs, and the in-flight window.
@@ -718,7 +718,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `config::settings`, `startup`, `world::database`, `world::folder::meta`, `world::store`, `game_server (bin)`, `game::integrated`
 - **`world::folder::meta`** `crates/game_server/src/world/folder/meta.rs`: `world.ron` (`WorldMeta`): what made a world, written once at its creation and checked against the configuration at every start (`WorldMeta::check`).
   - uses: `game_voxel::registry`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_content::config::template`, `game_content::worldgen`, `game_worldgen`, `world::folder`
-  - used by: `world::database`, `world::folder`, `world::store`
+  - used by: `startup`, `world::database`, `world::folder`, `world::store`
 - **`world::generation`** `crates/game_server/src/world/generation.rs`: On-demand chunk generation, off the tick (ADR 0014, INV-09): the chunks the clients wait for are generated and encoded in tasks on the server's own generation thread pool, and the finished tasks are picked up without waiting, once per tick.
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_protocol::world`, `game_sim`, `game_sim::world`, `game_worldgen`, `intents`, `shutdown`, `streaming::stream`, `world`, `world::acquire`, `world::database`, `world::limits`, `world::save`, `world::unload`
   - used by: `config::settings`, `metrics`, `metrics::tick`, `session`, `session::placement`, `shutdown`, `streaming::stream`, `world`, `world::acquire`, `world::limits`, `world::prefill`, `world::spawn` and 1 more

@@ -44,8 +44,22 @@ fn started(worlds: &TempWorlds) -> App {
     started_on(worlds, std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST))
 }
 
+/// [`started`], on a world that allows cheats if it is created now (step D5-5a).
+fn started_with_cheats(worlds: &TempWorlds) -> App {
+    started_with(
+        worlds,
+        std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+        true,
+    )
+}
+
 /// [`started`], opening to LAN on `lan_ip`.
 fn started_on(worlds: &TempWorlds, lan_ip: std::net::IpAddr) -> App {
+    started_with(worlds, lan_ip, false)
+}
+
+/// [`started_on`], a new world allowing cheats or not.
+fn started_with(worlds: &TempWorlds, lan_ip: std::net::IpAddr, allow_cheats: bool) -> App {
     let worlds_dir = worlds.0.display().to_string();
     let env = |name: &str| match name {
         "VOXEL_SEED" => Some("7".to_owned()),
@@ -53,7 +67,8 @@ fn started_on(worlds: &TempWorlds, lan_ip: std::net::IpAddr) -> App {
         "VOXEL_WORLDS_DIR" => Some(worlds_dir.clone()),
         _ => None,
     };
-    let config = game_server::ServerConfig::from_env(&env).unwrap().config;
+    let mut config = game_server::ServerConfig::from_env(&env).unwrap().config;
+    config.allow_cheats.value = allow_cheats;
     let content = game_server::load_core_pack(&config.content_dir.value).unwrap();
     let mut client = App::new();
     client
@@ -134,20 +149,22 @@ fn the_client_joins_the_integrated_server_and_stop_joins_its_thread() {
     stop(&mut client).unwrap();
 }
 
+/// The local player's replicated abilities, once it exists.
+fn local_abilities(app: &mut App) -> Option<MoveAbilities> {
+    app.world_mut()
+        .query_filtered::<&MoveAbilities, (With<Controlled>, With<Predicted>)>()
+        .iter(app.world())
+        .next()
+        .copied()
+}
+
 /// ADR 0026: the integrated server grants flight to its own host (`FlightPolicy::host`), at
 /// every fly speed level (amendment of 2026-12-09), and the ability reaches the client's
-/// predicted player, without `allow_flight`.
+/// predicted player, without `allow_flight`, in a world that allows cheats (step D5-5a).
 #[test]
 fn the_host_player_may_fly() {
     let worlds = TempWorlds::new("fly");
-    let mut client = started(&worlds);
-    let local_abilities = |app: &mut App| {
-        app.world_mut()
-            .query_filtered::<&MoveAbilities, (With<Controlled>, With<Predicted>)>()
-            .iter(app.world())
-            .next()
-            .copied()
-    };
+    let mut client = started_with_cheats(&worlds);
     update_until(&mut client, |app| local_abilities(app).is_some());
     assert_eq!(
         local_abilities(&mut client),
@@ -318,7 +335,7 @@ fn a_player_saved_flying_comes_back_flying() {
         }
     };
 
-    let mut client = started(&worlds);
+    let mut client = started_with_cheats(&worlds);
     update_until(&mut client, |app| local(app).is_some());
     let ground = local(&mut client).unwrap().0;
     // Fly up for a while, then hover.
@@ -340,7 +357,7 @@ fn a_player_saved_flying_comes_back_flying() {
     stop(&mut client).unwrap();
     drop(client);
 
-    let mut client = started(&worlds);
+    let mut client = started_with_cheats(&worlds);
     update_until(&mut client, |app| local(app).is_some());
     let (back_at, state) = local(&mut client).unwrap();
     assert!(state.flying(), "restored flying");
@@ -628,6 +645,7 @@ fn the_solo_adapter_lists_plays_twice_and_deletes_a_world() {
         .trigger(game_client::SoloRequest::Create {
             name: "Mon Monde".to_owned(),
             seed: Some(7),
+            allow_cheats: false,
         });
     update_until(&mut client, |app| {
         listed(app).is_some_and(|worlds| !worlds.is_empty())
@@ -990,4 +1008,15 @@ fn a_world_open_to_lan_is_announced_and_heard_by_guests() {
     // The default world's display name is its folder's.
     assert_eq!(heard.as_deref(), Some("default"));
     finish(&host).unwrap();
+}
+
+/// Step D5-5a (ADR 0031): in a world created without cheats the host does not fly; proves
+/// the integrated server applies the world's rules (`insert_world_rules`).
+#[test]
+fn the_host_of_a_world_without_cheats_may_not_fly() {
+    let worlds = TempWorlds::new("no-cheats");
+    let mut client = started(&worlds);
+    update_until(&mut client, |app| local_abilities(app).is_some());
+    assert_eq!(local_abilities(&mut client), Some(MoveAbilities::default()));
+    stop(&mut client).unwrap();
 }

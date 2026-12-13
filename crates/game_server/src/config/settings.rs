@@ -313,6 +313,7 @@ server_settings! {
         pub world_name: Option<String>,
         pub worlds_dir: Option<PathBuf>,
         pub seed: Option<u64>,
+        pub allow_cheats: Option<bool>,
         /// Deprecated name of `spawn_pregen_radius` (the world was a finite island of this
         /// radius before step S3): read with a warning, `spawn_pregen_radius` wins.
         pub world_radius: Option<i32>,
@@ -343,6 +344,10 @@ server_settings! {
         /// set here (file or environment) that differs from it refuses the start
         /// (`world::open_world`), the default does not.
         pub seed: Sourced<u64>,
+        /// Whether a **new** world allows cheats (ADR 0031, step D5-5a; file only, default
+        /// `false`). An existing world keeps its own (`world.ron`); a value set in the file that
+        /// differs refuses the start (`world::open_world`), the default does not.
+        pub allow_cheats: Sourced<bool>,
         /// Radius, in chunks, of the spawn area loaded or generated at startup
         /// (`world::spawn_area`).
         pub spawn_pregen_radius: Sourced<i32>,
@@ -1038,6 +1043,7 @@ impl ServerConfig {
             world_name,
             worlds_dir,
             seed,
+            allow_cheats: Sourced::resolve(false, [file.attach(layer.allow_cheats)]),
             spawn_pregen_radius,
             pregen_from_world_radius: layer.world_radius.is_some()
                 && layer.spawn_pregen_radius.is_none(),
@@ -1214,6 +1220,8 @@ impl ServerConfig {
     pub fn choose_world(&mut self, name: String) {
         self.world_name = Sourced::new(name, ConfigOrigin::Default);
         self.seed = Sourced::new(DEFAULT_SEED, ConfigOrigin::Default);
+        // Its cheats are its own too (chosen when it was created).
+        self.allow_cheats = Sourced::new(false, ConfigOrigin::Default);
     }
 
     /// The integrated server's worlds folder, from its caller (the `game` binary: the
@@ -1449,8 +1457,8 @@ impl ServerConfig {
     }
 
     /// The commented default `server.ron`, which parses back to the defaults.
-    /// `seed` is described in the header but not written: a written seed is a request every
-    /// existing world must match, so a world created with `VOXEL_SEED` would no longer open
+    /// `seed` and `allow_cheats` are described in the header but not written: a written one is
+    /// a request every existing world must match, so a world created with `VOXEL_SEED` would no longer open
     /// once the variable is gone.
     pub fn template() -> Result<String, ConfigErrors> {
         let template = Template::new(&format!(
@@ -1465,6 +1473,9 @@ impl ServerConfig {
              used when world_name does not exist yet. An existing world keeps its own: a seed\n\
              set here or by VOXEL_SEED that differs refuses the start (never a silent new\n\
              world); the default never does. Choose a new world_name to use another seed.\n\
+             Optional: allow_cheats: true (default: false), whether a NEW world allows cheats\n\
+             (flying, teleporting, noclip...) for everyone; chosen once, like the seed, and\n\
+             a value set here that differs from an existing world's refuses the start.\n\
              The netcode key is never written here: VOXEL_NETCODE_KEY (64 hex digits) or\n\
              VOXEL_NETCODE_KEY_FILE (a file holding them).",
         ))
@@ -1550,6 +1561,7 @@ impl Display for ServerConfig {
         line("allow_lan", &self.allow_lan)?;
         line("max_players", &self.max_players)?;
         line("world_name", &self.world_name)?;
+        line("allow_cheats", &self.allow_cheats)?;
         line(
             "worlds_dir",
             &format_args!(

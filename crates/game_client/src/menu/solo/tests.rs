@@ -14,6 +14,7 @@ fn world(id: &str, status: WorldStatus) -> WorldEntry {
         name: format!("World {id}"),
         last_played: None,
         status,
+        allow_cheats: false,
     }
 }
 
@@ -136,5 +137,26 @@ fn last_played_reads_as_a_duration() {
     assert_eq!(
         last_played_text(Some(now + Duration::from_secs(60)), now),
         "played just now"
+    );
+}
+
+/// Step D5-5a: a world that allows cheats says so in its row; the others say nothing of it.
+#[test]
+fn a_world_that_allows_cheats_says_so_in_its_row() {
+    let mut app = solo_app();
+    assert!(
+        !texts(&mut app)
+            .iter()
+            .any(|text| text.contains(CHEATS_ALLOWED))
+    );
+    app.world_mut().resource_mut::<WorldList>().worlds[0].allow_cheats = true;
+    app.update();
+    let rows = texts(&mut app);
+    assert_eq!(
+        rows.iter()
+            .filter(|text| text.contains(CHEATS_ALLOWED))
+            .count(),
+        1,
+        "{rows:?}"
     );
 }

@@ -30,6 +30,7 @@ use game_voxel::BlockRegistry;
 
 use crate::ServerConfig;
 
+use meta::ReadError;
 pub(crate) use meta::utc_now;
 pub use meta::{Mismatch, WORLD_FORMAT_VERSION, WorldMeta, snapshot_hash};
 
@@ -182,6 +183,9 @@ pub(crate) struct WorldRequest<'a> {
     /// The configured seed with its origin: only a set one (not the default) must match an
     /// existing world's.
     pub seed: &'a Sourced<u64>,
+    /// Whether a new world allows cheats (ADR 0031), with its origin: only a set one must
+    /// match an existing world's.
+    pub allow_cheats: &'a Sourced<bool>,
     pub pack: &'a PackWorldgen,
     pub registry: &'a BlockRegistry,
     /// Creation date written in a new `world.ron`.
@@ -202,6 +206,7 @@ pub fn open_world(
         display_name: None,
         existing_only: false,
         seed: &config.seed,
+        allow_cheats: &config.allow_cheats,
         pack,
         registry,
         now_utc: meta::utc_now(),
@@ -221,6 +226,7 @@ pub fn open_existing_world(
         display_name: None,
         existing_only: true,
         seed: &config.seed,
+        allow_cheats: &config.allow_cheats,
         pack,
         registry,
         now_utc: meta::utc_now(),
@@ -243,21 +249,24 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
     match fs::read_to_string(&path) {
         Ok(text) => {
             let shown = path.display().to_string();
-            let meta = match meta::format_version(&text, &shown) {
-                Ok(WORLD_FORMAT_VERSION) => {
-                    WorldMeta::parse(&text, &shown).map_err(WorldFolderError::Unreadable)?
-                }
-                Ok(found) => {
+            let meta = match WorldMeta::read(&text, &shown) {
+                Ok(meta) => meta,
+                Err(ReadError::Format(found)) => {
                     return Err(refused(
                         request,
                         dir,
                         vec![Mismatch::FormatVersion { found }],
                     ));
                 }
-                Err(e) => return Err(WorldFolderError::Unreadable(e)),
+                Err(ReadError::Invalid(e)) => return Err(WorldFolderError::Unreadable(e)),
             };
             let worldgen = meta
-                .check(request.seed, request.pack, request.registry)
+                .check(
+                    request.seed,
+                    request.allow_cheats,
+                    request.pack,
+                    request.registry,
+                )
                 .map_err(|mismatches| refused(request, dir.clone(), mismatches))?;
             Ok(OpenedWorld {
                 dir,
@@ -272,6 +281,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
             let meta = WorldMeta::new(
                 request.display_name.unwrap_or(request.name),
                 request.seed.value,
+                request.allow_cheats.value,
                 &request.pack.text,
                 request.now_utc.clone(),
             );
@@ -307,10 +317,10 @@ pub(crate) fn read_meta(dir: &Path) -> Result<WorldMeta, String> {
     let path = dir.join(WORLD_FILE);
     let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let shown = path.display().to_string();
-    match meta::format_version(&text, &shown) {
-        Ok(WORLD_FORMAT_VERSION) => WorldMeta::parse(&text, &shown).map_err(|e| e.to_string()),
-        Ok(found) => Err(Mismatch::FormatVersion { found }.to_string()),
-        Err(e) => Err(e.to_string()),
+    match WorldMeta::read(&text, &shown) {
+        Ok(meta) => Ok(meta),
+        Err(ReadError::Format(found)) => Err(Mismatch::FormatVersion { found }.to_string()),
+        Err(ReadError::Invalid(e)) => Err(e.to_string()),
     }
 }
 

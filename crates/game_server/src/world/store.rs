@@ -59,6 +59,8 @@ pub struct WorldEntry {
     /// When it was last played (or created, if never), from the file system.
     pub last_played: Option<SystemTime>,
     pub status: WorldStatus,
+    /// Whether it allows cheats (its `world.ron`; `false` when unreadable).
+    pub allow_cheats: bool,
 }
 
 /// Whether a listed world can be opened now.
@@ -212,7 +214,7 @@ pub fn list(worlds_dir: &Path) -> Result<Vec<WorldEntry>, StoreError> {
         if validate_world_name(&id).is_err() {
             continue;
         }
-        let (name, status) = if dir.join(WORLD_FILE).is_file() {
+        let (name, status, allow_cheats) = if dir.join(WORLD_FILE).is_file() {
             match folder::read_meta(&dir) {
                 // One world's lock that cannot be checked never hides the others.
                 Ok(meta) => (
@@ -222,11 +224,12 @@ pub fn list(worlds_dir: &Path) -> Result<Vec<WorldEntry>, StoreError> {
                         Ok(false) => WorldStatus::Ready,
                         Err(error) => WorldStatus::Unreadable(error.to_string()),
                     },
+                    meta.allow_cheats,
                 ),
-                Err(reason) => (id.clone(), WorldStatus::Unreadable(reason)),
+                Err(reason) => (id.clone(), WorldStatus::Unreadable(reason), false),
             }
         } else if dir.join(DELETING_FILE).is_file() {
-            (id.clone(), WorldStatus::PartlyDeleted)
+            (id.clone(), WorldStatus::PartlyDeleted, false)
         } else {
             continue;
         };
@@ -237,6 +240,7 @@ pub fn list(worlds_dir: &Path) -> Result<Vec<WorldEntry>, StoreError> {
             name,
             last_played,
             status,
+            allow_cheats,
         });
     }
     worlds.sort_by(|a, b| {
@@ -275,6 +279,8 @@ pub struct NewWorld<'a> {
     pub name: &'a str,
     /// `None`: a random seed.
     pub seed: Option<u64>,
+    /// Whether the world allows cheats (ADR 0031): chosen now, never changed.
+    pub allow_cheats: bool,
     pub registry: &'a BlockRegistry,
     pub pack: &'a PackWorldgen,
 }
@@ -304,6 +310,7 @@ pub fn create(world: &NewWorld<'_>) -> Result<String, StoreError> {
             display_name: Some(name),
             existing_only: false,
             seed: &Sourced::new(seed, ConfigOrigin::Default),
+            allow_cheats: &Sourced::new(world.allow_cheats, ConfigOrigin::Default),
             pack: world.pack,
             registry: world.registry,
             now_utc: folder::utc_now(),

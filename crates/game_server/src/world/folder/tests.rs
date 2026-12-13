@@ -35,12 +35,29 @@ fn open(
     pack: &PackWorldgen,
     registry: &BlockRegistry,
 ) -> Result<OpenedWorld, WorldFolderError> {
+    open_with_cheats(
+        dir,
+        seed,
+        &Sourced::new(false, ConfigOrigin::Default),
+        pack,
+        registry,
+    )
+}
+
+fn open_with_cheats(
+    dir: &Path,
+    seed: &Sourced<u64>,
+    allow_cheats: &Sourced<bool>,
+    pack: &PackWorldgen,
+    registry: &BlockRegistry,
+) -> Result<OpenedWorld, WorldFolderError> {
     open_or_create(&WorldRequest {
         worlds_dir: dir,
         name: NAME,
         display_name: None,
         existing_only: false,
         seed,
+        allow_cheats,
         pack,
         registry,
         now_utc: NOW.to_owned(),
@@ -194,9 +211,9 @@ fn another_format_version_is_refused_by_its_version() {
     let temp = TempDir::new("world", "format");
     let (registry, pack) = core_pack();
     fs::create_dir_all(temp.0.join(NAME)).unwrap();
-    fs::write(world_file(&temp.0), "(version: 2, regions: [(1, 2)])").unwrap();
+    fs::write(world_file(&temp.0), "(version: 3, regions: [(1, 2)])").unwrap();
     let result = open(&temp.0, &default_seed(1), &pack, &registry);
-    assert_eq!(mismatches(result), [Mismatch::FormatVersion { found: 2 }]);
+    assert_eq!(mismatches(result), [Mismatch::FormatVersion { found: 3 }]);
 }
 
 #[test]
@@ -283,6 +300,7 @@ fn an_invalid_name_creates_nothing() {
         display_name: None,
         existing_only: false,
         seed: &default_seed(1),
+        allow_cheats: &Sourced::new(false, ConfigOrigin::Default),
         pack: &pack,
         registry: &registry,
         now_utc: NOW.to_owned(),
@@ -327,7 +345,7 @@ fn world_names() {
 #[test]
 fn world_file_round_trips_any_snapshot_text() {
     let snapshot = "// \"quoted\" \\ back\\slash, é, tab\t\r\n(\n    version: 1,\n)\n";
-    let meta = WorldMeta::new("w", u64::MAX, snapshot, NOW.to_owned());
+    let meta = WorldMeta::new("w", u64::MAX, true, snapshot, NOW.to_owned());
     let text = meta.render().unwrap();
     assert_eq!(WorldMeta::parse(&text, WORLD_FILE).unwrap(), meta);
     assert_eq!(meta.worldgen_hash, snapshot_hash(snapshot));
@@ -351,4 +369,105 @@ fn utc_dates() {
     // 2100 is not a leap year: the last second of 2099, then March 1st after February 28th.
     assert_eq!(format_utc(4_102_444_799), "2099-12-31T23:59:59Z");
     assert_eq!(format_utc(4_107_542_400), "2100-03-01T00:00:00Z");
+}
+
+/// Step D5-5a (ADR 0031): "allow cheats" is chosen at creation, written in `world.ron` and
+/// kept: a default (unset) request never changes it.
+#[test]
+fn allow_cheats_is_written_at_creation_and_kept() {
+    let temp = TempDir::new("world", "cheats-kept");
+    let (registry, pack) = core_pack();
+    let allowed = Sourced::new(true, ConfigOrigin::Default);
+    let created = open_with_cheats(&temp.0, &default_seed(1), &allowed, &pack, &registry).unwrap();
+    assert!(created.created);
+    assert!(created.meta.allow_cheats);
+    assert_eq!(created.meta.version, WORLD_FORMAT_VERSION);
+    drop(created);
+    let text = fs::read_to_string(world_file(&temp.0)).unwrap();
+    assert!(text.contains("allow_cheats: true"), "{text}");
+    // The default `false` is not a request: the world keeps its own.
+    let reopened = open(&temp.0, &default_seed(1), &pack, &registry).unwrap();
+    assert!(reopened.meta.allow_cheats);
+}
+
+/// A value set by the configuration that differs from the world's refuses it, naming both;
+/// the same value set opens it.
+#[test]
+fn a_set_allow_cheats_that_differs_refuses_the_world() {
+    let temp = TempDir::new("world", "cheats-differs");
+    let (registry, pack) = core_pack();
+    drop(open(&temp.0, &default_seed(1), &pack, &registry).unwrap());
+    let origin = ConfigOrigin::file("server.ron");
+    let asked = Sourced::new(true, origin.clone());
+    let result = open_with_cheats(&temp.0, &default_seed(1), &asked, &pack, &registry);
+    assert_eq!(
+        mismatches(result),
+        [Mismatch::Cheats {
+            world: false,
+            requested: true,
+            origin: origin.clone(),
+        }]
+    );
+    let same = Sourced::new(false, origin);
+    let world = open_with_cheats(&temp.0, &default_seed(1), &same, &pack, &registry).unwrap();
+    assert!(!world.meta.allow_cheats);
+}
+
+/// A world made before the setting (format version 1, no `allow_cheats`) opens as a world
+/// that allows cheats (the host could always fly), and is never rewritten.
+#[test]
+fn a_version_1_world_opens_as_allowing_cheats() {
+    let temp = TempDir::new("world", "cheats-v1");
+    let (registry, pack) = core_pack();
+    drop(open(&temp.0, &default_seed(5), &pack, &registry).unwrap());
+    let path = world_file(&temp.0);
+    let v2 = fs::read_to_string(&path).unwrap();
+    let v1: String = v2
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("allow_cheats:"))
+        .map(|line| {
+            if line.trim_start() == "version: 2," {
+                line.replace("version: 2,", "version: 1,")
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        v1.contains("version: 1,") && !v1.contains("allow_cheats:"),
+        "{v1}"
+    );
+    fs::write(&path, &v1).unwrap();
+    let world = open(&temp.0, &default_seed(5), &pack, &registry).unwrap();
+    assert!(world.meta.allow_cheats);
+    assert_eq!(world.meta.version, 1);
+    assert_eq!(world.meta.seed, 5);
+    drop(world);
+    assert_eq!(fs::read_to_string(&path).unwrap(), v1);
+    // The list reads it the same way.
+    assert!(read_meta(&temp.0.join(NAME)).unwrap().allow_cheats);
+}
+
+/// A version 2 file must say whether it allows cheats: a missing `allow_cheats` is refused
+/// with its position, never read as either.
+#[test]
+fn a_version_2_world_without_allow_cheats_is_refused() {
+    let temp = TempDir::new("world", "cheats-missing");
+    let (registry, pack) = core_pack();
+    drop(open(&temp.0, &default_seed(5), &pack, &registry).unwrap());
+    let path = world_file(&temp.0);
+    let text: String = fs::read_to_string(&path)
+        .unwrap()
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("allow_cheats:"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    fs::write(&path, text).unwrap();
+    let error = open(&temp.0, &default_seed(5), &pack, &registry).unwrap_err();
+    assert!(
+        matches!(error, WorldFolderError::Unreadable(_)),
+        "{error:?}"
+    );
+    assert!(error.to_string().contains("allow_cheats"), "{error}");
 }

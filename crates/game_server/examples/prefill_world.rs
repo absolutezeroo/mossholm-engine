@@ -77,7 +77,10 @@ fn main() -> anyhow::Result<()> {
         env::SEED => Some(seed.clone()),
         other => game_server::process_env(other),
     };
-    let config = game_server::load_integrated(&lookup)?.config;
+    let mut config = game_server::load_integrated(&lookup)?.config;
+    // `fly-bench` flies through this world: it must allow cheats (step D5-5a). A world made
+    // before the setting already does.
+    config.allow_cheats.value = true;
     // The cylinder the integrated server keeps around a player standing at the spawn point:
     // its largest view distance and the configured half-height, plus the retained margin.
     let radius = options

@@ -11,14 +11,16 @@ use std::time::Instant;
 use anyhow::Context as _;
 use bevy::app::ScheduleRunnerPlugin;
 // Not the prelude glob: its `Context` extension trait clashes with `anyhow::Context`.
-use bevy::log::{debug, info};
+use bevy::log::{debug, error, info, warn};
 use bevy::prelude::{App, Bundle, Entity, MinimalPlugins, PluginGroup as _};
 
 use game_voxel::BlockRegistry;
 use game_worldgen::WorldGenerator;
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 
-use crate::world::{LoadedWorld, PackWorldgen, log_database};
+use crate::FlightPolicy;
+use crate::commands::ServerRights;
+use crate::world::{LoadedWorld, PackWorldgen, WorldMeta, log_database};
 use crate::{ServerConfig, ServerPlugin, ServerWorld};
 
 /// The server's plugins, one frame per tick when the app runs: an error handler that logs
@@ -49,6 +51,31 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.join_limits())
         .insert_resource(config.slow_tick_settings())
         .insert_resource(config.lan_limits())
+}
+
+/// The opened world's own rules, from its `world.ron`: whether it allows cheats (ADR 0031,
+/// step D5-5a). Call after [`add_server_plugins`] and after inserting the
+/// [`FlightPolicy`](crate::FlightPolicy), in both binaries, before the app runs: without it the
+/// server grants no cheat command (fail closed). In a world without cheats nobody flies (flying
+/// is a cheat), the host included and whatever `allow_flight` says, until the policy folds
+/// into the roles (step D5-5d).
+pub fn insert_world_rules(app: &mut App, meta: &WorldMeta) {
+    let world = app.world_mut();
+    match world.get_resource_mut::<ServerRights>() {
+        Some(mut rights) => rights.cheats_allowed = meta.allow_cheats,
+        // Never: `ServerPlugin` inserts them; a server without them runs no command.
+        None => error!("no server rights to apply the world's rules to"),
+    }
+    if meta.allow_cheats {
+        return;
+    }
+    if let Some(mut flight) = world.get_resource_mut::<FlightPolicy>() {
+        if flight.everyone {
+            warn!("allow_flight is ignored: this world does not allow cheats, and flying is one");
+        }
+        flight.everyone = false;
+        flight.host = false;
+    }
 }
 
 /// Loads the base game content (`content_dir/core`): its blocks and its world generator
@@ -147,6 +174,7 @@ pub fn log_world(world: &LoadedWorld) {
         world = %world.meta.name,
         dir = %world.dir.display(),
         created_utc = %world.meta.created_utc,
+        allow_cheats = world.meta.allow_cheats,
         "{}",
         if world.created {
             "world created"

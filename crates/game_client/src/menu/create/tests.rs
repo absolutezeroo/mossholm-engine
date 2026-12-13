@@ -63,6 +63,7 @@ fn create_asks_with_the_default_name_and_a_random_seed_then_shows_the_list() {
             SoloRequest::Create {
                 name: "New World".to_owned(),
                 seed: None,
+                allow_cheats: false,
             },
             SoloRequest::Refresh
         ]
@@ -112,6 +113,7 @@ fn enter_in_a_field_sends_the_form() {
             SoloRequest::Create {
                 name: "Viking Bay".to_owned(),
                 seed: Some(123),
+                allow_cheats: false,
             },
             SoloRequest::Refresh
         ]
@@ -181,4 +183,52 @@ fn clicking_a_field_focuses_it() {
             "{name}"
         );
     }
+}
+
+/// Step D5-5a: "Allow cheats" is off on every visit; the toggle says its state and the world
+/// is asked with it.
+#[test]
+fn the_cheats_toggle_is_off_by_default_and_asks_with_its_state() {
+    let mut app = form_app();
+    assert!(
+        texts(&mut app)
+            .iter()
+            .any(|text| text == "Allow cheats: OFF")
+    );
+    press(&mut app, "allow-cheats");
+    app.update();
+    assert!(
+        texts(&mut app)
+            .iter()
+            .any(|text| text == "Allow cheats: ON")
+    );
+    press(&mut app, "create");
+    app.update();
+    assert_eq!(
+        app.world().resource::<Requests>().0.first(),
+        Some(&SoloRequest::Create {
+            name: "New World".to_owned(),
+            seed: None,
+            allow_cheats: true,
+        })
+    );
+    // A new visit starts off again.
+    press(&mut app, "new-world");
+    app.update();
+    assert_eq!(screen(&app), MenuScreen::CreateWorld);
+    assert!(
+        texts(&mut app)
+            .iter()
+            .any(|text| text == "Allow cheats: OFF")
+    );
+    app.world_mut().resource_mut::<Requests>().0.clear();
+    press(&mut app, "create");
+    app.update();
+    assert!(matches!(
+        app.world().resource::<Requests>().0.first(),
+        Some(SoloRequest::Create {
+            allow_cheats: false,
+            ..
+        })
+    ));
 }

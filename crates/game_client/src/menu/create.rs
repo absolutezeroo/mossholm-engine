@@ -1,6 +1,7 @@
 //! The world creation form (`MenuScreen::CreateWorld`, step M0-6): a name (any text, checked
-//! again by the binary) and an optional seed (digits only, `EditableTextFilter`; empty =
-//! random), Create (or Enter in a field) and Cancel. Create asks the binary
+//! again by the binary), an optional seed (digits only, `EditableTextFilter`; empty =
+//! random), "Allow cheats" (a toggle, off by default: chosen for good, ADR 0031, step D5-5a),
+//! Create (or Enter in a field) and Cancel. Create asks the binary
 //! ([`SoloRequest::Create`]) and returns to the world list, which shows the new world, or why
 //! it could not be made.
 
@@ -16,7 +17,7 @@ use bevy::ui_widgets::{Activate, TextInput};
 use super::MenuScreen;
 use super::solo::SoloRequest;
 use super::title::{screen_root, text};
-use crate::ui::button::button;
+use crate::ui::button::{button, wide_button};
 use crate::ui::theme::UiTheme;
 
 /// Longest world name typed, in characters (the store's own limit, `MAX_DISPLAY_NAME_CHARS`).
@@ -37,6 +38,19 @@ pub struct UiField {
 #[derive(Resource, Default)]
 struct Submitted(bool);
 
+/// Whether the world being made will allow cheats: off on every visit.
+#[derive(Resource, Default)]
+struct AllowCheats(bool);
+
+/// The cheats toggle's label.
+fn cheats_label(allowed: bool) -> &'static str {
+    if allowed {
+        "Allow cheats: ON"
+    } else {
+        "Allow cheats: OFF"
+    }
+}
+
 /// The line under the fields saying why the form was not sent.
 #[derive(Component)]
 struct FormError;
@@ -44,12 +58,14 @@ struct FormError;
 /// What a form button does.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 enum CreateAction {
+    ToggleCheats,
     Create,
     Cancel,
 }
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Submitted>()
+        .init_resource::<AllowCheats>()
         .add_systems(OnEnter(MenuScreen::CreateWorld), open_form)
         .add_observer(on_activate)
         .add_observer(submit_on_enter);
@@ -98,9 +114,11 @@ fn field(
 fn open_form(
     mut commands: Commands<'_, '_>,
     mut submitted: ResMut<'_, Submitted>,
+    mut cheats: ResMut<'_, AllowCheats>,
     theme: Res<'_, UiTheme>,
 ) {
     submitted.0 = false;
+    cheats.0 = false;
     let theme = theme.clone();
     commands
         .spawn(screen_root(&theme, MenuScreen::CreateWorld))
@@ -127,6 +145,16 @@ fn open_form(
                 .commands()
                 .entity(seed)
                 .insert(EditableTextFilter::new(|c| c.is_ascii_digit()));
+            screen.spawn((
+                wide_button("allow-cheats", cheats_label(false), &theme),
+                CreateAction::ToggleCheats,
+            ));
+            screen.spawn(text(
+                "Cheats (flying, teleporting...) are for everyone, the host included,\n\
+                 and cannot be changed once the world is made.",
+                theme.notice_font_size * 0.8,
+                theme.text,
+            ));
             screen.spawn((
                 text("", theme.notice_font_size, theme.notice_text),
                 FormError,
@@ -158,6 +186,7 @@ pub fn read_form(name: &str, seed: &str) -> Result<(String, Option<u64>), String
 /// Sends the form, or says why not.
 fn submit(
     submitted: &mut Submitted,
+    allow_cheats: bool,
     fields: &Query<'_, '_, (&UiField, &EditableText)>,
     errors: &mut Query<'_, '_, &mut Text, With<FormError>>,
     next: &mut NextState<MenuScreen>,
@@ -176,7 +205,11 @@ fn submit(
     match read_form(&value("world-name"), &value("seed")) {
         Ok((name, seed)) => {
             submitted.0 = true;
-            commands.trigger(SoloRequest::Create { name, seed });
+            commands.trigger(SoloRequest::Create {
+                name,
+                seed,
+                allow_cheats,
+            });
             next.set_if_different(MenuScreen::Solo);
         }
         Err(reason) => {
@@ -187,25 +220,40 @@ fn submit(
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a Bevy observer: each argument is a query or a resource it reads"
+)]
 fn on_activate(
     activate: On<'_, '_, Activate>,
-    actions: Query<'_, '_, (&CreateAction, Has<InteractionDisabled>)>,
+    actions: Query<'_, '_, (&CreateAction, Has<InteractionDisabled>, Option<&Children>)>,
     screen: Option<Res<'_, State<MenuScreen>>>,
     fields: Query<'_, '_, (&UiField, &EditableText)>,
+    mut labels: Query<'_, '_, &mut Text, Without<FormError>>,
     mut errors: Query<'_, '_, &mut Text, With<FormError>>,
+    mut cheats: ResMut<'_, AllowCheats>,
     mut submitted: ResMut<'_, Submitted>,
     mut next: ResMut<'_, NextState<MenuScreen>>,
     mut commands: Commands<'_, '_>,
 ) {
-    let Ok((action, disabled)) = actions.get(activate.entity) else {
+    let Ok((action, disabled, children)) = actions.get(activate.entity) else {
         return;
     };
     if disabled || screen.is_none_or(|screen| *screen.get() != MenuScreen::CreateWorld) {
         return;
     }
     match action {
+        CreateAction::ToggleCheats => {
+            cheats.0 = !cheats.0;
+            for child in children.into_iter().flatten() {
+                if let Ok(mut label) = labels.get_mut(*child) {
+                    label.0 = cheats_label(cheats.0).to_owned();
+                }
+            }
+        }
         CreateAction::Create => submit(
             &mut submitted,
+            cheats.0,
             &fields,
             &mut errors,
             &mut next,
@@ -221,6 +269,7 @@ fn submit_on_enter(
     screen: Option<Res<'_, State<MenuScreen>>>,
     fields: Query<'_, '_, (&UiField, &EditableText)>,
     mut errors: Query<'_, '_, &mut Text, With<FormError>>,
+    cheats: Res<'_, AllowCheats>,
     mut submitted: ResMut<'_, Submitted>,
     mut next: ResMut<'_, NextState<MenuScreen>>,
     mut commands: Commands<'_, '_>,
@@ -238,6 +287,7 @@ fn submit_on_enter(
     }
     submit(
         &mut submitted,
+        cheats.0,
         &fields,
         &mut errors,
         &mut next,

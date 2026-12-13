@@ -123,7 +123,11 @@ fn run_store(world: &mut World) {
                 world.resource_mut::<WorldList>().error = None;
                 spawn_task(world, move || (None, listed(&worlds_dir)));
             }
-            SoloRequest::Create { name, seed } => {
+            SoloRequest::Create {
+                name,
+                seed,
+                allow_cheats,
+            } => {
                 let (registry, pack) = solo.content.clone();
                 world.resource_mut::<WorldList>().error = None;
                 spawn_task(world, move || {
@@ -131,6 +135,7 @@ fn run_store(world: &mut World) {
                         worlds_dir: &worlds_dir,
                         name: &name,
                         seed,
+                        allow_cheats,
                         registry: &registry,
                         pack: &pack,
                     });
@@ -178,6 +183,7 @@ fn listed(worlds_dir: &std::path::Path) -> Result<Vec<WorldEntry>, String> {
             id: world.id,
             name: world.name,
             last_played: world.last_played,
+            allow_cheats: world.allow_cheats,
             status: match world.status {
                 world_store::WorldStatus::Ready => WorldStatus::Ready,
                 world_store::WorldStatus::Locked => WorldStatus::Locked,

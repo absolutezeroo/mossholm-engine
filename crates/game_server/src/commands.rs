@@ -58,8 +58,9 @@ pub struct ServerRights {
     pub roles: Roles,
     /// The role of anyone without a stored one.
     pub default_role: String,
-    /// Whether the world allows cheats (ADR 0031; D5-5 reads it from `world.ron`; until then
-    /// as today: allowed).
+    /// Whether the world allows cheats (ADR 0031): its `world.ron`, set by
+    /// [`insert_world_rules`](crate::insert_world_rules) in both binaries. `false` until then
+    /// (fail closed: a server that never read its world's rules grants no cheat).
     pub cheats_allowed: bool,
 }
 
@@ -79,7 +80,7 @@ impl ServerRights {
             capabilities,
             roles,
             default_role: PLAYER.to_owned(),
-            cheats_allowed: true,
+            cheats_allowed: false,
         }
     }
 

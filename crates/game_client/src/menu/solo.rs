@@ -23,6 +23,8 @@ pub struct WorldEntry {
     pub name: String,
     pub last_played: Option<SystemTime>,
     pub status: WorldStatus,
+    /// Whether it allows cheats (chosen when it was created, ADR 0031).
+    pub allow_cheats: bool,
 }
 
 /// Whether a listed world can be played or deleted now.
@@ -58,10 +60,17 @@ pub enum SoloRequest {
     Play(String),
     /// Delete the world `id`, then read the folder again.
     Delete(String),
-    /// Create a world named `name` (the binary checks it), with `seed` or a random one, then
-    /// read the folder again.
-    Create { name: String, seed: Option<u64> },
+    /// Create a world named `name` (the binary checks it), with `seed` or a random one, that
+    /// allows cheats or not (for good, ADR 0031), then read the folder again.
+    Create {
+        name: String,
+        seed: Option<u64>,
+        allow_cheats: bool,
+    },
 }
+
+/// A row's mention of a world that allows cheats.
+pub const CHEATS_ALLOWED: &str = "Cheats allowed";
 
 /// What a Solo screen button does.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
@@ -220,6 +229,7 @@ fn show_worlds(
         for world in &list.worlds {
             let details = [
                 Some(last_played_text(world.last_played, now)),
+                world.allow_cheats.then(|| CHEATS_ALLOWED.to_owned()),
                 status_text(&world.status),
             ]
             .into_iter()
