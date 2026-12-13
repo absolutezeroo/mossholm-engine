@@ -511,3 +511,70 @@ fn only_who_may_grant_a_capability_revokes_it() {
         done("core.revoke.done", &["3", "core.kick"])
     );
 }
+
+/// Review of D5-5c2a: a configured admin keeps the floor after a command changes it (the
+/// command computes its rights with its number), and is never "demoted" by `/role`: refused,
+/// nothing recorded (the reply would have said set while nothing changed).
+#[test]
+fn a_configured_admin_keeps_its_floor_and_is_not_demoted_by_a_command() {
+    let (mut app, host, guest) = host_and_guest();
+    app.world_mut()
+        .resource_mut::<ServerRights>()
+        .initial_admins
+        .insert(id(2));
+    // Its rights at spawn would be admin; here the grant computes them again.
+    assert_eq!(
+        command(&mut app, host, "grant 2 core.kick"),
+        done("core.grant.done", &["2", "core.kick"])
+    );
+    assert_eq!(rights(&app, guest).role, ADMIN);
+    let changes_before = batch(&mut app).len();
+    assert_eq!(changes_before, 1);
+    let outcome = command(&mut app, host, "role 2 moderator");
+    assert!(
+        refused_with(&outcome, "core.rule.configured_admin"),
+        "{outcome:?}"
+    );
+    assert!(batch(&mut app).is_empty(), "nothing recorded");
+    assert_eq!(rights(&app, guest).role, ADMIN);
+}
+
+/// An inert name (no longer registered, or a cheat the world forbids) is revocable by a
+/// higher rank, not by an equal one.
+#[test]
+fn an_inert_grant_is_revoked_by_a_higher_rank_only() {
+    let mut app = app();
+    let host = online(
+        &mut app,
+        1,
+        IdentityKey::local_host(),
+        StoredGrants::default(),
+    );
+    let admin = online(&mut app, 2, IdentityKey::dev_client(2), role(ADMIN));
+    let inert = StoredGrants {
+        role: Some(ADMIN.to_owned()),
+        capabilities: vec![
+            StoredCapability {
+                name: "core.fly".to_owned(),
+                expires_ms: None,
+            },
+            StoredCapability {
+                name: "mymod.gone".to_owned(),
+                expires_ms: None,
+            },
+        ],
+    };
+    let _ = online(&mut app, 3, IdentityKey::dev_client(3), inert);
+    let outcome = command(&mut app, admin, "revoke 3 mymod.gone");
+    assert!(
+        refused_with(&outcome, "core.rule.target_not_below"),
+        "{outcome:?}"
+    );
+    // No cheats here: core.fly is held by nobody, yet the owner takes it back.
+    for name in ["mymod.gone", "core.fly"] {
+        assert_eq!(
+            command(&mut app, host, &format!("revoke 3 {name}")),
+            done("core.revoke.done", &["3", name])
+        );
+    }
+}

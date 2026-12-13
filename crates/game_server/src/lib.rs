@@ -53,8 +53,8 @@ pub use shutdown::{
     FinalSave, FinalSaveReport, RunOutcome, ShutdownSettings, Stopping, run, running,
 };
 pub use startup::{
-    add_server_plugins, generate_world, insert_world_rules, load_core_pack, log_world,
-    start_netcode,
+    add_server_plugins, generate_world, insert_initial_admins, insert_world_rules, load_core_pack,
+    log_world, start_netcode,
 };
 pub use world::{
     ChunkMessages, ChunkPayloadError, ContentChange, DatabaseReport, LoadedWorld, OpenedStore,

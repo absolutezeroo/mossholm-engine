@@ -3,8 +3,9 @@
 //! - Each link gets a [`CommandLimiter`] (a token bucket in ticks) when its identity is
 //!   resolved (`LinkIdentity`), and its [`Rights`] when its player spawns
 //!   (`session::join`, step D5-5b2): the host is the owner (every capability), anyone else its
-//!   stored role and grants ([`ServerRights::rights_with`], what the database holds is kept on
-//!   the link as [`StoredRights`]), else the default role (`player`).
+//!   stored role and grants ([`ServerRights::rights_for`], with its number: a configured admin
+//!   of a dedicated server is at least admin; what the database holds is kept on the link as
+//!   [`StoredRights`]), else the default role (`player`).
 //! - `intents::handle_intents`, the single `ClientIntent` reader, queues each link's command
 //!   lines ([`FrameCommands`], at most [`MAX_COMMANDS_PER_FRAME`] per link and frame, the rest
 //!   dropped and counted).

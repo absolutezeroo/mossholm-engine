@@ -86,9 +86,10 @@
     // Commands refused in a row (over the rate limit) after which a player is no
     // longer answered until it slows down. Range: 1 to 1000.
     command_silence_after: 20,
-    // Players who are at least admin on this server, by number (/whoami shows it),
-    // whatever their stored role; never stored, so removing one here takes it back.
-    // The world's host is the owner anyway. At most 64, none 0.
+    // Dedicated server only: players who are at least admin, by their number in the
+    // world this server opens (/whoami shows it), whatever their stored role; never
+    // stored, so removing one here takes it back. A number the world has not given
+    // yet is ignored. At most 64, none 0, each once.
     admins: [],
     // Edit requests read per client and server frame (excess dropped).
     // Range: 1 to 8 (code ceiling).

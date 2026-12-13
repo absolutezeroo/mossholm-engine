@@ -29,6 +29,12 @@ impl PlayerIds {
         Self { next }
     }
 
+    /// The next id to give (every smaller one was given in this world); `None` once they
+    /// are all given.
+    pub const fn next(&self) -> Option<PlayerId> {
+        self.next
+    }
+
     /// The next id, never given before; `None` once they are all given.
     pub fn allocate(&mut self) -> Option<PlayerId> {
         let id = self.next?;

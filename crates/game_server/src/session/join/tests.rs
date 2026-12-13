@@ -450,3 +450,33 @@ fn a_load_that_predates_the_commit_of_an_earlier_change_is_loaded_again() {
     app.update();
     assert_eq!(app.world().get::<Rights>(link).unwrap().role, "moderator");
 }
+
+/// Review of D5-5c2a: a configured admin spawns admin (the join passes its number).
+#[test]
+fn a_configured_admin_spawns_admin() {
+    use crate::commands::{Rights, ServerRights};
+    let identity = IdentityKey::dev_client(1);
+    let (mut app, manual, link) = joining_app(&identity);
+    let mut rights = ServerRights::builtin();
+    rights.initial_admins.insert(PlayerId::new(5).unwrap());
+    app.insert_resource(rights);
+    app.update();
+    manual
+        .next()
+        .unwrap()
+        .answer(Ok(PlayerLookup::Found(StoredPlayer {
+            player: PlayerId::new(5).unwrap(),
+            session: PlayerSession::FIRST,
+            snapshot: PlayerSnapshot {
+                pos: SubBlockPos::new(0, 0, 0),
+                yaw: 0,
+                flying: false,
+            },
+            grants: game_persistence::StoredGrants::default(),
+        })));
+    app.update();
+    assert_eq!(
+        app.world().get::<Rights>(link).unwrap().role,
+        crate::roles::ADMIN
+    );
+}

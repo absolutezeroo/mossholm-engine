@@ -234,6 +234,16 @@ fn set_role(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -
         assign,
     )
     .map_err(refusal)?;
+    // A configured admin stays admin whatever is stored (review of D5-5c2a): a lower role
+    // would be recorded and answered as set while changing nothing. Refused instead.
+    let configured = server.initial_admins.contains(&target.player)
+        && server
+            .roles
+            .get(crate::roles::ADMIN)
+            .is_some_and(|admin| admin.rank > role.rank);
+    if configured {
+        return Err(ReplyText::new("core.rule.configured_admin", &[]));
+    }
     let default = role.id == server.default_role;
     let shown = target.player.get().to_string();
     let stored_role = context
@@ -349,8 +359,15 @@ fn revoke(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> 
     };
     // The same rule as a grant for a registered capability (security review of D5-5c1):
     // only who may grant it takes it back. A name no longer registered (a removed mod's,
-    // inert) needs a higher rank and the grant capability, which running `/revoke` proves.
-    match context.server.capabilities.id(&name) {
+    // inert, or a cheat the world forbids) needs a higher rank and the grant capability,
+    // which running `/revoke` proves.
+    // A cheat the world forbids is held by nobody: inert here, like a name no longer
+    // registered (else no one could ever take it back).
+    let server = &context.server;
+    let live = server.capabilities.id(&name).filter(|id| {
+        server.cheats_allowed || !server.capabilities.def(*id).is_some_and(|def| def.cheat)
+    });
+    match live {
         Some(capability) => {
             let grant_id = context
                 .server

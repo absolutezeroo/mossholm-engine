@@ -293,6 +293,7 @@ fn the_worlds_rules_set_whether_cheats_count() {
     let meta = |allow_cheats| crate::world::WorldRules {
         allow_cheats,
         cheats_used: false,
+        next_player: None,
     };
     crate::insert_world_rules(&mut app, meta(true));
     assert!(app.world().resource::<ServerRights>().cheats_allowed);
@@ -307,6 +308,7 @@ fn a_world_without_cheats_grants_no_flight() {
     let meta = |allow_cheats| crate::world::WorldRules {
         allow_cheats,
         cheats_used: false,
+        next_player: None,
     };
     let policy = crate::FlightPolicy {
         everyone: true,
@@ -369,6 +371,7 @@ fn the_worlds_rules_carry_whether_a_cheat_was_used() {
     let rules = |cheats_used| crate::world::WorldRules {
         allow_cheats: true,
         cheats_used,
+        next_player: None,
     };
     crate::insert_world_rules(&mut app, rules(true));
     assert!(app.world().resource::<CheatMark>().is_recorded());
@@ -501,4 +504,83 @@ fn a_configured_admin_is_at_least_admin() {
     assert_eq!(other.role, PLAYER);
     let host = server.rights_for(IdentityProvider::LocalHost, Some(admin), &none, 0);
     assert_eq!(host.rank, OWNER_RANK);
+}
+
+/// Review of D5-5c2a: `admins` reaches the server's rights only through
+/// `insert_initial_admins`, and only for numbers this world already gave (a number not given
+/// yet would make admin whoever joins next).
+#[test]
+fn the_configured_admins_are_the_worlds_players_only() {
+    use game_protocol::PlayerId;
+    let mut app = app();
+    let config = crate::ServerConfig::from_env(&|_| None).unwrap().config;
+    let mut config = config;
+    config.admins.value = AdminList(vec![1, 5]);
+    let rules = |next: u32| crate::world::WorldRules {
+        allow_cheats: false,
+        cheats_used: false,
+        next_player: PlayerId::new(next),
+    };
+    crate::insert_initial_admins(&mut app, &config, rules(3));
+    let admins = &app.world().resource::<ServerRights>().initial_admins;
+    assert_eq!(admins.iter().map(|p| p.get()).collect::<Vec<_>>(), [1]);
+    crate::insert_initial_admins(&mut app, &config, rules(9));
+    let admins = &app.world().resource::<ServerRights>().initial_admins;
+    assert_eq!(admins.iter().map(|p| p.get()).collect::<Vec<_>>(), [1, 5]);
+}
+
+/// The floor holds through the refresh of an ended grant (which finds the link's player).
+#[test]
+fn a_configured_admin_stays_admin_when_a_grant_ends() {
+    use crate::session::{LinkIdentity, SessionPlayer};
+    use game_persistence::{IdentityKey, PlayerSession, StoredCapability, StoredGrants};
+    use game_protocol::PlayerId;
+    use lightyear::prelude::{ControlledBy, Lifetime};
+    let mut app = app();
+    let player = PlayerId::new(7).unwrap();
+    app.world_mut()
+        .resource_mut::<ServerRights>()
+        .initial_admins
+        .insert(player);
+    let stored = StoredGrants {
+        role: None,
+        capabilities: vec![StoredCapability {
+            name: "core.kick".to_owned(),
+            expires_ms: Some(1),
+        }],
+    };
+    let rights = app.world().resource::<ServerRights>().rights_for(
+        IdentityProvider::DevClient,
+        Some(player),
+        &stored,
+        0,
+    );
+    assert_eq!(rights.role, crate::roles::ADMIN);
+    let link = app
+        .world_mut()
+        .spawn((
+            rights,
+            StoredRights(stored),
+            LinkIdentity(IdentityKey::dev_client(7)),
+            CommandLimiter::new(game_sim::Tick(0), &CommandLimits::default()),
+        ))
+        .id();
+    app.world_mut().spawn((
+        SessionPlayer {
+            player,
+            session: PlayerSession::FIRST,
+        },
+        ControlledBy {
+            owner: link,
+            lifetime: Lifetime::SessionBased,
+        },
+    ));
+    refresh_ended_rights(app.world_mut(), link, 10);
+    let rights = app.world().get::<Rights>(link).unwrap();
+    assert_eq!(
+        rights.role,
+        crate::roles::ADMIN,
+        "the floor lost at the refresh"
+    );
+    assert_eq!(rights.until_ms, None);
 }

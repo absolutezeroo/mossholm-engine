@@ -593,6 +593,11 @@ fn run_world(
         // dedicated server, whose tokens anyone with the dev key mints.
         .insert_resource(game_server::LanIdentities);
     game_server::insert_world_rules(&mut app, rules);
+    // `admins` is the dedicated server's (ADR 0031): this host is the owner, and one
+    // server.ron serves every world of the data folder.
+    if !config.initial_admins().is_empty() {
+        bevy::log::warn!("admins in server.ron is for a dedicated server: ignored here");
+    }
     game_server::insert_world_registry(&mut app, world.registry)
         .context("building the registry snapshot the client receives")?;
     // Never blocks the tick: a latest-wins mailbox (INV-09).

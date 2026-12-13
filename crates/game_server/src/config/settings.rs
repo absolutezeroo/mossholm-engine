@@ -471,9 +471,10 @@ server_settings! {
         /// Players at least `admin` whatever their stored role (step D5-5c2, ADR 0031).
         admins: AdminList = AdminList::default(), none then check_admins,
             format!(
-                "Players who are at least admin on this server, by number (/whoami shows it),\n\
-                 whatever their stored role; never stored, so removing one here takes it back.\n\
-                 The world's host is the owner anyway. At most {MAX_INITIAL_ADMINS}, none 0."
+                "Dedicated server only: players who are at least admin, by their number in the\n\
+                 world this server opens (/whoami shows it), whatever their stored role; never\n\
+                 stored, so removing one here takes it back. A number the world has not given\n\
+                 yet is ignored. At most {MAX_INITIAL_ADMINS}, none 0, each once."
             );
         max_edit_requests_per_frame: usize = MAX_EDIT_REQUESTS_PER_FRAME,
             ceiling(1, MAX_EDIT_REQUESTS_PER_FRAME),
@@ -1199,7 +1200,6 @@ impl ServerConfig {
         }
     }
 
-    /// `then` check of `log_filter`: a filter `tracing` can read.
     /// `admins`: at most [`MAX_INITIAL_ADMINS`], each a player number (not 0), once.
     fn check_admins(&self, errors: &mut ConfigErrors) {
         let admins = &self.admins.value.0;
@@ -1236,6 +1236,7 @@ impl ServerConfig {
             .collect()
     }
 
+    /// `then` check of `log_filter`: a filter `tracing` can read.
     fn check_log_filter(&self, errors: &mut ConfigErrors) {
         if let Err(e) = EnvFilter::builder().parse(&self.log_filter.value) {
             errors.push(ConfigError {

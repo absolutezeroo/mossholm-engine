@@ -164,6 +164,9 @@ pub fn reply_text(reply: &ReplyText) -> String {
         ("core.rule.target_not_below", []) => "That player ranks at or above you.".to_owned(),
         ("core.rule.self_change", []) => "You cannot change your own rights.".to_owned(),
         ("core.rule.owner", []) => "The owner is changed only from the console.".to_owned(),
+        ("core.rule.configured_admin", []) => {
+            "That player is an admin by the server's configuration.".to_owned()
+        }
         (key, []) => key.to_owned(),
         (key, args) => format!("{key}: {}", args.join(", ")),
     }

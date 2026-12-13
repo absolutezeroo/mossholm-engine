@@ -23,6 +23,8 @@ use crate::cheats::CheatMark;
 use crate::commands::ServerRights;
 use crate::world::{LoadedWorld, PackWorldgen, WorldRules, log_database};
 use crate::{ServerConfig, ServerPlugin, ServerWorld};
+use game_protocol::PlayerId;
+use std::collections::BTreeSet;
 
 /// The server's plugins, one frame per tick when the app runs: an error handler that logs
 /// (a failing system or observer is never a crash, AGENTS.md), `MinimalPlugins` and
@@ -51,13 +53,32 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.flight_policy())
         .insert_resource(config.join_limits())
         .insert_resource(config.slow_tick_settings())
-        .insert_resource(config.lan_limits());
-    // Step D5-5c2: the configured admins, on the rights the commands plugin inserted.
+        .insert_resource(config.lan_limits())
+}
+
+/// `server.ron`'s `admins` (step D5-5c2, ADR 0031 "Owner and bootstrap"): the **dedicated**
+/// server's initial admins, on the rights the commands plugin inserted. Only players this
+/// world already gave a number to (below `rules.next_player`): a number belongs to a world,
+/// and one not given yet would make admin whoever joins next (after a world was reset, or
+/// with another `world_name`); those are ignored with a `warn`. Never called by the
+/// integrated server (its host is the owner, and its `server.ron` serves every world).
+pub fn insert_initial_admins(app: &mut App, config: &ServerConfig, rules: WorldRules) {
+    let listed = config.initial_admins();
+    let (known, unknown): (BTreeSet<PlayerId>, BTreeSet<PlayerId>) = listed
+        .into_iter()
+        .partition(|player| rules.next_player.is_none_or(|next| *player < next));
+    if !unknown.is_empty() {
+        let numbers: Vec<u32> = unknown.iter().map(|player| player.get()).collect();
+        warn!(
+            ?numbers,
+            "admins lists players this world has not given a number to yet: ignored (restart \
+             once they have joined)"
+        );
+    }
     match app.world_mut().get_resource_mut::<ServerRights>() {
-        Some(mut rights) => rights.initial_admins = config.initial_admins(),
+        Some(mut rights) => rights.initial_admins = known,
         None => error!("no server rights to apply the configured admins to"),
     }
-    app
 }
 
 /// The opened world's own rules, from its `world.ron`: whether it allows cheats (ADR 0031,

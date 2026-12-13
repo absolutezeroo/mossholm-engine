@@ -24,6 +24,7 @@ use game_content::{BlockTableError, ContentHash, WorldgenSettings};
 use game_persistence::{
     ChunkLoads, DbClient, DbError, MetaKey, OpenError, PlayerLoads, Reply, WorldDb, WriterThread,
 };
+use game_protocol::PlayerId;
 use game_voxel::BlockRegistry;
 
 use super::{OpenedWorld, WorldLock, WorldMeta};
@@ -103,6 +104,9 @@ pub struct WorldRules {
     pub allow_cheats: bool,
     /// Its database records a cheat used.
     pub cheats_used: bool,
+    /// The next player id this world gives (every smaller one is one of its players); `None`
+    /// once all are given. `server.ron`'s `admins` only names players below it.
+    pub next_player: Option<PlayerId>,
 }
 
 impl LoadedWorld {
@@ -111,6 +115,7 @@ impl LoadedWorld {
         WorldRules {
             allow_cheats: self.meta.allow_cheats,
             cheats_used: self.report.cheats_used.is_some(),
+            next_player: self.player_ids.next(),
         }
     }
 }
