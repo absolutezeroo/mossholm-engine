@@ -57,7 +57,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
-  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::storage`, `mesher`, `spatial::fixed`, `spatial::raycast`, `game_protocol::edit`, `game_protocol::world`, `game_persistence::chunk::batch`, `game_persistence::chunk::key`, `game_persistence::writer::load` and 33 more
+  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::storage`, `mesher`, `spatial::fixed`, `spatial::raycast`, `game_protocol::edit`, `game_protocol::world`, `game_persistence::chunk::batch`, `game_persistence::chunk::key`, `game_persistence::writer::load` and 34 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `game_persistence::player`, `game_sim::edit`, `game_sim::physics::collision`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_client::coords`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::units`, `game_server::edit`, `game_server::intents`, `game_server::session::join` and 2 more
@@ -315,7 +315,7 @@ Networking glue shared by client and server: channels, messages, replicated comp
   - uses: `game_sim`, `protocol`
   - used by: `game_bots::bot`, `game_client`, `game_server`
 - **`connection`** `crates/game_net/src/connection.rs`: Connection settings shared by the server and the dev client, and the one-time calibration of the clock lightyear's links use.
-  - used by: `game_bots::bot`, `game_bots::runner`, `game_client::net::connection`, `game_client::settings`, `game_server::config::key`, `game_server::config::settings`, `game_server::startup`
+  - used by: `game_bots::bot`, `game_bots::runner`, `game_client`, `game_client::net::connection`, `game_client::settings`, `game_server::config::key`, `game_server::config::settings`, `game_server::startup`
 - **`input`** `crates/game_net/src/input.rs`: Movement input: lightyear's `ActionState` on the wire, `game_sim::PlayerInput` in the simulation.
   - uses: `game_protocol::input`, `game_sim`, `game_sim::physics::movement`
   - used by: `protocol`, `game_bots::behaviour`, `game_bots::bot`, `game_client::player::control`, `game_server::config::settings`, `game_server::metrics::tick`, `game_server::session::join`
@@ -351,7 +351,7 @@ Load-test bots (ADR 0030): headless lightyear clients that connect to the dedica
 Bevy game client: cartoon voxel rendering, input, local player prediction, interpolation of remote entities.
 
 - **`(crate root)`** `crates/game_client/src/lib.rs`
-  - uses: `game_content::character`, `game_protocol::lan::discovery`, `game_sim`, `game_net`, `app_state`, `character`, `console`, `debug`, `lan`, `menu`, `menu::multiplayer`, `net`, `player`, `player::camera`, `session`, `settings::disk`, `settings::view`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::slabs`, `toon`, `toon::lighting`, `toon::outline`, `ui`
+  - uses: `game_content::character`, `game_protocol::lan::discovery`, `game_sim`, `game_net`, `game_net::connection`, `app_state`, `character`, `console`, `debug`, `lan`, `menu`, `menu::multiplayer`, `net`, `player`, `player::camera`, `session`, `settings::disk`, `settings::view`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::slabs`, `toon`, `toon::lighting`, `toon::outline`, `ui`
   - used by: `game_client (bin)`, `game`
 - **`app_state`** `crates/game_client/src/app_state.rs`: The client's top-level state (ADR 0028, step M0-1): the title menu, a session with a server, or leaving one.
   - used by: `(crate root)`, `debug::remote::menu`, `menu`, `menu::loading`, `menu::multiplayer`, `menu::saving`, `net::connection`, `net::pre_game`, `player::camera`, `session`, `terrain::chunks`, `game_client (bin)` and 3 more
@@ -675,6 +675,9 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`metrics::tick`** `crates/game_server/src/metrics/tick.rs`: Tick measurement: five marker schedules inserted into `Main`'s order, each with one system that reads the clock (`TickStart` before `First`, `SimulationStart` before `RunFixedMainLoop`, `UpdateStart` before `Update`, `SendStart` before `PostUpdate`, `TickEnd` after `Last`), then `end_tick` turns the instants and the counters into the `ServerMetrics` resource, records the tick in the `TickHistograms` and logs a slow tick.
   - uses: `game_sim`, `game_sim::world`, `game_net::input`, `edit`, `metrics`, `metrics::histogram`, `metrics::slow_tick`, `session::join`, `streaming::stream`, `world::database`, `world::generation`
   - used by: `metrics`, `metrics::file`, `metrics::publish`
+- **`player_interest`** `crates/game_server/src/player_interest.rs`: Player interest management (ADR 0032): which players each client receives.
+- **`player_interest::grid`** `crates/game_server/src/player_interest/grid.rs`: Pure index of players by interest cell, with the visible pairs and their hysteresis.
+  - uses: `game_voxel::spatial::coords`
 - **`roles`** `crates/game_server/src/roles.rs`: Capabilities and ranked roles (step D5-2, ADR 0031): the pure core, without Bevy or storage.
 - **`roles::capability`** `crates/game_server/src/roles/capability.rs`: Capabilities: registered once at start-up, each given a small id (in registration order, like block ids within a run; never stored: storage uses names), checked through a bitset.
   - used by: `command::spec`, `commands`, `roles::role`, `roles::rules`

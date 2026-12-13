@@ -25,6 +25,7 @@ pub mod edit;
 mod intents;
 pub mod lan;
 pub mod metrics;
+pub mod player_interest;
 pub mod roles;
 mod session;
 pub mod shutdown;
