@@ -119,6 +119,10 @@ ADR 0029 sets the target to 100 players with ease and 1000 per server. Facts che
 
 Consequences: the decision stands until measured. The load test with bots (ADR 0029, Confirmation) measures the replication cost per client along with the tick and the bytes per client; if one process cannot hold the target, a new ADR decides (fewer replicated components, our own replication of distant entities, several worlds or processes, or another stack). Chunks are already outside entity replication (ADR 0014), which keeps the largest volume out of that cost.
 
+## Amendment (2026-12-13): interest management decided by ADR 0032
+
+The load test measured what the 2026-12-12 amendment expected: replication grows as players × clients (median ×4.8 from 50 to 100 bots, tick p99 13.3 ms at 100). ADR 0032 (Proposed) replaces the "Interest (AOI)" line and refines the "Entity replication" row: a server grid of chunk columns sets one replicon visibility bit per (link, player) on cell crossings, with hysteresis and a per-tick budget; the own player is never hidden from its owner; leaving despawns on the client; distance bands (`PriorityMap`) and a nearest-first visible cap come next for crowds. Rooms are not used for players (their `u16` ids are never freed and run out with a panic). No wire change.
+
 ## Pros and cons of the options
 
 ### 1. lightyear
