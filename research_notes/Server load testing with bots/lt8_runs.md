@@ -184,3 +184,20 @@ Radius 4 columns, hysteresis 1, budget 256; bevy_replicon 0.45.11; same commands
   saturated too (the machine runs 200 bot apps and the server). Interest management cannot
   help a crowd: this is ADR 0032's distance bands (IM-9) and visible cap (IM-10).
 
+## 2026-12-13, with the visible cap (ADR 0032, IM-10: 64 players, margin 8 blocks)
+
+| Run | Verdict | Tick p50 / p99 / max | Replication p50 / p99 | Send p50 | Candidates / received per client | Memory |
+|---|---|---|---|---|---|---|
+| default 200 | FAIL (bots saturated) | 16.56 / 32.75 / 53.66 ms | 8.42 / 15.35 ms | 12.84 ms | 189 / 62 | 189 MiB |
+| crowd-only 200 | FAIL (bots saturated) | 12.50 / 21.92 / 140.03 ms | 6.63 / 11.89 ms | 9.41 ms | 199 / 64 | 96 MiB |
+
+- **The cap works**: each client receives 62 to 64 players instead of 187 to 199. Against the
+  default 200 run without it: replication p50 24.4 -> 8.4 ms (-65 %), tick p99 75 -> 33 ms
+  (-56 %), max 136 -> 54 ms. Nothing queued.
+- **200 still fails the 16 ms p99**, and the bots saturated in both runs (200 bot apps and
+  the server share this machine): the server's numbers include that pressure, so they are an
+  upper bound. Replication is now about 0.5 µs per received player per tick (64 × 200
+  pairs); the next levers are a lower cap (32 halves it), the distance bands (IM-9, which
+  need client smoothing first), and a second machine for the bots to measure the server
+  alone.
+
