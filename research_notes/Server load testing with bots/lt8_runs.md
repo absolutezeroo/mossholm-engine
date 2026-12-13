@@ -1,0 +1,43 @@
+# LT-8: load test runs
+
+Each run: `cargo xtask load-test` (ADR 0030), profiling build, server and bots pinned to the two
+halves of the logical cores of the owner's development machine (Windows 11), fresh world of
+seed 7, bots seed 1, default mix (idle 10, crowd 50, spread 30, builder 10). Run folders under
+`target/load-test/runs/` (not committed).
+
+## 2026-12-13, `validation`: 10 bots, 2 threads, 60 s, warm-up 15 s
+
+`cargo xtask load-test --bots 10 --threads 2 --seconds 60 --warmup 15 --label validation`
+(run folder `1797120563338-validation`). Verdict **FAIL** on one check: one tick of the
+plateau took 36.9 ms, over one tick (33.3 ms). Every other check passed.
+
+| Phase (plateau, 46 s, 1,380 ticks) | p50 | p99 | p99.9 | max |
+|---|---|---|---|---|
+| tick total | 1.51 ms | 2.18 ms | 17.44 ms | 36.93 ms |
+| lateness | 0.33 ms | 0.79 ms | 5.36 ms | 9.44 ms |
+| replication | 0.17 ms | 0.31 ms | 11.39 ms | 34.75 ms |
+| update | 0.26 ms | 0.48 ms | 0.64 ms | 2.13 ms |
+| send (replication included) | 0.45 ms | 0.72 ms | 11.78 ms | 35.58 ms |
+
+- Chunk bytes per link and second: p50 up to 0 (most seconds a crowd bot gets nothing new),
+  p99 up to 27,402 bytes. Database queue: at most 1 pending, none refused. Memory: at most
+  52 MiB private, 69 MiB working set.
+- Bots: 10 joined, none refused or failed, join p50 403 ms, p99 439 ms; 23,522 chunks
+  received; the bots' threads kept up (lateness p99 0.8 ms). No edits: the mix drew no builder
+  among 10 bots (10 % weight).
+- **The plateau's spike**: one tick at t = 26.5 s, almost all in replication (34.75 ms), while
+  spread bots made the server generate new chunks (chunks generated 2,839 at that row). One
+  in 1,380 ticks; cause not established. Candidates: a Replicon rescan or reallocation, or the
+  machine (another session was building in the same checkout during the day; not checked for
+  this run's minute). A repeat of the same run tells noise from a real spike.
+- **Before the plateau** (excluded by the warm-up): one 202.8 ms tick at tick 66, all in the
+  receive phase, with no client connected yet, the moment the bots' first connection
+  requests arrived. A one-off at the first connections; to look at with more bots (a join
+  spike scenario).
+- This run also proves on the real binary what LT-2a could not: the dedicated server writes
+  its metrics file (`server-metrics.jsonl`: header and interval rows; the `end` row is lost
+  since the runner kills the throwaway server).
+
+Next: repeat `validation` to see whether the replication spike recurs, force builders in the
+mix (`--bots-config` with a builder weight), then the ramp (50, 100, 250, 500 bots, crowd and
+spread).
