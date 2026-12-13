@@ -712,8 +712,7 @@ fn remember_refuses_what_it_cannot_keep() {
     assert_eq!(session(&app, guest).role.as_deref(), Some(MODERATOR));
 }
 
-/// A guest's rank against the rules: a moderator cannot remember an admin-ranked guest, nor
-/// anyone without the assign capability run it.
+/// Without the assign capability, `/remember` is unknown to a player.
 #[test]
 fn remember_follows_the_rules() {
     let (mut app, host, _) = host_and_lan_guest();
@@ -904,7 +903,7 @@ fn remember_keeps_only_what_its_issuer_could_give() {
     command(&mut app, host, "grant 3 core.kick");
     let outcome = command(&mut app, limited, "remember 3");
     assert!(
-        refused_with(&outcome, "core.rule.may_not_grant"),
+        refused_with(&outcome, "core.remember.owner_only"),
         "{outcome:?}"
     );
     assert!(batch(&mut app).is_empty(), "nothing recorded");
@@ -914,4 +913,85 @@ fn remember_keeps_only_what_its_issuer_could_give() {
         command(&mut app, host, "remember 3"),
         done("core.remember.done", &["3"])
     );
+}
+
+/// Review of D5-5c2b (ADR 0031: the host chooses): only the owner remembers a guest. An admin
+/// (here a guest made admin for the session by the host) cannot make anyone's rights last.
+#[test]
+fn only_the_owner_remembers_a_guest() {
+    let (mut app, host, _) = host_and_lan_guest();
+    let admin_guest = online(
+        &mut app,
+        4,
+        IdentityKey::lan_device([9; 16]),
+        StoredGrants::default(),
+    );
+    command(&mut app, host, "role 4 admin");
+    command(&mut app, host, "role 3 moderator");
+    let outcome = command(&mut app, admin_guest, "remember 3");
+    assert!(
+        refused_with(&outcome, "core.remember.owner_only"),
+        "{outcome:?}"
+    );
+    assert!(batch(&mut app).is_empty(), "nothing recorded");
+    assert_eq!(
+        command(&mut app, host, "remember 3"),
+        done("core.remember.done", &["3"])
+    );
+}
+
+/// Review: a LAN guest's session grant of core.fly also ends at its end, without a command
+/// (the ended rights merge the session's grants).
+#[test]
+fn an_ended_session_fly_grant_stops_the_flight() {
+    use game_sim::MoveAbilities;
+
+    // Cheats allowed before anyone's rights are computed: the host holds core.fly.
+    let mut app = app();
+    app.world_mut()
+        .resource_mut::<ServerRights>()
+        .cheats_allowed = true;
+    let host = online(
+        &mut app,
+        1,
+        IdentityKey::local_host(),
+        StoredGrants::default(),
+    );
+    let guest = online(
+        &mut app,
+        3,
+        IdentityKey::lan_device([7; 16]),
+        StoredGrants::default(),
+    );
+    app.add_systems(
+        Update,
+        crate::session::follow_rights.after(super::super::dispatch_commands),
+    );
+    let player = app
+        .world()
+        .resource::<Sessions>()
+        .player_entity(id(3))
+        .unwrap();
+    app.world_mut()
+        .entity_mut(player)
+        .insert(MoveAbilities::default());
+    assert_eq!(
+        command(&mut app, host, "grant 3 core.fly 1"),
+        done("core.grant.done.session", &["3", "core.fly"])
+    );
+    // A session role too: it must outlive the grant's end (the end merges the session).
+    command(&mut app, host, "role 3 moderator");
+    app.update();
+    assert!(app.world().get::<MoveAbilities>(player).unwrap().fly);
+    {
+        let mut rights = app.world_mut().get_mut::<Rights>(guest).unwrap();
+        rights.until_ms = Some(1);
+    }
+    {
+        let mut session = app.world_mut().get_mut::<SessionGrants>(guest).unwrap();
+        session.0.capabilities[0].expires_ms = Some(1);
+    }
+    app.update();
+    assert!(!app.world().get::<MoveAbilities>(player).unwrap().fly);
+    assert_eq!(rights(&app, guest).role, MODERATOR, "the session role kept");
 }

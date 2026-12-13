@@ -536,14 +536,23 @@ pub(crate) fn end_grants(
         return;
     }
     let now = now_ms();
+    if !links
+        .iter()
+        .any(|(_, rights, ..)| rights.until_ms.is_some_and(|end| end <= now))
+    {
+        return;
+    }
+    // One pass over the players for all the ended links (review: a find per link was
+    // quadratic when many grants end at once).
+    let player_of: BTreeMap<Entity, PlayerId> = players
+        .iter()
+        .map(|(session, owner)| (owner.owner, session.player))
+        .collect();
     for (link, mut rights, stored, session, identity) in &mut links {
         if !rights.until_ms.is_some_and(|end| end <= now) {
             continue;
         }
-        let player = players
-            .iter()
-            .find(|(_, owner)| owner.owner == link)
-            .map(|(session, _)| session.player);
+        let player = player_of.get(&link).copied();
         let grants = merged_grants(&stored.0, session);
         *rights = server.rights_for(identity.0.provider(), player, &grants, now);
         debug!(?link, role = %rights.role, "a grant ended: rights computed again");

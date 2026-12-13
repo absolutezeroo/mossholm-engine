@@ -46,6 +46,9 @@ pub fn reply_text(reply: &ReplyText) -> String {
             format!("Player {player} is not a LAN guest: its changes are always kept.")
         }
         ("core.remember.already", [player]) => format!("Player {player} is already remembered."),
+        ("core.remember.owner_only", []) => {
+            "Only the world's owner chooses which guests are remembered.".to_owned()
+        }
         ("core.remember.nothing", [player]) => {
             format!("Player {player} has no role nor grant to remember.")
         }

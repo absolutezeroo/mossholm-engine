@@ -398,3 +398,27 @@ fn nothing_runs_while_stopping() {
     app.update();
     assert_eq!(printed.lines(), ["Player 2 is now moderator."]);
 }
+
+/// Review of D5-6: the console holds no cheat the world forbids, so it grants none (its rule
+/// never checks what it holds): refused, nothing recorded.
+#[test]
+fn the_console_grants_no_cheat_the_world_forbids() {
+    let (mut app, printed, sender) = app();
+    let _ = online(
+        &mut app,
+        2,
+        IdentityKey::dev_client(2),
+        StoredGrants::default(),
+    );
+    assert!(!app.world().resource::<ServerRights>().cheats_allowed);
+    type_line(&sender, "grant 2 core.fly");
+    dispatch_commands(app.world_mut());
+    assert_eq!(
+        printed.lines(),
+        [
+            "You cannot grant a capability you do not hold.",
+            "/[grant 2 core.fly]"
+        ]
+    );
+    assert!(batch(&mut app).is_empty());
+}

@@ -349,6 +349,16 @@ fn grant(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> C
         .capabilities
         .id(&name)
         .ok_or_else(|| ReplyText::new("core.capability.unknown", &[&name]))?;
+    // Held by nobody where the world forbids cheats: never granted, the console included
+    // (its rule never checks what it holds; the row would be inert and its audit misleading).
+    let forbidden_cheat = !server.cheats_allowed
+        && server
+            .capabilities
+            .def(capability)
+            .is_some_and(|def| def.cheat);
+    if forbidden_cheat {
+        return Err(refusal(RuleRefusal::NotHeld));
+    }
     let grant_id = server
         .capabilities
         .id(GRANT)
@@ -461,6 +471,12 @@ fn set_key(key: &'static str, session: bool) -> &'static str {
 /// another kind of player (always recorded), a guest already remembered, or one with nothing
 /// to remember. All recorded together, or none (the saves halted).
 fn remember(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> CommandResult {
+    // ADR 0031: the host chooses to remember a guest. Only the owner (the world's host, or a
+    // dedicated server's console, which runs with the owner's rights) may: else a guest made
+    // admin for the session could make rights last for good (review of D5-5c2b).
+    if call.rights.rank != crate::roles::OWNER_RANK {
+        return Err(ReplyText::new("core.remember.owner_only", &[]));
+    }
     let target = context.target(number(&call.args, 0))?;
     let (actor, recorded_actor) = context.actor(&call)?;
     may_act_on(
