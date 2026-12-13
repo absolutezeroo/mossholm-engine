@@ -3,7 +3,8 @@ source: crates/game_protocol/tests/edit_messages.rs
 expression: dump
 ---
 ClientIntent break at origin, seq 0: 00 00 00 00 00 00
-ClientIntent place block 300 on +Y of (-1, 64, 1023), seq 300: 00 ac 02 01 01 80 01 fe 0f 03 ac 02
+ClientIntent place block 300 on +Y of (-1, 64, 1023), seq 300, unaimed: 00 ac 02 01 01 80 01 fe 0f 03 ac 02 00 00 00 00 00
+ClientIntent place block 5 on -X of (2, 3, 4), seq 7, hit (0, 128, 255), yaw 16384, pitch -8192: 00 07 01 04 06 08 00 05 00 80 ff 80 80 01 ff 7f
 ClientIntent chunk ack of 1: 01 01
 ClientIntent chunk ack of 300: 01 ac 02
 ClientIntent view distance 12: 02 0c
