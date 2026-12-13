@@ -56,6 +56,29 @@ idle). `validation-2` (pinned): verdict **PASS**, tick p50 1.53 ms, p99 2.04 ms,
   the first connection) before the join spike scenario, since a stall of 200 ms freezes
   every connected player.
 
+### Profiling the 202 ms first-connection tick (2026-12-13)
+
+- **Where**: in the receive phase, inside the command application of lightyear's
+  `NetcodeServerPlugin::receive` (`system_commands` span: 200.8 ms), the commands that put
+  `Connected`, `LocalId`, `RemoteId`, `ClientOf` and `TokenUserData` on the new link
+  (`lightyear_netcode` 0.31.0 `server_plugin.rs`, after "Adding Connected/ClientOf"). Trace
+  logs: 200.2 ms between that line and the next observer's line
+  (`lightyear_transport::server::add_sender_channel`), nothing logged in between.
+- **Not** in any system or observer of its own: a tracing layer printing every span over 20 ms
+  (a temporary copy of `main.rs` built with `bevy/trace`) names only `system_commands`,
+  `PreUpdate`, `Main`. So the time is in un-spanned work of that command application
+  (component hooks, required components of `ClientOf`: a `MessageSender` and an
+  `EventSender` per registered message, archetype creation) or in several small observers
+  that add up.
+- **Only in the full dedicated server**: the same server plugin and bot in one process
+  (`ServerPlugin`, flat world, real UDP) never shows it, in debug or in release, with the
+  small or the default streaming radius. Something the binary adds (the world database
+  resources, `add_server_plugins`' limits, the metrics file, `LogPlugin`, the world's rules)
+  makes the first connection cost 200 ms, once per process (later connections are free).
+- **Next step**: bisect by adding the binary's pieces to the in-process probe one at a time
+  (database resources first, then `add_server_plugins`, `LogPlugin`, the metrics file),
+  until the 200 ms appears; then read that piece's hook or observer.
+
 At 10 players the server uses about 2 ms of its 33.3 ms tick at p99: the next runs climb.
 
 Next: force builders in the mix (`--bots-config` with a builder weight), then the ramp
