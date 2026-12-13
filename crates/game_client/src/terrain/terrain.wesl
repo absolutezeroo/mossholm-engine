@@ -36,6 +36,9 @@ const FLAG_RANDOM_ROTATION: u32 = 2u;
 // The layer is an overlaid layer (ADR 0022 stage B): alpha is the overlay's mask, not
 // coverage. Only the overlay's texels take the tint; the face is opaque.
 const FLAG_OVERLAY: u32 = 4u;
+// Bits 3 and 4: fixed quarter turns of an oriented block's face (step B1-9, ADR 0033), added
+// to the random ones.
+const FLAG_TURNS_SHIFT: u32 = 3u;
 
 // Port of `game_voxel::random_quarter_turns`, bit for bit (ADR 0022, amendment of
 // 2026-12-09): WGSL `*` on u32 wraps modulo 2^32 like `wrapping_mul`, `>>` on u32 is a
@@ -126,12 +129,14 @@ fn fragment(
     let ddx = dpdx(in.uv);
     let ddy = dpdy(in.uv);
 
-    // Random rotation (`FLAG_RANDOM_ROTATION`): turn the texture inside its block cell by the
-    // block's quarter turns. Other faces keep their UV (`turns` = 0 turns nothing).
-    let rotating = (flags & FLAG_RANDOM_ROTATION) != 0u;
+    // Rotation: turn the texture inside its block cell by the face's fixed quarter turns (an
+    // oriented block, `FLAG_TURNS_SHIFT`) plus, with `FLAG_RANDOM_ROTATION`, the block's
+    // random ones. A face with no turn keeps its UV (`turns` = 0 turns nothing).
     let in_block = fract(in.uv);
     let block = face_block(in.world_position.xyz, vec3<i32>(round(in.world_normal)), in_block);
-    let turns = select(0u, random_quarter_turns(block), rotating);
+    let random = select(0u, random_quarter_turns(block), (flags & FLAG_RANDOM_ROTATION) != 0u);
+    let turns = (random + (flags >> FLAG_TURNS_SHIFT)) & 3u;
+    let rotating = turns != 0u;
     let uv = select(in.uv, turn(in_block - 0.5, turns) + 0.5, rotating);
 
     var albedo = textureSampleGrad(

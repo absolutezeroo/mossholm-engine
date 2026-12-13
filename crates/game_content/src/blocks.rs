@@ -401,7 +401,10 @@ mod tests {
                 "mossholm:grass",
                 "mossholm:gravel",
                 "mossholm:iron_ore",
-                "mossholm:oak_log",
+                // Oriented since step B1-9: one id per axis, `y` the default (placeable) one.
+                "mossholm:oak_log[axis=x]",
+                "mossholm:oak_log[axis=y]",
+                "mossholm:oak_log[axis=z]",
                 "mossholm:sand",
                 "mossholm:stone"
             ]
@@ -415,6 +418,9 @@ mod tests {
         let grass = r.id_of("mossholm:grass").unwrap();
         assert!(r.is(grass, BlockFlags::BREAKABLE) && r.is(grass, BlockFlags::PLACEABLE));
         assert_eq!(r.color(grass), Some([115, 199, 84]));
+        let log = |axis: &str| r.id_of(&format!("mossholm:oak_log[axis={axis}]")).unwrap();
+        assert!(r.is(log("y"), BlockFlags::PLACEABLE));
+        assert!(!r.is(log("x"), BlockFlags::PLACEABLE) && !r.is(log("z"), BlockFlags::PLACEABLE));
     }
 
     /// The move from the single `blocks.ron` list to one file per block (ADR 0011 amendment,

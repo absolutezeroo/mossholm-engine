@@ -102,6 +102,14 @@ mod tests {
             let line = format!("const {name}: u32 = {}u;", flag.0);
             assert!(SOURCE.contains(&line), "terrain.wesl must declare `{line}`");
         }
+        // The fixed quarter turns (step B1-9): bits 3 and 4 of the flags, read by a shift.
+        let line = format!(
+            "const FLAG_TURNS_SHIFT: u32 = {}u;",
+            FaceFlags::QUARTER_TURNS_SHIFT
+        );
+        assert!(SOURCE.contains(&line), "terrain.wesl must declare `{line}`");
+        // Bits above the turns would add whole turns there: harmless, the sum is taken mod 4.
+        assert!(SOURCE.contains("(random + (flags >> FLAG_TURNS_SHIFT)) & 3u"));
     }
 
     /// The vertex colour carries the tint's sRGB bytes since step P6 (`chunks::to_bevy_mesh`):

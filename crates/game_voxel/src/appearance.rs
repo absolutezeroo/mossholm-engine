@@ -28,6 +28,24 @@ impl FaceFlags {
     /// channel. The shader multiplies only the covered texels by the block's tint (the grass
     /// fringe of a grass side over its dirt) and draws the face opaque.
     pub const OVERLAY: Self = Self(1 << 2);
+    /// Bits 3 and 4: fixed quarter turns of the face's texture (`0..4`, step B1-9, ADR 0033):
+    /// an oriented block's faces turned to follow its orientation (a lying log's bark). The
+    /// shader adds them to the random turns of a [`FaceFlags::RANDOM_ROTATION`] face.
+    pub const QUARTER_TURNS_SHIFT: u8 = 3;
+    /// The two bits of [`FaceFlags::QUARTER_TURNS_SHIFT`].
+    pub const QUARTER_TURNS_MASK: u8 = 0b11 << Self::QUARTER_TURNS_SHIFT;
+
+    /// These flags with `turns` (modulo 4) fixed quarter turns in place of any earlier.
+    #[must_use]
+    pub const fn with_quarter_turns(self, turns: u8) -> Self {
+        Self((self.0 & !Self::QUARTER_TURNS_MASK) | ((turns & 0b11) << Self::QUARTER_TURNS_SHIFT))
+    }
+
+    /// The fixed quarter turns these flags hold (`0..4`).
+    #[must_use]
+    pub const fn quarter_turns(self) -> u8 {
+        (self.0 & Self::QUARTER_TURNS_MASK) >> Self::QUARTER_TURNS_SHIFT
+    }
 
     pub const fn contains(self, other: Self) -> bool {
         self.0 & other.0 == other.0
@@ -135,6 +153,18 @@ pub fn random_quarter_turns(pos: BlockPos) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quarter_turns_live_in_two_bits_beside_the_other_flags() {
+        let flags = FaceFlags::TINTED.union(FaceFlags::OVERLAY);
+        for turns in 0..8u8 {
+            let turned = flags.with_quarter_turns(turns);
+            assert_eq!(turned.quarter_turns(), turns % 4);
+            assert!(turned.contains(flags));
+            assert_eq!(turned.with_quarter_turns(0), flags);
+        }
+        assert_eq!(FaceFlags::QUARTER_TURNS_MASK, 0b1_1000);
+    }
 
     /// `(x, y, z, quarter turns)`. Stable across runs and platforms: changing the hash
     /// changes how every world looks. `game_client`'s `terrain.wesl` lists the same table for

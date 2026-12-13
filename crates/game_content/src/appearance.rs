@@ -221,8 +221,10 @@ pub fn load_core_appearances<S: AsRef<str>>(
         &textures,
         &mut errors,
     );
-    for (_, name, flags, _) in registry.iter().skip(1) {
-        // A placeholder has no file: it is drawn with the missing texture.
+    for (id, _, flags, _) in registry.iter().skip(1) {
+        // A placeholder has no file: it is drawn with the missing texture. A block with states
+        // has one file for all of them, named after its type (step B1-9).
+        let name = file_name_of(registry, id);
         if !files_of.contains(name) && !flags.contains(BlockFlags::UNKNOWN) {
             errors.push(ContentError::MissingEntry {
                 at: format!("{pack_dir}/assets/blocks"),
@@ -236,12 +238,13 @@ pub fn load_core_appearances<S: AsRef<str>>(
     }
     let pack = PackAppearances::build(&used, &entries);
     let blocks = registry
-        .iter()
-        .map(|(_, name, _, _)| {
+        .ids()
+        .map(|id| {
             pack.by_name
-                .get(name)
-                .copied()
-                .unwrap_or(BlockAppearance::MISSING)
+                .get(file_name_of(registry, id))
+                .map_or(BlockAppearance::MISSING, |&base| {
+                    oriented(registry, id, base)
+                })
         })
         .collect();
     Ok(ResolvedAppearances {
@@ -323,22 +326,88 @@ impl PackAppearances {
         let mut missing = Vec::new();
         let blocks = registry
             .iter()
-            .map(|(id, name, flags, color)| match self.by_name.get(name) {
-                Some(&appearance) => appearance,
-                None if id == BlockId::AIR || flags.contains(BlockFlags::UNKNOWN) => {
-                    BlockAppearance::MISSING
-                }
-                None => {
-                    missing.push(name.to_owned());
-                    missing_tinted(color)
-                }
-            })
+            .map(
+                |(id, name, flags, color)| match self.by_name.get(file_name_of(registry, id)) {
+                    Some(&appearance) => oriented(registry, id, appearance),
+                    None if id == BlockId::AIR || flags.contains(BlockFlags::UNKNOWN) => {
+                        BlockAppearance::MISSING
+                    }
+                    None => {
+                        missing.push(name.to_owned());
+                        missing_tinted(color)
+                    }
+                },
+            )
             .collect();
         TolerantAppearances {
             blocks: BlockAppearances::new(blocks),
             missing,
         }
     }
+}
+
+/// The name of the appearance file that draws `id`: its block type's (one file for every state
+/// of a block, step B1-9), else its own (an untyped registry, a placeholder).
+fn file_name_of(registry: &BlockRegistry, id: BlockId) -> &str {
+    registry
+        .block_type(id)
+        .and_then(|block| registry.type_name(block))
+        .or_else(|| registry.name(id))
+        .unwrap_or_default()
+}
+
+/// `base` (a file's appearance, drawn as the block's default orientation) turned to the
+/// orientation of state `id` (step B1-9, ADR 0033): for the `axis` trait, the faces of a log
+/// along `x` or `z` are the standing log's turned so its top lies on that axis, and the faces
+/// whose grain then runs across the image get a quarter turn (`FaceFlags::with_quarter_turns`),
+/// so the bark follows the log. Other states, and blocks without `axis`, are drawn as `base`.
+/// `facing` blocks are drawn unturned until an appearance file can name a front.
+fn oriented(registry: &BlockRegistry, id: BlockId, base: BlockAppearance) -> BlockAppearance {
+    let axis = registry
+        .block_type(id)
+        .and_then(|block| registry.property_id(block, "axis"))
+        .and_then(|property| registry.value_name(id, property));
+    // For each world face (`Face as usize`: -X, +X, -Y, +Y, -Z, +Z): the standing log's face
+    // it shows, and its quarter turns.
+    let (from, turns): ([Face; 6], [u8; 6]) = match axis {
+        Some("x") => (
+            [
+                Face::NegY,
+                Face::PosY,
+                Face::PosX,
+                Face::NegX,
+                Face::NegZ,
+                Face::PosZ,
+            ],
+            [0, 0, 1, 1, 1, 1],
+        ),
+        Some("z") => (
+            [
+                Face::NegX,
+                Face::PosX,
+                Face::PosZ,
+                Face::NegZ,
+                Face::NegY,
+                Face::PosY,
+            ],
+            [1, 1, 0, 0, 0, 0],
+        ),
+        _ => return base,
+    };
+    let mut turned = base;
+    for (face, (source, turn)) in turned.faces.iter_mut().zip(from.into_iter().zip(turns)) {
+        let texture = base.face(source);
+        *face = FaceTexture {
+            layer: texture.layer,
+            flags: texture
+                .flags
+                .with_quarter_turns(texture.flags.quarter_turns() + turn),
+        };
+    }
+    for (rotates, source) in turned.random_rotation.iter_mut().zip(from) {
+        *rotates = base.random_rotation[source as usize];
+    }
+    turned
 }
 
 /// The missing texture on every face, tinted by `color` (a block's map colour), so a block
@@ -406,9 +475,10 @@ fn read_entries<S: AsRef<str>>(
         if let Some(registry) = registry {
             // A world's placeholder for a block no pack defines (ADR 0009) is not a block of
             // this pack either.
-            let known = registry
-                .id_of(&name)
-                .is_some_and(|id| !registry.is(id, BlockFlags::UNKNOWN));
+            let known = registry.type_of(&name).is_some()
+                || registry
+                    .id_of(&name)
+                    .is_some_and(|id| !registry.is(id, BlockFlags::UNKNOWN));
             if !known {
                 errors.push(ContentError::UnknownBlock { at: file, name });
                 continue;
@@ -678,13 +748,60 @@ mod tests {
         assert_eq!(grass.tint, [0x8c, 0xb9, 0x50]);
         // No face turns: the top tiles with itself and stays aligned with the side's fringe.
         assert_eq!(grass.random_rotation, [false; 6]);
-        let log = resolved
-            .blocks
-            .get(registry.id_of("mossholm:oak_log").unwrap());
+        let log_of = |axis: &str| {
+            resolved.blocks.get(
+                registry
+                    .id_of(&format!("mossholm:oak_log[axis={axis}]"))
+                    .unwrap(),
+            )
+        };
+        let log = log_of("y");
         assert_eq!(log.face(Face::PosY).layer, layer("oak_log_top"));
         assert_eq!(log.face(Face::NegY).layer, layer("oak_log_top"));
         assert_eq!(log.face(Face::PosZ).layer, layer("oak_log_side"));
         assert_eq!(log.random_rotation, [false; 6], "bark has a vertical grain");
+        // Step B1-9: a lying log shows its rings on the ends of its axis and its bark, turned a
+        // quarter where the grain would cross the image, on the four other faces.
+        let (top, side) = (layer("oak_log_top"), layer("oak_log_side"));
+        let faces = |log: BlockAppearance| -> Vec<(u16, u8)> {
+            log.faces
+                .iter()
+                .map(|face| (face.layer, face.flags.quarter_turns()))
+                .collect()
+        };
+        assert_eq!(
+            faces(log),
+            [
+                (side, 0),
+                (side, 0),
+                (top, 0),
+                (top, 0),
+                (side, 0),
+                (side, 0)
+            ]
+        );
+        assert_eq!(
+            faces(log_of("x")),
+            [
+                (top, 0),
+                (top, 0),
+                (side, 1),
+                (side, 1),
+                (side, 1),
+                (side, 1)
+            ]
+        );
+        assert_eq!(
+            faces(log_of("z")),
+            [
+                (side, 1),
+                (side, 1),
+                (side, 0),
+                (side, 0),
+                (top, 0),
+                (top, 0)
+            ]
+        );
         let rotation_of = |name: &str| {
             resolved
                 .blocks

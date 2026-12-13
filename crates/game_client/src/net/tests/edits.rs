@@ -514,3 +514,47 @@ fn a_refusal_carries_the_block_after_the_whole_frame() {
         );
     }
 }
+
+/// ADR 0033's confirmation, step B1-9: on a real oriented block of the core pack, the state
+/// the client predicts from its aim is the one the server places, and the other client sees it.
+/// A log stood on the floor, then a second one placed against its east face lies along `x`.
+#[test]
+fn an_oriented_placement_is_predicted_exactly_as_the_server_places_it() {
+    let mut game = Game::new();
+    let registry = game.server.world().resource::<game_sim::Blocks>().0.clone();
+    let log = |axis: &str| {
+        registry
+            .id_of(&format!("mossholm:oak_log[axis={axis}]"))
+            .unwrap()
+    };
+    let standing = BlockPos::new(2, 1, 0);
+    let lying = BlockPos::new(3, 1, 0);
+    let place = |against, face| Edit::Place {
+        against,
+        face,
+        block: log("y"),
+        aim: game_protocol::PlaceAim::default(),
+    };
+    for (edit, cell, expected) in [
+        (place(NEAR, game_voxel::Face::PosY), standing, log("y")),
+        (place(standing, game_voxel::Face::PosX), lying, log("x")),
+    ] {
+        game.edit(0, edit);
+        // Predicted at once, before any network step.
+        assert_eq!(Game::block(&game.clients[0].0, cell), Some(expected));
+        game.step_until(|game| game.pending(0) == 0);
+        for app in game
+            .clients
+            .iter()
+            .map(|(app, _)| app)
+            .chain([&game.server])
+        {
+            assert_eq!(Game::block(app, cell), Some(expected));
+        }
+        // Past the edit cooldown before the next one.
+        for _ in 0..30 {
+            game.step();
+        }
+    }
+    game.step_until(|game| Game::block(&game.clients[1].0, lying) == Some(log("x")));
+}
