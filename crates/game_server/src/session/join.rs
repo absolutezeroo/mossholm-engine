@@ -632,6 +632,7 @@ impl JoinContext<'_> {
                 yaw: saved.yaw,
                 buttons: MoveInput::FLY,
                 fly_speed: 0,
+                modes: 0,
             };
             commands.entity(entity).insert((
                 MoveState {

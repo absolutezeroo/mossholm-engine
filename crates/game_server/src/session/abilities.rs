@@ -28,6 +28,7 @@ pub fn move_abilities(server: &ServerRights, rights: &Rights) -> MoveAbilities {
         MoveAbilities {
             fly: true,
             max_fly_speed: rights.max_fly_speed,
+            noclip: false,
         }
     } else {
         MoveAbilities::default()

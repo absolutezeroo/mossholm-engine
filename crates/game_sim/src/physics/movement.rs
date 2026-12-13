@@ -245,6 +245,7 @@ mod tests {
                     MoveAbilities {
                         fly: true,
                         max_fly_speed,
+                        noclip: false,
                     },
                 ))
                 .id();
@@ -260,6 +261,7 @@ mod tests {
             abilities: MoveAbilities {
                 fly: true,
                 max_fly_speed: 2,
+                noclip: false,
             },
             ..PlayerState::default()
         };

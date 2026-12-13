@@ -382,6 +382,7 @@ mod tests {
                 MoveAbilities {
                     fly: true,
                     max_fly_speed: FLY_SPEED_MAX,
+                    noclip: false,
                 },
             ))
             .id();
@@ -428,6 +429,7 @@ mod tests {
         app.world_mut().entity_mut(player).insert(MoveAbilities {
             fly: true,
             max_fly_speed: 1,
+            noclip: false,
         });
         assert_eq!(lines(&mut app, 10.0), (4.0, 1));
 

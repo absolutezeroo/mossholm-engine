@@ -105,6 +105,7 @@ fn input(tick: u32) -> MoveInput {
         yaw: u16::try_from((tick * 546) % 65_536).unwrap(),
         buttons,
         fly_speed: 0,
+        modes: 0,
     }
 }
 

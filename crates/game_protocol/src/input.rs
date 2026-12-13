@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 /// input per server tick (deduplicated by tick number, future or stale ticks rejected) and rate
 /// limit the sender, otherwise extra inputs per tick become a speed hack. There are no
 /// floats on the wire, hence no NaN or infinity, and the client predicts with exactly the bytes
-/// the server simulates. Encoded size: at most 5 bytes with postcard (varint `u16` + `u8` +
-/// `i8`, the last two one raw byte each).
+/// the server simulates. Encoded size: at most 6 bytes with postcard (varint `u16` + `u8` +
+/// `i8` + `u8`, the last three one raw byte each).
 ///
 /// Wire format: field order is part of the protocol. Adding a field (e.g. analog
 /// `move_x: i8, move_z: i8`) goes at the end and bumps `PROTOCOL_VERSION`.
@@ -33,6 +33,12 @@ pub struct MoveInput {
     /// flies at `min(requested, server-granted maximum)` (`game_sim::MoveAbilities`), within
     /// its own table of levels. Every `i8` is valid: out-of-table values are clamped there.
     pub fly_speed: i8,
+    /// Held **modes** (protocol v13, ADR 0031 "Noclip and spectator"), one bit each: see
+    /// [`MoveInput::NOCLIP`]. Like [`MoveInput::FLY`], wishes the simulation honours only with
+    /// the server-granted ability, and otherwise clears before reading anything. Bits outside
+    /// [`MoveInput::ALL_MODES`] are ignored: seven spare bits, a
+    /// meaning given to one later is a protocol bump.
+    pub modes: u8,
 }
 
 impl MoveInput {
@@ -60,6 +66,13 @@ impl MoveInput {
     pub const FLY: u8 = 1 << 7;
     /// Union of every defined button bit.
     pub const ALL_BUTTONS: u8 = 0b1111_1111;
+    /// Wants noclip (protocol v13, ADR 0031), in [`MoveInput::modes`]: a held mode like
+    /// [`MoveInput::FLY`]. The simulation honours it only while flying and with the
+    /// server-granted ability (`game_sim::MoveAbilities::noclip`): solid blocks then stop
+    /// nothing, the world's border and unloaded chunks still do.
+    pub const NOCLIP: u8 = 1 << 0;
+    /// Union of every defined mode bit.
+    pub const ALL_MODES: u8 = Self::NOCLIP;
 
     /// Returns `true` if every bit of `button` is held (`button` is one of the constants above,
     /// or several of them OR-ed together).
@@ -98,6 +111,7 @@ mod tests {
             yaw: 0,
             buttons: MoveInput::FORWARD | MoveInput::JUMP,
             fly_speed: 0,
+            modes: 0,
         };
         assert!(input.pressed(MoveInput::FORWARD));
         assert!(input.pressed(MoveInput::FORWARD | MoveInput::JUMP));

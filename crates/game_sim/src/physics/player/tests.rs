@@ -34,6 +34,7 @@ pub(crate) fn input(yaw: u16, buttons: u8) -> MoveInput {
         yaw,
         buttons,
         fly_speed: 0,
+        modes: 0,
     }
 }
 
@@ -368,6 +369,7 @@ const FLY: MoveInput = MoveInput {
     yaw: 0,
     buttons: MoveInput::FLY,
     fly_speed: 0,
+    modes: 0,
 };
 
 /// `s` with the fly ability, at the base speed level at most (the default maximum).
@@ -380,6 +382,7 @@ fn can_fly_up_to(mut s: PlayerState, max: i8) -> PlayerState {
     s.abilities = MoveAbilities {
         fly: true,
         max_fly_speed: max,
+        noclip: false,
     };
     s
 }
@@ -960,3 +963,5 @@ fn a_frozen_player_can_turn_back_at_once() {
     );
     assert!(back.pos.z > frozen.pos.z, "moved away: {:?}", back.pos);
 }
+
+mod noclip;

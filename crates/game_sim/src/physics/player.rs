@@ -14,6 +14,12 @@
 //! [`MoveAbilities::fly`], gravity is off, JUMP moves up and SNEAK down; collisions stay on.
 //! The fly speed is a level (`MoveInput::fly_speed`) capped by the server-granted
 //! [`MoveAbilities::max_fly_speed`] and looked up in [`FLY_SPEED_FACTORS`].
+//!
+//! Noclip (ADR 0031): with `MoveInput::NOCLIP` held in `MoveInput::modes`, **while flying**
+//! and with the server-granted [`MoveAbilities::noclip`], solid blocks stop nothing; the
+//! world's border and unloaded chunks still do. Leaving noclip inside blocks is deferred: a
+//! player that noclipped last tick and still overlaps a solid keeps flying and noclipping
+//! while its abilities allow both, so releasing a key never entombs it.
 
 use bevy::prelude::Component;
 use game_protocol::MoveInput;
@@ -21,7 +27,7 @@ use game_voxel::{Aabb, BlockRegistry, SubBlockPos};
 use serde::{Deserialize, Serialize};
 
 use crate::VoxelWorld;
-use crate::physics::collision::move_aabb;
+use crate::physics::collision::{Collide, move_aabb, overlaps_solid};
 use crate::physics::trig::{Q16_ONE, cos_q16, sin_q16};
 
 /// Half of the player box width on X and Z: 0.6 block wide = 2457.6 units, rounded to 2458.
@@ -154,6 +160,9 @@ pub struct MoveAbilities {
     /// `MoveInput::fly_speed` is capped by it ([`fly_speed_level`]). Default 0, the base fly
     /// speed; out-of-table values are clamped like the requested level.
     pub max_fly_speed: i8,
+    /// May noclip (protocol v13, ADR 0031): `MoveInput::NOCLIP` is honoured while flying.
+    /// Without it the bit is cleared before use.
+    pub noclip: bool,
 }
 
 /// Movement state besides position and velocity. Everything that influences the next tick
@@ -171,6 +180,10 @@ pub struct MoveState {
     /// if the abilities allowed it, so it also tells whether the last tick flew
     /// ([`MoveState::flying`]).
     pub prev_buttons: u8,
+    /// Modes in effect on the previous tick (protocol v13, ADR 0031): `MoveInput::NOCLIP`
+    /// only if it was honoured ([`MoveState::noclipping`]). Drives the "stay inside" rule,
+    /// and tells the client and the save whether the player noclips.
+    pub prev_modes: u8,
 }
 
 impl MoveState {
@@ -179,6 +192,13 @@ impl MoveState {
     /// with no extra field.
     pub const fn flying(&self) -> bool {
         self.prev_buttons & MoveInput::FLY != 0
+    }
+
+    /// The last simulated tick noclipped: flying with `MoveInput::NOCLIP` allowed by
+    /// [`MoveAbilities`], or kept inside blocks (ADR 0031). Read from
+    /// [`MoveState::prev_modes`].
+    pub const fn noclipping(&self) -> bool {
+        self.prev_modes & MoveInput::NOCLIP != 0
     }
 }
 
@@ -215,7 +235,13 @@ pub const fn player_aabb(feet: SubBlockPos) -> Aabb {
 /// - if the move touches an unloaded chunk, the player freezes: position and movement state
 ///   unchanged, velocity zeroed, so the next tick's input decides (it can move away from the
 ///   missing chunk at once); the world's border is a wall, never a freeze (see [`move_aabb`]);
-/// - collisions follow the `SOLID` flag of `registry` (see [`move_aabb`]), flying or not.
+/// - collisions follow the `SOLID` flag of `registry` (see [`move_aabb`]), flying or not,
+///   except while noclipping;
+/// - `MoveInput::NOCLIP` (in `input.modes`; other mode bits ignored) is cleared unless
+///   `state.abilities.noclip`, and honoured only while flying: solid blocks then stop nothing
+///   (`Collide::BorderOnly`); a player that noclipped on the previous tick and still overlaps
+///   a solid (or an unloaded cell) keeps flying and noclipping, whatever it holds, while its
+///   abilities allow both (never entombed by releasing a key; ADR 0031).
 pub fn step_player(
     state: &mut PlayerState,
     input: MoveInput,
@@ -227,13 +253,36 @@ pub fn step_player(
     if !next.abilities.fly {
         buttons &= !MoveInput::FLY;
     }
+    let mut modes = input.modes & MoveInput::ALL_MODES;
+    if !next.abilities.noclip {
+        modes &= !MoveInput::NOCLIP;
+    }
+    // Stay inside: leaving noclip (or flight) inside blocks would entomb the player.
+    if next.movement.noclipping()
+        && next.abilities.noclip
+        && next.abilities.fly
+        && overlaps_solid(world, registry, player_aabb(next.pos))
+    {
+        buttons |= MoveInput::FLY;
+        modes |= MoveInput::NOCLIP;
+    }
     let held = |button: u8| buttons & button != 0;
     let flying = held(MoveInput::FLY);
+    // Noclip only while flying (Luanti's rule): walking through the floor would fall.
+    if !flying {
+        modes &= !MoveInput::NOCLIP;
+    }
+    let collide = if modes & MoveInput::NOCLIP != 0 {
+        Collide::BorderOnly
+    } else {
+        Collide::Blocks
+    };
 
     // Jump edge and timers.
     let jump_pressed_now =
         held(MoveInput::JUMP) && next.movement.prev_buttons & MoveInput::JUMP == 0;
     next.movement.prev_buttons = buttons;
+    next.movement.prev_modes = modes;
     let (wish_x, wish_z) = wish_direction(input.yaw, buttons);
     if flying {
         // A jump buffered or allowed before taking off must not fire after landing.
@@ -261,7 +310,7 @@ pub fn step_player(
     }
 
     // Collision.
-    let result = move_aabb(world, registry, player_aabb(next.pos), next.vel);
+    let result = move_aabb(world, registry, player_aabb(next.pos), next.vel, collide);
     if result.frozen {
         // Not the velocity computed towards the missing chunk: kept, it would push the player
         // into it at every tick, so it could not turn back until the chunk arrives.

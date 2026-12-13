@@ -767,6 +767,7 @@ fn hold_input(net: &mut Net, buttons: u8, fly_speed: i8) {
                     yaw: 0,
                     buttons,
                     fly_speed,
+                    modes: 0,
                 });
             }
         })
@@ -827,6 +828,7 @@ fn fly_bit_with_the_capability_flies_on_the_server() {
         Some(&MoveAbilities {
             fly: true,
             max_fly_speed: 0,
+            noclip: false,
         }),
         "replicated with the player"
     );

@@ -52,12 +52,22 @@ fn golden_component_bytes() {
             coyote_ticks: 3,
             jump_buffer_ticks: 4,
             prev_buttons: MoveInput::FORWARD | MoveInput::JUMP,
+            prev_modes: 0,
         },
         MoveState {
             on_ground: true,
             coyote_ticks: u8::MAX,
             jump_buffer_ticks: u8::MAX,
             prev_buttons: u8::MAX,
+            prev_modes: 0,
+        },
+        // v13 (ADR 0031): the modes in effect, one raw byte (noclip = bit 0).
+        MoveState {
+            on_ground: false,
+            coyote_ticks: 0,
+            jump_buffer_ticks: 0,
+            prev_buttons: MoveInput::FLY,
+            prev_modes: MoveInput::NOCLIP,
         },
     ];
     for state in states {
@@ -68,15 +78,24 @@ fn golden_component_bytes() {
         MoveAbilities {
             fly: true,
             max_fly_speed: 0,
+            noclip: false,
         },
         // v6 (ADR 0026 amendment): the granted maximum fly speed level, one raw byte.
         MoveAbilities {
             fly: true,
             max_fly_speed: game_sim::FLY_SPEED_MAX,
+            noclip: false,
         },
         MoveAbilities {
             fly: false,
             max_fly_speed: game_sim::FLY_SPEED_MIN,
+            noclip: false,
+        },
+        // v13 (ADR 0031): may noclip, one byte.
+        MoveAbilities {
+            fly: true,
+            max_fly_speed: game_sim::FLY_SPEED_MAX,
+            noclip: true,
         },
     ];
     for abilities in abilities {
@@ -88,22 +107,33 @@ fn golden_component_bytes() {
             yaw: 128,
             buttons: MoveInput::FORWARD | MoveInput::SPRINT,
             fly_speed: 0,
+            modes: 0,
         },
         MoveInput {
             yaw: u16::MAX,
             buttons: u8::MAX,
             fly_speed: i8::MIN,
+            modes: 0,
         },
         MoveInput {
             yaw: 0,
             buttons: MoveInput::FLY | MoveInput::JUMP,
             fly_speed: 0,
+            modes: 0,
         },
         // v6: a requested fly speed level (ADR 0026 amendment).
         MoveInput {
             yaw: 0,
             buttons: MoveInput::FLY | MoveInput::FORWARD,
             fly_speed: -3,
+            modes: 0,
+        },
+        // v13 (ADR 0031): held modes, one raw byte (noclip = bit 0).
+        MoveInput {
+            yaw: 0,
+            buttons: MoveInput::FLY,
+            fly_speed: 0,
+            modes: MoveInput::NOCLIP,
         },
     ];
     for input in inputs {

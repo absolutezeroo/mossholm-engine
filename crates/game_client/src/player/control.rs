@@ -335,6 +335,7 @@ fn write_move_input(
         yaw: orbit.move_yaw(),
         buttons,
         fly_speed: fly_speed.level(),
+        modes: 0,
     });
 }
 
@@ -580,6 +581,7 @@ mod tests {
                 yaw: 0,
                 buttons: MoveInput::FLY,
                 fly_speed: 3,
+                modes: 0,
             },
             "free camera: still flying, at the same speed"
         );

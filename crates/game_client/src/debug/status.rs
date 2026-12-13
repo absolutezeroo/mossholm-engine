@@ -343,6 +343,7 @@ pub(crate) mod tests {
             MoveAbilities {
                 fly: true,
                 max_fly_speed: 2,
+                noclip: false,
             },
         ));
         // Requests more than the grant (scrolled before a lower grant): reported capped.

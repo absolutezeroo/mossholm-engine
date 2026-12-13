@@ -130,6 +130,7 @@ fn a_bots_input_moves_its_player_on_the_server() {
         yaw: 0,
         buttons: MoveInput::FORWARD,
         fly_speed: 0,
+        modes: 0,
     }));
     run.step_until("the player never moved on the server", |run| {
         let now = run.server_player().0;

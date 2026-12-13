@@ -69,6 +69,7 @@ fn write_held(
             yaw: 0,
             buttons: held.0,
             fly_speed: 0,
+            modes: 0,
         });
     }
 }

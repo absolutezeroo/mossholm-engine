@@ -6,6 +6,16 @@ use game_voxel::{Aabb, BlockFlags, BlockRegistry, SubBlockPos};
 
 use crate::VoxelWorld;
 
+/// Which cells stop a box moved by [`move_aabb`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Collide {
+    /// Solid blocks and cells outside the world (the normal rule).
+    Blocks,
+    /// Cells outside the world only: noclip (ADR 0031). Unloaded chunks still freeze the box,
+    /// so a noclipping player never outruns generation.
+    BorderOnly,
+}
+
 /// Outcome of [`move_aabb`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct MoveResult {
@@ -33,7 +43,8 @@ pub struct MoveResult {
 /// `WORLD_MAX_Y`, the floor at `WORLD_MIN_Y`, the horizontal border) are solid too: a wall,
 /// since their chunks never exist (ADR 0026 amendment). If any other cell of the swept region
 /// is unknown (chunk not loaded), the box does not move at all (`frozen`): an unloaded chunk
-/// is never read as air.
+/// is never read as air. With [`Collide::BorderOnly`] (noclip) blocks stop nothing; the border
+/// and the freeze stay.
 ///
 /// Cost grows with the swept volume: callers bound `delta` (terminal velocity).
 pub fn move_aabb(
@@ -41,6 +52,7 @@ pub fn move_aabb(
     registry: &BlockRegistry,
     aabb: Aabb,
     delta: SubBlockPos,
+    collide: Collide,
 ) -> MoveResult {
     let swept = Aabb {
         min: SubBlockPos::new(
@@ -71,7 +83,9 @@ pub fn move_aabb(
                     ..MoveResult::default()
                 };
             }
-            Some(block) if registry.is(block, BlockFlags::SOLID) => solids.push(Aabb::block(cell)),
+            Some(block) if collide == Collide::Blocks && registry.is(block, BlockFlags::SOLID) => {
+                solids.push(Aabb::block(cell));
+            }
             Some(_) => {}
         }
     }
@@ -89,6 +103,17 @@ pub fn move_aabb(
         sweep_axis(&solids, &mut current, axis, delta, &mut result);
     }
     result
+}
+
+/// Whether `aabb` overlaps a solid block, a cell outside the world or an unloaded one (read as
+/// occupied: unknown is never air). Used by noclip's "stay inside" rule (ADR 0031).
+pub fn overlaps_solid(world: &VoxelWorld, registry: &BlockRegistry, aabb: Aabb) -> bool {
+    aabb.cells().any(|cell| {
+        !cell.is_in_world()
+            || world
+                .block(cell)
+                .is_none_or(|block| registry.is(block, BlockFlags::SOLID))
+    })
 }
 
 /// Moves `current` along `axis` by `delta`'s component on it, clamped by `solids`, and

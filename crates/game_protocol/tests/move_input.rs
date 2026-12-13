@@ -7,14 +7,20 @@ use game_protocol::MoveInput;
 use proptest::prelude::*;
 use wire::{encode, hex};
 
-/// Upper bound of an encoded `MoveInput`: varint `u16` (up to 3 bytes) + `u8` + `i8`.
-const MAX_ENCODED_SIZE: usize = 5;
+/// Upper bound of an encoded `MoveInput`: varint `u16` (up to 3 bytes) + `u8` + `i8` + `u8`
+/// (`modes`, protocol v13).
+const MAX_ENCODED_SIZE: usize = 6;
 
 proptest! {
     /// Every value survives the round trip and fits in `MAX_ENCODED_SIZE` bytes.
     #[test]
-    fn roundtrip(yaw in any::<u16>(), buttons in any::<u8>(), fly_speed in any::<i8>()) {
-        let input = MoveInput { yaw, buttons, fly_speed };
+    fn roundtrip(
+        yaw in any::<u16>(),
+        buttons in any::<u8>(),
+        fly_speed in any::<i8>(),
+        modes in any::<u8>(),
+    ) {
+        let input = MoveInput { yaw, buttons, fly_speed, modes };
         let bytes = encode(&input);
         prop_assert!(bytes.len() <= MAX_ENCODED_SIZE);
         prop_assert_eq!(postcard::from_bytes::<MoveInput>(&bytes).unwrap(), input);
@@ -22,11 +28,12 @@ proptest! {
 }
 
 #[test]
-fn largest_input_fits_in_five_bytes() {
+fn largest_input_fits_in_six_bytes() {
     let biggest = MoveInput {
         yaw: u16::MAX,
         buttons: u8::MAX,
         fly_speed: i8::MIN,
+        modes: u8::MAX,
     };
     assert_eq!(encode(&biggest).len(), MAX_ENCODED_SIZE);
 }
@@ -48,57 +55,80 @@ fn golden_wire_format() {
             yaw: 127, // last 1-byte varint
             buttons: MoveInput::FORWARD,
             fly_speed: 0,
+            modes: 0,
         },
         MoveInput {
             yaw: 128, // first 2-byte varint
             buttons: MoveInput::FORWARD | MoveInput::SPRINT,
             fly_speed: 0,
+            modes: 0,
         },
         MoveInput {
             yaw: 16_384, // quarter turn
             buttons: MoveInput::LEFT | MoveInput::JUMP,
             fly_speed: 0,
+            modes: 0,
         },
         MoveInput {
             yaw: u16::MAX,
             buttons: MoveInput::BACK | MoveInput::RIGHT | MoveInput::SNEAK,
             fly_speed: 0,
+            modes: 0,
         },
         MoveInput {
             yaw: 32_768, // half turn; flying up while sprinting forward (v5, ADR 0026)
             buttons: MoveInput::FORWARD | MoveInput::JUMP | MoveInput::SPRINT | MoveInput::FLY,
             fly_speed: 0,
+            modes: 0,
         },
         // Fly speed levels (v6, ADR 0026 amendment): one raw byte, two's complement.
         MoveInput {
             yaw: 0,
             buttons: MoveInput::FLY | MoveInput::FORWARD,
             fly_speed: 6,
+            modes: 0,
         },
         MoveInput {
             yaw: 0,
             buttons: MoveInput::FLY,
             fly_speed: -4,
+            modes: 0,
         },
         MoveInput {
             yaw: 1,
             buttons: MoveInput::FLY,
             fly_speed: i8::MAX,
+            modes: 0,
         },
         MoveInput {
             yaw: 1,
             buttons: MoveInput::FLY,
             fly_speed: i8::MIN,
+            modes: 0,
+        },
+        // Modes (v13, ADR 0031): one raw byte; noclip is bit 0, the other bits spare.
+        MoveInput {
+            yaw: 0,
+            buttons: MoveInput::FLY | MoveInput::FORWARD,
+            fly_speed: 0,
+            modes: MoveInput::NOCLIP,
+        },
+        MoveInput {
+            yaw: 0,
+            buttons: 0,
+            fly_speed: 0,
+            modes: u8::MAX,
         },
     ];
     let dump: String = cases
         .iter()
         .map(|input| {
             format!(
-                "yaw={:5} buttons={:#010b} fly_speed={:4} -> {}\n",
+                "yaw={:5} buttons={:#010b} fly_speed={:4} modes={:#010b} -> {}\n",
                 input.yaw,
                 input.buttons,
                 input.fly_speed,
+                input.modes,
                 hex(input)
             )
         })
@@ -112,6 +142,7 @@ fn truncated_input_is_an_error_not_a_panic() {
         yaw: u16::MAX,
         buttons: MoveInput::JUMP,
         fly_speed: -1,
+        modes: MoveInput::NOCLIP,
     });
     for cut in 0..bytes.len() {
         assert!(postcard::from_bytes::<MoveInput>(&bytes[..cut]).is_err());
@@ -120,6 +151,8 @@ fn truncated_input_is_an_error_not_a_panic() {
 
 #[test]
 fn yaw_above_u16_is_rejected() {
-    // Varint for 65_536 (one past u16::MAX), then a buttons byte and a fly speed byte.
-    assert!(postcard::from_bytes::<MoveInput>(&[0x80, 0x80, 0x04, 0x00, 0x00]).is_err());
+    // Varint for 65_536 (one past u16::MAX), then a buttons, a fly speed and a modes byte:
+    // whole, so only the yaw can be refused.
+    assert!(postcard::from_bytes::<MoveInput>(&[0x80, 0x80, 0x04, 0x00, 0x00, 0x00]).is_err());
+    assert!(postcard::from_bytes::<MoveInput>(&[0xff, 0xff, 0x03, 0x00, 0x00, 0x00]).is_ok());
 }

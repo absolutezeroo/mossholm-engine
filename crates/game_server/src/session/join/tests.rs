@@ -533,6 +533,7 @@ fn a_player_saved_flying_comes_back_flying_only_if_it_may_still_fly() {
             MoveAbilities {
                 fly: true,
                 max_fly_speed: DEFAULT_MAX_FLY_SPEED,
+                noclip: false,
             },
             true
         )

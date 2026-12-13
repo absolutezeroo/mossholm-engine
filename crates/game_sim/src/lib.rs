@@ -16,7 +16,7 @@ pub use ambiguity::{Ambiguity, ambiguities};
 pub use edit::{
     Applied, EDIT_COOLDOWN_TICKS, EDIT_REACH, EYE_HEIGHT, Edit, EditCooldown, EditError, try_edit,
 };
-pub use physics::collision::{MoveResult, move_aabb};
+pub use physics::collision::{Collide, MoveResult, move_aabb, overlaps_solid};
 pub use physics::movement::{PlayerInput, PrevSimPos, SimPos, SimVel, player_bundle};
 pub use physics::player::{
     AIR_ACCEL, AIR_MOMENTUM, COYOTE_TICKS, FLY_ACCEL, FLY_MOMENTUM, FLY_SPEED_FACTORS,

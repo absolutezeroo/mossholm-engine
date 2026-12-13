@@ -8,7 +8,7 @@ const U: i32 = SUB_BLOCK_UNITS;
 
 /// `move_aabb` with the test registry.
 fn move_aabb(world: &VoxelWorld, aabb: Aabb, delta: SubBlockPos) -> MoveResult {
-    super::move_aabb(world, test_registry(), aabb, delta)
+    super::move_aabb(world, test_registry(), aabb, delta, super::Collide::Blocks)
 }
 
 /// Air world with chunks `-1..=0` loaded on every axis (64³ blocks around the origin).
@@ -247,4 +247,48 @@ fn only_solid_blocks_collide_and_unknown_ids_are_solid() {
         let r = move_aabb(&world, player_aabb(start), feet(0, -U, 0));
         assert_eq!(r.hit_y, solid, "{block:?}");
     }
+}
+
+/// `overlaps_solid` (noclip's "stay inside" rule): strict overlap only, so a box resting on
+/// a floor or against a wall overlaps nothing; an unloaded or outside cell is occupied.
+#[test]
+fn overlaps_solid_counts_strict_overlaps_and_unknown_cells() {
+    let world = floor_world();
+    let overlaps =
+        |feet: SubBlockPos| super::overlaps_solid(&world, test_registry(), player_aabb(feet));
+    assert!(!overlaps(feet(U / 2, 0, U / 2)), "resting on the floor");
+    assert!(overlaps(feet(U / 2, -1, U / 2)), "one unit into the floor");
+    let mut walled = floor_world();
+    walled.set_block(BlockPos::new(2, 0, 0), STONE);
+    let against = feet(2 * U - PLAYER_HALF_WIDTH, 0, U / 2);
+    assert!(
+        !super::overlaps_solid(&walled, test_registry(), player_aabb(against)),
+        "against the wall"
+    );
+    let into = feet(against.x + 1, 0, U / 2);
+    assert!(
+        super::overlaps_solid(&walled, test_registry(), player_aabb(into)),
+        "into the wall"
+    );
+    // A non-solid block is no obstacle.
+    walled.set_block(BlockPos::new(0, 0, 0), FLOWER);
+    assert!(!super::overlaps_solid(
+        &walled,
+        test_registry(),
+        player_aabb(feet(U / 2, 0, U / 2))
+    ));
+    // Unknown: a chunk not loaded; outside: beyond the world's top.
+    let mut holed = floor_world();
+    holed.remove_chunk(ChunkPos::new(0, 0, 0));
+    assert!(super::overlaps_solid(
+        &holed,
+        test_registry(),
+        player_aabb(feet(U / 2, U, U / 2))
+    ));
+    let top = game_voxel::WORLD_MAX_Y * U - PLAYER_HEIGHT + 1;
+    assert!(super::overlaps_solid(
+        &air_world(),
+        test_registry(),
+        player_aabb(feet(0, top, 0))
+    ));
 }

@@ -173,6 +173,7 @@ fn the_host_player_may_fly() {
         Some(MoveAbilities {
             fly: true,
             max_fly_speed: FLY_SPEED_MAX,
+            noclip: false,
         })
     );
     stop(&mut client).unwrap();
@@ -333,6 +334,7 @@ fn a_player_saved_flying_comes_back_flying() {
                 yaw: 0,
                 buttons,
                 fly_speed: 0,
+                modes: 0,
             });
         }
     };

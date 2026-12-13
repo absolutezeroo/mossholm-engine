@@ -102,6 +102,7 @@ impl Behaviour {
                 yaw: heading,
                 buttons: 0,
                 fly_speed: 0,
+                modes: 0,
             },
             leg_left: 0,
             edit_interval,
@@ -130,6 +131,7 @@ impl Behaviour {
                         yaw: yaw(&mut self.rng),
                         buttons: if walks { MoveInput::FORWARD } else { 0 },
                         fly_speed: 0,
+                        modes: 0,
                     };
                 }
                 self.leg_left -= 1;
