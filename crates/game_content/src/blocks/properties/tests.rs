@@ -22,6 +22,9 @@ fn typed(
 ) -> Result<BlockTypeDef, Vec<ContentError>> {
     super::block_type(&BlockEntry {
         name: name.to_owned(),
+        file: String::new(),
+        components: Vec::new(),
+        permutations: Vec::new(),
         solid: true,
         opaque: true,
         breakable: true,
@@ -141,6 +144,9 @@ fn a_state_key_past_the_name_bound_is_refused() {
 fn value_aliases_go_into_the_type_and_bad_ones_are_refused() {
     let mut block = BlockEntry {
         name: "mossholm:furnace".to_owned(),
+        file: String::new(),
+        components: Vec::new(),
+        permutations: Vec::new(),
         solid: true,
         opaque: true,
         breakable: true,

@@ -1,18 +1,21 @@
 //! `blocks/<name>.ron`: block definitions (one per file), their validation, and the `core`
 //! registry; a world's own ids from its persisted name table (`ids.rs`, ADR 0009).
 
+mod components;
 mod ids;
 mod properties;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::{CORE_PACK_ID, ContentError, LoadError, PackManifest, file_stem, parse_ron_borrowed};
 use game_voxel::{
     AIR_NAME, BlockDef, BlockFlags, BlockRegistry, BlockTypeDef, MAX_BLOCK_NAME_LEN, is_valid_name,
 };
-use serde::Deserialize;
 
-use crate::{CORE_PACK_ID, ContentError, LoadError, PackManifest, file_stem, parse_ron};
-
+pub use components::{
+    Component, Family, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS,
+    Permutation, Placed, Scope, ScriptParam, scope,
+};
 pub use ids::{
     BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
 };
@@ -31,43 +34,36 @@ pub use properties::PropertyKind;
 ///
 /// How the block *looks* is not here: textures live in the client-side appearance file
 /// `assets/blocks/<name>.ron` (ADR 0022, [`AppearanceEntry`](crate::AppearanceEntry)).
-#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct BlockEntry {
-    /// `namespace:path`, filled from the file name by [`load_core_pack`], never read.
-    #[serde(skip)]
+    /// `namespace:path`, from the file name ([`load_core_pack`]).
     pub name: String,
-    #[serde(default = "yes")]
+    /// The file, as messages name it (`content/mossholm/blocks/stone.ron`).
+    pub file: String,
     pub solid: bool,
-    #[serde(default = "yes")]
     pub opaque: bool,
-    #[serde(default = "yes")]
     pub breakable: bool,
-    #[serde(default = "yes")]
     pub placeable: bool,
     /// Map colour, sRGB 0-255: one colour per block for maps (the `worldmap` example, a
     /// future minimap) and other flat uses; terrain rendering uses the textures instead.
     pub color: [u8; 3],
     /// The block's properties (step B1-3, ADR 0033), by name; none for a block without states.
-    #[serde(default)]
+    /// Those its traits generate are not here ([`Component`]).
     pub properties: BTreeMap<String, PropertyKind>,
     /// The default state's values, by property name; a property left out takes its first
     /// value.
-    #[serde(default)]
     pub default: BTreeMap<String, String>,
     /// Block names (`namespace:path`, any namespace) this block replaces (step B1-4): rows of a
     /// world's table under these names resolve to this block. Never a block a pack defines,
     /// never claimed by two blocks.
-    #[serde(default)]
     pub aliases: Vec<String>,
     /// Removed values and the current value their keys resolve to, by property:
     /// `{ "facing": { "north_east": "north" } }`.
-    #[serde(default)]
     pub value_aliases: BTreeMap<String, BTreeMap<String, String>>,
-}
-
-fn yes() -> bool {
-    true
+    /// The block's components (step B1-6a, ADR 0033), in file order.
+    pub components: Vec<Placed>,
+    /// Components for some states only.
+    pub permutations: Vec<Permutation>,
 }
 
 impl BlockEntry {
@@ -109,12 +105,31 @@ fn parse_block_files<S: AsRef<str>>(
             });
             continue;
         };
-        match parse_ron::<BlockEntry>(src.as_ref()) {
-            Ok(mut block) => {
-                block.name = format!("{}:{stem}", pack.id);
-                blocks.push(block);
+        let src = src.as_ref();
+        let shell = match parse_ron_borrowed::<components::BlockFile<'_>>(src) {
+            Ok(shell) => shell,
+            Err(error) => {
+                errors.push(ContentError::Parse { file, error });
+                continue;
             }
-            Err(error) => errors.push(ContentError::Parse { file, error }),
+        };
+        match components::components_of(&file, src, &shell.components, shell.permutations) {
+            Ok((components, permutations)) => blocks.push(BlockEntry {
+                name: format!("{}:{stem}", pack.id),
+                file,
+                solid: shell.solid,
+                opaque: shell.opaque,
+                breakable: shell.breakable,
+                placeable: shell.placeable,
+                color: shell.color,
+                properties: shell.properties,
+                default: shell.default,
+                aliases: shell.aliases,
+                value_aliases: shell.value_aliases,
+                components,
+                permutations,
+            }),
+            Err(found) => errors.extend(found),
         }
     }
     (blocks, errors)
@@ -148,6 +163,7 @@ pub fn validate(pack: &PackManifest, blocks: &[BlockEntry]) -> Vec<ContentError>
         if !seen.insert(block.name.as_str()) {
             errors.push(ContentError::Duplicate(block.name.clone()));
         }
+        errors.extend(components::check(pack, block));
     }
     // Block aliases (step B1-4): valid names, never a defined block, claimed once.
     let mut claimed: BTreeMap<&str, &str> = BTreeMap::new();
@@ -282,10 +298,13 @@ mod tests {
             breakable: true,
             placeable: true,
             color: [1, 2, 3],
+            file: format!("{CORE_DIR}/blocks/test.ron"),
             properties: BTreeMap::new(),
             default: BTreeMap::new(),
             aliases: Vec::new(),
             value_aliases: BTreeMap::new(),
+            components: Vec::new(),
+            permutations: Vec::new(),
         }
     }
 
@@ -425,10 +444,20 @@ mod tests {
         assert_eq!(r.color(BlockId(1)), Some([1, 2, 3]));
     }
 
+    /// The block file `test.ron` of the core pack holding `src`, parsed.
+    fn parse_one(src: &str) -> Result<BlockEntry, Vec<ContentError>> {
+        let (mut blocks, errors) = parse_block_files(&core(), CORE_DIR, &[("test.ron", src)]);
+        if errors.is_empty() {
+            Ok(blocks.remove(0))
+        } else {
+            Err(errors)
+        }
+    }
+
     #[test]
     fn flags_default_to_a_full_cube() {
-        let block: BlockEntry = parse_ron("(color: (1, 2, 3))").unwrap();
-        assert_eq!(block, entry(""));
+        let block = parse_one("(color: (1, 2, 3))").unwrap();
+        assert_eq!(block, entry("mossholm:test"));
     }
 
     #[test]
@@ -467,8 +496,8 @@ mod tests {
 
     #[test]
     fn missing_color_is_rejected() {
-        let err = parse_ron::<BlockEntry>("()").unwrap_err();
-        assert!(err.message.contains("color"), "{err}");
+        let errors = parse_one("()").unwrap_err();
+        assert!(errors[0].to_string().contains("color"), "{errors:?}");
     }
 
     #[test]

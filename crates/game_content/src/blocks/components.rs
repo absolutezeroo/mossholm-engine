@@ -1,0 +1,389 @@
+//! Block components (step B1-6a, ADR 0033, `reports/Composants de blocs modulaires.md`): the
+//! `components` and `permutations` fields of a block file, parsed with a position for every
+//! error, and checked (every error collected).
+//!
+//! ```ron
+//! // content/mymod/blocks/press.ron
+//! (
+//!     color: (120, 110, 100),
+//!     properties: { "lit": bool },
+//!     components: [orientable(family: horizontal), script(id: "mymod:press", params: { "cycle": 200 })],
+//!     permutations: [(when: { "lit": true }, components: [script(id: "mymod:press", params: { "cycle": 100 })])],
+//! )
+//! ```
+//!
+//! - A component is a variant of [`Component`], a closed set the engine grows (by ADR or
+//!   roadmap step); an unknown one is an error naming its file, line and column. Mods add
+//!   logic only through `script(id, params)` (server side, ADR 0013): the id `ns:name` in the
+//!   pack's namespace or a declared dependency's, the params plain data (booleans, integers,
+//!   texts, lists, maps with text keys; never a float), at most [`MAX_PARAM_DEPTH`] deep.
+//! - **Traits** generate properties under fixed names: `orientable(family: horizontal)` the
+//!   `facing` of four values, `orientable(family: facing)` the `facing` of six,
+//!   `orientable(family: axis)` the `axis`, `half` the `half`. A trait's property declared in
+//!   `properties` too is an error; traits stay in the root list.
+//! - A **permutation** applies its components to the states its `when` matches: a conjunction
+//!   over the block's own properties, a value or a list of values each (`{ "lit": true,
+//!   "facing": ["north", "south"] }`). Its components replace the root component of the same
+//!   kind (a script's kind is its id); two permutations that match one state and set one kind
+//!   are an error (never "the later wins"). At most [`MAX_PERMUTATIONS`] per block and
+//!   [`MAX_COMPONENTS`] per list.
+//!
+//! Errors carry their file, line and column: the file is read once with each component kept
+//! as raw text (`ron::value::RawValue`, a slice of the file), then each component is parsed
+//! alone and its error's position moved back into the file (`components/parse.rs`).
+
+mod parse;
+
+use std::collections::BTreeMap;
+
+use game_voxel::is_valid_name;
+use serde::Deserialize;
+
+use super::BlockEntry;
+use super::properties::PropertyKind;
+use crate::{ContentError, PackManifest};
+
+pub(super) use parse::{BlockFile, components_of};
+
+/// Most permutations one block may have.
+pub const MAX_PERMUTATIONS: usize = 32;
+/// Most components one list (the root, or a permutation's) may hold.
+pub const MAX_COMPONENTS: usize = 32;
+/// Most bytes one component's text may take (a script's params included).
+pub const MAX_COMPONENT_BYTES: usize = 4096;
+/// Deepest nesting of a script's params (a list or map in a map is depth 2).
+pub const MAX_PARAM_DEPTH: usize = 8;
+
+/// One component of a block, as written in its file.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Component {
+    /// Trait: the block faces a direction the player chooses when placing it.
+    Orientable { family: Family },
+    /// Trait: the block takes the top or the bottom half of its cell.
+    Half,
+    /// A placed block may take this block's cell (grass, snow layer): shared.
+    Replaceable,
+    /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
+    Script {
+        id: String,
+        #[serde(deserialize_with = "parse::script_params")]
+        params: ScriptParam,
+    },
+}
+
+/// Which directions an `orientable` block may face, and the property it generates.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Family {
+    /// `facing`: `north`, `east`, `south`, `west` (a furnace, a chest).
+    Horizontal,
+    /// `facing`: the six faces (a dispenser, a piston).
+    Facing,
+    /// `axis`: `x`, `y`, `z` (a log, a pillar).
+    Axis,
+}
+
+/// A script's parameter: plain data a WIT record can hold (ADR 0013: no float).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum ScriptParam {
+    Bool(bool),
+    Int(i64),
+    Text(String),
+    List(Vec<ScriptParam>),
+    Map(BTreeMap<String, ScriptParam>),
+}
+
+/// Where a component's data goes (ADR 0033 "Scope"). Every component is classified by
+/// [`scope`]'s exhaustive `match`: a new variant does not compile until its scope is chosen.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Scope {
+    /// Generates properties; root list only.
+    Trait,
+    /// Read by `game_sim`, the mesher, the snapshot and the hash: predicted.
+    Shared,
+    /// Server only (scripts): never sent, never predicted.
+    Server,
+}
+
+/// The scope of `component` (no `_` arm: keep it so).
+#[must_use]
+pub const fn scope(component: &Component) -> Scope {
+    match component {
+        Component::Orientable { .. } | Component::Half => Scope::Trait,
+        Component::Replaceable => Scope::Shared,
+        Component::Script { .. } => Scope::Server,
+    }
+}
+
+impl Component {
+    /// What a permutation's component replaces: its variant, or a script's id.
+    fn kind(&self) -> String {
+        match self {
+            Self::Orientable { .. } => "orientable".to_owned(),
+            Self::Half => "half".to_owned(),
+            Self::Replaceable => "replaceable".to_owned(),
+            Self::Script { id, .. } => format!("script({id})"),
+        }
+    }
+
+    /// The property a trait generates: its name, values in canonical order and default.
+    fn generated(&self) -> Option<(&'static str, PropertyKind, &'static str)> {
+        let values = |values: &[&str]| {
+            PropertyKind::Enum(values.iter().map(|value| (*value).to_owned()).collect())
+        };
+        match self {
+            Self::Orientable {
+                family: Family::Horizontal,
+            } => Some((
+                "facing",
+                values(&["north", "east", "south", "west"]),
+                "north",
+            )),
+            Self::Orientable {
+                family: Family::Facing,
+            } => Some((
+                "facing",
+                values(&["down", "up", "north", "east", "south", "west"]),
+                "north",
+            )),
+            Self::Orientable {
+                family: Family::Axis,
+            } => Some(("axis", values(&["x", "y", "z"]), "y")),
+            Self::Half => Some(("half", values(&["bottom", "top"]), "bottom")),
+            Self::Replaceable | Self::Script { .. } => None,
+        }
+    }
+}
+
+/// A component and where its text starts in the file (1-based).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Placed {
+    pub component: Component,
+    pub line: usize,
+    pub col: usize,
+}
+
+/// A permutation: its condition (property → the values it matches) and its components.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Permutation {
+    pub when: BTreeMap<String, Vec<String>>,
+    pub components: Vec<Placed>,
+}
+
+/// The block's properties: those its file declares and those its traits generate.
+pub(super) fn all_properties(block: &BlockEntry) -> BTreeMap<String, PropertyKind> {
+    let mut properties = block.properties.clone();
+    for (name, kind, _) in block
+        .components
+        .iter()
+        .filter_map(|placed| placed.component.generated())
+    {
+        properties.entry(name.to_owned()).or_insert(kind);
+    }
+    properties
+}
+
+/// The block's default values: its traits' defaults, then those its file declares.
+pub(super) fn all_defaults(block: &BlockEntry) -> BTreeMap<String, String> {
+    let mut defaults: BTreeMap<String, String> = block
+        .components
+        .iter()
+        .filter_map(|placed| placed.component.generated())
+        .map(|(name, _, default)| (name.to_owned(), default.to_owned()))
+        .collect();
+    defaults.extend(block.default.clone());
+    defaults
+}
+
+/// Every component rule `block` breaks (empty = valid): traits root-only, once each, their
+/// properties not declared again; one component of a kind per list; the caps; script ids;
+/// permutation conditions naming the block's properties and values; no two permutations
+/// setting one kind for one state.
+pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError> {
+    let mut errors = Vec::new();
+    let error = |placed: Option<&Placed>, at: String, message: String| ContentError::Component {
+        file: block.file.clone(),
+        line: placed.map_or(0, |placed| placed.line),
+        col: placed.map_or(0, |placed| placed.col),
+        at,
+        message,
+    };
+    if block.permutations.len() > MAX_PERMUTATIONS {
+        errors.push(error(
+            None,
+            "permutations".to_owned(),
+            format!("more than {MAX_PERMUTATIONS} permutations"),
+        ));
+    }
+    let lists = std::iter::once(("components".to_owned(), &block.components)).chain(
+        block
+            .permutations
+            .iter()
+            .enumerate()
+            .map(|(index, permutation)| {
+                (
+                    format!("permutations[{index}].components"),
+                    &permutation.components,
+                )
+            }),
+    );
+    for (list_at, list) in lists {
+        let root = list_at == "components";
+        if list.len() > MAX_COMPONENTS {
+            errors.push(error(
+                None,
+                list_at.clone(),
+                format!("more than {MAX_COMPONENTS} components"),
+            ));
+        }
+        let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
+        for (index, placed) in list.iter().enumerate() {
+            let at = format!("{list_at}[{index}]");
+            let kind = placed.component.kind();
+            if let Some(first) = kinds.insert(kind.clone(), index) {
+                errors.push(error(
+                    Some(placed),
+                    at.clone(),
+                    format!("`{kind}` is already {list_at}[{first}]"),
+                ));
+            }
+            if scope(&placed.component) == Scope::Trait && !root {
+                errors.push(error(
+                    Some(placed),
+                    at.clone(),
+                    format!("the trait `{kind}` belongs in the root `components` list"),
+                ));
+            }
+            if let Some((property, _, _)) = placed.component.generated()
+                && block.properties.contains_key(property)
+            {
+                errors.push(error(
+                    Some(placed),
+                    at.clone(),
+                    format!("`{property}` is written by `{kind}`: remove it from `properties`"),
+                ));
+            }
+            if let Component::Script { id, .. } = &placed.component
+                && let Some(message) = script_id_problem(pack, id)
+            {
+                errors.push(error(Some(placed), at, message));
+            }
+        }
+    }
+    // Two traits generating one property (`orientable` twice is caught above as one kind).
+    let generated: Vec<&str> = block
+        .components
+        .iter()
+        .filter_map(|placed| placed.component.generated().map(|(name, _, _)| name))
+        .collect();
+    for (index, name) in generated.iter().enumerate() {
+        if generated
+            .get(..index)
+            .is_some_and(|before| before.contains(name))
+        {
+            errors.push(error(
+                None,
+                "components".to_owned(),
+                format!("two traits generate `{name}`"),
+            ));
+        }
+    }
+    errors.extend(check_permutations(block, &error));
+    errors
+}
+
+/// Why `id` cannot name a script of this pack, if it cannot.
+fn script_id_problem(pack: &PackManifest, id: &str) -> Option<String> {
+    let Some((namespace, _)) = id.split_once(':').filter(|_| is_valid_name(id)) else {
+        return Some(format!("script id `{id}` is not a `namespace:name` id"));
+    };
+    let known = namespace == pack.id || pack.depends.iter().any(|dep| dep.id == namespace);
+    (!known).then(|| {
+        format!("script id `{id}`: `{namespace}` is neither this pack nor one of its dependencies")
+    })
+}
+
+/// The permutations' conditions, and their conflicts: for each pair setting one kind, their
+/// conditions overlap when every property both constrain shares a value (a property only one
+/// constrains leaves the other's states free).
+fn check_permutations(
+    block: &BlockEntry,
+    error: &dyn Fn(Option<&Placed>, String, String) -> ContentError,
+) -> Vec<ContentError> {
+    let mut errors = Vec::new();
+    let properties = all_properties(block);
+    for (index, permutation) in block.permutations.iter().enumerate() {
+        let at = format!("permutations[{index}].when");
+        let first = permutation.components.first();
+        if permutation.when.is_empty() {
+            errors.push(error(
+                first,
+                at.clone(),
+                "an empty condition matches every state: put its components in the root list"
+                    .to_owned(),
+            ));
+        }
+        for (property, values) in &permutation.when {
+            let Some(kind) = properties.get(property) else {
+                errors.push(error(
+                    first,
+                    at.clone(),
+                    format!("the block has no property `{property}`"),
+                ));
+                continue;
+            };
+            let known = kind.values();
+            for value in values.iter().filter(|value| !known.contains(value)) {
+                errors.push(error(
+                    first,
+                    at.clone(),
+                    format!("`{value}` is not a value of `{property}`"),
+                ));
+            }
+            if values.is_empty() {
+                errors.push(error(
+                    first,
+                    at.clone(),
+                    format!("`{property}` lists no value"),
+                ));
+            }
+        }
+    }
+    for (index, later) in block.permutations.iter().enumerate() {
+        for (earlier_index, earlier) in block.permutations.iter().enumerate().take(index) {
+            if !overlap(&earlier.when, &later.when) {
+                continue;
+            }
+            for placed in &later.components {
+                let kind = placed.component.kind();
+                if earlier
+                    .components
+                    .iter()
+                    .any(|other| other.component.kind() == kind)
+                {
+                    errors.push(error(
+                        Some(placed),
+                        format!("permutations[{index}]"),
+                        format!(
+                            "permutations[{earlier_index}] also sets `{kind}` for some state \
+                             both match"
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+    errors
+}
+
+/// Whether some state matches both conditions.
+fn overlap(a: &BTreeMap<String, Vec<String>>, b: &BTreeMap<String, Vec<String>>) -> bool {
+    a.iter().all(|(property, values)| {
+        b.get(property)
+            .is_none_or(|others| values.iter().any(|value| others.contains(value)))
+    })
+}
+
+#[cfg(test)]
+mod tests;

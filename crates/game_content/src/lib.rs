@@ -30,8 +30,10 @@ pub use appearance::{
     Tint, TolerantAppearances, load_core_appearances, parse_core_appearances,
 };
 pub use blocks::{
-    BlockEntry, BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks,
-    assign_block_ids, build_core_registry, load_core_pack, validate,
+    BlockEntry, BlockTableError, Component, Family, HowResolved, MAX_COMPONENT_BYTES,
+    MAX_COMPONENTS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, Permutation, Placed, Resolution, Scope,
+    ScriptParam, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids, build_core_registry,
+    load_core_pack, scope, validate,
 };
 pub use character::{
     CharacterDef, CharacterDefaults, KeyColor, MAX_PALETTE_COLORS, PartDef, load_character,
@@ -123,6 +125,16 @@ pub enum ContentError {
         property: String,
         reason: &'static str,
     },
+    /// A component that cannot be (step B1-6a, ADR 0033): where it starts, or where its
+    /// error is (`line` 0 when the rule concerns a whole list).
+    #[error("{file}:{line}:{col}: {at}: {message}")]
+    Component {
+        file: String,
+        line: usize,
+        col: usize,
+        at: String,
+        message: String,
+    },
     #[error("block `{block}`: alias `{alias}`: {reason}")]
     InvalidAlias {
         block: String,
@@ -207,6 +219,17 @@ fn line_of(src: &str, needle: &str) -> Option<usize> {
 /// leak into the public API.
 fn parse_ron<T: serde::de::DeserializeOwned>(src: &str) -> Result<T, ParseError> {
     parse_ron_with(&ron::Options::default(), src)
+}
+
+/// [`parse_ron`] for a type that borrows from `src` (a block file's raw components).
+fn parse_ron_borrowed<'a, T: serde::Deserialize<'a>>(src: &'a str) -> Result<T, ParseError> {
+    ron::Options::default()
+        .from_str(src)
+        .map_err(|e| ParseError {
+            line: e.span.start.line,
+            col: e.span.start.col,
+            message: e.code.to_string(),
+        })
 }
 
 /// [`parse_ron`] with explicit `ron` options (configuration layers enable `implicit_some`).

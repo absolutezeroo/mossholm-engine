@@ -50,7 +50,7 @@ impl PropertyKind {
     }
 
     /// The values in canonical order.
-    fn values(&self) -> Vec<String> {
+    pub(super) fn values(&self) -> Vec<String> {
         match self {
             Self::Bool => vec!["false".to_owned(), "true".to_owned()],
             Self::Int(min, max) => (*min..=*max).map(|value| value.to_string()).collect(),
@@ -61,7 +61,12 @@ impl PropertyKind {
 
 /// The type of `block` from its `properties`, `default` and aliases, or every error found.
 pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<ContentError>> {
-    let (name, properties, default) = (block.name.as_str(), &block.properties, &block.default);
+    // The file's properties and those its traits generate (step B1-6a).
+    let (properties, default) = (
+        super::components::all_properties(block),
+        super::components::all_defaults(block),
+    );
+    let (name, properties, default) = (block.name.as_str(), &properties, &default);
     let mut errors = Vec::new();
     let invalid = |property: &str, reason: &'static str| ContentError::InvalidProperty {
         block: name.to_owned(),

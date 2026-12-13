@@ -1,0 +1,276 @@
+//! The two-pass read of a block file (step B1-6a): the file once, with each component kept as
+//! its raw text (a slice of the file, `ron::value::RawValue`), then each component parsed
+//! alone, its error's position moved back into the file. serde stops at a document's first
+//! error; this way every bad component of a file is reported, each at its own line and column.
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use ron::value::RawValue;
+use serde::Deserialize;
+use serde::de::{self, Deserializer, SeqAccess, Visitor};
+
+use super::{Component, MAX_COMPONENT_BYTES, MAX_PARAM_DEPTH, Permutation, Placed, ScriptParam};
+use crate::ContentError;
+use crate::blocks::properties::PropertyKind;
+
+/// The block file with its components unread: what serde checks in one pass (fields, types,
+/// unknown fields), positioned by `ron` as before.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::blocks) struct BlockFile<'a> {
+    #[serde(default = "yes")]
+    pub solid: bool,
+    #[serde(default = "yes")]
+    pub opaque: bool,
+    #[serde(default = "yes")]
+    pub breakable: bool,
+    #[serde(default = "yes")]
+    pub placeable: bool,
+    pub color: [u8; 3],
+    #[serde(default)]
+    pub properties: BTreeMap<String, PropertyKind>,
+    #[serde(default)]
+    pub default: BTreeMap<String, String>,
+    #[serde(default)]
+    pub aliases: Vec<String>,
+    #[serde(default)]
+    pub value_aliases: BTreeMap<String, BTreeMap<String, String>>,
+    #[serde(default, borrow)]
+    pub components: Vec<&'a RawValue>,
+    #[serde(default, borrow)]
+    pub permutations: Vec<PermutationFile<'a>>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// A permutation with its components unread.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::blocks) struct PermutationFile<'a> {
+    pub when: BTreeMap<String, Condition>,
+    #[serde(borrow)]
+    pub components: Vec<&'a RawValue>,
+}
+
+/// The values a condition accepts for one property: one value (`true`, `3`, `"north"`) or a
+/// list of them.
+pub(in crate::blocks) struct Condition(pub Vec<String>);
+
+impl<'de> Deserialize<'de> for Condition {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Values;
+
+        impl<'de> Visitor<'de> for Values {
+            type Value = Condition;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("a property value (a boolean, an integer, a text) or a list of them")
+            }
+
+            fn visit_bool<E: de::Error>(self, value: bool) -> Result<Condition, E> {
+                Ok(Condition(vec![value.to_string()]))
+            }
+
+            fn visit_u64<E: de::Error>(self, value: u64) -> Result<Condition, E> {
+                Ok(Condition(vec![value.to_string()]))
+            }
+
+            fn visit_i64<E: de::Error>(self, value: i64) -> Result<Condition, E> {
+                Ok(Condition(vec![value.to_string()]))
+            }
+
+            fn visit_str<E: de::Error>(self, value: &str) -> Result<Condition, E> {
+                Ok(Condition(vec![value.to_owned()]))
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Condition, A::Error> {
+                let mut values = Vec::new();
+                while let Some(Scalar(Condition(one))) = seq.next_element::<Scalar>()? {
+                    if values.len() >= game_voxel::MAX_STATES_PER_BLOCK {
+                        return Err(de::Error::custom("more values than a property has"));
+                    }
+                    values.extend(one);
+                }
+                Ok(Condition(values))
+            }
+        }
+
+        deserializer.deserialize_any(Values)
+    }
+}
+
+/// One value of a condition's list (never a list itself).
+struct Scalar(Condition);
+
+impl<'de> Deserialize<'de> for Scalar {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let condition = Condition::deserialize(deserializer)?;
+        if condition.0.len() == 1 {
+            Ok(Scalar(condition))
+        } else {
+            Err(de::Error::custom("a list inside a condition's list"))
+        }
+    }
+}
+
+/// A script's `params`: any RON value but floats, characters, bytes, options and units,
+/// maps keyed by text, at most [`MAX_PARAM_DEPTH`] deep. Its errors are spanned over the
+/// value by `ron`.
+pub(super) fn script_params<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<ScriptParam, D::Error> {
+    let value = ron::Value::deserialize(deserializer)?;
+    param(value, 1).map_err(de::Error::custom)
+}
+
+fn param(value: ron::Value, depth: usize) -> Result<ScriptParam, String> {
+    if depth > MAX_PARAM_DEPTH {
+        return Err(format!("params nest deeper than {MAX_PARAM_DEPTH}"));
+    }
+    match value {
+        ron::Value::Bool(value) => Ok(ScriptParam::Bool(value)),
+        ron::Value::String(text) => Ok(ScriptParam::Text(text)),
+        ron::Value::Number(number) => integer(number).map(ScriptParam::Int),
+        ron::Value::Seq(values) => values
+            .into_iter()
+            .map(|value| param(value, depth + 1))
+            .collect::<Result<_, _>>()
+            .map(ScriptParam::List),
+        ron::Value::Map(map) => {
+            let mut params = BTreeMap::new();
+            for (key, value) in map {
+                let ron::Value::String(key) = key else {
+                    return Err("a params map is keyed by texts".to_owned());
+                };
+                params.insert(key, param(value, depth + 1)?);
+            }
+            Ok(ScriptParam::Map(params))
+        }
+        ron::Value::Char(_) | ron::Value::Bytes(_) | ron::Value::Option(_) | ron::Value::Unit => {
+            Err("params hold booleans, integers, texts, lists and maps only".to_owned())
+        }
+    }
+}
+
+/// An integer `ron` read; a float, or one past `i64`, is refused (ADR 0013: no float).
+fn integer(number: ron::value::Number) -> Result<i64, String> {
+    use ron::value::Number;
+    let refused = || "params hold integers within i64, never floats".to_owned();
+    match number {
+        Number::I8(value) => Ok(i64::from(value)),
+        Number::I16(value) => Ok(i64::from(value)),
+        Number::I32(value) => Ok(i64::from(value)),
+        Number::I64(value) => Ok(value),
+        Number::U8(value) => Ok(i64::from(value)),
+        Number::U16(value) => Ok(i64::from(value)),
+        Number::U32(value) => Ok(i64::from(value)),
+        Number::U64(value) => i64::try_from(value).map_err(|_| refused()),
+        // Floats, and variants a later `ron` may add.
+        _ => Err(refused()),
+    }
+}
+
+/// The components and permutations of a file whose shell parsed: each component parsed
+/// alone and placed, every error collected with its position in `src`.
+pub(in crate::blocks) fn components_of(
+    file: &str,
+    src: &str,
+    components: &[&RawValue],
+    permutations: Vec<PermutationFile<'_>>,
+) -> Result<(Vec<Placed>, Vec<Permutation>), Vec<ContentError>> {
+    let mut errors = Vec::new();
+    let root = placed_list(file, src, "components", components, &mut errors);
+    let permutations: Vec<Permutation> = permutations
+        .into_iter()
+        .enumerate()
+        .map(|(index, permutation)| Permutation {
+            when: permutation
+                .when
+                .into_iter()
+                .map(|(property, Condition(values))| (property, values))
+                .collect(),
+            components: placed_list(
+                file,
+                src,
+                &format!("permutations[{index}].components"),
+                &permutation.components,
+                &mut errors,
+            ),
+        })
+        .collect();
+    if errors.is_empty() {
+        Ok((root, permutations))
+    } else {
+        Err(errors)
+    }
+}
+
+fn placed_list(
+    file: &str,
+    src: &str,
+    list_at: &str,
+    raws: &[&RawValue],
+    errors: &mut Vec<ContentError>,
+) -> Vec<Placed> {
+    let mut placed = Vec::with_capacity(raws.len());
+    for (index, raw) in raws.iter().enumerate() {
+        let raw = raw.trim();
+        let (line, col) = start_of(src, raw.get_ron());
+        let error = |line, col, message| ContentError::Component {
+            file: file.to_owned(),
+            line,
+            col,
+            at: format!("{list_at}[{index}]"),
+            message,
+        };
+        let text = raw.get_ron();
+        if text.len() > MAX_COMPONENT_BYTES {
+            errors.push(error(
+                line,
+                col,
+                format!(
+                    "{} bytes, past the {MAX_COMPONENT_BYTES} a component may take",
+                    text.len()
+                ),
+            ));
+            continue;
+        }
+        match raw.into_rust::<Component>() {
+            Ok(component) => placed.push(Placed {
+                component,
+                line,
+                col,
+            }),
+            Err(spanned) => {
+                // A position inside the component, from its own 1:1.
+                let (at_line, at_col) = (spanned.span.start.line, spanned.span.start.col);
+                let (line, col) = if at_line <= 1 {
+                    (line, col + at_col.saturating_sub(1))
+                } else {
+                    (line + at_line - 1, at_col)
+                };
+                errors.push(error(line, col, spanned.code.to_string()));
+            }
+        }
+    }
+    placed
+}
+
+/// The 1-based line and column where `slice` starts in `src` (a column counts characters);
+/// `(0, 0)` if `slice` is not a part of `src`, which `ron` never gives.
+pub(super) fn start_of(src: &str, slice: &str) -> (usize, usize) {
+    let offset = (slice.as_ptr() as usize).wrapping_sub(src.as_ptr() as usize);
+    let Some(before) = src.get(..offset).filter(|_| offset <= src.len()) else {
+        return (0, 0);
+    };
+    let line = before.matches('\n').count() + 1;
+    let line_start = before.rfind('\n').map_or(0, |at| at + 1);
+    let col = before
+        .get(line_start..)
+        .map_or(0, |text| text.chars().count())
+        + 1;
+    (line, col)
+}

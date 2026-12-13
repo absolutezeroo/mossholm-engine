@@ -1,0 +1,334 @@
+//! Components (step B1-6a): the three `ron` behaviours the two-pass read relies on, the file
+//! syntax, every rule, and positioned errors.
+
+use ron::value::RawValue;
+
+use super::*;
+use crate::test_support::{CORE_DIR, CORE_MANIFEST};
+use crate::{LoadError, load_core_pack};
+
+#[derive(serde::Deserialize)]
+struct Shell<'a> {
+    #[serde(borrow)]
+    list: Vec<&'a RawValue>,
+}
+
+/// The report's three unverified `ron` behaviours, pinned: a `&RawValue` in a `Vec` borrows a
+/// part of the source, `trim` keeps it one, and an error in a raw value parsed alone is
+/// placed from the value's own 1:1.
+#[test]
+fn raw_values_are_parts_of_the_source_and_errors_start_at_their_own_origin() {
+    let src = "(list: [\n    half ,\n    orientable(family: sideways),\n])";
+    let shell: Shell<'_> = ron::from_str(src).unwrap();
+    let range = src.as_ptr() as usize..src.as_ptr() as usize + src.len();
+    for raw in &shell.list {
+        assert!(range.contains(&(raw.get_ron().as_ptr() as usize)));
+        assert!(range.contains(&(raw.trim().get_ron().as_ptr() as usize)));
+    }
+    assert_eq!(shell.list[0].trim().get_ron(), "half");
+    let error = shell.list[1].trim().into_rust::<Component>().unwrap_err();
+    // `sideways` starts at the 20th character of `orientable(family: sideways)`.
+    assert_eq!(
+        (error.span.start.line, error.span.start.col),
+        (1, 20),
+        "{error}"
+    );
+    assert_eq!(parse::start_of(src, shell.list[1].trim().get_ron()), (3, 5));
+}
+
+fn block(name: &str, src: &str) -> (String, String) {
+    (format!("{name}.ron"), src.to_owned())
+}
+
+const AIR: &str = "(solid: false, opaque: false, color: (0, 0, 0))";
+
+fn load(files: &[(String, String)]) -> Result<game_voxel::BlockRegistry, LoadError> {
+    let mut all = vec![block("air", AIR)];
+    all.extend(files.iter().cloned());
+    all.sort();
+    load_core_pack(CORE_DIR, CORE_MANIFEST, &all)
+}
+
+/// Every message of a refused load.
+fn errors(files: &[(String, String)]) -> Vec<String> {
+    match load(files) {
+        Err(LoadError::Invalid(errors)) => errors.iter().map(ToString::to_string).collect(),
+        other => panic!("expected a refused load, got {other:?}"),
+    }
+}
+
+fn assert_has(errors: &[String], expected: &str) {
+    assert!(
+        errors.iter().any(|error| error.contains(expected)),
+        "{expected:?} not in {errors:#?}"
+    );
+}
+
+/// The syntax, pinned: a unit component is a bare name, a struct one has named fields, and
+/// traits generate their properties with their defaults.
+#[test]
+fn traits_generate_their_properties() {
+    let registry = load(&[
+        block(
+            "furnace",
+            r#"(color: (9, 9, 9), properties: { "lit": bool }, components: [orientable(family: horizontal), replaceable])"#,
+        ),
+        block(
+            "log",
+            "(color: (1, 1, 1), components: [orientable(family: axis)])",
+        ),
+        block(
+            "slab",
+            r#"(color: (2, 2, 2), components: [half], default: { "half": "top" })"#,
+        ),
+        block(
+            "piston",
+            "(color: (3, 3, 3), components: [orientable(family: facing)])",
+        ),
+    ])
+    .unwrap();
+    let default = |name: &str| {
+        let block = registry.type_of(name).unwrap();
+        registry
+            .default_state(block)
+            .and_then(|id| registry.name(id))
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(
+        default("mossholm:furnace"),
+        "mossholm:furnace[facing=north,lit=false]"
+    );
+    assert_eq!(default("mossholm:log"), "mossholm:log[axis=y]");
+    assert_eq!(default("mossholm:slab"), "mossholm:slab[half=top]");
+    assert_eq!(default("mossholm:piston"), "mossholm:piston[facing=north]");
+    let furnace = registry.type_of("mossholm:furnace").unwrap();
+    let facing = registry.property_id(furnace, "facing").unwrap();
+    let values = &registry.properties(furnace)[usize::from(facing.0)].values;
+    assert_eq!(values, &["north", "east", "south", "west"]);
+    let piston = registry.type_of("mossholm:piston").unwrap();
+    assert_eq!(registry.properties(piston)[0].values.len(), 6);
+}
+
+/// Every bad component of a file is reported, each at its own line and column, together
+/// with the other files' errors.
+#[test]
+fn every_component_error_is_positioned() {
+    let found = errors(&[
+        block(
+            "bad",
+            "(\n    color: (1, 1, 1),\n    components: [\n        sparkle,\n        orientable(family: sideways),\n        orientable(family: axis, extra: 1),\n    ],\n)",
+        ),
+        block("worse", "(color: (1, 1, 1), components: [half(top: true)])"),
+    ]);
+    let file = format!("{CORE_DIR}/blocks/bad.ron");
+    assert_has(&found, &format!("{file}:4:9: components[0]:"));
+    assert_has(&found, &format!("{file}:5:28: components[1]:"));
+    assert_has(&found, &format!("{file}:6:34: components[2]:"));
+    assert_has(&found, &format!("{CORE_DIR}/blocks/worse.ron:1:"));
+    assert_eq!(found.len(), 4, "{found:#?}");
+}
+
+/// A permutation over the block's own properties: values as booleans, integers, texts or
+/// lists of them; components replacing the root's; a component of every kind once per list.
+#[test]
+fn permutations_load_and_their_conditions_are_checked() {
+    let ok = r#"(
+        color: (1, 1, 1),
+        properties: { "lit": bool, "age": int(0, 3) },
+        components: [orientable(family: horizontal), script(id: "mossholm:press", params: { "cycle": 200, "names": ["a"], "on": true })],
+        permutations: [
+            (when: { "lit": true }, components: [script(id: "mossholm:press", params: { "cycle": 100 })]),
+            (when: { "age": [2, 3], "facing": "north", "lit": false }, components: [replaceable]),
+        ],
+    )"#;
+    load(&[block("press", ok)]).unwrap();
+    let bad = r#"(
+        color: (1, 1, 1),
+        properties: { "lit": bool },
+        components: [half],
+        permutations: [
+            (when: { "wet": true }, components: [replaceable]),
+            (when: { "lit": "maybe" }, components: [replaceable]),
+            (when: {}, components: [replaceable]),
+            (when: { "lit": true }, components: [orientable(family: axis)]),
+        ],
+    )"#;
+    let found = errors(&[block("bad", bad)]);
+    assert_has(
+        &found,
+        "permutations[0].when: the block has no property `wet`",
+    );
+    assert_has(
+        &found,
+        "permutations[1].when: `maybe` is not a value of `lit`",
+    );
+    assert_has(&found, "permutations[2].when: an empty condition");
+    assert_has(
+        &found,
+        "the trait `orientable` belongs in the root `components` list",
+    );
+}
+
+/// Two permutations that match one state and set one kind are refused, never "the later
+/// wins"; disjoint conditions, or other kinds, are fine.
+#[test]
+fn permutations_setting_one_kind_for_one_state_are_refused() {
+    let file = |second: &str| {
+        format!(
+            r#"(
+            color: (1, 1, 1),
+            properties: {{ "lit": bool, "age": int(0, 3) }},
+            permutations: [
+                (when: {{ "lit": true }}, components: [replaceable]),
+                (when: {second}, components: [replaceable]),
+            ],
+        )"#
+        )
+    };
+    let found = errors(&[block("clash", &file(r#"{ "age": [1, 2] }"#))]);
+    assert_has(
+        &found,
+        "permutations[1]: permutations[0] also sets `replaceable` for some state both match",
+    );
+    load(&[block("apart", &file(r#"{ "lit": false, "age": 1 }"#))]).unwrap();
+}
+
+/// The other rules: one component of a kind per list, a trait's property not declared again,
+/// two traits for one property, script ids, params, the caps.
+#[test]
+fn component_rules_are_enforced() {
+    let many = (0..=MAX_COMPONENTS)
+        .map(|index| format!(r#"script(id: "mossholm:s{index}", params: {{}})"#))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let deep = format!(
+        r#"script(id: "mossholm:deep", params: {}1{})"#,
+        "[".repeat(MAX_PARAM_DEPTH),
+        "]".repeat(MAX_PARAM_DEPTH)
+    );
+    let found = errors(&[
+        block(
+            "twice",
+            "(color: (1, 1, 1), components: [replaceable, replaceable])",
+        ),
+        block(
+            "declared",
+            r#"(color: (1, 1, 1), properties: { "half": bool }, components: [half])"#,
+        ),
+        block(
+            "facing",
+            "(color: (1, 1, 1), components: [orientable(family: horizontal), orientable(family: facing)])",
+        ),
+        block(
+            "foreign",
+            r#"(color: (1, 1, 1), components: [script(id: "othermod:x", params: {})])"#,
+        ),
+        block(
+            "badid",
+            r#"(color: (1, 1, 1), components: [script(id: "no namespace", params: {})])"#,
+        ),
+        block(
+            "float",
+            r#"(color: (1, 1, 1), components: [script(id: "mossholm:f", params: { "speed": 1.5 })])"#,
+        ),
+        block("deep", &format!("(color: (1, 1, 1), components: [{deep}])")),
+        block("many", &format!("(color: (1, 1, 1), components: [{many}])")),
+    ]);
+    assert_has(
+        &found,
+        "components[1]: `replaceable` is already components[0]",
+    );
+    assert_has(
+        &found,
+        "`half` is written by `half`: remove it from `properties`",
+    );
+    assert_has(&found, "`orientable` is already components[0]");
+    assert_has(
+        &found,
+        "`othermod` is neither this pack nor one of its dependencies",
+    );
+    assert_has(
+        &found,
+        "script id `no namespace` is not a `namespace:name` id",
+    );
+    assert_has(&found, "never floats");
+    assert_has(
+        &found,
+        &format!("params nest deeper than {MAX_PARAM_DEPTH}"),
+    );
+    assert_has(&found, &format!("more than {MAX_COMPONENTS} components"));
+}
+
+/// A component's text past its cap is refused before it is parsed.
+#[test]
+fn a_component_past_its_byte_cap_is_refused() {
+    let long = "a".repeat(MAX_COMPONENT_BYTES);
+    let found = errors(&[block(
+        "long",
+        &format!(
+            r#"(color: (1, 1, 1), components: [script(id: "mossholm:x", params: {{ "t": "{long}" }})])"#
+        ),
+    )]);
+    assert_has(
+        &found,
+        &format!("past the {MAX_COMPONENT_BYTES} a component may take"),
+    );
+}
+
+/// Script params are plain data: what each value becomes.
+#[test]
+fn script_params_become_plain_data() {
+    let registry_ok = load(&[block(
+        "p",
+        r#"(color: (1, 1, 1), components: [script(id: "mossholm:p", params: { "n": -3, "t": "x", "b": false, "l": [1, 2], "m": { "k": 4 } })])"#,
+    )]);
+    registry_ok.unwrap();
+    let raw = RawValue::from_ron(
+        r#"script(id: "mossholm:p", params: { "n": -3, "l": [true], "m": { "k": "v" } })"#,
+    )
+    .unwrap();
+    let Component::Script { params, .. } = raw.into_rust::<Component>().unwrap() else {
+        panic!("a script");
+    };
+    let expected = ScriptParam::Map(
+        [
+            (
+                "l".to_owned(),
+                ScriptParam::List(vec![ScriptParam::Bool(true)]),
+            ),
+            (
+                "m".to_owned(),
+                ScriptParam::Map(
+                    [("k".to_owned(), ScriptParam::Text("v".to_owned()))]
+                        .into_iter()
+                        .collect(),
+                ),
+            ),
+            ("n".to_owned(), ScriptParam::Int(-3)),
+        ]
+        .into_iter()
+        .collect(),
+    );
+    assert_eq!(params, expected);
+}
+
+/// Every component has a scope, traits are the generating ones.
+#[test]
+fn scopes_classify_every_component() {
+    assert_eq!(
+        scope(&Component::Orientable {
+            family: Family::Axis
+        }),
+        Scope::Trait
+    );
+    assert_eq!(scope(&Component::Half), Scope::Trait);
+    assert_eq!(scope(&Component::Replaceable), Scope::Shared);
+    assert_eq!(
+        scope(&Component::Script {
+            id: "a:b".to_owned(),
+            params: ScriptParam::Bool(true)
+        }),
+        Scope::Server
+    );
+}
