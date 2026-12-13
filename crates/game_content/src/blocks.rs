@@ -72,19 +72,44 @@ impl BlockEntry {
         properties::block_type(self)
     }
 
-    /// The definition of the state named `key` (every state of a block shares its flags and
-    /// colour until components make them differ, step B1-6).
-    fn to_def(&self, key: String) -> BlockDef {
+    /// The definitions of every state of `def` (this block's type), in state index order:
+    /// the block's flags and colour, `REPLACEABLE` where the state's components hold
+    /// `replaceable`, `PLACEABLE` only on the default state (step B1-6b, ADR 0033).
+    fn state_defs(&self, def: &BlockTypeDef) -> Vec<BlockDef> {
         let flag = |on: bool, f: BlockFlags| if on { f } else { BlockFlags::default() };
-        BlockDef {
-            name: key,
-            flags: flag(self.solid, BlockFlags::SOLID)
-                .union(flag(self.opaque, BlockFlags::OPAQUE))
-                .union(flag(self.breakable, BlockFlags::BREAKABLE))
-                .union(flag(self.placeable, BlockFlags::PLACEABLE)),
-            color: self.color,
-        }
+        let default = default_index(def);
+        def.state_keys()
+            .into_iter()
+            .enumerate()
+            .map(|(index, key)| {
+                let replaceable = components::of_state(self, def, index)
+                    .iter()
+                    .any(|component| matches!(component, Component::Replaceable));
+                BlockDef {
+                    name: key,
+                    flags: flag(self.solid, BlockFlags::SOLID)
+                        .union(flag(self.opaque, BlockFlags::OPAQUE))
+                        .union(flag(self.breakable, BlockFlags::BREAKABLE))
+                        .union(flag(
+                            self.placeable && index == default,
+                            BlockFlags::PLACEABLE,
+                        ))
+                        .union(flag(replaceable, BlockFlags::REPLACEABLE)),
+                    color: self.color,
+                }
+            })
+            .collect()
     }
+}
+
+/// The state index of `def`'s default state (the last property varies fastest).
+fn default_index(def: &BlockTypeDef) -> usize {
+    def.properties
+        .iter()
+        .zip(&def.default)
+        .fold(0, |index, (property, value)| {
+            index * property.values.len() + usize::from(*value)
+        })
 }
 
 /// Parses every block file, deriving each name from its file name; returns the blocks that
@@ -245,7 +270,7 @@ fn build_core_registry_after(
     let defs: Vec<BlockDef> = sorted
         .iter()
         .zip(&types)
-        .flat_map(|(block, def)| def.state_keys().into_iter().map(|key| block.to_def(key)))
+        .flat_map(|(block, def)| block.state_defs(def))
         .collect();
     Ok(BlockRegistry::with_types(defs, types)?)
 }
@@ -321,7 +346,7 @@ mod tests {
     fn a_block_with_properties_loads_one_id_per_state() {
         let furnace = (
             "furnace.ron",
-            r#"(color: (90, 90, 90), properties: { "facing": enum(["north", "east"]), "lit": bool }, default: { "lit": "true" })"#,
+            r#"(color: (90, 90, 90), properties: { "aspect": enum(["north", "east"]), "lit": bool }, default: { "lit": "true" })"#,
         );
         let r = load(&[AIR, furnace, ("stone.ron", "(color: (1, 1, 1))")]).unwrap();
         let names: Vec<_> = r.iter().map(|(_, name, _, _)| name).collect();
@@ -329,23 +354,23 @@ mod tests {
             names,
             [
                 "mossholm:air",
-                "mossholm:furnace[facing=north,lit=false]",
-                "mossholm:furnace[facing=north,lit=true]",
-                "mossholm:furnace[facing=east,lit=false]",
-                "mossholm:furnace[facing=east,lit=true]",
+                "mossholm:furnace[aspect=north,lit=false]",
+                "mossholm:furnace[aspect=north,lit=true]",
+                "mossholm:furnace[aspect=east,lit=false]",
+                "mossholm:furnace[aspect=east,lit=true]",
                 "mossholm:stone"
             ]
         );
         let block = r.type_of("mossholm:furnace").unwrap();
         assert_eq!(
             r.default_state(block).and_then(|id| r.name(id)),
-            Some("mossholm:furnace[facing=north,lit=true]")
+            Some("mossholm:furnace[aspect=north,lit=true]")
         );
         let lit = r.property_id(block, "lit").unwrap();
-        let first = r.id_of("mossholm:furnace[facing=north,lit=false]").unwrap();
+        let first = r.id_of("mossholm:furnace[aspect=north,lit=false]").unwrap();
         assert_eq!(
             r.with_property(first, lit, 1),
-            r.id_of("mossholm:furnace[facing=north,lit=true]")
+            r.id_of("mossholm:furnace[aspect=north,lit=true]")
         );
 
         let bad = (

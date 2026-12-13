@@ -58,10 +58,14 @@ impl BlockFlags {
     pub const OPAQUE: Self = Self(1 << 1);
     /// Players may break it.
     pub const BREAKABLE: Self = Self(1 << 2);
-    /// Players may place it.
+    /// Players may place it: only a block's default state (ADR 0033: a placement names the
+    /// default state, `placement_state` chooses the state placed).
     pub const PLACEABLE: Self = Self(1 << 3);
     /// Placeholder for an id whose definition is missing (removed pack, unknown id).
     pub const UNKNOWN: Self = Self(1 << 4);
+    /// A placed block may take its cell (grass, a snow layer): the `replaceable` component
+    /// (ADR 0033, step B1-6b).
+    pub const REPLACEABLE: Self = Self(1 << 5);
 
     /// What an id without definition behaves like: solid and opaque so nothing falls through
     /// or shows holes, never breakable nor placeable so the original block survives untouched.
@@ -70,7 +74,12 @@ impl BlockFlags {
     /// Every flag bit this build knows. A registry refuses any other bit (a snapshot carrying
     /// one comes from a newer format, which bumps `CONTENT_HASH_VERSION` instead).
     pub const KNOWN: Self = Self(
-        Self::SOLID.0 | Self::OPAQUE.0 | Self::BREAKABLE.0 | Self::PLACEABLE.0 | Self::UNKNOWN.0,
+        Self::SOLID.0
+            | Self::OPAQUE.0
+            | Self::BREAKABLE.0
+            | Self::PLACEABLE.0
+            | Self::UNKNOWN.0
+            | Self::REPLACEABLE.0,
     );
 
     pub const fn contains(self, other: Self) -> bool {
@@ -747,10 +756,10 @@ mod tests {
         ));
         assert!(BlockRegistry::new(vec![air(), def("mossholm:x", BlockFlags::KNOWN)]).is_ok());
         assert_eq!(
-            BlockRegistry::new(vec![air(), def("mossholm:x", BlockFlags(1 << 5))]),
+            BlockRegistry::new(vec![air(), def("mossholm:x", BlockFlags(1 << 6))]),
             Err(RegistryError::UnknownFlags {
                 name: "mossholm:x".into(),
-                bits: 1 << 5,
+                bits: 1 << 6,
             })
         );
     }

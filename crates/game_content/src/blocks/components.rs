@@ -45,6 +45,13 @@ use crate::{ContentError, PackManifest};
 
 pub(super) use parse::{BlockFile, components_of};
 
+/// The property names traits generate, and the trait that does.
+pub const RESERVED: [(&str, &str); 3] = [
+    ("facing", "orientable"),
+    ("axis", "orientable"),
+    ("half", "half"),
+];
+
 /// Most permutations one block may have.
 pub const MAX_PERMUTATIONS: usize = 32;
 /// Most components one list (the root, or a permutation's) may hold.
@@ -255,20 +262,22 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                     format!("the trait `{kind}` belongs in the root `components` list"),
                 ));
             }
-            if let Some((property, _, _)) = placed.component.generated()
-                && block.properties.contains_key(property)
-            {
-                errors.push(error(
-                    Some(placed),
-                    at.clone(),
-                    format!("`{property}` is written by `{kind}`: remove it from `properties`"),
-                ));
-            }
             if let Component::Script { id, .. } = &placed.component
                 && let Some(message) = script_id_problem(pack, id)
             {
                 errors.push(error(Some(placed), at, message));
             }
+        }
+    }
+    // Trait property names are reserved (Bedrock's reserved states): a plain property of that
+    // name would read as the trait's to `placement_state`, which knows the traits by them.
+    for property in block.properties.keys() {
+        if let Some((_, owner)) = RESERVED.iter().find(|(name, _)| name == property) {
+            errors.push(error(
+                None,
+                "properties".to_owned(),
+                format!("`{property}` is reserved: the `{owner}` trait generates it"),
+            ));
         }
     }
     // Two traits generating one property (`orientable` twice is caught above as one kind).
@@ -375,6 +384,47 @@ fn check_permutations(
         }
     }
     errors
+}
+
+/// The components state `index` of `block`'s type `def` has: the root list, each replaced
+/// by the component of its kind a matching permutation sets (checked: at most one).
+pub(super) fn of_state<'a>(
+    block: &'a BlockEntry,
+    def: &game_voxel::BlockTypeDef,
+    index: usize,
+) -> Vec<&'a Component> {
+    // The state's value of each property, the last property fastest (ADR 0033 order).
+    let mut rest = index;
+    let mut values: BTreeMap<&str, &str> = BTreeMap::new();
+    for property in def.properties.iter().rev() {
+        let count = property.values.len().max(1);
+        if let Some(value) = property.values.get(rest % count) {
+            values.insert(&property.name, value);
+        }
+        rest /= count;
+    }
+    let matches = |permutation: &Permutation| {
+        permutation.when.iter().all(|(property, accepted)| {
+            values
+                .get(property.as_str())
+                .is_some_and(|value| accepted.iter().any(|one| one == value))
+        })
+    };
+    let mut components: Vec<&Component> = block
+        .components
+        .iter()
+        .map(|placed| &placed.component)
+        .collect();
+    for permutation in block.permutations.iter().filter(|p| matches(p)) {
+        for placed in &permutation.components {
+            let kind = placed.component.kind();
+            match components.iter_mut().find(|c| c.kind() == kind) {
+                Some(slot) => *slot = &placed.component,
+                None => components.push(&placed.component),
+            }
+        }
+    }
+    components
 }
 
 /// Whether some state matches both conditions.

@@ -93,13 +93,13 @@ fn states(world: &WorldBlocks) -> Vec<Option<String>> {
 
 const LOG_AXIS: Block<'static> = Block {
     name: "oak_log",
-    properties: &[("axis", &["y", "x", "z"])],
+    properties: &[("grain", &["y", "x", "z"])],
     aliases: &[],
     value_aliases: &[],
 };
 
 #[test]
-fn a_bare_log_keeps_its_id_when_logs_gain_an_axis() {
+fn a_bare_log_keeps_its_id_when_logs_gain_an_grain() {
     let world = assign_block_ids(
         &content(&[LOG_AXIS]),
         &rows(&["mossholm:air", "mossholm:oak_log"]),
@@ -108,7 +108,7 @@ fn a_bare_log_keeps_its_id_when_logs_gain_an_axis() {
     let log = &world.registry;
     assert_eq!(
         states(&world)[1].as_deref(),
-        Some("mossholm:oak_log[axis=y]")
+        Some("mossholm:oak_log[grain=y]")
     );
     assert_eq!(
         log.canonical(BlockId(1)),
@@ -118,15 +118,15 @@ fn a_bare_log_keeps_its_id_when_logs_gain_an_axis() {
     let new: Vec<&str> = world.new_rows.iter().map(|row| row.name.as_str()).collect();
     assert_eq!(
         new,
-        ["mossholm:oak_log[axis=x]", "mossholm:oak_log[axis=z]"]
+        ["mossholm:oak_log[grain=x]", "mossholm:oak_log[grain=z]"]
     );
     assert_eq!(
         world.resolutions,
         [Resolution {
             id: BlockId(1),
             key: "mossholm:oak_log".to_owned(),
-            state: "mossholm:oak_log[axis=y]".to_owned(),
-            how: vec![HowResolved::DefaultFilled("axis".to_owned())],
+            state: "mossholm:oak_log[grain=y]".to_owned(),
+            how: vec![HowResolved::DefaultFilled("grain".to_owned())],
         }]
     );
 }
@@ -135,14 +135,14 @@ fn a_bare_log_keeps_its_id_when_logs_gain_an_axis() {
 fn a_removed_value_goes_to_its_alias_or_the_default() {
     let table = rows(&[
         "mossholm:air",
-        "mossholm:oak_log[axis=x]",
-        "mossholm:oak_log[axis=y]",
-        "mossholm:oak_log[axis=z]",
+        "mossholm:oak_log[grain=x]",
+        "mossholm:oak_log[grain=y]",
+        "mossholm:oak_log[grain=z]",
     ]);
     // `z` removed without an alias: the default `y`, already named by id 2: an alias.
     let without = assign_block_ids(
         &content(&[Block {
-            properties: &[("axis", &["y", "x"])],
+            properties: &[("grain", &["y", "x"])],
             ..LOG_AXIS
         }]),
         &table,
@@ -158,18 +158,18 @@ fn a_removed_value_goes_to_its_alias_or_the_default() {
         without.resolutions.last().map(|r| r.how.clone()),
         Some(vec![
             HowResolved::ValueFallback {
-                property: "axis".to_owned(),
+                property: "grain".to_owned(),
                 value: "z".to_owned()
             },
             HowResolved::SharedState
         ])
     );
     assert!(without.new_rows.is_empty());
-    // With `value_aliases: { "axis": { "z": "x" } }`: to `x`, named by id 1.
+    // With `value_aliases: { "grain": { "z": "x" } }`: to `x`, named by id 1.
     let aliased = assign_block_ids(
         &content(&[Block {
-            properties: &[("axis", &["y", "x"])],
-            value_aliases: &[("axis", "z", "x")],
+            properties: &[("grain", &["y", "x"])],
+            value_aliases: &[("grain", "z", "x")],
             ..LOG_AXIS
         }]),
         &table,
@@ -182,9 +182,9 @@ fn a_removed_value_goes_to_its_alias_or_the_default() {
 fn a_removed_property_makes_aliases_and_adding_it_back_restores_every_row() {
     let table = rows(&[
         "mossholm:air",
-        "mossholm:oak_log[axis=x]",
-        "mossholm:oak_log[axis=y]",
-        "mossholm:oak_log[axis=z]",
+        "mossholm:oak_log[grain=x]",
+        "mossholm:oak_log[grain=y]",
+        "mossholm:oak_log[grain=z]",
     ]);
     let removed = assign_block_ids(&content(&[plain("oak_log")]), &table).unwrap();
     assert_eq!(
@@ -200,9 +200,9 @@ fn a_removed_property_makes_aliases_and_adding_it_back_restores_every_row() {
         states(&back),
         [
             Some("mossholm:air".to_owned()),
-            Some("mossholm:oak_log[axis=x]".to_owned()),
-            Some("mossholm:oak_log[axis=y]".to_owned()),
-            Some("mossholm:oak_log[axis=z]".to_owned()),
+            Some("mossholm:oak_log[grain=x]".to_owned()),
+            Some("mossholm:oak_log[grain=y]".to_owned()),
+            Some("mossholm:oak_log[grain=z]".to_owned()),
         ]
     );
     assert!(back.resolutions.is_empty() && back.new_rows.is_empty());
@@ -212,8 +212,8 @@ fn a_removed_property_makes_aliases_and_adding_it_back_restores_every_row() {
 fn a_renamed_block_resolves_through_its_alias() {
     let table = rows(&[
         "mossholm:air",
-        "mossholm:old_log[axis=x]",
-        "mossholm:old_log[axis=y]",
+        "mossholm:old_log[grain=x]",
+        "mossholm:old_log[grain=y]",
     ]);
     let world = assign_block_ids(
         &content(&[Block {
@@ -225,19 +225,19 @@ fn a_renamed_block_resolves_through_its_alias() {
     .unwrap();
     assert_eq!(
         states(&world)[1].as_deref(),
-        Some("mossholm:oak_log[axis=x]")
+        Some("mossholm:oak_log[grain=x]")
     );
     assert_eq!(world.registry.canonical(BlockId(1)), BlockId(1));
     assert_eq!(world.resolutions[0].how, [HowResolved::BlockAlias]);
     // Only `z` had no old row.
     let new: Vec<&str> = world.new_rows.iter().map(|row| row.name.as_str()).collect();
-    assert_eq!(new, ["mossholm:oak_log[axis=z]"]);
+    assert_eq!(new, ["mossholm:oak_log[grain=z]"]);
     assert!(world.placeholders.is_empty());
     // Without the alias: placeholders, keys kept.
     let gone = assign_block_ids(&content(&[LOG_AXIS]), &table).unwrap();
     assert_eq!(
         gone.placeholders,
-        ["mossholm:old_log[axis=x]", "mossholm:old_log[axis=y]"]
+        ["mossholm:old_log[grain=x]", "mossholm:old_log[grain=y]"]
     );
 }
 
@@ -262,7 +262,7 @@ fn a_property_the_block_lost_is_dropped_and_a_bad_key_refused() {
     ));
 }
 
-/// One random content: for each of three blocks, absent, plain, or with `axis` over a random
+/// One random content: for each of three blocks, absent, plain, or with `grain` over a random
 /// subset of four values (in a random order; fewer than two values is a plain block, as a
 /// property needs two).
 fn random_content() -> impl Strategy<Value = Vec<(usize, Vec<&'static str>)>> {
@@ -281,7 +281,7 @@ fn build(spec: &[(usize, Vec<&'static str>)]) -> BlockRegistry {
     let values: Vec<Vec<&str>> = spec.iter().map(|(_, values)| values.clone()).collect();
     let properties: Vec<[(&str, &[&str]); 1]> = values
         .iter()
-        .map(|values| [("axis", values.as_slice())])
+        .map(|values| [("grain", values.as_slice())])
         .collect();
     let blocks: Vec<Block<'_>> = spec
         .iter()

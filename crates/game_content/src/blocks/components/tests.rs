@@ -239,10 +239,7 @@ fn component_rules_are_enforced() {
         &found,
         "components[1]: `replaceable` is already components[0]",
     );
-    assert_has(
-        &found,
-        "`half` is written by `half`: remove it from `properties`",
-    );
+    assert_has(&found, "`half` is reserved: the `half` trait generates it");
     assert_has(&found, "`orientable` is already components[0]");
     assert_has(
         &found,
@@ -331,4 +328,61 @@ fn scopes_classify_every_component() {
         }),
         Scope::Server
     );
+}
+
+/// Step B1-6b: a trait's property name is reserved even without the trait.
+#[test]
+fn trait_property_names_are_reserved() {
+    let found = errors(&[block(
+        "plain",
+        r#"(color: (1, 1, 1), properties: { "facing": enum(["up", "down"]), "axis": bool })"#,
+    )]);
+    assert_has(
+        &found,
+        "`facing` is reserved: the `orientable` trait generates it",
+    );
+    assert_has(
+        &found,
+        "`axis` is reserved: the `orientable` trait generates it",
+    );
+}
+
+/// Step B1-6b: per-state flags. `replaceable` reaches the states its list holds it for
+/// (root, or a matching permutation); `PLACEABLE` is on the default state only.
+#[test]
+fn components_compile_into_per_state_flags() {
+    use game_voxel::BlockFlags;
+    let registry = load(&[block(
+        "snow",
+        r#"(
+            color: (1, 1, 1),
+            properties: { "deep": bool, "age": int(0, 2) },
+            default: { "age": "1" },
+            components: [half],
+            permutations: [(when: { "deep": false, "age": [0, 1] }, components: [replaceable])],
+        )"#,
+    )])
+    .unwrap();
+    let flags = |key: &str| registry.flags(registry.id_of(key).unwrap());
+    for (key, replaceable, placeable) in [
+        ("mossholm:snow[age=0,deep=false,half=bottom]", true, false),
+        ("mossholm:snow[age=1,deep=false,half=bottom]", true, true),
+        ("mossholm:snow[age=1,deep=false,half=top]", true, false),
+        ("mossholm:snow[age=2,deep=false,half=bottom]", false, false),
+        ("mossholm:snow[age=1,deep=true,half=bottom]", false, false),
+    ] {
+        assert_eq!(
+            flags(key).contains(BlockFlags::REPLACEABLE),
+            replaceable,
+            "{key}"
+        );
+        assert_eq!(
+            flags(key).contains(BlockFlags::PLACEABLE),
+            placeable,
+            "{key}"
+        );
+    }
+    // Air has no `replaceable` (placing into air is the plain rule).
+    let air = registry.id_of(game_voxel::AIR_NAME).unwrap();
+    assert!(!registry.flags(air).contains(BlockFlags::REPLACEABLE));
 }
