@@ -80,5 +80,5 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   each, the rows in order), `src/runner/tests.rs` (merging, the saturation rule). Shared test
   server: `tests/support/server.rs` (included with `#[path]`, small interest cylinder).
 - Run: `cargo run -p game_bots --release -- --config bots.ron` (or flags only) against a
-  `game_server` started with the development key; `cargo xtask load-test` (step LT-7) runs
-  both, pinned to separate cores.
+  `game_server` started with the development key; `cargo xtask load-test` (step LT-7, `crates/xtask/src/load_test.rs`) runs
+  both, pinned to separate cores, and gives the verdict.

@@ -1,0 +1,152 @@
+//! The load test's pure parts: options, the run's server.ron and bot flags, the affinity
+//! masks, and the analysis of both JSON Lines files on fixtures.
+
+use super::analysis::{self, TICK_P99_BUDGET_US, TICK_US};
+use super::*;
+
+fn args(text: &str) -> Vec<String> {
+    text.split_whitespace().map(String::from).collect()
+}
+
+#[test]
+fn options_are_read_and_checked() {
+    let options = parse_args(&args(
+        "--bots 200 --threads 8 --seconds 300 --label crowd-1",
+    ))
+    .unwrap();
+    assert_eq!(
+        (options.bots, options.threads, options.seconds),
+        (200, 8, 300)
+    );
+    assert_eq!(options.label, "crowd-1");
+    assert!(parse_args(&args("--bots 0")).is_err());
+    assert!(parse_args(&args("--bots 1025")).is_err());
+    assert!(parse_args(&args("--seconds 10 --warmup 10")).is_err());
+    assert!(parse_args(&args("--label a/b")).is_err());
+    assert!(parse_args(&args("--what")).is_err());
+}
+
+#[test]
+fn the_runs_server_ron_fits_its_bots() {
+    let options = Options {
+        bots: 1_000,
+        ..Options::default()
+    };
+    let ron = server_ron(&options);
+    assert!(ron.contains("max_players: 1008,"), "{ron}");
+    // The server refuses a queue smaller than generation_max_tasks (128) + max_players:
+    // (1,024 + 1,008) rounded up to a power of two.
+    assert!(ron.contains("db_queue_capacity: 2048,"), "{ron}");
+    assert!(ron.contains("bind_addr: \"127.0.0.1:5100\","), "{ron}");
+    assert!(
+        ron.contains("metrics_file: \"server-metrics.jsonl\","),
+        "{ron}"
+    );
+    let capped = server_ron(&Options {
+        bots: 1_024,
+        ..Options::default()
+    });
+    assert!(capped.contains("max_players: 1024,"), "{capped}");
+    let flags = bots_args(&options).join(" ");
+    assert!(flags.contains("--bots 1000") && flags.contains("--stats-file bots-stats.jsonl"));
+}
+
+#[test]
+fn server_and_bots_get_disjoint_halves_of_the_cores() {
+    assert_eq!(affinity_masks(16), (0x00ff, 0xff00));
+    assert_eq!(affinity_masks(2), (0b01, 0b10));
+    assert_eq!(affinity_masks(1), (0b01, 0b10));
+    let (server, bots) = affinity_masks(64);
+    assert_eq!(server & bots, 0);
+    assert_eq!(server | bots, u64::MAX);
+}
+
+/// An interval row: `clients` connected, every phase with these `[µs, count]` values.
+fn interval(clients: u64, total: &str, full_sends: u64) -> String {
+    let phase = |values: &str| format!("{{\"samples\":1,\"values\":{values}}}");
+    format!(
+        "{{\"kind\":\"interval\",\"clients\":{clients},\"db_pending\":3,\"db_full_sends\":{full_sends},\
+         \"slow_ticks\":0,\"chunk_bytes_per_link\":{{\"links\":{clients},\"p50\":100,\"p99\":900,\"max\":1000}},\
+         \"memory\":{{\"working_set_bytes\":1048576,\"private_bytes\":2097152}},\
+         \"phases\":{{\"total\":{t},\"lateness\":{z},\"replication\":{z},\"update\":{z},\"send\":{z}}}}}",
+        t = phase(total),
+        z = phase("[[1,30]]"),
+    )
+}
+
+#[test]
+fn the_plateau_merges_the_rows_with_every_bot_after_the_warm_up() {
+    let text = [
+        "{\"kind\":\"header\"}".to_owned(),
+        interval(10, "[[50000,30]]", 0),
+        "{\"kind\":\"header\"}".to_owned(),
+        // Ramping up: not the plateau.
+        interval(4, "[[40000,30]]", 0),
+        // Warm-up row of the plateau, left out.
+        interval(10, "[[39000,30]]", 0),
+        interval(10, "[[5000,29],[20000,1]]", 2),
+        interval(10, "[[6000,30]]", 2),
+    ]
+    .join("\n");
+    let plateau = analysis::server_plateau(&text, 10, 1).unwrap();
+    assert_eq!(plateau.rows, 2);
+    assert_eq!(plateau.total.samples(), 60);
+    // Sorted: 29 at 5 ms, 30 at 6 ms, 1 at 20 ms. The 30th of 60 is 6 ms; the 99th
+    // percentile (rank 60) is the one slow tick.
+    assert_eq!(plateau.total.quantile(0.5), 6000);
+    assert_eq!(plateau.total.quantile(0.99), 20_000);
+    assert_eq!(plateau.total.max(), 20_000);
+    assert_eq!(plateau.link_bytes_p99_max, 900);
+    assert_eq!(
+        plateau.db_full_sends, 0,
+        "refusals before the plateau do not count"
+    );
+    assert_eq!(plateau.private_bytes_max, 2_097_152);
+}
+
+#[test]
+fn the_verdict_lists_every_failed_check() {
+    let good_end = analysis::bots_end(
+        "{\"kind\":\"header\"}\n{\"kind\":\"end\",\"joined\":10,\"refused\":0,\"failed\":0,\
+         \"saturated\":false,\"thread_failures\":0,\"join_p99_ms\":300}",
+    )
+    .unwrap();
+    let fast = analysis::server_plateau(
+        &(0..6)
+            .map(|_| interval(10, "[[3000,30]]", 0))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        10,
+        0,
+    )
+    .unwrap();
+    assert!(analysis::failures(10, &fast, &good_end, 5).is_empty());
+
+    let slow = analysis::server_plateau(
+        &(0..6)
+            .map(|i| {
+                interval(
+                    10,
+                    &format!("[[{},30],[{},1]]", TICK_P99_BUDGET_US + 1, TICK_US + 1),
+                    i,
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+        10,
+        0,
+    )
+    .unwrap();
+    let bad_end = analysis::BotsEnd {
+        joined: 9,
+        refused: 1,
+        saturated: true,
+        ..good_end
+    };
+    let failed = analysis::failures(10, &slow, &bad_end, 7);
+    assert_eq!(failed.len(), 7, "{failed:#?}");
+    assert!(
+        analysis::bots_end("{\"kind\":\"header\"}").is_err(),
+        "no end row"
+    );
+}
