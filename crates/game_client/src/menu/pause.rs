@@ -13,8 +13,12 @@
 //! Escape: one press does one thing. [`toggle_pause`] reads it in `PreUpdate`, after the input
 //! systems and the F3 chord reader, before the F4 free camera's own Escape (`RunFixedMainLoop`):
 //! while the free camera is on, Escape only leaves it (the pause neither opens nor closes),
-//! and while a text field has focus it opens nothing. Run before `StateTransition`, the pause
-//! opens in the frame of the press, before any gameplay system of that frame reads the keys.
+//! and while a text field has focus it opens nothing. While the command console is open its
+//! Escape closes the console only: `crate::console::swallow_keys` runs first and hides the
+//! key, and [`toggle_pause`] also ignores Escape while the console is open (Bevy's text field
+//! blurs on Escape during its focus dispatch, so "a field has focus" no longer holds here).
+//! Run before `StateTransition`, the pause opens in the frame of the press, before any
+//! gameplay system of that frame reads the keys.
 //!
 //! With `LocalWorld` it also offers "Open to LAN" (steps LAN-1 and LAN-2c) and a line
 //! following `LanStatus` (the address and the access code once open).
@@ -78,7 +82,9 @@ pub fn plugin(app: &mut App) {
                 .run_if(state_exists::<Pause>)
                 .after(InputSystems)
                 // F3+Escape is a chord: its Escape is swallowed first.
-                .after(crate::debug::chord::read_chords),
+                .after(crate::debug::chord::read_chords)
+                // The console's Escape closes the console and nothing else.
+                .after(crate::console::swallow_keys),
         )
         .add_systems(
             OnEnter(Pause::Paused),
@@ -98,14 +104,19 @@ pub fn plugin(app: &mut App) {
 }
 
 /// Escape opens the pause in game and closes it (Resume) while it is open; neither while the
-/// F4 free camera is on (its Escape leaves it) nor while a text field has focus.
+/// F4 free camera is on (its Escape leaves it), while a text field has focus, nor while the
+/// command console is open (its Escape closes it).
 fn toggle_pause(
     keys: Res<'_, ButtonInput<KeyCode>>,
     controls: PlayerControls<'_, '_>,
     pause: Res<'_, State<Pause>>,
     mut next: ResMut<'_, NextState<Pause>>,
 ) {
-    if !keys.just_pressed(KeyCode::Escape) || !controls.camera_attached() || controls.typing() {
+    if !keys.just_pressed(KeyCode::Escape)
+        || !controls.camera_attached()
+        || controls.typing()
+        || controls.console_open()
+    {
         return;
     }
     next.set_if_different(match pause.get() {

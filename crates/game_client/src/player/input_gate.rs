@@ -5,13 +5,17 @@
 //!
 //! - the F4 free camera is on (it owns the keys and the mouse, `debug::free_camera`);
 //! - the game is paused ([`Pause::Paused`], the pause menu);
+//! - the command console is open ([`Console::Open`]): even when a click on the world took the
+//!   focus from its field for a frame, the keys are its text;
 //! - a text field has input focus: a `TextInput` consumes its keys for the text, but Bevy's
 //!   `ButtonInput<KeyCode>` still sees them pressed, so typing "w" would also walk.
 //!
 //! Off, the movement input is still written and sent every tick with no button
 //! (`control::write_move_input` reads [`PlayerControls::active`]): the player stands still,
 //! the server and prediction keep ticking. The fly toggle and fly speed are modes, not keys:
-//! still sent. F3 chords and F4 stay usable.
+//! still sent. F3 chords and F4 stay usable, except while the console is open (it hides
+//! every key from `ButtonInput<KeyCode>`; F3 chords still fire there, from the keyboard's
+//! messages).
 
 use bevy::camera_controller::free_camera::FreeCameraState;
 use bevy::ecs::system::SystemParam;
@@ -19,15 +23,17 @@ use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
 use bevy::text::EditableText;
 
+use crate::console::Console;
 use crate::menu::Pause;
 
 /// What decides whether the player's controls are on. Read-only, so it also makes a run
-/// condition. Every part is optional: a headless app without a free camera, a pause state or
-/// input focus has its controls on.
+/// condition. Every part is optional: a headless app without a free camera, a pause or console
+/// state or input focus has its controls on.
 #[derive(SystemParam)]
 pub struct PlayerControls<'w, 's> {
     free_cameras: Query<'w, 's, &'static FreeCameraState>,
     pause: Option<Res<'w, State<Pause>>>,
+    console: Option<Res<'w, State<Console>>>,
     focus: Option<Res<'w, InputFocus>>,
     text_fields: Query<'w, 's, (), With<EditableText>>,
 }
@@ -46,6 +52,13 @@ impl PlayerControls<'_, '_> {
             .is_some_and(|pause| *pause.get() == Pause::Paused)
     }
 
+    /// The command console is open.
+    pub fn console_open(&self) -> bool {
+        self.console
+            .as_ref()
+            .is_some_and(|console| *console.get() == Console::Open)
+    }
+
     /// A text field has input focus: the keys are its text.
     pub fn typing(&self) -> bool {
         self.focus
@@ -56,7 +69,7 @@ impl PlayerControls<'_, '_> {
 
     /// The player's controls read the keys and the mouse.
     pub fn active(&self) -> bool {
-        self.camera_attached() && !self.paused() && !self.typing()
+        self.camera_attached() && !self.paused() && !self.console_open() && !self.typing()
     }
 }
 

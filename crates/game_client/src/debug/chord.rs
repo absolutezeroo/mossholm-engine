@@ -31,6 +31,14 @@ pub struct ChordState {
     swallowed: Vec<KeyCode>,
 }
 
+impl ChordState {
+    /// Whether the F3 modifier is held, read from the keyboard's messages: right even when
+    /// another reader (the console) hid it from `ButtonInput<KeyCode>`.
+    pub fn held(&self) -> bool {
+        self.held
+    }
+}
+
 pub fn plugin(app: &mut App) {
     app.init_resource::<ChordState>()
         .add_systems(PreUpdate, read_chords.after(InputSystems));

@@ -6,6 +6,7 @@
 
 mod app_state;
 mod character;
+mod console;
 pub mod content;
 mod coords;
 mod debug;
@@ -142,7 +143,13 @@ pub fn build_app(
             terrain::slabs::plugin,
             toon::plugin,
         ))
-        .add_plugins((player::plugin, debug::plugin, ui::plugin, menu::plugin))
+        .add_plugins((
+            player::plugin,
+            debug::plugin,
+            ui::plugin,
+            menu::plugin,
+            console::plugin,
+        ))
         .insert_resource(ClearColor(SKY))
         .insert_resource(GlobalAmbientLight {
             color: Color::WHITE,

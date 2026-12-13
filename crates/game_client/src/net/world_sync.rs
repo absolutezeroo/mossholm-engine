@@ -24,6 +24,7 @@ use game_voxel::{
 use lightyear::prelude::client::Disconnect;
 use lightyear::prelude::{MessageReceiver, MessageSender};
 
+use crate::console::CommandReplied;
 use crate::net::edits::PredictedEdits;
 use crate::net::view_distance::GrantedViewDistance;
 
@@ -36,6 +37,8 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<ChunkRevisions>()
         .init_resource::<PredictedEdits>()
         .init_resource::<WorldInbox>()
+        // Command replies, for the console (read only by the windowed client's).
+        .add_message::<CommandReplied>()
         // Not before the handshake installs the registry (step N8-5).
         .add_systems(
             Update,
@@ -198,6 +201,7 @@ fn apply_world_messages(
     mut revisions: ResMut<'_, ChunkRevisions>,
     mut predicted: ResMut<'_, PredictedEdits>,
     mut granted: ResMut<'_, GrantedViewDistance>,
+    mut replies: MessageWriter<'_, CommandReplied>,
     mut chunks: ChunkMeshes<'_, '_>,
     mut commands: Commands<'_, '_>,
 ) {
@@ -259,11 +263,16 @@ fn apply_world_messages(
                 granted.set_if_neq(GrantedViewDistance(Some(chunks)));
                 debug!(chunks, "view distance granted by the server");
             }
-            // ponytail: shown by the console from step D5-7; nothing sends commands yet.
+            // Shown by the console, matched to its request by id (`crate::console`).
             WorldToClient::CommandReply {
                 request_id,
                 outcome,
-            } => debug!(request_id, ?outcome, "command reply"),
+            } => {
+                replies.write(CommandReplied {
+                    request_id,
+                    outcome,
+                });
+            }
         }
         if let Some(block) = arrivals.unknown_block {
             invalid_from = Some((link, block));
