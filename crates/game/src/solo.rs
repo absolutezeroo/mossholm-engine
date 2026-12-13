@@ -184,6 +184,7 @@ fn listed(worlds_dir: &std::path::Path) -> Result<Vec<WorldEntry>, String> {
             name: world.name,
             last_played: world.last_played,
             allow_cheats: world.allow_cheats,
+            cheats_used: world.cheats_used,
             status: match world.status {
                 world_store::WorldStatus::Ready => WorldStatus::Ready,
                 world_store::WorldStatus::Locked => WorldStatus::Locked,

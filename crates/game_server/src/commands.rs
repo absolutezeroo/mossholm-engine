@@ -37,6 +37,7 @@ pub use limiter::{
     DEFAULT_COMMAND_MAX_BYTES, DEFAULT_COMMAND_REFILL_TICKS, DEFAULT_COMMAND_SILENCE_AFTER,
 };
 
+use crate::cheats::CheatMark;
 use crate::command::{
     ArgValue, CommandError, CommandErrorKind, CommandSpec, CommandSpecs, SpecError, parse,
 };
@@ -356,11 +357,15 @@ fn run(
         .map(|parsed| {
             let spec = registry.specs.get(&parsed.name);
             let privileged = spec.is_some_and(|spec| spec.capability != BASIC);
+            let cheat = spec
+                .and_then(|spec| server.capabilities.id(&spec.capability))
+                .and_then(|id| server.capabilities.def(id))
+                .is_some_and(|def| def.cheat);
             let handler = registry.handlers.get(&parsed.name).copied();
-            (parsed, handler, privileged)
+            (parsed, handler, privileged, cheat)
         })
     };
-    let (parsed, handler, privileged) = match parsed {
+    let (parsed, handler, privileged, cheat) = match parsed {
         Ok(found) => found,
         Err(error) => return failed(failure_of(&error), error.span.start, error.span.end),
     };
@@ -378,6 +383,13 @@ fn run(
         world.run_system_with(handler, call)
     }));
     let ok = matches!(result, Ok(Ok(Ok(_))));
+    // A cheat command that did what it was asked marks the world (step D5-5a2).
+    if ok
+        && cheat
+        && let Some(mut mark) = world.get_resource_mut::<CheatMark>()
+    {
+        mark.note();
+    }
     if privileged {
         info!(player_id = ?player, role = %rights.role, command = %parsed.name, ok, "privileged command");
     } else {

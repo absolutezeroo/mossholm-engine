@@ -25,6 +25,8 @@ pub struct WorldEntry {
     pub status: WorldStatus,
     /// Whether it allows cheats (chosen when it was created, ADR 0031).
     pub allow_cheats: bool,
+    /// Whether a cheat was ever used in it (step D5-5a2).
+    pub cheats_used: bool,
 }
 
 /// Whether a listed world can be played or deleted now.
@@ -71,6 +73,17 @@ pub enum SoloRequest {
 
 /// A row's mention of a world that allows cheats.
 pub const CHEATS_ALLOWED: &str = "Cheats allowed";
+/// A row's mention of a world where a cheat was used.
+pub const CHEATS_USED: &str = "Cheats used";
+
+/// What a row says of a world's cheats: used, else allowed, else nothing.
+fn cheats_text(world: &WorldEntry) -> Option<String> {
+    if world.cheats_used {
+        Some(CHEATS_USED.to_owned())
+    } else {
+        world.allow_cheats.then(|| CHEATS_ALLOWED.to_owned())
+    }
+}
 
 /// What a Solo screen button does.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
@@ -229,7 +242,7 @@ fn show_worlds(
         for world in &list.worlds {
             let details = [
                 Some(last_played_text(world.last_played, now)),
-                world.allow_cheats.then(|| CHEATS_ALLOWED.to_owned()),
+                cheats_text(world),
                 status_text(&world.status),
             ]
             .into_iter()

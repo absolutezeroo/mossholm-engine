@@ -56,6 +56,11 @@ pub struct ResolvedRole {
 pub enum RoleError {
     #[error("role `{0}` is defined twice")]
     Duplicate(String),
+    #[error(
+        "`{0}` is not a role id (1 to {max} of a-z, 0-9, `_`)",
+        max = game_persistence::MAX_ROLE_LEN
+    )]
+    InvalidId(String),
     #[error("role `{0}` has the unknown parent `{1}`")]
     UnknownParent(String, String),
     #[error("roles `{0}` and its parents form a cycle")]
@@ -81,6 +86,11 @@ impl Roles {
     ) -> Result<(Self, Vec<String>), RoleError> {
         let mut by_id: BTreeMap<&str, &RoleDef> = BTreeMap::new();
         for def in defs {
+            // A role assigned to a player is stored by its id (step D5-5b): an id the table
+            // refuses would halt the world's saves at the first assignment.
+            if !game_persistence::valid_role(&def.id) {
+                return Err(RoleError::InvalidId(def.id.clone()));
+            }
             if by_id.insert(def.id.as_str(), def).is_some() {
                 return Err(RoleError::Duplicate(def.id.clone()));
             }

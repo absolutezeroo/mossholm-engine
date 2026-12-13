@@ -939,10 +939,6 @@ fn a_commit_failed_during_the_final_save_halts_the_chunk_saves() {
         DEFAULT_CHECKPOINT_EDITS,
         Tick(0),
     );
-    #[expect(
-        clippy::result_large_err,
-        reason = "the closure hands `DbClient::try_send`'s result back as is"
-    )]
     saves.send_with(&messages_with(pos, 1, 4), DUE_ONLY, |request| {
         client.try_send(request)
     });

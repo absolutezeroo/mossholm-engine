@@ -41,8 +41,10 @@ pub use acquire::{RestoreError, UnreadableChunk};
 pub(crate) use database::log_database;
 pub use database::{
     ContentChange, DATABASE_FILE, DatabaseReport, LoadedWorld, OpenedStore, WorldCloser,
-    WorldDatabase, WorldDatabaseError, WorldLoads, WorldPlayerLoads, open_world_database,
+    WorldDatabase, WorldDatabaseError, WorldLoads, WorldPlayerLoads, WorldRules,
+    open_world_database,
 };
+pub(crate) use folder::utc_now;
 pub use folder::{
     DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, LOCK_FILE, MAX_WORLD_NAME_LEN, Mismatch, OpenedWorld,
     PackWorldgen, WORLD_FILE, WORLD_FORMAT_VERSION, WorldFolderError, WorldLock, WorldMeta,

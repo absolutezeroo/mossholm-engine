@@ -322,3 +322,30 @@ fn a_new_worlds_cheats_are_written_and_listed() {
     assert_eq!(allowed(&cheats), Some(true));
     assert_eq!(allowed(&plain), Some(false));
 }
+
+/// Step D5-5a2: the list reads whether a cheat was used from the world's database, without
+/// opening the world.
+#[test]
+fn the_list_says_whether_a_cheat_was_used() {
+    let temp = TempDir::new("store", "cheats-used");
+    let content = core_pack();
+    let id = create(&NewWorld {
+        allow_cheats: true,
+        ..new_world(&temp.0, "Creative", Some(1), &content)
+    })
+    .unwrap();
+    let used = |temp: &TempDir| list(&temp.0).unwrap()[0].cheats_used;
+    // Never started: no database, no mark.
+    assert!(!used(&temp));
+    let path = temp.0.join(&id).join(DATABASE_FILE);
+    let mut db =
+        game_persistence::WorldDb::open(&path, game_persistence::DbSettings::default()).unwrap();
+    assert!(!used(&temp), "started, no cheat yet");
+    db.client
+        .set_meta_blocking(MetaKey::CheatsUsed, "2026-12-13T10:00:00Z".to_owned())
+        .unwrap();
+    // Read while the world is open, then closed.
+    assert!(used(&temp));
+    db.writer.shutdown().unwrap();
+    assert!(used(&temp));
+}

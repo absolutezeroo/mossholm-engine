@@ -149,10 +149,13 @@ pub(crate) async fn try_commit(db: &Database, batch: TickBatch) -> Result<Outcom
 }
 
 /// A parameter of [`execute`].
+#[derive(Debug)]
 pub(crate) enum Value {
     Int(i64),
     Text(&'static str),
     Blob(Vec<u8>),
+    /// SQL `NULL`.
+    Null,
 }
 
 /// Integer parameters of [`execute`].
@@ -172,6 +175,7 @@ pub(crate) async fn execute(
             Value::Int(value) => query.bind(value),
             Value::Text(value) => query.bind(value),
             Value::Blob(value) => query.bind(value),
+            Value::Null => query.bind(None::<i64>),
         };
     }
     query

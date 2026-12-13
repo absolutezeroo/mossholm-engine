@@ -29,6 +29,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use game_content::config::{ConfigOrigin, Sourced};
+use game_persistence::MetaKey;
 use game_voxel::BlockRegistry;
 
 use super::DATABASE_FILE;
@@ -61,6 +62,9 @@ pub struct WorldEntry {
     pub status: WorldStatus,
     /// Whether it allows cheats (its `world.ron`; `false` when unreadable).
     pub allow_cheats: bool,
+    /// Whether a cheat was ever used in it (its database's `cheats_used`, read without opening
+    /// it; `false` when never started or unreadable: one world's database never hides the list).
+    pub cheats_used: bool,
 }
 
 /// Whether a listed world can be opened now.
@@ -241,6 +245,7 @@ pub fn list(worlds_dir: &Path) -> Result<Vec<WorldEntry>, StoreError> {
             last_played,
             status,
             allow_cheats,
+            cheats_used: allow_cheats && cheats_used(&dir),
         });
     }
     worlds.sort_by(|a, b| {
@@ -402,4 +407,11 @@ pub fn delete(worlds_dir: &Path, id: &str) -> Result<(), StoreError> {
     let lock_path = dir.join(LOCK_FILE);
     fs::remove_file(&lock_path).map_err(io_error("deleting", &lock_path))?;
     fs::remove_dir(&dir).map_err(io_error("deleting", &dir))
+}
+
+/// Whether `dir`'s database records a cheat used ([`game_persistence::peek_meta`]): a read-only
+/// look that never creates nor changes a file. An unreadable database reads as no.
+fn cheats_used(dir: &Path) -> bool {
+    game_persistence::peek_meta(&dir.join(DATABASE_FILE), MetaKey::CheatsUsed)
+        .is_ok_and(|value| value.is_some())
 }

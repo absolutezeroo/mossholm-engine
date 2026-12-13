@@ -1,21 +1,22 @@
-//! The tick commit (steps S4b-2 and S4c-2): one [`TickBatch`] in one `BEGIN IMMEDIATE`
-//! transaction, in the order new players, joins, journal rows, checkpoints, player saves; the
+//! The tick commit (steps S4b-2, S4c-2 and D5-5b): one [`TickBatch`] in one `BEGIN IMMEDIATE`
+//! transaction, in the order new players, joins, journal rows, checkpoints, player saves,
+//! permission changes; the
 //! journal halted by any failure; the kill points between the steps; the rows' timestamps.
-//! What each step writes is in `chunks.rs` and `players.rs`.
+//! What each step writes is in `chunks.rs`, `players.rs` and `permissions.rs`.
 
 use std::sync::atomic::Ordering;
 
 use sqlx::{Sqlite, Transaction};
 
-use super::{Database, chunks, players, rollback};
+use super::{Database, chunks, permissions, players, rollback};
 use crate::chunk::SavedChunk;
 use crate::{DbError, TickBatch, failpoints};
 
 impl Database {
     /// Commits `batch` in one `BEGIN IMMEDIATE` transaction: the journal rows first, numbered
     /// from the next `seq`, then each checkpoint (upsert of the chunk's row, then deletion of
-    /// all its journal rows), with the batch's players around them. An empty batch writes
-    /// nothing.
+    /// all its journal rows), with the batch's players around them and its permission changes
+    /// last (each with its audit row). An empty batch writes nothing.
     ///
     /// The batch is checked before anything is written ([`DbError::InvalidBatch`]). Any
     /// failure rolls the whole tick back **and halts the journal**: every later `CommitTick`
@@ -39,6 +40,7 @@ impl Database {
     async fn try_commit_tick(&self, batch: &TickBatch) -> Result<Vec<SavedChunk>, DbError> {
         chunks::check(batch)?;
         players::check(batch)?;
+        permissions::check(batch)?;
         let now_ms = now_ms();
         let mut tx = self.writer.begin_with("BEGIN IMMEDIATE").await?;
         match self.write_tick(&mut tx, batch, now_ms).await {
@@ -77,6 +79,8 @@ impl Database {
         failpoints::point(failpoints::TICK_CHUNKS_WRITTEN);
         // The players at the end of the tick, in the world state this transaction holds.
         players::write_saves(tx, &batch.player_saves, now_ms).await?;
+        // Roles and grants last: each cites a player whose row exists by now.
+        permissions::write(tx, &batch.permissions, now_ms).await?;
         Ok(())
     }
 }

@@ -46,7 +46,7 @@ fn a_request_round_trips_through_the_writer_thread() {
     assert!(matches!(client.try_recv(), Err(DbError::Closed)));
     assert!(matches!(
         client.try_send(Request::Flush),
-        Err(SendError::Closed(Request::Flush))
+        Err(SendError::Closed(request)) if *request == Request::Flush
     ));
 }
 
@@ -102,7 +102,7 @@ fn a_full_queue_refuses_without_waiting() {
     assert_eq!(client.try_send(Request::Flush).unwrap(), RequestId(0));
     assert_eq!(client.try_send(Request::BlockNames).unwrap(), RequestId(1));
     match client.try_send(set("x")) {
-        Err(SendError::Full(request)) => assert_eq!(request, set("x")),
+        Err(SendError::Full(request)) => assert_eq!(*request, set("x")),
         other => panic!("expected Full, got {other:?}"),
     }
     // A refused request takes no id and is not pending, but it is counted.
@@ -111,7 +111,7 @@ fn a_full_queue_refuses_without_waiting() {
     drop(requests_rx);
     assert!(matches!(
         client.try_send(Request::Flush),
-        Err(SendError::Closed(Request::Flush))
+        Err(SendError::Closed(request)) if *request == Request::Flush
     ));
     assert!(matches!(client.try_recv(), Ok(None)));
 }

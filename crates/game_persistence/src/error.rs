@@ -108,6 +108,11 @@ pub enum DbError {
         player: PlayerId,
         session: PlayerSession,
     },
+    /// A permission change expected a row that is not there (clearing a role nobody stored,
+    /// revoking a grant nobody holds, step D5-5b): the server and the database diverged, the
+    /// tick fails and the journal halts, never a silent repair.
+    #[error("world database: player {} has no {what} to remove", .player.get())]
+    NotGranted { player: PlayerId, what: String },
 }
 
 impl DbError {
@@ -117,13 +122,14 @@ impl DbError {
     }
 }
 
-/// A request [`crate::DbClient::try_send`] could not queue; it is given back.
+/// A request [`crate::DbClient::try_send`] could not queue; it is given back, boxed (a tick's
+/// batch is large, and this path is rare).
 #[derive(Debug, thiserror::Error)]
 pub enum SendError {
     /// The writer is behind (a slow or stalled disk): the caller decides (refuse the action,
     /// retry next tick), never waits.
     #[error("the world database queue is full")]
-    Full(Request),
+    Full(Box<Request>),
     #[error("the world database writer has stopped")]
-    Closed(Request),
+    Closed(Box<Request>),
 }

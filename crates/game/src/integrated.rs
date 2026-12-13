@@ -570,6 +570,7 @@ fn run_world(
     mut metrics: ServerMetricsPublisher,
 ) -> anyhow::Result<()> {
     let spawn = game_server::generate_world(&config, &world)?;
+    let rules = world.rules();
 
     let mut app = App::new();
     game_server::add_server_plugins(&mut app, &config)
@@ -591,7 +592,7 @@ fn run_world(
         // comes from its own token service, signed with the per-session key. Never on a
         // dedicated server, whose tokens anyone with the dev key mints.
         .insert_resource(game_server::LanIdentities);
-    game_server::insert_world_rules(&mut app, &world.meta);
+    game_server::insert_world_rules(&mut app, rules);
     game_server::insert_world_registry(&mut app, world.registry)
         .context("building the registry snapshot the client receives")?;
     // Never blocks the tick: a latest-wins mailbox (INV-09).

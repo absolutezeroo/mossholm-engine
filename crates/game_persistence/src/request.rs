@@ -17,6 +17,10 @@ pub enum MetaKey {
     /// The content hash of the world's block registry (ADR 0012) when the world was last
     /// opened, as `game_content::ContentHash` displays it: a change is logged.
     ContentHash,
+    /// When a cheat was first used in this world (ADR 0031, step D5-5a2), UTC
+    /// `YYYY-MM-DDTHH:MM:SSZ`; absent while none ever was. Written once, by the server; the
+    /// world list shows it ([`peek_meta`](crate::peek_meta)).
+    CheatsUsed,
 }
 
 impl MetaKey {
@@ -24,6 +28,7 @@ impl MetaKey {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::ContentHash => "content_hash",
+            Self::CheatsUsed => "cheats_used",
         }
     }
 }

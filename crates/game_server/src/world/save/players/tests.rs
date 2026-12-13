@@ -49,10 +49,6 @@ fn committed(request: u64) -> Reply {
 }
 
 /// Sends the tick's batch as request `request` and returns it.
-#[expect(
-    clippy::result_large_err,
-    reason = "the fake writer answers like `DbClient::try_send`, which gives a refused request back"
-)]
 fn send(saves: &mut ChunkSaves, request: u64) -> Option<TickBatch> {
     let mut sent = None;
     saves.send_with(&ChunkMessages::default(), DUE_ONLY, |message| {
@@ -97,15 +93,11 @@ fn players_ride_the_tick_batch_and_clear_on_their_last_request_only() {
 /// A full queue keeps the batch, its player rows with it: unconfirmed (not sent) until the
 /// carried batch goes, then until its own confirmation.
 #[test]
-#[expect(
-    clippy::result_large_err,
-    reason = "the fake writer answers like `DbClient::try_send`, which gives a refused request back"
-)]
 fn a_refused_batch_keeps_its_players_unconfirmed_until_sent_and_confirmed() {
     let mut saves = ChunkSaves::default();
     assert!(saves.record_new_player(new_player(3)));
     saves.send_with(&ChunkMessages::default(), DUE_ONLY, |request| {
-        Err(SendError::Full(request))
+        Err(SendError::Full(Box::new(request)))
     });
     assert!(saves.is_player_unconfirmed(id(3)));
     assert!(saves.has_unsent());
@@ -149,15 +141,11 @@ fn without_a_database_players_are_never_unconfirmed() {
 /// is not in that batch: the carried batch's confirmation must not clear the player, whose
 /// latest row is still pending (a join would read an older row, INV-28).
 #[test]
-#[expect(
-    clippy::result_large_err,
-    reason = "the fake writer answers like `DbClient::try_send`, which gives a refused request back"
-)]
 fn a_row_recorded_while_its_batch_is_carried_keeps_the_player_unconfirmed() {
     let mut saves = ChunkSaves::default();
     assert!(saves.record_new_player(new_player(8)));
     saves.send_with(&ChunkMessages::default(), DUE_ONLY, |request| {
-        Err(SendError::Full(request))
+        Err(SendError::Full(Box::new(request)))
     });
     // A later row of the same player, recorded behind the carried batch (as S4c-7's saves
     // will be; recorded on the rows directly, past the tick-side guards).
@@ -245,15 +233,11 @@ fn a_later_save_of_a_player_replaces_the_pending_one() {
 /// leave save goes in the next batch, never merged with the carried one, and the player stays
 /// unconfirmed until that later batch is confirmed.
 #[test]
-#[expect(
-    clippy::result_large_err,
-    reason = "the fake writer answers like `DbClient::try_send`, which gives a refused request back"
-)]
 fn a_leave_save_while_a_batch_is_carried_goes_in_the_next_one() {
     let mut saves = ChunkSaves::default();
     assert!(saves.record_player_save(save(1, 3)));
     saves.send_with(&ChunkMessages::default(), DUE_ONLY, |request| {
-        Err(SendError::Full(request))
+        Err(SendError::Full(Box::new(request)))
     });
     // It leaves meanwhile.
     assert!(saves.record_player_save(save(1, 9)));

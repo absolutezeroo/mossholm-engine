@@ -91,6 +91,28 @@ pub struct DatabaseReport {
     pub content_hash: ContentHash,
     /// That hash against the one stored when the world was last opened.
     pub content: ContentChange,
+    /// When a cheat was first used in this world (`world_meta` `cheats_used`, UTC), if ever
+    /// (ADR 0031, step D5-5a2).
+    pub cheats_used: Option<String>,
+}
+
+/// The opened world's own rules, for [`crate::insert_world_rules`] (ADR 0031).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct WorldRules {
+    /// Its `world.ron`'s `allow_cheats`.
+    pub allow_cheats: bool,
+    /// Its database records a cheat used.
+    pub cheats_used: bool,
+}
+
+impl LoadedWorld {
+    /// This world's rules: take them before moving its resources into the app.
+    pub fn rules(&self) -> WorldRules {
+        WorldRules {
+            allow_cheats: self.meta.allow_cheats,
+            cheats_used: self.report.cheats_used.is_some(),
+        }
+    }
 }
 
 /// The content hash against the one stored when the world was last opened.
@@ -219,6 +241,7 @@ pub fn open_world_database(
             .set_meta_blocking(MetaKey::ContentHash, hash_text)
             .map_err(request)?;
     }
+    let cheats_used = client.meta_blocking(MetaKey::CheatsUsed).map_err(request)?;
     Ok(OpenedStore {
         world: LoadedWorld {
             dir,
@@ -237,6 +260,7 @@ pub fn open_world_database(
                 placeholders: blocks.placeholders,
                 content_hash,
                 content: content_change,
+                cheats_used,
             },
         },
         closer,

@@ -1,17 +1,18 @@
 //! [`TickBatch`]: what one server tick saves, committed in one `BEGIN IMMEDIATE` transaction
 //! (ADR 0024's ordered stream; ADR 0006 amendments "chunk persistence design" and "player
-//! persistence design"): its new players, their joins, its chunk edits and checkpoints, then
-//! its player saves. After a crash the database holds every tick up to some tick, whole, and
+//! persistence design"): its new players, their joins, its chunk edits and checkpoints, its
+//! player saves, then its permission changes, each with its audit row (step D5-5b). After a crash the database holds every tick up to some tick, whole, and
 //! none after it, so a player is never saved in a world state that was not saved. The rows
 //! themselves are chunk types (`chunk/batch.rs`) and player types (`player/batch.rs`).
 
 use crate::chunk::{Checkpoint, JournalEdit};
+use crate::permission::PermissionChange;
 use crate::player::{NewPlayer, PlayerJoin, PlayerSave};
 
 /// What a tick saves, in the order it is written: new players first (anything citing a
 /// player comes after its row), then joins, the block edits in the order the server applied
 /// them, the checkpoints chosen for the tick (each holding the chunk's bytes at the end of the
-/// tick, every edit of the tick included), then the player saves.
+/// tick, every edit of the tick included), the player saves, then the permission changes.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct TickBatch {
     pub new_players: Vec<NewPlayer>,
@@ -19,6 +20,9 @@ pub struct TickBatch {
     pub edits: Vec<JournalEdit>,
     pub checkpoints: Vec<Checkpoint>,
     pub player_saves: Vec<PlayerSave>,
+    /// Changes of players' roles and grants (step D5-5b), in the order the server made them,
+    /// each with its audit row.
+    pub permissions: Vec<PermissionChange>,
 }
 
 impl TickBatch {
@@ -30,5 +34,6 @@ impl TickBatch {
             && self.edits.is_empty()
             && self.checkpoints.is_empty()
             && self.player_saves.is_empty()
+            && self.permissions.is_empty()
     }
 }

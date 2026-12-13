@@ -14,7 +14,10 @@
 //! from `OpenInfo::next_player` up), joined again (session + 1), saved with a new snapshot
 //! (any `i32` position, any yaw, flying or not), every batch valid (one creation or join and
 //! one save per player a tick, a save at the session the player ends the tick in); most ticks
-//! carry players and blocks, some blocks only, a few players only. It prints `sent N` before
+//! carry players and blocks, some blocks only, a few players only. One tick in three with
+//! players also carries a permission change (step D5-5b, a sequence of its own): a role set,
+//! replaced or cleared, a grant given, renewed or revoked, by the console or a player,
+//! always valid. It prints `sent N` before
 //! tick `N` is handed to the writer and `acked N` once its `TickCommitted` is read. The parent
 //! kills it (`Child::kill`: `TerminateProcess` on Windows, `SIGKILL` on Unix) after a seeded
 //! number of acknowledged ticks, then reopens the world the way a restarted server does
@@ -32,7 +35,8 @@
 //!   `acked <= N <= sent`, chunks and players at the **same** `N`: every block of every chunk
 //!   and its revision, as many chunks as the model saved, and every player (its id, identity,
 //!   session and snapshot, read through `PlayerLoads` as the server does) and no other
-//!   (`player` and `player_identity` rows counted): whole ticks, in order, none lost once
+//!   (`player` and `player_identity` rows counted), and its roles, grants and audit rows at
+//!   that same `N` (step D5-5b): whole ticks, in order, none lost once
 //!   acknowledged (WAL makes a commit durable across a process crash whatever `synchronous`
 //!   says).
 //!
@@ -77,6 +81,7 @@ use game_persistence::{
     JournalEdit, NewPlayer, OpenInfo, Outcome, PlayerJoin, PlayerLookup, PlayerSave, PlayerSession,
     PlayerSnapshot, Request, SendError, StoredPlayer, TickBatch, WorldDb, failpoints,
 };
+use game_persistence::{PermissionActor, PermissionChange};
 use game_protocol::{ChunkPayload, EncodedChunk, PlayerId};
 use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos, SubBlockPos};
 
@@ -149,7 +154,14 @@ struct ModelChunk {
 struct ModelPlayer {
     identity: IdentityKey,
     stored: StoredPlayer,
+    /// Its stored role and grants (step D5-5b), as the permission tables hold them.
+    role: Option<String>,
+    grants: BTreeMap<String, Option<i64>>,
 }
+
+/// Roles and capabilities the workload's permission changes use.
+const ROLES: [&str; 3] = ["moderator", "admin", "builder"];
+const CAPABILITIES: [&str; 3] = ["core.fly", "core.teleport", "mymod.warp.use"];
 
 /// The workload: what the database holds after each tick, and each tick's batch.
 struct Workload {
@@ -164,6 +176,11 @@ struct Workload {
     planned_players: usize,
     /// The next id to give (`OpenInfo::next_player` of a new world).
     next_player: PlayerId,
+    /// The permission changes' own sequence (step D5-5b): the chunk and player parts draw
+    /// the same numbers as before they were added.
+    permission_rng: Rng,
+    /// Rows of `permission_audit`: one per change.
+    audit_rows: i64,
 }
 
 impl Workload {
@@ -184,6 +201,8 @@ impl Workload {
             players: Vec::new(),
             planned_players,
             next_player: PlayerId::FIRST,
+            permission_rng: Rng(seed ^ 0x5045_524D_4953),
+            audit_rows: 0,
         }
     }
 
@@ -192,6 +211,7 @@ impl Workload {
     fn next_batch(&mut self) -> TickBatch {
         let mut batch = TickBatch::default();
         self.next_players(&mut batch);
+        self.next_permissions(&mut batch);
         let has_players = !batch.new_players.is_empty()
             || !batch.joins.is_empty()
             || !batch.player_saves.is_empty();
@@ -235,6 +255,8 @@ impl Workload {
                     session: PlayerSession::FIRST,
                     snapshot,
                 },
+                role: None,
+                grants: BTreeMap::new(),
             });
         }
         // Interval and leave saves: the newest snapshot of the tick.
@@ -248,6 +270,65 @@ impl Workload {
                 });
             }
         }
+    }
+
+    /// Now and then a change of one player's role or grants, valid as the server's: a role set
+    /// or replaced, cleared only when stored, a grant (with an end or not) given or renewed,
+    /// revoked only when held; by the console or by the first player. It may name a player
+    /// created this tick (written after its row). Rides a tick that has other rows too, so the
+    /// tick count stays readable from the chunks and players.
+    fn next_permissions(&mut self, batch: &mut TickBatch) {
+        let rng = &mut self.permission_rng;
+        if self.players.is_empty() || rng.below(3) != 0 {
+            return;
+        }
+        let index = rng.below(self.players.len() as u64) as usize;
+        let actor = if rng.below(2) == 0 {
+            PermissionActor::Console
+        } else {
+            PermissionActor::Player(self.players[0].stored.player)
+        };
+        let model = &mut self.players[index];
+        let target = model.stored.player;
+        let change = match rng.below(4) {
+            1 if model.role.is_some() => {
+                model.role = None;
+                PermissionChange::ClearRole { actor, target }
+            }
+            3 if !model.grants.is_empty() => {
+                let held = rng.below(model.grants.len() as u64) as usize;
+                let capability = model.grants.keys().nth(held).unwrap().clone();
+                model.grants.remove(&capability);
+                PermissionChange::Revoke {
+                    actor,
+                    target,
+                    capability,
+                }
+            }
+            0 | 1 => {
+                let role = ROLES[rng.below(ROLES.len() as u64) as usize].to_owned();
+                model.role = Some(role.clone());
+                PermissionChange::SetRole {
+                    actor,
+                    target,
+                    role,
+                }
+            }
+            _ => {
+                let capability =
+                    CAPABILITIES[rng.below(CAPABILITIES.len() as u64) as usize].to_owned();
+                let expires_ms = (rng.below(2) == 0).then(|| rng.below(1 << 40) as i64);
+                model.grants.insert(capability.clone(), expires_ms);
+                PermissionChange::Grant {
+                    actor,
+                    target,
+                    capability,
+                    expires_ms,
+                }
+            }
+        };
+        batch.permissions.push(change);
+        self.audit_rows += 1;
     }
 
     /// The tick's chunk rows (draws only from `rng`).
@@ -385,7 +466,7 @@ fn kill_child() {
                     break;
                 }
                 Err(SendError::Full(back)) => {
-                    request = back;
+                    request = *back;
                     drain(&mut client, &mut ticks);
                     std::thread::sleep(Duration::from_millis(1));
                 }
@@ -559,6 +640,39 @@ struct Found {
     players: Vec<(IdentityKey, StoredPlayer)>,
     /// Rows of the `player` table.
     player_rows: i64,
+    /// Every `player_role` row (player, role), in player order.
+    roles: Vec<(i64, String)>,
+    /// Every `player_capability` row (player, capability, end), in key order.
+    grants: Vec<(i64, String, Option<i64>)>,
+    /// Rows of `permission_audit`.
+    audit_rows: i64,
+}
+
+/// Whether the permission tables are the model's (step D5-5b): roles, grants and as many
+/// audit rows as changes.
+fn same_permissions(workload: &Workload, found: &Found) -> bool {
+    let roles: Vec<(i64, String)> = workload
+        .players
+        .iter()
+        .filter_map(|model| {
+            let role = model.role.clone()?;
+            Some((i64::from(model.stored.player.get()), role))
+        })
+        .collect();
+    let grants: Vec<(i64, String, Option<i64>)> = workload
+        .players
+        .iter()
+        .flat_map(|model| {
+            model.grants.iter().map(|(capability, end)| {
+                (
+                    i64::from(model.stored.player.get()),
+                    capability.clone(),
+                    *end,
+                )
+            })
+        })
+        .collect();
+    roles == found.roles && grants == found.grants && workload.audit_rows == found.audit_rows
 }
 
 /// The oracle (module documentation).
@@ -586,6 +700,15 @@ fn check(seed: u64, dir: &Path, acked: u32, sent: u32) {
         if same_revisions(&workload.chunks, &found.chunks)
             && same_players(&workload.players, &found)
         {
+            // The same tick count, whole: its permission changes rode its transaction.
+            assert!(
+                same_permissions(&workload, &found),
+                "seed {seed}: after {ticks} ticks, the chunks and players are right and the \
+                 permissions wrong: roles {:?}, grants {:?}, {} audit rows",
+                found.roles,
+                found.grants,
+                found.audit_rows
+            );
             assert!(
                 same_blocks(&workload.chunks, &found.chunks),
                 "seed {seed}: after {ticks} ticks, the revisions and the players are right and \
@@ -702,6 +825,9 @@ fn read(seed: u64, path: &Path) -> Found {
         saved,
         players,
         player_rows: rows.players,
+        roles: rows.roles,
+        grants: rows.grants,
+        audit_rows: rows.audit_rows,
     }
 }
 
@@ -716,6 +842,10 @@ struct PlayerRows {
     players: i64,
     /// Every `player_identity` row (provider, subject, player), in player id order.
     identities: Vec<(String, Vec<u8>, i64)>,
+    /// The permission tables (step D5-5b), in key order, and the audit rows.
+    roles: Vec<(i64, String)>,
+    grants: Vec<(i64, String, Option<i64>)>,
+    audit_rows: i64,
 }
 
 /// The player tables' rows a check counts or compares, read in SQL on `connection`.
@@ -746,11 +876,29 @@ async fn read_player_rows(connection: &mut sqlx::sqlite::SqliteConnection) -> Pl
     .fetch_all(&mut *connection)
     .await
     .unwrap();
+    let roles = sqlx::query_as("SELECT player, role FROM player_role ORDER BY player")
+        .fetch_all(&mut *connection)
+        .await
+        .unwrap();
+    let grants = sqlx::query_as(
+        "SELECT player, capability, expires_ms FROM player_capability \
+         ORDER BY player, capability",
+    )
+    .fetch_all(&mut *connection)
+    .await
+    .unwrap();
+    let audit_rows = sqlx::query_scalar("SELECT count(*) FROM permission_audit")
+        .fetch_one(&mut *connection)
+        .await
+        .unwrap();
     PlayerRows {
         foreign_keys,
         orphans,
         players,
         identities,
+        roles,
+        grants,
+        audit_rows,
     }
 }
 
@@ -812,7 +960,8 @@ fn kills_at_each_kill_point_leave_whole_ticks() {
 }
 
 /// The first seed from `from` (and its first tick within 150) whose tick creates a player,
-/// joins another, saves one, and writes journal rows and checkpoints: a kill inside it must
+/// joins another, saves one, writes journal rows and checkpoints, and changes a player's
+/// permissions (step D5-5b: written last, in the same transaction): a kill inside it must
 /// show none of them, a kill after its `COMMIT` all of them. Every tick passes every kill
 /// point once (no batch is empty), so the tick is the pass.
 fn tick_with_every_row(from: u64) -> (u64, u32) {
@@ -825,6 +974,7 @@ fn tick_with_every_row(from: u64) -> (u64, u32) {
                 && !batch.player_saves.is_empty()
                 && !batch.edits.is_empty()
                 && !batch.checkpoints.is_empty()
+                && !batch.permissions.is_empty()
             {
                 return (seed, tick);
             }

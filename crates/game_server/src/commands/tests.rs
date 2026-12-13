@@ -290,10 +290,13 @@ fn cheats_count_only_where_the_world_allows_them_the_host_included() {
 #[test]
 fn the_worlds_rules_set_whether_cheats_count() {
     let mut app = app();
-    let meta = |allow| crate::world::WorldMeta::new("w", 1, allow, "", String::new());
-    crate::insert_world_rules(&mut app, &meta(true));
+    let meta = |allow_cheats| crate::world::WorldRules {
+        allow_cheats,
+        cheats_used: false,
+    };
+    crate::insert_world_rules(&mut app, meta(true));
     assert!(app.world().resource::<ServerRights>().cheats_allowed);
-    crate::insert_world_rules(&mut app, &meta(false));
+    crate::insert_world_rules(&mut app, meta(false));
     assert!(!app.world().resource::<ServerRights>().cheats_allowed);
 }
 
@@ -301,7 +304,10 @@ fn the_worlds_rules_set_whether_cheats_count() {
 /// says (flying is a cheat); a world that allows them keeps the policy as configured.
 #[test]
 fn a_world_without_cheats_grants_no_flight() {
-    let meta = |allow| crate::world::WorldMeta::new("w", 1, allow, "", String::new());
+    let meta = |allow_cheats| crate::world::WorldRules {
+        allow_cheats,
+        cheats_used: false,
+    };
     let policy = crate::FlightPolicy {
         everyone: true,
         host: true,
@@ -309,9 +315,63 @@ fn a_world_without_cheats_grants_no_flight() {
     };
     let mut app = app();
     app.insert_resource(policy);
-    crate::insert_world_rules(&mut app, &meta(true));
+    crate::insert_world_rules(&mut app, meta(true));
     assert_eq!(*app.world().resource::<crate::FlightPolicy>(), policy);
-    crate::insert_world_rules(&mut app, &meta(false));
+    crate::insert_world_rules(&mut app, meta(false));
     let flight = *app.world().resource::<crate::FlightPolicy>();
     assert!(!flight.everyone && !flight.host, "{flight:?}");
+}
+
+/// Step D5-5a2: a cheat command that succeeded marks the world; one that failed, or a command
+/// that is not a cheat, does not.
+#[test]
+fn a_cheat_command_that_succeeded_marks_the_world() {
+    use crate::cheats::CheatMark;
+    let mut app = app();
+    app.world_mut()
+        .resource_mut::<ServerRights>()
+        .cheats_allowed = true;
+    app.init_resource::<CheatMark>();
+    let spec = |name: &str, capability: &str| CommandSpec {
+        name: name.to_owned(),
+        capability: capability.to_owned(),
+        description: String::new(),
+        args: Vec::new(),
+    };
+    app.add_command(
+        spec("soar", "core.fly"),
+        |_: In<CommandCall>| -> CommandResult { Ok(ReplyText::new("ok", &[])) },
+    )
+    .add_command(
+        spec("stall", "core.fly"),
+        |_: In<CommandCall>| -> CommandResult { Err(ReplyText::new("no", &[])) },
+    )
+    .add_command(
+        spec("boot", "core.kick"),
+        |_: In<CommandCall>| -> CommandResult { Ok(ReplyText::new("ok", &[])) },
+    );
+    let host = rights(&app, IdentityProvider::LocalHost);
+    let due = |app: &App| app.world().resource::<CheatMark>().is_due();
+    outcome(&mut app, &host, "boot");
+    assert!(!due(&app), "not a cheat");
+    outcome(&mut app, &host, "stall");
+    assert!(!due(&app), "a cheat that did nothing");
+    outcome(&mut app, &host, "soar");
+    assert!(due(&app));
+}
+
+/// Step D5-5a2: a world whose database records a cheat used starts with the mark recorded,
+/// so it is never sent again; one without starts unmarked.
+#[test]
+fn the_worlds_rules_carry_whether_a_cheat_was_used() {
+    use crate::cheats::CheatMark;
+    let mut app = app();
+    let rules = |cheats_used| crate::world::WorldRules {
+        allow_cheats: true,
+        cheats_used,
+    };
+    crate::insert_world_rules(&mut app, rules(true));
+    assert!(app.world().resource::<CheatMark>().is_recorded());
+    crate::insert_world_rules(&mut app, rules(false));
+    assert!(!app.world().resource::<CheatMark>().is_recorded());
 }

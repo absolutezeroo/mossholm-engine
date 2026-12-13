@@ -15,6 +15,7 @@ fn world(id: &str, status: WorldStatus) -> WorldEntry {
         last_played: None,
         status,
         allow_cheats: false,
+        cheats_used: false,
     }
 }
 
@@ -157,6 +158,27 @@ fn a_world_that_allows_cheats_says_so_in_its_row() {
             .filter(|text| text.contains(CHEATS_ALLOWED))
             .count(),
         1,
+        "{rows:?}"
+    );
+}
+
+/// Step D5-5a2: a world where a cheat was used says so instead of "allowed".
+#[test]
+fn a_world_where_a_cheat_was_used_says_so() {
+    let mut app = solo_app();
+    {
+        let mut list = app.world_mut().resource_mut::<WorldList>();
+        list.worlds[0].allow_cheats = true;
+        list.worlds[0].cheats_used = true;
+    }
+    app.update();
+    let rows = texts(&mut app);
+    assert!(
+        rows.iter().any(|text| text.contains(CHEATS_USED)),
+        "{rows:?}"
+    );
+    assert!(
+        !rows.iter().any(|text| text.contains(CHEATS_ALLOWED)),
         "{rows:?}"
     );
 }

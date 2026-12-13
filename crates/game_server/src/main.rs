@@ -109,7 +109,7 @@ fn main() -> anyhow::Result<()> {
     let game_server::OpenedStore { world, closer } =
         game_server::open_world_database(&config, opened, &content)?;
     game_server::log_world(&world);
-    game_server::insert_world_rules(&mut app, &world.meta);
+    game_server::insert_world_rules(&mut app, world.rules());
     let spawn = game_server::generate_world(&config, &world)?;
     game_server::insert_world_registry(&mut app, world.registry)
         .context("building the registry snapshot clients receive")?;

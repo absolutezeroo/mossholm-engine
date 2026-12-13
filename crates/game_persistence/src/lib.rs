@@ -9,7 +9,7 @@
 //! - [`WriterThread`]: flushed and joined after the app has returned.
 //!
 //! Today the database holds the world's block name table (ADR 0009), `world_meta` (the
-//! content hash), the chunk tables ([`ChunkKey`], [`ChunkBlob`]: written by each tick's
+//! content hash, the first cheat used; read without opening the world by [`peek_meta`]), the chunk tables ([`ChunkKey`], [`ChunkBlob`]: written by each tick's
 //! [`TickBatch`], read by [`ChunkLoads`], step S4b) and the player tables (written by the
 //! same [`TickBatch`], step S4c-2; read by [`PlayerLoads`] on the same readers, step S4c-3). Items (ADR 0023 to
 //! 0025) follow on the same writer and the same ordered stream.
@@ -19,6 +19,8 @@ mod chunk;
 mod database;
 mod error;
 pub mod failpoints;
+mod peek;
+mod permission;
 mod player;
 mod request;
 mod settings;
@@ -30,6 +32,11 @@ pub use batch::TickBatch;
 pub use chunk::{Checkpoint, ChunkBlob, ChunkCodec, ChunkKey, JournalEdit, SavedChunk};
 pub use database::OpenInfo;
 pub use error::{DbError, OpenError, SendError};
+pub use peek::peek_meta;
+pub use permission::{
+    MAX_CAPABILITY_LEN, MAX_ROLE_LEN, PermissionActor, PermissionChange, StoredCapability,
+    StoredGrants, valid_capability, valid_role,
+};
 pub use player::{
     IdentityKey, IdentityProvider, MAX_SUBJECT_LEN, NewPlayer, PlayerJoin, PlayerSave,
     PlayerSession, PlayerSnapshot,

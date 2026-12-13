@@ -19,8 +19,9 @@ use game_worldgen::WorldGenerator;
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 
 use crate::FlightPolicy;
+use crate::cheats::CheatMark;
 use crate::commands::ServerRights;
-use crate::world::{LoadedWorld, PackWorldgen, WorldMeta, log_database};
+use crate::world::{LoadedWorld, PackWorldgen, WorldRules, log_database};
 use crate::{ServerConfig, ServerPlugin, ServerWorld};
 
 /// The server's plugins, one frame per tick when the app runs: an error handler that logs
@@ -59,14 +60,18 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
 /// server grants no cheat command (fail closed). In a world without cheats nobody flies (flying
 /// is a cheat), the host included and whatever `allow_flight` says, until the policy folds
 /// into the roles (step D5-5d).
-pub fn insert_world_rules(app: &mut App, meta: &WorldMeta) {
+///
+/// Also whether a cheat was ever used here (step D5-5a2, [`CheatMark`]): a world already
+/// marked is not marked again.
+pub fn insert_world_rules(app: &mut App, rules: WorldRules) {
     let world = app.world_mut();
+    world.insert_resource(CheatMark::new(rules.cheats_used));
     match world.get_resource_mut::<ServerRights>() {
-        Some(mut rights) => rights.cheats_allowed = meta.allow_cheats,
+        Some(mut rights) => rights.cheats_allowed = rules.allow_cheats,
         // Never: `ServerPlugin` inserts them; a server without them runs no command.
         None => error!("no server rights to apply the world's rules to"),
     }
-    if meta.allow_cheats {
+    if rules.allow_cheats {
         return;
     }
     if let Some(mut flight) = world.get_resource_mut::<FlightPolicy>() {
@@ -175,6 +180,7 @@ pub fn log_world(world: &LoadedWorld) {
         dir = %world.dir.display(),
         created_utc = %world.meta.created_utc,
         allow_cheats = world.meta.allow_cheats,
+        cheats_used = world.report.cheats_used.as_deref().unwrap_or("never"),
         "{}",
         if world.created {
             "world created"

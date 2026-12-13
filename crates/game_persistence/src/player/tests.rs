@@ -355,10 +355,13 @@ fn the_players_migration_goes_down_and_up_again() {
     let temp = TempDir::new("player-migration");
     block_on(async {
         let db = open(&temp).await;
+        // The permissions' tables (step D5-5b) cite players: undone with them.
         let all = [
             "player",
+            "player_capability",
             "player_identity",
             "player_identity_by_player",
+            "player_role",
             "player_state",
         ];
         assert_eq!(player_tables(&db).await, all);

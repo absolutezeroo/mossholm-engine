@@ -386,17 +386,13 @@ impl Model {
             recorded,
             ..
         } = self;
-        #[expect(
-            clippy::result_large_err,
-            reason = "a full queue gives the whole request back (`SendError::Full`) so the tick keeps its batch: boxing it would allocate every tick for nothing"
-        )]
         saves.send_with(&messages, schedule, |request| {
             let Request::CommitTick(batch) = request else {
                 panic!("only tick commits")
             };
             if queue.len() >= QUEUE {
                 check_batch(&batch);
-                return Err(SendError::Full(Request::CommitTick(batch)));
+                return Err(SendError::Full(Box::new(Request::CommitTick(batch))));
             }
             *next_id += 1;
             let id = RequestId(*next_id);

@@ -111,6 +111,15 @@ fn bad_role_definitions_are_refused_and_unknown_capabilities_inert() {
         Roles::build(&capabilities, &[role("a", None, &[]), role("a", None, &[])]).unwrap_err(),
         RoleError::Duplicate("a".to_owned())
     );
+    // Step D5-5b: an id the database could not store (it would halt the saves at the first
+    // assignment) is refused at start-up.
+    let too_long = "a".repeat(game_persistence::MAX_ROLE_LEN + 1);
+    for id in ["Vip", "vip-gold", "", too_long.as_str()] {
+        assert_eq!(
+            Roles::build(&capabilities, &[role(id, None, &[])]).unwrap_err(),
+            RoleError::InvalidId(id.to_owned())
+        );
+    }
     assert_eq!(
         Roles::build(&capabilities, &[role("a", Some("ghost"), &[])]).unwrap_err(),
         RoleError::UnknownParent("a".to_owned(), "ghost".to_owned())

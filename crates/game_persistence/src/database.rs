@@ -15,6 +15,7 @@
 //! - Opening runs `PRAGMA quick_check` (a setting) and the embedded migrations.
 
 mod chunks;
+mod permissions;
 mod players;
 mod tick;
 

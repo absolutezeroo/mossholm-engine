@@ -151,9 +151,11 @@ impl DbClient {
             }
             Err(TrySendError::Full(envelope)) => {
                 self.full_sends = self.full_sends.saturating_add(1);
-                Err(SendError::Full(envelope.request))
+                Err(SendError::Full(Box::new(envelope.request)))
             }
-            Err(TrySendError::Closed(envelope)) => Err(SendError::Closed(envelope.request)),
+            Err(TrySendError::Closed(envelope)) => {
+                Err(SendError::Closed(Box::new(envelope.request)))
+            }
         }
     }
 

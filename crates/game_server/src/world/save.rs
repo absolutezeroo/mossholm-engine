@@ -371,10 +371,6 @@ impl ChunkSaves {
     }
 
     /// Sends this tick's batch (or the one the full queue refused).
-    #[expect(
-        clippy::result_large_err,
-        reason = "a full queue gives the whole request back (`SendError::Full`) so the tick keeps its batch: boxing it would allocate every tick for nothing"
-    )]
     fn send(&mut self, client: &mut DbClient, messages: &ChunkMessages, schedule: SaveSchedule) {
         self.send_with(messages, schedule, |request| client.try_send(request));
     }
@@ -417,7 +413,7 @@ impl ChunkSaves {
             }
             Err(SendError::Full(request)) => {
                 // Their entries stay `None` (not sent) until the carried batch goes.
-                if let Request::CommitTick(batch) = request {
+                if let Request::CommitTick(batch) = *request {
                     self.carry = Some(batch);
                 }
                 if !behind {

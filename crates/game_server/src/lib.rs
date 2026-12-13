@@ -17,6 +17,7 @@
 //! world is generated on demand around the players ([`world`]). Every tick is measured
 //! ([`metrics`]); the `game` binary reads the measurements with [`publish_metrics`].
 
+pub mod cheats;
 pub mod command;
 pub mod commands;
 mod config;
@@ -58,8 +59,8 @@ pub use startup::{
 pub use world::{
     ChunkMessages, ChunkPayloadError, ContentChange, DatabaseReport, LoadedWorld, OpenedStore,
     OpenedWorld, PackWorldgen, ServerWorld, SpawnPoint, WorldCloser, WorldDatabase,
-    WorldDatabaseError, WorldFolderError, WorldLimits, WorldLock, chunk_data, open_existing_world,
-    open_world, open_world_database,
+    WorldDatabaseError, WorldFolderError, WorldLimits, WorldLock, WorldRules, chunk_data,
+    open_existing_world, open_world, open_world_database,
 };
 
 /// The world store the menus use (step M0-5): the worlds of a worlds folder listed, created
@@ -86,6 +87,7 @@ impl Plugin for ServerPlugin {
             .add_plugins(SimPlugin.build().disable::<LocalTickPlugin>())
             // The UDP guards: outside peers ignored, unauthenticated links reaped (LAN-1).
             .add_plugins(lan::plugin)
+            .add_plugins(cheats::plugin)
             .add_plugins((
                 session::plugin,
                 edit::plugin,
