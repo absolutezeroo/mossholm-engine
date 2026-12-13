@@ -109,3 +109,33 @@ fn ten_bots_on_two_threads_join_play_and_report_in_order() {
         .sum();
     assert_eq!(joins, 10);
 }
+
+/// A bot that starts late on the ramp joins too: its app waited since it was prepared, and
+/// that wait must not reach its netcode client as one jump of time (it timed out its own
+/// connection request at once: in a 100-bot run, every bot started after 3 s never joined).
+#[test]
+fn bots_that_start_seconds_into_the_ramp_join_too() {
+    let (address_tx, address_rx) = mpsc::channel();
+    let stop = Arc::new(AtomicBool::new(false));
+    let server_stop = Arc::clone(&stop);
+    let server = std::thread::spawn(move || {
+        let (app, address) = support::server(Instant::now(), JoinLimits::default());
+        address_tx.send(address).unwrap();
+        game_server::run(app, &server_stop, ShutdownSettings::default())
+    });
+    let address = address_rx.recv().unwrap();
+    // One bot a second: the last starts four seconds in, past netcode's connection timeout.
+    let line = CommandLine {
+        server: Some(address),
+        bots: Some(5),
+        threads: Some(1),
+        seconds: Some(9),
+        ..CommandLine::default()
+    };
+    let config = BotsConfig::load(Some(("bots.ron", "(joins_per_second: 1)")), &line).unwrap();
+    let report = runner::run(&config, &AtomicBool::new(false), None);
+    stop.store(true, Ordering::Relaxed);
+    server.join().unwrap();
+    let total = &report.total;
+    assert_eq!((total.started, total.joined), (5, 5), "{report:?}");
+}

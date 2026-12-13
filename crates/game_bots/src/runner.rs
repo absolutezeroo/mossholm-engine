@@ -270,6 +270,11 @@ fn step_bots(
                 break;
             };
             own.started += 1;
+            // The app has not been updated since it was prepared: one update now, before its
+            // client exists, so that its clock is current. Otherwise the client's first update
+            // carries the whole wait as one delta and netcode times its own connection request
+            // out at once (every bot started more than 3 s into the ramp never joined).
+            app.update();
             if connect_bot(config, index, &mut app) {
                 slots.push(Slot {
                     app,

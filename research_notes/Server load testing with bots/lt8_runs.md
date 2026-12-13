@@ -99,3 +99,34 @@ At 10 players the server uses about 2 ms of its 33.3 ms tick at p99: the next ru
 
 Next: force builders in the mix (`--bots-config` with a builder weight), then the ramp
 (50, 100, 250, 500 bots, crowd and spread), each run repeated once.
+
+## 2026-12-13, the ramp: 50 and 100 bots
+
+`cargo xtask load-test --bots N --threads 8 --seconds 120 --warmup 30 --no-build`, default mix,
+the calibrated server binary of the `calibrated` run.
+
+| Bots | Verdict | Tick p50 | Tick p99 | p99.9 / max | Replication p50 / p99 | Send p50 | Memory (private) |
+|---|---|---|---|---|---|---|---|
+| 10 | PASS | 1.47 ms | 2.04 ms | 2.98 / 3.36 ms | 0.16 / 0.28 ms | 0.43 ms | 51 MiB |
+| 50 | PASS | 2.81 ms | 4.14 ms | 6.97 / 8.04 ms | 0.69 / 1.30 ms | 1.40 ms | 104 MiB |
+| 100 | PASS | 7.67 ms | 13.33 ms | 18.18 / 20.16 ms | 3.33 / 6.22 ms | 5.58 ms | 156 MiB |
+
+- 50 bots: 118 edits accepted, join p99 375 ms. 100 bots: every bot joined, join p99 367 ms,
+  351 edits accepted and 114 refused (builders digging: refusals not broken down yet), no
+  slow tick, the bots kept up, the database queue never above 1.
+- **Replication grows quadratically, as the research predicted**: doubling the players from 50
+  to 100 multiplies replication by about 4.8 and the whole tick by about 2.7 (send, which
+  includes replication, by 4). Replicon's change collection visits every changed entity for
+  every client (`lightyear#1350`), and every player is replicated to every client today (no
+  visibility filter). At 100 players the tick's p99 (13.3 ms) is already near the 16 ms
+  budget; extrapolated, 200 players would pass it and 1000 are out of reach without interest
+  management (replicating only the players near each client).
+- **A bug of the runner, found by the first 100-bot run** (61 of 100 joined): a bot's app was
+  not updated between its preparation and its connection, so its netcode client's first
+  update carried the whole wait as one delta and timed its own connection request out at
+  once: every bot started more than about 3 s into the ramp failed. Fixed by one update just
+  before connecting; test `bots_that_start_seconds_into_the_ramp_join_too` (failed before).
+
+Next: interest management (replicate players to the clients near them, an ADR first), then
+the ramp again (100, 200, 500); a crowd-only and a spread-only plateau at 100 to tell the two
+costs apart.
