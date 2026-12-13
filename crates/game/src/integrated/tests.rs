@@ -173,7 +173,8 @@ fn the_host_player_may_fly() {
         Some(MoveAbilities {
             fly: true,
             max_fly_speed: FLY_SPEED_MAX,
-            noclip: false,
+            // The owner holds every capability, `core.noclip` included (step D5-8b).
+            noclip: true,
         })
     );
     stop(&mut client).unwrap();

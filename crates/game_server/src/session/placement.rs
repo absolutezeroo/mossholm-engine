@@ -117,6 +117,26 @@ fn free(
     Some(true)
 }
 
+/// What to do with a player once [`place`] answered: leave it, move it there, or wait for
+/// its chunks.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Settle {
+    Stay,
+    MoveTo(SubBlockPos),
+    Wait,
+}
+
+/// The decision for `placement`: an unknown cell waits until `timed_out`, then, like a box
+/// stuck past the rise or out of the world, goes to `spawn`.
+pub(crate) fn settle(placement: Placement, spawn: SubBlockPos, timed_out: bool) -> Settle {
+    match placement {
+        Placement::Unknown if !timed_out => Settle::Wait,
+        Placement::Fits => Settle::Stay,
+        Placement::Lifted(feet) => Settle::MoveTo(feet),
+        Placement::Unknown | Placement::Stuck | Placement::OutOfWorld => Settle::MoveTo(spawn),
+    }
+}
+
 /// Places every player marked [`Placing`] whose cells are known: left where it was saved if
 /// its box is free, lifted out of blocks placed since, or moved to the spawn point (one `warn`
 /// naming the player) when stuck or not placed within the join timeout. Runs after the chunks
@@ -148,31 +168,25 @@ pub(crate) fn place_players(
         let player_id = session.player.get();
         let missing = |chunk: ChunkPos| generation.missing(chunk);
         let placement = place(&world, &blocks.0, missing, pos.0, limits.max_rise_blocks);
-        let feet = match placement {
-            Placement::Unknown
-                if tick.0.wrapping_sub(placing.since.0) < limits.load_timeout_ticks =>
-            {
-                continue;
+        let timed_out = tick.0.wrapping_sub(placing.since.0) >= limits.load_timeout_ticks;
+        match settle(placement, spawn.0, timed_out) {
+            Settle::Wait => continue,
+            Settle::Stay => {}
+            Settle::MoveTo(feet) => {
+                if matches!(placement, Placement::Lifted(_)) {
+                    debug!(player_id, "a player was lifted out of blocks");
+                } else {
+                    warn!(
+                        player_id,
+                        ?placement,
+                        "a player's position cannot be used (returning, or its noclip revoked \
+                         inside blocks): moved to the spawn point"
+                    );
+                }
+                pos.0 = feet;
+                prev.0 = feet;
+                vel.0 = SubBlockPos::new(0, 0, 0);
             }
-            Placement::Fits => None,
-            Placement::Lifted(feet) => {
-                debug!(player_id, "a returning player was lifted out of blocks");
-                Some(feet)
-            }
-            Placement::Unknown | Placement::Stuck | Placement::OutOfWorld => {
-                warn!(
-                    player_id,
-                    ?placement,
-                    "a returning player's saved position cannot be used: moved to the spawn \
-                     point"
-                );
-                Some(spawn.0)
-            }
-        };
-        if let Some(feet) = feet {
-            pos.0 = feet;
-            prev.0 = feet;
-            vel.0 = SubBlockPos::new(0, 0, 0);
         }
         commands.entity(entity).remove::<Placing>();
     }

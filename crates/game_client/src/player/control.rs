@@ -15,7 +15,7 @@ use bevy::{
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
 use game_net::{IntentChannel, LocalInputMarker, MoveAction, MoveActionState, WriteMoveInput};
-use game_protocol::{ClientIntent, MoveInput};
+use game_protocol::{ClientIntent, CommandOutcome, MoveInput};
 use game_sim::{
     Blocks, Edit, EditCooldown, MoveAbilities, MoveState, PrevSimPos, SimPos, Tick, VoxelWorld,
     fly_speed_level, player_aabb, try_edit,
@@ -24,6 +24,7 @@ use game_voxel::{BlockFlags, BlockId, BlockRegistry};
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, MessageSender, is_in_rollback};
 
+use crate::console::CommandReplied;
 use crate::coords::sub_block_to_vec3;
 use crate::net::edits::PredictedEdits;
 use crate::player::aim::TargetedBlock;
@@ -90,6 +91,31 @@ impl FlyToggle {
     }
 
     /// Whether `MoveInput::FLY` is sent, once the ability is known: without it the toggle
+    /// turns off (a revoked ability does not come back on by itself).
+    pub fn wanted(&mut self, allowed: bool) -> bool {
+        self.wanted &= allowed;
+        self.wanted
+    }
+}
+
+/// The local "wants to noclip" toggle (ADR 0031, step D5-8b), sent as `MoveInput::NOCLIP` in
+/// `MoveInput::modes` at every tick while on. Set by the server's answer to this client's
+/// `/noclip` (`core.noclip.on` or `core.noclip.off`, [`follow_noclip_replies`]): no key yet (a
+/// later decision, the keys near the movement ones are taken). Only a wish, like the fly
+/// toggle: the simulation noclips only while flying and with the server-granted
+/// `MoveAbilities::noclip`, and the toggle turns off when the ability is missing.
+#[derive(Resource, Default, Debug, PartialEq)]
+pub struct NoclipToggle {
+    wanted: bool,
+}
+
+impl NoclipToggle {
+    /// The server said which way to turn (or the local player appeared noclipping).
+    pub fn set(&mut self, on: bool) {
+        self.wanted = on;
+    }
+
+    /// Whether `MoveInput::NOCLIP` is sent, once the ability is known: without it the toggle
     /// turns off (a revoked ability does not come back on by itself).
     pub fn wanted(&mut self, allowed: bool) -> bool {
         self.wanted &= allowed;
@@ -180,10 +206,14 @@ pub fn plugin(app: &mut App) {
     // A session's input state; `SelectedBlock` indexes the session's registry (ADR 0028).
     crate::session::reset_on_leave::<JumpLatch>(app);
     crate::session::reset_on_leave::<FlyToggle>(app);
+    crate::session::reset_on_leave::<NoclipToggle>(app);
     crate::session::reset_on_leave::<LocalEditCooldown>(app);
     crate::session::reset_on_leave::<SelectedBlock>(app);
     app.init_resource::<JumpLatch>()
         .init_resource::<FlyToggle>()
+        .init_resource::<NoclipToggle>()
+        // Also registered by the console and `world_sync`: whichever plugin a headless app has.
+        .add_message::<CommandReplied>()
         .init_resource::<FlySpeed>()
         .init_resource::<FlyControls>()
         .init_resource::<LocalEditCooldown>()
@@ -210,7 +240,7 @@ pub fn plugin(app: &mut App) {
         // consume the jump latch for a tick that is not sent.
         .add_systems(
             FixedPreUpdate,
-            (seed_fly_toggle, write_move_input)
+            (seed_fly_toggle, follow_noclip_replies, write_move_input)
                 .chain()
                 .in_set(WriteMoveInput)
                 .run_if(not(is_in_rollback)),
@@ -252,9 +282,39 @@ fn toggle_fly(
 fn seed_fly_toggle(
     players: Query<'_, '_, &MoveState, Added<LocalPlayer>>,
     mut fly: ResMut<'_, FlyToggle>,
+    mut noclip: ResMut<'_, NoclipToggle>,
 ) {
     if let Ok(state) = players.single() {
         fly.seed(state.flying());
+        noclip.set(state.noclipping());
+    }
+}
+
+/// The server's answer to this client's `/noclip` turns the noclip toggle (ADR 0031, step
+/// D5-8b): `core.noclip.on` also turns flight on (noclip works only while flying),
+/// `core.noclip.off` leaves flight as it is. Only a `Done` answer counts (a refusal changes
+/// nothing); replies only ever answer this client's own commands.
+pub(crate) fn follow_noclip_replies(
+    mut replies: MessageReader<'_, '_, CommandReplied>,
+    mut fly: ResMut<'_, FlyToggle>,
+    mut noclip: ResMut<'_, NoclipToggle>,
+) {
+    for reply in replies.read() {
+        let CommandOutcome::Done(text) = &reply.outcome else {
+            continue;
+        };
+        match text.key.as_str() {
+            "core.noclip.on" => {
+                noclip.set(true);
+                fly.seed(true);
+                info!("noclip on");
+            }
+            "core.noclip.off" => {
+                noclip.set(false);
+                info!("noclip off");
+            }
+            _ => {}
+        }
     }
 }
 
@@ -307,6 +367,7 @@ fn write_move_input(
     controls: PlayerControls<'_, '_>,
     mut latch: ResMut<'_, JumpLatch>,
     mut fly: ResMut<'_, FlyToggle>,
+    mut noclip: ResMut<'_, NoclipToggle>,
     fly_speed: Res<'_, FlySpeed>,
     mut players: Query<
         '_,
@@ -319,6 +380,7 @@ fn write_move_input(
         return;
     };
     let flying = fly.wanted(abilities.is_some_and(|abilities| abilities.fly));
+    let noclipping = noclip.wanted(abilities.is_some_and(|abilities| abilities.noclip));
     let active = controls.active();
     // Consumed either way: a tap from before F4 or the pause must not jump after it.
     let jump = latch.take() || keys.pressed(KeyCode::Space);
@@ -335,7 +397,7 @@ fn write_move_input(
         yaw: orbit.move_yaw(),
         buttons,
         fly_speed: fly_speed.level(),
-        modes: 0,
+        modes: if noclipping { MoveInput::NOCLIP } else { 0 },
     });
 }
 
@@ -594,6 +656,75 @@ mod tests {
     /// Step S4c-8: a local player that appears flying (restored by the server) starts with the
     /// toggle on, so the fly bit is sent from the first tick and it does not fall; one that
     /// appears on the ground starts with it off, whatever an earlier session left.
+    /// ADR 0031 (step D5-8b): the server's answer to `/noclip` turns the toggle; `on` also
+    /// turns flight on; a refusal changes nothing; without the ability nothing is sent.
+    #[test]
+    fn the_answer_to_noclip_turns_the_noclip_toggle() {
+        use game_protocol::{CommandFailure, ReplyText};
+
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<TargetedBlock>()
+            .add_plugins(plugin);
+        app.world_mut().spawn(OrbitCamera::default());
+        let player = app
+            .world_mut()
+            .spawn((
+                MoveState::default(),
+                LocalPlayer,
+                MoveActionState::default(),
+                LocalInputMarker::default(),
+                MoveAbilities {
+                    fly: true,
+                    noclip: true,
+                    ..MoveAbilities::default()
+                },
+            ))
+            .id();
+        let reply = |app: &mut App, outcome: CommandOutcome| {
+            app.world_mut().write_message(CommandReplied {
+                request_id: 1,
+                outcome,
+            });
+            app.world_mut().run_schedule(FixedPreUpdate);
+            app.world().get::<MoveActionState>(player).unwrap().0.0
+        };
+        let done = |key: &str| CommandOutcome::Done(ReplyText::new(key, &[]));
+        let sent = reply(&mut app, done("core.noclip.on"));
+        assert_eq!(
+            (sent.buttons, sent.modes),
+            (MoveInput::FLY, MoveInput::NOCLIP)
+        );
+        let refused = CommandOutcome::Failed {
+            failure: CommandFailure::Refused(ReplyText::new("core.noclip.off", &[])),
+            start: 0,
+            end: 0,
+        };
+        let sent = reply(&mut app, refused);
+        assert_eq!(sent.modes, MoveInput::NOCLIP, "a refusal changes nothing");
+        let sent = reply(&mut app, done("core.noclip.off"));
+        assert_eq!(
+            (sent.buttons, sent.modes),
+            (MoveInput::FLY, 0),
+            "flight kept"
+        );
+        // Without the ability the toggle turns off and stays off.
+        let _ = reply(&mut app, done("core.noclip.on"));
+        app.world_mut()
+            .get_mut::<MoveAbilities>(player)
+            .unwrap()
+            .noclip = false;
+        app.world_mut().run_schedule(FixedPreUpdate);
+        app.world_mut()
+            .get_mut::<MoveAbilities>(player)
+            .unwrap()
+            .noclip = true;
+        app.world_mut().run_schedule(FixedPreUpdate);
+        let sent = app.world().get::<MoveActionState>(player).unwrap().0.0;
+        assert_eq!(sent.modes, 0, "a revoked ability does not come back on");
+    }
+
     #[test]
     fn the_fly_toggle_starts_from_the_appearing_players_flying_mode() {
         let mut app = App::new();

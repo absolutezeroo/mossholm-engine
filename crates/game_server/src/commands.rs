@@ -24,6 +24,7 @@
 mod builtin;
 mod console;
 mod limiter;
+mod noclip;
 mod permissions;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -403,6 +404,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(Update, end_grants.before(dispatch_commands));
     builtin::register(app);
     permissions::register(app);
+    noclip::register(app);
 }
 
 /// A link's identity is resolved: its command bucket. Its rights come with its player

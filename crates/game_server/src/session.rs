@@ -85,8 +85,11 @@ pub(crate) fn plugin(app: &mut App) {
             // and the grants' ends (`dispatch_commands`, itself after the joins). `Update` runs
             // after this tick's simulation step, so the next step flies with them, and
             // `PostUpdate` replicates them with this tick.
+            // Before the chunks are streamed, generated and unloaded (they read the positions
+            // a rescue may move, and the world it reads).
             follow_rights
                 .after(join::advance_joins)
-                .after(crate::commands::dispatch_commands),
+                .after(crate::commands::dispatch_commands)
+                .before(crate::streaming::stream_chunks),
         );
 }

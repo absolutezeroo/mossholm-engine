@@ -1,17 +1,22 @@
 //! Movement abilities from rights (step D5-5d): flight with `core.fly` only, at the rights'
 //! quota, never where the world forbids cheats; and the system that keeps them in step with
-//! the rights of changed links only.
+//! the rights of changed links only; noclip with `core.noclip` (step D5-8b), and the rescue of
+//! a player that loses it inside blocks.
 
 use bevy::prelude::*;
 use game_persistence::{IdentityProvider, PlayerSession, StoredCapability, StoredGrants};
-use game_protocol::PlayerId;
-use game_sim::{FLY_SPEED_MAX, MoveAbilities};
+use game_protocol::{MoveInput, PlayerId};
+use game_sim::{
+    Blocks, FLY_SPEED_MAX, MoveAbilities, MoveState, PrevSimPos, SimPos, SimVel, Tick, VoxelWorld,
+};
+use game_voxel::{BlockPos, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::{ControlledBy, Lifetime};
 
 use super::{follow_rights, move_abilities};
 use crate::commands::{Rights, ServerRights};
-use crate::roles::{ADMIN, DEFAULT_MAX_FLY_SPEED, FLY, MODERATOR};
-use crate::session::SessionPlayer;
+use crate::roles::{ADMIN, DEFAULT_MAX_FLY_SPEED, FLY, MODERATOR, NOCLIP};
+use crate::session::{JoinLimits, Placing, SessionPlayer};
+use crate::world::{ChunkGeneration, SpawnPoint};
 
 fn server(cheats_allowed: bool) -> ServerRights {
     let mut server = ServerRights::builtin();
@@ -48,6 +53,14 @@ fn flying(max_fly_speed: i8) -> MoveAbilities {
     }
 }
 
+/// Flying at `max_fly_speed` and noclipping (the owner and admins: `core.noclip` is admin's).
+fn noclipping(max_fly_speed: i8) -> MoveAbilities {
+    MoveAbilities {
+        noclip: true,
+        ..flying(max_fly_speed)
+    }
+}
+
 /// In a world that allows cheats: the owner flies at every level, an admin too (its role's
 /// quota), a player only with a grant of `core.fly`, at its role's quota; without it, the
 /// default abilities whatever the quota.
@@ -57,7 +70,7 @@ fn flight_comes_with_core_fly_at_the_rights_quota() {
     let none = StoredGrants::default();
     assert_eq!(
         abilities_of(&server, IdentityProvider::LocalHost, &none),
-        flying(FLY_SPEED_MAX),
+        noclipping(FLY_SPEED_MAX),
         "the owner"
     );
     assert_eq!(
@@ -66,7 +79,7 @@ fn flight_comes_with_core_fly_at_the_rights_quota() {
             IdentityProvider::DevClient,
             &stored(Some(ADMIN), &[])
         ),
-        flying(FLY_SPEED_MAX),
+        noclipping(FLY_SPEED_MAX),
         "admin's quota"
     );
     assert_eq!(
@@ -175,4 +188,204 @@ fn abilities_follow_the_rights_of_changed_links_only() {
     app.world_mut().entity_mut(changing).insert(guest);
     app.update();
     assert_eq!(abilities(&app, changing_player), MoveAbilities::default());
+}
+
+/// `core.noclip` gives the noclip ability, with flight or without (then inert: noclip only
+/// while flying); nobody noclips where the world forbids cheats.
+#[test]
+fn noclip_comes_with_core_noclip() {
+    let server = server(true);
+    assert_eq!(
+        abilities_of(
+            &server,
+            IdentityProvider::DevClient,
+            &stored(None, &[NOCLIP])
+        ),
+        MoveAbilities {
+            noclip: true,
+            ..MoveAbilities::default()
+        }
+    );
+    assert_eq!(
+        abilities_of(
+            &server,
+            IdentityProvider::DevClient,
+            &stored(None, &[FLY, NOCLIP])
+        ),
+        noclipping(DEFAULT_MAX_FLY_SPEED)
+    );
+    let forbidden = self::server(false);
+    assert_eq!(
+        abilities_of(
+            &forbidden,
+            IdentityProvider::LocalHost,
+            &StoredGrants::default()
+        ),
+        MoveAbilities::default()
+    );
+}
+
+const U: i32 = SUB_BLOCK_UNITS;
+
+/// An app running `follow_rights` on a world of one chunk (0, 0, 0) with stone at x = 4..=6,
+/// every z, from y = 0 up to `stone_top` (inclusive); the spawn point far away.
+fn rescue_app(stone_top: i32) -> App {
+    let registry = game_content::load_core_pack(
+        game_content::test_support::CORE_DIR,
+        game_content::test_support::CORE_MANIFEST,
+        game_content::test_support::CORE_BLOCK_FILES,
+    )
+    .unwrap();
+    let stone = registry.id_of("core:stone").unwrap();
+    let mut world = VoxelWorld::default();
+    world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+    for x in 4..=6 {
+        for y in 0..=stone_top {
+            for z in 0..32 {
+                world.set_block(BlockPos::new(x, y, z), stone);
+            }
+        }
+    }
+    let mut app = App::new();
+    app.insert_resource(server(true))
+        .insert_resource(world)
+        .insert_resource(Blocks(registry))
+        .insert_resource(Tick(77))
+        .insert_resource(ChunkGeneration::default())
+        .insert_resource(SpawnPoint(SPAWN))
+        .insert_resource(JoinLimits::default())
+        .add_systems(Update, follow_rights);
+    app
+}
+
+const SPAWN: SubBlockPos = SubBlockPos::new(100 * U, 70 * U, 100 * U);
+
+/// A player of an admin link, its feet at block (`x`, 1, 8), with `modes` in effect on its
+/// last (flying) tick: returns the link and the player.
+fn admin_player(app: &mut App, x: i32, modes: u8) -> (Entity, Entity) {
+    admin_player_at(app, feet(x), modes)
+}
+
+fn admin_player_at(app: &mut App, at: SubBlockPos, modes: u8) -> (Entity, Entity) {
+    let admin = app.world().resource::<ServerRights>().rights_with(
+        IdentityProvider::DevClient,
+        &stored(Some(ADMIN), &[]),
+        0,
+    );
+    let (link, player) = link_and_player(app, 1, admin);
+    app.world_mut().entity_mut(player).insert((
+        MoveState {
+            prev_buttons: MoveInput::FLY,
+            prev_modes: modes,
+            ..MoveState::default()
+        },
+        SimPos(at),
+        PrevSimPos(at),
+        SimVel(SubBlockPos::new(5, -7, 9)),
+    ));
+    app.update();
+    (link, player)
+}
+
+fn feet(x: i32) -> SubBlockPos {
+    feet_at(x, 1)
+}
+
+fn feet_at(x: i32, y: i32) -> SubBlockPos {
+    SubBlockPos::new(x * U + U / 2, y * U, 8 * U + U / 2)
+}
+
+fn guest_rights() -> Rights {
+    server(true).rights_with(IdentityProvider::DevClient, &StoredGrants::default(), 0)
+}
+
+/// ADR 0031: a player losing noclip (or the flight it needs) inside blocks is moved out at
+/// once, before the next simulation step: lifted on top of the stone, its velocity zeroed.
+#[test]
+fn a_player_losing_noclip_inside_blocks_is_lifted_out_at_once() {
+    let fly_only = server(true).rights_with(IdentityProvider::DevClient, &stored(None, &[FLY]), 0);
+    let noclip_only =
+        server(true).rights_with(IdentityProvider::DevClient, &stored(None, &[NOCLIP]), 0);
+    // No more flight, no more noclip, or neither.
+    for rights in [guest_rights(), fly_only, noclip_only] {
+        let mut app = rescue_app(3);
+        let (link, player) = admin_player(&mut app, 5, MoveInput::NOCLIP);
+        assert_eq!(app.world().get::<SimPos>(player).unwrap().0, feet(5));
+        app.world_mut().entity_mut(link).insert(rights.clone());
+        app.update();
+        let on_top = SubBlockPos::new(feet(5).x, 4 * U, feet(5).z);
+        assert_eq!(
+            app.world().get::<SimPos>(player).unwrap().0,
+            on_top,
+            "{rights:?}"
+        );
+        assert_eq!(app.world().get::<PrevSimPos>(player).unwrap().0, on_top);
+        assert_eq!(
+            app.world().get::<SimVel>(player).unwrap().0,
+            SubBlockPos::new(0, 0, 0)
+        );
+        assert!(app.world().get::<Placing>(player).is_none());
+    }
+}
+
+/// Left alone: a noclipper outside blocks, one whose rights changed but still allow noclip,
+/// and a player flying inside blocks without noclipping (put there otherwise: the stay-inside
+/// rule never held it, so nothing changes for it).
+#[test]
+fn only_a_noclipper_inside_blocks_that_loses_noclip_is_moved() {
+    let cases = [
+        (1, MoveInput::NOCLIP, guest_rights()),
+        (
+            5,
+            MoveInput::NOCLIP,
+            server(true).rights_with(IdentityProvider::LocalHost, &StoredGrants::default(), 0),
+        ),
+        (5, 0, guest_rights()),
+    ];
+    for (x, modes, rights) in cases {
+        let mut app = rescue_app(3);
+        let (link, player) = admin_player(&mut app, x, modes);
+        app.world_mut().entity_mut(link).insert(rights);
+        app.update();
+        assert_eq!(
+            app.world().get::<SimPos>(player).unwrap().0,
+            feet(x),
+            "{x} {modes}"
+        );
+        assert!(app.world().get::<Placing>(player).is_none());
+    }
+}
+
+/// The space above is in a chunk not loaded: the player is marked [`Placing`] for
+/// `place_players` to finish; a mark already there keeps its start (its timeout never
+/// restarts).
+#[test]
+fn a_rescue_waiting_for_its_chunks_is_left_to_placement() {
+    // Stone up to the chunk's top, the player near it: lifting reaches the chunk above,
+    // never loaded.
+    let mut app = rescue_app(31);
+    let (link, player) = admin_player_at(&mut app, feet_at(5, 28), MoveInput::NOCLIP);
+    app.world_mut().entity_mut(link).insert(guest_rights());
+    app.update();
+    assert_eq!(
+        app.world()
+            .get::<Placing>(player)
+            .map(|placing| placing.since),
+        Some(Tick(77))
+    );
+    assert_eq!(app.world().get::<SimPos>(player).unwrap().0, feet_at(5, 28));
+
+    let mut app = rescue_app(31);
+    let (link, player) = admin_player_at(&mut app, feet_at(5, 28), MoveInput::NOCLIP);
+    app.world_mut()
+        .entity_mut(player)
+        .insert(Placing { since: Tick(3) });
+    app.world_mut().entity_mut(link).insert(guest_rights());
+    app.update();
+    assert_eq!(
+        app.world()
+            .get::<Placing>(player)
+            .map(|placing| placing.since),
+        Some(Tick(3))
+    );
 }

@@ -170,6 +170,10 @@ pub struct PlayerJson {
     pub flying: bool,
     /// The server lets this player fly (double tap Space toggles it).
     pub can_fly: bool,
+    /// The last simulated tick noclipped (ADR 0031).
+    pub noclipping: bool,
+    /// The server lets this player noclip (`/noclip` toggles it).
+    pub can_noclip: bool,
     /// Fly speed level the next flying tick uses (ADR 0026 amendment): the requested level
     /// capped by the grant.
     pub fly_speed_level: i8,
@@ -248,6 +252,8 @@ impl From<&DebugStatus> for StatusJson {
                 jump_buffer_ticks: player.movement.jump_buffer_ticks,
                 flying: player.flying,
                 can_fly: player.can_fly,
+                noclipping: player.noclipping,
+                can_noclip: player.can_noclip,
                 fly_speed_level: player.fly_speed,
                 fly_speed_requested: player.fly_speed_requested,
                 max_fly_speed: player.max_fly_speed,
@@ -337,6 +343,8 @@ mod tests {
                 fly_speed: 2,
                 fly_speed_requested: 2,
                 max_fly_speed: 6,
+                can_noclip: false,
+                noclipping: false,
             }),
             facing_yaw: Some(16_384),
             free_camera: Some(FreeCameraStatus {

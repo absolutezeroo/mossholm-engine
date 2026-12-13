@@ -68,6 +68,10 @@ pub struct PlayerStatus {
     pub flying: bool,
     /// The server lets this player fly (replicated `MoveAbilities`; none = no).
     pub can_fly: bool,
+    /// The last simulated tick noclipped (`MoveState::noclipping`, ADR 0031).
+    pub noclipping: bool,
+    /// The server lets this player noclip (replicated `MoveAbilities::noclip`).
+    pub can_noclip: bool,
     /// The fly speed level the next flying tick uses: the requested one capped by the grant
     /// (`game_sim::fly_speed_level`, ADR 0026 amendment).
     pub fly_speed: i8,
@@ -174,6 +178,8 @@ impl StatusSource<'_, '_> {
                     movement: *movement,
                     flying: movement.flying(),
                     can_fly: abilities.fly,
+                    noclipping: movement.noclipping(),
+                    can_noclip: abilities.noclip,
                     fly_speed: fly_speed_level(requested, abilities.max_fly_speed),
                     fly_speed_requested: requested,
                     max_fly_speed: abilities.max_fly_speed,
@@ -370,6 +376,8 @@ pub(crate) mod tests {
                 movement,
                 flying: true,
                 can_fly: true,
+                noclipping: false,
+                can_noclip: false,
                 fly_speed: 2,
                 fly_speed_requested: 4,
                 max_fly_speed: 2,

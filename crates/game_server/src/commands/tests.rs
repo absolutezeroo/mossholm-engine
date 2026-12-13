@@ -331,7 +331,7 @@ fn a_world_without_cheats_grants_no_flight() {
         MoveAbilities {
             fly: true,
             max_fly_speed: FLY_SPEED_MAX,
-            noclip: false,
+            noclip: true,
         }
     );
     assert_eq!(

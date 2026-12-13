@@ -30,6 +30,11 @@ pub fn reply_text(reply: &ReplyText) -> String {
         ("core.whoami", [role, player]) => format!("You are {role}, player {player}."),
         // The dedicated server's operator console (step D5-6): no player, ever.
         ("core.whoami.console", [role]) => format!("You are the server console ({role})."),
+        // Noclip (step D5-8b).
+        ("core.noclip.on", []) => "Noclip on: fly through blocks.".to_owned(),
+        ("core.noclip.off", []) => "Noclip off.".to_owned(),
+        ("core.noclip.needs_fly", []) => "Noclip needs the right to fly.".to_owned(),
+        ("core.noclip.no_player", []) => "Noclip needs a player: you have none.".to_owned(),
         // Roles and grants (step D5-5c1).
         ("core.role.set", [player, role]) => format!("Player {player} is now {role}."),
         // A LAN guest's session-only changes and /remember (step D5-5c2b).

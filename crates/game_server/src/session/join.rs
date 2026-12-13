@@ -173,6 +173,13 @@ impl Sessions {
         self.online.insert(player, entity);
     }
 
+    /// Records that `identity` is `player` this run, as a join does (tests driving commands
+    /// without a join).
+    #[cfg(test)]
+    pub(crate) fn mark_known(&mut self, identity: IdentityKey, player: PlayerId) {
+        self.known.insert(identity, player);
+    }
+
     /// The player entity of `player`, if online.
     pub fn player_entity(&self, player: PlayerId) -> Option<Entity> {
         self.online.get(&player).copied()

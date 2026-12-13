@@ -759,16 +759,24 @@ fn hold_buttons(net: &mut Net, buttons: u8) {
 /// Client: sends `buttons` (yaw 0) requesting the fly speed level `fly_speed` at every tick
 /// from now on.
 fn hold_input(net: &mut Net, buttons: u8, fly_speed: i8) {
+    hold_move(
+        net,
+        MoveInput {
+            yaw: 0,
+            buttons,
+            fly_speed,
+            modes: 0,
+        },
+    );
+}
+
+/// Client: sends `input` at every tick from now on.
+fn hold_move(net: &mut Net, input: MoveInput) {
     net.client.add_systems(
         FixedPreUpdate,
         (move |mut inputs: Query<'_, '_, &mut MoveActionState, With<LocalInputMarker>>| {
             for mut action in &mut inputs {
-                action.0 = MoveAction(MoveInput {
-                    yaw: 0,
-                    buttons,
-                    fly_speed,
-                    modes: 0,
-                });
+                action.0 = MoveAction(input);
             }
         })
         .in_set(WriteMoveInput),
@@ -844,6 +852,101 @@ fn fly_bit_with_the_capability_flies_on_the_server() {
         "{pos:?} from {spawn:?}"
     );
     assert_eq!((pos.0.x, pos.0.z), (spawn.x, spawn.z), "straight up");
+}
+
+/// ADR 0031 (step D5-8b): the owner of a world that allows cheats holds `core.noclip` and
+/// flies down through the ground on the server; a player that may fly but not noclip, sending
+/// the same input (the noclip bit included), lands on it.
+#[test]
+fn noclip_goes_through_the_ground_on_the_server_with_its_capability_only() {
+    for host_link in [true, false] {
+        let mut net = Net::with(NetOptions {
+            flight: DefaultRoleFlight {
+                fly: true,
+                max_fly_speed: 0,
+            },
+            allow_cheats: true,
+            host_link,
+            ..NetOptions::default()
+        });
+        let _ = net.own_player();
+        let spawn = net.server.world().resource::<SpawnPoint>().0;
+        hold_move(
+            &mut net,
+            MoveInput {
+                yaw: 0,
+                buttons: MoveInput::FLY | MoveInput::SNEAK,
+                fly_speed: 0,
+                modes: MoveInput::NOCLIP,
+            },
+        );
+        net.steps(90);
+        let (pos, state, abilities) = server_player(&mut net);
+        let u = game_voxel::SUB_BLOCK_UNITS;
+        assert_eq!(abilities.noclip, host_link, "replicated grant");
+        if host_link {
+            assert!(state.noclipping());
+            assert!(pos.0.y < spawn.y - 3 * u, "{pos:?} from {spawn:?}");
+        } else {
+            assert!(!state.noclipping());
+            assert!(pos.0.y > spawn.y - u, "{pos:?} from {spawn:?}");
+        }
+    }
+}
+
+/// ADR 0031 (step D5-8b, trap 2 of the research): the owner noclips down into the ground,
+/// then loses noclip (its link's rights replaced by a guest's, as a `/role` would): the server
+/// moves it out of the blocks at once, and it never ends a tick inside them again while it
+/// flies on with the same input.
+#[test]
+fn a_noclipper_losing_noclip_underground_is_moved_out_on_the_server() {
+    let mut net = Net::with(NetOptions {
+        flight: DefaultRoleFlight {
+            fly: true,
+            max_fly_speed: 0,
+        },
+        allow_cheats: true,
+        host_link: true,
+        ..NetOptions::default()
+    });
+    let _ = net.own_player();
+    let spawn = net.server.world().resource::<SpawnPoint>().0;
+    hold_move(
+        &mut net,
+        MoveInput {
+            yaw: 0,
+            buttons: MoveInput::FLY | MoveInput::SNEAK,
+            fly_speed: 0,
+            modes: MoveInput::NOCLIP,
+        },
+    );
+    let inside = |net: &mut Net| {
+        let (pos, _, _) = server_player(net);
+        let world = net.server.world();
+        game_sim::overlaps_solid(
+            world.resource::<game_sim::VoxelWorld>(),
+            &world.resource::<game_sim::Blocks>().0,
+            game_sim::player_aabb(pos.0),
+        )
+    };
+    net.step_until(|net| {
+        let (pos, _, _) = server_player(net);
+        pos.0.y < spawn.y - 4 * game_voxel::SUB_BLOCK_UNITS && inside(net)
+    });
+    let guest = net
+        .server
+        .world()
+        .resource::<ServerRights>()
+        .rights_of(game_persistence::IdentityProvider::DevClient);
+    net.server.world_mut().entity_mut(net.link).insert(guest);
+    net.steps(1);
+    assert!(!inside(&mut net), "moved out in the tick of the change");
+    for _ in 0..30 {
+        net.steps(1);
+        assert!(!inside(&mut net));
+    }
+    let (_, state, abilities) = server_player(&mut net);
+    assert!(!abilities.noclip && !state.noclipping());
 }
 
 /// ADR 0026, integrated server, steps S4c-4 and D5-5d: the link marked [`HostLink`] only,

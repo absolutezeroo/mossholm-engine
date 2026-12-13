@@ -11,6 +11,11 @@ pub const MAX_CAPABILITY_NAME_LEN: usize = 64;
 /// cheat: held by nobody in a world that forbids cheats.
 pub const FLY: &str = "core.fly";
 
+/// The capability to noclip (ADR 0031, step D5-8b): `/noclip`, and the simulation honours
+/// `MoveInput::NOCLIP` while flying. A cheat; useless without [`FLY`] (noclip only while
+/// flying).
+pub const NOCLIP: &str = "core.noclip";
+
 /// A capability's id for this run: an index into [`CapabilitySet`]s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CapabilityId(pub u16);
@@ -43,7 +48,7 @@ pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
     ("core.see_hidden", "See spectators", "moderator", false),
     ("core.teleport", "Teleport self or others", "admin", true),
     (FLY, "Fly", "admin", true),
-    ("core.noclip", "Fly through blocks", "admin", true),
+    (NOCLIP, "Fly through blocks", "admin", true),
     ("core.spectate", "Become a spectator", "admin", true),
     (
         "core.role.assign",

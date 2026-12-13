@@ -7,43 +7,142 @@
 //! replicated and predicted, so the client follows without code of its own; a player that
 //! loses `core.fly` while flying simply stops flying (`game_sim` honours the fly bit only with
 //! the ability).
+//!
+//! Noclip (ADR 0031, step D5-8b): `core.noclip` gives `MoveAbilities::noclip`. A player that
+//! loses noclip (or the flight it needs) while noclipping inside blocks is rescued in the
+//! same pass, before the next simulation step (ADR 0031: "in the same tick"): `placement`'s
+//! rule lifts it out (up to `player_max_rise_blocks`) or sends it to the spawn point; only
+//! while a chunk it needs is not loaded is it marked [`Placing`], for `place_players` to
+//! finish (an existing mark keeps its start, so the timeout is never restarted).
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_sim::MoveAbilities;
+use game_sim::{
+    Blocks, MoveAbilities, MoveState, PrevSimPos, SimPos, SimVel, Tick, VoxelWorld, overlaps_solid,
+    player_aabb,
+};
+use game_voxel::SubBlockPos;
 use lightyear::prelude::ControlledBy;
 
 use super::SessionPlayer;
+use super::join::JoinLimits;
+use super::placement::{Placing, Settle, place, settle};
 use crate::commands::{Rights, ServerRights};
-use crate::roles::FLY;
+use crate::roles::{FLY, NOCLIP};
+use crate::world::{ChunkGeneration, SpawnPoint};
 
 /// The movement abilities `rights` give: flight at the rights' quota with `core.fly`, else
 /// the default abilities (no flight, the base level: the quota of a player who may not fly is
-/// never sent).
+/// never sent); noclip with `core.noclip` (inert without flight).
 pub fn move_abilities(server: &ServerRights, rights: &Rights) -> MoveAbilities {
-    let fly = server
-        .capabilities
-        .id(FLY)
-        .is_some_and(|id| rights.capabilities.contains(id));
-    if fly {
+    let holds = |name: &str| {
+        server
+            .capabilities
+            .id(name)
+            .is_some_and(|id| rights.capabilities.contains(id))
+    };
+    let noclip = holds(NOCLIP);
+    if holds(FLY) {
         MoveAbilities {
             fly: true,
             max_fly_speed: rights.max_fly_speed,
-            noclip: false,
+            noclip,
         }
     } else {
-        MoveAbilities::default()
+        MoveAbilities {
+            noclip,
+            ..MoveAbilities::default()
+        }
     }
 }
+
+/// Whether a player in `state` at `pos`, now with `abilities`, must be rescued: it noclipped
+/// on its last tick, may no longer (noclip or the flight it needs revoked), and overlaps a
+/// solid or unknown cell (`game_sim::overlaps_solid`; without the world, assumed inside).
+fn needs_rescue(
+    state: &MoveState,
+    abilities: &MoveAbilities,
+    inside: impl FnOnce() -> bool,
+) -> bool {
+    state.noclipping() && !(abilities.noclip && abilities.fly) && inside()
+}
+
+/// What the rescue reads: the world, its blocks, which chunks will never load, the spawn
+/// point, the rise allowed and the tick. Each optional: a server always has them; without one
+/// (a test), the player is marked [`Placing`] and left to `place_players`.
+#[derive(SystemParam)]
+pub(crate) struct Rescue<'w> {
+    world: Option<Res<'w, VoxelWorld>>,
+    blocks: Option<Res<'w, Blocks>>,
+    generation: Option<Res<'w, ChunkGeneration>>,
+    spawn: Option<Res<'w, SpawnPoint>>,
+    limits: Option<Res<'w, JoinLimits>>,
+    tick: Option<Res<'w, Tick>>,
+}
+
+impl Rescue<'_> {
+    /// Whether a player at `feet` overlaps a solid or unknown cell (without the world,
+    /// assumed inside).
+    fn inside(&self, feet: SubBlockPos) -> bool {
+        match (&self.world, &self.blocks) {
+            (Some(world), Some(blocks)) => overlaps_solid(world, &blocks.0, player_aabb(feet)),
+            _ => true,
+        }
+    }
+
+    /// Where a player at `feet` goes now: placement's rule, never timed out here (an unknown
+    /// cell waits, marked [`Placing`]).
+    fn settle(&self, feet: SubBlockPos) -> Settle {
+        let (Some(world), Some(blocks), Some(generation), Some(spawn), Some(limits)) = (
+            &self.world,
+            &self.blocks,
+            &self.generation,
+            &self.spawn,
+            &self.limits,
+        ) else {
+            return Settle::Wait;
+        };
+        let missing = |chunk| generation.missing(chunk);
+        let placement = place(world, &blocks.0, missing, feet, limits.max_rise_blocks);
+        settle(placement, spawn.0, false)
+    }
+
+    fn tick(&self) -> Tick {
+        self.tick.as_deref().copied().unwrap_or_default()
+    }
+}
+
+/// The player's body, moved by a rescue.
+type Body<'a> = (
+    &'a MoveState,
+    &'a mut SimPos,
+    &'a mut PrevSimPos,
+    &'a mut SimVel,
+    Option<&'a Placing>,
+);
 
 /// Recomputes the [`MoveAbilities`] of each player whose link's [`Rights`] changed since the
 /// last run (inserted at spawn, replaced by a command or at a grant's end). Nothing to do on a
 /// tick without a change; on one with, one pass over the players (bounded by who is online,
-/// never by the world). A value unchanged is not written, so nothing is replicated for it.
+/// never by the world). A value unchanged is not written, so nothing is replicated for it. A
+/// player losing noclip inside blocks is rescued at once (see the module).
 pub(crate) fn follow_rights(
     changed: Query<'_, '_, (), Changed<Rights>>,
     links: Query<'_, '_, Ref<'_, Rights>>,
     server: Option<Res<'_, ServerRights>>,
-    mut players: Query<'_, '_, (&ControlledBy, &mut MoveAbilities), With<SessionPlayer>>,
+    rescue: Rescue<'_>,
+    mut players: Query<
+        '_,
+        '_,
+        (
+            Entity,
+            &SessionPlayer,
+            &ControlledBy,
+            &mut MoveAbilities,
+            Option<Body<'_>>,
+        ),
+    >,
+    mut commands: Commands<'_, '_>,
 ) {
     if changed.is_empty() {
         return;
@@ -52,12 +151,35 @@ pub(crate) fn follow_rights(
     let Some(server) = server else {
         return;
     };
-    for (owner, mut abilities) in &mut players {
-        if let Ok(rights) = links.get(owner.owner)
-            && rights.is_changed()
-        {
-            abilities.set_if_neq(move_abilities(&server, &rights));
+    for (entity, session, owner, mut abilities, body) in &mut players {
+        let Ok(rights) = links.get(owner.owner) else {
+            continue;
+        };
+        if !rights.is_changed() {
+            continue;
         }
+        let next = move_abilities(&server, &rights);
+        if let Some((state, mut pos, mut prev, mut vel, placing)) = body
+            && needs_rescue(state, &next, || rescue.inside(pos.0))
+        {
+            let player_id = session.player.get();
+            match rescue.settle(pos.0) {
+                Settle::Stay => {}
+                Settle::MoveTo(feet) => {
+                    debug!(player_id, "noclip revoked inside blocks: moved out");
+                    pos.0 = feet;
+                    prev.0 = feet;
+                    vel.0 = SubBlockPos::new(0, 0, 0);
+                }
+                Settle::Wait if placing.is_none() => {
+                    commands.entity(entity).insert(Placing {
+                        since: rescue.tick(),
+                    });
+                }
+                Settle::Wait => {}
+            }
+        }
+        abilities.set_if_neq(next);
     }
 }
 

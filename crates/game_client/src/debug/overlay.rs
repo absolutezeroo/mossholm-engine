@@ -319,14 +319,20 @@ pub fn velocity_line(vel: SubBlockPos) -> String {
     )
 }
 
-/// Ends with `FLY` while the last simulated tick flew (`PlayerStatus::flying`, ADR 0026).
+/// Ends with `FLY` while the last simulated tick flew (`PlayerStatus::flying`, ADR 0026), and
+/// `NOCLIP` while it noclipped (`MoveState::noclipping`, ADR 0031).
 pub fn movement_line(movement: &MoveState, flying: bool) -> String {
     format!(
-        "On ground: {}  Coyote: {}  Jump buffer: {}{}",
+        "On ground: {}  Coyote: {}  Jump buffer: {}{}{}",
         if movement.on_ground { "yes" } else { "no" },
         movement.coyote_ticks,
         movement.jump_buffer_ticks,
-        if flying { "  FLY" } else { "" }
+        if flying { "  FLY" } else { "" },
+        if movement.noclipping() {
+            "  NOCLIP"
+        } else {
+            ""
+        }
     )
 }
 
@@ -468,6 +474,8 @@ mod tests {
             fly_speed: 0,
             fly_speed_requested: 0,
             max_fly_speed: 2,
+            can_noclip: false,
+            noclipping: false,
         };
         assert_eq!(
             fly_speed_line(&player),
