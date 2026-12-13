@@ -21,7 +21,7 @@ mod builtin;
 mod limiter;
 mod permissions;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::ecs::system::SystemId;
 use bevy::log::{debug, error, info, warn};
@@ -29,7 +29,7 @@ use bevy::prelude::*;
 use game_net::WorldChannel;
 use game_persistence::{IdentityProvider, StoredGrants};
 use game_protocol::{
-    BoundedText, CommandFailure, CommandLine, CommandOutcome, ReplyText, WorldToClient,
+    BoundedText, CommandFailure, CommandLine, CommandOutcome, PlayerId, ReplyText, WorldToClient,
 };
 use game_sim::Tick;
 use lightyear::prelude::{ControlledBy, MessageSender};
@@ -45,7 +45,7 @@ use crate::command::{
     ArgValue, CommandError, CommandErrorKind, CommandSpec, CommandSpecs, SpecError, parse,
 };
 use crate::roles::{
-    Capabilities, CapabilityId, CapabilitySet, OWNER_RANK, PLAYER, Roles, builtin_roles,
+    ADMIN, Capabilities, CapabilityId, CapabilitySet, OWNER_RANK, PLAYER, Roles, builtin_roles,
 };
 use crate::session::{LinkIdentity, SessionPlayer};
 
@@ -62,6 +62,10 @@ pub struct ServerRights {
     pub roles: Roles,
     /// The role of anyone without a stored one.
     pub default_role: String,
+    /// Players who are at least `admin` on this server whatever their stored role
+    /// (`server.ron`'s `admins`, step D5-5c2): applied at run time, never stored; the owner
+    /// changes them through the configuration.
+    pub initial_admins: BTreeSet<PlayerId>,
     /// Whether the world allows cheats (ADR 0031): its `world.ron`, set by
     /// [`insert_world_rules`](crate::insert_world_rules) in both binaries. `false` until then
     /// (fail closed: a server that never read its world's rules grants no cheat).
@@ -84,6 +88,7 @@ impl ServerRights {
             capabilities,
             roles,
             default_role: PLAYER.to_owned(),
+            initial_admins: BTreeSet::new(),
             cheats_allowed: false,
         }
     }
@@ -102,6 +107,19 @@ impl ServerRights {
     pub fn rights_with(
         &self,
         provider: IdentityProvider,
+        grants: &StoredGrants,
+        now_ms: i64,
+    ) -> Rights {
+        self.rights_for(provider, None, grants, now_ms)
+    }
+
+    /// [`Self::rights_with`] for the player `player`: one of the configured
+    /// [`initial_admins`](Self::initial_admins) is at least `admin` (its stored role counts
+    /// when it ranks higher; its grants count as for anyone).
+    pub fn rights_for(
+        &self,
+        provider: IdentityProvider,
+        player: Option<PlayerId>,
         grants: &StoredGrants,
         now_ms: i64,
     ) -> Rights {
@@ -134,7 +152,16 @@ impl ServerRights {
             .collect();
         // The next end among the grants that count: the rights are computed again then.
         let until_ms = current().filter_map(|grant| grant.expires_ms).min();
-        match stored_role.or_else(|| self.roles.get(&self.default_role)) {
+        let role = stored_role.or_else(|| self.roles.get(&self.default_role));
+        let admin = player
+            .filter(|player| self.initial_admins.contains(player))
+            .and_then(|_| self.roles.get(ADMIN));
+        let role = match (role, admin) {
+            (Some(role), Some(admin)) if admin.rank > role.rank => Some(admin),
+            (None, Some(admin)) => Some(admin),
+            (role, _) => role,
+        };
+        match role {
             Some(role) => Rights {
                 role: role.id.clone(),
                 rank: role.rank,
@@ -161,6 +188,23 @@ impl ServerRights {
         self.capabilities
             .id(&spec.capability)
             .is_some_and(|id: CapabilityId| rights.capabilities.contains(id))
+    }
+}
+
+/// `server.ron`'s `admins` (step D5-5c2): player numbers, each at least `admin` on this
+/// server whatever its stored role. Checked at load (`ServerConfig::initial_admins`): at most
+/// [`MAX_INITIAL_ADMINS`], none 0, no duplicate.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(transparent)]
+pub struct AdminList(pub Vec<u32>);
+
+/// Most players `admins` may list.
+pub const MAX_INITIAL_ADMINS: usize = 64;
+
+impl std::fmt::Display for AdminList {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let numbers: Vec<String> = self.0.iter().map(u32::to_string).collect();
+        write!(f, "[{}]", numbers.join(", "))
     }
 }
 
@@ -397,14 +441,19 @@ fn refresh_ended_rights(world: &mut World, link: Entity, now_ms: i64) {
     if !ended {
         return;
     }
-    let (Some(identity), Some(stored), Some(server)) = (
+    let (Some(identity), Some(stored)) = (
         world.get::<LinkIdentity>(link),
         world.get::<StoredRights>(link),
-        world.get_resource::<ServerRights>(),
     ) else {
         return;
     };
-    let rights = server.rights_with(identity.0.provider(), &stored.0, now_ms);
+    let provider = identity.0.provider();
+    let grants = stored.0.clone();
+    let player = player_of(world, link).and_then(PlayerId::new);
+    let Some(server) = world.get_resource::<ServerRights>() else {
+        return;
+    };
+    let rights = server.rights_for(provider, player, &grants, now_ms);
     debug!(?link, role = %rights.role, "a grant ended: rights computed again");
     world.entity_mut(link).insert(rights);
 }

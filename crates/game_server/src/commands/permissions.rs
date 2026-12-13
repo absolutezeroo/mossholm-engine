@@ -156,9 +156,12 @@ impl PermissionContext<'_, '_> {
             return Err(ReplyText::new("core.target.offline", &[]));
         };
         update(&mut stored.0);
-        *rights = self
-            .server
-            .rights_with(identity.0.provider(), &stored.0, now_ms());
+        *rights = self.server.rights_for(
+            identity.0.provider(),
+            Some(target.player),
+            &stored.0,
+            now_ms(),
+        );
         Ok(())
     }
 }
@@ -327,7 +330,8 @@ fn grant(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> C
 }
 
 /// `/revoke <player> <capability>`: the target no longer holds `capability` as a grant (its
-/// role may still give it). A name no longer registered is revocable too.
+/// role may still give it). Who may grant a capability may take it back; a name no longer
+/// registered is revocable by a higher rank.
 fn revoke(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> CommandResult {
     let name = word(&call.args, 1).to_owned();
     let target = context.target(number(&call.args, 0))?;
@@ -339,14 +343,24 @@ fn revoke(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> 
         rank: call.rights.rank,
         capabilities: &call.rights.capabilities,
     };
-    may_act_on(
-        &actor,
-        Target {
-            player: target.player,
-            rank: target.rank,
-        },
-    )
-    .map_err(refusal)?;
+    let on = Target {
+        player: target.player,
+        rank: target.rank,
+    };
+    // The same rule as a grant for a registered capability (security review of D5-5c1):
+    // only who may grant it takes it back. A name no longer registered (a removed mod's,
+    // inert) needs a higher rank and the grant capability, which running `/revoke` proves.
+    match context.server.capabilities.id(&name) {
+        Some(capability) => {
+            let grant_id = context
+                .server
+                .capabilities
+                .id(GRANT)
+                .ok_or_else(|| refusal(RuleRefusal::MayNotGrant))?;
+            may_grant_capability(&actor, on, capability, grant_id).map_err(refusal)?;
+        }
+        None => may_act_on(&actor, on).map_err(refusal)?,
+    }
     let shown = target.player.get().to_string();
     let granted = context
         .links

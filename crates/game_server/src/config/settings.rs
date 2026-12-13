@@ -33,9 +33,9 @@ use serde::Deserialize;
 use super::key::{NetcodeKey, ReadFile, load_key, read_key_file};
 use super::{Exposure, check_exposure, env};
 use crate::commands::{
-    COMMAND_BURST_RANGE, COMMAND_MAX_BYTES_RANGE, COMMAND_REFILL_TICKS_RANGE,
+    AdminList, COMMAND_BURST_RANGE, COMMAND_MAX_BYTES_RANGE, COMMAND_REFILL_TICKS_RANGE,
     COMMAND_SILENCE_AFTER_RANGE, CommandLimits, DEFAULT_COMMAND_BURST, DEFAULT_COMMAND_MAX_BYTES,
-    DEFAULT_COMMAND_REFILL_TICKS, DEFAULT_COMMAND_SILENCE_AFTER,
+    DEFAULT_COMMAND_REFILL_TICKS, DEFAULT_COMMAND_SILENCE_AFTER, MAX_INITIAL_ADMINS,
 };
 use crate::edit::{
     EDIT_BURST, EDIT_BURST_RANGE, EDIT_REFILL_TICKS, EDIT_REFILL_TICKS_RANGE, EditLimits,
@@ -467,6 +467,13 @@ server_settings! {
                  longer answered until it slows down. Range: {} to {}.",
                 COMMAND_SILENCE_AFTER_RANGE.start(),
                 COMMAND_SILENCE_AFTER_RANGE.end()
+            );
+        /// Players at least `admin` whatever their stored role (step D5-5c2, ADR 0031).
+        admins: AdminList = AdminList::default(), none then check_admins,
+            format!(
+                "Players who are at least admin on this server, by number (/whoami shows it),\n\
+                 whatever their stored role; never stored, so removing one here takes it back.\n\
+                 The world's host is the owner anyway. At most {MAX_INITIAL_ADMINS}, none 0."
             );
         max_edit_requests_per_frame: usize = MAX_EDIT_REQUESTS_PER_FRAME,
             ceiling(1, MAX_EDIT_REQUESTS_PER_FRAME),
@@ -1193,6 +1200,42 @@ impl ServerConfig {
     }
 
     /// `then` check of `log_filter`: a filter `tracing` can read.
+    /// `admins`: at most [`MAX_INITIAL_ADMINS`], each a player number (not 0), once.
+    fn check_admins(&self, errors: &mut ConfigErrors) {
+        let admins = &self.admins.value.0;
+        let mut message = None;
+        if admins.len() > MAX_INITIAL_ADMINS {
+            message = Some(format!("at most {MAX_INITIAL_ADMINS} players"));
+        } else if admins.contains(&0) {
+            message = Some("0 is no player number".to_owned());
+        } else {
+            let mut seen = std::collections::BTreeSet::new();
+            if let Some(twice) = admins.iter().find(|player| !seen.insert(**player)) {
+                message = Some(format!("player {twice} is listed twice"));
+            }
+        }
+        if let Some(message) = message {
+            errors.push(ConfigError {
+                field: "admins".to_owned(),
+                origin: self.admins.origin.clone(),
+                message,
+            });
+        }
+    }
+
+    /// The players `admins` lists (step D5-5c2), for [`ServerRights::initial_admins`]
+    /// (`add_server_plugins` sets it).
+    ///
+    /// [`ServerRights::initial_admins`]: crate::commands::ServerRights::initial_admins
+    pub fn initial_admins(&self) -> std::collections::BTreeSet<game_protocol::PlayerId> {
+        self.admins
+            .value
+            .0
+            .iter()
+            .filter_map(|&player| game_protocol::PlayerId::new(player))
+            .collect()
+    }
+
     fn check_log_filter(&self, errors: &mut ConfigErrors) {
         if let Err(e) = EnvFilter::builder().parse(&self.log_filter.value) {
             errors.push(ConfigError {

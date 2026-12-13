@@ -644,8 +644,9 @@ impl JoinContext<'_> {
         // on the link for the commands that change it. Without the server's rights (an app
         // without commands), none: fail closed.
         if let Some(rights) = &self.rights {
-            commands.entity(link).insert(rights.rights_with(
+            commands.entity(link).insert(rights.rights_for(
                 identity.provider(),
+                Some(player),
                 &grants,
                 crate::commands::now_ms(),
             ));

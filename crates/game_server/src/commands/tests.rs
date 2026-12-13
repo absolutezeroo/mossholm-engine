@@ -480,3 +480,25 @@ fn a_grant_that_ends_during_the_session_stops_counting_at_the_next_command() {
     );
     assert_eq!(rights.until_ms, None);
 }
+
+/// Step D5-5c2: a configured admin is at least admin whatever its stored role; anyone else,
+/// and the host, are unchanged.
+#[test]
+fn a_configured_admin_is_at_least_admin() {
+    use game_persistence::StoredGrants;
+    use game_protocol::PlayerId;
+    let mut app = app();
+    let admin = PlayerId::new(7).unwrap();
+    app.world_mut()
+        .resource_mut::<ServerRights>()
+        .initial_admins
+        .insert(admin);
+    let server = app.world().resource::<ServerRights>();
+    let none = StoredGrants::default();
+    let listed = server.rights_for(IdentityProvider::DevClient, Some(admin), &none, 0);
+    assert_eq!(listed.role, crate::roles::ADMIN);
+    let other = server.rights_for(IdentityProvider::DevClient, PlayerId::new(8), &none, 0);
+    assert_eq!(other.role, PLAYER);
+    let host = server.rights_for(IdentityProvider::LocalHost, Some(admin), &none, 0);
+    assert_eq!(host.rank, OWNER_RANK);
+}

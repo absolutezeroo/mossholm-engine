@@ -51,7 +51,13 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.flight_policy())
         .insert_resource(config.join_limits())
         .insert_resource(config.slow_tick_settings())
-        .insert_resource(config.lan_limits())
+        .insert_resource(config.lan_limits());
+    // Step D5-5c2: the configured admins, on the rights the commands plugin inserted.
+    match app.world_mut().get_resource_mut::<ServerRights>() {
+        Some(mut rights) => rights.initial_admins = config.initial_admins(),
+        None => error!("no server rights to apply the configured admins to"),
+    }
+    app
 }
 
 /// The opened world's own rules, from its `world.ron`: whether it allows cheats (ADR 0031,

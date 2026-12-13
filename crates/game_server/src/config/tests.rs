@@ -1091,3 +1091,41 @@ fn a_load_test_build_takes_a_thousand_players_with_their_database_queue() {
         .is_err()
     );
 }
+
+/// Step D5-5c2: `admins` lists player numbers, file only, checked at load.
+#[test]
+fn admins_are_player_numbers_listed_once() {
+    let config = load(Some("(admins: [3, 7])"), &[]).unwrap().config;
+    let ids: Vec<u32> = config
+        .initial_admins()
+        .into_iter()
+        .map(game_protocol::PlayerId::get)
+        .collect();
+    assert_eq!(ids, [3, 7]);
+    assert!(
+        load(Some("()"), &[])
+            .unwrap()
+            .config
+            .initial_admins()
+            .is_empty()
+    );
+    for bad in ["(admins: [0])", "(admins: [4, 4])"] {
+        let found = errors(Some(bad), &[]);
+        assert!(
+            found.iter().any(|(field, _)| field == "admins"),
+            "{bad}: {found:?}"
+        );
+    }
+    let too_many = format!(
+        "(admins: [{}])",
+        (1..=65)
+            .map(|n| n.to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    assert!(
+        errors(Some(&too_many), &[])
+            .iter()
+            .any(|(field, _)| field == "admins")
+    );
+}

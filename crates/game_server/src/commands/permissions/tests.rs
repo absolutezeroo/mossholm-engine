@@ -468,3 +468,46 @@ fn the_recorded_changes_name_the_issuer_and_the_end() {
         }
     );
 }
+
+/// Security review of D5-5c1: only who may grant a capability takes it back. A moderator given
+/// the grant capability cannot revoke one it does not hold from a lower player.
+#[test]
+fn only_who_may_grant_a_capability_revokes_it() {
+    let mut app = app();
+    let host = online(
+        &mut app,
+        1,
+        IdentityKey::local_host(),
+        StoredGrants::default(),
+    );
+    let moderator = online(
+        &mut app,
+        2,
+        IdentityKey::dev_client(2),
+        StoredGrants {
+            role: Some(MODERATOR.to_owned()),
+            capabilities: vec![StoredCapability {
+                name: "core.capability.grant".to_owned(),
+                expires_ms: None,
+            }],
+        },
+    );
+    let _ = online(
+        &mut app,
+        3,
+        IdentityKey::dev_client(3),
+        StoredGrants::default(),
+    );
+    assert_eq!(
+        command(&mut app, host, "grant 3 core.role.assign"),
+        done("core.grant.done", &["3", "core.role.assign"])
+    );
+    let outcome = command(&mut app, moderator, "revoke 3 core.role.assign");
+    assert!(refused_with(&outcome, "core.rule.not_held"), "{outcome:?}");
+    // What the moderator holds, it may take back.
+    command(&mut app, host, "grant 3 core.kick");
+    assert_eq!(
+        command(&mut app, moderator, "revoke 3 core.kick"),
+        done("core.revoke.done", &["3", "core.kick"])
+    );
+}
