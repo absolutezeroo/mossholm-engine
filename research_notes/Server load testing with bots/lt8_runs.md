@@ -162,3 +162,25 @@ times (`rustc` counted before each run), so the noise is about ±20 %.
   runs on the server's pinned cores and spread bots generate new terrain all the time, so
   the tick thread may be preempted. To investigate before the 200-bot ramp (a tick trace of
   one slow tick, or generation threads at a lower priority or on other cores).
+
+## 2026-12-13, with player interest management (ADR 0032, IM-4 to IM-6)
+
+Radius 4 columns, hysteresis 1, budget 256; bevy_replicon 0.45.11; same commands as above.
+
+| Run | Verdict | Tick p50 / p99 / max | Replication p50 / p99 | Send p50 | Players seen per client | Memory |
+|---|---|---|---|---|---|---|
+| spread-only 100 | FAIL (one 50.8 ms tick) | 6.79 / 10.36 / 50.85 ms | 2.44 / 4.66 ms | 4.31 ms | 26 (was 99) | 149 MiB |
+| default 200 | FAIL (bots saturated) | p99 74.9 ms, max 136 ms | 24.4 / 39.9 ms | 35.0 ms | 187 of 199 | 261 MiB |
+
+- **Spread-only 100: interest management works.** Each client receives 26 players on average
+  instead of 99 (2 × `visible_pairs` / players from the metrics file; 4,950 pairs shown and
+  3,646 hidden since start, nothing queued). Against the quiet spread runs before it
+  (replication p50 3.8 to 4.6 ms, tick p50 8.6 to 10.2 ms, p99 15.6 to 17.1 ms): replication
+  -40 %, tick p50 -25 %, tick p99 -35 %. The verdict still fails on one 50.8 ms tick, the
+  spread-only spikes found before interest management (send and receive), not explained yet.
+- **Default mix 200: the crowd, as expected.** 70 % of the default mix stays near the spawn,
+  so every client still receives 187 of the 199 other players: about 18,700 visible pairs,
+  four times the 100-player crowd. Replication's median is 24 ms, the tick p99 75 ms; the bots
+  saturated too (the machine runs 200 bot apps and the server). Interest management cannot
+  help a crowd: this is ADR 0032's distance bands (IM-9) and visible cap (IM-10).
+
