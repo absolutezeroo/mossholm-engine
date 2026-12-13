@@ -349,6 +349,7 @@ impl Refusal<'_, '_, '_> {
             ReplicationSender,
             crate::commands::Rights,
             crate::commands::StoredRights,
+            crate::commands::SessionGrants,
         )>();
     }
 }

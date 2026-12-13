@@ -148,7 +148,7 @@ fn help_lists_and_describes_only_runnable_commands() {
         outcome(&mut app, &host, "help"),
         CommandOutcome::Done(ReplyText::new(
             "core.help.list",
-            &["boom, grant, help, kick, revoke, role, whoami"]
+            &["boom, grant, help, kick, remember, revoke, role, whoami"]
         ))
     );
     let forbidden = outcome(&mut app, &guest, "help kick");

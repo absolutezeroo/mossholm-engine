@@ -134,6 +134,22 @@ pub fn reply_text(reply: &ReplyText) -> String {
         ("core.whoami", [role, player]) => format!("You are {role}, player {player}."),
         // Roles and grants (step D5-5c1).
         ("core.role.set", [player, role]) => format!("Player {player} is now {role}."),
+        ("core.role.set.session", [player, role]) => {
+            format!("Player {player} is now {role} for this session (/remember {player} keeps it).")
+        }
+        ("core.grant.done.session", [player, capability]) => format!(
+            "Player {player} now holds {capability} for this session (/remember {player} keeps it)."
+        ),
+        ("core.remember.done", [player]) => {
+            format!("Player {player}'s role and grants are kept after it leaves.")
+        }
+        ("core.remember.not_guest", [player]) => {
+            format!("Player {player} is not a LAN guest: its changes are always kept.")
+        }
+        ("core.remember.already", [player]) => format!("Player {player} is already remembered."),
+        ("core.remember.nothing", [player]) => {
+            format!("Player {player} has no role nor grant to remember.")
+        }
         ("core.role.unchanged", [player, role]) => format!("Player {player} is already {role}."),
         ("core.role.unknown", [role]) => format!("There is no role {role}."),
         ("core.grant.done", [player, capability]) => {

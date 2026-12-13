@@ -6,7 +6,12 @@
 //! and its [`StoredRights`] kept in step, so clearing and revoking are decided from what the
 //! database holds plus what this run recorded, never from a fresh read. While the saves are
 //! halted nothing changes. Replies are keys the client renders (`core.role.*`,
-//! `core.grant.*`, `core.revoke.*`, `core.rule.*`, `core.target.*`).
+//! `core.grant.*`, `core.revoke.*`, `core.remember.*`, `core.rule.*`, `core.target.*`).
+//!
+//! A LAN guest's changes last its session (step D5-5c2b, ADR 0031): while nothing of it is
+//! stored, they go to its [`SessionGrants`], never recorded, gone when it leaves (a device id
+//! read on the LAN must not keep a role for good). `/remember <player>` records its session
+//! changes; from then on (something of it stored) its changes are recorded like anyone's.
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -17,7 +22,8 @@ use game_protocol::{PlayerId, ReplyText};
 use lightyear::prelude::ControlledBy;
 
 use super::{
-    AppCommandExt, CommandCall, CommandResult, Rights, ServerRights, StoredRights, now_ms,
+    AppCommandExt, CommandCall, CommandResult, Rights, ServerRights, SessionGrants, StoredRights,
+    merged_grants, now_ms,
 };
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
 use crate::roles::Roles;
@@ -26,6 +32,7 @@ use crate::roles::rules::{
 };
 use crate::session::{LinkIdentity, SessionPlayer, Sessions};
 use crate::world::ChunkSaves;
+use game_persistence::IdentityProvider;
 
 /// The capability of `/role`.
 pub const ASSIGN: &str = "core.role.assign";
@@ -81,6 +88,15 @@ pub(super) fn register(app: &mut App) {
             args: vec![player(), ArgSpec::required("capability", ArgKind::Word)],
         },
         revoke,
+    )
+    .add_command(
+        CommandSpec {
+            name: "remember".to_owned(),
+            description: "Keep a LAN guest's role and grants after it leaves".to_owned(),
+            capability: ASSIGN.to_owned(),
+            args: vec![player()],
+        },
+        remember,
     );
 }
 
@@ -98,6 +114,7 @@ struct PermissionContext<'w, 's> {
             &'static mut Rights,
             &'static mut StoredRights,
             &'static LinkIdentity,
+            &'static mut SessionGrants,
         ),
     >,
 }
@@ -128,7 +145,7 @@ impl PermissionContext<'_, '_> {
             .ok_or_else(not_online)?;
         let entity = self.sessions.player_entity(player).ok_or_else(not_online)?;
         let (_, owner) = self.players.get(entity).map_err(|_| not_online())?;
-        let (rights, _, _) = self.links.get(owner.owner).map_err(|_| not_online())?;
+        let (rights, _, _, _) = self.links.get(owner.owner).map_err(|_| not_online())?;
         Ok(Found {
             player,
             link: owner.owner,
@@ -136,33 +153,66 @@ impl PermissionContext<'_, '_> {
         })
     }
 
-    /// Records `change` and applies it to `target`'s link: what is stored, then its rights.
+    /// Whether `link`'s changes last its session only: a LAN guest with nothing stored (not
+    /// remembered, step D5-5c2b).
+    fn session_only(&self, link: Entity) -> bool {
+        self.links.get(link).is_ok_and(|(_, stored, identity, _)| {
+            identity.0.provider() == IdentityProvider::LanDevice
+                && stored.0 == StoredGrants::default()
+        })
+    }
+
+    /// What a change of `link` is decided against: its session changes while they are the
+    /// ones that change, else what is stored (a clear or a revoke must find its row).
+    fn view(&self, link: Entity) -> StoredGrants {
+        let session = self.session_only(link);
+        self.links
+            .get(link)
+            .map(|(_, stored, _, overlay)| {
+                if session {
+                    overlay.0.clone()
+                } else {
+                    stored.0.clone()
+                }
+            })
+            .unwrap_or_default()
+    }
+
+    /// Applies `change` to `target`'s link: recorded and stored, or, for a LAN guest not
+    /// remembered, its session's only (nothing recorded); then its rights. Answers whether it
+    /// lasts the session only.
     fn apply(
         &mut self,
         target: &Found,
         change: PermissionChange,
         update: impl FnOnce(&mut StoredGrants),
-    ) -> Result<(), ReplyText> {
+    ) -> Result<bool, ReplyText> {
         // The link first: a change recorded but not applied would leave `StoredRights` out of
         // step, and a later clear or revoke from it would halt the saves.
         if !self.links.contains(target.link) {
             return Err(ReplyText::new("core.target.offline", &[]));
         }
-        if !self.saves.record_permission_change(change) {
+        let session = self.session_only(target.link);
+        if !session && !self.saves.record_permission_change(change) {
             return Err(ReplyText::new("core.saves.halted", &[]));
         }
-        let Ok((mut rights, mut stored, identity)) = self.links.get_mut(target.link) else {
+        let Ok((mut rights, mut stored, identity, mut overlay)) = self.links.get_mut(target.link)
+        else {
             // Never: checked above, in the same system.
             return Err(ReplyText::new("core.target.offline", &[]));
         };
-        update(&mut stored.0);
+        if session {
+            update(&mut overlay.0);
+        } else {
+            update(&mut stored.0);
+        }
         *rights = self.server.rights_for(
             identity.0.provider(),
             Some(target.player),
-            &stored.0,
+            &merged_grants(&stored.0, Some(&overlay)),
             now_ms(),
         );
-        Ok(())
+        Ok(session)
     }
 }
 
@@ -246,11 +296,7 @@ fn set_role(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -
     }
     let default = role.id == server.default_role;
     let shown = target.player.get().to_string();
-    let stored_role = context
-        .links
-        .get(target.link)
-        .ok()
-        .and_then(|(_, stored, _)| stored.0.role.clone());
+    let stored_role = context.view(target.link).role;
     let actor = PermissionActor::Player(issuer);
     let change = match (default, stored_role) {
         // Already so: nothing to record.
@@ -269,8 +315,11 @@ fn set_role(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -
         },
     };
     let stored = (!default).then(|| role_id.clone());
-    context.apply(&target, change, |grants| grants.role = stored)?;
-    Ok(ReplyText::new("core.role.set", &[&shown, &role_id]))
+    let session = context.apply(&target, change, |grants| grants.role = stored)?;
+    Ok(ReplyText::new(
+        set_key("core.role.set", session),
+        &[&shown, &role_id],
+    ))
 }
 
 /// `/grant <player> <capability> [minutes]`: the target holds `capability` on top of its
@@ -310,12 +359,9 @@ fn grant(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> C
     )
     .map_err(refusal)?;
     let shown = target.player.get().to_string();
-    let held = context.links.get(target.link).ok().map(|(_, stored, _)| {
-        let count = stored.0.capabilities.len();
-        let present = stored.0.capabilities.iter().any(|grant| grant.name == name);
-        (count, present)
-    });
-    if held.is_some_and(|(count, present)| !present && count >= MAX_GRANTS) {
+    let view = context.view(target.link);
+    let present = view.capabilities.iter().any(|grant| grant.name == name);
+    if !present && view.capabilities.len() >= MAX_GRANTS {
         return Err(ReplyText::new("core.grant.full", &[&shown]));
     }
     let expires_ms = minutes.map(|minutes| now_ms().saturating_add(minutes * 60_000));
@@ -326,7 +372,7 @@ fn grant(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> C
         expires_ms,
     };
     let stored_name = name.clone();
-    context.apply(&target, change, move |grants| {
+    let session = context.apply(&target, change, move |grants| {
         grants
             .capabilities
             .retain(|grant| grant.name != stored_name);
@@ -336,7 +382,10 @@ fn grant(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> C
         });
         grants.capabilities.sort_by(|a, b| a.name.cmp(&b.name));
     })?;
-    Ok(ReplyText::new("core.grant.done", &[&shown, &name]))
+    Ok(ReplyText::new(
+        set_key("core.grant.done", session),
+        &[&shown, &name],
+    ))
 }
 
 /// `/revoke <player> <capability>`: the target no longer holds `capability` as a grant (its
@@ -380,9 +429,10 @@ fn revoke(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> 
     }
     let shown = target.player.get().to_string();
     let granted = context
-        .links
-        .get(target.link)
-        .is_ok_and(|(_, stored, _)| stored.0.capabilities.iter().any(|grant| grant.name == name));
+        .view(target.link)
+        .capabilities
+        .iter()
+        .any(|grant| grant.name == name);
     if !granted {
         return Err(ReplyText::new("core.revoke.none", &[&shown, &name]));
     }
@@ -396,6 +446,85 @@ fn revoke(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> 
         grants.capabilities.retain(|grant| grant.name != revoked);
     })?;
     Ok(ReplyText::new("core.revoke.done", &[&shown, &name]))
+}
+
+/// A change's reply key: the session-only form (`<key>.session`) tells the host it goes
+/// with the guest unless remembered.
+fn set_key(key: &'static str, session: bool) -> &'static str {
+    match (key, session) {
+        ("core.role.set", true) => "core.role.set.session",
+        ("core.grant.done", true) => "core.grant.done.session",
+        (key, _) => key,
+    }
+}
+
+/// `/remember <player>`: a LAN guest's session changes are recorded, so its role and grants
+/// outlast its session; from then on its changes are recorded like anyone's. Refused for
+/// another kind of player (always recorded), a guest already remembered, or one with nothing
+/// to remember. All recorded together, or none (the saves halted).
+fn remember(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> CommandResult {
+    let target = context.target(number(&call.args, 0))?;
+    let issuer = context
+        .issuer(call.link)
+        .ok_or_else(|| ReplyText::new("core.target.offline", &[]))?;
+    let actor = Actor::Player {
+        player: issuer,
+        rank: call.rights.rank,
+        capabilities: &call.rights.capabilities,
+    };
+    may_act_on(
+        &actor,
+        Target {
+            player: target.player,
+            rank: target.rank,
+        },
+    )
+    .map_err(refusal)?;
+    let shown = target.player.get().to_string();
+    let Ok((_, stored, identity, overlay)) = context.links.get(target.link) else {
+        return Err(ReplyText::new("core.target.offline", &[&shown]));
+    };
+    if identity.0.provider() != IdentityProvider::LanDevice {
+        return Err(ReplyText::new("core.remember.not_guest", &[&shown]));
+    }
+    if stored.0 != StoredGrants::default() {
+        return Err(ReplyText::new("core.remember.already", &[&shown]));
+    }
+    let kept = overlay.0.clone();
+    if kept == StoredGrants::default() {
+        return Err(ReplyText::new("core.remember.nothing", &[&shown]));
+    }
+    if context.saves.halted() {
+        return Err(ReplyText::new("core.saves.halted", &[]));
+    }
+    let actor = PermissionActor::Player(issuer);
+    let mut changes = Vec::new();
+    if let Some(role) = &kept.role {
+        changes.push(PermissionChange::SetRole {
+            actor,
+            target: target.player,
+            role: role.clone(),
+        });
+    }
+    for grant in &kept.capabilities {
+        changes.push(PermissionChange::Grant {
+            actor,
+            target: target.player,
+            capability: grant.name.clone(),
+            expires_ms: grant.expires_ms,
+        });
+    }
+    for change in changes {
+        // Not halted a moment ago, in the same system: every one is recorded.
+        if !context.saves.record_permission_change(change) {
+            return Err(ReplyText::new("core.saves.halted", &[]));
+        }
+    }
+    if let Ok((_, mut stored, _, mut overlay)) = context.links.get_mut(target.link) {
+        stored.0 = kept;
+        overlay.0 = StoredGrants::default();
+    }
+    Ok(ReplyText::new("core.remember.done", &[&shown]))
 }
 
 #[cfg(test)]

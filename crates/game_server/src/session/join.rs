@@ -38,7 +38,7 @@ use super::FlightPolicy;
 use super::ids::PlayerIds;
 use super::placement::{DEFAULT_MAX_RISE_BLOCKS, Placing, in_world};
 use super::saves::{DEFAULT_SAVE_INTERVAL_TICKS, LastSaved};
-use crate::commands::{ServerRights, StoredRights};
+use crate::commands::{ServerRights, SessionGrants, StoredRights};
 use crate::edit::{EditLimiter, EditLimits};
 use crate::streaming::{ChunkStream, StreamingLimits};
 use crate::world::{ChunkSaves, SpawnPoint, WorldDatabase, WorldLimits, WorldPlayerLoads};
@@ -651,7 +651,9 @@ impl JoinContext<'_> {
                 crate::commands::now_ms(),
             ));
         }
-        commands.entity(link).insert(StoredRights(grants));
+        commands
+            .entity(link)
+            .insert((StoredRights(grants), SessionGrants::default()));
         self.sessions.online.insert(player, entity);
         // The provider, never the subject (the netcode id of a development client is one).
         info!(

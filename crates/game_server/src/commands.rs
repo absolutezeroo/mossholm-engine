@@ -216,6 +216,39 @@ impl std::fmt::Display for AdminList {
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct StoredRights(pub StoredGrants);
 
+/// Changes of a link's role and grants that last its session only (step D5-5c2b, ADR 0031):
+/// a LAN guest's, unless the host remembers it (`/remember`). Never stored; they count on top
+/// of [`StoredRights`] ([`merged_grants`]) and go with the link.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct SessionGrants(pub StoredGrants);
+
+/// What counts for a link: its stored role and grants with its session's on top (a session
+/// role replaces the stored one, a session grant replaces the stored grant of its name),
+/// grants by name.
+pub fn merged_grants(stored: &StoredGrants, session: Option<&SessionGrants>) -> StoredGrants {
+    let Some(session) = session.filter(|session| session.0 != StoredGrants::default()) else {
+        return stored.clone();
+    };
+    let mut capabilities: BTreeMap<&str, Option<i64>> = stored
+        .capabilities
+        .iter()
+        .map(|grant| (grant.name.as_str(), grant.expires_ms))
+        .collect();
+    for grant in &session.0.capabilities {
+        capabilities.insert(grant.name.as_str(), grant.expires_ms);
+    }
+    StoredGrants {
+        role: session.0.role.clone().or_else(|| stored.role.clone()),
+        capabilities: capabilities
+            .into_iter()
+            .map(|(name, expires_ms)| game_persistence::StoredCapability {
+                name: name.to_owned(),
+                expires_ms,
+            })
+            .collect(),
+    }
+}
+
 /// Now, in Unix milliseconds (grants' ends; the wall clock is the server's, never the
 /// simulation's).
 pub fn now_ms() -> i64 {
@@ -449,7 +482,7 @@ fn refresh_ended_rights(world: &mut World, link: Entity, now_ms: i64) {
         return;
     };
     let provider = identity.0.provider();
-    let grants = stored.0.clone();
+    let grants = merged_grants(&stored.0, world.get::<SessionGrants>(link));
     let player = player_of(world, link).and_then(PlayerId::new);
     let Some(server) = world.get_resource::<ServerRights>() else {
         return;
