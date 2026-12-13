@@ -167,7 +167,10 @@ Client <-> server network protocol: message types and versioning.
 - **`(crate root)`** `crates/game_protocol/src/lib.rs`
   - used by: `lan`, `lan::discovery`, `game_net::protocol`, `game_client::debug::overlay`, `game_client::debug::remote::status`, `game_server::lan::tokens`
 - **`command`** `crates/game_protocol/src/command.rs`: Commands on the wire (step D5-3, ADR 0031; protocol v12): the client sends the raw line it typed, `ClientIntent::Command`, and the server answers `WorldToClient::CommandReply`.
-  - used by: `edit`, `world`, `game_client::console`, `game_client::console::text`, `game_server::command::spec`, `game_server::commands`, `game_server::commands::builtin`, `game_server::commands::limiter`, `game_server::commands::permissions`
+  - used by: `command::text`, `edit`, `world`, `game_client::console`, `game_client::console::text`, `game_server::command::spec`, `game_server::commands`, `game_server::commands::builtin`, `game_server::commands::console`, `game_server::commands::limiter`, `game_server::commands::permissions`
+- **`command::text`** `crates/game_protocol/src/command/text.rs`: Command replies as English text, pure (no I/O): what the client's console shows and what the dedicated server's operator console prints (step D5-6).
+  - uses: `command`
+  - used by: `game_client::console::text`, `game_server::commands::console`
 - **`edit`** `crates/game_protocol/src/edit.rs`: Block edits: the client's intent (client -> server, reliable ordered intent channel) and the server's answer (`WorldToClient::EditAck`, `WorldToClient::BlockChanged`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `command`
   - used by: `world`, `game_net::protocol`, `game_bots::behaviour`, `game_bots::bot`, `game_client::console`, `game_client::debug::views`, `game_client::net::edits`, `game_client::net::view_distance`, `game_client::net::world_sync`, `game_client::player::control`, `game_client::settings::view`, `game_server::edit` and 2 more
@@ -232,7 +235,7 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
   - used by: `batch`, `database::permissions`, `writer::load::player`, `game_server::commands`, `game_server::commands::permissions`, `game_server::roles::role`, `game_server::session::join`, `game_server::world::save`, `game_server::world::save::players`
 - **`player`** `crates/game_persistence/src/player.rs`: Players in the world database (`reports/Player persistence S4c.md`, step S4c-1; ADR 0006 amendment "player persistence design"): the rows of the `player`, `player_identity` and `player_state` tables (migration `20261211120000_players`) as types, and their decoding.
   - uses: `game_voxel::spatial::fixed`, `game_protocol::player`, `error`
-  - used by: `database::players`, `error`, `player::batch`, `writer::load`, `writer::load::manual`, `writer::load::player`, `game_server::commands`, `game_server::commands::permissions`, `game_server::session::identity`, `game_server::session::join`, `game_server::session::pre_game`, `game_server::session::saves`
+  - used by: `database::players`, `error`, `player::batch`, `writer::load`, `writer::load::manual`, `writer::load::player`, `game_server::commands`, `game_server::commands::console`, `game_server::commands::permissions`, `game_server::session::identity`, `game_server::session::join`, `game_server::session::pre_game` and 1 more
 - **`player::batch`** `crates/game_persistence/src/player/batch.rs`: What one server tick saves of its players (the player part of `crate::TickBatch`, step S4c-2; ADR 0006 amendment "player persistence design"): new players, joins and saves.
   - uses: `game_protocol::player`, `player`
   - used by: `batch`, `database::players`, `game_server::session::join`, `game_server::session::saves`, `game_server::world::save`, `game_server::world::save::players`
@@ -376,7 +379,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
 - **`console::history`** `crates/game_client/src/console/history.rs`: The lines the player sent, recalled with Up and Down in the console's field, pure.
   - used by: `console`
 - **`console::text`** `crates/game_client/src/console/text.rs`: The console's text, pure: the line typed made ready to send (`prepare_line`), and the server's replies turned into English log lines (`outcome_lines`).
-  - uses: `game_protocol::command`
+  - uses: `game_protocol::command`, `game_protocol::command::text`
   - used by: `console`
 - **`content`** `crates/game_client/src/content.rs`: Loading the game content from disk.
   - uses: `game_voxel::registry`, `game_content::appearance`, `game_content::blocks`, `game_content::character`, `game_content::listing`, `game_content::pack`, `terrain::textures`
@@ -617,11 +620,14 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `command`
   - used by: `command::parse`
 - **`commands`** `crates/game_server/src/commands.rs`: Commands, the server's side (step D5-4, ADR 0031): who may run what, and running it.
-  - uses: `game_protocol::command`, `game_protocol::player`, `game_protocol::world`, `game_persistence::permission`, `game_persistence::player`, `game_sim`, `game_sim::physics::player`, `game_net::protocol`, `cheats`, `command`, `command::parse`, `command::spec`, `commands::builtin`, `commands::permissions`, `intents`, `roles::capability`, `roles::role`, `session::identity`, `session::join`, `shutdown`, `streaming::stream`
-  - used by: `(crate root)`, `commands::builtin`, `commands::permissions`, `config::settings`, `intents`, `lan`, `session`, `session::abilities`, `session::join`, `session::pre_game`, `startup`
+  - uses: `game_protocol::command`, `game_protocol::player`, `game_protocol::world`, `game_persistence::permission`, `game_persistence::player`, `game_sim`, `game_sim::physics::player`, `game_net::protocol`, `cheats`, `command`, `command::parse`, `command::spec`, `commands::builtin`, `commands::console`, `commands::permissions`, `intents`, `roles::capability`, `roles::role`, `session::identity`, `session::join`, `shutdown`, `streaming::stream`
+  - used by: `(crate root)`, `commands::builtin`, `commands::console`, `commands::permissions`, `config::settings`, `intents`, `lan`, `session`, `session::abilities`, `session::join`, `session::pre_game`, `startup`
 - **`commands::builtin`** `crates/game_server/src/commands/builtin.rs`: The built-in commands everyone may run (capability `core.basic`): `/help command` and `/whoami`.
   - uses: `game_protocol::command`, `command::parse`, `command::spec`, `commands`, `session::join`
   - used by: `commands`
+- **`commands::console`** `crates/game_server/src/commands/console.rs`: The dedicated server's operator console (step D5-6, ADR 0031 "Owner and bootstrap"): the lines typed on its stdin run as the owner, through the same parser, registry and handlers as the players' commands, the issuer being `Issuer::Console` (rules: the console acts on anyone; the owner is changed only from the console or the configuration).
+  - uses: `game_protocol::command`, `game_protocol::command::text`, `game_persistence::player`, `commands`
+  - used by: `commands`, `game_server (bin)`
 - **`commands::limiter`** `crates/game_server/src/commands/limiter.rs`: The command rate limit: a token bucket per link, refilled in server ticks (never the wall clock), and the limits from `server.ron` (INV-22).
   - uses: `game_protocol::command`, `game_sim`
   - used by: `config::settings`, `intents`
@@ -783,7 +789,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::spatial::coords`, `game_protocol::player`, `game_sim`, `game_sim::world`, `shutdown`, `streaming::stream`, `world`, `world::generation`, `world::limits`, `world::save`
   - used by: `config::settings`, `edit`, `intents`, `world`, `world::generation`, `world::limits`, `world::spawn`
 - **`game_server (bin)`** `crates/game_server/src/main.rs`: Dedicated server binary: configuration, content, the world folder (opened or created, and locked) and its database (block ids, content hash), world generation, UDP + netcode, then the tick loop (`game_server::run`, then its bounded final save); after it, the database is flushed and closed and the world unlocked.
-  - uses: `game_net::protocol`, `config`, `config::disk`, `config::exposure`, `config::settings`, `metrics::file`, `session::pre_game`, `shutdown`, `signals`, `startup`, `world::database`, `world::folder`
+  - uses: `game_net::protocol`, `commands::console`, `config`, `config::disk`, `config::exposure`, `config::settings`, `metrics::file`, `session::pre_game`, `shutdown`, `signals`, `startup`, `world::database`, `world::folder`
 
 ## game
 

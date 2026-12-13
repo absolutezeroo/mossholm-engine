@@ -6,7 +6,9 @@
 //! and its [`StoredRights`] kept in step, so clearing and revoking are decided from what the
 //! database holds plus what this run recorded, never from a fresh read. While the saves are
 //! halted nothing changes. Replies are keys the client renders (`core.role.*`,
-//! `core.grant.*`, `core.revoke.*`, `core.remember.*`, `core.rule.*`, `core.target.*`).
+//! `core.grant.*`, `core.revoke.*`, `core.remember.*`, `core.rule.*`, `core.target.*`). The
+//! dedicated server's operator console (step D5-6) acts as `Actor::Console` (on anyone) and is
+//! recorded as `PermissionActor::Console`.
 //!
 //! A LAN guest's changes last its session (step D5-5c2b, ADR 0031): while nothing of it is
 //! stored, they go to its [`SessionGrants`], never recorded, gone when it leaves (a device id
@@ -135,6 +137,23 @@ impl PermissionContext<'_, '_> {
             .map(|(session, _)| session.player)
     }
 
+    /// The issuer as the rules see it and as the audit row names it: a player by its number,
+    /// or the operator console (step D5-6), which acts on anyone and has no player.
+    fn actor<'c>(&self, call: &'c CommandCall) -> Result<(Actor<'c>, PermissionActor), ReplyText> {
+        let Some(link) = call.link() else {
+            return Ok((Actor::Console, PermissionActor::Console));
+        };
+        let issuer = self
+            .issuer(link)
+            .ok_or_else(|| ReplyText::new("core.target.offline", &[]))?;
+        let actor = Actor::Player {
+            player: issuer,
+            rank: call.rights.rank,
+            capabilities: &call.rights.capabilities,
+        };
+        Ok((actor, PermissionActor::Player(issuer)))
+    }
+
     /// The online player numbered `raw`, its link and rank.
     fn target(&self, raw: i64) -> Result<Found, ReplyText> {
         let number = raw.to_string();
@@ -252,9 +271,7 @@ fn refusal(refusal: RuleRefusal) -> ReplyText {
 fn set_role(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> CommandResult {
     let role_id = word(&call.args, 1).to_owned();
     let target = context.target(number(&call.args, 0))?;
-    let issuer = context
-        .issuer(call.link)
-        .ok_or_else(|| ReplyText::new("core.target.offline", &[]))?;
+    let (actor, recorded_actor) = context.actor(&call)?;
     let server = &context.server;
     let role = server
         .roles
@@ -264,11 +281,6 @@ fn set_role(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -
         .capabilities
         .id(ASSIGN)
         .ok_or_else(|| refusal(RuleRefusal::MayNotAssign))?;
-    let actor = Actor::Player {
-        player: issuer,
-        rank: call.rights.rank,
-        capabilities: &call.rights.capabilities,
-    };
     // What the role gives in this world (review of D5-5c1): its cheats count for nobody
     // where the world forbids them, so they never make a role exceed its assigner.
     let role_capabilities =
@@ -297,7 +309,7 @@ fn set_role(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -
     let default = role.id == server.default_role;
     let shown = target.player.get().to_string();
     let stored_role = context.view(target.link).role;
-    let actor = PermissionActor::Player(issuer);
+    let actor = recorded_actor;
     let change = match (default, stored_role) {
         // Already so: nothing to record.
         (true, None) => return Ok(ReplyText::new("core.role.unchanged", &[&shown, &role_id])),
@@ -331,9 +343,7 @@ fn grant(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> C
         _ => None,
     };
     let target = context.target(number(&call.args, 0))?;
-    let issuer = context
-        .issuer(call.link)
-        .ok_or_else(|| ReplyText::new("core.target.offline", &[]))?;
+    let (actor, recorded_actor) = context.actor(&call)?;
     let server = &context.server;
     let capability = server
         .capabilities
@@ -343,11 +353,6 @@ fn grant(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> C
         .capabilities
         .id(GRANT)
         .ok_or_else(|| refusal(RuleRefusal::MayNotGrant))?;
-    let actor = Actor::Player {
-        player: issuer,
-        rank: call.rights.rank,
-        capabilities: &call.rights.capabilities,
-    };
     may_grant_capability(
         &actor,
         Target {
@@ -366,7 +371,7 @@ fn grant(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> C
     }
     let expires_ms = minutes.map(|minutes| now_ms().saturating_add(minutes * 60_000));
     let change = PermissionChange::Grant {
-        actor: PermissionActor::Player(issuer),
+        actor: recorded_actor,
         target: target.player,
         capability: name.clone(),
         expires_ms,
@@ -394,14 +399,7 @@ fn grant(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> C
 fn revoke(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> CommandResult {
     let name = word(&call.args, 1).to_owned();
     let target = context.target(number(&call.args, 0))?;
-    let issuer = context
-        .issuer(call.link)
-        .ok_or_else(|| ReplyText::new("core.target.offline", &[]))?;
-    let actor = Actor::Player {
-        player: issuer,
-        rank: call.rights.rank,
-        capabilities: &call.rights.capabilities,
-    };
+    let (actor, recorded_actor) = context.actor(&call)?;
     let on = Target {
         player: target.player,
         rank: target.rank,
@@ -437,7 +435,7 @@ fn revoke(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> 
         return Err(ReplyText::new("core.revoke.none", &[&shown, &name]));
     }
     let change = PermissionChange::Revoke {
-        actor: PermissionActor::Player(issuer),
+        actor: recorded_actor,
         target: target.player,
         capability: name.clone(),
     };
@@ -464,14 +462,7 @@ fn set_key(key: &'static str, session: bool) -> &'static str {
 /// to remember. All recorded together, or none (the saves halted).
 fn remember(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -> CommandResult {
     let target = context.target(number(&call.args, 0))?;
-    let issuer = context
-        .issuer(call.link)
-        .ok_or_else(|| ReplyText::new("core.target.offline", &[]))?;
-    let actor = Actor::Player {
-        player: issuer,
-        rank: call.rights.rank,
-        capabilities: &call.rights.capabilities,
-    };
+    let (actor, recorded_actor) = context.actor(&call)?;
     may_act_on(
         &actor,
         Target {
@@ -531,7 +522,7 @@ fn remember(In(call): In<CommandCall>, mut context: PermissionContext<'_, '_>) -
     if context.saves.halted() {
         return Err(ReplyText::new("core.saves.halted", &[]));
     }
-    let actor = PermissionActor::Player(issuer);
+    let actor = recorded_actor;
     let mut changes = Vec::new();
     if let Some(role) = &kept.role {
         changes.push(PermissionChange::SetRole {

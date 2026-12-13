@@ -1,7 +1,11 @@
 //! Commands on the wire (step D5-3, ADR 0031; protocol v12): the client sends the raw line it
 //! typed, `ClientIntent::Command`, and the server answers `WorldToClient::CommandReply`. The
 //! server parses and checks everything, so new commands, mods' included, never change these
-//! types. Every text is bounded at decode, before any allocation.
+//! types. Every text is bounded at decode, before any allocation. [`text`] renders the
+//! replies in English for both consoles (the client's and the dedicated server's operator
+//! console).
+
+pub(crate) mod text;
 
 use std::fmt;
 use std::marker::PhantomData;

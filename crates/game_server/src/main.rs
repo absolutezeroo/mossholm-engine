@@ -1,7 +1,8 @@
 //! Dedicated server binary: configuration, content, the world folder (opened or created, and
 //! locked) and its database (block ids, content hash), world generation, UDP + netcode, then
 //! the tick loop (`game_server::run`, then its bounded final save); after it, the database is
-//! flushed and closed and the world unlocked. The
+//! flushed and closed and the world unlocked. Lines typed on its stdin run as the owner (the
+//! operator console, step D5-6, `game_server::commands::start_operator_console`). The
 //! steps shared with the `game` binary's integrated server are in the library (`startup.rs`).
 //!
 //! `game_server --print-config-template` writes the default `server.ron` to stdout and exits
@@ -145,6 +146,16 @@ fn main() -> anyhow::Result<()> {
         "could not bind UDP {addr} (see the error above)"
     );
     info!(%bound, protocol_id = PROTOCOL_ID, "server listening");
+    // The operator console (step D5-6, ADR 0031): the lines typed on stdin run as the owner.
+    // Its thread is never joined; a server without a terminal (stdin at `/dev/null`) reads
+    // the end of its input at once and the server runs on without it.
+    match game_server::commands::start_operator_console(config.command_limits().max_bytes) {
+        Ok(console) => {
+            app.insert_resource(console);
+            info!("operator console: type commands here, as the owner (/help lists them)");
+        }
+        Err(error) => warn!(%error, "operator console: its thread did not start; no console"),
+    }
 
     let outcome = game_server::run(app, &stop, config.shutdown_settings());
     // The app (and its side of the database) is gone: the writer serves what is queued,

@@ -19,6 +19,8 @@ pub use command::{
     BoundedList, BoundedText, CommandFailure, CommandLine, CommandOutcome, MAX_ARG_NAME_BYTES,
     MAX_COMMAND_LINE_BYTES, MAX_REPLY_ARG_BYTES, MAX_REPLY_ARGS, MAX_REPLY_KEY_BYTES, ReplyText,
 };
+// The replies in English, for both consoles (step D5-6).
+pub use command::text::{MarkedLine, failure_text, printable, reply_text};
 pub use edit::{ClientIntent, Edit, EditResult, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
 pub use input::MoveInput;
 pub use lan::{

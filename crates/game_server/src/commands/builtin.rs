@@ -1,6 +1,7 @@
 //! The built-in commands everyone may run (capability `core.basic`): `/help [command]` and
 //! `/whoami`. Their replies are message keys the client renders (`core.help.list`,
-//! `core.help.command`, `core.help.unknown`, `core.whoami`).
+//! `core.help.command`, `core.help.unknown`, `core.whoami`, and `core.whoami.console` for the
+//! operator console).
 
 use bevy::prelude::*;
 use game_protocol::{MAX_REPLY_ARG_BYTES, MAX_REPLY_ARGS, ReplyText};
@@ -70,14 +71,18 @@ fn help(
     Ok(ReplyText::new("core.help.list", &args))
 }
 
-/// `/whoami`: the issuer's role and player number (none before its player exists).
+/// `/whoami`: the issuer's role and player number (none before its player exists); the
+/// operator console (step D5-6) is told it is the console (its role, no player).
 fn whoami(
     In(call): In<CommandCall>,
     players: Query<'_, '_, (&ControlledBy, &SessionPlayer)>,
 ) -> CommandResult {
+    let Some(link) = call.link() else {
+        return Ok(ReplyText::new("core.whoami.console", &[&call.rights.role]));
+    };
     let player = players
         .iter()
-        .find(|(owner, _)| owner.owner == call.link)
+        .find(|(owner, _)| owner.owner == link)
         .map(|(_, session)| session.player.get().to_string())
         .unwrap_or_default();
     Ok(ReplyText::new("core.whoami", &[&call.rights.role, &player]))

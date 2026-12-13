@@ -17,8 +17,12 @@
 //!   player's number and the command's name, never the line; the rest at `debug`. A handler
 //!   that panics is answered as failed. Past `command_silence_after` refusals in a row, a
 //!   flooding link is no longer answered (one `warn`) until it takes a token again.
+//! - The dedicated server's operator console ([`OperatorConsole`], step D5-6): its stdin lines
+//!   run after the players', at most [`CONSOLE_LINES_PER_TICK`] per tick, through the same
+//!   parser, registry and handlers, as the owner, the issuer being [`Issuer::Console`].
 
 mod builtin;
+mod console;
 mod limiter;
 mod permissions;
 
@@ -35,6 +39,11 @@ use game_protocol::{
 use game_sim::{FLY_SPEED_MAX, FLY_SPEED_MIN, Tick};
 use lightyear::prelude::{ControlledBy, MessageSender};
 
+pub use console::{
+    CONSOLE_LINES_PER_TICK, CONSOLE_QUEUE_LINES, CONSOLE_THREAD_NAME, ConsoleInput,
+    OperatorConsole, ReadLine, console_channel, read_console, read_line_bounded,
+    start_operator_console,
+};
 pub use limiter::{
     COMMAND_BURST_RANGE, COMMAND_MAX_BYTES_RANGE, COMMAND_REFILL_TICKS_RANGE,
     COMMAND_SILENCE_AFTER_RANGE, CommandLimiter, CommandLimits, DEFAULT_COMMAND_BURST,
@@ -279,12 +288,32 @@ pub struct Rights {
     pub max_fly_speed: i8,
 }
 
-/// What a handler receives: the issuing link, its rights, the parsed arguments (one per
-/// argument of the spec).
+/// Who issued a command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Issuer {
+    /// A player's link (its player is the one it controls).
+    Link(Entity),
+    /// The dedicated server's operator console (step D5-6): the owner, without a player, so
+    /// never the target of a command.
+    Console,
+}
+
+/// What a handler receives: the issuer, its rights, the parsed arguments (one per argument of
+/// the spec).
 pub struct CommandCall {
-    pub link: Entity,
+    pub issuer: Issuer,
     pub rights: Rights,
     pub args: Vec<ArgValue>,
+}
+
+impl CommandCall {
+    /// The issuing link, `None` for the console.
+    pub fn link(&self) -> Option<Entity> {
+        match self.issuer {
+            Issuer::Link(link) => Some(link),
+            Issuer::Console => None,
+        }
+    }
 }
 
 /// A handler's answer: what to show (`Ok`), or why it refused (`Err`).
@@ -473,6 +502,8 @@ pub(crate) fn dispatch_commands(world: &mut World) {
             });
         }
     }
+    // The operator console's lines after the players' (step D5-6).
+    console::run_console_lines(world, max_bytes);
 }
 
 /// Every tick, the links whose grants ended get their rights computed again (security review
@@ -556,11 +587,22 @@ fn player_of(world: &mut World, link: Entity) -> Option<u32> {
         .map(|(_, session)| session.player.get())
 }
 
-/// Parses and runs one line as `rights`. A handler that panics is answered as failed and
-/// logged, never unwinding into the tick (a mod's handler later).
+/// [`run_as`] for a player's link.
 fn run(
     world: &mut World,
     link: Entity,
+    rights: &Rights,
+    line: &str,
+    max_bytes: usize,
+) -> CommandOutcome {
+    run_as(world, Issuer::Link(link), rights, line, max_bytes)
+}
+
+/// Parses and runs one line of `issuer` as `rights`. A handler that panics is answered as
+/// failed and logged, never unwinding into the tick (a mod's handler later).
+fn run_as(
+    world: &mut World,
+    issuer: Issuer,
     rights: &Rights,
     line: &str,
     max_bytes: usize,
@@ -595,9 +637,12 @@ fn run(
         // A spec without a handler cannot be registered; read as unknown if it ever is.
         return failed(CommandFailure::UnknownCommand, 0, 0);
     };
-    let player = player_of(world, link);
+    let player = match issuer {
+        Issuer::Link(link) => player_of(world, link),
+        Issuer::Console => None,
+    };
     let call = CommandCall {
-        link,
+        issuer,
         rights: rights.clone(),
         args: parsed.args,
     };
@@ -612,7 +657,10 @@ fn run(
     {
         mark.note();
     }
-    if privileged {
+    if issuer == Issuer::Console {
+        // Every console command, basic ones included: the operator acts as the owner.
+        info!(issuer = "console", command = %parsed.name, ok, "console command");
+    } else if privileged {
         info!(player_id = ?player, role = %rights.role, command = %parsed.name, ok, "privileged command");
     } else {
         debug!(player_id = ?player, command = %parsed.name, ok, "command");
