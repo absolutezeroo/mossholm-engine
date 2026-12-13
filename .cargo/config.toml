@@ -21,9 +21,12 @@ global-min-publish-age = "3 days"
 # linker = "clang"
 # rustflags = ["-C", "link-arg=-fuse-ld=mold"]
 #
-# Windows (MSVC):
-# [target.x86_64-pc-windows-msvc]
-# linker = "rust-lld.exe"
+# Windows (MSVC): rust-lld, shipped with the toolchain (enabled 2026-12-13). Measured on an idle
+# machine, 6 jobs: rebuilding game_client's tests after touching its lib.rs took 49 s with
+# link.exe and 21 s with rust-lld (170 MB test binaries). Switching linkers rebuilds everything
+# once.
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld.exe"
 #
 # macOS: the default linker (ld-prime) is already faster than lld, change nothing.
 #
