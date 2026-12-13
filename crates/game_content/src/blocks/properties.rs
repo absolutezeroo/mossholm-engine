@@ -79,12 +79,12 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
             errors.push(invalid(property, "its name is not `[a-z0-9_]+`"));
         }
         match kind {
-            PropertyKind::Int(min, max) if min > max => {
-                errors.push(invalid(property, "its range is empty"));
+            PropertyKind::Int(min, max) if min >= max => {
+                errors.push(invalid(property, "its range has fewer than two values"));
             }
             PropertyKind::Enum(values) => {
-                if values.is_empty() {
-                    errors.push(invalid(property, "it has no value"));
+                if values.len() < 2 {
+                    errors.push(invalid(property, "it has fewer than two values"));
                 }
                 if values.iter().any(|value| !is_valid_name_part(value)) {
                     errors.push(invalid(property, "a value is not `[a-z0-9_]+`"));

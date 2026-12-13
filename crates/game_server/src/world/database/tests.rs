@@ -187,3 +187,104 @@ fn a_reopened_world_allocates_player_ids_past_the_saved_ones() {
     drop(world);
     closer.close().unwrap();
 }
+
+/// Step B1-5: the start-up report lists each resolved row in words, bounded.
+#[test]
+fn resolutions_are_reported_in_words_and_bounded() {
+    let resolution = |id: u16, how: Vec<HowResolved>| Resolution {
+        id: BlockId(id),
+        key: format!("core:log{id}"),
+        state: format!("mossholm:log{id}[axis=y]"),
+        how,
+    };
+    let resolutions = vec![
+        resolution(
+            1,
+            vec![
+                HowResolved::BlockAlias,
+                HowResolved::DefaultFilled("axis".to_owned()),
+            ],
+        ),
+        resolution(
+            2,
+            vec![
+                HowResolved::ValueAlias {
+                    property: "axis".to_owned(),
+                    from: "up".to_owned(),
+                    to: "y".to_owned(),
+                },
+                HowResolved::ValueFallback {
+                    property: "bark".to_owned(),
+                    value: "thick".to_owned(),
+                },
+                HowResolved::DroppedProperty("wet".to_owned()),
+                HowResolved::SharedState,
+            ],
+        ),
+    ];
+    let (lines, omitted) = resolution_lines(&resolutions, 32);
+    assert_eq!(
+        lines,
+        [
+            "1 core:log1 -> mossholm:log1[axis=y] (block alias, axis added: default)",
+            "2 core:log2 -> mossholm:log2[axis=y] (axis=up aliased to y, bark=thick removed: \
+             default, wet dropped, shares the state of a smaller id)",
+        ]
+    );
+    assert_eq!(omitted, 0);
+    let (lines, omitted) = resolution_lines(&resolutions, 1);
+    assert_eq!((lines.len(), omitted), (1, 1));
+}
+
+/// Step B1-5: a world of the `core` era opened with the renamed pack reports its rows as
+/// resolved through the block aliases, and nothing else.
+#[test]
+fn a_core_era_world_reports_its_rows_resolved_through_aliases() {
+    let temp = TempDir::new("world-db", "core_era");
+    let config = worlds_config(&temp.0);
+    let content = core_pack();
+    let opened = open_world(&config, &content.0, &content.1).unwrap();
+    let old: Vec<String> = content
+        .0
+        .iter()
+        .map(|(_, name, _, _)| match name.strip_prefix("mossholm:") {
+            Some(path) if name != game_voxel::AIR_NAME => format!("core:{path}"),
+            _ => "core:air".to_owned(),
+        })
+        .collect();
+    {
+        let db = game_persistence::WorldDb::open(
+            &opened.dir.join(DATABASE_FILE),
+            config.database_settings(),
+        )
+        .unwrap();
+        let mut client = db.client;
+        client
+            .record_block_names_blocking(
+                old.iter()
+                    .enumerate()
+                    .map(|(id, name)| game_voxel::BlockNameRow {
+                        id: BlockId(u16::try_from(id).unwrap()),
+                        name: name.clone(),
+                    })
+                    .collect(),
+            )
+            .unwrap();
+        drop(client);
+        db.writer.shutdown().unwrap();
+    }
+    let OpenedStore { world, closer } = open_world_database(&config, opened, &content.0).unwrap();
+    let report = &world.report;
+    assert!(report.new_blocks.is_empty() && report.placeholders.is_empty());
+    // Every row resolved through its block alias, air's included (`core:air` is its row 0,
+    // `mossholm:air` the state).
+    assert_eq!(report.resolutions.len(), old.len());
+    assert!(
+        report
+            .resolutions
+            .iter()
+            .all(|resolution| resolution.how == [HowResolved::BlockAlias])
+    );
+    drop(world);
+    closer.close().unwrap();
+}

@@ -20,7 +20,7 @@ use std::path::PathBuf;
 
 use bevy::ecs::message::MessageUpdateSystems;
 use bevy::prelude::*;
-use game_content::{BlockTableError, ContentHash, WorldgenSettings};
+use game_content::{BlockTableError, ContentHash, HowResolved, Resolution, WorldgenSettings};
 use game_persistence::{
     ChunkLoads, DbClient, DbError, MetaKey, OpenError, PlayerLoads, Reply, WorldDb, WriterThread,
 };
@@ -88,6 +88,10 @@ pub struct DatabaseReport {
     pub new_blocks: Vec<String>,
     /// Names of the world no pack defines anymore, kept as placeholders.
     pub placeholders: Vec<String>,
+    /// Rows of the world's block table that resolve to another key than their own (step B1-5,
+    /// ADR 0033: a renamed block, a property added, removed or changed, a row sharing a
+    /// state), in id order.
+    pub resolutions: Vec<Resolution>,
     /// The content hash of the world's registry, stored in `world_meta`.
     pub content_hash: ContentHash,
     /// That hash against the one stored when the world was last opened.
@@ -263,6 +267,7 @@ pub fn open_world_database(
                 sqlite_version: info.sqlite_version,
                 new_blocks,
                 placeholders: blocks.placeholders,
+                resolutions: blocks.resolutions,
                 content_hash,
                 content: content_change,
                 cheats_used,
@@ -292,6 +297,37 @@ pub(crate) fn log_database(world: &LoadedWorld) {
              (solid, unbreakable), their ids reserved; they come back with their pack"
         );
     }
+    let (resolved, omitted) = resolution_lines(&report.resolutions, MAX_LOGGED_RESOLUTIONS);
+    if !resolved.is_empty() {
+        info!(
+            rows = report.resolutions.len(),
+            omitted,
+            resolutions = ?resolved,
+            "rows of the world's block table resolved to another key by the current content \
+             (renamed blocks, properties added, removed or changed); the rows are never rewritten"
+        );
+    }
+    let fallbacks: Vec<&Resolution> = report
+        .resolutions
+        .iter()
+        .filter(|resolution| {
+            resolution
+                .how
+                .iter()
+                .any(|how| matches!(how, HowResolved::ValueFallback { .. }))
+        })
+        .collect();
+    if !fallbacks.is_empty() {
+        let (lines, omitted) = resolution_lines(fallbacks, MAX_LOGGED_RESOLUTIONS);
+        warn!(
+            rows = lines.len() + omitted,
+            omitted,
+            resolutions = ?lines,
+            "property values of this world that the content removed without a value alias: \
+             their blocks took the property's default; declare `value_aliases` in the block's \
+             file to choose the value instead"
+        );
+    }
     if let ContentChange::Changed { previous } = &report.content {
         warn!(
             previous = %previous,
@@ -299,6 +335,50 @@ pub(crate) fn log_database(world: &LoadedWorld) {
             "the world's content changed since it was last opened (blocks added, removed or \
              redefined)"
         );
+    }
+}
+
+/// Most resolutions one start-up log line lists; the rest are counted.
+const MAX_LOGGED_RESOLUTIONS: usize = 32;
+
+/// One line per resolution, at most `max` (`id key -> state (how, ...)`), and how many were
+/// left out.
+fn resolution_lines<'a>(
+    resolutions: impl IntoIterator<Item = &'a Resolution>,
+    max: usize,
+) -> (Vec<String>, usize) {
+    let mut lines = Vec::new();
+    let mut omitted = 0;
+    for resolution in resolutions {
+        if lines.len() == max {
+            omitted += 1;
+            continue;
+        }
+        let how: Vec<String> = resolution.how.iter().map(describe).collect();
+        lines.push(format!(
+            "{} {} -> {} ({})",
+            resolution.id.0,
+            resolution.key,
+            resolution.state,
+            how.join(", ")
+        ));
+    }
+    (lines, omitted)
+}
+
+/// One step of a resolution, in words.
+fn describe(how: &HowResolved) -> String {
+    match how {
+        HowResolved::BlockAlias => "block alias".to_owned(),
+        HowResolved::DefaultFilled(property) => format!("{property} added: default"),
+        HowResolved::ValueAlias { property, from, to } => {
+            format!("{property}={from} aliased to {to}")
+        }
+        HowResolved::ValueFallback { property, value } => {
+            format!("{property}={value} removed: default")
+        }
+        HowResolved::DroppedProperty(property) => format!("{property} dropped"),
+        HowResolved::SharedState => "shares the state of a smaller id".to_owned(),
     }
 }
 

@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v14 — 2026-12-13
+
+- Registry snapshot, content version 2 (step B1-5, ADR 0033): the preimage (`game_content::encode_preimage`, the `RegistrySnapshot` payload and the content hash's input) appends, after the blocks, the block types (`Vec<(name: String, properties: Vec<(name: String, values: Vec<String>)>, default: Vec<u16>)>`, aliases never included) and the state of each id (`Vec<Option<(type: u16, state index: u16)>>`, one per id, `None` for a placeholder; empty for an untyped registry). `CONTENT_HASH_VERSION` 2 (its first byte). The client decodes it by hand with a bound on every list before it is allocated (types at most one per id, at most 16 properties and 64 values each, the values of all types together at most one per id), then `BlockRegistry::with_states` and the canonical re-encoding; a refused list is `SnapshotError::TooMany`. A property now has at least two values (content rule), which makes that bound hold. No message, channel or registration change.
+- `PROTOCOL_VERSION` 14: the LAN token request's and announcement's version byte becomes `0e` (`tests/lan_golden.rs`).
+- Golden: `game_content`'s `snapshot__tests__the_preimage_layout_is_pinned.snap` (the untyped layout two bytes longer, and a typed registry's), pending the owner's review.
+
 ## v13 — 2026-12-13
 
 - Noclip (step D5-8a, ADR 0031 "Noclip and spectator", amending ADR 0026): `MoveInput` gains a trailing `modes: u8` (one raw byte; bit 0 = `MoveInput::NOCLIP`, `ALL_MODES` = `0b1`, the seven other bits spare and ignored by the simulation), so an input is at most 6 bytes; `game_sim::MoveAbilities` gains a trailing `noclip: bool` (one byte: may noclip, set by the server only); `game_sim::MoveState` gains a trailing `prev_modes: u8` (one raw byte: the modes in effect on the previous tick, `NOCLIP` only if honoured). Each is a field appended at the end of a postcard struct: no registration order change, no new message or channel.

@@ -56,10 +56,10 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `mesher`, `mesher::greedy`, `registry::state`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::content_hash`, `game_content::pack`, `game_content::snapshot` and 25 more
 - **`registry::state`** `crates/game_voxel/src/registry/state.rs`: Block types and their states (step B1-2, ADR 0033): which block a state id belongs to, its properties, its default state, and how to change one property, all from tables built once when the registry is (struct-of-arrays, no string comparison after load).
   - uses: `registry`, `registry::state_key`
-  - used by: `registry`, `game_content::blocks`, `game_content::blocks::ids`, `game_content::blocks::properties`
+  - used by: `registry`, `game_content::blocks`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::snapshot`
 - **`registry::state_key`** `crates/game_voxel/src/registry/state_key.rs`: State keys (step B1-1, ADR 0033): the text that names one block state, the block's name followed by its properties, `mossholm:oak_logaxis=y`.
   - uses: `registry`
-  - used by: `registry::state`, `game_content::blocks::ids`, `game_content::blocks::properties`
+  - used by: `registry::state`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::snapshot`
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
@@ -156,7 +156,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 - **`config::template`** `crates/game_content/src/config/template.rs`: Commented default file of a configuration type, generated from its field docs and code defaults: written on first start when the file is missing, and committed as `config/*.ron.example` (checked by `cargo xtask config-template --check`).
   - uses: `config::error`, `config::origin`
   - used by: `game_bots::config`, `game_client::settings::layer`, `game_client::settings::read`, `game_client::settings::sections`, `game_server::config::settings`, `game_server::world::folder::meta`
-- **`content_hash`** `crates/game_content/src/content_hash.rs`: The content hash of a block registry (ADR 0012): BLAKE3 of one `CONTENT_HASH_VERSION` byte followed by the postcard encoding of the list of definitions in id order (name, flags, map colour).
+- **`content_hash`** `crates/game_content/src/content_hash.rs`: The content hash of a block registry (ADR 0012): BLAKE3 of one `CONTENT_HASH_VERSION` byte followed by the postcard encoding of the definitions in id order (name, flags, map colour), then (version 2, step B1-5, ADR 0033) the block types (name, properties with their values, default) and the state each id names.
   - uses: `game_voxel::registry`
   - used by: `snapshot`, `game_client::net::pre_game`, `game_server::world::database`
 - **`listing`** `crates/game_content/src/listing.rs`: How a folder of definitions is listed for the loaders (`blocks/`, `assets/blocks/`, `assets/textures/blocks/`): the pure half of the callers' `read_dir`, so the server, the client and the tools list folders the same way.
@@ -165,7 +165,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::registry`, `(crate root)`
   - used by: `appearance`, `blocks`, `game_client::character::assets`, `game_client::content`, `game_server::startup`
 - **`snapshot`** `crates/game_content/src/snapshot.rs`: The registry snapshot (ADR 0012, amendment of 2026-12-12): what a server sends a client so it plays with the world's block ids, and how the client checks it.
-  - uses: `game_voxel::registry`, `content_hash`
+  - uses: `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::registry::state_key`, `content_hash`
   - used by: `game_client::net::pre_game`, `game_server::session::pre_game`
 - **`test_support`** `crates/game_content/src/test_support.rs`: The shipped `core` pack embedded at compile time (`include_str!`), for the tests, benches and examples of crates that do not read the disk (`game_worldgen` is pure).
 - **`worldgen`** `crates/game_content/src/worldgen.rs`: `worldgen.ron`: the world generator's settings (noises, splines, density band, biomes) as plain data.

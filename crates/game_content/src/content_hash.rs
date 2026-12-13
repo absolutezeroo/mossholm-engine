@@ -1,7 +1,9 @@
 //! The content hash of a block registry (ADR 0012): BLAKE3 of one [`CONTENT_HASH_VERSION`]
-//! byte followed by the postcard encoding of the list of definitions in id order (name, flags,
-//! map colour). Built from the registry's lists, never from a `HashMap`: the same registry
-//! always gives the same hash, on every machine.
+//! byte followed by the postcard encoding of the definitions in id order (name, flags, map
+//! colour), then (version 2, step B1-5, ADR 0033) the block types (name, properties with their
+//! values, default) and the state each id names. Built from the registry's lists, never from a
+//! `HashMap`: the same registry always gives the same hash, on every machine. Aliases are
+//! never hashed nor sent (a registry and its `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
 //! changes. The hashed bytes, [`encode_preimage`], are also the registry snapshot's payload
@@ -16,7 +18,7 @@ use game_voxel::BlockRegistry;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 1;
+pub const CONTENT_HASH_VERSION: u8 = 2;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -51,15 +53,54 @@ pub(crate) fn hash_preimage(preimage: &[u8]) -> ContentHash {
     ContentHash(*blake3::hash(preimage).as_bytes())
 }
 
-/// The postcard bytes of the definitions (see [`content_hash`]).
+/// The postcard bytes of the definitions (see [`content_hash`]): postcard's layout of
+/// `snapshot::ContentPreimage` (blocks, types, rows), written by hand so it cannot fail.
 fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
     varint(registry.len(), out);
     for (_, name, flags, color) in registry.iter() {
-        varint(name.len(), out);
-        out.extend_from_slice(name.as_bytes());
+        string(name, out);
         out.push(flags.0);
         out.extend_from_slice(&color);
     }
+    let types = registry.type_defs();
+    varint(types.len(), out);
+    for def in &types {
+        string(&def.name, out);
+        varint(def.properties.len(), out);
+        for property in &def.properties {
+            string(&property.name, out);
+            varint(property.values.len(), out);
+            for value in &property.values {
+                string(value, out);
+            }
+        }
+        varint(def.default.len(), out);
+        for value in &def.default {
+            varint(usize::from(*value), out);
+        }
+    }
+    // The state each id names: none for an untyped registry (no row list at all).
+    if types.is_empty() {
+        varint(0, out);
+        return;
+    }
+    varint(registry.len(), out);
+    for id in registry.ids() {
+        match (registry.block_type(id), registry.state_index(id)) {
+            (Some(block), Some(index)) => {
+                out.push(1);
+                varint(usize::from(block.0), out);
+                varint(usize::from(index), out);
+            }
+            _ => out.push(0),
+        }
+    }
+}
+
+/// A postcard string: its byte length, then its bytes.
+fn string(text: &str, out: &mut Vec<u8>) {
+    varint(text.len(), out);
+    out.extend_from_slice(text.as_bytes());
 }
 
 /// Unsigned LEB128, postcard's varint for lengths.
@@ -79,7 +120,7 @@ fn varint(mut value: usize, out: &mut Vec<u8>) {
 mod tests {
     use super::*;
     use crate::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
-    use game_voxel::{AIR_NAME, BlockDef, BlockFlags, BlockId};
+    use game_voxel::{AIR_NAME, BlockDef, BlockFlags, BlockId, BlockTypeDef, PropertyDef};
 
     fn core() -> BlockRegistry {
         crate::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap()
@@ -88,13 +129,21 @@ mod tests {
     #[test]
     fn the_encoding_is_postcards() {
         let registry = core();
-        let list: Vec<(String, u8, [u8; 3])> = registry
-            .iter()
-            .map(|(_, name, flags, color)| (name.to_owned(), flags.0, color))
-            .collect();
         let mut ours = Vec::new();
         encode(&registry, &mut ours);
-        assert_eq!(ours, postcard::to_stdvec(&list).unwrap());
+        let preimage = crate::snapshot::ContentPreimage::of(&registry);
+        assert_eq!(ours, postcard::to_stdvec(&preimage).unwrap());
+        // An untyped registry: no type, no row.
+        let untyped = BlockRegistry::new(vec![BlockDef {
+            name: AIR_NAME.to_owned(),
+            flags: BlockFlags::default(),
+            color: [0; 3],
+        }])
+        .unwrap();
+        let mut ours = Vec::new();
+        encode(&untyped, &mut ours);
+        let preimage = crate::snapshot::ContentPreimage::of(&untyped);
+        assert_eq!(ours, postcard::to_stdvec(&preimage).unwrap());
     }
 
     #[test]
@@ -127,26 +176,54 @@ mod tests {
                 })
                 .collect()
         };
-        let changed = |change: &dyn Fn(&mut Vec<BlockDef>)| {
-            let mut list = defs(&registry);
-            change(&mut list);
-            content_hash(&BlockRegistry::new(list).unwrap())
+        let types = registry.type_defs();
+        let changed = |change: &dyn Fn(&mut Vec<BlockDef>, &mut Vec<BlockTypeDef>)| {
+            let (mut list, mut types) = (defs(&registry), types.clone());
+            change(&mut list, &mut types);
+            content_hash(&BlockRegistry::with_types(list, types).unwrap())
         };
-        assert_ne!(changed(&|list| list[1].color[0] ^= 1), hash);
+        assert_ne!(changed(&|list, _| list[1].color[0] ^= 1), hash);
         assert_ne!(
-            changed(&|list| list[1].flags = BlockFlags::UNKNOWN_BLOCK),
+            changed(&|list, _| list[1].flags = BlockFlags(list[1].flags.0 ^ 1)),
             hash
         );
-        assert_ne!(changed(&|list| list.swap(1, 2)), hash);
-        assert_ne!(
-            changed(&|list| list.push(BlockDef {
+        assert_ne!(changed(&|list, _| list.swap(1, 2)), hash);
+        let lamp = |list: &mut Vec<BlockDef>, types: &mut Vec<BlockTypeDef>, values: [&str; 2]| {
+            for value in values {
+                list.push(BlockDef {
+                    name: format!("mossholm:zzz[lit={value}]"),
+                    flags: BlockFlags::default(),
+                    color: [0; 3],
+                });
+            }
+            types.push(BlockTypeDef {
                 name: "mossholm:zzz".to_owned(),
-                flags: BlockFlags::default(),
-                color: [0; 3],
-            })),
+                properties: vec![PropertyDef {
+                    name: "lit".to_owned(),
+                    values: values.map(str::to_owned).to_vec(),
+                }],
+                default: vec![0],
+                ..BlockTypeDef::default()
+            });
+        };
+        let with_lamp = changed(&|list, types| lamp(list, types, ["false", "true"]));
+        assert_ne!(with_lamp, hash);
+        // Version 2: a type's properties count, not only the names of its states.
+        assert_ne!(
+            changed(&|list, types| {
+                lamp(list, types, ["false", "true"]);
+                if let Some(def) = types.last_mut() {
+                    def.default = vec![1];
+                }
+            }),
+            with_lamp
+        );
+        // Aliases never count (a world's registry has none).
+        assert_eq!(
+            changed(&|_, types| types[1].aliases.push("mossholm:old".to_owned())),
             hash
         );
-        assert_eq!(changed(&|_| {}), hash);
+        assert_eq!(changed(&|_, _| {}), hash);
         assert_eq!(registry.name(BlockId::AIR), Some(AIR_NAME));
     }
 }

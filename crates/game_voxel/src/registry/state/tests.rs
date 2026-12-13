@@ -1,6 +1,8 @@
 use proptest::prelude::*;
 
-use super::super::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry, RegistryError};
+use super::super::{
+    AIR_NAME, BlockDef, BlockFlags, BlockRegistry, MAX_BLOCK_NAME_LEN, RegistryError,
+};
 use super::*;
 
 fn property(name: &str, values: &[&str]) -> PropertyDef {
@@ -170,14 +172,14 @@ fn bad_types_and_keys_are_refused() {
         Err(RegistryError::Type(TypeError::TooManyStates(_)))
     ));
     let unsorted = with(
-        vec![property("b", &["x"]), property("a", &["x"])],
+        vec![property("b", &["x", "y"]), property("a", &["x", "y"])],
         vec![0, 0],
     );
     assert!(matches!(
         refused(unsorted),
         Err(RegistryError::Type(TypeError::InvalidProperty { .. }))
     ));
-    for values in [&[][..], &["x", "x"][..], &["X"][..]] {
+    for values in [&[][..], &["x"][..], &["x", "x"][..], &["X", "y"][..]] {
         assert!(
             matches!(
                 refused(with(vec![property("a", values)], vec![0])),
@@ -224,9 +226,9 @@ fn bad_types_and_keys_are_refused() {
     );
 }
 
-/// A random type of up to three properties of up to four values.
+/// A random type of up to three properties of two to four values.
 fn arbitrary_type() -> impl Strategy<Value = BlockTypeDef> {
-    proptest::collection::vec(1usize..=4, 0..=3).prop_flat_map(|counts| {
+    proptest::collection::vec(2usize..=4, 0..=3).prop_flat_map(|counts| {
         let properties: Vec<PropertyDef> = counts
             .iter()
             .enumerate()
@@ -326,4 +328,29 @@ fn a_placeholder_of_a_typed_block_stays_a_placeholder() {
         registry.block_type(registry.id_of("mossholm:furnace").unwrap()),
         None
     );
+}
+
+/// Every text of a type is bounded first, and the error never carries it (step B1-5: a
+/// hostile snapshot's types reach this check).
+#[test]
+fn a_types_long_text_is_refused_without_being_echoed() {
+    let long = "a".repeat(MAX_BLOCK_NAME_LEN + 1);
+    let named = |name: String, property_name: &str, value: &str| BlockTypeDef {
+        name,
+        properties: vec![property(property_name, &[value, "zz"])],
+        default: vec![0],
+        ..BlockTypeDef::default()
+    };
+    for def in [
+        named(format!("a:{long}"), "p", "v"),
+        named("mossholm:thing".to_owned(), &long, "v"),
+        named("mossholm:thing".to_owned(), "p", &long),
+    ] {
+        let error = BlockRegistry::with_types(vec![air()], vec![air_type(), def]).unwrap_err();
+        assert!(
+            matches!(error, RegistryError::Type(TypeError::TextTooLong { .. })),
+            "{error:?}"
+        );
+        assert!(error.to_string().len() < 200);
+    }
 }

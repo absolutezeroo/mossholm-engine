@@ -15,13 +15,13 @@ use wire::{encode, hex};
 #[test]
 fn golden_wire_format() {
     assert_eq!(
-        PROTOCOL_VERSION, 13,
+        PROTOCOL_VERSION, 14,
         "a new version: update these bytes and their comment"
     );
-    // "VXLN", version 13 (varint), code 123456 (varint c0 c4 07), the device's 16 bytes.
+    // "VXLN", version 14 (varint), code 123456 (varint c0 c4 07), the device's 16 bytes.
     assert_eq!(
         hex(&TokenRequest::new(123_456, DeviceId([0xab; 16]))),
-        "56 58 4c 4e 0d c0 c4 07 ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab"
+        "56 58 4c 4e 0e c0 c4 07 ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab"
     );
     assert_eq!(hex(&TokenReply::Refused(TokenRefusal::WrongCode)), "01 00");
     assert_eq!(
@@ -48,11 +48,11 @@ fn golden_wire_format() {
         hex(&PreGameToClient::Refused(RefusalReason::NoIdentity)),
         "02 04"
     );
-    // Discovery (v11): "VXAN", the version (13 now), port 51234 (varint a2 90 03), the name "Cozy" (varint
+    // Discovery (v11): "VXAN", the version (14 now), port 51234 (varint a2 90 03), the name "Cozy" (varint
     // length 4, then its UTF-8 bytes).
     assert_eq!(
         hex(&LanAnnouncement::new(51_234, "Cozy")),
-        "56 58 41 4e 0d a2 90 03 04 43 6f 7a 79"
+        "56 58 41 4e 0e a2 90 03 04 43 6f 7a 79"
     );
     // The token's user data: "VXDEV001", the device, then zeros.
     let data = device_user_data(DeviceId([0xcd; 16]));

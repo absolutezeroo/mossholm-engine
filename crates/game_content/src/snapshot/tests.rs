@@ -1,4 +1,4 @@
-use game_voxel::{AIR_NAME, BlockDef, MAX_BLOCK_NAME_LEN};
+use game_voxel::{AIR_NAME, BlockDef, BlockTypeDef, MAX_BLOCK_NAME_LEN, PropertyDef};
 use proptest::prelude::*;
 
 use super::*;
@@ -22,6 +22,11 @@ fn registry(defs: &[(&str, u8, [u8; 3])]) -> BlockRegistry {
     .unwrap()
 }
 
+/// The byte length of air's name in `registry`.
+fn registry_name_len(registry: &BlockRegistry) -> usize {
+    registry.name(game_voxel::BlockId::AIR).unwrap().len()
+}
+
 fn compress(preimage: &[u8]) -> Vec<u8> {
     zstd::bulk::compress(preimage, SNAPSHOT_ZSTD_LEVEL).unwrap()
 }
@@ -38,11 +43,54 @@ fn the_core_snapshot_round_trips_to_the_same_registry_and_hash() {
     let built = build_snapshot(&core).unwrap();
     assert_eq!(built.hash, content_hash(&core));
     let verified = verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
-    // The snapshot carries names, flags and colours; the types come with step B1-5.
-    assert_eq!(verified.registry(), &core.without_types());
+    // The snapshot carries the types (step B1-5), never their aliases.
+    assert_eq!(verified.registry(), &core.without_aliases());
     assert_eq!(verified.hash(), built.hash);
     let cached = verify_cached(built.hash, &encode_preimage(&core)).unwrap();
     assert_eq!(cached, verified);
+}
+
+/// A typed registry of names of the `core` era: air, and a lamp with a `lit` property whose
+/// two states have ids 1 and 2, and an alias (a pinned layout stays that of the format
+/// whatever the base pack is called).
+fn typed_lamp() -> BlockRegistry {
+    let def = |name: &str, flags, color| BlockDef {
+        name: name.to_owned(),
+        flags: BlockFlags(flags),
+        color,
+    };
+    BlockRegistry::with_types(
+        vec![
+            def("core:air", 0, [0, 0, 0]),
+            def("core:lamp[lit=false]", 0b11, [1, 2, 3]),
+            def("core:lamp[lit=true]", 0b11, [4, 5, 6]),
+        ],
+        vec![
+            BlockTypeDef {
+                name: "core:air".to_owned(),
+                ..BlockTypeDef::default()
+            },
+            BlockTypeDef {
+                name: "core:lamp".to_owned(),
+                properties: vec![PropertyDef {
+                    name: "lit".to_owned(),
+                    values: vec!["false".to_owned(), "true".to_owned()],
+                }],
+                default: vec![0],
+                aliases: vec!["core:old_lamp".to_owned()],
+                ..BlockTypeDef::default()
+            },
+        ],
+    )
+    .unwrap()
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The snapshot's payload is the hash's preimage: its layout is the wire's (step N8). This
@@ -50,49 +98,136 @@ fn the_core_snapshot_round_trips_to_the_same_registry_and_hash() {
 /// `PROTOCOL_VERSION` before the expected bytes are updated.
 #[test]
 fn the_preimage_layout_is_pinned() {
-    // Names of the `core` era (the legacy air name is still valid at id 0): the pinned bytes
-    // stay those of the format, whatever the base pack is called.
+    // Untyped: the blocks, then no type and no row.
     let registry = registry(&[("core:air", 0, [0, 0, 0]), ("core:stone", 0b11, [1, 2, 3])]);
-    let expected = [
+    let untyped = [
         &[CONTENT_HASH_VERSION, 2, 8][..],
         b"core:air",
         &[0, 0, 0, 0, 10],
         b"core:stone",
         &[0b11, 1, 2, 3],
+        &[0, 0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 1);
-    assert_eq!(encode_preimage(&registry), expected);
+    assert_eq!(CONTENT_HASH_VERSION, 2);
+    assert_eq!(encode_preimage(&registry), untyped);
+    // Typed (version 2, step B1-5): the blocks, the types (name, properties with their values,
+    // default value numbers; never the aliases), then each id's type and state index.
+    let typed = [
+        &[CONTENT_HASH_VERSION, 3, 8][..],
+        b"core:air",
+        &[0, 0, 0, 0, 20],
+        b"core:lamp[lit=false]",
+        &[0b11, 1, 2, 3, 19],
+        b"core:lamp[lit=true]",
+        &[0b11, 4, 5, 6],
+        &[2, 8],
+        b"core:air",
+        &[0, 0, 9],
+        b"core:lamp",
+        &[1, 3],
+        b"lit",
+        &[2, 5],
+        b"false",
+        &[4],
+        b"true",
+        &[1, 0],
+        &[3, 1, 0, 0, 1, 1, 0, 1, 1, 1],
+    ]
+    .concat();
+    assert_eq!(encode_preimage(&typed_lamp()), typed);
     // The same bytes as a golden `cargo xtask protocol-check` watches.
-    let hex: Vec<String> = expected.iter().map(|byte| format!("{byte:02x}")).collect();
-    insta::assert_snapshot!(hex.join(" "));
+    insta::assert_snapshot!(format!("{}\n{}", hex(&untyped), hex(&typed)));
 }
 
 #[test]
-fn the_hand_written_encoder_is_postcards() {
-    let core = core();
-    let preimage = ContentPreimage {
-        blocks: core
-            .iter()
-            .map(|(_, name, flags, color)| BlockEntry {
-                name: name.to_owned(),
-                flags: flags.0,
-                color,
-            })
-            .collect(),
-    };
-    let mut expected = vec![CONTENT_HASH_VERSION];
-    expected.extend(postcard::to_stdvec(&preimage).unwrap());
-    assert_eq!(encode_preimage(&core), expected);
+fn a_typed_snapshot_round_trips_without_its_aliases() {
+    let lamp = typed_lamp();
+    let built = build_snapshot(&lamp).unwrap();
+    let verified = verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
+    let registry = verified.registry();
+    assert_eq!(registry, &lamp.without_aliases());
+    let lit = registry.id_of("core:lamp[lit=true]").unwrap();
+    let property = registry
+        .property_id(registry.block_type(lit).unwrap(), "lit")
+        .unwrap();
+    assert_eq!(registry.value_name(lit, property), Some("true"));
+    // Aliases never reach the hash: a content that only adds one keeps its hash.
+    assert_eq!(content_hash(&lamp), content_hash(&lamp.without_aliases()));
 }
 
+/// The decoder's bounds: a hostile server's lists are refused from their declared length.
+#[test]
+fn a_typed_snapshot_past_its_bounds_is_refused_while_decoding() {
+    let canonical = encode_preimage(&typed_lamp());
+    // Offset of the type count: version, block count, then the three blocks.
+    let types_at = 1 + 1 + (1 + 8 + 4) + (1 + 20 + 4) + (1 + 19 + 4);
+    assert_eq!(canonical.get(types_at), Some(&2));
+    let with = |at: usize, byte: u8| {
+        let mut bytes = canonical.clone();
+        *bytes.get_mut(at).unwrap() = byte;
+        bytes
+    };
+    let refused = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
+    // More types than ids.
+    assert!(matches!(
+        refused(&with(types_at, 4)),
+        Err(SnapshotError::TooMany {
+            what: "block types",
+            max: 3
+        })
+    ));
+    // The lamp's property count (after the air type: name, no property, no default).
+    let properties_at = types_at + 1 + (1 + 8 + 1 + 1) + (1 + 9);
+    assert_eq!(canonical.get(properties_at), Some(&1));
+    assert!(matches!(
+        refused(&with(properties_at, 17)),
+        Err(SnapshotError::TooMany {
+            what: "properties of a block type",
+            ..
+        })
+    ));
+    // The values of `lit`: 3 would outnumber the 3 ids once the others count; 65 is past a
+    // property's cap.
+    let values_at = properties_at + 1 + 4;
+    assert_eq!(canonical.get(values_at), Some(&2));
+    assert!(matches!(
+        refused(&with(values_at, 65)),
+        Err(SnapshotError::TooMany {
+            what: "values of a property",
+            ..
+        })
+    ));
+    assert!(matches!(
+        refused(&with(values_at, 4)),
+        Err(SnapshotError::TooMany {
+            what: "property values",
+            max: 3
+        })
+    ));
+    // A property of fewer than two values, which the bound above relies on.
+    for few in [0, 1] {
+        assert_eq!(
+            refused(&with(values_at, few)),
+            Err(SnapshotError::TooFewValues(usize::from(few)))
+        );
+    }
+    // A row naming a state its type lacks is the registry's refusal.
+    let last = canonical.len() - 1;
+    assert!(matches!(
+        refused(&with(last, 2)),
+        Err(SnapshotError::InvalidRegistry(_))
+    ));
+}
 #[test]
 fn one_flipped_bit_is_a_hash_mismatch() {
     let core = core();
     let hash = content_hash(&core);
     let mut preimage = encode_preimage(&core);
-    // The last byte is a map colour's: the definitions stay valid and canonical.
-    *preimage.last_mut().unwrap() ^= 1;
+    // Air's last colour byte (after the version, the block count, the name's length and its
+    // 12 bytes, the flags and two colour bytes): the definitions stay valid and canonical.
+    assert_eq!(registry_name_len(&core), 12);
+    *preimage.get_mut(1 + 1 + 1 + 12 + 1 + 2).unwrap() ^= 1;
     assert!(matches!(
         verify_bytes(hash, &preimage),
         Err(SnapshotError::HashMismatch { announced, .. }) if announced == hash
@@ -153,23 +288,14 @@ fn an_invalid_registry_is_refused() {
     // A long name and an unknown flag bit, as a hostile server would write them.
     let long = format!("mossholm:{}", "a".repeat(MAX_BLOCK_NAME_LEN));
     for (name, flags) in [(long.as_str(), 0), ("mossholm:x", 1 << 6), ("Core:x", 0)] {
+        let blocks: Vec<(String, u8, [u8; 3])> = vec![
+            (AIR_NAME.to_owned(), 0, [0; 3]),
+            (name.to_owned(), flags, [0; 3]),
+        ];
         let preimage = [
             vec![CONTENT_HASH_VERSION],
-            postcard::to_stdvec(&ContentPreimage {
-                blocks: vec![
-                    BlockEntry {
-                        name: AIR_NAME.to_owned(),
-                        flags: 0,
-                        color: [0; 3],
-                    },
-                    BlockEntry {
-                        name: name.to_owned(),
-                        flags,
-                        color: [0; 3],
-                    },
-                ],
-            })
-            .unwrap(),
+            postcard::to_stdvec(&blocks).unwrap(),
+            vec![0, 0],
         ]
         .concat();
         assert!(
@@ -245,8 +371,8 @@ fn a_frame_shorter_than_declared_is_a_length_mismatch() {
     );
 }
 
-/// More entries than a `BlockId` addresses are refused while decoding (`bounded_blocks`),
-/// never decoded whole first: the error is the decoder's, not the registry's `TooMany`.
+/// More entries than a `BlockId` addresses are refused from the declared length, before
+/// anything is allocated: the error is the decoder's, not the registry's `TooMany`.
 #[test]
 fn more_than_65536_entries_are_refused_while_decoding() {
     let entries = u16::MAX as usize + 2;
@@ -259,7 +385,7 @@ fn more_than_65536_entries_are_refused_while_decoding() {
     assert!(preimage.len() <= MAX_SNAPSHOT_LEN);
     assert!(matches!(
         verify_cached(hash_preimage(&preimage), &preimage),
-        Err(SnapshotError::Decode(_))
+        Err(SnapshotError::TooMany { what: "blocks", .. })
     ));
 }
 
@@ -359,4 +485,25 @@ proptest! {
         let _ = decode_preimage(&versioned);
         let _ = verify_snapshot(hash, u32::try_from(versioned.len()).unwrap(), &compress(&versioned));
     }
+}
+
+/// A type's text past the name bound is refused before it is copied, and the error never
+/// carries it (a hostile server's megabytes would reach the log and the title screen).
+#[test]
+fn a_long_type_name_is_refused_without_being_copied() {
+    let long = format!("a:{}", "a".repeat(10_000));
+    let mut preimage = vec![CONTENT_HASH_VERSION, 1, 8];
+    preimage.extend(b"core:air");
+    preimage.extend([0, 0, 0, 0, 1]);
+    preimage.extend(postcard::to_stdvec(&long).unwrap());
+    let error = verify_cached(hash_preimage(&preimage), &preimage).unwrap_err();
+    assert_eq!(
+        error,
+        SnapshotError::TooLarge {
+            what: "block type text",
+            len: long.len(),
+            max: MAX_BLOCK_NAME_LEN,
+        }
+    );
+    assert!(error.to_string().len() < 200);
 }

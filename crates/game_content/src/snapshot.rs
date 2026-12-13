@@ -7,9 +7,14 @@
 //! with [`verify_snapshot`]. The client checks a received snapshot in a fixed order, each step
 //! a typed [`SnapshotError`]: the sizes against [`MAX_SNAPSHOT_COMPRESSED_LEN`] and
 //! [`MAX_SNAPSHOT_LEN`] before anything is allocated, zstd with exactly the declared length,
-//! the version byte, a postcard decode with at most 65,536 entries and nothing left over, the
+//! the version byte, a bounded decode with nothing left over (at most 65,536 blocks; since
+//! version 2, step B1-5, the block types and each id's state, every list's length checked
+//! before it is allocated, the property values of all types together at most one per block id:
+//! a hostile server makes the client allocate in proportion to its ids, never more), the
 //! registry's own rules ([`BlockRegistry::new`]: air first, valid names of at most
-//! `MAX_BLOCK_NAME_LEN` bytes, known flag bits, no duplicate), the canonical re-encoding (the
+//! `MAX_BLOCK_NAME_LEN` bytes, known flag bits, no duplicate; [`BlockRegistry::with_states`]
+//! for a typed one: valid types, every row a state of its type, every state named), the
+//! canonical re-encoding (the
 //! decoded definitions encode to exactly the received bytes, so the hash is a function of the
 //! definitions), then BLAKE3 against the announced hash. Only a [`VerifiedContent`] gives the
 //! registry back. [`verify_cached`] checks a cached preimage the same way, hash first.
@@ -19,14 +24,12 @@
 
 #![warn(clippy::indexing_slicing)]
 
-use std::fmt;
-
 use game_voxel::{
-    BlockDef, BlockFlags, BlockRegistry, MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN,
-    RegistryError,
+    BlockDef, BlockFlags, BlockRegistry, BlockType, BlockTypeDef, MAX_BLOCK_NAME_LEN,
+    MAX_PROPERTIES, MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, MAX_STATES_PER_BLOCK,
+    PropertyDef, RegistryError, RowState,
 };
-use serde::de::{Deserializer, SeqAccess, Visitor};
-use serde::{Deserialize, Serialize};
+use serde::de::DeserializeOwned;
 
 use crate::content_hash::{CONTENT_HASH_VERSION, ContentHash, encode_preimage, hash_preimage};
 
@@ -38,47 +41,48 @@ pub const SNAPSHOT_ZSTD_LEVEL: i32 = 3;
 const MAX_BLOCKS: usize = u16::MAX as usize + 1;
 
 /// The definitions after the version byte, as postcard lays them out: exactly what
-/// [`encode_preimage`] writes by hand (a test holds them equal). Decoding caps the entry count.
-#[derive(Serialize, Deserialize, PartialEq, Eq, Debug)]
+/// [`encode_preimage`] writes by hand (`content_hash`'s test holds them equal). Decoding
+/// never goes through it: [`decode_preimage`] reads the same layout with a bound on every
+/// list.
+#[cfg(test)]
+#[derive(serde::Serialize)]
 pub(crate) struct ContentPreimage {
-    #[serde(deserialize_with = "bounded_blocks")]
-    pub(crate) blocks: Vec<BlockEntry>,
+    blocks: Vec<(String, u8, [u8; 3])>,
+    types: Vec<(String, Vec<(String, Vec<String>)>, Vec<u16>)>,
+    rows: Vec<Option<(u16, u16)>>,
 }
 
-/// One block of a [`ContentPreimage`]: its name, flag bits and map colour, in id order (the id
-/// is the position).
-#[derive(Serialize, Deserialize, PartialEq, Eq, Debug)]
-pub(crate) struct BlockEntry {
-    pub(crate) name: String,
-    pub(crate) flags: u8,
-    pub(crate) color: [u8; 3],
-}
-
-/// Decodes the block list, refusing more than [`MAX_BLOCKS`] entries while decoding.
-fn bounded_blocks<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<BlockEntry>, D::Error> {
-    struct Bounded;
-
-    impl<'de> Visitor<'de> for Bounded {
-        type Value = Vec<BlockEntry>;
-
-        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            write!(f, "at most {MAX_BLOCKS} block entries")
-        }
-
-        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-            // The declared length is the server's word: never allocate from it past a page.
-            let mut blocks = Vec::with_capacity(seq.size_hint().unwrap_or(0).min(1024));
-            while let Some(entry) = seq.next_element()? {
-                if blocks.len() == MAX_BLOCKS {
-                    return Err(serde::de::Error::invalid_length(MAX_BLOCKS + 1, &self));
-                }
-                blocks.push(entry);
-            }
-            Ok(blocks)
+#[cfg(test)]
+impl ContentPreimage {
+    pub(crate) fn of(registry: &BlockRegistry) -> Self {
+        let types = registry.type_defs();
+        let rows = if types.is_empty() {
+            Vec::new()
+        } else {
+            registry
+                .ids()
+                .map(|id| Some((registry.block_type(id)?.0, registry.state_index(id)?)))
+                .collect()
+        };
+        Self {
+            blocks: registry
+                .iter()
+                .map(|(_, name, flags, color)| (name.to_owned(), flags.0, color))
+                .collect(),
+            types: types
+                .into_iter()
+                .map(|def| {
+                    let properties = def
+                        .properties
+                        .into_iter()
+                        .map(|property| (property.name, property.values))
+                        .collect();
+                    (def.name, properties, def.default)
+                })
+                .collect(),
+            rows,
         }
     }
-
-    deserializer.deserialize_seq(Bounded)
 }
 
 /// A snapshot built by the server: its hash, the preimage's length and the compressed bytes,
@@ -134,6 +138,10 @@ pub enum SnapshotError {
     UnsupportedContentVersion(u8),
     #[error("the snapshot's definitions do not decode: {0}")]
     Decode(postcard::Error),
+    #[error("the snapshot lists more {what} than its cap of {max}")]
+    TooMany { what: &'static str, max: usize },
+    #[error("the snapshot lists a property of {0} values, not two or more")]
+    TooFewValues(usize),
     #[error("{0} bytes follow the snapshot's definitions")]
     TrailingBytes(usize),
     #[error("the snapshot's registry is invalid: {0}")]
@@ -225,25 +233,120 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
     if version != CONTENT_HASH_VERSION {
         return Err(SnapshotError::UnsupportedContentVersion(version));
     }
-    let (decoded, rest) =
-        postcard::take_from_bytes::<ContentPreimage>(body).map_err(SnapshotError::Decode)?;
-    if !rest.is_empty() {
-        return Err(SnapshotError::TrailingBytes(rest.len()));
+    let mut reader = Reader(body);
+    let count = reader.len("blocks", MAX_BLOCKS)?;
+    let mut defs = Vec::with_capacity(count);
+    for _ in 0..count {
+        defs.push(BlockDef {
+            name: reader.take()?,
+            flags: BlockFlags(reader.take()?),
+            color: reader.take()?,
+        });
     }
-    let defs = decoded
-        .blocks
-        .into_iter()
-        .map(|entry| BlockDef {
-            name: entry.name,
-            flags: BlockFlags(entry.flags),
-            color: entry.color,
-        })
-        .collect();
-    let registry = BlockRegistry::new(defs)?;
+    // A type has a state at least, a state an id: at most one type per id. The values of a
+    // type never outnumber its states (two values or more per property), its states are ids
+    // of their own: the values of all types together are at most the ids.
+    let type_count = reader.len("block types", count)?;
+    let mut types = Vec::with_capacity(type_count);
+    let mut values_left = count;
+    for _ in 0..type_count {
+        let name = reader.text()?;
+        let property_count = reader.len("properties of a block type", MAX_PROPERTIES)?;
+        let mut properties = Vec::with_capacity(property_count);
+        for _ in 0..property_count {
+            let name = reader.text()?;
+            let value_count = reader.len("values of a property", MAX_STATES_PER_BLOCK)?;
+            // The bound below holds only with two values or more (the registry's rule).
+            if value_count < 2 {
+                return Err(SnapshotError::TooFewValues(value_count));
+            }
+            values_left = values_left
+                .checked_sub(value_count)
+                .ok_or(SnapshotError::TooMany {
+                    what: "property values",
+                    max: count,
+                })?;
+            let mut values = Vec::with_capacity(value_count);
+            for _ in 0..value_count {
+                values.push(reader.text()?);
+            }
+            properties.push(PropertyDef { name, values });
+        }
+        let default_count = reader.len("default values of a block type", MAX_PROPERTIES)?;
+        let mut default = Vec::with_capacity(default_count);
+        for _ in 0..default_count {
+            default.push(reader.take()?);
+        }
+        types.push(BlockTypeDef {
+            name,
+            properties,
+            default,
+            ..BlockTypeDef::default()
+        });
+    }
+    let row_count = reader.len("rows", count)?;
+    let mut rows = Vec::with_capacity(row_count);
+    for _ in 0..row_count {
+        let row: Option<(u16, u16)> = reader.take()?;
+        rows.push(row.map(|(block, index)| RowState {
+            block: BlockType(block),
+            index,
+        }));
+    }
+    if !reader.0.is_empty() {
+        return Err(SnapshotError::TrailingBytes(reader.0.len()));
+    }
+    let registry = if types.is_empty() && rows.is_empty() {
+        BlockRegistry::new(defs)?
+    } else {
+        BlockRegistry::with_states(defs, types, rows)?
+    };
     if encode_preimage(&registry) != preimage {
         return Err(SnapshotError::NonCanonical);
     }
     Ok(registry)
+}
+
+/// Reads postcard values one at a time from the bytes left.
+struct Reader<'a>(&'a [u8]);
+
+impl<'a> Reader<'a> {
+    /// The next value (a string allocates at most the bytes left).
+    fn take<T: DeserializeOwned>(&mut self) -> Result<T, SnapshotError> {
+        let (value, rest) = postcard::take_from_bytes(self.0).map_err(SnapshotError::Decode)?;
+        self.0 = rest;
+        Ok(value)
+    }
+
+    /// A type's, property's or value's text: borrowed, refused past `MAX_BLOCK_NAME_LEN`
+    /// before it is copied (each is a part of a state key, within that bound), so a long one
+    /// never reaches an error message, a log or the registry.
+    fn text(&mut self) -> Result<String, SnapshotError> {
+        let text: &str = self.take_borrowed()?;
+        if text.len() > MAX_BLOCK_NAME_LEN {
+            return Err(SnapshotError::TooLarge {
+                what: "block type text",
+                len: text.len(),
+                max: MAX_BLOCK_NAME_LEN,
+            });
+        }
+        Ok(text.to_owned())
+    }
+
+    fn take_borrowed<T: serde::Deserialize<'a>>(&mut self) -> Result<T, SnapshotError> {
+        let (value, rest) = postcard::take_from_bytes(self.0).map_err(SnapshotError::Decode)?;
+        self.0 = rest;
+        Ok(value)
+    }
+
+    /// A list's length (postcard's varint), refused past `max` before anything is allocated.
+    fn len(&mut self, what: &'static str, max: usize) -> Result<usize, SnapshotError> {
+        let len: u64 = self.take()?;
+        usize::try_from(len)
+            .ok()
+            .filter(|len| *len <= max)
+            .ok_or(SnapshotError::TooMany { what, max })
+    }
 }
 
 fn check_len(what: &'static str, len: usize, max: usize) -> Result<(), SnapshotError> {

@@ -484,16 +484,19 @@ impl BlockRegistry {
         self.types.len()
     }
 
-    /// This registry without its types: what a registry snapshot carries until step B1-5
-    /// sends the types too (names, flags and colours by id).
+    /// This registry without its types' aliases (step B1-5): what a snapshot carries, so what
+    /// a network client runs with. Aliases (`aliases`, `value_aliases`) only serve the
+    /// resolution of a world's rows (`game_content::assign_block_ids`); a world's registry
+    /// keeps the content's, read by nothing, so it equals a snapshot's registry only
+    /// `without_aliases`.
     #[must_use]
-    pub fn without_types(&self) -> Self {
-        Self {
-            types: Vec::new(),
-            type_index: BTreeMap::new(),
-            state_of: vec![None; self.names.len()],
-            ..self.clone()
+    pub fn without_aliases(&self) -> Self {
+        let mut registry = self.clone();
+        for entry in &mut registry.types {
+            entry.aliases.clear();
+            entry.value_aliases.clear();
         }
+        registry
     }
 
     /// The block types as declared, in type order (empty for an untyped registry): what a

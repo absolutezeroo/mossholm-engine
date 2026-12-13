@@ -76,6 +76,8 @@ fn every_property_error_is_reported() {
             ("twice", enumeration(&["a", "a"])),
             ("upper", enumeration(&["A"])),
             ("range", PropertyKind::Int(3, 1)),
+            ("single", enumeration(&["only"])),
+            ("one", PropertyKind::Int(2, 2)),
         ]),
         &defaults(&[("missing", "x"), ("twice", "b")]),
     )
@@ -83,10 +85,12 @@ fn every_property_error_is_reported() {
     let reasons: Vec<String> = errors.iter().map(ToString::to_string).collect();
     for expected in [
         "property `Bad`: its name",
-        "property `empty`: it has no value",
+        "property `empty`: it has fewer than two values",
+        "property `single`: it has fewer than two values",
+        "property `one`: its range has fewer than two values",
         "property `twice`: a value is listed twice",
         "property `upper`: a value is not",
-        "property `range`: its range is empty",
+        "property `range`: its range has fewer than two values",
         "default of `missing`: the block has no such property",
         "default of `twice`: not one of the property's values",
     ] {
@@ -124,7 +128,7 @@ fn a_state_key_past_the_name_bound_is_refused() {
     let long = "x".repeat(40);
     let errors = typed(
         &format!("mossholm:{long}"),
-        &kinds(&[("property_name", enumeration(&[&long]))]),
+        &kinds(&[("property_name", enumeration(&[&long, "y"]))]),
         &BTreeMap::new(),
     )
     .unwrap_err();

@@ -260,7 +260,8 @@ fn a_property_the_block_lost_is_dropped_and_a_bad_key_refused() {
 }
 
 /// One random content: for each of three blocks, absent, plain, or with `axis` over a random
-/// subset of four values (in a random order).
+/// subset of four values (in a random order; fewer than two values is a plain block, as a
+/// property needs two).
 fn random_content() -> impl Strategy<Value = Vec<(usize, Vec<&'static str>)>> {
     const VALUES: [&str; 4] = ["a", "b", "c", "d"];
     proptest::collection::vec(
@@ -286,7 +287,7 @@ fn build(spec: &[(usize, Vec<&'static str>)]) -> BlockRegistry {
         .filter_map(|(((kind, values), name), property)| match kind {
             0 => None,
             1 => Some(plain(name)),
-            _ if values.is_empty() => Some(plain(name)),
+            _ if values.len() < 2 => Some(plain(name)),
             _ => Some(Block {
                 name,
                 properties: property.as_slice(),

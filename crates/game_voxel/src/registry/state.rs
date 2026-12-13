@@ -9,7 +9,7 @@
 //! Valence computes it. World ids are append-only, so a type's states are not contiguous ids:
 //! the arithmetic runs on the index, and `states[index]` gives the state's canonical id.
 
-use super::{BlockId, MAX_PROPERTIES, is_valid_name, is_valid_name_part};
+use super::{BlockId, MAX_BLOCK_NAME_LEN, MAX_PROPERTIES, is_valid_name, is_valid_name_part};
 
 /// Most states one block type may have (ADR 0033 decision 1).
 pub const MAX_STATES_PER_BLOCK: usize = 64;
@@ -99,7 +99,9 @@ pub enum TypeError {
     TooManyProperties(String),
     #[error("block type {name:?}: property {property:?} is invalid, unsorted or repeated")]
     InvalidProperty { name: String, property: String },
-    #[error("block type {name:?}: property {property:?} has no value, a repeated or invalid one")]
+    #[error(
+        "block type {name:?}: property {property:?} has fewer than two values, a repeated or invalid one"
+    )]
     InvalidValues { name: String, property: String },
     #[error("block type {0:?}: more than {MAX_STATES_PER_BLOCK} states")]
     TooManyStates(String),
@@ -107,6 +109,8 @@ pub enum TypeError {
     InvalidDefault(String),
     #[error("more than 65536 block types")]
     TooManyTypes,
+    #[error("a block type's name, property or value of {len} bytes exceeds {MAX_BLOCK_NAME_LEN}")]
+    TextTooLong { len: usize },
 }
 
 /// A block type's tables.
@@ -127,6 +131,19 @@ impl TypeEntry {
     /// Checks `def` and computes its strides and default index; `states` is filled by the
     /// registry.
     pub(super) fn new(def: BlockTypeDef) -> Result<Self, TypeError> {
+        // Every text of the type within `MAX_BLOCK_NAME_LEN` first (each is a part of a state
+        // key, itself within it), so no error below carries a long text (a hostile snapshot's).
+        let longest = def
+            .properties
+            .iter()
+            .flat_map(|property| std::iter::once(&property.name).chain(&property.values))
+            .chain(std::iter::once(&def.name))
+            .map(String::len)
+            .max()
+            .unwrap_or(0);
+        if longest > MAX_BLOCK_NAME_LEN {
+            return Err(TypeError::TextTooLong { len: longest });
+        }
         let name = def.name;
         if !is_valid_name(&name) {
             return Err(TypeError::InvalidName(name));
@@ -152,7 +169,10 @@ impl TypeEntry {
             let mut values: Vec<&str> = property.values.iter().map(String::as_str).collect();
             values.sort_unstable();
             values.dedup();
-            let valid = !property.values.is_empty()
+            // At least two values (step B1-5): a property of one value adds no state, and
+            // with two or more the values of a type never outnumber its states, which bounds
+            // what a snapshot decoder allocates (`game_content::snapshot`).
+            let valid = property.values.len() >= 2
                 && values.len() == property.values.len()
                 && property
                     .values

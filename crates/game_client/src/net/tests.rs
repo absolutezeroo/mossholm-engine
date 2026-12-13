@@ -707,7 +707,7 @@ fn the_registry_is_installed_in_game_and_removed_when_the_client_leaves() {
     // The snapshot carries no types until step B1-5.
     assert_eq!(
         net.client.world().resource::<Blocks>().0,
-        net.registry.without_types()
+        net.registry.without_aliases()
     );
     let entity = net.client_entity;
     net.client.world_mut().trigger(Disconnect { entity });
@@ -756,7 +756,7 @@ fn a_second_announcement_is_ignored() {
     // The snapshot carries no types until step B1-5.
     assert_eq!(
         net.client.world().resource::<Blocks>().0,
-        net.registry.without_types()
+        net.registry.without_aliases()
     );
 }
 
@@ -853,7 +853,7 @@ fn a_second_snapshot_after_the_installation_is_ignored() {
     // The snapshot carries no types until step B1-5.
     assert_eq!(
         net.client.world().resource::<Blocks>().0,
-        net.registry.without_types()
+        net.registry.without_aliases()
     );
 }
 
