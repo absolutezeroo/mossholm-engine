@@ -71,6 +71,18 @@
     // Server ticks (30 per second) per edit token given back.
     // Range: 1 to 3000.
     edit_refill_ticks: 6,
+    // The longest command line a player may run, in bytes.
+    // Range: 32 to 512.
+    command_max_bytes: 256,
+    // Commands a player may send in a burst (token bucket size).
+    // Range: 1 to 30.
+    command_burst: 5,
+    // Server ticks (30 per second) per command token given back.
+    // Range: 1 to 600.
+    command_refill_ticks: 10,
+    // Commands refused in a row (over the rate limit) after which a player is no
+    // longer answered until it slows down. Range: 1 to 1000.
+    command_silence_after: 20,
     // Edit requests read per client and server frame (excess dropped).
     // Range: 1 to 8 (code ceiling).
     max_edit_requests_per_frame: 8,

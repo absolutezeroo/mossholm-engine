@@ -18,6 +18,7 @@
 //! ([`metrics`]); the `game` binary reads the measurements with [`publish_metrics`].
 
 pub mod command;
+pub mod commands;
 mod config;
 pub mod edit;
 mod intents;
@@ -86,6 +87,7 @@ impl Plugin for ServerPlugin {
                 session::plugin,
                 edit::plugin,
                 intents::plugin,
+                commands::plugin,
                 streaming::plugin,
                 world::plugin,
                 metrics::plugin,

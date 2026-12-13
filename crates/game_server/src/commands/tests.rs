@@ -1,0 +1,257 @@
+//! The dispatcher headless: rights per identity, a forbidden command answered as an unknown
+//! one, an unknown capability failing closed, a handler's refusal, the built-in commands, the
+//! token bucket.
+
+use game_persistence::IdentityProvider;
+use game_protocol::{CommandFailure, CommandOutcome, ReplyText};
+use game_sim::Tick;
+
+use super::*;
+use crate::command::{ArgKind, ArgSpec, CommandSpec};
+
+fn app() -> App {
+    let mut app = App::new();
+    app.add_plugins(plugin)
+        .add_command(
+            CommandSpec {
+                name: "kick".to_owned(),
+                description: "Kick".to_owned(),
+                capability: "core.kick".to_owned(),
+                args: vec![ArgSpec::required("player", ArgKind::Word)],
+            },
+            |In(call): In<CommandCall>| -> CommandResult {
+                match call.args.first() {
+                    Some(ArgValue::Word(name)) if name == "nobody" => {
+                        Err(ReplyText::new("core.kick.none", &[name]))
+                    }
+                    _ => Ok(ReplyText::new("core.kick.done", &[])),
+                }
+            },
+        )
+        .add_command(
+            CommandSpec {
+                name: "boom".to_owned(),
+                description: "A handler that panics".to_owned(),
+                capability: "core.basic".to_owned(),
+                args: Vec::new(),
+            },
+            |In(_): In<CommandCall>| -> CommandResult { panic!("a handler bug") },
+        )
+        .add_command(
+            CommandSpec {
+                name: "ghost".to_owned(),
+                description: "A capability nothing registered".to_owned(),
+                capability: "mymod.ghost".to_owned(),
+                args: Vec::new(),
+            },
+            |In(_): In<CommandCall>| -> CommandResult { Ok(ReplyText::new("ghost", &[])) },
+        );
+    app
+}
+
+fn rights(app: &App, provider: IdentityProvider) -> Rights {
+    app.world().resource::<ServerRights>().rights_of(provider)
+}
+
+fn outcome(app: &mut App, rights: &Rights, line: &str) -> CommandOutcome {
+    let link = app.world_mut().spawn_empty().id();
+    run(app.world_mut(), link, rights, line, 256)
+}
+
+#[test]
+fn the_host_is_the_owner_and_others_get_the_default_role() {
+    let app = app();
+    let host = rights(&app, IdentityProvider::LocalHost);
+    assert_eq!((host.role.as_str(), host.rank), ("owner", OWNER_RANK));
+    for provider in [IdentityProvider::DevClient, IdentityProvider::LanDevice] {
+        let guest = rights(&app, provider);
+        assert_eq!((guest.role.as_str(), guest.rank), (PLAYER, 0));
+        let server = app.world().resource::<ServerRights>();
+        let kick = server.capabilities.id("core.kick").unwrap();
+        assert!(!guest.capabilities.contains(kick));
+        assert!(host.capabilities.contains(kick));
+    }
+}
+
+/// A command one may not run answers exactly as one that does not exist.
+#[test]
+fn a_forbidden_command_answers_as_an_unknown_one() {
+    let mut app = app();
+    let guest = rights(&app, IdentityProvider::DevClient);
+    let forbidden = outcome(&mut app, &guest, "kick someone");
+    let unknown = outcome(&mut app, &guest, "kock someone");
+    assert_eq!(forbidden, unknown);
+    assert_eq!(
+        forbidden,
+        CommandOutcome::Failed {
+            failure: CommandFailure::UnknownCommand,
+            start: 0,
+            end: 4
+        }
+    );
+    let host = rights(&app, IdentityProvider::LocalHost);
+    assert_eq!(
+        outcome(&mut app, &host, "kick someone"),
+        CommandOutcome::Done(ReplyText::new("core.kick.done", &[]))
+    );
+}
+
+/// A spec naming a capability nobody registered runs for nobody, the owner included (fail
+/// closed: a typo in a mod's spec never opens its command to everyone).
+#[test]
+fn an_unregistered_capability_fails_closed() {
+    let mut app = app();
+    let host = rights(&app, IdentityProvider::LocalHost);
+    assert!(matches!(
+        outcome(&mut app, &host, "ghost"),
+        CommandOutcome::Failed {
+            failure: CommandFailure::UnknownCommand,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn a_refusal_and_a_parse_error_keep_their_reason_and_span() {
+    let mut app = app();
+    let host = rights(&app, IdentityProvider::LocalHost);
+    assert_eq!(
+        outcome(&mut app, &host, "kick nobody"),
+        CommandOutcome::Failed {
+            failure: CommandFailure::Refused(ReplyText::new("core.kick.none", &["nobody"])),
+            start: 0,
+            end: 11
+        }
+    );
+    assert!(matches!(
+        outcome(&mut app, &host, "kick"),
+        CommandOutcome::Failed {
+            failure: CommandFailure::MissingArgument(_),
+            start: 4,
+            end: 4
+        }
+    ));
+}
+
+/// `/help` lists only what the issuer may run; `/help name` describes a runnable command and
+/// answers a forbidden one as an unknown one.
+#[test]
+fn help_lists_and_describes_only_runnable_commands() {
+    let mut app = app();
+    let guest = rights(&app, IdentityProvider::DevClient);
+    assert_eq!(
+        outcome(&mut app, &guest, "help"),
+        CommandOutcome::Done(ReplyText::new("core.help.list", &["boom, help, whoami"]))
+    );
+    let host = rights(&app, IdentityProvider::LocalHost);
+    assert_eq!(
+        outcome(&mut app, &host, "help"),
+        CommandOutcome::Done(ReplyText::new(
+            "core.help.list",
+            &["boom, help, kick, whoami"]
+        ))
+    );
+    let forbidden = outcome(&mut app, &guest, "help kick");
+    let unknown = outcome(&mut app, &guest, "help kock");
+    assert!(matches!(
+        &forbidden,
+        CommandOutcome::Failed {
+            failure: CommandFailure::Refused(text),
+            ..
+        } if text.key.as_str() == "core.help.unknown"
+    ));
+    // The same reason, naming what was typed.
+    let reason = |outcome: &CommandOutcome| match outcome {
+        CommandOutcome::Failed {
+            failure: CommandFailure::Refused(text),
+            ..
+        } => text.key.as_str().to_owned(),
+        other => format!("{other:?}"),
+    };
+    assert_eq!(reason(&forbidden), reason(&unknown));
+    assert_eq!(
+        outcome(&mut app, &host, "help kick"),
+        CommandOutcome::Done(ReplyText::new("core.help.command", &["kick", "Kick"]))
+    );
+}
+
+#[test]
+fn whoami_names_the_role_and_no_player_before_it_exists() {
+    let mut app = app();
+    let guest = rights(&app, IdentityProvider::DevClient);
+    assert_eq!(
+        outcome(&mut app, &guest, "whoami"),
+        CommandOutcome::Done(ReplyText::new("core.whoami", &["player", ""]))
+    );
+}
+
+/// The bucket: a burst, then one token per refill period, across the tick wrap-around.
+#[test]
+fn the_bucket_allows_a_burst_then_one_per_refill() {
+    let limits = CommandLimits {
+        max_bytes: 256,
+        burst: 3,
+        refill_ticks: 10,
+        silence_after: 20,
+    };
+    let start = Tick(u32::MAX - 5);
+    let mut limiter = CommandLimiter::new(start, &limits);
+    for _ in 0..3 {
+        assert!(limiter.take_token(start));
+    }
+    assert!(!limiter.take_token(start));
+    assert_eq!(limiter.limited, 1);
+    assert!(!limiter.take_token(Tick(start.0.wrapping_add(9))));
+    assert!(limiter.take_token(Tick(start.0.wrapping_add(10))));
+    assert!(!limiter.take_token(Tick(start.0.wrapping_add(10))));
+    // A long silence refills up to the burst, never past it.
+    let later = Tick(start.0.wrapping_add(1_000));
+    for _ in 0..3 {
+        assert!(limiter.take_token(later));
+    }
+    assert!(!limiter.take_token(later));
+}
+
+/// Review of D5-4: a handler that panics is answered as failed and the next command still
+/// runs (a mod's handler must never unwind into the tick).
+#[test]
+fn a_panicking_handler_is_answered_as_failed() {
+    let mut app = app();
+    let guest = rights(&app, IdentityProvider::DevClient);
+    assert_eq!(
+        outcome(&mut app, &guest, "boom"),
+        CommandOutcome::Failed {
+            failure: CommandFailure::Refused(ReplyText::new("core.command.failed", &[])),
+            start: 0,
+            end: 4
+        }
+    );
+    assert!(matches!(
+        outcome(&mut app, &guest, "whoami"),
+        CommandOutcome::Done(_)
+    ));
+}
+
+/// Review of D5-4: past `silence_after` refusals in a row a link is no longer answered (one
+/// warning), until it takes a token again.
+#[test]
+fn a_flood_past_the_limit_is_silenced_until_it_slows_down() {
+    let limits = CommandLimits {
+        max_bytes: 256,
+        burst: 1,
+        refill_ticks: 100,
+        silence_after: 3,
+    };
+    let mut limiter = CommandLimiter::new(Tick(0), &limits);
+    assert!(limiter.take_token(Tick(0)));
+    for _ in 0..3 {
+        assert!(!limiter.take_token(Tick(1)));
+        assert!(!limiter.silenced());
+    }
+    assert!(!limiter.take_token(Tick(1)));
+    assert!(limiter.silenced());
+    assert!(limiter.take_silence_warning());
+    assert!(!limiter.take_silence_warning(), "warned once");
+    assert!(limiter.take_token(Tick(100)));
+    assert!(!limiter.silenced(), "answered again once it slows down");
+}

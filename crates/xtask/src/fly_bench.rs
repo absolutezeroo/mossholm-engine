@@ -224,12 +224,6 @@ impl Game {
         Ok(Self { child, log })
     }
 
-    /// A process already started by the caller (with its own arguments), its output in `log`;
-    /// killed when dropped, like the others.
-    pub(crate) fn from_child(child: Child, log: PathBuf) -> Self {
-        Self { child, log }
-    }
-
     /// The whole log so far.
     pub(crate) fn log_text(&self) -> String {
         fs::read_to_string(&self.log).unwrap_or_default()

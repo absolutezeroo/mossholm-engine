@@ -235,7 +235,12 @@ pub fn plugin(app: &mut App) {
                 .after(LinkSystems::Receive)
                 .before(ConnectionSystems::Receive),
         )
-        .add_systems(Update, reap_unauthenticated_links);
+        .add_systems(
+            Update,
+            // After the command dispatcher, an exclusive system (it conflicts with every
+            // system it is not ordered against); the order itself does not matter.
+            reap_unauthenticated_links.after(crate::commands::dispatch_commands),
+        );
 }
 
 /// A peer on this machine or the local network (`check_exposure`'s rule for bind addresses).

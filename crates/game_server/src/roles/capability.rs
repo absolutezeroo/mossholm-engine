@@ -26,6 +26,12 @@ pub struct CapabilityDef {
 
 /// The engine's own capabilities, registered first: (name, description, default role, cheat).
 pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
+    (
+        "core.basic",
+        "Run the basic commands (help, whoami)",
+        "visitor",
+        false,
+    ),
     ("core.chat", "Send chat messages", "visitor", false),
     ("core.build", "Place and break blocks", "player", false),
     ("core.kick", "Disconnect a player", "moderator", false),

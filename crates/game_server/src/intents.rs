@@ -11,6 +11,7 @@ use game_voxel::Aabb;
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageReceiver, MessageSender};
 
+use crate::commands::{CommandLimiter, FrameCommands, MAX_COMMANDS_PER_FRAME};
 use crate::edit::{
     EditContext, EditLimiter, EditLimits, Editor, FrameEdits, MAX_EDIT_REQUESTS_PER_FRAME,
     Requester,
@@ -62,6 +63,10 @@ pub(crate) fn handle_intents(
     limits: Res<'_, EditLimits>,
     world_limits: Res<'_, WorldLimits>,
     mut saves: ResMut<'_, ChunkSaves>,
+    (mut frame_commands, mut command_limiters): (
+        ResMut<'_, FrameCommands>,
+        Query<'_, '_, &mut CommandLimiter>,
+    ),
 ) {
     let max_requests = limits
         .max_requests_per_frame
@@ -83,7 +88,7 @@ pub(crate) fn handle_intents(
                     player: session.player,
                 })
             });
-        let (mut requests, mut acks) = (0_usize, 0_usize);
+        let (mut requests, mut acks, mut command_lines) = (0_usize, 0_usize, 0_usize);
         for message in receiver.receive() {
             match message {
                 ClientIntent::EditRequest { .. } if requests >= max_requests => {
@@ -142,11 +147,15 @@ pub(crate) fn handle_intents(
                         );
                     }
                 }
-                // ponytail: dropped until the dispatcher and its rate limit (step D5-4): a
-                // reply per command without a limit would let a client make the server send
-                // as much as it sends.
-                ClientIntent::Command { request_id, .. } => {
-                    debug!(?link, request_id, "command dropped: no dispatcher yet");
+                // Queued for `commands::dispatch_commands` (rate limit, parse, run, reply);
+                // past the per-frame cap, dropped unanswered and counted.
+                ClientIntent::Command { request_id, line } => {
+                    if command_lines < MAX_COMMANDS_PER_FRAME {
+                        command_lines += 1;
+                        frame_commands.push(link, request_id, line);
+                    } else if let Ok(mut limiter) = command_limiters.get_mut(link) {
+                        limiter.dropped = limiter.dropped.saturating_add(1);
+                    }
                 }
             }
         }

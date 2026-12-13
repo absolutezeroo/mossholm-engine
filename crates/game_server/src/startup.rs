@@ -41,6 +41,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         ))
         // After the plugins, which initialize them to the defaults.
         .insert_resource(config.edit_limits())
+        .insert_resource(config.command_limits())
         .insert_resource(config.input_limits())
         .insert_resource(config.streaming_limits())
         .insert_resource(config.world_limits())

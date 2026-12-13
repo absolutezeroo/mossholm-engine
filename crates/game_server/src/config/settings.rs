@@ -32,6 +32,11 @@ use serde::Deserialize;
 
 use super::key::{NetcodeKey, ReadFile, load_key, read_key_file};
 use super::{Exposure, check_exposure, env};
+use crate::commands::{
+    COMMAND_BURST_RANGE, COMMAND_MAX_BYTES_RANGE, COMMAND_REFILL_TICKS_RANGE,
+    COMMAND_SILENCE_AFTER_RANGE, CommandLimits, DEFAULT_COMMAND_BURST, DEFAULT_COMMAND_MAX_BYTES,
+    DEFAULT_COMMAND_REFILL_TICKS, DEFAULT_COMMAND_SILENCE_AFTER,
+};
 use crate::edit::{
     EDIT_BURST, EDIT_BURST_RANGE, EDIT_REFILL_TICKS, EDIT_REFILL_TICKS_RANGE, EditLimits,
     MAX_EDIT_REQUESTS_PER_FRAME,
@@ -424,6 +429,39 @@ server_settings! {
                  Range: {} to {}.",
                 EDIT_REFILL_TICKS_RANGE.start(),
                 EDIT_REFILL_TICKS_RANGE.end()
+            );
+        /// The longest command line run, in bytes (`commands`, ADR 0031).
+        command_max_bytes: u32 = DEFAULT_COMMAND_MAX_BYTES, range(COMMAND_MAX_BYTES_RANGE),
+            format!(
+                "The longest command line a player may run, in bytes.\n\
+                 Range: {} to {}.",
+                COMMAND_MAX_BYTES_RANGE.start(),
+                COMMAND_MAX_BYTES_RANGE.end()
+            );
+        /// Commands a player may send in a burst (`commands`).
+        command_burst: u32 = DEFAULT_COMMAND_BURST, range(COMMAND_BURST_RANGE),
+            format!(
+                "Commands a player may send in a burst (token bucket size).\n\
+                 Range: {} to {}.",
+                COMMAND_BURST_RANGE.start(),
+                COMMAND_BURST_RANGE.end()
+            );
+        /// Ticks per command token given back (`commands`).
+        command_refill_ticks: u32 = DEFAULT_COMMAND_REFILL_TICKS, range(COMMAND_REFILL_TICKS_RANGE),
+            format!(
+                "Server ticks (30 per second) per command token given back.\n\
+                 Range: {} to {}.",
+                COMMAND_REFILL_TICKS_RANGE.start(),
+                COMMAND_REFILL_TICKS_RANGE.end()
+            );
+        /// Refusals in a row past which a flooding player is no longer answered (`commands`).
+        command_silence_after: u32 = DEFAULT_COMMAND_SILENCE_AFTER,
+            range(COMMAND_SILENCE_AFTER_RANGE),
+            format!(
+                "Commands refused in a row (over the rate limit) after which a player is no\n\
+                 longer answered until it slows down. Range: {} to {}.",
+                COMMAND_SILENCE_AFTER_RANGE.start(),
+                COMMAND_SILENCE_AFTER_RANGE.end()
             );
         max_edit_requests_per_frame: usize = MAX_EDIT_REQUESTS_PER_FRAME,
             ceiling(1, MAX_EDIT_REQUESTS_PER_FRAME),
@@ -1260,6 +1298,16 @@ impl ServerConfig {
             max_unload_waits: self.max_unload_waits.value,
             max_modified_chunks: self.max_modified_chunks.value,
             max_modified_chunks_per_client: self.max_modified_chunks_per_client.value,
+        }
+    }
+
+    /// The command limits (`commands`, ADR 0031).
+    pub fn command_limits(&self) -> CommandLimits {
+        CommandLimits {
+            max_bytes: self.command_max_bytes.value as usize,
+            burst: self.command_burst.value,
+            refill_ticks: self.command_refill_ticks.value,
+            silence_after: self.command_silence_after.value,
         }
     }
 

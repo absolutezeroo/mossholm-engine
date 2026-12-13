@@ -2875,3 +2875,136 @@ fn a_lan_guest_gets_its_player_back_whatever_its_client_id() {
         "another device, the same client id"
     );
 }
+
+/// Client: sends the command `line` as request `request_id`.
+fn send_command(net: &mut Net, request_id: u32, line: &str) {
+    net.client
+        .world_mut()
+        .get_mut::<MessageSender<ClientIntent>>(net.client_entity)
+        .unwrap()
+        .send::<IntentChannel>(ClientIntent::Command {
+            request_id,
+            line: game_protocol::CommandLine::new(line).unwrap(),
+        });
+}
+
+/// Client: the command replies received so far, in order.
+fn command_replies(net: &Net) -> Vec<(u32, game_protocol::CommandOutcome)> {
+    net.client
+        .world()
+        .resource::<Received>()
+        .messages
+        .iter()
+        .filter_map(|message| match message {
+            WorldToClient::CommandReply {
+                request_id,
+                outcome,
+            } => Some((*request_id, outcome.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Step D5-4, over the real link: a player's commands are parsed, checked against its rights
+/// (a development client has the default role) and answered in order; an unknown one names
+/// its span.
+#[test]
+fn a_players_commands_are_answered_in_order_with_its_rights() {
+    use game_protocol::{CommandFailure, CommandOutcome, ReplyText};
+
+    let mut net = Net::new();
+    net.step_until(|net| session_player(net).is_some());
+    let (session, _) = session_player(&mut net).unwrap();
+    send_command(&mut net, 1, "help");
+    send_command(&mut net, 2, "whoami");
+    send_command(&mut net, 3, "fly up");
+    net.step_until(|net| command_replies(net).len() >= 3);
+    let player = session.player.get().to_string();
+    assert_eq!(
+        command_replies(&net),
+        [
+            (
+                1,
+                CommandOutcome::Done(ReplyText::new("core.help.list", &["help, whoami"]))
+            ),
+            (
+                2,
+                CommandOutcome::Done(ReplyText::new("core.whoami", &["player", &player]))
+            ),
+            (
+                3,
+                CommandOutcome::Failed {
+                    failure: CommandFailure::UnknownCommand,
+                    start: 0,
+                    end: 3
+                }
+            ),
+        ]
+    );
+}
+
+/// Step D5-4: at most four lines read per frame (the rest dropped unanswered), and past the
+/// bucket the rest of a burst is answered `RateLimited`, never run. The link's bucket is set
+/// to two tokens refilled every 600 ticks, so no refill happens while the test runs.
+#[test]
+fn a_burst_of_commands_is_rate_limited() {
+    use game_protocol::{CommandFailure, CommandOutcome};
+    use game_server::commands::{CommandLimiter, CommandLimits};
+
+    let mut net = Net::new();
+    net.step_until(|net| session_player(net).is_some());
+    let now = *net.server.world().resource::<game_sim::Tick>();
+    let limits = CommandLimits {
+        max_bytes: 256,
+        burst: 2,
+        refill_ticks: 600,
+        silence_after: 20,
+    };
+    net.server
+        .world_mut()
+        .entity_mut(net.link)
+        .insert(CommandLimiter::new(now, &limits));
+    // Six in one frame (one packet, delivered whole by the in-memory link): four read (two
+    // run, two over the bucket), two dropped unanswered.
+    for id in 0..6 {
+        send_command(&mut net, id, "whoami");
+    }
+    net.step_until(|net| command_replies(net).len() >= 4);
+    net.steps(5);
+    let replies = command_replies(&net);
+    assert_eq!(
+        replies.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+        [0, 1, 2, 3],
+        "four read, two dropped"
+    );
+    let limited: Vec<u32> = replies
+        .iter()
+        .filter(|(_, outcome)| {
+            matches!(
+                outcome,
+                CommandOutcome::Failed {
+                    failure: CommandFailure::RateLimited,
+                    ..
+                }
+            )
+        })
+        .map(|(id, _)| *id)
+        .collect();
+    assert_eq!(limited, [2, 3]);
+    let limiter = net.server.world().get::<CommandLimiter>(net.link).unwrap();
+    assert_eq!((limiter.limited, limiter.dropped), (2, 2));
+}
+
+/// Step D5-4 (review): a link without a player (here still in the pre-game, never `Ready`)
+/// gets no answer to a command: nothing runs before its player exists.
+#[test]
+fn a_link_without_a_player_gets_no_command_answer() {
+    let mut net = Net::with(NetOptions {
+        handshake: Handshake::Silent,
+        ..NetOptions::default()
+    });
+    net.steps(10);
+    send_command(&mut net, 1, "help");
+    net.steps(30);
+    assert!(command_replies(&net).is_empty());
+}
