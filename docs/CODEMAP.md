@@ -44,7 +44,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_protocol::world`, `game_persistence::chunk::blob`, `game_persistence::writer::load`, `game_server::world`
 - **`chunk::storage`** `crates/game_voxel/src/chunk/storage.rs`: Paletted chunk storage (ADR 0005).
   - uses: `spatial::coords`
-  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `mesher`, `mesher::greedy`, `registry`, `game_content::appearance`, `game_content::blocks::ids`, `game_protocol::edit`, `game_protocol::world`, `game_persistence::chunk::batch` and 18 more
+  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `mesher`, `mesher::greedy`, `registry`, `game_content::appearance`, `game_content::blocks::ids`, `game_protocol::edit`, `game_protocol::world`, `game_persistence::chunk::batch` and 19 more
 - **`mesher`** `crates/game_voxel/src/mesher.rs`: Chunk meshers, with 0fps per-vertex ambient occlusion and per-face texture coordinates (ADR 0022).
   - uses: `appearance`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::raycast`
   - used by: `mesher::greedy`, `game_client::terrain::chunks`, `game_client::terrain::meshing`
@@ -53,7 +53,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_client::terrain::chunks`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
   - uses: `chunk::storage`, `registry::state`
-  - used by: `mesher`, `mesher::greedy`, `registry::state`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::content_hash`, `game_content::pack` and 26 more
+  - used by: `mesher`, `mesher::greedy`, `registry::state`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::content_hash`, `game_content::pack` and 27 more
 - **`registry::state`** `crates/game_voxel/src/registry/state.rs`: Block types and their states (step B1-2, ADR 0033): which block a state id belongs to, its properties, its default state, and how to change one property, all from tables built once when the registry is (struct-of-arrays, no string comparison after load).
   - uses: `registry`, `registry::state_key`
   - used by: `registry`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::components::parse`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::snapshot`
@@ -69,7 +69,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_persistence::player`, `game_sim::edit`, `game_sim::physics::collision`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_client::coords`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::units`, `game_server::edit`, `game_server::intents`, `game_server::session::abilities` and 3 more
 - **`spatial::raycast`** `crates/game_voxel/src/spatial/raycast.rs`: Voxel raycast (Amanatides & Woo DDA), modeled on fenomas/fast-voxel-raycast.
   - uses: `spatial::coords`
-  - used by: `appearance`, `mesher`, `spatial::coords`, `game_content::appearance`, `game_protocol::edit`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::player::aim`, `game_client::player::camera`
+  - used by: `appearance`, `mesher`, `spatial::coords`, `game_content::appearance`, `game_protocol::edit`, `game_sim::placement`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::player::aim`, `game_client::player::camera`
 
 ## xtask
 
@@ -297,6 +297,8 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `physics::movement`, `game_net::protocol`, `game_client::character::animation`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::debug::views`, `game_client::player::camera`, `game_client::player::control`, `game_server::cheats`, `game_server::commands`, `game_server::config::settings`, `game_server::intents` and 5 more
 - **`physics::trig`** `crates/game_sim/src/physics/trig.rs`: Integer sine and cosine of a `u16` yaw, in Q16 (65 536 = 1.0).
   - used by: `physics::player`, `game_server::streaming::order`
+- **`placement`** `crates/game_sim/src/placement.rs`: The state a placed block takes (ADR 0033 decision 5, step B1-6c): a placement names the block's **default** state and how the player aimed; `placement_state` chooses the state.
+  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::raycast`
 - **`world`** `crates/game_sim/src/world.rs`: Voxel world as seen by the simulation.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`
   - used by: `edit`, `physics::collision`, `physics::movement`, `physics::player`, `game_client::debug::diagnostics`, `game_client::debug::status`, `game_client::net::pre_game`, `game_client::net::world_sync`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control`, `game_client::session` and 12 more

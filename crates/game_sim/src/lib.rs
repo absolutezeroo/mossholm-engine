@@ -7,6 +7,7 @@
 mod ambiguity;
 mod edit;
 mod physics;
+mod placement;
 mod world;
 
 #[cfg(test)]
@@ -26,6 +27,7 @@ pub use physics::player::{
     fly_speed_factor, fly_speed_level, player_aabb, step_player,
 };
 pub use physics::trig::{cos_q16, sin_q16};
+pub use placement::{PlaceAim, STEEP_PITCH, look_quarter, placement_state};
 pub use world::{Blocks, VoxelWorld};
 
 use std::time::Duration;
