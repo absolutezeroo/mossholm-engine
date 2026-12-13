@@ -3946,8 +3946,10 @@ dependencies = [
  "game_server",
  "game_sim",
  "game_voxel",
+ "hdrhistogram",
  "lightyear",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

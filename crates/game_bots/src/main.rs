@@ -1,17 +1,16 @@
 //! `game_bots`: load-test bots against a server (ADR 0030). Configuration: `bots.ron` named by
 //! `--config`, overridden by flags (`--server`, `--bots`, `--threads`, `--seed`, `--seconds`,
-//! `--stats-file`); `--print-config-template` prints the commented default file. Until the
-//! runner (step LT-6) this runs the configuration's first bot only, with its profile, and
-//! logs what it saw every five seconds.
+//! `--stats-file`); `--print-config-template` prints the commented default file. Runs the bots
+//! for the configured duration (`runner`), writes their stats rows if `stats_file` is set, and
+//! logs a summary. A run whose threads fell behind the tick is reported as saturated: its
+//! numbers measure this machine, not the server.
 
-use std::time::{Duration, Instant};
+use std::sync::atomic::AtomicBool;
 
 use bevy::log::LogPlugin;
 use bevy::prelude::*;
-use game_bots::behaviour::Behaviour;
 use game_bots::config::{BotsConfig, CommandLine};
-use game_bots::{BotStats, add_bot_plugins, connect, dev_authentication, udp_transport};
-use game_sim::TICK_DURATION;
+use game_bots::runner;
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -38,42 +37,33 @@ fn main() -> Result<(), String> {
         &line,
     )
     .map_err(|errors| errors.to_string())?;
-
-    let mut app = App::new();
-    app.add_plugins(LogPlugin::default());
-    add_bot_plugins(&mut app);
-    app.finish();
-    app.cleanup();
-    let (rng, profile) = config.bot(0);
-    app.insert_resource(Behaviour::new(
-        profile,
-        rng,
-        config.edit_interval_ticks.value,
-    ));
-    let server = config.server.value;
-    connect(
-        app.world_mut(),
-        dev_authentication(server, config.id_of(0)),
-        udp_transport(server),
-    )
-    .map_err(|e| format!("starting the bot: {e}"))?;
-    // The address at `debug` only (never an address in `info`, PITFALLS 5).
-    debug!(%server, "bot server");
-    info!(id = config.id_of(0), ?profile, "bot connecting");
-    let started = Instant::now();
-    let duration = Duration::from_secs(u64::from(config.duration_secs.value));
-    let mut next_log = started + Duration::from_secs(5);
-    while started.elapsed() < duration {
-        let tick = Instant::now();
-        app.update();
-        if Instant::now() >= next_log {
-            info!(stats = ?app.world().resource::<BotStats>(), "bot");
-            next_log += Duration::from_secs(5);
-        }
-        if let Some(rest) = TICK_DURATION.checked_sub(tick.elapsed()) {
-            std::thread::sleep(rest);
-        }
+    // The process-wide log subscriber, set by Bevy's `LogPlugin` (the bots' own apps have
+    // none: one subscriber per process).
+    App::new().add_plugins(LogPlugin::default());
+    let stats = if config.stats_file.value.is_empty() {
+        None
+    } else {
+        Some(
+            runner::open_stats(&config.stats_file.value)
+                .map_err(|e| format!("{}: {e}", config.stats_file.value))?,
+        )
+    };
+    info!(
+        bots = config.bots.value,
+        threads = config.threads.value,
+        seconds = config.duration_secs.value,
+        "bots starting"
+    );
+    let report = runner::run(&config, &AtomicBool::new(false), stats);
+    info!(total = ?report.total, saturated = report.saturated, "bots done");
+    if report.saturated {
+        warn!(
+            "the bots' threads fell behind the tick: these numbers measure this machine, not \
+             the server (fewer bots per thread, more threads, or a second machine)"
+        );
     }
-    info!(stats = ?app.world().resource::<BotStats>(), "bot done");
+    if report.thread_failures > 0 {
+        return Err(format!("{} bot threads failed", report.thread_failures));
+    }
     Ok(())
 }

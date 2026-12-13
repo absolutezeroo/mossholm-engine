@@ -46,6 +46,18 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   `duration_secs`, `stats_file`. `config/bots.ron.example` is `BotsConfig::template()`
   (`game_bots --print-config-template`; the test `the_example_file_is_the_template...` fails
   when it is stale: regenerate it with that command).
+- **Runner** (`runner.rs`, step LT-6): bot `i` on thread `i % threads`, started
+  `i / joins_per_second` seconds into the run. Every app is built **and updated once** before
+  the clock starts (a `Barrier`): building an app and Bevy's first update (schedule
+  initialization) cost far more than a tick and would show as lateness. Each thread steps its
+  bots on absolute deadlines (`start + n × TICK_DURATION`) and records how late each iteration
+  starts (`lateness_us`); a p99 past one tick marks the run **saturated** (its numbers measure
+  the bots' machine; the binary warns). Join latency: from a bot's connection to its player in
+  game. The calling thread merges the threads' snapshots once a second (a mutex held only to
+  copy) and appends JSON Lines rows to `stats_file` (`header`, `interval`, `end` with the
+  `[value, count]` pairs of both distributions; append mode, flushed per row). In a debug
+  build one bot's update costs a large share of a tick (measured: ten bots on two threads
+  saturate): run load tests in release, a few bots per thread.
 - **Identity**: each bot connects as the development client of its own id
   (`dev_authentication`, `Authentication::Manual` with `game_net::DEV_PRIVATE_KEY`): its
   player is `dev_client(id)`. A second link of one id gets no player, and every new id is a
@@ -63,7 +75,10 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   `tests/one_bot.rs` (the real server in the same process on a flat world, one bot over
   loopback UDP: it plays and acknowledges exactly what it received; its input moves its
   player on the server; refused by a one-tick pre-game timeout, it disconnects itself; a
-  builder digs and the server accepts its edits).
-- Run: `cargo run -p game_bots -- --config bots.ron` (or flags only) against a `game_server`
-  started with the development key. Until the runner (step LT-6) the binary plays the
-  configuration's first bot only.
+  builder digs and the server accepts its edits), `tests/many_bots.rs` (ten bots on two threads
+  against the real server on its own thread in real time: all join and play, one join latency
+  each, the rows in order), `src/runner/tests.rs` (merging, the saturation rule). Shared test
+  server: `tests/support/server.rs` (included with `#[path]`, small interest cylinder).
+- Run: `cargo run -p game_bots --release -- --config bots.ron` (or flags only) against a
+  `game_server` started with the development key; `cargo xtask load-test` (step LT-7) runs
+  both, pinned to separate cores.

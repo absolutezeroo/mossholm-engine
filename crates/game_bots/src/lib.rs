@@ -17,6 +17,7 @@
 pub mod behaviour;
 pub mod bot;
 pub mod config;
+pub mod runner;
 
 pub use bot::{
     BotInput, BotPlugin, BotStats, add_bot_plugins, bot_app, chunk_acks, connect,

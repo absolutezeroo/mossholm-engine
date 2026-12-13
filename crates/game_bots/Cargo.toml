@@ -18,6 +18,9 @@ game_voxel.workspace = true
 # `bots.ron` (ADR 0020 layering through `game_content::config`) and the profiles' names.
 game_content.workspace = true
 serde.workspace = true
+# The runner's distributions (join latency, the threads' lateness) and its JSON Lines rows.
+hdrhistogram.workspace = true
+serde_json.workspace = true
 # Headless: no rendering feature, ever (`cargo xtask deps-check`, FORBIDDEN_DEPS). `bevy_log`
 # for the binary's logs.
 bevy = { workspace = true, features = ["std", "bevy_log"] }

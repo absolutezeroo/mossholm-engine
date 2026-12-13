@@ -244,7 +244,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
 
 - **`(crate root)`** `crates/game_sim/src/lib.rs`
   - uses: `physics::movement`
-  - used by: `edit`, `physics::movement`, `game_net`, `game_net::input`, `game_net::tick`, `game_bots::bot`, `game_bots (bin)`, `game_client`, `game_client::debug`, `game_client::debug::status`, `game_client::player::control`, `game_client::units` and 17 more
+  - used by: `edit`, `physics::movement`, `game_net`, `game_net::input`, `game_net::tick`, `game_bots::bot`, `game_bots::runner`, `game_client`, `game_client::debug`, `game_client::debug::status`, `game_client::player::control`, `game_client::units` and 17 more
 - **`ambiguity`** `crates/game_sim/src/ambiguity.rs`: Schedule ambiguities: two systems of one schedule that touch the same data (one of them writing it) with no order between them, so which runs first changes from one build or run to the next.
 - **`edit`** `crates/game_sim/src/edit.rs`: Block edit rules (break / place), shared by client prediction and the authoritative server.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `(crate root)`, `world`
@@ -318,15 +318,18 @@ Load-test bots (ADR 0030): headless lightyear clients that connect to the dedica
 - **`(crate root)`** `crates/game_bots/src/lib.rs`
 - **`behaviour`** `crates/game_bots/src/behaviour.rs`: What a bot does (ADR 0030, step LT-5): a profile and a seeded random source decide its input and its edits, the same way for the same seed, so that two runs load the server the same way.
   - uses: `game_voxel::spatial::coords`, `game_protocol::edit`, `game_protocol::input`, `game_sim::edit`, `game_sim::physics::movement`, `game_net::input`, `game_net::protocol`, `bot`
-  - used by: `bot`, `config`, `game_bots (bin)`
+  - used by: `bot`, `config`, `runner`
 - **`bot`** `crates/game_bots/src/bot.rs`: One bot: its app, its connection, and the systems that play the protocol (pre-game answer, chunk acknowledgements, movement input).
   - uses: `game_protocol::edit`, `game_protocol::input`, `game_protocol::pre_game`, `game_protocol::world`, `game_sim`, `game_net`, `game_net::connection`, `game_net::input`, `game_net::protocol`, `behaviour`
-  - used by: `behaviour`, `config`, `game_bots (bin)`
+  - used by: `behaviour`, `config`, `runner`
 - **`config`** `crates/game_bots/src/config.rs`: `bots.ron`, the configuration of a load test's bots (ADR 0030 step LT-5, layered as ADR 0020 asks, INV-22): code default < the file named by `--config` < command-line flags.
   - uses: `game_content::config::check`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_content::config::template`, `game_sim::edit`, `behaviour`, `bot`
+  - used by: `runner`, `game_bots (bin)`
+- **`runner`** `crates/game_bots/src/runner.rs`: The runner (ADR 0030, step LT-6): many bots in one process, each its own app, stepped by a few OS threads at the tick rate.
+  - uses: `game_sim`, `behaviour`, `bot`, `config`
   - used by: `game_bots (bin)`
 - **`game_bots (bin)`** `crates/game_bots/src/main.rs`: `game_bots`: load-test bots against a server (ADR 0030).
-  - uses: `game_sim`, `behaviour`, `bot`, `config`
+  - uses: `config`, `runner`
 
 ## game_client
 
