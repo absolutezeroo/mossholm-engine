@@ -38,7 +38,8 @@ fn the_core_snapshot_round_trips_to_the_same_registry_and_hash() {
     let built = build_snapshot(&core).unwrap();
     assert_eq!(built.hash, content_hash(&core));
     let verified = verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
-    assert_eq!(verified.registry(), &core);
+    // The snapshot carries names, flags and colours; the types come with step B1-5.
+    assert_eq!(verified.registry(), &core.without_types());
     assert_eq!(verified.hash(), built.hash);
     let cached = verify_cached(built.hash, &encode_preimage(&core)).unwrap();
     assert_eq!(cached, verified);

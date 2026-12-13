@@ -116,6 +116,25 @@ pub enum ContentError {
         file: String,
         extension: &'static str,
     },
+    /// A block property that cannot be (step B1-3, ADR 0033).
+    #[error("block `{block}`: property `{property}`: {reason}")]
+    InvalidProperty {
+        block: String,
+        property: String,
+        reason: &'static str,
+    },
+    #[error(
+        "block `{block}` has more than {} properties or {} states",
+        game_voxel::MAX_PROPERTIES,
+        game_voxel::MAX_STATES_PER_BLOCK
+    )]
+    TooManyStates { block: String },
+    #[error("block `{block}`: default of `{property}`: {reason}")]
+    InvalidDefault {
+        block: String,
+        property: String,
+        reason: &'static str,
+    },
     /// A syntax or type error in one file of a folder (`content/core/blocks/stone.ron:3:5`).
     #[error("{file}:{error}")]
     Parse { file: String, error: ParseError },

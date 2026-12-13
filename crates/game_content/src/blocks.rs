@@ -2,17 +2,19 @@
 //! registry; a world's own ids from its persisted name table (`ids.rs`, ADR 0009).
 
 mod ids;
+mod properties;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::{
-    AIR_NAME, BlockDef, BlockFlags, BlockRegistry, MAX_BLOCK_NAME_LEN, is_valid_name,
+    AIR_NAME, BlockDef, BlockFlags, BlockRegistry, BlockTypeDef, MAX_BLOCK_NAME_LEN, is_valid_name,
 };
 use serde::Deserialize;
 
 use crate::{CORE_PACK_ID, ContentError, LoadError, PackManifest, file_stem, parse_ron};
 
 pub use ids::{BlockTableError, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids};
+pub use properties::PropertyKind;
 
 /// One block, the contents of `blocks/<name>.ron` (ADR 0011, amendment of 2026-12-08):
 ///
@@ -44,6 +46,13 @@ pub struct BlockEntry {
     /// Map colour, sRGB 0-255: one colour per block for maps (the `worldmap` example, a
     /// future minimap) and other flat uses; terrain rendering uses the textures instead.
     pub color: [u8; 3],
+    /// The block's properties (step B1-3, ADR 0033), by name; none for a block without states.
+    #[serde(default)]
+    pub properties: BTreeMap<String, PropertyKind>,
+    /// The default state's values, by property name; a property left out takes its first
+    /// value.
+    #[serde(default)]
+    pub default: BTreeMap<String, String>,
 }
 
 fn yes() -> bool {
@@ -51,10 +60,17 @@ fn yes() -> bool {
 }
 
 impl BlockEntry {
-    fn to_def(&self) -> BlockDef {
+    /// The block's type: its properties and default (every error found otherwise).
+    fn block_type(&self) -> Result<BlockTypeDef, Vec<ContentError>> {
+        properties::block_type(&self.name, &self.properties, &self.default)
+    }
+
+    /// The definition of the state named `key` (every state of a block shares its flags and
+    /// colour until components make them differ, step B1-6).
+    fn to_def(&self, key: String) -> BlockDef {
         let flag = |on: bool, f: BlockFlags| if on { f } else { BlockFlags::default() };
         BlockDef {
-            name: self.name.clone(),
+            name: key,
             flags: flag(self.solid, BlockFlags::SOLID)
                 .union(flag(self.opaque, BlockFlags::OPAQUE))
                 .union(flag(self.breakable, BlockFlags::BREAKABLE))
@@ -152,13 +168,26 @@ fn build_core_registry_after(
     } else if !blocks.iter().any(|b| b.name == AIR_NAME) {
         errors.push(ContentError::MissingAir);
     }
+    let mut sorted: Vec<&BlockEntry> = blocks.iter().collect();
+    // `false` sorts before `true`: air first, then by name (names are unique, validated).
+    sorted.sort_by(|a, b| (a.name != AIR_NAME, &a.name).cmp(&(b.name != AIR_NAME, &b.name)));
+    let mut types = Vec::with_capacity(sorted.len());
+    for block in &sorted {
+        match block.block_type() {
+            Ok(def) => types.push(def),
+            Err(found) => errors.extend(found),
+        }
+    }
     if !errors.is_empty() {
         return Err(LoadError::Invalid(errors));
     }
-    let mut defs: Vec<BlockDef> = blocks.iter().map(BlockEntry::to_def).collect();
-    // `false` sorts before `true`: air first, then by name (names are unique, validated).
-    defs.sort_by(|a, b| (a.name != AIR_NAME, &a.name).cmp(&(b.name != AIR_NAME, &b.name)));
-    Ok(BlockRegistry::new(defs)?)
+    // Each block's states together, in state index order (ADR 0033).
+    let defs: Vec<BlockDef> = sorted
+        .iter()
+        .zip(&types)
+        .flat_map(|(block, def)| def.state_keys().into_iter().map(|key| block.to_def(key)))
+        .collect();
+    Ok(BlockRegistry::with_types(defs, types)?)
 }
 
 /// Parses, validates and builds the `core` registry from the contents of `pack.ron` and of
@@ -205,6 +234,8 @@ mod tests {
             breakable: true,
             placeable: true,
             color: [1, 2, 3],
+            properties: BTreeMap::new(),
+            default: BTreeMap::new(),
         }
     }
 
@@ -214,6 +245,50 @@ mod tests {
     }
 
     const AIR: (&str, &str) = ("air.ron", "(solid: false, color: (0, 0, 0))");
+
+    /// Step B1-3: a block file with properties loads as one id per state, its states
+    /// together in state index order, typed; a bad property fails with the others' errors.
+    #[test]
+    fn a_block_with_properties_loads_one_id_per_state() {
+        let furnace = (
+            "furnace.ron",
+            r#"(color: (90, 90, 90), properties: { "facing": enum(["north", "east"]), "lit": bool }, default: { "lit": "true" })"#,
+        );
+        let r = load(&[AIR, furnace, ("stone.ron", "(color: (1, 1, 1))")]).unwrap();
+        let names: Vec<_> = r.iter().map(|(_, name, _, _)| name).collect();
+        assert_eq!(
+            names,
+            [
+                "core:air",
+                "core:furnace[facing=north,lit=false]",
+                "core:furnace[facing=north,lit=true]",
+                "core:furnace[facing=east,lit=false]",
+                "core:furnace[facing=east,lit=true]",
+                "core:stone"
+            ]
+        );
+        let block = r.type_of("core:furnace").unwrap();
+        assert_eq!(
+            r.default_state(block).and_then(|id| r.name(id)),
+            Some("core:furnace[facing=north,lit=true]")
+        );
+        let lit = r.property_id(block, "lit").unwrap();
+        let first = r.id_of("core:furnace[facing=north,lit=false]").unwrap();
+        assert_eq!(
+            r.with_property(first, lit, 1),
+            r.id_of("core:furnace[facing=north,lit=true]")
+        );
+
+        let bad = (
+            "lamp.ron",
+            r#"(color: (1, 1, 1), properties: { "lit": enum([]) })"#,
+        );
+        let Err(LoadError::Invalid(errors)) = load(&[AIR, bad, ("x.ron", "(colour: (1, 1, 1))")])
+        else {
+            panic!("expected errors");
+        };
+        assert_eq!(errors.len(), 2, "{errors:?}");
+    }
 
     #[test]
     fn shipped_core_pack_loads() {

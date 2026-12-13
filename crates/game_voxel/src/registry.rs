@@ -232,10 +232,12 @@ impl BlockRegistry {
             let Ok(key) = StateKey::parse(name) else {
                 return Err(RegistryError::InvalidName(name.clone()));
             };
+            // A placeholder belongs to no type, even when its block has one now (an older key
+            // of it, such as a bare name before the block gained properties).
+            if flags.contains(BlockFlags::UNKNOWN) {
+                continue;
+            }
             let Some(&block) = registry.type_index.get(key.block()) else {
-                if flags.contains(BlockFlags::UNKNOWN) {
-                    continue;
-                }
                 return Err(RegistryError::NoSuchState(name.clone()));
             };
             let Some(index) = registry
@@ -378,6 +380,24 @@ impl BlockRegistry {
     /// The number of block types (0 in an untyped registry).
     pub fn type_count(&self) -> usize {
         self.types.len()
+    }
+
+    /// This registry without its types: what a registry snapshot carries until step B1-5
+    /// sends the types too (names, flags and colours by id).
+    #[must_use]
+    pub fn without_types(&self) -> Self {
+        Self {
+            types: Vec::new(),
+            type_index: BTreeMap::new(),
+            state_of: vec![None; self.names.len()],
+            ..self.clone()
+        }
+    }
+
+    /// The block types as declared, in type order (empty for an untyped registry): what a
+    /// world's registry is built with besides its rows (`game_content::assign_block_ids`).
+    pub fn type_defs(&self) -> Vec<BlockTypeDef> {
+        self.types.iter().map(TypeEntry::def).collect()
     }
 
     /// Never true: `core:air` is always registered.

@@ -1,0 +1,168 @@
+//! Block properties (step B1-3, ADR 0033): the `properties` and `default` fields of a block
+//! file, checked (every error collected) and expanded into the block's type for the registry.
+//!
+//! ```ron
+//! // content/core/blocks/furnace.ron
+//! (
+//!     color: (90, 90, 90),
+//!     properties: {
+//!         "facing": enum(["north", "east", "south", "west"]),
+//!         "lit": bool,
+//!         "age": int(0, 3),
+//!     },
+//!     default: { "facing": "north" },
+//! )
+//! ```
+//!
+//! Values in canonical order: `false, true` for a `bool`, ascending for an `int(min, max)`
+//! (inclusive), declared order for an `enum`. A property missing from `default` takes its
+//! first value. Names and values are `[a-z0-9_]+`, at most 16 properties and 64 states per
+//! block (the count is checked with `checked_mul` before anything is expanded).
+
+use std::collections::BTreeMap;
+
+use game_voxel::{
+    BlockTypeDef, MAX_BLOCK_NAME_LEN, MAX_PROPERTIES, MAX_STATES_PER_BLOCK, PropertyDef,
+    is_valid_name_part,
+};
+use serde::Deserialize;
+
+use crate::ContentError;
+
+/// One property's kind, as written in a block file.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PropertyKind {
+    Bool,
+    /// Every integer from the first to the second, inclusive.
+    Int(u8, u8),
+    /// These values, in this order.
+    Enum(Vec<String>),
+}
+
+impl PropertyKind {
+    /// The number of values, without building them (an `int` range is counted).
+    fn count(&self) -> usize {
+        match self {
+            Self::Bool => 2,
+            Self::Int(min, max) => usize::from(*max).saturating_sub(usize::from(*min)) + 1,
+            Self::Enum(values) => values.len(),
+        }
+    }
+
+    /// The values in canonical order.
+    fn values(&self) -> Vec<String> {
+        match self {
+            Self::Bool => vec!["false".to_owned(), "true".to_owned()],
+            Self::Int(min, max) => (*min..=*max).map(|value| value.to_string()).collect(),
+            Self::Enum(values) => values.clone(),
+        }
+    }
+}
+
+/// The type of block `name` from its `properties` and `default`, or every error found.
+pub(super) fn block_type(
+    name: &str,
+    properties: &BTreeMap<String, PropertyKind>,
+    default: &BTreeMap<String, String>,
+) -> Result<BlockTypeDef, Vec<ContentError>> {
+    let mut errors = Vec::new();
+    let invalid = |property: &str, reason: &'static str| ContentError::InvalidProperty {
+        block: name.to_owned(),
+        property: property.to_owned(),
+        reason,
+    };
+    if properties.len() > MAX_PROPERTIES {
+        errors.push(ContentError::TooManyStates {
+            block: name.to_owned(),
+        });
+    }
+    let mut count: Option<usize> = Some(1);
+    for (property, kind) in properties {
+        if !is_valid_name_part(property) {
+            errors.push(invalid(property, "its name is not `[a-z0-9_]+`"));
+        }
+        match kind {
+            PropertyKind::Int(min, max) if min > max => {
+                errors.push(invalid(property, "its range is empty"));
+            }
+            PropertyKind::Enum(values) => {
+                if values.is_empty() {
+                    errors.push(invalid(property, "it has no value"));
+                }
+                if values.iter().any(|value| !is_valid_name_part(value)) {
+                    errors.push(invalid(property, "a value is not `[a-z0-9_]+`"));
+                }
+                let mut sorted: Vec<&String> = values.iter().collect();
+                sorted.sort_unstable();
+                sorted.dedup();
+                if sorted.len() != values.len() {
+                    errors.push(invalid(property, "a value is listed twice"));
+                }
+            }
+            PropertyKind::Bool | PropertyKind::Int(..) => {}
+        }
+        count = count
+            .and_then(|count| count.checked_mul(kind.count()))
+            .filter(|count| *count <= MAX_STATES_PER_BLOCK);
+    }
+    if count.is_none() {
+        errors.push(ContentError::TooManyStates {
+            block: name.to_owned(),
+        });
+    }
+    for (property, value) in default {
+        match properties.get(property) {
+            None => errors.push(ContentError::InvalidDefault {
+                block: name.to_owned(),
+                property: property.clone(),
+                reason: "the block has no such property",
+            }),
+            Some(kind) if !kind.values().contains(value) => {
+                errors.push(ContentError::InvalidDefault {
+                    block: name.to_owned(),
+                    property: property.clone(),
+                    reason: "not one of the property's values",
+                });
+            }
+            Some(_) => {}
+        }
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    // Checked above: at most 64 states, every value valid.
+    let mut definitions = Vec::with_capacity(properties.len());
+    let mut default_numbers = Vec::with_capacity(properties.len());
+    for (property, kind) in properties {
+        let values = kind.values();
+        let number = default
+            .get(property)
+            .and_then(|value| values.iter().position(|known| known == value))
+            .unwrap_or(0);
+        default_numbers.push(u16::try_from(number).unwrap_or(0));
+        definitions.push(PropertyDef {
+            name: property.clone(),
+            values,
+        });
+    }
+    let def = BlockTypeDef {
+        name: name.to_owned(),
+        properties: definitions,
+        default: default_numbers,
+    };
+    if let Some(key) = def
+        .state_keys()
+        .into_iter()
+        .find(|key| key.len() > MAX_BLOCK_NAME_LEN)
+    {
+        return Err(vec![ContentError::NameTooLong {
+            len: key.len(),
+            name: key,
+        }]);
+    }
+    Ok(def)
+}
+
+#[cfg(test)]
+mod tests;

@@ -2473,7 +2473,8 @@ fn the_snapshot_is_sent_once_on_request_and_verifies() {
         snapshot.payload.as_bytes(),
     )
     .unwrap();
-    assert_eq!(verified.registry(), &registry());
+    // The snapshot carries no types until step B1-5.
+    assert_eq!(verified.registry(), &registry().without_types());
 }
 
 /// Client: the replicated entities it holds (anything with a `SimPos`: players).

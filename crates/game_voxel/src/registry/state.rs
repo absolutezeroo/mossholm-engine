@@ -39,6 +39,35 @@ pub struct BlockTypeDef {
     pub default: Vec<u16>,
 }
 
+impl BlockTypeDef {
+    /// The state key of every state, in state index order (the last property fastest):
+    /// `ns:path` for a block without properties, else `ns:path[a=x,b=y]`.
+    pub fn state_keys(&self) -> Vec<String> {
+        let mut lists = vec![String::new()];
+        for property in &self.properties {
+            lists = lists
+                .iter()
+                .flat_map(|prefix| {
+                    property.values.iter().map(move |value| {
+                        let separator = if prefix.is_empty() { "" } else { "," };
+                        format!("{prefix}{separator}{}={value}", property.name)
+                    })
+                })
+                .collect();
+        }
+        lists
+            .into_iter()
+            .map(|list| {
+                if list.is_empty() {
+                    self.name.clone()
+                } else {
+                    format!("{}[{list}]", self.name)
+                }
+            })
+            .collect()
+    }
+}
+
 /// Why a block type definition is refused.
 #[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
 pub enum TypeError {
@@ -150,6 +179,19 @@ impl TypeEntry {
             default,
             states: Vec::with_capacity(count),
         })
+    }
+
+    /// The definition back (its default as value numbers).
+    pub(super) fn def(&self) -> BlockTypeDef {
+        let default = (0..self.properties.len())
+            .filter_map(|slot| u8::try_from(slot).ok())
+            .filter_map(|slot| self.value(self.default, PropertyId(slot)))
+            .collect();
+        BlockTypeDef {
+            name: self.name.clone(),
+            properties: self.properties.clone(),
+            default,
+        }
     }
 
     /// The number of states (the product of the value counts).

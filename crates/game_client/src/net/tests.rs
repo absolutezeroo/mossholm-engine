@@ -704,7 +704,8 @@ fn the_registry_is_installed_in_game_and_removed_when_the_client_leaves() {
 
     let mut net = Net::new();
     assert_eq!(*net_phase(&net.client), ClientPhase::InGame);
-    assert_eq!(net.client.world().resource::<Blocks>().0, net.registry);
+    // The snapshot carries no types until step B1-5.
+    assert_eq!(net.client.world().resource::<Blocks>().0, net.registry.without_types());
     let entity = net.client_entity;
     net.client.world_mut().trigger(Disconnect { entity });
     net.step_until(|net| app_state(&net.client) == AppState::Title);
@@ -749,7 +750,8 @@ fn a_second_announcement_is_ignored() {
     }
     assert_eq!(net.server.world().resource::<ReadyCount>().0, 1);
     assert_eq!(*net_phase(&net.client), ClientPhase::InGame);
-    assert_eq!(net.client.world().resource::<Blocks>().0, net.registry);
+    // The snapshot carries no types until step B1-5.
+    assert_eq!(net.client.world().resource::<Blocks>().0, net.registry.without_types());
 }
 
 /// Step N8-6: a snapshot whose content is not the announced one (a well-formed snapshot of
@@ -842,7 +844,8 @@ fn a_second_snapshot_after_the_installation_is_ignored() {
         net.step();
     }
     assert_eq!(net.server.world().resource::<ReadyCount>().0, 1);
-    assert_eq!(net.client.world().resource::<Blocks>().0, net.registry);
+    // The snapshot carries no types until step B1-5.
+    assert_eq!(net.client.world().resource::<Blocks>().0, net.registry.without_types());
 }
 
 /// Step N8-6, review: after a refused snapshot nothing more is read from the connection, not

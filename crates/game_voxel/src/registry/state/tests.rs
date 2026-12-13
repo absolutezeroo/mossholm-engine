@@ -47,27 +47,7 @@ fn furnace_type() -> BlockTypeDef {
 
 /// Every key of `def`, in state index order.
 fn keys(def: &BlockTypeDef) -> Vec<String> {
-    let mut keys = vec![String::new()];
-    for property in &def.properties {
-        keys = keys
-            .iter()
-            .flat_map(|prefix| {
-                property.values.iter().map(move |value| {
-                    let sep = if prefix.is_empty() { "" } else { "," };
-                    format!("{prefix}{sep}{}={value}", property.name)
-                })
-            })
-            .collect();
-    }
-    keys.into_iter()
-        .map(|list| {
-            if list.is_empty() {
-                def.name.clone()
-            } else {
-                format!("{}[{list}]", def.name)
-            }
-        })
-        .collect()
+    def.state_keys()
 }
 
 /// Air, stone, then the furnace's states in reverse order with stone's neighbour between:
@@ -301,4 +281,41 @@ proptest! {
             }
         }
     }
+}
+
+/// The keys come in state index order, and a typed registry gives its type definitions back.
+#[test]
+fn state_keys_follow_the_index_and_types_come_back() {
+    assert_eq!(
+        furnace_type().state_keys()[..3],
+        [
+            "core:furnace[facing=north,lit=false]",
+            "core:furnace[facing=north,lit=true]",
+            "core:furnace[facing=east,lit=false]",
+        ]
+    );
+    assert_eq!(air_type().state_keys(), [AIR_NAME]);
+    let registry = furnace_registry();
+    let furnace = registry
+        .type_defs()
+        .into_iter()
+        .find(|def| def.name == "core:furnace");
+    assert_eq!(furnace, Some(furnace_type()));
+}
+
+/// A placeholder whose block has a type now (an older key of it) is still a placeholder.
+#[test]
+fn a_placeholder_of_a_typed_block_stays_a_placeholder() {
+    let old = BlockDef {
+        name: "core:furnace".to_owned(),
+        flags: BlockFlags::UNKNOWN_BLOCK,
+        color: [0; 3],
+    };
+    let mut defs = vec![air(), old];
+    defs.extend(keys(&furnace_type()).iter().map(|key| block(key)));
+    let registry = BlockRegistry::with_types(defs, vec![air_type(), furnace_type()]).unwrap();
+    assert_eq!(
+        registry.block_type(registry.id_of("core:furnace").unwrap()),
+        None
+    );
 }

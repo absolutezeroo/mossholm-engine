@@ -104,8 +104,15 @@ pub fn assign_block_ids(
         });
         defs.push(def_of(content, content_id, name));
     }
+    // The content's types (step B1-3): a key the content defines names one of its states, a
+    // removed one is a placeholder. An untyped content registry gives an untyped one.
+    let registry = if content.type_count() == 0 {
+        BlockRegistry::new(defs)?
+    } else {
+        BlockRegistry::with_types(defs, content.type_defs())?
+    };
     Ok(WorldBlocks {
-        registry: BlockRegistry::new(defs)?,
+        registry,
         new_rows,
         placeholders,
     })
