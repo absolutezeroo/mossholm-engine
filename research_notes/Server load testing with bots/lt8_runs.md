@@ -75,9 +75,25 @@ idle). `validation-2` (pinned): verdict **PASS**, tick p50 1.53 ms, p99 2.04 ms,
   small or the default streaming radius. Something the binary adds (the world database
   resources, `add_server_plugins`' limits, the metrics file, `LogPlugin`, the world's rules)
   makes the first connection cost 200 ms, once per process (later connections are free).
-- **Next step**: bisect by adding the binary's pieces to the in-process probe one at a time
-  (database resources first, then `add_server_plugins`, `LogPlugin`, the metrics file),
-  until the 200 ms appears; then read that piece's hook or observer.
+- **Bisected (same day)**: the full start-up of `main.rs` in one process with an in-process
+  bot never shows it; with the bot in **another process** it does (202 ms), and the process
+  CPU time over that update is 204 ms: a busy computation, not a wait. Only the first client
+  process triggers it, and an in-process client created earlier (even one that is never
+  answered, even a lone `Client` entity) removes it: a process-wide one-time cost. Timing
+  each component spawn alone: the **first `MessageSender` of the process** costs 200 ms, the
+  next ones microseconds. Its required `Transport` builds lightyear_transport's
+  `BandwidthLimiter`, a `governor` rate limiter (built whether bandwidth limiting is on or
+  off) whose default clock is `quanta`'s, which calibrates the time stamp counter on first use
+  in a busy loop bounded by `MAXIMUM_CAL_TIME_NS` = 200 ms (`quanta` 0.12.6 `lib.rs:182`); on
+  this machine it never reaches its error bound first, so it takes the whole 200 ms.
+- **Fix**: `game_net::calibrate_transport_clock()` builds and drops a `Transport` at start-up;
+  `game_server::start_netcode` and the bots' runner call it before anything ticks. Verified on
+  the real binaries (`calibrated` run, 10 bots, 60 s): **0 slow ticks** (was one of 202 ms),
+  bots' lateness max 28 ms (was 200.7 ms), join p99 271 ms (was 439 ms: the bots no longer
+  pay it at their connection), tick p99 2.04 ms, max 3.36 ms, verdict PASS.
+- Still paying it: the game client, at its first connection (a 200 ms frame on the loading
+  screen); to call at its start-up too. Upstream: lightyear could build the limiter only
+  when bandwidth limiting is on, or use a clock without calibration.
 
 At 10 players the server uses about 2 ms of its 33.3 ms tick at p99: the next runs climb.
 

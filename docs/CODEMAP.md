@@ -314,8 +314,8 @@ Networking glue shared by client and server: channels, messages, replicated comp
 - **`(crate root)`** `crates/game_net/src/lib.rs`
   - uses: `game_sim`, `protocol`
   - used by: `game_bots::bot`, `game_client`, `game_server`
-- **`connection`** `crates/game_net/src/connection.rs`: Connection settings shared by the server and the dev client.
-  - used by: `game_bots::bot`, `game_client::net::connection`, `game_client::settings`, `game_server::config::key`, `game_server::config::settings`
+- **`connection`** `crates/game_net/src/connection.rs`: Connection settings shared by the server and the dev client, and the one-time calibration of the clock lightyear's links use.
+  - used by: `game_bots::bot`, `game_bots::runner`, `game_client::net::connection`, `game_client::settings`, `game_server::config::key`, `game_server::config::settings`, `game_server::startup`
 - **`input`** `crates/game_net/src/input.rs`: Movement input: lightyear's `ActionState` on the wire, `game_sim::PlayerInput` in the simulation.
   - uses: `game_protocol::input`, `game_sim`, `game_sim::physics::movement`
   - used by: `protocol`, `game_bots::behaviour`, `game_bots::bot`, `game_client::player::control`, `game_server::config::settings`, `game_server::metrics::tick`, `game_server::session::join`
@@ -341,7 +341,7 @@ Load-test bots (ADR 0030): headless lightyear clients that connect to the dedica
   - uses: `game_content::config::check`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_content::config::template`, `game_sim::edit`, `behaviour`, `bot`
   - used by: `runner`, `game_bots (bin)`
 - **`runner`** `crates/game_bots/src/runner.rs`: The runner (ADR 0030, step LT-6): many bots in one process, each its own app, stepped by a few OS threads at the tick rate.
-  - uses: `game_sim`, `behaviour`, `bot`, `config`
+  - uses: `game_sim`, `game_net::connection`, `behaviour`, `bot`, `config`
   - used by: `game_bots (bin)`
 - **`game_bots (bin)`** `crates/game_bots/src/main.rs`: `game_bots`: load-test bots against a server (ADR 0030).
   - uses: `config`, `runner`
@@ -707,7 +707,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`signals`** `crates/game_server/src/signals.rs`: Stop requests from the operating system (step S4b-8 of `reports/Chunk persistence S4b.md`, as corrected by `reports/Chunk loads and server shutdown.md`): a thread named `signals` turns them into one call of the caller's `on_stop`, which raises the stop flag `run` (`shutdown.rs`) checks after every tick, so the world is saved before the process ends.
   - used by: `game_server (bin)`, `game`
 - **`startup`** `crates/game_server/src/startup.rs`: Startup steps shared by the dedicated binary (`main.rs`) and the integrated server of the `game` binary (ADR 0018): content loading, the spawn area's generation, the app's plugins, and the started netcode server entity.
-  - uses: `game_voxel::registry`, `game_content::blocks`, `game_content::listing`, `game_content::worldgen`, `game_worldgen`, `(crate root)`, `cheats`, `commands`, `config::settings`, `session`, `world::database`, `world::folder`, `world::spawn`
+  - uses: `game_voxel::registry`, `game_content::blocks`, `game_content::listing`, `game_content::worldgen`, `game_worldgen`, `game_net::connection`, `(crate root)`, `cheats`, `commands`, `config::settings`, `session`, `world::database`, `world::folder`, `world::spawn`
   - used by: `game_server (bin)`, `game`, `game::integrated`
 - **`streaming`** `crates/game_server/src/streaming.rs`: Chunk streaming (ADR 0014, INV-18): the server alone picks the chunks a client gets, from its validated chunk, in a cylinder with hysteresis, nearest first, through a bounded in-flight window freed by the client's cumulative `ChunkAck`.
 - **`streaming::client_state`** `crates/game_server/src/streaming/client_state.rs`: What one client has, is receiving and still needs, and the in-flight window.

@@ -153,6 +153,8 @@ pub fn run(config: &BotsConfig, stop: &AtomicBool, mut stats: Option<Box<dyn Wri
     let duration = Duration::from_secs(u64::from(config.duration_secs.value));
     let threads = config.threads.value.max(1);
     let quit = Arc::new(AtomicBool::new(false));
+    // Before the clock: the first bot's connection would otherwise pay it in a tick.
+    game_net::calibrate_transport_clock();
     // Every thread, then this one: the clock starts once every app is built.
     let ready = Arc::new(Barrier::new(usize::try_from(threads).unwrap_or(1) + 1));
     let clock: Arc<OnceLock<Instant>> = Arc::new(OnceLock::new());

@@ -194,8 +194,11 @@ pub fn log_world(world: &LoadedWorld) {
 /// Spawns the netcode server entity with `transport` (e.g. a UDP socket; nothing for an
 /// in-memory server whose links are spawned by the caller) and starts it. Call after
 /// `finish()`/`cleanup()`. Errors of the start observers (a failed bind) go to the app's
-/// error handler: check the entity afterwards.
+/// error handler: check the entity afterwards. It also calibrates the links' clock now
+/// (`game_net::calibrate_transport_clock`), so the first client's connection never pays it
+/// inside a tick.
 pub fn start_netcode(app: &mut App, config: NetcodeConfig, transport: impl Bundle) -> Entity {
+    game_net::calibrate_transport_clock();
     let world = app.world_mut();
     let server = world.spawn((NetcodeServer::new(config), transport)).id();
     world.trigger(Start { entity: server });

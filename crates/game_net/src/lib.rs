@@ -16,7 +16,7 @@ mod input;
 mod protocol;
 mod tick;
 
-pub use connection::{DEFAULT_SERVER_PORT, DEV_PRIVATE_KEY};
+pub use connection::{DEFAULT_SERVER_PORT, DEV_PRIVATE_KEY, calibrate_transport_clock};
 pub use input::{
     InputLimits, LocalInputMarker, MAX_INPUT_MESSAGES_PER_FRAME, MoveAction, MoveActionState,
     MoveInputSequence, RejectedInputs, WriteMoveInput, held_input, replicated_player,
