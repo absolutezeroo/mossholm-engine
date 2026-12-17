@@ -60,6 +60,7 @@ pub const CORE_APPEARANCE_FILES: &[(&str, &str)] = embed!("assets/blocks":
 /// The file names of `content/mossholm/assets/textures/blocks/`, sorted; kept equal to the folder.
 pub const CORE_TEXTURE_FILES: &[&str] = &[
     "bedrock.png",
+    "clay.png",
     "coal_ore.png",
     "cobblestone.png",
     "copper_ore.png",
@@ -72,8 +73,10 @@ pub const CORE_TEXTURE_FILES: &[&str] = &[
     "oak_leaves.png",
     "oak_log_side.png",
     "oak_log_top.png",
+    "oak_planks.png",
     "sand.png",
     "short_grass.png",
+    "snow.png",
     "stone.png",
     "water.png",
 ];
