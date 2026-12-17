@@ -26,6 +26,53 @@ pub(super) fn registry(blocks: &[(&str, BlockFlags)]) -> BlockRegistry {
     BlockRegistry::new(defs).unwrap()
 }
 
+/// [`registry`] where a block may declare its selection and collision boxes (step B3-4): an
+/// opaque block with boxes occludes the faces those boxes cover whole, as content compiles
+/// it (`StateShapes`: support from the collision, occlusion of an opaque block).
+pub(super) fn shaped_registry(
+    blocks: &[(&str, BlockFlags, Option<Vec<crate::shape::Box16>>)],
+) -> BlockRegistry {
+    use crate::registry::BlockTypeDef;
+    use crate::shape::{Shape, StateShapes};
+    use crate::spatial::raycast::Face;
+    let def = |name: &str, flags| BlockDef {
+        name: name.to_owned(),
+        flags,
+        color: [0, 0, 0],
+    };
+    let defs = std::iter::once(def(AIR_NAME, BlockFlags::default()))
+        .chain(blocks.iter().map(|(name, flags, _)| def(name, *flags)))
+        .collect();
+    let types = std::iter::once((AIR_NAME, None))
+        .chain(
+            blocks
+                .iter()
+                .map(|(name, _, boxes)| (*name, boxes.as_ref())),
+        )
+        .map(|(name, boxes)| BlockTypeDef {
+            name: name.to_owned(),
+            shapes: boxes
+                .map(|boxes| {
+                    let shape = Shape::selection(boxes.clone()).unwrap();
+                    let support = Face::ALL.map(|face| shape.face_support(face));
+                    let occludes = Face::ALL
+                        .into_iter()
+                        .filter(|&face| shape.face_support(face) == crate::shape::FaceSupport::Full)
+                        .fold(0, |bits, face| bits | 1 << face as u8);
+                    vec![StateShapes {
+                        collision: Shape::collision(boxes.clone()).unwrap(),
+                        selection: shape,
+                        support,
+                        occludes,
+                    }]
+                })
+                .unwrap_or_default(),
+            ..BlockTypeDef::default()
+        })
+        .collect();
+    BlockRegistry::with_types(defs, types).unwrap()
+}
+
 /// The padded sample of `chunk` in a world made of `blocks` (world positions), air elsewhere.
 pub(super) fn sample_blocks(chunk: ChunkPos, blocks: &[([i32; 3], BlockId)]) -> PaddedChunk {
     let world: BTreeMap<[i32; 3], BlockId> = blocks.iter().copied().collect();

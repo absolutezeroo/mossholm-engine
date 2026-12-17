@@ -27,6 +27,19 @@ pub(super) struct UnitFace {
     /// The triangulation diagonal (its two corners, sorted), only where it changes the
     /// shading: when the corner AO is not affine (`a0 + a2 != a1 + a3`).
     pub diagonal: Option<[Point; 2]>,
+    /// A quad off the block lattice (a box face of a block drawn as boxes, step B3-4) is kept
+    /// whole: the exact bits of its positions, UVs and AO, its indices relative to its first
+    /// vertex. Both meshers draw such faces with one function, so they compare exactly; the
+    /// other fields are zero but `normal`, `layer`, `flags` and `tint`.
+    pub fragment: Option<Vec<u32>>,
+}
+
+/// Whether every coordinate of the quad's positions and UVs lies on the integer lattice.
+fn on_lattice(mesh: &ChunkMesh, first: usize) -> bool {
+    (first..first + 4).all(|i| {
+        mesh.positions[i].iter().all(|c| c.fract() == 0.0)
+            && mesh.uvs[i].iter().all(|c| c.fract() == 0.0)
+    })
 }
 
 fn int(c: f32) -> i32 {
@@ -84,6 +97,34 @@ pub(super) fn unit_faces(mesh: &ChunkMesh, appearances: &BlockAppearances) -> Ve
     for q in 0..quads {
         let first = 4 * q;
         let vertex = |i: usize| first + i;
+        if !on_lattice(mesh, first) {
+            let texture = mesh.textures[first];
+            let mut bits = Vec::new();
+            for i in first..first + 4 {
+                bits.extend(mesh.positions[i].map(f32::to_bits));
+                bits.extend(mesh.uvs[i].map(f32::to_bits));
+                bits.push(u32::from(mesh.ao[i]));
+                assert_eq!(mesh.textures[i], texture, "quad {q}");
+                assert_eq!(mesh.blocks[i], mesh.blocks[first], "quad {q}");
+                assert_eq!(mesh.normals[i], mesh.normals[first], "quad {q}");
+            }
+            bits.extend(
+                mesh.indices[6 * q..6 * q + 6]
+                    .iter()
+                    .map(|&i| i.wrapping_sub(first as u32)),
+            );
+            faces.push(UnitFace {
+                cell: [0; 3],
+                normal: mesh.normals[first].map(int),
+                layer: texture.layer,
+                flags: texture.flags.0,
+                tint: appearances.get(mesh.blocks[first]).tint,
+                corners: [([0; 3], 0, [0; 2]); 4],
+                diagonal: None,
+                fragment: Some(bits),
+            });
+            continue;
+        }
         let p: [Point; 4] = std::array::from_fn(|i| mesh.positions[vertex(i)].map(int));
         let uv: [[i32; 2]; 4] = std::array::from_fn(|i| mesh.uvs[vertex(i)].map(int));
         let ao: [i32; 4] = std::array::from_fn(|i| i32::from(mesh.ao[vertex(i)]));
@@ -182,6 +223,7 @@ pub(super) fn unit_faces(mesh: &ChunkMesh, appearances: &BlockAppearances) -> Ve
                     tint,
                     corners,
                     diagonal,
+                    fragment: None,
                 });
             }
         }

@@ -32,6 +32,19 @@ impl Face {
         Self::PosZ,
     ];
 
+    /// The face on the other side of the cell (the neighbour's face this one touches).
+    #[must_use]
+    pub const fn opposite(self) -> Self {
+        match self {
+            Self::NegX => Self::PosX,
+            Self::PosX => Self::NegX,
+            Self::NegY => Self::PosY,
+            Self::PosY => Self::NegY,
+            Self::NegZ => Self::PosZ,
+            Self::PosZ => Self::NegZ,
+        }
+    }
+
     /// Outward unit normal, in blocks.
     pub const fn offset(self) -> [i32; 3] {
         match self {

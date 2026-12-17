@@ -460,18 +460,30 @@ pub fn to_bevy_mesh(mesh: ChunkMesh, appearances: &BlockAppearances) -> BuiltMes
     Some(bevy_mesh)
 }
 
-/// `values`, small non-negative integers (the mesher's corners and tiling UVs), as half floats
-/// through `u8`: exact, every integer up to 2048 being a half float. `T` is `half::f16`, which
-/// converts from `u8` and is not a dependency of this crate.
-fn half_floats<T: From<u8>, const N: usize>(values: [f32; N]) -> [T; N] {
+/// `values`, non-negative multiples of a sixteenth below 128 (the mesher's corners and tiling
+/// UVs: whole blocks, or sixteenths for blocks drawn as boxes, step B3-4), as half floats: the
+/// whole part through `u8`, plus the sixteenths divided by 16. Exact: below 128 a half float
+/// steps by at most 1/16, so every such value is one, and each operation's result is too
+/// (audit D06: the current layout holds box models, no new layout needed). `T` is `half::f16`,
+/// which converts from `u8` and is not a dependency of this crate.
+fn half_floats<T, const N: usize>(values: [f32; N]) -> [T; N]
+where
+    T: From<u8> + std::ops::Add<Output = T> + std::ops::Div<Output = T>,
+{
     values.map(|value| {
-        let integer = value as u8;
-        debug_assert_eq!(
-            f32::from(integer).to_bits(),
-            value.to_bits(),
-            "{value} is not an integer in 0..=255: the terrain vertex layout cannot hold it"
+        // Exact for the values allowed: a multiple of 1/16 times 16 is an integer below 2048.
+        let sixteenths = (value * 16.0) as u16;
+        debug_assert!(
+            f32::from(sixteenths) / 16.0 == value && value < 128.0,
+            "{value} is not a multiple of 1/16 in 0..128: the terrain vertex layout cannot hold it"
         );
-        T::from(integer)
+        // Below 128: the whole part fits a `u8`, the fraction is 0..16.
+        let (whole, fraction) = ((sixteenths / 16) as u8, (sixteenths % 16) as u8);
+        if fraction == 0 {
+            T::from(whole)
+        } else {
+            T::from(whole) + T::from(fraction) / T::from(16)
+        }
     })
 }
 
@@ -563,6 +575,61 @@ mod tests {
 
     /// Decodes `mesh` as the GPU does: half floats widened, `Snorm8` as `c / 127` (at least
     /// -1), the `Unorm8` colour kept as bytes. Panics on any other format.
+    /// Audit D06, step B3-4: positions and UVs in sixteenths of a block (box models: a slab's
+    /// top at half height) go through the 24-byte layout exactly, every one from 0 to 32.
+    #[test]
+    fn sixteenths_go_through_the_compact_layout_exactly() {
+        let values: Vec<f32> = (0..=32 * 16).map(|k| k as f32 / 16.0).collect();
+        let positions: Vec<[f32; 3]> = values
+            .iter()
+            .map(|&v| [v, 32.0 - v, (v * 8.0).floor() / 16.0])
+            .collect();
+        let count = positions.len();
+        let mesh = ChunkMesh {
+            positions: positions.clone(),
+            normals: vec![[0.0, 1.0, 0.0]; count],
+            uvs: values.iter().map(|&v| [v, 1.0 - v.fract()]).collect(),
+            ao: vec![3; count],
+            blocks: vec![BlockId::AIR; count],
+            textures: vec![BlockAppearance::MISSING.faces[0]; count],
+            indices: (0..u32::try_from(count).unwrap() / 3 * 3).collect(),
+        };
+        let uvs = mesh.uvs.clone();
+        let looks = BlockAppearances::new(vec![BlockAppearance::MISSING]);
+        let decoded = decode(&to_bevy_mesh(mesh, &looks).expect("a mesh"));
+        assert_eq!(decoded.positions, positions);
+        assert_eq!(decoded.uvs, uvs);
+    }
+
+    /// Step B3-4 on the shipped pack: a cobblestone slab meshed by the greedy mesher and
+    /// encoded in the vertex layout shows its top at half a block.
+    #[test]
+    fn a_shipped_slab_is_drawn_at_half_height() {
+        let registry = crate::content::load_core_registry().expect("core content loads");
+        let slab = registry
+            .id_of("mossholm:cobblestone_slab[slab=bottom]")
+            .expect("the shipped slab");
+        let padded = game_voxel::PaddedChunk::sample(game_voxel::ChunkPos::new(0, 0, 0), |p| {
+            if (p.x, p.y, p.z) == (3, 4, 5) {
+                slab
+            } else {
+                BlockId::AIR
+            }
+        });
+        let looks = BlockAppearances::new(vec![BlockAppearance::MISSING]);
+        let mesh = mesh_greedy(&padded, &registry, &looks);
+        let decoded = decode(&to_bevy_mesh(mesh, &looks).expect("a mesh"));
+        let top: Vec<_> = decoded
+            .positions
+            .iter()
+            .zip(&decoded.normals)
+            .filter(|(_, normal)| **normal == [0.0, 1.0, 0.0])
+            .map(|(position, _)| *position)
+            .collect();
+        assert_eq!(top.len(), 4);
+        assert!(top.iter().all(|p| p[1] == 4.5), "{top:?}");
+    }
+
     fn decode(mesh: &Mesh) -> Decoded {
         let attribute = |attribute: MeshVertexAttribute| {
             mesh.attribute(attribute)

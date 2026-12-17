@@ -94,6 +94,11 @@ fn texture_down(n: vec3<i32>) -> vec3<i32> {
 // truth: exact at the world border (f32 spacing 1/256 block at 32768), and the block always
 // agrees with `in_block`, even on a block edge. A `floor` of the world position nudged along
 // the normal would leave the two in-plane axes to rounding there.
+// Along the normal (step B3-4, audit D06): a face of a block drawn as boxes may lie inside its
+// cell (a slab's top at half height), so the plane is rounded to a sixteenth, and the face
+// belongs to the block it bounds from inside: a face looking +axis to the block below its
+// plane (`ceil - 1`), one looking -axis to the block above it (`floor`). On a cell's boundary
+// that is the block the old `max(n, 0)` offset gave. Mirrored in `material.rs`'s tests.
 fn face_block(world: vec3<f32>, n: vec3<i32>, in_block: vec2<f32>) -> vec3<i32> {
     let right = texture_right(n);
     let down = texture_down(n);
@@ -101,7 +106,10 @@ fn face_block(world: vec3<f32>, n: vec3<i32>, in_block: vec2<f32>) -> vec3<i32> 
     let offset = vec3<f32>(max(n, zero) + max(-right, zero) + max(-down, zero))
         + vec3<f32>(right) * in_block.x
         + vec3<f32>(down) * in_block.y;
-    return vec3<i32>(round(world - offset));
+    let in_plane = vec3<i32>(round(world - offset));
+    let plane = round(world * 16.0) / 16.0;
+    let along = select(floor(plane), ceil(plane) - vec3<f32>(1.0), n > zero);
+    return select(in_plane, vec3<i32>(along), n != zero);
 }
 
 // Turns `p` (relative to the face centre, or a gradient) by `quarter_turns` x 90 degrees:

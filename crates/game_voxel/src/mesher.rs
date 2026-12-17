@@ -18,7 +18,7 @@ use std::borrow::Borrow;
 
 use crate::appearance::{BlockAppearance, BlockAppearances, FaceFlags, FaceTexture};
 use crate::chunk::storage::{BlockId, ChunkStorage};
-use crate::registry::{BlockFlags, BlockRegistry};
+use crate::registry::BlockRegistry;
 use crate::spatial::coords::{BlockPos, ChunkPos, LocalPos};
 use crate::spatial::raycast::Face;
 
@@ -277,10 +277,108 @@ fn quad_indices(aos: [u8; 4]) -> [u32; 6] {
     }
 }
 
+/// Whether `block` is drawn as the boxes of its selection shape rather than as a cube (step
+/// B3-4, ADR 0034): any block but air whose selection is not the whole cell (a slab, stairs).
+/// Its faces come from [`push_boxes`], in both meshers; the greedy mesher never merges them.
+pub(super) fn drawn_as_boxes(registry: &BlockRegistry, block: BlockId) -> bool {
+    block != BlockId::AIR && !registry.selection(block).is_full()
+}
+
+/// Whether `block` hides every face touching its cell and darkens AO: it occludes all six of
+/// its faces (an opaque full cube; an unknown id). A block occluding some faces only (a slab
+/// its bottom) hides the faces those touch, never AO (step B3-4).
+pub(super) fn occludes_all(registry: &BlockRegistry, block: BlockId) -> bool {
+    registry.occluded_faces(block) == crate::shape::ALL_FACES
+}
+
+/// The four faces of every box of `block`'s selection shape, at chunk-local cell `p` (step
+/// B3-4, ADR 0034): positions in sixteenths of a block (exact in the client's `Float16`
+/// vertex positions up to 32), UVs from where each texture axis enters the cell as on a
+/// cube's face (a slab's side shows the texture's lower half), no AO (every corner open). A
+/// box face on the cell's boundary is hidden when the neighbour occludes the face it touches;
+/// a face inside the cell (a slab's top) is always drawn. Faces between two boxes of one
+/// shape are not culled (hidden inside the block: overdraw only).
+pub(super) fn push_boxes(
+    mesh: &mut ChunkMesh,
+    padded: &PaddedChunk,
+    registry: &BlockRegistry,
+    appearances: &BlockAppearances,
+    p: [i32; 3],
+    block: BlockId,
+) {
+    let appearance = appearances.get(block);
+    for one in registry.selection(block).boxes() {
+        let lo = one.min.map(|c| f32::from(c) / 16.0);
+        let hi = one.max.map(|c| f32::from(c) / 16.0);
+        for axes in &FACES {
+            let normal = axes.face.offset();
+            let (n, positive) = crate::shape::face_axis(axes.face);
+            let on_boundary = if positive {
+                one.max[n] >= crate::shape::GRID
+            } else {
+                one.min[n] == 0
+            };
+            if on_boundary && registry.occludes(padded.get(add(p, normal)), axes.face.opposite()) {
+                continue;
+            }
+            let (ua, va) = (axis_index(axes.u), axis_index(axes.v));
+            let mut base = lo;
+            base[n] = if positive { hi[n] } else { lo[n] };
+            let mut along_u = [0.0; 3];
+            along_u[ua] = hi[ua] - lo[ua];
+            let mut along_v = [0.0; 3];
+            along_v[va] = hi[va] - lo[va];
+            let plus = |a: [f32; 3], b: [f32; 3]| [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+            // Corners c0..c3 = base, base+u, base+u+v, base+v, as on a cube's face.
+            let corners = [
+                base,
+                plus(base, along_u),
+                plus(plus(base, along_u), along_v),
+                plus(base, along_v),
+            ];
+            // Fewer than 2^32 vertices per chunk (at most 8 boxes × 6 faces × 4 × 32768).
+            let first = mesh.positions.len() as u32;
+            let texture = face_texture(&appearance, axes.face);
+            for corner in corners {
+                mesh.positions.push([
+                    p[0] as f32 + corner[0],
+                    p[1] as f32 + corner[1],
+                    p[2] as f32 + corner[2],
+                ]);
+                mesh.normals.push(normal.map(|c| c as f32));
+                mesh.uvs.push([
+                    tex_coord_fraction(corner, axes.tex_u),
+                    tex_coord_fraction(corner, axes.tex_v),
+                ]);
+                mesh.ao.push(3);
+                mesh.blocks.push(block);
+                mesh.textures.push(texture);
+            }
+            mesh.indices.extend(quad_indices([3; 4]).map(|i| first + i));
+        }
+    }
+}
+
+/// Index of the only non-zero coordinate of a unit axis.
+fn axis_index(v: [i32; 3]) -> usize {
+    v.iter().position(|&c| c != 0).unwrap_or(0)
+}
+
+/// [`tex_coord`] of a corner at a fractional `offset` (in blocks, each coordinate 0 to 1) from
+/// the block's minimum corner.
+fn tex_coord_fraction(offset: [f32; 3], axis: [i32; 3]) -> f32 {
+    let start = if axis.iter().sum::<i32>() < 0 {
+        1.0
+    } else {
+        0.0
+    };
+    offset[0] * axis[0] as f32 + offset[1] * axis[1] as f32 + offset[2] * axis[2] as f32 + start
+}
+
 /// Whether the mesh of chunk `center` is empty, known from uniform storages alone, without
 /// sampling or meshing it: all air (whatever its neighbours hold, since the meshers skip air),
-/// or a single [`BlockFlags::OPAQUE`] block throughout with each of its 6 face neighbours a
-/// single opaque block too (every face then looks into an opaque cell; edge and corner
+/// or a single block hiding all its faces (an opaque full cube) throughout with each of its 6
+/// face neighbours such a block too (every face then looks into an opaque cell; edge and corner
 /// neighbours only shade faces, and there are none). `face_neighbour` returns the chunk across
 /// a face, `None` when it is missing (read as air). Conservative: `false` only means "mesh
 /// it"; other chunks may still come out empty. Ids missing from `registry` are opaque, as in
@@ -291,9 +389,12 @@ pub fn mesh_known_empty<'a>(
     registry: &BlockRegistry,
     mut face_neighbour: impl FnMut(Face) -> Option<&'a ChunkStorage>,
 ) -> bool {
+    // A uniform chunk of a block hiding all its faces: none shows (step B3-4: a uniform slab
+    // chunk shows its slabs' tops, so `OPAQUE` alone no longer says it).
     let uniform_opaque = |chunk: &ChunkStorage| {
         matches!(*chunk, ChunkStorage::Uniform(block)
-            if block != BlockId::AIR && registry.is(block, BlockFlags::OPAQUE))
+            if block != BlockId::AIR && occludes_all(registry, block)
+                && !drawn_as_boxes(registry, block))
     };
     match *center {
         ChunkStorage::Uniform(BlockId::AIR) => true,
@@ -304,9 +405,11 @@ pub fn mesh_known_empty<'a>(
     }
 }
 
-/// Meshes every non-air block of `padded` as a cube. A face is hidden only by an
-/// [`BlockFlags::OPAQUE`] neighbour, and only opaque blocks darken the AO, so a non-opaque
-/// block (glass) shows the faces behind it. Ids missing from `registry` are opaque. Each face
+/// Meshes every non-air block of `padded`: as a cube, or as its selection boxes when it is not
+/// a whole cell ([`push_boxes`], step B3-4). A face is hidden only by a neighbour that occludes
+/// the face it touches (an opaque cube hides every face against it, a slab only the face under
+/// its bottom), and only blocks occluding all their faces darken the AO, so a non-opaque block
+/// (glass) shows the faces behind it. Ids missing from `registry` are opaque cubes. Each face
 /// takes its texture from `appearances` (the missing texture for an id without one); a face
 /// listed in its `random_rotation` gets [`FaceFlags::RANDOM_ROTATION`] and unrotated UVs:
 /// the terrain shader turns it by [`random_quarter_turns`] of the block's world position
@@ -321,12 +424,16 @@ pub fn mesh_naive(
     registry: &BlockRegistry,
     appearances: &BlockAppearances,
 ) -> ChunkMesh {
-    let opaque = |p: [i32; 3]| registry.is(padded.get(p), BlockFlags::OPAQUE);
+    let opaque = |p: [i32; 3]| occludes_all(registry, padded.get(p));
     let mut mesh = ChunkMesh::default();
     for local in LocalPos::all() {
         let p = [local.x(), local.y(), local.z()].map(i32::from);
         let block = padded.get(p);
         if block == BlockId::AIR {
+            continue;
+        }
+        if drawn_as_boxes(registry, block) {
+            push_boxes(&mut mesh, padded, registry, appearances, p, block);
             continue;
         }
         let appearance = appearances.get(block);
@@ -340,7 +447,7 @@ pub fn mesh_naive(
             } = axes;
             let normal = face.offset();
             let front = add(p, normal);
-            if opaque(front) {
+            if registry.occludes(padded.get(front), face.opposite()) {
                 continue;
             }
             // Corners c0..c3 = base, base+u, base+u+v, base+v.
@@ -372,6 +479,7 @@ mod tests {
     use super::fixtures::{OPAQUE, sample_blocks};
     use super::*;
     use crate::appearance::{BlockAppearance, random_quarter_turns};
+    use crate::registry::BlockFlags;
     use std::collections::BTreeMap;
 
     const STONE: BlockId = BlockId(1);
@@ -833,5 +941,110 @@ mod tests {
         let unknown_ao = mesh_blocks(&[([5, 5, 5], STONE), ([6, 6, 5], UNKNOWN)]);
         let stone_ao = mesh_of(&[[5, 5, 5], [6, 6, 5]]);
         assert_eq!(unknown_ao.ao, stone_ao.ao);
+    }
+
+    /// Step B3-4: blocks drawn as their selection boxes.
+    mod boxes {
+        use super::*;
+        use crate::shape::Box16;
+
+        const STONE: BlockId = BlockId(1);
+        const SLAB: BlockId = BlockId(2);
+
+        fn registry() -> BlockRegistry {
+            super::super::fixtures::shaped_registry(&[
+                ("test:stone", OPAQUE, None),
+                (
+                    "test:slab",
+                    OPAQUE,
+                    Some(vec![Box16 {
+                        min: [0; 3],
+                        max: [16, 8, 16],
+                    }]),
+                ),
+            ])
+        }
+
+        fn mesh(blocks: &[([i32; 3], BlockId)]) -> ChunkMesh {
+            let padded = sample_blocks(ChunkPos::new(0, 0, 0), blocks);
+            mesh_naive(&padded, &registry(), &BlockAppearances::default())
+        }
+
+        /// The quads of `mesh` as (normal, the 4 positions).
+        fn quads(mesh: &ChunkMesh) -> Vec<([f32; 3], [[f32; 3]; 4])> {
+            (0..mesh.positions.len() / 4)
+                .map(|q| {
+                    (
+                        mesh.normals[4 * q],
+                        std::array::from_fn(|i| mesh.positions[4 * q + i]),
+                    )
+                })
+                .collect()
+        }
+
+        #[test]
+        fn a_lone_slab_is_its_half_box_with_the_textures_lower_half() {
+            let mesh = mesh(&[([5, 5, 5], SLAB)]);
+            let quads = quads(&mesh);
+            assert_eq!(quads.len(), 6);
+            for (normal, corners) in &quads {
+                let ys: Vec<f32> = corners.iter().map(|c| c[1]).collect();
+                match normal {
+                    [0.0, 1.0, 0.0] => assert!(ys.iter().all(|&y| y == 5.5), "top at half"),
+                    [0.0, -1.0, 0.0] => assert!(ys.iter().all(|&y| y == 5.0)),
+                    _ => assert!(ys.iter().all(|&y| y == 5.0 || y == 5.5), "{ys:?}"),
+                }
+            }
+            // A side face: v runs from 0.5 (its top) to 1 (its bottom), the image's lower half.
+            let side = (0..mesh.positions.len())
+                .filter(|&i| mesh.normals[i] == [1.0, 0.0, 0.0])
+                .map(|i| (mesh.positions[i][1], mesh.uvs[i][1]));
+            for (y, v) in side {
+                assert_eq!(v, 1.0 - (y - 5.0), "y {y}");
+            }
+            assert!(mesh.ao.iter().all(|&ao| ao == 3), "no AO on boxes");
+        }
+
+        #[test]
+        fn a_slab_on_a_cube_hides_only_the_faces_it_covers() {
+            let mesh = mesh(&[([5, 5, 5], STONE), ([5, 6, 5], SLAB), ([6, 6, 5], STONE)]);
+            let quads = quads(&mesh);
+            // The stone's top under the slab and the slab's bottom: neither drawn.
+            assert!(!quads.iter().any(|(n, c)| *n == [0.0, 1.0, 0.0]
+                && c.iter().all(|p| p[1] == 6.0 && (5.0..=6.0).contains(&p[0]))));
+            assert!(!quads.iter().any(|(n, c)| *n == [0.0, -1.0, 0.0]
+                && c.iter().all(|p| p[1] == 6.0 && (5.0..=6.0).contains(&p[0]))));
+            // The stone beside the slab shows its whole west face (the slab covers half).
+            assert!(quads.iter().any(|(n, c)| *n == [-1.0, 0.0, 0.0]
+                && c.iter().all(|p| p[0] == 6.0)
+                && c.iter().any(|p| p[1] == 7.0)));
+            // The slab's east side against the stone: hidden.
+            assert!(!quads.iter().any(|(n, c)| *n == [1.0, 0.0, 0.0]
+                && c.iter().all(|p| p[0] == 6.0 && (6.0..=6.5).contains(&p[1]))));
+        }
+
+        #[test]
+        fn a_slab_darkens_no_neighbours_ao() {
+            // A floor with a slab on it: the floor's top faces around it stay fully lit.
+            let mut blocks: Vec<([i32; 3], BlockId)> = (3..8)
+                .flat_map(|x| (3..8).map(move |z| ([x, 4, z], STONE)))
+                .collect();
+            blocks.push(([5, 5, 5], SLAB));
+            let mesh = mesh(&blocks);
+            let floor_top = (0..mesh.positions.len())
+                .filter(|&i| mesh.normals[i] == [0.0, 1.0, 0.0] && mesh.positions[i][1] == 5.0);
+            for i in floor_top {
+                assert_eq!(mesh.ao[i], 3, "{:?}", mesh.positions[i]);
+            }
+        }
+
+        #[test]
+        fn a_chunk_full_of_slabs_is_not_known_empty() {
+            let registry = registry();
+            let slabs = ChunkStorage::Uniform(SLAB);
+            let stone = ChunkStorage::Uniform(STONE);
+            assert!(!mesh_known_empty(&slabs, &registry, |_| Some(&stone)));
+            assert!(mesh_known_empty(&stone, &registry, |_| Some(&stone)));
+        }
     }
 }

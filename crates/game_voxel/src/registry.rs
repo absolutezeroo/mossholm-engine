@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use crate::chunk::storage::BlockId;
-use crate::shape::{FaceSupport, Shape, StateShapes};
+use crate::shape::{ALL_FACES, FaceSupport, Shape, StateShapes};
 use crate::spatial::raycast::Face;
 
 mod shapes;
@@ -604,6 +604,12 @@ impl BlockRegistry {
     pub fn occludes(&self, id: BlockId, face: Face) -> bool {
         self.shape_set(id)
             .is_none_or(|set| set.occludes & (1 << face as u8) != 0)
+    }
+
+    /// Which faces of `id`'s cell fully hide the neighbour face they touch, one bit per face
+    /// (`1 << face as u8`); all six for an unknown id.
+    pub fn occluded_faces(&self, id: BlockId) -> u8 {
+        self.shape_set(id).map_or(ALL_FACES, |set| set.occludes)
     }
 
     /// All four shapes of `id` (owned: for tools and tests; hot paths use the lookups above).

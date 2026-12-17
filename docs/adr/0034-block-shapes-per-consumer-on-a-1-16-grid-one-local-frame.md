@@ -156,6 +156,11 @@ Details the decision, changes none of it:
   one is a load error.
 - A type declares shapes only when a list holds `shape` or `support`: other blocks keep their
   flags' shapes and their snapshot bytes.
+- **Meshing (B3-4)**: a block is drawn as its **selection** boxes (no separate render shape in
+  B3); a face is hidden by a neighbour occluding the face it touches; only blocks occluding
+  all six faces darken AO, and boxes carry none. D06's experiment held: sixteenths are exact in
+  the 24-byte layout's `Float16` positions and UVs (below 128), so the layout is unchanged; the
+  shader finds an interior face's cell from its plane rounded to a sixteenth.
 
 ## Open points and references
 

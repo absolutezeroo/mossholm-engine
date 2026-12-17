@@ -1,11 +1,13 @@
 //! Binary greedy mesher: the visible surface of [`mesh_naive`], drawn with merged quads.
 //!
 //! 1. **Bit columns.** For each axis, one `u64` per column of the 34³ padded sample (bit `i` =
-//!    padded coordinate `i` along the axis): one set for non-air cells, one for
-//!    [`BlockFlags::OPAQUE`] cells (ids missing from the registry included, as in
-//!    `mesh_naive`).
+//!    padded coordinate `i` along the axis): one set for the cells drawn as cubes (not air,
+//!    not drawn as boxes), one for cells hiding all their faces (they darken AO), and, per face
+//!    direction, one for cells hiding the face that direction looks at (ids missing from the
+//!    registry hide everything, as in `mesh_naive`). Blocks drawn as boxes (a slab, stairs:
+//!    step B3-4) are never merged: their faces come from `push_boxes`, as in `mesh_naive`.
 //! 2. **Face culling, 32 cells at a time.** Faces of direction `+axis` are visible where
-//!    `filled & !(opaque >> 1)` (`<< 1` for `-axis`), keeping only the chunk's own bits.
+//!    `filled & !(covering >> 1)` (`<< 1` for `-axis`), keeping only the chunk's own bits.
 //! 3. **Merge key per visible face**: texture layer, flags (with `RANDOM_ROTATION`), the
 //!    block's tint and the AO of its four corners, computed exactly as `mesh_naive` does.
 //! 4. **Greedy merge per slice** (one slice per chunk coordinate along the normal): take the
@@ -33,12 +35,13 @@
 //! [`mesh_naive`]: crate::mesh_naive
 
 use super::{
-    ChunkMesh, FACES, FaceAxes, PADDED, PaddedChunk, add, corner_aos, dot, face_texture,
-    quad_indices, scale,
+    ChunkMesh, FACES, FaceAxes, PADDED, PaddedChunk, add, corner_aos, dot, drawn_as_boxes,
+    face_texture, push_boxes, quad_indices, scale,
 };
 use crate::appearance::{BlockAppearances, FaceFlags, FaceTexture};
 use crate::chunk::storage::BlockId;
-use crate::registry::{BlockFlags, BlockRegistry};
+use crate::registry::BlockRegistry;
+use crate::shape::ALL_FACES;
 
 /// Cells along a chunk edge.
 const SIZE: usize = 32;
@@ -72,6 +75,9 @@ pub fn mesh_greedy(
         slices.fill(axes, &columns, padded, appearances);
         slices.merge(axes, padded, &mut mesh);
     }
+    for &p in &columns.boxed {
+        push_boxes(&mut mesh, padded, registry, appearances, p, padded.get(p));
+    }
     mesh
 }
 
@@ -89,44 +95,67 @@ fn axis_of(v: [i32; 3]) -> usize {
 /// Occupancy of the padded sample as bit columns along each axis: `[axis][column(axis, q)]`,
 /// bit `q[axis]`.
 struct Columns {
-    /// Non-air cells.
+    /// Cells drawn as cubes: neither air nor drawn as boxes.
     filled: [Vec<u64>; 3],
-    /// Cells that hide faces and darken AO.
+    /// Cells hiding all their faces: they darken AO.
     opaque: [Vec<u64>; 3],
+    /// Per face (`Face as usize`), along that face's axis: cells hiding that face of theirs,
+    /// so the neighbour face touching it is not drawn.
+    covering: [Vec<u64>; 6],
+    /// The chunk's own cells drawn as boxes (chunk-local), in sample order.
+    boxed: Vec<[i32; 3]>,
 }
 
 impl Columns {
     fn new(padded: &PaddedChunk, registry: &BlockRegistry) -> Self {
         let mut filled: [Vec<u64>; 3] = std::array::from_fn(|_| vec![0; COLUMNS]);
         let mut opaque: [Vec<u64>; 3] = std::array::from_fn(|_| vec![0; COLUMNS]);
-        // Runs of the same block are the rule (air, stone): one flag lookup per run.
-        let mut last: Option<(BlockId, bool)> = None;
+        let mut covering: [Vec<u64>; 6] = std::array::from_fn(|_| vec![0; COLUMNS]);
+        let mut boxed = Vec::new();
+        // Runs of the same block are the rule (air, stone): one lookup per run.
+        let mut last: Option<(BlockId, bool, u8)> = None;
         for (i, &block) in padded.blocks.iter().enumerate() {
-            let is_opaque = match last {
-                Some((id, is_opaque)) if id == block => is_opaque,
+            let (as_boxes, hidden) = match last {
+                Some((id, as_boxes, hidden)) if id == block => (as_boxes, hidden),
                 _ => {
-                    let is_opaque = registry.is(block, BlockFlags::OPAQUE);
-                    last = Some((block, is_opaque));
-                    is_opaque
+                    let as_boxes = drawn_as_boxes(registry, block);
+                    let hidden = registry.occluded_faces(block);
+                    last = Some((block, as_boxes, hidden));
+                    (as_boxes, hidden)
                 }
             };
-            let is_filled = block != BlockId::AIR;
-            if !is_filled && !is_opaque {
-                continue;
-            }
+            let is_filled = block != BlockId::AIR && !as_boxes;
             // `PaddedChunk` order: x fastest, then z, then y.
             let q = [i % SIDE, i / COLUMNS, i / SIDE % SIDE];
+            if as_boxes && q.iter().all(|&c| (1..=SIZE).contains(&c)) {
+                boxed.push(q.map(|c| c as i32 - 1));
+            }
+            if !is_filled && hidden == 0 {
+                continue;
+            }
             for axis in 0..3 {
                 let (index, bit) = (column(axis, q), 1u64 << q[axis]);
                 if is_filled {
                     filled[axis][index] |= bit;
                 }
-                if is_opaque {
+                if hidden == ALL_FACES {
                     opaque[axis][index] |= bit;
                 }
             }
+            for (face, bits) in covering.iter_mut().enumerate() {
+                if hidden & (1 << face) != 0 {
+                    // Faces in `Face` order: NegX, PosX, NegY, PosY, NegZ, PosZ.
+                    let axis = face / 2;
+                    bits[column(axis, q)] |= 1u64 << q[axis];
+                }
+            }
         }
-        Self { filled, opaque }
+        Self {
+            filled,
+            opaque,
+            covering,
+            boxed,
+        }
     }
 
     /// Whether the chunk-local cell `p` (each coordinate in `-1..=32`) is opaque.
@@ -207,12 +236,13 @@ impl Slices {
                 let mut q = [0; 3];
                 (q[a], q[b]) = (qa, qb);
                 let index = column(n, q);
-                let opaque = columns.opaque[n][index];
+                // Front cells hiding the face this one touches (their opposite face).
+                let covering = columns.covering[axes.face.opposite() as usize][index];
                 // The front cell of bit `i` is bit `i + 1` along `+axis`, `i - 1` along `-axis`.
                 let front = if normal[n] > 0 {
-                    opaque >> 1
+                    covering >> 1
                 } else {
-                    opaque << 1
+                    covering << 1
                 };
                 let mut visible = columns.filled[n][index] & !front & INTERIOR;
                 while visible != 0 {
@@ -344,6 +374,7 @@ mod tests {
     use crate::mesher::fixtures::{OPAQUE, sample_blocks};
     use crate::mesher::mesh_naive;
     use crate::mesher::unit_faces::{UnitFace, unit_faces};
+    use crate::registry::BlockFlags;
     use crate::spatial::coords::{ChunkPos, LocalPos};
     use crate::spatial::raycast::Face;
     use proptest::prelude::*;
@@ -357,18 +388,46 @@ mod tests {
     const GRASS: BlockId = BlockId(4);
     /// Not opaque: hides nothing and darkens nothing.
     const GLASS: BlockId = BlockId(5);
+    /// A bottom slab, opaque (step B3-4): drawn as its box, hides only the face under it.
+    const SLAB: BlockId = BlockId(6);
+    /// Stairs (two boxes), opaque: hide their bottom and their back.
+    const STAIRS: BlockId = BlockId(7);
     /// Past the end of the registry and of the appearances: opaque, missing texture.
     const UNKNOWN: BlockId = BlockId(99);
 
-    const PALETTE: [BlockId; 6] = [STONE, STONE_TWIN, RED_STONE, GRASS, GLASS, UNKNOWN];
+    const PALETTE: [BlockId; 8] = [
+        STONE, STONE_TWIN, RED_STONE, GRASS, GLASS, SLAB, STAIRS, UNKNOWN,
+    ];
 
     fn registry() -> BlockRegistry {
-        crate::mesher::fixtures::registry(&[
-            ("test:stone", OPAQUE),
-            ("test:stone_twin", OPAQUE),
-            ("test:red_stone", OPAQUE),
-            ("test:grass", OPAQUE),
-            ("test:glass", BlockFlags::SOLID),
+        crate::mesher::fixtures::shaped_registry(&[
+            ("test:stone", OPAQUE, None),
+            ("test:stone_twin", OPAQUE, None),
+            ("test:red_stone", OPAQUE, None),
+            ("test:grass", OPAQUE, None),
+            ("test:glass", BlockFlags::SOLID, None),
+            (
+                "test:slab",
+                OPAQUE,
+                Some(vec![crate::shape::Box16 {
+                    min: [0; 3],
+                    max: [16, 8, 16],
+                }]),
+            ),
+            (
+                "test:stairs",
+                OPAQUE,
+                Some(vec![
+                    crate::shape::Box16 {
+                        min: [0; 3],
+                        max: [16, 8, 16],
+                    },
+                    crate::shape::Box16 {
+                        min: [0, 8, 8],
+                        max: [16, 16, 16],
+                    },
+                ]),
+            ),
         ])
     }
 
@@ -404,6 +463,15 @@ mod tests {
             faces: [plain(1); 6],
             ..BlockAppearance::MISSING
         };
+        let slab = BlockAppearance {
+            faces: std::array::from_fn(|i| plain(30 + i as u16)),
+            tint: [180, 170, 160],
+            random_rotation: rotating,
+        };
+        let stairs = BlockAppearance {
+            faces: std::array::from_fn(|i| plain(40 + i as u16)),
+            ..slab
+        };
         BlockAppearances::new(vec![
             BlockAppearance::MISSING,
             stone,
@@ -411,6 +479,8 @@ mod tests {
             red_stone,
             grass,
             glass,
+            slab,
+            stairs,
         ])
     }
 

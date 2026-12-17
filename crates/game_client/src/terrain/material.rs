@@ -150,6 +150,45 @@ mod tests {
         }
     }
 
+    /// Step B3-4 (audit D06): the shader's `face_block` along the normal, mirrored here: the
+    /// plane rounded to a sixteenth, a face looking +axis belonging to the block below its plane,
+    /// one looking -axis to the block above. A slab's top at half height (an interior face)
+    /// belongs to the slab's cell, where rounding the plane minus a whole block would go to the
+    /// even neighbour half the time; boundary faces keep their block; far from the origin too.
+    #[test]
+    fn a_face_inside_its_cell_belongs_to_that_cell() {
+        fn along(plane: f32, positive: bool) -> i32 {
+            let plane = (plane * 16.0).round() / 16.0;
+            (if positive {
+                plane.ceil() - 1.0
+            } else {
+                plane.floor()
+            }) as i32
+        }
+        for y in [-3, 0, 4, 5, 32_767 - 1] {
+            let y_f = y as f32;
+            assert_eq!(along(y_f + 0.5, true), y, "a bottom slab's top in cell {y}");
+            assert_eq!(
+                along(y_f + 0.5, false),
+                y,
+                "a top slab's bottom in cell {y}"
+            );
+            assert_eq!(along(y_f + 1.0, true), y, "a cube's top");
+            assert_eq!(along(y_f, false), y, "a cube's bottom");
+            assert_eq!(along(y_f + 1.0 / 16.0, true), y, "a thin plate's top");
+            // A few f32 ulps off (the interpolated world position): the same block.
+            assert_eq!(along(y_f + 0.5 + 0.002, true), y);
+            assert_eq!(along(y_f + 1.0 - 0.002, true), y);
+        }
+        for part in [
+            "let plane = round(world * 16.0) / 16.0;",
+            "let along = select(floor(plane), ceil(plane) - vec3<f32>(1.0), n > zero);",
+            "return select(in_plane, vec3<i32>(along), n != zero);",
+        ] {
+            assert!(SOURCE.contains(part), "terrain.wesl lost `{part}`");
+        }
+    }
+
     /// The port uses the reference's constants and shifts (`game_voxel/src/appearance.rs`).
     #[test]
     fn shader_hash_uses_the_reference_constants() {
