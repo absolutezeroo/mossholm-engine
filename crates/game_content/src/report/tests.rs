@@ -138,11 +138,11 @@ fn the_text_is_pinned() {
     let text = without_digests(&report);
     // The test's air keeps the default flags but `solid` (opaque, breakable, placeable).
     let expected = "\
-content report, format 2
+content report, format 3
 packs: mossholm 0.1.0 (single-pack loader: no load order)
 ids: 4 / 65536
 block types: 3
-preimage: 212 / 4194304 bytes (shared 4, shape tables 29)
+preimage: 216 / 4194304 bytes (shared 4, shape tables 33)
 longest key: 24 / 96 bytes, mossholm:lamp[lit=false]
 shape tables: 2 shapes, 0 footprints, 2 sets
 texture layers: not checked
@@ -210,22 +210,22 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     let ron = report.to_ron().unwrap();
     assert!(!ron.contains('\r'));
     assert_eq!(ContentReport::from_ron(&ron).unwrap(), report);
-    let other = ron.replacen("format: 2,", "format: 1,", 1);
+    let other = ron.replacen("format: 3,", "format: 1,", 1);
     assert_eq!(
         ContentReport::from_ron(&other),
         Err(ReportError::Format { found: 1 })
     );
-    // A format 1 file lacks the fields format 2 added: its format is what is reported, not
+    // A format 1 file lacks the fields later formats added: its format is what is reported, not
     // a missing field.
     let old = ContentReport::from_ron("(format: 1, ids: 4, blocks: [(name: \"mossholm:air\")])");
     assert_eq!(old, Err(ReportError::Format { found: 1 }));
     assert!(
         old.unwrap_err()
             .to_string()
-            .starts_with("report format 1, this build reads format 2: write a new one with --out")
+            .starts_with("report format 1, this build reads format 3: write a new one with --out")
     );
     assert!(matches!(
-        ContentReport::from_ron("(format: 2)"),
+        ContentReport::from_ron("(format: 3)"),
         Err(ReportError::Parse(_))
     ));
     assert!(matches!(
@@ -382,7 +382,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     assert!(text.contains(&format!("texture layers: {layers} / 256\n")));
     // Provenance and per-state lines (O01-b).
     assert!(text.starts_with(
-        "content report, format 2\npacks: mossholm 0.1.0 (single-pack loader: no load order)\n"
+        "content report, format 3\npacks: mossholm 0.1.0 (single-pack loader: no load order)\n"
     ));
     assert!(text.contains(
         "\nblock mossholm:cobblestone_slab\n  defined in mossholm/blocks/cobblestone_slab.ron\n"

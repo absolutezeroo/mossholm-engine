@@ -11,8 +11,9 @@
 //!    replaceable block, or a half of the same slab that the incoming half completes; placing
 //!    beside a block needs that block `SOLID` (something to place against);
 //! 2. the **state**: [`crate::placement_state`], or the `double` state of a completed slab;
-//! 3. the **support** the incoming block needs, from its own rule (`requires_support`: a
-//!    `SOLID` block below the destination), never "the cell behind along the ray";
+//! 3. the **support** the incoming block needs, from its own rule (`requires_support`: the
+//!    neighbour across its needed face offers a support covering its needed area, step B3-5a),
+//!    never "the cell behind along the ray";
 //! 4. that no player's box overlaps the **collision boxes of the state written** (a player
 //!    standing on a bottom slab keeps its top half free from beside; one inside it blocks it).
 //!
@@ -23,7 +24,7 @@
 //! height) is refused, never placed above it.
 
 use game_protocol::PlaceAim;
-use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Face, Support, face_axis};
+use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Face, face_axis};
 
 use super::{EditError, loaded_block};
 use crate::VoxelWorld;
@@ -90,14 +91,13 @@ pub fn resolve_place(
             return Err(EditError::Occupied);
         }
     };
-    // A block that needs a support stands only on one (step B1-10).
-    if registry.support(state) == Support::Below
-        && !registry.is(
-            loaded_block(world, Face::NegY.neighbor(pos))?,
-            BlockFlags::SOLID,
-        )
-    {
-        return Err(EditError::NoSupport);
+    // A block that needs a support stands only on one (step B1-10): the neighbour across its
+    // needed face offers a support covering its needed area (step B3-5a, ADR 0034).
+    if let Some(need) = registry.required_support(state) {
+        let neighbour = loaded_block(world, need.face.neighbor(pos))?;
+        if !registry.stands_on(state, neighbour) {
+            return Err(EditError::NoSupport);
+        }
     }
     let obstructed = registry.collision(state).boxes().iter().any(|one| {
         let body = one.aabb_in(pos);

@@ -28,7 +28,7 @@ use std::fmt::Write as _;
 
 use game_voxel::{
     BlockId, BlockRegistry, BlockType, BlockTypeDef, FaceSupport, MAX_BLOCK_NAME_LEN,
-    MAX_SNAPSHOT_LEN, Shape, ShapeTables, Support,
+    MAX_SNAPSHOT_LEN, Shape, ShapeTables,
 };
 use serde::{Deserialize, Serialize};
 
@@ -36,8 +36,9 @@ use crate::describe::state_summary;
 use crate::{LoadedPack, MAX_TEXTURE_LAYERS, ParseError, ResolvedAppearances, describe_state};
 
 /// Version of the report's RON form: a file of another version is refused, never misread
-/// (2: packs, each type's file and per-state lines, O01-b).
-pub const REPORT_FORMAT: u32 = 2;
+/// (2: packs, each type's file and per-state lines, O01-b; 3: what states need to stand as
+/// `face area` and the blocks a type stands on, step B3-5a).
+pub const REPORT_FORMAT: u32 = 3;
 
 /// Most ids a registry may have: every `BlockId` (a `u16`).
 pub const MAX_IDS: usize = u16::MAX as usize + 1;
@@ -101,8 +102,11 @@ pub struct TypeReport {
     /// BLAKE3 (12 hex digits) of every state's collision, selection, offered support and
     /// occlusion, in state order: any change to a state's geometry changes it.
     pub shapes_digest: String,
-    /// What it needs to stand: `none` or `below`.
+    /// What its states need to stand (step B3-5a): `none`, or each distinct need as `face
+    /// area` (`down full`, `up footprint`), comma-separated.
     pub support: String,
+    /// The block types it may stand on (`requires_support`'s `on`), sorted; empty: any.
+    pub support_on: Vec<String>,
     pub connects: Option<String>,
     /// Block names it replaces, sorted.
     pub aliases: Vec<String>,
@@ -389,6 +393,9 @@ impl TypeReport {
             self.shape_sets, self.shapes_digest
         );
         let _ = writeln!(out, "  support: {}", self.support);
+        if !self.support_on.is_empty() {
+            let _ = writeln!(out, "  on: {}", self.support_on.join(", "));
+        }
         if let Some(group) = &self.connects {
             let _ = writeln!(out, "  connects: {group}");
         }
@@ -448,8 +455,26 @@ fn type_report(
                 write_support(support, &mut digest_input);
             }
             digest_input.push(shapes.occludes);
+            if let Some(need) = shapes.needs {
+                digest_input.push(need.face as u8 + 1);
+                write_support(need.area, &mut digest_input);
+            }
         }
     }
+    // What its states need to stand (step B3-5a), each distinct need once.
+    let needs: BTreeSet<String> = tally
+        .states
+        .values()
+        .filter_map(|&id| registry.required_support(id))
+        .map(|need| {
+            let area = match need.area {
+                FaceSupport::None => "nothing",
+                FaceSupport::Full => "full",
+                FaceSupport::Footprint(_) => "footprint",
+            };
+            format!("{} {area}", crate::describe::FACE_NAMES[need.face as usize])
+        })
+        .collect();
     let digest: String = blake3::hash(&digest_input)
         .as_bytes()
         .iter()
@@ -497,11 +522,12 @@ fn type_report(
         declared_shapes: !declared.is_empty(),
         shape_sets: sets.len(),
         shapes_digest: digest,
-        support: match def.support {
-            Support::None => "none",
-            Support::Below => "below",
-        }
-        .to_owned(),
+        support: if needs.is_empty() {
+            "none".to_owned()
+        } else {
+            needs.into_iter().collect::<Vec<_>>().join(", ")
+        },
+        support_on: def.support_on.clone(),
         connects: def.connects.clone(),
         aliases,
         value_aliases,
@@ -556,8 +582,12 @@ fn type_def_len(def: &BlockTypeDef, declared_sets: &[u16]) -> usize {
         .iter()
         .map(|v| varint_len(usize::from(*v)))
         .sum();
-    // Support byte, then the connection group as an option (tag byte, then the string).
+    // The connection group as an option (tag byte, then the string); what a state needs to
+    // stand is in its shape set since step B3-5a.
     let connects = 1 + def.connects.as_deref().map_or(0, string_len);
+    // The blocks it stands on (step B3-5a): a count, then each name.
+    let support_on = varint_len(def.support_on.len())
+        + def.support_on.iter().map(|n| string_len(n)).sum::<usize>();
     let sets: usize = declared_sets
         .iter()
         .map(|s| varint_len(usize::from(*s)))
@@ -567,8 +597,8 @@ fn type_def_len(def: &BlockTypeDef, declared_sets: &[u16]) -> usize {
         + properties
         + varint_len(def.default.len())
         + default
-        + 1
         + connects
+        + support_on
         + varint_len(declared_sets.len())
         + sets
 }
@@ -602,7 +632,9 @@ fn shape_table_len(tables: &ShapeTables) -> usize {
                     .iter()
                     .map(|s| varint_len(usize::from(*s)))
                     .sum::<usize>()
-                + 1
+                // The occlusion byte, the needed face byte, the needed area (step B3-5a).
+                + 2
+                + varint_len(usize::from(set.needs_area))
         })
         .sum();
     varint_len(tables.shapes().len())

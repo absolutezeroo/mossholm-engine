@@ -43,9 +43,7 @@ use game_sim::{
     Applied, EDIT_COOLDOWN_TICKS, EDIT_REACH, EYE_HEIGHT, EditCooldown, EditError, Tick,
     VoxelWorld, try_edit,
 };
-use game_voxel::{
-    Aabb, BlockId, BlockPos, BlockRegistry, ChunkPos, Face, SUB_BLOCK_UNITS, SubBlockPos,
-};
+use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 
 use crate::streaming::ChunkStream;
 use crate::world::{
@@ -498,11 +496,11 @@ impl FrameEdits {
     }
 
     /// The frame's consequences (step B1-10b, audit D03 "end of the tick", owner's choice of
-    /// 2026-12-17): the cell above each **direct** change of the frame (the players' edits)
-    /// is judged now, after every edit of the frame, whatever the budget, so whether a block
+    /// 2026-12-17): the cells standing on each **direct** change of the frame (the players'
+    /// edits; `updates::dependents`, step B3-5a) are judged now, after every edit of the frame, whatever the budget, so whether a block
     /// falls never depends on the server's load (and a support removed and put back within
     /// one frame holds it); this is bounded by the edits, themselves rate limited. A break
-    /// queues the cell above it: the longer cascades go through `updates`, at most `budget`
+    /// queues the cells standing on it: the longer cascades go through `updates`, at most `budget`
     /// checks a tick, each judged when checked. A break is a change of the frame (chunk
     /// marked modified, revision bumped, journal row, `BlockChanged`). Nothing while the world
     /// cannot be saved: every cell waits in the queue.
@@ -520,14 +518,16 @@ impl FrameEdits {
         updates: &mut BlockUpdates,
         budget: usize,
     ) {
+        // The cells whose needed face touches a direct change (step B3-5a), judged on the
+        // frame's final world.
         let direct: std::collections::BTreeSet<BlockPos> = self
             .records
             .iter()
-            .map(|record| Face::PosY.neighbor(record.pos))
+            .flat_map(|record| updates::dependents(world, registry, record.pos))
             .collect();
         if self.not_saving {
             for record in &self.records {
-                updates.changed(record.pos);
+                updates.changed(world, registry, record.pos);
             }
             return;
         }
@@ -543,7 +543,7 @@ impl FrameEdits {
     }
 
     /// Breaks the block at `pos` if it lost its support (`updates::unsupported`), within the
-    /// modified chunks' memory bound, and queues the cell above it.
+    /// modified chunks' memory bound, and queues the cells standing on it.
     #[expect(
         clippy::too_many_arguments,
         reason = "the frame's world, rules and caches, each used by a break"
@@ -563,8 +563,8 @@ impl FrameEdits {
         }
         let chunk = pos.chunk();
         // The modified chunks' memory bound holds for breaks too: one that would modify a new
-        // chunk past it is not made (counted); the cell is checked again when the cell below
-        // changes.
+        // chunk past it is not made (counted); the cell is checked again when the cell it
+        // stands on changes.
         if !residency.is_modified(chunk) && residency.modified_len() >= caps.global {
             updates.capped = updates.capped.saturating_add(1);
             return;
@@ -585,7 +585,7 @@ impl FrameEdits {
         // As an edit: the chunk must not unload before the break is saved.
         residency.mark_modified_by(chunk, None);
         self.record(messages, pos, BlockId::AIR);
-        updates.changed(pos);
+        updates.changed(world, registry, pos);
     }
 
     /// Re-encodes each chunk the frame changed, once, from `world` (after `settle`, before

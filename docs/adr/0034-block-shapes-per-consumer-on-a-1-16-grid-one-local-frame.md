@@ -154,8 +154,9 @@ Details the decision, changes none of it:
   (`north` unturned) or tips its front up or down, and `axis` lays its up along x or z. A
   collision box rising past the cell turns only about the vertical; any other state carrying
   one is a load error.
-- A type declares shapes only when a list holds `shape` or `support`: other blocks keep their
+- A type declares shapes only when a list holds `shape`, `support` or `requires_support` (since B3-5a): other blocks keep their
   flags' shapes and their snapshot bytes.
+- **Needed support (B3-5a)**: `requires_support(side, area)` is each state's, turned with it, kept in its shape set; one rule places and breaks (`stands_on`: the neighbour's offered support covers the needed area); the server queues only the neighbours whose needed face touches a change. The per-type support byte is gone. The side is local: on an `orientable(axis)` block `below` follows the axis, and a `facing=up` block's needs turn with its front. A type may also name the blocks it stands on (`on: ["mossholm:dirt", "mossholm:grass"]`, the owner's choice of 2026-12-17: a flower grows on soil, not on stone), hashed and carried by the snapshot with the type; a placeholder below counts as named (a removed pack never drops what stood on its blocks). Named groups (a pack-extensible "fertile soil") come with the tags ADR (G4) and will be written in the same place.
 - **Meshing (B3-4)**: a block is drawn as its **selection** boxes (no separate render shape in
   B3); a face is hidden by a neighbour occluding the face it touches; only blocks occluding
   all six faces darken AO, and boxes carry none. D06's experiment held: sixteenths are exact in

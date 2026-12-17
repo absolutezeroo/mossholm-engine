@@ -697,7 +697,10 @@ mod tests {
             registry.id_of("mossholm:stone").unwrap(),
             registry.id_of("mossholm:flower").unwrap(),
         );
-        assert_eq!(registry.support(flower), game_voxel::Support::Below);
+        assert_eq!(
+            registry.required_support(flower).map(|need| need.face),
+            Some(Face::NegY)
+        );
         let mut world = VoxelWorld::default();
         world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
         world.set_block(BlockPos::new(0, 0, 0), stone);

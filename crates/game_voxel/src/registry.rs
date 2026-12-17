@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use crate::chunk::storage::BlockId;
-use crate::shape::{ALL_FACES, FaceSupport, Shape, StateShapes};
+use crate::shape::{ALL_FACES, FaceSupport, Need, Shape, StateShapes};
 use crate::spatial::raycast::Face;
 
 mod shapes;
@@ -20,8 +20,8 @@ pub use shapes::{
     EMPTY_SHAPE, FULL_SHAPE, SUPPORT_FULL, SUPPORT_NONE, ShapeSet, ShapeTables, TooManyShapes,
 };
 pub use state::{
-    BlockType, BlockTypeDef, MAX_STATES_PER_BLOCK, PropertyDef, PropertyId, RowState, Support,
-    TypeError, ValueAlias,
+    BlockType, BlockTypeDef, MAX_STATES_PER_BLOCK, PropertyDef, PropertyId, RowState, TypeError,
+    ValueAlias,
 };
 use state::{StateRef, TypeEntry};
 pub use state_key::{MAX_PROPERTIES, StateKey, StateKeyError};
@@ -376,6 +376,21 @@ impl BlockRegistry {
             }
             registry.types.push(entry);
         }
+        // Step B3-5a: the types each one stands on, by name, once every type is known.
+        for entry in &mut registry.types {
+            let mut resolved = Vec::with_capacity(entry.support_on.len());
+            for name in &entry.support_on {
+                let block = registry.type_index.get(name).copied().ok_or_else(|| {
+                    TypeError::UnknownSupportBlock {
+                        block: entry.name.clone(),
+                        name: name.clone(),
+                    }
+                })?;
+                resolved.push(block);
+            }
+            resolved.sort_unstable();
+            entry.support_types = resolved;
+        }
         Ok(registry)
     }
 
@@ -547,12 +562,48 @@ impl BlockRegistry {
             .unwrap_or(id)
     }
 
-    /// What `id`'s block needs to stand (`Support::None` for an untyped or unknown id).
+    /// What `id`'s state needs to stand (step B3-5a: the `requires_support` component, a side
+    /// and an area turned with the state); `None` for most blocks, an untyped or unknown id.
     #[must_use]
-    pub fn support(&self, id: BlockId) -> Support {
+    pub fn required_support(&self, id: BlockId) -> Option<Need> {
+        self.shape_tables.need(self.shape_set(id)?)
+    }
+
+    /// Whether `id`'s state stands next to `neighbour`, the block across its needed face (step
+    /// B3-5a): the support `neighbour` offers on the face touching it covers the needed area.
+    /// True when it needs nothing. One rule for placing and for breaking.
+    #[must_use]
+    pub fn stands_on(&self, id: BlockId, neighbour: BlockId) -> bool {
+        self.required_support(id).is_none_or(|need| {
+            self.support_offered(neighbour, need.face.opposite())
+                .covers(need.area)
+                && self.may_stand_on(id, neighbour)
+        })
+    }
+
+    /// Whether `neighbour`'s block is one `id`'s block may stand on: any block when its
+    /// `requires_support` names none, else one of the types it names (`on`, step B3-5a: a
+    /// flower on dirt or grass). A placeholder or an unknown id counts as one: a block of a
+    /// removed pack still holds what stands on it (the audit's D05), as it offers a full face.
+    fn may_stand_on(&self, id: BlockId, neighbour: BlockId) -> bool {
+        let Some(entry) = self
+            .block_type(id)
+            .and_then(|block| self.types.get(usize::from(block.0)))
+        else {
+            return true;
+        };
+        entry.support_types.is_empty()
+            || self
+                .block_type(neighbour)
+                .is_none_or(|other| entry.support_types.binary_search(&other).is_ok())
+    }
+
+    /// The block type names `id`'s block may stand on (empty: any), as its type declares them.
+    #[must_use]
+    pub fn support_on(&self, id: BlockId) -> &[String] {
         self.block_type(id)
             .and_then(|block| self.types.get(usize::from(block.0)))
-            .map_or(Support::None, |entry| entry.support)
+            .map_or(&[], |entry| entry.support_on.as_slice())
     }
 
     /// `id`'s connection group, if its block has one.

@@ -64,6 +64,7 @@ pub(super) fn shaped_registry(
                         selection: shape,
                         support,
                         occludes,
+                        needs: None,
                     }]
                 })
                 .unwrap_or_default(),

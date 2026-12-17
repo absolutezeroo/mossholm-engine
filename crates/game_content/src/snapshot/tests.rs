@@ -78,9 +78,11 @@ fn typed_lamp() -> BlockRegistry {
                 }],
                 default: vec![0],
                 aliases: vec!["core:old_lamp".to_owned()],
-                // Step B1-10: it stands on a block, and connects to its group.
-                support: game_voxel::Support::Below,
+                // Step B1-10: it connects to its group; what it needs to stand is each state's
+                // (B3-5a, in its shapes below).
                 connects: Some("core:lamps".to_owned()),
+                // Step B3-5a: lamps stand on lamps only.
+                support_on: vec!["core:lamp".to_owned()],
                 // Step B3-1a: declared shapes, a lower half when off, a cube offering only the
                 // centre of its top when on.
                 shapes: vec![lamp_off_shapes(), lamp_on_shapes()],
@@ -104,6 +106,11 @@ fn lamp_off_shapes() -> game_voxel::StateShapes {
         selection: game_voxel::Shape::selection(vec![half]).unwrap(),
         support,
         occludes: 1 << game_voxel::Face::NegY as u8,
+        // Step B3-5a: off, it needs the whole face below.
+        needs: Some(game_voxel::Need {
+            face: game_voxel::Face::NegY,
+            area: game_voxel::FaceSupport::Full,
+        }),
     }
 }
 
@@ -120,6 +127,11 @@ fn lamp_on_shapes() -> game_voxel::StateShapes {
         selection: game_voxel::Shape::full(),
         support,
         occludes: game_voxel::ALL_FACES,
+        // Lit, only the centre below (the same footprint as its top: one table entry).
+        needs: Some(game_voxel::Need {
+            face: game_voxel::Face::NegY,
+            area: game_voxel::FaceSupport::Footprint(game_voxel::Footprint(rows)),
+        }),
     }
 }
 
@@ -149,15 +161,17 @@ fn the_preimage_layout_is_pinned() {
         // stone's (a full cube, every face offered, every face hidden).
         &[2, 0, 1, 0, 0, 0, 16, 16, 16],
         &[0],
-        &[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0x3f],
+        // Each set ends with what it needs to stand (B3-5a): nothing here.
+        &[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        &[1, 1, 1, 1, 1, 1, 1, 1, 0x3f, 0, 0],
     ]
     .concat();
     assert_eq!(CONTENT_HASH_VERSION, 2);
     assert_eq!(encode_preimage(&registry), untyped);
     // Typed (version 2, step B1-5): the blocks, the types (name, properties with their values,
-    // default value numbers, support and connection group since B1-10, declared shape sets
-    // since B3-1a; never the aliases), then each id's type and state index, then the shape
-    // tables.
+    // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
+    // never the aliases), then each id's type and state index, then the shape tables (each set
+    // with what its state needs to stand since B3-5a).
     let typed = [
         &[CONTENT_HASH_VERSION, 3, 8][..],
         b"core:air",
@@ -168,7 +182,7 @@ fn the_preimage_layout_is_pinned() {
         &[0b11, 4, 5, 6],
         &[2, 8],
         b"core:air",
-        // No property, no default value, no support, no group, no declared shapes.
+        // No property, no default value, no group, no block it stands on, no declared shapes.
         &[0, 0, 0, 0, 0, 9],
         b"core:lamp",
         &[1, 3],
@@ -177,10 +191,12 @@ fn the_preimage_layout_is_pinned() {
         b"false",
         &[4],
         b"true",
-        // Its default value, its support (below), its group.
-        &[1, 0, 1, 1, 10],
+        // Its default value, its group.
+        &[1, 0, 1, 10],
         b"core:lamps",
-        // Its two states' declared shape sets.
+        // The blocks it stands on (B3-5a), then its two states' declared shape sets.
+        &[1, 9],
+        b"core:lamp",
         &[2, 0, 1],
         &[3, 1, 0, 0, 1, 1, 0, 1, 1, 1],
         // The shape tables: empty, full, the lower half; one footprint (rows 7 and 8 hold
@@ -189,9 +205,11 @@ fn the_preimage_layout_is_pinned() {
         &[
             1, 0, 0, 0, 0, 0, 0, 0, 0x80, 3, 0x80, 3, 0, 0, 0, 0, 0, 0, 0,
         ],
-        &[3, 2, 2, 0, 0, 1, 0, 0, 0, 4],
-        &[1, 1, 1, 1, 1, 2, 1, 1, 0x3f],
-        &[0, 0, 0, 0, 0, 0, 0, 0, 0],
+        // Each set then its need: the face below (3 = 1 + NegY) and the whole face (1), or the
+        // footprint (2 = 2 + its index 0); air's nothing.
+        &[3, 2, 2, 0, 0, 1, 0, 0, 0, 4, 3, 1],
+        &[1, 1, 1, 1, 1, 2, 1, 1, 0x3f, 3, 2],
+        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     ]
     .concat();
     assert_eq!(encode_preimage(&typed_lamp()), typed);
@@ -589,12 +607,12 @@ fn the_typed_encoding_is_postcards() {
     assert_eq!(encode_preimage(&lamp), expected);
 }
 
-/// Step B1-10: a support byte or an option tag the decoder does not know, and a group the
-/// registry refuses, are refused with their typed errors.
+/// Step B1-10: an option tag the decoder does not know, and a group the registry refuses,
+/// are refused with their typed errors; step B3-5a: a needed face that is no face too.
 #[test]
-fn a_bad_support_or_group_is_refused() {
+fn a_bad_need_option_or_group_is_refused() {
     let canonical = encode_preimage(&typed_lamp());
-    // The lamp's group, `01 0a "core:lamps"`, found by its bytes; its support byte is right
+    // The lamp's group, `01 0a "core:lamps"`, found by its bytes; its default value is right
     // before, its declared shape sets right after.
     let name_at = canonical
         .windows(10)
@@ -603,7 +621,7 @@ fn a_bad_support_or_group_is_refused() {
     let group_at = name_at - 2;
     assert_eq!(
         canonical.get(group_at - 1..group_at + 2),
-        Some(&[1, 1, 10][..])
+        Some(&[0, 1, 10][..])
     );
     let refused = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
     let with = |at: usize, byte: u8| {
@@ -612,13 +630,85 @@ fn a_bad_support_or_group_is_refused() {
         bytes
     };
     assert_eq!(
-        refused(&with(group_at - 1, 2)),
-        Err(SnapshotError::UnknownSupport(2))
-    );
-    assert_eq!(
         refused(&with(group_at, 2)),
         Err(SnapshotError::BadOption(2))
     );
+    // The unlit lamp's set ends with its need, `03 01` (below, the whole face): a face byte
+    // past the six faces, an area the tables lack, an area naming nothing (not canonical).
+    let set = canonical
+        .windows(12)
+        .position(|window| window == [2, 2, 0, 0, 1, 0, 0, 0, 4, 3, 1, 1])
+        .unwrap();
+    assert_eq!(refused(&with(set + 9, 9)), Err(SnapshotError::BadNeed(9)));
+    assert_eq!(
+        refused(&with(set + 10, 7)),
+        Err(SnapshotError::BadShapeRef(7))
+    );
+    assert_eq!(
+        refused(&with(set + 10, 0)),
+        Err(SnapshotError::NonCanonical)
+    );
+    // No needed face but an area: not canonical either (review of B3-5a).
+    assert_eq!(refused(&with(set + 9, 0)), Err(SnapshotError::NonCanonical));
+    // The `on` list, `01 09 "core:lamp"` after the group: a name that is no type, and a count
+    // past the types (two).
+    let on_at = name_at + 10;
+    assert_eq!(canonical.get(on_at..on_at + 2), Some(&[1, 9][..]));
+    let mut unknown = canonical.clone();
+    unknown
+        .get_mut(on_at + 2..on_at + 11)
+        .unwrap()
+        .copy_from_slice(b"core:lamq");
+    assert!(matches!(
+        refused(&unknown),
+        Err(SnapshotError::InvalidRegistry(RegistryError::Type(
+            game_voxel::TypeError::UnknownSupportBlock { .. }
+        )))
+    ));
+    assert!(matches!(
+        refused(&with(on_at, 3)),
+        Err(SnapshotError::TooMany {
+            what: "blocks a type stands on",
+            ..
+        })
+    ));
+    // Review of B3-5a: a list a hostile server sent unsorted (two types, both real) is refused
+    // by the registry, never re-sorted.
+    let both = |first: &[u8], second: &[u8]| {
+        let mut list = vec![2, u8::try_from(first.len()).unwrap()];
+        list.extend(first);
+        list.push(u8::try_from(second.len()).unwrap());
+        list.extend(second);
+        list
+    };
+    let mut unsorted = canonical.get(..on_at).unwrap().to_vec();
+    unsorted.extend(both(b"core:lamp", b"core:air"));
+    unsorted.extend(canonical.get(on_at + 11..).unwrap());
+    assert!(matches!(
+        refused(&unsorted),
+        Err(SnapshotError::InvalidRegistry(RegistryError::Type(
+            game_voxel::TypeError::InvalidSupportBlocks(_)
+        )))
+    ));
+    // Each list within the types (two), but the lists together past the ids (three): the
+    // air type and the lamp both name both types.
+    let air_type: &[u8] = b"\x08core:air\x00\x00\x00\x00\x00\x09";
+    let air_at = canonical
+        .windows(air_type.len())
+        .position(|window| window == air_type)
+        .unwrap();
+    let mut over = canonical.get(..air_at + 12).unwrap().to_vec();
+    over.extend(both(b"core:air", b"core:lamp"));
+    over.extend(canonical.get(air_at + 13..on_at).unwrap());
+    over.extend(both(b"core:air", b"core:lamp"));
+    over.extend(canonical.get(on_at + 11..).unwrap());
+    assert!(matches!(
+        refused(&over),
+        Err(SnapshotError::TooMany {
+            what: "blocks types stand on",
+            ..
+        })
+    ));
     // The group replaced by an empty one, and by one without a namespace.
     for group in ["", "nogroup"] {
         let mut bytes = canonical.get(..group_at + 1).unwrap().to_vec();
@@ -692,7 +782,8 @@ fn declared_shape_sets_are_bounded_by_states_and_ids() {
         .windows(10)
         .position(|window| window == b"core:lamps")
         .unwrap();
-    let sets_at = name_at + 10;
+    // After the group, its `on` list (`01 09 "core:lamp"`, B3-5a), then the sets.
+    let sets_at = name_at + 10 + 2 + 9;
     assert_eq!(canonical.get(sets_at..sets_at + 3), Some(&[2, 0, 1][..]));
     let refused = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
     let with = |byte: u8| {
@@ -721,7 +812,7 @@ fn declared_shape_sets_are_bounded_by_states_and_ids() {
     hostile.extend([1, b't', 2]); // name, two properties
     hostile.extend([1, b'p', 2, 1, b'a', 1, b'b']);
     hostile.extend([1, b'q', 2, 1, b'a', 1, b'b']);
-    hostile.extend([0, 0, 0, 4, 0, 0, 0, 0]); // no default, support, group; four sets
+    hostile.extend([0, 0, 0, 4, 0, 0, 0, 0]); // no default, group, `on`; four sets
     hostile.extend([1, b'u', 0, 0, 0, 0, 1, 0]); // no property; one set past the budget
     assert!(matches!(
         refused(&hostile),

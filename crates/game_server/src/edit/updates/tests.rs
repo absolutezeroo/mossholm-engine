@@ -9,7 +9,7 @@ use crate::ChunkMessages;
 use crate::edit::{EditContext, EditLimiter, EditLimits, Editor, FrameEdits, Requester};
 use crate::world::{ChunkResidency, ModifiedCaps};
 
-/// Air, stone, a flower that needs a support, a replaceable grass.
+/// Air, a flower that needs a support, a lantern hanging when `half=top`, a slab, stone.
 fn registry() -> BlockRegistry {
     game_content::load_core_pack(
         CORE_DIR,
@@ -19,6 +19,14 @@ fn registry() -> BlockRegistry {
             (
                 "flower.ron",
                 "(solid: false, opaque: false, color: (9, 0, 0), components: [requires_support(side: below)])",
+            ),
+            (
+                "lantern.ron",
+                "(solid: false, opaque: false, color: (9, 9, 0), components: [half, requires_support(side: below)])",
+            ),
+            (
+                "slab.ron",
+                "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
             ),
             ("stone.ron", "(color: (1, 1, 1))"),
         ],
@@ -40,15 +48,15 @@ fn the_queue_keeps_each_cell_once_in_order() {
     let mut updates = BlockUpdates::default();
     let a = BlockPos::new(0, 0, 0);
     let b = BlockPos::new(5, 1, 0);
-    updates.changed(a);
-    updates.changed(b);
-    updates.changed(a);
+    updates.push(a);
+    updates.push(b);
+    updates.push(a);
     assert_eq!(updates.len(), 2);
-    assert_eq!(updates.next(), Some(Face::PosY.neighbor(a)));
+    assert_eq!(updates.next(), Some(a));
     // Out of the queue, a cell may come back.
-    updates.changed(a);
-    assert_eq!(updates.next(), Some(Face::PosY.neighbor(b)));
-    assert_eq!(updates.next(), Some(Face::PosY.neighbor(a)));
+    updates.push(a);
+    assert_eq!(updates.next(), Some(b));
+    assert_eq!(updates.next(), Some(a));
     assert_eq!(updates.next(), None);
 }
 
@@ -56,7 +64,7 @@ fn the_queue_keeps_each_cell_once_in_order() {
 fn a_full_queue_drops_and_counts() {
     let mut updates = BlockUpdates::default();
     for x in 0..=i32::try_from(MAX_QUEUED_BLOCK_UPDATES).unwrap() {
-        updates.changed(BlockPos::new(x, 0, 0));
+        updates.push(BlockPos::new(x, 0, 0));
     }
     assert_eq!(updates.len(), MAX_QUEUED_BLOCK_UPDATES);
     assert_eq!(updates.dropped, 1);
@@ -262,7 +270,7 @@ fn a_direct_consequence_is_judged_at_the_end_of_its_frame_whatever_the_load() {
     // Removed with the queue busy elsewhere and no budget: the flower falls in this frame.
     let mut scene = Scene::new(&[BlockPos::new(2, 0, 0), support], &[flower_at]);
     for x in 10..30 {
-        scene.updates.changed(BlockPos::new(x, 5, 0));
+        scene.updates.push(BlockPos::new(x, 6, 0));
     }
     scene.frame(&[dig(support)], 0);
     assert_eq!(scene.world.block(flower_at), Some(BlockId::AIR));
@@ -331,7 +339,7 @@ fn nothing_breaks_while_the_saves_are_off() {
     world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
     world.set_block(BlockPos::new(0, 1, 0), flower);
     let mut updates = BlockUpdates::default();
-    updates.changed(BlockPos::new(0, 0, 0));
+    updates.push(BlockPos::new(0, 1, 0));
     let mut frame = FrameEdits::new(true);
     frame.settle(
         &mut world,
@@ -369,7 +377,7 @@ fn a_break_never_modifies_a_new_chunk_past_the_cap() {
             residency.mark_modified_by(chunk, None);
         }
         let mut updates = BlockUpdates::default();
-        updates.changed(BlockPos::new(0, 0, 0));
+        updates.push(BlockPos::new(0, 1, 0));
         let mut frame = FrameEdits::new(false);
         frame.settle(
             &mut world,
@@ -441,10 +449,65 @@ fn a_missing_packs_block_still_holds_what_stands_on_it() {
     let gone = BlockId(u16::try_from(scene.registry.len()).unwrap() + 5);
     scene.world.set_block(BlockPos::new(2, 1, 0), gone);
     assert!(!unsupported(&scene.world, &scene.registry, flower_at));
-    scene.updates.changed(BlockPos::new(2, 1, 0));
+    scene
+        .updates
+        .changed(&scene.world, &scene.registry, BlockPos::new(2, 1, 0));
     scene.frame(&[], 16);
     assert_eq!(
         scene.world.block(flower_at),
         Some(scene.block("mossholm:flower"))
     );
+}
+
+/// Step B3-5a: the rule is the offered support, not `SOLID`: a flower on stone breaks when the
+/// stone becomes a bottom slab (solid, but its top offers nothing); a change beside it queues
+/// nothing (the flower needs only the face below).
+#[test]
+fn a_support_turned_into_a_slab_drops_its_flower() {
+    let support = BlockPos::new(2, 1, 0);
+    let flower_at = Face::PosY.neighbor(support);
+    let mut scene = Scene::new(&[support], &[flower_at]);
+    let beside = BlockPos::new(3, 2, 0);
+    assert_eq!(dependents(&scene.world, &scene.registry, beside).count(), 0);
+    assert_eq!(
+        dependents(&scene.world, &scene.registry, support).collect::<Vec<_>>(),
+        [flower_at]
+    );
+    let slab = scene.block("mossholm:slab[slab=bottom]");
+    scene.world.set_block(support, slab);
+    assert!(unsupported(&scene.world, &scene.registry, flower_at));
+    scene
+        .updates
+        .changed(&scene.world, &scene.registry, support);
+    scene.frame(&[], 16);
+    assert_eq!(scene.world.block(flower_at), Some(BlockId::AIR));
+}
+
+/// Step B3-5a, review: a need on another face than the one below. A lantern hung under a
+/// ceiling (`half=top` flips `requires_support(side: below)` to the face above) is the
+/// ceiling's dependent, not the floor's, and falls in the frame its ceiling is dug out.
+#[test]
+fn a_hanging_lantern_falls_with_its_ceiling() {
+    let ceiling = BlockPos::new(2, 3, 0);
+    let floor = BlockPos::new(2, 1, 0);
+    let lantern_at = Face::NegY.neighbor(ceiling);
+    let mut scene = Scene::new(&[ceiling, floor], &[]);
+    let lantern = scene.block("mossholm:lantern[half=top]");
+    scene.world.set_block(lantern_at, lantern);
+    assert_eq!(
+        scene
+            .registry
+            .required_support(lantern)
+            .map(|need| need.face),
+        Some(Face::PosY)
+    );
+    assert!(!unsupported(&scene.world, &scene.registry, lantern_at));
+    assert_eq!(
+        dependents(&scene.world, &scene.registry, ceiling).collect::<Vec<_>>(),
+        [lantern_at]
+    );
+    assert_eq!(dependents(&scene.world, &scene.registry, floor).count(), 0);
+    let changes = scene.frame(&[dig(ceiling)], 0);
+    assert!(changes.contains(&(lantern_at, BlockId::AIR)), "{changes:?}");
+    assert_eq!(scene.world.block(lantern_at), Some(BlockId::AIR));
 }

@@ -410,3 +410,107 @@ fn nothing_is_placed_against_a_block_that_is_not_solid() {
         Err(EditError::NoSupport)
     );
 }
+
+/// Step B3-5a: a block that needs a support stands only where the neighbour's face offers it:
+/// a flower needs the whole face below (not a bottom slab's top, which offers nothing), a
+/// torch needing only the centre stands on a fence post's top.
+#[test]
+fn a_needed_support_is_compared_with_the_offered_one() {
+    let registry = game_content::load_core_pack(
+        CORE_DIR,
+        CORE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+            (
+                "daisy.ron",
+                r#"(solid: false, opaque: false, color: (9, 9, 9), components: [requires_support(side: below, on: ["mossholm:dirt"])])"#,
+            ),
+            ("dirt.ron", "(color: (1, 1, 1))"),
+            (
+                "flower.ron",
+                "(solid: false, opaque: false, color: (9, 0, 0), \
+                 components: [requires_support(side: below)])",
+            ),
+            (
+                "post.ron",
+                "(color: (1, 1, 1), components: [shape(collision: boxes([(6, 0, 6, 10, 16, 10)]))])",
+            ),
+            (
+                "slab.ron",
+                "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+            ),
+            ("stone.ron", "(color: (1, 1, 1))"),
+            (
+                "torch.ron",
+                "(solid: false, opaque: false, color: (9, 9, 0), \
+                 components: [requires_support(side: below, area: area([(7, 7, 9, 9)]))])",
+            ),
+        ],
+    )
+    .unwrap();
+    let id = |name: &str| {
+        registry
+            .resolve_name(name)
+            .and_then(|key| registry.id_of(&key))
+            .unwrap()
+    };
+    let mut world = VoxelWorld::default();
+    world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+    let (slab_at, post_at, stone_at) = (
+        BlockPos::new(1, 0, 1),
+        BlockPos::new(3, 0, 1),
+        BlockPos::new(5, 0, 1),
+    );
+    world.set_block(slab_at, id("mossholm:slab"));
+    world.set_block(post_at, id("mossholm:post"));
+    world.set_block(stone_at, id("mossholm:stone"));
+    let dirt_at = BlockPos::new(7, 0, 1);
+    world.set_block(dirt_at, id("mossholm:dirt"));
+    let place = |against: BlockPos, block: &str, hit_y: u8| {
+        resolve_place(
+            &world,
+            &registry,
+            against,
+            Face::PosY,
+            id(block),
+            &PlaceAim {
+                hit: [128, hit_y, 128],
+                yaw: 0,
+                pitch: 0,
+            },
+            &[],
+        )
+        .map(|resolution| resolution.pos)
+    };
+    // The slab's top is at half height (hit 128): what lies on it would be in the cell above,
+    // with nothing under it.
+    assert_eq!(
+        place(slab_at, "mossholm:flower", 128),
+        Err(EditError::NoSupport)
+    );
+    assert_eq!(
+        place(post_at, "mossholm:flower", 255),
+        Err(EditError::NoSupport)
+    );
+    assert_eq!(
+        place(post_at, "mossholm:torch", 255),
+        Ok(Face::PosY.neighbor(post_at))
+    );
+    assert_eq!(
+        place(stone_at, "mossholm:flower", 255),
+        Ok(Face::PosY.neighbor(stone_at))
+    );
+    assert_eq!(
+        place(stone_at, "mossholm:torch", 255),
+        Ok(Face::PosY.neighbor(stone_at))
+    );
+    // A daisy stands only on what its `on` names: dirt, not stone.
+    assert_eq!(
+        place(dirt_at, "mossholm:daisy", 255),
+        Ok(Face::PosY.neighbor(dirt_at))
+    );
+    assert_eq!(
+        place(stone_at, "mossholm:daisy", 255),
+        Err(EditError::NoSupport)
+    );
+}

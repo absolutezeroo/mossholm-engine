@@ -79,14 +79,19 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
         for value in &def.default {
             varint(usize::from(*value), out);
         }
-        // Step B1-10: what it needs to stand (one byte) and its connection group (an option).
-        out.push(def.support as u8);
+        // Step B1-10: its connection group (an option). What a state needs to stand is in its
+        // shape set since step B3-5a.
         match &def.connects {
             None => out.push(0),
             Some(group) => {
                 out.push(1);
                 string(group, out);
             }
+        }
+        // Step B3-5a: the block types it may stand on (sorted names; none: any).
+        varint(def.support_on.len(), out);
+        for name in &def.support_on {
+            string(name, out);
         }
         // Step B3-1a: each state's declared shape set (none: the flags' meaning).
         let sets = registry.type_shape_sets(number);
@@ -116,8 +121,8 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
 
 /// The shape tables (step B3-1a, ADR 0034), as the registry built them: the shapes (each a
 /// list of boxes, six raw bytes per box: `min` then `max`), the footprints (16 rows, each a
-/// `u16` varint) and the sets (collision, selection, six supports as varints, then the
-/// occlusion byte).
+/// `u16` varint) and the sets (collision, selection, six supports as varints, the occlusion
+/// byte, then the needed face byte and the needed area as a varint, step B3-5a).
 fn encode_shape_tables(tables: &ShapeTables, out: &mut Vec<u8>) {
     varint(tables.shapes().len(), out);
     for shape in tables.shapes() {
@@ -141,6 +146,9 @@ fn encode_shape_tables(tables: &ShapeTables, out: &mut Vec<u8>) {
             varint(usize::from(support), out);
         }
         out.push(set.occludes);
+        // Step B3-5a: what the state needs to stand (0, or 1 + a face) and the area.
+        out.push(set.needs);
+        varint(usize::from(set.needs_area), out);
     }
 }
 

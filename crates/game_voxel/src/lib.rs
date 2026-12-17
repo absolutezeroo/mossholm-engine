@@ -27,12 +27,12 @@ pub use registry::{
     EMPTY_SHAPE, FULL_SHAPE, LEGACY_AIR_NAMES, MAX_BLOCK_NAME_LEN, MAX_PROPERTIES,
     MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, MAX_STATES_PER_BLOCK, PropertyDef, PropertyId,
     RegistryError, RowState, SUPPORT_FULL, SUPPORT_NONE, ShapeSet, ShapeTables, StateKey,
-    StateKeyError, Support, TooManyShapes, TypeError, ValueAlias, is_air_name, is_valid_name,
+    StateKeyError, TooManyShapes, TypeError, ValueAlias, is_air_name, is_valid_name,
     is_valid_name_part,
 };
 pub use shape::{
     ALL_FACES, Box16, CellTurn, FaceSupport, Footprint, GRID, MAX_BOXES_PER_SHAPE,
-    MAX_COLLISION_TOP, Shape, ShapeError, StateShapes, axis_face, face_axis, plane_axes,
+    MAX_COLLISION_TOP, Need, Shape, ShapeError, StateShapes, axis_face, face_axis, plane_axes,
 };
 pub use spatial::coords::{
     BlockPos, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, LocalPos, WORLD_HALF_EXTENT, WORLD_MAX_Y,

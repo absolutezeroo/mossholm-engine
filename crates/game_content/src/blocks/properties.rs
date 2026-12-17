@@ -178,15 +178,16 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
             values,
         });
     }
-    let (support, connects) = super::components::type_facts(block);
+    let connects = super::components::type_connects(block);
+    let support_on = super::components::type_support_on(block);
     let def = BlockTypeDef {
         name: name.to_owned(),
         properties: definitions,
         default: default_numbers,
         aliases: block.aliases.clone(),
         value_aliases,
-        support,
         connects,
+        support_on,
         shapes: Vec::new(),
     };
     if let Some(key) = def

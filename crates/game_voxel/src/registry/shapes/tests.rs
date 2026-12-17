@@ -49,6 +49,7 @@ fn slab_bottom() -> StateShapes {
             FaceSupport::None,
         ],
         occludes: 1 << Face::NegY as u8,
+        needs: None,
     }
 }
 

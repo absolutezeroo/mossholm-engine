@@ -254,6 +254,36 @@ pub struct StateShapes {
     pub support: [FaceSupport; 6],
     /// Bit `f` set: face `f` fully hides the neighbour's face it touches.
     pub occludes: u8,
+    /// What the state needs to stand, if anything (step B3-5a): the `requires_support`
+    /// component, turned with the state.
+    pub needs: Option<Need>,
+}
+
+/// What a state needs to stand (step B3-5a, ADR 0034 decision 2): the neighbour across its
+/// `face` (world axes, after the state's turn) must offer, on the face touching it, a support
+/// covering `area` (a footprint in the face plane's world axes, which touching faces share).
+/// Checked when the block is placed (shared, predicted) and when that neighbour changes (the
+/// server breaks it).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct Need {
+    pub face: Face,
+    /// Never [`FaceSupport::None`] (that needs nothing: no `Need` at all).
+    pub area: FaceSupport,
+}
+
+impl FaceSupport {
+    /// Whether this offered support covers `needed`: a full face covers anything, a footprint
+    /// covers the footprints inside it, nothing covers only nothing.
+    #[must_use]
+    pub fn covers(self, needed: Self) -> bool {
+        match (self, needed) {
+            (_, Self::None) | (Self::Full, _) => true,
+            (Self::None, _) | (Self::Footprint(_), Self::Full) => false,
+            (Self::Footprint(offered), Self::Footprint(area)) => {
+                offered.0.iter().zip(area.0).all(|(o, a)| o & a == a)
+            }
+        }
+    }
 }
 
 /// All six faces in [`StateShapes::occludes`].
@@ -449,6 +479,14 @@ impl StateShapes {
         for support in &mut self.support {
             *support = support.normalized();
         }
+        // An empty area needs nothing.
+        self.needs = self
+            .needs
+            .map(|need| Need {
+                area: need.area.normalized(),
+                ..need
+            })
+            .filter(|need| need.area != FaceSupport::None);
         self
     }
 
@@ -466,6 +504,7 @@ impl StateShapes {
                 FaceSupport::None
             }; 6],
             occludes: if opaque { ALL_FACES } else { 0 },
+            needs: None,
         }
     }
 }

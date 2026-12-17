@@ -280,3 +280,29 @@ fn a_box_is_placed_in_its_cell_exactly() {
         Aabb::block(BlockPos::new(5, -7, 0))
     );
 }
+
+/// Step B3-5a: an offered support covers a need when it holds every square of it.
+#[test]
+fn a_support_covers_the_needs_inside_it() {
+    let rows = |pattern: u16, from: usize, to: usize| {
+        let mut rows = [0; 16];
+        rows[from..to].fill(pattern);
+        FaceSupport::Footprint(Footprint(rows))
+    };
+    let centre = rows(0x0180, 7, 9);
+    let post = rows(0x03C0, 6, 10);
+    for (offered, needed, covers) in [
+        (FaceSupport::Full, FaceSupport::Full, true),
+        (FaceSupport::Full, centre, true),
+        (post, centre, true),
+        (centre, post, false),
+        (post, FaceSupport::Full, false),
+        (FaceSupport::None, centre, false),
+        (FaceSupport::None, FaceSupport::None, true),
+        (rows(0xFF00, 0, 16), rows(0x00FF, 0, 16), false),
+        // Overlapping without holding all of it: not covered.
+        (rows(0x00F0, 0, 16), rows(0x0180, 0, 16), false),
+    ] {
+        assert_eq!(offered.covers(needed), covers, "{offered:?} {needed:?}");
+    }
+}

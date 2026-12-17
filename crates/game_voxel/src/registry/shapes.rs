@@ -11,7 +11,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::shape::{FaceSupport, Footprint, Shape, StateShapes};
+use crate::shape::{FaceSupport, Footprint, Need, Shape, StateShapes};
+use crate::spatial::raycast::Face;
 
 /// Index of the empty shape in every registry.
 pub const EMPTY_SHAPE: u16 = 0;
@@ -31,6 +32,11 @@ pub struct ShapeSet {
     /// Per face: [`SUPPORT_NONE`], [`SUPPORT_FULL`] or 2 + a footprint index.
     pub support: [u16; 6],
     pub occludes: u8,
+    /// What the state needs to stand (step B3-5a): 0 nothing, else 1 + the `Face` index.
+    pub needs: u8,
+    /// The needed area as a support reference ([`SUPPORT_FULL`] or 2 + a footprint index);
+    /// [`SUPPORT_NONE`] when `needs` is 0.
+    pub needs_area: u16,
 }
 
 /// The tables, and the index of each value already in them.
@@ -88,11 +94,17 @@ impl ShapeTables {
         for (slot, face) in support.iter_mut().zip(&shapes.support) {
             *slot = self.intern_support(face)?;
         }
+        let (needs, needs_area) = match shapes.needs {
+            Some(need) => (need.face as u8 + 1, self.intern_support(&need.area)?),
+            None => (0, SUPPORT_NONE),
+        };
         let set = ShapeSet {
             collision: self.intern_shape(&shapes.collision)?,
             selection: self.intern_shape(&shapes.selection)?,
             support,
             occludes: shapes.occludes,
+            needs,
+            needs_area,
         };
         intern(&mut self.sets, &mut self.set_index, &set)
     }
@@ -138,7 +150,17 @@ impl ShapeTables {
             selection: self.shape(set.selection).clone(),
             support: set.support.map(|reference| self.support(reference)),
             occludes: set.occludes,
+            needs: self.need(set),
         }
+    }
+
+    /// What set `set` needs to stand.
+    pub fn need(&self, set: ShapeSet) -> Option<Need> {
+        let face = *Face::ALL.get(usize::from(set.needs.checked_sub(1)?))?;
+        Some(Need {
+            face,
+            area: self.support(set.needs_area),
+        })
     }
 }
 

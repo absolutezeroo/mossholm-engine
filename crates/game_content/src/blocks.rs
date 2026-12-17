@@ -199,6 +199,54 @@ pub fn validate(pack: &PackManifest, blocks: &[BlockEntry]) -> Vec<ContentError>
         }
         errors.extend(components::check(pack, block));
     }
+    // The blocks a `requires_support` names in `on` (step B3-5a): blocks of the pack, each
+    // once, and all lists together at most one name per block of the pack (the snapshot's
+    // bound is one per id, and a pack has at least one id per block: what loads here always
+    // makes a snapshot clients accept).
+    let mut on_left = blocks.len();
+    for block in blocks {
+        for placed in &block.components {
+            let Component::RequiresSupport { on, .. } = &placed.component else {
+                continue;
+            };
+            for (index, name) in on.iter().enumerate() {
+                let problem = if !seen.contains(name.as_str()) {
+                    Some(format!(
+                        "`on` names `{name}`, which is no block of the pack"
+                    ))
+                } else if on.get(..index).is_some_and(|before| before.contains(name)) {
+                    Some(format!("`on` names `{name}` twice"))
+                } else {
+                    None
+                };
+                if let Some(message) = problem {
+                    errors.push(ContentError::Component {
+                        file: block.file.clone(),
+                        line: placed.line,
+                        col: placed.col,
+                        at: "requires_support".to_owned(),
+                        message,
+                    });
+                }
+            }
+            if let Some(left) = on_left.checked_sub(on.len()) {
+                on_left = left;
+            } else {
+                on_left = 0;
+                errors.push(ContentError::Component {
+                    file: block.file.clone(),
+                    line: placed.line,
+                    col: placed.col,
+                    at: "requires_support".to_owned(),
+                    message: format!(
+                        "the `on` lists of the pack name more blocks in all than the pack has \
+                         ({}): name fewer",
+                        blocks.len()
+                    ),
+                });
+            }
+        }
+    }
     // Block aliases (step B1-4): valid names, never a defined block, claimed once.
     let mut claimed: BTreeMap<&str, &str> = BTreeMap::new();
     for block in blocks {

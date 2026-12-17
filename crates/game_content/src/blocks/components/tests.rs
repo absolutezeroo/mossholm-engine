@@ -416,8 +416,15 @@ fn support_and_connection_groups_compile_into_the_type() {
     );
     assert!(registry.connects(fence, gate) && registry.connects(gate, fence));
     assert!(!registry.connects(fence, stone) && !registry.connects(stone, stone));
-    assert_eq!(registry.support(flower), game_voxel::Support::Below);
-    assert_eq!(registry.support(fence), game_voxel::Support::None);
+    // Step B3-5a: what a state needs to stand (the whole face below by default).
+    assert_eq!(
+        registry.required_support(flower),
+        Some(game_voxel::Need {
+            face: game_voxel::Face::NegY,
+            area: game_voxel::FaceSupport::Full,
+        })
+    );
+    assert_eq!(registry.required_support(fence), None);
     let found = errors(&[
         block(
             "badgroup",
@@ -449,6 +456,63 @@ fn support_and_connection_groups_compile_into_the_type() {
         "`requires_support` is the same for every state: it belongs in the root `components` list",
     );
     assert_has(&found, &format!("{CORE_DIR}/blocks/side.ron:1:"));
+}
+
+/// Step B3-5a: `on` names the blocks a type stands on, blocks of the pack, each once; a bad
+/// name is reported at its component's line.
+#[test]
+fn the_blocks_a_type_stands_on_are_blocks_of_the_pack() {
+    let registry = load(&[
+        block("dirt", "(color: (1, 1, 1))"),
+        block(
+            "flower",
+            r#"(solid: false, color: (1, 1, 1), components: [requires_support(side: below, on: ["mossholm:grass", "mossholm:dirt"])])"#,
+        ),
+        block("grass", "(color: (1, 1, 1))"),
+        block("stone", "(color: (1, 1, 1))"),
+    ])
+    .unwrap();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    let flower = id("mossholm:flower");
+    // Sorted whatever the file's order.
+    assert_eq!(
+        registry.support_on(flower),
+        ["mossholm:dirt".to_owned(), "mossholm:grass".to_owned()]
+    );
+    assert!(registry.stands_on(flower, id("mossholm:dirt")));
+    assert!(registry.stands_on(flower, id("mossholm:grass")));
+    assert!(!registry.stands_on(flower, id("mossholm:stone")));
+    let found = errors(&[
+        block("dirt", "(color: (1, 1, 1))"),
+        block(
+            "flower",
+            "(solid: false, color: (1, 1, 1), components: [\n  requires_support(side: below, on: [\"mossholm:dirt\", \"mossholm:dirt\", \"mossholm:moss\"]),\n])",
+        ),
+    ]);
+    assert_has(&found, &format!("{CORE_DIR}/blocks/flower.ron:2:"));
+    assert_has(&found, "`on` names `mossholm:dirt` twice");
+    assert_has(
+        &found,
+        "`on` names `mossholm:moss`, which is no block of the pack",
+    );
+    // All lists together name at most one block per block of the pack (the snapshot's bound,
+    // review of B3-5a): three blocks with air, four names in all, refused at the list that
+    // crosses it.
+    let found = errors(&[
+        block(
+            "dirt",
+            r#"(color: (1, 1, 1), components: [requires_support(side: below, on: ["mossholm:air", "mossholm:flower"])])"#,
+        ),
+        block(
+            "flower",
+            "(solid: false, color: (1, 1, 1), components: [\n  requires_support(side: below, on: [\"mossholm:dirt\", \"mossholm:flower\"]),\n])",
+        ),
+    ]);
+    assert_has(&found, &format!("{CORE_DIR}/blocks/flower.ron:2:"));
+    assert_has(
+        &found,
+        "the `on` lists of the pack name more blocks in all than the pack has (3)",
+    );
 }
 
 /// The owner's audit, F04-A: one type using every B1 component at once (a trait of four
@@ -503,7 +567,10 @@ fn the_audit_fixture_uses_every_component_and_its_limits_hold() {
             .and_then(|id| registry.name(id)),
         Some("mossholm:fixture[active=false,facing=north,half=bottom,level=0]")
     );
-    assert_eq!(registry.support(states[0]), game_voxel::Support::Below);
+    assert_eq!(
+        registry.required_support(states[0]).map(|need| need.face),
+        Some(game_voxel::Face::NegY)
+    );
     // Step B3-1b: every state declares shapes; a slab collides, so all stay solid; its top is
     // offered where the slab is flipped up (32) or the permutation names it (levels 2 and 3
     // of the bottom half: 16).

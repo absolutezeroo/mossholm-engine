@@ -78,8 +78,20 @@ pub enum Component {
     /// A placed block may take this block's cell (grass, snow layer): shared.
     Replaceable,
     /// The block needs a support (step B1-10): refused where it has none, broken by the server
-    /// when it loses it. Per type (root list only).
-    RequiresSupport { side: SupportSide },
+    /// when it loses it. `side` is a side of the block's local frame, turned with each state;
+    /// `area` the part of that face the neighbour must offer (step B3-5a): `full` (the
+    /// default, written or not) or `area([(u0, v0, u1, v1)])` as in `support`. Per type (root
+    /// list only).
+    RequiresSupport {
+        side: SupportSide,
+        #[serde(default)]
+        area: Option<SupportSpec>,
+        /// The blocks it may stand on (`on: ["mossholm:dirt", "mossholm:grass"]`, full names,
+        /// each a block of the pack; step B3-5a); empty or left out: any block offering the
+        /// area.
+        #[serde(default)]
+        on: Vec<String>,
+    },
     /// The block connects to the blocks of its group (`namespace:name`, any pack's: fences
     /// of two mods may share one), for the shapes of B3. Per type (root list only).
     Connects { group: String },
@@ -117,12 +129,23 @@ pub enum Family {
     Axis,
 }
 
-/// Where a `requires_support` block's support is (more sides come with wall mounting).
+/// Where a `requires_support` block's support is, in its local frame (more sides come with
+/// wall mounting).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SupportSide {
-    /// The block right below: a `SOLID` one.
+    /// The block below its bottom face (up when its state is turned upside down).
     Below,
+}
+
+impl SupportSide {
+    /// The face of the local frame this side is.
+    #[must_use]
+    pub const fn local_face(self) -> LocalFace {
+        match self {
+            Self::Below => LocalFace::Down,
+        }
+    }
 }
 
 /// A script's parameter: plain data a WIT record can hold (ADR 0013: no float).
@@ -253,26 +276,40 @@ pub(super) fn all_properties(block: &BlockEntry) -> BTreeMap<String, PropertyKin
     properties
 }
 
-/// What the block needs to stand and its connection group, from its root components.
-pub(super) fn type_facts(block: &BlockEntry) -> (game_voxel::Support, Option<String>) {
-    let mut support = game_voxel::Support::None;
+/// The blocks it may stand on (`requires_support`'s `on`), sorted and each once.
+pub(super) fn type_support_on(block: &BlockEntry) -> Vec<String> {
+    let mut on: Vec<String> = block
+        .components
+        .iter()
+        .filter_map(|placed| match &placed.component {
+            Component::RequiresSupport { on, .. } => Some(on.clone()),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    on.sort();
+    on.dedup();
+    on
+}
+
+/// The block's connection group, from its root components (what it needs to stand is each
+/// state's, compiled with its shapes since step B3-5a: `shapes::compile`).
+pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
     let mut connects = None;
     for placed in &block.components {
         match &placed.component {
-            Component::RequiresSupport {
-                side: SupportSide::Below,
-            } => support = game_voxel::Support::Below,
             Component::Connects { group } => connects = Some(group.clone()),
             Component::Orientable { .. }
             | Component::Half
             | Component::Slab
             | Component::Replaceable
+            | Component::RequiresSupport { .. }
             | Component::Shape { .. }
             | Component::Support { .. }
             | Component::Script { .. } => {}
         }
     }
-    (support, connects)
+    connects
 }
 
 /// The block's default values: its traits' defaults, then those its file declares.

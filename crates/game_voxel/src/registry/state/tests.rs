@@ -36,7 +36,7 @@ fn air_type() -> BlockTypeDef {
         aliases: Vec::new(),
         value_aliases: Vec::new(),
         connects: None,
-        support: Support::None,
+        support_on: Vec::new(),
         shapes: Vec::new(),
     }
 }
@@ -52,7 +52,7 @@ fn furnace_type() -> BlockTypeDef {
         aliases: Vec::new(),
         value_aliases: Vec::new(),
         connects: None,
-        support: Support::None,
+        support_on: Vec::new(),
         shapes: Vec::new(),
     }
 }
@@ -163,7 +163,7 @@ fn bad_types_and_keys_are_refused() {
         aliases: Vec::new(),
         value_aliases: Vec::new(),
         connects: None,
-        support: Support::None,
+        support_on: Vec::new(),
         shapes: Vec::new(),
     };
     let refused = |def: BlockTypeDef| BlockRegistry::with_types(vec![air()], vec![air_type(), def]);
@@ -257,7 +257,7 @@ fn arbitrary_type() -> impl Strategy<Value = BlockTypeDef> {
             aliases: Vec::new(),
             value_aliases: Vec::new(),
             connects: None,
-            support: Support::None,
+            support_on: Vec::new(),
             shapes: Vec::new(),
         })
     })
@@ -392,4 +392,93 @@ fn a_bad_connection_group_is_refused() {
         RegistryError::Type(TypeError::TextTooLong { .. })
     ));
     assert!(long.to_string().len() < 200);
+}
+
+/// Step B3-5a: a type may name the blocks it stands on (a flower on dirt); the list is sorted,
+/// each name once and each a type of the registry, and a placeholder below still holds it.
+#[test]
+fn the_blocks_a_type_stands_on_are_checked_and_resolved() {
+    use crate::{Face, FaceSupport, Need, StateShapes};
+    let solid = |name: &str| BlockTypeDef {
+        name: name.to_owned(),
+        ..BlockTypeDef::default()
+    };
+    let flower = |on: &[&str]| BlockTypeDef {
+        name: "mossholm:flower".to_owned(),
+        support_on: on.iter().map(|name| (*name).to_owned()).collect(),
+        shapes: vec![StateShapes {
+            needs: Some(Need {
+                face: Face::NegY,
+                area: FaceSupport::Full,
+            }),
+            ..StateShapes::of_flags(false, false, false)
+        }],
+        ..BlockTypeDef::default()
+    };
+    let removed = BlockDef {
+        name: "oldmod:soil".to_owned(),
+        flags: BlockFlags::UNKNOWN_BLOCK,
+        color: [0; 3],
+    };
+    let defs = || {
+        vec![
+            air(),
+            block("mossholm:dirt"),
+            BlockDef {
+                name: "mossholm:flower".to_owned(),
+                flags: BlockFlags::default(),
+                color: [0; 3],
+            },
+            block("mossholm:stone"),
+            removed.clone(),
+        ]
+    };
+    let types = |on: &[&str]| {
+        vec![
+            air_type(),
+            solid("mossholm:dirt"),
+            flower(on),
+            solid("mossholm:stone"),
+        ]
+    };
+    let registry = BlockRegistry::with_types(defs(), types(&["mossholm:dirt"])).unwrap();
+    let id = |name: &str| registry.id_of(name).unwrap();
+    let flower_id = id("mossholm:flower");
+    assert_eq!(registry.support_on(flower_id), ["mossholm:dirt".to_owned()]);
+    assert!(registry.stands_on(flower_id, id("mossholm:dirt")));
+    assert!(!registry.stands_on(flower_id, id("mossholm:stone")));
+    assert!(!registry.stands_on(flower_id, BlockId::AIR));
+    // A block of a removed pack offers a full face and counts as one of them (the audit's
+    // D05: removing a pack never breaks what stood on its blocks); so does an unknown id.
+    assert!(registry.stands_on(flower_id, id("oldmod:soil")));
+    assert!(registry.stands_on(flower_id, BlockId(u16::MAX)));
+    // Without a list, any block offering the face.
+    let any = BlockRegistry::with_types(defs(), types(&[])).unwrap();
+    assert!(any.stands_on(flower_id, any.id_of("mossholm:stone").unwrap()));
+    let refused = |on: &[&str]| BlockRegistry::with_types(defs(), types(on)).unwrap_err();
+    for on in [
+        &["mossholm:stone", "mossholm:dirt"][..],
+        &["mossholm:dirt", "mossholm:dirt"][..],
+        &["no namespace"][..],
+    ] {
+        assert!(
+            matches!(
+                refused(on),
+                RegistryError::Type(TypeError::InvalidSupportBlocks(_))
+            ),
+            "{on:?}"
+        );
+    }
+    assert_eq!(
+        refused(&["mossholm:gravel"]),
+        RegistryError::Type(TypeError::UnknownSupportBlock {
+            block: "mossholm:flower".to_owned(),
+            name: "mossholm:gravel".to_owned(),
+        })
+    );
+    // A placeholder is no type: a list may not name it.
+    assert!(matches!(
+        refused(&["oldmod:soil"]),
+        RegistryError::Type(TypeError::UnknownSupportBlock { .. })
+    ));
 }

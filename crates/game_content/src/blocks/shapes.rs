@@ -32,13 +32,15 @@
 //! - A permutation's `shape` or `support` replaces the root's **whole** (ADR 0033's rule): a
 //!   field it leaves out takes the default above, not the root's value.
 //! - A type declares shapes for all its states or none: only when some list (the root or a
-//!   permutation's) holds `shape` or `support`, so every other block keeps its flags' shapes
+//!   permutation's) holds `shape`, `support` or `requires_support`, so every other block keeps its flags' shapes
 //!   and its bytes in the snapshot. Pack-wide named profiles wait for D05's offline generator
 //!   experiment (the audit's verdict); `full` and `empty` are the engine's.
 
 use std::collections::BTreeMap;
 
-use game_voxel::{BlockTypeDef, Box16, CellTurn, Face, FaceSupport, GRID, Shape, StateShapes};
+use game_voxel::{
+    BlockTypeDef, Box16, CellTurn, Face, FaceSupport, GRID, Need, Shape, StateShapes,
+};
 use serde::Deserialize;
 
 use super::BlockEntry;
@@ -252,9 +254,18 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Half
         | Component::Slab
         | Component::Replaceable
-        | Component::RequiresSupport { .. }
         | Component::Connects { .. }
         | Component::Script { .. } => None,
+        // Step B3-5a: the needed area, checked as a `support` face's.
+        Component::RequiresSupport { side, area, .. } => match area {
+            Some(SupportSpec::None) => Some(
+                "`requires_support` with `area: none` needs nothing: drop the component".to_owned(),
+            ),
+            Some(SupportSpec::Area(rects)) => area_boxes(side.local_face().face(), rects)
+                .err()
+                .map(|why| format!("area: {why}")),
+            Some(SupportSpec::Full) | None => None,
+        },
     }
 }
 
@@ -288,7 +299,8 @@ fn turn_of(values: &BTreeMap<&str, &str>) -> CellTurn {
     flip.then(orientation)
 }
 
-/// Whether some list of `block` holds `shape` or `support`: its type then declares shapes.
+/// Whether some list of `block` holds `shape`, `support` or `requires_support`: its type then
+/// declares shapes.
 fn declares_shapes(block: &BlockEntry) -> bool {
     block
         .components
@@ -297,7 +309,9 @@ fn declares_shapes(block: &BlockEntry) -> bool {
         .any(|placed| {
             matches!(
                 placed.component,
-                Component::Shape { .. } | Component::Support { .. }
+                Component::Shape { .. }
+                    | Component::Support { .. }
+                    | Component::RequiresSupport { .. }
             )
         })
 }
@@ -362,6 +376,7 @@ fn state_shapes(
     values: &BTreeMap<&str, &str>,
 ) -> Result<StateShapes, String> {
     let (mut collision, mut selection, mut faces) = (None, None, None);
+    let mut requires = None;
     for component in components {
         match component {
             Component::Shape {
@@ -369,11 +384,13 @@ fn state_shapes(
                 selection: s,
             } => (collision, selection) = (c.as_ref(), s.as_ref()),
             Component::Support { faces: f } => faces = Some(f),
+            Component::RequiresSupport { side, area, .. } => {
+                requires = Some((*side, area.as_ref()));
+            }
             Component::Orientable { .. }
             | Component::Half
             | Component::Slab
             | Component::Replaceable
-            | Component::RequiresSupport { .. }
             | Component::Connects { .. }
             | Component::Script { .. } => {}
         }
@@ -453,11 +470,28 @@ fn state_shapes(
     } else {
         0
     };
+    // Step B3-5a: what it needs to stand, its local side and area turned like its shapes.
+    let needs = match requires {
+        None => None,
+        Some((side, area)) => {
+            let local = side.local_face().face();
+            let face = turn.face(local);
+            let area = match area {
+                None | Some(SupportSpec::Full) => FaceSupport::Full,
+                Some(SupportSpec::None) => FaceSupport::None,
+                Some(SupportSpec::Area(rects)) => area_boxes(local, rects)?
+                    .turned(turn)
+                    .map_or(FaceSupport::None, |area| area.face_support(face)),
+            };
+            Some(Need { face, area })
+        }
+    };
     Ok(StateShapes {
         collision,
         selection,
         support,
         occludes,
+        needs,
     })
 }
 

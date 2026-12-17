@@ -43,39 +43,17 @@ pub struct BlockTypeDef {
     pub default: Vec<u16>,
     pub aliases: Vec<String>,
     pub value_aliases: Vec<ValueAlias>,
-    /// What the block needs to stand (the `requires_support` component, step B1-10).
-    pub support: Support,
     /// The connection group (`namespace:name`) of the `connects` component, if any: blocks of
     /// one group connect to each other (fences, walls; their shapes come with B3).
     pub connects: Option<String>,
+    /// The block types it may stand on, if its `requires_support` names them (`on`, step
+    /// B3-5a: a flower on dirt or grass), sorted and each once; empty: any block offering the
+    /// needed area. Each must name a type of the registry.
+    pub support_on: Vec<String>,
     /// Each state's shapes (ADR 0034, step B3-1a), in state index order; empty for a type
     /// that declares none: its states keep the meaning of their flags
     /// ([`StateShapes::of_flags`]).
     pub shapes: Vec<StateShapes>,
-}
-
-/// What a block needs to stand (ADR 0033, step B1-10): checked when it is placed (shared,
-/// predicted) and when its support changes (the server breaks it). The snapshot carries it as
-/// one byte (`as u8`); a new variant is appended.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
-pub enum Support {
-    /// Stands anywhere.
-    #[default]
-    None = 0,
-    /// Needs a `SOLID` block right below it (a flower, a snow layer, a floor torch).
-    Below = 1,
-}
-
-impl Support {
-    /// The support of byte `byte`, if it names one.
-    #[must_use]
-    pub const fn from_byte(byte: u8) -> Option<Self> {
-        match byte {
-            0 => Some(Self::None),
-            1 => Some(Self::Below),
-            _ => None,
-        }
-    }
 }
 
 /// A removed value of a property and the current value its keys resolve to.
@@ -151,6 +129,10 @@ pub enum TypeError {
     ShapeCount(String),
     #[error("block type {0:?}: an occlusion names a face past the sixth")]
     BadOcclusion(String),
+    #[error("block type {0:?}: the blocks it stands on are unsorted, repeated or invalid")]
+    InvalidSupportBlocks(String),
+    #[error("block type {block:?} stands on {name:?}, which is no block type")]
+    UnknownSupportBlock { block: String, name: String },
 }
 
 /// A block type's tables.
@@ -165,8 +147,10 @@ pub(super) struct TypeEntry {
     pub(super) states: Vec<BlockId>,
     pub(super) aliases: Vec<String>,
     pub(super) value_aliases: Vec<ValueAlias>,
-    pub(super) support: Support,
     pub(super) connects: Option<String>,
+    pub(super) support_on: Vec<String>,
+    /// `support_on` resolved, sorted (filled once every type is known).
+    pub(super) support_types: Vec<BlockType>,
     /// As declared (empty: the flags' meaning).
     pub(super) shapes: Vec<StateShapes>,
     /// Per state index, its set in the registry's shape tables (filled with the registry's,
@@ -186,6 +170,7 @@ impl TypeEntry {
             .flat_map(|property| std::iter::once(&property.name).chain(&property.values))
             .chain(std::iter::once(&def.name))
             .chain(def.connects.as_ref())
+            .chain(&def.support_on)
             .map(String::len)
             .max()
             .unwrap_or(0);
@@ -202,6 +187,12 @@ impl TypeEntry {
             .is_some_and(|group| !is_valid_name(group))
         {
             return Err(TypeError::InvalidGroup(name));
+        }
+        // Sorted and each once (one encoding per list), each a block name.
+        if !def.support_on.iter().all(|other| is_valid_name(other))
+            || def.support_on.windows(2).any(|pair| pair[0] >= pair[1])
+        {
+            return Err(TypeError::InvalidSupportBlocks(name));
         }
         if def.properties.len() > MAX_PROPERTIES {
             return Err(TypeError::TooManyProperties(name));
@@ -287,8 +278,9 @@ impl TypeEntry {
             states: Vec::with_capacity(count),
             aliases: def.aliases,
             value_aliases: def.value_aliases,
-            support: def.support,
             connects: def.connects,
+            support_on: def.support_on,
+            support_types: Vec::new(),
             // Each face support in its one form: two contents that mean the same are equal.
             shapes: def
                 .shapes
@@ -311,8 +303,8 @@ impl TypeEntry {
             default,
             aliases: self.aliases.clone(),
             value_aliases: self.value_aliases.clone(),
-            support: self.support,
             connects: self.connects.clone(),
+            support_on: self.support_on.clone(),
             shapes: self.shapes.clone(),
         }
     }

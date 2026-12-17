@@ -516,3 +516,54 @@ fn a_slab_row_from_before_the_trait_resolves_to_its_bottom_state() {
         Some("mossholm:slab[slab=bottom]")
     );
 }
+
+/// Step B3-5a: what a state needs to stand turns with it (here upside down), its area too.
+#[test]
+fn a_needed_support_turns_with_its_state() {
+    let registry = load(
+        "torch",
+        "(solid: false, opaque: false, color: (1, 2, 3), components: [half, \
+         requires_support(side: below, area: area([(7, 4, 9, 6)]))])",
+    )
+    .unwrap();
+    let state = |half: &str| id(&registry, &format!("mossholm:torch[half={half}]"));
+    let bottom = registry.required_support(state("bottom")).unwrap();
+    assert_eq!(bottom.face, Face::NegY);
+    // u = x 7..9, v = z 4..6 on the floor; flipped, the same columns on the ceiling (z kept).
+    assert_eq!(bottom.area, area(7, 4, 9, 6));
+    let top = registry.required_support(state("top")).unwrap();
+    assert_eq!((top.face, top.area), (Face::PosY, area(7, 4, 9, 6)));
+    // Without an area, the whole face; without the component, nothing.
+    let flower = load(
+        "flower",
+        "(solid: false, opaque: false, color: (1, 2, 3), components: [requires_support(side: below)])",
+    )
+    .unwrap();
+    assert_eq!(
+        flower
+            .required_support(id(&flower, "mossholm:flower"))
+            .map(|need| need.area),
+        Some(FaceSupport::Full)
+    );
+}
+
+#[test]
+fn a_needed_area_is_checked_where_it_is_written() {
+    for (component, expected) in [
+        (
+            "requires_support(side: below, area: none)",
+            "needs nothing: drop the component",
+        ),
+        (
+            "requires_support(side: below, area: area([(4, 4, 4, 8)]))",
+            "area: the rectangle (4, 4, 4, 8) is empty",
+        ),
+    ] {
+        let found = errors(
+            "bad",
+            &format!("(color: (1, 2, 3), components: [{component}])"),
+        );
+        assert_has(&found, expected);
+        assert_eq!(found.len(), 1, "{found:#?}");
+    }
+}
