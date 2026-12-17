@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted
 date: 2026-12-17
 decision-makers: project owner
 consulted: the owner's engine audit (docs/MOSSHOLM_AUDIT_CONCEPTION_V3.md, D01 and D02), reports/Slab placement study.md
