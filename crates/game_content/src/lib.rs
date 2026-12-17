@@ -12,7 +12,9 @@
 //!
 //! [`ContentReport`] is the off-game content report (owner's audit V3, D05 and D11): ids,
 //! preimage bytes and longest keys against the format's caps, per block type, and
-//! [`compare_reports`] lists what an update of a pack risks.
+//! [`compare_reports`] lists what an update of a pack risks. [`describe_state`] is what the
+//! registry says of one state (key, flags, offered support per face): the report's per-state
+//! lines, and the client's block inspector later.
 //!
 //! [`config`] holds the shared helpers of the layered configuration (ADR 0020): the same RON
 //! parsing and error collection, applied to `server.ron`, `world.ron` and `client.ron`.
@@ -22,6 +24,7 @@ mod blocks;
 mod character;
 pub mod config;
 mod content_hash;
+mod describe;
 mod listing;
 mod pack;
 mod report;
@@ -35,16 +38,18 @@ pub use appearance::{
     Tint, TolerantAppearances, load_core_appearances, parse_core_appearances,
 };
 pub use blocks::{
-    BlockEntry, BlockTableError, Component, Family, HowResolved, LocalFace, MAX_COMPONENT_BYTES,
-    MAX_COMPONENTS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, Permutation, Placed, Resolution, Scope,
-    ScriptParam, ShapeSpec, SupportSide, SupportSpec, UNKNOWN_BLOCK_COLOR, WorldBlocks,
-    assign_block_ids, build_core_registry, load_core_pack, scope, validate,
+    BlockEntry, BlockTableError, Component, Family, HowResolved, LoadedPack, LocalFace,
+    MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, Permutation, Placed,
+    Resolution, Scope, ScriptParam, ShapeSpec, SupportSide, SupportSpec, UNKNOWN_BLOCK_COLOR,
+    WorldBlocks, assign_block_ids, build_core_registry, load_core_pack,
+    load_core_pack_with_sources, scope, validate,
 };
 pub use character::{
     CharacterDef, CharacterDefaults, KeyColor, MAX_PALETTE_COLORS, PartDef, load_character,
     parse_character, validate_character,
 };
 pub use content_hash::{CONTENT_HASH_VERSION, ContentHash, content_hash, encode_preimage};
+pub use describe::{FACE_NAMES, StateDescription, describe_state, flag_names, support_name};
 pub use listing::folder_listing;
 pub use pack::{CORE_PACK_ID, Dependency, PackManifest, is_valid_pack_id, parse_manifest};
 pub use report::{
@@ -165,6 +170,16 @@ pub enum ContentError {
     /// A syntax or type error in one file of a folder (`content/mossholm/blocks/stone.ron:3:5`).
     #[error("{file}:{error}")]
     Parse { file: String, error: ParseError },
+    /// An appearance file names a texture the pack does not have (owner's audit V3, O01-a):
+    /// `at` is `file:line: field`, `block` the block the file draws, `expected` the resource
+    /// that would provide it (`content/mossholm/assets/textures/blocks/cobblestone.png`).
+    #[error("{at}: block `{block}`: unknown texture `{texture}`, expected the file `{expected}`")]
+    UnknownTexture {
+        at: String,
+        block: String,
+        texture: String,
+        expected: String,
+    },
 }
 
 /// Why a pack could not become a registry. The `Display` names the file.

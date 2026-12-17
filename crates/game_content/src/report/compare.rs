@@ -1,8 +1,9 @@
 //! What an update of a pack changes, from the reports of its old and new versions (audit D11,
 //! "Que risque une mise à jour ?"): totals, block types added or removed (and whether an
 //! alias claims the removed one), properties and values (how stored keys will resolve, as
-//! `assign_block_ids` does), states, shapes, supports, connections and aliases. A change a
-//! world's stored rows may not survive as they were is marked as a risk.
+//! `assign_block_ids` does), states, shapes, supports, connections, aliases, and per-state
+//! flags (a note). A change a world's stored rows may not survive as they were is marked as a
+//! risk.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -92,6 +93,12 @@ pub enum Change {
         block: String,
         alias: String,
     },
+    /// The flags of `states` of its states (compared by canonical key, those in both reports)
+    /// changed (`SOLID`, `BREAKABLE`, `PLACEABLE`...): a note, the per-state lines say which.
+    FlagsChanged {
+        block: String,
+        states: usize,
+    },
 }
 
 impl Change {
@@ -115,7 +122,8 @@ impl Change {
             | Self::DefaultChanged { .. }
             | Self::StatesChanged { .. }
             | Self::ConnectsChanged { .. }
-            | Self::AliasAdded { .. } => false,
+            | Self::AliasAdded { .. }
+            | Self::FlagsChanged { .. } => false,
         }
     }
 }
@@ -211,6 +219,9 @@ impl fmt::Display for Change {
                 f,
                 "{block}: alias removed: {alias}; rows stored under it no longer resolve here"
             ),
+            Self::FlagsChanged { block, states } => {
+                write!(f, "{block}: flags changed on {states} state(s)")
+            }
         }
     }
 }
@@ -376,6 +387,26 @@ fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
                 alias: alias.clone(),
             });
         }
+    }
+    let old_flags: BTreeMap<&str, &[String]> = old
+        .state_details
+        .iter()
+        .map(|state| (state.key.as_str(), state.flags.as_slice()))
+        .collect();
+    let states = new
+        .state_details
+        .iter()
+        .filter(|state| {
+            old_flags
+                .get(state.key.as_str())
+                .is_some_and(|flags| *flags != state.flags.as_slice())
+        })
+        .count();
+    if states > 0 {
+        changes.push(Change::FlagsChanged {
+            block: block(),
+            states,
+        });
     }
 }
 

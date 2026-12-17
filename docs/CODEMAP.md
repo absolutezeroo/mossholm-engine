@@ -44,7 +44,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_protocol::world`, `game_persistence::chunk::blob`, `game_persistence::writer::load`, `game_server::world`
 - **`chunk::storage`** `crates/game_voxel/src/chunk/storage.rs`: Paletted chunk storage (ADR 0005).
   - uses: `spatial::coords`
-  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `mesher`, `mesher::greedy`, `registry`, `game_content::appearance`, `game_content::blocks::ids`, `game_content::report`, `game_protocol::edit`, `game_protocol::world` and 23 more
+  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `mesher`, `mesher::greedy`, `registry`, `game_content::appearance`, `game_content::blocks::ids`, `game_content::describe`, `game_content::report`, `game_protocol::edit` and 24 more
 - **`mesher`** `crates/game_voxel/src/mesher.rs`: Chunk meshers, with 0fps per-vertex ambient occlusion and per-face texture coordinates (ADR 0022).
   - uses: `appearance`, `chunk::storage`, `registry`, `shape`, `spatial::coords`, `spatial::raycast`
   - used by: `mesher::greedy`, `game_client::terrain::chunks`, `game_client::terrain::meshing`
@@ -53,7 +53,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_client::terrain::chunks`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
   - uses: `chunk::storage`, `registry::state`, `shape`, `spatial::raycast`
-  - used by: `mesher`, `mesher::greedy`, `registry::state`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::content_hash`, `game_content::pack` and 30 more
+  - used by: `mesher`, `mesher::greedy`, `registry::state`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::content_hash`, `game_content::describe` and 31 more
 - **`registry::shapes`** `crates/game_voxel/src/registry/shapes.rs`: The registry's shape tables (ADR 0034, step B3-1a): every state's `StateShapes`, deduplicated.
   - uses: `shape`
   - used by: `game_content::content_hash`, `game_content::report`, `game_content::snapshot`
@@ -65,7 +65,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `registry::state`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::snapshot`
 - **`shape`** `crates/game_voxel/src/shape.rs`: Block shapes (ADR 0034, step B3-1a): boxes on a 1/16 grid of a cell, and the four shapes a state has, one per consumer: what stops a body (**collision**), what the aiming ray hits (**selection**), what each face offers a neighbour to stand on (**support**), and which faces fully hide a neighbour's face (**occlusion**).
   - uses: `spatial::coords`, `spatial::fixed`, `spatial::raycast`
-  - used by: `mesher`, `mesher::greedy`, `registry`, `registry::shapes`, `registry::state`, `spatial::raycast`, `game_content::blocks::shapes`, `game_content::report`, `game_content::snapshot`, `game_sim::edit::resolve`, `game_sim::physics::collision`
+  - used by: `mesher`, `mesher::greedy`, `registry`, `registry::shapes`, `registry::state`, `spatial::raycast`, `game_content::blocks::shapes`, `game_content::describe`, `game_content::report`, `game_content::snapshot`, `game_sim::edit::resolve`, `game_sim::physics::collision`
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
@@ -75,7 +75,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `shape`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::physics::collision`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_client::coords`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::units`, `game_server::edit` and 5 more
 - **`spatial::raycast`** `crates/game_voxel/src/spatial/raycast.rs`: Voxel raycast (Amanatides & Woo DDA), modeled on fenomas/fast-voxel-raycast.
   - uses: `shape`, `spatial::coords`
-  - used by: `appearance`, `mesher`, `registry`, `shape`, `spatial::coords`, `game_content::appearance`, `game_content::blocks::shapes`, `game_protocol::edit`, `game_sim::edit::resolve`, `game_sim::placement`, `game_client::debug::overlay`, `game_client::debug::status` and 5 more
+  - used by: `appearance`, `mesher`, `registry`, `shape`, `spatial::coords`, `game_content::appearance`, `game_content::blocks::shapes`, `game_content::describe`, `game_protocol::edit`, `game_sim::edit::resolve`, `game_sim::placement`, `game_client::debug::overlay` and 6 more
 
 ## xtask
 
@@ -98,7 +98,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - used by: `codemap`, `codemap::html`, `codemap::markdown`
 - **`codemap::source`** `crates/xtask/src/codemap/source.rs`: What the code map reads from one Rust file, by a text scan (xtask stays dependency-free, so no `syn`): the first sentence of its `//!` doc, the child modules it declares, its `use` statements and the module paths it names inline (`crate::a::b`, `super::x`, `other::y`).
   - used by: `codemap::model`
-- **`content_report`** `crates/xtask/src/content_report.rs`: `cargo xtask content-report`: the content report of a pack, off-game (owner's audit V3, D05 and D11): ids, preimage bytes, longest keys and texture layers against their caps, per block type, and what changed since a report written earlier.
+- **`content_report`** `crates/xtask/src/content_report.rs`: `cargo xtask content-report`: the content report of a pack, off-game (owner's audit V3, D05, D11 and D12's O01): ids, preimage bytes, longest keys and texture layers against their caps, per block type and per state, with each type's file, what changed since a report written earlier, and the server's start-up checks (appearances, `worldgen.ron`, the registry snapshot; a failed one exits non-zero).
   - uses: `(crate root)`
   - used by: `(crate root)`
 - **`env_check`** `crates/xtask/src/env_check.rs`: `cargo xtask env-check`: the mechanical part of INV-22 (ADR 0020).
@@ -140,7 +140,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `report`, `game_client::content`, `game_client::terrain::chunks`, `game_client::terrain::textures`
 - **`blocks`** `crates/game_content/src/blocks.rs`: `blocks/<name>.ron`: block definitions (one per file), their validation, and the `core` registry; a world's own ids from its persisted name table (`ids.rs`, ADR 0009).
   - uses: `game_voxel::registry`, `game_voxel::registry::state`, `(crate root)`, `blocks::components`, `blocks::components::parse`, `blocks::properties`, `pack`
-  - used by: `blocks::components`, `blocks::components::parse`, `blocks::properties`, `blocks::shapes`, `game_client::content`, `game_server::startup`
+  - used by: `blocks::components`, `blocks::components::parse`, `blocks::properties`, `blocks::shapes`, `report`, `game_client::content`, `game_server::startup`
 - **`blocks::components`** `crates/game_content/src/blocks/components.rs`: Block components (step B1-6a, ADR 0033, `reports/Composants de blocs modulaires.md`): the `components` and `permutations` fields of a block file, parsed with a position for every error, and checked (every error collected).
   - uses: `game_voxel::registry`, `game_voxel::registry::state`, `(crate root)`, `blocks`, `blocks::properties`, `blocks::shapes`, `pack`
   - used by: `blocks`, `blocks::components::parse`, `blocks::properties`, `blocks::shapes`
@@ -177,15 +177,18 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 - **`content_hash`** `crates/game_content/src/content_hash.rs`: The content hash of a block registry (ADR 0012): BLAKE3 of one `CONTENT_HASH_VERSION` byte followed by the postcard encoding of the definitions in id order (name, flags, map colour), then (version 2, step B1-5, ADR 0033) the block types (name, properties with their values, default, support and connection group, step B1-10, the declared shape set of each state, step B3-1a), the state each id names, and the shape tables (ADR 0034).
   - uses: `game_voxel::registry`, `game_voxel::registry::shapes`, `game_voxel::registry::state`
   - used by: `snapshot`, `game_client::net::pre_game`, `game_server::world::database`
+- **`describe`** `crates/game_content/src/describe.rs`: What the registry says of one block state (owner's audit V3, D12: O01-b, reused by O02's block inspector): its canonical key, id, flags and the support each face offers.
+  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::raycast`
+  - used by: `report`
 - **`listing`** `crates/game_content/src/listing.rs`: How a folder of definitions is listed for the loaders (`blocks/`, `assets/blocks/`, `assets/textures/blocks/`): the pure half of the callers' `read_dir`, so the server, the client and the tools list folders the same way.
   - used by: `game_client::content`, `game_server::startup`
 - **`pack`** `crates/game_content/src/pack.rs`: `pack.ron`: what a pack is, which version, and what it needs.
   - uses: `game_voxel::registry`, `(crate root)`
   - used by: `appearance`, `blocks`, `blocks::components`, `game_client::character::assets`, `game_client::content`, `game_server::startup`
 - **`report`** `crates/game_content/src/report.rs`: The content report (owner's audit V3, D05 and D11): what a loaded pack costs against the format's caps, per block type, in a canonical text that diffs well, and what changed since an earlier report (`compare.rs`).
-  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::shapes`, `game_voxel::registry::state`, `game_voxel::shape`, `(crate root)`, `appearance`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::shapes`, `game_voxel::registry::state`, `game_voxel::shape`, `(crate root)`, `appearance`, `blocks`, `describe`
   - used by: `report::compare`
-- **`report::compare`** `crates/game_content/src/report/compare.rs`: What an update of a pack changes, from the reports of its old and new versions (audit D11, "Que risque une mise à jour ?"): totals, block types added or removed (and whether an alias claims the removed one), properties and values (how stored keys will resolve, as `assign_block_ids` does), states, shapes, supports, connections and aliases.
+- **`report::compare`** `crates/game_content/src/report/compare.rs`: What an update of a pack changes, from the reports of its old and new versions (audit D11, "Que risque une mise à jour ?"): totals, block types added or removed (and whether an alias claims the removed one), properties and values (how stored keys will resolve, as `assign_block_ids` does), states, shapes, supports, connections, aliases, and per-state flags (a note).
   - uses: `report`
 - **`snapshot`** `crates/game_content/src/snapshot.rs`: The registry snapshot (ADR 0012, amendment of 2026-12-12): what a server sends a client so it plays with the world's block ids, and how the client checks it.
   - uses: `game_voxel::registry`, `game_voxel::registry::shapes`, `game_voxel::registry::state`, `game_voxel::registry::state_key`, `game_voxel::shape`, `content_hash`

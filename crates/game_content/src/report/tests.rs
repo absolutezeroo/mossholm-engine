@@ -1,6 +1,7 @@
 //! The content report on small hand-written packs and on the shipped one: the preimage bytes
-//! add up to the encoder's, states are the product of the properties, the text is pinned, the
-//! RON form reads back, and a comparison lists each edit of a pack.
+//! add up to the encoder's, states are the product of the properties, the text is pinned (with
+//! its provenance and per-state lines), the RON form reads back, and a comparison lists each
+//! edit of a pack.
 
 use game_voxel::{BlockId, BlockNameRow, BlockRegistry};
 
@@ -8,7 +9,10 @@ use super::*;
 use crate::test_support::{
     CORE_APPEARANCE_FILES, CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST, CORE_TEXTURE_FILES,
 };
-use crate::{assign_block_ids, encode_preimage, load_core_appearances, load_core_pack};
+use crate::{
+    LoadedPack, assign_block_ids, encode_preimage, load_core_appearances, load_core_pack,
+    load_core_pack_with_sources,
+};
 
 const AIR: (&str, &str) = ("air.ron", "(solid: false, color: (0, 0, 0))");
 const STONE: (&str, &str) = ("stone.ron", "(color: (1, 1, 1))");
@@ -19,6 +23,21 @@ const LAMP: (&str, &str) = (
 
 fn load(files: &[(&str, &str)]) -> BlockRegistry {
     load_core_pack(CORE_DIR, CORE_MANIFEST, files).unwrap()
+}
+
+/// [`load`] with the manifest and each type's file.
+fn load_pack(files: &[(&str, &str)]) -> LoadedPack {
+    load_core_pack_with_sources(CORE_DIR, CORE_MANIFEST, files).unwrap()
+}
+
+/// `text` with every type's shape digest replaced by `<digest>`.
+fn without_digests(report: &ContentReport) -> String {
+    let mut text = report.to_text();
+    for block in &report.blocks {
+        assert_eq!(block.shapes_digest.len(), 12);
+        text = text.replace(&block.shapes_digest, "<digest>");
+    }
+    text
 }
 
 /// The report's own total, checked against the real encoder and against its parts.
@@ -115,14 +134,12 @@ fn states_are_the_product_of_the_properties_and_the_longest_key_is_kept() {
 
 #[test]
 fn the_text_is_pinned() {
-    let report = ContentReport::new(&load(&[AIR, LAMP, STONE]), None);
-    let mut text = report.to_text();
-    for block in &report.blocks {
-        assert_eq!(block.shapes_digest.len(), 12);
-        text = text.replace(&block.shapes_digest, "<digest>");
-    }
+    let report = ContentReport::of_pack(&load_pack(&[AIR, LAMP, STONE]), None);
+    let text = without_digests(&report);
+    // The test's air keeps the default flags but `solid` (opaque, breakable, placeable).
     let expected = "\
-content report, format 1
+content report, format 2
+packs: mossholm 0.1.0 (single-pack loader: no load order)
 ids: 4 / 65536
 block types: 3
 preimage: 212 / 4194304 bytes (shared 4, shape tables 29)
@@ -131,6 +148,7 @@ shape tables: 2 shapes, 0 footprints, 2 sets
 texture layers: not checked
 
 block mossholm:air
+  defined in mossholm/blocks/air.ron
   states: 1
   ids: 1
   longest key: 12 bytes, mossholm:air
@@ -138,8 +156,10 @@ block mossholm:air
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:air
+  state 0 mossholm:air: OPAQUE BREAKABLE PLACEABLE; offers none on every face
 
 block mossholm:lamp
+  defined in mossholm/blocks/lamp.ron
   states: 2 = lit 2
   property lit: false true (default true)
   ids: 2
@@ -148,8 +168,11 @@ block mossholm:lamp
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:lamp
+  state 1 mossholm:lamp[lit=false]: SOLID OPAQUE BREAKABLE; offers full on every face
+  state 2 mossholm:lamp[lit=true]: SOLID OPAQUE BREAKABLE PLACEABLE; offers full on every face
 
 block mossholm:stone
+  defined in mossholm/blocks/stone.ron
   states: 1
   ids: 1
   longest key: 14 bytes, mossholm:stone
@@ -157,28 +180,56 @@ block mossholm:stone
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:stone
+  state 3 mossholm:stone: SOLID OPAQUE BREAKABLE PLACEABLE; offers full on every face
 ";
     assert_eq!(text, expected);
     // Deterministic: the same files give the same text.
     assert_eq!(
-        ContentReport::new(&load(&[STONE, LAMP, AIR]), None).to_text(),
+        ContentReport::of_pack(&load_pack(&[STONE, LAMP, AIR]), None).to_text(),
         report.to_text()
+    );
+    // From a registry alone: no provenance, the rest unchanged.
+    let bare: String = expected
+        .replace(
+            "packs: mossholm 0.1.0 (single-pack loader: no load order)",
+            "packs: not recorded",
+        )
+        .lines()
+        .filter(|line| !line.starts_with("  defined in "))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    assert_eq!(
+        without_digests(&ContentReport::new(&load(&[AIR, LAMP, STONE]), None)),
+        bare
     );
 }
 
 #[test]
 fn the_ron_form_reads_back_and_another_format_is_refused() {
-    let report = ContentReport::new(&load(CORE_BLOCK_FILES), None);
+    let report = ContentReport::of_pack(&load_pack(CORE_BLOCK_FILES), None);
     let ron = report.to_ron().unwrap();
     assert!(!ron.contains('\r'));
     assert_eq!(ContentReport::from_ron(&ron).unwrap(), report);
-    let other = ron.replacen("format: 1,", "format: 2,", 1);
+    let other = ron.replacen("format: 2,", "format: 1,", 1);
     assert_eq!(
         ContentReport::from_ron(&other),
-        Err(ReportError::Format { found: 2 })
+        Err(ReportError::Format { found: 1 })
+    );
+    // A format 1 file lacks the fields format 2 added: its format is what is reported, not
+    // a missing field.
+    let old = ContentReport::from_ron("(format: 1, ids: 4, blocks: [(name: \"mossholm:air\")])");
+    assert_eq!(old, Err(ReportError::Format { found: 1 }));
+    assert!(
+        old.unwrap_err()
+            .to_string()
+            .starts_with("report format 1, this build reads format 2: write a new one with --out")
     );
     assert!(matches!(
-        ContentReport::from_ron("(format: 1)"),
+        ContentReport::from_ron("(format: 2)"),
+        Err(ReportError::Parse(_))
+    ));
+    assert!(matches!(
+        ContentReport::from_ron("(ids: 4)"),
         Err(ReportError::Parse(_))
     ));
 }
@@ -194,6 +245,7 @@ fn a_comparison_lists_each_edit_of_a_pack() {
     let old = ContentReport::new(
         &load(&[
             AIR,
+            ("brick.ron", "(color: (1, 1, 1))"),
             ("granite.ron", "(color: (1, 1, 1))"),
             (
                 "lamp.ron",
@@ -208,6 +260,7 @@ fn a_comparison_lists_each_edit_of_a_pack() {
     let new = ContentReport::new(
         &load(&[
             AIR,
+            ("brick.ron", "(breakable: false, color: (1, 1, 1))"),
             (
                 "lamp.ron",
                 r#"(color: (1, 1, 1), properties: { "power": int(0, 1) })"#,
@@ -225,8 +278,12 @@ fn a_comparison_lists_each_edit_of_a_pack() {
     let expected = [
         Change::Total {
             what: "ids",
-            old: 7,
-            new: 6,
+            old: 8,
+            new: 7,
+        },
+        Change::FlagsChanged {
+            block: "mossholm:brick".to_owned(),
+            states: 1,
         },
         Change::TypeRemoved {
             name: "mossholm:granite".to_owned(),
@@ -277,6 +334,11 @@ fn a_comparison_lists_each_edit_of_a_pack() {
          through an alias\n"
     ));
     assert!(text.contains("risk  mossholm:plate: shapes changed"));
+    assert!(text.contains("note  mossholm:brick: flags changed on 1 state(s)\n"));
+    // Its flags changed, not its geometry.
+    assert!(!changes.contains(&Change::ShapesChanged {
+        block: "mossholm:brick".to_owned()
+    }));
     // The removed type is claimed by an alias: no risk; without it, a risk.
     let unclaimed = Change::TypeRemoved {
         name: "mossholm:granite".to_owned(),
@@ -291,7 +353,8 @@ fn a_comparison_lists_each_edit_of_a_pack() {
 
 #[test]
 fn the_shipped_pack_reports_with_its_texture_layers() {
-    let registry = load(CORE_BLOCK_FILES);
+    let pack = load_pack(CORE_BLOCK_FILES);
+    let registry = pack.registry.clone();
     let appearances = load_core_appearances(
         CORE_DIR,
         &registry,
@@ -299,7 +362,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
         CORE_TEXTURE_FILES,
     )
     .unwrap();
-    let report = ContentReport::new(&registry, Some(&appearances));
+    let report = ContentReport::of_pack(&pack, Some(&appearances));
     assert_eq!(report.ids, registry.len());
     assert_eq!(report.preimage_bytes, encode_preimage(&registry).len());
     let layers = report.texture_layers.unwrap();
@@ -315,9 +378,37 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
         .unwrap();
     assert_eq!(log.states, 3);
     assert_eq!(log.properties[0].default, "y");
+    let text = report.to_text();
+    assert!(text.contains(&format!("texture layers: {layers} / 256\n")));
+    // Provenance and per-state lines (O01-b).
+    assert!(text.starts_with(
+        "content report, format 2\npacks: mossholm 0.1.0 (single-pack loader: no load order)\n"
+    ));
+    assert!(text.contains(
+        "\nblock mossholm:cobblestone_slab\n  defined in mossholm/blocks/cobblestone_slab.ron\n"
+    ));
+    let bottom = registry
+        .id_of("mossholm:cobblestone_slab[slab=bottom]")
+        .unwrap();
     assert!(
-        report
-            .to_text()
-            .contains(&format!("texture layers: {layers} / 256\n"))
+        text.contains(&format!(
+            "  state {} mossholm:cobblestone_slab[slab=bottom]: SOLID OPAQUE BREAKABLE \
+             PLACEABLE; offers west footprint, east footprint, down full, up none, north \
+             footprint, south footprint\n",
+            bottom.0
+        )),
+        "{text}"
     );
+    // Every type has its file and one line per state.
+    for block in &report.blocks {
+        let file = block.name.replacen("mossholm:", "mossholm/blocks/", 1) + ".ron";
+        assert_eq!(block.defined_in.as_deref(), Some(file.as_str()));
+        assert_eq!(block.state_details.len(), block.states, "{}", block.name);
+    }
+    // D12.2: built twice (another file order), the reports are equal and compare as no change.
+    let mut reversed = CORE_BLOCK_FILES.to_vec();
+    reversed.reverse();
+    let again = ContentReport::of_pack(&load_pack(&reversed), Some(&appearances));
+    assert_eq!(again, report);
+    assert!(compare_reports(&report, &again).is_empty());
 }

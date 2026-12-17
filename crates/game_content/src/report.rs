@@ -12,6 +12,10 @@
 //! (a world's placeholders) and the shape tables. They add up to `encode_preimage(..).len()`
 //! exactly (test `every_preimage_byte_is_attributed`): a layout change that forgets this
 //! module fails there.
+//!
+//! Format 2 (owner's audit V3, O01-b) adds the provenance the registry does not keep (the
+//! pack and its version, each type's file: [`ContentReport::of_pack`]) and one line per state
+//! (canonical key, id, flags, the support each face offers: [`describe_state`]).
 
 mod compare;
 #[cfg(test)]
@@ -28,10 +32,12 @@ use game_voxel::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{MAX_TEXTURE_LAYERS, ParseError, ResolvedAppearances};
+use crate::describe::state_summary;
+use crate::{LoadedPack, MAX_TEXTURE_LAYERS, ParseError, ResolvedAppearances, describe_state};
 
-/// Version of the report's RON form: a file of another version is refused, never misread.
-pub const REPORT_FORMAT: u32 = 1;
+/// Version of the report's RON form: a file of another version is refused, never misread
+/// (2: packs, each type's file and per-state lines, O01-b).
+pub const REPORT_FORMAT: u32 = 2;
 
 /// Most ids a registry may have: every `BlockId` (a `u16`).
 pub const MAX_IDS: usize = u16::MAX as usize + 1;
@@ -43,6 +49,9 @@ pub const MAX_IDS: usize = u16::MAX as usize + 1;
 pub struct ContentReport {
     /// [`REPORT_FORMAT`] when written.
     pub format: u32,
+    /// The packs loaded, in load order; empty when the report was made from a registry alone
+    /// ([`ContentReport::new`]).
+    pub packs: Vec<PackReport>,
     /// Rows of the registry (one per state, plus a world's placeholders and aliases).
     pub ids: usize,
     pub types: usize,
@@ -72,6 +81,9 @@ pub struct ContentReport {
 #[serde(deny_unknown_fields)]
 pub struct TypeReport {
     pub name: String,
+    /// The file defining it: the pack id, then the path inside the pack
+    /// (`mossholm/blocks/stone.ron`); `None` when not known (a registry alone).
+    pub defined_in: Option<String>,
     /// The product of its properties' value counts.
     pub states: usize,
     /// Sorted by name, as the registry keeps them.
@@ -96,6 +108,30 @@ pub struct TypeReport {
     pub aliases: Vec<String>,
     /// Removed values mapped to current ones, sorted.
     pub value_aliases: Vec<ValueAliasReport>,
+    /// Each of its states, in state index order (not a world's alias rows of them).
+    pub state_details: Vec<StateReport>,
+}
+
+/// One pack of a [`ContentReport`], from its manifest.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PackReport {
+    pub id: String,
+    pub version: String,
+}
+
+/// One state of a [`TypeReport`] ([`describe_state`]).
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StateReport {
+    pub id: u16,
+    /// Its canonical key.
+    pub key: String,
+    /// Its flags' names, in bit order ([`flag_names`](crate::flag_names)).
+    pub flags: Vec<String>,
+    /// What each face offers (`none`, `full`, `footprint`), in `Face::ALL` order (west, east,
+    /// down, up, north, south: [`FACE_NAMES`](crate::FACE_NAMES)).
+    pub support: Vec<String>,
 }
 
 /// One property of a [`TypeReport`]: its values in canonical order and its default.
@@ -121,7 +157,10 @@ pub struct ValueAliasReport {
 pub enum ReportError {
     #[error("report: {0}")]
     Parse(ParseError),
-    #[error("report format {found}, this build reads format {REPORT_FORMAT}")]
+    #[error(
+        "report format {found}, this build reads format {REPORT_FORMAT}: write a new one with \
+         --out (a report is compared only with one of its own format)"
+    )]
     Format { found: u32 },
     #[error("report: cannot write RON: {0}")]
     Write(String),
@@ -188,6 +227,7 @@ impl ContentReport {
             + blocks.iter().map(|b| b.preimage_bytes).sum::<usize>();
         Self {
             format: REPORT_FORMAT,
+            packs: Vec::new(),
             ids: registry.len(),
             types: defs.len(),
             preimage_bytes,
@@ -205,13 +245,43 @@ impl ContentReport {
         }
     }
 
-    /// The canonical text: totals against their caps, then each block type by name. Same
-    /// registry, same text, on every machine (`\n` line ends).
+    /// The report of a loaded pack ([`new`](Self::new)) with its provenance: the pack and
+    /// its version, each type's file.
+    pub fn of_pack(pack: &LoadedPack, appearances: Option<&ResolvedAppearances>) -> Self {
+        let mut report = Self::new(&pack.registry, appearances);
+        report.packs = vec![PackReport {
+            id: pack.manifest.id.clone(),
+            version: pack.manifest.version.to_string(),
+        }];
+        for block in &mut report.blocks {
+            block.defined_in = pack.sources.get(&block.name).cloned();
+        }
+        report
+    }
+
+    /// The canonical text: the packs, totals against their caps, then each block type by
+    /// name. Same registry, same text, on every machine (`\n` line ends).
     #[must_use]
     pub fn to_text(&self) -> String {
         let mut out = String::new();
         // `write!` into a `String` cannot fail: its `Result` is dropped with `let _`.
         let _ = writeln!(out, "content report, format {}", self.format);
+        if self.packs.is_empty() {
+            out.push_str("packs: not recorded\n");
+        } else {
+            let packs: Vec<String> = self
+                .packs
+                .iter()
+                .map(|pack| format!("{} {}", pack.id, pack.version))
+                .collect();
+            // The base pack alone loads today: no order between packs to show (ADR 0011's
+            // loader will say which pack won and why).
+            let _ = writeln!(
+                out,
+                "packs: {} (single-pack loader: no load order)",
+                packs.join(", ")
+            );
+        }
         let _ = writeln!(out, "ids: {} / {MAX_IDS}", self.ids);
         let _ = writeln!(out, "block types: {}", self.types);
         let _ = writeln!(
@@ -257,21 +327,30 @@ impl ContentReport {
         ron::ser::to_string_pretty(self, config).map_err(|e| ReportError::Write(e.to_string()))
     }
 
-    /// A report read back from [`to_ron`](Self::to_ron)'s text; another format is refused.
+    /// A report read back from [`to_ron`](Self::to_ron)'s text; another format is refused,
+    /// read before the rest so an older report's missing fields are never the error shown.
     pub fn from_ron(src: &str) -> Result<Self, ReportError> {
-        let report: Self = crate::parse_ron(src).map_err(ReportError::Parse)?;
-        if report.format != REPORT_FORMAT {
-            return Err(ReportError::Format {
-                found: report.format,
-            });
+        /// The format alone, every other field ignored.
+        #[derive(Deserialize)]
+        struct Format {
+            format: u32,
         }
-        Ok(report)
+        let found = crate::parse_ron::<Format>(src)
+            .map_err(ReportError::Parse)?
+            .format;
+        if found != REPORT_FORMAT {
+            return Err(ReportError::Format { found });
+        }
+        crate::parse_ron(src).map_err(ReportError::Parse)
     }
 }
 
 impl TypeReport {
     fn write_text(&self, out: &mut String) {
         let _ = writeln!(out, "\nblock {}", self.name);
+        if let Some(file) = &self.defined_in {
+            let _ = writeln!(out, "  defined in {file}");
+        }
         let product: Vec<String> = self
             .properties
             .iter()
@@ -321,6 +400,15 @@ impl TypeReport {
                 out,
                 "  value alias: {} {} -> {}",
                 alias.property, alias.from, alias.to
+            );
+        }
+        for state in &self.state_details {
+            let _ = writeln!(
+                out,
+                "  state {} {}: {}",
+                state.id,
+                state.key,
+                state_summary(&state.flags, &state.support)
             );
         }
     }
@@ -380,8 +468,24 @@ fn type_report(
         })
         .collect();
     value_aliases.sort();
+    let state_details = tally
+        .states
+        .values()
+        .filter_map(|&id| describe_state(registry, id))
+        .map(|state| StateReport {
+            id: state.id.0,
+            flags: state.flag_names().into_iter().map(str::to_owned).collect(),
+            support: state
+                .support_names()
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+            key: state.key,
+        })
+        .collect();
     TypeReport {
         name: def.name.clone(),
+        defined_in: None,
         states: def
             .properties
             .iter()
@@ -401,6 +505,7 @@ fn type_report(
         connects: def.connects.clone(),
         aliases,
         value_aliases,
+        state_details,
     }
 }
 

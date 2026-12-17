@@ -301,12 +301,53 @@ pub fn load_core_pack<S: AsRef<str>>(
     manifest: &str,
     block_files: &[(S, S)],
 ) -> Result<BlockRegistry, LoadError> {
+    load_core_pack_with_sources(pack_dir, manifest, block_files).map(|loaded| loaded.registry)
+}
+
+/// A pack loaded with what its registry does not keep (owner's audit V3, O01-b): its manifest
+/// and each block type's source file. Never part of the registry, its snapshot or its content
+/// hash: a client holds the server's registry and only learns the namespace; this is for
+/// off-game tools (the content report).
+#[derive(Clone, Debug)]
+pub struct LoadedPack {
+    pub registry: BlockRegistry,
+    pub manifest: PackManifest,
+    /// Each block type's file, by type name: the pack id, then the file's path inside the
+    /// pack (`mossholm/blocks/stone.ron`), the same on every machine whatever the folder.
+    pub sources: BTreeMap<String, String>,
+}
+
+/// [`load_core_pack`], also returning the manifest and each block type's file
+/// ([`LoadedPack`]). Same arguments and errors.
+pub fn load_core_pack_with_sources<S: AsRef<str>>(
+    pack_dir: &str,
+    manifest: &str,
+    block_files: &[(S, S)],
+) -> Result<LoadedPack, LoadError> {
     let pack = crate::parse_manifest(manifest).map_err(|error| LoadError::Manifest {
         file: format!("{pack_dir}/pack.ron"),
         error,
     })?;
     let (blocks, errors) = parse_block_files(&pack, pack_dir, block_files);
-    build_core_registry_after(errors, &pack, &blocks)
+    let registry = build_core_registry_after(errors, &pack, &blocks)?;
+    let sources = blocks
+        .iter()
+        .map(|block| {
+            // `parse_block_files` names it `{pack_dir}/blocks/{path}`: keep what follows the
+            // folder, which does not depend on where the pack lies.
+            let inside = block
+                .file
+                .strip_prefix(pack_dir)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .unwrap_or(&block.file);
+            (block.name.clone(), format!("{}/{inside}", pack.id))
+        })
+        .collect();
+    Ok(LoadedPack {
+        registry,
+        manifest: pack,
+        sources,
+    })
 }
 
 #[cfg(test)]

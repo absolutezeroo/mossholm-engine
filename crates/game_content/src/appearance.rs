@@ -487,7 +487,13 @@ fn read_entries<S: AsRef<str>>(
         files_of.insert(name.clone());
         match parse_ron_with::<AppearanceEntry>(&options, src) {
             Ok(entry) => {
-                check_entry(&file, src, &entry, textures, errors);
+                let origin = EntryAt {
+                    pack_dir,
+                    file: &file,
+                    block: &name,
+                    src,
+                };
+                check_entry(&origin, &entry, textures, errors);
                 entries.insert(name, entry);
             }
             Err(error) => errors.push(ContentError::Parse { file, error }),
@@ -573,15 +579,40 @@ fn texture_names<'a, S: AsRef<str>>(
     names
 }
 
+/// Where an appearance entry comes from, for its errors.
+struct EntryAt<'a> {
+    /// As messages name the pack folder (`content/mossholm`).
+    pack_dir: &'a str,
+    /// The file as messages name it (`content/mossholm/assets/blocks/stone.ron`).
+    file: &'a str,
+    /// The block (type) the file draws (`mossholm:stone`).
+    block: &'a str,
+    /// The file's text, to find a value's line.
+    src: &'a str,
+}
+
+impl EntryAt<'_> {
+    /// An unknown texture `name` written at `at`: the block and the PNG that would provide it
+    /// (owner's audit V3, O01-a).
+    fn unknown_texture(&self, at: String, name: &str) -> ContentError {
+        ContentError::UnknownTexture {
+            at,
+            block: self.block.to_owned(),
+            texture: name.to_owned(),
+            expected: format!("{}/assets/textures/blocks/{name}.png", self.pack_dir),
+        }
+    }
+}
+
 /// The rules serde cannot check: known texture names, a non-empty tint with a valid colour, a
 /// non-empty rotation list.
 fn check_entry(
-    file: &str,
-    src: &str,
+    origin: &EntryAt<'_>,
     entry: &AppearanceEntry,
     textures: &BTreeSet<&str>,
     errors: &mut Vec<ContentError>,
 ) {
+    let (file, src) = (origin.file, origin.src);
     // `file:line: field`, or `file: field` if the value cannot be found in the text.
     let at = |needle: &str, field: &str| match line_of(src, needle) {
         Some(line) => format!("{file}:{line}: {field}"),
@@ -589,11 +620,7 @@ fn check_entry(
     };
     for (field, name, _) in entry.textures.slots() {
         if !textures.contains(name) {
-            errors.push(ContentError::UnknownName {
-                at: at(&format!("\"{name}\""), field),
-                kind: "texture",
-                name: name.to_owned(),
-            });
+            errors.push(origin.unknown_texture(at(&format!("\"{name}\""), field), name));
         }
     }
     if let Some(tint) = &entry.tint {
@@ -615,11 +642,10 @@ fn check_entry(
     }
     if let Some(overlay) = &entry.overlay {
         if !textures.contains(overlay.texture.as_str()) {
-            errors.push(ContentError::UnknownName {
-                at: at(&format!("\"{}\"", overlay.texture), "overlay.texture"),
-                kind: "texture",
-                name: overlay.texture.clone(),
-            });
+            errors.push(origin.unknown_texture(
+                at(&format!("\"{}\"", overlay.texture), "overlay.texture"),
+                &overlay.texture,
+            ));
         }
         if overlay.faces.is_empty() {
             errors.push(ContentError::EmptyTable(at("overlay:", "overlay.faces")));
@@ -1078,21 +1104,66 @@ mod tests {
         assert_eq!(
             found,
             [
-                ContentError::UnknownName {
+                ContentError::UnknownTexture {
                     at: "content/mossholm/assets/blocks/a.ron:5: textures.side".into(),
-                    kind: "texture",
-                    name: "cobble".into(),
+                    block: "mossholm:a".into(),
+                    texture: "cobble".into(),
+                    expected: "content/mossholm/assets/textures/blocks/cobble.png".into(),
                 },
-                ContentError::UnknownName {
+                ContentError::UnknownTexture {
                     at: "content/mossholm/assets/blocks/b.ron:2: textures".into(),
-                    kind: "texture",
-                    name: "granite".into(),
+                    block: "mossholm:b".into(),
+                    texture: "granite".into(),
+                    expected: "content/mossholm/assets/textures/blocks/granite.png".into(),
                 },
             ]
         );
         assert_eq!(
             found[0].to_string(),
-            "content/mossholm/assets/blocks/a.ron:5: textures.side: unknown texture `cobble`"
+            "content/mossholm/assets/blocks/a.ron:5: textures.side: block `mossholm:a`: unknown \
+             texture `cobble`, expected the file `content/mossholm/assets/textures/blocks/cobble.png`"
+        );
+    }
+
+    /// Owner's audit V3, D12.2 (O01): the shipped pack with one texture file gone; each error
+    /// names the appearance file and line, the block it draws, and the PNG expected.
+    #[test]
+    fn a_missing_texture_names_its_file_block_and_resource() {
+        let textures: Vec<&str> = CORE_TEXTURE_FILES
+            .iter()
+            .copied()
+            .filter(|&name| name != "cobblestone.png")
+            .collect();
+        assert_eq!(textures.len() + 1, CORE_TEXTURE_FILES.len());
+        let found = match load_core_appearances(
+            CORE_DIR,
+            &core_registry(),
+            CORE_APPEARANCE_FILES,
+            &textures,
+        ) {
+            Err(LoadError::Invalid(errors)) => errors,
+            other => panic!("expected content errors, got {other:?}"),
+        };
+        let unknown = |file: &str, line: usize| ContentError::UnknownTexture {
+            at: format!("content/mossholm/assets/blocks/{file}.ron:{line}: textures"),
+            block: format!("mossholm:{file}"),
+            texture: "cobblestone".into(),
+            expected: "content/mossholm/assets/textures/blocks/cobblestone.png".into(),
+        };
+        // Three files draw with it; a block with states (the slab) is named by its type.
+        assert_eq!(
+            found,
+            [
+                unknown("cobblestone", 4),
+                unknown("cobblestone_slab", 5),
+                unknown("cobblestone_stairs", 5),
+            ]
+        );
+        assert_eq!(
+            found[1].to_string(),
+            "content/mossholm/assets/blocks/cobblestone_slab.ron:5: textures: block \
+             `mossholm:cobblestone_slab`: unknown texture `cobblestone`, expected the file \
+             `content/mossholm/assets/textures/blocks/cobblestone.png`"
         );
     }
 
