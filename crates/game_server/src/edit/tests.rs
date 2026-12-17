@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use super::*;
 use crate::streaming::{Availability, ChunkState, Interest, StreamingLimits};
 use crate::world::{ChunkResidency, ModifiedCaps};
+use game_voxel::ChunkRevision;
 
 /// Caps never reached in a test.
 const NO_CAP: ModifiedCaps = ModifiedCaps {

@@ -88,119 +88,230 @@ fn only_a_block_needing_support_over_a_known_non_solid_cell_is_unsupported() {
     assert!(!unsupported(&world, &registry, BlockPos::new(4, 0, 0)));
 }
 
-/// End to end in one frame: digging out the stone under a column of two flowers breaks both
-/// (each break queues the cell above it), each as a journaled change of the frame; a budget
-/// of one leaves the second for the next tick.
-#[test]
-fn digging_out_a_support_breaks_the_blocks_it_held() {
-    let registry = registry();
-    let (stone, flower) = (
-        id(&registry, "mossholm:stone"),
-        id(&registry, "mossholm:flower"),
-    );
-    let fresh = || {
+/// A one-chunk world: stone at `stones`, flowers at `flowers`; its cached message; the frame
+/// state an edit needs.
+struct Scene {
+    registry: BlockRegistry,
+    world: VoxelWorld,
+    messages: ChunkMessages,
+    residency: ChunkResidency,
+    updates: BlockUpdates,
+}
+
+const CHUNK: ChunkPos = ChunkPos::new(0, 0, 0);
+
+impl Scene {
+    fn new(stones: &[BlockPos], flowers: &[BlockPos]) -> Self {
+        let registry = registry();
+        let (stone, flower) = (
+            id(&registry, "mossholm:stone"),
+            id(&registry, "mossholm:flower"),
+        );
         let mut world = VoxelWorld::default();
-        world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
-        world.set_block(BlockPos::new(2, 0, 0), stone);
-        world.set_block(BlockPos::new(2, 1, 0), stone);
-        // A flower on the stone column, a second flower on the first (not solid: a world
-        // may hold one from before the rule; it falls with the first).
-        world.set_block(BlockPos::new(2, 2, 0), flower);
-        world.set_block(BlockPos::new(2, 3, 0), flower);
-        world
-    };
-    for (budget, broken_first_tick) in [(16, 2), (1, 1)] {
-        let mut world = fresh();
+        world.insert_chunk(CHUNK, ChunkStorage::default());
+        for &pos in stones {
+            world.set_block(pos, stone);
+        }
+        for &pos in flowers {
+            world.set_block(pos, flower);
+        }
         let mut messages = ChunkMessages::default();
-        let chunk = ChunkPos::new(0, 0, 0);
         messages.0.insert(
-            chunk,
-            crate::chunk_data(chunk, world.chunk(chunk).unwrap()).unwrap(),
+            CHUNK,
+            crate::chunk_data(CHUNK, world.chunk(CHUNK).unwrap()).unwrap(),
         );
-        let mut residency = ChunkResidency::default();
-        let mut updates = BlockUpdates::default();
-        let mut limiter = EditLimiter::new(Tick(0), &EditLimits::default());
+        Self {
+            registry,
+            world,
+            messages,
+            residency: ChunkResidency::default(),
+            updates: BlockUpdates::default(),
+        }
+    }
+
+    fn block(&self, name: &str) -> BlockId {
+        id(&self.registry, name)
+    }
+
+    /// One frame: the players' `edits` (each from its own connection, so no cooldown between
+    /// them), then the consequences with `budget`, then the encoding. Its changes, in order.
+    fn frame(&mut self, edits: &[Edit], budget: usize) -> Vec<(BlockPos, BlockId)> {
         let mut frame = FrameEdits::new(false);
-        let mut ctx = EditContext {
-            world: &mut world,
-            registry: &registry,
-            players: &[],
-            residency: &mut residency,
-            caps: ModifiedCaps {
-                global: 100,
-                per_client: 100,
-            },
-            now: Tick(100),
-        };
-        let editor = Editor {
-            feet: game_voxel::SubBlockPos::from_block(BlockPos::new(2, 1, 2)),
-            player: game_protocol::PlayerId::new(1).unwrap(),
-        };
-        frame.request(
-            &mut ctx,
-            &mut messages,
-            Requester {
-                link: Entity::PLACEHOLDER,
-                editor: Some(editor),
-                limiter: &mut limiter,
-            },
-            1,
-            Edit::Break {
-                block: BlockPos::new(2, 1, 0),
-            },
-        );
+        for (seq, &edit) in (0..).zip(edits) {
+            let mut limiter = EditLimiter::new(Tick(0), &EditLimits::default());
+            let mut ctx = EditContext {
+                world: &mut self.world,
+                registry: &self.registry,
+                players: &[],
+                residency: &mut self.residency,
+                caps: CAPS,
+                now: Tick(100),
+            };
+            let editor = Editor {
+                feet: game_voxel::SubBlockPos::from_block(BlockPos::new(2, 1, 2)),
+                player: game_protocol::PlayerId::new(seq + 1).unwrap(),
+            };
+            frame.request(
+                &mut ctx,
+                &mut self.messages,
+                Requester {
+                    link: Entity::PLACEHOLDER,
+                    editor: Some(editor),
+                    limiter: &mut limiter,
+                },
+                seq,
+                edit,
+            );
+        }
         frame.settle(
-            &mut world,
-            &registry,
-            &mut residency,
+            &mut self.world,
+            &self.registry,
+            &mut self.residency,
             CAPS,
-            &mut messages,
-            &mut updates,
+            &mut self.messages,
+            &mut self.updates,
             budget,
         );
-        let changed: Vec<BlockPos> = frame.records().map(|record| record.pos).collect();
-        let mut expected = vec![BlockPos::new(2, 1, 0), BlockPos::new(2, 2, 0)];
-        if broken_first_tick == 2 {
-            expected.push(BlockPos::new(2, 3, 0));
-        }
-        assert_eq!(changed, expected, "budget {budget}");
-        assert_eq!(updates.broken, broken_first_tick);
-        assert_eq!(world.block(BlockPos::new(2, 2, 0)), Some(BlockId::AIR));
-        // The chunk is marked modified: it waits for its save.
-        assert!(residency.is_modified(chunk));
-        // The cached chunk holds the final blocks (re-encoded once, after the breaks).
-        let Some(game_protocol::WorldToClient::ChunkData { payload, .. }) = messages.0.get(&chunk)
+        frame.encode(&mut self.messages, &self.world);
+        frame
+            .records()
+            .map(|record| (record.pos, record.block))
+            .collect()
+    }
+}
+
+fn dig(pos: BlockPos) -> Edit {
+    Edit::Break { block: pos }
+}
+
+fn put(on: BlockPos, block: BlockId) -> Edit {
+    Edit::Place {
+        against: on,
+        face: Face::PosY,
+        block,
+        aim: game_protocol::PlaceAim::default(),
+    }
+}
+
+/// End to end: digging out the stone under a column of three flowers breaks the first at
+/// once (a direct consequence, whatever the budget), the others one budgeted check at a time;
+/// one revision per change, and the cached chunk re-encoded to the final blocks.
+#[test]
+fn digging_out_a_support_breaks_the_column_it_held() {
+    let column = [2, 3, 4].map(|y| BlockPos::new(2, y, 0));
+    for (budget, first_tick) in [(16, 3), (1, 2), (0, 1)] {
+        let mut scene = Scene::new(&[BlockPos::new(2, 0, 0), BlockPos::new(2, 1, 0)], &column);
+        let changes = scene.frame(&[dig(BlockPos::new(2, 1, 0))], budget);
+        let broken: Vec<BlockPos> = changes.iter().skip(1).map(|(pos, _)| *pos).collect();
+        assert_eq!(broken, column[..first_tick], "budget {budget}");
+        assert!(scene.residency.is_modified(CHUNK));
+        assert_eq!(
+            scene.messages.revision(CHUNK).map(|revision| revision.0),
+            Some(1 + u32::try_from(first_tick).unwrap())
+        );
+        let Some(game_protocol::WorldToClient::ChunkData { payload, .. }) =
+            scene.messages.0.get(&CHUNK)
         else {
             panic!("the chunk's cached message");
         };
         assert_eq!(
             Some(payload),
-            crate::world::chunk_payload(world.chunk(chunk).unwrap())
+            crate::world::chunk_payload(scene.world.chunk(CHUNK).unwrap())
                 .ok()
                 .as_ref()
         );
-        // Revisions follow the changes, one each.
-        let revisions: Vec<u32> = frame.records().map(|record| record.revision.0).collect();
-        assert_eq!(
-            revisions,
-            (1..=u32::try_from(expected.len()).unwrap()).collect::<Vec<_>>()
-        );
-        if budget == 1 {
-            // The second flower waits for the next tick's frame.
-            let mut next = FrameEdits::new(false);
-            next.settle(
-                &mut world,
-                &registry,
-                &mut residency,
-                CAPS,
-                &mut messages,
-                &mut updates,
-                budget,
+        // The rest falls over the next ticks, budget allowing.
+        for _ in 0..3 {
+            scene.frame(&[], budget.max(1));
+        }
+        for pos in column {
+            assert_eq!(
+                scene.world.block(pos),
+                Some(BlockId::AIR),
+                "budget {budget}"
             );
-            assert_eq!(world.block(BlockPos::new(2, 3, 0)), Some(BlockId::AIR));
-            assert_eq!(updates.broken, 2);
         }
     }
+}
+
+/// Audit D03, the owner's choice: a direct consequence is judged at the end of its frame.
+/// A support removed and put back within one frame holds its flower; removed in one frame,
+/// the flower falls in that frame, even with a full queue and no budget, and putting the
+/// support back later changes nothing.
+#[test]
+fn a_direct_consequence_is_judged_at_the_end_of_its_frame_whatever_the_load() {
+    let support = BlockPos::new(2, 1, 0);
+    let flower_at = BlockPos::new(2, 2, 0);
+    // Removed and put back in one frame: the flower stays.
+    let mut scene = Scene::new(&[BlockPos::new(2, 0, 0), support], &[flower_at]);
+    let stone = scene.block("mossholm:stone");
+    scene.frame(&[dig(support), put(BlockPos::new(2, 0, 0), stone)], 16);
+    assert_eq!(scene.world.block(support), Some(stone));
+    assert_eq!(
+        scene.world.block(flower_at),
+        Some(scene.block("mossholm:flower"))
+    );
+    // Removed with the queue busy elsewhere and no budget: the flower falls in this frame.
+    let mut scene = Scene::new(&[BlockPos::new(2, 0, 0), support], &[flower_at]);
+    for x in 10..30 {
+        scene.updates.changed(BlockPos::new(x, 5, 0));
+    }
+    scene.frame(&[dig(support)], 0);
+    assert_eq!(scene.world.block(flower_at), Some(BlockId::AIR));
+    scene.frame(&[put(BlockPos::new(2, 0, 0), stone)], 16);
+    assert_eq!(scene.world.block(flower_at), Some(BlockId::AIR));
+}
+
+/// Audit F02-A: an edit is accepted only if its change can be broadcast. A loaded chunk
+/// without a cached message (an invariant broken) refuses the edit before anything changes:
+/// no record, the world unchanged, the saves not halted.
+#[test]
+fn an_edit_in_a_chunk_without_its_cached_message_is_refused_before_anything_changes() {
+    let mut scene = Scene::new(&[BlockPos::new(2, 0, 0), BlockPos::new(2, 1, 0)], &[]);
+    scene.messages.0.remove(&CHUNK);
+    let world = scene.world.clone();
+    let mut frame = FrameEdits::new(false);
+    let mut limiter = EditLimiter::new(Tick(0), &EditLimits::default());
+    let mut ctx = EditContext {
+        world: &mut scene.world,
+        registry: &scene.registry,
+        players: &[],
+        residency: &mut scene.residency,
+        caps: CAPS,
+        now: Tick(100),
+    };
+    frame.request(
+        &mut ctx,
+        &mut scene.messages,
+        Requester {
+            link: Entity::PLACEHOLDER,
+            editor: Some(Editor {
+                feet: game_voxel::SubBlockPos::from_block(BlockPos::new(2, 1, 2)),
+                player: game_protocol::PlayerId::new(1).unwrap(),
+            }),
+            limiter: &mut limiter,
+        },
+        7,
+        dig(BlockPos::new(2, 1, 0)),
+    );
+    assert_eq!(frame.records().count(), 0);
+    assert_eq!(scene.world, world);
+    assert!(!scene.residency.is_modified(CHUNK));
+    assert_eq!(limiter.rejected, 1);
+    let acks: Vec<_> = frame.acks(&scene.world, |_, _| true).collect();
+    assert!(matches!(
+        acks.as_slice(),
+        [(
+            _,
+            game_protocol::WorldToClient::EditAck {
+                seq: 7,
+                result: game_protocol::EditResult::Rejected { .. }
+            }
+        )]
+    ));
+    let mut saves = crate::world::ChunkSaves::default();
+    frame.journal(&mut saves, 16, Tick(100));
+    assert!(saves.accepts_edits(), "the saves keep going");
 }
 
 /// While the world cannot be saved, nothing breaks: the cells wait in the queue.

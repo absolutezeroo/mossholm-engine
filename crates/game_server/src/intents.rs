@@ -171,6 +171,8 @@ pub(crate) fn handle_intents(
         &mut updates,
         world_limits.block_updates_per_tick(),
     );
+    // Each changed chunk re-encoded once, before the journal reads its checkpoint bytes.
+    frame.encode(&mut messages, &world);
     // Journaled before anything is sent: committed with this tick (`commit_chunk_saves`).
     frame.journal(&mut saves, world_limits.checkpoint_edits(), *tick);
     // ponytail: no disconnection past a rejection threshold yet: lightyear 0.31.0 does not

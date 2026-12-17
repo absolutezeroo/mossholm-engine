@@ -34,7 +34,7 @@ use game_sim::{
     VoxelWorld, try_edit,
 };
 use game_voxel::{
-    Aabb, BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkRevision, SUB_BLOCK_UNITS, SubBlockPos,
+    Aabb, BlockId, BlockPos, BlockRegistry, ChunkPos, Face, SUB_BLOCK_UNITS, SubBlockPos,
 };
 
 use crate::streaming::ChunkStream;
@@ -109,6 +109,11 @@ pub enum EditRejection {
     Rule(#[from] EditError),
     #[error("the world is not being saved (its database is behind or failed)")]
     NotSaving,
+    /// The server holds the chunk but no cached message for it: an invariant broken (the two
+    /// are loaded together). Refused **before** anything is applied, so an accepted edit is
+    /// always one whose change can be broadcast and journaled (audit F02-A).
+    #[error("chunk {0:?} has no cached message on the server")]
+    NotCached(ChunkPos),
 }
 
 /// Server, on each connected client's link entity: its edit rate limit, cooldown and
@@ -284,11 +289,12 @@ fn refresh_cached_payload(messages: &mut ChunkMessages, world: &VoxelWorld, pos:
     }
 }
 
+#[cfg(test)]
 pub(crate) fn bump_cached_chunk(
     messages: &mut ChunkMessages,
     world: &VoxelWorld,
     pos: ChunkPos,
-) -> Option<ChunkRevision> {
+) -> Option<game_voxel::ChunkRevision> {
     let chunk = world.chunk(pos)?;
     let WorldToClient::ChunkData {
         revision, payload, ..
@@ -324,6 +330,9 @@ pub(crate) struct FrameEdits {
     /// The accepted edits, in order: the journal rows for `ChunkSaves` (step S4b-4) and the
     /// `BlockChanged` messages, built when sent ([`block_changed`]).
     records: Vec<EditRecord>,
+    /// The chunks the frame changed: each re-encoded once, after every change of the frame
+    /// ([`FrameEdits::encode`]); a change only bumps its chunk's revision.
+    touched: std::collections::BTreeSet<ChunkPos>,
     /// `(link, seq, None)` if accepted, `(link, seq, Some(cell))` if rejected.
     acks: Vec<(Entity, u32, Option<BlockPos>)>,
     /// An edit was applied but could not be journaled (its chunk's bytes could not be
@@ -357,8 +366,14 @@ impl FrameEdits {
             editor,
             limiter,
         } = from;
+        let chunk = edit.cell().chunk();
         let result = if self.not_saving {
             Err(EditRejection::NotSaving)
+        } else if ctx.world.chunk(chunk).is_some() && messages.revision(chunk).is_none() {
+            // Checked before anything is applied: an edit is accepted only when its change can
+            // be broadcast (audit F02-A). Never expected (world and cache load together).
+            error!(?chunk, "a loaded chunk has no cached message: edit refused");
+            Err(EditRejection::NotCached(chunk))
         } else {
             check_and_apply(ctx, edit, editor, limiter)
         };
@@ -368,10 +383,7 @@ impl FrameEdits {
                 // First: the edit is in `world`, the chunk must not unload before it is saved.
                 ctx.residency
                     .mark_modified_by(applied.pos.chunk(), editor.map(|editor| editor.player));
-                match edit_record(messages, ctx.world, applied) {
-                    Some(record) => self.records.push(record),
-                    None => self.unjournaled = true,
-                }
+                self.record(messages, applied.pos, applied.new);
                 None
             }
             Err(rejection) => {
@@ -407,11 +419,39 @@ impl FrameEdits {
         self.acks.push((link, seq, rejected));
     }
 
-    /// The frame's consequences (step B1-10b): queues the cell above each change of the frame,
-    /// then checks at most `budget` queued cells, breaking each block that lost its support
-    /// (`updates::unsupported`) as a change of the frame (marked modified, journaled,
-    /// broadcast, and the cell above it queued). Nothing while the world cannot be saved: the
-    /// queue waits.
+    /// The change of `pos` to `block`, applied to the world: its chunk's revision bumped (the
+    /// cached payload is re-encoded once per frame, [`FrameEdits::encode`]) and its record
+    /// kept for the journal and the `BlockChanged`. The caller checked the chunk is cached.
+    fn record(&mut self, messages: &mut ChunkMessages, pos: BlockPos, block: BlockId) {
+        let chunk = pos.chunk();
+        match messages.bump_revision(chunk) {
+            Some(revision) => {
+                self.touched.insert(chunk);
+                self.records.push(EditRecord {
+                    pos,
+                    revision,
+                    block,
+                });
+            }
+            None => {
+                error!(
+                    ?pos,
+                    "changed chunk has no cached message: change not broadcast"
+                );
+                self.unjournaled = true;
+            }
+        }
+    }
+
+    /// The frame's consequences (step B1-10b, audit D03 "end of the tick", owner's choice of
+    /// 2026-12-17): the cell above each **direct** change of the frame (the players' edits)
+    /// is judged now, after every edit of the frame, whatever the budget, so whether a block
+    /// falls never depends on the server's load (and a support removed and put back within
+    /// one frame holds it); this is bounded by the edits, themselves rate limited. A break
+    /// queues the cell above it: the longer cascades go through `updates`, at most `budget`
+    /// checks a tick, each judged when checked. A break is a change of the frame (chunk
+    /// marked modified, revision bumped, journal row, `BlockChanged`). Nothing while the world
+    /// cannot be saved: every cell waits in the queue.
     #[expect(
         clippy::too_many_arguments,
         reason = "the frame's world, rules and caches, each used by a break"
@@ -426,54 +466,84 @@ impl FrameEdits {
         updates: &mut BlockUpdates,
         budget: usize,
     ) {
-        for record in &self.records {
-            updates.changed(record.pos);
-        }
+        let direct: std::collections::BTreeSet<BlockPos> = self
+            .records
+            .iter()
+            .map(|record| Face::PosY.neighbor(record.pos))
+            .collect();
         if self.not_saving {
+            for record in &self.records {
+                updates.changed(record.pos);
+            }
             return;
         }
-        // Each break bumps its chunk's revision (one per `BlockChanged`), but a chunk is
-        // re-encoded once, after all of them: a cascade in one chunk is one compression.
-        let mut touched = std::collections::BTreeSet::new();
+        for pos in direct {
+            self.break_if_unsupported(world, registry, residency, caps, messages, updates, pos);
+        }
         for _ in 0..budget {
             let Some(pos) = updates.next() else {
                 break;
             };
-            if !unsupported(world, registry, pos) {
-                continue;
-            }
-            let chunk = pos.chunk();
-            // The modified chunks' memory bound holds for breaks too: one that would modify
-            // a new chunk past it waits for a later change of the cell below (counted).
-            if !residency.is_modified(chunk) && residency.modified_len() >= caps.global {
-                updates.capped = updates.capped.saturating_add(1);
-                continue;
-            }
-            let Some(old) = world.set_block(pos, BlockId::AIR) else {
-                continue;
-            };
-            updates.broken = updates.broken.saturating_add(1);
-            // As an edit: the chunk must not unload before the break is saved.
-            residency.mark_modified_by(chunk, None);
-            let Some(revision) = messages.bump_revision(chunk) else {
-                error!(
-                    ?pos,
-                    "broken block's chunk has no cached message: change not broadcast"
-                );
-                self.unjournaled = true;
-                continue;
-            };
-            touched.insert(chunk);
-            debug!(?pos, ?old, "block broken for want of a support");
-            self.records.push(EditRecord {
-                pos,
-                revision,
-                block: BlockId::AIR,
-            });
-            updates.changed(pos);
+            self.break_if_unsupported(world, registry, residency, caps, messages, updates, pos);
         }
-        for chunk in touched {
+    }
+
+    /// Breaks the block at `pos` if it lost its support (`updates::unsupported`), within the
+    /// modified chunks' memory bound, and queues the cell above it.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the frame's world, rules and caches, each used by a break"
+    )]
+    fn break_if_unsupported(
+        &mut self,
+        world: &mut VoxelWorld,
+        registry: &BlockRegistry,
+        residency: &mut ChunkResidency,
+        caps: ModifiedCaps,
+        messages: &mut ChunkMessages,
+        updates: &mut BlockUpdates,
+        pos: BlockPos,
+    ) {
+        if !unsupported(world, registry, pos) {
+            return;
+        }
+        let chunk = pos.chunk();
+        // The modified chunks' memory bound holds for breaks too: one that would modify a new
+        // chunk past it is not made (counted); the cell is checked again when the cell below
+        // changes.
+        if !residency.is_modified(chunk) && residency.modified_len() >= caps.global {
+            updates.capped = updates.capped.saturating_add(1);
+            return;
+        }
+        // Checked before the world changes, as for an edit (audit F02-A).
+        if messages.revision(chunk).is_none() {
+            error!(
+                ?chunk,
+                "a loaded chunk has no cached message: block left unbroken"
+            );
+            return;
+        }
+        let Some(old) = world.set_block(pos, BlockId::AIR) else {
+            return;
+        };
+        updates.broken = updates.broken.saturating_add(1);
+        debug!(?pos, ?old, "block broken for want of a support");
+        // As an edit: the chunk must not unload before the break is saved.
+        residency.mark_modified_by(chunk, None);
+        self.record(messages, pos, BlockId::AIR);
+        updates.changed(pos);
+    }
+
+    /// Re-encodes each chunk the frame changed, once, from `world` (after `settle`, before
+    /// the journal and any send: a checkpoint and a client joining read the cached bytes).
+    /// A chunk that cannot be encoded halts the saves (its bytes would no longer match).
+    pub(crate) fn encode(&mut self, messages: &mut ChunkMessages, world: &VoxelWorld) {
+        for chunk in std::mem::take(&mut self.touched) {
             if !refresh_cached_payload(messages, world, chunk) {
+                error!(
+                    ?chunk,
+                    "changed chunk could not be re-encoded: saves halted"
+                );
                 self.unjournaled = true;
             }
         }
@@ -538,24 +608,6 @@ impl FrameEdits {
             (link, WorldToClient::EditAck { seq, result })
         })
     }
-}
-
-/// The journal row of an applied edit, with its chunk's new revision (the cached chunk
-/// bumped and re-encoded).
-fn edit_record(
-    messages: &mut ChunkMessages,
-    world: &VoxelWorld,
-    applied: Applied,
-) -> Option<EditRecord> {
-    let Some(revision) = bump_cached_chunk(messages, world, applied.pos.chunk()) else {
-        error!(pos = ?applied.pos, "edited chunk has no cached message: change not broadcast");
-        return None;
-    };
-    Some(EditRecord {
-        pos: applied.pos,
-        revision,
-        block: applied.new,
-    })
 }
 
 /// The `BlockChanged` of an accepted edit, built when it is sent.
