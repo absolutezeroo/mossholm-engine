@@ -83,8 +83,9 @@ pub enum RayCell<'a> {
     Empty,
     /// The whole cell (the fast path of every full cube).
     Full,
-    /// These boxes, in sixteenths of the cell (a selection shape: inside the cell); the ray
-    /// goes on through their empty parts.
+    /// These boxes, in sixteenths of the cell (a selection shape, or a collision one whose box
+    /// may rise past the cell: only its part inside the cell is hit); the ray goes on through
+    /// their empty parts.
     Boxes(&'a [Box16]),
 }
 
@@ -652,6 +653,26 @@ mod tests {
         let hit = raycast_cells([2.0, 0.5, 0.5], [-1.0, 0.0, 0.0], 8.0, cell).unwrap();
         assert_eq!(hit.face, Some(Face::PosX));
         assert!((hit.distance - 1.0).abs() < 1e-6, "{hit:?}");
+    }
+
+    /// A collision box rising past its cell (a fence's post, the camera's rays: step B3-3) is
+    /// hit only while the ray is in its own cell.
+    #[test]
+    fn a_rising_box_is_hit_in_its_own_cell_only() {
+        let post = [Box16 {
+            min: [6, 0, 6],
+            max: [10, 24, 10],
+        }];
+        let cell = |block: BlockPos| match (block.x, block.y, block.z) {
+            (0, 0, 0) => RayCell::Boxes(&post),
+            _ => RayCell::Empty,
+        };
+        let inside = raycast_cells([-1.0, 0.75, 0.5], [1.0, 0.0, 0.0], 8.0, cell).unwrap();
+        assert_eq!(inside.block, BlockPos::new(0, 0, 0));
+        assert_eq!(
+            raycast_cells([-1.0, 1.25, 0.5], [1.0, 0.0, 0.0], 8.0, cell),
+            None
+        );
     }
 
     fn any_box() -> impl Strategy<Value = Box16> {

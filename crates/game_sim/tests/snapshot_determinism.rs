@@ -117,7 +117,9 @@ fn client_and_server_simulate_the_same_from_the_snapshot() {
         game_content::verify_snapshot(built.hash, built.preimage_len, &built.compressed)
             .unwrap()
             .into_registry();
-    // Every flag, not only the `SOLID` the movement reads (every block of `core` is solid).
+    // Every flag and every shape. This registry is built from flags only (`BlockRegistry::new`),
+    // so its shapes are the flags' cubes: the snapshot's partial shapes are covered by
+    // `game_content`'s snapshot tests, not by this walk.
     assert_eq!(client_registry, server_registry);
     let server_world = server_world(&server_registry);
     let client_world = client_world(&server_world, &client_registry);

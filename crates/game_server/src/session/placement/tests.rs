@@ -236,3 +236,43 @@ fn place_players_leaves_a_restored_noclipper_in_blocks() {
         assert!(app.world().get::<Placing>(player).is_none());
     }
 }
+
+/// Step B3-3: a player saved standing on a slab (feet at its top, half a block up its cell)
+/// fits there; one saved inside the slab's half is lifted onto the next free block.
+#[test]
+fn a_player_saved_on_a_slab_fits_on_it() {
+    let (registry, stone) = registry();
+    let slab = registry
+        .id_of("mossholm:cobblestone_slab[slab=bottom]")
+        .unwrap();
+    let mut world = world(stone, 0);
+    world.set_block(BlockPos::new(4, 3, 4), slab);
+    let on_slab = SubBlockPos::new(4 * U + U / 2, 3 * U + U / 2, 4 * U + U / 2);
+    assert_eq!(
+        place(&world, &registry, |_| false, on_slab, 16),
+        Placement::Fits
+    );
+    assert_eq!(
+        place(&world, &registry, |_| false, feet(3), 16),
+        Placement::Lifted(feet(4))
+    );
+}
+
+/// Review of B3-3: the cells under the feet within a rising box's reach count: unloaded, the
+/// placement waits; in a chunk the server will never have, the player goes to the spawn point
+/// (lifting it would only let it fall back and freeze there).
+#[test]
+fn a_cell_under_the_feet_within_a_rising_boxs_reach_counts() {
+    let (registry, stone) = registry();
+    let world = world(stone, 0);
+    // Feet a quarter block up row 0: the row below (chunk (0, -1, 0)) is within reach.
+    let low = SubBlockPos::new(4 * U + U / 2, U / 4, 4 * U + U / 2);
+    assert_eq!(
+        place(&world, &registry, |_| false, low, 16),
+        Placement::Unknown
+    );
+    assert_eq!(
+        place(&world, &registry, |chunk| chunk.y == -1, low, 16),
+        Placement::Stuck
+    );
+}

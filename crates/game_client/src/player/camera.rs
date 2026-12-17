@@ -13,7 +13,7 @@ use bevy::{
     prelude::*,
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
-use game_voxel::{BlockPos, raycast};
+use game_voxel::{BlockPos, RayCell, raycast_cells};
 
 use game_sim::{Blocks, MoveState, VoxelWorld};
 
@@ -220,7 +220,7 @@ pub fn follow_target(
         rotation * Vec3::Y,
         orbit.zoom,
         &settings,
-        |p| chunks::is_solid(&world, &blocks, p),
+        |p| chunks::collision_cell(&world, &blocks, p),
     );
     // Smooth towards the zoom, but never stay behind a wall: pull in instantly.
     let t = 1.0 - (-settings.distance_lambda * time.delta_secs()).exp();
@@ -238,15 +238,17 @@ pub fn follow_target(
 /// without terrain between the pivot and the camera. Casts a centre ray plus four rays
 /// towards the corners of a small square around the camera (`right`, `up`: unit vectors of
 /// the camera; half size [`OrbitCameraSettings::collision_spread`]), like Veloren, and stops
-/// [`OrbitCameraSettings::collision_margin`] in front of a hit. Unknown blocks do not block.
-pub fn camera_distance(
+/// [`OrbitCameraSettings::collision_margin`] in front of a hit. Each cell stops the rays with
+/// its block's collision shape (`chunks::collision_cell`, step B3-3). Unknown blocks do not
+/// block.
+pub fn camera_distance<'a>(
     pivot: Vec3,
     back: Vec3,
     right: Vec3,
     up: Vec3,
     wanted: f32,
     settings: &OrbitCameraSettings,
-    mut is_solid: impl FnMut(BlockPos) -> Option<bool>,
+    mut cell_of: impl FnMut(BlockPos) -> RayCell<'a>,
 ) -> f32 {
     let mut distance = wanted;
     for (dx, dy) in [
@@ -258,7 +260,7 @@ pub fn camera_distance(
     ] {
         let ray = back * wanted + (right * dx + up * dy) * settings.collision_spread;
         let length = ray.length();
-        if let Some(hit) = raycast(pivot.into(), ray.into(), length, &mut is_solid) {
+        if let Some(hit) = raycast_cells(pivot.into(), ray.into(), length, &mut cell_of) {
             // Projected on `back`: how far behind the pivot this ray gets.
             let along = hit.distance * ray.dot(back) / length;
             distance = distance.min(along - settings.collision_margin);
@@ -278,9 +280,56 @@ pub fn yaw_to_u16(yaw: f32) -> u16 {
 mod tests {
     use super::*;
 
+    fn full_if(solid: bool) -> RayCell<'static> {
+        if solid { RayCell::Full } else { RayCell::Empty }
+    }
+
+    /// Step B3-3: the camera sees past a slab's empty half and stops at its half.
+    #[test]
+    fn the_camera_stops_at_a_slabs_half_only() {
+        const SLAB: [game_voxel::Box16; 1] = [game_voxel::Box16 {
+            min: [0, 0, 0],
+            max: [16, 8, 16],
+        }];
+        let slabs = |p: BlockPos| {
+            // One row of slabs, y = 10 (their half: 10 to 10.5).
+            if p.z == 3 && p.y == 10 {
+                RayCell::Boxes(&SLAB)
+            } else {
+                RayCell::Empty
+            }
+        };
+        // Level with the empty half: nothing in the way.
+        let over = distance(
+            Vec3::new(0.5, 10.9, 0.5),
+            Vec3::Z,
+            Vec3::X,
+            Vec3::Y,
+            6.0,
+            slabs,
+        );
+        assert_eq!(over, 6.0);
+        // Level with the half: stopped in front of z = 3.
+        let into = distance(
+            Vec3::new(0.5, 10.25, 0.5),
+            Vec3::Z,
+            Vec3::X,
+            Vec3::Y,
+            6.0,
+            slabs,
+        );
+        assert!(into < 2.5 - margin() + 0.01, "{into}");
+    }
+
     /// Wall of solid blocks filling the plane z = `wall_z` (all x, y).
-    fn wall(wall_z: i32) -> impl FnMut(BlockPos) -> Option<bool> {
-        move |p| Some(p.z == wall_z)
+    fn wall(wall_z: i32) -> impl FnMut(BlockPos) -> RayCell<'static> {
+        move |p| {
+            if p.z == wall_z {
+                RayCell::Full
+            } else {
+                RayCell::Empty
+            }
+        }
     }
 
     /// [`camera_distance`] with the default settings.
@@ -290,7 +339,7 @@ mod tests {
         right: Vec3,
         up: Vec3,
         wanted: f32,
-        is_solid: impl FnMut(BlockPos) -> Option<bool>,
+        cell_of: impl FnMut(BlockPos) -> RayCell<'static>,
     ) -> f32 {
         camera_distance(
             pivot,
@@ -299,7 +348,7 @@ mod tests {
             up,
             wanted,
             &OrbitCameraSettings::default(),
-            is_solid,
+            cell_of,
         )
     }
 
@@ -336,7 +385,7 @@ mod tests {
             Vec3::X,
             Vec3::Y,
             6.0,
-            |p| Some(p.x == 1 && p.z == 4),
+            |p| full_if(p.x == 1 && p.z == 4),
         );
         assert!(d < 6.0 - margin(), "{d}");
     }
@@ -345,14 +394,16 @@ mod tests {
     fn camera_never_goes_behind_the_pivot() {
         // Pivot inside a solid block.
         let d = distance(Vec3::splat(0.5), Vec3::Z, Vec3::X, Vec3::Y, 6.0, |_| {
-            Some(true)
+            RayCell::Full
         });
         assert_eq!(d, 0.0);
     }
 
     #[test]
     fn unknown_blocks_do_not_pull_the_camera_in() {
-        let d = distance(Vec3::splat(0.5), Vec3::Z, Vec3::X, Vec3::Y, 6.0, |_| None);
+        let d = distance(Vec3::splat(0.5), Vec3::Z, Vec3::X, Vec3::Y, 6.0, |_| {
+            RayCell::Unknown
+        });
         assert_eq!(d, 6.0);
     }
 

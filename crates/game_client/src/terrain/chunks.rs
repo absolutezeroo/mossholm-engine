@@ -18,8 +18,8 @@ use bevy::{
 };
 use game_sim::VoxelWorld;
 use game_voxel::{
-    BlockAppearances, BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkMesh, ChunkPos,
-    ChunkStorage, Neighbourhood, PaddedChunk, RayCell, mesh_greedy,
+    BlockAppearances, BlockId, BlockPos, BlockRegistry, ChunkMesh, ChunkPos, ChunkStorage,
+    Neighbourhood, PaddedChunk, RayCell, mesh_greedy,
 };
 
 use super::culling::GpuCulling;
@@ -314,12 +314,26 @@ pub fn block_or_air(world: &VoxelWorld, pos: BlockPos) -> BlockId {
     world.block(pos).unwrap_or(BlockId::AIR)
 }
 
-/// Whether `pos` stops movement and the camera: `None` (unknown) in an unloaded chunk, so
-/// rays stop there.
-pub fn is_solid(world: &VoxelWorld, registry: &BlockRegistry, pos: BlockPos) -> Option<bool> {
-    world
-        .block(pos)
-        .map(|block| registry.is(block, BlockFlags::SOLID))
+/// What stops the camera in `pos` (step B3-3, ADR 0034): its block's collision shape, so the
+/// camera sees past a slab's empty half or a plant and stops at a wall. `Unknown` in an
+/// unloaded chunk (the camera's ray stops there without a hit). A box rising past its cell
+/// (a fence's post) counts only within its own cell.
+pub fn collision_cell<'r>(
+    world: &VoxelWorld,
+    registry: &'r BlockRegistry,
+    pos: BlockPos,
+) -> RayCell<'r> {
+    let Some(block) = world.block(pos) else {
+        return RayCell::Unknown;
+    };
+    let collision = registry.collision(block);
+    if collision.is_full() {
+        RayCell::Full
+    } else if collision.is_empty() {
+        RayCell::Empty
+    } else {
+        RayCell::Boxes(collision.boxes())
+    }
 }
 
 /// What the crosshair can select in `pos` (step B3-2a, ADR 0034): its block's selection shape

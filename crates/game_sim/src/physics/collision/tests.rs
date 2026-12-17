@@ -292,3 +292,5 @@ fn overlaps_solid_counts_strict_overlaps_and_unknown_cells() {
         player_aabb(feet(0, top, 0))
     ));
 }
+
+mod shapes;

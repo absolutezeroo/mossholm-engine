@@ -19,7 +19,9 @@ pub use edit::{
     Resolution, edit_cell, resolve_place, try_edit,
 };
 pub use game_protocol::PlaceAim;
-pub use physics::collision::{Collide, MoveResult, move_aabb, overlaps_solid};
+pub use physics::collision::{
+    Collide, MoveResult, RISE, block_collides, move_aabb, overlaps_solid, rising_cells,
+};
 pub use physics::movement::{PlayerInput, PrevSimPos, SimPos, SimVel, player_bundle};
 pub use physics::player::{
     AIR_ACCEL, AIR_MOMENTUM, COYOTE_TICKS, FLY_ACCEL, FLY_MOMENTUM, FLY_SPEED_FACTORS,

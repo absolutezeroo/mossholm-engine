@@ -2,7 +2,9 @@
 //!
 //! Pure functions, no Bevy: the client prediction and the server run exactly this code.
 
-use game_voxel::{Aabb, BlockFlags, BlockRegistry, SubBlockPos};
+use game_voxel::{
+    Aabb, BlockId, BlockPos, BlockRegistry, GRID, MAX_COLLISION_TOP, SUB_BLOCK_UNITS, SubBlockPos,
+};
 
 use crate::VoxelWorld;
 
@@ -38,8 +40,11 @@ pub struct MoveResult {
 /// so the box slides along walls. A box already overlapping a block (e.g. a block placed on it)
 /// ignores that block and can walk out of it.
 ///
-/// Blocks with [`BlockFlags::SOLID`] in `registry` collide, as full cubes; ids missing from
-/// it are solid. Cells outside the world (`BlockPos::is_in_world`: the ceiling at
+/// Each block collides as the boxes of its state's collision shape (step B3-3, ADR 0034: a
+/// slab as its half, a plant not at all, a full cube with the cube's fast path; ids missing
+/// from `registry` are full cubes). A box rising past its cell (a fence, up to
+/// [`MAX_COLLISION_TOP`]) is found from the cells just under the swept region, within its
+/// reach ([`RISE`]). Cells outside the world (`BlockPos::is_in_world`: the ceiling at
 /// `WORLD_MAX_Y`, the floor at `WORLD_MIN_Y`, the horizontal border) are solid too: a wall,
 /// since their chunks never exist (ADR 0026 amendment). If any other cell of the swept region
 /// is unknown (chunk not loaded), the box does not move at all (`frozen`): an unloaded chunk
@@ -67,8 +72,9 @@ pub fn move_aabb(
         ),
     };
 
-    // Collect the solid blocks once. `cells()` has a fixed order, so the result is deterministic
-    // (it would be anyway: clamping takes a minimum, which does not depend on the order).
+    // Collect the colliding boxes once. `cells()` has a fixed order, so the result is
+    // deterministic (it would be anyway: clamping takes a minimum, which does not depend on the
+    // order).
     let mut solids: Vec<Aabb> = Vec::new();
     for cell in swept.cells() {
         // Outside the world first: its chunks are never loaded, so it would freeze forever.
@@ -83,10 +89,26 @@ pub fn move_aabb(
                     ..MoveResult::default()
                 };
             }
-            Some(block) if collide == Collide::Blocks && registry.is(block, BlockFlags::SOLID) => {
-                solids.push(Aabb::block(cell));
+            Some(block) if collide == Collide::Blocks => {
+                push_boxes(registry, block, cell, false, &mut solids);
             }
             Some(_) => {}
+        }
+    }
+    // A box rising from below can only stop a move going down or sideways: straight up, its
+    // cells need not even be loaded.
+    let reaches_below = delta.y < 0 || delta.x != 0 || delta.z != 0;
+    if collide == Collide::Blocks && reaches_below {
+        for cell in rising_reach(swept) {
+            match world.block(cell) {
+                None => {
+                    return MoveResult {
+                        frozen: true,
+                        ..MoveResult::default()
+                    };
+                }
+                Some(block) => push_boxes(registry, block, cell, true, &mut solids),
+            }
         }
     }
 
@@ -105,15 +127,91 @@ pub fn move_aabb(
     result
 }
 
-/// Whether `aabb` overlaps a solid block, a cell outside the world or an unloaded one (read as
-/// occupied: unknown is never air). Used by noclip's "stay inside" rule (ADR 0031).
+/// Whether `aabb` overlaps a block's collision box (strictly), a cell outside the world or an
+/// unloaded one (read as occupied: unknown is never air); a box rising from the cell under it
+/// counts (step B3-3). Used by noclip's "stay inside" rule (ADR 0031).
 pub fn overlaps_solid(world: &VoxelWorld, registry: &BlockRegistry, aabb: Aabb) -> bool {
     aabb.cells().any(|cell| {
         !cell.is_in_world()
             || world
                 .block(cell)
-                .is_none_or(|block| registry.is(block, BlockFlags::SOLID))
+                .is_none_or(|block| block_collides(registry, block, cell, aabb))
+    }) || rising_reach(aabb).any(|cell| {
+        world
+            .block(cell)
+            .is_none_or(|block| block_collides(registry, block, cell, aabb))
     })
+}
+
+/// Whether `block` in `cell` has a collision box strictly overlapping `aabb` (a box rising past
+/// the cell included): the one rule every "is this box free" check uses (step B3-3). A cell
+/// under `aabb` matters only through a rising box: check the cells of [`rising_cells`] too.
+#[must_use]
+pub fn block_collides(
+    registry: &BlockRegistry,
+    block: BlockId,
+    cell: BlockPos,
+    aabb: Aabb,
+) -> bool {
+    // No allocation: called per cell, every tick for a noclipper and per candidate height.
+    let shape = registry.collision(block);
+    if shape.is_full() {
+        return Aabb::block(cell).overlaps(aabb);
+    }
+    shape
+        .boxes()
+        .iter()
+        .any(|one| one.aabb_in(cell).overlaps(aabb))
+}
+
+/// The cells under `region` whose box rising past their cell may reach into it (see
+/// [`block_collides`]); inside the world only.
+pub fn rising_cells(region: Aabb) -> impl Iterator<Item = BlockPos> {
+    rising_reach(region)
+}
+
+/// How far a collision box may rise into the cell above its own, in simulation units: half a
+/// block ([`MAX_COLLISION_TOP`] is 24 sixteenths, a sixteenth is 256 units).
+pub const RISE: i32 = (MAX_COLLISION_TOP as i32 - GRID as i32) * (SUB_BLOCK_UNITS / GRID as i32);
+
+/// The cells under `region` whose boxes rising past their cell may reach it: those of the row
+/// just below, when `region` starts within [`RISE`] of that row's top; inside the world only
+/// (outside, the border is a plain cube). None when `region` starts higher in its cell.
+fn rising_reach(region: Aabb) -> impl Iterator<Item = BlockPos> {
+    let probe = Aabb {
+        min: SubBlockPos::new(region.min.x, region.min.y - RISE, region.min.z),
+        max: SubBlockPos::new(region.max.x, region.min.y, region.max.z),
+    };
+    let first_row = region.min.block().y;
+    probe
+        .cells()
+        .filter(move |cell| cell.y < first_row && cell.is_in_world())
+}
+
+/// Pushes the collision boxes of `block` in `cell` (simulation units) onto `out`: the cell for
+/// a full cube, nothing without collision, only the boxes rising past the cell when
+/// `rising_only`.
+fn push_boxes(
+    registry: &BlockRegistry,
+    block: BlockId,
+    cell: BlockPos,
+    rising_only: bool,
+    out: &mut Vec<Aabb>,
+) {
+    let shape = registry.collision(block);
+    if shape.is_full() {
+        if !rising_only {
+            out.push(Aabb::block(cell));
+        }
+        return;
+    }
+    out.extend(
+        shape
+            .boxes()
+            .iter()
+            .filter(|one| !rising_only || one.max[1] > GRID)
+            .map(|one| one.aabb_in(cell)),
+    );
 }
 
 /// Moves `current` along `axis` by `delta`'s component on it, clamped by `solids`, and

@@ -22,7 +22,7 @@ use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
 use game_sim::{Blocks, PrevSimPos, SimPos, SimVel, Tick, VoxelWorld, player_aabb};
-use game_voxel::{Aabb, BlockFlags, BlockRegistry, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
+use game_voxel::{Aabb, BlockRegistry, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::join::{JoinLimits, SessionPlayer};
 use crate::world::{ChunkGeneration, SpawnPoint};
@@ -91,11 +91,12 @@ pub(crate) fn place(
             // Higher is outside too.
             break;
         }
-        match free(world, registry, &missing, player_aabb(candidate)) {
-            None => return Placement::Unknown,
-            Some(true) if rise == 0 => return Placement::Fits,
-            Some(true) => return Placement::Lifted(candidate),
-            Some(false) => {}
+        match room(world, registry, &missing, player_aabb(candidate)) {
+            Room::Wait => return Placement::Unknown,
+            Room::Never => return Placement::Stuck,
+            Room::Free if rise == 0 => return Placement::Fits,
+            Room::Free => return Placement::Lifted(candidate),
+            Room::Taken => {}
         }
     }
     Placement::Stuck
@@ -125,27 +126,54 @@ pub(crate) fn place_noclipper(
     Placement::Fits
 }
 
-/// Whether no cell of `aabb` is solid (`None`: one is in a chunk not loaded yet). Cells outside
-/// the world are solid, as in the simulation's collisions, and so are those of a chunk the
-/// server will never have.
-fn free(
+/// What a player's box at a candidate position finds.
+enum Room {
+    /// No block's collision box overlaps it.
+    Free,
+    /// One does (a lift may find room above).
+    Taken,
+    /// A cell it needs is in a chunk not loaded yet.
+    Wait,
+    /// A cell under its feet whose rising box it could meet is in a chunk the server will never
+    /// have: the simulation would freeze it there (`move_aabb` never reads an unknown cell as
+    /// air) and lifting it would only let it fall back (review of B3-3).
+    Never,
+}
+
+/// What `aabb` finds, with the simulation's own rule (`game_sim::block_collides`, step B3-3: a
+/// player saved standing on a slab fits on it, a box rising from the cell below counts). Cells
+/// outside the world are solid, as in the simulation's collisions, and so are those of a
+/// chunk the server will never have.
+fn room(
     world: &VoxelWorld,
     registry: &BlockRegistry,
     missing: &impl Fn(ChunkPos) -> bool,
     aabb: Aabb,
-) -> Option<bool> {
+) -> Room {
     for cell in aabb.cells() {
         if !cell.is_in_world() {
-            return Some(false);
+            return Room::Taken;
         }
         match world.block(cell) {
-            None if missing(cell.chunk()) => return Some(false),
-            None => return None,
-            Some(block) if registry.is(block, BlockFlags::SOLID) => return Some(false),
+            None if missing(cell.chunk()) => return Room::Taken,
+            None => return Room::Wait,
+            Some(block) if game_sim::block_collides(registry, block, cell, aabb) => {
+                return Room::Taken;
+            }
             Some(_) => {}
         }
     }
-    Some(true)
+    for cell in game_sim::rising_cells(aabb) {
+        match world.block(cell) {
+            None if missing(cell.chunk()) => return Room::Never,
+            None => return Room::Wait,
+            Some(block) if game_sim::block_collides(registry, block, cell, aabb) => {
+                return Room::Taken;
+            }
+            Some(_) => {}
+        }
+    }
+    Room::Free
 }
 
 /// What to do with a player once [`place`] answered: leave it, move it there, or wait for
