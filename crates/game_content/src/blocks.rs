@@ -22,6 +22,7 @@ pub use ids::{
 };
 pub use properties::PropertyKind;
 pub use shapes::{LocalFace, ShapeSpec, SupportSpec};
+pub(crate) use shapes::{orientation_of, turn_of};
 
 /// One block, the contents of `blocks/<name>.ron` (ADR 0011, amendment of 2026-12-08):
 ///

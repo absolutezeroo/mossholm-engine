@@ -5,8 +5,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::{
-    AIR_NAME, BlockAppearance, BlockAppearances, BlockFlags, BlockId, BlockRegistry, Face,
-    FaceFlags, FaceTexture,
+    AIR_NAME, BlockAppearance, BlockAppearances, BlockFlags, BlockId, BlockRegistry, CellTurn,
+    Face, FaceFlags, FaceTexture, texture_axes,
 };
 use serde::Deserialize;
 
@@ -74,7 +74,10 @@ pub struct OverlaidLayer {
 }
 
 /// Which texture goes on which face. Compass names follow Minecraft: north is -Z, south +Z,
-/// east +X, west -X, up +Y, down -Y.
+/// east +X, west -X, up +Y, down -Y. They name the block's default orientation, which is its
+/// local frame (ADR 0034: front -Z, right +X), so `front`, `back`, `right` and `left` may be
+/// written for `north`, `south`, `east` and `west` (step B3-5c); every state shows them turned
+/// as its shapes are (`oriented`).
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Textures {
@@ -86,11 +89,16 @@ pub enum Textures {
         bottom: String,
         side: String,
     },
-    /// `faces(north: .., south: .., east: .., west: .., up: .., down: ..)`.
+    /// `faces(north: .., south: .., east: .., west: .., up: .., down: ..)`, or with `front`,
+    /// `back`, `right`, `left`.
     Faces {
+        #[serde(alias = "front")]
         north: String,
+        #[serde(alias = "back")]
         south: String,
+        #[serde(alias = "right")]
         east: String,
+        #[serde(alias = "left")]
         west: String,
         up: String,
         down: String,
@@ -110,9 +118,13 @@ pub struct Tint {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FaceName {
+    #[serde(alias = "front")]
     North,
+    #[serde(alias = "back")]
     South,
+    #[serde(alias = "right")]
     East,
+    #[serde(alias = "left")]
     West,
     Up,
     Down,
@@ -356,58 +368,85 @@ fn file_name_of(registry: &BlockRegistry, id: BlockId) -> &str {
         .unwrap_or_default()
 }
 
-/// `base` (a file's appearance, drawn as the block's default orientation) turned to the
-/// orientation of state `id` (step B1-9, ADR 0033): for the `axis` trait, the faces of a log
-/// along `x` or `z` are the standing log's turned so its top lies on that axis, and the faces
-/// whose grain then runs across the image get a quarter turn (`FaceFlags::with_quarter_turns`),
-/// so the bark follows the log. Other states, and blocks without `axis`, are drawn as `base`.
-/// `facing` blocks are drawn unturned until an appearance file can name a front.
+/// `base` (a file's appearance, drawn as the block's default orientation, `facing=north` and
+/// `axis=y`) turned to the orientation of state `id` with the turn its shapes take (step
+/// B3-5c, ADR 0034 decision 4: a texture never turns without its shape, the audit's T1):
+/// each world face shows the face of `base` the state's turn brings there (`half=top` swaps
+/// the top and the bottom), its image turned by the quarter turns that keep it on the
+/// rotation (`facing`, `axis`): a lying log's bark follows its axis, a furnace's front goes
+/// where it faces, the top of a turned block turns with it. A flip turns no image (an image
+/// cannot be mirrored): an upside-down block's sides stay upright, as Minecraft's `uvlock`.
 fn oriented(registry: &BlockRegistry, id: BlockId, base: BlockAppearance) -> BlockAppearance {
-    let axis = registry
+    let values: BTreeMap<&str, &str> = registry
         .block_type(id)
-        .and_then(|block| registry.property_id(block, "axis"))
-        .and_then(|property| registry.value_name(id, property));
-    // For each world face (`Face as usize`: -X, +X, -Y, +Y, -Z, +Z): the standing log's face
-    // it shows, and its quarter turns.
-    let (from, turns): ([Face; 6], [u8; 6]) = match axis {
-        Some("x") => (
-            [
-                Face::NegY,
-                Face::PosY,
-                Face::PosX,
-                Face::NegX,
-                Face::NegZ,
-                Face::PosZ,
-            ],
-            [0, 0, 1, 1, 1, 1],
-        ),
-        Some("z") => (
-            [
-                Face::NegX,
-                Face::PosX,
-                Face::PosZ,
-                Face::NegZ,
-                Face::NegY,
-                Face::PosY,
-            ],
-            [1, 1, 0, 0, 0, 0],
-        ),
-        _ => return base,
-    };
-    let mut turned = base;
-    for (face, (source, turn)) in turned.faces.iter_mut().zip(from.into_iter().zip(turns)) {
-        let texture = base.face(source);
-        *face = FaceTexture {
-            layer: texture.layer,
-            flags: texture
-                .flags
-                .with_quarter_turns(texture.flags.quarter_turns() + turn),
-        };
+        .map(|block| {
+            registry
+                .properties(block)
+                .iter()
+                .filter_map(|property| {
+                    let value = registry
+                        .property_id(block, &property.name)
+                        .and_then(|property| registry.value_name(id, property))?;
+                    Some((property.name.as_str(), value))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let turn = crate::blocks::turn_of(&values);
+    if turn == CellTurn::IDENTITY {
+        return base;
     }
-    for (rotates, source) in turned.random_rotation.iter_mut().zip(from) {
-        *rotates = base.random_rotation[source as usize];
+    let rotation = crate::blocks::orientation_of(&values);
+    let mut turned = base;
+    for world in Face::ALL {
+        // The face of `base` shown there, and the face the rotation alone brings there (the
+        // same unless flipped).
+        let (Some(source), Some(rotated)) = (
+            Face::ALL
+                .into_iter()
+                .find(|&local| turn.face(local) == world),
+            Face::ALL
+                .into_iter()
+                .find(|&local| rotation.face(local) == world),
+        ) else {
+            continue;
+        };
+        let texture = base.face(source);
+        let turns = image_turns(rotation, rotated, world);
+        if let Some(slot) = turned.faces.get_mut(world as usize) {
+            *slot = FaceTexture {
+                layer: texture.layer,
+                flags: texture
+                    .flags
+                    .with_quarter_turns(texture.flags.quarter_turns() + turns),
+            };
+        }
+        if let (Some(slot), Some(&rotates)) = (
+            turned.random_rotation.get_mut(world as usize),
+            base.random_rotation.get(source as usize),
+        ) {
+            *slot = rotates;
+        }
     }
     turned
+}
+
+/// The quarter turns that draw the image of local face `local`, turned by `rotation` onto
+/// world face `world`, as the turn carries it: the world face's own image axes (the mesher's,
+/// `texture_axes`), turned a quarter at a time as the shader does ((right, down) becomes
+/// (down, -right)), until they are the local image's axes carried by `rotation`. A rotation
+/// always finds one; 0 otherwise.
+fn image_turns(rotation: CellTurn, local: Face, world: Face) -> u8 {
+    let (right, down) = texture_axes(local);
+    let wanted = (rotation.face(right), rotation.face(down));
+    let mut axes = texture_axes(world);
+    for turns in 0..4 {
+        if axes == wanted {
+            return turns;
+        }
+        axes = (axes.1, axes.0.opposite());
+    }
+    0
 }
 
 /// The missing texture on every face, tinted by `color` (a block's map colour), so a block
@@ -786,8 +825,9 @@ mod tests {
         assert_eq!(log.face(Face::NegY).layer, layer("oak_log_top"));
         assert_eq!(log.face(Face::PosZ).layer, layer("oak_log_side"));
         assert_eq!(log.random_rotation, [false; 6], "bark has a vertical grain");
-        // Step B1-9: a lying log shows its rings on the ends of its axis and its bark, turned a
-        // quarter where the grain would cross the image, on the four other faces.
+        // Step B1-9: a lying log shows its rings on the ends of its axis and its bark, its grain
+        // along the axis, on the four other faces; since step B3-5c the images turn as the
+        // log's shape does (`oriented`), so opposite faces turn opposite ways.
         let (top, side) = (layer("oak_log_top"), layer("oak_log_side"));
         let faces = |log: BlockAppearance| -> Vec<(u16, u8)> {
             log.faces
@@ -809,11 +849,11 @@ mod tests {
         assert_eq!(
             faces(log_of("x")),
             [
-                (top, 0),
-                (top, 0),
+                (top, 1),
+                (top, 1),
                 (side, 1),
                 (side, 1),
-                (side, 1),
+                (side, 3),
                 (side, 1)
             ]
         );
@@ -821,10 +861,10 @@ mod tests {
             faces(log_of("z")),
             [
                 (side, 1),
-                (side, 1),
+                (side, 3),
                 (side, 0),
-                (side, 0),
-                (top, 0),
+                (side, 2),
+                (top, 2),
                 (top, 0)
             ]
         );
@@ -901,6 +941,86 @@ mod tests {
         assert_eq!(a.face(Face::PosX).layer, 1);
         assert_eq!(a.tint, [255; 3], "untinted blocks are white");
         assert_eq!(resolved.blocks.get(BlockId::AIR), BlockAppearance::MISSING);
+    }
+
+    /// The audit's witness T1 (step B3-5c, ADR 0034 decision 4): an oriented block's front
+    /// texture, its front shape and its front support turn together, in the four facings; its
+    /// top turns with it. The file names its faces in the local frame (`front`, `left`...).
+    #[test]
+    fn an_oriented_blocks_texture_shape_and_support_turn_together() {
+        let registry = crate::load_core_pack(
+            CORE_DIR,
+            CORE_MANIFEST,
+            &[
+                ("air.ron", "(solid: false, color: (0, 0, 0))"),
+                (
+                    "oven.ron",
+                    "(color: (1, 2, 3), components: [orientable(family: horizontal), \
+                     shape(collision: boxes([(0, 0, 0, 16, 16, 8)])), \
+                     support(faces: { front: full, back: none, left: none, right: none, up: none, down: none })])",
+                ),
+            ],
+        )
+        .unwrap();
+        let resolved = load_core_appearances(
+            CORE_DIR,
+            &registry,
+            &[(
+                "oven.ron",
+                r##"(textures: faces(front: "grass_top", back: "stone", left: "stone", right: "stone", up: "dirt", down: "stone"), tint: (faces: [front], color: "#808080"))"##,
+            )],
+            TEXTURES,
+        )
+        .unwrap();
+        let layer = |name: &str| {
+            u16::try_from(
+                TEXTURES
+                    .iter()
+                    .position(|t| *t == format!("{name}.png"))
+                    .unwrap()
+                    + 1,
+            )
+            .unwrap()
+        };
+        for (facing, front, top_turns) in [
+            ("north", Face::NegZ, 0),
+            ("east", Face::PosX, 1),
+            ("south", Face::PosZ, 2),
+            ("west", Face::NegX, 3),
+        ] {
+            let id = registry
+                .id_of(&format!("mossholm:oven[facing={facing}]"))
+                .unwrap();
+            let look = resolved.blocks.get(id);
+            let shows_front: Vec<Face> = Face::ALL
+                .into_iter()
+                .filter(|&face| look.face(face).layer == layer("grass_top"))
+                .collect();
+            let supports: Vec<Face> = Face::ALL
+                .into_iter()
+                .filter(|&face| registry.support_offered(id, face) == game_voxel::FaceSupport::Full)
+                .collect();
+            assert_eq!(shows_front, [front], "{facing}");
+            assert_eq!(supports, [front], "{facing}");
+            // The tint named for the front follows it too.
+            assert!(
+                look.face(front).flags.contains(FaceFlags::TINTED),
+                "{facing}"
+            );
+            assert_eq!(
+                Face::ALL
+                    .into_iter()
+                    .filter(|&face| look.face(face).flags.contains(FaceFlags::TINTED))
+                    .count(),
+                1
+            );
+            assert_eq!(look.face(Face::PosY).layer, layer("dirt"), "{facing}");
+            assert_eq!(
+                look.face(Face::PosY).flags.quarter_turns(),
+                top_turns,
+                "{facing}"
+            );
+        }
     }
 
     #[test]

@@ -280,13 +280,24 @@ fn doubled(shape: &Shape) -> Result<Shape, String> {
 
 /// The turn of a state from its reserved properties' values: `half=top` flips it, then
 /// `facing` or `axis` orients it (the local frame's front is `north`, its up `y`).
-fn turn_of(values: &BTreeMap<&str, &str>) -> CellTurn {
-    let flip = if values.get("half") == Some(&"top") || values.get("slab") == Some(&"top") {
+pub(crate) fn turn_of(values: &BTreeMap<&str, &str>) -> CellTurn {
+    let flip = if is_flipped(values) {
         CellTurn::FLIP_Y
     } else {
         CellTurn::IDENTITY
     };
-    let orientation = match (values.get("facing"), values.get("axis")) {
+    flip.then(orientation_of(values))
+}
+
+/// Whether a state is flipped top to bottom (`half=top`, a top slab).
+pub(crate) fn is_flipped(values: &BTreeMap<&str, &str>) -> bool {
+    values.get("half") == Some(&"top") || values.get("slab") == Some(&"top")
+}
+
+/// The rotation part of [`turn_of`]: `facing` or `axis` (step B3-5c: an appearance turns its
+/// images by it alone, a flip having no image turn).
+pub(crate) fn orientation_of(values: &BTreeMap<&str, &str>) -> CellTurn {
+    match (values.get("facing"), values.get("axis")) {
         (Some(&"west"), _) => CellTurn::about_y(1),
         (Some(&"south"), _) => CellTurn::about_y(2),
         (Some(&"east"), _) => CellTurn::about_y(3),
@@ -295,8 +306,7 @@ fn turn_of(values: &BTreeMap<&str, &str>) -> CellTurn {
         (_, Some(&"x")) => CellTurn::UP_TO_X,
         (_, Some(&"z")) => CellTurn::UP_TO_Z,
         _ => CellTurn::IDENTITY,
-    };
-    flip.then(orientation)
+    }
 }
 
 /// Whether some list of `block` holds `shape`, `support` or `requires_support`: its type then

@@ -213,6 +213,24 @@ const FACES: [FaceAxes; 6] = [
     },
 ];
 
+/// The directions of `face`'s texture in the world, as the faces they point to: (image right,
+/// image down), as the mesher draws it (step B3-5c: an oriented block's appearance turns its
+/// faces' images with the same turn as its shapes, `game_content`'s `oriented`).
+#[must_use]
+pub fn texture_axes(face: Face) -> (Face, Face) {
+    let axes = FACES
+        .iter()
+        .find(|axes| axes.face == face)
+        .map_or(([1, 0, 0], [0, -1, 0]), |axes| (axes.tex_u, axes.tex_v));
+    (direction_face(axes.0), direction_face(axes.1))
+}
+
+/// The face whose outward normal is the unit vector `direction`.
+fn direction_face(direction: [i32; 3]) -> Face {
+    let axis = direction.iter().position(|&c| c != 0).unwrap_or(0);
+    crate::shape::axis_face(axis, direction.get(axis).is_some_and(|&c| c > 0))
+}
+
 fn add(a: [i32; 3], b: [i32; 3]) -> [i32; 3] {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
