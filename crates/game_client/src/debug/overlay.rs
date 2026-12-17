@@ -138,6 +138,10 @@ pub fn status_lines(status: &DebugStatus) -> Vec<String> {
     }
 
     lines.push(target_line(status.target, status.target_name.as_deref()));
+    lines.push(format!(
+        "Block: {}",
+        status.holding.as_deref().unwrap_or("none")
+    ));
     lines.push(String::new());
 
     let queue = status.mesh_queue;
@@ -580,6 +584,7 @@ mod tests {
             free_camera: None,
             target: None,
             target_name: None,
+            holding: None,
             chunks_loaded: 12,
             chunks_meshed: 5,
             view_distance: ViewDistanceStatus {
@@ -606,6 +611,7 @@ mod tests {
                 "Player: none".to_owned(),
                 "Facing: N (yaw 0, 0.0 deg)".to_owned(),
                 "Target: none".to_owned(),
+                "Block: none".to_owned(),
                 String::new(),
                 "Chunks: 12 loaded, 5 meshed".to_owned(),
                 "View distance: 12 chunks  (requested 24)".to_owned(),

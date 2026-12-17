@@ -653,16 +653,20 @@ mod tests {
             id("mossholm:dirt"),
             id("mossholm:grass"),
         );
-        // Every id gets its own layer per face (`id × 13 + face`: distinct, and within the 256
-        // layers for this registry's ids), a dark tint channel, and some flags.
-        assert!(registry.len() * 13 <= 256, "the layers fit a byte");
+        // The three blocks the meshes hold get their own layer per face (`rank × 13 + face + 1`:
+        // distinct, and within a byte whatever the registry's size), every id a dark tint
+        // channel and some flags.
+        let meshed = [stone, dirt, grass];
         let looks = BlockAppearances::new(
             (0..registry.len())
                 .map(|i| {
                     let i = u8::try_from(i).expect("a small registry");
+                    let rank = meshed.iter().position(|block| block.0 == u16::from(i));
                     BlockAppearance {
                         faces: std::array::from_fn(|face| FaceTexture {
-                            layer: u16::from(i) * 13 + face as u16,
+                            layer: rank.map_or(0, |rank| {
+                                u16::try_from(rank).unwrap_or(0) * 13 + face as u16 + 1
+                            }),
                             flags: if i % 2 == 0 {
                                 FaceFlags::TINTED
                             } else {

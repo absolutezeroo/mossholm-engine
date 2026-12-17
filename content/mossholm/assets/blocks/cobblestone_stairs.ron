@@ -1,0 +1,8 @@
+// Appearance of `mossholm:cobblestone_stairs` (client side, ADR 0022). Format: `AppearanceEntry` in
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/.
+// Drawn as a whole cube until the mesher draws shapes (step B3-4).
+(
+    textures: all("cobblestone"),
+    // As cobblestone: only the top and bottom turn, sides stay upright.
+    random_rotation: [up, down],
+)

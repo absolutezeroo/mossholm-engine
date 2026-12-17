@@ -195,7 +195,8 @@ pub(crate) fn wheel_sets_fly_speed(players: &Query<'_, '_, &MoveState, With<Loca
 }
 
 /// Slot of the block placed by right click, among the placeable blocks of the loaded content
-/// in registry order; keys 1 to 9 pick it.
+/// in registry order; keys 1 to 9 pick the first nine, Q and E (physical keys: A and E on
+/// AZERTY) step back and forth through all of them, wrapping (until there is an inventory).
 #[derive(Resource, Default)]
 pub struct SelectedBlock(pub usize);
 
@@ -429,11 +430,34 @@ fn select_block(
         KeyCode::Digit8,
         KeyCode::Digit9,
     ];
-    if let Some(slot) = SLOTS.iter().position(|&key| keys.just_pressed(key)) {
-        selected.0 = slot;
-        if let Some(block) = placeable_blocks(&blocks).nth(slot) {
-            info!("Selected block: {}", blocks.name(block).unwrap_or("?"));
-        }
+    let count = placeable_blocks(&blocks).count();
+    let slot = if let Some(slot) = SLOTS.iter().position(|&key| keys.just_pressed(key)) {
+        slot
+    } else if keys.just_pressed(KeyCode::KeyE) {
+        step_slot(selected.0, count, true)
+    } else if keys.just_pressed(KeyCode::KeyQ) {
+        step_slot(selected.0, count, false)
+    } else {
+        return;
+    };
+    selected.0 = slot;
+    if let Some(block) = placeable_blocks(&blocks).nth(slot) {
+        info!("Selected block: {}", blocks.name(block).unwrap_or("?"));
+    }
+}
+
+/// The slot after (`forward`) or before `current` among `count` placeable blocks, wrapping; a
+/// slot past the end (a digit beyond the blocks there are) steps from the last one.
+fn step_slot(current: usize, count: usize, forward: bool) -> usize {
+    let Some(last) = count.checked_sub(1) else {
+        return 0;
+    };
+    let current = current.min(last);
+    match (forward, current == last, current == 0) {
+        (true, true, _) => 0,
+        (true, false, _) => current + 1,
+        (false, _, true) => last,
+        (false, _, false) => current - 1,
     }
 }
 
@@ -513,6 +537,20 @@ pub fn predict_edit(
 
 #[cfg(test)]
 mod tests {
+    /// Q and E step through every placeable block, wrapping both ways; nothing to select, slot
+    /// 0; a digit past the blocks there are steps from the last one.
+    #[test]
+    fn the_block_bar_steps_through_every_block_and_wraps() {
+        assert_eq!(super::step_slot(0, 13, true), 1);
+        assert_eq!(super::step_slot(12, 13, true), 0);
+        assert_eq!(super::step_slot(0, 13, false), 12);
+        assert_eq!(super::step_slot(5, 13, false), 4);
+        assert_eq!(super::step_slot(8, 4, false), 2, "from the last one, 3");
+        assert_eq!(super::step_slot(8, 4, true), 0);
+        assert_eq!(super::step_slot(3, 0, true), 0);
+        assert_eq!(super::step_slot(0, 1, false), 0);
+    }
+
     use bevy::camera_controller::free_camera::FreeCameraState;
 
     use super::*;

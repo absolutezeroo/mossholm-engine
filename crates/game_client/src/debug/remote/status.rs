@@ -38,6 +38,8 @@ pub struct StatusJson {
     pub facing: Option<FacingJson>,
     pub free_camera: FreeCameraJson,
     pub target: Option<TargetJson>,
+    /// The block a right click places (the block bar's selection).
+    pub holding: Option<String>,
     pub chunks: ChunksJson,
     pub view_distance: ViewDistanceJson,
     pub mesh_queue: MeshQueueJson,
@@ -292,6 +294,7 @@ impl From<&DebugStatus> for StatusJson {
                 name: status.target_name.clone(),
                 distance: hit.distance,
             }),
+            holding: status.holding.clone(),
             chunks: ChunksJson {
                 loaded: status.chunks_loaded,
                 meshed: status.chunks_meshed,
@@ -359,6 +362,7 @@ mod tests {
                 distance: 2.0,
             }),
             target_name: Some("mossholm:grass".to_owned()),
+            holding: Some("mossholm:cobblestone_slab".to_owned()),
             chunks_loaded: 10,
             chunks_meshed: 4,
             view_distance: ViewDistanceStatus {
@@ -424,6 +428,7 @@ mod tests {
         assert_eq!(value["free_camera"]["yaw_deg"], json!(90.0));
         assert_eq!(value["target"]["face"], json!("up (+Y)"));
         assert_eq!(value["target"]["name"], json!("mossholm:grass"));
+        assert_eq!(value["holding"], json!("mossholm:cobblestone_slab"));
         assert_eq!(value["chunks"], json!({"loaded": 10, "meshed": 4}));
         assert_eq!(
             value["view_distance"],

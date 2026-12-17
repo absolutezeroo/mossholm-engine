@@ -404,6 +404,19 @@ mod tests {
                 "mossholm:bedrock",
                 "mossholm:coal_ore",
                 "mossholm:cobblestone",
+                // Shaped since step B3-2b: a slab of three states, stairs of eight (four
+                // facings, two halves); their default states are the placeable ones.
+                "mossholm:cobblestone_slab[slab=bottom]",
+                "mossholm:cobblestone_slab[slab=top]",
+                "mossholm:cobblestone_slab[slab=double]",
+                "mossholm:cobblestone_stairs[facing=north,half=bottom]",
+                "mossholm:cobblestone_stairs[facing=north,half=top]",
+                "mossholm:cobblestone_stairs[facing=east,half=bottom]",
+                "mossholm:cobblestone_stairs[facing=east,half=top]",
+                "mossholm:cobblestone_stairs[facing=south,half=bottom]",
+                "mossholm:cobblestone_stairs[facing=south,half=top]",
+                "mossholm:cobblestone_stairs[facing=west,half=bottom]",
+                "mossholm:cobblestone_stairs[facing=west,half=top]",
                 "mossholm:copper_ore",
                 "mossholm:dirt",
                 "mossholm:gold_ore",
@@ -430,6 +443,22 @@ mod tests {
         let log = |axis: &str| r.id_of(&format!("mossholm:oak_log[axis={axis}]")).unwrap();
         assert!(r.is(log("y"), BlockFlags::PLACEABLE));
         assert!(!r.is(log("x"), BlockFlags::PLACEABLE) && !r.is(log("z"), BlockFlags::PLACEABLE));
+        // The shipped slab and stairs: their shapes, solid in every state.
+        let slab = |half: &str| {
+            r.id_of(&format!("mossholm:cobblestone_slab[slab={half}]"))
+                .unwrap()
+        };
+        assert!(!r.collision(slab("bottom")).is_full() && r.collision(slab("double")).is_full());
+        let stairs = r
+            .id_of("mossholm:cobblestone_stairs[facing=north,half=bottom]")
+            .unwrap();
+        assert!(r.is(stairs, BlockFlags::PLACEABLE));
+        assert_eq!(r.collision(stairs).boxes().len(), 2);
+        assert!(
+            r.ids()
+                .filter(|&id| r.name(id).is_some_and(|name| name.contains("cobblestone_")))
+                .all(|id| r.is(id, BlockFlags::SOLID))
+        );
     }
 
     /// The move from the single `blocks.ron` list to one file per block (ADR 0011 amendment,

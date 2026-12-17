@@ -23,6 +23,7 @@ use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::OrbitCamera;
 use crate::player::control::{FlySpeed, LocalPlayer};
+use crate::player::control::{SelectedBlock, placeable_blocks};
 use crate::settings::ViewDistance;
 use crate::terrain::chunks::ChunkEntities;
 use crate::terrain::meshing::MeshQueue;
@@ -43,6 +44,8 @@ pub struct DebugStatus {
     pub target: Option<RayHit>,
     /// Registry name of the targeted block, if known.
     pub target_name: Option<String>,
+    /// Registry name of the block a right click places (the block bar's selection), if any.
+    pub holding: Option<String>,
     pub chunks_loaded: usize,
     /// Chunks with a mesh entity (a chunk with no visible face has none).
     pub chunks_meshed: usize,
@@ -149,6 +152,8 @@ pub struct StatusSource<'w, 's> {
     free_cameras: Query<'w, 's, (&'static Transform, &'static FreeCameraState)>,
     fly_speed: Res<'w, FlySpeed>,
     targeted: Res<'w, TargetedBlock>,
+    /// The block bar's slot (absent in apps without the player's controls).
+    selected: Option<Res<'w, SelectedBlock>>,
     /// Absent before the handshake installs the registry (step N8-5).
     blocks: Option<Res<'w, Blocks>>,
     world: Res<'w, VoxelWorld>,
@@ -199,6 +204,11 @@ impl StatusSource<'_, '_> {
             .and_then(|hit| self.world.block(hit.block))
             .and_then(|id| self.blocks.as_ref()?.name(id))
             .map(str::to_owned);
+        let holding = self.blocks.as_ref().and_then(|blocks| {
+            let slot = self.selected.as_ref()?.0;
+            let block = placeable_blocks(blocks).nth(slot)?;
+            blocks.name(block).map(str::to_owned)
+        });
         let (pending, in_flight, finished) = self.queue.counts();
         let (connection, ping) = match self.connections.single() {
             Ok((true, _, ping)) => (ConnectionState::Connected, ping),
@@ -213,6 +223,7 @@ impl StatusSource<'_, '_> {
             free_camera,
             target,
             target_name,
+            holding,
             chunks_loaded: self.world.len(),
             chunks_meshed: self.chunk_entities.len(),
             view_distance: ViewDistanceStatus {
@@ -300,6 +311,31 @@ pub(crate) mod tests {
                 effective: 8,
             }
         );
+    }
+
+    /// The block a right click places: none without the block bar, else the placeable block
+    /// of its slot, none past the last one.
+    #[test]
+    fn the_held_block_is_the_block_bars_slot() {
+        let mut app = status_app();
+        assert_eq!(gather(&mut app).holding, None, "no block bar");
+        let names: Vec<String> = {
+            let blocks = &app.world().resource::<Blocks>().0;
+            placeable_blocks(blocks)
+                .filter_map(|block| blocks.name(block).map(str::to_owned))
+                .collect()
+        };
+        app.insert_resource(SelectedBlock(1));
+        assert_eq!(gather(&mut app).holding.as_ref(), names.get(1));
+        app.insert_resource(SelectedBlock(names.len()));
+        assert_eq!(gather(&mut app).holding, None, "past the last one");
+        // The shipped slab and stairs are on the bar.
+        for shaped in ["mossholm:cobblestone_slab", "mossholm:cobblestone_stairs"] {
+            assert!(
+                names.iter().any(|name| name.starts_with(shaped)),
+                "{shaped} in {names:?}"
+            );
+        }
     }
 
     #[test]

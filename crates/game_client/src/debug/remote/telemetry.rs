@@ -389,6 +389,7 @@ mod tests {
             free_camera: None,
             target: None,
             target_name: None,
+            holding: None,
             chunks_loaded: 0,
             chunks_meshed: 0,
             view_distance: ViewDistanceStatus {
