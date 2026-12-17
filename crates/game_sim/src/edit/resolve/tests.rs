@@ -436,8 +436,19 @@ fn a_needed_support_is_compared_with_the_offered_one() {
                 "(color: (1, 1, 1), components: [shape(collision: boxes([(6, 0, 6, 10, 16, 10)]))])",
             ),
             (
+                "sconce.ron",
+                "(solid: false, opaque: false, color: (9, 9, 0), \
+                 components: [orientable(family: horizontal), requires_support(side: behind)])",
+            ),
+            (
                 "slab.ron",
                 "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+            ),
+            (
+                "small_sconce.ron",
+                "(solid: false, opaque: false, color: (9, 9, 0), \
+                 components: [orientable(family: horizontal), \
+                 requires_support(side: behind, area: area([(7, 2, 9, 6)]))])",
             ),
             ("stone.ron", "(color: (1, 1, 1))"),
             (
@@ -503,6 +514,47 @@ fn a_needed_support_is_compared_with_the_offered_one() {
     assert_eq!(
         place(stone_at, "mossholm:torch", 255),
         Ok(Face::PosY.neighbor(stone_at))
+    );
+    // Step B3-5b: a sconce goes on a wall's side, its back against it; on a bottom slab's side
+    // (its lower half) only the small one, whose needed area lies in that half.
+    let side = |against: BlockPos, block: &str, hit_y: u8| {
+        resolve_place(
+            &world,
+            &registry,
+            against,
+            Face::PosX,
+            id(block),
+            &PlaceAim {
+                hit: [255, hit_y, 128],
+                yaw: 0,
+                pitch: 0,
+            },
+            &[],
+        )
+        .map(|resolution| {
+            (
+                resolution.pos,
+                registry.name(resolution.state).unwrap().to_owned(),
+            )
+        })
+    };
+    assert_eq!(
+        side(stone_at, "mossholm:sconce", 128),
+        Ok((
+            Face::PosX.neighbor(stone_at),
+            "mossholm:sconce[facing=east]".to_owned()
+        ))
+    );
+    assert_eq!(
+        side(slab_at, "mossholm:sconce", 64),
+        Err(EditError::NoSupport)
+    );
+    assert_eq!(
+        side(slab_at, "mossholm:small_sconce", 64),
+        Ok((
+            Face::PosX.neighbor(slab_at),
+            "mossholm:small_sconce[facing=east]".to_owned()
+        ))
     );
     // A daisy stands only on what its `on` names: dirt, not stone.
     assert_eq!(

@@ -129,13 +129,17 @@ pub enum Family {
     Axis,
 }
 
-/// Where a `requires_support` block's support is, in its local frame (more sides come with
-/// wall mounting).
+/// Where a `requires_support` block's support is, in its local frame.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SupportSide {
     /// The block below its bottom face (up when its state is turned upside down).
     Below,
+    /// The block behind its back face (+Z of the local frame, the side opposite its front):
+    /// a wall mount, placed against the block clicked (step B3-5b).
+    Behind,
+    /// The block above its top face: a hanging block (step B3-5b).
+    Above,
 }
 
 impl SupportSide {
@@ -144,6 +148,8 @@ impl SupportSide {
     pub const fn local_face(self) -> LocalFace {
         match self {
             Self::Below => LocalFace::Down,
+            Self::Behind => LocalFace::Back,
+            Self::Above => LocalFace::Up,
         }
     }
 }

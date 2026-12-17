@@ -436,7 +436,7 @@ fn support_and_connection_groups_compile_into_the_type() {
         ),
         block(
             "side",
-            "(color: (1, 1, 1), components: [requires_support(side: above)])",
+            "(color: (1, 1, 1), components: [requires_support(side: beside)])",
         ),
         block(
             "longgroup",

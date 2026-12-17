@@ -9,7 +9,8 @@ use crate::ChunkMessages;
 use crate::edit::{EditContext, EditLimiter, EditLimits, Editor, FrameEdits, Requester};
 use crate::world::{ChunkResidency, ModifiedCaps};
 
-/// Air, a flower that needs a support, a lantern hanging when `half=top`, a slab, stone.
+/// Air, a flower that needs a support, a lantern hanging when `half=top`, a sconce needing the
+/// upper part of the face behind it, a slab, stairs, stone.
 fn registry() -> BlockRegistry {
     game_content::load_core_pack(
         CORE_DIR,
@@ -25,8 +26,16 @@ fn registry() -> BlockRegistry {
                 "(solid: false, opaque: false, color: (9, 9, 0), components: [half, requires_support(side: below)])",
             ),
             (
+                "sconce.ron",
+                "(solid: false, opaque: false, color: (9, 9, 0), components: [orientable(family: horizontal), requires_support(side: behind, area: area([(6, 10, 10, 14)]))])",
+            ),
+            (
                 "slab.ron",
                 "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+            ),
+            (
+                "stairs.ron",
+                "(color: (1, 1, 1), components: [orientable(family: horizontal), half, shape(collision: boxes([(0, 0, 0, 16, 8, 16), (0, 8, 8, 16, 16, 16)]))])",
             ),
             ("stone.ron", "(color: (1, 1, 1))"),
         ],
@@ -510,4 +519,35 @@ fn a_hanging_lantern_falls_with_its_ceiling() {
     let changes = scene.frame(&[dig(ceiling)], 0);
     assert!(changes.contains(&(lantern_at, BlockId::AIR)), "{changes:?}");
     assert_eq!(scene.world.block(lantern_at), Some(BlockId::AIR));
+}
+
+/// The audit's witness T3 (step B3-5b): a wall mount needs a footprint of the face behind it.
+/// On the back of stairs (a full face) it holds; when the stairs turn round, that face becomes
+/// their front (its lower half only), the needed area is no longer covered, and it falls.
+#[test]
+fn a_wall_mount_falls_when_its_support_turns_away() {
+    let stairs_at = BlockPos::new(2, 1, 0);
+    let mount_at = Face::PosZ.neighbor(stairs_at);
+    let mut scene = Scene::new(&[], &[]);
+    let north = scene.block("mossholm:stairs[facing=north,half=bottom]");
+    let south = scene.block("mossholm:stairs[facing=south,half=bottom]");
+    let mount = scene.block("mossholm:sconce[facing=south]");
+    scene.world.set_block(stairs_at, north);
+    scene.world.set_block(mount_at, mount);
+    assert_eq!(
+        scene.registry.required_support(mount).map(|need| need.face),
+        Some(Face::NegZ)
+    );
+    assert!(!unsupported(&scene.world, &scene.registry, mount_at));
+    assert_eq!(
+        dependents(&scene.world, &scene.registry, stairs_at).collect::<Vec<_>>(),
+        [mount_at]
+    );
+    scene.world.set_block(stairs_at, south);
+    assert!(unsupported(&scene.world, &scene.registry, mount_at));
+    scene
+        .updates
+        .changed(&scene.world, &scene.registry, stairs_at);
+    scene.frame(&[], 16);
+    assert_eq!(scene.world.block(mount_at), Some(BlockId::AIR));
 }

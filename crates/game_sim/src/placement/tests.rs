@@ -26,13 +26,27 @@ const FACES: [Face; 6] = [
 ];
 
 /// Air, and one block per trait: a furnace (4-way, plus a plain `lit`), a piston (6-way),
-/// a log (axis), a slab (half), stairs (4-way and half), a plain stone.
+/// a log (axis), a slab (half), stairs (4-way and half), a plain stone; and attached blocks
+/// (step B3-5b): a flower (needs the block below), a sconce (4-way, needs the block behind),
+/// a lamp (6-way, needs the block behind), a hanging block (half, needs the block above).
 fn registry() -> BlockRegistry {
     let files = [
         ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
         (
+            "flower.ron",
+            "(solid: false, color: (1, 1, 1), components: [requires_support(side: below)])",
+        ),
+        (
             "furnace.ron",
             r#"(color: (1, 1, 1), properties: { "lit": bool }, components: [orientable(family: horizontal)])"#,
+        ),
+        (
+            "hanging.ron",
+            "(solid: false, color: (1, 1, 1), components: [half, requires_support(side: above)])",
+        ),
+        (
+            "lamp.ron",
+            "(solid: false, color: (1, 1, 1), components: [orientable(family: facing), requires_support(side: behind)])",
         ),
         (
             "log.ron",
@@ -41,6 +55,10 @@ fn registry() -> BlockRegistry {
         (
             "piston.ron",
             "(color: (1, 1, 1), components: [orientable(family: facing)])",
+        ),
+        (
+            "sconce.ron",
+            "(solid: false, color: (1, 1, 1), components: [orientable(family: horizontal), requires_support(side: behind)])",
         ),
         ("slab.ron", "(color: (1, 1, 1), components: [half])"),
         (
@@ -243,6 +261,10 @@ fn every_aim_places_a_legal_state_of_the_block() {
         i16::MAX,
     ];
     let names = [
+        "mossholm:flower",
+        "mossholm:hanging",
+        "mossholm:lamp",
+        "mossholm:sconce",
         "mossholm:furnace",
         "mossholm:log",
         "mossholm:piston",
@@ -264,6 +286,18 @@ fn every_aim_places_a_legal_state_of_the_block() {
                         // `lit` is no trait's: always its default.
                         if let Some(lit) = registry.property_id(block, "lit") {
                             assert_eq!(registry.value(state, lit), registry.value(default, lit));
+                        }
+                        // Step B3-5b: a state needing a support away from the clicked block
+                        // has no orientation (one property changed) that faces it.
+                        let toward = face.opposite();
+                        if registry
+                            .required_support(state)
+                            .is_some_and(|need| need.face != toward)
+                        {
+                            assert!(
+                                !one_turn_faces(&registry, block, state, toward),
+                                "{name} {face:?} {yaw} {pitch}"
+                            );
                         }
                         seen += 1;
                     }
@@ -311,6 +345,132 @@ fn a_slab_is_placed_as_the_half_its_aim_says() {
             placement_state(&registry, bottom, face, &aim(y)),
             state(expected),
             "{face:?} at {y}"
+        );
+    }
+}
+
+/// Step B3-5b: a block needing a support stands against the block clicked whatever the look:
+/// a sconce on a wall's side has its back to the wall; a six-way lamp also on a floor and a
+/// ceiling; a block with no orientation facing the clicked block keeps the table's state
+/// (a sconce on a floor faces the player, a flower stays as it is).
+#[test]
+fn an_attached_block_stands_against_the_block_clicked() {
+    let registry = registry();
+    // The clicked face's normal points to the new cell: the sconce's front points the same way.
+    let sides = [
+        (Face::PosX, "east"),
+        (Face::NegX, "west"),
+        (Face::PosZ, "south"),
+        (Face::NegZ, "north"),
+    ];
+    for yaw in [0, 16_384, 32_768, 49_152, 8191] {
+        for (face, front) in sides {
+            let at = aim(face, 128, yaw, 0);
+            assert_eq!(
+                placed(&registry, "mossholm:sconce", at),
+                format!("mossholm:sconce[facing={front}]"),
+                "{face:?} {yaw}"
+            );
+            assert_eq!(
+                placed(&registry, "mossholm:lamp", at),
+                format!("mossholm:lamp[facing={front}]"),
+                "{face:?} {yaw}"
+            );
+        }
+        // Six-way: on a floor it faces up, under a ceiling down, whatever the pitch.
+        for pitch in [-16_384, 0, 16_384] {
+            assert_eq!(
+                placed(&registry, "mossholm:lamp", aim(Face::PosY, 255, yaw, pitch)),
+                "mossholm:lamp[facing=up]"
+            );
+            assert_eq!(
+                placed(&registry, "mossholm:lamp", aim(Face::NegY, 0, yaw, pitch)),
+                "mossholm:lamp[facing=down]"
+            );
+        }
+    }
+    // A sconce clicked on a floor: no horizontal facing has its back down, so it faces the
+    // player as the table says (and needs a wall behind it to stand).
+    assert_eq!(
+        placed(&registry, "mossholm:sconce", aim(Face::PosY, 255, 0, 0)),
+        "mossholm:sconce[facing=south]"
+    );
+    assert_eq!(
+        placed(&registry, "mossholm:flower", aim(Face::PosX, 128, 0, 0)),
+        "mossholm:flower"
+    );
+}
+
+/// Whether a state of `block` differing from `state` in one orientation property needs its
+/// support toward `toward`.
+fn one_turn_faces(
+    registry: &BlockRegistry,
+    block: BlockType,
+    state: BlockId,
+    toward: Face,
+) -> bool {
+    ["facing", "axis", "half"].into_iter().any(|name| {
+        let Some(property) = registry.property_id(block, name) else {
+            return false;
+        };
+        (0..64u16).any(|value| {
+            registry
+                .with_property(state, property, value)
+                .and_then(|next| registry.required_support(next))
+                .is_some_and(|need| need.face == toward)
+        })
+    })
+}
+
+/// Review of B3-5b: `side: above` needs the face above (below once `half=top` flips it), and
+/// placing picks the half whose need faces the clicked block: under a ceiling the bottom half
+/// (hanging from it), on a floor the top half (its need then down).
+#[test]
+fn a_hanging_block_takes_the_half_that_faces_the_clicked_block() {
+    let registry = registry();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    let need = |key: &str| registry.required_support(id(key)).map(|need| need.face);
+    assert_eq!(need("mossholm:hanging[half=bottom]"), Some(Face::PosY));
+    assert_eq!(need("mossholm:hanging[half=top]"), Some(Face::NegY));
+    for hit_y in [0, 128, 255] {
+        assert_eq!(
+            placed(&registry, "mossholm:hanging", aim(Face::NegY, hit_y, 0, 0)),
+            "mossholm:hanging[half=bottom]"
+        );
+        assert_eq!(
+            placed(&registry, "mossholm:hanging", aim(Face::PosY, hit_y, 0, 0)),
+            "mossholm:hanging[half=top]"
+        );
+    }
+}
+
+/// Review of B3-5b: when several orientations face the clicked block, the look decides: a
+/// six-way block needing the floor, placed looking steeply down (the table says `up`, whose
+/// need is not down), faces the player as a four-way block would.
+#[test]
+fn among_fitting_orientations_the_look_decides() {
+    let files = [
+        ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+        (
+            "post.ron",
+            "(solid: false, color: (1, 1, 1), components: [orientable(family: facing), requires_support(side: below)])",
+        ),
+    ];
+    let registry = game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap();
+    for (yaw, front) in [
+        (0, "south"),
+        (16_384, "east"),
+        (32_768, "north"),
+        (49_152, "west"),
+    ] {
+        assert_eq!(
+            placed(
+                &registry,
+                "mossholm:post",
+                aim(Face::PosY, 255, yaw, 16_384)
+            ),
+            format!("mossholm:post[facing={front}]"),
+            "{yaw}"
         );
     }
 }

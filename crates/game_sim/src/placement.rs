@@ -15,9 +15,24 @@
 //! Every other property keeps its default value: only its owner system writes it. A property
 //! or value a registry lacks (a hostile or modified one) leaves the default: the output is
 //! always a state of the requested block.
+//!
+//! Attached blocks (step B3-5b, ADR 0034): when the state the table gives needs a support
+//! (`requires_support`) on another face than `face.opposite()` (from the cell written: the
+//! clicked block when placing beside it, the cell behind a replaced plant when placing into
+//! it), the state changes one orientation property (`facing`, then `axis`, then `half`) to a
+//! value whose need faces that way: for `facing`, the look's horizontal value first (so a
+//! block needing the floor, looked at steeply, still faces the player), then the values in
+//! order; for the others, the values in order. It reads only the registry, never the world:
+//! a state the table gave that would have stood on another neighbour is still turned toward
+//! the clicked block (the player chose it). So a wall mount
+//! (`requires_support(side: behind)` with a `facing`) placed on a wall's side stands with its
+//! back against it whatever the look, and a six-way one also on a floor or a ceiling. Nothing
+//! is named after a block: the rule reads the states' needs, which the client has from the
+//! snapshot as the server does. When no orientation faces the clicked block, the table's state
+//! stays (the support rule then judges it where it points).
 
 use game_protocol::PlaceAim;
-use game_voxel::{BlockId, BlockRegistry, Face};
+use game_voxel::{BlockId, BlockRegistry, BlockType, Face};
 
 /// A look steeper than this (strictly, 45°) faces a six-way block up or down.
 pub const STEEP_PITCH: i16 = 8192;
@@ -67,6 +82,53 @@ pub fn placement_state(
         };
         if let Some(next) = registry.with_property(state, id, value) {
             state = next;
+        }
+    }
+    attach(registry, block_type, state, face, aim)
+}
+
+/// The orientation properties [`attach`] may turn, in the order it tries them.
+const ORIENTATIONS: [&str; 3] = ["facing", "axis", "half"];
+
+/// `state`, or the state of the same block differing in one orientation property whose need
+/// faces `face`'s opposite (step B3-5b; module doc).
+fn attach(
+    registry: &BlockRegistry,
+    block_type: BlockType,
+    state: BlockId,
+    face: Face,
+    aim: &PlaceAim,
+) -> BlockId {
+    let toward = face.opposite();
+    match registry.required_support(state) {
+        Some(need) if need.face != toward => {}
+        _ => return state,
+    }
+    for name in ORIENTATIONS {
+        let Some(property) = registry.property_id(block_type, name) else {
+            continue;
+        };
+        let values: &[String] = registry
+            .properties(block_type)
+            .iter()
+            .find(|candidate| candidate.name == name)
+            .map_or(&[], |candidate| candidate.values.as_slice());
+        // The look's horizontal facing first, then every value in order.
+        let preferred = (name == "facing")
+            .then(|| {
+                let wanted = facing(aim, false);
+                values.iter().position(|value| value == wanted)
+            })
+            .flatten();
+        let order = preferred.into_iter().chain(0..values.len());
+        for value in order.filter_map(|value| u16::try_from(value).ok()) {
+            if let Some(next) = registry.with_property(state, property, value)
+                && registry
+                    .required_support(next)
+                    .is_some_and(|need| need.face == toward)
+            {
+                return next;
+            }
         }
     }
     state

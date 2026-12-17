@@ -126,7 +126,8 @@ Details the decision, changes none of it:
 
 - The smallest experiment that could refute it (the study): the resolver and the shape-aware
   ray on one slab type, before any collision or rendering work.
-- Wall mounting's orientation from the clicked face (`orientable(from: face)`) and
-  `requires_support(side: behind)`.
+- Wall mounting's orientation from the clicked face: settled by ADR 0034's amendment
+  "Wall mounting (B3-5b)", without a new trait (`placement_state` turns an orientation
+  property so the state's need faces the clicked block; `requires_support(side: behind)`).
 - Research: the owner's audit D01 and D02, `reports/Slab placement study.md`; Bedrock's
   placement traits and filters as references for separating orientation and allowed faces.
