@@ -96,9 +96,13 @@ struct Scene {
     messages: ChunkMessages,
     residency: ChunkResidency,
     updates: BlockUpdates,
+    /// Where the editing players stand (the edits must be within reach).
+    feet: BlockPos,
 }
 
 const CHUNK: ChunkPos = ChunkPos::new(0, 0, 0);
+/// The chunk above [`CHUNK`]: a support at y = 31 holds a block at y = 32 across the border.
+const ABOVE: ChunkPos = ChunkPos::new(0, 1, 0);
 
 impl Scene {
     fn new(stones: &[BlockPos], flowers: &[BlockPos]) -> Self {
@@ -109,6 +113,7 @@ impl Scene {
         );
         let mut world = VoxelWorld::default();
         world.insert_chunk(CHUNK, ChunkStorage::default());
+        world.insert_chunk(ABOVE, ChunkStorage::default());
         for &pos in stones {
             world.set_block(pos, stone);
         }
@@ -116,16 +121,19 @@ impl Scene {
             world.set_block(pos, flower);
         }
         let mut messages = ChunkMessages::default();
-        messages.0.insert(
-            CHUNK,
-            crate::chunk_data(CHUNK, world.chunk(CHUNK).unwrap()).unwrap(),
-        );
+        for chunk in [CHUNK, ABOVE] {
+            messages.0.insert(
+                chunk,
+                crate::chunk_data(chunk, world.chunk(chunk).unwrap()).unwrap(),
+            );
+        }
         Self {
             registry,
             world,
             messages,
             residency: ChunkResidency::default(),
             updates: BlockUpdates::default(),
+            feet: BlockPos::new(2, 1, 2),
         }
     }
 
@@ -148,7 +156,7 @@ impl Scene {
                 now: Tick(100),
             };
             let editor = Editor {
-                feet: game_voxel::SubBlockPos::from_block(BlockPos::new(2, 1, 2)),
+                feet: game_voxel::SubBlockPos::from_block(self.feet),
                 player: game_protocol::PlayerId::new(seq + 1).unwrap(),
             };
             frame.request(
@@ -379,4 +387,64 @@ fn a_break_never_modifies_a_new_chunk_past_the_cap() {
         assert_eq!(updates.capped, 1 - broken);
         assert_eq!(frame.records().count(), usize::try_from(broken).unwrap());
     }
+}
+
+/// Audit F03-A: a support at the top of one chunk holding a block at the bottom of the chunk
+/// above: digging it breaks the block in the other chunk in the same frame, each chunk
+/// modified and bumped once, so each journals its own change.
+#[test]
+fn a_support_across_a_chunk_border_holds_and_drops_its_block() {
+    let support = BlockPos::new(0, 31, 0);
+    let flower_at = BlockPos::new(0, 32, 0);
+    let mut scene = Scene::new(&[BlockPos::new(0, 30, 0), support], &[flower_at]);
+    scene.feet = BlockPos::new(2, 31, 2);
+    let changes = scene.frame(&[dig(support)], 16);
+    assert_eq!(
+        changes,
+        [(support, BlockId::AIR), (flower_at, BlockId::AIR)]
+    );
+    for chunk in [CHUNK, ABOVE] {
+        assert!(scene.residency.is_modified(chunk), "{chunk:?}");
+        assert_eq!(
+            scene.messages.revision(chunk).map(|r| r.0),
+            Some(1),
+            "{chunk:?}"
+        );
+    }
+}
+
+/// Audit F03-B: a queued cell whose block was replaced before its check is judged as the
+/// block it now holds: a stone put where a falling flower was is never broken.
+#[test]
+fn a_block_replaced_before_its_check_is_judged_as_itself() {
+    let column = [2, 3].map(|y| BlockPos::new(2, y, 0));
+    let mut scene = Scene::new(&[BlockPos::new(2, 0, 0), BlockPos::new(2, 1, 0)], &column);
+    // No budget: the first flower falls with its frame, the second waits in the queue.
+    scene.frame(&[dig(BlockPos::new(2, 1, 0))], 0);
+    assert_eq!(scene.world.block(column[0]), Some(BlockId::AIR));
+    assert_eq!(scene.updates.len(), 1);
+    // Meanwhile something else takes the waiting cell: a stone (no support needed).
+    let stone = scene.block("mossholm:stone");
+    scene.world.set_block(column[1], stone);
+    scene.frame(&[], 16);
+    assert_eq!(scene.world.block(column[1]), Some(stone));
+    assert_eq!(scene.updates.broken, 1);
+}
+
+/// Audit D05: removing a pack never cascades. A world's block whose pack is gone is a solid
+/// placeholder (`BlockFlags::UNKNOWN_BLOCK`), and an id outside the registry reads the same:
+/// a supported block standing on one is not broken when the cell below is checked.
+#[test]
+fn a_missing_packs_block_still_holds_what_stands_on_it() {
+    let flower_at = BlockPos::new(2, 2, 0);
+    let mut scene = Scene::new(&[], &[flower_at]);
+    let gone = BlockId(u16::try_from(scene.registry.len()).unwrap() + 5);
+    scene.world.set_block(BlockPos::new(2, 1, 0), gone);
+    assert!(!unsupported(&scene.world, &scene.registry, flower_at));
+    scene.updates.changed(BlockPos::new(2, 1, 0));
+    scene.frame(&[], 16);
+    assert_eq!(
+        scene.world.block(flower_at),
+        Some(scene.block("mossholm:flower"))
+    );
 }

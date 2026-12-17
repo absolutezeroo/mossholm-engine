@@ -122,7 +122,7 @@ moves; never drop a line.
 | D05 | Profiles and generated families instead of copies | Waits: an offline generator experiment before content grows (3 woods × 2 shapes compared with hand-written files) |
 | D05 | Tags across packs | Planned: G4's ADR (plants need "soil" sets) |
 | D05 | The snapshot's 4 MiB preimage can be reached before the id cap | Planned: a content report (ids, longest key, preimage bytes per family) in the validation tool, with D11 |
-| D05 | Removing a pack never cascades destructively | Test to add now (a world's placeholder is solid, so a supported block on it stays) |
+| D05 | Removing a pack never cascades destructively | Done (2026-12-17, test `edit::updates::tests::a_missing_packs_block_still_holds_what_stands_on_it`: a placeholder or unknown id is solid, the block on it stays) |
 | D05 | Distribution contract (embedded base, external resources) | Planned: A6 and C5 |
 | D06 | Keep 24 bytes per vertex with exact fractional conversion; the shader's cell provenance on interior faces | Planned: B3-4, the experiment first |
 | D06 | Remesh grouping for cascades; frame p99 and click-to-pixel delay | Waits: measurement after B3-4 (F06) |
@@ -137,8 +137,8 @@ moves; never drop a line.
 | F02-A | Accepted without broadcast | Done (`0eb54ba`) |
 | F02-B | The encoding's real cost (content, locality, snapshots, consumers) | Waits: a measurement campaign before any asynchronous encoding |
 | F02-C | Safety conditions of an asynchronous variant | Waits: only if F02-B calls for it |
-| F03-A | A support across a chunk border (0,31,0)/(0,32,0), both chunks journaled | Test to add now |
-| F03-B | Saturation and resume: a column past the budget (done), a full queue, an unknown neighbour, a stop between cause and consequence, a block replaced before its check, an idle dense world visits nothing | Tests to add now for the replaced block; the rest with the catch-up on load |
+| F03-A | A support across a chunk border (0,31,0)/(0,32,0), both chunks journaled | Done (2026-12-17, test `a_support_across_a_chunk_border_holds_and_drops_its_block`: both chunks modified, one revision each, same frame) |
+| F03-B | Saturation and resume: a column past the budget, a full queue, an unknown neighbour, a stop between cause and consequence, a block replaced before its check, an idle dense world visits nothing | Done: the column past the budget, the full queue (dropped and counted), the unknown neighbour (never broken), the replaced block (test `a_block_replaced_before_its_check_is_judged_as_itself`), nothing visited when idle (event-driven). Planned with the catch-up on load: a stop between cause and consequence (the queue lives in memory) |
 | F04-A | The fixture using every component | Done (`805350f`) |
 | F04-B | The first partial shape end to end | Planned: B3-2 and B3-3 |
 | F04-C | An independent meshing reference for boxes | Planned: B3-4 |
