@@ -98,8 +98,9 @@ renamed (4bb58c3, 4056922). What is left waits for the owner:
 
 ## Owner's engine audit V3: follow-up of every item
 
-`docs/MOSSHOLM_AUDIT_CONCEPTION_V3.md` (the owner's audit of 2026-12-16, at `50aaf60`) has
-twelve design decisions (D00 to D11) and twelve verification sheets (F00 to F11). Each line
+`docs/MOSSHOLM_AUDIT_CONCEPTION_V3.md` (the owner's audit of 2026-12-16, at `50aaf60`; version
+3.1 of 2026-12-17 adds D12, the development tools, and F12) has thirteen design decisions (D00
+to D12) and thirteen verification sheets (F00 to F12). Each line
 below is either **done** (with its commit), **planned** (with the step that carries it) or
 **waits** (a decision of the owner or a measurement first). Update this table when an item
 moves; never drop a line.
@@ -132,6 +133,26 @@ moves; never drop a line.
 | D09 | The durability promise for explored terrain; `VACUUM INTO` backup with `world.ron` and pack references; physical signatures on pack change | Waits: the owner's choice of promise (recommended: shown when ready, the generator kept compatible until confirmed); backup in F09 |
 | D10 | Mod contracts (veto, react, wake-up), two mods writing one cell | Waits: phase 6 (specification and simulated tests before WIT) |
 | D11 | Explainable decisions: compilation report, placement explanation | Content report done (2026-12-17, with D05): canonical text per block type (states and the property product making them, keys, preimage bytes, shape sets and digest, support, connection group, aliases), a RON form (`--out`), and the comparison of two versions (`--against`, `game_content::compare_reports`: types added or removed and the alias claiming one, properties and values and how stored keys resolve, states, shapes, supports, aliases, totals; risks marked). Texture preview and appearance reload (D11's second and third steps) wait. Placement explanation: with B3-2's resolver (its refusal steps). B3-2b: the resolver's refusals are typed per step (`EditError`: `TargetChanged`, `NoSupport`, `Occupied`, `ObstructedByPlayer`); a player-facing explanation still waits |
+| D12 | Development tools: rules stay in the deciding module, tools consume a readable result; start with O01 and O02 on the slab | Planned: in that order (D12 "Ordre proposé"); F12.1's read-only pass on O01 and O02 under way (2026-12-17) |
+| D12 O01 | Content Validator: off-game compilation, states, ids, textures and pack errors | Partly done (2026-12-17, `1dfdc66`: `cargo xtask content-report`, canonical report and comparison). Open: two competing packs (only the base pack loads today), the acceptance tests of D12.2 checked one by one (F12.1) |
+| D12 O02 | Block Inspector: id, canonical key, type, properties, flags, shape, pack origin; the placement decision, local prediction told apart from the server's result | Waits: F12.1's pass; the resolver's typed refusals exist (B3-2b, `EditError`), the wire carries no reason yet (`EditAck` `Rejected { pos, actual }`) |
+| D12 O03 | Chunk Inspector: palette, memory, cache and journal revisions, dirty queues, remesh reasons | Waits: after O01 and O02, if a mismatch between server, meshing and saves stays unexplained (D12 "Ordre proposé") |
+| D12 O04 | World Inspector: SQLite and world invariants, read-only by default, explicit backup and restore | Waits: with F09's backup procedure |
+| D12 O05 | Network/Tick Profiler: candidates, bytes really in flight, edit and compression costs | Waits: with F08's load campaign (extends `metrics/file.rs`, `load_test.rs`) |
+| D12 O06 | Render Profiler: frame times, CPU/GPU, tasks, draw calls, VRAM | Waits: with B3-4's meshing measurement (extends `fly_bench.rs`) |
+| D12 O07 | Worldgen Preview: seed, parameters, hash and generation time | Waits: with the next worldgen step (G and caves, D07) |
+| D12 O08 | Replay: a versioned trace of deterministic inputs, first a placement sequence | Waits: after D02's revision ownership; no secrets nor private identifiers in a trace |
+| D12 O09 | Mod Profiler: hooks, fuel, host calls, queues, memory per mod | Waits: after F10 (phase 6) |
+| D12 E01 | Block Editor (reusing O01 and O02) | Waits: try on one block family before any studio app (D12 "Organisation possible") |
+| D12 E02 | Shape Editor (render, collision, selection, support zones) | Waits: after B3-5; acceptance: four rotations of an asymmetric shape give back the four originals |
+| D12 E03 | Texture Studio (faces, rotations, seams) | Waits: after B3-5's front face (T1) |
+| D12 E04 | Material Editor (D05's profiles) | Waits: D05's offline generator experiment |
+| D12 E05 | Character Studio | Waits: the character art steps |
+| D12 E06 | Animation Studio (clips, tool contact marks) | Waits: I1 (mining tools) |
+| D12 E07 | Particle Editor | Waits: a particle system |
+| D12 E08 | Biome Editor (O07 on a fixed seed) | Waits: O07 |
+| D12 E09 | Structure Editor | Waits: structures in worldgen |
+| D12 E10 | Hot Reload (F11-B: a same-format texture first) | Waits: after O01; a collision or id change keeps the coordinated reload |
 | F00 | Baseline: SHA × target × command × verdict; CI never runs on `voxel/foundation`; cross-OS determinism trace | Waits: the owner (CI triggers are in `.github/workflows/`, protected); a local baseline table can be made now |
 | F01 | X1 dossier (lightyear #1808, #1812, #1818); the server's aim and line-of-sight rule | Waits: X1 (INV-20); the aim rule with B3-2's resolver |
 | F02-A | Accepted without broadcast | Done (`0eb54ba`) |
@@ -149,6 +170,8 @@ moves; never drop a line.
 | F09 | Backup and restore, crash points | Waits: before any persistence migration |
 | F10 | Mod contracts and limits | Waits: phase 6 |
 | F11 | Budgets, marginal memory cost, endurance, closing criteria and report template | In use: the closing criteria and report template apply to every step from now on |
+| F12.1 | First batch for an agent: a read-only pass on O01 and O02 (valid pack then a missing texture, two packs, slab and partial support, a state changed between click and confirmation, diagnostics disabled) | Under way (2026-12-17, agent, read-only; its report goes to `reports/`) |
+| F12.2 | Keep a trace between audit versions (`CONTINUITE.md`, `verifier.py`) | The owner's procedure for the audit's own versions; nothing in the engine |
 
 ## Phase 5: items and the first gameplay
 
