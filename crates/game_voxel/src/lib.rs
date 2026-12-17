@@ -39,4 +39,4 @@ pub use spatial::coords::{
     WORLD_MIN_Y,
 };
 pub use spatial::fixed::{Aabb, SUB_BLOCK_SHIFT, SUB_BLOCK_UNITS, SubBlockPos};
-pub use spatial::raycast::{Face, RayHit, raycast};
+pub use spatial::raycast::{Face, RayCell, RayHit, raycast, raycast_cells};

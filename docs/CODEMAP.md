@@ -65,7 +65,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `registry::state`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::snapshot`
 - **`shape`** `crates/game_voxel/src/shape.rs`: Block shapes (ADR 0034, step B3-1a): boxes on a 1/16 grid of a cell, and the four shapes a state has, one per consumer: what stops a body (**collision**), what the aiming ray hits (**selection**), what each face offers a neighbour to stand on (**support**), and which faces fully hide a neighbour's face (**occlusion**).
   - uses: `spatial::raycast`
-  - used by: `registry`, `registry::shapes`, `registry::state`, `game_content::blocks::shapes`, `game_content::snapshot`
+  - used by: `registry`, `registry::shapes`, `registry::state`, `spatial::raycast`, `game_content::blocks::shapes`, `game_content::snapshot`
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
@@ -74,8 +74,8 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `spatial::coords`
   - used by: `game_persistence::player`, `game_sim::edit`, `game_sim::physics::collision`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_client::coords`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::units`, `game_server::edit`, `game_server::intents`, `game_server::session::abilities` and 3 more
 - **`spatial::raycast`** `crates/game_voxel/src/spatial/raycast.rs`: Voxel raycast (Amanatides & Woo DDA), modeled on fenomas/fast-voxel-raycast.
-  - uses: `spatial::coords`
-  - used by: `appearance`, `mesher`, `registry`, `shape`, `spatial::coords`, `game_content::appearance`, `game_content::blocks::shapes`, `game_protocol::edit`, `game_sim::edit`, `game_sim::placement`, `game_client::debug::overlay`, `game_client::debug::status` and 4 more
+  - uses: `shape`, `spatial::coords`
+  - used by: `appearance`, `mesher`, `registry`, `shape`, `spatial::coords`, `game_content::appearance`, `game_content::blocks::shapes`, `game_protocol::edit`, `game_sim::edit`, `game_sim::placement`, `game_client::debug::overlay`, `game_client::debug::status` and 5 more
 
 ## xtask
 
@@ -575,7 +575,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `(crate root)`, `game_client (bin)`, `game`
 - **`terrain`** `crates/game_client/src/terrain.rs`: The world on screen: chunk meshes, built as the server's chunks arrive, drawn with the block texture array (ADR 0022).
 - **`terrain::chunks`** `crates/game_client/src/terrain/chunks.rs`: Chunk meshes: one entity per non-empty chunk, all sharing one material.
-  - uses: `game_voxel::appearance`, `game_voxel::chunk::storage`, `game_voxel::mesher`, `game_voxel::mesher::greedy`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::appearance`, `game_sim::world`, `app_state`, `coords`, `session`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::meshing::queue`
+  - uses: `game_voxel::appearance`, `game_voxel::chunk::storage`, `game_voxel::mesher`, `game_voxel::mesher::greedy`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_content::appearance`, `game_sim::world`, `app_state`, `coords`, `session`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::meshing::queue`
   - used by: `(crate root)`, `debug::diagnostics`, `debug::status`, `net::pre_game`, `net::world_sync`, `player::aim`, `player::camera`, `player::control`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `toon::lighting`
 - **`terrain::culling`** `crates/game_client/src/terrain/culling.rs`: GPU-only frustum culling of chunk meshes: chunk entities get Bevy's `NoCpuCulling` (0.19+) when the GPU culls meshes itself.
   - uses: `terrain::chunks`

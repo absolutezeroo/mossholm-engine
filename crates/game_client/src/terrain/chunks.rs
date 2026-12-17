@@ -19,7 +19,7 @@ use bevy::{
 use game_sim::VoxelWorld;
 use game_voxel::{
     BlockAppearances, BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkMesh, ChunkPos,
-    ChunkStorage, Neighbourhood, PaddedChunk, mesh_greedy,
+    ChunkStorage, Neighbourhood, PaddedChunk, RayCell, mesh_greedy,
 };
 
 use super::culling::GpuCulling;
@@ -322,10 +322,24 @@ pub fn is_solid(world: &VoxelWorld, registry: &BlockRegistry, pos: BlockPos) -> 
         .map(|block| registry.is(block, BlockFlags::SOLID))
 }
 
-/// Whether the crosshair can select `pos`: any block but air (a flower is targetable even if
-/// it is not solid). `None` in an unloaded chunk.
-pub fn is_targetable(world: &VoxelWorld, pos: BlockPos) -> Option<bool> {
-    world.block(pos).map(|block| block != BlockId::AIR)
+/// What the crosshair can select in `pos` (step B3-2a, ADR 0034): its block's selection shape
+/// (any block but air, solid or not: a flower is selectable; a slab only in its own half).
+/// `Unknown` in an unloaded chunk, so the ray stops there.
+pub fn ray_cell<'r>(world: &VoxelWorld, registry: &'r BlockRegistry, pos: BlockPos) -> RayCell<'r> {
+    let Some(block) = world.block(pos) else {
+        return RayCell::Unknown;
+    };
+    if block == BlockId::AIR {
+        return RayCell::Empty;
+    }
+    let selection = registry.selection(block);
+    if selection.is_full() {
+        RayCell::Full
+    } else if selection.is_empty() {
+        RayCell::Empty
+    } else {
+        RayCell::Boxes(selection.boxes())
+    }
 }
 
 // The terrain vertex layout, 24 bytes per vertex (56 before step P6 of

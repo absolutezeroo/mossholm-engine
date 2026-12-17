@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::BlockPos;
+use crate::shape::Box16;
 
 /// One of the six faces of a block, named after its outward normal.
 ///
@@ -73,9 +74,23 @@ pub struct RayHit {
 /// Beyond 2^24, `f32` has no fractional bits left: a block position is meaningless.
 const MAX_ORIGIN: f32 = 16_777_216.0;
 
+/// What the ray meets in one cell (step B3-2a, ADR 0034): the selection shape of its block.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RayCell<'a> {
+    /// Not loaded: the ray stops there without a hit instead of going through.
+    Unknown,
+    /// Nothing to hit (air): the ray goes on.
+    Empty,
+    /// The whole cell (the fast path of every full cube).
+    Full,
+    /// These boxes, in sixteenths of the cell (a selection shape: inside the cell); the ray
+    /// goes on through their empty parts.
+    Boxes(&'a [Box16]),
+}
+
 /// Walks the blocks crossed by the ray from `origin` along `dir` (any non-zero length) and
 /// returns the first one for which `is_solid` is `Some(true)`, if it is entered within
-/// `max_distance` blocks.
+/// `max_distance` blocks: [`raycast_cells`] with every solid cell full.
 ///
 /// `is_solid` returns `None` for an unknown block (chunk not loaded): the ray stops there
 /// without a hit instead of going through. Returns `None` as well for a zero or non-finite
@@ -89,19 +104,38 @@ pub fn raycast(
     max_distance: f32,
     mut is_solid: impl FnMut(BlockPos) -> Option<bool>,
 ) -> Option<RayHit> {
+    raycast_cells(origin, dir, max_distance, |block| match is_solid(block) {
+        None => RayCell::Unknown,
+        Some(false) => RayCell::Empty,
+        Some(true) => RayCell::Full,
+    })
+}
+
+/// [`raycast`] through partial cells: in a [`RayCell::Boxes`] cell, the hit is the first box
+/// the ray enters (its `face` the box face entered, which may lie inside the cell: a bottom
+/// slab's top is hit at half height), and a ray that misses every box goes on to the next
+/// cell. A box flush with the face the ray entered the cell through is hit on that face, as a
+/// full cell is; a ray starting inside a box hits it with no face, at distance 0.
+pub fn raycast_cells<'a>(
+    origin: [f32; 3],
+    dir: [f32; 3],
+    max_distance: f32,
+    mut cell_of: impl FnMut(BlockPos) -> RayCell<'a>,
+) -> Option<RayHit> {
     let len = (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]).sqrt();
     if !(len > 0.0 && len.is_finite() && max_distance.is_finite())
         || !origin.iter().all(|c| c.abs() < MAX_ORIGIN)
     {
         return None;
     }
+    let unit = dir.map(|d| d / len);
 
     let mut cell = [0i32; 3];
     let mut step = [0i32; 3];
     let mut t_delta = [f32::INFINITY; 3];
     let mut t_max = [f32::INFINITY; 3];
     for axis in 0..3 {
-        let (p, d) = (origin[axis], dir[axis] / len);
+        let (p, d) = (origin[axis], unit[axis]);
         let floor = p.floor();
         // On a boundary going negative, the ray never enters the block at `floor`.
         let start = if d < 0.0 && p == floor {
@@ -124,18 +158,25 @@ pub fn raycast(
     let mut face = None;
     while t <= max_distance {
         let block = BlockPos::new(cell[0], cell[1], cell[2]);
-        match is_solid(block) {
-            None => return None,
-            Some(true) => {
-                let point = [0, 1, 2].map(|axis| origin[axis] + dir[axis] / len * t);
-                return Some(RayHit {
-                    block,
-                    face,
-                    point,
-                    distance: t,
-                });
+        let hit = |distance: f32, face| RayHit {
+            block,
+            face,
+            point: [0, 1, 2].map(|axis| origin[axis] + unit[axis] * distance),
+            distance,
+        };
+        match cell_of(block) {
+            RayCell::Unknown => return None,
+            RayCell::Full => return Some(hit(t, face)),
+            RayCell::Boxes(boxes) => {
+                let exit = t_max[0].min(t_max[1]).min(t_max[2]);
+                if let Some((distance, entered)) =
+                    first_box(origin, unit, block, boxes, (t, face), exit)
+                    && distance <= max_distance
+                {
+                    return Some(hit(distance, entered));
+                }
             }
-            Some(false) => {}
+            RayCell::Empty => {}
         }
         // Ties go to the lowest axis: X, then Y, then Z.
         let axis = if t_max[0] <= t_max[1] && t_max[0] <= t_max[2] {
@@ -149,16 +190,66 @@ pub fn raycast(
         t = t_max[axis];
         t_max[axis] += t_delta[axis];
         // The entered face points back against the step.
-        face = Some(match (axis, step[axis] > 0) {
-            (0, true) => Face::NegX,
-            (0, false) => Face::PosX,
-            (1, true) => Face::NegY,
-            (1, false) => Face::PosY,
-            (_, true) => Face::NegZ,
-            (_, false) => Face::PosZ,
-        });
+        face = Some(entered_face(axis, step[axis] > 0));
     }
     None
+}
+
+/// The face a ray moving along `axis` (`forward`: towards +) enters a box or a cell through.
+const fn entered_face(axis: usize, forward: bool) -> Face {
+    match (axis, forward) {
+        (0, true) => Face::NegX,
+        (0, false) => Face::PosX,
+        (1, true) => Face::NegY,
+        (1, false) => Face::PosY,
+        (_, true) => Face::NegZ,
+        (_, false) => Face::PosZ,
+    }
+}
+
+/// The first of `boxes` (in sixteenths of `block`) the ray meets between `entry` (the distance
+/// and face it entered the cell at) and `exit`: its distance and the face entered, `entry`'s
+/// own when the box is flush with it or holds the ray's start (slab method; ties to the
+/// earlier box).
+fn first_box(
+    origin: [f32; 3],
+    unit: [f32; 3],
+    block: BlockPos,
+    boxes: &[Box16],
+    entry: (f32, Option<Face>),
+    exit: f32,
+) -> Option<(f32, Option<Face>)> {
+    let corner = [block.x, block.y, block.z].map(|c| c as f32);
+    let mut best: Option<(f32, Option<Face>)> = None;
+    for one in boxes {
+        let (mut near, mut face) = entry;
+        let mut far = exit;
+        let mut missed = false;
+        for axis in 0..3 {
+            let low = corner[axis] + f32::from(one.min[axis]) / 16.0;
+            let high = corner[axis] + f32::from(one.max[axis]) / 16.0;
+            let (o, d) = (origin[axis], unit[axis]);
+            if d == 0.0 {
+                missed |= o < low || o > high;
+                continue;
+            }
+            let (to_low, to_high) = ((low - o) / d, (high - o) / d);
+            let (enter, leave) = if d > 0.0 {
+                (to_low, to_high)
+            } else {
+                (to_high, to_low)
+            };
+            if enter > near {
+                near = enter;
+                face = Some(entered_face(axis, d > 0.0));
+            }
+            far = far.min(leave);
+        }
+        if !missed && near <= far && best.is_none_or(|(distance, _)| near < distance) {
+            best = Some((near, face));
+        }
+    }
+    best
 }
 
 #[cfg(test)]
@@ -469,6 +560,212 @@ mod tests {
                         // Entering: moving against the outward normal.
                         prop_assert!(d[axis] * n[axis] as f32 <= 0.0);
                     }
+                }
+            }
+        }
+    }
+
+    /// A bottom slab at the origin cell: `(0, 0, 0)` to `(16, 8, 16)` sixteenths.
+    const SLAB: [Box16; 1] = [Box16 {
+        min: [0, 0, 0],
+        max: [16, 8, 16],
+    }];
+
+    /// The slab at (0, 0, 0), a full block at (2, 0, 0), air elsewhere: all known.
+    fn slab_world(block: BlockPos) -> RayCell<'static> {
+        match (block.x, block.y, block.z) {
+            (0, 0, 0) => RayCell::Boxes(&SLAB),
+            (2, 0, 0) => RayCell::Full,
+            _ => RayCell::Empty,
+        }
+    }
+
+    #[test]
+    fn a_slab_is_hit_on_its_own_faces() {
+        // From above: its top, at half height.
+        let hit = raycast_cells([0.5, 2.0, 0.5], [0.0, -1.0, 0.0], 8.0, slab_world).unwrap();
+        assert_eq!(
+            (hit.block, hit.face),
+            (BlockPos::new(0, 0, 0), Some(Face::PosY))
+        );
+        assert!((hit.distance - 1.5).abs() < 1e-6, "{hit:?}");
+        assert!((hit.point[1] - 0.5).abs() < 1e-6, "{hit:?}");
+        // From the west, low: its west face, flush with the cell's.
+        let hit = raycast_cells([-1.0, 0.25, 0.5], [1.0, 0.0, 0.0], 8.0, slab_world).unwrap();
+        assert_eq!(
+            (hit.block, hit.face),
+            (BlockPos::new(0, 0, 0), Some(Face::NegX))
+        );
+        assert!((hit.distance - 1.0).abs() < 1e-6, "{hit:?}");
+        // From the west, high: through the empty half to the block beyond.
+        let hit = raycast_cells([-1.0, 0.75, 0.5], [1.0, 0.0, 0.0], 8.0, slab_world).unwrap();
+        assert_eq!(
+            (hit.block, hit.face),
+            (BlockPos::new(2, 0, 0), Some(Face::NegX))
+        );
+        // Starting in the empty half, looking down: its top, entered from inside the cell.
+        let hit = raycast_cells([0.5, 0.75, 0.5], [0.0, -1.0, 0.0], 8.0, slab_world).unwrap();
+        assert_eq!(
+            (hit.block, hit.face),
+            (BlockPos::new(0, 0, 0), Some(Face::PosY))
+        );
+        assert!((hit.distance - 0.25).abs() < 1e-6, "{hit:?}");
+        // Starting inside the slab: no face, distance 0 (it can be broken, not placed against).
+        let hit = raycast_cells([0.5, 0.25, 0.5], [0.0, 1.0, 0.0], 8.0, slab_world).unwrap();
+        assert_eq!(
+            (hit.block, hit.face, hit.distance),
+            (BlockPos::new(0, 0, 0), None, 0.0)
+        );
+        // The top beyond the reach: nothing.
+        assert_eq!(
+            raycast_cells([0.5, 2.0, 0.5], [0.0, -1.0, 0.0], 1.4, slab_world),
+            None
+        );
+        // An unknown cell after the empty half stops the ray.
+        let unknown = |block: BlockPos| match block.x {
+            0 => slab_world(block),
+            _ => RayCell::Unknown,
+        };
+        assert_eq!(
+            raycast_cells([0.5, 0.75, 0.5], [1.0, 0.0, 0.0], 8.0, unknown),
+            None
+        );
+    }
+
+    /// Two boxes in one cell, the later in order nearer the ray: the nearer is hit.
+    #[test]
+    fn the_nearest_box_of_a_cell_is_hit() {
+        let boxes = [
+            Box16 {
+                min: [0, 0, 0],
+                max: [4, 16, 16],
+            },
+            Box16 {
+                min: [8, 0, 0],
+                max: [16, 16, 16],
+            },
+        ];
+        let cell = |block: BlockPos| match block.x {
+            0 => RayCell::Boxes(&boxes),
+            _ => RayCell::Empty,
+        };
+        let hit = raycast_cells([2.0, 0.5, 0.5], [-1.0, 0.0, 0.0], 8.0, cell).unwrap();
+        assert_eq!(hit.face, Some(Face::PosX));
+        assert!((hit.distance - 1.0).abs() < 1e-6, "{hit:?}");
+    }
+
+    fn any_box() -> impl Strategy<Value = Box16> {
+        (
+            0_u8..16,
+            0_u8..16,
+            0_u8..16,
+            1_u8..=16,
+            1_u8..=16,
+            1_u8..=16,
+        )
+            .prop_map(|(x, y, z, w, h, d)| Box16 {
+                min: [x, y, z],
+                max: [(x + w).min(16), (y + h).min(16), (z + d).min(16)],
+            })
+    }
+
+    proptest! {
+        /// A cell holding the full box is hit exactly as a full cell: same block, face and
+        /// distance (the box path agrees with the DDA's).
+        #[test]
+        fn a_full_box_is_hit_as_a_full_cell(
+            solid in small_world(),
+            origin in (-4.0f32..4.0, -4.0f32..4.0, -4.0f32..4.0),
+            dir in (unit(), unit(), unit()),
+            max_distance in 0.0f32..12.0,
+        ) {
+            let origin = [origin.0, origin.1, origin.2];
+            let dir = [dir.0, dir.1, dir.2];
+            let full = [Box16::FULL];
+            let cells = |solid_cell: bool, as_box: bool| match (solid_cell, as_box) {
+                (false, _) => RayCell::Empty,
+                (true, false) => RayCell::Full,
+                (true, true) => RayCell::Boxes(&full),
+            };
+            let plain = raycast_cells(origin, dir, max_distance, |p| cells(solid.contains(&p), false));
+            let boxed = raycast_cells(origin, dir, max_distance, |p| cells(solid.contains(&p), true));
+            match (plain, boxed) {
+                (None, None) => {}
+                (Some(a), Some(b)) => {
+                    prop_assert_eq!((a.block, a.face), (b.block, b.face));
+                    prop_assert!((a.distance - b.distance).abs() < 1e-3, "{:?} {:?}", a, b);
+                }
+                (a, b) => prop_assert!(false, "{:?} {:?}", a, b),
+            }
+        }
+
+        /// Against up to three boxes per cell, the ray agrees with a march in small steps: no
+        /// point well inside a box before the hit, and the hit point on one of the cell's boxes
+        /// (on the face named).
+        #[test]
+        fn boxes_match_a_brute_force_march(
+            cells in prop::collection::vec(
+                (
+                    (-3_i32..3, -3_i32..3, -3_i32..3),
+                    prop::collection::vec(any_box(), 1..4),
+                ),
+                0..12,
+            ),
+            origin in (-4.0f32..4.0, -4.0f32..4.0, -4.0f32..4.0),
+            dir in (unit(), unit(), unit()),
+        ) {
+            const EPS: f32 = 1e-3;
+            let world: std::collections::BTreeMap<(i32, i32, i32), Vec<Box16>> =
+                cells.into_iter().collect();
+            let origin = [origin.0, origin.1, origin.2];
+            let dir = [dir.0, dir.1, dir.2];
+            let len = (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]).sqrt();
+            prop_assume!(len > 0.1);
+            let lookup = |p: BlockPos| {
+                world
+                    .get(&(p.x, p.y, p.z))
+                    .map_or(RayCell::Empty, |boxes| RayCell::Boxes(boxes))
+            };
+            let result = raycast_cells(origin, dir, 12.0, lookup);
+            let at = |t: f32| [0, 1, 2].map(|i| origin[i] + dir[i] / len * t);
+            let bounds = |block: (i32, i32, i32), one: &Box16| {
+                let corner = [block.0, block.1, block.2].map(|c| c as f32);
+                (
+                    [0, 1, 2].map(|i| corner[i] + f32::from(one.min[i]) / 16.0),
+                    [0, 1, 2].map(|i| corner[i] + f32::from(one.max[i]) / 16.0),
+                )
+            };
+            let deep_inside = |p: [f32; 3]| {
+                world.iter().any(|(&block, boxes)| {
+                    boxes.iter().any(|one| {
+                        let (lo, hi) = bounds(block, one);
+                        (0..3).all(|i| p[i] > lo[i] + EPS && p[i] < hi[i] - EPS)
+                    })
+                })
+            };
+            let end = result.map_or(12.0, |hit| hit.distance);
+            let mut t = 0.0;
+            while t < end - EPS {
+                prop_assert!(!deep_inside(at(t)), "went through a box at t = {}", t);
+                t += 2e-3;
+            }
+            if let Some(hit) = result {
+                let block = (hit.block.x, hit.block.y, hit.block.z);
+                let p = at(hit.distance);
+                let on_a_box = world[&block].iter().any(|one| {
+                    let (lo, hi) = bounds(block, one);
+                    let on = (0..3).all(|i| p[i] >= lo[i] - EPS && p[i] <= hi[i] + EPS);
+                    let on_face = hit.face.is_none_or(|face| {
+                        let n = face.offset();
+                        let axis = n.iter().position(|&c| c != 0).unwrap_or(0);
+                        let plane = if n[axis] > 0 { hi[axis] } else { lo[axis] };
+                        (p[axis] - plane).abs() < EPS && dir[axis] * n[axis] as f32 <= 0.0
+                    });
+                    on && on_face
+                });
+                prop_assert!(on_a_box, "{:?} at {:?} on no box of {:?}", hit, p, world[&block]);
+                if hit.face.is_none() {
+                    prop_assert_eq!(hit.distance, 0.0);
                 }
             }
         }
