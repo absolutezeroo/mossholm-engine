@@ -61,6 +61,8 @@ pub struct WorldLimits {
     /// Explored chunks held past their unload delay for their first save, at most
     /// (`max_unload_waits`).
     pub max_unload_waits: usize,
+    /// Queued block updates checked per tick (`block_updates_per_tick`, step B1-10b).
+    pub block_updates_per_tick: usize,
 }
 
 impl Default for WorldLimits {
@@ -79,6 +81,7 @@ impl Default for WorldLimits {
             checkpoint_age_ticks: DEFAULT_CHECKPOINT_AGE_TICKS,
             max_journal_rows: DEFAULT_MAX_JOURNAL_ROWS,
             max_unload_waits: DEFAULT_MAX_UNLOAD_WAITS,
+            block_updates_per_tick: crate::edit::DEFAULT_BLOCK_UPDATES_PER_TICK,
         }
     }
 }
@@ -136,6 +139,11 @@ impl WorldLimits {
 
     pub(crate) fn max_unload_waits(&self) -> usize {
         self.max_unload_waits.clamp(1, MAX_UNLOAD_WAITS)
+    }
+
+    pub(crate) fn block_updates_per_tick(&self) -> usize {
+        self.block_updates_per_tick
+            .clamp(1, crate::edit::MAX_BLOCK_UPDATES_PER_TICK)
     }
 
     /// Both caps, clamped to `1..=MAX_MODIFIED_CHUNKS`, the quota at most the global cap.

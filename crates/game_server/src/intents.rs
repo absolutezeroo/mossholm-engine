@@ -13,8 +13,8 @@ use lightyear::prelude::{Connected, ControlledBy, MessageReceiver, MessageSender
 
 use crate::commands::{CommandLimiter, FrameCommands, MAX_COMMANDS_PER_FRAME};
 use crate::edit::{
-    EditContext, EditLimiter, EditLimits, Editor, FrameEdits, MAX_EDIT_REQUESTS_PER_FRAME,
-    Requester,
+    BlockUpdates, EditContext, EditLimiter, EditLimits, Editor, FrameEdits,
+    MAX_EDIT_REQUESTS_PER_FRAME, Requester,
 };
 use crate::session::{Joining, LinkPhase, SessionPlayer};
 use crate::streaming::ChunkStream;
@@ -63,6 +63,7 @@ pub(crate) fn handle_intents(
     limits: Res<'_, EditLimits>,
     world_limits: Res<'_, WorldLimits>,
     mut saves: ResMut<'_, ChunkSaves>,
+    mut updates: ResMut<'_, BlockUpdates>,
     (mut frame_commands, mut command_limiters): (
         ResMut<'_, FrameCommands>,
         Query<'_, '_, &mut CommandLimiter>,
@@ -160,6 +161,16 @@ pub(crate) fn handle_intents(
             }
         }
     }
+    // The changes' consequences (blocks losing their support), within the tick's budget.
+    frame.settle(
+        &mut world,
+        &blocks,
+        &mut residency,
+        world_limits.modified_caps(),
+        &mut messages,
+        &mut updates,
+        world_limits.block_updates_per_tick(),
+    );
     // Journaled before anything is sent: committed with this tick (`commit_chunk_saves`).
     frame.journal(&mut saves, world_limits.checkpoint_edits(), *tick);
     // ponytail: no disconnection past a rejection threshold yet: lightyear 0.31.0 does not

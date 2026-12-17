@@ -615,6 +615,16 @@ server_settings! {
                  journals older than chunk_checkpoint_age_ticks, then the first save of each\n\
                  explored chunk. Range: 1 to {MAX_CHECKPOINTS_PER_TICK} (code ceiling)."
             );
+        /// Queued block updates checked per tick (blocks losing their support, step B1-10b).
+        block_updates_per_tick: usize = crate::edit::DEFAULT_BLOCK_UPDATES_PER_TICK,
+            ceiling(1, crate::edit::MAX_BLOCK_UPDATES_PER_TICK),
+            format!(
+                "Block updates the server checks per tick: after a change, the block above it\n\
+                 breaks if it needed the changed one as its support (a flower on a block that\n\
+                 is dug out), and its own change queues the next one up. The rest waits for the\n\
+                 next tick. Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_BLOCK_UPDATES_PER_TICK
+            );
         /// Ticks a chunk's journal may grow (from its first row) before it gets a checkpoint.
         chunk_checkpoint_age_ticks: u32 = DEFAULT_CHECKPOINT_AGE_TICKS,
             ceiling(1, MAX_CHECKPOINT_AGE_TICKS),
@@ -1466,6 +1476,7 @@ impl ServerConfig {
             checkpoint_age_ticks: self.chunk_checkpoint_age_ticks.value,
             max_journal_rows: self.max_journal_rows.value,
             max_unload_waits: self.max_unload_waits.value,
+            block_updates_per_tick: self.block_updates_per_tick.value,
             max_modified_chunks: self.max_modified_chunks.value,
             max_modified_chunks_per_client: self.max_modified_chunks_per_client.value,
         }

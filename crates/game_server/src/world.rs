@@ -96,6 +96,17 @@ const ANY_BLOCK_COUNT: usize = u16::MAX as usize + 1;
 pub struct ChunkMessages(pub BTreeMap<ChunkPos, WorldToClient>);
 
 impl ChunkMessages {
+    /// Bumps the revision of the cached chunk `pos`, its payload left as it is (the caller
+    /// re-encodes it before anything is sent, `edit::FrameEdits::settle`); the new revision,
+    /// or `None` if the server has no message for it.
+    pub(crate) fn bump_revision(&mut self, pos: ChunkPos) -> Option<ChunkRevision> {
+        let WorldToClient::ChunkData { revision, .. } = self.0.get_mut(&pos)? else {
+            return None;
+        };
+        revision.0 = revision.0.wrapping_add(1);
+        Some(*revision)
+    }
+
     /// The revision of the cached chunk `pos`, if the server has it.
     pub fn revision(&self, pos: ChunkPos) -> Option<ChunkRevision> {
         match self.0.get(&pos)? {

@@ -153,6 +153,11 @@
     // journals older than chunk_checkpoint_age_ticks, then the first save of each
     // explored chunk. Range: 1 to 1024 (code ceiling).
     chunk_checkpoints_per_tick: 64,
+    // Block updates the server checks per tick: after a change, the block above it
+    // breaks if it needed the changed one as its support (a flower on a block that
+    // is dug out), and its own change queues the next one up. The rest waits for the
+    // next tick. Range: 1 to 4096 (code ceiling).
+    block_updates_per_tick: 256,
     // Server ticks (30 per second) a chunk's journal may grow, from its first edit
     // after its last checkpoint, before the scheduler saves the chunk whole.
     // Range: 1 to 108000 (code ceiling).

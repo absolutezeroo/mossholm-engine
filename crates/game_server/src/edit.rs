@@ -265,6 +265,25 @@ pub fn check_and_apply(
 /// chunk is never unloaded again, so the edit is never lost behind older bytes.
 // ponytail: a re-encode per edit (a copy of the bit-packed data, no compression yet); encode
 // lazily, on the next send, if edit bursts show up in profiles (compression: step S4).
+/// Re-encodes the cached message of chunk `pos` from `world`, its revision unchanged
+/// (`FrameEdits::settle`, once per chunk after its breaks were counted). `false` if the chunk
+/// has no cached message or could not be encoded: the caller halts the saves.
+fn refresh_cached_payload(messages: &mut ChunkMessages, world: &VoxelWorld, pos: ChunkPos) -> bool {
+    let Some(chunk) = world.chunk(pos) else {
+        return false;
+    };
+    let Some(WorldToClient::ChunkData { payload, .. }) = messages.0.get_mut(&pos) else {
+        return false;
+    };
+    match chunk_payload(chunk) {
+        Ok(fresh) => {
+            *payload = fresh;
+            true
+        }
+        Err(_) => false,
+    }
+}
+
 pub(crate) fn bump_cached_chunk(
     messages: &mut ChunkMessages,
     world: &VoxelWorld,
@@ -286,7 +305,8 @@ pub(crate) fn bump_cached_chunk(
 /// The edit limits resource; the requests are read by `intents::handle_intents`, which hands
 /// them to a [`FrameEdits`].
 pub(crate) fn plugin(app: &mut App) {
-    app.init_resource::<EditLimits>();
+    app.init_resource::<EditLimits>()
+        .init_resource::<BlockUpdates>();
 }
 
 /// The connection an edit request came from.
@@ -387,6 +407,78 @@ impl FrameEdits {
         self.acks.push((link, seq, rejected));
     }
 
+    /// The frame's consequences (step B1-10b): queues the cell above each change of the frame,
+    /// then checks at most `budget` queued cells, breaking each block that lost its support
+    /// (`updates::unsupported`) as a change of the frame (marked modified, journaled,
+    /// broadcast, and the cell above it queued). Nothing while the world cannot be saved: the
+    /// queue waits.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the frame's world, rules and caches, each used by a break"
+    )]
+    pub(crate) fn settle(
+        &mut self,
+        world: &mut VoxelWorld,
+        registry: &BlockRegistry,
+        residency: &mut ChunkResidency,
+        caps: ModifiedCaps,
+        messages: &mut ChunkMessages,
+        updates: &mut BlockUpdates,
+        budget: usize,
+    ) {
+        for record in &self.records {
+            updates.changed(record.pos);
+        }
+        if self.not_saving {
+            return;
+        }
+        // Each break bumps its chunk's revision (one per `BlockChanged`), but a chunk is
+        // re-encoded once, after all of them: a cascade in one chunk is one compression.
+        let mut touched = std::collections::BTreeSet::new();
+        for _ in 0..budget {
+            let Some(pos) = updates.next() else {
+                break;
+            };
+            if !unsupported(world, registry, pos) {
+                continue;
+            }
+            let chunk = pos.chunk();
+            // The modified chunks' memory bound holds for breaks too: one that would modify
+            // a new chunk past it waits for a later change of the cell below (counted).
+            if !residency.is_modified(chunk) && residency.modified_len() >= caps.global {
+                updates.capped = updates.capped.saturating_add(1);
+                continue;
+            }
+            let Some(old) = world.set_block(pos, BlockId::AIR) else {
+                continue;
+            };
+            updates.broken = updates.broken.saturating_add(1);
+            // As an edit: the chunk must not unload before the break is saved.
+            residency.mark_modified_by(chunk, None);
+            let Some(revision) = messages.bump_revision(chunk) else {
+                error!(
+                    ?pos,
+                    "broken block's chunk has no cached message: change not broadcast"
+                );
+                self.unjournaled = true;
+                continue;
+            };
+            touched.insert(chunk);
+            debug!(?pos, ?old, "block broken for want of a support");
+            self.records.push(EditRecord {
+                pos,
+                revision,
+                block: BlockId::AIR,
+            });
+            updates.changed(pos);
+        }
+        for chunk in touched {
+            if !refresh_cached_payload(messages, world, chunk) {
+                self.unjournaled = true;
+            }
+        }
+    }
+
     /// Hands the frame's accepted edits to `saves`, before anything is sent: they are
     /// committed with this tick (`commit_chunk_saves`). An edit applied but not journaled
     /// halts the saves.
@@ -395,6 +487,12 @@ impl FrameEdits {
         if self.unjournaled {
             saves.halt("an applied edit could not be journaled");
         }
+    }
+
+    /// The frame's changes, in order (tests).
+    #[cfg(test)]
+    pub(crate) fn records(&self) -> impl Iterator<Item = &EditRecord> {
+        self.records.iter()
     }
 
     /// Whether an edit was accepted this frame (a `BlockChanged` to send).
@@ -468,6 +566,13 @@ fn block_changed(record: &EditRecord) -> WorldToClient {
         revision: record.revision,
     }
 }
+
+mod updates;
+
+pub use updates::{
+    BlockUpdates, DEFAULT_BLOCK_UPDATES_PER_TICK, MAX_BLOCK_UPDATES_PER_TICK,
+    MAX_QUEUED_BLOCK_UPDATES, unsupported,
+};
 
 #[cfg(test)]
 mod tests;
