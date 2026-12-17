@@ -1,0 +1,142 @@
+---
+# Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
+status: Proposed
+date: 2026-12-17
+decision-makers: project owner
+consulted: research agents (reports/Block system.md and research_notes/Block system/, reports/Block states B1.md), the owner's engine audit (docs/MOSSHOLM_AUDIT_CONCEPTION_V3.md, D04 and F04), reports/Slab placement study.md
+---
+
+# ADR-0034: Block shapes per consumer on a 1/16 grid, one local frame
+
+## Context and problem statement
+
+Step B3 of `docs/ROADMAP.md` gives blocks shapes other than the full cube: slabs, stairs,
+fences, posts, thin plates, plants without collision. Today one flag, `SOLID`, means five
+things at once: collision (`game_sim` `move_aabb`, full cells), the player overlap of a
+placement (`try_edit`, `Aabb::block(cell)`), what the aiming ray hits and the camera stops
+on (full cells), what a block placed on top needs (`Support::Below`), and, with `OPAQUE`,
+which faces the mesher hides. A slab breaks every one of them (the owner's audit, D04-5 and
+D04-6; `reports/Slab placement study.md`). B1 made orientation a property (`facing`, `axis`,
+`half`), but the appearance turns only for `axis`, so a `facing` block can have an invisible
+orientation (D04-4). Decide how a state describes its shapes, how they turn with it, and
+what each consumer reads, before writing any of it.
+
+## Decision drivers
+
+- Prediction stays exact: client and server read the same integer shapes (INV-05, ADR 0007).
+- The full cube keeps today's cost on every hot path (collision, meshing, ray).
+- A mod author describes a new shape with data, without Rust naming a block (ADR 0021, 0033;
+  the audit's criterion: T1 to T5 without a block-named condition).
+- One meaning per question: what stops a body, what a cursor selects, what a face offers to a
+  neighbour, what hides a neighbour's face.
+- Bounded memory at the 65,536-id cap, shapes shared between ids.
+
+## Considered options
+
+1. **Keep `SOLID` and `OPAQUE`, add a per-state "model" for rendering only.** Cheapest; slabs
+   look right but collide, select and support as cubes. Rejected: it is the five-meanings
+   problem with a sixth.
+2. **One shape per state used by every consumer.** One box list; a fence would collide at its
+   drawn height, a plant would select and collide the same, a ladder could not be thin for
+   selection and climbable for movement. Rejected: the references all separate them
+   (`reports/Block system.md`: Minecraft's hitboxes, Luanti's node boxes).
+3. **Shapes per consumer, boxes on a 1/16 grid, compiled per state and shared, one local
+   frame for everything that turns.** Chosen.
+
+## Decision
+
+Chosen option: **3**.
+
+1. **Boxes on a 1/16 grid.** A shape is a list of axis-aligned boxes with corners in sixteenths
+   of a block, `0 ≤ min < max ≤ 16` on each axis (a collision box may reach 24 upward, for
+   fences, as Minecraft's 1.5-block hitbox), at most `MAX_BOXES_PER_SHAPE` (8, a format cap).
+   One sixteenth is 256 simulation units (1/4096 of a block), so every box converts to exact
+   integers.
+2. **Four shapes per state, each with its own meaning**, declared by components (ADR 0033's
+   closed enum, per state through permutations where they may vary):
+   - **collision** (what stops a body; `game_sim`): default the full cube for a `solid` block,
+     none otherwise;
+   - **selection** (what the aiming ray hits; also what the placement's player-overlap test
+     and the camera use, each with its own policy): default the collision shape, else the full
+     cell for a non-air block;
+   - **support offered**, per face: none, full, or a footprint (the face's area covered, a
+     16×16 mask) — what a neighbour that needs a support may stand on (the audit's D04-5);
+   - **occlusion**, per face: which of its faces fully hide a neighbour's face (full only in
+     B3; partial masks deferred until a measured need).
+   The component vocabulary: `shape(collision: [...], selection: [...])` with named shared
+   profiles (`full`, `none`, `slab_bottom`, ...) from the pack (D05's profiles), and
+   `support(faces: {...})`; a missing component keeps today's meaning, so every existing
+   block file loads unchanged.
+3. **`SOLID` splits.** Collision, support and selection read their own compiled column; `SOLID`
+   stays only as a derived "has collision" bit for code that has not moved yet, and goes once
+   every reader uses the shapes. `requires_support(side: below)` (B1-10) compares the incoming
+   block's needed footprint with the offered support of the face below (a full face for the
+   B1 rule), never `SOLID` again.
+4. **One local frame.** A state's shapes, supports, appearance faces and, later, ports are
+   authored in the block's frame: front −Z, right +X, up +Y. The state's orientation
+   (`facing`, `axis`, `half` and the `slab` trait of ADR 0035) is compiled into one rotation
+   (and a vertical flip for `half=top`) applied to all of them at load, so a texture never
+   turns without its shape (T1). A six-way `facing` uses a fixed roll; no 24-orientation
+   property unless a block needs one. The appearance's front face (missing today) is added to
+   appearance files with this frame.
+5. **Compiled per state, shared.** At load each state gets a shape class byte (`empty`, `full`,
+   `boxes`, Azalea's fast path) and indexes into deduplicated tables (`shapes`, `footprints`),
+   in the registry; the snapshot and the content hash carry them (a new `CONTENT_HASH_VERSION`
+   and protocol bump). Full cubes take the class byte's fast path everywhere.
+6. **Consumers** (each in its own step):
+   - `move_aabb` sweeps the player box against the boxes of the cells it crosses (one extra row
+     below for boxes taller than a block), integers only; step-up stays deferred (ADR 0008);
+   - the ray walks cells as today, then intersects the hit cell's selection boxes and goes on
+     through their empty parts; the camera keeps a wider margin;
+   - the mesher hides a face only against a neighbour's full occluding face; box faces are
+     emitted per box. Fractional positions need a vertex format change: the audit's D06 asks
+     to first try the current format with exact fractional conversion (a 1/16 step over 0 to
+     32 is exact in binary16), measured before any new layout;
+   - connections (`connects`) stay derived at use: a 4- or 6-bit neighbour mask selects one of
+     the precomputed unioned shapes; never stored (`reports/Block states B1.md`).
+
+> Summary: in the context of blocks that must stop being full cubes, facing one flag that
+> means five things, we choose per-consumer shapes of boxes on a 1/16 grid, compiled per state
+> into shared tables and turned by one local frame, to keep prediction exact and the full cube
+> fast while letting packs describe shapes as data, accepting a new snapshot layout, a vertex
+> format experiment and more compiled tables.
+
+### Consequences
+
+- Positive: a slab collides, selects and supports as a slab; a plant selects without
+  colliding; a fence collides higher than it looks; textures, shapes and supports can never
+  disagree on orientation; full cubes keep their fast paths.
+- Negative: four new compiled columns and two shared tables in the registry, the snapshot and
+  the hash; the mesher, collision and ray gain box paths with their own proofs (the greedy
+  mesher's `unit_faces` proof only covers cubes: F04-C's independent reference for small box
+  scenes is needed); B3 lands in several steps.
+- What changes for agents or the code: `game_voxel` gains `Shape`, the 1/16 box type and the
+  compiled tables; `game_content` gains the `shape` and `support` components and profiles;
+  `game_sim` reads shapes in `move_aabb` and the placement overlap; the client's ray, camera
+  and mesher read them. `SOLID` readers move one by one; INV-05's integer rule covers the boxes.
+
+### Confirmation
+
+- The audit's five witnesses as tests: T1 an oriented cube whose texture, shape and support
+  turn together in the four rotations; T2 the slab (with ADR 0035); T3 a wall mount needing a
+  footprint; T4 a fence group between two packs (visual connection only); T5 a plant that
+  selects without colliding and survives a save and a pack change.
+- Collision: a proptest that `move_aabb` against boxes never ends inside a box, on positive
+  and negative coordinates and chunk borders; full cubes give bit-identical results to today.
+- Ray: every hit lies on a selection box; a ray through a slab's empty half goes on.
+- Meshing: an independent reference on sixteenths for small scenes (two bottom slabs hide their
+  shared face; a slab against a cube leaves 128 of 256 sixteenths of the cube's face visible).
+- Called into question if real content needs more than 8 boxes per shape or partial occlusion
+  shows a measurable overdraw cost, or if the current vertex format fails the fractional
+  experiment.
+
+## Open points and references
+
+- Partial-face occlusion masks (deferred: full faces only in B3).
+- Step-up and stairs' comfort (ADR 0008 defers auto step-up; a separate prototype).
+- Liquids sharing a cell with a block (ADR 0017): not in B3.
+- Light through partial shapes: ADR of B4.
+- Research: `reports/Block system.md` (shapes section, sources: Minecraft hitboxes and
+  VoxelShapes, Luanti node boxes), `reports/Block states B1.md` (per-state columns, Azalea's
+  class byte, derived connections), the owner's audit D04 and F04, `reports/Slab placement
+  study.md`. Versions not verified again for this ADR.
