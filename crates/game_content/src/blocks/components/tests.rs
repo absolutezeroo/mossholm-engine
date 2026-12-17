@@ -450,3 +450,107 @@ fn support_and_connection_groups_compile_into_the_type() {
     );
     assert_has(&found, &format!("{CORE_DIR}/blocks/side.ron:1:"));
 }
+
+/// The owner's audit, F04-A: one type using every B1 component at once (a trait of four
+/// facings, a half, a support, a group, a script, two permutations), checked on this type
+/// alone: its states, flags, default, the script's params per state, and the refusals around
+/// it (one more property past the 64 states, two permutations setting one kind, a per-type
+/// component in a permutation).
+#[test]
+fn the_audit_fixture_uses_every_component_and_its_limits_hold() {
+    const FIXTURE: &str = r#"(
+        color: (85, 110, 125),
+        solid: true,
+        opaque: false,
+        properties: { "active": bool, "level": int(0, 3) },
+        default: { "active": "false", "level": "0" },
+        components: [
+            orientable(family: horizontal),
+            half,
+            requires_support(side: below),
+            connects(group: "mossholm:fixture_group"),
+            script(id: "mossholm:fixture", params: { "cost": 10 }),
+        ],
+        permutations: [
+            (when: { "active": false }, components: [replaceable]),
+            (when: { "active": true }, components: [
+                script(id: "mossholm:fixture", params: { "cost": 20 }),
+            ]),
+        ],
+    )"#;
+    use game_voxel::BlockFlags;
+    let registry = load(&[block("fixture", FIXTURE)]).unwrap();
+    let fixture = registry.type_of("mossholm:fixture").unwrap();
+    let states: Vec<_> = registry
+        .ids()
+        .filter(|&id| registry.block_type(id) == Some(fixture))
+        .collect();
+    let count = |flag: BlockFlags| states.iter().filter(|&&id| registry.is(id, flag)).count();
+    assert_eq!(
+        states.len(),
+        64,
+        "4 facings x 2 halves x 2 actives x 4 levels"
+    );
+    assert_eq!(count(BlockFlags::REPLACEABLE), 32, "the inactive half");
+    assert_eq!(count(BlockFlags::SOLID), 64);
+    assert_eq!(count(BlockFlags::OPAQUE), 0);
+    assert_eq!(count(BlockFlags::PLACEABLE), 1, "the default state only");
+    assert_eq!(
+        registry
+            .default_state(fixture)
+            .and_then(|id| registry.name(id)),
+        Some("mossholm:fixture[active=false,facing=north,half=bottom,level=0]")
+    );
+    assert_eq!(registry.support(states[0]), game_voxel::Support::Below);
+    assert_eq!(
+        registry.connects_group(states[0]),
+        Some("mossholm:fixture_group")
+    );
+    // The script's params per state, before any projection into shared columns: 10 where
+    // inactive, 20 where active (the permutation replaces the root's script).
+    let pack = crate::parse_manifest(CORE_MANIFEST).unwrap();
+    let (entries, parse_errors) =
+        crate::blocks::parse_block_files(&pack, CORE_DIR, &[("fixture.ron", FIXTURE)]);
+    assert!(parse_errors.is_empty(), "{parse_errors:?}");
+    let entry = entries.first().unwrap();
+    let def = entry.block_type().unwrap();
+    for (index, key) in def.state_keys().iter().enumerate() {
+        let cost = of_state(entry, &def, index)
+            .into_iter()
+            .find_map(|component| match component {
+                Component::Script { params, .. } => Some(params.clone()),
+                _ => None,
+            })
+            .unwrap();
+        let is_active = key.contains("active=true");
+        let expected = if is_active { 20 } else { 10 };
+        assert_eq!(
+            cost,
+            ScriptParam::Map([("cost".to_owned(), ScriptParam::Int(expected))].into()),
+            "{key}"
+        );
+    }
+    // One independent bool more: 128 states, refused without raising the cap.
+    let more = FIXTURE.replace(r#""active": bool,"#, r#""active": bool, "wet": bool,"#);
+    let found = errors(&[block("fixture", &more)]);
+    assert_has(&found, "has more than 16 properties or 64 states");
+    // Two active permutations setting the same component: refused where it is.
+    let clash = FIXTURE.replace(
+        r#"(when: { "active": false }, components: [replaceable]),"#,
+        r#"(when: { "active": false }, components: [replaceable]), (when: { "level": 0 }, components: [replaceable]),"#,
+    );
+    let found = errors(&[block("fixture", &clash)]);
+    assert_has(&found, "also sets `replaceable` for some state both match");
+    // `connects` moved into a permutation: a per-type component, refused there.
+    let moved = FIXTURE
+        .replace(r#"connects(group: "mossholm:fixture_group"),"#, "")
+        .replace(
+            "components: [replaceable]),",
+            r#"components: [replaceable, connects(group: "mossholm:fixture_group")]),"#,
+        );
+    let found = errors(&[block("fixture", &moved)]);
+    assert_has(
+        &found,
+        "`connects` is the same for every state: it belongs in the root `components` list",
+    );
+}

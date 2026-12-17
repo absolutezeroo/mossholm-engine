@@ -243,4 +243,71 @@ mod tests {
         // Closest point z = -1 is 5.5 from the eye.
         assert_eq!(hit, None);
     }
+
+    /// Characterization of the owner's audit, D01 (2026-12-17): the current placement
+    /// contract on a replaceable plant. A plant at (0, 1, 0) on solid ground; clicked on its
+    /// east face, the client places into the plant's cell against the block behind it along
+    /// the ray, (-1, 1, 0), which is air: the shared rules refuse it (`NoSupport`), though the
+    /// plant stands on solid ground. Clicked from above it works. This pins today's limit so
+    /// that B3's placement contract (aimed surface, support and written cell told apart)
+    /// changes it on purpose: when it does, this test is updated with it.
+    #[test]
+    fn a_side_click_on_a_plant_needs_a_support_behind_it_today() {
+        use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
+        use game_sim::{EditCooldown, EditError, Tick, VoxelWorld};
+        use game_voxel::{BlockFlags, ChunkPos, ChunkStorage, Face};
+        let registry = game_content::load_core_pack(
+            CORE_DIR,
+            CORE_MANIFEST,
+            &[
+                ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+                (
+                    "plant.ron",
+                    "(solid: false, opaque: false, color: (0, 9, 0), components: [replaceable])",
+                ),
+                ("stone.ron", "(color: (1, 1, 1))"),
+            ],
+        )
+        .unwrap();
+        let (stone, plant) = (
+            registry.id_of("mossholm:stone").unwrap(),
+            registry.id_of("mossholm:plant").unwrap(),
+        );
+        assert!(registry.is(plant, BlockFlags::REPLACEABLE));
+        let fresh = || {
+            let mut world = VoxelWorld::default();
+            for x in [-1, 0] {
+                world.insert_chunk(ChunkPos::new(x, 0, 0), ChunkStorage::default());
+            }
+            world.set_block(BlockPos::new(0, 0, 0), stone);
+            world.set_block(BlockPos::new(0, 1, 0), plant);
+            world
+        };
+        let click = |face, point| RayHit {
+            block: BlockPos::new(0, 1, 0),
+            face: Some(face),
+            point,
+            distance: 1.0,
+        };
+        let place = |world: &mut VoxelWorld, hit: RayHit| {
+            let edit = place_edit(&hit, true, stone, 0, 0.0).unwrap();
+            let result = game_sim::try_edit(
+                world,
+                &registry,
+                edit,
+                &[],
+                &mut EditCooldown::default(),
+                Tick(100),
+            );
+            (edit, result.map(|applied| applied.pos))
+        };
+        // From the east side: support taken at (-1, 1, 0), air, refused.
+        let (edit, result) = place(&mut fresh(), click(Face::PosX, [1.0, 1.5, 0.5]));
+        assert_eq!(edit.targeted(), BlockPos::new(-1, 1, 0));
+        assert_eq!(edit.cell(), BlockPos::new(0, 1, 0));
+        assert_eq!(result, Err(EditError::NoSupport));
+        // From above: support taken at the ground, the plant replaced.
+        let (_, result) = place(&mut fresh(), click(Face::PosY, [0.5, 2.0, 0.5]));
+        assert_eq!(result, Ok(BlockPos::new(0, 1, 0)));
+    }
 }
