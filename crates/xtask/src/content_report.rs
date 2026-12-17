@@ -1,0 +1,85 @@
+//! `cargo xtask content-report`: the content report of a pack, off-game (owner's audit V3, D05
+//! and D11): ids, preimage bytes, longest keys and texture layers against their caps, per
+//! block type, and what changed since a report written earlier. The report is built by
+//! `game_content`'s `content_report` example (this crate is std only, it cannot load a pack):
+//! this runs it with `cargo run`, paths made absolute first since cargo runs it from the
+//! repository root.
+
+use std::path::{Path, PathBuf};
+
+use crate::{Result, cargo};
+
+pub const USAGE: &str = "content-report [--pack DIR] [--out FILE] [--against FILE]\n  the content report of a pack (default content/mossholm): ids, preimage bytes, longest keys,\n  texture layers, per block type; --out writes it as RON, --against lists what changed since\n  such a file, risks marked";
+
+pub fn run(args: &[String]) -> Result<()> {
+    let cwd = std::env::current_dir().map_err(|e| format!("current folder: {e}"))?;
+    let forwarded = example_args(args, &cwd)?;
+    let mut command = vec![
+        "run",
+        "--quiet",
+        "-p",
+        "game_content",
+        "--example",
+        "content_report",
+        "--",
+    ];
+    command.extend(forwarded.iter().map(String::as_str));
+    cargo(&command)
+}
+
+/// The example's arguments: each known option with its value, a relative path made absolute
+/// against `cwd` (the shell's folder, not the repository root cargo runs the example from).
+pub(crate) fn example_args(args: &[String], cwd: &Path) -> Result<Vec<String>> {
+    let mut forwarded = Vec::new();
+    let mut args = args.iter();
+    while let Some(flag) = args.next() {
+        match flag.as_str() {
+            "--pack" | "--out" | "--against" => {
+                let value = args
+                    .next()
+                    .ok_or(format!("content-report: {flag} needs a path\n{USAGE}"))?;
+                let path = PathBuf::from(value);
+                let path = if path.is_absolute() {
+                    path
+                } else {
+                    cwd.join(path)
+                };
+                forwarded.push(flag.clone());
+                forwarded.push(path.display().to_string());
+            }
+            other => {
+                return Err(format!(
+                    "content-report: unknown argument `{other}`\n{USAGE}"
+                ));
+            }
+        }
+    }
+    Ok(forwarded)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn strings(args: &[&str]) -> Vec<String> {
+        args.iter().map(|&a| a.to_owned()).collect()
+    }
+
+    #[test]
+    fn relative_paths_are_made_absolute_and_unknown_arguments_refused() {
+        let cwd = std::env::temp_dir();
+        let absolute = cwd.join("old.ron").display().to_string();
+        let forwarded = example_args(
+            &strings(&["--against", "old.ron", "--pack", &absolute]),
+            &cwd,
+        )
+        .unwrap();
+        assert_eq!(
+            forwarded,
+            strings(&["--against", &absolute, "--pack", &absolute])
+        );
+        assert!(example_args(&[], &cwd).unwrap().is_empty());
+        assert!(example_args(&strings(&["--out"]), &cwd).is_err());
+        assert!(example_args(&strings(&["--seed", "1"]), &cwd).is_err());
+    }
+}

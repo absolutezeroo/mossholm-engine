@@ -1,0 +1,525 @@
+//! The content report (owner's audit V3, D05 and D11): what a loaded pack costs against the
+//! format's caps, per block type, in a canonical text that diffs well, and what changed since
+//! an earlier report (`compare.rs`). Pure: the `content_report` example reads the pack folder
+//! (`cargo xtask content-report`).
+//!
+//! The id counter alone does not say whether a registry fits: the snapshot's preimage
+//! ([`encode_preimage`](crate::encode_preimage)) is capped at
+//! [`MAX_SNAPSHOT_LEN`] bytes and grows with the length of every state key, so a long prefix
+//! can reach that cap long before the 65,536 ids. The report counts both, and attributes
+//! **every** preimage byte: each block type's rows (name, flags, colour, its row state) and
+//! definition, the bytes shared by all (version byte, list lengths), the rows of no type
+//! (a world's placeholders) and the shape tables. They add up to `encode_preimage(..).len()`
+//! exactly (test `every_preimage_byte_is_attributed`): a layout change that forgets this
+//! module fails there.
+
+mod compare;
+#[cfg(test)]
+mod tests;
+
+pub use compare::{Change, compare_reports, render_changes};
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+
+use game_voxel::{
+    BlockId, BlockRegistry, BlockType, BlockTypeDef, FaceSupport, MAX_BLOCK_NAME_LEN,
+    MAX_SNAPSHOT_LEN, Shape, ShapeTables, Support,
+};
+use serde::{Deserialize, Serialize};
+
+use crate::{MAX_TEXTURE_LAYERS, ParseError, ResolvedAppearances};
+
+/// Version of the report's RON form: a file of another version is refused, never misread.
+pub const REPORT_FORMAT: u32 = 1;
+
+/// Most ids a registry may have: every `BlockId` (a `u16`).
+pub const MAX_IDS: usize = u16::MAX as usize + 1;
+
+/// A registry's content report ([`ContentReport::new`]). Its RON form ([`to_ron`](Self::to_ron))
+/// is what an update is compared against ([`compare_reports`]).
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContentReport {
+    /// [`REPORT_FORMAT`] when written.
+    pub format: u32,
+    /// Rows of the registry (one per state, plus a world's placeholders and aliases).
+    pub ids: usize,
+    pub types: usize,
+    /// `encode_preimage(..).len()`, against [`MAX_SNAPSHOT_LEN`].
+    pub preimage_bytes: usize,
+    /// The version byte and the three list lengths.
+    pub shared_bytes: usize,
+    /// Rows of no type (a world's placeholders; none in a pack's own registry) and their bytes.
+    pub untyped_rows: usize,
+    pub untyped_bytes: usize,
+    /// The deduplicated shape tables, their bytes and sizes.
+    pub shape_table_bytes: usize,
+    pub shapes: usize,
+    pub footprints: usize,
+    pub shape_sets: usize,
+    /// The longest row name (ties: the first in byte order), against [`MAX_BLOCK_NAME_LEN`].
+    pub longest_key: String,
+    /// Array layers of the block textures, the missing texture included, against
+    /// [`MAX_TEXTURE_LAYERS`]; `None` when no appearances were given.
+    pub texture_layers: Option<usize>,
+    /// Every block type, by name.
+    pub blocks: Vec<TypeReport>,
+}
+
+/// One block type of a [`ContentReport`].
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TypeReport {
+    pub name: String,
+    /// The product of its properties' value counts.
+    pub states: usize,
+    /// Sorted by name, as the registry keeps them.
+    pub properties: Vec<PropertyReport>,
+    /// Rows naming one of its states (its states, plus a world's aliases of them).
+    pub ids: usize,
+    /// Its longest row name (ties: the first in byte order).
+    pub longest_key: String,
+    /// Its rows' and its definition's preimage bytes.
+    pub preimage_bytes: usize,
+    /// Whether it declares shapes (`shape`, `support`), or its states keep their flags'.
+    pub declared_shapes: bool,
+    /// Distinct shape sets among its states.
+    pub shape_sets: usize,
+    /// BLAKE3 (12 hex digits) of every state's collision, selection, offered support and
+    /// occlusion, in state order: any change to a state's geometry changes it.
+    pub shapes_digest: String,
+    /// What it needs to stand: `none` or `below`.
+    pub support: String,
+    pub connects: Option<String>,
+    /// Block names it replaces, sorted.
+    pub aliases: Vec<String>,
+    /// Removed values mapped to current ones, sorted.
+    pub value_aliases: Vec<ValueAliasReport>,
+}
+
+/// One property of a [`TypeReport`]: its values in canonical order and its default.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PropertyReport {
+    pub name: String,
+    pub values: Vec<String>,
+    pub default: String,
+}
+
+/// A value alias: `property`'s removed value `from` resolves to `to`.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ValueAliasReport {
+    pub property: String,
+    pub from: String,
+    pub to: String,
+}
+
+/// Why a report could not be read or written.
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+pub enum ReportError {
+    #[error("report: {0}")]
+    Parse(ParseError),
+    #[error("report format {found}, this build reads format {REPORT_FORMAT}")]
+    Format { found: u32 },
+    #[error("report: cannot write RON: {0}")]
+    Write(String),
+}
+
+/// What one block type adds up while the rows are walked.
+#[derive(Default)]
+struct TypeTally {
+    ids: usize,
+    longest_key: String,
+    row_bytes: usize,
+    /// State index → its canonical id.
+    states: BTreeMap<u16, BlockId>,
+}
+
+impl ContentReport {
+    /// The report of `registry` and, when given, of the texture layers its appearances use.
+    pub fn new(registry: &BlockRegistry, appearances: Option<&ResolvedAppearances>) -> Self {
+        let defs = registry.type_defs();
+        let typed = !defs.is_empty();
+        let mut tallies: Vec<TypeTally> = defs.iter().map(|_| TypeTally::default()).collect();
+        let (mut untyped_rows, mut untyped_bytes) = (0, 0);
+        let mut longest_key = String::new();
+        for (id, name, _, _) in registry.iter() {
+            // Name, flags byte, three colour bytes (`content_hash::encode`).
+            let name_bytes = string_len(name) + 4;
+            keep_longest(&mut longest_key, name);
+            let state = registry.block_type(id).zip(registry.state_index(id));
+            let tally = state.and_then(|(block, _)| tallies.get_mut(usize::from(block.0)));
+            match (state, tally) {
+                (Some((block, index)), Some(tally)) => {
+                    // Its row state: a tag byte, the type and the state index.
+                    tally.row_bytes += name_bytes
+                        + 1
+                        + varint_len(usize::from(block.0))
+                        + varint_len(usize::from(index));
+                    tally.ids += 1;
+                    keep_longest(&mut tally.longest_key, name);
+                    if registry.canonical(id) == id {
+                        tally.states.insert(index, id);
+                    }
+                }
+                _ => {
+                    untyped_rows += 1;
+                    // A typed registry writes a `None` row state (one byte); an untyped one none.
+                    untyped_bytes += name_bytes + usize::from(typed);
+                }
+            }
+        }
+        let mut blocks: Vec<TypeReport> = (0..=u16::MAX)
+            .map(BlockType)
+            .zip(defs.iter().zip(tallies))
+            .map(|(block, (def, tally))| type_report(registry, block, def, tally))
+            .collect();
+        blocks.sort_by(|a, b| a.name.cmp(&b.name));
+        let tables = registry.shape_tables();
+        let rows_listed = if typed { registry.len() } else { 0 };
+        let shared_bytes =
+            1 + varint_len(registry.len()) + varint_len(defs.len()) + varint_len(rows_listed);
+        let shape_table_bytes = shape_table_len(tables);
+        let preimage_bytes = shared_bytes
+            + untyped_bytes
+            + shape_table_bytes
+            + blocks.iter().map(|b| b.preimage_bytes).sum::<usize>();
+        Self {
+            format: REPORT_FORMAT,
+            ids: registry.len(),
+            types: defs.len(),
+            preimage_bytes,
+            shared_bytes,
+            untyped_rows,
+            untyped_bytes,
+            shape_table_bytes,
+            shapes: tables.shapes().len(),
+            footprints: tables.footprints().len(),
+            shape_sets: tables.sets().len(),
+            longest_key,
+            // Layer 0 is the missing texture, then the textures, then the overlaid layers.
+            texture_layers: appearances.map(|a| 1 + a.textures.len() + a.overlaid.len()),
+            blocks,
+        }
+    }
+
+    /// The canonical text: totals against their caps, then each block type by name. Same
+    /// registry, same text, on every machine (`\n` line ends).
+    #[must_use]
+    pub fn to_text(&self) -> String {
+        let mut out = String::new();
+        // `write!` into a `String` cannot fail: its `Result` is dropped with `let _`.
+        let _ = writeln!(out, "content report, format {}", self.format);
+        let _ = writeln!(out, "ids: {} / {MAX_IDS}", self.ids);
+        let _ = writeln!(out, "block types: {}", self.types);
+        let _ = writeln!(
+            out,
+            "preimage: {} / {MAX_SNAPSHOT_LEN} bytes (shared {}, shape tables {})",
+            self.preimage_bytes, self.shared_bytes, self.shape_table_bytes
+        );
+        if self.untyped_rows > 0 {
+            let _ = writeln!(
+                out,
+                "untyped rows: {} ({} bytes)",
+                self.untyped_rows, self.untyped_bytes
+            );
+        }
+        let _ = writeln!(
+            out,
+            "longest key: {} / {MAX_BLOCK_NAME_LEN} bytes, {}",
+            self.longest_key.len(),
+            self.longest_key
+        );
+        let _ = writeln!(
+            out,
+            "shape tables: {} shapes, {} footprints, {} sets",
+            self.shapes, self.footprints, self.shape_sets
+        );
+        match self.texture_layers {
+            Some(layers) => {
+                let _ = writeln!(out, "texture layers: {layers} / {MAX_TEXTURE_LAYERS}");
+            }
+            None => out.push_str("texture layers: not checked\n"),
+        }
+        for block in &self.blocks {
+            block.write_text(&mut out);
+        }
+        out
+    }
+
+    /// The RON form, for a later [`compare_reports`] (`--out` of the `content_report` example).
+    pub fn to_ron(&self) -> Result<String, ReportError> {
+        // Explicit `\n`: `ron` writes `\r\n` on Windows by default, and the file is compared
+        // and diffed across machines.
+        let config = ron::ser::PrettyConfig::new().new_line("\n");
+        ron::ser::to_string_pretty(self, config).map_err(|e| ReportError::Write(e.to_string()))
+    }
+
+    /// A report read back from [`to_ron`](Self::to_ron)'s text; another format is refused.
+    pub fn from_ron(src: &str) -> Result<Self, ReportError> {
+        let report: Self = crate::parse_ron(src).map_err(ReportError::Parse)?;
+        if report.format != REPORT_FORMAT {
+            return Err(ReportError::Format {
+                found: report.format,
+            });
+        }
+        Ok(report)
+    }
+}
+
+impl TypeReport {
+    fn write_text(&self, out: &mut String) {
+        let _ = writeln!(out, "\nblock {}", self.name);
+        let product: Vec<String> = self
+            .properties
+            .iter()
+            .map(|p| format!("{} {}", p.name, p.values.len()))
+            .collect();
+        if product.is_empty() {
+            let _ = writeln!(out, "  states: {}", self.states);
+        } else {
+            let _ = writeln!(out, "  states: {} = {}", self.states, product.join(" x "));
+        }
+        for property in &self.properties {
+            let _ = writeln!(
+                out,
+                "  property {}: {} (default {})",
+                property.name,
+                property.values.join(" "),
+                property.default
+            );
+        }
+        let _ = writeln!(out, "  ids: {}", self.ids);
+        let _ = writeln!(
+            out,
+            "  longest key: {} bytes, {}",
+            self.longest_key.len(),
+            self.longest_key
+        );
+        let _ = writeln!(out, "  preimage: {} bytes", self.preimage_bytes);
+        let origin = if self.declared_shapes {
+            "declared"
+        } else {
+            "from flags"
+        };
+        let _ = writeln!(
+            out,
+            "  shape sets: {}, {origin}, digest {}",
+            self.shape_sets, self.shapes_digest
+        );
+        let _ = writeln!(out, "  support: {}", self.support);
+        if let Some(group) = &self.connects {
+            let _ = writeln!(out, "  connects: {group}");
+        }
+        for alias in &self.aliases {
+            let _ = writeln!(out, "  alias: {alias}");
+        }
+        for alias in &self.value_aliases {
+            let _ = writeln!(
+                out,
+                "  value alias: {} {} -> {}",
+                alias.property, alias.from, alias.to
+            );
+        }
+    }
+}
+
+/// The report of one block type, from its definition and what its rows added up.
+fn type_report(
+    registry: &BlockRegistry,
+    block: BlockType,
+    def: &BlockTypeDef,
+    tally: TypeTally,
+) -> TypeReport {
+    let declared = registry.type_shape_sets(block);
+    let properties = def
+        .properties
+        .iter()
+        .enumerate()
+        .map(|(slot, property)| PropertyReport {
+            name: property.name.clone(),
+            values: property.values.clone(),
+            default: def
+                .default
+                .get(slot)
+                .and_then(|value| property.values.get(usize::from(*value)))
+                .cloned()
+                .unwrap_or_default(),
+        })
+        .collect();
+    let mut digest_input = Vec::new();
+    let mut sets = BTreeSet::new();
+    for &id in tally.states.values() {
+        sets.extend(registry.shape_set_index(id));
+        if let Some(shapes) = registry.state_shapes(id) {
+            write_shape(&shapes.collision, &mut digest_input);
+            write_shape(&shapes.selection, &mut digest_input);
+            for support in shapes.support {
+                write_support(support, &mut digest_input);
+            }
+            digest_input.push(shapes.occludes);
+        }
+    }
+    let digest: String = blake3::hash(&digest_input)
+        .as_bytes()
+        .iter()
+        .take(6)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let mut aliases = def.aliases.clone();
+    aliases.sort();
+    let mut value_aliases: Vec<ValueAliasReport> = def
+        .value_aliases
+        .iter()
+        .map(|alias| ValueAliasReport {
+            property: alias.property.clone(),
+            from: alias.from.clone(),
+            to: alias.to.clone(),
+        })
+        .collect();
+    value_aliases.sort();
+    TypeReport {
+        name: def.name.clone(),
+        states: def
+            .properties
+            .iter()
+            .fold(1_usize, |states, p| states.saturating_mul(p.values.len())),
+        properties,
+        ids: tally.ids,
+        longest_key: tally.longest_key,
+        preimage_bytes: tally.row_bytes + type_def_len(def, declared),
+        declared_shapes: !declared.is_empty(),
+        shape_sets: sets.len(),
+        shapes_digest: digest,
+        support: match def.support {
+            Support::None => "none",
+            Support::Below => "below",
+        }
+        .to_owned(),
+        connects: def.connects.clone(),
+        aliases,
+        value_aliases,
+    }
+}
+
+/// Keeps in `best` the longer of the two names, the first in byte order on a tie.
+fn keep_longest(best: &mut String, name: &str) {
+    if name.len() > best.len() || (name.len() == best.len() && name < best.as_str()) {
+        name.clone_into(best);
+    }
+}
+
+/// A shape for the digest: its box count, then each box's corners.
+fn write_shape(shape: &Shape, out: &mut Vec<u8>) {
+    // At most `MAX_BOXES_PER_SHAPE` (8) boxes: one byte, the same on every platform.
+    out.push(u8::try_from(shape.boxes().len()).unwrap_or(u8::MAX));
+    for one in shape.boxes() {
+        out.extend_from_slice(&one.min);
+        out.extend_from_slice(&one.max);
+    }
+}
+
+/// A face's offered support for the digest: a tag, then a footprint's rows.
+fn write_support(support: FaceSupport, out: &mut Vec<u8>) {
+    match support {
+        FaceSupport::None => out.push(0),
+        FaceSupport::Full => out.push(1),
+        FaceSupport::Footprint(footprint) => {
+            out.push(2);
+            for row in footprint.0 {
+                out.extend_from_slice(&row.to_le_bytes());
+            }
+        }
+    }
+}
+
+/// The preimage bytes of one type's definition (`content_hash::encode`, in its order).
+fn type_def_len(def: &BlockTypeDef, declared_sets: &[u16]) -> usize {
+    let properties: usize = def
+        .properties
+        .iter()
+        .map(|p| {
+            string_len(&p.name)
+                + varint_len(p.values.len())
+                + p.values.iter().map(|v| string_len(v)).sum::<usize>()
+        })
+        .sum();
+    let default: usize = def
+        .default
+        .iter()
+        .map(|v| varint_len(usize::from(*v)))
+        .sum();
+    // Support byte, then the connection group as an option (tag byte, then the string).
+    let connects = 1 + def.connects.as_deref().map_or(0, string_len);
+    let sets: usize = declared_sets
+        .iter()
+        .map(|s| varint_len(usize::from(*s)))
+        .sum();
+    string_len(&def.name)
+        + varint_len(def.properties.len())
+        + properties
+        + varint_len(def.default.len())
+        + default
+        + 1
+        + connects
+        + varint_len(declared_sets.len())
+        + sets
+}
+
+/// The preimage bytes of the shape tables (`content_hash::encode_shape_tables`).
+fn shape_table_len(tables: &ShapeTables) -> usize {
+    let shapes: usize = tables
+        .shapes()
+        .iter()
+        .map(|shape| varint_len(shape.boxes().len()) + 6 * shape.boxes().len())
+        .sum();
+    let footprints: usize = tables
+        .footprints()
+        .iter()
+        .map(|footprint| {
+            footprint
+                .0
+                .iter()
+                .map(|r| varint_len(usize::from(*r)))
+                .sum::<usize>()
+        })
+        .sum();
+    let sets: usize = tables
+        .sets()
+        .iter()
+        .map(|set| {
+            varint_len(usize::from(set.collision))
+                + varint_len(usize::from(set.selection))
+                + set
+                    .support
+                    .iter()
+                    .map(|s| varint_len(usize::from(*s)))
+                    .sum::<usize>()
+                + 1
+        })
+        .sum();
+    varint_len(tables.shapes().len())
+        + shapes
+        + varint_len(tables.footprints().len())
+        + footprints
+        + varint_len(tables.sets().len())
+        + sets
+}
+
+/// A postcard string's length: its varint length, then its bytes.
+fn string_len(text: &str) -> usize {
+    varint_len(text.len()) + text.len()
+}
+
+/// The length of `value` as an unsigned LEB128 varint (postcard's).
+fn varint_len(value: usize) -> usize {
+    let mut len = 1;
+    let mut rest = value >> 7;
+    while rest != 0 {
+        len += 1;
+        rest >>= 7;
+    }
+    len
+}

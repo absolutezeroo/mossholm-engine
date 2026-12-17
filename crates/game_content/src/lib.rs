@@ -10,6 +10,10 @@
 //! line and column), then [`validate`] checks the cross-cutting rules and reports every
 //! violation at once.
 //!
+//! [`ContentReport`] is the off-game content report (owner's audit V3, D05 and D11): ids,
+//! preimage bytes and longest keys against the format's caps, per block type, and
+//! [`compare_reports`] lists what an update of a pack risks.
+//!
 //! [`config`] holds the shared helpers of the layered configuration (ADR 0020): the same RON
 //! parsing and error collection, applied to `server.ron`, `world.ron` and `client.ron`.
 
@@ -20,6 +24,7 @@ pub mod config;
 mod content_hash;
 mod listing;
 mod pack;
+mod report;
 mod snapshot;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
@@ -42,6 +47,10 @@ pub use character::{
 pub use content_hash::{CONTENT_HASH_VERSION, ContentHash, content_hash, encode_preimage};
 pub use listing::folder_listing;
 pub use pack::{CORE_PACK_ID, Dependency, PackManifest, is_valid_pack_id, parse_manifest};
+pub use report::{
+    Change, ContentReport, MAX_IDS, PropertyReport, REPORT_FORMAT, ReportError, TypeReport,
+    ValueAliasReport, compare_reports, render_changes,
+};
 /// Re-exported so callers build and compare versions with the same `semver` as the manifest.
 pub use semver::{Version, VersionReq};
 pub use snapshot::{

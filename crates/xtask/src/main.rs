@@ -29,6 +29,10 @@
 //! - `cargo xtask menu-check <game executable> [options]`: the title screen loop on the real
 //!   game over its debug channel (Solo, play, leave, Solo again, Quit), screenshots, then no
 //!   `ERROR` line and the world unlocked ([`menu_check`]).
+//! - `cargo xtask content-report [--pack DIR] [--out FILE] [--against FILE]`: the content
+//!   report of a pack (ids, preimage bytes, longest keys, texture layers, per block type) and
+//!   what changed since an earlier report, through `game_content`'s `content_report` example
+//!   ([`content_report`]).
 //!
 //! Deliberately dependency-free.
 #![expect(
@@ -37,6 +41,7 @@
 )]
 
 mod codemap;
+mod content_report;
 mod env_check;
 mod fly_bench;
 mod json;
@@ -246,6 +251,7 @@ fn main() -> ExitCode {
         Some("load-test") => load_test::run(args.get(1..).unwrap_or_default()),
         Some("menu-check") => menu_check::run(args.get(1..).unwrap_or_default()),
         Some("target-gc") => target_gc::run(args.get(1..).unwrap_or_default()),
+        Some("content-report") => content_report::run(args.get(1..).unwrap_or_default()),
         Some("help" | "--help" | "-h") | None => {
             print_help();
             Ok(())
@@ -265,10 +271,11 @@ fn main() -> ExitCode {
 
 fn print_help() {
     println!(
-        "cargo xtask <command>\n\n  ci                     all CI checks\n  check                  cargo check --workspace --all-targets\n  deps-check             layering rules between crates\n  env-check              environment read only by the configuration layers (INV-22)\n  sync-skills [--check]  .agents/skills -> .claude/skills\n  protocol-check [base]  require a PROTOCOL_VERSION bump if the protocol changed\n  config-template [--check]  write (or check) config/server.ron.example and config/client.ron.example\n  codemap [--check]      write (or check) docs/CODEMAP.md, and the graph target/codemap/index.html\n  fly-bench <game exe> [options]  fixed flight, frame time percentiles (see below)\n  menu-check <game exe> [options]  the title screen loop on the real game (see below)\n  load-test [options]    one load test run: the load_test server and the bots, pinned, a verdict (ADR 0030)\n  target-gc [options]    remove build artifacts no build touched for days (see below)\n\n{}\n\n{}\n\n{}",
+        "cargo xtask <command>\n\n  ci                     all CI checks\n  check                  cargo check --workspace --all-targets\n  deps-check             layering rules between crates\n  env-check              environment read only by the configuration layers (INV-22)\n  sync-skills [--check]  .agents/skills -> .claude/skills\n  protocol-check [base]  require a PROTOCOL_VERSION bump if the protocol changed\n  config-template [--check]  write (or check) config/server.ron.example and config/client.ron.example\n  codemap [--check]      write (or check) docs/CODEMAP.md, and the graph target/codemap/index.html\n  fly-bench <game exe> [options]  fixed flight, frame time percentiles (see below)\n  menu-check <game exe> [options]  the title screen loop on the real game (see below)\n  load-test [options]    one load test run: the load_test server and the bots, pinned, a verdict (ADR 0030)\n  target-gc [options]    remove build artifacts no build touched for days (see below)\n  content-report [options]  the content report of a pack, and what changed since an earlier one (see below)\n\n{}\n\n{}\n\n{}\n\n{}",
         fly_bench::USAGE,
         menu_check::USAGE,
-        target_gc::USAGE
+        target_gc::USAGE,
+        content_report::USAGE
     );
 }
 

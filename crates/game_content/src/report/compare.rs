@@ -1,0 +1,398 @@
+//! What an update of a pack changes, from the reports of its old and new versions (audit D11,
+//! "Que risque une mise à jour ?"): totals, block types added or removed (and whether an
+//! alias claims the removed one), properties and values (how stored keys will resolve, as
+//! `assign_block_ids` does), states, shapes, supports, connections and aliases. A change a
+//! world's stored rows may not survive as they were is marked as a risk.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+use super::{ContentReport, PropertyReport, TypeReport};
+
+/// One difference between two reports ([`compare_reports`]).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Change {
+    /// A total of the reports (`what`: ids, block types, preimage bytes...).
+    Total {
+        what: &'static str,
+        old: usize,
+        new: usize,
+    },
+    LongestKey {
+        old: String,
+        new: String,
+    },
+    TypeAdded {
+        name: String,
+    },
+    /// `claimed_by`: the new type that lists it as an alias (its rows resolve there), else its
+    /// rows become placeholders.
+    TypeRemoved {
+        name: String,
+        claimed_by: Option<String>,
+    },
+    /// Stored keys lack it: they take its default.
+    PropertyAdded {
+        block: String,
+        property: String,
+        default: String,
+    },
+    /// Stored keys still name it: it is ignored when they resolve.
+    PropertyRemoved {
+        block: String,
+        property: String,
+    },
+    ValueAdded {
+        block: String,
+        property: String,
+        value: String,
+    },
+    /// Stored keys with it resolve to `resolves_to`: through a value alias, else the default
+    /// (a warning at start-up).
+    ValueRemoved {
+        block: String,
+        property: String,
+        value: String,
+        resolves_to: String,
+        through_alias: bool,
+    },
+    DefaultChanged {
+        block: String,
+        property: String,
+        old: String,
+        new: String,
+    },
+    StatesChanged {
+        block: String,
+        old: usize,
+        new: usize,
+    },
+    /// Some state's collision, selection, offered support or occlusion changed (compared
+    /// state by state, so only when the type keeps its number of states: otherwise
+    /// [`Change::StatesChanged`] says it, and its states are not the same list any more).
+    ShapesChanged {
+        block: String,
+    },
+    SupportChanged {
+        block: String,
+        old: String,
+        new: String,
+    },
+    ConnectsChanged {
+        block: String,
+        old: Option<String>,
+        new: Option<String>,
+    },
+    AliasAdded {
+        block: String,
+        alias: String,
+    },
+    /// Rows stored under it no longer resolve to this block.
+    AliasRemoved {
+        block: String,
+        alias: String,
+    },
+}
+
+impl Change {
+    /// Whether a world's stored rows may not come back as they were: a type removed without
+    /// an alias, a value removed without one, an alias removed, or geometry changed under
+    /// blocks already placed.
+    #[must_use]
+    pub fn is_risk(&self) -> bool {
+        match self {
+            Self::TypeRemoved { claimed_by, .. } => claimed_by.is_none(),
+            Self::ValueRemoved { through_alias, .. } => !through_alias,
+            Self::AliasRemoved { .. }
+            | Self::ShapesChanged { .. }
+            | Self::SupportChanged { .. }
+            | Self::PropertyRemoved { .. } => true,
+            Self::Total { .. }
+            | Self::LongestKey { .. }
+            | Self::TypeAdded { .. }
+            | Self::PropertyAdded { .. }
+            | Self::ValueAdded { .. }
+            | Self::DefaultChanged { .. }
+            | Self::StatesChanged { .. }
+            | Self::ConnectsChanged { .. }
+            | Self::AliasAdded { .. } => false,
+        }
+    }
+}
+
+impl fmt::Display for Change {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Total { what, old, new } => {
+                let delta = i128::try_from(*new).unwrap_or(i128::MAX)
+                    - i128::try_from(*old).unwrap_or(i128::MAX);
+                write!(f, "{what}: {old} -> {new} ({delta:+})")
+            }
+            Self::LongestKey { old, new } => write!(
+                f,
+                "longest key: {} -> {} bytes, {new}",
+                old.len(),
+                new.len()
+            ),
+            Self::TypeAdded { name } => write!(f, "block type added: {name}"),
+            Self::TypeRemoved {
+                name,
+                claimed_by: Some(by),
+            } => write!(
+                f,
+                "block type removed: {name}; its rows resolve to {by} through an alias"
+            ),
+            Self::TypeRemoved {
+                name,
+                claimed_by: None,
+            } => write!(
+                f,
+                "block type removed: {name}; its rows become placeholders"
+            ),
+            Self::PropertyAdded {
+                block,
+                property,
+                default,
+            } => write!(
+                f,
+                "{block}: property added: {property}; stored keys take its default {default}"
+            ),
+            Self::PropertyRemoved { block, property } => write!(
+                f,
+                "{block}: property removed: {property}; stored keys lose its value"
+            ),
+            Self::ValueAdded {
+                block,
+                property,
+                value,
+            } => write!(f, "{block}: value added: {property}={value}"),
+            Self::ValueRemoved {
+                block,
+                property,
+                value,
+                resolves_to,
+                through_alias,
+            } => {
+                let how = if *through_alias {
+                    "through a value alias"
+                } else {
+                    "the default, without an alias"
+                };
+                write!(
+                    f,
+                    "{block}: value removed: {property}={value}; stored keys resolve to \
+                     {property}={resolves_to}, {how}"
+                )
+            }
+            Self::DefaultChanged {
+                block,
+                property,
+                old,
+                new,
+            } => write!(f, "{block}: default of {property}: {old} -> {new}"),
+            Self::StatesChanged { block, old, new } => {
+                write!(f, "{block}: states: {old} -> {new}")
+            }
+            Self::ShapesChanged { block } => write!(
+                f,
+                "{block}: shapes changed (collision, selection, support or occlusion)"
+            ),
+            Self::SupportChanged { block, old, new } => {
+                write!(f, "{block}: support: {old} -> {new}")
+            }
+            Self::ConnectsChanged { block, old, new } => write!(
+                f,
+                "{block}: connects: {} -> {}",
+                old.as_deref().unwrap_or("none"),
+                new.as_deref().unwrap_or("none")
+            ),
+            Self::AliasAdded { block, alias } => write!(f, "{block}: alias added: {alias}"),
+            Self::AliasRemoved { block, alias } => write!(
+                f,
+                "{block}: alias removed: {alias}; rows stored under it no longer resolve here"
+            ),
+        }
+    }
+}
+
+/// What changed from `old` to `new`: totals first, then each block type by name, each in a
+/// fixed order of checks.
+#[must_use]
+pub fn compare_reports<'a>(old: &'a ContentReport, new: &'a ContentReport) -> Vec<Change> {
+    let mut changes = Vec::new();
+    let mut total = |what: &'static str, old: usize, new: usize| {
+        if old != new {
+            changes.push(Change::Total { what, old, new });
+        }
+    };
+    total("ids", old.ids, new.ids);
+    total("block types", old.types, new.types);
+    total("preimage bytes", old.preimage_bytes, new.preimage_bytes);
+    total("shape sets", old.shape_sets, new.shape_sets);
+    if let (Some(old), Some(new)) = (old.texture_layers, new.texture_layers) {
+        total("texture layers", old, new);
+    }
+    if old.longest_key != new.longest_key {
+        changes.push(Change::LongestKey {
+            old: old.longest_key.clone(),
+            new: new.longest_key.clone(),
+        });
+    }
+    // Indexes by name: a pack may have thousands of types.
+    let by_name = |report: &'a ContentReport| -> BTreeMap<&'a str, &'a TypeReport> {
+        report
+            .blocks
+            .iter()
+            .map(|block| (block.name.as_str(), block))
+            .collect()
+    };
+    let (before, after) = (by_name(old), by_name(new));
+    let claimed: BTreeMap<&str, &str> = new
+        .blocks
+        .iter()
+        .flat_map(|block| {
+            block
+                .aliases
+                .iter()
+                .map(|alias| (alias.as_str(), block.name.as_str()))
+        })
+        .collect();
+    let names: BTreeSet<&str> = before.keys().chain(after.keys()).copied().collect();
+    for name in names {
+        match (before.get(name), after.get(name)) {
+            (None, Some(_)) => changes.push(Change::TypeAdded {
+                name: name.to_owned(),
+            }),
+            (Some(_), None) => changes.push(Change::TypeRemoved {
+                name: name.to_owned(),
+                claimed_by: claimed.get(name).map(|&by| by.to_owned()),
+            }),
+            (Some(old_type), Some(new_type)) => compare_type(old_type, new_type, &mut changes),
+            (None, None) => {}
+        }
+    }
+    changes
+}
+
+/// The changes of one block type present in both reports.
+fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
+    let block = || new.name.clone();
+    let property =
+        |list: &[PropertyReport], name: &str| list.iter().find(|p| p.name == name).cloned();
+    let names: BTreeSet<&str> = old
+        .properties
+        .iter()
+        .chain(&new.properties)
+        .map(|p| p.name.as_str())
+        .collect();
+    for name in names {
+        match (
+            property(&old.properties, name),
+            property(&new.properties, name),
+        ) {
+            (None, Some(added)) => changes.push(Change::PropertyAdded {
+                block: block(),
+                property: added.name,
+                default: added.default,
+            }),
+            (Some(removed), None) => changes.push(Change::PropertyRemoved {
+                block: block(),
+                property: removed.name,
+            }),
+            (Some(before), Some(after)) => {
+                for value in &before.values {
+                    if after.values.contains(value) {
+                        continue;
+                    }
+                    let alias = new
+                        .value_aliases
+                        .iter()
+                        .find(|alias| alias.property == after.name && alias.from == *value);
+                    changes.push(Change::ValueRemoved {
+                        block: block(),
+                        property: after.name.clone(),
+                        value: value.clone(),
+                        resolves_to: alias.map_or_else(|| after.default.clone(), |a| a.to.clone()),
+                        through_alias: alias.is_some(),
+                    });
+                }
+                for value in &after.values {
+                    if !before.values.contains(value) {
+                        changes.push(Change::ValueAdded {
+                            block: block(),
+                            property: after.name.clone(),
+                            value: value.clone(),
+                        });
+                    }
+                }
+                if before.default != after.default {
+                    changes.push(Change::DefaultChanged {
+                        block: block(),
+                        property: after.name,
+                        old: before.default,
+                        new: after.default,
+                    });
+                }
+            }
+            (None, None) => {}
+        }
+    }
+    if old.states != new.states {
+        changes.push(Change::StatesChanged {
+            block: block(),
+            old: old.states,
+            new: new.states,
+        });
+    }
+    if old.states == new.states && old.shapes_digest != new.shapes_digest {
+        changes.push(Change::ShapesChanged { block: block() });
+    }
+    if old.support != new.support {
+        changes.push(Change::SupportChanged {
+            block: block(),
+            old: old.support.clone(),
+            new: new.support.clone(),
+        });
+    }
+    if old.connects != new.connects {
+        changes.push(Change::ConnectsChanged {
+            block: block(),
+            old: old.connects.clone(),
+            new: new.connects.clone(),
+        });
+    }
+    for alias in &new.aliases {
+        if !old.aliases.contains(alias) {
+            changes.push(Change::AliasAdded {
+                block: block(),
+                alias: alias.clone(),
+            });
+        }
+    }
+    for alias in &old.aliases {
+        if !new.aliases.contains(alias) {
+            changes.push(Change::AliasRemoved {
+                block: block(),
+                alias: alias.clone(),
+            });
+        }
+    }
+}
+
+/// The changes as text, one per line, each marked `risk` or `note` ([`Change::is_risk`]).
+#[must_use]
+pub fn render_changes(changes: &[Change]) -> String {
+    if changes.is_empty() {
+        return "no change since the old report\n".to_owned();
+    }
+    let risks = changes.iter().filter(|c| c.is_risk()).count();
+    let mut out = format!(
+        "{} change(s) since the old report, {risks} risk(s)\n",
+        changes.len()
+    );
+    for change in changes {
+        let mark = if change.is_risk() { "risk" } else { "note" };
+        out.push_str(&format!("{mark}  {change}\n"));
+    }
+    out
+}
