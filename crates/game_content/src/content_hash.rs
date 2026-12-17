@@ -1,7 +1,8 @@
 //! The content hash of a block registry (ADR 0012): BLAKE3 of one [`CONTENT_HASH_VERSION`]
 //! byte followed by the postcard encoding of the definitions in id order (name, flags, map
 //! colour), then (version 2, step B1-5, ADR 0033) the block types (name, properties with their
-//! values, default, support and connection group, step B1-10) and the state each id names. Built from the registry's lists, never from a
+//! values, default, support and connection group, step B1-10, the declared shape set of each
+//! state, step B3-1a), the state each id names, and the shape tables (ADR 0034). Built from the registry's lists, never from a
 //! `HashMap`: the same registry always gives the same hash, on every machine. Aliases are
 //! never hashed nor sent (a registry and its `BlockRegistry::without_aliases` hash alike).
 //!
@@ -14,7 +15,7 @@
 
 use std::fmt;
 
-use game_voxel::BlockRegistry;
+use game_voxel::{BlockRegistry, BlockType, ShapeTables};
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
@@ -64,7 +65,7 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
     }
     let types = registry.type_defs();
     varint(types.len(), out);
-    for def in &types {
+    for (number, def) in (0..=u16::MAX).map(BlockType).zip(&types) {
         string(&def.name, out);
         varint(def.properties.len(), out);
         for property in &def.properties {
@@ -87,22 +88,59 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
                 string(group, out);
             }
         }
+        // Step B3-1a: each state's declared shape set (none: the flags' meaning).
+        let sets = registry.type_shape_sets(number);
+        varint(sets.len(), out);
+        for set in sets {
+            varint(usize::from(*set), out);
+        }
     }
     // The state each id names: none for an untyped registry (no row list at all).
     if types.is_empty() {
         varint(0, out);
-        return;
-    }
-    varint(registry.len(), out);
-    for id in registry.ids() {
-        match (registry.block_type(id), registry.state_index(id)) {
-            (Some(block), Some(index)) => {
-                out.push(1);
-                varint(usize::from(block.0), out);
-                varint(usize::from(index), out);
+    } else {
+        varint(registry.len(), out);
+        for id in registry.ids() {
+            match (registry.block_type(id), registry.state_index(id)) {
+                (Some(block), Some(index)) => {
+                    out.push(1);
+                    varint(usize::from(block.0), out);
+                    varint(usize::from(index), out);
+                }
+                _ => out.push(0),
             }
-            _ => out.push(0),
         }
+    }
+    encode_shape_tables(registry.shape_tables(), out);
+}
+
+/// The shape tables (step B3-1a, ADR 0034), as the registry built them: the shapes (each a
+/// list of boxes, six raw bytes per box: `min` then `max`), the footprints (16 rows, each a
+/// `u16` varint) and the sets (collision, selection, six supports as varints, then the
+/// occlusion byte).
+fn encode_shape_tables(tables: &ShapeTables, out: &mut Vec<u8>) {
+    varint(tables.shapes().len(), out);
+    for shape in tables.shapes() {
+        varint(shape.boxes().len(), out);
+        for one in shape.boxes() {
+            out.extend_from_slice(&one.min);
+            out.extend_from_slice(&one.max);
+        }
+    }
+    varint(tables.footprints().len(), out);
+    for footprint in tables.footprints() {
+        for row in footprint.0 {
+            varint(usize::from(row), out);
+        }
+    }
+    varint(tables.sets().len(), out);
+    for set in tables.sets() {
+        varint(usize::from(set.collision), out);
+        varint(usize::from(set.selection), out);
+        for support in set.support {
+            varint(usize::from(support), out);
+        }
+        out.push(set.occludes);
     }
 }
 

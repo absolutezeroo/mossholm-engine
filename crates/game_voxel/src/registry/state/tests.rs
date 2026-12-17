@@ -37,6 +37,7 @@ fn air_type() -> BlockTypeDef {
         value_aliases: Vec::new(),
         connects: None,
         support: Support::None,
+        shapes: Vec::new(),
     }
 }
 
@@ -52,6 +53,7 @@ fn furnace_type() -> BlockTypeDef {
         value_aliases: Vec::new(),
         connects: None,
         support: Support::None,
+        shapes: Vec::new(),
     }
 }
 
@@ -162,6 +164,7 @@ fn bad_types_and_keys_are_refused() {
         value_aliases: Vec::new(),
         connects: None,
         support: Support::None,
+        shapes: Vec::new(),
     };
     let refused = |def: BlockTypeDef| BlockRegistry::with_types(vec![air()], vec![air_type(), def]);
     // 5 × 5 × 5 = 125 states: refused before any table is sized.
@@ -255,6 +258,7 @@ fn arbitrary_type() -> impl Strategy<Value = BlockTypeDef> {
             value_aliases: Vec::new(),
             connects: None,
             support: Support::None,
+            shapes: Vec::new(),
         })
     })
 }

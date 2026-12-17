@@ -81,11 +81,46 @@ fn typed_lamp() -> BlockRegistry {
                 // Step B1-10: it stands on a block, and connects to its group.
                 support: game_voxel::Support::Below,
                 connects: Some("core:lamps".to_owned()),
+                // Step B3-1a: declared shapes, a lower half when off, a cube offering only the
+                // centre of its top when on.
+                shapes: vec![lamp_off_shapes(), lamp_on_shapes()],
                 ..BlockTypeDef::default()
             },
         ],
     )
     .unwrap()
+}
+
+/// A bottom half: collides and is selected as it, offers its bottom face, hides the face below.
+fn lamp_off_shapes() -> game_voxel::StateShapes {
+    let half = game_voxel::Box16 {
+        min: [0; 3],
+        max: [16, 8, 16],
+    };
+    let mut support = [game_voxel::FaceSupport::None; 6];
+    support[game_voxel::Face::NegY as usize] = game_voxel::FaceSupport::Full;
+    game_voxel::StateShapes {
+        collision: game_voxel::Shape::collision(vec![half]).unwrap(),
+        selection: game_voxel::Shape::selection(vec![half]).unwrap(),
+        support,
+        occludes: 1 << game_voxel::Face::NegY as u8,
+    }
+}
+
+/// A full cube whose top offers only its 2 x 2 centre.
+fn lamp_on_shapes() -> game_voxel::StateShapes {
+    let mut rows = [0; 16];
+    rows[7] = 0x0180;
+    rows[8] = 0x0180;
+    let mut support = [game_voxel::FaceSupport::Full; 6];
+    support[game_voxel::Face::PosY as usize] =
+        game_voxel::FaceSupport::Footprint(game_voxel::Footprint(rows));
+    game_voxel::StateShapes {
+        collision: game_voxel::Shape::full(),
+        selection: game_voxel::Shape::full(),
+        support,
+        occludes: game_voxel::ALL_FACES,
+    }
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -110,13 +145,19 @@ fn the_preimage_layout_is_pinned() {
         b"core:stone",
         &[0b11, 1, 2, 3],
         &[0, 0],
+        // The shape tables (B3-1a): the empty and full shapes; no footprint; air's set and the
+        // stone's (a full cube, every face offered, every face hidden).
+        &[2, 0, 1, 0, 0, 0, 16, 16, 16],
+        &[0],
+        &[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0x3f],
     ]
     .concat();
     assert_eq!(CONTENT_HASH_VERSION, 2);
     assert_eq!(encode_preimage(&registry), untyped);
     // Typed (version 2, step B1-5): the blocks, the types (name, properties with their values,
-    // default value numbers, support and connection group since B1-10; never the aliases),
-    // then each id's type and state index.
+    // default value numbers, support and connection group since B1-10, declared shape sets
+    // since B3-1a; never the aliases), then each id's type and state index, then the shape
+    // tables.
     let typed = [
         &[CONTENT_HASH_VERSION, 3, 8][..],
         b"core:air",
@@ -127,8 +168,8 @@ fn the_preimage_layout_is_pinned() {
         &[0b11, 4, 5, 6],
         &[2, 8],
         b"core:air",
-        // No property, no default value, no support, no group.
-        &[0, 0, 0, 0, 9],
+        // No property, no default value, no support, no group, no declared shapes.
+        &[0, 0, 0, 0, 0, 9],
         b"core:lamp",
         &[1, 3],
         b"lit",
@@ -139,7 +180,18 @@ fn the_preimage_layout_is_pinned() {
         // Its default value, its support (below), its group.
         &[1, 0, 1, 1, 10],
         b"core:lamps",
+        // Its two states' declared shape sets.
+        &[2, 0, 1],
         &[3, 1, 0, 0, 1, 1, 0, 1, 1, 1],
+        // The shape tables: empty, full, the lower half; one footprint (rows 7 and 8 hold
+        // 0x0180, a varint of two bytes); the lamp's two sets (declared first), then air's.
+        &[3, 0, 1, 0, 0, 0, 16, 16, 16, 1, 0, 0, 0, 16, 8, 16],
+        &[
+            1, 0, 0, 0, 0, 0, 0, 0, 0x80, 3, 0x80, 3, 0, 0, 0, 0, 0, 0, 0,
+        ],
+        &[3, 2, 2, 0, 0, 1, 0, 0, 0, 4],
+        &[1, 1, 1, 1, 1, 2, 1, 1, 0x3f],
+        &[0, 0, 0, 0, 0, 0, 0, 0, 0],
     ]
     .concat();
     assert_eq!(encode_preimage(&typed_lamp()), typed);
@@ -185,7 +237,7 @@ fn a_typed_snapshot_past_its_bounds_is_refused_while_decoding() {
         })
     ));
     // The lamp's property count (after the air type: name, no property, no default).
-    let properties_at = types_at + 1 + (1 + 8 + 1 + 1 + 1 + 1) + (1 + 9);
+    let properties_at = types_at + 1 + (1 + 8 + 1 + 1 + 1 + 1 + 1) + (1 + 9);
     assert_eq!(canonical.get(properties_at), Some(&1));
     assert!(matches!(
         refused(&with(properties_at, 17)),
@@ -219,8 +271,15 @@ fn a_typed_snapshot_past_its_bounds_is_refused_while_decoding() {
             Err(SnapshotError::TooFewValues(usize::from(few)))
         );
     }
-    // A row naming a state its type lacks is the registry's refusal.
-    let last = canonical.len() - 1;
+    // A row naming a state its type lacks is the registry's refusal (the last row's state
+    // index, found by its bytes: the rows come before the shape tables).
+    let rows = [3, 1, 0, 0, 1, 1, 0, 1, 1, 1];
+    let last = canonical
+        .windows(rows.len())
+        .position(|window| window == rows)
+        .unwrap()
+        + rows.len()
+        - 1;
     assert!(matches!(
         refused(&with(last, 2)),
         Err(SnapshotError::InvalidRegistry(_))
@@ -303,6 +362,8 @@ fn an_invalid_registry_is_refused() {
             vec![CONTENT_HASH_VERSION],
             postcard::to_stdvec(&blocks).unwrap(),
             vec![0, 0],
+            // Shape tables: the empty and full shapes, nothing else.
+            vec![2, 0, 1, 0, 0, 0, 16, 16, 16, 0, 0],
         ]
         .concat();
         assert!(
@@ -533,10 +594,13 @@ fn the_typed_encoding_is_postcards() {
 #[test]
 fn a_bad_support_or_group_is_refused() {
     let canonical = encode_preimage(&typed_lamp());
-    // The lamp's group, `01 0a "core:lamps"` (its tag, length and 10 bytes), is the last 12
-    // bytes before the rows (1 count + 3 rows of 3 bytes); its support byte is right before.
-    let rows = 1 + 3 * 3;
-    let group_at = canonical.len() - rows - 12;
+    // The lamp's group, `01 0a "core:lamps"`, found by its bytes; its support byte is right
+    // before, its declared shape sets right after.
+    let name_at = canonical
+        .windows(10)
+        .position(|window| window == b"core:lamps")
+        .unwrap();
+    let group_at = name_at - 2;
     assert_eq!(
         canonical.get(group_at - 1..group_at + 2),
         Some(&[1, 1, 10][..])
@@ -559,7 +623,7 @@ fn a_bad_support_or_group_is_refused() {
     for group in ["", "nogroup"] {
         let mut bytes = canonical.get(..group_at + 1).unwrap().to_vec();
         bytes.extend(postcard::to_stdvec(group).unwrap());
-        bytes.extend(canonical.get(canonical.len() - rows..).unwrap());
+        bytes.extend(canonical.get(name_at + 10..).unwrap());
         assert!(
             matches!(
                 refused(&bytes),
@@ -570,4 +634,100 @@ fn a_bad_support_or_group_is_refused() {
             "{group:?}"
         );
     }
+}
+
+/// Step B3-1a: a hostile shape table is refused with a typed error: a set naming a shape or a
+/// footprint the tables lack, a selection box leaving its cell, more boxes than a shape may
+/// have.
+#[test]
+fn a_bad_shape_table_is_refused() {
+    let canonical = encode_preimage(&typed_lamp());
+    let find = |bytes: &[u8]| {
+        canonical
+            .windows(bytes.len())
+            .position(|window| window == bytes)
+            .unwrap()
+    };
+    let refused = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
+    let with = |at: usize, byte: u8| {
+        let mut bytes = canonical.clone();
+        *bytes.get_mut(at).unwrap() = byte;
+        bytes
+    };
+    // The lamp's sets, as pinned: off `2 2 0 0 1 0 0 0 4`, on `1 1 1 1 1 2 1 1 3f`.
+    let off_set = find(&[2, 2, 0, 0, 1, 0, 0, 0, 4]);
+    assert_eq!(
+        refused(&with(off_set, 9)),
+        Err(SnapshotError::BadShapeRef(9))
+    );
+    let on_set = find(&[1, 1, 1, 1, 1, 2, 1, 1, 0x3f]);
+    assert_eq!(
+        refused(&with(on_set + 5, 5)),
+        Err(SnapshotError::BadShapeRef(5))
+    );
+    // The lower half's box `0 0 0 16 8 16`, after its box count: a top of 17 leaves the cell
+    // (fine for a collision box, not for the selection the same shape also is).
+    let half = find(&[1, 0, 0, 0, 16, 8, 16]);
+    assert!(matches!(
+        refused(&with(half + 5, 17)),
+        Err(SnapshotError::BadShape(_))
+    ));
+    assert!(matches!(
+        refused(&with(half, 9)),
+        Err(SnapshotError::TooMany {
+            what: "boxes of a shape",
+            ..
+        })
+    ));
+}
+
+/// Review of B3-1a: declared shape sets are bounded by the type's states and, all together, by
+/// the ids, before any of them is turned into shapes: a hostile server cannot make a client
+/// allocate past its ids.
+#[test]
+fn declared_shape_sets_are_bounded_by_states_and_ids() {
+    let canonical = encode_preimage(&typed_lamp());
+    // The lamp's two declared sets, `02 00 01`, right after its group.
+    let name_at = canonical
+        .windows(10)
+        .position(|window| window == b"core:lamps")
+        .unwrap();
+    let sets_at = name_at + 10;
+    assert_eq!(canonical.get(sets_at..sets_at + 3), Some(&[2, 0, 1][..]));
+    let refused = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
+    let with = |byte: u8| {
+        let mut bytes = canonical.clone();
+        *bytes.get_mut(sets_at).unwrap() = byte;
+        bytes
+    };
+    assert_eq!(
+        refused(&with(1)),
+        Err(SnapshotError::ShapeSetCount { sets: 1, states: 2 })
+    );
+    assert!(matches!(
+        refused(&with(3)),
+        Err(SnapshotError::TooMany {
+            what: "shape sets of a block type",
+            max: 2
+        })
+    ));
+    // Four ids; a type of 2 x 2 states declaring its four sets uses the whole budget, and a
+    // second type declaring one more set is refused before anything is read further.
+    let mut hostile = vec![CONTENT_HASH_VERSION, 4];
+    for _ in 0..4 {
+        hostile.extend([1, b'a', 0, 0, 0, 0]);
+    }
+    hostile.extend([2]); // two types
+    hostile.extend([1, b't', 2]); // name, two properties
+    hostile.extend([1, b'p', 2, 1, b'a', 1, b'b']);
+    hostile.extend([1, b'q', 2, 1, b'a', 1, b'b']);
+    hostile.extend([0, 0, 0, 4, 0, 0, 0, 0]); // no default, support, group; four sets
+    hostile.extend([1, b'u', 0, 0, 0, 0, 1, 0]); // no property; one set past the budget
+    assert!(matches!(
+        refused(&hostile),
+        Err(SnapshotError::TooMany {
+            what: "shape sets of block types",
+            max: 4
+        })
+    ));
 }

@@ -187,6 +187,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         value_aliases,
         support,
         connects,
+        shapes: Vec::new(),
     };
     if let Some(key) = def
         .state_keys()

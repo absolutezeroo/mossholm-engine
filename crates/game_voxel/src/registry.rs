@@ -9,10 +9,16 @@
 use std::collections::BTreeMap;
 
 use crate::chunk::storage::BlockId;
+use crate::shape::{FaceSupport, Shape, StateShapes};
+use crate::spatial::raycast::Face;
 
+mod shapes;
 mod state;
 mod state_key;
 
+pub use shapes::{
+    EMPTY_SHAPE, FULL_SHAPE, SUPPORT_FULL, SUPPORT_NONE, ShapeSet, ShapeTables, TooManyShapes,
+};
 pub use state::{
     BlockType, BlockTypeDef, MAX_STATES_PER_BLOCK, PropertyDef, PropertyId, RowState, Support,
     TypeError, ValueAlias,
@@ -146,6 +152,8 @@ pub enum RegistryError {
     MissingState { block: String, index: u16 },
     #[error("{rows} row states for {ids} ids")]
     RowCount { rows: usize, ids: usize },
+    #[error(transparent)]
+    Shapes(#[from] TooManyShapes),
 }
 
 /// Blocks indexed by `BlockId`. Built once at load; immutable afterwards, so the simulation
@@ -163,6 +171,10 @@ pub struct BlockRegistry {
     type_index: BTreeMap<String, BlockType>,
     /// Per id: its type and state index; `None` for a placeholder or an untyped registry.
     state_of: Vec<Option<StateRef>>,
+    /// Every state's shapes, deduplicated (ADR 0034, step B3-1a).
+    shape_tables: ShapeTables,
+    /// Per id: its set in `shape_tables`.
+    shape_set_of: Vec<u16>,
 }
 
 impl BlockRegistry {
@@ -215,6 +227,8 @@ impl BlockRegistry {
             types: Vec::new(),
             type_index: BTreeMap::new(),
             state_of: vec![None; defs.len()],
+            shape_tables: ShapeTables::default(),
+            shape_set_of: Vec::new(),
         };
         // `defs.len()` is at most 65536 (checked above), so every index fits in u16.
         for (id, def) in (0..=u16::MAX).map(BlockId).zip(defs) {
@@ -223,7 +237,49 @@ impl BlockRegistry {
             registry.flags.push(def.flags);
             registry.colors.push(def.color);
         }
+        registry.build_shapes()?;
         Ok(registry)
+    }
+
+    /// Fills the shape tables (`registry/shapes.rs` for the order): the declared sets of every
+    /// typed state first, then each id's set (its state's, or its flags'). Run again when the
+    /// types are attached.
+    fn build_shapes(&mut self) -> Result<(), RegistryError> {
+        let mut tables = ShapeTables::default();
+        for entry in &mut self.types {
+            entry.state_sets = entry
+                .shapes
+                .iter()
+                .map(|shapes| tables.intern(shapes))
+                .collect::<Result<_, _>>()?;
+        }
+        let mut sets = Vec::with_capacity(self.names.len());
+        for (index, flags) in self.flags.iter().enumerate() {
+            let declared = self
+                .state_of
+                .get(index)
+                .copied()
+                .flatten()
+                .and_then(|state| {
+                    self.types
+                        .get(usize::from(state.block.0))?
+                        .state_sets
+                        .get(usize::from(state.index))
+                        .copied()
+                });
+            let set = match declared {
+                Some(set) => set,
+                None => tables.intern(&StateShapes::of_flags(
+                    flags.contains(BlockFlags::SOLID),
+                    flags.contains(BlockFlags::OPAQUE),
+                    index == 0,
+                ))?,
+            };
+            sets.push(set);
+        }
+        self.shape_tables = tables;
+        self.shape_set_of = sets;
+        Ok(())
     }
 
     /// A typed registry (step B1-2, ADR 0033): `defs` as [`BlockRegistry::new`], and `types`
@@ -261,6 +317,7 @@ impl BlockRegistry {
             rows.push(Some(state));
         }
         registry.assign_states(rows)?;
+        registry.build_shapes()?;
         Ok(registry)
     }
 
@@ -298,6 +355,7 @@ impl BlockRegistry {
             }
         }
         registry.assign_states(rows)?;
+        registry.build_shapes()?;
         Ok(registry)
     }
 
@@ -510,6 +568,66 @@ impl BlockRegistry {
     pub fn connects(&self, a: BlockId, b: BlockId) -> bool {
         self.connects_group(a)
             .is_some_and(|group| self.connects_group(b) == Some(group))
+    }
+
+    /// `id`'s shape set (ADR 0034); `None` for an id past the end.
+    fn shape_set(&self, id: BlockId) -> Option<ShapeSet> {
+        let set = *self.shape_set_of.get(usize::from(id.0))?;
+        self.shape_tables.sets().get(usize::from(set)).copied()
+    }
+
+    /// What stops a body in `id`'s cell; the full cube for an unknown id (as
+    /// [`BlockFlags::UNKNOWN_BLOCK`]).
+    pub fn collision(&self, id: BlockId) -> &Shape {
+        let index = self.shape_set(id).map_or(FULL_SHAPE, |set| set.collision);
+        self.shape_tables.shape(index)
+    }
+
+    /// What the aiming ray hits in `id`'s cell; the full cube for an unknown id.
+    pub fn selection(&self, id: BlockId) -> &Shape {
+        let index = self.shape_set(id).map_or(FULL_SHAPE, |set| set.selection);
+        self.shape_tables.shape(index)
+    }
+
+    /// What `face` of `id`'s cell offers a neighbour to stand on; the whole face for an
+    /// unknown id.
+    pub fn support_offered(&self, id: BlockId, face: Face) -> FaceSupport {
+        self.shape_set(id)
+            .and_then(|set| set.support.get(face as usize).copied())
+            .map_or(FaceSupport::Full, |reference| {
+                self.shape_tables.support(reference)
+            })
+    }
+
+    /// Whether `face` of `id`'s cell fully hides the neighbour face it touches; true for an
+    /// unknown id.
+    pub fn occludes(&self, id: BlockId, face: Face) -> bool {
+        self.shape_set(id)
+            .is_none_or(|set| set.occludes & (1 << face as u8) != 0)
+    }
+
+    /// All four shapes of `id` (owned: for tools and tests; hot paths use the lookups above).
+    pub fn state_shapes(&self, id: BlockId) -> Option<StateShapes> {
+        Some(self.shape_tables.state_shapes(self.shape_set(id)?))
+    }
+
+    /// The declared shape set of each state of `block` (empty when the type declares none),
+    /// in state index order (the snapshot writes them).
+    pub fn type_shape_sets(&self, block: BlockType) -> &[u16] {
+        self.types
+            .get(usize::from(block.0))
+            .map_or(&[], |entry| entry.state_sets.as_slice())
+    }
+
+    /// The shape tables (the snapshot and the content hash write them).
+    pub fn shape_tables(&self) -> &ShapeTables {
+        &self.shape_tables
+    }
+
+    /// `id`'s index in [`ShapeTables::sets`] (the snapshot writes, per typed state, its
+    /// canonical id's).
+    pub fn shape_set_index(&self, id: BlockId) -> Option<u16> {
+        self.shape_set_of.get(usize::from(id.0)).copied()
     }
 
     /// The number of block types (0 in an untyped registry).

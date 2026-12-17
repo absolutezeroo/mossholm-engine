@@ -10,6 +10,7 @@
 //! the arithmetic runs on the index, and `states[index]` gives the state's canonical id.
 
 use super::{BlockId, MAX_BLOCK_NAME_LEN, MAX_PROPERTIES, is_valid_name, is_valid_name_part};
+use crate::shape::{ALL_FACES, StateShapes};
 
 /// Most states one block type may have (ADR 0033 decision 1).
 pub const MAX_STATES_PER_BLOCK: usize = 64;
@@ -47,6 +48,10 @@ pub struct BlockTypeDef {
     /// The connection group (`namespace:name`) of the `connects` component, if any: blocks of
     /// one group connect to each other (fences, walls; their shapes come with B3).
     pub connects: Option<String>,
+    /// Each state's shapes (ADR 0034, step B3-1a), in state index order; empty for a type
+    /// that declares none: its states keep the meaning of their flags
+    /// ([`StateShapes::of_flags`]).
+    pub shapes: Vec<StateShapes>,
 }
 
 /// What a block needs to stand (ADR 0033, step B1-10): checked when it is placed (shared,
@@ -142,6 +147,10 @@ pub enum TypeError {
     TextTooLong { len: usize },
     #[error("block type {0:?}: its connection group is not a `namespace:name` id")]
     InvalidGroup(String),
+    #[error("block type {0:?}: its shapes are not one per state")]
+    ShapeCount(String),
+    #[error("block type {0:?}: an occlusion names a face past the sixth")]
+    BadOcclusion(String),
 }
 
 /// A block type's tables.
@@ -158,6 +167,11 @@ pub(super) struct TypeEntry {
     pub(super) value_aliases: Vec<ValueAlias>,
     pub(super) support: Support,
     pub(super) connects: Option<String>,
+    /// As declared (empty: the flags' meaning).
+    pub(super) shapes: Vec<StateShapes>,
+    /// Per state index, its set in the registry's shape tables (filled with the registry's,
+    /// empty while `shapes` is).
+    pub(super) state_sets: Vec<u16>,
 }
 
 impl TypeEntry {
@@ -255,6 +269,16 @@ impl TypeEntry {
             .zip(&strides)
             .map(|(value, stride)| value * stride)
             .sum();
+        if !def.shapes.is_empty() && def.shapes.len() != count {
+            return Err(TypeError::ShapeCount(name));
+        }
+        if def
+            .shapes
+            .iter()
+            .any(|shapes| shapes.occludes & !ALL_FACES != 0)
+        {
+            return Err(TypeError::BadOcclusion(name));
+        }
         Ok(Self {
             name,
             properties: def.properties,
@@ -265,6 +289,13 @@ impl TypeEntry {
             value_aliases: def.value_aliases,
             support: def.support,
             connects: def.connects,
+            // Each face support in its one form: two contents that mean the same are equal.
+            shapes: def
+                .shapes
+                .into_iter()
+                .map(StateShapes::normalized)
+                .collect(),
+            state_sets: Vec::new(),
         })
     }
 
@@ -282,6 +313,7 @@ impl TypeEntry {
             value_aliases: self.value_aliases.clone(),
             support: self.support,
             connects: self.connects.clone(),
+            shapes: self.shapes.clone(),
         }
     }
 

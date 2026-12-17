@@ -25,9 +25,10 @@
 #![warn(clippy::indexing_slicing)]
 
 use game_voxel::{
-    BlockDef, BlockFlags, BlockRegistry, BlockType, BlockTypeDef, MAX_BLOCK_NAME_LEN,
-    MAX_PROPERTIES, MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, MAX_STATES_PER_BLOCK,
-    PropertyDef, RegistryError, RowState, Support,
+    BlockDef, BlockFlags, BlockRegistry, BlockType, BlockTypeDef, Box16, FaceSupport, Footprint,
+    MAX_BLOCK_NAME_LEN, MAX_BOXES_PER_SHAPE, MAX_PROPERTIES, MAX_SNAPSHOT_COMPRESSED_LEN,
+    MAX_SNAPSHOT_LEN, MAX_STATES_PER_BLOCK, PropertyDef, RegistryError, RowState, SUPPORT_FULL,
+    SUPPORT_NONE, Shape, ShapeError, ShapeSet, StateShapes, Support,
 };
 use serde::de::DeserializeOwned;
 
@@ -54,8 +55,12 @@ pub(crate) struct ContentPreimage {
         Vec<u16>,
         u8,
         Option<String>,
+        Vec<u16>,
     )>,
     rows: Vec<Option<(u16, u16)>>,
+    shapes: Vec<Vec<([u8; 3], [u8; 3])>>,
+    footprints: Vec<[u16; 16]>,
+    sets: Vec<(u16, u16, [u16; 6], u8)>,
 }
 
 #[cfg(test)]
@@ -75,9 +80,10 @@ impl ContentPreimage {
                 .iter()
                 .map(|(_, name, flags, color)| (name.to_owned(), flags.0, color))
                 .collect(),
-            types: types
-                .into_iter()
-                .map(|def| {
+            types: (0..=u16::MAX)
+                .map(game_voxel::BlockType)
+                .zip(types)
+                .map(|(number, def)| {
                     let properties = def
                         .properties
                         .into_iter()
@@ -89,10 +95,29 @@ impl ContentPreimage {
                         def.default,
                         def.support as u8,
                         def.connects,
+                        registry.type_shape_sets(number).to_vec(),
                     )
                 })
                 .collect(),
             rows,
+            shapes: registry
+                .shape_tables()
+                .shapes()
+                .iter()
+                .map(|shape| shape.boxes().iter().map(|one| (one.min, one.max)).collect())
+                .collect(),
+            footprints: registry
+                .shape_tables()
+                .footprints()
+                .iter()
+                .map(|footprint| footprint.0)
+                .collect(),
+            sets: registry
+                .shape_tables()
+                .sets()
+                .iter()
+                .map(|set| (set.collision, set.selection, set.support, set.occludes))
+                .collect(),
         }
     }
 }
@@ -158,6 +183,12 @@ pub enum SnapshotError {
     UnknownSupport(u8),
     #[error("the snapshot holds an option tagged {0}, not 0 or 1")]
     BadOption(u8),
+    #[error("the snapshot names shape table entry {0}, which it does not hold")]
+    BadShapeRef(u16),
+    #[error("the snapshot declares {sets} shape sets for a block type of {states} states")]
+    ShapeSetCount { sets: usize, states: usize },
+    #[error("the snapshot holds an invalid shape: {0}")]
+    BadShape(ShapeError),
     #[error("{0} bytes follow the snapshot's definitions")]
     TrailingBytes(usize),
     #[error("the snapshot's registry is invalid: {0}")]
@@ -264,10 +295,16 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
     // of their own: the values of all types together are at most the ids.
     let type_count = reader.len("block types", count)?;
     let mut types = Vec::with_capacity(type_count);
+    let mut type_sets: Vec<Vec<u16>> = Vec::with_capacity(type_count);
     let mut values_left = count;
+    // Declared shape sets are one per state, a state an id: all of them together are at most
+    // the ids (review of B3-1a: a bound per type alone let 64 sets per type through, about
+    // 1.3 GB from a 4 MiB preimage).
+    let mut sets_left = count;
     for _ in 0..type_count {
         let name = reader.text()?;
         let property_count = reader.len("properties of a block type", MAX_PROPERTIES)?;
+        let mut states: usize = 1;
         let mut properties = Vec::with_capacity(property_count);
         for _ in 0..property_count {
             let name = reader.text()?;
@@ -281,6 +318,13 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
                 .ok_or(SnapshotError::TooMany {
                     what: "property values",
                     max: count,
+                })?;
+            states = states
+                .checked_mul(value_count)
+                .filter(|states| *states <= MAX_STATES_PER_BLOCK)
+                .ok_or(SnapshotError::TooMany {
+                    what: "states of a block type",
+                    max: MAX_STATES_PER_BLOCK,
                 })?;
             let mut values = Vec::with_capacity(value_count);
             for _ in 0..value_count {
@@ -300,6 +344,24 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             1 => Some(reader.text()?),
             tag => return Err(SnapshotError::BadOption(tag)),
         };
+        let set_count = reader.len("shape sets of a block type", states)?;
+        if set_count != 0 && set_count != states {
+            return Err(SnapshotError::ShapeSetCount {
+                sets: set_count,
+                states,
+            });
+        }
+        sets_left = sets_left
+            .checked_sub(set_count)
+            .ok_or(SnapshotError::TooMany {
+                what: "shape sets of block types",
+                max: count,
+            })?;
+        let mut sets = Vec::with_capacity(set_count);
+        for _ in 0..set_count {
+            sets.push(reader.take::<u16>()?);
+        }
+        type_sets.push(sets);
         types.push(BlockTypeDef {
             name,
             properties,
@@ -318,6 +380,13 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             index,
         }));
     }
+    let tables = read_shape_tables(&mut reader, count)?;
+    for (def, sets) in types.iter_mut().zip(type_sets) {
+        def.shapes = sets
+            .into_iter()
+            .map(|set| tables.state_shapes(set))
+            .collect::<Result<_, _>>()?;
+    }
     if !reader.0.is_empty() {
         return Err(SnapshotError::TrailingBytes(reader.0.len()));
     }
@@ -330,6 +399,95 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
         return Err(SnapshotError::NonCanonical);
     }
     Ok(registry)
+}
+
+/// The shape tables as read, before the registry rebuilds its own (its re-encoding must then
+/// give back these exact bytes).
+struct ReadTables {
+    shapes: Vec<Vec<Box16>>,
+    footprints: Vec<Footprint>,
+    sets: Vec<ShapeSet>,
+}
+
+impl ReadTables {
+    /// The shapes set `index` names, each checked for its role (a collision box may rise
+    /// higher than a selection box).
+    fn state_shapes(&self, index: u16) -> Result<StateShapes, SnapshotError> {
+        let set = *self
+            .sets
+            .get(usize::from(index))
+            .ok_or(SnapshotError::BadShapeRef(index))?;
+        let boxes = |shape: u16| {
+            self.shapes
+                .get(usize::from(shape))
+                .cloned()
+                .ok_or(SnapshotError::BadShapeRef(shape))
+        };
+        let mut support = [FaceSupport::None; 6];
+        for (slot, reference) in support.iter_mut().zip(set.support) {
+            *slot = match reference {
+                SUPPORT_NONE => FaceSupport::None,
+                SUPPORT_FULL => FaceSupport::Full,
+                other => FaceSupport::Footprint(
+                    *self
+                        .footprints
+                        .get(usize::from(other - 2))
+                        .ok_or(SnapshotError::BadShapeRef(other))?,
+                ),
+            };
+        }
+        Ok(StateShapes {
+            collision: Shape::collision(boxes(set.collision)?).map_err(SnapshotError::BadShape)?,
+            selection: Shape::selection(boxes(set.selection)?).map_err(SnapshotError::BadShape)?,
+            support,
+            occludes: set.occludes,
+        })
+    }
+}
+
+/// The shape tables at the end of a preimage, every list bounded before it is allocated: at
+/// most two shapes per id plus the empty and full ones, [`MAX_BOXES_PER_SHAPE`] boxes a shape,
+/// six footprints per id, one set per id.
+fn read_shape_tables(reader: &mut Reader<'_>, ids: usize) -> Result<ReadTables, SnapshotError> {
+    // Never more entries than a `u16` index reaches (two of the support references are not
+    // footprints).
+    let addressable = usize::from(u16::MAX) + 1;
+    let shape_count = reader.len(
+        "shapes",
+        ids.saturating_mul(2).saturating_add(2).min(addressable),
+    )?;
+    let mut shapes = Vec::with_capacity(shape_count);
+    for _ in 0..shape_count {
+        let box_count = reader.len("boxes of a shape", MAX_BOXES_PER_SHAPE)?;
+        let mut boxes = Vec::with_capacity(box_count);
+        for _ in 0..box_count {
+            boxes.push(Box16 {
+                min: reader.take()?,
+                max: reader.take()?,
+            });
+        }
+        shapes.push(boxes);
+    }
+    let footprint_count = reader.len("footprints", ids.saturating_mul(6).min(addressable - 2))?;
+    let mut footprints = Vec::with_capacity(footprint_count);
+    for _ in 0..footprint_count {
+        footprints.push(Footprint(reader.take()?));
+    }
+    let set_count = reader.len("shape sets", ids)?;
+    let mut sets = Vec::with_capacity(set_count);
+    for _ in 0..set_count {
+        sets.push(ShapeSet {
+            collision: reader.take()?,
+            selection: reader.take()?,
+            support: reader.take()?,
+            occludes: reader.take()?,
+        });
+    }
+    Ok(ReadTables {
+        shapes,
+        footprints,
+        sets,
+    })
 }
 
 /// Reads postcard values one at a time from the bytes left.
