@@ -1,0 +1,412 @@
+//! The resolver (step B3-2b): the study's tests (`reports/Slab placement study.md`, "Tests that
+//! decide between A and B") on one slab type, and the rules around them.
+
+use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
+use game_voxel::{ChunkPos, ChunkStorage, SubBlockPos};
+
+use super::*;
+
+const SLAB_SHAPE: &str = "shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))";
+
+struct Scene {
+    registry: BlockRegistry,
+    world: VoxelWorld,
+}
+
+impl Scene {
+    /// Stone at y = 0 under x, z in 0..4; air above. Blocks: stone, a stone slab, an oak slab,
+    /// a replaceable plant, a flower that needs a support, a post (not solid, not replaceable).
+    fn new() -> Self {
+        let slab = format!("(color: (1, 1, 1), components: [slab, {SLAB_SHAPE}])");
+        let registry = game_content::load_core_pack(
+            CORE_DIR,
+            CORE_MANIFEST,
+            &[
+                ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+                (
+                    "flower.ron",
+                    "(solid: false, opaque: false, color: (9, 0, 0), \
+                     components: [requires_support(side: below)])",
+                ),
+                ("oak_slab.ron", slab.as_str()),
+                (
+                    "plant.ron",
+                    "(solid: false, opaque: false, color: (0, 9, 0), components: [replaceable])",
+                ),
+                (
+                    "post.ron",
+                    "(solid: false, opaque: false, color: (5, 5, 5))",
+                ),
+                ("stone.ron", "(color: (1, 1, 1))"),
+                ("stone_slab.ron", slab.as_str()),
+            ],
+        )
+        .unwrap();
+        let mut world = VoxelWorld::default();
+        world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+        let mut scene = Self { registry, world };
+        for x in 0..4 {
+            for z in 0..4 {
+                scene.set(BlockPos::new(x, 0, z), "mossholm:stone");
+            }
+        }
+        scene
+    }
+
+    fn id(&self, key: &str) -> BlockId {
+        // A bare name is its default state.
+        self.registry
+            .resolve_name(key)
+            .and_then(|full| self.registry.id_of(&full))
+            .unwrap_or_else(|| panic!("no {key}"))
+    }
+
+    fn set(&mut self, pos: BlockPos, key: &str) {
+        let id = self.id(key);
+        self.world.set_block(pos, id);
+    }
+
+    /// Places `block` (by name, its default state) against `against` through `face`, the hit
+    /// at `hit` (1/256 of the aimed cell).
+    fn place(
+        &self,
+        against: BlockPos,
+        face: Face,
+        block: &str,
+        hit: [u8; 3],
+        players: &[Aabb],
+    ) -> Result<Resolution, EditError> {
+        let aim = PlaceAim {
+            hit,
+            yaw: 0,
+            pitch: 0,
+        };
+        resolve_place(
+            &self.world,
+            &self.registry,
+            against,
+            face,
+            self.id(block),
+            &aim,
+            players,
+        )
+    }
+
+    fn placed(&self, pos: BlockPos, key: &str) -> Result<Resolution, EditError> {
+        Ok(Resolution {
+            pos,
+            state: self.id(key),
+        })
+    }
+}
+
+const SLAB_AT: BlockPos = BlockPos::new(1, 1, 1);
+/// A bottom slab's top: y at half height, the centre of the face.
+const ON_HALF_TOP: [u8; 3] = [128, 128, 128];
+/// A top slab's bottom.
+const ON_HALF_BOTTOM: [u8; 3] = [128, 128, 128];
+
+/// A player's box (0.6 wide, 1.8 high) with its feet at `feet` blocks.
+fn player(feet: [f32; 3]) -> Aabb {
+    let units = |blocks: f32| (blocks * 4096.0) as i32;
+    Aabb::from_feet(
+        SubBlockPos::new(units(feet[0]), units(feet[1]), units(feet[2])),
+        1229,
+        7373,
+    )
+}
+
+/// Study test 1: a second half clicked on a bottom slab's top completes its cell.
+#[test]
+fn a_slab_clicked_on_its_top_half_becomes_double() {
+    let mut scene = Scene::new();
+    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    assert_eq!(
+        scene.place(SLAB_AT, Face::PosY, "mossholm:stone_slab", ON_HALF_TOP, &[]),
+        scene.placed(SLAB_AT, "mossholm:stone_slab[slab=double]")
+    );
+}
+
+/// Study test 7: a top slab clicked on its bottom completes; clicked on its side (its
+/// occupied half), the new slab goes beside it, as the half hit says.
+#[test]
+fn a_top_slab_completes_from_below_and_places_beside_from_its_side() {
+    let mut scene = Scene::new();
+    scene.set(SLAB_AT, "mossholm:stone_slab[slab=top]");
+    assert_eq!(
+        scene.place(
+            SLAB_AT,
+            Face::NegY,
+            "mossholm:stone_slab",
+            ON_HALF_BOTTOM,
+            &[]
+        ),
+        scene.placed(SLAB_AT, "mossholm:stone_slab[slab=double]")
+    );
+    // Its east face, in its upper half: beside it, a top slab too.
+    assert_eq!(
+        scene.place(
+            SLAB_AT,
+            Face::PosX,
+            "mossholm:stone_slab",
+            [255, 200, 128],
+            &[]
+        ),
+        scene.placed(BlockPos::new(2, 1, 1), "mossholm:stone_slab[slab=top]")
+    );
+    // A bottom slab's side, in its lower half: beside it, a bottom slab.
+    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    assert_eq!(
+        scene.place(
+            SLAB_AT,
+            Face::PosX,
+            "mossholm:stone_slab",
+            [255, 60, 128],
+            &[]
+        ),
+        scene.placed(BlockPos::new(2, 1, 1), "mossholm:stone_slab[slab=bottom]")
+    );
+}
+
+/// A half beside a block completes the half already in the cell when it is the other half;
+/// the same half is refused (the cell is taken), never written elsewhere.
+#[test]
+fn a_half_placed_into_a_cell_with_the_other_half_completes_it() {
+    let mut scene = Scene::new();
+    scene.set(SLAB_AT, "mossholm:stone");
+    let beside = BlockPos::new(2, 1, 1);
+    scene.set(beside, "mossholm:stone_slab[slab=bottom]");
+    // The stone's east face, upper half: a top half, into the bottom slab's cell.
+    assert_eq!(
+        scene.place(
+            SLAB_AT,
+            Face::PosX,
+            "mossholm:stone_slab",
+            [255, 200, 128],
+            &[]
+        ),
+        scene.placed(beside, "mossholm:stone_slab[slab=double]")
+    );
+    assert_eq!(
+        scene.place(
+            SLAB_AT,
+            Face::PosX,
+            "mossholm:stone_slab",
+            [255, 60, 128],
+            &[]
+        ),
+        Err(EditError::Occupied)
+    );
+}
+
+/// Different materials never merge; a double slab is a full block to place on.
+#[test]
+fn another_slab_or_a_double_one_places_above() {
+    let mut scene = Scene::new();
+    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    assert_eq!(
+        scene.place(SLAB_AT, Face::PosY, "mossholm:oak_slab", ON_HALF_TOP, &[]),
+        scene.placed(BlockPos::new(1, 2, 1), "mossholm:oak_slab[slab=bottom]")
+    );
+    scene.set(SLAB_AT, "mossholm:stone_slab[slab=double]");
+    assert_eq!(
+        scene.place(
+            SLAB_AT,
+            Face::PosY,
+            "mossholm:stone_slab",
+            [128, 255, 128],
+            &[]
+        ),
+        scene.placed(BlockPos::new(1, 2, 1), "mossholm:stone_slab[slab=bottom]")
+    );
+}
+
+/// Study test 5's rule: a click on a slab completed since (its top no longer at half height)
+/// is refused, never redirected above it.
+#[test]
+fn a_second_click_on_a_slab_completed_meanwhile_is_refused() {
+    let mut scene = Scene::new();
+    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    let first = scene
+        .place(SLAB_AT, Face::PosY, "mossholm:stone_slab", ON_HALF_TOP, &[])
+        .unwrap();
+    scene.world.set_block(first.pos, first.state);
+    assert_eq!(
+        scene.place(SLAB_AT, Face::PosY, "mossholm:stone_slab", ON_HALF_TOP, &[]),
+        Err(EditError::TargetChanged)
+    );
+    // A hit on no face of the aimed block: refused too (and on air, nothing to aim at).
+    assert_eq!(
+        scene.place(
+            BlockPos::new(1, 0, 1),
+            Face::PosY,
+            "mossholm:stone",
+            [128, 128, 128],
+            &[]
+        ),
+        Err(EditError::TargetChanged)
+    );
+    assert_eq!(
+        scene.place(
+            BlockPos::new(1, 3, 1),
+            Face::PosY,
+            "mossholm:stone",
+            [128, 255, 128],
+            &[]
+        ),
+        Err(EditError::TargetChanged)
+    );
+}
+
+/// The hit's tolerance: four units of 1/256 on either side of the face, never more.
+#[test]
+fn the_hit_may_be_a_few_units_off_its_face() {
+    let mut scene = Scene::new();
+    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    for y in [124, 132] {
+        assert!(
+            scene
+                .place(
+                    SLAB_AT,
+                    Face::PosY,
+                    "mossholm:stone_slab",
+                    [128, y, 128],
+                    &[]
+                )
+                .is_ok(),
+            "{y}"
+        );
+    }
+    for y in [123, 133] {
+        assert_eq!(
+            scene.place(
+                SLAB_AT,
+                Face::PosY,
+                "mossholm:stone_slab",
+                [128, y, 128],
+                &[]
+            ),
+            Err(EditError::TargetChanged),
+            "{y}"
+        );
+    }
+}
+
+/// Study test 3: a player standing on a bottom slab blocks its top half; one beside it does
+/// not; a block without collision may go where a player stands.
+#[test]
+fn players_are_tested_against_the_collision_of_the_state_written() {
+    let mut scene = Scene::new();
+    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    let on_the_slab = player([1.5, 1.5, 1.5]);
+    assert_eq!(
+        scene.place(
+            SLAB_AT,
+            Face::PosY,
+            "mossholm:stone_slab",
+            ON_HALF_TOP,
+            &[on_the_slab]
+        ),
+        Err(EditError::ObstructedByPlayer)
+    );
+    let beside = player([3.5, 1.0, 1.5]);
+    assert!(
+        scene
+            .place(
+                SLAB_AT,
+                Face::PosY,
+                "mossholm:stone_slab",
+                ON_HALF_TOP,
+                &[beside]
+            )
+            .is_ok()
+    );
+    // A bottom slab placed under a player standing at y = 1.5 (above its top half) is free.
+    let floor = BlockPos::new(2, 0, 1);
+    let above_half = player([2.5, 1.5, 1.5]);
+    assert_eq!(
+        scene.place(
+            floor,
+            Face::PosY,
+            "mossholm:stone_slab",
+            [128, 255, 128],
+            &[above_half]
+        ),
+        scene.placed(BlockPos::new(2, 1, 1), "mossholm:stone_slab[slab=bottom]")
+    );
+    // A full block there is not; a plant (no collision) is.
+    assert_eq!(
+        scene.place(
+            floor,
+            Face::PosY,
+            "mossholm:stone",
+            [128, 255, 128],
+            &[above_half]
+        ),
+        Err(EditError::ObstructedByPlayer)
+    );
+    let inside = player([2.5, 1.0, 1.5]);
+    assert_eq!(
+        scene.place(
+            floor,
+            Face::PosY,
+            "mossholm:plant",
+            [128, 255, 128],
+            &[inside]
+        ),
+        scene.placed(BlockPos::new(2, 1, 1), "mossholm:plant")
+    );
+}
+
+/// Study test 4 (the audit's D01, flipped on purpose): a plant clicked on its side is replaced
+/// in its own cell, whatever lies behind it along the ray; a block that needs a support still
+/// needs one there.
+#[test]
+fn a_plant_is_replaced_from_any_side() {
+    let mut scene = Scene::new();
+    scene.set(SLAB_AT, "mossholm:plant");
+    for (face, hit) in [
+        (Face::PosX, [255, 128, 128]),
+        (Face::NegZ, [128, 128, 0]),
+        (Face::PosY, [128, 255, 128]),
+    ] {
+        assert_eq!(
+            scene.place(SLAB_AT, face, "mossholm:stone", hit, &[]),
+            scene.placed(SLAB_AT, "mossholm:stone"),
+            "{face:?}"
+        );
+    }
+    // A floating plant: stone replaces it; a flower needs the ground under it.
+    let floating = BlockPos::new(1, 3, 1);
+    scene.set(floating, "mossholm:plant");
+    assert_eq!(
+        scene.place(floating, Face::PosX, "mossholm:stone", [255, 128, 128], &[]),
+        scene.placed(floating, "mossholm:stone")
+    );
+    assert_eq!(
+        scene.place(
+            floating,
+            Face::PosX,
+            "mossholm:flower",
+            [255, 128, 128],
+            &[]
+        ),
+        Err(EditError::NoSupport)
+    );
+    assert_eq!(
+        scene.place(SLAB_AT, Face::PosX, "mossholm:flower", [255, 128, 128], &[]),
+        scene.placed(SLAB_AT, "mossholm:flower")
+    );
+}
+
+/// Beside a block that is neither solid nor replaceable, nothing is placed: nothing to place
+/// against (as before B3-2b).
+#[test]
+fn nothing_is_placed_against_a_block_that_is_not_solid() {
+    let mut scene = Scene::new();
+    scene.set(SLAB_AT, "mossholm:post");
+    assert_eq!(
+        scene.place(SLAB_AT, Face::PosX, "mossholm:stone", [255, 128, 128], &[]),
+        Err(EditError::NoSupport)
+    );
+}

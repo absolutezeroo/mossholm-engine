@@ -273,3 +273,44 @@ fn every_aim_places_a_legal_state_of_the_block() {
     }
     assert_eq!(seen, names.len() * 6 * 5 * 27 * 9);
 }
+
+/// Step B3-2b: a slab is placed as a half, like the `half` trait (the clicked face, else the
+/// hit's height), never `double` (only completing a cell writes it, `resolve_place`).
+#[test]
+fn a_slab_is_placed_as_the_half_its_aim_says() {
+    let registry = game_content::load_core_pack(
+        CORE_DIR,
+        CORE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+            (
+                "slab.ron",
+                "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+            ),
+        ],
+    )
+    .unwrap();
+    let state = |half: &str| {
+        registry
+            .id_of(&format!("mossholm:slab[slab={half}]"))
+            .unwrap()
+    };
+    let aim = |y: u8| PlaceAim {
+        hit: [128, y, 128],
+        yaw: 0,
+        pitch: 0,
+    };
+    let bottom = state("bottom");
+    for (face, y, expected) in [
+        (Face::PosY, 255, "bottom"),
+        (Face::NegY, 0, "top"),
+        (Face::PosX, 127, "bottom"),
+        (Face::PosX, 128, "top"),
+    ] {
+        assert_eq!(
+            placement_state(&registry, bottom, face, &aim(y)),
+            state(expected),
+            "{face:?} at {y}"
+        );
+    }
+}

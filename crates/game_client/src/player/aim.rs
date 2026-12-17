@@ -120,39 +120,17 @@ pub fn place_aim(hit: &RayHit, yaw: u16, pitch: f32) -> PlaceAim {
     }
 }
 
-/// The placement of `block` (its default state) for a click on `hit` (step B1-7). Against the
-/// hit face as a rule; when the hit block is `replaceable` (`BlockFlags::REPLACEABLE`), **into
-/// its cell**, against the block behind it along the ray (whose face toward it is the hit
-/// face), as Minecraft does for tall grass: the server checks that block is a solid support.
-/// `None` without a face (the ray started inside the block).
-pub fn place_edit(
-    hit: &RayHit,
-    replaceable: bool,
-    block: BlockId,
-    yaw: u16,
-    pitch: f32,
-) -> Option<Edit> {
+/// The placement of `block` (its default state) for a click on `hit` (ADR 0035, step B3-2b):
+/// `against` is the aimed cell itself, never rewritten (the shared resolver decides whether the
+/// block goes into it, a replaceable plant or the other half of a slab, or beside it), with
+/// the hit point in that cell. `None` without a face (the ray started inside the block).
+pub fn place_edit(hit: &RayHit, block: BlockId, yaw: u16, pitch: f32) -> Option<Edit> {
     let face = hit.face?;
-    let against = if replaceable {
-        let [x, y, z] = face.offset();
-        BlockPos::new(hit.block.x - x, hit.block.y - y, hit.block.z - z)
-    } else {
-        hit.block
-    };
-    // The hit point measured in the support's cell, as the server reads it.
-    let aim = place_aim(
-        &RayHit {
-            block: against,
-            ..*hit
-        },
-        yaw,
-        pitch,
-    );
     Some(Edit::Place {
-        against,
+        against: hit.block,
         face,
         block,
-        aim,
+        aim: place_aim(hit, yaw, pitch),
     })
 }
 
@@ -190,40 +168,29 @@ mod tests {
         assert_eq!(place_aim(&hit([-2.0, 5.0, 3.0]), 0, -10.0).pitch, -16_384);
     }
 
-    /// A click places against the hit face, or into a replaceable block's own cell, against
-    /// the block behind it along the ray.
+    /// Step B3-2b (ADR 0035): a click names the aimed cell itself, whatever block it holds (the
+    /// shared resolver decides where the block goes), with the hit point measured in that cell.
     #[test]
-    fn a_click_on_a_replaceable_block_places_into_its_cell() {
+    fn a_click_names_the_aimed_cell_and_its_hit_in_it() {
         use game_voxel::Face;
         // Looking down at (3, 1, 0) from above: the ray entered through its top face.
         let hit = RayHit {
             block: BlockPos::new(3, 1, 0),
             face: Some(Face::PosY),
-            point: [3.5, 2.0, 0.5],
+            point: [3.5, 2.0, 0.25],
             distance: 1.0,
         };
         let block = BlockId(7);
-        let Some(Edit::Place { against, face, .. }) = place_edit(&hit, false, block, 0, 0.0) else {
+        let Some(Edit::Place {
+            against, face, aim, ..
+        }) = place_edit(&hit, block, 0, 0.0)
+        else {
             panic!("a placement");
         };
         assert_eq!((against, face), (BlockPos::new(3, 1, 0), Face::PosY));
-        let replace = place_edit(&hit, true, block, 0, 0.0).unwrap();
-        let Edit::Place { against, face, .. } = replace else {
-            panic!("a placement");
-        };
-        assert_eq!((against, face), (BlockPos::new(3, 0, 0), Face::PosY));
-        assert_eq!(replace.cell(), hit.block);
-        // From the side, through the east face: the support is west of it.
-        let side = RayHit {
-            face: Some(Face::PosX),
-            ..hit
-        };
+        assert_eq!(aim.hit, [128, 255, 64]);
         assert_eq!(
-            place_edit(&side, true, block, 0, 0.0).map(|edit| edit.targeted()),
-            Some(BlockPos::new(2, 1, 0))
-        );
-        assert_eq!(
-            place_edit(&RayHit { face: None, ..hit }, true, block, 0, 0.0),
+            place_edit(&RayHit { face: None, ..hit }, block, 0, 0.0),
             None
         );
     }
@@ -320,17 +287,14 @@ mod tests {
         assert_eq!(hit, None);
     }
 
-    /// Characterization of the owner's audit, D01 (2026-12-17): the current placement
-    /// contract on a replaceable plant. A plant at (0, 1, 0) on solid ground; clicked on its
-    /// east face, the client places into the plant's cell against the block behind it along
-    /// the ray, (-1, 1, 0), which is air: the shared rules refuse it (`NoSupport`), though the
-    /// plant stands on solid ground. Clicked from above it works. This pins today's limit so
-    /// that B3's placement contract (aimed surface, support and written cell told apart)
-    /// changes it on purpose: when it does, this test is updated with it.
+    /// The owner's audit, D01, flipped on purpose by step B3-2b (ADR 0035; the test that
+    /// characterized it said a side click needed a support behind the plant). A plant at
+    /// (0, 1, 0) on solid ground, air all around: clicked on its east face or from above, the
+    /// placement names the plant's cell and the shared rules replace the plant there.
     #[test]
-    fn a_side_click_on_a_plant_needs_a_support_behind_it_today() {
+    fn a_side_click_on_a_plant_replaces_it() {
         use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
-        use game_sim::{EditCooldown, EditError, Tick, VoxelWorld};
+        use game_sim::{EditCooldown, Tick, VoxelWorld};
         use game_voxel::{BlockFlags, ChunkPos, ChunkStorage, Face};
         let registry = game_content::load_core_pack(
             CORE_DIR,
@@ -366,7 +330,7 @@ mod tests {
             distance: 1.0,
         };
         let place = |world: &mut VoxelWorld, hit: RayHit| {
-            let edit = place_edit(&hit, true, stone, 0, 0.0).unwrap();
+            let edit = place_edit(&hit, stone, 0, 0.0).unwrap();
             let result = game_sim::try_edit(
                 world,
                 &registry,
@@ -375,15 +339,18 @@ mod tests {
                 &mut EditCooldown::default(),
                 Tick(100),
             );
-            (edit, result.map(|applied| applied.pos))
+            (
+                edit,
+                result.map(|applied| (applied.pos, applied.old, applied.new)),
+            )
         };
-        // From the east side: support taken at (-1, 1, 0), air, refused.
+        let replaced = Ok((BlockPos::new(0, 1, 0), plant, stone));
+        // From the east side: the plant's cell, though (-1, 1, 0) behind it is air.
         let (edit, result) = place(&mut fresh(), click(Face::PosX, [1.0, 1.5, 0.5]));
-        assert_eq!(edit.targeted(), BlockPos::new(-1, 1, 0));
-        assert_eq!(edit.cell(), BlockPos::new(0, 1, 0));
-        assert_eq!(result, Err(EditError::NoSupport));
-        // From above: support taken at the ground, the plant replaced.
+        assert_eq!(edit.targeted(), BlockPos::new(0, 1, 0));
+        assert_eq!(result, replaced);
+        // From above: the same.
         let (_, result) = place(&mut fresh(), click(Face::PosY, [0.5, 2.0, 0.5]));
-        assert_eq!(result, Ok(BlockPos::new(0, 1, 0)));
+        assert_eq!(result, replaced);
     }
 }

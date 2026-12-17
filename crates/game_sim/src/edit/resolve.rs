@@ -1,0 +1,193 @@
+//! Where a placement goes and what it writes (step B3-2b, ADR 0035): [`resolve_place`], the
+//! one function the client predicts with and the server decides with.
+//!
+//! A placement names the **aimed cell** (`against`: the cell whose selection shape the ray
+//! hit, never rewritten by the client), the face hit and the aim. The resolver decides, in
+//! order:
+//!
+//! 1. the **destination**: the aimed cell itself when the incoming block replaces it (a
+//!    `REPLACEABLE` block: grass, a flower) or completes it (the other half of the same slab,
+//!    clicked on its open face); else the neighbour across the face, which must be air, a
+//!    replaceable block, or a half of the same slab that the incoming half completes; placing
+//!    beside a block needs that block `SOLID` (something to place against);
+//! 2. the **state**: [`crate::placement_state`], or the `double` state of a completed slab;
+//! 3. the **support** the incoming block needs, from its own rule (`requires_support`: a
+//!    `SOLID` block below the destination), never "the cell behind along the ray";
+//! 4. that no player's box overlaps the **collision boxes of the state written** (a player
+//!    standing on a bottom slab keeps its top half free from beside; one inside it blocks it).
+//!
+//! A refusal never writes elsewhere: a cell changed between the click and the decision is
+//! refused as it now is, never redirected to a neighbour. The aim's hit point must lie on the
+//! face named of one of the aimed state's selection boxes ([`EditError::TargetChanged`]
+//! otherwise): a second click on a slab completed meanwhile (its top no longer at half
+//! height) is refused, never placed above it.
+
+use game_protocol::PlaceAim;
+use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Face, Support, face_axis};
+
+use super::{EditError, loaded_block};
+use crate::VoxelWorld;
+
+/// The property a slab's states are told apart by, and its values (the `slab` trait's).
+const SLAB: &str = "slab";
+const BOTTOM: &str = "bottom";
+const TOP: &str = "top";
+const DOUBLE: &str = "double";
+
+/// How far the aim's hit may lie from the face it names, in 1/256 of a block: the client's
+/// `f32` hit point near the world's edge (±32,768 blocks, an ulp of 1/256) is a few units off,
+/// and faces on the 1/16 grid are 16 units apart, so 4 never mistakes one face for another.
+const HIT_TOLERANCE: i32 = 4;
+
+/// What a placement writes, and where.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Resolution {
+    /// The cell written.
+    pub pos: BlockPos,
+    /// The state written there.
+    pub state: BlockId,
+}
+
+/// The cell and state a placement of `block` (a default state, as a placement names it)
+/// aimed at `against` through `face` writes, if every rule passes (module doc). Pure: reads
+/// `world` and `registry` only. `players` are the colliders of all players, the editor's
+/// included.
+pub fn resolve_place(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    against: BlockPos,
+    face: Face,
+    block: BlockId,
+    aim: &PlaceAim,
+    players: &[Aabb],
+) -> Result<Resolution, EditError> {
+    if registry.name(block).is_none() {
+        return Err(EditError::UnknownBlock(block));
+    }
+    if !registry.is(block, BlockFlags::PLACEABLE) {
+        return Err(EditError::NotPlaceable(block));
+    }
+    let aimed = loaded_block(world, against)?;
+    if !hit_on_selection(registry, aimed, face, aim.hit) {
+        return Err(EditError::TargetChanged);
+    }
+    let incoming = crate::placement_state(registry, block, face, aim);
+    let (pos, state) = if registry.is(aimed, BlockFlags::REPLACEABLE) {
+        (against, incoming)
+    } else if let Some(double) = completed_by_click(registry, aimed, block, face) {
+        (against, double)
+    } else {
+        if !registry.is(aimed, BlockFlags::SOLID) {
+            return Err(EditError::NoSupport);
+        }
+        let pos = face.neighbor(against);
+        let there = loaded_block(world, pos)?;
+        if there == BlockId::AIR || registry.is(there, BlockFlags::REPLACEABLE) {
+            (pos, incoming)
+        } else if let Some(double) = completed_by(registry, there, incoming) {
+            (pos, double)
+        } else {
+            return Err(EditError::Occupied);
+        }
+    };
+    // A block that needs a support stands only on one (step B1-10).
+    if registry.support(state) == Support::Below
+        && !registry.is(
+            loaded_block(world, Face::NegY.neighbor(pos))?,
+            BlockFlags::SOLID,
+        )
+    {
+        return Err(EditError::NoSupport);
+    }
+    let obstructed = registry.collision(state).boxes().iter().any(|one| {
+        let body = one.aabb_in(pos);
+        players.iter().any(|player| player.overlaps(body))
+    });
+    if obstructed {
+        return Err(EditError::ObstructedByPlayer);
+    }
+    Ok(Resolution { pos, state })
+}
+
+/// Whether `hit` (1/256 of the aimed cell per axis, 255 its far side) lies on `face` of one of
+/// `aimed`'s selection boxes, within [`HIT_TOLERANCE`] (air has none: never).
+fn hit_on_selection(registry: &BlockRegistry, aimed: BlockId, face: Face, hit: [u8; 3]) -> bool {
+    let (axis, positive) = face_axis(face);
+    // Sixteenths to 1/256, the cell's far side written 255.
+    let units = |sixteenths: u8| (i32::from(sixteenths) * 16).min(255);
+    let near = |value: u8, target: i32| (i32::from(value) - target).abs() <= HIT_TOLERANCE;
+    registry.selection(aimed).boxes().iter().any(|one| {
+        let plane = units(if positive {
+            one.max[axis]
+        } else {
+            one.min[axis]
+        });
+        let within = |other: usize| {
+            let value = i32::from(hit[other]);
+            units(one.min[other]) - HIT_TOLERANCE <= value
+                && value <= units(one.max[other]) + HIT_TOLERANCE
+        };
+        near(hit[axis], plane) && (0..3).filter(|&other| other != axis).all(within)
+    })
+}
+
+/// The value of `id`'s `slab` property, if its type has one.
+fn slab_value(registry: &BlockRegistry, id: BlockId) -> Option<&str> {
+    let block_type = registry.block_type(id)?;
+    let property = registry.property_id(block_type, SLAB)?;
+    registry.value_name(id, property)
+}
+
+/// `id` with its `slab` property set to `double`.
+fn doubled(registry: &BlockRegistry, id: BlockId) -> Option<BlockId> {
+    let block_type = registry.block_type(id)?;
+    let property = registry.property_id(block_type, SLAB)?;
+    let double = registry
+        .properties(block_type)
+        .iter()
+        .find(|definition| definition.name == SLAB)?
+        .values
+        .iter()
+        .position(|value| value == DOUBLE)?;
+    registry.with_property(id, property, u16::try_from(double).ok()?)
+}
+
+/// The double state of the aimed half when `block` is the same slab and the click is on the
+/// half's open face (a bottom half's top, a top half's bottom).
+fn completed_by_click(
+    registry: &BlockRegistry,
+    aimed: BlockId,
+    block: BlockId,
+    face: Face,
+) -> Option<BlockId> {
+    if registry.block_type(aimed)? != registry.block_type(block)? {
+        return None;
+    }
+    let open = match slab_value(registry, aimed)? {
+        BOTTOM => Face::PosY,
+        TOP => Face::NegY,
+        _ => return None,
+    };
+    if face == open {
+        doubled(registry, aimed)
+    } else {
+        None
+    }
+}
+
+/// The double state of `there` when `incoming` is the other half of the same slab.
+fn completed_by(registry: &BlockRegistry, there: BlockId, incoming: BlockId) -> Option<BlockId> {
+    if registry.block_type(there)? != registry.block_type(incoming)? {
+        return None;
+    }
+    match (
+        slab_value(registry, there)?,
+        slab_value(registry, incoming)?,
+    ) {
+        (BOTTOM, TOP) | (TOP, BOTTOM) => doubled(registry, there),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests;

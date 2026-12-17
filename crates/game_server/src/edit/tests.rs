@@ -139,7 +139,7 @@ fn valid_break_and_place_are_applied() {
         against: BlockPos::new(-2, 0, 0),
         face: Face::PosY,
         block: f.stone,
-        aim: game_protocol::PlaceAim::default(),
+        aim: game_protocol::PlaceAim::at_face_centre(Face::PosY),
     };
     let applied = f.edit(place, &mut limiter).unwrap();
     assert_eq!(applied.pos, BlockPos::new(-2, 1, 0));
@@ -261,7 +261,7 @@ fn out_of_world_is_rejected() {
         against: edge,
         face: Face::PosX,
         block: f.stone,
-        aim: game_protocol::PlaceAim::default(),
+        aim: game_protocol::PlaceAim::at_face_centre(Face::PosX),
     };
     f.assert_rejected(place, EditRejection::OutOfWorld(edge));
 }
@@ -272,14 +272,17 @@ fn unloaded_chunk_is_rejected() {
     // Chunk (2, 0, 0) is not loaded; the player's reach is irrelevant here.
     let far = BlockPos::new(64, 0, 0);
     f.assert_rejected(Edit::Break { block: far }, EditRejection::NotLoaded(far));
-    // Placing from a loaded block into an unloaded chunk (above y = 31: chunk (0, 1, 0)).
+    // Placing from a loaded block into an unloaded chunk (above y = 31: chunk (0, 1, 0)); the
+    // player stands within reach of the aimed block, which reach is measured to first (step
+    // B3-2b: the destination is the resolver's, after the reach).
     let top = BlockPos::new(0, 31, 0);
     f.world.set_block(top, f.stone);
+    f.feet = SubBlockPos::new(U / 2, 30 * U, U / 2);
     let place = Edit::Place {
         against: top,
         face: Face::PosY,
         block: f.stone,
-        aim: game_protocol::PlaceAim::default(),
+        aim: game_protocol::PlaceAim::at_face_centre(Face::PosY),
     };
     f.assert_rejected(place, EditRejection::NotLoaded(BlockPos::new(0, 32, 0)));
 }
@@ -298,7 +301,7 @@ fn reach_is_measured_from_the_server_eye_with_one_block_of_slack() {
         against: far,
         face: Face::NegX,
         block: f.stone,
-        aim: game_protocol::PlaceAim::default(),
+        aim: game_protocol::PlaceAim::at_face_centre(Face::NegX),
     };
     f.assert_rejected(place, EditRejection::OutOfReach(far));
 }
@@ -312,7 +315,7 @@ fn shared_rules_are_applied_after_the_server_checks() {
         against: BlockPos::new(0, 0, 0),
         face: Face::PosY,
         block: f.stone,
-        aim: game_protocol::PlaceAim::default(),
+        aim: game_protocol::PlaceAim::at_face_centre(Face::PosY),
     };
     f.assert_rejected(
         into_player,
@@ -322,7 +325,7 @@ fn shared_rules_are_applied_after_the_server_checks() {
         against: BlockPos::new(1, 0, 0),
         face: Face::PosY,
         block: f.bedrock,
-        aim: game_protocol::PlaceAim::default(),
+        aim: game_protocol::PlaceAim::at_face_centre(Face::PosY),
     };
     f.assert_rejected(
         not_placeable,
@@ -867,4 +870,129 @@ fn a_players_quota_survives_its_reconnection() {
     assert!(q.residency.warned_quota(player(1)), "refused for its quota");
     assert_eq!(q.residency.modified_by(player(1)), 2);
     assert!(!q.residency.is_modified(chunks[2]));
+}
+
+/// Step B3-2b (ADR 0035): the modified-chunk caps are counted on the chunk the placement
+/// lands in, the resolver's destination, not the aimed block's: aimed in chunk (0, 0, 0),
+/// already modified, the block goes across the border into chunk (1, 0, 0), new, past the
+/// player's quota.
+#[test]
+fn the_caps_are_counted_on_the_destinations_chunk() {
+    let mut f = fixture();
+    let aimed = BlockPos::new(31, 1, 0);
+    f.world.set_block(aimed, f.stone);
+    let feet = SubBlockPos::new(29 * U + U / 2, U, U / 2);
+    let mut residency = ChunkResidency::default();
+    residency.mark_modified_by(ChunkPos::new(0, 0, 0), Some(player(1)));
+    let place = Edit::Place {
+        against: aimed,
+        face: Face::PosX,
+        block: f.stone,
+        aim: game_protocol::PlaceAim::at_face_centre(Face::PosX),
+    };
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
+    let result = check_and_apply(
+        &mut EditContext {
+            world: &mut f.world,
+            registry: &f.registry,
+            players: &[player_aabb(feet)],
+            residency: &mut residency,
+            caps: ModifiedCaps {
+                global: 100,
+                per_client: 1,
+            },
+            now: NOW,
+        },
+        place,
+        editor_of(1, feet),
+        &mut limiter,
+    );
+    assert_eq!(
+        result,
+        Err(EditRejection::ModifiedChunkQuota(ChunkPos::new(1, 0, 0)))
+    );
+    assert_eq!(f.world.block(BlockPos::new(32, 1, 0)), Some(BlockId::AIR));
+}
+
+/// Review of B3-2b: a refusal before the reach is passed names the aimed cell, never the
+/// resolver's destination. Otherwise an out-of-reach or rate-limited placement aimed at any
+/// loaded block told the client whether that block is full and the cell beyond it free.
+#[test]
+fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
+    let mut q = Quotas::new(NO_CAP);
+    // A full block far from the player, air above it: a placement on its top would resolve
+    // to the cell above.
+    let far = BlockPos::new(20, 0, 20);
+    let place = Edit::Place {
+        against: far,
+        face: Face::PosY,
+        block: q.f.stone,
+        aim: game_protocol::PlaceAim::at_face_centre(Face::PosY),
+    };
+    let feet = SubBlockPos::new(U / 2, U, U / 2);
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
+    let request = |q: &mut Quotas, limiter: &mut EditLimiter, seq| {
+        q.frame.request(
+            &mut EditContext {
+                world: &mut q.f.world,
+                registry: &q.f.registry,
+                players: &[player_aabb(feet)],
+                residency: &mut q.residency,
+                caps: q.caps,
+                now: q.now,
+            },
+            &mut q.messages,
+            Requester {
+                link: Entity::from_raw_u32(1).unwrap(),
+                editor: editor_of(1, feet),
+                limiter,
+            },
+            seq,
+            place,
+        );
+    };
+    // Out of reach.
+    request(&mut q, &mut limiter, 0);
+    // Rate limited: the bucket emptied first.
+    while limiter.take_token(q.now) {}
+    request(&mut q, &mut limiter, 1);
+    let named: Vec<_> = q
+        .frame
+        .acks
+        .iter()
+        .map(|&(_, seq, pos)| (seq, pos))
+        .collect();
+    assert_eq!(named, [(0, Some(far)), (1, Some(far))]);
+    // Within reach, a refusal after the destination is decided names it: saves off, a click
+    // on top of a nearby block names the cell above it.
+    let near = BlockPos::new(2, 0, 0);
+    q.frame.not_saving = true;
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
+    q.frame.request(
+        &mut EditContext {
+            world: &mut q.f.world,
+            registry: &q.f.registry,
+            players: &[player_aabb(feet)],
+            residency: &mut q.residency,
+            caps: q.caps,
+            now: q.now,
+        },
+        &mut q.messages,
+        Requester {
+            link: Entity::from_raw_u32(1).unwrap(),
+            editor: editor_of(1, feet),
+            limiter: &mut limiter,
+        },
+        2,
+        Edit::Place {
+            against: near,
+            face: Face::PosY,
+            block: q.f.stone,
+            aim: game_protocol::PlaceAim::at_face_centre(Face::PosY),
+        },
+    );
+    assert_eq!(
+        q.frame.acks.last().map(|&(_, seq, pos)| (seq, pos)),
+        Some((2, Some(BlockPos::new(2, 1, 0))))
+    );
 }

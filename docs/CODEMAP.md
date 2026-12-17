@@ -44,7 +44,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_protocol::world`, `game_persistence::chunk::blob`, `game_persistence::writer::load`, `game_server::world`
 - **`chunk::storage`** `crates/game_voxel/src/chunk/storage.rs`: Paletted chunk storage (ADR 0005).
   - uses: `spatial::coords`
-  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `mesher`, `mesher::greedy`, `registry`, `game_content::appearance`, `game_content::blocks::ids`, `game_protocol::edit`, `game_protocol::world`, `game_persistence::chunk::batch` and 20 more
+  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `mesher`, `mesher::greedy`, `registry`, `game_content::appearance`, `game_content::blocks::ids`, `game_protocol::edit`, `game_protocol::world`, `game_persistence::chunk::batch` and 21 more
 - **`mesher`** `crates/game_voxel/src/mesher.rs`: Chunk meshers, with 0fps per-vertex ambient occlusion and per-face texture coordinates (ADR 0022).
   - uses: `appearance`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::raycast`
   - used by: `mesher::greedy`, `game_client::terrain::chunks`, `game_client::terrain::meshing`
@@ -53,29 +53,29 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_client::terrain::chunks`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
   - uses: `chunk::storage`, `registry::state`, `shape`, `spatial::raycast`
-  - used by: `mesher`, `mesher::greedy`, `registry::state`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::content_hash`, `game_content::pack` and 28 more
+  - used by: `mesher`, `mesher::greedy`, `registry::state`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::content_hash`, `game_content::pack` and 29 more
 - **`registry::shapes`** `crates/game_voxel/src/registry/shapes.rs`: The registry's shape tables (ADR 0034, step B3-1a): every state's `StateShapes`, deduplicated.
   - uses: `shape`
   - used by: `game_content::content_hash`, `game_content::snapshot`
 - **`registry::state`** `crates/game_voxel/src/registry/state.rs`: Block types and their states (step B1-2, ADR 0033): which block a state id belongs to, its properties, its default state, and how to change one property, all from tables built once when the registry is (struct-of-arrays, no string comparison after load).
   - uses: `registry`, `registry::state_key`, `shape`
-  - used by: `registry`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::components::parse`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::blocks::shapes`, `game_content::content_hash`, `game_content::snapshot`, `game_sim::edit`, `game_server::edit::updates`
+  - used by: `registry`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::components::parse`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::blocks::shapes`, `game_content::content_hash`, `game_content::snapshot`, `game_sim::edit::resolve`, `game_server::edit::updates`
 - **`registry::state_key`** `crates/game_voxel/src/registry/state_key.rs`: State keys (step B1-1, ADR 0033): the text that names one block state, the block's name followed by its properties, `mossholm:oak_logaxis=y`.
   - uses: `registry`
   - used by: `registry::state`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::snapshot`
 - **`shape`** `crates/game_voxel/src/shape.rs`: Block shapes (ADR 0034, step B3-1a): boxes on a 1/16 grid of a cell, and the four shapes a state has, one per consumer: what stops a body (**collision**), what the aiming ray hits (**selection**), what each face offers a neighbour to stand on (**support**), and which faces fully hide a neighbour's face (**occlusion**).
-  - uses: `spatial::raycast`
-  - used by: `registry`, `registry::shapes`, `registry::state`, `spatial::raycast`, `game_content::blocks::shapes`, `game_content::snapshot`
+  - uses: `spatial::coords`, `spatial::fixed`, `spatial::raycast`
+  - used by: `registry`, `registry::shapes`, `registry::state`, `spatial::raycast`, `game_content::blocks::shapes`, `game_content::snapshot`, `game_sim::edit::resolve`
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
-  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::storage`, `mesher`, `spatial::fixed`, `spatial::raycast`, `game_protocol::edit`, `game_protocol::world`, `game_persistence::chunk::batch`, `game_persistence::chunk::key`, `game_persistence::writer::load` and 35 more
+  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::storage`, `mesher`, `shape`, `spatial::fixed`, `spatial::raycast`, `game_protocol::edit`, `game_protocol::world`, `game_persistence::chunk::batch`, `game_persistence::chunk::key` and 37 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
-  - used by: `game_persistence::player`, `game_sim::edit`, `game_sim::physics::collision`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_client::coords`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::units`, `game_server::edit`, `game_server::intents`, `game_server::session::abilities` and 3 more
+  - used by: `shape`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::physics::collision`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_client::coords`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::units`, `game_server::edit` and 5 more
 - **`spatial::raycast`** `crates/game_voxel/src/spatial/raycast.rs`: Voxel raycast (Amanatides & Woo DDA), modeled on fenomas/fast-voxel-raycast.
   - uses: `shape`, `spatial::coords`
-  - used by: `appearance`, `mesher`, `registry`, `shape`, `spatial::coords`, `game_content::appearance`, `game_content::blocks::shapes`, `game_protocol::edit`, `game_sim::edit`, `game_sim::placement`, `game_client::debug::overlay`, `game_client::debug::status` and 5 more
+  - used by: `appearance`, `mesher`, `registry`, `shape`, `spatial::coords`, `game_content::appearance`, `game_content::blocks::shapes`, `game_protocol::edit`, `game_sim::edit::resolve`, `game_sim::placement`, `game_client::debug::overlay`, `game_client::debug::status` and 5 more
 
 ## xtask
 
@@ -200,7 +200,7 @@ Client <-> server network protocol: message types and versioning.
   - used by: `game_client::console::text`, `game_server::commands::console`
 - **`edit`** `crates/game_protocol/src/edit.rs`: Block edits: the client's intent (client -> server, reliable ordered intent channel) and the server's answer (`WorldToClient::EditAck`, `WorldToClient::BlockChanged`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `command`
-  - used by: `world`, `game_sim::placement`, `game_net::protocol`, `game_bots::behaviour`, `game_bots::bot`, `game_client::console`, `game_client::debug::views`, `game_client::net::edits`, `game_client::net::view_distance`, `game_client::net::world_sync`, `game_client::player::aim`, `game_client::player::control` and 4 more
+  - used by: `world`, `game_sim::edit::resolve`, `game_sim::placement`, `game_net::protocol`, `game_bots::behaviour`, `game_bots::bot`, `game_client::console`, `game_client::debug::views`, `game_client::net::edits`, `game_client::net::view_distance`, `game_client::net::world_sync`, `game_client::player::aim` and 5 more
 - **`input`** `crates/game_protocol/src/input.rs`: Per-tick player inputs (client -> server, unreliable and redundant channel).
   - used by: `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `game_bots::behaviour`, `game_bots::bot`, `game_client::player::control`, `game_server::commands::noclip`, `game_server::session::join`
 - **`lan`** `crates/game_protocol/src/lan.rs`: The LAN token exchange (step LAN-2 of `reports/First game menu M0.md`, ADR 0018 amendment of 2026-12-12; protocol v10).
@@ -292,8 +292,10 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `edit`, `physics::movement`, `game_net`, `game_net::input`, `game_net::tick`, `game_bots::bot`, `game_bots::runner`, `game_client`, `game_client::debug`, `game_client::debug::status`, `game_client::player::control`, `game_client::units` and 20 more
 - **`ambiguity`** `crates/game_sim/src/ambiguity.rs`: Schedule ambiguities: two systems of one schedule that touch the same data (one of them writing it) with no order between them, so which runs first changes from one build or run to the next.
 - **`edit`** `crates/game_sim/src/edit.rs`: Block edit rules (break / place), shared by client prediction and the authoritative server.
-  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_voxel::spatial::raycast`, `(crate root)`, `placement`, `world`
-  - used by: `game_bots::behaviour`, `game_bots::config`, `game_client::net::edits`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control`, `game_server::edit`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `(crate root)`, `world`
+  - used by: `edit::resolve`, `game_bots::behaviour`, `game_bots::config`, `game_client::net::edits`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control`, `game_server::edit`
+- **`edit::resolve`** `crates/game_sim/src/edit/resolve.rs`: Where a placement goes and what it writes (step B3-2b, ADR 0035): `resolve_place`, the one function the client predicts with and the server decides with.
+  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::shape`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_voxel::spatial::raycast`, `game_protocol::edit`, `edit`, `placement`, `world`
 - **`physics`** `crates/game_sim/src/physics.rs`: Player physics: the axis-by-axis AABB sweep, the integer trig table, the pure player controller and its ECS wiring (ADR 0008).
 - **`physics::collision`** `crates/game_sim/src/physics/collision.rs`: Axis-by-axis sweep of a box through the voxel world (ADR 0008, Minecraft method).
   - uses: `game_voxel::registry`, `game_voxel::spatial::fixed`, `world`
@@ -308,10 +310,10 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `physics::player`, `game_server::streaming::order`
 - **`placement`** `crates/game_sim/src/placement.rs`: The state a placed block takes (ADR 0033 decision 5, step B1-6c): a placement names the block's **default** state and how the player aimed; `placement_state` chooses the state.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::raycast`, `game_protocol::edit`
-  - used by: `edit`
+  - used by: `edit::resolve`
 - **`world`** `crates/game_sim/src/world.rs`: Voxel world as seen by the simulation.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`
-  - used by: `edit`, `physics::collision`, `physics::movement`, `physics::player`, `game_client::debug::diagnostics`, `game_client::debug::status`, `game_client::net::pre_game`, `game_client::net::world_sync`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control`, `game_client::session` and 13 more
+  - used by: `edit`, `edit::resolve`, `physics::collision`, `physics::movement`, `physics::player`, `game_client::debug::diagnostics`, `game_client::debug::status`, `game_client::net::pre_game`, `game_client::net::world_sync`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control` and 14 more
 
 ## game_worldgen
 

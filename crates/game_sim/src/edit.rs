@@ -7,10 +7,11 @@
 //! so the client checks them while aiming and the server re-checks them from its own eye
 //! position before calling this function.
 
+mod resolve;
+
 pub use game_protocol::Edit;
-use game_voxel::{
-    Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Face, SUB_BLOCK_UNITS, Support,
-};
+use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS};
+pub use resolve::{Resolution, resolve_place};
 
 use crate::{Tick, VoxelWorld};
 
@@ -69,21 +70,27 @@ pub enum EditError {
     NoSupport,
     #[error("target cell is occupied")]
     Occupied,
-    #[error("a player is in the target cell")]
+    /// A player's box overlaps the collision boxes of the state the placement writes.
+    #[error("a player is in the way of the block placed")]
     ObstructedByPlayer,
+    /// The aimed surface is not on the aimed block any more (it changed since the click, or
+    /// the aim names no face of its selection shape): refused as it is, never redirected
+    /// (step B3-2b, ADR 0035).
+    #[error("the aimed surface is not on the aimed block")]
+    TargetChanged,
 }
 
 /// Applies `edit` at tick `now` if every rule passes.
 ///
-/// Rules, from `registry`: only [`BlockFlags::BREAKABLE`] blocks break; only registered
-/// [`BlockFlags::PLACEABLE`] blocks (a block's default state) are placed, against a
-/// [`BlockFlags::SOLID`] block, into an air or [`BlockFlags::REPLACEABLE`] cell, as the state
-/// [`crate::placement_state`] chooses from the aim (ADR 0033, step B1-7), and a block that
-/// needs a support ([`Support::Below`], step B1-10) only on a `SOLID` block. Ids missing from the
-/// registry behave as [`BlockFlags::UNKNOWN_BLOCK`]: solid, never broken.
+/// Rules, from `registry`: only [`BlockFlags::BREAKABLE`] blocks break; a placement goes where
+/// [`resolve_place`] decides (ADR 0035, step B3-2b: the aimed cell when the block replaces or
+/// completes it, else its neighbour; the state from [`crate::placement_state`] or a completed
+/// slab's; the incoming block's support; no player inside the collision boxes of the state
+/// written). Ids missing from the registry behave as [`BlockFlags::UNKNOWN_BLOCK`]: solid,
+/// never broken.
 ///
 /// `players` are the colliders of **all** players, the editor included. Standing exactly on
-/// the boundary of the target cell is allowed ([`Aabb::overlaps`] is strict).
+/// a box's boundary is allowed ([`Aabb::overlaps`] is strict).
 pub fn try_edit(
     world: &mut VoxelWorld,
     registry: &BlockRegistry,
@@ -112,38 +119,36 @@ pub fn try_edit(
             block,
             aim,
         } => {
-            if registry.name(block).is_none() {
-                return Err(EditError::UnknownBlock(block));
-            }
-            if !registry.is(block, BlockFlags::PLACEABLE) {
-                return Err(EditError::NotPlaceable(block));
-            }
-            if !registry.is(loaded_block(world, against)?, BlockFlags::SOLID) {
-                return Err(EditError::NoSupport);
-            }
-            let pos = face.neighbor(against);
-            let there = loaded_block(world, pos)?;
-            if there != BlockId::AIR && !registry.is(there, BlockFlags::REPLACEABLE) {
-                return Err(EditError::Occupied);
-            }
-            let cell = Aabb::block(pos);
-            if players.iter().any(|p| p.overlaps(cell)) {
-                return Err(EditError::ObstructedByPlayer);
-            }
-            let state = crate::placement_state(registry, block, face, &aim);
-            // A block that needs a support stands only on one (step B1-10).
-            if registry.support(state) == Support::Below {
-                let below = Face::NegY.neighbor(pos);
-                if !registry.is(loaded_block(world, below)?, BlockFlags::SOLID) {
-                    return Err(EditError::NoSupport);
-                }
-            }
+            let Resolution { pos, state } =
+                resolve_place(world, registry, against, face, block, &aim, players)?;
             (pos, state)
         }
     };
     let old = world.set_block(pos, new).ok_or(EditError::NotLoaded(pos))?;
     cooldown.last_edit = Some(now);
     Ok(Applied { pos, old, new })
+}
+
+/// The cell `edit` would change in `world` if its rules pass (the broken block, or the
+/// placement's destination, [`resolve_place`]): what the server caps by chunk and names in a
+/// refusal (ADR 0035: `Edit::Place`'s `against` is the aimed cell, not its neighbour). Pure;
+/// the cooldown is not looked at.
+pub fn edit_cell(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    edit: Edit,
+    players: &[Aabb],
+) -> Result<BlockPos, EditError> {
+    match edit {
+        Edit::Break { block } => Ok(block),
+        Edit::Place {
+            against,
+            face,
+            block,
+            aim,
+        } => resolve_place(world, registry, against, face, block, &aim, players)
+            .map(|resolution| resolution.pos),
+    }
 }
 
 /// Block at `pos`, which must be in the world and loaded.
@@ -195,7 +200,8 @@ mod tests {
             against,
             face: Face::PosY,
             block,
-            aim: game_protocol::PlaceAim::default(),
+            // A click on the centre of the full block's top, as the game sends it.
+            aim: game_protocol::PlaceAim::at_face_centre(Face::PosY),
         }
     }
 
@@ -287,15 +293,18 @@ mod tests {
         }
     }
 
+    /// Step B3-2b: `against` is the aimed cell; air has no surface to aim at, so a placement
+    /// naming it is a target that changed (it was a block when clicked), never a placement in
+    /// mid-air.
     #[test]
-    fn place_rejected_in_mid_air() {
+    fn place_against_air_is_a_changed_target() {
         let edit = Edit::Place {
             against: BlockPos::new(2, 5, 2),
             face: Face::PosX,
             block: STONE,
-            aim: game_protocol::PlaceAim::default(),
+            aim: game_protocol::PlaceAim::at_face_centre(Face::PosX),
         };
-        assert_rejected(edit, &[], EditCooldown::default(), EditError::NoSupport);
+        assert_rejected(edit, &[], EditCooldown::default(), EditError::TargetChanged);
     }
 
     #[test]
@@ -305,7 +314,7 @@ mod tests {
             against: BlockPos::new(1, 0, 2),
             face: Face::PosX,
             block: STONE,
-            aim: game_protocol::PlaceAim::default(),
+            aim: game_protocol::PlaceAim::at_face_centre(Face::PosX),
         };
         assert_rejected(edit, &[], EditCooldown::default(), EditError::Occupied);
     }
@@ -431,7 +440,7 @@ mod tests {
             against: top,
             face: Face::PosY,
             block: STONE,
-            aim: game_protocol::PlaceAim::default(),
+            aim: game_protocol::PlaceAim::at_face_centre(Face::PosY),
         };
         let out = Edit::Break { block: above };
         for (edit, expected) in [
@@ -572,7 +581,7 @@ mod tests {
             against: BlockPos::new(0, 0, 0),
             face,
             block,
-            aim: PlaceAim::default(),
+            aim: PlaceAim::at_face_centre(face),
         };
         let mut cooldown = EditCooldown::default();
         let mut now = Tick(1000);
@@ -636,7 +645,7 @@ mod tests {
             against: BlockPos::new(0, 0, 0),
             face: Face::PosY,
             block: stone,
-            aim: PlaceAim::default(),
+            aim: PlaceAim::at_face_centre(Face::PosY),
         };
         // A player in the water cell: refused, nothing changed.
         let mut world = fresh();
@@ -688,7 +697,7 @@ mod tests {
             registry.id_of("mossholm:stone").unwrap(),
             registry.id_of("mossholm:flower").unwrap(),
         );
-        assert_eq!(registry.support(flower), Support::Below);
+        assert_eq!(registry.support(flower), game_voxel::Support::Below);
         let mut world = VoxelWorld::default();
         world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
         world.set_block(BlockPos::new(0, 0, 0), stone);
@@ -697,7 +706,7 @@ mod tests {
             against,
             face,
             block: flower,
-            aim: PlaceAim::default(),
+            aim: PlaceAim::at_face_centre(face),
         };
         let mut cooldown = EditCooldown::default();
         // Against the wall block's west face, into (0, 1, 0): stone below, it stands.

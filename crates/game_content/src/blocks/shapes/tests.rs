@@ -410,3 +410,109 @@ fn empty_box_lists_and_repeated_faces_are_refused() {
         assert_eq!(found.len(), 1, "{found:#?}");
     }
 }
+
+/// Step B3-2b: the `slab` trait's three states from one lower half: `top` flipped, `double`
+/// both halves as one full cube (its fast path), solid and hiding every face.
+#[test]
+fn a_slab_has_a_bottom_a_top_and_a_double_state() {
+    let registry = load(
+        "slab",
+        "(color: (1, 2, 3), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+    )
+    .unwrap();
+    let state = |half: &str| id(&registry, &format!("mossholm:slab[slab={half}]"));
+    assert_eq!(
+        registry.collision(state("bottom")),
+        &Shape::collision(vec![bx([0, 0, 0], [16, 8, 16])]).unwrap()
+    );
+    assert_eq!(
+        registry.collision(state("top")),
+        &Shape::collision(vec![bx([0, 8, 0], [16, 16, 16])]).unwrap()
+    );
+    let double = state("double");
+    assert!(registry.collision(double).is_full() && registry.selection(double).is_full());
+    assert!(
+        Face::ALL
+            .iter()
+            .all(|&face| registry.occludes(double, face))
+    );
+    assert!(
+        Face::ALL
+            .iter()
+            .all(|&face| registry.support_offered(double, face) == FaceSupport::Full)
+    );
+    assert!(
+        ["bottom", "top", "double"]
+            .iter()
+            .all(|half| registry.is(state(half), BlockFlags::SOLID))
+    );
+    // Placed as `bottom` (the default); `double` only by completing a cell.
+    assert!(registry.is(state("bottom"), BlockFlags::PLACEABLE));
+    assert!(!registry.is(double, BlockFlags::PLACEABLE));
+}
+
+/// `half` and `slab` both choose the half: one or the other; `slab` is a reserved name; a
+/// slab cannot double a collision rising past its cell.
+#[test]
+fn a_slab_is_refused_with_half_a_slab_property_or_a_rising_box() {
+    assert_has(
+        &errors("both", "(color: (1, 2, 3), components: [half, slab])"),
+        "`half` and `slab` both choose the half the block takes",
+    );
+    assert_has(
+        &errors(
+            "named",
+            r#"(color: (1, 2, 3), properties: { "slab": bool })"#,
+        ),
+        "`slab` is reserved: the `slab` trait generates it",
+    );
+    // Review of B3-2b: a slab needs its lower half's shape, kept within y 0 to 8 and filling
+    // the cell once doubled.
+    assert_has(
+        &errors("bare", "(color: (1, 2, 3), components: [slab])"),
+        "a `slab` needs the `shape` of its lower half",
+    );
+    for (name, boxes, expected) in [
+        (
+            "tall",
+            "(6, 0, 6, 10, 24, 10)",
+            "a slab's `shape` is its lower half",
+        ),
+        (
+            "cube",
+            "(0, 0, 0, 16, 16, 16)",
+            "a slab's `shape` is its lower half",
+        ),
+        (
+            "thin",
+            "(0, 0, 0, 16, 6, 16)",
+            "a slab's two halves must fill its cell",
+        ),
+        (
+            "strip",
+            "(0, 0, 0, 8, 8, 16)",
+            "a slab's two halves must fill its cell",
+        ),
+    ] {
+        let found = errors(
+            name,
+            &format!("(color: (1, 2, 3), components: [slab, shape(collision: boxes([{boxes}]))])"),
+        );
+        assert_has(&found, expected);
+    }
+}
+
+/// The study's test 6, its content half: a slab row stored before the block had the `slab`
+/// trait (its bare name) resolves to the default state, `bottom` (B1-4's default fill).
+#[test]
+fn a_slab_row_from_before_the_trait_resolves_to_its_bottom_state() {
+    let registry = load(
+        "slab",
+        "(color: (1, 2, 3), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+    )
+    .unwrap();
+    assert_eq!(
+        registry.resolve_name("mossholm:slab").as_deref(),
+        Some("mossholm:slab[slab=bottom]")
+    );
+}

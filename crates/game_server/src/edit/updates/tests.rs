@@ -197,7 +197,7 @@ fn put(on: BlockPos, block: BlockId) -> Edit {
         against: on,
         face: Face::PosY,
         block,
-        aim: game_protocol::PlaceAim::default(),
+        aim: game_protocol::PlaceAim::at_face_centre(Face::PosY),
     }
 }
 

@@ -47,10 +47,11 @@ use crate::{ContentError, PackManifest};
 pub(super) use parse::{BlockFile, components_of};
 
 /// The property names traits generate, and the trait that does.
-pub const RESERVED: [(&str, &str); 3] = [
+pub const RESERVED: [(&str, &str); 4] = [
     ("facing", "orientable"),
     ("axis", "orientable"),
     ("half", "half"),
+    ("slab", "slab"),
 ];
 
 /// Most permutations one block may have.
@@ -70,6 +71,10 @@ pub enum Component {
     Orientable { family: Family },
     /// Trait: the block takes the top or the bottom half of its cell.
     Half,
+    /// Trait (step B3-2b, ADR 0035): a slab, `bottom` or `top` as placed, `double` when a
+    /// second half of the same block completes its cell. Its shapes are written for the bottom
+    /// half: `top` is them flipped, `double` both together.
+    Slab,
     /// A placed block may take this block's cell (grass, snow layer): shared.
     Replaceable,
     /// The block needs a support (step B1-10): refused where it has none, broken by the server
@@ -146,7 +151,7 @@ pub enum Scope {
 #[must_use]
 pub const fn scope(component: &Component) -> Scope {
     match component {
-        Component::Orientable { .. } | Component::Half => Scope::Trait,
+        Component::Orientable { .. } | Component::Half | Component::Slab => Scope::Trait,
         Component::Replaceable
         | Component::RequiresSupport { .. }
         | Component::Connects { .. }
@@ -162,6 +167,7 @@ impl Component {
         match self {
             Self::Orientable { .. } => "orientable".to_owned(),
             Self::Half => "half".to_owned(),
+            Self::Slab => "slab".to_owned(),
             Self::Replaceable => "replaceable".to_owned(),
             Self::RequiresSupport { .. } => "requires_support".to_owned(),
             Self::Connects { .. } => "connects".to_owned(),
@@ -178,6 +184,7 @@ impl Component {
             self,
             Self::Orientable { .. }
                 | Self::Half
+                | Self::Slab
                 | Self::RequiresSupport { .. }
                 | Self::Connects { .. }
         )
@@ -207,6 +214,7 @@ impl Component {
                 family: Family::Axis,
             } => Some(("axis", values(&["x", "y", "z"]), "y")),
             Self::Half => Some(("half", values(&["bottom", "top"]), "bottom")),
+            Self::Slab => Some(("slab", values(&["bottom", "top", "double"]), "bottom")),
             Self::Replaceable
             | Self::RequiresSupport { .. }
             | Self::Connects { .. }
@@ -257,6 +265,7 @@ pub(super) fn type_facts(block: &BlockEntry) -> (game_voxel::Support, Option<Str
             Component::Connects { group } => connects = Some(group.clone()),
             Component::Orientable { .. }
             | Component::Half
+            | Component::Slab
             | Component::Replaceable
             | Component::Shape { .. }
             | Component::Support { .. }
@@ -384,6 +393,36 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                 format!("two traits generate `{name}`"),
             ));
         }
+    }
+    // `half` and `slab` both choose the half a block takes (step B3-2b): one or the other.
+    let has = |trait_kind: &str| {
+        block
+            .components
+            .iter()
+            .any(|placed| placed.component.kind() == trait_kind)
+    };
+    if has("half") && has("slab") {
+        errors.push(error(
+            None,
+            "components".to_owned(),
+            "`half` and `slab` both choose the half the block takes: keep one".to_owned(),
+        ));
+    }
+    // A slab's states are made from its lower half's shape (review of B3-2b: without one,
+    // every state is a full cube, and a click on a bottom slab's top would merge invisibly).
+    let has_shape = block
+        .components
+        .iter()
+        .chain(block.permutations.iter().flat_map(|p| &p.components))
+        .any(|placed| matches!(placed.component, Component::Shape { .. }));
+    if has("slab") && !has_shape {
+        errors.push(error(
+            None,
+            "components".to_owned(),
+            "a `slab` needs the `shape` of its lower half (for example \
+             `shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))`)"
+                .to_owned(),
+        ));
     }
     errors.extend(check_permutations(block, &error));
     errors

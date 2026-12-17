@@ -7,23 +7,33 @@
 //! Checks, in order (first failure wins, each a typed [`EditRejection`]):
 //! 1. rate: a token bucket per connection ([`EDIT_BURST`], one token per [`EDIT_REFILL_TICKS`]);
 //! 2. the connection has a player (the editor is the link's player, never a message field);
-//! 3. the targeted block and the changed cell are inside the world;
-//! 4. their chunks are loaded on the server (an edit never loads or generates anything);
-//! 5. reach: the closest point of the targeted block is within [`EDIT_REACH`] +
+//! 3. the targeted block (a placement's **aimed cell**, ADR 0035) is inside the world and its
+//!    chunk loaded on the server (an edit never loads or generates anything);
+//! 4. reach: the closest point of the targeted block is within [`EDIT_REACH`] +
 //!    [`REACH_SLACK`] of the eye of the **server's** player position;
+//! 5. the cell the edit changes, from the shared resolver (`game_sim::edit_cell`: the aimed
+//!    cell, or its neighbour for a placement beside it), inside the world and loaded; a
+//!    refusal names it only from here on, the aimed cell before (review of B3-2b: the world
+//!    beyond the reach is never described);
 //! 6. the changed cell's chunk is already modified (by anyone), or both fewer than
 //!    `max_modified_chunks` chunks are modified and fewer than
 //!    `max_modified_chunks_per_client` of those in memory were first modified by this
 //!    **player** (`ChunkResidency::modified_by`, step S4c-5c: keyed on the `PlayerId`, so a
 //!    reconnection frees nothing, INV-20; a modified chunk stays in memory until its edits are
 //!    on disk, then unloads and frees its place: `world/unload.rs`);
-//! 7. `try_edit` with every player's box and the per-connection cooldown, in server ticks.
+//! 7. saves on and the chunk's cached message present ([`EditRejection::NotSaving`],
+//!    [`EditRejection::NotCached`]);
+//! 8. `try_edit` with every player's box and the per-connection cooldown, in server ticks.
 //!
-//! Line of sight is not checked: the shared rules need a solid support anyway. A placement's
-//! aim (yaw, pitch, hit point; protocol v14) only chooses the state placed
-//! (`game_sim::placement_state`), never a check: any aim is one a player could take.
-// ponytail: no line-of-sight check (building through a 1-block wall within reach is
-// possible); add a DDA from the server eye to the targeted block if it is abused.
+//! Line of sight is not checked. A placement beside a block needs that block `SOLID`, but one
+//! into a `REPLACEABLE` cell (grass, water) needs nothing of it (ADR 0035), so within reach a
+//! modified client can fill such a cell behind a wall. A placement's aim (yaw, pitch, hit
+//! point; protocol v14) chooses the state placed (`game_sim::placement_state`) and its hit
+//! must lie on the clicked face of the aimed block's selection (`EditError::TargetChanged`):
+//! any aim a player could take passes.
+// ponytail: no line-of-sight check (building through a 1-block wall within reach, or into a
+// replaceable cell behind one, is possible); add a DDA from the server eye to the aimed cell
+// if it is abused.
 
 use std::ops::RangeInclusive;
 
@@ -224,25 +234,58 @@ pub fn check_and_apply(
     editor: Option<Editor>,
     limiter: &mut EditLimiter,
 ) -> Result<Applied, EditRejection> {
+    check(ctx, edit, editor, limiter)?;
+    Ok(try_edit(
+        ctx.world,
+        ctx.registry,
+        edit,
+        ctx.players,
+        &mut limiter.cooldown,
+        ctx.now,
+    )?)
+}
+
+/// The checks of `edit` up to the modified-chunk caps (module doc, 1 to 6), nothing applied;
+/// the cell it changes when they pass. That cell (a placement's destination, ADR 0035) depends
+/// on the world: it is decided only **after** the reach, so a refusal before it names nothing
+/// but the message's own aimed cell (review of B3-2b: naming the destination of an
+/// out-of-reach or rate-limited placement told any client whether a loaded block far away was
+/// full and the cell beyond it free, an x-ray of other players' surroundings). The resolver
+/// also runs only once a token was taken.
+fn check(
+    ctx: &EditContext<'_>,
+    edit: Edit,
+    editor: Option<Editor>,
+    limiter: &mut EditLimiter,
+) -> Result<BlockPos, EditRejection> {
     if !limiter.take_token(ctx.now) {
         return Err(EditRejection::RateLimited);
     }
     let editor = editor.ok_or(EditRejection::NoPlayer)?;
-    let (targeted, cell) = (edit.targeted(), edit.cell());
-    // `game_sim::try_edit` checks these two again: here first, on purpose, so that the reach
-    // and the modified-chunk caps below are never measured against a cell that is not there
-    // (an out-of-world or unloaded target is its own rejection, never "out of reach").
-    for pos in [targeted, cell] {
-        if !pos.is_in_world() {
-            return Err(EditRejection::OutOfWorld(pos));
-        }
-        if ctx.world.block(pos).is_none() {
-            return Err(EditRejection::NotLoaded(pos));
-        }
+    let targeted = edit.targeted();
+    // `game_sim::try_edit` checks this again: here first, on purpose, so that the reach is
+    // never measured against a cell that is not there (an out-of-world or unloaded target is
+    // its own rejection, never "out of reach").
+    if !targeted.is_in_world() {
+        return Err(EditRejection::OutOfWorld(targeted));
+    }
+    if ctx.world.block(targeted).is_none() {
+        return Err(EditRejection::NotLoaded(targeted));
     }
     if !within_reach(eye(editor.feet), targeted, EDIT_REACH + REACH_SLACK) {
         return Err(EditRejection::OutOfReach(targeted));
     }
+    // The cell the edit changes (ADR 0035: a placement's destination, the aimed cell or its
+    // neighbour, decided by the shared resolver, which also checks it is in the world and
+    // loaded): the caps are on its chunk.
+    let cell = game_sim::edit_cell(ctx.world, ctx.registry, edit, ctx.players).map_err(
+        |error| match error {
+            // The same rejections as for the target: where the edit lands is not there.
+            EditError::OutOfWorld(pos) => EditRejection::OutOfWorld(pos),
+            EditError::NotLoaded(pos) => EditRejection::NotLoaded(pos),
+            other => EditRejection::Rule(other),
+        },
+    )?;
     let chunk = cell.chunk();
     if !ctx.residency.is_modified(chunk) {
         if ctx.residency.modified_len() >= ctx.caps.global {
@@ -252,14 +295,7 @@ pub fn check_and_apply(
             return Err(EditRejection::ModifiedChunkQuota(chunk));
         }
     }
-    Ok(try_edit(
-        ctx.world,
-        ctx.registry,
-        edit,
-        ctx.players,
-        &mut limiter.cooldown,
-        ctx.now,
-    )?)
+    Ok(cell)
 }
 
 /// Bumps the revision of chunk `pos` in its cached `ChunkData` and re-encodes it from
@@ -366,16 +402,34 @@ impl FrameEdits {
             editor,
             limiter,
         } = from;
-        let chunk = edit.cell().chunk();
-        let result = if self.not_saving {
-            Err(EditRejection::NotSaving)
-        } else if ctx.world.chunk(chunk).is_some() && messages.revision(chunk).is_none() {
-            // Checked before anything is applied: an edit is accepted only when its change can
-            // be broadcast (audit F02-A). Never expected (world and cache load together).
-            error!(?chunk, "a loaded chunk has no cached message: edit refused");
-            Err(EditRejection::NotCached(chunk))
-        } else {
-            check_and_apply(ctx, edit, editor, limiter)
+        // A refusal names a cell, with the server's block there: the aimed one (from the
+        // message alone) until the checks decided the cell the edit changes, that one after
+        // (`check`: never before the reach, or the answer would describe the world far away).
+        let (result, cell) = match check(ctx, edit, editor, limiter) {
+            Err(rejection) => (Err(rejection), edit.targeted()),
+            Ok(cell) => {
+                let chunk = cell.chunk();
+                let result = if self.not_saving {
+                    Err(EditRejection::NotSaving)
+                } else if ctx.world.chunk(chunk).is_some() && messages.revision(chunk).is_none() {
+                    // Checked before anything is applied: an edit is accepted only when its
+                    // change can be broadcast (audit F02-A). Never expected (world and cache
+                    // load together).
+                    error!(?chunk, "a loaded chunk has no cached message: edit refused");
+                    Err(EditRejection::NotCached(chunk))
+                } else {
+                    try_edit(
+                        ctx.world,
+                        ctx.registry,
+                        edit,
+                        ctx.players,
+                        &mut limiter.cooldown,
+                        ctx.now,
+                    )
+                    .map_err(EditRejection::from)
+                };
+                (result, cell)
+            }
         };
         let rejected = match result {
             Ok(applied) => {
@@ -413,7 +467,7 @@ impl FrameEdits {
                     _ => {}
                 }
                 debug!(?link, seq, ?edit, %rejection, "edit rejected");
-                Some(edit.cell())
+                Some(cell)
             }
         };
         self.acks.push((link, seq, rejected));

@@ -17,7 +17,7 @@ use game_server::world::ChunkGenerator;
 use game_server::{ChunkMessages, ServerPlugin, ServerWorld, SpawnPoint, chunk_data};
 use game_sim::{SimPos, TICK_DURATION, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, SUB_BLOCK_UNITS};
-use game_voxel::{BlockRegistry, SubBlockPos};
+use game_voxel::{BlockRegistry, Face, SubBlockPos};
 use lightyear::crossbeam::CrossbeamIo;
 use lightyear::prelude::client::LocalTimelineSync;
 use lightyear::prelude::server::{NetcodeServer, Start};
@@ -112,12 +112,20 @@ impl Game {
     /// The server and two connected, synchronized clients holding the spawn area (and the
     /// rest of a small interest cylinder).
     pub(super) fn new() -> Self {
-        let mut game = Self::start(
+        Self::with_registry(crate::content::load_core_registry().expect("core content loads"))
+    }
+
+    /// [`Game::new`] with the server playing `registry` (the clients get it with the pre-game
+    /// handshake).
+    pub(super) fn with_registry(registry: BlockRegistry) -> Self {
+        let mut game = Self::start_with_registry(
+            registry,
             |stone| flat_world(stone, SPAWN_AREA, SPAWN_AREA),
             StreamingLimits {
                 interest: Interest::new(2, 1).unwrap(),
                 ..StreamingLimits::default()
             },
+            [ViewDistance::default(); 2],
         );
         game.step_until(|game| {
             game.clients.iter().all(|(app, _)| {
@@ -533,7 +541,7 @@ fn an_oriented_placement_is_predicted_exactly_as_the_server_places_it() {
         against,
         face,
         block: log("y"),
-        aim: game_protocol::PlaceAim::default(),
+        aim: game_protocol::PlaceAim::at_face_centre(face),
     };
     for (edit, cell, expected) in [
         (place(NEAR, game_voxel::Face::PosY), standing, log("y")),
@@ -557,4 +565,124 @@ fn an_oriented_placement_is_predicted_exactly_as_the_server_places_it() {
         }
     }
     game.step_until(|game| Game::block(&game.clients[1].0, lying) == Some(log("x")));
+}
+
+/// The core pack and a stone slab (the `slab` trait, a lower half: step B3-2b), for the
+/// end-to-end placement tests until the pack ships a slab (it needs B3-4's meshing).
+fn registry_with_a_slab() -> BlockRegistry {
+    use game_content::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
+    let mut files: Vec<(&str, &str)> = CORE_BLOCK_FILES.to_vec();
+    files.push((
+        "test_slab.ron",
+        "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+    ));
+    files.sort();
+    game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap()
+}
+
+/// ADR 0035's confirmation: a slab placed, then completed by a click on its top half, is
+/// predicted exactly as the server resolves it, and the other client sees the double slab.
+#[test]
+fn a_completed_slab_is_predicted_exactly_as_the_server_resolves_it() {
+    let registry = registry_with_a_slab();
+    let slab = |half: &str| {
+        registry
+            .id_of(&format!("mossholm:test_slab[slab={half}]"))
+            .unwrap()
+    };
+    let mut game = Game::with_registry(registry.clone());
+    let cell = Face::PosY.neighbor(NEAR);
+    let place = |against, face, hit| Edit::Place {
+        against,
+        face,
+        block: slab("bottom"),
+        aim: game_protocol::PlaceAim {
+            hit,
+            yaw: 0,
+            pitch: 0,
+        },
+    };
+    for (edit, expected) in [
+        (place(NEAR, Face::PosY, [128, 255, 128]), slab("bottom")),
+        (place(cell, Face::PosY, [128, 128, 128]), slab("double")),
+    ] {
+        game.edit(0, edit);
+        // Predicted at once, before any network step.
+        assert_eq!(Game::block(&game.clients[0].0, cell), Some(expected));
+        game.step_until(|game| game.pending(0) == 0);
+        for app in game
+            .clients
+            .iter()
+            .map(|(app, _)| app)
+            .chain([&game.server])
+        {
+            assert_eq!(Game::block(app, cell), Some(expected));
+        }
+        // Past the edit cooldown before the next one.
+        for _ in 0..30 {
+            game.step();
+        }
+    }
+    game.step_until(|game| Game::block(&game.clients[1].0, cell) == Some(slab("double")));
+    assert_eq!(
+        Game::block(&game.server, Face::PosY.neighbor(cell)),
+        Some(BlockId::AIR),
+        "nothing placed above"
+    );
+}
+
+/// The study's test 5: two clients complete one slab in one frame. The server merges the
+/// first; the second's click no longer lies on the slab's top (now a full block's): refused,
+/// its prediction rolled back to the double slab, and nothing is placed above it.
+#[test]
+fn two_clients_completing_one_slab_make_one_double_and_nothing_above() {
+    let registry = registry_with_a_slab();
+    let slab = |half: &str| {
+        registry
+            .id_of(&format!("mossholm:test_slab[slab={half}]"))
+            .unwrap()
+    };
+    let mut game = Game::with_registry(registry.clone());
+    let cell = Face::PosY.neighbor(NEAR);
+    game.edit(
+        0,
+        Edit::Place {
+            against: NEAR,
+            face: Face::PosY,
+            block: slab("bottom"),
+            aim: game_protocol::PlaceAim::at_face_centre(Face::PosY),
+        },
+    );
+    game.step_until(|game| {
+        game.pending(0) == 0 && Game::block(&game.clients[1].0, cell) == Some(slab("bottom"))
+    });
+    let complete = Edit::Place {
+        against: cell,
+        face: Face::PosY,
+        block: slab("bottom"),
+        aim: game_protocol::PlaceAim {
+            hit: [128, 128, 128],
+            yaw: 0,
+            pitch: 0,
+        },
+    };
+    for _ in 0..30 {
+        game.step();
+    }
+    game.edit(0, complete);
+    game.edit(1, complete);
+    game.step_until(|game| game.pending(0) == 0 && game.pending(1) == 0);
+    for app in game
+        .clients
+        .iter()
+        .map(|(app, _)| app)
+        .chain([&game.server])
+    {
+        assert_eq!(Game::block(app, cell), Some(slab("double")));
+        assert_eq!(
+            Game::block(app, Face::PosY.neighbor(cell)),
+            Some(BlockId::AIR),
+            "never redirected above"
+        );
+    }
 }

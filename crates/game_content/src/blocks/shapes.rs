@@ -250,6 +250,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         }
         Component::Orientable { .. }
         | Component::Half
+        | Component::Slab
         | Component::Replaceable
         | Component::RequiresSupport { .. }
         | Component::Connects { .. }
@@ -257,10 +258,19 @@ pub(super) fn problem(component: &Component) -> Option<String> {
     }
 }
 
+/// `shape` and itself flipped top to bottom: a double slab's (two halves make the full cube).
+fn doubled(shape: &Shape) -> Result<Shape, String> {
+    let flipped = shape.turned(CellTurn::FLIP_Y).ok_or_else(|| {
+        "a collision box rising past the cell cannot make a double slab (it would be flipped)"
+            .to_owned()
+    })?;
+    shape.union(&flipped).map_err(|error| error.to_string())
+}
+
 /// The turn of a state from its reserved properties' values: `half=top` flips it, then
 /// `facing` or `axis` orients it (the local frame's front is `north`, its up `y`).
 fn turn_of(values: &BTreeMap<&str, &str>) -> CellTurn {
-    let flip = if values.get("half") == Some(&"top") {
+    let flip = if values.get("half") == Some(&"top") || values.get("slab") == Some(&"top") {
         CellTurn::FLIP_Y
     } else {
         CellTurn::IDENTITY
@@ -361,6 +371,7 @@ fn state_shapes(
             Component::Support { faces: f } => faces = Some(f),
             Component::Orientable { .. }
             | Component::Half
+            | Component::Slab
             | Component::Replaceable
             | Component::RequiresSupport { .. }
             | Component::Connects { .. }
@@ -388,6 +399,27 @@ fn state_shapes(
                 .collect(),
         )
         .map_err(|error| error.to_string())?,
+    };
+    // A slab's shape is its lower half, which the double state completes into the full cube
+    // (review of B3-2b: the resolver finds a bottom slab's open face at half height and refuses
+    // a second click on a completed one because its top is then the cell's).
+    if values.contains_key("slab") {
+        let lower = |shape: &Shape| shape.boxes().iter().all(|one| one.max[1] <= GRID / 2);
+        if !lower(&collision) || !lower(&selection) {
+            return Err("a slab's `shape` is its lower half: every box within y 0 to 8".to_owned());
+        }
+    }
+    let (collision, selection) = if values.get("slab") == Some(&"double") {
+        let (collision, selection) = (doubled(&collision)?, doubled(&selection)?);
+        if !collision.is_full() || !selection.is_full() {
+            return Err(
+                "a slab's two halves must fill its cell: its lower half covers y 0 to 8 whole"
+                    .to_owned(),
+            );
+        }
+        (collision, selection)
+    } else {
+        (collision, selection)
     };
     let turn = turn_of(values);
     let collision = collision.turned(turn).ok_or_else(|| {

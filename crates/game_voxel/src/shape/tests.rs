@@ -236,3 +236,47 @@ proptest! {
         }
     }
 }
+
+/// Step B3-2b: two halves make the full cube (its fast path); a gap or a box rising past the
+/// cell does not.
+#[test]
+fn a_union_filling_the_cell_is_the_full_cube() {
+    let low = Shape::collision(vec![bx([0, 0, 0], [16, 8, 16])]).unwrap();
+    let high = Shape::collision(vec![bx([0, 8, 0], [16, 16, 16])]).unwrap();
+    assert!(low.union(&high).unwrap().is_full());
+    assert!(!low.covers_cell());
+    let thin = Shape::collision(vec![bx([0, 9, 0], [16, 16, 16])]).unwrap();
+    let gap = low.union(&thin).unwrap();
+    assert!(!gap.is_full() && !gap.covers_cell());
+    assert_eq!(gap.boxes().len(), 2);
+    let post = Shape::collision(vec![bx([0, 8, 0], [16, 24, 16])]).unwrap();
+    let tall = low.union(&post).unwrap();
+    assert!(tall.covers_cell() && !tall.is_full(), "keeps its rise");
+    let many: Vec<_> = (0..5).map(|x| bx([x, 0, 0], [x + 1, 1, 1])).collect();
+    let more: Vec<_> = (5..9).map(|x| bx([x, 0, 0], [x + 1, 1, 1])).collect();
+    assert_eq!(
+        Shape::collision(many)
+            .unwrap()
+            .union(&Shape::collision(more).unwrap()),
+        Err(ShapeError::TooManyBoxes)
+    );
+}
+
+/// A box in a cell, in simulation units: a sixteenth is 256 of them, the cell's corner is
+/// its block times 4096 (negative blocks included).
+#[test]
+fn a_box_is_placed_in_its_cell_exactly() {
+    use crate::{Aabb, BlockPos, SubBlockPos};
+    let slab_top = bx([0, 8, 0], [16, 16, 16]);
+    assert_eq!(
+        slab_top.aabb_in(BlockPos::new(-1, 2, 3)),
+        Aabb {
+            min: SubBlockPos::new(-4096, 2 * 4096 + 2048, 3 * 4096),
+            max: SubBlockPos::new(0, 3 * 4096, 4 * 4096),
+        }
+    );
+    assert_eq!(
+        Box16::FULL.aabb_in(BlockPos::new(5, -7, 0)),
+        Aabb::block(BlockPos::new(5, -7, 0))
+    );
+}

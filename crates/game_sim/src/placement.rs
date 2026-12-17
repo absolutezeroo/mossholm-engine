@@ -52,7 +52,9 @@ pub fn placement_state(
         let wanted = match property.name.as_str() {
             "facing" => facing(aim, property.values.iter().any(|value| value == "up")),
             "axis" => axis(face),
-            "half" => half(face, aim),
+            // `slab` (step B3-2b) is placed as a half; `double` only by completing a cell
+            // (`resolve_place`).
+            "half" | "slab" => half(face, aim),
             _ => continue,
         };
         let Some(value) = property

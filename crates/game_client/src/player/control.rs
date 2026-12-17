@@ -445,16 +445,15 @@ pub fn placeable_blocks(registry: &BlockRegistry) -> impl Iterator<Item = BlockI
 }
 
 /// Left click breaks the targeted block, right click places the selected block (its default
-/// state) against the targeted face, or into the targeted block's cell when it is replaceable,
-/// with the camera's aim (`aim::place_edit`): the edit for [`predict_edit`]. Reach was already
-/// checked by the aiming.
+/// state) by clicking the targeted face, with the camera's aim (`aim::place_edit`; where it
+/// goes is the shared resolver's call, ADR 0035): the edit for [`predict_edit`]. Reach was
+/// already checked by the aiming.
 fn edit_from_mouse(
     mouse: Res<'_, ButtonInput<MouseButton>>,
     windows: Query<'_, '_, &CursorOptions, With<PrimaryWindow>>,
     targeted: Res<'_, TargetedBlock>,
     selected: Res<'_, SelectedBlock>,
     blocks: Res<'_, Blocks>,
-    world: Res<'_, VoxelWorld>,
     cameras: Query<'_, '_, &OrbitCamera>,
 ) -> Option<Edit> {
     let grabbed = windows
@@ -465,12 +464,8 @@ fn edit_from_mouse(
         Some(Edit::Break { block: hit.block })
     } else if mouse.just_pressed(MouseButton::Right) {
         let orbit = cameras.single().ok()?;
-        let replaceable = world
-            .block(hit.block)
-            .is_some_and(|there| blocks.is(there, BlockFlags::REPLACEABLE));
         crate::player::aim::place_edit(
             &hit,
-            replaceable,
             placeable_blocks(&blocks).nth(selected.0)?,
             orbit.move_yaw(),
             orbit.pitch,

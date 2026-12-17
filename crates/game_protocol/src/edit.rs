@@ -19,10 +19,14 @@ use serde::{Deserialize, Serialize};
 pub enum Edit {
     /// Break `block`.
     Break { block: BlockPos },
-    /// Place `block` against `face` of `against`, i.e. at `face.neighbor(against)`. `block`
-    /// names the block's **default** state (the only `PLACEABLE` one, ADR 0033); `aim` says how
-    /// the player aimed, from which `game_sim::placement_state` chooses the state placed, on the
-    /// client to predict and on the server to decide (protocol v14, step B1-7).
+    /// Place `block` by clicking `face` of the **aimed cell** `against` (the cell whose
+    /// selection shape the ray hit, never rewritten by the client; ADR 0035, protocol v14).
+    /// `game_sim::resolve_place` decides where it goes (the aimed cell when the block replaces
+    /// or completes it, else the neighbour across `face`) and the state written, on the client
+    /// to predict and on the server to decide. `block` names the block's **default** state (the
+    /// only `PLACEABLE` one, ADR 0033); `aim` says how the player aimed (its hit point must lie
+    /// on `face` of the aimed block's selection), from which `game_sim::placement_state`
+    /// chooses the state placed (step B1-7).
     Place {
         against: BlockPos,
         face: Face,
@@ -31,9 +35,11 @@ pub enum Edit {
     },
 }
 
-/// How a placement was aimed (protocol v14, step B1-7, ADR 0033): the player's choice, so any
-/// value is valid and none needs checking; the server computes the state from it, never takes
-/// one from the client. 9 bytes at most on the wire.
+/// How a placement was aimed (protocol v14, step B1-7, ADR 0033): the player's choice; the
+/// server computes the state from it, never takes one from the client. Every value decodes;
+/// the rules check only that `hit` lies on the clicked face of the aimed block's selection
+/// (ADR 0035, step B3-2b: else the target changed since the click). 9 bytes at most on the
+/// wire.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
 pub struct PlaceAim {
     /// Where the ray entered the clicked block, in 1/256 of a block per axis (x, y, z) from
@@ -47,22 +53,37 @@ pub struct PlaceAim {
     pub pitch: i16,
 }
 
+impl PlaceAim {
+    /// The aim at the centre of `face` of a full cube, level, facing north: what a click on a
+    /// whole block's face sends from straight ahead (tools, bots and tests; the game sends
+    /// the real ray's point).
+    #[must_use]
+    pub const fn at_face_centre(face: game_voxel::Face) -> Self {
+        let hit = match face {
+            game_voxel::Face::NegX => [0, 128, 128],
+            game_voxel::Face::PosX => [255, 128, 128],
+            game_voxel::Face::NegY => [128, 0, 128],
+            game_voxel::Face::PosY => [128, 255, 128],
+            game_voxel::Face::NegZ => [128, 128, 0],
+            game_voxel::Face::PosZ => [128, 128, 255],
+        };
+        Self {
+            hit,
+            yaw: 0,
+            pitch: 0,
+        }
+    }
+}
+
 impl Edit {
-    /// The block the player aims at: reach is measured to it.
+    /// The block the player aims at: reach is measured to it. The cell a placement changes is
+    /// not a function of the message (ADR 0035): `game_sim::edit_cell` decides it from the
+    /// world (the aimed cell when it is replaced or completed, else its neighbour).
     #[must_use]
     pub const fn targeted(self) -> BlockPos {
         match self {
             Self::Break { block } => block,
             Self::Place { against, .. } => against,
-        }
-    }
-
-    /// The cell the edit changes.
-    #[must_use]
-    pub const fn cell(self) -> BlockPos {
-        match self {
-            Self::Break { block } => block,
-            Self::Place { against, face, .. } => face.neighbor(against),
         }
     }
 }
@@ -114,8 +135,10 @@ pub const VIEW_DISTANCE_MAX: u8 = 32;
 pub enum EditResult {
     /// Applied. Its `BlockChanged` was sent before this ack, on the same ordered channel.
     Accepted,
-    /// Refused: `pos` is the cell the edit would have changed and `actual` the server's block
-    /// there, which the client restores. `actual` is air when the server holds no block at
+    /// Refused: `pos` is the cell the edit changes once the server's checks decided it (a
+    /// placement's destination, ADR 0035), else the aimed cell (a refusal before the reach
+    /// names nothing the message did not), and `actual` the server's block there. The client
+    /// restores the cells it predicted itself. `actual` is air when the server holds no block at
     /// `pos` (outside the world or not loaded) or the client was not sent that chunk: the
     /// client holds none either, so it writes nothing.
     Rejected { pos: BlockPos, actual: BlockId },

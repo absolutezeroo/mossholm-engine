@@ -13,7 +13,9 @@
 //! plain values. The registry deduplicates them into shared tables
 //! (`registry/shapes.rs`), so a shape costs its boxes once whatever the number of states.
 
+use crate::spatial::fixed::{Aabb, SubBlockPos};
 use crate::spatial::raycast::Face;
+use crate::{BlockPos, SUB_BLOCK_SHIFT};
 
 /// Sixteenths in a block: the grid of a box's corners.
 pub const GRID: u8 = 16;
@@ -30,6 +32,28 @@ pub struct Box16 {
 }
 
 impl Box16 {
+    /// The box placed in `block`'s cell, in simulation units (1/4096 of a block; a sixteenth is
+    /// 256 of them, so the conversion is exact): what a player's box is tested against (step
+    /// B3-2b). `block` is inside the world (`is_in_world`): no overflow.
+    #[must_use]
+    pub fn aabb_in(self, block: BlockPos) -> Aabb {
+        const SIXTEENTH: i32 = 1 << (SUB_BLOCK_SHIFT - 4);
+        let corner = SubBlockPos::from_block(block);
+        let at = |base: i32, sixteenths: u8| base + i32::from(sixteenths) * SIXTEENTH;
+        Aabb {
+            min: SubBlockPos::new(
+                at(corner.x, self.min[0]),
+                at(corner.y, self.min[1]),
+                at(corner.z, self.min[2]),
+            ),
+            max: SubBlockPos::new(
+                at(corner.x, self.max[0]),
+                at(corner.y, self.max[1]),
+                at(corner.z, self.max[2]),
+            ),
+        }
+    }
+
     /// The whole cell.
     pub const FULL: Self = Self {
         min: [0; 3],
@@ -115,6 +139,46 @@ impl Shape {
     #[must_use]
     pub fn is_full(&self) -> bool {
         self.0 == [Box16::FULL]
+    }
+
+    /// Whether the boxes fill the whole cell together, whatever their split (two halves of a
+    /// slab do): counted on the 16³ grid, a box rising past the cell counting its part inside.
+    #[must_use]
+    pub fn covers_cell(&self) -> bool {
+        // One `u16` row of x bits per (y, z).
+        let mut rows = [0_u16; 256];
+        for one in &self.0 {
+            let (x0, x1) = (one.min[0], one.max[0].min(GRID));
+            let mask = (((1_u32 << x1) - (1_u32 << x0)) & 0xFFFF) as u16;
+            for y in one.min[1]..one.max[1].min(GRID) {
+                for z in one.min[2]..one.max[2].min(GRID) {
+                    if let Some(row) = rows.get_mut(usize::from(y) * 16 + usize::from(z)) {
+                        *row |= mask;
+                    }
+                }
+            }
+        }
+        rows.iter().all(|&row| row == u16::MAX)
+    }
+
+    /// The boxes of both shapes as one shape of the same role (both collision or both
+    /// selection: their boxes are valid for it), the full cube when they fill the cell
+    /// together (a slab's two halves make one cube, with its fast path); `TooManyBoxes` past
+    /// [`MAX_BOXES_PER_SHAPE`].
+    pub fn union(&self, other: &Self) -> Result<Self, ShapeError> {
+        let mut boxes: Vec<Box16> = self.0.iter().chain(&other.0).copied().collect();
+        boxes.sort_unstable();
+        boxes.dedup();
+        if boxes.len() > MAX_BOXES_PER_SHAPE {
+            return Err(ShapeError::TooManyBoxes);
+        }
+        let union = Self(boxes);
+        // A box rising past the cell keeps the union a collision shape, never a cube.
+        if union.covers_cell() && union.0.iter().all(|one| one.max[1] <= GRID) {
+            Ok(Self::full())
+        } else {
+            Ok(union)
+        }
     }
 }
 

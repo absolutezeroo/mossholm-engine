@@ -228,8 +228,10 @@ fn view_distance_bounds_are_a_valid_range() {
     }
 }
 
+/// The target is the aimed cell, for a break as for a placement (ADR 0035: where a placement
+/// lands is `game_sim::edit_cell`'s, decided from the world, not from the message).
 #[test]
-fn edit_cell_and_target() {
+fn edit_target() {
     let against = BlockPos::new(1, 2, 3);
     let place = Edit::Place {
         against,
@@ -238,9 +240,24 @@ fn edit_cell_and_target() {
         aim: PlaceAim::default(),
     };
     assert_eq!(place.targeted(), against);
-    assert_eq!(place.cell(), BlockPos::new(1, 1, 3));
-    let brk = Edit::Break { block: against };
-    assert_eq!((brk.targeted(), brk.cell()), (against, against));
+    assert_eq!(Edit::Break { block: against }.targeted(), against);
+}
+
+/// The aim of a click on a full block's face centre: the face's side at its own extreme
+/// (0, or 255 for the far side), the two other axes at the middle.
+#[test]
+fn an_aim_at_a_face_centre_lies_on_that_face() {
+    for (face, hit) in [
+        (Face::NegX, [0, 128, 128]),
+        (Face::PosX, [255, 128, 128]),
+        (Face::NegY, [128, 0, 128]),
+        (Face::PosY, [128, 255, 128]),
+        (Face::NegZ, [128, 128, 0]),
+        (Face::PosZ, [128, 128, 255]),
+    ] {
+        let aim = PlaceAim::at_face_centre(face);
+        assert_eq!((aim.hit, aim.yaw, aim.pitch), (hit, 0, 0), "{face:?}");
+    }
 }
 
 /// Golden bytes: if this snapshot changes, the wire format changed. Bump PROTOCOL_VERSION,

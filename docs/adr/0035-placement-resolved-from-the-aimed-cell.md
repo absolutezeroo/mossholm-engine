@@ -96,6 +96,32 @@ Chosen option: **3**.
 - Called into question if the resolver cannot tell two gestures apart from (aimed cell, face,
   hit) for a real block: then a generic gesture variant, through INV-06.
 
+## Amendment (2026-12-17): what step B3-2b settled
+
+Details the decision, changes none of it:
+
+- **A changed target is detected from the aim**: the hit point (`PlaceAim::hit`, 1/256 of the
+  aimed cell) must lie on the face named of one of the aimed state's selection boxes, within
+  4/256 of a block (the client's `f32` point near the world's edge; faces on the 1/16 grid are
+  16 units apart); otherwise `EditError::TargetChanged`. That is how the second of two clicks
+  completing one slab is refused (its top is no longer at half height) instead of placing a
+  slab above, and how a placement naming air is refused.
+- **Placing beside** a block still needs that block `SOLID`; replacing (`REPLACEABLE`) or
+  completing (the other half of the same slab, clicked on its open face, or placed into a
+  cell holding the other half) needs nothing of the aimed block.
+- **The support rule** stays B1's (`requires_support(side: below)`: a `SOLID` block below the
+  destination) until B3-5 compares footprints.
+- **The server** measures reach to the aimed cell first, then asks `game_sim::edit_cell` for
+  the destination (its chunk carries the modified-chunk caps; a destination out of the world
+  or unloaded is refused as such); a refusal names the destination once it is decided, else
+  the aimed cell. Never earlier: naming the destination of an out-of-reach or rate-limited
+  placement told a client whether any loaded block far away was full and the cell beyond it
+  free (review of B3-2b). `Edit::cell()` is removed.
+- **A slab** needs its lower half's `shape`, every box within y 0 to 8, filling the cell once
+  doubled: the open face at half height and the refused second click hold for every slab.
+- **The `slab` trait** is written for the bottom half: `top` is it flipped, `double` both
+  halves (the full cube when they fill the cell); `half` and `slab` on one block are refused.
+
 ## Open points and references
 
 - The smallest experiment that could refute it (the study): the resolver and the shape-aware
