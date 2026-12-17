@@ -2,7 +2,7 @@
 //! decide between A and B") on one slab type, and the rules around them.
 
 use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
-use game_voxel::{ChunkPos, ChunkStorage, SubBlockPos};
+use game_voxel::{ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::*;
 
@@ -565,4 +565,278 @@ fn a_needed_support_is_compared_with_the_offered_one() {
         place(stone_at, "mossholm:daisy", 255),
         Err(EditError::NoSupport)
     );
+}
+
+/// Step B3-6b: the aim's hit is checked against the corner the aimed stairs form. Facing
+/// north with one facing east behind it, the upper step is only the back left quarter: a hit
+/// on the upper step's top at the back right is off the shape (`TargetChanged`), one at the
+/// back left is on it; straight, both are.
+#[test]
+fn the_hit_is_checked_against_the_corner_the_stairs_form() {
+    let registry = game_content::load_core_pack(
+        CORE_DIR,
+        CORE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+            (
+                "stairs.ron",
+                "(color: (1, 1, 1), components: [orientable(family: horizontal), half, corners, \
+                 shape(collision: boxes([(0, 0, 0, 16, 8, 16), (0, 8, 8, 16, 16, 16)]))])",
+            ),
+            ("stone.ron", "(color: (1, 1, 1))"),
+        ],
+    )
+    .unwrap();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    let stone = id("mossholm:stone");
+    let mut world = VoxelWorld::default();
+    world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+    let at = BlockPos::new(1, 1, 1);
+    world.set_block(at, id("mossholm:stairs[facing=north,half=bottom]"));
+    let place = |world: &VoxelWorld, x: u8| {
+        resolve_place(
+            world,
+            &registry,
+            at,
+            Face::PosY,
+            stone,
+            &PlaceAim {
+                hit: [x, 255, 220],
+                yaw: 0,
+                pitch: 0,
+            },
+            &[],
+        )
+        .map(|resolution| resolution.pos)
+    };
+    assert_eq!(place(&world, 200), Ok(Face::PosY.neighbor(at)));
+    assert_eq!(place(&world, 60), Ok(Face::PosY.neighbor(at)));
+    world.set_block(
+        Face::PosZ.neighbor(at),
+        id("mossholm:stairs[facing=east,half=bottom]"),
+    );
+    assert_eq!(place(&world, 200), Err(EditError::TargetChanged));
+    assert_eq!(place(&world, 60), Ok(Face::PosY.neighbor(at)));
+    assert_eq!(
+        selection_in(&world, &registry, world.block(at).unwrap(), at),
+        registry.selection_at(
+            world.block(at).unwrap(),
+            Some(game_voxel::Corner::OuterLeft)
+        )
+    );
+}
+
+/// Step B3-6b (review of B3-6a): an edit changing the corner a neighbour forms is refused when
+/// that neighbour would then hold a player. Stairs facing north with one facing east behind
+/// are an outer corner (upper step only on the back left); breaking the one behind makes them
+/// straight, whose upper step covers the back right, where a player stands: refused. A stair
+/// placed in front, facing east, makes them an inner corner, which adds the front left.
+#[test]
+fn an_edit_never_turns_a_neighbours_corner_around_a_player() {
+    let registry = game_content::load_core_pack(
+        CORE_DIR,
+        CORE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+            (
+                "stairs.ron",
+                "(color: (1, 1, 1), components: [orientable(family: horizontal), half, corners, \
+                 shape(collision: boxes([(0, 0, 0, 16, 8, 16), (0, 8, 8, 16, 16, 16)]))])",
+            ),
+            ("stone.ron", "(color: (1, 1, 1))"),
+        ],
+    )
+    .unwrap();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    let (north, east) = (
+        id("mossholm:stairs[facing=north,half=bottom]"),
+        id("mossholm:stairs[facing=east,half=bottom]"),
+    );
+    let at = BlockPos::new(1, 1, 1);
+    let mut world = VoxelWorld::default();
+    world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+    world.set_block(at, north);
+    world.set_block(Face::PosZ.neighbor(at), east);
+    // A small body in a quarter of the upper half: (x, z) in sixteenths of the cell.
+    let body = |x: i32, z: i32| {
+        let unit = SUB_BLOCK_UNITS / 16;
+        let corner = |dx: i32, dz: i32| {
+            SubBlockPos::new(
+                at.x * SUB_BLOCK_UNITS + dx * unit,
+                at.y * SUB_BLOCK_UNITS + 10 * unit,
+                at.z * SUB_BLOCK_UNITS + dz * unit,
+            )
+        };
+        Aabb {
+            min: corner(x, z),
+            max: SubBlockPos::new(
+                corner(x + 4, z + 4).x,
+                at.y * SUB_BLOCK_UNITS + 14 * unit,
+                corner(x + 4, z + 4).z,
+            ),
+        }
+    };
+    let back_right = body(10, 10);
+    let front_left = body(2, 2);
+    // Breaking the stair behind: straight again around the body at the back right.
+    let behind = Face::PosZ.neighbor(at);
+    assert!(neighbours_obstruct(
+        &world,
+        &registry,
+        behind,
+        BlockId::AIR,
+        &[back_right]
+    ));
+    assert!(!neighbours_obstruct(
+        &world,
+        &registry,
+        behind,
+        BlockId::AIR,
+        &[front_left]
+    ));
+    let mut cooldown = crate::EditCooldown::default();
+    assert_eq!(
+        crate::try_edit(
+            &mut world.clone(),
+            &registry,
+            crate::Edit::Break { block: behind },
+            &[back_right],
+            &mut cooldown,
+            crate::Tick(100),
+        ),
+        Err(EditError::ObstructedByPlayer)
+    );
+    assert!(
+        crate::try_edit(
+            &mut world.clone(),
+            &registry,
+            crate::Edit::Break { block: behind },
+            &[],
+            &mut cooldown,
+            crate::Tick(100),
+        )
+        .is_ok()
+    );
+    // Without the stair behind: one placed in front facing east makes an inner corner on the
+    // front left.
+    world.set_block(behind, BlockId::AIR);
+    let in_front = Face::NegZ.neighbor(at);
+    assert!(neighbours_obstruct(
+        &world,
+        &registry,
+        in_front,
+        east,
+        &[front_left]
+    ));
+    // The front right stays open (the back right is the straight shape's own upper step).
+    assert!(!neighbours_obstruct(
+        &world,
+        &registry,
+        in_front,
+        east,
+        &[body(10, 2)]
+    ));
+    assert!(!neighbours_obstruct(
+        &world,
+        &registry,
+        in_front,
+        id("mossholm:stone"),
+        &[front_left]
+    ));
+}
+
+/// Review of B3-6b: a placement is refused when its own corner, or a neighbour's new one,
+/// would hold a player; checked through `resolve_place`.
+#[test]
+fn a_placement_is_refused_when_a_corner_it_makes_holds_a_player() {
+    let registry = game_content::load_core_pack(
+        CORE_DIR,
+        CORE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+            (
+                "stairs.ron",
+                "(color: (1, 1, 1), components: [orientable(family: horizontal), half, corners, \
+                 shape(collision: boxes([(0, 0, 0, 16, 8, 16), (0, 8, 8, 16, 16, 16)]))])",
+            ),
+            ("stone.ron", "(color: (1, 1, 1))"),
+        ],
+    )
+    .unwrap();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    let stairs = registry
+        .default_state(registry.type_of("mossholm:stairs").unwrap())
+        .unwrap();
+    let (north, east) = (
+        id("mossholm:stairs[facing=north,half=bottom]"),
+        id("mossholm:stairs[facing=east,half=bottom]"),
+    );
+    let mut world = VoxelWorld::default();
+    world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+    for x in 0..4 {
+        for z in 0..4 {
+            world.set_block(BlockPos::new(x, 0, z), id("mossholm:stone"));
+        }
+    }
+    // A small body in the upper half of `cell`, over sixteenths `x..x + 4`, `z..z + 4`.
+    let body = |cell: BlockPos, x: i32, z: i32| {
+        let unit = SUB_BLOCK_UNITS / 16;
+        let at = |dx: i32, dy: i32, dz: i32| {
+            SubBlockPos::new(
+                cell.x * SUB_BLOCK_UNITS + dx * unit,
+                cell.y * SUB_BLOCK_UNITS + dy * unit,
+                cell.z * SUB_BLOCK_UNITS + dz * unit,
+            )
+        };
+        Aabb {
+            min: at(x, 10, z),
+            max: at(x + 4, 14, z + 4),
+        }
+    };
+    // Placed on the stone below `cell`, looking along `yaw`.
+    let place = |world: &VoxelWorld, cell: BlockPos, yaw: u16, players: &[Aabb]| {
+        resolve_place(
+            world,
+            &registry,
+            Face::NegY.neighbor(cell),
+            Face::PosY,
+            stairs,
+            &PlaceAim {
+                hit: [128, 255, 128],
+                yaw,
+                pitch: 0,
+            },
+            players,
+        )
+        .map(|resolution| registry.name(resolution.state).unwrap().to_owned())
+    };
+    // (a) A stair facing north at `a`; one placed in front of it facing east (looking west)
+    // makes it an inner corner over its front left, where a body is.
+    let a = BlockPos::new(1, 1, 2);
+    let mut with_a = world.clone();
+    with_a.set_block(a, north);
+    let in_front = Face::NegZ.neighbor(a);
+    assert_eq!(
+        place(&with_a, in_front, 16_384, &[]),
+        Ok("mossholm:stairs[facing=east,half=bottom]".to_owned())
+    );
+    assert_eq!(
+        place(&with_a, in_front, 16_384, &[body(a, 2, 2)]),
+        Err(EditError::ObstructedByPlayer)
+    );
+    // (b) A stair facing east at `b`; one placed behind it facing north (looking south) is
+    // itself an inner corner over its front left (straight, that quarter is the lower step).
+    let b = BlockPos::new(1, 1, 1);
+    let mut with_b = world.clone();
+    with_b.set_block(b, east);
+    let behind_b = Face::PosZ.neighbor(b);
+    assert_eq!(
+        place(&with_b, behind_b, 32_768, &[]),
+        Ok("mossholm:stairs[facing=north,half=bottom]".to_owned())
+    );
+    assert_eq!(
+        place(&with_b, behind_b, 32_768, &[body(behind_b, 2, 2)]),
+        Err(EditError::ObstructedByPlayer)
+    );
+    let _ = north;
 }

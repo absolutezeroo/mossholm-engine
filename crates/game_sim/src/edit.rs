@@ -11,7 +11,7 @@ mod resolve;
 
 pub use game_protocol::Edit;
 use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS};
-pub use resolve::{Resolution, resolve_place};
+pub use resolve::{Resolution, resolve_place, selection_in};
 
 use crate::{Tick, VoxelWorld};
 
@@ -70,7 +70,9 @@ pub enum EditError {
     NoSupport,
     #[error("target cell is occupied")]
     Occupied,
-    /// A player's box overlaps the collision boxes of the state the placement writes.
+    /// A player's box overlaps the collision boxes of the state the placement writes (with
+    /// the corner it forms there), or those a neighbour forming corners would take after the
+    /// edit, a placement's or a break's (step B3-6b).
     #[error("a player is in the way of the block placed")]
     ObstructedByPlayer,
     /// The aimed surface is not on the aimed block any more (it changed since the click, or
@@ -86,7 +88,8 @@ pub enum EditError {
 /// [`resolve_place`] decides (ADR 0035, step B3-2b: the aimed cell when the block replaces or
 /// completes it, else its neighbour; the state from [`crate::placement_state`] or a completed
 /// slab's; the incoming block's support; no player inside the collision boxes of the state
-/// written). Ids missing from the registry behave as [`BlockFlags::UNKNOWN_BLOCK`]: solid,
+/// written); neither a placement nor a break may turn a neighbour forming corners into a shape
+/// around a player (step B3-6b: `resolve::neighbours_obstruct`). Ids missing from the registry behave as [`BlockFlags::UNKNOWN_BLOCK`]: solid,
 /// never broken.
 ///
 /// `players` are the colliders of **all** players, the editor included. Standing exactly on
@@ -110,6 +113,11 @@ pub fn try_edit(
             }
             if !registry.is(old, BlockFlags::BREAKABLE) {
                 return Err(EditError::Unbreakable);
+            }
+            // A neighbour forming corners may become straight again around a player (step
+            // B3-6b).
+            if resolve::neighbours_obstruct(world, registry, block, BlockId::AIR, players) {
+                return Err(EditError::ObstructedByPlayer);
             }
             (block, BlockId::AIR)
         }

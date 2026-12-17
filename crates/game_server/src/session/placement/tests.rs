@@ -276,3 +276,33 @@ fn a_cell_under_the_feet_within_a_rising_boxs_reach_counts() {
         Placement::Stuck
     );
 }
+
+/// Review of B3-6b: a returning player on stairs forming corners waits for the neighbours
+/// their corner reads (here across a chunk border); a chunk that will never load counts as
+/// none, and a loaded one decides.
+#[test]
+fn stairs_forming_corners_wait_for_their_neighbours() {
+    let (registry, _) = registry();
+    let stairs = registry
+        .id_of("mossholm:cobblestone_stairs[facing=north,half=bottom]")
+        .unwrap();
+    assert!(registry.forms_corners(stairs));
+    let mut world = world(BlockId::AIR, 0);
+    let cell = BlockPos::new(31, 10, 4);
+    world.set_block(cell, stairs);
+    let on_it = SubBlockPos::new(31 * U + U / 2, 10 * U, 4 * U + U / 2);
+    assert_eq!(
+        place(&world, &registry, |_| false, on_it, 16),
+        Placement::Unknown
+    );
+    let beyond = ChunkPos::new(1, 0, 0);
+    assert_ne!(
+        place(&world, &registry, |chunk| chunk == beyond, on_it, 16),
+        Placement::Unknown
+    );
+    world.insert_chunk(beyond, ChunkStorage::default());
+    assert_ne!(
+        place(&world, &registry, |_| false, on_it, 16),
+        Placement::Unknown
+    );
+}

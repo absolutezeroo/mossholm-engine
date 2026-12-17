@@ -13,13 +13,19 @@ use game_voxel::{Aabb, SubBlockPos};
 const U: i32 = SUB_BLOCK_UNITS;
 const HALF: i32 = U / 2;
 
-/// Air, stone, a slab, stairs, a fence post (1.5 blocks high, 4 sixteenths wide) and a plant.
+/// Air, stone, a slab, stairs, stairs forming corners, a fence post (1.5 blocks high, 4
+/// sixteenths wide) and a plant.
 fn registry() -> BlockRegistry {
     game_content::load_core_pack(
         CORE_DIR,
         CORE_MANIFEST,
         &[
             ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+            (
+                "corner_stairs.ron",
+                "(color: (1, 1, 1), components: [orientable(family: horizontal), half, corners, \
+                 shape(collision: boxes([(0, 0, 0, 16, 8, 16), (0, 8, 8, 16, 16, 16)]))])",
+            ),
             (
                 "fence.ron",
                 "(opaque: false, color: (2, 2, 2), \
@@ -305,4 +311,44 @@ fn an_unknown_cell_within_a_rising_boxs_reach_freezes_sideways_moves() {
     let high = player_aabb(SubBlockPos::new(HALF, U - 100, HALF));
     assert!(!sweep(&world, &registry, high, SubBlockPos::new(300, 0, 0)).frozen);
     assert!(!overlaps_solid(&world, &registry, high));
+}
+
+/// Step B3-6b: stairs forming corners collide as the corner their neighbours make. A stair
+/// facing north with one facing east behind it is an outer corner on its left: its upper step
+/// is only the back left quarter, so a player falling on the back right lands on the lower
+/// step; without that neighbour it lands on the upper step.
+#[test]
+fn stairs_collide_as_the_corner_their_neighbours_make() {
+    let registry = registry();
+    let north = id(
+        &registry,
+        "mossholm:corner_stairs[facing=north,half=bottom]",
+    );
+    let east = id(&registry, "mossholm:corner_stairs[facing=east,half=bottom]");
+    // Over the back right quarter, clear of the left half.
+    let above = SubBlockPos::new(HALF + crate::PLAYER_HALF_WIDTH + 100, 2 * U, U * 3 / 4);
+    let fall = |world: &VoxelWorld| {
+        sweep(
+            world,
+            &registry,
+            player_aabb(above),
+            SubBlockPos::new(0, -2 * U, 0),
+        )
+        .moved
+        .y
+    };
+    let mut world = floor_world(&registry);
+    world.set_block(BlockPos::new(0, 0, 0), north);
+    assert_eq!(fall(&world), -U, "straight: feet on the upper step");
+    world.set_block(BlockPos::new(0, 0, 1), east);
+    assert_eq!(
+        fall(&world),
+        -(2 * U - HALF),
+        "outer corner: feet on the lower step"
+    );
+    // The same rule the server places a returning player with.
+    let feet = SubBlockPos::new(HALF + crate::PLAYER_HALF_WIDTH + 100, U * 3 / 4, U * 3 / 4);
+    assert!(!crate::overlaps_solid(&world, &registry, player_aabb(feet)));
+    world.set_block(BlockPos::new(0, 0, 1), id(&registry, "mossholm:stone"));
+    assert!(crate::overlaps_solid(&world, &registry, player_aabb(feet)));
 }

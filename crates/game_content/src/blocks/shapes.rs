@@ -39,7 +39,8 @@
 use std::collections::BTreeMap;
 
 use game_voxel::{
-    BlockTypeDef, Box16, CellTurn, Face, FaceSupport, GRID, Need, Shape, StateShapes,
+    BlockTypeDef, Box16, CellTurn, CornerShapes, Face, FaceSupport, Footprint, GRID, Need, Shape,
+    StateShapes,
 };
 use serde::Deserialize;
 
@@ -255,6 +256,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Slab
         | Component::Replaceable
         | Component::Connects { .. }
+        | Component::Corners
         | Component::Script { .. } => None,
         // Step B3-5a: the needed area, checked as a `support` face's.
         Component::RequiresSupport { side, area, .. } => match area {
@@ -322,6 +324,7 @@ fn declares_shapes(block: &BlockEntry) -> bool {
                 Component::Shape { .. }
                     | Component::Support { .. }
                     | Component::RequiresSupport { .. }
+                    | Component::Corners
             )
         })
 }
@@ -332,7 +335,7 @@ fn declares_shapes(block: &BlockEntry) -> bool {
 pub(super) fn compile(
     block: &BlockEntry,
     def: &BlockTypeDef,
-) -> Result<Vec<StateShapes>, Vec<ContentError>> {
+) -> Result<Compiled, Vec<ContentError>> {
     // An invalid component is `check`'s error, reported once at its line: nothing to compile.
     let invalid = block
         .components
@@ -340,14 +343,25 @@ pub(super) fn compile(
         .chain(block.permutations.iter().flat_map(|p| &p.components))
         .any(|placed| problem(&placed.component).is_some());
     if invalid || !declares_shapes(block) {
-        return Ok(Vec::new());
+        return Ok(Compiled::default());
     }
+    let forms_corners = block
+        .components
+        .iter()
+        .any(|placed| matches!(placed.component, Component::Corners));
     let mut shapes = Vec::new();
+    let mut corners = Vec::new();
     let mut errors = Vec::new();
     for (index, key) in def.state_keys().into_iter().enumerate() {
         let values = components::state_values(def, index);
         let components = components::of_state(block, def, index);
-        match state_shapes(block, &components, &values) {
+        let compiled = state_shapes(block, &components, &values).and_then(|mut state| {
+            if forms_corners {
+                corners.push(corner_variants(block, &components, &values, &mut state)?);
+            }
+            Ok(state)
+        });
+        match compiled {
             Ok(state) => shapes.push(state),
             Err(message) => {
                 // At the `shape` this state takes (the root's or a permutation's), found by
@@ -373,38 +387,109 @@ pub(super) fn compile(
         }
     }
     if errors.is_empty() {
-        Ok(shapes)
+        Ok(Compiled { shapes, corners })
     } else {
         Err(errors)
     }
 }
 
-/// One state's shapes from its components, turned by its properties' `values`.
-fn state_shapes(
+/// A type's compiled shapes: one set per state, and its corner variants (step B3-6a), both
+/// empty when it declares none.
+#[derive(Default)]
+pub(super) struct Compiled {
+    pub(super) shapes: Vec<StateShapes>,
+    pub(super) corners: Vec<[CornerShapes; 4]>,
+}
+
+/// Step B3-6a: the corner variants of a state of a block with `corners`, in `Corner::ALL`'s
+/// order, made in the local frame from its shapes (an outer corner on a side: the shape and
+/// itself turned so its back is on that side, in common; an inner one: both together), then
+/// turned as the state is. `state`'s occlusion and offered support are narrowed to what every
+/// variant shares (the two outer corners' common part, which each other variant holds), so
+/// what a neighbour reads never depends on the corner (no rule reads two cells away).
+fn corner_variants(
     block: &BlockEntry,
     components: &[&Component],
     values: &BTreeMap<&str, &str>,
-) -> Result<StateShapes, String> {
-    let (mut collision, mut selection, mut faces) = (None, None, None);
-    let mut requires = None;
+    state: &mut StateShapes,
+) -> Result<[CornerShapes; 4], String> {
+    let (mut collision, mut selection) = (None, None);
     for component in components {
-        match component {
-            Component::Shape {
-                collision: c,
-                selection: s,
-            } => (collision, selection) = (c.as_ref(), s.as_ref()),
-            Component::Support { faces: f } => faces = Some(f),
-            Component::RequiresSupport { side, area, .. } => {
-                requires = Some((*side, area.as_ref()));
-            }
-            Component::Orientable { .. }
-            | Component::Half
-            | Component::Slab
-            | Component::Replaceable
-            | Component::Connects { .. }
-            | Component::Script { .. } => {}
+        if let Component::Shape {
+            collision: c,
+            selection: s,
+        } = component
+        {
+            (collision, selection) = (c.as_ref(), s.as_ref());
         }
     }
+    let (collision, selection) = local_shapes(block, collision, selection, values)?;
+    let turn = turn_of(values);
+    // A quarter counter-clockwise from above brings the back (+Z) to the right (+X); three
+    // bring it to the left.
+    let made = |shape: &Shape, quarters: u8, outer: bool| -> Result<Shape, String> {
+        let turned = shape
+            .turned(CellTurn::about_y(quarters))
+            .ok_or_else(|| "a corner's shape cannot turn about the vertical".to_owned())?;
+        let combined = if outer {
+            shape.intersection(&turned)
+        } else {
+            shape.union(&turned)
+        }
+        .map_err(|error| format!("a corner of this shape: {error}"))?;
+        combined.turned(turn).ok_or_else(|| {
+            "a corner's collision rising past the cell cannot turn with this state".to_owned()
+        })
+    };
+    let variant = |quarters: u8, outer: bool| -> Result<CornerShapes, String> {
+        Ok(CornerShapes {
+            collision: made(&collision, quarters, outer)?,
+            selection: made(&selection, quarters, outer)?,
+        })
+    };
+    let (outer_left, outer_right) = (variant(3, true)?, variant(1, true)?);
+    let (inner_left, inner_right) = (variant(3, false)?, variant(1, false)?);
+    let shared = |left: &Shape, right: &Shape| {
+        left.intersection(right)
+            .map_err(|error| format!("a corner of this shape: {error}"))
+    };
+    let common_collision = shared(&outer_left.collision, &outer_right.collision)?;
+    let common_selection = shared(&outer_left.selection, &outer_right.selection)?;
+    for (face, slot) in Face::ALL.into_iter().zip(state.support.iter_mut()) {
+        *slot = narrowed(*slot, common_collision.face_support(face));
+    }
+    for face in Face::ALL {
+        if common_selection.face_support(face) != FaceSupport::Full {
+            state.occludes &= !(1 << face as u8);
+        }
+    }
+    Ok([outer_left, outer_right, inner_left, inner_right])
+}
+
+/// The part of a face both supports offer.
+fn narrowed(one: FaceSupport, other: FaceSupport) -> FaceSupport {
+    match (one, other) {
+        (FaceSupport::None, _) | (_, FaceSupport::None) => FaceSupport::None,
+        (FaceSupport::Full, kept) | (kept, FaceSupport::Full) => kept,
+        (FaceSupport::Footprint(a), FaceSupport::Footprint(b)) => {
+            let mut rows = a.0;
+            for (row, other_row) in rows.iter_mut().zip(b.0) {
+                *row &= other_row;
+            }
+            FaceSupport::of_footprint(Footprint(rows))
+        }
+    }
+}
+
+/// A state's collision and selection in the local frame, before its turn: the `shape`
+/// written (`collision` and `selection` specs) or the defaults, a slab's checks and its
+/// double state.
+fn local_shapes(
+    block: &BlockEntry,
+    collision: Option<&ShapeSpec>,
+    selection: Option<&ShapeSpec>,
+    values: &BTreeMap<&str, &str>,
+) -> Result<(Shape, Shape), String> {
     let collision = match collision {
         Some(spec) => shape_of(spec, false)?,
         None if block.solid => Shape::full(),
@@ -448,6 +533,37 @@ fn state_shapes(
     } else {
         (collision, selection)
     };
+    Ok((collision, selection))
+}
+
+/// One state's shapes from its components, turned by its properties' `values`.
+fn state_shapes(
+    block: &BlockEntry,
+    components: &[&Component],
+    values: &BTreeMap<&str, &str>,
+) -> Result<StateShapes, String> {
+    let (mut collision, mut selection, mut faces) = (None, None, None);
+    let mut requires = None;
+    for component in components {
+        match component {
+            Component::Shape {
+                collision: c,
+                selection: s,
+            } => (collision, selection) = (c.as_ref(), s.as_ref()),
+            Component::Support { faces: f } => faces = Some(f),
+            Component::RequiresSupport { side, area, .. } => {
+                requires = Some((*side, area.as_ref()));
+            }
+            Component::Orientable { .. }
+            | Component::Half
+            | Component::Slab
+            | Component::Replaceable
+            | Component::Connects { .. }
+            | Component::Corners
+            | Component::Script { .. } => {}
+        }
+    }
+    let (collision, selection) = local_shapes(block, collision, selection, values)?;
     let turn = turn_of(values);
     let collision = collision.turned(turn).ok_or_else(|| {
         "a collision box rising past the cell cannot turn with this state (only the vertical \

@@ -15,7 +15,9 @@
 //!    neighbour across its needed face offers a support covering its needed area, step B3-5a),
 //!    never "the cell behind along the ray";
 //! 4. that no player's box overlaps the **collision boxes of the state written** (a player
-//!    standing on a bottom slab keeps its top half free from beside; one inside it blocks it).
+//!    standing on a bottom slab keeps its top half free from beside; one inside it blocks it),
+//!    read with the corner it forms there, nor those a horizontal neighbour forming corners
+//!    takes once it is written ([`neighbours_obstruct`], step B3-6b).
 //!
 //! A refusal never writes elsewhere: a cell changed between the click and the decision is
 //! refused as it now is, never redirected to a neighbour. The aim's hit point must lie on the
@@ -24,7 +26,9 @@
 //! height) is refused, never placed above it.
 
 use game_protocol::PlaceAim;
-use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Face, face_axis};
+use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Face, Shape, face_axis};
+
+use crate::collision_in;
 
 use super::{EditError, loaded_block};
 use crate::VoxelWorld;
@@ -69,7 +73,7 @@ pub fn resolve_place(
         return Err(EditError::NotPlaceable(block));
     }
     let aimed = loaded_block(world, against)?;
-    if !hit_on_selection(registry, aimed, face, aim.hit) {
+    if !hit_on_selection(selection_in(world, registry, aimed, against), face, aim.hit) {
         return Err(EditError::TargetChanged);
     }
     let incoming = crate::placement_state(registry, block, face, aim);
@@ -99,24 +103,90 @@ pub fn resolve_place(
             return Err(EditError::NoSupport);
         }
     }
-    let obstructed = registry.collision(state).boxes().iter().any(|one| {
-        let body = one.aabb_in(pos);
-        players.iter().any(|player| player.overlaps(body))
-    });
-    if obstructed {
+    // The state written, with the corner it forms there (step B3-6b).
+    let obstructed = collision_in(world, registry, state, pos)
+        .boxes()
+        .iter()
+        .any(|one| {
+            let body = one.aabb_in(pos);
+            players.iter().any(|player| player.overlaps(body))
+        });
+    if obstructed || neighbours_obstruct(world, registry, pos, state, players) {
         return Err(EditError::ObstructedByPlayer);
     }
     Ok(Resolution { pos, state })
 }
 
+/// Whether writing `written` in `pos` would turn a horizontal neighbour forming corners into
+/// a shape overlapping a player (step B3-6b, review of B3-6a): an edit changes the corner its
+/// neighbours form (a stair behind one broken makes it straight again, one placed in front
+/// makes it an inner corner), and the boxes they then have are checked against the players
+/// as the written block's are, so no edit puts a box around a player. Only blocks forming
+/// corners are looked at; the corner is read as it will be once `written` is there.
+pub(crate) fn neighbours_obstruct(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    pos: BlockPos,
+    written: BlockId,
+    players: &[Aabb],
+) -> bool {
+    if players.is_empty() {
+        return false;
+    }
+    [Face::NegX, Face::PosX, Face::NegZ, Face::PosZ]
+        .into_iter()
+        .any(|face| {
+            let cell = face.neighbor(pos);
+            let Some(block) = world
+                .block(cell)
+                .filter(|&block| registry.forms_corners(block))
+            else {
+                return false;
+            };
+            let corner = registry.corner_at(block, |side| {
+                let next = side.neighbor(cell);
+                if next == pos {
+                    Some(written)
+                } else {
+                    world.block(next)
+                }
+            });
+            registry
+                .collision_at(block, corner)
+                .boxes()
+                .iter()
+                .any(|one| {
+                    let body = one.aabb_in(cell);
+                    players.iter().any(|player| player.overlaps(body))
+                })
+        })
+}
+
+/// The selection shape of `block` in `cell`: the corner it forms with its neighbours when it
+/// forms corners (step B3-6b, as the client's aim reads it), else its own.
+#[must_use]
+pub fn selection_in<'r>(
+    world: &VoxelWorld,
+    registry: &'r BlockRegistry,
+    block: BlockId,
+    cell: BlockPos,
+) -> &'r Shape {
+    if !registry.forms_corners(block) {
+        return registry.selection(block);
+    }
+    let corner = registry.corner_at(block, |face| world.block(face.neighbor(cell)));
+    registry.selection_at(block, corner)
+}
+
 /// Whether `hit` (1/256 of the aimed cell per axis, 255 its far side) lies on `face` of one of
-/// `aimed`'s selection boxes, within [`HIT_TOLERANCE`] (air has none: never).
-fn hit_on_selection(registry: &BlockRegistry, aimed: BlockId, face: Face, hit: [u8; 3]) -> bool {
+/// the aimed cell's selection boxes (`selection`), within [`HIT_TOLERANCE`] (air has none:
+/// never).
+fn hit_on_selection(selection: &Shape, face: Face, hit: [u8; 3]) -> bool {
     let (axis, positive) = face_axis(face);
     // Sixteenths to 1/256, the cell's far side written 255.
     let units = |sixteenths: u8| (i32::from(sixteenths) * 16).min(255);
     let near = |value: u8, target: i32| (i32::from(value) - target).abs() <= HIT_TOLERANCE;
-    registry.selection(aimed).boxes().iter().any(|one| {
+    selection.boxes().iter().any(|one| {
         let plane = units(if positive {
             one.max[axis]
         } else {

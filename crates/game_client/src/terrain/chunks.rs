@@ -317,7 +317,8 @@ pub fn block_or_air(world: &VoxelWorld, pos: BlockPos) -> BlockId {
 /// What stops the camera in `pos` (step B3-3, ADR 0034): its block's collision shape, so the
 /// camera sees past a slab's empty half or a plant and stops at a wall. `Unknown` in an
 /// unloaded chunk (the camera's ray stops there without a hit). A box rising past its cell
-/// (a fence's post) counts only within its own cell.
+/// (a fence's post) counts only within its own cell. A block forming corners stops it as the
+/// corner its neighbours make (step B3-6c, the simulation's `collision_in`).
 pub fn collision_cell<'r>(
     world: &VoxelWorld,
     registry: &'r BlockRegistry,
@@ -326,7 +327,7 @@ pub fn collision_cell<'r>(
     let Some(block) = world.block(pos) else {
         return RayCell::Unknown;
     };
-    let collision = registry.collision(block);
+    let collision = game_sim::collision_in(world, registry, block, pos);
     if collision.is_full() {
         RayCell::Full
     } else if collision.is_empty() {
@@ -338,7 +339,8 @@ pub fn collision_cell<'r>(
 
 /// What the crosshair can select in `pos` (step B3-2a, ADR 0034): its block's selection shape
 /// (any block but air, solid or not: a flower is selectable; a slab only in its own half).
-/// `Unknown` in an unloaded chunk, so the ray stops there.
+/// `Unknown` in an unloaded chunk, so the ray stops there. A block forming corners is aimed at
+/// as the corner its neighbours make (step B3-6c, the resolver's `selection_in`).
 pub fn ray_cell<'r>(world: &VoxelWorld, registry: &'r BlockRegistry, pos: BlockPos) -> RayCell<'r> {
     let Some(block) = world.block(pos) else {
         return RayCell::Unknown;
@@ -346,7 +348,7 @@ pub fn ray_cell<'r>(world: &VoxelWorld, registry: &'r BlockRegistry, pos: BlockP
     if block == BlockId::AIR {
         return RayCell::Empty;
     }
-    let selection = registry.selection(block);
+    let selection = game_sim::selection_in(world, registry, block, pos);
     if selection.is_full() {
         RayCell::Full
     } else if selection.is_empty() {

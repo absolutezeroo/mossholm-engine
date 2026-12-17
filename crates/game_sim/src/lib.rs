@@ -16,11 +16,12 @@ mod test_app;
 pub use ambiguity::{Ambiguity, ambiguities};
 pub use edit::{
     Applied, EDIT_COOLDOWN_TICKS, EDIT_REACH, EYE_HEIGHT, Edit, EditCooldown, EditError,
-    Resolution, edit_cell, resolve_place, try_edit,
+    Resolution, edit_cell, resolve_place, selection_in, try_edit,
 };
 pub use game_protocol::PlaceAim;
 pub use physics::collision::{
-    Collide, MoveResult, RISE, block_collides, move_aabb, overlaps_solid, rising_cells,
+    Collide, MoveResult, RISE, block_collides, collision_in, move_aabb, overlaps_solid,
+    rising_cells,
 };
 pub use physics::movement::{PlayerInput, PrevSimPos, SimPos, SimVel, player_bundle};
 pub use physics::player::{

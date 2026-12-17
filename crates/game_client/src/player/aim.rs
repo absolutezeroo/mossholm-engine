@@ -71,7 +71,7 @@ fn draw_target(
         return;
     };
     let corner = block_min(hit.block);
-    for one in blocks.0.selection(block).boxes() {
+    for one in game_sim::selection_in(&world, &blocks.0, block, hit.block).boxes() {
         let min = Vec3::from(one.min.map(f32::from)) / 16.0;
         let max = Vec3::from(one.max.map(f32::from)) / 16.0;
         // Slightly larger than the box to avoid z-fighting with its faces.

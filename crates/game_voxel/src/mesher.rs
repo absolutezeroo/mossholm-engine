@@ -315,7 +315,9 @@ pub(super) fn occludes_all(registry: &BlockRegistry, block: BlockId) -> bool {
 /// cube's face (a slab's side shows the texture's lower half), no AO (every corner open). A
 /// box face on the cell's boundary is hidden when the neighbour occludes the face it touches;
 /// a face inside the cell (a slab's top) is always drawn. Faces between two boxes of one
-/// shape are not culled (hidden inside the block: overdraw only).
+/// shape are not culled (hidden inside the block: overdraw only). A block forming corners is
+/// drawn as the corner its neighbours make (step B3-6c: they lie in the padded sample, as the
+/// simulation reads them in the world).
 pub(super) fn push_boxes(
     mesh: &mut ChunkMesh,
     padded: &PaddedChunk,
@@ -325,7 +327,12 @@ pub(super) fn push_boxes(
     block: BlockId,
 ) {
     let appearance = appearances.get(block);
-    for one in registry.selection(block).boxes() {
+    let corner = if registry.forms_corners(block) {
+        registry.corner_at(block, |face| Some(padded.get(add(p, face.offset()))))
+    } else {
+        None
+    };
+    for one in registry.selection_at(block, corner).boxes() {
         let lo = one.min.map(|c| f32::from(c) / 16.0);
         let hi = one.max.map(|c| f32::from(c) / 16.0);
         for axes in &FACES {

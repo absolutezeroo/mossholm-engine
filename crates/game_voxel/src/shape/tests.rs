@@ -306,3 +306,84 @@ fn a_support_covers_the_needs_inside_it() {
         assert_eq!(offered.covers(needed), covers, "{offered:?} {needed:?}");
     }
 }
+
+/// Volume of a box in cubic sixteenths.
+fn volume(one: Box16) -> u32 {
+    (0..3)
+        .map(|axis| u32::from(one.max[axis] - one.min[axis]))
+        .product()
+}
+
+proptest! {
+    /// Step B3-6a: a box minus another is the parts of it outside the other, disjoint, and
+    /// together with the common part they make the whole box.
+    #[test]
+    fn a_box_minus_another_keeps_exactly_what_lies_outside(one in any_box(), other in any_box()) {
+        let parts = one.minus(other);
+        let common = one.intersection(other);
+        let kept: u32 = parts.iter().map(|&part| volume(part)).sum();
+        prop_assert_eq!(kept + common.map_or(0, volume), volume(one));
+        for (index, &part) in parts.iter().enumerate() {
+            prop_assert!(part.intersection(other).is_none());
+            prop_assert_eq!(part.intersection(one), Some(part));
+            for &later in parts.get(index + 1..).unwrap_or_default() {
+                prop_assert!(part.intersection(later).is_none());
+            }
+        }
+    }
+
+    /// Step B3-6a: a union's boxes never overlap, and it covers both shapes exactly.
+    #[test]
+    fn a_union_is_drawn_from_disjoint_boxes(a in any_box(), b in any_box()) {
+        let (one, two) = (
+            Shape::selection(vec![a]).unwrap(),
+            Shape::selection(vec![b]).unwrap(),
+        );
+        let union = one.union(&two).unwrap();
+        let boxes = union.boxes();
+        let total: u32 = boxes.iter().map(|&one| volume(one)).sum();
+        let expected = volume(a) + volume(b) - a.intersection(b).map_or(0, volume);
+        if !union.is_full() {
+            prop_assert_eq!(total, expected);
+            for (index, &one) in boxes.iter().enumerate() {
+                for &later in boxes.get(index + 1..).unwrap_or_default() {
+                    prop_assert!(one.intersection(later).is_none());
+                }
+            }
+        }
+        let common = one.intersection(&two).unwrap();
+        prop_assert_eq!(
+            common.boxes().iter().map(|&one| volume(one)).sum::<u32>(),
+            a.intersection(b).map_or(0, volume)
+        );
+    }
+}
+
+/// A collision box: its bottom inside the cell, its top up to [`MAX_COLLISION_TOP`].
+fn any_collision_box() -> impl Strategy<Value = Box16> {
+    (any_box(), 0_u8..=8).prop_map(|(one, rise)| {
+        let mut one = one;
+        if one.max[1] == GRID {
+            one.max[1] += rise;
+        }
+        one
+    })
+}
+
+proptest! {
+    /// Review of B3-6a: a union of collision shapes is a valid collision shape, boxes rising
+    /// past the cell included (a part cut from one could lie wholly above the cell).
+    #[test]
+    fn a_union_of_collision_shapes_stays_a_collision_shape(
+        a in proptest::collection::vec(any_collision_box(), 1..4),
+        b in proptest::collection::vec(any_collision_box(), 1..4),
+    ) {
+        let (one, two) = (Shape::collision(a).unwrap(), Shape::collision(b).unwrap());
+        if let Ok(union) = one.union(&two) {
+            prop_assert!(Shape::collision(union.boxes().to_vec()).is_ok(), "{union:?}");
+        }
+        if let Ok(common) = one.intersection(&two) {
+            prop_assert!(Shape::collision(common.boxes().to_vec()).is_ok(), "{common:?}");
+        }
+    }
+}

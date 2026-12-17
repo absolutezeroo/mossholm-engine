@@ -189,6 +189,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         connects,
         support_on,
         shapes: Vec::new(),
+        corners: Vec::new(),
     };
     if let Some(key) = def
         .state_keys()
@@ -201,8 +202,12 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         }]);
     }
     // Step B3-1b: the states' shapes, once the states are known.
-    let shapes = super::shapes::compile(block, &def)?;
-    Ok(BlockTypeDef { shapes, ..def })
+    let compiled = super::shapes::compile(block, &def)?;
+    Ok(BlockTypeDef {
+        shapes: compiled.shapes,
+        corners: compiled.corners,
+        ..def
+    })
 }
 
 #[cfg(test)]

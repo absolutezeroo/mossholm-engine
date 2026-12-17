@@ -109,6 +109,12 @@ pub enum Component {
         #[serde(deserialize_with = "shapes::unique_faces")]
         faces: BTreeMap<LocalFace, SupportSpec>,
     },
+    /// The block forms corners with its neighbours, as stairs do (step B3-6a, ADR 0034's
+    /// connections, derived when read): its four corner variants are made at load from its
+    /// shape (an outer corner is the shape and the same turned a quarter in common, an inner
+    /// one both together), and `BlockRegistry::corner_at` picks one from the front and back
+    /// neighbours. Needs `orientable(family: horizontal)`. Per type (root list only).
+    Corners,
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     Script {
         id: String,
@@ -185,7 +191,8 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::RequiresSupport { .. }
         | Component::Connects { .. }
         | Component::Shape { .. }
-        | Component::Support { .. } => Scope::Shared,
+        | Component::Support { .. }
+        | Component::Corners => Scope::Shared,
         Component::Script { .. } => Scope::Server,
     }
 }
@@ -202,6 +209,7 @@ impl Component {
             Self::Connects { .. } => "connects".to_owned(),
             Self::Shape { .. } => "shape".to_owned(),
             Self::Support { .. } => "support".to_owned(),
+            Self::Corners => "corners".to_owned(),
             Self::Script { id, .. } => format!("script({id})"),
         }
     }
@@ -216,6 +224,7 @@ impl Component {
                 | Self::Slab
                 | Self::RequiresSupport { .. }
                 | Self::Connects { .. }
+                | Self::Corners
         )
     }
 
@@ -249,6 +258,7 @@ impl Component {
             | Self::Connects { .. }
             | Self::Shape { .. }
             | Self::Support { .. }
+            | Self::Corners
             | Self::Script { .. } => None,
         }
     }
@@ -312,6 +322,7 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::RequiresSupport { .. }
             | Component::Shape { .. }
             | Component::Support { .. }
+            | Component::Corners
             | Component::Script { .. } => {}
         }
     }
@@ -464,6 +475,24 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
             "components".to_owned(),
             "a `slab` needs the `shape` of its lower half (for example \
              `shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))`)"
+                .to_owned(),
+        ));
+    }
+    // Corners are chosen from the facings of neighbours (step B3-6a).
+    let horizontal = block.components.iter().any(|placed| {
+        matches!(
+            placed.component,
+            Component::Orientable {
+                family: Family::Horizontal
+            }
+        )
+    });
+    if has("corners") && !horizontal {
+        errors.push(error(
+            None,
+            "components".to_owned(),
+            "`corners` needs `orientable(family: horizontal)`: a corner is chosen from the \
+             facings of the block and its neighbours"
                 .to_owned(),
         ));
     }

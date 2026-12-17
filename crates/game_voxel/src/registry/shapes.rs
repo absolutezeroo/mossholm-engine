@@ -6,8 +6,9 @@
 //!
 //! The order is deterministic, so a registry rebuilt from the same definitions (a client's,
 //! from the snapshot) has the same tables: [`Shape::EMPTY`] and the full cube first (indexes
-//! [`EMPTY_SHAPE`] and [`FULL_SHAPE`], the fast paths), then the declared sets in type and
-//! state order, then the flags' sets in id order.
+//! [`EMPTY_SHAPE`] and [`FULL_SHAPE`], the fast paths), then type by type its declared sets
+//! in state order followed by its corner variants' shapes (step B3-6a: per state, per corner,
+//! collision then selection), then the flags' sets in id order.
 
 use std::collections::BTreeMap;
 
@@ -73,7 +74,7 @@ impl Default for ShapeTables {
 }
 
 impl ShapeTables {
-    fn intern_shape(&mut self, shape: &Shape) -> Result<u16, TooManyShapes> {
+    pub(super) fn intern_shape(&mut self, shape: &Shape) -> Result<u16, TooManyShapes> {
         intern(&mut self.shapes, &mut self.shape_index, shape)
     }
 

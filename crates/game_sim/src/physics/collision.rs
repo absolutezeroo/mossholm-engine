@@ -3,7 +3,8 @@
 //! Pure functions, no Bevy: the client prediction and the server run exactly this code.
 
 use game_voxel::{
-    Aabb, BlockId, BlockPos, BlockRegistry, GRID, MAX_COLLISION_TOP, SUB_BLOCK_UNITS, SubBlockPos,
+    Aabb, BlockId, BlockPos, BlockRegistry, GRID, MAX_COLLISION_TOP, SUB_BLOCK_UNITS, Shape,
+    SubBlockPos,
 };
 
 use crate::VoxelWorld;
@@ -90,7 +91,7 @@ pub fn move_aabb(
                 };
             }
             Some(block) if collide == Collide::Blocks => {
-                push_boxes(registry, block, cell, false, &mut solids);
+                push_boxes(world, registry, block, cell, false, &mut solids);
             }
             Some(_) => {}
         }
@@ -107,7 +108,7 @@ pub fn move_aabb(
                         ..MoveResult::default()
                     };
                 }
-                Some(block) => push_boxes(registry, block, cell, true, &mut solids),
+                Some(block) => push_boxes(world, registry, block, cell, true, &mut solids),
             }
         }
     }
@@ -135,11 +136,11 @@ pub fn overlaps_solid(world: &VoxelWorld, registry: &BlockRegistry, aabb: Aabb) 
         !cell.is_in_world()
             || world
                 .block(cell)
-                .is_none_or(|block| block_collides(registry, block, cell, aabb))
+                .is_none_or(|block| block_collides(world, registry, block, cell, aabb))
     }) || rising_reach(aabb).any(|cell| {
         world
             .block(cell)
-            .is_none_or(|block| block_collides(registry, block, cell, aabb))
+            .is_none_or(|block| block_collides(world, registry, block, cell, aabb))
     })
 }
 
@@ -148,13 +149,14 @@ pub fn overlaps_solid(world: &VoxelWorld, registry: &BlockRegistry, aabb: Aabb) 
 /// under `aabb` matters only through a rising box: check the cells of [`rising_cells`] too.
 #[must_use]
 pub fn block_collides(
+    world: &VoxelWorld,
     registry: &BlockRegistry,
     block: BlockId,
     cell: BlockPos,
     aabb: Aabb,
 ) -> bool {
     // No allocation: called per cell, every tick for a noclipper and per candidate height.
-    let shape = registry.collision(block);
+    let shape = collision_in(world, registry, block, cell);
     if shape.is_full() {
         return Aabb::block(cell).overlaps(aabb);
     }
@@ -162,6 +164,24 @@ pub fn block_collides(
         .boxes()
         .iter()
         .any(|one| one.aabb_in(cell).overlaps(aabb))
+}
+
+/// The collision shape of `block` in `cell`: the corner it forms with its front and back
+/// neighbours when it forms corners (step B3-6b, ADR 0034: derived when read, as the client
+/// reads it; an unloaded neighbour counts as none), else its own. One lookup for a block
+/// forming none.
+#[must_use]
+pub fn collision_in<'r>(
+    world: &VoxelWorld,
+    registry: &'r BlockRegistry,
+    block: BlockId,
+    cell: BlockPos,
+) -> &'r Shape {
+    if !registry.forms_corners(block) {
+        return registry.collision(block);
+    }
+    let corner = registry.corner_at(block, |face| world.block(face.neighbor(cell)));
+    registry.collision_at(block, corner)
 }
 
 /// The cells under `region` whose box rising past their cell may reach into it (see
@@ -192,13 +212,14 @@ fn rising_reach(region: Aabb) -> impl Iterator<Item = BlockPos> {
 /// a full cube, nothing without collision, only the boxes rising past the cell when
 /// `rising_only`.
 fn push_boxes(
+    world: &VoxelWorld,
     registry: &BlockRegistry,
     block: BlockId,
     cell: BlockPos,
     rising_only: bool,
     out: &mut Vec<Aabb>,
 ) {
-    let shape = registry.collision(block);
+    let shape = collision_in(world, registry, block, cell);
     if shape.is_full() {
         if !rising_only {
             out.push(Aabb::block(cell));

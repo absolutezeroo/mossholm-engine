@@ -10,7 +10,9 @@
 //! the arithmetic runs on the index, and `states[index]` gives the state's canonical id.
 
 use super::{BlockId, MAX_BLOCK_NAME_LEN, MAX_PROPERTIES, is_valid_name, is_valid_name_part};
-use crate::shape::{ALL_FACES, StateShapes};
+#[cfg(doc)]
+use crate::shape::Corner;
+use crate::shape::{ALL_FACES, CornerShapes, StateShapes};
 
 /// Most states one block type may have (ADR 0033 decision 1).
 pub const MAX_STATES_PER_BLOCK: usize = 64;
@@ -54,6 +56,9 @@ pub struct BlockTypeDef {
     /// that declares none: its states keep the meaning of their flags
     /// ([`StateShapes::of_flags`]).
     pub shapes: Vec<StateShapes>,
+    /// Each state's corner variants (step B3-6a, the `corners` component), in state index
+    /// order, [`Corner::ALL`]'s order within a state; empty for a type that forms none.
+    pub corners: Vec<[CornerShapes; 4]>,
 }
 
 /// A removed value of a property and the current value its keys resolve to.
@@ -127,6 +132,8 @@ pub enum TypeError {
     InvalidGroup(String),
     #[error("block type {0:?}: its shapes are not one per state")]
     ShapeCount(String),
+    #[error("block type {0:?}: its corner variants are not one set per state")]
+    CornerCount(String),
     #[error("block type {0:?}: an occlusion names a face past the sixth")]
     BadOcclusion(String),
     #[error("block type {0:?}: the blocks it stands on are unsorted, repeated or invalid")]
@@ -156,6 +163,11 @@ pub(super) struct TypeEntry {
     /// Per state index, its set in the registry's shape tables (filled with the registry's,
     /// empty while `shapes` is).
     pub(super) state_sets: Vec<u16>,
+    /// As declared (empty: no corners).
+    pub(super) corners: Vec<[CornerShapes; 4]>,
+    /// Per state index and corner, its collision and selection shapes' indexes in the
+    /// registry's shape tables (filled with them).
+    pub(super) corner_shapes: Vec<[[u16; 2]; 4]>,
 }
 
 impl TypeEntry {
@@ -263,6 +275,9 @@ impl TypeEntry {
         if !def.shapes.is_empty() && def.shapes.len() != count {
             return Err(TypeError::ShapeCount(name));
         }
+        if !def.corners.is_empty() && def.corners.len() != count {
+            return Err(TypeError::CornerCount(name));
+        }
         if def
             .shapes
             .iter()
@@ -288,6 +303,8 @@ impl TypeEntry {
                 .map(StateShapes::normalized)
                 .collect(),
             state_sets: Vec::new(),
+            corners: def.corners,
+            corner_shapes: Vec::new(),
         })
     }
 
@@ -306,6 +323,7 @@ impl TypeEntry {
             connects: self.connects.clone(),
             support_on: self.support_on.clone(),
             shapes: self.shapes.clone(),
+            corners: self.corners.clone(),
         }
     }
 

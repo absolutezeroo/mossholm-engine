@@ -38,6 +38,7 @@ fn air_type() -> BlockTypeDef {
         connects: None,
         support_on: Vec::new(),
         shapes: Vec::new(),
+        corners: Vec::new(),
     }
 }
 
@@ -54,6 +55,7 @@ fn furnace_type() -> BlockTypeDef {
         connects: None,
         support_on: Vec::new(),
         shapes: Vec::new(),
+        corners: Vec::new(),
     }
 }
 
@@ -165,6 +167,7 @@ fn bad_types_and_keys_are_refused() {
         connects: None,
         support_on: Vec::new(),
         shapes: Vec::new(),
+        corners: Vec::new(),
     };
     let refused = |def: BlockTypeDef| BlockRegistry::with_types(vec![air()], vec![air_type(), def]);
     // 5 × 5 × 5 = 125 states: refused before any table is sized.
@@ -259,6 +262,7 @@ fn arbitrary_type() -> impl Strategy<Value = BlockTypeDef> {
             connects: None,
             support_on: Vec::new(),
             shapes: Vec::new(),
+            corners: Vec::new(),
         })
     })
 }
@@ -481,4 +485,23 @@ fn the_blocks_a_type_stands_on_are_checked_and_resolved() {
         refused(&["oldmod:soil"]),
         RegistryError::Type(TypeError::UnknownSupportBlock { .. })
     ));
+}
+
+/// Step B3-6a: a type's corner variants are none or one per state.
+#[test]
+fn corner_variants_are_one_per_state() {
+    use crate::CornerShapes;
+    let with = |count: usize| BlockTypeDef {
+        name: "mossholm:stairs".to_owned(),
+        properties: vec![property("facing", &["north", "east", "south", "west"])],
+        default: vec![0],
+        corners: vec![<[CornerShapes; 4]>::default(); count],
+        ..BlockTypeDef::default()
+    };
+    assert_eq!(
+        TypeEntry::new(with(3)).unwrap_err(),
+        TypeError::CornerCount("mossholm:stairs".to_owned())
+    );
+    assert!(TypeEntry::new(with(4)).is_ok());
+    assert!(TypeEntry::new(with(0)).is_ok());
 }

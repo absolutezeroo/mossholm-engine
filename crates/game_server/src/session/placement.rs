@@ -22,7 +22,9 @@ use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
 use game_sim::{Blocks, PrevSimPos, SimPos, SimVel, Tick, VoxelWorld, player_aabb};
-use game_voxel::{Aabb, BlockRegistry, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
+use game_voxel::{
+    Aabb, BlockId, BlockPos, BlockRegistry, ChunkPos, Face, SUB_BLOCK_UNITS, SubBlockPos,
+};
 
 use super::join::{JoinLimits, SessionPlayer};
 use crate::world::{ChunkGeneration, SpawnPoint};
@@ -157,7 +159,12 @@ fn room(
         match world.block(cell) {
             None if missing(cell.chunk()) => return Room::Taken,
             None => return Room::Wait,
-            Some(block) if game_sim::block_collides(registry, block, cell, aabb) => {
+            // A block forming corners is judged once the neighbours its corner reads are
+            // known (step B3-6b, review): one that will never load counts as none.
+            Some(block) if corner_unknown(world, registry, missing, block, cell) => {
+                return Room::Wait;
+            }
+            Some(block) if game_sim::block_collides(world, registry, block, cell, aabb) => {
                 return Room::Taken;
             }
             Some(_) => {}
@@ -167,13 +174,29 @@ fn room(
         match world.block(cell) {
             None if missing(cell.chunk()) => return Room::Never,
             None => return Room::Wait,
-            Some(block) if game_sim::block_collides(registry, block, cell, aabb) => {
+            Some(block) if game_sim::block_collides(world, registry, block, cell, aabb) => {
                 return Room::Taken;
             }
             Some(_) => {}
         }
     }
     Room::Free
+}
+
+/// Whether `block` in `cell` forms corners and a horizontal neighbour its corner reads is not
+/// loaded yet (one in a chunk the server will never have counts as known: none).
+fn corner_unknown(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    missing: &impl Fn(ChunkPos) -> bool,
+    block: BlockId,
+    cell: BlockPos,
+) -> bool {
+    registry.forms_corners(block)
+        && [Face::NegX, Face::PosX, Face::NegZ, Face::PosZ]
+            .into_iter()
+            .map(|face| face.neighbor(cell))
+            .any(|next| world.block(next).is_none() && !missing(next.chunk()))
 }
 
 /// What to do with a player once [`place`] answered: leave it, move it there, or wait for

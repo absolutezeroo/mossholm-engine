@@ -1,8 +1,8 @@
 //! The content hash of a block registry (ADR 0012): BLAKE3 of one [`CONTENT_HASH_VERSION`]
 //! byte followed by the postcard encoding of the definitions in id order (name, flags, map
 //! colour), then (version 2, step B1-5, ADR 0033) the block types (name, properties with their
-//! values, default, support and connection group, step B1-10, the declared shape set of each
-//! state, step B3-1a), the state each id names, and the shape tables (ADR 0034). Built from the registry's lists, never from a
+//! values, default, connection group, step B1-10, the blocks it stands on, step B3-5a, the
+//! declared shape set of each state, step B3-1a, and its corner variants' shapes, step B3-6a), the state each id names, and the shape tables (ADR 0034). Built from the registry's lists, never from a
 //! `HashMap`: the same registry always gives the same hash, on every machine. Aliases are
 //! never hashed nor sent (a registry and its `BlockRegistry::without_aliases` hash alike).
 //!
@@ -98,6 +98,16 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
         varint(sets.len(), out);
         for set in sets {
             varint(usize::from(*set), out);
+        }
+        // Step B3-6a: each state's corner variants (none: it forms no corners), the collision
+        // then the selection shape of each corner.
+        let corners = registry.type_corner_shapes(number);
+        varint(corners.len(), out);
+        for state in corners {
+            for [collision, selection] in state {
+                varint(usize::from(*collision), out);
+                varint(usize::from(*selection), out);
+            }
         }
     }
     // The state each id names: none for an untyped registry (no row list at all).

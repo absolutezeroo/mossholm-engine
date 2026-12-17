@@ -182,8 +182,9 @@ fn the_preimage_layout_is_pinned() {
         &[0b11, 4, 5, 6],
         &[2, 8],
         b"core:air",
-        // No property, no default value, no group, no block it stands on, no declared shapes.
-        &[0, 0, 0, 0, 0, 9],
+        // No property, no default value, no group, no block it stands on, no declared shapes,
+        // no corners (B3-6a).
+        &[0, 0, 0, 0, 0, 0, 9],
         b"core:lamp",
         &[1, 3],
         b"lit",
@@ -197,7 +198,8 @@ fn the_preimage_layout_is_pinned() {
         // The blocks it stands on (B3-5a), then its two states' declared shape sets.
         &[1, 9],
         b"core:lamp",
-        &[2, 0, 1],
+        // Its two states' sets, no corners.
+        &[2, 0, 1, 0],
         &[3, 1, 0, 0, 1, 1, 0, 1, 1, 1],
         // The shape tables: empty, full, the lower half; one footprint (rows 7 and 8 hold
         // 0x0180, a varint of two bytes); the lamp's two sets (declared first), then air's.
@@ -255,7 +257,7 @@ fn a_typed_snapshot_past_its_bounds_is_refused_while_decoding() {
         })
     ));
     // The lamp's property count (after the air type: name, no property, no default).
-    let properties_at = types_at + 1 + (1 + 8 + 1 + 1 + 1 + 1 + 1) + (1 + 9);
+    let properties_at = types_at + 1 + (1 + 8 + 1 + 1 + 1 + 1 + 1 + 1) + (1 + 9);
     assert_eq!(canonical.get(properties_at), Some(&1));
     assert!(matches!(
         refused(&with(properties_at, 17)),
@@ -692,7 +694,7 @@ fn a_bad_need_option_or_group_is_refused() {
     ));
     // Each list within the types (two), but the lists together past the ids (three): the
     // air type and the lamp both name both types.
-    let air_type: &[u8] = b"\x08core:air\x00\x00\x00\x00\x00\x09";
+    let air_type: &[u8] = b"\x08core:air\x00\x00\x00\x00\x00\x00\x09";
     let air_at = canonical
         .windows(air_type.len())
         .position(|window| window == air_type)
@@ -812,7 +814,7 @@ fn declared_shape_sets_are_bounded_by_states_and_ids() {
     hostile.extend([1, b't', 2]); // name, two properties
     hostile.extend([1, b'p', 2, 1, b'a', 1, b'b']);
     hostile.extend([1, b'q', 2, 1, b'a', 1, b'b']);
-    hostile.extend([0, 0, 0, 4, 0, 0, 0, 0]); // no default, group, `on`; four sets
+    hostile.extend([0, 0, 0, 4, 0, 0, 0, 0, 0]); // no default, group, `on`; four sets, no corners
     hostile.extend([1, b'u', 0, 0, 0, 0, 1, 0]); // no property; one set past the budget
     assert!(matches!(
         refused(&hostile),
@@ -820,5 +822,91 @@ fn declared_shape_sets_are_bounded_by_states_and_ids() {
             what: "shape sets of block types",
             max: 4
         })
+    ));
+}
+
+/// Step B3-6a (review): a hostile server's corner variants are refused from their declared
+/// counts: none or one per state, all types together at most one per id, each naming shapes
+/// the tables hold and valid for their role.
+#[test]
+fn corner_variants_are_bounded_and_checked() {
+    let refused = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
+    // Four ids, a type of 2 x 2 states, no declared sets.
+    let head = |corners: u8| {
+        let mut hostile = vec![CONTENT_HASH_VERSION, 4];
+        for _ in 0..4 {
+            hostile.extend([1, b'a', 0, 0, 0, 0]);
+        }
+        hostile.extend([2, 1, b't', 2]); // two types, the first with two properties
+        hostile.extend([1, b'p', 2, 1, b'a', 1, b'b']);
+        hostile.extend([1, b'q', 2, 1, b'a', 1, b'b']);
+        hostile.extend([0, 0, 0, 0, corners]); // no default, group, `on`, sets; its corners
+        hostile
+    };
+    // Three corner entries for four states.
+    assert!(matches!(
+        refused(&head(3)),
+        Err(SnapshotError::CornerCount {
+            corners: 3,
+            states: 4
+        })
+    ));
+    // Four entries use the whole budget (one per id); a second type's one is past it.
+    let mut over = head(4);
+    over.extend([0; 4 * 8]);
+    over.extend([1, b'u', 0, 0, 0, 0, 0, 1]); // no property, sets; one corner entry
+    assert!(matches!(
+        refused(&over),
+        Err(SnapshotError::TooMany {
+            what: "corner variants of block types",
+            max: 4
+        })
+    ));
+    // A real registry's corners: a reference to a missing shape, and a selection box rising
+    // past the cell (a collision shape named as a selection).
+    let registry = crate::load_core_pack(
+        crate::test_support::CORE_DIR,
+        crate::test_support::CORE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+            (
+                "stairs.ron",
+                "(color: (1, 1, 1), components: [orientable(family: horizontal), corners, \
+                 shape(collision: boxes([(0, 0, 0, 16, 8, 16), (6, 0, 6, 10, 24, 10)]), \
+                 selection: boxes([(0, 0, 0, 16, 8, 16)]))])",
+            ),
+        ],
+    )
+    .unwrap();
+    let canonical = encode_preimage(&registry);
+    // The stairs' type: its name, then `facing` and its values, its default, group, `on`, its
+    // four sets, then its four corner entries.
+    let name = b"\x0fmossholm:stairs\x01";
+    let type_at = canonical
+        .windows(name.len())
+        .rposition(|window| window == name)
+        .unwrap();
+    let facing: &[u8] = b"\x06facing\x04\x05north\x04east\x05south\x04west";
+    let after = type_at + name.len();
+    assert_eq!(canonical.get(after..after + facing.len()), Some(facing));
+    // Default (one value), no group, no `on`, four sets of one byte each.
+    let sets_at = after + facing.len() + 2 + 1 + 1;
+    assert_eq!(canonical.get(sets_at), Some(&4));
+    let corners_at = sets_at + 1 + 4;
+    assert_eq!(canonical.get(corners_at), Some(&4));
+    let with = |at: usize, byte: u8| {
+        let mut bytes = canonical.clone();
+        *bytes.get_mut(at).unwrap() = byte;
+        bytes
+    };
+    assert_eq!(
+        refused(&with(corners_at + 1, 120)),
+        Err(SnapshotError::BadShapeRef(120))
+    );
+    // The first corner's selection named as its collision (which rises to 24).
+    let collision = *canonical.get(corners_at + 1).unwrap();
+    assert!(matches!(
+        refused(&with(corners_at + 2, collision)),
+        Err(SnapshotError::BadShape(_))
     ));
 }

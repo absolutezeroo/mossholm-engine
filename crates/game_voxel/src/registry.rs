@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use crate::chunk::storage::BlockId;
-use crate::shape::{ALL_FACES, FaceSupport, Need, Shape, StateShapes};
+use crate::shape::{ALL_FACES, Corner, FaceSupport, Need, Shape, StateShapes, face_axis};
 use crate::spatial::raycast::Face;
 
 mod shapes;
@@ -241,9 +241,9 @@ impl BlockRegistry {
         Ok(registry)
     }
 
-    /// Fills the shape tables (`registry/shapes.rs` for the order): the declared sets of every
-    /// typed state first, then each id's set (its state's, or its flags'). Run again when the
-    /// types are attached.
+    /// Fills the shape tables (`registry/shapes.rs` for the order): type by type, its declared
+    /// sets then its corner variants' shapes (step B3-6a), then each id's set (its state's, or
+    /// its flags'). Run again when the types are attached.
     fn build_shapes(&mut self) -> Result<(), RegistryError> {
         let mut tables = ShapeTables::default();
         for entry in &mut self.types {
@@ -252,6 +252,19 @@ impl BlockRegistry {
                 .iter()
                 .map(|shapes| tables.intern(shapes))
                 .collect::<Result<_, _>>()?;
+            // Step B3-6a: each state's corner variants, right after its type's sets.
+            let mut corner_shapes = Vec::with_capacity(entry.corners.len());
+            for corners in &entry.corners {
+                let mut state = [[0; 2]; 4];
+                for (slot, corner) in state.iter_mut().zip(corners) {
+                    *slot = [
+                        tables.intern_shape(&corner.collision)?,
+                        tables.intern_shape(&corner.selection)?,
+                    ];
+                }
+                corner_shapes.push(state);
+            }
+            entry.corner_shapes = corner_shapes;
         }
         let mut sets = Vec::with_capacity(self.names.len());
         for (index, flags) in self.flags.iter().enumerate() {
@@ -634,6 +647,113 @@ impl BlockRegistry {
         self.shape_tables.shape(index)
     }
 
+    /// Whether `id`'s block forms corners with its neighbours (step B3-6a, the `corners`
+    /// component).
+    #[must_use]
+    pub fn forms_corners(&self, id: BlockId) -> bool {
+        self.corner_entry(id).is_some()
+    }
+
+    fn corner_entry(&self, id: BlockId) -> Option<(&TypeEntry, u16)> {
+        let state = self.state_ref(id)?;
+        let entry = self.entry(state.block)?;
+        (!entry.corner_shapes.is_empty()).then_some((entry, state.index))
+    }
+
+    /// The shape indexes of `id`'s `corner` variant: (collision, selection).
+    fn corner_indexes(&self, id: BlockId, corner: Corner) -> Option<[u16; 2]> {
+        let (entry, index) = self.corner_entry(id)?;
+        let slot = Corner::ALL.iter().position(|one| *one == corner)?;
+        entry
+            .corner_shapes
+            .get(usize::from(index))
+            .and_then(|state| state.get(slot))
+            .copied()
+    }
+
+    /// What `id` collides with when it forms `corner` (its own collision without one, or
+    /// for a block forming no corners).
+    pub fn collision_at(&self, id: BlockId, corner: Option<Corner>) -> &Shape {
+        match corner.and_then(|corner| self.corner_indexes(id, corner)) {
+            Some([collision, _]) => self.shape_tables.shape(collision),
+            None => self.collision(id),
+        }
+    }
+
+    /// What the aiming ray hits in `id`'s cell, and what is drawn, when it forms `corner`.
+    pub fn selection_at(&self, id: BlockId, corner: Option<Corner>) -> &Shape {
+        match corner.and_then(|corner| self.corner_indexes(id, corner)) {
+            Some([_, selection]) => self.shape_tables.shape(selection),
+            None => self.selection(id),
+        }
+    }
+
+    /// The corner `id` forms with its neighbours (step B3-6a; `neighbour(face)` is the block
+    /// across `face` of its cell, `None` when unknown), or none (straight). Only blocks
+    /// forming corners take part, by their `facing` (four values) and `half` (a type without
+    /// `half` makes corners only with types without one), never by name. Behind it, a perpendicular one of the same half makes
+    /// an outer corner on the side that one's back points to, unless the cell across from
+    /// that side continues its straight run (one facing and half like it); otherwise, in
+    /// front of it, a perpendicular one of the same half makes an inner corner on the side
+    /// its back points to, unless the cell on that side continues the run. Unknown cells
+    /// count as no such block: the corner is that of the cells both sides know.
+    pub fn corner_at(
+        &self,
+        id: BlockId,
+        neighbour: impl Fn(Face) -> Option<BlockId>,
+    ) -> Option<Corner> {
+        let (front, half) = self.corner_pose(id)?;
+        let pose = |face: Face| neighbour(face).and_then(|other| self.corner_pose(other));
+        let continues = |face: Face| pose(face) == Some((front, half));
+        let perpendicular = |other: Face| face_axis(other).0 != face_axis(front).0;
+        let left = left_of(front);
+        if let Some((other, other_half)) = pose(front.opposite())
+            && other_half == half
+            && perpendicular(other)
+        {
+            let side = other.opposite();
+            if !continues(side.opposite()) {
+                return Some(if side == left {
+                    Corner::OuterLeft
+                } else {
+                    Corner::OuterRight
+                });
+            }
+        }
+        if let Some((other, other_half)) = pose(front)
+            && other_half == half
+            && perpendicular(other)
+        {
+            let side = other.opposite();
+            if !continues(side) {
+                return Some(if side == left {
+                    Corner::InnerLeft
+                } else {
+                    Corner::InnerRight
+                });
+            }
+        }
+        None
+    }
+
+    /// The front face and the `half` value index of a block forming corners.
+    fn corner_pose(&self, id: BlockId) -> Option<(Face, Option<u16>)> {
+        self.corner_entry(id)?;
+        let block = self.block_type(id)?;
+        let facing = self.property_id(block, "facing")?;
+        let front = match self.value_name(id, facing)? {
+            "north" => Face::NegZ,
+            "east" => Face::PosX,
+            "south" => Face::PosZ,
+            "west" => Face::NegX,
+            _ => return None,
+        };
+        let half = self
+            .property_id(block, "half")
+            .and_then(|half| self.value(id, half));
+        Some((front, half))
+    }
+
     /// What the aiming ray hits in `id`'s cell; the full cube for an unknown id.
     pub fn selection(&self, id: BlockId) -> &Shape {
         let index = self.shape_set(id).map_or(FULL_SHAPE, |set| set.selection);
@@ -674,6 +794,15 @@ impl BlockRegistry {
         self.types
             .get(usize::from(block.0))
             .map_or(&[], |entry| entry.state_sets.as_slice())
+    }
+
+    /// The corner variants of `block`'s states (step B3-6a): per state index, per corner of
+    /// [`Corner::ALL`], its collision and selection shapes' indexes in the shape tables;
+    /// empty for a type forming none.
+    pub fn type_corner_shapes(&self, block: BlockType) -> &[[[u16; 2]; 4]] {
+        self.types
+            .get(usize::from(block.0))
+            .map_or(&[], |entry| entry.corner_shapes.as_slice())
     }
 
     /// The shape tables (the snapshot and the content hash write them).
@@ -776,6 +905,18 @@ pub fn is_valid_name_part(part: &str) -> bool {
         && part
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+/// The face to the left of `front` seen from it (the local frame's −X turned with it): a
+/// quarter counter-clockwise seen from above.
+fn left_of(front: Face) -> Face {
+    match front {
+        Face::NegZ => Face::NegX,
+        Face::NegX => Face::PosZ,
+        Face::PosZ => Face::PosX,
+        Face::PosX => Face::NegZ,
+        vertical => vertical,
+    }
 }
 
 #[cfg(test)]

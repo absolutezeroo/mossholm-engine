@@ -32,6 +32,43 @@ pub struct Box16 {
 }
 
 impl Box16 {
+    /// The common part of two boxes, if they overlap with some volume (step B3-6a).
+    #[must_use]
+    pub fn intersection(self, other: Self) -> Option<Self> {
+        let min = [0, 1, 2].map(|axis| self.min[axis].max(other.min[axis]));
+        let max = [0, 1, 2].map(|axis| self.max[axis].min(other.max[axis]));
+        min.iter()
+            .zip(&max)
+            .all(|(low, high)| low < high)
+            .then_some(Self { min, max })
+    }
+
+    /// The parts of this box outside `other`: itself when they do not overlap, else at most
+    /// six disjoint boxes (step B3-6a: a union drawn without overlapping faces).
+    #[must_use]
+    pub fn minus(self, other: Self) -> Vec<Self> {
+        if self.intersection(other).is_none() {
+            return vec![self];
+        }
+        let mut parts = Vec::new();
+        let mut core = self;
+        for axis in 0..3 {
+            if core.min[axis] < other.min[axis] {
+                let mut part = core;
+                part.max[axis] = other.min[axis];
+                parts.push(part);
+                core.min[axis] = other.min[axis];
+            }
+            if core.max[axis] > other.max[axis] {
+                let mut part = core;
+                part.min[axis] = other.max[axis];
+                parts.push(part);
+                core.max[axis] = other.max[axis];
+            }
+        }
+        parts
+    }
+
     /// The box placed in `block`'s cell, in simulation units (1/4096 of a block; a sixteenth is
     /// 256 of them, so the conversion is exact): what a player's box is tested against (step
     /// B3-2b). `block` is inside the world (`is_in_world`): no overflow.
@@ -166,7 +203,26 @@ impl Shape {
     /// together (a slab's two halves make one cube, with its fast path); `TooManyBoxes` past
     /// [`MAX_BOXES_PER_SHAPE`].
     pub fn union(&self, other: &Self) -> Result<Self, ShapeError> {
-        let mut boxes: Vec<Box16> = self.0.iter().chain(&other.0).copied().collect();
+        // Each of `other`'s boxes without what the union already covers (step B3-6a: no two
+        // boxes of it overlap when `self`'s do not, so no face is drawn twice; a slab's halves
+        // never overlapped). A box rising past the cell (collision only, never drawn) is kept
+        // whole: a part cut from it could lie wholly above the cell, which no collision box
+        // may (review of B3-6a).
+        let mut boxes = self.0.clone();
+        for &one in &other.0 {
+            if one.max[1] > GRID {
+                boxes.push(one);
+                continue;
+            }
+            let mut parts = vec![one];
+            for &covered in &boxes {
+                parts = parts
+                    .into_iter()
+                    .flat_map(|part| part.minus(covered))
+                    .collect();
+            }
+            boxes.extend(parts);
+        }
         boxes.sort_unstable();
         boxes.dedup();
         if boxes.len() > MAX_BOXES_PER_SHAPE {
@@ -180,6 +236,61 @@ impl Shape {
             Ok(union)
         }
     }
+}
+
+impl Shape {
+    /// The common part of two shapes of one role (step B3-6a: a stair's outer corner is its
+    /// straight shape and the same turned a quarter); `TooManyBoxes` past
+    /// [`MAX_BOXES_PER_SHAPE`].
+    pub fn intersection(&self, other: &Self) -> Result<Self, ShapeError> {
+        let mut boxes: Vec<Box16> = self
+            .0
+            .iter()
+            .flat_map(|&one| other.0.iter().filter_map(move |&two| one.intersection(two)))
+            .collect();
+        boxes.sort_unstable();
+        boxes.dedup();
+        if boxes.len() > MAX_BOXES_PER_SHAPE {
+            return Err(ShapeError::TooManyBoxes);
+        }
+        let common = Self(boxes);
+        if common.covers_cell() && common.0.iter().all(|one| one.max[1] <= GRID) {
+            Ok(Self::full())
+        } else {
+            Ok(common)
+        }
+    }
+}
+
+/// A corner a block forms with its neighbours (step B3-6a, ADR 0034's connections, derived
+/// when read, never stored): seen from its front, the side (`Left` −X, `Right` +X of the local
+/// frame) where its back meets a perpendicular one. An outer corner keeps its high part only
+/// in the back quarter of that side; an inner corner adds that side's half to its back.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub enum Corner {
+    OuterLeft,
+    OuterRight,
+    InnerLeft,
+    InnerRight,
+}
+
+impl Corner {
+    /// Every corner, in the order a type's variants are stored.
+    pub const ALL: [Self; 4] = [
+        Self::OuterLeft,
+        Self::OuterRight,
+        Self::InnerLeft,
+        Self::InnerRight,
+    ];
+}
+
+/// The shapes a corner changes (step B3-6a): what collides and what is aimed at and drawn.
+/// Occlusion and offered support stay the state's, shared by its corners (they never read a
+/// neighbour's neighbours).
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct CornerShapes {
+    pub collision: Shape,
+    pub selection: Shape,
 }
 
 /// The area of a face a support covers or needs: 16 rows of 16 sixteenths, bit `u` of row

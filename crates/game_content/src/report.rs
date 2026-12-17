@@ -461,6 +461,13 @@ fn type_report(
             }
         }
     }
+    // Step B3-6a: its corner variants, after every state's shapes.
+    for state in &def.corners {
+        for corner in state {
+            write_shape(&corner.collision, &mut digest_input);
+            write_shape(&corner.selection, &mut digest_input);
+        }
+    }
     // What its states need to stand (step B3-5a), each distinct need once.
     let needs: BTreeSet<String> = tally
         .states
@@ -518,7 +525,8 @@ fn type_report(
         properties,
         ids: tally.ids,
         longest_key: tally.longest_key,
-        preimage_bytes: tally.row_bytes + type_def_len(def, declared),
+        preimage_bytes: tally.row_bytes
+            + type_def_len(def, declared, registry.type_corner_shapes(block)),
         declared_shapes: !declared.is_empty(),
         shape_sets: sets.len(),
         shapes_digest: digest,
@@ -567,7 +575,7 @@ fn write_support(support: FaceSupport, out: &mut Vec<u8>) {
 }
 
 /// The preimage bytes of one type's definition (`content_hash::encode`, in its order).
-fn type_def_len(def: &BlockTypeDef, declared_sets: &[u16]) -> usize {
+fn type_def_len(def: &BlockTypeDef, declared_sets: &[u16], corners: &[[[u16; 2]; 4]]) -> usize {
     let properties: usize = def
         .properties
         .iter()
@@ -601,6 +609,14 @@ fn type_def_len(def: &BlockTypeDef, declared_sets: &[u16]) -> usize {
         + support_on
         + varint_len(declared_sets.len())
         + sets
+        // Step B3-6a: the corner variants, a count then eight shape indexes per state.
+        + varint_len(corners.len())
+        + corners
+            .iter()
+            .flatten()
+            .flatten()
+            .map(|index| varint_len(usize::from(*index)))
+            .sum::<usize>()
 }
 
 /// The preimage bytes of the shape tables (`content_hash::encode_shape_tables`).
