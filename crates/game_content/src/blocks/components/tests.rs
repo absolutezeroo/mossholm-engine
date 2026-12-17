@@ -26,7 +26,7 @@ fn raw_values_are_parts_of_the_source_and_errors_start_at_their_own_origin() {
         assert!(range.contains(&(raw.trim().get_ron().as_ptr() as usize)));
     }
     assert_eq!(shell.list[0].trim().get_ron(), "half");
-    let error = shell.list[1].trim().into_rust::<Component>().unwrap_err();
+    let error = parse::parse_component(shell.list[1].trim().get_ron()).unwrap_err();
     // `sideways` starts at the 20th character of `orientable(family: sideways)`.
     assert_eq!(
         (error.span.start.line, error.span.start.col),
@@ -285,7 +285,7 @@ fn script_params_become_plain_data() {
         r#"script(id: "mossholm:p", params: { "n": -3, "l": [true], "m": { "k": "v" } })"#,
     )
     .unwrap();
-    let Component::Script { params, .. } = raw.into_rust::<Component>().unwrap() else {
+    let Component::Script { params, .. } = parse::parse_component(raw.get_ron()).unwrap() else {
         panic!("a script");
     };
     let expected = ScriptParam::Map(
@@ -470,9 +470,11 @@ fn the_audit_fixture_uses_every_component_and_its_limits_hold() {
             requires_support(side: below),
             connects(group: "mossholm:fixture_group"),
             script(id: "mossholm:fixture", params: { "cost": 10 }),
+            shape(collision: boxes([(0, 0, 0, 16, 8, 16)])),
         ],
         permutations: [
             (when: { "active": false }, components: [replaceable]),
+            (when: { "level": [2, 3] }, components: [support(faces: { up: full })]),
             (when: { "active": true }, components: [
                 script(id: "mossholm:fixture", params: { "cost": 20 }),
             ]),
@@ -502,6 +504,17 @@ fn the_audit_fixture_uses_every_component_and_its_limits_hold() {
         Some("mossholm:fixture[active=false,facing=north,half=bottom,level=0]")
     );
     assert_eq!(registry.support(states[0]), game_voxel::Support::Below);
+    // Step B3-1b: every state declares shapes; a slab collides, so all stay solid; its top is
+    // offered where the slab is flipped up (32) or the permutation names it (levels 2 and 3
+    // of the bottom half: 16).
+    assert_eq!(registry.type_shape_sets(fixture).len(), 64);
+    let top_offered = states
+        .iter()
+        .filter(|&&id| {
+            registry.support_offered(id, game_voxel::Face::PosY) == game_voxel::FaceSupport::Full
+        })
+        .count();
+    assert_eq!(top_offered, 48);
     assert_eq!(
         registry.connects_group(states[0]),
         Some("mossholm:fixture_group")

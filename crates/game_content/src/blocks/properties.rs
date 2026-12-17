@@ -199,7 +199,9 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
             name: key,
         }]);
     }
-    Ok(def)
+    // Step B3-1b: the states' shapes, once the states are known.
+    let shapes = super::shapes::compile(block, &def)?;
+    Ok(BlockTypeDef { shapes, ..def })
 }
 
 #[cfg(test)]

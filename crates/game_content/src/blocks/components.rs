@@ -41,6 +41,7 @@ use serde::Deserialize;
 
 use super::BlockEntry;
 use super::properties::PropertyKind;
+use super::shapes::{self, LocalFace, ShapeSpec, SupportSpec};
 use crate::{ContentError, PackManifest};
 
 pub(super) use parse::{BlockFile, components_of};
@@ -77,6 +78,20 @@ pub enum Component {
     /// The block connects to the blocks of its group (`namespace:name`, any pack's: fences
     /// of two mods may share one), for the shapes of B3. Per type (root list only).
     Connects { group: String },
+    /// The state's collision and selection shapes (step B3-1b, ADR 0034), in the block's local
+    /// frame; a field left out keeps its default (`shapes.rs`).
+    Shape {
+        #[serde(default)]
+        collision: Option<ShapeSpec>,
+        #[serde(default)]
+        selection: Option<ShapeSpec>,
+    },
+    /// The support the state offers on the faces it names, in the local frame; the others
+    /// offer what the collision covers (step B3-1b).
+    Support {
+        #[serde(deserialize_with = "shapes::unique_faces")]
+        faces: BTreeMap<LocalFace, SupportSpec>,
+    },
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     Script {
         id: String,
@@ -132,9 +147,11 @@ pub enum Scope {
 pub const fn scope(component: &Component) -> Scope {
     match component {
         Component::Orientable { .. } | Component::Half => Scope::Trait,
-        Component::Replaceable | Component::RequiresSupport { .. } | Component::Connects { .. } => {
-            Scope::Shared
-        }
+        Component::Replaceable
+        | Component::RequiresSupport { .. }
+        | Component::Connects { .. }
+        | Component::Shape { .. }
+        | Component::Support { .. } => Scope::Shared,
         Component::Script { .. } => Scope::Server,
     }
 }
@@ -148,6 +165,8 @@ impl Component {
             Self::Replaceable => "replaceable".to_owned(),
             Self::RequiresSupport { .. } => "requires_support".to_owned(),
             Self::Connects { .. } => "connects".to_owned(),
+            Self::Shape { .. } => "shape".to_owned(),
+            Self::Support { .. } => "support".to_owned(),
             Self::Script { id, .. } => format!("script({id})"),
         }
     }
@@ -191,6 +210,8 @@ impl Component {
             Self::Replaceable
             | Self::RequiresSupport { .. }
             | Self::Connects { .. }
+            | Self::Shape { .. }
+            | Self::Support { .. }
             | Self::Script { .. } => None,
         }
     }
@@ -237,6 +258,8 @@ pub(super) fn type_facts(block: &BlockEntry) -> (game_voxel::Support, Option<Str
             Component::Orientable { .. }
             | Component::Half
             | Component::Replaceable
+            | Component::Shape { .. }
+            | Component::Support { .. }
             | Component::Script { .. } => {}
         }
     }
@@ -322,6 +345,9 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                     at.clone(),
                     format!("connection group `{group}` is not a `namespace:name` id"),
                 ));
+            }
+            if let Some(message) = shapes::problem(&placed.component) {
+                errors.push(error(Some(placed), at.clone(), message));
             }
             if let Component::Script { id, .. } = &placed.component
                 && let Some(message) = script_id_problem(pack, id)
@@ -447,6 +473,21 @@ fn check_permutations(
     errors
 }
 
+/// The values of state `index` of `def`, by property name (the last property fastest, ADR 0033
+/// order).
+pub(super) fn state_values(def: &game_voxel::BlockTypeDef, index: usize) -> BTreeMap<&str, &str> {
+    let mut rest = index;
+    let mut values = BTreeMap::new();
+    for property in def.properties.iter().rev() {
+        let count = property.values.len().max(1);
+        if let Some(value) = property.values.get(rest % count) {
+            values.insert(property.name.as_str(), value.as_str());
+        }
+        rest /= count;
+    }
+    values
+}
+
 /// The components state `index` of `block`'s type `def` has: the root list, each replaced
 /// by the component of its kind a matching permutation sets (checked: at most one).
 pub(super) fn of_state<'a>(
@@ -454,16 +495,7 @@ pub(super) fn of_state<'a>(
     def: &game_voxel::BlockTypeDef,
     index: usize,
 ) -> Vec<&'a Component> {
-    // The state's value of each property, the last property fastest (ADR 0033 order).
-    let mut rest = index;
-    let mut values: BTreeMap<&str, &str> = BTreeMap::new();
-    for property in def.properties.iter().rev() {
-        let count = property.values.len().max(1);
-        if let Some(value) = property.values.get(rest % count) {
-            values.insert(&property.name, value);
-        }
-        rest /= count;
-    }
+    let values = state_values(def, index);
     let matches = |permutation: &Permutation| {
         permutation.when.iter().all(|(property, accepted)| {
             values

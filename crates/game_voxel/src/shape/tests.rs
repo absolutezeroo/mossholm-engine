@@ -1,5 +1,7 @@
 //! Shapes (step B3-1a): boxes on the grid, shapes canonical, footprints, the flags' default.
 
+use proptest::prelude::*;
+
 use super::*;
 
 fn bx(min: [u8; 3], max: [u8; 3]) -> Box16 {
@@ -22,6 +24,9 @@ fn boxes_must_be_non_empty_and_inside_their_cell() {
     let fence = bx([6, 0, 6], [10, 24, 10]);
     assert!(fence.fits_collision() && !fence.fits_cell());
     assert!(!bx([6, 0, 6], [10, 25, 10]).fits_collision());
+    // Never wholly above the cell: that would be the cell above's collision (review of B3-1b).
+    assert!(!bx([0, 16, 0], [16, 24, 16]).fits_collision());
+    assert!(bx([0, 15, 0], [16, 24, 16]).fits_collision());
 }
 
 #[test]
@@ -71,4 +76,163 @@ fn the_flags_default_is_todays_meaning() {
     assert_eq!(flower.occludes, 0);
     let air = StateShapes::of_flags(false, false, true);
     assert!(air.collision.is_empty() && air.selection.is_empty());
+}
+
+/// Every turn a state may take (B3-1b): the four quarter turns about the vertical, the two
+/// laid axes, the two six-way faces up and down, each with and without the top-half flip.
+fn every_turn() -> Vec<CellTurn> {
+    let orientations = [
+        CellTurn::IDENTITY,
+        CellTurn::about_y(1),
+        CellTurn::about_y(2),
+        CellTurn::about_y(3),
+        CellTurn::UP_TO_X,
+        CellTurn::UP_TO_Z,
+        CellTurn::FRONT_UP,
+        CellTurn::FRONT_DOWN,
+    ];
+    orientations
+        .iter()
+        .flat_map(|&turn| [turn, CellTurn::FLIP_Y.then(turn)])
+        .collect()
+}
+
+#[test]
+fn each_orientation_sends_the_front_and_the_top_where_its_name_says() {
+    use Face::*;
+    // (turn, where the front goes, where the top goes).
+    for (turn, front, top) in [
+        (CellTurn::IDENTITY, NegZ, PosY),
+        (CellTurn::about_y(1), NegX, PosY), // west
+        (CellTurn::about_y(2), PosZ, PosY), // south
+        (CellTurn::about_y(3), PosX, PosY), // east
+        (CellTurn::UP_TO_X, NegZ, PosX),
+        (CellTurn::UP_TO_Z, PosY, PosZ),
+        (CellTurn::FRONT_UP, PosY, PosZ),
+        (CellTurn::FRONT_DOWN, NegY, NegZ),
+        (CellTurn::FLIP_Y, NegZ, NegY),
+    ] {
+        assert_eq!((turn.face(NegZ), turn.face(PosY)), (front, top), "{turn:?}");
+    }
+    assert_eq!(CellTurn::about_y(4), CellTurn::IDENTITY);
+    // A west front: its right side (+X) faces north.
+    assert_eq!(CellTurn::about_y(1).face(PosX), NegZ);
+}
+
+#[test]
+fn turns_move_boxes_with_their_faces() {
+    // A bottom slab laid on the x axis (local up along +X) covers the low x half; turned to
+    // the east, a box at the front (low z) sits at high x.
+    let slab = bx([0, 0, 0], [16, 8, 16]);
+    assert_eq!(
+        CellTurn::UP_TO_X.apply(slab),
+        Some(bx([0, 0, 0], [8, 16, 16]))
+    );
+    let front = bx([0, 0, 0], [16, 16, 4]);
+    assert_eq!(
+        CellTurn::about_y(3).apply(front),
+        Some(bx([12, 0, 0], [16, 16, 16]))
+    );
+    assert_eq!(
+        CellTurn::FLIP_Y.apply(slab),
+        Some(bx([0, 8, 0], [16, 16, 16]))
+    );
+    // A collision box rising past the cell keeps the vertical or does not turn.
+    let post = bx([6, 0, 6], [10, 24, 10]);
+    assert_eq!(CellTurn::about_y(1).apply(post), Some(post));
+    for turn in [
+        CellTurn::FLIP_Y,
+        CellTurn::UP_TO_X,
+        CellTurn::UP_TO_Z,
+        CellTurn::FRONT_DOWN,
+    ] {
+        assert_eq!(turn.apply(post), None, "{turn:?}");
+    }
+}
+
+#[test]
+fn a_face_offers_what_its_boxes_cover() {
+    let slab = Shape::collision(vec![bx([0, 0, 0], [16, 8, 16])]).unwrap();
+    assert_eq!(slab.face_support(Face::NegY), FaceSupport::Full);
+    assert_eq!(slab.face_support(Face::PosY), FaceSupport::None);
+    // A side: rows 0 to 7 (y), every column (z).
+    let mut half = [0; 16];
+    half[..8].fill(0xFFFF);
+    assert_eq!(
+        slab.face_support(Face::NegX),
+        FaceSupport::Footprint(Footprint(half))
+    );
+    // A post rising past its cell still covers its 4 x 4 centre on top; two halves that meet
+    // make a full face.
+    let post = Shape::collision(vec![bx([6, 0, 6], [10, 24, 10])]).unwrap();
+    let mut centre = [0; 16];
+    centre[6..10].fill(0b0000_0011_1100_0000);
+    assert_eq!(
+        post.face_support(Face::PosY),
+        FaceSupport::Footprint(Footprint(centre))
+    );
+    let halves = Shape::collision(vec![
+        bx([0, 0, 0], [8, 16, 16]),
+        bx([8, 0, 0], [16, 16, 16]),
+    ])
+    .unwrap();
+    assert_eq!(halves.face_support(Face::PosY), FaceSupport::Full);
+    assert_eq!(Shape::EMPTY.face_support(Face::PosY), FaceSupport::None);
+    assert_eq!(Shape::full().face_support(Face::NegZ), FaceSupport::Full);
+}
+
+fn any_box() -> impl Strategy<Value = Box16> {
+    (
+        0_u8..16,
+        0_u8..16,
+        0_u8..16,
+        1_u8..=16,
+        1_u8..=16,
+        1_u8..=16,
+    )
+        .prop_map(|(x, y, z, w, h, d)| {
+            bx(
+                [x, y, z],
+                [(x + w).min(16), (y + h).min(16), (z + d).min(16)],
+            )
+        })
+}
+
+proptest! {
+    /// A composed turn equals its two turns one after the other, and turning keeps a box in
+    /// its cell with its volume.
+    #[test]
+    fn composed_turns_apply_in_order(one in any_box(), a in 0..16_usize, b in 0..16_usize) {
+        let turns = every_turn();
+        let (a, b) = (turns[a], turns[b]);
+        let step = a.apply(one).and_then(|turned| b.apply(turned));
+        prop_assert_eq!(a.then(b).apply(one), step);
+        let turned = step.unwrap();
+        prop_assert!(turned.fits_cell());
+        let volume = |cell: Box16| (0..3).map(|i| u32::from(cell.max[i] - cell.min[i])).product::<u32>();
+        prop_assert_eq!(volume(turned), volume(one));
+    }
+
+    /// What a local face offers, the face it turns into offers in area: turning never gains
+    /// nor loses support.
+    #[test]
+    fn a_turned_face_offers_the_same_area(one in any_box(), t in 0..16_usize) {
+        let turn = every_turn()[t];
+        let shape = Shape::selection(vec![one]).unwrap();
+        let turned = shape.turned(turn).unwrap();
+        let area = |support: FaceSupport| match support {
+            FaceSupport::None => 0,
+            FaceSupport::Full => 256,
+            FaceSupport::Footprint(Footprint(rows)) => {
+                rows.iter().map(|row| row.count_ones()).sum::<u32>()
+            }
+        };
+        for face in Face::ALL {
+            prop_assert_eq!(
+                area(turned.face_support(turn.face(face))),
+                area(shape.face_support(face)),
+                "{:?}", face
+            );
+        }
+    }
 }

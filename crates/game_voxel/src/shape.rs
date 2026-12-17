@@ -13,6 +13,8 @@
 //! plain values. The registry deduplicates them into shared tables
 //! (`registry/shapes.rs`), so a shape costs its boxes once whatever the number of states.
 
+use crate::spatial::raycast::Face;
+
 /// Sixteenths in a block: the grid of a box's corners.
 pub const GRID: u8 = 16;
 /// Highest top a collision box may have, in sixteenths (1.5 blocks: a fence).
@@ -42,10 +44,10 @@ impl Box16 {
     }
 
     /// Whether the box is a valid **collision** box (inside the cell, its top up to
-    /// [`MAX_COLLISION_TOP`]).
+    /// [`MAX_COLLISION_TOP`]; it starts inside the cell, never wholly above it).
     #[must_use]
     pub fn fits_collision(self) -> bool {
-        self.fits(MAX_COLLISION_TOP)
+        self.fits(MAX_COLLISION_TOP) && self.min[1] < GRID
     }
 
     fn fits(self, top: u8) -> bool {
@@ -117,8 +119,10 @@ impl Shape {
 }
 
 /// The area of a face a support covers or needs: 16 rows of 16 sixteenths, bit `u` of row
-/// `v` set for the square `(u, v)` of the face, in the face's own frame (`u` and `v` as the
-/// face's texture: right and down, looking at the face from outside).
+/// `v` set for the square `(u, v)` of the face, in **world axes** of the face's plane (step
+/// B3-1b): ±X faces `u` = z, `v` = y; ±Y faces `u` = x, `v` = z; ±Z faces `u` = x, `v` = y,
+/// each from the cell's low corner. Two faces that touch (a block's top, the block above's
+/// bottom) share one frame, so they compare without any mirroring.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct Footprint(pub [u16; 16]);
 
@@ -190,6 +194,188 @@ pub struct StateShapes {
 
 /// All six faces in [`StateShapes::occludes`].
 pub const ALL_FACES: u8 = 0b11_1111;
+
+/// The square grid of a face's plane, in world axes (see [`Footprint`]): the axes `(u, v)`
+/// of the plane perpendicular to `axis` (0 x, 1 y, 2 z).
+#[must_use]
+pub const fn plane_axes(axis: usize) -> (usize, usize) {
+    match axis {
+        0 => (2, 1),
+        1 => (0, 2),
+        _ => (0, 1),
+    }
+}
+
+/// A face's axis (0 x, 1 y, 2 z) and whether it is the positive side.
+#[must_use]
+pub const fn face_axis(face: Face) -> (usize, bool) {
+    match face {
+        Face::NegX => (0, false),
+        Face::PosX => (0, true),
+        Face::NegY => (1, false),
+        Face::PosY => (1, true),
+        Face::NegZ => (2, false),
+        Face::PosZ => (2, true),
+    }
+}
+
+/// The face of `axis` on the positive side or not.
+#[must_use]
+pub const fn axis_face(axis: usize, positive: bool) -> Face {
+    match (axis, positive) {
+        (0, false) => Face::NegX,
+        (0, true) => Face::PosX,
+        (1, false) => Face::NegY,
+        (1, true) => Face::PosY,
+        (2, false) => Face::NegZ,
+        _ => Face::PosZ,
+    }
+}
+
+impl Shape {
+    /// The part of `face`'s square the shape's boxes cover where they touch it: a box touches
+    /// the low face of its axis when it starts at 0, the high face when it reaches 16 (a
+    /// collision box rising past the cell covers its top). In its one form
+    /// ([`FaceSupport::of_footprint`]): the whole face is `Full`, none of it `None`.
+    #[must_use]
+    pub fn face_support(&self, face: Face) -> FaceSupport {
+        let (axis, positive) = face_axis(face);
+        let (u, v) = plane_axes(axis);
+        let mut rows = [0_u16; 16];
+        for one in &self.0 {
+            let touches = if positive {
+                one.min[axis] < GRID && one.max[axis] >= GRID
+            } else {
+                one.min[axis] == 0
+            };
+            if !touches {
+                continue;
+            }
+            let (u0, u1) = (one.min[u].min(GRID), one.max[u].min(GRID));
+            let (v0, v1) = (one.min[v].min(GRID), one.max[v].min(GRID));
+            // `u0 < u1 <= 16`: the bits from `u0` to `u1` (exclusive), as a u32 for 16.
+            let mask = (((1_u32 << u1) - 1) & !((1_u32 << u0) - 1)) as u16;
+            for row in rows.iter_mut().take(usize::from(v1)).skip(usize::from(v0)) {
+                *row |= mask;
+            }
+        }
+        FaceSupport::of_footprint(Footprint(rows))
+    }
+
+    /// The shape turned by `turn` (a box rising past the cell may not leave the vertical:
+    /// `None` then).
+    #[must_use]
+    pub fn turned(&self, turn: CellTurn) -> Option<Self> {
+        let boxes = self
+            .0
+            .iter()
+            .map(|one| turn.apply(*one))
+            .collect::<Option<Vec<_>>>()?;
+        let mut shape = Self(boxes);
+        shape.0.sort_unstable();
+        shape.0.dedup();
+        Some(shape)
+    }
+}
+
+/// A turn of a cell's contents about its centre: for each world axis, the local axis it takes
+/// its coordinate from and whether that coordinate is mirrored (`16 - c`). Rotations by
+/// quarter turns and a vertical flip (`half=top`) are such turns; composing them is
+/// [`CellTurn::then`]. The local frame (ADR 0034): front −Z, right +X, up +Y.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct CellTurn {
+    /// Per world axis: `(local axis, mirrored)`.
+    axes: [(u8, bool); 3],
+}
+
+impl CellTurn {
+    /// No turn.
+    pub const IDENTITY: Self = Self {
+        axes: [(0, false), (1, false), (2, false)],
+    };
+
+    /// A quarter turn about the vertical, counter-clockwise seen from above: the front (−Z)
+    /// faces west (−X); `quarters` of them.
+    #[must_use]
+    pub fn about_y(quarters: u8) -> Self {
+        // One quarter: world (x, z) = (z, 16 - x) of local, i.e. local −Z goes to world −X.
+        let one = Self {
+            axes: [(2, false), (1, false), (0, true)],
+        };
+        (0..quarters % 4).fold(Self::IDENTITY, |turn, _| turn.then(one))
+    }
+
+    /// Local up (+Y) laid along world +X (an `axis=x` log).
+    pub const UP_TO_X: Self = Self {
+        axes: [(1, false), (0, true), (2, false)],
+    };
+
+    /// Local up (+Y) laid along world +Z (an `axis=z` log).
+    pub const UP_TO_Z: Self = Self {
+        axes: [(0, false), (2, true), (1, false)],
+    };
+
+    /// The front (−Z) turned up (+Y), local up laid along +Z: a six-way `facing` of `up`.
+    pub const FRONT_UP: Self = Self::UP_TO_Z;
+
+    /// The front (−Z) turned down (−Y), local up laid along −Z: a six-way `facing` of `down`.
+    pub const FRONT_DOWN: Self = Self {
+        axes: [(0, false), (2, false), (1, true)],
+    };
+
+    /// Mirrored top to bottom (`half=top`).
+    pub const FLIP_Y: Self = Self {
+        axes: [(0, false), (1, true), (2, false)],
+    };
+
+    /// This turn, then `next`.
+    #[must_use]
+    pub fn then(self, next: Self) -> Self {
+        let mut axes = [(0, false); 3];
+        for (slot, (from, mirrored)) in axes.iter_mut().zip(next.axes) {
+            let (local, inner) = self.axes[usize::from(from)];
+            *slot = (local, inner != mirrored);
+        }
+        Self { axes }
+    }
+
+    /// `one` turned, or `None` if a box rising past the cell would leave the vertical.
+    #[must_use]
+    pub fn apply(self, one: Box16) -> Option<Box16> {
+        let mut turned = Box16 {
+            min: [0; 3],
+            max: [0; 3],
+        };
+        for (axis, (from, mirrored)) in self.axes.iter().enumerate() {
+            let from = usize::from(*from);
+            let (lo, hi) = (one.min[from], one.max[from]);
+            if (axis != 1 || *mirrored || from != 1) && hi > GRID {
+                return None;
+            }
+            let (lo, hi) = if *mirrored {
+                (GRID - hi, GRID - lo)
+            } else {
+                (lo, hi)
+            };
+            turned.min[axis] = lo;
+            turned.max[axis] = hi;
+        }
+        Some(turned)
+    }
+
+    /// The world face a local face becomes.
+    #[must_use]
+    pub fn face(self, local: Face) -> Face {
+        let (axis, positive) = face_axis(local);
+        let (world, (_, mirrored)) = self
+            .axes
+            .iter()
+            .enumerate()
+            .find(|(_, (from, _))| usize::from(*from) == axis)
+            .unwrap_or((axis, &(0, false)));
+        axis_face(world, positive != *mirrored)
+    }
+}
 
 impl StateShapes {
     /// These shapes with every face support in its one form ([`FaceSupport::normalized`]):

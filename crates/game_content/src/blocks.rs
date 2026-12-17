@@ -4,6 +4,7 @@
 mod components;
 mod ids;
 mod properties;
+mod shapes;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -20,6 +21,7 @@ pub use ids::{
     BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
 };
 pub use properties::PropertyKind;
+pub use shapes::{LocalFace, ShapeSpec, SupportSpec};
 
 /// One block, the contents of `blocks/<name>.ron` (ADR 0011, amendment of 2026-12-08):
 ///
@@ -74,7 +76,9 @@ impl BlockEntry {
 
     /// The definitions of every state of `def` (this block's type), in state index order:
     /// the block's flags and colour, `REPLACEABLE` where the state's components hold
-    /// `replaceable`, `PLACEABLE` only on the default state (step B1-6b, ADR 0033).
+    /// `replaceable`, `PLACEABLE` only on the default state (step B1-6b, ADR 0033); `SOLID`
+    /// from the state's collision when the type declares shapes (step B3-1b, ADR 0034
+    /// decision 3), else from the file's `solid`.
     fn state_defs(&self, def: &BlockTypeDef) -> Vec<BlockDef> {
         let flag = |on: bool, f: BlockFlags| if on { f } else { BlockFlags::default() };
         let default = default_index(def);
@@ -87,14 +91,19 @@ impl BlockEntry {
                     .any(|component| matches!(component, Component::Replaceable));
                 BlockDef {
                     name: key,
-                    flags: flag(self.solid, BlockFlags::SOLID)
-                        .union(flag(self.opaque, BlockFlags::OPAQUE))
-                        .union(flag(self.breakable, BlockFlags::BREAKABLE))
-                        .union(flag(
-                            self.placeable && index == default,
-                            BlockFlags::PLACEABLE,
-                        ))
-                        .union(flag(replaceable, BlockFlags::REPLACEABLE)),
+                    flags: flag(
+                        def.shapes
+                            .get(index)
+                            .map_or(self.solid, |shapes| !shapes.collision.is_empty()),
+                        BlockFlags::SOLID,
+                    )
+                    .union(flag(self.opaque, BlockFlags::OPAQUE))
+                    .union(flag(self.breakable, BlockFlags::BREAKABLE))
+                    .union(flag(
+                        self.placeable && index == default,
+                        BlockFlags::PLACEABLE,
+                    ))
+                    .union(flag(replaceable, BlockFlags::REPLACEABLE)),
                     color: self.color,
                 }
             })

@@ -208,6 +208,15 @@ pub(in crate::blocks) fn components_of(
     }
 }
 
+/// One component's text parsed alone: `RawValue::into_rust` with `implicit_some`, so an
+/// optional field is written `shape(collision: full)`, not `Some(full)` (step B3-1b). An error's
+/// position starts at the text's own 1:1.
+pub(super) fn parse_component(text: &str) -> ron::error::SpannedResult<Component> {
+    ron::Options::default()
+        .with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
+        .from_str(text)
+}
+
 fn placed_list(
     file: &str,
     src: &str,
@@ -238,7 +247,7 @@ fn placed_list(
             ));
             continue;
         }
-        match raw.into_rust::<Component>() {
+        match parse_component(raw.get_ron()) {
             Ok(component) => placed.push(Placed {
                 component,
                 line,

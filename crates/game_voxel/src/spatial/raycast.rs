@@ -21,6 +21,16 @@ pub enum Face {
 }
 
 impl Face {
+    /// The six faces, in variant order.
+    pub const ALL: [Self; 6] = [
+        Self::NegX,
+        Self::PosX,
+        Self::NegY,
+        Self::PosY,
+        Self::NegZ,
+        Self::PosZ,
+    ];
+
     /// Outward unit normal, in blocks.
     pub const fn offset(self) -> [i32; 3] {
         match self {

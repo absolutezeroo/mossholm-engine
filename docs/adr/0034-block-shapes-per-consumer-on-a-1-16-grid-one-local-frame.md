@@ -130,6 +130,33 @@ Chosen option: **3**.
   shows a measurable overdraw cost, or if the current vertex format fails the fractional
   experiment.
 
+## Amendment (2026-12-17): what step B3-1b settled
+
+Details the decision, changes none of it:
+
+- **Profiles.** The audit's D05 verdict (an offline generator experiment before any profile
+  field in the pack format) comes first: until it runs, a file writes `full`, `empty` (collision
+  only: a block is always selectable) or inline `boxes([(x0, y0, z0, x1, y1, z1)])`; pack-wide
+  named profiles (`slab_bottom`, ...) follow that experiment.
+- **Support** names faces of the local frame (`down`, `up`, `front` −Z, `back` +Z, `left` −X,
+  `right` +X): `none`, `full` or `area([(u0, v0, u1, v1)])` rectangles on the face's plane, in
+  the axes of `game_voxel::Footprint`; a face left out offers what the collision covers there.
+- **Selection** by default is the collision clipped to the cell (a fence's post is selected up
+  to its cell's top), or the full cell when there is no collision; a collision box always
+  starts inside its cell.
+- A permutation's `shape` or `support` replaces the root's whole: a field it leaves out takes
+  the default, not the root's value.
+- **Occlusion** has no component in B3: an `opaque` block hides the faces its selection covers
+  whole.
+- **`SOLID`**: the file's `solid` is the default collision (the full cube or none); a state's
+  `shape(collision: ...)` replaces it, and `SOLID` is derived from the result.
+- **The turn** of a state: `half=top` flips it, then `facing` turns it about the vertical
+  (`north` unturned) or tips its front up or down, and `axis` lays its up along x or z. A
+  collision box rising past the cell turns only about the vertical; any other state carrying
+  one is a load error.
+- A type declares shapes only when a list holds `shape` or `support`: other blocks keep their
+  flags' shapes and their snapshot bytes.
+
 ## Open points and references
 
 - Partial-face occlusion masks (deferred: full faces only in B3).

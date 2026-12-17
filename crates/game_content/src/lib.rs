@@ -30,10 +30,10 @@ pub use appearance::{
     Tint, TolerantAppearances, load_core_appearances, parse_core_appearances,
 };
 pub use blocks::{
-    BlockEntry, BlockTableError, Component, Family, HowResolved, MAX_COMPONENT_BYTES,
+    BlockEntry, BlockTableError, Component, Family, HowResolved, LocalFace, MAX_COMPONENT_BYTES,
     MAX_COMPONENTS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, Permutation, Placed, Resolution, Scope,
-    ScriptParam, SupportSide, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
-    build_core_registry, load_core_pack, scope, validate,
+    ScriptParam, ShapeSpec, SupportSide, SupportSpec, UNKNOWN_BLOCK_COLOR, WorldBlocks,
+    assign_block_ids, build_core_registry, load_core_pack, scope, validate,
 };
 pub use character::{
     CharacterDef, CharacterDefaults, KeyColor, MAX_PALETTE_COLORS, PartDef, load_character,
