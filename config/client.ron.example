@@ -137,6 +137,8 @@
         // Below this camera distance, in blocks, the player's model is hidden.
         // Range: 0 to 5.
         // hide_target_distance: 0.7,
+        // Whether a session starts in first person (F5 switches to third person and back).
+        // first_person: true,
     ),
     // Character animation, picked from each character's simulated motion.
     animation: (

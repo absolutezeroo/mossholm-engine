@@ -1,0 +1,15 @@
+// Block `mossholm:oak_shelf`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// A wall shelf (step B3-5b, the audit's wall mount): a plank board and a thin back plate,
+// against the block behind it (+Z of the local frame). Placed on a wall's side it turns its
+// back to that wall whatever the look (`placement_state` reads its need), and it falls when
+// that wall stops offering the area it needs. `color` is only the map colour; the in-game
+// look is in assets/blocks/oak_shelf.ron.
+(
+    color: (162, 130, 78),
+    opaque: false,
+    components: [
+        orientable(family: horizontal),
+        shape(collision: boxes([(0, 6, 8, 16, 8, 16), (0, 2, 14, 16, 6, 16)])),
+        requires_support(side: behind, area: area([(0, 2, 16, 8)])),
+    ],
+)

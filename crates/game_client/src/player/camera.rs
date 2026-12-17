@@ -1,7 +1,9 @@
-//! Hand-written third-person orbit camera (no Bevy 0.20 crate offers one, see the
-//! "Local playable voxel loop" report): mouse yaw/pitch, scroll zoom (except while the local
-//! player flies: the wheel sets the fly speed then, `control::scroll_fly_speed`), pivot at eye
-//! height above the [`CameraTarget`], voxel collision "fast in, slow out".
+//! Hand-written player camera (no Bevy 0.20 crate offers one, see the "Local playable voxel
+//! loop" report): first person at the eyes, or a third-person orbit (F5 switches, the
+//! `orbit_camera.first_person` setting picks the start): mouse yaw/pitch, scroll zoom in third
+//! person (except while the local player flies: the wheel sets the fly speed then,
+//! `control::scroll_fly_speed`), pivot at eye height above the [`CameraTarget`], voxel
+//! collision "fast in, slow out".
 //!
 //! Presentation only: the simulation never reads the camera, except its yaw sampled into
 //! `MoveInput` (see [`OrbitCamera::move_yaw`]).
@@ -28,6 +30,10 @@ pub const EYE_HEIGHT: f32 = to_blocks_f32(game_sim::EYE_HEIGHT);
 /// Pitch range; negative looks down. Also the range `game/look` accepts.
 pub const PITCH_MIN: f32 = -80.0 * TAU / 360.0;
 pub const PITCH_MAX: f32 = 60.0 * TAU / 360.0;
+/// Pitch range in first person: almost straight down and up.
+pub const FIRST_PERSON_PITCH: f32 = 89.0 * TAU / 360.0;
+/// The key switching between first and third person (Minecraft's).
+pub const VIEW_KEY: KeyCode = KeyCode::F5;
 
 /// Orbit camera tunables (INV-22): `Default` is the code default, the `orbit_camera` section
 /// of the client's `client.ron` (`crate::settings`) overrides it. The section's ranges of
@@ -51,6 +57,8 @@ pub struct OrbitCameraSettings {
     pub collision_spread: f32,
     /// Below this camera distance the target's mesh is hidden (we would see inside it).
     pub hide_target_distance: f32,
+    /// Whether a session starts in first person (F5 switches during play).
+    pub first_person: bool,
 }
 
 impl Default for OrbitCameraSettings {
@@ -64,6 +72,7 @@ impl Default for OrbitCameraSettings {
             collision_margin: 0.2,
             collision_spread: 0.25,
             hide_target_distance: 0.7,
+            first_person: true,
         }
     }
 }
@@ -82,6 +91,9 @@ pub struct OrbitCamera {
     zoom: f32,
     /// Current distance after smoothing and collision.
     distance: f32,
+    /// At the eyes (first person) rather than orbiting behind them; `None` until the setting
+    /// is read when the camera first follows a target.
+    pub first_person: Option<bool>,
 }
 
 impl Default for OrbitCamera {
@@ -91,6 +103,7 @@ impl Default for OrbitCamera {
             pitch: -0.35,
             zoom: 6.0,
             distance: 6.0,
+            first_person: None,
         }
     }
 }
@@ -104,6 +117,25 @@ impl OrbitCamera {
     fn rotation(&self) -> Quat {
         Quat::from_euler(EulerRot::YXZ, self.yaw, self.pitch, 0.0)
     }
+
+    /// The pitch range of the current view.
+    #[must_use]
+    pub fn pitch_range(&self) -> (f32, f32) {
+        if self.first_person == Some(true) {
+            (-FIRST_PERSON_PITCH, FIRST_PERSON_PITCH)
+        } else {
+            (PITCH_MIN, PITCH_MAX)
+        }
+    }
+
+    /// Switches between first and third person (the pitch kept within the new view's range;
+    /// back in third person the camera eases out from the eyes).
+    pub fn switch_view(&mut self) {
+        self.first_person = Some(self.first_person != Some(true));
+        let (low, high) = self.pitch_range();
+        self.pitch = self.pitch.max(low).min(high);
+        self.distance = 0.0;
+    }
 }
 
 pub fn plugin(app: &mut App) {
@@ -115,7 +147,7 @@ pub fn plugin(app: &mut App) {
             // `physics_in_fixed_timestep` example).
             // Off while the F4 free camera drives the camera and the cursor, the pause menu
             // is open, or a text field has focus.
-            (grab_cursor, mouse_look)
+            (grab_cursor, switch_view, mouse_look)
                 .chain()
                 .run_if(player_controls_active)
                 // The menus own the mouse outside a session (step M0-4).
@@ -160,6 +192,18 @@ pub(crate) fn grab_cursor(
     }
 }
 
+/// F5 switches between first and third person.
+pub(crate) fn switch_view(
+    keys: Res<'_, ButtonInput<KeyCode>>,
+    mut cameras: Query<'_, '_, &mut OrbitCamera>,
+) {
+    if keys.just_pressed(VIEW_KEY) {
+        for mut orbit in &mut cameras {
+            orbit.switch_view();
+        }
+    }
+}
+
 pub(crate) fn mouse_look(
     windows: Query<'_, '_, &CursorOptions, With<PrimaryWindow>>,
     motion: Res<'_, AccumulatedMouseMotion>,
@@ -172,8 +216,9 @@ pub(crate) fn mouse_look(
     let Ok(mut orbit) = cameras.single_mut() else {
         return;
     };
-    // While flying, the wheel is the fly speed's (ADR 0026 amendment).
-    if !wheel_sets_fly_speed(&players) {
+    // While flying, the wheel is the fly speed's (ADR 0026 amendment); in first person it does
+    // nothing.
+    if !wheel_sets_fly_speed(&players) && orbit.first_person != Some(true) {
         let lines = scroll.to_lines(&pixels_per_line).delta.y;
         // `max` then `min`, not `clamp`, which panics if a value set in code has
         // `zoom_min > zoom_max`.
@@ -188,7 +233,10 @@ pub(crate) fn mouse_look(
         // Not scaled by dt: the motion is already the whole frame's movement.
         let sensitivity = settings.mouse_sensitivity;
         orbit.yaw = (orbit.yaw - motion.delta.x * sensitivity).rem_euclid(TAU);
-        orbit.pitch = (orbit.pitch - motion.delta.y * sensitivity).clamp(PITCH_MIN, PITCH_MAX);
+        let (low, high) = orbit.pitch_range();
+        orbit.pitch = (orbit.pitch - motion.delta.y * sensitivity)
+            .max(low)
+            .min(high);
     }
 }
 
@@ -210,8 +258,15 @@ pub fn follow_target(
     else {
         return;
     };
+    let first_person = *orbit.first_person.get_or_insert(settings.first_person);
     let rotation = orbit.rotation();
     let pivot = target.translation + Vec3::Y * EYE_HEIGHT;
+    if first_person {
+        // At the eyes; the player's own model is hidden (we would see inside it).
+        *transform = Transform::from_translation(pivot).with_rotation(rotation);
+        visibility.set_if_neq(Visibility::Hidden);
+        return;
+    }
     let back = rotation * Vec3::Z;
     let allowed = camera_distance(
         pivot,
@@ -279,6 +334,85 @@ pub fn yaw_to_u16(yaw: f32) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// F5 switches the view; each view keeps the pitch in its own range.
+    #[test]
+    fn switching_the_view_keeps_the_pitch_in_range() {
+        let mut orbit = OrbitCamera {
+            first_person: Some(true),
+            pitch: FIRST_PERSON_PITCH,
+            ..OrbitCamera::default()
+        };
+        assert_eq!(
+            orbit.pitch_range(),
+            (-FIRST_PERSON_PITCH, FIRST_PERSON_PITCH)
+        );
+        orbit.switch_view();
+        assert_eq!(orbit.first_person, Some(false));
+        assert_eq!(orbit.pitch, PITCH_MAX, "looking up past the orbit's range");
+        assert_eq!(orbit.distance, 0.0, "eases out from the eyes");
+        orbit.switch_view();
+        assert_eq!(orbit.first_person, Some(true));
+        // Before the setting is read, the view is the orbit's.
+        assert_eq!(OrbitCamera::default().pitch_range(), (PITCH_MIN, PITCH_MAX));
+    }
+
+    /// In first person the camera sits at the eyes and the player's model is hidden; the
+    /// setting picks the view the first time the camera follows its target.
+    #[test]
+    fn first_person_puts_the_camera_at_the_eyes() {
+        use game_content::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
+        let registry =
+            game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap();
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(VoxelWorld::default())
+            .insert_resource(Blocks(registry))
+            .insert_resource(OrbitCameraSettings::default())
+            // 50 ms a frame: the orbit eases out within a few seconds of updates.
+            .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                std::time::Duration::from_millis(50),
+            ))
+            .add_systems(Update, follow_target);
+        let camera = app
+            .world_mut()
+            .spawn((OrbitCamera::default(), Transform::default()))
+            .id();
+        let feet = Vec3::new(3.0, 10.0, -2.0);
+        let target = app
+            .world_mut()
+            .spawn((
+                CameraTarget,
+                Transform::from_translation(feet),
+                Visibility::Inherited,
+            ))
+            .id();
+        app.update();
+        let at = app.world().get::<Transform>(camera).unwrap().translation;
+        assert_eq!(at, feet + Vec3::Y * EYE_HEIGHT);
+        assert_eq!(
+            app.world().get::<Visibility>(target),
+            Some(&Visibility::Hidden)
+        );
+        assert_eq!(
+            app.world().get::<OrbitCamera>(camera).unwrap().first_person,
+            Some(true)
+        );
+        // Third person: behind the eyes, the model shown again once far enough.
+        app.world_mut()
+            .get_mut::<OrbitCamera>(camera)
+            .unwrap()
+            .switch_view();
+        for _ in 0..200 {
+            app.update();
+        }
+        let at = app.world().get::<Transform>(camera).unwrap().translation;
+        assert!(at.distance(feet + Vec3::Y * EYE_HEIGHT) > 1.0, "{at}");
+        assert_eq!(
+            app.world().get::<Visibility>(target),
+            Some(&Visibility::Inherited)
+        );
+    }
 
     fn full_if(solid: bool) -> RayCell<'static> {
         if solid { RayCell::Full } else { RayCell::Empty }

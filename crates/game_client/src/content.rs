@@ -156,13 +156,13 @@ mod tests {
     fn the_core_block_textures_load() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
         let textures = load_block_textures(content).unwrap();
-        // 17 shipped, minus water, oak_leaves and short_grass (no block uses them yet) and
-        // grass_side_overlay (only overlaid), plus the missing-texture layer and the grass
-        // sides' overlaid layer.
-        assert_eq!(textures.layer_count(), 15);
+        // 20 shipped, 14 of them used by blocks (not clay, snow, water, oak_leaves and
+        // short_grass, which no block uses yet, nor grass_side_overlay, only overlaid), plus
+        // the missing-texture layer and the grass sides' overlaid layer.
+        assert_eq!(textures.layer_count(), 16);
         assert_eq!(textures.layer_of("short_grass"), None);
         assert_eq!(textures.layer_of("grass_side_overlay"), None);
-        assert_eq!(textures.layer_of("dirt+grass_side_overlay"), Some(14));
+        assert_eq!(textures.layer_of("dirt+grass_side_overlay"), Some(15));
     }
 
     #[test]

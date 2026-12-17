@@ -39,6 +39,7 @@ pub const CORE_BLOCK_FILES: &[(&str, &str)] = embed!("blocks":
     "gravel.ron",
     "iron_ore.ron",
     "oak_log.ron",
+    "oak_shelf.ron",
     "sand.ron",
     "stone.ron",
 );
@@ -57,6 +58,7 @@ pub const CORE_APPEARANCE_FILES: &[(&str, &str)] = embed!("assets/blocks":
     "gravel.ron",
     "iron_ore.ron",
     "oak_log.ron",
+    "oak_shelf.ron",
     "sand.ron",
     "stone.ron",
 );

@@ -517,6 +517,10 @@ mod tests {
                 "mossholm:oak_log[axis=x]",
                 "mossholm:oak_log[axis=y]",
                 "mossholm:oak_log[axis=z]",
+                "mossholm:oak_shelf[facing=north]",
+                "mossholm:oak_shelf[facing=east]",
+                "mossholm:oak_shelf[facing=south]",
+                "mossholm:oak_shelf[facing=west]",
                 "mossholm:sand",
                 "mossholm:stone"
             ]

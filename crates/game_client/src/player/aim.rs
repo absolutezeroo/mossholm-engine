@@ -1,5 +1,5 @@
-//! Block targeting in third person: the ray goes from the camera through the screen centre,
-//! but starts at the character's depth and the reach is measured from the character's eye
+//! Block targeting in either view (first person or the orbit): the ray goes from the camera
+//! through the screen centre, but starts at the character's depth and the reach is measured from the character's eye
 //! (report "Local playable voxel loop", third-person targeting section).
 
 use bevy::prelude::*;

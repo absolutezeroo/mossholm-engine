@@ -109,6 +109,8 @@ section! {
         collision_spread: f32 = 0.0..=1.0,
         /// Below this camera distance, in blocks, the player's model is hidden.
         hide_target_distance: f32 = 0.0..=5.0,
+        /// Whether a session starts in first person (F5 switches to third person and back).
+        first_person: bool = Any,
     }
 }
 
