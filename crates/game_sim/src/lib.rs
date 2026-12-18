@@ -16,7 +16,7 @@ mod test_app;
 pub use ambiguity::{Ambiguity, ambiguities};
 pub use edit::{
     Applied, EDIT_COOLDOWN_TICKS, EDIT_REACH, EYE_HEIGHT, Edit, EditCooldown, EditError,
-    Resolution, edit_cell, resolve_place, selection_in, try_edit,
+    Resolution, edit_cell, part_at, resolve_place, selection_in, try_edit, without_part,
 };
 pub use game_protocol::PlaceAim;
 pub use physics::collision::{

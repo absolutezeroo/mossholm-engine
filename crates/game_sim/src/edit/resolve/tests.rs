@@ -97,6 +97,7 @@ impl Scene {
         Ok(Resolution {
             pos,
             state: self.id(key),
+            cell: game_voxel::Cell::single(self.id(key)),
         })
     }
 }
@@ -200,14 +201,24 @@ fn a_half_placed_into_a_cell_with_the_other_half_completes_it() {
     );
 }
 
-/// Different materials never merge; a double slab is a full block to place on.
+/// Step M3 (ADR 0036 amendment of 2026-12-18): a slab of another material clicked on a
+/// slab's open face fills its empty half, the two making a mixed cell (it was placed above
+/// before, as Minecraft does); a double slab is a full block to place on.
 #[test]
-fn another_slab_or_a_double_one_places_above() {
+fn another_slab_fills_the_empty_half_and_a_double_one_places_above() {
     let mut scene = Scene::new();
     scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    let upper = scene.id("mossholm:oak_slab[slab=top]");
     assert_eq!(
         scene.place(SLAB_AT, Face::PosY, "mossholm:oak_slab", ON_HALF_TOP, &[]),
-        scene.placed(BlockPos::new(1, 2, 1), "mossholm:oak_slab[slab=bottom]")
+        Ok(Resolution {
+            pos: SLAB_AT,
+            state: upper,
+            cell: game_voxel::Cell {
+                first: scene.id("mossholm:stone_slab[slab=bottom]"),
+                second: upper,
+            },
+        })
     );
     scene.set(SLAB_AT, "mossholm:stone_slab[slab=double]");
     assert_eq!(
@@ -1016,4 +1027,147 @@ fn only_opposite_halves_complete_and_vertical_halves_are_their_half() {
     };
     assert_eq!(aimed(255), Err(EditError::TargetChanged));
     assert!(aimed(128).is_ok());
+}
+
+/// Step M3: two slabs of different materials share a cell. From the side (a slab placed into
+/// a neighbour cell holding the other's half: here the ceiling's bottom face places an upper
+/// half into the stone slab's cell) and on a vertical slab's open face; a mixed cell is then
+/// full: a click on its top places above, one into it is refused.
+#[test]
+fn slabs_of_two_materials_share_a_cell() {
+    let mut scene = Scene::new();
+    let stone_bottom = scene.id("mossholm:stone_slab[slab=bottom]");
+    let oak_top = scene.id("mossholm:oak_slab[slab=top]");
+    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    let ceiling = BlockPos::new(1, 2, 1);
+    scene.set(ceiling, "mossholm:stone");
+    let mixed = game_voxel::Cell {
+        first: stone_bottom,
+        second: oak_top,
+    };
+    assert_eq!(
+        scene.place(ceiling, Face::NegY, "mossholm:oak_slab", [128, 0, 128], &[]),
+        Ok(Resolution {
+            pos: SLAB_AT,
+            state: oak_top,
+            cell: mixed,
+        })
+    );
+    scene.set(ceiling, "mossholm:air");
+    scene.world.set_cell(SLAB_AT, mixed);
+    // Full now: its top is the cell's (a click at half height hits nothing), and a slab
+    // placed into it from beside is refused.
+    assert_eq!(
+        scene.place(SLAB_AT, Face::PosY, "mossholm:oak_slab", ON_HALF_TOP, &[]),
+        Err(EditError::TargetChanged)
+    );
+    assert_eq!(
+        scene
+            .place(SLAB_AT, Face::PosY, "mossholm:stone", [128, 255, 128], &[])
+            .map(|resolution| resolution.pos),
+        Ok(Face::PosY.neighbor(SLAB_AT))
+    );
+    let beside = BlockPos::new(2, 1, 1);
+    scene.set(beside, "mossholm:stone");
+    assert_eq!(
+        scene.place(beside, Face::NegX, "mossholm:oak_slab", [0, 64, 128], &[]),
+        Err(EditError::Occupied)
+    );
+    // A vertical stone half, clicked on its open face with oak: the oak takes the other side.
+    let cell = BlockPos::new(3, 1, 3);
+    scene.set(cell, "mossholm:stone_slab[slab=north]");
+    let oak_south = scene.id("mossholm:oak_slab[slab=south]");
+    assert_eq!(
+        scene.place(cell, Face::PosZ, "mossholm:oak_slab", [128, 128, 128], &[]),
+        Ok(Resolution {
+            pos: cell,
+            state: oak_south,
+            cell: game_voxel::Cell {
+                first: scene.id("mossholm:stone_slab[slab=north]"),
+                second: oak_south,
+            },
+        })
+    );
+}
+
+/// Step M3: the part a hit lands on, and what breaking it leaves. On a mixed cell (stone
+/// below, oak above) a side hit picks the half by height, the top hit the upper half; the
+/// plane between them goes to the lower (the first part, on both machines); a hit on no part
+/// is refused; a single cell breaks whole.
+#[test]
+fn a_hit_names_the_part_it_breaks() {
+    let scene = Scene::new();
+    let (stone, oak) = (
+        scene.id("mossholm:stone_slab[slab=bottom]"),
+        scene.id("mossholm:oak_slab[slab=top]"),
+    );
+    let cell = game_voxel::Cell {
+        first: stone,
+        second: oak,
+    };
+    let r = &scene.registry;
+    assert_eq!(part_at(r, cell, Face::PosX, [255, 64, 128]), Some(stone));
+    assert_eq!(part_at(r, cell, Face::PosX, [255, 200, 128]), Some(oak));
+    assert_eq!(part_at(r, cell, Face::PosX, [255, 128, 128]), Some(stone));
+    assert_eq!(part_at(r, cell, Face::PosY, [128, 255, 128]), Some(oak));
+    assert_eq!(part_at(r, cell, Face::NegY, [128, 0, 128]), Some(stone));
+    assert_eq!(
+        part_at(r, cell, Face::PosX, [128, 64, 128]),
+        None,
+        "inside, on no face"
+    );
+    assert_eq!(
+        without_part(r, cell, Face::PosY, [128, 255, 128]),
+        Ok((oak, game_voxel::Cell::single(stone)))
+    );
+    assert_eq!(
+        without_part(r, cell, Face::NegY, [128, 0, 128]),
+        Ok((stone, game_voxel::Cell::single(oak)))
+    );
+    assert_eq!(
+        without_part(
+            r,
+            game_voxel::Cell::single(stone),
+            Face::PosY,
+            [128, 128, 128]
+        ),
+        Ok((stone, game_voxel::Cell::single(BlockId::AIR)))
+    );
+    assert_eq!(
+        without_part(r, cell, Face::PosX, [128, 64, 128]),
+        Err(EditError::TargetChanged)
+    );
+}
+
+/// Step M3: until the wire and the disk carry a second part (M4, M5), `try_edit` refuses a
+/// placement making a mixed cell, as it did before, and changes nothing.
+#[test]
+fn a_mixed_placement_waits_for_the_wire() {
+    let mut scene = Scene::new();
+    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    let before = scene.world.clone();
+    let mut cooldown = crate::EditCooldown::default();
+    let oak = scene.id("mossholm:oak_slab");
+    assert_eq!(
+        crate::try_edit(
+            &mut scene.world,
+            &scene.registry,
+            crate::Edit::Place {
+                against: SLAB_AT,
+                face: Face::PosY,
+                block: oak,
+                aim: PlaceAim {
+                    hit: ON_HALF_TOP,
+                    yaw: 0,
+                    pitch: 0,
+                    sneak: false,
+                },
+            },
+            &[],
+            &mut cooldown,
+            crate::Tick(100),
+        ),
+        Err(EditError::Occupied)
+    );
+    assert_eq!(scene.world, before);
 }

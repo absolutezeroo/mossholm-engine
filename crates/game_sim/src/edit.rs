@@ -11,7 +11,7 @@ mod resolve;
 
 pub use game_protocol::Edit;
 use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS};
-pub use resolve::{Resolution, resolve_place, selection_in};
+pub use resolve::{Resolution, part_at, resolve_place, selection_in, without_part};
 
 use crate::{Tick, VoxelWorld};
 
@@ -127,8 +127,13 @@ pub fn try_edit(
             block,
             aim,
         } => {
-            let Resolution { pos, state } =
+            let Resolution { pos, state, cell } =
                 resolve_place(world, registry, against, face, block, &aim, players)?;
+            // Until the wire and the disk carry a second part (steps M4 and M5 of ADR 0036's
+            // amendment), a placement making a mixed cell is refused, as before it.
+            if cell.is_mixed() {
+                return Err(EditError::Occupied);
+            }
             (pos, state)
         }
     };

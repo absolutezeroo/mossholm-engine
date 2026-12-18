@@ -26,7 +26,11 @@
 //! height) is refused, never placed above it.
 
 use game_protocol::PlaceAim;
-use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Face, Shape, face_axis};
+use std::borrow::Cow;
+
+use game_voxel::{
+    Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, Face, Shape, face_axis,
+};
 
 use crate::collision_in;
 
@@ -49,8 +53,11 @@ const HIT_TOLERANCE: i32 = 4;
 pub struct Resolution {
     /// The cell written.
     pub pos: BlockPos,
-    /// The state written there.
+    /// The state written there: the block placed (or the double slab it completes).
     pub state: BlockId,
+    /// What the cell holds afterwards: `state` alone, or with the slab of another material
+    /// already there in the other half (step M3, ADR 0036 amendment: a mixed cell).
+    pub cell: Cell,
 }
 
 /// The cell and state a placement of `block` (a default state, as a placement names it)
@@ -72,25 +79,43 @@ pub fn resolve_place(
     if !registry.is(block, BlockFlags::PLACEABLE) {
         return Err(EditError::NotPlaceable(block));
     }
+    // In the world and loaded first (`loaded_block`), then its whole cell.
     let aimed = loaded_block(world, against)?;
-    if !hit_on_selection(selection_in(world, registry, aimed, against), face, aim.hit) {
+    let aimed_cell = world.cell(against).ok_or(EditError::NotLoaded(against))?;
+    if !hit_on_selection(
+        &aimed_selection(world, registry, aimed_cell, against),
+        face,
+        aim.hit,
+    ) {
         return Err(EditError::TargetChanged);
     }
     let incoming = crate::placement_state(registry, block, face, aim);
-    let (pos, state) = if registry.is(aimed, BlockFlags::REPLACEABLE) {
-        (against, incoming)
-    } else if let Some(double) = completed_by_click(registry, aimed, block, face) {
-        (against, double)
+    // Only a single cell is completed or paired: a mixed one is full.
+    let single = !aimed_cell.is_mixed();
+    let (pos, state, cell) = if registry.is(aimed, BlockFlags::REPLACEABLE) {
+        (against, incoming, Cell::single(incoming))
+    } else if let Some(double) = completed_by_click(registry, aimed, block, face).filter(|_| single)
+    {
+        (against, double, Cell::single(double))
+    } else if let Some((half, cell)) =
+        paired_by_click(registry, aimed, block, face).filter(|_| single)
+    {
+        (against, half, cell)
     } else {
         if !registry.is(aimed, BlockFlags::SOLID) {
             return Err(EditError::NoSupport);
         }
         let pos = face.neighbor(against);
         let there = loaded_block(world, pos)?;
+        let there_cell = world.cell(pos).ok_or(EditError::NotLoaded(pos))?;
         if there == BlockId::AIR || registry.is(there, BlockFlags::REPLACEABLE) {
-            (pos, incoming)
+            (pos, incoming, Cell::single(incoming))
+        } else if there_cell.is_mixed() {
+            return Err(EditError::Occupied);
         } else if let Some(double) = completed_by(registry, there, incoming) {
-            (pos, double)
+            (pos, double, Cell::single(double))
+        } else if let Some(cell) = paired_with(registry, there, incoming) {
+            (pos, incoming, cell)
         } else {
             return Err(EditError::Occupied);
         }
@@ -114,7 +139,81 @@ pub fn resolve_place(
     if obstructed || neighbours_obstruct(world, registry, pos, state, players) {
         return Err(EditError::ObstructedByPlayer);
     }
-    Ok(Resolution { pos, state })
+    Ok(Resolution { pos, state, cell })
+}
+
+/// What the aim's hit is checked against in the aimed cell: its block's selection (with the
+/// corner it forms), or a mixed cell's parts together (step M3).
+fn aimed_selection<'r>(
+    world: &VoxelWorld,
+    registry: &'r BlockRegistry,
+    cell: Cell,
+    pos: BlockPos,
+) -> Cow<'r, Shape> {
+    if cell.is_mixed() {
+        registry.cell_selection(cell)
+    } else {
+        Cow::Borrowed(selection_in(world, registry, cell.first, pos))
+    }
+}
+
+/// The half of another slab a click on `aimed`'s open face places into its cell, and the
+/// mixed cell they make (step M3, ADR 0036 amendment: two slabs of different materials in
+/// one cell); none when `aimed` is no slab half, the face is not its open one, or `block` is
+/// no slab, or the same one (then it completes: `completed_by_click`).
+fn paired_by_click(
+    registry: &BlockRegistry,
+    aimed: BlockId,
+    block: BlockId,
+    face: Face,
+) -> Option<(BlockId, Cell)> {
+    let side = registry.slab_side(aimed)?;
+    if face != side.opposite() || registry.block_type(aimed)? == registry.block_type(block)? {
+        return None;
+    }
+    let half = registry.slab_with_side(block, side.opposite())?;
+    Some((half, registry.normalize_cell(aimed, half)?))
+}
+
+/// The mixed cell `incoming` (a slab half placed as `placement_state` chose) makes with the
+/// slab half of another material `there` holds, when they lie on opposite sides (step M3).
+fn paired_with(registry: &BlockRegistry, there: BlockId, incoming: BlockId) -> Option<Cell> {
+    if registry.block_type(there)? == registry.block_type(incoming)? {
+        return None;
+    }
+    registry
+        .normalize_cell(there, incoming)
+        .filter(|cell| cell.is_mixed())
+}
+
+/// The part of `cell` a hit on `face` lands on (step M3): the first part whose selection has
+/// the hit on that face, within [`HIT_TOLERANCE`]; none when it lands on no part. On the
+/// plane between two halves both touch it: the first (the low side's) is taken, on both
+/// machines alike.
+#[must_use]
+pub fn part_at(registry: &BlockRegistry, cell: Cell, face: Face, hit: [u8; 3]) -> Option<BlockId> {
+    cell.parts()
+        .find(|&part| hit_on_selection(registry.selection(part), face, hit))
+}
+
+/// The cell left once the part `hit` lands on is broken (step M3): the other part alone, or
+/// air for a single cell; `TargetChanged` when the hit lands on no part. Whether the part may
+/// be broken is the caller's rule (`BREAKABLE`).
+pub fn without_part(
+    registry: &BlockRegistry,
+    cell: Cell,
+    face: Face,
+    hit: [u8; 3],
+) -> Result<(BlockId, Cell), EditError> {
+    let part = part_at(registry, cell, face, hit).ok_or(EditError::TargetChanged)?;
+    let left = if !cell.is_mixed() {
+        Cell::single(BlockId::AIR)
+    } else if part == cell.first {
+        Cell::single(cell.second)
+    } else {
+        Cell::single(cell.first)
+    };
+    Ok((part, left))
 }
 
 /// Whether writing `written` in `pos` would turn a horizontal neighbour forming corners into

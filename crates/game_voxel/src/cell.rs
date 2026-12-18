@@ -67,6 +67,29 @@ impl BlockRegistry {
         })
     }
 
+    /// `id`'s slab as the half lying against `side` (`slab_side`'s names), if it is a slab.
+    #[must_use]
+    pub fn slab_with_side(&self, id: BlockId, side: Face) -> Option<BlockId> {
+        let block = self.block_type(id)?;
+        let property = self.property_id(block, "slab")?;
+        let name = match side {
+            Face::NegY => "bottom",
+            Face::PosY => "top",
+            Face::NegZ => "north",
+            Face::PosZ => "south",
+            Face::NegX => "west",
+            Face::PosX => "east",
+        };
+        let value = self
+            .properties(block)
+            .iter()
+            .find(|definition| definition.name == "slab")?
+            .values
+            .iter()
+            .position(|value| value == name)?;
+        self.with_property(id, property, u16::try_from(value).ok()?)
+    }
+
     /// `id`'s slab with its `slab` property set to `double`.
     #[must_use]
     pub fn double_slab(&self, id: BlockId) -> Option<BlockId> {
