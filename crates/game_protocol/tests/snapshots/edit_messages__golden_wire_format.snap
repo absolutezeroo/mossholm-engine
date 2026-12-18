@@ -5,11 +5,13 @@ expression: dump
 ClientIntent break at origin, seq 0: 00 00 00 00 00 00
 ClientIntent place block 300 on +Y of (-1, 64, 1023), seq 300, unaimed: 00 ac 02 01 01 80 01 fe 0f 03 ac 02 00 00 00 00 00 00
 ClientIntent place block 5 on -X of (2, 3, 4), seq 7, hit (0, 128, 255), yaw 16384, pitch -8192, sneaking: 00 07 01 04 06 08 00 05 00 80 ff 80 80 01 ff 7f 01
+ClientIntent break the part of (1, -2, 3) hit on +X at (255, 64, 128), seq 9: 00 09 02 02 03 06 01 ff 40 80
 ClientIntent chunk ack of 1: 01 01
 ClientIntent chunk ack of 300: 01 ac 02
 ClientIntent view distance 12: 02 0c
 ClientIntent view distance 255 (out of range, clamped by the server): 02 ff
 WorldToClient block (-2, 5, 7) changed to 3, revision 1: 02 03 0a 0e 03 01
 WorldToClient ack seq 300 accepted: 03 ac 02 00
-WorldToClient ack seq 1 rejected, (0, -1, 0) is block 2: 03 01 01 00 01 00 02
+WorldToClient ack seq 1 rejected, (0, -1, 0) is block 2 with block 3 as its second part: 03 01 01 00 01 00 02 03
 WorldToClient view distance is 8: 04 08
+WorldToClient cell (4, 0, -4) holds blocks 6 and 7, revision 2: 07 08 00 07 06 07 02
