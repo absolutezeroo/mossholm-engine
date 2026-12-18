@@ -85,7 +85,7 @@ pub struct EditRecord {
     pub revision: ChunkRevision,
     pub block: BlockId,
     /// The cell's second part (step M4, ADR 0036 amendment: a mixed slab cell), air for a
-    /// single block. Not journaled before step M5: one that is not air halts the saves.
+    /// single block; journaled with the block (step M5).
     pub second: BlockId,
 }
 
@@ -324,14 +324,6 @@ impl ChunkSaves {
             second,
         } in edits
         {
-            if second != BlockId::AIR {
-                // Never yet: `game_sim::try_edit` writes no mixed cell before the journal
-                // carries one (step M5). Journaled without its second part, it would come back
-                // as a single block: halt instead.
-                error!(?pos, "a mixed cell cannot be journaled yet");
-                self.halt("a mixed cell cannot be journaled yet");
-                continue;
-            }
             let (chunk, local) = pos.split();
             let Some(key) = ChunkKey::of(chunk) else {
                 // Never: an accepted edit is always in the world (`check_and_apply`). Applied
@@ -353,6 +345,7 @@ impl ChunkSaves {
                 revision,
                 local,
                 block,
+                second,
             });
         }
     }
@@ -552,22 +545,26 @@ fn checkpoint_of(messages: &ChunkMessages, pos: ChunkPos) -> Option<Checkpoint> 
 
 /// The checkpoint of a `ChunkData` message: its chunk, at its revision, with its payload's
 /// bytes. `None` for another message, a chunk outside the saved world or bytes too large for
-/// the database. A second layer (`parts`) is not saved before step M5: no edit makes one
-/// yet (`game_sim::try_edit`), and `record` halts the saves at a mixed cell.
+/// the database. Its second layer (`parts`, step M5) is saved with it, the same way.
 pub(super) fn checkpoint_from(message: &WorldToClient) -> Option<Checkpoint> {
     let WorldToClient::ChunkData {
         pos,
         revision,
         payload,
-        parts: _,
+        parts,
     } = message
     else {
         return None;
+    };
+    let parts = match parts {
+        Some(parts) => Some(ChunkBlob::from_payload(parts)?),
+        None => None,
     };
     Some(Checkpoint {
         chunk: ChunkKey::of(*pos)?,
         revision: *revision,
         blob: ChunkBlob::from_payload(payload)?,
+        parts,
     })
 }
 

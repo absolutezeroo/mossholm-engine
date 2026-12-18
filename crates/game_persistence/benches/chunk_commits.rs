@@ -82,6 +82,7 @@ fn batch(tick: usize, per_tick: usize, blob: &ChunkBlob) -> TickBatch {
                 local: LocalPos::from_index(u16::try_from(i * 97).expect("small"))
                     .expect("in the chunk"),
                 block: BlockId(3),
+                second: BlockId::AIR,
             })
             .collect(),
         checkpoints: (0..per_tick)
@@ -89,6 +90,7 @@ fn batch(tick: usize, per_tick: usize, blob: &ChunkBlob) -> TickBatch {
                 chunk: key((first + i) % KEYS),
                 revision: revision(tick * 2 + 2),
                 blob: blob.clone(),
+                parts: None,
             })
             .collect(),
         ..Default::default()

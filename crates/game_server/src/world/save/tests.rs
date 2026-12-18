@@ -356,12 +356,14 @@ fn edits_reach_the_world_database_as_a_checkpoint_and_its_journal() {
     let StoredChunk {
         revision,
         blob,
+        parts,
         edits,
     } = loads
         .load_blocking(ChunkKey::of(pos).unwrap())
         .unwrap()
         .unwrap();
     assert_eq!(revision, ChunkRevision(2));
+    assert!(parts.is_none());
     assert_eq!(blob.decode().unwrap(), ChunkStorage::Uniform(BlockId(4)));
     assert_eq!(edits.len(), 1);
     assert_eq!(edits[0].revision, ChunkRevision(3));
@@ -458,11 +460,10 @@ fn an_edit_outside_the_saved_world_halts_the_saves() {
     assert_eq!(saves.queued_edits(), 0);
 }
 
-/// Step M4: a mixed cell cannot be journaled before step M5; journaled as its first part
-/// alone it would come back a single block, so the saves halt instead (nothing makes one
-/// yet: `game_sim::try_edit` refuses a mixed placement).
+/// Step M5: a mixed cell's change is journaled with its second part (in M4, before the
+/// journal carried one, the saves halted instead).
 #[test]
-fn a_mixed_cell_halts_the_saves_until_the_journal_carries_it() {
+fn a_mixed_cell_is_journaled_with_its_second_part() {
     let mut saves = ChunkSaves::default();
     saves.record(
         [EditRecord {
@@ -472,8 +473,15 @@ fn a_mixed_cell_halts_the_saves_until_the_journal_carries_it() {
         DEFAULT_CHECKPOINT_EDITS,
         Tick(0),
     );
-    assert!(saves.halted());
-    assert_eq!(saves.queued_edits(), 0);
+    assert!(!saves.halted());
+    assert_eq!(
+        saves
+            .edits
+            .iter()
+            .map(|edit| edit.second)
+            .collect::<Vec<_>>(),
+        [BlockId(7)]
+    );
 }
 
 #[test]
@@ -1022,4 +1030,47 @@ fn rows_read_back_age_from_the_tick_they_are_loaded_at() {
     saves.set_now(Tick(500));
     saves.mark_on_disk(chunk_x(0), 3);
     assert_eq!(saves.journal.dirty_since(chunk_x(0)), Some(Tick(500)));
+}
+
+/// Step M5 (review): a checkpoint taken from a cached `ChunkData` with a second layer carries
+/// it to the database and back: committed, loaded, restored, the mixed cells are whole.
+/// Without it, the checkpoint would delete the journal rows that held them.
+#[test]
+fn a_checkpoint_carries_the_second_layer_to_the_database_and_back() {
+    let temp = TempDir::new("save", "layer_round_trip");
+    let WorldDb {
+        mut client,
+        loads,
+        writer,
+        ..
+    } = WorldDb::open(&temp.db(), DbSettings::default()).unwrap();
+    let pos = ChunkPos::new(2, 0, -1);
+    let local = LocalPos::new(4, 5, 6).unwrap();
+    let mut blocks = ChunkStorage::Uniform(BlockId(3));
+    blocks.set(local, BlockId(9));
+    blocks.compact();
+    let mut parts = ChunkStorage::default();
+    parts.set(local, BlockId(11));
+    parts.compact();
+    let message =
+        crate::world::chunk_data_at(pos, &blocks, Some(&parts), ChunkRevision(7)).unwrap();
+    let checkpoint = checkpoint_from(&message).unwrap();
+    assert!(checkpoint.parts.is_some(), "the layer rides the checkpoint");
+    client
+        .call_blocking(game_persistence::Request::CommitTick(
+            game_persistence::TickBatch {
+                checkpoints: vec![checkpoint],
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+    let stored = loads
+        .load_blocking(ChunkKey::of(pos).unwrap())
+        .unwrap()
+        .unwrap();
+    let (cells, _) =
+        crate::world::acquire::restore(pos, stored, &crate::world::SavedBlocks::Any).unwrap();
+    assert_eq!(cells.blocks.get(local), BlockId(9));
+    assert_eq!(cells.parts.map(|layer| layer.get(local)), Some(BlockId(11)));
+    writer.shutdown().unwrap();
 }

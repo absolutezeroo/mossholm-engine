@@ -107,6 +107,78 @@ fn the_migrations_go_down_and_up_again() {
     });
 }
 
+/// Step M5: the mixed cells' migration goes down only while no second part is stored (in the
+/// journal or in a checkpoint's layer)
+/// (dropping its columns would turn mixed cells into single blocks without a word), and its
+/// rows survive a failed attempt.
+#[test]
+fn the_mixed_cells_migration_never_goes_down_over_a_second_part() {
+    let temp = TempDir::new("mixed_cells_down");
+    block_on(async {
+        let db = open(&temp).await;
+        let mut mixed = crate::test_support::edit(crate::test_support::key(1), 1, 3, 2);
+        mixed.second = game_voxel::BlockId(4);
+        crate::test_support::commit(
+            &db,
+            crate::TickBatch {
+                edits: vec![mixed],
+                checkpoints: Vec::new(),
+                ..Default::default()
+            },
+        )
+        .await;
+        assert!(
+            MIGRATOR
+                .undo(db.writer(), 20_261_213_200_000)
+                .await
+                .is_err()
+        );
+        let second: i64 = sqlx::query_scalar("SELECT second FROM chunk_edits")
+            .fetch_one(db.writer())
+            .await
+            .unwrap();
+        assert_eq!(second, 4);
+        // The part broken (a single block again), but a checkpoint holding a layer: still not.
+        sqlx::query("UPDATE chunk_edits SET second = 0")
+            .execute(db.writer())
+            .await
+            .unwrap();
+        let mut with_layer =
+            crate::test_support::uniform_checkpoint(crate::test_support::key(2), 1, 3);
+        with_layer.parts = Some(
+            crate::ChunkBlob::from_payload(&game_protocol::ChunkPayload::Uniform(
+                game_voxel::BlockId(5),
+            ))
+            .unwrap(),
+        );
+        crate::test_support::commit(
+            &db,
+            crate::TickBatch {
+                checkpoints: vec![with_layer],
+                ..Default::default()
+            },
+        )
+        .await;
+        assert!(
+            MIGRATOR
+                .undo(db.writer(), 20_261_213_200_000)
+                .await
+                .is_err()
+        );
+        sqlx::query("UPDATE chunk SET parts = NULL, parts_codec = NULL")
+            .execute(db.writer())
+            .await
+            .unwrap();
+        // Nothing mixed left: it goes down and up.
+        MIGRATOR
+            .undo(db.writer(), 20_261_213_200_000)
+            .await
+            .unwrap();
+        MIGRATOR.run(db.writer()).await.unwrap();
+        db.close().await.unwrap();
+    });
+}
+
 /// Step B1-4b: the migration that lets id 0 be `mossholm:air` keeps a world of the `core` era
 /// (its `core:air` row and the others) through the table's rebuild, and still refuses any
 /// other name at id 0.

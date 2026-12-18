@@ -213,7 +213,8 @@ pub fn generate_world(config: &ServerConfig, world: &LoadedWorld) -> anyhow::Res
     let generator = WorldGenerator::new(seed, &world.worldgen, &world.registry)
         .context("world generator")?
         .with_column_cache(config.worldgen_column_cache.value);
-    let spawn = ServerWorld::open(generator, radius, &world.loads.0, world.registry.len())
+    let saved = crate::world::SavedBlocks::Of(std::sync::Arc::new(world.registry.clone()));
+    let spawn = ServerWorld::open(generator, radius, &world.loads.0, &saved)
         .context("loading or generating the spawn area")?;
     debug!(seed, world = %world.dir.display(), "world seed");
     info!(

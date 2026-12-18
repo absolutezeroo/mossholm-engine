@@ -132,6 +132,7 @@ pub(crate) fn uniform_checkpoint(
         chunk: ChunkKey::of(pos).unwrap(),
         revision,
         blob: ChunkBlob::from_payload(&ChunkPayload::Uniform(block)).unwrap(),
+        parts: None,
     }
 }
 

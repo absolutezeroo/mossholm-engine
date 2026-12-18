@@ -46,7 +46,8 @@ fn a_failed_load_is_retried_after_its_back_off_and_never_generated_over() {
         ..WorldLimits::default()
     };
     let mut app = app(generator, limits);
-    app.insert_resource(WorldLoads(closed_loads));
+    app.insert_resource(WorldLoads(closed_loads))
+        .insert_resource(crate::world::WorldBlocks(crate::world::SavedBlocks::Any));
     add_stream(&mut app, SMALL, centre);
     tick_until(&mut app, |app| {
         app.world().resource::<ChunkGeneration>().load_retries > 0
@@ -61,7 +62,8 @@ fn a_failed_load_is_retried_after_its_back_off_and_never_generated_over() {
     );
 
     // Loads work again: the stream, which never moved, gets its chunks.
-    app.insert_resource(WorldLoads(loads));
+    app.insert_resource(WorldLoads(loads))
+        .insert_resource(crate::world::WorldBlocks(crate::world::SavedBlocks::Any));
     tick_until(&mut app, |app| loaded(app).contains(&centre));
     let world = app.world().resource::<VoxelWorld>();
     assert_eq!(
@@ -99,7 +101,8 @@ fn explored_chunks_are_saved_and_load_back_without_the_generator() {
     let mut first = app(generator, WorldLimits::default());
     first
         .insert_resource(WorldDatabase(client))
-        .insert_resource(WorldLoads(loads));
+        .insert_resource(WorldLoads(loads))
+        .insert_resource(crate::world::WorldBlocks(crate::world::SavedBlocks::Any));
     add_stream(&mut first, SMALL, centre);
     tick_until(&mut first, |app| {
         let saves = app.world().resource::<ChunkSaves>();
@@ -123,7 +126,8 @@ fn explored_chunks_are_saved_and_load_back_without_the_generator() {
     let mut second = app(generator, WorldLimits::default());
     second
         .insert_resource(WorldDatabase(client))
-        .insert_resource(WorldLoads(loads));
+        .insert_resource(WorldLoads(loads))
+        .insert_resource(crate::world::WorldBlocks(crate::world::SavedBlocks::Any));
     add_stream(&mut second, SMALL, centre);
     tick_until(&mut second, |app| loaded(app).len() == wanted.len());
     assert!(calls.lock().unwrap().is_empty(), "nothing generated");

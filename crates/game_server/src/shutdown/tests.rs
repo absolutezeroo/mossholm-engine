@@ -83,6 +83,7 @@ fn a_stalled_writer_ends_the_final_save_at_its_deadline() {
                 chunk,
                 revision: ChunkRevision(1),
                 blob: ChunkBlob::from_payload(&ChunkPayload::Uniform(BlockId(1))).unwrap(),
+                parts: None,
             }],
             ..Default::default()
         }))
@@ -135,6 +136,7 @@ fn checkpoint(x: i32, revision: u32) -> Checkpoint {
         chunk: ChunkKey::of(ChunkPos::new(x, 0, 0)).unwrap(),
         revision: ChunkRevision(revision),
         blob: ChunkBlob::from_payload(&ChunkPayload::Uniform(BlockId(1))).unwrap(),
+        parts: None,
     }
 }
 

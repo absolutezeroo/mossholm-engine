@@ -214,6 +214,31 @@ fn the_schema_refuses_rows_the_code_would_never_write() {
         ] {
             assert!(execute(&db, edit, ints(values)).await.is_err(), "{why}");
         }
+
+        // Step M5: a second layer has its codec and bytes together, bounded like the data;
+        // a journal row's second part is a block id.
+        let layer = "UPDATE chunk SET parts_codec = ?2, parts = zeroblob(?3) WHERE key = ?1";
+        assert_eq!(execute(&db, layer, ints(&[key, 1, 40])).await.unwrap(), 1);
+        for (values, why) in [
+            (&[key, 2, 40][..], "dictionary codec for a layer"),
+            (&[key, 1, 0], "empty layer"),
+            (&[key, 1, oversized], "layer past MAX_COMPRESSED_CHUNK_LEN"),
+        ] {
+            assert!(execute(&db, layer, ints(values)).await.is_err(), "{why}");
+        }
+        let codec_alone = "UPDATE chunk SET parts_codec = ?2, parts = NULL WHERE key = ?1";
+        assert!(
+            execute(&db, codec_alone, ints(&[key, 1])).await.is_err(),
+            "a layer's codec without its bytes"
+        );
+        let second = "UPDATE chunk_edits SET second = ?2 WHERE chunk = ?1";
+        assert_eq!(execute(&db, second, ints(&[key, 65_535])).await.unwrap(), 1);
+        for (values, why) in [
+            (&[key, 65_536][..], "second part past u16"),
+            (&[key, -1], "negative second part"),
+        ] {
+            assert!(execute(&db, second, ints(values)).await.is_err(), "{why}");
+        }
         db.close().await.unwrap();
     });
 }

@@ -57,7 +57,6 @@ const MAX_WAITS: usize = 2;
 const SCHEDULE_BUDGET: usize = 2;
 const AGE_TICKS: u32 = 3;
 const MAX_JOURNAL_ROWS: usize = 4;
-const BLOCK_COUNT: usize = 64;
 /// What the generator gives every chunk.
 const GENERATED: BlockId = BlockId(1);
 /// Players `1..=PLAYERS`.
@@ -461,6 +460,7 @@ impl Model {
                 StoredChunk {
                     revision: checkpoint.revision,
                     blob: checkpoint.blob.clone(),
+                    parts: checkpoint.parts.clone(),
                     edits: Vec::new(),
                 },
             );
@@ -566,11 +566,11 @@ fn read_back(pos: ChunkPos, stored: &StoredChunk) -> (ChunkStorage, ChunkRevisio
     stored
         .check(key(pos))
         .unwrap_or_else(|error| panic!("{pos:?} would be quarantined: {error}"));
-    let (storage, message) = restore(pos, stored.clone(), BLOCK_COUNT).unwrap();
+    let (cells, message) = restore(pos, stored.clone(), &crate::world::SavedBlocks::Any).unwrap();
     let WorldToClient::ChunkData { revision, .. } = message else {
         panic!("a chunk message")
     };
-    (storage, revision)
+    (cells.blocks, revision)
 }
 
 /// Every cell [`compared`] of `a` and `b` is the same block.

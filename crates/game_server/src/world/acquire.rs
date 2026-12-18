@@ -9,11 +9,12 @@
 //! saved chunk with fresh terrain): a corrupt row is quarantined (the chunk is never loaded
 //! this run), any other error is retried later.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use game_persistence::{ChunkKey, ChunkLoads, DbError, LoadAnswer, StoredChunk};
 use game_protocol::WorldToClient;
-use game_voxel::{BlockId, ChunkPos, ChunkStorage, LocalPos};
+use game_voxel::{BlockId, BlockRegistry, Cell, ChunkPos, ChunkStorage, LocalPos};
 
 use super::generation::{GenerationError, generate};
 use super::{ChunkGenerator, ChunkPayloadError, chunk_data_at};
@@ -50,6 +51,9 @@ pub enum RestoreError {
     /// It holds a block id the world's registry does not have.
     #[error("block id {0} is not one of the world's")]
     UnknownBlock(u16),
+    /// A cell and its second part make no cell (`BlockRegistry::is_normal_cell`, step M5).
+    #[error("a cell holds two parts that make no cell")]
+    InvalidCell,
     /// The restored chunk does not become a `ChunkData` payload (a bug).
     #[error("the restored chunk does not encode: {0}")]
     Encode(ChunkPayloadError),
@@ -66,6 +70,47 @@ pub enum UnreadableChunk {
     Restore(RestoreError),
 }
 
+/// What a saved chunk may hold (the file is untrusted): the world's block ids and the cells
+/// its registry allows, or anything (no registry: tests).
+#[derive(Clone, Debug)]
+pub enum SavedBlocks {
+    Any,
+    Of(Arc<BlockRegistry>),
+}
+
+impl SavedBlocks {
+    fn known(&self, block: BlockId) -> bool {
+        match self {
+            Self::Any => true,
+            Self::Of(registry) => registry.contains(block),
+        }
+    }
+
+    fn is_cell(&self, cell: Cell) -> bool {
+        match self {
+            Self::Any => true,
+            Self::Of(registry) => registry.is_normal_cell(cell),
+        }
+    }
+}
+
+/// A chunk as the world holds it: its blocks and, when it has mixed cells, its second layer.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) struct ChunkCells {
+    pub blocks: ChunkStorage,
+    pub parts: Option<ChunkStorage>,
+}
+
+impl ChunkCells {
+    /// Loads the chunk into `world`, with its second layer when it has one.
+    pub(crate) fn insert_into(self, world: &mut game_sim::VoxelWorld, pos: ChunkPos) {
+        match self.parts {
+            Some(parts) => world.insert_chunk_with_parts(pos, self.blocks, parts),
+            None => world.insert_chunk(pos, self.blocks),
+        };
+    }
+}
+
 /// What an acquire task gives back.
 pub(crate) enum Acquired {
     /// Fresh terrain, revision 0.
@@ -75,7 +120,7 @@ pub(crate) enum Acquired {
     },
     /// Read from the database: its `ChunkData` carries the saved revision.
     Loaded {
-        chunk: ChunkStorage,
+        chunk: ChunkCells,
         message: WorldToClient,
         /// The journal rows replayed after its checkpoint.
         journal_rows: usize,
@@ -103,7 +148,7 @@ pub(crate) async fn acquire(
     pos: ChunkPos,
     loads: Option<ChunkLoads>,
     generator: ChunkGenerator,
-    block_count: usize,
+    saved: SavedBlocks,
 ) -> Acquire {
     let started = Instant::now();
     let lookup = match (loads, ChunkKey::of(pos)) {
@@ -113,7 +158,7 @@ pub(crate) async fn acquire(
     };
     // Answered lookups only (found or not): a failure is counted as a failed load.
     let lookup_wait = matches!(lookup, Some(Ok(_))).then(|| started.elapsed());
-    let outcome = finish(pos, decide(lookup), &generator, block_count);
+    let outcome = finish(pos, decide(lookup), &generator, &saved);
     Acquire {
         outcome,
         elapsed: started.elapsed(),
@@ -126,16 +171,16 @@ pub(crate) fn acquire_blocking(
     pos: ChunkPos,
     loads: Option<&ChunkLoads>,
     generator: &ChunkGenerator,
-    block_count: usize,
+    saved: &SavedBlocks,
 ) -> Acquired {
     let lookup = match (loads, ChunkKey::of(pos)) {
         (Some(loads), Some(key)) => Some(loads.load_blocking(key)),
         _ => None,
     };
-    finish(pos, decide(lookup), generator, block_count)
+    finish(pos, decide(lookup), generator, saved)
 }
 
-fn finish(pos: ChunkPos, next: Next, generator: &ChunkGenerator, block_count: usize) -> Acquired {
+fn finish(pos: ChunkPos, next: Next, generator: &ChunkGenerator, saved: &SavedBlocks) -> Acquired {
     match next {
         Next::Generate => match generate(generator, pos) {
             Ok((chunk, message)) => Acquired::Generated { chunk, message },
@@ -143,7 +188,7 @@ fn finish(pos: ChunkPos, next: Next, generator: &ChunkGenerator, block_count: us
         },
         Next::Decode(stored) => {
             let journal_rows = stored.edits.len();
-            match restore(pos, stored, block_count) {
+            match restore(pos, stored, saved) {
                 Ok((chunk, message)) => Acquired::Loaded {
                     chunk,
                     message,
@@ -157,32 +202,77 @@ fn finish(pos: ChunkPos, next: Next, generator: &ChunkGenerator, block_count: us
     }
 }
 
-/// The saved chunk: its checkpoint decoded (bounded, like a network chunk), its journal rows
-/// replayed in order, compacted, and its `ChunkData` at the revision of the last row (or of
-/// the checkpoint). Every block id must be one of the world's `block_count` ids (the file is
-/// untrusted): checked here, off the tick (a direct chunk is 32,768 reads).
+/// The saved chunk: its checkpoint decoded (bounded, like a network chunk) with its second
+/// layer (step M5), its journal rows replayed in order (both parts of each), compacted (a
+/// layer of air only is no layer), and its `ChunkData` at the revision of the last row (or of
+/// the checkpoint). Every block id must be one of the world's and every mixed cell one its
+/// registry allows (`saved`; the file is untrusted): checked here, off the tick (a direct
+/// chunk is 32,768 reads, and so is a second layer's cell check, only when it has one).
 pub(crate) fn restore(
     pos: ChunkPos,
     stored: StoredChunk,
-    block_count: usize,
-) -> Result<(ChunkStorage, WorldToClient), RestoreError> {
+    saved: &SavedBlocks,
+) -> Result<(ChunkCells, WorldToClient), RestoreError> {
     let mut chunk = stored.blob.decode().map_err(RestoreError::Undecodable)?;
+    let mut parts = match &stored.parts {
+        Some(parts) => Some(parts.decode().map_err(RestoreError::Undecodable)?),
+        None => None,
+    };
     let mut revision = stored.revision;
     for edit in &stored.edits {
         chunk.set(edit.local, edit.block);
+        if edit.second != BlockId::AIR || parts.is_some() {
+            parts
+                .get_or_insert_with(ChunkStorage::default)
+                .set(edit.local, edit.second);
+        }
         revision = edit.revision;
     }
     chunk.compact();
-    let known = |block: BlockId| usize::from(block.0) < block_count;
-    let unknown = match chunk.palette() {
-        Some(palette) => palette.iter().copied().find(|&b| !known(b)),
-        None => LocalPos::all().map(|l| chunk.get(l)).find(|&b| !known(b)),
-    };
-    if let Some(block) = unknown {
-        return Err(RestoreError::UnknownBlock(block.0));
+    if let Some(layer) = &mut parts {
+        layer.compact();
     }
-    let message = chunk_data_at(pos, &chunk, revision).map_err(RestoreError::Encode)?;
-    Ok((chunk, message))
+    if matches!(parts, Some(ChunkStorage::Uniform(BlockId::AIR))) {
+        parts = None;
+    }
+    for storage in std::iter::once(&chunk).chain(parts.as_ref()) {
+        if let Some(block) = unknown_block(storage, saved) {
+            return Err(RestoreError::UnknownBlock(block.0));
+        }
+    }
+    if let Some(layer) = &parts {
+        let invalid = LocalPos::all().any(|local| {
+            let second = layer.get(local);
+            second != BlockId::AIR
+                && !saved.is_cell(Cell {
+                    first: chunk.get(local),
+                    second,
+                })
+        });
+        if invalid {
+            return Err(RestoreError::InvalidCell);
+        }
+    }
+    let message =
+        chunk_data_at(pos, &chunk, parts.as_ref(), revision).map_err(RestoreError::Encode)?;
+    Ok((
+        ChunkCells {
+            blocks: chunk,
+            parts,
+        },
+        message,
+    ))
+}
+
+/// A block id of `storage` that `saved` does not know, read from its palette (or every cell
+/// of a direct chunk).
+fn unknown_block(storage: &ChunkStorage, saved: &SavedBlocks) -> Option<BlockId> {
+    match storage.palette() {
+        Some(palette) => palette.iter().copied().find(|&b| !saved.known(b)),
+        None => LocalPos::all()
+            .map(|l| storage.get(l))
+            .find(|&b| !saved.known(b)),
+    }
 }
 
 #[cfg(test)]

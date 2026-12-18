@@ -8,7 +8,7 @@ use game_voxel::{BlockId, ChunkRevision, LocalPos};
 use super::*;
 use crate::open_world;
 use crate::test_support::{TempDir, core_pack, uniform_checkpoint, worlds_config};
-use crate::world::acquire::{Acquired, acquire_blocking};
+use crate::world::acquire::{Acquired, SavedBlocks, acquire_blocking};
 use crate::world::{OpenedStore, open_world_database};
 
 /// Opens (or creates) the default world in `worlds` with the core pack, and its generator.
@@ -60,9 +60,9 @@ fn a_prefilled_world_loads_its_generated_chunks_and_is_never_overwritten() {
 
     // Every chunk loads back, never generated, equal to what the generator makes.
     let never = ChunkGenerator::from_fn(|pos| panic!("generated {pos:?}"));
-    let block_count = store.world.registry.len();
+    let saved = SavedBlocks::Of(std::sync::Arc::new(store.world.registry.clone()));
     for pos in cylinder(done.centre, 2, 1) {
-        match acquire_blocking(pos, Some(&store.world.loads.0), &never, block_count) {
+        match acquire_blocking(pos, Some(&store.world.loads.0), &never, &saved) {
             Acquired::Loaded {
                 chunk,
                 message: WorldToClient::ChunkData { revision, .. },
@@ -70,7 +70,8 @@ fn a_prefilled_world_loads_its_generated_chunks_and_is_never_overwritten() {
             } => {
                 assert_eq!(revision, ChunkRevision(0));
                 let (expected, _) = generate(&reference, pos).unwrap();
-                assert_eq!(chunk, expected, "{pos:?}");
+                assert_eq!(chunk.blocks, expected, "{pos:?}");
+                assert_eq!(chunk.parts, None, "{pos:?}");
             }
             _ => panic!("{pos:?} was not loaded from the prefilled world"),
         }
@@ -111,6 +112,7 @@ fn an_edited_saved_chunk_is_left_intact() {
                 revision: ChunkRevision(4),
                 local: LocalPos::new(1, 2, 3).unwrap(),
                 block: BlockId(5),
+                second: BlockId::AIR,
             }],
             ..Default::default()
         }))
@@ -145,6 +147,7 @@ fn an_unreadable_chunk_stops_the_prefill_before_any_write() {
                 revision: ChunkRevision(1),
                 local: LocalPos::new(0, 0, 0).unwrap(),
                 block: BlockId(5),
+                second: BlockId::AIR,
             }],
             ..Default::default()
         }))

@@ -114,7 +114,8 @@ fn an_idle_chunk_waits_for_its_saves_before_it_is_unloaded() {
     let (generator, _calls) = counting();
     let mut app = app(generator, limits);
     app.insert_resource(WorldDatabase(client))
-        .insert_resource(WorldLoads(loads.clone()));
+        .insert_resource(WorldLoads(loads.clone()))
+        .insert_resource(crate::world::WorldBlocks(crate::world::SavedBlocks::Any));
     let centre = ChunkPos::new(0, 0, 0);
     let wanted = SMALL.wanted(centre);
     let stream = add_stream(&mut app, SMALL, centre);
@@ -204,7 +205,8 @@ fn an_edited_chunk_unloads_once_its_edits_are_on_disk_and_loads_back_edited() {
     let (generator, calls) = counting();
     let mut app = app(generator, limits);
     app.insert_resource(WorldDatabase(client))
-        .insert_resource(WorldLoads(loads));
+        .insert_resource(WorldLoads(loads))
+        .insert_resource(crate::world::WorldBlocks(crate::world::SavedBlocks::Any));
     let centre = ChunkPos::new(0, 0, 0);
     let wanted = SMALL.wanted(centre);
     let stream = add_stream(&mut app, SMALL, centre);

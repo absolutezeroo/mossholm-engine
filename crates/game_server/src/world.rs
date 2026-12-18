@@ -38,7 +38,7 @@ use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, CompressError};
 
 use crate::streaming::{ChunkStream, Interest};
 
-pub use acquire::{RestoreError, UnreadableChunk};
+pub use acquire::{RestoreError, SavedBlocks, UnreadableChunk};
 pub(crate) use database::log_database;
 pub use database::{
     ContentChange, DATABASE_FILE, DatabaseReport, LoadedWorld, OpenedStore, WorldCloser,
@@ -57,7 +57,7 @@ pub use generation::{
     DEFAULT_GENERATION_TASKS_PER_TICK, DEFAULT_LOAD_RETRY_TICKS, GENERATION_THREAD_NAME,
     GenerationError, LOOKUP_WAIT_BOUNDS_MS, LOOKUP_WAIT_BUCKETS, MAX_GENERATION_MAX_TASKS,
     MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK, MAX_GENERATION_THREADS,
-    MAX_LOAD_RETRY_TICKS, auto_generation_threads,
+    MAX_LOAD_RETRY_TICKS, WorldBlocks, auto_generation_threads,
 };
 pub(crate) use generation::{collect_generated, spawn_generation};
 pub use limits::WorldLimits;
@@ -86,9 +86,6 @@ pub use unload::{
     ChunkResidency, DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
     DEFAULT_UNLOAD_DELAY_TICKS, MAX_MODIFIED_CHUNKS, MAX_UNLOAD_DELAY_TICKS, ModifiedCaps,
 };
-
-/// Block ids accepted without a registry (tests, `ServerWorld::new`): every `u16`.
-const ANY_BLOCK_COUNT: usize = u16::MAX as usize + 1;
 
 /// Every loaded chunk as its `ChunkData` message (at its latest revision), keyed by its
 /// position, built once and cloned for each client (AGENTS.md: serialize each chunk once per
@@ -236,21 +233,22 @@ pub enum ChunkPayloadError {
 /// its `encode_compressed()` bytes (protocol v8). `chunk` must be compacted (`generate_chunk`
 /// output is), or a uniform chunk stored as a palette would be sent encoded.
 pub fn chunk_data(pos: ChunkPos, chunk: &ChunkStorage) -> Result<WorldToClient, ChunkPayloadError> {
-    chunk_data_at(pos, chunk, ChunkRevision(0))
+    chunk_data_at(pos, chunk, None, ChunkRevision(0))
 }
 
 /// [`chunk_data`] at revision `revision` (a chunk read back from the world database).
-fn chunk_data_at(
+/// `parts`: its second layer, compacted (a chunk read back holding mixed cells, step M5).
+pub(crate) fn chunk_data_at(
     pos: ChunkPos,
     chunk: &ChunkStorage,
+    parts: Option<&ChunkStorage>,
     revision: ChunkRevision,
 ) -> Result<WorldToClient, ChunkPayloadError> {
     Ok(WorldToClient::ChunkData {
         pos,
         revision,
         payload: chunk_payload(chunk)?,
-        // A generated chunk has no mixed cell, and none is saved before step M5.
-        parts: None,
+        parts: parts.map(chunk_payload).transpose()?,
     })
 }
 

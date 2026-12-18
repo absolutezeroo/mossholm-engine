@@ -12,9 +12,10 @@ use game_voxel::{BlockPos, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 use game_worldgen::WorldGenerator;
 
 use super::acquire::{Acquired, UnreadableChunk, acquire_blocking};
+use super::acquire::{ChunkCells, SavedBlocks};
 use super::generation::GenerationError;
 use super::prefill::cylinder;
-use super::{ANY_BLOCK_COUNT, ChunkGenerator, ChunkMessages, ChunkResidency, ChunkSaves};
+use super::{ChunkGenerator, ChunkMessages, ChunkResidency, ChunkSaves};
 
 /// Block column players spawn on: the world origin.
 // ponytail: a constant, computed again at every start (same seed and settings, same spot);
@@ -91,28 +92,28 @@ impl ServerWorld {
     /// that has a `WorldDatabase`: it would generate over the saved spawn chunks, and their
     /// next edit's checkpoint would replace what was saved (use [`ServerWorld::open`]).
     pub fn new(generator: WorldGenerator, pregen_radius: i32) -> Result<Self, SpawnAreaError> {
-        Self::build(generator, pregen_radius, None, ANY_BLOCK_COUNT)
+        Self::build(generator, pregen_radius, None, &SavedBlocks::Any)
     }
 
     /// [`ServerWorld::new`] for a world with a database (step S4b-5c): each chunk of the
     /// spawn area is loaded first (`load_blocking`, start-up only), at its saved revision, and
     /// generated only when it was never saved, by the acquire rule (`acquire.rs`). A chunk
-    /// that cannot be read stops the start: never generated over. `block_count`: the ids of
-    /// the world's registry (a saved chunk's ids are checked against it).
+    /// that cannot be read stops the start: never generated over. `saved`: the world's
+    /// registry (a saved chunk's ids and mixed cells are checked against it).
     pub fn open(
         generator: WorldGenerator,
         pregen_radius: i32,
         loads: &ChunkLoads,
-        block_count: usize,
+        saved: &SavedBlocks,
     ) -> Result<Self, SpawnAreaError> {
-        Self::build(generator, pregen_radius, Some(loads), block_count)
+        Self::build(generator, pregen_radius, Some(loads), saved)
     }
 
     fn build(
         generator: WorldGenerator,
         pregen_radius: i32,
         loads: Option<&ChunkLoads>,
-        block_count: usize,
+        saved: &SavedBlocks,
     ) -> Result<Self, SpawnAreaError> {
         let feet = spawn_feet(&generator);
         let generator = ChunkGenerator::new(Arc::new(generator));
@@ -121,8 +122,14 @@ impl ServerWorld {
         let mut on_disk = Vec::new();
         let area = spawn_area(feet.block().chunk(), pregen_radius);
         for &pos in &area {
-            let (chunk, message) = match acquire_blocking(pos, loads, &generator, block_count) {
-                Acquired::Generated { chunk, message } => (chunk, message),
+            let (chunk, message) = match acquire_blocking(pos, loads, &generator, saved) {
+                Acquired::Generated { chunk, message } => (
+                    ChunkCells {
+                        blocks: chunk,
+                        parts: None,
+                    },
+                    message,
+                ),
                 Acquired::Loaded {
                     chunk,
                     message,
@@ -142,7 +149,7 @@ impl ServerWorld {
                 }
             };
             messages.insert(pos, message);
-            voxels.insert_chunk(pos, chunk);
+            chunk.insert_into(&mut voxels, pos);
         }
         Ok(Self {
             voxels,

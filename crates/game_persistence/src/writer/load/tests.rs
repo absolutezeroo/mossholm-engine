@@ -256,6 +256,57 @@ fn rows_a_build_never_writes_are_corrupt() {
     });
 }
 
+/// Step M5 (review): a second layer past the bound, or a layer's codec without its bytes,
+/// written by something that ignored the schema's CHECKs, is corrupt (quarantine), never
+/// allocated nor read as no layer.
+#[test]
+fn an_oversized_or_partial_second_layer_is_corrupt() {
+    let temp = TempDir::new("load-corrupt-layer");
+    let settings = DbSettings::default();
+    block_on(async {
+        let db = open(&temp).await;
+        commit(
+            &db,
+            TickBatch {
+                checkpoints: vec![
+                    uniform_checkpoint(key(1), 1, 3),
+                    uniform_checkpoint(key(2), 1, 3),
+                ],
+                ..Default::default()
+            },
+        )
+        .await;
+        sqlx::query("PRAGMA ignore_check_constraints = ON")
+            .execute(db.writer())
+            .await
+            .unwrap();
+        sqlx::query("UPDATE chunk SET parts_codec = 1, parts = zeroblob(?2) WHERE key = ?1")
+            .bind(key(1).get())
+            .bind(i64::try_from(MAX_COMPRESSED_CHUNK_LEN + 1).unwrap())
+            .execute(db.writer())
+            .await
+            .unwrap();
+        sqlx::query("UPDATE chunk SET parts_codec = 1, parts = NULL WHERE key = ?1")
+            .bind(key(2).get())
+            .execute(db.writer())
+            .await
+            .unwrap();
+        let mut reader = reader_options(&temp.db(), &settings)
+            .connect()
+            .await
+            .unwrap();
+        for chunk in [key(1), key(2)] {
+            let result = load_with(&mut reader, chunk, async || {}).await;
+            assert!(
+                matches!(&result, Err(DbError::Corrupt { table: "chunk", .. })),
+                "{result:?}"
+            );
+        }
+        reader.close().await.unwrap();
+        db.close().await.unwrap();
+    });
+}
+
 #[test]
 fn a_reader_is_read_only_without_a_memory_map() {
     let temp = TempDir::new("reader-pragmas");
@@ -394,5 +445,52 @@ fn an_abandoned_load_is_skipped_unread() {
         "{:?}",
         started.elapsed()
     );
+    writer.shutdown().unwrap();
+}
+
+/// Step M5 (ADR 0036 amendment): a checkpoint's second layer and the journal's second parts
+/// are written and loaded back; a later checkpoint without a layer clears it.
+#[test]
+fn a_load_answers_the_second_layer_and_the_second_parts() {
+    let temp = TempDir::new("loads-parts");
+    let WorldDb {
+        mut client,
+        loads,
+        writer,
+        ..
+    } = open_world(&temp, DbSettings::default());
+    let mut with_layer = uniform_checkpoint(key(1), 4, 5);
+    with_layer.parts = Some(
+        crate::ChunkBlob::from_payload(&game_protocol::ChunkPayload::Uniform(BlockId(6))).unwrap(),
+    );
+    let mut mixed = edit(key(1), 5, 3, 7);
+    mixed.second = BlockId(8);
+    for batch in [
+        TickBatch {
+            checkpoints: vec![with_layer],
+            ..Default::default()
+        },
+        TickBatch {
+            edits: vec![mixed],
+            ..Default::default()
+        },
+    ] {
+        client.call_blocking(Request::CommitTick(batch)).unwrap();
+    }
+    let stored = load(&loads, key(1)).unwrap().unwrap();
+    assert_eq!(
+        stored.parts.map(|parts| parts.decode().unwrap()),
+        Some(ChunkStorage::Uniform(BlockId(6)))
+    );
+    assert_eq!(stored.edits, [mixed]);
+    client
+        .call_blocking(Request::CommitTick(TickBatch {
+            checkpoints: vec![uniform_checkpoint(key(1), 5, 5)],
+            ..Default::default()
+        }))
+        .unwrap();
+    let stored = load(&loads, key(1)).unwrap().unwrap();
+    assert_eq!(stored.parts, None);
+    assert!(stored.edits.is_empty());
     writer.shutdown().unwrap();
 }

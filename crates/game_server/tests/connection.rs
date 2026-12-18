@@ -261,7 +261,9 @@ impl Net {
         let generator = WorldGenerator::new(7, &worldgen(&registry), &registry).unwrap();
         match database {
             Some((client, loads, (player_loads, player_ids))) => {
-                ServerWorld::open(generator, PREGEN_RADIUS, &loads, registry.len())
+                let saved =
+                    game_server::world::SavedBlocks::Of(std::sync::Arc::new(registry.clone()));
+                ServerWorld::open(generator, PREGEN_RADIUS, &loads, &saved)
                     .unwrap()
                     .insert_into(&mut server);
                 server

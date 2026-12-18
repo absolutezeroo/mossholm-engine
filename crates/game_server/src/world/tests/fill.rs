@@ -79,7 +79,8 @@ fn fill(
     let paced = generator.is_some();
     let mut app = app(generator.unwrap_or(stub), WorldLimits::default());
     if let Some(loads) = loads {
-        app.insert_resource(WorldLoads(loads));
+        app.insert_resource(WorldLoads(loads))
+            .insert_resource(crate::world::WorldBlocks(crate::world::SavedBlocks::Any));
     }
     if let Some(client) = client {
         app.insert_resource(WorldDatabase(client));

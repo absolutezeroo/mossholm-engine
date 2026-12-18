@@ -65,6 +65,7 @@ fn fill(db: &mut WorldDb) {
                     chunk: ChunkKey::of(pos).expect("in the world"),
                     revision: ChunkRevision(1),
                     blob: blob.clone(),
+                    parts: None,
                 })
                 .collect(),
             ..Default::default()
@@ -224,6 +225,7 @@ fn while_writing(path: &std::path::Path) {
                             .expect("in the world"),
                             revision: ChunkRevision(2 + ticks),
                             blob: blob.clone(),
+                            parts: None,
                         })
                         .collect(),
                     ..Default::default()

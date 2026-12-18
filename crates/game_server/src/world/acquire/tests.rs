@@ -10,7 +10,10 @@ use game_persistence::{
 use game_protocol::{ChunkPayload, WorldToClient};
 use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
 
-use super::{Acquired, Next, RestoreError, UnreadableChunk, acquire_blocking, decide, restore};
+use super::{
+    Acquired, ChunkCells, Next, RestoreError, SavedBlocks, UnreadableChunk, acquire_blocking,
+    decide, restore,
+};
 use crate::test_support::{TempDir, uniform_checkpoint};
 use crate::world::ChunkGenerator;
 
@@ -22,8 +25,35 @@ fn stored(revision: u32, edits: Vec<JournalEdit>) -> StoredChunk {
     StoredChunk {
         revision: ChunkRevision(revision),
         blob: uniform_blob(1),
+        parts: None,
         edits,
     }
+}
+
+/// The core pack plus an oak slab: two slabs of different materials (step M5).
+fn two_slabs() -> Arc<game_voxel::BlockRegistry> {
+    let slab = "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, \
+                16)]))])";
+    let files: Vec<(&str, &str)> = game_content::test_support::CORE_BLOCK_FILES
+        .iter()
+        .copied()
+        .chain([("test_oak_slab.ron", slab)])
+        .collect();
+    Arc::new(
+        game_content::load_core_pack(
+            game_content::test_support::CORE_DIR,
+            game_content::test_support::CORE_MANIFEST,
+            &files,
+        )
+        .unwrap(),
+    )
+}
+
+fn id(registry: &game_voxel::BlockRegistry, key: &str) -> BlockId {
+    registry
+        .resolve_name(key)
+        .and_then(|full| registry.id_of(&full))
+        .unwrap()
 }
 
 fn edit(pos: ChunkPos, revision: u32, index: u16, block: u16) -> JournalEdit {
@@ -32,6 +62,7 @@ fn edit(pos: ChunkPos, revision: u32, index: u16, block: u16) -> JournalEdit {
         revision: ChunkRevision(revision),
         local: LocalPos::from_index(index).unwrap(),
         block: BlockId(block),
+        second: BlockId::AIR,
     }
 }
 
@@ -68,9 +99,10 @@ fn a_saved_chunk_comes_back_with_its_journal_replayed_at_its_last_revision() {
     let (chunk, message) = restore(
         pos,
         stored(4, vec![edit(pos, 5, 10, 2), edit(pos, 6, 11, 3)]),
-        16,
+        &SavedBlocks::Any,
     )
     .unwrap();
+    let chunk = chunk.blocks;
     assert_eq!(chunk.get(LocalPos::from_index(10).unwrap()), BlockId(2));
     assert_eq!(chunk.get(LocalPos::from_index(11).unwrap()), BlockId(3));
     assert_eq!(chunk.get(LocalPos::from_index(12).unwrap()), BlockId(1));
@@ -79,7 +111,7 @@ fn a_saved_chunk_comes_back_with_its_journal_replayed_at_its_last_revision() {
     };
     assert_eq!(revision, ChunkRevision(6));
     // Without a journal, the checkpoint's own revision.
-    let (_, message) = restore(pos, stored(4, Vec::new()), 16).unwrap();
+    let (_, message) = restore(pos, stored(4, Vec::new()), &SavedBlocks::Any).unwrap();
     assert!(matches!(
         message,
         WorldToClient::ChunkData {
@@ -92,12 +124,100 @@ fn a_saved_chunk_comes_back_with_its_journal_replayed_at_its_last_revision() {
 #[test]
 fn a_saved_chunk_with_an_id_the_world_does_not_have_is_refused() {
     let pos = ChunkPos::new(0, 0, 0);
-    // The world has 3 ids (0, 1, 2): block 7 comes from nowhere.
+    let registry = two_slabs();
+    let saved = SavedBlocks::Of(Arc::clone(&registry));
+    // One past the world's ids: from nowhere, as a block or as a second part.
+    let unknown = u16::try_from(registry.len()).unwrap();
     assert!(matches!(
-        restore(pos, stored(1, vec![edit(pos, 2, 0, 7)]), 3),
-        Err(RestoreError::UnknownBlock(7))
+        restore(pos, stored(1, vec![edit(pos, 2, 0, unknown)]), &saved),
+        Err(RestoreError::UnknownBlock(id)) if id == unknown
     ));
-    assert!(restore(pos, stored(1, vec![edit(pos, 2, 0, 2)]), 3).is_ok());
+    let mut second = edit(pos, 2, 0, 2);
+    second.second = BlockId(unknown);
+    assert!(matches!(
+        restore(pos, stored(1, vec![second]), &saved),
+        Err(RestoreError::UnknownBlock(id)) if id == unknown
+    ));
+    assert!(restore(pos, stored(1, vec![edit(pos, 2, 0, 2)]), &saved).is_ok());
+}
+
+/// Step M5: a saved chunk comes back with its second layer, from its checkpoint's layer and
+/// its journal's second parts (a part broken since: air again; a layer of air only is no
+/// layer), checked pair by pair against the world's registry; the `ChunkData` carries it.
+#[test]
+fn a_saved_chunk_comes_back_with_its_mixed_cells() {
+    let registry = two_slabs();
+    let saved = SavedBlocks::Of(Arc::clone(&registry));
+    let (stone, oak) = (
+        id(&registry, "mossholm:cobblestone_slab[slab=bottom]"),
+        id(&registry, "mossholm:test_oak_slab[slab=top]"),
+    );
+    let pos = ChunkPos::new(0, 0, 0);
+    let (a, b) = (
+        LocalPos::from_index(5).unwrap(),
+        LocalPos::from_index(6).unwrap(),
+    );
+    let mut blocks = ChunkStorage::default();
+    blocks.set(a, stone);
+    let mut layer = ChunkStorage::default();
+    layer.set(a, oak);
+    let blob = |storage: &ChunkStorage| {
+        ChunkBlob::from_payload(&ChunkPayload::Encoded(
+            game_protocol::EncodedChunk::try_from(storage.encode_compressed().unwrap()).unwrap(),
+        ))
+        .unwrap()
+    };
+    let mixed_edit = |revision, local: LocalPos, block, second| JournalEdit {
+        chunk: ChunkKey::of(pos).unwrap(),
+        revision: ChunkRevision(revision),
+        local,
+        block,
+        second,
+    };
+    let stored = StoredChunk {
+        revision: ChunkRevision(3),
+        blob: blob(&blocks),
+        parts: Some(blob(&layer)),
+        edits: vec![mixed_edit(4, b, stone, oak)],
+    };
+    let (cells, message) = restore(pos, stored.clone(), &saved).unwrap();
+    let parts = cells.parts.expect("a second layer");
+    assert_eq!((cells.blocks.get(a), parts.get(a)), (stone, oak));
+    assert_eq!((cells.blocks.get(b), parts.get(b)), (stone, oak));
+    assert!(matches!(
+        message,
+        WorldToClient::ChunkData {
+            parts: Some(_),
+            revision: ChunkRevision(4),
+            ..
+        }
+    ));
+    // Both mixed cells broken down to their stone halves since: no layer left.
+    let broken = StoredChunk {
+        edits: vec![
+            mixed_edit(4, a, stone, BlockId::AIR),
+            mixed_edit(5, b, stone, BlockId::AIR),
+        ],
+        ..stored.clone()
+    };
+    let (cells, message) = restore(pos, broken, &saved).unwrap();
+    assert_eq!(cells.parts, None);
+    assert!(matches!(
+        message,
+        WorldToClient::ChunkData { parts: None, .. }
+    ));
+    // An oak half over air, or under a stone block: no cell, the chunk is refused.
+    let stone_block = id(&registry, "mossholm:stone");
+    for first in [BlockId::AIR, stone_block] {
+        let wrong = StoredChunk {
+            edits: vec![mixed_edit(4, b, first, oak)],
+            ..stored.clone()
+        };
+        assert!(matches!(
+            restore(pos, wrong, &saved),
+            Err(RestoreError::InvalidCell)
+        ));
+    }
 }
 
 /// A generator of stone that counts its calls.
@@ -135,19 +255,25 @@ fn a_saved_chunk_is_loaded_an_unreadable_one_quarantined_and_neither_is_generate
         .unwrap();
     let (generator, calls) = counting();
 
-    match acquire_blocking(saved, Some(&loads), &generator, 16) {
+    match acquire_blocking(saved, Some(&loads), &generator, &SavedBlocks::Any) {
         Acquired::Loaded {
             chunk,
             message: WorldToClient::ChunkData { revision, .. },
             journal_rows: 0,
         } => {
-            assert_eq!(chunk, ChunkStorage::Uniform(BlockId(2)));
+            assert_eq!(
+                chunk,
+                ChunkCells {
+                    blocks: ChunkStorage::Uniform(BlockId(2)),
+                    parts: None,
+                }
+            );
             assert_eq!(revision, ChunkRevision(9));
         }
         _ => panic!("the saved chunk was not loaded"),
     }
     assert!(matches!(
-        acquire_blocking(broken, Some(&loads), &generator, 16),
+        acquire_blocking(broken, Some(&loads), &generator, &SavedBlocks::Any),
         Acquired::Quarantined(UnreadableChunk::Row(DbError::Corrupt { .. }))
     ));
     assert_eq!(
@@ -157,7 +283,7 @@ fn a_saved_chunk_is_loaded_an_unreadable_one_quarantined_and_neither_is_generate
     );
 
     assert!(matches!(
-        acquire_blocking(fresh, Some(&loads), &generator, 16),
+        acquire_blocking(fresh, Some(&loads), &generator, &SavedBlocks::Any),
         Acquired::Generated { .. }
     ));
     assert_eq!(

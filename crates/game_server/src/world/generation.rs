@@ -47,14 +47,14 @@ use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{Task, TaskPool, TaskPoolBuilder};
 use game_protocol::WorldToClient;
-use game_sim::{Blocks, Tick, VoxelWorld};
+use game_sim::{Tick, VoxelWorld};
 use game_voxel::{ChunkPos, ChunkStorage};
 use game_worldgen::WorldGenerator;
 
-use super::acquire::{Acquire, Acquired, acquire};
+use super::acquire::{Acquire, Acquired, ChunkCells, SavedBlocks, acquire};
 use super::{
-    ANY_BLOCK_COUNT, ChunkMessages, ChunkPayloadError, ChunkResidency, ChunkSaves, Retained,
-    WorldDatabase, WorldLimits, WorldLoads, chunk_data, round_robin, ticks_since,
+    ChunkMessages, ChunkPayloadError, ChunkResidency, ChunkSaves, Retained, WorldDatabase,
+    WorldLimits, WorldLoads, chunk_data, round_robin, ticks_since,
 };
 use crate::streaming::ChunkStream;
 
@@ -322,7 +322,7 @@ impl ChunkGeneration {
             pos,
             sources.loads.as_deref().map(|loads| loads.0.clone()),
             ChunkGenerator::clone(&sources.generator),
-            sources.block_count(),
+            sources.saved(),
         ));
         self.tasks.insert(
             pos,
@@ -426,20 +426,23 @@ pub(crate) struct AcquireSources<'w> {
     generator: Res<'w, ChunkGenerator>,
     loads: Option<Res<'w, WorldLoads>>,
     database: Option<Res<'w, WorldDatabase>>,
-    blocks: Option<Res<'w, Blocks>>,
+    saved: Option<Res<'w, WorldBlocks>>,
 }
 
 impl AcquireSources<'_> {
-    /// A world database without its load queue: acquiring would generate over saved chunks.
+    /// A world database without its load queue (acquiring would generate over saved
+    /// chunks) or without the world's registry shared with the tasks (a saved chunk's ids and
+    /// mixed cells could not be checked, review of M5): nothing is acquired.
     fn loads_missing(&self) -> bool {
-        self.database.is_some() && self.loads.is_none()
+        self.database.is_some() && (self.loads.is_none() || self.saved.is_none())
     }
 
-    /// The ids a saved chunk may hold: the world registry's, every one without it (tests).
-    fn block_count(&self) -> usize {
-        self.blocks
+    /// What a saved chunk may hold: the world registry's ids and cells, anything without it
+    /// (tests).
+    fn saved(&self) -> SavedBlocks {
+        self.saved
             .as_ref()
-            .map_or(ANY_BLOCK_COUNT, |blocks| blocks.0.len())
+            .map_or(SavedBlocks::Any, |saved| saved.0.clone())
     }
 }
 
@@ -460,7 +463,10 @@ pub(crate) fn spawn_generation(
     // A world database without its load queue would generate over saved chunks: never.
     if sources.loads_missing() {
         if !*warned_no_loads {
-            error!("the world database has no chunk loads: no chunk is acquired");
+            error!(
+                "the world database has no chunk loads or no shared world registry \
+                 (`insert_world_registry`): no chunk is acquired"
+            );
             *warned_no_loads = true;
         }
         return;
@@ -608,6 +614,10 @@ pub(crate) fn collect_generated(
         }
         match outcome {
             Acquired::Generated { chunk, message } => {
+                let chunk = ChunkCells {
+                    blocks: chunk,
+                    parts: None,
+                };
                 integrate(&mut world, &mut messages, pos, chunk, message);
                 // Explored: the checkpoint scheduler gives it its first save, so a later
                 // generator cannot change what the players saw.
@@ -665,9 +675,15 @@ fn integrate(
     world: &mut VoxelWorld,
     messages: &mut ChunkMessages,
     pos: ChunkPos,
-    chunk: ChunkStorage,
+    chunk: ChunkCells,
     message: WorldToClient,
 ) {
     messages.0.insert(pos, message);
-    world.insert_chunk(pos, chunk);
+    chunk.insert_into(world, pos);
 }
+
+/// The world's registry shared with the acquire tasks (step M5: a saved chunk's ids and
+/// mixed cells are checked against it, off the tick). Inserted with `Blocks` by
+/// `insert_world_registry`; without it (tests), a saved chunk may hold anything.
+#[derive(Resource, Clone, Debug)]
+pub struct WorldBlocks(pub SavedBlocks);

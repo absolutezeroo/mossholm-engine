@@ -142,6 +142,8 @@ impl Rng {
 #[derive(Clone)]
 struct ModelChunk {
     storage: ChunkStorage,
+    /// Its second layer (step M5): the second part of each cell, air for a single block.
+    parts: ChunkStorage,
     revision: ChunkRevision,
     /// A checkpoint of it is in the database.
     saved: bool,
@@ -181,12 +183,16 @@ struct Workload {
     permission_rng: Rng,
     /// Rows of `permission_audit`: one per change.
     audit_rows: i64,
+    /// The second parts' own sequence (step M5): the other parts draw the same numbers as
+    /// before it was added.
+    parts_rng: Rng,
 }
 
 impl Workload {
     fn new(seed: u64) -> Self {
         let chunk = ModelChunk {
             storage: ChunkStorage::Uniform(GENERATED),
+            parts: ChunkStorage::Uniform(BlockId::AIR),
             revision: ChunkRevision(0),
             saved: false,
             rows: 0,
@@ -203,6 +209,7 @@ impl Workload {
             next_player: PlayerId::FIRST,
             permission_rng: Rng(seed ^ 0x5045_524D_4953),
             audit_rows: 0,
+            parts_rng: Rng(seed ^ 0x0050_4152_5453),
         }
     }
 
@@ -363,8 +370,16 @@ impl Workload {
             };
             let local = local(self.rng.below(cells));
             let block = BlockId(2 + self.rng.below(5) as u16);
+            // One edit in four leaves a second part (the journal stores ids, never the rule
+            // of which pairs exist: that is the server's).
+            let second = if self.parts_rng.below(4) == 0 {
+                BlockId(8 + self.parts_rng.below(3) as u16)
+            } else {
+                BlockId::AIR
+            };
             let chunk = &mut self.chunks[x];
             chunk.storage.set(local, block);
+            chunk.parts.set(local, second);
             chunk.revision = ChunkRevision(chunk.revision.0.wrapping_add(1));
             chunk.rows += 1;
             batch.edits.push(JournalEdit {
@@ -372,6 +387,7 @@ impl Workload {
                 revision: chunk.revision,
                 local,
                 block,
+                second,
             });
             // As the server: the first edit of a chunk never saved, or the edit that brings
             // its journal to the threshold, carries a checkpoint.
@@ -388,9 +404,12 @@ impl Workload {
         }
         for x in due {
             let chunk = &mut self.chunks[x];
-            batch
-                .checkpoints
-                .push(checkpoint(key(x as i32), chunk.revision, &chunk.storage));
+            batch.checkpoints.push(checkpoint(
+                key(x as i32),
+                chunk.revision,
+                &chunk.storage,
+                &chunk.parts,
+            ));
             chunk.saved = true;
             chunk.rows = 0;
         }
@@ -407,17 +426,29 @@ fn snapshot(rng: &mut Rng) -> PlayerSnapshot {
     }
 }
 
-fn checkpoint(chunk: ChunkKey, revision: ChunkRevision, storage: &ChunkStorage) -> Checkpoint {
-    let payload = match storage {
-        ChunkStorage::Uniform(block) => ChunkPayload::Uniform(*block),
-        _ => ChunkPayload::Encoded(
-            EncodedChunk::try_from(storage.encode_compressed().unwrap()).unwrap(),
-        ),
+fn checkpoint(
+    chunk: ChunkKey,
+    revision: ChunkRevision,
+    storage: &ChunkStorage,
+    parts: &ChunkStorage,
+) -> Checkpoint {
+    let blob = |storage: &ChunkStorage| {
+        let payload = match storage {
+            ChunkStorage::Uniform(block) => ChunkPayload::Uniform(*block),
+            _ => ChunkPayload::Encoded(
+                EncodedChunk::try_from(storage.encode_compressed().unwrap()).unwrap(),
+            ),
+        };
+        ChunkBlob::from_payload(&payload).unwrap()
     };
+    // As the server: a layer of air only is no layer.
+    let mut compact = parts.clone();
+    compact.compact();
     Checkpoint {
         chunk,
         revision,
-        blob: ChunkBlob::from_payload(&payload).unwrap(),
+        blob: blob(storage),
+        parts: (compact != ChunkStorage::Uniform(BlockId::AIR)).then(|| blob(&compact)),
     }
 }
 
@@ -647,7 +678,7 @@ fn kill_at_point(seed: u64, point: &'static str, pass: u32, ticks: u32) {
 /// What a check reads of a killed child's database.
 struct Found {
     /// Each chunk: its blocks and revision (`None`: never saved).
-    chunks: Vec<Option<(ChunkStorage, ChunkRevision)>>,
+    chunks: Vec<Option<(ChunkStorage, ChunkStorage, ChunkRevision)>>,
     /// Rows of the `chunk` table.
     saved: i64,
     /// Each identity of `player_identity` and what a load of it answers, in player id order.
@@ -798,12 +829,19 @@ fn read(seed: u64, path: &Path) -> Found {
             .unwrap_or_else(|e| panic!("seed {seed}: chunk {x} does not load: {e}"));
         chunks.push(chunk.map(|chunk| {
             let mut storage = chunk.blob.decode().unwrap();
+            let mut parts = chunk
+                .parts
+                .as_ref()
+                .map_or(ChunkStorage::Uniform(BlockId::AIR), |parts| {
+                    parts.decode().unwrap()
+                });
             let mut revision = chunk.revision;
             for edit in &chunk.edits {
                 storage.set(edit.local, edit.block);
+                parts.set(edit.local, edit.second);
                 revision = edit.revision;
             }
-            (storage, revision)
+            (storage, parts, revision)
         }));
     }
     let mut players = Vec::new();
@@ -917,10 +955,13 @@ async fn read_player_rows(connection: &mut sqlx::sqlite::SqliteConnection) -> Pl
 }
 
 /// Whether every chunk is saved as in the model and at its revision.
-fn same_revisions(model: &[ModelChunk], found: &[Option<(ChunkStorage, ChunkRevision)>]) -> bool {
+fn same_revisions(
+    model: &[ModelChunk],
+    found: &[Option<(ChunkStorage, ChunkStorage, ChunkRevision)>],
+) -> bool {
     model.iter().zip(found).all(|(chunk, found)| match found {
         None => !chunk.saved,
-        Some((_, revision)) => chunk.saved && *revision == chunk.revision,
+        Some((_, _, revision)) => chunk.saved && *revision == chunk.revision,
     })
 }
 
@@ -937,13 +978,16 @@ fn same_players(model: &[ModelPlayer], found: &Found) -> bool {
             })
 }
 
-/// Whether every block of every saved chunk is the model's.
-fn same_blocks(model: &[ModelChunk], found: &[Option<(ChunkStorage, ChunkRevision)>]) -> bool {
+/// Whether every block and every second part (step M5) of every saved chunk is the model's.
+fn same_blocks(
+    model: &[ModelChunk],
+    found: &[Option<(ChunkStorage, ChunkStorage, ChunkRevision)>],
+) -> bool {
     model.iter().zip(found).all(|(chunk, found)| match found {
         None => true,
-        Some((storage, _)) => (0..CHUNK_CELLS)
-            .map(local)
-            .all(|cell| storage.get(cell) == chunk.storage.get(cell)),
+        Some((storage, parts, _)) => (0..CHUNK_CELLS).map(local).all(|cell| {
+            storage.get(cell) == chunk.storage.get(cell) && parts.get(cell) == chunk.parts.get(cell)
+        }),
     })
 }
 
