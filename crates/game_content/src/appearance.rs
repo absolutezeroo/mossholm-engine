@@ -233,11 +233,14 @@ pub fn load_core_appearances<S: AsRef<str>>(
         &textures,
         &mut errors,
     );
+    // Each missing file once, however many states its type has.
+    let mut reported = BTreeSet::new();
     for (id, _, flags, _) in registry.iter().skip(1) {
         // A placeholder has no file: it is drawn with the missing texture. A block with states
         // has one file for all of them, named after its type (step B1-9).
         let name = file_name_of(registry, id);
-        if !files_of.contains(name) && !flags.contains(BlockFlags::UNKNOWN) {
+        if !files_of.contains(name) && !flags.contains(BlockFlags::UNKNOWN) && reported.insert(name)
+        {
             errors.push(ContentError::MissingEntry {
                 at: format!("{pack_dir}/assets/blocks"),
                 name: name.to_owned(),
@@ -338,18 +341,22 @@ impl PackAppearances {
         let mut missing = Vec::new();
         let blocks = registry
             .iter()
-            .map(
-                |(id, name, flags, color)| match self.by_name.get(file_name_of(registry, id)) {
+            .map(|(id, _, flags, color)| {
+                let file = file_name_of(registry, id);
+                match self.by_name.get(file) {
                     Some(&appearance) => oriented(registry, id, appearance),
                     None if id == BlockId::AIR || flags.contains(BlockFlags::UNKNOWN) => {
                         BlockAppearance::MISSING
                     }
                     None => {
-                        missing.push(name.to_owned());
+                        // Each type once, however many states it has (review of T1).
+                        if !missing.iter().any(|name: &String| name == file) {
+                            missing.push(file.to_owned());
+                        }
                         missing_tinted(color)
                     }
-                },
-            )
+                }
+            })
             .collect();
         TolerantAppearances {
             blocks: BlockAppearances::new(blocks),
@@ -747,10 +754,11 @@ mod tests {
 
     /// A registry of air, `mossholm:a` and `mossholm:b`.
     fn small_registry() -> BlockRegistry {
+        // Without halves: these tests are about appearances, by id (step T1, ADR 0036).
         let files = [
-            ("a.ron", "(color: (1, 2, 3))"),
+            ("a.ron", "(color: (1, 2, 3), halves: false)"),
             ("air.ron", "(solid: false, color: (0, 0, 0))"),
-            ("b.ron", "(color: (1, 2, 3))"),
+            ("b.ron", "(color: (1, 2, 3), halves: false)"),
         ];
         crate::load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap()
     }

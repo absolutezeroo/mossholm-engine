@@ -15,10 +15,11 @@ use crate::{
 };
 
 const AIR: (&str, &str) = ("air.ron", "(solid: false, color: (0, 0, 0))");
-const STONE: (&str, &str) = ("stone.ron", "(color: (1, 1, 1))");
+// Without halves (ADR 0036): these tests pin the report of small packs, not halves.
+const STONE: (&str, &str) = ("stone.ron", "(color: (1, 1, 1), halves: false)");
 const LAMP: (&str, &str) = (
     "lamp.ron",
-    r#"(color: (1, 1, 1), properties: { "lit": bool }, default: { "lit": "true" })"#,
+    r#"(color: (1, 1, 1), halves: false, properties: { "lit": bool }, default: { "lit": "true" })"#,
 );
 
 fn load(files: &[(&str, &str)]) -> BlockRegistry {
@@ -94,7 +95,7 @@ fn states_are_the_product_of_the_properties_and_the_longest_key_is_kept() {
         AIR,
         (
             "crop.ron",
-            r#"(color: (1, 1, 1), properties: { "age": int(0, 3), "lit": bool })"#,
+            r#"(color: (1, 1, 1), halves: false, properties: { "age": int(0, 3), "lit": bool })"#,
         ),
         (
             "slab.ron",
@@ -245,11 +246,11 @@ fn a_comparison_lists_each_edit_of_a_pack() {
     let old = ContentReport::new(
         &load(&[
             AIR,
-            ("brick.ron", "(color: (1, 1, 1))"),
-            ("granite.ron", "(color: (1, 1, 1))"),
+            ("brick.ron", "(color: (1, 1, 1), halves: false)"),
+            ("granite.ron", "(color: (1, 1, 1), halves: false)"),
             (
                 "lamp.ron",
-                r#"(color: (1, 1, 1), properties: { "power": int(0, 2) })"#,
+                r#"(color: (1, 1, 1), halves: false, properties: { "power": int(0, 2) })"#,
             ),
             ("plate.ron", old_plate.as_str()),
             STONE,
@@ -260,14 +261,17 @@ fn a_comparison_lists_each_edit_of_a_pack() {
     let new = ContentReport::new(
         &load(&[
             AIR,
-            ("brick.ron", "(breakable: false, color: (1, 1, 1))"),
+            (
+                "brick.ron",
+                "(breakable: false, color: (1, 1, 1), halves: false)",
+            ),
             (
                 "lamp.ron",
-                r#"(color: (1, 1, 1), properties: { "power": int(0, 1) })"#,
+                r#"(color: (1, 1, 1), halves: false, properties: { "power": int(0, 1) })"#,
             ),
             (
                 "marble.ron",
-                r#"(color: (1, 1, 1), aliases: ["mossholm:granite"])"#,
+                r#"(color: (1, 1, 1), halves: false, aliases: ["mossholm:granite"])"#,
             ),
             ("plate.ron", new_plate.as_str()),
             STONE,
@@ -376,8 +380,11 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
         .iter()
         .find(|b| b.name == "mossholm:oak_log")
         .unwrap();
-    assert_eq!(log.states, 3);
+    // Three axes, each whole or one of six halves (ADR 0036).
+    assert_eq!(log.states, 21);
     assert_eq!(log.properties[0].default, "y");
+    assert_eq!(log.properties[1].name, "part");
+    assert_eq!(log.properties[1].default, "whole");
     let text = report.to_text();
     assert!(text.contains(&format!("texture layers: {layers} / 256\n")));
     // Provenance and per-state lines (O01-b).

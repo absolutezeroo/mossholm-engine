@@ -63,6 +63,10 @@ pub struct BlockEntry {
     /// Removed values and the current value their keys resolve to, by property:
     /// `{ "facing": { "north_east": "north" } }`.
     pub value_aliases: BTreeMap<String, BTreeMap<String, String>>,
+    /// Whether the block has halves (step T1, ADR 0036): `Some(false)` opts a full cube out,
+    /// `Some(true)` asks for them, `None` gives them to a full solid cube
+    /// ([`components::has_halves`]).
+    pub halves: Option<bool>,
     /// The block's components (step B1-6a, ADR 0033), in file order.
     pub components: Vec<Placed>,
     /// Components for some states only.
@@ -161,6 +165,7 @@ fn parse_block_files<S: AsRef<str>>(
                 default: shell.default,
                 aliases: shell.aliases,
                 value_aliases: shell.value_aliases,
+                halves: shell.halves,
                 components,
                 permutations,
             }),
@@ -423,6 +428,8 @@ mod tests {
             placeable: true,
             color: [1, 2, 3],
             file: format!("{CORE_DIR}/blocks/test.ron"),
+            // Not these tests' concern (step T1, ADR 0036).
+            halves: Some(false),
             properties: BTreeMap::new(),
             default: BTreeMap::new(),
             aliases: Vec::new(),
@@ -445,9 +452,14 @@ mod tests {
     fn a_block_with_properties_loads_one_id_per_state() {
         let furnace = (
             "furnace.ron",
-            r#"(color: (90, 90, 90), properties: { "aspect": enum(["north", "east"]), "lit": bool }, default: { "lit": "true" })"#,
+            r#"(color: (90, 90, 90), halves: false, properties: { "aspect": enum(["north", "east"]), "lit": bool }, default: { "lit": "true" })"#,
         );
-        let r = load(&[AIR, furnace, ("stone.ron", "(color: (1, 1, 1))")]).unwrap();
+        let r = load(&[
+            AIR,
+            furnace,
+            ("stone.ron", "(color: (1, 1, 1), halves: false)"),
+        ])
+        .unwrap();
         let names: Vec<_> = r.iter().map(|(_, name, _, _)| name).collect();
         assert_eq!(
             names,
@@ -486,45 +498,61 @@ mod tests {
     #[test]
     fn shipped_core_pack_loads() {
         let r = load(CORE_BLOCK_FILES).unwrap();
-        let names: Vec<_> = r.iter().map(|(_, name, _, _)| name).collect();
-        assert_eq!(
-            names,
-            [
-                "mossholm:air",
-                "mossholm:bedrock",
-                "mossholm:coal_ore",
-                "mossholm:cobblestone",
-                // Shaped since step B3-2b: a slab of three states, stairs of eight (four
-                // facings, two halves); their default states are the placeable ones.
-                "mossholm:cobblestone_slab[slab=bottom]",
-                "mossholm:cobblestone_slab[slab=top]",
-                "mossholm:cobblestone_slab[slab=double]",
-                "mossholm:cobblestone_stairs[facing=north,half=bottom]",
-                "mossholm:cobblestone_stairs[facing=north,half=top]",
-                "mossholm:cobblestone_stairs[facing=east,half=bottom]",
-                "mossholm:cobblestone_stairs[facing=east,half=top]",
-                "mossholm:cobblestone_stairs[facing=south,half=bottom]",
-                "mossholm:cobblestone_stairs[facing=south,half=top]",
-                "mossholm:cobblestone_stairs[facing=west,half=bottom]",
-                "mossholm:cobblestone_stairs[facing=west,half=top]",
-                "mossholm:copper_ore",
-                "mossholm:dirt",
-                "mossholm:gold_ore",
-                "mossholm:grass",
-                "mossholm:gravel",
-                "mossholm:iron_ore",
-                // Oriented since step B1-9: one id per axis, `y` the default (placeable) one.
-                "mossholm:oak_log[axis=x]",
-                "mossholm:oak_log[axis=y]",
-                "mossholm:oak_log[axis=z]",
-                "mossholm:oak_shelf[facing=north]",
-                "mossholm:oak_shelf[facing=east]",
-                "mossholm:oak_shelf[facing=south]",
-                "mossholm:oak_shelf[facing=west]",
-                "mossholm:sand",
-                "mossholm:stone"
-            ]
+        let names: Vec<_> = r.iter().map(|(_, name, _, _)| name.to_owned()).collect();
+        // A full cube is whole, then its six halves (step T1, ADR 0036; `part=whole` left out
+        // of the key); `inner` holds the block's other properties, `part` sorting after them.
+        let cube = |name: &str, inner: &str| -> Vec<String> {
+            crate::blocks::components::PARTS
+                .iter()
+                .map(|part| match (*part, inner) {
+                    ("whole", "") => format!("mossholm:{name}"),
+                    ("whole", _) => format!("mossholm:{name}[{inner}]"),
+                    (part, "") => format!("mossholm:{name}[part={part}]"),
+                    (part, _) => format!("mossholm:{name}[{inner},part={part}]"),
+                })
+                .collect()
+        };
+        let mut expected = vec![
+            "mossholm:air".to_owned(),
+            // No halves: the floor of the world is never cut.
+            "mossholm:bedrock".to_owned(),
+        ];
+        expected.extend(cube("coal_ore", ""));
+        expected.extend(cube("cobblestone", ""));
+        // Shaped since step B3-2b, so no halves: a slab of three states, stairs of eight (four
+        // facings, two halves); their default states are the placeable ones.
+        expected.extend(
+            ["bottom", "top", "double"]
+                .map(|slab| format!("mossholm:cobblestone_slab[slab={slab}]")),
         );
+        for facing in ["north", "east", "south", "west"] {
+            for half in ["bottom", "top"] {
+                expected.push(format!(
+                    "mossholm:cobblestone_stairs[facing={facing},half={half}]"
+                ));
+            }
+        }
+        for name in [
+            "copper_ore",
+            "dirt",
+            "gold_ore",
+            "grass",
+            "gravel",
+            "iron_ore",
+        ] {
+            expected.extend(cube(name, ""));
+        }
+        // Oriented since step B1-9: one id per axis, `y` the default (placeable) one.
+        for axis in ["x", "y", "z"] {
+            expected.extend(cube("oak_log", &format!("axis={axis}")));
+        }
+        expected.extend(
+            ["north", "east", "south", "west"]
+                .map(|facing| format!("mossholm:oak_shelf[facing={facing}]")),
+        );
+        expected.extend(cube("sand", ""));
+        expected.extend(cube("stone", ""));
+        assert_eq!(names, expected);
         assert_eq!(r.flags(BlockId::AIR), BlockFlags::default());
         let bedrock = r.flags(r.id_of("mossholm:bedrock").unwrap());
         assert!(bedrock.contains(BlockFlags::SOLID.union(BlockFlags::OPAQUE)));
@@ -556,7 +584,7 @@ mod tests {
     }
 
     /// The move from the single `blocks.ron` list to one file per block (ADR 0011 amendment,
-    /// step B0) changes no id, flag or colour: the registry equals the one built from the
+    /// step B0) changes no key, flag or colour: the whole blocks equal those built from the
     /// last `blocks.ron`, whose entries are copied here in their file order. Blocks added
     /// since (step B2) are left out.
     #[test]
@@ -593,11 +621,22 @@ mod tests {
             })
             .collect();
         assert_eq!(b0_files.len(), old_blocks_ron.len());
-        assert_eq!(load(&b0_files).unwrap(), before);
+        // Since step T1 of ADR 0036 the cubes also have halves, which the content numbers
+        // among them (a world keeps its own ids, ADR 0009): the whole blocks keep their key,
+        // flags and colour, in the same order.
+        let wholes = |registry: &BlockRegistry| -> Vec<(String, BlockFlags, Option<[u8; 3]>)> {
+            registry
+                .iter()
+                .filter(|(_, name, _, _)| !name.contains("part="))
+                .map(|(id, name, flags, _)| (name.to_owned(), flags, registry.color(id)))
+                .collect()
+        };
+        let after = load(&b0_files).unwrap();
+        assert_eq!(wholes(&after), wholes(&before));
         // Nor does the order of the listing matter.
         let mut reversed = b0_files;
         reversed.reverse();
-        assert_eq!(load(&reversed).unwrap(), before);
+        assert_eq!(load(&reversed).unwrap(), after);
     }
 
     #[test]
@@ -620,7 +659,18 @@ mod tests {
     #[test]
     fn flags_default_to_a_full_cube() {
         let block = parse_one("(color: (1, 2, 3))").unwrap();
-        assert_eq!(block, entry("mossholm:test"));
+        assert_eq!(
+            block,
+            BlockEntry {
+                halves: None,
+                ..entry("mossholm:test")
+            }
+        );
+        // Step T1 of ADR 0036: `halves` is written as a plain value.
+        assert_eq!(
+            parse_one("(color: (1, 2, 3), halves: false)").unwrap(),
+            entry("mossholm:test")
+        );
     }
 
     #[test]

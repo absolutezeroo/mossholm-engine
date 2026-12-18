@@ -505,3 +505,43 @@ fn corner_variants_are_one_per_state() {
     assert!(TypeEntry::new(with(4)).is_ok());
     assert!(TypeEntry::new(with(0)).is_ok());
 }
+
+/// Step T1 of ADR 0036: `part=whole` is left out of keys, one key per state: the bare name is
+/// the whole block, a key writing `part=whole` out names no state.
+#[test]
+fn the_whole_part_is_left_out_of_keys() {
+    let stone = || BlockTypeDef {
+        name: "mossholm:stone".to_owned(),
+        properties: vec![property("part", &["whole", "down"])],
+        default: vec![0],
+        ..BlockTypeDef::default()
+    };
+    assert_eq!(
+        keys(&stone()),
+        ["mossholm:stone", "mossholm:stone[part=down]"]
+    );
+    let registry = BlockRegistry::with_types(
+        vec![
+            air(),
+            block("mossholm:stone"),
+            block("mossholm:stone[part=down]"),
+        ],
+        vec![air_type(), stone()],
+    )
+    .unwrap();
+    let whole = registry.id_of("mossholm:stone").unwrap();
+    assert_eq!(registry.state_key(whole).as_deref(), Some("mossholm:stone"));
+    assert_eq!(
+        BlockRegistry::with_types(
+            vec![
+                air(),
+                block("mossholm:stone[part=whole]"),
+                block("mossholm:stone[part=down]")
+            ],
+            vec![air_type(), stone()],
+        ),
+        Err(RegistryError::NoSuchState(
+            "mossholm:stone[part=whole]".to_owned()
+        ))
+    );
+}

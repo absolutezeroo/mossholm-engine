@@ -47,12 +47,70 @@ use crate::{ContentError, PackManifest};
 pub(super) use parse::{BlockFile, components_of};
 
 /// The property names traits generate, and the trait that does.
-pub const RESERVED: [(&str, &str); 4] = [
+pub const RESERVED: [(&str, &str); 5] = [
     ("facing", "orientable"),
     ("axis", "orientable"),
     ("half", "half"),
     ("slab", "slab"),
+    ("part", "halves"),
 ];
+
+/// The values of the `part` property of a block with halves (step T1, ADR 0036): `whole`,
+/// the default and what is placed, then the six halves, each named after the face of the
+/// cell it lies against (`down` is the lower half), in the world frame.
+pub const PARTS: [&str; 7] = ["whole", "down", "up", "north", "south", "east", "west"];
+
+/// Whether `block` has halves (step T1, ADR 0036): as its file says, else when it is a full
+/// solid cube ([`is_full_cube`]) whose states, seven times as many with halves, stay within
+/// [`game_voxel::MAX_STATES_PER_BLOCK`] (a block valid without halves never becomes an error;
+/// `halves: true` past the cap is refused as too many states).
+pub(super) fn has_halves(block: &BlockEntry) -> bool {
+    block.halves.unwrap_or_else(|| {
+        let states = base_properties(block)
+            .values()
+            .try_fold(1_usize, |states, kind| states.checked_mul(kind.count()));
+        is_full_cube(block)
+            && states
+                .and_then(|states| states.checked_mul(PARTS.len()))
+                .is_some_and(|states| states <= game_voxel::MAX_STATES_PER_BLOCK)
+            && longest_key_with_part(block) <= game_voxel::MAX_BLOCK_NAME_LEN
+    })
+}
+
+/// The longest state key `block` would have with `part` (review of T1: an automatic half
+/// never makes a key too long, so a block valid without halves never fails): its name, then
+/// each property with its longest value, `part=north` among them.
+fn longest_key_with_part(block: &BlockEntry) -> usize {
+    let properties = base_properties(block);
+    let pairs: usize = properties
+        .iter()
+        .map(|(name, kind)| name.len() + 1 + kind.longest_value())
+        .sum::<usize>()
+        + "part=north".len();
+    // Brackets, and a comma between each two properties.
+    block.name.len() + 2 + pairs + properties.len()
+}
+
+/// Whether `block` is a solid cube in every state: solid, no shape, support or need, no trait
+/// already halving it (`half`, `slab`) and no corners.
+pub(super) fn is_full_cube(block: &BlockEntry) -> bool {
+    block.solid
+        && !block
+            .components
+            .iter()
+            .chain(block.permutations.iter().flat_map(|p| &p.components))
+            .any(|placed| {
+                matches!(
+                    placed.component,
+                    Component::Shape { .. }
+                        | Component::Support { .. }
+                        | Component::RequiresSupport { .. }
+                        | Component::Corners
+                        | Component::Half
+                        | Component::Slab
+                )
+            })
+}
 
 /// Most permutations one block may have.
 pub const MAX_PERMUTATIONS: usize = 32;
@@ -281,6 +339,17 @@ pub struct Permutation {
 
 /// The block's properties: those its file declares and those its traits generate.
 pub(super) fn all_properties(block: &BlockEntry) -> BTreeMap<String, PropertyKind> {
+    let mut properties = base_properties(block);
+    if has_halves(block) {
+        properties
+            .entry("part".to_owned())
+            .or_insert_with(|| PropertyKind::Enum(PARTS.map(str::to_owned).to_vec()));
+    }
+    properties
+}
+
+/// The block's properties and those its traits generate, without `part` (halves).
+fn base_properties(block: &BlockEntry) -> BTreeMap<String, PropertyKind> {
     let mut properties = block.properties.clone();
     for (name, kind, _) in block
         .components
@@ -337,6 +406,9 @@ pub(super) fn all_defaults(block: &BlockEntry) -> BTreeMap<String, String> {
         .filter_map(|placed| placed.component.generated())
         .map(|(name, _, default)| (name.to_owned(), default.to_owned()))
         .collect();
+    if has_halves(block) {
+        defaults.insert("part".to_owned(), "whole".to_owned());
+    }
     defaults.extend(block.default.clone());
     defaults
 }
@@ -419,6 +491,22 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
             }
         }
     }
+    // `part` is the engine's (step T1, ADR 0036, review): never a default (a half would be
+    // the placeable state) nor a value alias.
+    for (field, named) in [
+        ("default", block.default.contains_key("part")),
+        ("value_aliases", block.value_aliases.contains_key("part")),
+    ] {
+        if named {
+            errors.push(error(
+                None,
+                field.to_owned(),
+                "`part` is the engine's: a block's default is always `whole`, and its values \
+                 never change"
+                    .to_owned(),
+            ));
+        }
+    }
     // Trait property names are reserved (Bedrock's reserved states): a plain property of that
     // name would read as the trait's to `placement_state`, which knows the traits by them.
     for property in block.properties.keys() {
@@ -493,6 +581,16 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
             "components".to_owned(),
             "`corners` needs `orientable(family: horizontal)`: a corner is chosen from the \
              facings of the block and its neighbours"
+                .to_owned(),
+        ));
+    }
+    // Halves are a full cube's (step T1, ADR 0036): a shaped block's parts come later.
+    if block.halves == Some(true) && !is_full_cube(block) {
+        errors.push(error(
+            None,
+            "halves".to_owned(),
+            "`halves: true` needs a full solid cube (no `shape`, `support`, `requires_support`, \
+             `corners`, `half` or `slab`)"
                 .to_owned(),
         ));
     }

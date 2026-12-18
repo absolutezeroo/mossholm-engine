@@ -41,7 +41,16 @@ pub enum PropertyKind {
 
 impl PropertyKind {
     /// The number of values, without building them (an `int` range is counted).
-    fn count(&self) -> usize {
+    /// The length of its longest value written out (an `int` range's largest number).
+    pub(super) fn longest_value(&self) -> usize {
+        match self {
+            Self::Bool => "false".len(),
+            Self::Int(_, high) => high.to_string().len(),
+            Self::Enum(values) => values.iter().map(String::len).max().unwrap_or(0),
+        }
+    }
+
+    pub(super) fn count(&self) -> usize {
         match self {
             Self::Bool => 2,
             Self::Int(min, max) => usize::from(*max).saturating_sub(usize::from(*min)) + 1,

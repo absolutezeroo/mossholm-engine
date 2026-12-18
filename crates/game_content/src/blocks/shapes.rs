@@ -327,6 +327,7 @@ fn declares_shapes(block: &BlockEntry) -> bool {
                     | Component::Corners
             )
         })
+        || components::has_halves(block)
 }
 
 /// The shapes of every state of `def` (`block`'s type), in state index order, or none when the
@@ -391,6 +392,21 @@ pub(super) fn compile(
     } else {
         Err(errors)
     }
+}
+
+/// The half of the cell a `part` value names (step T1, ADR 0036), in the world frame; none
+/// for `whole` (or a value no half has).
+fn half_box(part: &str) -> Option<Box16> {
+    let (min, max) = match part {
+        "down" => ([0, 0, 0], [16, 8, 16]),
+        "up" => ([0, 8, 0], [16, 16, 16]),
+        "north" => ([0, 0, 0], [16, 16, 8]),
+        "south" => ([0, 0, 8], [16, 16, 16]),
+        "west" => ([0, 0, 0], [8, 16, 16]),
+        "east" => ([8, 0, 0], [16, 16, 16]),
+        _ => return None,
+    };
+    Some(Box16 { min, max })
 }
 
 /// A type's compiled shapes: one set per state, and its corner variants (step B3-6a), both
@@ -574,6 +590,20 @@ fn state_shapes(
     let selection = selection
         .turned(turn)
         .ok_or_else(|| "a selection box cannot turn with this state".to_owned())?;
+    // Step T1 of ADR 0036: a half is the cube clipped to its half of the cell, in the world
+    // frame (after the turn: a lying log's lower half stays a horizontal slab).
+    let (collision, selection) = match values.get("part").and_then(|part| half_box(part)) {
+        Some(half) => {
+            let clip = |shape: &Shape| {
+                let half = Shape::selection(vec![half]).map_err(|error| error.to_string())?;
+                shape
+                    .intersection(&half)
+                    .map_err(|error| format!("a half of this shape: {error}"))
+            };
+            (clip(&collision)?, clip(&selection)?)
+        }
+        None => (collision, selection),
+    };
     let mut support = Face::ALL.map(|face| collision.face_support(face));
     for (face, spec) in faces.into_iter().flatten() {
         let world = turn.face(face.face());

@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted
 date: 2026-12-17
 decision-makers: the owner
 consulted: research `reports/Cases à deux matériaux.md` (four research agents, a report writer)
@@ -45,8 +45,8 @@ Chosen option: **halves as ordinary states, the second part in a second layer pe
 (option 1)**, because it costs no world ids per pair, nothing for chunks without mixed cells,
 and keeps every consumer on one cell-level query shared by both sides.
 
-1. **Halves are states.** A `halves` component, on by default for every type whose default
-   state is a `SOLID` full cube (`halves: false` opts out; `bedrock` opts out), adds a `part`
+1. **Halves are states.** A `halves` field of the block file (a component in this ADR's first wording), on by
+   default for every type whose default state is a `SOLID` full cube (`halves: false` opts out; `bedrock` opts out), adds a `part`
    property: `whole` (default, what is placed), and the six halves `down`, `up`, `north`,
    `south`, `east`, `west` (vertical halves now, the owner's answer of 2026-12-17). A half's
    shapes are the full cube's clipped to that half in the **world** frame, after the state's
@@ -126,3 +126,25 @@ Not verified: how lightyear 0.31 handles a `ChunkData` of ~131 KB worst case (te
 Light (B4) and drops (I1) follow their own ADRs. References: `reports/Cases à deux matériaux.md`
 and its notes in `research_notes/Cases à deux matériaux/`; ADR 0005, 0009, 0012, 0024, 0033,
 0034, 0035.
+
+## Implementation notes
+
+- **T1 (2026-12-18), automatic halves.** `part=whole` is left out of state keys
+  (`game_voxel::IMPLICIT`): `mossholm:stone` stays the whole stone's key, so every world row
+  and every name keeps its meaning (a stored row resolves exactly, never as a default filled
+  in), and `mossholm:stone[part=down]` is its lower half; a key writing `part=whole` out names
+  no state (one key per state). Automatic halves go to a full solid cube only while its
+  states, seven times as many, stay within 64 and its longest key with `part=north` within
+  the 96-byte name cap (no position is reported: there is nothing wrong with the file): a block valid before never becomes an error
+  (`halves: true` past the cap is refused as too many states). `halves: false` opts a block
+  out (the shipped `bedrock`); `halves: true` on a shaped block is refused until shaped parts
+  (the stair rule, T3). Halves are not placeable yet, so the hand-written `cobblestone_slab`
+  stays until T3 makes halves placeable, then is retired. No format change: `part` is an
+  ordinary property, carried by the snapshot and the hash like any other. `part` is
+  reserved for every block (a pack declaring its own `part` property, or naming it in
+  `default` or `value_aliases`, is refused). Budgets: a cube takes seven ids instead of one
+  (≈ 1,400 at 200 materials); a world opened by T1 appends the pack's halves once (+78 rows
+  for the shipped pack), and its content hash changes (one warning). A world losing halves
+  (a cube opting out or becoming shaped) warns at start-up, its half rows becoming whole
+  blocks. `content-report --against` an earlier report marks every cube's shapes as changed.
+

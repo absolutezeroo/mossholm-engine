@@ -311,10 +311,12 @@ pub(crate) fn log_database(world: &LoadedWorld) {
         .resolutions
         .iter()
         .filter(|resolution| {
-            resolution
-                .how
-                .iter()
-                .any(|how| matches!(how, HowResolved::ValueFallback { .. }))
+            resolution.how.iter().any(|how| {
+                matches!(
+                    how,
+                    HowResolved::ValueFallback { .. } | HowResolved::DroppedProperty(_)
+                )
+            })
         })
         .collect();
     if !fallbacks.is_empty() {
@@ -323,9 +325,9 @@ pub(crate) fn log_database(world: &LoadedWorld) {
             rows = lines.len() + omitted,
             omitted,
             resolutions = ?lines,
-            "property values of this world that the content removed without a value alias: \
-             their blocks took the property's default; declare `value_aliases` in the block's \
-             file to choose the value instead"
+            "property values of this world that the content removed (without a value alias, \
+             or the whole property, as a block's halves): their blocks took another state; \
+             declare `value_aliases` in the block's file to choose the value instead"
         );
     }
     if let ContentChange::Changed { previous } = &report.content {
