@@ -200,6 +200,25 @@ impl BlockRegistry {
         }
         self.cell_collision(cell).face_support(face)
     }
+
+    /// [`BlockRegistry::stands_on`] against a whole cell (step M6a, review of M4): the support
+    /// `cell` offers on the face touching `id` (its parts' together) covers the needed area,
+    /// and every part offering a support on that face is a block `id` may stand on. A single
+    /// cell is exactly `stands_on` its block.
+    #[must_use]
+    pub fn stands_on_cell(&self, id: BlockId, cell: Cell) -> bool {
+        if !cell.is_mixed() {
+            return self.stands_on(id, cell.first);
+        }
+        self.required_support(id).is_none_or(|need| {
+            let face = need.face.opposite();
+            self.cell_support_offered(cell, face).covers(need.area)
+                && cell
+                    .parts()
+                    .filter(|&part| self.support_offered(part, face) != FaceSupport::None)
+                    .all(|part| self.may_stand_on(id, part))
+        })
+    }
 }
 
 #[cfg(test)]

@@ -598,7 +598,7 @@ impl BlockRegistry {
     /// `requires_support` names none, else one of the types it names (`on`, step B3-5a: a
     /// flower on dirt or grass). A placeholder or an unknown id counts as one: a block of a
     /// removed pack still holds what stands on it (the audit's D05), as it offers a full face.
-    fn may_stand_on(&self, id: BlockId, neighbour: BlockId) -> bool {
+    pub(crate) fn may_stand_on(&self, id: BlockId, neighbour: BlockId) -> bool {
         let Some(entry) = self
             .block_type(id)
             .and_then(|block| self.types.get(usize::from(block.0)))

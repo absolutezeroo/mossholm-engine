@@ -122,9 +122,12 @@ pub fn resolve_place(
     };
     // A block that needs a support stands only on one (step B1-10): the neighbour across its
     // needed face offers a support covering its needed area (step B3-5a, ADR 0034).
+    // A mixed cell supports with its two parts together (step M6a).
     if let Some(need) = registry.required_support(state) {
-        let neighbour = loaded_block(world, need.face.neighbor(pos))?;
-        if !registry.stands_on(state, neighbour) {
+        let across = need.face.neighbor(pos);
+        loaded_block(world, across)?;
+        let neighbour = world.cell(across).ok_or(EditError::NotLoaded(across))?;
+        if !registry.stands_on_cell(state, neighbour) {
             return Err(EditError::NoSupport);
         }
     }

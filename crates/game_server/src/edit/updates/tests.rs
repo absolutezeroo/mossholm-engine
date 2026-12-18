@@ -10,7 +10,7 @@ use crate::edit::{EditContext, EditLimiter, EditLimits, Editor, FrameEdits, Requ
 use crate::world::{ChunkResidency, ModifiedCaps};
 
 /// Air, a flower that needs a support, a lantern hanging when `half=top`, a sconce needing the
-/// upper part of the face behind it, a slab, stairs, stone.
+/// upper part of the face behind it, two slabs (step M6a: a mixed cell), stairs, stone.
 fn registry() -> BlockRegistry {
     game_content::load_core_pack(
         CORE_DIR,
@@ -28,6 +28,10 @@ fn registry() -> BlockRegistry {
             (
                 "sconce.ron",
                 "(solid: false, opaque: false, color: (9, 9, 0), components: [orientable(family: horizontal), requires_support(side: behind, area: area([(6, 10, 10, 14)]))])",
+            ),
+            (
+                "other_slab.ron",
+                "(color: (2, 2, 2), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
             ),
             (
                 "slab.ron",
@@ -550,4 +554,41 @@ fn a_wall_mount_falls_when_its_support_turns_away() {
         .changed(&scene.world, &scene.registry, stairs_at);
     scene.frame(&[], 16);
     assert_eq!(scene.world.block(mount_at), Some(BlockId::AIR));
+}
+
+/// Step M6a (review of M4): a flower stands on a mixed cell by its two parts together (the
+/// top half offers the full top face); breaking that top half (`BreakPart`) leaves the bottom
+/// slab, whose top does not hold the flower: it falls in the same frame.
+#[test]
+fn a_flower_on_a_mixed_cell_falls_when_its_top_half_is_broken() {
+    let mut scene = Scene::new(&[], &[]);
+    let (bottom, top, flower) = (
+        scene.block("mossholm:slab[slab=bottom]"),
+        scene.block("mossholm:other_slab[slab=top]"),
+        scene.block("mossholm:flower"),
+    );
+    let cell = BlockPos::new(3, 1, 2);
+    let above = BlockPos::new(3, 2, 2);
+    scene.world.set_cell(
+        cell,
+        game_voxel::Cell {
+            first: bottom,
+            second: top,
+        },
+    );
+    scene.world.set_block(above, flower);
+    assert!(!unsupported(&scene.world, &scene.registry, above));
+    let changes = scene.frame(
+        &[Edit::BreakPart {
+            block: cell,
+            face: Face::PosY,
+            hit: [128, 255, 128],
+        }],
+        16,
+    );
+    assert_eq!(changes, [(cell, bottom), (above, BlockId::AIR)]);
+    assert_eq!(
+        scene.world.cell(cell),
+        Some(game_voxel::Cell::single(bottom))
+    );
 }

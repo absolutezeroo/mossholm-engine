@@ -906,3 +906,58 @@ fn a_mixed_cell_is_its_halves_together() {
         registry.occluded_faces(oak("bottom"))
     );
 }
+
+/// Step M6a (review of M4): a block that needs a support stands on a mixed cell by its two
+/// parts together: a flower on a cell holding a bottom and a top slab stands (the top half
+/// offers the full top face), while on the bottom slab alone it does not; a block that may
+/// stand only on named blocks needs each part offering a support there to be one of them.
+#[test]
+fn a_block_stands_on_a_mixed_cell_by_its_parts_together() {
+    let slab =
+        "(color: (1, 2, 3), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])";
+    let registry = load_core_pack(
+        CORE_DIR,
+        CORE_MANIFEST,
+        &[
+            ("air.ron".to_owned(), AIR.to_owned()),
+            ("oak_slab.ron".to_owned(), slab.to_owned()),
+            ("stone_slab.ron".to_owned(), slab.to_owned()),
+            (
+                "flower.ron".to_owned(),
+                "(solid: false, opaque: false, color: (1, 2, 3), components: \
+                 [requires_support(side: below)])"
+                    .to_owned(),
+            ),
+            (
+                "moss.ron".to_owned(),
+                "(solid: false, opaque: false, color: (1, 2, 3), components: \
+                 [requires_support(side: below, on: [\"mossholm:oak_slab\"])])"
+                    .to_owned(),
+            ),
+        ],
+    )
+    .unwrap();
+    let flower = id(&registry, "mossholm:flower");
+    let moss = id(&registry, "mossholm:moss");
+    let oak = |side: &str| id(&registry, &format!("mossholm:oak_slab[slab={side}]"));
+    let stone = |side: &str| id(&registry, &format!("mossholm:stone_slab[slab={side}]"));
+    let mixed = registry
+        .normalize_cell(stone("bottom"), oak("top"))
+        .unwrap();
+    assert!(registry.stands_on_cell(flower, mixed));
+    assert!(!registry.stands_on_cell(flower, game_voxel::Cell::single(stone("bottom"))));
+    assert_eq!(
+        registry.stands_on_cell(flower, game_voxel::Cell::single(oak("double"))),
+        registry.stands_on(flower, oak("double"))
+    );
+    // The top half (oak) offers the top face: moss stands; stone on top, it does not.
+    assert!(registry.stands_on_cell(moss, mixed));
+    let stone_on_top = registry
+        .normalize_cell(oak("bottom"), stone("top"))
+        .unwrap();
+    assert!(!registry.stands_on_cell(moss, stone_on_top));
+    // Side by side (west and east halves), both touch the top face: both must be allowed.
+    let side_by_side = registry.normalize_cell(oak("west"), stone("east")).unwrap();
+    assert!(registry.stands_on_cell(flower, side_by_side));
+    assert!(!registry.stands_on_cell(moss, side_by_side));
+}

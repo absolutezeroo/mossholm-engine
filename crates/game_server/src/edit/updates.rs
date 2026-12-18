@@ -112,8 +112,9 @@ pub fn dependents<'a>(
 }
 
 /// Whether the block at `pos` lost its support: it needs one, and the neighbour across its
-/// needed face is known and does not offer a support covering the needed area. An unknown
-/// cell (not loaded, outside the world) is never a reason to break.
+/// needed face is known and does not offer a support covering the needed area (a mixed cell
+/// with its two parts together, step M6a). An unknown cell (not loaded, outside the world) is
+/// never a reason to break.
 pub fn unsupported(world: &VoxelWorld, registry: &BlockRegistry, pos: BlockPos) -> bool {
     let Some(block) = world.block(pos) else {
         return false;
@@ -124,8 +125,8 @@ pub fn unsupported(world: &VoxelWorld, registry: &BlockRegistry, pos: BlockPos) 
     let across = need.face.neighbor(pos);
     across.is_in_world()
         && world
-            .block(across)
-            .is_some_and(|neighbour| !registry.stands_on(block, neighbour))
+            .cell(across)
+            .is_some_and(|neighbour| !registry.stands_on_cell(block, neighbour))
 }
 
 #[cfg(test)]
