@@ -86,9 +86,6 @@ impl BlockTypeDef {
                 .iter()
                 .flat_map(|prefix| {
                     property.values.iter().map(move |value| {
-                        if is_implicit(&property.name, value) {
-                            return prefix.clone();
-                        }
                         let separator = if prefix.is_empty() { "" } else { "," };
                         format!("{prefix}{separator}{}={value}", property.name)
                     })
@@ -143,17 +140,6 @@ pub enum TypeError {
     InvalidSupportBlocks(String),
     #[error("block type {block:?} stands on {name:?}, which is no block type")]
     UnknownSupportBlock { block: String, name: String },
-}
-
-/// Property values a state key leaves out (step T1, ADR 0036): `part=whole`, the whole block
-/// of a type with halves, so `mossholm:stone` stays the whole stone's key (worlds' rows and
-/// every name keep meaning what they meant) and `mossholm:stone[part=down]` is its lower half.
-pub const IMPLICIT: [(&str, &str); 1] = [("part", "whole")];
-
-/// Whether `name=value` is left out of state keys ([`IMPLICIT`]).
-#[must_use]
-pub fn is_implicit(name: &str, value: &str) -> bool {
-    IMPLICIT.iter().any(|(n, v)| *n == name && *v == value)
 }
 
 /// A block type's tables.
@@ -352,31 +338,19 @@ impl TypeEntry {
     /// The state index named by `key`'s properties, if they are exactly this type's (every
     /// property, each with one of its values).
     pub(super) fn index_of(&self, properties: &[(String, String)]) -> Option<u16> {
-        let mut given = properties.iter().peekable();
+        if properties.len() != self.properties.len() {
+            return None;
+        }
         let mut index = 0u16;
-        for (property, stride) in self.properties.iter().zip(&self.strides) {
-            // A key leaves an implicit value out (`part=whole`, step T1 of ADR 0036).
-            let value = match given.peek() {
-                Some((name, value)) if *name == property.name => {
-                    given.next();
-                    value.as_str()
-                }
-                _ => IMPLICIT
-                    .iter()
-                    .find(|(name, _)| *name == property.name)
-                    .map(|(_, value)| *value)?,
-            };
+        for ((name, value), (property, stride)) in properties
+            .iter()
+            .zip(self.properties.iter().zip(&self.strides))
+        {
+            if *name != property.name {
+                return None;
+            }
             let number = property.values.iter().position(|known| known == value)?;
             index += u16::try_from(number).ok()? * stride;
-        }
-        // Every given property used, and an implicit value never written out (one key per
-        // state).
-        if given.next().is_some()
-            || properties
-                .iter()
-                .any(|(name, value)| is_implicit(name, value))
-        {
-            return None;
         }
         Some(index)
     }

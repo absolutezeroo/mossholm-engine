@@ -36,10 +36,6 @@ pub(in crate::blocks) struct BlockFile<'a> {
     pub aliases: Vec<String>,
     #[serde(default)]
     pub value_aliases: BTreeMap<String, BTreeMap<String, String>>,
-    /// Step T1 of ADR 0036: whether the block has halves (`false` opts a full cube out,
-    /// `true` asks for them); left out, a full solid cube has them.
-    #[serde(default, deserialize_with = "written")]
-    pub halves: Option<bool>,
     #[serde(default, borrow)]
     pub components: Vec<&'a RawValue>,
     #[serde(default, borrow)]
@@ -48,11 +44,6 @@ pub(in crate::blocks) struct BlockFile<'a> {
 
 fn yes() -> bool {
     true
-}
-
-/// A field written as a plain value (`halves: false`), `None` when left out.
-fn written<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<bool>, D::Error> {
-    bool::deserialize(deserializer).map(Some)
 }
 
 /// A permutation with its components unread.

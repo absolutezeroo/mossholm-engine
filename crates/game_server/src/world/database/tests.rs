@@ -18,10 +18,11 @@ fn content(without: &[&str], extra: &[&str]) -> BlockRegistry {
         .filter(|(file, _)| !without.contains(file))
         .map(|(file, src)| ((*file).to_owned(), (*src).to_owned()))
         .collect();
-    files.extend(extra
+    files.extend(
+        extra
             .iter()
-            // One state each: these tests follow ids, not halves (ADR 0036).
-            .map(|file| ((*file).to_owned(), "(color: (1, 2, 3), halves: false)".to_owned())));
+            .map(|file| ((*file).to_owned(), "(color: (1, 2, 3))".to_owned())),
+    );
     files.sort();
     game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap()
 }
@@ -78,14 +79,10 @@ fn a_reopened_world_keeps_its_block_ids_whatever_the_content() {
     // Two blocks removed: placeholders with their names and ids, nothing reused.
     let removed = content(&["cobblestone.ron"], &[]);
     let OpenedStore { world, closer } = open(&worlds, &removed);
-    // Cobblestone whole and its six halves (ADR 0036), then the added block.
-    let mut gone: Vec<String> = ["", "[part=down]", "[part=up]", "[part=north]"]
-        .into_iter()
-        .chain(["[part=south]", "[part=east]", "[part=west]"])
-        .map(|part| format!("mossholm:cobblestone{part}"))
-        .collect();
-    gone.push("mossholm:aaa".to_owned());
-    assert_eq!(world.report.placeholders, gone);
+    assert_eq!(
+        world.report.placeholders,
+        ["mossholm:cobblestone", "mossholm:aaa"]
+    );
     assert_eq!(world.registry.len(), core.len() + 1);
     assert_eq!(world.registry.id_of("mossholm:aaa"), Some(new_id));
     assert_eq!(

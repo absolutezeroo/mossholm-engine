@@ -3,8 +3,6 @@
 // assets/blocks/bedrock.ron (ADR 0022).
 (
     breakable: false,
-    // No halves (ADR 0036): the floor of the world is never cut.
-    halves: false,
     placeable: false,
     color: (48, 48, 52),
 )

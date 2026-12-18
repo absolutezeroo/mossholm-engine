@@ -231,13 +231,7 @@ fn resolve(
         let Ok(slot) = u8::try_from(number) else {
             break;
         };
-        // A key leaves an implicit value out (`part=whole`, step T1 of ADR 0036): read as
-        // written, never as a default filled in (a world's `stone` row is the whole stone).
-        let implicit = game_voxel::IMPLICIT
-            .iter()
-            .find(|(name, _)| *name == property.name)
-            .map(|(_, value)| *value);
-        let Some(written) = key.property(&property.name).or(implicit) else {
+        let Some(written) = key.property(&property.name) else {
             how.push(HowResolved::DefaultFilled(property.name.clone()));
             continue;
         };

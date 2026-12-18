@@ -349,7 +349,7 @@ impl PackAppearances {
                         BlockAppearance::MISSING
                     }
                     None => {
-                        // Each type once, however many states it has (review of T1).
+                        // Each type once, however many states it has.
                         if !missing.iter().any(|name: &String| name == file) {
                             missing.push(file.to_owned());
                         }
@@ -754,11 +754,10 @@ mod tests {
 
     /// A registry of air, `mossholm:a` and `mossholm:b`.
     fn small_registry() -> BlockRegistry {
-        // Without halves: these tests are about appearances, by id (step T1, ADR 0036).
         let files = [
-            ("a.ron", "(color: (1, 2, 3), halves: false)"),
+            ("a.ron", "(color: (1, 2, 3))"),
             ("air.ron", "(solid: false, color: (0, 0, 0))"),
-            ("b.ron", "(color: (1, 2, 3), halves: false)"),
+            ("b.ron", "(color: (1, 2, 3))"),
         ];
         crate::load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap()
     }
@@ -1293,6 +1292,35 @@ mod tests {
              `mossholm:cobblestone_slab`: unknown texture `cobblestone`, expected the file \
              `content/mossholm/assets/textures/blocks/cobblestone.png`"
         );
+    }
+
+    /// A type of several states without its file is reported once, in the strict check and in
+    /// the client's tolerant resolution (each state drawn with the missing texture).
+    #[test]
+    fn a_missing_appearance_is_reported_once_per_type() {
+        let registry = crate::load_core_pack(
+            CORE_DIR,
+            CORE_MANIFEST,
+            &[
+                ("air.ron", "(solid: false, color: (0, 0, 0))"),
+                (
+                    "furnace.ron",
+                    "(color: (1, 2, 3), components: [orientable(family: horizontal)])",
+                ),
+            ],
+        )
+        .unwrap();
+        let found = match load_core_appearances(CORE_DIR, &registry, &[], TEXTURES) {
+            Err(LoadError::Invalid(errors)) => errors,
+            other => panic!("expected content errors, got {other:?}"),
+        };
+        let missing = found
+            .iter()
+            .filter(|error| matches!(error, ContentError::MissingEntry { .. }))
+            .count();
+        assert_eq!(missing, 1, "{found:?}");
+        let pack = parse_core_appearances::<&str>(CORE_DIR, &[], TEXTURES).unwrap();
+        assert_eq!(pack.resolve(&registry).missing, ["mossholm:furnace"]);
     }
 
     #[test]

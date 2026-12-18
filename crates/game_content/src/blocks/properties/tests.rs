@@ -23,8 +23,6 @@ fn typed(
     super::block_type(&BlockEntry {
         name: name.to_owned(),
         file: String::new(),
-        // Not this test's concern (step T1, ADR 0036).
-        halves: Some(false),
         components: Vec::new(),
         permutations: Vec::new(),
         solid: true,
@@ -147,8 +145,6 @@ fn value_aliases_go_into_the_type_and_bad_ones_are_refused() {
     let mut block = BlockEntry {
         name: "mossholm:furnace".to_owned(),
         file: String::new(),
-        // Not this test's concern (step T1, ADR 0036).
-        halves: Some(false),
         components: Vec::new(),
         permutations: Vec::new(),
         solid: true,

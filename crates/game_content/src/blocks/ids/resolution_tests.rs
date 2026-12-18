@@ -45,8 +45,6 @@ fn content(blocks: &[Block<'_>]) -> BlockRegistry {
             BlockEntry {
                 name: format!("mossholm:{}", block.name),
                 file: String::new(),
-                // Not this test's concern (step T1, ADR 0036).
-                halves: Some(false),
                 components: Vec::new(),
                 permutations: Vec::new(),
                 solid: block.name != "air",
@@ -412,43 +410,4 @@ fn a_core_era_worldgen_snapshot_equals_the_renamed_packs() {
         old.with_canonical_blocks(&world.registry),
         changed.with_canonical_blocks(&world.registry)
     );
-}
-
-/// Review of T1 (ADR 0036): a world from before halves (its `mossholm:stone` and
-/// `mossholm:oak_log[axis=y]` rows, no `part`) reopens with the same ids, every row resolved
-/// exactly as written (`part=whole` is implicit, never a default filled in), the halves
-/// appended after its rows.
-#[test]
-fn a_world_from_before_halves_keeps_its_ids_and_gains_them() {
-    use crate::test_support::{CORE_DIR, CORE_MANIFEST};
-    let content = crate::load_core_pack(
-        CORE_DIR,
-        CORE_MANIFEST,
-        &[
-            ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
-            (
-                "oak_log.ron",
-                "(color: (1, 1, 1), components: [orientable(family: axis)])",
-            ),
-            ("stone.ron", "(color: (1, 1, 1))"),
-        ],
-    )
-    .unwrap();
-    let old = [
-        "mossholm:air",
-        "mossholm:stone",
-        "mossholm:oak_log[axis=x]",
-        "mossholm:oak_log[axis=y]",
-        "mossholm:oak_log[axis=z]",
-    ];
-    let world = assign_block_ids(&content, &rows(&old)).unwrap();
-    assert!(world.resolutions.is_empty(), "{:?}", world.resolutions);
-    assert!(world.placeholders.is_empty());
-    for (number, key) in old.iter().enumerate() {
-        let id = BlockId(u16::try_from(number).unwrap());
-        assert_eq!(world.registry.state_key(id).as_deref(), Some(*key));
-    }
-    // The halves: six for the stone, six per axis for the log, after the old rows.
-    assert_eq!(world.new_rows.len(), 6 + 3 * 6);
-    assert_eq!(world.registry.len(), old.len() + 6 + 3 * 6);
 }

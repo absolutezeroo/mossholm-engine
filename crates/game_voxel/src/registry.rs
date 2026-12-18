@@ -20,8 +20,8 @@ pub use shapes::{
     EMPTY_SHAPE, FULL_SHAPE, SUPPORT_FULL, SUPPORT_NONE, ShapeSet, ShapeTables, TooManyShapes,
 };
 pub use state::{
-    BlockType, BlockTypeDef, IMPLICIT, MAX_STATES_PER_BLOCK, PropertyDef, PropertyId, RowState,
-    TypeError, ValueAlias, is_implicit,
+    BlockType, BlockTypeDef, MAX_STATES_PER_BLOCK, PropertyDef, PropertyId, RowState, TypeError,
+    ValueAlias,
 };
 use state::{StateRef, TypeEntry};
 pub use state_key::{MAX_PROPERTIES, StateKey, StateKeyError};
@@ -496,21 +496,15 @@ impl BlockRegistry {
         let state = self.state_ref(id)?;
         let entry = self.entry(state.block)?;
         let mut key = entry.name.clone();
-        let mut written = 0;
         for (slot, property) in entry.properties.iter().enumerate() {
             let value = entry.value(state.index, PropertyId(u8::try_from(slot).ok()?))?;
             let name = property.values.get(usize::from(value))?;
-            // `part=whole` is left out (step T1, ADR 0036: `state::IMPLICIT`).
-            if state::is_implicit(&property.name, name) {
-                continue;
-            }
-            key.push(if written == 0 { '[' } else { ',' });
+            key.push(if slot == 0 { '[' } else { ',' });
             key.push_str(&property.name);
             key.push('=');
             key.push_str(name);
-            written += 1;
         }
-        if written > 0 {
+        if !entry.properties.is_empty() {
             key.push(']');
         }
         Some(key)

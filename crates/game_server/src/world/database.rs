@@ -326,8 +326,8 @@ pub(crate) fn log_database(world: &LoadedWorld) {
             omitted,
             resolutions = ?lines,
             "property values of this world that the content removed (without a value alias, \
-             or the whole property, as a block's halves): their blocks took another state; \
-             declare `value_aliases` in the block's file to choose the value instead"
+             or the whole property): their blocks took another state; declare `value_aliases` \
+             in the block's file to choose the value instead"
         );
     }
     if let ContentChange::Changed { previous } = &report.content {
