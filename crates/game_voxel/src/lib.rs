@@ -5,6 +5,7 @@
 //! Format and conventions: `docs/adr/0005-chunk-format.md`, rules: `crates/game_voxel/AGENTS.md`.
 
 mod appearance;
+mod cell;
 mod chunk;
 mod mesher;
 mod registry;
@@ -15,6 +16,7 @@ pub use appearance::{
     BlockAppearance, BlockAppearances, FaceFlags, FaceTexture, MISSING_TEXTURE_LAYER,
     random_quarter_turns,
 };
+pub use cell::Cell;
 pub use chunk::codec::{CHUNK_FORMAT_VERSION, DecodeError, MAX_ENCODED_CHUNK_LEN};
 pub use chunk::columns::{ColumnLayers, ColumnMask};
 pub use chunk::compression::{CHUNK_ZSTD_LEVEL, CompressError, MAX_COMPRESSED_CHUNK_LEN};

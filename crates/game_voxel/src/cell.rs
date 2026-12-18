@@ -1,0 +1,176 @@
+//! Cells of two parts (ADR 0036 and its amendment of 2026-12-18, step M2): a cell holds one
+//! block, or two slab halves of different materials on opposite sides of it (an oak slab below,
+//! a stone slab above), each breakable on its own. The second part lives in a second layer of
+//! the chunk, absent where no cell is mixed.
+//!
+//! One pure rule says which pairs exist ([`BlockRegistry::normalize_cell`]), so a client and the
+//! server agree on every cell: a second part only with a first, both slab halves of a `slab`
+//! block (the reserved `slab` property) lying against opposite sides, of different types (two
+//! halves of one slab are its `double` state, never a pair), in a fixed order (the half against
+//! the low side, −X, −Y or −Z, first). Everything else is no cell.
+//!
+//! What a mixed cell is to its readers comes from its parts: it collides, hides and supports as
+//! the union of their shapes ([`BlockRegistry::cell_collision`],
+//! [`BlockRegistry::cell_occluded_faces`], [`BlockRegistry::cell_support_offered`]).
+
+use std::borrow::Cow;
+
+use crate::registry::BlockRegistry;
+use crate::shape::{ALL_FACES, FaceSupport, Shape};
+use crate::{BlockFlags, BlockId, Face, face_axis};
+
+/// What a cell holds: its first part, and a second one (air when there is none).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct Cell {
+    pub first: BlockId,
+    pub second: BlockId,
+}
+
+impl Cell {
+    /// A cell of one block.
+    #[must_use]
+    pub const fn single(block: BlockId) -> Self {
+        Self {
+            first: block,
+            second: BlockId::AIR,
+        }
+    }
+
+    /// Whether it holds two parts.
+    #[must_use]
+    pub fn is_mixed(self) -> bool {
+        self.second != BlockId::AIR
+    }
+
+    /// Its parts, the second only when there is one.
+    pub fn parts(self) -> impl Iterator<Item = BlockId> {
+        std::iter::once(self.first).chain(self.is_mixed().then_some(self.second))
+    }
+}
+
+impl BlockRegistry {
+    /// The side of its cell a slab half lies against (the reserved `slab` property, ADR 0035
+    /// and ADR 0036's amendment: `bottom` −Y, `top` +Y, `north` −Z, `south` +Z, `west` −X,
+    /// `east` +X); none for a `double` slab or any other block.
+    #[must_use]
+    pub fn slab_side(&self, id: BlockId) -> Option<Face> {
+        let block = self.block_type(id)?;
+        let property = self.property_id(block, "slab")?;
+        Some(match self.value_name(id, property)? {
+            "bottom" => Face::NegY,
+            "top" => Face::PosY,
+            "north" => Face::NegZ,
+            "south" => Face::PosZ,
+            "west" => Face::NegX,
+            "east" => Face::PosX,
+            _ => return None,
+        })
+    }
+
+    /// `id`'s slab with its `slab` property set to `double`.
+    #[must_use]
+    pub fn double_slab(&self, id: BlockId) -> Option<BlockId> {
+        let block = self.block_type(id)?;
+        let property = self.property_id(block, "slab")?;
+        let double = self
+            .properties(block)
+            .iter()
+            .find(|definition| definition.name == "slab")?
+            .values
+            .iter()
+            .position(|value| value == "double")?;
+        self.with_property(id, property, u16::try_from(double).ok()?)
+    }
+
+    /// The cell `first` and `second` make, in its one form, or `None` when they make none
+    /// (module doc): a second part alone moves first; two halves of one slab on opposite sides
+    /// are its double state; two of different slabs are ordered low side first.
+    #[must_use]
+    pub fn normalize_cell(&self, first: BlockId, second: BlockId) -> Option<Cell> {
+        if second == BlockId::AIR {
+            return Some(Cell::single(first));
+        }
+        if first == BlockId::AIR {
+            return Some(Cell::single(second));
+        }
+        let (one, other) = (self.slab_side(first)?, self.slab_side(second)?);
+        if one != other.opposite() {
+            return None;
+        }
+        if self.block_type(first)? == self.block_type(second)? {
+            return self.double_slab(first).map(Cell::single);
+        }
+        // The half against the low side first: one order per pair.
+        let (_, positive) = face_axis(one);
+        Some(if positive {
+            Cell {
+                first: second,
+                second: first,
+            }
+        } else {
+            Cell { first, second }
+        })
+    }
+
+    /// What `cell` collides with: its block's collision, or its two parts' together.
+    #[must_use]
+    pub fn cell_collision(&self, cell: Cell) -> Cow<'_, Shape> {
+        if !cell.is_mixed() {
+            return Cow::Borrowed(self.collision(cell.first));
+        }
+        Cow::Owned(
+            self.collision(cell.first)
+                .union(self.collision(cell.second))
+                // Two halves of at most eight boxes each: past the cap, the cell is a cube.
+                .unwrap_or_else(|_| Shape::full()),
+        )
+    }
+
+    /// What the aiming ray hits in `cell`: its block's selection, or its parts' together.
+    #[must_use]
+    pub fn cell_selection(&self, cell: Cell) -> Cow<'_, Shape> {
+        if !cell.is_mixed() {
+            return Cow::Borrowed(self.selection(cell.first));
+        }
+        Cow::Owned(
+            self.selection(cell.first)
+                .union(self.selection(cell.second))
+                .unwrap_or_else(|_| Shape::full()),
+        )
+    }
+
+    /// The faces of `cell` that fully hide the neighbour face they touch: its block's, or for
+    /// a mixed cell each face its opaque parts' selections cover together.
+    #[must_use]
+    pub fn cell_occluded_faces(&self, cell: Cell) -> u8 {
+        if !cell.is_mixed() {
+            return self.occluded_faces(cell.first);
+        }
+        let mut opaque = Shape::EMPTY;
+        for part in cell.parts() {
+            if self.is(part, BlockFlags::OPAQUE)
+                && let Ok(more) = opaque.union(self.selection(part))
+            {
+                opaque = more;
+            }
+        }
+        Face::ALL
+            .into_iter()
+            .filter(|&face| opaque.face_support(face) == FaceSupport::Full)
+            .fold(0, |bits, face| bits | 1 << face as u8)
+            & ALL_FACES
+    }
+
+    /// What `face` of `cell` offers a neighbour to stand on: its block's, or for a mixed cell
+    /// what its parts' collisions cover together on that face.
+    #[must_use]
+    pub fn cell_support_offered(&self, cell: Cell, face: Face) -> FaceSupport {
+        if !cell.is_mixed() {
+            return self.support_offered(cell.first, face);
+        }
+        self.cell_collision(cell).face_support(face)
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -857,3 +857,52 @@ fn a_slab_has_four_vertical_halves() {
         assert!(registry.is(half, BlockFlags::SOLID) && !registry.is(half, BlockFlags::PLACEABLE));
     }
 }
+
+/// Step M2 (ADR 0036 amendment): a mixed cell of two slabs is, to its neighbours, the union
+/// of its halves: a full cube that collides, hides and supports on every face; one opposite
+/// pair of halves, of two slabs, makes it.
+#[test]
+fn a_mixed_cell_is_its_halves_together() {
+    let registry = load_core_pack(
+        CORE_DIR,
+        CORE_MANIFEST,
+        &[
+            ("air.ron".to_owned(), AIR.to_owned()),
+            (
+                "oak_slab.ron".to_owned(),
+                "(color: (1, 2, 3), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])"
+                    .to_owned(),
+            ),
+            (
+                "stone_slab.ron".to_owned(),
+                "(color: (3, 2, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])"
+                    .to_owned(),
+            ),
+        ],
+    )
+    .unwrap();
+    let oak = |side: &str| id(&registry, &format!("mossholm:oak_slab[slab={side}]"));
+    let stone = |side: &str| id(&registry, &format!("mossholm:stone_slab[slab={side}]"));
+    for (low, high) in [("bottom", "top"), ("west", "east"), ("north", "south")] {
+        let cell = registry.normalize_cell(stone(high), oak(low)).unwrap();
+        assert_eq!((cell.first, cell.second), (oak(low), stone(high)), "{low}");
+        assert!(registry.cell_collision(cell).is_full(), "{low}");
+        assert_eq!(registry.cell_occluded_faces(cell), 0b11_1111, "{low}");
+        for face in Face::ALL {
+            assert_eq!(registry.cell_support_offered(cell, face), FaceSupport::Full);
+        }
+        // Together the halves fill the cell; aiming at one is the parts' own selections
+        // (step M3).
+        assert!(registry.cell_selection(cell).is_full(), "{low}");
+    }
+    // A single cell reads as its block.
+    let single = game_voxel::Cell::single(oak("bottom"));
+    assert_eq!(
+        registry.cell_collision(single).as_ref(),
+        registry.collision(oak("bottom"))
+    );
+    assert_eq!(
+        registry.cell_occluded_faces(single),
+        registry.occluded_faces(oak("bottom"))
+    );
+}

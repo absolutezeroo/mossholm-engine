@@ -156,14 +156,19 @@ pub fn block_collides(
     aabb: Aabb,
 ) -> bool {
     // No allocation: called per cell, every tick for a noclipper and per candidate height.
-    let shape = collision_in(world, registry, block, cell);
-    if shape.is_full() {
-        return Aabb::block(cell).overlaps(aabb);
-    }
-    shape
-        .boxes()
-        .iter()
-        .any(|one| one.aabb_in(cell).overlaps(aabb))
+    // A mixed cell (step M2) collides with both its parts' boxes.
+    std::iter::once(block)
+        .chain(world.second(cell))
+        .any(|part| {
+            let shape = collision_in(world, registry, part, cell);
+            if shape.is_full() {
+                return Aabb::block(cell).overlaps(aabb);
+            }
+            shape
+                .boxes()
+                .iter()
+                .any(|one| one.aabb_in(cell).overlaps(aabb))
+        })
 }
 
 /// The collision shape of `block` in `cell`: the corner it forms with its front and back
@@ -219,20 +224,23 @@ fn push_boxes(
     rising_only: bool,
     out: &mut Vec<Aabb>,
 ) {
-    let shape = collision_in(world, registry, block, cell);
-    if shape.is_full() {
-        if !rising_only {
-            out.push(Aabb::block(cell));
+    // A mixed cell (step M2): both its parts' boxes.
+    for part in std::iter::once(block).chain(world.second(cell)) {
+        let shape = collision_in(world, registry, part, cell);
+        if shape.is_full() {
+            if !rising_only {
+                out.push(Aabb::block(cell));
+            }
+            continue;
         }
-        return;
+        out.extend(
+            shape
+                .boxes()
+                .iter()
+                .filter(|one| !rising_only || one.max[1] > GRID)
+                .map(|one| one.aabb_in(cell)),
+        );
     }
-    out.extend(
-        shape
-            .boxes()
-            .iter()
-            .filter(|one| !rising_only || one.max[1] > GRID)
-            .map(|one| one.aabb_in(cell)),
-    );
 }
 
 /// Moves `current` along `axis` by `delta`'s component on it, clamped by `solids`, and

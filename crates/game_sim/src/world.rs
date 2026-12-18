@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bevy::prelude::{Deref, Resource};
-use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage};
 
 /// The block registry as a simulation resource: every block property the simulation reads
 /// (solid, breakable, placeable) comes from here, never from hard-coded ids.
@@ -24,9 +24,15 @@ pub struct Blocks(pub BlockRegistry);
 /// place when nothing else holds it, and copied first otherwise (copy-on-write), so a running
 /// task keeps the snapshot it started from. Sharing changes no result: equality compares the
 /// blocks, and a `Clone` shares the chunks until either side edits one (which copies it).
+///
+/// A cell may hold a second part (step M2, ADR 0036 amendment: a slab of another material in
+/// a slab's empty half), kept in a second layer of its chunk, created with the first mixed cell
+/// and absent otherwise: [`Self::cell`] reads both, [`Self::block`] the first part only.
 #[derive(Resource, Clone, PartialEq, Eq, Debug, Default)]
 pub struct VoxelWorld {
     chunks: BTreeMap<ChunkPos, Arc<ChunkStorage>>,
+    /// The second parts of the chunks holding a mixed cell (air elsewhere in them).
+    seconds: BTreeMap<ChunkPos, Arc<ChunkStorage>>,
 }
 
 impl VoxelWorld {
@@ -36,10 +42,56 @@ impl VoxelWorld {
         self.chunks.get(&chunk).map(|c| c.get(local))
     }
 
-    /// Writes `block` at `pos` and returns the previous block, or `None` (and writes nothing)
-    /// if its chunk is not loaded. Copies the chunk first only if a snapshot of it is still
-    /// shared ([`Self::shared_chunk`]) and the block actually changes.
+    /// The second part of the cell at `pos` (step M2), if it holds one.
+    pub fn second(&self, pos: BlockPos) -> Option<BlockId> {
+        let (chunk, local) = pos.split();
+        self.seconds
+            .get(&chunk)
+            .map(|layer| layer.get(local))
+            .filter(|second| *second != BlockId::AIR)
+    }
+
+    /// The cell at `pos` (its block, and its second part when mixed), or `None` if its chunk
+    /// is not loaded.
+    pub fn cell(&self, pos: BlockPos) -> Option<Cell> {
+        Some(Cell {
+            first: self.block(pos)?,
+            second: self.second(pos).unwrap_or(BlockId::AIR),
+        })
+    }
+
+    /// Writes `cell` at `pos` (both parts; `cell` normalized by the caller,
+    /// `BlockRegistry::normalize_cell`) and returns the previous cell, or `None` (writing
+    /// nothing) if its chunk is not loaded. The second layer is created with the first mixed
+    /// cell of the chunk.
+    pub fn set_cell(&mut self, pos: BlockPos, cell: Cell) -> Option<Cell> {
+        let old = self.cell(pos)?;
+        let (chunk, local) = pos.split();
+        self.set_first(pos, cell.first);
+        if cell.second != old.second {
+            let layer = self.seconds.entry(chunk).or_default();
+            Arc::make_mut(layer).set(local, cell.second);
+        }
+        Some(old)
+    }
+
+    /// Writes `block` at `pos`, the whole cell (a second part there goes), and returns the
+    /// previous block, or `None` (and writes nothing) if its chunk is not loaded. Copies the
+    /// chunk first only if a snapshot of it is still shared ([`Self::shared_chunk`]) and the
+    /// block actually changes.
     pub fn set_block(&mut self, pos: BlockPos, block: BlockId) -> Option<BlockId> {
+        let old = self.set_first(pos, block)?;
+        if self.second(pos).is_some() {
+            let (chunk, local) = pos.split();
+            if let Some(layer) = self.seconds.get_mut(&chunk) {
+                Arc::make_mut(layer).set(local, BlockId::AIR);
+            }
+        }
+        Some(old)
+    }
+
+    /// Writes the first part at `pos`, leaving the second.
+    fn set_first(&mut self, pos: BlockPos, block: BlockId) -> Option<BlockId> {
         let (chunk, local) = pos.split();
         let chunk = self.chunks.get_mut(&chunk)?;
         let old = chunk.get(local);
@@ -48,6 +100,12 @@ impl VoxelWorld {
             return Some(old);
         }
         Some(Arc::make_mut(chunk).set(local, block))
+    }
+
+    /// The second layer of chunk `pos`, if one of its cells is (or was) mixed: what a chunk's
+    /// encoding and meshing read (steps M4 to M6).
+    pub fn second_layer(&self, pos: ChunkPos) -> Option<&Arc<ChunkStorage>> {
+        self.seconds.get(&pos)
     }
 
     /// Chunk `pos`, or `None` if it is not loaded.
@@ -69,11 +127,27 @@ impl VoxelWorld {
         pos: ChunkPos,
         chunk: impl Into<Arc<ChunkStorage>>,
     ) -> Option<Arc<ChunkStorage>> {
+        // A chunk loaded whole has no second parts (one with them comes with its layer:
+        // `insert_chunk_with_parts`).
+        self.seconds.remove(&pos);
         self.chunks.insert(pos, chunk.into())
+    }
+
+    /// Loads a chunk and its second layer (step M2: a chunk holding mixed cells).
+    pub fn insert_chunk_with_parts(
+        &mut self,
+        pos: ChunkPos,
+        chunk: impl Into<Arc<ChunkStorage>>,
+        seconds: impl Into<Arc<ChunkStorage>>,
+    ) -> Option<Arc<ChunkStorage>> {
+        let old = self.insert_chunk(pos, chunk);
+        self.seconds.insert(pos, seconds.into());
+        old
     }
 
     /// Unloads a chunk: its blocks become unknown.
     pub fn remove_chunk(&mut self, pos: ChunkPos) -> Option<Arc<ChunkStorage>> {
+        self.seconds.remove(&pos);
         self.chunks.remove(&pos)
     }
 
@@ -99,6 +173,51 @@ mod tests {
     use super::*;
 
     const STONE: BlockId = BlockId(1);
+
+    /// Step M2: a cell's second part lives in the second layer, read by `cell` and
+    /// `second`, never by `block`; writing a whole block clears it; loading or unloading the
+    /// chunk drops it; a snapshot of the layer is copied on write, never changed.
+    #[test]
+    fn a_cell_holds_a_second_part_in_its_own_layer() {
+        const TOP: BlockId = BlockId(2);
+        let mut world = VoxelWorld::default();
+        let chunk = ChunkPos::new(0, 0, 0);
+        world.insert_chunk(chunk, ChunkStorage::default());
+        let pos = BlockPos::new(3, 4, 5);
+        let mixed = Cell {
+            first: STONE,
+            second: TOP,
+        };
+        assert_eq!(
+            world.second_layer(chunk),
+            None,
+            "no layer before a mixed cell"
+        );
+        assert_eq!(world.set_cell(pos, mixed), Some(Cell::single(BlockId::AIR)));
+        assert_eq!(world.cell(pos), Some(mixed));
+        assert_eq!(world.block(pos), Some(STONE));
+        assert_eq!(world.second(pos), Some(TOP));
+        assert_eq!(world.second(BlockPos::new(4, 4, 5)), None);
+        let snapshot = Arc::clone(world.second_layer(chunk).unwrap());
+        // A whole block replaces the cell; the snapshot keeps what it saw.
+        assert_eq!(world.set_block(pos, STONE), Some(STONE));
+        assert_eq!(world.cell(pos), Some(Cell::single(STONE)));
+        assert_eq!(snapshot.get(pos.split().1), TOP);
+        // Setting a single cell clears the second part too.
+        world.set_cell(pos, mixed);
+        world.set_cell(pos, Cell::single(TOP));
+        assert_eq!(world.cell(pos), Some(Cell::single(TOP)));
+        // A chunk loaded whole has no second parts; unloaded, nothing is known.
+        world.set_cell(pos, mixed);
+        world.insert_chunk(chunk, ChunkStorage::default());
+        assert_eq!(world.cell(pos), Some(Cell::single(BlockId::AIR)));
+        let mut layer = ChunkStorage::default();
+        layer.set(pos.split().1, TOP);
+        world.insert_chunk_with_parts(chunk, ChunkStorage::default(), layer);
+        assert_eq!(world.second(pos), Some(TOP));
+        world.remove_chunk(chunk);
+        assert_eq!((world.cell(pos), world.second_layer(chunk)), (None, None));
+    }
 
     #[test]
     fn missing_chunk_is_unknown_not_air() {

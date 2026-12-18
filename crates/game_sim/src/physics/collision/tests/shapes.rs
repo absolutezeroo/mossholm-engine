@@ -46,6 +46,10 @@ fn registry() -> BlockRegistry {
                  shape(collision: boxes([(0, 0, 0, 16, 8, 16), (0, 8, 8, 16, 16, 16)]))])",
             ),
             ("stone.ron", "(color: (1, 1, 1))"),
+            (
+                "stone_slab.ron",
+                "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+            ),
         ],
     )
     .unwrap()
@@ -351,4 +355,39 @@ fn stairs_collide_as_the_corner_their_neighbours_make() {
     assert!(!crate::overlaps_solid(&world, &registry, player_aabb(feet)));
     world.set_block(BlockPos::new(0, 0, 1), id(&registry, "mossholm:stone"));
     assert!(crate::overlaps_solid(&world, &registry, player_aabb(feet)));
+}
+
+/// Step M2: a mixed cell (a slab below, a slab of another material above) collides with both
+/// parts: a player falling on it lands on its top, a block up, where the lower slab alone
+/// leaves it at half height.
+#[test]
+fn a_mixed_cell_collides_with_both_parts() {
+    let registry = registry();
+    let lower = id(&registry, "mossholm:slab[slab=bottom]");
+    let upper = id(&registry, "mossholm:stone_slab[slab=top]");
+    let cell = registry.normalize_cell(lower, upper).unwrap();
+    assert!(cell.is_mixed());
+    let above = SubBlockPos::new(HALF, 2 * U, HALF);
+    let fall = |world: &VoxelWorld| {
+        sweep(
+            world,
+            &registry,
+            player_aabb(above),
+            SubBlockPos::new(0, -2 * U, 0),
+        )
+        .moved
+        .y
+    };
+    let mut world = floor_world(&registry);
+    world.set_block(BlockPos::new(0, 0, 0), lower);
+    assert_eq!(fall(&world), -(2 * U - HALF), "the lower slab alone");
+    world.set_cell(BlockPos::new(0, 0, 0), cell);
+    assert_eq!(fall(&world), -U, "both halves");
+    // The same rule the server places a returning player with.
+    let inside = SubBlockPos::new(HALF, U * 3 / 4, HALF);
+    assert!(crate::overlaps_solid(
+        &world,
+        &registry,
+        player_aabb(inside)
+    ));
 }
