@@ -234,7 +234,10 @@ impl ChunkMeshes<'_, '_> {
             for &pos in &jobs {
                 scope.spawn(async move {
                     let hood = Neighbourhood::collect(pos, |p| world.chunk(p));
-                    (pos, build_mesh(&hood, registry, looks))
+                    let layers = Neighbourhood::collect(pos, |p| {
+                        world.second_layer(p).map(|layer| &**layer)
+                    });
+                    (pos, build_mesh(&hood, &layers, registry, looks))
                 });
             }
         });
@@ -296,14 +299,16 @@ impl ChunkMeshes<'_, '_> {
     }
 }
 
-/// The whole job of meshing the centre chunk of `hood`: sampling (34³ reads), greedy meshing
+/// The whole job of meshing the centre chunk of `hood`: sampling (34³ reads, and as many of
+/// `layers`, the second layers, when one of the 27 chunks has one: step M6b), greedy meshing
 /// and the Bevy mesh, off the main thread (an async task, or a scoped task for an edit).
 pub fn build_mesh(
     hood: &Neighbourhood<&ChunkStorage>,
+    layers: &Neighbourhood<&ChunkStorage>,
     registry: &BlockRegistry,
     appearances: &BlockAppearances,
 ) -> BuiltMesh {
-    let padded = PaddedChunk::from_neighbourhood(hood);
+    let padded = PaddedChunk::from_neighbourhood(hood).with_seconds(layers);
     to_bevy_mesh(mesh_greedy(&padded, registry, appearances), appearances)
 }
 
@@ -324,9 +329,15 @@ pub fn collision_cell<'r>(
     registry: &'r BlockRegistry,
     pos: BlockPos,
 ) -> RayCell<'r> {
-    let Some(block) = world.block(pos) else {
+    let Some(cell) = world.cell(pos) else {
         return RayCell::Unknown;
     };
+    // A mixed cell (step M6b): its halves fill it (a slab's lower half doubled fills the
+    // cell, a content rule), so it stops the camera as a whole cell.
+    if cell.is_mixed() {
+        return RayCell::Full;
+    }
+    let block = cell.first;
     let collision = game_sim::collision_in(world, registry, block, pos);
     if collision.is_full() {
         RayCell::Full
@@ -342,11 +353,17 @@ pub fn collision_cell<'r>(
 /// `Unknown` in an unloaded chunk, so the ray stops there. A block forming corners is aimed at
 /// as the corner its neighbours make (step B3-6c, the resolver's `selection_in`).
 pub fn ray_cell<'r>(world: &VoxelWorld, registry: &'r BlockRegistry, pos: BlockPos) -> RayCell<'r> {
-    let Some(block) = world.block(pos) else {
+    let Some(cell) = world.cell(pos) else {
         return RayCell::Unknown;
     };
+    let block = cell.first;
     if block == BlockId::AIR {
         return RayCell::Empty;
+    }
+    // A mixed cell (step M6b) is hit as its whole cell; the hit point names the part
+    // (`game_sim::part_at`, read by the outline and a part's break).
+    if cell.is_mixed() {
+        return RayCell::Full;
     }
     let selection = game_sim::selection_in(world, registry, block, pos);
     if selection.is_full() {

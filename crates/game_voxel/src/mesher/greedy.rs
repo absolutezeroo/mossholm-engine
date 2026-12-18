@@ -76,7 +76,10 @@ pub fn mesh_greedy(
         slices.merge(axes, padded, &mut mesh);
     }
     for &p in &columns.boxed {
-        push_boxes(&mut mesh, padded, registry, appearances, p, padded.get(p));
+        // A mixed cell's parts each as their own boxes (step M6b).
+        for part in padded.cell(p).parts() {
+            push_boxes(&mut mesh, padded, registry, appearances, p, part);
+        }
     }
     mesh
 }
@@ -114,14 +117,31 @@ impl Columns {
         let mut boxed = Vec::new();
         // Runs of the same block are the rule (air, stone): one lookup per run.
         let mut last: Option<(BlockId, bool, u8)> = None;
+        // No second layer in the 27 chunks (the rule): the loop reads none.
+        let has_seconds = !padded.seconds.is_empty();
         for (i, &block) in padded.blocks.iter().enumerate() {
-            let (as_boxes, hidden) = match last {
-                Some((id, as_boxes, hidden)) if id == block => (as_boxes, hidden),
-                _ => {
-                    let as_boxes = drawn_as_boxes(registry, block);
-                    let hidden = registry.occluded_faces(block);
-                    last = Some((block, as_boxes, hidden));
-                    (as_boxes, hidden)
+            let second = if has_seconds {
+                padded.seconds.get(i).copied().unwrap_or(BlockId::AIR)
+            } else {
+                BlockId::AIR
+            };
+            let (as_boxes, hidden) = if second != BlockId::AIR {
+                // A mixed cell (step M6b): drawn as its parts' boxes, hiding what its parts
+                // hide together; never in the run cache (rare, and keyed on the block alone).
+                let cell = crate::Cell {
+                    first: block,
+                    second,
+                };
+                (true, registry.cell_occluded_faces(cell))
+            } else {
+                match last {
+                    Some((id, as_boxes, hidden)) if id == block => (as_boxes, hidden),
+                    _ => {
+                        let as_boxes = drawn_as_boxes(registry, block);
+                        let hidden = registry.occluded_faces(block);
+                        last = Some((block, as_boxes, hidden));
+                        (as_boxes, hidden)
+                    }
                 }
             };
             let is_filled = block != BlockId::AIR && !as_boxes;

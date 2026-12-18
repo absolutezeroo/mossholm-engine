@@ -68,11 +68,23 @@ fn draw_target(
     let Some(hit) = targeted.0 else {
         return;
     };
-    let Some(block) = world.block(hit.block) else {
+    let Some(cell) = world.cell(hit.block) else {
         return;
     };
     let corner = block_min(hit.block);
-    for one in game_sim::selection_in(&world, &blocks.0, block, hit.block).boxes() {
+    // A mixed cell: only the part the hit lands on (step M6b), the one a click breaks.
+    let selection = if cell.is_mixed() {
+        let part = hit
+            .face
+            .and_then(|face| game_sim::part_at(&blocks.0, cell, face, hit_fraction(&hit)));
+        let Some(part) = part else {
+            return;
+        };
+        blocks.0.selection(part)
+    } else {
+        game_sim::selection_in(&world, &blocks.0, cell.first, hit.block)
+    };
+    for one in selection.boxes() {
         let min = Vec3::from(one.min.map(f32::from)) / 16.0;
         let max = Vec3::from(one.max.map(f32::from)) / 16.0;
         // Slightly larger than the box to avoid z-fighting with its faces.
@@ -107,19 +119,39 @@ pub fn aim<'a>(
 /// `MoveInput`'s units, the pitch in quarter turns of 16,384 (ADR 0033, step B1-7). The server
 /// computes the placed state from it with the same `game_sim::placement_state`.
 pub fn place_aim(hit: &RayHit, yaw: u16, pitch: f32, sneak: bool) -> PlaceAim {
-    let min = block_min(hit.block);
-    let fraction = |axis: usize, low: f32| {
-        // `as` saturates and maps NaN to 0: always a byte.
-        ((hit.point[axis] - low) * 256.0).floor().clamp(0.0, 255.0) as u8
-    };
     PlaceAim {
-        hit: [fraction(0, min.x), fraction(1, min.y), fraction(2, min.z)],
+        hit: hit_fraction(hit),
         yaw,
         pitch: (pitch / std::f32::consts::FRAC_PI_2 * 16_384.0)
             .round()
             .clamp(-16_384.0, 16_384.0) as i16,
         sneak,
     }
+}
+
+/// The ray's entry point in the hit block, in 1/256 of the block per axis: the hit the
+/// placement's aim and a part's break carry (ADR 0033, step M4).
+pub fn hit_fraction(hit: &RayHit) -> [u8; 3] {
+    let min = block_min(hit.block);
+    let fraction = |axis: usize, low: f32| {
+        // `as` saturates and maps NaN to 0: always a byte.
+        ((hit.point[axis] - low) * 256.0).floor().clamp(0.0, 255.0) as u8
+    };
+    [fraction(0, min.x), fraction(1, min.y), fraction(2, min.z)]
+}
+
+/// The break for a click on `hit` (step M6c): a mixed cell's part the hit lands on
+/// (`Edit::BreakPart`, the server's `game_sim::part_at` decides which), else the whole block.
+/// A mixed cell hit without a face (the ray started inside it) breaks nothing.
+pub fn break_edit(world: &VoxelWorld, hit: &RayHit) -> Option<Edit> {
+    if world.cell(hit.block).is_some_and(|cell| cell.is_mixed()) {
+        return Some(Edit::BreakPart {
+            block: hit.block,
+            face: hit.face?,
+            hit: hit_fraction(hit),
+        });
+    }
+    Some(Edit::Break { block: hit.block })
 }
 
 /// The placement of `block` (its default state) for a click on `hit` (ADR 0035, step B3-2b):
@@ -295,6 +327,44 @@ mod tests {
         );
         // Closest point z = -1 is 5.5 from the eye.
         assert_eq!(hit, None);
+    }
+
+    /// Step M6c: a click on a mixed cell breaks the part its hit lands on (`BreakPart` with
+    /// the entry point in 1/256 of the cell), a click on a single block the whole block, and a
+    /// mixed cell hit from inside (no face) breaks nothing.
+    #[test]
+    fn a_click_on_a_mixed_cell_breaks_the_part_it_hits() {
+        use game_voxel::{Cell, ChunkPos, ChunkStorage, Face};
+        let mut world = VoxelWorld::default();
+        world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+        let (mixed, single) = (BlockPos::new(1, 1, 1), BlockPos::new(2, 1, 1));
+        world.set_cell(
+            mixed,
+            Cell {
+                first: BlockId(3),
+                second: BlockId(4),
+            },
+        );
+        world.set_block(single, BlockId(3));
+        let hit = |block: BlockPos, face, point| RayHit {
+            block,
+            face,
+            point,
+            distance: 1.0,
+        };
+        assert_eq!(
+            break_edit(&world, &hit(mixed, Some(Face::PosY), [1.5, 2.0, 1.25])),
+            Some(Edit::BreakPart {
+                block: mixed,
+                face: Face::PosY,
+                hit: [128, 255, 64],
+            })
+        );
+        assert_eq!(
+            break_edit(&world, &hit(single, Some(Face::PosY), [2.5, 2.0, 1.5])),
+            Some(Edit::Break { block: single })
+        );
+        assert_eq!(break_edit(&world, &hit(mixed, None, [1.5, 1.5, 1.5])), None);
     }
 
     /// The owner's audit, D01, flipped on purpose by step B3-2b (ADR 0035; the test that

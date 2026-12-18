@@ -213,10 +213,13 @@ pub fn run_meshing(
                 // build while flying (Chrome trace, `reports/Debug tooling.md`, "First
                 // finding").
                 let hood = Neighbourhood::collect(pos, |p| world.shared_chunk(p).cloned());
+                // The second layers too (step M6b), shared the same way; usually none.
+                let layers = Neighbourhood::collect(pos, |p| world.second_layer(p).cloned());
                 let registry = Arc::clone(registry);
                 let looks = Arc::clone(&chunks.appearances.0);
-                let task = AsyncComputeTaskPool::get()
-                    .spawn(async move { build_mesh(&hood.borrowed(), &registry, &looks) });
+                let task = AsyncComputeTaskPool::get().spawn(async move {
+                    build_mesh(&hood.borrowed(), &layers.borrowed(), &registry, &looks)
+                });
                 chunks.queue.start(pos, task);
             }
         }

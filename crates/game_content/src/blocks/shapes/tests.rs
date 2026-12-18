@@ -459,6 +459,15 @@ fn a_slab_is_refused_with_half_a_slab_property_or_a_rising_box() {
         &errors("both", "(color: (1, 2, 3), components: [half, slab])"),
         "`half` and `slab` both choose the half the block takes",
     );
+    // Review of M6: a slab's half may share its cell with another slab's.
+    assert_has(
+        &errors(
+            "supported",
+            "(color: (1, 2, 3), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, \
+             16)])), requires_support(side: below)])",
+        ),
+        "a `slab` cannot `requires_support`",
+    );
     assert_has(
         &errors(
             "named",
@@ -960,4 +969,130 @@ fn a_block_stands_on_a_mixed_cell_by_its_parts_together() {
     let side_by_side = registry.normalize_cell(oak("west"), stone("east")).unwrap();
     assert!(registry.stands_on_cell(flower, side_by_side));
     assert!(!registry.stands_on_cell(moss, side_by_side));
+}
+
+/// Step M6b: both meshers draw a mixed cell as its two halves, each with its own block (so
+/// its own look), and a cube beside it hides its face against it (the halves together fill
+/// the cell); against a lone bottom slab that face shows.
+#[test]
+fn a_mixed_cell_is_drawn_as_its_two_halves() {
+    use game_voxel::{
+        BlockAppearances, BlockPos, ChunkMesh, ChunkPos, ChunkStorage, Neighbourhood, PaddedChunk,
+        mesh_greedy, mesh_naive,
+    };
+    let slab =
+        "(color: (1, 2, 3), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])";
+    let registry = load_core_pack(
+        CORE_DIR,
+        CORE_MANIFEST,
+        &[
+            ("air.ron".to_owned(), AIR.to_owned()),
+            ("oak_slab.ron".to_owned(), slab.to_owned()),
+            ("stone.ron".to_owned(), "(color: (1, 1, 1))".to_owned()),
+            ("stone_slab.ron".to_owned(), slab.to_owned()),
+        ],
+    )
+    .unwrap();
+    let low = id(&registry, "mossholm:stone_slab[slab=bottom]");
+    let high = id(&registry, "mossholm:oak_slab[slab=top]");
+    let stone = id(&registry, "mossholm:stone");
+    let centre = ChunkPos::new(0, 0, 0);
+    // A cube beside the mixed cell, and one under its neighbour in front (+Z): that cube's
+    // top looks into the cell next to the mixed one, which darkens its AO (review of M6).
+    let (at, beside, below_front) = (
+        BlockPos::new(4, 4, 4),
+        BlockPos::new(5, 4, 4),
+        BlockPos::new(4, 3, 5),
+    );
+    let sample = || {
+        PaddedChunk::sample(centre, |pos| {
+            if pos == at {
+                low
+            } else if pos == beside || pos == below_front {
+                stone
+            } else {
+                BlockId::AIR
+            }
+        })
+    };
+    let blocks = sample();
+    let mut layer = ChunkStorage::default();
+    layer.set(at.split().1, high);
+    let layers = Neighbourhood::collect(centre, |pos| (pos == centre).then_some(&layer));
+    let mixed = sample().with_seconds(&layers);
+    // Each face as (block, normal, its lowest corner), sorted.
+    let faces = |mesh: &ChunkMesh| {
+        let mut faces: Vec<(BlockId, [i32; 3], [i32; 3])> = (0..mesh.positions.len())
+            .step_by(4)
+            .map(|first| {
+                let corner = (first..first + 4)
+                    .map(|i| mesh.positions[i].map(|c| (c * 16.0) as i32))
+                    .min()
+                    .unwrap();
+                (
+                    mesh.blocks[first],
+                    mesh.normals[first].map(|c| c as i32),
+                    corner,
+                )
+            })
+            .collect();
+        faces.sort();
+        faces
+    };
+    let appearances = BlockAppearances::default();
+    let naive_mesh = mesh_naive(&mixed, &registry, &appearances);
+    let greedy_mesh = mesh_greedy(&mixed, &registry, &appearances);
+    let naive = faces(&naive_mesh);
+    assert_eq!(
+        naive,
+        faces(&greedy_mesh),
+        "both meshers draw the same faces"
+    );
+    // Every vertex alike too (no face merges here: one face per plane and block): position,
+    // normal, UV, AO, block and texture.
+    let vertices = |mesh: &ChunkMesh| {
+        let mut all: Vec<String> = (0..mesh.positions.len())
+            .map(|i| {
+                format!(
+                    "{:?} {:?} {:?} {} {:?} {:?}",
+                    mesh.positions[i],
+                    mesh.normals[i],
+                    mesh.uvs[i],
+                    mesh.ao[i],
+                    mesh.blocks[i],
+                    mesh.textures[i]
+                )
+            })
+            .collect();
+        all.sort();
+        all
+    };
+    assert_eq!(vertices(&naive_mesh), vertices(&greedy_mesh));
+    // The front cube's top is darkened by the mixed cell (two opaque halves fill it).
+    let darkened = (0..naive_mesh.positions.len()).any(|i| {
+        naive_mesh.blocks[i] == stone
+            && naive_mesh.normals[i] == [0.0, 1.0, 0.0]
+            && naive_mesh.positions[i][1] == 4.0
+            && naive_mesh.positions[i][2] == 5.0
+            && naive_mesh.ao[i] < 3
+    });
+    assert!(darkened, "the mixed cell darkens the AO beside it");
+    // The oak half's top at the cell's top, the stone half's bottom at its bottom.
+    assert!(
+        naive.contains(&(high, [0, 1, 0], [64, 80, 64])),
+        "{naive:?}"
+    );
+    assert!(
+        naive.contains(&(low, [0, -1, 0], [64, 64, 64])),
+        "{naive:?}"
+    );
+    // The cube's face against the mixed cell is hidden; against a lone bottom slab it shows.
+    let cube_west = |faces: &[(BlockId, [i32; 3], [i32; 3])]| {
+        faces.iter().any(|&(block, normal, corner)| {
+            block == stone && normal == [-1, 0, 0] && corner == [80, 64, 64]
+        })
+    };
+    assert!(!cube_west(&naive));
+    let lone = faces(&mesh_naive(&blocks, &registry, &appearances));
+    assert!(cube_west(&lone));
 }

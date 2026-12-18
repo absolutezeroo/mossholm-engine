@@ -470,6 +470,17 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
             "`half` and `slab` both choose the half the block takes: keep one".to_owned(),
         ));
     }
+    // A slab's halves may share a cell with another slab's (ADR 0036 amendment): a support
+    // rule would then judge one half alone, and its fall would take both (review of M6).
+    if has("slab") && has("requires_support") {
+        errors.push(error(
+            None,
+            "components".to_owned(),
+            "a `slab` cannot `requires_support`: its halves may share a cell with another \
+             slab's"
+                .to_owned(),
+        ));
+    }
     // A slab's states are made from its lower half's shape (review of B3-2b: without one,
     // every state is a full cube, and a click on a bottom slab's top would merge invisibly).
     let has_shape = block

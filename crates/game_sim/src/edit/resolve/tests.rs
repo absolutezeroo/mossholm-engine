@@ -1139,10 +1139,10 @@ fn a_hit_names_the_part_it_breaks() {
     );
 }
 
-/// Step M3: until the wire and the disk carry a second part (M4, M5), `try_edit` refuses a
-/// placement making a mixed cell, as it did before, and changes nothing.
+/// Step M6d: `try_edit` writes the mixed cell a placement makes (in M3 to M5 it refused it
+/// until the wire, the disk and the client carried them), and the cell holds both parts.
 #[test]
-fn a_mixed_placement_waits_for_the_wire() {
+fn try_edit_places_a_mixed_cell() {
     let mut scene = Scene::new();
     scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
     let before = scene.world.clone();
@@ -1166,10 +1166,18 @@ fn a_mixed_placement_waits_for_the_wire() {
             &[],
             &mut cooldown,
             crate::Tick(100),
-        ),
-        Err(EditError::Occupied)
+        )
+        .map(|applied| applied.new),
+        Ok(game_voxel::Cell {
+            first: scene.id("mossholm:stone_slab[slab=bottom]"),
+            second: scene.id("mossholm:oak_slab[slab=top]"),
+        })
     );
-    assert_eq!(scene.world, before);
+    assert_ne!(scene.world, before);
+    assert_eq!(
+        scene.world.second(SLAB_AT),
+        Some(scene.id("mossholm:oak_slab[slab=top]"))
+    );
 }
 
 /// Step M4: `try_edit` breaks a mixed cell a part at a time (`Edit::BreakPart`, the part the

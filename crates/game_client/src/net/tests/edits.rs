@@ -250,6 +250,10 @@ impl Game {
         app.world().resource::<VoxelWorld>().block(pos)
     }
 
+    pub(super) fn cell(app: &App, pos: BlockPos) -> Option<game_voxel::Cell> {
+        app.world().resource::<VoxelWorld>().cell(pos)
+    }
+
     /// Client `i` predicts `edit` (what a click does) and sends it.
     pub(super) fn edit(&mut self, i: usize, edit: Edit) {
         self.clients[i]
@@ -687,4 +691,136 @@ fn two_clients_completing_one_slab_make_one_double_and_nothing_above() {
             "never redirected above"
         );
     }
+}
+
+/// Step M6d (ADR 0036 amendment): a slab of another material placed in a slab's empty half
+/// makes a mixed cell, predicted exactly as the server writes it, sent to the other client as
+/// a `CellChanged`; breaking the top half (`BreakPart`, the hit names it) leaves the bottom
+/// slab everywhere.
+#[test]
+fn a_mixed_slab_cell_is_made_and_broken_a_part_at_a_time_on_every_machine() {
+    let registry = registry_with_a_slab();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    let (cobble, test_slab) = (
+        id("mossholm:cobblestone_slab[slab=bottom]"),
+        id("mossholm:test_slab[slab=bottom]"),
+    );
+    let top = id("mossholm:test_slab[slab=top]");
+    let mut game = Game::with_registry(registry.clone());
+    let cell = Face::PosY.neighbor(NEAR);
+    let place = |against, block, hit| Edit::Place {
+        against,
+        face: Face::PosY,
+        block,
+        aim: game_protocol::PlaceAim {
+            hit,
+            yaw: 0,
+            pitch: 0,
+            sneak: false,
+        },
+    };
+    let mixed = game_voxel::Cell {
+        first: cobble,
+        second: top,
+    };
+    for (edit, expected) in [
+        (
+            place(NEAR, cobble, [128, 255, 128]),
+            game_voxel::Cell::single(cobble),
+        ),
+        (place(cell, test_slab, [128, 128, 128]), mixed),
+        (
+            Edit::BreakPart {
+                block: cell,
+                face: Face::PosY,
+                hit: [128, 255, 128],
+            },
+            game_voxel::Cell::single(cobble),
+        ),
+    ] {
+        game.edit(0, edit);
+        // Predicted at once, before any network step.
+        assert_eq!(
+            Game::cell(&game.clients[0].0, cell),
+            Some(expected),
+            "{edit:?}"
+        );
+        game.step_until(|game| game.pending(0) == 0);
+        assert_eq!(Game::cell(&game.server, cell), Some(expected), "{edit:?}");
+        game.step_until(|game| Game::cell(&game.clients[1].0, cell) == Some(expected));
+        assert_eq!(
+            Game::cell(&game.clients[0].0, cell),
+            Some(expected),
+            "{edit:?}"
+        );
+        // Past the edit cooldown before the next one.
+        for _ in 0..30 {
+            game.step();
+        }
+    }
+}
+
+/// Step M6d (review): two clients fill one slab's empty half in one frame, one with another
+/// material (a mixed cell), one with the same slab (its double). The server takes the first
+/// it reads; the other's click no longer lies on a half's top, so it is refused and its
+/// prediction rolled back to the server's cell, mixed or double: every machine ends alike.
+#[test]
+fn two_clients_filling_one_half_end_with_the_servers_cell() {
+    let registry = registry_with_a_slab();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    let cobble = id("mossholm:cobblestone_slab[slab=bottom]");
+    let other = id("mossholm:test_slab[slab=bottom]");
+    let mut game = Game::with_registry(registry.clone());
+    let cell = Face::PosY.neighbor(NEAR);
+    let place = |against, block, hit| Edit::Place {
+        against,
+        face: Face::PosY,
+        block,
+        aim: game_protocol::PlaceAim {
+            hit,
+            yaw: 0,
+            pitch: 0,
+            sneak: false,
+        },
+    };
+    game.edit(0, place(NEAR, cobble, [128, 255, 128]));
+    game.step_until(|game| {
+        game.pending(0) == 0
+            && Game::cell(&game.clients[1].0, cell) == Some(game_voxel::Cell::single(cobble))
+    });
+    for _ in 0..30 {
+        game.step();
+    }
+    game.edit(0, place(cell, other, [128, 128, 128]));
+    game.edit(1, place(cell, cobble, [128, 128, 128]));
+    let (mixed, double) = (
+        game_voxel::Cell {
+            first: cobble,
+            second: id("mossholm:test_slab[slab=top]"),
+        },
+        game_voxel::Cell::single(id("mossholm:cobblestone_slab[slab=double]")),
+    );
+    assert_eq!(
+        Game::cell(&game.clients[0].0, cell),
+        Some(mixed),
+        "predicted"
+    );
+    assert_eq!(
+        Game::cell(&game.clients[1].0, cell),
+        Some(double),
+        "predicted"
+    );
+    game.step_until(|game| game.pending(0) == 0 && game.pending(1) == 0);
+    let server = Game::cell(&game.server, cell).unwrap();
+    assert!(server == mixed || server == double, "{server:?}");
+    game.step_until(|game| {
+        game.clients
+            .iter()
+            .all(|(app, _)| Game::cell(app, cell) == Some(server))
+    });
+    assert_eq!(
+        Game::block(&game.server, Face::PosY.neighbor(cell)),
+        Some(BlockId::AIR),
+        "never redirected above"
+    );
 }

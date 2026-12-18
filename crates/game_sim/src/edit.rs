@@ -157,13 +157,10 @@ pub fn try_edit(
             block,
             aim,
         } => {
+            // The cell written: a mixed one too since step M6d (the wire, the disk and the
+            // client carry them).
             let Resolution { pos, cell, .. } =
                 resolve_place(world, registry, against, face, block, &aim, players)?;
-            // Until the wire and the disk carry a second part (steps M4 and M5 of ADR 0036's
-            // amendment), a placement making a mixed cell is refused, as before it.
-            if cell.is_mixed() {
-                return Err(EditError::Occupied);
-            }
             (pos, cell)
         }
     };

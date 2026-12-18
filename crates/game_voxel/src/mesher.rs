@@ -16,6 +16,7 @@ pub use greedy::mesh_greedy;
 
 use std::borrow::Borrow;
 
+use crate::Cell;
 use crate::appearance::{BlockAppearance, BlockAppearances, FaceFlags, FaceTexture};
 use crate::chunk::storage::{BlockId, ChunkStorage};
 use crate::registry::BlockRegistry;
@@ -83,6 +84,10 @@ impl<C: Borrow<ChunkStorage>> Neighbourhood<C> {
 #[derive(PartialEq, Eq)]
 pub struct PaddedChunk {
     blocks: Vec<BlockId>,
+    /// The second parts of the same cells (step M6b, ADR 0036 amendment: mixed slab cells),
+    /// in the same order; empty when none of the 27 chunks has a second layer (the rule: no
+    /// cost for a world without mixed cells).
+    seconds: Vec<BlockId>,
 }
 
 impl PaddedChunk {
@@ -104,7 +109,30 @@ impl PaddedChunk {
                 }
             }
         }
-        Self { blocks }
+        Self {
+            blocks,
+            seconds: Vec::new(),
+        }
+    }
+
+    /// Adds the second layers of the 27 chunks (`layers`: a chunk without one is missing),
+    /// sampled like the blocks; nothing when no chunk has one.
+    #[must_use]
+    pub fn with_seconds(mut self, layers: &Neighbourhood<&ChunkStorage>) -> Self {
+        if layers.chunks.iter().any(Option::is_some) {
+            self.seconds = Self::sample(layers.center, |p| layers.block(p)).blocks;
+        }
+        self
+    }
+
+    /// The cell at chunk-local `p` (each coordinate in `-1..=32`): its block and second part.
+    fn cell(&self, p: [i32; 3]) -> Cell {
+        let [x, y, z] = p.map(|c| c + 1);
+        let index = (x + z * PADDED + y * PADDED * PADDED) as usize;
+        Cell {
+            first: self.blocks[index],
+            second: self.seconds.get(index).copied().unwrap_or(BlockId::AIR),
+        }
     }
 
     /// Samples the centre chunk of `hood` and its border. Not generic, unlike [`Self::sample`]
@@ -309,6 +337,17 @@ pub(super) fn occludes_all(registry: &BlockRegistry, block: BlockId) -> bool {
     registry.occluded_faces(block) == crate::shape::ALL_FACES
 }
 
+/// The faces of the cell at `p` that hide the neighbour face they touch: its block's, or a
+/// mixed cell's parts together (step M6b: two halves filling the cell hide all six).
+pub(super) fn hidden_faces(registry: &BlockRegistry, padded: &PaddedChunk, p: [i32; 3]) -> u8 {
+    let cell = padded.cell(p);
+    if cell.is_mixed() {
+        registry.cell_occluded_faces(cell)
+    } else {
+        registry.occluded_faces(cell.first)
+    }
+}
+
 /// The four faces of every box of `block`'s selection shape, at chunk-local cell `p` (step
 /// B3-4, ADR 0034): positions in sixteenths of a block (exact in the client's `Float16`
 /// vertex positions up to 32), UVs from where each texture axis enters the cell as on a
@@ -343,7 +382,11 @@ pub(super) fn push_boxes(
             } else {
                 one.min[n] == 0
             };
-            if on_boundary && registry.occludes(padded.get(add(p, normal)), axes.face.opposite()) {
+            if on_boundary
+                && hidden_faces(registry, padded, add(p, normal))
+                    & (1 << axes.face.opposite() as u8)
+                    != 0
+            {
                 continue;
             }
             let (ua, va) = (axis_index(axes.u), axis_index(axes.v));
@@ -449,12 +492,20 @@ pub fn mesh_naive(
     registry: &BlockRegistry,
     appearances: &BlockAppearances,
 ) -> ChunkMesh {
-    let opaque = |p: [i32; 3]| occludes_all(registry, padded.get(p));
+    let opaque = |p: [i32; 3]| hidden_faces(registry, padded, p) == crate::shape::ALL_FACES;
     let mut mesh = ChunkMesh::default();
     for local in LocalPos::all() {
         let p = [local.x(), local.y(), local.z()].map(i32::from);
-        let block = padded.get(p);
+        let cell = padded.cell(p);
+        let block = cell.first;
         if block == BlockId::AIR {
+            continue;
+        }
+        // A mixed cell: each part drawn as its own boxes, with its own look (step M6b).
+        if cell.is_mixed() {
+            for part in cell.parts() {
+                push_boxes(&mut mesh, padded, registry, appearances, p, part);
+            }
             continue;
         }
         if drawn_as_boxes(registry, block) {
@@ -472,7 +523,7 @@ pub fn mesh_naive(
             } = axes;
             let normal = face.offset();
             let front = add(p, normal);
-            if registry.occludes(padded.get(front), face.opposite()) {
+            if hidden_faces(registry, padded, front) & (1 << face.opposite() as u8) != 0 {
                 continue;
             }
             // Corners c0..c3 = base, base+u, base+u+v, base+v.

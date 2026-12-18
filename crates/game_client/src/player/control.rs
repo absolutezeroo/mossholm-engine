@@ -480,13 +480,14 @@ fn edit_from_mouse(
     blocks: Res<'_, Blocks>,
     cameras: Query<'_, '_, &OrbitCamera>,
     keys: Res<'_, ButtonInput<KeyCode>>,
+    world: Res<'_, VoxelWorld>,
 ) -> Option<Edit> {
     let grabbed = windows
         .single()
         .is_ok_and(|cursor| cursor.grab_mode != CursorGrabMode::None);
     let hit = targeted.0.filter(|_| grabbed)?;
     if mouse.just_pressed(MouseButton::Left) {
-        Some(Edit::Break { block: hit.block })
+        crate::player::aim::break_edit(&world, &hit)
     } else if mouse.just_pressed(MouseButton::Right) {
         let orbit = cameras.single().ok()?;
         crate::player::aim::place_edit(
