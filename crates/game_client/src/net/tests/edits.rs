@@ -600,6 +600,7 @@ fn a_completed_slab_is_predicted_exactly_as_the_server_resolves_it() {
             hit,
             yaw: 0,
             pitch: 0,
+            sneak: false,
         },
     };
     for (edit, expected) in [
@@ -664,6 +665,7 @@ fn two_clients_completing_one_slab_make_one_double_and_nothing_above() {
             hit: [128, 128, 128],
             yaw: 0,
             pitch: 0,
+            sneak: false,
         },
     };
     for _ in 0..30 {

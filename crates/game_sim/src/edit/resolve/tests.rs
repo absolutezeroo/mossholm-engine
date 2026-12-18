@@ -80,6 +80,7 @@ impl Scene {
             hit,
             yaw: 0,
             pitch: 0,
+            sneak: false,
         };
         resolve_place(
             &self.world,
@@ -488,6 +489,7 @@ fn a_needed_support_is_compared_with_the_offered_one() {
                 hit: [128, hit_y, 128],
                 yaw: 0,
                 pitch: 0,
+                sneak: false,
             },
             &[],
         )
@@ -528,6 +530,7 @@ fn a_needed_support_is_compared_with_the_offered_one() {
                 hit: [255, hit_y, 128],
                 yaw: 0,
                 pitch: 0,
+                sneak: false,
             },
             &[],
         )
@@ -604,6 +607,7 @@ fn the_hit_is_checked_against_the_corner_the_stairs_form() {
                 hit: [x, 255, 220],
                 yaw: 0,
                 pitch: 0,
+                sneak: false,
             },
             &[],
         )
@@ -805,6 +809,7 @@ fn a_placement_is_refused_when_a_corner_it_makes_holds_a_player() {
                 hit: [128, 255, 128],
                 yaw,
                 pitch: 0,
+                sneak: false,
             },
             players,
         )
@@ -839,4 +844,176 @@ fn a_placement_is_refused_when_a_corner_it_makes_holds_a_player() {
         Err(EditError::ObstructedByPlayer)
     );
     let _ = north;
+}
+
+/// Step M1: vertical halves complete as top and bottom do: a click on a vertical slab's open
+/// face, or a vertical slab placed into the cell beside it against the other side, gives the
+/// double slab.
+#[test]
+fn opposite_vertical_halves_make_the_double_slab() {
+    let registry = game_content::load_core_pack(
+        CORE_DIR,
+        CORE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+            (
+                "slab.ron",
+                "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+            ),
+            ("stone.ron", "(color: (1, 1, 1))"),
+        ],
+    )
+    .unwrap();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    let mut world = VoxelWorld::default();
+    world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+    let at = BlockPos::new(2, 2, 2);
+    world.set_block(at, id("mossholm:slab[slab=north]"));
+    // Its open face looks south (+Z), at the cell's middle (hit z = 128).
+    let slab = id("mossholm:slab[slab=bottom]");
+    let resolution = resolve_place(
+        &world,
+        &registry,
+        at,
+        Face::PosZ,
+        slab,
+        &PlaceAim {
+            hit: [128, 128, 128],
+            yaw: 0,
+            pitch: 0,
+            sneak: true,
+        },
+        &[],
+    )
+    .unwrap();
+    assert_eq!(resolution.pos, at);
+    assert_eq!(resolution.state, id("mossholm:slab[slab=double]"));
+    // A west half beside an east one: placed from the stone east of the cell, sneaking, on its
+    // west face, it lies against that stone (east) and completes the west half there.
+    let cell = BlockPos::new(5, 2, 2);
+    world.set_block(cell, id("mossholm:slab[slab=west]"));
+    world.set_block(Face::PosX.neighbor(cell), id("mossholm:stone"));
+    let resolution = resolve_place(
+        &world,
+        &registry,
+        Face::PosX.neighbor(cell),
+        Face::NegX,
+        slab,
+        &PlaceAim {
+            hit: [0, 128, 128],
+            yaw: 0,
+            pitch: 0,
+            sneak: true,
+        },
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        (resolution.pos, resolution.state),
+        (cell, id("mossholm:slab[slab=double]"))
+    );
+}
+
+/// Review of M1: only opposite halves of one slab complete a cell; a perpendicular vertical
+/// half, a vertical half on a bottom one, or the same half again is refused as occupied. A
+/// vertical half collides and is aimed at as its own half.
+#[test]
+fn only_opposite_halves_complete_and_vertical_halves_are_their_half() {
+    let registry = game_content::load_core_pack(
+        CORE_DIR,
+        CORE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+            (
+                "slab.ron",
+                "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+            ),
+            ("stone.ron", "(color: (1, 1, 1))"),
+        ],
+    )
+    .unwrap();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    let slab = id("mossholm:slab[slab=bottom]");
+    let cell = BlockPos::new(5, 2, 2);
+    let wall = Face::PosX.neighbor(cell);
+    // From the stone east of the cell, sneaking on its west face: an `east` half is placed.
+    let place_east = |there: &str, players: &[Aabb]| {
+        let mut world = VoxelWorld::default();
+        world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+        world.set_block(wall, id("mossholm:stone"));
+        if !there.is_empty() {
+            world.set_block(cell, id(there));
+        }
+        resolve_place(
+            &world,
+            &registry,
+            wall,
+            Face::NegX,
+            slab,
+            &PlaceAim {
+                hit: [0, 128, 128],
+                yaw: 0,
+                pitch: 0,
+                sneak: true,
+            },
+            players,
+        )
+        .map(|resolution| registry.name(resolution.state).unwrap().to_owned())
+    };
+    assert_eq!(
+        place_east("", &[]),
+        Ok("mossholm:slab[slab=east]".to_owned())
+    );
+    for there in [
+        "mossholm:slab[slab=north]",
+        "mossholm:slab[slab=bottom]",
+        "mossholm:slab[slab=east]",
+    ] {
+        assert_eq!(place_east(there, &[]), Err(EditError::Occupied), "{there}");
+    }
+    // A body in the east half of the cell blocks an east half; one in the west half does not.
+    let unit = SUB_BLOCK_UNITS / 16;
+    let body = |x0: i32, x1: i32| Aabb {
+        min: SubBlockPos::new(
+            cell.x * SUB_BLOCK_UNITS + x0 * unit,
+            cell.y * SUB_BLOCK_UNITS + 2 * unit,
+            cell.z * SUB_BLOCK_UNITS + 2 * unit,
+        ),
+        max: SubBlockPos::new(
+            cell.x * SUB_BLOCK_UNITS + x1 * unit,
+            cell.y * SUB_BLOCK_UNITS + 14 * unit,
+            cell.z * SUB_BLOCK_UNITS + 14 * unit,
+        ),
+    };
+    assert_eq!(
+        place_east("", &[body(10, 14)]),
+        Err(EditError::ObstructedByPlayer)
+    );
+    assert_eq!(
+        place_east("", &[body(2, 6)]),
+        Ok("mossholm:slab[slab=east]".to_owned())
+    );
+    // A west half's +X face is at the cell's middle: a hit on the cube's old plane (x = 255)
+    // is off it.
+    let mut world = VoxelWorld::default();
+    world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+    world.set_block(cell, id("mossholm:slab[slab=west]"));
+    let aimed = |x: u8| {
+        resolve_place(
+            &world,
+            &registry,
+            cell,
+            Face::PosX,
+            id("mossholm:stone"),
+            &PlaceAim {
+                hit: [x, 128, 128],
+                yaw: 0,
+                pitch: 0,
+                sneak: false,
+            },
+            &[],
+        )
+    };
+    assert_eq!(aimed(255), Err(EditError::TargetChanged));
+    assert!(aimed(128).is_ok());
 }

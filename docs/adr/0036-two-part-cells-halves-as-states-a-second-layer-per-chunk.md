@@ -145,4 +145,11 @@ next commit): **only slabs change; everything else behaves as in Minecraft**.
   against a side of its cell), with a placement rule to settle at its step.
 - Items counted in halves (decision 5) holds for slabs: a slab is a half; a double slab or a
   mixed cell breaks into its slabs, never more.
+- **M1 (2026-12-18), vertical slabs.** The `slab` trait's values are `bottom`, `top`, `double`,
+  then `north`, `south`, `east`, `west` (appended: stored keys keep their meaning); a vertical
+  half is the lower half turned so its bottom lies against that side, its texture turned with
+  it. Sneaking (the movement's sneak key, left Ctrl; `PlaceAim::sneak`, protocol v14) while
+  clicking a side places the vertical half against the clicked block, the owner's choice;
+  otherwise placement is as before. Two halves of one slab on opposite sides make `double`,
+  vertical ones included.
 

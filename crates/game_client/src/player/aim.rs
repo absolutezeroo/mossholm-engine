@@ -105,7 +105,7 @@ pub fn aim<'a>(
 /// negative looks down): the entry point in 1/256 of the hit block per axis, the heading in
 /// `MoveInput`'s units, the pitch in quarter turns of 16,384 (ADR 0033, step B1-7). The server
 /// computes the placed state from it with the same `game_sim::placement_state`.
-pub fn place_aim(hit: &RayHit, yaw: u16, pitch: f32) -> PlaceAim {
+pub fn place_aim(hit: &RayHit, yaw: u16, pitch: f32, sneak: bool) -> PlaceAim {
     let min = block_min(hit.block);
     let fraction = |axis: usize, low: f32| {
         // `as` saturates and maps NaN to 0: always a byte.
@@ -117,6 +117,7 @@ pub fn place_aim(hit: &RayHit, yaw: u16, pitch: f32) -> PlaceAim {
         pitch: (pitch / std::f32::consts::FRAC_PI_2 * 16_384.0)
             .round()
             .clamp(-16_384.0, 16_384.0) as i16,
+        sneak,
     }
 }
 
@@ -124,13 +125,13 @@ pub fn place_aim(hit: &RayHit, yaw: u16, pitch: f32) -> PlaceAim {
 /// `against` is the aimed cell itself, never rewritten (the shared resolver decides whether the
 /// block goes into it, a replaceable plant or the other half of a slab, or beside it), with
 /// the hit point in that cell. `None` without a face (the ray started inside the block).
-pub fn place_edit(hit: &RayHit, block: BlockId, yaw: u16, pitch: f32) -> Option<Edit> {
+pub fn place_edit(hit: &RayHit, block: BlockId, yaw: u16, pitch: f32, sneak: bool) -> Option<Edit> {
     let face = hit.face?;
     Some(Edit::Place {
         against: hit.block,
         face,
         block,
-        aim: place_aim(hit, yaw, pitch),
+        aim: place_aim(hit, yaw, pitch, sneak),
     })
 }
 
@@ -159,13 +160,21 @@ mod tests {
             point,
             distance: 1.0,
         };
-        let aim = place_aim(&hit([-1.0, 5.875, 3.5]), 1234, -std::f32::consts::FRAC_PI_4);
+        let aim = place_aim(
+            &hit([-1.0, 5.875, 3.5]),
+            1234,
+            -std::f32::consts::FRAC_PI_4,
+            true,
+        );
         assert_eq!(aim.hit, [255, 224, 128]);
         assert_eq!((aim.yaw, aim.pitch), (1234, -8192));
-        let aim = place_aim(&hit([f32::NAN, 4.0, 9.0]), 0, 10.0);
+        let aim = place_aim(&hit([f32::NAN, 4.0, 9.0]), 0, 10.0, false);
         assert_eq!(aim.hit, [0, 0, 255]);
         assert_eq!(aim.pitch, 16_384);
-        assert_eq!(place_aim(&hit([-2.0, 5.0, 3.0]), 0, -10.0).pitch, -16_384);
+        assert_eq!(
+            place_aim(&hit([-2.0, 5.0, 3.0]), 0, -10.0, false).pitch,
+            -16_384
+        );
     }
 
     /// Step B3-2b (ADR 0035): a click names the aimed cell itself, whatever block it holds (the
@@ -183,14 +192,14 @@ mod tests {
         let block = BlockId(7);
         let Some(Edit::Place {
             against, face, aim, ..
-        }) = place_edit(&hit, block, 0, 0.0)
+        }) = place_edit(&hit, block, 0, 0.0, false)
         else {
             panic!("a placement");
         };
         assert_eq!((against, face), (BlockPos::new(3, 1, 0), Face::PosY));
         assert_eq!(aim.hit, [128, 255, 64]);
         assert_eq!(
-            place_edit(&RayHit { face: None, ..hit }, block, 0, 0.0),
+            place_edit(&RayHit { face: None, ..hit }, block, 0, 0.0, false),
             None
         );
     }
@@ -330,7 +339,7 @@ mod tests {
             distance: 1.0,
         };
         let place = |world: &mut VoxelWorld, hit: RayHit| {
-            let edit = place_edit(&hit, stone, 0, 0.0).unwrap();
+            let edit = place_edit(&hit, stone, 0, 0.0, false).unwrap();
             let result = game_sim::try_edit(
                 world,
                 &registry,

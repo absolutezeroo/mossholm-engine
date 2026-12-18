@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 127950d64791539368d7f97118a94396c4b843123a47ad777b31cda004a0060e # shrinks to seq = 268435456, edit = Place { against: BlockPos { x: -134217729, y: 134217728, z: -134217729 }, face: NegX, block: BlockId(16384), aim: PlaceAim { hit: [0, 0, 0], yaw: 16384, pitch: 8192, sneak: false } }

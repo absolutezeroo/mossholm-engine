@@ -494,11 +494,16 @@ mod tests {
                 "mossholm:bedrock",
                 "mossholm:coal_ore",
                 "mossholm:cobblestone",
-                // Shaped since step B3-2b: a slab of three states, stairs of eight (four
-                // facings, two halves); their default states are the placeable ones.
+                // Shaped since step B3-2b: a slab of seven states (bottom, top, double, then
+                // the four vertical halves of step M1), stairs of eight (four facings, two
+                // halves); their default states are the placeable ones.
                 "mossholm:cobblestone_slab[slab=bottom]",
                 "mossholm:cobblestone_slab[slab=top]",
                 "mossholm:cobblestone_slab[slab=double]",
+                "mossholm:cobblestone_slab[slab=north]",
+                "mossholm:cobblestone_slab[slab=south]",
+                "mossholm:cobblestone_slab[slab=east]",
+                "mossholm:cobblestone_slab[slab=west]",
                 "mossholm:cobblestone_stairs[facing=north,half=bottom]",
                 "mossholm:cobblestone_stairs[facing=north,half=top]",
                 "mossholm:cobblestone_stairs[facing=east,half=bottom]",

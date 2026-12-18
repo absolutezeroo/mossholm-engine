@@ -38,8 +38,8 @@ pub enum Edit {
 /// How a placement was aimed (protocol v14, step B1-7, ADR 0033): the player's choice; the
 /// server computes the state from it, never takes one from the client. Every value decodes;
 /// the rules check only that `hit` lies on the clicked face of the aimed block's selection
-/// (ADR 0035, step B3-2b: else the target changed since the click). 9 bytes at most on the
-/// wire.
+/// (ADR 0035, step B3-2b: else the target changed since the click). 10 bytes at most on the
+/// wire (`sneak` included, step M1).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
 pub struct PlaceAim {
     /// Where the ray entered the clicked block, in 1/256 of a block per axis (x, y, z) from
@@ -51,6 +51,9 @@ pub struct PlaceAim {
     /// The look's pitch: `0` level, positive up, 16,384 straight up (a quarter turn per
     /// 16,384, like the yaw); values past ±16,384 read as straight up or down.
     pub pitch: i16,
+    /// Whether the player sneaked while clicking (step M1, ADR 0036 amendment of
+    /// 2026-12-18): a slab clicked on a side is then placed vertical, against that side.
+    pub sneak: bool,
 }
 
 impl PlaceAim {
@@ -71,6 +74,7 @@ impl PlaceAim {
             hit,
             yaw: 0,
             pitch: 0,
+            sneak: false,
         }
     }
 }
@@ -90,7 +94,7 @@ impl Edit {
 
 /// Client -> server messages of the intent channel (reliable ordered). Rare, player-driven
 /// actions, stream acks and commands; the server bounds and rate limits each connection.
-/// Encoded size: at most 35 bytes, except `Command`, at most about 520 (its line, 512 bytes
+/// Encoded size: at most 36 bytes, except `Command`, at most about 520 (its line, 512 bytes
 /// at most).
 ///
 /// Wire format: append variants at the end only, and bump `PROTOCOL_VERSION`.

@@ -823,3 +823,37 @@ fn stairs_are_drawn_as_their_corner() {
     let greedy = mesh_greedy(&sample(true), &registry, &appearances);
     assert_eq!(tops(&greedy), corner_tops);
 }
+
+/// Step M1 (ADR 0036 amendment of 2026-12-18): a slab's vertical halves are its lower half
+/// turned against each side, hiding and supporting only that side.
+#[test]
+fn a_slab_has_four_vertical_halves() {
+    let registry = load(
+        "slab",
+        "(color: (1, 2, 3), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+    )
+    .unwrap();
+    let state = |side: &str| id(&registry, &format!("mossholm:slab[slab={side}]"));
+    for (side, face, min, max) in [
+        ("north", Face::NegZ, [0, 0, 0], [16, 16, 8]),
+        ("south", Face::PosZ, [0, 0, 8], [16, 16, 16]),
+        ("west", Face::NegX, [0, 0, 0], [8, 16, 16]),
+        ("east", Face::PosX, [8, 0, 0], [16, 16, 16]),
+    ] {
+        let half = state(side);
+        assert_eq!(registry.collision(half).boxes(), [bx(min, max)], "{side}");
+        assert_eq!(registry.selection(half).boxes(), [bx(min, max)], "{side}");
+        assert_eq!(registry.occluded_faces(half), 1 << face as u8, "{side}");
+        assert_eq!(
+            registry.support_offered(half, face),
+            FaceSupport::Full,
+            "{side}"
+        );
+        assert_eq!(
+            registry.support_offered(half, face.opposite()),
+            FaceSupport::None,
+            "{side}"
+        );
+        assert!(registry.is(half, BlockFlags::SOLID) && !registry.is(half, BlockFlags::PLACEABLE));
+    }
+}

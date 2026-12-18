@@ -19,7 +19,8 @@
 //!   `front` (−Z), `back` (+Z), `left` (−X), `right` (+X).
 //! - **Each state turns** by its reserved properties ([`turn_of`]): `half=top` flips it top to
 //!   bottom, then `facing` turns it about the vertical (`north` unturned, `west`, `south`,
-//!   `east`) or tips its front up or down, and `axis` lays its up along x or z. A collision
+//!   `east`) or tips its front up or down, and `axis` lays its up along x or z; a vertical
+//!   slab (`slab` of `north`...`west`, step M1) turns its lower half against that side. A collision
 //!   box rising past the cell (a fence's 1.5 blocks) may only keep the vertical: a state that
 //!   would tip it is an error.
 //! - **Defaults keep today's meaning**: collision the full cube when the file's `solid` is true
@@ -296,9 +297,19 @@ pub(crate) fn is_flipped(values: &BTreeMap<&str, &str>) -> bool {
     values.get("half") == Some(&"top") || values.get("slab") == Some(&"top")
 }
 
-/// The rotation part of [`turn_of`]: `facing` or `axis` (step B3-5c: an appearance turns its
-/// images by it alone, a flip having no image turn).
+/// The rotation part of [`turn_of`]: a vertical slab's side (step M1, before anything else),
+/// else `facing` or `axis` (step B3-5c: an appearance turns its images by it alone, a flip
+/// having no image turn).
 pub(crate) fn orientation_of(values: &BTreeMap<&str, &str>) -> CellTurn {
+    // A vertical slab (step M1, ADR 0036 amendment): its lower half turned so its bottom lies
+    // against that side of the cell.
+    match values.get("slab") {
+        Some(&"north") => return CellTurn::FRONT_UP,
+        Some(&"south") => return CellTurn::FRONT_DOWN,
+        Some(&"west") => return CellTurn::UP_TO_X,
+        Some(&"east") => return CellTurn::UP_TO_X.then(CellTurn::about_y(2)),
+        _ => {}
+    }
     match (values.get("facing"), values.get("axis")) {
         (Some(&"west"), _) => CellTurn::about_y(1),
         (Some(&"south"), _) => CellTurn::about_y(2),

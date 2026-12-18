@@ -233,11 +233,8 @@ fn completed_by_click(
     if registry.block_type(aimed)? != registry.block_type(block)? {
         return None;
     }
-    let open = match slab_value(registry, aimed)? {
-        BOTTOM => Face::PosY,
-        TOP => Face::NegY,
-        _ => return None,
-    };
+    // The open face of a half looks into the empty half: away from the side it lies on.
+    let open = slab_side(slab_value(registry, aimed)?)?.opposite();
     if face == open {
         doubled(registry, aimed)
     } else {
@@ -250,11 +247,27 @@ fn completed_by(registry: &BlockRegistry, there: BlockId, incoming: BlockId) -> 
     if registry.block_type(there)? != registry.block_type(incoming)? {
         return None;
     }
-    match (
-        slab_value(registry, there)?,
-        slab_value(registry, incoming)?,
-    ) {
-        (BOTTOM, TOP) | (TOP, BOTTOM) => doubled(registry, there),
+    let (one, other) = (
+        slab_side(slab_value(registry, there)?)?,
+        slab_side(slab_value(registry, incoming)?)?,
+    );
+    if one == other.opposite() {
+        doubled(registry, there)
+    } else {
+        None
+    }
+}
+
+/// The side of the cell a slab's half lies against (step M1: vertical halves too); none for
+/// `double`.
+fn slab_side(value: &str) -> Option<Face> {
+    match value {
+        BOTTOM => Some(Face::NegY),
+        TOP => Some(Face::PosY),
+        "north" => Some(Face::NegZ),
+        "south" => Some(Face::PosZ),
+        "west" => Some(Face::NegX),
+        "east" => Some(Face::PosX),
         _ => None,
     }
 }

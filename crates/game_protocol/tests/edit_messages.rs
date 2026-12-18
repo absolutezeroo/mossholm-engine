@@ -17,9 +17,9 @@ use wire::{encode, hex};
 /// Largest `EditRequest` (the largest `ClientIntent` but `Command`, whose bound is checked in
 /// `tests/command_messages.rs`): variant (1) + seq u32 varint (5) + edit variant (1) +
 /// 3 × i32 varint (15) + face (1) + u16 varint (3) + the aim (protocol v14): hit (3 raw
-/// bytes), yaw u16 varint (3) and pitch i16 zigzag varint (3).
+/// bytes), yaw u16 varint (3), pitch i16 zigzag varint (3) and sneak (1, step M1).
 /// `ChunkAck` = variant (1) + u16 varint (3) is smaller.
-const MAX_INTENT_SIZE: usize = 1 + 5 + 1 + 15 + 1 + 3 + 3 + 3 + 3;
+const MAX_INTENT_SIZE: usize = 1 + 5 + 1 + 15 + 1 + 3 + 3 + 3 + 3 + 1;
 const MAX_CHUNK_ACK_SIZE: usize = 1 + 3;
 /// `SetViewDistance` and `WorldToClient::ViewDistance`: variant (1) + one raw byte (postcard
 /// writes a `u8` as is, never as a varint).
@@ -45,11 +45,14 @@ fn face() -> impl Strategy<Value = Face> {
 
 /// Any aim (protocol v14): every value is valid.
 fn place_aim() -> impl Strategy<Value = PlaceAim> {
-    (any::<[u8; 3]>(), any::<u16>(), any::<i16>()).prop_map(|(hit, yaw, pitch)| PlaceAim {
-        hit,
-        yaw,
-        pitch,
-    })
+    (any::<[u8; 3]>(), any::<u16>(), any::<i16>(), any::<bool>()).prop_map(
+        |(hit, yaw, pitch, sneak)| PlaceAim {
+            hit,
+            yaw,
+            pitch,
+            sneak,
+        },
+    )
 }
 
 fn edit() -> impl Strategy<Value = Edit> {
@@ -145,6 +148,7 @@ fn largest_messages_hit_the_max_size() {
                 hit: [255; 3],
                 yaw: u16::MAX,
                 pitch: i16::MIN,
+                sneak: true,
             },
         },
     };
@@ -287,7 +291,7 @@ fn golden_wire_format() {
             },
         ),
         (
-            "place block 5 on -X of (2, 3, 4), seq 7, hit (0, 128, 255), yaw 16384, pitch -8192",
+            "place block 5 on -X of (2, 3, 4), seq 7, hit (0, 128, 255), yaw 16384, pitch -8192, sneaking",
             ClientIntent::EditRequest {
                 seq: 7,
                 edit: Edit::Place {
@@ -298,6 +302,7 @@ fn golden_wire_format() {
                         hit: [0, 128, 255],
                         yaw: 16_384,
                         pitch: -8192,
+                        sneak: true,
                     },
                 },
             },

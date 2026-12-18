@@ -479,6 +479,7 @@ fn edit_from_mouse(
     selected: Res<'_, SelectedBlock>,
     blocks: Res<'_, Blocks>,
     cameras: Query<'_, '_, &OrbitCamera>,
+    keys: Res<'_, ButtonInput<KeyCode>>,
 ) -> Option<Edit> {
     let grabbed = windows
         .single()
@@ -493,6 +494,8 @@ fn edit_from_mouse(
             placeable_blocks(&blocks).nth(selected.0)?,
             orbit.move_yaw(),
             orbit.pitch,
+            // Sneaking (the movement's key): a slab clicked on a side goes vertical (step M1).
+            keys.pressed(KeyCode::ControlLeft),
         )
     } else {
         None

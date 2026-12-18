@@ -117,15 +117,17 @@ fn states_are_the_product_of_the_properties_and_the_longest_key_is_kept() {
         .iter()
         .find(|b| b.name == "mossholm:slab")
         .unwrap();
-    assert_eq!(slab.states, 3);
+    assert_eq!(slab.states, 7);
     assert!(slab.declared_shapes);
-    // Bottom, top, and the double slab's full cube.
-    assert_eq!(slab.shape_sets, 3);
+    // Bottom, top, the double slab's full cube and the four vertical halves (step M1).
+    assert_eq!(slab.shape_sets, 7);
     assert_eq!(
         slab.properties,
         [PropertyReport {
             name: "slab".to_owned(),
-            values: ["bottom", "top", "double"].map(str::to_owned).to_vec(),
+            values: ["bottom", "top", "double", "north", "south", "east", "west"]
+                .map(str::to_owned)
+                .to_vec(),
             default: "bottom".to_owned(),
         }]
     );

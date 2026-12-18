@@ -57,6 +57,10 @@ fn registry() -> BlockRegistry {
             "(color: (1, 1, 1), components: [orientable(family: facing)])",
         ),
         (
+            "panel.ron",
+            "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+        ),
+        (
             "sconce.ron",
             "(solid: false, color: (1, 1, 1), components: [orientable(family: horizontal), requires_support(side: behind)])",
         ),
@@ -83,6 +87,7 @@ fn aim(face: Face, hit_y: u8, yaw: u16, pitch: i16) -> (Face, PlaceAim) {
             hit: [128, hit_y, 128],
             yaw,
             pitch,
+            sneak: false,
         },
     )
 }
@@ -265,6 +270,7 @@ fn every_aim_places_a_legal_state_of_the_block() {
         "mossholm:hanging",
         "mossholm:lamp",
         "mossholm:sconce",
+        "mossholm:panel",
         "mossholm:furnace",
         "mossholm:log",
         "mossholm:piston",
@@ -279,9 +285,23 @@ fn every_aim_places_a_legal_state_of_the_block() {
         for face in FACES {
             for hit_y in [0, 127, 128, 224, 255] {
                 for &yaw in &yaws {
-                    for pitch in pitches {
-                        let state =
-                            placement_state_at(&registry, default, aim(face, hit_y, yaw, pitch));
+                    for (pitch, sneak) in pitches.iter().flat_map(|&p| [(p, false), (p, true)]) {
+                        let (face, plain) = aim(face, hit_y, yaw, pitch);
+                        let state = placement_state_at(
+                            &registry,
+                            default,
+                            (face, PlaceAim { sneak, ..plain }),
+                        );
+                        // Step M1: sneaking changes only a `slab`, never to `double`.
+                        if let Some(slab) = registry.property_id(block, "slab") {
+                            assert_ne!(registry.value_name(state, slab), Some("double"), "{name}");
+                        } else {
+                            assert_eq!(
+                                state,
+                                placement_state_at(&registry, default, (face, plain)),
+                                "{name}"
+                            );
+                        }
                         assert_eq!(registry.block_type(state), Some(block), "{name}");
                         // `lit` is no trait's: always its default.
                         if let Some(lit) = registry.property_id(block, "lit") {
@@ -305,7 +325,7 @@ fn every_aim_places_a_legal_state_of_the_block() {
             }
         }
     }
-    assert_eq!(seen, names.len() * 6 * 5 * 27 * 9);
+    assert_eq!(seen, names.len() * 6 * 5 * 27 * 9 * 2);
 }
 
 /// Step B3-2b: a slab is placed as a half, like the `half` trait (the clicked face, else the
@@ -333,6 +353,7 @@ fn a_slab_is_placed_as_the_half_its_aim_says() {
         hit: [128, y, 128],
         yaw: 0,
         pitch: 0,
+        sneak: false,
     };
     let bottom = state("bottom");
     for (face, y, expected) in [
@@ -473,4 +494,53 @@ fn among_fitting_orientations_the_look_decides() {
             "{yaw}"
         );
     }
+}
+
+/// Step M1 (ADR 0036 amendment of 2026-12-18): sneaking, a slab clicked on a side goes
+/// vertical against the clicked block; on a top or bottom face, or without sneaking, it is a
+/// half as before.
+#[test]
+fn a_slab_placed_while_sneaking_on_a_side_is_vertical() {
+    let registry = game_content::load_core_pack(
+        CORE_DIR,
+        CORE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+            (
+                "slab.ron",
+                "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])",
+            ),
+        ],
+    )
+    .unwrap();
+    let bottom = registry.id_of("mossholm:slab[slab=bottom]").unwrap();
+    let placed = |face: Face, y: u8, sneak: bool| {
+        let state = placement_state(
+            &registry,
+            bottom,
+            face,
+            &PlaceAim {
+                hit: [128, y, 128],
+                yaw: 0,
+                pitch: 0,
+                sneak,
+            },
+        );
+        registry.name(state).unwrap().to_owned()
+    };
+    // The clicked face's normal points into the new cell: the slab lies against the other side.
+    for (face, side) in [
+        (Face::PosX, "west"),
+        (Face::NegX, "east"),
+        (Face::PosZ, "north"),
+        (Face::NegZ, "south"),
+    ] {
+        assert_eq!(
+            placed(face, 64, true),
+            format!("mossholm:slab[slab={side}]")
+        );
+        assert_eq!(placed(face, 64, false), "mossholm:slab[slab=bottom]");
+    }
+    assert_eq!(placed(Face::PosY, 255, true), "mossholm:slab[slab=bottom]");
+    assert_eq!(placed(Face::NegY, 0, true), "mossholm:slab[slab=top]");
 }

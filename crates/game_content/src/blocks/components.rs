@@ -72,8 +72,10 @@ pub enum Component {
     /// Trait: the block takes the top or the bottom half of its cell.
     Half,
     /// Trait (step B3-2b, ADR 0035): a slab, `bottom` or `top` as placed, `double` when a
-    /// second half of the same block completes its cell. Its shapes are written for the bottom
-    /// half: `top` is them flipped, `double` both together.
+    /// second half of the same block completes its cell, and since step M1 (ADR 0036
+    /// amendment) the vertical halves `north`, `south`, `east`, `west`, placed while sneaking
+    /// on a side. Its shapes are written for the bottom half: `top` is them flipped, a
+    /// vertical half them turned against its side, `double` both together.
     Slab,
     /// A placed block may take this block's cell (grass, snow layer): shared.
     Replaceable,
@@ -252,7 +254,13 @@ impl Component {
                 family: Family::Axis,
             } => Some(("axis", values(&["x", "y", "z"]), "y")),
             Self::Half => Some(("half", values(&["bottom", "top"]), "bottom")),
-            Self::Slab => Some(("slab", values(&["bottom", "top", "double"]), "bottom")),
+            // Vertical slabs (step M1, ADR 0036 amendment of 2026-12-18) after the first three,
+            // so the keys a world already holds keep their meaning.
+            Self::Slab => Some((
+                "slab",
+                values(&["bottom", "top", "double", "north", "south", "east", "west"]),
+                "bottom",
+            )),
             Self::Replaceable
             | Self::RequiresSupport { .. }
             | Self::Connects { .. }
