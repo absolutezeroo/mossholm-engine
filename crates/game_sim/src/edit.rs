@@ -10,7 +10,7 @@
 mod resolve;
 
 pub use game_protocol::Edit;
-use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS};
+use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, SUB_BLOCK_UNITS};
 pub use resolve::{Resolution, part_at, resolve_place, selection_in, without_part};
 
 use crate::{Tick, VoxelWorld};
@@ -41,12 +41,13 @@ impl EditCooldown {
     }
 }
 
-/// An accepted edit: callers remesh `pos.chunks_to_remesh()`.
+/// An accepted edit: callers remesh `pos.chunks_to_remesh()`. The cell before and after
+/// (step M4, ADR 0036 amendment: a cell may hold two slab halves).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Applied {
     pub pos: BlockPos,
-    pub old: BlockId,
-    pub new: BlockId,
+    pub old: Cell,
+    pub new: Cell,
 }
 
 /// Why an edit was rejected. The world and the cooldown are left unchanged.
@@ -111,6 +112,11 @@ pub fn try_edit(
             if old == BlockId::AIR {
                 return Err(EditError::BreakAir);
             }
+            // A mixed cell is broken a part at a time (`BreakPart`, step M4): a plain break
+            // names no part.
+            if world.second(block).is_some() {
+                return Err(EditError::TargetChanged);
+            }
             if !registry.is(old, BlockFlags::BREAKABLE) {
                 return Err(EditError::Unbreakable);
             }
@@ -119,7 +125,31 @@ pub fn try_edit(
             if resolve::neighbours_obstruct(world, registry, block, BlockId::AIR, players) {
                 return Err(EditError::ObstructedByPlayer);
             }
-            (block, BlockId::AIR)
+            (block, Cell::single(BlockId::AIR))
+        }
+        Edit::BreakPart { block, face, hit } => {
+            if loaded_block(world, block)? == BlockId::AIR {
+                return Err(EditError::BreakAir);
+            }
+            let cell = world.cell(block).ok_or(EditError::NotLoaded(block))?;
+            let (part, left) = if cell.is_mixed() {
+                without_part(registry, cell, face, hit)?
+            } else {
+                // A single block: the whole of it, its hit read on the corner it forms
+                // (`selection_in`, as a placement's aim; review of M4).
+                let selection = selection_in(world, registry, cell.first, block);
+                if !resolve::hit_on_selection(selection, face, hit) {
+                    return Err(EditError::TargetChanged);
+                }
+                (cell.first, Cell::single(BlockId::AIR))
+            };
+            if !registry.is(part, BlockFlags::BREAKABLE) {
+                return Err(EditError::Unbreakable);
+            }
+            if resolve::neighbours_obstruct(world, registry, block, left.first, players) {
+                return Err(EditError::ObstructedByPlayer);
+            }
+            (block, left)
         }
         Edit::Place {
             against,
@@ -127,17 +157,17 @@ pub fn try_edit(
             block,
             aim,
         } => {
-            let Resolution { pos, state, cell } =
+            let Resolution { pos, cell, .. } =
                 resolve_place(world, registry, against, face, block, &aim, players)?;
             // Until the wire and the disk carry a second part (steps M4 and M5 of ADR 0036's
             // amendment), a placement making a mixed cell is refused, as before it.
             if cell.is_mixed() {
                 return Err(EditError::Occupied);
             }
-            (pos, state)
+            (pos, cell)
         }
     };
-    let old = world.set_block(pos, new).ok_or(EditError::NotLoaded(pos))?;
+    let old = world.set_cell(pos, new).ok_or(EditError::NotLoaded(pos))?;
     cooldown.last_edit = Some(now);
     Ok(Applied { pos, old, new })
 }
@@ -153,7 +183,7 @@ pub fn edit_cell(
     players: &[Aabb],
 ) -> Result<BlockPos, EditError> {
     match edit {
-        Edit::Break { block } => Ok(block),
+        Edit::Break { block } | Edit::BreakPart { block, .. } => Ok(block),
         Edit::Place {
             against,
             face,
@@ -247,8 +277,8 @@ mod tests {
             applied,
             Ok(Applied {
                 pos,
-                old: STONE,
-                new: BlockId::AIR
+                old: Cell::single(STONE),
+                new: Cell::single(BlockId::AIR)
             })
         );
         assert_eq!(w.block(pos), Some(BlockId::AIR));
@@ -265,8 +295,8 @@ mod tests {
             applied,
             Ok(Applied {
                 pos,
-                old: BlockId::AIR,
-                new: STONE
+                old: Cell::single(BlockId::AIR),
+                new: Cell::single(STONE)
             })
         );
         assert_eq!(w.block(pos), Some(STONE));
@@ -394,8 +424,8 @@ mod tests {
             applied,
             Ok(Applied {
                 pos: BlockPos::new(0, 1, 2),
-                old: BlockId::AIR,
-                new: FLOWER
+                old: Cell::single(BlockId::AIR),
+                new: Cell::single(FLOWER)
             })
         );
     }
@@ -604,12 +634,12 @@ mod tests {
         };
         // Into the grass beside: replaced, the log lying along x.
         let applied = edit(&mut world, place(Face::PosX, log)).unwrap();
-        assert_eq!(applied.new, id("mossholm:log[axis=x]"));
-        assert_eq!(applied.old, id("mossholm:grass"));
+        assert_eq!(applied.new, Cell::single(id("mossholm:log[axis=x]")));
+        assert_eq!(applied.old, Cell::single(id("mossholm:grass")));
         // Into the air above: standing.
         assert_eq!(
             edit(&mut world, place(Face::PosY, log)).unwrap().new,
-            id("mossholm:log[axis=y]")
+            Cell::single(id("mossholm:log[axis=y]"))
         );
         // A log is not replaceable; another state than the default is not placeable.
         assert_eq!(
@@ -680,7 +710,10 @@ mod tests {
         // Nobody there: the unbreakable water is replaced.
         let applied =
             super::try_edit(&mut world, &registry, place, &[], &mut cooldown, NOW).unwrap();
-        assert_eq!((applied.old, applied.new), (water, stone));
+        assert_eq!(
+            (applied.old, applied.new),
+            (Cell::single(water), Cell::single(stone))
+        );
     }
 
     /// Step B1-10: a block that needs a support is placed only on a solid block (here on the

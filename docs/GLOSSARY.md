@@ -72,6 +72,7 @@ When a new term appears in the code or in an ADR, add it here.
 | Term | Definition | C#/.NET analogy |
 |---|---|---|
 | **Voxel / block** | One cell of the world. Content: a `BlockId` (`u16`), the id of the block type in the world's name→id table (ADR 0009). | — |
+| **Mixed cell** / **second layer** | A cell holding two slab halves of different materials, each broken on its own (ADR 0036 amendment of 2026-12-18): `game_voxel::Cell { first, second }`, the low side's half first. A chunk keeps the second parts in a second layer, a chunk-sized storage created with its first mixed cell (`VoxelWorld`), sent as `ChunkData::parts` and changed by `CellChanged` (step M4). | A sparse side table next to the main column. |
 | **Chunk** | Cube of 32×32×32 blocks (ADR 0005). It is the unit of storage, networking, meshing and persistence. Position: `ChunkPos` (i32, world coordinates divided by 32). | — |
 | **`BlockPos` / `LocalPos`** | Position of a block in world coordinates (i32) / inside its chunk (0..32). Converted with `div_euclid`/`rem_euclid` (watch out for negatives). | — |
 | **Palette** | Chunk-local list of the `BlockId`s present. Each voxel stores a small index into this list instead of the full `BlockId`. | A dictionary table + indices, like a compact `enum`. |

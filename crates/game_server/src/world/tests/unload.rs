@@ -167,6 +167,7 @@ fn edit_cell(app: &mut App, cell: BlockPos, block: BlockId) -> ChunkRevision {
                     pos: cell,
                     revision,
                     block,
+                    second: game_voxel::BlockId::AIR,
                 }],
                 DEFAULT_CHECKPOINT_EDITS,
                 Tick(0),

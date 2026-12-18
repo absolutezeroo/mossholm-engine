@@ -1171,3 +1171,93 @@ fn a_mixed_placement_waits_for_the_wire() {
     );
     assert_eq!(scene.world, before);
 }
+
+/// Step M4: `try_edit` breaks a mixed cell a part at a time (`Edit::BreakPart`, the part the
+/// hit lands on), refuses a plain `Break` of it and a hit on no part, and changes nothing
+/// when it refuses.
+#[test]
+fn try_edit_breaks_a_mixed_cell_a_part_at_a_time() {
+    let mut scene = Scene::new();
+    let (stone, oak) = (
+        scene.id("mossholm:stone_slab[slab=bottom]"),
+        scene.id("mossholm:oak_slab[slab=top]"),
+    );
+    let mixed = game_voxel::Cell {
+        first: stone,
+        second: oak,
+    };
+    scene.world.set_cell(SLAB_AT, mixed);
+    let mut cooldown = crate::EditCooldown::default();
+    let before = scene.world.clone();
+    let mut edit = |world: &mut VoxelWorld, edit| {
+        crate::try_edit(
+            world,
+            &scene.registry,
+            edit,
+            &[],
+            &mut cooldown,
+            crate::Tick(100),
+        )
+    };
+    let part = |face, hit| crate::Edit::BreakPart {
+        block: SLAB_AT,
+        face,
+        hit,
+    };
+    let mut world = before.clone();
+    assert_eq!(
+        edit(&mut world, crate::Edit::Break { block: SLAB_AT }),
+        Err(EditError::TargetChanged)
+    );
+    assert_eq!(
+        edit(&mut world, part(Face::PosX, [128, 64, 128])),
+        Err(EditError::TargetChanged),
+        "inside the cell, on no face"
+    );
+    assert_eq!(world, before);
+    let applied = edit(&mut world, part(Face::NegY, [128, 0, 128])).unwrap();
+    assert_eq!(
+        (applied.old, applied.new),
+        (mixed, game_voxel::Cell::single(oak))
+    );
+    assert_eq!(world.cell(SLAB_AT), Some(game_voxel::Cell::single(oak)));
+    assert_eq!(world.second(SLAB_AT), None);
+}
+
+/// Step M4 (review): a `BreakPart` of a single block breaks it whole when its hit lies on its
+/// selection (a slab's top at half height), refuses a hit on its empty half, and arms the
+/// cooldown only when it breaks.
+#[test]
+fn break_part_of_a_single_block_reads_its_selection() {
+    let mut scene = Scene::new();
+    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    let mut cooldown = crate::EditCooldown::default();
+    let part = |hit| crate::Edit::BreakPart {
+        block: SLAB_AT,
+        face: Face::PosY,
+        hit,
+    };
+    assert_eq!(
+        crate::try_edit(
+            &mut scene.world,
+            &scene.registry,
+            part([128, 255, 128]),
+            &[],
+            &mut cooldown,
+            crate::Tick(100)
+        ),
+        Err(EditError::TargetChanged)
+    );
+    assert_eq!(cooldown, crate::EditCooldown::default());
+    let applied = crate::try_edit(
+        &mut scene.world,
+        &scene.registry,
+        part(ON_HALF_TOP),
+        &[],
+        &mut cooldown,
+        crate::Tick(100),
+    )
+    .unwrap();
+    assert_eq!(applied.new, game_voxel::Cell::single(BlockId::AIR));
+    assert_eq!(cooldown.last_edit, Some(crate::Tick(100)));
+}

@@ -230,6 +230,7 @@ fn uniform(pos: ChunkPos, block: BlockId) -> WorldToClient {
         pos,
         revision: ChunkRevision(0),
         payload: ChunkPayload::Uniform(block),
+        parts: None,
     }
 }
 
@@ -245,6 +246,7 @@ fn one_block_world(stone: BlockId) -> Vec<WorldToClient> {
         payload: ChunkPayload::Encoded(
             EncodedChunk::try_from(chunk.encode_compressed().unwrap()).unwrap(),
         ),
+        parts: None,
     }];
     for dx in -1..=1 {
         for dy in -1..=1 {
@@ -341,6 +343,7 @@ fn invalid_chunks_are_dropped_and_the_stream_goes_on() {
             pos: ChunkPos::new(2, 0, 0),
             revision: ChunkRevision(0),
             payload: ChunkPayload::Encoded(EncodedChunk::try_from(vec![0xFF; 100]).unwrap()),
+            parts: None,
         },
         // Unloading an unknown chunk is not an error (ADR 0014).
         WorldToClient::ChunkUnload {
@@ -621,7 +624,13 @@ fn the_free_camera_takes_the_keys_and_gives_the_orbit_camera_back() {
 fn a_block_id_outside_the_registry_disconnects_the_client() {
     use lightyear::prelude::client::Disconnected;
 
-    for case in ["chunk", "block change", "edit refusal"] {
+    for case in [
+        "chunk",
+        "block change",
+        "edit refusal",
+        "cell change",
+        "refusal's second part",
+    ] {
         let mut net = Net::new();
         let stone = net.block("mossholm:stone");
         net.send(one_block_world(stone));
@@ -635,11 +644,27 @@ fn a_block_id_outside_the_registry_disconnects_the_client() {
                 block: unknown,
                 revision: ChunkRevision(1),
             },
-            _ => WorldToClient::EditAck {
+            "edit refusal" => WorldToClient::EditAck {
                 seq: 0,
                 result: game_protocol::EditResult::Rejected {
                     pos: BlockPos::new(5, 5, 5),
                     actual: unknown,
+                    actual_second: BlockId::AIR,
+                },
+            },
+            // Step M4: a second part is checked like a block.
+            "cell change" => WorldToClient::CellChanged {
+                pos: BlockPos::new(5, 5, 5),
+                first: stone,
+                second: unknown,
+                revision: ChunkRevision(1),
+            },
+            _ => WorldToClient::EditAck {
+                seq: 0,
+                result: game_protocol::EditResult::Rejected {
+                    pos: BlockPos::new(5, 5, 5),
+                    actual: stone,
+                    actual_second: unknown,
                 },
             },
         };
@@ -665,6 +690,32 @@ fn a_block_id_outside_the_registry_disconnects_the_client() {
             "{case}: {notice:?}"
         );
     }
+}
+
+/// Step M4: a `CellChanged` whose two known parts make no cell (two stone blocks) is
+/// dropped: the cell keeps its block, the connection lives, and later messages apply.
+#[test]
+fn a_cell_change_with_parts_that_make_no_cell_is_dropped() {
+    let mut net = Net::new();
+    let stone = net.block("mossholm:stone");
+    net.send(one_block_world(stone));
+    net.step_until(|net| net.client_world().block(BlockPos::new(5, 5, 5)) == Some(stone));
+    let after = ChunkPos::new(10, 0, 0);
+    net.send([
+        WorldToClient::CellChanged {
+            pos: BlockPos::new(5, 5, 5),
+            first: stone,
+            second: stone,
+            revision: ChunkRevision(1),
+        },
+        uniform(after, BlockId::AIR),
+    ]);
+    net.step_until(|net| net.client_world().chunk(after).is_some());
+    let world = net.client_world();
+    assert_eq!(
+        world.cell(BlockPos::new(5, 5, 5)),
+        Some(game_voxel::Cell::single(stone))
+    );
 }
 
 /// Step N8-5: connected to a server that never announces its content, the client runs with

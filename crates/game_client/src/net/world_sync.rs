@@ -19,7 +19,8 @@ use game_net::IntentChannel;
 use game_protocol::{ChunkPayload, ClientIntent, EditResult, WorldToClient};
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkRevision, ChunkStorage, DecodeError, LocalPos,
+    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage, DecodeError,
+    LocalPos,
 };
 use lightyear::prelude::client::Disconnect;
 use lightyear::prelude::{MessageReceiver, MessageSender};
@@ -58,6 +59,57 @@ pub enum ChunkError {
     Decode(#[from] DecodeError),
     #[error("block id {} is not in the client's registry", .0.0)]
     UnknownBlock(BlockId),
+    /// A cell of the chunk and its second layer make no cell (`BlockRegistry::is_normal_cell`,
+    /// step M4).
+    #[error("a cell holds two parts that make no cell")]
+    InvalidCell,
+}
+
+/// A chunk as received: its blocks, and its second layer when it holds mixed cells.
+pub struct ReceivedChunk {
+    pub blocks: ChunkStorage,
+    pub parts: Option<ChunkStorage>,
+}
+
+/// [`decode_chunk`] for a chunk and its optional second layer (step M4, ADR 0036
+/// amendment): both decoded and checked the same way, then every cell with a second part
+/// must be a cell in its one form; a layer of air only is no layer. The cells are walked only
+/// when a layer came (a chunk holding mixed cells: rare).
+pub fn decode_cells(
+    pos: ChunkPos,
+    payload: &ChunkPayload,
+    parts: Option<&ChunkPayload>,
+    registry: &BlockRegistry,
+) -> Result<ReceivedChunk, ChunkError> {
+    let blocks = decode_chunk(pos, payload, registry)?;
+    let Some(parts) = parts else {
+        return Ok(ReceivedChunk {
+            blocks,
+            parts: None,
+        });
+    };
+    let parts = decode_chunk(pos, parts, registry)?;
+    if matches!(parts, ChunkStorage::Uniform(BlockId::AIR)) {
+        return Ok(ReceivedChunk {
+            blocks,
+            parts: None,
+        });
+    }
+    let invalid = LocalPos::all().any(|local| {
+        let second = parts.get(local);
+        second != BlockId::AIR
+            && !registry.is_normal_cell(Cell {
+                first: blocks.get(local),
+                second,
+            })
+    });
+    if invalid {
+        return Err(ChunkError::InvalidCell);
+    }
+    Ok(ReceivedChunk {
+        blocks,
+        parts: Some(parts),
+    })
 }
 
 /// Checks and decodes the content of chunk `pos`: inside the world, a valid encoding (zstd
@@ -244,12 +296,13 @@ fn apply_world_messages(
                 pos,
                 revision,
                 payload,
+                parts,
             } => {
                 match acks.iter_mut().find(|(l, _)| *l == link) {
                     Some((_, count)) => *count += 1,
                     None => acks.push((link, 1)),
                 }
-                arrivals.chunk_data(pos, revision, &payload);
+                arrivals.chunk_data(pos, revision, &payload, parts.as_ref());
             }
             WorldToClient::ChunkUnload { pos } => {
                 arrivals.unloads.insert(pos);
@@ -258,7 +311,13 @@ fn apply_world_messages(
                 pos,
                 block,
                 revision,
-            } => arrivals.block_changed(pos, block, revision),
+            } => arrivals.cell_changed(pos, Cell::single(block), revision),
+            WorldToClient::CellChanged {
+                pos,
+                first,
+                second,
+                revision,
+            } => arrivals.cell_changed(pos, Cell { first, second }, revision),
             WorldToClient::EditAck { seq, result } => arrivals.edit_ack(seq, result),
             WorldToClient::ViewDistance { chunks } => {
                 // Its unloads came first (same ordered channel); the fog follows it.
@@ -382,12 +441,21 @@ impl Arrivals<'_> {
     /// meshing with its neighbours; a block id outside the registry ends the connection
     /// ([`Self::unknown_block`]); any other invalid one is logged and dropped (the area stays
     /// as it was: an unload pending for it still happens).
-    fn chunk_data(&mut self, pos: ChunkPos, revision: ChunkRevision, payload: &ChunkPayload) {
-        match decode_chunk(pos, payload, self.registry) {
+    fn chunk_data(
+        &mut self,
+        pos: ChunkPos,
+        revision: ChunkRevision,
+        payload: &ChunkPayload,
+        parts: Option<&ChunkPayload>,
+    ) {
+        match decode_cells(pos, payload, parts, self.registry) {
             Ok(chunk) => {
                 // Newer than any unload of it received before (ordered channel).
                 self.unloads.remove(&pos);
-                self.world.insert_chunk(pos, chunk);
+                match chunk.parts {
+                    Some(parts) => self.world.insert_chunk_with_parts(pos, chunk.blocks, parts),
+                    None => self.world.insert_chunk(pos, chunk.blocks),
+                };
                 self.revisions.held.insert(pos, revision);
                 self.revisions.stale.remove(&pos);
                 self.predicted.chunk_replaced(pos);
@@ -404,10 +472,12 @@ impl Arrivals<'_> {
         }
     }
 
-    /// A block change: checked against the held revision (an old one is ignored, a gap marks
-    /// the chunk stale), then against the registry (an unknown id is never written: the chunk
-    /// is marked stale), then shown unless a predicted edit covers the cell.
-    fn block_changed(&mut self, pos: BlockPos, block: BlockId, revision: ChunkRevision) {
+    /// A cell change (`BlockChanged`, a single block; `CellChanged`, two parts, step M4):
+    /// checked against the held revision (an old one is ignored, a gap marks the chunk
+    /// stale), then against the registry (an unknown id is never written and ends the
+    /// connection; two parts making no cell are dropped and the chunk marked stale), then
+    /// shown unless a predicted edit covers the cell.
+    fn cell_changed(&mut self, pos: BlockPos, cell: Cell, revision: ChunkRevision) {
         let chunk = pos.chunk();
         let Some(held) = self.revisions.held.get_mut(&chunk) else {
             // Never sent by a correct server: it only sends changes of held chunks.
@@ -431,15 +501,24 @@ impl Arrivals<'_> {
             }
             RevisionCheck::Next => {}
         }
-        if !self.registry.contains(block) {
+        if let Some(unknown) = [cell.first, cell.second]
+            .into_iter()
+            .find(|&block| !self.registry.contains(block))
+        {
             // The registry is the server's (step N8-6): an id outside it is invalid server
             // data, never written (INV-16), and ends the connection.
-            self.unknown_block = Some(block);
+            self.unknown_block = Some(unknown);
+            return;
+        }
+        if !self.registry.is_normal_cell(cell) {
+            debug!(?pos, ?cell, "cell change with parts that make no cell");
+            self.revisions.stale.insert(chunk);
+            self.dropped += 1;
             return;
         }
         *held = revision;
-        if self.predicted.server_changed(pos, block) {
-            self.world.set_block(pos, block);
+        if self.predicted.server_changed(pos, cell) {
+            self.world.set_cell(pos, cell);
             self.remesh.extend(pos.chunks_to_remesh());
         }
         self.changed += 1;
@@ -462,14 +541,34 @@ impl Arrivals<'_> {
                 return;
             }
         };
-        for (pos, block) in self.predicted.acknowledge(seq, result) {
-            if self.world.block(pos).is_some_and(|b| b != block) {
-                self.world.set_block(pos, block);
+        let refused = match result {
+            EditResult::Accepted => None,
+            EditResult::Rejected {
+                pos,
+                actual,
+                actual_second,
+            } => {
+                let cell = Cell {
+                    first: actual,
+                    second: actual_second,
+                };
+                debug!(seq, ?pos, ?cell, "edit rejected by the server");
+                if self.registry.is_normal_cell(cell) {
+                    Some((pos, cell))
+                } else {
+                    // Its cell is not used: the prediction ends on the cell remembered.
+                    debug!(?pos, ?cell, "edit refusal with parts that make no cell");
+                    self.revisions.stale.insert(pos.chunk());
+                    self.dropped += 1;
+                    None
+                }
+            }
+        };
+        for (pos, cell) in self.predicted.acknowledge(seq, refused) {
+            if self.world.cell(pos).is_some_and(|known| known != cell) {
+                self.world.set_cell(pos, cell);
                 self.remesh.extend(pos.chunks_to_remesh());
             }
-        }
-        if let EditResult::Rejected { pos, actual } = result {
-            debug!(seq, ?pos, ?actual, "edit rejected by the server");
         }
     }
 }
@@ -489,8 +588,18 @@ fn chunk_acks(mut received: usize) -> impl Iterator<Item = u16> {
 /// invalid server data.
 fn trusted_ack(result: EditResult, block_count: usize) -> Result<EditResult, BlockId> {
     match result {
-        EditResult::Rejected { actual, .. } if usize::from(actual.0) >= block_count => Err(actual),
-        result => Ok(result),
+        EditResult::Rejected {
+            actual,
+            actual_second,
+            ..
+        } => match [actual, actual_second]
+            .into_iter()
+            .find(|block| usize::from(block.0) >= block_count)
+        {
+            Some(unknown) => Err(unknown),
+            None => Ok(result),
+        },
+        EditResult::Accepted => Ok(result),
     }
 }
 
@@ -512,6 +621,7 @@ mod tests {
         let known = EditResult::Rejected {
             pos,
             actual: BlockId(4),
+            actual_second: BlockId(3),
         };
         assert_eq!(trusted_ack(known, 5), Ok(known));
         assert_eq!(
@@ -521,8 +631,16 @@ mod tests {
         let unknown = EditResult::Rejected {
             pos,
             actual: BlockId(5),
+            actual_second: BlockId::AIR,
         };
         assert_eq!(trusted_ack(unknown, 5), Err(BlockId(5)));
+        // Step M4: the second part is checked too.
+        let unknown_second = EditResult::Rejected {
+            pos,
+            actual: BlockId(4),
+            actual_second: BlockId(9),
+        };
+        assert_eq!(trusted_ack(unknown_second, 5), Err(BlockId(9)));
     }
 
     #[test]
@@ -562,6 +680,75 @@ mod tests {
         let bytes = EncodedChunk::try_from(chunk.encode_compressed().unwrap()).unwrap();
         let decoded = decode_chunk(ORIGIN, &ChunkPayload::Encoded(bytes), &registry);
         assert_eq!(decoded, Ok(chunk));
+    }
+
+    /// Step M4: a chunk with a second layer decodes when each of its pairs is a cell in its
+    /// one form; a layer of air only is no layer; a pair making no cell refuses the chunk,
+    /// and an unknown id in the layer is an unknown block.
+    #[test]
+    fn a_second_layer_is_checked_pair_by_pair() {
+        let slab = "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, \
+                    8, 16)]))])";
+        let files: Vec<(&str, &str)> = game_content::test_support::CORE_BLOCK_FILES
+            .iter()
+            .copied()
+            .chain([("test_oak_slab.ron", slab)])
+            .collect();
+        let registry = game_content::load_core_pack(
+            game_content::test_support::CORE_DIR,
+            game_content::test_support::CORE_MANIFEST,
+            &files,
+        )
+        .unwrap();
+        let id = |key: &str| {
+            registry
+                .resolve_name(key)
+                .and_then(|full| registry.id_of(&full))
+                .unwrap()
+        };
+        let (stone, oak) = (
+            id("mossholm:cobblestone_slab[slab=bottom]"),
+            id("mossholm:test_oak_slab[slab=top]"),
+        );
+        let local = LocalPos::new(1, 2, 3).unwrap();
+        let encoded = |chunk: &ChunkStorage| {
+            ChunkPayload::Encoded(
+                EncodedChunk::try_from(chunk.encode_compressed().unwrap()).unwrap(),
+            )
+        };
+        let mut blocks = ChunkStorage::default();
+        blocks.set(local, stone);
+        let mut parts = ChunkStorage::default();
+        parts.set(local, oak);
+        let received =
+            decode_cells(ORIGIN, &encoded(&blocks), Some(&encoded(&parts)), &registry).unwrap();
+        assert_eq!(received.parts.as_ref().map(|p| p.get(local)), Some(oak));
+        let air = ChunkPayload::Uniform(BlockId::AIR);
+        let received = decode_cells(ORIGIN, &encoded(&blocks), Some(&air), &registry).unwrap();
+        assert!(received.parts.is_none(), "a layer of air is no layer");
+        // The oak half over air, and the stone half under a stone half: no cell.
+        for (first, second) in [(BlockId::AIR, oak), (stone, stone)] {
+            let mut blocks = ChunkStorage::default();
+            blocks.set(local, first);
+            let mut parts = ChunkStorage::default();
+            parts.set(local, second);
+            assert_eq!(
+                decode_cells(ORIGIN, &encoded(&blocks), Some(&encoded(&parts)), &registry)
+                    .map(|_| ()),
+                Err(ChunkError::InvalidCell)
+            );
+        }
+        let unknown = BlockId(u16::try_from(registry.len()).unwrap());
+        assert_eq!(
+            decode_cells(
+                ORIGIN,
+                &encoded(&blocks),
+                Some(&ChunkPayload::Uniform(unknown)),
+                &registry
+            )
+            .map(|_| ()),
+            Err(ChunkError::UnknownBlock(unknown))
+        );
     }
 
     #[test]

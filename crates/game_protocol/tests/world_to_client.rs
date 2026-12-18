@@ -12,8 +12,10 @@ use serde::Serialize;
 use wire::{encode, hex};
 
 /// Largest encoded message: variant (1) + 3 × i32 varint (5 each) + u32 varint (5) +
-/// payload variant (1) + length varint of 65 825 (3) + 65 825 bytes.
-const MAX_ENCODED_SIZE: usize = 1 + 15 + 5 + 1 + 3 + MAX_CHUNK_PAYLOAD_LEN;
+/// payload variant (1) + length varint of 65 825 (3) + 65 825 bytes, then the second layer
+/// (step M4): option tag (1) and a payload as large.
+const MAX_ENCODED_SIZE: usize =
+    1 + 15 + 5 + (1 + 3 + MAX_CHUNK_PAYLOAD_LEN) + (1 + 1 + 3 + MAX_CHUNK_PAYLOAD_LEN);
 
 #[expect(
     clippy::unwrap_used,
@@ -32,12 +34,17 @@ fn message() -> impl Strategy<Value = WorldToClient> {
         any::<u16>().prop_map(|b| ChunkPayload::Uniform(BlockId(b))),
         proptest::collection::vec(any::<u8>(), 0..512).prop_map(encoded),
     ];
+    let parts = proptest::option::of(prop_oneof![
+        any::<u16>().prop_map(|b| ChunkPayload::Uniform(BlockId(b))),
+        proptest::collection::vec(any::<u8>(), 0..512).prop_map(encoded),
+    ]);
     prop_oneof![
-        (chunk_pos(), any::<u32>(), payload).prop_map(|(pos, rev, payload)| {
+        (chunk_pos(), any::<u32>(), payload, parts).prop_map(|(pos, rev, payload, parts)| {
             WorldToClient::ChunkData {
                 pos,
                 revision: ChunkRevision(rev),
                 payload,
+                parts,
             }
         }),
         chunk_pos().prop_map(|pos| WorldToClient::ChunkUnload { pos }),
@@ -54,7 +61,7 @@ proptest! {
     }
 }
 
-fn max_chunk_data(payload: ChunkPayload) -> WorldToClient {
+fn max_chunk_data(payload: ChunkPayload, parts: Option<ChunkPayload>) -> WorldToClient {
     WorldToClient::ChunkData {
         pos: ChunkPos {
             x: i32::MIN,
@@ -63,12 +70,16 @@ fn max_chunk_data(payload: ChunkPayload) -> WorldToClient {
         },
         revision: ChunkRevision(u32::MAX),
         payload,
+        parts,
     }
 }
 
 #[test]
 fn largest_message_round_trips_at_max_size() {
-    let msg = max_chunk_data(encoded(vec![0xab; MAX_CHUNK_PAYLOAD_LEN]));
+    let msg = max_chunk_data(
+        encoded(vec![0xab; MAX_CHUNK_PAYLOAD_LEN]),
+        Some(encoded(vec![0xcd; MAX_CHUNK_PAYLOAD_LEN])),
+    );
     let bytes = encode(&msg);
     assert_eq!(bytes.len(), MAX_ENCODED_SIZE);
     assert_eq!(postcard::from_bytes::<WorldToClient>(&bytes).unwrap(), msg);
@@ -92,6 +103,7 @@ enum RawWorldToClient {
         pos: ChunkPos,
         revision: ChunkRevision,
         payload: RawPayload,
+        parts: Option<RawPayload>,
     },
 }
 
@@ -107,6 +119,17 @@ fn raw_chunk_data(len: usize) -> Vec<u8> {
         pos: ChunkPos { x: -1, y: 2, z: -3 },
         revision: ChunkRevision(9),
         payload: RawPayload::Encoded(vec![0x5a; len]),
+        parts: None,
+    })
+}
+
+/// A chunk whose second layer (step M4) is `len` bytes long, the blocks one byte.
+fn raw_chunk_data_with_parts(len: usize) -> Vec<u8> {
+    encode(&RawWorldToClient::ChunkData {
+        pos: ChunkPos { x: -1, y: 2, z: -3 },
+        revision: ChunkRevision(9),
+        payload: RawPayload::Encoded(vec![1]),
+        parts: Some(RawPayload::Encoded(vec![0x5a; len])),
     })
 }
 
@@ -116,6 +139,7 @@ fn forged_layout_matches_the_real_one() {
         pos: ChunkPos { x: -1, y: 2, z: -3 },
         revision: ChunkRevision(9),
         payload: encoded(vec![0x5a; MAX_CHUNK_PAYLOAD_LEN]),
+        parts: None,
     };
     assert_eq!(raw_chunk_data(MAX_CHUNK_PAYLOAD_LEN), encode(&real));
 }
@@ -126,6 +150,19 @@ fn payload_over_the_bound_is_rejected() {
     // The bound rejects it (a custom serde error), not some unrelated layout error.
     assert_eq!(
         postcard::from_bytes::<WorldToClient>(&bytes),
+        Err(postcard::Error::SerdeDeCustom)
+    );
+}
+
+/// Step M4: the second layer is bounded like the blocks.
+#[test]
+fn a_second_layer_over_the_bound_is_rejected() {
+    let at_bound = raw_chunk_data_with_parts(MAX_CHUNK_PAYLOAD_LEN);
+    assert!(postcard::from_bytes::<WorldToClient>(&at_bound).is_ok());
+    assert_eq!(
+        postcard::from_bytes::<WorldToClient>(&raw_chunk_data_with_parts(
+            MAX_CHUNK_PAYLOAD_LEN + 1
+        )),
         Err(postcard::Error::SerdeDeCustom)
     );
 }
@@ -148,7 +185,10 @@ fn declared_length_past_the_input_is_rejected() {
 
 #[test]
 fn truncated_message_is_an_error_not_a_panic() {
-    let bytes = encode(&max_chunk_data(encoded(vec![7; 40])));
+    let bytes = encode(&max_chunk_data(
+        encoded(vec![7; 40]),
+        Some(ChunkPayload::Uniform(BlockId(9))),
+    ));
     for cut in 0..bytes.len() {
         assert!(postcard::from_bytes::<WorldToClient>(&bytes[..cut]).is_err());
     }
@@ -156,9 +196,12 @@ fn truncated_message_is_an_error_not_a_panic() {
 
 #[test]
 fn unknown_variants_are_rejected() {
-    // WorldToClient variant 7 does not exist (2, 3 and 4: `tests/edit_messages.rs`; 5 is
-    // `CommandReply`, protocol v12, and 6 `CommandNames`, v13: `tests/command_messages.rs`).
-    assert!(postcard::from_bytes::<WorldToClient>(&[7, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // WorldToClient variant 8 does not exist (2, 3, 4 and 7, `CellChanged` since step M4:
+    // `tests/edit_messages.rs`; 5 is `CommandReply`, protocol v12, and 6 `CommandNames`,
+    // v13: `tests/command_messages.rs`).
+    assert!(postcard::from_bytes::<WorldToClient>(&[8, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // ChunkData whose second layer has option tag 2 (neither `None` nor `Some`).
+    assert!(postcard::from_bytes::<WorldToClient>(&[0, 0, 0, 0, 0, 0, 0, 2]).is_err());
     // ChunkPayload variant 2 does not exist.
     assert!(postcard::from_bytes::<WorldToClient>(&[0, 0, 0, 0, 0, 2, 0]).is_err());
 }
@@ -174,6 +217,7 @@ fn golden_wire_format() {
                 pos: ChunkPos::default(),
                 revision: ChunkRevision(0),
                 payload: ChunkPayload::Uniform(BlockId::AIR),
+                parts: None,
             },
         ),
         (
@@ -186,6 +230,7 @@ fn golden_wire_format() {
                 },
                 revision: ChunkRevision(200),
                 payload: ChunkPayload::Uniform(BlockId(300)),
+                parts: None,
             },
         ),
         (
@@ -194,6 +239,16 @@ fn golden_wire_format() {
                 pos: ChunkPos { x: 2, y: 0, z: -2 },
                 revision: ChunkRevision(1),
                 payload: encoded(ChunkStorage::Uniform(BlockId(5)).encode()),
+                parts: None,
+            },
+        ),
+        (
+            "uniform block 4 with a uniform second layer of block 8",
+            WorldToClient::ChunkData {
+                pos: ChunkPos { x: 0, y: 1, z: 0 },
+                revision: ChunkRevision(3),
+                payload: ChunkPayload::Uniform(BlockId(4)),
+                parts: Some(ChunkPayload::Uniform(BlockId(8))),
             },
         ),
         (

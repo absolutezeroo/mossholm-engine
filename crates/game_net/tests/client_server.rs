@@ -307,6 +307,7 @@ fn world_messages_reach_the_client_in_order() {
         pos: ChunkPos { x: 1, y: -2, z: 3 },
         revision: ChunkRevision(4),
         payload: ChunkPayload::Encoded(EncodedChunk::try_from(vec![9; 5000]).unwrap()),
+        parts: None,
     };
     let sent = vec![
         big,
@@ -314,6 +315,7 @@ fn world_messages_reach_the_client_in_order() {
             pos: ChunkPos { x: 0, y: 0, z: 0 },
             revision: ChunkRevision(0),
             payload: ChunkPayload::Uniform(BlockId(0)),
+            parts: None,
         },
         WorldToClient::ChunkUnload {
             pos: ChunkPos { x: 1, y: -2, z: 3 },

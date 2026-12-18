@@ -135,6 +135,13 @@ impl BlockRegistry {
         })
     }
 
+    /// Whether `cell` is in its one form (`normalize_cell` gives it back unchanged): what a
+    /// receiver checks a cell from the network against (step M4).
+    #[must_use]
+    pub fn is_normal_cell(&self, cell: Cell) -> bool {
+        self.normalize_cell(cell.first, cell.second) == Some(cell)
+    }
+
     /// What `cell` collides with: its block's collision, or its two parts' together.
     #[must_use]
     pub fn cell_collision(&self, cell: Cell) -> Cow<'_, Shape> {

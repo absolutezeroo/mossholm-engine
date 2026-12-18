@@ -280,7 +280,7 @@ pub fn selection_in<'r>(
 /// Whether `hit` (1/256 of the aimed cell per axis, 255 its far side) lies on `face` of one of
 /// the aimed cell's selection boxes (`selection`), within [`HIT_TOLERANCE`] (air has none:
 /// never).
-fn hit_on_selection(selection: &Shape, face: Face, hit: [u8; 3]) -> bool {
+pub(super) fn hit_on_selection(selection: &Shape, face: Face, hit: [u8; 3]) -> bool {
     let (axis, positive) = face_axis(face);
     // Sixteenths to 1/256, the cell's far side written 255.
     let units = |sixteenths: u8| (i32::from(sixteenths) * 16).min(255);

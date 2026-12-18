@@ -18,15 +18,17 @@ use wire::{encode, hex};
 /// `tests/command_messages.rs`): variant (1) + seq u32 varint (5) + edit variant (1) +
 /// 3 × i32 varint (15) + face (1) + u16 varint (3) + the aim (protocol v14): hit (3 raw
 /// bytes), yaw u16 varint (3), pitch i16 zigzag varint (3) and sneak (1, step M1).
-/// `ChunkAck` = variant (1) + u16 varint (3) is smaller.
+/// `ChunkAck` = variant (1) + u16 varint (3) and an `Edit::BreakPart` (step M4: 1 + 5 + 1 +
+/// 15 + face 1 + hit 3) are smaller.
 const MAX_INTENT_SIZE: usize = 1 + 5 + 1 + 15 + 1 + 3 + 3 + 3 + 3 + 1;
 const MAX_CHUNK_ACK_SIZE: usize = 1 + 3;
 /// `SetViewDistance` and `WorldToClient::ViewDistance`: variant (1) + one raw byte (postcard
 /// writes a `u8` as is, never as a varint).
 const VIEW_DISTANCE_SIZE: usize = 1 + 1;
 /// Largest edit `WorldToClient`: `EditAck` = variant (1) + seq (5) + result variant (1) +
-/// pos (15) + block (3); `BlockChanged` = 1 + 15 + 3 + 5 is smaller.
-const MAX_EDIT_WORLD_SIZE: usize = 1 + 5 + 1 + 15 + 3;
+/// pos (15) + block (3) + second part (3, step M4); `CellChanged` = 1 + 15 + 3 + 3 + 5 and
+/// `BlockChanged` = 1 + 15 + 3 + 5 are smaller.
+const MAX_EDIT_WORLD_SIZE: usize = 1 + 5 + 1 + 15 + 3 + 3;
 
 fn block_pos() -> impl Strategy<Value = BlockPos> {
     (any::<i32>(), any::<i32>(), any::<i32>()).prop_map(|(x, y, z)| BlockPos::new(x, y, z))
@@ -66,15 +68,21 @@ fn edit() -> impl Strategy<Value = Edit> {
                 aim,
             }
         }),
+        (block_pos(), face(), any::<[u8; 3]>()).prop_map(|(block, face, hit)| Edit::BreakPart {
+            block,
+            face,
+            hit
+        }),
     ]
 }
 
 fn world_edit_message() -> impl Strategy<Value = WorldToClient> {
     let result = prop_oneof![
         Just(EditResult::Accepted),
-        (block_pos(), any::<u16>()).prop_map(|(pos, b)| EditResult::Rejected {
+        (block_pos(), any::<u16>(), any::<u16>()).prop_map(|(pos, b, s)| EditResult::Rejected {
             pos,
             actual: BlockId(b),
+            actual_second: BlockId(s),
         }),
     ];
     prop_oneof![
@@ -86,6 +94,14 @@ fn world_edit_message() -> impl Strategy<Value = WorldToClient> {
             }
         }),
         (any::<u32>(), result).prop_map(|(seq, result)| WorldToClient::EditAck { seq, result }),
+        (block_pos(), any::<u16>(), any::<u16>(), any::<u32>()).prop_map(
+            |(pos, first, second, rev)| WorldToClient::CellChanged {
+                pos,
+                first: BlockId(first),
+                second: BlockId(second),
+                revision: ChunkRevision(rev),
+            }
+        ),
     ]
 }
 
@@ -164,6 +180,7 @@ fn largest_messages_hit_the_max_size() {
         result: EditResult::Rejected {
             pos: MIN,
             actual: BlockId(u16::MAX),
+            actual_second: BlockId(u16::MAX),
         },
     };
     assert_eq!(encode(&ack).len(), MAX_EDIT_WORLD_SIZE);
@@ -183,8 +200,10 @@ fn invalid_bytes_are_rejected() {
     assert!(postcard::from_bytes::<ClientIntent>(&[1, 0x80, 0x80, 0x04]).is_err());
     // ChunkAck without its count.
     assert!(postcard::from_bytes::<ClientIntent>(&[1]).is_err());
-    // EditRequest, seq 0, Edit variant 2 does not exist.
-    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 2, 0, 0, 0]).is_err());
+    // EditRequest, seq 0, Edit variant 3 does not exist (2 is `BreakPart`, step M4).
+    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 3, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // EditRequest, seq 0, BreakPart at (0, 0, 0), face 0, a hit of two bytes only.
+    assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 2, 0, 0, 0, 0, 1, 2]).is_err());
     // EditRequest, seq 0, Place at (0, 0, 0), face 6 does not exist.
     assert!(postcard::from_bytes::<ClientIntent>(&[0, 0, 1, 0, 0, 0, 6, 1]).is_err());
     // EditRequest, seq 0, Break, x = a 6-byte varint (overflows i32).
@@ -213,6 +232,7 @@ fn truncated_messages_are_errors_not_panics() {
         result: EditResult::Rejected {
             pos: BlockPos::new(-5, 300, 1 << 20),
             actual: BlockId(1000),
+            actual_second: BlockId::AIR,
         },
     });
     for cut in 0..ack.len() {
@@ -307,6 +327,17 @@ fn golden_wire_format() {
                 },
             },
         ),
+        (
+            "break the part of (1, -2, 3) hit on +X at (255, 64, 128), seq 9",
+            ClientIntent::EditRequest {
+                seq: 9,
+                edit: Edit::BreakPart {
+                    block: BlockPos::new(1, -2, 3),
+                    face: Face::PosX,
+                    hit: [255, 64, 128],
+                },
+            },
+        ),
         ("chunk ack of 1", ClientIntent::ChunkAck { count: 1 }),
         ("chunk ack of 300", ClientIntent::ChunkAck { count: 300 }),
         (
@@ -335,18 +366,28 @@ fn golden_wire_format() {
             },
         ),
         (
-            "ack seq 1 rejected, (0, -1, 0) is block 2",
+            "ack seq 1 rejected, (0, -1, 0) is block 2 with block 3 as its second part",
             WorldToClient::EditAck {
                 seq: 1,
                 result: EditResult::Rejected {
                     pos: BlockPos::new(0, -1, 0),
                     actual: BlockId(2),
+                    actual_second: BlockId(3),
                 },
             },
         ),
         (
             "view distance is 8",
             WorldToClient::ViewDistance { chunks: 8 },
+        ),
+        (
+            "cell (4, 0, -4) holds blocks 6 and 7, revision 2",
+            WorldToClient::CellChanged {
+                pos: BlockPos::new(4, 0, -4),
+                first: BlockId(6),
+                second: BlockId(7),
+                revision: ChunkRevision(2),
+            },
         ),
     ];
     let mut dump = String::new();

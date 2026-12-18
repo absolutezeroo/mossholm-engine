@@ -33,6 +33,15 @@ pub enum Edit {
         block: BlockId,
         aim: PlaceAim,
     },
+    /// Break the part of the cell `block` a hit on `face` at `hit` (1/256 of the cell per
+    /// axis, as `PlaceAim::hit`) lands on (step M4, ADR 0036 amendment: a cell holding two
+    /// slabs of different materials, each broken on its own; `game_sim::part_at`). Sent for
+    /// a mixed cell; a plain `Break` of a mixed cell is refused.
+    BreakPart {
+        block: BlockPos,
+        face: Face,
+        hit: [u8; 3],
+    },
 }
 
 /// How a placement was aimed (protocol v14, step B1-7, ADR 0033): the player's choice; the
@@ -86,7 +95,7 @@ impl Edit {
     #[must_use]
     pub const fn targeted(self) -> BlockPos {
         match self {
-            Self::Break { block } => block,
+            Self::Break { block } | Self::BreakPart { block, .. } => block,
             Self::Place { against, .. } => against,
         }
     }
@@ -144,6 +153,11 @@ pub enum EditResult {
     /// names nothing the message did not), and `actual` the server's block there. The client
     /// restores the cells it predicted itself. `actual` is air when the server holds no block at
     /// `pos` (outside the world or not loaded) or the client was not sent that chunk: the
-    /// client holds none either, so it writes nothing.
-    Rejected { pos: BlockPos, actual: BlockId },
+    /// client holds none either, so it writes nothing. `actual_second` is the second part of
+    /// a mixed cell there (step M4, ADR 0036 amendment), air otherwise.
+    Rejected {
+        pos: BlockPos,
+        actual: BlockId,
+        actual_second: BlockId,
+    },
 }

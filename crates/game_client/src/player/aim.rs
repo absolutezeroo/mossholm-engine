@@ -351,7 +351,7 @@ mod tests {
             );
             (
                 edit,
-                result.map(|applied| (applied.pos, applied.old, applied.new)),
+                result.map(|applied| (applied.pos, applied.old.first, applied.new.first)),
             )
         };
         let replaced = Ok((BlockPos::new(0, 1, 0), plant, stone));

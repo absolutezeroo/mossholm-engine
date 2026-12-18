@@ -34,6 +34,7 @@ fn encoded_cache() -> ChunkMessages {
                 pos,
                 revision: ChunkRevision(0),
                 payload: ChunkPayload::Encoded(bytes.clone()),
+                parts: None,
             };
             (pos, message)
         })
@@ -373,4 +374,27 @@ fn wiggling_links_never_exceed_the_table_caps() {
             .collect()
     }
     assert_eq!(run(), run(), "deterministic");
+}
+
+/// Step M4 (review): a chunk's second layer counts against the byte budget like its blocks.
+#[test]
+fn a_second_layer_counts_against_the_byte_budget() {
+    let bytes =
+        |len| ChunkPayload::Encoded(game_protocol::EncodedChunk::try_from(vec![0; len]).unwrap());
+    let chunk = |payload, parts| WorldToClient::ChunkData {
+        pos: ChunkPos::new(0, 0, 0),
+        revision: ChunkRevision(0),
+        payload,
+        parts,
+    };
+    let uniform = ChunkPayload::Uniform(game_voxel::BlockId(1));
+    let alone = message_cost(&chunk(bytes(100), None));
+    assert_eq!(
+        message_cost(&chunk(bytes(100), Some(bytes(40)))),
+        alone + 40
+    );
+    assert_eq!(
+        message_cost(&chunk(uniform.clone(), Some(bytes(40)))),
+        message_cost(&chunk(uniform, None)) + 40
+    );
 }

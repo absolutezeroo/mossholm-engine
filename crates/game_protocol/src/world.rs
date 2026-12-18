@@ -32,6 +32,10 @@ pub enum WorldToClient {
         pos: ChunkPos,
         revision: ChunkRevision,
         payload: ChunkPayload,
+        /// The chunk's second layer, when one of its cells holds two parts (step M4, ADR 0036
+        /// amendment: mixed slabs): the second part of each cell, air elsewhere. Checked like
+        /// `payload`.
+        parts: Option<ChunkPayload>,
     },
     /// The client may forget this chunk. Idempotent: unloading an unknown chunk is not an
     /// error.
@@ -68,6 +72,17 @@ pub enum WorldToClient {
     CommandNames {
         first: bool,
         names: crate::CommandNamesPart,
+    },
+    /// Cell `pos` now holds two parts, `first` and `second` (step M4, ADR 0036 amendment: a
+    /// slab of another material in a slab's empty half); its chunk is now at `revision`, as
+    /// `BlockChanged`. Sent instead of `BlockChanged` when the cell written is mixed (a
+    /// `BlockChanged` writes a single block, clearing a second part). Decoding validates
+    /// nothing: the client resolves both ids and normalizes the pair.
+    CellChanged {
+        pos: BlockPos,
+        first: BlockId,
+        second: BlockId,
+        revision: ChunkRevision,
     },
 }
 

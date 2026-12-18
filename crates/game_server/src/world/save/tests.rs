@@ -25,6 +25,7 @@ fn messages_with(pos: ChunkPos, revision: u32, block: u16) -> ChunkMessages {
             pos,
             revision: ChunkRevision(revision),
             payload: ChunkPayload::Uniform(BlockId(block)),
+            parts: None,
         },
     )]))
 }
@@ -64,6 +65,7 @@ fn record(pos: BlockPos, revision: u32) -> EditRecord {
         pos,
         revision: ChunkRevision(revision),
         block: BlockId::AIR,
+        second: game_voxel::BlockId::AIR,
     }
 }
 
@@ -453,6 +455,24 @@ fn an_edit_outside_the_saved_world_halts_the_saves() {
     );
     assert!(saves.halted());
     assert!(!saves.accepts_edits());
+    assert_eq!(saves.queued_edits(), 0);
+}
+
+/// Step M4: a mixed cell cannot be journaled before step M5; journaled as its first part
+/// alone it would come back a single block, so the saves halt instead (nothing makes one
+/// yet: `game_sim::try_edit` refuses a mixed placement).
+#[test]
+fn a_mixed_cell_halts_the_saves_until_the_journal_carries_it() {
+    let mut saves = ChunkSaves::default();
+    saves.record(
+        [EditRecord {
+            second: BlockId(7),
+            ..record(BlockPos::new(0, 0, 0), 1)
+        }],
+        DEFAULT_CHECKPOINT_EDITS,
+        Tick(0),
+    );
+    assert!(saves.halted());
     assert_eq!(saves.queued_edits(), 0);
 }
 

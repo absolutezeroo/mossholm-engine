@@ -1,7 +1,8 @@
 //! Predicted block edits (ADR 0014, Minecraft's sequence model): the client applies its edit
 //! at once, sends it with an increasing `seq`, and keeps the prediction until the server
 //! acknowledges that `seq`. Meanwhile, a server change to a predicted cell is remembered, not
-//! shown; once no prediction covers the cell, the client shows the server's block.
+//! shown; once no prediction covers the cell, the client shows the server's cell (its block,
+//! or its two parts: step M4, ADR 0036 amendment).
 //!
 //! On the ordered `World` channel the server sends an edit's `BlockChanged` before its
 //! `EditAck`, so after an accepted ack the remembered block *is* the prediction (nothing
@@ -11,9 +12,8 @@
 use std::collections::{HashMap, VecDeque};
 
 use bevy::prelude::*;
-use game_protocol::EditResult;
 use game_sim::Applied;
-use game_voxel::{BlockId, BlockPos, ChunkPos};
+use game_voxel::{BlockPos, Cell, ChunkPos};
 
 /// Edits awaiting their ack. The client's cooldown allows one edit per 6 ticks, so a full
 /// list means the server stopped answering: the client stops predicting.
@@ -24,8 +24,8 @@ pub struct PredictedEdits {
     next_seq: u32,
     /// `(seq, cell)` in send order, so in ack order.
     pending: VecDeque<(u32, BlockPos)>,
-    /// The server's block under each predicted cell.
-    server: HashMap<BlockPos, BlockId>,
+    /// The server's cell under each predicted cell.
+    server: HashMap<BlockPos, Cell>,
 }
 
 impl PredictedEdits {
@@ -49,26 +49,32 @@ impl PredictedEdits {
         seq
     }
 
-    /// The server set `pos` to `block`: whether the world should show it now (`false` while
-    /// a prediction covers `pos`; the block is remembered for when it ends).
-    pub fn server_changed(&mut self, pos: BlockPos, block: BlockId) -> bool {
+    /// The server set `pos` to `cell`: whether the world should show it now (`false` while
+    /// a prediction covers `pos`; the cell is remembered for when it ends).
+    pub fn server_changed(&mut self, pos: BlockPos, cell: Cell) -> bool {
         match self.server.get_mut(&pos) {
             Some(known) => {
-                *known = block;
+                *known = cell;
                 false
             }
             None => true,
         }
     }
 
-    /// The server answered `seq`: ends it and every older prediction (an older one without
-    /// ack was dropped by the server's per-frame cap). Returns the cells no prediction covers
-    /// any more, with the server's block to show there. An unknown `seq` changes nothing.
-    pub fn acknowledge(&mut self, seq: u32, result: EditResult) -> Vec<(BlockPos, BlockId)> {
+    /// The server answered `seq`, refusing it with its cell `refused` names (`None`: accepted,
+    /// or a refusal whose cell the caller could not trust): ends it and every older prediction
+    /// (an older one without ack was dropped by the server's per-frame cap). Returns the cells
+    /// no prediction covers any more, with the server's cell to show there. An unknown `seq`
+    /// changes nothing.
+    pub fn acknowledge(
+        &mut self,
+        seq: u32,
+        refused: Option<(BlockPos, Cell)>,
+    ) -> Vec<(BlockPos, Cell)> {
         let Some(last) = self.pending.iter().position(|&(s, _)| s == seq) else {
             return Vec::new();
         };
-        if let EditResult::Rejected { pos, actual } = result
+        if let Some((pos, actual)) = refused
             && let Some(known) = self.server.get_mut(&pos)
         {
             *known = actual;
@@ -92,6 +98,8 @@ impl PredictedEdits {
 
 #[cfg(test)]
 mod tests {
+    use game_voxel::BlockId;
+
     use super::*;
 
     const STONE: BlockId = BlockId(1);
@@ -100,7 +108,15 @@ mod tests {
     const Q: BlockPos = BlockPos::new(4, 5, 6);
 
     fn applied(pos: BlockPos, old: BlockId, new: BlockId) -> Applied {
-        Applied { pos, old, new }
+        Applied {
+            pos,
+            old: Cell::single(old),
+            new: Cell::single(new),
+        }
+    }
+
+    fn one(block: BlockId) -> Cell {
+        Cell::single(block)
     }
 
     #[test]
@@ -108,23 +124,22 @@ mod tests {
         let mut edits = PredictedEdits::default();
         let seq = edits.predict(applied(P, STONE, BlockId::AIR));
         // The server's own BlockChanged comes first, under the prediction.
-        assert!(!edits.server_changed(P, BlockId::AIR));
-        assert_eq!(
-            edits.acknowledge(seq, EditResult::Accepted),
-            [(P, BlockId::AIR)]
+        assert!(!edits.server_changed(P, one(BlockId::AIR)));
+        assert_eq!(edits.acknowledge(seq, None), [(P, one(BlockId::AIR))]);
+        assert!(
+            edits.server_changed(P, one(STONE)),
+            "no prediction left on P"
         );
-        assert!(edits.server_changed(P, STONE), "no prediction left on P");
     }
 
     #[test]
     fn rejected_edit_restores_the_server_block() {
         let mut edits = PredictedEdits::default();
         let seq = edits.predict(applied(P, BlockId::AIR, STONE));
-        let rejected = EditResult::Rejected {
-            pos: P,
-            actual: DIRT,
-        };
-        assert_eq!(edits.acknowledge(seq, rejected), [(P, DIRT)]);
+        assert_eq!(
+            edits.acknowledge(seq, Some((P, one(DIRT)))),
+            [(P, one(DIRT))]
+        );
     }
 
     #[test]
@@ -134,10 +149,10 @@ mod tests {
         let second = edits.predict(applied(P, BlockId::AIR, DIRT));
         assert_eq!(second, first + 1);
         // Someone else's change and the first edit's change: remembered, not shown.
-        assert!(!edits.server_changed(P, BlockId::AIR));
-        assert_eq!(edits.acknowledge(first, EditResult::Accepted), []);
-        assert!(!edits.server_changed(P, DIRT));
-        assert_eq!(edits.acknowledge(second, EditResult::Accepted), [(P, DIRT)]);
+        assert!(!edits.server_changed(P, one(BlockId::AIR)));
+        assert_eq!(edits.acknowledge(first, None), []);
+        assert!(!edits.server_changed(P, one(DIRT)));
+        assert_eq!(edits.acknowledge(second, None), [(P, one(DIRT))]);
     }
 
     #[test]
@@ -145,10 +160,10 @@ mod tests {
         let mut edits = PredictedEdits::default();
         let dropped = edits.predict(applied(P, STONE, BlockId::AIR));
         let answered = edits.predict(applied(Q, STONE, BlockId::AIR));
-        assert_eq!(edits.acknowledge(answered + 7, EditResult::Accepted), []);
-        let restored = edits.acknowledge(answered, EditResult::Accepted);
-        assert_eq!(restored, [(P, STONE), (Q, STONE)]);
-        assert_eq!(edits.acknowledge(dropped, EditResult::Accepted), []);
+        assert_eq!(edits.acknowledge(answered + 7, None), []);
+        let restored = edits.acknowledge(answered, None);
+        assert_eq!(restored, [(P, one(STONE)), (Q, one(STONE))]);
+        assert_eq!(edits.acknowledge(dropped, None), []);
     }
 
     #[test]
@@ -156,8 +171,32 @@ mod tests {
         let mut edits = PredictedEdits::default();
         let seq = edits.predict(applied(P, STONE, BlockId::AIR));
         edits.chunk_replaced(P.chunk());
-        assert!(edits.server_changed(P, DIRT));
-        assert_eq!(edits.acknowledge(seq, EditResult::Accepted), []);
+        assert!(edits.server_changed(P, one(DIRT)));
+        assert_eq!(edits.acknowledge(seq, None), []);
+    }
+
+    /// Step M4: a mixed cell under a prediction (one of its slabs broken) comes back whole
+    /// when the server refuses, and the server's mixed cell is shown once accepted.
+    #[test]
+    fn a_mixed_cell_is_kept_whole_under_a_prediction() {
+        let mixed = Cell {
+            first: STONE,
+            second: DIRT,
+        };
+        let mut edits = PredictedEdits::default();
+        let seq = edits.predict(Applied {
+            pos: P,
+            old: mixed,
+            new: one(STONE),
+        });
+        assert_eq!(edits.acknowledge(seq, Some((P, mixed))), [(P, mixed)]);
+        let seq = edits.predict(Applied {
+            pos: P,
+            old: one(STONE),
+            new: mixed,
+        });
+        assert!(!edits.server_changed(P, mixed));
+        assert_eq!(edits.acknowledge(seq, None), [(P, mixed)]);
     }
 
     #[test]

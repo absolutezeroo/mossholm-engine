@@ -43,11 +43,14 @@ use game_sim::{
     Applied, EDIT_COOLDOWN_TICKS, EDIT_REACH, EYE_HEIGHT, EditCooldown, EditError, Tick,
     VoxelWorld, try_edit,
 };
-use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
+use game_voxel::{
+    Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos,
+};
 
 use crate::streaming::ChunkStream;
 use crate::world::{
     ChunkMessages, ChunkResidency, ChunkSaves, EditRecord, ModifiedCaps, chunk_payload,
+    parts_payload,
 };
 
 /// Default edit requests one connection may send in a burst. An honest client sends at most
@@ -311,15 +314,16 @@ fn refresh_cached_payload(messages: &mut ChunkMessages, world: &VoxelWorld, pos:
     let Some(chunk) = world.chunk(pos) else {
         return false;
     };
-    let Some(WorldToClient::ChunkData { payload, .. }) = messages.0.get_mut(&pos) else {
+    let Some(WorldToClient::ChunkData { payload, parts, .. }) = messages.0.get_mut(&pos) else {
         return false;
     };
-    match chunk_payload(chunk) {
-        Ok(fresh) => {
+    match (chunk_payload(chunk), parts_payload(world, pos)) {
+        (Ok(fresh), Ok(fresh_parts)) => {
             *payload = fresh;
+            *parts = fresh_parts;
             true
         }
-        Err(_) => false,
+        _ => false,
     }
 }
 
@@ -474,7 +478,7 @@ impl FrameEdits {
     /// The change of `pos` to `block`, applied to the world: its chunk's revision bumped (the
     /// cached payload is re-encoded once per frame, [`FrameEdits::encode`]) and its record
     /// kept for the journal and the `BlockChanged`. The caller checked the chunk is cached.
-    fn record(&mut self, messages: &mut ChunkMessages, pos: BlockPos, block: BlockId) {
+    fn record(&mut self, messages: &mut ChunkMessages, pos: BlockPos, cell: Cell) {
         let chunk = pos.chunk();
         match messages.bump_revision(chunk) {
             Some(revision) => {
@@ -482,7 +486,8 @@ impl FrameEdits {
                 self.records.push(EditRecord {
                     pos,
                     revision,
-                    block,
+                    block: cell.first,
+                    second: cell.second,
                 });
             }
             None => {
@@ -584,7 +589,7 @@ impl FrameEdits {
         debug!(?pos, ?old, "block broken for want of a support");
         // As an edit: the chunk must not unload before the break is saved.
         residency.mark_modified_by(chunk, None);
-        self.record(messages, pos, BlockId::AIR);
+        self.record(messages, pos, Cell::single(BlockId::AIR));
         updates.changed(world, registry, pos);
     }
 
@@ -650,26 +655,39 @@ impl FrameEdits {
         self.acks.iter().map(move |&(link, seq, rejected)| {
             let result = match rejected {
                 None => EditResult::Accepted,
-                Some(pos) => EditResult::Rejected {
-                    pos,
-                    actual: if holds(link, pos.chunk()) {
-                        world.block(pos).unwrap_or(BlockId::AIR)
-                    } else {
-                        BlockId::AIR
-                    },
-                },
+                Some(pos) => {
+                    let actual = holds(link, pos.chunk())
+                        .then(|| world.cell(pos))
+                        .flatten()
+                        .unwrap_or(Cell::single(BlockId::AIR));
+                    EditResult::Rejected {
+                        pos,
+                        actual: actual.first,
+                        actual_second: actual.second,
+                    }
+                }
             };
             (link, WorldToClient::EditAck { seq, result })
         })
     }
 }
 
-/// The `BlockChanged` of an accepted edit, built when it is sent.
+/// The `BlockChanged` of an accepted edit, built when it is sent; a `CellChanged` when the
+/// cell holds two parts (step M4).
 fn block_changed(record: &EditRecord) -> WorldToClient {
-    WorldToClient::BlockChanged {
-        pos: record.pos,
-        block: record.block,
-        revision: record.revision,
+    if record.second == BlockId::AIR {
+        WorldToClient::BlockChanged {
+            pos: record.pos,
+            block: record.block,
+            revision: record.revision,
+        }
+    } else {
+        WorldToClient::CellChanged {
+            pos: record.pos,
+            first: record.block,
+            second: record.second,
+            revision: record.revision,
+        }
     }
 }
 

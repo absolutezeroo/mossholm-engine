@@ -33,7 +33,8 @@ use std::ops::Bound;
 use bevy::prelude::*;
 use game_protocol::{ChunkPayload, EncodedChunk, PayloadTooLarge, WorldToClient};
 use game_sim::Tick;
-use game_voxel::{ChunkPos, ChunkRevision, ChunkStorage, CompressError};
+use game_sim::VoxelWorld;
+use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, CompressError};
 
 use crate::streaming::{ChunkStream, Interest};
 
@@ -248,7 +249,29 @@ fn chunk_data_at(
         pos,
         revision,
         payload: chunk_payload(chunk)?,
+        // A generated chunk has no mixed cell, and none is saved before step M5.
+        parts: None,
     })
+}
+
+/// The `ChunkData` second layer of chunk `pos` in `world` (step M4, ADR 0036 amendment):
+/// `None` when it holds no mixed cell, else its second parts as a payload.
+pub(crate) fn parts_payload(
+    world: &VoxelWorld,
+    pos: ChunkPos,
+) -> Result<Option<ChunkPayload>, ChunkPayloadError> {
+    match world.second_layer(pos) {
+        Some(layer) => {
+            let mut layer = ChunkStorage::clone(layer);
+            layer.compact();
+            if matches!(layer, ChunkStorage::Uniform(BlockId::AIR)) {
+                Ok(None)
+            } else {
+                chunk_payload(&layer).map(Some)
+            }
+        }
+        None => Ok(None),
+    }
 }
 
 /// `chunk` as a `ChunkData` payload: its block id if uniform, else its zstd-compressed

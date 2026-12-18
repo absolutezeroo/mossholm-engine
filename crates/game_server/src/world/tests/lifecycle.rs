@@ -353,6 +353,7 @@ impl Model {
             pos: pos.block(local),
             revision: *revision,
             block,
+            second: game_voxel::BlockId::AIR,
         };
         self.saves
             .record([record], CHECKPOINT_EDITS, Tick(self.tick));
@@ -367,6 +368,7 @@ impl Model {
                         pos,
                         revision: *revision,
                         payload: chunk_payload(storage).unwrap(),
+                        parts: None,
                     };
                     (pos, message)
                 })

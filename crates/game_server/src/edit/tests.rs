@@ -37,7 +37,7 @@ fn editor(feet: SubBlockPos) -> Option<Editor> {
 use game_protocol::ChunkPayload;
 use game_sim::{PLAYER_HEIGHT, player_aabb};
 use game_voxel::LocalPos;
-use game_voxel::{ChunkStorage, Face, WORLD_MAX_Y};
+use game_voxel::{Cell, ChunkStorage, Face, WORLD_MAX_Y};
 
 const U: i32 = SUB_BLOCK_UNITS;
 const NOW: Tick = Tick(1_000);
@@ -62,7 +62,10 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
-    let registry = registry();
+    fixture_with(registry())
+}
+
+fn fixture_with(registry: BlockRegistry) -> Fixture {
     let stone = registry.id_of("mossholm:stone").unwrap();
     let bedrock = registry.id_of("mossholm:bedrock").unwrap();
     let mut world = VoxelWorld::default();
@@ -130,7 +133,7 @@ fn valid_break_and_place_are_applied() {
     let applied = f.edit(brk(3, 0, 0), &mut limiter).unwrap();
     assert_eq!(
         (applied.pos, applied.old, applied.new),
-        (pos, f.stone, BlockId::AIR)
+        (pos, Cell::single(f.stone), Cell::single(BlockId::AIR))
     );
     assert_eq!(f.world.block(pos), Some(BlockId::AIR));
 
@@ -304,6 +307,22 @@ fn reach_is_measured_from_the_server_eye_with_one_block_of_slack() {
         aim: game_protocol::PlaceAim::at_face_centre(Face::NegX),
     };
     f.assert_rejected(place, EditRejection::OutOfReach(far));
+    // Breaking a part (step M4): measured to its cell, as a break.
+    let part = Edit::BreakPart {
+        block: far,
+        face: Face::PosY,
+        hit: [128, 255, 128],
+    };
+    f.assert_rejected(part, EditRejection::OutOfReach(far));
+    let unloaded = BlockPos::new(0, 0, 200);
+    f.assert_rejected(
+        Edit::BreakPart {
+            block: unloaded,
+            face: Face::PosY,
+            hit: [128, 255, 128],
+        },
+        EditRejection::NotLoaded(unloaded),
+    );
 }
 
 #[test]
@@ -694,7 +713,8 @@ fn a_refusal_ack_carries_the_block_after_the_whole_frame() {
                     seq: 7,
                     result: EditResult::Rejected {
                         pos: cell,
-                        actual: BlockId::AIR
+                        actual: BlockId::AIR,
+                        actual_second: BlockId::AIR,
                     }
                 }
             ),
@@ -842,6 +862,7 @@ fn accepted_edits_are_journaled_and_nothing_is_accepted_when_not_saving() {
                     pos: cell,
                     revision: ChunkRevision(1),
                     block: BlockId::AIR,
+                    second: game_voxel::BlockId::AIR,
                 }]
             );
         }
@@ -994,5 +1015,148 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
     assert_eq!(
         q.frame.acks.last().map(|&(_, seq, pos)| (seq, pos)),
         Some((2, Some(BlockPos::new(2, 1, 0))))
+    );
+}
+
+/// The core pack plus an oak slab: two slabs of different materials (step M4).
+fn registry_with_two_slabs() -> BlockRegistry {
+    let slab = "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, \
+                16)]))])";
+    let files: Vec<(&str, &str)> = game_content::test_support::CORE_BLOCK_FILES
+        .iter()
+        .copied()
+        .chain([("test_oak_slab.ron", slab)])
+        .collect();
+    game_content::load_core_pack(
+        game_content::test_support::CORE_DIR,
+        game_content::test_support::CORE_MANIFEST,
+        &files,
+    )
+    .unwrap()
+}
+
+/// Step M4 (ADR 0036 amendment): a cell holding two slabs is sent with its second layer, a
+/// plain break of it is refused and its refusal carries both parts, a `BreakPart` breaks
+/// the part its hit lands on, leaving the other one (a single block again: `BlockChanged`,
+/// the layer gone); a change that leaves two parts is sent as `CellChanged`.
+#[test]
+fn a_mixed_cell_is_broken_a_part_at_a_time_and_sent_as_cells() {
+    let mut f = fixture_with(registry_with_two_slabs());
+    let id = |key: &str| {
+        f.registry
+            .resolve_name(key)
+            .and_then(|full| f.registry.id_of(&full))
+            .unwrap()
+    };
+    let (stone, oak) = (
+        id("mossholm:cobblestone_slab[slab=bottom]"),
+        id("mossholm:test_oak_slab[slab=top]"),
+    );
+    let mixed = Cell {
+        first: stone,
+        second: oak,
+    };
+    let cell = BlockPos::new(3, 1, 0);
+    f.world.set_cell(cell, mixed);
+    let chunk = cell.chunk();
+    assert!(
+        crate::world::parts_payload(&f.world, chunk)
+            .unwrap()
+            .is_some(),
+        "a chunk with a mixed cell is sent with its second layer"
+    );
+    let mut messages = ChunkMessages(BTreeMap::from([(
+        chunk,
+        chunk_data(chunk, f.world.chunk(chunk).unwrap()).unwrap(),
+    )]));
+    let link = Entity::from_raw_u32(1).unwrap();
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
+    let mut frame = FrameEdits::default();
+    for (seq, edit) in [
+        (1, Edit::Break { block: cell }),
+        (
+            2,
+            Edit::BreakPart {
+                block: cell,
+                face: Face::PosY,
+                hit: [128, 255, 128],
+            },
+        ),
+    ] {
+        frame.request(
+            &mut EditContext {
+                world: &mut f.world,
+                registry: &f.registry,
+                players: &[player_aabb(f.feet)],
+                residency: &mut ChunkResidency::default(),
+                caps: NO_CAP,
+                now: NOW,
+            },
+            &mut messages,
+            Requester {
+                link,
+                editor: editor(f.feet),
+                limiter: &mut limiter,
+            },
+            seq,
+            edit,
+        );
+    }
+    assert_eq!((limiter.rejected, limiter.accepted), (1, 1));
+    assert_eq!(f.world.cell(cell), Some(Cell::single(stone)));
+    assert_eq!(
+        frame.records.iter().map(block_changed).collect::<Vec<_>>(),
+        [WorldToClient::BlockChanged {
+            pos: cell,
+            block: stone,
+            revision: ChunkRevision(1)
+        }]
+    );
+    frame.encode(&mut messages, &f.world);
+    assert!(matches!(
+        messages.0.get(&chunk),
+        Some(WorldToClient::ChunkData { parts: None, .. })
+    ));
+    // The refusal is read after the frame: the cell then holds the stone half alone.
+    let acks: Vec<_> = frame.acks(&f.world, |_, _| true).collect();
+    assert!(matches!(
+        acks.first(),
+        Some((
+            _,
+            WorldToClient::EditAck {
+                seq: 1,
+                result: EditResult::Rejected { actual, actual_second, .. },
+            }
+        )) if *actual == stone && *actual_second == BlockId::AIR
+    ));
+    // A refusal on a cell still mixed names both parts.
+    f.world.set_cell(cell, mixed);
+    let mut frame = FrameEdits::default();
+    frame.acks.push((link, 3, Some(cell)));
+    let acks: Vec<_> = frame.acks(&f.world, |_, _| true).collect();
+    assert!(matches!(
+        acks.first(),
+        Some((
+            _,
+            WorldToClient::EditAck {
+                result: EditResult::Rejected { actual, actual_second, .. },
+                ..
+            }
+        )) if *actual == stone && *actual_second == oak
+    ));
+    let record = EditRecord {
+        pos: cell,
+        revision: ChunkRevision(4),
+        block: stone,
+        second: oak,
+    };
+    assert_eq!(
+        block_changed(&record),
+        WorldToClient::CellChanged {
+            pos: cell,
+            first: stone,
+            second: oak,
+            revision: ChunkRevision(4),
+        }
     );
 }
