@@ -1,4 +1,0 @@
-// Block `mossholm:iron_ore`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
-// `color` is only the map colour (world map, minimap). The in-game look (textures, tint) is in
-// assets/blocks/iron_ore.ron (ADR 0022).
-(color: (143, 136, 130))

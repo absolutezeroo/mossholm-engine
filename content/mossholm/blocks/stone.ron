@@ -1,4 +1,0 @@
-// Block `mossholm:stone`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
-// `color` is only the map colour (world map, minimap). The in-game look (textures, tint) is in
-// assets/blocks/stone.ron (ADR 0022).
-(color: (140, 145, 158))

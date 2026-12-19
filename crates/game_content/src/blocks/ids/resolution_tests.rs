@@ -341,14 +341,37 @@ proptest! {
     }
 }
 
+/// A pack holding the blocks the shipped `worldgen.ron` names, under the engine pack's
+/// manifest (`former_ids: ["core"]`): the mechanism of step B1-4b, which ADR 0039 keeps for the
+/// engine pack's own blocks, on a pack of game-like blocks.
+fn core_era_pack() -> (BlockRegistry, String) {
+    use crate::test_support::{CORE_DIR, CORE_MANIFEST};
+    const SHIPPED: &str = include_str!("../../../../../content/mossholm_survival/worldgen.ron");
+    let worldgen = SHIPPED.replace("\"mossholm_survival:", "\"mossholm:");
+    let mut names: Vec<String> = worldgen
+        .split("\"mossholm:")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .map(|name| format!("{name}.ron"))
+        .collect();
+    names.sort();
+    names.dedup();
+    let mut files: Vec<(&str, &str)> = vec![("air.ron", "(solid: false, color: (0, 0, 0))")];
+    files.extend(
+        names
+            .iter()
+            .map(|name| (name.as_str(), "(color: (1, 2, 3))")),
+    );
+    let registry = crate::load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap();
+    (registry, worldgen)
+}
+
 /// Step B1-4b: a world made when the base pack was `core` (its rows `core:air` at 0,
 /// `core:stone`...) opens with the `mossholm` pack: the same ids, every row resolved through
 /// the pack's `former_ids`, nothing appended, no placeholder.
 #[test]
 fn a_world_of_the_core_pack_keeps_its_ids_under_mossholm() {
-    use crate::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
-
-    let content = crate::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap();
+    let (content, _) = core_era_pack();
     let old: Vec<String> = content
         .iter()
         .map(|(_, name, _, _)| name.replacen("mossholm:", "core:", 1))
@@ -383,10 +406,7 @@ fn a_world_of_the_core_pack_keeps_its_ids_under_mossholm() {
 /// world still opens; a real change of a block still differs.
 #[test]
 fn a_core_era_worldgen_snapshot_equals_the_renamed_packs() {
-    use crate::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
-    const CORE_WORLDGEN: &str = include_str!("../../../../../content/mossholm/worldgen.ron");
-
-    let content = crate::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap();
+    let (content, worldgen) = core_era_pack();
     let keys: Vec<String> = content
         .iter()
         .map(|(_, name, _, _)| name.replacen("mossholm:", "core:", 1))
@@ -396,8 +416,8 @@ fn a_core_era_worldgen_snapshot_equals_the_renamed_packs() {
         &rows(&keys.iter().map(String::as_str).collect::<Vec<_>>()),
     )
     .unwrap();
-    let pack = crate::load_worldgen(CORE_WORLDGEN, &content).unwrap();
-    let old_text = CORE_WORLDGEN.replace("\"mossholm:", "\"core:");
+    let pack = crate::load_worldgen(&worldgen, &content).unwrap();
+    let old_text = worldgen.replace("\"mossholm:", "\"core:");
     let old = crate::load_worldgen(&old_text, &world.registry).unwrap();
     assert_ne!(old, pack, "the names differ as written");
     assert_eq!(

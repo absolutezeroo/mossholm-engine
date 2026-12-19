@@ -10,13 +10,8 @@ const U: i32 = SUB_BLOCK_UNITS;
 
 /// The core blocks; stone is solid.
 fn registry() -> (BlockRegistry, BlockId) {
-    let registry = game_content::load_core_pack(
-        game_content::test_support::CORE_DIR,
-        game_content::test_support::CORE_MANIFEST,
-        game_content::test_support::CORE_BLOCK_FILES,
-    )
-    .unwrap();
-    let stone = registry.id_of("mossholm:stone").unwrap();
+    let registry = game_content::test_support::shipped_registry();
+    let stone = registry.id_of("mossholm_survival:stone").unwrap();
     (registry, stone)
 }
 
@@ -243,7 +238,7 @@ fn place_players_leaves_a_restored_noclipper_in_blocks() {
 fn a_player_saved_on_a_slab_fits_on_it() {
     let (registry, stone) = registry();
     let slab = registry
-        .id_of("mossholm:cobblestone_slab[slab=bottom]")
+        .id_of("mossholm_survival:cobblestone_slab[slab=bottom]")
         .unwrap();
     let mut world = world(stone, 0);
     world.set_block(BlockPos::new(4, 3, 4), slab);
@@ -284,7 +279,7 @@ fn a_cell_under_the_feet_within_a_rising_boxs_reach_counts() {
 fn stairs_forming_corners_wait_for_their_neighbours() {
     let (registry, _) = registry();
     let stairs = registry
-        .id_of("mossholm:cobblestone_stairs[facing=north,half=bottom]")
+        .id_of("mossholm_survival:cobblestone_stairs[facing=north,half=bottom]")
         .unwrap();
     assert!(registry.forms_corners(stairs));
     let mut world = world(BlockId::AIR, 0);

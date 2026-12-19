@@ -1,7 +1,0 @@
-// Block `mossholm:oak_log`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
-// `color` is only the map colour (world map, minimap). The in-game look (textures, tint) is in
-// assets/blocks/oak_log.ron (ADR 0022).
-//
-// `orientable(family: axis)` (ADR 0033, step B1-9): the `axis` property (`x`, `y`, `z`, default
-// `y`), placed along the axis of the face clicked; its appearance turns with it.
-(color: (158, 117, 69), components: [orientable(family: axis)])

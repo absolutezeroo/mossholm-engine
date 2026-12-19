@@ -308,11 +308,11 @@ mod tests {
     fn generator() -> WorldGenerator {
         let defs = [
             "mossholm:air",
-            "mossholm:stone",
-            "mossholm:dirt",
-            "mossholm:grass",
-            "mossholm:sand",
-            "mossholm:bedrock",
+            "mossholm_survival:stone",
+            "mossholm_survival:dirt",
+            "mossholm_survival:grass",
+            "mossholm_survival:sand",
+            "mossholm_survival:bedrock",
         ]
         .iter()
         .map(|name| game_voxel::BlockDef {

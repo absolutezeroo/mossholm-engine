@@ -311,14 +311,12 @@ pub fn start_netcode(app: &mut App, config: NetcodeConfig, transport: impl Bundl
 #[cfg(test)]
 mod tests {
     use super::*;
-    use game_content::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
 
     #[test]
     fn the_repository_core_pack_loads_from_disk() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
         let (registry, _) = load_content(content).unwrap();
-        let embedded =
-            game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap();
+        let embedded = game_content::test_support::shipped_registry();
         assert_eq!(registry, embedded);
     }
 
@@ -327,10 +325,11 @@ mod tests {
     /// engine pack; a stray file or a second game in the folder stops the start.
     #[test]
     fn a_game_pack_beside_the_engine_pack_loads_with_its_own_generator() {
-        let shipped = Path::new(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../content/mossholm"
-        ));
+        let shipped = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+        let (shipped_engine, shipped_game) = (
+            shipped.join(game_content::CORE_PACK_ID),
+            shipped.join(game_content::test_support::GAME_PACK_ID),
+        );
         let folder = crate::test_support::TempDir::new("content", "game_pack");
         let content = &folder.0;
         let engine = content.join("mossholm");
@@ -343,7 +342,7 @@ mod tests {
         )
         .unwrap();
         std::fs::copy(
-            shipped.join("blocks/air.ron"),
+            shipped_engine.join("blocks/air.ron"),
             engine.join("blocks/air.ron"),
         )
         .unwrap();
@@ -353,15 +352,13 @@ mod tests {
                 depends: [(id: "mossholm", version: "^0.1")])"#,
         )
         .unwrap();
-        let renamed = |text: String| text.replace("mossholm:", "stone_age:");
-        for entry in std::fs::read_dir(shipped.join("blocks")).unwrap() {
+        let renamed = |text: String| text.replace("mossholm_survival:", "stone_age:");
+        for entry in std::fs::read_dir(shipped_game.join("blocks")).unwrap() {
             let entry = entry.unwrap();
-            if entry.file_name() != "air.ron" {
-                let text = std::fs::read_to_string(entry.path()).unwrap();
-                std::fs::write(game.join("blocks").join(entry.file_name()), renamed(text)).unwrap();
-            }
+            let text = std::fs::read_to_string(entry.path()).unwrap();
+            std::fs::write(game.join("blocks").join(entry.file_name()), renamed(text)).unwrap();
         }
-        let worldgen = std::fs::read_to_string(shipped.join("worldgen.ron")).unwrap();
+        let worldgen = std::fs::read_to_string(shipped_game.join("worldgen.ron")).unwrap();
         std::fs::write(game.join("worldgen.ron"), renamed(worldgen)).unwrap();
 
         let (registry, worldgen) = load_content(content).unwrap();
@@ -370,7 +367,7 @@ mod tests {
             Some(game_voxel::BlockId::AIR)
         );
         assert!(registry.id_of("stone_age:stone").is_some());
-        assert!(registry.id_of("mossholm:stone").is_none());
+        assert!(registry.id_of("mossholm_survival:stone").is_none());
         assert_eq!(worldgen.path, game.join("worldgen.ron"));
         assert_eq!(worldgen.settings.default_block, "stone_age:stone");
 

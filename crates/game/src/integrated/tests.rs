@@ -1026,22 +1026,29 @@ fn the_host_of_a_world_without_cheats_may_not_fly() {
     stop(&mut client).unwrap();
 }
 
-/// The shipped content folder copied under `dir` (the server's files only: `pack.ron`,
-/// `worldgen.ron`, `blocks/`), plus a block `mossholm:zzz` of a pack the next start lacks.
+/// The shipped content folder copied under `dir` (the server's files only: the engine pack's
+/// `pack.ron` and `blocks/`, the game pack's `pack.ron`, `worldgen.ron` and `blocks/`), plus a
+/// block `mossholm_survival:zzz` of a pack the next start lacks.
 fn content_with_an_extra_block(dir: &std::path::Path) -> std::path::PathBuf {
-    let shipped = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"))
-        .join(game_content::CORE_PACK_ID);
-    let pack = dir.join("content").join(game_content::CORE_PACK_ID);
-    std::fs::create_dir_all(pack.join("blocks")).unwrap();
-    for file in ["pack.ron", "worldgen.ron"] {
-        std::fs::copy(shipped.join(file), pack.join(file)).unwrap();
-    }
-    for entry in std::fs::read_dir(shipped.join("blocks")).unwrap() {
-        let entry = entry.unwrap();
-        std::fs::copy(entry.path(), pack.join("blocks").join(entry.file_name())).unwrap();
-    }
-    std::fs::write(pack.join("blocks").join("zzz.ron"), "(color: (1, 2, 3))").unwrap();
-    dir.join("content")
+    let shipped = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+    let content = dir.join("content");
+    let copy_pack = |id: &str, files: &[&str]| {
+        let (from, to) = (shipped.join(id), content.join(id));
+        std::fs::create_dir_all(to.join("blocks")).unwrap();
+        for file in files {
+            std::fs::copy(from.join(file), to.join(file)).unwrap();
+        }
+        for entry in std::fs::read_dir(from.join("blocks")).unwrap() {
+            let entry = entry.unwrap();
+            std::fs::copy(entry.path(), to.join("blocks").join(entry.file_name())).unwrap();
+        }
+        to
+    };
+    copy_pack(game_content::CORE_PACK_ID, &["pack.ron"]);
+    // The game pack (`game_content`'s test support is not a dependency here).
+    let game = copy_pack("mossholm_survival", &["pack.ron", "worldgen.ron"]);
+    std::fs::write(game.join("blocks").join("zzz.ron"), "(color: (1, 2, 3))").unwrap();
+    content
 }
 
 /// ADR 0037 through the Solo adapter: a world played with a block its pack no longer has is
@@ -1139,7 +1146,7 @@ fn a_world_missing_content_plays_only_with_the_panels_token() {
     else {
         unreachable!()
     };
-    assert_eq!(missing.blocks, ["mossholm:zzz"]);
+    assert_eq!(missing.blocks, ["mossholm_survival:zzz"]);
     let database = worlds_dir.join("modded").join("world.sqlite");
     let before = std::fs::read(&database).unwrap();
 
@@ -1155,7 +1162,7 @@ fn a_world_missing_content_plays_only_with_the_panels_token() {
             && app.world().contains_resource::<game_client::MenuNotice>()
     });
     let notice = client.world().resource::<game_client::MenuNotice>();
-    assert!(notice.0.contains("mossholm:zzz"), "{notice:?}");
+    assert!(notice.0.contains("mossholm_survival:zzz"), "{notice:?}");
     update_until(&mut client, |app| take_server(app).is_none());
     assert_eq!(std::fs::read(&database).unwrap(), before, "nothing written");
     assert!(!worlds_dir.join("modded").join("backups").exists());
@@ -1186,5 +1193,8 @@ fn a_world_missing_content_plays_only_with_the_panels_token() {
         .resource::<super::ServerSlots>()
         .finish()
         .unwrap_err();
-    assert!(format!("{first:#}").contains("mossholm:zzz"), "{first:#}");
+    assert!(
+        format!("{first:#}").contains("mossholm_survival:zzz"),
+        "{first:#}"
+    );
 }

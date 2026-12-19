@@ -230,13 +230,8 @@ const U: i32 = SUB_BLOCK_UNITS;
 /// An app running `follow_rights` on a world of one chunk (0, 0, 0) with stone at x = 4..=6,
 /// every z, from y = 0 up to `stone_top` (inclusive); the spawn point far away.
 fn rescue_app(stone_top: i32) -> App {
-    let registry = game_content::load_core_pack(
-        game_content::test_support::CORE_DIR,
-        game_content::test_support::CORE_MANIFEST,
-        game_content::test_support::CORE_BLOCK_FILES,
-    )
-    .unwrap();
-    let stone = registry.id_of("mossholm:stone").unwrap();
+    let registry = game_content::test_support::shipped_registry();
+    let stone = registry.id_of("mossholm_survival:stone").unwrap();
     let mut world = VoxelWorld::default();
     world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
     for x in 4..=6 {

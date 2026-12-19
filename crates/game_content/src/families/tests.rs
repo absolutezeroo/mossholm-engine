@@ -241,23 +241,25 @@ fn an_unknown_field_is_refused_where_it_is() {
     assert!(error.message.contains("extra"), "{error}");
 }
 
-/// The base pack's generated files are exactly its families' expansion (what `cargo xtask
+/// The game pack's generated files are exactly its families' expansion (what `cargo xtask
 /// families --check` enforces, also caught by `cargo nextest`): a family edited without
 /// regenerating, or a generated file edited by hand, fails here.
 #[test]
 fn the_shipped_generated_files_are_the_families_expansion() {
-    use crate::test_support::{CORE_APPEARANCE_FILES, CORE_BLOCK_FILES, CORE_FAMILY_FILES};
+    use crate::test_support::{
+        GAME_APPEARANCE_FILES, GAME_BLOCK_FILES, GAME_FAMILY_FILES, GAME_PACK_ID,
+    };
     let mut files = Vec::new();
-    for (name, text) in CORE_FAMILY_FILES {
+    for (name, text) in GAME_FAMILY_FILES {
         let family = parse_family(text).unwrap();
-        files.extend(expand(&family, "mossholm", &format!("families/{name}")).unwrap());
+        files.extend(expand(&family, GAME_PACK_ID, &format!("families/{name}")).unwrap());
     }
     assert!(!files.is_empty());
     for file in &files {
         let (folder, name) = file.path.rsplit_once('/').unwrap();
         let shipped = match folder {
-            "blocks" => CORE_BLOCK_FILES,
-            "assets/blocks" => CORE_APPEARANCE_FILES,
+            "blocks" => GAME_BLOCK_FILES,
+            "assets/blocks" => GAME_APPEARANCE_FILES,
             other => panic!("unexpected folder {other}"),
         };
         let text = shipped
@@ -269,8 +271,8 @@ fn the_shipped_generated_files_are_the_families_expansion() {
     }
     // And no shipped file claims to be generated without a family producing it.
     for (folder, shipped) in [
-        ("blocks", CORE_BLOCK_FILES),
-        ("assets/blocks", CORE_APPEARANCE_FILES),
+        ("blocks", GAME_BLOCK_FILES),
+        ("assets/blocks", GAME_APPEARANCE_FILES),
     ] {
         for (name, text) in shipped {
             if text.starts_with(GENERATED_MARKER) {

@@ -5,7 +5,6 @@
 
 use std::fs;
 
-use game_content::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
 use game_persistence::{
     Checkpoint, ChunkKey, JournalEdit, Outcome, Request, TickBatch, WorldProbe,
 };
@@ -17,9 +16,9 @@ use crate::test_support::{TempDir, core_pack, worlds_config};
 
 pub(crate) const EXTRAS: [&str; 2] = ["aaa.ron", "zzz.ron"];
 
-/// The shipped core blocks, plus `extra` ones.
+/// The shipped blocks, plus `extra` ones in the game pack (`mossholm_survival:<stem>`).
 pub(crate) fn content(extra: &[&str]) -> BlockRegistry {
-    let mut files: Vec<(String, String)> = CORE_BLOCK_FILES
+    let mut files: Vec<(String, String)> = game_content::test_support::GAME_BLOCK_FILES
         .iter()
         .map(|(file, src)| ((*file).to_owned(), (*src).to_owned()))
         .collect();
@@ -29,7 +28,9 @@ pub(crate) fn content(extra: &[&str]) -> BlockRegistry {
             .map(|file| ((*file).to_owned(), "(color: (1, 2, 3))".to_owned())),
     );
     files.sort();
-    game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap()
+    game_content::test_support::shipped_with(&files)
+        .unwrap()
+        .registry
 }
 
 pub(crate) fn opened(worlds: &TempDir) -> OpenedWorld {
@@ -96,7 +97,11 @@ pub(crate) fn world_with_extras(worlds: &TempDir) -> (BlockId, BlockId, BlockId)
     let with = content(&EXTRAS);
     let OpenedStore { mut world, closer } = store(worlds, &with, None).unwrap();
     let id = |name: &str| world.registry.id_of(name).unwrap();
-    let (aaa, zzz, stone) = (id("mossholm:aaa"), id("mossholm:zzz"), id("mossholm:stone"));
+    let (aaa, zzz, stone) = (
+        id("mossholm_survival:aaa"),
+        id("mossholm_survival:zzz"),
+        id("mossholm_survival:stone"),
+    );
     let mut chunk0 = ChunkStorage::default();
     chunk0.set(local(1), aaa);
     chunk0.set(local(2), stone);
@@ -164,10 +169,13 @@ fn a_world_with_missing_content_does_not_open_without_its_token_and_nothing_is_w
     let refused = store(&worlds, &core, None).unwrap_err();
     let (missing, token) = refused.needs_consent_for().unwrap();
     let (missing, token) = (missing.clone(), token.clone());
-    assert_eq!(missing.block_names(), ["mossholm:aaa", "mossholm:zzz"]);
+    assert_eq!(
+        missing.block_names(),
+        ["mossholm_survival:aaa", "mossholm_survival:zzz"]
+    );
     let text = refused.to_string();
     assert!(
-        text.contains("mossholm:aaa") && text.contains(token.as_str()),
+        text.contains("mossholm_survival:aaa") && text.contains(token.as_str()),
         "{text}"
     );
 
@@ -182,7 +190,7 @@ fn a_world_with_missing_content_does_not_open_without_its_token_and_nothing_is_w
     let OpenedStore { world, closer } = store(&worlds, &content(&EXTRAS), None).unwrap();
     assert_eq!(
         read(&world, 0).0.get(local(1)),
-        world.registry.id_of("mossholm:aaa").unwrap()
+        world.registry.id_of("mossholm_survival:aaa").unwrap()
     );
     drop(world);
     closer.close().unwrap();
@@ -241,7 +249,7 @@ fn with_its_token_the_blocks_become_air_after_a_verified_backup() {
         assert!(folder.join(file).is_file(), "{file}");
     }
     let manifest = fs::read_to_string(folder.join("backup.ron")).unwrap();
-    assert!(manifest.contains("\"mossholm:aaa\""), "{manifest}");
+    assert!(manifest.contains("\"mossholm_survival:aaa\""), "{manifest}");
     let mut copy = WorldProbe::open(&folder.join(DATABASE_FILE))
         .unwrap()
         .unwrap();
@@ -249,7 +257,7 @@ fn with_its_token_the_blocks_become_air_after_a_verified_backup() {
         copy.block_names()
             .unwrap()
             .iter()
-            .any(|row| row.name == "mossholm:aaa")
+            .any(|row| row.name == "mossholm_survival:aaa")
     );
     copy.close().unwrap();
 
@@ -310,7 +318,11 @@ fn a_mixed_cell_keeps_the_half_that_remains() {
     let with = content(&EXTRAS);
     let OpenedStore { mut world, closer } = store(&worlds, &with, None).unwrap();
     let id = |name: &str| world.registry.id_of(name).unwrap();
-    let (aaa, zzz, stone) = (id("mossholm:aaa"), id("mossholm:zzz"), id("mossholm:stone"));
+    let (aaa, zzz, stone) = (
+        id("mossholm_survival:aaa"),
+        id("mossholm_survival:zzz"),
+        id("mossholm_survival:stone"),
+    );
     let mut blocks = ChunkStorage::default();
     let mut parts = ChunkStorage::default();
     for (cell, first, second) in [
@@ -375,7 +387,7 @@ fn a_pack_back_after_a_removal_leaves_the_removed_ids_and_asks_again_if_lost() {
     // The packs back: same ids, no block came back, the ids no longer removed.
     let with = content(&EXTRAS);
     let OpenedStore { mut world, closer } = store(&worlds, &with, None).unwrap();
-    assert_eq!(world.registry.id_of("mossholm:aaa"), Some(aaa));
+    assert_eq!(world.registry.id_of("mossholm_survival:aaa"), Some(aaa));
     assert_eq!(read(&world, 0).0.get(local(1)), BlockId::AIR);
     assert_eq!(
         world
@@ -400,7 +412,7 @@ fn a_pack_back_after_a_removal_leaves_the_removed_ids_and_asks_again_if_lost() {
     let again = store(&worlds, &core, None).unwrap_err();
     assert_eq!(
         again.needs_consent_for().unwrap().0.block_names(),
-        ["mossholm:aaa", "mossholm:zzz"]
+        ["mossholm_survival:aaa", "mossholm_survival:zzz"]
     );
     // The token of the first removal, still in a service's command line: refused, the same
     // set though it is (Forge 1.12's sticky flag).
@@ -645,7 +657,7 @@ fn a_pack_back_while_another_is_removed_is_asked_again_when_lost() {
     let without_zzz = content(&["aaa.ron"]);
     let second = token(&without_zzz);
     let OpenedStore { mut world, closer } = store(&worlds, &without_zzz, Some(&second)).unwrap();
-    let zzz = world.registry.id_of("mossholm:zzz").unwrap();
+    let zzz = world.registry.id_of("mossholm_survival:zzz").unwrap();
     assert_eq!(
         world
             .database
@@ -669,7 +681,7 @@ fn a_pack_back_while_another_is_removed_is_asked_again_when_lost() {
     let asked = store(&worlds, &content(&[]), None).unwrap_err();
     assert_eq!(
         asked.needs_consent_for().unwrap().0.block_names(),
-        ["mossholm:aaa"]
+        ["mossholm_survival:aaa"]
     );
 }
 
@@ -707,7 +719,7 @@ fn a_pack_lost_before_a_resumed_removal_is_asked_for() {
     let asked = store(&worlds, &content(&[]), None).unwrap_err();
     assert_eq!(
         asked.needs_consent_for().unwrap().0.block_names(),
-        ["mossholm:zzz"]
+        ["mossholm_survival:zzz"]
     );
     let OpenedStore { mut world, closer } = store(&worlds, &without_aaa, None).unwrap();
     assert_eq!(read(&world, 0).0.get(local(1)), BlockId::AIR, "aaa removed");
@@ -742,7 +754,10 @@ fn the_list_status_says_what_playing_the_world_would_ask() {
     let ContentStatus::Missing { missing, token } = content_status(&dir, &core).unwrap() else {
         panic!("missing content")
     };
-    assert_eq!(missing.block_names(), ["mossholm:aaa", "mossholm:zzz"]);
+    assert_eq!(
+        missing.block_names(),
+        ["mossholm_survival:aaa", "mossholm_survival:zzz"]
+    );
     let asked = store(&worlds, &core, None).unwrap_err();
     assert_eq!(asked.needs_consent_for().unwrap().1, &token);
     assert_eq!(database_bytes(&worlds), before, "nothing written");

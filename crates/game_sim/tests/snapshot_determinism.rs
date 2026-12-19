@@ -7,7 +7,6 @@
     reason = "test helpers outside #[test]: the values are small and known"
 )]
 
-use game_content::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
 use game_protocol::MoveInput;
 use game_sim::{PlayerState, VoxelWorld, step_player};
 use game_voxel::{
@@ -17,10 +16,10 @@ use game_voxel::{
 /// The chunks the test loads: `CHUNKS`² columns, two chunks high.
 const CHUNKS: std::ops::RangeInclusive<i32> = -1..=1;
 
-/// The core registry with its blocks after air in reverse order: a world's own ids
+/// The shipped registry with its blocks after air in reverse order: a world's own ids
 /// (ADR 0009), different from the content's.
 fn server_registry() -> BlockRegistry {
-    let core = game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap();
+    let core = game_content::test_support::shipped_registry();
     let mut defs: Vec<BlockDef> = core
         .iter()
         .map(|(_, name, flags, color)| BlockDef {

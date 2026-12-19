@@ -6,7 +6,7 @@ import sys, os, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import flora as F
 from PIL import Image
-WT = os.path.join(F.REPO, 'content', 'core', 'assets', 'textures', 'blocks') + os.sep
+WT = os.path.join(F.REPO, 'content', 'mossholm_survival', 'assets', 'textures', 'blocks') + os.sep
 BIOMES = {'plains': {'grass': (0x8c, 0xb9, 0x50), 'foliage': (0x7a, 0xae, 0x4c)},
           'forest': {'grass': (0x5e, 0x8c, 0x48), 'foliage': (0x4f, 0x7d, 0x3e)},
           'savanna': {'grass': (0xc4, 0xb0, 0x5a), 'foliage': (0xa8, 0xa0, 0x52)},

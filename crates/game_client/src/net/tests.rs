@@ -263,7 +263,7 @@ fn one_block_world(stone: BlockId) -> Vec<WorldToClient> {
 #[test]
 fn received_chunks_are_stored_meshed_and_unloaded() {
     let mut net = Net::new();
-    let stone = net.block("mossholm:stone");
+    let stone = net.block("mossholm_survival:stone");
     net.send(one_block_world(stone));
     net.step_until(|net| {
         net.client
@@ -632,7 +632,7 @@ fn a_block_id_outside_the_registry_disconnects_the_client() {
         "refusal's second part",
     ] {
         let mut net = Net::new();
-        let stone = net.block("mossholm:stone");
+        let stone = net.block("mossholm_survival:stone");
         net.send(one_block_world(stone));
         net.step_until(|net| net.client_world().block(BlockPos::new(5, 5, 5)) == Some(stone));
         let unknown = BlockId(u16::try_from(net.registry.len()).unwrap());
@@ -697,7 +697,7 @@ fn a_block_id_outside_the_registry_disconnects_the_client() {
 #[test]
 fn a_cell_change_with_parts_that_make_no_cell_is_dropped() {
     let mut net = Net::new();
-    let stone = net.block("mossholm:stone");
+    let stone = net.block("mossholm_survival:stone");
     net.send(one_block_world(stone));
     net.step_until(|net| net.client_world().block(BlockPos::new(5, 5, 5)) == Some(stone));
     let after = ChunkPos::new(10, 0, 0);

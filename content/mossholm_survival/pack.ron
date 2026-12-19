@@ -1,0 +1,12 @@
+// The survival game (ADR 0039): every gameplay block, its looks, the families, the world
+// generator and the characters, loaded by the same code as any other pack.
+(
+    id: "mossholm_survival",
+    version: "0.1.0",
+    api_version: 1,
+    depends: [(id: "mossholm", version: "^0.1")],
+    // The pack a new world is made with: its `worldgen.ron` generates it.
+    game: true,
+    // The player's character: `characters/humanoid.ron`.
+    player_character: "humanoid",
+)

@@ -1,11 +1,11 @@
 """Splits the purchased PrimitiveTools pack into one held-item .glb per tool (ADR 0023).
 
 Usage:
-  python -I tools/item_models/split_glb.py                    # writes content/core/models/items/*.glb
+  python -I tools/item_models/split_glb.py                    # writes content/mossholm_survival/models/items/*.glb
   python -I tools/item_models/split_glb.py --check            # checks the written files
   python -I tools/item_models/split_glb.py --preview <out.png> [filter]  # contact sheet
 
-Source: `content/core/models/items/primitive_tools/source/PrimitiveTools.glb` (licensed asset,
+Source: `content/mossholm_survival/models/items/primitive_tools/source/PrimitiveTools.glb` (licensed asset,
 see the README.md next to it). It holds 76 nodes, `<Material>_<Type>`: 19 tool types in 4
 materials (Vine, Rope, Obsidian, Birch), one mesh and one material each, the 4 textures
 embedded. Each output `<material>_<type>.glb` (snake_case, the pack's `HeavyPicake` typo
@@ -51,7 +51,7 @@ import sys
 from PIL import Image, ImageDraw
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-OUT = os.path.join(REPO, "content", "core", "models", "items")
+OUT = os.path.join(REPO, "content", "mossholm_survival", "models", "items")
 SOURCE = os.path.join(OUT, "primitive_tools", "source", "PrimitiveTools.glb")
 
 SCALE = 1.0  # blocks per pack unit: 1 pack grid step (1/16) = 2 voxels

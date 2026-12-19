@@ -394,13 +394,11 @@ pub fn load_worldgen(src: &str, registry: &BlockRegistry) -> Result<WorldgenSett
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::load_core_pack;
 
-    const CORE_WORLDGEN: &str = include_str!("../../../content/mossholm/worldgen.ron");
+    const CORE_WORLDGEN: &str = include_str!("../../../content/mossholm_survival/worldgen.ron");
 
     fn registry() -> BlockRegistry {
-        use crate::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
-        load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap()
+        crate::test_support::shipped_registry()
     }
 
     fn core() -> WorldgenSettings {
@@ -528,7 +526,7 @@ mod tests {
     fn bedrock_is_validated() {
         let mut s = core();
         let bedrock = s.bedrock.as_mut().unwrap();
-        bedrock.block = "mossholm:bedrok".into();
+        bedrock.block = "mossholm_survival:bedrok".into();
         bedrock.max_layers = 0;
         bedrock.salt = "core:height".into();
         assert_eq!(
@@ -540,7 +538,7 @@ mod tests {
                 },
                 ContentError::UnknownBlock {
                     at: "bedrock.block".into(),
-                    name: "mossholm:bedrok".into(),
+                    name: "mossholm_survival:bedrok".into(),
                 },
                 ContentError::DuplicateId {
                     at: "bedrock.salt".into(),
@@ -549,7 +547,7 @@ mod tests {
             ]
         );
         let bedrock = s.bedrock.as_mut().unwrap();
-        bedrock.block = "mossholm:bedrock".into();
+        bedrock.block = "mossholm_survival:bedrock".into();
         bedrock.max_layers = MAX_BEDROCK_LAYERS + 1;
         bedrock.salt = "Bedrock".into();
         assert_eq!(

@@ -7,7 +7,7 @@ use game_voxel::{
 };
 use proptest::prelude::*;
 
-use crate::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
+use crate::test_support::{CORE_DIR, CORE_MANIFEST};
 
 /// Air, stone, a flower needing the face below, a lantern (`half=top` hangs from above), a
 /// sconce needing part of the face behind it, two slabs.
@@ -56,10 +56,7 @@ fn at(x: u16, y: u16, z: u16) -> LocalPos {
 
 #[test]
 fn the_need_table_is_the_registrys_rule_for_every_id() {
-    for registry in [
-        registry(),
-        crate::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap(),
-    ] {
+    for registry in [registry(), crate::test_support::shipped_registry()] {
         let needs = SupportNeeds::of(&registry);
         for id in registry.ids() {
             assert_eq!(

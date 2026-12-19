@@ -1,4 +1,0 @@
-// Block `mossholm:coal_ore`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
-// `color` is only the map colour (world map, minimap). The in-game look (textures, tint) is in
-// assets/blocks/coal_ore.ron (ADR 0022).
-(color: (105, 105, 105))

@@ -1,6 +1,6 @@
 """Builds the modular humanoid of the core pack.
 
-Outputs (under <repo>/content/core/):
+Outputs (under <repo>/content/mossholm_survival/):
   models/humanoid/body.bbmodel          skeleton, base body regions, animations
   models/humanoid/<category>/<part>.bbmodel   swappable parts (face, hair, shirt, pants, boots)
   characters/humanoid.ron               slots, key colours, palettes, parts, defaults
@@ -21,7 +21,7 @@ from voxlib import atlas, fmt, hx, uid, write_if_changed  # noqa: E402
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRATCH = os.path.join(REPO, "target", "voxel_models")  # review-only preview, git-ignored
 os.makedirs(SCRATCH, exist_ok=True)
-CONTENT = os.path.join(REPO, "content", "core")
+CONTENT = os.path.join(REPO, "content", "mossholm_survival")
 to_hex = lambda c: "#%02x%02x%02x" % c
 VOXEL = 0.5
 

@@ -176,8 +176,7 @@ fn a_back_off_lasts_exactly_its_delay() {
 /// candidate goes when the chunk unloads.
 #[test]
 fn a_loaded_chunk_owes_its_floating_block_and_forgets_it_when_unloaded() {
-    use game_content::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
-    let mut files: Vec<(String, String)> = CORE_BLOCK_FILES
+    let mut files: Vec<(String, String)> = game_content::test_support::GAME_BLOCK_FILES
         .iter()
         .map(|(file, src)| ((*file).to_owned(), (*src).to_owned()))
         .collect();
@@ -186,8 +185,10 @@ fn a_loaded_chunk_owes_its_floating_block_and_forgets_it_when_unloaded() {
         "(color: (3, 3, 3), components: [requires_support(side: below)])".to_owned(),
     ));
     files.sort();
-    let registry = game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap();
-    let pillar = registry.id_of("mossholm:zz_pillar").unwrap();
+    let registry = game_content::test_support::shipped_with(&files)
+        .unwrap()
+        .registry;
+    let pillar = registry.id_of("mossholm_survival:zz_pillar").unwrap();
     let floating = LocalPos::new(3, 5, 3).unwrap();
     let with_pillar = move || {
         let mut chunk = ChunkStorage::default();

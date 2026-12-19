@@ -196,11 +196,10 @@ fn varint(mut value: usize, out: &mut Vec<u8>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
     use game_voxel::{AIR_NAME, BlockDef, BlockFlags, BlockId, BlockTypeDef, PropertyDef};
 
     fn core() -> BlockRegistry {
-        crate::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap()
+        crate::test_support::shipped_registry()
     }
 
     #[test]

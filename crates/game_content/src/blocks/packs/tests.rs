@@ -1,6 +1,6 @@
 use super::*;
 use crate::content_hash;
-use crate::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
+use crate::test_support::{CORE_DIR, CORE_MANIFEST, ENGINE_BLOCK_FILES, GAME_PACK_ID};
 use game_voxel::BlockId;
 
 const AIR: &str =
@@ -38,16 +38,35 @@ fn invalid(result: Result<LoadedPacks, LoadError>) -> Vec<ContentError> {
     }
 }
 
+/// ADR 0039's confirmation: the engine pack alone holds air and no gameplay block, and loads
+/// as the single-pack loader loads it; the shipped game pack comes beside it.
 #[test]
-fn the_shipped_pack_alone_loads_as_the_single_pack_loader_does() {
-    let alone = crate::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap();
-    let loaded = load_packs(&[source(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES)]).unwrap();
-    assert_eq!(loaded.registry, alone);
-    assert_eq!(content_hash(&loaded.registry), content_hash(&alone));
-    assert_eq!(loaded.manifests.len(), 1);
+fn the_engine_pack_holds_only_air_and_the_game_comes_beside_it() {
+    let alone = crate::load_core_pack(CORE_DIR, CORE_MANIFEST, ENGINE_BLOCK_FILES).unwrap();
+    let engine = load_packs(&[source(CORE_DIR, CORE_MANIFEST, ENGINE_BLOCK_FILES)]).unwrap();
+    assert_eq!(engine.registry, alone);
+    assert_eq!(content_hash(&engine.registry), content_hash(&alone));
+    let names: Vec<&str> = engine.registry.iter().map(|(_, name, _, _)| name).collect();
+    assert_eq!(names, [AIR_NAME]);
+
+    let shipped = crate::test_support::shipped();
+    let ids: Vec<&str> = shipped.manifests.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(ids, ["mossholm", GAME_PACK_ID]);
+    assert_eq!(shipped.game_pack().map(|m| m.id.as_str()), Ok(GAME_PACK_ID));
     assert_eq!(
-        loaded.sources.get("mossholm:stone").map(String::as_str),
-        Some("mossholm/blocks/stone.ron")
+        shipped
+            .sources
+            .get("mossholm_survival:stone")
+            .map(String::as_str),
+        Some("mossholm_survival/blocks/stone.ron")
+    );
+    assert!(
+        shipped
+            .registry
+            .iter()
+            .skip(1)
+            .all(|(_, name, _, _)| name.starts_with("mossholm_survival:")),
+        "every block but air is the game's"
     );
 }
 

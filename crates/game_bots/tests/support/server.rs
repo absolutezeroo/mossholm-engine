@@ -17,12 +17,7 @@ use game_voxel::{
 use lightyear::prelude::server::NetcodeConfig;
 
 fn registry() -> BlockRegistry {
-    game_content::load_core_pack(
-        game_content::test_support::CORE_DIR,
-        game_content::test_support::CORE_MANIFEST,
-        game_content::test_support::CORE_BLOCK_FILES,
-    )
-    .unwrap()
+    game_content::test_support::shipped_registry()
 }
 
 /// Stone at block height 0 in the chunk layer 0, air above, stone below.
@@ -74,7 +69,7 @@ fn flat_world(stone: BlockId) -> ServerWorld {
 /// that address.
 pub fn server(now: Instant, join: JoinLimits) -> (App, SocketAddr) {
     let registry = registry();
-    let stone = registry.id_of("mossholm:stone").unwrap();
+    let stone = registry.id_of("mossholm_survival:stone").unwrap();
     let mut server = App::new();
     server.add_plugins((MinimalPlugins, ServerPlugin));
     // As `add_server_plugins` does: a failed bind is logged, never a panic.

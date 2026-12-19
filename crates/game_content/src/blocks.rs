@@ -425,7 +425,7 @@ pub fn load_core_pack_with_sources<S: AsRef<str>>(
 mod tests {
     use super::*;
     use crate::parse_manifest;
-    use crate::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
+    use crate::test_support::{CORE_DIR, CORE_MANIFEST, ENGINE_BLOCK_FILES, GAME_BLOCK_FILES};
     use game_voxel::BlockId;
 
     fn core() -> PackManifest {
@@ -507,92 +507,92 @@ mod tests {
 
     #[test]
     fn shipped_core_pack_loads() {
-        let r = load(CORE_BLOCK_FILES).unwrap();
+        let r = crate::test_support::shipped_registry();
         let names: Vec<_> = r.iter().map(|(_, name, _, _)| name).collect();
         assert_eq!(
             names,
             [
                 "mossholm:air",
-                "mossholm:bedrock",
-                "mossholm:coal_ore",
-                "mossholm:cobblestone",
+                "mossholm_survival:bedrock",
+                "mossholm_survival:coal_ore",
+                "mossholm_survival:cobblestone",
                 // Shaped since step B3-2b: a slab of seven states (bottom, top, double, then
                 // the four vertical halves of step M1), stairs of eight (four facings, two
                 // halves); their default states are the placeable ones.
-                "mossholm:cobblestone_slab[slab=bottom]",
-                "mossholm:cobblestone_slab[slab=top]",
-                "mossholm:cobblestone_slab[slab=double]",
-                "mossholm:cobblestone_slab[slab=north]",
-                "mossholm:cobblestone_slab[slab=south]",
-                "mossholm:cobblestone_slab[slab=east]",
-                "mossholm:cobblestone_slab[slab=west]",
-                "mossholm:cobblestone_stairs[facing=north,half=bottom]",
-                "mossholm:cobblestone_stairs[facing=north,half=top]",
-                "mossholm:cobblestone_stairs[facing=east,half=bottom]",
-                "mossholm:cobblestone_stairs[facing=east,half=top]",
-                "mossholm:cobblestone_stairs[facing=south,half=bottom]",
-                "mossholm:cobblestone_stairs[facing=south,half=top]",
-                "mossholm:cobblestone_stairs[facing=west,half=bottom]",
-                "mossholm:cobblestone_stairs[facing=west,half=top]",
+                "mossholm_survival:cobblestone_slab[slab=bottom]",
+                "mossholm_survival:cobblestone_slab[slab=top]",
+                "mossholm_survival:cobblestone_slab[slab=double]",
+                "mossholm_survival:cobblestone_slab[slab=north]",
+                "mossholm_survival:cobblestone_slab[slab=south]",
+                "mossholm_survival:cobblestone_slab[slab=east]",
+                "mossholm_survival:cobblestone_slab[slab=west]",
+                "mossholm_survival:cobblestone_stairs[facing=north,half=bottom]",
+                "mossholm_survival:cobblestone_stairs[facing=north,half=top]",
+                "mossholm_survival:cobblestone_stairs[facing=east,half=bottom]",
+                "mossholm_survival:cobblestone_stairs[facing=east,half=top]",
+                "mossholm_survival:cobblestone_stairs[facing=south,half=bottom]",
+                "mossholm_survival:cobblestone_stairs[facing=south,half=top]",
+                "mossholm_survival:cobblestone_stairs[facing=west,half=bottom]",
+                "mossholm_survival:cobblestone_stairs[facing=west,half=top]",
                 // Connected (ADR 0034 amendment of 2026-12-19): one state, its arms read from
                 // its neighbours.
-                "mossholm:cobblestone_wall",
-                "mossholm:copper_ore",
-                "mossholm:dirt",
-                "mossholm:gold_ore",
-                "mossholm:grass",
-                "mossholm:gravel",
-                "mossholm:iron_ore",
+                "mossholm_survival:cobblestone_wall",
+                "mossholm_survival:copper_ore",
+                "mossholm_survival:dirt",
+                "mossholm_survival:gold_ore",
+                "mossholm_survival:grass",
+                "mossholm_survival:gravel",
+                "mossholm_survival:iron_ore",
                 // Oriented since step B1-9: one id per axis, `y` the default (placeable) one.
-                "mossholm:oak_log[axis=x]",
-                "mossholm:oak_log[axis=y]",
-                "mossholm:oak_log[axis=z]",
-                "mossholm:oak_log_slab[slab=bottom]",
-                "mossholm:oak_log_slab[slab=top]",
-                "mossholm:oak_log_slab[slab=double]",
-                "mossholm:oak_log_slab[slab=north]",
-                "mossholm:oak_log_slab[slab=south]",
-                "mossholm:oak_log_slab[slab=east]",
-                "mossholm:oak_log_slab[slab=west]",
-                "mossholm:oak_planks",
-                "mossholm:oak_planks_fence",
-                "mossholm:oak_planks_slab[slab=bottom]",
-                "mossholm:oak_planks_slab[slab=top]",
-                "mossholm:oak_planks_slab[slab=double]",
-                "mossholm:oak_planks_slab[slab=north]",
-                "mossholm:oak_planks_slab[slab=south]",
-                "mossholm:oak_planks_slab[slab=east]",
-                "mossholm:oak_planks_slab[slab=west]",
-                "mossholm:oak_planks_stairs[facing=north,half=bottom]",
-                "mossholm:oak_planks_stairs[facing=north,half=top]",
-                "mossholm:oak_planks_stairs[facing=east,half=bottom]",
-                "mossholm:oak_planks_stairs[facing=east,half=top]",
-                "mossholm:oak_planks_stairs[facing=south,half=bottom]",
-                "mossholm:oak_planks_stairs[facing=south,half=top]",
-                "mossholm:oak_planks_stairs[facing=west,half=bottom]",
-                "mossholm:oak_planks_stairs[facing=west,half=top]",
-                "mossholm:oak_shelf[facing=north]",
-                "mossholm:oak_shelf[facing=east]",
-                "mossholm:oak_shelf[facing=south]",
-                "mossholm:oak_shelf[facing=west]",
-                "mossholm:sand",
-                "mossholm:stone",
-                "mossholm:stone_slab[slab=bottom]",
-                "mossholm:stone_slab[slab=top]",
-                "mossholm:stone_slab[slab=double]",
-                "mossholm:stone_slab[slab=north]",
-                "mossholm:stone_slab[slab=south]",
-                "mossholm:stone_slab[slab=east]",
-                "mossholm:stone_slab[slab=west]",
-                "mossholm:stone_stairs[facing=north,half=bottom]",
-                "mossholm:stone_stairs[facing=north,half=top]",
-                "mossholm:stone_stairs[facing=east,half=bottom]",
-                "mossholm:stone_stairs[facing=east,half=top]",
-                "mossholm:stone_stairs[facing=south,half=bottom]",
-                "mossholm:stone_stairs[facing=south,half=top]",
-                "mossholm:stone_stairs[facing=west,half=bottom]",
-                "mossholm:stone_stairs[facing=west,half=top]",
-                "mossholm:stone_wall"
+                "mossholm_survival:oak_log[axis=x]",
+                "mossholm_survival:oak_log[axis=y]",
+                "mossholm_survival:oak_log[axis=z]",
+                "mossholm_survival:oak_log_slab[slab=bottom]",
+                "mossholm_survival:oak_log_slab[slab=top]",
+                "mossholm_survival:oak_log_slab[slab=double]",
+                "mossholm_survival:oak_log_slab[slab=north]",
+                "mossholm_survival:oak_log_slab[slab=south]",
+                "mossholm_survival:oak_log_slab[slab=east]",
+                "mossholm_survival:oak_log_slab[slab=west]",
+                "mossholm_survival:oak_planks",
+                "mossholm_survival:oak_planks_fence",
+                "mossholm_survival:oak_planks_slab[slab=bottom]",
+                "mossholm_survival:oak_planks_slab[slab=top]",
+                "mossholm_survival:oak_planks_slab[slab=double]",
+                "mossholm_survival:oak_planks_slab[slab=north]",
+                "mossholm_survival:oak_planks_slab[slab=south]",
+                "mossholm_survival:oak_planks_slab[slab=east]",
+                "mossholm_survival:oak_planks_slab[slab=west]",
+                "mossholm_survival:oak_planks_stairs[facing=north,half=bottom]",
+                "mossholm_survival:oak_planks_stairs[facing=north,half=top]",
+                "mossholm_survival:oak_planks_stairs[facing=east,half=bottom]",
+                "mossholm_survival:oak_planks_stairs[facing=east,half=top]",
+                "mossholm_survival:oak_planks_stairs[facing=south,half=bottom]",
+                "mossholm_survival:oak_planks_stairs[facing=south,half=top]",
+                "mossholm_survival:oak_planks_stairs[facing=west,half=bottom]",
+                "mossholm_survival:oak_planks_stairs[facing=west,half=top]",
+                "mossholm_survival:oak_shelf[facing=north]",
+                "mossholm_survival:oak_shelf[facing=east]",
+                "mossholm_survival:oak_shelf[facing=south]",
+                "mossholm_survival:oak_shelf[facing=west]",
+                "mossholm_survival:sand",
+                "mossholm_survival:stone",
+                "mossholm_survival:stone_slab[slab=bottom]",
+                "mossholm_survival:stone_slab[slab=top]",
+                "mossholm_survival:stone_slab[slab=double]",
+                "mossholm_survival:stone_slab[slab=north]",
+                "mossholm_survival:stone_slab[slab=south]",
+                "mossholm_survival:stone_slab[slab=east]",
+                "mossholm_survival:stone_slab[slab=west]",
+                "mossholm_survival:stone_stairs[facing=north,half=bottom]",
+                "mossholm_survival:stone_stairs[facing=north,half=top]",
+                "mossholm_survival:stone_stairs[facing=east,half=bottom]",
+                "mossholm_survival:stone_stairs[facing=east,half=top]",
+                "mossholm_survival:stone_stairs[facing=south,half=bottom]",
+                "mossholm_survival:stone_stairs[facing=south,half=top]",
+                "mossholm_survival:stone_stairs[facing=west,half=bottom]",
+                "mossholm_survival:stone_stairs[facing=west,half=top]",
+                "mossholm_survival:stone_wall"
             ]
         );
         // The shipped fence and walls (the owner's choices of 2026-12-19): stone walls join
@@ -600,9 +600,9 @@ mod tests {
         // walls nor (by its group) anything but wood and full faces. A smooth wall in line.
         let id = |name: &str| r.id_of(name).unwrap();
         let (fence, wall, cobble_wall) = (
-            id("mossholm:oak_planks_fence"),
-            id("mossholm:stone_wall"),
-            id("mossholm:cobblestone_wall"),
+            id("mossholm_survival:oak_planks_fence"),
+            id("mossholm_survival:stone_wall"),
+            id("mossholm_survival:cobblestone_wall"),
         );
         let mask = |block: BlockId, north: BlockId, south: BlockId| {
             r.connection_mask(block, |face| match face {
@@ -611,7 +611,7 @@ mod tests {
                 _ => Some(game_voxel::Cell::single(BlockId::AIR)),
             })
         };
-        let stone = id("mossholm:stone");
+        let stone = id("mossholm_survival:stone");
         assert_eq!(mask(wall, cobble_wall, stone), 0b0101);
         assert_eq!(mask(fence, wall, fence), 0b0100);
         assert_eq!(mask(fence, stone, BlockId::AIR), 0b0001);
@@ -622,20 +622,23 @@ mod tests {
             "a smooth wall in line: {straight:?}"
         );
         assert_eq!(r.flags(BlockId::AIR), BlockFlags::default());
-        let bedrock = r.flags(r.id_of("mossholm:bedrock").unwrap());
+        let bedrock = r.flags(r.id_of("mossholm_survival:bedrock").unwrap());
         assert!(bedrock.contains(BlockFlags::SOLID.union(BlockFlags::OPAQUE)));
         assert!(
             !bedrock.contains(BlockFlags::BREAKABLE) && !bedrock.contains(BlockFlags::PLACEABLE)
         );
-        let grass = r.id_of("mossholm:grass").unwrap();
+        let grass = r.id_of("mossholm_survival:grass").unwrap();
         assert!(r.is(grass, BlockFlags::BREAKABLE) && r.is(grass, BlockFlags::PLACEABLE));
         assert_eq!(r.color(grass), Some([115, 199, 84]));
-        let log = |axis: &str| r.id_of(&format!("mossholm:oak_log[axis={axis}]")).unwrap();
+        let log = |axis: &str| {
+            r.id_of(&format!("mossholm_survival:oak_log[axis={axis}]"))
+                .unwrap()
+        };
         assert!(r.is(log("y"), BlockFlags::PLACEABLE));
         assert!(!r.is(log("x"), BlockFlags::PLACEABLE) && !r.is(log("z"), BlockFlags::PLACEABLE));
         // The shipped slab and stairs: their shapes, solid in every state.
         let slab = |half: &str| {
-            r.id_of(&format!("mossholm:cobblestone_slab[slab={half}]"))
+            r.id_of(&format!("mossholm_survival:cobblestone_slab[slab={half}]"))
                 .unwrap()
         };
         assert!(!r.collision(slab("bottom")).is_full() && r.collision(slab("double")).is_full());
@@ -644,7 +647,7 @@ mod tests {
         // completes its own double, and a slab's look turns with its vertical halves.
         let slabs = ["cobblestone", "stone", "oak_planks", "oak_log"];
         let half = |slab: &str, side: &str| {
-            r.id_of(&format!("mossholm:{slab}_slab[slab={side}]"))
+            r.id_of(&format!("mossholm_survival:{slab}_slab[slab={side}]"))
                 .unwrap()
         };
         for low in slabs {
@@ -662,7 +665,7 @@ mod tests {
             }
         }
         let stairs = r
-            .id_of("mossholm:cobblestone_stairs[facing=north,half=bottom]")
+            .id_of("mossholm_survival:cobblestone_stairs[facing=north,half=bottom]")
             .unwrap();
         assert!(r.is(stairs, BlockFlags::PLACEABLE));
         assert_eq!(r.collision(stairs).boxes().len(), 2);
@@ -702,8 +705,8 @@ mod tests {
             },
         ];
         let before = build_core_registry(&core(), &old_blocks_ron).unwrap();
-        let b0_files: Vec<(&str, &str)> = CORE_BLOCK_FILES
-            .iter()
+        // The game's files loaded under the engine pack's namespace, as the one pack of B0.
+        let b0_files: Vec<(&str, &str)> = (ENGINE_BLOCK_FILES.iter().chain(GAME_BLOCK_FILES))
             .copied()
             .filter(|(file, _)| {
                 let name = format!("mossholm:{}", file.trim_end_matches(".ron"));

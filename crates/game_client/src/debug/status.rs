@@ -330,7 +330,10 @@ pub(crate) mod tests {
         app.insert_resource(SelectedBlock(names.len()));
         assert_eq!(gather(&mut app).holding, None, "past the last one");
         // The shipped slab and stairs are on the bar.
-        for shaped in ["mossholm:cobblestone_slab", "mossholm:cobblestone_stairs"] {
+        for shaped in [
+            "mossholm_survival:cobblestone_slab",
+            "mossholm_survival:cobblestone_stairs",
+        ] {
             assert!(
                 names.iter().any(|name| name.starts_with(shaped)),
                 "{shaped} in {names:?}"

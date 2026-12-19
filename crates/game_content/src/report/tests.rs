@@ -6,11 +6,9 @@
 use game_voxel::{BlockId, BlockNameRow, BlockRegistry};
 
 use super::*;
-use crate::test_support::{
-    CORE_APPEARANCE_FILES, CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST, CORE_TEXTURE_FILES,
-};
+use crate::test_support::{CORE_DIR, CORE_MANIFEST, GAME_BLOCK_FILES, game_looks, shipped_with};
 use crate::{
-    LoadedPack, assign_block_ids, encode_preimage, load_core_appearances, load_core_pack,
+    LoadedPack, assign_block_ids, encode_preimage, load_appearances, load_core_pack,
     load_core_pack_with_sources,
 };
 
@@ -84,8 +82,8 @@ fn every_preimage_byte_is_attributed() {
     let world = assign_block_ids(&load(&[AIR, LAMP, STONE]), &table).unwrap();
     let report = assert_attributed(&world.registry);
     assert_eq!((report.untyped_rows, report.ids), (1, 5));
-    // The shipped pack.
-    assert_attributed(&load(CORE_BLOCK_FILES));
+    // The shipped packs.
+    assert_attributed(&crate::test_support::shipped_registry());
 }
 
 #[test]
@@ -205,7 +203,7 @@ block mossholm:stone
 
 #[test]
 fn the_ron_form_reads_back_and_another_format_is_refused() {
-    let report = ContentReport::of_pack(&load_pack(CORE_BLOCK_FILES), None);
+    let report = ContentReport::of_packs(&crate::test_support::shipped(), None);
     let ron = report.to_ron().unwrap();
     assert!(!ron.contains('\r'));
     assert_eq!(ContentReport::from_ron(&ron).unwrap(), report);
@@ -352,16 +350,10 @@ fn a_comparison_lists_each_edit_of_a_pack() {
 
 #[test]
 fn the_shipped_pack_reports_with_its_texture_layers() {
-    let pack = load_pack(CORE_BLOCK_FILES);
-    let registry = pack.registry.clone();
-    let appearances = load_core_appearances(
-        CORE_DIR,
-        &registry,
-        CORE_APPEARANCE_FILES,
-        CORE_TEXTURE_FILES,
-    )
-    .unwrap();
-    let report = ContentReport::of_pack(&pack, Some(&appearances));
+    let packs = crate::test_support::shipped();
+    let registry = packs.registry.clone();
+    let appearances = load_appearances(&[game_looks()], &registry).unwrap();
+    let report = ContentReport::of_packs(&packs, Some(&appearances));
     assert_eq!(report.ids, registry.len());
     assert_eq!(report.preimage_bytes, encode_preimage(&registry).len());
     let layers = report.texture_layers.unwrap();
@@ -373,23 +365,27 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     let log = report
         .blocks
         .iter()
-        .find(|b| b.name == "mossholm:oak_log")
+        .find(|b| b.name == "mossholm_survival:oak_log")
         .unwrap();
     assert_eq!(log.states, 3);
     assert_eq!(log.properties[0].default, "y");
     let text = report.to_text();
     assert!(text.contains(&format!("texture layers: {layers} / 256\n")));
     // Provenance and per-state lines (O01-b).
-    assert!(text.starts_with("content report, format 3\npacks: mossholm 0.1.0\n"));
+    assert!(
+        text.starts_with(
+            "content report, format 3\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
+        )
+    );
     assert!(text.contains(
-        "\nblock mossholm:cobblestone_slab\n  defined in mossholm/blocks/cobblestone_slab.ron\n"
+        "\nblock mossholm_survival:cobblestone_slab\n  defined in mossholm_survival/blocks/cobblestone_slab.ron\n"
     ));
     let bottom = registry
-        .id_of("mossholm:cobblestone_slab[slab=bottom]")
+        .id_of("mossholm_survival:cobblestone_slab[slab=bottom]")
         .unwrap();
     assert!(
         text.contains(&format!(
-            "  state {} mossholm:cobblestone_slab[slab=bottom]: SOLID OPAQUE BREAKABLE \
+            "  state {} mossholm_survival:cobblestone_slab[slab=bottom]: SOLID OPAQUE BREAKABLE \
              PLACEABLE; offers west footprint, east footprint, down full, up none, north \
              footprint, south footprint\n",
             bottom.0
@@ -398,14 +394,14 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     );
     // Every type has its file and one line per state.
     for block in &report.blocks {
-        let file = block.name.replacen("mossholm:", "mossholm/blocks/", 1) + ".ron";
+        let file = block.name.replacen(':', "/blocks/", 1) + ".ron";
         assert_eq!(block.defined_in.as_deref(), Some(file.as_str()));
         assert_eq!(block.state_details.len(), block.states, "{}", block.name);
     }
     // D12.2: built twice (another file order), the reports are equal and compare as no change.
-    let mut reversed = CORE_BLOCK_FILES.to_vec();
+    let mut reversed = GAME_BLOCK_FILES.to_vec();
     reversed.reverse();
-    let again = ContentReport::of_pack(&load_pack(&reversed), Some(&appearances));
+    let again = ContentReport::of_packs(&shipped_with(&reversed).unwrap(), Some(&appearances));
     assert_eq!(again, report);
     assert!(compare_reports(&report, &again).is_empty());
 }

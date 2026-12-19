@@ -21,7 +21,7 @@ const USAGE: &str = "\
 families: writes the block and appearance files of the pack's families (families/*.ron), or
 checks them (--check), then loads the pack as the server does.
 
-  --pack DIR  pack folder (default the repo's content/mossholm)
+  --pack DIR  pack folder (default the repo's content/mossholm_survival)
   --check     write nothing; fail if a generated file is missing, differs, is orphaned, or a
               hand-written file sits where a member goes";
 
@@ -43,7 +43,7 @@ fn main() -> ExitCode {
 fn run() -> Result<(), Vec<String>> {
     let mut pack = PathBuf::from(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../content/mossholm"
+        "/../../content/mossholm_survival"
     ));
     let mut check = false;
     let mut args = std::env::args().skip(1);

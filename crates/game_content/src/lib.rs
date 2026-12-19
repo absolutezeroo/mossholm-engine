@@ -234,7 +234,7 @@ pub enum LoadError {
     #[error("worldgen.ron:{0}")]
     Worldgen(ParseError),
     /// A character file (`file` as shown to the user, such as
-    /// `content/mossholm/characters/humanoid.ron`) that does not parse.
+    /// `content/mossholm_survival/characters/humanoid.ron`) that does not parse.
     #[error("{file}:{error}")]
     Character { file: String, error: ParseError },
     #[error("{} content error(s):{}", .0.len(), bullet_list(.0))]

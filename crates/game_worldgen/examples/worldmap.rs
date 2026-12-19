@@ -28,8 +28,8 @@ worldmap: top-down PNG map of a region of the world generator.
                     section (vertical cut along x through the centre, y = 0 in the middle)
                     (default biome)
   --out PATH        PNG to write (default worldmap-<layer>.png)
-  --content DIR     pack directory with pack.ron, blocks/, worldgen.ron
-                    (default the repo's content/mossholm)";
+  --content DIR     content folder: every pack in a folder named after it, the game
+                    pack's worldgen.ron generating (default the repo's content/)";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Layer {
@@ -83,10 +83,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let mut layer_name = "biome".to_owned();
     let mut out = None;
-    let mut content = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../content/mossholm"
-    ));
+    let mut content = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
 
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
@@ -118,14 +115,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err("--size must be 1 to 8192 and --scale 1 to 65536".into());
     }
 
-    let read = |file: &str| {
-        let path = content.join(file);
-        std::fs::read_to_string(&path).map_err(|e| format!("reading {}: {e}", path.display()))
-    };
-    let blocks = read_block_files(&content.join("blocks"))?;
-    let pack_dir = content.display().to_string();
-    let registry = game_content::load_core_pack(&pack_dir, &read("pack.ron")?, &blocks)?;
-    let settings = game_content::load_worldgen(&read("worldgen.ron")?, &registry)?;
+    let (registry, settings) = load_content(&content)?;
     let generator = WorldGenerator::new(seed, &settings, &registry)?;
 
     let started = std::time::Instant::now();
@@ -338,11 +328,52 @@ fn scale_color(c: [u8; 3], k: f32) -> [u8; 3] {
     c.map(|v| (f32::from(v) * k).round().clamp(0.0, 255.0) as u8)
 }
 
-/// The `(file name, contents)` pairs of a pack's `blocks/` folder, for
-/// [`game_content::load_core_pack`], which validates the names: the entries
-/// [`game_content::folder_listing`] keeps (no dotfiles, a subfolder as `name/` with empty
-/// contents, sorted), each file read.
-fn read_block_files(dir: &Path) -> Result<Vec<(String, String)>, String> {
+/// Every pack of `content` (ADR 0039: the engine pack and the packs on it, each in the folder
+/// named after it), loaded together as the server loads them, and the game pack's
+/// `worldgen.ron` checked against their registry.
+fn load_content(content: &Path) -> Result<(BlockRegistry, WorldgenSettings), Box<dyn Error>> {
+    let read = |path: &Path| {
+        std::fs::read_to_string(path).map_err(|e| format!("reading {}: {e}", path.display()))
+    };
+    let ids = game_content::pack_folders(folder_entries(content)?).map_err(|errors| {
+        let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
+        format!("{}:{list}", content.display())
+    })?;
+    let mut files = Vec::with_capacity(ids.len());
+    for id in &ids {
+        let dir = content.join(id);
+        let blocks = dir.join("blocks");
+        let block_files = if blocks.is_dir() {
+            read_block_files(&blocks)?
+        } else {
+            Vec::new()
+        };
+        files.push((
+            dir.display().to_string(),
+            read(&dir.join("pack.ron"))?,
+            block_files,
+        ));
+    }
+    let sources: Vec<game_content::PackSource<'_, String>> = files
+        .iter()
+        .map(|(dir, manifest, block_files)| game_content::PackSource {
+            dir,
+            manifest,
+            block_files,
+        })
+        .collect();
+    let loaded = game_content::load_packs(&sources)?;
+    let game = loaded.game_pack()?;
+    let settings = game_content::load_worldgen(
+        &read(&content.join(&game.id).join("worldgen.ron"))?,
+        &loaded.registry,
+    )?;
+    Ok((loaded.registry, settings))
+}
+
+/// The `(file name, is a folder)` pairs of `dir`, unsorted and unfiltered (the rule is
+/// [`game_content::folder_listing`]'s, or [`game_content::pack_folders`]'s).
+fn folder_entries(dir: &Path) -> Result<Vec<(String, bool)>, String> {
     let listing = |e: std::io::Error| format!("listing {}: {e}", dir.display());
     let mut entries = Vec::new();
     for entry in std::fs::read_dir(dir).map_err(listing)? {
@@ -350,7 +381,15 @@ fn read_block_files(dir: &Path) -> Result<Vec<(String, String)>, String> {
         let name = entry.file_name().to_string_lossy().into_owned();
         entries.push((name, entry.path().is_dir()));
     }
-    game_content::folder_listing(entries)
+    Ok(entries)
+}
+
+/// The `(file name, contents)` pairs of a pack's `blocks/` folder, for
+/// [`game_content::load_packs`], which validates the names: the entries
+/// [`game_content::folder_listing`] keeps (no dotfiles, a subfolder as `name/` with empty
+/// contents, sorted), each file read.
+fn read_block_files(dir: &Path) -> Result<Vec<(String, String)>, String> {
+    game_content::folder_listing(folder_entries(dir)?)
         .into_iter()
         .map(|(name, is_dir)| -> Result<(String, String), String> {
             if is_dir {
@@ -396,18 +435,23 @@ mod tests {
         );
     }
 
+    /// The default `--content`, the repository's content folder, loads every pack together
+    /// (ADR 0039) with the registry the server plays with and the game pack's settings.
+    #[test]
+    fn the_repository_content_folder_loads_every_pack() {
+        let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+        let (registry, settings) = load_content(content).unwrap();
+        assert_eq!(registry, game_content::test_support::shipped_registry());
+        assert!(registry.id_of(&settings.default_block).is_some());
+    }
+
     /// Every layer of a 64×64 map for a fixed seed: the same pixels twice (fresh generators,
     /// so no cache is shared), and not a single flat colour.
     #[test]
     fn small_maps_are_deterministic() {
-        let registry = game_content::load_core_pack(
-            game_content::test_support::CORE_DIR,
-            game_content::test_support::CORE_MANIFEST,
-            game_content::test_support::CORE_BLOCK_FILES,
-        )
-        .unwrap();
+        let registry = game_content::test_support::shipped_registry();
         let settings = game_content::load_worldgen(
-            include_str!("../../../content/mossholm/worldgen.ron"),
+            include_str!("../../../content/mossholm_survival/worldgen.ron"),
             &registry,
         )
         .unwrap();

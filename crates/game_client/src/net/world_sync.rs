@@ -671,7 +671,7 @@ mod tests {
     #[test]
     fn uniform_and_encoded_chunks_decode() {
         let registry = registry();
-        let stone = registry.id_of("mossholm:stone").unwrap();
+        let stone = registry.id_of("mossholm_survival:stone").unwrap();
         let uniform = decode_chunk(ORIGIN, &ChunkPayload::Uniform(stone), &registry);
         assert_eq!(uniform, Ok(ChunkStorage::Uniform(stone)));
 
@@ -689,17 +689,14 @@ mod tests {
     fn a_second_layer_is_checked_pair_by_pair() {
         let slab = "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, \
                     8, 16)]))])";
-        let files: Vec<(&str, &str)> = game_content::test_support::CORE_BLOCK_FILES
+        let files: Vec<(&str, &str)> = game_content::test_support::GAME_BLOCK_FILES
             .iter()
             .copied()
             .chain([("test_oak_slab.ron", slab)])
             .collect();
-        let registry = game_content::load_core_pack(
-            game_content::test_support::CORE_DIR,
-            game_content::test_support::CORE_MANIFEST,
-            &files,
-        )
-        .unwrap();
+        let registry = game_content::test_support::shipped_with(&files)
+            .unwrap()
+            .registry;
         let id = |key: &str| {
             registry
                 .resolve_name(key)
@@ -707,8 +704,8 @@ mod tests {
                 .unwrap()
         };
         let (stone, oak) = (
-            id("mossholm:cobblestone_slab[slab=bottom]"),
-            id("mossholm:test_oak_slab[slab=top]"),
+            id("mossholm_survival:cobblestone_slab[slab=bottom]"),
+            id("mossholm_survival:test_oak_slab[slab=top]"),
         );
         let local = LocalPos::new(1, 2, 3).unwrap();
         let encoded = |chunk: &ChunkStorage| {

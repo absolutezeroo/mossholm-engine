@@ -1,32 +1,41 @@
-//! The shipped `core` pack embedded at compile time (`include_str!`), for the tests, benches
-//! and examples of crates that do not read the disk (`game_worldgen` is pure). Behind the
-//! `test-support` feature, enabled in dev-dependencies only: the binaries read the real folder.
+//! The shipped packs embedded at compile time (`include_str!`), for the tests, benches and
+//! examples of crates that do not read the disk (`game_worldgen` is pure): the engine pack
+//! `mossholm` and the game pack `mossholm_survival` (ADR 0039). Behind the `test-support`
+//! feature, enabled in dev-dependencies only: the binaries read the real folders.
 //!
 //! ```ignore
-//! use game_content::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
-//! let registry = game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES)?;
+//! let registry = game_content::test_support::shipped_registry();
 //! ```
 //!
 //! Tests that pin ids (golden hashes) build their own registry instead: adding a block to the
-//! pack shifts the ids sorted after it (step C1 fixes ids per world).
+//! pack shifts the ids sorted after it (step C1 fixes ids per world). A synthetic registry is
+//! the engine manifest with its own files: `load_core_pack(CORE_DIR, CORE_MANIFEST, &files)`.
 
-/// Shown in error messages in place of the real folder.
+/// The engine pack's folder as error messages show it (ADR 0039).
 pub const CORE_DIR: &str = "content/mossholm";
 
-/// `content/mossholm/pack.ron`.
+/// `content/mossholm/pack.ron`: the engine pack.
 pub const CORE_MANIFEST: &str = include_str!("../../../content/mossholm/pack.ron");
 
-/// `(file name, contents)` of every file of a folder of `content/mossholm`.
+/// The game pack's id, folder (as messages show it) and `pack.ron` (ADR 0039): only tests
+/// name the game.
+pub const GAME_PACK_ID: &str = "mossholm_survival";
+pub const GAME_DIR: &str = "content/mossholm_survival";
+pub const GAME_MANIFEST: &str = include_str!("../../../content/mossholm_survival/pack.ron");
+
+/// `(file name, contents)` of every file of a folder of a pack of `content/`.
 macro_rules! embed {
-    ($folder:literal: $($name:literal),* $(,)?) => {
-        &[$(($name, include_str!(concat!("../../../content/mossholm/", $folder, "/", $name)))),*]
+    ($pack:literal, $folder:literal: $($name:literal),* $(,)?) => {
+        &[$(($name, include_str!(concat!("../../../content/", $pack, "/", $folder, "/", $name)))),*]
     };
 }
 
-/// `content/mossholm/blocks/`, sorted by file name like a disk listing. A test keeps it equal to
-/// the folder: adding a block file means adding its line here.
-pub const CORE_BLOCK_FILES: &[(&str, &str)] = embed!("blocks":
-    "air.ron",
+/// `content/mossholm/blocks/`: air alone.
+pub const ENGINE_BLOCK_FILES: &[(&str, &str)] = embed!("mossholm", "blocks": "air.ron");
+
+/// `content/mossholm_survival/blocks/`, sorted by file name like a disk listing. A test keeps
+/// it equal to the folder: adding a block file means adding its line here.
+pub const GAME_BLOCK_FILES: &[(&str, &str)] = embed!("mossholm_survival", "blocks":
     "bedrock.ron",
     "coal_ore.ron",
     "cobblestone.ron",
@@ -53,8 +62,9 @@ pub const CORE_BLOCK_FILES: &[(&str, &str)] = embed!("blocks":
     "stone_wall.ron",
 );
 
-/// `content/mossholm/assets/blocks/` (block appearances), sorted; kept equal to the folder.
-pub const CORE_APPEARANCE_FILES: &[(&str, &str)] = embed!("assets/blocks":
+/// `content/mossholm_survival/assets/blocks/` (block appearances), sorted; kept equal to the
+/// folder.
+pub const GAME_APPEARANCE_FILES: &[(&str, &str)] = embed!("mossholm_survival", "assets/blocks":
     "bedrock.ron",
     "coal_ore.ron",
     "cobblestone.ron",
@@ -81,13 +91,15 @@ pub const CORE_APPEARANCE_FILES: &[(&str, &str)] = embed!("assets/blocks":
     "stone_wall.ron",
 );
 
-/// `content/mossholm/families/` (block families, audit D05), sorted; kept equal to the folder.
-pub const CORE_FAMILY_FILES: &[(&str, &str)] = embed!("families":
+/// `content/mossholm_survival/families/` (block families, audit D05), sorted; kept equal to
+/// the folder.
+pub const GAME_FAMILY_FILES: &[(&str, &str)] = embed!("mossholm_survival", "families":
     "stone_and_wood.ron",
 );
 
-/// The file names of `content/mossholm/assets/textures/blocks/`, sorted; kept equal to the folder.
-pub const CORE_TEXTURE_FILES: &[&str] = &[
+/// The file names of `content/mossholm_survival/assets/textures/blocks/`, sorted; kept equal
+/// to the folder.
+pub const GAME_TEXTURE_FILES: &[&str] = &[
     "bedrock.png",
     "clay.png",
     "coal_ore.png",
@@ -110,16 +122,78 @@ pub const CORE_TEXTURE_FILES: &[&str] = &[
     "water.png",
 ];
 
+/// The shipped packs as the server loads them: the engine pack, then the game pack.
+#[must_use]
+#[expect(
+    clippy::expect_used,
+    reason = "test support only (feature `test-support`): the shipped packs always load, \
+              which `game_content`'s own tests check"
+)]
+pub fn shipped() -> crate::LoadedPacks {
+    crate::load_packs(&[
+        crate::PackSource {
+            dir: CORE_DIR,
+            manifest: CORE_MANIFEST,
+            block_files: ENGINE_BLOCK_FILES,
+        },
+        crate::PackSource {
+            dir: GAME_DIR,
+            manifest: GAME_MANIFEST,
+            block_files: GAME_BLOCK_FILES,
+        },
+    ])
+    .expect("the shipped packs load")
+}
+
+/// The registry of the shipped packs ([`shipped`]).
+#[must_use]
+pub fn shipped_registry() -> game_voxel::BlockRegistry {
+    shipped().registry
+}
+
+/// The engine pack and the game pack with `game_block_files` in place of its `blocks/` (a test
+/// adding or removing a game block: start from [`GAME_BLOCK_FILES`]; a file `x.ron` is the
+/// block `mossholm_survival:x`).
+pub fn shipped_with<S: AsRef<str>>(
+    game_block_files: &[(S, S)],
+) -> Result<crate::LoadedPacks, crate::LoadError> {
+    let engine: Vec<(&str, &str)> = ENGINE_BLOCK_FILES.to_vec();
+    let game: Vec<(&str, &str)> = game_block_files
+        .iter()
+        .map(|(name, src)| (name.as_ref(), src.as_ref()))
+        .collect();
+    crate::load_packs(&[
+        crate::PackSource {
+            dir: CORE_DIR,
+            manifest: CORE_MANIFEST,
+            block_files: &engine,
+        },
+        crate::PackSource {
+            dir: GAME_DIR,
+            manifest: GAME_MANIFEST,
+            block_files: &game,
+        },
+    ])
+}
+
+/// The game pack's looks, as [`crate::PackLooks`] for [`crate::load_appearances`].
+#[must_use]
+pub fn game_looks() -> crate::PackLooks<'static, &'static str> {
+    crate::PackLooks {
+        dir: GAME_DIR,
+        id: GAME_PACK_ID,
+        appearance_files: GAME_APPEARANCE_FILES,
+        texture_files: GAME_TEXTURE_FILES,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// `(file name, contents)` of a folder of `content/mossholm`, dotfiles left out, sorted.
+    /// `(file name, contents)` of a folder of a pack of `content/`, dotfiles left out, sorted.
     fn on_disk(folder: &str, read: bool) -> Vec<(String, String)> {
-        let dir = format!(
-            "{}/../../content/mossholm/{folder}",
-            env!("CARGO_MANIFEST_DIR")
-        );
+        let dir = format!("{}/../../content/{folder}", env!("CARGO_MANIFEST_DIR"));
         let mut files: Vec<(String, String)> = std::fs::read_dir(dir)
             .unwrap()
             .map(|entry| {
@@ -149,25 +223,35 @@ mod tests {
     /// folders, so a file added on disk and forgotten here fails loudly.
     #[test]
     fn embeds_every_shipped_block_file() {
-        assert_eq!(owned(CORE_BLOCK_FILES), on_disk("blocks", true));
+        assert_eq!(owned(ENGINE_BLOCK_FILES), on_disk("mossholm/blocks", true));
+        assert_eq!(
+            owned(GAME_BLOCK_FILES),
+            on_disk("mossholm_survival/blocks", true)
+        );
     }
 
     #[test]
     fn embeds_every_shipped_appearance_file() {
-        assert_eq!(owned(CORE_APPEARANCE_FILES), on_disk("assets/blocks", true));
+        assert_eq!(
+            owned(GAME_APPEARANCE_FILES),
+            on_disk("mossholm_survival/assets/blocks", true)
+        );
     }
 
     #[test]
     fn embeds_every_shipped_family_file() {
-        assert_eq!(owned(CORE_FAMILY_FILES), on_disk("families", true));
+        assert_eq!(
+            owned(GAME_FAMILY_FILES),
+            on_disk("mossholm_survival/families", true)
+        );
     }
 
     #[test]
     fn lists_every_shipped_texture() {
-        let names: Vec<String> = on_disk("assets/textures/blocks", false)
+        let names: Vec<String> = on_disk("mossholm_survival/assets/textures/blocks", false)
             .into_iter()
             .map(|(name, _)| name)
             .collect();
-        assert_eq!(CORE_TEXTURE_FILES, names);
+        assert_eq!(GAME_TEXTURE_FILES, names);
     }
 }

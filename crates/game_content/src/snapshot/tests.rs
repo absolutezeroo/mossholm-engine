@@ -3,10 +3,9 @@ use proptest::prelude::*;
 
 use super::*;
 use crate::content_hash::content_hash;
-use crate::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
 
 fn core() -> BlockRegistry {
-    crate::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap()
+    crate::test_support::shipped_registry()
 }
 
 fn registry(defs: &[(&str, u8, [u8; 3])]) -> BlockRegistry {

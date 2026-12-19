@@ -58,19 +58,14 @@ const PREGEN_RADIUS: i32 = 2;
 
 fn worldgen(registry: &BlockRegistry) -> game_content::WorldgenSettings {
     game_content::load_worldgen(
-        include_str!("../../../content/mossholm/worldgen.ron"),
+        include_str!("../../../content/mossholm_survival/worldgen.ron"),
         registry,
     )
     .unwrap()
 }
 
 fn registry() -> BlockRegistry {
-    game_content::load_core_pack(
-        game_content::test_support::CORE_DIR,
-        game_content::test_support::CORE_MANIFEST,
-        game_content::test_support::CORE_BLOCK_FILES,
-    )
-    .unwrap()
+    game_content::test_support::shipped_registry()
 }
 
 struct Net {

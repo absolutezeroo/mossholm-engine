@@ -6,7 +6,7 @@
 use crate::content_report::absolute;
 use crate::{Result, cargo};
 
-pub const USAGE: &str = "families [--pack DIR] [--check]\n  writes the block and appearance files of the pack's families (default content/mossholm,\n  families/*.ron) and loads the pack; --check writes nothing and fails on a missing,\n  different or orphaned generated file, or a hand-written file where a member goes";
+pub const USAGE: &str = "families [--pack DIR] [--check]\n  writes the block and appearance files of the pack's families (default content/mossholm_survival,\n  families/*.ron) and loads the pack; --check writes nothing and fails on a missing,\n  different or orphaned generated file, or a hand-written file where a member goes";
 
 pub fn run(args: &[String]) -> Result<()> {
     let cwd = std::env::current_dir().map_err(|e| format!("current folder: {e}"))?;

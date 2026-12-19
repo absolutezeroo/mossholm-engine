@@ -4,23 +4,37 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
-use game_content::{CORE_PACK_ID, CharacterDef, PackLooks, folder_listing};
+use game_content::{CharacterDef, PackLooks, folder_listing};
 use game_voxel::BlockRegistry;
 
 use crate::terrain::textures::{BlockTextures, DecodedTexture, OverlaidTexture};
 
-/// Loads the base game content of the repository this client was built from
-/// ([`default_content_dir`]): tests and tools only. A playing client never builds a
-/// registry: it receives the server's with the pre-game handshake (step N8-6, ADR 0012).
+/// Loads the registry of every pack of the repository this client was built from
+/// ([`default_content_dir`]; ADR 0039: the engine pack and the packs on it, as the server
+/// loads them): tests and tools only. A playing client never builds a registry: it receives
+/// the server's with the pre-game handshake (step N8-6, ADR 0012).
 pub fn load_core_registry() -> anyhow::Result<BlockRegistry> {
-    let dir = default_content_dir().join(CORE_PACK_ID);
-    let registry = game_content::load_core_pack(
-        &dir.display().to_string(),
-        &read_file(&dir.join("pack.ron"))?,
-        &read_block_files(&dir.join("blocks"))?,
-    )
-    .context("loading the core content pack")?;
-    Ok(registry)
+    let content_dir = default_content_dir();
+    let mut files = Vec::new();
+    for id in pack_folders(&content_dir)? {
+        let dir = content_dir.join(&id);
+        let block_files = read_optional_folder(&dir.join("blocks"), read_block_files)?;
+        files.push((
+            dir.display().to_string(),
+            read_file(&dir.join("pack.ron"))?,
+            block_files,
+        ));
+    }
+    let sources: Vec<game_content::PackSource<'_, String>> = files
+        .iter()
+        .map(|(dir, manifest, block_files)| game_content::PackSource {
+            dir,
+            manifest,
+            block_files,
+        })
+        .collect();
+    let loaded = game_content::load_packs(&sources).context("loading the content packs")?;
+    Ok(loaded.registry)
 }
 
 /// The player's character and the pack it comes from: its models are paths inside that pack.
@@ -162,7 +176,7 @@ fn read_file(path: &Path) -> anyhow::Result<String> {
 }
 
 /// The `(file name, contents)` pairs of a pack's `blocks/` folder (or `assets/blocks/`), for
-/// [`game_content::load_core_pack`], which validates the names: every entry except dotfiles,
+/// [`game_content::load_packs`], which validates the names: every entry except dotfiles,
 /// a subfolder as `name/` so that it is reported, **sorted by name** (`read_dir` order is
 /// unspecified).
 // The listing rule is `game_content::folder_listing` (no I/O there); only the reading is
@@ -206,6 +220,9 @@ fn list_files(dir: &Path) -> anyhow::Result<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
+    use game_content::CORE_PACK_ID;
+    use game_content::test_support::GAME_PACK_ID;
+
     use super::*;
 
     /// The shipped textures load: every PNG the core blocks use is 32×32.
@@ -217,10 +234,13 @@ mod tests {
         // short_grass, which no block uses yet, nor grass_side_overlay, only overlaid), plus
         // the missing-texture layer and the grass sides' overlaid layer.
         assert_eq!(textures.layer_count(), 16);
-        assert_eq!(textures.layer_of("mossholm:short_grass"), None);
-        assert_eq!(textures.layer_of("mossholm:grass_side_overlay"), None);
+        assert_eq!(textures.layer_of("mossholm_survival:short_grass"), None);
         assert_eq!(
-            textures.layer_of("mossholm:dirt+mossholm:grass_side_overlay"),
+            textures.layer_of("mossholm_survival:grass_side_overlay"),
+            None
+        );
+        assert_eq!(
+            textures.layer_of("mossholm_survival:dirt+mossholm_survival:grass_side_overlay"),
             Some(15)
         );
     }
@@ -294,7 +314,7 @@ mod tests {
     fn the_player_character_is_read_from_the_given_content_dir() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
         let character = load_player_character(content).unwrap();
-        assert_eq!(character.pack, CORE_PACK_ID);
+        assert_eq!(character.pack, GAME_PACK_ID);
         let missing = Path::new("no_such_content_dir");
         let error = format!("{:#}", load_player_character(missing).unwrap_err());
         assert!(error.contains("no_such_content_dir"), "{error}");
@@ -305,13 +325,8 @@ mod tests {
     fn the_client_loads_the_registry_the_server_loads() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
         let (server, _) = game_server::load_content(content).unwrap();
-        let dir = content.join(CORE_PACK_ID);
-        let client = game_content::load_core_pack(
-            &dir.display().to_string(),
-            &std::fs::read_to_string(dir.join("pack.ron")).unwrap(),
-            &read_block_files(&dir.join("blocks")).unwrap(),
-        )
-        .unwrap();
+        let client = load_core_registry().unwrap();
         assert_eq!(client, server);
+        assert!(client.id_of("mossholm_survival:stone").is_some());
     }
 }

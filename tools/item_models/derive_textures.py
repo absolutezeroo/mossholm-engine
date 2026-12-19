@@ -8,7 +8,7 @@ sorted by value and remapped by value rank onto the class's new ramp, so the pac
 structure (facets, chips, grain, highlights) is kept and only the material changes. A gamma below 1
 lightens the mapped values, above 1 darkens them. Unmatched colours are kept as they are.
 
-Writes content/core/models/items/primitive_tools/source/<Variant>Tools.png. split_glb.py then
+Writes content/mossholm_survival/models/items/primitive_tools/source/<Variant>Tools.png. split_glb.py then
 builds the per-tool .glb files from DERIVED (base material + texture + types). The derived
 textures are modifications of the licensed pack: same licence, same "private repository" rule.
 """
@@ -16,7 +16,7 @@ import colorsys, io, os, sys
 from PIL import Image
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SOURCE = os.path.join(REPO, "content", "core", "models", "items", "primitive_tools", "source")
+SOURCE = os.path.join(REPO, "content", "mossholm_survival", "models", "items", "primitive_tools", "source")
 
 
 def hx(c):

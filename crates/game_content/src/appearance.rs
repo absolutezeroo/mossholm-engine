@@ -854,13 +854,11 @@ fn resolve(entry: &AppearanceEntry, layers: &Layers<'_>) -> BlockAppearance {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{
-        CORE_APPEARANCE_FILES, CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST, CORE_TEXTURE_FILES,
-    };
+    use crate::test_support::{CORE_DIR, CORE_MANIFEST, GAME_TEXTURE_FILES, game_looks};
     use game_voxel::MISSING_TEXTURE_LAYER;
 
     fn core_registry() -> BlockRegistry {
-        crate::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap()
+        crate::test_support::shipped_registry()
     }
 
     /// A registry of air, `mossholm:a` and `mossholm:b`.
@@ -891,26 +889,20 @@ mod tests {
     #[test]
     fn shipped_core_appearances_load() {
         let registry = core_registry();
-        let resolved = load_core_appearances(
-            CORE_DIR,
-            &registry,
-            CORE_APPEARANCE_FILES,
-            CORE_TEXTURE_FILES,
-        )
-        .unwrap();
+        let resolved = load_appearances(&[game_looks()], &registry).unwrap();
         // Water, leaves and short grass wait for the cutout and translucent buckets.
         for unused in ["water", "oak_leaves", "short_grass"] {
-            let unused = format!("mossholm:{unused}");
+            let unused = format!("mossholm_survival:{unused}");
             assert!(!resolved.textures.contains(&unused), "{unused}");
         }
         let layer = |name: &str| {
-            let name = format!("mossholm:{name}");
+            let name = format!("mossholm_survival:{name}");
             let i = resolved.textures.iter().position(|t| *t == name).unwrap();
             u16::try_from(i + 1).unwrap()
         };
         let grass = resolved
             .blocks
-            .get(registry.id_of("mossholm:grass").unwrap());
+            .get(registry.id_of("mossholm_survival:grass").unwrap());
         assert_eq!(grass.face(Face::PosY).layer, layer("grass_top"));
         assert!(grass.face(Face::PosY).flags.contains(FaceFlags::TINTED));
         assert_eq!(grass.face(Face::NegY).layer, layer("dirt"));
@@ -919,8 +911,8 @@ mod tests {
         assert_eq!(
             resolved.overlaid,
             [OverlaidLayer {
-                base: "mossholm:dirt".to_owned(),
-                overlay: "mossholm:grass_side_overlay".to_owned(),
+                base: "mossholm_survival:dirt".to_owned(),
+                overlay: "mossholm_survival:grass_side_overlay".to_owned(),
             }]
         );
         let overlaid = u16::try_from(resolved.textures.len() + 1).unwrap();
@@ -933,7 +925,7 @@ mod tests {
             !resolved
                 .textures
                 .iter()
-                .any(|t| t == "mossholm:grass_side_overlay")
+                .any(|t| t == "mossholm_survival:grass_side_overlay")
         );
         assert_eq!(grass.tint, [0x8c, 0xb9, 0x50]);
         // No face turns: the top tiles with itself and stays aligned with the side's fringe.
@@ -941,7 +933,7 @@ mod tests {
         let log_of = |axis: &str| {
             resolved.blocks.get(
                 registry
-                    .id_of(&format!("mossholm:oak_log[axis={axis}]"))
+                    .id_of(&format!("mossholm_survival:oak_log[axis={axis}]"))
                     .unwrap(),
             )
         };
@@ -999,9 +991,9 @@ mod tests {
                 .get(registry.id_of(name).unwrap())
                 .random_rotation
         };
-        assert_eq!(rotation_of("mossholm:dirt"), [true; 6]);
+        assert_eq!(rotation_of("mossholm_survival:dirt"), [true; 6]);
         assert_eq!(
-            rotation_of("mossholm:stone"),
+            rotation_of("mossholm_survival:stone"),
             rotating(&[Face::PosY, Face::NegY]),
             "baked light from above: sides stay upright"
         );
@@ -1378,26 +1370,25 @@ mod tests {
     /// names the appearance file and line, the block it draws, and the PNG expected.
     #[test]
     fn a_missing_texture_names_its_file_block_and_resource() {
-        let textures: Vec<&str> = CORE_TEXTURE_FILES
+        let textures: Vec<&str> = GAME_TEXTURE_FILES
             .iter()
             .copied()
             .filter(|&name| name != "cobblestone.png")
             .collect();
-        assert_eq!(textures.len() + 1, CORE_TEXTURE_FILES.len());
-        let found = match load_core_appearances(
-            CORE_DIR,
-            &core_registry(),
-            CORE_APPEARANCE_FILES,
-            &textures,
-        ) {
+        assert_eq!(textures.len() + 1, GAME_TEXTURE_FILES.len());
+        let looks = PackLooks {
+            texture_files: &textures[..],
+            ..game_looks()
+        };
+        let found = match load_appearances(&[looks], &core_registry()) {
             Err(LoadError::Invalid(errors)) => errors,
             other => panic!("expected content errors, got {other:?}"),
         };
         let unknown = |file: &str, line: usize| ContentError::UnknownTexture {
-            at: format!("content/mossholm/assets/blocks/{file}.ron:{line}: textures"),
-            block: format!("mossholm:{file}"),
+            at: format!("content/mossholm_survival/assets/blocks/{file}.ron:{line}: textures"),
+            block: format!("mossholm_survival:{file}"),
             texture: "cobblestone".into(),
-            expected: "content/mossholm/assets/textures/blocks/cobblestone.png".into(),
+            expected: "content/mossholm_survival/assets/textures/blocks/cobblestone.png".into(),
         };
         // Four files draw with it; a block with states (the slab) is named by its type.
         assert_eq!(
@@ -1412,9 +1403,9 @@ mod tests {
         );
         assert_eq!(
             found[1].to_string(),
-            "content/mossholm/assets/blocks/cobblestone_slab.ron:7: textures: block \
-             `mossholm:cobblestone_slab`: unknown texture `cobblestone`, expected the file \
-             `content/mossholm/assets/textures/blocks/cobblestone.png`"
+            "content/mossholm_survival/assets/blocks/cobblestone_slab.ron:7: textures: block \
+             `mossholm_survival:cobblestone_slab`: unknown texture `cobblestone`, expected the file \
+             `content/mossholm_survival/assets/textures/blocks/cobblestone.png`"
         );
     }
 
@@ -1604,15 +1595,8 @@ mod tests {
     #[test]
     fn the_core_pack_resolves_the_same_both_ways() {
         let registry = core_registry();
-        let strict = load_core_appearances(
-            CORE_DIR,
-            &registry,
-            CORE_APPEARANCE_FILES,
-            CORE_TEXTURE_FILES,
-        )
-        .unwrap();
-        let pack =
-            parse_core_appearances(CORE_DIR, CORE_APPEARANCE_FILES, CORE_TEXTURE_FILES).unwrap();
+        let strict = load_appearances(&[game_looks()], &registry).unwrap();
+        let pack = parse_appearances(&[game_looks()]).unwrap();
         assert_eq!(pack.textures, strict.textures);
         let tolerant = pack.resolve(&registry);
         assert_eq!(tolerant.blocks, strict.blocks);

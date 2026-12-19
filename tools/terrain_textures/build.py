@@ -6,7 +6,7 @@
   sand.png                32 x 32 colour, seamless, not rotated (sand.py, 2026-12-12)
 
 Usage: python tools/terrain_textures/build.py [--write]
-Writes target/terrain_textures/*.png; with --write also content/core/assets/textures/blocks/.
+Writes target/terrain_textures/*.png; with --write also content/mossholm_survival/assets/textures/blocks/.
 Painting rules (narrow value ranges, close shades, soft mottling, no per-pixel noise) are the
 "Hytale-soft" rules of the voxel-character-art and toon-rendering work; the numbers are in
 build_grass.py (grass), tiles.py (dirt) and below (fringe)."""
@@ -21,7 +21,7 @@ from sand import sand  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(REPO, 'target', 'terrain_textures')
-CONTENT = os.path.join(REPO, 'content', 'core', 'assets', 'textures', 'blocks')
+CONTENT = os.path.join(REPO, 'content', 'mossholm_survival', 'assets', 'textures', 'blocks')
 
 
 def grass_side_overlay(top):

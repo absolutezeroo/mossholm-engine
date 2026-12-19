@@ -3,7 +3,6 @@
 
 use std::time::Duration;
 
-use game_content::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
 use game_persistence::Request;
 use game_voxel::BlockId;
 
@@ -11,9 +10,10 @@ use super::*;
 use crate::open_world;
 use crate::test_support::{TempDir, core_pack, wait_until, worlds_config};
 
-/// The shipped core blocks, without the files named in `without`, plus `extra` ones.
+/// The shipped blocks, without the game pack's files named in `without`, plus `extra` ones in
+/// the game pack (`mossholm_survival:<stem>`).
 fn content(without: &[&str], extra: &[&str]) -> BlockRegistry {
-    let mut files: Vec<(String, String)> = CORE_BLOCK_FILES
+    let mut files: Vec<(String, String)> = game_content::test_support::GAME_BLOCK_FILES
         .iter()
         .filter(|(file, _)| !without.contains(file))
         .map(|(file, src)| ((*file).to_owned(), (*src).to_owned()))
@@ -24,7 +24,9 @@ fn content(without: &[&str], extra: &[&str]) -> BlockRegistry {
             .map(|file| ((*file).to_owned(), "(color: (1, 2, 3))".to_owned())),
     );
     files.sort();
-    game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap()
+    game_content::test_support::shipped_with(&files)
+        .unwrap()
+        .registry
 }
 
 /// Opens the configured world with `content`, the folder checked against the shipped pack.
@@ -48,7 +50,7 @@ fn a_reopened_world_keeps_its_block_ids_whatever_the_content() {
     assert_eq!(world.report.content, ContentChange::First);
     assert_eq!(world.report.content_hash, game_content::content_hash(&core));
     assert!(closer.lock_path().ends_with("world.lock"));
-    let stone = world.registry.id_of("mossholm:stone").unwrap();
+    let stone = world.registry.id_of("mossholm_survival:stone").unwrap();
     drop(world);
     closer.close().unwrap();
 
@@ -63,12 +65,12 @@ fn a_reopened_world_keeps_its_block_ids_whatever_the_content() {
 
     // A block added: sorted first by name in the content, last in the world.
     let added = content(&[], &["aaa.ron"]);
-    assert_eq!(added.id_of("mossholm:aaa"), Some(BlockId(1)));
+    assert_eq!(added.id_of("mossholm_survival:aaa"), Some(BlockId(1)));
     let OpenedStore { world, closer } = open(&worlds, &added);
     let new_id = BlockId(u16::try_from(core.len()).unwrap());
-    assert_eq!(world.registry.id_of("mossholm:aaa"), Some(new_id));
-    assert_eq!(world.registry.id_of("mossholm:stone"), Some(stone));
-    assert_eq!(world.report.new_blocks, ["mossholm:aaa"]);
+    assert_eq!(world.registry.id_of("mossholm_survival:aaa"), Some(new_id));
+    assert_eq!(world.registry.id_of("mossholm_survival:stone"), Some(stone));
+    assert_eq!(world.report.new_blocks, ["mossholm_survival:aaa"]);
     assert!(matches!(
         world.report.content,
         ContentChange::Changed { .. }
@@ -81,22 +83,22 @@ fn a_reopened_world_keeps_its_block_ids_whatever_the_content() {
     let OpenedStore { world, closer } = open(&worlds, &removed);
     assert_eq!(
         world.report.placeholders,
-        ["mossholm:cobblestone", "mossholm:aaa"]
+        ["mossholm_survival:cobblestone", "mossholm_survival:aaa"]
     );
     assert_eq!(world.registry.len(), core.len() + 1);
-    assert_eq!(world.registry.id_of("mossholm:aaa"), Some(new_id));
+    assert_eq!(world.registry.id_of("mossholm_survival:aaa"), Some(new_id));
     assert_eq!(
         world.registry.flags(new_id),
         game_voxel::BlockFlags::UNKNOWN_BLOCK
     );
-    assert_eq!(world.registry.id_of("mossholm:stone"), Some(stone));
+    assert_eq!(world.registry.id_of("mossholm_survival:stone"), Some(stone));
     drop(world);
     closer.close().unwrap();
 
     // The pack is back: the same ids, real definitions again.
     let OpenedStore { world, closer } = open(&worlds, &added);
     assert!(world.report.placeholders.is_empty() && world.report.new_blocks.is_empty());
-    assert_eq!(world.registry.id_of("mossholm:aaa"), Some(new_id));
+    assert_eq!(world.registry.id_of("mossholm_survival:aaa"), Some(new_id));
     assert!(!world.registry.is(new_id, game_voxel::BlockFlags::UNKNOWN));
     drop(world);
     closer.close().unwrap();
@@ -249,9 +251,12 @@ fn a_core_era_world_reports_its_rows_resolved_through_aliases() {
         .iter()
         .map(|(_, name, _, _)| match name.strip_prefix("mossholm:") {
             Some(path) if name != game_voxel::AIR_NAME => format!("core:{path}"),
-            _ => "core:air".to_owned(),
+            Some(_) => "core:air".to_owned(),
+            // ADR 0039: the game pack's rows never were `core:` ones.
+            None => name.to_owned(),
         })
         .collect();
+    let renamed = old.iter().filter(|name| name.starts_with("core:")).count();
     {
         let db = game_persistence::WorldDb::open(
             &opened.dir.join(DATABASE_FILE),
@@ -276,9 +281,9 @@ fn a_core_era_world_reports_its_rows_resolved_through_aliases() {
     let OpenedStore { world, closer } = open_world_database(&config, opened, &content.0).unwrap();
     let report = &world.report;
     assert!(report.new_blocks.is_empty() && report.placeholders.is_empty());
-    // Every row resolved through its block alias, air's included (`core:air` is its row 0,
-    // `mossholm:air` the state).
-    assert_eq!(report.resolutions.len(), old.len());
+    // Every row of the renamed pack resolved through its block alias, air's included
+    // (`core:air` is its row 0, `mossholm:air` the state); the game pack's rows exactly.
+    assert_eq!(report.resolutions.len(), renamed);
     assert!(
         report
             .resolutions

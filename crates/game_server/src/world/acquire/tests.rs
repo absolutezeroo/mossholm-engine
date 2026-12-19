@@ -30,22 +30,19 @@ fn stored(revision: u32, edits: Vec<JournalEdit>) -> StoredChunk {
     }
 }
 
-/// The core pack plus an oak slab: two slabs of different materials (step M5).
+/// The shipped packs plus an oak slab: two slabs of different materials (step M5).
 fn two_slabs() -> Arc<game_voxel::BlockRegistry> {
     let slab = "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, \
                 16)]))])";
-    let files: Vec<(&str, &str)> = game_content::test_support::CORE_BLOCK_FILES
+    let files: Vec<(&str, &str)> = game_content::test_support::GAME_BLOCK_FILES
         .iter()
         .copied()
         .chain([("test_oak_slab.ron", slab)])
         .collect();
     Arc::new(
-        game_content::load_core_pack(
-            game_content::test_support::CORE_DIR,
-            game_content::test_support::CORE_MANIFEST,
-            &files,
-        )
-        .unwrap(),
+        game_content::test_support::shipped_with(&files)
+            .unwrap()
+            .registry,
     )
 }
 
@@ -149,8 +146,8 @@ fn a_saved_chunk_comes_back_with_its_mixed_cells() {
     let registry = two_slabs();
     let saved = SavedBlocks::of(Arc::clone(&registry));
     let (stone, oak) = (
-        id(&registry, "mossholm:cobblestone_slab[slab=bottom]"),
-        id(&registry, "mossholm:test_oak_slab[slab=top]"),
+        id(&registry, "mossholm_survival:cobblestone_slab[slab=bottom]"),
+        id(&registry, "mossholm_survival:test_oak_slab[slab=top]"),
     );
     let pos = ChunkPos::new(0, 0, 0);
     let (a, b) = (
@@ -207,7 +204,7 @@ fn a_saved_chunk_comes_back_with_its_mixed_cells() {
         WorldToClient::ChunkData { parts: None, .. }
     ));
     // An oak half over air, or under a stone block: no cell, the chunk is refused.
-    let stone_block = id(&registry, "mossholm:stone");
+    let stone_block = id(&registry, "mossholm_survival:stone");
     for first in [BlockId::AIR, stone_block] {
         let wrong = StoredChunk {
             edits: vec![mixed_edit(4, b, first, oak)],
@@ -227,15 +224,14 @@ fn a_saved_chunk_comes_back_with_its_mixed_cells() {
 /// with real slabs, whichever half was missing.
 #[test]
 fn a_mixed_cell_whose_material_left_the_pack_is_refused_until_its_half_is_removed() {
-    use game_content::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
     let both = two_slabs();
     let table = game_content::assign_block_ids(&both, &[]).unwrap().new_rows;
-    let core = game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap();
+    let core = game_content::test_support::shipped_registry();
     let now = game_content::assign_block_ids(&core, &table).unwrap();
-    let low = id(&both, "mossholm:cobblestone_slab[slab=bottom]");
-    let high = id(&both, "mossholm:test_oak_slab[slab=top]");
-    let oak_low = id(&both, "mossholm:test_oak_slab[slab=bottom]");
-    let stone_high = id(&both, "mossholm:cobblestone_slab[slab=top]");
+    let low = id(&both, "mossholm_survival:cobblestone_slab[slab=bottom]");
+    let high = id(&both, "mossholm_survival:test_oak_slab[slab=top]");
+    let oak_low = id(&both, "mossholm_survival:test_oak_slab[slab=bottom]");
+    let stone_high = id(&both, "mossholm_survival:cobblestone_slab[slab=top]");
     assert!(now.registry.contains(high));
     assert!(now.registry.block_type(high).is_none(), "a placeholder");
     let registry = Arc::new(now.registry);

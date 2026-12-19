@@ -19,7 +19,7 @@ const NOW: &str = "2026-12-10T12:00:00Z";
 /// The core pack's world generator with `text` instead of the shipped file.
 fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
     PackWorldgen {
-        path: PathBuf::from("content/mossholm/worldgen.ron"),
+        path: PathBuf::from("content/mossholm_survival/worldgen.ron"),
         settings: game_content::load_worldgen(&text, registry).unwrap(),
         text,
     }

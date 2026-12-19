@@ -1,7 +1,7 @@
 """Brings held-item .bbmodel files to the item convention of ADR 0023, and previews them.
 
 Usage:
-  python -I tools/item_models/normalize.py <source_dir>        # writes content/core/models/items/
+  python -I tools/item_models/normalize.py <source_dir>        # writes content/mossholm_survival/models/items/
   python -I tools/item_models/normalize.py --preview <out.png>  # contact sheet of the outputs
 
 Convention (ADR 0023, skill `voxel-character-art`): Generic ("free") format, 1 Blockbench
@@ -31,7 +31,7 @@ import uuid
 from PIL import Image, ImageDraw
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-OUT = os.path.join(REPO, "content", "core", "models", "items")
+OUT = os.path.join(REPO, "content", "mossholm_survival", "models", "items")
 
 # source file stem -> (output stem, root rotation in degrees (x, y, z), grip).
 # The grip is the name of the element whose centre is the grip, or explicit (x, y, z).

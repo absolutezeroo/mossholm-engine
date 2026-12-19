@@ -21,17 +21,13 @@ pub(super) const MAX_STEPS: usize = 600;
 /// then `extra` (plugins and resources a test adds), and the app is finished.
 pub(super) fn client_app(extra: impl FnOnce(&mut App)) -> App {
     let mut client = App::new();
-    let looks = game_content::parse_core_appearances(
-        game_content::test_support::CORE_DIR,
-        game_content::test_support::CORE_APPEARANCE_FILES,
-        game_content::test_support::CORE_TEXTURE_FILES,
-    )
-    .unwrap();
+    let looks =
+        game_content::parse_appearances(&[game_content::test_support::game_looks()]).unwrap();
     client
         .add_plugins((MinimalPlugins, crate::ClientCorePlugin))
         // In a session from the start, as `build_app` (step M0-1).
         .insert_state(crate::AppState::Session)
-        // The `core` pack's looks, resolved against the server's registry at the handshake,
+        // The game pack's looks, resolved against the server's registry at the handshake,
         // as the windowed client's (`build_app`).
         .insert_resource(crate::terrain::chunks::PackLooks(looks))
         .init_resource::<Assets<Mesh>>();

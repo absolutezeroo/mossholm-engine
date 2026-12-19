@@ -7,20 +7,13 @@ use game_content::WorldgenSettings;
 use game_voxel::{BlockRegistry, ChunkPos};
 use game_worldgen::WorldGenerator;
 
-#[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
-static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(|| {
-    game_content::load_core_pack(
-        game_content::test_support::CORE_DIR,
-        game_content::test_support::CORE_MANIFEST,
-        game_content::test_support::CORE_BLOCK_FILES,
-    )
-    .expect("the core pack loads")
-});
+static REGISTRY: LazyLock<BlockRegistry> =
+    LazyLock::new(game_content::test_support::shipped_registry);
 
 #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
 static SETTINGS: LazyLock<WorldgenSettings> = LazyLock::new(|| {
     game_content::load_worldgen(
-        include_str!("../../../content/mossholm/worldgen.ron"),
+        include_str!("../../../content/mossholm_survival/worldgen.ron"),
         &REGISTRY,
     )
     .expect("the core worldgen settings load")

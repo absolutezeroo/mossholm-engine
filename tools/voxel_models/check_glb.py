@@ -17,8 +17,8 @@ import base64, io, json, os, re, struct, sys
 from PIL import Image
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ROOT = os.path.join(REPO, "content", "core", "models")
-RON = os.path.join(REPO, "content", "core", "characters", "humanoid.ron")
+ROOT = os.path.join(REPO, "content", "mossholm_survival", "models")
+RON = os.path.join(REPO, "content", "mossholm_survival", "characters", "humanoid.ron")
 
 
 def regions():

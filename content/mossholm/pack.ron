@@ -1,15 +1,11 @@
-// The base game, loaded by the same code as any other pack (crates/game_content).
+// The engine pack (ADR 0039): only what the engine needs whatever the game, `mossholm:air`
+// and the GUI assets. The game is a pack of its own (`content/mossholm_survival`).
 (
     id: "mossholm",
-    // The base pack was `core` until 2026-12-13 (ADR 0033, step B1-4b): worlds made before
-    // keep `core:...` rows, which resolve to `mossholm:...` blocks.
+    // The base pack was `core` until 2026-12-13 (ADR 0033, step B1-4b): its air row,
+    // `core:air`, still resolves to `mossholm:air`.
     former_ids: ["core"],
     version: "0.1.0",
     api_version: 1,
     depends: [],
-    // Until ADR 0039's step E3 moves the game to its own pack `mossholm_survival`, this pack
-    // is both the engine and the game: its `worldgen.ron` generates new worlds.
-    game: true,
-    // The player's character: `characters/humanoid.ron`.
-    player_character: "humanoid",
 )

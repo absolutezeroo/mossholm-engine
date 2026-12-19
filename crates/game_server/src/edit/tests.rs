@@ -43,12 +43,7 @@ const U: i32 = SUB_BLOCK_UNITS;
 const NOW: Tick = Tick(1_000);
 
 fn registry() -> BlockRegistry {
-    game_content::load_core_pack(
-        game_content::test_support::CORE_DIR,
-        game_content::test_support::CORE_MANIFEST,
-        game_content::test_support::CORE_BLOCK_FILES,
-    )
-    .unwrap()
+    game_content::test_support::shipped_registry()
 }
 
 /// Chunks (-1..=1, 0, -1..=1) loaded: stone at y < 1 (a floor), air above; bedrock at
@@ -66,8 +61,8 @@ fn fixture() -> Fixture {
 }
 
 fn fixture_with(registry: BlockRegistry) -> Fixture {
-    let stone = registry.id_of("mossholm:stone").unwrap();
-    let bedrock = registry.id_of("mossholm:bedrock").unwrap();
+    let stone = registry.id_of("mossholm_survival:stone").unwrap();
+    let bedrock = registry.id_of("mossholm_survival:bedrock").unwrap();
     let mut world = VoxelWorld::default();
     for x in -1..=1 {
         for z in -1..=1 {
@@ -1018,21 +1013,18 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
     );
 }
 
-/// The core pack plus an oak slab: two slabs of different materials (step M4).
+/// The shipped packs plus an oak slab: two slabs of different materials (step M4).
 fn registry_with_two_slabs() -> BlockRegistry {
     let slab = "(color: (1, 1, 1), components: [slab, shape(collision: boxes([(0, 0, 0, 16, 8, \
                 16)]))])";
-    let files: Vec<(&str, &str)> = game_content::test_support::CORE_BLOCK_FILES
+    let files: Vec<(&str, &str)> = game_content::test_support::GAME_BLOCK_FILES
         .iter()
         .copied()
         .chain([("test_oak_slab.ron", slab)])
         .collect();
-    game_content::load_core_pack(
-        game_content::test_support::CORE_DIR,
-        game_content::test_support::CORE_MANIFEST,
-        &files,
-    )
-    .unwrap()
+    game_content::test_support::shipped_with(&files)
+        .unwrap()
+        .registry
 }
 
 /// Step M4 (ADR 0036 amendment): a cell holding two slabs is sent with its second layer, a
@@ -1049,8 +1041,8 @@ fn a_mixed_cell_is_broken_a_part_at_a_time_and_sent_as_cells() {
             .unwrap()
     };
     let (stone, oak) = (
-        id("mossholm:cobblestone_slab[slab=bottom]"),
-        id("mossholm:test_oak_slab[slab=top]"),
+        id("mossholm_survival:cobblestone_slab[slab=bottom]"),
+        id("mossholm_survival:test_oak_slab[slab=top]"),
     );
     let mixed = Cell {
         first: stone,

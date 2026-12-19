@@ -117,8 +117,7 @@ pub(crate) fn state_summary<F: AsRef<str>, S: AsRef<str>>(flags: &[F], support: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
-    use crate::{assign_block_ids, load_core_pack};
+    use crate::assign_block_ids;
     use game_voxel::BlockNameRow;
 
     #[test]
@@ -142,17 +141,17 @@ mod tests {
 
     #[test]
     fn a_shipped_slab_and_stone_are_described() {
-        let registry = load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap();
+        let registry = crate::test_support::shipped_registry();
         let describe = |key: &str| describe_state(&registry, registry.id_of(key).unwrap()).unwrap();
-        let stone = describe("mossholm:stone");
-        assert_eq!(stone.key, "mossholm:stone");
+        let stone = describe("mossholm_survival:stone");
+        assert_eq!(stone.key, "mossholm_survival:stone");
         assert_eq!(stone.canonical, stone.id);
         assert_eq!(
             stone.summary(),
             "SOLID OPAQUE BREAKABLE PLACEABLE; offers full on every face"
         );
         // The bottom half: nothing on top, the whole face below, part of each side.
-        let bottom = describe("mossholm:cobblestone_slab[slab=bottom]");
+        let bottom = describe("mossholm_survival:cobblestone_slab[slab=bottom]");
         assert_eq!(
             bottom.support_names(),
             [
@@ -170,7 +169,7 @@ mod tests {
              full, up none, north footprint, south footprint"
         );
         // Only the default state is placeable; the double slab is a full cube.
-        let double = describe("mossholm:cobblestone_slab[slab=double]");
+        let double = describe("mossholm_survival:cobblestone_slab[slab=double]");
         assert_eq!(
             double.summary(),
             "SOLID OPAQUE BREAKABLE; offers full on every face"
@@ -184,7 +183,16 @@ mod tests {
     /// by its own name and flags.
     #[test]
     fn a_world_alias_and_placeholder_are_described() {
-        let content = load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap();
+        // The engine pack's manifest (`former_ids: ["core"]`) with a stone of its own.
+        let content = crate::load_core_pack(
+            crate::test_support::CORE_DIR,
+            crate::test_support::CORE_MANIFEST,
+            &[
+                ("air.ron", "(solid: false, color: (0, 0, 0))"),
+                ("stone.ron", "(color: (1, 2, 3))"),
+            ],
+        )
+        .unwrap();
         let table: Vec<BlockNameRow> =
             ["core:air", "mossholm:gone", "mossholm:stone", "core:stone"]
                 .iter()

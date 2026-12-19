@@ -18,7 +18,7 @@ use crate::world::missing_content::tests::{
 fn world(worlds: &TempDir) -> BlockId {
     let OpenedStore { mut world, closer } = store(worlds, &content(&EXTRAS), None).unwrap();
     let id = |name: &str| world.registry.id_of(name).unwrap();
-    let (aaa, stone) = (id("mossholm:aaa"), id("mossholm:stone"));
+    let (aaa, stone) = (id("mossholm_survival:aaa"), id("mossholm_survival:stone"));
     let mut blocks = ChunkStorage::default();
     let mut parts = ChunkStorage::default();
     blocks.set(local(1), aaa);
@@ -48,7 +48,7 @@ fn a_world_with_missing_content_is_reported_with_its_cells_and_token() {
     let check = check_world(&dir, &core).unwrap();
     assert_eq!(
         check.missing.block_names(),
-        ["mossholm:aaa", "mossholm:zzz"]
+        ["mossholm_survival:aaa", "mossholm_survival:zzz"]
     );
     assert_eq!(check.cells.get(&aaa), Some(&(2, 1)));
     assert_eq!(check.chunks, 1);
@@ -58,7 +58,7 @@ fn a_world_with_missing_content_is_reported_with_its_cells_and_token() {
             check.missing_halves[0].first.as_str(),
             check.missing_halves[0].second.as_str()
         ),
-        ("mossholm:aaa", "mossholm:stone")
+        ("mossholm_survival:aaa", "mossholm_survival:stone")
     );
     assert_eq!(check.invalid_pairs_total, 1);
     assert!(check.needs_action());
@@ -70,7 +70,7 @@ fn a_world_with_missing_content_is_reported_with_its_cells_and_token() {
     );
     let text = check.to_text();
     assert!(
-        text.contains("mossholm:aaa (id") && text.contains("action needed"),
+        text.contains("mossholm_survival:aaa (id") && text.contains("action needed"),
         "{text}"
     );
     assert_eq!(database_bytes(&worlds), before, "nothing written");
@@ -139,9 +139,8 @@ fn the_token_follows_the_worlds_real_name_and_an_unlocked_check_says_so() {
 /// (ADR 0038).
 #[test]
 fn the_blocks_that_no_longer_stand_are_counted() {
-    use game_content::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
     let worlds = TempDir::new("check", "falls");
-    let mut files: Vec<(String, String)> = CORE_BLOCK_FILES
+    let mut files: Vec<(String, String)> = game_content::test_support::GAME_BLOCK_FILES
         .iter()
         .map(|(file, src)| ((*file).to_owned(), (*src).to_owned()))
         .collect();
@@ -150,10 +149,12 @@ fn the_blocks_that_no_longer_stand_are_counted() {
         "(color: (3, 3, 3), components: [requires_support(side: below)])".to_owned(),
     ));
     files.sort();
-    let content = game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap();
+    let content = game_content::test_support::shipped_with(&files)
+        .unwrap()
+        .registry;
     let OpenedStore { mut world, closer } = store(&worlds, &content, None).unwrap();
-    let pillar = world.registry.id_of("mossholm:zz_pillar").unwrap();
-    let stone = world.registry.id_of("mossholm:stone").unwrap();
+    let pillar = world.registry.id_of("mossholm_survival:zz_pillar").unwrap();
+    let stone = world.registry.id_of("mossholm_survival:stone").unwrap();
     let mut blocks = ChunkStorage::default();
     // One standing on stone, two in the air (one on the other).
     blocks.set(local(1), stone);

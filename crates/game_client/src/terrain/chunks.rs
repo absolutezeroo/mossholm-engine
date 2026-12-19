@@ -626,7 +626,7 @@ mod tests {
     fn a_shipped_slab_is_drawn_at_half_height() {
         let registry = crate::content::load_core_registry().expect("core content loads");
         let slab = registry
-            .id_of("mossholm:cobblestone_slab[slab=bottom]")
+            .id_of("mossholm_survival:cobblestone_slab[slab=bottom]")
             .expect("the shipped slab");
         let padded = game_voxel::PaddedChunk::sample(game_voxel::ChunkPos::new(0, 0, 0), |p| {
             if (p.x, p.y, p.z) == (3, 4, 5) {
@@ -749,9 +749,9 @@ mod tests {
         let registry = crate::content::load_core_registry().expect("core content loads");
         let id = |name: &str| registry.id_of(name).expect("a core block");
         let (stone, dirt, grass) = (
-            id("mossholm:stone"),
-            id("mossholm:dirt"),
-            id("mossholm:grass"),
+            id("mossholm_survival:stone"),
+            id("mossholm_survival:dirt"),
+            id("mossholm_survival:grass"),
         );
         // The three blocks the meshes hold get their own layer per face (`rank × 13 + face + 1`:
         // distinct, and within a byte whatever the registry's size), every id a dark tint
