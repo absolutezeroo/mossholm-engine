@@ -168,3 +168,30 @@ fn a_closed_worlds_chunks_are_walked_and_read() {
     probe.close().unwrap();
     assert_eq!(files(&temp), before);
 }
+
+/// The removal marker's write before the world opens: read back by the probe and by the world
+/// once opened; nothing created for a world that does not exist.
+#[test]
+fn a_value_is_set_before_the_world_opens() {
+    let temp = TempDir::new("probe-set-before-open");
+    assert!(set_meta_before_open(&temp.db(), MetaKey::ContentRemoval, "m").is_err());
+    assert!(!temp.db().exists());
+    closed_world(&temp);
+    set_meta_before_open(&temp.db(), MetaKey::ContentRemoval, "marker").unwrap();
+    let mut probe = WorldProbe::open(&temp.db()).unwrap().unwrap();
+    assert_eq!(
+        probe.meta(MetaKey::ContentRemoval).unwrap().as_deref(),
+        Some("marker")
+    );
+    probe.close().unwrap();
+    let mut world = open_world(&temp, DbSettings::default());
+    assert_eq!(
+        world
+            .client
+            .meta_blocking(MetaKey::ContentRemoval)
+            .unwrap()
+            .as_deref(),
+        Some("marker")
+    );
+    world.writer.shutdown().unwrap();
+}

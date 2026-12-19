@@ -748,3 +748,61 @@ fn the_list_status_says_what_playing_the_world_would_ask() {
         ContentStatus::RemovalInterrupted
     );
 }
+
+/// A world of a newer build is refused before anything is copied: a backup for an open that
+/// fails anyway would be made again at every try (review of steps 6-7).
+#[test]
+fn a_world_of_a_newer_build_is_refused_before_its_backup() {
+    let worlds = TempDir::new("missing", "newer");
+    world_with_extras(&worlds);
+    let core = content(&[]);
+    let token = store(&worlds, &core, None)
+        .unwrap_err()
+        .needs_consent_for()
+        .unwrap()
+        .1
+        .clone();
+    sql(
+        &worlds,
+        &[
+            "INSERT INTO _sqlx_migrations (version, description, success, checksum, \
+           execution_time) VALUES (99991231000000, 'a future migration', 1, x'00', 0)",
+        ],
+    );
+    for _ in 0..2 {
+        assert!(matches!(
+            store(&worlds, &core, Some(&token)).unwrap_err(),
+            MissingContentError::NewerSchema { .. }
+        ));
+    }
+    assert!(backups(&worlds).is_empty(), "nothing copied");
+}
+
+/// The marker is written right after the backup, before the world opens: an open that fails
+/// after it (a migration, a full disk) resumes next time, without asking or backing up again.
+#[test]
+fn the_marker_is_written_with_the_backup_before_the_world_opens() {
+    let worlds = TempDir::new("missing", "marker-first");
+    world_with_extras(&worlds);
+    let core = content(&[]);
+    let token = store(&worlds, &core, None)
+        .unwrap_err()
+        .needs_consent_for()
+        .unwrap()
+        .1
+        .clone();
+    // The check alone, then a crash before the database opens.
+    check_missing_content(&opened(&worlds), &core, Some(&token)).unwrap();
+    let mut probe = WorldProbe::open(&worlds.0.join("default").join(DATABASE_FILE))
+        .unwrap()
+        .unwrap();
+    assert!(probe.meta(MetaKey::ContentRemoval).unwrap().is_some());
+    probe.close().unwrap();
+    assert_eq!(backups(&worlds).len(), 1);
+
+    let OpenedStore { world, closer } = store(&worlds, &core, None).unwrap();
+    assert_eq!(read(&world, 0).0.get(local(1)), BlockId::AIR);
+    drop(world);
+    closer.close().unwrap();
+    assert_eq!(backups(&worlds).len(), 1, "no second backup");
+}

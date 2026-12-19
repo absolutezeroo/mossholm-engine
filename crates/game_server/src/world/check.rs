@@ -1,7 +1,10 @@
 //! `world-check` (ADR 0037): what a world needs before it opens with the current content,
 //! without opening it. Read-only from start to end: the world's lock is taken (and kept for the
-//! scan) only to refuse a world another process holds, the database is read through a
-//! `game_persistence::WorldProbe` (no migration, nothing created), and every saved chunk is
+//! scan) only to refuse a world another process holds (a world without a lock file is checked
+//! unlocked, said in the report), the database is read through a
+//! `game_persistence::WorldProbe` (no migration; nothing created for a world closed cleanly; a
+//! crashed one, with a `-wal`, is read through it like any reader, which may create its
+//! `-shm`), and every saved chunk is
 //! read and replayed as a load does. It reports the missing content with its cells and chunks
 //! per block and the consent token the server would ask for, the mixed cells with a missing
 //! half (naming the cell and both keys), the mixed cells no rule allows although both their
@@ -23,7 +26,7 @@ use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, LocalPos};
 
 use super::acquire::{Replayed, replay};
 use super::missing_content::{folder_id, parse_marker, parse_removed};
-use super::{BACKUPS_DIR, DATABASE_FILE, LOCK_FILE};
+use super::{BACKUPS_DIR, DATABASE_FILE, LOCK_FILE, validate_world_name};
 
 #[cfg(test)]
 mod tests;
@@ -73,6 +76,9 @@ pub struct WorldCheck {
     pub older_schema: Option<(i64, i64)>,
     /// The backup folders, finished or not (a name ending in `.tmp`), sorted.
     pub backups: Vec<String>,
+    /// The world had no lock file to take: another game could have opened it during the
+    /// check, whose results may then be stale.
+    pub unlocked: bool,
 }
 
 impl WorldCheck {
@@ -177,6 +183,12 @@ impl WorldCheck {
                 self.backups.join(", ")
             );
         }
+        if self.unlocked {
+            text.push_str(
+                "the world has no lock file (copied or restored by hand): checked unlocked, \
+                 results may be stale if a game opened it meanwhile\n",
+            );
+        }
         let _ = writeln!(
             text,
             "{}",
@@ -244,7 +256,7 @@ pub enum WorldCheckError {
 /// Checks the world in folder `dir` against `content` (module doc). Never writes.
 pub fn check_world(dir: &Path, content: &BlockRegistry) -> Result<WorldCheck, WorldCheckError> {
     // Held until the scan ends, so no game opens the world meanwhile.
-    let _lock = hold_lock(dir)?;
+    let lock = hold_lock(dir)?;
     let path = dir.join(DATABASE_FILE);
     let db_error = |source| WorldCheckError::Database {
         path: path.clone(),
@@ -252,6 +264,7 @@ pub fn check_world(dir: &Path, content: &BlockRegistry) -> Result<WorldCheck, Wo
     };
     let mut check = WorldCheck {
         backups: backups(&dir.join(BACKUPS_DIR))?,
+        unlocked: lock.is_none(),
         ..WorldCheck::default()
     };
     let Some(mut probe) = WorldProbe::open(&path).map_err(db_error)? else {
@@ -298,8 +311,16 @@ pub fn check_world(dir: &Path, content: &BlockRegistry) -> Result<WorldCheck, Wo
     })?;
     let detection = MissingContent::detect(&blocks, &removed.ids());
     check.missing = detection.missing;
-    if !check.missing.is_empty() {
-        check.token = Some(check.missing.token(&folder_id(dir), removed.removals));
+    // The token the server would compute: the world's folder id as the server names it (the
+    // path as typed may differ in case, or end in `..`): no token when it is no world name.
+    let id = fs::canonicalize(dir)
+        .ok()
+        .map(|real| folder_id(&real))
+        .filter(|id| validate_world_name(id).is_ok());
+    if !check.missing.is_empty()
+        && let Some(id) = id
+    {
+        check.token = Some(check.missing.token(&id, removed.removals));
     }
     if world_schema < build_schema {
         check.older_schema = Some((world_schema, build_schema));
@@ -340,6 +361,7 @@ pub fn check_world(dir: &Path, content: &BlockRegistry) -> Result<WorldCheck, Wo
         }
     }
     probe.close().map_err(db_error)?;
+    drop(lock);
     Ok(check)
 }
 

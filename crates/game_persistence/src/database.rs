@@ -373,7 +373,7 @@ pub(crate) fn reader_options(path: &Path, settings: &DbSettings) -> SqliteConnec
 
 /// What both kinds of connection set: the file, foreign keys, the busy timeout, no memory map
 /// (a stray write through a mapping corrupts the file, SQLite's "how to corrupt").
-fn common_options(path: &Path, settings: &DbSettings) -> SqliteConnectOptions {
+pub(crate) fn common_options(path: &Path, settings: &DbSettings) -> SqliteConnectOptions {
     SqliteConnectOptions::new()
         .filename(path)
         .foreign_keys(true)

@@ -25,7 +25,8 @@ use bevy::log::{debug, info, warn};
 use game_content::{BlockTableError, ConsentToken, MissingContent};
 use game_persistence::{
     BackupCounts, BackupError, DbError, MAX_CHUNK_KEYS_PAGE, MetaChange, MetaKey, Outcome, Request,
-    Rewrite, TMP_SUFFIX, WorldProbe, remove_stale_backups,
+    Rewrite, TMP_SUFFIX, WorldProbe, latest_schema_version, remove_stale_backups,
+    set_meta_before_open,
 };
 use game_voxel::{
     BlockFlags, BlockId, BlockRegistry, CHUNK_FORMAT_VERSION, ChunkRevision, remove_blocks,
@@ -178,7 +179,9 @@ pub struct RemovalReport {
 }
 
 /// Why a world with missing content did not open. Nothing is written to it in any of these
-/// cases but [`MissingContentError::Removal`], where the removal resumes at the next open.
+/// cases but [`MissingContentError::Removal`], where the removal resumes at the next open, and
+/// a [`MissingContentError::NeedsConsent`] after a resumed removal (the world was opened to
+/// finish it: its new block rows and content hash are written, as at any open).
 #[derive(Debug, thiserror::Error)]
 pub enum MissingContentError {
     #[error("{}: {source}", .path.display())]
@@ -206,6 +209,16 @@ pub enum MissingContentError {
         .path.display()
     )]
     Newer { path: PathBuf, key: &'static str },
+    #[error(
+        "{}: written by a newer build of the game (schema {world}, this build {build}): open \
+         the world with that build",
+        .path.display()
+    )]
+    NewerSchema {
+        path: PathBuf,
+        world: i64,
+        build: i64,
+    },
     #[error("{}", needs_consent(world, missing, token))]
     NeedsConsent {
         world: String,
@@ -288,6 +301,19 @@ pub fn check_missing_content(
         ignore_consent(consent);
         return Ok(RemovalPlan(Plan::Nothing));
     };
+    // A world this build cannot open is refused before anything is copied (a backup made for
+    // an open that then fails would be made again at every try).
+    let (world_schema, build_schema) = (
+        probe.schema_version().map_err(probe_error)?,
+        latest_schema_version(),
+    );
+    if world_schema > build_schema {
+        return Err(MissingContentError::NewerSchema {
+            path,
+            world: world_schema,
+            build: build_schema,
+        });
+    }
     let backups = opened.dir.join(BACKUPS_DIR);
     let marker = match probe.meta(MetaKey::ContentRemoval).map_err(probe_error)? {
         Some(text) => Some(parse_marker(&text).map_err(|e| e.at(&path, MetaKey::ContentRemoval))?),
@@ -312,6 +338,25 @@ pub fn check_missing_content(
             backup = %marker.backup,
             "a removal of missing content was interrupted: it resumes without asking again"
         );
+        if consent.is_some() {
+            warn!(
+                "a removal token was given while an interrupted removal resumes: the token \
+                 does not apply to it (blocks missing after it are asked for again)"
+            );
+        }
+        let defined: Vec<&str> = marker
+            .blocks
+            .iter()
+            .filter(|(_, key)| content.id_of(key).is_some())
+            .map(|(_, key)| key.as_str())
+            .collect();
+        if !defined.is_empty() {
+            warn!(
+                blocks = ?defined,
+                "blocks of the interrupted removal are defined again: the person accepted their \
+                 removal, which goes on; the backup holds them"
+            );
+        }
         return Ok(RemovalPlan(Plan::Remove {
             marker,
             resumed: true,
@@ -385,18 +430,27 @@ pub fn check_missing_content(
         blocks = missing.blocks().len(),
         "world backed up before its missing content is removed"
     );
+    let marker = Marker {
+        format: MARKER_FORMAT,
+        blocks: missing
+            .blocks()
+            .iter()
+            .map(|block| (block.id.0, block.key.clone()))
+            .collect(),
+        backup: name,
+        cursor: None,
+        skipped: 0,
+    };
+    // At once, before anything else is written (migrations, block rows): whatever fails after
+    // this resumes the removal at the next open, never asks again nor backs up again.
+    set_meta_before_open(&path, MetaKey::ContentRemoval, &marker_text(&marker)).map_err(|e| {
+        MissingContentError::Removal {
+            path: path.clone(),
+            detail: format!("writing the removal marker: {e}"),
+        }
+    })?;
     Ok(RemovalPlan(Plan::Remove {
-        marker: Marker {
-            format: MARKER_FORMAT,
-            blocks: missing
-                .blocks()
-                .iter()
-                .map(|block| (block.id.0, block.key.clone()))
-                .collect(),
-            backup: name,
-            cursor: None,
-            skipped: 0,
-        },
+        marker,
         resumed: false,
     }))
 }
@@ -422,8 +476,8 @@ pub fn apply_removal(
                 .map_err(|e| failed(e.to_string()))?;
             Ok(RemovalReport::default())
         }
-        Plan::Remove { marker, resumed } => {
-            let report = remove(marker, resumed, world, batch_bytes).map_err(failed)?;
+        Plan::Remove { marker, .. } => {
+            let report = remove(marker, world, batch_bytes).map_err(failed)?;
             info!(
                 chunks = report.chunks_rewritten,
                 cells = report.cells_removed,
@@ -444,18 +498,12 @@ pub fn apply_removal(
 /// The removal itself: every saved chunk walked in key order from the marker's cursor.
 fn remove(
     mut marker: Marker,
-    resumed: bool,
     world: &mut LoadedWorld,
     batch_bytes: usize,
 ) -> Result<RemovalReport, String> {
     let registry = &world.registry;
     let client = &mut world.database.0;
     let loads = &world.loads.0;
-    if !resumed {
-        client
-            .set_meta_blocking(MetaKey::ContentRemoval, marker_text(&marker))
-            .map_err(|e| format!("writing the removal marker: {e}"))?;
-    }
     let ids: BTreeSet<BlockId> = marker.blocks.iter().map(|&(id, _)| BlockId(id)).collect();
     let mut report = RemovalReport {
         chunks_skipped: marker.skipped,

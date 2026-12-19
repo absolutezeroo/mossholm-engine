@@ -109,3 +109,28 @@ fn a_world_held_elsewhere_is_refused_and_one_never_started_has_nothing() {
         "nothing created"
     );
 }
+
+/// The token is the server's whatever the path's case (Windows), and a world without a lock
+/// file is checked but said unlocked (review of steps 6-7).
+#[test]
+fn the_token_follows_the_worlds_real_name_and_an_unlocked_check_says_so() {
+    let worlds = TempDir::new("check", "names");
+    world(&worlds);
+    let core = content(&[]);
+    let asked = store(&worlds, &core, None).unwrap_err();
+    let token = asked.needs_consent_for().unwrap().1.clone();
+    let dir = worlds.0.join("default");
+    #[cfg(windows)]
+    {
+        let typed = check_world(&worlds.0.join("DEFAULT"), &core).unwrap();
+        assert_eq!(typed.token.as_ref(), Some(&token), "the real folder name");
+    }
+    let checked = check_world(&dir, &core).unwrap();
+    assert_eq!(checked.token.as_ref(), Some(&token));
+    assert!(!checked.unlocked);
+    fs::remove_file(dir.join(LOCK_FILE)).unwrap();
+    let unlocked = check_world(&dir, &core).unwrap();
+    assert!(unlocked.unlocked);
+    assert!(unlocked.to_text().contains("checked unlocked"));
+    assert!(!dir.join(LOCK_FILE).exists(), "never created");
+}

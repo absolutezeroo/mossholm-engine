@@ -26,7 +26,7 @@ use sqlx::Connection as _;
 use sqlx::sqlite::SqliteConnection;
 
 use crate::database::rewrite::chunk_key_page;
-use crate::database::{MIGRATOR, block_id_from_db, reader_options};
+use crate::database::{MIGRATOR, block_id_from_db, common_options, reader_options};
 use crate::writer::load_chunk;
 use crate::{ChunkKey, ChunkKeyPage, DbError, DbSettings, LoadAnswer, MetaKey};
 
@@ -188,6 +188,52 @@ impl Drop for WorldProbe {
             tracing::debug!(error = %e, "world probe: closing its connection failed");
         }
     }
+}
+
+/// Sets `key` to `value` in the `world_meta` of the closed world database at `path`, before
+/// it is opened (no migration: `world_meta` exists since the first one), in one
+/// `BEGIN IMMEDIATE` transaction with `synchronous = FULL`. ADR 0037's removal marker only:
+/// written right after the world's backup, so an open that fails later (a migration, a full
+/// disk) resumes the removal next time instead of backing the world up again. Blocking, never
+/// in a system; never creates the file; another writer holding the lock past the busy
+/// timeout is an error.
+pub fn set_meta_before_open(path: &Path, key: MetaKey, value: &str) -> Result<(), DbError> {
+    if !path.is_file() {
+        return Err(DbError::Sql(sqlx::Error::Configuration(
+            "set_meta_before_open: the world database does not exist".into(),
+        )));
+    }
+    if tokio::runtime::Handle::try_current().is_ok() {
+        return Err(DbError::Sql(sqlx::Error::Configuration(
+            "set_meta_before_open is blocking: call it outside an async runtime".into(),
+        )));
+    }
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .map_err(|e| DbError::Sql(sqlx::Error::Io(e)))?;
+    runtime.block_on(async {
+        let options = common_options(path, &DbSettings::default())
+            .synchronous(sqlx::sqlite::SqliteSynchronous::Full);
+        let mut connection = SqliteConnection::connect_with(&options).await?;
+        let written = async {
+            let mut tx = connection.begin_with("BEGIN IMMEDIATE").await?;
+            sqlx::query(
+                "INSERT INTO world_meta (key, value) VALUES (?1, ?2) \
+                 ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            )
+            .bind(key.as_str())
+            .bind(value)
+            .execute(&mut *tx)
+            .await?;
+            tx.commit().await
+        }
+        .await;
+        let closed = connection.close().await;
+        written?;
+        closed?;
+        Ok(())
+    })
 }
 
 /// The highest migration this build knows: the schema it reads and writes.
