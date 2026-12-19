@@ -289,3 +289,50 @@ fn the_game_pack_is_the_one_pack_saying_so() {
         ]))
     );
 }
+
+/// ADR 0039's amendment: a world loads the engine pack, its game and the game's dependencies,
+/// never another game nor a pack only another game uses; a requested game must be installed.
+#[test]
+fn a_world_loads_its_game_and_what_the_game_needs() {
+    let with = |id: &str, game: bool, depends: &[&str]| {
+        let mut list = vec![ON_ENGINE.to_owned()];
+        list.extend(
+            depends
+                .iter()
+                .map(|dep| format!(r#"(id: "{dep}", version: "*")"#)),
+        );
+        manifest(&format!(
+            r#"(id: "{id}", version: "1.0.0", api_version: 1, game: {game}, depends: [{}])"#,
+            list.join(", ")
+        ))
+    };
+    let manifests = [
+        manifest(ENGINE),
+        with("survival", true, &["trees"]),
+        with("trees", false, &["soil"]),
+        with("soil", false, &[]),
+        with("creative", true, &["paint"]),
+        with("paint", false, &[]),
+    ];
+    let set: Vec<String> = pack_set(&manifests, "survival").into_iter().collect();
+    assert_eq!(set, ["mossholm", "soil", "survival", "trees"]);
+    assert_eq!(
+        choose_game(&manifests, Some("creative")).map(|m| m.id.as_str()),
+        Ok("creative")
+    );
+    assert_eq!(
+        choose_game(&manifests, Some("trees")),
+        Err(ContentError::NotAGamePack("trees".into()))
+    );
+    assert_eq!(
+        choose_game(&manifests, Some("absent")),
+        Err(ContentError::GamePackAbsent("absent".into()))
+    );
+    assert_eq!(
+        choose_game(&manifests, None),
+        Err(ContentError::SeveralGamePacks(vec![
+            "creative".into(),
+            "survival".into()
+        ]))
+    );
+}

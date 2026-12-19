@@ -62,6 +62,9 @@ pub struct WorldEntry {
     pub status: WorldStatus,
     /// Whether it allows cheats (its `world.ron`; `false` when unreadable).
     pub allow_cheats: bool,
+    /// The game pack it was made with (its `world.ron`, ADR 0039; `None` when unreadable): a
+    /// caller compares it with the game it loaded before looking at its content.
+    pub game_pack: Option<String>,
     /// Whether a cheat was ever used in it (its database's `cheats_used`, read without opening
     /// it; `false` when never started or unreadable: one world's database never hides the list).
     pub cheats_used: bool,
@@ -218,7 +221,7 @@ pub fn list(worlds_dir: &Path) -> Result<Vec<WorldEntry>, StoreError> {
         if validate_world_name(&id).is_err() {
             continue;
         }
-        let (name, status, allow_cheats) = if dir.join(WORLD_FILE).is_file() {
+        let (name, status, allow_cheats, game_pack) = if dir.join(WORLD_FILE).is_file() {
             match folder::read_meta(&dir) {
                 // One world's lock that cannot be checked never hides the others.
                 Ok(meta) => (
@@ -229,11 +232,12 @@ pub fn list(worlds_dir: &Path) -> Result<Vec<WorldEntry>, StoreError> {
                         Err(error) => WorldStatus::Unreadable(error.to_string()),
                     },
                     meta.allow_cheats,
+                    Some(meta.game_pack),
                 ),
-                Err(reason) => (id.clone(), WorldStatus::Unreadable(reason), false),
+                Err(reason) => (id.clone(), WorldStatus::Unreadable(reason), false, None),
             }
         } else if dir.join(DELETING_FILE).is_file() {
-            (id.clone(), WorldStatus::PartlyDeleted, false)
+            (id.clone(), WorldStatus::PartlyDeleted, false, None)
         } else {
             continue;
         };
@@ -245,6 +249,7 @@ pub fn list(worlds_dir: &Path) -> Result<Vec<WorldEntry>, StoreError> {
             last_played,
             status,
             allow_cheats,
+            game_pack,
             cheats_used: allow_cheats && cheats_used(&dir),
         });
     }

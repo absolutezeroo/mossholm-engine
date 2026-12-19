@@ -19,6 +19,7 @@ const NOW: &str = "2026-12-10T12:00:00Z";
 /// The core pack's world generator with `text` instead of the shipped file.
 fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
     PackWorldgen {
+        pack: game_content::test_support::GAME_PACK_ID.to_owned(),
         path: PathBuf::from("content/mossholm_survival/worldgen.ron"),
         settings: game_content::load_worldgen(&text, registry).unwrap(),
         text,
@@ -211,9 +212,9 @@ fn another_format_version_is_refused_by_its_version() {
     let temp = TempDir::new("world", "format");
     let (registry, pack) = core_pack();
     fs::create_dir_all(temp.0.join(NAME)).unwrap();
-    fs::write(world_file(&temp.0), "(version: 3, regions: [(1, 2)])").unwrap();
+    fs::write(world_file(&temp.0), "(version: 4, regions: [(1, 2)])").unwrap();
     let result = open(&temp.0, &default_seed(1), &pack, &registry);
-    assert_eq!(mismatches(result), [Mismatch::FormatVersion { found: 3 }]);
+    assert_eq!(mismatches(result), [Mismatch::FormatVersion { found: 4 }]);
 }
 
 #[test]
@@ -221,7 +222,7 @@ fn an_invalid_world_file_is_refused_with_its_position() {
     let temp = TempDir::new("world", "invalid");
     let (registry, pack) = core_pack();
     fs::create_dir_all(temp.0.join(NAME)).unwrap();
-    fs::write(world_file(&temp.0), "(\n    version: 1,\n    bogus: 3,\n)").unwrap();
+    fs::write(world_file(&temp.0), "(\n    version: 3,\n    bogus: 3,\n)").unwrap();
     let error = open(&temp.0, &default_seed(1), &pack, &registry).unwrap_err();
     assert!(
         matches!(error, WorldFolderError::Unreadable(_)),
@@ -345,7 +346,7 @@ fn world_names() {
 #[test]
 fn world_file_round_trips_any_snapshot_text() {
     let snapshot = "// \"quoted\" \\ back\\slash, é, tab\t\r\n(\n    version: 1,\n)\n";
-    let meta = WorldMeta::new("w", u64::MAX, true, snapshot, NOW.to_owned());
+    let meta = WorldMeta::new("w", u64::MAX, true, "survival", snapshot, NOW.to_owned());
     let text = meta.render().unwrap();
     assert_eq!(WorldMeta::parse(&text, WORLD_FILE).unwrap(), meta);
     assert_eq!(meta.worldgen_hash, snapshot_hash(snapshot));
@@ -413,46 +414,57 @@ fn a_set_allow_cheats_that_differs_refuses_the_world() {
     assert!(!world.meta.allow_cheats);
 }
 
-/// A world made before the setting (format version 1, no `allow_cheats`) opens as a world
-/// that allows cheats (the host could always fly), and is never rewritten.
+/// ADR 0039 (step E2c): a world made before the engine/game split (`world.ron` format 1 or 2,
+/// no `game_pack`) is refused by its own mismatch, which says to delete it, and is left as it
+/// is; the list says the same.
 #[test]
-fn a_version_1_world_opens_as_allowing_cheats() {
-    let temp = TempDir::new("world", "cheats-v1");
+fn a_world_made_before_the_split_is_refused_and_left_alone() {
+    let temp = TempDir::new("world", "before-split");
     let (registry, pack) = core_pack();
     drop(open(&temp.0, &default_seed(5), &pack, &registry).unwrap());
     let path = world_file(&temp.0);
-    let v2 = fs::read_to_string(&path).unwrap();
-    let v1: String = v2
-        .lines()
-        .filter(|line| !line.trim_start().starts_with("allow_cheats:"))
-        .map(|line| {
-            if line.trim_start() == "version: 2," {
-                line.replace("version: 2,", "version: 1,")
-            } else {
-                line.to_owned()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(
-        v1.contains("version: 1,") && !v1.contains("allow_cheats:"),
-        "{v1}"
-    );
-    fs::write(&path, &v1).unwrap();
-    let world = open(&temp.0, &default_seed(5), &pack, &registry).unwrap();
-    assert!(world.meta.allow_cheats);
-    assert_eq!(world.meta.version, 1);
-    assert_eq!(world.meta.seed, 5);
-    drop(world);
-    assert_eq!(fs::read_to_string(&path).unwrap(), v1);
-    // The list reads it the same way.
-    assert!(read_meta(&temp.0.join(NAME)).unwrap().allow_cheats);
+    let current = fs::read_to_string(&path).unwrap();
+    for version in [1, 2] {
+        let old: String = current
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("game_pack:"))
+            .map(|line| line.replace("version: 3,", &format!("version: {version},")))
+            .collect::<Vec<_>>()
+            .join("\n");
+        fs::write(&path, &old).unwrap();
+        let found = mismatches(open(&temp.0, &default_seed(5), &pack, &registry));
+        assert_eq!(found, [Mismatch::BeforeTheSplit { version }]);
+        assert!(found[0].to_string().contains("delete it"), "{}", found[0]);
+        assert_eq!(fs::read_to_string(&path).unwrap(), old, "never rewritten");
+        let listed = read_meta(&temp.0.join(NAME)).unwrap_err();
+        assert!(listed.contains("engine and game split"), "{listed}");
+    }
 }
 
-/// A version 2 file must say whether it allows cheats: a missing `allow_cheats` is refused
+/// A world made with another game pack than the one loaded is refused, naming both.
+#[test]
+fn a_world_of_another_game_is_refused() {
+    let temp = TempDir::new("world", "other-game");
+    let (registry, pack) = core_pack();
+    drop(open(&temp.0, &default_seed(5), &pack, &registry).unwrap());
+    let other = PackWorldgen {
+        pack: "creative".to_owned(),
+        ..pack.clone()
+    };
+    let found = mismatches(open(&temp.0, &default_seed(5), &other, &registry));
+    assert_eq!(
+        found,
+        [Mismatch::GamePack {
+            world: game_content::test_support::GAME_PACK_ID.to_owned(),
+            loaded: "creative".to_owned(),
+        }]
+    );
+}
+
+/// A file must say whether it allows cheats: a missing `allow_cheats` is refused
 /// with its position, never read as either.
 #[test]
-fn a_version_2_world_without_allow_cheats_is_refused() {
+fn a_world_without_allow_cheats_is_refused() {
     let temp = TempDir::new("world", "cheats-missing");
     let (registry, pack) = core_pack();
     drop(open(&temp.0, &default_seed(5), &pack, &registry).unwrap());

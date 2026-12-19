@@ -45,7 +45,9 @@ fn main() -> anyhow::Result<()> {
         game_client::settings::load_integrated(&game_client::settings::process_env)?;
     // Read once, for both sides, from the server's `content_dir` (the client's models too).
     let content_dir = config.content_dir.value.clone();
-    let content = game_server::load_content(&content_dir)?;
+    // The game a new world takes: `game_pack` of the server configuration, else the only game
+    // pack (ADR 0039). A world of another game is listed and refused with the reason.
+    let content = game_server::load_content(&content_dir, config.requested_game_pack())?;
     // The client app first: it sets up logging for both apps (the server app has no
     // `LogPlugin`), and Bevy's task pools are process-wide, so its settings apply to both.
     let textures = game_client::content::load_block_textures(&content_dir)?;

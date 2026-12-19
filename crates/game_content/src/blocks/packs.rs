@@ -68,6 +68,46 @@ pub fn game_pack_of(manifests: &[PackManifest]) -> Result<&PackManifest, Content
     }
 }
 
+/// The game pack a world takes among `manifests`: `requested` (a world's `game_pack`, or the
+/// server's setting) when given, which must be a game pack there, else the only game pack.
+pub fn choose_game<'a>(
+    manifests: &'a [PackManifest],
+    requested: Option<&str>,
+) -> Result<&'a PackManifest, ContentError> {
+    let Some(id) = requested else {
+        return game_pack_of(manifests);
+    };
+    match manifests.iter().find(|manifest| manifest.id == id) {
+        Some(manifest) if manifest.game => Ok(manifest),
+        Some(_) => Err(ContentError::NotAGamePack(id.to_owned())),
+        None => Err(ContentError::GamePackAbsent(id.to_owned())),
+    }
+}
+
+/// The ids of the packs a world of `game` loads (ADR 0039 amendment): the engine pack, `game`
+/// and every pack it depends on, directly or not; never the content folder's other packs.
+/// A dependency absent from `manifests` is left for [`load_packs`] to report.
+#[must_use]
+pub fn pack_set(manifests: &[PackManifest], game: &str) -> BTreeSet<String> {
+    let mut set = BTreeSet::from([CORE_PACK_ID.to_owned()]);
+    let mut todo = vec![game.to_owned()];
+    while let Some(id) = todo.pop() {
+        if !set.insert(id.clone()) && id != CORE_PACK_ID {
+            continue;
+        }
+        if let Some(manifest) = manifests.iter().find(|manifest| manifest.id == id) {
+            todo.extend(
+                manifest
+                    .depends
+                    .iter()
+                    .filter(|dep| !set.contains(&dep.id))
+                    .map(|dep| dep.id.clone()),
+            );
+        }
+    }
+    set
+}
+
 /// Loads `packs` together (module doc). The engine pack ([`CORE_PACK_ID`]) must be among them
 /// and define `mossholm:air`; every other pack depends on it. Ids:
 /// air first, then each pack's blocks in load order, a pack's sorted by name, so the same set

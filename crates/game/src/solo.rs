@@ -133,9 +133,9 @@ fn run_store(world: &mut World) {
                 integrated::play(world, config, content, consent);
             }
             SoloRequest::Refresh => {
-                let registry = solo.content.0.clone();
+                let (registry, game) = (solo.content.0.clone(), solo.content.1.pack.clone());
                 world.resource_mut::<WorldList>().error = None;
-                spawn_task(world, move || (None, listed(&worlds_dir, &registry)));
+                spawn_task(world, move || (None, listed(&worlds_dir, &registry, &game)));
             }
             SoloRequest::Create {
                 name,
@@ -154,17 +154,17 @@ fn run_store(world: &mut World) {
                         pack: &pack,
                     });
                     let error = created.err().map(|error| format!("{error}"));
-                    (error, listed(&worlds_dir, &registry))
+                    (error, listed(&worlds_dir, &registry, &pack.pack))
                 });
             }
             SoloRequest::Delete(id) => {
-                let registry = solo.content.0.clone();
+                let (registry, game) = (solo.content.0.clone(), solo.content.1.pack.clone());
                 world.resource_mut::<WorldList>().error = None;
                 spawn_task(world, move || {
                     let error = world_store::delete(&worlds_dir, &id)
                         .err()
                         .map(|error| format!("{error}"));
-                    (error, listed(&worlds_dir, &registry))
+                    (error, listed(&worlds_dir, &registry, &game))
                 });
             }
         }
@@ -189,16 +189,33 @@ fn spawn_task(
     world.resource_mut::<StoreQueue>().task = Some(task);
 }
 
-/// The store's list as the client shows it.
+/// The store's list as the client shows it. A world of another game than `game` (the one this
+/// binary loaded) is listed unreadable with the reason, its content never looked at: against
+/// this game's blocks every block of its own would read as missing (ADR 0039).
 fn listed(
     worlds_dir: &std::path::Path,
     content: &game_voxel::BlockRegistry,
+    game: &str,
 ) -> Result<Vec<WorldEntry>, String> {
     let worlds = world_store::list(worlds_dir).map_err(|error| format!("{error}"))?;
     Ok(worlds
         .into_iter()
         .map(|world| WorldEntry {
             status: match world.status {
+                world_store::WorldStatus::Ready
+                    if world
+                        .game_pack
+                        .as_deref()
+                        .is_some_and(|world| world != game) =>
+                {
+                    WorldStatus::Unreadable(
+                        game_server::world::Mismatch::GamePack {
+                            world: world.game_pack.clone().unwrap_or_default(),
+                            loaded: game.to_owned(),
+                        }
+                        .to_string(),
+                    )
+                }
                 // A world ready to open: what its content needs (ADR 0037), read-only.
                 world_store::WorldStatus::Ready => {
                     match content_status(&worlds_dir.join(&world.id), content) {
@@ -233,4 +250,49 @@ fn listed(
             cheats_used: world.cheats_used,
         })
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// ADR 0039 step E2c (review): a world made with another game is listed unreadable with
+    /// the reason, its content never scanned against this game's blocks (which would offer to
+    /// back up and remove all of them); a world of the loaded game is ready.
+    #[test]
+    fn a_world_of_another_game_is_listed_with_the_reason() {
+        let dir =
+            std::env::temp_dir().join(format!("voxel-solo-other-game-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (registry, pack) = game_server::load_content(
+            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")),
+            None,
+        )
+        .unwrap();
+        for name in ["Ours", "Theirs"] {
+            world_store::create(&world_store::NewWorld {
+                worlds_dir: &dir,
+                name,
+                seed: Some(1),
+                allow_cheats: false,
+                registry: &registry,
+                pack: &pack,
+            })
+            .unwrap();
+        }
+        let theirs = dir.join("theirs").join(game_server::world::WORLD_FILE);
+        let text = std::fs::read_to_string(&theirs).unwrap();
+        let game_line = format!("game_pack: \"{}\"", pack.pack);
+        assert!(text.contains(&game_line), "{text}");
+        std::fs::write(&theirs, text.replace(&game_line, "game_pack: \"creative\"")).unwrap();
+        let worlds = listed(&dir, &registry, &pack.pack);
+        std::fs::remove_dir_all(&dir).unwrap();
+        let worlds = worlds.unwrap();
+        let status = |id: &str| &worlds.iter().find(|w| w.id == id).unwrap().status;
+        assert_eq!(status("ours"), &WorldStatus::Ready);
+        let WorldStatus::Unreadable(reason) = status("theirs") else {
+            panic!("{:?}", status("theirs"));
+        };
+        assert!(reason.contains("made with `creative`"), "{reason}");
+    }
 }

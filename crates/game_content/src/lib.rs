@@ -44,8 +44,9 @@ pub use blocks::{
     BlockEntry, BlockTableError, Component, Family, HowResolved, LoadedPack, LoadedPacks,
     LocalFace, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, PackSource,
     Permutation, Placed, Resolution, Scope, ScriptParam, ShapeSpec, SupportSide, SupportSpec,
-    UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids, build_core_registry, game_pack_of,
-    load_core_pack, load_core_pack_with_sources, load_order, load_packs, scope, validate,
+    UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids, build_core_registry, choose_game,
+    game_pack_of, load_core_pack, load_core_pack_with_sources, load_order, load_packs, pack_set,
+    scope, validate,
 };
 pub use character::{
     CharacterDef, CharacterDefaults, KeyColor, MAX_PALETTE_COLORS, PartDef, load_character,
@@ -138,6 +139,10 @@ pub enum ContentError {
     /// An entry of the content folder that is no folder.
     #[error("`{0}` in the content folder is not a pack: it holds only pack folders")]
     NotAPack(String),
+    #[error("game pack `{0}` is not installed (no game pack of that id in the content folder)")]
+    GamePackAbsent(String),
+    #[error("pack `{0}` is installed but is not a game pack (no `game: true` in its pack.ron)")]
+    NotAGamePack(String),
     #[error("no loaded pack is a game (`game: true` in its `pack.ron`)")]
     NoGamePack,
     #[error("several loaded packs are games, choose one: {}", .0.join(", "))]

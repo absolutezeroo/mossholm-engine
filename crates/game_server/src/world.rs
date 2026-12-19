@@ -52,7 +52,7 @@ pub(crate) use folder::utc_now;
 pub use folder::{
     DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, LOCK_FILE, MAX_WORLD_NAME_LEN, Mismatch, OpenedWorld,
     PackWorldgen, WORLD_FILE, WORLD_FORMAT_VERSION, WorldFolderError, WorldLock, WorldMeta,
-    open_existing_world, open_world, snapshot_hash, validate_world_name,
+    game_of_world, open_existing_world, open_world, snapshot_hash, validate_world_name,
 };
 pub use generation::{
     ACQUIRE_UPDATE_BUCKETS, AUTO_GENERATION_THREADS, ChunkGeneration, ChunkGenerator,

@@ -95,10 +95,10 @@ impl WriteLock {
 
 /// The repository's content, read from disk like the servers do (`load_content`).
 pub(crate) fn core_pack() -> (BlockRegistry, PackWorldgen) {
-    crate::load_content(Path::new(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../content"
-    )))
+    crate::load_content(
+        Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")),
+        None,
+    )
     .unwrap()
 }
 

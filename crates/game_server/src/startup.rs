@@ -139,13 +139,32 @@ pub fn insert_world_rules(app: &mut App, rules: WorldRules) {
     }
 }
 
-/// Loads the content folder (ADR 0039 and its amendment): every pack in it, through
+/// The game pack to load for `config`'s world (ADR 0039 step E2c): `game_pack` when the
+/// configuration sets one (a world of another game is then refused, naming both), else the
+/// world's own when it exists, else none (the only game pack of the content folder). A
+/// `world.ron` this build cannot read (made before the split, another format) is the error.
+pub fn game_to_load(config: &ServerConfig) -> anyhow::Result<Option<String>> {
+    if let Some(game) = config.requested_game_pack() {
+        return Ok(Some(game.to_owned()));
+    }
+    let dir = config.worlds_dir.value.join(&config.world_name.value);
+    crate::world::game_of_world(&dir).map_err(|reason| {
+        anyhow::anyhow!("cannot open world `{}`: {reason}", config.world_name.value)
+    })
+}
+
+/// Loads the content a world of `game` plays with (ADR 0039 and its amendment): the engine
+/// pack, the game pack and every pack it depends on, from the content folder, through
 /// [`game_content::load_packs`] (ADR 0011's order, each pack in the folder named after it),
-/// and the world generator settings of its game pack (the one pack whose `pack.ron` says
-/// `game: true`), with their text, which a new world snapshots. `content_dir` is the server
-/// setting (`VOXEL_CONTENT_DIR`, default the repo's `content/`). An existing world generates
-/// with its own snapshot, not with these settings ([`open_world`](crate::world::open_world)).
-pub fn load_content(content_dir: &Path) -> anyhow::Result<(BlockRegistry, PackWorldgen)> {
+/// and the game pack's world generator settings, with their text, which a new world
+/// snapshots. `game` is a world's `game_pack` or the server's setting; `None` takes the only
+/// game pack of the folder. `content_dir` is the server setting (`VOXEL_CONTENT_DIR`, default
+/// the repo's `content/`). An existing world generates with its own snapshot, not with these
+/// settings ([`open_world`](crate::world::open_world)).
+pub fn load_content(
+    content_dir: &Path,
+    game: Option<&str>,
+) -> anyhow::Result<(BlockRegistry, PackWorldgen)> {
     let read = |path: &Path| {
         std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))
     };
@@ -153,8 +172,35 @@ pub fn load_content(content_dir: &Path) -> anyhow::Result<(BlockRegistry, PackWo
         let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
         anyhow::anyhow!("{}:{list}", content_dir.display())
     })?;
-    let mut files = Vec::with_capacity(ids.len());
+    let mut manifests = Vec::with_capacity(ids.len());
+    let mut texts = Vec::with_capacity(ids.len());
     for id in &ids {
+        let path = content_dir.join(id).join("pack.ron");
+        let text = read(&path)?;
+        let manifest = game_content::parse_manifest(&text)
+            .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
+        manifests.push(manifest);
+        texts.push(text);
+    }
+    // A pack lives in the folder named after it: checked for every pack, loaded or not.
+    if let Some((folder, manifest)) = ids.iter().zip(&manifests).find(|(id, m)| **id != m.id) {
+        anyhow::bail!(
+            "{}: the folder of pack `{}` must be named `{}`",
+            content_dir.join(folder).display(),
+            manifest.id,
+            manifest.id
+        );
+    }
+    let game = game_content::choose_game(&manifests, game)
+        .with_context(|| format!("choosing the game pack of {}", content_dir.display()))?
+        .id
+        .clone();
+    let wanted = game_content::pack_set(&manifests, &game);
+    let mut files = Vec::with_capacity(wanted.len());
+    for (id, text) in ids.iter().zip(texts) {
+        if !wanted.contains(id) {
+            continue;
+        }
         let dir = content_dir.join(id);
         let blocks = dir.join("blocks");
         let block_files = if blocks.is_dir() {
@@ -162,11 +208,7 @@ pub fn load_content(content_dir: &Path) -> anyhow::Result<(BlockRegistry, PackWo
         } else {
             Vec::new()
         };
-        files.push((
-            dir.display().to_string(),
-            read(&dir.join("pack.ron"))?,
-            block_files,
-        ));
+        files.push((dir.display().to_string(), text, block_files));
     }
     let sources: Vec<game_content::PackSource<'_, String>> = files
         .iter()
@@ -177,14 +219,12 @@ pub fn load_content(content_dir: &Path) -> anyhow::Result<(BlockRegistry, PackWo
         })
         .collect();
     let loaded = game_content::load_packs(&sources).context("loading the content packs")?;
-    let game = loaded
-        .game_pack()
-        .with_context(|| format!("choosing the game pack of {}", content_dir.display()))?;
-    let path = content_dir.join(&game.id).join("worldgen.ron");
+    let path = content_dir.join(&game).join("worldgen.ron");
     let text = read(&path)?;
     let settings = game_content::load_worldgen(&text, &loaded.registry)
         .with_context(|| format!("loading {}", path.display()))?;
     let worldgen = PackWorldgen {
+        pack: game,
         path,
         text,
         settings,
@@ -315,7 +355,7 @@ mod tests {
     #[test]
     fn the_repository_core_pack_loads_from_disk() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
-        let (registry, _) = load_content(content).unwrap();
+        let (registry, _) = load_content(content, None).unwrap();
         let embedded = game_content::test_support::shipped_registry();
         assert_eq!(registry, embedded);
     }
@@ -361,7 +401,7 @@ mod tests {
         let worldgen = std::fs::read_to_string(shipped_game.join("worldgen.ron")).unwrap();
         std::fs::write(game.join("worldgen.ron"), renamed(worldgen)).unwrap();
 
-        let (registry, worldgen) = load_content(content).unwrap();
+        let (registry, worldgen) = load_content(content, None).unwrap();
         assert_eq!(
             registry.id_of(game_voxel::AIR_NAME),
             Some(game_voxel::BlockId::AIR)
@@ -372,7 +412,7 @@ mod tests {
         assert_eq!(worldgen.settings.default_block, "stone_age:stone");
 
         std::fs::write(content.join("notes.txt"), "").unwrap();
-        let error = format!("{:#}", load_content(content).unwrap_err());
+        let error = format!("{:#}", load_content(content, None).unwrap_err());
         assert!(
             error.contains("`notes.txt` in the content folder is not a pack"),
             "{error}"
@@ -386,11 +426,54 @@ mod tests {
                 depends: [(id: "mossholm", version: "^0.1")])"#,
         )
         .unwrap();
-        let error = format!("{:#}", load_content(content).unwrap_err());
+        let error = format!("{:#}", load_content(content, None).unwrap_err());
         assert!(
             error.contains("several loaded packs are games, choose one: creative, stone_age"),
             "{error}"
         );
+        // A world names its game (step E2c): only that game and the engine pack load, the
+        // other game is never read (its folder has no blocks/ nor worldgen.ron here).
+        let (registry, worldgen) = load_content(content, Some("stone_age")).unwrap();
+        assert_eq!(worldgen.pack, "stone_age");
+        assert!(registry.id_of("stone_age:stone").is_some());
+        let error = format!("{:#}", load_content(content, Some("creative")).unwrap_err());
+        assert!(error.contains("creative"), "{error}");
+        let error = format!("{:#}", load_content(content, Some("absent")).unwrap_err());
+        assert!(
+            error.contains("game pack `absent` is not installed"),
+            "{error}"
+        );
+    }
+
+    /// ADR 0039 step E2c: a configured `game_pack` wins over the world's own (the world is then
+    /// refused, naming both: `world::folder`'s `a_world_of_another_game_is_refused`); unset,
+    /// the world's game; no world, none (the only game pack); a world this build cannot read
+    /// says why before any content is loaded.
+    #[test]
+    fn the_game_to_load_is_the_settings_else_the_worlds() {
+        let folder = crate::test_support::TempDir::new("game", "to_load");
+        let mut config = crate::test_support::worlds_config(&folder.0);
+        assert_eq!(game_to_load(&config).unwrap(), None, "no world yet");
+        let (registry, pack) = crate::test_support::core_pack();
+        drop(crate::world::open_world(&config, &registry, &pack).unwrap());
+        assert_eq!(
+            game_to_load(&config).unwrap().as_deref(),
+            Some(game_content::test_support::GAME_PACK_ID)
+        );
+        config.game_pack = game_content::config::Sourced::new(
+            "creative".to_owned(),
+            game_content::config::ConfigOrigin::file("server.ron"),
+        );
+        assert_eq!(game_to_load(&config).unwrap().as_deref(), Some("creative"));
+        config.choose_world(config.world_name.value.clone());
+        let world_file = folder
+            .0
+            .join(&config.world_name.value)
+            .join(crate::world::WORLD_FILE);
+        let text = std::fs::read_to_string(&world_file).unwrap();
+        std::fs::write(&world_file, text.replace("version: 3,", "version: 2,")).unwrap();
+        let error = format!("{:#}", game_to_load(&config).unwrap_err());
+        assert!(error.contains("engine and game split"), "{error}");
     }
 
     #[test]

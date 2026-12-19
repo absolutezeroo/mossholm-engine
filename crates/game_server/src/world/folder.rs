@@ -79,10 +79,12 @@ pub fn validate_world_name(name: &str) -> Result<(), String> {
     }
 }
 
-/// The content pack's `worldgen.ron`, as read by `load_core_pack`: what a new world
-/// snapshots, and what an existing world's snapshot is compared with.
+/// The game pack's `worldgen.ron`, as read by `load_content`: what a new world snapshots, and
+/// what an existing world's snapshot is compared with.
 #[derive(Clone, Debug)]
 pub struct PackWorldgen {
+    /// The game pack it comes from (ADR 0039): a new world records it.
+    pub pack: String,
     /// Where it was read, for messages.
     pub path: PathBuf,
     /// The file as read: a new world stores it verbatim.
@@ -154,16 +156,33 @@ pub enum WorldFolderError {
     NotAWorld { dir: PathBuf, entry: String },
     #[error(
         "cannot open world `{name}` ({}): a world keeps the settings it was created with \
-         (its world.ron), and these differ:{}\nTo create a new world with these settings, set \
-         world_name (or VOXEL_WORLD) to a new name; to open this world, set them back.",
+         (its world.ron), and these differ:{}\n{}",
         .dir.display(),
-        bullet_list(.mismatches)
+        bullet_list(.mismatches),
+        refusal_advice(.mismatches)
     )]
     Refused {
         name: String,
         dir: PathBuf,
         mismatches: Vec<Mismatch>,
     },
+}
+
+/// What to do about a refusal: a world no build of these settings opens (another format, made
+/// before the engine/game split) is not helped by setting anything back.
+fn refusal_advice(mismatches: &[Mismatch]) -> &'static str {
+    let only_its_file = mismatches.iter().all(|mismatch| {
+        matches!(
+            mismatch,
+            Mismatch::FormatVersion { .. } | Mismatch::BeforeTheSplit { .. }
+        )
+    });
+    if only_its_file {
+        "This build cannot open it whatever the settings."
+    } else {
+        "To create a new world with these settings, set world_name (or VOXEL_WORLD) to a new \
+         name; to open this world, set them back."
+    }
 }
 
 fn bullet_list<T: Display>(items: &[T]) -> String {
@@ -258,6 +277,13 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                         vec![Mismatch::FormatVersion { found }],
                     ));
                 }
+                Err(ReadError::BeforeTheSplit(version)) => {
+                    return Err(refused(
+                        request,
+                        dir,
+                        vec![Mismatch::BeforeTheSplit { version }],
+                    ));
+                }
                 Err(ReadError::Invalid(e)) => return Err(WorldFolderError::Unreadable(e)),
             };
             let worldgen = meta
@@ -282,6 +308,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 request.display_name.unwrap_or(request.name),
                 request.seed.value,
                 request.allow_cheats.value,
+                &request.pack.pack,
                 &request.pack.text,
                 request.now_utc.clone(),
             );
@@ -311,6 +338,17 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
     }
 }
 
+/// The game pack of the world in `dir`, read from its `world.ron` without locking it (ADR 0039
+/// step E2c): what to load before the world is opened. `Ok(None)` when there is no
+/// `world.ron` (a world not created yet); a `world.ron` this build cannot read is the reason,
+/// so a world made before the split says so before any content is chosen.
+pub fn game_of_world(dir: &Path) -> Result<Option<String>, String> {
+    if !dir.join(WORLD_FILE).is_file() {
+        return Ok(None);
+    }
+    read_meta(dir).map(|meta| Some(meta.game_pack))
+}
+
 /// Reads `dir/world.ron` without opening the world (no lock, no check): what a world list
 /// shows. A file of another format version is an error naming it.
 pub(crate) fn read_meta(dir: &Path) -> Result<WorldMeta, String> {
@@ -320,6 +358,9 @@ pub(crate) fn read_meta(dir: &Path) -> Result<WorldMeta, String> {
     match WorldMeta::read(&text, &shown) {
         Ok(meta) => Ok(meta),
         Err(ReadError::Format(found)) => Err(Mismatch::FormatVersion { found }.to_string()),
+        Err(ReadError::BeforeTheSplit(version)) => {
+            Err(Mismatch::BeforeTheSplit { version }.to_string())
+        }
         Err(ReadError::Invalid(e)) => Err(e.to_string()),
     }
 }

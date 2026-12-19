@@ -119,7 +119,10 @@ fn main() -> anyhow::Result<()> {
     // `metrics_file` (ADR 0030): opened now, a file that cannot be written stops the start.
     game_server::start_metrics_file(&mut app, &config)?;
 
-    let (content, worldgen) = game_server::load_content(&config.content_dir.value)?;
+    // ADR 0039 step E2c: the engine pack, the world's game pack and what it depends on.
+    let game = game_server::game_to_load(&config)?;
+    let (content, worldgen) =
+        game_server::load_content(&config.content_dir.value, game.as_deref())?;
     // Before anything reads the seed: the world's own, from its `world.ron`. Locked until
     // `closer` is closed, after the app.
     let opened = game_server::open_world(&config, &content, &worldgen)?;

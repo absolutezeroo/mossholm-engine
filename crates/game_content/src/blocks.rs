@@ -21,7 +21,9 @@ pub use components::{
 pub use ids::{
     BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
 };
-pub use packs::{LoadedPacks, PackSource, game_pack_of, load_order, load_packs};
+pub use packs::{
+    LoadedPacks, PackSource, choose_game, game_pack_of, load_order, load_packs, pack_set,
+};
 pub use properties::PropertyKind;
 pub use shapes::{LocalFace, ShapeSpec, SupportSpec};
 pub(crate) use shapes::{orientation_of, turn_of};

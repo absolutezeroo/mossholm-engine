@@ -324,7 +324,7 @@ mod tests {
     #[test]
     fn the_client_loads_the_registry_the_server_loads() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
-        let (server, _) = game_server::load_content(content).unwrap();
+        let (server, _) = game_server::load_content(content, None).unwrap();
         let client = load_core_registry().unwrap();
         assert_eq!(client, server);
         assert!(client.id_of("mossholm_survival:stone").is_some());

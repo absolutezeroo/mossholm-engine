@@ -195,6 +195,27 @@ fn a_chosen_world_drops_a_configured_seed() {
     assert_eq!(config.allow_cheats.origin, ConfigOrigin::Default);
 }
 
+/// `game_pack` (ADR 0039 step E2c) is read from the file only, empty by default (the only
+/// game pack), checked as a pack id, never written in the template, and dropped for a chosen
+/// world (it opens with its own game).
+#[test]
+fn game_pack_is_a_file_setting_dropped_for_a_chosen_world() {
+    let unset = load(Some("()"), &[]).unwrap().config;
+    assert_eq!(unset.requested_game_pack(), None);
+    let mut set = load(Some(r#"(game_pack: "stone_age")"#), &[])
+        .unwrap()
+        .config;
+    assert_eq!(set.requested_game_pack(), Some("stone_age"));
+    assert_eq!(set.game_pack.origin, ConfigOrigin::file(PATH));
+    set.choose_world("viking-bay".to_owned());
+    assert_eq!(set.requested_game_pack(), None);
+    let errors = load(Some(r#"(game_pack: "Stone Age")"#), &[]).unwrap_err();
+    assert!(errors.to_string().contains("game_pack"), "{errors}");
+    let template = ServerConfig::template().unwrap();
+    assert!(!template.contains("\n    game_pack:"), "{template}");
+    assert!(template.contains("game_pack: \"id\""), "{template}");
+}
+
 /// `allow_cheats` (step D5-5a) is read from the file only, defaults to `false`, and is never
 /// written in the template (a written one would be a request every world must match).
 #[test]

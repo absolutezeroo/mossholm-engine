@@ -324,6 +324,7 @@ server_settings! {
         pub worlds_dir: Option<PathBuf>,
         pub seed: Option<u64>,
         pub allow_cheats: Option<bool>,
+        pub game_pack: Option<String>,
         /// Deprecated name of `spawn_pregen_radius` (the world was a finite island of this
         /// radius before step S3): read with a warning, `spawn_pregen_radius` wins.
         pub world_radius: Option<i32>,
@@ -358,6 +359,10 @@ server_settings! {
         /// `false`). An existing world keeps its own (`world.ron`); a value set in the file that
         /// differs refuses the start (`world::open_world`), the default does not.
         pub allow_cheats: Sourced<bool>,
+        /// The game pack a **new** world is made with (ADR 0039 amendment; file only, default
+        /// empty: the only game pack of the content folder). An existing world keeps its own
+        /// (`world.ron`); a value set in the file that differs refuses the start.
+        pub game_pack: Sourced<String>,
         /// Radius, in chunks, of the spawn area loaded or generated at startup
         /// (`world::spawn_area`).
         pub spawn_pregen_radius: Sourced<i32>,
@@ -1158,6 +1163,7 @@ impl ServerConfig {
             worlds_dir,
             seed,
             allow_cheats: Sourced::resolve(false, [file.attach(layer.allow_cheats)]),
+            game_pack: Sourced::resolve(String::new(), [file.attach(layer.game_pack.take())]),
             spawn_pregen_radius,
             pregen_from_world_radius: layer.world_radius.is_some()
                 && layer.spawn_pregen_radius.is_none(),
@@ -1209,6 +1215,15 @@ impl ServerConfig {
                 field: "world_name".to_owned(),
                 origin: self.world_name.origin.clone(),
                 message,
+            });
+        }
+        if !self.game_pack.value.is_empty()
+            && !game_content::is_valid_pack_id(&self.game_pack.value)
+        {
+            errors.push(ConfigError {
+                field: "game_pack".to_owned(),
+                origin: self.game_pack.origin.clone(),
+                message: "a pack id: `[a-z0-9_]+`, or empty for the only game pack".to_owned(),
             });
         }
         if self.worlds_dir.value.as_os_str().is_empty() {
@@ -1395,6 +1410,12 @@ impl ServerConfig {
         })
     }
 
+    /// The game pack this configuration asks for, if any (`game_pack`, ADR 0039 amendment).
+    #[must_use]
+    pub fn requested_game_pack(&self) -> Option<&str> {
+        Some(self.game_pack.value.as_str()).filter(|id| !id.is_empty())
+    }
+
     /// The world the game's menu chose (step M0-6): replaces `world_name` whatever set it;
     /// the name is checked when the world opens (`validate_world_name`). Its seed is the
     /// world's own: a seed set by `VOXEL_SEED` or a file is dropped, or it would refuse every
@@ -1402,8 +1423,9 @@ impl ServerConfig {
     pub fn choose_world(&mut self, name: String) {
         self.world_name = Sourced::new(name, ConfigOrigin::Default);
         self.seed = Sourced::new(DEFAULT_SEED, ConfigOrigin::Default);
-        // Its cheats are its own too (chosen when it was created).
+        // Its cheats and its game are its own too (chosen when it was created).
         self.allow_cheats = Sourced::new(false, ConfigOrigin::Default);
+        self.game_pack = Sourced::new(String::new(), ConfigOrigin::Default);
     }
 
     /// The integrated server's worlds folder, from its caller (the `game` binary: the
@@ -1678,6 +1700,9 @@ impl ServerConfig {
              Optional: allow_cheats: true (default: false), whether a NEW world allows cheats\n\
              (flying, teleporting, noclip...) for everyone; chosen once, like the seed, and\n\
              a value set here that differs from an existing world's refuses the start.\n\
+             Optional: game_pack: \"id\" (default: the only game pack of content_dir), the\n\
+             game a NEW world is made with; an existing world keeps its own, and a value set\n\
+             here that differs from it refuses the start.\n\
              The netcode key is never written here: VOXEL_NETCODE_KEY (64 hex digits) or\n\
              VOXEL_NETCODE_KEY_FILE (a file holding them).",
         ))
@@ -1764,6 +1789,7 @@ impl Display for ServerConfig {
         line("max_players", &self.max_players)?;
         line("world_name", &self.world_name)?;
         line("allow_cheats", &self.allow_cheats)?;
+        line("game_pack", &self.game_pack)?;
         line(
             "worlds_dir",
             &format_args!(
