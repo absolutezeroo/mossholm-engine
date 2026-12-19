@@ -843,8 +843,9 @@ fn needs_consent(world: &str, missing: &MissingContent, token: &ConsentToken) ->
     }
     let _ = write!(
         text,
-        ".\nEnable those packs and start again, or remove the blocks: they become air, after \
-         a backup of the world in its {BACKUPS_DIR} folder.\nDedicated server: start it with \
+        ".\nEnable those packs and start again, or remove the blocks: they become air (what \
+         stood on them falls), after a backup of the world in its {BACKUPS_DIR} folder.\n\
+         Dedicated server: start it with \
          --remove-missing-content={token}"
     );
     text

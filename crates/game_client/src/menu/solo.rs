@@ -384,8 +384,8 @@ pub fn missing_panel_text(name: &str, missing: &MissingSummary) -> Vec<String> {
             missing.packs_text()
         ),
         blocks,
-        "Removing them turns them into air. A backup of the world is saved first, in its \
-         backups folder."
+        "Removing them turns them into air, and what stood on them falls. A backup of the \
+         world is saved first, in its backups folder."
             .to_owned(),
         "To keep them, cancel and enable their packs.".to_owned(),
     ]
