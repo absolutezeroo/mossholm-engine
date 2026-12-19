@@ -1,0 +1,456 @@
+//! `world-check` (ADR 0037): what a world needs before it opens with the current content,
+//! without opening it. Read-only from start to end: the world's lock is taken (and kept for the
+//! scan) only to refuse a world another process holds, the database is read through a
+//! `game_persistence::WorldProbe` (no migration, nothing created), and every saved chunk is
+//! read and replayed as a load does. It reports the missing content with its cells and chunks
+//! per block and the consent token the server would ask for, the mixed cells with a missing
+//! half (naming the cell and both keys), the mixed cells no rule allows although both their
+//! blocks exist (a slab type turned into another shape: reported only, ADR 0037's open point),
+//! unreadable chunks, a removal interrupted, and the backups. Run by the `world_check` example
+//! (`cargo xtask world-check`).
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::fs::{self, OpenOptions, TryLockError};
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+use game_content::{BlockTableError, ConsentToken, MissingContent};
+use game_persistence::{
+    DbError, MAX_CHUNK_KEYS_PAGE, MetaKey, TMP_SUFFIX, WorldProbe, latest_schema_version,
+};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, LocalPos};
+
+use super::acquire::{Replayed, replay};
+use super::missing_content::{folder_id, parse_marker, parse_removed};
+use super::{BACKUPS_DIR, DATABASE_FILE, LOCK_FILE};
+
+#[cfg(test)]
+mod tests;
+
+/// How many mixed cells of each kind a report names (the rest are counted).
+const NAMED_CELLS: usize = 50;
+
+/// A mixed cell the report names: where it is and its two stored keys.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct MixedCell {
+    pub pos: BlockPos,
+    pub first: String,
+    pub second: String,
+}
+
+/// A removal under way, as its marker says.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct PendingRemoval {
+    pub blocks: usize,
+    pub backup: String,
+    /// Whether a batch committed already.
+    pub started: bool,
+}
+
+/// What [`check_world`] found.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct WorldCheck {
+    /// The world was never started (no database): nothing to check.
+    pub never_started: bool,
+    pub missing: MissingContent,
+    /// The token the server asks for (`None` when nothing is missing).
+    pub token: Option<ConsentToken>,
+    /// Per missing id: the cells holding it (either part) and the chunks they are in.
+    pub cells: BTreeMap<BlockId, (u64, u64)>,
+    /// Mixed cells with a missing half (the first [`NAMED_CELLS`]) and how many in all.
+    pub missing_halves: Vec<MixedCell>,
+    pub missing_halves_total: u64,
+    /// Mixed cells no rule allows though both blocks exist (the first [`NAMED_CELLS`]).
+    pub invalid_pairs: Vec<MixedCell>,
+    pub invalid_pairs_total: u64,
+    /// Chunks that cannot be read, and why (rows that are no chunk key included).
+    pub unreadable: Vec<(String, String)>,
+    pub chunks: u64,
+    pub pending: Option<PendingRemoval>,
+    /// The world's schema when older than this build's (`(world, build)`): migrated at its
+    /// next open, its chunks are not scanned until then (the block table check still runs).
+    pub older_schema: Option<(i64, i64)>,
+    /// The backup folders, finished or not (a name ending in `.tmp`), sorted.
+    pub backups: Vec<String>,
+}
+
+impl WorldCheck {
+    /// Whether the world needs a person before it opens as it was: missing content to remove,
+    /// a removal to finish, chunks that cannot be read, or cells no rule allows.
+    #[must_use]
+    pub fn needs_action(&self) -> bool {
+        !self.missing.is_empty()
+            || self.pending.is_some()
+            || !self.unreadable.is_empty()
+            || self.invalid_pairs_total > 0
+    }
+
+    /// The report a person reads.
+    #[must_use]
+    pub fn to_text(&self) -> String {
+        let mut text = String::new();
+        if self.never_started {
+            text.push_str("never started: nothing to check\n");
+            return text;
+        }
+        match self.older_schema {
+            Some((world, build)) => {
+                let _ = writeln!(
+                    text,
+                    "chunks not scanned: the world's database is older than this build (schema \
+                     {world}, this build {build}); it is migrated when it next opens"
+                );
+            }
+            None => {
+                let _ = writeln!(text, "chunks saved: {}", self.chunks);
+            }
+        }
+        if self.missing.is_empty() {
+            text.push_str("missing content: none\n");
+        } else {
+            let packs: Vec<String> = self
+                .missing
+                .packs()
+                .into_iter()
+                .map(|(pack, blocks)| format!("{pack} ({blocks})"))
+                .collect();
+            let _ = writeln!(text, "missing content, from {}:", packs.join(", "));
+            for block in self.missing.blocks() {
+                let (cells, chunks) = self.cells.get(&block.id).copied().unwrap_or_default();
+                let _ = writeln!(
+                    text,
+                    "  {} (id {}): {cells} cells in {chunks} chunks",
+                    block.key, block.id.0
+                );
+            }
+            if let Some(token) = &self.token {
+                let _ = writeln!(
+                    text,
+                    "  to remove them (they become air, after a backup): start the dedicated \
+                     server with --remove-missing-content={token}, or confirm in the single \
+                     player's world list"
+                );
+            }
+        }
+        cell_list(
+            &mut text,
+            "mixed cells with a missing half",
+            &self.missing_halves,
+            self.missing_halves_total,
+        );
+        cell_list(
+            &mut text,
+            "mixed cells no rule allows",
+            &self.invalid_pairs,
+            self.invalid_pairs_total,
+        );
+        if !self.unreadable.is_empty() {
+            let _ = writeln!(
+                text,
+                "unreadable chunks ({}, quarantined when loaded):",
+                self.unreadable.len()
+            );
+            for (chunk, why) in &self.unreadable {
+                let _ = writeln!(text, "  {chunk}: {why}");
+            }
+        }
+        if let Some(pending) = &self.pending {
+            let _ = writeln!(
+                text,
+                "a removal of {} blocks is under way ({}): it resumes at the next start, backup {}",
+                pending.blocks,
+                if pending.started {
+                    "some chunks done"
+                } else {
+                    "no chunk done yet"
+                },
+                pending.backup
+            );
+        }
+        if self.backups.is_empty() {
+            text.push_str("backups: none\n");
+        } else {
+            let _ = writeln!(
+                text,
+                "backups ({BACKUPS_DIR}/): {}",
+                self.backups.join(", ")
+            );
+        }
+        let _ = writeln!(
+            text,
+            "{}",
+            if self.needs_action() {
+                "action needed"
+            } else {
+                "nothing to do"
+            }
+        );
+        text
+    }
+}
+
+fn cell_list(text: &mut String, title: &str, cells: &[MixedCell], total: u64) {
+    if total == 0 {
+        return;
+    }
+    let _ = writeln!(text, "{title}: {total}");
+    for cell in cells {
+        let _ = writeln!(
+            text,
+            "  ({}, {}, {}): {} + {}",
+            cell.pos.x, cell.pos.y, cell.pos.z, cell.first, cell.second
+        );
+    }
+    if total > cells.len() as u64 {
+        let _ = writeln!(text, "  and {} more", total - cells.len() as u64);
+    }
+}
+
+/// Why a world could not be checked.
+#[derive(Debug, thiserror::Error)]
+pub enum WorldCheckError {
+    #[error("{}: another process holds this world: close it first", .0.display())]
+    Locked(PathBuf),
+    #[error("{}: {source}", .path.display())]
+    Io {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    #[error("{}: {source}", .path.display())]
+    Database { path: PathBuf, source: DbError },
+    #[error(
+        "{}: written by a newer build of the game (schema {world}, this build {build})",
+        .path.display()
+    )]
+    NewerSchema {
+        path: PathBuf,
+        world: i64,
+        build: i64,
+    },
+    #[error("{}: {source}", .path.display())]
+    Table {
+        path: PathBuf,
+        source: BlockTableError,
+    },
+    #[error("{}: the world's {key} record: {detail}", .path.display())]
+    Record {
+        path: PathBuf,
+        key: &'static str,
+        detail: String,
+    },
+}
+
+/// Checks the world in folder `dir` against `content` (module doc). Never writes.
+pub fn check_world(dir: &Path, content: &BlockRegistry) -> Result<WorldCheck, WorldCheckError> {
+    // Held until the scan ends, so no game opens the world meanwhile.
+    let _lock = hold_lock(dir)?;
+    let path = dir.join(DATABASE_FILE);
+    let db_error = |source| WorldCheckError::Database {
+        path: path.clone(),
+        source,
+    };
+    let mut check = WorldCheck {
+        backups: backups(&dir.join(BACKUPS_DIR))?,
+        ..WorldCheck::default()
+    };
+    let Some(mut probe) = WorldProbe::open(&path).map_err(db_error)? else {
+        check.never_started = true;
+        return Ok(check);
+    };
+    let (world_schema, build_schema) = (
+        probe.schema_version().map_err(db_error)?,
+        latest_schema_version(),
+    );
+    if world_schema > build_schema {
+        return Err(WorldCheckError::NewerSchema {
+            path,
+            world: world_schema,
+            build: build_schema,
+        });
+    }
+    let record = |key: MetaKey, detail: String| WorldCheckError::Record {
+        path: path.clone(),
+        key: key.as_str(),
+        detail,
+    };
+    if let Some(text) = probe.meta(MetaKey::ContentRemoval).map_err(db_error)? {
+        let marker =
+            parse_marker(&text).map_err(|e| record(MetaKey::ContentRemoval, e.to_string()))?;
+        check.pending = Some(PendingRemoval {
+            blocks: marker.blocks.len(),
+            backup: marker.backup.clone(),
+            started: marker.cursor.is_some(),
+        });
+    }
+    let removed = match probe.meta(MetaKey::RemovedBlocks).map_err(db_error)? {
+        Some(text) => {
+            parse_removed(&text).map_err(|e| record(MetaKey::RemovedBlocks, e.to_string()))?
+        }
+        None => Default::default(),
+    };
+    let table = probe.block_names().map_err(db_error)?;
+    let blocks = game_content::assign_block_ids(content, &table).map_err(|source| {
+        WorldCheckError::Table {
+            path: path.clone(),
+            source,
+        }
+    })?;
+    let detection = MissingContent::detect(&blocks, &removed.ids());
+    check.missing = detection.missing;
+    if !check.missing.is_empty() {
+        check.token = Some(check.missing.token(&folder_id(dir), removed.removals));
+    }
+    if world_schema < build_schema {
+        check.older_schema = Some((world_schema, build_schema));
+        probe.close().map_err(db_error)?;
+        return Ok(check);
+    }
+    let registry = &blocks.registry;
+    let mut after = None;
+    loop {
+        let page = probe
+            .chunk_keys(after, MAX_CHUNK_KEYS_PAGE)
+            .map_err(db_error)?;
+        for raw in &page.invalid {
+            check
+                .unreadable
+                .push((format!("row {raw}"), "no chunk of the world".to_owned()));
+        }
+        for key in page.keys {
+            check.chunks += 1;
+            let name = chunk_name(key.pos());
+            let stored = match probe.chunk(key) {
+                Ok(Some(stored)) => stored,
+                Ok(None) => continue,
+                Err(DbError::Corrupt { detail, .. }) => {
+                    check.unreadable.push((name, detail));
+                    continue;
+                }
+                Err(e) => return Err(db_error(e)),
+            };
+            match replay(&stored) {
+                Ok(replayed) => scan(&mut check, registry, key.pos(), &replayed),
+                Err(e) => check.unreadable.push((name, e.to_string())),
+            }
+        }
+        match page.last {
+            Some(last) if page.rows >= MAX_CHUNK_KEYS_PAGE as usize => after = Some(last),
+            _ => break,
+        }
+    }
+    probe.close().map_err(db_error)?;
+    Ok(check)
+}
+
+/// Counts one chunk's cells into `check`.
+fn scan(check: &mut WorldCheck, registry: &BlockRegistry, pos: ChunkPos, replayed: &Replayed) {
+    let cells = &replayed.cells;
+    let missing = &check.missing;
+    let holds_missing = cells.blocks.may_hold(|id| missing.contains(id))
+        || cells
+            .parts
+            .as_ref()
+            .is_some_and(|parts| parts.may_hold(|id| missing.contains(id)));
+    if !holds_missing && cells.parts.is_none() {
+        return;
+    }
+    let mut per_id: BTreeMap<BlockId, u64> = BTreeMap::new();
+    for local in LocalPos::all() {
+        let cell = Cell {
+            first: cells.blocks.get(local),
+            second: cells
+                .parts
+                .as_ref()
+                .map_or(BlockId::AIR, |parts| parts.get(local)),
+        };
+        let mut gone = false;
+        for part in cell.parts() {
+            if check.missing.contains(part) {
+                *per_id.entry(part).or_default() += 1;
+                gone = true;
+            }
+        }
+        if !cell.is_mixed() {
+            continue;
+        }
+        let named = MixedCell {
+            pos: pos.block(local),
+            first: key_of(registry, cell.first),
+            second: key_of(registry, cell.second),
+        };
+        if gone {
+            check.missing_halves_total += 1;
+            if check.missing_halves.len() < NAMED_CELLS {
+                check.missing_halves.push(named);
+            }
+        } else if !registry.is_normal_cell(cell) {
+            check.invalid_pairs_total += 1;
+            if check.invalid_pairs.len() < NAMED_CELLS {
+                check.invalid_pairs.push(named);
+            }
+        }
+    }
+    for (id, count) in per_id {
+        let entry = check.cells.entry(id).or_default();
+        entry.0 += count;
+        entry.1 += 1;
+    }
+}
+
+fn key_of(registry: &BlockRegistry, id: BlockId) -> String {
+    registry
+        .name(id)
+        .map_or_else(|| format!("id {}", id.0), str::to_owned)
+}
+
+fn chunk_name(pos: ChunkPos) -> String {
+    format!("chunk ({}, {}, {})", pos.x, pos.y, pos.z)
+}
+
+/// The world's lock, taken read-only and kept (never created: a world without one was never
+/// opened). `None` when there is no lock file.
+fn hold_lock(dir: &Path) -> Result<Option<fs::File>, WorldCheckError> {
+    let path = dir.join(LOCK_FILE);
+    let io = |source| WorldCheckError::Io {
+        path: path.clone(),
+        source,
+    };
+    let file = match OpenOptions::new().read(true).open(&path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(io(e)),
+    };
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => Err(WorldCheckError::Locked(dir.to_owned())),
+        Err(TryLockError::Error(e)) => Err(io(e)),
+    }
+}
+
+/// The names in the backups folder (none when it does not exist), sorted.
+fn backups(folder: &Path) -> Result<Vec<String>, WorldCheckError> {
+    let io = |source| WorldCheckError::Io {
+        path: folder.to_owned(),
+        source,
+    };
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(io(e)),
+    };
+    let mut names = Vec::new();
+    for entry in entries {
+        let name = entry
+            .map_err(io)?
+            .file_name()
+            .to_string_lossy()
+            .into_owned();
+        names.push(match name.strip_suffix(TMP_SUFFIX) {
+            Some(base) => format!("{base}{TMP_SUFFIX} (unfinished)"),
+            None => name,
+        });
+    }
+    names.sort();
+    Ok(names)
+}

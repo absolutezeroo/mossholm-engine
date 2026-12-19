@@ -17,6 +17,7 @@
 //! world's block ids and content hash, its writer thread closed with the lock after the app.
 
 mod acquire;
+mod check;
 mod database;
 mod folder;
 mod generation;
@@ -40,6 +41,7 @@ use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, CompressError};
 use crate::streaming::{ChunkStream, Interest};
 
 pub use acquire::{RestoreError, SavedBlocks, UnreadableChunk};
+pub use check::{MixedCell, PendingRemoval, WorldCheck, WorldCheckError, check_world};
 pub(crate) use database::log_database;
 pub use database::{
     ContentChange, DATABASE_FILE, DatabaseReport, LoadedWorld, OpenedStore, WorldCloser,

@@ -67,8 +67,9 @@ pub use world::{
 /// consent after a verified backup.
 pub mod missing_content {
     pub use crate::world::{
-        BACKUPS_DIR, MissingContentError, RemovalPlan, RemovalReport, apply_removal,
-        check_missing_content, open_world_store,
+        BACKUPS_DIR, MissingContentError, MixedCell, PendingRemoval, RemovalPlan, RemovalReport,
+        WorldCheck, WorldCheckError, apply_removal, check_missing_content, check_world,
+        open_world_store,
     };
 }
 

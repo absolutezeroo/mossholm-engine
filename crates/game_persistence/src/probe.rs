@@ -25,8 +25,10 @@ use game_voxel::BlockNameRow;
 use sqlx::Connection as _;
 use sqlx::sqlite::SqliteConnection;
 
-use crate::database::{block_id_from_db, reader_options};
-use crate::{DbError, DbSettings, MetaKey};
+use crate::database::rewrite::chunk_key_page;
+use crate::database::{MIGRATOR, block_id_from_db, reader_options};
+use crate::writer::load_chunk;
+use crate::{ChunkKey, ChunkKeyPage, DbError, DbSettings, LoadAnswer, MetaKey};
 
 pub use backup::{
     BACKUP_DATABASE, Backup, BackupCounts, BackupError, TMP_SUFFIX, remove_stale_backups,
@@ -101,6 +103,31 @@ impl WorldProbe {
         })
     }
 
+    /// The highest migration applied to the world (0 for a database without any): a world
+    /// below [`latest_schema_version`] is migrated at its next open, and its chunks cannot be
+    /// read with this build's statements until then.
+    pub fn schema_version(&mut self) -> Result<i64, DbError> {
+        self.read(async |connection| {
+            Ok(sqlx::query_scalar::<_, i64>(
+                "SELECT COALESCE(MAX(version), 0) FROM _sqlx_migrations",
+            )
+            .fetch_one(&mut *connection)
+            .await?)
+        })
+    }
+
+    /// One page of the saved chunks' keys after the stored value `after`
+    /// ([`Request::ChunkKeys`](crate::Request::ChunkKeys)'s walk, read-only).
+    pub fn chunk_keys(&mut self, after: Option<i64>, limit: u32) -> Result<ChunkKeyPage, DbError> {
+        self.read(async |connection| chunk_key_page(&mut *connection, after, limit).await)
+    }
+
+    /// One saved chunk, read as a chunk load reads it (checkpoint and journal in one read
+    /// transaction, the same checks): `world-check`'s full scan.
+    pub fn chunk(&mut self, chunk: ChunkKey) -> LoadAnswer {
+        self.read(async |connection| load_chunk(connection, chunk).await)
+    }
+
     /// Closes the connection, reporting a failure to close.
     pub fn close(mut self) -> Result<(), DbError> {
         match self.connection.take() {
@@ -161,6 +188,16 @@ impl Drop for WorldProbe {
             tracing::debug!(error = %e, "world probe: closing its connection failed");
         }
     }
+}
+
+/// The highest migration this build knows: the schema it reads and writes.
+#[must_use]
+pub fn latest_schema_version() -> i64 {
+    MIGRATOR
+        .iter()
+        .map(|migration| migration.version)
+        .max()
+        .unwrap_or(0)
 }
 
 /// One read-only connection, `immutable` for a world without a `-wal`.

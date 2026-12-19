@@ -29,6 +29,7 @@ use crate::request::Envelope;
 use crate::{
     DbError, DbSettings, MetaKey, OpenError, Outcome, Reply, Request, RequestId, SendError,
 };
+pub(crate) use load::load_chunk;
 pub use load::{
     ChunkLoads, LoadAnswer, MAX_JOURNAL_ROWS, PendingPlayerLoad, PlayerLoadAnswer, PlayerLoads,
     PlayerLookup, StoredChunk, StoredPlayer, TryLoadError,

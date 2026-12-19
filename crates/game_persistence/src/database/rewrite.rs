@@ -23,26 +23,7 @@ impl Database {
         after: Option<i64>,
         limit: u32,
     ) -> Result<ChunkKeyPage, DbError> {
-        let limit = i64::from(limit.min(MAX_CHUNK_KEYS_PAGE));
-        let raw = sqlx::query_scalar::<_, i64>(
-            "SELECT key FROM chunk WHERE ?1 IS NULL OR key > ?1 ORDER BY key LIMIT ?2",
-        )
-        .bind(after)
-        .bind(limit)
-        .fetch_all(&self.writer)
-        .await?;
-        let mut page = ChunkKeyPage {
-            last: raw.last().copied(),
-            rows: raw.len(),
-            ..ChunkKeyPage::default()
-        };
-        for value in raw {
-            match ChunkKey::from_raw(value) {
-                Some(key) => page.keys.push(key),
-                None => page.invalid.push(value),
-            }
-        }
-        Ok(page)
+        chunk_key_page(&self.writer, after, limit).await
     }
 
     /// Commits `rewrite` in one `BEGIN IMMEDIATE` transaction: its checkpoints (each row
@@ -75,6 +56,37 @@ impl Database {
             })
             .collect())
     }
+}
+
+/// One page of the key walk on `executor` (the writer, or a probe's connection).
+pub(crate) async fn chunk_key_page<'e, E>(
+    executor: E,
+    after: Option<i64>,
+    limit: u32,
+) -> Result<ChunkKeyPage, DbError>
+where
+    E: sqlx::Executor<'e, Database = Sqlite>,
+{
+    let limit = i64::from(limit.min(MAX_CHUNK_KEYS_PAGE));
+    let raw = sqlx::query_scalar::<_, i64>(
+        "SELECT key FROM chunk WHERE ?1 IS NULL OR key > ?1 ORDER BY key LIMIT ?2",
+    )
+    .bind(after)
+    .bind(limit)
+    .fetch_all(executor)
+    .await?;
+    let mut page = ChunkKeyPage {
+        last: raw.last().copied(),
+        rows: raw.len(),
+        ..ChunkKeyPage::default()
+    };
+    for value in raw {
+        match ChunkKey::from_raw(value) {
+            Some(key) => page.keys.push(key),
+            None => page.invalid.push(value),
+        }
+    }
+    Ok(page)
 }
 
 /// At most one checkpoint per chunk and one change per key: two would leave the outcome to

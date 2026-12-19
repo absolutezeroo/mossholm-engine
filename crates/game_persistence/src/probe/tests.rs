@@ -122,3 +122,49 @@ fn a_file_that_is_not_a_database_is_an_error_and_untouched() {
         b"not a database at all, just text"
     );
 }
+
+/// The key walk and chunk reads of a closed world, read-only, leaving no file behind.
+#[test]
+fn a_closed_worlds_chunks_are_walked_and_read() {
+    use crate::test_support::{edit, key, uniform_checkpoint};
+    use crate::{Outcome, Request, TickBatch};
+    let temp = TempDir::new("probe-chunks");
+    closed_world(&temp);
+    let mut world = open_world(&temp, DbSettings::default());
+    for batch in [
+        TickBatch {
+            checkpoints: (0..3).map(|x| uniform_checkpoint(key(x), 1, 1)).collect(),
+            ..TickBatch::default()
+        },
+        TickBatch {
+            edits: vec![edit(key(1), 2, 5, 2)],
+            ..TickBatch::default()
+        },
+    ] {
+        assert!(matches!(
+            world.client.call_blocking(Request::CommitTick(batch)),
+            Ok(Outcome::TickCommitted(_))
+        ));
+    }
+    world.writer.shutdown().unwrap();
+    let before = files(&temp);
+    let mut probe = WorldProbe::open(&temp.db()).unwrap().unwrap();
+    let mut keys = Vec::new();
+    let mut after = None;
+    while let Some(last) = {
+        let page = probe.chunk_keys(after, 2).unwrap();
+        keys.extend(page.keys);
+        page.last
+    } {
+        after = Some(last);
+    }
+    let mut expected: Vec<_> = (0..3).map(key).collect();
+    expected.sort();
+    assert_eq!(keys, expected);
+    assert_eq!(probe.schema_version().unwrap(), latest_schema_version());
+    let stored = probe.chunk(key(1)).unwrap().unwrap();
+    assert_eq!((stored.revision.0, stored.edits.len()), (1, 1));
+    assert!(probe.chunk(key(9)).unwrap().is_none());
+    probe.close().unwrap();
+    assert_eq!(files(&temp), before);
+}

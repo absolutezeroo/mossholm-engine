@@ -212,6 +212,15 @@ async fn serve_loads(mut connection: SqliteConnection, requests: Receiver<LoadRe
     }
 }
 
+/// [`load_with`] with nothing between its statements: a chunk read on a connection of the
+/// caller's (a [`crate::WorldProbe`]'s, for `world-check`).
+pub(crate) async fn load_chunk(
+    connection: &mut SqliteConnection,
+    chunk: ChunkKey,
+) -> Result<Option<StoredChunk>, DbError> {
+    load_with(connection, chunk, async || {}).await
+}
+
 /// The chunk's checkpoint and journal, read in **one** read transaction: two statements
 /// outside one would see two snapshots, and a checkpoint committed between them would return
 /// the old bytes without the journal rows it deleted (edits silently lost).

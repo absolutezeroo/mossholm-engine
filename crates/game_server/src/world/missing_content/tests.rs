@@ -15,10 +15,10 @@ use super::*;
 use crate::open_world;
 use crate::test_support::{TempDir, core_pack, worlds_config};
 
-const EXTRAS: [&str; 2] = ["aaa.ron", "zzz.ron"];
+pub(crate) const EXTRAS: [&str; 2] = ["aaa.ron", "zzz.ron"];
 
 /// The shipped core blocks, plus `extra` ones.
-fn content(extra: &[&str]) -> BlockRegistry {
+pub(crate) fn content(extra: &[&str]) -> BlockRegistry {
     let mut files: Vec<(String, String)> = CORE_BLOCK_FILES
         .iter()
         .map(|(file, src)| ((*file).to_owned(), (*src).to_owned()))
@@ -32,12 +32,12 @@ fn content(extra: &[&str]) -> BlockRegistry {
     game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap()
 }
 
-fn opened(worlds: &TempDir) -> OpenedWorld {
+pub(crate) fn opened(worlds: &TempDir) -> OpenedWorld {
     let (pack_registry, pack) = core_pack();
     open_world(&worlds_config(&worlds.0), &pack_registry, &pack).unwrap()
 }
 
-fn store(
+pub(crate) fn store(
     worlds: &TempDir,
     content: &BlockRegistry,
     consent: Option<&ConsentToken>,
@@ -45,19 +45,19 @@ fn store(
     open_world_store(&worlds_config(&worlds.0), opened(worlds), content, consent)
 }
 
-fn pos(x: i32) -> ChunkPos {
+pub(crate) fn pos(x: i32) -> ChunkPos {
     ChunkPos::new(x, 0, 3)
 }
 
-fn key(x: i32) -> ChunkKey {
+pub(crate) fn key(x: i32) -> ChunkKey {
     ChunkKey::of(pos(x)).unwrap()
 }
 
-fn local(index: u16) -> LocalPos {
+pub(crate) fn local(index: u16) -> LocalPos {
     LocalPos::from_index(index).unwrap()
 }
 
-fn checkpoint(
+pub(crate) fn checkpoint(
     x: i32,
     blocks: &ChunkStorage,
     parts: Option<&ChunkStorage>,
@@ -74,7 +74,7 @@ fn checkpoint(
     checkpoint_from(&message).unwrap()
 }
 
-fn commit(world: &mut LoadedWorld, batch: TickBatch) {
+pub(crate) fn commit(world: &mut LoadedWorld, batch: TickBatch) {
     assert!(matches!(
         world.database.0.call_blocking(Request::CommitTick(batch)),
         Ok(Outcome::TickCommitted(_))
@@ -92,7 +92,7 @@ fn read(world: &LoadedWorld, x: i32) -> (ChunkStorage, Option<ChunkStorage>, u32
 /// A world made with the extra blocks: chunk 0 holds `aaa` in cell 1 and stone in cell 2,
 /// chunk 1 holds stone only, chunk 2 a clean checkpoint and a journal row writing `zzz`.
 /// Returns the ids of `aaa`, `zzz` and stone.
-fn world_with_extras(worlds: &TempDir) -> (BlockId, BlockId, BlockId) {
+pub(crate) fn world_with_extras(worlds: &TempDir) -> (BlockId, BlockId, BlockId) {
     let with = content(&EXTRAS);
     let OpenedStore { mut world, closer } = store(worlds, &with, None).unwrap();
     let id = |name: &str| world.registry.id_of(name).unwrap();
@@ -139,11 +139,11 @@ fn removed(removals: u64, ids: &[BlockId]) -> Removed {
     }
 }
 
-fn database_bytes(worlds: &TempDir) -> Vec<u8> {
+pub(crate) fn database_bytes(worlds: &TempDir) -> Vec<u8> {
     fs::read(worlds.0.join("default").join(DATABASE_FILE)).unwrap()
 }
 
-fn backups(worlds: &TempDir) -> Vec<PathBuf> {
+pub(crate) fn backups(worlds: &TempDir) -> Vec<PathBuf> {
     match fs::read_dir(worlds.0.join("default").join(BACKUPS_DIR)) {
         Ok(entries) => {
             let mut found: Vec<PathBuf> = entries.map(|e| e.unwrap().path()).collect();

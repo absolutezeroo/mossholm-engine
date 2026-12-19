@@ -40,7 +40,7 @@ use super::{DATABASE_FILE, chunk_data_at, utc_now};
 use crate::ServerConfig;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// The folder of a world's backups, inside the world's folder (it travels with the world and
 /// sits on its volume, so a backup's final rename is atomic).
@@ -65,14 +65,14 @@ const NAMED_BLOCKS: usize = 8;
 /// A removal under way, as `world_meta`'s `content_removal` holds it (JSON).
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Marker {
+pub(super) struct Marker {
     format: u32,
     /// The frozen set: each missing id with its stored key.
-    blocks: Vec<(u16, String)>,
+    pub(super) blocks: Vec<(u16, String)>,
     /// The backup's folder name in [`BACKUPS_DIR`].
-    backup: String,
+    pub(super) backup: String,
     /// The last chunk key of the last committed batch; `None` before the first.
-    cursor: Option<i64>,
+    pub(super) cursor: Option<i64>,
     /// Chunks skipped so far (unreadable).
     skipped: u64,
 }
@@ -82,14 +82,14 @@ struct Marker {
 /// that are still placeholders.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Removed {
+pub(super) struct Removed {
     format: u32,
-    removals: u64,
+    pub(super) removals: u64,
     ids: BTreeSet<u16>,
 }
 
 impl Removed {
-    fn ids(&self) -> BTreeSet<BlockId> {
+    pub(super) fn ids(&self) -> BTreeSet<BlockId> {
         self.ids.iter().copied().map(BlockId).collect()
     }
 }
@@ -539,7 +539,7 @@ fn read_removed(probe: &mut WorldProbe, path: &Path) -> Result<Removed, MissingC
 
 /// Why a `world_meta` record of this module cannot be read.
 #[derive(Debug)]
-enum RecordError {
+pub(super) enum RecordError {
     /// A format this build does not know, but a newer one may: never called damaged.
     Newer,
     Damaged(String),
@@ -576,7 +576,7 @@ fn format_of(text: &str) -> Result<u32, RecordError> {
         .map_err(|e| RecordError::Damaged(e.to_string()))
 }
 
-fn parse_marker(text: &str) -> Result<Marker, RecordError> {
+pub(super) fn parse_marker(text: &str) -> Result<Marker, RecordError> {
     let format = format_of(text)?;
     if format > MARKER_FORMAT {
         return Err(RecordError::Newer);
@@ -597,7 +597,7 @@ fn marker_text(marker: &Marker) -> String {
     serde_json::to_string(marker).unwrap_or_default()
 }
 
-fn parse_removed(text: &str) -> Result<Removed, RecordError> {
+pub(super) fn parse_removed(text: &str) -> Result<Removed, RecordError> {
     let format = format_of(text)?;
     if format > REMOVED_FORMAT {
         return Err(RecordError::Newer);
@@ -621,7 +621,7 @@ fn removed_text(removed: &Removed) -> String {
 }
 
 /// The world's folder id (`worlds_dir/<id>`): what a consent token is bound to.
-fn folder_id(dir: &Path) -> String {
+pub(super) fn folder_id(dir: &Path) -> String {
     dir.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default()

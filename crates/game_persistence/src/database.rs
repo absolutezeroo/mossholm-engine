@@ -17,7 +17,7 @@
 mod chunks;
 mod permissions;
 mod players;
-mod rewrite;
+pub(crate) mod rewrite;
 mod tick;
 
 use std::path::{Path, PathBuf};
