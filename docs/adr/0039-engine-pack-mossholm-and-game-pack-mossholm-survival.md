@@ -1,8 +1,8 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted
 date: 2026-12-19
-decision-makers: project owner
+decision-makers: project owner (accepted 2026-12-19, the characters and their models in the game pack)
 consulted: Claude agent (conversation of 2026-12-19 on Luanti's engine and game split)
 ---
 
@@ -78,6 +78,6 @@ Chosen option: **2**.
 ## Open points and references
 
 - The steps, each its own PR: **E1** `cargo xtask engine-names` and INV-16 rewritten (lands first: today's code passes it, it guards the rest); **E2** the loader of an ordered pack set and the game pack in `world.ron`; **E3** the move to `content/mossholm_survival/` with the rename of ids, tests and goldens (after the parallel ADR 0038 work lands); **E4** docs (`GLOSSARY.md`, `ARCHITECTURE.md`, `AGENTS.md`, the crate `AGENTS.md` files).
-- Open for the owner: whether the characters and their models belong to the game pack (proposed) or are an engine default that games may override.
+- The characters and their models belong to the game pack (the owner's answer of 2026-12-19).
 - Open: the configuration key naming the default game pack in `server.ron`, and whether solo's world creation screen offers a choice when several game packs are present (later, with a second game).
 - References: ADR 0009, 0011 (packs, order, namespaces), 0020 (locked world settings), 0031 (capabilities), 0033 (B1-4b, B1-4c), 0037 (missing content); `docs/ROADMAP.md` A6 and F05; Luanti's engine and games split (`doc/lua_api.md`, games as mod collections).
