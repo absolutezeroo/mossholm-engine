@@ -46,7 +46,9 @@ pub use probe::{
     BACKUP_DATABASE, Backup, BackupCounts, BackupError, TMP_SUFFIX, WorldProbe,
     remove_stale_backups,
 };
-pub use request::{MetaKey, Outcome, Reply, Request, RequestId};
+pub use request::{
+    MAX_CHUNK_KEYS_PAGE, MetaChange, MetaKey, Outcome, Reply, Request, RequestId, Rewrite,
+};
 pub use settings::{
     DEFAULT_BUSY_TIMEOUT_MS, DEFAULT_CHECKPOINT_INTERVAL_SECS, DEFAULT_JOURNAL_SIZE_LIMIT_MIB,
     DEFAULT_QUEUE_CAPACITY, DEFAULT_READ_CONNECTIONS, DbSettings, Durability,

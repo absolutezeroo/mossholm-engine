@@ -4,7 +4,7 @@
 
 use game_voxel::BlockNameRow;
 
-use crate::chunk::SavedChunk;
+use crate::chunk::{Checkpoint, ChunkKey, SavedChunk};
 use crate::{DbError, TickBatch};
 
 /// Number of a request, unique for the life of a [`crate::DbClient`]: its [`Reply`] carries it.
@@ -21,6 +21,13 @@ pub enum MetaKey {
     /// `YYYY-MM-DDTHH:MM:SSZ`; absent while none ever was. Written once, by the server; the
     /// world list shows it ([`peek_meta`](crate::peek_meta)).
     CheatsUsed,
+    /// A content removal under way (ADR 0037): what it removes, its backup and how far it got,
+    /// in the server's format. Present from the removal's first batch to its last, which
+    /// deletes it: a world opened with it resumes the removal without asking again.
+    ContentRemoval,
+    /// The ids an accepted removal made air (ADR 0037), in the server's format: their
+    /// placeholders are no longer missing content.
+    RemovedBlocks,
 }
 
 impl MetaKey {
@@ -29,9 +36,31 @@ impl MetaKey {
         match self {
             Self::ContentHash => "content_hash",
             Self::CheatsUsed => "cheats_used",
+            Self::ContentRemoval => "content_removal",
+            Self::RemovedBlocks => "removed_blocks",
         }
     }
 }
+
+/// A `world_meta` change of a [`Rewrite`]: the key set to a value, or deleted (`None`).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct MetaChange {
+    pub key: MetaKey,
+    pub value: Option<String>,
+}
+
+/// Chunks rewritten outside the game's history (ADR 0037's content removal, at start-up,
+/// before the world runs): each checkpoint written as a tick's (its row replaced, all its
+/// journal rows deleted: its bytes must contain them), then the `world_meta` changes, in one
+/// transaction. At most one checkpoint per chunk and one change per key.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Rewrite {
+    pub checkpoints: Vec<Checkpoint>,
+    pub meta: Vec<MetaChange>,
+}
+
+/// The most keys one [`Request::ChunkKeys`] answers.
+pub const MAX_CHUNK_KEYS_PAGE: u32 = 4_096;
 
 /// One request to the writer thread.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -54,6 +83,14 @@ pub enum Request {
     /// [`Outcome::TickCommitted`] with the checkpoints now on disk. A failure writes nothing
     /// of the tick.
     CommitTick(TickBatch),
+    /// The keys of saved chunks after `after` (from the first when `None`), in key order, at
+    /// most `limit` (capped at [`MAX_CHUNK_KEYS_PAGE`]): a walk over every saved chunk, one
+    /// page per request. [`Outcome::ChunkKeys`].
+    ChunkKeys { after: Option<ChunkKey>, limit: u32 },
+    /// Writes a [`Rewrite`] in one transaction: [`Outcome::Rewritten`] with its checkpoints.
+    /// Refused while the journal is halted; a failure writes nothing (and halts nothing: it is
+    /// no tick).
+    Rewrite(Rewrite),
 }
 
 /// What a request did, when it succeeded.
@@ -66,6 +103,9 @@ pub enum Outcome {
     Flushed,
     /// The checkpoints of a [`Request::CommitTick`], each at the exact revision saved.
     TickCommitted(Vec<SavedChunk>),
+    ChunkKeys(Vec<ChunkKey>),
+    /// The checkpoints of a [`Request::Rewrite`], each at the exact revision saved.
+    Rewritten(Vec<SavedChunk>),
 }
 
 impl Outcome {
@@ -78,6 +118,8 @@ impl Outcome {
             Self::MetaSet => "MetaSet",
             Self::Flushed => "Flushed",
             Self::TickCommitted(_) => "TickCommitted",
+            Self::ChunkKeys(_) => "ChunkKeys",
+            Self::Rewritten(_) => "Rewritten",
         }
     }
 }

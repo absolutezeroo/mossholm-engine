@@ -1,0 +1,238 @@
+//! The chunk key walk and rewrites on a real file: pages, what a rewrite writes and deletes,
+//! refusals, a failure half-way, a halted journal.
+
+use super::*;
+use crate::test_support::{
+    TempDir, block_on, commit, edit, execute, key, open, uniform_checkpoint,
+};
+use crate::{MetaKey, Outcome, Request, TickBatch};
+
+/// Chunk keys of the journal rows, in order.
+async fn journal_chunks(db: &Database) -> Vec<i64> {
+    sqlx::query_scalar("SELECT chunk FROM chunk_edits ORDER BY chunk, seq")
+        .fetch_all(db.writer())
+        .await
+        .unwrap()
+}
+
+async fn chunk_rows(db: &Database) -> Vec<(i64, i64)> {
+    sqlx::query_as("SELECT key, revision FROM chunk ORDER BY key")
+        .fetch_all(db.writer())
+        .await
+        .unwrap()
+}
+
+async fn meta(db: &Database, key: MetaKey) -> Option<String> {
+    match db.handle(Request::GetMeta(key)).await.unwrap() {
+        Outcome::Meta(value) => value,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn set(key: MetaKey, value: &str) -> MetaChange {
+    MetaChange {
+        key,
+        value: Some(value.to_owned()),
+    }
+}
+
+/// Six saved chunks, the first two with two journal rows each.
+async fn saved_chunks(db: &Database) {
+    commit(
+        db,
+        TickBatch {
+            checkpoints: (0..6).map(|x| uniform_checkpoint(key(x), 1, 1)).collect(),
+            ..TickBatch::default()
+        },
+    )
+    .await;
+    commit(
+        db,
+        TickBatch {
+            edits: vec![
+                edit(key(0), 2, 3, 2),
+                edit(key(0), 3, 4, 2),
+                edit(key(1), 2, 3, 2),
+                edit(key(1), 3, 4, 2),
+            ],
+            ..TickBatch::default()
+        },
+    )
+    .await;
+}
+
+#[test]
+fn the_saved_chunks_are_walked_page_by_page_in_key_order() {
+    let temp = TempDir::new("rewrite-keys");
+    block_on(async {
+        let db = open(&temp).await;
+        saved_chunks(&db).await;
+        let mut expected: Vec<ChunkKey> = (0..6).map(key).collect();
+        expected.sort();
+        let mut walked = Vec::new();
+        let mut after = None;
+        loop {
+            let page = db.chunk_keys(after, 4).await.unwrap();
+            assert!(page.len() <= 4);
+            let Some(&last) = page.last() else { break };
+            walked.extend(page);
+            after = Some(last);
+        }
+        assert_eq!(walked, expected);
+        assert!(db.chunk_keys(None, 0).await.unwrap().is_empty());
+        // Past the cap, one page still answers.
+        assert_eq!(db.chunk_keys(None, u32::MAX).await.unwrap(), expected);
+        let through_request = db
+            .handle(Request::ChunkKeys {
+                after: Some(expected[3]),
+                limit: 10,
+            })
+            .await
+            .unwrap();
+        assert_eq!(through_request, Outcome::ChunkKeys(expected[4..].to_vec()));
+    });
+}
+
+#[test]
+fn a_rewrite_replaces_its_chunks_deletes_their_journal_and_changes_meta() {
+    let temp = TempDir::new("rewrite-writes");
+    block_on(async {
+        let db = open(&temp).await;
+        saved_chunks(&db).await;
+        db.handle(Request::SetMeta {
+            key: MetaKey::ContentRemoval,
+            value: "marker".to_owned(),
+        })
+        .await
+        .unwrap();
+        let rewrite = Rewrite {
+            checkpoints: vec![
+                uniform_checkpoint(key(0), 4, 0),
+                uniform_checkpoint(key(5), 2, 0),
+            ],
+            meta: vec![
+                MetaChange {
+                    key: MetaKey::ContentRemoval,
+                    value: None,
+                },
+                set(MetaKey::RemovedBlocks, "2"),
+            ],
+        };
+        let outcome = db.handle(Request::Rewrite(rewrite)).await.unwrap();
+        let Outcome::Rewritten(saved) = outcome else {
+            panic!("{outcome:?}")
+        };
+        assert_eq!(
+            saved
+                .iter()
+                .map(|s| (s.chunk, s.revision.0))
+                .collect::<Vec<_>>(),
+            [(key(0), 4), (key(5), 2)]
+        );
+        // Chunk 0's journal is gone, chunk 1's stays.
+        assert_eq!(journal_chunks(&db).await, [key(1).get(), key(1).get()]);
+        let rows = chunk_rows(&db).await;
+        assert_eq!(rows.len(), 6);
+        assert!(rows.contains(&(key(0).get(), 4)) && rows.contains(&(key(5).get(), 2)));
+        assert!(rows.contains(&(key(1).get(), 1)));
+        assert_eq!(meta(&db, MetaKey::ContentRemoval).await, None);
+        assert_eq!(
+            meta(&db, MetaKey::RemovedBlocks).await.as_deref(),
+            Some("2")
+        );
+        // Deleting a key that is not there is no error.
+        let again = Rewrite {
+            meta: vec![MetaChange {
+                key: MetaKey::ContentRemoval,
+                value: None,
+            }],
+            ..Rewrite::default()
+        };
+        assert_eq!(db.rewrite(&again).await.unwrap(), []);
+    });
+}
+
+#[test]
+fn a_rewrite_naming_a_chunk_or_a_key_twice_is_refused_and_writes_nothing() {
+    let temp = TempDir::new("rewrite-refused");
+    block_on(async {
+        let db = open(&temp).await;
+        saved_chunks(&db).await;
+        let before = (chunk_rows(&db).await, journal_chunks(&db).await);
+        let two_checkpoints = Rewrite {
+            checkpoints: vec![
+                uniform_checkpoint(key(0), 4, 0),
+                uniform_checkpoint(key(0), 5, 0),
+            ],
+            ..Rewrite::default()
+        };
+        let two_changes = Rewrite {
+            checkpoints: vec![uniform_checkpoint(key(2), 4, 0)],
+            meta: vec![
+                set(MetaKey::RemovedBlocks, "1"),
+                set(MetaKey::RemovedBlocks, "2"),
+            ],
+        };
+        for rewrite in [two_checkpoints, two_changes] {
+            assert!(matches!(
+                db.rewrite(&rewrite).await,
+                Err(DbError::InvalidBatch(_))
+            ));
+        }
+        assert_eq!((chunk_rows(&db).await, journal_chunks(&db).await), before);
+        assert_eq!(meta(&db, MetaKey::RemovedBlocks).await, None);
+    });
+}
+
+/// A failure after the checkpoints are written rolls them back with the rest.
+#[test]
+fn a_rewrite_failing_half_way_writes_nothing() {
+    let temp = TempDir::new("rewrite-half-way");
+    block_on(async {
+        let db = open(&temp).await;
+        saved_chunks(&db).await;
+        let before = (chunk_rows(&db).await, journal_chunks(&db).await);
+        execute(
+            &db,
+            "CREATE TRIGGER refuse BEFORE INSERT ON world_meta \
+             BEGIN SELECT RAISE(ABORT, 'refused by the test'); END",
+            Vec::new(),
+        )
+        .await
+        .unwrap();
+        let rewrite = Rewrite {
+            checkpoints: vec![uniform_checkpoint(key(0), 4, 0)],
+            meta: vec![set(MetaKey::ContentRemoval, "cursor")],
+        };
+        assert!(matches!(db.rewrite(&rewrite).await, Err(DbError::Sql(_))));
+        assert_eq!((chunk_rows(&db).await, journal_chunks(&db).await), before);
+        // The journal is not halted by it: ticks still commit.
+        commit(
+            &db,
+            TickBatch {
+                edits: vec![edit(key(3), 2, 1, 2)],
+                ..TickBatch::default()
+            },
+        )
+        .await;
+    });
+}
+
+#[test]
+fn a_halted_journal_refuses_a_rewrite() {
+    let temp = TempDir::new("rewrite-halted");
+    block_on(async {
+        let db = open(&temp).await;
+        saved_chunks(&db).await;
+        db.journal_halted.store(true, Ordering::Relaxed);
+        let rewrite = Rewrite {
+            checkpoints: vec![uniform_checkpoint(key(0), 4, 0)],
+            ..Rewrite::default()
+        };
+        assert!(matches!(
+            db.rewrite(&rewrite).await,
+            Err(DbError::JournalHalted)
+        ));
+        assert!(chunk_rows(&db).await.contains(&(key(0).get(), 1)));
+    });
+}

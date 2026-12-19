@@ -251,32 +251,34 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
 - **`chunk`** `crates/game_persistence/src/chunk.rs`: Chunks in the world database (`reports/Chunk persistence S4b.md`, step S4b-1): the row key (`ChunkKey`) and the stored bytes (`ChunkBlob`, `ChunkCodec`) of the `chunk` and `chunk_edits` tables (migration `20261210180000_chunks`), and the tick's chunk rows (`JournalEdit`, `Checkpoint`) that a `crate::TickBatch` commits (`Request::CommitTick`, step S4b-2).
 - **`chunk::batch`** `crates/game_persistence/src/chunk/batch.rs`: What one server tick saves of its chunks (the chunk part of `crate::TickBatch`, ADR 0006 amendment of 2026-12-10 "chunk persistence design"), and what the writer reports back.
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `chunk::blob`, `chunk::key`
-  - used by: `batch`, `database::chunks`, `database::tick`, `request`, `writer::load`, `game_server::world::prefill`, `game_server::world::save`
+  - used by: `batch`, `database::chunks`, `database::rewrite`, `database::tick`, `request`, `writer::load`, `game_server::world::prefill`, `game_server::world::save`
 - **`chunk::blob`** `crates/game_persistence/src/chunk/blob.rs`: `ChunkBlob`: a chunk's bytes as stored in `chunk.data`, with the codec that reads them.
   - uses: `game_voxel::chunk::codec`, `game_voxel::chunk::compression`, `game_voxel::chunk::storage`, `game_protocol::world`, `error`
   - used by: `chunk::batch`, `database::chunks`, `writer::load`, `game_server::world::save`
 - **`chunk::key`** `crates/game_persistence/src/chunk/key.rs`: `ChunkKey`: a chunk's row key, its position packed into one non-negative integer.
   - uses: `game_voxel::spatial::coords`, `error`
-  - used by: `chunk::batch`, `database::chunks`, `writer::load`, `game_server::world::acquire`, `game_server::world::prefill`, `game_server::world::save`
+  - used by: `chunk::batch`, `database::chunks`, `database::rewrite`, `request`, `writer::load`, `game_server::world::acquire`, `game_server::world::prefill`, `game_server::world::save`
 - **`database`** `crates/game_persistence/src/database.rs`: The world database itself (`<world folder>/world.sqlite`, ADR 0006 amendment of 2026-12-10): async, owned and driven by the writer thread only (`writer.rs`), never by the tick.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_protocol::player`, `database::chunks`, `database::players`, `error`, `request`, `settings`
-  - used by: `database::tick`, `probe`, `writer`, `writer::load`
+  - used by: `database::rewrite`, `database::tick`, `probe`, `writer`, `writer::load`
 - **`database::chunks`** `crates/game_persistence/src/database/chunks.rs`: Chunks in a tick's transaction (step S4b-2): the batch's chunk rows checked before anything is written, then its journal rows and its checkpoints, written by the tick commit (`tick.rs`); and the journal's next `seq` read at open.
   - uses: `game_voxel::chunk::storage`, `batch`, `chunk::batch`, `chunk::blob`, `chunk::key`, `error`
-  - used by: `database`, `database::tick`
+  - used by: `database`, `database::rewrite`, `database::tick`
 - **`database::permissions`** `crates/game_persistence/src/database/permissions.rs`: Permission changes in a tick's transaction (step D5-5b, ADR 0031): the batch's changes checked before anything is written, then each written with its `permission_audit` row, in the batch's order, after the tick's player rows (a change cites its player).
   - uses: `batch`, `error`, `permission`
   - used by: `database::tick`
 - **`database::players`** `crates/game_persistence/src/database/players.rs`: Players in a tick's transaction (step S4c-2 of `reports/Player persistence S4c.md`): the batch's player sections checked before anything is written, then written with the chunks by the tick commit (`tick.rs`), each statement affecting exactly one row; and the `PlayerId` floor read at open.
   - uses: `game_protocol::player`, `batch`, `error`, `player`, `player::batch`
   - used by: `database`, `database::tick`
+- **`database::rewrite`** `crates/game_persistence/src/database/rewrite.rs`: Chunks rewritten outside the game's history (ADR 0037's content removal, at start-up): the saved chunks' keys walked page by page, and a `Rewrite` (checkpoints, then `world_meta` changes) committed in one transaction, with its kill points.
+  - uses: `chunk::batch`, `chunk::key`, `database`, `database::chunks`, `error`, `failpoints`, `request`
 - **`database::tick`** `crates/game_persistence/src/database/tick.rs`: The tick commit (steps S4b-2, S4c-2 and D5-5b): one `TickBatch` in one `BEGIN IMMEDIATE` transaction, in the order new players, joins, journal rows, checkpoints, player saves, permission changes; the journal halted by any failure; the kill points between the steps; the rows' timestamps.
   - uses: `batch`, `chunk::batch`, `database`, `database::chunks`, `database::permissions`, `database::players`, `error`, `failpoints`
 - **`error`** `crates/game_persistence/src/error.rs`: Typed errors of the world database: opening (`OpenError`), a request (`DbError`), queueing one without waiting (`SendError`).
   - uses: `game_protocol::player`, `player`, `request`
-  - used by: `chunk::blob`, `chunk::key`, `database`, `database::chunks`, `database::permissions`, `database::players`, `database::tick`, `peek`, `permission`, `player`, `probe`, `probe::backup` and 11 more
+  - used by: `chunk::blob`, `chunk::key`, `database`, `database::chunks`, `database::permissions`, `database::players`, `database::rewrite`, `database::tick`, `peek`, `permission`, `player`, `probe` and 12 more
 - **`failpoints`** `crates/game_persistence/src/failpoints.rs`: Kill points for the kill tests (step S4b-9b of `reports/Chunk persistence S4b.md`): named places of a tick commit where a test process can die exactly, to check that the database is a whole prefix of the ticks whatever the moment.
-  - used by: `database::tick`
+  - used by: `database::rewrite`, `database::tick`
 - **`peek`** `crates/game_persistence/src/peek.rs`: Reading one `world_meta` value of a world without opening it (step D5-5a2, ADR 0031): what a world list shows (whether cheats were used).
   - uses: `error`, `probe`, `request`
   - used by: `game_server::world::store`
@@ -295,8 +297,8 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
 - **`probe::backup`** `crates/game_persistence/src/probe/backup.rs`: A world's verified backup (ADR 0037): `VACUUM INTO` on the probe's read-only connection (pure SQL: the online backup API would need `unsafe` FFI, and a file copy of a live WAL database may be corrupt), into `<backups>/<name>.tmp/`, with the caller's files beside it, checked by reading the copy back (`quick_check`, row counts, schema version), then renamed without `.tmp`. **A backup folder without `.tmp` is always complete and verified**; a stale `.tmp` folder (a crash mid-backup) is deleted by `remove_stale_backups`.
   - uses: `error`, `probe`
 - **`request`** `crates/game_persistence/src/request.rs`: What the server asks of its world database (`Request`) and what comes back (`Reply`).
-  - uses: `game_voxel::registry`, `batch`, `chunk::batch`, `error`
-  - used by: `database`, `error`, `peek`, `probe`, `writer`, `game_server::cheats`, `game_server::shutdown`, `game_server::world::database`, `game_server::world::prefill`, `game_server::world::save`, `game_server::world::save::confirm`, `game_server::world::store`
+  - uses: `game_voxel::registry`, `batch`, `chunk::batch`, `chunk::key`, `error`
+  - used by: `database`, `database::rewrite`, `error`, `peek`, `probe`, `writer`, `game_server::cheats`, `game_server::shutdown`, `game_server::world::database`, `game_server::world::prefill`, `game_server::world::save`, `game_server::world::save::confirm` and 1 more
 - **`settings`** `crates/game_persistence/src/settings.rs`: `DbSettings`: the tunables of a world database (ADR 0006 amendment of 2026-12-10).
   - used by: `database`, `probe`, `writer`, `writer::load`, `game_server::config::settings`
 - **`writer`** `crates/game_persistence/src/writer.rs`: The writer thread and its two halves (ADR 0006 amendment of 2026-12-10, ADR 0024, INV-09).

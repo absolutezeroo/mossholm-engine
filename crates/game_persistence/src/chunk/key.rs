@@ -36,15 +36,8 @@ impl ChunkKey {
     }
 
     /// A key read from the database, which is untrusted: it must be exactly the key of a
-    /// chunk inside the world, else [`DbError::Corrupt`].
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "no read lists chunks yet (a load is asked by key): kept and tested for \
-                      the first one"
-        )
-    )]
+    /// chunk inside the world, else [`DbError::Corrupt`] (the key walk of
+    /// [`Request::ChunkKeys`](crate::Request::ChunkKeys)).
     pub(crate) fn from_db(table: &'static str, raw: i64) -> Result<Self, DbError> {
         match Self::of(unpack(raw)) {
             Some(key) if key.0 == raw => Ok(key),

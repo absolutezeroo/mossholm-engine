@@ -1,0 +1,118 @@
+//! Chunks rewritten outside the game's history (ADR 0037's content removal, at start-up): the
+//! saved chunks' keys walked page by page, and a [`Rewrite`] (checkpoints, then `world_meta`
+//! changes) committed in one transaction, with its kill points.
+
+use std::collections::BTreeSet;
+use std::sync::atomic::Ordering;
+
+use sqlx::{Sqlite, Transaction};
+
+use super::{Database, chunks, rollback};
+use crate::chunk::{ChunkKey, SavedChunk};
+use crate::request::{MAX_CHUNK_KEYS_PAGE, MetaChange};
+use crate::{DbError, Rewrite, failpoints};
+
+#[cfg(test)]
+mod tests;
+
+impl Database {
+    /// The keys of saved chunks after `after`, in key order, at most `limit` (capped).
+    pub(crate) async fn chunk_keys(
+        &self,
+        after: Option<ChunkKey>,
+        limit: u32,
+    ) -> Result<Vec<ChunkKey>, DbError> {
+        let limit = i64::from(limit.min(MAX_CHUNK_KEYS_PAGE));
+        let keys = sqlx::query_scalar::<_, i64>(
+            "SELECT key FROM chunk WHERE ?1 IS NULL OR key > ?1 ORDER BY key LIMIT ?2",
+        )
+        .bind(after.map(ChunkKey::get))
+        .bind(limit)
+        .fetch_all(&self.writer)
+        .await?;
+        keys.into_iter()
+            .map(|raw| ChunkKey::from_db("chunk", raw))
+            .collect()
+    }
+
+    /// Commits `rewrite` in one `BEGIN IMMEDIATE` transaction: its checkpoints (each row
+    /// replaced, its journal deleted), then its `world_meta` changes. Checked first
+    /// ([`DbError::InvalidBatch`]); refused while the journal is halted (the ECS and the
+    /// database diverged: nothing more is written); a failure writes nothing.
+    pub(crate) async fn rewrite(&self, rewrite: &Rewrite) -> Result<Vec<SavedChunk>, DbError> {
+        if self.journal_halted.load(Ordering::Relaxed) {
+            return Err(DbError::JournalHalted);
+        }
+        check(rewrite)?;
+        let mut tx = self.writer.begin_with("BEGIN IMMEDIATE").await?;
+        match write(&mut tx, rewrite).await {
+            Ok(()) => {
+                failpoints::point(failpoints::REWRITE_BEFORE_COMMIT);
+                tx.commit().await?;
+                failpoints::point(failpoints::REWRITE_COMMITTED);
+            }
+            Err(e) => {
+                rollback(tx).await;
+                return Err(e);
+            }
+        }
+        Ok(rewrite
+            .checkpoints
+            .iter()
+            .map(|checkpoint| SavedChunk {
+                chunk: checkpoint.chunk,
+                revision: checkpoint.revision,
+            })
+            .collect())
+    }
+}
+
+/// At most one checkpoint per chunk and one change per key: two would leave the outcome to
+/// their order, which no caller means.
+fn check(rewrite: &Rewrite) -> Result<(), DbError> {
+    let mut chunks = BTreeSet::new();
+    for checkpoint in &rewrite.checkpoints {
+        if !chunks.insert(checkpoint.chunk) {
+            return Err(DbError::InvalidBatch(format!(
+                "two checkpoints of chunk {:?} in one rewrite",
+                checkpoint.chunk.pos()
+            )));
+        }
+    }
+    let mut keys = BTreeSet::new();
+    for change in &rewrite.meta {
+        if !keys.insert(change.key.as_str()) {
+            return Err(DbError::InvalidBatch(format!(
+                "two changes of world_meta key {} in one rewrite",
+                change.key.as_str()
+            )));
+        }
+    }
+    Ok(())
+}
+
+async fn write(tx: &mut Transaction<'static, Sqlite>, rewrite: &Rewrite) -> Result<(), DbError> {
+    chunks::write_checkpoints(tx, &rewrite.checkpoints).await?;
+    failpoints::point(failpoints::REWRITE_CHUNKS_WRITTEN);
+    for MetaChange { key, value } in &rewrite.meta {
+        match value {
+            Some(value) => {
+                sqlx::query(
+                    "INSERT INTO world_meta (key, value) VALUES (?1, ?2) \
+                     ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                )
+                .bind(key.as_str())
+                .bind(value.as_str())
+                .execute(&mut **tx)
+                .await?;
+            }
+            None => {
+                sqlx::query("DELETE FROM world_meta WHERE key = ?1")
+                    .bind(key.as_str())
+                    .execute(&mut **tx)
+                    .await?;
+            }
+        }
+    }
+    Ok(())
+}

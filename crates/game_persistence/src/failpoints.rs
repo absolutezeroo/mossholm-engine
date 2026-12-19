@@ -18,6 +18,13 @@
 //! - [`TICK_CHUNKS_WRITTEN`]: inside the transaction, everything but its player saves;
 //! - [`TICK_BEFORE_COMMIT`]: inside the transaction, everything written, before `COMMIT`;
 //! - [`TICK_COMMITTED`]: after `COMMIT`, before the reply is sent.
+//!
+//! The points of a rewrite (ADR 0037's content removal), in order:
+//!
+//! - [`REWRITE_CHUNKS_WRITTEN`]: inside the transaction, its checkpoints written, not its
+//!   `world_meta` changes;
+//! - [`REWRITE_BEFORE_COMMIT`]: inside the transaction, everything written, before `COMMIT`;
+//! - [`REWRITE_COMMITTED`]: after `COMMIT`, before the reply is sent.
 
 /// Inside a tick's transaction: its new players, joins and journal rows written, no
 /// checkpoint yet.
@@ -29,6 +36,12 @@ pub const TICK_CHUNKS_WRITTEN: &str = "tick.chunks_written";
 pub const TICK_BEFORE_COMMIT: &str = "tick.before_commit";
 /// After a tick's `COMMIT`, before its reply is sent.
 pub const TICK_COMMITTED: &str = "tick.committed";
+/// Inside a rewrite's transaction: its checkpoints written, not its `world_meta` changes.
+pub const REWRITE_CHUNKS_WRITTEN: &str = "rewrite.chunks_written";
+/// Inside a rewrite's transaction: everything written, before `COMMIT`.
+pub const REWRITE_BEFORE_COMMIT: &str = "rewrite.before_commit";
+/// After a rewrite's `COMMIT`, before its reply is sent.
+pub const REWRITE_COMMITTED: &str = "rewrite.committed";
 
 #[cfg(feature = "failpoints")]
 type Hook = Box<dyn Fn(&'static str) + Send + Sync>;

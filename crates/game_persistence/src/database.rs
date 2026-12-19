@@ -17,6 +17,7 @@
 mod chunks;
 mod permissions;
 mod players;
+mod rewrite;
 mod tick;
 
 use std::path::{Path, PathBuf};
@@ -140,6 +141,10 @@ impl Database {
             Request::CommitTick(batch) => {
                 self.commit_tick(&batch).await.map(Outcome::TickCommitted)
             }
+            Request::ChunkKeys { after, limit } => {
+                self.chunk_keys(after, limit).await.map(Outcome::ChunkKeys)
+            }
+            Request::Rewrite(rewrite) => self.rewrite(&rewrite).await.map(Outcome::Rewritten),
         }
     }
 
