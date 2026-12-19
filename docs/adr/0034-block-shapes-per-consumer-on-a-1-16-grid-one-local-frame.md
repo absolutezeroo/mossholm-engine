@@ -166,6 +166,41 @@ Details the decision, changes none of it:
   the 24-byte layout's `Float16` positions and UVs (below 128), so the layout is unchanged; the
   shader finds an interior face's cell from its plane rounded to a sixteenth.
 
+## Amendment (2026-12-19): connected blocks, fences first (proposed)
+
+Pending the owner's acceptance. Research `reports/Blocs connectés barrières.md`; the owner's
+choices of 2026-12-19: a fence collides one block tall (one jumps over it), connects to full
+blocks, fences of different groups do not join, gates wait for an interaction edit.
+
+- **Derived, never stored** (ADR 0033 decision 4): a connected type has one state per
+  orientation it declares (a fence: one), no connection property. Its shape is chosen when read
+  from a **mask** of its four horizontal neighbours, in a fixed order (north, east, south,
+  west), computed by one pure function read by every consumer (collision, the aim, drawing, the
+  placement's overlap and `neighbours_obstruct`, the server's placement of a returning player),
+  as corners are.
+- **The mask rule**: a side connects when its neighbour is known and either is a connected type
+  of the same `connects` group, or offers a full face on the touching side while the type
+  accepts full faces (`full_faces`, per type; read from the whole cell, so a mixed cell's two
+  halves count together). A connected type's own sides offer only its post, so two groups
+  never join and no rule reads a cell two away. An unknown neighbour (not loaded) counts as not
+  connected; a placeholder of a removed pack offers full faces (the audit's D05), so arms stay
+  toward it.
+- **Variants**: a type writes `connected(post: boxes([..]), arm: boxes([..]), full_faces: ..)`
+  in its local frame (the arm toward the front, north); the loader compiles the 16 variants by
+  **concatenating** the post and the arm turned toward each connected side (never `union`,
+  which would cut rails apart and exceed the box cap), each within `MAX_BOXES_PER_SHAPE`; the
+  state's offered support and occlusion are its post's. No collision box rises past the cell
+  (the owner's choice: one block). `corners` and `connected` exclude each other.
+- **Snapshot**: the variants are carried with the type (collision and selection per variant),
+  in the hash and the report; the decoder's bound on the shape table is computed from the
+  entries it has read (each type's declared sets and variants) instead of a fixed multiple of
+  the ids, so a pack of many fence geometries is not refused by its own server.
+- **Known divergence window**, as for corners: a neighbour the client has not received yet
+  counts as not connected, so the client predicts the arm late until the chunk arrives.
+- **Gates, panes, walls** follow: panes are fences with another geometry; walls need a post rule
+  (and later low and tall sides); gates need a stored `open` state, connectable faces per
+  state, and an interaction edit that does not exist yet.
+
 ## Open points and references
 
 - Partial-face occlusion masks (deferred: full faces only in B3).
