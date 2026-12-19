@@ -95,3 +95,13 @@ Chosen option: **4**.
 - Allowing `/` in the path of names (`core:wood/oak`): to be decided when a family of blocks justifies it.
 - Report `reports/Modular content and voxel mods.md` and notes `research_notes/Modular content and voxel mods/`; minecraft.wiki (*Chunk format*, *Registry data*, *Data component format*); Luanti `lua_api.md`, `world_format.md`, `mapblock.cpp`; Veloren `block.rs`.
 - `ron` 0.12.3: verified on crates.io on 2026-12-07 (not yet in `[workspace.dependencies]`).
+
+## Amendment of 2026-12-19 (ADR 0037): missing content is removed after a backup
+
+The "unknown block" substitute stays what a world shows until a person decides: at every open,
+the placeholders not yet removed are the world's **missing content**, and the world opens only
+once they are removed (single player: a panel; dedicated server:
+`--remove-missing-content=<token>`), after a verified `VACUUM INTO` backup. Removed blocks become
+air; their `block_names` rows stay, so ids are never reused (INV-16 unchanged). "Removing then
+putting back a pack is lossless" holds until a removal is accepted: after it, the pack gets its
+ids back, not its blocks, and the backup is the way back. See ADR 0037.

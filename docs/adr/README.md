@@ -42,4 +42,4 @@ As long as an ADR is "Proposed", the decision is a recommendation: validate it (
 | 0034 | [Block shapes per consumer on a 1/16 grid, one local frame](0034-block-shapes-per-consumer-on-a-1-16-grid-one-local-frame.md) | Accepted (2026-12-17) |
 | 0035 | [Placement resolved from the aimed cell by one shared function](0035-placement-resolved-from-the-aimed-cell.md) | Accepted (2026-12-17) |
 | 0036 | [Two-part cells: halves as states, a second layer per chunk](0036-two-part-cells-halves-as-states-a-second-layer-per-chunk.md) | Accepted (2026-12-17, amended 2026-12-18) |
-| 0037 | [Missing content is removed after a verified backup, with consent bound to what is removed](0037-missing-content-removed-after-a-verified-backup.md) | Proposed |
+| 0037 | [Missing content is removed after a verified backup, with consent bound to what is removed](0037-missing-content-removed-after-a-verified-backup.md) | Accepted |

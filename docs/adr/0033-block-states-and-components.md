@@ -85,3 +85,11 @@ The full comparison, sources and numbers are in `reports/Block states B1.md` (st
 - The primitives for mods' technical blocks (block entities, wake-ups, the graph service, per-mod budgets): their own ADRs, B5 and the Wasm API; the research found no surveyed tech mod that fits ADR 0029, so a load test with bots precedes them. Open for those ADRs: partially loaded networks, signal logic as state, mass visual changes (500 lamps on one grid), the script-parameter schema format.
 - The base pack's namespace becomes the game's name, `mossholm` (owner, 2026-12-13): `mossholm:stone` instead of `core:stone`, done after B1-4 through a namespace alias `core` → `mossholm` so existing worlds keep their ids without rewriting.
 - Research: `reports/Block states B1.md`, `reports/Composants de blocs modulaires.md`, `reports/Block system.md`; ADR 0021, 0009, 0012, 0017, 0029; Bedrock block components and traits ([Microsoft Learn](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/blockreference/)), not verified again for this ADR.
+
+## Amendment of 2026-12-19 (ADR 0037): decision 3 after a content removal
+
+The world table stays a record resolved at every open and never rewritten. A block whose pack
+is gone is missing content: once a person accepts its removal (ADR 0037), its cells become air
+and its ids are listed in `world_meta`'s `removed_blocks`. Putting the pack back afterwards
+restores its ids, not its states; until a removal is accepted, putting an old pack back still
+restores the exact original states.

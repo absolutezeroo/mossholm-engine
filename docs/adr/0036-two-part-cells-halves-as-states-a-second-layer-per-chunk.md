@@ -157,3 +157,11 @@ next commit): **only slabs change; everything else behaves as in Minecraft**.
   development machines: one version, its changelog entries, its goldens (`PROTOCOL_VERSION`
   is 14). The next change after v14 ships takes v15.
 
+
+## Amendment of 2026-12-19 (ADR 0037): a half whose content is missing
+
+A mixed cell whose half belongs to missing content is no valid cell (V4-1). Once its removal is
+accepted (ADR 0037), the missing half becomes air and the cell is normalized: a missing second
+half leaves the first as a single block, a missing first half lets the second become the single
+block, both missing leave air. A chunk is never kept with such a pair: until the removal, the
+world does not open.
