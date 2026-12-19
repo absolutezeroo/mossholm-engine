@@ -542,15 +542,15 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `net`
 - **`net::pre_game`** `crates/game_client/src/net/pre_game.rs`: The client's side of the pre-game handshake (ADR 0012, amendments of 2026-12-07 and 2026-12-12) and its phases (`ClientPhase`, steps N8-5 and N8-6).
   - uses: `game_content::content_hash`, `game_content::snapshot`, `game_protocol::pre_game`, `game_sim::world`, `game_net::protocol`, `app_state`, `net::connection`, `session`, `terrain::chunks`
-  - used by: `console`, `debug::remote::menu`, `menu::loading`, `menu::pause`, `net`
+  - used by: `console`, `debug::remote::menu`, `menu::loading`, `menu::pause`, `net`, `player::crosshair`
 - **`net::view_distance`** `crates/game_client/src/net/view_distance.rs`: The view distance request (ADR 0014, amendment of 2026-12-10): the client asks for the radius of `ViewDistance` once connected and whenever the setting changes (`ClientIntent::SetViewDistance`); the server answers with the radius it grants (`WorldToClient::ViewDistance`, read by `world_sync`), at most its own cap.
   - uses: `game_protocol::edit`, `game_net::protocol`, `settings::view`
   - used by: `debug::status`, `net`, `net::world_sync`, `toon::fog`
 - **`net::world_sync`** `crates/game_client/src/net/world_sync.rs`: Chunks and block changes pushed by the server (ADR 0014) into the client's `VoxelWorld` and the meshing queue, and the acks that settle the client's predicted edits.
   - uses: `game_voxel::cell`, `game_voxel::chunk::codec`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_protocol::edit`, `game_protocol::world`, `game_sim::world`, `game_net::protocol`, `console`, `net::edits`, `net::view_distance`, `session`, `terrain::chunks`, `terrain::meshing`, `terrain::meshing::pacing`, `terrain::meshing::queue`
   - used by: `net`
-- **`player`** `crates/game_client/src/player.rs`: The local player: control and simulation glue, third-person camera, block aiming, and when the controls read the keys and the mouse (`input_gate`).
-  - uses: `player::aim`, `player::camera`, `player::control`
+- **`player`** `crates/game_client/src/player.rs`: The local player: control and simulation glue, third-person camera, block aiming and its crosshair, and when the controls read the keys and the mouse (`input_gate`).
+  - uses: `player::aim`, `player::camera`, `player::control`, `player::crosshair`
   - used by: `(crate root)`
 - **`player::aim`** `crates/game_client/src/player/aim.rs`: Block targeting in either view (first person or the orbit): the ray goes from the camera through the screen centre, but starts at the character's depth and the reach is measured from the character's eye (report "Local playable voxel loop", third-person targeting section).
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_protocol::edit`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::world`, `coords`, `player::camera`, `player::input_gate`, `session`, `terrain::chunks`, `units`
@@ -561,9 +561,12 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
 - **`player::control`** `crates/game_client/src/player/control.rs`: Local player: keyboard + camera yaw sampled into the networked input at each tick, which game_net hands to `game_sim` (prediction) and sends to the server; drawn interpolated between ticks; block editing; the fly toggle (double tap of Space, ADR 0026) and the fly speed level (mouse wheel while flying, ADR 0026 amendment of 2026-12-09).
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_protocol::command`, `game_protocol::edit`, `game_protocol::input`, `game_sim`, `game_sim::edit`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `game_net::input`, `game_net::protocol`, `console`, `coords`, `net::edits`, `player::aim`, `player::camera`, `player::input_gate`, `session`, `terrain::chunks`
   - used by: `debug::overlay`, `debug::status`, `debug::views`, `menu::loading`, `net::players`, `player`, `player::camera`, `settings::layer`, `settings::sections`, `terrain::meshing`
+- **`player::crosshair`** `crates/game_client/src/player/crosshair.rs`: The crosshair: a small plus at the centre of the screen, where the aiming ray goes in both views (`aim`: the ray goes from the camera through the screen centre).
+  - uses: `net::pre_game`, `player::input_gate`, `ui::theme`
+  - used by: `player`
 - **`player::input_gate`** `crates/game_client/src/player/input_gate.rs`: Whether the player's controls read the keyboard and the mouse (step M0-8, ADR 0028): `player_controls_active`, the run condition of every system that reads them for the player (movement, jump and fly toggle, fly speed wheel, mouse look and zoom, cursor grab, aiming, editing, block bar).
   - uses: `console`, `menu::pause`
-  - used by: `console`, `menu::pause`, `player::aim`, `player::camera`, `player::control`
+  - used by: `console`, `menu::pause`, `player::aim`, `player::camera`, `player::control`, `player::crosshair`
 - **`session`** `crates/game_client/src/session.rs`: The client's session lifecycle (ADR 0028, step M0-2): leaving a session, on request or when the connection is lost, and the reset that makes the next session start from exactly the state of a fresh app.
   - uses: `game_sim::world`, `app_state`
   - used by: `(crate root)`, `console`, `debug::remote::menu`, `lan`, `menu::loading`, `menu::pause`, `menu::saving`, `menu::title`, `net`, `net::connection`, `net::pre_game`, `net::world_sync` and 6 more
@@ -640,7 +643,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `ui::theme`
   - used by: `debug::remote::menu`, `menu::create`, `menu::loading`, `menu::multiplayer`, `menu::pause`, `menu::solo`, `menu::title`, `ui`
 - **`ui::theme`** `crates/game_client/src/ui/theme.rs`: `UiTheme`: the sizes and colours of the menu widgets, in one place.
-  - used by: `console`, `menu::create`, `menu::loading`, `menu::multiplayer`, `menu::pause`, `menu::saving`, `menu::solo`, `menu::title`, `ui`, `ui::button`
+  - used by: `console`, `menu::create`, `menu::loading`, `menu::multiplayer`, `menu::pause`, `menu::saving`, `menu::solo`, `menu::title`, `player::crosshair`, `ui`, `ui::button`
 - **`units`** `crates/game_client/src/units.rs`: The simulation's units for display and animation: `game_sim` counts lengths in fixed point (1/4096 of a block, `SUB_BLOCK_UNITS`) and velocities per tick (`TICK_HZ`); the client shows and animates blocks and blocks per second.
   - uses: `game_voxel::spatial::fixed`, `game_sim`
   - used by: `character::animation`, `debug::overlay`, `debug::remote::status`, `player::aim`, `player::camera`

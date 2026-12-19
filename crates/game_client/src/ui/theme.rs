@@ -34,6 +34,12 @@ pub struct UiTheme {
     pub button_border_color: Color,
     /// A text field's background.
     pub field: Color,
+    /// The crosshair (`player::crosshair`): its square's side and bars' thickness, in pixels,
+    /// and its colours (bars, and their outline so it shows on any terrain).
+    pub crosshair_size: f32,
+    pub crosshair_thickness: f32,
+    pub crosshair: Color,
+    pub crosshair_outline: Color,
 }
 
 impl Default for UiTheme {
@@ -60,6 +66,10 @@ impl Default for UiTheme {
             button_disabled: Color::srgb(0.35, 0.37, 0.4),
             button_border_color: Color::srgb(0.1, 0.16, 0.26),
             field: Color::srgb(0.12, 0.2, 0.32),
+            crosshair_size: 16.0,
+            crosshair_thickness: 2.0,
+            crosshair: Color::srgba(1.0, 1.0, 1.0, 0.9),
+            crosshair_outline: Color::srgba(0.0, 0.0, 0.0, 0.55),
         }
     }
 }
