@@ -1277,7 +1277,7 @@ mod tests {
             texture: "cobblestone".into(),
             expected: "content/mossholm/assets/textures/blocks/cobblestone.png".into(),
         };
-        // Three files draw with it; a block with states (the slab) is named by its type.
+        // Four files draw with it; a block with states (the slab) is named by its type.
         assert_eq!(
             found,
             [
@@ -1285,6 +1285,7 @@ mod tests {
                 // Generated files (audit D05): two header lines before the appearance's own.
                 unknown("cobblestone_slab", 7),
                 unknown("cobblestone_stairs", 7),
+                unknown("cobblestone_wall", 7),
             ]
         );
         assert_eq!(

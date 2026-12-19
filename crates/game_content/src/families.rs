@@ -36,8 +36,10 @@ pub struct FamilyFile {
     pub overrides: Vec<Override>,
 }
 
-/// A material: the base block's name (`oak_planks`), its map colour and its appearance's
-/// fields, each a RON field as an appearance file writes it (`textures: all("oak_planks")`).
+/// A material: the base block's name (`oak_planks`), its map colour, its appearance's fields,
+/// each a RON field as an appearance file writes it (`textures: all("oak_planks")`), and the
+/// material class its connected shapes join (`group`, `mossholm:wood`: every wood joins every
+/// wood, the owner's choice of 2026-12-19; a tag once the tags exist).
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Material {
@@ -47,11 +49,16 @@ pub struct Material {
     /// Comment lines written in the appearance file, before its fields.
     #[serde(default)]
     pub appearance_comment: Vec<String>,
+    /// What `{group}` becomes in its members' components (`ns:name`); a member whose shape
+    /// writes `{group}` needs one.
+    #[serde(default)]
+    pub group: Option<String>,
 }
 
 /// A shape: its name (the member's suffix), the comment lines its block files carry (`{block}`
 /// is the member's full name) and its components, each as a block file writes it (`slab`,
-/// `shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))`).
+/// `shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))`; `{group}` is the material's group,
+/// `connects(group: "{group}")`).
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Shape {
@@ -106,6 +113,10 @@ pub enum FamilyError {
     UnknownShape { material: String, shape: String },
     #[error("the override of `{0}` names no member of the family")]
     UnusedOverride(String),
+    #[error("shape `{shape}` writes `{{group}}`, and material `{material}` has no `group` for it")]
+    MissingGroup { material: String, shape: String },
+    #[error("material `{material}`'s group `{group}` is not a `namespace:name` id")]
+    InvalidGroup { material: String, group: String },
     /// An early check of the type's name only: the loader checks every state key (a stairs
     /// state adds its `[facing=..,half=..]`) against the same cap.
     #[error("block name `{0}` is longer than {max} bytes", max = game_voxel::MAX_BLOCK_NAME_LEN)]
@@ -183,6 +194,13 @@ pub fn expand(
                 continue;
             };
             let member = format!("{material_name}_{shape_name}");
+            let writes_group = shape.components.iter().any(|c| c.contains(GROUP));
+            if writes_group && material.group.is_none() {
+                errors.push(FamilyError::MissingGroup {
+                    material: material_name.clone(),
+                    shape: shape_name.clone(),
+                });
+            }
             if members.iter().any(|(name, _, _)| name == &member) {
                 errors.push(FamilyError::DuplicateMember(member));
                 continue;
@@ -202,6 +220,19 @@ pub fn expand(
         }
         if !members.iter().any(|(name, _, _)| name == &entry.member) {
             errors.push(FamilyError::UnusedOverride(entry.member.clone()));
+        }
+    }
+    for material in &family.materials {
+        if let Some(group) = &material.group {
+            let id = group
+                .split_once(':')
+                .is_some_and(|(namespace, name)| is_name(namespace) && is_name(name));
+            if !id {
+                errors.push(FamilyError::InvalidGroup {
+                    material: material.name.clone(),
+                    group: group.clone(),
+                });
+            }
         }
     }
     check_texts(family, &mut errors);
@@ -227,16 +258,15 @@ pub fn expand(
         let appearance_comment = change
             .and_then(|o| o.appearance_comment.as_ref())
             .unwrap_or(&material.appearance_comment);
+        let group = material.group.as_deref().unwrap_or_default();
+        let components: Vec<String> = shape
+            .components
+            .iter()
+            .map(|component| component.replace(GROUP, group))
+            .collect();
         files.push(GeneratedFile {
             path: format!("blocks/{member}.ron"),
-            text: block_file(
-                &first_line,
-                &block,
-                member,
-                comment,
-                color,
-                &shape.components,
-            ),
+            text: block_file(&first_line, &block, member, comment, color, &components),
         });
         files.push(GeneratedFile {
             path: format!("assets/blocks/{member}.ron"),
@@ -324,6 +354,9 @@ fn check_texts(family: &FamilyFile, errors: &mut Vec<FamilyError>) {
         );
     }
 }
+
+/// The placeholder a shape's components write for the material's group.
+const GROUP: &str = "{group}";
 
 /// `[a-z0-9_]+`, as a block file's name.
 fn is_name(name: &str) -> bool {

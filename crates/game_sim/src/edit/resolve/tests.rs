@@ -1397,4 +1397,36 @@ fn fences_join_across_chunk_borders_and_never_grow_an_arm_around_a_player() {
         fence,
         &[body(2)]
     ));
+    // Witness T4's last part: placing a fence beside another writes exactly its own cell; the
+    // neighbour's arm is read, never written (its stored block is unchanged).
+    let mut expected = world.clone();
+    expected.set_block(east, fence);
+    let applied = crate::try_edit(
+        &mut world,
+        &registry,
+        crate::Edit::Place {
+            against: west,
+            face: Face::PosX,
+            block: fence,
+            aim: PlaceAim {
+                hit: [160, 128, 128],
+                yaw: 0,
+                pitch: 0,
+                sneak: false,
+            },
+        },
+        &[],
+        &mut crate::EditCooldown::default(),
+        crate::Tick(100),
+    )
+    .unwrap();
+    assert_eq!(
+        (applied.pos, applied.new),
+        (east, game_voxel::Cell::single(fence))
+    );
+    assert_eq!(world, expected);
+    assert!(rails(
+        crate::collision_in(&world, &registry, fence, west),
+        east_arm
+    ));
 }

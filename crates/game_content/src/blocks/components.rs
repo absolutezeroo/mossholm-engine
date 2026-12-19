@@ -121,7 +121,9 @@ pub enum Component {
     /// sixteenths, the state's own shapes) and one `arm` toward its local front (north, −Z);
     /// the loader makes its 16 variants, the post with the arm turned toward each side its
     /// neighbours join (`BlockRegistry::connection_mask`: blocks of its `connects` group, and
-    /// full faces unless `full_faces: false`). Needs `connects`; never with `corners`,
+    /// full faces unless `full_faces: false`); with `straight_post: false` (a wall, the owner's
+    /// choice of 2026-12-19) a straight line, joined on two opposite sides only, drops its
+    /// post and its arms meet in one smooth wall. Needs `connects`; never with `corners`,
     /// `shape`, `orientable`, `half` or `slab`; nothing rises past the cell (one block tall,
     /// the owner's choice). Per type (root list only).
     Connected {
@@ -129,6 +131,8 @@ pub enum Component {
         arm: Vec<[u8; 6]>,
         #[serde(default = "joins_full_faces")]
         full_faces: bool,
+        #[serde(default = "keeps_its_post")]
+        straight_post: bool,
     },
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     Script {
@@ -358,6 +362,11 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
 /// The default of `connected`'s `full_faces`: a fence joins a wall beside it (the owner's
 /// choice of 2026-12-19).
 const fn joins_full_faces() -> bool {
+    true
+}
+
+/// The default of `connected`'s `straight_post`: a fence shows its post everywhere.
+const fn keeps_its_post() -> bool {
     true
 }
 

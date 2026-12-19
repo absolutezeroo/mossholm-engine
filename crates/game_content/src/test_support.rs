@@ -32,6 +32,7 @@ pub const CORE_BLOCK_FILES: &[(&str, &str)] = embed!("blocks":
     "cobblestone.ron",
     "cobblestone_slab.ron",
     "cobblestone_stairs.ron",
+    "cobblestone_wall.ron",
     "copper_ore.ron",
     "dirt.ron",
     "gold_ore.ron",
@@ -41,6 +42,7 @@ pub const CORE_BLOCK_FILES: &[(&str, &str)] = embed!("blocks":
     "oak_log.ron",
     "oak_log_slab.ron",
     "oak_planks.ron",
+    "oak_planks_fence.ron",
     "oak_planks_slab.ron",
     "oak_planks_stairs.ron",
     "oak_shelf.ron",
@@ -48,6 +50,7 @@ pub const CORE_BLOCK_FILES: &[(&str, &str)] = embed!("blocks":
     "stone.ron",
     "stone_slab.ron",
     "stone_stairs.ron",
+    "stone_wall.ron",
 );
 
 /// `content/mossholm/assets/blocks/` (block appearances), sorted; kept equal to the folder.
@@ -57,6 +60,7 @@ pub const CORE_APPEARANCE_FILES: &[(&str, &str)] = embed!("assets/blocks":
     "cobblestone.ron",
     "cobblestone_slab.ron",
     "cobblestone_stairs.ron",
+    "cobblestone_wall.ron",
     "copper_ore.ron",
     "dirt.ron",
     "gold_ore.ron",
@@ -66,6 +70,7 @@ pub const CORE_APPEARANCE_FILES: &[(&str, &str)] = embed!("assets/blocks":
     "oak_log.ron",
     "oak_log_slab.ron",
     "oak_planks.ron",
+    "oak_planks_fence.ron",
     "oak_planks_slab.ron",
     "oak_planks_stairs.ron",
     "oak_shelf.ron",
@@ -73,6 +78,7 @@ pub const CORE_APPEARANCE_FILES: &[(&str, &str)] = embed!("assets/blocks":
     "stone.ron",
     "stone_slab.ron",
     "stone_stairs.ron",
+    "stone_wall.ron",
 );
 
 /// `content/mossholm/families/` (block families, audit D05), sorted; kept equal to the folder.

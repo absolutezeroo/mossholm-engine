@@ -259,7 +259,12 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Connects { .. }
         | Component::Corners
         | Component::Script { .. } => None,
-        Component::Connected { post, arm, .. } => connected_variants(post, arm).err(),
+        Component::Connected {
+            post,
+            arm,
+            straight_post,
+            ..
+        } => connected_variants(post, arm, *straight_post).err(),
         // Step B3-5a: the needed area, checked as a `support` face's.
         Component::RequiresSupport { side, area, .. } => match area {
             Some(SupportSpec::None) => Some(
@@ -368,19 +373,26 @@ pub(super) fn compile(
         .components
         .iter()
         .find_map(|placed| match &placed.component {
-            Component::Connected { post, arm, .. } => Some((post, arm)),
+            Component::Connected {
+                post,
+                arm,
+                straight_post,
+                ..
+            } => Some((post, arm, *straight_post)),
             _ => None,
         });
     let variants = match connected {
-        Some((post, arm)) => Some(connected_variants(post, arm).map_err(|message| {
-            vec![ContentError::Component {
-                file: block.file.clone(),
-                line: 0,
-                col: 0,
-                at: "connected".to_owned(),
-                message,
-            }]
-        })?),
+        Some((post, arm, straight_post)) => Some(
+            connected_variants(post, arm, straight_post).map_err(|message| {
+                vec![ContentError::Component {
+                    file: block.file.clone(),
+                    line: 0,
+                    col: 0,
+                    at: "connected".to_owned(),
+                    message,
+                }]
+            })?,
+        ),
         None => None,
     };
     let mut shapes = Vec::new();
@@ -398,7 +410,7 @@ pub(super) fn compile(
                 let post = &variants[0];
                 state.collision = post.collision.clone();
                 state.selection = post.selection.clone();
-                state.support = Face::ALL.map(|face| post.collision.face_support(face));
+                state.support = common_support(variants);
                 state.occludes = 0;
                 connections.push(variants.clone());
             }
@@ -459,6 +471,7 @@ pub(super) struct Compiled {
 pub(super) fn connected_variants(
     post: &[[u8; 6]],
     arm: &[[u8; 6]],
+    straight_post: bool,
 ) -> Result<[CornerShapes; game_voxel::CONNECTION_VARIANTS], String> {
     if post.is_empty() || arm.is_empty() {
         return Err("`connected` needs a `post` and an `arm`, each one box at least".to_owned());
@@ -487,7 +500,13 @@ pub(super) fn connected_variants(
     let mut variants: [CornerShapes; game_voxel::CONNECTION_VARIANTS] =
         std::array::from_fn(|_| CornerShapes::default());
     for (mask, slot) in variants.iter_mut().enumerate() {
-        let mut boxes = post.clone();
+        // A smooth wall: two opposite sides only (north and south, or east and west).
+        let straight = mask == 0b0101 || mask == 0b1010;
+        let mut boxes = if straight && !straight_post {
+            Vec::new()
+        } else {
+            post.clone()
+        };
         for (bit, boxes_of_arm) in arms.iter().enumerate() {
             if mask & (1 << bit) != 0 {
                 boxes.extend(boxes_of_arm.iter().copied());
@@ -511,9 +530,10 @@ pub(super) fn connected_variants(
 }
 
 /// `boxes` with every two arms across the post merged into one rail through it: equal on two
-/// axes, and on the third the post (one of `post`'s boxes) spanning the gap between them and
-/// covering their section. Merged until no pair is left; the order of the result is the
-/// shape's, which sorts its boxes.
+/// axes, and on the third touching (a smooth wall's arms meeting in the middle) or the post
+/// (one of `post`'s boxes) spanning the gap between them and covering their section. Merged
+/// until no pair is left; the order of the result is the shape's, which sorts its boxes.
+/// Exact: the merged box covers only what the two boxes and the post covered.
 fn through_rails(mut boxes: Vec<Box16>, post: &[Box16]) -> Vec<Box16> {
     'merge: loop {
         for i in 0..boxes.len() {
@@ -528,13 +548,15 @@ fn through_rails(mut boxes: Vec<Box16>, post: &[Box16]) -> Vec<Box16> {
                         continue;
                     }
                     let gap = (a.max[axis].min(b.max[axis]), a.min[axis].max(b.min[axis]));
-                    let bridged = post.iter().any(|p| {
-                        others
-                            .iter()
-                            .all(|&o| p.min[o] <= a.min[o] && a.max[o] <= p.max[o])
-                            && p.min[axis] <= gap.0
-                            && gap.1 <= p.max[axis]
-                    });
+                    let touching = gap.1 <= gap.0;
+                    let bridged = touching
+                        || post.iter().any(|p| {
+                            others
+                                .iter()
+                                .all(|&o| p.min[o] <= a.min[o] && a.max[o] <= p.max[o])
+                                && p.min[axis] <= gap.0
+                                && gap.1 <= p.max[axis]
+                        });
                     if bridged {
                         let mut rail = a;
                         rail.min[axis] = a.min[axis].min(b.min[axis]);
@@ -548,6 +570,29 @@ fn through_rails(mut boxes: Vec<Box16>, post: &[Box16]) -> Vec<Box16> {
         }
         return boxes;
     }
+}
+
+/// What a connected state offers its neighbours on each face: what **every** variant offers
+/// (ADR 0034 amendment of 2026-12-19, as corners narrow theirs), since the support a state
+/// offers cannot depend on its neighbours. A fence's post; for a smooth wall, only what its
+/// straight runs share with its post.
+fn common_support(variants: &[CornerShapes; game_voxel::CONNECTION_VARIANTS]) -> [FaceSupport; 6] {
+    Face::ALL.map(|face| {
+        let rows = variants
+            .iter()
+            .fold(Footprint::FULL.0, |mut rows, variant| {
+                let offered = match variant.collision.face_support(face) {
+                    FaceSupport::None => [0; 16],
+                    FaceSupport::Full => Footprint::FULL.0,
+                    FaceSupport::Footprint(footprint) => footprint.0,
+                };
+                for (row, other) in rows.iter_mut().zip(offered) {
+                    *row &= other;
+                }
+                rows
+            });
+        FaceSupport::of_footprint(Footprint(rows))
+    })
 }
 
 /// Step B3-6a: the corner variants of a state of a block with `corners`, in `Corner::ALL`'s

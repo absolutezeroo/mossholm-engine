@@ -197,7 +197,8 @@ blocks, fences of different groups do not join, gates wait for an interaction ed
   in its local frame (the arm toward the front, north); the loader compiles the 16 variants by
   **concatenating** the post and the arm turned toward each connected side (never `union`,
   which would cut rails apart and exceed the box cap), each within `MAX_BOXES_PER_SHAPE`; the
-  state's offered support and occlusion are its post's. No collision box rises past the cell
+  state's occlusion is none and its offered support is what every variant shares (a fence's
+  post; see walls below). No collision box rises past the cell
   (the owner's choice: one block). `corners` and `connected` exclude each other.
 - **Snapshot**: the variants are carried with the type (collision and selection per variant),
   in the hash and the report; the decoder's bound on the shape table is computed from the
@@ -205,9 +206,16 @@ blocks, fences of different groups do not join, gates wait for an interaction ed
   the ids, so a pack of many fence geometries is not refused by its own server.
 - **Known divergence window**, as for corners: a neighbour the client has not received yet
   counts as not connected, so the client predicts the arm late until the chunk arrives.
-- **Gates, panes, walls** follow: panes are fences with another geometry; walls need a post rule
-  (and later low and tall sides); gates need a stored `open` state, connectable faces per
-  state, and an interaction edit that does not exist yet.
+- **Gates and panes** follow: panes are fences with another geometry; gates need a stored
+  `open` state, connectable faces per state, and an interaction edit that does not exist yet.
+- **Walls** (the owner's choices of 2026-12-19, added after the fences were built): fences for
+  wood, walls for stone, never a stone fence or a plank wall (realism; a log palisade is the
+  woods' wall, later); a wall is one block tall like a fence; a straight run, joined on two
+  opposite sides only, drops its post and its two arms meet in one smooth wall
+  (`connected(.., straight_post: false)`; arms that touch merge as rails through a post do).
+  Since the post is then not in every variant, a connected state offers on each face **what
+  every variant offers** (as corners do), which for a fence is its post: a smooth wall offers
+  nothing on its top (its straight run stops below it) and the middle of its foot below.
 
 ## Open points and references
 

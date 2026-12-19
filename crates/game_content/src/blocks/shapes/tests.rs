@@ -1309,3 +1309,61 @@ fn fences_are_drawn_with_the_arms_their_neighbours_choose() {
         vertices(&mesh_greedy(&sample(true), &registry, &appearances))
     );
 }
+
+/// A wall (`straight_post: false`, the owner's choice of 2026-12-19): in a straight run its
+/// post is gone and the two arms meet in one smooth box; at a corner or an end it keeps it.
+/// What the state offers is what every variant shares: nothing on top (a straight run stops
+/// at 14), the middle of its foot below.
+#[test]
+fn a_wall_is_smooth_in_line_and_offers_what_every_variant_shares() {
+    use game_voxel::{Face, ShapeVariant};
+    let wall = "(color: (1, 2, 3), components: [connects(group: \"mossholm:stone\"), \
+                connected(post: [(4, 0, 4, 12, 16, 12)], arm: [(5, 0, 0, 11, 14, 8)], \
+                straight_post: false)])";
+    let registry = load("wall", wall).unwrap();
+    let wall = id(&registry, "mossholm:wall");
+    let at = |mask: u8| {
+        registry
+            .collision_at(wall, Some(ShapeVariant::Connected(mask)))
+            .boxes()
+            .to_vec()
+    };
+    let post = bx([4, 0, 4], [12, 16, 12]);
+    assert_eq!(at(0b0101), [bx([5, 0, 0], [11, 14, 16])]);
+    assert_eq!(at(0b1010), [bx([0, 0, 5], [16, 14, 11])]);
+    assert_eq!(
+        at(0b0011),
+        [
+            post,
+            bx([5, 0, 0], [11, 14, 8]),
+            bx([8, 0, 5], [16, 14, 11])
+        ]
+    );
+    assert_eq!(
+        at(0b1111),
+        [
+            bx([0, 0, 5], [16, 14, 11]),
+            post,
+            bx([5, 0, 0], [11, 14, 16])
+        ]
+    );
+    assert_eq!(
+        registry.support_offered(wall, Face::PosY),
+        FaceSupport::None
+    );
+    assert_eq!(
+        registry.support_offered(wall, Face::NegY),
+        Shape::collision(vec![bx([5, 0, 5], [11, 16, 11])])
+            .unwrap()
+            .face_support(Face::NegY)
+    );
+    // A fence keeps its post in line, and offers its post's top.
+    let fences = load("fence", FENCE).unwrap();
+    let fence = id(&fences, "mossholm:fence");
+    assert_eq!(
+        fences.support_offered(fence, Face::PosY),
+        Shape::collision(vec![bx([6, 0, 6], [10, 16, 10])])
+            .unwrap()
+            .face_support(Face::PosY)
+    );
+}

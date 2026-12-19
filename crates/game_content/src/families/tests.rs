@@ -154,6 +154,34 @@ fn a_family_that_cannot_expand_says_why() {
         errors(|f| f.overrides.push(f.overrides[0].clone())),
         [FamilyError::DuplicateOverride("dirt_slab".to_owned())]
     );
+    // A shape writing the material's group (a fence's `connects`): a material without one,
+    // and a group that is no `ns:name` id (it is written inside a RON string).
+    let fence = |f: &mut FamilyFile| {
+        f.shapes[0]
+            .components
+            .push(r#"connects(group: "{group}")"#.to_owned());
+    };
+    assert_eq!(
+        errors(|f| {
+            fence(f);
+            f.materials[0].group = Some("mossholm:stone".to_owned());
+        }),
+        [FamilyError::MissingGroup {
+            material: "dirt".to_owned(),
+            shape: "slab".to_owned(),
+        }]
+    );
+    assert_eq!(
+        errors(|f| {
+            fence(f);
+            f.materials[0].group = Some("mossholm:stone".to_owned());
+            f.materials[1].group = Some(r#"a:b"), script(id: "x"#.to_owned());
+        }),
+        [FamilyError::InvalidGroup {
+            material: "dirt".to_owned(),
+            group: r#"a:b"), script(id: "x"#.to_owned(),
+        }]
+    );
     let long = "a".repeat(game_voxel::MAX_BLOCK_NAME_LEN);
     assert_eq!(
         errors(|f| {
@@ -251,4 +279,25 @@ fn the_shipped_generated_files_are_the_families_expansion() {
             }
         }
     }
+}
+
+/// A shape writing `{group}` gets each member's material class (a fence's `connects`, the
+/// owner's choice of 2026-12-19: every wood joins every wood), and nothing else changes.
+#[test]
+fn a_shape_writes_its_materials_group() {
+    let mut family = family();
+    family.shapes[0]
+        .components
+        .push(r#"connects(group: "{group}")"#.to_owned());
+    family.materials[0].group = Some("mossholm:stone".to_owned());
+    family.materials[1].group = Some("mossholm:earth".to_owned());
+    let files = expand(&family, "mossholm", "families/test.ron").unwrap();
+    let text = |path: &str| &files.iter().find(|f| f.path == path).unwrap().text;
+    assert!(
+        text("blocks/stone_slab.ron").contains("        connects(group: \"mossholm:stone\"),\n")
+    );
+    assert!(
+        text("blocks/dirt_slab.ron").contains("        connects(group: \"mossholm:earth\"),\n")
+    );
+    assert!(!files.iter().any(|f| f.text.contains("{group}")));
 }

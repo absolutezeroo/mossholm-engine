@@ -512,6 +512,9 @@ mod tests {
                 "mossholm:cobblestone_stairs[facing=south,half=top]",
                 "mossholm:cobblestone_stairs[facing=west,half=bottom]",
                 "mossholm:cobblestone_stairs[facing=west,half=top]",
+                // Connected (ADR 0034 amendment of 2026-12-19): one state, its arms read from
+                // its neighbours.
+                "mossholm:cobblestone_wall",
                 "mossholm:copper_ore",
                 "mossholm:dirt",
                 "mossholm:gold_ore",
@@ -530,6 +533,7 @@ mod tests {
                 "mossholm:oak_log_slab[slab=east]",
                 "mossholm:oak_log_slab[slab=west]",
                 "mossholm:oak_planks",
+                "mossholm:oak_planks_fence",
                 "mossholm:oak_planks_slab[slab=bottom]",
                 "mossholm:oak_planks_slab[slab=top]",
                 "mossholm:oak_planks_slab[slab=double]",
@@ -565,8 +569,35 @@ mod tests {
                 "mossholm:stone_stairs[facing=south,half=bottom]",
                 "mossholm:stone_stairs[facing=south,half=top]",
                 "mossholm:stone_stairs[facing=west,half=bottom]",
-                "mossholm:stone_stairs[facing=west,half=top]"
+                "mossholm:stone_stairs[facing=west,half=top]",
+                "mossholm:stone_wall"
             ]
+        );
+        // The shipped fence and walls (the owner's choices of 2026-12-19): stone walls join
+        // each other whatever the stone, and full faces; the wood fence joins neither the
+        // walls nor (by its group) anything but wood and full faces. A smooth wall in line.
+        let id = |name: &str| r.id_of(name).unwrap();
+        let (fence, wall, cobble_wall) = (
+            id("mossholm:oak_planks_fence"),
+            id("mossholm:stone_wall"),
+            id("mossholm:cobblestone_wall"),
+        );
+        let mask = |block: BlockId, north: BlockId, south: BlockId| {
+            r.connection_mask(block, |face| match face {
+                game_voxel::Face::NegZ => Some(game_voxel::Cell::single(north)),
+                game_voxel::Face::PosZ => Some(game_voxel::Cell::single(south)),
+                _ => Some(game_voxel::Cell::single(BlockId::AIR)),
+            })
+        };
+        let stone = id("mossholm:stone");
+        assert_eq!(mask(wall, cobble_wall, stone), 0b0101);
+        assert_eq!(mask(fence, wall, fence), 0b0100);
+        assert_eq!(mask(fence, stone, BlockId::AIR), 0b0001);
+        let straight = r.collision_at(wall, Some(game_voxel::ShapeVariant::Connected(0b0101)));
+        assert_eq!(
+            straight.boxes().len(),
+            1,
+            "a smooth wall in line: {straight:?}"
         );
         assert_eq!(r.flags(BlockId::AIR), BlockFlags::default());
         let bedrock = r.flags(r.id_of("mossholm:bedrock").unwrap());
