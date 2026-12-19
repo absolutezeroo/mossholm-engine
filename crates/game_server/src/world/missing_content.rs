@@ -21,6 +21,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::PathBuf;
 
+use bevy::log::{debug, info, warn};
 use game_content::{BlockTableError, ConsentToken, MissingContent};
 use game_persistence::{
     BackupCounts, BackupError, ChunkKey, DbError, MAX_CHUNK_KEYS_PAGE, MetaChange, MetaKey,
@@ -28,7 +29,6 @@ use game_persistence::{
 };
 use game_voxel::{BlockId, BlockRegistry, CHUNK_FORMAT_VERSION, ChunkRevision, remove_blocks};
 use serde::{Deserialize, Serialize};
-use bevy::log::{debug, info, warn};
 
 use super::acquire::{Replayed, replay};
 use super::database::{LoadedWorld, OpenedStore, WorldDatabaseError, open_world_database};

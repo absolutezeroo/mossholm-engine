@@ -36,8 +36,7 @@ fn main() -> anyhow::Result<()> {
         match argument.strip_prefix("--remove-missing-content=") {
             Some(token) => {
                 consent = Some(
-                    game_content::ConsentToken::parse(token)
-                        .context("--remove-missing-content")?,
+                    game_content::ConsentToken::parse(token).context("--remove-missing-content")?,
                 );
             }
             None => anyhow::bail!(
