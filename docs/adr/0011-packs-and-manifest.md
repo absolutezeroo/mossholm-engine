@@ -41,7 +41,7 @@ Chosen option: **1**.
 - **Load order**: topological sort over the dependencies (hard ones and present optional ones), **ties broken by pack id** (lexicographic order), as in Factorio. The order in which folders are discovered has no influence. A cycle, a missing hard dependency or an out-of-range version stops the server with **the complete list** of errors.
 - **Namespace enforced by the loader**: a pack only registers `own_id:*` names.
 - **Override**: a pack may redefine a name from another pack **only if it declares a hard dependency** on that pack. The override replaces the **whole definition**; the last pack in load order wins. The world id does not change (it is tied to the name, ADR 0009).
-- **No patches** at first. Mergeable collections (tags, tool groups), when they exist, will merge by default, with an explicit `replace: true` to replace.
+- **No patches** at first. Mergeable collections (tags, tool groups), when they exist, will merge by default, with an explicit `replace: true` to replace. *Amended 2026-12-20 by ADR 0040: tags merge as a union with no `replace` (see the amendment at the end of this section).*
 - **Ruled out**: a `side` / client-required field (the client never loads a pack: it receives the server's snapshot, ADR 0012) and a per-pack network version (the content hash detects any difference).
 - The set of loaded packs (id, version, hash) is recorded in `world_packs` (ADR 0009); a pack added or removed since the last startup is logged.
 
@@ -51,6 +51,11 @@ Chosen option: **1**.
 - The id is **derived from the path**: `<pack id>:<stem>`; the definition has no `name` field, so the two can never disagree. File stems match `[a-z0-9_]+` and end in `.ron`; any other file name (upper case, extra dots, backups such as `stone.ron.bak`) or a subfolder is a load error; dotfiles are ignored. This makes case collisions between Windows and Linux impossible.
 - The binaries list and **sort** the files (`read_dir` order is unspecified); `game_content` receives `(relative path, contents)` pairs and stays I/O-free. Every error names its file (`content/core/blocks/stone.ron:3:5`).
 - Id assignment is unchanged (air = 0, the rest sorted by name), so the move from `blocks.ron` changes no id. Subfolders inside ids (`core:wood/oak`), templates or variants, and the override rule above applied per file come later, each addable without breaking existing packs.
+
+**Amendment (2026-12-20, ADR 0040, status Accepted): tags merge as a union, without `replace`.**
+
+- A `replace: true` cannot keep this ADR's first decision driver for tags: two packs that do not depend on each other are ordered by pack id, so which entries a replace wipes would follow alphabetical names, and the result would not be a function of the pack set.
+- Block tags (ADR 0040) are declared by files and joined by blocks in their own file; a tag is the union of its members over the loaded packs, whatever their order. No `replace` and no `remove` are offered; tag-side lists, if a compatibility pack ever needs them, come with an ADR of their own, restricted by hard dependencies.
 
 > Summary: in the context of content packs written by third parties and loaded by the same code as the base game, facing the risk of silent conflicts and non-reproducible ids, we choose a six-field RON manifest, a topological order with ties broken by id, an enforced namespace and whole-definition overrides subject to a hard dependency, to get deterministic loading and complete errors, accepting that we do not offer fine-grained patches at first.
 

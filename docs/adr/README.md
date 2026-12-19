@@ -45,4 +45,4 @@ As long as an ADR is "Proposed", the decision is a recommendation: validate it (
 | 0037 | [Missing content is removed after a verified backup, with consent bound to what is removed](0037-missing-content-removed-after-a-verified-backup.md) | Accepted |
 | 0038 | [Lost support checks are rebuilt when chunks load, never stored](0038-lost-support-checks-are-rebuilt-when-chunks-load.md) | Accepted |
 | 0039 | [The engine pack `mossholm` holds only built-ins, the game is the pack `mossholm_survival`](0039-engine-pack-mossholm-and-game-pack-mossholm-survival.md) | Accepted (amended 2026-12-19) |
-| 0040 | [Block tags are declared on blocks and merged as a union](0040-block-tags-are-declared-on-blocks-and-merged-as-a-union.md) | Proposed |
+| 0040 | [Block tags are declared on blocks and merged as a union](0040-block-tags-are-declared-on-blocks-and-merged-as-a-union.md) | Accepted |
