@@ -1,0 +1,10 @@
+// Block `mossholm:oak_planks_slab`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// A slab of oak planks (see stone_slab.ron for how slabs are placed and share a cell).
+// `color` is only the map colour; the in-game look is in assets/blocks/oak_planks_slab.ron.
+(
+    color: (162, 130, 78),
+    components: [
+        slab,
+        shape(collision: boxes([(0, 0, 0, 16, 8, 16)])),
+    ],
+)

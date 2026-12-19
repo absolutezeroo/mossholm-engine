@@ -522,12 +522,34 @@ mod tests {
                 "mossholm:oak_log[axis=x]",
                 "mossholm:oak_log[axis=y]",
                 "mossholm:oak_log[axis=z]",
+                "mossholm:oak_log_slab[slab=bottom]",
+                "mossholm:oak_log_slab[slab=top]",
+                "mossholm:oak_log_slab[slab=double]",
+                "mossholm:oak_log_slab[slab=north]",
+                "mossholm:oak_log_slab[slab=south]",
+                "mossholm:oak_log_slab[slab=east]",
+                "mossholm:oak_log_slab[slab=west]",
+                "mossholm:oak_planks",
+                "mossholm:oak_planks_slab[slab=bottom]",
+                "mossholm:oak_planks_slab[slab=top]",
+                "mossholm:oak_planks_slab[slab=double]",
+                "mossholm:oak_planks_slab[slab=north]",
+                "mossholm:oak_planks_slab[slab=south]",
+                "mossholm:oak_planks_slab[slab=east]",
+                "mossholm:oak_planks_slab[slab=west]",
                 "mossholm:oak_shelf[facing=north]",
                 "mossholm:oak_shelf[facing=east]",
                 "mossholm:oak_shelf[facing=south]",
                 "mossholm:oak_shelf[facing=west]",
                 "mossholm:sand",
-                "mossholm:stone"
+                "mossholm:stone",
+                "mossholm:stone_slab[slab=bottom]",
+                "mossholm:stone_slab[slab=top]",
+                "mossholm:stone_slab[slab=double]",
+                "mossholm:stone_slab[slab=north]",
+                "mossholm:stone_slab[slab=south]",
+                "mossholm:stone_slab[slab=east]",
+                "mossholm:stone_slab[slab=west]"
             ]
         );
         assert_eq!(r.flags(BlockId::AIR), BlockFlags::default());
@@ -548,6 +570,28 @@ mod tests {
                 .unwrap()
         };
         assert!(!r.collision(slab("bottom")).is_full() && r.collision(slab("double")).is_full());
+        // The four shipped slabs (owner's request of 2026-12-19): any two of different
+        // materials share a cell as opposite halves (ADR 0036 amendment), one of each slab
+        // completes its own double, and a slab's look turns with its vertical halves.
+        let slabs = ["cobblestone", "stone", "oak_planks", "oak_log"];
+        let half = |slab: &str, side: &str| {
+            r.id_of(&format!("mossholm:{slab}_slab[slab={side}]"))
+                .unwrap()
+        };
+        for low in slabs {
+            assert!(r.is(half(low, "bottom"), BlockFlags::PLACEABLE), "{low}");
+            for high in slabs {
+                let cell = r
+                    .normalize_cell(half(low, "bottom"), half(high, "top"))
+                    .unwrap();
+                if low == high {
+                    assert_eq!(cell, game_voxel::Cell::single(half(low, "double")));
+                } else {
+                    assert!(cell.is_mixed(), "{low} under {high}");
+                    assert!(r.cell_collision(cell).is_full(), "{low} under {high}");
+                }
+            }
+        }
         let stairs = r
             .id_of("mossholm:cobblestone_stairs[facing=north,half=bottom]")
             .unwrap();
