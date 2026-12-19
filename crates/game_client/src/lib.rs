@@ -24,9 +24,9 @@ mod units;
 
 use std::path::Path;
 
+use crate::content::PlayerCharacter;
 use bevy::log::LogPlugin;
 use bevy::prelude::*;
-use game_content::CharacterDef;
 use game_net::NetClientPlugin;
 use game_sim::{LocalTickPlugin, SimPlugin};
 
@@ -108,7 +108,7 @@ impl Plugin for ClientCorePlugin {
 pub fn build_app(
     settings: ClientSettings,
     mut textures: BlockTextures,
-    humanoid: CharacterDef,
+    humanoid: PlayerCharacter,
     content_dir: &Path,
     stop_requests: stop::StopRequests,
 ) -> App {

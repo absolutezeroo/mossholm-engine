@@ -3,7 +3,7 @@
 use semver::{Version, VersionReq};
 use serde::Deserialize;
 
-use crate::{ContentError, ParseError, parse_ron};
+use crate::{ContentError, ParseError, parse_ron_with};
 
 /// Id of the engine pack, the game's name (step B1-4b; `core` before; ADR 0039). It defines
 /// `mossholm:air` and the engine's built-ins. Code still calls it the core pack.
@@ -38,6 +38,10 @@ pub struct PackManifest {
     /// `worldgen.ron` generates it. Never the engine's own name for a game: data says it.
     #[serde(default)]
     pub game: bool,
+    /// A game pack's player character: the stem of a file in its `characters/` folder
+    /// (`humanoid` is `characters/humanoid.ron`), never named by engine code.
+    #[serde(default)]
+    pub player_character: Option<String>,
 }
 
 /// A hard dependency on another pack, within a semver range.
@@ -51,7 +55,10 @@ pub struct Dependency {
 /// Parses `pack.ron`. Syntax, types, missing and unknown fields and bad semver are reported
 /// here, with their position; the id rules are checked by [`crate::validate`].
 pub fn parse_manifest(src: &str) -> Result<PackManifest, ParseError> {
-    parse_ron(src)
+    // implicit_some: the file writes `player_character: "humanoid"`, not `Some("humanoid")`.
+    let options =
+        ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+    parse_ron_with(&options, src)
 }
 
 /// `[a-z0-9_]+`: exactly what a namespace may be in a block name.
@@ -76,12 +83,52 @@ impl PackManifest {
                 errors.push(ContentError::InvalidPackId(former.clone()));
             }
         }
+        if let Some(name) = &self.player_character
+            && (!self.game || !is_valid_pack_id(name))
+        {
+            errors.push(ContentError::PlayerCharacter {
+                pack: self.id.clone(),
+                name: name.clone(),
+            });
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Only a game pack names its player character, by a file stem (ADR 0039 amendment).
+    #[test]
+    fn a_game_pack_names_its_player_character() {
+        let check = |src: &str| {
+            let mut errors = Vec::new();
+            parse_manifest(src).unwrap().check(&mut errors);
+            errors
+        };
+        let game = r#"(id: "survival", version: "1.0.0", api_version: 1, game: true,
+                       player_character: "humanoid")"#;
+        assert_eq!(
+            parse_manifest(game).unwrap().player_character.as_deref(),
+            Some("humanoid")
+        );
+        assert!(check(game).is_empty());
+        let refused = |pack: &str, name: &str| ContentError::PlayerCharacter {
+            pack: pack.into(),
+            name: name.into(),
+        };
+        assert_eq!(
+            check(r#"(id: "addon", version: "1.0.0", api_version: 1, player_character: "elf")"#),
+            [refused("addon", "elf")]
+        );
+        assert_eq!(
+            check(
+                r#"(id: "survival", version: "1.0.0", api_version: 1, game: true,
+                    player_character: "../elf")"#
+            ),
+            [refused("survival", "../elf")]
+        );
+    }
 
     #[test]
     fn parses_a_full_manifest() {

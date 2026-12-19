@@ -39,7 +39,7 @@ fn main() -> anyhow::Result<()> {
     let content_dir = settings.content_dir.value.clone();
     // No registry: the server's arrives with the pre-game handshake (step N8-6).
     let textures = content::load_block_textures(&content_dir)?;
-    let humanoid = content::load_humanoid(&content_dir)?;
+    let humanoid = content::load_player_character(&content_dir)?;
     // Nothing to save on this side: Bevy's own Ctrl+C handler is enough.
     let mut app = game_client::build_app(
         settings,

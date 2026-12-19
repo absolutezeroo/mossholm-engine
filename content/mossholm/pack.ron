@@ -10,4 +10,6 @@
     // Until ADR 0039's step E3 moves the game to its own pack `mossholm_survival`, this pack
     // is both the engine and the game: its `worldgen.ron` generates new worlds.
     game: true,
+    // The player's character: `characters/humanoid.ron`.
+    player_character: "humanoid",
 )

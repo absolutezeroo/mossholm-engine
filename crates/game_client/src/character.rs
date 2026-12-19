@@ -21,19 +21,28 @@ mod spawn;
 use bevy::prelude::*;
 use game_content::CharacterDef;
 
+use crate::content::PlayerCharacter;
+
 pub(crate) use animation::AnimationSettings;
 pub use spawn::Character;
 
-/// Adds modular characters, built from this definition (the core humanoid today).
-pub struct CharacterPlugin(pub CharacterDef);
+/// Adds modular characters, built from this definition (the game pack's player character).
+pub struct CharacterPlugin(pub PlayerCharacter);
 
-/// The character definition every model is built from.
+/// The character definition every model is built from, and the pack its model paths are in.
 #[derive(Resource)]
-struct Humanoid(CharacterDef);
+struct Humanoid {
+    pack: String,
+    def: CharacterDef,
+}
 
 impl Plugin for CharacterPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(Humanoid(self.0.clone())).add_plugins((
+        app.insert_resource(Humanoid {
+            pack: self.0.pack.clone(),
+            def: self.0.def.clone(),
+        })
+        .add_plugins((
             material::plugin,
             assets::plugin,
             spawn::plugin,

@@ -82,7 +82,7 @@ fn assemble(
     mut toon: ToonMaterials<'_>,
     mut commands: Commands<'_, '_>,
 ) {
-    let def = &humanoid.0;
+    let def = &humanoid.def;
     let is_bone = |name: &str| def.bones.iter().any(|bone| bone == name);
     let is_node = |name: &str| {
         is_bone(name)
@@ -229,7 +229,10 @@ mod tests {
     /// skeleton's meshes.
     fn character_world(index: AnimationNodeIndex) -> (World, Handle<StandardMaterial>) {
         let mut world = World::new();
-        world.insert_resource(Humanoid(load_character("humanoid.ron", HUMANOID).unwrap()));
+        world.insert_resource(Humanoid {
+            pack: game_content::CORE_PACK_ID.to_owned(),
+            def: load_character("humanoid.ron", HUMANOID).unwrap(),
+        });
         world.init_resource::<Assets<StandardMaterial>>();
         world.init_resource::<Assets<CharacterMaterial>>();
         world.init_resource::<CharacterMaterials>();

@@ -45,17 +45,25 @@ impl LoadedPacks {
     /// The set's game pack (`game: true`), when exactly one pack is a game (ADR 0039
     /// amendment: with none or several, the server is told which).
     pub fn game_pack(&self) -> Result<&PackManifest, ContentError> {
-        let mut games = self.manifests.iter().filter(|manifest| manifest.game);
-        match (games.next(), games.next()) {
-            (Some(game), None) => Ok(game),
-            (None, _) => Err(ContentError::NoGamePack),
-            (Some(_), Some(_)) => Err(ContentError::SeveralGamePacks(
-                self.manifests
-                    .iter()
-                    .filter(|manifest| manifest.game)
-                    .map(|manifest| manifest.id.clone())
-                    .collect(),
-            )),
+        game_pack_of(&self.manifests)
+    }
+}
+
+/// The one manifest of `manifests` that says `game: true` (ADR 0039 amendment); none or several
+/// is an error naming them. For readers that only list manifests (the client's looks).
+pub fn game_pack_of(manifests: &[PackManifest]) -> Result<&PackManifest, ContentError> {
+    let mut games = manifests.iter().filter(|manifest| manifest.game);
+    match (games.next(), games.next()) {
+        (Some(game), None) => Ok(game),
+        (None, _) => Err(ContentError::NoGamePack),
+        (Some(_), Some(_)) => {
+            let mut ids: Vec<String> = manifests
+                .iter()
+                .filter(|manifest| manifest.game)
+                .map(|manifest| manifest.id.clone())
+                .collect();
+            ids.sort();
+            Err(ContentError::SeveralGamePacks(ids))
         }
     }
 }

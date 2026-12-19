@@ -9,7 +9,6 @@ use bevy::asset::LoadState;
 use bevy::ecs::system::SystemParam;
 use bevy::gltf::{Gltf, GltfMaterial, GltfMesh, GltfNode};
 use bevy::prelude::*;
-use game_content::CORE_PACK_ID;
 
 use super::Humanoid;
 use super::animation::{Anim, AnimNodes};
@@ -59,8 +58,8 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 /// A pack-relative model path (validated by `game_content`) as an asset path.
-fn asset_path(model: &str) -> String {
-    format!("{CORE_PACK_ID}/{model}")
+fn asset_path(pack: &str, model: &str) -> String {
+    format!("{pack}/{model}")
 }
 
 fn start_loading(
@@ -68,12 +67,12 @@ fn start_loading(
     server: Res<'_, AssetServer>,
     humanoid: Res<'_, Humanoid>,
 ) {
-    let def = &humanoid.0;
+    let (pack, def) = (&humanoid.pack, &humanoid.def);
     commands.insert_resource(Loading {
-        skeleton: server.load(asset_path(&def.skeleton)),
+        skeleton: server.load(asset_path(pack, &def.skeleton)),
         parts: def
             .default_parts()
-            .map(|part| server.load(asset_path(&part.model)))
+            .map(|part| server.load(asset_path(pack, &part.model)))
             .collect(),
     });
 }
@@ -99,7 +98,7 @@ fn finish_loading(
         return;
     }
     commands.remove_resource::<Loading>();
-    let def = &humanoid.0;
+    let def = &humanoid.def;
     let Some(skeleton) = assets.gltfs.get(&loading.skeleton) else {
         return;
     };

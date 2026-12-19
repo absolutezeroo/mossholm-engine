@@ -44,8 +44,8 @@ pub use blocks::{
     BlockEntry, BlockTableError, Component, Family, HowResolved, LoadedPack, LoadedPacks,
     LocalFace, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, PackSource,
     Permutation, Placed, Resolution, Scope, ScriptParam, ShapeSpec, SupportSide, SupportSpec,
-    UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids, build_core_registry, load_core_pack,
-    load_core_pack_with_sources, load_order, load_packs, scope, validate,
+    UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids, build_core_registry, game_pack_of,
+    load_core_pack, load_core_pack_with_sources, load_order, load_packs, scope, validate,
 };
 pub use character::{
     CharacterDef, CharacterDefaults, KeyColor, MAX_PALETTE_COLORS, PartDef, load_character,
@@ -131,6 +131,10 @@ pub enum ContentError {
     /// `dir` as shown to the user (`content/stone_age`).
     #[error("{dir}: the folder of pack `{id}` must be named `{id}`")]
     PackFolder { dir: String, id: String },
+    #[error(
+        "pack `{pack}`: `player_character: \"{name}\"` must be a `[a-z0-9_]+` file stem, in a game pack"
+    )]
+    PlayerCharacter { pack: String, name: String },
     /// An entry of the content folder that is no folder.
     #[error("`{0}` in the content folder is not a pack: it holds only pack folders")]
     NotAPack(String),

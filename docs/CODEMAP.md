@@ -170,7 +170,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `missing`, `game_server::world::check`, `game_server::world::database`, `game_server::world::missing_content`
 - **`blocks::packs`** `crates/game_content/src/blocks/packs.rs`: Loading an ordered set of packs (ADR 0011, ADR 0039): the engine pack `mossholm` and the packs built on it (the game pack `mossholm_survival`, later mods), each read from its own files, ordered by their dependencies (topological, ties broken by pack id, never the order they were found in), each registering only its own namespace.
   - uses: `game_voxel::registry`, `(crate root)`, `blocks`, `pack`
-  - used by: `game_server::startup`
+  - used by: `game_client::content`, `game_server::startup`
 - **`blocks::properties`** `crates/game_content/src/blocks/properties.rs`: Block properties (step B1-3, ADR 0033): the `properties` and `default` fields of a block file, checked (every error collected) and expanded into the block's type for the registry.
   - uses: `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::registry::state_key`, `(crate root)`, `blocks`, `blocks::components`, `blocks::shapes`
   - used by: `blocks`, `blocks::components`, `blocks::components::parse`
@@ -179,7 +179,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `appearance`, `blocks::components`, `blocks::properties`
 - **`character`** `crates/game_content/src/character.rs`: `characters/<name>.ron`: a modular character (skeleton, regions, tint slots, key colours, palettes, interchangeable parts) as plain data.
   - uses: `(crate root)`
-  - used by: `game_client`, `game_client::character`, `game_client::content`
+  - used by: `game_client::character`, `game_client::content`
 - **`config`** `crates/game_content/src/config.rs`: Shared helpers of the layered configuration (ADR 0020, INV-22).
 - **`config::check`** `crates/game_content/src/config/check.rs`: Validation helpers run on the merged value, so no source can skip them.
   - uses: `config::error`, `config::origin`
@@ -211,7 +211,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `game_server::world::check`, `game_server::world::missing_content`, `game_server (bin)`, `game::integrated`, `game::solo`
 - **`pack`** `crates/game_content/src/pack.rs`: `pack.ron`: what a pack is, which version, and what it needs.
   - uses: `game_voxel::registry`, `(crate root)`
-  - used by: `appearance`, `blocks`, `blocks::components`, `blocks::packs`, `listing`, `game_client::character::assets`, `game_client::content`, `game_client::player::crosshair`
+  - used by: `appearance`, `blocks`, `blocks::components`, `blocks::packs`, `listing`, `game_client::content`, `game_client::player::crosshair`
 - **`report`** `crates/game_content/src/report.rs`: The content report (owner's audit V3, D05 and D11): what a loaded pack costs against the format's caps, per block type, in a canonical text that diffs well, and what changed since an earlier report (`compare.rs`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::shapes`, `game_voxel::registry::state`, `game_voxel::shape`, `(crate root)`, `appearance`, `blocks`, `describe`
   - used by: `report::compare`
@@ -434,18 +434,18 @@ Load-test bots (ADR 0030): headless lightyear clients that connect to the dedica
 Bevy game client: cartoon voxel rendering, input, local player prediction, interpolation of remote entities.
 
 - **`(crate root)`** `crates/game_client/src/lib.rs`
-  - uses: `game_content::character`, `game_protocol::lan::discovery`, `game_sim`, `game_net`, `game_net::connection`, `app_state`, `character`, `console`, `debug`, `lan`, `menu`, `menu::multiplayer`, `net`, `player`, `player::camera`, `session`, `settings::disk`, `settings::view`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::slabs`, `toon`, `toon::lighting`, `toon::outline`, `ui`
+  - uses: `game_protocol::lan::discovery`, `game_sim`, `game_net`, `game_net::connection`, `app_state`, `character`, `console`, `content`, `debug`, `lan`, `menu`, `menu::multiplayer`, `net`, `player`, `player::camera`, `session`, `settings::disk`, `settings::view`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `terrain::slabs`, `toon`, `toon::lighting`, `toon::outline`, `ui`
   - used by: `game_client (bin)`, `game`
 - **`app_state`** `crates/game_client/src/app_state.rs`: The client's top-level state (ADR 0028, step M0-1): the title menu, a session with a server, or leaving one.
   - used by: `(crate root)`, `console`, `debug::remote::menu`, `menu`, `menu::loading`, `menu::multiplayer`, `menu::saving`, `net::connection`, `net::pre_game`, `player::camera`, `session`, `terrain::chunks` and 4 more
 - **`character`** `crates/game_client/src/character.rs`: Modular voxel characters (step 1 of the pipeline in the "Optimized modular voxel characters" report): the skeleton glb is spawned once per player through `WorldAssetRoot`, the parts of its look become rigid children of the bones, and one shared `AnimationGraph` drives every character from its simulated motion.
-  - uses: `game_content::character`, `character::animation`, `character::assets`, `character::material`, `character::spawn`
+  - uses: `game_content::character`, `character::animation`, `character::assets`, `character::material`, `character::spawn`, `content`
   - used by: `(crate root)`, `character::assets`, `character::spawn`
 - **`character::animation`** `crates/game_client/src/character/animation.rs`: Drives every character's clips from its simulated motion (`SimVel`, `MoveState`, both replicated, so remote players animate like the local one), with one `AnimationGraph` shared by all characters (`many_foxes` pattern) and `AnimationTransitions` crossfades.
   - uses: `game_sim::physics::movement`, `game_sim::physics::player`, `character::assets`, `units`
   - used by: `character`, `character::assets`, `character::spawn`, `settings::layer`, `settings::sections`
 - **`character::assets`** `crates/game_client/src/character/assets.rs`: Loads the character models through the asset server (its root is the content dir, see `main.rs`), then, once every glb is loaded, builds what each spawn reuses: the skeleton scene, the shared animation graph and the meshes of the default look, each with the shared toon material of its glTF material (`super::material`).
-  - uses: `game_content::pack`, `character`, `character::animation`, `character::material`
+  - uses: `character`, `character::animation`, `character::material`
   - used by: `character`, `character::animation`, `character::spawn`
 - **`character::material`** `crates/game_client/src/character/material.rs`: The characters' toon material (step P7 of `reports/Rendering performance.md`, pipeline of `reports/Optimized modular voxel characters.md`): Bevy's `StandardMaterial` as the glTF loader imports it (base colour texture with its NEAREST sampler, alpha mode, culling), extended with the shared toon lighting's `ToonLook` and lit by `character.wesl` through `toon_shade`, like the terrain.
   - uses: `toon`, `toon::lighting`
@@ -464,8 +464,8 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `game_protocol::command`, `game_protocol::command::text`
   - used by: `console`
 - **`content`** `crates/game_client/src/content.rs`: Loading the game content from disk.
-  - uses: `game_voxel::registry`, `game_content::appearance`, `game_content::blocks`, `game_content::character`, `game_content::listing`, `game_content::pack`, `terrain::textures`
-  - used by: `settings`, `game_client (bin)`, `game`
+  - uses: `game_voxel::registry`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::packs`, `game_content::character`, `game_content::listing`, `game_content::pack`, `terrain::textures`
+  - used by: `(crate root)`, `character`, `settings`, `game_client (bin)`, `game`
 - **`coords`** `crates/game_client/src/coords.rs`: The grid's integer coordinates in Bevy's world space (`Vec3`, one unit = one block), for rendering, gizmos and aiming only: the simulation never reads them back.
   - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`
   - used by: `debug::views`, `net::players`, `player::aim`, `player::control`, `terrain::chunks`

@@ -23,17 +23,44 @@ pub fn load_core_registry() -> anyhow::Result<BlockRegistry> {
     Ok(registry)
 }
 
-/// The modular humanoid of the core pack (`<content_dir>/core/characters/humanoid.ron`). Its
-/// models are loaded later through Bevy's asset server, rooted at the same `content_dir`
-/// ([`build_app`](crate::build_app)).
-pub fn load_humanoid(content_dir: &Path) -> anyhow::Result<CharacterDef> {
+/// The player's character and the pack it comes from: its models are paths inside that pack.
+#[derive(Clone, Debug)]
+pub struct PlayerCharacter {
+    pub pack: String,
+    pub def: CharacterDef,
+}
+
+/// The player character of the content folder's game pack (ADR 0039 amendment: the game pack's
+/// `pack.ron` names it, `player_character: "humanoid"` for `<pack>/characters/humanoid.ron`;
+/// engine code never does). Its models are loaded later through Bevy's asset server, rooted
+/// at the same `content_dir` ([`build_app`](crate::build_app)). With several game packs, the
+/// client cannot know the world's before the handshake: an error until a second game exists.
+pub fn load_player_character(content_dir: &Path) -> anyhow::Result<PlayerCharacter> {
+    let mut manifests = Vec::new();
+    for id in pack_folders(content_dir)? {
+        let path = content_dir.join(&id).join("pack.ron");
+        let manifest = game_content::parse_manifest(&read_file(&path)?)
+            .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
+        manifests.push(manifest);
+    }
+    let game = game_content::game_pack_of(&manifests)
+        .with_context(|| format!("choosing the game pack of {}", content_dir.display()))?;
+    let name = game.player_character.as_deref().with_context(|| {
+        format!(
+            "the game pack `{}` names no `player_character` in its pack.ron",
+            game.id
+        )
+    })?;
     let path = content_dir
-        .join(CORE_PACK_ID)
-        .join("characters/humanoid.ron");
-    let source =
-        std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
-    game_content::load_character(&path.display().to_string(), &source)
-        .with_context(|| format!("loading {}", path.display()))
+        .join(&game.id)
+        .join("characters")
+        .join(format!("{name}.ron"));
+    let def = game_content::load_character(&path.display().to_string(), &read_file(&path)?)
+        .with_context(|| format!("loading {}", path.display()))?;
+    Ok(PlayerCharacter {
+        pack: game.id.clone(),
+        def,
+    })
 }
 
 /// The block appearances and textures of every pack of `content_dir` (`<pack>/assets/`, ADR
@@ -261,14 +288,15 @@ mod tests {
         );
     }
 
-    /// The humanoid comes from the folder it is given (the `game` binary passes the server's
+    /// The player character comes from the folder it is given (the `game` binary passes the server's
     /// `content_dir`), not from the client's own default.
     #[test]
-    fn the_humanoid_is_read_from_the_given_content_dir() {
+    fn the_player_character_is_read_from_the_given_content_dir() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
-        load_humanoid(content).unwrap();
+        let character = load_player_character(content).unwrap();
+        assert_eq!(character.pack, CORE_PACK_ID);
         let missing = Path::new("no_such_content_dir");
-        let error = format!("{:#}", load_humanoid(missing).unwrap_err());
+        let error = format!("{:#}", load_player_character(missing).unwrap_err());
         assert!(error.contains("no_such_content_dir"), "{error}");
     }
 
