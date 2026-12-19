@@ -82,7 +82,7 @@ Chosen option: **2**.
 - Open: the configuration key naming the default game pack in `server.ron`, and whether solo's world creation screen offers a choice when several game packs are present (later, with a second game).
 - References: ADR 0009, 0011 (packs, order, namespaces), 0020 (locked world settings), 0031 (capabilities), 0033 (B1-4b, B1-4c), 0037 (missing content); `docs/ROADMAP.md` A6 and F05; Luanti's engine and games split (`doc/lua_api.md`, games as mod collections).
 
-## Amendment (2026-12-19, Proposed): how the pack set reaches every loader
+## Amendment (2026-12-19, Accepted by the owner the same day): how the pack set reaches every loader
 
 The inventory of step E2 (every place that loads content today) found five points the decision above leaves open. Proposed answers:
 
