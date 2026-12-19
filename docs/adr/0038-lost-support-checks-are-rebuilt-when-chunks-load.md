@@ -1,8 +1,8 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted
 date: 2026-12-19
-decision-makers: the owner
+decision-makers: the owner (accepted 2026-12-19)
 consulted: research `reports/Rattrapage des supports perdus.md` (three research agents, a report writer), the owner's audit V4 (V4-2, F03-B)
 ---
 

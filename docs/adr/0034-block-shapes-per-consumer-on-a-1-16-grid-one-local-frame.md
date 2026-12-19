@@ -227,3 +227,10 @@ blocks, fences of different groups do not join, gates wait for an interaction ed
   VoxelShapes, Luanti node boxes), `reports/Block states B1.md` (per-state columns, Azalea's
   class byte, derived connections), the owner's audit D04 and F04, `reports/Slab placement
   study.md`. Versions not verified again for this ADR.
+
+## Amendment of 2026-12-19 (ADR 0038): content changes act at the next load
+
+A block that no longer stands after a content change (a pack narrowing its support rule, or an
+ADR 0037 removal taking its support) no longer waits for its support's next change: the owed
+support checks are rebuilt when its chunk next loads, and it falls then, through the normal
+break path. The count is logged at start-up and reported by `cargo xtask world-check`.
