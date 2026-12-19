@@ -1094,8 +1094,8 @@ fn slabs_of_two_materials_share_a_cell() {
 
 /// Step M3: the part a hit lands on, and what breaking it leaves. On a mixed cell (stone
 /// below, oak above) a side hit picks the half by height, the top hit the upper half; the
-/// plane between them goes to the lower (the first part, on both machines); a hit on no part
-/// is refused; a single cell breaks whole.
+/// band just above the plane between them (128, the client rounding down) goes to the upper
+/// (review of V4-4a); a hit on no part is refused; a single cell breaks whole.
 #[test]
 fn a_hit_names_the_part_it_breaks() {
     let scene = Scene::new();
@@ -1110,7 +1110,9 @@ fn a_hit_names_the_part_it_breaks() {
     let r = &scene.registry;
     assert_eq!(part_at(r, cell, Face::PosX, [255, 64, 128]), Some(stone));
     assert_eq!(part_at(r, cell, Face::PosX, [255, 200, 128]), Some(oak));
-    assert_eq!(part_at(r, cell, Face::PosX, [255, 128, 128]), Some(stone));
+    // 128 is the band just above the seam (the client rounds down): the upper half.
+    assert_eq!(part_at(r, cell, Face::PosX, [255, 128, 128]), Some(oak));
+    assert_eq!(part_at(r, cell, Face::PosX, [255, 127, 128]), Some(stone));
     assert_eq!(part_at(r, cell, Face::PosY, [128, 255, 128]), Some(oak));
     assert_eq!(part_at(r, cell, Face::NegY, [128, 0, 128]), Some(stone));
     assert_eq!(
@@ -1496,8 +1498,9 @@ fn a_mixed_cell_written_beside_a_fence_checks_the_arm_it_grows() {
 }
 
 /// Audit V4-4a: near the seam of a mixed cell, the part the hit point is in wins; the
-/// tolerance only helps when the point is in neither (just past an edge). On the seam itself
-/// (128) the low side's part, on both machines. Every seam axis (a horizontal pair, a
+/// tolerance only helps when the point is in neither (just past an edge). The client rounds
+/// its hit down, so 128 is the band just above a half-height seam: the high side's part (127
+/// the low side's), on both machines. Every seam axis (a horizontal pair, a
 /// north-south and an east-west vertical pair), every face the seam crosses, both materials
 /// on each side.
 #[test]
@@ -1525,7 +1528,7 @@ fn a_hit_near_the_seam_names_the_part_it_is_in() {
                 for (value, expected) in [
                     (123, low),
                     (127, low),
-                    (128, low),
+                    (128, high),
                     (129, high),
                     (132, high),
                     (133, high),

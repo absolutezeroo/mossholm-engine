@@ -192,9 +192,10 @@ fn paired_with(registry: &BlockRegistry, there: BlockId, incoming: BlockId) -> O
 /// The part of `cell` a hit on `face` lands on (step M3): the part whose selection holds the
 /// hit on that face exactly across it (the tolerance only on the face's depth), else the
 /// first within [`HIT_TOLERANCE`] across too (a hit just past an edge); none when it lands on
-/// no part. On the plane between two halves both hold it: the first (the low side's) is
-/// taken, on both machines alike. Exact first (audit V4-4a): with the tolerance alone, the
-/// lower half also took hits up to 4/256 above the seam, aimed at the upper one.
+/// no part. Exactly is half-open, `min <= hit < max` in 1/256: the client's hit is rounded
+/// down (`hit_fraction`), so 128 is the band just above a seam at half height, the upper
+/// half's (review of V4-4a). Exact first (audit V4-4a): with the tolerance alone, the lower
+/// half also took hits up to 4/256 above the seam, aimed at the upper one.
 #[must_use]
 pub fn part_at(registry: &BlockRegistry, cell: Cell, face: Face, hit: [u8; 3]) -> Option<BlockId> {
     cell.parts()
@@ -299,6 +300,9 @@ pub(super) fn hit_on_selection(selection: &Shape, face: Face, hit: [u8; 3]) -> b
 /// [`hit_on_selection`] with `across` as the tolerance across the face (its depth keeps
 /// [`HIT_TOLERANCE`]).
 fn hit_on(selection: &Shape, face: Face, hit: [u8; 3], across: i32) -> bool {
+    if across == 0 {
+        return hit_in(selection, face, hit);
+    }
     let (axis, positive) = face_axis(face);
     // Sixteenths to 1/256, the cell's far side written 255.
     let units = |sixteenths: u8| (i32::from(sixteenths) * 16).min(255);
@@ -314,6 +318,28 @@ fn hit_on(selection: &Shape, face: Face, hit: [u8; 3], across: i32) -> bool {
             units(one.min[other]) - across <= value && value <= units(one.max[other]) + across
         };
         near(hit[axis], plane) && (0..3).filter(|&other| other != axis).all(within)
+    })
+}
+
+/// Whether `hit` lies on `face` of one of `selection`'s boxes (its depth within
+/// [`HIT_TOLERANCE`]) and inside the box across it, half-open: `min <= hit < max` in 1/256,
+/// as the client's rounded-down hit means.
+fn hit_in(selection: &Shape, face: Face, hit: [u8; 3]) -> bool {
+    let (axis, positive) = face_axis(face);
+    let raw = |sixteenths: u8| i32::from(sixteenths) * 16;
+    selection.boxes().iter().any(|one| {
+        let plane = raw(if positive {
+            one.max[axis]
+        } else {
+            one.min[axis]
+        })
+        .min(255);
+        let depth = (i32::from(hit[axis]) - plane).abs() <= HIT_TOLERANCE;
+        depth
+            && (0..3).filter(|&other| other != axis).all(|other| {
+                let value = i32::from(hit[other]);
+                raw(one.min[other]) <= value && value < raw(one.max[other])
+            })
     })
 }
 
