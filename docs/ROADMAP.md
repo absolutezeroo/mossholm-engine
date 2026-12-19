@@ -173,6 +173,24 @@ moves; never drop a line.
 | F12.1 | First batch for an agent: a read-only pass on O01 and O02 (valid pack then a missing texture, two packs, slab and partial support, a state changed between click and confirmation, diagnostics disabled) | Done (2026-12-17): `reports/Development tools O01 O02 first pass.md` (what is answered today, the first missing piece and its capture point per case, five batches proposed: O01-a, O01-b, O02-a, O02-b, O02-c) |
 | F12.2 | Keep a trace between audit versions (`CONTINUITE.md`, `verifier.py`) | The owner's procedure for the audit's own versions; nothing in the engine |
 
+## Owner's foundations audit V4: follow-up
+
+`docs/MOSSHOLM_V4/` (the owner's audit of 2026-12-19, at `39874fd`; read `V4_SEULE.md` first;
+its four test patches are proposals, not applied). Order agreed with the owner on 2026-12-19:
+the step-up first (done), then the seam defects, then V4's priorities 1, 2 and 5, then 3. Same
+rule as V3: update a line when it moves, never drop one.
+
+| Item | What it asks | Status |
+|---|---|---|
+| V4-1 Saves | A mixed cell whose material left the pack makes its chunk unreadable (`InvalidCell`, quarantine; at the spawn, a world that does not start): a read-only compatibility check naming the cell and both keys, before opening a world with a changed pack; strict validation kept | Planned after the seam defects; until then, no slab block is removed or renamed from the pack; before new woods. Patch `sauvegarde.patch` characterises today's behaviour |
+| V4-2 Supports | Support checks lost to a stop, a limit or an unloaded border caught up on load (index per chunk, cursor under budget), the same blocks standing after a restart with budgets 1, 8, 64 | Planned after V4-1 (the "catch-up of lost support checks" of finishing the blocks) |
+| V4-3 Network | The largest two-layer message through the real transport of the integration test, in order | Planned last (coverage: no failure observed). Patch `reseau.patch` |
+| V4-4a Seam aim | Near a mixed slab's seam the lower half wins up to 132/256: prefer the part containing the point exactly, then the tolerance; shared by outline, prediction and server | Planned next |
+| V4-4b Seam faces | Both meshers draw the two opaque faces inside a mixed cell (12 quads instead of 10) | Planned next. Patch `joint.patch` (an assertion failing before the fix) |
+| V4-5 Families tool | A failed `cargo xtask families` may leave outputs half written: plan, check, then publish | Planned with the next family change (the new woods) |
+| V4-6 Empty second layers | A second layer left all air after its last part is broken: measure (A to D) before changing anything | Waits: the measurement |
+| V4 version note | ADR 0036 says v15 while `PROTOCOL_VERSION` is 14 with the changes folded into the unreleased v14 | Planned with V4-4: correct the ADR's text (v14 never shipped) |
+
 ## Phase 5: items and the first gameplay
 
 | Step | What | Depends on |
