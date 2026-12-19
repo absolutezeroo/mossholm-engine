@@ -185,6 +185,11 @@ blocks, fences of different groups do not join, gates wait for an interaction ed
   never join and no rule reads a cell two away. An unknown neighbour (not loaded) counts as not
   connected; a placeholder of a removed pack offers full faces (the audit's D05), so arms stay
   toward it.
+- **A group names a material class, never a species** (the owner's rule of 2026-12-19: stone
+  joins everything that is stone, wood every kind of wood): every wooden fence (oak, spruce,
+  birch...) is in one group, every stone one (stone, cobblestone...) in another; the panes and
+  walls of a class will join its group. A pack adding a wood joins the wooden group, which is
+  witness T4.
 - **Variants**: a type writes `connected(post: boxes([..]), arm: boxes([..]), full_faces: ..)`
   in its local frame (the arm toward the front, north); the loader compiles the 16 variants by
   **concatenating** the post and the arm turned toward each connected side (never `union`,
