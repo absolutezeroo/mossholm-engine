@@ -28,11 +28,12 @@ Show the command you ran and its output before saying "it passes".
 | insta snapshots | `cargo insta test --check`; never run `cargo insta accept`: review is done by a human |
 | Dependency rules | `cargo xtask deps-check` |
 | Environment read only by the config layers (INV-22) | `cargo xtask env-check` |
+| Engine code names only the engine pack's built-ins (INV-16, ADR 0039) | `cargo xtask engine-names` |
 | Versioned protocol | `cargo xtask protocol-check origin/main` |
 | Default config files | `cargo xtask config-template` (check: `--check`) |
 | Code map (`docs/CODEMAP.md` + interactive graph `target/codemap/index.html`) | `cargo xtask codemap` (check: `--check`) |
 | Licenses / CVEs | `cargo deny check` |
-| Full CI locally | `cargo xtask ci` (fmt, clippy, nextest, clippy + debug tests with the dev feature `debug_remote`, clippy + config tests of the `load_test` build in `target/load-test` (ADR 0030), doctests, deny, deps-check, env-check, sync-skills, config-template, codemap, families --check); `protocol-check` needs a base branch, run it separately |
+| Full CI locally | `cargo xtask ci` (fmt, clippy, nextest, clippy + debug tests with the dev feature `debug_remote`, clippy + config tests of the `load_test` build in `target/load-test` (ADR 0030), doctests, deny, deps-check, env-check, engine-names, sync-skills, config-template, codemap, families --check); `protocol-check` needs a base branch, run it separately |
 | Fly benchmark (frame pacing, two builds) | `cargo build -p game --profile profiling --features debug_remote`, then `cargo xtask fly-bench target/profiling/game.exe --label a` (one per build, alternately), then `cargo xtask fly-bench --compare target/fly-bench/fly-a-*.jsonl target/fly-bench/fly-b-*.jsonl`; skill `debug-running-game` |
 | Menu loop on the real game (title, Solo, New world, Play, leave, Play again, Delete, Quit; screenshots) | `cargo build -p game --features debug_remote`, then `cargo xtask menu-check target/debug/game.exe` (opens the window about a minute: ask first); skill `debug-running-game` |
 | Load test (ADR 0030: the `load_test` server and the bots, profiling build in `target/load-test`, pinned to separate cores, a verdict) | `cargo xtask load-test --bots 100 --threads 8 --seconds 180 --label crowd` (`--dry-run` shows the plan; the run folder is `target/load-test/runs/`); uses most of the CPU for minutes: ask first |
@@ -81,7 +82,7 @@ The details, and how each rule is checked, are in `docs/INVARIANTS.md`. The numb
 7. **Item/currency operations = a single SQL transaction.** Never "remove from A" then "add to B" in two writes.
 8. **Nothing blocking in the tick** (DB, files, heavy compression): go through async tasks or channels.
 9. **Network/persisted identifiers = our newtypes** (`PlayerId`, `ItemId`, `ChunkPos`…), never `bevy::Entity`.
-10. **Content as data, mod code on the server side.** Blocks and items come from packs (`core` included); only `BlockId::AIR` is fixed and a world id is never reused. The server never sends code to the client (ADR 0009 to 0013).
+10. **Content as data, mod code on the server side.** Blocks and items come from packs (`core` included); only `BlockId::AIR` is fixed and a world id is never reused. Engine code never names game content: only the engine pack's built-ins, `mossholm:air` and the `mossholm.` keys (ADR 0039, `cargo xtask engine-names`). The server never sends code to the client (ADR 0009 to 0013).
 11. **Every tunable in a validated config file** (ADR 0020, INV-22): code default < RON file of its scope (`server.ron`, world `world.ron` locked at creation, pack, client `client.ron`) < allowlisted `VOXEL_*` variable < command line. Never a new `std::env::var` or a tunable `const` outside the config layer; no secret in a config file or a log.
 12. **The server's cost follows player activity, never the loaded world** (ADR 0029, INV-30). No random ticks or sweeps over loaded blocks; a lasting process (growth, spoilage, cooling) is caught up, bounded, when observed or loaded; block updates come from events through a budgeted queue. Servers target 100 players with ease, 1000 as the goal: never raise `MAX_PLAYERS` without a load test.
 

@@ -9,7 +9,7 @@
 mod html;
 mod markdown;
 mod model;
-mod source;
+pub(crate) mod source;
 
 use std::fs;
 

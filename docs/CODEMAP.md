@@ -91,8 +91,8 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 
 - **`(crate root)`** `crates/xtask/src/main.rs`
-  - uses: `codemap`, `content_report`, `env_check`, `families`, `fly_bench`, `json`, `load_test`, `menu_check`, `target_gc`, `world_check`
-  - used by: `codemap`, `codemap::model`, `content_report`, `env_check`, `families`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `load_test`, `menu_check`, `target_gc`, `world_check`
+  - uses: `codemap`, `content_report`, `engine_names`, `env_check`, `families`, `fly_bench`, `json`, `load_test`, `menu_check`, `target_gc`, `world_check`
+  - used by: `codemap`, `codemap::model`, `content_report`, `engine_names`, `env_check`, `families`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `load_test`, `menu_check`, `target_gc` and 1 more
 - **`codemap`** `crates/xtask/src/codemap.rs`: `cargo xtask codemap --check`: a map of the code, generated from the sources so that it cannot drift.
   - uses: `(crate root)`, `codemap::html`, `codemap::markdown`, `codemap::model`, `json`
   - used by: `(crate root)`
@@ -106,13 +106,16 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - uses: `(crate root)`, `codemap::source`, `json`
   - used by: `codemap`, `codemap::html`, `codemap::markdown`
 - **`codemap::source`** `crates/xtask/src/codemap/source.rs`: What the code map reads from one Rust file, by a text scan (xtask stays dependency-free, so no `syn`): the first sentence of its `//!` doc, the child modules it declares, its `use` statements and the module paths it names inline (`crate::a::b`, `super::x`, `other::y`).
-  - used by: `codemap::model`
+  - used by: `codemap::model`, `engine_names`
 - **`content_report`** `crates/xtask/src/content_report.rs`: `cargo xtask content-report`: the content report of a pack, off-game (owner's audit V3, D05, D11 and D12's O01): ids, preimage bytes, longest keys and texture layers against their caps, per block type and per state, with each type's file, what changed since a report written earlier, and the server's start-up checks (appearances, `worldgen.ron`, the registry snapshot; a failed one exits non-zero).
   - uses: `(crate root)`
   - used by: `(crate root)`, `families`, `world_check`
+- **`engine_names`** `crates/xtask/src/engine_names.rs`: `cargo xtask engine-names`: the engine names only its own built-ins (INV-16, ADR 0039).
+  - uses: `(crate root)`, `codemap::source`, `env_check`
+  - used by: `(crate root)`
 - **`env_check`** `crates/xtask/src/env_check.rs`: `cargo xtask env-check`: the mechanical part of INV-22 (ADR 0020).
   - uses: `(crate root)`
-  - used by: `(crate root)`
+  - used by: `(crate root)`, `engine_names`
 - **`families`** `crates/xtask/src/families.rs`: `cargo xtask families --pack DIR --check` (the owner's audit D05): writes the block and appearance files of the pack's families (`<pack>/families/*.ron`) or checks them, through `game_content`'s `families` example (this crate is std only, it cannot expand nor load a pack), as `content-report` does.
   - uses: `(crate root)`, `content_report`
   - used by: `(crate root)`

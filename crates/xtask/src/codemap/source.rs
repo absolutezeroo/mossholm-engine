@@ -345,7 +345,7 @@ fn lex(text: &str) -> Vec<String> {
 }
 
 /// Just after the (possibly nested) block comment opening at `start`.
-fn block_comment_end(chars: &[char], start: usize) -> usize {
+pub(crate) fn block_comment_end(chars: &[char], start: usize) -> usize {
     let mut depth = 0usize;
     let mut i = start;
     while let Some(&c) = chars.get(i) {
@@ -367,7 +367,7 @@ fn block_comment_end(chars: &[char], start: usize) -> usize {
 }
 
 /// Just after the `"` closing a string whose content starts at `start`.
-fn string_end(chars: &[char], start: usize) -> usize {
+pub(crate) fn string_end(chars: &[char], start: usize) -> usize {
     let mut i = start;
     while let Some(&c) = chars.get(i) {
         match c {
@@ -381,7 +381,7 @@ fn string_end(chars: &[char], start: usize) -> usize {
 
 /// `start` is just after `r`/`br`/`cr`: `#`* `"` ... `"` `#`*. `None` if it is not a raw
 /// string after all (`r#ident`, a raw identifier).
-fn raw_string_end(chars: &[char], start: usize) -> Option<usize> {
+pub(crate) fn raw_string_end(chars: &[char], start: usize) -> Option<usize> {
     let mut i = start;
     let mut hashes = 0;
     while chars.get(i) == Some(&'#') {
@@ -403,7 +403,7 @@ fn raw_string_end(chars: &[char], start: usize) -> Option<usize> {
 
 /// At a `'`: skips a character literal (`'a'`, `'\n'`, `'\u{1F600}'`) or a lifetime / label
 /// (`'a`, `'static`, `'outer:`).
-fn quote_end(chars: &[char], start: usize) -> usize {
+pub(crate) fn quote_end(chars: &[char], start: usize) -> usize {
     match (chars.get(start + 1), chars.get(start + 2)) {
         (Some('\\'), _) => {
             // Past the backslash and the escaped character, then up to the closing quote.
