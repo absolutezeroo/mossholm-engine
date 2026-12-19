@@ -1,0 +1,148 @@
+---
+# Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
+status: Proposed
+date: 2026-12-19
+decision-makers: the owner
+consulted: research `reports/Suppression du contenu manquant.md` (agents), the owner's audit V4 (V4-1)
+---
+
+# ADR-0037: Missing content is removed after a verified backup, with consent bound to what is removed
+
+## Context and problem statement
+
+A world keeps the blocks of a pack that is gone as named placeholders (ADR 0009): solid,
+unbreakable, untouched, so putting the pack back restores them. The owner's audit V4 (V4-1)
+showed the other side: a mixed cell (ADR 0036) whose half is a placeholder is no valid cell, so
+its chunk is quarantined, and at the spawn the world does not start. Mods are coming (phase 6),
+and a player who removes one, or forgets to enable it, must not be left with a world that does
+not open or a world full of unbreakable placeholder cubes. On 2026-12-19 the owner decided:
+missing blocks are removed, after a backup, and only with consent; "in case the person forgot
+to enable the mod and opened their world, there is the backup".
+
+## Decision drivers
+
+- Never lose a build without a way back: a complete, verified backup before any write.
+- Never remove by accident: consent from a person, for the exact content removed.
+- A world always opens (or says exactly why not) once the player has chosen.
+- The rules that keep ids stable (INV-16: rows never rewritten, ids never reused) stay.
+- One code path for single player and the dedicated server; no cost in the tick (ADR 0029).
+
+## Considered options
+
+1. **Keep placeholders forever** (Luanti, Vintage Story, tModLoader): nothing is ever lost, but
+   mixed cells still block their chunks, and removed content stays as unbreakable cubes.
+2. **Remove silently at the next save** (NeoForge 1.21, Forge 1.20): no prompt, no backup;
+   players lose builds when a mod is missing by mistake.
+3. **Remove after a verified backup, with consent bound to what is removed** (Forge 1.12's
+   design, with its sticky server flag fixed).
+
+## Decision
+
+Chosen option: **3**, the owner's decision of 2026-12-19.
+
+- **Detection** at every world open, read-only, before anything is written: the world's block
+  table resolved against the loaded content (`assign_block_ids`, pure) gives the placeholders;
+  minus those already removed (a new `world_meta` key, `removed_blocks`) they are the **missing
+  content**: a set of ids, with their names.
+- **Consent**, for that exact set. Single player: the world list shows "Missing content: N
+  blocks from <packs>"; Play opens a panel naming the packs and a few blocks, saying they become
+  air and that a backup is made, with "Back up and remove" and "Cancel" (no "play anyway").
+  Dedicated server: it refuses to start, lists the missing content and prints the one command
+  that consents, `--remove-missing-content=<token>`, the token a short hash of the sorted
+  missing names. A token for another set is refused; with nothing missing it is ignored with a
+  warning. The option is **an action, not a setting**: command line only, never in
+  `server.ron` nor a `VOXEL_*` variable (so ADR 0020's layering does not apply), and a server
+  never waits on a console prompt.
+- **Backup** first, on a read-only connection, before the database is migrated or written:
+  `VACUUM INTO` (pure SQL, no `unsafe`) into `<world>/backups/<UTC stamp>-missing-content.tmp/`
+  with a copy of `world.ron` and a `backup.ron` manifest (reason, removed names and ids, row
+  counts, versions); verified (`quick_check`, row counts, migration version), then renamed
+  without `.tmp`. A folder without `.tmp` is always a complete, verified backup; a stale `.tmp`
+  is deleted. Any failure aborts the open with nothing written. Removal backups are never
+  pruned automatically.
+- **Removal**: every missing block becomes air; in a mixed cell the other half stays (a missing
+  first half lets the second become the single block, ADR 0036's normal form). Every affected
+  chunk is replayed (checkpoint and journal), cleaned, normalized and written back as a
+  checkpoint (which deletes its journal in the same transaction), with its revision advanced;
+  never an in-place `UPDATE` of journal rows (it would leave invalid pairs). In batches bounded
+  by bytes, each committed with a `world_meta` removal marker (the frozen set, the backup, a
+  cursor); after a crash the next open resumes without asking again and without a new backup.
+  The last batch removes the marker and adds the set to `removed_blocks`. Chunks without a
+  missing id are never written. Unreadable chunks are reported and left as they are.
+- **Ids**: the `block_names` rows stay (INV-16 unchanged): a removed id is never reused, and a
+  pack that comes back gets its ids back, not its blocks.
+- **Refused, never removed**: a world whose `world.ron` worldgen settings name a missing block
+  (the generator needs it); the message names the block and its pack.
+- **`cargo xtask world-check <world>`** (a `game_server` example, as `content-report`): the
+  same detection plus a full read-only scan (cells and chunks per missing block, mixed cells
+  with a missing half naming the cell and both keys, unreadable chunks, a pending marker, the
+  backups), non-zero when action is needed; it never migrates and refuses an open world.
+
+> Summary: in the context of packs and mods that come and go, facing worlds that no longer open
+> or keep unbreakable placeholders, we choose to remove missing content after a verified backup
+> and a consent bound to exactly what is removed, to keep every world openable and every
+> removal reversible by its backup, accepting that a pack put back after a removal restores its
+> ids but not its blocks.
+
+### Consequences
+
+- Positive: a world always opens or says why; a missing mod never costs a build without a
+  backup; a forgotten server flag never removes another pack's content.
+- Negative: removing then restoring a pack is no longer lossless once the removal is accepted
+  (the backup is the way back); a full read and partial rewrite of the world at that open
+  (minutes for a huge world, measured before shipping mods).
+- Amends **ADR 0009** (its placeholder paragraph and "removing then putting back a pack is
+  lossless": true until a removal is accepted), **ADR 0033** decision 3 (the table stays a
+  record; restoring after a removal restores ids, not states) and **ADR 0036** (how a mixed cell
+  loses a half). INV-16 is unchanged. The one-off rewrite is a maintenance pass confirmed by a
+  person before the tick, not a sweep (INV-30 and ADR 0029 unchanged).
+- Code: `game_voxel` (remove ids from a chunk's two layers, normalized), `game_content` (the
+  missing-content summary and its token), `game_persistence` (a backup module, read-only
+  peeks, a paged chunk-key read, a removal batch, `MetaKey`s `content_removal` and
+  `removed_blocks`, kill tests), `game_server` (`world/missing_content.rs`, called by both
+  binaries between `open_world` and `open_world_database`; the CLI option; the `world_check`
+  example), `game_client` and `game` (the list status, the panel, `Progress` phases), `xtask`
+  (`world-check`). Docs: GLOSSARY (missing content, content removal, world backup, removal
+  marker), ROADMAP rows D05, D09 and V4-1, `game_persistence`'s AGENTS.md (backups).
+
+### Confirmation
+
+Tests written first (`reports/Suppression du contenu manquant.md`, "Crash points"): a crash
+during the backup leaves only a `.tmp` and an untouched world; a crash between batches resumes
+without a second backup or prompt and ends equal to an uninterrupted run; a rerun is a no-op;
+a mixed cell whose first, second or both halves are missing ends in its normal form; journal
+rows are collapsed; a wrong or stale token is refused; a world open elsewhere is refused;
+the characterisation test `restored_mixed_cell_when_one_material_is_missing` is replaced. On
+the real binary, `cargo xtask menu-check` drives the panel. Called into question if a removal
+on a world of 100,000 chunks takes more than a few minutes (bench with `prefill_world`), or if
+players ask to keep placeholders instead (then a third button, never a silent default).
+
+## Pros and cons of the options
+
+### 1. Keep placeholders forever
+- Pro: nothing ever lost, the pack restores everything.
+- Con: mixed cells with a missing half still block their chunks (V4-1); worlds fill with
+  unbreakable cubes; the owner refused it.
+
+### 2. Remove silently
+- Pro: simplest; the world always opens.
+- Con: builds lost when a mod is merely forgotten, with no backup (NeoForge's complaints).
+
+### 3. Remove after a verified backup, consent bound to the set
+- Pro: always openable, always reversible by the backup, never by accident.
+- Con: the most code (backup, resumable rewrite, a panel, a CLI option); a long first open
+  after a removal.
+
+## Open points and references
+
+- Missing item types (ADR 0023) follow the same policy when items exist.
+- Pairs invalid while both ids still exist (a slab type turned into another shape): reported by
+  `world-check` only, out of scope here.
+- A free-space check before the backup (needs `fs4`), else rely on `SQLITE_FULL`.
+- Restoring a backup: manual steps documented now (close the game, replace `world.sqlite`,
+  delete `-wal`/`-shm`); a UI with D12/O04.
+- Two SQLite behaviours to pin by tests: `VACUUM INTO ?` with a bound path through sqlx 0.9.1,
+  and the backup's journal mode.
+- Research `reports/Suppression du contenu manquant.md` (Forge 1.12 `GameData`/`StartupQuery`,
+  NeoForge, Luanti, Vintage Story, tModLoader, Factorio; SQLite `lang_vacuum.html`,
+  `howtocorrupt.html`, `wal.html`); ADR 0009, 0020, 0029, 0033, 0036; INV-16, INV-22, INV-30.
