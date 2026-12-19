@@ -6,7 +6,9 @@
 //! steps shared with the `game` binary's integrated server are in the library (`startup.rs`).
 //!
 //! `game_server --print-config-template` writes the default `server.ron` to stdout and exits
-//! (`cargo xtask config-template` uses it).
+//! (`cargo xtask config-template` uses it). `--remove-missing-content=<token>` consents to
+//! removing a world's missing content (ADR 0037): the server refuses to open such a world
+//! without it and prints the token of exactly the blocks it would remove.
 
 use std::io::Write as _;
 use std::sync::Arc;
@@ -23,13 +25,26 @@ use lightyear::prelude::server::{NetcodeConfig, ServerUdpIo};
 use lightyear::prelude::{Linked, LocalAddr};
 
 fn main() -> anyhow::Result<()> {
-    match std::env::args().nth(1).as_deref() {
-        None => {}
-        Some("--print-config-template") => {
+    // `--remove-missing-content=<token>` (ADR 0037) is an action, never a setting: the command
+    // line only, bound to the exact missing blocks the token was printed for.
+    let mut consent = None;
+    for argument in std::env::args().skip(1) {
+        if argument == "--print-config-template" {
             std::io::stdout().write_all(ServerConfig::template()?.as_bytes())?;
             return Ok(());
         }
-        Some(other) => anyhow::bail!("unknown argument `{other}` (only --print-config-template)"),
+        match argument.strip_prefix("--remove-missing-content=") {
+            Some(token) => {
+                consent = Some(
+                    game_content::ConsentToken::parse(token)
+                        .context("--remove-missing-content")?,
+                );
+            }
+            None => anyhow::bail!(
+                "unknown argument `{argument}` (only --print-config-template and \
+                 --remove-missing-content=<token>)"
+            ),
+        }
     }
 
     // Before logging: the log filter is a setting. An invalid configuration stops here with
@@ -107,8 +122,15 @@ fn main() -> anyhow::Result<()> {
     let opened = game_server::open_world(&config, &content, &worldgen)?;
     // Then its database: the world's own block ids (ADR 0009). From here an error (`?`)
     // still flushes the database and unlocks the world (`WorldCloser`'s `Drop`).
+    // Missing content (ADR 0037) checked first: without consent such a world does not open
+    // and nothing is written to it; with it, backed up then removed.
     let game_server::OpenedStore { world, closer } =
-        game_server::open_world_database(&config, opened, &content)?;
+        game_server::missing_content::open_world_store(
+            &config,
+            opened,
+            &content,
+            consent.as_ref(),
+        )?;
     game_server::log_world(&world);
     game_server::insert_world_rules(&mut app, world.rules());
     game_server::insert_initial_admins(&mut app, &config, world.rules());

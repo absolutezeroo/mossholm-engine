@@ -140,6 +140,10 @@ const DB_BUSY_TIMEOUT_MS_RANGE: RangeInclusive<u32> = 0..=60_000;
 const DB_JOURNAL_SIZE_LIMIT_MIB_RANGE: RangeInclusive<u32> = 1..=4_096;
 /// Each read connection is a SQLite worker thread.
 const DB_READ_CONNECTIONS_RANGE: RangeInclusive<u32> = 1..=8;
+/// Bytes of rewritten chunks per transaction of a content removal (ADR 0037): a batch bounds
+/// the WAL, the memory and the work a crash loses.
+const DEFAULT_REMOVAL_BATCH_KIB: u32 = 8 * 1024;
+const REMOVAL_BATCH_KIB_RANGE: RangeInclusive<u32> = 64..=256 * 1024;
 /// Requests queued for the writer: below 16 a busy tick would refuse writes for nothing.
 const DB_QUEUE_CAPACITY_RANGE: RangeInclusive<usize> = 16..=65_536;
 
@@ -944,6 +948,14 @@ server_settings! {
         db_quick_check: bool = true, none,
             "Check the world database's integrity (PRAGMA quick_check, reads the whole file)\n\
              when the server starts; a damaged file stops the start.";
+        removal_batch_kib: u32 = DEFAULT_REMOVAL_BATCH_KIB, range(REMOVAL_BATCH_KIB_RANGE),
+            format!(
+                "When missing content is removed from a world (after its backup), the KiB of\n\
+                 rewritten chunks per transaction: a batch bounds the WAL file and the work a\n\
+                 crash loses. Range: {} to {}.",
+                REMOVAL_BATCH_KIB_RANGE.start(),
+                REMOVAL_BATCH_KIB_RANGE.end()
+            );
         log_filter: String = DEFAULT_LOG_FILTER.to_owned(), none then check_log_filter,
             "Log filter, tracing EnvFilter syntax (\"info\", \"info,game_server=debug\").\n\
              RUST_LOG, when set, adds its directives on top (dedicated server only).";
@@ -1610,6 +1622,13 @@ impl ServerConfig {
             queue_capacity: self.db_queue_capacity.value,
             quick_check: self.db_quick_check.value,
         }
+    }
+
+    /// Bytes of rewritten chunks per transaction of a content removal (ADR 0037).
+    pub fn removal_batch_bytes(&self) -> usize {
+        usize::try_from(self.removal_batch_kib.value)
+            .unwrap_or(usize::MAX)
+            .saturating_mul(1024)
     }
 
     /// What `bind_addr` reaches (INV-20), as checked by the validated load.

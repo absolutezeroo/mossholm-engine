@@ -1,0 +1,464 @@
+//! Missing content on real worlds (ADR 0037, "Crash points" of the research report): refused
+//! without consent or with another set's token, nothing written; removed after a backup;
+//! resumed from its marker; mixed cells; journals over clean checkpoints; a pack back; small
+//! batches.
+
+use std::fs;
+
+use game_content::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
+use game_persistence::{Checkpoint, JournalEdit, Outcome, Request, TickBatch, WorldProbe};
+use game_voxel::{ChunkPos, ChunkStorage, LocalPos};
+
+use super::*;
+use crate::open_world;
+use crate::test_support::{TempDir, core_pack, worlds_config};
+
+const EXTRAS: [&str; 2] = ["aaa.ron", "zzz.ron"];
+
+/// The shipped core blocks, plus `extra` ones.
+fn content(extra: &[&str]) -> BlockRegistry {
+    let mut files: Vec<(String, String)> = CORE_BLOCK_FILES
+        .iter()
+        .map(|(file, src)| ((*file).to_owned(), (*src).to_owned()))
+        .collect();
+    files.extend(
+        extra
+            .iter()
+            .map(|file| ((*file).to_owned(), "(color: (1, 2, 3))".to_owned())),
+    );
+    files.sort();
+    game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap()
+}
+
+fn opened(worlds: &TempDir) -> OpenedWorld {
+    let (pack_registry, pack) = core_pack();
+    open_world(&worlds_config(&worlds.0), &pack_registry, &pack).unwrap()
+}
+
+fn store(
+    worlds: &TempDir,
+    content: &BlockRegistry,
+    consent: Option<&ConsentToken>,
+) -> Result<OpenedStore, MissingContentError> {
+    open_world_store(&worlds_config(&worlds.0), opened(worlds), content, consent)
+}
+
+fn pos(x: i32) -> ChunkPos {
+    ChunkPos::new(x, 0, 3)
+}
+
+fn key(x: i32) -> ChunkKey {
+    ChunkKey::of(pos(x)).unwrap()
+}
+
+fn local(index: u16) -> LocalPos {
+    LocalPos::from_index(index).unwrap()
+}
+
+fn checkpoint(
+    x: i32,
+    blocks: &ChunkStorage,
+    parts: Option<&ChunkStorage>,
+    revision: u32,
+) -> Checkpoint {
+    let mut blocks = blocks.clone();
+    blocks.compact();
+    let parts = parts.map(|parts| {
+        let mut parts = parts.clone();
+        parts.compact();
+        parts
+    });
+    let message = chunk_data_at(pos(x), &blocks, parts.as_ref(), ChunkRevision(revision)).unwrap();
+    checkpoint_from(&message).unwrap()
+}
+
+fn commit(world: &mut LoadedWorld, batch: TickBatch) {
+    assert!(matches!(
+        world.database.0.call_blocking(Request::CommitTick(batch)),
+        Ok(Outcome::TickCommitted(_))
+    ));
+}
+
+/// A chunk read back: both layers replayed, its revision, its journal rows.
+fn read(world: &LoadedWorld, x: i32) -> (ChunkStorage, Option<ChunkStorage>, u32, usize) {
+    let stored = world.loads.0.load_blocking(key(x)).unwrap().unwrap();
+    let rows = stored.edits.len();
+    let Replayed { cells, revision } = replay(&stored).unwrap();
+    (cells.blocks, cells.parts, revision.0, rows)
+}
+
+/// A world made with the extra blocks: chunk 0 holds `aaa` in cell 1 and stone in cell 2,
+/// chunk 1 holds stone only, chunk 2 a clean checkpoint and a journal row writing `zzz`.
+/// Returns the ids of `aaa`, `zzz` and stone.
+fn world_with_extras(worlds: &TempDir) -> (BlockId, BlockId, BlockId) {
+    let with = content(&EXTRAS);
+    let OpenedStore { mut world, closer } = store(worlds, &with, None).unwrap();
+    let id = |name: &str| world.registry.id_of(name).unwrap();
+    let (aaa, zzz, stone) = (id("mossholm:aaa"), id("mossholm:zzz"), id("mossholm:stone"));
+    let mut chunk0 = ChunkStorage::default();
+    chunk0.set(local(1), aaa);
+    chunk0.set(local(2), stone);
+    let mut chunk1 = ChunkStorage::default();
+    chunk1.set(local(1), stone);
+    commit(
+        &mut world,
+        TickBatch {
+            checkpoints: vec![
+                checkpoint(0, &chunk0, None, 1),
+                checkpoint(1, &chunk1, None, 1),
+                checkpoint(2, &chunk1, None, 1),
+            ],
+            ..TickBatch::default()
+        },
+    );
+    commit(
+        &mut world,
+        TickBatch {
+            edits: vec![JournalEdit {
+                chunk: key(2),
+                revision: ChunkRevision(2),
+                local: local(9),
+                block: zzz,
+                second: BlockId::AIR,
+            }],
+            ..TickBatch::default()
+        },
+    );
+    drop(world);
+    closer.close().unwrap();
+    (aaa, zzz, stone)
+}
+
+fn database_bytes(worlds: &TempDir) -> Vec<u8> {
+    fs::read(worlds.0.join("default").join(DATABASE_FILE)).unwrap()
+}
+
+fn backups(worlds: &TempDir) -> Vec<PathBuf> {
+    match fs::read_dir(worlds.0.join("default").join(BACKUPS_DIR)) {
+        Ok(entries) => {
+            let mut found: Vec<PathBuf> = entries.map(|e| e.unwrap().path()).collect();
+            found.sort();
+            found
+        }
+        Err(_) => Vec::new(),
+    }
+}
+
+#[test]
+fn a_world_with_missing_content_does_not_open_without_its_token_and_nothing_is_written() {
+    let worlds = TempDir::new("missing", "refused");
+    world_with_extras(&worlds);
+    let before = database_bytes(&worlds);
+    let core = content(&[]);
+
+    let refused = store(&worlds, &core, None).unwrap_err();
+    let missing = refused.needs_consent_for().unwrap().clone();
+    assert_eq!(missing.block_names(), ["mossholm:aaa", "mossholm:zzz"]);
+    let text = refused.to_string();
+    assert!(
+        text.contains("mossholm:aaa") && text.contains(missing.token().as_str()),
+        "{text}"
+    );
+
+    // Another set's token: refused too.
+    let other = ConsentToken::parse("0123456789ab").unwrap();
+    let wrong = store(&worlds, &core, Some(&other)).unwrap_err();
+    assert!(matches!(wrong, MissingContentError::WrongToken { .. }));
+
+    assert_eq!(database_bytes(&worlds), before, "nothing written");
+    assert!(backups(&worlds).is_empty(), "no backup");
+    // The world still opens with its packs, unchanged.
+    let OpenedStore { world, closer } = store(&worlds, &content(&EXTRAS), None).unwrap();
+    assert_eq!(
+        read(&world, 0).0.get(local(1)),
+        world.registry.id_of("mossholm:aaa").unwrap()
+    );
+    drop(world);
+    closer.close().unwrap();
+}
+
+#[test]
+fn with_its_token_the_blocks_become_air_after_a_verified_backup() {
+    let worlds = TempDir::new("missing", "removed");
+    let (aaa, zzz, stone) = world_with_extras(&worlds);
+    let core = content(&[]);
+    let token = store(&worlds, &core, None)
+        .unwrap_err()
+        .needs_consent_for()
+        .unwrap()
+        .token();
+
+    let OpenedStore { mut world, closer } = store(&worlds, &core, Some(&token)).unwrap();
+    // Chunk 0: aaa gone, stone kept, at its next revision, no journal.
+    let (blocks, parts, revision, rows) = read(&world, 0);
+    assert_eq!(
+        (blocks.get(local(1)), blocks.get(local(2))),
+        (BlockId::AIR, stone)
+    );
+    assert_eq!((parts, revision, rows), (None, 2, 0));
+    // Chunk 1 never held one: never written.
+    assert_eq!(read(&world, 1).2, 1);
+    // Chunk 2: its journal wrote zzz over a clean checkpoint: collapsed into a checkpoint.
+    let (blocks, _, revision, rows) = read(&world, 2);
+    assert_eq!((blocks.get(local(9)), revision, rows), (BlockId::AIR, 3, 0));
+    assert_eq!(
+        world
+            .database
+            .0
+            .meta_blocking(MetaKey::RemovedBlocks)
+            .unwrap(),
+        Some(removed_text(&[aaa, zzz].into_iter().collect()))
+    );
+    assert_eq!(
+        world
+            .database
+            .0
+            .meta_blocking(MetaKey::ContentRemoval)
+            .unwrap(),
+        None
+    );
+    drop(world);
+    closer.close().unwrap();
+
+    // One backup, finished, holding the world as it was.
+    let found = backups(&worlds);
+    assert_eq!(found.len(), 1);
+    let folder = &found[0];
+    assert!(folder.to_string_lossy().ends_with("-missing-content"));
+    for file in [DATABASE_FILE, WORLD_FILE, "backup.ron"] {
+        assert!(folder.join(file).is_file(), "{file}");
+    }
+    let manifest = fs::read_to_string(folder.join("backup.ron")).unwrap();
+    assert!(manifest.contains("\"mossholm:aaa\""), "{manifest}");
+    let mut copy = WorldProbe::open(&folder.join(DATABASE_FILE))
+        .unwrap()
+        .unwrap();
+    assert!(
+        copy.block_names()
+            .unwrap()
+            .iter()
+            .any(|row| row.name == "mossholm:aaa")
+    );
+    copy.close().unwrap();
+
+    // Opened again without the packs: nothing missing any more, no token needed.
+    let OpenedStore { world, closer } = store(&worlds, &core, None).unwrap();
+    drop(world);
+    closer.close().unwrap();
+    assert_eq!(backups(&worlds).len(), 1);
+}
+
+/// A crash after the marker was written: the next open resumes, asks nothing, makes no second
+/// backup, and ends as an uninterrupted removal.
+#[test]
+fn an_interrupted_removal_resumes_without_asking_or_a_new_backup() {
+    let worlds = TempDir::new("missing", "resumed");
+    let (_, _, stone) = world_with_extras(&worlds);
+    let core = content(&[]);
+    let token = store(&worlds, &core, None)
+        .unwrap_err()
+        .needs_consent_for()
+        .unwrap()
+        .token();
+    // What a crash right after the marker leaves.
+    let world = opened(&worlds);
+    let plan = check_missing_content(&world, &core, Some(&token)).unwrap();
+    let RemovalPlan(Plan::Remove { marker, .. }) = plan else {
+        panic!("{plan:?}")
+    };
+    let OpenedStore { mut world, closer } =
+        open_world_database(&worlds_config(&worlds.0), world, &core).unwrap();
+    world
+        .database
+        .0
+        .set_meta_blocking(MetaKey::ContentRemoval, marker_text(&marker))
+        .unwrap();
+    drop(world);
+    closer.close().unwrap();
+    assert_eq!(backups(&worlds).len(), 1);
+
+    let OpenedStore { world, closer } = store(&worlds, &core, None).unwrap();
+    let blocks = read(&world, 0).0;
+    assert_eq!(
+        (blocks.get(local(1)), blocks.get(local(2))),
+        (BlockId::AIR, stone)
+    );
+    assert_eq!(read(&world, 2).0.get(local(9)), BlockId::AIR);
+    drop(world);
+    closer.close().unwrap();
+    assert_eq!(backups(&worlds).len(), 1, "no second backup");
+}
+
+/// A mixed cell keeps the half that remains, in its one form: a missing first half lets the
+/// second become the single block, a missing second half leaves the first, both leave air.
+#[test]
+fn a_mixed_cell_keeps_the_half_that_remains() {
+    let worlds = TempDir::new("missing", "mixed");
+    let with = content(&EXTRAS);
+    let OpenedStore { mut world, closer } = store(&worlds, &with, None).unwrap();
+    let id = |name: &str| world.registry.id_of(name).unwrap();
+    let (aaa, zzz, stone) = (id("mossholm:aaa"), id("mossholm:zzz"), id("mossholm:stone"));
+    let mut blocks = ChunkStorage::default();
+    let mut parts = ChunkStorage::default();
+    for (cell, first, second) in [
+        (1, aaa, stone),
+        (2, stone, aaa),
+        (3, aaa, zzz),
+        (4, stone, stone),
+    ] {
+        blocks.set(local(cell), first);
+        parts.set(local(cell), second);
+    }
+    commit(
+        &mut world,
+        TickBatch {
+            checkpoints: vec![checkpoint(0, &blocks, Some(&parts), 1)],
+            ..TickBatch::default()
+        },
+    );
+    drop(world);
+    closer.close().unwrap();
+
+    let core = content(&[]);
+    let token = store(&worlds, &core, None)
+        .unwrap_err()
+        .needs_consent_for()
+        .unwrap()
+        .token();
+    let OpenedStore { world, closer } = store(&worlds, &core, Some(&token)).unwrap();
+    let (blocks, parts, _, _) = read(&world, 0);
+    let cell = |i| {
+        (
+            blocks.get(local(i)),
+            parts.as_ref().map_or(BlockId::AIR, |p| p.get(local(i))),
+        )
+    };
+    assert_eq!(cell(1), (stone, BlockId::AIR));
+    assert_eq!(cell(2), (stone, BlockId::AIR));
+    assert_eq!(cell(3), (BlockId::AIR, BlockId::AIR));
+    assert_eq!(cell(4), (stone, stone));
+    drop(world);
+    closer.close().unwrap();
+}
+
+/// A pack back after its blocks were removed gets its ids back, not its blocks, and its ids
+/// leave `removed_blocks`: losing it again asks again.
+#[test]
+fn a_pack_back_after_a_removal_leaves_the_removed_ids_and_asks_again_if_lost() {
+    let worlds = TempDir::new("missing", "back");
+    let (aaa, _, _) = world_with_extras(&worlds);
+    let core = content(&[]);
+    let token = store(&worlds, &core, None)
+        .unwrap_err()
+        .needs_consent_for()
+        .unwrap()
+        .token();
+    let OpenedStore { world, closer } = store(&worlds, &core, Some(&token)).unwrap();
+    drop(world);
+    closer.close().unwrap();
+
+    // The packs back: same ids, no block came back, the ids no longer removed.
+    let with = content(&EXTRAS);
+    let OpenedStore { mut world, closer } = store(&worlds, &with, None).unwrap();
+    assert_eq!(world.registry.id_of("mossholm:aaa"), Some(aaa));
+    assert_eq!(read(&world, 0).0.get(local(1)), BlockId::AIR);
+    assert_eq!(
+        world
+            .database
+            .0
+            .meta_blocking(MetaKey::RemovedBlocks)
+            .unwrap(),
+        Some("[]".to_owned())
+    );
+    // A block of it placed again, then the pack lost again: missing content again.
+    let mut chunk = ChunkStorage::default();
+    chunk.set(local(5), aaa);
+    commit(
+        &mut world,
+        TickBatch {
+            checkpoints: vec![checkpoint(7, &chunk, None, 1)],
+            ..TickBatch::default()
+        },
+    );
+    drop(world);
+    closer.close().unwrap();
+    let again = store(&worlds, &core, None).unwrap_err();
+    assert_eq!(
+        again.needs_consent_for().unwrap().block_names(),
+        ["mossholm:aaa", "mossholm:zzz"]
+    );
+}
+
+#[test]
+fn a_token_for_a_world_missing_nothing_is_ignored() {
+    let worlds = TempDir::new("missing", "nothing");
+    world_with_extras(&worlds);
+    let token = ConsentToken::parse("0123456789ab").unwrap();
+    let OpenedStore { world, closer } = store(&worlds, &content(&EXTRAS), Some(&token)).unwrap();
+    drop(world);
+    closer.close().unwrap();
+    assert!(backups(&worlds).is_empty());
+}
+
+/// Batches of one chunk each: the cursor moves through every one, the result is the same.
+#[test]
+fn small_batches_remove_the_same_blocks() {
+    let worlds = TempDir::new("missing", "batches");
+    let (_, _, stone) = world_with_extras(&worlds);
+    let core = content(&[]);
+    let token = store(&worlds, &core, None)
+        .unwrap_err()
+        .needs_consent_for()
+        .unwrap()
+        .token();
+    let world = opened(&worlds);
+    let plan = check_missing_content(&world, &core, Some(&token)).unwrap();
+    let OpenedStore { mut world, closer } =
+        open_world_database(&worlds_config(&worlds.0), world, &core).unwrap();
+    let report = apply_removal(plan, &mut world, 1).unwrap();
+    assert_eq!(
+        report,
+        RemovalReport {
+            chunks_rewritten: 2,
+            cells_removed: 2,
+            chunks_skipped: 0
+        }
+    );
+    let blocks = read(&world, 0).0;
+    assert_eq!(
+        (blocks.get(local(1)), blocks.get(local(2))),
+        (BlockId::AIR, stone)
+    );
+    assert_eq!(
+        world
+            .database
+            .0
+            .meta_blocking(MetaKey::ContentRemoval)
+            .unwrap(),
+        None
+    );
+    drop(world);
+    closer.close().unwrap();
+}
+
+#[test]
+fn a_damaged_marker_refuses_the_world() {
+    for text in [
+        "{",
+        r#"{"format":2,"blocks":[[9,"a:b"]],"backup":"b","cursor":null,"skipped":0}"#,
+        r#"{"format":1,"blocks":[],"backup":"b","cursor":null,"skipped":0}"#,
+        r#"{"format":1,"blocks":[[9,"a:b"]],"backup":"b","cursor":3,"skipped":0}"#,
+    ] {
+        assert!(parse_marker(text).is_err(), "{text}");
+    }
+    let good = Marker {
+        format: MARKER_FORMAT,
+        blocks: vec![(9, "a:b".to_owned())],
+        backup: "b".to_owned(),
+        cursor: Some(key(4).get()),
+        skipped: 1,
+    };
+    assert_eq!(parse_marker(&marker_text(&good)), Ok(good));
+    assert!(parse_removed("[0]").is_err() && parse_removed("x").is_err());
+    assert_eq!(stamp("2026-12-19T15:30:07Z"), "20261219-153007");
+}

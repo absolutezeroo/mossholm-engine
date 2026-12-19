@@ -538,7 +538,10 @@ fn open_and_run(
     let world_name =
         game_server::world_store::display_name_or(&opened.meta.name, &config.world_name.value)
             .to_owned();
-    let OpenedStore { world, closer } = game_server::open_world_database(&config, opened, content)?;
+    // Missing content (ADR 0037): the single player's consent panel comes with step 7; until
+    // then such a world does not open and the title shows why.
+    let OpenedStore { world, closer } =
+        game_server::missing_content::open_world_store(&config, opened, content, None)?;
     game_server::log_world(&world);
     let ran = run_world(
         config, world, world_name, links, lan_ip, stop, progress, metrics,

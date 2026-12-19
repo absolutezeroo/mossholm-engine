@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use game_persistence::{ChunkKey, ChunkLoads, DbError, LoadAnswer, StoredChunk};
 use game_protocol::WorldToClient;
-use game_voxel::{BlockId, BlockRegistry, Cell, ChunkPos, ChunkStorage, LocalPos};
+use game_voxel::{BlockId, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
 
 use super::generation::{GenerationError, generate};
 use super::{ChunkGenerator, ChunkPayloadError, chunk_data_at};
@@ -213,28 +213,13 @@ pub(crate) fn restore(
     stored: StoredChunk,
     saved: &SavedBlocks,
 ) -> Result<(ChunkCells, WorldToClient), RestoreError> {
-    let mut chunk = stored.blob.decode().map_err(RestoreError::Undecodable)?;
-    let mut parts = match &stored.parts {
-        Some(parts) => Some(parts.decode().map_err(RestoreError::Undecodable)?),
-        None => None,
-    };
-    let mut revision = stored.revision;
-    for edit in &stored.edits {
-        chunk.set(edit.local, edit.block);
-        if edit.second != BlockId::AIR || parts.is_some() {
-            parts
-                .get_or_insert_with(ChunkStorage::default)
-                .set(edit.local, edit.second);
-        }
-        revision = edit.revision;
-    }
-    chunk.compact();
-    if let Some(layer) = &mut parts {
-        layer.compact();
-    }
-    if matches!(parts, Some(ChunkStorage::Uniform(BlockId::AIR))) {
-        parts = None;
-    }
+    let Replayed {
+        cells: ChunkCells {
+            blocks: chunk,
+            parts,
+        },
+        revision,
+    } = replay(&stored)?;
     for storage in std::iter::once(&chunk).chain(parts.as_ref()) {
         if let Some(block) = unknown_block(storage, saved) {
             return Err(RestoreError::UnknownBlock(block.0));
@@ -262,6 +247,49 @@ pub(crate) fn restore(
         },
         message,
     ))
+}
+
+/// A saved chunk's two layers once its journal is replayed, and the revision of its last row
+/// (or of its checkpoint).
+pub(crate) struct Replayed {
+    pub cells: ChunkCells,
+    pub revision: ChunkRevision,
+}
+
+/// The saved chunk's checkpoint decoded (bounded, like a network chunk) with its second layer,
+/// its journal rows replayed in order (both parts of each), compacted, a layer of air only
+/// dropped. Nothing is checked against a registry: [`restore`] does that, and the content
+/// removal (`missing_content.rs`) replays the cells it is about to fix.
+pub(crate) fn replay(stored: &StoredChunk) -> Result<Replayed, RestoreError> {
+    let mut chunk = stored.blob.decode().map_err(RestoreError::Undecodable)?;
+    let mut parts = match &stored.parts {
+        Some(parts) => Some(parts.decode().map_err(RestoreError::Undecodable)?),
+        None => None,
+    };
+    let mut revision = stored.revision;
+    for edit in &stored.edits {
+        chunk.set(edit.local, edit.block);
+        if edit.second != BlockId::AIR || parts.is_some() {
+            parts
+                .get_or_insert_with(ChunkStorage::default)
+                .set(edit.local, edit.second);
+        }
+        revision = edit.revision;
+    }
+    chunk.compact();
+    if let Some(layer) = &mut parts {
+        layer.compact();
+    }
+    if matches!(parts, Some(ChunkStorage::Uniform(BlockId::AIR))) {
+        parts = None;
+    }
+    Ok(Replayed {
+        cells: ChunkCells {
+            blocks: chunk,
+            parts,
+        },
+        revision,
+    })
 }
 
 /// A block id of `storage` that `saved` does not know, read from its palette (or every cell

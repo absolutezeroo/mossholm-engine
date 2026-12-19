@@ -63,6 +63,14 @@ pub use world::{
     WorldDatabaseError, WorldFolderError, WorldLimits, WorldLock, WorldRules, chunk_data,
     open_existing_world, open_world, open_world_database,
 };
+/// A world's missing content (ADR 0037): checked before its database opens, removed with
+/// consent after a verified backup.
+pub mod missing_content {
+    pub use crate::world::{
+        BACKUPS_DIR, MissingContentError, RemovalPlan, RemovalReport, apply_removal,
+        check_missing_content, open_world_store,
+    };
+}
 
 /// The world store the menus use (step M0-5): the worlds of a worlds folder listed, created
 /// and deleted, without Bevy.

@@ -39,13 +39,18 @@ impl ChunkKey {
     /// chunk inside the world, else [`DbError::Corrupt`] (the key walk of
     /// [`Request::ChunkKeys`](crate::Request::ChunkKeys)).
     pub(crate) fn from_db(table: &'static str, raw: i64) -> Result<Self, DbError> {
-        match Self::of(unpack(raw)) {
-            Some(key) if key.0 == raw => Ok(key),
-            _ => Err(DbError::corrupt(
+        Self::from_raw(raw).ok_or_else(|| {
+            DbError::corrupt(
                 table,
                 format!("chunk key {raw} is not a chunk of the world"),
-            )),
-        }
+            )
+        })
+    }
+
+    /// The key whose stored value ([`ChunkKey::get`]) is `raw`, if it is exactly the key of a
+    /// chunk inside the world (a value the caller kept, such as a removal's cursor).
+    pub fn from_raw(raw: i64) -> Option<Self> {
+        Self::of(unpack(raw)).filter(|key| key.0 == raw)
     }
 
     /// The value stored in the database.

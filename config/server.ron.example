@@ -298,6 +298,10 @@
     // Check the world database's integrity (PRAGMA quick_check, reads the whole file)
     // when the server starts; a damaged file stops the start.
     db_quick_check: true,
+    // When missing content is removed from a world (after its backup), the KiB of
+    // rewritten chunks per transaction: a batch bounds the WAL file and the work a
+    // crash loses. Range: 64 to 262144.
+    removal_batch_kib: 8192,
     // Log filter, tracing EnvFilter syntax ("info", "info,game_server=debug").
     // RUST_LOG, when set, adds its directives on top (dedicated server only).
     log_filter: "info,lightyear_udp::endpoint=warn",
