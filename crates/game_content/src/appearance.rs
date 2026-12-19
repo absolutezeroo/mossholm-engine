@@ -1282,13 +1282,14 @@ mod tests {
             found,
             [
                 unknown("cobblestone", 4),
-                unknown("cobblestone_slab", 5),
-                unknown("cobblestone_stairs", 5),
+                // Generated files (audit D05): two header lines before the appearance's own.
+                unknown("cobblestone_slab", 7),
+                unknown("cobblestone_stairs", 7),
             ]
         );
         assert_eq!(
             found[1].to_string(),
-            "content/mossholm/assets/blocks/cobblestone_slab.ron:5: textures: block \
+            "content/mossholm/assets/blocks/cobblestone_slab.ron:7: textures: block \
              `mossholm:cobblestone_slab`: unknown texture `cobblestone`, expected the file \
              `content/mossholm/assets/textures/blocks/cobblestone.png`"
         );

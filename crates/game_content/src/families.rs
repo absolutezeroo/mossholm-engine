@@ -200,8 +200,8 @@ pub fn expand(
     for (member, material, shape) in &members {
         let block = format!("{pack_id}:{member}");
         let first_line = format!(
-            "{GENERATED_MARKER} from {source}: material `{}`, shape `{}`. Edit the family, \
-             never this file.",
+            "{GENERATED_MARKER} from {source}:\n// material `{}`, shape `{}`. Edit the \
+             family, never this file.",
             material.name, shape.name
         );
         let change = family.overrides.iter().find(|o| &o.member == member);

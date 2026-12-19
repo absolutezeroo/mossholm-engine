@@ -1,0 +1,84 @@
+// The stone and wood families of the base pack (the owner's audit D05, report
+// `reports/Familles de blocs générées.md`): each material's slab and stairs. Format: `FamilyFile`
+// in crates/game_content/src/families.rs. The game never reads this file: `cargo xtask families`
+// writes each member's `blocks/<material>_<shape>.ron` and `assets/blocks/<material>_<shape>.ron`
+// from it (`cargo xtask ci` checks they match), so a change here is a change to those files. The
+// base blocks themselves (`cobblestone`, `stone`, `oak_planks`, `oak_log`) stay hand-written.
+(
+    materials: [
+        (
+            name: "cobblestone",
+            color: (119, 119, 123),
+            appearance: [r#"textures: all("cobblestone")"#, "random_rotation: [up, down]"],
+            appearance_comment: ["As cobblestone: only the top and bottom turn, sides stay upright."],
+        ),
+        (
+            name: "oak_log",
+            color: (158, 117, 69),
+            appearance: [
+                r#"textures: top_bottom_side(top: "oak_log_top", bottom: "oak_log_top", side: "oak_log_side")"#,
+            ],
+            appearance_comment: [
+                "As a standing log's lower half: the rings on top and bottom, the bark on the sides;",
+                "the client turns them with a vertical half (step B3-5c). No random rotation: the",
+                "bark grain follows the log.",
+            ],
+        ),
+        (
+            name: "oak_planks",
+            color: (162, 130, 78),
+            appearance: [r#"textures: all("oak_planks")"#],
+            appearance_comment: ["No random rotation: the planks' grain keeps one direction."],
+        ),
+        (
+            name: "stone",
+            color: (140, 145, 158),
+            appearance: [r#"textures: all("stone")"#, "random_rotation: [up, down]"],
+            appearance_comment: ["As stone: only the top and bottom turn, sides stay upright."],
+        ),
+    ],
+    shapes: [
+        (
+            name: "slab",
+            comment: [
+                "A slab (step B3-2b, ADR 0035): its shape is the lower half; placed as `bottom`, `top`",
+                "or, while sneaking on a side, a vertical half (step M1); a second half of the same",
+                "slab completes the cell as `double`, a half of another slab shares it (a mixed",
+                "cell, ADR 0036 amendment).",
+            ],
+            components: ["slab", "shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))"],
+        ),
+        (
+            name: "stairs",
+            comment: [
+                "Stairs (step B3-2b): a lower step across the whole cell and an upper step at the",
+                "back, in the block's local frame (front -Z, up +Y; ADR 0034). The front faces the",
+                "player who places it, so one walks up away from where it was placed; `half` turns",
+                "it upside down. `corners` (step B3-6a): next to other stairs it forms inner and",
+                "outer corners, made from this shape and chosen from its neighbours, never stored.",
+            ],
+            components: [
+                "orientable(family: horizontal)",
+                "half",
+                "corners",
+                "shape(collision: boxes([(0, 0, 0, 16, 8, 16), (0, 8, 8, 16, 16, 16)]))",
+            ],
+        ),
+    ],
+    members: [
+        ("cobblestone", ["slab", "stairs"]),
+        ("oak_log", ["slab"]),
+        ("oak_planks", ["slab"]),
+        ("stone", ["slab"]),
+    ],
+    overrides: [
+        (
+            member: "oak_log_slab",
+            comment: [
+                "A slab of oak log: the rings on its top and bottom, the bark on its sides; a",
+                "vertical half turns them with it (step B3-5c), a lying log cut in two. Placed and",
+                "shared as any slab (step B3-2b, ADR 0035; a mixed cell, ADR 0036 amendment).",
+            ],
+        ),
+    ],
+)
