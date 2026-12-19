@@ -85,8 +85,8 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 
 - **`(crate root)`** `crates/xtask/src/main.rs`
-  - uses: `codemap`, `content_report`, `env_check`, `fly_bench`, `json`, `load_test`, `menu_check`, `target_gc`
-  - used by: `codemap`, `codemap::model`, `content_report`, `env_check`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `load_test`, `menu_check`, `target_gc`
+  - uses: `codemap`, `content_report`, `env_check`, `families`, `fly_bench`, `json`, `load_test`, `menu_check`, `target_gc`
+  - used by: `codemap`, `codemap::model`, `content_report`, `env_check`, `families`, `fly_bench`, `fly_bench::analysis`, `fly_bench::rpc`, `load_test`, `menu_check`, `target_gc`
 - **`codemap`** `crates/xtask/src/codemap.rs`: `cargo xtask codemap --check`: a map of the code, generated from the sources so that it cannot drift.
   - uses: `(crate root)`, `codemap::html`, `codemap::markdown`, `codemap::model`, `json`
   - used by: `(crate root)`
@@ -103,9 +103,12 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - used by: `codemap::model`
 - **`content_report`** `crates/xtask/src/content_report.rs`: `cargo xtask content-report`: the content report of a pack, off-game (owner's audit V3, D05, D11 and D12's O01): ids, preimage bytes, longest keys and texture layers against their caps, per block type and per state, with each type's file, what changed since a report written earlier, and the server's start-up checks (appearances, `worldgen.ron`, the registry snapshot; a failed one exits non-zero).
   - uses: `(crate root)`
-  - used by: `(crate root)`
+  - used by: `(crate root)`, `families`
 - **`env_check`** `crates/xtask/src/env_check.rs`: `cargo xtask env-check`: the mechanical part of INV-22 (ADR 0020).
   - uses: `(crate root)`
+  - used by: `(crate root)`
+- **`families`** `crates/xtask/src/families.rs`: `cargo xtask families --pack DIR --check` (the owner's audit D05): writes the block and appearance files of the pack's families (`<pack>/families/*.ron`) or checks them, through `game_content`'s `families` example (this crate is std only, it cannot expand nor load a pack), as `content-report` does.
+  - uses: `(crate root)`, `content_report`
   - used by: `(crate root)`
 - **`fly_bench`** `crates/xtask/src/fly_bench.rs`: `cargo xtask fly-bench`: a reproducible flight through freshly streamed terrain, measured through the game's debug channel (ADR 0027), to compare two builds like with like (`reports/Rendering performance.md`, step P0).
   - uses: `(crate root)`, `fly_bench::analysis`, `fly_bench::rpc`, `json`

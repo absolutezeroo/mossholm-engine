@@ -29,6 +29,18 @@ pub fn run(args: &[String]) -> Result<()> {
     cargo(&command)
 }
 
+/// `value` as an absolute path: as is when it already is one, else against `cwd`.
+pub(crate) fn absolute(value: &str, cwd: &Path) -> String {
+    let path = PathBuf::from(value);
+    if path.is_absolute() {
+        path
+    } else {
+        cwd.join(path)
+    }
+    .display()
+    .to_string()
+}
+
 /// The example's arguments: each known option with its value, a relative path made absolute
 /// against `cwd` (the shell's folder, not the repository root cargo runs the example from).
 pub(crate) fn example_args(args: &[String], cwd: &Path) -> Result<Vec<String>> {
@@ -40,14 +52,8 @@ pub(crate) fn example_args(args: &[String], cwd: &Path) -> Result<Vec<String>> {
                 let value = args
                     .next()
                     .ok_or(format!("content-report: {flag} needs a path\n{USAGE}"))?;
-                let path = PathBuf::from(value);
-                let path = if path.is_absolute() {
-                    path
-                } else {
-                    cwd.join(path)
-                };
                 forwarded.push(flag.clone());
-                forwarded.push(path.display().to_string());
+                forwarded.push(absolute(value, cwd));
             }
             other => {
                 return Err(format!(

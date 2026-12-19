@@ -26,10 +26,12 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use game_content::{
-    ContentReport, LoadError, LoadedPack, ResolvedAppearances, compare_reports, folder_listing,
-    render_changes,
-};
+use game_content::{ContentReport, LoadError, LoadedPack, compare_reports, render_changes};
+
+#[path = "support/pack_files.rs"]
+mod pack_files;
+
+use pack_files::{load_appearances, read, read_folder};
 
 const USAGE: &str = "\
 content_report: the content report of a pack (ids, preimage bytes, longest keys, texture
@@ -172,25 +174,6 @@ fn run() -> Result<bool, String> {
     Ok(failed.is_empty())
 }
 
-/// The pack's strict appearance check (`load_core_appearances`), its error as shown.
-fn load_appearances(
-    pack: &Path,
-    pack_dir: &str,
-    loaded: &LoadedPack,
-) -> Result<ResolvedAppearances, String> {
-    let textures: Vec<String> = folder_listing(entries(&pack.join("assets/textures/blocks"))?)
-        .into_iter()
-        .map(|(name, _)| name)
-        .collect();
-    game_content::load_core_appearances(
-        pack_dir,
-        &loaded.registry,
-        &read_folder(&pack.join("assets").join("blocks"))?,
-        &textures,
-    )
-    .map_err(|e| e.to_string())
-}
-
 /// `worldgen.ron` checked against the pack's registry, as the server does at start-up (a
 /// missing file is an error there too).
 fn check_worldgen(pack: &Path, pack_dir: &str, loaded: &LoadedPack) -> Result<String, String> {
@@ -201,34 +184,4 @@ fn check_worldgen(pack: &Path, pack_dir: &str, loaded: &LoadedPack) -> Result<St
         Err(e @ LoadError::Worldgen(_)) => Err(format!("{pack_dir}/{e}")),
         Err(e) => Err(format!("{pack_dir}/worldgen.ron: {e}")),
     }
-}
-
-fn read(path: &Path) -> Result<String, String> {
-    std::fs::read_to_string(path).map_err(|e| format!("reading {}: {e}", path.display()))
-}
-
-/// The `(file name, contents)` pairs of a folder, as `game_server::startup` reads `blocks/`.
-fn read_folder(dir: &Path) -> Result<Vec<(String, String)>, String> {
-    folder_listing(entries(dir)?)
-        .into_iter()
-        .map(|(name, is_dir)| {
-            if is_dir {
-                return Ok((name, String::new()));
-            }
-            Ok((name.clone(), read(&dir.join(&name))?))
-        })
-        .collect()
-}
-
-/// The `(file name, is a folder)` pairs of `dir`, unsorted and unfiltered.
-fn entries(dir: &Path) -> Result<Vec<(String, bool)>, String> {
-    let listing = |e: std::io::Error| format!("listing {}: {e}", dir.display());
-    std::fs::read_dir(dir)
-        .map_err(listing)?
-        .map(|entry| {
-            let entry = entry.map_err(listing)?;
-            let name = entry.file_name().to_string_lossy().into_owned();
-            Ok((name, entry.path().is_dir()))
-        })
-        .collect()
 }
