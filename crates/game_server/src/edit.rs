@@ -522,6 +522,7 @@ impl FrameEdits {
         messages: &mut ChunkMessages,
         updates: &mut BlockUpdates,
         budget: usize,
+        catch_up_budget: usize,
     ) {
         // The cells whose needed face touches a direct change (step B3-5a), judged on the
         // frame's final world.
@@ -545,10 +546,22 @@ impl FrameEdits {
             };
             self.break_if_unsupported(world, registry, residency, caps, messages, updates, pos);
         }
+        // Then the checks owed by chunks that loaded (ADR 0038), with a budget of their own:
+        // never ahead of the players' cascades.
+        for _ in 0..catch_up_budget {
+            let Some(pos) = updates.catch_up.next() else {
+                break;
+            };
+            updates.catch_up.checks = updates.catch_up.checks.saturating_add(1);
+            if self.break_if_unsupported(world, registry, residency, caps, messages, updates, pos) {
+                updates.catch_up.breaks = updates.catch_up.breaks.saturating_add(1);
+            }
+        }
     }
 
-    /// Breaks the block at `pos` if it lost its support (`updates::unsupported`), within the
-    /// modified chunks' memory bound, and queues the cells standing on it.
+    /// Breaks the block at `pos` if it lost its support (`updates::support_of`), within the
+    /// modified chunks' memory bound, and queues the cells standing on it; whether it broke.
+    /// A cell whose needed neighbour is not loaded waits for it (`SupportCatchUp::park`).
     #[expect(
         clippy::too_many_arguments,
         reason = "the frame's world, rules and caches, each used by a break"
@@ -562,9 +575,14 @@ impl FrameEdits {
         messages: &mut ChunkMessages,
         updates: &mut BlockUpdates,
         pos: BlockPos,
-    ) {
-        if !unsupported(world, registry, pos) {
-            return;
+    ) -> bool {
+        match support_of(world, registry, pos) {
+            Support::Lost => {}
+            Support::Unknown(chunk) => {
+                updates.catch_up.park(pos, chunk);
+                return false;
+            }
+            Support::Nothing | Support::Stands => return false,
         }
         let chunk = pos.chunk();
         // The modified chunks' memory bound holds for breaks too: one that would modify a new
@@ -572,7 +590,7 @@ impl FrameEdits {
         // stands on changes.
         if !residency.is_modified(chunk) && residency.modified_len() >= caps.global {
             updates.capped = updates.capped.saturating_add(1);
-            return;
+            return false;
         }
         // Checked before the world changes, as for an edit (audit F02-A).
         if messages.revision(chunk).is_none() {
@@ -580,10 +598,10 @@ impl FrameEdits {
                 ?chunk,
                 "a loaded chunk has no cached message: block left unbroken"
             );
-            return;
+            return false;
         }
         let Some(old) = world.set_block(pos, BlockId::AIR) else {
-            return;
+            return false;
         };
         updates.broken = updates.broken.saturating_add(1);
         debug!(?pos, ?old, "block broken for want of a support");
@@ -591,6 +609,7 @@ impl FrameEdits {
         residency.mark_modified_by(chunk, None);
         self.record(messages, pos, Cell::single(BlockId::AIR));
         updates.changed(world, registry, pos);
+        true
     }
 
     /// Re-encodes each chunk the frame changed, once, from `world` (after `settle`, before
@@ -694,8 +713,9 @@ fn block_changed(record: &EditRecord) -> WorldToClient {
 mod updates;
 
 pub use updates::{
-    BlockUpdates, DEFAULT_BLOCK_UPDATES_PER_TICK, MAX_BLOCK_UPDATES_PER_TICK,
-    MAX_QUEUED_BLOCK_UPDATES, unsupported,
+    BlockUpdates, DEFAULT_BLOCK_UPDATES_PER_TICK, DEFAULT_SUPPORT_CATCH_UP_PER_TICK,
+    MAX_BLOCK_UPDATES_PER_TICK, MAX_QUEUED_BLOCK_UPDATES, MAX_SUPPORT_CATCH_UP_PER_TICK, Support,
+    SupportCatchUp, support_of, unsupported,
 };
 
 #[cfg(test)]

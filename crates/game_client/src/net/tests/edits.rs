@@ -94,6 +94,7 @@ pub(super) fn flat_world(
         generator: ChunkGenerator::from_fn(move |pos| flat_chunk(stone, pos)),
         spawn_area,
         on_disk: Vec::new(),
+        supports: Vec::new(),
     }
 }
 

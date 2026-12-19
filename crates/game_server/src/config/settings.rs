@@ -629,6 +629,16 @@ server_settings! {
                  next tick. Range: 1 to {} (code ceiling).",
                 crate::edit::MAX_BLOCK_UPDATES_PER_TICK
             );
+        /// Owed support checks judged per tick (ADR 0038: the checks a chunk owes when it
+        /// loads, after the queued block updates).
+        support_catch_up_per_tick: usize = crate::edit::DEFAULT_SUPPORT_CATCH_UP_PER_TICK,
+            ceiling(1, crate::edit::MAX_SUPPORT_CATCH_UP_PER_TICK),
+            format!(
+                "Support checks a chunk owes when it loads (a block whose support went while it\n\
+                 was unloaded, or after a stop), judged per tick after the block updates: the\n\
+                 rest waits for the next tick. Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_SUPPORT_CATCH_UP_PER_TICK
+            );
         /// Ticks a chunk's journal may grow (from its first row) before it gets a checkpoint.
         chunk_checkpoint_age_ticks: u32 = DEFAULT_CHECKPOINT_AGE_TICKS,
             ceiling(1, MAX_CHECKPOINT_AGE_TICKS),
@@ -1489,6 +1499,7 @@ impl ServerConfig {
             max_journal_rows: self.max_journal_rows.value,
             max_unload_waits: self.max_unload_waits.value,
             block_updates_per_tick: self.block_updates_per_tick.value,
+            support_catch_up_per_tick: self.support_catch_up_per_tick.value,
             max_modified_chunks: self.max_modified_chunks.value,
             max_modified_chunks_per_client: self.max_modified_chunks_per_client.value,
         }

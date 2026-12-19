@@ -8,7 +8,7 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use game_persistence::{ChunkLoads, DbError};
 use game_sim::VoxelWorld;
-use game_voxel::{BlockPos, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
+use game_voxel::{BlockPos, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos, SupportScan};
 use game_worldgen::WorldGenerator;
 
 use super::acquire::{Acquired, UnreadableChunk, acquire_blocking};
@@ -53,6 +53,9 @@ pub struct ServerWorld {
     pub spawn_area: BTreeSet<ChunkPos>,
     /// The spawn chunks read back from the world database, with their journal rows.
     pub on_disk: Vec<(ChunkPos, usize)>,
+    /// The support checks each spawn chunk owes (ADR 0038), in `ChunkPos` order: caught up in
+    /// the first ticks.
+    pub supports: Vec<(ChunkPos, SupportScan)>,
 }
 
 /// The spawn point: on top of the generated column [`SPAWN_COLUMN`], at the centre of the
@@ -120,23 +123,30 @@ impl ServerWorld {
         let mut voxels = VoxelWorld::default();
         let mut messages = BTreeMap::new();
         let mut on_disk = Vec::new();
+        let mut supports = Vec::new();
         let area = spawn_area(feet.block().chunk(), pregen_radius);
         for &pos in &area {
-            let (chunk, message) = match acquire_blocking(pos, loads, &generator, saved) {
-                Acquired::Generated { chunk, message } => (
+            let (chunk, message, owed) = match acquire_blocking(pos, loads, &generator, saved) {
+                Acquired::Generated {
+                    chunk,
+                    message,
+                    supports,
+                } => (
                     ChunkCells {
                         blocks: chunk,
                         parts: None,
                     },
                     message,
+                    supports,
                 ),
                 Acquired::Loaded {
                     chunk,
                     message,
                     journal_rows,
+                    supports,
                 } => {
                     on_disk.push((pos, journal_rows));
-                    (chunk, message)
+                    (chunk, message, supports)
                 }
                 Acquired::Failed(error) => {
                     return Err(SpawnAreaError::Generation { pos, error });
@@ -150,6 +160,9 @@ impl ServerWorld {
             };
             messages.insert(pos, message);
             chunk.insert_into(&mut voxels, pos);
+            if !owed.is_empty() {
+                supports.push((pos, owed));
+            }
         }
         Ok(Self {
             voxels,
@@ -158,6 +171,7 @@ impl ServerWorld {
             generator,
             spawn_area: area.into_iter().collect(),
             on_disk,
+            supports,
         })
     }
 
@@ -174,6 +188,20 @@ impl ServerWorld {
         // scheduler (a spawn chunk is pinned, so this only guards against generator drift).
         for &pos in &self.spawn_area {
             saves.mark_explored(pos);
+        }
+        // The checks the spawn chunks owe (ADR 0038), every spawn chunk already in: each
+        // border between two of them is judged on both sides, the others wait for their
+        // neighbour. Caught up in the first ticks, under the catch-up budget.
+        let mut updates = app
+            .world_mut()
+            .get_resource_or_init::<crate::edit::BlockUpdates>();
+        for (pos, owed) in &self.supports {
+            updates.catch_up.integrated(
+                *pos,
+                owed,
+                |chunk| self.voxels.chunk(chunk).is_some(),
+                |chunk| !chunk.is_in_world(),
+            );
         }
         app.insert_resource(self.voxels)
             .insert_resource(self.messages)

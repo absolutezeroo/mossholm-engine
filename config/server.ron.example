@@ -158,6 +158,10 @@
     // is dug out), and its own change queues the next one up. The rest waits for the
     // next tick. Range: 1 to 4096 (code ceiling).
     block_updates_per_tick: 256,
+    // Support checks a chunk owes when it loads (a block whose support went while it
+    // was unloaded, or after a stop), judged per tick after the block updates: the
+    // rest waits for the next tick. Range: 1 to 4096 (code ceiling).
+    support_catch_up_per_tick: 256,
     // Server ticks (30 per second) a chunk's journal may grow, from its first edit
     // after its last checkpoint, before the scheduler saves the chunk whole.
     // Range: 1 to 108000 (code ceiling).

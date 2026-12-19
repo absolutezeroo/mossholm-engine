@@ -56,6 +56,7 @@ use super::{
     ChunkMessages, ChunkPayloadError, ChunkResidency, ChunkSaves, Retained, WorldDatabase,
     WorldLimits, WorldLoads, chunk_data, round_robin, ticks_since,
 };
+use crate::edit::BlockUpdates;
 use crate::streaming::ChunkStream;
 
 /// Default generation tasks started per server tick: about 1,900 chunks/s at 30 Hz. A task
@@ -401,22 +402,24 @@ impl ChunkGeneration {
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.init_resource::<ChunkGeneration>().add_systems(
-        Update,
-        (
-            // First of the tick's world changes: a chunk acquired this tick is in the world
-            // for this tick's joins, edits and sends (their order: `session::plugin`,
-            // `intents`, `streaming`). After `stop_server`, which never runs in the same frame
-            // (`running` against `resource_added::<Stopping>`) but writes `ChunkGeneration` too:
-            // Bevy cannot see run conditions exclude each other.
-            collect_generated
-                .after(crate::shutdown::stop_server)
-                .before(crate::intents::handle_intents)
-                .before(crate::streaming::stream_chunks),
-            spawn_generation.after(crate::streaming::stream_chunks),
-        )
-            .run_if(crate::shutdown::running),
-    );
+    app.init_resource::<ChunkGeneration>()
+        .init_resource::<BlockUpdates>()
+        .add_systems(
+            Update,
+            (
+                // First of the tick's world changes: a chunk acquired this tick is in the world
+                // for this tick's joins, edits and sends (their order: `session::plugin`,
+                // `intents`, `streaming`). After `stop_server`, which never runs in the same frame
+                // (`running` against `resource_added::<Stopping>`) but writes `ChunkGeneration` too:
+                // Bevy cannot see run conditions exclude each other.
+                collect_generated
+                    .after(crate::shutdown::stop_server)
+                    .before(crate::intents::handle_intents)
+                    .before(crate::streaming::stream_chunks),
+                spawn_generation.after(crate::streaming::stream_chunks),
+            )
+                .run_if(crate::shutdown::running),
+        );
 }
 
 /// Where acquires come from: the generator, and the world database's loads and block ids
@@ -547,6 +550,7 @@ pub(crate) fn collect_generated(
     mut messages: ResMut<'_, ChunkMessages>,
     limits: Res<'_, WorldLimits>,
     mut saves: ResMut<'_, ChunkSaves>,
+    mut updates: ResMut<'_, BlockUpdates>,
     tick: Res<'_, Tick>,
 ) {
     let cap = limits.results_per_tick();
@@ -613,12 +617,23 @@ pub(crate) fn collect_generated(
             continue;
         }
         match outcome {
-            Acquired::Generated { chunk, message } => {
+            Acquired::Generated {
+                chunk,
+                message,
+                supports,
+            } => {
                 let chunk = ChunkCells {
                     blocks: chunk,
                     parts: None,
                 };
                 integrate(&mut world, &mut messages, pos, chunk, message);
+                // Its borders are judged once both sides are known (ADR 0038).
+                updates.catch_up.integrated(
+                    pos,
+                    &supports,
+                    |chunk| world.chunk(chunk).is_some(),
+                    |chunk| generation.missing(chunk),
+                );
                 // Explored: the checkpoint scheduler gives it its first save, so a later
                 // generator cannot change what the players saw.
                 saves.mark_explored(pos);
@@ -630,8 +645,16 @@ pub(crate) fn collect_generated(
                 chunk,
                 message,
                 journal_rows,
+                supports,
             } => {
                 integrate(&mut world, &mut messages, pos, chunk, message);
+                // The checks it owes (ADR 0038): caught up after the queue, under a budget.
+                updates.catch_up.integrated(
+                    pos,
+                    &supports,
+                    |chunk| world.chunk(chunk).is_some(),
+                    |chunk| generation.missing(chunk),
+                );
                 // Its checkpoint is on disk: its next edit needs none (until its journal is long).
                 // Its rows' age counts from now, whatever tick the resource saw last.
                 saves.set_now(*tick);

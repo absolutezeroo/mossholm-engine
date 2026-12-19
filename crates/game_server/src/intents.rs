@@ -170,6 +170,7 @@ pub(crate) fn handle_intents(
         &mut messages,
         &mut updates,
         world_limits.block_updates_per_tick(),
+        world_limits.support_catch_up_per_tick(),
     );
     // Each changed chunk re-encoded once, before the journal reads its checkpoint bytes.
     frame.encode(&mut messages, &world);

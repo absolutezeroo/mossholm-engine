@@ -91,7 +91,7 @@ pub fn insert_world_registry(app: &mut App, registry: BlockRegistry) -> Result<(
             payload,
         },
     })
-    .insert_resource(crate::world::WorldBlocks(crate::world::SavedBlocks::Of(
+    .insert_resource(crate::world::WorldBlocks(crate::world::SavedBlocks::of(
         std::sync::Arc::new(registry.clone()),
     )))
     .insert_resource(Blocks(registry));

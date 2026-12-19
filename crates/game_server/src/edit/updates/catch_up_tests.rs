@@ -1,0 +1,329 @@
+//! Support catch-up (ADR 0038) and the owner's acceptance F03-B: two dependent columns, one
+//! inside a chunk and one crossing the border y = 31/32, whose supports went while the queue
+//! that would have broken them was lost (a stop, a crash): the chunks loaded again in either
+//! order, with budgets 1, 8 and 64, end in the same blocks with one revision per real break;
+//! nothing breaks while a needed neighbour is unknown; a block written into a waiting cell is
+//! judged as itself; an idle world visits nothing.
+
+use std::collections::BTreeMap;
+
+use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
+use game_sim::VoxelWorld;
+use game_voxel::{
+    BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkRevision, ChunkStorage, SupportNeeds,
+    scan_supports,
+};
+
+use super::*;
+use crate::ChunkMessages;
+use crate::edit::FrameEdits;
+use crate::world::{ChunkResidency, ModifiedCaps};
+
+const CAPS: ModifiedCaps = ModifiedCaps {
+    global: 100,
+    per_client: 100,
+};
+const BELOW: ChunkPos = ChunkPos::new(0, 0, 0);
+const ABOVE: ChunkPos = ChunkPos::new(0, 1, 0);
+
+/// Air, stone, and a pillar: a solid cube that needs the face below it and offers a full top,
+/// so a stack of pillars is a column of dependents.
+fn registry() -> BlockRegistry {
+    game_content::load_core_pack(
+        CORE_DIR,
+        CORE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+            (
+                "pillar.ron",
+                "(color: (3, 3, 3), components: [requires_support(side: below)])",
+            ),
+            ("stone.ron", "(color: (1, 1, 1))"),
+        ],
+    )
+    .unwrap()
+}
+
+/// A loaded world being caught up: blocks, cached messages, the frame state.
+struct Catch {
+    registry: BlockRegistry,
+    needs: SupportNeeds,
+    world: VoxelWorld,
+    messages: ChunkMessages,
+    residency: ChunkResidency,
+    updates: BlockUpdates,
+}
+
+impl Catch {
+    fn new() -> Self {
+        let registry = registry();
+        let needs = SupportNeeds::of(&registry);
+        Self {
+            registry,
+            needs,
+            world: VoxelWorld::default(),
+            messages: ChunkMessages::default(),
+            residency: ChunkResidency::default(),
+            updates: BlockUpdates::default(),
+        }
+    }
+
+    /// `chunk` loads with `storage`: into the world, its message cached at revision 0, the
+    /// checks it owes handed to the catch-up (as `collect_generated` does).
+    fn load(&mut self, chunk: ChunkPos, storage: &ChunkStorage) {
+        self.world.insert_chunk(chunk, storage.clone());
+        self.messages
+            .0
+            .insert(chunk, crate::chunk_data(chunk, storage).unwrap());
+        let scan = scan_supports(storage, None, &self.needs, &self.registry, true);
+        let world = &self.world;
+        self.updates.catch_up.integrated(
+            chunk,
+            &scan,
+            |other| world.chunk(other).is_some(),
+            |other| !other.is_in_world(),
+        );
+    }
+
+    /// One frame without edits: the queue then the catch-up, each with `budget`.
+    fn frame(&mut self, budget: usize) {
+        let mut frame = FrameEdits::new(false);
+        frame.settle(
+            &mut self.world,
+            &self.registry,
+            &mut self.residency,
+            CAPS,
+            &mut self.messages,
+            &mut self.updates,
+            budget,
+            budget,
+        );
+        frame.encode(&mut self.messages, &self.world);
+    }
+
+    /// Frames until nothing is left to judge.
+    fn drain(&mut self, budget: usize) {
+        for _ in 0..10_000 {
+            if self.updates.is_empty() && self.updates.catch_up.candidates() == 0 {
+                return;
+            }
+            self.frame(budget);
+        }
+        panic!("the catch-up never drained");
+    }
+
+    fn revision(&self, chunk: ChunkPos) -> u32 {
+        self.messages
+            .revision(chunk)
+            .map_or(u32::MAX, |ChunkRevision(r)| r)
+    }
+
+    /// Every non-air block of the loaded chunks, by position.
+    fn blocks(&self) -> BTreeMap<BlockPos, BlockId> {
+        let mut found = BTreeMap::new();
+        for chunk in [BELOW, ABOVE] {
+            let Some(storage) = self.world.chunk(chunk) else {
+                continue;
+            };
+            for local in game_voxel::LocalPos::all() {
+                let block = storage.get(local);
+                if block != BlockId::AIR {
+                    found.insert(chunk.block(local), block);
+                }
+            }
+        }
+        found
+    }
+}
+
+/// The world as the cause left it, its consequences lost: an interior column of pillars at
+/// x = z = 5, y 10 to 14, and a column crossing the border at x = z = 8, y 30 to 35, both with
+/// their support dug out; a pillar standing on stone and a lone stone, which stay.
+fn after_the_cause(registry: &BlockRegistry) -> (ChunkStorage, ChunkStorage) {
+    let pillar = registry.id_of("mossholm:pillar").unwrap();
+    let stone = registry.id_of("mossholm:stone").unwrap();
+    let mut below = ChunkStorage::default();
+    let mut above = ChunkStorage::default();
+    let mut set = |pos: BlockPos, block: BlockId| {
+        let (chunk, local) = pos.split();
+        if chunk == BELOW {
+            below.set(local, block);
+        } else {
+            above.set(local, block);
+        }
+    };
+    for y in 10..=14 {
+        set(BlockPos::new(5, y, 5), pillar);
+    }
+    for y in 30..=35 {
+        set(BlockPos::new(8, y, 8), pillar);
+    }
+    set(BlockPos::new(20, 3, 20), stone);
+    set(BlockPos::new(20, 4, 20), pillar);
+    set(BlockPos::new(25, 40, 25), stone);
+    (below, above)
+}
+
+/// F03-B: both load orders, budgets 1, 8 and 64, frames run between the two loads: the same
+/// final blocks, one revision per real break in each chunk, nothing broken while the
+/// neighbour a cell needs is unknown, and nothing visited once stable.
+#[test]
+fn lost_consequences_are_caught_up_the_same_whatever_the_order_and_the_budget() {
+    let registry = registry();
+    let (below, above) = after_the_cause(&registry);
+    let mut outcomes = Vec::new();
+    for budget in [1, 8, 64] {
+        for below_first in [true, false] {
+            let mut catch = Catch::new();
+            let (first, second) = if below_first {
+                ((BELOW, &below), (ABOVE, &above))
+            } else {
+                ((ABOVE, &above), (BELOW, &below))
+            };
+            catch.load(first.0, first.1);
+            catch.drain(budget);
+            if !below_first {
+                // Only the upper chunk: its column waits for the chunk below, unbroken.
+                assert_eq!(
+                    catch.revision(ABOVE),
+                    0,
+                    "budget {budget}: broke on a guess"
+                );
+                assert_eq!(catch.updates.catch_up.waiting(), 1);
+            }
+            catch.load(second.0, second.1);
+            catch.drain(budget);
+            let checks = catch.updates.catch_up.checks;
+            for _ in 0..20 {
+                catch.frame(budget);
+            }
+            assert_eq!(
+                catch.updates.catch_up.checks, checks,
+                "budget {budget}: an idle world was visited"
+            );
+            assert_eq!(catch.updates.catch_up.waiting(), 0);
+            outcomes.push((
+                (budget, below_first),
+                catch.blocks(),
+                catch.revision(BELOW),
+                catch.revision(ABOVE),
+            ));
+        }
+    }
+    let pillar = registry.id_of("mossholm:pillar").unwrap();
+    let stone = registry.id_of("mossholm:stone").unwrap();
+    let expected: BTreeMap<BlockPos, BlockId> = [
+        (BlockPos::new(20, 3, 20), stone),
+        (BlockPos::new(20, 4, 20), pillar),
+        (BlockPos::new(25, 40, 25), stone),
+    ]
+    .into_iter()
+    .collect();
+    for (run, blocks, below_revision, above_revision) in outcomes {
+        assert_eq!(blocks, expected, "{run:?}");
+        // Five interior pillars and the two of the crossing column below the border; four
+        // above it.
+        assert_eq!((below_revision, above_revision), (7, 4), "{run:?}");
+    }
+}
+
+/// A block written into a cell waiting for its check is judged as itself: a stone needs no
+/// support, and the pillars on it stand.
+#[test]
+fn a_block_replaced_while_it_waits_is_judged_as_itself() {
+    let registry = registry();
+    let (below, above) = after_the_cause(&registry);
+    let stone = registry.id_of("mossholm:stone").unwrap();
+    let mut catch = Catch::new();
+    catch.load(ABOVE, &above);
+    catch.load(BELOW, &below);
+    // Before any check: the crossing column's first pillar above the border becomes stone.
+    catch.world.set_block(BlockPos::new(8, 32, 8), stone);
+    catch.drain(1);
+    let blocks = catch.blocks();
+    assert_eq!(blocks.get(&BlockPos::new(8, 32, 8)), Some(&stone));
+    for y in 33..=35 {
+        assert!(blocks.contains_key(&BlockPos::new(8, y, 8)), "y = {y}");
+    }
+    assert!(!blocks.contains_key(&BlockPos::new(8, 31, 8)));
+}
+
+/// A cascade from the queue meeting an unloaded neighbour waits for it instead of dropping the
+/// check (route 2 of the research): the upper chunk loads after its support broke, and its
+/// column falls then.
+#[test]
+fn a_cascade_waits_for_the_chunk_it_reaches_and_resumes_when_it_loads() {
+    let registry = registry();
+    let (below, above) = after_the_cause(&registry);
+    let mut catch = Catch::new();
+    catch.load(BELOW, &below);
+    catch.drain(8);
+    // The crossing column's lower part fell; its upper part is not loaded.
+    assert!(!catch.blocks().contains_key(&BlockPos::new(8, 31, 8)));
+    catch.load(ABOVE, &above);
+    catch.drain(8);
+    for y in 30..=35 {
+        assert!(
+            !catch.blocks().contains_key(&BlockPos::new(8, y, 8)),
+            "y = {y}"
+        );
+    }
+}
+
+/// A chunk unloading forgets what it owes (its next load rebuilds it), and its cells waiting
+/// for a neighbour go with it; the neighbours' cells waiting for it keep waiting.
+#[test]
+fn an_unloaded_chunk_forgets_what_it_owes() {
+    let registry = registry();
+    let (below, above) = after_the_cause(&registry);
+    let mut catch = Catch::new();
+    catch.load(ABOVE, &above);
+    assert_eq!(catch.updates.catch_up.waiting(), 1);
+    // The upper chunk leaves before the lower one ever loads.
+    catch.world.remove_chunk(ABOVE);
+    catch.updates.catch_up.unloaded(ABOVE);
+    assert_eq!(catch.updates.catch_up.waiting(), 0);
+    assert_eq!(catch.updates.catch_up.candidates(), 0);
+    // Loading both again catches everything up.
+    catch.load(BELOW, &below);
+    catch.load(ABOVE, &above);
+    catch.drain(64);
+    assert_eq!(catch.blocks().len(), 3);
+}
+
+/// A queued cell whose support's chunk unloaded before its check waits for that chunk instead
+/// of being dropped, and is judged when it loads again (route 2 of the research).
+#[test]
+fn a_queued_check_whose_support_unloaded_waits_for_it() {
+    let registry = registry();
+    let pillar = registry.id_of("mossholm:pillar").unwrap();
+    let stone = registry.id_of("mossholm:stone").unwrap();
+    // A column standing on stone across the border: everything holds.
+    let mut below = ChunkStorage::default();
+    let mut above = ChunkStorage::default();
+    below.set(BlockPos::new(8, 30, 8).split().1, stone);
+    below.set(BlockPos::new(8, 31, 8).split().1, pillar);
+    above.set(BlockPos::new(8, 32, 8).split().1, pillar);
+    let mut catch = Catch::new();
+    catch.load(BELOW, &below);
+    catch.load(ABOVE, &above);
+    catch.drain(8);
+    assert_eq!(catch.blocks().len(), 3);
+    // The support of y = 32 goes, its check is queued, then the lower chunk unloads first.
+    catch.world.set_block(BlockPos::new(8, 31, 8), BlockId::AIR);
+    let mut dug = below.clone();
+    dug.set(BlockPos::new(8, 31, 8).split().1, BlockId::AIR);
+    catch.updates.push(BlockPos::new(8, 32, 8));
+    catch.world.remove_chunk(BELOW);
+    catch.updates.catch_up.unloaded(BELOW);
+    catch.drain(8);
+    assert_eq!(catch.updates.catch_up.waiting(), 1, "waits, never dropped");
+    assert!(
+        catch.blocks().contains_key(&BlockPos::new(8, 32, 8)),
+        "no break on a guess"
+    );
+    // The lower chunk back (as saved: dug): the waiting pillar falls.
+    catch.load(BELOW, &dug);
+    catch.drain(8);
+    assert!(!catch.blocks().contains_key(&BlockPos::new(8, 32, 8)));
+}

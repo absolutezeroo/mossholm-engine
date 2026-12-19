@@ -14,7 +14,10 @@ use std::time::{Duration, Instant};
 
 use game_persistence::{ChunkKey, ChunkLoads, DbError, LoadAnswer, StoredChunk};
 use game_protocol::WorldToClient;
-use game_voxel::{BlockId, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
+use game_voxel::{
+    BlockId, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage, LocalPos, SupportNeeds,
+    SupportScan, scan_supports,
+};
 
 use super::generation::{GenerationError, generate};
 use super::{ChunkGenerator, ChunkPayloadError, chunk_data_at};
@@ -71,25 +74,52 @@ pub enum UnreadableChunk {
 }
 
 /// What a saved chunk may hold (the file is untrusted): the world's block ids and the cells
-/// its registry allows, or anything (no registry: tests).
+/// its registry allows, or anything (no registry: tests); with the registry, the faces its
+/// blocks need a support across (ADR 0038: the checks an acquired chunk owes).
 #[derive(Clone, Debug)]
 pub enum SavedBlocks {
     Any,
-    Of(Arc<BlockRegistry>),
+    Of {
+        registry: Arc<BlockRegistry>,
+        needs: Arc<SupportNeeds>,
+    },
 }
 
 impl SavedBlocks {
+    /// The world's registry, with its support needs computed once.
+    #[must_use]
+    pub fn of(registry: Arc<BlockRegistry>) -> Self {
+        let needs = Arc::new(SupportNeeds::of(&registry));
+        Self::Of { registry, needs }
+    }
+
     fn known(&self, block: BlockId) -> bool {
         match self {
             Self::Any => true,
-            Self::Of(registry) => registry.contains(block),
+            Self::Of { registry, .. } => registry.contains(block),
         }
     }
 
     fn is_cell(&self, cell: Cell) -> bool {
         match self {
             Self::Any => true,
-            Self::Of(registry) => registry.is_normal_cell(cell),
+            Self::Of { registry, .. } => registry.is_normal_cell(cell),
+        }
+    }
+
+    /// The support checks `cells` owes (`game_voxel::scan_supports`; nothing without a
+    /// registry). A generated chunk's interior is not judged (ADR 0038: a generator writing an
+    /// unsupported block is a generator bug, tested in `game_worldgen`).
+    pub(crate) fn scan(&self, cells: &ChunkCells, judge_interior: bool) -> SupportScan {
+        match self {
+            Self::Any => SupportScan::default(),
+            Self::Of { registry, needs } => scan_supports(
+                &cells.blocks,
+                cells.parts.as_ref(),
+                needs,
+                registry,
+                judge_interior,
+            ),
         }
     }
 }
@@ -117,6 +147,8 @@ pub(crate) enum Acquired {
     Generated {
         chunk: ChunkStorage,
         message: WorldToClient,
+        /// The support checks it owes across its borders (ADR 0038).
+        supports: SupportScan,
     },
     /// Read from the database: its `ChunkData` carries the saved revision.
     Loaded {
@@ -124,6 +156,9 @@ pub(crate) enum Acquired {
         message: WorldToClient,
         /// The journal rows replayed after its checkpoint.
         journal_rows: usize,
+        /// The support checks it owes: its interior cells already unsupported and its
+        /// borders (ADR 0038).
+        supports: SupportScan,
     },
     /// The generator panicked or the chunk could not be encoded (bugs): never loaded.
     Failed(GenerationError),
@@ -183,17 +218,32 @@ pub(crate) fn acquire_blocking(
 fn finish(pos: ChunkPos, next: Next, generator: &ChunkGenerator, saved: &SavedBlocks) -> Acquired {
     match next {
         Next::Generate => match generate(generator, pos) {
-            Ok((chunk, message)) => Acquired::Generated { chunk, message },
+            Ok((chunk, message)) => {
+                let cells = ChunkCells {
+                    blocks: chunk,
+                    parts: None,
+                };
+                let supports = saved.scan(&cells, false);
+                Acquired::Generated {
+                    chunk: cells.blocks,
+                    message,
+                    supports,
+                }
+            }
             Err(error) => Acquired::Failed(error),
         },
         Next::Decode(stored) => {
             let journal_rows = stored.edits.len();
             match restore(pos, stored, saved) {
-                Ok((chunk, message)) => Acquired::Loaded {
-                    chunk,
-                    message,
-                    journal_rows,
-                },
+                Ok((chunk, message)) => {
+                    let supports = saved.scan(&chunk, true);
+                    Acquired::Loaded {
+                        chunk,
+                        message,
+                        journal_rows,
+                        supports,
+                    }
+                }
                 Err(error) => Acquired::Quarantined(UnreadableChunk::Restore(error)),
             }
         }

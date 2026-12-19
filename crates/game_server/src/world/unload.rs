@@ -229,6 +229,7 @@ fn unload_idle_chunks(
     tick: Res<'_, Tick>,
     limits: Res<'_, WorldLimits>,
     mut saves: ResMut<'_, ChunkSaves>,
+    mut updates: Option<ResMut<'_, crate::edit::BlockUpdates>>,
 ) {
     let batch: Vec<ChunkPos> = round_robin(&messages.0, residency.cursor)
         .take(SWEEP_PER_TICK)
@@ -261,6 +262,10 @@ fn unload_idle_chunks(
             world.remove_chunk(pos);
             messages.0.remove(&pos);
             saves.forget(pos);
+            // Its owed checks go: its next load rebuilds them (ADR 0038).
+            if let Some(updates) = updates.as_deref_mut() {
+                updates.catch_up.unloaded(pos);
+            }
             unloaded += 1;
         }
     }

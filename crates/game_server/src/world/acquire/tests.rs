@@ -125,7 +125,7 @@ fn a_saved_chunk_comes_back_with_its_journal_replayed_at_its_last_revision() {
 fn a_saved_chunk_with_an_id_the_world_does_not_have_is_refused() {
     let pos = ChunkPos::new(0, 0, 0);
     let registry = two_slabs();
-    let saved = SavedBlocks::Of(Arc::clone(&registry));
+    let saved = SavedBlocks::of(Arc::clone(&registry));
     // One past the world's ids: from nowhere, as a block or as a second part.
     let unknown = u16::try_from(registry.len()).unwrap();
     assert!(matches!(
@@ -147,7 +147,7 @@ fn a_saved_chunk_with_an_id_the_world_does_not_have_is_refused() {
 #[test]
 fn a_saved_chunk_comes_back_with_its_mixed_cells() {
     let registry = two_slabs();
-    let saved = SavedBlocks::Of(Arc::clone(&registry));
+    let saved = SavedBlocks::of(Arc::clone(&registry));
     let (stone, oak) = (
         id(&registry, "mossholm:cobblestone_slab[slab=bottom]"),
         id(&registry, "mossholm:test_oak_slab[slab=top]"),
@@ -239,7 +239,7 @@ fn a_mixed_cell_whose_material_left_the_pack_is_refused_until_its_half_is_remove
     assert!(now.registry.contains(high));
     assert!(now.registry.block_type(high).is_none(), "a placeholder");
     let registry = Arc::new(now.registry);
-    let missing = SavedBlocks::Of(Arc::clone(&registry));
+    let missing = SavedBlocks::of(Arc::clone(&registry));
     let pos = ChunkPos::new(0, 0, 0);
     let local = LocalPos::from_index(5).unwrap();
     let gone = |id: BlockId| registry.block_type(id).is_none() && id != BlockId::AIR;
@@ -253,7 +253,7 @@ fn a_mixed_cell_whose_material_left_the_pack_is_refused_until_its_half_is_remove
         ));
         // The pack back: the cell whole.
         let original = game_content::assign_block_ids(&both, &table).unwrap();
-        let back = SavedBlocks::Of(Arc::new(original.registry));
+        let back = SavedBlocks::of(Arc::new(original.registry));
         let (cells, _) = restore(pos, mixed.clone(), &back).unwrap();
         assert_eq!(
             (cells.blocks.get(local), cells.parts.unwrap().get(local)),
@@ -316,6 +316,7 @@ fn a_saved_chunk_is_loaded_an_unreadable_one_quarantined_and_neither_is_generate
             chunk,
             message: WorldToClient::ChunkData { revision, .. },
             journal_rows: 0,
+            ..
         } => {
             assert_eq!(
                 chunk,

@@ -60,13 +60,14 @@ fn a_prefilled_world_loads_its_generated_chunks_and_is_never_overwritten() {
 
     // Every chunk loads back, never generated, equal to what the generator makes.
     let never = ChunkGenerator::from_fn(|pos| panic!("generated {pos:?}"));
-    let saved = SavedBlocks::Of(std::sync::Arc::new(store.world.registry.clone()));
+    let saved = SavedBlocks::of(std::sync::Arc::new(store.world.registry.clone()));
     for pos in cylinder(done.centre, 2, 1) {
         match acquire_blocking(pos, Some(&store.world.loads.0), &never, &saved) {
             Acquired::Loaded {
                 chunk,
                 message: WorldToClient::ChunkData { revision, .. },
                 journal_rows: 0,
+                ..
             } => {
                 assert_eq!(revision, ChunkRevision(0));
                 let (expected, _) = generate(&reference, pos).unwrap();

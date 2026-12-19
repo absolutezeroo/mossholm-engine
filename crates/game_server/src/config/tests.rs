@@ -775,7 +775,8 @@ fn lowered_world_settings_reach_the_world_limits() {
              max_modified_chunks_per_client: 6, chunk_load_retry_ticks: 8, \
              chunk_checkpoint_edits: 9, chunk_checkpoints_per_tick: 10, \
              chunk_checkpoint_age_ticks: 11, max_journal_rows: 1200, \
-             max_unload_waits: 13, block_updates_per_tick: 14)",
+             max_unload_waits: 13, block_updates_per_tick: 14, \
+             support_catch_up_per_tick: 15)",
         ),
         &[],
     );
@@ -796,6 +797,7 @@ fn lowered_world_settings_reach_the_world_limits() {
             max_journal_rows: 1200,
             max_unload_waits: 13,
             block_updates_per_tick: 14,
+            support_catch_up_per_tick: 15,
         }
     );
 }

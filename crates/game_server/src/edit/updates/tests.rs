@@ -200,6 +200,7 @@ impl Scene {
             &mut self.messages,
             &mut self.updates,
             budget,
+            budget,
         );
         frame.encode(&mut self.messages, &self.world);
         frame
@@ -362,6 +363,7 @@ fn nothing_breaks_while_the_saves_are_off() {
         &mut ChunkMessages::default(),
         &mut updates,
         16,
+        16,
     );
     assert_eq!(world.block(BlockPos::new(0, 1, 0)), Some(flower));
     assert_eq!(updates.len(), 1);
@@ -402,6 +404,7 @@ fn a_break_never_modifies_a_new_chunk_past_the_cap() {
             },
             &mut messages,
             &mut updates,
+            16,
             16,
         );
         assert_eq!(updates.broken, broken);
