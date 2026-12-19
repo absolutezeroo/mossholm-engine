@@ -1,6 +1,7 @@
 //! `cargo xtask families [--check]` (the owner's audit D05): expands the pack's family files
 //! (`<pack>/families/*.ron`, `game_content::expand`) into ordinary block and appearance files,
-//! then loads the pack as the server does (blocks, strict appearances, snapshot). `--check`
+//! then loads the pack as the server does (blocks, strict appearances, `worldgen.ron`, snapshot),
+//! after checking that each material is a block of the pack. `--check`
 //! writes nothing and fails when a generated file is missing or differs, when a hand-written
 //! file sits where a member goes, or when a generated file is no longer produced (an orphan).
 //! Orphans are never deleted: the tool names them, a person removes them.
@@ -66,6 +67,10 @@ fn run() -> Result<(), Vec<String>> {
     let manifest = game_content::parse_manifest(&read(&pack.join("pack.ron")).map_err(one)?)
         .map_err(|e| vec![format!("{}/pack.ron: {e}", pack.display())])?;
     let expected = expected_files(&pack, &manifest.id)?;
+    let missing = missing_bases(&pack).map_err(one)?;
+    if !missing.is_empty() {
+        return Err(missing);
+    }
     let present = generated_and_hand_written(&pack).map_err(one)?;
 
     let mut problems = Vec::new();
@@ -100,7 +105,7 @@ fn run() -> Result<(), Vec<String>> {
         if matches!(existing, Existing::Generated(_)) && !expected.contains_key(path) {
             problems.push(format!(
                 "{path} was generated but no family produces it any more: delete it (never \
-                 done by the tool)"
+                 done by the tool), or remove its generated first line if it is written by hand"
             ));
         }
     }
@@ -163,6 +168,38 @@ fn expected_files(pack: &Path, pack_id: &str) -> Result<BTreeMap<String, String>
     }
 }
 
+/// Each family's materials that are no block of the pack (`blocks/<material>.ron`): a
+/// material is named after its base block (a typo would make members of nothing).
+fn missing_bases(pack: &Path) -> Result<Vec<String>, String> {
+    let folder = pack.join("families");
+    let mut missing = Vec::new();
+    if !folder.is_dir() {
+        return Ok(missing);
+    }
+    for (name, is_dir) in folder_listing(entries(&folder)?) {
+        if is_dir || !name.ends_with(".ron") {
+            continue;
+        }
+        // Already parsed by `expected_files`: an error there stopped before this.
+        let Ok(family) = game_content::parse_family(&read(&folder.join(&name))?) else {
+            continue;
+        };
+        for material in &family.materials {
+            if !pack
+                .join("blocks")
+                .join(format!("{}.ron", material.name))
+                .is_file()
+            {
+                missing.push(format!(
+                    "families/{name}: material `{}` is no block of the pack (blocks/{}.ron)",
+                    material.name, material.name
+                ));
+            }
+        }
+    }
+    Ok(missing)
+}
+
 enum Existing {
     Generated(String),
     HandWritten,
@@ -203,6 +240,11 @@ fn validate(pack: &Path) -> Result<(), String> {
     .map_err(|e| format!("the pack's blocks do not load: {e}"))?;
     if pack.join("assets").join("blocks").is_dir() {
         load_appearances(pack, &pack_dir, &loaded)?;
+    }
+    let worldgen = pack.join("worldgen.ron");
+    if worldgen.is_file() {
+        game_content::load_worldgen(&read(&worldgen)?, &loaded.registry)
+            .map_err(|e| format!("{pack_dir}/worldgen.ron: {e}"))?;
     }
     game_content::build_snapshot(&loaded.registry)
         .map_err(|e| format!("the registry snapshot does not build: {e}"))?;

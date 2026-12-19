@@ -75,6 +75,11 @@ pub const CORE_APPEARANCE_FILES: &[(&str, &str)] = embed!("assets/blocks":
     "stone_stairs.ron",
 );
 
+/// `content/mossholm/families/` (block families, audit D05), sorted; kept equal to the folder.
+pub const CORE_FAMILY_FILES: &[(&str, &str)] = embed!("families":
+    "stone_and_wood.ron",
+);
+
 /// The file names of `content/mossholm/assets/textures/blocks/`, sorted; kept equal to the folder.
 pub const CORE_TEXTURE_FILES: &[&str] = &[
     "bedrock.png",
@@ -144,6 +149,11 @@ mod tests {
     #[test]
     fn embeds_every_shipped_appearance_file() {
         assert_eq!(owned(CORE_APPEARANCE_FILES), on_disk("assets/blocks", true));
+    }
+
+    #[test]
+    fn embeds_every_shipped_family_file() {
+        assert_eq!(owned(CORE_FAMILY_FILES), on_disk("families", true));
     }
 
     #[test]

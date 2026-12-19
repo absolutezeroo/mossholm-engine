@@ -110,7 +110,8 @@ fn errors(change: impl FnOnce(&mut FamilyFile)) -> Vec<FamilyError> {
 
 /// Every refusal, collected: a name that is not one, a material or shape defined twice, a
 /// member listed twice, an unknown material or shape, an override of no member or given
-/// twice, a name past the registry's cap.
+/// twice, a type name past the registry's cap (an early check: the loader checks each state
+/// key).
 #[test]
 fn a_family_that_cannot_expand_says_why() {
     assert_eq!(
@@ -164,6 +165,46 @@ fn a_family_that_cannot_expand_says_why() {
     );
 }
 
+/// Review of D05: a text that would write more than its field shows is refused: a line break
+/// in a comment, a component that is two values or holds a comment, an appearance field that
+/// is not `name: value`.
+#[test]
+fn texts_write_only_what_they_show() {
+    let refused = |change: fn(&mut FamilyFile)| {
+        errors(change)
+            .into_iter()
+            .map(|e| match e {
+                FamilyError::InvalidText { reason, .. } => reason,
+                other => panic!("{other}"),
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        refused(|f| f.materials[0].appearance_comment[0].push_str("\n    random_rotation: [up]")),
+        ["a comment line holds no line break"]
+    );
+    assert_eq!(
+        refused(|f| f.shapes[0].components[0] = "slab, half".to_owned()),
+        ["is not one RON value"]
+    );
+    assert_eq!(
+        refused(|f| f.shapes[0].components[0] = "slab /* hidden".to_owned()),
+        ["holds a comment"]
+    );
+    assert_eq!(
+        refused(|f| f.shapes[0].components[0] = "slab\n".to_owned()),
+        ["holds a line break"]
+    );
+    assert_eq!(
+        refused(|f| f.materials[1].appearance[0] = "all(\"dirt\")".to_owned()),
+        ["is not `name: value`"]
+    );
+    assert_eq!(
+        refused(|f| f.materials[1].appearance[0] = "textures: all(\"dirt\"), tint: x".to_owned()),
+        ["is not one RON value"]
+    );
+}
+
 /// A field the family format does not know is an error with its position, never ignored.
 #[test]
 fn an_unknown_field_is_refused_where_it_is() {
@@ -177,12 +218,12 @@ fn an_unknown_field_is_refused_where_it_is() {
 /// regenerating, or a generated file edited by hand, fails here.
 #[test]
 fn the_shipped_generated_files_are_the_families_expansion() {
-    use crate::test_support::{CORE_APPEARANCE_FILES, CORE_BLOCK_FILES};
-    let family = parse_family(include_str!(
-        "../../../../content/mossholm/families/stone_and_wood.ron"
-    ))
-    .unwrap();
-    let files = expand(&family, "mossholm", "families/stone_and_wood.ron").unwrap();
+    use crate::test_support::{CORE_APPEARANCE_FILES, CORE_BLOCK_FILES, CORE_FAMILY_FILES};
+    let mut files = Vec::new();
+    for (name, text) in CORE_FAMILY_FILES {
+        let family = parse_family(text).unwrap();
+        files.extend(expand(&family, "mossholm", &format!("families/{name}")).unwrap());
+    }
     assert!(!files.is_empty());
     for file in &files {
         let (folder, name) = file.path.rsplit_once('/').unwrap();

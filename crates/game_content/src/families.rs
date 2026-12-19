@@ -106,8 +106,19 @@ pub enum FamilyError {
     UnknownShape { material: String, shape: String },
     #[error("the override of `{0}` names no member of the family")]
     UnusedOverride(String),
+    /// An early check of the type's name only: the loader checks every state key (a stairs
+    /// state adds its `[facing=..,half=..]`) against the same cap.
     #[error("block name `{0}` is longer than {max} bytes", max = game_voxel::MAX_BLOCK_NAME_LEN)]
     NameTooLong(String),
+    /// A text the generator writes into a file that is not what it is for (review of D05: a
+    /// line break, a comment, or more than one RON value would write fields or components the
+    /// family does not show): `what` names the field, `text` is the offending text.
+    #[error("{what} `{text}`: {reason}")]
+    InvalidText {
+        what: String,
+        text: String,
+        reason: &'static str,
+    },
 }
 
 /// Parses a family file (an override's fields are written bare, `color: (9, 9, 9)`, as in
@@ -193,6 +204,7 @@ pub fn expand(
             errors.push(FamilyError::UnusedOverride(entry.member.clone()));
         }
     }
+    check_texts(family, &mut errors);
     if !errors.is_empty() {
         return Err(errors);
     }
@@ -233,6 +245,84 @@ pub fn expand(
     }
     files.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(files)
+}
+
+/// Every text the generator writes is what its field says (review of D05): comment lines hold
+/// no line break; a component is one RON value, and an appearance field `name: <one RON
+/// value>`, without line breaks or comments, so a family never writes a field, a component or
+/// a comment it does not show.
+fn check_texts(family: &FamilyFile, errors: &mut Vec<FamilyError>) {
+    let invalid = |what: String, text: &str, reason| FamilyError::InvalidText {
+        what,
+        text: text.to_owned(),
+        reason,
+    };
+    let comment = |what: &str, lines: &[String], errors: &mut Vec<FamilyError>| {
+        for line in lines {
+            if line.contains(['\n', '\r']) {
+                errors.push(invalid(
+                    what.to_owned(),
+                    line,
+                    "a comment line holds no line break",
+                ));
+            }
+        }
+    };
+    let value_problem = |text: &str| -> Option<&'static str> {
+        if text.contains(['\n', '\r']) {
+            Some("holds a line break")
+        } else if text.contains("//") || text.contains("/*") {
+            Some("holds a comment")
+        } else if ron::value::RawValue::from_ron(text).is_err() {
+            Some("is not one RON value")
+        } else {
+            None
+        }
+    };
+    let field = |what: String, text: &str, errors: &mut Vec<FamilyError>| {
+        let problem = match text.split_once(':') {
+            Some((name, value)) if is_name(name.trim()) => value_problem(value.trim()),
+            _ => Some("is not `name: value`"),
+        };
+        if let Some(reason) = problem {
+            errors.push(invalid(what, text, reason));
+        }
+    };
+    for material in &family.materials {
+        let what = format!("material `{}`'s appearance", material.name);
+        for text in &material.appearance {
+            field(what.clone(), text, errors);
+        }
+        comment(&what, &material.appearance_comment, errors);
+    }
+    for shape in &family.shapes {
+        for text in &shape.components {
+            if let Some(reason) = value_problem(text) {
+                errors.push(invalid(
+                    format!("shape `{}`'s component", shape.name),
+                    text,
+                    reason,
+                ));
+            }
+        }
+        comment(
+            &format!("shape `{}`'s comment", shape.name),
+            &shape.comment,
+            errors,
+        );
+    }
+    for change in &family.overrides {
+        let what = format!("the override of `{}`", change.member);
+        for text in change.appearance.iter().flatten() {
+            field(what.clone(), text, errors);
+        }
+        comment(&what, change.comment.as_deref().unwrap_or_default(), errors);
+        comment(
+            &what,
+            change.appearance_comment.as_deref().unwrap_or_default(),
+            errors,
+        );
+    }
 }
 
 /// `[a-z0-9_]+`, as a block file's name.
