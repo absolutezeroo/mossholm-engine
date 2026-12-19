@@ -1,0 +1,215 @@
+use super::*;
+use crate::content_hash;
+use crate::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
+use game_voxel::BlockId;
+
+const AIR: &str =
+    "(solid: false, opaque: false, breakable: false, placeable: false, color: (0, 0, 0))";
+const ROCK: &str = "(color: (1, 2, 3))";
+const ENGINE: &str = r#"(id: "mossholm", version: "0.1.0", api_version: 1)"#;
+const ENGINE_FILES: &[(&str, &str)] = &[("air.ron", AIR)];
+
+fn game(id: &str, depends: &str) -> String {
+    format!(r#"(id: "{id}", version: "1.0.0", api_version: 1, depends: [{depends}])"#)
+}
+
+const ON_ENGINE: &str = r#"(id: "mossholm", version: "^0.1")"#;
+
+fn source<'a>(
+    dir: &'a str,
+    manifest: &'a str,
+    block_files: &'a [(&'a str, &'a str)],
+) -> PackSource<'a, &'a str> {
+    PackSource {
+        dir,
+        manifest,
+        block_files,
+    }
+}
+
+fn manifest(src: &str) -> PackManifest {
+    crate::parse_manifest(src).unwrap()
+}
+
+fn invalid(result: Result<LoadedPacks, LoadError>) -> Vec<ContentError> {
+    match result {
+        Err(LoadError::Invalid(errors)) => errors,
+        other => panic!("expected content errors, got {other:?}"),
+    }
+}
+
+#[test]
+fn the_shipped_pack_alone_loads_as_the_single_pack_loader_does() {
+    let alone = crate::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap();
+    let loaded = load_packs(&[source(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES)]).unwrap();
+    assert_eq!(loaded.registry, alone);
+    assert_eq!(content_hash(&loaded.registry), content_hash(&alone));
+    assert_eq!(loaded.manifests.len(), 1);
+    assert_eq!(
+        loaded.sources.get("mossholm:stone").map(String::as_str),
+        Some("mossholm/blocks/stone.ron")
+    );
+}
+
+#[test]
+fn a_game_pack_loads_after_the_engine_its_blocks_sorted_after_air() {
+    let survival = game("survival", ON_ENGINE);
+    let files: &[(&str, &str)] = &[("stone.ron", ROCK), ("dirt.ron", ROCK)];
+    let loaded = load_packs(&[
+        source("content/survival", &survival, files),
+        source("content/mossholm", ENGINE, ENGINE_FILES),
+    ])
+    .unwrap();
+    let ids: Vec<&str> = loaded.manifests.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(ids, ["mossholm", "survival"]);
+    let registry = &loaded.registry;
+    assert_eq!(registry.id_of(AIR_NAME), Some(BlockId::AIR));
+    assert_eq!(registry.id_of("survival:dirt"), Some(BlockId(1)));
+    assert_eq!(registry.id_of("survival:stone"), Some(BlockId(2)));
+    assert_eq!(
+        loaded.sources.get("survival:dirt").map(String::as_str),
+        Some("survival/blocks/dirt.ron")
+    );
+    assert!(loaded.manifest("survival").is_some());
+}
+
+#[test]
+fn the_ids_do_not_depend_on_the_order_the_packs_are_given_in() {
+    let (a, b) = (game("aaa", ON_ENGINE), game("bbb", ON_ENGINE));
+    let a_files: &[(&str, &str)] = &[("x.ron", ROCK)];
+    let b_files: &[(&str, &str)] = &[("x.ron", ROCK), ("y.ron", ROCK)];
+    let packs = [
+        source("content/mossholm", ENGINE, ENGINE_FILES),
+        source("content/aaa", &a, a_files),
+        source("content/bbb", &b, b_files),
+    ];
+    let first = load_packs(&packs).unwrap();
+    for order in [[2, 1, 0], [1, 2, 0], [2, 0, 1]] {
+        let shuffled = order.map(|i| packs[i]);
+        let again = load_packs(&shuffled).unwrap();
+        assert_eq!(again.registry, first.registry);
+        assert_eq!(again.manifests, first.manifests);
+    }
+    // Ties broken by pack id: `aaa` before `bbb`.
+    assert_eq!(first.registry.id_of("aaa:x"), Some(BlockId(1)));
+    assert_eq!(first.registry.id_of("bbb:x"), Some(BlockId(2)));
+}
+
+#[test]
+fn a_dependency_loads_first_whatever_its_id() {
+    let base = game("zzz_base", ON_ENGINE);
+    let addon = game(
+        "aaa_addon",
+        &format!(r#"{ON_ENGINE}, (id: "zzz_base", version: "^1")"#),
+    );
+    let order = load_order(&[manifest(&addon), manifest(&base), manifest(ENGINE)]).unwrap();
+    assert_eq!(order, [2, 1, 0]);
+}
+
+#[test]
+fn every_ordering_error_is_reported_at_once() {
+    let errors = load_order(&[
+        manifest(&game("lonely", "")),
+        manifest(&game(
+            "needy",
+            &format!(r#"{ON_ENGINE}, (id: "absent", version: "^1")"#),
+        )),
+        manifest(&game("picky", r#"(id: "mossholm", version: "^2")"#)),
+        manifest(&game("picky", ON_ENGINE)),
+    ])
+    .unwrap_err();
+    assert!(
+        errors.contains(&ContentError::MissingEnginePack),
+        "{errors:?}"
+    );
+    assert!(errors.contains(&ContentError::EngineDependency("lonely".into())));
+    assert!(errors.contains(&ContentError::DuplicatePack("picky".into())));
+    assert!(errors.contains(&ContentError::MissingDependency {
+        pack: "needy".into(),
+        dependency: "absent".into(),
+        range: "^1".into(),
+    }));
+}
+
+#[test]
+fn a_dependency_outside_its_range_is_refused() {
+    let errors = load_order(&[
+        manifest(ENGINE),
+        manifest(&game("picky", r#"(id: "mossholm", version: "^2")"#)),
+    ])
+    .unwrap_err();
+    assert_eq!(
+        errors,
+        [ContentError::DependencyVersion {
+            pack: "picky".into(),
+            dependency: "mossholm".into(),
+            range: "^2".into(),
+            found: "0.1.0".into(),
+        }]
+    );
+}
+
+#[test]
+fn a_cycle_is_refused_naming_its_packs() {
+    let a = game("a", &format!(r#"{ON_ENGINE}, (id: "b", version: "^1")"#));
+    let b = game("b", &format!(r#"{ON_ENGINE}, (id: "a", version: "^1")"#));
+    let errors = load_order(&[manifest(ENGINE), manifest(&a), manifest(&b)]).unwrap_err();
+    assert_eq!(
+        errors,
+        [ContentError::DependencyCycle(vec!["a".into(), "b".into()])]
+    );
+}
+
+#[test]
+fn the_engine_pack_must_define_air_and_every_packs_errors_are_listed() {
+    let survival = game("survival", ON_ENGINE);
+    let bad: &[(&str, &str)] = &[("Stone.ron", ROCK), ("dirt.ron", "(colour: (1, 2, 3))")];
+    let errors = invalid(load_packs(&[
+        source("content/mossholm", ENGINE, &[("stone.ron", ROCK)]),
+        source("content/survival", &survival, bad),
+    ]));
+    assert!(errors.contains(&ContentError::MissingAir), "{errors:?}");
+    assert!(
+        errors.iter().any(|e| matches!(e,
+            ContentError::InvalidFileName { file, .. } if file == "content/survival/blocks/Stone.ron")),
+        "{errors:?}"
+    );
+    assert!(
+        errors
+            .iter()
+            .any(|e| matches!(e, ContentError::Parse { file, .. } if file == "content/survival/blocks/dirt.ron")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn a_bad_manifest_names_its_file() {
+    let result = load_packs(&[
+        source("content/mossholm", ENGINE, ENGINE_FILES),
+        source("content/broken", "(id: 3)", &[]),
+    ]);
+    assert!(
+        matches!(&result, Err(LoadError::Manifest { file, .. }) if file == "content/broken/pack.ron"),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn a_game_pack_absent_from_the_set_is_named() {
+    let addon = game(
+        "addon",
+        &format!(r#"{ON_ENGINE}, (id: "survival", version: "^1")"#),
+    );
+    let errors = invalid(load_packs(&[
+        source("content/mossholm", ENGINE, ENGINE_FILES),
+        source("content/addon", &addon, &[]),
+    ]));
+    assert_eq!(
+        errors,
+        [ContentError::MissingDependency {
+            pack: "addon".into(),
+            dependency: "survival".into(),
+            range: "^1".into(),
+        }]
+    );
+}

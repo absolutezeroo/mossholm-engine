@@ -3,6 +3,7 @@
 
 mod components;
 mod ids;
+mod packs;
 mod properties;
 mod shapes;
 
@@ -17,6 +18,7 @@ pub use components::{
     Component, Family, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS,
     Permutation, Placed, Scope, ScriptParam, SupportSide, scope,
 };
+pub use packs::{LoadedPacks, PackSource, load_order, load_packs};
 pub use ids::{
     BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
 };
@@ -300,11 +302,31 @@ fn build_core_registry_after(
     } else if !blocks.iter().any(|b| b.name == AIR_NAME) {
         errors.push(ContentError::MissingAir);
     }
-    let mut sorted: Vec<&BlockEntry> = blocks.iter().collect();
-    // `false` sorts before `true`: air first, then by name (names are unique, validated).
-    sorted.sort_by(|a, b| (a.name != AIR_NAME, &a.name).cmp(&(b.name != AIR_NAME, &b.name)));
+    build_registry(errors, &[(pack.clone(), blocks.to_vec())])
+}
+
+/// The registry of `packs`' blocks, each pack already validated (`errors` holds what was found
+/// so far, reported with this function's own). Id order: `mossholm:air` first, then each pack
+/// in the order given (the load order), a pack's blocks sorted by name (never file or
+/// `HashMap` order).
+fn build_registry(
+    mut errors: Vec<ContentError>,
+    packs: &[(PackManifest, Vec<BlockEntry>)],
+) -> Result<BlockRegistry, LoadError> {
+    let mut sorted: Vec<(&PackManifest, &BlockEntry)> = Vec::new();
+    if let Some(air) = packs
+        .iter()
+        .find_map(|(pack, blocks)| Some((pack, blocks.iter().find(|b| b.name == AIR_NAME)?)))
+    {
+        sorted.push(air);
+    }
+    for (pack, blocks) in packs {
+        let mut own: Vec<&BlockEntry> = blocks.iter().filter(|b| b.name != AIR_NAME).collect();
+        own.sort_by(|a, b| a.name.cmp(&b.name));
+        sorted.extend(own.into_iter().map(|block| (pack, block)));
+    }
     let mut types = Vec::with_capacity(sorted.len());
-    for block in &sorted {
+    for (pack, block) in &sorted {
         match block.block_type() {
             Ok(mut def) => {
                 // The pack's former ids (step B1-4b): `former:path` resolves to this block.
@@ -328,7 +350,7 @@ fn build_core_registry_after(
     let defs: Vec<BlockDef> = sorted
         .iter()
         .zip(&types)
-        .flat_map(|(block, def)| block.state_defs(def))
+        .flat_map(|((_, block), def)| block.state_defs(def))
         .collect();
     Ok(BlockRegistry::with_types(defs, types)?)
 }

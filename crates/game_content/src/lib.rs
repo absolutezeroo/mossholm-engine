@@ -43,8 +43,8 @@ pub use blocks::{
     BlockEntry, BlockTableError, Component, Family, HowResolved, LoadedPack, LocalFace,
     MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, Permutation, Placed,
     Resolution, Scope, ScriptParam, ShapeSpec, SupportSide, SupportSpec, UNKNOWN_BLOCK_COLOR,
-    WorldBlocks, assign_block_ids, build_core_registry, load_core_pack,
-    load_core_pack_with_sources, scope, validate,
+    LoadedPacks, PackSource, WorldBlocks, assign_block_ids, build_core_registry, load_core_pack,
+    load_core_pack_with_sources, load_order, load_packs, scope, validate,
 };
 pub use character::{
     CharacterDef, CharacterDefaults, KeyColor, MAX_PALETTE_COLORS, PartDef, load_character,
@@ -106,6 +106,27 @@ pub enum ContentError {
     NotCore(String),
     #[error("the `{CORE_PACK_ID}` pack must define `{}`", game_voxel::AIR_NAME)]
     MissingAir,
+    #[error("pack `{0}` is given twice")]
+    DuplicatePack(String),
+    #[error("the engine pack `{CORE_PACK_ID}` is not loaded")]
+    MissingEnginePack,
+    #[error("pack `{0}` must depend on the engine pack `{CORE_PACK_ID}`")]
+    EngineDependency(String),
+    #[error("pack `{pack}` depends on `{dependency}` {range}, which is not loaded")]
+    MissingDependency {
+        pack: String,
+        dependency: String,
+        range: String,
+    },
+    #[error("pack `{pack}` depends on `{dependency}` {range}, but {found} is loaded")]
+    DependencyVersion {
+        pack: String,
+        dependency: String,
+        range: String,
+        found: String,
+    },
+    #[error("packs depend on each other in a cycle: {}", .0.join(", "))]
+    DependencyCycle(Vec<String>),
     /// `at` is the field's path in the file, such as `biomes[1].top`.
     #[error("{at}: no loaded pack defines block `{name}`")]
     UnknownBlock { at: String, name: String },

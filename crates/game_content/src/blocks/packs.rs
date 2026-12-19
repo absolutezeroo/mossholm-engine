@@ -1,0 +1,165 @@
+//! Loading an ordered set of packs (ADR 0011, ADR 0039): the engine pack `mossholm` and the
+//! packs built on it (the game pack `mossholm_survival`, later mods), each read from its own
+//! files, ordered by their dependencies (topological, ties broken by pack id, never the order
+//! they were found in), each registering only its own namespace. No I/O: the caller reads the
+//! folders.
+//!
+//! This is ADR 0011's minimal subset ADR 0039 needs: hard dependencies with semver ranges, no
+//! optional dependency and no override yet (two packs never define one name: namespaces
+//! differ, and a pack only registers its own).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use game_voxel::{AIR_NAME, BlockRegistry};
+
+use super::{BlockEntry, build_registry, parse_block_files, validate};
+use crate::{CORE_PACK_ID, ContentError, LoadError, PackManifest};
+
+/// One pack's files as the caller read them: its folder as shown in messages
+/// (`content/mossholm_survival`), the text of its `pack.ron` and its `blocks/` files
+/// (`(path relative to blocks/, contents)`, as [`crate::load_core_pack`] takes them).
+#[derive(Clone, Copy, Debug)]
+pub struct PackSource<'a, S> {
+    pub dir: &'a str,
+    pub manifest: &'a str,
+    pub block_files: &'a [(S, S)],
+}
+
+/// A set of packs loaded together: the registry of all their blocks, the manifests in load
+/// order (the engine pack first), and each block type's source file (pack id, then the path
+/// inside the pack), for off-game tools.
+#[derive(Clone, Debug)]
+pub struct LoadedPacks {
+    pub registry: BlockRegistry,
+    pub manifests: Vec<PackManifest>,
+    pub sources: BTreeMap<String, String>,
+}
+
+impl LoadedPacks {
+    /// The pack `id` of the set, if loaded.
+    #[must_use]
+    pub fn manifest(&self, id: &str) -> Option<&PackManifest> {
+        self.manifests.iter().find(|manifest| manifest.id == id)
+    }
+}
+
+/// Loads `packs` together (module doc). The engine pack ([`CORE_PACK_ID`]) must be among them
+/// and define `mossholm:air`; every other pack depends on it. Ids:
+/// air first, then each pack's blocks in load order, a pack's sorted by name, so the same set
+/// of packs always gives the same content ids whatever order they are passed in. Every error of
+/// every pack is reported at once.
+pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPacks, LoadError> {
+    let mut manifests = Vec::with_capacity(packs.len());
+    for pack in packs {
+        let manifest = crate::parse_manifest(pack.manifest).map_err(|error| LoadError::Manifest {
+            file: format!("{}/pack.ron", pack.dir),
+            error,
+        })?;
+        manifests.push(manifest);
+    }
+    let order = load_order(&manifests).map_err(LoadError::Invalid)?;
+    let mut errors = Vec::new();
+    let mut loaded: Vec<(PackManifest, Vec<BlockEntry>)> = Vec::with_capacity(order.len());
+    let mut sources = BTreeMap::new();
+    for index in order {
+        let (Some(pack), Some(manifest)) = (packs.get(index), manifests.get(index)) else {
+            continue;
+        };
+        let (blocks, found) = parse_block_files(manifest, pack.dir, pack.block_files);
+        errors.extend(found);
+        errors.extend(validate(manifest, &blocks));
+        // A block's name is `<pack id>:<file stem>`: only the engine pack can define air.
+        if manifest.id == CORE_PACK_ID && !blocks.iter().any(|block| block.name == AIR_NAME) {
+            errors.push(ContentError::MissingAir);
+        }
+        for block in &blocks {
+            let inside = block
+                .file
+                .strip_prefix(pack.dir)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .unwrap_or(&block.file);
+            sources.insert(block.name.clone(), format!("{}/{inside}", manifest.id));
+        }
+        loaded.push((manifest.clone(), blocks));
+    }
+    let registry = build_registry(errors, &loaded)?;
+    Ok(LoadedPacks {
+        registry,
+        manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),
+        sources,
+    })
+}
+
+/// The order `manifests` load in (indexes into it): topological over their hard dependencies,
+/// ties broken by pack id (ADR 0011). Refused, with every reason: a pack id given twice, the
+/// engine pack absent, a pack other than the engine not depending on it, a dependency absent or
+/// outside its version range, a cycle.
+pub fn load_order(manifests: &[PackManifest]) -> Result<Vec<usize>, Vec<ContentError>> {
+    let mut errors = Vec::new();
+    let mut by_id: BTreeMap<&str, usize> = BTreeMap::new();
+    for (index, manifest) in manifests.iter().enumerate() {
+        if by_id.insert(manifest.id.as_str(), index).is_some() {
+            errors.push(ContentError::DuplicatePack(manifest.id.clone()));
+        }
+    }
+    if !by_id.contains_key(CORE_PACK_ID) {
+        errors.push(ContentError::MissingEnginePack);
+    }
+    // Edges from a dependency to the pack that needs it.
+    let mut needs: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for manifest in manifests {
+        let id = manifest.id.as_str();
+        needs.entry(id).or_default();
+        if id != CORE_PACK_ID && !manifest.depends.iter().any(|dep| dep.id == CORE_PACK_ID) {
+            errors.push(ContentError::EngineDependency(manifest.id.clone()));
+        }
+        for dep in &manifest.depends {
+            match by_id.get(dep.id.as_str()).and_then(|&i| manifests.get(i)) {
+                None => errors.push(ContentError::MissingDependency {
+                    pack: manifest.id.clone(),
+                    dependency: dep.id.clone(),
+                    range: dep.version.to_string(),
+                }),
+                Some(found) if !dep.version.matches(&found.version) => {
+                    errors.push(ContentError::DependencyVersion {
+                        pack: manifest.id.clone(),
+                        dependency: dep.id.clone(),
+                        range: dep.version.to_string(),
+                        found: found.version.to_string(),
+                    });
+                }
+                Some(_) => {
+                    needs.entry(id).or_default().insert(dep.id.as_str());
+                }
+            }
+        }
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    // Kahn's algorithm, the ready packs in id order.
+    let mut waiting: BTreeMap<&str, BTreeSet<&str>> = needs;
+    let mut order = Vec::with_capacity(manifests.len());
+    while let Some(ready) = waiting
+        .iter()
+        .find(|(_, deps)| deps.is_empty())
+        .map(|(&id, _)| id)
+    {
+        waiting.remove(ready);
+        for deps in waiting.values_mut() {
+            deps.remove(ready);
+        }
+        if let Some(&index) = by_id.get(ready) {
+            order.push(index);
+        }
+    }
+    if !waiting.is_empty() {
+        return Err(vec![ContentError::DependencyCycle(
+            waiting.keys().map(|id| (*id).to_owned()).collect(),
+        )]);
+    }
+    Ok(order)
+}
+
+#[cfg(test)]
+mod tests;
