@@ -537,6 +537,14 @@ mod tests {
                 "mossholm:oak_planks_slab[slab=south]",
                 "mossholm:oak_planks_slab[slab=east]",
                 "mossholm:oak_planks_slab[slab=west]",
+                "mossholm:oak_planks_stairs[facing=north,half=bottom]",
+                "mossholm:oak_planks_stairs[facing=north,half=top]",
+                "mossholm:oak_planks_stairs[facing=east,half=bottom]",
+                "mossholm:oak_planks_stairs[facing=east,half=top]",
+                "mossholm:oak_planks_stairs[facing=south,half=bottom]",
+                "mossholm:oak_planks_stairs[facing=south,half=top]",
+                "mossholm:oak_planks_stairs[facing=west,half=bottom]",
+                "mossholm:oak_planks_stairs[facing=west,half=top]",
                 "mossholm:oak_shelf[facing=north]",
                 "mossholm:oak_shelf[facing=east]",
                 "mossholm:oak_shelf[facing=south]",
@@ -549,7 +557,15 @@ mod tests {
                 "mossholm:stone_slab[slab=north]",
                 "mossholm:stone_slab[slab=south]",
                 "mossholm:stone_slab[slab=east]",
-                "mossholm:stone_slab[slab=west]"
+                "mossholm:stone_slab[slab=west]",
+                "mossholm:stone_stairs[facing=north,half=bottom]",
+                "mossholm:stone_stairs[facing=north,half=top]",
+                "mossholm:stone_stairs[facing=east,half=bottom]",
+                "mossholm:stone_stairs[facing=east,half=top]",
+                "mossholm:stone_stairs[facing=south,half=bottom]",
+                "mossholm:stone_stairs[facing=south,half=top]",
+                "mossholm:stone_stairs[facing=west,half=bottom]",
+                "mossholm:stone_stairs[facing=west,half=top]"
             ]
         );
         assert_eq!(r.flags(BlockId::AIR), BlockFlags::default());

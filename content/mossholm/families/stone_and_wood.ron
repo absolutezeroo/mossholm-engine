@@ -68,8 +68,8 @@
     members: [
         ("cobblestone", ["slab", "stairs"]),
         ("oak_log", ["slab"]),
-        ("oak_planks", ["slab"]),
-        ("stone", ["slab"]),
+        ("oak_planks", ["slab", "stairs"]),
+        ("stone", ["slab", "stairs"]),
     ],
     overrides: [
         (

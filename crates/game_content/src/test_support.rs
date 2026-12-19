@@ -42,10 +42,12 @@ pub const CORE_BLOCK_FILES: &[(&str, &str)] = embed!("blocks":
     "oak_log_slab.ron",
     "oak_planks.ron",
     "oak_planks_slab.ron",
+    "oak_planks_stairs.ron",
     "oak_shelf.ron",
     "sand.ron",
     "stone.ron",
     "stone_slab.ron",
+    "stone_stairs.ron",
 );
 
 /// `content/mossholm/assets/blocks/` (block appearances), sorted; kept equal to the folder.
@@ -65,10 +67,12 @@ pub const CORE_APPEARANCE_FILES: &[(&str, &str)] = embed!("assets/blocks":
     "oak_log_slab.ron",
     "oak_planks.ron",
     "oak_planks_slab.ron",
+    "oak_planks_stairs.ron",
     "oak_shelf.ron",
     "sand.ron",
     "stone.ron",
     "stone_slab.ron",
+    "stone_stairs.ron",
 );
 
 /// The file names of `content/mossholm/assets/textures/blocks/`, sorted; kept equal to the folder.
