@@ -1,11 +1,15 @@
-//! The crosshair: a small plus at the centre of the screen, where the aiming ray goes in both
-//! views (`aim`: the ray goes from the camera through the screen centre). Shown in game while
-//! the player's controls are on (`input_gate`): hidden by the pause menu, the console, a text
-//! field and the F4 free camera, whose aim it would not show. Its size and colours are the UI
-//! theme's (`UiTheme`), code values until the art pass.
+//! The crosshair: an image at the centre of the screen, where the aiming ray goes in both
+//! views (`aim`: the ray goes from the camera through the screen centre). Like Minecraft's,
+//! it is a texture of the client's pack, [`CROSSHAIR_TEXTURE`] (15 × 15 pixel art drawn
+//! `UiTheme::crosshair_size` wide without smoothing), so a texture pack replaces it by giving
+//! a file at that path. Shown in game while the player's controls are on (`input_gate`):
+//! hidden by the pause menu, the console, a text field and the F4 free camera, whose aim it
+//! would not show.
 
+use bevy::image::{ImageLoaderSettings, ImageSampler};
 use bevy::picking::Pickable;
 use bevy::prelude::*;
+use game_content::CORE_PACK_ID;
 
 use crate::ClientPhase;
 use crate::player::input_gate::PlayerControls;
@@ -14,7 +18,11 @@ use crate::ui::theme::UiTheme;
 #[cfg(test)]
 mod tests;
 
-/// The crosshair's root node.
+/// The crosshair's file inside the core pack (the asset server's root is the content folder:
+/// read as `<pack>/<this>`).
+pub const CROSSHAIR_TEXTURE: &str = "assets/textures/gui/crosshair.png";
+
+/// The crosshair's node.
 #[derive(Component)]
 pub struct Crosshair;
 
@@ -28,49 +36,42 @@ pub fn plugin(app: &mut App) {
         );
 }
 
-/// A square of the theme's size centred on the screen, holding a horizontal and a vertical
-/// bar, each outlined so it shows on bright and dark terrain alike; never picked (clicks go
-/// to the world).
-fn spawn_crosshair(mut commands: Commands<'_, '_>, theme: Res<'_, UiTheme>) {
-    let (size, thickness) = (theme.crosshair_size, theme.crosshair_thickness);
-    let bar = |width: f32, height: f32| {
-        (
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px((size - width) / 2.0),
-                top: Val::Px((size - height) / 2.0),
-                width: Val::Px(width),
-                height: Val::Px(height),
+/// The crosshair image, `UiTheme::crosshair_size` wide, centred on the screen; never picked
+/// (clicks go to the world). Without an asset server (headless tests) the node has no image.
+fn spawn_crosshair(
+    mut commands: Commands<'_, '_>,
+    theme: Res<'_, UiTheme>,
+    server: Option<Res<'_, AssetServer>>,
+) {
+    let image = server.map_or_else(Handle::default, |server| {
+        // Pixel art: scaled without smoothing, as the block textures' nearest look.
+        server
+            .load_builder()
+            .with_settings(|settings: &mut ImageLoaderSettings| {
+                settings.sampler = ImageSampler::nearest();
+            })
+            .load(format!("{CORE_PACK_ID}/{CROSSHAIR_TEXTURE}"))
+    });
+    let size = theme.crosshair_size;
+    commands.spawn((
+        Crosshair,
+        DespawnOnExit(ClientPhase::InGame),
+        ImageNode::new(image),
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Percent(50.0),
+            top: Val::Percent(50.0),
+            width: Val::Px(size),
+            height: Val::Px(size),
+            margin: UiRect {
+                left: Val::Px(-size / 2.0),
+                top: Val::Px(-size / 2.0),
                 ..default()
             },
-            BackgroundColor(theme.crosshair),
-            Outline::new(Val::Px(1.0), Val::ZERO, theme.crosshair_outline),
-            Pickable::IGNORE,
-        )
-    };
-    commands
-        .spawn((
-            Crosshair,
-            DespawnOnExit(ClientPhase::InGame),
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Percent(50.0),
-                top: Val::Percent(50.0),
-                width: Val::Px(size),
-                height: Val::Px(size),
-                margin: UiRect {
-                    left: Val::Px(-size / 2.0),
-                    top: Val::Px(-size / 2.0),
-                    ..default()
-                },
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .with_children(|root| {
-            root.spawn(bar(size, thickness));
-            root.spawn(bar(thickness, size));
-        });
+            ..default()
+        },
+        Pickable::IGNORE,
+    ));
 }
 
 /// Shows the crosshair only while the player's controls are on.

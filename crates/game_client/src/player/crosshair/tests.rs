@@ -86,3 +86,23 @@ impl WidthPx for Node {
         }
     }
 }
+
+/// The shipped crosshair is the pack's 15 × 15 pixel art, with transparency around it (the
+/// texture a texture pack replaces).
+#[test]
+fn the_shipped_crosshair_is_pixel_art_with_transparency() {
+    let bytes = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../content/mossholm/assets/textures/gui/crosshair.png"
+    ));
+    let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
+        .unwrap()
+        .into_rgba8();
+    assert_eq!(image.dimensions(), (15, 15));
+    assert_eq!(image.get_pixel(0, 0)[3], 0, "transparent corners");
+    assert!(image.get_pixel(7, 7)[3] > 200, "an opaque centre");
+    assert_eq!(
+        super::CROSSHAIR_TEXTURE,
+        "assets/textures/gui/crosshair.png"
+    );
+}

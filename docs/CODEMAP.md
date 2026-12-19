@@ -187,7 +187,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `game_client::content`, `game_server::startup`
 - **`pack`** `crates/game_content/src/pack.rs`: `pack.ron`: what a pack is, which version, and what it needs.
   - uses: `game_voxel::registry`, `(crate root)`
-  - used by: `appearance`, `blocks`, `blocks::components`, `game_client::character::assets`, `game_client::content`, `game_server::startup`
+  - used by: `appearance`, `blocks`, `blocks::components`, `game_client::character::assets`, `game_client::content`, `game_client::player::crosshair`, `game_server::startup`
 - **`report`** `crates/game_content/src/report.rs`: The content report (owner's audit V3, D05 and D11): what a loaded pack costs against the format's caps, per block type, in a canonical text that diffs well, and what changed since an earlier report (`compare.rs`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::shapes`, `game_voxel::registry::state`, `game_voxel::shape`, `(crate root)`, `appearance`, `blocks`, `describe`
   - used by: `report::compare`
@@ -561,8 +561,8 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
 - **`player::control`** `crates/game_client/src/player/control.rs`: Local player: keyboard + camera yaw sampled into the networked input at each tick, which game_net hands to `game_sim` (prediction) and sends to the server; drawn interpolated between ticks; block editing; the fly toggle (double tap of Space, ADR 0026) and the fly speed level (mouse wheel while flying, ADR 0026 amendment of 2026-12-09).
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_protocol::command`, `game_protocol::edit`, `game_protocol::input`, `game_sim`, `game_sim::edit`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `game_net::input`, `game_net::protocol`, `console`, `coords`, `net::edits`, `player::aim`, `player::camera`, `player::input_gate`, `session`, `terrain::chunks`
   - used by: `debug::overlay`, `debug::status`, `debug::views`, `menu::loading`, `net::players`, `player`, `player::camera`, `settings::layer`, `settings::sections`, `terrain::meshing`
-- **`player::crosshair`** `crates/game_client/src/player/crosshair.rs`: The crosshair: a small plus at the centre of the screen, where the aiming ray goes in both views (`aim`: the ray goes from the camera through the screen centre).
-  - uses: `net::pre_game`, `player::input_gate`, `ui::theme`
+- **`player::crosshair`** `crates/game_client/src/player/crosshair.rs`: The crosshair: an image at the centre of the screen, where the aiming ray goes in both views (`aim`: the ray goes from the camera through the screen centre).
+  - uses: `game_content::pack`, `net::pre_game`, `player::input_gate`, `ui::theme`
   - used by: `player`
 - **`player::input_gate`** `crates/game_client/src/player/input_gate.rs`: Whether the player's controls read the keyboard and the mouse (step M0-8, ADR 0028): `player_controls_active`, the run condition of every system that reads them for the player (movement, jump and fly toggle, fly speed wheel, mouse look and zoom, cursor grab, aiming, editing, block bar).
   - uses: `console`, `menu::pause`
