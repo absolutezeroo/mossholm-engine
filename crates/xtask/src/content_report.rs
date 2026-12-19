@@ -1,4 +1,4 @@
-//! `cargo xtask content-report`: the content report of a pack, off-game (owner's audit V3, D05,
+//! `cargo xtask content-report`: the content report of a content folder, off-game (owner's audit V3, D05,
 //! D11 and D12's O01): ids, preimage bytes, longest keys and texture layers against their caps,
 //! per block type and per state, with each type's file, what changed since a report written
 //! earlier, and the server's start-up checks (appearances, `worldgen.ron`, the registry
@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{Result, cargo};
 
-pub const USAGE: &str = "content-report [--pack DIR] [--out FILE] [--against FILE]\n  the content report of a pack (default content/mossholm): ids, preimage bytes, longest keys,\n  texture layers, per block type and state, and the server's start-up checks (appearances,\n  worldgen.ron, snapshot); --out writes it as RON (only when every check passes), --against\n  lists what changed since such a file, risks marked";
+pub const USAGE: &str = "content-report [--content DIR] [--out FILE] [--against FILE]\n  the content report of a content folder, every pack in it (default content/): ids, preimage bytes, longest keys,\n  texture layers, per block type and state, and the server's start-up checks (appearances,\n  worldgen.ron, snapshot); --out writes it as RON (only when every check passes), --against\n  lists what changed since such a file, risks marked";
 
 pub fn run(args: &[String]) -> Result<()> {
     let cwd = std::env::current_dir().map_err(|e| format!("current folder: {e}"))?;
@@ -48,7 +48,7 @@ pub(crate) fn example_args(args: &[String], cwd: &Path) -> Result<Vec<String>> {
     let mut args = args.iter();
     while let Some(flag) = args.next() {
         match flag.as_str() {
-            "--pack" | "--out" | "--against" => {
+            "--content" | "--out" | "--against" => {
                 let value = args
                     .next()
                     .ok_or(format!("content-report: {flag} needs a path\n{USAGE}"))?;
@@ -78,13 +78,13 @@ mod tests {
         let cwd = std::env::temp_dir();
         let absolute = cwd.join("old.ron").display().to_string();
         let forwarded = example_args(
-            &strings(&["--against", "old.ron", "--pack", &absolute]),
+            &strings(&["--against", "old.ron", "--content", &absolute]),
             &cwd,
         )
         .unwrap();
         assert_eq!(
             forwarded,
-            strings(&["--against", &absolute, "--pack", &absolute])
+            strings(&["--against", &absolute, "--content", &absolute])
         );
         assert!(example_args(&[], &cwd).unwrap().is_empty());
         assert!(example_args(&strings(&["--out"]), &cwd).is_err());

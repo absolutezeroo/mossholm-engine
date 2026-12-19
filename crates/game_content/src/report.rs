@@ -33,7 +33,9 @@ use game_voxel::{
 use serde::{Deserialize, Serialize};
 
 use crate::describe::state_summary;
-use crate::{LoadedPack, MAX_TEXTURE_LAYERS, ParseError, ResolvedAppearances, describe_state};
+use crate::{
+    LoadedPack, LoadedPacks, MAX_TEXTURE_LAYERS, ParseError, ResolvedAppearances, describe_state,
+};
 
 /// Version of the report's RON form: a file of another version is refused, never misread
 /// (2: packs, each type's file and per-state lines, O01-b; 3: what states need to stand as
@@ -249,6 +251,24 @@ impl ContentReport {
         }
     }
 
+    /// The report of a set of packs loaded together ([`new`](Self::new)) with its provenance:
+    /// the packs and their versions in load order, each type's file.
+    pub fn of_packs(packs: &LoadedPacks, appearances: Option<&ResolvedAppearances>) -> Self {
+        let mut report = Self::new(&packs.registry, appearances);
+        report.packs = packs
+            .manifests
+            .iter()
+            .map(|manifest| PackReport {
+                id: manifest.id.clone(),
+                version: manifest.version.to_string(),
+            })
+            .collect();
+        for block in &mut report.blocks {
+            block.defined_in = packs.sources.get(&block.name).cloned();
+        }
+        report
+    }
+
     /// The report of a loaded pack ([`new`](Self::new)) with its provenance: the pack and
     /// its version, each type's file.
     pub fn of_pack(pack: &LoadedPack, appearances: Option<&ResolvedAppearances>) -> Self {
@@ -278,13 +298,8 @@ impl ContentReport {
                 .iter()
                 .map(|pack| format!("{} {}", pack.id, pack.version))
                 .collect();
-            // The base pack alone loads today: no order between packs to show (ADR 0011's
-            // loader will say which pack won and why).
-            let _ = writeln!(
-                out,
-                "packs: {} (single-pack loader: no load order)",
-                packs.join(", ")
-            );
+            // In load order (ADR 0011): a later pack's definitions come after.
+            let _ = writeln!(out, "packs: {}", packs.join(", "));
         }
         let _ = writeln!(out, "ids: {} / {MAX_IDS}", self.ids);
         let _ = writeln!(out, "block types: {}", self.types);

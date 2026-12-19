@@ -141,7 +141,7 @@ fn the_text_is_pinned() {
     // The test's air keeps the default flags but `solid` (opaque, breakable, placeable).
     let expected = "\
 content report, format 3
-packs: mossholm 0.1.0 (single-pack loader: no load order)
+packs: mossholm 0.1.0
 ids: 4 / 65536
 block types: 3
 preimage: 225 / 4194304 bytes (shared 4, shape tables 33)
@@ -192,10 +192,7 @@ block mossholm:stone
     );
     // From a registry alone: no provenance, the rest unchanged.
     let bare: String = expected
-        .replace(
-            "packs: mossholm 0.1.0 (single-pack loader: no load order)",
-            "packs: not recorded",
-        )
+        .replace("packs: mossholm 0.1.0", "packs: not recorded")
         .lines()
         .filter(|line| !line.starts_with("  defined in "))
         .map(|line| format!("{line}\n"))
@@ -383,9 +380,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     let text = report.to_text();
     assert!(text.contains(&format!("texture layers: {layers} / 256\n")));
     // Provenance and per-state lines (O01-b).
-    assert!(text.starts_with(
-        "content report, format 3\npacks: mossholm 0.1.0 (single-pack loader: no load order)\n"
-    ));
+    assert!(text.starts_with("content report, format 3\npacks: mossholm 0.1.0\n"));
     assert!(text.contains(
         "\nblock mossholm:cobblestone_slab\n  defined in mossholm/blocks/cobblestone_slab.ron\n"
     ));

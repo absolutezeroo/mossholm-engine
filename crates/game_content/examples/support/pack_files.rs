@@ -1,10 +1,12 @@
-//! Reading a pack folder as `game_server::startup` does, shared by the `content_report` and
+//! Reading a content folder as `game_server::startup` does, shared by the `content_report` and
 //! `families` examples (included with `#[path]`: a file directly in `examples/` would be an
 //! example of its own). Errors are messages naming the path.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use game_content::{LoadedPack, ResolvedAppearances, folder_listing};
+use game_content::{
+    LoadError, LoadedPacks, PackLooks, PackSource, ResolvedAppearances, folder_listing,
+};
 
 pub fn read(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| format!("reading {}: {e}", path.display()))
@@ -36,21 +38,89 @@ pub fn entries(dir: &Path) -> Result<Vec<(String, bool)>, String> {
         .collect()
 }
 
-/// The pack's strict appearance check (`load_core_appearances`), its error as shown.
-pub fn load_appearances(
-    pack: &Path,
-    pack_dir: &str,
-    loaded: &LoadedPack,
-) -> Result<ResolvedAppearances, String> {
-    let textures: Vec<String> = folder_listing(entries(&pack.join("assets/textures/blocks"))?)
-        .into_iter()
-        .map(|(name, _)| name)
+/// One pack folder of a content folder, read: its path, how messages name it, its id (the
+/// folder's name), its `pack.ron` and its `blocks/` files (none without the folder).
+pub struct PackFolder {
+    pub path: PathBuf,
+    pub dir: String,
+    pub id: String,
+    pub manifest: String,
+    pub blocks: Vec<(String, String)>,
+}
+
+/// Every pack of `content` (`game_content::pack_folders`), read as `game_server::startup`
+/// reads them.
+pub fn read_content(content: &Path) -> Result<Vec<PackFolder>, String> {
+    let ids = game_content::pack_folders(entries(content)?).map_err(|errors| {
+        let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
+        format!("{}:{list}", content.display())
+    })?;
+    ids.into_iter()
+        .map(|id| {
+            let path = content.join(&id);
+            let blocks = path.join("blocks");
+            Ok(PackFolder {
+                dir: path.display().to_string(),
+                manifest: read(&path.join("pack.ron"))?,
+                blocks: if blocks.is_dir() {
+                    read_folder(&blocks)?
+                } else {
+                    Vec::new()
+                },
+                id,
+                path,
+            })
+        })
+        .collect()
+}
+
+/// The packs loaded together, as the server loads them (`game_content::load_packs`).
+pub fn load_content(packs: &[PackFolder]) -> Result<LoadedPacks, LoadError> {
+    let sources: Vec<PackSource<'_, String>> = packs
+        .iter()
+        .map(|pack| PackSource {
+            dir: &pack.dir,
+            manifest: &pack.manifest,
+            block_files: &pack.blocks,
+        })
         .collect();
-    game_content::load_core_appearances(
-        pack_dir,
-        &loaded.registry,
-        &read_folder(&pack.join("assets").join("blocks"))?,
-        &textures,
-    )
-    .map_err(|e| e.to_string())
+    game_content::load_packs(&sources)
+}
+
+/// The packs' strict appearance check (`load_appearances`), its error as shown. A pack without
+/// look folders has no looks.
+pub fn load_appearances(
+    packs: &[PackFolder],
+    loaded: &LoadedPacks,
+) -> Result<ResolvedAppearances, String> {
+    let mut files = Vec::with_capacity(packs.len());
+    for pack in packs {
+        let blocks = pack.path.join("assets/blocks");
+        let textures = pack.path.join("assets/textures/blocks");
+        let appearances = if blocks.is_dir() {
+            read_folder(&blocks)?
+        } else {
+            Vec::new()
+        };
+        let textures: Vec<String> = if textures.is_dir() {
+            folder_listing(entries(&textures)?)
+                .into_iter()
+                .map(|(name, _)| name)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        files.push((appearances, textures));
+    }
+    let looks: Vec<PackLooks<'_, String>> = packs
+        .iter()
+        .zip(&files)
+        .map(|(pack, (appearances, textures))| PackLooks {
+            dir: &pack.dir,
+            id: &pack.id,
+            appearance_files: appearances,
+            texture_files: textures,
+        })
+        .collect();
+    game_content::load_appearances(&looks, &loaded.registry).map_err(|e| e.to_string())
 }

@@ -1,4 +1,4 @@
-//! The content report of a pack folder, off-game (owner's audit V3, D05, D11 and D12's O01):
+//! The content report of a content folder (every pack in it, loaded together), off-game (owner's audit V3, D05, D11 and D12's O01):
 //! ids, preimage bytes, longest keys and texture layers against their caps, per block type and
 //! per state, and what changed since a report written earlier. `cargo xtask content-report`
 //! runs it.
@@ -10,7 +10,7 @@
 //! ```
 //!
 //! Besides the report, it runs the checks the server runs at start-up on the same files: the
-//! appearances (the pack's strict check), `worldgen.ron` against the pack's registry (as
+//! appearances (the packs' strict check), the game pack's `worldgen.ron` against the registry (as
 //! `game_server::startup::load_content`), and the snapshot encoder (`build_snapshot`, as
 //! `insert_world_registry`). Errors are printed with their `Display` form (each names its file)
 //! and the exit code is non-zero; when the blocks load but a later check fails, the report is
@@ -26,20 +26,20 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use game_content::{ContentReport, LoadError, LoadedPack, compare_reports, render_changes};
+use game_content::{ContentReport, LoadError, LoadedPacks, compare_reports, render_changes};
 
 #[path = "support/pack_files.rs"]
 mod pack_files;
 
-use pack_files::{load_appearances, read, read_folder};
+use pack_files::{load_appearances, load_content, read, read_content};
 
 const USAGE: &str = "\
-content_report: the content report of a pack (ids, preimage bytes, longest keys, texture
+content_report: the content report of a content folder (ids, preimage bytes, longest keys, texture
 layers, per block type and state), what changed since an earlier report, and the server's
 start-up checks (appearances, worldgen.ron, the registry snapshot).
 
-  --pack DIR      pack folder with pack.ron, blocks/, worldgen.ron and assets/
-                  (default the repo's content/mossholm; only the base pack loads for now)
+  --content DIR   content folder: every pack in it is loaded together, as the server does
+                  (default the repo's content/)
   --out FILE      also write the report as RON, for a later --against (only when every
                   check passes)
   --against FILE  a report written with --out: list what changed since, risks first marked";
@@ -65,10 +65,7 @@ struct Check {
 /// Prints the report and the checks; `Ok(false)` when a check failed, `Err` when there is no
 /// report to print (bad arguments, blocks that do not load, an unreadable folder).
 fn run() -> Result<bool, String> {
-    let mut pack = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../content/mossholm"
-    ));
+    let mut content = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
     let (mut out, mut against) = (None, None);
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
@@ -80,39 +77,31 @@ fn run() -> Result<bool, String> {
             .next()
             .ok_or(format!("{flag} needs a value\n\n{USAGE}"))?;
         match flag.as_str() {
-            "--pack" => pack = PathBuf::from(value),
+            "--content" => content = PathBuf::from(value),
             "--out" => out = Some(PathBuf::from(value)),
             "--against" => against = Some(PathBuf::from(value)),
             _ => return Err(format!("unknown option {flag}\n\n{USAGE}")),
         }
     }
 
-    let pack_dir = pack.display().to_string();
+    let packs = read_content(&content)?;
     // Without blocks there is no registry, so no report: the error alone.
-    let loaded = game_content::load_core_pack_with_sources(
-        &pack_dir,
-        &read(&pack.join("pack.ron"))?,
-        &read_folder(&pack.join("blocks"))?,
-    )
-    .map_err(|e| format!("the blocks do not load, no report: {e}"))?;
+    let loaded =
+        load_content(&packs).map_err(|e| format!("the blocks do not load, no report: {e}"))?;
 
-    // Appearances are client files: a pack without `assets/blocks/` reports no layers.
-    let assets = pack.join("assets").join("blocks");
-    let appearances = assets
-        .is_dir()
-        .then(|| load_appearances(&pack, &pack_dir, &loaded));
+    // Appearances are client files: every pack's, checked together.
+    let appearances = load_appearances(&packs, &loaded);
     let checks = [
         Check {
             name: "appearances",
-            result: match &appearances {
-                None => Ok("not checked: no assets/blocks folder".to_owned()),
-                Some(Ok(_)) => Ok("ok".to_owned()),
-                Some(Err(e)) => Err(e.clone()),
-            },
+            result: appearances
+                .as_ref()
+                .map(|_| "ok".to_owned())
+                .map_err(Clone::clone),
         },
         Check {
             name: "worldgen.ron",
-            result: check_worldgen(&pack, &pack_dir, &loaded),
+            result: check_worldgen(&content, &loaded),
         },
         // The start-up encoder, checked as a client would check its bytes.
         Check {
@@ -129,8 +118,7 @@ fn run() -> Result<bool, String> {
         },
     ];
     // A failed appearance check leaves the layers out: `texture layers: not checked`.
-    let report =
-        ContentReport::of_pack(&loaded, appearances.as_ref().and_then(|a| a.as_ref().ok()));
+    let report = ContentReport::of_packs(&loaded, appearances.as_ref().ok());
 
     let mut text = report.to_text();
     text.push_str("\nchecks\n");
@@ -174,9 +162,12 @@ fn run() -> Result<bool, String> {
     Ok(failed.is_empty())
 }
 
-/// `worldgen.ron` checked against the pack's registry, as the server does at start-up (a
-/// missing file is an error there too).
-fn check_worldgen(pack: &Path, pack_dir: &str, loaded: &LoadedPack) -> Result<String, String> {
+/// The game pack's `worldgen.ron` checked against the registry, as the server does at start-up
+/// (no game pack, or a missing file, is an error there too).
+fn check_worldgen(content: &Path, loaded: &LoadedPacks) -> Result<String, String> {
+    let game = loaded.game_pack().map_err(|e| e.to_string())?;
+    let pack = content.join(&game.id);
+    let pack_dir = pack.display().to_string();
     let text = read(&pack.join("worldgen.ron"))?;
     match game_content::load_worldgen(&text, &loaded.registry) {
         Ok(_) => Ok("ok".to_owned()),

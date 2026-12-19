@@ -15,7 +15,7 @@ use game_content::{GENERATED_MARKER, GeneratedFile, folder_listing};
 #[path = "support/pack_files.rs"]
 mod pack_files;
 
-use pack_files::{entries, load_appearances, read, read_folder};
+use pack_files::{entries, load_appearances, load_content, read, read_content, read_folder};
 
 const USAGE: &str = "\
 families: writes the block and appearance files of the pack's families (families/*.ron), or
@@ -229,18 +229,16 @@ fn generated_and_hand_written(pack: &Path) -> Result<BTreeMap<String, Existing>,
     Ok(found)
 }
 
-/// The pack as the server loads it: its blocks, its appearances (strict) and its snapshot.
+/// The pack's content folder (its parent) as the server loads it: every pack's blocks, their
+/// appearances (strict), this pack's `worldgen.ron` if it has one, and the snapshot.
 fn validate(pack: &Path) -> Result<(), String> {
     let pack_dir = pack.display().to_string();
-    let loaded = game_content::load_core_pack_with_sources(
-        &pack_dir,
-        &read(&pack.join("pack.ron"))?,
-        &read_folder(&pack.join("blocks"))?,
-    )
-    .map_err(|e| format!("the pack's blocks do not load: {e}"))?;
-    if pack.join("assets").join("blocks").is_dir() {
-        load_appearances(pack, &pack_dir, &loaded)?;
-    }
+    let content = pack
+        .parent()
+        .ok_or_else(|| format!("{pack_dir}: a pack lives in a content folder"))?;
+    let packs = read_content(content)?;
+    let loaded = load_content(&packs).map_err(|e| format!("the blocks do not load: {e}"))?;
+    load_appearances(&packs, &loaded)?;
     let worldgen = pack.join("worldgen.ron");
     if worldgen.is_file() {
         game_content::load_worldgen(&read(&worldgen)?, &loaded.registry)
