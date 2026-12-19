@@ -166,9 +166,9 @@ Details the decision, changes none of it:
   the 24-byte layout's `Float16` positions and UVs (below 128), so the layout is unchanged; the
   shader finds an interior face's cell from its plane rounded to a sixteenth.
 
-## Amendment (2026-12-19): connected blocks, fences first (proposed)
+## Amendment (2026-12-19): connected blocks, fences first
 
-Pending the owner's acceptance. Research `reports/Blocs connectés barrières.md`; the owner's
+Accepted by the owner on 2026-12-19. Research `reports/Blocs connectés barrières.md`; the owner's
 choices of 2026-12-19: a fence collides one block tall (one jumps over it), connects to full
 blocks, fences of different groups do not join, gates wait for an interaction edit.
 
