@@ -49,7 +49,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `chunk::storage`, `spatial::coords`
 - **`chunk::storage`** `crates/game_voxel/src/chunk/storage.rs`: Paletted chunk storage (ADR 0005).
   - uses: `spatial::coords`
-  - used by: `appearance`, `cell`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `chunk::removal`, `mesher`, `mesher::greedy`, `registry`, `game_content::appearance`, `game_content::blocks::ids`, `game_content::describe` and 26 more
+  - used by: `appearance`, `cell`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `chunk::removal`, `mesher`, `mesher::greedy`, `registry`, `game_content::appearance`, `game_content::blocks::ids`, `game_content::describe` and 27 more
 - **`mesher`** `crates/game_voxel/src/mesher.rs`: Chunk meshers, with 0fps per-vertex ambient occlusion and per-face texture coordinates (ADR 0022).
   - uses: `appearance`, `cell`, `chunk::storage`, `registry`, `shape`, `spatial::coords`, `spatial::raycast`
   - used by: `mesher::greedy`, `game_content::appearance`, `game_client::terrain::chunks`, `game_client::terrain::meshing`
@@ -157,7 +157,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `blocks`
 - **`blocks::ids`** `crates/game_content/src/blocks/ids.rs`: The world's block ids (ADR 0009, ADR 0033): `assign_block_ids` turns the content's blocks and the world's persisted name table into the registry the world runs with.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::registry::state_key`
-  - used by: `game_server::world::database`
+  - used by: `missing`, `game_server::world::database`
 - **`blocks::properties`** `crates/game_content/src/blocks/properties.rs`: Block properties (step B1-3, ADR 0033): the `properties` and `default` fields of a block file, checked (every error collected) and expanded into the block's type for the registry.
   - uses: `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::registry::state_key`, `(crate root)`, `blocks`, `blocks::components`, `blocks::shapes`
   - used by: `blocks`, `blocks::components`, `blocks::components::parse`
@@ -192,6 +192,8 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::registry`, `(crate root)`
 - **`listing`** `crates/game_content/src/listing.rs`: How a folder of definitions is listed for the loaders (`blocks/`, `assets/blocks/`, `assets/textures/blocks/`): the pure half of the callers' `read_dir`, so the server, the client and the tools list folders the same way.
   - used by: `game_client::content`, `game_server::startup`
+- **`missing`** `crates/game_content/src/missing.rs`: A world's missing content (ADR 0037): the placeholders of its block table (rows no pack defines any more, ADR 0009) whose removal no person has accepted yet.
+  - uses: `game_voxel::chunk::storage`, `blocks::ids`
 - **`pack`** `crates/game_content/src/pack.rs`: `pack.ron`: what a pack is, which version, and what it needs.
   - uses: `game_voxel::registry`, `(crate root)`
   - used by: `appearance`, `blocks`, `blocks::components`, `game_client::character::assets`, `game_client::content`, `game_client::player::crosshair`, `game_server::startup`

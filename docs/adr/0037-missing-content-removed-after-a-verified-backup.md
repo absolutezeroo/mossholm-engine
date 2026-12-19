@@ -67,7 +67,10 @@ Chosen option: **3**, the owner's decision of 2026-12-19.
   never an in-place `UPDATE` of journal rows (it would leave invalid pairs). In batches bounded
   by bytes, each committed with a `world_meta` removal marker (the frozen set, the backup, a
   cursor); after a crash the next open resumes without asking again and without a new backup.
-  The last batch removes the marker and adds the set to `removed_blocks`. Chunks without a
+  The last batch removes the marker and adds the set to `removed_blocks`. An id of
+  `removed_blocks` whose pack is back leaves the set at the next open (its cells were removed,
+  nothing of it remains), so losing that pack again is missing content again, never unseen
+  placeholders. Chunks without a
   missing id are never written. Unreadable chunks are reported and left as they are.
 - **Ids**: the `block_names` rows stay (INV-16 unchanged): a removed id is never reused, and a
   pack that comes back gets its ids back, not its blocks.

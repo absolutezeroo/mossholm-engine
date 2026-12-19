@@ -1,0 +1,204 @@
+//! A world's missing content (ADR 0037): the placeholders of its block table (rows no pack
+//! defines any more, ADR 0009) whose removal no person has accepted yet. Pure: the server reads
+//! the table and the ids already removed (`world_meta`'s `removed_blocks`) from the world
+//! database, and decides with this what the world needs before it opens.
+//!
+//! Consent is bound to exactly what is removed: [`MissingContent::token`] is a short hash of
+//! the sorted missing keys, so a token given for one set never removes another.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+use game_voxel::BlockId;
+
+use crate::blocks::WorldBlocks;
+
+/// Characters of a [`ConsentToken`]: 12 hexadecimal digits (48 bits of the hash). It names a
+/// set, it guards nothing: short enough to type, long enough never to match another set.
+pub const TOKEN_LEN: usize = 12;
+
+/// Hashed before the keys, so the token of a set is no other hash of the same bytes.
+const TOKEN_DOMAIN: &[u8] = b"mossholm missing content v1\0";
+
+/// One missing row of the table: its id and its stored key.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct MissingBlock {
+    pub id: BlockId,
+    pub key: String,
+}
+
+impl MissingBlock {
+    /// The block name of its key (`ns:path`, without properties).
+    #[must_use]
+    pub fn block(&self) -> &str {
+        block_of(&self.key)
+    }
+
+    /// The pack its block came from: the namespace of its name.
+    #[must_use]
+    pub fn pack(&self) -> &str {
+        let block = self.block();
+        block.split_once(':').map_or(block, |(pack, _)| pack)
+    }
+}
+
+/// The blocks a world holds that no pack defines and no removal covers yet, in id order.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct MissingContent {
+    blocks: Vec<MissingBlock>,
+}
+
+/// What [`MissingContent::detect`] found at an open.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Detection {
+    /// What needs a person's consent before the world opens.
+    pub missing: MissingContent,
+    /// The ids still removed: the earlier removals whose blocks are still missing. The server
+    /// writes it back when it differs from what it read.
+    pub removed: BTreeSet<BlockId>,
+    /// Removed ids whose pack is back (no longer placeholders): their cells were removed, so
+    /// nothing of them remains, and dropping them from `removed` makes a later loss of that
+    /// pack missing content again rather than unseen.
+    pub restored: Vec<BlockId>,
+}
+
+impl MissingContent {
+    /// The missing content of `world` given the ids an accepted removal already covers
+    /// (`removed`): every placeholder row not among them. An id of `removed` that is no
+    /// placeholder any more is reported as restored (its pack is back), one past the table is
+    /// dropped (it names nothing).
+    #[must_use]
+    pub fn detect(world: &WorldBlocks, removed: &BTreeSet<BlockId>) -> Detection {
+        let placeholders: BTreeMap<BlockId, &str> = world
+            .placeholders
+            .iter()
+            .filter_map(|key| Some((world.registry.id_of(key)?, key.as_str())))
+            .collect();
+        let blocks = placeholders
+            .iter()
+            .filter(|(id, _)| !removed.contains(id))
+            .map(|(&id, &key)| MissingBlock {
+                id,
+                key: key.to_owned(),
+            })
+            .collect();
+        let still: BTreeSet<BlockId> = removed
+            .iter()
+            .copied()
+            .filter(|id| placeholders.contains_key(id))
+            .collect();
+        let restored = removed
+            .iter()
+            .copied()
+            .filter(|&id| !still.contains(&id) && world.registry.name(id).is_some())
+            .collect();
+        Detection {
+            missing: Self { blocks },
+            removed: still,
+            restored,
+        }
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.blocks.is_empty()
+    }
+
+    /// Every missing row, in id order.
+    #[must_use]
+    pub fn blocks(&self) -> &[MissingBlock] {
+        &self.blocks
+    }
+
+    /// Whether `id` is missing (a binary search: the rows are in id order).
+    #[must_use]
+    pub fn contains(&self, id: BlockId) -> bool {
+        self.blocks
+            .binary_search_by_key(&id, |block| block.id)
+            .is_ok()
+    }
+
+    /// The missing block names (a block with states counts once), sorted.
+    #[must_use]
+    pub fn block_names(&self) -> Vec<&str> {
+        let names: BTreeSet<&str> = self.blocks.iter().map(MissingBlock::block).collect();
+        names.into_iter().collect()
+    }
+
+    /// Each pack missing blocks come from, with how many of its blocks are missing (a block
+    /// with states counts once), sorted by pack.
+    #[must_use]
+    pub fn packs(&self) -> Vec<(&str, usize)> {
+        let mut packs: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        for block in &self.blocks {
+            packs.entry(block.pack()).or_default().insert(block.block());
+        }
+        packs
+            .into_iter()
+            .map(|(pack, blocks)| (pack, blocks.len()))
+            .collect()
+    }
+
+    /// The token that consents to removing exactly this set: a hash of its keys, sorted, each
+    /// with its length (so no two sets share their bytes).
+    #[must_use]
+    pub fn token(&self) -> ConsentToken {
+        let keys: BTreeSet<&str> = self.blocks.iter().map(|block| block.key.as_str()).collect();
+        let mut hasher = blake3::Hasher::new();
+        hasher.update(TOKEN_DOMAIN);
+        for key in keys {
+            let len = u64::try_from(key.len()).unwrap_or(u64::MAX);
+            hasher.update(&len.to_le_bytes());
+            hasher.update(key.as_bytes());
+        }
+        let hex = hasher.finalize().to_hex();
+        ConsentToken(hex.as_str().get(..TOKEN_LEN).unwrap_or_default().to_owned())
+    }
+}
+
+/// The token a person gives to consent to a removal ([`MissingContent::token`]): lowercase
+/// hexadecimal, [`TOKEN_LEN`] digits.
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub struct ConsentToken(String);
+
+/// Why a typed token is no token at all (a token of another set is a valid token that does
+/// not match: see [`ConsentToken::matches`]).
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+#[error("a removal token is {TOKEN_LEN} hexadecimal digits")]
+pub struct BadToken;
+
+impl ConsentToken {
+    /// A token as a person typed it: surrounding spaces and upper case accepted.
+    pub fn parse(text: &str) -> Result<Self, BadToken> {
+        let text = text.trim();
+        if text.len() != TOKEN_LEN || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(BadToken);
+        }
+        Ok(Self(text.to_ascii_lowercase()))
+    }
+
+    /// Whether this token consents to removing `missing`, and only that.
+    #[must_use]
+    pub fn matches(&self, missing: &MissingContent) -> bool {
+        !missing.is_empty() && *self == missing.token()
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for ConsentToken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// The block name of a stored key (`ns:path[properties]`): what precedes its properties.
+fn block_of(key: &str) -> &str {
+    key.split_once('[').map_or(key, |(block, _)| block)
+}
+
+#[cfg(test)]
+mod tests;

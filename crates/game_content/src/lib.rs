@@ -27,6 +27,7 @@ mod content_hash;
 mod describe;
 mod families;
 mod listing;
+mod missing;
 mod pack;
 mod report;
 mod snapshot;
@@ -56,6 +57,7 @@ pub use families::{
     parse_family,
 };
 pub use listing::folder_listing;
+pub use missing::{BadToken, ConsentToken, Detection, MissingBlock, MissingContent, TOKEN_LEN};
 pub use pack::{CORE_PACK_ID, Dependency, PackManifest, is_valid_pack_id, parse_manifest};
 pub use report::{
     Change, ContentReport, MAX_IDS, PropertyReport, REPORT_FORMAT, ReportError, TypeReport,
