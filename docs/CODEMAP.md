@@ -58,7 +58,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_client::terrain::chunks`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
   - uses: `cell`, `chunk::storage`, `registry::state`, `shape`, `spatial::raycast`
-  - used by: `cell`, `mesher`, `mesher::greedy`, `registry::state`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::content_hash` and 34 more
+  - used by: `cell`, `mesher`, `mesher::greedy`, `registry::state`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::content_hash` and 35 more
 - **`registry::shapes`** `crates/game_voxel/src/registry/shapes.rs`: The registry's shape tables (ADR 0034, step B3-1a): every state's `StateShapes`, deduplicated.
   - uses: `shape`, `spatial::raycast`
   - used by: `game_content::content_hash`, `game_content::report`, `game_content::snapshot`
@@ -260,7 +260,7 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
   - used by: `chunk::batch`, `database::chunks`, `writer::load`, `game_server::world::acquire`, `game_server::world::prefill`, `game_server::world::save`
 - **`database`** `crates/game_persistence/src/database.rs`: The world database itself (`<world folder>/world.sqlite`, ADR 0006 amendment of 2026-12-10): async, owned and driven by the writer thread only (`writer.rs`), never by the tick.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_protocol::player`, `database::chunks`, `database::players`, `error`, `request`, `settings`
-  - used by: `database::tick`, `peek`, `writer`, `writer::load`
+  - used by: `database::tick`, `probe`, `writer`, `writer::load`
 - **`database::chunks`** `crates/game_persistence/src/database/chunks.rs`: Chunks in a tick's transaction (step S4b-2): the batch's chunk rows checked before anything is written, then its journal rows and its checkpoints, written by the tick commit (`tick.rs`); and the journal's next `seq` read at open.
   - uses: `game_voxel::chunk::storage`, `batch`, `chunk::batch`, `chunk::blob`, `chunk::key`, `error`
   - used by: `database`, `database::tick`
@@ -274,11 +274,11 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
   - uses: `batch`, `chunk::batch`, `database`, `database::chunks`, `database::permissions`, `database::players`, `error`, `failpoints`
 - **`error`** `crates/game_persistence/src/error.rs`: Typed errors of the world database: opening (`OpenError`), a request (`DbError`), queueing one without waiting (`SendError`).
   - uses: `game_protocol::player`, `player`, `request`
-  - used by: `chunk::blob`, `chunk::key`, `database`, `database::chunks`, `database::permissions`, `database::players`, `database::tick`, `peek`, `permission`, `player`, `request`, `writer` and 9 more
+  - used by: `chunk::blob`, `chunk::key`, `database`, `database::chunks`, `database::permissions`, `database::players`, `database::tick`, `peek`, `permission`, `player`, `probe`, `probe::backup` and 11 more
 - **`failpoints`** `crates/game_persistence/src/failpoints.rs`: Kill points for the kill tests (step S4b-9b of `reports/Chunk persistence S4b.md`): named places of a tick commit where a test process can die exactly, to check that the database is a whole prefix of the ticks whatever the moment.
   - used by: `database::tick`
 - **`peek`** `crates/game_persistence/src/peek.rs`: Reading one `world_meta` value of a world without opening it (step D5-5a2, ADR 0031): what a world list shows (whether cheats were used).
-  - uses: `database`, `error`, `request`, `settings`
+  - uses: `error`, `probe`, `request`
   - used by: `game_server::world::store`
 - **`permission`** `crates/game_persistence/src/permission.rs`: Roles and capability grants stored for a player (ADR 0031, step D5-5b): only what differs from the server's default role (`player_role`, `player_capability`), every change audited (`permission_audit`), written in the tick's transaction (`PermissionChange` in `TickBatch`) so a player's grants are confirmed like its other rows (INV-28), and read back with the player (`StoredGrants`).
   - uses: `game_protocol::player`, `error`
@@ -289,11 +289,16 @@ Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`
 - **`player::batch`** `crates/game_persistence/src/player/batch.rs`: What one server tick saves of its players (the player part of `crate::TickBatch`, step S4c-2; ADR 0006 amendment "player persistence design"): new players, joins and saves.
   - uses: `game_protocol::player`, `player`
   - used by: `batch`, `database::players`, `game_server::session::join`, `game_server::session::saves`, `game_server::world::save`, `game_server::world::save::players`
+- **`probe`** `crates/game_persistence/src/probe.rs`: A blocking, read-only look at a world database that is not open in this process (ADR 0031's world list, ADR 0037's missing content): `WorldProbe`.
+  - uses: `game_voxel::registry`, `database`, `error`, `request`, `settings`
+  - used by: `peek`, `probe::backup`
+- **`probe::backup`** `crates/game_persistence/src/probe/backup.rs`: A world's verified backup (ADR 0037): `VACUUM INTO` on the probe's read-only connection (pure SQL: the online backup API would need `unsafe` FFI, and a file copy of a live WAL database may be corrupt), into `<backups>/<name>.tmp/`, with the caller's files beside it, checked by reading the copy back (`quick_check`, row counts, schema version), then renamed without `.tmp`. **A backup folder without `.tmp` is always complete and verified**; a stale `.tmp` folder (a crash mid-backup) is deleted by `remove_stale_backups`.
+  - uses: `error`, `probe`
 - **`request`** `crates/game_persistence/src/request.rs`: What the server asks of its world database (`Request`) and what comes back (`Reply`).
   - uses: `game_voxel::registry`, `batch`, `chunk::batch`, `error`
-  - used by: `database`, `error`, `peek`, `writer`, `game_server::cheats`, `game_server::shutdown`, `game_server::world::database`, `game_server::world::prefill`, `game_server::world::save`, `game_server::world::save::confirm`, `game_server::world::store`
+  - used by: `database`, `error`, `peek`, `probe`, `writer`, `game_server::cheats`, `game_server::shutdown`, `game_server::world::database`, `game_server::world::prefill`, `game_server::world::save`, `game_server::world::save::confirm`, `game_server::world::store`
 - **`settings`** `crates/game_persistence/src/settings.rs`: `DbSettings`: the tunables of a world database (ADR 0006 amendment of 2026-12-10).
-  - used by: `database`, `peek`, `writer`, `writer::load`, `game_server::config::settings`
+  - used by: `database`, `probe`, `writer`, `writer::load`, `game_server::config::settings`
 - **`writer`** `crates/game_persistence/src/writer.rs`: The writer thread and its two halves (ADR 0006 amendment of 2026-12-10, ADR 0024, INV-09).
   - uses: `game_voxel::registry`, `database`, `error`, `request`, `settings`, `writer::load`
   - used by: `game_server::world::database`, `game_server::world::save`

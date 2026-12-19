@@ -3,6 +3,7 @@
 use std::fs;
 
 use super::*;
+use crate::DbSettings;
 use crate::test_support::{TempDir, open_world};
 
 /// The names of the files in `temp`'s folder, sorted.

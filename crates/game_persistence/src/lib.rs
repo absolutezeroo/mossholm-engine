@@ -22,6 +22,7 @@ pub mod failpoints;
 mod peek;
 mod permission;
 mod player;
+mod probe;
 mod request;
 mod settings;
 #[cfg(test)]
@@ -40,6 +41,10 @@ pub use permission::{
 pub use player::{
     IdentityKey, IdentityProvider, MAX_SUBJECT_LEN, NewPlayer, PlayerJoin, PlayerSave,
     PlayerSession, PlayerSnapshot,
+};
+pub use probe::{
+    BACKUP_DATABASE, Backup, BackupCounts, BackupError, TMP_SUFFIX, WorldProbe,
+    remove_stale_backups,
 };
 pub use request::{MetaKey, Outcome, Reply, Request, RequestId};
 pub use settings::{

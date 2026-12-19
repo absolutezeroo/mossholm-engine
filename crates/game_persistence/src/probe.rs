@@ -1,0 +1,200 @@
+//! A blocking, read-only look at a world database that is not open in this process (ADR 0031's
+//! world list, ADR 0037's missing content): [`WorldProbe`]. Outside the writer thread, on the
+//! caller's thread (blocking: never in a system, INV-09, nor inside an async runtime), through
+//! one read-only connection that never creates the file, runs no migration and writes nothing
+//! to the world. The world may be closed or open in another process (WAL readers never block
+//! its writer).
+//!
+//! A closed world (no `-wal` file) is read `immutable`: a read-only connection to a WAL
+//! database creates its `-wal` and `-shm` files and cannot remove them, which would leave
+//! files in a closed world's folder at every listing. A world closed cleanly has every commit
+//! in its main file (the last connection to close checkpoints the WAL into it and deletes it);
+//! one that crashed, or that is open, has a `-wal` and is read through it like any reader. A
+//! world opened by another process between the check and a read is read again through its WAL
+//! (its `-wal` appeared meanwhile).
+//!
+//! The probe also takes a world's verified backup (`probe/backup.rs`, ADR 0037): on its own
+//! connection, before the world is opened, so before anything is written to it.
+
+mod backup;
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use game_voxel::BlockNameRow;
+use sqlx::Connection as _;
+use sqlx::sqlite::SqliteConnection;
+
+use crate::database::{block_id_from_db, reader_options};
+use crate::{DbError, DbSettings, MetaKey};
+
+pub use backup::{
+    BACKUP_DATABASE, Backup, BackupCounts, BackupError, TMP_SUFFIX, remove_stale_backups,
+};
+
+/// How long a probe waits for a lock: a list never waits for a busy world.
+const PROBE_BUSY_TIMEOUT: Duration = Duration::from_millis(200);
+
+/// A read-only connection to a world database (module doc). Closed by [`WorldProbe::close`],
+/// or when dropped (its file handles go before the caller moves on: a world's deletion follows
+/// a listing on Windows).
+pub struct WorldProbe {
+    runtime: tokio::runtime::Runtime,
+    path: PathBuf,
+    connection: Option<SqliteConnection>,
+    /// Read without its WAL: the world had no `-wal` file when it was last connected.
+    immutable: bool,
+}
+
+impl WorldProbe {
+    /// Connects to the world database at `path`, or `None` when the file does not exist (a
+    /// world never started): nothing is ever created. Any other failure (not a database, a
+    /// call from inside an async runtime) is an error.
+    pub fn open(path: &Path) -> Result<Option<Self>, DbError> {
+        if !path.is_file() {
+            return Ok(None);
+        }
+        // `block_on` inside a runtime would panic (INV-03): refused instead.
+        if tokio::runtime::Handle::try_current().is_ok() {
+            return Err(DbError::Sql(sqlx::Error::Configuration(
+                "a world probe is blocking: use it outside an async runtime".into(),
+            )));
+        }
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .map_err(|e| DbError::Sql(sqlx::Error::Io(e)))?;
+        let immutable = !wal_of(path).exists();
+        let connection = runtime.block_on(connect(path, immutable))?;
+        Ok(Some(Self {
+            runtime,
+            path: path.to_owned(),
+            connection: Some(connection),
+            immutable,
+        }))
+    }
+
+    /// The value of `key` in `world_meta`, `None` when it has none.
+    pub fn meta(&mut self, key: MetaKey) -> Result<Option<String>, DbError> {
+        self.read(async |connection| {
+            Ok(
+                sqlx::query_scalar::<_, String>("SELECT value FROM world_meta WHERE key = ?1")
+                    .bind(key.as_str())
+                    .fetch_optional(&mut *connection)
+                    .await?,
+            )
+        })
+    }
+
+    /// The whole block name table, by id (a stored id past a `u16` is `Corrupt`).
+    pub fn block_names(&mut self) -> Result<Vec<BlockNameRow>, DbError> {
+        self.read(async |connection| {
+            let rows =
+                sqlx::query_as::<_, (i64, String)>("SELECT id, name FROM block_names ORDER BY id")
+                    .fetch_all(&mut *connection)
+                    .await?;
+            rows.into_iter()
+                .map(|(id, name)| {
+                    block_id_from_db("block_names", id).map(|id| BlockNameRow { id, name })
+                })
+                .collect()
+        })
+    }
+
+    /// Closes the connection, reporting a failure to close.
+    pub fn close(mut self) -> Result<(), DbError> {
+        match self.connection.take() {
+            Some(connection) => Ok(self.runtime.block_on(connection.close())?),
+            None => Ok(()),
+        }
+    }
+
+    /// Runs `query`, then again through the WAL when the world was read without it and a
+    /// `-wal` appeared meanwhile (module doc).
+    fn read<T>(
+        &mut self,
+        query: impl AsyncFn(&mut SqliteConnection) -> Result<T, DbError>,
+    ) -> Result<T, DbError> {
+        let Self {
+            runtime,
+            path,
+            connection,
+            immutable,
+        } = self;
+        runtime.block_on(async {
+            let value = query(connection.as_mut().ok_or(DbError::Closed)?).await?;
+            if !*immutable || !wal_of(path).exists() {
+                return Ok(value);
+            }
+            reconnect(path, connection, immutable).await?;
+            query(connection.as_mut().ok_or(DbError::Closed)?).await
+        })
+    }
+
+    /// Before an action that must not run twice (a backup): connects through the WAL if one
+    /// appeared since the probe connected without it.
+    fn refresh(&mut self) -> Result<(), DbError> {
+        let Self {
+            runtime,
+            path,
+            connection,
+            immutable,
+        } = self;
+        if !*immutable || !wal_of(path).exists() {
+            return Ok(());
+        }
+        runtime.block_on(reconnect(path, connection, immutable))
+    }
+
+    /// Whether the world gained a `-wal` while it was read without one: another process
+    /// opened it, so what was read may be stale.
+    fn opened_meanwhile(&self) -> bool {
+        self.immutable && wal_of(&self.path).exists()
+    }
+}
+
+impl Drop for WorldProbe {
+    fn drop(&mut self) {
+        if let Some(connection) = self.connection.take()
+            && let Err(e) = self.runtime.block_on(connection.close())
+        {
+            tracing::debug!(error = %e, "world probe: closing its connection failed");
+        }
+    }
+}
+
+/// One read-only connection, `immutable` for a world without a `-wal`.
+async fn connect(path: &Path, immutable: bool) -> Result<SqliteConnection, DbError> {
+    let settings = DbSettings {
+        busy_timeout: PROBE_BUSY_TIMEOUT,
+        ..DbSettings::default()
+    };
+    let options = reader_options(path, &settings).immutable(immutable);
+    Ok(SqliteConnection::connect_with(&options).await?)
+}
+
+/// Replaces an immutable connection with one that reads through the WAL.
+async fn reconnect(
+    path: &Path,
+    connection: &mut Option<SqliteConnection>,
+    immutable: &mut bool,
+) -> Result<(), DbError> {
+    if let Some(old) = connection.take()
+        && let Err(e) = old.close().await
+    {
+        tracing::debug!(error = %e, "world probe: closing its immutable connection failed");
+    }
+    *connection = Some(connect(path, false).await?);
+    *immutable = false;
+    Ok(())
+}
+
+/// The `-wal` file of the database at `path`.
+fn wal_of(path: &Path) -> PathBuf {
+    let mut wal = path.as_os_str().to_owned();
+    wal.push("-wal");
+    PathBuf::from(wal)
+}
+
+#[cfg(test)]
+mod tests;
