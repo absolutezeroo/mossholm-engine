@@ -224,6 +224,7 @@ fn no_step_while_airborne_jumping_or_flying() {
     falling.movement.on_ground = false;
     falling.movement.coyote_ticks = 0;
     falling.vel.z = -100;
+    let mut coyote = falling;
     step_player(
         &mut falling,
         input(0, MoveInput::FORWARD),
@@ -231,6 +232,10 @@ fn no_step_while_airborne_jumping_or_flying() {
         &REGISTRY,
     );
     assert!(falling.pos.y < HALF / 2, "kept falling: {}", falling.pos.y);
+    // Coyote time lets a jump fire, never a step (review of S1).
+    coyote.movement.coyote_ticks = COYOTE_TICKS;
+    step_player(&mut coyote, input(0, MoveInput::FORWARD), &world, &REGISTRY);
+    assert!(coyote.pos.y < HALF / 2, "kept falling: {}", coyote.pos.y);
 
     // The jump's own rise, not the step's.
     let mut jumping = standing_at(0);
@@ -455,4 +460,49 @@ fn a_drop_a_jump_or_a_flight_is_never_snapped() {
         );
     }
     assert_eq!(s.pos.y, HALF);
+}
+
+/// Review of S1-S2: a falling player is never snapped (only one that stood on the ground), even
+/// within a step of a slab; and a fence beside a step that the move never crosses refuses
+/// nothing.
+#[test]
+fn a_fall_is_never_snapped_and_a_fence_off_the_path_refuses_no_step() {
+    let mut world = floor_world();
+    strip(&mut world, "mossholm:slab", 0, 2);
+    let mut falling = standing_at(HALF + HALF / 2);
+    falling.movement.on_ground = false;
+    falling.movement.coyote_ticks = COYOTE_TICKS;
+    falling.vel.y = -300;
+    let mut plain = falling;
+    step_player(
+        &mut falling,
+        input(0, MoveInput::FORWARD),
+        &world,
+        &REGISTRY,
+    );
+    step_player_with(
+        &mut plain,
+        input(0, MoveInput::FORWARD),
+        &world,
+        &REGISTRY,
+        0,
+    );
+    assert_eq!(falling, plain, "a fall goes on as without the snap");
+
+    // A walker on a slab (feet at half a block) moving mostly north, a little east, against a
+    // stone (its top half a block up: a step); a fence east of it, whose post the move east
+    // would meet only before the move north. Each leg is clear of the post: a step.
+    let mut world = floor_world();
+    world.set_block(BlockPos::new(0, 0, 0), id("mossholm:slab"));
+    world.set_block(BlockPos::new(1, 0, 0), id("mossholm:fence"));
+    row(&mut world, "mossholm:stone", 0, -1);
+    let start = player_aabb(SubBlockPos::new(4303, HALF, PLAYER_HALF_WIDTH));
+    let delta = SubBlockPos::new(300, 0, -1000);
+    let plain = crate::move_aabb(&world, &REGISTRY, start, delta, crate::Collide::Blocks);
+    assert!(plain.hit_x && plain.hit_z, "{plain:?}");
+    let step = crate::step_up(&world, &REGISTRY, start, delta, &plain, STEP_HEIGHT);
+    assert_eq!(
+        step.map(|step| step.moved),
+        Some(SubBlockPos::new(300, HALF, -1000))
+    );
 }

@@ -230,14 +230,20 @@ pub fn step_up(
     };
     let [first, second] = horizontal_order(delta);
     let flat = SubBlockPos::new(delta.x, 0, delta.z);
+    // The hull of two boxes: what a box moving straight from one to the other sweeps.
+    let hull = |a: &Aabb, b: &Aabb| Aabb {
+        min: SubBlockPos::new(
+            a.min.x.min(b.min.x),
+            a.min.y.min(b.min.y),
+            a.min.z.min(b.min.z),
+        ),
+        max: SubBlockPos::new(
+            a.max.x.max(b.max.x),
+            a.max.y.max(b.max.y),
+            a.max.z.max(b.max.z),
+        ),
+    };
     for rise in rises {
-        // Over a fence or a wall: never (the owner's choice of 2026-12-19).
-        let over_connected = connected
-            .iter()
-            .any(|one| one.max.y > feet && one.max.y - feet <= rise && beside(one, &region));
-        if over_connected {
-            continue;
-        }
         let mut result = MoveResult::default();
         let mut current = aabb;
         sweep_axis(
@@ -247,16 +253,29 @@ pub fn step_up(
             SubBlockPos::new(0, rise, 0),
             &mut result,
         );
-        // A ceiling, then nothing under the feet: each is also caught by the other (and by the
-        // lowest-first order, which tries an obstacle's own top before any higher one), so no
-        // test breaks with only one of them; kept both, as the rule the amendment states.
+        // A ceiling, then nothing under the feet: for a rise a ceiling shortens to more than
+        // nothing, each is also caught by the other (and by the lowest-first order, which
+        // tries an obstacle's own top before any higher one), so no test breaks with only one
+        // of them; a rise shortened to nothing (a ceiling touching the head) is the ceiling
+        // check's alone. Both kept, as the rule the amendment states.
         if result.hit_y {
             continue;
         }
-        for axis in [first, second] {
-            sweep_axis(&solids, &mut current, axis, flat, &mut result);
-        }
+        let raised = current;
+        sweep_axis(&solids, &mut current, first, flat, &mut result);
+        let turned = current;
+        sweep_axis(&solids, &mut current, second, flat, &mut result);
         if horizontal(result.moved) <= horizontal(plain.moved) {
+            continue;
+        }
+        // Over a fence or a wall: never (the owner's choice of 2026-12-19). Read on the two
+        // legs the box really swept, never the whole region (review of S1: a fence in the
+        // corner the move never crosses refused a step).
+        let path = [hull(&raised, &turned), hull(&turned, &current)];
+        let over_connected = connected.iter().any(|one| {
+            one.max.y > feet && one.max.y - feet <= rise && path.iter().any(|leg| beside(one, leg))
+        });
+        if over_connected {
             continue;
         }
         let supported = solids

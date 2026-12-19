@@ -339,9 +339,13 @@ pub(crate) fn step_player_with(
     // Step-up (ADR 0008 amendment of 2026-12-19): a walker on the ground, not jumping, stopped
     // sideways by something low enough.
     let mut stepped = false;
+    // Never against an upward velocity (none reaches the ground today but a jump's, which
+    // `jumped` excludes; review of S1): a future push upward is not undone.
+    let walking_down = next.vel.y <= 0;
     if !flying
         && was_on_ground
         && !jumped
+        && walking_down
         && let Some(step) = step_up(world, registry, start, next.vel, &result, step_height)
     {
         result = step;
@@ -351,7 +355,14 @@ pub(crate) fn step_player_with(
     // down by at most a step instead of falling (half a block would otherwise take about six
     // ticks in the air, longer than coyote time). A cell not loaded below: no snap, the fall
     // stands (the next tick's move freezes on it as always).
-    if !flying && was_on_ground && !jumped && !stepped && !result.hit_y && step_height > 0 {
+    if !flying
+        && was_on_ground
+        && !jumped
+        && walking_down
+        && !stepped
+        && !result.hit_y
+        && step_height > 0
+    {
         let reach = step_height + result.moved.y.min(0);
         if reach > 0 {
             let after = start.translated(result.moved);
