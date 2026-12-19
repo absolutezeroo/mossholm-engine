@@ -25,6 +25,7 @@ mod character;
 pub mod config;
 mod content_hash;
 mod describe;
+mod families;
 mod listing;
 mod pack;
 mod report;
@@ -50,6 +51,10 @@ pub use character::{
 };
 pub use content_hash::{CONTENT_HASH_VERSION, ContentHash, content_hash, encode_preimage};
 pub use describe::{FACE_NAMES, StateDescription, describe_state, flag_names, support_name};
+pub use families::{
+    FamilyError, FamilyFile, GENERATED_MARKER, GeneratedFile, Material, Override, Shape, expand,
+    parse_family,
+};
 pub use listing::folder_listing;
 pub use pack::{CORE_PACK_ID, Dependency, PackManifest, is_valid_pack_id, parse_manifest};
 pub use report::{
