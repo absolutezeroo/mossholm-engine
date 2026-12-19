@@ -1494,3 +1494,52 @@ fn a_mixed_cell_written_beside_a_fence_checks_the_arm_it_grows() {
             .is_ok()
     );
 }
+
+/// Audit V4-4a: near the seam of a mixed cell, the part the hit point is in wins; the
+/// tolerance only helps when the point is in neither (just past an edge). On the seam itself
+/// (128) the low side's part, on both machines. Every seam axis (a horizontal pair, a
+/// north-south and an east-west vertical pair), every face the seam crosses, both materials
+/// on each side.
+#[test]
+fn a_hit_near_the_seam_names_the_part_it_is_in() {
+    let scene = Scene::new();
+    let r = &scene.registry;
+    let pairs = [
+        (1, "bottom", "top"),
+        (2, "north", "south"),
+        (0, "west", "east"),
+    ];
+    for (seam, low_side, high_side) in pairs {
+        for (low_material, high_material) in
+            [("stone_slab", "oak_slab"), ("oak_slab", "stone_slab")]
+        {
+            let low = scene.id(&format!("mossholm:{low_material}[slab={low_side}]"));
+            let high = scene.id(&format!("mossholm:{high_material}[slab={high_side}]"));
+            let cell = r.normalize_cell(low, high).unwrap();
+            assert_eq!(cell.first, low, "{low_side} first");
+            for face in Face::ALL {
+                let (axis, positive) = face_axis(face);
+                if axis == seam {
+                    continue;
+                }
+                for (value, expected) in [
+                    (123, low),
+                    (127, low),
+                    (128, low),
+                    (129, high),
+                    (132, high),
+                    (133, high),
+                ] {
+                    let mut hit = [64_u8; 3];
+                    hit[axis] = if positive { 255 } else { 0 };
+                    hit[seam] = value;
+                    assert_eq!(
+                        part_at(r, cell, face, hit),
+                        Some(expected),
+                        "{low_material} {low_side} / {high_material} {high_side}, {face:?} at {value}"
+                    );
+                }
+            }
+        }
+    }
+}

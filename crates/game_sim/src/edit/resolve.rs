@@ -189,14 +189,20 @@ fn paired_with(registry: &BlockRegistry, there: BlockId, incoming: BlockId) -> O
         .filter(|cell| cell.is_mixed())
 }
 
-/// The part of `cell` a hit on `face` lands on (step M3): the first part whose selection has
-/// the hit on that face, within [`HIT_TOLERANCE`]; none when it lands on no part. On the
-/// plane between two halves both touch it: the first (the low side's) is taken, on both
-/// machines alike.
+/// The part of `cell` a hit on `face` lands on (step M3): the part whose selection holds the
+/// hit on that face exactly across it (the tolerance only on the face's depth), else the
+/// first within [`HIT_TOLERANCE`] across too (a hit just past an edge); none when it lands on
+/// no part. On the plane between two halves both hold it: the first (the low side's) is
+/// taken, on both machines alike. Exact first (audit V4-4a): with the tolerance alone, the
+/// lower half also took hits up to 4/256 above the seam, aimed at the upper one.
 #[must_use]
 pub fn part_at(registry: &BlockRegistry, cell: Cell, face: Face, hit: [u8; 3]) -> Option<BlockId> {
     cell.parts()
-        .find(|&part| hit_on_selection(registry.selection(part), face, hit))
+        .find(|&part| hit_on(registry.selection(part), face, hit, 0))
+        .or_else(|| {
+            cell.parts()
+                .find(|&part| hit_on_selection(registry.selection(part), face, hit))
+        })
 }
 
 /// The cell left once the part `hit` lands on is broken (step M3): the other part alone, or
@@ -287,6 +293,12 @@ pub fn selection_in<'r>(
 /// the aimed cell's selection boxes (`selection`), within [`HIT_TOLERANCE`] (air has none:
 /// never).
 pub(super) fn hit_on_selection(selection: &Shape, face: Face, hit: [u8; 3]) -> bool {
+    hit_on(selection, face, hit, HIT_TOLERANCE)
+}
+
+/// [`hit_on_selection`] with `across` as the tolerance across the face (its depth keeps
+/// [`HIT_TOLERANCE`]).
+fn hit_on(selection: &Shape, face: Face, hit: [u8; 3], across: i32) -> bool {
     let (axis, positive) = face_axis(face);
     // Sixteenths to 1/256, the cell's far side written 255.
     let units = |sixteenths: u8| (i32::from(sixteenths) * 16).min(255);
@@ -299,8 +311,7 @@ pub(super) fn hit_on_selection(selection: &Shape, face: Face, hit: [u8; 3]) -> b
         });
         let within = |other: usize| {
             let value = i32::from(hit[other]);
-            units(one.min[other]) - HIT_TOLERANCE <= value
-                && value <= units(one.max[other]) + HIT_TOLERANCE
+            units(one.min[other]) - across <= value && value <= units(one.max[other]) + across
         };
         near(hit[axis], plane) && (0..3).filter(|&other| other != axis).all(within)
     })
