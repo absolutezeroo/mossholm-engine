@@ -8,7 +8,7 @@ use game_persistence::{
     ChunkBlob, ChunkKey, DbError, DbSettings, JournalEdit, Request, StoredChunk, TickBatch, WorldDb,
 };
 use game_protocol::{ChunkPayload, WorldToClient};
-use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
+use game_voxel::{BlockId, Cell, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
 
 use super::{
     Acquired, ChunkCells, Next, RestoreError, SavedBlocks, UnreadableChunk, acquire_blocking,
@@ -220,10 +220,13 @@ fn a_saved_chunk_comes_back_with_its_mixed_cells() {
     }
 }
 
-/// Characterize the current refusal. Replace this assertion when compatibility
-/// gains its own diagnostic. Never silently discard an unresolved half.
+/// The owner's audit V4-1, resolved by ADR 0037: a mixed cell whose material left the pack
+/// is still never restored as is (`InvalidCell`: an unresolved half is never discarded
+/// silently), and putting the pack back restores it whole; once the person accepts the
+/// removal, the missing half goes and the cell that remains is one the world's registry allows,
+/// with real slabs, whichever half was missing.
 #[test]
-fn restored_mixed_cell_when_one_material_is_missing() {
+fn a_mixed_cell_whose_material_left_the_pack_is_refused_until_its_half_is_removed() {
     use game_content::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
     let both = two_slabs();
     let table = game_content::assign_block_ids(&both, &[]).unwrap().new_rows;
@@ -231,28 +234,46 @@ fn restored_mixed_cell_when_one_material_is_missing() {
     let now = game_content::assign_block_ids(&core, &table).unwrap();
     let low = id(&both, "mossholm:cobblestone_slab[slab=bottom]");
     let high = id(&both, "mossholm:test_oak_slab[slab=top]");
+    let oak_low = id(&both, "mossholm:test_oak_slab[slab=bottom]");
+    let stone_high = id(&both, "mossholm:cobblestone_slab[slab=top]");
     assert!(now.registry.contains(high));
-    assert!(now.registry.block_type(high).is_none());
-    let missing = SavedBlocks::Of(Arc::new(now.registry));
+    assert!(now.registry.block_type(high).is_none(), "a placeholder");
+    let registry = Arc::new(now.registry);
+    let missing = SavedBlocks::Of(Arc::clone(&registry));
     let pos = ChunkPos::new(0, 0, 0);
-    let mut row = edit(pos, 4, 5, low.0);
-    row.second = high;
-    let mixed = stored(3, vec![row]);
-    let single = stored(3, vec![edit(pos, 4, 5, high.0)]);
-    assert!(restore(pos, single, &missing).is_ok());
-    assert!(matches!(
-        restore(pos, mixed.clone(), &missing),
-        Err(RestoreError::InvalidCell)
-    ));
-    let mut replay = mixed.clone();
-    replay.edits.push(edit(pos, 5, 5, low.0));
-    assert!(restore(pos, replay, &missing).is_ok());
-    let original = game_content::assign_block_ids(&both, &table).unwrap();
-    let back = SavedBlocks::Of(Arc::new(original.registry));
-    let (cells, _) = restore(pos, mixed, &back).unwrap();
     let local = LocalPos::from_index(5).unwrap();
-    assert_eq!(cells.blocks.get(local), low);
-    assert_eq!(cells.parts.unwrap().get(local), high);
+    let gone = |id: BlockId| registry.block_type(id).is_none() && id != BlockId::AIR;
+    for (first, second, remains) in [(low, high, low), (oak_low, stone_high, stone_high)] {
+        let mut row = edit(pos, 4, 5, first.0);
+        row.second = second;
+        let mixed = stored(3, vec![row]);
+        assert!(matches!(
+            restore(pos, mixed.clone(), &missing),
+            Err(RestoreError::InvalidCell)
+        ));
+        // The pack back: the cell whole.
+        let original = game_content::assign_block_ids(&both, &table).unwrap();
+        let back = SavedBlocks::Of(Arc::new(original.registry));
+        let (cells, _) = restore(pos, mixed.clone(), &back).unwrap();
+        assert_eq!(
+            (cells.blocks.get(local), cells.parts.unwrap().get(local)),
+            (first, second)
+        );
+        // The removal accepted: the half that remains, a cell the registry allows.
+        let replayed = super::replay(&mixed).unwrap().cells;
+        let cleaned =
+            game_voxel::remove_blocks(&replayed.blocks, replayed.parts.as_ref(), gone).unwrap();
+        let cell = Cell {
+            first: cleaned.blocks.get(local),
+            second: cleaned
+                .parts
+                .as_ref()
+                .map_or(BlockId::AIR, |parts| parts.get(local)),
+        };
+        assert_eq!(cell, Cell::single(remains));
+        assert!(registry.is_normal_cell(cell));
+        assert!(cleaned.parts.is_none());
+    }
 }
 
 /// A generator of stone that counts its calls.

@@ -50,6 +50,12 @@ A counter that inferred "still waiting" from components present at removal decre
 lightyear replaces `Connected` before it despawns a disconnected link (LAN-1a). Mark what is
 counted (`Pending`) and act when that marker goes, exactly once.
 
+A removal's final `removed_blocks` re-read the set it had stored and added the new ids, so ids
+whose pack had come back meanwhile stayed "removed" and their blocks, placed again, would have
+come back as placeholders nobody was asked about (ADR 0037, review of steps 4-5). State derived
+from what is loaded now (still a placeholder?) is recomputed where it is written, never carried
+over from an older read.
+
 ## 4. One function per intent
 
 `open_or_create` served both "start a server on this world" and "play the world chosen in a
@@ -83,3 +89,14 @@ Apply `.agents/skills/server-authority-review/SKILL.md` while designing, not onl
 
 Several reviews found stale sentences (a removed function still documented, a default folder
 changed). Search the crate's `AGENTS.md` and `docs/` for the names a change touches.
+
+## 8. Rewriting stored history
+
+Fixing missing ids with an in-place `UPDATE chunk_edits SET block = 0` looks simple and breaks
+mixed cells: a row whose first part was the removed block would replay into a pair no rule
+allows, and the chunk would be quarantined (ADR 0037's research). Stored history is replayed,
+fixed as a whole and written back the way the game writes it (a checkpoint, which deletes the
+journal in the same transaction), never patched row by row. A consent or a confirmation is bound
+to exactly what it allows and to the moment: a token derived from the set alone consented again
+when the same set was lost later (Forge 1.12's sticky flag); it also hashes the world and how many
+removals it accepted.
