@@ -502,17 +502,19 @@ pub(super) fn connected_variants(
     for (mask, slot) in variants.iter_mut().enumerate() {
         // A smooth wall: two opposite sides only (north and south, or east and west).
         let straight = mask == 0b0101 || mask == 0b1010;
-        let mut boxes = if straight && !straight_post {
-            Vec::new()
+        // Without its post, nothing bridges two arms that do not touch (review of C1-C4).
+        let post_here: &[Box16] = if straight && !straight_post {
+            &[]
         } else {
-            post.clone()
+            &post
         };
+        let mut boxes = post_here.to_vec();
         for (bit, boxes_of_arm) in arms.iter().enumerate() {
             if mask & (1 << bit) != 0 {
                 boxes.extend(boxes_of_arm.iter().copied());
             }
         }
-        let boxes = through_rails(boxes, &post);
+        let boxes = through_rails(boxes, post_here);
         let shape = |selection: bool| {
             if selection {
                 Shape::selection(boxes.clone())

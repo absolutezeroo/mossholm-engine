@@ -139,7 +139,7 @@ pub fn resolve_place(
             let body = one.aabb_in(pos);
             players.iter().any(|player| player.overlaps(body))
         });
-    if obstructed || neighbours_obstruct(world, registry, pos, state, players) {
+    if obstructed || neighbours_obstruct(world, registry, pos, cell, players) {
         return Err(EditError::ObstructedByPlayer);
     }
     Ok(Resolution { pos, state, cell })
@@ -226,12 +226,13 @@ pub fn without_part(
 /// makes it an inner corner) or the arms a fence grows, and the boxes they then have are
 /// checked against the players as the written block's are, so no edit puts a box around a
 /// player. Only such blocks are looked at; their variant is read as it will be once `written`
-/// is there.
+/// is there: the whole cell written (review of C1-C4: a slab completing a mixed cell offers a
+/// full face its half alone does not, and a wall beside it grows an arm).
 pub(crate) fn neighbours_obstruct(
     world: &VoxelWorld,
     registry: &BlockRegistry,
     pos: BlockPos,
-    written: BlockId,
+    written: game_voxel::Cell,
     players: &[Aabb],
 ) -> bool {
     if players.is_empty() {
@@ -250,7 +251,7 @@ pub(crate) fn neighbours_obstruct(
             let variant = registry.variant_at(block, |side| {
                 let next = side.neighbor(cell);
                 if next == pos {
-                    Some(game_voxel::Cell::single(written))
+                    Some(written)
                 } else {
                     world.cell(next)
                 }

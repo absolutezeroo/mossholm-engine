@@ -122,7 +122,13 @@ pub fn try_edit(
             }
             // A neighbour forming corners may become straight again around a player (step
             // B3-6b).
-            if resolve::neighbours_obstruct(world, registry, block, BlockId::AIR, players) {
+            if resolve::neighbours_obstruct(
+                world,
+                registry,
+                block,
+                Cell::single(BlockId::AIR),
+                players,
+            ) {
                 return Err(EditError::ObstructedByPlayer);
             }
             (block, Cell::single(BlockId::AIR))
@@ -146,7 +152,7 @@ pub fn try_edit(
             if !registry.is(part, BlockFlags::BREAKABLE) {
                 return Err(EditError::Unbreakable);
             }
-            if resolve::neighbours_obstruct(world, registry, block, left.first, players) {
+            if resolve::neighbours_obstruct(world, registry, block, left, players) {
                 return Err(EditError::ObstructedByPlayer);
             }
             (block, left)

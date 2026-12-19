@@ -701,14 +701,14 @@ fn an_edit_never_turns_a_neighbours_corner_around_a_player() {
         &world,
         &registry,
         behind,
-        BlockId::AIR,
+        game_voxel::Cell::single(BlockId::AIR),
         &[back_right]
     ));
     assert!(!neighbours_obstruct(
         &world,
         &registry,
         behind,
-        BlockId::AIR,
+        game_voxel::Cell::single(BlockId::AIR),
         &[front_left]
     ));
     let mut cooldown = crate::EditCooldown::default();
@@ -742,7 +742,7 @@ fn an_edit_never_turns_a_neighbours_corner_around_a_player() {
         &world,
         &registry,
         in_front,
-        east,
+        game_voxel::Cell::single(east),
         &[front_left]
     ));
     // The front right stays open (the back right is the straight shape's own upper step).
@@ -750,14 +750,14 @@ fn an_edit_never_turns_a_neighbours_corner_around_a_player() {
         &world,
         &registry,
         in_front,
-        east,
+        game_voxel::Cell::single(east),
         &[body(10, 2)]
     ));
     assert!(!neighbours_obstruct(
         &world,
         &registry,
         in_front,
-        id("mossholm:stone"),
+        game_voxel::Cell::single(id("mossholm:stone")),
         &[front_left]
     ));
 }
@@ -1387,14 +1387,14 @@ fn fences_join_across_chunk_borders_and_never_grow_an_arm_around_a_player() {
         &world,
         &registry,
         east,
-        fence,
+        game_voxel::Cell::single(fence),
         &[body(12)]
     ));
     assert!(!neighbours_obstruct(
         &world,
         &registry,
         east,
-        fence,
+        game_voxel::Cell::single(fence),
         &[body(2)]
     ));
     // Witness T4's last part: placing a fence beside another writes exactly its own cell; the
@@ -1429,4 +1429,68 @@ fn fences_join_across_chunk_borders_and_never_grow_an_arm_around_a_player() {
         crate::collision_in(&world, &registry, fence, west),
         east_arm
     ));
+}
+
+/// Review of C1-C4: a slab completing a mixed cell beside a fence that joins full faces makes
+/// that side full (the halves together), so the fence grows an arm there; a player inside
+/// that arm refuses the placement, as for any arm. Read on the cell written, never on the
+/// placed half alone (which offers half a face and grows nothing).
+#[test]
+fn a_mixed_cell_written_beside_a_fence_checks_the_arm_it_grows() {
+    let mut scene = Scene::new();
+    let registry = game_content::load_core_pack(
+        CORE_DIR,
+        CORE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+            (
+                "fence.ron",
+                "(color: (1, 1, 1), opaque: false, components: [connects(group: \
+                 \"mossholm:wood\"), connected(post: [(6, 0, 6, 10, 16, 10)], arm: [(7, 6, 0, \
+                 9, 9, 6), (7, 12, 0, 9, 15, 6)])])",
+            ),
+            (
+                "oak_slab.ron",
+                &format!("(color: (1, 1, 1), components: [slab, {SLAB_SHAPE}])"),
+            ),
+            ("stone.ron", "(color: (1, 1, 1))"),
+            (
+                "stone_slab.ron",
+                &format!("(color: (1, 1, 1), components: [slab, {SLAB_SHAPE}])"),
+            ),
+        ],
+    )
+    .unwrap();
+    scene.registry = registry;
+    let west = Face::NegX.neighbor(SLAB_AT);
+    scene.set(west, "mossholm:fence");
+    scene.set(SLAB_AT, "mossholm:stone_slab[slab=bottom]");
+    // A small body in the fence's east rail, inside the fence's cell.
+    let unit = SUB_BLOCK_UNITS / 16;
+    let at = |x: i32, y: i32, z: i32| {
+        SubBlockPos::new(
+            west.x * SUB_BLOCK_UNITS + x * unit,
+            west.y * SUB_BLOCK_UNITS + y * unit,
+            west.z * SUB_BLOCK_UNITS + z * unit,
+        )
+    };
+    let body = Aabb {
+        min: at(12, 7, 7),
+        max: at(14, 8, 9),
+    };
+    assert_eq!(
+        scene.place(
+            SLAB_AT,
+            Face::PosY,
+            "mossholm:oak_slab",
+            ON_HALF_TOP,
+            &[body]
+        ),
+        Err(EditError::ObstructedByPlayer)
+    );
+    assert!(
+        scene
+            .place(SLAB_AT, Face::PosY, "mossholm:oak_slab", ON_HALF_TOP, &[])
+            .is_ok()
+    );
 }

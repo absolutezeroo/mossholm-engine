@@ -436,6 +436,11 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
                 states,
             });
         }
+        // A connected type has a group and no corners (`TypeError::BadConnections`), refused
+        // here before its variants are allocated (review of C1-C4).
+        if connection_count != 0 && (connects.is_none() || corner_count != 0) {
+            return Err(RegistryError::Type(game_voxel::TypeError::BadConnections(name)).into());
+        }
         connections_left =
             connections_left
                 .checked_sub(connection_count)

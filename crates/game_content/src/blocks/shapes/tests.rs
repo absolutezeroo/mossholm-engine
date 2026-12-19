@@ -1357,6 +1357,22 @@ fn a_wall_is_smooth_in_line_and_offers_what_every_variant_shares() {
             .unwrap()
             .face_support(Face::NegY)
     );
+    // Review of C1-C4: arms that do not meet stay apart when the post is dropped (nothing
+    // bridges them: never a wall the variant did not draw).
+    let short = load(
+        "wall",
+        "(color: (1, 2, 3), components: [connects(group: \"mossholm:stone\"), \
+         connected(post: [(4, 0, 4, 12, 16, 12)], arm: [(5, 0, 0, 11, 14, 4)], \
+         straight_post: false)])",
+    )
+    .unwrap();
+    let short_wall = id(&short, "mossholm:wall");
+    assert_eq!(
+        short
+            .collision_at(short_wall, Some(ShapeVariant::Connected(0b0101)))
+            .boxes(),
+        [bx([5, 0, 0], [11, 14, 4]), bx([5, 0, 12], [11, 14, 16])]
+    );
     // A fence keeps its post in line, and offers its post's top.
     let fences = load("fence", FENCE).unwrap();
     let fence = id(&fences, "mossholm:fence");
