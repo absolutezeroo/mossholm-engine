@@ -31,9 +31,9 @@ use game_voxel::{BlockPos, BlockRegistry, ChunkPos, Face, LocalPos, SupportScan}
 pub const DEFAULT_BLOCK_UPDATES_PER_TICK: usize = 256;
 /// Code ceiling of `block_updates_per_tick`.
 pub const MAX_BLOCK_UPDATES_PER_TICK: usize = 4096;
-/// Most cells waiting for their check; past it a new one is dropped and counted. A safety
-/// bound only: the queue grows by at most six cells per change (`dependents`), and changes are
-/// rate limited per player.
+/// Most cells waiting in the queue; past it a new one goes to the catch-up instead (judged
+/// under its own budget, never lost) and is counted. A safety bound only: the queue grows by
+/// at most six cells per change (`dependents`), and changes are rate limited per player.
 pub const MAX_QUEUED_BLOCK_UPDATES: usize = 65_536;
 
 /// Default of `support_catch_up_per_tick` (ADR 0038): owed checks judged per tick, a
@@ -49,10 +49,10 @@ pub struct BlockUpdates {
     queued: BTreeSet<BlockPos>,
     /// Blocks broken for want of a support, since the start.
     pub broken: u64,
-    /// Cells dropped because the queue was full, since the start.
+    /// Cells past the queue's bound, handed to the catch-up, since the start.
     pub dropped: u64,
     /// Breaks not made because they would have modified a new chunk past
-    /// `max_modified_chunks` (the cell waits for a later change below it), since the start.
+    /// `max_modified_chunks` (the cell is held until a modified chunk unloads), since the start.
     pub capped: u64,
     warned_full: bool,
     /// The checks owed by loaded chunks and the cells waiting for an unloaded neighbour (ADR
@@ -82,6 +82,9 @@ pub struct SupportCatchUp {
     candidates: BTreeMap<ChunkPos, BTreeSet<LocalPos>>,
     /// Cells waiting for the chunk across their needed face, by that chunk.
     waiting: BTreeMap<ChunkPos, BTreeSet<BlockPos>>,
+    /// Cells whose break the modified-chunk cap refused: judged again when a modified chunk
+    /// unloads and frees its place, never on a timer.
+    held: BTreeSet<BlockPos>,
     /// Owed checks judged, since the start: flat while the world idles.
     pub checks: u64,
     /// Blocks broken by a caught-up check, since the start.
@@ -145,6 +148,19 @@ impl SupportCatchUp {
         }
     }
 
+    /// `pos` broke against the modified-chunk cap: held until a modified chunk unloads.
+    pub(crate) fn hold(&mut self, pos: BlockPos) {
+        self.held.insert(pos);
+    }
+
+    /// A modified chunk unloaded and freed its place under the cap: the held cells are judged
+    /// again.
+    pub(crate) fn release_held(&mut self) {
+        for pos in std::mem::take(&mut self.held) {
+            self.add(pos);
+        }
+    }
+
     /// The next cell to judge: the first chunk's first cell.
     pub(crate) fn next(&mut self) -> Option<BlockPos> {
         let mut entry = self.candidates.first_entry()?;
@@ -160,6 +176,7 @@ impl SupportCatchUp {
     /// cells waiting for a neighbour; the neighbours' cells waiting for it keep waiting.
     pub(crate) fn unloaded(&mut self, chunk: ChunkPos) {
         self.candidates.remove(&chunk);
+        self.held.retain(|pos| pos.chunk() != chunk);
         for face in Face::ALL {
             let neighbour = chunk.adjacent(face);
             if let Some(cells) = self.waiting.get_mut(&neighbour) {
@@ -179,6 +196,11 @@ impl SupportCatchUp {
     /// Cells waiting for a chunk to load.
     pub fn waiting(&self) -> usize {
         self.waiting.values().map(BTreeSet::len).sum()
+    }
+
+    /// Cells held by the modified-chunk cap.
+    pub fn held(&self) -> usize {
+        self.held.len()
     }
 }
 
@@ -201,10 +223,12 @@ impl BlockUpdates {
                 self.warned_full = true;
                 warn!(
                     max = MAX_QUEUED_BLOCK_UPDATES,
-                    "operator alert: the block update queue is full; changes past it are not \
-                     checked for blocks losing their support"
+                    "operator alert: the block update queue is full; the cells past it are \
+                     checked later, under the catch-up budget"
                 );
             }
+            // Never lost (ADR 0038): judged by the catch-up.
+            self.catch_up.add(pos);
             return;
         }
         self.queued.insert(pos);

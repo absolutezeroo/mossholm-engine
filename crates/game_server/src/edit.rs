@@ -590,6 +590,8 @@ impl FrameEdits {
         // stands on changes.
         if !residency.is_modified(chunk) && residency.modified_len() >= caps.global {
             updates.capped = updates.capped.saturating_add(1);
+            // Judged again when a modified chunk unloads (ADR 0038), never on a timer.
+            updates.catch_up.hold(pos);
             return false;
         }
         // Checked before the world changes, as for an edit (audit F02-A).

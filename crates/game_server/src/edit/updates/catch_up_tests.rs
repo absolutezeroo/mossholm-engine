@@ -17,6 +17,7 @@ use game_voxel::{
 use super::*;
 use crate::ChunkMessages;
 use crate::edit::FrameEdits;
+use crate::edit::MAX_QUEUED_BLOCK_UPDATES;
 use crate::world::{ChunkResidency, ModifiedCaps};
 
 const CAPS: ModifiedCaps = ModifiedCaps {
@@ -52,6 +53,7 @@ struct Catch {
     messages: ChunkMessages,
     residency: ChunkResidency,
     updates: BlockUpdates,
+    caps: ModifiedCaps,
 }
 
 impl Catch {
@@ -65,6 +67,7 @@ impl Catch {
             messages: ChunkMessages::default(),
             residency: ChunkResidency::default(),
             updates: BlockUpdates::default(),
+            caps: CAPS,
         }
     }
 
@@ -92,7 +95,7 @@ impl Catch {
             &mut self.world,
             &self.registry,
             &mut self.residency,
-            CAPS,
+            self.caps,
             &mut self.messages,
             &mut self.updates,
             budget,
@@ -326,4 +329,51 @@ fn a_queued_check_whose_support_unloaded_waits_for_it() {
     catch.load(BELOW, &dug);
     catch.drain(8);
     assert!(!catch.blocks().contains_key(&BlockPos::new(8, 32, 8)));
+}
+
+/// Past the queue's bound a cell goes to the catch-up instead of being dropped (route 4).
+#[test]
+fn a_full_queue_hands_its_overflow_to_the_catch_up() {
+    let mut updates = BlockUpdates::default();
+    for x in 0..=i32::try_from(MAX_QUEUED_BLOCK_UPDATES).unwrap() {
+        updates.push(BlockPos::new(x, 0, 0));
+    }
+    assert_eq!(updates.len(), MAX_QUEUED_BLOCK_UPDATES);
+    assert_eq!(updates.dropped, 1);
+    assert_eq!(updates.catch_up.candidates(), 1);
+}
+
+/// A break the modified-chunk cap refuses is held, not retried every tick, and judged again
+/// once a modified chunk unloads and frees a place (route 5).
+#[test]
+fn a_capped_break_waits_for_a_free_place_without_being_retried() {
+    let registry = registry();
+    let (below, above) = after_the_cause(&registry);
+    let mut catch = Catch::new();
+    // The cap is full with another chunk.
+    catch.caps = ModifiedCaps {
+        global: 1,
+        per_client: 1,
+    };
+    catch
+        .residency
+        .mark_modified_by(ChunkPos::new(9, 0, 0), None);
+    catch.load(BELOW, &below);
+    catch.load(ABOVE, &above);
+    catch.drain(64);
+    let held = catch.updates.catch_up.held();
+    assert!(held > 0, "the breaks were refused");
+    assert_eq!(catch.revision(BELOW), 0);
+    let checks = catch.updates.catch_up.checks;
+    for _ in 0..20 {
+        catch.frame(64);
+    }
+    assert_eq!(catch.updates.catch_up.checks, checks, "no retry on a timer");
+    // The modified chunks unload and free their places: the held cells are judged and fall.
+    catch.residency = ChunkResidency::default();
+    catch.caps = CAPS;
+    catch.updates.catch_up.release_held();
+    catch.drain(64);
+    assert_eq!(catch.updates.catch_up.held(), 0);
+    assert_eq!(catch.blocks().len(), 3);
 }
