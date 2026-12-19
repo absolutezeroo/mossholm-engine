@@ -94,6 +94,58 @@ impl Removed {
     }
 }
 
+/// What a world list shows of a world's content (ADR 0037): read-only, as
+/// [`check_missing_content`] would decide at its open, without the backup.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum ContentStatus {
+    /// Every block of its table is defined (or was removed with consent), or it was never
+    /// started.
+    Complete,
+    /// Blocks no loaded pack defines: playing it needs this token's consent.
+    Missing {
+        missing: MissingContent,
+        token: ConsentToken,
+    },
+    /// A removal was interrupted: it resumes when the world is played, without asking.
+    RemovalInterrupted,
+}
+
+/// The [`ContentStatus`] of the world in folder `dir` with `content`. Never writes; the caller
+/// lists a world another process holds as such without calling this (its database may be
+/// mid-write, which the probe reads consistently anyway).
+pub fn content_status(
+    dir: &Path,
+    content: &BlockRegistry,
+) -> Result<ContentStatus, MissingContentError> {
+    let path = dir.join(DATABASE_FILE);
+    let probe_error = |source| MissingContentError::Probe {
+        path: path.clone(),
+        source,
+    };
+    let Some(mut probe) = WorldProbe::open(&path).map_err(probe_error)? else {
+        return Ok(ContentStatus::Complete);
+    };
+    if let Some(text) = probe.meta(MetaKey::ContentRemoval).map_err(probe_error)? {
+        parse_marker(&text).map_err(|e| e.at(&path, MetaKey::ContentRemoval))?;
+        return Ok(ContentStatus::RemovalInterrupted);
+    }
+    let removed = read_removed(&mut probe, &path)?;
+    let table = probe.block_names().map_err(probe_error)?;
+    probe.close().map_err(probe_error)?;
+    let blocks = game_content::assign_block_ids(content, &table).map_err(|source| {
+        MissingContentError::Table {
+            path: path.clone(),
+            source,
+        }
+    })?;
+    let missing = MissingContent::detect(&blocks, &removed.ids()).missing;
+    if missing.is_empty() {
+        return Ok(ContentStatus::Complete);
+    }
+    let token = missing.token(&folder_id(dir), removed.removals);
+    Ok(ContentStatus::Missing { missing, token })
+}
+
 /// What a world needs about its missing content, decided before its database is opened.
 #[derive(Debug)]
 pub struct RemovalPlan(Plan);

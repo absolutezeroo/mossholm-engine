@@ -59,7 +59,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_client::terrain::chunks`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
   - uses: `cell`, `chunk::storage`, `registry::state`, `shape`, `spatial::raycast`
-  - used by: `cell`, `mesher`, `mesher::greedy`, `registry::state`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::content_hash` and 38 more
+  - used by: `cell`, `mesher`, `mesher::greedy`, `registry::state`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::ids`, `game_content::blocks::properties`, `game_content::content_hash` and 39 more
 - **`registry::shapes`** `crates/game_voxel/src/registry/shapes.rs`: The registry's shape tables (ADR 0034, step B3-1a): every state's `StateShapes`, deduplicated.
   - uses: `shape`, `spatial::raycast`
   - used by: `game_content::content_hash`, `game_content::report`, `game_content::snapshot`
@@ -198,7 +198,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `game_client::content`, `game_server::startup`
 - **`missing`** `crates/game_content/src/missing.rs`: A world's missing content (ADR 0037): the placeholders of its block table (rows no pack defines any more, ADR 0009) whose removal no person has accepted yet.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `blocks::ids`
-  - used by: `game_server::world::check`, `game_server::world::missing_content`, `game_server (bin)`
+  - used by: `game_server::world::check`, `game_server::world::missing_content`, `game_server (bin)`, `game::integrated`, `game::solo`
 - **`pack`** `crates/game_content/src/pack.rs`: `pack.ron`: what a pack is, which version, and what it needs.
   - uses: `game_voxel::registry`, `(crate root)`
   - used by: `appearance`, `blocks`, `blocks::components`, `game_client::character::assets`, `game_client::content`, `game_client::player::crosshair`, `game_server::startup`
@@ -897,11 +897,11 @@ The player's executable.
 - **`(crate root)`** `crates/game/src/main.rs`
   - uses: `game_client`, `game_client::content`, `game_client::menu::title`, `game_client::settings::disk`, `game_client::stop`, `game_server::config::disk`, `game_server::signals`, `game_server::startup`, `integrated`, `lan`, `solo`
 - **`integrated`** `crates/game/src/integrated.rs`: The integrated server (ADR 0018): the dedicated server's app, built and run on its own thread, linked to the client app by lightyear's in-memory crossbeam transport.
-  - uses: `game_voxel::registry`, `game_net::protocol`, `game_client::app_state`, `game_client::debug::server_metrics`, `game_client::menu`, `game_client::net::connection`, `game_client::session`, `game_server`, `game_server::config::settings`, `game_server::metrics`, `game_server::metrics::publish`, `game_server::session::identity`, `game_server::session::pre_game`, `game_server::shutdown`, `game_server::startup`, `game_server::world::database`, `game_server::world::folder`, `lan`
+  - uses: `game_voxel::registry`, `game_content::missing`, `game_net::protocol`, `game_client::app_state`, `game_client::debug::server_metrics`, `game_client::menu`, `game_client::net::connection`, `game_client::session`, `game_server`, `game_server::config::settings`, `game_server::metrics`, `game_server::metrics::publish`, `game_server::session::identity`, `game_server::session::pre_game`, `game_server::shutdown`, `game_server::startup`, `game_server::world::database`, `game_server::world::folder`, `lan`
   - used by: `(crate root)`, `solo`
 - **`lan`** `crates/game/src/lan.rs`: Open to LAN in the `game` binary (steps LAN-1 and LAN-2, ADR 0018 amendment of 2026-12-12): the client's pause menu asks (`game_client::OpenLan`), the server thread reserves the invitation port (TCP), opens its started netcode server to UDP on the same port number (`game_server::lan::open_lan`), starts the token service with a fresh access code and answers with the address and the code; the connection filter (`LanGate`) then lets guests through.
   - uses: `game_net::protocol`, `game_client::app_state`, `game_client::lan`, `game_client::session`, `game_server::lan`, `game_server::lan::discovery`, `game_server::lan::tokens`
   - used by: `(crate root)`, `integrated`
 - **`solo`** `crates/game/src/solo.rs`: The Solo screen's adapter (step M0-6 of `reports/First game menu M0.md`, ADR 0028): the client's menu asks (`SoloRequest`), this answers with the server's world store (`game_server::world_store`) and the integrated server, and fills the client's `WorldList`.
-  - uses: `game_client::app_state`, `game_client::menu::solo`, `game_server`, `game_server::config::settings`, `integrated`
+  - uses: `game_voxel::registry`, `game_content::missing`, `game_client::app_state`, `game_client::menu::solo`, `game_server`, `game_server::config::settings`, `integrated`
   - used by: `(crate root)`

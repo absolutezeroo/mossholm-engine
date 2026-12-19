@@ -65,8 +65,8 @@ pub use generation::{
 pub(crate) use generation::{collect_generated, spawn_generation};
 pub use limits::WorldLimits;
 pub use missing_content::{
-    BACKUPS_DIR, MissingContentError, RemovalPlan, RemovalReport, apply_removal,
-    check_missing_content, open_world_store,
+    BACKUPS_DIR, ContentStatus, MissingContentError, RemovalPlan, RemovalReport, apply_removal,
+    check_missing_content, content_status, open_world_store,
 };
 pub use prefill::{
     MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS, Prefilled, cylinder, prefill_world,

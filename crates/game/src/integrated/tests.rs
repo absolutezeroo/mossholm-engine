@@ -86,6 +86,7 @@ fn started_with(worlds: &TempWorlds, lan_ip: std::net::IpAddr, allow_cheats: boo
         content,
         existing_only: false,
         lan_ip: Some(lan_ip),
+        consent: None,
     };
     let slot = start(client.world_mut(), settings).unwrap();
     client.insert_resource(TestSlot(slot));
@@ -1024,4 +1025,167 @@ fn the_host_of_a_world_without_cheats_may_not_fly() {
     update_until(&mut client, |app| local_abilities(app).is_some());
     assert_eq!(local_abilities(&mut client), Some(MoveAbilities::default()));
     stop(&mut client).unwrap();
+}
+
+/// The shipped content folder copied under `dir` (the server's files only: `pack.ron`,
+/// `worldgen.ron`, `blocks/`), plus a block `mossholm:zzz` of a pack the next start lacks.
+fn content_with_an_extra_block(dir: &std::path::Path) -> std::path::PathBuf {
+    let shipped = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"))
+        .join(game_content::CORE_PACK_ID);
+    let pack = dir.join("content").join(game_content::CORE_PACK_ID);
+    std::fs::create_dir_all(pack.join("blocks")).unwrap();
+    for file in ["pack.ron", "worldgen.ron"] {
+        std::fs::copy(shipped.join(file), pack.join(file)).unwrap();
+    }
+    for entry in std::fs::read_dir(shipped.join("blocks")).unwrap() {
+        let entry = entry.unwrap();
+        std::fs::copy(entry.path(), pack.join("blocks").join(entry.file_name())).unwrap();
+    }
+    std::fs::write(pack.join("blocks").join("zzz.ron"), "(color: (1, 2, 3))").unwrap();
+    dir.join("content")
+}
+
+/// ADR 0037 through the Solo adapter: a world played with a block its pack no longer has is
+/// listed as missing content, with the server's token; a plain Play is refused with the
+/// reason on the title and nothing written; Play with the panel's token backs the world up,
+/// removes the block and plays; the world is then listed as ready.
+#[test]
+fn a_world_missing_content_plays_only_with_the_panels_token() {
+    let worlds = TempWorlds::new("missing");
+    std::fs::create_dir_all(&worlds.0).unwrap();
+    let extra = content_with_an_extra_block(&worlds.0);
+    let with_extra = game_server::load_core_pack(&extra).unwrap();
+    let core = game_server::load_core_pack(std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../content"
+    )))
+    .unwrap();
+    let worlds_dir = worlds.0.join("worlds");
+    let solo = |content| {
+        let dir = worlds_dir.display().to_string();
+        crate::solo::SoloWorld {
+            config: Box::new(move || {
+                let env = |name: &str| match name {
+                    "VOXEL_SPAWN_PREGEN_RADIUS" => Some("1".to_owned()),
+                    "VOXEL_WORLDS_DIR" => Some(dir.clone()),
+                    _ => None,
+                };
+                Ok(game_server::ServerConfig::from_env(&env)?.config)
+            }),
+            content,
+            worlds_dir: worlds_dir.clone(),
+        }
+    };
+    let mut client = App::new();
+    client
+        .add_plugins((
+            MinimalPlugins,
+            ClientCorePlugin,
+            super::plugin,
+            crate::solo::plugin,
+        ))
+        .init_resource::<Assets<Mesh>>()
+        .insert_resource(game_client::SoloAvailable)
+        .insert_resource(solo(with_extra));
+    client.finish();
+    client.cleanup();
+    let state = |app: &App| *app.world().resource::<State<game_client::AppState>>().get();
+    let in_game = |app: &mut App| {
+        app.world()
+            .get_resource::<State<game_client::ClientPhase>>()
+            .is_some_and(|phase| *phase.get() == game_client::ClientPhase::InGame)
+    };
+    let listed = |app: &mut App| {
+        let list = app.world().resource::<game_client::WorldList>();
+        (list.loaded && !list.busy).then(|| list.worlds.clone())
+    };
+    let play_and_leave = |client: &mut App, request: game_client::SoloRequest| {
+        client.world_mut().trigger(request);
+        update_until(client, in_game);
+        client.world_mut().trigger(game_client::LeaveSession);
+        update_until(client, |app| state(app) == game_client::AppState::Title);
+        assert!(take_server(client).is_none());
+    };
+    client.update();
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Create {
+            name: "Modded".to_owned(),
+            seed: Some(3),
+            allow_cheats: false,
+        });
+    update_until(&mut client, |app| {
+        listed(app).is_some_and(|worlds| !worlds.is_empty())
+    });
+    play_and_leave(
+        &mut client,
+        game_client::SoloRequest::Play("modded".to_owned()),
+    );
+
+    // The pack lost: listed as missing content.
+    client.insert_resource(solo(core));
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Refresh);
+    update_until(&mut client, |app| {
+        listed(app).is_some_and(|worlds| {
+            matches!(
+                worlds[0].status,
+                game_client::WorldStatus::MissingContent(_)
+            )
+        })
+    });
+    let game_client::WorldStatus::MissingContent(missing) =
+        listed(&mut client).unwrap()[0].status.clone()
+    else {
+        unreachable!()
+    };
+    assert_eq!(missing.blocks, ["mossholm:zzz"]);
+    let database = worlds_dir.join("modded").join("world.sqlite");
+    let before = std::fs::read(&database).unwrap();
+
+    // A plain Play: refused, the reason on the title, nothing written.
+    client
+        .world_mut()
+        .remove_resource::<game_client::MenuNotice>();
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Play("modded".to_owned()));
+    update_until(&mut client, |app| {
+        state(app) == game_client::AppState::Title
+            && app.world().contains_resource::<game_client::MenuNotice>()
+    });
+    let notice = client.world().resource::<game_client::MenuNotice>();
+    assert!(notice.0.contains("mossholm:zzz"), "{notice:?}");
+    update_until(&mut client, |app| take_server(app).is_none());
+    assert_eq!(std::fs::read(&database).unwrap(), before, "nothing written");
+    assert!(!worlds_dir.join("modded").join("backups").exists());
+
+    // With the panel's token: backed up, removed, played.
+    play_and_leave(
+        &mut client,
+        game_client::SoloRequest::PlayRemovingMissing {
+            id: "modded".to_owned(),
+            token: missing.token.clone(),
+        },
+    );
+    assert_eq!(
+        std::fs::read_dir(worlds_dir.join("modded").join("backups"))
+            .unwrap()
+            .count(),
+        1
+    );
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Refresh);
+    update_until(&mut client, |app| {
+        listed(app).is_some_and(|worlds| worlds[0].status == game_client::WorldStatus::Ready)
+    });
+    // The slots give back the first error of the sessions: the plain Play's refusal.
+    let first = client
+        .world()
+        .resource::<super::ServerSlots>()
+        .finish()
+        .unwrap_err();
+    assert!(format!("{first:#}").contains("mossholm:zzz"), "{first:#}");
 }

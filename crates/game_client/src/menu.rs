@@ -26,7 +26,10 @@ mod title;
 pub use create::{UiField, read_form};
 pub use multiplayer::{CAN_JOIN, JoinDefaults, parse_address};
 pub use pause::Pause;
-pub use solo::{SoloRequest, WorldEntry, WorldList, WorldStatus, last_played_text};
+pub use solo::{
+    MissingSummary, SoloRequest, WorldEntry, WorldList, WorldStatus, last_played_text,
+    missing_panel_text,
+};
 pub use title::{SoloAvailable, TitleAction};
 
 use bevy::prelude::*;

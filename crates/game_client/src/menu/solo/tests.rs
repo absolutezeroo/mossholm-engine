@@ -182,3 +182,98 @@ fn a_world_where_a_cheat_was_used_says_so() {
         "{rows:?}"
     );
 }
+
+fn missing(blocks: usize) -> MissingSummary {
+    MissingSummary {
+        packs: vec![("forest".to_owned(), blocks)],
+        blocks: (0..blocks).map(|i| format!("forest:block_{i}")).collect(),
+        token: "0123456789ab".to_owned(),
+    }
+}
+
+/// The Solo screen over a world missing content and one whose removal was interrupted.
+fn missing_app() -> App {
+    let mut app = solo_app();
+    *app.world_mut().resource_mut::<WorldList>() = WorldList {
+        worlds: vec![
+            world("m", WorldStatus::MissingContent(missing(7))),
+            world("r", WorldStatus::RemovalInterrupted),
+        ],
+        loaded: true,
+        busy: false,
+        error: None,
+    };
+    app.update();
+    app
+}
+
+/// ADR 0037: a world with missing content says so in its row; its Play opens a panel that
+/// names the packs and a few blocks and says what removing them does; Cancel changes nothing,
+/// and only "Back up and remove" plays it, with the list's token, once.
+#[test]
+fn a_world_missing_content_is_played_only_after_its_panel() {
+    let mut app = missing_app();
+    assert!(
+        texts(&mut app)
+            .iter()
+            .any(|text| text.contains("missing content: 7 blocks from forest (7)")),
+        "{:?}",
+        texts(&mut app)
+    );
+    assert!(enabled(&mut app, "play:m"));
+    press(&mut app, "play:m");
+    assert!(
+        app.world().resource::<Requests>().0.is_empty(),
+        "nothing yet"
+    );
+    let shown = texts(&mut app);
+    assert!(
+        shown.iter().any(|t| t.contains("\"World m\" holds blocks")),
+        "{shown:?}"
+    );
+    assert!(shown.iter().any(|t| t.ends_with("and 2 more")), "{shown:?}");
+    assert!(
+        shown
+            .iter()
+            .any(|t| t.contains("A backup of the world is saved first"))
+    );
+    assert!(
+        button(&mut app, "play:m").is_none(),
+        "the panel replaces the list"
+    );
+
+    press(&mut app, "cancel-remove-missing");
+    assert!(app.world().resource::<Requests>().0.is_empty());
+    assert!(button(&mut app, "play:m").is_some(), "the list is back");
+
+    press(&mut app, "play:m");
+    let confirm = button(&mut app, "confirm-remove-missing").unwrap();
+    app.world_mut()
+        .trigger(bevy::ui_widgets::Activate { entity: confirm });
+    app.world_mut()
+        .trigger(bevy::ui_widgets::Activate { entity: confirm });
+    app.update();
+    assert_eq!(
+        app.world().resource::<Requests>().0,
+        [SoloRequest::PlayRemovingMissing {
+            id: "m".to_owned(),
+            token: "0123456789ab".to_owned(),
+        }]
+    );
+}
+
+/// An interrupted removal resumes on Play, without a panel.
+#[test]
+fn an_interrupted_removal_plays_without_asking() {
+    let mut app = missing_app();
+    assert!(
+        texts(&mut app)
+            .iter()
+            .any(|text| text.contains("interrupted: resumes on Play"))
+    );
+    press(&mut app, "play:r");
+    assert_eq!(
+        app.world().resource::<Requests>().0,
+        [SoloRequest::Play("r".to_owned())]
+    );
+}

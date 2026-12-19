@@ -50,6 +50,7 @@ use game_client::{
     AppState, LeaveSession, LeavingWork, LocalWorld, ServerConnection, SessionReset, Transport,
     notify,
 };
+use game_content::ConsentToken;
 use game_net::PROTOCOL_ID;
 use game_server::{HostLink, LoadedWorld, OpenedStore, PackWorldgen, ServerConfig, ServerMetrics};
 use game_voxel::BlockRegistry;
@@ -82,6 +83,10 @@ pub struct WorldSettings {
     /// (`game_server::lan::lan_ip`). Always `None` in the game (`play`); `open_lan` refuses a
     /// public address whatever is set here.
     pub lan_ip: Option<IpAddr>,
+    /// The player's consent to removing the world's missing content (ADR 0037: the Solo
+    /// screen's panel), the token the list showed; `None` otherwise. A world missing content
+    /// opens only with its exact token.
+    pub consent: Option<ConsentToken>,
 }
 
 /// What links the server thread to the client: the server half of the in-memory link, the
@@ -227,7 +232,12 @@ impl ServerSlots {
 /// Play, step M0-6): only on the title and when no server thread runs (a Play repeated
 /// before the state changed starts nothing more). A failure shows the title again with the
 /// reason.
-pub fn play(world: &mut World, config: anyhow::Result<ServerConfig>, content: Content) {
+pub fn play(
+    world: &mut World,
+    config: anyhow::Result<ServerConfig>,
+    content: Content,
+    consent: Option<ConsentToken>,
+) {
     let on_title = world
         .get_resource::<State<AppState>>()
         .is_some_and(|state| *state.get() == AppState::Title);
@@ -244,6 +254,7 @@ pub fn play(world: &mut World, config: anyhow::Result<ServerConfig>, content: Co
         content,
         existing_only: true,
         lan_ip: None,
+        consent,
     };
     match config.and_then(|config| start(world, settings(config))) {
         Ok(_) => world
@@ -483,6 +494,7 @@ fn run_server(
         content: (content, worldgen),
         existing_only,
         lan_ip,
+        consent,
     }: WorldSettings,
     links: ThreadLinks,
     stop: Arc<AtomicBool>,
@@ -498,6 +510,7 @@ fn run_server(
         config,
         existing_only,
         lan_ip,
+        consent.as_ref(),
         &content,
         &worldgen,
         links,
@@ -522,6 +535,7 @@ fn open_and_run(
     config: ServerConfig,
     existing_only: bool,
     lan_ip: Option<IpAddr>,
+    consent: Option<&ConsentToken>,
     content: &BlockRegistry,
     worldgen: &PackWorldgen,
     links: ThreadLinks,
@@ -538,10 +552,10 @@ fn open_and_run(
     let world_name =
         game_server::world_store::display_name_or(&opened.meta.name, &config.world_name.value)
             .to_owned();
-    // Missing content (ADR 0037): the single player's consent panel comes with step 7; until
-    // then such a world does not open and the title shows why.
+    // Missing content (ADR 0037): opened only with the token of the Solo screen's panel;
+    // without it the title says why, and nothing is written to the world.
     let OpenedStore { world, closer } =
-        game_server::missing_content::open_world_store(&config, opened, content, None)?;
+        game_server::missing_content::open_world_store(&config, opened, content, consent)?;
     game_server::log_world(&world);
     let ran = run_world(
         config, world, world_name, links, lan_ip, stop, progress, metrics,

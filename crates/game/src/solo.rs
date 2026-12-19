@@ -20,8 +20,10 @@ use std::path::PathBuf;
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
-use game_client::{AppState, SoloRequest, WorldEntry, WorldList, WorldStatus};
+use game_client::{AppState, MissingSummary, SoloRequest, WorldEntry, WorldList, WorldStatus};
+use game_content::ConsentToken;
 use game_server::ServerConfig;
+use game_server::missing_content::{ContentStatus, content_status};
 use game_server::world_store;
 
 use crate::integrated::{self, Content};
@@ -117,11 +119,23 @@ fn run_store(world: &mut World) {
                     config
                 });
                 let content = solo.content.clone();
-                integrated::play(world, config, content);
+                integrated::play(world, config, content, None);
+            }
+            SoloRequest::PlayRemovingMissing { id, token } => {
+                // The token came from this binary's own list: a bad one is refused by the
+                // server like a stale one.
+                let consent = ConsentToken::parse(&token).ok();
+                let config = (solo.config)().map(|mut config| {
+                    config.choose_world(id);
+                    config
+                });
+                let content = solo.content.clone();
+                integrated::play(world, config, content, consent);
             }
             SoloRequest::Refresh => {
+                let registry = solo.content.0.clone();
                 world.resource_mut::<WorldList>().error = None;
-                spawn_task(world, move || (None, listed(&worlds_dir)));
+                spawn_task(world, move || (None, listed(&worlds_dir, &registry)));
             }
             SoloRequest::Create {
                 name,
@@ -140,16 +154,17 @@ fn run_store(world: &mut World) {
                         pack: &pack,
                     });
                     let error = created.err().map(|error| format!("{error}"));
-                    (error, listed(&worlds_dir))
+                    (error, listed(&worlds_dir, &registry))
                 });
             }
             SoloRequest::Delete(id) => {
+                let registry = solo.content.0.clone();
                 world.resource_mut::<WorldList>().error = None;
                 spawn_task(world, move || {
                     let error = world_store::delete(&worlds_dir, &id)
                         .err()
                         .map(|error| format!("{error}"));
-                    (error, listed(&worlds_dir))
+                    (error, listed(&worlds_dir, &registry))
                 });
             }
         }
@@ -175,22 +190,47 @@ fn spawn_task(
 }
 
 /// The store's list as the client shows it.
-fn listed(worlds_dir: &std::path::Path) -> Result<Vec<WorldEntry>, String> {
+fn listed(
+    worlds_dir: &std::path::Path,
+    content: &game_voxel::BlockRegistry,
+) -> Result<Vec<WorldEntry>, String> {
     let worlds = world_store::list(worlds_dir).map_err(|error| format!("{error}"))?;
     Ok(worlds
         .into_iter()
         .map(|world| WorldEntry {
+            status: match world.status {
+                // A world ready to open: what its content needs (ADR 0037), read-only.
+                world_store::WorldStatus::Ready => {
+                    match content_status(&worlds_dir.join(&world.id), content) {
+                        Ok(ContentStatus::Complete) => WorldStatus::Ready,
+                        Ok(ContentStatus::Missing { missing, token }) => {
+                            WorldStatus::MissingContent(MissingSummary {
+                                packs: missing
+                                    .packs()
+                                    .into_iter()
+                                    .map(|(pack, blocks)| (pack.to_owned(), blocks))
+                                    .collect(),
+                                blocks: missing
+                                    .block_names()
+                                    .into_iter()
+                                    .map(str::to_owned)
+                                    .collect(),
+                                token: token.to_string(),
+                            })
+                        }
+                        Ok(ContentStatus::RemovalInterrupted) => WorldStatus::RemovalInterrupted,
+                        Err(error) => WorldStatus::Unreadable(format!("{error}")),
+                    }
+                }
+                world_store::WorldStatus::Locked => WorldStatus::Locked,
+                world_store::WorldStatus::Unreadable(reason) => WorldStatus::Unreadable(reason),
+                world_store::WorldStatus::PartlyDeleted => WorldStatus::PartlyDeleted,
+            },
             id: world.id,
             name: world.name,
             last_played: world.last_played,
             allow_cheats: world.allow_cheats,
             cheats_used: world.cheats_used,
-            status: match world.status {
-                world_store::WorldStatus::Ready => WorldStatus::Ready,
-                world_store::WorldStatus::Locked => WorldStatus::Locked,
-                world_store::WorldStatus::Unreadable(reason) => WorldStatus::Unreadable(reason),
-                world_store::WorldStatus::PartlyDeleted => WorldStatus::PartlyDeleted,
-            },
         })
         .collect())
 }

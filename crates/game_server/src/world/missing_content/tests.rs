@@ -702,3 +702,49 @@ fn a_pack_lost_before_a_resumed_removal_is_asked_for() {
     drop(world);
     closer.close().unwrap();
 }
+
+/// What the world list shows: complete, missing with the server's token, interrupted.
+#[test]
+fn the_list_status_says_what_playing_the_world_would_ask() {
+    let worlds = TempDir::new("missing", "status");
+    let dir = worlds.0.join("default");
+    let core = content(&[]);
+    assert_eq!(
+        content_status(&worlds.0.join("never"), &core).unwrap(),
+        ContentStatus::Complete
+    );
+    world_with_extras(&worlds);
+    let before = database_bytes(&worlds);
+    assert_eq!(
+        content_status(&dir, &content(&EXTRAS)).unwrap(),
+        ContentStatus::Complete
+    );
+    let ContentStatus::Missing { missing, token } = content_status(&dir, &core).unwrap() else {
+        panic!("missing content")
+    };
+    assert_eq!(missing.block_names(), ["mossholm:aaa", "mossholm:zzz"]);
+    let asked = store(&worlds, &core, None).unwrap_err();
+    assert_eq!(asked.needs_consent_for().unwrap().1, &token);
+    assert_eq!(database_bytes(&worlds), before, "nothing written");
+
+    // Interrupted right after its marker: shown as such.
+    let world = opened(&worlds);
+    let RemovalPlan(Plan::Remove { marker, .. }) =
+        check_missing_content(&world, &core, Some(&token)).unwrap()
+    else {
+        panic!("a removal")
+    };
+    let OpenedStore { mut world, closer } =
+        open_world_database(&worlds_config(&worlds.0), world, &core).unwrap();
+    world
+        .database
+        .0
+        .set_meta_blocking(MetaKey::ContentRemoval, marker_text(&marker))
+        .unwrap();
+    drop(world);
+    closer.close().unwrap();
+    assert_eq!(
+        content_status(&dir, &core).unwrap(),
+        ContentStatus::RemovalInterrupted
+    );
+}

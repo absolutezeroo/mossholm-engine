@@ -1,6 +1,8 @@
 //! The world list (`MenuScreen::Solo`, step M0-6): the worlds of the binary's worlds folder
 //! ([`WorldList`], filled by the binary that offers Solo), each with Play and Delete (after a
-//! confirmation), and Back. Every action is a [`SoloRequest`]: the client never touches world
+//! confirmation), and Back. A world holding blocks no loaded pack defines (ADR 0037) is
+//! listed as such, and its Play opens a panel that names them and says what removing them
+//! does; only "Back up and remove" plays it (no "play anyway"). Every action is a [`SoloRequest`]: the client never touches world
 //! files (it may not depend on the server crate that owns them, ADR 0018); the `game` binary
 //! answers off the main thread and refills the list.
 
@@ -39,7 +41,36 @@ pub enum WorldStatus {
     Unreadable(String),
     /// A deletion stopped half way: deleted only.
     PartlyDeleted,
+    /// Blocks no loaded pack defines (ADR 0037): Play asks before they are removed.
+    MissingContent(MissingSummary),
+    /// A removal of missing content was interrupted: Play resumes it without asking again.
+    RemovalInterrupted,
 }
+
+/// A world's missing content as the list and the panel show it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MissingSummary {
+    /// Each pack missing blocks come from, with how many, sorted.
+    pub packs: Vec<(String, usize)>,
+    /// The missing block names, sorted.
+    pub blocks: Vec<String>,
+    /// The consent token the server asks for (`SoloRequest::PlayRemovingMissing`).
+    pub token: String,
+}
+
+impl MissingSummary {
+    /// `forest (2), ruins (1)`.
+    fn packs_text(&self) -> String {
+        self.packs
+            .iter()
+            .map(|(pack, blocks)| format!("{pack} ({blocks})"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+}
+
+/// How many missing blocks the panel names before "and N more".
+const NAMED_BLOCKS: usize = 5;
 
 /// The world list the Solo screen shows. Written by the binary that offers Solo.
 #[derive(Resource, Default, Debug)]
@@ -62,6 +93,10 @@ pub enum SoloRequest {
     Play(String),
     /// Delete the world `id`, then read the folder again.
     Delete(String),
+    /// Back up the world `id`, remove its missing content (the player confirmed the panel),
+    /// then play it. `token` is the one the list showed: the server refuses it if the content
+    /// changed since.
+    PlayRemovingMissing { id: String, token: String },
     /// Create a world named `name` (the binary checks it), with `seed` or a random one, that
     /// allows cheats or not (for good, ADR 0031), then read the folder again.
     Create {
@@ -89,6 +124,10 @@ fn cheats_text(world: &WorldEntry) -> Option<String> {
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 enum SoloAction {
     Play(String),
+    /// Play a world with missing content: opens the panel first (id, name, what is missing).
+    PlayMissing(String, String, MissingSummary),
+    ConfirmRemoveMissing,
+    CancelRemoveMissing,
     /// Asks for a confirmation first (the world's id and name).
     Delete(String, String),
     ConfirmDelete,
@@ -103,6 +142,8 @@ enum SoloAction {
 struct SoloScreen {
     /// The world whose deletion awaits a confirmation (id, name).
     confirm: Option<(String, String)>,
+    /// The world whose missing content awaits a decision (id, name, what is missing).
+    remove: Option<(String, String, MissingSummary)>,
     played: bool,
 }
 
@@ -173,6 +214,14 @@ fn status_text(status: &WorldStatus) -> Option<String> {
         WorldStatus::Locked => Some("open in another game".to_owned()),
         WorldStatus::Unreadable(reason) => Some(format!("cannot be read: {reason}")),
         WorldStatus::PartlyDeleted => Some("partly deleted: delete it again".to_owned()),
+        WorldStatus::MissingContent(missing) => Some(format!(
+            "missing content: {} blocks from {}",
+            missing.blocks.len(),
+            missing.packs_text()
+        )),
+        WorldStatus::RemovalInterrupted => {
+            Some("removal of missing content interrupted: resumes on Play".to_owned())
+        }
     }
 }
 
@@ -225,6 +274,26 @@ fn show_worlds(
             });
             return;
         }
+        if let Some((_, name, missing)) = &state.remove {
+            for line in missing_panel_text(name, missing) {
+                rows.spawn(text(line, theme.notice_font_size, theme.notice_text));
+            }
+            rows.spawn(row(&theme)).with_children(|row| {
+                spawn_enabled(
+                    row,
+                    (
+                        compact_button("confirm-remove-missing", "Back up and remove", &theme),
+                        SoloAction::ConfirmRemoveMissing,
+                    ),
+                    idle,
+                );
+                row.spawn((
+                    compact_button("cancel-remove-missing", "Cancel", &theme),
+                    SoloAction::CancelRemoveMissing,
+                ));
+            });
+            return;
+        }
         if !list.loaded {
             // A first reading that failed shows its error (above), not a load that never ends.
             if list.error.is_none() {
@@ -260,13 +329,26 @@ fn show_worlds(
                     label.spawn(text(world.name.clone(), theme.button_font_size, theme.text));
                     label.spawn(text(details, theme.notice_font_size * 0.8, theme.text));
                 });
-                let playable = idle && world.status == WorldStatus::Ready;
+                let (playable, play) = match &world.status {
+                    WorldStatus::Ready | WorldStatus::RemovalInterrupted => {
+                        (idle, SoloAction::Play(world.id.clone()))
+                    }
+                    WorldStatus::MissingContent(missing) => (
+                        idle,
+                        SoloAction::PlayMissing(
+                            world.id.clone(),
+                            world.name.clone(),
+                            missing.clone(),
+                        ),
+                    ),
+                    _ => (false, SoloAction::Play(world.id.clone())),
+                };
                 let deletable = idle && world.status != WorldStatus::Locked;
                 spawn_enabled(
                     row,
                     (
                         compact_button(format!("play:{}", world.id), "Play", &theme),
-                        SoloAction::Play(world.id.clone()),
+                        play,
                     ),
                     playable,
                 );
@@ -281,6 +363,32 @@ fn show_worlds(
             });
         }
     });
+}
+
+/// The panel's lines: what is missing, what removing it does, how to keep it.
+pub fn missing_panel_text(name: &str, missing: &MissingSummary) -> Vec<String> {
+    let shown: Vec<&str> = missing
+        .blocks
+        .iter()
+        .take(NAMED_BLOCKS)
+        .map(String::as_str)
+        .collect();
+    let more = missing.blocks.len().saturating_sub(NAMED_BLOCKS);
+    let mut blocks = shown.join(", ");
+    if more > 0 {
+        blocks.push_str(&format!(" and {more} more"));
+    }
+    vec![
+        format!(
+            "\"{name}\" holds blocks from packs that are not loaded: {}.",
+            missing.packs_text()
+        ),
+        blocks,
+        "Removing them turns them into air. A backup of the world is saved first, in its \
+         backups folder."
+            .to_owned(),
+        "To keep them, cancel and enable their packs.".to_owned(),
+    ]
 }
 
 fn row(theme: &UiTheme) -> impl Bundle {
@@ -328,6 +436,19 @@ fn on_activate(
             }
         }
         SoloAction::CancelDelete => state.confirm = None,
+        SoloAction::PlayMissing(id, name, missing) => state.remove = Some((id, name, missing)),
+        SoloAction::ConfirmRemoveMissing => {
+            if !state.played
+                && let Some((id, _, missing)) = state.remove.take()
+            {
+                state.played = true;
+                commands.trigger(SoloRequest::PlayRemovingMissing {
+                    id,
+                    token: missing.token,
+                });
+            }
+        }
+        SoloAction::CancelRemoveMissing => state.remove = None,
         SoloAction::NewWorld => next.set_if_different(MenuScreen::CreateWorld),
         SoloAction::Back => next.set_if_different(MenuScreen::Main),
     }
