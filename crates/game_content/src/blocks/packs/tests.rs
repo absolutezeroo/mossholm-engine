@@ -24,6 +24,7 @@ fn source<'a>(
         dir,
         manifest,
         block_files,
+        tag_files: &[],
     }
 }
 

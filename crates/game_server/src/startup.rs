@@ -202,21 +202,28 @@ pub fn load_content(
             continue;
         }
         let dir = content_dir.join(id);
-        let blocks = dir.join("blocks");
-        let block_files = if blocks.is_dir() {
-            read_block_files(&blocks)?
-        } else {
-            Vec::new()
+        let optional = |folder: &str| {
+            let path = dir.join(folder);
+            if path.is_dir() {
+                read_block_files(&path)
+            } else {
+                Ok(Vec::new())
+            }
         };
-        files.push((dir.display().to_string(), text, block_files));
+        // `block_tags/` (ADR 0040) is listed and read like `blocks/`.
+        let (block_files, tag_files) = (optional("blocks")?, optional("block_tags")?);
+        files.push((dir.display().to_string(), text, block_files, tag_files));
     }
     let sources: Vec<game_content::PackSource<'_, String>> = files
         .iter()
-        .map(|(dir, manifest, block_files)| game_content::PackSource {
-            dir,
-            manifest,
-            block_files,
-        })
+        .map(
+            |(dir, manifest, block_files, tag_files)| game_content::PackSource {
+                dir,
+                manifest,
+                block_files,
+                tag_files,
+            },
+        )
         .collect();
     let loaded = game_content::load_packs(&sources).context("loading the content packs")?;
     let path = content_dir.join(&game).join("worldgen.ron");

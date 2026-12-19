@@ -1693,11 +1693,13 @@ mod tests {
                 dir: "content/mossholm",
                 manifest: engine,
                 block_files: &engine_blocks,
+                tag_files: &[],
             },
             crate::PackSource {
                 dir: "content/stone_age",
                 manifest: game,
                 block_files: &game_blocks,
+                tag_files: &[],
             },
         ])
         .unwrap()

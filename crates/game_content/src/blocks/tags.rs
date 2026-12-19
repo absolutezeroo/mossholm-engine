@@ -1,0 +1,146 @@
+//! Block tags (ADR 0040): declared sets of block types that mechanics read and packs share.
+//! A tag is declared by a file `block_tags/<stem>.ron` of its pack (id `<pack>:<stem>`); a
+//! block joins it from its own file (`tags: [...]`), naming tags of its own pack or of a pack
+//! it hard-depends on, so a pack only ever puts its own blocks in a tag. A tag is the union of
+//! its members over the loaded packs: whatever their order, the same set. Every mistake is a
+//! positioned error, never a silently empty set.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::Deserialize;
+
+use super::BlockEntry;
+use crate::{ContentError, PackManifest, file_stem, parse_ron};
+
+/// The contents of a `block_tags/<stem>.ron` file.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct TagFile {
+    /// What the set means, for modders and the content report.
+    #[serde(default)]
+    pub description: String,
+}
+
+/// A tag declared by a pack's file.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) struct TagDecl {
+    /// `<pack>:<stem>`.
+    pub id: String,
+    /// The file, as messages name it (`content/mossholm_survival/block_tags/soil.ron`).
+    pub file: String,
+    pub description: String,
+}
+
+/// A resolved block tag ([`crate::LoadedPacks::tags`]).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct BlockTag {
+    /// The pack that declares it, then the file's path inside the pack
+    /// (`mossholm_survival/block_tags/soil.ron`).
+    pub declared_in: String,
+    pub description: String,
+    /// Its member block types, by name, sorted: every block of the loaded packs that joins it.
+    pub members: BTreeSet<String>,
+}
+
+/// Parses a pack's `block_tags/` files (`(path relative to block_tags/, contents)`, listed as
+/// `blocks/` is); an error per bad file, naming it.
+pub(crate) fn parse_tag_files<S: AsRef<str>>(
+    pack: &PackManifest,
+    pack_dir: &str,
+    files: &[(S, S)],
+) -> (Vec<TagDecl>, Vec<ContentError>) {
+    let (mut tags, mut errors) = (Vec::new(), Vec::new());
+    for (path, src) in files {
+        let path = path.as_ref();
+        let file = format!("{pack_dir}/block_tags/{path}");
+        let Some(stem) = file_stem(path, "ron") else {
+            errors.push(ContentError::InvalidFileName {
+                file,
+                extension: "ron",
+            });
+            continue;
+        };
+        match parse_ron::<TagFile>(src.as_ref()) {
+            Ok(parsed) => tags.push(TagDecl {
+                id: format!("{}:{stem}", pack.id),
+                file,
+                description: parsed.description,
+            }),
+            Err(error) => errors.push(ContentError::Parse { file, error }),
+        }
+    }
+    (tags, errors)
+}
+
+/// One pack's part in the resolution: its manifest, its folder as messages show it, its
+/// blocks and its declared tags.
+pub(crate) struct PackTags<'a> {
+    pub manifest: &'a PackManifest,
+    pub dir: &'a str,
+    pub blocks: &'a [BlockEntry],
+    pub tags: &'a [TagDecl],
+}
+
+/// Every tag of `packs` with its members (ADR 0040), and an error for each block naming a tag
+/// no loaded pack declares, a tag of a pack it does not depend on, or one tag twice.
+pub(crate) fn resolve_tags(
+    packs: &[PackTags<'_>],
+) -> (BTreeMap<String, BlockTag>, Vec<ContentError>) {
+    let mut errors = Vec::new();
+    let mut tags: BTreeMap<String, BlockTag> = BTreeMap::new();
+    for pack in packs {
+        for decl in pack.tags {
+            let inside = decl
+                .file
+                .strip_prefix(pack.dir)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .unwrap_or(&decl.file);
+            tags.insert(
+                decl.id.clone(),
+                BlockTag {
+                    declared_in: format!("{}/{inside}", pack.manifest.id),
+                    description: decl.description.clone(),
+                    members: BTreeSet::new(),
+                },
+            );
+        }
+    }
+    for pack in packs {
+        let reachable: BTreeSet<&str> = std::iter::once(pack.manifest.id.as_str())
+            .chain(pack.manifest.depends.iter().map(|dep| dep.id.as_str()))
+            .collect();
+        for block in pack.blocks {
+            let mut seen = BTreeSet::new();
+            for tag in &block.tags {
+                if !seen.insert(tag.as_str()) {
+                    errors.push(ContentError::DuplicateTag {
+                        file: block.file.clone(),
+                        tag: tag.clone(),
+                    });
+                    continue;
+                }
+                let namespace = tag.split_once(':').map_or("", |(namespace, _)| namespace);
+                let Some(resolved) = tags.get_mut(tag) else {
+                    errors.push(ContentError::UnknownTag {
+                        file: block.file.clone(),
+                        tag: tag.clone(),
+                    });
+                    continue;
+                };
+                if !reachable.contains(namespace) {
+                    errors.push(ContentError::TagOutOfReach {
+                        file: block.file.clone(),
+                        tag: tag.clone(),
+                        pack: pack.manifest.id.clone(),
+                    });
+                    continue;
+                }
+                resolved.members.insert(block.name.clone());
+            }
+        }
+    }
+    (tags, errors)
+}
+
+#[cfg(test)]
+mod tests;

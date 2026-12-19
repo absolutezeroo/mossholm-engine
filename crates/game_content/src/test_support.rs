@@ -134,11 +134,13 @@ pub fn shipped() -> crate::LoadedPacks {
             dir: CORE_DIR,
             manifest: CORE_MANIFEST,
             block_files: ENGINE_BLOCK_FILES,
+            tag_files: &[],
         },
         crate::PackSource {
             dir: GAME_DIR,
             manifest: GAME_MANIFEST,
             block_files: GAME_BLOCK_FILES,
+            tag_files: &[],
         },
     ])
     .expect("the shipped packs load")
@@ -166,11 +168,13 @@ pub fn shipped_with<S: AsRef<str>>(
             dir: CORE_DIR,
             manifest: CORE_MANIFEST,
             block_files: &engine,
+            tag_files: &[],
         },
         crate::PackSource {
             dir: GAME_DIR,
             manifest: GAME_MANIFEST,
             block_files: &game,
+            tag_files: &[],
         },
     ])
 }

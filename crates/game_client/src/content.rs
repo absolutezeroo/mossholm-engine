@@ -19,19 +19,24 @@ pub fn load_core_registry() -> anyhow::Result<BlockRegistry> {
     for id in pack_folders(&content_dir)? {
         let dir = content_dir.join(&id);
         let block_files = read_optional_folder(&dir.join("blocks"), read_block_files)?;
+        let tag_files = read_optional_folder(&dir.join("block_tags"), read_block_files)?;
         files.push((
             dir.display().to_string(),
             read_file(&dir.join("pack.ron"))?,
             block_files,
+            tag_files,
         ));
     }
     let sources: Vec<game_content::PackSource<'_, String>> = files
         .iter()
-        .map(|(dir, manifest, block_files)| game_content::PackSource {
-            dir,
-            manifest,
-            block_files,
-        })
+        .map(
+            |(dir, manifest, block_files, tag_files)| game_content::PackSource {
+                dir,
+                manifest,
+                block_files,
+                tag_files,
+            },
+        )
         .collect();
     let loaded = game_content::load_packs(&sources).context("loading the content packs")?;
     Ok(loaded.registry)

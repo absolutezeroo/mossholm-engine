@@ -46,6 +46,8 @@ pub struct PackFolder {
     pub id: String,
     pub manifest: String,
     pub blocks: Vec<(String, String)>,
+    /// Its `block_tags/` files (ADR 0040; none without the folder).
+    pub tags: Vec<(String, String)>,
 }
 
 /// Every pack of `content` (`game_content::pack_folders`), read as `game_server::startup`
@@ -58,15 +60,19 @@ pub fn read_content(content: &Path) -> Result<Vec<PackFolder>, String> {
     ids.into_iter()
         .map(|id| {
             let path = content.join(&id);
-            let blocks = path.join("blocks");
+            let optional = |folder: &str| {
+                let dir = path.join(folder);
+                if dir.is_dir() {
+                    read_folder(&dir)
+                } else {
+                    Ok(Vec::new())
+                }
+            };
             Ok(PackFolder {
                 dir: path.display().to_string(),
                 manifest: read(&path.join("pack.ron"))?,
-                blocks: if blocks.is_dir() {
-                    read_folder(&blocks)?
-                } else {
-                    Vec::new()
-                },
+                blocks: optional("blocks")?,
+                tags: optional("block_tags")?,
                 id,
                 path,
             })
@@ -82,6 +88,7 @@ pub fn load_content(packs: &[PackFolder]) -> Result<LoadedPacks, LoadError> {
             dir: &pack.dir,
             manifest: &pack.manifest,
             block_files: &pack.blocks,
+            tag_files: &pack.tags,
         })
         .collect();
     game_content::load_packs(&sources)

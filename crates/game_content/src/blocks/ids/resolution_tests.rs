@@ -45,6 +45,7 @@ fn content(blocks: &[Block<'_>]) -> BlockRegistry {
             BlockEntry {
                 name: format!("mossholm:{}", block.name),
                 file: String::new(),
+                tags: Vec::new(),
                 components: Vec::new(),
                 permutations: Vec::new(),
                 solid: block.name != "air",

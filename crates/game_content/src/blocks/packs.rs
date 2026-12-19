@@ -12,17 +12,20 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::{AIR_NAME, BlockRegistry};
 
+use super::tags::{BlockTag, PackTags, TagDecl, parse_tag_files, resolve_tags};
 use super::{BlockEntry, build_registry, parse_block_files, validate};
 use crate::{CORE_PACK_ID, ContentError, LoadError, PackManifest};
 
 /// One pack's files as the caller read them: its folder as shown in messages
-/// (`content/mossholm_survival`), the text of its `pack.ron` and its `blocks/` files
-/// (`(path relative to blocks/, contents)`, as [`crate::load_core_pack`] takes them).
+/// (`content/mossholm_survival`), the text of its `pack.ron`, its `blocks/` files
+/// (`(path relative to blocks/, contents)`, as [`crate::load_core_pack`] takes them) and its
+/// `block_tags/` files, listed the same way (ADR 0040; none without the folder).
 #[derive(Clone, Copy, Debug)]
 pub struct PackSource<'a, S> {
     pub dir: &'a str,
     pub manifest: &'a str,
     pub block_files: &'a [(S, S)],
+    pub tag_files: &'a [(S, S)],
 }
 
 /// A set of packs loaded together: the registry of all their blocks, the manifests in load
@@ -33,6 +36,8 @@ pub struct LoadedPacks {
     pub registry: BlockRegistry,
     pub manifests: Vec<PackManifest>,
     pub sources: BTreeMap<String, String>,
+    /// Every block tag of the packs with its members, by id (ADR 0040).
+    pub tags: BTreeMap<String, BlockTag>,
 }
 
 impl LoadedPacks {
@@ -135,6 +140,8 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         })
         .collect();
     let mut loaded: Vec<(PackManifest, Vec<BlockEntry>)> = Vec::with_capacity(order.len());
+    let mut declared: Vec<Vec<TagDecl>> = Vec::with_capacity(order.len());
+    let mut dirs: Vec<&str> = Vec::with_capacity(order.len());
     let mut sources = BTreeMap::new();
     for index in order {
         let (Some(pack), Some(manifest)) = (packs.get(index), manifests.get(index)) else {
@@ -142,6 +149,10 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         };
         let (blocks, found) = parse_block_files(manifest, pack.dir, pack.block_files);
         errors.extend(found);
+        let (tags, found) = parse_tag_files(manifest, pack.dir, pack.tag_files);
+        errors.extend(found);
+        declared.push(tags);
+        dirs.push(pack.dir);
         errors.extend(validate(manifest, &blocks));
         // A block's name is `<pack id>:<file stem>`: only the engine pack can define air.
         if manifest.id == CORE_PACK_ID && !blocks.iter().any(|block| block.name == AIR_NAME) {
@@ -157,11 +168,25 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         }
         loaded.push((manifest.clone(), blocks));
     }
+    let pack_tags: Vec<PackTags<'_>> = loaded
+        .iter()
+        .zip(&declared)
+        .zip(&dirs)
+        .map(|(((manifest, blocks), tags), dir)| PackTags {
+            manifest,
+            dir,
+            blocks,
+            tags,
+        })
+        .collect();
+    let (tags, found) = resolve_tags(&pack_tags);
+    errors.extend(found);
     let registry = build_registry(errors, &loaded)?;
     Ok(LoadedPacks {
         registry,
         manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),
         sources,
+        tags,
     })
 }
 

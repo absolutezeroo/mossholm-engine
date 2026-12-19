@@ -152,13 +152,13 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 
 - **`(crate root)`** `crates/game_content/src/lib.rs`
   - uses: `game_voxel::registry`
-  - used by: `appearance`, `blocks`, `blocks::components`, `blocks::components::parse`, `blocks::packs`, `blocks::properties`, `blocks::shapes`, `character`, `config::error`, `config::source`, `families`, `listing` and 5 more
+  - used by: `appearance`, `blocks`, `blocks::components`, `blocks::components::parse`, `blocks::packs`, `blocks::properties`, `blocks::shapes`, `blocks::tags`, `character`, `config::error`, `config::source`, `families` and 6 more
 - **`appearance`** `crates/game_content/src/appearance.rs`: `assets/blocks/<name>.ron`: how each block looks (ADR 0022), client-side data kept apart from the gameplay definition in `blocks/<name>.ron`.
   - uses: `game_voxel::appearance`, `game_voxel::chunk::storage`, `game_voxel::mesher`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `(crate root)`, `blocks::shapes`, `pack`
   - used by: `report`, `test_support`, `game_client::content`, `game_client::terrain::chunks`, `game_client::terrain::textures`
 - **`blocks`** `crates/game_content/src/blocks.rs`: `blocks/<name>.ron`: block definitions (one per file), their validation, and the `core` registry; a world's own ids from its persisted name table (`ids.rs`, ADR 0009).
-  - uses: `game_voxel::registry`, `game_voxel::registry::state`, `(crate root)`, `blocks::components`, `blocks::components::parse`, `blocks::properties`, `pack`
-  - used by: `blocks::components`, `blocks::components::parse`, `blocks::packs`, `blocks::properties`, `blocks::shapes`, `report`
+  - uses: `game_voxel::registry`, `game_voxel::registry::state`, `(crate root)`, `blocks::components`, `blocks::components::parse`, `blocks::properties`, `blocks::tags`, `pack`
+  - used by: `blocks::components`, `blocks::components::parse`, `blocks::packs`, `blocks::properties`, `blocks::shapes`, `blocks::tags`, `report`
 - **`blocks::components`** `crates/game_content/src/blocks/components.rs`: Block components (step B1-6a, ADR 0033, `reports/Composants de blocs modulaires.md`): the `components` and `permutations` fields of a block file, parsed with a position for every error, and checked (every error collected).
   - uses: `game_voxel::registry`, `game_voxel::registry::state`, `(crate root)`, `blocks`, `blocks::properties`, `blocks::shapes`, `pack`
   - used by: `blocks`, `blocks::components::parse`, `blocks::properties`, `blocks::shapes`
@@ -169,7 +169,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::registry::state_key`
   - used by: `missing`, `game_server::world::check`, `game_server::world::database`, `game_server::world::missing_content`
 - **`blocks::packs`** `crates/game_content/src/blocks/packs.rs`: Loading an ordered set of packs (ADR 0011, ADR 0039): the engine pack `mossholm` and the packs built on it (the game pack `mossholm_survival`, later mods), each read from its own files, ordered by their dependencies (topological, ties broken by pack id, never the order they were found in), each registering only its own namespace.
-  - uses: `game_voxel::registry`, `(crate root)`, `blocks`, `pack`
+  - uses: `game_voxel::registry`, `(crate root)`, `blocks`, `blocks::tags`, `pack`
   - used by: `report`, `test_support`, `game_client::content`, `game_server::startup`
 - **`blocks::properties`** `crates/game_content/src/blocks/properties.rs`: Block properties (step B1-3, ADR 0033): the `properties` and `default` fields of a block file, checked (every error collected) and expanded into the block's type for the registry.
   - uses: `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::registry::state_key`, `(crate root)`, `blocks`, `blocks::components`, `blocks::shapes`
@@ -177,6 +177,9 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 - **`blocks::shapes`** `crates/game_content/src/blocks/shapes.rs`: Block shapes from components (step B3-1b, ADR 0034): the `shape` and `support` components, checked where they are written, then compiled per state into `game_voxel::StateShapes`, turned from the block's local frame by the state's orientation.
   - uses: `game_voxel::registry::state`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `(crate root)`, `blocks`, `blocks::components`
   - used by: `appearance`, `blocks::components`, `blocks::properties`
+- **`blocks::tags`** `crates/game_content/src/blocks/tags.rs`: Block tags (ADR 0040): declared sets of block types that mechanics read and packs share.
+  - uses: `(crate root)`, `blocks`, `pack`
+  - used by: `blocks`, `blocks::packs`
 - **`character`** `crates/game_content/src/character.rs`: `characters/<name>.ron`: a modular character (skeleton, regions, tint slots, key colours, palettes, interchangeable parts) as plain data.
   - uses: `(crate root)`
   - used by: `game_client::character`, `game_client::content`
@@ -211,7 +214,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `game_server::world::check`, `game_server::world::missing_content`, `game_server (bin)`, `game::integrated`, `game::solo`
 - **`pack`** `crates/game_content/src/pack.rs`: `pack.ron`: what a pack is, which version, and what it needs.
   - uses: `game_voxel::registry`, `(crate root)`
-  - used by: `appearance`, `blocks`, `blocks::components`, `blocks::packs`, `listing`, `game_client::content`, `game_client::player::crosshair`, `game_server::config::settings`, `game_server::startup`
+  - used by: `appearance`, `blocks`, `blocks::components`, `blocks::packs`, `blocks::tags`, `listing`, `game_client::content`, `game_client::player::crosshair`, `game_server::config::settings`, `game_server::startup`
 - **`report`** `crates/game_content/src/report.rs`: The content report (owner's audit V3, D05 and D11): what a loaded pack costs against the format's caps, per block type, in a canonical text that diffs well, and what changed since an earlier report (`compare.rs`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::shapes`, `game_voxel::registry::state`, `game_voxel::shape`, `(crate root)`, `appearance`, `blocks`, `blocks::packs`, `describe`
   - used by: `report::compare`

@@ -6,6 +6,7 @@ mod ids;
 mod packs;
 mod properties;
 mod shapes;
+mod tags;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,6 +28,7 @@ pub use packs::{
 pub use properties::PropertyKind;
 pub use shapes::{LocalFace, ShapeSpec, SupportSpec};
 pub(crate) use shapes::{orientation_of, turn_of};
+pub use tags::BlockTag;
 
 /// One block, the contents of `blocks/<name>.ron` (ADR 0011, amendment of 2026-12-08):
 ///
@@ -67,6 +69,9 @@ pub struct BlockEntry {
     /// Removed values and the current value their keys resolve to, by property:
     /// `{ "facing": { "north_east": "north" } }`.
     pub value_aliases: BTreeMap<String, BTreeMap<String, String>>,
+    /// The block tags it joins (ADR 0040): tags of its own pack or of a pack it hard-depends
+    /// on, each declared by a `block_tags/` file; checked by the pack set's loader.
+    pub tags: Vec<String>,
     /// The block's components (step B1-6a, ADR 0033), in file order.
     pub components: Vec<Placed>,
     /// Components for some states only.
@@ -165,6 +170,7 @@ fn parse_block_files<S: AsRef<str>>(
                 default: shell.default,
                 aliases: shell.aliases,
                 value_aliases: shell.value_aliases,
+                tags: shell.tags,
                 components,
                 permutations,
             }),
@@ -401,7 +407,17 @@ pub fn load_core_pack_with_sources<S: AsRef<str>>(
         file: format!("{pack_dir}/pack.ron"),
         error,
     })?;
-    let (blocks, errors) = parse_block_files(&pack, pack_dir, block_files);
+    let (blocks, mut errors) = parse_block_files(&pack, pack_dir, block_files);
+    // No tag files here: a block joining a tag needs the pack set's loader (ADR 0040).
+    errors.extend(
+        tags::resolve_tags(&[tags::PackTags {
+            manifest: &pack,
+            dir: pack_dir,
+            blocks: &blocks,
+            tags: &[],
+        }])
+        .1,
+    );
     let registry = build_core_registry_after(errors, &pack, &blocks)?;
     let sources = blocks
         .iter()
@@ -451,6 +467,7 @@ mod tests {
             default: BTreeMap::new(),
             aliases: Vec::new(),
             value_aliases: BTreeMap::new(),
+            tags: Vec::new(),
             components: Vec::new(),
             permutations: Vec::new(),
         }

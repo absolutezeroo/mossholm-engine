@@ -342,25 +342,31 @@ fn load_content(content: &Path) -> Result<(BlockRegistry, WorldgenSettings), Box
     let mut files = Vec::with_capacity(ids.len());
     for id in &ids {
         let dir = content.join(id);
-        let blocks = dir.join("blocks");
-        let block_files = if blocks.is_dir() {
-            read_block_files(&blocks)?
-        } else {
-            Vec::new()
+        let optional = |folder: &str| {
+            let path = dir.join(folder);
+            if path.is_dir() {
+                read_block_files(&path)
+            } else {
+                Ok(Vec::new())
+            }
         };
         files.push((
             dir.display().to_string(),
             read(&dir.join("pack.ron"))?,
-            block_files,
+            optional("blocks")?,
+            optional("block_tags")?,
         ));
     }
     let sources: Vec<game_content::PackSource<'_, String>> = files
         .iter()
-        .map(|(dir, manifest, block_files)| game_content::PackSource {
-            dir,
-            manifest,
-            block_files,
-        })
+        .map(
+            |(dir, manifest, block_files, tag_files)| game_content::PackSource {
+                dir,
+                manifest,
+                block_files,
+                tag_files,
+            },
+        )
         .collect();
     let loaded = game_content::load_packs(&sources)?;
     let game = loaded.game_pack()?;

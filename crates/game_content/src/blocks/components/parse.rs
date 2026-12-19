@@ -36,6 +36,8 @@ pub(in crate::blocks) struct BlockFile<'a> {
     pub aliases: Vec<String>,
     #[serde(default)]
     pub value_aliases: BTreeMap<String, BTreeMap<String, String>>,
+    #[serde(default)]
+    pub tags: Vec<String>,
     #[serde(default, borrow)]
     pub components: Vec<&'a RawValue>,
     #[serde(default, borrow)]

@@ -41,7 +41,7 @@ pub use appearance::{
     parse_appearances, parse_core_appearances,
 };
 pub use blocks::{
-    BlockEntry, BlockTableError, Component, Family, HowResolved, LoadedPack, LoadedPacks,
+    BlockEntry, BlockTableError, BlockTag, Component, Family, HowResolved, LoadedPack, LoadedPacks,
     LocalFace, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, PackSource,
     Permutation, Placed, Resolution, Scope, ScriptParam, ShapeSpec, SupportSide, SupportSpec,
     UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids, build_core_registry, choose_game,
@@ -136,6 +136,18 @@ pub enum ContentError {
         "pack `{pack}`: `player_character: \"{name}\"` must be a `[a-z0-9_]+` file stem, in a game pack"
     )]
     PlayerCharacter { pack: String, name: String },
+    /// A block names a tag no loaded pack declares (`block_tags/<stem>.ron`, ADR 0040).
+    #[error("{file}: tag `{tag}` is not declared by any loaded pack (a `block_tags/` file)")]
+    UnknownTag { file: String, tag: String },
+    /// A block names a tag of a pack its own pack does not depend on.
+    #[error("{file}: tag `{tag}` belongs to a pack `{pack}` does not depend on")]
+    TagOutOfReach {
+        file: String,
+        tag: String,
+        pack: String,
+    },
+    #[error("{file}: tag `{tag}` is listed twice")]
+    DuplicateTag { file: String, tag: String },
     /// An entry of the content folder that is no folder.
     #[error("`{0}` in the content folder is not a pack: it holds only pack folders")]
     NotAPack(String),
