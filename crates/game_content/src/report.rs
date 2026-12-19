@@ -40,7 +40,7 @@ use crate::{
 /// Version of the report's RON form: a file of another version is refused, never misread
 /// (2: packs, each type's file and per-state lines, O01-b; 3: what states need to stand as
 /// `face area` and the blocks a type stands on, step B3-5a).
-pub const REPORT_FORMAT: u32 = 3;
+pub const REPORT_FORMAT: u32 = 4;
 
 /// Most ids a registry may have: every `BlockId` (a `u16`).
 pub const MAX_IDS: usize = u16::MAX as usize + 1;
@@ -77,6 +77,21 @@ pub struct ContentReport {
     pub texture_layers: Option<usize>,
     /// Every block type, by name.
     pub blocks: Vec<TypeReport>,
+    /// Every block tag (ADR 0040), by id; empty when the report was made from a registry
+    /// alone. Since format 4.
+    pub tags: Vec<TagReport>,
+}
+
+/// One block tag of a [`ContentReport`] (ADR 0040).
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TagReport {
+    pub id: String,
+    /// The pack that declares it, then the file inside it (`mossholm_survival/block_tags/soil.ron`).
+    pub declared_in: String,
+    pub description: String,
+    /// Its member block types, sorted; empty: a reader sees an empty set.
+    pub members: Vec<String>,
 }
 
 /// One block type of a [`ContentReport`].
@@ -248,6 +263,7 @@ impl ContentReport {
             // Layer 0 is the missing texture, then the textures, then the overlaid layers.
             texture_layers: appearances.map(|a| 1 + a.textures.len() + a.overlaid.len()),
             blocks,
+            tags: Vec::new(),
         }
     }
 
@@ -266,6 +282,16 @@ impl ContentReport {
         for block in &mut report.blocks {
             block.defined_in = packs.sources.get(&block.name).cloned();
         }
+        report.tags = packs
+            .tags
+            .iter()
+            .map(|(id, tag)| TagReport {
+                id: id.clone(),
+                declared_in: tag.declared_in.clone(),
+                description: tag.description.clone(),
+                members: tag.members.iter().cloned().collect(),
+            })
+            .collect();
         report
     }
 
@@ -334,6 +360,17 @@ impl ContentReport {
         }
         for block in &self.blocks {
             block.write_text(&mut out);
+        }
+        for tag in &self.tags {
+            let _ = writeln!(out, "\ntag {}\n  declared in {}", tag.id, tag.declared_in);
+            if !tag.description.is_empty() {
+                let _ = writeln!(out, "  {}", tag.description);
+            }
+            if tag.members.is_empty() {
+                out.push_str("  members: none (no block joins it: a reader sees an empty set)\n");
+            } else {
+                let _ = writeln!(out, "  members: {}", tag.members.join(", "));
+            }
         }
         out
     }

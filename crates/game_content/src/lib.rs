@@ -62,8 +62,8 @@ pub use listing::{folder_listing, pack_folders};
 pub use missing::{BadToken, ConsentToken, Detection, MissingBlock, MissingContent, TOKEN_LEN};
 pub use pack::{CORE_PACK_ID, Dependency, PackManifest, is_valid_pack_id, parse_manifest};
 pub use report::{
-    Change, ContentReport, MAX_IDS, PropertyReport, REPORT_FORMAT, ReportError, TypeReport,
-    ValueAliasReport, compare_reports, render_changes,
+    Change, ContentReport, MAX_IDS, PropertyReport, REPORT_FORMAT, ReportError, TagReport,
+    TypeReport, ValueAliasReport, compare_reports, render_changes,
 };
 /// Re-exported so callers build and compare versions with the same `semver` as the manifest.
 pub use semver::{Version, VersionReq};

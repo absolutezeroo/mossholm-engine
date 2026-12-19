@@ -138,7 +138,7 @@ fn the_text_is_pinned() {
     let text = without_digests(&report);
     // The test's air keeps the default flags but `solid` (opaque, breakable, placeable).
     let expected = "\
-content report, format 3
+content report, format 4
 packs: mossholm 0.1.0
 ids: 4 / 65536
 block types: 3
@@ -207,7 +207,7 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     let ron = report.to_ron().unwrap();
     assert!(!ron.contains('\r'));
     assert_eq!(ContentReport::from_ron(&ron).unwrap(), report);
-    let other = ron.replacen("format: 3,", "format: 1,", 1);
+    let other = ron.replacen("format: 4,", "format: 1,", 1);
     assert_eq!(
         ContentReport::from_ron(&other),
         Err(ReportError::Format { found: 1 })
@@ -219,10 +219,10 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     assert!(
         old.unwrap_err()
             .to_string()
-            .starts_with("report format 1, this build reads format 3: write a new one with --out")
+            .starts_with("report format 1, this build reads format 4: write a new one with --out")
     );
     assert!(matches!(
-        ContentReport::from_ron("(format: 3)"),
+        ContentReport::from_ron("(format: 4)"),
         Err(ReportError::Parse(_))
     ));
     assert!(matches!(
@@ -374,7 +374,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     // Provenance and per-state lines (O01-b).
     assert!(
         text.starts_with(
-            "content report, format 3\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
+            "content report, format 4\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
         )
     );
     assert!(text.contains(
@@ -404,4 +404,95 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     let again = ContentReport::of_packs(&shipped_with(&reversed).unwrap(), Some(&appearances));
     assert_eq!(again, report);
     assert!(compare_reports(&report, &again).is_empty());
+}
+
+/// ADR 0040: the report lists every tag with its members, and a comparison marks a block
+/// leaving a tag, a tag removed and a support list narrowing as risks (what stood there may
+/// fall at the next load); a block joining a tag is a note.
+#[test]
+fn tags_are_reported_and_a_member_leaving_is_a_risk() {
+    let report = |game_tags: &str, peat: bool, on: &str| {
+        let engine = [AIR];
+        let mut blocks = vec![(
+            "dirt.ron".to_owned(),
+            format!(r#"(color: (1, 2, 3), tags: [{game_tags}])"#),
+        )];
+        if peat {
+            blocks.push((
+                "peat.ron".to_owned(),
+                r#"(color: (1, 2, 3), tags: ["game:soil"])"#.to_owned(),
+            ));
+        }
+        blocks.push((
+            "flower.ron".to_owned(),
+            format!(
+                r#"(solid: false, opaque: false, color: (1, 2, 3),
+                    components: [requires_support(side: below, on: [{on}])])"#
+            ),
+        ));
+        let tags = [("soil.ron".to_owned(), "(description: \"Soil.\")".to_owned())];
+        let game = r#"(id: "game", version: "1.0.0", api_version: 1,
+                       depends: [(id: "mossholm", version: "^0.1")])"#;
+        let packs = crate::load_packs(&[
+            crate::PackSource {
+                dir: CORE_DIR,
+                manifest: CORE_MANIFEST,
+                block_files: &engine.map(|(n, s)| (n.to_owned(), s.to_owned())),
+                tag_files: &[],
+            },
+            crate::PackSource {
+                dir: "content/game",
+                manifest: game,
+                block_files: &blocks,
+                tag_files: &tags,
+            },
+        ])
+        .unwrap();
+        ContentReport::of_packs(&packs, None)
+    };
+    let old = report(r#""game:soil""#, true, r#""game:dirt", "game:peat""#);
+    let text = old.to_text();
+    assert!(
+        text.contains(
+            "\ntag game:soil\n  declared in game/block_tags/soil.ron\n  Soil.\n  members: game:dirt, game:peat\n"
+        ),
+        "{text}"
+    );
+    assert_eq!(
+        ContentReport::from_ron(&old.to_ron().unwrap()).unwrap(),
+        old
+    );
+
+    let new = report("", false, r#""game:dirt""#);
+    let changes = compare_reports(&old, &new);
+    let tag = changes
+        .iter()
+        .find(|c| matches!(c, Change::TagMembersChanged { .. }))
+        .unwrap();
+    assert_eq!(
+        tag,
+        &Change::TagMembersChanged {
+            tag: "game:soil".into(),
+            added: vec![],
+            removed: vec!["game:dirt".into(), "game:peat".into()],
+        }
+    );
+    assert!(tag.is_risk());
+    assert!(new.to_text().contains("members: none (no block joins it"));
+    let on = changes
+        .iter()
+        .find(|c| matches!(c, Change::SupportOnChanged { .. }))
+        .unwrap();
+    assert!(on.is_risk(), "{on}");
+    assert_eq!(
+        on.to_string(),
+        "game:flower: stands on: game:dirt, game:peat -> game:dirt"
+    );
+    // Joining is a note; widening a list too.
+    let back = compare_reports(&new, &old);
+    assert!(
+        back.iter()
+            .all(|c| !c.is_risk() || matches!(c, Change::Total { .. })),
+        "{back:?}"
+    );
 }

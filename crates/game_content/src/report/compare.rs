@@ -93,6 +93,25 @@ pub enum Change {
         block: String,
         alias: String,
     },
+    /// The blocks it may stand on (`requires_support`'s `on`) changed; empty means any block.
+    SupportOnChanged {
+        block: String,
+        old: Vec<String>,
+        new: Vec<String>,
+    },
+    TagAdded {
+        tag: String,
+    },
+    /// A tag no pack declares any more: a reader naming it fails to load.
+    TagRemoved {
+        tag: String,
+    },
+    /// Blocks joined or left a tag (ADR 0040).
+    TagMembersChanged {
+        tag: String,
+        added: Vec<String>,
+        removed: Vec<String>,
+    },
     /// The flags of `states` of its states (compared by canonical key, those in both reports)
     /// changed (`SOLID`, `BREAKABLE`, `PLACEABLE`...): a note, the per-state lines say which.
     FlagsChanged {
@@ -110,6 +129,13 @@ impl Change {
         match self {
             Self::TypeRemoved { claimed_by, .. } => claimed_by.is_none(),
             Self::ValueRemoved { through_alias, .. } => !through_alias,
+            // A block left a tag, a tag went away, or a support list narrowed: what stood on
+            // a block may no longer stand there (ADR 0038 catches it up at the next load).
+            Self::SupportOnChanged { old, new, .. } => {
+                (old.is_empty() && !new.is_empty()) || old.iter().any(|name| !new.contains(name))
+            }
+            Self::TagMembersChanged { removed, .. } => !removed.is_empty(),
+            Self::TagRemoved { .. } => true,
             Self::AliasRemoved { .. }
             | Self::ShapesChanged { .. }
             | Self::SupportChanged { .. }
@@ -123,6 +149,7 @@ impl Change {
             | Self::StatesChanged { .. }
             | Self::ConnectsChanged { .. }
             | Self::AliasAdded { .. }
+            | Self::TagAdded { .. }
             | Self::FlagsChanged { .. } => false,
         }
     }
@@ -214,6 +241,34 @@ impl fmt::Display for Change {
                 old.as_deref().unwrap_or("none"),
                 new.as_deref().unwrap_or("none")
             ),
+            Self::SupportOnChanged { block, old, new } => {
+                let list = |names: &[String]| {
+                    if names.is_empty() {
+                        "any block".to_owned()
+                    } else {
+                        names.join(", ")
+                    }
+                };
+                write!(f, "{block}: stands on: {} -> {}", list(old), list(new))
+            }
+            Self::TagAdded { tag } => write!(f, "tag added: {tag}"),
+            Self::TagRemoved { tag } => {
+                write!(f, "tag removed: {tag}; a reader naming it no longer loads")
+            }
+            Self::TagMembersChanged {
+                tag,
+                added,
+                removed,
+            } => {
+                write!(f, "tag {tag}:")?;
+                if !added.is_empty() {
+                    write!(f, " joined by {}", added.join(", "))?;
+                }
+                if !removed.is_empty() {
+                    write!(f, " left by {}", removed.join(", "))?;
+                }
+                Ok(())
+            }
             Self::AliasAdded { block, alias } => write!(f, "{block}: alias added: {alias}"),
             Self::AliasRemoved { block, alias } => write!(
                 f,
@@ -280,6 +335,36 @@ pub fn compare_reports<'a>(old: &'a ContentReport, new: &'a ContentReport) -> Ve
             }),
             (Some(old_type), Some(new_type)) => compare_type(old_type, new_type, &mut changes),
             (None, None) => {}
+        }
+    }
+    let tags = |report: &'a ContentReport| -> BTreeMap<&'a str, &'a [String]> {
+        report
+            .tags
+            .iter()
+            .map(|tag| (tag.id.as_str(), tag.members.as_slice()))
+            .collect()
+    };
+    let (before, after) = (tags(old), tags(new));
+    let ids: BTreeSet<&str> = before.keys().chain(after.keys()).copied().collect();
+    for id in ids {
+        let tag = id.to_owned();
+        match (before.get(id), after.get(id)) {
+            (None, Some(_)) => changes.push(Change::TagAdded { tag }),
+            (Some(_), None) => changes.push(Change::TagRemoved { tag }),
+            (Some(old), Some(new)) if old != new => {
+                let missing = |from: &[String], to: &[String]| -> Vec<String> {
+                    from.iter()
+                        .filter(|name| !to.contains(name))
+                        .cloned()
+                        .collect()
+                };
+                changes.push(Change::TagMembersChanged {
+                    tag,
+                    added: missing(new, old),
+                    removed: missing(old, new),
+                });
+            }
+            _ => {}
         }
     }
     changes
@@ -363,6 +448,13 @@ fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
             block: block(),
             old: old.support.clone(),
             new: new.support.clone(),
+        });
+    }
+    if old.support_on != new.support_on {
+        changes.push(Change::SupportOnChanged {
+            block: block(),
+            old: old.support_on.clone(),
+            new: new.support_on.clone(),
         });
     }
     if old.connects != new.connects {
