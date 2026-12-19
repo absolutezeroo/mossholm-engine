@@ -122,6 +122,18 @@ pub struct ServerMetrics {
     pub acks_dropped: u64,
     /// Connected clients whose chunk stream is throttled for abusing acks.
     pub throttled_links: usize,
+    /// Block updates (step B1-10b): blocks broken for want of a support since start, and
+    /// cells waiting in the queue.
+    pub blocks_broken: u64,
+    pub block_updates_queued: usize,
+    /// Support catch-up (ADR 0038): owed checks judged and blocks they broke since start
+    /// (flat while the world idles), cells to judge, cells waiting for a chunk to load, and
+    /// cells held by the modified-chunk cap.
+    pub support_checks: u64,
+    pub support_breaks: u64,
+    pub support_candidates: usize,
+    pub support_waiting: usize,
+    pub support_held: usize,
 }
 
 /// One tick's wall time, by phase (each phase ends where the next starts). A phase whose
@@ -218,6 +230,13 @@ pub(crate) struct Counters {
     pub edit_requests_dropped: u64,
     pub acks_dropped: u64,
     pub throttled_links: usize,
+    pub blocks_broken: u64,
+    pub block_updates_queued: usize,
+    pub support_checks: u64,
+    pub support_breaks: u64,
+    pub support_candidates: usize,
+    pub support_waiting: usize,
+    pub support_held: usize,
 }
 
 impl ServerMetrics {
@@ -272,6 +291,13 @@ impl ServerMetrics {
             edit_requests_dropped: now.edit_requests_dropped,
             acks_dropped: now.acks_dropped,
             throttled_links: now.throttled_links,
+            blocks_broken: now.blocks_broken,
+            block_updates_queued: now.block_updates_queued,
+            support_checks: now.support_checks,
+            support_breaks: now.support_breaks,
+            support_candidates: now.support_candidates,
+            support_waiting: now.support_waiting,
+            support_held: now.support_held,
         }
     }
 }

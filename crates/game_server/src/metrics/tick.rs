@@ -161,6 +161,7 @@ pub(super) fn end_tick(
     database: Option<Res<'_, WorldDatabase>>,
     sessions: Option<Res<'_, Sessions>>,
     interest: Option<Res<'_, PlayerInterest>>,
+    updates: Option<Res<'_, crate::edit::BlockUpdates>>,
 ) {
     let now = Instant::now();
     let Some(start) = clock.start else {
@@ -235,6 +236,15 @@ pub(super) fn end_tick(
         counters.players_online = sessions.online();
         counters.players_joining = sessions.joining();
         counters.joins_refused = sessions.refused();
+    }
+    if let Some(updates) = updates {
+        counters.blocks_broken = updates.broken;
+        counters.block_updates_queued = updates.len();
+        counters.support_checks = updates.catch_up.checks;
+        counters.support_breaks = updates.catch_up.breaks;
+        counters.support_candidates = updates.catch_up.candidates();
+        counters.support_waiting = updates.catch_up.waiting();
+        counters.support_held = updates.catch_up.held();
     }
     if let Some(interest) = interest {
         counters.visible_pairs = interest.visible_pairs();

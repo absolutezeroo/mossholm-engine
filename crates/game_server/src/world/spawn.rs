@@ -203,6 +203,15 @@ impl ServerWorld {
                 |chunk| !chunk.is_in_world(),
             );
         }
+        let (candidates, waiting) = (updates.catch_up.candidates(), updates.catch_up.waiting());
+        if candidates > 0 {
+            // Blocks that stopped standing while the world was closed (a stop before their
+            // consequences, a content change): they fall in the first ticks.
+            info!(
+                candidates,
+                waiting, "support checks owed by the spawn area: caught up in the first ticks"
+            );
+        }
         app.insert_resource(self.voxels)
             .insert_resource(self.messages)
             .insert_resource(self.spawn)

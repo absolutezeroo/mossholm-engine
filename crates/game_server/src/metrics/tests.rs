@@ -408,3 +408,40 @@ fn idle_runner_pace_and_recording_cost() {
         started.elapsed() / RECORDS
     );
 }
+
+/// The block updates and support catch-up counters (ADR 0038) reach the metrics; without the
+/// resource they read zero.
+#[test]
+fn the_block_update_and_catch_up_counters_are_read() {
+    let mut app = app(Duration::ZERO);
+    app.update();
+    let m = metrics(&app);
+    assert_eq!(
+        (m.blocks_broken, m.support_checks, m.support_waiting),
+        (0, 0, 0)
+    );
+    let mut updates = crate::edit::BlockUpdates::default();
+    updates.broken = 4;
+    updates.push(game_voxel::BlockPos::new(1, 2, 3));
+    updates.catch_up.checks = 9;
+    updates.catch_up.breaks = 2;
+    updates.catch_up.add(game_voxel::BlockPos::new(5, 5, 5));
+    updates
+        .catch_up
+        .park(game_voxel::BlockPos::new(0, 31, 0), ChunkPos::new(0, 1, 0));
+    updates.catch_up.hold(game_voxel::BlockPos::new(7, 7, 7));
+    app.insert_resource(updates);
+    app.update();
+    let m = metrics(&app);
+    assert_eq!((m.blocks_broken, m.block_updates_queued), (4, 1));
+    assert_eq!(
+        (
+            m.support_checks,
+            m.support_breaks,
+            m.support_candidates,
+            m.support_waiting,
+            m.support_held
+        ),
+        (9, 2, 1, 1, 1)
+    );
+}
