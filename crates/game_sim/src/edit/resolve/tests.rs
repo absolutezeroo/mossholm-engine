@@ -1271,3 +1271,130 @@ fn break_part_of_a_single_block_reads_its_selection() {
     assert_eq!(applied.new, game_voxel::Cell::single(BlockId::AIR));
     assert_eq!(cooldown.last_edit, Some(crate::Tick(100)));
 }
+
+/// Fences (ADR 0034 amendment of 2026-12-19): two fences of one group on either side of a
+/// chunk border (x, then z; never across y) collide and are aimed at with the arm between them; the neighbour chunk not
+/// loaded, the arm toward it is not there (an unknown cell never connects); and a fence
+/// placed next to another, whose arm would grow around a player, is refused.
+#[test]
+fn fences_join_across_chunk_borders_and_never_grow_an_arm_around_a_player() {
+    let registry = game_content::load_core_pack(
+        CORE_DIR,
+        CORE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+            (
+                "fence.ron",
+                "(color: (1, 1, 1), opaque: false, components: [connects(group: \
+                 \"mossholm:wood\"), connected(post: [(6, 0, 6, 10, 16, 10)], arm: [(7, 6, 0, \
+                 9, 9, 6), (7, 12, 0, 9, 15, 6)])])",
+            ),
+            ("stone.ron", "(color: (1, 1, 1))"),
+        ],
+    )
+    .unwrap();
+    let fence = registry.id_of("mossholm:fence").unwrap();
+    let (west, east) = (BlockPos::new(31, 1, 5), BlockPos::new(32, 1, 5));
+    assert_ne!(west.chunk(), east.chunk());
+    let mut world = VoxelWorld::default();
+    world.insert_chunk(west.chunk(), ChunkStorage::default());
+    world.insert_chunk(east.chunk(), ChunkStorage::default());
+    world.set_block(west, fence);
+    world.set_block(east, fence);
+    let east_arm = game_voxel::Box16 {
+        min: [10, 6, 7],
+        max: [16, 9, 9],
+    };
+    let west_arm = game_voxel::Box16 {
+        min: [0, 6, 7],
+        max: [6, 9, 9],
+    };
+    let rails = |shape: &game_voxel::Shape, arm: game_voxel::Box16| {
+        shape.boxes().iter().any(|one| {
+            one.min[1] == arm.min[1]
+                && one.min[0] <= arm.min[0]
+                && one.max[0] >= arm.max[0]
+                && one.min[2] <= arm.min[2]
+                && one.max[2] >= arm.max[2]
+        })
+    };
+    assert!(rails(
+        crate::collision_in(&world, &registry, fence, west),
+        east_arm
+    ));
+    assert!(rails(
+        selection_in(&world, &registry, fence, east),
+        west_arm
+    ));
+    // The east chunk not loaded: no arm toward it.
+    let mut half = world.clone();
+    half.remove_chunk(east.chunk());
+    assert!(!rails(
+        crate::collision_in(&half, &registry, fence, west),
+        east_arm
+    ));
+    // Across a border of the other horizontal axis: north and south of z 32. Above and below
+    // a border of y 32, two fences never join (only the four sides connect).
+    let (north, south) = (BlockPos::new(5, 1, 31), BlockPos::new(5, 1, 32));
+    let (low, high) = (BlockPos::new(5, 31, 5), BlockPos::new(5, 32, 5));
+    for pos in [north, south, low, high] {
+        // Loaded once: loading a chunk again would empty it (and `west` with it).
+        if world.block(pos).is_none() {
+            world.insert_chunk(pos.chunk(), ChunkStorage::default());
+        }
+        world.set_block(pos, fence);
+    }
+    let south_arm = game_voxel::Box16 {
+        min: [7, 6, 10],
+        max: [9, 9, 16],
+    };
+    assert!(rails(
+        crate::collision_in(&world, &registry, fence, north),
+        south_arm
+    ));
+    let post = [game_voxel::Box16 {
+        min: [6, 0, 6],
+        max: [10, 16, 10],
+    }];
+    assert_eq!(
+        crate::collision_in(&world, &registry, fence, low).boxes(),
+        post
+    );
+    assert_eq!(
+        crate::collision_in(&world, &registry, fence, high).boxes(),
+        post
+    );
+    for pos in [north, south, low, high] {
+        world.set_block(pos, BlockId::AIR);
+    }
+    // A small body in the cell east of `west`, where its east arm grows once a fence goes
+    // there: placing that fence is refused; with the body elsewhere, it is not.
+    world.set_block(east, BlockId::AIR);
+    let unit = SUB_BLOCK_UNITS / 16;
+    let body = |x: i32| Aabb {
+        min: SubBlockPos::new(
+            west.x * SUB_BLOCK_UNITS + x * unit,
+            west.y * SUB_BLOCK_UNITS + 6 * unit,
+            west.z * SUB_BLOCK_UNITS + 7 * unit,
+        ),
+        max: SubBlockPos::new(
+            west.x * SUB_BLOCK_UNITS + (x + 2) * unit,
+            west.y * SUB_BLOCK_UNITS + 9 * unit,
+            west.z * SUB_BLOCK_UNITS + 9 * unit,
+        ),
+    };
+    assert!(neighbours_obstruct(
+        &world,
+        &registry,
+        east,
+        fence,
+        &[body(12)]
+    ));
+    assert!(!neighbours_obstruct(
+        &world,
+        &registry,
+        east,
+        fence,
+        &[body(2)]
+    ));
+}

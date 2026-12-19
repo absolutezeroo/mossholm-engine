@@ -1251,3 +1251,61 @@ fn fences_go_through_the_snapshot_and_many_fit_its_bound() {
     let built = crate::build_snapshot(&many).unwrap();
     crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
 }
+
+/// Both meshers draw fences as the variant their neighbours choose (ADR 0034 amendment of
+/// 2026-12-19), from the padded sample: two fences side by side draw their rails toward each
+/// other, a lone one its post only; the two meshers alike, vertex for vertex.
+#[test]
+fn fences_are_drawn_with_the_arms_their_neighbours_choose() {
+    use game_voxel::{BlockAppearances, BlockPos, ChunkPos, PaddedChunk, mesh_greedy, mesh_naive};
+    let registry = load("fence", FENCE).unwrap();
+    let fence = id(&registry, "mossholm:fence");
+    let (a, b) = (BlockPos::new(4, 4, 4), BlockPos::new(5, 4, 4));
+    let sample = |pair: bool| {
+        PaddedChunk::sample(ChunkPos::new(0, 0, 0), |pos| {
+            if pos == a || (pair && pos == b) {
+                fence
+            } else {
+                BlockId::AIR
+            }
+        })
+    };
+    let appearances = BlockAppearances::default();
+    // The top faces of the upper rails (y 15), as x ranges in sixteenths.
+    let rail_tops = |mesh: &game_voxel::ChunkMesh| {
+        let mut tops: Vec<(i32, i32)> = (0..mesh.positions.len())
+            .step_by(4)
+            .filter(|&first| {
+                mesh.normals[first] == [0.0, 1.0, 0.0]
+                    && (mesh.positions[first][1] - 4.9375).abs() < 1e-4
+            })
+            .map(|first| {
+                let xs = (first..first + 4).map(|i| (mesh.positions[i][0] * 16.0) as i32);
+                (xs.clone().min().unwrap(), xs.max().unwrap())
+            })
+            .collect();
+        tops.sort_unstable();
+        tops
+    };
+    let pair = mesh_naive(&sample(true), &registry, &appearances);
+    // Each fence's rail runs to the other: a's from its post to its east side, b's from its
+    // west side to its post (the post's own top is at y 16, not 15).
+    assert_eq!(rail_tops(&pair), [(64 + 10, 80), (80, 80 + 6)]);
+    assert!(rail_tops(&mesh_naive(&sample(false), &registry, &appearances)).is_empty());
+    let vertices = |mesh: &game_voxel::ChunkMesh| {
+        let mut all: Vec<String> = (0..mesh.positions.len())
+            .map(|i| {
+                format!(
+                    "{:?} {:?} {:?}",
+                    mesh.positions[i], mesh.normals[i], mesh.uvs[i]
+                )
+            })
+            .collect();
+        all.sort();
+        all
+    };
+    assert_eq!(
+        vertices(&pair),
+        vertices(&mesh_greedy(&sample(true), &registry, &appearances))
+    );
+}
