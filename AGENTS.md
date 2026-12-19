@@ -82,7 +82,7 @@ The details, and how each rule is checked, are in `docs/INVARIANTS.md`. The numb
 7. **Item/currency operations = a single SQL transaction.** Never "remove from A" then "add to B" in two writes.
 8. **Nothing blocking in the tick** (DB, files, heavy compression): go through async tasks or channels.
 9. **Network/persisted identifiers = our newtypes** (`PlayerId`, `ItemId`, `ChunkPos`…), never `bevy::Entity`.
-10. **Content as data, mod code on the server side.** Blocks and items come from packs (`core` included); only `BlockId::AIR` is fixed and a world id is never reused. Engine code never names game content: only the engine pack's built-ins, `mossholm:air` and the `mossholm.` keys (ADR 0039, `cargo xtask engine-names`). The server never sends code to the client (ADR 0009 to 0013).
+10. **Content as data, mod code on the server side.** Blocks and items come from packs (the engine pack `mossholm` and the game pack `mossholm_survival` included); only `BlockId::AIR` is fixed and a world id is never reused. Engine code never names game content: only the engine pack's built-ins, `mossholm:air` and the `mossholm.` keys (ADR 0039, `cargo xtask engine-names`). The server never sends code to the client (ADR 0009 to 0013).
 11. **Every tunable in a validated config file** (ADR 0020, INV-22): code default < RON file of its scope (`server.ron`, world `world.ron` locked at creation, pack, client `client.ron`) < allowlisted `VOXEL_*` variable < command line. Never a new `std::env::var` or a tunable `const` outside the config layer; no secret in a config file or a log.
 12. **The server's cost follows player activity, never the loaded world** (ADR 0029, INV-30). No random ticks or sweeps over loaded blocks; a lasting process (growth, spoilage, cooling) is caught up, bounded, when observed or loaded; block updates come from events through a budgeted queue. Servers target 100 players with ease, 1000 as the goal: never raise `MAX_PLAYERS` without a load test.
 
@@ -107,7 +107,7 @@ Read `docs/PITFALLS.md` (defects reviews found here, by cause). Then list the st
 - Disable a lint without `#[expect(clippy::…, reason = "…")]`, weaken a test to make it pass, rerun a flaky test until it goes green.
 - Read or display `.env`, `secrets/`, tokens or passwords; log personal data.
 - `git push --force`, rewrite history, publish crates.
-- Make the repository public or push it to a public remote: it contains purchased assets whose licence forbids it (`content/mossholm/models/items/primitive_tools/source/LICENSE.txt`).
+- Make the repository public or push it to a public remote: it contains purchased assets whose licence forbids it (`content/mossholm_survival/models/items/primitive_tools/source/LICENSE.txt`).
 - Make a server reachable beyond the local machine or the local network before the X1 security gate (lightyear 0.31.0 has known vulnerabilities, ADR 0003, INV-20).
 - Make large unrequested refactors. When in doubt about a rule, ask rather than guess.
 
