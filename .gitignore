@@ -45,3 +45,6 @@ dhat-heap.json
 
 # Python bytecode from tools/*.py
 __pycache__/
+
+# Docs
+docs/MOSSHOLM_V4/

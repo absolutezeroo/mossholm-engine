@@ -1,12 +1,12 @@
 // Appearance of `mossholm_survival:grass` (client side, ADR 0022). Format: `AppearanceEntry` in
 // crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/.
 (
-    textures: top_bottom_side(top: "grass_top", bottom: "dirt", side: "dirt"),
+    textures: top_bottom_side(top: "grass_block_top", bottom: "dirt", side: "dirt"),
     // grass_top.png is greyscale: this default tint colours it until biome tint (ADR 0019).
     tint: (faces: [up], color: "#8cb950"),
     // The sides are dirt with the grass fringe drawn over it; the fringe takes the same tint
     // as the top, the dirt stays untinted (stage B).
-    overlay: (texture: "grass_side_overlay", faces: [north, south, east, west]),
+    overlay: (texture: "grass_block_side_overlay", faces: [north, south, east, west]),
     // No random rotation: grass_top tiles seamlessly with itself, and an unrotated top keeps
     // its edge aligned with the sides' fringe.
 )
