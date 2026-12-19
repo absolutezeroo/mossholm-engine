@@ -22,6 +22,7 @@ pub use chunk::columns::{ColumnLayers, ColumnMask};
 pub use chunk::compression::{CHUNK_ZSTD_LEVEL, CompressError, MAX_COMPRESSED_CHUNK_LEN};
 pub use chunk::removal::{RemovedBlocks, remove_blocks};
 pub use chunk::storage::{BlockId, ChunkRevision, ChunkStorage, Paletted};
+pub use chunk::supports::{SupportNeeds, SupportScan, scan_supports};
 pub use mesher::{
     ChunkMesh, Neighbourhood, PaddedChunk, mesh_greedy, mesh_known_empty, mesh_naive, texture_axes,
 };
