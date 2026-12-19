@@ -26,8 +26,8 @@
 
 use game_voxel::Face;
 use game_voxel::{
-    BlockDef, BlockFlags, BlockRegistry, BlockType, BlockTypeDef, Box16, CornerShapes, FaceSupport,
-    Footprint, MAX_BLOCK_NAME_LEN, MAX_BOXES_PER_SHAPE, MAX_PROPERTIES,
+    BlockDef, BlockFlags, BlockRegistry, BlockType, BlockTypeDef, Box16, CONNECTION_VARIANTS,
+    CornerShapes, FaceSupport, Footprint, MAX_BLOCK_NAME_LEN, MAX_BOXES_PER_SHAPE, MAX_PROPERTIES,
     MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, MAX_STATES_PER_BLOCK, Need, PropertyDef,
     RegistryError, RowState, SUPPORT_FULL, SUPPORT_NONE, Shape, ShapeError, ShapeSet, StateShapes,
 };
@@ -58,6 +58,8 @@ pub(crate) struct ContentPreimage {
         Vec<String>,
         Vec<u16>,
         Vec<[[u16; 2]; 4]>,
+        Vec<[[u16; 2]; CONNECTION_VARIANTS]>,
+        bool,
     )>,
     rows: Vec<Option<(u16, u16)>>,
     shapes: Vec<Vec<([u8; 3], [u8; 3])>>,
@@ -99,6 +101,8 @@ impl ContentPreimage {
                         def.support_on,
                         registry.type_shape_sets(number).to_vec(),
                         registry.type_corner_shapes(number).to_vec(),
+                        registry.type_connection_shapes(number).to_vec(),
+                        registry.type_connects_full_faces(number),
                     )
                 })
                 .collect(),
@@ -201,6 +205,11 @@ pub enum SnapshotError {
     ShapeSetCount { sets: usize, states: usize },
     #[error("the snapshot declares {corners} corner variants for a block type of {states} states")]
     CornerCount { corners: usize, states: usize },
+    #[error(
+        "the snapshot declares {connections} connected variant sets for a block type of {states} \
+         states"
+    )]
+    ConnectionCount { connections: usize, states: usize },
     #[error("the snapshot holds an invalid shape: {0}")]
     BadShape(ShapeError),
     #[error("{0} bytes follow the snapshot's definitions")]
@@ -312,6 +321,13 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
     let mut type_sets: Vec<Vec<u16>> = Vec::with_capacity(type_count);
     let mut type_corners: Vec<Vec<[[u16; 2]; 4]>> = Vec::with_capacity(type_count);
     let mut corners_left = count;
+    let mut type_connections: Vec<Vec<[[u16; 2]; CONNECTION_VARIANTS]>> =
+        Vec::with_capacity(type_count);
+    let mut connections_left = count;
+    // The shapes the tables may hold (review of the fences: a fixed multiple of the ids would
+    // refuse a pack of many fence geometries): every set's two, every variant's two, plus the
+    // empty and full ones, counted from what the types declared.
+    let mut shape_refs: usize = 2;
     let mut values_left = count;
     // Declared shape sets are one per state, a state an id: all of them together are at most
     // the ids (review of B3-1a: a bound per type alone let 64 sets per type through, about
@@ -411,12 +427,43 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             corners.push(reader.take::<[[u16; 2]; 4]>()?);
         }
         type_corners.push(corners);
+        // ADR 0034 amendment of 2026-12-19: its connected variants, none or one set per
+        // state, all types together at most one per id, then its full-faces flag.
+        let connection_count = reader.len("connected variants of a block type", states)?;
+        if connection_count != 0 && connection_count != states {
+            return Err(SnapshotError::ConnectionCount {
+                connections: connection_count,
+                states,
+            });
+        }
+        connections_left =
+            connections_left
+                .checked_sub(connection_count)
+                .ok_or(SnapshotError::TooMany {
+                    what: "connected variants of block types",
+                    max: count,
+                })?;
+        let mut connections = Vec::with_capacity(connection_count);
+        for _ in 0..connection_count {
+            connections.push(reader.take::<[[u16; 2]; CONNECTION_VARIANTS]>()?);
+        }
+        type_connections.push(connections);
+        let connects_full_faces = match reader.take::<u8>()? {
+            0 => false,
+            1 => true,
+            tag => return Err(SnapshotError::BadOption(tag)),
+        };
+        shape_refs = shape_refs
+            .saturating_add(set_count.saturating_mul(2))
+            .saturating_add(corner_count.saturating_mul(8))
+            .saturating_add(connection_count.saturating_mul(2 * CONNECTION_VARIANTS));
         types.push(BlockTypeDef {
             name,
             properties,
             default,
             connects,
             support_on,
+            connects_full_faces,
             ..BlockTypeDef::default()
         });
     }
@@ -429,8 +476,15 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             index,
         }));
     }
-    let tables = read_shape_tables(&mut reader, count)?;
-    for ((def, sets), corners) in types.iter_mut().zip(type_sets).zip(type_corners) {
+    // The flags' sets of ids without a type add two shapes each at most.
+    let shape_refs = shape_refs.saturating_add(count.saturating_mul(2));
+    let tables = read_shape_tables(&mut reader, count, shape_refs)?;
+    for (((def, sets), corners), connections) in types
+        .iter_mut()
+        .zip(type_sets)
+        .zip(type_corners)
+        .zip(type_connections)
+    {
         def.shapes = sets
             .into_iter()
             .map(|set| tables.state_shapes(set))
@@ -438,6 +492,10 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
         def.corners = corners
             .into_iter()
             .map(|state| tables.corner_shapes(state))
+            .collect::<Result<_, _>>()?;
+        def.connections = connections
+            .into_iter()
+            .map(|state| tables.variant_shapes(state))
             .collect::<Result<_, _>>()?;
     }
     if !reader.0.is_empty() {
@@ -503,20 +561,29 @@ impl ReadTables {
     /// A state's corner variants from their shapes' indexes (step B3-6a), each checked for
     /// its role.
     fn corner_shapes(&self, state: [[u16; 2]; 4]) -> Result<[CornerShapes; 4], SnapshotError> {
+        self.variant_shapes(state)
+    }
+
+    /// A state's variants (corners, or connected masks) from their shapes' indexes, each
+    /// checked for its role.
+    fn variant_shapes<const N: usize>(
+        &self,
+        state: [[u16; 2]; N],
+    ) -> Result<[CornerShapes; N], SnapshotError> {
         let boxes = |shape: u16| {
             self.shapes
                 .get(usize::from(shape))
                 .cloned()
                 .ok_or(SnapshotError::BadShapeRef(shape))
         };
-        let mut corners: [CornerShapes; 4] = Default::default();
-        for (slot, [collision, selection]) in corners.iter_mut().zip(state) {
+        let mut variants: [CornerShapes; N] = std::array::from_fn(|_| CornerShapes::default());
+        for (slot, [collision, selection]) in variants.iter_mut().zip(state) {
             *slot = CornerShapes {
                 collision: Shape::collision(boxes(collision)?).map_err(SnapshotError::BadShape)?,
                 selection: Shape::selection(boxes(selection)?).map_err(SnapshotError::BadShape)?,
             };
         }
-        Ok(corners)
+        Ok(variants)
     }
 
     /// The support a set's reference names, if the tables hold it.
@@ -535,17 +602,19 @@ impl ReadTables {
 }
 
 /// The shape tables at the end of a preimage, every list bounded before it is allocated: at
-/// most ten shapes per id (a set's two, and a corner state's eight) plus the empty and full
-/// ones, [`MAX_BOXES_PER_SHAPE`] boxes a shape,
-/// seven footprints per id (six offered faces and a need), one set per id.
-fn read_shape_tables(reader: &mut Reader<'_>, ids: usize) -> Result<ReadTables, SnapshotError> {
+/// most `shape_refs` shapes (what the types and ids declared reference: every set's two,
+/// every corner and connected variant's two, the empty and full ones),
+/// [`MAX_BOXES_PER_SHAPE`] boxes a shape, seven footprints per id (six offered faces and a
+/// need), one set per id.
+fn read_shape_tables(
+    reader: &mut Reader<'_>,
+    ids: usize,
+    shape_refs: usize,
+) -> Result<ReadTables, SnapshotError> {
     // Never more entries than a `u16` index reaches (two of the support references are not
     // footprints).
     let addressable = usize::from(u16::MAX) + 1;
-    let shape_count = reader.len(
-        "shapes",
-        ids.saturating_mul(10).saturating_add(2).min(addressable),
-    )?;
+    let shape_count = reader.len("shapes", shape_refs.min(addressable))?;
     let mut shapes = Vec::with_capacity(shape_count);
     for _ in 0..shape_count {
         let box_count = reader.len("boxes of a shape", MAX_BOXES_PER_SHAPE)?;

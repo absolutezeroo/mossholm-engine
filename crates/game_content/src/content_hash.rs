@@ -109,6 +109,18 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
                 varint(usize::from(*selection), out);
             }
         }
+        // ADR 0034 amendment of 2026-12-19: each state's connected variants (none: it
+        // connects to nothing), per mask its collision then its selection shape, then whether
+        // its sides connect to full faces.
+        let connections = registry.type_connection_shapes(number);
+        varint(connections.len(), out);
+        for state in connections {
+            for [collision, selection] in state {
+                varint(usize::from(*collision), out);
+                varint(usize::from(*selection), out);
+            }
+        }
+        out.push(u8::from(registry.type_connects_full_faces(number)));
     }
     // The state each id names: none for an untyped registry (no row list at all).
     if types.is_empty() {

@@ -259,6 +259,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Connects { .. }
         | Component::Corners
         | Component::Script { .. } => None,
+        Component::Connected { post, arm, .. } => connected_variants(post, arm).err(),
         // Step B3-5a: the needed area, checked as a `support` face's.
         Component::RequiresSupport { side, area, .. } => match area {
             Some(SupportSpec::None) => Some(
@@ -336,6 +337,7 @@ fn declares_shapes(block: &BlockEntry) -> bool {
                     | Component::Support { .. }
                     | Component::RequiresSupport { .. }
                     | Component::Corners
+                    | Component::Connected { .. }
             )
         })
 }
@@ -360,8 +362,30 @@ pub(super) fn compile(
         .components
         .iter()
         .any(|placed| matches!(placed.component, Component::Corners));
+    // A connected block (ADR 0034 amendment of 2026-12-19): its variants, and its post as
+    // every state's own shapes.
+    let connected = block
+        .components
+        .iter()
+        .find_map(|placed| match &placed.component {
+            Component::Connected { post, arm, .. } => Some((post, arm)),
+            _ => None,
+        });
+    let variants = match connected {
+        Some((post, arm)) => Some(connected_variants(post, arm).map_err(|message| {
+            vec![ContentError::Component {
+                file: block.file.clone(),
+                line: 0,
+                col: 0,
+                at: "connected".to_owned(),
+                message,
+            }]
+        })?),
+        None => None,
+    };
     let mut shapes = Vec::new();
     let mut corners = Vec::new();
+    let mut connections = Vec::new();
     let mut errors = Vec::new();
     for (index, key) in def.state_keys().into_iter().enumerate() {
         let values = components::state_values(def, index);
@@ -369,6 +393,14 @@ pub(super) fn compile(
         let compiled = state_shapes(block, &components, &values).and_then(|mut state| {
             if forms_corners {
                 corners.push(corner_variants(block, &components, &values, &mut state)?);
+            }
+            if let Some(variants) = &variants {
+                let post = &variants[0];
+                state.collision = post.collision.clone();
+                state.selection = post.selection.clone();
+                state.support = Face::ALL.map(|face| post.collision.face_support(face));
+                state.occludes = 0;
+                connections.push(variants.clone());
             }
             Ok(state)
         });
@@ -398,7 +430,11 @@ pub(super) fn compile(
         }
     }
     if errors.is_empty() {
-        Ok(Compiled { shapes, corners })
+        Ok(Compiled {
+            shapes,
+            corners,
+            connections,
+        })
     } else {
         Err(errors)
     }
@@ -410,6 +446,108 @@ pub(super) fn compile(
 pub(super) struct Compiled {
     pub(super) shapes: Vec<StateShapes>,
     pub(super) corners: Vec<[CornerShapes; 4]>,
+    pub(super) connections: Vec<[CornerShapes; game_voxel::CONNECTION_VARIANTS]>,
+}
+
+/// A connected block's 16 variants (ADR 0034 amendment of 2026-12-19), in mask order (bit `i`
+/// for `game_voxel::CONNECTION_FACES[i]`: north, east, south, west): the post, and the arm
+/// (authored toward the front, north) turned toward each side of the mask, **concatenated**
+/// (never `Shape::union`, which would cut the rails apart); an arm and the arm across the
+/// post merge into one rail through it when their sections match and the post spans the gap,
+/// so a fence of two rails per arm fits the box cap. Collision and selection alike; nothing
+/// may rise past the cell (one block tall, the owner's choice).
+pub(super) fn connected_variants(
+    post: &[[u8; 6]],
+    arm: &[[u8; 6]],
+) -> Result<[CornerShapes; game_voxel::CONNECTION_VARIANTS], String> {
+    if post.is_empty() || arm.is_empty() {
+        return Err("`connected` needs a `post` and an `arm`, each one box at least".to_owned());
+    }
+    let post: Vec<Box16> = post.iter().copied().map(box_of).collect();
+    let arm: Vec<Box16> = arm.iter().copied().map(box_of).collect();
+    if post.iter().chain(&arm).any(|one| one.max[1] > 16) {
+        return Err(
+            "a connected block is one block tall: no box of its post or arm rises past the \
+             cell (y up to 16)"
+                .to_owned(),
+        );
+    }
+    // Each box valid for its role (inside the cell, min below max), and the arm turnable.
+    Shape::collision(post.clone()).map_err(|error| format!("post: {error}"))?;
+    let arm_shape = Shape::collision(arm.clone()).map_err(|error| format!("arm: {error}"))?;
+    // A quarter counter-clockwise from above brings the front (north) to the west.
+    let toward = |quarters: u8| -> Result<Vec<Box16>, String> {
+        arm_shape
+            .turned(CellTurn::about_y(quarters))
+            .map(|shape| shape.boxes().to_vec())
+            .ok_or_else(|| "the arm cannot turn about the vertical".to_owned())
+    };
+    // North, east, south, west: no turn, three quarters, two, one.
+    let arms = [toward(0)?, toward(3)?, toward(2)?, toward(1)?];
+    let mut variants: [CornerShapes; game_voxel::CONNECTION_VARIANTS] =
+        std::array::from_fn(|_| CornerShapes::default());
+    for (mask, slot) in variants.iter_mut().enumerate() {
+        let mut boxes = post.clone();
+        for (bit, boxes_of_arm) in arms.iter().enumerate() {
+            if mask & (1 << bit) != 0 {
+                boxes.extend(boxes_of_arm.iter().copied());
+            }
+        }
+        let boxes = through_rails(boxes, &post);
+        let shape = |selection: bool| {
+            if selection {
+                Shape::selection(boxes.clone())
+            } else {
+                Shape::collision(boxes.clone())
+            }
+            .map_err(|error| format!("the variant of mask {mask:04b}: {error}"))
+        };
+        *slot = CornerShapes {
+            collision: shape(false)?,
+            selection: shape(true)?,
+        };
+    }
+    Ok(variants)
+}
+
+/// `boxes` with every two arms across the post merged into one rail through it: equal on two
+/// axes, and on the third the post (one of `post`'s boxes) spanning the gap between them and
+/// covering their section. Merged until no pair is left; the order of the result is the
+/// shape's, which sorts its boxes.
+fn through_rails(mut boxes: Vec<Box16>, post: &[Box16]) -> Vec<Box16> {
+    'merge: loop {
+        for i in 0..boxes.len() {
+            for j in i + 1..boxes.len() {
+                let (a, b) = (boxes[i], boxes[j]);
+                for axis in 0..3 {
+                    let others = [(axis + 1) % 3, (axis + 2) % 3];
+                    let same = others
+                        .iter()
+                        .all(|&o| a.min[o] == b.min[o] && a.max[o] == b.max[o]);
+                    if !same {
+                        continue;
+                    }
+                    let gap = (a.max[axis].min(b.max[axis]), a.min[axis].max(b.min[axis]));
+                    let bridged = post.iter().any(|p| {
+                        others
+                            .iter()
+                            .all(|&o| p.min[o] <= a.min[o] && a.max[o] <= p.max[o])
+                            && p.min[axis] <= gap.0
+                            && gap.1 <= p.max[axis]
+                    });
+                    if bridged {
+                        let mut rail = a;
+                        rail.min[axis] = a.min[axis].min(b.min[axis]);
+                        rail.max[axis] = a.max[axis].max(b.max[axis]);
+                        boxes[i] = rail;
+                        boxes.remove(j);
+                        continue 'merge;
+                    }
+                }
+            }
+        }
+        return boxes;
+    }
 }
 
 /// Step B3-6a: the corner variants of a state of a block with `corners`, in `Corner::ALL`'s
@@ -571,6 +709,7 @@ fn state_shapes(
             | Component::Replaceable
             | Component::Connects { .. }
             | Component::Corners
+            | Component::Connected { .. }
             | Component::Script { .. } => {}
         }
     }

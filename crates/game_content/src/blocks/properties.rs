@@ -208,6 +208,8 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
     Ok(BlockTypeDef {
         shapes: compiled.shapes,
         corners: compiled.corners,
+        connections: compiled.connections,
+        connects_full_faces: super::components::type_connects_full_faces(block),
         ..def
     })
 }

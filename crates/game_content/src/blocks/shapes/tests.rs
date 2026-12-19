@@ -1117,3 +1117,137 @@ fn a_mixed_cell_is_drawn_as_its_two_halves() {
     let lone = faces(&mesh_naive(&blocks, &registry, &appearances));
     assert!(cube_west(&lone));
 }
+
+/// A fence of two rails per arm (ADR 0034 amendment of 2026-12-19).
+const FENCE: &str = "(color: (1, 2, 3), opaque: false, components: [connects(group: \
+                     \"mossholm:wood\"), connected(post: [(6, 0, 6, 10, 16, 10)], arm: [(7, 6, \
+                     0, 9, 9, 6), (7, 12, 0, 9, 15, 6)])])";
+
+/// A fence compiles into its post (the state's own shapes: it offers only the post on its
+/// sides, hides nothing) and its 16 variants: the arm turned toward each joined side, arms
+/// across the post merged into rails through it, so a cross of two rails per arm fits the
+/// box cap (5 boxes). Its neighbours choose the variant.
+#[test]
+fn a_fence_compiles_into_a_post_and_sixteen_variants() {
+    use game_voxel::{Cell, ShapeVariant};
+    let registry = load("fence", FENCE).unwrap();
+    let fence = id(&registry, "mossholm:fence");
+    let post = bx([6, 0, 6], [10, 16, 10]);
+    assert_eq!(registry.collision(fence).boxes(), [post]);
+    assert_eq!(registry.occluded_faces(fence), 0);
+    assert!(registry.derives_from_neighbours(fence));
+    let at = |mask: u8| {
+        registry
+            .collision_at(fence, Some(ShapeVariant::Connected(mask)))
+            .boxes()
+            .to_vec()
+    };
+    assert_eq!(at(0), [post]);
+    // North only: the post and the north arm's two rails.
+    assert_eq!(
+        at(0b0001),
+        [
+            bx([6, 0, 6], [10, 16, 10]),
+            bx([7, 6, 0], [9, 9, 6]),
+            bx([7, 12, 0], [9, 15, 6])
+        ]
+    );
+    // North and south: the rails run through the post.
+    assert_eq!(
+        at(0b0101),
+        [
+            bx([6, 0, 6], [10, 16, 10]),
+            bx([7, 6, 0], [9, 9, 16]),
+            bx([7, 12, 0], [9, 15, 16])
+        ]
+    );
+    assert_eq!(at(0b1111).len(), 5);
+    // East: the arm turned toward +X.
+    assert!(at(0b0010).contains(&bx([10, 6, 7], [16, 9, 9])));
+    // Its neighbours choose: another fence of its group north, air on the other sides, and
+    // west a cell not loaded yet (never joined).
+    let neighbour = |face| match face {
+        game_voxel::Face::NegZ => Some(Cell::single(fence)),
+        game_voxel::Face::NegX => None,
+        _ => Some(Cell::single(BlockId::AIR)),
+    };
+    assert_eq!(
+        registry.variant_at(fence, neighbour),
+        Some(ShapeVariant::Connected(0b0001))
+    );
+}
+
+/// What a connected block may not be: without a group, with another trait shaping it, rising
+/// past the cell (one block tall), without an arm.
+#[test]
+fn a_connected_block_is_refused_where_its_shape_would_be_ambiguous() {
+    let with = |extra: &str| FENCE.replace("components: [", &format!("components: [{extra}"));
+    assert_has(
+        &errors(
+            "fence",
+            &FENCE.replace("connects(group: \"mossholm:wood\"), ", ""),
+        ),
+        "`connected` needs `connects(group: ..)`",
+    );
+    assert_has(
+        &errors("fence", &with("orientable(family: horizontal), corners, ")),
+        "`connected` and `corners` on one block",
+    );
+    assert_has(
+        &errors("fence", &with("shape(collision: full), ")),
+        "`connected` and `shape` on one block",
+    );
+    assert_has(
+        &errors(
+            "fence",
+            &FENCE.replace("(6, 0, 6, 10, 16, 10)", "(6, 0, 6, 10, 24, 10)"),
+        ),
+        "one block tall",
+    );
+    assert_has(
+        &errors(
+            "fence",
+            &FENCE.replace("arm: [(7, 6, 0, 9, 9, 6), (7, 12, 0, 9, 15, 6)]", "arm: []"),
+        ),
+        "needs a `post` and an `arm`",
+    );
+}
+
+/// A fence's variants and full-faces choice reach a client through the snapshot unchanged;
+/// a pack of many fence geometries passes the snapshot's bound, computed from what the types
+/// declare (a fixed ten shapes per id refused it).
+#[test]
+fn fences_go_through_the_snapshot_and_many_fit_its_bound() {
+    use game_voxel::ShapeVariant;
+    let registry = load("fence", FENCE).unwrap();
+    let built = crate::build_snapshot(&registry).unwrap();
+    let verified =
+        crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
+    let client = verified.registry();
+    assert_eq!(client, &registry.without_aliases());
+    let fence = id(client, "mossholm:fence");
+    for mask in 0..16 {
+        assert_eq!(
+            client.collision_at(fence, Some(ShapeVariant::Connected(mask))),
+            registry.collision_at(fence, Some(ShapeVariant::Connected(mask)))
+        );
+    }
+    // Forty fences of different posts: about sixteen shapes each, past ten per id.
+    let mut files = vec![("air.ron".to_owned(), AIR.to_owned())];
+    for width in 0..40u8 {
+        // Posts spanning the rails' gap (6 to 10) so opposite arms merge through them.
+        let (lo, hi) = (width % 6, 10 + width / 6);
+        files.push((
+            format!("fence_{width:02}.ron"),
+            FENCE.replace(
+                "(6, 0, 6, 10, 16, 10)",
+                &format!("({lo}, 0, {lo}, {hi}, 16, {hi})"),
+            ),
+        ));
+    }
+    files.sort();
+    let many = load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap();
+    assert!(many.shape_tables().shapes().len() > 10 * many.len() + 2);
+    let built = crate::build_snapshot(&many).unwrap();
+    crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
+}

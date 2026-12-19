@@ -117,6 +117,19 @@ pub enum Component {
     /// one both together), and `BlockRegistry::corner_at` picks one from the front and back
     /// neighbours. Needs `orientable(family: horizontal)`. Per type (root list only).
     Corners,
+    /// A connected block, a fence (ADR 0034 amendment of 2026-12-19): its `post` (boxes in
+    /// sixteenths, the state's own shapes) and one `arm` toward its local front (north, −Z);
+    /// the loader makes its 16 variants, the post with the arm turned toward each side its
+    /// neighbours join (`BlockRegistry::connection_mask`: blocks of its `connects` group, and
+    /// full faces unless `full_faces: false`). Needs `connects`; never with `corners`,
+    /// `shape`, `orientable`, `half` or `slab`; nothing rises past the cell (one block tall,
+    /// the owner's choice). Per type (root list only).
+    Connected {
+        post: Vec<[u8; 6]>,
+        arm: Vec<[u8; 6]>,
+        #[serde(default = "joins_full_faces")]
+        full_faces: bool,
+    },
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     Script {
         id: String,
@@ -194,7 +207,8 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Connects { .. }
         | Component::Shape { .. }
         | Component::Support { .. }
-        | Component::Corners => Scope::Shared,
+        | Component::Corners
+        | Component::Connected { .. } => Scope::Shared,
         Component::Script { .. } => Scope::Server,
     }
 }
@@ -212,6 +226,7 @@ impl Component {
             Self::Shape { .. } => "shape".to_owned(),
             Self::Support { .. } => "support".to_owned(),
             Self::Corners => "corners".to_owned(),
+            Self::Connected { .. } => "connected".to_owned(),
             Self::Script { id, .. } => format!("script({id})"),
         }
     }
@@ -227,6 +242,7 @@ impl Component {
                 | Self::RequiresSupport { .. }
                 | Self::Connects { .. }
                 | Self::Corners
+                | Self::Connected { .. }
         )
     }
 
@@ -267,6 +283,7 @@ impl Component {
             | Self::Shape { .. }
             | Self::Support { .. }
             | Self::Corners
+            | Self::Connected { .. }
             | Self::Script { .. } => None,
         }
     }
@@ -331,10 +348,31 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Shape { .. }
             | Component::Support { .. }
             | Component::Corners
+            | Component::Connected { .. }
             | Component::Script { .. } => {}
         }
     }
     connects
+}
+
+/// The default of `connected`'s `full_faces`: a fence joins a wall beside it (the owner's
+/// choice of 2026-12-19).
+const fn joins_full_faces() -> bool {
+    true
+}
+
+/// Whether the type's sides join full faces: its `connected` component's choice, `false`
+/// without one.
+pub(super) fn type_connects_full_faces(block: &BlockEntry) -> bool {
+    block.components.iter().any(|placed| {
+        matches!(
+            placed.component,
+            Component::Connected {
+                full_faces: true,
+                ..
+            }
+        )
+    })
 }
 
 /// The block's default values: its traits' defaults, then those its file declares.
@@ -514,6 +552,29 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
              facings of the block and its neighbours"
                 .to_owned(),
         ));
+    }
+    // A connected block (ADR 0034 amendment of 2026-12-19): its group says what it joins, and
+    // its shape is its post and arms, never another trait's.
+    if has("connected") {
+        if !has("connects") {
+            errors.push(error(
+                None,
+                "components".to_owned(),
+                "`connected` needs `connects(group: ..)`: the group says which blocks it joins"
+                    .to_owned(),
+            ));
+        }
+        for other in ["corners", "shape", "orientable", "half", "slab"] {
+            if has(other) {
+                errors.push(error(
+                    None,
+                    "components".to_owned(),
+                    format!(
+                        "`connected` and `{other}` on one block: its shape is its post and arms"
+                    ),
+                ));
+            }
+        }
     }
     errors.extend(check_permutations(block, &error));
     errors
