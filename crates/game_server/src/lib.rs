@@ -55,7 +55,7 @@ pub use shutdown::{
 };
 pub use startup::{
     add_server_plugins, follow_content_change, generate_world, insert_default_role_flight,
-    insert_initial_admins, insert_world_rules, load_core_pack, log_world, start_netcode,
+    insert_initial_admins, insert_world_rules, load_content, log_world, start_netcode,
 };
 pub use world::{
     ChunkMessages, ChunkPayloadError, ContentChange, DatabaseReport, LoadedWorld, OpenedStore,

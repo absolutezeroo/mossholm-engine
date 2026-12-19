@@ -69,7 +69,7 @@ fn started_with(worlds: &TempWorlds, lan_ip: std::net::IpAddr, allow_cheats: boo
     };
     let mut config = game_server::ServerConfig::from_env(&env).unwrap().config;
     config.allow_cheats.value = allow_cheats;
-    let content = game_server::load_core_pack(&config.content_dir.value).unwrap();
+    let content = game_server::load_content(&config.content_dir.value).unwrap();
     let mut client = App::new();
     client
         .add_plugins((
@@ -257,8 +257,7 @@ fn the_world_is_locked_while_the_server_runs_and_reopens_after() {
         };
         game_server::ServerConfig::from_env(&env).unwrap().config
     };
-    let (registry, worldgen) =
-        game_server::load_core_pack(&config(None).content_dir.value).unwrap();
+    let (registry, worldgen) = game_server::load_content(&config(None).content_dir.value).unwrap();
     let error = game_server::open_world(&config(None), &registry, &worldgen).unwrap_err();
     assert!(
         matches!(error, game_server::WorldFolderError::Locked { .. }),
@@ -304,7 +303,7 @@ fn dropping_the_server_without_stop_joins_its_thread_before_closing_the_world() 
     let worlds_dir = worlds.0.display().to_string();
     let env = |name: &str| (name == "VOXEL_WORLDS_DIR").then(|| worlds_dir.clone());
     let config = game_server::ServerConfig::from_env(&env).unwrap().config;
-    let (registry, worldgen) = game_server::load_core_pack(&config.content_dir.value).unwrap();
+    let (registry, worldgen) = game_server::load_content(&config.content_dir.value).unwrap();
     let reopened = game_server::open_world(&config, &registry, &worldgen).unwrap();
     assert!(!reopened.created);
 }
@@ -388,7 +387,7 @@ fn a_world_another_game_holds_brings_the_client_back_to_the_title() {
     let worlds_dir = worlds.0.display().to_string();
     let env = |name: &str| (name == "VOXEL_WORLDS_DIR").then(|| worlds_dir.clone());
     let config = game_server::ServerConfig::from_env(&env).unwrap().config;
-    let (registry, worldgen) = game_server::load_core_pack(&config.content_dir.value).unwrap();
+    let (registry, worldgen) = game_server::load_content(&config.content_dir.value).unwrap();
     let _held = game_server::open_world(&config, &registry, &worldgen).unwrap();
 
     let mut client = started(&worlds);
@@ -464,7 +463,7 @@ fn a_damaged_world_database_brings_the_client_back_and_unlocks_the_world() {
         _ => None,
     };
     let config = game_server::ServerConfig::from_env(&env).unwrap().config;
-    let (registry, worldgen) = game_server::load_core_pack(&config.content_dir.value).unwrap();
+    let (registry, worldgen) = game_server::load_content(&config.content_dir.value).unwrap();
     game_server::open_world(&config, &registry, &worldgen).unwrap();
 }
 
@@ -525,7 +524,7 @@ fn leaving_the_session_stops_the_server_without_blocking_and_unlocks_the_world()
         _ => None,
     };
     let config = game_server::ServerConfig::from_env(&env).unwrap().config;
-    let (registry, worldgen) = game_server::load_core_pack(&config.content_dir.value).unwrap();
+    let (registry, worldgen) = game_server::load_content(&config.content_dir.value).unwrap();
     game_server::open_world(&config, &registry, &worldgen).unwrap();
 }
 
@@ -538,7 +537,7 @@ fn reopens(worlds: &TempWorlds) {
         _ => None,
     };
     let config = game_server::ServerConfig::from_env(&env).unwrap().config;
-    let (registry, worldgen) = game_server::load_core_pack(&config.content_dir.value).unwrap();
+    let (registry, worldgen) = game_server::load_content(&config.content_dir.value).unwrap();
     game_server::open_world(&config, &registry, &worldgen).unwrap();
 }
 
@@ -600,7 +599,7 @@ fn a_server_ending_during_the_session_ends_it_with_a_notice() {
 fn the_solo_adapter_lists_plays_twice_and_deletes_a_world() {
     let worlds = TempWorlds::new("title");
     let worlds_dir = worlds.0.display().to_string();
-    let content = game_server::load_core_pack(std::path::Path::new(concat!(
+    let content = game_server::load_content(std::path::Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../content"
     )))
@@ -727,7 +726,7 @@ fn solo_client(worlds: &TempWorlds, failing: bool) -> App {
                 };
                 Ok(game_server::ServerConfig::from_env(&env)?.config)
             }),
-            content: game_server::load_core_pack(std::path::Path::new(concat!(
+            content: game_server::load_content(std::path::Path::new(concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/../../content"
             )))
@@ -1054,8 +1053,8 @@ fn a_world_missing_content_plays_only_with_the_panels_token() {
     let worlds = TempWorlds::new("missing");
     std::fs::create_dir_all(&worlds.0).unwrap();
     let extra = content_with_an_extra_block(&worlds.0);
-    let with_extra = game_server::load_core_pack(&extra).unwrap();
-    let core = game_server::load_core_pack(std::path::Path::new(concat!(
+    let with_extra = game_server::load_content(&extra).unwrap();
+    let core = game_server::load_content(std::path::Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../content"
     )))

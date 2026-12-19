@@ -89,7 +89,7 @@ fn main() -> anyhow::Result<()> {
     let half_height = options
         .half_height
         .unwrap_or(config.streaming_half_height.value + streaming::HYSTERESIS);
-    let (content, worldgen) = game_server::load_core_pack(&config.content_dir.value)?;
+    let (content, worldgen) = game_server::load_content(&config.content_dir.value)?;
     let opened = game_server::open_world(&config, &content, &worldgen)?;
     let mut store = game_server::open_world_database(&config, opened, &content)?;
     let world = &store.world;

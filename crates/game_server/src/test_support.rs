@@ -94,9 +94,9 @@ impl WriteLock {
     }
 }
 
-/// The repository's core pack, read from disk like the servers do (`load_core_pack`).
+/// The repository's content, read from disk like the servers do (`load_content`).
 pub(crate) fn core_pack() -> (BlockRegistry, PackWorldgen) {
-    crate::load_core_pack(Path::new(concat!(
+    crate::load_content(Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../content"
     )))

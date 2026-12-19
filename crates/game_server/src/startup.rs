@@ -139,35 +139,61 @@ pub fn insert_world_rules(app: &mut App, rules: WorldRules) {
     }
 }
 
-/// Loads the base game content (`content_dir/core`): its blocks and its world generator
-/// settings (with their text, which a new world snapshots). `content_dir` is the server
+/// Loads the content folder (ADR 0039 and its amendment): every pack in it, through
+/// [`game_content::load_packs`] (ADR 0011's order, each pack in the folder named after it),
+/// and the world generator settings of its game pack (the one pack whose `pack.ron` says
+/// `game: true`), with their text, which a new world snapshots. `content_dir` is the server
 /// setting (`VOXEL_CONTENT_DIR`, default the repo's `content/`). An existing world generates
 /// with its own snapshot, not with these settings ([`open_world`](crate::world::open_world)).
-pub fn load_core_pack(content_dir: &Path) -> anyhow::Result<(BlockRegistry, PackWorldgen)> {
-    let dir = content_dir.join(game_content::CORE_PACK_ID);
-    let read = |file: &str| {
-        let path = dir.join(file);
-        std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))
+pub fn load_content(content_dir: &Path) -> anyhow::Result<(BlockRegistry, PackWorldgen)> {
+    let read = |path: &Path| {
+        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))
     };
-    let registry = game_content::load_core_pack(
-        &dir.display().to_string(),
-        &read("pack.ron")?,
-        &read_block_files(&dir.join("blocks"))?,
-    )
-    .context("loading the core content pack")?;
-    let text = read("worldgen.ron")?;
-    let settings = game_content::load_worldgen(&text, &registry)
-        .context("loading the core world generator settings")?;
+    let ids = game_content::pack_folders(folder_entries(content_dir)?).map_err(|errors| {
+        let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
+        anyhow::anyhow!("{}:{list}", content_dir.display())
+    })?;
+    let mut files = Vec::with_capacity(ids.len());
+    for id in &ids {
+        let dir = content_dir.join(id);
+        let blocks = dir.join("blocks");
+        let block_files = if blocks.is_dir() {
+            read_block_files(&blocks)?
+        } else {
+            Vec::new()
+        };
+        files.push((
+            dir.display().to_string(),
+            read(&dir.join("pack.ron"))?,
+            block_files,
+        ));
+    }
+    let sources: Vec<game_content::PackSource<'_, String>> = files
+        .iter()
+        .map(|(dir, manifest, block_files)| game_content::PackSource {
+            dir,
+            manifest,
+            block_files,
+        })
+        .collect();
+    let loaded = game_content::load_packs(&sources).context("loading the content packs")?;
+    let game = loaded
+        .game_pack()
+        .with_context(|| format!("choosing the game pack of {}", content_dir.display()))?;
+    let path = content_dir.join(&game.id).join("worldgen.ron");
+    let text = read(&path)?;
+    let settings = game_content::load_worldgen(&text, &loaded.registry)
+        .with_context(|| format!("loading {}", path.display()))?;
     let worldgen = PackWorldgen {
-        path: dir.join("worldgen.ron"),
+        path,
         text,
         settings,
     };
-    Ok((registry, worldgen))
+    Ok((loaded.registry, worldgen))
 }
 
 /// The `(file name, contents)` pairs of a pack's `blocks/` folder, for
-/// [`game_content::load_core_pack`], which validates the names: every entry except dotfiles
+/// [`game_content::load_packs`], which validates the names: every entry except dotfiles
 /// (editor swap files), a subfolder as `name/` so that it is reported, **sorted by name**
 /// (`read_dir` order is unspecified).
 // The listing rule is `game_content::folder_listing` (no I/O there); only the reading is
@@ -290,10 +316,84 @@ mod tests {
     #[test]
     fn the_repository_core_pack_loads_from_disk() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
-        let (registry, _) = load_core_pack(content).unwrap();
+        let (registry, _) = load_content(content).unwrap();
         let embedded =
             game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap();
         assert_eq!(registry, embedded);
+    }
+
+    /// The engine pack and a game pack side by side, as ADR 0039's step E3 lays them out: the
+    /// game's blocks under its own namespace, its `worldgen.ron` naming them, air from the
+    /// engine pack; a stray file or a second game in the folder stops the start.
+    #[test]
+    fn a_game_pack_beside_the_engine_pack_loads_with_its_own_generator() {
+        let shipped = Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../content/mossholm"
+        ));
+        let folder = crate::test_support::TempDir::new("content", "game_pack");
+        let content = &folder.0;
+        let engine = content.join("mossholm");
+        let game = content.join("stone_age");
+        std::fs::create_dir_all(engine.join("blocks")).unwrap();
+        std::fs::create_dir_all(game.join("blocks")).unwrap();
+        std::fs::write(
+            engine.join("pack.ron"),
+            r#"(id: "mossholm", version: "0.1.0", api_version: 1)"#,
+        )
+        .unwrap();
+        std::fs::copy(
+            shipped.join("blocks/air.ron"),
+            engine.join("blocks/air.ron"),
+        )
+        .unwrap();
+        std::fs::write(
+            game.join("pack.ron"),
+            r#"(id: "stone_age", version: "1.0.0", api_version: 1, game: true,
+                depends: [(id: "mossholm", version: "^0.1")])"#,
+        )
+        .unwrap();
+        let renamed = |text: String| text.replace("mossholm:", "stone_age:");
+        for entry in std::fs::read_dir(shipped.join("blocks")).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_name() != "air.ron" {
+                let text = std::fs::read_to_string(entry.path()).unwrap();
+                std::fs::write(game.join("blocks").join(entry.file_name()), renamed(text)).unwrap();
+            }
+        }
+        let worldgen = std::fs::read_to_string(shipped.join("worldgen.ron")).unwrap();
+        std::fs::write(game.join("worldgen.ron"), renamed(worldgen)).unwrap();
+
+        let (registry, worldgen) = load_content(content).unwrap();
+        assert_eq!(
+            registry.id_of(game_voxel::AIR_NAME),
+            Some(game_voxel::BlockId::AIR)
+        );
+        assert!(registry.id_of("stone_age:stone").is_some());
+        assert!(registry.id_of("mossholm:stone").is_none());
+        assert_eq!(worldgen.path, game.join("worldgen.ron"));
+        assert_eq!(worldgen.settings.default_block, "stone_age:stone");
+
+        std::fs::write(content.join("notes.txt"), "").unwrap();
+        let error = format!("{:#}", load_content(content).unwrap_err());
+        assert!(
+            error.contains("`notes.txt` in the content folder is not a pack"),
+            "{error}"
+        );
+        std::fs::remove_file(content.join("notes.txt")).unwrap();
+
+        std::fs::create_dir_all(content.join("creative")).unwrap();
+        std::fs::write(
+            content.join("creative/pack.ron"),
+            r#"(id: "creative", version: "1.0.0", api_version: 1, game: true,
+                depends: [(id: "mossholm", version: "^0.1")])"#,
+        )
+        .unwrap();
+        let error = format!("{:#}", load_content(content).unwrap_err());
+        assert!(
+            error.contains("several loaded packs are games, choose one: creative, stone_age"),
+            "{error}"
+        );
     }
 
     #[test]

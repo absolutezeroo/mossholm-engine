@@ -41,6 +41,23 @@ impl LoadedPacks {
     pub fn manifest(&self, id: &str) -> Option<&PackManifest> {
         self.manifests.iter().find(|manifest| manifest.id == id)
     }
+
+    /// The set's game pack (`game: true`), when exactly one pack is a game (ADR 0039
+    /// amendment: with none or several, the server is told which).
+    pub fn game_pack(&self) -> Result<&PackManifest, ContentError> {
+        let mut games = self.manifests.iter().filter(|manifest| manifest.game);
+        match (games.next(), games.next()) {
+            (Some(game), None) => Ok(game),
+            (None, _) => Err(ContentError::NoGamePack),
+            (Some(_), Some(_)) => Err(ContentError::SeveralGamePacks(
+                self.manifests
+                    .iter()
+                    .filter(|manifest| manifest.game)
+                    .map(|manifest| manifest.id.clone())
+                    .collect(),
+            )),
+        }
+    }
 }
 
 /// Loads `packs` together (module doc). The engine pack ([`CORE_PACK_ID`]) must be among them
@@ -51,14 +68,24 @@ impl LoadedPacks {
 pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPacks, LoadError> {
     let mut manifests = Vec::with_capacity(packs.len());
     for pack in packs {
-        let manifest = crate::parse_manifest(pack.manifest).map_err(|error| LoadError::Manifest {
-            file: format!("{}/pack.ron", pack.dir),
-            error,
-        })?;
+        let manifest =
+            crate::parse_manifest(pack.manifest).map_err(|error| LoadError::Manifest {
+                file: format!("{}/pack.ron", pack.dir),
+                error,
+            })?;
         manifests.push(manifest);
     }
     let order = load_order(&manifests).map_err(LoadError::Invalid)?;
-    let mut errors = Vec::new();
+    // A pack's folder is named after its id, so a pack is found where its id says.
+    let mut errors: Vec<ContentError> = packs
+        .iter()
+        .zip(&manifests)
+        .filter(|(pack, manifest)| folder_name(pack.dir) != manifest.id)
+        .map(|(pack, manifest)| ContentError::PackFolder {
+            dir: pack.dir.to_owned(),
+            id: manifest.id.clone(),
+        })
+        .collect();
     let mut loaded: Vec<(PackManifest, Vec<BlockEntry>)> = Vec::with_capacity(order.len());
     let mut sources = BTreeMap::new();
     for index in order {
@@ -88,6 +115,12 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),
         sources,
     })
+}
+
+/// The last component of a folder path as shown to the user, either separator.
+fn folder_name(dir: &str) -> &str {
+    let dir = dir.trim_end_matches(['/', '\\']);
+    dir.rsplit(['/', '\\']).next().unwrap_or(dir)
 }
 
 /// The order `manifests` load in (indexes into it): topological over their hard dependencies,

@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
-use game_content::{CORE_PACK_ID, CharacterDef, folder_listing};
+use game_content::{CORE_PACK_ID, CharacterDef, PackLooks, folder_listing};
 use game_voxel::BlockRegistry;
 
 use crate::terrain::textures::{BlockTextures, DecodedTexture, OverlaidTexture};
@@ -36,50 +36,80 @@ pub fn load_humanoid(content_dir: &Path) -> anyhow::Result<CharacterDef> {
         .with_context(|| format!("loading {}", path.display()))
 }
 
-/// The block appearances and textures of the core pack (`<content_dir>/core/assets/`, ADR
-/// 0022), checked on their own (every appearance and texture error is reported at once), with
-/// no registry: the pre-game handshake resolves them against the server's (steps N8-5 and
-/// N8-6, decision D11).
+/// The block appearances and textures of every pack of `content_dir` (`<pack>/assets/`, ADR
+/// 0022; ADR 0039 amendment: the client learns the world's packs only at the handshake, so it
+/// reads them all), checked on their own (every appearance and texture error is reported at
+/// once), with no registry: the pre-game handshake resolves them against the server's (steps
+/// N8-5 and N8-6, decision D11). Layers are named by pack (`mossholm:stone`).
 pub fn load_block_textures(content_dir: &Path) -> anyhow::Result<BlockTextures> {
-    let dir = content_dir.join(CORE_PACK_ID);
-    let textures_dir = dir.join("assets/textures/blocks");
-    let texture_files = list_files(&textures_dir)?;
-    let pack = game_content::parse_core_appearances(
-        &dir.display().to_string(),
-        &read_block_files(&dir.join("assets/blocks"))?,
-        &texture_files,
-    )
-    .context("loading the core block appearances")?;
+    let mut packs = Vec::new();
+    for id in pack_folders(content_dir)? {
+        let dir = content_dir.join(&id);
+        let appearances = read_optional_folder(&dir.join("assets/blocks"), read_block_files)?;
+        let textures = read_optional_folder(&dir.join("assets/textures/blocks"), list_files)?;
+        packs.push((dir.display().to_string(), id, appearances, textures));
+    }
+    let looks: Vec<PackLooks<'_, String>> = packs
+        .iter()
+        .map(|(dir, id, appearances, textures)| PackLooks {
+            dir,
+            id,
+            appearance_files: appearances,
+            texture_files: textures,
+        })
+        .collect();
+    let pack = game_content::parse_appearances(&looks).context("loading the block appearances")?;
 
     let mut decoded = Vec::with_capacity(pack.textures.len());
     for name in &pack.textures {
-        decoded.push(decode_texture(&textures_dir, name)?);
+        decoded.push(decode_texture(content_dir, name)?);
     }
     // Overlaid layers (ADR 0022 stage B): both textures of each, composed by `BlockTextures`.
     let mut overlaid = Vec::with_capacity(pack.overlaid.len());
     for layer in &pack.overlaid {
         overlaid.push(OverlaidTexture {
-            base: decode_texture(&textures_dir, &layer.base)?,
-            overlay: decode_texture(&textures_dir, &layer.overlay)?,
+            base: decode_texture(content_dir, &layer.base)?,
+            overlay: decode_texture(content_dir, &layer.overlay)?,
         });
     }
     BlockTextures::new(pack, decoded, overlaid).map_err(|errors| {
-        let list: String = errors
-            .iter()
-            .map(|e| {
-                format!(
-                    "
-  - {e}"
-                )
-            })
-            .collect();
+        let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
         anyhow::anyhow!("{} block texture error(s):{list}", errors.len())
     })
 }
 
-/// Reads and decodes `<dir>/<name>.png` into RGBA8.
-fn decode_texture(dir: &Path, name: &str) -> anyhow::Result<DecodedTexture> {
-    let path = dir.join(format!("{name}.png"));
+/// The packs of `content_dir` ([`game_content::pack_folders`]: every folder, named after its
+/// pack; anything else is an error).
+fn pack_folders(content_dir: &Path) -> anyhow::Result<Vec<String>> {
+    game_content::pack_folders(folder_entries(content_dir)?).map_err(|errors| {
+        let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
+        anyhow::anyhow!("{}:{list}", content_dir.display())
+    })
+}
+
+/// `read(dir)`, or nothing when the pack has no such folder (the engine pack has no block
+/// looks).
+fn read_optional_folder<T>(
+    dir: &Path,
+    read: impl FnOnce(&Path) -> anyhow::Result<Vec<T>>,
+) -> anyhow::Result<Vec<T>> {
+    if dir.is_dir() {
+        read(dir)
+    } else {
+        Ok(Vec::new())
+    }
+}
+
+/// Reads and decodes the texture a layer names (`pack:stem`, `<content_dir>/<pack>/assets/
+/// textures/blocks/<stem>.png`) into RGBA8.
+fn decode_texture(content_dir: &Path, name: &str) -> anyhow::Result<DecodedTexture> {
+    let (pack, stem) = name
+        .split_once(':')
+        .with_context(|| format!("texture `{name}` is not named by its pack"))?;
+    let path = content_dir
+        .join(pack)
+        .join("assets/textures/blocks")
+        .join(format!("{stem}.png"));
     let bytes = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
     // Any PNG colour type (greyscale, palette...) becomes RGBA8.
     let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
@@ -160,9 +190,12 @@ mod tests {
         // short_grass, which no block uses yet, nor grass_side_overlay, only overlaid), plus
         // the missing-texture layer and the grass sides' overlaid layer.
         assert_eq!(textures.layer_count(), 16);
-        assert_eq!(textures.layer_of("short_grass"), None);
-        assert_eq!(textures.layer_of("grass_side_overlay"), None);
-        assert_eq!(textures.layer_of("dirt+grass_side_overlay"), Some(15));
+        assert_eq!(textures.layer_of("mossholm:short_grass"), None);
+        assert_eq!(textures.layer_of("mossholm:grass_side_overlay"), None);
+        assert_eq!(
+            textures.layer_of("mossholm:dirt+mossholm:grass_side_overlay"),
+            Some(15)
+        );
     }
 
     #[test]
@@ -243,7 +276,7 @@ mod tests {
     #[test]
     fn the_client_loads_the_registry_the_server_loads() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
-        let (server, _) = game_server::load_core_pack(content).unwrap();
+        let (server, _) = game_server::load_content(content).unwrap();
         let dir = content.join(CORE_PACK_ID);
         let client = game_content::load_core_pack(
             &dir.display().to_string(),

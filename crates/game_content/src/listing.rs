@@ -1,6 +1,9 @@
 //! How a folder of definitions is listed for the loaders (`blocks/`, `assets/blocks/`,
-//! `assets/textures/blocks/`): the pure half of the callers' `read_dir`, so the server, the
-//! client and the tools list folders the same way. Reading the files stays with them.
+//! `assets/textures/blocks/`, and the packs of a content folder): the pure half of the
+//! callers' `read_dir`, so the server, the client and the tools list folders the same way.
+//! Reading the files stays with them.
+
+use crate::{ContentError, is_valid_pack_id};
 
 /// The entries of one folder as the loaders take them, from its `(file name, is a folder)`
 /// pairs in any order: every entry **except dotfiles** (editor swap files), a subfolder named
@@ -23,9 +26,58 @@ pub fn folder_listing(entries: impl IntoIterator<Item = (String, bool)>) -> Vec<
     listed
 }
 
+/// The packs of a content folder (ADR 0039 amendment), from its `(file name, is a folder)`
+/// pairs in any order: every folder but dotfiles is a pack, named after its id, sorted (the
+/// load order is [`load_packs`](crate::load_packs)'s, never this one). Anything else there is
+/// an error, never a silent skip, as in a pack's own folders.
+pub fn pack_folders(
+    entries: impl IntoIterator<Item = (String, bool)>,
+) -> Result<Vec<String>, Vec<ContentError>> {
+    let mut packs = Vec::new();
+    let mut errors = Vec::new();
+    for (name, is_dir) in folder_listing(entries) {
+        match name.strip_suffix('/') {
+            Some(id) if is_dir && is_valid_pack_id(id) => packs.push(id.to_owned()),
+            Some(id) if is_dir => errors.push(ContentError::InvalidPackId(id.to_owned())),
+            _ => errors.push(ContentError::NotAPack(name)),
+        }
+    }
+    if errors.is_empty() {
+        Ok(packs)
+    } else {
+        Err(errors)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_content_folder_holds_only_packs() {
+        let entries = |list: &[(&str, bool)]| -> Vec<(String, bool)> {
+            list.iter().map(|&(n, d)| (n.to_owned(), d)).collect()
+        };
+        assert_eq!(
+            pack_folders(entries(&[
+                ("survival", true),
+                (".git", true),
+                ("mossholm", true)
+            ])),
+            Ok(vec!["mossholm".to_owned(), "survival".to_owned()])
+        );
+        assert_eq!(
+            pack_folders(entries(&[
+                ("mossholm", true),
+                ("Old Pack", true),
+                ("notes.txt", false)
+            ])),
+            Err(vec![
+                ContentError::InvalidPackId("Old Pack".to_owned()),
+                ContentError::NotAPack("notes.txt".to_owned()),
+            ])
+        );
+    }
 
     #[test]
     fn dotfiles_are_left_out_folders_get_a_slash_and_names_are_sorted() {

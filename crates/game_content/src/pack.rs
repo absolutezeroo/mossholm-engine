@@ -5,8 +5,8 @@ use serde::Deserialize;
 
 use crate::{ContentError, ParseError, parse_ron};
 
-/// Id of the base game pack, the game's name (step B1-4b; `core` before). It defines
-/// `mossholm:air` and every other built-in block. Code still calls it the core pack.
+/// Id of the engine pack, the game's name (step B1-4b; `core` before; ADR 0039). It defines
+/// `mossholm:air` and the engine's built-ins. Code still calls it the core pack.
 pub const CORE_PACK_ID: &str = "mossholm";
 
 /// Contents of `pack.ron`.
@@ -34,6 +34,10 @@ pub struct PackManifest {
     /// resolve to it. Never the pack's own id.
     #[serde(default)]
     pub former_ids: Vec<String>,
+    /// Whether this pack is a game (ADR 0039 amendment): the pack a world is made with, whose
+    /// `worldgen.ron` generates it. Never the engine's own name for a game: data says it.
+    #[serde(default)]
+    pub game: bool,
 }
 
 /// A hard dependency on another pack, within a semver range.

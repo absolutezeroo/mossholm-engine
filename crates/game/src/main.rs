@@ -45,7 +45,7 @@ fn main() -> anyhow::Result<()> {
         game_client::settings::load_integrated(&game_client::settings::process_env)?;
     // Read once, for both sides, from the server's `content_dir` (the client's models too).
     let content_dir = config.content_dir.value.clone();
-    let content = game_server::load_core_pack(&content_dir)?;
+    let content = game_server::load_content(&content_dir)?;
     // The client app first: it sets up logging for both apps (the server app has no
     // `LogPlugin`), and Bevy's task pools are process-wide, so its settings apply to both.
     let textures = game_client::content::load_block_textures(&content_dir)?;

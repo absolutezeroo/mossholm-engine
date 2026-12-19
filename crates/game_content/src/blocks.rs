@@ -18,10 +18,10 @@ pub use components::{
     Component, Family, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS,
     Permutation, Placed, Scope, ScriptParam, SupportSide, scope,
 };
-pub use packs::{LoadedPacks, PackSource, load_order, load_packs};
 pub use ids::{
     BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
 };
+pub use packs::{LoadedPacks, PackSource, load_order, load_packs};
 pub use properties::PropertyKind;
 pub use shapes::{LocalFace, ShapeSpec, SupportSpec};
 pub(crate) use shapes::{orientation_of, turn_of};

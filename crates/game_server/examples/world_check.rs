@@ -29,7 +29,7 @@ fn main() -> anyhow::Result<()> {
     let world = world.context("which world? (usage: <world dir> [--content DIR])")?;
     let content_dir = content_dir
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content"));
-    let (content, _worldgen) = game_server::load_core_pack(&content_dir)
+    let (content, _worldgen) = game_server::load_content(&content_dir)
         .with_context(|| format!("loading the content in {}", content_dir.display()))?;
     let check = game_server::missing_content::check_world(&world, &content)
         .with_context(|| format!("checking {}", world.display()))?;

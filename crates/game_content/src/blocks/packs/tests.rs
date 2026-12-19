@@ -213,3 +213,60 @@ fn a_game_pack_absent_from_the_set_is_named() {
         }]
     );
 }
+
+#[test]
+fn a_pack_lives_in_the_folder_named_after_it() {
+    let survival = game("survival", ON_ENGINE);
+    let errors = invalid(load_packs(&[
+        source("content/mossholm", ENGINE, ENGINE_FILES),
+        source("content/stone_age", &survival, &[]),
+    ]));
+    assert_eq!(
+        errors,
+        [ContentError::PackFolder {
+            dir: "content/stone_age".into(),
+            id: "survival".into(),
+        }]
+    );
+    // Either separator, a trailing one too.
+    load_packs(&[
+        source("D:\\games\\content\\mossholm\\", ENGINE, ENGINE_FILES),
+        source("content/survival/", &survival, &[]),
+    ])
+    .unwrap();
+}
+
+#[test]
+fn the_game_pack_is_the_one_pack_saying_so() {
+    let as_game = |id: &str| {
+        format!(
+            r#"(id: "{id}", version: "1.0.0", api_version: 1, game: true, depends: [{ON_ENGINE}])"#
+        )
+    };
+    let (one, other, plain) = (
+        as_game("survival"),
+        as_game("creative"),
+        game("addon", ON_ENGINE),
+    );
+    let load = |packs: &[(&str, &str)]| {
+        let mut sources = vec![source("content/mossholm", ENGINE, ENGINE_FILES)];
+        sources.extend(
+            packs
+                .iter()
+                .map(|(dir, manifest)| source(dir, manifest, &[])),
+        );
+        load_packs(&sources).unwrap()
+    };
+    let none = load(&[("content/addon", &plain)]);
+    assert_eq!(none.game_pack(), Err(ContentError::NoGamePack));
+    let single = load(&[("content/addon", &plain), ("content/survival", &one)]);
+    assert_eq!(single.game_pack().map(|m| m.id.as_str()), Ok("survival"));
+    let several = load(&[("content/survival", &one), ("content/creative", &other)]);
+    assert_eq!(
+        several.game_pack(),
+        Err(ContentError::SeveralGamePacks(vec![
+            "creative".into(),
+            "survival".into()
+        ]))
+    );
+}

@@ -154,6 +154,27 @@ const ALL_FACES: [Face; 6] = [
 ];
 
 impl Textures {
+    /// Every name prefixed with `pack:`, once the file was checked against its pack's textures:
+    /// layers are named by pack, as blocks are (ADR 0039 amendment), so two packs may both
+    /// ship `stone.png`.
+    fn qualify(&mut self, pack: &str) {
+        let names: Vec<&mut String> = match self {
+            Self::All(name) => vec![name],
+            Self::TopBottomSide { top, bottom, side } => vec![top, bottom, side],
+            Self::Faces {
+                north,
+                south,
+                east,
+                west,
+                up,
+                down,
+            } => vec![north, south, east, west, up, down],
+        };
+        for name in names {
+            *name = format!("{pack}:{name}");
+        }
+    }
+
     /// `(field path, texture name, faces it covers)`, one entry per name written in the file.
     fn slots(&self) -> Vec<(&'static str, &str, &'static [Face])> {
         match self {
@@ -224,15 +245,40 @@ pub fn load_core_appearances<S: AsRef<str>>(
     appearance_files: &[(S, S)],
     texture_files: &[S],
 ) -> Result<ResolvedAppearances, LoadError> {
+    load_appearances(
+        &[PackLooks {
+            dir: pack_dir,
+            id: CORE_PACK_ID,
+            appearance_files,
+            texture_files,
+        }],
+        registry,
+    )
+}
+
+/// One pack's look files as the caller read them (ADR 0039 amendment): its folder as shown in
+/// messages, its id (the namespace of its appearance files and textures), the files of its
+/// `assets/blocks/` and the file names of its `assets/textures/blocks/`, each listed like
+/// `blocks/` (every entry but dotfiles, a subfolder as `name/`, sorted). A pack without these
+/// folders passes empty lists.
+#[derive(Clone, Copy, Debug)]
+pub struct PackLooks<'a, S> {
+    pub dir: &'a str,
+    pub id: &'a str,
+    pub appearance_files: &'a [(S, S)],
+    pub texture_files: &'a [S],
+}
+
+/// [`load_core_appearances`] over a set of packs: each pack's file `assets/blocks/x.ron` draws
+/// `<its id>:x` with its own pack's textures, named `<its id>:<stem>` in the layers; every
+/// block of `registry` but air and placeholders needs a file in one of them, and the layer cap
+/// counts the layers of all the packs together.
+pub fn load_appearances<S: AsRef<str>>(
+    packs: &[PackLooks<'_, S>],
+    registry: &BlockRegistry,
+) -> Result<ResolvedAppearances, LoadError> {
     let mut errors = Vec::new();
-    let textures = texture_names(pack_dir, texture_files, &mut errors);
-    let (entries, files_of) = read_entries(
-        pack_dir,
-        Some(registry),
-        appearance_files,
-        &textures,
-        &mut errors,
-    );
+    let (entries, files_of, textures) = read_packs(packs, Some(registry), &mut errors);
     // Each missing file once, however many states its type has.
     let mut reported = BTreeSet::new();
     for (id, _, flags, _) in registry.iter().skip(1) {
@@ -241,13 +287,21 @@ pub fn load_core_appearances<S: AsRef<str>>(
         let name = file_name_of(registry, id);
         if !files_of.contains(name) && !flags.contains(BlockFlags::UNKNOWN) && reported.insert(name)
         {
+            // Where the file was looked for: its namespace's pack.
+            let namespace = name
+                .split_once(':')
+                .map_or(name, |(namespace, _)| namespace);
+            let dir = packs
+                .iter()
+                .find(|pack| pack.id == namespace)
+                .map_or(namespace, |pack| pack.dir);
             errors.push(ContentError::MissingEntry {
-                at: format!("{pack_dir}/assets/blocks"),
+                at: format!("{dir}/assets/blocks"),
                 name: name.to_owned(),
             });
         }
     }
-    let used = used_layers(pack_dir, &entries, &textures, &mut errors);
+    let used = used_layers(&layer_folders(packs), &entries, &textures, &mut errors);
     if !errors.is_empty() {
         return Err(LoadError::Invalid(errors));
     }
@@ -475,14 +529,70 @@ pub fn parse_core_appearances<S: AsRef<str>>(
     appearance_files: &[(S, S)],
     texture_files: &[S],
 ) -> Result<PackAppearances, LoadError> {
+    parse_appearances(&[PackLooks {
+        dir: pack_dir,
+        id: CORE_PACK_ID,
+        appearance_files,
+        texture_files,
+    }])
+}
+
+/// [`parse_core_appearances`] over a set of packs, as [`load_appearances`] reads them.
+pub fn parse_appearances<S: AsRef<str>>(
+    packs: &[PackLooks<'_, S>],
+) -> Result<PackAppearances, LoadError> {
     let mut errors = Vec::new();
-    let textures = texture_names(pack_dir, texture_files, &mut errors);
-    let (entries, _) = read_entries(pack_dir, None, appearance_files, &textures, &mut errors);
-    let used = used_layers(pack_dir, &entries, &textures, &mut errors);
+    let (entries, _, textures) = read_packs(packs, None, &mut errors);
+    let used = used_layers(&layer_folders(packs), &entries, &textures, &mut errors);
     if !errors.is_empty() {
         return Err(LoadError::Invalid(errors));
     }
     Ok(PackAppearances::build(&used, &entries))
+}
+
+/// Every pack's entries (their texture names qualified by their pack), the block names that
+/// have a file, and every pack's textures, qualified.
+fn read_packs<S: AsRef<str>>(
+    packs: &[PackLooks<'_, S>],
+    registry: Option<&BlockRegistry>,
+    errors: &mut Vec<ContentError>,
+) -> (
+    BTreeMap<String, AppearanceEntry>,
+    BTreeSet<String>,
+    BTreeSet<String>,
+) {
+    let (mut entries, mut files_of, mut qualified) =
+        (BTreeMap::new(), BTreeSet::new(), BTreeSet::new());
+    for pack in packs {
+        let textures = texture_names(pack.dir, pack.texture_files, errors);
+        let (found, files) = read_entries(
+            pack.dir,
+            pack.id,
+            registry,
+            pack.appearance_files,
+            &textures,
+            errors,
+        );
+        qualified.extend(textures.iter().map(|name| format!("{}:{name}", pack.id)));
+        for (name, mut entry) in found {
+            entry.textures.qualify(pack.id);
+            if let Some(overlay) = &mut entry.overlay {
+                overlay.texture = format!("{}:{}", pack.id, overlay.texture);
+            }
+            entries.insert(name, entry);
+        }
+        files_of.extend(files);
+    }
+    (entries, files_of, qualified)
+}
+
+/// The packs' texture folders, as the layer cap's message names them.
+fn layer_folders<S>(packs: &[PackLooks<'_, S>]) -> String {
+    let folders: Vec<String> = packs
+        .iter()
+        .map(|pack| format!("{}/assets/textures/blocks", pack.dir))
+        .collect();
+    folders.join(", ")
 }
 
 /// Each appearance file parsed and checked, by block name; with a `registry`, a file naming
@@ -490,6 +600,7 @@ pub fn parse_core_appearances<S: AsRef<str>>(
 /// file, parsed or not (a file that does not parse is reported once, not also as missing).
 fn read_entries<S: AsRef<str>>(
     pack_dir: &str,
+    pack_id: &str,
     registry: Option<&BlockRegistry>,
     appearance_files: &[(S, S)],
     textures: &BTreeSet<&str>,
@@ -510,7 +621,7 @@ fn read_entries<S: AsRef<str>>(
             });
             continue;
         };
-        let name = format!("{CORE_PACK_ID}:{stem}");
+        let name = format!("{pack_id}:{stem}");
         if name == AIR_NAME {
             errors.push(ContentError::OutOfRange {
                 at: file,
@@ -565,16 +676,16 @@ struct Layers<'a> {
 /// later stages): the textures, sorted, then each (face texture, overlay) pair, sorted; checked
 /// against the layer cap. Unknown names are left out (`check_entry` reports them).
 fn used_layers<'a>(
-    pack_dir: &str,
+    folders: &str,
     entries: &'a BTreeMap<String, AppearanceEntry>,
-    textures: &BTreeSet<&str>,
+    textures: &BTreeSet<String>,
     errors: &mut Vec<ContentError>,
 ) -> UsedLayers<'a> {
     let used: BTreeSet<&str> = entries
         .values()
         .flat_map(|entry| entry.textures.slots())
         .map(|(_, name, _)| name)
-        .filter(|name| textures.contains(name))
+        .filter(|&name| textures.contains(name))
         .collect();
     let overlaid: BTreeSet<(&str, &str)> = entries
         .values()
@@ -588,11 +699,11 @@ fn used_layers<'a>(
                 })
             })
         })
-        .filter(|(base, overlay)| textures.contains(base) && textures.contains(overlay))
+        .filter(|&(base, overlay)| textures.contains(base) && textures.contains(overlay))
         .collect();
     if used.len() + overlaid.len() >= MAX_TEXTURE_LAYERS {
         errors.push(ContentError::OutOfRange {
-            at: format!("{pack_dir}/assets/textures/blocks"),
+            at: folders.to_owned(),
             expected: "at most 255 textures and overlaid textures used by blocks (256 array \
                        layers with the missing texture, the WebGPU minimum)",
         });
@@ -789,10 +900,12 @@ mod tests {
         .unwrap();
         // Water, leaves and short grass wait for the cutout and translucent buckets.
         for unused in ["water", "oak_leaves", "short_grass"] {
-            assert!(!resolved.textures.iter().any(|t| t == unused), "{unused}");
+            let unused = format!("mossholm:{unused}");
+            assert!(!resolved.textures.contains(&unused), "{unused}");
         }
         let layer = |name: &str| {
-            let i = resolved.textures.iter().position(|t| t == name).unwrap();
+            let name = format!("mossholm:{name}");
+            let i = resolved.textures.iter().position(|t| *t == name).unwrap();
             u16::try_from(i + 1).unwrap()
         };
         let grass = resolved
@@ -806,8 +919,8 @@ mod tests {
         assert_eq!(
             resolved.overlaid,
             [OverlaidLayer {
-                base: "dirt".to_owned(),
-                overlay: "grass_side_overlay".to_owned(),
+                base: "mossholm:dirt".to_owned(),
+                overlay: "mossholm:grass_side_overlay".to_owned(),
             }]
         );
         let overlaid = u16::try_from(resolved.textures.len() + 1).unwrap();
@@ -816,7 +929,12 @@ mod tests {
             assert_eq!(grass.face(face).flags, FaceFlags::OVERLAY, "{face:?}");
         }
         // Only as an overlay: no layer of its own.
-        assert!(!resolved.textures.iter().any(|t| t == "grass_side_overlay"));
+        assert!(
+            !resolved
+                .textures
+                .iter()
+                .any(|t| t == "mossholm:grass_side_overlay")
+        );
         assert_eq!(grass.tint, [0x8c, 0xb9, 0x50]);
         // No face turns: the top tiles with itself and stays aligned with the side's fringe.
         assert_eq!(grass.random_rotation, [false; 6]);
@@ -941,7 +1059,8 @@ mod tests {
         ])
         .unwrap();
         // `grass_top.png` exists but no block uses it.
-        assert_eq!(resolved.textures, ["dirt", "stone"]);
+        // Named by their pack (ADR 0039 amendment).
+        assert_eq!(resolved.textures, ["mossholm:dirt", "mossholm:stone"]);
         let a = resolved.blocks.get(BlockId(1));
         assert_eq!(a.face(Face::PosY).layer, 2);
         assert_eq!(a.face(Face::NegY).layer, 1);
@@ -1097,10 +1216,13 @@ mod tests {
             ),
         ];
         let resolved = load(&files).unwrap();
-        assert_eq!(resolved.textures, ["dirt", "grass_top", "stone"]);
+        assert_eq!(
+            resolved.textures,
+            ["mossholm:dirt", "mossholm:grass_top", "mossholm:stone"]
+        );
         let pair = |base: &str| OverlaidLayer {
-            base: base.to_owned(),
-            overlay: "grass_top".to_owned(),
+            base: format!("mossholm:{base}"),
+            overlay: "mossholm:grass_top".to_owned(),
         };
         // Sorted after the three textures: (dirt, grass_top) is layer 4, (stone, ..) layer 5.
         assert_eq!(resolved.overlaid, [pair("dirt"), pair("stone")]);
@@ -1510,7 +1632,7 @@ mod tests {
         let pack = parse_core_appearances(CORE_DIR, &files, TEXTURES).unwrap();
         assert_eq!(
             pack.textures,
-            ["dirt", "stone"],
+            ["mossholm:dirt", "mossholm:stone"],
             "every file's textures are layers"
         );
         // air, `mossholm:a` (a file), `mossholm:b` (no file, map colour (1, 2, 3)), and a placeholder.
@@ -1563,5 +1685,77 @@ mod tests {
         assert!(parse_core_appearances(CORE_DIR, &files, TEXTURES).is_err());
         let air = [("air.ron", r#"(textures: all("stone"))"#)];
         assert!(parse_core_appearances(CORE_DIR, &air, TEXTURES).is_err());
+    }
+
+    /// Two packs may both ship `stone.png` (ADR 0039 amendment): each file draws its own pack's
+    /// block with its own pack's texture, every layer named by its pack, and a block without a
+    /// file is looked for in its own pack's folder.
+    #[test]
+    fn two_packs_textures_of_one_name_are_two_layers() {
+        let engine = r#"(id: "mossholm", version: "0.1.0", api_version: 1)"#;
+        let game = r#"(id: "stone_age", version: "1.0.0", api_version: 1,
+                       depends: [(id: "mossholm", version: "^0.1")])"#;
+        let engine_blocks = [
+            ("air.ron", "(solid: false, color: (0, 0, 0))"),
+            ("marker.ron", "(color: (1, 2, 3))"),
+        ];
+        let game_blocks = [
+            ("stone.ron", "(color: (1, 2, 3))"),
+            ("gap.ron", "(color: (1, 2, 3))"),
+        ];
+        let registry = crate::load_packs(&[
+            crate::PackSource {
+                dir: "content/mossholm",
+                manifest: engine,
+                block_files: &engine_blocks,
+            },
+            crate::PackSource {
+                dir: "content/stone_age",
+                manifest: game,
+                block_files: &game_blocks,
+            },
+        ])
+        .unwrap()
+        .registry;
+        let engine_looks = [("marker.ron", r#"(textures: all("stone"))"#)];
+        let game_looks = [("stone.ron", r#"(textures: all("stone"))"#)];
+        let stone = ["stone.png"];
+        let packs = [
+            PackLooks {
+                dir: "content/mossholm",
+                id: "mossholm",
+                appearance_files: &engine_looks[..],
+                texture_files: &stone[..],
+            },
+            PackLooks {
+                dir: "content/stone_age",
+                id: "stone_age",
+                appearance_files: &game_looks[..],
+                texture_files: &stone[..],
+            },
+        ];
+        match load_appearances(&packs, &registry) {
+            Err(LoadError::Invalid(errors)) => assert_eq!(
+                errors,
+                [ContentError::MissingEntry {
+                    at: "content/stone_age/assets/blocks".into(),
+                    name: "stone_age:gap".into(),
+                }]
+            ),
+            other => panic!("expected the missing file, got {other:?}"),
+        }
+        let parsed = parse_appearances(&packs).unwrap();
+        assert_eq!(parsed.textures, ["mossholm:stone", "stone_age:stone"]);
+        let resolved = parsed.resolve(&registry);
+        let layer = |name: &str| {
+            resolved
+                .blocks
+                .get(registry.id_of(name).unwrap())
+                .face(Face::PosY)
+                .layer
+        };
+        assert_eq!(layer("mossholm:marker"), 1);
+        assert_eq!(layer("stone_age:stone"), 2);
+        assert_eq!(resolved.missing, ["stone_age:gap"]);
     }
 }

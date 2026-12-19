@@ -75,7 +75,7 @@ pub struct WorldSettings {
     /// generated per session.
     pub config: ServerConfig,
     /// The content's registry and the pack's generator settings
-    /// ([`game_server::load_core_pack`]): the thread opens (or creates) the world with them.
+    /// ([`game_server::load_content`]): the thread opens (or creates) the world with them.
     pub content: Content,
     /// Open only, never create (a world chosen in the world list, perhaps deleted since).
     pub existing_only: bool,
@@ -99,7 +99,7 @@ struct ThreadLinks {
     lan_gate: Arc<AtomicBool>,
 }
 
-/// The content's registry and the pack's generator settings ([`game_server::load_core_pack`]).
+/// The content's registry and the pack's generator settings ([`game_server::load_content`]).
 pub type Content = (BlockRegistry, PackWorldgen);
 
 /// The server thread, shared by its entity in the client app and by `main` (ADR 0028: `main`

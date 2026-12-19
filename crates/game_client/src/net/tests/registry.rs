@@ -66,7 +66,7 @@ fn clients_play_with_the_servers_ids() {
                 .0
                 .textures
                 .iter()
-                .position(|name| name == "stone")
+                .position(|name| name == "mossholm:stone")
                 .unwrap()
                 + 1,
         )

@@ -11,7 +11,7 @@
 //!
 //! Besides the report, it runs the checks the server runs at start-up on the same files: the
 //! appearances (the pack's strict check), `worldgen.ron` against the pack's registry (as
-//! `game_server::startup::load_core_pack`), and the snapshot encoder (`build_snapshot`, as
+//! `game_server::startup::load_content`), and the snapshot encoder (`build_snapshot`, as
 //! `insert_world_registry`). Errors are printed with their `Display` form (each names its file)
 //! and the exit code is non-zero; when the blocks load but a later check fails, the report is
 //! still printed (`texture layers: not checked` when the appearances failed), and `--out` is

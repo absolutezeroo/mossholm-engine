@@ -36,14 +36,15 @@ pub mod test_support;
 mod worldgen;
 
 pub use appearance::{
-    AppearanceEntry, FaceName, MAX_TEXTURE_LAYERS, PackAppearances, ResolvedAppearances, Textures,
-    Tint, TolerantAppearances, load_core_appearances, parse_core_appearances,
+    AppearanceEntry, FaceName, MAX_TEXTURE_LAYERS, PackAppearances, PackLooks, ResolvedAppearances,
+    Textures, Tint, TolerantAppearances, load_appearances, load_core_appearances,
+    parse_appearances, parse_core_appearances,
 };
 pub use blocks::{
-    BlockEntry, BlockTableError, Component, Family, HowResolved, LoadedPack, LocalFace,
-    MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, Permutation, Placed,
-    Resolution, Scope, ScriptParam, ShapeSpec, SupportSide, SupportSpec, UNKNOWN_BLOCK_COLOR,
-    LoadedPacks, PackSource, WorldBlocks, assign_block_ids, build_core_registry, load_core_pack,
+    BlockEntry, BlockTableError, Component, Family, HowResolved, LoadedPack, LoadedPacks,
+    LocalFace, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, PackSource,
+    Permutation, Placed, Resolution, Scope, ScriptParam, ShapeSpec, SupportSide, SupportSpec,
+    UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids, build_core_registry, load_core_pack,
     load_core_pack_with_sources, load_order, load_packs, scope, validate,
 };
 pub use character::{
@@ -56,7 +57,7 @@ pub use families::{
     FamilyError, FamilyFile, GENERATED_MARKER, GeneratedFile, Material, Override, Shape, expand,
     parse_family,
 };
-pub use listing::folder_listing;
+pub use listing::{folder_listing, pack_folders};
 pub use missing::{BadToken, ConsentToken, Detection, MissingBlock, MissingContent, TOKEN_LEN};
 pub use pack::{CORE_PACK_ID, Dependency, PackManifest, is_valid_pack_id, parse_manifest};
 pub use report::{
@@ -127,6 +128,16 @@ pub enum ContentError {
     },
     #[error("packs depend on each other in a cycle: {}", .0.join(", "))]
     DependencyCycle(Vec<String>),
+    /// `dir` as shown to the user (`content/stone_age`).
+    #[error("{dir}: the folder of pack `{id}` must be named `{id}`")]
+    PackFolder { dir: String, id: String },
+    /// An entry of the content folder that is no folder.
+    #[error("`{0}` in the content folder is not a pack: it holds only pack folders")]
+    NotAPack(String),
+    #[error("no loaded pack is a game (`game: true` in its `pack.ron`)")]
+    NoGamePack,
+    #[error("several loaded packs are games, choose one: {}", .0.join(", "))]
+    SeveralGamePacks(Vec<String>),
     /// `at` is the field's path in the file, such as `biomes[1].top`.
     #[error("{at}: no loaded pack defines block `{name}`")]
     UnknownBlock { at: String, name: String },
