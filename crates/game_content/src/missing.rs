@@ -3,13 +3,16 @@
 //! the table and the ids already removed (`world_meta`'s `removed_blocks`) from the world
 //! database, and decides with this what the world needs before it opens.
 //!
-//! Consent is bound to exactly what is removed: [`MissingContent::token`] is a short hash of
-//! the sorted missing keys, so a token given for one set never removes another.
+//! Consent is bound to exactly what is removed, in one world, once: [`MissingContent::token`]
+//! is a short hash of the world's folder id, the number of removals the world accepted so far
+//! and the sorted missing keys, so a token given for one set never removes another, nor the
+//! same set in another world, nor the same set again after a removal (a flag left in a
+//! service's command line, Forge 1.12's sticky flag, consents to nothing later).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use game_voxel::BlockId;
+use game_voxel::{BlockId, BlockRegistry};
 
 use crate::blocks::WorldBlocks;
 
@@ -69,10 +72,20 @@ impl MissingContent {
     /// dropped (it names nothing).
     #[must_use]
     pub fn detect(world: &WorldBlocks, removed: &BTreeSet<BlockId>) -> Detection {
-        let placeholders: BTreeMap<BlockId, &str> = world
-            .placeholders
+        Self::detect_in(&world.registry, &world.placeholders, removed)
+    }
+
+    /// [`MissingContent::detect`] from a world's registry and the keys of its placeholders
+    /// (what an opened world keeps of its [`WorldBlocks`]).
+    #[must_use]
+    pub fn detect_in(
+        registry: &BlockRegistry,
+        placeholder_keys: &[String],
+        removed: &BTreeSet<BlockId>,
+    ) -> Detection {
+        let placeholders: BTreeMap<BlockId, &str> = placeholder_keys
             .iter()
-            .filter_map(|key| Some((world.registry.id_of(key)?, key.as_str())))
+            .filter_map(|key| Some((registry.id_of(key)?, key.as_str())))
             .collect();
         let blocks = placeholders
             .iter()
@@ -90,7 +103,7 @@ impl MissingContent {
         let restored = removed
             .iter()
             .copied()
-            .filter(|&id| !still.contains(&id) && world.registry.name(id).is_some())
+            .filter(|&id| !still.contains(&id) && registry.name(id).is_some())
             .collect();
         Detection {
             missing: Self { blocks },
@@ -139,17 +152,18 @@ impl MissingContent {
             .collect()
     }
 
-    /// The token that consents to removing exactly this set: a hash of its keys, sorted, each
-    /// with its length (so no two sets share their bytes).
+    /// The token that consents to removing exactly this set from the world whose folder id is
+    /// `world`, after its `removals` accepted removals (module doc): a hash of those and the
+    /// keys, sorted, each text with its length (so no two inputs share their bytes).
     #[must_use]
-    pub fn token(&self) -> ConsentToken {
+    pub fn token(&self, world: &str, removals: u64) -> ConsentToken {
         let keys: BTreeSet<&str> = self.blocks.iter().map(|block| block.key.as_str()).collect();
         let mut hasher = blake3::Hasher::new();
         hasher.update(TOKEN_DOMAIN);
+        hash_text(&mut hasher, world);
+        hasher.update(&removals.to_le_bytes());
         for key in keys {
-            let len = u64::try_from(key.len()).unwrap_or(u64::MAX);
-            hasher.update(&len.to_le_bytes());
-            hasher.update(key.as_bytes());
+            hash_text(&mut hasher, key);
         }
         let hex = hasher.finalize().to_hex();
         ConsentToken(hex.as_str().get(..TOKEN_LEN).unwrap_or_default().to_owned())
@@ -177,10 +191,11 @@ impl ConsentToken {
         Ok(Self(text.to_ascii_lowercase()))
     }
 
-    /// Whether this token consents to removing `missing`, and only that.
+    /// Whether this token consents to removing `missing`, and only that, from the world
+    /// `world` after its `removals` removals ([`MissingContent::token`]).
     #[must_use]
-    pub fn matches(&self, missing: &MissingContent) -> bool {
-        !missing.is_empty() && *self == missing.token()
+    pub fn matches(&self, missing: &MissingContent, world: &str, removals: u64) -> bool {
+        !missing.is_empty() && *self == missing.token(world, removals)
     }
 
     #[must_use]
@@ -193,6 +208,13 @@ impl fmt::Display for ConsentToken {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
+}
+
+/// `text` into `hasher`, its length first.
+fn hash_text(hasher: &mut blake3::Hasher, text: &str) {
+    let len = u64::try_from(text.len()).unwrap_or(u64::MAX);
+    hasher.update(&len.to_le_bytes());
+    hasher.update(text.as_bytes());
 }
 
 /// The block name of a stored key (`ns:path[properties]`): what precedes its properties.

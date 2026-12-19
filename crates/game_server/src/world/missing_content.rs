@@ -19,15 +19,17 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use bevy::log::{debug, info, warn};
 use game_content::{BlockTableError, ConsentToken, MissingContent};
 use game_persistence::{
-    BackupCounts, BackupError, ChunkKey, DbError, MAX_CHUNK_KEYS_PAGE, MetaChange, MetaKey,
-    Outcome, Request, Rewrite, WorldProbe, remove_stale_backups,
+    BackupCounts, BackupError, DbError, MAX_CHUNK_KEYS_PAGE, MetaChange, MetaKey, Outcome, Request,
+    Rewrite, TMP_SUFFIX, WorldProbe, remove_stale_backups,
 };
-use game_voxel::{BlockId, BlockRegistry, CHUNK_FORMAT_VERSION, ChunkRevision, remove_blocks};
+use game_voxel::{
+    BlockFlags, BlockId, BlockRegistry, CHUNK_FORMAT_VERSION, ChunkRevision, remove_blocks,
+};
 use serde::{Deserialize, Serialize};
 
 use super::acquire::{Replayed, replay};
@@ -50,6 +52,13 @@ const BACKUP_KIND: &str = "missing-content";
 /// The format of the removal marker this build writes and reads.
 const MARKER_FORMAT: u32 = 1;
 
+/// The format of `removed_blocks` this build writes and reads.
+const REMOVED_FORMAT: u32 = 1;
+
+/// What a rewritten chunk costs a batch besides its bytes: the page its row touches at least
+/// (the world file's page size), so a batch of nearly empty chunks stays bounded too.
+const ROW_COST: usize = 4_096;
+
 /// How many missing blocks a message names before "and N more".
 const NAMED_BLOCKS: usize = 8;
 
@@ -68,6 +77,23 @@ struct Marker {
     skipped: u64,
 }
 
+/// What `world_meta`'s `removed_blocks` holds (JSON): how many removals the world accepted
+/// (part of every consent token, so a token never consents twice) and the ids they removed
+/// that are still placeholders.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Removed {
+    format: u32,
+    removals: u64,
+    ids: BTreeSet<u16>,
+}
+
+impl Removed {
+    fn ids(&self) -> BTreeSet<BlockId> {
+        self.ids.iter().copied().map(BlockId).collect()
+    }
+}
+
 /// What a world needs about its missing content, decided before its database is opened.
 #[derive(Debug)]
 pub struct RemovalPlan(Plan);
@@ -78,7 +104,7 @@ enum Plan {
     Nothing,
     /// Nothing missing, but `removed_blocks` named ids whose pack is back: written back
     /// without them.
-    Prune(BTreeSet<BlockId>),
+    Prune(Removed),
     /// Remove the marker's blocks: a fresh removal (backup just made) or one resumed.
     Remove { marker: Marker, resumed: bool },
 }
@@ -122,18 +148,27 @@ pub enum MissingContentError {
         key: &'static str,
         detail: String,
     },
-    #[error("{}", needs_consent(world, missing))]
+    #[error(
+        "{}: the world's {key} record was written by a newer build of the game: open the \
+         world with that build",
+        .path.display()
+    )]
+    Newer { path: PathBuf, key: &'static str },
+    #[error("{}", needs_consent(world, missing, token))]
     NeedsConsent {
         world: String,
         missing: MissingContent,
+        token: ConsentToken,
     },
     #[error(
-        "{}\nThe token given ({given}) is for another set of missing blocks.",
-        needs_consent(world, missing)
+        "{}\nThe token given ({given}) is not this one: it was printed for another set of \
+         blocks, another world, or before an earlier removal.",
+        needs_consent(world, missing, token)
     )]
     WrongToken {
         world: String,
         missing: MissingContent,
+        token: ConsentToken,
         given: ConsentToken,
     },
     #[error("backing up the world before removing its missing content: {0}")]
@@ -148,11 +183,14 @@ pub enum MissingContentError {
 }
 
 impl MissingContentError {
-    /// The missing content and its token, when consent is what the world needs.
+    /// The missing content and the token that consents to removing it, when consent is what
+    /// the world needs.
     #[must_use]
-    pub fn needs_consent_for(&self) -> Option<&MissingContent> {
+    pub fn needs_consent_for(&self) -> Option<(&MissingContent, &ConsentToken)> {
         match self {
-            Self::NeedsConsent { missing, .. } | Self::WrongToken { missing, .. } => Some(missing),
+            Self::NeedsConsent { missing, token, .. } | Self::WrongToken { missing, token, .. } => {
+                Some((missing, token))
+            }
             _ => None,
         }
     }
@@ -170,8 +208,14 @@ pub fn open_world_store(
     consent: Option<&ConsentToken>,
 ) -> Result<OpenedStore, MissingContentError> {
     let plan = check_missing_content(&opened, content, consent)?;
+    let resumed = matches!(plan.0, Plan::Remove { resumed: true, .. });
     let mut store = open_world_database(config, opened, content)?;
     apply_removal(plan, &mut store.world, config.removal_batch_bytes())?;
+    if resumed {
+        // A pack lost between the crash and this start is missing content of its own: never
+        // opened as placeholders without asking.
+        still_missing(&mut store.world)?;
+    }
     Ok(store)
 }
 
@@ -193,15 +237,24 @@ pub fn check_missing_content(
         return Ok(RemovalPlan(Plan::Nothing));
     };
     let backups = opened.dir.join(BACKUPS_DIR);
-    for stale in remove_stale_backups(&backups)? {
+    let marker = match probe.meta(MetaKey::ContentRemoval).map_err(probe_error)? {
+        Some(text) => Some(parse_marker(&text).map_err(|e| e.at(&path, MetaKey::ContentRemoval))?),
+        None => None,
+    };
+    let keep: Vec<&str> = marker.iter().map(|m| m.backup.as_str()).collect();
+    for stale in remove_stale_backups(&backups, &keep)? {
         info!(folder = %stale.display(), "removed an unfinished backup (a crash during it)");
     }
-    if let Some(text) = probe.meta(MetaKey::ContentRemoval).map_err(probe_error)? {
-        let marker = parse_marker(&text).map_err(|detail| MissingContentError::Damaged {
-            path: path.clone(),
-            key: MetaKey::ContentRemoval.as_str(),
-            detail,
-        })?;
+    if let Some(marker) = marker {
+        if !backups.join(&marker.backup).join(DATABASE_FILE).is_file() {
+            warn!(
+                backup = %marker.backup,
+                folder = %backups.display(),
+                "THE BACKUP OF THIS REMOVAL IS MISSING (a power cut, or deleted by hand): the \
+                 removal the player accepted resumes without it; a folder ending in .tmp of \
+                 that name, if any, holds what was written of it"
+            );
+        }
         info!(
             blocks = marker.blocks.len(),
             backup = %marker.backup,
@@ -220,7 +273,7 @@ pub fn check_missing_content(
             source,
         }
     })?;
-    let detection = MissingContent::detect(&blocks, &removed);
+    let detection = MissingContent::detect(&blocks, &removed.ids());
     if detection.missing.is_empty() {
         ignore_consent(consent);
         probe.close().map_err(probe_error)?;
@@ -230,20 +283,31 @@ pub fn check_missing_content(
                 "blocks removed earlier are defined again: their ids are no longer removed"
             );
         }
-        return Ok(RemovalPlan(if detection.removed == removed {
+        return Ok(RemovalPlan(if detection.removed == removed.ids() {
             Plan::Nothing
         } else {
-            Plan::Prune(detection.removed)
+            Plan::Prune(Removed {
+                ids: detection.removed.iter().map(|id| id.0).collect(),
+                ..removed
+            })
         }));
     }
     let world = opened.meta.name.clone();
     let missing = detection.missing;
+    let token = missing.token(&folder_id(&opened.dir), removed.removals);
     match consent {
-        None => return Err(MissingContentError::NeedsConsent { world, missing }),
-        Some(given) if !given.matches(&missing) => {
+        None => {
+            return Err(MissingContentError::NeedsConsent {
+                world,
+                missing,
+                token,
+            });
+        }
+        Some(given) if *given != token => {
             return Err(MissingContentError::WrongToken {
                 world,
                 missing,
+                token,
                 given: given.clone(),
             });
         }
@@ -253,7 +317,7 @@ pub fn check_missing_content(
         path: opened.dir.join(WORLD_FILE),
         source,
     })?;
-    let name = format!("{}-{BACKUP_KIND}", stamp(&utc_now()));
+    let name = free_name(&backups, &format!("{}-{BACKUP_KIND}", stamp(&utc_now())));
     let backup = probe.back_up(&backups, &name, |counts| {
         vec![
             (WORLD_FILE.to_owned(), world_ron),
@@ -332,6 +396,7 @@ fn remove(
     world: &mut LoadedWorld,
     batch_bytes: usize,
 ) -> Result<RemovalReport, String> {
+    let registry = &world.registry;
     let client = &mut world.database.0;
     let loads = &world.loads.0;
     if !resumed {
@@ -344,24 +409,25 @@ fn remove(
         chunks_skipped: marker.skipped,
         ..RemovalReport::default()
     };
-    let mut after = match marker.cursor {
-        Some(raw) => Some(cursor_key(raw)?),
-        None => None,
-    };
+    let mut after = marker.cursor;
     let mut batch = Vec::new();
     let mut bytes = 0usize;
     loop {
-        let keys = match client.call_blocking(Request::ChunkKeys {
+        let page = match client.call_blocking(Request::ChunkKeys {
             after,
             limit: MAX_CHUNK_KEYS_PAGE,
         }) {
-            Ok(Outcome::ChunkKeys(keys)) => keys,
+            Ok(Outcome::ChunkKeys(page)) => page,
             Ok(other) => return Err(format!("unexpected answer {other:?}")),
             Err(e) => return Err(format!("listing chunks: {e}")),
         };
-        let last_page = keys.len() < MAX_CHUNK_KEYS_PAGE as usize;
-        for key in keys {
-            after = Some(key);
+        let last_page = page.rows < MAX_CHUNK_KEYS_PAGE as usize;
+        if !page.invalid.is_empty() {
+            debug!(rows = ?page.invalid, "chunk rows whose key is no chunk of the world skipped");
+            report.chunks_skipped += page.invalid.len() as u64;
+        }
+        after = page.last.or(after);
+        for key in page.keys {
             let stored = match loads.load_blocking(key) {
                 Ok(Some(stored)) => stored,
                 // Listed a moment ago: gone only if the file changed under us.
@@ -392,6 +458,7 @@ fn remove(
             let checkpoint = checkpoint_from(&message)
                 .ok_or_else(|| format!("chunk {:?} makes no checkpoint", key.pos()))?;
             bytes = bytes
+                .saturating_add(ROW_COST)
                 .saturating_add(checkpoint.blob.bytes().len())
                 .saturating_add(checkpoint.parts.as_ref().map_or(0, |p| p.bytes().len()));
             batch.push(checkpoint);
@@ -416,11 +483,17 @@ fn remove(
         }
     }
     let mut removed = match client.meta_blocking(MetaKey::RemovedBlocks) {
-        Ok(Some(text)) => parse_removed(&text)?,
-        Ok(None) => BTreeSet::new(),
+        Ok(Some(text)) => parse_removed(&text).map_err(|e| e.to_string())?,
+        Ok(None) => Removed::default(),
         Err(e) => return Err(format!("reading removed_blocks: {e}")),
     };
-    removed.extend(ids);
+    // Ids whose pack came back since they were removed are no longer removed (their blocks may
+    // be placed again: losing the pack again must ask again).
+    removed
+        .ids
+        .retain(|&id| registry.is(BlockId(id), BlockFlags::UNKNOWN));
+    removed.ids.extend(ids.iter().map(|id| id.0));
+    removed.removals = removed.removals.saturating_add(1);
     commit(
         client,
         batch,
@@ -451,10 +524,7 @@ fn commit(
 }
 
 /// `removed_blocks` read from the probe (absent: none).
-fn read_removed(
-    probe: &mut WorldProbe,
-    path: &std::path::Path,
-) -> Result<BTreeSet<BlockId>, MissingContentError> {
+fn read_removed(probe: &mut WorldProbe, path: &Path) -> Result<Removed, MissingContentError> {
     let text = probe
         .meta(MetaKey::RemovedBlocks)
         .map_err(|source| MissingContentError::Probe {
@@ -462,28 +532,62 @@ fn read_removed(
             source,
         })?;
     match text {
-        Some(text) => parse_removed(&text).map_err(|detail| MissingContentError::Damaged {
-            path: path.to_owned(),
-            key: MetaKey::RemovedBlocks.as_str(),
-            detail,
-        }),
-        None => Ok(BTreeSet::new()),
+        Some(text) => parse_removed(&text).map_err(|e| e.at(path, MetaKey::RemovedBlocks)),
+        None => Ok(Removed::default()),
     }
 }
 
-fn parse_marker(text: &str) -> Result<Marker, String> {
-    let marker: Marker = serde_json::from_str(text).map_err(|e| e.to_string())?;
+/// Why a `world_meta` record of this module cannot be read.
+#[derive(Debug)]
+enum RecordError {
+    /// A format this build does not know, but a newer one may: never called damaged.
+    Newer,
+    Damaged(String),
+}
+
+impl RecordError {
+    fn at(self, path: &Path, key: MetaKey) -> MissingContentError {
+        let path = path.to_owned();
+        let key = key.as_str();
+        match self {
+            Self::Newer => MissingContentError::Newer { path, key },
+            Self::Damaged(detail) => MissingContentError::Damaged { path, key, detail },
+        }
+    }
+}
+
+impl std::fmt::Display for RecordError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Newer => f.write_str("written by a newer build"),
+            Self::Damaged(detail) => f.write_str(detail),
+        }
+    }
+}
+
+/// The format a record declares, read before the rest (a newer one may hold other fields).
+fn format_of(text: &str) -> Result<u32, RecordError> {
+    #[derive(Deserialize)]
+    struct Format {
+        format: u32,
+    }
+    serde_json::from_str::<Format>(text)
+        .map(|f| f.format)
+        .map_err(|e| RecordError::Damaged(e.to_string()))
+}
+
+fn parse_marker(text: &str) -> Result<Marker, RecordError> {
+    let format = format_of(text)?;
+    if format > MARKER_FORMAT {
+        return Err(RecordError::Newer);
+    }
+    let marker: Marker =
+        serde_json::from_str(text).map_err(|e| RecordError::Damaged(e.to_string()))?;
     if marker.format != MARKER_FORMAT {
-        return Err(format!(
-            "format {} (this build reads {MARKER_FORMAT})",
-            marker.format
-        ));
+        return Err(RecordError::Damaged(format!("format {}", marker.format)));
     }
     if marker.blocks.is_empty() || marker.blocks.iter().any(|&(id, _)| id == 0) {
-        return Err("it names no block, or air".to_owned());
-    }
-    if let Some(raw) = marker.cursor {
-        cursor_key(raw)?;
+        return Err(RecordError::Damaged("it names no block, or air".to_owned()));
     }
     Ok(marker)
 }
@@ -493,21 +597,62 @@ fn marker_text(marker: &Marker) -> String {
     serde_json::to_string(marker).unwrap_or_default()
 }
 
-fn cursor_key(raw: i64) -> Result<ChunkKey, String> {
-    ChunkKey::from_raw(raw).ok_or_else(|| format!("cursor {raw} is no chunk key"))
-}
-
-fn parse_removed(text: &str) -> Result<BTreeSet<BlockId>, String> {
-    let ids: Vec<u16> = serde_json::from_str(text).map_err(|e| e.to_string())?;
-    if ids.contains(&0) {
-        return Err("air is never removed".to_owned());
+fn parse_removed(text: &str) -> Result<Removed, RecordError> {
+    let format = format_of(text)?;
+    if format > REMOVED_FORMAT {
+        return Err(RecordError::Newer);
     }
-    Ok(ids.into_iter().map(BlockId).collect())
+    let removed: Removed =
+        serde_json::from_str(text).map_err(|e| RecordError::Damaged(e.to_string()))?;
+    if removed.format != REMOVED_FORMAT || removed.ids.contains(&0) {
+        return Err(RecordError::Damaged(
+            "an unknown format, or air removed".to_owned(),
+        ));
+    }
+    Ok(removed)
 }
 
-fn removed_text(removed: &BTreeSet<BlockId>) -> String {
-    let ids: Vec<u16> = removed.iter().map(|id| id.0).collect();
-    serde_json::to_string(&ids).unwrap_or_default()
+fn removed_text(removed: &Removed) -> String {
+    serde_json::to_string(&Removed {
+        format: REMOVED_FORMAT,
+        ..removed.clone()
+    })
+    .unwrap_or_default()
+}
+
+/// The world's folder id (`worlds_dir/<id>`): what a consent token is bound to.
+fn folder_id(dir: &Path) -> String {
+    dir.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// After a resumed removal: the world's missing content now, which needs consent of its own.
+fn still_missing(world: &mut LoadedWorld) -> Result<(), MissingContentError> {
+    let path = world.dir.join(DATABASE_FILE);
+    let removed = match world.database.0.meta_blocking(MetaKey::RemovedBlocks) {
+        Ok(Some(text)) => parse_removed(&text).map_err(|e| e.at(&path, MetaKey::RemovedBlocks))?,
+        Ok(None) => Removed::default(),
+        Err(e) => {
+            return Err(MissingContentError::Removal {
+                path,
+                detail: e.to_string(),
+            });
+        }
+    };
+    let detection =
+        MissingContent::detect_in(&world.registry, &world.report.placeholders, &removed.ids());
+    if detection.missing.is_empty() {
+        return Ok(());
+    }
+    let token = detection
+        .missing
+        .token(&folder_id(&world.dir), removed.removals);
+    Err(MissingContentError::NeedsConsent {
+        world: world.meta.name.clone(),
+        missing: detection.missing,
+        token,
+    })
 }
 
 /// A consent token given for a world with nothing missing: ignored, said once (ADR 0037: a
@@ -516,6 +661,21 @@ fn ignore_consent(consent: Option<&ConsentToken>) {
     if consent.is_some() {
         warn!("a removal token was given but nothing is missing from this world: ignored");
     }
+}
+
+/// `base`, or `base-2`, `base-3`... the first name no backup folder (finished or not) has: two
+/// removals within one second never collide.
+fn free_name(backups: &Path, base: &str) -> String {
+    let taken = |name: &str| {
+        backups.join(name).exists() || backups.join(format!("{name}{TMP_SUFFIX}")).exists()
+    };
+    let mut name = base.to_owned();
+    let mut suffix = 2u32;
+    while taken(&name) {
+        name = format!("{base}-{suffix}");
+        suffix = suffix.saturating_add(1);
+    }
+    name
 }
 
 /// `20261219-153000` from `2026-12-19T15:30:00Z`.
@@ -551,7 +711,7 @@ fn manifest(missing: &MissingContent, counts: &BackupCounts) -> String {
 
 /// What a person reads when a world needs consent: the packs, a few blocks, the consequence,
 /// and the dedicated server's command.
-fn needs_consent(world: &str, missing: &MissingContent) -> String {
+fn needs_consent(world: &str, missing: &MissingContent, token: &ConsentToken) -> String {
     let packs: Vec<String> = missing
         .packs()
         .into_iter()
@@ -572,8 +732,7 @@ fn needs_consent(world: &str, missing: &MissingContent) -> String {
         text,
         ".\nEnable those packs and start again, or remove the blocks: they become air, after \
          a backup of the world in its {BACKUPS_DIR} folder.\nDedicated server: start it with \
-         --remove-missing-content={}",
-        missing.token()
+         --remove-missing-content={token}"
     );
     text
 }

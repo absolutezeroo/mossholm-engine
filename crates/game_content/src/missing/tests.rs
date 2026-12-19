@@ -108,7 +108,7 @@ fn a_token_names_exactly_one_set() {
     let world = world_without_mods();
     let all = MissingContent::detect(&world, &BTreeSet::new()).missing;
     let fewer = MissingContent::detect(&world, &ids(&[5])).missing;
-    let token = all.token();
+    let token = all.token("w", 0);
     assert_eq!(token.as_str().len(), TOKEN_LEN);
     assert!(
         token
@@ -116,9 +116,12 @@ fn a_token_names_exactly_one_set() {
             .bytes()
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
     );
-    assert!(token.matches(&all));
-    assert!(!token.matches(&fewer));
-    assert_ne!(fewer.token(), token);
+    assert!(token.matches(&all, "w", 0));
+    // Another world, or the same one after a removal: another token.
+    assert!(!token.matches(&all, "v", 0));
+    assert!(!token.matches(&all, "w", 1));
+    assert!(!token.matches(&fewer, "w", 0));
+    assert_ne!(fewer.token("w", 0), token);
     // The same set gives the same token, whatever its ids.
     let table = rows(&[
         AIR_NAME,
@@ -132,25 +135,25 @@ fn a_token_names_exactly_one_set() {
     assert_eq!(
         MissingContent::detect(&shuffled, &BTreeSet::new())
             .missing
-            .token(),
+            .token("w", 0),
         token
     );
     // No token consents to removing nothing.
-    assert!(!token.matches(&MissingContent::default()));
+    assert!(!token.matches(&MissingContent::default(), "w", 0));
 }
 
 /// Pinned: a token printed by one build must be accepted by the next.
 #[test]
 fn the_token_is_pinned() {
     let missing = MissingContent::detect(&world_without_mods(), &BTreeSet::new()).missing;
-    assert_eq!(missing.token().as_str(), "e0c3468f9e13");
+    assert_eq!(missing.token("default", 2).as_str(), "2c47d1e0027e");
 }
 
 #[test]
 fn a_typed_token_is_read_leniently_and_checked_strictly() {
     let token = MissingContent::detect(&world_without_mods(), &BTreeSet::new())
         .missing
-        .token();
+        .token("w", 0);
     let typed = format!("  {}\n", token.as_str().to_ascii_uppercase());
     assert_eq!(ConsentToken::parse(&typed), Ok(token.clone()));
     for bad in ["", "abc", "0123456789abc", "0123456789ag", "01234 6789ab"] {

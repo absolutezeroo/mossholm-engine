@@ -9,30 +9,40 @@ use sqlx::{Sqlite, Transaction};
 
 use super::{Database, chunks, rollback};
 use crate::chunk::{ChunkKey, SavedChunk};
-use crate::request::{MAX_CHUNK_KEYS_PAGE, MetaChange};
+use crate::request::{ChunkKeyPage, MAX_CHUNK_KEYS_PAGE, MetaChange};
 use crate::{DbError, Rewrite, failpoints};
 
 #[cfg(test)]
 mod tests;
 
 impl Database {
-    /// The keys of saved chunks after `after`, in key order, at most `limit` (capped).
+    /// The saved chunks' keys after the stored value `after`, in key order, at most `limit`
+    /// rows (capped): a row that is no chunk key is listed apart, never an error for the page.
     pub(crate) async fn chunk_keys(
         &self,
-        after: Option<ChunkKey>,
+        after: Option<i64>,
         limit: u32,
-    ) -> Result<Vec<ChunkKey>, DbError> {
+    ) -> Result<ChunkKeyPage, DbError> {
         let limit = i64::from(limit.min(MAX_CHUNK_KEYS_PAGE));
-        let keys = sqlx::query_scalar::<_, i64>(
+        let raw = sqlx::query_scalar::<_, i64>(
             "SELECT key FROM chunk WHERE ?1 IS NULL OR key > ?1 ORDER BY key LIMIT ?2",
         )
-        .bind(after.map(ChunkKey::get))
+        .bind(after)
         .bind(limit)
         .fetch_all(&self.writer)
         .await?;
-        keys.into_iter()
-            .map(|raw| ChunkKey::from_db("chunk", raw))
-            .collect()
+        let mut page = ChunkKeyPage {
+            last: raw.last().copied(),
+            rows: raw.len(),
+            ..ChunkKeyPage::default()
+        };
+        for value in raw {
+            match ChunkKey::from_raw(value) {
+                Some(key) => page.keys.push(key),
+                None => page.invalid.push(value),
+            }
+        }
+        Ok(page)
     }
 
     /// Commits `rewrite` in one `BEGIN IMMEDIATE` transaction: its checkpoints (each row

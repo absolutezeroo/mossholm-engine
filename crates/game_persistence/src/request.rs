@@ -59,6 +59,18 @@ pub struct Rewrite {
     pub meta: Vec<MetaChange>,
 }
 
+/// One page of [`Request::ChunkKeys`]: the rows read, those that are chunk keys and those that
+/// are not (a damaged row: counted by the caller, never a reason to stop the walk), and the
+/// stored value of the last row read, where the next page starts (`None`: the page was empty).
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct ChunkKeyPage {
+    pub keys: Vec<ChunkKey>,
+    pub invalid: Vec<i64>,
+    pub last: Option<i64>,
+    /// Rows read (keys and invalid ones together): fewer than asked means the walk is over.
+    pub rows: usize,
+}
+
 /// The most keys one [`Request::ChunkKeys`] answers.
 pub const MAX_CHUNK_KEYS_PAGE: u32 = 4_096;
 
@@ -83,10 +95,11 @@ pub enum Request {
     /// [`Outcome::TickCommitted`] with the checkpoints now on disk. A failure writes nothing
     /// of the tick.
     CommitTick(TickBatch),
-    /// The keys of saved chunks after `after` (from the first when `None`), in key order, at
-    /// most `limit` (capped at [`MAX_CHUNK_KEYS_PAGE`]): a walk over every saved chunk, one
-    /// page per request. [`Outcome::ChunkKeys`].
-    ChunkKeys { after: Option<ChunkKey>, limit: u32 },
+    /// The saved chunks' keys after the stored value `after` (from the first when `None`), in
+    /// key order, at most `limit` rows (capped at [`MAX_CHUNK_KEYS_PAGE`]): a walk over every
+    /// saved chunk, one page per request, resumed from [`ChunkKeyPage::last`].
+    /// [`Outcome::ChunkKeys`].
+    ChunkKeys { after: Option<i64>, limit: u32 },
     /// Writes a [`Rewrite`] in one transaction: [`Outcome::Rewritten`] with its checkpoints.
     /// Refused while the journal is halted; a failure writes nothing (and halts nothing: it is
     /// no tick).
@@ -103,7 +116,7 @@ pub enum Outcome {
     Flushed,
     /// The checkpoints of a [`Request::CommitTick`], each at the exact revision saved.
     TickCommitted(Vec<SavedChunk>),
-    ChunkKeys(Vec<ChunkKey>),
+    ChunkKeys(ChunkKeyPage),
     /// The checkpoints of a [`Request::Rewrite`], each at the exact revision saved.
     Rewritten(Vec<SavedChunk>),
 }

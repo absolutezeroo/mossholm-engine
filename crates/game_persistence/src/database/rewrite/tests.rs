@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::test_support::{
-    TempDir, block_on, commit, edit, execute, key, open, uniform_checkpoint,
+    TempDir, Value, block_on, commit, edit, execute, key, open, uniform_checkpoint,
 };
 use crate::{MetaKey, Outcome, Request, TickBatch};
 
@@ -69,27 +69,46 @@ fn the_saved_chunks_are_walked_page_by_page_in_key_order() {
         saved_chunks(&db).await;
         let mut expected: Vec<ChunkKey> = (0..6).map(key).collect();
         expected.sort();
+        // A damaged row whose key is no chunk of the world: listed apart, the walk goes on.
+        let bad = i64::MAX - 1;
+        assert!(ChunkKey::from_raw(bad).is_none());
+        execute(
+            &db,
+            "INSERT INTO chunk (key, format, codec, dict_id, revision, data, parts_codec, parts) \
+             SELECT ?1, format, codec, dict_id, revision, data, parts_codec, parts \
+             FROM chunk WHERE key = ?2",
+            vec![Value::Int(bad), Value::Int(key(0).get())],
+        )
+        .await
+        .unwrap();
         let mut walked = Vec::new();
+        let mut invalid = Vec::new();
         let mut after = None;
         loop {
             let page = db.chunk_keys(after, 4).await.unwrap();
-            assert!(page.len() <= 4);
-            let Some(&last) = page.last() else { break };
-            walked.extend(page);
+            assert!(page.rows <= 4);
+            assert_eq!(page.rows, page.keys.len() + page.invalid.len());
+            let Some(last) = page.last else { break };
+            walked.extend(page.keys);
+            invalid.extend(page.invalid);
             after = Some(last);
         }
         assert_eq!(walked, expected);
-        assert!(db.chunk_keys(None, 0).await.unwrap().is_empty());
+        assert_eq!(invalid, [bad]);
+        assert_eq!(db.chunk_keys(None, 0).await.unwrap().rows, 0);
         // Past the cap, one page still answers.
-        assert_eq!(db.chunk_keys(None, u32::MAX).await.unwrap(), expected);
+        assert_eq!(db.chunk_keys(None, u32::MAX).await.unwrap().keys, expected);
         let through_request = db
             .handle(Request::ChunkKeys {
-                after: Some(expected[3]),
+                after: Some(expected[3].get()),
                 limit: 10,
             })
             .await
             .unwrap();
-        assert_eq!(through_request, Outcome::ChunkKeys(expected[4..].to_vec()));
+        let Outcome::ChunkKeys(page) = through_request else {
+            panic!("{through_request:?}")
+        };
+        assert_eq!(page.keys, expected[4..].to_vec());
     });
 }
 

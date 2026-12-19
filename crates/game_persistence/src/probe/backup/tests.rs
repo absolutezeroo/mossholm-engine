@@ -177,14 +177,18 @@ fn a_stale_backup_folder_is_removed_and_the_next_backup_made() {
     // Not ours: a .tmp folder holding a folder, and a finished backup.
     fs::create_dir_all(backups.join("foreign.tmp").join("inside")).unwrap();
     fs::create_dir_all(backups.join("done")).unwrap();
+    // The unrenamed backup a removal under way names: kept.
+    fs::create_dir_all(backups.join("kept.tmp")).unwrap();
+    fs::write(backups.join("kept.tmp").join(BACKUP_DATABASE), b"whole").unwrap();
     assert_eq!(
-        remove_stale_backups(&backups).unwrap(),
+        remove_stale_backups(&backups, &["kept"]).unwrap(),
         std::slice::from_ref(&stale)
     );
     assert!(!stale.exists());
     assert!(backups.join("foreign.tmp").exists() && backups.join("done").exists());
+    assert!(backups.join("kept.tmp").join(BACKUP_DATABASE).is_file());
     assert!(
-        remove_stale_backups(&temp.0.join("none"))
+        remove_stale_backups(&temp.0.join("none"), &[])
             .unwrap()
             .is_empty()
     );

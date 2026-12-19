@@ -48,9 +48,11 @@ Chosen option: **3**, the owner's decision of 2026-12-19.
   blocks from <packs>"; Play opens a panel naming the packs and a few blocks, saying they become
   air and that a backup is made, with "Back up and remove" and "Cancel" (no "play anyway").
   Dedicated server: it refuses to start, lists the missing content and prints the one command
-  that consents, `--remove-missing-content=<token>`, the token a short hash of the sorted
-  missing names. A token for another set is refused; with nothing missing it is ignored with a
-  warning. The option is **an action, not a setting**: command line only, never in
+  that consents, `--remove-missing-content=<token>`, the token a short hash of the world's
+  folder id, the number of removals it accepted so far and the sorted missing names (review of
+  2026-12-19: bound to the set alone, a flag left in a service's command line consented again
+  to the same set lost again, Forge 1.12's sticky flag). A token for another set, another
+  world or an earlier removal is refused; with nothing missing it is ignored with a warning. The option is **an action, not a setting**: command line only, never in
   `server.ron` nor a `VOXEL_*` variable (so ADR 0020's layering does not apply), and a server
   never waits on a console prompt.
 - **Backup** first, on a read-only connection, before the database is migrated or written:

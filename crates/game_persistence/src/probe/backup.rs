@@ -95,9 +95,14 @@ impl WorldProbe {
         }
         fs::create_dir_all(backups).map_err(io_at(backups))?;
         fs::create_dir(&tmp).map_err(io_at(&tmp))?;
-        match self.write_backup(&tmp, files) {
+        let written = self
+            .write_backup(&tmp, files)
+            // Its entries durable before the rename makes the folder count as complete.
+            .and_then(|counts| sync_dir(&tmp).map(|()| counts));
+        match written {
+            // The rename made durable before anything is written to the world.
             Ok(counts) => match retry(|| fs::rename(&tmp, &folder)) {
-                Ok(()) => Ok(Backup { folder, counts }),
+                Ok(()) => sync_dir(backups).map(|()| Backup { folder, counts }),
                 Err(source) => Err(discard(
                     &tmp,
                     BackupError::Io {
@@ -160,9 +165,11 @@ impl WorldProbe {
 }
 
 /// Deletes every stale backup folder in `backups` (a name ending in [`TMP_SUFFIX`], holding
-/// files only: a crash mid-backup), returning them. A `.tmp` folder holding a folder is not
-/// one of ours: left alone. No `backups` folder: nothing to do.
-pub fn remove_stale_backups(backups: &Path) -> Result<Vec<PathBuf>, BackupError> {
+/// files only: a crash mid-backup), returning them, except the `.tmp` folders of the backups
+/// named in `keep` (a removal under way names its backup: if a crash left it unrenamed, it is
+/// the only one there is). A `.tmp` folder holding a folder is not one of ours: left alone. No
+/// `backups` folder: nothing to do.
+pub fn remove_stale_backups(backups: &Path, keep: &[&str]) -> Result<Vec<PathBuf>, BackupError> {
     let entries = match fs::read_dir(backups) {
         Ok(entries) => entries,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -172,7 +179,12 @@ pub fn remove_stale_backups(backups: &Path) -> Result<Vec<PathBuf>, BackupError>
     for entry in entries {
         let entry = entry.map_err(io_at(backups))?;
         let path = entry.path();
-        let stale = entry.file_name().to_string_lossy().ends_with(TMP_SUFFIX)
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let kept = name
+            .strip_suffix(TMP_SUFFIX)
+            .is_some_and(|base| keep.contains(&base));
+        let stale = name.ends_with(TMP_SUFFIX)
+            && !kept
             && entry.file_type().map_err(io_at(&path))?.is_dir();
         if !stale || !holds_files_only(&path)? {
             continue;
@@ -245,6 +257,19 @@ fn sync(path: &Path) -> Result<(), BackupError> {
         .open(path)
         .and_then(|file| file.sync_all())
         .map_err(io_at(path))
+}
+
+/// Makes a folder's entries (files created, a folder renamed) durable: on Unix a new
+/// directory entry reaches the disk only when the directory is flushed, as SQLite does for its
+/// journal. Windows has no such call (NTFS journals its metadata).
+fn sync_dir(dir: &Path) -> Result<(), BackupError> {
+    #[cfg(unix)]
+    File::open(dir)
+        .and_then(|folder| folder.sync_all())
+        .map_err(io_at(dir))?;
+    #[cfg(not(unix))]
+    let _ = dir;
+    Ok(())
 }
 
 /// Whether `folder` holds plain files only.

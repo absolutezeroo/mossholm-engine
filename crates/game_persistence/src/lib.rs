@@ -47,7 +47,8 @@ pub use probe::{
     remove_stale_backups,
 };
 pub use request::{
-    MAX_CHUNK_KEYS_PAGE, MetaChange, MetaKey, Outcome, Reply, Request, RequestId, Rewrite,
+    ChunkKeyPage, MAX_CHUNK_KEYS_PAGE, MetaChange, MetaKey, Outcome, Reply, Request, RequestId,
+    Rewrite,
 };
 pub use settings::{
     DEFAULT_BUSY_TIMEOUT_MS, DEFAULT_CHECKPOINT_INTERVAL_SECS, DEFAULT_JOURNAL_SIZE_LIMIT_MIB,

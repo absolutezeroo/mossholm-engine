@@ -28,7 +28,11 @@ fn main() -> anyhow::Result<()> {
     // `--remove-missing-content=<token>` (ADR 0037) is an action, never a setting: the command
     // line only, bound to the exact missing blocks the token was printed for.
     let mut consent = None;
-    for argument in std::env::args().skip(1) {
+    for argument in std::env::args_os().skip(1) {
+        // `args` would panic on an argument that is not Unicode (INV-03).
+        let Some(argument) = argument.to_str().map(str::to_owned) else {
+            anyhow::bail!("an argument is not valid Unicode: {}", argument.display());
+        };
         if argument == "--print-config-template" {
             std::io::stdout().write_all(ServerConfig::template()?.as_bytes())?;
             return Ok(());
