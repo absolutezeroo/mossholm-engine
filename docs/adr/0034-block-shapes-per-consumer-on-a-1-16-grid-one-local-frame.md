@@ -220,7 +220,7 @@ blocks, fences of different groups do not join, gates wait for an interaction ed
 ## Open points and references
 
 - Partial-face occlusion masks (deferred: full faces only in B3).
-- Step-up and stairs' comfort (ADR 0008 defers auto step-up; a separate prototype).
+- Step-up and stairs' comfort: decided in ADR 0008's amendment of 2026-12-19 (step-up onto box tops within 9/16 block, never a connected block; a ground snap going down).
 - Liquids sharing a cell with a block (ADR 0017): not in B3.
 - Light through partial shapes: ADR of B4.
 - Research: `reports/Block system.md` (shapes section, sources: Minecraft hitboxes and

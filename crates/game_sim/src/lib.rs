@@ -21,15 +21,15 @@ pub use edit::{
 pub use game_protocol::PlaceAim;
 pub use physics::collision::{
     Collide, MoveResult, RISE, block_collides, collision_in, move_aabb, overlaps_solid,
-    rising_cells,
+    rising_cells, step_up,
 };
 pub use physics::movement::{PlayerInput, PrevSimPos, SimPos, SimVel, player_bundle};
 pub use physics::player::{
     AIR_ACCEL, AIR_MOMENTUM, COYOTE_TICKS, FLY_ACCEL, FLY_MOMENTUM, FLY_SPEED_FACTORS,
     FLY_SPEED_MAX, FLY_SPEED_MIN, FLY_SPRINT_ACCEL, FLY_VERTICAL_ACCEL, GRAVITY, GROUND_MOMENTUM,
     JUMP_BUFFER_TICKS, JUMP_VELOCITY, MoveAbilities, MoveState, PLAYER_HALF_WIDTH, PLAYER_HEIGHT,
-    PlayerState, SNEAK_ACCEL, SPRINT_ACCEL, TERMINAL_FALL_SPEED, VERTICAL_DRAG, WALK_ACCEL,
-    fly_speed_factor, fly_speed_level, player_aabb, step_player,
+    PlayerState, SNEAK_ACCEL, SPRINT_ACCEL, STEP_HEIGHT, TERMINAL_FALL_SPEED, VERTICAL_DRAG,
+    WALK_ACCEL, fly_speed_factor, fly_speed_level, player_aabb, step_player,
 };
 pub use physics::trig::{cos_q16, sin_q16};
 pub use placement::{STEEP_PITCH, look_quarter, placement_state};

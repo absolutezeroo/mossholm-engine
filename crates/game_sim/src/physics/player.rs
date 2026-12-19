@@ -27,7 +27,7 @@ use game_voxel::{Aabb, BlockRegistry, SubBlockPos};
 use serde::{Deserialize, Serialize};
 
 use crate::VoxelWorld;
-use crate::physics::collision::{Collide, move_aabb, overlaps_solid};
+use crate::physics::collision::{Collide, move_aabb, overlaps_solid, step_up};
 use crate::physics::trig::{Q16_ONE, cos_q16, sin_q16};
 
 /// Half of the player box width on X and Z: 0.6 block wide = 2457.6 units, rounded to 2458.
@@ -67,6 +67,10 @@ pub(crate) const VELOCITY_EPSILON: i32 = 8;
 pub const COYOTE_TICKS: u8 = 3;
 /// Ticks a jump press is remembered while it cannot be performed, press tick included (133 ms).
 pub const JUMP_BUFFER_TICKS: u8 = 4;
+/// Highest rise a walker steps onto without jumping (ADR 0008 amendment of 2026-12-19, the
+/// owner's choice): 9/16 block, slabs and stairs and a thin layer on a slab, never a full
+/// block. A simulation constant (client and server must agree), not a setting.
+pub const STEP_HEIGHT: i32 = 9 * game_voxel::SUB_BLOCK_UNITS / 16;
 /// `1/√2` in Q16: a diagonal wish direction is not longer than a straight one.
 pub(crate) const INV_SQRT_2: i32 = 46_341;
 
@@ -248,6 +252,19 @@ pub fn step_player(
     world: &VoxelWorld,
     registry: &BlockRegistry,
 ) {
+    step_player_with(state, input, world, registry, STEP_HEIGHT);
+}
+
+/// [`step_player`] with `step_height` instead of [`STEP_HEIGHT`] (0: no step-up), for tests
+/// comparing both.
+pub(crate) fn step_player_with(
+    state: &mut PlayerState,
+    input: MoveInput,
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    step_height: i32,
+) {
+    let was_on_ground = state.movement.on_ground;
     let mut next = *state;
     let mut buttons = input.buttons & MoveInput::ALL_BUTTONS;
     if !next.abilities.fly {
@@ -284,6 +301,7 @@ pub fn step_player(
     next.movement.prev_buttons = buttons;
     next.movement.prev_modes = modes;
     let (wish_x, wish_z) = wish_direction(input.yaw, buttons);
+    let mut jumped = false;
     if flying {
         // A jump buffered or allowed before taking off must not fire after landing.
         next.movement.jump_buffer_ticks = 0;
@@ -306,16 +324,28 @@ pub fn step_player(
         next.vel.z = damp(next.vel.z, FLY_MOMENTUM) + mul_q16(accel, wish_z);
         next.vel.y = damp(next.vel.y, FLY_MOMENTUM) + vertical * vertical_accel;
     } else {
-        walk(&mut next, wish_x, wish_z, held, jump_pressed_now);
+        jumped = walk(&mut next, wish_x, wish_z, held, jump_pressed_now);
     }
 
     // Collision.
-    let result = move_aabb(world, registry, player_aabb(next.pos), next.vel, collide);
+    let start = player_aabb(next.pos);
+    let mut result = move_aabb(world, registry, start, next.vel, collide);
     if result.frozen {
         // Not the velocity computed towards the missing chunk: kept, it would push the player
         // into it at every tick, so it could not turn back until the chunk arrives.
         state.vel = SubBlockPos::default();
         return;
+    }
+    // Step-up (ADR 0008 amendment of 2026-12-19): a walker on the ground, not jumping, stopped
+    // sideways by something low enough.
+    let mut stepped = false;
+    if !flying
+        && was_on_ground
+        && !jumped
+        && let Some(step) = step_up(world, registry, start, next.vel, &result, step_height)
+    {
+        result = step;
+        stepped = true;
     }
     next.pos = SubBlockPos::new(
         next.pos.x + result.moved.x,
@@ -328,8 +358,8 @@ pub fn step_player(
     if result.hit_z {
         next.vel.z = 0;
     }
-    next.movement.on_ground = result.hit_y && next.vel.y < 0;
-    if result.hit_y {
+    next.movement.on_ground = stepped || (result.hit_y && next.vel.y < 0);
+    if stepped || result.hit_y {
         next.vel.y = 0;
     }
     if next.movement.on_ground {
@@ -339,14 +369,14 @@ pub fn step_player(
 }
 
 /// The walking velocity update of [`step_player`]: ground or air control, then the jump (edge,
-/// buffer, coyote time) or drag and gravity.
+/// buffer, coyote time) or drag and gravity. Whether the jump fired.
 fn walk(
     next: &mut PlayerState,
     wish_x: i32,
     wish_z: i32,
     held: impl Fn(u8) -> bool,
     jump_pressed_now: bool,
-) {
+) -> bool {
     if jump_pressed_now {
         next.movement.jump_buffer_ticks = JUMP_BUFFER_TICKS;
     }
@@ -374,9 +404,11 @@ fn walk(
         next.vel.y = JUMP_VELOCITY;
         next.movement.jump_buffer_ticks = 0;
         next.movement.coyote_ticks = 0;
+        true
     } else {
         next.movement.jump_buffer_ticks = next.movement.jump_buffer_ticks.saturating_sub(1);
         next.vel.y = (damp(next.vel.y, VERTICAL_DRAG) - GRAVITY).max(-TERMINAL_FALL_SPEED);
+        false
     }
 }
 

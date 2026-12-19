@@ -73,59 +73,200 @@ pub fn move_aabb(
         ),
     };
 
-    // Collect the colliding boxes once. `cells()` has a fixed order, so the result is
-    // deterministic (it would be anyway: clamping takes a minimum, which does not depend on the
-    // order).
+    // A box rising from below can only stop a move going down or sideways: straight up, its
+    // cells need not even be loaded.
+    let reaches_below = delta.y < 0 || delta.x != 0 || delta.z != 0;
     let mut solids: Vec<Aabb> = Vec::new();
-    for cell in swept.cells() {
+    if !collect(
+        world,
+        registry,
+        swept,
+        reaches_below,
+        collide,
+        &mut solids,
+        None,
+    ) {
+        return MoveResult {
+            frozen: true,
+            ..MoveResult::default()
+        };
+    }
+
+    let mut result = MoveResult::default();
+    let mut current = aabb;
+    let [first, second] = horizontal_order(delta);
+    for axis in [Axis::Y, first, second] {
+        sweep_axis(&solids, &mut current, axis, delta, &mut result);
+    }
+    result
+}
+
+/// Y first, then the dominant horizontal axis (Minecraft since 1.14): moving diagonally into a
+/// corner keeps the larger component; X on a tie.
+fn horizontal_order(delta: SubBlockPos) -> [Axis; 2] {
+    if delta.x.abs() >= delta.z.abs() {
+        [Axis::X, Axis::Z]
+    } else {
+        [Axis::Z, Axis::X]
+    }
+}
+
+/// Collects into `solids` the collision boxes of `region`'s cells (cells outside the world as
+/// cubes) and, when `reaches_below`, those rising into it from the row under it; with
+/// `connected`, the boxes of connected blocks (fences, walls) also go there. `false` when a
+/// cell is not loaded: nothing may be decided then. `cells()` has a fixed order, so the lists
+/// are deterministic (clamping takes a minimum, which does not depend on the order anyway).
+fn collect(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    region: Aabb,
+    reaches_below: bool,
+    collide: Collide,
+    solids: &mut Vec<Aabb>,
+    mut connected: Option<&mut Vec<Aabb>>,
+) -> bool {
+    for cell in region.cells() {
         // Outside the world first: its chunks are never loaded, so it would freeze forever.
         if !cell.is_in_world() {
             solids.push(Aabb::block(cell));
             continue;
         }
         match world.block(cell) {
-            None => {
-                return MoveResult {
-                    frozen: true,
-                    ..MoveResult::default()
-                };
-            }
+            None => return false,
             Some(block) if collide == Collide::Blocks => {
-                push_boxes(world, registry, block, cell, false, &mut solids);
+                push_boxes(
+                    world,
+                    registry,
+                    block,
+                    cell,
+                    false,
+                    solids,
+                    connected.as_deref_mut(),
+                );
             }
             Some(_) => {}
         }
     }
-    // A box rising from below can only stop a move going down or sideways: straight up, its
-    // cells need not even be loaded.
-    let reaches_below = delta.y < 0 || delta.x != 0 || delta.z != 0;
     if collide == Collide::Blocks && reaches_below {
-        for cell in rising_reach(swept) {
+        for cell in rising_reach(region) {
             match world.block(cell) {
-                None => {
-                    return MoveResult {
-                        frozen: true,
-                        ..MoveResult::default()
-                    };
+                None => return false,
+                Some(block) => {
+                    push_boxes(
+                        world,
+                        registry,
+                        block,
+                        cell,
+                        true,
+                        solids,
+                        connected.as_deref_mut(),
+                    );
                 }
-                Some(block) => push_boxes(world, registry, block, cell, true, &mut solids),
             }
         }
     }
+    true
+}
 
-    let mut result = MoveResult::default();
-    let mut current = aabb;
-    // Y first, then the dominant horizontal axis (Minecraft since 1.14): moving diagonally
-    // into a corner keeps the larger component.
-    let [first, second] = if delta.x.abs() >= delta.z.abs() {
-        [Axis::X, Axis::Z]
-    } else {
-        [Axis::Z, Axis::X]
-    };
-    for axis in [Axis::Y, first, second] {
-        sweep_axis(&solids, &mut current, axis, delta, &mut result);
+/// The step-up (ADR 0008 amendment of 2026-12-19) of a walker whose move `delta` from `aabb`
+/// was stopped on X or Z (`plain`, [`move_aabb`]'s result): the move rerun from each top of a
+/// collision box between the feet (excluded) and `step_height` above them, lowest first, with
+/// the same sweep (Y, then the dominant horizontal axis, then the other). The first that goes
+/// strictly farther horizontally than `plain` is returned, its feet exactly on that top
+/// (`moved.y`); a candidate is refused when a ceiling shortens its rise, when nothing supports
+/// its feet at the end, or when it passes over a connected block (fences and walls are never
+/// a step). `None`: no step, or a cell the step reads is not loaded (the plain move stands:
+/// unknown is never air). Integers only; candidates in a fixed order.
+pub fn step_up(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    aabb: Aabb,
+    delta: SubBlockPos,
+    plain: &MoveResult,
+    step_height: i32,
+) -> Option<MoveResult> {
+    if step_height <= 0 || !(plain.hit_x || plain.hit_z) {
+        return None;
     }
-    result
+    let feet = aabb.min.y;
+    // The horizontal move's region, from the feet up to the head raised by a step.
+    let region = Aabb {
+        min: SubBlockPos::new(
+            aabb.min.x + delta.x.min(0),
+            feet,
+            aabb.min.z + delta.z.min(0),
+        ),
+        max: SubBlockPos::new(
+            aabb.max.x + delta.x.max(0),
+            aabb.max.y + step_height,
+            aabb.max.z + delta.z.max(0),
+        ),
+    };
+    let mut solids = Vec::new();
+    let mut connected = Vec::new();
+    if !collect(
+        world,
+        registry,
+        region,
+        true,
+        Collide::Blocks,
+        &mut solids,
+        Some(&mut connected),
+    ) {
+        return None;
+    }
+    let mut rises: Vec<i32> = solids
+        .iter()
+        .map(|solid| solid.max.y - feet)
+        .filter(|rise| (1..=step_height).contains(rise))
+        .collect();
+    rises.sort_unstable();
+    rises.dedup();
+    let horizontal = |moved: SubBlockPos| {
+        i64::from(moved.x) * i64::from(moved.x) + i64::from(moved.z) * i64::from(moved.z)
+    };
+    let beside = |a: &Aabb, b: &Aabb| {
+        a.min.x < b.max.x && b.min.x < a.max.x && a.min.z < b.max.z && b.min.z < a.max.z
+    };
+    let [first, second] = horizontal_order(delta);
+    let flat = SubBlockPos::new(delta.x, 0, delta.z);
+    for rise in rises {
+        // Over a fence or a wall: never (the owner's choice of 2026-12-19).
+        let over_connected = connected
+            .iter()
+            .any(|one| one.max.y > feet && one.max.y - feet <= rise && beside(one, &region));
+        if over_connected {
+            continue;
+        }
+        let mut result = MoveResult::default();
+        let mut current = aabb;
+        sweep_axis(
+            &solids,
+            &mut current,
+            Axis::Y,
+            SubBlockPos::new(0, rise, 0),
+            &mut result,
+        );
+        // A ceiling, then nothing under the feet: each is also caught by the other (and by the
+        // lowest-first order, which tries an obstacle's own top before any higher one), so no
+        // test breaks with only one of them; kept both, as the rule the amendment states.
+        if result.hit_y {
+            continue;
+        }
+        for axis in [first, second] {
+            sweep_axis(&solids, &mut current, axis, flat, &mut result);
+        }
+        if horizontal(result.moved) <= horizontal(plain.moved) {
+            continue;
+        }
+        let supported = solids
+            .iter()
+            .any(|one| one.max.y == current.min.y && beside(one, &current));
+        if supported {
+            return Some(result);
+        }
+    }
+    None
 }
 
 /// Whether `aabb` overlaps a block's collision box (strictly), a cell outside the world or an
@@ -223,6 +364,7 @@ fn push_boxes(
     cell: BlockPos,
     rising_only: bool,
     out: &mut Vec<Aabb>,
+    mut connected: Option<&mut Vec<Aabb>>,
 ) {
     // A mixed cell (step M2): both its parts' boxes.
     for part in std::iter::once(block).chain(world.second(cell)) {
@@ -233,13 +375,20 @@ fn push_boxes(
             }
             continue;
         }
-        out.extend(
-            shape
-                .boxes()
-                .iter()
-                .filter(|one| !rising_only || one.max[1] > GRID)
-                .map(|one| one.aabb_in(cell)),
-        );
+        let boxes = shape
+            .boxes()
+            .iter()
+            .filter(|one| !rising_only || one.max[1] > GRID)
+            .map(|one| one.aabb_in(cell));
+        match connected.as_deref_mut() {
+            Some(list) if registry.connects_shapes(part) => {
+                for one in boxes {
+                    out.push(one);
+                    list.push(one);
+                }
+            }
+            _ => out.extend(boxes),
+        }
     }
 }
 

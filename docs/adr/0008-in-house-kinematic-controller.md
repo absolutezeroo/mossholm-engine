@@ -75,9 +75,40 @@ Chosen option: **1, in-house kinematic controller**.
 - Pro: kinematic controller on top of avian.
 - Con: no published compatibility line for Bevy 0.20; inherits avian's costs.
 
+## Amendment (2026-12-19): step-up and ground snap
+
+Decided by the owner on 2026-12-19, after playing slabs and stairs (B3) and the research
+`reports/Montée de marche automatique.md` (Minecraft 1.21 and earlier, Luanti, Vintage Story,
+Source, Quake 3, Rapier, Jolt). Replaces the open point "auto-step of a whole block or nothing".
+
+- **Step-up**, a pure pass of `step_player` after the plain move, run only when the player
+  walks (not flying, not noclipping), was on the ground at the start of the tick, did not jump
+  this tick, and the plain move was stopped on X or Z. Sneaking steps as usual.
+- **Candidates are the tops of the collision boxes** near the move, between the feet
+  (excluded) and `STEP_HEIGHT` above them, **9/16 block** (2,304 units; the owner's choice:
+  slabs and stairs, plus a thin layer on a slab, never a full block), tried lowest first with
+  the same Y-then-horizontal sweep: the first whose horizontal distance (squared, integer)
+  is strictly greater than the plain move's is kept, its feet exactly on that top (no epsilon,
+  no step-down pass). A candidate is refused when a ceiling shortens its rise, when nothing
+  supports its feet at the end, or when it would pass over a **connected block** (fences and
+  walls are never a step, the owner's choice: from a slab beside one, as from the ground, one
+  jumps), and when a cell it reads is not loaded (the plain move stands: unknown is never air,
+  and a non-stepping tick is unchanged). After a step the player is on the ground, its
+  vertical velocity zero.
+- **Ground snap going down** (a separate step, the owner's choice): walking off a slab or a
+  stair, a player who was on the ground and did not jump follows the ground down by at most
+  `STEP_HEIGHT` instead of falling (at 30 Hz half a block takes about six ticks, longer than
+  coyote time).
+- **The eye** is smoothed on the client only (a lag that catches up, its parameters in
+  `client.ron`); the simulation and the server's reach checks use the unsmoothed position.
+- **Network**: no byte changes and no field is added (`MoveState` unchanged); the simulation's
+  meaning does, so it is a protocol change, folded into the unreleased v14 (changelog entry).
+  The step is inside the shared simulation: prediction, rollback and the server run it alike.
+- **Cost** (ADR 0029): only on ticks where a grounded walker is blocked, one more row of cells
+  and a few sweeps; nothing grows with the loaded world.
+
 ## Open points and references
 
-- Auto-step of a whole block or nothing: after playing (step 11 of the plan).
 - Contradictory `MoveInput` combinations (FORWARD + BACK, LEFT + RIGHT, SPRINT + CROUCH): rule to set and test in `step_player`. Proposal: opposite axes cancel out, CROUCH takes precedence over SPRINT. Bit 7 is masked (`MoveInput::ALL_BUTTONS`) before any edge computation.
 - Integer dimensions of the AABB: 0.6 block is 2,457.6 units, not representable. Proposal: half-width 1,229 u (width 2,458 u), height 1.8 block ≈ 7,373 u, fixed as `game_sim` constants.
 - lightyear 0.31 input API (missing tick, redundancy): **not verified**, may change the shape of `MoveInput`.
