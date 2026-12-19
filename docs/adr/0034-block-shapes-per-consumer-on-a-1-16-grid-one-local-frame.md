@@ -189,7 +189,10 @@ blocks, fences of different groups do not join, gates wait for an interaction ed
   joins everything that is stone, wood every kind of wood): every wooden fence (oak, spruce,
   birch...) is in one group, every stone one (stone, cobblestone...) in another; the panes and
   walls of a class will join its group. A pack adding a wood joins the wooden group, which is
-  witness T4.
+  witness T4. Until the tags ADR (G4, the audit's "tags across packs"), a group is a name
+  written in each type's `connects`; with tags, the material classes become tags (`wood`,
+  `stone`) that any pack's block may carry, and a group will be one of them (the owner's
+  direction of 2026-12-19), so a block joins a class by its tag instead of repeating a name.
 - **Variants**: a type writes `connected(post: boxes([..]), arm: boxes([..]), full_faces: ..)`
   in its local frame (the arm toward the front, north); the loader compiles the 16 variants by
   **concatenating** the post and the arm turned toward each connected side (never `union`,
