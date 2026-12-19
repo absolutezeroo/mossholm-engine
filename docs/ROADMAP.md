@@ -211,6 +211,14 @@ Wasm mods on the server (`reports/Modular content and voxel mods.md`, D1 to D5, 
 wasmtime with fuel, commands through the existing validated paths, a small guest SDK and an
 example mod. Shared predicted Wasm only if a real need appears.
 
+Mods screen (the owner's request of 2026-12-19): a title menu screen listing the packs of the
+content folder (name, version, id, dependencies, load order, the game pack marked), each with
+an optional `pack.png` at the root of its folder shown as its icon. A client-side picture only:
+never in the content hash, never read by the server, never sent over the network; size and
+format bounded when loaded (a square PNG, a capped side), a missing or invalid one replaced by a
+default icon, never an error that stops the menu. Enabling and disabling packs per world comes
+with it (ADR 0011's pack set recorded in the world, ADR 0039's E2c).
+
 ## Later (measured need first)
 
 8-byte vertices (P6 step 2), shadow cascade
