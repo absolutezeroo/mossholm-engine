@@ -347,6 +347,28 @@ pub(crate) fn step_player_with(
         result = step;
         stepped = true;
     }
+    // Ground snap (the same amendment, step S2): the same walker leaving the ground follows it
+    // down by at most a step instead of falling (half a block would otherwise take about six
+    // ticks in the air, longer than coyote time). A cell not loaded below: no snap, the fall
+    // stands (the next tick's move freezes on it as always).
+    if !flying && was_on_ground && !jumped && !stepped && !result.hit_y && step_height > 0 {
+        let reach = step_height + result.moved.y.min(0);
+        if reach > 0 {
+            let after = start.translated(result.moved);
+            let down = move_aabb(
+                world,
+                registry,
+                after,
+                SubBlockPos::new(0, -reach, 0),
+                collide,
+            );
+            if !down.frozen && down.hit_y {
+                result.moved.y += down.moved.y;
+                result.hit_y = true;
+                stepped = true;
+            }
+        }
+    }
     next.pos = SubBlockPos::new(
         next.pos.x + result.moved.x,
         next.pos.y + result.moved.y,
@@ -358,6 +380,7 @@ pub(crate) fn step_player_with(
     if result.hit_z {
         next.vel.z = 0;
     }
+    // Stepped up or snapped down: on the ground.
     next.movement.on_ground = stepped || (result.hit_y && next.vel.y < 0);
     if stepped || result.hit_y {
         next.vel.y = 0;

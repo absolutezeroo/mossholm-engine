@@ -367,3 +367,92 @@ proptest! {
         }
     }
 }
+
+/// Walks forward (−Z) for `ticks` and returns, per tick, whether the walker was on the ground.
+fn grounded_while_walking(state: &mut PlayerState, world: &VoxelWorld, ticks: usize) -> Vec<bool> {
+    (0..ticks)
+        .map(|_| {
+            step_player(state, input(0, MoveInput::FORWARD), world, &REGISTRY);
+            state.movement.on_ground
+        })
+        .collect()
+}
+
+/// Ground snap (ADR 0008 amendment of 2026-12-19, step S2): walking off a slab onto the floor,
+/// or down stairs, the walker follows the ground: never a tick in the air.
+#[test]
+fn walking_down_a_slab_or_stairs_follows_the_ground() {
+    // Standing on slabs that end at z = -1 (the floor beyond, half a block down).
+    let mut world = floor_world();
+    for z in -1..=4 {
+        row(&mut world, "mossholm:slab", 0, z);
+    }
+    let mut s = standing_at(HALF);
+    s.pos.z = 2 * U;
+    let grounded = grounded_while_walking(&mut s, &world, 40);
+    assert_eq!(s.pos.y, 0, "down on the floor");
+    assert!(s.pos.z < -2 * U, "walked on: {}", s.pos.z);
+    assert!(grounded.iter().all(|&on| on), "{grounded:?}");
+
+    // Down stairs (facing north: the upper step toward +Z, where the walker comes from), from
+    // a floor one block up.
+    let mut world = floor_world();
+    strip(&mut world, "mossholm:stone", 0, 9);
+    for z in 0..=9 {
+        world.set_block(BlockPos::new(0, 0, z), id("mossholm:stone"));
+    }
+    row(
+        &mut world,
+        "mossholm:stairs[facing=north,half=bottom]",
+        0,
+        -1,
+    );
+    let mut s = standing_at(U);
+    s.pos.z = 2 * U;
+    let grounded = grounded_while_walking(&mut s, &world, 60);
+    assert_eq!(s.pos.y, 0, "down on the floor");
+    assert!(grounded.iter().all(|&on| on), "{grounded:?}");
+}
+
+/// No snap past the step height (a full block's drop is a fall), on a jump, or flying.
+#[test]
+fn a_drop_a_jump_or_a_flight_is_never_snapped() {
+    // A block's edge: some ticks in the air.
+    let mut world = floor_world();
+    strip(&mut world, "mossholm:stone", 0, 9);
+    let mut s = standing_at(U);
+    s.pos.z = 2 * U;
+    let grounded = grounded_while_walking(&mut s, &world, 40);
+    assert_eq!(s.pos.y, 0);
+    assert!(grounded.iter().any(|&on| !on), "fell from a block");
+
+    // Jumping at a slab's edge: the jump rises, not snapped.
+    let mut world = floor_world();
+    for z in -1..=4 {
+        row(&mut world, "mossholm:slab", 0, z);
+    }
+    let mut s = standing_at(HALF);
+    s.pos.z = -U + PLAYER_HALF_WIDTH + 10; // a step from the edge
+    s.vel.z = -300;
+    step_player(
+        &mut s,
+        input(0, MoveInput::FORWARD | MoveInput::JUMP),
+        &world,
+        &REGISTRY,
+    );
+    assert_eq!(s.pos.y, HALF + JUMP_VELOCITY);
+
+    // Flying level off the slab's edge: stays level.
+    let mut s = standing_at(HALF);
+    s.abilities.fly = true;
+    s.pos.z = -U + PLAYER_HALF_WIDTH + 10;
+    for _ in 0..20 {
+        step_player(
+            &mut s,
+            input(0, MoveInput::FORWARD | MoveInput::FLY),
+            &world,
+            &REGISTRY,
+        );
+    }
+    assert_eq!(s.pos.y, HALF);
+}
