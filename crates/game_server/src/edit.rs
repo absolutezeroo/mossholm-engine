@@ -538,13 +538,17 @@ impl FrameEdits {
             return;
         }
         for pos in direct {
-            self.break_if_unsupported(world, registry, residency, caps, messages, updates, pos);
+            if self.break_if_unsupported(world, registry, residency, caps, messages, updates, pos) {
+                updates.changed(world, registry, pos);
+            }
         }
         for _ in 0..budget {
             let Some(pos) = updates.next() else {
                 break;
             };
-            self.break_if_unsupported(world, registry, residency, caps, messages, updates, pos);
+            if self.break_if_unsupported(world, registry, residency, caps, messages, updates, pos) {
+                updates.changed(world, registry, pos);
+            }
         }
         // Then the checks owed by chunks that loaded (ADR 0038), with a budget of their own:
         // never ahead of the players' cascades.
@@ -555,13 +559,20 @@ impl FrameEdits {
             updates.catch_up.checks = updates.catch_up.checks.saturating_add(1);
             if self.break_if_unsupported(world, registry, residency, caps, messages, updates, pos) {
                 updates.catch_up.breaks = updates.catch_up.breaks.saturating_add(1);
+                // Its consequences stay in the catch-up, under its budget: never ahead of the
+                // players' cascades in the queue (ADR 0038).
+                for cell in updates::dependents(world, registry, pos) {
+                    updates.catch_up.add(cell);
+                }
             }
         }
     }
 
     /// Breaks the block at `pos` if it lost its support (`updates::support_of`), within the
-    /// modified chunks' memory bound, and queues the cells standing on it; whether it broke.
-    /// A cell whose needed neighbour is not loaded waits for it (`SupportCatchUp::park`).
+    /// modified chunks' memory bound; whether it broke (the caller queues the cells standing on
+    /// it: the cascade queue, or the catch-up for a caught-up break). A cell whose needed
+    /// neighbour is not loaded waits for it (`SupportCatchUp::park`); one the cap refuses is
+    /// held until a modified chunk unloads (`SupportCatchUp::hold`).
     #[expect(
         clippy::too_many_arguments,
         reason = "the frame's world, rules and caches, each used by a break"
@@ -586,8 +597,8 @@ impl FrameEdits {
         }
         let chunk = pos.chunk();
         // The modified chunks' memory bound holds for breaks too: one that would modify a new
-        // chunk past it is not made (counted); the cell is checked again when the cell it
-        // stands on changes.
+        // chunk past it is not made (counted); the cell is held and judged again when a
+        // modified chunk unloads (ADR 0038).
         if !residency.is_modified(chunk) && residency.modified_len() >= caps.global {
             updates.capped = updates.capped.saturating_add(1);
             // Judged again when a modified chunk unloads (ADR 0038), never on a timer.
@@ -610,7 +621,6 @@ impl FrameEdits {
         // As an edit: the chunk must not unload before the break is saved.
         residency.mark_modified_by(chunk, None);
         self.record(messages, pos, Cell::single(BlockId::AIR));
-        updates.changed(world, registry, pos);
         true
     }
 

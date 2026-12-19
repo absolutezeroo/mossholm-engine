@@ -74,6 +74,8 @@ pub use prefill::{
 /// The checkpoint scheduler's settings, for the join tests that drive the saves by hand.
 #[cfg(test)]
 pub(crate) use save::SaveSchedule;
+#[cfg(test)]
+pub(crate) use save::checkpoint_from;
 pub(crate) use save::commit_chunk_saves;
 pub use save::{
     ChunkSaves, DEFAULT_CHECKPOINT_AGE_TICKS, DEFAULT_CHECKPOINT_EDITS,

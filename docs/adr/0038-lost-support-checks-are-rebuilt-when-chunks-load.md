@@ -140,3 +140,23 @@ acquisition time, or if a non-break-only rule arrives (then its own ADR).
 - Research `reports/Rattrapage des supports perdus.md` and its notes (Minecraft
   `block_ticks`, `UpgradeData`, chunk load levels; Cuberite; Luanti LBMs, node timers,
   `ignore`; Vintage Story; Terasology; Factorio); ADR 0024, 0029, 0033, 0034, 0037; INV-30.
+
+## Implementation notes (2026-12-19, after review)
+
+How the decision was built, where it differs in detail from the text above:
+
+- **No rescan.** A cell past the cascade queue's bound goes straight to the catch-up's
+  candidates (never lost); a break the modified-chunk cap refuses is held, by chunk, and one
+  chunk's held cells are released per modified chunk the unload sweep frees (judging more
+  would only hold them again; never retried on a timer).
+- **A caught-up break's consequences stay in the catch-up**, under its budget, never in the
+  players' cascade queue.
+- **Halted saves**: candidates wait and are never judged (nothing could be saved); memory
+  stays bounded by the loaded chunks.
+- **Generated chunks' interiors** are judged too when the world's content changed at its open
+  (`follow_content_change`, the spawn area alike): a pack may have narrowed a rule the
+  generator's blocks follow. Without such a change they stay the generator's (its test).
+- **`cargo xtask world-check`** counts the blocks that no longer stand inside their chunk
+  (`falls`); those across a chunk border are judged at load, not counted.
+- Sizes of the catch-up's structures are kept as counters (reading them costs nothing).
+

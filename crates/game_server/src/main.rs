@@ -140,6 +140,7 @@ fn main() -> anyhow::Result<()> {
     let spawn = game_server::generate_world(&config, &world)?;
     game_server::insert_world_registry(&mut app, world.registry)
         .context("building the registry snapshot clients receive")?;
+    game_server::follow_content_change(&mut app, &world.report);
     app.insert_resource(world.database)
         .insert_resource(world.loads)
         .insert_resource(world.player_loads)

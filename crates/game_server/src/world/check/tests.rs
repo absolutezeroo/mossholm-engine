@@ -134,3 +134,43 @@ fn the_token_follows_the_worlds_real_name_and_an_unlocked_check_says_so() {
     assert!(unlocked.to_text().contains("checked unlocked"));
     assert!(!dir.join(LOCK_FILE).exists(), "never created");
 }
+
+/// A block whose support went inside its chunk is counted: it falls at that chunk's next load
+/// (ADR 0038).
+#[test]
+fn the_blocks_that_no_longer_stand_are_counted() {
+    use game_content::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
+    let worlds = TempDir::new("check", "falls");
+    let mut files: Vec<(String, String)> = CORE_BLOCK_FILES
+        .iter()
+        .map(|(file, src)| ((*file).to_owned(), (*src).to_owned()))
+        .collect();
+    files.push((
+        "zz_pillar.ron".to_owned(),
+        "(color: (3, 3, 3), components: [requires_support(side: below)])".to_owned(),
+    ));
+    files.sort();
+    let content = game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap();
+    let OpenedStore { mut world, closer } = store(&worlds, &content, None).unwrap();
+    let pillar = world.registry.id_of("mossholm:zz_pillar").unwrap();
+    let stone = world.registry.id_of("mossholm:stone").unwrap();
+    let mut blocks = ChunkStorage::default();
+    // One standing on stone, two in the air (one on the other).
+    blocks.set(local(1), stone);
+    blocks.set(local(1 + 32 * 32), pillar);
+    blocks.set(local(5 + 32 * 32), pillar);
+    blocks.set(local(5 + 2 * 32 * 32), pillar);
+    commit(
+        &mut world,
+        TickBatch {
+            checkpoints: vec![checkpoint(0, &blocks, None, 1)],
+            ..TickBatch::default()
+        },
+    );
+    drop(world);
+    closer.close().unwrap();
+    let check = check_world(&worlds.0.join("default"), &content).unwrap();
+    // The scan sees the lower floating pillar; the one on it falls in the cascade.
+    assert_eq!(check.falls, 1);
+    assert!(check.to_text().contains("blocks that no longer stand: 1"));
+}

@@ -20,17 +20,19 @@ use crate::spatial::raycast::Face;
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct SupportNeeds {
     faces: Vec<Option<Face>>,
+    /// Whether any id needs a support (computed once: a scan reads it first).
+    any: bool,
 }
 
 impl SupportNeeds {
     #[must_use]
     pub fn of(registry: &BlockRegistry) -> Self {
-        Self {
-            faces: registry
-                .ids()
-                .map(|id| registry.required_support(id).map(|need| need.face))
-                .collect(),
-        }
+        let faces: Vec<Option<Face>> = registry
+            .ids()
+            .map(|id| registry.required_support(id).map(|need| need.face))
+            .collect();
+        let any = faces.iter().any(Option::is_some);
+        Self { faces, any }
     }
 
     /// The face across which `id` needs a support; `None` for a block needing none, air, or an
@@ -43,7 +45,7 @@ impl SupportNeeds {
     /// Whether no id needs a support: every scan is empty.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.faces.iter().all(Option::is_none)
+        !self.any
     }
 }
 

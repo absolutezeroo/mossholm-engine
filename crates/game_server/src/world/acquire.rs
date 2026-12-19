@@ -82,6 +82,11 @@ pub enum SavedBlocks {
     Of {
         registry: Arc<BlockRegistry>,
         needs: Arc<SupportNeeds>,
+        /// Judge a generated chunk's interior too: the content changed since the world was
+        /// last opened (a pack may have narrowed a rule the generator's blocks follow), so its
+        /// blocks are no longer the generator's promise alone. Without a defect it costs no
+        /// save.
+        judge_generated: bool,
     },
 }
 
@@ -90,7 +95,27 @@ impl SavedBlocks {
     #[must_use]
     pub fn of(registry: Arc<BlockRegistry>) -> Self {
         let needs = Arc::new(SupportNeeds::of(&registry));
-        Self::Of { registry, needs }
+        Self::Of {
+            registry,
+            needs,
+            judge_generated: false,
+        }
+    }
+
+    /// The same, judging generated chunks' interiors too when `content_changed` (ADR 0038:
+    /// the world's content hash changed at its open).
+    #[must_use]
+    pub fn judging_generated(self, content_changed: bool) -> Self {
+        match self {
+            Self::Any => Self::Any,
+            Self::Of {
+                registry, needs, ..
+            } => Self::Of {
+                registry,
+                needs,
+                judge_generated: content_changed,
+            },
+        }
     }
 
     fn known(&self, block: BlockId) -> bool {
@@ -108,17 +133,22 @@ impl SavedBlocks {
     }
 
     /// The support checks `cells` owes (`game_voxel::scan_supports`; nothing without a
-    /// registry). A generated chunk's interior is not judged (ADR 0038: a generator writing an
-    /// unsupported block is a generator bug, tested in `game_worldgen`).
-    pub(crate) fn scan(&self, cells: &ChunkCells, judge_interior: bool) -> SupportScan {
+    /// registry). A `generated` chunk's interior is not judged (ADR 0038: a generator writing
+    /// an unsupported block is a generator bug, tested in `game_worldgen`), unless the content
+    /// changed at the world's open (`judging_generated`).
+    pub(crate) fn scan(&self, cells: &ChunkCells, generated: bool) -> SupportScan {
         match self {
             Self::Any => SupportScan::default(),
-            Self::Of { registry, needs } => scan_supports(
+            Self::Of {
+                registry,
+                needs,
+                judge_generated,
+            } => scan_supports(
                 &cells.blocks,
                 cells.parts.as_ref(),
                 needs,
                 registry,
-                judge_interior,
+                !generated || *judge_generated,
             ),
         }
     }
@@ -223,7 +253,7 @@ fn finish(pos: ChunkPos, next: Next, generator: &ChunkGenerator, saved: &SavedBl
                     blocks: chunk,
                     parts: None,
                 };
-                let supports = saved.scan(&cells, false);
+                let supports = saved.scan(&cells, true);
                 Acquired::Generated {
                     chunk: cells.blocks,
                     message,
@@ -236,7 +266,7 @@ fn finish(pos: ChunkPos, next: Next, generator: &ChunkGenerator, saved: &SavedBl
             let journal_rows = stored.edits.len();
             match restore(pos, stored, saved) {
                 Ok((chunk, message)) => {
-                    let supports = saved.scan(&chunk, true);
+                    let supports = saved.scan(&chunk, false);
                     Acquired::Loaded {
                         chunk,
                         message,

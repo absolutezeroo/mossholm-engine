@@ -136,6 +136,17 @@ pub(crate) fn uniform_checkpoint(
     }
 }
 
+/// A checkpoint of chunk `pos` holding `storage`, at `revision` (the bytes the wire would
+/// send).
+pub(crate) fn checkpoint_of(
+    pos: ChunkPos,
+    revision: ChunkRevision,
+    storage: &game_voxel::ChunkStorage,
+) -> Checkpoint {
+    let message = crate::world::chunk_data_at(pos, storage, None, revision).unwrap();
+    crate::world::checkpoint_from(&message).unwrap()
+}
+
 /// Polls `done` every millisecond until it holds; fails the test once `timeout` has passed.
 pub(crate) fn wait_until(timeout: Duration, mut done: impl FnMut() -> bool) {
     let deadline = Instant::now() + timeout;

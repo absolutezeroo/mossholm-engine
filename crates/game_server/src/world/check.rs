@@ -22,7 +22,9 @@ use game_content::{BlockTableError, ConsentToken, MissingContent};
 use game_persistence::{
     DbError, MAX_CHUNK_KEYS_PAGE, MetaKey, TMP_SUFFIX, WorldProbe, latest_schema_version,
 };
-use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, LocalPos};
+use game_voxel::{
+    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, LocalPos, SupportNeeds, scan_supports,
+};
 
 use super::acquire::{Replayed, replay};
 use super::missing_content::{folder_id, parse_marker, parse_removed};
@@ -67,6 +69,9 @@ pub struct WorldCheck {
     /// Mixed cells no rule allows though both blocks exist (the first [`NAMED_CELLS`]).
     pub invalid_pairs: Vec<MixedCell>,
     pub invalid_pairs_total: u64,
+    /// Blocks whose support, inside their own chunk, is gone: they fall at their chunk's next
+    /// load (ADR 0038; a support across a chunk border is judged then too, not counted here).
+    pub falls: u64,
     /// Chunks that cannot be read, and why (rows that are no chunk key included).
     pub unreadable: Vec<(String, String)>,
     pub chunks: u64,
@@ -138,6 +143,13 @@ impl WorldCheck {
                      player's world list"
                 );
             }
+        }
+        if self.falls > 0 {
+            let _ = writeln!(
+                text,
+                "blocks that no longer stand: {} (they fall when their chunk next loads)",
+                self.falls
+            );
         }
         cell_list(
             &mut text,
@@ -328,6 +340,7 @@ pub fn check_world(dir: &Path, content: &BlockRegistry) -> Result<WorldCheck, Wo
         return Ok(check);
     }
     let registry = &blocks.registry;
+    let needs = SupportNeeds::of(registry);
     let mut after = None;
     loop {
         let page = probe
@@ -351,7 +364,17 @@ pub fn check_world(dir: &Path, content: &BlockRegistry) -> Result<WorldCheck, Wo
                 Err(e) => return Err(db_error(e)),
             };
             match replay(&stored) {
-                Ok(replayed) => scan(&mut check, registry, key.pos(), &replayed),
+                Ok(replayed) => {
+                    let owed = scan_supports(
+                        &replayed.cells.blocks,
+                        replayed.cells.parts.as_ref(),
+                        &needs,
+                        registry,
+                        true,
+                    );
+                    check.falls += owed.unsupported.len() as u64;
+                    scan(&mut check, registry, key.pos(), &replayed);
+                }
                 Err(e) => check.unreadable.push((name, e.to_string())),
             }
         }

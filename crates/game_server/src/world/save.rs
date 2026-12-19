@@ -546,7 +546,7 @@ fn checkpoint_of(messages: &ChunkMessages, pos: ChunkPos) -> Option<Checkpoint> 
 /// The checkpoint of a `ChunkData` message: its chunk, at its revision, with its payload's
 /// bytes. `None` for another message, a chunk outside the saved world or bytes too large for
 /// the database. Its second layer (`parts`, step M5) is saved with it, the same way.
-pub(super) fn checkpoint_from(message: &WorldToClient) -> Option<Checkpoint> {
+pub(crate) fn checkpoint_from(message: &WorldToClient) -> Option<Checkpoint> {
     let WorldToClient::ChunkData {
         pos,
         revision,

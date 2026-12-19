@@ -169,3 +169,75 @@ fn a_back_off_lasts_exactly_its_delay() {
         assert!(!generation.backing_off(pos));
     }
 }
+
+/// ADR 0038 through the real pipeline (`collect_generated`, `unload_idle_chunks`): a saved
+/// chunk holding a block whose support is gone brings it as a catch-up candidate when it
+/// loads; a generated chunk holding the same does not (its interior is the generator's); the
+/// candidate goes when the chunk unloads.
+#[test]
+fn a_loaded_chunk_owes_its_floating_block_and_forgets_it_when_unloaded() {
+    use game_content::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
+    let mut files: Vec<(String, String)> = CORE_BLOCK_FILES
+        .iter()
+        .map(|(file, src)| ((*file).to_owned(), (*src).to_owned()))
+        .collect();
+    files.push((
+        "zz_pillar.ron".to_owned(),
+        "(color: (3, 3, 3), components: [requires_support(side: below)])".to_owned(),
+    ));
+    files.sort();
+    let registry = game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap();
+    let pillar = registry.id_of("mossholm:zz_pillar").unwrap();
+    let floating = LocalPos::new(3, 5, 3).unwrap();
+    let with_pillar = move || {
+        let mut chunk = ChunkStorage::default();
+        chunk.set(floating, pillar);
+        chunk
+    };
+
+    let temp = TempDir::new("world", "catch-up");
+    let centre = ChunkPos::new(0, 0, 0);
+    let WorldDb {
+        mut client,
+        loads,
+        writer,
+        ..
+    } = WorldDb::open(&temp.db(), DbSettings::default()).unwrap();
+    client
+        .call_blocking(Request::CommitTick(TickBatch {
+            checkpoints: vec![crate::test_support::checkpoint_of(
+                centre,
+                ChunkRevision(1),
+                &with_pillar(),
+            )],
+            ..Default::default()
+        }))
+        .unwrap();
+    // Every other chunk is generated with the same floating pillar.
+    let generator = ChunkGenerator::from_fn(move |_| with_pillar());
+    let mut app = app(generator, WorldLimits::default());
+    app.insert_resource(WorldDatabase(client))
+        .insert_resource(WorldLoads(loads))
+        .insert_resource(crate::world::WorldBlocks(crate::world::SavedBlocks::of(
+            Arc::new(registry),
+        )));
+    let stream = add_stream(&mut app, SMALL, centre);
+    tick_until(&mut app, |app| {
+        loaded(app).len() == SMALL.wanted(centre).len()
+    });
+    let catch_up = &app.world().resource::<crate::edit::BlockUpdates>().catch_up;
+    assert_eq!(catch_up.candidates(), 1, "the saved chunk's pillar only");
+
+    // The stream moves far away: the chunk unloads and forgets what it owed.
+    move_stream(&mut app, stream, ChunkPos::new(40, 0, 40));
+    tick_until(&mut app, |app| !loaded(app).contains(&centre));
+    assert_eq!(
+        app.world()
+            .resource::<crate::edit::BlockUpdates>()
+            .catch_up
+            .candidates(),
+        0
+    );
+    drop(app);
+    writer.shutdown().unwrap();
+}

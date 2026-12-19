@@ -372,7 +372,7 @@ fn a_capped_break_waits_for_a_free_place_without_being_retried() {
     // The modified chunks unload and free their places: the held cells are judged and fall.
     catch.residency = ChunkResidency::default();
     catch.caps = CAPS;
-    catch.updates.catch_up.release_held();
+    catch.updates.catch_up.release_held(2);
     catch.drain(64);
     assert_eq!(catch.updates.catch_up.held(), 0);
     assert_eq!(catch.blocks().len(), 3);

@@ -244,7 +244,7 @@ fn unload_idle_chunks(
     let retained = Retained::of(streams.iter(), &residency.pinned);
     let delay = limits.unload_delay_ticks();
     let mut unloaded = 0_u32;
-    let mut freed = false;
+    let mut freed = 0_usize;
     for pos in batch {
         if retained.wants(pos) {
             residency.idle_since.remove(&pos);
@@ -259,7 +259,7 @@ fn unload_idle_chunks(
                 continue;
             }
             residency.idle_since.remove(&pos);
-            freed |= modified;
+            freed += usize::from(modified);
             release(&mut residency.modified, &mut residency.modified_by, pos);
             world.remove_chunk(pos);
             messages.0.remove(&pos);
@@ -273,8 +273,10 @@ fn unload_idle_chunks(
     }
     // A modified chunk gone frees a place under the cap: the breaks it refused are judged
     // again (ADR 0038).
-    if freed && let Some(updates) = updates.as_deref_mut() {
-        updates.catch_up.release_held();
+    if freed > 0
+        && let Some(updates) = updates.as_deref_mut()
+    {
+        updates.catch_up.release_held(freed);
     }
     if unloaded > 0 {
         residency.rearm_full_alert(limits.modified_caps().global);

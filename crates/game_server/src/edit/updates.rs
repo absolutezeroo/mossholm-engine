@@ -75,16 +75,20 @@ pub enum Support {
 }
 
 /// The checks owed by loaded chunks and the cells waiting for a chunk to load (ADR 0038), in
-/// a fixed order (`BTreeMap`s: a chunk then its cells), each cell once.
+/// a fixed order (`BTreeMap`s: a chunk then its cells), each cell once. Its sizes are kept up
+/// to date as it changes, so reading them costs nothing (INV-30).
 #[derive(Default, Debug)]
 pub struct SupportCatchUp {
     /// Cells to judge, by chunk.
     candidates: BTreeMap<ChunkPos, BTreeSet<LocalPos>>,
     /// Cells waiting for the chunk across their needed face, by that chunk.
     waiting: BTreeMap<ChunkPos, BTreeSet<BlockPos>>,
-    /// Cells whose break the modified-chunk cap refused: judged again when a modified chunk
-    /// unloads and frees its place, never on a timer.
-    held: BTreeSet<BlockPos>,
+    /// Cells whose break the modified-chunk cap refused, by chunk: a chunk's cells are judged
+    /// again when a modified chunk unloads and frees one place, never on a timer.
+    held: BTreeMap<ChunkPos, BTreeSet<LocalPos>>,
+    candidate_count: usize,
+    waiting_count: usize,
+    held_count: usize,
     /// Owed checks judged, since the start: flat while the world idles.
     pub checks: u64,
     /// Blocks broken by a caught-up check, since the start.
@@ -129,6 +133,7 @@ impl SupportCatchUp {
             }
         }
         if let Some(cells) = self.waiting.remove(&chunk) {
+            self.waiting_count = self.waiting_count.saturating_sub(cells.len());
             for pos in cells {
                 self.add(pos);
             }
@@ -138,26 +143,39 @@ impl SupportCatchUp {
     /// `pos` is to be judged.
     pub(crate) fn add(&mut self, pos: BlockPos) {
         let (chunk, local) = pos.split();
-        self.candidates.entry(chunk).or_default().insert(local);
+        if self.candidates.entry(chunk).or_default().insert(local) {
+            self.candidate_count += 1;
+        }
     }
 
     /// `pos` waits for `chunk`, the chunk across its needed face, to load.
     pub(crate) fn park(&mut self, pos: BlockPos, chunk: ChunkPos) {
         if self.waiting.entry(chunk).or_default().insert(pos) {
+            self.waiting_count += 1;
             self.parked = self.parked.saturating_add(1);
         }
     }
 
     /// `pos` broke against the modified-chunk cap: held until a modified chunk unloads.
     pub(crate) fn hold(&mut self, pos: BlockPos) {
-        self.held.insert(pos);
+        let (chunk, local) = pos.split();
+        if self.held.entry(chunk).or_default().insert(local) {
+            self.held_count += 1;
+        }
     }
 
-    /// A modified chunk unloaded and freed its place under the cap: the held cells are judged
-    /// again.
-    pub(crate) fn release_held(&mut self) {
-        for pos in std::mem::take(&mut self.held) {
-            self.add(pos);
+    /// `places` modified chunks unloaded and freed their places under the cap: the held cells
+    /// of as many chunks (the first ones) are judged again; the others stay held. A break
+    /// takes one place per chunk, so judging more would only hold them again.
+    pub(crate) fn release_held(&mut self, places: usize) {
+        for _ in 0..places {
+            let Some((chunk, cells)) = self.held.pop_first() else {
+                return;
+            };
+            self.held_count = self.held_count.saturating_sub(cells.len());
+            for local in cells {
+                self.add(chunk.block(local));
+            }
         }
     }
 
@@ -169,18 +187,27 @@ impl SupportCatchUp {
         if entry.get().is_empty() {
             entry.remove();
         }
-        local.map(|local| chunk.block(local))
+        let local = local?;
+        self.candidate_count = self.candidate_count.saturating_sub(1);
+        Some(chunk.block(local))
     }
 
-    /// `chunk` left the world: its candidates go (its next load rebuilds them), and so do its
-    /// cells waiting for a neighbour; the neighbours' cells waiting for it keep waiting.
+    /// `chunk` left the world: its candidates and held cells go (its next load rebuilds
+    /// them), and so do its cells waiting for a neighbour; the neighbours' cells waiting for
+    /// it keep waiting.
     pub(crate) fn unloaded(&mut self, chunk: ChunkPos) {
-        self.candidates.remove(&chunk);
-        self.held.retain(|pos| pos.chunk() != chunk);
+        if let Some(cells) = self.candidates.remove(&chunk) {
+            self.candidate_count = self.candidate_count.saturating_sub(cells.len());
+        }
+        if let Some(cells) = self.held.remove(&chunk) {
+            self.held_count = self.held_count.saturating_sub(cells.len());
+        }
         for face in Face::ALL {
             let neighbour = chunk.adjacent(face);
             if let Some(cells) = self.waiting.get_mut(&neighbour) {
+                let before = cells.len();
                 cells.retain(|pos| pos.chunk() != chunk);
+                self.waiting_count = self.waiting_count.saturating_sub(before - cells.len());
                 if cells.is_empty() {
                     self.waiting.remove(&neighbour);
                 }
@@ -190,17 +217,17 @@ impl SupportCatchUp {
 
     /// Cells to judge.
     pub fn candidates(&self) -> usize {
-        self.candidates.values().map(BTreeSet::len).sum()
+        self.candidate_count
     }
 
     /// Cells waiting for a chunk to load.
     pub fn waiting(&self) -> usize {
-        self.waiting.values().map(BTreeSet::len).sum()
+        self.waiting_count
     }
 
     /// Cells held by the modified-chunk cap.
     pub fn held(&self) -> usize {
-        self.held.len()
+        self.held_count
     }
 }
 

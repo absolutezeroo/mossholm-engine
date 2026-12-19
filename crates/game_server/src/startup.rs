@@ -213,7 +213,8 @@ pub fn generate_world(config: &ServerConfig, world: &LoadedWorld) -> anyhow::Res
     let generator = WorldGenerator::new(seed, &world.worldgen, &world.registry)
         .context("world generator")?
         .with_column_cache(config.worldgen_column_cache.value);
-    let saved = crate::world::SavedBlocks::of(std::sync::Arc::new(world.registry.clone()));
+    let saved = crate::world::SavedBlocks::of(std::sync::Arc::new(world.registry.clone()))
+        .judging_generated(content_changed(&world.report));
     let spawn = ServerWorld::open(generator, radius, &world.loads.0, &saved)
         .context("loading or generating the spawn area")?;
     debug!(seed, world = %world.dir.display(), "world seed");
@@ -227,6 +228,24 @@ pub fn generate_world(config: &ServerConfig, world: &LoadedWorld) -> anyhow::Res
         "spawn area ready"
     );
     Ok(spawn)
+}
+
+/// Whether the world's content changed since it was last opened (ADR 0038: generated chunks'
+/// interiors are then judged too).
+fn content_changed(report: &crate::world::DatabaseReport) -> bool {
+    matches!(report.content, crate::world::ContentChange::Changed { .. })
+}
+
+/// After [`insert_world_registry`], in both binaries: when the world's content changed since
+/// it was last opened, the chunks generated this run have their interiors judged too (ADR
+/// 0038: a pack may have narrowed a rule the generator's blocks follow).
+pub fn follow_content_change(app: &mut App, report: &crate::world::DatabaseReport) {
+    if let Some(mut blocks) = app
+        .world_mut()
+        .get_resource_mut::<crate::world::WorldBlocks>()
+    {
+        blocks.0 = blocks.0.clone().judging_generated(content_changed(report));
+    }
 }
 
 /// Logs which world was opened or created, and where (never its seed), then what its database
