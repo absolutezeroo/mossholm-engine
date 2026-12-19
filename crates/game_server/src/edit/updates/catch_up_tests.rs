@@ -377,3 +377,106 @@ fn a_capped_break_waits_for_a_free_place_without_being_retried() {
     assert_eq!(catch.updates.catch_up.held(), 0);
     assert_eq!(catch.blocks().len(), 3);
 }
+
+/// One step of a random history: a chunk loads (from what was saved), unloads (saving what it
+/// holds), or a frame runs with a budget.
+#[derive(Clone, Debug)]
+enum Step {
+    Load(bool),
+    Unload(bool),
+    Frame(usize),
+}
+
+fn step() -> impl proptest::strategy::Strategy<Value = Step> {
+    use proptest::prelude::*;
+    prop_oneof![
+        any::<bool>().prop_map(Step::Load),
+        any::<bool>().prop_map(Step::Unload),
+        (0usize..6).prop_map(Step::Frame),
+    ]
+}
+
+/// The blocks that stand once every consequence is drawn on the fully loaded world: pillars
+/// without a supporting block under them removed until none is left (the brute-force fixpoint).
+fn fixpoint(
+    mut blocks: BTreeMap<BlockPos, BlockId>,
+    pillar: BlockId,
+) -> BTreeMap<BlockPos, BlockId> {
+    loop {
+        let fallen: Vec<BlockPos> = blocks
+            .iter()
+            .filter(|&(pos, &block)| {
+                block == pillar && !blocks.contains_key(&BlockPos::new(pos.x, pos.y - 1, pos.z))
+            })
+            .map(|(&pos, _)| pos)
+            .collect();
+        if fallen.is_empty() {
+            return blocks;
+        }
+        for pos in fallen {
+            blocks.remove(&pos);
+        }
+    }
+}
+
+proptest::proptest! {
+    /// Catch-up equivalence (INV-30, ADR 0038): whatever the loads, unloads and budgets in
+    /// between, once both chunks are loaded and everything drained, the blocks standing are
+    /// the brute-force fixpoint of the starting blocks on the fully loaded world.
+    #[test]
+    fn any_history_of_loads_and_budgets_ends_at_the_fixpoint(
+        cells in proptest::collection::vec((0i32..4, 24i32..40, 0i32..4, 0usize..3), 0..80),
+        history in proptest::collection::vec(step(), 0..24),
+    ) {
+        let registry = registry();
+        let pillar = registry.id_of("mossholm:pillar").unwrap();
+        let stone = registry.id_of("mossholm:stone").unwrap();
+        let mut saved: BTreeMap<ChunkPos, ChunkStorage> =
+            [(BELOW, ChunkStorage::default()), (ABOVE, ChunkStorage::default())].into();
+        let mut start = BTreeMap::new();
+        for &(x, y, z, kind) in &cells {
+            let pos = BlockPos::new(x, y, z);
+            let (chunk, local) = pos.split();
+            let block = [BlockId::AIR, stone, pillar][kind];
+            if let Some(storage) = saved.get_mut(&chunk) {
+                storage.set(local, block);
+            }
+            if block == BlockId::AIR {
+                start.remove(&pos);
+            } else {
+                start.insert(pos, block);
+            }
+        }
+        let mut catch = Catch::new();
+        let chunk_of = |below: bool| if below { BELOW } else { ABOVE };
+        for step in history {
+            match step {
+                Step::Load(below) => {
+                    let chunk = chunk_of(below);
+                    if catch.world.chunk(chunk).is_none() {
+                        let storage = saved[&chunk].clone();
+                        catch.load(chunk, &storage);
+                    }
+                }
+                Step::Unload(below) => {
+                    let chunk = chunk_of(below);
+                    if let Some(storage) = catch.world.chunk(chunk) {
+                        saved.insert(chunk, ChunkStorage::clone(storage));
+                        catch.world.remove_chunk(chunk);
+                        catch.messages.0.remove(&chunk);
+                        catch.updates.catch_up.unloaded(chunk);
+                    }
+                }
+                Step::Frame(budget) => catch.frame(budget),
+            }
+        }
+        for chunk in [BELOW, ABOVE] {
+            if catch.world.chunk(chunk).is_none() {
+                let storage = saved[&chunk].clone();
+                catch.load(chunk, &storage);
+            }
+        }
+        catch.drain(3);
+        proptest::prop_assert_eq!(catch.blocks(), fixpoint(start, pillar));
+    }
+}
