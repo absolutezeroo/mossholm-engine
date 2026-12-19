@@ -8,8 +8,12 @@
 
 use std::collections::BTreeMap;
 
+use crate::Cell;
 use crate::chunk::storage::BlockId;
-use crate::shape::{ALL_FACES, Corner, FaceSupport, Need, Shape, StateShapes, face_axis};
+use crate::shape::{
+    ALL_FACES, CONNECTION_FACES, CONNECTION_VARIANTS, Corner, FaceSupport, Need, Shape,
+    ShapeVariant, StateShapes, face_axis,
+};
 use crate::spatial::raycast::Face;
 
 mod shapes;
@@ -265,6 +269,19 @@ impl BlockRegistry {
                 corner_shapes.push(state);
             }
             entry.corner_shapes = corner_shapes;
+            // ADR 0034 amendment of 2026-12-19: each state's connected variants, after them.
+            let mut connection_shapes = Vec::with_capacity(entry.connections.len());
+            for variants in &entry.connections {
+                let mut state = [[0; 2]; CONNECTION_VARIANTS];
+                for (slot, variant) in state.iter_mut().zip(variants) {
+                    *slot = [
+                        tables.intern_shape(&variant.collision)?,
+                        tables.intern_shape(&variant.selection)?,
+                    ];
+                }
+                connection_shapes.push(state);
+            }
+            entry.connection_shapes = connection_shapes;
         }
         let mut sets = Vec::with_capacity(self.names.len());
         for (index, flags) in self.flags.iter().enumerate() {
@@ -671,21 +688,101 @@ impl BlockRegistry {
             .copied()
     }
 
-    /// What `id` collides with when it forms `corner` (its own collision without one, or
-    /// for a block forming no corners).
-    pub fn collision_at(&self, id: BlockId, corner: Option<Corner>) -> &Shape {
-        match corner.and_then(|corner| self.corner_indexes(id, corner)) {
+    /// The shape indexes of `id`'s connected variant for `mask`: (collision, selection).
+    fn connection_indexes(&self, id: BlockId, mask: u8) -> Option<[u16; 2]> {
+        let state = self.state_ref(id)?;
+        self.entry(state.block)?
+            .connection_shapes
+            .get(usize::from(state.index))
+            .and_then(|variants| variants.get(usize::from(mask)))
+            .copied()
+    }
+
+    fn variant_indexes(&self, id: BlockId, variant: ShapeVariant) -> Option<[u16; 2]> {
+        match variant {
+            ShapeVariant::Corner(corner) => self.corner_indexes(id, corner),
+            ShapeVariant::Connected(mask) => self.connection_indexes(id, mask),
+        }
+    }
+
+    /// What `id` collides with in `variant` (its own collision without one, or for a block
+    /// whose shape no neighbour chooses).
+    pub fn collision_at(&self, id: BlockId, variant: Option<ShapeVariant>) -> &Shape {
+        match variant.and_then(|variant| self.variant_indexes(id, variant)) {
             Some([collision, _]) => self.shape_tables.shape(collision),
             None => self.collision(id),
         }
     }
 
-    /// What the aiming ray hits in `id`'s cell, and what is drawn, when it forms `corner`.
-    pub fn selection_at(&self, id: BlockId, corner: Option<Corner>) -> &Shape {
-        match corner.and_then(|corner| self.corner_indexes(id, corner)) {
+    /// What the aiming ray hits in `id`'s cell, and what is drawn, in `variant`.
+    pub fn selection_at(&self, id: BlockId, variant: Option<ShapeVariant>) -> &Shape {
+        match variant.and_then(|variant| self.variant_indexes(id, variant)) {
             Some([_, selection]) => self.shape_tables.shape(selection),
             None => self.selection(id),
         }
+    }
+
+    /// Whether `id`'s shape is chosen by its neighbours when read (a stair forming corners, a
+    /// connected block): the one test every reader makes before [`Self::variant_at`].
+    #[must_use]
+    pub fn derives_from_neighbours(&self, id: BlockId) -> bool {
+        self.forms_corners(id) || self.connects_shapes(id)
+    }
+
+    /// Whether `id`'s block is a connected block (the `connected` component).
+    #[must_use]
+    pub fn connects_shapes(&self, id: BlockId) -> bool {
+        self.state_ref(id)
+            .and_then(|state| self.entry(state.block))
+            .is_some_and(|entry| !entry.connections.is_empty())
+    }
+
+    /// The variant `id` takes from its neighbours (`neighbour(face)`: the cell across `face`,
+    /// `None` when unknown): its corner, or its connection mask; `None` for a block whose
+    /// shape no neighbour chooses, or a straight stair.
+    pub fn variant_at(
+        &self,
+        id: BlockId,
+        neighbour: impl Fn(Face) -> Option<Cell>,
+    ) -> Option<ShapeVariant> {
+        if self.forms_corners(id) {
+            return self
+                .corner_at(id, |face| neighbour(face).map(|cell| cell.first))
+                .map(ShapeVariant::Corner);
+        }
+        self.connects_shapes(id)
+            .then(|| ShapeVariant::Connected(self.connection_mask(id, neighbour)))
+    }
+
+    /// The sides `id` connects to (ADR 0034 amendment of 2026-12-19), bit `i` for
+    /// [`CONNECTION_FACES`]`[i]`: a side connects when the cell across it is known and either
+    /// holds a connected block of `id`'s `connects` group, or, when `id`'s type accepts full
+    /// faces, offers a full face on the touching side (the whole cell: a mixed cell's halves
+    /// together). A connected block's own sides offer only its post, so two groups never
+    /// join; an unknown cell never connects.
+    pub fn connection_mask(&self, id: BlockId, neighbour: impl Fn(Face) -> Option<Cell>) -> u8 {
+        let Some(group) = self.connects_group(id) else {
+            return 0;
+        };
+        let full_faces = self
+            .state_ref(id)
+            .and_then(|state| self.entry(state.block))
+            .is_some_and(|entry| entry.connects_full_faces);
+        let mut mask = 0;
+        for (bit, face) in CONNECTION_FACES.into_iter().enumerate() {
+            let Some(cell) = neighbour(face) else {
+                continue;
+            };
+            let joins = !cell.is_mixed()
+                && self.connects_shapes(cell.first)
+                && self.connects_group(cell.first) == Some(group);
+            let full =
+                full_faces && self.cell_support_offered(cell, face.opposite()) == FaceSupport::Full;
+            if joins || full {
+                mask |= 1 << bit;
+            }
+        }
+        mask
     }
 
     /// The corner `id` forms with its neighbours (step B3-6a; `neighbour(face)` is the block
@@ -803,6 +900,23 @@ impl BlockRegistry {
         self.types
             .get(usize::from(block.0))
             .map_or(&[], |entry| entry.corner_shapes.as_slice())
+    }
+
+    /// The connected variants of `block`'s states (ADR 0034 amendment of 2026-12-19): per
+    /// state index, per mask, its collision and selection shapes' indexes; empty for a type
+    /// that connects to nothing.
+    pub fn type_connection_shapes(&self, block: BlockType) -> &[[[u16; 2]; CONNECTION_VARIANTS]] {
+        self.types
+            .get(usize::from(block.0))
+            .map_or(&[], |entry| entry.connection_shapes.as_slice())
+    }
+
+    /// Whether `block`'s sides also connect to full faces (its `connected` component).
+    #[must_use]
+    pub fn type_connects_full_faces(&self, block: BlockType) -> bool {
+        self.types
+            .get(usize::from(block.0))
+            .is_some_and(|entry| entry.connects_full_faces)
     }
 
     /// The shape tables (the snapshot and the content hash write them).

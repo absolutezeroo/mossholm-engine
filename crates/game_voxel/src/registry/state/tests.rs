@@ -39,6 +39,8 @@ fn air_type() -> BlockTypeDef {
         support_on: Vec::new(),
         shapes: Vec::new(),
         corners: Vec::new(),
+        connections: Vec::new(),
+        connects_full_faces: false,
     }
 }
 
@@ -56,6 +58,8 @@ fn furnace_type() -> BlockTypeDef {
         support_on: Vec::new(),
         shapes: Vec::new(),
         corners: Vec::new(),
+        connections: Vec::new(),
+        connects_full_faces: false,
     }
 }
 
@@ -168,6 +172,8 @@ fn bad_types_and_keys_are_refused() {
         support_on: Vec::new(),
         shapes: Vec::new(),
         corners: Vec::new(),
+        connections: Vec::new(),
+        connects_full_faces: false,
     };
     let refused = |def: BlockTypeDef| BlockRegistry::with_types(vec![air()], vec![air_type(), def]);
     // 5 × 5 × 5 = 125 states: refused before any table is sized.
@@ -263,6 +269,8 @@ fn arbitrary_type() -> impl Strategy<Value = BlockTypeDef> {
             support_on: Vec::new(),
             shapes: Vec::new(),
             corners: Vec::new(),
+            connections: Vec::new(),
+            connects_full_faces: false,
         })
     })
 }
@@ -496,6 +504,8 @@ fn corner_variants_are_one_per_state() {
         properties: vec![property("facing", &["north", "east", "south", "west"])],
         default: vec![0],
         corners: vec![<[CornerShapes; 4]>::default(); count],
+        connections: Vec::new(),
+        connects_full_faces: false,
         ..BlockTypeDef::default()
     };
     assert_eq!(

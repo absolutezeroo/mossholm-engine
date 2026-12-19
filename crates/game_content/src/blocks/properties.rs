@@ -190,6 +190,8 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         support_on,
         shapes: Vec::new(),
         corners: Vec::new(),
+        connections: Vec::new(),
+        connects_full_faces: false,
     };
     if let Some(key) = def
         .state_keys()

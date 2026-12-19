@@ -182,11 +182,11 @@ pub fn collision_in<'r>(
     block: BlockId,
     cell: BlockPos,
 ) -> &'r Shape {
-    if !registry.forms_corners(block) {
+    if !registry.derives_from_neighbours(block) {
         return registry.collision(block);
     }
-    let corner = registry.corner_at(block, |face| world.block(face.neighbor(cell)));
-    registry.collision_at(block, corner)
+    let variant = registry.variant_at(block, |face| world.cell(face.neighbor(cell)));
+    registry.collision_at(block, variant)
 }
 
 /// The cells under `region` whose box rising past their cell may reach into it (see

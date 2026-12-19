@@ -636,7 +636,9 @@ fn the_hit_is_checked_against_the_corner_the_stairs_form() {
         selection_in(&world, &registry, world.block(at).unwrap(), at),
         registry.selection_at(
             world.block(at).unwrap(),
-            Some(game_voxel::Corner::OuterLeft)
+            Some(game_voxel::ShapeVariant::Corner(
+                game_voxel::Corner::OuterLeft
+            ))
         )
     );
 }

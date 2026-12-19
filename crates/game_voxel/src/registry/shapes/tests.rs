@@ -256,3 +256,188 @@ fn a_full_or_empty_footprint_is_the_plain_support() {
     );
     assert!(footprints.shape_tables().footprints().is_empty());
 }
+
+/// A fence's 16 variants: a post, and an arm toward each side of the mask (ADR 0034
+/// amendment of 2026-12-19); collision and selection alike.
+fn fence_variants() -> [crate::shape::CornerShapes; crate::shape::CONNECTION_VARIANTS] {
+    let post = Box16 {
+        min: [6, 0, 6],
+        max: [10, 16, 10],
+    };
+    let arms = [
+        Box16 {
+            min: [7, 6, 0],
+            max: [9, 15, 6],
+        },
+        Box16 {
+            min: [10, 6, 7],
+            max: [16, 15, 9],
+        },
+        Box16 {
+            min: [7, 6, 10],
+            max: [9, 15, 16],
+        },
+        Box16 {
+            min: [0, 6, 7],
+            max: [6, 15, 9],
+        },
+    ];
+    std::array::from_fn(|mask| {
+        let mut boxes = vec![post];
+        boxes.extend(
+            (0..4)
+                .filter(|bit| mask & (1 << bit) != 0)
+                .map(|bit| arms[bit]),
+        );
+        crate::shape::CornerShapes {
+            collision: Shape::collision(boxes.clone()).unwrap(),
+            selection: Shape::selection(boxes).unwrap(),
+        }
+    })
+}
+
+/// Fences of two groups (wood: `fence_a` and `fence_b`, two types; stone: `fence_c`), one
+/// of the wood group refusing full faces (`fence_n`), a stone block and a bottom slab.
+fn connected_registry() -> BlockRegistry {
+    // The state's own shapes are its post's: it offers only the post on its sides.
+    let post = fence_variants()[0].clone();
+    let shapes = StateShapes {
+        support: Face::ALL.map(|face| post.collision.face_support(face)),
+        collision: post.collision,
+        selection: post.selection,
+        occludes: 0,
+        needs: None,
+    };
+    let fence = |name: &str, group: &str, full_faces: bool| BlockTypeDef {
+        name: name.to_owned(),
+        connects: Some(group.to_owned()),
+        shapes: vec![shapes.clone()],
+        connections: vec![fence_variants()],
+        connects_full_faces: full_faces,
+        ..BlockTypeDef::default()
+    };
+    BlockRegistry::with_types(
+        vec![
+            def(AIR_NAME, BlockFlags::default()),
+            def("mossholm:fence_a", BlockFlags::SOLID),
+            def("othermod:fence_b", BlockFlags::SOLID),
+            def("mossholm:fence_c", BlockFlags::SOLID),
+            def("mossholm:fence_n", BlockFlags::SOLID),
+            def("mossholm:slab", solid()),
+            def("mossholm:stone", solid()),
+        ],
+        vec![
+            type_def(AIR_NAME, Vec::new()),
+            fence("mossholm:fence_a", "mossholm:wood", true),
+            fence("othermod:fence_b", "mossholm:wood", true),
+            fence("mossholm:fence_c", "mossholm:stone", true),
+            fence("mossholm:fence_n", "mossholm:wood", false),
+            type_def("mossholm:slab", vec![slab_bottom()]),
+            type_def("mossholm:stone", Vec::new()),
+        ],
+    )
+    .unwrap()
+}
+
+/// The mask (ADR 0034 amendment of 2026-12-19), every one of the 16 neighbourhoods: a side
+/// connects to a fence of its group (another type, another namespace: witness T4), never to
+/// another group's, to a full face only when the type accepts them, never to a slab's half
+/// face, nor to an unknown cell; a placeholder offers full faces; a mixed cell is its halves
+/// together. The variant chosen is the mask's.
+#[test]
+fn a_connected_block_joins_its_group_and_full_faces() {
+    use crate::shape::{CONNECTION_FACES, ShapeVariant};
+    let registry = connected_registry();
+    let id = |name: &str| registry.id_of(name).unwrap();
+    let (a, b, c, n) = (
+        id("mossholm:fence_a"),
+        id("othermod:fence_b"),
+        id("mossholm:fence_c"),
+        id("mossholm:fence_n"),
+    );
+    let around = |cells: [Option<crate::Cell>; 4]| {
+        move |face: Face| {
+            CONNECTION_FACES
+                .iter()
+                .position(|&one| one == face)
+                .and_then(|i| cells[i])
+        }
+    };
+    let one = |block| Some(crate::Cell::single(block));
+    // Every neighbourhood of same-group fences (the other type) and air.
+    for mask in 0..16u8 {
+        let cells: [Option<crate::Cell>; 4] = std::array::from_fn(|bit| {
+            one(if mask & (1 << bit) != 0 {
+                b
+            } else {
+                BlockId::AIR
+            })
+        });
+        assert_eq!(
+            registry.connection_mask(a, around(cells)),
+            mask,
+            "{mask:04b}"
+        );
+        let variant = registry.variant_at(a, around(cells));
+        assert_eq!(variant, Some(ShapeVariant::Connected(mask)));
+        assert_eq!(
+            registry.collision_at(a, variant).boxes().len(),
+            1 + mask.count_ones() as usize
+        );
+    }
+    let mask = |fence, cell| registry.connection_mask(fence, around([cell, None, None, None]));
+    assert_eq!(mask(a, one(c)), 0, "another group");
+    assert_eq!(mask(c, one(a)), 0, "symmetric");
+    assert_eq!(mask(a, one(id("mossholm:stone"))), 1, "a full face");
+    assert_eq!(
+        mask(n, one(id("mossholm:stone"))),
+        0,
+        "a type refusing full faces"
+    );
+    assert_eq!(mask(n, one(a)), 1, "but its group");
+    assert_eq!(
+        mask(a, one(id("mossholm:slab"))),
+        0,
+        "a slab's side is half a face"
+    );
+    assert_eq!(mask(a, None), 0, "unknown");
+    assert_eq!(
+        mask(a, one(BlockId(99))),
+        1,
+        "a placeholder offers full faces"
+    );
+    // A non-connected block has no variant.
+    assert_eq!(registry.variant_at(id("mossholm:stone"), |_| None), None);
+}
+
+/// Connected variants come one set per state, with a `connects` group, never with corners.
+#[test]
+fn connected_variants_need_a_group_and_exclude_corners() {
+    let build = |change: fn(&mut BlockTypeDef)| {
+        let mut fence = BlockTypeDef {
+            name: "mossholm:fence".to_owned(),
+            connects: Some("mossholm:wood".to_owned()),
+            connections: vec![fence_variants()],
+            ..BlockTypeDef::default()
+        };
+        change(&mut fence);
+        BlockRegistry::with_types(
+            vec![
+                def(AIR_NAME, BlockFlags::default()),
+                def("mossholm:fence", BlockFlags::SOLID),
+            ],
+            vec![type_def(AIR_NAME, Vec::new()), fence],
+        )
+    };
+    assert!(build(|_| {}).is_ok());
+    for change in [
+        (|f: &mut BlockTypeDef| f.connects = None) as fn(&mut BlockTypeDef),
+        |f| f.connections.push(fence_variants()),
+        |f| f.corners = vec![Default::default()],
+    ] {
+        assert!(matches!(
+            build(change),
+            Err(RegistryError::Type(TypeError::BadConnections(_)))
+        ));
+    }
+}

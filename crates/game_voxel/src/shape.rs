@@ -284,6 +284,27 @@ impl Corner {
     ];
 }
 
+/// The variant of a state's shape its neighbours choose when it is read, never stored (ADR
+/// 0033 decision 4): a stair's corner (step B3-6a), or a connected block's mask (ADR 0034
+/// amendment of 2026-12-19: bit `i` set when the side [`CONNECTION_FACES`]`[i]` connects).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum ShapeVariant {
+    Corner(Corner),
+    Connected(u8),
+}
+
+/// The sides a connected block joins, in the order of its mask's bits: north, east, south,
+/// west (world faces: the mask is read after the state's turn, a fence has none).
+pub const CONNECTION_FACES: [crate::Face; 4] = [
+    crate::Face::NegZ,
+    crate::Face::PosX,
+    crate::Face::PosZ,
+    crate::Face::NegX,
+];
+
+/// The number of a connected block's variants: one per mask of [`CONNECTION_FACES`].
+pub const CONNECTION_VARIANTS: usize = 16;
+
 /// The shapes a corner changes (step B3-6a): what collides and what is aimed at and drawn.
 /// Occlusion and offered support stay the state's, shared by its corners (they never read a
 /// neighbour's neighbours).

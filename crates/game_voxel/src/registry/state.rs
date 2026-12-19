@@ -12,7 +12,7 @@
 use super::{BlockId, MAX_BLOCK_NAME_LEN, MAX_PROPERTIES, is_valid_name, is_valid_name_part};
 #[cfg(doc)]
 use crate::shape::Corner;
-use crate::shape::{ALL_FACES, CornerShapes, StateShapes};
+use crate::shape::{ALL_FACES, CONNECTION_VARIANTS, CornerShapes, StateShapes};
 
 /// Most states one block type may have (ADR 0033 decision 1).
 pub const MAX_STATES_PER_BLOCK: usize = 64;
@@ -59,6 +59,13 @@ pub struct BlockTypeDef {
     /// Each state's corner variants (step B3-6a, the `corners` component), in state index
     /// order, [`Corner::ALL`]'s order within a state; empty for a type that forms none.
     pub corners: Vec<[CornerShapes; 4]>,
+    /// Each state's connected variants (ADR 0034 amendment of 2026-12-19, the `connected`
+    /// component: a fence), in state index order, one per mask (bit `i` for
+    /// `CONNECTION_FACES[i]`); empty for a type that connects to nothing. Needs `connects`.
+    pub connections: Vec<[CornerShapes; CONNECTION_VARIANTS]>,
+    /// Whether its sides also connect to a neighbour offering a full face (a fence against a
+    /// wall); meaningful with `connections` only.
+    pub connects_full_faces: bool,
 }
 
 /// A removed value of a property and the current value its keys resolve to.
@@ -134,6 +141,11 @@ pub enum TypeError {
     ShapeCount(String),
     #[error("block type {0:?}: its corner variants are not one set per state")]
     CornerCount(String),
+    #[error(
+        "block type {0:?}: its connected variants are not one set per state, or come without \
+         a `connects` group or with corners"
+    )]
+    BadConnections(String),
     #[error("block type {0:?}: an occlusion names a face past the sixth")]
     BadOcclusion(String),
     #[error("block type {0:?}: the blocks it stands on are unsorted, repeated or invalid")]
@@ -168,6 +180,11 @@ pub(super) struct TypeEntry {
     /// Per state index and corner, its collision and selection shapes' indexes in the
     /// registry's shape tables (filled with them).
     pub(super) corner_shapes: Vec<[[u16; 2]; 4]>,
+    /// As declared (empty: no connections).
+    pub(super) connections: Vec<[CornerShapes; CONNECTION_VARIANTS]>,
+    /// Per state index and mask, its collision and selection shapes' indexes.
+    pub(super) connection_shapes: Vec<[[u16; 2]; CONNECTION_VARIANTS]>,
+    pub(super) connects_full_faces: bool,
 }
 
 impl TypeEntry {
@@ -278,6 +295,11 @@ impl TypeEntry {
         if !def.corners.is_empty() && def.corners.len() != count {
             return Err(TypeError::CornerCount(name));
         }
+        if !def.connections.is_empty()
+            && (def.connections.len() != count || def.connects.is_none() || !def.corners.is_empty())
+        {
+            return Err(TypeError::BadConnections(name));
+        }
         if def
             .shapes
             .iter()
@@ -305,6 +327,9 @@ impl TypeEntry {
             state_sets: Vec::new(),
             corners: def.corners,
             corner_shapes: Vec::new(),
+            connections: def.connections,
+            connection_shapes: Vec::new(),
+            connects_full_faces: def.connects_full_faces,
         })
     }
 
@@ -324,6 +349,8 @@ impl TypeEntry {
             support_on: self.support_on.clone(),
             shapes: self.shapes.clone(),
             corners: self.corners.clone(),
+            connections: self.connections.clone(),
+            connects_full_faces: self.connects_full_faces,
         }
     }
 

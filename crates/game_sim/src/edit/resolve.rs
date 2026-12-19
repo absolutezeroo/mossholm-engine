@@ -219,12 +219,14 @@ pub fn without_part(
     Ok((part, left))
 }
 
-/// Whether writing `written` in `pos` would turn a horizontal neighbour forming corners into
-/// a shape overlapping a player (step B3-6b, review of B3-6a): an edit changes the corner its
+/// Whether writing `written` in `pos` would turn a horizontal neighbour whose shape its
+/// neighbours choose into a shape overlapping a player (step B3-6b, review of B3-6a; a
+/// fence's arm since the ADR 0034 amendment of 2026-12-19): an edit changes the corner its
 /// neighbours form (a stair behind one broken makes it straight again, one placed in front
-/// makes it an inner corner), and the boxes they then have are checked against the players
-/// as the written block's are, so no edit puts a box around a player. Only blocks forming
-/// corners are looked at; the corner is read as it will be once `written` is there.
+/// makes it an inner corner) or the arms a fence grows, and the boxes they then have are
+/// checked against the players as the written block's are, so no edit puts a box around a
+/// player. Only such blocks are looked at; their variant is read as it will be once `written`
+/// is there.
 pub(crate) fn neighbours_obstruct(
     world: &VoxelWorld,
     registry: &BlockRegistry,
@@ -241,20 +243,20 @@ pub(crate) fn neighbours_obstruct(
             let cell = face.neighbor(pos);
             let Some(block) = world
                 .block(cell)
-                .filter(|&block| registry.forms_corners(block))
+                .filter(|&block| registry.derives_from_neighbours(block))
             else {
                 return false;
             };
-            let corner = registry.corner_at(block, |side| {
+            let variant = registry.variant_at(block, |side| {
                 let next = side.neighbor(cell);
                 if next == pos {
-                    Some(written)
+                    Some(game_voxel::Cell::single(written))
                 } else {
-                    world.block(next)
+                    world.cell(next)
                 }
             });
             registry
-                .collision_at(block, corner)
+                .collision_at(block, variant)
                 .boxes()
                 .iter()
                 .any(|one| {
@@ -264,8 +266,8 @@ pub(crate) fn neighbours_obstruct(
         })
 }
 
-/// The selection shape of `block` in `cell`: the corner it forms with its neighbours when it
-/// forms corners (step B3-6b, as the client's aim reads it), else its own.
+/// The selection shape of `block` in `cell`: the variant its neighbours choose (a stair's
+/// corner, step B3-6b; a fence's arms), as the client's aim reads it, else its own.
 #[must_use]
 pub fn selection_in<'r>(
     world: &VoxelWorld,
@@ -273,11 +275,11 @@ pub fn selection_in<'r>(
     block: BlockId,
     cell: BlockPos,
 ) -> &'r Shape {
-    if !registry.forms_corners(block) {
+    if !registry.derives_from_neighbours(block) {
         return registry.selection(block);
     }
-    let corner = registry.corner_at(block, |face| world.block(face.neighbor(cell)));
-    registry.selection_at(block, corner)
+    let variant = registry.variant_at(block, |face| world.cell(face.neighbor(cell)));
+    registry.selection_at(block, variant)
 }
 
 /// Whether `hit` (1/256 of the aimed cell per axis, 255 its far side) lies on `face` of one of

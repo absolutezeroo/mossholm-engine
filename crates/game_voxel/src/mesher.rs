@@ -366,12 +366,14 @@ pub(super) fn push_boxes(
     block: BlockId,
 ) {
     let appearance = appearances.get(block);
-    let corner = if registry.forms_corners(block) {
-        registry.corner_at(block, |face| Some(padded.get(add(p, face.offset()))))
+    // A shape its neighbours choose (a stair's corner, a fence's arms), from the padded sample
+    // as the simulation reads them in the world.
+    let variant = if registry.derives_from_neighbours(block) {
+        registry.variant_at(block, |face| Some(padded.cell(add(p, face.offset()))))
     } else {
         None
     };
-    for one in registry.selection_at(block, corner).boxes() {
+    for one in registry.selection_at(block, variant).boxes() {
         let lo = one.min.map(|c| f32::from(c) / 16.0);
         let hi = one.max.map(|c| f32::from(c) / 16.0);
         for axes in &FACES {

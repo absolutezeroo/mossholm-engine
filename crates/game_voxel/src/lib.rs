@@ -33,9 +33,9 @@ pub use registry::{
     is_valid_name_part,
 };
 pub use shape::{
-    ALL_FACES, Box16, CellTurn, Corner, CornerShapes, FaceSupport, Footprint, GRID,
-    MAX_BOXES_PER_SHAPE, MAX_COLLISION_TOP, Need, Shape, ShapeError, StateShapes, axis_face,
-    face_axis, plane_axes,
+    ALL_FACES, Box16, CONNECTION_FACES, CONNECTION_VARIANTS, CellTurn, Corner, CornerShapes,
+    FaceSupport, Footprint, GRID, MAX_BOXES_PER_SHAPE, MAX_COLLISION_TOP, Need, Shape, ShapeError,
+    ShapeVariant, StateShapes, axis_face, face_axis, plane_axes,
 };
 pub use spatial::coords::{
     BlockPos, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, LocalPos, WORLD_HALF_EXTENT, WORLD_MAX_Y,

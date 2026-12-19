@@ -183,7 +183,8 @@ fn room(
     Room::Free
 }
 
-/// Whether `block` in `cell` forms corners and a horizontal neighbour its corner reads is not
+/// Whether `block` in `cell` takes its shape from its neighbours (a corner, a fence's arms) and a
+/// horizontal neighbour it reads is not
 /// loaded yet (one in a chunk the server will never have counts as known: none).
 fn corner_unknown(
     world: &VoxelWorld,
@@ -192,7 +193,7 @@ fn corner_unknown(
     block: BlockId,
     cell: BlockPos,
 ) -> bool {
-    registry.forms_corners(block)
+    registry.derives_from_neighbours(block)
         && [Face::NegX, Face::PosX, Face::NegZ, Face::PosZ]
             .into_iter()
             .map(|face| face.neighbor(cell))
