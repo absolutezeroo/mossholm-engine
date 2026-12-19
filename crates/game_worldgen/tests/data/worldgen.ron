@@ -63,7 +63,7 @@
         (
             name: "core:plains",
             climate: (temperature: 0.0, humidity: 0.1, erosion: 0.2),
-            top: "mossholm_survival:grass",
+            top: "mossholm_survival:grass_block",
             filler: "mossholm_survival:dirt",
         ),
         (

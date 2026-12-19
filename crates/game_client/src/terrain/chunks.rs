@@ -751,7 +751,7 @@ mod tests {
         let (stone, dirt, grass) = (
             id("mossholm_survival:stone"),
             id("mossholm_survival:dirt"),
-            id("mossholm_survival:grass"),
+            id("mossholm_survival:grass_block"),
         );
         // The three blocks the meshes hold get their own layer per face (`rank × 13 + face + 1`:
         // distinct, and within a byte whatever the registry's size), every id a dark tint

@@ -43,7 +43,7 @@ fn full_registry() -> BlockRegistry {
     registry(&[
         "mossholm_survival:stone",
         "mossholm_survival:dirt",
-        "mossholm_survival:grass",
+        "mossholm_survival:grass_block",
         "mossholm_survival:sand",
         "mossholm_survival:bedrock",
     ])
@@ -329,7 +329,7 @@ fn missing_block_is_a_typed_error() {
     let registry = registry(&[
         "mossholm_survival:stone",
         "mossholm_survival:dirt",
-        "mossholm_survival:grass",
+        "mossholm_survival:grass_block",
     ]);
     let unknown = |at: &str, name: &str| ContentError::UnknownBlock {
         at: at.into(),
@@ -352,7 +352,7 @@ fn bedrock_is_optional() {
     let registry = registry(&[
         "mossholm_survival:stone",
         "mossholm_survival:dirt",
-        "mossholm_survival:grass",
+        "mossholm_survival:grass_block",
         "mossholm_survival:sand",
     ]);
     let mut settings = settings();

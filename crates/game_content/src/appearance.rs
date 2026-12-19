@@ -24,7 +24,8 @@ const _: () = assert!(MAX_TEXTURE_LAYERS == 256);
 /// One block's appearance, the contents of `assets/blocks/<name>.ron`:
 ///
 /// ```ron
-/// // content/mossholm/assets/blocks/grass.ron: the look of `mossholm:grass`
+/// // content/mossholm_survival/assets/blocks/grass_block.ron: the look of
+/// // `mossholm_survival:grass_block`
 /// (
 ///     textures: top_bottom_side(top: "grass_top", bottom: "dirt", side: "dirt"),
 ///     tint: (faces: [up], color: "#8cb950"),
@@ -890,8 +891,8 @@ mod tests {
     fn shipped_core_appearances_load() {
         let registry = core_registry();
         let resolved = load_appearances(&[game_looks()], &registry).unwrap();
-        // Water, leaves and short grass wait for the cutout and translucent buckets.
-        for unused in ["water", "oak_leaves", "short_grass"] {
+        // Water and leaves wait for the cutout and translucent buckets.
+        for unused in ["water", "oak_leaves"] {
             let unused = format!("mossholm_survival:{unused}");
             assert!(!resolved.textures.contains(&unused), "{unused}");
         }
@@ -902,8 +903,8 @@ mod tests {
         };
         let grass = resolved
             .blocks
-            .get(registry.id_of("mossholm_survival:grass").unwrap());
-        assert_eq!(grass.face(Face::PosY).layer, layer("grass_top"));
+            .get(registry.id_of("mossholm_survival:grass_block").unwrap());
+        assert_eq!(grass.face(Face::PosY).layer, layer("grass_block_top"));
         assert!(grass.face(Face::PosY).flags.contains(FaceFlags::TINTED));
         assert_eq!(grass.face(Face::NegY).layer, layer("dirt"));
         assert_eq!(grass.face(Face::NegY).flags, FaceFlags::default());
@@ -912,7 +913,7 @@ mod tests {
             resolved.overlaid,
             [OverlaidLayer {
                 base: "mossholm_survival:dirt".to_owned(),
-                overlay: "mossholm_survival:grass_side_overlay".to_owned(),
+                overlay: "mossholm_survival:grass_block_side_overlay".to_owned(),
             }]
         );
         let overlaid = u16::try_from(resolved.textures.len() + 1).unwrap();
@@ -925,7 +926,7 @@ mod tests {
             !resolved
                 .textures
                 .iter()
-                .any(|t| t == "mossholm_survival:grass_side_overlay")
+                .any(|t| t == "mossholm_survival:grass_block_side_overlay")
         );
         assert_eq!(grass.tint, [0x8c, 0xb9, 0x50]);
         // No face turns: the top tiles with itself and stays aligned with the side's fringe.

@@ -310,7 +310,7 @@ mod tests {
             "mossholm:air",
             "mossholm_survival:stone",
             "mossholm_survival:dirt",
-            "mossholm_survival:grass",
+            "mossholm_survival:grass_block",
             "mossholm_survival:sand",
             "mossholm_survival:bedrock",
         ]

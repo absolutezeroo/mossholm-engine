@@ -542,7 +542,7 @@ mod tests {
                 "mossholm_survival:copper_ore",
                 "mossholm_survival:dirt",
                 "mossholm_survival:gold_ore",
-                "mossholm_survival:grass",
+                "mossholm_survival:grass_block",
                 "mossholm_survival:gravel",
                 "mossholm_survival:iron_ore",
                 // Oriented since step B1-9: one id per axis, `y` the default (placeable) one.
@@ -629,7 +629,7 @@ mod tests {
         assert!(
             !bedrock.contains(BlockFlags::BREAKABLE) && !bedrock.contains(BlockFlags::PLACEABLE)
         );
-        let grass = r.id_of("mossholm_survival:grass").unwrap();
+        let grass = r.id_of("mossholm_survival:grass_block").unwrap();
         assert!(r.is(grass, BlockFlags::BREAKABLE) && r.is(grass, BlockFlags::PLACEABLE));
         assert_eq!(r.color(grass), Some([115, 199, 84]));
         let log = |axis: &str| {
@@ -698,7 +698,7 @@ mod tests {
             },
             full("mossholm:stone", [140, 145, 158]),
             full("mossholm:dirt", [148, 107, 69]),
-            full("mossholm:grass", [115, 199, 84]),
+            full("mossholm:grass_block", [115, 199, 84]),
             full("mossholm:sand", [237, 217, 153]),
             BlockEntry {
                 breakable: false,
