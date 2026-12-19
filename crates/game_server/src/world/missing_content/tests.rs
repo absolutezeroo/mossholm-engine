@@ -411,14 +411,34 @@ fn a_pack_back_after_a_removal_leaves_the_removed_ids_and_asks_again_if_lost() {
 }
 
 #[test]
-fn a_token_for_a_world_missing_nothing_is_ignored() {
+fn a_token_for_a_world_missing_nothing_is_refused_and_nothing_written() {
     let worlds = TempDir::new("missing", "nothing");
-    world_with_extras(&worlds);
     let token = ConsentToken::parse("0123456789ab").unwrap();
-    let OpenedStore { world, closer } = store(&worlds, &content(&EXTRAS), Some(&token)).unwrap();
+    // A world never started: refused, nothing created.
+    assert!(matches!(
+        store(&worlds, &content(&EXTRAS), Some(&token)).unwrap_err(),
+        MissingContentError::NothingMissing { .. }
+    ));
+    assert!(!worlds.0.join("default").join(DATABASE_FILE).exists());
+    // A world missing nothing: refused, nothing written.
+    world_with_extras(&worlds);
+    let before = database_bytes(&worlds);
+    let refused = store(&worlds, &content(&EXTRAS), Some(&token)).unwrap_err();
+    assert!(matches!(
+        refused,
+        MissingContentError::NothingMissing { .. }
+    ));
+    assert!(
+        refused
+            .to_string()
+            .contains("remove the --remove-missing-content option")
+    );
+    assert_eq!(database_bytes(&worlds), before);
+    assert!(backups(&worlds).is_empty());
+    // Without it, the world opens.
+    let OpenedStore { world, closer } = store(&worlds, &content(&EXTRAS), None).unwrap();
     drop(world);
     closer.close().unwrap();
-    assert!(backups(&worlds).is_empty());
 }
 
 /// Batches of one chunk each: the cursor moves through every one, the result is the same.

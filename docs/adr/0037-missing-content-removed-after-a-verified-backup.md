@@ -52,7 +52,10 @@ Chosen option: **3**, the owner's decision of 2026-12-19.
   folder id, the number of removals it accepted so far and the sorted missing names (review of
   2026-12-19: bound to the set alone, a flag left in a service's command line consented again
   to the same set lost again, Forge 1.12's sticky flag). A token for another set, another
-  world or an earlier removal is refused; with nothing missing it is ignored with a warning. The option is **an action, not a setting**: command line only, never in
+  world or an earlier removal is refused; with nothing missing it is refused too (the owner's
+  decision of 2026-12-19 after review: ignored, a token left in a service's command line would
+  consent again, unseen, the day the same blocks go missing), and the message asks to remove
+  the option. The option is **an action, not a setting**: command line only, never in
   `server.ron` nor a `VOXEL_*` variable (so ADR 0020's layering does not apply), and a server
   never waits on a console prompt.
 - **Backup** first, on a read-only connection, before the database is migrated or written:

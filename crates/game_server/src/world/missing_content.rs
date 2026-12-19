@@ -219,6 +219,12 @@ pub enum MissingContentError {
         world: i64,
         build: i64,
     },
+    #[error(
+        "a removal token was given, but nothing is missing from world {world:?}: remove the \
+         --remove-missing-content option (left in place, it would consent again the day the \
+         same blocks go missing)"
+    )]
+    NothingMissing { world: String },
     #[error("{}", needs_consent(world, missing, token))]
     NeedsConsent {
         world: String,
@@ -298,7 +304,7 @@ pub fn check_missing_content(
         source,
     };
     let Some(mut probe) = WorldProbe::open(&path).map_err(probe_error)? else {
-        ignore_consent(consent);
+        refuse_unused_consent(consent, &opened.meta.name)?;
         return Ok(RemovalPlan(Plan::Nothing));
     };
     // A world this build cannot open is refused before anything is copied (a backup made for
@@ -372,8 +378,8 @@ pub fn check_missing_content(
     })?;
     let detection = MissingContent::detect(&blocks, &removed.ids());
     if detection.missing.is_empty() {
-        ignore_consent(consent);
         probe.close().map_err(probe_error)?;
+        refuse_unused_consent(consent, &opened.meta.name)?;
         if !detection.restored.is_empty() {
             info!(
                 ids = ?detection.restored,
@@ -755,11 +761,18 @@ fn still_missing(world: &mut LoadedWorld) -> Result<(), MissingContentError> {
     })
 }
 
-/// A consent token given for a world with nothing missing: ignored, said once (ADR 0037: a
-/// flag left in a service's command line never removes anything else).
-fn ignore_consent(consent: Option<&ConsentToken>) {
-    if consent.is_some() {
-        warn!("a removal token was given but nothing is missing from this world: ignored");
+/// A consent token given for a world with nothing missing is refused (the owner's decision of
+/// 2026-12-19, ADR 0037): left in a service's command line, it would consent again, unseen,
+/// the day the same blocks go missing again.
+fn refuse_unused_consent(
+    consent: Option<&ConsentToken>,
+    world: &str,
+) -> Result<(), MissingContentError> {
+    match consent {
+        Some(_) => Err(MissingContentError::NothingMissing {
+            world: world.to_owned(),
+        }),
+        None => Ok(()),
     }
 }
 
