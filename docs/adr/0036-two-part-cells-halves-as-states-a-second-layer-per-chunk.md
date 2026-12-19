@@ -152,4 +152,8 @@ next commit): **only slabs change; everything else behaves as in Minecraft**.
   clicking a side places the vertical half against the clicked block, the owner's choice;
   otherwise placement is as before. Two halves of one slab on opposite sides make `double`,
   vertical ones included.
+- **Protocol version (note of 2026-12-19, the owner's audit V4).** The decisions above name
+  "protocol v15"; the changes were in fact folded into **v14**, which had never left the
+  development machines: one version, its changelog entries, its goldens (`PROTOCOL_VERSION`
+  is 14). The next change after v14 ships takes v15.
 

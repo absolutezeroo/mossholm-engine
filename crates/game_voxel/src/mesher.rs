@@ -356,7 +356,10 @@ pub(super) fn hidden_faces(registry: &BlockRegistry, padded: &PaddedChunk, p: [i
 /// a face inside the cell (a slab's top) is always drawn. Faces between two boxes of one
 /// shape are not culled (hidden inside the block: overdraw only). A block forming corners is
 /// drawn as the corner its neighbours make (step B3-6c: they lie in the padded sample, as the
-/// simulation reads them in the world).
+/// simulation reads them in the world). In a mixed cell, `partner` is the other part: a face
+/// inside the cell that the partner's box covers exactly from the other side is not drawn when
+/// both parts are opaque (audit V4-4b: the seam of two opaque halves is never seen; a half
+/// alone keeps its open face, and transparency will have its own rule).
 pub(super) fn push_boxes(
     mesh: &mut ChunkMesh,
     padded: &PaddedChunk,
@@ -364,7 +367,12 @@ pub(super) fn push_boxes(
     appearances: &BlockAppearances,
     p: [i32; 3],
     block: BlockId,
+    partner: Option<BlockId>,
 ) {
+    let opaque = |id: BlockId| registry.is(id, crate::BlockFlags::OPAQUE);
+    let seam = partner
+        .filter(|&other| opaque(block) && opaque(other))
+        .map(|other| registry.selection(other));
     let appearance = appearances.get(block);
     // A shape its neighbours choose (a stair's corner, a fence's arms), from the padded sample
     // as the simulation reads them in the world.
@@ -389,6 +397,9 @@ pub(super) fn push_boxes(
                     & (1 << axes.face.opposite() as u8)
                     != 0
             {
+                continue;
+            }
+            if !on_boundary && seam.is_some_and(|other| covers_from_behind(other, one, axes.face)) {
                 continue;
             }
             let (ua, va) = (axis_index(axes.u), axis_index(axes.v));
@@ -427,6 +438,20 @@ pub(super) fn push_boxes(
             mesh.indices.extend(quad_indices([3; 4]).map(|i| first + i));
         }
     }
+}
+
+/// Whether a box of `other` has a face on the plane of `one`'s `face`, facing it, covering it
+/// whole (the two touch over all of `one`'s face).
+fn covers_from_behind(other: &crate::Shape, one: &crate::Box16, face: crate::Face) -> bool {
+    let (n, positive) = crate::shape::face_axis(face);
+    let plane = if positive { one.max[n] } else { one.min[n] };
+    other.boxes().iter().any(|box_| {
+        let facing = if positive { box_.min[n] } else { box_.max[n] };
+        facing == plane
+            && (0..3)
+                .filter(|&a| a != n)
+                .all(|a| box_.min[a] <= one.min[a] && one.max[a] <= box_.max[a])
+    })
 }
 
 /// Index of the only non-zero coordinate of a unit axis.
@@ -506,12 +531,25 @@ pub fn mesh_naive(
         // A mixed cell: each part drawn as its own boxes, with its own look (step M6b).
         if cell.is_mixed() {
             for part in cell.parts() {
-                push_boxes(&mut mesh, padded, registry, appearances, p, part);
+                let partner = if part == cell.first {
+                    cell.second
+                } else {
+                    cell.first
+                };
+                push_boxes(
+                    &mut mesh,
+                    padded,
+                    registry,
+                    appearances,
+                    p,
+                    part,
+                    Some(partner),
+                );
             }
             continue;
         }
         if drawn_as_boxes(registry, block) {
-            push_boxes(&mut mesh, padded, registry, appearances, p, block);
+            push_boxes(&mut mesh, padded, registry, appearances, p, block, None);
             continue;
         }
         let appearance = appearances.get(block);

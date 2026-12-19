@@ -1098,6 +1098,16 @@ fn a_mixed_cell_is_drawn_as_its_two_halves() {
             && naive_mesh.ao[i] < 3
     });
     assert!(darkened, "the mixed cell darkens the AO beside it");
+    // ADR 0036: no faces inside an opaque mixed cell, even when both
+    // meshers agree on emitting them. The seam lies at y = 4 + 8/16.
+    for mesh in [&naive_mesh, &greedy_mesh] {
+        let internal = (0..mesh.positions.len()).step_by(4).any(|i| {
+            (mesh.blocks[i] == low || mesh.blocks[i] == high)
+                && mesh.normals[i][1] != 0.0
+                && mesh.positions[i][1] == 4.5
+        });
+        assert!(!internal, "a hidden face at the slab seam");
+    }
     // The oak half's top at the cell's top, the stone half's bottom at its bottom.
     assert!(
         naive.contains(&(high, [0, 1, 0], [64, 80, 64])),
@@ -1382,4 +1392,77 @@ fn a_wall_is_smooth_in_line_and_offers_what_every_variant_shares() {
             .unwrap()
             .face_support(Face::PosY)
     );
+}
+
+/// Audit V4-4b: a lone mixed cell of two opaque halves is drawn as its outer hull only: ten
+/// faces (eight half sides and the two ends), never the two at the seam; with a transparent
+/// half the seam stays drawn (twelve); each half alone keeps its open face. Every seam axis,
+/// both meshers.
+#[test]
+fn a_mixed_cell_of_opaque_halves_hides_its_seam() {
+    use game_voxel::{
+        BlockAppearances, BlockPos, ChunkPos, ChunkStorage, Neighbourhood, PaddedChunk,
+        mesh_greedy, mesh_naive,
+    };
+    let slab = |opaque: bool| {
+        format!(
+            "(color: (1, 2, 3), opaque: {opaque}, components: [slab, shape(collision: \
+             boxes([(0, 0, 0, 16, 8, 16)]))])"
+        )
+    };
+    let registry = load_core_pack(
+        CORE_DIR,
+        CORE_MANIFEST,
+        &[
+            ("air.ron".to_owned(), AIR.to_owned()),
+            ("glass_slab.ron".to_owned(), slab(false)),
+            ("oak_slab.ron".to_owned(), slab(true)),
+            ("stone_slab.ron".to_owned(), slab(true)),
+        ],
+    )
+    .unwrap();
+    let centre = ChunkPos::new(0, 0, 0);
+    let at = BlockPos::new(4, 4, 4);
+    let quads = |first: BlockId, second: BlockId| {
+        let blocks =
+            PaddedChunk::sample(centre, |pos| if pos == at { first } else { BlockId::AIR });
+        let mut layer = ChunkStorage::default();
+        layer.set(at.split().1, second);
+        let layers = Neighbourhood::collect(centre, |pos| (pos == centre).then_some(&layer));
+        let padded = if second == BlockId::AIR {
+            blocks
+        } else {
+            blocks.with_seconds(&layers)
+        };
+        let appearances = BlockAppearances::default();
+        let naive = mesh_naive(&padded, &registry, &appearances).positions.len() / 4;
+        let greedy = mesh_greedy(&padded, &registry, &appearances)
+            .positions
+            .len()
+            / 4;
+        assert_eq!(naive, greedy);
+        naive
+    };
+    for (low_side, high_side) in [("bottom", "top"), ("north", "south"), ("west", "east")] {
+        let half = |material: &str, side: &str| {
+            id(&registry, &format!("mossholm:{material}_slab[slab={side}]"))
+        };
+        let cell = registry
+            .normalize_cell(half("stone", low_side), half("oak", high_side))
+            .unwrap();
+        assert_eq!(quads(cell.first, cell.second), 10, "{low_side}/{high_side}");
+        let glassy = registry
+            .normalize_cell(half("stone", low_side), half("glass", high_side))
+            .unwrap();
+        assert_eq!(
+            quads(glassy.first, glassy.second),
+            12,
+            "glass: {low_side}/{high_side}"
+        );
+        assert_eq!(
+            quads(half("stone", low_side), BlockId::AIR),
+            6,
+            "alone: {low_side}"
+        );
+    }
 }

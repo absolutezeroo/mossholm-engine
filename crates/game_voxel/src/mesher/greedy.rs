@@ -77,8 +77,16 @@ pub fn mesh_greedy(
     }
     for &p in &columns.boxed {
         // A mixed cell's parts each as their own boxes (step M6b).
-        for part in padded.cell(p).parts() {
-            push_boxes(&mut mesh, padded, registry, appearances, p, part);
+        let cell = padded.cell(p);
+        for part in cell.parts() {
+            let partner = cell.is_mixed().then(|| {
+                if part == cell.first {
+                    cell.second
+                } else {
+                    cell.first
+                }
+            });
+            push_boxes(&mut mesh, padded, registry, appearances, p, part, partner);
         }
     }
     mesh
