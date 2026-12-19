@@ -220,6 +220,41 @@ fn a_saved_chunk_comes_back_with_its_mixed_cells() {
     }
 }
 
+/// Characterize the current refusal. Replace this assertion when compatibility
+/// gains its own diagnostic. Never silently discard an unresolved half.
+#[test]
+fn restored_mixed_cell_when_one_material_is_missing() {
+    use game_content::test_support::{CORE_BLOCK_FILES, CORE_DIR, CORE_MANIFEST};
+    let both = two_slabs();
+    let table = game_content::assign_block_ids(&both, &[]).unwrap().new_rows;
+    let core = game_content::load_core_pack(CORE_DIR, CORE_MANIFEST, CORE_BLOCK_FILES).unwrap();
+    let now = game_content::assign_block_ids(&core, &table).unwrap();
+    let low = id(&both, "mossholm:cobblestone_slab[slab=bottom]");
+    let high = id(&both, "mossholm:test_oak_slab[slab=top]");
+    assert!(now.registry.contains(high));
+    assert!(now.registry.block_type(high).is_none());
+    let missing = SavedBlocks::Of(Arc::new(now.registry));
+    let pos = ChunkPos::new(0, 0, 0);
+    let mut row = edit(pos, 4, 5, low.0);
+    row.second = high;
+    let mixed = stored(3, vec![row]);
+    let single = stored(3, vec![edit(pos, 4, 5, high.0)]);
+    assert!(restore(pos, single, &missing).is_ok());
+    assert!(matches!(
+        restore(pos, mixed.clone(), &missing),
+        Err(RestoreError::InvalidCell)
+    ));
+    let mut replay = mixed.clone();
+    replay.edits.push(edit(pos, 5, 5, low.0));
+    assert!(restore(pos, replay, &missing).is_ok());
+    let original = game_content::assign_block_ids(&both, &table).unwrap();
+    let back = SavedBlocks::Of(Arc::new(original.registry));
+    let (cells, _) = restore(pos, mixed, &back).unwrap();
+    let local = LocalPos::from_index(5).unwrap();
+    assert_eq!(cells.blocks.get(local), low);
+    assert_eq!(cells.parts.unwrap().get(local), high);
+}
+
 /// A generator of stone that counts its calls.
 fn counting() -> (ChunkGenerator, Arc<AtomicUsize>) {
     let calls = Arc::new(AtomicUsize::new(0));
