@@ -111,6 +111,11 @@ section! {
         hide_target_distance: f32 = 0.0..=5.0,
         /// Whether a session starts in first person (F5 switches to third person and back).
         first_person: bool = Any,
+        /// How fast the eye catches up after a step onto a slab or down a stair, in blocks per
+        /// second; 0 shows the step as it is.
+        step_smoothing_rate: f32 = 0.0..=20.0,
+        /// The most the eye lags behind a step, in blocks.
+        step_smoothing_max: f32 = 0.0..=1.0,
     }
 }
 

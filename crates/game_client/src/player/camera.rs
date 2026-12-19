@@ -19,6 +19,10 @@ use game_voxel::{BlockPos, RayCell, raycast_cells};
 
 use game_sim::{Blocks, MoveState, VoxelWorld};
 
+mod eye;
+
+use eye::EyeSmoothing;
+
 use crate::debug::free_camera::camera_attached;
 use crate::player::control::{LocalPlayer, wheel_sets_fly_speed};
 use crate::player::input_gate::player_controls_active;
@@ -59,6 +63,11 @@ pub struct OrbitCameraSettings {
     pub hide_target_distance: f32,
     /// Whether a session starts in first person (F5 switches during play).
     pub first_person: bool,
+    /// How fast the eye catches up after a step onto a slab or down a stair, in blocks per
+    /// second (ADR 0008 amendment of 2026-12-19, step S3); 0 shows the step as it is.
+    pub step_smoothing_rate: f32,
+    /// The most the eye lags behind a step, in blocks; a bigger move is shown as it is.
+    pub step_smoothing_max: f32,
 }
 
 impl Default for OrbitCameraSettings {
@@ -73,6 +82,8 @@ impl Default for OrbitCameraSettings {
             collision_spread: 0.25,
             hide_target_distance: 0.7,
             first_person: true,
+            step_smoothing_rate: 2.5,
+            step_smoothing_max: 0.5625,
         }
     }
 }
@@ -94,6 +105,8 @@ pub struct OrbitCamera {
     /// At the eyes (first person) rather than orbiting behind them; `None` until the setting
     /// is read when the camera first follows a target.
     pub first_person: Option<bool>,
+    /// The eye's lag over steps (presentation only).
+    eye: EyeSmoothing,
 }
 
 impl Default for OrbitCamera {
@@ -104,6 +117,7 @@ impl Default for OrbitCamera {
             zoom: 6.0,
             distance: 6.0,
             first_person: None,
+            eye: EyeSmoothing::default(),
         }
     }
 }
@@ -249,18 +263,26 @@ pub fn follow_target(
     mut targets: Query<
         '_,
         '_,
-        (&Transform, &mut Visibility),
+        (&Transform, &mut Visibility, Option<&MoveState>),
         (With<CameraTarget>, Without<OrbitCamera>),
     >,
 ) {
-    let (Ok((mut orbit, mut transform)), Ok((target, mut visibility))) =
+    let (Ok((mut orbit, mut transform)), Ok((target, mut visibility, movement))) =
         (cameras.single_mut(), targets.single_mut())
     else {
         return;
     };
     let first_person = *orbit.first_person.get_or_insert(settings.first_person);
     let rotation = orbit.rotation();
-    let pivot = target.translation + Vec3::Y * EYE_HEIGHT;
+    // The eye lags over a step (step S3); the aim's reach still reads the real eye.
+    let lag = orbit.eye.update(
+        target.translation.y,
+        movement.is_some_and(|movement| movement.on_ground),
+        time.delta_secs(),
+        settings.step_smoothing_rate,
+        settings.step_smoothing_max,
+    );
+    let pivot = target.translation + Vec3::Y * (EYE_HEIGHT + lag);
     if first_person {
         // At the eyes; the player's own model is hidden (we would see inside it).
         *transform = Transform::from_translation(pivot).with_rotation(rotation);
