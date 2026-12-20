@@ -154,6 +154,7 @@ pub fn plugin(app: &mut App) {
 /// Uploads what finished since the last frame, then handles the chunks that are ready.
 pub fn run_meshing(
     world: Res<'_, VoxelWorld>,
+    light: Res<'_, super::light::TerrainLight>,
     blocks: Res<'_, Blocks>,
     settings: Res<'_, MeshingSettings>,
     players: Query<'_, '_, &SimPos, With<LocalPlayer>>,
@@ -215,10 +216,18 @@ pub fn run_meshing(
                 let hood = Neighbourhood::collect(pos, |p| world.shared_chunk(p).cloned());
                 // The second layers too (step M6b), shared the same way; usually none.
                 let layers = Neighbourhood::collect(pos, |p| world.second_layer(p).cloned());
+                // Their light too (ADR 0042), shared the same way.
+                let light = super::light::LightHood::collect(&light.0, pos);
                 let registry = Arc::clone(registry);
                 let looks = Arc::clone(&chunks.appearances.0);
                 let task = AsyncComputeTaskPool::get().spawn(async move {
-                    build_mesh(&hood.borrowed(), &layers.borrowed(), &registry, &looks)
+                    build_mesh(
+                        &hood.borrowed(),
+                        &layers.borrowed(),
+                        &light,
+                        &registry,
+                        &looks,
+                    )
                 });
                 chunks.queue.start(pos, task);
             }

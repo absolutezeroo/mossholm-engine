@@ -10,14 +10,18 @@ use crate::shape::ALL_FACES;
 #[derive(Clone, Default)]
 struct Cells(BTreeMap<ChunkPos, Vec<LightCell>>);
 
-impl LightSource for Cells {
-    fn cell(&self, pos: BlockPos) -> Option<LightCell> {
-        let (chunk, local) = pos.split();
-        self.0.get(&chunk)?.get(local.index()).copied()
+impl CellSource for Cells {
+    fn cell(&mut self, pos: BlockPos) -> Option<LightCell> {
+        self.at(pos)
     }
 }
 
 impl Cells {
+    fn at(&self, pos: BlockPos) -> Option<LightCell> {
+        let (chunk, local) = pos.split();
+        self.0.get(&chunk)?.get(local.index()).copied()
+    }
+
     fn set(&mut self, pos: BlockPos, cell: LightCell) -> Option<LightCell> {
         let (chunk, local) = pos.split();
         let slot = self.0.get_mut(&chunk)?.get_mut(local.index())?;
@@ -42,7 +46,7 @@ fn expected(cells: &Cells) -> BTreeMap<BlockPos, Light> {
         for z in min..min + 64 {
             for x in min..min + 64 {
                 let pos = BlockPos::new(x, y, z);
-                all.push(cells.cell(pos).unwrap_or(LightCell::BLOCKING));
+                all.push(cells.at(pos).unwrap_or(LightCell::BLOCKING));
                 positions.push(pos);
             }
         }
@@ -57,7 +61,7 @@ fn check(world: &LightWorld, cells: &Cells) {
     assert_eq!(world.len(), cells.0.len());
     let expected = expected(cells);
     for (pos, light) in expected {
-        if cells.cell(pos).is_some() {
+        if cells.at(pos).is_some() {
             assert_eq!(world.light(pos), Some(light), "at {pos:?}");
         }
     }
@@ -80,7 +84,7 @@ fn open_world() -> (LightWorld, Cells) {
     let mut world = LightWorld::default();
     for pos in GRID {
         cells.0.insert(pos, empty_chunk());
-        world.arrive(pos, &cells);
+        world.arrive_cells(pos, &mut cells);
     }
     (world, cells)
 }
@@ -95,13 +99,13 @@ fn a_lamp_going_out_on_a_border_leaves_the_others_light() {
         (BlockPos::new(6, 10, 5), lamp(10, 10, 0)),
     ] {
         let old = cells.set(pos, cell).unwrap();
-        world.change(pos, old, &cells);
+        world.change_cells(pos, old, &mut cells);
     }
     check(&world, &cells);
     let old = cells
         .set(BlockPos::new(-1, 10, 5), LightCell::CLEAR)
         .unwrap();
-    world.change(BlockPos::new(-1, 10, 5), old, &cells);
+    world.change_cells(BlockPos::new(-1, 10, 5), old, &mut cells);
     check(&world, &cells);
     // The other lamp's (10, 10, 0) seven cells away.
     assert_eq!(world.light(BlockPos::new(-1, 10, 5)), Some([3, 3, 0, 0]));
@@ -113,20 +117,20 @@ fn a_wall_cuts_light_across_a_border_and_breaking_it_lets_it_back() {
     let (mut world, mut cells) = open_world();
     let lamp_at = BlockPos::new(-3, 10, 3);
     let old = cells.set(lamp_at, lamp(15, 15, 15)).unwrap();
-    world.change(lamp_at, old, &cells);
+    world.change_cells(lamp_at, old, &mut cells);
     let lit = world.light(BlockPos::new(2, 10, 3));
     for z in -32..32 {
         for y in 0..32 {
             let wall = BlockPos::new(0, y, z);
             let old = cells.set(wall, LightCell::BLOCKING).unwrap();
-            world.change(wall, old, &cells);
+            world.change_cells(wall, old, &mut cells);
         }
     }
     check(&world, &cells);
     assert_eq!(world.light(BlockPos::new(2, 10, 3)), Some([0; 4]));
     let hole = BlockPos::new(0, 10, 3);
     let old = cells.set(hole, LightCell::CLEAR).unwrap();
-    world.change(hole, old, &cells);
+    world.change_cells(hole, old, &mut cells);
     check(&world, &cells);
     assert_eq!(world.light(BlockPos::new(2, 10, 3)), lit);
 }
@@ -138,15 +142,15 @@ fn a_chunk_that_leaves_takes_its_light_away() {
     let (mut world, mut cells) = open_world();
     let lamp_at = BlockPos::new(1, 10, 1);
     let old = cells.set(lamp_at, lamp(15, 15, 15)).unwrap();
-    world.change(lamp_at, old, &cells);
+    world.change_cells(lamp_at, old, &mut cells);
     assert_eq!(world.light(BlockPos::new(-2, 10, 1)), Some([12, 12, 12, 0]));
     let chunk = ChunkPos::new(0, 0, 0);
-    world.leave(chunk, &cells);
+    world.leave_cells(chunk, &mut cells);
     cells.0.remove(&chunk);
     check(&world, &cells);
     assert_eq!(world.light(BlockPos::new(-2, 10, 1)), Some([0; 4]));
     cells.0.insert(chunk, empty_chunk());
-    world.arrive(chunk, &cells);
+    world.arrive_cells(chunk, &mut cells);
     check(&world, &cells);
 }
 
@@ -169,7 +173,7 @@ fn an_opaque_lamp_lights_across_a_border() {
     };
     let at = BlockPos::new(-1, 4, -1);
     let old = cells.set(at, glowing).unwrap();
-    world.change(at, old, &cells);
+    world.change_cells(at, old, &mut cells);
     assert_eq!(world.light(BlockPos::new(0, 4, -1)), Some([8, 0, 8, 0]));
     check(&world, &cells);
 }
@@ -230,12 +234,12 @@ proptest! {
                     let pos = GRID[index];
                     if let std::collections::btree_map::Entry::Vacant(slot) = cells.0.entry(pos) {
                         slot.insert(random_chunk(seed));
-                        world.arrive(pos, &cells);
+                        world.arrive_cells(pos, &mut cells);
                     }
                 }
                 Event::Leave(index) => {
                     let pos = GRID[index];
-                    world.leave(pos, &cells);
+                    world.leave_cells(pos, &mut cells);
                     cells.0.remove(&pos);
                 }
                 Event::Change([x, y, z], kind) => {
@@ -247,11 +251,118 @@ proptest! {
                         _ => lamp(0, 12, 15),
                     };
                     if let Some(old) = cells.set(pos, cell) {
-                        world.change(pos, old, &cells);
+                        world.change_cells(pos, old, &mut cells);
                     }
                 }
             }
             check(&world, &cells);
         }
     }
+}
+
+/// The meshes to rebuild are those reading a cell whose light changed: a dim lamp in the
+/// middle of a chunk only its own; a bright one by a face also the chunk across it; a change
+/// that lights nothing, none.
+#[test]
+fn the_changed_meshes_are_those_reading_a_changed_cell() {
+    let (mut world, mut cells) = open_world();
+    world.take_changed();
+    let middle = BlockPos::new(16, 16, 16);
+    let old = cells.set(middle, lamp(5, 0, 0)).unwrap();
+    world.change_cells(middle, old, &mut cells);
+    assert_eq!(
+        world.take_changed().into_iter().collect::<Vec<_>>(),
+        [ChunkPos::new(0, 0, 0)]
+    );
+    let dark = BlockPos::new(-20, 20, -20);
+    let old = cells.set(dark, LightCell::BLOCKING).unwrap();
+    world.change_cells(dark, old, &mut cells);
+    assert!(world.take_changed().is_empty(), "no light changed");
+    let by_face = BlockPos::new(1, 16, 16);
+    let old = cells.set(by_face, lamp(15, 15, 15)).unwrap();
+    world.change_cells(by_face, old, &mut cells);
+    let changed = world.take_changed();
+    assert!(changed.contains(&ChunkPos::new(0, 0, 0)));
+    assert!(
+        changed.contains(&ChunkPos::new(-1, 0, 0)),
+        "it lights the border cells"
+    );
+}
+
+/// The game's path (chunks and a registry, read a chunk at a time) gives exactly the light
+/// of the same cells read one at a time.
+#[test]
+fn chunks_read_through_the_registry_light_as_their_cells() {
+    use crate::chunk::storage::{BlockId, ChunkStorage};
+    use crate::registry::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry, BlockTypeDef};
+    let def = |name: &str, flags: BlockFlags| BlockDef {
+        name: name.to_owned(),
+        flags,
+        color: [0; 3],
+    };
+    let typed = |name: &str, light: Vec<Emission>| BlockTypeDef {
+        name: name.to_owned(),
+        light,
+        ..BlockTypeDef::default()
+    };
+    let registry = BlockRegistry::with_types(
+        vec![
+            def(AIR_NAME, BlockFlags::default()),
+            def("t:stone", BlockFlags::SOLID.union(BlockFlags::OPAQUE)),
+            def("t:lamp", BlockFlags::SOLID.union(BlockFlags::OPAQUE)),
+        ],
+        vec![
+            typed(AIR_NAME, Vec::new()),
+            typed("t:stone", Vec::new()),
+            typed("t:lamp", vec![Emission::new(12, 3, 9).unwrap()]),
+        ],
+    )
+    .unwrap();
+    let (stone, lamp) = (BlockId(1), BlockId(2));
+    struct Chunks(BTreeMap<ChunkPos, ChunkStorage>);
+    impl ChunkSource for Chunks {
+        fn chunk(&self, pos: ChunkPos) -> Option<ChunkCells<'_>> {
+            self.0.get(&pos).map(|blocks| ChunkCells {
+                blocks,
+                seconds: None,
+            })
+        }
+    }
+    let mut chunks = Chunks(
+        GRID.iter()
+            .map(|&pos| (pos, ChunkStorage::default()))
+            .collect(),
+    );
+    let set = |chunks: &mut Chunks, pos: BlockPos, id: BlockId| {
+        let (chunk, local) = pos.split();
+        chunks.0.get_mut(&chunk).unwrap().set(local, id);
+    };
+    set(&mut chunks, BlockPos::new(-1, 10, -1), lamp);
+    for y in 0..32 {
+        set(&mut chunks, BlockPos::new(2, y, -1), stone);
+    }
+    let cells = Cells(
+        chunks
+            .0
+            .iter()
+            .map(|(&pos, blocks)| {
+                let cells = crate::spatial::coords::LocalPos::all()
+                    .map(|local| light_cell(&registry, Cell::single(blocks.get(local))))
+                    .collect();
+                (pos, cells)
+            })
+            .collect(),
+    );
+    let (mut by_chunks, mut by_cells) = (LightWorld::default(), LightWorld::default());
+    let mut one_at_a_time = cells.clone();
+    for pos in GRID {
+        by_chunks.arrive(pos, &chunks, &registry);
+        by_cells.arrive_cells(pos, &mut one_at_a_time);
+    }
+    assert_eq!(by_chunks, by_cells);
+    assert_eq!(
+        by_chunks.light(BlockPos::new(0, 10, -1)),
+        Some([11, 2, 8, 0])
+    );
+    check(&by_chunks, &cells);
 }

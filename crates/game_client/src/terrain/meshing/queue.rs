@@ -218,6 +218,14 @@ impl MeshQueue {
         }
     }
 
+    /// The light `pos`'s mesh reads changed (ADR 0042): a loaded chunk is meshed again,
+    /// asynchronously, its old mesh shown meanwhile (the owner's choice of 2026-12-20).
+    pub fn light_changed(&mut self, pos: ChunkPos) {
+        if self.missing.contains_key(&pos) {
+            self.requeue(pos);
+        }
+    }
+
     /// `pos` was just meshed synchronously: any older async work on it is stale.
     pub fn meshed_now(&mut self, pos: ChunkPos) {
         self.fresh.remove(&pos);

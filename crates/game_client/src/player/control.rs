@@ -526,6 +526,7 @@ pub fn predict_edit(
     blocks: Res<'_, Blocks>,
     mut chunks: ChunkMeshes<'_, '_>,
     mut predicted: ResMut<'_, PredictedEdits>,
+    mut light: ResMut<'_, crate::terrain::light::TerrainLight>,
     mut senders: Query<'_, '_, &mut MessageSender<ClientIntent>, (With<Client>, With<Connected>)>,
 ) {
     let (Some(edit), Ok(mut sender)) = (edit, senders.single_mut()) else {
@@ -552,10 +553,23 @@ pub fn predict_edit(
         // ponytail: a refused edit is silent until there is UI feedback.
         return;
     };
+    // The light follows the cell written (ADR 0042), before any mesh reads it.
+    light.0.change(
+        applied.pos,
+        game_voxel::light_cell(&blocks, applied.old),
+        &crate::terrain::light::WorldChunks(&world),
+        &blocks,
+    );
+    let lit = light.0.take_changed();
     let seq = predicted.predict(applied);
     sender.send::<IntentChannel>(ClientIntent::EditRequest { seq, edit });
-    // Within this frame, so the edit shows at once on every chunk it touches.
-    chunks.remesh_now(applied.pos.chunks_to_remesh(), &world, &blocks);
+    // Within this frame, so the edit shows at once on every chunk it touches; the other
+    // chunks whose light changed are meshed again asynchronously (ADR 0042 amendment).
+    let now: std::collections::BTreeSet<_> = applied.pos.chunks_to_remesh().collect();
+    chunks.remesh_now(now.iter().copied(), &world, &blocks, &light.0);
+    for pos in lit.difference(&now) {
+        chunks.queue.light_changed(*pos);
+    }
 }
 
 #[cfg(test)]

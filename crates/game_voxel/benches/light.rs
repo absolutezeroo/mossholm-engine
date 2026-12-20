@@ -125,8 +125,8 @@ fn flood(bencher: Bencher<'_, '_>, name: &str) {
 #[derive(Clone, Default)]
 struct Cells(std::collections::BTreeMap<game_voxel::ChunkPos, Vec<LightCell>>);
 
-impl game_voxel::LightSource for Cells {
-    fn cell(&self, pos: game_voxel::BlockPos) -> Option<LightCell> {
+impl game_voxel::CellSource for Cells {
+    fn cell(&mut self, pos: game_voxel::BlockPos) -> Option<LightCell> {
         let (chunk, local) = pos.split();
         self.0.get(&chunk)?.get(local.index()).copied()
     }
@@ -149,7 +149,7 @@ fn engine_world(cell: impl Fn(i32, i32, i32) -> LightCell) -> (Cells, game_voxel
     let mut world = game_voxel::LightWorld::default();
     for chunk in centre.neighbourhood() {
         if chunk != centre {
-            world.arrive(chunk, &cells);
+            world.arrive_cells(chunk, &mut cells);
         }
     }
     (cells, world)
@@ -188,12 +188,12 @@ fn engine_fixture(name: &str) -> (Cells, game_voxel::LightWorld) {
 
 #[divan::bench(args = ["air_no_torch", "air_100_torches", "caves_100_torches"])]
 fn engine_arrive(bencher: Bencher<'_, '_>, name: &str) {
-    let (cells, world) = engine_fixture(name);
+    let (mut cells, world) = engine_fixture(name);
     let centre = game_voxel::ChunkPos::new(0, 0, 0);
     bencher
         .with_inputs(|| world.clone())
         .bench_local_values(|mut world| {
-            world.arrive(centre, black_box(&cells));
+            world.arrive_cells(centre, black_box(&mut cells));
             world
         });
 }
@@ -203,7 +203,7 @@ fn engine_arrive(bencher: Bencher<'_, '_>, name: &str) {
 fn engine_change(bencher: Bencher<'_, '_>, name: &str) {
     let (mut cells, mut world) = engine_fixture(name);
     let centre = game_voxel::ChunkPos::new(0, 0, 0);
-    world.arrive(centre, &cells);
+    world.arrive_cells(centre, &mut cells);
     let at = game_voxel::BlockPos::new(0, 0, 0);
     let old = torch();
     if let Some(chunk) = cells.0.get_mut(&centre)
@@ -214,7 +214,7 @@ fn engine_change(bencher: Bencher<'_, '_>, name: &str) {
     bencher
         .with_inputs(|| world.clone())
         .bench_local_values(|mut world| {
-            world.change(at, old, black_box(&cells));
+            world.change_cells(at, old, black_box(&mut cells));
             world
         });
 }

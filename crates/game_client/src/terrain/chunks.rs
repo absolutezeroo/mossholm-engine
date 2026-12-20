@@ -2,6 +2,8 @@
 //! thread as chunks load ([`super::meshing`]), rebuilt within the frame when an edit touches
 //! them.
 
+use super::light::LightHood;
+use game_voxel::LightWorld;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -213,6 +215,7 @@ impl ChunkMeshes<'_, '_> {
         positions: impl IntoIterator<Item = ChunkPos>,
         world: &VoxelWorld,
         registry: &BlockRegistry,
+        light: &LightWorld,
     ) {
         let mut jobs = Vec::new();
         for pos in positions {
@@ -237,7 +240,8 @@ impl ChunkMeshes<'_, '_> {
                     let layers = Neighbourhood::collect(pos, |p| {
                         world.second_layer(p).map(|layer| &**layer)
                     });
-                    (pos, build_mesh(&hood, &layers, registry, looks))
+                    let light = LightHood::collect(light, pos);
+                    (pos, build_mesh(&hood, &layers, &light, registry, looks))
                 });
             }
         });
@@ -305,10 +309,14 @@ impl ChunkMeshes<'_, '_> {
 pub fn build_mesh(
     hood: &Neighbourhood<&ChunkStorage>,
     layers: &Neighbourhood<&ChunkStorage>,
+    light: &LightHood,
     registry: &BlockRegistry,
     appearances: &BlockAppearances,
 ) -> BuiltMesh {
-    let padded = PaddedChunk::from_neighbourhood(hood).with_seconds(layers);
+    // The light of the 34³ cells too (ADR 0042), read from the 27 chunks' shared light.
+    let padded = PaddedChunk::from_neighbourhood(hood)
+        .with_seconds(layers)
+        .with_light(hood.center(), |p| light.light_at(p));
     to_bevy_mesh(mesh_greedy(&padded, registry, appearances), appearances)
 }
 

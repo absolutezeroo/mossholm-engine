@@ -13,19 +13,94 @@
 //! [`flood_light`]: super::flood_light
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
-use super::MAX_LIGHT_LEVEL;
 use super::region::{Light, LightCell, emission_channel, sent};
+use super::{Emission, MAX_LIGHT_LEVEL};
+use crate::Cell;
+use crate::chunk::storage::ChunkStorage;
+use crate::registry::BlockRegistry;
 use crate::spatial::coords::{BlockPos, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, LocalPos};
 use crate::spatial::raycast::Face;
 
 /// The channels the engine runs: red, green, blue (the sky waits for step L5).
 const BLOCK_CHANNELS: usize = 3;
 
-/// Where the engine reads cells: what light needs of each, `None` for a cell of a chunk not
-/// loaded. The engine never reads past the chunks it holds and their face neighbours.
-pub trait LightSource {
-    fn cell(&self, pos: BlockPos) -> Option<LightCell>;
+/// Where the engine reads cells, one at a time: what light needs of each, `None` for a cell of
+/// a chunk not loaded. Tests and benches give cells directly; the game gives its chunks
+/// ([`ChunkSource`]) and the engine reads them a chunk at a time.
+pub trait CellSource {
+    fn cell(&mut self, pos: BlockPos) -> Option<LightCell>;
+}
+
+/// The blocks of a chunk as the engine reads them: its first layer and its second, if any
+/// (mixed cells).
+#[derive(Clone, Copy)]
+pub struct ChunkCells<'a> {
+    pub blocks: &'a ChunkStorage,
+    pub seconds: Option<&'a ChunkStorage>,
+}
+
+/// Where the game's chunks are: `None` for a chunk not loaded.
+pub trait ChunkSource {
+    fn chunk(&self, pos: ChunkPos) -> Option<ChunkCells<'_>>;
+}
+
+/// Reads cells from a [`ChunkSource`], keeping each chunk it looked up (an event reads at most
+/// the 27 chunks around its own), what light needs of each cell from `registry`.
+struct Reader<'a> {
+    chunks: &'a dyn ChunkSource,
+    registry: &'a BlockRegistry,
+    cache: Vec<(ChunkPos, Option<ChunkCells<'a>>)>,
+}
+
+impl<'a> Reader<'a> {
+    fn new(chunks: &'a dyn ChunkSource, registry: &'a BlockRegistry) -> Self {
+        Self {
+            chunks,
+            registry,
+            cache: Vec::with_capacity(27),
+        }
+    }
+}
+
+impl CellSource for Reader<'_> {
+    fn cell(&mut self, pos: BlockPos) -> Option<LightCell> {
+        let (chunk, local) = pos.split();
+        let found = match self.cache.iter().find(|(at, _)| *at == chunk) {
+            Some((_, found)) => *found,
+            None => {
+                let found = self.chunks.chunk(chunk);
+                self.cache.push((chunk, found));
+                found
+            }
+        }?;
+        let cell = Cell {
+            first: found.blocks.get(local),
+            second: found
+                .seconds
+                .map_or(crate::BlockId::AIR, |seconds| seconds.get(local)),
+        };
+        Some(light_cell(self.registry, cell))
+    }
+}
+
+/// What light needs of `cell` (ADR 0042): the faces its parts hide together, and the
+/// brightest of their emissions per channel.
+#[must_use]
+pub fn light_cell(registry: &BlockRegistry, cell: Cell) -> LightCell {
+    let first = registry.emission(cell.first);
+    if !cell.is_mixed() {
+        return LightCell {
+            occludes: registry.occluded_faces(cell.first),
+            emission: first,
+        };
+    }
+    let (a, b) = (first.channels(), registry.emission(cell.second).channels());
+    LightCell {
+        occludes: registry.cell_occluded_faces(cell),
+        emission: Emission::new(a[0].max(b[0]), a[1].max(b[1]), a[2].max(b[2])).unwrap_or(first),
+    }
 }
 
 /// One channel of a chunk: one level for the whole chunk, or a level per cell (two a byte,
@@ -68,14 +143,23 @@ impl Channel {
         }
     }
 
+    /// The one level every cell has, when kept per cell: what [`Self::compact`] keeps.
+    fn even_level(&self) -> Option<u8> {
+        match self {
+            Self::Uniform(_) => None,
+            Self::Nibbles(nibbles) => nibbles
+                .first()
+                .copied()
+                .filter(|&first| first & 0xf == first >> 4)
+                .filter(|&first| nibbles.iter().all(|byte| *byte == first))
+                .map(|first| first & 0xf),
+        }
+    }
+
     /// Back to one level when every cell has the same.
     fn compact(&mut self) {
-        if let Self::Nibbles(nibbles) = self
-            && let Some(&first) = nibbles.first()
-            && first & 0xf == first >> 4
-            && nibbles.iter().all(|byte| *byte == first)
-        {
-            *self = Self::Uniform(first & 0xf);
+        if let Some(level) = self.even_level() {
+            *self = Self::Uniform(level);
         }
     }
 }
@@ -117,9 +201,14 @@ impl ChunkLight {
 /// The light of every loaded chunk.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct LightWorld {
-    chunks: BTreeMap<ChunkPos, ChunkLight>,
+    /// Shared with the mesh tasks as the blocks are: a write copies a chunk only while a task
+    /// holds it (`Arc::make_mut`).
+    chunks: BTreeMap<ChunkPos, Arc<ChunkLight>>,
     /// The chunks the event in progress changed, compacted when it ends.
     touched: BTreeSet<ChunkPos>,
+    /// The chunks whose padded sample (the chunk and one cell beyond) holds a cell whose light
+    /// changed since [`Self::take_changed`]: the meshes to rebuild.
+    changed: BTreeSet<ChunkPos>,
 }
 
 /// Cells to raise, one list per level (drained from 15 down).
@@ -129,7 +218,25 @@ impl LightWorld {
     /// The light of chunk `pos`, if it is held.
     #[must_use]
     pub fn chunk(&self, pos: ChunkPos) -> Option<&ChunkLight> {
+        self.chunks.get(&pos).map(|light| &**light)
+    }
+
+    /// The light of chunk `pos`, shared (a reference count), for a mesh task.
+    #[must_use]
+    pub fn shared_chunk(&self, pos: ChunkPos) -> Option<&Arc<ChunkLight>> {
         self.chunks.get(&pos)
+    }
+
+    /// Whether chunk `pos` is held.
+    #[must_use]
+    pub fn contains(&self, pos: ChunkPos) -> bool {
+        self.chunks.contains_key(&pos)
+    }
+
+    /// The chunks whose mesh reads a cell whose light changed since the last call (a chunk
+    /// reads its own cells and one beyond each face, edge and corner), held or not.
+    pub fn take_changed(&mut self) -> BTreeSet<ChunkPos> {
+        std::mem::take(&mut self.changed)
     }
 
     /// The light of cell `pos`; `None` when its chunk is not held.
@@ -159,34 +266,81 @@ impl LightWorld {
 
     fn set_level(&mut self, pos: BlockPos, channel: usize, level: u8) {
         let (chunk, local) = pos.split();
-        if let Some(c) = self
+        let Some(c) = self
             .chunks
             .get_mut(&chunk)
-            .and_then(|light| light.channels.get_mut(channel))
-        {
-            c.set(local.index(), level);
-            self.touched.insert(chunk);
+            .and_then(|light| Arc::make_mut(light).channels.get_mut(channel))
+        else {
+            return;
+        };
+        if c.get(local.index()) == level {
+            return;
+        }
+        c.set(local.index(), level);
+        self.touched.insert(chunk);
+        // Every chunk whose padded sample holds the cell: its own, and those across each
+        // border it lies on.
+        let last = (CHUNK_SIZE - 1) as u16;
+        let reach = |coordinate: u16| match coordinate {
+            0 => -1..=0,
+            c if c == last => 0..=1,
+            _ => 0..=0,
+        };
+        for dy in reach(local.y()) {
+            for dz in reach(local.z()) {
+                for dx in reach(local.x()) {
+                    self.changed.insert(chunk.offset(dx, dy, dz));
+                }
+            }
         }
     }
 
     /// Compacts every chunk the event changed.
     fn compact_touched(&mut self) {
         for pos in std::mem::take(&mut self.touched) {
-            if let Some(light) = self.chunks.get_mut(&pos) {
-                for channel in &mut light.channels {
+            // Copies a chunk a task holds only when a channel really compacts.
+            if let Some(light) = self.chunks.get_mut(&pos)
+                && light
+                    .channels
+                    .iter()
+                    .any(|channel| channel.even_level().is_some())
+            {
+                for channel in &mut Arc::make_mut(light).channels {
                     channel.compact();
                 }
             }
         }
     }
 
-    /// Chunk `pos` arrived, its blocks readable through `source`: its light flows out, its
-    /// neighbours' flows in. Already held: nothing.
-    pub fn arrive(&mut self, pos: ChunkPos, source: &impl LightSource) {
+    /// Chunk `pos` arrived, its blocks readable in `chunks`: its light flows out, its
+    /// neighbours' flows in. Already held: nothing. Not generic, so it runs at this crate's
+    /// optimisation level whatever the caller's.
+    pub fn arrive(&mut self, pos: ChunkPos, chunks: &dyn ChunkSource, registry: &BlockRegistry) {
+        self.arrive_cells(pos, &mut Reader::new(chunks, registry));
+    }
+
+    /// The cell at `pos` changed from `old`, the chunks now hold the new one ([`Self::change_cells`]).
+    pub fn change(
+        &mut self,
+        pos: BlockPos,
+        old: LightCell,
+        chunks: &dyn ChunkSource,
+        registry: &BlockRegistry,
+    ) {
+        self.change_cells(pos, old, &mut Reader::new(chunks, registry));
+    }
+
+    /// Chunk `pos` leaves; call it while `chunks` still holds it ([`Self::leave_cells`]).
+    pub fn leave(&mut self, pos: ChunkPos, chunks: &dyn ChunkSource, registry: &BlockRegistry) {
+        self.leave_cells(pos, &mut Reader::new(chunks, registry));
+    }
+
+    /// [`Self::arrive`] reading cells one at a time (tests, benches).
+    pub fn arrive_cells(&mut self, pos: ChunkPos, source: &mut impl CellSource) {
         if self.chunks.contains_key(&pos) {
             return;
         }
-        self.chunks.insert(pos, ChunkLight::dark());
+        self.chunks.insert(pos, Arc::new(ChunkLight::dark()));
         for channel in 0..BLOCK_CHANNELS {
             let mut buckets = Buckets::default();
             for local in LocalPos::all() {
@@ -218,7 +372,7 @@ impl LightWorld {
     /// The cell at `pos` changed from `old` to what `source` now reads there: every cell
     /// whose light could have come through it is cleared, then the light that remains, and
     /// the cell's own, floods back. Outside the held chunks: nothing.
-    pub fn change(&mut self, pos: BlockPos, old: LightCell, source: &impl LightSource) {
+    pub fn change_cells(&mut self, pos: BlockPos, old: LightCell, source: &mut impl CellSource) {
         if self.level(pos, 0).is_none() {
             return;
         }
@@ -259,7 +413,7 @@ impl LightWorld {
 
     /// Chunk `pos` leaves; call it while `source` still reads its blocks. The light its
     /// neighbours received through it is cleared and what remains floods back.
-    pub fn leave(&mut self, pos: ChunkPos, source: &impl LightSource) {
+    pub fn leave_cells(&mut self, pos: ChunkPos, source: &mut impl CellSource) {
         if !self.chunks.contains_key(&pos) {
             return;
         }
@@ -311,7 +465,7 @@ impl LightWorld {
         cell: LightCell,
         level: u8,
         channel: usize,
-        source: &impl LightSource,
+        source: &mut impl CellSource,
         removal: &mut Vec<(BlockPos, u8)>,
         buckets: &mut Buckets,
     ) {
@@ -334,7 +488,7 @@ impl LightWorld {
         level: u8,
         face: Face,
         channel: usize,
-        source: &impl LightSource,
+        source: &mut impl CellSource,
         removal: &mut Vec<(BlockPos, u8)>,
         buckets: &mut Buckets,
     ) {
@@ -362,7 +516,7 @@ impl LightWorld {
     /// Clears, from each cleared cell, the neighbours whose light could have come from it.
     fn decrease(
         &mut self,
-        source: &impl LightSource,
+        source: &mut impl CellSource,
         channel: usize,
         mut removal: Vec<(BlockPos, u8)>,
         buckets: &mut Buckets,
@@ -376,7 +530,7 @@ impl LightWorld {
     }
 
     /// Floods the queued cells' light out, brightest first.
-    fn increase(&mut self, source: &impl LightSource, channel: usize, buckets: &mut Buckets) {
+    fn increase(&mut self, source: &mut impl CellSource, channel: usize, buckets: &mut Buckets) {
         for level in (1..=MAX_LIGHT_LEVEL).rev() {
             while let Some(pos) = buckets.get_mut(usize::from(level)).and_then(Vec::pop) {
                 if self.level(pos, channel) != Some(level) {

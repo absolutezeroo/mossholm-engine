@@ -898,3 +898,57 @@ fn a_gate_opens_once_for_two_clients_and_every_machine_agrees() {
         assert_eq!(Game::block(app, cell), after);
     }
 }
+
+/// ADR 0042 step L4b-2: a lamp placed by one client lights the cells around it on every
+/// client, the predicting one's and the other's (from the server's change) alike; broken,
+/// its light goes everywhere.
+#[test]
+fn a_lamps_light_follows_it_on_every_client() {
+    let mut files: Vec<(&str, &str)> = game_content::test_support::GAME_BLOCK_FILES.to_vec();
+    files.push((
+        "test_lamp.ron",
+        "(color: (1, 1, 1), components: [light(level: 15, color: (255, 0, 0))])",
+    ));
+    files.sort();
+    let registry = game_content::test_support::shipped_with(&files)
+        .unwrap()
+        .registry;
+    let lamp = registry.id_of("mossholm_survival:test_lamp").unwrap();
+    let mut game = Game::with_registry(registry.clone());
+    let cell = Face::PosY.neighbor(NEAR);
+    let above = Face::PosY.neighbor(cell);
+    let light = |game: &Game, i: usize| {
+        game.clients[i]
+            .0
+            .world()
+            .resource::<crate::terrain::light::TerrainLight>()
+            .0
+            .light(above)
+    };
+    game.edit(
+        0,
+        Edit::Place {
+            against: NEAR,
+            face: Face::PosY,
+            block: lamp,
+            aim: game_protocol::PlaceAim::at_face_centre(Face::PosY),
+        },
+    );
+    game.step_until(|game| {
+        game.pending(0) == 0 && Game::block(&game.clients[1].0, cell) == Some(lamp)
+    });
+    // The opaque lamp sends its own light out of every face: 14 red one cell above.
+    for i in 0..2 {
+        assert_eq!(light(&game, i), Some([14, 0, 0, 0]), "client {i}");
+    }
+    for _ in 0..30 {
+        game.step();
+    }
+    game.edit(0, Edit::Break { block: cell });
+    game.step_until(|game| {
+        game.pending(0) == 0 && Game::block(&game.clients[1].0, cell) == Some(BlockId::AIR)
+    });
+    for i in 0..2 {
+        assert_eq!(light(&game, i), Some([0; 4]), "client {i}");
+    }
+}

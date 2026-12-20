@@ -11,6 +11,9 @@
 //! so a window of chunks never lands in one frame at a large view distance. Unloads are
 //! deferred further: see [`WorldInbox`].
 
+use crate::terrain::light::{TerrainLight, WorldChunks};
+use game_voxel::LightWorld;
+use game_voxel::light_cell;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::time::Instant;
 
@@ -257,6 +260,7 @@ fn apply_world_messages(
     mut replies: MessageWriter<'_, CommandReplied>,
     mut command_names: MessageWriter<'_, CommandNamesArrived>,
     mut chunks: ChunkMeshes<'_, '_>,
+    mut light: ResMut<'_, TerrainLight>,
     mut commands: Commands<'_, '_>,
 ) {
     for (link, mut receiver, _) in &mut links {
@@ -276,6 +280,7 @@ fn apply_world_messages(
         predicted: predicted.reborrow(),
         unloads: &mut inbox.unloads,
         queue: chunks.queue.reborrow(),
+        light: &mut light.0,
         remesh: BTreeSet::new(),
         loaded: 0,
         changed: 0,
@@ -378,6 +383,8 @@ fn apply_world_messages(
         let Some(pos) = inbox.unloads.pop_first() else {
             break;
         };
+        // Its light goes while its blocks can still be read (ADR 0042).
+        light.0.leave(pos, &WorldChunks(&world), &blocks);
         world.remove_chunk(pos);
         revisions.held.remove(&pos);
         revisions.stale.remove(&pos);
@@ -392,8 +399,13 @@ fn apply_world_messages(
             }
         }
     }
-    // All of this frame's edited chunks together: one parallel remesh, shown at once.
-    chunks.remesh_now(remesh, &world, &blocks);
+    // All of this frame's edited chunks together: one parallel remesh, shown at once; the
+    // other chunks whose light changed are meshed again asynchronously (ADR 0042).
+    let lit = light.0.take_changed();
+    chunks.remesh_now(remesh.iter().copied(), &world, &blocks, &light.0);
+    for pos in lit.difference(&remesh) {
+        chunks.queue.light_changed(*pos);
+    }
     // One line per frame, not per message: a faulty server cannot flood the log.
     if dropped > 0 {
         warn!(
@@ -425,6 +437,8 @@ struct Arrivals<'a> {
     /// The inbox's pending unloads ([`WorldInbox`]).
     unloads: &'a mut BTreeSet<ChunkPos>,
     queue: Mut<'a, MeshQueue>,
+    /// The terrain's light, changed with every cell and chunk written (ADR 0042).
+    light: &'a mut LightWorld,
     /// Chunks a block change or an edit ack touched: remeshed together at the end.
     remesh: BTreeSet<ChunkPos>,
     loaded: usize,
@@ -452,10 +466,17 @@ impl Arrivals<'_> {
             Ok(chunk) => {
                 // Newer than any unload of it received before (ordered channel).
                 self.unloads.remove(&pos);
+                // A chunk sent again: its old light goes first, read from its old blocks.
+                if self.light.contains(pos) {
+                    self.light
+                        .leave(pos, &WorldChunks(&self.world), self.registry);
+                }
                 match chunk.parts {
                     Some(parts) => self.world.insert_chunk_with_parts(pos, chunk.blocks, parts),
                     None => self.world.insert_chunk(pos, chunk.blocks),
                 };
+                self.light
+                    .arrive(pos, &WorldChunks(&self.world), self.registry);
                 self.revisions.held.insert(pos, revision);
                 self.revisions.stale.remove(&pos);
                 self.predicted.chunk_replaced(pos);
@@ -518,8 +539,7 @@ impl Arrivals<'_> {
         }
         *held = revision;
         if self.predicted.server_changed(pos, cell) {
-            self.world.set_cell(pos, cell);
-            self.remesh.extend(pos.chunks_to_remesh());
+            self.write_cell(pos, cell);
         }
         self.changed += 1;
     }
@@ -566,10 +586,23 @@ impl Arrivals<'_> {
         };
         for (pos, cell) in self.predicted.acknowledge(seq, refused) {
             if self.world.cell(pos).is_some_and(|known| known != cell) {
-                self.world.set_cell(pos, cell);
-                self.remesh.extend(pos.chunks_to_remesh());
+                self.write_cell(pos, cell);
             }
         }
+    }
+
+    /// Writes `cell` at `pos`, its light following (ADR 0042), and remeshes what it touches.
+    fn write_cell(&mut self, pos: BlockPos, cell: Cell) {
+        let old = self
+            .world
+            .cell(pos)
+            .map(|old| light_cell(self.registry, old));
+        self.world.set_cell(pos, cell);
+        if let Some(old) = old {
+            self.light
+                .change(pos, old, &WorldChunks(&self.world), self.registry);
+        }
+        self.remesh.extend(pos.chunks_to_remesh());
     }
 }
 

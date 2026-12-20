@@ -602,7 +602,7 @@ fn headless_app(registry: &BlockRegistry, world: VoxelWorld) -> App {
         .init_resource::<Assets<Mesh>>()
         .insert_resource(Blocks(registry.clone()))
         .insert_resource(world)
-        .add_plugins((chunks::plugin, plugin));
+        .add_plugins((chunks::plugin, crate::terrain::light::plugin, plugin));
     app
 }
 
@@ -648,7 +648,14 @@ fn reference_mesh(app: &App, pos: ChunkPos) -> Option<Mesh> {
     let world = app.world().resource::<VoxelWorld>();
     let registry = app.world().resource::<Blocks>();
     let looks = &app.world().resource::<Appearances>().0;
-    let padded = PaddedChunk::sample(pos, |p| block_or_air(world, p));
+    let light = crate::terrain::light::LightHood::collect(
+        &app.world()
+            .resource::<crate::terrain::light::TerrainLight>()
+            .0,
+        pos,
+    );
+    let padded =
+        PaddedChunk::sample(pos, |p| block_or_air(world, p)).with_light(pos, |p| light.light_at(p));
     to_bevy_mesh(mesh_greedy(&padded, registry, looks), looks)
 }
 
@@ -716,9 +723,10 @@ fn remesh_edit(
     In(edit): In<BlockPos>,
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
+    light: Res<'_, crate::terrain::light::TerrainLight>,
     mut chunks: ChunkMeshes<'_, '_>,
 ) {
-    chunks.remesh_now(edit.chunks_to_remesh(), &world, &blocks);
+    chunks.remesh_now(edit.chunks_to_remesh(), &world, &blocks, &light.0);
 }
 
 /// An edit at a chunk corner remeshes the 8 chunks around it in one system run (one

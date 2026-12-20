@@ -3,6 +3,7 @@
 
 pub mod chunks;
 pub mod culling;
+pub mod light;
 pub mod material;
 pub mod meshing;
 pub mod slabs;

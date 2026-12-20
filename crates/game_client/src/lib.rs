@@ -91,6 +91,7 @@ impl Plugin for ClientCorePlugin {
                 session::plugin,
                 net::plugin,
                 terrain::chunks::plugin,
+                terrain::light::plugin,
                 terrain::meshing::plugin,
             ));
     }
