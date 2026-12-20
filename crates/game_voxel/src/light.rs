@@ -1,6 +1,12 @@
-//! Light (ADR 0042): what a block state emits. Light is derived from blocks, never stored on
-//! disk nor sent (only the open sky is, from the server); the function that spreads it over a
-//! region comes with step L3.
+//! Light (ADR 0042): what a block state emits, and the light of a region of cells
+//! (`region.rs`, step L3). Light is derived from blocks, never stored on disk nor sent (only
+//! the open sky is, from the server).
+
+mod region;
+
+pub use region::{
+    Light, LightCell, LightRegion, MAX_REGION_CELLS, SKY, flood_light, reference_light,
+};
 
 /// The highest light level of a channel (ADR 0042: four bits, 0 dark to 15).
 pub const MAX_LIGHT_LEVEL: u8 = 15;

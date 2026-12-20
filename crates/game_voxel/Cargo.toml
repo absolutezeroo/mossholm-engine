@@ -32,6 +32,10 @@ name = "greedy"
 harness = false
 
 [[bench]]
+name = "light"
+harness = false
+
+[[bench]]
 name = "columns"
 harness = false
 

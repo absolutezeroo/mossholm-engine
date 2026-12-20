@@ -1,0 +1,122 @@
+//! `cargo bench -p game_voxel --bench light`: `flood_light` over the 64³ region a mesh job
+//! lights (ADR 0042 step L3: the chunk and 16 cells beyond each face). The decision's
+//! measurement: if the light more than doubles the median mesh job (`--bench greedy`), the
+//! client keeps per-chunk light instead (ADR 0042, Confirmation). Prints each fixture's lit
+//! cells first (deterministic).
+
+#![expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
+
+use divan::{Bencher, black_box};
+use game_voxel::{Emission, LightCell, LightRegion, flood_light};
+
+const SIDE: usize = 64;
+
+/// A fixed xorshift: the fixtures are the same on every run and machine.
+struct Noise(u64);
+
+impl Noise {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+}
+
+fn torch() -> LightCell {
+    LightCell {
+        occludes: 0,
+        emission: Emission::of_level(14, [255, 170, 90]).expect("a valid level"),
+    }
+}
+
+/// The region from `cell(x, y, z)`, the sky `open` above every column.
+fn region(open: bool, mut cell: impl FnMut(usize, usize, usize) -> LightCell) -> LightRegion {
+    let mut cells = Vec::with_capacity(SIDE * SIDE * SIDE);
+    for y in 0..SIDE {
+        for z in 0..SIDE {
+            for x in 0..SIDE {
+                cells.push(cell(x, y, z));
+            }
+        }
+    }
+    LightRegion::new([SIDE; 3], cells, vec![open; SIDE * SIDE])
+        .expect("the region's lists fit its size")
+}
+
+/// `torches` torches at random cells of `region`'s air, by `seed`.
+fn with_torches(
+    open: bool,
+    torches: usize,
+    seed: u64,
+    mut base: impl FnMut(usize, usize, usize) -> LightCell,
+) -> LightRegion {
+    let mut noise = Noise(seed);
+    let mut chosen = std::collections::BTreeSet::new();
+    while chosen.len() < torches {
+        let n = noise.next() as usize;
+        chosen.insert((n % SIDE, n / SIDE % SIDE, n / (SIDE * SIDE) % SIDE));
+    }
+    region(open, |x, y, z| {
+        if chosen.contains(&(x, y, z)) {
+            torch()
+        } else {
+            base(x, y, z)
+        }
+    })
+}
+
+fn fixtures() -> Vec<(&'static str, LightRegion)> {
+    // Caves: about a fifth of the cells air, the rest stone.
+    let caves = |seed: u64| {
+        let mut noise = Noise(seed);
+        let air: Vec<bool> = (0..SIDE * SIDE * SIDE)
+            .map(|_| noise.next().is_multiple_of(5))
+            .collect();
+        move |x: usize, y: usize, z: usize| {
+            if air[x + z * SIDE + y * SIDE * SIDE] {
+                LightCell::CLEAR
+            } else {
+                LightCell::BLOCKING
+            }
+        }
+    };
+    let ground = |_: usize, y: usize, _: usize| {
+        if y < SIDE / 2 {
+            LightCell::BLOCKING
+        } else {
+            LightCell::CLEAR
+        }
+    };
+    vec![
+        ("open_sky", region(true, |_, _, _| LightCell::CLEAR)),
+        ("surface_20_torches", with_torches(true, 20, 7, ground)),
+        ("caves_10_torches", with_torches(false, 10, 11, caves(3))),
+        (
+            "open_air_100_torches",
+            with_torches(false, 100, 13, |_, _, _| LightCell::CLEAR),
+        ),
+        ("caves_100_torches", with_torches(false, 100, 17, caves(5))),
+    ]
+}
+
+fn main() {
+    for (name, region) in fixtures() {
+        let lit = flood_light(&region)
+            .iter()
+            .filter(|cell| **cell != [0; 4])
+            .count();
+        eprintln!("{name}: {lit} lit cells of {}", SIDE * SIDE * SIDE);
+    }
+    divan::main();
+}
+
+#[divan::bench(args = ["open_sky", "surface_20_torches", "caves_10_torches", "open_air_100_torches", "caves_100_torches"])]
+fn flood(bencher: Bencher<'_, '_>, name: &str) {
+    let region = fixtures()
+        .into_iter()
+        .find(|(fixture, _)| *fixture == name)
+        .map(|(_, region)| region)
+        .expect("every argument is a fixture");
+    bencher.bench_local(|| flood_light(black_box(&region)));
+}

@@ -24,7 +24,10 @@ pub use chunk::compression::{CHUNK_ZSTD_LEVEL, CompressError, MAX_COMPRESSED_CHU
 pub use chunk::removal::{RemovedBlocks, remove_blocks};
 pub use chunk::storage::{BlockId, ChunkRevision, ChunkStorage, Paletted};
 pub use chunk::supports::{SupportNeeds, SupportScan, scan_supports};
-pub use light::{Emission, MAX_LIGHT_LEVEL};
+pub use light::{
+    Emission, Light, LightCell, LightRegion, MAX_LIGHT_LEVEL, MAX_REGION_CELLS, SKY, flood_light,
+    reference_light,
+};
 pub use mesher::{
     ChunkMesh, Neighbourhood, PaddedChunk, mesh_greedy, mesh_known_empty, mesh_naive, texture_axes,
 };

@@ -1,0 +1,249 @@
+//! The light of a box of cells (ADR 0042, step L3): pure, integer, the same on every machine.
+//! [`flood_light`] is the computation; [`reference_light`] is a slow fixpoint kept as the oracle every
+//! faster path is compared with (`mesh_naive`'s role for the greedy mesher).
+//!
+//! The rule, per channel (red, green, blue block light, then sky light), each a level 0 to
+//! [`MAX_LIGHT_LEVEL`]: a cell's light is the largest of what it emits and of what each
+//! neighbour sends it, one level less. Light crosses the face two cells share unless either
+//! occludes it (each cell's `occludes` bits, `1 << face as u8`, the meshers' own); a cell
+//! sends its own emission out of every face whatever it occludes (an opaque lamp lights its
+//! neighbours), and light it received only through faces it does not occlude. Sky light
+//! enters the top of each column open to the sky ([`LightRegion::new`]'s `sky_above`) at 15
+//! and falls through cells at 15 without loss; anywhere else it spreads like block light. A
+//! cell the caller does not know (an unloaded chunk, below the world) is
+//! [`LightCell::BLOCKING`]: nothing crosses it and it emits nothing, never air.
+
+use crate::light::{Emission, MAX_LIGHT_LEVEL};
+use crate::shape::ALL_FACES;
+use crate::spatial::raycast::Face;
+
+/// What light needs of a cell: the faces it occludes and the light it emits.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct LightCell {
+    /// One bit per face it hides whole (`1 << face as u8`): light does not cross them.
+    pub occludes: u8,
+    pub emission: Emission,
+}
+
+impl LightCell {
+    /// A cell light never crosses, emitting nothing: unknown, below the world.
+    pub const BLOCKING: Self = Self {
+        occludes: ALL_FACES,
+        emission: Emission::NONE,
+    };
+    /// A cell light crosses freely, emitting nothing: air.
+    pub const CLEAR: Self = Self {
+        occludes: 0,
+        emission: Emission::NONE,
+    };
+}
+
+/// A cell's light: red, green and blue block light, then sky light ([`SKY`]), each a level 0
+/// to [`MAX_LIGHT_LEVEL`].
+pub type Light = [u8; 4];
+
+/// The index of the sky channel in a [`Light`].
+pub const SKY: usize = 3;
+
+/// The most cells a region may hold (indexes are `u32`): far above the 64³ a mesh job needs.
+pub const MAX_REGION_CELLS: usize = 1 << 24;
+
+/// A box of cells for [`flood_light`] and [`reference_light`]: `size` is (x, y, z), cells in the chunks'
+/// order (x fastest, then z, then y), and per column (x fastest, then z) whether the sky is
+/// open above its top cell.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct LightRegion {
+    size: [usize; 3],
+    cells: Vec<LightCell>,
+    sky_above: Vec<bool>,
+}
+
+impl LightRegion {
+    /// A region of `size` (x, y, z); `None` when a side is 0, the cells are more than
+    /// [`MAX_REGION_CELLS`], or a list's length is not the size's.
+    #[must_use]
+    pub fn new(size: [usize; 3], cells: Vec<LightCell>, sky_above: Vec<bool>) -> Option<Self> {
+        let [x, y, z] = size;
+        let count = x.checked_mul(y)?.checked_mul(z)?;
+        (x > 0
+            && y > 0
+            && z > 0
+            && count <= MAX_REGION_CELLS
+            && cells.len() == count
+            && sky_above.len() == x * z)
+            .then_some(Self {
+                size,
+                cells,
+                sky_above,
+            })
+    }
+
+    /// Its size, (x, y, z).
+    #[must_use]
+    pub const fn size(&self) -> [usize; 3] {
+        self.size
+    }
+
+    /// The index of cell (x, y, z) in the region's order.
+    #[must_use]
+    pub const fn index(&self, x: usize, y: usize, z: usize) -> usize {
+        x + z * self.size[0] + y * self.size[0] * self.size[2]
+    }
+
+    /// The cell across `face` from cell `index`, `None` past the region.
+    fn neighbour(&self, index: usize, face: Face) -> Option<usize> {
+        let [sx, sy, sz] = self.size;
+        let layer = sx * sz;
+        let (x, z, y) = (index % sx, index / sx % sz, index / layer);
+        match face {
+            Face::NegX => (x > 0).then(|| index - 1),
+            Face::PosX => (x + 1 < sx).then(|| index + 1),
+            Face::NegY => (y > 0).then(|| index - layer),
+            Face::PosY => (y + 1 < sy).then(|| index + layer),
+            Face::NegZ => (z > 0).then(|| index - sx),
+            Face::PosZ => (z + 1 < sz).then(|| index + sx),
+        }
+    }
+
+    /// The light cell `from`, at `level` in `channel`, sends across its face `face` into the
+    /// cell beyond (`to`): 0 when either occludes that face.
+    fn sent(&self, from: usize, to: usize, face: Face, channel: usize, level: u8) -> u8 {
+        let (Some(source), Some(target)) = (self.cells.get(from), self.cells.get(to)) else {
+            return 0;
+        };
+        if target.occludes & (1 << face.opposite() as u8) != 0 {
+            return 0;
+        }
+        let leaves = source.occludes & (1 << face as u8) == 0;
+        if channel == SKY {
+            if !leaves {
+                return 0;
+            }
+            // Sky light falls without loss.
+            return if face == Face::NegY && level == MAX_LIGHT_LEVEL {
+                level
+            } else {
+                level.saturating_sub(1)
+            };
+        }
+        // A cell sends its own emission out of every face; received light only out of the
+        // faces it does not occlude.
+        let out = if leaves {
+            level
+        } else {
+            emission_channel(source.emission, channel).min(level)
+        };
+        out.saturating_sub(1)
+    }
+
+    /// What cell `index` holds in `channel` before anything spreads: its emission, or the sky
+    /// entering an open column's top cell.
+    fn seed(&self, index: usize, channel: usize) -> u8 {
+        let Some(cell) = self.cells.get(index) else {
+            return 0;
+        };
+        if channel != SKY {
+            return emission_channel(cell.emission, channel);
+        }
+        let [sx, sy, sz] = self.size;
+        let layer = sx * sz;
+        let top = index / layer + 1 == sy;
+        let open = self.sky_above.get(index % layer).copied().unwrap_or(false);
+        if top && open && cell.occludes & (1 << Face::PosY as u8) == 0 {
+            MAX_LIGHT_LEVEL
+        } else {
+            0
+        }
+    }
+}
+
+/// Channel `channel` (0 red, 1 green, 2 blue) of `emission`.
+const fn emission_channel(emission: Emission, channel: usize) -> u8 {
+    match channel {
+        0 => emission.red(),
+        1 => emission.green(),
+        2 => emission.blue(),
+        _ => 0,
+    }
+}
+
+/// The light of every cell of `region`, in its order: a flood from the brightest cells down,
+/// one bucket per level, each channel on its own.
+#[must_use]
+pub fn flood_light(region: &LightRegion) -> Vec<Light> {
+    let count = region.cells.len();
+    let mut light = vec![[0_u8; 4]; count];
+    let mut buckets: [Vec<u32>; 16] = Default::default();
+    for channel in 0..4 {
+        for index in 0..count {
+            let seed = region.seed(index, channel);
+            if seed > 0
+                && let (Some(cell), Some(bucket)) =
+                    (light.get_mut(index), buckets.get_mut(usize::from(seed)))
+                && let Ok(index) = u32::try_from(index)
+            {
+                cell[channel] = seed;
+                bucket.push(index);
+            }
+        }
+        for level in (1..=MAX_LIGHT_LEVEL).rev() {
+            // Sky light falling at 15 is pushed back into the bucket being drained.
+            while let Some(index) = buckets.get_mut(usize::from(level)).and_then(Vec::pop) {
+                let index = index as usize;
+                if light.get(index).map(|cell| cell[channel]) != Some(level) {
+                    continue; // Raised since it was queued: handled at its higher level.
+                }
+                for face in Face::ALL {
+                    let Some(next) = region.neighbour(index, face) else {
+                        continue;
+                    };
+                    let sent = region.sent(index, next, face, channel, level);
+                    if let Some(cell) = light.get_mut(next)
+                        && sent > cell[channel]
+                        && let Some(bucket) = buckets.get_mut(usize::from(sent))
+                        && let Ok(next) = u32::try_from(next)
+                    {
+                        cell[channel] = sent;
+                        bucket.push(next);
+                    }
+                }
+            }
+        }
+    }
+    light
+}
+
+/// The light of every cell of `region`, in its order, by the definition: every cell raised
+/// to the largest of its seed and what its neighbours send it, again and again until nothing
+/// changes. Slow; the oracle of [`flood_light`].
+#[must_use]
+pub fn reference_light(region: &LightRegion) -> Vec<Light> {
+    let count = region.cells.len();
+    let mut light = vec![[0_u8; 4]; count];
+    for channel in 0..4 {
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for index in 0..count {
+                let mut best = region.seed(index, channel);
+                for face in Face::ALL {
+                    if let Some(from) = region.neighbour(index, face)
+                        && let Some(level) = light.get(from).map(|cell| cell[channel])
+                    {
+                        best = best.max(region.sent(from, index, face.opposite(), channel, level));
+                    }
+                }
+                if let Some(cell) = light.get_mut(index)
+                    && best > cell[channel]
+                {
+                    cell[channel] = best;
+                    changed = true;
+                }
+            }
+        }
+    }
+    light
+}
+
+#[cfg(test)]
+mod tests;
