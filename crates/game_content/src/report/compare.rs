@@ -124,6 +124,13 @@ pub enum Change {
         block: String,
         states: usize,
     },
+    /// Its sky cap changed (ADR 0042's amendment of 2026-12-20, leaves): a note, light is
+    /// derived; the content hash moves with it.
+    SkyCapChanged {
+        block: String,
+        old: Option<u8>,
+        new: Option<u8>,
+    },
 }
 
 impl Change {
@@ -157,7 +164,8 @@ impl Change {
             | Self::AliasAdded { .. }
             | Self::TagAdded { .. }
             | Self::FlagsChanged { .. }
-            | Self::LightChanged { .. } => false,
+            | Self::LightChanged { .. }
+            | Self::SkyCapChanged { .. } => false,
         }
     }
 }
@@ -286,6 +294,11 @@ impl fmt::Display for Change {
             }
             Self::LightChanged { block, states } => {
                 write!(f, "{block}: light changed on {states} state(s)")
+            }
+            Self::SkyCapChanged { block, old, new } => {
+                let cap =
+                    |cap: &Option<u8>| cap.map_or_else(|| "none".to_owned(), |c| c.to_string());
+                write!(f, "{block}: sky cap {} -> {}", cap(old), cap(new))
             }
         }
     }
@@ -528,6 +541,13 @@ fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
         changes.push(Change::LightChanged {
             block: block(),
             states,
+        });
+    }
+    if old.sky_cap != new.sky_cap {
+        changes.push(Change::SkyCapChanged {
+            block: block(),
+            old: old.sky_cap,
+            new: new.sky_cap,
         });
     }
 }

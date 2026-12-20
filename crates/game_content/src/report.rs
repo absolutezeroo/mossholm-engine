@@ -40,8 +40,8 @@ use crate::{
 /// Version of the report's RON form: a file of another version is refused, never misread
 /// (2: packs, each type's file and per-state lines, O01-b; 3: what states need to stand as
 /// `face area` and the blocks a type stands on, step B3-5a; 4: block tags, ADR 0040; 5: each
-/// state's light, ADR 0042).
-pub const REPORT_FORMAT: u32 = 5;
+/// state's light, ADR 0042; 6: each type's sky cap, ADR 0042's amendment of 2026-12-20).
+pub const REPORT_FORMAT: u32 = 6;
 
 /// Most ids a registry may have: every `BlockId` (a `u16`).
 pub const MAX_IDS: usize = u16::MAX as usize + 1;
@@ -128,6 +128,8 @@ pub struct TypeReport {
     /// The block types it may stand on (`requires_support`'s `on`), sorted; empty: any.
     pub support_on: Vec<String>,
     pub connects: Option<String>,
+    /// The sky light its states let through at most (`sky_cap`: leaves); `None`: no cap.
+    pub sky_cap: Option<u8>,
     /// Block names it replaces, sorted.
     pub aliases: Vec<String>,
     /// Removed values mapped to current ones, sorted.
@@ -459,6 +461,9 @@ impl TypeReport {
         if let Some(group) = &self.connects {
             let _ = writeln!(out, "  connects: {group}");
         }
+        if let Some(cap) = self.sky_cap {
+            let _ = writeln!(out, "  sky cap: {cap}");
+        }
         for alias in &self.aliases {
             let _ = writeln!(out, "  alias: {alias}");
         }
@@ -620,6 +625,7 @@ fn type_report(
         },
         support_on: def.support_on.clone(),
         connects: def.connects.clone(),
+        sky_cap: def.sky_cap,
         aliases,
         value_aliases,
         state_details,

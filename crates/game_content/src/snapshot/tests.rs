@@ -1210,3 +1210,37 @@ fn a_light_past_its_levels_or_counts_is_refused() {
         Err(SnapshotError::NonCanonical)
     ));
 }
+
+/// Review of T1: a hostile sky cap (0, 15, any byte past 14) or option tag is refused, the
+/// typed lamp's cap (9) sitting right after its light.
+#[test]
+fn a_sky_cap_outside_its_levels_or_a_bad_tag_is_refused() {
+    let preimage = encode_preimage(&typed_lamp());
+    let at = preimage
+        .windows(6)
+        .position(|window| window == [0, 0, 15, 10, 5, 1])
+        .unwrap()
+        + 5;
+    assert_eq!(preimage[at..at + 2], [1, 9]);
+    for cap in [0, 15, 200] {
+        let mut bad = preimage.clone();
+        bad[at + 1] = cap;
+        let result = verify_cached(hash_preimage(&bad), &bad);
+        assert!(
+            matches!(
+                result,
+                Err(SnapshotError::InvalidRegistry(
+                    game_voxel::RegistryError::Type(game_voxel::TypeError::BadSkyCap(_))
+                ))
+            ),
+            "{cap}: {result:?}"
+        );
+    }
+    let mut tag = preimage;
+    tag[at] = 2;
+    let result = verify_cached(hash_preimage(&tag), &tag);
+    assert!(
+        matches!(result, Err(SnapshotError::BadOption(2))),
+        "{result:?}"
+    );
+}

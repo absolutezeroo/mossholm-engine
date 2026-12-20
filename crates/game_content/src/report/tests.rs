@@ -144,7 +144,7 @@ fn the_text_is_pinned() {
     let text = without_digests(&report);
     // The test's air keeps the default flags but `solid` (opaque, breakable, placeable).
     let expected = "\
-content report, format 5
+content report, format 6
 packs: mossholm 0.1.0
 ids: 4 / 65536
 block types: 3
@@ -213,7 +213,7 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     let ron = report.to_ron().unwrap();
     assert!(!ron.contains('\r'));
     assert_eq!(ContentReport::from_ron(&ron).unwrap(), report);
-    let other = ron.replacen("format: 5,", "format: 1,", 1);
+    let other = ron.replacen("format: 6,", "format: 1,", 1);
     assert_eq!(
         ContentReport::from_ron(&other),
         Err(ReportError::Format { found: 1 })
@@ -225,10 +225,10 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     assert!(
         old.unwrap_err()
             .to_string()
-            .starts_with("report format 1, this build reads format 5: write a new one with --out")
+            .starts_with("report format 1, this build reads format 6: write a new one with --out")
     );
     assert!(matches!(
-        ContentReport::from_ron("(format: 5)"),
+        ContentReport::from_ron("(format: 6)"),
         Err(ReportError::Parse(_))
     ));
     assert!(matches!(
@@ -380,7 +380,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     // Provenance and per-state lines (O01-b).
     assert!(
         text.starts_with(
-            "content report, format 5\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
+            "content report, format 6\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
         )
     );
     assert!(text.contains(
@@ -522,4 +522,41 @@ fn a_light_changed_is_a_note() {
         }]
     );
     assert!(!changes[0].is_risk());
+}
+
+/// Review of T1: a sky cap changed is a note (light is derived), and the cap is printed, so
+/// `--against` sees a change that moves the content hash.
+#[test]
+fn a_sky_cap_changed_is_a_note() {
+    // A per-type component: the root list.
+    let capped = LAMP.1.replace(
+        r#"default: { "lit": "true" },"#,
+        r#"default: { "lit": "true" }, components: [sky_cap(level: 9)],"#,
+    );
+    assert_ne!(capped, LAMP.1);
+    let old = ContentReport::of_pack(&load_pack(&[AIR, LAMP, STONE]), None);
+    let new = ContentReport::of_pack(
+        &load_pack(&[AIR, ("lamp.ron", capped.as_str()), STONE]),
+        None,
+    );
+    assert!(new.to_text().contains("  sky cap: 9\n"));
+    let changes = compare_reports(&old, &new);
+    // The cap's byte in the preimage, then the cap itself.
+    assert_eq!(
+        changes,
+        [
+            Change::Total {
+                what: "preimage bytes",
+                old: 244,
+                new: 245,
+            },
+            Change::SkyCapChanged {
+                block: "mossholm:lamp".to_owned(),
+                old: None,
+                new: Some(9),
+            }
+        ]
+    );
+    assert!(!changes[1].is_risk());
+    assert_eq!(changes[1].to_string(), "mossholm:lamp: sky cap none -> 9");
 }

@@ -401,3 +401,85 @@ fn surface_arrive(bencher: Bencher<'_, '_>) {
             world
         });
 }
+
+/// A wood's surface chunk arriving under the open sky (review of W5 T1): the bumpy ground of
+/// `surface_arrive` under oaks every 8 blocks (a trunk of 5 logs, a 5 × 5 × 3 crown of leaves
+/// capping the sky at 11), so the sky under the crowns floods instead of filling columns.
+#[divan::bench]
+fn canopy_arrive(bencher: Bencher<'_, '_>) {
+    let def = |name: &str, flags: game_voxel::BlockFlags| game_voxel::BlockDef {
+        name: name.to_owned(),
+        flags,
+        color: [0; 3],
+    };
+    let typed = |name: &str, sky_cap: Option<u8>| game_voxel::BlockTypeDef {
+        name: name.to_owned(),
+        sky_cap,
+        ..game_voxel::BlockTypeDef::default()
+    };
+    let opaque = game_voxel::BlockFlags::SOLID.union(game_voxel::BlockFlags::OPAQUE);
+    let registry = game_voxel::BlockRegistry::with_types(
+        vec![
+            def(game_voxel::AIR_NAME, game_voxel::BlockFlags::default()),
+            def("bench:stone", opaque),
+            def("bench:log", opaque),
+            def("bench:leaves", game_voxel::BlockFlags::SOLID),
+        ],
+        vec![
+            typed(game_voxel::AIR_NAME, None),
+            typed("bench:stone", None),
+            typed("bench:log", None),
+            typed("bench:leaves", Some(11)),
+        ],
+    )
+    .expect("a valid registry");
+    let (stone, log, leaves) = (
+        game_voxel::BlockId(1),
+        game_voxel::BlockId(2),
+        game_voxel::BlockId(3),
+    );
+    let centre = game_voxel::ChunkPos::new(0, 0, 0);
+    // A flat ground at 12 (trees need a known top), trunks on a grid of 8, crowns at 15 to 17.
+    let block = |pos: game_voxel::BlockPos| {
+        let (gx, gz) = (pos.x.rem_euclid(8), pos.z.rem_euclid(8));
+        let (dx, dz) = ((gx - 4).abs(), (gz - 4).abs());
+        if pos.y < 12 {
+            stone
+        } else if (dx, dz) == (0, 0) && pos.y < 17 {
+            log
+        } else if (15..18).contains(&pos.y) && dx <= 2 && dz <= 2 {
+            leaves
+        } else {
+            game_voxel::BlockId::AIR
+        }
+    };
+    let chunks = Terrain(
+        centre
+            .neighbourhood()
+            .into_iter()
+            .map(|pos| {
+                (
+                    pos,
+                    game_voxel::ChunkStorage::from_fn(|local| block(pos.block(local))),
+                )
+            })
+            .collect(),
+    );
+    let mut world = game_voxel::LightWorld::default();
+    let mut order: Vec<game_voxel::ChunkPos> = centre.neighbourhood().to_vec();
+    order.sort_by_key(|pos| std::cmp::Reverse(pos.y));
+    for pos in order.into_iter().filter(|&pos| pos != centre) {
+        world.arrive(pos, game_voxel::ColumnMask::FULL, &chunks, &registry);
+    }
+    bencher
+        .with_inputs(|| world.clone())
+        .bench_local_values(|mut world| {
+            world.arrive(
+                centre,
+                game_voxel::ColumnMask::FULL,
+                black_box(&chunks),
+                &registry,
+            );
+            world
+        });
+}

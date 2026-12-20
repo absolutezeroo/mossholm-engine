@@ -4,9 +4,10 @@
 //! [`LightCell::BLOCKING`]) with the sky's sources.
 //!
 //! A cell's **seed** is what it holds before anything spreads: its emission in the block
-//! channels; in the sky channel, 15 for a top cell of a held chunk whose chunk above is not
-//! held, in a column its open mask (the server's, step L5) says the sky reaches, unless the
-//! cell hides its top face. Below the top of a held stack the sky falls at 15 without loss.
+//! channels; in the sky channel, 15 (or the cell's `sky_cap`: leaves) for a top cell of a held
+//! chunk whose chunk above is not held, in a column its open mask (the server's, step L5) says
+//! the sky reaches, unless the cell hides its top face. Below the top of a held stack the sky
+//! falls without loss at 15, or from one capped cell into another.
 //!
 //! Events: [`LightWorld::arrive`] (the chunk's seeds and its neighbours' border light flood
 //! in; the sky falls down each open column at once, then only its shadow edges spread; the
@@ -595,7 +596,7 @@ impl LightWorld {
     }
 
     /// What cell `pos` (holding `cell`) holds in `channel` before anything spreads: its
-    /// emission; in the sky, 15 for an open top cell of a stack top (module doc).
+    /// emission; in the sky, 15 or its cap for an open top cell of a stack top (module doc).
     fn seed(&self, pos: BlockPos, cell: LightCell, channel: usize) -> u8 {
         if channel != SKY {
             return emission_channel(cell.emission, channel);

@@ -380,6 +380,108 @@ fn chunks_read_through_the_registry_light_as_their_cells() {
     check(&by_chunks, &cells);
 }
 
+/// Light through leaves read the game's way (review of T1): a type's `sky_cap` reaches the
+/// engine through the registry and `light_cell`, in a paletted chunk, a uniform one and under
+/// the open sky, as when the cells are read one at a time; a mixed cell takes its darker
+/// part's cap, whichever part is first.
+#[test]
+fn leaves_read_through_the_registry_cap_the_sky() {
+    use crate::chunk::storage::{BlockId, ChunkStorage};
+    use crate::registry::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry, BlockTypeDef};
+    let def = |name: &str, flags: BlockFlags| BlockDef {
+        name: name.to_owned(),
+        flags,
+        color: [0; 3],
+    };
+    let typed = |name: &str, sky_cap: Option<u8>| BlockTypeDef {
+        name: name.to_owned(),
+        sky_cap,
+        ..BlockTypeDef::default()
+    };
+    let registry = BlockRegistry::with_types(
+        vec![
+            def(AIR_NAME, BlockFlags::default()),
+            def("t:leaves", BlockFlags::SOLID),
+            def("t:glass", BlockFlags::SOLID),
+        ],
+        vec![
+            typed(AIR_NAME, None),
+            typed("t:leaves", Some(9)),
+            typed("t:glass", None),
+        ],
+    )
+    .unwrap();
+    let (leaves, glass) = (BlockId(1), BlockId(2));
+    // A mixed cell: the capped part shades it, first or second.
+    for cell in [
+        Cell {
+            first: leaves,
+            second: glass,
+        },
+        Cell {
+            first: glass,
+            second: leaves,
+        },
+    ] {
+        assert_eq!(light_cell(&registry, cell).sky_cap, 9);
+    }
+    assert_eq!(
+        light_cell(&registry, Cell::single(glass)).sky_cap,
+        MAX_LIGHT_LEVEL
+    );
+    struct Chunks(BTreeMap<ChunkPos, ChunkStorage>);
+    impl ChunkSource for Chunks {
+        fn chunk(&self, pos: ChunkPos) -> Option<ChunkCells<'_>> {
+            self.0.get(&pos).map(|blocks| ChunkCells {
+                blocks,
+                seconds: None,
+            })
+        }
+    }
+    // A canopy at y 20 over three chunks; the fourth all leaves (uniform).
+    let mut chunks = Chunks(
+        GRID.iter()
+            .map(|&pos| (pos, ChunkStorage::default()))
+            .collect(),
+    );
+    for &pos in &GRID[..3] {
+        let chunk = chunks.0.get_mut(&pos).unwrap();
+        for local in crate::spatial::coords::LocalPos::all().filter(|l| l.y() == 20) {
+            chunk.set(local, leaves);
+        }
+    }
+    chunks.0.insert(GRID[3], ChunkStorage::Uniform(leaves));
+    let cells = Cells(
+        chunks
+            .0
+            .iter()
+            .map(|(&pos, blocks)| {
+                let cells = crate::spatial::coords::LocalPos::all()
+                    .map(|local| light_cell(&registry, Cell::single(blocks.get(local))))
+                    .collect();
+                (pos, cells)
+            })
+            .collect(),
+    );
+    let (mut by_chunks, mut by_cells) = (LightWorld::default(), LightWorld::default());
+    let mut one_at_a_time = cells.clone();
+    for pos in GRID {
+        by_chunks.arrive(pos, ColumnMask::FULL, &chunks, &registry);
+        by_cells.arrive_cells(pos, ColumnMask::FULL, &mut one_at_a_time);
+    }
+    assert_eq!(by_chunks, by_cells);
+    let sky = |pos: BlockPos| by_chunks.light(pos).map(|light| light[3]);
+    // Above the canopy, the open sky; in it, the cap; under it, one less.
+    assert_eq!(sky(BlockPos::new(-5, 21, -5)), Some(15));
+    assert_eq!(sky(BlockPos::new(-5, 20, -5)), Some(9));
+    assert_eq!(sky(BlockPos::new(-5, 19, -5)), Some(8));
+    // The uniform chunk of leaves: capped from its top down, without loss.
+    assert_eq!(sky(BlockPos::new(5, 31, 5)), Some(9));
+    assert_eq!(sky(BlockPos::new(5, 0, 5)), Some(9));
+    let skies = GRID.iter().map(|&pos| (pos, ColumnMask::FULL)).collect();
+    check_with_sky(&by_chunks, &cells, &skies);
+}
+
 /// The palette shortcut of `arrive` (review of L4b-2): a lamp held only by a mixed cell's
 /// second part, and a lamp in a chunk stored directly (no palette), both light as their
 /// cells read one at a time.

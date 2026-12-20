@@ -8,8 +8,10 @@
 //! occludes it (each cell's `occludes` bits, `1 << face as u8`, the meshers' own); a cell
 //! sends its own emission out of every face whatever it occludes (an opaque lamp lights its
 //! neighbours), and light it received only through faces it does not occlude. Sky light
-//! enters the top of each column open to the sky ([`LightRegion::new`]'s `sky_above`) at 15
-//! and falls through cells at 15 without loss; anywhere else it spreads like block light. A
+//! enters the top of each column open to the sky ([`LightRegion::new`]'s `sky_above`) at 15,
+//! or at the cell's `sky_cap` (leaves, ADR 0042 amendment of 2026-12-20), and falls without
+//! loss at 15 or from one capped cell into another, never above a cell's cap; anywhere else it
+//! spreads like block light. A
 //! cell the caller does not know (an unloaded chunk, below the world) is
 //! [`LightCell::BLOCKING`]: nothing crosses it and it emits nothing, never air.
 
@@ -75,8 +77,8 @@ pub struct LightRegion {
     size: [usize; 3],
     cells: Vec<LightCell>,
     sky_above: Vec<bool>,
-    /// Cells the sky enters at 15 through their top face besides the region's open top (the
-    /// top of a held stack of chunks, step L5); empty: none.
+    /// Cells the sky enters (at 15, or their cap) through their top face besides the region's
+    /// open top (the top of a held stack of chunks, step L5); empty: none.
     sky_sources: Vec<bool>,
 }
 
@@ -101,8 +103,9 @@ impl LightRegion {
             })
     }
 
-    /// The region with `sources`, one flag per cell in its order: cells the sky enters at 15
-    /// through their top face (unless they hide it); `None` when the length is not the cells'.
+    /// The region with `sources`, one flag per cell in its order: cells the sky enters (at 15,
+    /// or their cap) through their top face (unless they hide it); `None` when the length is
+    /// not the cells'.
     #[must_use]
     pub fn with_sky_sources(mut self, sources: Vec<bool>) -> Option<Self> {
         (sources.len() == self.cells.len()).then(|| {
@@ -171,7 +174,8 @@ impl LightRegion {
 
 /// The light `source`, at `level` in `channel`, sends across its face `face` into `target`,
 /// the cell beyond: 0 when either occludes that face; its own emission out of every face,
-/// received light only out of faces it does not occlude; sky light at 15 falls without loss.
+/// received light only out of faces it does not occlude; sky light falls without loss at 15 or
+/// from a capped cell into a capped one, and never enters a cell above its `sky_cap`.
 /// The one rule of the region's flood, its oracle and the per-chunk engine.
 pub(super) fn sent(
     source: LightCell,
