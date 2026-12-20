@@ -5,7 +5,8 @@
 //! cargo run --release -p game_worldgen --example worldmap -- --seed 42 --layer height
 //! ```
 //!
-//! Every layer but `section` reads `WorldGenerator::column` only (no chunk is generated).
+//! Every layer but `section` and `trees` reads `WorldGenerator::column` only (no chunk is
+//! generated); `trees` also reads `WorldGenerator::feature_tops`.
 //! Floats here are free of the generator's determinism rules: the picture is not the world.
 
 use std::collections::BTreeMap;
@@ -25,6 +26,7 @@ worldmap: top-down PNG map of a region of the world generator.
   --size N          image side, in pixels (default 512)
   --scale N         blocks per pixel (default 4)
   --layer L         biome | height | continentalness | erosion | temperature | humidity |
+                    trees (the biomes, dark where a tree covers the column: use --scale 1) |
                     section (vertical cut along x through the centre, y = 0 in the middle)
                     (default biome)
   --out PATH        PNG to write (default worldmap-<layer>.png)
@@ -36,6 +38,8 @@ enum Layer {
     Biome,
     Height,
     Climate(ClimateInput),
+    /// The biomes, with the columns a feature covers (step W5) drawn dark.
+    Trees,
     Section,
 }
 
@@ -48,6 +52,7 @@ impl Layer {
             "erosion" => Self::Climate(ClimateInput::Erosion),
             "temperature" => Self::Climate(ClimateInput::Temperature),
             "humidity" => Self::Climate(ClimateInput::Humidity),
+            "trees" => Self::Trees,
             "section" => Self::Section,
             _ => return None,
         })
@@ -168,6 +173,28 @@ fn top_down(
         .collect();
     // Neighbours clamped at the image border.
     let at = |px: usize, py: usize| &columns[py.min(n - 1) * n + px.min(n - 1)];
+    // Whether a feature covers each pixel's column: its highest generated block is above its
+    // terrain top. Read per chunk column, only for the trees layer.
+    let covered: Vec<bool> = if view.layer == Layer::Trees {
+        let mut tops: BTreeMap<(i32, i32), Vec<i32>> = BTreeMap::new();
+        (0..view.size)
+            .flat_map(|py| (0..view.size).map(move |px| (px, py)))
+            .zip(&columns)
+            .map(|((px, py), column)| {
+                let (x, z) = (view.world(cx, px), view.world(cz, py));
+                let (chunk, local) = BlockPos::new(x, 0, z).split();
+                let top = tops
+                    .entry((chunk.x, chunk.z))
+                    .or_insert_with(|| generator.feature_tops(chunk.x, chunk.z))
+                    .get(local.index())
+                    .copied()
+                    .unwrap_or(column.height);
+                top > column.height
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     RgbImage::from_fn(view.size, view.size, |px, py| {
         let (px, py) = (px as usize, py as usize);
         let column = at(px, py);
@@ -208,6 +235,19 @@ fn top_down(
                 }
             }
             Layer::Climate(input) => diverging(column.climate.get(input)),
+            Layer::Trees => {
+                let color = biome_colors
+                    .get(usize::from(column.biome.0))
+                    .copied()
+                    .unwrap_or(MISSING);
+                if covered.get(py * n + px).copied().unwrap_or(false) {
+                    TREE
+                } else if underwater {
+                    mix(color, WATER, 0.5)
+                } else {
+                    color
+                }
+            }
             // Drawn by `section`, never here.
             Layer::Section => MISSING,
         };
@@ -246,6 +286,8 @@ fn section(
 
 const WATER: [u8; 3] = [52, 110, 190];
 const COAST: [u8; 3] = [20, 40, 90];
+/// A column a tree covers (the trees layer).
+const TREE: [u8; 3] = [24, 72, 28];
 const SKY: [u8; 3] = [200, 225, 250];
 /// Above or below the world's height.
 const OUTSIDE: [u8; 3] = [40, 40, 40];
@@ -468,6 +510,7 @@ mod tests {
             "erosion",
             "temperature",
             "humidity",
+            "trees",
             "section",
         ] {
             let view = View {

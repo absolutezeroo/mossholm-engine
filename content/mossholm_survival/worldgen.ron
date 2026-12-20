@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 1,
+    version: 2,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // Solid terrain below the surface layers.
@@ -83,4 +83,43 @@
             filler: "mossholm_survival:stone",
         ),
     ],
+    // Placed features (step W5, ADR 0015 amendment of 2026-12-20): tree species, each an engine
+    // shape with bounded ranges, and where each biome grows them. A tree stands on its column's
+    // top, writes only into air, and reaches at most 32 blocks sideways (format and every rule:
+    // crates/game_content/src/worldgen/features.rs). Preview: `cargo run --release -p
+    // game_worldgen --example worldmap -- --layer trees --scale 1`.
+    features: (
+        species: [
+            (
+                // The round cartoon oak: a trunk of 4 to 6 logs under a crown of 3 or 4 layers
+                // whose top sits one above the last log, radius 2 or 3, its outer leaves
+                // skipped 40 % of the time for a ragged edge. Salt: its name.
+                name: "mossholm_survival:oak",
+                log: "mossholm_survival:oak_log[axis=y]",
+                leaves: "mossholm_survival:oak_leaves",
+                trunk: straight(height: (min: 4, max: 6)),
+                crown: blob(radius: (min: 2, max: 3), height: (min: 3, max: 4), top: 1, skip: 0.4),
+            ),
+        ],
+        placements: [
+            (
+                // Oaks in groves on the plains: one candidate per 8-block cell, kept with a
+                // chance of 0.6 scaled by a slow noise (none at or below -0.1, the full chance
+                // at or above 0.35), on grass and gentle ground only.
+                biome: "core:plains",
+                salt: "mossholm_survival:plains_oaks",
+                cell: 8,
+                spread: 3,
+                chance: 0.6,
+                groves: Some((
+                    noise: (salt: "mossholm_survival:oak_groves", period: 160.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+                    low: -0.1,
+                    high: 0.35,
+                )),
+                max_slope: 2,
+                soil: ["mossholm_survival:grass_block"],
+                species: [(species: "mossholm_survival:oak", weight: 1)],
+            ),
+        ],
+    ),
 )
