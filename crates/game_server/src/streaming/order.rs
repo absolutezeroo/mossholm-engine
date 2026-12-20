@@ -23,8 +23,9 @@
 //! ([`Order::plain`], built for every reachable radius at start-up). View-aware ones come
 //! from [`ViewTables`], whose builds per tick and total memory have hard caps whatever the
 //! clients send (their view distance and heading pick the table): past a cap a client keeps
-//! the order it has. At the code ceilings (`R = 32`, `H = 16`) a table holds about 106,000
-//! offsets of 3 bytes; at `R = 32`, `H = 4`, about 29,000.
+//! the order it has. At the code ceilings (`R = 32`, `H = 16`, 16 layers below) a table holds
+//! about 158,000 offsets of 3 bytes; at `R = 32`, `H = 4`, about 29,000 (55,000 with the
+//! default 8 layers below).
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -35,8 +36,9 @@ use game_voxel::ChunkPos;
 
 use super::interest::Interest;
 
-/// An offset from the centre chunk, `[dx, dy, dz]`: each fits an `i8`, since the radius and the
-/// half-height are at most `MAX_STREAMING_RADIUS` (32) and `MAX_HALF_HEIGHT` (16).
+/// An offset from the centre chunk, `[dx, dy, dz]`: each fits an `i8`, since the radius is at
+/// most `MAX_STREAMING_RADIUS` (32) and the half-height plus the layers below
+/// `MAX_HALF_HEIGHT + MAX_BELOW` (32).
 pub(crate) type Offset = [i8; 3];
 
 /// Horizontal directions with a precomputed order: 16 sectors of 22.5°. Finer would cost more
@@ -53,11 +55,18 @@ const SECTOR_HYSTERESIS: u32 = SECTOR_WIDTH / 4;
 /// Highest view bonus, in percent: at 100 a chunk straight ahead would rank at distance 0
 /// whatever its distance (the client's `meshing::MAX_VIEW_BONUS` is the same 0.9).
 pub const MAX_VIEW_BONUS: u8 = 90;
-/// Nearest-first tables the process-wide memo keeps when nobody uses them: more than the 31
-/// radii a server's clients can reach, so stepping the view distance never sorts again; the
-/// rest (other half-heights: tests, several servers in one process) goes least recently used
-/// first.
-const SPARE_TABLES: usize = 48;
+/// Nearest-first tables the process-wide memo keeps when nobody uses them: more than the
+/// shapes a server's clients can reach (31 radii times the layers below a cylinder may take,
+/// at most 5 steps of `stream::BELOW_STEP` up to `MAX_BELOW`), so neither stepping the view
+/// distance nor flying up and down ever sorts again; the rest (other half-heights: tests,
+/// several servers in one process) goes least recently used first.
+const SPARE_TABLES: usize = 176;
+// Every reachable shape fits (review): 31 radii times the values of the layers below.
+const _: () = assert!(
+    SPARE_TABLES
+        >= (super::MAX_STREAMING_RADIUS as usize - 1)
+            * (super::MAX_BELOW / super::stream::BELOW_STEP + 1) as usize
+);
 
 /// Which way an order favours: a heading sector and a bonus, or none (nearest first).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
@@ -151,8 +160,9 @@ pub(crate) fn rank(offset: [i64; 3], view: View) -> u64 {
 #[derive(Clone, PartialEq, Eq)]
 pub struct Order(Arc<[Offset]>);
 
-/// Tables keyed by `(radius, half-height, view)`, with the use counter of their last use.
-type Memo = BTreeMap<(i32, i32, View), (Order, u64)>;
+/// Tables keyed by `(radius, half-height, layers below, view)`, with the use counter of their
+/// last use.
+type Memo = BTreeMap<(i32, i32, i32, View), (Order, u64)>;
 
 /// Drops the least recently used table nobody holds any more (only the memo's `Arc` left).
 /// Deterministic: the use counter, then the key. Returns its offsets, or `None` if every
@@ -172,11 +182,17 @@ impl Order {
     /// reach only the shapes `(2..=cap, streaming_half_height)`, and `stream::plugin` builds
     /// them all at start-up (`warm_send_orders`), so a client's request never triggers a
     /// build on the tick; the memo keeps every shape in use and at most `SPARE_TABLES`
-    /// others (~1 MB for all 31 radii at `H = 4`, ~4 MB at `H = 16`).
+    /// others (~4 MB for all 31 radii at `H = 4` with the default layers below, about 22 MB
+    /// at the code ceilings).
     pub fn plain(interest: Interest) -> Self {
         static MEMO: LazyLock<Mutex<(Memo, u64)>> =
             LazyLock::new(|| Mutex::new((BTreeMap::new(), 0)));
-        let key = (interest.radius(), interest.half_height(), View::NONE);
+        let key = (
+            interest.radius(),
+            interest.half_height(),
+            interest.below(),
+            View::NONE,
+        );
         // A panic while the lock was held cannot leave a half-built table: entries are
         // inserted whole.
         let mut memo = MEMO.lock().unwrap_or_else(PoisonError::into_inner);
@@ -304,7 +320,12 @@ impl ViewTables {
             return Some(Order::plain(interest));
         }
         self.uses += 1;
-        let key = (interest.radius(), interest.half_height(), view);
+        let key = (
+            interest.radius(),
+            interest.half_height(),
+            interest.below(),
+            view,
+        );
         if let Some((order, last_use)) = self.tables.get_mut(&key) {
             *last_use = self.uses;
             return Some(order.clone());
@@ -340,20 +361,21 @@ fn translate(centre: ChunkPos, [dx, dy, dz]: Offset) -> Option<ChunkPos> {
     ))
 }
 
-/// Every offset of the cylinder (`dx² + dz² <= R²`, `|dy| <= H`), sorted by [`rank`], then
+/// Every offset of the cylinder (`dx² + dz² <= R²`, `-(H + below) <= dy <= H`), sorted by [`rank`], then
 /// squared distance, then offset: the one sort a cylinder shape and view ever cost.
 fn build(interest: Interest, view: View) -> Vec<Offset> {
-    let (r, h) = (interest.radius(), interest.half_height());
+    let (r, h, below) = (interest.radius(), interest.half_height(), interest.below());
     let r2 = r * r;
     let mut offsets: Vec<(u64, i32, Offset)> = Vec::new();
     for dx in -r..=r {
-        for dy in -h..=h {
+        for dy in -(h + below)..=h {
             for dz in -r..=r {
                 let horizontal = dx * dx + dz * dz;
                 if horizontal > r2 {
                     continue;
                 }
-                // Within ±32 by `Interest::new`'s bounds: the conversions never fail.
+                // Within ±32 by `Interest`'s bounds (half-height plus layers below at most 32):
+                // the conversions never fail.
                 let (Ok(x), Ok(y), Ok(z)) = (i8::try_from(dx), i8::try_from(dy), i8::try_from(dz))
                 else {
                     continue;

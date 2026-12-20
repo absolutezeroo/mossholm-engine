@@ -29,11 +29,12 @@ use game_voxel::ChunkPos;
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
+use super::interest::MAX_BELOW;
 use super::order::{Order, ViewTables};
 use super::{
     Availability, ClientChunks, DEFAULT_WINDOW, Interest, MAX_STREAMING_RADIUS, MAX_WINDOW,
 };
-use crate::world::{ChunkGeneration, ChunkMessages};
+use crate::world::{ChunkGeneration, ChunkMessages, ServerSky};
 
 /// Default bytes of chunk data a link may be sent per server tick (7.5 MiB/s at 30 Hz).
 /// Server setting `streaming_bytes_per_tick`.
@@ -66,6 +67,13 @@ pub const MAX_VIEW_COOLDOWN_TICKS: u32 = 300;
 /// (`MeshingSettings::view_bonus`), so the visible part of the cylinder fills about twice as
 /// fast as the whole.
 pub const DEFAULT_VIEW_BONUS: u8 = 50;
+/// Default most layers a player's cylinder reaches down toward the ground below it (the
+/// owner's choice of 2026-12-20): flying up to `streaming_half_height - 1 + 8` layers above the
+/// terrain still shows it. Server setting `streaming_ground_layers`, 0 to [`MAX_BELOW`].
+pub const DEFAULT_GROUND_LAYERS: i32 = 8;
+/// The layers below a cylinder change by steps of this many: fewer shapes (send orders),
+/// at most this many layers sent beyond the ground.
+pub const BELOW_STEP: i32 = 4;
 /// Bytes counted for a message on top of its chunk bytes (variant, position, revision,
 /// lengths, lightyear's headers): a uniform chunk is not free.
 const MESSAGE_OVERHEAD: usize = 32;
@@ -97,6 +105,9 @@ pub struct StreamingLimits {
     /// in percent, clamped to `0..=MAX_VIEW_BONUS`: a chunk straight ahead ranks as if
     /// `1 - bonus` times as far. 0: nearest first whatever the heading.
     pub view_bonus: u8,
+    /// Most layers a player's cylinder reaches down toward the ground below it, clamped to
+    /// `0..=MAX_BELOW` ([`below_for`]; 0: never).
+    pub ground_layers: i32,
 }
 
 impl Default for StreamingLimits {
@@ -110,8 +121,45 @@ impl Default for StreamingLimits {
             max_view_radius: None,
             view_cooldown_ticks: DEFAULT_VIEW_COOLDOWN_TICKS,
             view_bonus: DEFAULT_VIEW_BONUS,
+            ground_layers: DEFAULT_GROUND_LAYERS,
         }
     }
+}
+
+/// The layers a cylinder of half-height `half_height` around layer `centre` reaches below
+/// itself, from the `ground` layer the server knows under it (`ServerSky::ground_near`) and
+/// the layers it reaches now (`current`), at most `max` (ADR 0014 amendment of 2026-12-20).
+///
+/// The client draws a chunk down to `half_height - 1` layers under the centre, plus those
+/// below: the ground is drawn when `below >= centre - half_height + 1 - ground` (`needed`).
+/// It grows at once to `needed` rounded up to [`BELOW_STEP`], and shrinks only once the need
+/// is two steps under what it reaches (review: a band of one step and the hysteresis let a
+/// player over a cliff edge flip it), so a player flying along a threshold never has its
+/// chunks unloaded and sent again. No known ground (none of the nine chunk columns loaded
+/// yet: a teleport, a flight outrunning generation) keeps it as it is: an unknown ground is
+/// no reason to unload.
+#[must_use]
+pub fn below_for(
+    centre: i32,
+    half_height: i32,
+    ground: Option<i32>,
+    current: i32,
+    max: i32,
+) -> i32 {
+    let max = max.clamp(0, MAX_BELOW);
+    let Some(ground) = ground else {
+        return current.clamp(0, max);
+    };
+    let needed = i64::from(centre) - i64::from(half_height) + 1 - i64::from(ground);
+    let step = i64::from(BELOW_STEP);
+    // Rounded up to a step, within 0..=max.
+    let target = i32::try_from(((needed.max(0) + step - 1) / step * step).min(i64::from(max)))
+        .unwrap_or(max);
+    if target > current {
+        return target;
+    }
+    let shrink = needed + 2 * step <= i64::from(current);
+    if shrink { target } else { current.min(max) }
 }
 
 /// A view distance change [`ChunkStream::apply_view_request`] just applied: what to send.
@@ -180,6 +228,12 @@ pub struct ChunkStream {
     pub clamped_view_requests: u32,
     /// Ticks left before the send order may follow the next heading sector (0: at once).
     heading_cooldown_left: u32,
+    /// See [`StreamingLimits::ground_layers`].
+    ground_layers: i32,
+    /// Ticks left before the layers below may change again (0: at once).
+    ground_cooldown_left: u32,
+    /// Changes of the layers below applied.
+    pub ground_changes: u32,
     /// Heading sector changes applied to the send order.
     pub heading_changes: u32,
 }
@@ -215,7 +269,50 @@ impl ChunkStream {
             clamped_view_requests: 0,
             heading_cooldown_left: 0,
             heading_changes: 0,
+            ground_layers: limits.ground_layers.clamp(0, MAX_BELOW),
+            ground_cooldown_left: 0,
+            ground_changes: 0,
         }
+    }
+
+    /// One server tick of following the player at `centre` (its chunk) with `ground` under
+    /// it: the layers below first ([`Self::follow_ground`], from the new centre: a cylinder
+    /// growing as the player climbs keeps the layer it would otherwise unload and send again,
+    /// review), then the centre. Returns every chunk to unload, in order.
+    pub(crate) fn follow_player(&mut self, centre: ChunkPos, ground: Option<i32>) -> Vec<ChunkPos> {
+        let mut unload = self.follow_ground(centre, ground).unwrap_or_default();
+        if self.chunks.centre() != Some(centre) {
+            unload.extend(self.chunks.set_centre(centre));
+        }
+        unload
+    }
+
+    /// One server tick of the reach toward the ground (ADR 0014 amendment of 2026-12-20): the
+    /// layers the cylinder reaches below itself follow [`below_for`] from `ground`, the layer
+    /// the server knows under the player at `centre`, at most one change per
+    /// `view_cooldown_ticks`. Returns the chunks to unload when the cylinder changed (as a view
+    /// distance change does: the queue restarts, nearest first). Constant work but for that
+    /// change, whose rebuild costs what a centre change does; nothing the client sends decides
+    /// it.
+    fn follow_ground(&mut self, centre: ChunkPos, ground: Option<i32>) -> Option<Vec<ChunkPos>> {
+        self.ground_cooldown_left = self.ground_cooldown_left.saturating_sub(1);
+        let current = self.chunks.interest();
+        let below = below_for(
+            centre.y,
+            current.half_height(),
+            ground,
+            current.below(),
+            self.ground_layers,
+        );
+        if below == current.below() || self.ground_cooldown_left > 0 {
+            return None;
+        }
+        let interest = current.with_below(below)?;
+        self.ground_cooldown_left = self.view_cooldown_ticks;
+        self.ground_changes = self.ground_changes.saturating_add(1);
+        // The new cylinder starts nearest first: let the heading come back at once.
+        self.heading_cooldown_left = 0;
+        Some(self.chunks.set_interest(interest))
     }
 
     pub fn chunks(&self) -> &ClientChunks {
@@ -291,7 +388,8 @@ impl ChunkStream {
         let current = self.chunks.interest();
         let radius = i32::from(requested).min(self.max_view_radius);
         // Valid by construction (both bounds are checked in `new`); never panic on it anyway.
-        let interest = Interest::new(radius, current.half_height()).unwrap_or(current);
+        // The layers below stay as they are.
+        let interest = current.with_radius(radius).unwrap_or(current);
         if interest != current {
             // The new cylinder starts nearest first: let the heading come back at once (at
             // most one more order switch per view cooldown).
@@ -413,19 +511,44 @@ pub(crate) fn plugin(app: &mut App) {
 }
 
 /// Builds, before the first tick, the nearest-first order of every cylinder a client can
-/// reach (`2..=` the view distance cap, at the server's half-height), so no view distance
-/// request ever sorts on the tick. About 30 sorts at most, tens of milliseconds once.
+/// reach (`2..=` the view distance cap, at the server's half-height, with each number of
+/// layers below [`below_for`] gives), so neither a view distance request nor flying up or
+/// down ever sorts on the tick. About 90 sorts with the defaults (at most 155), tens to a few
+/// hundred milliseconds once.
 fn warm_send_orders(limits: Res<'_, StreamingLimits>) {
-    let stream = ChunkStream::new(&limits);
+    let tables = warm_orders(&limits);
+    debug!(
+        tables,
+        half_height = limits.interest.half_height(),
+        "nearest-first send orders built"
+    );
+}
+
+/// [`warm_send_orders`]'s work: returns the shapes built.
+fn warm_orders(limits: &StreamingLimits) -> usize {
+    let stream = ChunkStream::new(limits);
     let half_height = limits.interest.half_height();
     let mut tables = 0;
     for radius in i32::from(VIEW_DISTANCE_MIN)..=stream.max_view_radius {
-        if let Some(interest) = Interest::new(radius, half_height) {
-            let _ = Order::plain(interest);
-            tables += 1;
+        for below in reachable_below(stream.ground_layers) {
+            if let Some(interest) =
+                Interest::new(radius, half_height).and_then(|i| i.with_below(below))
+            {
+                let _ = Order::plain(interest);
+                tables += 1;
+            }
         }
     }
-    debug!(tables, half_height, "nearest-first send orders built");
+    tables
+}
+
+/// Every value [`below_for`] can give with at most `max` layers: the steps, then `max`.
+fn reachable_below(max: i32) -> impl Iterator<Item = i32> {
+    let max = max.clamp(0, MAX_BELOW);
+    (0..)
+        .map(|k| k * BELOW_STEP)
+        .take_while(move |&below| below < max)
+        .chain(std::iter::once(max))
 }
 
 /// For every connected client: applies its pending view distance request when its cooldown
@@ -448,6 +571,7 @@ pub(crate) fn stream_chunks(
     messages: Res<'_, ChunkMessages>,
     generation: Res<'_, ChunkGeneration>,
     mut orders: ResMut<'_, SendOrders>,
+    sky: Option<Res<'_, ServerSky>>,
 ) {
     orders.begin_tick();
     for (link, mut stream, mut sender) in &mut links {
@@ -483,20 +607,28 @@ pub(crate) fn stream_chunks(
             );
         }
         let centre = pos.0.block().chunk();
-        if stream.chunks.centre() == Some(centre) {
-            continue;
-        }
-        let unload = stream.chunks.set_centre(centre);
+        let ground = sky
+            .as_ref()
+            .and_then(|sky| sky.ground_near(centre.x, centre.z));
+        let (moved, below) = (
+            stream.chunks.centre() != Some(centre),
+            stream.chunks.interest().below(),
+        );
+        let unload = stream.follow_player(centre, ground);
         for &pos in &unload {
             sender.send::<WorldChannel>(WorldToClient::ChunkUnload { pos });
         }
-        debug!(
-            ?link,
-            ?centre,
-            unloaded = unload.len(),
-            queue = ?stream.chunks.queue_cursor(),
-            "player changed chunk"
-        );
+        if moved || below != stream.chunks.interest().below() {
+            debug!(
+                ?link,
+                ?centre,
+                ?ground,
+                below = stream.chunks.interest().below(),
+                unloaded = unload.len(),
+                queue = ?stream.chunks.queue_cursor(),
+                "player changed chunk or the cylinder followed the ground"
+            );
+        }
     }
     for (link, mut stream, mut sender) in &mut links {
         let next = stream.next_messages(&messages, |pos| generation.missing(pos));

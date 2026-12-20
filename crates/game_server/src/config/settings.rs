@@ -76,9 +76,9 @@ use crate::shutdown::{
 };
 use crate::streaming::{
     ACK_ABUSE_THRESHOLD_RANGE, DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES,
-    DEFAULT_BYTES_PER_TICK, DEFAULT_VIEW_BONUS, DEFAULT_VIEW_COOLDOWN_TICKS, DEFAULT_WINDOW,
-    Interest, MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS,
-    MAX_VIEW_BONUS, MAX_VIEW_COOLDOWN_TICKS, MAX_WINDOW, StreamingLimits,
+    DEFAULT_BYTES_PER_TICK, DEFAULT_GROUND_LAYERS, DEFAULT_VIEW_BONUS, DEFAULT_VIEW_COOLDOWN_TICKS,
+    DEFAULT_WINDOW, Interest, MAX_BELOW, MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_HALF_HEIGHT,
+    MAX_STREAMING_RADIUS, MAX_VIEW_BONUS, MAX_VIEW_COOLDOWN_TICKS, MAX_WINDOW, StreamingLimits,
 };
 use crate::world::{
     AUTO_GENERATION_THREADS, DEFAULT_CHECKPOINT_AGE_TICKS, DEFAULT_CHECKPOINT_EDITS,
@@ -491,6 +491,13 @@ server_settings! {
                  percent: at 50 a chunk straight ahead goes as if half as far, 0 is nearest\n\
                  first. The same chunks are sent either way, only the order changes.\n\
                  Range: 0 to {MAX_VIEW_BONUS}."
+            );
+        streaming_ground_layers: i32 = DEFAULT_GROUND_LAYERS, range(0..=MAX_BELOW),
+            format!(
+                "Most extra chunk layers sent below a player flying high, down toward the\n\
+                 ground under it (by steps of 4, only as far as the ground), so the terrain\n\
+                 below stays in view. 0: never.\n\
+                 Range: 0 to {MAX_BELOW}."
             );
         max_input_messages_per_frame: usize = MAX_INPUT_MESSAGES_PER_FRAME,
             ceiling(1, MAX_INPUT_MESSAGES_PER_FRAME),
@@ -1471,6 +1478,7 @@ impl ServerConfig {
             max_view_radius: None,
             view_cooldown_ticks: self.view_distance_cooldown_ticks.value,
             view_bonus: self.streaming_view_bonus.value,
+            ground_layers: self.streaming_ground_layers.value,
         }
     }
 

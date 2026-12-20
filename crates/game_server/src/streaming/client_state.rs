@@ -315,7 +315,7 @@ impl ClientChunks {
     /// other column leaves), with a bit test per position.
     fn unload_ring(&mut self, old: ChunkPos, new: ChunkPos) -> Vec<ChunkPos> {
         let retained = self.interest.retained();
-        let (r, h) = (retained.radius(), retained.half_height());
+        let (r, h, below) = (retained.radius(), retained.half_height(), retained.below());
         let r2 = i64::from(r) * i64::from(r);
         let mut unload = Vec::new();
         for dz in -r..=r {
@@ -330,13 +330,13 @@ impl ClientChunks {
                 if column_kept && old.y == new.y {
                     continue;
                 }
-                for dy in -h..=h {
+                for dy in -(h + below)..=h {
                     let Some(y) = old.y.checked_add(dy) else {
                         continue;
                     };
                     let pos = ChunkPos::new(x, y, z);
                     let [_, ndy, _] = offset(new, pos);
-                    if column_kept && ndy.abs() <= i64::from(h) {
+                    if column_kept && retained.holds_layer(ndy) {
                         continue;
                     }
                     // In the retained box around `old`, where a bit belongs to one position
@@ -516,7 +516,7 @@ fn is_adjacent(a: ChunkPos, b: ChunkPos) -> bool {
 /// around the centre (`set_centre` and `set_interest` unload the others), so two held chunks
 /// never share a bit, and for a position inside that box the bit says exactly whether it is
 /// held. Outside the box a bit can belong to another chunk: ask the map there
-/// ([`ClientChunks::holds`]). About 22 KB at the code ceilings.
+/// ([`ClientChunks::holds`]). About 31 KB at the code ceilings (layers below included).
 #[derive(Clone)]
 struct HeldBits {
     side: i32,
@@ -528,7 +528,7 @@ impl HeldBits {
     fn new(interest: Interest) -> Self {
         let retained = interest.retained();
         let side = 2 * retained.radius() + 1;
-        let layers = 2 * retained.half_height() + 1;
+        let layers = 2 * retained.half_height() + 1 + retained.below();
         let bits = usize::try_from(side * side * layers).unwrap_or(0);
         Self {
             side,

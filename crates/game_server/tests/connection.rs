@@ -683,6 +683,9 @@ fn client_receives_its_chunks_nearest_first_and_its_own_player() {
         limits: StreamingLimits {
             interest,
             view_bonus: 0,
+            // The symmetric cylinder these expectations are written for: the reach toward
+            // the ground has its own test, `a_player_high_above_the_ground_receives_it`.
+            ground_layers: 0,
             ..StreamingLimits::default()
         },
         ..NetOptions::default()
@@ -1241,6 +1244,9 @@ fn crossing_chunks_streams_generated_chunks_and_unloads_with_hysteresis() {
         limits: StreamingLimits {
             interest,
             window: 8,
+            // The symmetric cylinder these expectations are written for: the reach toward
+            // the ground has its own test, `a_player_high_above_the_ground_receives_it`.
+            ground_layers: 0,
             ..StreamingLimits::default()
         },
         ..NetOptions::default()
@@ -1293,6 +1299,65 @@ fn crossing_chunks_streams_generated_chunks_and_unloads_with_hysteresis() {
     assert_eq!((stream.excess_acks, stream.dropped_acks), (0, 0));
 }
 
+/// ADR 0014 amendment of 2026-12-20 (the owner's report: the sea floor missing under a
+/// flight): a player held far above the generated ground has its cylinder reach down to it,
+/// through the server's real `stream_chunks`, sky and generator, and receives the ground's
+/// chunk under it.
+#[test]
+fn a_player_high_above_the_ground_receives_it() {
+    let interest = Interest::new(2, 1).unwrap();
+    let mut net = Net::with(NetOptions {
+        limits: StreamingLimits {
+            interest,
+            window: 64,
+            ..StreamingLimits::default()
+        },
+        ..NetOptions::default()
+    });
+    // Eight chunk columns east, far from everything sent at the spawn: first high up, until
+    // the server knows the ground there.
+    let far = net.spawn_chunk().offset(8, 0, 0);
+    let ground_near = |net: &Net| {
+        net.server
+            .world()
+            .resource::<game_server::world::ServerSky>()
+            .ground_near(far.x, far.z)
+    };
+    net.hold_in(far.offset(0, 10, 0));
+    net.step_until(|net| ground_near(net).is_some());
+    let ground = ground_near(&net).unwrap();
+    // Six layers above that ground: a half-height of 1 draws only the player's layer.
+    let high = ChunkPos::new(far.x, ground + 6, far.z);
+    let floor = ChunkPos::new(far.x, ground, far.z);
+    assert!(!interest.drawn().contains(high, floor));
+    assert!(!net.received().0.contains(&floor), "not sent before");
+    net.hold_in(high);
+    net.step_until_or(
+        |net| {
+            let stream = net.stream();
+            stream.chunks().centre() == Some(high)
+                && stream.chunks().interest().below() == 8
+                && net.received().0.contains(&floor)
+        },
+        |net| {
+            let stream = net.stream();
+            format!(
+                "centre {:?}, below {}, queue {:?}",
+                stream.chunks().centre(),
+                stream.chunks().interest().below(),
+                stream.chunks().queue_cursor()
+            )
+        },
+    );
+    assert!(
+        net.stream()
+            .chunks()
+            .interest()
+            .drawn()
+            .contains(high, floor)
+    );
+}
+
 /// Step S3: a player walking east, chunk after chunk, receives the chunks generated ahead of
 /// it, nearest first; the server drops the unmodified chunks no player wants after the delay
 /// (never those the client still holds, nor the pinned spawn area).
@@ -1303,6 +1368,9 @@ fn walking_away_generates_ahead_and_unloads_behind() {
     let mut net = Net::with(NetOptions {
         limits: StreamingLimits {
             interest,
+            // The symmetric cylinder these expectations are written for: the reach toward
+            // the ground has its own test, `a_player_high_above_the_ground_receives_it`.
+            ground_layers: 0,
             ..StreamingLimits::default()
         },
         world: WorldLimits {
@@ -1442,6 +1510,9 @@ fn a_view_distance_request_is_capped_clamped_answered_and_streamed() {
             interest,
             max_view_radius: Some(5),
             view_cooldown_ticks: 1,
+            // The symmetric cylinder these expectations are written for: the reach toward
+            // the ground has its own test, `a_player_high_above_the_ground_receives_it`.
+            ground_layers: 0,
             ..StreamingLimits::default()
         },
         ..NetOptions::default()

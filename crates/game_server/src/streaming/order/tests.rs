@@ -1,12 +1,14 @@
 use super::*;
-use crate::streaming::interest::{MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS, distance_squared};
+use crate::streaming::interest::{
+    MAX_BELOW, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS, distance_squared,
+};
 
 /// What `Interest::wanted` did before the tables: visit the whole box around the centre,
 /// keep the cylinder, sort by `(d², ChunkPos)`.
 fn full_sort(interest: Interest, centre: ChunkPos) -> Vec<ChunkPos> {
-    let (r, h) = (interest.radius(), interest.half_height());
+    let (r, h, below) = (interest.radius(), interest.half_height(), interest.below());
     let mut chunks = Vec::new();
-    for dy in -h..=h {
+    for dy in -(h + below)..=h {
         for dz in -r..=r {
             for dx in -r..=r {
                 let pos = ChunkPos::new(
@@ -38,22 +40,26 @@ fn the_table_order_is_the_full_sort() {
         ChunkPos::new(5000, 0, 0),
         ChunkPos::new(i32::MAX, i32::MIN, i32::MAX),
     ];
+    // (radius, half-height, layers below): the last ones reach down to the ground.
     let shapes = [
-        (2, 1),
-        (3, 2),
-        (8, 4),
-        (13, 5),
-        (MAX_STREAMING_RADIUS, 4),
-        (MAX_STREAMING_RADIUS, MAX_HALF_HEIGHT),
+        (2, 1, 0),
+        (3, 2, 0),
+        (8, 4, 0),
+        (13, 5, 0),
+        (MAX_STREAMING_RADIUS, 4, 0),
+        (MAX_STREAMING_RADIUS, MAX_HALF_HEIGHT, 0),
+        (8, 4, 8),
+        (5, 2, 3),
+        (MAX_STREAMING_RADIUS, MAX_HALF_HEIGHT, MAX_BELOW),
     ];
-    for (r, h) in shapes {
-        let interest = Interest::new(r, h).unwrap();
+    for (r, h, below) in shapes {
+        let interest = Interest::new(r, h).unwrap().with_below(below).unwrap();
         for centre in centres {
             let table: Vec<ChunkPos> = Order::plain(interest).around(centre).collect();
             assert_eq!(
                 table,
                 full_sort(interest, centre),
-                "R {r}, H {h}, {centre:?}"
+                "R {r}, H {h}, below {below}, {centre:?}"
             );
         }
     }

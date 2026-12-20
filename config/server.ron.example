@@ -92,6 +92,11 @@
     // first. The same chunks are sent either way, only the order changes.
     // Range: 0 to 90.
     streaming_view_bonus: 50,
+    // Most extra chunk layers sent below a player flying high, down toward the
+    // ground under it (by steps of 4, only as far as the ground), so the terrain
+    // below stays in view. 0: never.
+    // Range: 0 to 16.
+    streaming_ground_layers: 8,
     // Movement input messages read per client and server frame (excess dropped).
     // Range: 1 to 16 (code ceiling).
     max_input_messages_per_frame: 16,

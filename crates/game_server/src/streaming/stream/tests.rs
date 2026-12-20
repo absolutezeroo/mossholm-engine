@@ -4,6 +4,8 @@ use super::*;
 use game_protocol::EncodedChunk;
 use game_voxel::{BlockId, ChunkRevision, ChunkStorage, LocalPos};
 
+use crate::streaming::ChunkState;
+use crate::streaming::interest::MAX_HALF_HEIGHT;
 use crate::streaming::order::MAX_VIEW_TABLE_BUILDS_PER_TICK;
 
 fn limits(window: usize) -> StreamingLimits {
@@ -90,7 +92,9 @@ fn settings_are_clamped_to_the_code_ceilings() {
         max_view_radius: Some(i32::MAX),
         view_cooldown_ticks: u32::MAX,
         view_bonus: u8::MAX,
+        ground_layers: i32::MAX,
     });
+    assert_eq!(stream.ground_layers, MAX_BELOW);
     assert_eq!(stream.chunks().window(), MAX_WINDOW);
     assert_eq!(stream.bytes_per_tick, MAX_BYTES_PER_TICK as i64);
     assert_eq!((stream.burst_bytes, stream.ack_abuse_threshold), (1, 1));
@@ -399,4 +403,179 @@ fn a_second_layer_counts_against_the_byte_budget() {
         message_cost(&chunk(uniform.clone(), Some(bytes(40)))),
         message_cost(&chunk(uniform, None)) + 40
     );
+}
+
+/// The reach toward the ground (ADR 0014 amendment of 2026-12-20): what `below_for` gives a
+/// cylinder of half-height 4 around layer 10.
+#[test]
+fn the_layers_below_reach_the_ground_by_steps_within_the_bound() {
+    let below = |ground: Option<i32>, current: i32| below_for(10, 4, ground, current, 8);
+    // The client draws down to layer 10 - 3 = 7: ground at 7 or above needs nothing.
+    assert_eq!(below(Some(7), 0), 0);
+    assert_eq!(below(Some(9), 0), 0);
+    // Ground at layer 6: one layer more, rounded up to a step.
+    assert_eq!(below(Some(6), 0), BELOW_STEP);
+    assert_eq!(below(Some(3), 0), 4);
+    assert_eq!(below(Some(2), 0), 8);
+    // Past the bound: the bound (8), whatever the step.
+    assert_eq!(below(Some(-20), 0), 8);
+    assert_eq!(below_for(10, 4, Some(-20), 0, 6), 6);
+    assert_eq!(below_for(10, 4, Some(-20), 0, 0), 0);
+    // No ground known (nothing loaded around yet): as it is, never an unload.
+    assert_eq!(below(None, 0), 0);
+    assert_eq!(below(None, 8), 8);
+    assert_eq!(below_for(10, 4, None, 12, 8), 8);
+}
+
+/// A player flying along a threshold never has its cylinder grow and shrink back: it shrinks
+/// only a step and the hysteresis past it.
+#[test]
+fn the_layers_below_shrink_only_past_a_margin() {
+    // Ground at layer 6 under a centre going 10, 9, 10, 9: needs 1, 0, 1, 0.
+    let mut current = 0;
+    let mut changes = 0;
+    for centre in [10, 9, 10, 9, 10, 9] {
+        let next = below_for(centre, 4, Some(6), current, 8);
+        changes += usize::from(next != current);
+        current = next;
+    }
+    assert_eq!((current, changes), (4, 1));
+    // Coming down from 4 layers below: kept down to a need of -3, back to 0 at -4 (two
+    // steps under what it reaches).
+    assert_eq!(below_for(9, 4, Some(6), 4, 8), 4);
+    assert_eq!(below_for(6, 4, Some(6), 4, 8), 4);
+    assert_eq!(below_for(5, 4, Some(6), 4, 8), 0);
+    // From 8: kept down to a need of 1, back to the need's step at 0.
+    assert_eq!(below_for(12, 4, Some(6), 8, 8), 8);
+    assert_eq!(below_for(10, 4, Some(6), 8, 8), 8);
+    assert_eq!(below_for(9, 4, Some(6), 8, 8), 0);
+    // A ground flipping by a step under a still player (a cliff edge between two chunk
+    // columns): it grows to the lower ground, then never shrinks back and forth.
+    let mut current = 0;
+    let mut changes = 0;
+    for ground in [6, 2, 6, 2, 6, 2] {
+        let next = below_for(10, 4, Some(ground), current, 8);
+        changes += usize::from(next != current);
+        current = next;
+    }
+    assert_eq!((current, changes), (8, 2));
+}
+
+proptest::proptest! {
+    /// Whatever the inputs: within the bound, a step or the bound, and the ground drawn
+    /// whenever the bound allows.
+    #[test]
+    fn the_layers_below_stay_bounded_and_reach_the_ground(
+        centre in -20..20,
+        half_height in 1..=MAX_HALF_HEIGHT,
+        ground in proptest::option::of(-20..20),
+        current in 0..=MAX_BELOW,
+        max in -3..=MAX_BELOW + 3,
+    ) {
+        let below = below_for(centre, half_height, ground, current, max);
+        let max = max.clamp(0, MAX_BELOW);
+        proptest::prop_assert!((0..=max).contains(&below));
+        proptest::prop_assert!(below % BELOW_STEP == 0 || below == max || below == current.min(max));
+        if let Some(ground) = ground {
+            let needed = centre - half_height + 1 - ground;
+            if needed <= max {
+                proptest::prop_assert!(below >= needed, "{below} < {needed}");
+            }
+        }
+    }
+}
+
+/// A player flying high over the sea gets the sea floor: the cylinder reaches down to it
+/// at once, unloads nothing, queues the ground's chunks, and comes back up past the margin
+/// only after its cooldown.
+#[test]
+fn a_stream_high_above_the_ground_reaches_down_to_it() {
+    let mut stream = ChunkStream::new(&StreamingLimits {
+        view_cooldown_ticks: 3,
+        ..StreamingLimits::default()
+    });
+    // Layer 3 (y 96 to 127): drawn down to layer 0; the sea floor is at layer -3.
+    let high = ChunkPos::new(0, 3, 0);
+    let floor = ChunkPos::new(0, -3, 0);
+    assert!(stream.follow_player(high, Some(-3)).is_empty());
+    assert_eq!(stream.chunks.interest().below(), 4);
+    assert_eq!(stream.chunks.state(floor), Some(ChunkState::Queued));
+    assert!(stream.chunks.interest().drawn().contains(high, floor));
+    // Nothing more while nothing changes.
+    assert!(stream.follow_player(high, Some(-3)).is_empty());
+    assert_eq!(stream.ground_changes, 1);
+    // A radius change keeps the layers below (review).
+    stream.request_view(5);
+    assert!(stream.apply_view_request().is_some());
+    assert_eq!(
+        (stream.view_radius(), stream.chunks.interest().below()),
+        (5, 4)
+    );
+    // Landed: back to 0 only once the cooldown ran out (3 ticks from the change, one spent
+    // above), then the deep layers unload.
+    let landed = ChunkPos::new(0, -4, 0);
+    stream.follow_player(landed, Some(-3));
+    assert_eq!(stream.chunks.interest().below(), 4);
+    stream.follow_player(landed, Some(-3));
+    assert_eq!(stream.chunks.interest().below(), 0);
+    assert_eq!(stream.ground_changes, 2);
+
+    // Climbing a layer at a time from the ground: a layer once held is never unloaded on the
+    // way up (the layers below grow before the centre moves, review).
+    let mut climber = ChunkStream::new(&StreamingLimits {
+        view_cooldown_ticks: 1,
+        ..StreamingLimits::default()
+    });
+    climber.follow_player(ChunkPos::new(0, 0, 0), Some(0));
+    let mut held = BTreeSet::new();
+    for y in 1..=10 {
+        for (pos, _) in climber
+            .chunks
+            .take_next(usize::MAX, |_| Availability::Ready(ChunkRevision(0)))
+        {
+            held.insert(pos);
+        }
+        climber.chunks.ack(u16::MAX);
+        let unload = climber.follow_player(ChunkPos::new(0, y, 0), Some(0));
+        // The ground's layer and the three under it stay while the climber can draw them.
+        let lost: Vec<_> = unload
+            .iter()
+            .filter(|pos| (-2..=0).contains(&pos.y))
+            .collect();
+        if climber.chunks.interest().below() < 8 {
+            assert!(lost.is_empty(), "climbing to {y} unloads {lost:?}");
+        }
+    }
+    assert_eq!(climber.chunks.interest().below(), 8);
+    assert!(!held.is_empty());
+}
+
+/// Every cylinder `below_for` can give is warmed at start-up: none sorts on the tick.
+#[test]
+fn every_reachable_number_of_layers_below_is_warmed() {
+    // At the ceilings: every radius times every value of the layers below, all kept by the
+    // memo (`SPARE_TABLES`, checked at compile time).
+    let built = warm_orders(&StreamingLimits {
+        max_view_radius: Some(MAX_STREAMING_RADIUS),
+        ground_layers: MAX_BELOW,
+        ..StreamingLimits::default()
+    });
+    assert_eq!(built, 31 * 5);
+    assert_eq!(reachable_below(8).collect::<Vec<_>>(), [0, 4, 8]);
+    assert_eq!(reachable_below(6).collect::<Vec<_>>(), [0, 4, 6]);
+    assert_eq!(reachable_below(0).collect::<Vec<_>>(), [0]);
+    for max in 0..=MAX_BELOW {
+        let reachable: Vec<i32> = reachable_below(max).collect();
+        for centre in -40..40 {
+            for current in reachable.clone() {
+                for ground in [None, Some(-40), Some(0), Some(centre - 3)] {
+                    let below = below_for(centre, 4, ground, current, max);
+                    assert!(
+                        reachable.contains(&below),
+                        "{max} {centre} {ground:?}: {below}"
+                    );
+                }
+            }
+        }
+    }
 }

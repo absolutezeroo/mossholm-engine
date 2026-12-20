@@ -432,7 +432,8 @@ proptest! {
         prop_assert_eq!(order, expected);
     }
 
-    /// A walk of one-chunk moves (faces, edges, corners, vertical too) with some teleports:
+    /// A walk of one-chunk moves (faces, edges, corners, vertical too) with some teleports, on
+    /// a symmetric cylinder and on one reaching down:
     /// the ring-only unload of an adjacent move returns exactly what a sweep of every held
     /// chunk would, and the bits always mirror the map.
     #[test]
@@ -446,8 +447,11 @@ proptest! {
             1..12,
         ),
         sent_per_stop in 0usize..400,
+        below in prop_oneof![Just(0), 1..=6],
     ) {
-        let mut client = ClientChunks::new(Interest::new(4, 2).unwrap(), 512);
+        // Also a cylinder reaching down toward the ground (ADR 0014 amendment of 2026-12-20).
+        let interest = Interest::new(4, 2).unwrap().with_below(below).unwrap();
+        let mut client = ClientChunks::new(interest, 512);
         client.set_centre(start);
         let mut centre = start;
         for (x, y, z, _) in moves {

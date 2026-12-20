@@ -64,7 +64,21 @@ pub struct SkyFacts {
 #[derive(Debug, Default)]
 struct Column {
     predicted: Option<PredictedLayers>,
+    /// The layer of its lowest generated top ([`ground_layer`]), from `predicted`.
+    ground: Option<i32>,
     loaded: usize,
+}
+
+/// The chunk layer holding the lowest top of a chunk column's 1,024 block columns, from its
+/// predicted layers (the highest layer every column reaches): what the streaming reaches down
+/// to under a player flying high (ADR 0014 amendment of 2026-12-20). `None` when some column
+/// reaches no layer.
+fn ground_layer(predicted: &[ColumnMask]) -> Option<i32> {
+    let (bottom, _) = layers();
+    let index = predicted
+        .iter()
+        .rposition(|mask| *mask == ColumnMask::FULL)?;
+    bottom.checked_add(i32::try_from(index).ok()?)
 }
 
 /// The server's sky (module doc).
@@ -168,6 +182,7 @@ impl ServerSky {
             let column = self.columns.entry((pos.x, pos.z)).or_default();
             column.loaded = column.loaded.saturating_add(1);
             if column.predicted.is_none() {
+                column.ground = facts.predicted.as_deref().and_then(ground_layer);
                 column.predicted = facts.predicted;
             }
         }
@@ -274,6 +289,20 @@ impl ServerSky {
     /// The masks changed since the last call, by chunk (a chunk changed twice sends its last).
     pub fn take_changes(&mut self) -> BTreeMap<ChunkPos, SkyMask> {
         std::mem::take(&mut self.changes)
+    }
+
+    /// The lowest ground layer of chunk column `(x, z)` and its eight neighbours, among those
+    /// with a loaded chunk and a prediction (the generated terrain: what the streaming
+    /// reaches down to, ADR 0014 amendment of 2026-12-20); `None` when none is known.
+    /// Nine map lookups.
+    pub fn ground_near(&self, x: i32, z: i32) -> Option<i32> {
+        (-1..=1)
+            .flat_map(|dz| (-1..=1).map(move |dx| (dx, dz)))
+            .filter_map(|(dx, dz)| {
+                let key = (x.checked_add(dx)?, z.checked_add(dz)?);
+                self.columns.get(&key)?.ground
+            })
+            .min()
     }
 
     /// The open mask of chunk `pos`: the columns no layer above it blocks.

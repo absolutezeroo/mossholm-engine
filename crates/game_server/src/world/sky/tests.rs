@@ -87,6 +87,40 @@ fn the_predicted_layers_are_the_columns_reaching_each_layer() {
     }
 }
 
+/// The ground the streaming reaches down to (ADR 0014 amendment of 2026-12-20): the layer of a
+/// chunk column's lowest top, the lowest of its 3×3 chunk columns known, none unknown.
+#[test]
+fn the_ground_near_a_column_is_its_lowest_known_top() {
+    let mut sky = ServerSky::default();
+    assert_eq!(sky.ground_near(0, 0), None);
+    let mut messages = messages(&[at(0), ChunkPos::new(1, 0, 1), ChunkPos::new(5, 0, 5)]);
+    let mut tops = [100; 1024];
+    // One column of the chunk column lower: its layer (40 is in layer 1).
+    tops[517] = 40;
+    let facts = SkyFacts {
+        predicted: Some(predicted_layers(&tops)),
+        ..SkyFacts::default()
+    };
+    sky.integrate(at(0), ColumnMask::EMPTY, facts, &mut messages);
+    assert_eq!(sky.ground_near(0, 0), Some(1));
+    // A neighbour lower still wins; one two columns away does not count.
+    sky.integrate(
+        ChunkPos::new(1, 0, 1),
+        ColumnMask::EMPTY,
+        tops_at(-70),
+        &mut messages,
+    );
+    sky.integrate(
+        ChunkPos::new(5, 0, 5),
+        ColumnMask::EMPTY,
+        tops_at(-500),
+        &mut messages,
+    );
+    assert_eq!(sky.ground_near(0, 0), Some(-3));
+    assert_eq!(sky.ground_near(2, 2), Some(-3));
+    assert_eq!(sky.ground_near(3, 3), None);
+}
+
 /// A layer not loaded is predicted: under the ground every column is closed, above it open;
 /// a loaded layer answers for itself.
 #[test]
