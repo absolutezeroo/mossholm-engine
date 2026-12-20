@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted
 date: 2026-12-20
 decision-makers: owner
 consulted: Claude (research `reports/Lumière des blocs et dynamique.md`, notes in `research_notes/Lumière des blocs et dynamique/`)
@@ -39,7 +39,7 @@ Chosen option: **1**, because a light of level 15 reaches at most 14 cells, less
 
 - **Channels**: block light in three channels (red, green, blue), each a level 0 to 15, and sky light, a level 0 to 15, kept apart. Each channel spreads on its own: a cell takes the largest of its neighbours' level minus one minus its own attenuation, a source its emission. Combined per channel by maximum, so a red and a blue torch make magenta where both reach. Sky light falls straight down without loss through cells that let it pass, then spreads like block light.
 - **Passing a face**: light crosses from a cell to its neighbour unless one of them occludes the shared face (the per-face `occludes` bits the meshers use, mixed cells as their parts together), never the `OPAQUE` flag: a bottom slab passes light sideways and up, a stair through its open quarter, fences and walls fully.
-- **Content** (engine vocabulary, ADR 0039; which block glows is game data): `light(level: 0..=15, color: (r, g, b))` per state (a lit furnace through its permutation, the color optional, white by default), compiled into each channel's emission; `attenuation(...)` for leaves, water, tinted glass, later. An unknown id or a placeholder emits nothing and blocks all light. A glowing face (a flame) is an appearance flag, drawn unshaded. Compiled into a light column per id, carried by the snapshot and the content hash (`CONTENT_HASH_VERSION` + 1).
+- **Content** (engine vocabulary, ADR 0039; which block glows is game data): `light(level: 0..=15, color: (r, g, b))` per state (a lit furnace through its permutation, the color optional, white by default), compiled into each channel's emission; `attenuation(...)` for leaves, water, tinted glass, later. An unknown id or a placeholder emits nothing and blocks all light. A glowing face (a flame) is an appearance flag, drawn unshaded. Compiled per state into the type (`BlockTypeDef::light`, read per id by `BlockRegistry::emission`), carried by the snapshot and the content hash (folded into the unreleased layout as ADR 0041's bytes were, `CONTENT_HASH_VERSION` unchanged while unreleased; implementation note of step L2).
 - **One function**: pure, integer, without Bevy, in `game_voxel`: the light of a region from its blocks, an "unknown" cell distinct from air (a missing neighbour is never air for light), below the world dark, above it open sky. It is the test oracle, the client's computation, and the server's when a rule first needs light (computed on demand around the cell, never stored, ADR 0029 and ADR 0038's "chunk loaded" trigger).
 
 ### Who and where

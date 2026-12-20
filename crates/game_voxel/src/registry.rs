@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 use crate::Cell;
 use crate::chunk::storage::BlockId;
+use crate::light::Emission;
 use crate::shape::{
     ALL_FACES, CONNECTION_FACES, CONNECTION_VARIANTS, Corner, FaceSupport, Need, Shape,
     ShapeVariant, StateShapes, face_axis,
@@ -1022,6 +1023,33 @@ impl BlockRegistry {
             .is_ok()
             && matches!(face, Face::NegX | Face::PosX | Face::NegZ | Face::PosZ)
             && self.front_face(id).is_some_and(across)
+    }
+
+    /// The light `id` emits (ADR 0042): its state's, from its type's `light`; none for air, a
+    /// placeholder, an unknown id or an untyped registry.
+    #[must_use]
+    pub fn emission(&self, id: BlockId) -> Emission {
+        self.state_of
+            .get(usize::from(id.0))
+            .copied()
+            .flatten()
+            .and_then(|state| {
+                self.types
+                    .get(usize::from(state.block.0))?
+                    .light
+                    .get(usize::from(state.index))
+                    .copied()
+            })
+            .unwrap_or(Emission::NONE)
+    }
+
+    /// Each state's light of type `block` (ADR 0042), in state index order; empty when none
+    /// of its states emits.
+    #[must_use]
+    pub fn type_light(&self, block: BlockType) -> &[Emission] {
+        self.types
+            .get(usize::from(block.0))
+            .map_or(&[], |entry| entry.light.as_slice())
     }
 
     /// The groups type `block`'s sides join (ADR 0041).

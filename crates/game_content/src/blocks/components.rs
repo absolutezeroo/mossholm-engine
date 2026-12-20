@@ -145,6 +145,15 @@ pub enum Component {
         #[serde(default = "keeps_its_post")]
         straight_post: bool,
     },
+    /// The light the state emits (ADR 0042): `level` from 0 (dark: a permutation turning a
+    /// lit state off) to 15, tinted by `color` (sRGB bytes, white when left out), each of red,
+    /// green and blue scaled by it (`game_voxel::Emission::of_level`). Per state: a lit
+    /// furnace glows through its permutation.
+    Light {
+        level: u8,
+        #[serde(default)]
+        color: Option<[u8; 3]>,
+    },
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     Script {
         id: String,
@@ -225,7 +234,8 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Corners
         | Component::Swing { .. }
         | Component::Joins { .. }
-        | Component::Connected { .. } => Scope::Shared,
+        | Component::Connected { .. }
+        | Component::Light { .. } => Scope::Shared,
         Component::Script { .. } => Scope::Server,
     }
 }
@@ -246,6 +256,7 @@ impl Component {
             Self::Swing { .. } => "swing".to_owned(),
             Self::Joins { .. } => "joins".to_owned(),
             Self::Connected { .. } => "connected".to_owned(),
+            Self::Light { .. } => "light".to_owned(),
             Self::Script { id, .. } => format!("script({id})"),
         }
     }
@@ -307,6 +318,7 @@ impl Component {
             | Self::Swing { .. }
             | Self::Joins { .. }
             | Self::Connected { .. }
+            | Self::Light { .. }
             | Self::Script { .. } => None,
         }
     }
@@ -374,6 +386,7 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Swing { .. }
             | Component::Joins { .. }
             | Component::Connected { .. }
+            | Component::Light { .. }
             | Component::Script { .. } => {}
         }
     }
@@ -595,6 +608,18 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                     format!("connection group `{group}` is not a `namespace:name` id"),
                 ));
             }
+            if let Component::Light { level, .. } = &placed.component
+                && *level > game_voxel::MAX_LIGHT_LEVEL
+            {
+                errors.push(error(
+                    Some(placed),
+                    at.clone(),
+                    format!(
+                        "light level {level} is past {}",
+                        game_voxel::MAX_LIGHT_LEVEL
+                    ),
+                ));
+            }
             if let Some(message) = shapes::problem(&placed.component) {
                 errors.push(error(Some(placed), at.clone(), message));
             }
@@ -802,6 +827,28 @@ fn check_permutations(
         }
     }
     errors
+}
+
+/// Each state's light of `block`'s type `def` (ADR 0042), in state index order: its `light`
+/// component's emission, none without one. A level past 15 is reported by [`check`] and
+/// emits nothing here.
+pub(super) fn type_light(
+    block: &BlockEntry,
+    def: &game_voxel::BlockTypeDef,
+) -> Vec<game_voxel::Emission> {
+    (0..def.state_keys().len())
+        .map(|index| {
+            of_state(block, def, index)
+                .into_iter()
+                .find_map(|component| match component {
+                    Component::Light { level, color } => {
+                        game_voxel::Emission::of_level(*level, color.unwrap_or([u8::MAX; 3]))
+                    }
+                    _ => None,
+                })
+                .unwrap_or(game_voxel::Emission::NONE)
+        })
+        .collect()
 }
 
 /// The values of state `index` of `def`, by property name (the last property fastest, ADR 0033

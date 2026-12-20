@@ -43,6 +43,7 @@ fn air_type() -> BlockTypeDef {
         connects_full_faces: false,
         swing: None,
         joins: Vec::new(),
+        light: Vec::new(),
     }
 }
 
@@ -64,6 +65,7 @@ fn furnace_type() -> BlockTypeDef {
         connects_full_faces: false,
         swing: None,
         joins: Vec::new(),
+        light: Vec::new(),
     }
 }
 
@@ -180,6 +182,7 @@ fn bad_types_and_keys_are_refused() {
         connects_full_faces: false,
         swing: None,
         joins: Vec::new(),
+        light: Vec::new(),
     };
     let refused = |def: BlockTypeDef| BlockRegistry::with_types(vec![air()], vec![air_type(), def]);
     // 5 × 5 × 5 = 125 states: refused before any table is sized.
@@ -279,6 +282,7 @@ fn arbitrary_type() -> impl Strategy<Value = BlockTypeDef> {
             connects_full_faces: false,
             swing: None,
             joins: Vec::new(),
+            light: Vec::new(),
         })
     })
 }
@@ -516,6 +520,7 @@ fn corner_variants_are_one_per_state() {
         connects_full_faces: false,
         swing: None,
         joins: Vec::new(),
+        light: Vec::new(),
         ..BlockTypeDef::default()
     };
     assert_eq!(
@@ -621,5 +626,64 @@ fn a_malformed_tag_table_is_refused() {
     assert!(matches!(
         build(&["t:a"], &["t:x"], "#t:y"),
         Err(RegistryError::Type(TypeError::UnknownSupportTag { .. }))
+    ));
+}
+
+/// ADR 0042: each state emits its own light (a lit furnace glows, an unlit one does not);
+/// air, a placeholder and an unknown id emit nothing; a type all of whose states are dark
+/// keeps no list (equal meanings, equal values); a list of another length is refused.
+#[test]
+fn each_state_emits_its_own_light() {
+    let lit = Emission::of_level(13, [255, 170, 90]).unwrap();
+    let defs: Vec<BlockDef> = std::iter::once(air())
+        .chain(keys(&furnace_type()).iter().map(|key| block(key)))
+        .chain([BlockDef {
+            name: "oldmod:lamp".to_owned(),
+            flags: BlockFlags::UNKNOWN_BLOCK,
+            color: [0; 3],
+        }])
+        .collect();
+    // States in index order: facing (4) then lit (2), lit fastest.
+    let furnace = BlockTypeDef {
+        light: (0..8)
+            .map(|index| if index % 2 == 1 { lit } else { Emission::NONE })
+            .collect(),
+        ..furnace_type()
+    };
+    let registry = BlockRegistry::with_types(defs.clone(), vec![air_type(), furnace]).unwrap();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    assert_eq!(
+        registry.emission(id("mossholm:furnace[facing=east,lit=true]")),
+        lit
+    );
+    assert_eq!(
+        registry.emission(id("mossholm:furnace[facing=east,lit=false]")),
+        Emission::NONE
+    );
+    assert_eq!(registry.emission(BlockId::AIR), Emission::NONE);
+    assert_eq!(registry.emission(id("oldmod:lamp")), Emission::NONE);
+    assert_eq!(registry.emission(BlockId(u16::MAX)), Emission::NONE);
+
+    let dark = BlockTypeDef {
+        light: vec![Emission::NONE; 8],
+        ..furnace_type()
+    };
+    let registry = BlockRegistry::with_types(defs.clone(), vec![air_type(), dark]).unwrap();
+    let furnace = registry
+        .block_type(id("mossholm:furnace[facing=east,lit=true]"))
+        .unwrap();
+    assert!(registry.type_light(furnace).is_empty());
+    assert_eq!(
+        registry,
+        BlockRegistry::with_types(defs.clone(), vec![air_type(), furnace_type()]).unwrap()
+    );
+
+    let short = BlockTypeDef {
+        light: vec![lit; 7],
+        ..furnace_type()
+    };
+    assert!(matches!(
+        BlockRegistry::with_types(defs, vec![air_type(), short]),
+        Err(RegistryError::Type(TypeError::LightCount(_)))
     ));
 }

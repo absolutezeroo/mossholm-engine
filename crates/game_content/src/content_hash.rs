@@ -132,6 +132,12 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
         for group in joins {
             string(group, out);
         }
+        // ADR 0042: each state's light (red, green, blue), none when no state emits.
+        let light = registry.type_light(number);
+        varint(light.len(), out);
+        for emission in light {
+            out.extend_from_slice(&emission.channels());
+        }
     }
     // The state each id names: none for an untyped registry (no row list at all).
     if types.is_empty() {

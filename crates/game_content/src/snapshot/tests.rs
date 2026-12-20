@@ -85,6 +85,11 @@ fn typed_lamp() -> BlockRegistry {
                 // Step B3-1a: declared shapes, a lower half when off, a cube offering only the
                 // centre of its top when on.
                 shapes: vec![lamp_off_shapes(), lamp_on_shapes()],
+                // ADR 0042: lit, it glows.
+                light: vec![
+                    game_voxel::Emission::NONE,
+                    game_voxel::Emission::new(15, 10, 5).unwrap(),
+                ],
                 ..BlockTypeDef::default()
             },
         ],
@@ -185,8 +190,8 @@ fn the_preimage_layout_is_pinned() {
         b"core:air",
         // No property, no default value, no group, no block it stands on, no declared shapes,
         // no corners (B3-6a), no connected variants and no full faces (fences), no swing (ADR
-        // 0041), no joined group.
-        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9],
+        // 0041), no joined group, no light (ADR 0042).
+        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9],
         b"core:lamp",
         &[1, 3],
         b"lit",
@@ -201,8 +206,8 @@ fn the_preimage_layout_is_pinned() {
         &[1, 9],
         b"core:lamp",
         // Its two states' sets, no corners, no connected variants, no full faces, no swing, no
-        // joined group.
-        &[2, 0, 1, 0, 0, 0, 0, 0],
+        // joined group, then its two states' light (ADR 0042: dark, then 15 10 5).
+        &[2, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 15, 10, 5],
         &[3, 1, 0, 0, 1, 1, 0, 1, 1, 1],
         // The shape tables: empty, full, the lower half; one footprint (rows 7 and 8 hold
         // 0x0180, a varint of two bytes); the lamp's two sets (declared first), then air's.
@@ -263,8 +268,9 @@ fn a_typed_snapshot_past_its_bounds_is_refused_while_decoding() {
     ));
     // The lamp's property count (after the air type: name, no property, no default).
     // (since the fences, also no connected variants and no full faces: two more bytes; since
-    // ADR 0041, no swing and no joined group: two more)
-    let properties_at = types_at + 1 + (1 + 8 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1) + (1 + 9);
+    // ADR 0041, no swing and no joined group: two more; ADR 0042, no light: one more)
+    let properties_at =
+        types_at + 1 + (1 + 8 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1) + (1 + 9);
     assert_eq!(canonical.get(properties_at), Some(&1));
     assert!(matches!(
         refused(&with(properties_at, 17)),
@@ -703,7 +709,7 @@ fn a_bad_need_option_or_group_is_refused() {
     ));
     // Each list within the types (two), but the lists together past the ids (three): the
     // air type and the lamp both name both types.
-    let air_type: &[u8] = b"\x08core:air\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09";
+    let air_type: &[u8] = b"\x08core:air\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09";
     let air_at = canonical
         .windows(air_type.len())
         .position(|window| window == air_type)
@@ -824,8 +830,8 @@ fn declared_shape_sets_are_bounded_by_states_and_ids() {
     hostile.extend([1, b'p', 2, 1, b'a', 1, b'b']);
     hostile.extend([1, b'q', 2, 1, b'a', 1, b'b']);
     // No default, group, `on`; four sets, no corners, no connected variants, no full faces,
-    // no swing, no joined group.
-    hostile.extend([0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    // no swing, no joined group, no light.
+    hostile.extend([0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     hostile.extend([1, b'u', 0, 0, 0, 0, 1, 0]); // no property; one set past the budget
     assert!(matches!(
         refused(&hostile),
@@ -865,7 +871,7 @@ fn corner_variants_are_bounded_and_checked() {
     // Four entries use the whole budget (one per id); a second type's one is past it.
     let mut over = head(4);
     over.extend([0; 4 * 8]);
-    over.extend([0, 0, 0, 0]); // no connected variants, no full faces, swing or joined group
+    over.extend([0, 0, 0, 0, 0]); // no connected variants, full faces, swing, joined group or light
     over.extend([1, b'u', 0, 0, 0, 0, 0, 1]); // no property, sets; one corner entry
     assert!(matches!(
         refused(&over),
@@ -976,7 +982,7 @@ fn connected_variants_are_bounded_and_checked() {
     // Four entries use the whole budget (one per id); a second type's one is past it.
     let mut over = head(true, 0, 4);
     over.extend([0; 4 * CONNECTION_VARIANTS * 2]);
-    over.extend([0, 0, 0]); // no full faces, no swing, no joined group
+    over.extend([0, 0, 0, 0]); // no full faces, swing, joined group or light
     over.extend([1, b'u', 0, 0, 1, 3, b'a', b':', b'g', 0, 0, 0, 1]); // one entry
     assert!(matches!(
         refused(&over),
@@ -1157,4 +1163,47 @@ fn a_tag_table_past_its_bounds_is_refused() {
         "{:?}",
         verify_cached(hash_preimage(&many), &many)
     );
+}
+
+/// ADR 0042: a hostile server's light is refused while decoding: a level past 15, a list
+/// neither empty nor one per state.
+#[test]
+fn a_light_past_its_levels_or_counts_is_refused() {
+    let preimage = encode_preimage(&typed_lamp());
+    let at = preimage
+        .windows(7)
+        .position(|window| window == [2, 0, 0, 0, 15, 10, 5])
+        .unwrap();
+    let mut bright = preimage.clone();
+    bright[at + 4] = 16;
+    assert!(matches!(
+        verify_cached(hash_preimage(&bright), &bright),
+        Err(SnapshotError::BadLight([16, 10, 5]))
+    ));
+    let mut short = preimage.clone();
+    short[at] = 1;
+    assert!(matches!(
+        verify_cached(hash_preimage(&short), &short),
+        Err(SnapshotError::LightCount {
+            lights: 1,
+            states: 2
+        })
+    ));
+    // More lights than states: refused by the list's bound, before anything is allocated.
+    let mut long = preimage.clone();
+    long[at] = 3;
+    assert!(matches!(
+        verify_cached(hash_preimage(&long), &long),
+        Err(SnapshotError::TooMany {
+            what: "light of a block type's states",
+            ..
+        })
+    ));
+    // Every state dark: the registry keeps no list, so these bytes are not its encoding.
+    let mut dark = preimage;
+    dark[at + 4..at + 7].copy_from_slice(&[0, 0, 0]);
+    assert!(matches!(
+        verify_cached(hash_preimage(&dark), &dark),
+        Err(SnapshotError::NonCanonical)
+    ));
 }

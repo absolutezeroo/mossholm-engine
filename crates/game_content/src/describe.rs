@@ -3,7 +3,7 @@
 //! read-only, from the registry alone, so the off-game content report and the client (which
 //! holds the server's registry) describe a state with the same words, without recoding a rule.
 
-use game_voxel::{BlockFlags, BlockId, BlockRegistry, Face, FaceSupport};
+use game_voxel::{BlockFlags, BlockId, BlockRegistry, Emission, Face, FaceSupport};
 
 /// The faces' names in [`Face::ALL`] order (-X, +X, -Y, +Y, -Z, +Z), as appearance files name
 /// them: north is -Z, east +X (`FaceName`).
@@ -33,6 +33,8 @@ pub struct StateDescription {
     /// What each face offers a neighbour to stand on, in [`Face::ALL`] order (world faces: a
     /// turned state's turned shapes).
     pub support: [FaceSupport; 6],
+    /// The light it emits (ADR 0042).
+    pub emission: Emission,
 }
 
 impl StateDescription {
@@ -52,7 +54,11 @@ impl StateDescription {
     /// report's per-state line after the id and key).
     #[must_use]
     pub fn summary(&self) -> String {
-        state_summary(&self.flag_names(), &self.support_names())
+        state_summary(
+            &self.flag_names(),
+            &self.support_names(),
+            self.emission.channels(),
+        )
     }
 }
 
@@ -66,6 +72,7 @@ pub fn describe_state(registry: &BlockRegistry, id: BlockId) -> Option<StateDesc
         canonical: registry.canonical(id),
         flags: registry.flags(id),
         support: Face::ALL.map(|face| registry.support_offered(id, face)),
+        emission: registry.emission(id),
     })
 }
 
@@ -92,7 +99,11 @@ pub fn support_name(support: FaceSupport) -> &'static str {
 
 /// `flags; offers support`: the flags' names, or `no flags`; the support as `full on every
 /// face` when the six faces agree, else each face's (`west footprint, east footprint, ...`).
-pub(crate) fn state_summary<F: AsRef<str>, S: AsRef<str>>(flags: &[F], support: &[S]) -> String {
+pub(crate) fn state_summary<F: AsRef<str>, S: AsRef<str>>(
+    flags: &[F],
+    support: &[S],
+    emits: [u8; 3],
+) -> String {
     let flags: Vec<&str> = flags.iter().map(AsRef::as_ref).collect();
     let support: Vec<&str> = support.iter().map(AsRef::as_ref).collect();
     let flags = if flags.is_empty() {
@@ -111,7 +122,12 @@ pub(crate) fn state_summary<F: AsRef<str>, S: AsRef<str>>(flags: &[F], support: 
             .collect::<Vec<String>>()
             .join(", "),
     };
-    format!("{flags}; offers {offers}")
+    // ADR 0042: the light it emits, only when it emits.
+    let light = match emits {
+        [0, 0, 0] => String::new(),
+        [red, green, blue] => format!("; emits light {red} {green} {blue}"),
+    };
+    format!("{flags}; offers {offers}{light}")
 }
 
 #[cfg(test)]

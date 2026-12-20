@@ -16,7 +16,9 @@ const AIR: (&str, &str) = ("air.ron", "(solid: false, color: (0, 0, 0))");
 const STONE: (&str, &str) = ("stone.ron", "(color: (1, 1, 1))");
 const LAMP: (&str, &str) = (
     "lamp.ron",
-    r#"(color: (1, 1, 1), properties: { "lit": bool }, default: { "lit": "true" })"#,
+    // Lit, it glows (ADR 0042): 15 tinted by (255, 170, 90) is 15, 10, 5.
+    r#"(color: (1, 1, 1), properties: { "lit": bool }, default: { "lit": "true" },
+        permutations: [(when: { "lit": true }, components: [light(level: 15, color: (255, 170, 90))])])"#,
 );
 
 fn load(files: &[(&str, &str)]) -> BlockRegistry {
@@ -142,11 +144,11 @@ fn the_text_is_pinned() {
     let text = without_digests(&report);
     // The test's air keeps the default flags but `solid` (opaque, breakable, placeable).
     let expected = "\
-content report, format 4
+content report, format 5
 packs: mossholm 0.1.0
 ids: 4 / 65536
 block types: 3
-preimage: 232 / 4194304 bytes (shared 4, shape tables 33, tag table 1)
+preimage: 241 / 4194304 bytes (shared 4, shape tables 33, tag table 1)
 longest key: 24 / 96 bytes, mossholm:lamp[lit=false]
 shape tables: 2 shapes, 0 footprints, 2 sets
 texture layers: not checked
@@ -156,7 +158,7 @@ block mossholm:air
   states: 1
   ids: 1
   longest key: 12 bytes, mossholm:air
-  preimage: 43 bytes
+  preimage: 44 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:air
@@ -168,19 +170,19 @@ block mossholm:lamp
   property lit: false true (default true)
   ids: 2
   longest key: 24 bytes, mossholm:lamp[lit=false]
-  preimage: 104 bytes
+  preimage: 111 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:lamp
   state 1 mossholm:lamp[lit=false]: SOLID OPAQUE BREAKABLE; offers full on every face
-  state 2 mossholm:lamp[lit=true]: SOLID OPAQUE BREAKABLE PLACEABLE; offers full on every face
+  state 2 mossholm:lamp[lit=true]: SOLID OPAQUE BREAKABLE PLACEABLE; offers full on every face; emits light 15 10 5
 
 block mossholm:stone
   defined in mossholm/blocks/stone.ron
   states: 1
   ids: 1
   longest key: 14 bytes, mossholm:stone
-  preimage: 47 bytes
+  preimage: 48 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:stone
@@ -211,7 +213,7 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     let ron = report.to_ron().unwrap();
     assert!(!ron.contains('\r'));
     assert_eq!(ContentReport::from_ron(&ron).unwrap(), report);
-    let other = ron.replacen("format: 4,", "format: 1,", 1);
+    let other = ron.replacen("format: 5,", "format: 1,", 1);
     assert_eq!(
         ContentReport::from_ron(&other),
         Err(ReportError::Format { found: 1 })
@@ -223,10 +225,10 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     assert!(
         old.unwrap_err()
             .to_string()
-            .starts_with("report format 1, this build reads format 4: write a new one with --out")
+            .starts_with("report format 1, this build reads format 5: write a new one with --out")
     );
     assert!(matches!(
-        ContentReport::from_ron("(format: 4)"),
+        ContentReport::from_ron("(format: 5)"),
         Err(ReportError::Parse(_))
     ));
     assert!(matches!(
@@ -378,7 +380,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     // Provenance and per-state lines (O01-b).
     assert!(
         text.starts_with(
-            "content report, format 4\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
+            "content report, format 5\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
         )
     );
     assert!(text.contains(
@@ -499,4 +501,25 @@ fn tags_are_reported_and_a_member_leaving_is_a_risk() {
             .all(|c| !c.is_risk() || matches!(c, Change::Total { .. })),
         "{back:?}"
     );
+}
+
+/// ADR 0042: a light changed on a state is a note, never a risk: light is derived.
+#[test]
+fn a_light_changed_is_a_note() {
+    let old = ContentReport::of_pack(&load_pack(&[AIR, LAMP, STONE]), None);
+    let brighter = LAMP.1.replace("light(level: 15,", "light(level: 12,");
+    assert_ne!(brighter, LAMP.1);
+    let new = ContentReport::of_pack(
+        &load_pack(&[AIR, ("lamp.ron", brighter.as_str()), STONE]),
+        None,
+    );
+    let changes = compare_reports(&old, &new);
+    assert_eq!(
+        changes,
+        [Change::LightChanged {
+            block: "mossholm:lamp".to_owned(),
+            states: 1,
+        }]
+    );
+    assert!(!changes[0].is_risk());
 }

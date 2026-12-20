@@ -118,6 +118,12 @@ pub enum Change {
         block: String,
         states: usize,
     },
+    /// The light of `states` of its states (compared by canonical key) changed (ADR 0042): a
+    /// note, light is derived and never stored.
+    LightChanged {
+        block: String,
+        states: usize,
+    },
 }
 
 impl Change {
@@ -150,7 +156,8 @@ impl Change {
             | Self::ConnectsChanged { .. }
             | Self::AliasAdded { .. }
             | Self::TagAdded { .. }
-            | Self::FlagsChanged { .. } => false,
+            | Self::FlagsChanged { .. }
+            | Self::LightChanged { .. } => false,
         }
     }
 }
@@ -276,6 +283,9 @@ impl fmt::Display for Change {
             ),
             Self::FlagsChanged { block, states } => {
                 write!(f, "{block}: flags changed on {states} state(s)")
+            }
+            Self::LightChanged { block, states } => {
+                write!(f, "{block}: light changed on {states} state(s)")
             }
         }
     }
@@ -496,6 +506,26 @@ fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
         .count();
     if states > 0 {
         changes.push(Change::FlagsChanged {
+            block: block(),
+            states,
+        });
+    }
+    let old_light: BTreeMap<&str, [u8; 3]> = old
+        .state_details
+        .iter()
+        .map(|state| (state.key.as_str(), state.emits))
+        .collect();
+    let states = new
+        .state_details
+        .iter()
+        .filter(|state| {
+            old_light
+                .get(state.key.as_str())
+                .is_some_and(|emits| *emits != state.emits)
+        })
+        .count();
+    if states > 0 {
+        changes.push(Change::LightChanged {
             block: block(),
             states,
         });

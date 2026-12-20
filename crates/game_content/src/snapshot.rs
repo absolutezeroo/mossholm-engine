@@ -27,7 +27,7 @@
 use game_voxel::Face;
 use game_voxel::{
     BlockDef, BlockFlags, BlockRegistry, BlockTagDef, BlockType, BlockTypeDef, Box16,
-    CONNECTION_VARIANTS, CornerShapes, FaceSupport, Footprint, MAX_BLOCK_NAME_LEN,
+    CONNECTION_VARIANTS, CornerShapes, Emission, FaceSupport, Footprint, MAX_BLOCK_NAME_LEN,
     MAX_BOXES_PER_SHAPE, MAX_JOINS, MAX_PROPERTIES, MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN,
     MAX_STATES_PER_BLOCK, Need, PropertyDef, RegistryError, RowState, SUPPORT_FULL, SUPPORT_NONE,
     Shape, ShapeError, ShapeSet, StateShapes,
@@ -63,6 +63,7 @@ pub(crate) struct ContentPreimage {
         bool,
         Option<u8>,
         Vec<String>,
+        Vec<[u8; 3]>,
     )>,
     rows: Vec<Option<(u16, u16)>>,
     shapes: Vec<Vec<([u8; 3], [u8; 3])>>,
@@ -109,6 +110,11 @@ impl ContentPreimage {
                         registry.type_connects_full_faces(number),
                         registry.type_swing(number),
                         registry.type_joins(number).to_vec(),
+                        registry
+                            .type_light(number)
+                            .iter()
+                            .map(|emission| emission.channels())
+                            .collect(),
                     )
                 })
                 .collect(),
@@ -230,6 +236,10 @@ pub enum SnapshotError {
          states"
     )]
     ConnectionCount { connections: usize, states: usize },
+    #[error("the snapshot declares {lights} lights for a block type of {states} states")]
+    LightCount { lights: usize, states: usize },
+    #[error("the snapshot gives a light of levels {0:?}, past 15")]
+    BadLight([u8; 3]),
     #[error("the snapshot holds an invalid shape: {0}")]
     BadShape(ShapeError),
     #[error("{0} bytes follow the snapshot's definitions")]
@@ -490,6 +500,22 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
         for _ in 0..join_count {
             joins.push(reader.text()?);
         }
+        // ADR 0042: each state's light, none or one per state, each level at most 15.
+        let light_count = reader.len("light of a block type's states", states)?;
+        if light_count != 0 && light_count != states {
+            return Err(SnapshotError::LightCount {
+                lights: light_count,
+                states,
+            });
+        }
+        let mut light = Vec::with_capacity(light_count);
+        for _ in 0..light_count {
+            let [red, green, blue] = reader.take::<[u8; 3]>()?;
+            light.push(
+                Emission::new(red, green, blue)
+                    .ok_or(SnapshotError::BadLight([red, green, blue]))?,
+            );
+        }
         shape_refs = shape_refs
             .saturating_add(set_count.saturating_mul(2))
             .saturating_add(corner_count.saturating_mul(8))
@@ -503,6 +529,7 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             connects_full_faces,
             swing,
             joins,
+            light,
             ..BlockTypeDef::default()
         });
     }

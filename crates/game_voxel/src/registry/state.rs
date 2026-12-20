@@ -10,6 +10,7 @@
 //! the arithmetic runs on the index, and `states[index]` gives the state's canonical id.
 
 use super::{BlockId, MAX_BLOCK_NAME_LEN, MAX_PROPERTIES, is_valid_name, is_valid_name_part};
+use crate::light::Emission;
 #[cfg(doc)]
 use crate::shape::Corner;
 use crate::shape::{ALL_FACES, CONNECTION_VARIANTS, CornerShapes, StateShapes};
@@ -75,6 +76,9 @@ pub struct BlockTypeDef {
     /// fences or walls), sorted and each once; its sides are the two horizontal faces across
     /// its four-valued `facing`. Empty: it offers no side.
     pub joins: Vec<String>,
+    /// Each state's light (ADR 0042, the `light` component), in state index order; empty for
+    /// a type none of whose states emits (the registry keeps it so when every state is dark).
+    pub light: Vec<Emission>,
 }
 
 /// The most groups a type's sides may join (ADR 0041; the snapshot's bound).
@@ -179,6 +183,9 @@ pub enum TypeError {
         "block type {0:?}: its swing names no property of three values beside a horizontal `facing`"
     )]
     BadSwing(String),
+    /// Its light lists neither none nor exactly one emission per state (ADR 0042).
+    #[error("block type {0:?}: its light does not give one emission per state")]
+    LightCount(String),
     #[error("block type {block:?} stands on tag {tag:?}, which the registry's table lacks")]
     UnknownSupportTag { block: String, tag: String },
 }
@@ -230,6 +237,8 @@ pub(super) struct TypeEntry {
     pub(super) connects_full_faces: bool,
     pub(super) swing: Option<u8>,
     pub(super) joins: Vec<String>,
+    /// As declared, empty when no state emits (equal meanings are equal values).
+    pub(super) light: Vec<Emission>,
 }
 
 impl TypeEntry {
@@ -377,6 +386,9 @@ impl TypeEntry {
         if !def.corners.is_empty() && def.corners.len() != count {
             return Err(TypeError::CornerCount(name));
         }
+        if !def.light.is_empty() && def.light.len() != count {
+            return Err(TypeError::LightCount(name));
+        }
         if !def.connections.is_empty()
             && (def.connections.len() != count || def.connects.is_none() || !def.corners.is_empty())
         {
@@ -415,6 +427,11 @@ impl TypeEntry {
             connects_full_faces: def.connects_full_faces,
             swing: def.swing,
             joins: def.joins,
+            light: if def.light.iter().all(|emission| emission.is_none()) {
+                Vec::new()
+            } else {
+                def.light
+            },
         })
     }
 
@@ -438,6 +455,7 @@ impl TypeEntry {
             connects_full_faces: self.connects_full_faces,
             swing: self.swing,
             joins: self.joins.clone(),
+            light: self.light.clone(),
         }
     }
 

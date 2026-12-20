@@ -39,8 +39,9 @@ use crate::{
 
 /// Version of the report's RON form: a file of another version is refused, never misread
 /// (2: packs, each type's file and per-state lines, O01-b; 3: what states need to stand as
-/// `face area` and the blocks a type stands on, step B3-5a).
-pub const REPORT_FORMAT: u32 = 4;
+/// `face area` and the blocks a type stands on, step B3-5a; 4: block tags, ADR 0040; 5: each
+/// state's light, ADR 0042).
+pub const REPORT_FORMAT: u32 = 5;
 
 /// Most ids a registry may have: every `BlockId` (a `u16`).
 pub const MAX_IDS: usize = u16::MAX as usize + 1;
@@ -155,6 +156,8 @@ pub struct StateReport {
     /// What each face offers (`none`, `full`, `footprint`), in `Face::ALL` order (west, east,
     /// down, up, north, south: [`FACE_NAMES`](crate::FACE_NAMES)).
     pub support: Vec<String>,
+    /// The light it emits (ADR 0042), red, green, blue levels; `[0, 0, 0]` for none.
+    pub emits: [u8; 3],
 }
 
 /// One property of a [`TypeReport`]: its values in canonical order and its default.
@@ -472,7 +475,7 @@ impl TypeReport {
                 "  state {} {}: {}",
                 state.id,
                 state.key,
-                state_summary(&state.flags, &state.support)
+                state_summary(&state.flags, &state.support, state.emits)
             );
         }
     }
@@ -586,6 +589,7 @@ fn type_report(
                 .into_iter()
                 .map(str::to_owned)
                 .collect(),
+            emits: state.emission.channels(),
             key: state.key,
         })
         .collect();
@@ -716,6 +720,9 @@ fn type_def_len(
         // The groups its sides join (ADR 0041).
         + varint_len(def.joins.len())
         + def.joins.iter().map(|group| string_len(group)).sum::<usize>()
+        // Each state's light (ADR 0042): three bytes a state, or none.
+        + varint_len(def.light.len())
+        + 3 * def.light.len()
 }
 
 /// The preimage bytes of the shape tables (`content_hash::encode_shape_tables`).
