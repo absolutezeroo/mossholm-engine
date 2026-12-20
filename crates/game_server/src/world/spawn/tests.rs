@@ -137,3 +137,27 @@ fn spawn_area_shape_and_bounds() {
         spawn_area(ChunkPos::new(0, 0, 0), MAX_SPAWN_PREGEN_RADIUS)
     );
 }
+
+/// Step C10: the spawn never stands in a cave entrance. Entrances stay inside their chunk
+/// column, so the origin (a chunk column's corner) is never breached; the search is started on
+/// a breached column instead, and must leave it for a column standing on its terrain.
+#[test]
+fn spawn_never_stands_in_a_cave_entrance() {
+    let generator = crate::test_support::entrance_generator();
+    let breached: Vec<(i32, i32)> = (-3..=3)
+        .flat_map(|cz| (-3..=3).map(move |cx| (cx, cz)))
+        .flat_map(|(cx, cz)| (0..1024).map(move |i| (cx * 32 + i % 32, cz * 32 + i / 32)))
+        .filter(|&(x, z)| generator.breached(x, z))
+        .take(8)
+        .collect();
+    assert!(breached.len() >= 8, "{} breached columns", breached.len());
+    for origin in breached {
+        let feet = spawn_feet_near(&generator, origin).block();
+        assert!(
+            !generator.breached(feet.x, feet.z),
+            "{feet:?} in an entrance"
+        );
+        assert_ne!((feet.x, feet.z), origin);
+        assert_eq!(feet.y, generator.column(feet.x, feet.z).height + 1);
+    }
+}

@@ -304,13 +304,14 @@ pub fn without_part(
     Ok((part, left))
 }
 
-/// Whether writing `written` in `pos` would turn a horizontal neighbour whose shape its
+/// Whether writing `written` in `pos` would turn a neighbour whose shape its
 /// neighbours choose into a shape overlapping a player (step B3-6b, review of B3-6a; a
 /// fence's arm since the ADR 0034 amendment of 2026-12-19): an edit changes the corner its
 /// neighbours form (a stair behind one broken makes it straight again, one placed in front
 /// makes it an inner corner) or the arms a fence grows, and the boxes they then have are
 /// checked against the players as the written block's are, so no edit puts a box around a
-/// player. Only such blocks are looked at; their variant is read as it will be once `written`
+/// player; a neighbour above or below only when it reads those cells (a speleothem's stack,
+/// caves step C7, review of C6 to C8). Only such blocks are looked at; their variant is read as it will be once `written`
 /// is there: the whole cell written (review of C1-C4: a slab completing a mixed cell offers a
 /// full face its half alone does not, and a wall beside it grows an arm).
 pub(crate) fn neighbours_obstruct(
@@ -323,33 +324,36 @@ pub(crate) fn neighbours_obstruct(
     if players.is_empty() {
         return false;
     }
-    [Face::NegX, Face::PosX, Face::NegZ, Face::PosZ]
-        .into_iter()
-        .any(|face| {
-            let cell = face.neighbor(pos);
-            let Some(block) = world
-                .block(cell)
-                .filter(|&block| registry.derives_from_neighbours(block))
-            else {
-                return false;
-            };
-            let variant = registry.variant_at(block, |side| {
-                let next = side.neighbor(cell);
-                if next == pos {
-                    Some(written)
-                } else {
-                    world.cell(next)
-                }
-            });
-            registry
-                .collision_at(block, variant)
-                .boxes()
-                .iter()
-                .any(|one| {
-                    let body = one.aabb_in(cell);
-                    players.iter().any(|player| player.overlaps(body))
-                })
-        })
+    Face::ALL.into_iter().any(|face| {
+        let cell = face.neighbor(pos);
+        // Above and below, only a block reading those cells (a speleothem, caves step C7).
+        let reads = |block: BlockId| {
+            registry.derives_from_neighbours(block)
+                && (!matches!(face, Face::PosY | Face::NegY)
+                    || registry
+                        .block_type(block)
+                        .is_some_and(|t| registry.type_connects_vertically(t)))
+        };
+        let Some(block) = world.block(cell).filter(|&block| reads(block)) else {
+            return false;
+        };
+        let variant = registry.variant_at(block, |side| {
+            let next = side.neighbor(cell);
+            if next == pos {
+                Some(written)
+            } else {
+                world.cell(next)
+            }
+        });
+        registry
+            .collision_at(block, variant)
+            .boxes()
+            .iter()
+            .any(|one| {
+                let body = one.aabb_in(cell);
+                players.iter().any(|player| player.overlaps(body))
+            })
+    })
 }
 
 /// The selection shape of `block` in `cell`: the variant its neighbours choose (a stair's

@@ -73,15 +73,16 @@ pub use snapshot::{
 };
 pub use worldgen::{
     BedrockSettings, BiomeClimate, BiomeSettings, CaveBand, CaveBiome, CaveClimate, CaveColumn,
-    CaveCover, CaveDepth, CaveFormation, CaveLength, CavePatches, CaveRegion, CaveScatter,
-    CaveSettings, CaveSurface, CaveTerm, ClimateInput, Crown, DensitySettings, FeatureSettings,
-    GRID_CELLS, Groves, MAX_BEDROCK_LAYERS, MAX_BIOMES, MAX_CAVE_BIOMES, MAX_CAVE_CLEARANCE,
-    MAX_CAVE_COLUMNS, MAX_CAVE_DEPTH, MAX_CAVE_FORMATIONS, MAX_CAVE_SCATTERS, MAX_CAVE_TAPER,
-    MAX_CAVE_TERMS, MAX_COLUMN_LENGTH, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT, MAX_FEATURE_REACH,
-    MAX_FORMATION_RADIUS, MAX_GLOW_CHANCE, MAX_OCTAVES, MAX_SURFACE_DEPTH, MIN_CAVE_WAVELENGTH,
-    NoiseSettings, Noises, Span, SpeciesWeight, SplinePoint, SplineSettings, Splines,
-    TreePlacement, TreeSpecies, Trunk, WorldgenSettings, cave_floor, column_reach, load_worldgen,
-    parse_worldgen, validate_worldgen,
+    CaveCover, CaveDepth, CaveEntrances, CaveFormation, CaveLength, CavePatches, CaveRegion,
+    CaveScatter, CaveSettings, CaveSurface, CaveTerm, ClimateInput, Crown, DensitySettings,
+    ENTRANCE_CELLS, FeatureSettings, GRID_CELLS, Groves, MAX_BEDROCK_LAYERS, MAX_BIOMES,
+    MAX_CAVE_BIOMES, MAX_CAVE_CLEARANCE, MAX_CAVE_COLUMNS, MAX_CAVE_DEPTH, MAX_CAVE_FORMATIONS,
+    MAX_CAVE_SCATTERS, MAX_CAVE_TAPER, MAX_CAVE_TERMS, MAX_COLUMN_LENGTH, MAX_ENTRANCE_DEPTH,
+    MAX_ENTRANCE_RADIUS, MAX_ENTRANCE_SEARCH, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT,
+    MAX_FEATURE_REACH, MAX_FORMATION_RADIUS, MAX_GLOW_CHANCE, MAX_OCTAVES, MAX_SURFACE_DEPTH,
+    MIN_CAVE_WAVELENGTH, NoiseSettings, Noises, Span, SpeciesWeight, SplinePoint, SplineSettings,
+    Splines, TreePlacement, TreeSpecies, Trunk, WorldgenSettings, cave_floor, column_reach,
+    load_worldgen, parse_worldgen, validate_worldgen,
 };
 
 use game_voxel::RegistryError;

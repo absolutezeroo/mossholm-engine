@@ -252,6 +252,15 @@ fn assert_the_prediction_is_exact(
     generator: &game_worldgen::WorldGenerator,
     columns: &[(i32, i32)],
 ) -> usize {
+    assert_the_prediction_is_exact_down_to(generator, columns, 2)
+}
+
+/// The same, `below` layers under the origin's surface layer.
+fn assert_the_prediction_is_exact_down_to(
+    generator: &game_worldgen::WorldGenerator,
+    columns: &[(i32, i32)],
+    below: i32,
+) -> usize {
     let registry = registry();
     let top = generator.column(0, 0).height;
     let (surface, _) = BlockPos::new(0, top, 0).split();
@@ -261,7 +270,7 @@ fn assert_the_prediction_is_exact(
         let tops = generator.column_tops(cx, cz);
         let predicted = predicted_layers(&tops);
         let mut above = ColumnMask::EMPTY;
-        for y in (surface.y - 2..=surface.y + 3).rev() {
+        for y in (surface.y - below..=surface.y + 3).rev() {
             let chunk = generator.generate_chunk(ChunkPos::new(cx, y, cz));
             let blockers = game_voxel::blocker_columns(&chunk, None, &registry);
             for z in 0..32_u16 {
@@ -306,6 +315,23 @@ fn the_prediction_over_a_wood_is_the_generated_blockers() {
     let generator = crate::test_support::grove_generator();
     let raised = assert_the_prediction_is_exact(&generator, &[(0, 0), (1, -1), (-2, 1)]);
     assert!(raised > 20, "{raised} columns under a trunk");
+}
+
+/// Step C10: down cave entrances, the sky reaches into the caves, and the prediction of every
+/// layer, deep ones included, is still exactly the generated blockers (a breached column's top
+/// is found in its generated chunks).
+#[test]
+fn the_prediction_down_cave_entrances_is_the_generated_blockers() {
+    let generator = crate::test_support::entrance_generator();
+    let sited: Vec<(i32, i32)> = (-3..=3)
+        .flat_map(|cz| (-3..=3).map(move |cx| (cx, cz)))
+        .filter(|&(cx, cz)| {
+            (0..1024).any(|i| generator.breached(cx * 32 + i % 32, cz * 32 + i / 32))
+        })
+        .take(4)
+        .collect();
+    assert!(sited.len() >= 2, "{} entrances", sited.len());
+    assert_the_prediction_is_exact_down_to(&generator, &sited, 5);
 }
 
 /// A column left by its last loaded chunk forgets the rows read for it (memory follows the

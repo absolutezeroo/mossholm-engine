@@ -343,14 +343,35 @@ pub(super) fn validate(
         }
         for (j, column) in biome.columns.iter().enumerate() {
             let at = |what: &str| at(&format!("columns[{j}].{what}"));
+            // Both states, each a `tapered` one (its part read from its stack, ADR 0034
+            // amendment of step C7); whether either glows (review of C6 to C8).
+            let (mut glows, mut found, mut tapered) = (false, true, true);
             for half in ["bottom", "top"] {
                 let state = format!("{}[half={half}]", column.block);
-                if registry.id_of(&state).is_none() {
-                    errors.push(ContentError::UnknownBlock {
-                        at: at("block"),
-                        name: state,
-                    });
+                match registry.id_of(&state) {
+                    None => {
+                        found = false;
+                        errors.push(ContentError::UnknownBlock {
+                            at: at("block"),
+                            name: state,
+                        });
+                    }
+                    Some(id) => {
+                        // A registry without types (a generator's test registry) has no
+                        // component to check: content registries always have them.
+                        tapered &= registry
+                            .block_type(id)
+                            .is_none_or(|t| registry.type_connects_vertically(t));
+                        glows |= registry.emission(id) != Emission::NONE;
+                    }
                 }
+            }
+            if found && !tapered {
+                push(
+                    errors,
+                    at("block"),
+                    "a `tapered` block type (its part read from its stack)",
+                );
             }
             let length = column.length;
             if !(1 <= length.min && length.min <= length.max && length.max <= MAX_COLUMN_LENGTH) {
@@ -358,6 +379,13 @@ pub(super) fn validate(
             }
             if !(column.chance.is_finite() && (0.0..=1.0).contains(&column.chance)) {
                 push(errors, at("chance"), "a number from 0 to 1");
+            } else if glows && column.chance > MAX_GLOW_CHANCE {
+                // A stack hangs up to 8 emitters from one anchor.
+                push(
+                    errors,
+                    at("chance"),
+                    "at most 0.02 for a block that emits light",
+                );
             }
         }
         if biome.formations.len() > MAX_CAVE_FORMATIONS {
@@ -369,6 +397,14 @@ pub(super) fn validate(
             let span = |s: CaveLength, high: i32| 1 <= s.min && s.min <= s.max && s.max <= high;
             if !span(formation.radius, MAX_FORMATION_RADIUS) {
                 push(errors, at("radius"), "1 <= min <= max <= 3 blocks");
+            } else if glows && formation.radius.max > 1 {
+                // A wide cone is hundreds of emitters (review of C6 to C8): a glowing
+                // formation is a cluster, at most nine cells a layer.
+                push(
+                    errors,
+                    at("radius"),
+                    "at most 1 for a block that emits light",
+                );
             }
             if !span(formation.height, MAX_COLUMN_LENGTH) {
                 push(errors, at("height"), "1 <= min <= max <= 8 blocks");

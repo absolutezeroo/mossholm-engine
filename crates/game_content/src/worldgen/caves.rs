@@ -15,12 +15,16 @@ use super::{NoiseSettings, check_noise};
 use crate::ContentError;
 
 mod biomes;
+mod entrances;
 
 pub use biomes::{
     CaveBiome, CaveClimate, CaveColumn, CaveCover, CaveDepth, CaveFormation, CaveLength,
     CavePatches, CaveScatter, CaveSurface, MAX_CAVE_BIOMES, MAX_CAVE_COLUMNS, MAX_CAVE_DEPTH,
     MAX_CAVE_FORMATIONS, MAX_CAVE_SCATTERS, MAX_COLUMN_LENGTH, MAX_FORMATION_RADIUS,
     MAX_GLOW_CHANCE, column_reach,
+};
+pub use entrances::{
+    CaveEntrances, ENTRANCE_CELLS, MAX_ENTRANCE_DEPTH, MAX_ENTRANCE_RADIUS, MAX_ENTRANCE_SEARCH,
 };
 
 /// At most this many terms: the generator samples each term's noises for every cave chunk.
@@ -57,6 +61,9 @@ pub struct CaveSettings {
     /// What caves look like by depth and climate (step C6); none: bare rock everywhere.
     #[serde(default)]
     pub biomes: Vec<CaveBiome>,
+    /// Sited descents from the surface into the caves (step C10); none: caves stay sealed.
+    #[serde(default)]
+    pub entrances: Option<CaveEntrances>,
 }
 
 /// Where caves may be in each column: from `bottom` up to `clearance` blocks below the bottom
@@ -177,6 +184,11 @@ impl CaveSettings {
             .into_iter()
             .chain(terms)
             .chain(biomes::salts(&self.biomes))
+            .chain(
+                self.entrances
+                    .iter()
+                    .map(|e| ("caves.entrances.salt".to_owned(), &e.salt)),
+            )
             .collect()
     }
 
@@ -323,6 +335,9 @@ pub(super) fn validate_caves(
         );
     }
     biomes::validate(&caves.biomes, registry, errors);
+    if let Some(entrances) = &caves.entrances {
+        entrances::validate(entrances, errors);
+    }
 }
 
 fn push(errors: &mut Vec<ContentError>, at: String, expected: &'static str) {

@@ -22,6 +22,8 @@
 //!
 //! Only `+ − × ÷`, `abs`, `min`/`max` and comparisons.
 
+use std::sync::Arc;
+
 use game_content::{CaveSettings, CaveSurface, CaveTerm};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, LocalPos};
 
@@ -29,6 +31,11 @@ use crate::column::{COLUMNS, Column, ColumnData};
 use crate::density::{CELL_XZ, CELL_Y, DensityNoise, Lattice, LatticeColumn};
 use crate::noise::Noise2d;
 use crate::{WorldGenError, block_id, hash};
+
+mod entrances;
+
+use entrances::Entrances;
+pub(crate) use entrances::Tube;
 
 /// Rounding margin of the proofs: an interpolated value may leave its corners' range by a few
 /// ulps, far less than this.
@@ -46,6 +53,8 @@ pub(crate) struct Caves {
     clearance: i32,
     region: Option<(Noise2d, f32)>,
     terms: Box<[Term]>,
+    /// Sited descents from the surface (step C10); `None`: caves stay sealed.
+    entrances: Option<Entrances>,
 }
 
 /// A cave biome, resolved.
@@ -137,6 +146,8 @@ pub(crate) struct CaveChunk {
     terms: Box<[TermLattices]>,
     /// How far the field reaches past the chunk up and down: bit `y - origin.y + reach`.
     reach: i32,
+    /// Its chunk column's entrance when it may carve a cell of the field (step C10).
+    tube: Option<Arc<Tube>>,
 }
 
 impl Caves {
@@ -279,29 +290,38 @@ impl Caves {
                 .as_ref()
                 .map(|region| (Noise2d::new(seed, &region.noise), region.threshold)),
             terms,
+            entrances: settings.entrances.as_ref().map(Entrances::new),
         }
     }
 
     /// How far a chunk reads its caves above and below itself: none without cave biomes, one
-    /// cell for floors and ceilings, twice the longest speleothem for columns (a stalagmite's
-    /// length depends on the stalactite across its gap: both lie within two lengths of any of
-    /// its cells; at most 16, the field being 64 bits).
+    /// cell for floors and ceilings, the longest stack for columns, and the tallest formation
+    /// plus two for formations (at most 10 and 8: within the field's 64 bits).
+    ///
+    /// Why that is enough (review of C6 to C8, checked by the windowless oracle
+    /// `decorations_across_chunk_borders_match_the_windowless_oracle`): a chunk holding a
+    /// cell `k` cells from a stack's anchor sees the anchor when the reach is at least the
+    /// stack's length. If it cannot see the gap's other end, that end lies more than the reach
+    /// past the cell. The gap is then at least `k` plus the reach, so the cut the far end
+    /// would make (the longest stack across it for a stalagmite, nothing for a stalactite)
+    /// leaves cell `k` standing. A formation's cells run from two below its anchor (its
+    /// foundation) to its height above it. With a reach of its height plus two, a gap whose far
+    /// end is out of sight is at least its height, so the cone is never cut there.
     fn reach(&self) -> i32 {
         if self.biomes.is_empty() {
             return 0;
         }
-        let columns = self
+        let reach = self
             .biomes
             .iter()
             .flat_map(|biome| {
                 let columns = biome.columns.iter().map(|column| column.length.1);
-                // A formation's foundation sinks two cells below its anchor too.
-                let formations = biome.formations.iter().map(|f| f.height.1.max(2));
+                let formations = biome.formations.iter().map(|f| f.height.1 + 2);
                 columns.chain(formations)
             })
             .max()
             .unwrap_or(0);
-        (2 * columns).clamp(1, 16)
+        reach.clamp(1, 16)
     }
 
     /// The lowest height a cave may reach.
@@ -309,14 +329,16 @@ impl Caves {
         self.bottom
     }
 
-    /// The cave field of chunk `pos` over its chunk column's `columns`, `None` when it holds
-    /// no cave air. With `prove` false, `None` only when no column of it is in the band or
-    /// passes the region mask (the reference the proofs are tested against).
+    /// The cave field of chunk `pos` over its chunk column's `columns` and `tube` (its
+    /// entrance), `None` when it holds no cave air. With `prove` false, `None` only when no
+    /// column of it is in the band or passes the region mask and the tube misses it (the
+    /// reference the proofs are tested against).
     pub(crate) fn chunk(
         &self,
         pos: ChunkPos,
         columns: &ColumnData,
         prove: bool,
+        tube: Option<&Arc<Tube>>,
     ) -> Option<CaveChunk> {
         let origin = pos.block(LocalPos::default());
         // With cave biomes, the cells one above and below the chunk matter too: a floor or a
@@ -327,7 +349,8 @@ impl Caves {
         let in_band = columns.shapes.iter().any(|shape| {
             y_min.max(self.bottom) <= y_max.min(shape.band_bottom() - 1 - self.clearance)
         });
-        if !in_band {
+        let tube = tube.filter(|tube| tube.meets(y_min, y_max)).cloned();
+        if !in_band && tube.is_none() {
             return None;
         }
         let region = self.region_values(origin.x, origin.z);
@@ -349,13 +372,15 @@ impl Caves {
             }
             ranges.push((range.0, range.1, limit));
         }
-        if lo > hi {
+        if lo > hi && tube.is_none() {
             return None;
         }
         let lattice = |noise: &DensityNoise| Lattice::new(noise, pos.x, pos.z, lo, hi);
+        // No lattice where no column is in the band (only the tube carves then).
         let terms: Box<[TermLattices]> = self
             .terms
             .iter()
+            .filter(|_| lo <= hi)
             .map(|term| match term {
                 Term::Tunnels { a, b, width, gate } => TermLattices::Tunnels {
                     a: lattice(a),
@@ -382,14 +407,15 @@ impl Caves {
             columns: ranges.into_boxed_slice(),
             terms,
             reach,
+            tube,
         };
-        (!prove || chunk.may_open()).then_some(chunk)
+        (!prove || chunk.tube.is_some() || chunk.may_open()).then_some(chunk)
     }
 
     /// Writes a chunk's caves into its terrain `blocks` (the chunk at `origin`, the terrain and
     /// trees already there): the air of `chunk`'s field, then each cave biome's covers and
     /// scatters on the floors (a solid cell under cave air) and ceilings (over cave air) it
-    /// makes, read from the field one cell beyond the chunk. A cell both floor and ceiling is a
+    /// makes, read from the field `reach` cells beyond the chunk. A cell both floor and ceiling is a
     /// floor. `skip_closed` as [`CaveChunk::field`].
     pub(crate) fn apply(
         &self,
@@ -429,6 +455,10 @@ impl Caves {
                     continue;
                 };
                 let y = origin.y + dy as i32;
+                // Above the column's terrain top: no rock (a leaf over an entrance's mouth).
+                if y > column.height {
+                    continue;
+                }
                 if let Some(block) = self
                     .biome_at(column, y)
                     .and_then(|biome| self.surface_block(biome, surface, x, y, z))
@@ -488,7 +518,12 @@ impl Caves {
                 }
                 let (floor, ceiling) = (y - 1, top + 1);
                 y = top + 1;
-                let (floor_seen, ceiling_seen) = (floor >= base, ceiling < base + window);
+                // A ceiling above the column's terrain top is the open sky over an entrance (step
+                // C10): no ceiling, and a gap as long as an unseen one.
+                let (floor_seen, ceiling_seen) = (
+                    floor >= base,
+                    ceiling < base + window && ceiling <= column.height,
+                );
                 let gap = if floor_seen && ceiling_seen {
                     top - floor
                 } else {
@@ -534,7 +569,10 @@ impl Caves {
                                     continue;
                                 }
                                 let j = ((lx + dx) + CHUNK_SIZE * (lz + dz)) as usize;
-                                if !cave_air(j, at) {
+                                // Never into an entrance (step C10).
+                                let in_tube =
+                                    chunk.tube.as_ref().is_some_and(|t| t.contains(j, at));
+                                if !cave_air(j, at) || in_tube {
                                     continue;
                                 }
                                 if best.is_empty() {
@@ -647,7 +685,12 @@ impl Caves {
                 // An end outside the window: its stack cannot reach this chunk, and the gap is
                 // at least twice the longest stack (the window reaches that far), so nothing
                 // is cut: every chunk the stacks cross computes them alike.
-                let (floor_seen, ceiling_seen) = (floor >= base, ceiling < base + window);
+                // A ceiling above the column's terrain top is the open sky over an entrance (step
+                // C10): no ceiling, and a gap as long as an unseen one.
+                let (floor_seen, ceiling_seen) = (
+                    floor >= base,
+                    ceiling < base + window && ceiling <= column.height,
+                );
                 let gap = if floor_seen && ceiling_seen {
                     top - floor
                 } else {
@@ -672,13 +715,16 @@ impl Caves {
                         *cell = block;
                     }
                 };
+                // A stack stops where an entrance passes (step C10): it never plugs one, and
+                // what it keeps still stands on its rock.
+                let in_tube = |y: i32| chunk.tube.as_ref().is_some_and(|t| t.contains(i, y));
                 if let Some((block, length)) = hang {
-                    for k in 1..=length {
+                    for k in (1..=length).take_while(|&k| !in_tube(ceiling - k)) {
                         write(ceiling - k, block);
                     }
                 }
                 if let Some((block, length)) = rise {
-                    for k in 1..=length {
+                    for k in (1..=length).take_while(|&k| !in_tube(floor + k)) {
                         write(floor + k, block);
                     }
                 }
@@ -814,13 +860,18 @@ impl CaveChunk {
         lo <= hi && self.terms.iter().any(|term| term.may_open(cx, cz, lo, hi))
     }
 
-    /// The cave air of every block column over the chunk at `origin` and one cell beyond it
-    /// up and down: bit `y - origin.y + 1` of entry `x + 32 z`. Cells their proof closes are
+    /// The cave air of every block column over the chunk at `origin` and `reach` cells beyond
+    /// it up and down (its entrance's cells included): bit `y - origin.y + reach` of entry
+    /// `x + 32 z`. Cells their proof closes are
     /// skipped when `skip_closed`: part of the output (sound proofs change nothing, tested
     /// with `skip_closed` false; a proof change once caves ship is a `GENERATOR_VERSION` bump).
     pub(crate) fn field(&self, origin: BlockPos, skip_closed: bool) -> Vec<u64> {
         let mut field = vec![0_u64; COLUMNS];
         self.field_cells(origin, &mut field, skip_closed);
+        if let Some(tube) = &self.tube {
+            let base = origin.y - self.reach;
+            tube.mark(&mut field, base, origin.y + CHUNK_SIZE - 1 + self.reach);
+        }
         field
     }
 
@@ -908,7 +959,7 @@ impl CaveChunk {
                     }
                 }
                 if open && !keep {
-                    // `y` is within one cell of the chunk: bit 0 to 33.
+                    // `y` is within `reach` (at most 16) of the chunk: bit 0 to 63.
                     if let Some(bits) = field.get_mut(i) {
                         *bits |= 1 << (y - origin.y + self.reach);
                     }

@@ -29,14 +29,14 @@ pub use climate::Climate;
 pub use column::{Column, DEFAULT_COLUMN_CACHE};
 
 use biome::Layers;
-use caves::{CaveChunk, Caves};
+use caves::{CaveChunk, Caves, Tube};
 use column::{COLUMNS, ColumnCache, ColumnData, ColumnSampler};
 use density::LatticeColumn;
 use features::{FeatureView, Features, Surface, Tree};
 use game_content::{ContentError, WorldgenSettings};
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, ChunkStorage, LocalPos,
-    WORLD_MAX_Y, WORLD_MIN_Y,
+    WORLD_MAX_Y, WORLD_MIN_Y, is_sky_blocker,
 };
 
 /// Version of the generator's **code** (passes, noise library, splines, hashing): what the
@@ -102,6 +102,12 @@ pub struct WorldGenerator {
     caves: Option<Caves>,
     /// Per chunk column, the trees anchored there (`Features::anchors`).
     anchors: ColumnCache<Box<[Tree]>>,
+    /// Per chunk column, the cave entrance anchored there (`Caves::entrance`, step C10).
+    entrances: ColumnCache<Option<Arc<Tube>>>,
+    /// Per chunk column, its tops once entrances lowered the breached ones (sky, then any).
+    tops: ColumnCache<(Box<[i32]>, Box<[i32]>)>,
+    /// Whether each block id stops the sky (`game_voxel::is_sky_blocker`), by id.
+    sky_blockers: Box<[bool]>,
     /// Per chunk column, the trees reaching it and its tops (`Features::view`).
     views: ColumnCache<FeatureView>,
 }
@@ -197,6 +203,12 @@ impl WorldGenerator {
                 .map(|caves| Caves::new(seed, caves, registry))
                 .transpose()?,
             anchors: ColumnCache::default(),
+            entrances: ColumnCache::default(),
+            tops: ColumnCache::default(),
+            sky_blockers: registry
+                .ids()
+                .map(|id| is_sky_blocker(registry, id))
+                .collect(),
             views: ColumnCache::default(),
         })
     }
@@ -207,6 +219,8 @@ impl WorldGenerator {
     pub fn with_column_cache(mut self, capacity: usize) -> Self {
         self.columns = ColumnCache::new(capacity);
         self.anchors = ColumnCache::new(capacity);
+        self.entrances = ColumnCache::new(capacity);
+        self.tops = ColumnCache::new(capacity);
         self.views = ColumnCache::new(capacity);
         self
     }
@@ -229,35 +243,138 @@ impl WorldGenerator {
     /// predicts for a chunk never saved (ADR 0042, the open sky). Every terrain solid stops
     /// the sky, and so does a feature's block that hides a vertical face (a trunk; leaves that
     /// let light through do not, ADR 0042 amendment of 2026-12-20).
+    /// A column a cave entrance breaches (step C10) has its top where the generated chunks
+    /// put it: found by generating them, down from its terrain top.
     #[must_use]
     pub fn column_tops(&self, x: i32, z: i32) -> Vec<i32> {
-        let chunk = ChunkPos::new(x, 0, z);
-        match self.feature_view(chunk) {
-            Some(view) => view.sky_tops.to_vec(),
-            None => self
-                .column_data(chunk)
-                .columns
-                .iter()
-                .map(|column| column.height)
-                .collect(),
-        }
+        self.final_tops(x, z).0.to_vec()
     }
 
     /// The highest generated block of each column of chunk column `(x, z)` (in chunks),
     /// terrain or feature (a tree's leaves included), indexed like [`Self::column_tops`]: a
     /// column whose value is its terrain top (`Column::height`) holds no feature above it.
+    /// A column a cave entrance breaches never equals its terrain top: neither trees nor the
+    /// spawn take it.
     #[must_use]
     pub fn feature_tops(&self, x: i32, z: i32) -> Vec<i32> {
-        let chunk = ChunkPos::new(x, 0, z);
-        match self.feature_view(chunk) {
-            Some(view) => view.tops.to_vec(),
-            None => self
-                .column_data(chunk)
-                .columns
-                .iter()
-                .map(|column| column.height)
-                .collect(),
+        self.final_tops(x, z).1.to_vec()
+    }
+
+    /// The sky and the feature tops of chunk column `(x, z)`, breached columns found in the
+    /// generated chunks (cached per chunk column).
+    fn final_tops(&self, x: i32, z: i32) -> Arc<(Box<[i32]>, Box<[i32]>)> {
+        self.tops.get(x, z, || {
+            let chunk = ChunkPos::new(x, 0, z);
+            let columns = self.column_data(chunk);
+            let (mut sky, mut any): (Vec<i32>, Vec<i32>) = match self.feature_view(chunk) {
+                Some(view) => (view.sky_tops.to_vec(), view.tops.to_vec()),
+                None => {
+                    let heights: Vec<i32> = columns.columns.iter().map(|c| c.height).collect();
+                    (heights.clone(), heights)
+                }
+            };
+            if let Some(tube) = self.entrance(chunk) {
+                self.breached_tops(chunk, &columns, &tube, &mut sky, &mut any);
+            }
+            (sky.into_boxed_slice(), any.into_boxed_slice())
+        })
+    }
+
+    /// Lowers `sky` and `any` for each column `tube` breaches to its highest generated sky
+    /// blocker and block (a feature above the terrain top, a log or leaves, stays the top),
+    /// generating the chunks down from the highest breached top until each is found.
+    fn breached_tops(
+        &self,
+        chunk: ChunkPos,
+        columns: &ColumnData,
+        tube: &Tube,
+        sky: &mut [i32],
+        any: &mut [i32],
+    ) {
+        // (column, its terrain top, sky still to find, any still to find)
+        let mut open: Vec<(usize, i32, bool, bool)> = (0..COLUMNS)
+            .filter(|&i| tube.breaches(i))
+            .filter_map(|i| {
+                let height = columns.columns.get(i)?.height;
+                let sky_open = sky.get(i).is_some_and(|&top| top <= height);
+                let any_open = any.get(i).is_some_and(|&top| top <= height);
+                (sky_open || any_open).then_some((i, height, sky_open, any_open))
+            })
+            .collect();
+        for &(i, _, sky_open, any_open) in &open {
+            // Nothing found: below the world.
+            if sky_open && let Some(top) = sky.get_mut(i) {
+                *top = WORLD_MIN_Y - 1;
+            }
+            if any_open && let Some(top) = any.get_mut(i) {
+                *top = WORLD_MIN_Y - 1;
+            }
         }
+        let Some(highest) = open.iter().map(|&(_, height, _, _)| height).max() else {
+            return;
+        };
+        let mut layer = highest.div_euclid(CHUNK_SIZE);
+        while !open.is_empty() && layer >= WORLD_MIN_Y.div_euclid(CHUNK_SIZE) {
+            let pos = ChunkPos::new(chunk.x, layer, chunk.z);
+            let storage = self.generate_chunk(pos);
+            let y_min = layer * CHUNK_SIZE;
+            open.retain_mut(|(i, height, sky_open, any_open)| {
+                let local = (*i % CHUNK_SIZE as usize) as i32;
+                let local_z = (*i / CHUNK_SIZE as usize) as i32;
+                for y in (y_min..=(*height).min(y_min + CHUNK_SIZE - 1)).rev() {
+                    let Some(at) = LocalPos::new(local as u16, (y - y_min) as u16, local_z as u16)
+                    else {
+                        continue;
+                    };
+                    let block = storage.get(at);
+                    if *any_open && block != BlockId::AIR {
+                        if let Some(top) = any.get_mut(*i) {
+                            *top = y;
+                        }
+                        *any_open = false;
+                    }
+                    let blocks_sky = self
+                        .sky_blockers
+                        .get(usize::from(block.0))
+                        .copied()
+                        .unwrap_or(true);
+                    if *sky_open && blocks_sky {
+                        if let Some(top) = sky.get_mut(*i) {
+                            *top = y;
+                        }
+                        *sky_open = false;
+                    }
+                    if !*sky_open && !*any_open {
+                        return false;
+                    }
+                }
+                true
+            });
+            layer -= 1;
+        }
+    }
+
+    /// The cave entrance anchored in chunk column `pos` (step C10), `None` without one.
+    fn entrance(&self, pos: ChunkPos) -> Option<Arc<Tube>> {
+        let caves = self.caves.as_ref()?;
+        self.entrances
+            .get(pos.x, pos.z, || {
+                let columns = self.column_data(pos);
+                caves
+                    .entrance(pos.x, pos.z, &columns, self.sea_level)
+                    .map(Arc::new)
+            })
+            .as_ref()
+            .clone()
+    }
+
+    /// Whether a cave entrance breaches block column `(x, z)`'s top (step C10): its top cell
+    /// is carved, so no tree grows there and its top is found in the generated chunks.
+    #[must_use]
+    pub fn breached(&self, x: i32, z: i32) -> bool {
+        let (chunk, local) = BlockPos::new(x, 0, z).split();
+        self.entrance(chunk)
+            .is_some_and(|tube| tube.breaches(local.index() % COLUMNS))
     }
 
     /// The chunk at `pos`, compacted (canonical bytes). Chunks outside the world are air.
@@ -279,11 +396,13 @@ impl WorldGenerator {
         if y_min > self.max_height + above {
             return air;
         }
-        // Below every surface and under the caves' band (or without caves): solid.
+        // Below every surface and under the caves' band (or without caves): solid. A floor
+        // cover lies one cell under the band's bottom (review of C6 to C8: a band bottom on a
+        // chunk border lost it), hence the cell of margin.
         let below_caves = self
             .caves
             .as_ref()
-            .is_none_or(|caves| y_max < caves.bottom());
+            .is_none_or(|caves| y_max + 1 < caves.bottom());
         if !has_bedrock && y_max + depth <= self.min_height && below_caves {
             return deep;
         }
@@ -309,7 +428,7 @@ impl WorldGenerator {
         let cave = self
             .caves
             .as_ref()
-            .and_then(|caves| caves.chunk(pos, &columns, true));
+            .and_then(|caves| caves.chunk(pos, &columns, true, self.entrance(pos).as_ref()));
         if !has_bedrock && y_max + depth <= columns.solid_up_to && cave.is_none() {
             return deep;
         }
@@ -437,6 +556,10 @@ impl WorldGenerator {
 impl Surface for WorldGenerator {
     fn surface_block(&self, column: &Column, x: i32, z: i32) -> BlockId {
         self.top_block_at(column, x, z)
+    }
+
+    fn breached(&self, x: i32, z: i32) -> bool {
+        WorldGenerator::breached(self, x, z)
     }
 }
 

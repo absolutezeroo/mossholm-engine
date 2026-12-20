@@ -1751,3 +1751,53 @@ fn an_interact_needs_a_transition_and_a_hit_on_the_block() {
         Err(EditError::TargetChanged)
     );
 }
+
+/// Speleothems (caves step C7) take their part from the cells above and below: a segment
+/// placed on a lone stalagmite's tip turns it into a wide base, so the edit is refused when
+/// that base would hold a player standing against the thin tip (review of C6 to C8).
+#[test]
+fn a_speleothem_never_widens_around_a_player() {
+    let registry = game_content::load_core_pack(
+        CORE_DIR,
+        CORE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+            (
+                "spike.ron",
+                "(color: (1, 1, 1), opaque: false, components: [half, connects(group: \
+                 \"mossholm:spikes\"), tapered(base: [(2, 0, 2, 14, 16, 14)], middle: [(4, \
+                 0, 4, 12, 16, 12)], tip: [(6, 0, 6, 10, 16, 10)])])",
+            ),
+            ("stone.ron", "(color: (1, 1, 1))"),
+        ],
+    )
+    .unwrap();
+    let spike = registry.id_of("mossholm:spike[half=bottom]").unwrap();
+    let stone = registry.id_of("mossholm:stone").unwrap();
+    let mut world = VoxelWorld::default();
+    world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+    let (tip, above) = (BlockPos::new(5, 1, 5), BlockPos::new(5, 2, 5));
+    world.set_block(BlockPos::new(5, 0, 5), stone);
+    world.set_block(tip, spike);
+    // Against the tip's west side (x 5.375), inside where the base would reach (x 5.125).
+    let beside = player([4.9, 1.0, 5.5]);
+    assert!(!crate::block_collides(
+        &world, &registry, spike, tip, beside
+    ));
+    let written = game_voxel::Cell::single(spike);
+    assert!(neighbours_obstruct(
+        &world,
+        &registry,
+        above,
+        written,
+        &[beside]
+    ));
+    // Away from it, the same edit is free.
+    assert!(!neighbours_obstruct(
+        &world,
+        &registry,
+        above,
+        written,
+        &[player([3.0, 1.0, 5.5])]
+    ));
+}

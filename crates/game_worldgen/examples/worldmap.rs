@@ -37,6 +37,8 @@ worldmap: top-down PNG map of a region of the world generator.
   --census R        no image: count uniform chunks and compressed sizes per chunk layer over
                     the (2R + 1)² chunk columns around --center (the caves' C0 baseline)
   --layers LO,HI    chunk layers the census counts (default -8,4)
+  --entrances R     no image: list the cave entrances of the (2R + 1)² chunk columns around
+                    --center (each mouth's middle and its top; R 0 to 256)
   --content DIR     content folder: every pack in a folder named after it, the game
                     pack's worldgen.ron generating (default the repo's content/)";
 
@@ -103,6 +105,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut out = None;
     let mut worldgen = None;
     let mut census_radius = None;
+    let mut entrances_radius = None;
     let mut layers = (-8, 4);
     let mut content = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
 
@@ -131,6 +134,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             "--y" => view.y = value.parse()?,
             "--worldgen" => worldgen = Some(PathBuf::from(value)),
             "--census" => census_radius = Some(value.parse::<i32>()?),
+            "--entrances" => entrances_radius = Some(value.parse::<i32>()?),
             "--layers" => {
                 let (lo, hi) = value.split_once(',').ok_or("--layers takes LO,HI")?;
                 layers = (lo.trim().parse()?, hi.trim().parse()?);
@@ -151,6 +155,14 @@ fn main() -> Result<(), Box<dyn Error>> {
             .map_err(|e| format!("{}: {e}", path.display()))?;
     }
     let generator = WorldGenerator::new(seed, &settings, &registry)?;
+    if let Some(radius) = entrances_radius {
+        if !(0..=256).contains(&radius) {
+            return Err("--entrances takes 0 to 256".into());
+        }
+        let text = entrances(&generator, view.center, radius);
+        std::io::Write::write_all(&mut std::io::stdout(), text.as_bytes())?;
+        return Ok(());
+    }
     if let Some(radius) = census_radius {
         if !(0..=64).contains(&radius) || layers.0 > layers.1 {
             return Err("--census takes 0 to 64, --layers LO <= HI".into());
@@ -366,6 +378,37 @@ fn slice(
 /// Per chunk layer over the chunk columns within `radius` of `center` (in chunks): how many
 /// chunks are uniform, and the compressed sizes of the others (the bytes a chunk costs on the
 /// wire and on disk). The caves' C0 baseline (`docs/specs/caves.md`).
+/// The cave entrances around block `center`: per chunk column holding breached columns, the
+/// middle of its mouth (their mean, rounded) and the terrain top there, then a count.
+fn entrances(generator: &WorldGenerator, center: (i32, i32), radius: i32) -> String {
+    let (cx0, cz0) = (center.0.div_euclid(32), center.1.div_euclid(32));
+    let mut lines = Vec::new();
+    for cz in cz0 - radius..=cz0 + radius {
+        for cx in cx0 - radius..=cx0 + radius {
+            let breached: Vec<(i32, i32)> = (0..32 * 32)
+                .map(|i| (cx * 32 + i % 32, cz * 32 + i / 32))
+                .filter(|&(x, z)| generator.breached(x, z))
+                .collect();
+            if breached.is_empty() {
+                continue;
+            }
+            let n = breached.len() as i32;
+            let x = breached.iter().map(|p| p.0).sum::<i32>() / n;
+            let z = breached.iter().map(|p| p.1).sum::<i32>() / n;
+            let y = generator.column(x, z).height;
+            lines.push(format!(
+                "entrance at x {x}, z {z} (top {y}), {n} columns open"
+            ));
+        }
+    }
+    let side = 2 * radius + 1;
+    lines.push(format!(
+        "{} entrances over {side} x {side} chunk columns",
+        lines.len()
+    ));
+    lines.join("\n") + "\n"
+}
+
 fn census(
     generator: &WorldGenerator,
     center: (i32, i32),

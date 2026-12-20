@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 5,
+    version: 6,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // Solid terrain below the surface layers.
@@ -229,5 +229,20 @@
                 ],
             ),
         ],
+        // Entrances (step C10): winding descents from gentle spots above the shore into the
+        // caves, one tried per 64 × 64 blocks and kept only when it leads into a cave (about one
+        // every 200 blocks).
+        entrances: Some((
+            cell: 64,
+            chance: 0.7,
+            mouth: (min: 2, max: 4),
+            throat: (min: 2, max: 3),
+            slope: 0.7,
+            depth: (min: 4, max: 16),
+            search: 48,
+            above_sea: 3,
+            max_slope: 3,
+            salt: "mossholm_survival:cave_entrances",
+        )),
     )),
 )

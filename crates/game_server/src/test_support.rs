@@ -114,6 +114,28 @@ pub(crate) fn core_generator() -> WorldGenerator {
     WorldGenerator::new(7, &worldgen, &registry).unwrap()
 }
 
+/// The shipped world with a cave entrance tried in every chunk column (step C10): many
+/// columns breached around the spawn, with the shipped blocks (leaves and speleothems let the
+/// sky through).
+pub(crate) fn entrance_generator() -> WorldGenerator {
+    let registry = game_content::test_support::shipped_registry();
+    let mut worldgen = game_content::load_worldgen(
+        include_str!("../../../content/mossholm_survival/worldgen.ron"),
+        &registry,
+    )
+    .unwrap();
+    let entrances = worldgen
+        .caves
+        .as_mut()
+        .and_then(|caves| caves.entrances.as_mut())
+        .expect("the shipped pack has cave entrances");
+    entrances.cell = 32;
+    entrances.chance = 1.0;
+    entrances.above_sea = -256;
+    entrances.max_slope = 16;
+    WorldGenerator::new(7, &worldgen, &registry).unwrap()
+}
+
 /// The shipped terrain under a dense wood of oaks on every biome (step W5): a tree in most
 /// 4-block cells, so the spawn column and its neighbours are covered.
 pub(crate) fn grove_generator() -> WorldGenerator {

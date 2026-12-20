@@ -71,11 +71,17 @@ const SPAWN_SEARCH_RADIUS: i32 = game_content::MAX_FEATURE_REACH;
 /// column nearest [`SPAWN_COLUMN`] that no tree covers ([`nearest_clear`], step W5): never
 /// inside a trunk or a crown.
 pub fn spawn_feet(generator: &WorldGenerator) -> SubBlockPos {
+    spawn_feet_near(generator, SPAWN_COLUMN)
+}
+
+/// [`spawn_feet`] searching around `origin`: a column a tree covers or a cave entrance
+/// breaches (its top is not its terrain's, step C10) is never taken.
+fn spawn_feet_near(generator: &WorldGenerator, origin: (i32, i32)) -> SubBlockPos {
     // ponytail: the spawn point is the generated surface; a player build over the spawn
     // column is not taken into account yet.
     let mut tops: BTreeMap<(i32, i32), Vec<i32>> = BTreeMap::new();
     let (x, feet, z) = nearest_clear(
-        SPAWN_COLUMN,
+        origin,
         SPAWN_SEARCH_RADIUS,
         |x, z| generator.column(x, z).height,
         |x, z| {

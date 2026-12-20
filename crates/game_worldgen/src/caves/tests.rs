@@ -4,14 +4,14 @@ use game_voxel::{BlockDef, BlockFlags, BlockPos, BlockRegistry, ChunkStorage};
 use super::*;
 use crate::WorldGenerator;
 
-const SEED: u64 = 42;
+pub(super) const SEED: u64 = 42;
 
 /// The third frozen file: terrain, trees and every cave kind.
-fn settings() -> WorldgenSettings {
+pub(super) fn settings() -> WorldgenSettings {
     game_content::parse_worldgen(include_str!("../../tests/data/worldgen_caves.ron")).unwrap()
 }
 
-fn registry() -> BlockRegistry {
+pub(super) fn registry() -> BlockRegistry {
     let defs = [
         "mossholm:air",
         "mossholm_survival:stone",
@@ -38,12 +38,12 @@ fn registry() -> BlockRegistry {
     BlockRegistry::new(defs).unwrap()
 }
 
-fn caves() -> WorldGenerator {
+pub(super) fn caves() -> WorldGenerator {
     WorldGenerator::new(SEED, &settings(), &registry()).unwrap()
 }
 
 /// The same world without its caves.
-fn terrain() -> WorldGenerator {
+pub(super) fn terrain() -> WorldGenerator {
     let mut settings = settings();
     settings.caves = None;
     WorldGenerator::new(SEED, &settings, &registry()).unwrap()
@@ -62,13 +62,13 @@ fn sample() -> Vec<ChunkPos> {
 
 /// The chunk with the caves carved without any proof: the terrain and trees, then the field
 /// evaluated in every cell (the reference every proof and exit is tested against).
-fn reference(generator: &WorldGenerator, pos: ChunkPos) -> ChunkStorage {
+pub(super) fn reference(generator: &WorldGenerator, pos: ChunkPos) -> ChunkStorage {
     let columns = generator.column_data(pos);
     let view = generator.feature_view(pos);
     let terrain = generator.fill_chunk(pos, &columns, view.as_deref(), None);
     let mut blocks: Vec<BlockId> = LocalPos::all().map(|local| terrain.get(local)).collect();
     let caves = generator.caves.as_ref().unwrap();
-    if let Some(cave) = caves.chunk(pos, &columns, false) {
+    if let Some(cave) = caves.chunk(pos, &columns, false, generator.entrance(pos).as_ref()) {
         caves.apply(
             &cave,
             pos.block(LocalPos::default()),
@@ -137,7 +137,7 @@ fn caves_only_change_cells_in_and_around_each_columns_band() {
 }
 
 /// A block of `generator`'s world, its chunk generated once into `cache`.
-fn block_at(
+pub(super) fn block_at(
     generator: &WorldGenerator,
     cache: &mut std::collections::BTreeMap<ChunkPos, ChunkStorage>,
     pos: BlockPos,
@@ -197,8 +197,8 @@ fn a_chunk_proved_cave_free_holds_no_cave_air() {
         })) {
             let columns = generator.column_data(pos);
             match (
-                caves_of.chunk(pos, &columns, false),
-                caves_of.chunk(pos, &columns, true),
+                caves_of.chunk(pos, &columns, false, generator.entrance(pos).as_ref()),
+                caves_of.chunk(pos, &columns, true, generator.entrance(pos).as_ref()),
             ) {
                 (None, _) => outside += 1,
                 (Some(cave), None) => {
@@ -320,7 +320,8 @@ fn a_cell_proved_closed_holds_no_cave_air() {
     let (mut closed, mut open) = (0, 0);
     for pos in sample() {
         let columns = generator.column_data(pos);
-        let Some(cave) = caves_of.chunk(pos, &columns, false) else {
+        let Some(cave) = caves_of.chunk(pos, &columns, false, generator.entrance(pos).as_ref())
+        else {
             continue;
         };
         let origin = pos.block(LocalPos::default());
@@ -404,10 +405,11 @@ fn speleothems_hang_from_ceilings_and_rise_from_floors() {
 /// The oak log of the test registry stands for the formations' rock (step C8).
 const CONE: BlockId = BlockId(6);
 
-/// Formations (step C8) fill only cave air, stay inside their chunk column, and each cell of
-/// one touches another of its cells or rock: no lone floating block.
+/// Formations (step C8) fill only cave air, and each cell of one touches another of its cells
+/// or rock: no lone floating block. (That they stay inside their chunk column and match across
+/// chunk borders is the windowless oracle's test.)
 #[test]
-fn formations_fill_cave_air_inside_their_chunk_column() {
+fn formations_fill_only_cave_air_and_never_float() {
     let (with, without) = (caves(), terrain());
     let mut cache = std::collections::BTreeMap::new();
     let mut cells = 0;
@@ -446,4 +448,225 @@ fn formations_fill_cave_air_inside_their_chunk_column() {
         }
     }
     assert!(cells > 200, "{cells} formation cells");
+}
+
+/// A band whose bottom lies on a chunk border keeps the floor covers of its lowest caves: the
+/// chunk under it holds them in its top layer and is never the deep stone exit (review of C6
+/// to C8).
+#[test]
+fn a_band_bottom_on_a_chunk_border_keeps_its_floor_covers() {
+    let mut settings = settings();
+    settings.caves.as_mut().unwrap().band.bottom = -192;
+    let generator = WorldGenerator::new(SEED, &settings, &registry()).unwrap();
+    let mut covered = 0;
+    for cz in -6..=6 {
+        for cx in -6..=6 {
+            // Its top layer is y -193, one under the band.
+            let pos = ChunkPos::new(cx, -7, cz);
+            let chunk = generator.generate_chunk(pos);
+            assert_eq!(chunk, reference(&generator, pos), "{pos:?}");
+            covered += usize::from(!matches!(chunk, ChunkStorage::Uniform(_)));
+        }
+    }
+    assert!(covered > 0, "no cover under the band");
+}
+
+/// Each block column's cave air from `y0` to `y1` (exclusive) of chunk column `(cx, cz)`, from
+/// each chunk's own cells of its field (the output's: proofs skip what they close), with its
+/// chunk column's entrance.
+fn whole_field(generator: &WorldGenerator, cx: i32, cz: i32, y0: i32, y1: i32) -> Vec<Vec<bool>> {
+    let caves = generator.caves.as_ref().unwrap();
+    let mut field = vec![vec![false; (y1 - y0) as usize]; COLUMNS];
+    for cy in y0.div_euclid(CHUNK_SIZE)..y1.div_euclid(CHUNK_SIZE) {
+        let pos = ChunkPos::new(cx, cy, cz);
+        let columns = generator.column_data(pos);
+        let tube = generator.entrance(pos);
+        let Some(chunk) = caves.chunk(pos, &columns, true, tube.as_ref()) else {
+            continue;
+        };
+        let origin = pos.block(LocalPos::default());
+        for (i, bits) in chunk.field(origin, true).iter().enumerate() {
+            for dy in 0..CHUNK_SIZE {
+                if bits >> (dy + chunk.reach) & 1 != 0 {
+                    field[i][(origin.y + dy - y0) as usize] = true;
+                }
+            }
+        }
+    }
+    field
+}
+
+/// The oracle of the decorations (steps C7 and C8), with no window: from each block column's
+/// whole gaps between `y0` and `y1`, the formations (cones merged by their largest key) then
+/// the stacks cut to their gap and stopped by an entrance, as the generator's rules say; every
+/// cell of a gap whose decorations it knows whole, with the block it must hold. Compared with
+/// chunks generated one at a time, it catches a window or a reach too short to see what
+/// crosses a chunk border (review of C6 to C8).
+fn decorations(
+    generator: &WorldGenerator,
+    cx: i32,
+    cz: i32,
+    y0: i32,
+    y1: i32,
+) -> std::collections::BTreeMap<(usize, i32), BlockId> {
+    let caves = generator.caves.as_ref().unwrap();
+    let field = whole_field(generator, cx, cz, y0, y1);
+    let columns = generator.column_data(ChunkPos::new(cx, 0, cz));
+    let tube = generator.entrance(ChunkPos::new(cx, 0, cz));
+    let in_tube = |i: usize, y: i32| tube.as_ref().is_some_and(|t| t.contains(i, y));
+    let air = |i: usize, y: i32| (y0..y1).contains(&y) && field[i][(y - y0) as usize];
+    // Every gap: (column, floor, ceiling); `None` for an end outside the range or the sky.
+    let mut gaps = Vec::new();
+    for i in 0..COLUMNS {
+        let mut y = y0;
+        while y < y1 {
+            if !air(i, y) {
+                y += 1;
+                continue;
+            }
+            let mut top = y;
+            while air(i, top + 1) {
+                top += 1;
+            }
+            let floor = (y > y0).then_some(y - 1);
+            let ceiling = (top + 1 < y1 && top < columns.columns[i].height).then_some(top + 1);
+            gaps.push((i, floor, ceiling, y, top));
+            y = top + 1;
+        }
+    }
+    let origin = ChunkPos::new(cx, 0, cz).block(LocalPos::default());
+    let mut cones: std::collections::BTreeMap<(usize, i32), (u64, BlockId)> = Default::default();
+    for &(i, floor, ceiling, _, _) in &gaps {
+        let column = &columns.columns[i];
+        let (lx, lz) = ((i % 32) as i32, (i / 32) as i32);
+        let gap = match (floor, ceiling) {
+            (Some(f), Some(c)) => c - f - 1,
+            _ => i32::MAX / 2,
+        };
+        for (anchor, surface) in [(floor, CaveSurface::Floor), (ceiling, CaveSurface::Ceiling)] {
+            let Some(anchor) = anchor else { continue };
+            let Some((formation, radius, height, key)) =
+                caves.formation_at(column, anchor, origin.x + lx, origin.z + lz, surface)
+            else {
+                continue;
+            };
+            let inside = |v: i32| radius <= v && v < CHUNK_SIZE - radius;
+            if !(inside(lx) && inside(lz)) {
+                continue;
+            }
+            let height = height.min(gap);
+            let step = if surface == CaveSurface::Floor { 1 } else { -1 };
+            for level in -2..=height {
+                let width = if level <= height / 5 {
+                    radius
+                } else if level <= 3 * height / 5 {
+                    radius - 1
+                } else {
+                    0
+                };
+                let at = anchor + step * level;
+                for dz in -width..=width {
+                    for dx in -width..=width {
+                        if width > 1 && dx.abs() == width && dz.abs() == width {
+                            continue;
+                        }
+                        let j = ((lx + dx) + 32 * (lz + dz)) as usize;
+                        if air(j, at) && !in_tube(j, at) {
+                            let cell = cones.entry((j, at)).or_insert((0, BlockId::AIR));
+                            if key > cell.0 {
+                                *cell = (key, formation.block);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut expected = std::collections::BTreeMap::new();
+    for &(i, floor, ceiling, bottom, top) in &gaps {
+        // Only a gap whose ends and whose neighbours' cones the range holds whole.
+        let (Some(floor), Some(ceiling)) = (floor, ceiling) else {
+            continue;
+        };
+        if floor < y0 + 16 || ceiling > y1 - 16 {
+            continue;
+        }
+        let column = &columns.columns[i];
+        let (x, z) = (origin.x + (i % 32) as i32, origin.z + (i / 32) as i32);
+        let gap = top - floor;
+        let mut cells: std::collections::BTreeMap<i32, BlockId> = (bottom..=top)
+            .map(|y| {
+                let cone = cones.get(&(i, y)).map_or(BlockId::AIR, |c| c.1);
+                (y, cone)
+            })
+            .collect();
+        let hang = caves
+            .column_at(column, ceiling, x, z, CaveSurface::Ceiling)
+            .map(|(deco, length)| (deco.top, length.min(gap)));
+        let hung = hang.map_or(0, |(_, length)| length);
+        let rise = caves
+            .column_at(column, floor, x, z, CaveSurface::Floor)
+            .map(|(deco, length)| (deco.bottom, length.min(gap - hung)));
+        let mut write = |y: i32, block: BlockId| {
+            if let Some(cell) = cells.get_mut(&y)
+                && *cell == BlockId::AIR
+            {
+                *cell = block;
+            }
+        };
+        if let Some((block, length)) = hang {
+            for k in (1..=length).take_while(|&k| !in_tube(i, ceiling - k)) {
+                write(ceiling - k, block);
+            }
+        }
+        if let Some((block, length)) = rise {
+            for k in (1..=length).take_while(|&k| !in_tube(i, floor + k)) {
+                write(floor + k, block);
+            }
+        }
+        expected.extend(cells.into_iter().map(|(y, block)| ((i, y), block)));
+    }
+    expected
+}
+
+/// Stacks and cones crossing chunk borders are what the windowless oracle says, cell for
+/// cell, in every chunk they cross (a reach too short, a gap end misjudged, a cone cut at a
+/// border all show).
+#[test]
+fn decorations_across_chunk_borders_match_the_windowless_oracle() {
+    // The frozen file, and the same with a stack on every ceiling and floor and many cones:
+    // short gaps where a stalactite cuts the stalagmite below it come often.
+    let mut dense = settings();
+    for biome in &mut dense.caves.as_mut().unwrap().biomes {
+        for column in &mut biome.columns {
+            column.chance = 1.0;
+        }
+        for formation in &mut biome.formations {
+            formation.chance = 0.05;
+        }
+    }
+    let dense = WorldGenerator::new(SEED, &dense, &registry()).unwrap();
+    for generator in [caves(), dense] {
+        check_decorations(&generator);
+    }
+}
+
+fn check_decorations(generator: &WorldGenerator) {
+    let (y0, y1) = (-8 * CHUNK_SIZE, 0);
+    let (mut stacks, mut cones, mut cells) = (0, 0, 0);
+    let mut cache = std::collections::BTreeMap::new();
+    for (cx, cz) in [(0, 0), (-1, -1), (2, -2), (5, 5), (-3, 4)] {
+        let origin = ChunkPos::new(cx, 0, cz).block(LocalPos::default());
+        for ((i, y), block) in decorations(generator, cx, cz, y0, y1) {
+            let at = BlockPos::new(origin.x + (i % 32) as i32, y, origin.z + (i / 32) as i32);
+            assert_eq!(block_at(generator, &mut cache, at), block, "{at:?}");
+            stacks += usize::from(matches!(block, SPIKE_UP | SPIKE_DOWN));
+            cones += usize::from(block == CONE);
+            cells += 1;
+        }
+    }
+    assert!(
+        stacks > 100 && cones > 100 && cells > 10_000,
+        "{stacks} stack cells, {cones} cone cells, {cells} cells"
+    );
 }

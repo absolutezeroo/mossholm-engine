@@ -111,6 +111,8 @@ impl Tree {
 pub(crate) trait Surface {
     /// The block at `column.height` in block column `(x, z)`.
     fn surface_block(&self, column: &Column, x: i32, z: i32) -> BlockId;
+    /// Whether a cave entrance carves block column `(x, z)`'s top (no tree there).
+    fn breached(&self, x: i32, z: i32) -> bool;
 }
 
 /// A merge key: a log above leaves, then the tree's hash, then the block. Never 0 (the rank
@@ -336,7 +338,7 @@ impl Features {
                 .and_then(|i| columns.columns.get(i))
                 .is_none_or(|n| (n.height - column.height).abs() > placement.max_slope)
         });
-        if steep {
+        if steep || surface.breached(x, z) {
             return None;
         }
         let choice = splitmix(roll);
