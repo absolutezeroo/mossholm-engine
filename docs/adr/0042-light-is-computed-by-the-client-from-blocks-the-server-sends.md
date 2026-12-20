@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Accepted
+status: Accepted (amendment of 2026-12-20 proposed)
 date: 2026-12-20
 decision-makers: owner
 consulted: Claude (research `reports/Lumière des blocs et dynamique.md`, notes in `research_notes/Lumière des blocs et dynamique/`)
@@ -91,3 +91,50 @@ Chosen option: **1**, because a light of level 15 reaches at most 14 cells, less
 - Steps: L0 (done: Bevy hooks verified, mesher baseline), L1 this ADR, L2 content, L3 light function and its measurement, L4 client block light, L5 open sky (server and protocol), L6 the local held light, L7 later (remote held light, day cycle, server light on demand).
 - Open: whether sky light loses a level through leaves and water (Minecraft Java does), decided when those blocks exist; the per-chunk edited-columns summary (L5).
 - Research: `reports/Lumière des blocs et dynamique.md`; ADR 0021, 0022, 0029, 0033, 0034, 0038, 0039.
+
+## Amendment (2026-12-20): the client keeps light per chunk
+
+Proposed after step L3's measurement, the case this ADR's Confirmation names. `flood_light` over
+the 64³ region a mesh job would light (`benches/light.rs`, release): 2.6 ms in sealed caves,
+11.4 ms on a surface with 20 torches, 19.5 ms in open air with 100, 21 ms under an open sky,
+against 0.36 to 1.76 ms for the mesh job itself (`benches/greedy.rs`): far past "more than
+doubles". The cause is structural, not a slow loop: each job lights 8 times its chunk's volume,
+and each chunk is lit again by each neighbour's job. So the client keeps option 3: light computed
+once per chunk and kept, changed only where blocks change. Everything else stands: the rule, the
+channels and colours, the content, the open-sky mask from the server, the held light, the drawing.
+
+- **One engine, on the client**: a `LightWorld` (pure, in `game_voxel`, beside `flood_light`)
+  holds the light of every loaded chunk and changes it on three events: a chunk **arrives** (its
+  emitters flood out, and its neighbours' border light floods in), a cell **changes** (an edit,
+  a `BlockChanged`, a prediction or its rollback: the light that came through the old cell is
+  removed and the region refilled from what still lights it, then the new cell's own light
+  floods out: Starlight's decrease then increase), a chunk **leaves** (its light is dropped; a
+  neighbour keeps the light it received, as a chunk keeps blocks it saw). A chunk not loaded is
+  `LightCell::BLOCKING`: light never comes from the unknown, and it flows in when the chunk
+  arrives.
+- **Exact by proof, not by hope**: after any sequence of arrivals, changes and departures, the
+  stored light of every chunk whose 26 neighbours are loaded equals `flood_light` over the loaded
+  chunks around it (a proptest over random sequences, the oracle unchanged, plus the audit's
+  F06 scenes: two overlapping lights, one removed exactly on a chunk border). Light depends only
+  on the blocks loaded, never on the order of the events.
+- **Storage, sparse**: per chunk and channel, either one level for the whole chunk (a chunk all
+  dark, or all at 15 under an open sky) or 32³ nibbles (16 KiB). A chunk deep underground with no
+  lamp costs a few bytes; a surface chunk 16 KiB of sky; a lit room 64 KiB. Never persisted,
+  never sent. Shared with the mesh tasks as the blocks are (`Arc`, copied on write while a task
+  holds it).
+- **Who runs it**: the client's main thread, in its own system after the world messages are
+  applied, within a per-frame time budget (a `client.ron` tunable beside the meshing budgets);
+  an arrival's flood that does not fit waits for the next frame. A chunk is meshed only once its
+  light is current; the edited chunk's light is updated in the frame of the edit (it is
+  remeshed then), and the other chunks whose light changed are queued for an asynchronous
+  remesh keeping their old mesh (the owner's choice of 2026-12-20). A light change from a chunk
+  two chunks away (a path around a wall) remeshes the chunks it reaches the same way.
+- **Sky** needs step L5's open-sky mask; until then the engine runs the block channels only,
+  and the shading keeps today's ambient.
+- **Measured before L4 is merged**: the arrival flood per chunk (budget: a chunk's arrival
+  light within its mesh job's time, on the `greedy` fixtures), an edit's update near a lamp and
+  under an open sky, and the light memory at view distance 32 (`fly-bench`).
+
+Considered and set aside: a faster stateless flood (column shortcuts, skipping dark channels)
+would cut the constant, not the eightfold volume or the repetition by every neighbour; the
+server's light (option 2) stays refused for the reasons above.
