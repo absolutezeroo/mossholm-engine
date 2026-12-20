@@ -72,11 +72,13 @@ pub use snapshot::{
     verify_cached, verify_snapshot,
 };
 pub use worldgen::{
-    BedrockSettings, BiomeClimate, BiomeSettings, ClimateInput, Crown, DensitySettings,
-    FeatureSettings, GRID_CELLS, Groves, MAX_BEDROCK_LAYERS, MAX_BIOMES, MAX_FEATURE_CELLS,
-    MAX_FEATURE_HEIGHT, MAX_FEATURE_REACH, MAX_OCTAVES, MAX_SURFACE_DEPTH, NoiseSettings, Noises,
-    Span, SpeciesWeight, SplinePoint, SplineSettings, Splines, TreePlacement, TreeSpecies, Trunk,
-    WorldgenSettings, load_worldgen, parse_worldgen, validate_worldgen,
+    BedrockSettings, BiomeClimate, BiomeSettings, CaveBand, CaveRegion, CaveSettings, CaveTerm,
+    ClimateInput, Crown, DensitySettings, FeatureSettings, GRID_CELLS, Groves, MAX_BEDROCK_LAYERS,
+    MAX_BIOMES, MAX_CAVE_CLEARANCE, MAX_CAVE_TAPER, MAX_CAVE_TERMS, MAX_FEATURE_CELLS,
+    MAX_FEATURE_HEIGHT, MAX_FEATURE_REACH, MAX_OCTAVES, MAX_SURFACE_DEPTH, MIN_CAVE_WAVELENGTH,
+    NoiseSettings, Noises, Span, SpeciesWeight, SplinePoint, SplineSettings, Splines,
+    TreePlacement, TreeSpecies, Trunk, WorldgenSettings, cave_floor, load_worldgen, parse_worldgen,
+    validate_worldgen,
 };
 
 use game_voxel::RegistryError;

@@ -9,8 +9,13 @@ use serde::Deserialize;
 
 use crate::{ContentError, LoadError, ParseError, parse_ron};
 
+mod caves;
 mod features;
 
+pub use caves::{
+    CaveBand, CaveRegion, CaveSettings, CaveTerm, MAX_CAVE_CLEARANCE, MAX_CAVE_TAPER,
+    MAX_CAVE_TERMS, MIN_CAVE_WAVELENGTH, cave_floor,
+};
 pub use features::{
     Crown, FeatureSettings, GRID_CELLS, Groves, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT,
     MAX_FEATURE_REACH, Span, SpeciesWeight, TreePlacement, TreeSpecies, Trunk,
@@ -84,6 +89,10 @@ pub struct WorldgenSettings {
     /// Trees (ADR 0015 amendment of 2026-12-20, step W5); left out, none.
     #[serde(default)]
     pub features: FeatureSettings,
+    /// Caves (ADR 0015 caves amendment, `docs/specs/caves.md`); left out, none: chunks are the
+    /// terrain alone, as before caves existed.
+    #[serde(default)]
+    pub caves: Option<CaveSettings>,
 }
 
 impl WorldgenSettings {
@@ -330,7 +339,8 @@ pub fn validate_worldgen(
         .iter()
         .map(|(field, noise)| (format!("noises.{field}.salt"), &noise.salt))
         .chain(bedrock_salt)
-        .chain(settings.features.salts());
+        .chain(settings.features.salts())
+        .chain(settings.caves.iter().flat_map(CaveSettings::salts));
     for (at, salt) in all_salts {
         if !is_valid_name(salt) {
             errors.push(ContentError::InvalidId {
@@ -382,6 +392,10 @@ pub fn validate_worldgen(
         check_block(&mut errors, at("filler"), &biome.filler);
     }
     features::validate_features(&settings.features, &settings.biomes, registry, &mut errors);
+    if let Some(caves) = &settings.caves {
+        let floor = cave_floor(settings.bedrock.as_ref().map(|b| b.max_layers));
+        caves::validate_caves(caves, floor, &mut errors);
+    }
     errors
 }
 
