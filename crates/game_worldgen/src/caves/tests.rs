@@ -25,7 +25,11 @@ fn registry() -> BlockRegistry {
     .iter()
     .map(|name| BlockDef {
         name: (*name).to_owned(),
-        flags: BlockFlags::SOLID,
+        flags: if *name == "mossholm:air" {
+            BlockFlags::default()
+        } else {
+            BlockFlags::SOLID.union(BlockFlags::OPAQUE)
+        },
         color: [0; 3],
     })
     .collect();
@@ -61,25 +65,30 @@ fn reference(generator: &WorldGenerator, pos: ChunkPos) -> ChunkStorage {
     let view = generator.feature_view(pos);
     let terrain = generator.fill_chunk(pos, &columns, view.as_deref(), None);
     let mut blocks: Vec<BlockId> = LocalPos::all().map(|local| terrain.get(local)).collect();
-    if let Some(cave) = generator
-        .caves
-        .as_ref()
-        .and_then(|caves| caves.chunk(pos, &columns, false))
-    {
-        cave.carve_everywhere(pos.block(LocalPos::default()), &mut blocks);
+    let caves = generator.caves.as_ref().unwrap();
+    if let Some(cave) = caves.chunk(pos, &columns, false) {
+        caves.apply(
+            &cave,
+            pos.block(LocalPos::default()),
+            &columns,
+            &mut blocks,
+            false,
+        );
     }
     ChunkStorage::from_fn(|local| blocks[local.index()])
 }
 
-/// Carving only turns cells into air, only inside each column's band (between the band's
-/// bottom and `clearance` blocks under its own terrain band), never above a column's top: the
-/// rest of the world, its layers and trees included, is the terrain's.
+/// Caves change only cells inside each column's band (between the band's bottom and
+/// `clearance` blocks under its own terrain band) and the floors and ceilings one cell beyond
+/// it: into air, or into a cave biome's block on a cell facing cave air. Never above a
+/// column's top: the rest of the world, its layers and trees included, is the terrain's.
 #[test]
-fn caves_only_carve_air_inside_each_columns_band() {
+fn caves_only_change_cells_in_and_around_each_columns_band() {
     let (with, without) = (caves(), terrain());
     let settings = settings();
     let band = settings.caves.as_ref().unwrap().band;
-    let mut carved = 0;
+    let (mut carved, mut covered) = (0, 0);
+    let mut cache = std::collections::BTreeMap::new();
     for pos in sample() {
         let columns = with.column_data(pos);
         let (cave, rock) = (with.generate_chunk(pos), without.generate_chunk(pos));
@@ -89,16 +98,73 @@ fn caves_only_carve_air_inside_each_columns_band() {
                 continue;
             }
             let at = pos.block(local);
-            assert_eq!(a, BlockId::AIR, "{at:?}: {b:?} became {a:?}");
             let shape = columns.shapes[local.index() % COLUMNS];
+            let limit = shape.band_bottom() - 1 - band.clearance;
             assert!(
-                at.y >= band.bottom && at.y <= shape.band_bottom() - 1 - band.clearance,
+                at.y >= band.bottom - 1 && at.y <= limit + 1,
                 "{at:?} outside its band"
             );
-            carved += 1;
+            if a == BlockId::AIR {
+                assert!(
+                    at.y >= band.bottom && at.y <= limit,
+                    "{at:?} outside its band"
+                );
+                carved += 1;
+            } else {
+                assert_ne!(b, BlockId::AIR, "{at:?}: a cover in the air");
+                let mut air = |y: i32| {
+                    block_at(&with, &mut cache, BlockPos::new(at.x, y, at.z)) == BlockId::AIR
+                };
+                assert!(
+                    air(at.y + 1) || air(at.y - 1),
+                    "{at:?}: a cover facing no air"
+                );
+                covered += 1;
+            }
         }
     }
-    assert!(carved > 10_000, "{carved} cells carved");
+    assert!(
+        carved > 10_000 && covered > 1_000,
+        "{carved} carved, {covered} covered"
+    );
+}
+
+/// A block of `generator`'s world, its chunk generated once into `cache`.
+fn block_at(
+    generator: &WorldGenerator,
+    cache: &mut std::collections::BTreeMap<ChunkPos, ChunkStorage>,
+    pos: BlockPos,
+) -> BlockId {
+    let (chunk, local) = pos.split();
+    cache
+        .entry(chunk)
+        .or_insert_with(|| generator.generate_chunk(chunk))
+        .get(local)
+}
+
+/// A floor at a chunk's top layer faces cave air in the chunk above: the field reaches one
+/// cell beyond the chunk, so the cover is there (and the chunk is never proved uniform).
+#[test]
+fn a_floor_under_the_chunk_above_gets_its_cover() {
+    let (with, without) = (caves(), terrain());
+    let mut found = 0;
+    for pos in sample() {
+        let (cave, rock) = (with.generate_chunk(pos), without.generate_chunk(pos));
+        let above = with.generate_chunk(pos.offset(0, 1, 0));
+        for local in LocalPos::all().filter(|l| l.y() == 31) {
+            let over = LocalPos::new(local.x(), 0, local.z()).unwrap();
+            if cave.get(local) != rock.get(local)
+                && cave.get(local) != BlockId::AIR
+                && above.get(over) == BlockId::AIR
+            {
+                found += 1;
+            }
+        }
+    }
+    assert!(
+        found > 0,
+        "no cover at a chunk's top under the chunk above's cave"
+    );
 }
 
 /// Sealed from above: every column's top, the sky blockers the server predicts from and the
@@ -116,29 +182,30 @@ fn caves_leave_every_top_unchanged() {
 /// sample holds chunks of every kind (band-rejected, proved, carved).
 #[test]
 fn a_chunk_proved_cave_free_holds_no_cave_air() {
-    let generator = caves();
-    let caves_of = generator.caves.as_ref().unwrap();
     let (mut proved, mut carved, mut outside) = (0, 0, 0);
-    for pos in sample().into_iter().chain((-4..=4).flat_map(|cz| {
-        (-4..=4).flat_map(move |cx| (-6..=-1).map(move |cy| ChunkPos::new(cx, cy, cz)))
-    })) {
-        let columns = generator.column_data(pos);
-        match (
-            caves_of.chunk(pos, &columns, false),
-            caves_of.chunk(pos, &columns, true),
-        ) {
-            (None, _) => outside += 1,
-            (Some(cave), None) => {
-                proved += 1;
-                let origin = pos.block(LocalPos::default());
-                let mut blocks = vec![BlockId(1); game_voxel::CHUNK_VOLUME];
-                cave.carve_everywhere(origin, &mut blocks);
-                assert!(
-                    blocks.iter().all(|&b| b == BlockId(1)),
-                    "{pos:?} proved but carved"
-                );
+    for generator in [caves(), sparse()] {
+        let caves_of = generator.caves.as_ref().unwrap();
+        for pos in sample().into_iter().chain((-4..=4).flat_map(|cz| {
+            (-4..=4).flat_map(move |cx| (-6..=-1).map(move |cy| ChunkPos::new(cx, cy, cz)))
+        })) {
+            let columns = generator.column_data(pos);
+            match (
+                caves_of.chunk(pos, &columns, false),
+                caves_of.chunk(pos, &columns, true),
+            ) {
+                (None, _) => outside += 1,
+                (Some(cave), None) => {
+                    proved += 1;
+                    // No cave air in the chunk nor one cell beyond it (where a cover would
+                    // read it), the field evaluated everywhere.
+                    let origin = pos.block(LocalPos::default());
+                    assert!(
+                        cave.field(origin, false).iter().all(|&bits| bits == 0),
+                        "{pos:?} proved but carved"
+                    );
+                }
+                (Some(_), Some(_)) => carved += 1,
             }
-            (Some(_), Some(_)) => carved += 1,
         }
     }
     assert!(
@@ -147,15 +214,29 @@ fn a_chunk_proved_cave_free_holds_no_cave_air() {
     );
 }
 
+/// The frozen caves with only rare chambers: most chunks in the band are proved cave-free.
+fn sparse() -> WorldGenerator {
+    let mut settings = settings();
+    let caves = settings.caves.as_mut().unwrap();
+    caves
+        .terms
+        .retain(|term| matches!(term, game_content::CaveTerm::Chambers { .. }));
+    if let Some(game_content::CaveTerm::Chambers { threshold, .. }) = caves.terms.first_mut() {
+        *threshold = 0.8;
+    }
+    WorldGenerator::new(SEED, &settings, &registry()).unwrap()
+}
+
 /// The early exits never drop a cave: every chunk is its reference fill (no proof, no exit).
 #[test]
 fn early_exits_keep_every_cave() {
-    let generator = caves();
     let mut uniform = 0;
-    for pos in sample() {
-        let chunk = generator.generate_chunk(pos);
-        assert_eq!(chunk, reference(&generator, pos), "{pos:?}");
-        uniform += usize::from(matches!(chunk, ChunkStorage::Uniform(_)));
+    for generator in [caves(), sparse()] {
+        for pos in sample() {
+            let chunk = generator.generate_chunk(pos);
+            assert_eq!(chunk, reference(&generator, pos), "{pos:?}");
+            uniform += usize::from(matches!(chunk, ChunkStorage::Uniform(_)));
+        }
     }
     assert!(uniform > 0);
 }
@@ -220,36 +301,6 @@ fn a_closed_region_mask_carves_nothing() {
     }
     let deep = generator.generate_chunk(ChunkPos::new(0, -4, 0));
     assert!(matches!(deep, ChunkStorage::Uniform(_)));
-}
-
-/// Cave cells read the block above them: a carved cell under the band's top never sits under a
-/// cell of the terrain's layers (carving after stratification keeps floors rock, not grass).
-#[test]
-fn cave_floors_keep_their_rock() {
-    let (with, without) = (caves(), terrain());
-    let grass = BlockId(3);
-    let mut floors = 0;
-    for pos in sample() {
-        let (cave, rock) = (with.generate_chunk(pos), without.generate_chunk(pos));
-        for local in LocalPos::all() {
-            let at = pos.block(local);
-            let above = BlockPos::new(at.x, at.y + 1, at.z);
-            let (chunk, up) = above.split();
-            if chunk != pos {
-                continue;
-            }
-            if cave.get(local) != BlockId::AIR
-                && cave.get(up) == BlockId::AIR
-                && rock.get(up) != BlockId::AIR
-            {
-                // A cave floor: the terrain's block, never a grass top made for it.
-                assert_eq!(cave.get(local), rock.get(local));
-                assert_ne!(cave.get(local), grass, "{at:?}");
-                floors += 1;
-            }
-        }
-    }
-    assert!(floors > 100, "{floors} cave floors");
 }
 
 /// The proof cell by cell: where a column of lattice cells is proved closed, the reference

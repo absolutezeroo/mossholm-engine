@@ -39,6 +39,26 @@ fn registry(names: &[&str]) -> BlockRegistry {
     BlockRegistry::new(defs).unwrap()
 }
 
+/// The same with opaque blocks: cave biomes cover floors only with full opaque cubes.
+#[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
+fn opaque_registry(names: &[&str]) -> BlockRegistry {
+    let defs = ["mossholm:air"]
+        .iter()
+        .chain(names)
+        .enumerate()
+        .map(|(i, name)| BlockDef {
+            name: (*name).to_owned(),
+            flags: if i == 0 {
+                BlockFlags::default()
+            } else {
+                BlockFlags::SOLID.union(BlockFlags::OPAQUE)
+            },
+            color: [0; 3],
+        })
+        .collect();
+    BlockRegistry::new(defs).unwrap()
+}
+
 fn full_registry() -> BlockRegistry {
     registry(&[
         "mossholm_survival:stone",
@@ -184,7 +204,7 @@ fn tree_golden_chunk_hashes() {
 #[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
 fn cave_generator() -> WorldGenerator {
     let settings = game_content::parse_worldgen(include_str!("data/worldgen_caves.ron")).unwrap();
-    let registry = registry(&[
+    let registry = opaque_registry(&[
         "mossholm_survival:stone",
         "mossholm_survival:dirt",
         "mossholm_survival:grass_block",
@@ -199,11 +219,11 @@ fn cave_generator() -> WorldGenerator {
 /// GOLDEN (the caves step): chunks of the third frozen file in the caves' band, each holding
 /// cave air (checked). Same rules as [`GOLDEN`].
 const CAVE_GOLDEN: &[((i32, i32, i32), u64)] = &[
-    ((0, -2, 0), 0xF5986E2E95008B84),
-    ((0, -3, 0), 0x79EDCF2BABAF9BF7),
-    ((3, -3, -9), 0x53E84E97A73AEAD2),
-    ((-1, -2, -1), 0xF691DB3EBC85BC10),
-    ((2, -4, -2), 0xAED7CB91D8655212),
+    ((0, -2, 0), 0x9020A3BB448DA34B),
+    ((0, -3, 0), 0x5783262C1281F86A),
+    ((3, -3, -9), 0x1915F92C39E6078C),
+    ((-1, -2, -1), 0xCFC22F72C8E99699),
+    ((2, -4, -2), 0x21D3B9024F9EE53F),
 ];
 
 #[test]

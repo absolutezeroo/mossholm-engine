@@ -13,8 +13,10 @@ mod caves;
 mod features;
 
 pub use caves::{
-    CaveBand, CaveRegion, CaveSettings, CaveTerm, MAX_CAVE_CLEARANCE, MAX_CAVE_TAPER,
-    MAX_CAVE_TERMS, MIN_CAVE_WAVELENGTH, cave_floor,
+    CaveBand, CaveBiome, CaveClimate, CaveCover, CaveDepth, CavePatches, CaveRegion, CaveScatter,
+    CaveSettings, CaveSurface, CaveTerm, MAX_CAVE_BIOMES, MAX_CAVE_CLEARANCE, MAX_CAVE_DEPTH,
+    MAX_CAVE_SCATTERS, MAX_CAVE_TAPER, MAX_CAVE_TERMS, MAX_GLOW_CHANCE, MIN_CAVE_WAVELENGTH,
+    cave_floor,
 };
 pub use features::{
     Crown, FeatureSettings, GRID_CELLS, Groves, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT,
@@ -116,6 +118,9 @@ impl WorldgenSettings {
         for biome in &mut settings.biomes {
             biome.top = canonical(&biome.top);
             biome.filler = canonical(&biome.filler);
+        }
+        if let Some(caves) = &mut settings.caves {
+            caves.canonicalize(&canonical);
         }
         settings.features.canonicalize(canonical);
         settings
@@ -394,7 +399,7 @@ pub fn validate_worldgen(
     features::validate_features(&settings.features, &settings.biomes, registry, &mut errors);
     if let Some(caves) = &settings.caves {
         let floor = cave_floor(settings.bedrock.as_ref().map(|b| b.max_layers));
-        caves::validate_caves(caves, floor, &mut errors);
+        caves::validate_caves(caves, floor, registry, &mut errors);
     }
     errors
 }

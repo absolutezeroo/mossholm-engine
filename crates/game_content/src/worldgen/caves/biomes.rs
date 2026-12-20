@@ -1,0 +1,239 @@
+//! Cave biomes (`caves.biomes`, caves step C6 of `docs/specs/caves.md`): what a cave looks like
+//! where it is, never its shape. A cave cell's biome is the one whose climate point is nearest
+//! the column's (temperature, humidity) among those whose depth window (blocks below the
+//! column's top) holds the cell; none: the plain cave, bare rock. A biome covers the floor and
+//! the ceiling (the solid cell under or over cave air) with its blocks, in patches if it says
+//! so, and scatters blocks over them (glowing crystals). Only full opaque cubes: a covered cell
+//! stays rock to everything that reads rock (supports, light, sight).
+
+use std::collections::BTreeSet;
+
+use game_voxel::{ALL_FACES, BlockRegistry, Emission, is_valid_name};
+use serde::Deserialize;
+
+use super::super::{NoiseSettings, check_noise};
+use crate::ContentError;
+
+/// At most this many cave biomes: the generator picks among them at every cave surface cell.
+pub const MAX_CAVE_BIOMES: usize = 16;
+/// At most this many scatters per biome.
+pub const MAX_CAVE_SCATTERS: usize = 8;
+/// The deepest a depth window reaches, in blocks below the column's top.
+pub const MAX_CAVE_DEPTH: i32 = 1024;
+/// The highest chance of a scatter whose block emits light: every glowing cell costs the
+/// client's light engine (ADR 0042), so glow stays sparse.
+pub const MAX_GLOW_CHANCE: f32 = 0.02;
+const _: () = assert!(MAX_CAVE_BIOMES == 16 && MAX_CAVE_SCATTERS == 8 && MAX_CAVE_DEPTH == 1024);
+
+/// One cave biome.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CaveBiome {
+    /// `namespace:path`, unique among cave biomes.
+    pub name: String,
+    pub climate: CaveClimate,
+    /// The blocks below the column's top where the biome may be: `min` to `max`.
+    pub depth: CaveDepth,
+    /// The solid cell under cave air.
+    #[serde(default)]
+    pub floor: Option<CaveCover>,
+    /// The solid cell over cave air.
+    #[serde(default)]
+    pub ceiling: Option<CaveCover>,
+    /// Blocks scattered over the floor or the ceiling, replacing the cover there.
+    #[serde(default)]
+    pub scatter: Vec<CaveScatter>,
+}
+
+/// A climate point, read against the column's temperature and humidity.
+#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CaveClimate {
+    pub temperature: f32,
+    pub humidity: f32,
+}
+
+/// A depth window below the column's top, in blocks.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CaveDepth {
+    pub min: i32,
+    pub max: i32,
+}
+
+/// A block covering a cave surface, everywhere or in patches.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CaveCover {
+    /// A full opaque cube, by full state key.
+    pub block: String,
+    /// Only where this 2D noise is above its threshold; `None`: everywhere.
+    #[serde(default)]
+    pub patches: Option<CavePatches>,
+}
+
+/// A 2D noise making soft-edged patches.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CavePatches {
+    pub noise: NoiseSettings,
+    /// -1 to 1.
+    pub threshold: f32,
+}
+
+/// A block scattered over a cave surface with a chance per cell.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CaveScatter {
+    /// A full opaque cube, by full state key.
+    pub block: String,
+    pub on: CaveSurface,
+    /// 0 to 1; at most 0.02 for a block that emits light.
+    pub chance: f32,
+    /// Name hashed into the seed for this scatter's cells: unique among every salt of the file.
+    pub salt: String,
+}
+
+/// A cave surface.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaveSurface {
+    Floor,
+    Ceiling,
+}
+
+/// The salts of the biomes (patch noises and scatters), with their paths.
+pub(super) fn salts(biomes: &[CaveBiome]) -> Vec<(String, &String)> {
+    let mut salts = Vec::new();
+    for (i, biome) in biomes.iter().enumerate() {
+        for (field, cover) in [("floor", &biome.floor), ("ceiling", &biome.ceiling)] {
+            if let Some(patches) = cover.as_ref().and_then(|cover| cover.patches.as_ref()) {
+                salts.push((
+                    format!("caves.biomes[{i}].{field}.patches.noise.salt"),
+                    &patches.noise.salt,
+                ));
+            }
+        }
+        for (j, scatter) in biome.scatter.iter().enumerate() {
+            salts.push((
+                format!("caves.biomes[{i}].scatter[{j}].salt"),
+                &scatter.salt,
+            ));
+        }
+    }
+    salts
+}
+
+/// Every block name of the biomes, for `with_canonical_blocks`.
+pub(super) fn canonicalize(biomes: &mut [CaveBiome], canonical: &impl Fn(&str) -> String) {
+    for biome in biomes {
+        for cover in [&mut biome.floor, &mut biome.ceiling].into_iter().flatten() {
+            cover.block = canonical(&cover.block);
+        }
+        for scatter in &mut biome.scatter {
+            scatter.block = canonical(&scatter.block);
+        }
+    }
+}
+
+/// Pushes every violation of the biomes' rules (salts are checked with the file's others).
+pub(super) fn validate(
+    biomes: &[CaveBiome],
+    registry: &BlockRegistry,
+    errors: &mut Vec<ContentError>,
+) {
+    let push = |errors: &mut Vec<ContentError>, at: String, expected: &'static str| {
+        errors.push(ContentError::OutOfRange { at, expected });
+    };
+    // A full opaque cube known to the registry; whether it emits light.
+    let cube = |errors: &mut Vec<ContentError>, at: String, name: &String| -> bool {
+        match registry.id_of(name) {
+            None => {
+                errors.push(ContentError::UnknownBlock {
+                    at,
+                    name: name.clone(),
+                });
+                false
+            }
+            Some(id) => {
+                if registry.occluded_faces(id) != ALL_FACES {
+                    push(
+                        errors,
+                        at,
+                        "a full opaque cube (it stays rock to supports, light and sight)",
+                    );
+                }
+                registry.emission(id) != Emission::NONE
+            }
+        }
+    };
+    if biomes.len() > MAX_CAVE_BIOMES {
+        push(errors, "caves.biomes".into(), "at most 16 cave biomes");
+    }
+    let mut names = BTreeSet::new();
+    for (i, biome) in biomes.iter().enumerate() {
+        let at = |what: &str| format!("caves.biomes[{i}].{what}");
+        if !is_valid_name(&biome.name) {
+            errors.push(ContentError::InvalidId {
+                at: at("name"),
+                name: biome.name.clone(),
+            });
+        } else if !names.insert(biome.name.as_str()) {
+            errors.push(ContentError::DuplicateId {
+                at: at("name"),
+                name: biome.name.clone(),
+            });
+        }
+        if !(biome.climate.temperature.is_finite() && biome.climate.humidity.is_finite()) {
+            push(errors, at("climate"), "finite numbers");
+        }
+        let depth = biome.depth;
+        if !(0 <= depth.min && depth.min <= depth.max && depth.max <= MAX_CAVE_DEPTH) {
+            push(
+                errors,
+                at("depth"),
+                "0 <= min <= max <= 1024 blocks below the top",
+            );
+        }
+        for (field, cover) in [("floor", &biome.floor), ("ceiling", &biome.ceiling)] {
+            let Some(cover) = cover else {
+                continue;
+            };
+            cube(errors, at(&format!("{field}.block")), &cover.block);
+            if let Some(patches) = &cover.patches {
+                check_noise(
+                    errors,
+                    |what| at(&format!("{field}.patches.noise.{what}")),
+                    &patches.noise,
+                );
+                if !(patches.threshold.is_finite() && (-1.0..=1.0).contains(&patches.threshold)) {
+                    push(
+                        errors,
+                        at(&format!("{field}.patches.threshold")),
+                        "a number from -1 to 1",
+                    );
+                }
+            }
+        }
+        if biome.scatter.len() > MAX_CAVE_SCATTERS {
+            push(errors, at("scatter"), "at most 8 scatters");
+        }
+        for (j, scatter) in biome.scatter.iter().enumerate() {
+            let at = |what: &str| at(&format!("scatter[{j}].{what}"));
+            let glows = cube(errors, at("block"), &scatter.block);
+            let chance = scatter.chance;
+            if !(chance.is_finite() && (0.0..=1.0).contains(&chance)) {
+                push(errors, at("chance"), "a number from 0 to 1");
+            } else if glows && chance > MAX_GLOW_CHANCE {
+                push(
+                    errors,
+                    at("chance"),
+                    "at most 0.02 for a block that emits light",
+                );
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -191,7 +191,11 @@ impl WorldGenerator {
             surface_depth: settings.surface_depth,
             biome_names: settings.biomes.iter().map(|b| b.name.clone()).collect(),
             features,
-            caves: settings.caves.as_ref().map(|caves| Caves::new(seed, caves)),
+            caves: settings
+                .caves
+                .as_ref()
+                .map(|caves| Caves::new(seed, caves, registry))
+                .transpose()?,
             anchors: ColumnCache::default(),
             views: ColumnCache::default(),
         })
@@ -388,8 +392,14 @@ impl WorldGenerator {
             let origin = pos.block(LocalPos::default());
             features.paste(view, origin.x, origin.y, origin.z, &mut blocks);
         }
-        if let Some(cave) = cave {
-            cave.carve(pos.block(LocalPos::default()), &mut blocks);
+        if let (Some(caves), Some(cave)) = (&self.caves, cave) {
+            caves.apply(
+                cave,
+                pos.block(LocalPos::default()),
+                columns,
+                &mut blocks,
+                true,
+            );
         }
         ChunkStorage::from_fn(|at| blocks[at.index()])
     }

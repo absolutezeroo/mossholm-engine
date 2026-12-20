@@ -22,12 +22,13 @@
 //!
 //! Only `+ − × ÷`, `abs`, `min`/`max` and comparisons.
 
-use game_content::{CaveSettings, CaveTerm};
-use game_voxel::{BlockId, CHUNK_SIZE, ChunkPos, LocalPos};
+use game_content::{CaveSettings, CaveSurface, CaveTerm};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, LocalPos};
 
-use crate::column::{COLUMNS, ColumnData};
+use crate::column::{COLUMNS, Column, ColumnData};
 use crate::density::{CELL_XZ, CELL_Y, DensityNoise, Lattice, LatticeColumn};
 use crate::noise::Noise2d;
+use crate::{WorldGenError, block_id, hash};
 
 /// Rounding margin of the proofs: an interpolated value may leave its corners' range by a few
 /// ulps, far less than this.
@@ -38,10 +39,34 @@ const NODES: usize = (CHUNK_SIZE / CELL_XZ + 1) as usize;
 
 /// The caves of a generator, resolved.
 pub(crate) struct Caves {
+    seed: u64,
+    /// Cave biomes (step C6); none: bare rock, and no cell outside a chunk matters.
+    biomes: Box<[Biome]>,
     bottom: i32,
     clearance: i32,
     region: Option<(Noise2d, f32)>,
     terms: Box<[Term]>,
+}
+
+/// A cave biome, resolved.
+struct Biome {
+    climate: (f32, f32),
+    depth: (i32, i32),
+    floor: Option<Cover>,
+    ceiling: Option<Cover>,
+    scatter: Box<[Scatter]>,
+}
+
+struct Cover {
+    block: BlockId,
+    patches: Option<(Noise2d, f32)>,
+}
+
+struct Scatter {
+    block: BlockId,
+    on: CaveSurface,
+    chance: f32,
+    salt: u64,
 }
 
 enum Term {
@@ -91,7 +116,56 @@ pub(crate) struct CaveChunk {
 }
 
 impl Caves {
-    pub(crate) fn new(seed: u64, settings: &CaveSettings) -> Self {
+    /// `registry` resolves the biomes' blocks (validated by `game_content`: a name it lacks is
+    /// `WorldGenError::MissingBlock`).
+    pub(crate) fn new(
+        seed: u64,
+        settings: &CaveSettings,
+        registry: &BlockRegistry,
+    ) -> Result<Self, WorldGenError> {
+        let cover =
+            |cover: &Option<game_content::CaveCover>| -> Result<Option<Cover>, WorldGenError> {
+                cover
+                    .as_ref()
+                    .map(|cover| {
+                        Ok(Cover {
+                            block: block_id(registry, &cover.block)?,
+                            patches: cover
+                                .patches
+                                .as_ref()
+                                .map(|p| (Noise2d::new(seed, &p.noise), p.threshold)),
+                        })
+                    })
+                    .transpose()
+            };
+        let biomes = settings
+            .biomes
+            .iter()
+            .map(|biome| {
+                Ok(Biome {
+                    climate: (biome.climate.temperature, biome.climate.humidity),
+                    depth: (biome.depth.min, biome.depth.max),
+                    floor: cover(&biome.floor)?,
+                    ceiling: cover(&biome.ceiling)?,
+                    scatter: biome
+                        .scatter
+                        .iter()
+                        .map(|scatter| {
+                            Ok(Scatter {
+                                block: block_id(registry, &scatter.block)?,
+                                on: scatter.on,
+                                chance: scatter.chance,
+                                salt: hash::salt(&scatter.salt),
+                            })
+                        })
+                        .collect::<Result<_, WorldGenError>>()?,
+                })
+            })
+            .collect::<Result<_, WorldGenError>>()?;
+        Ok(Self::shapes(seed, settings, biomes))
+    }
+
+    fn shapes(seed: u64, settings: &CaveSettings, biomes: Box<[Biome]>) -> Self {
         let terms = settings
             .terms
             .iter()
@@ -141,6 +215,8 @@ impl Caves {
             })
             .collect();
         Self {
+            seed,
+            biomes,
             bottom: settings.band.bottom,
             clearance: settings.band.clearance,
             region: settings
@@ -166,7 +242,10 @@ impl Caves {
         prove: bool,
     ) -> Option<CaveChunk> {
         let origin = pos.block(LocalPos::default());
-        let (y_min, y_max) = (origin.y, origin.y + CHUNK_SIZE - 1);
+        // With cave biomes, the cells one above and below the chunk matter too: a floor or a
+        // ceiling in this chunk may face cave air in the next.
+        let reach = i32::from(!self.biomes.is_empty());
+        let (y_min, y_max) = (origin.y - reach, origin.y + CHUNK_SIZE - 1 + reach);
         // The band first: a chunk no column of which reaches it costs no noise at all.
         let in_band = columns.shapes.iter().any(|shape| {
             y_min.max(self.bottom) <= y_max.min(shape.band_bottom() - 1 - self.clearance)
@@ -229,6 +308,108 @@ impl Caves {
         (!prove || chunk.may_open()).then_some(chunk)
     }
 
+    /// Writes a chunk's caves into its terrain `blocks` (the chunk at `origin`, the terrain and
+    /// trees already there): the air of `chunk`'s field, then each cave biome's covers and
+    /// scatters on the floors (a solid cell under cave air) and ceilings (over cave air) it
+    /// makes, read from the field one cell beyond the chunk. A cell both floor and ceiling is a
+    /// floor. `skip_closed` as [`CaveChunk::field`].
+    pub(crate) fn apply(
+        &self,
+        chunk: &CaveChunk,
+        origin: BlockPos,
+        columns: &ColumnData,
+        blocks: &mut [BlockId],
+        skip_closed: bool,
+    ) {
+        let field = chunk.field(origin, skip_closed);
+        CaveChunk::write_air(&field, blocks);
+        if self.biomes.is_empty() {
+            return;
+        }
+        for (i, &bits) in field.iter().enumerate() {
+            let Some(column) = columns.columns.get(i).filter(|_| bits != 0) else {
+                continue;
+            };
+            let (dx, dz) = (
+                (i % CHUNK_SIZE as usize) as i32,
+                (i / CHUNK_SIZE as usize) as i32,
+            );
+            let (x, z) = (origin.x + dx, origin.z + dz);
+            for dy in 0..CHUNK_SIZE as usize {
+                // The cell's bit, and those of the cells above and below it.
+                let bit = dy + 1;
+                let index = i + dy * COLUMNS;
+                if bits >> bit & 1 != 0 || blocks.get(index).is_none_or(|b| *b == BlockId::AIR) {
+                    continue;
+                }
+                let surface = if bits >> (bit + 1) & 1 != 0 {
+                    CaveSurface::Floor
+                } else if bits >> (bit - 1) & 1 != 0 {
+                    CaveSurface::Ceiling
+                } else {
+                    continue;
+                };
+                let y = origin.y + dy as i32;
+                if let Some(block) = self
+                    .biome_at(column, y)
+                    .and_then(|biome| self.surface_block(biome, surface, x, y, z))
+                    && let Some(cell) = blocks.get_mut(index)
+                {
+                    *cell = block;
+                }
+            }
+        }
+    }
+
+    /// The cave biome of cell `y` of `column`: the nearest climate point among the biomes whose
+    /// depth window (below the column's top) holds it; on a tie, the first listed.
+    fn biome_at(&self, column: &Column, y: i32) -> Option<&Biome> {
+        let depth = column.height - y;
+        let (t, h) = (column.climate.temperature, column.climate.humidity);
+        let mut best: Option<(f32, &Biome)> = None;
+        for biome in self.biomes.iter() {
+            if !(biome.depth.0..=biome.depth.1).contains(&depth) {
+                continue;
+            }
+            let (dt, dh) = (biome.climate.0 - t, biome.climate.1 - h);
+            let distance = dt * dt + dh * dh;
+            if best.is_none_or(|(nearest, _)| distance < nearest) {
+                best = Some((distance, biome));
+            }
+        }
+        best.map(|(_, biome)| biome)
+    }
+
+    /// What `biome` puts on cell `(x, y, z)` of a cave `surface`: a scatter's block where its
+    /// hash falls under its chance (the first that does), else the surface's cover where its
+    /// patches allow, else nothing (the rock stays).
+    fn surface_block(
+        &self,
+        biome: &Biome,
+        surface: CaveSurface,
+        x: i32,
+        y: i32,
+        z: i32,
+    ) -> Option<BlockId> {
+        for scatter in biome.scatter.iter().filter(|scatter| scatter.on == surface) {
+            let cell = hash::column(self.seed, scatter.salt, x, z) ^ u64::from(y as u32);
+            // 24 bits: exact in `f32`, in [0, 1).
+            let roll = (hash::splitmix64(cell) >> 40) as f32 / 16_777_216.0;
+            if roll < scatter.chance {
+                return Some(scatter.block);
+            }
+        }
+        let cover = match surface {
+            CaveSurface::Floor => biome.floor.as_ref(),
+            CaveSurface::Ceiling => biome.ceiling.as_ref(),
+        }?;
+        let patched = cover
+            .patches
+            .as_ref()
+            .is_none_or(|(noise, threshold)| noise.sample(x, z) > *threshold);
+        patched.then_some(cover.block)
+    }
+
     /// The region noise interpolated at each block column of the chunk column whose corner is
     /// `(x0, z0)`, from its 9 × 9 node columns, with the threshold; `None` without a region.
     fn region_values(&self, x0: i32, z0: i32) -> Option<(Vec<f32>, f32)> {
@@ -281,22 +462,37 @@ impl CaveChunk {
         lo <= hi && self.terms.iter().any(|term| term.may_open(cx, cz, lo, hi))
     }
 
-    /// Writes cave air into `blocks` (the chunk at `origin`, indexed like `LocalPos::index`),
-    /// skipping the lattice cells their proof closes: part of the output (sound proofs change
-    /// nothing, tested against [`Self::carve_everywhere`]; a proof change once caves ship is a
-    /// `GENERATOR_VERSION` bump).
-    pub(crate) fn carve(&self, origin: game_voxel::BlockPos, blocks: &mut [BlockId]) {
-        self.carve_cells(origin, blocks, true);
+    /// The cave air of every block column over the chunk at `origin` and one cell beyond it
+    /// up and down: bit `y - origin.y + 1` of entry `x + 32 z`. Cells their proof closes are
+    /// skipped when `skip_closed`: part of the output (sound proofs change nothing, tested
+    /// with `skip_closed` false; a proof change once caves ship is a `GENERATOR_VERSION` bump).
+    pub(crate) fn field(&self, origin: BlockPos, skip_closed: bool) -> Vec<u64> {
+        let mut field = vec![0_u64; COLUMNS];
+        self.field_cells(origin, &mut field, skip_closed);
+        field
     }
 
-    /// The same, evaluating the field in every cell: the reference the proofs are tested
-    /// against.
+    /// Cave air written into `blocks` (the chunk at `origin`) from `field`.
+    pub(crate) fn write_air(field: &[u64], blocks: &mut [BlockId]) {
+        for (i, &bits) in field.iter().enumerate() {
+            // Bits 1 to 32: the chunk's own cells.
+            for dy in 0..CHUNK_SIZE as usize {
+                if bits >> (dy + 1) & 1 != 0
+                    && let Some(cell) = blocks.get_mut(i + dy * COLUMNS)
+                {
+                    *cell = BlockId::AIR;
+                }
+            }
+        }
+    }
+
+    /// The same, evaluating the field in every cell: the reference of the proofs.
     #[cfg(test)]
-    pub(crate) fn carve_everywhere(&self, origin: game_voxel::BlockPos, blocks: &mut [BlockId]) {
-        self.carve_cells(origin, blocks, false);
+    pub(crate) fn carve_everywhere(&self, origin: BlockPos, blocks: &mut [BlockId]) {
+        Self::write_air(&self.field(origin, false), blocks);
     }
 
-    fn carve_cells(&self, origin: game_voxel::BlockPos, blocks: &mut [BlockId], skip_closed: bool) {
+    fn field_cells(&self, origin: BlockPos, field: &mut [u64], skip_closed: bool) {
         let noises: usize = self.terms.iter().map(TermLattices::noises).sum();
         let mut buffers: Vec<LatticeColumn> =
             (0..noises).map(|_| LatticeColumn::default()).collect();
@@ -359,9 +555,9 @@ impl CaveChunk {
                     }
                 }
                 if open && !keep {
-                    let index = i + (y - origin.y) as usize * COLUMNS;
-                    if let Some(cell) = blocks.get_mut(index) {
-                        *cell = BlockId::AIR;
+                    // `y` is within one cell of the chunk: bit 0 to 33.
+                    if let Some(bits) = field.get_mut(i) {
+                        *bits |= 1 << (y - origin.y + 1);
                     }
                 }
             }

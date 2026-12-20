@@ -45,10 +45,13 @@ pub const GAME_BLOCK_FILES: &[(&str, &str)] = embed!("mossholm_survival", "block
     "cobblestone_wall.ron",
     "copper_ore.ron",
     "dirt.ron",
+    "dripstone_block.ron",
+    "glow_crystal.ron",
     "gold_ore.ron",
     "grass_block.ron",
     "gravel.ron",
     "iron_ore.ron",
+    "moss_block.ron",
     "oak_leaves.ron",
     "oak_log.ron",
     "oak_log_slab.ron",
@@ -77,10 +80,13 @@ pub const GAME_APPEARANCE_FILES: &[(&str, &str)] = embed!("mossholm_survival", "
     "cobblestone_wall.ron",
     "copper_ore.ron",
     "dirt.ron",
+    "dripstone_block.ron",
+    "glow_crystal.ron",
     "gold_ore.ron",
     "grass_block.ron",
     "gravel.ron",
     "iron_ore.ron",
+    "moss_block.ron",
     "oak_leaves.ron",
     "oak_log.ron",
     "oak_log_slab.ron",
@@ -204,9 +210,9 @@ pub fn game_looks() -> crate::PackLooks<'static, &'static str> {
     }
 }
 
-/// A `worldgen.ron` text without its `features` section (the shipped oaks of step W5), for
-/// tests that build their own features or rename the file's names. The section is the last
-/// field: everything from it to the closing parenthesis goes.
+/// A `worldgen.ron` text without its `features` section (the shipped oaks of step W5) and what
+/// follows it (the shipped caves), for tests that build their own or rename the file's names:
+/// everything from `features` to the closing parenthesis goes.
 #[must_use]
 pub fn worldgen_without_features(worldgen: &str) -> String {
     let start = worldgen.find("    features: (");

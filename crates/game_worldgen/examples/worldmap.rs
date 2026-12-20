@@ -691,15 +691,15 @@ mod census_tests {
         .unwrap();
         let run = || {
             let generator = WorldGenerator::new(42, &settings, &registry).unwrap();
-            census(&generator, (0, 0), 1, (-5, -3)).unwrap()
+            census(&generator, (0, 0), 1, (-11, -9)).unwrap()
         };
         let text = run();
         // 3 layers of 3 × 3 chunk columns.
         assert!(text.contains("total 27 chunks"), "{text}");
-        // Deep stone at layer -5: every chunk uniform.
+        // Deep stone at layer -11, under the caves: every chunk uniform.
         assert!(
             text.lines()
-                .any(|l| l.trim_start().starts_with("-5") && l.contains("100.0%")),
+                .any(|l| l.trim_start().starts_with("-11") && l.contains("100.0%")),
             "{text}"
         );
         let numbers = |t: &str| {

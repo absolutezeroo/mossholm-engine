@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 2,
+    version: 3,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // Solid terrain below the surface layers.
@@ -122,4 +122,90 @@
             ),
         ],
     ),
+    // Caves (ADR 0015 caves amendment, plan docs/specs/caves.md): carved after the surface
+    // layers, below each column's own terrain (sealed from above: a column's top never
+    // changes). Format and every rule: crates/game_content/src/worldgen/caves.rs. Preview:
+    // `cargo run --release -p game_worldgen --example worldmap -- --layer slice --y -40
+    // --scale 1`, and `--census 12` for the chunks they cost.
+    caves: Some((
+        // From y -240 up to 8 blocks under each column's own terrain band.
+        band: (bottom: -240, clearance: 8),
+        // Whole regions without caves stay plain stone (cheap uniform chunks).
+        region: Some((
+            noise: (salt: "mossholm_survival:cave_region", period: 640.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+            threshold: 0.05,
+        )),
+        terms: [
+            // Spaghetti: long horizontal tunnels a few blocks wide.
+            tunnels(
+                a: (salt: "mossholm_survival:tunnel_a", period: 112.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+                b: (salt: "mossholm_survival:tunnel_b", period: 112.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+                y_scale: 2.0,
+                width: 0.075,
+            ),
+            // Thin noodles, in patches.
+            noodles(
+                a: (salt: "mossholm_survival:noodle_a", period: 64.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
+                b: (salt: "mossholm_survival:noodle_b", period: 64.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
+                gate: (salt: "mossholm_survival:noodle_gate", period: 256.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
+                gate_threshold: 0.25,
+                y_scale: 1.5,
+                width: 0.045,
+            ),
+            // Large cavities, wider than tall, growing to full size 80 blocks under the band's top.
+            chambers(
+                noise: (salt: "mossholm_survival:chambers", period: 192.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+                y_scale: 1.5,
+                threshold: 0.32,
+                taper: 80,
+            ),
+            // Rock columns and ribs left standing in them.
+            pillars(
+                noise: (salt: "mossholm_survival:pillars", period: 40.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
+                y_scale: 0.25,
+                threshold: 0.55,
+            ),
+        ],
+        // Nearest climate point among the biomes whose depth window (blocks below the column's
+        // top) holds the cell; none: bare rock.
+        biomes: [
+            (
+                // Moss carpets under humid lands.
+                name: "mossholm_survival:mossy_caves",
+                climate: (temperature: 0.0, humidity: 0.3),
+                depth: (min: 12, max: 120),
+                floor: Some((
+                    block: "mossholm_survival:moss_block",
+                    patches: Some((
+                        noise: (salt: "mossholm_survival:moss_patches", period: 20.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
+                        threshold: -0.15,
+                    )),
+                )),
+            ),
+            (
+                // Warm dripstone under dry lands, on floors and ceilings.
+                name: "mossholm_survival:dripstone_caves",
+                climate: (temperature: 0.45, humidity: -0.3),
+                depth: (min: 16, max: 200),
+                floor: Some((block: "mossholm_survival:dripstone_block")),
+                ceiling: Some((
+                    block: "mossholm_survival:dripstone_block",
+                    patches: Some((
+                        noise: (salt: "mossholm_survival:dripstone_patches", period: 28.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
+                        threshold: 0.0,
+                    )),
+                )),
+            ),
+            (
+                // Deep down, violet crystals glowing in the rock.
+                name: "mossholm_survival:crystal_caves",
+                climate: (temperature: -0.2, humidity: 0.0),
+                depth: (min: 80, max: 1024),
+                scatter: [
+                    (block: "mossholm_survival:glow_crystal", on: ceiling, chance: 0.015, salt: "mossholm_survival:ceiling_crystals"),
+                    (block: "mossholm_survival:glow_crystal", on: floor, chance: 0.008, salt: "mossholm_survival:floor_crystals"),
+                ],
+            ),
+        ],
+    )),
 )

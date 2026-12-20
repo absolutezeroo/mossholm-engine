@@ -615,10 +615,13 @@ mod tests {
                 "mossholm_survival:cobblestone_wall",
                 "mossholm_survival:copper_ore",
                 "mossholm_survival:dirt",
+                "mossholm_survival:dripstone_block",
+                "mossholm_survival:glow_crystal",
                 "mossholm_survival:gold_ore",
                 "mossholm_survival:grass_block",
                 "mossholm_survival:gravel",
                 "mossholm_survival:iron_ore",
+                "mossholm_survival:moss_block",
                 // Oriented since step B1-9: one id per axis, `y` the default (placeable) one.
                 "mossholm_survival:oak_leaves",
                 "mossholm_survival:oak_log[axis=x]",

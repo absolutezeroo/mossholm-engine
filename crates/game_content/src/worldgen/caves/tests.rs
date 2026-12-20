@@ -44,12 +44,8 @@ const CAVES: &str = r#"
 
 /// The shipped file with `section` added before its closing parenthesis.
 fn with_section(section: &str) -> String {
-    let end = CORE_WORLDGEN.rfind(')').unwrap();
-    format!(
-        "{}{section}{}",
-        &CORE_WORLDGEN[..end],
-        &CORE_WORLDGEN[end..]
-    )
+    // Its own trees and caves (the last sections) out, then this section in.
+    crate::test_support::worldgen_with_features(CORE_WORLDGEN, section)
 }
 
 fn caves() -> WorldgenSettings {
@@ -75,7 +71,8 @@ fn terms(settings: &mut WorldgenSettings) -> &mut Vec<CaveTerm> {
 
 #[test]
 fn a_file_without_caves_has_none_and_a_cave_section_loads() {
-    let plain = load_worldgen(CORE_WORLDGEN, &shipped_registry()).unwrap();
+    let bare = crate::test_support::worldgen_without_features(CORE_WORLDGEN);
+    let plain = load_worldgen(&bare, &shipped_registry()).unwrap();
     assert_eq!(plain.caves, None);
     let settings = caves();
     let caves = settings.caves.as_ref().unwrap();

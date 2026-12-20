@@ -14,6 +14,13 @@ use serde::Deserialize;
 use super::{NoiseSettings, check_noise};
 use crate::ContentError;
 
+mod biomes;
+
+pub use biomes::{
+    CaveBiome, CaveClimate, CaveCover, CaveDepth, CavePatches, CaveScatter, CaveSurface,
+    MAX_CAVE_BIOMES, MAX_CAVE_DEPTH, MAX_CAVE_SCATTERS, MAX_GLOW_CHANCE,
+};
+
 /// At most this many terms: the generator samples each term's noises for every cave chunk.
 pub const MAX_CAVE_TERMS: usize = 8;
 /// A term's finest octave is at least this many blocks long, vertically scaled: the lattice
@@ -45,6 +52,9 @@ pub struct CaveSettings {
     /// Caves only where this noise is above its threshold; `None`: everywhere in the band.
     pub region: Option<CaveRegion>,
     pub terms: Vec<CaveTerm>,
+    /// What caves look like by depth and climate (step C6); none: bare rock everywhere.
+    #[serde(default)]
+    pub biomes: Vec<CaveBiome>,
 }
 
 /// Where caves may be in each column: from `bottom` up to `clearance` blocks below the bottom
@@ -161,7 +171,16 @@ impl CaveSettings {
                 (format!("caves.terms[{i}].{kind}.{field}.salt"), &noise.salt)
             })
         });
-        region.into_iter().chain(terms).collect()
+        region
+            .into_iter()
+            .chain(terms)
+            .chain(biomes::salts(&self.biomes))
+            .collect()
+    }
+
+    /// These caves with every block name replaced through `canonical`.
+    pub(super) fn canonicalize(&mut self, canonical: &impl Fn(&str) -> String) {
+        biomes::canonicalize(&mut self.biomes, canonical);
     }
 }
 
@@ -180,7 +199,12 @@ fn finest_wavelength(noise: &NoiseSettings, y_scale: f32) -> Option<f32> {
 /// Pushes every violation of the caves' rules onto `errors` (salts are checked by
 /// `validate_worldgen` with the file's others). `floor` is the lowest y a cave may reach: above
 /// the bedrock layers when the file has a floor.
-pub(super) fn validate_caves(caves: &CaveSettings, floor: i32, errors: &mut Vec<ContentError>) {
+pub(super) fn validate_caves(
+    caves: &CaveSettings,
+    floor: i32,
+    registry: &game_voxel::BlockRegistry,
+    errors: &mut Vec<ContentError>,
+) {
     let band = caves.band;
     if !(floor..WORLD_MAX_Y).contains(&band.bottom) {
         push(
@@ -296,6 +320,7 @@ pub(super) fn validate_caves(caves: &CaveSettings, floor: i32, errors: &mut Vec<
             "at least one term that carves (tunnels, noodles or chambers)",
         );
     }
+    biomes::validate(&caves.biomes, registry, errors);
 }
 
 fn push(errors: &mut Vec<ContentError>, at: String, expected: &'static str) {

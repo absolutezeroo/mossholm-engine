@@ -235,17 +235,17 @@ mod tests {
     fn the_core_block_textures_load() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
         let textures = load_block_textures(content).unwrap();
-        // 20 shipped, 16 of them used by blocks (not clay, snow and water, which no block uses
-        // yet, nor grass_block_side_overlay, only overlaid), plus the missing-texture layer and
-        // the grass sides' overlaid layer.
-        assert_eq!(textures.layer_count(), 18);
+        // 20 shipped, 17 of them used by blocks (not clay and water, which no block uses yet,
+        // nor grass_block_side_overlay, only overlaid), plus the missing-texture layer and the
+        // grass sides' overlaid layer.
+        assert_eq!(textures.layer_count(), 19);
         assert_eq!(
             textures.layer_of("mossholm_survival:grass_block_side_overlay"),
             None
         );
         assert_eq!(
             textures.layer_of("mossholm_survival:dirt+mossholm_survival:grass_block_side_overlay"),
-            Some(17)
+            Some(18)
         );
     }
 

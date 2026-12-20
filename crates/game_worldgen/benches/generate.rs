@@ -139,7 +139,11 @@ fn new_caves() -> WorldGenerator {
     .iter()
     .map(|name| game_voxel::BlockDef {
         name: (*name).to_owned(),
-        flags: game_voxel::BlockFlags::SOLID,
+        flags: if *name == "mossholm:air" {
+            game_voxel::BlockFlags::default()
+        } else {
+            game_voxel::BlockFlags::SOLID.union(game_voxel::BlockFlags::OPAQUE)
+        },
         color: [0; 3],
     })
     .collect();

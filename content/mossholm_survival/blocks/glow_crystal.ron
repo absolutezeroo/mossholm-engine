@@ -1,0 +1,6 @@
+// Block `mossholm_survival:glow_crystal`. Format: `BlockEntry` in
+// crates/game_content/src/blocks.rs. A glowing crystal set in the walls of deep caves (the caves
+// step C6): a full cube emitting a soft violet light (ADR 0042), scattered sparsely (glow costs
+// the client's light engine: at most 2 % of a surface's cells). `color` is only the map colour;
+// the in-game look is in assets/blocks/glow_crystal.ron.
+(color: (176, 128, 236), components: [light(level: 11, color: (196, 150, 255))])

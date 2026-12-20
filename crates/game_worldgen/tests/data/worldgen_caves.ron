@@ -146,5 +146,31 @@
                 threshold: 0.55,
             ),
         ],
+        // Covers and scatters on floors and ceilings (step C6), with the test registry's
+        // blocks standing for moss, a cave ceiling and crystals.
+        biomes: [
+            (
+                name: "core:mossy_caves",
+                climate: (temperature: 0.0, humidity: 0.1),
+                depth: (min: 12, max: 200),
+                floor: Some((
+                    block: "mossholm_survival:grass_block",
+                    patches: Some((
+                        noise: (salt: "core:moss_patches", period: 24.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
+                        threshold: -0.2,
+                    )),
+                )),
+                ceiling: Some((block: "mossholm_survival:dirt")),
+                scatter: [
+                    (block: "mossholm_survival:sand", on: floor, chance: 0.05, salt: "core:cave_crystals"),
+                ],
+            ),
+            (
+                name: "core:deep_caves",
+                climate: (temperature: 0.4, humidity: -0.4),
+                depth: (min: 60, max: 1024),
+                floor: Some((block: "mossholm_survival:bedrock")),
+            ),
+        ],
     )),
 )

@@ -1,0 +1,9 @@
+// Appearance of `mossholm_survival:moss_block` (client side, ADR 0022). Format:
+// `AppearanceEntry` in crates/game_content/src/appearance.rs; a texture is a file of
+// assets/textures/blocks/. Provisional: the grass top's greyscale texture tinted moss green,
+// until the owner paints moss.
+(
+    textures: all("grass_block_top"),
+    tint: (faces: [up, down, north, south, east, west], color: "#5e8a3a"),
+    random_rotation: [up, down, north, south, east, west],
+)
