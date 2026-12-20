@@ -47,3 +47,4 @@ As long as an ADR is "Proposed", the decision is a recommendation: validate it (
 | 0039 | [The engine pack `mossholm` holds only built-ins, the game is the pack `mossholm_survival`](0039-engine-pack-mossholm-and-game-pack-mossholm-survival.md) | Accepted (amended 2026-12-19) |
 | 0040 | [Block tags are declared on blocks and merged as a union](0040-block-tags-are-declared-on-blocks-and-merged-as-a-union.md) | Accepted |
 | 0041 | [Blocks change state by a validated interact edit with an expected state](0041-blocks-change-state-by-a-validated-interact-edit-with-an-exp.md) | Accepted |
+| 0042 | [Light is computed by the client from blocks, the server sends only the open sky](0042-light-is-computed-by-the-client-from-blocks-the-server-sends.md) | Proposed |

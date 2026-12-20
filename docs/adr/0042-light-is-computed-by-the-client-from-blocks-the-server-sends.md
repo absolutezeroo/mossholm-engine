@@ -1,0 +1,93 @@
+---
+# Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
+status: Proposed
+date: 2026-12-20
+decision-makers: owner
+consulted: Claude (research `reports/Lumière des blocs et dynamique.md`, notes in `research_notes/Lumière des blocs et dynamique/`)
+---
+
+# ADR-0042: Light is computed by the client from blocks, the server sends only the open sky
+
+## Context and problem statement
+
+Roadmap step B4 adds light: blocks that glow (torches, lanterns, a lit furnace), sky light (caves dark, a day cycle later) and a light the player holds. ADR 0033 already names light among the block components, and ADR 0021 puts emission under rendering and opacity under physics; nothing computes, stores or draws light today. Light is the classic source of voxel engine bugs (leaks at chunk borders, removal cascades, chunks drawn dark while their light is pending, relight storms), and at this project's scale a wrong owner costs either bandwidth for every player or server work against ADR 0029's cost model. The question is who computes light, from what, where it lives and how it is drawn.
+
+The owner chose on 2026-12-20: **colored light** from the start, **smooth** light, a held light that is **purely visual** (the local player first, remote players with the held items of I3/I4), and a lit edit's **neighbour chunks may relight a frame or two late**.
+
+## Decision drivers
+
+- ADR 0029: the server's cost follows player activity; no server rule reads light today.
+- Exactness: no leak at a chunk border, no dependence on the order chunks arrive in, nothing to undo when a light goes out (the hard part of colored light).
+- The client's view (about ±128 blocks of a world 1,024 high) cannot see whether a column is open to the sky.
+- Frame time: the frame of an edit stays bounded; meshes keep merging where light is even.
+- One testable rule, shared by the client now and by the server when a rule first needs light.
+
+## Considered options
+
+1. **Client computes light statelessly in the mesh task; the server sends an open-sky mask per chunk.**
+2. **Server computes and stores light per chunk and sends it** (Minecraft, Luanti).
+3. **Client stores light per chunk and propagates it incrementally** (Starlight's design on the client).
+4. **Bevy point lights per emitter.**
+
+## Decision
+
+Chosen option: **1**, because a light of level 15 reaches at most 14 cells, less than half a 32-block chunk, and the mesher already waits for a chunk's 26 neighbours: the exact light of a chunk is a pure function of blocks the client already holds, computed from scratch, so leaks, removal and arrival order cannot go wrong. The server pays nothing for block light and sends only what the client cannot see.
+
+> Summary: in the context of block, sky and held light for a server of up to 1,000 players, facing the classic light engine bugs and a client that sees only part of each column, we choose a pure light function run by the client in its mesh task, with the open sky sent by the server, to get exact light at no server cost, accepting a light computation repeated by neighbouring mesh jobs, a fifth vertex attribute, and a protocol and content hash change.
+
+### The rule
+
+- **Channels**: block light in three channels (red, green, blue), each a level 0 to 15, and sky light, a level 0 to 15, kept apart. Each channel spreads on its own: a cell takes the largest of its neighbours' level minus one minus its own attenuation, a source its emission. Combined per channel by maximum, so a red and a blue torch make magenta where both reach. Sky light falls straight down without loss through cells that let it pass, then spreads like block light.
+- **Passing a face**: light crosses from a cell to its neighbour unless one of them occludes the shared face (the per-face `occludes` bits the meshers use, mixed cells as their parts together), never the `OPAQUE` flag: a bottom slab passes light sideways and up, a stair through its open quarter, fences and walls fully.
+- **Content** (engine vocabulary, ADR 0039; which block glows is game data): `light(level: 0..=15, color: (r, g, b))` per state (a lit furnace through its permutation, the color optional, white by default), compiled into each channel's emission; `attenuation(...)` for leaves, water, tinted glass, later. An unknown id or a placeholder emits nothing and blocks all light. A glowing face (a flame) is an appearance flag, drawn unshaded. Compiled into a light column per id, carried by the snapshot and the content hash (`CONTENT_HASH_VERSION` + 1).
+- **One function**: pure, integer, without Bevy, in `game_voxel`: the light of a region from its blocks, an "unknown" cell distinct from air (a missing neighbour is never air for light), below the world dark, above it open sky. It is the test oracle, the client's computation, and the server's when a rule first needs light (computed on demand around the cell, never stored, ADR 0029 and ADR 0038's "chunk loaded" trigger).
+
+### Who and where
+
+- **Client**: the mesh task computes the light of the region around the chunk (the chunk and 16 cells beyond each face, all inside the 27 chunks it holds) and bakes it into the vertices. Nothing is stored beyond what a display cache near the player needs (characters lit at their cell), sparse. Light is never persisted.
+- **Server**: computes no light. It sends, with each `ChunkData`, an **open-sky mask** (32 × 32 bits: sky reaches this chunk's top face at this column; one byte when uniform), and a sky update to the clients holding a column whose top changed above their view. The column tops come from the generator's column heights plus a per-chunk summary of edited columns kept with the chunk (the exact storage is decided at step L5, with the persistence review). Folded into the unreleased protocol version 14 if it is still unreleased then, else version + 1, with changelog and golden.
+- **Held light**: not in the light grid. A small uniform array of lights (at most 8: position, color, radius) evaluated per fragment by `toon_shade`; the local player's from the emission of what it holds (the selected block until items exist). Remote players' with the replicated held item (I3/I4). Never an input of a server rule.
+
+### Drawing
+
+- **Smooth**: each vertex carries the average of the light of the cells in front of its corner, as AO does, per channel. The quad's diagonal follows the combined brightness times AO.
+- **Vertex**: a fifth attribute, `Unorm8x4` (red, green, blue, sky), so 28 bytes per vertex (+16.7 %, superseding the 24-byte layout of ADR 0022's amendment of 2026-12-09). Bevy's mesh vertex shader forwards no such attribute: the terrain gets its own vertex shader (`MaterialExtension::vertex_shader`) and adds the attribute to the main pass's layout in `specialize`, leaving Bevy's prepass and shadow shaders unchanged (both verified in the Bevy 0.20.1 sources, `bevy_pbr` `extended_material.rs` and `prepass/mod.rs`; to be proved on the running client at step L4).
+- **Greedy meshing**: faces merge only when their four corners' light are equal too; the greedy-equals-naive proof extends to light.
+- **Shading**: `toon_shade` combines block light (color) and sky light through a ramp in `ToonLook`, before the toon bands; sky light also scales the ambient and sun terms (a cave is dark), and the day cycle is later one uniform on the sky channel (no relight, no traffic).
+- **Edits**: the edited chunk is remeshed in its frame, its light computed in the same job; the neighbour chunks whose light changed are queued on the asynchronous meshing queue, keeping their old mesh meanwhile (a `client.ron` tunable may make them synchronous).
+
+### Consequences
+
+- Positive: no server cost for block light; no light state to keep consistent, persist, migrate or repair after a content removal (ADR 0037); colored light without a removal algorithm; one oracle for every test.
+- Negative: a chunk's light is computed again by each neighbouring mesh job that reaches it; 4 more bytes per vertex; meshes merge less where light varies; a lit edit can change up to 8 chunks' meshes instead of 1; a light-blocking edit at a column top costs the server a sky update to the clients holding the column below.
+- What changes for agents or the code: `game_voxel` (the light function, the column, the meshers' light), `game_content` (components, snapshot, hash, report), `game_client` (mesh task, vertex layout and shader, toon ramp, held light), `game_protocol` / `game_server` (open-sky mask and update). INV to add: "light is derived, never stored on disk or sent except the open sky".
+
+### Confirmation
+
+- A proptest: the light the mesh task bakes equals the oracle over the same region, on random neighbourhoods with negative coordinates; greedy equals naive with random emitters; arrival order never changes a mesh.
+- **Measurement that revisits the decision**: at step L3, the region light on the bench fixtures plus a torch-dense one. If it more than doubles the median mesh job (today 0.36 to 1.76 ms in release on the `greedy` bench, the checkerboard 15 ms aside), the client keeps per-chunk sparse light instead (option 3), proven equal to the oracle, before L4.
+- `fly-bench` p95/p99 frame time and vertex memory with light on and off before L4 is merged.
+
+## Pros and cons of the options
+
+### 1. Client, stateless, open-sky mask from the server
+- Pro: exact by construction; nothing stored; no server cost; colored light costs computation only.
+- Con: repeated computation; sky needs the server's mask and its edit summary.
+
+### 2. Server computes, stores and sends
+- Pro: one authority, light ready for server rules.
+- Con: server work and memory per loaded chunk (against ADR 0029), 32 KiB of light per chunk for two channels, about 900 MiB for a radius-32 view on the client and bandwidth to every player, a format to persist and migrate (Minecraft relit every world on its 1.14.2 change).
+
+### 3. Client stores and propagates incrementally
+- Pro: each chunk computed once; the fastest relight (Starlight: 12 to 37 times faster edits than the old engine).
+- Con: state to keep consistent across borders, unloads and removals, the source of the classic bugs; colored removal is hard. Kept as the fallback the measurement may require, proven against the oracle.
+
+### 4. Bevy point lights per emitter
+- Pro: no meshing change.
+- Con: cost per fragment grows with overlapping lights, unshadowed lights shine through walls, 204 lights per view on WebGL 2; no sky light. Kept only for the held light's idea (a uniform array instead).
+
+## Open points and references
+
+- Steps: L0 (done: Bevy hooks verified, mesher baseline), L1 this ADR, L2 content, L3 light function and its measurement, L4 client block light, L5 open sky (server and protocol), L6 the local held light, L7 later (remote held light, day cycle, server light on demand).
+- Open: whether sky light loses a level through leaves and water (Minecraft Java does), decided when those blocks exist; the per-chunk edited-columns summary (L5).
+- Research: `reports/Lumière des blocs et dynamique.md`; ADR 0021, 0022, 0029, 0033, 0034, 0038, 0039.
