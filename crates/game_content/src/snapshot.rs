@@ -28,7 +28,7 @@ use game_voxel::Face;
 use game_voxel::{
     BlockDef, BlockFlags, BlockRegistry, BlockTagDef, BlockType, BlockTypeDef, Box16,
     CONNECTION_VARIANTS, CornerShapes, FaceSupport, Footprint, MAX_BLOCK_NAME_LEN,
-    MAX_BOXES_PER_SHAPE, MAX_PROPERTIES, MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN,
+    MAX_BOXES_PER_SHAPE, MAX_JOINS, MAX_PROPERTIES, MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN,
     MAX_STATES_PER_BLOCK, Need, PropertyDef, RegistryError, RowState, SUPPORT_FULL, SUPPORT_NONE,
     Shape, ShapeError, ShapeSet, StateShapes,
 };
@@ -62,6 +62,7 @@ pub(crate) struct ContentPreimage {
         Vec<[[u16; 2]; CONNECTION_VARIANTS]>,
         bool,
         Option<u8>,
+        Vec<String>,
     )>,
     rows: Vec<Option<(u16, u16)>>,
     shapes: Vec<Vec<([u8; 3], [u8; 3])>>,
@@ -107,6 +108,7 @@ impl ContentPreimage {
                         registry.type_connection_shapes(number).to_vec(),
                         registry.type_connects_full_faces(number),
                         registry.type_swing(number),
+                        registry.type_joins(number).to_vec(),
                     )
                 })
                 .collect(),
@@ -482,6 +484,12 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             1 => Some(reader.take::<u8>()?),
             tag => return Err(SnapshotError::BadOption(tag)),
         };
+        // ADR 0041: the groups its sides join, at most `MAX_JOINS` (the registry checks them).
+        let join_count = reader.len("groups a block type joins", MAX_JOINS)?;
+        let mut joins = Vec::with_capacity(join_count);
+        for _ in 0..join_count {
+            joins.push(reader.text()?);
+        }
         shape_refs = shape_refs
             .saturating_add(set_count.saturating_mul(2))
             .saturating_add(corner_count.saturating_mul(8))
@@ -494,6 +502,7 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             support_on,
             connects_full_faces,
             swing,
+            joins,
             ..BlockTypeDef::default()
         });
     }

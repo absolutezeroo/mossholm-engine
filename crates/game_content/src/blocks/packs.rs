@@ -93,6 +93,7 @@ fn check_tag_readers(
                         .filter_map(|name| name.strip_prefix('#'))
                         .collect(),
                     Component::Connects { group } => vec![group.as_str()],
+                    Component::Joins { groups } => groups.iter().map(String::as_str).collect(),
                     _ => Vec::new(),
                 };
                 for tag in named {

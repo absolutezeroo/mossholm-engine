@@ -538,6 +538,10 @@ fn type_report(
     if let Some(index) = def.swing {
         digest_input.extend_from_slice(&[1, index]);
     }
+    for group in &def.joins {
+        digest_input.extend_from_slice(group.as_bytes());
+        digest_input.push(0);
+    }
     // What its states need to stand (step B3-5a), each distinct need once.
     let needs: BTreeSet<String> = tally
         .states
@@ -709,6 +713,9 @@ fn type_def_len(
         + 1
         // The swung property (ADR 0041): an option of one byte.
         + if def.swing.is_some() { 2 } else { 1 }
+        // The groups its sides join (ADR 0041).
+        + varint_len(def.joins.len())
+        + def.joins.iter().map(|group| string_len(group)).sum::<usize>()
 }
 
 /// The preimage bytes of the shape tables (`content_hash::encode_shape_tables`).

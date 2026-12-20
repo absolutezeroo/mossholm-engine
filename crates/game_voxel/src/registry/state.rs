@@ -71,7 +71,14 @@ pub struct BlockTypeDef {
     /// in `properties`: three values, closed then open toward the front then toward the back;
     /// the type also has the reserved horizontal `facing`. `None`: no interaction changes it.
     pub swing: Option<u8>,
+    /// The connection groups whose connected blocks join its sides (ADR 0041: a gate between
+    /// fences or walls), sorted and each once; its sides are the two horizontal faces across
+    /// its four-valued `facing`. Empty: it offers no side.
+    pub joins: Vec<String>,
 }
+
+/// The most groups a type's sides may join (ADR 0041; the snapshot's bound).
+pub const MAX_JOINS: usize = 16;
 
 /// A removed value of a property and the current value its keys resolve to.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -161,6 +168,12 @@ pub enum TypeError {
     /// a member that is no type, members unsorted or repeated (ADR 0040).
     #[error("block tag {0:?}: invalid name or members")]
     InvalidTag(String),
+    /// Its joined groups are invalid, unsorted, repeated or too many, or it has no horizontal
+    /// `facing` for its sides.
+    #[error(
+        "block type {0:?}: the groups its sides join are invalid, or it has no horizontal `facing`"
+    )]
+    BadJoins(String),
     /// Its swung property is not one of three values, or it has no horizontal `facing`.
     #[error(
         "block type {0:?}: its swing names no property of three values beside a horizontal `facing`"
@@ -216,6 +229,7 @@ pub(super) struct TypeEntry {
     pub(super) connection_shapes: Vec<[[u16; 2]; CONNECTION_VARIANTS]>,
     pub(super) connects_full_faces: bool,
     pub(super) swing: Option<u8>,
+    pub(super) joins: Vec<String>,
 }
 
 impl TypeEntry {
@@ -231,6 +245,7 @@ impl TypeEntry {
             .chain(std::iter::once(&def.name))
             .chain(def.connects.as_ref())
             .chain(&def.support_on)
+            .chain(&def.joins)
             .map(String::len)
             .max()
             .unwrap_or(0);
@@ -262,15 +277,33 @@ impl TypeEntry {
         }
         // ADR 0041: a swung property of three values (closed, toward the front, toward the
         // back), on a block with the four-valued `facing` its sides are read from.
-        if let Some(index) = def.swing {
-            let swung = def
-                .properties
-                .get(usize::from(index))
-                .is_some_and(|property| property.values.len() == 3 && property.name != "facing");
+        if !def.joins.is_empty() {
             let faced = def
                 .properties
                 .iter()
                 .any(|property| property.name == "facing" && property.values.len() == 4);
+            let sorted = def.joins.windows(2).all(|pair| pair[0] < pair[1]);
+            if !faced
+                || !sorted
+                || def.joins.len() > MAX_JOINS
+                || !def.joins.iter().all(|group| is_valid_name(group))
+            {
+                return Err(TypeError::BadJoins(name));
+            }
+        }
+        if let Some(index) = def.swing {
+            // Never a trait's reserved property (the loader's rule: a swing names a declared
+            // one), beside the horizontal facing the engine reads the sides from.
+            let swung = def
+                .properties
+                .get(usize::from(index))
+                .is_some_and(|property| {
+                    property.values.len() == 3
+                        && !["facing", "axis", "half", "slab"].contains(&property.name.as_str())
+                });
+            let faced = def.properties.iter().any(|property| {
+                property.name == "facing" && property.values == ["north", "east", "south", "west"]
+            });
             if !swung || !faced {
                 return Err(TypeError::BadSwing(name));
             }
@@ -381,6 +414,7 @@ impl TypeEntry {
             connection_shapes: Vec::new(),
             connects_full_faces: def.connects_full_faces,
             swing: def.swing,
+            joins: def.joins,
         })
     }
 
@@ -403,6 +437,7 @@ impl TypeEntry {
             connections: self.connections.clone(),
             connects_full_faces: self.connects_full_faces,
             swing: self.swing,
+            joins: self.joins.clone(),
         }
     }
 

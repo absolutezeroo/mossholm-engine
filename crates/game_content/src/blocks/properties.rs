@@ -193,6 +193,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         connections: Vec::new(),
         connects_full_faces: false,
         swing: None,
+        joins: Vec::new(),
     };
     if let Some(key) = def
         .state_keys()
@@ -206,6 +207,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
     }
     // ADR 0041: the property an interact swings.
     let swing = super::components::type_swing(block, &def.properties)?;
+    let joins = super::components::type_joins(block)?;
     // Step B3-1b: the states' shapes, once the states are known.
     let compiled = super::shapes::compile(block, &def)?;
     Ok(BlockTypeDef {
@@ -214,6 +216,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         connections: compiled.connections,
         connects_full_faces: super::components::type_connects_full_faces(block),
         swing,
+        joins,
         ..def
     })
 }

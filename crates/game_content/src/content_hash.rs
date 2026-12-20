@@ -126,6 +126,12 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
             None => out.push(0),
             Some(index) => out.extend_from_slice(&[1, index]),
         }
+        // ADR 0041: the groups its sides join (sorted names).
+        let joins = registry.type_joins(number);
+        varint(joins.len(), out);
+        for group in joins {
+            string(group, out);
+        }
     }
     // The state each id names: none for an untyped registry (no row list at all).
     if types.is_empty() {

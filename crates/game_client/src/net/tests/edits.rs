@@ -826,3 +826,75 @@ fn two_clients_filling_one_half_end_with_the_servers_cell() {
         "never redirected above"
     );
 }
+
+/// ADR 0041: an interact with a gate is predicted exactly as the server decides it (the side
+/// it opens toward, from each player's own position), and two clients interacting with it in
+/// one frame end on the server's state: the first applies, the second is refused as stale and
+/// rolled back, never undoing the first.
+#[test]
+fn a_gate_opens_once_for_two_clients_and_every_machine_agrees() {
+    let registry = game_content::test_support::shipped_registry();
+    let gate = registry
+        .resolve_name("mossholm_survival:oak_planks_gate")
+        .and_then(|name| registry.id_of(&name))
+        .unwrap();
+    let mut game = Game::with_registry(registry.clone());
+    let cell = Face::PosY.neighbor(NEAR);
+    game.edit(
+        0,
+        Edit::Place {
+            against: NEAR,
+            face: Face::PosY,
+            block: gate,
+            aim: game_protocol::PlaceAim::at_face_centre(Face::PosY),
+        },
+    );
+    game.step_until(|game| {
+        game.pending(0) == 0
+            && Game::block(&game.clients[1].0, cell).is_some_and(|b| b != BlockId::AIR)
+    });
+    let closed = Game::block(&game.server, cell).unwrap();
+    // The top of one of its posts, wherever its facing turned them.
+    let hit = match registry.front_face(closed) {
+        Some(Face::PosX | Face::NegX) => [128, 255, 8],
+        _ => [8, 255, 128],
+    };
+    let interact = |expected| Edit::Interact {
+        block: cell,
+        face: Face::PosY,
+        hit,
+        expected,
+    };
+    for _ in 0..30 {
+        game.step();
+    }
+    game.edit(0, interact(closed));
+    game.step_until(|game| {
+        game.pending(0) == 0 && Game::block(&game.clients[1].0, cell) != Some(closed)
+    });
+    let open = Game::block(&game.server, cell).unwrap();
+    assert_ne!(open, closed, "the gate opened");
+    for (app, _) in &game.clients {
+        assert_eq!(
+            Game::block(app, cell),
+            Some(open),
+            "the prediction is the server's"
+        );
+    }
+    for _ in 0..30 {
+        game.step();
+    }
+    // Both close it in one frame: one closing applies, the other is stale.
+    game.edit(0, interact(open));
+    game.edit(1, interact(open));
+    game.step_until(|game| game.pending(0) == 0 && game.pending(1) == 0);
+    let after = Game::block(&game.server, cell);
+    assert_eq!(
+        after,
+        Some(closed),
+        "closed once, never reopened by the second"
+    );
+    for (app, _) in &game.clients {
+        assert_eq!(Game::block(app, cell), after);
+    }
+}

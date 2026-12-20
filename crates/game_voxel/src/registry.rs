@@ -24,8 +24,8 @@ pub use shapes::{
     EMPTY_SHAPE, FULL_SHAPE, SUPPORT_FULL, SUPPORT_NONE, ShapeSet, ShapeTables, TooManyShapes,
 };
 pub use state::{
-    BlockTagDef, BlockType, BlockTypeDef, MAX_STATES_PER_BLOCK, PropertyDef, PropertyId, RowState,
-    TypeError, ValueAlias,
+    BlockTagDef, BlockType, BlockTypeDef, MAX_JOINS, MAX_STATES_PER_BLOCK, PropertyDef, PropertyId,
+    RowState, TypeError, ValueAlias,
 };
 use state::{StateRef, TypeEntry};
 pub use state_key::{MAX_PROPERTIES, StateKey, StateKeyError};
@@ -867,8 +867,9 @@ impl BlockRegistry {
                 continue;
             };
             let joins = !cell.is_mixed()
-                && self.connects_shapes(cell.first)
-                && self.connects_group(cell.first) == Some(group);
+                && ((self.connects_shapes(cell.first)
+                    && self.connects_group(cell.first) == Some(group))
+                    || self.offers_side(cell.first, face.opposite(), group));
             let full =
                 full_faces && self.cell_support_offered(cell, face.opposite()) == FaceSupport::Full;
             if joins || full {
@@ -1004,8 +1005,32 @@ impl BlockRegistry {
             .map_or(&[], |entry| entry.connection_shapes.as_slice())
     }
 
-    /// Whether `block`'s sides also connect to full faces (its `connected` component).
-    #[must_use]
+    /// Whether `id`'s face `face` is one of its sides offered to connection group `group` (ADR
+    /// 0041: a gate's left and right, across its facing, to the groups it `joins`). The offer
+    /// does not depend on its other properties: opening a gate never changes its neighbours.
+    pub fn offers_side(&self, id: BlockId, face: Face, group: &str) -> bool {
+        let Some(entry) = self
+            .block_type(id)
+            .and_then(|block| self.types.get(usize::from(block.0)))
+        else {
+            return false;
+        };
+        let across = |front: Face| face != front && face != front.opposite();
+        entry
+            .joins
+            .binary_search_by(|joined| joined.as_str().cmp(group))
+            .is_ok()
+            && matches!(face, Face::NegX | Face::PosX | Face::NegZ | Face::PosZ)
+            && self.front_face(id).is_some_and(across)
+    }
+
+    /// The groups type `block`'s sides join (ADR 0041).
+    pub fn type_joins(&self, block: BlockType) -> &[String] {
+        self.types
+            .get(usize::from(block.0))
+            .map_or(&[], |entry| entry.joins.as_slice())
+    }
+
     /// The property an interact swings for type `block` (ADR 0041), by index; `None` for none.
     pub fn type_swing(&self, block: BlockType) -> Option<u8> {
         self.types
@@ -1041,6 +1066,8 @@ impl BlockRegistry {
         self.with_property(id, property, target)
     }
 
+    /// Whether `block`'s sides also connect to full faces (its `connected` component).
+    #[must_use]
     pub fn type_connects_full_faces(&self, block: BlockType) -> bool {
         self.types
             .get(usize::from(block.0))

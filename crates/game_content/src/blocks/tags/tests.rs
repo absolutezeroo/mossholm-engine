@@ -348,3 +348,39 @@ fn fences_of_two_packs_sharing_a_group_tag_join() {
     assert!(registry.connects(id("game:oak_fence"), id("mods:birch_fence")));
     assert!(!registry.connects(id("mods:birch_fence"), id("game:stone_fence")));
 }
+
+/// ADR 0041: the shipped oak gate's sides (across its facing) join the wooden fences and the
+/// walls of any material, open or closed; its front and back join nothing.
+#[test]
+fn a_gates_sides_join_fences_and_walls_whatever_its_opening() {
+    use game_voxel::{CONNECTION_FACES, Cell, Face};
+    let registry = crate::test_support::shipped_registry();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    let bit = |face: Face| 1 << CONNECTION_FACES.iter().position(|f| *f == face).unwrap();
+    for open in ["closed", "front", "back"] {
+        let gate = id(&format!(
+            "mossholm_survival:oak_planks_gate[facing=east,open={open}]"
+        ));
+        for neighbour in [
+            "mossholm_survival:oak_planks_fence",
+            "mossholm_survival:stone_wall",
+            "mossholm_survival:cobblestone_wall",
+        ] {
+            let fence = id(neighbour);
+            // The gate south of the fence: its north face, a side of an east-facing gate.
+            let south = registry.connection_mask(fence, |face| {
+                (face == Face::PosZ).then(|| Cell::single(gate))
+            });
+            assert_eq!(
+                south & bit(Face::PosZ),
+                bit(Face::PosZ),
+                "{neighbour} {open}"
+            );
+            // The gate east of the fence: its west face, its back.
+            let east = registry.connection_mask(fence, |face| {
+                (face == Face::PosX).then(|| Cell::single(gate))
+            });
+            assert_eq!(east & bit(Face::PosX), 0, "{neighbour} {open}");
+        }
+    }
+}

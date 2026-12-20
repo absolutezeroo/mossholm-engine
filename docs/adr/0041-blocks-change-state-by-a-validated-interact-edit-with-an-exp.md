@@ -79,5 +79,5 @@ Chosen option: **1**.
 ## Open points and references
 
 - Steps (each its own PR): **I1** the protocol variant and `resolve_interact` in `game_sim` with the shared overlap test; **I2** the server (capabilities, checks) and the client (gesture, prediction); **I3** `swing`, the one-owner check, `connects_to` and `connection_mask`'s clause; **I4** the oak gate in the families with its looks, and the witnesses; then `in_wall`.
-- Later: doors (two cells), trapdoors, power, locks and protection (a capability per claim), sounds and animation.
+- Later: doors (two cells), trapdoors, power, locks and protection (a capability per claim), sounds and animation. Protection must count an interact that makes blocks fall (a block standing on a gate that opens, ADR 0038) as a change of the claim, not only as an interaction (review of I1-I2).
 - References: ADR 0013, 0014, 0029, 0031, 0033, 0034 (and its amendment of 2026-12-19), 0035, 0038, 0039, 0040; `reports/Interaction et portillons.md`.

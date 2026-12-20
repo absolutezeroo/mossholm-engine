@@ -18,7 +18,6 @@ use crate::edit::{
     BlockUpdates, EditContext, EditLimiter, EditLimits, Editor, FrameEdits,
     MAX_EDIT_REQUESTS_PER_FRAME, Requester,
 };
-use crate::roles::{BUILD, INTERACT};
 use crate::session::{Joining, LinkPhase, SessionPlayer};
 use crate::streaming::ChunkStream;
 use crate::world::{ChunkMessages, ChunkResidency, ChunkSaves, WorldLimits};
@@ -94,18 +93,13 @@ pub(crate) fn handle_intents(
             .find(|(_, owner, _)| owner.is_some_and(|o| o.owner == link))
             .and_then(|(pos, _, session)| {
                 // What its rights allow (ADR 0041); unknown rights allow nothing.
-                let holds = |name: &str| {
-                    server_rights
-                        .as_ref()
-                        .and_then(|server| server.capabilities.id(name))
-                        .zip(rights)
-                        .is_some_and(|(id, rights)| rights.capabilities.contains(id))
-                };
+                let (may_build, may_interact) =
+                    crate::edit::edit_rights(server_rights.as_deref(), rights);
                 session.map(|session| Editor {
                     feet: pos.0,
                     player: session.player,
-                    may_build: holds(BUILD),
-                    may_interact: holds(INTERACT),
+                    may_build,
+                    may_interact,
                 })
             });
         let (mut requests, mut acks, mut command_lines) = (0_usize, 0_usize, 0_usize);

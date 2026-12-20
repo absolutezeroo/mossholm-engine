@@ -1,0 +1,60 @@
+// Block `mossholm_survival:oak_planks_gate`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// A fence gate (ADR 0041): an interact opens it away from the player (`swing`: closed, then
+// open toward the front or the back, the side the server chooses), and closes it; it never
+// closes on anyone. Closed, it blocks one block tall like the fences (it can be jumped over);
+// open, it blocks nothing and its two leaves fold against its posts. Its sides join the
+// wooden fences and the walls of any material (`joins`, the owner's choice of 2026-12-20),
+// whether open or closed. Written by hand: the families cannot declare properties yet.
+// `color` is only the map colour; the in-game look is in assets/blocks/oak_planks_gate.ron.
+(
+    color: (162, 130, 78),
+    properties: { "open": enum(["closed", "front", "back"]) },
+    components: [
+        orientable(family: horizontal),
+        swing(property: "open"),
+        joins(groups: ["mossholm_survival:stone", "mossholm_survival:wood"]),
+        shape(
+            collision: boxes([(0, 0, 7, 16, 16, 9)]),
+            selection: boxes([
+                (0, 0, 7, 2, 16, 9),
+                (14, 0, 7, 16, 16, 9),
+                (2, 6, 7, 14, 9, 9),
+                (2, 12, 7, 14, 15, 9),
+            ]),
+        ),
+    ],
+    permutations: [
+        (
+            when: { "open": "front" },
+            components: [
+                shape(
+                    collision: empty,
+                    selection: boxes([
+                        (0, 0, 7, 2, 16, 9),
+                        (14, 0, 7, 16, 16, 9),
+                        (0, 6, 1, 2, 9, 7),
+                        (0, 12, 1, 2, 15, 7),
+                        (14, 6, 1, 16, 9, 7),
+                        (14, 12, 1, 16, 15, 7),
+                    ]),
+                ),
+            ],
+        ),
+        (
+            when: { "open": "back" },
+            components: [
+                shape(
+                    collision: empty,
+                    selection: boxes([
+                        (0, 0, 7, 2, 16, 9),
+                        (14, 0, 7, 16, 16, 9),
+                        (0, 6, 9, 2, 9, 15),
+                        (0, 12, 9, 2, 15, 15),
+                        (14, 6, 9, 16, 9, 15),
+                        (14, 12, 9, 16, 15, 15),
+                    ]),
+                ),
+            ],
+        ),
+    ],
+)

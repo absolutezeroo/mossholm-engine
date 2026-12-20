@@ -256,6 +256,21 @@ pub fn check_and_apply(
     )?)
 }
 
+/// What `rights` allow an editor (ADR 0041): `(may_build, may_interact)`, from `mossholm.build`
+/// and `mossholm.interact`; unknown rights, or no `ServerRights`, allow nothing (fail closed).
+pub(crate) fn edit_rights(
+    server: Option<&crate::commands::ServerRights>,
+    rights: Option<&crate::commands::Rights>,
+) -> (bool, bool) {
+    let holds = |name: &str| {
+        server
+            .and_then(|server| server.capabilities.id(name))
+            .zip(rights)
+            .is_some_and(|(id, rights)| rights.capabilities.contains(id))
+    };
+    (holds(crate::roles::BUILD), holds(crate::roles::INTERACT))
+}
+
 /// The editor's collision box at its server-side feet: what an interact opens away from
 /// (ADR 0041).
 fn editor_box(editor: &Editor) -> Aabb {

@@ -123,6 +123,11 @@ pub enum Component {
     /// `orientable(family: horizontal)` (the sides are its facing's). Its one owner (ADR 0041:
     /// one owner per property). Per type (root list only).
     Swing { property: String },
+    /// Its sides join the connected blocks of these groups (ADR 0041: a gate between fences
+    /// and walls): its left and right, across its `orientable(family: horizontal)` facing,
+    /// whatever its other properties. Each a declared block tag (ADR 0040) in reach. Per type
+    /// (root list only).
+    Joins { groups: Vec<String> },
     /// A connected block, a fence (ADR 0034 amendment of 2026-12-19): its `post` (boxes in
     /// sixteenths, the state's own shapes) and one `arm` toward its local front (north, −Z);
     /// the loader makes its 16 variants, the post with the arm turned toward each side its
@@ -219,6 +224,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Support { .. }
         | Component::Corners
         | Component::Swing { .. }
+        | Component::Joins { .. }
         | Component::Connected { .. } => Scope::Shared,
         Component::Script { .. } => Scope::Server,
     }
@@ -238,6 +244,7 @@ impl Component {
             Self::Support { .. } => "support".to_owned(),
             Self::Corners => "corners".to_owned(),
             Self::Swing { .. } => "swing".to_owned(),
+            Self::Joins { .. } => "joins".to_owned(),
             Self::Connected { .. } => "connected".to_owned(),
             Self::Script { id, .. } => format!("script({id})"),
         }
@@ -255,6 +262,7 @@ impl Component {
                 | Self::Connects { .. }
                 | Self::Corners
                 | Self::Swing { .. }
+                | Self::Joins { .. }
                 | Self::Connected { .. }
         )
     }
@@ -297,6 +305,7 @@ impl Component {
             | Self::Support { .. }
             | Self::Corners
             | Self::Swing { .. }
+            | Self::Joins { .. }
             | Self::Connected { .. }
             | Self::Script { .. } => None,
         }
@@ -363,6 +372,7 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Support { .. }
             | Component::Corners
             | Component::Swing { .. }
+            | Component::Joins { .. }
             | Component::Connected { .. }
             | Component::Script { .. } => {}
         }
@@ -426,6 +436,57 @@ pub(super) fn type_swing(
             "`swing` needs `{property}` to be an enum of three values: closed, then open toward \
              the front, then toward the back"
         ))),
+    }
+}
+
+/// The groups its sides join (ADR 0041, `joins`), sorted and each once; on a block without
+/// `orientable(family: horizontal)` an error at the component's line (its sides are its
+/// facing's).
+pub(super) fn type_joins(block: &BlockEntry) -> Result<Vec<String>, Vec<ContentError>> {
+    let Some(placed) = block
+        .components
+        .iter()
+        .find(|placed| matches!(placed.component, Component::Joins { .. }))
+    else {
+        return Ok(Vec::new());
+    };
+    let Component::Joins { groups } = &placed.component else {
+        return Ok(Vec::new());
+    };
+    let horizontal = block.components.iter().any(|other| {
+        matches!(
+            other.component,
+            Component::Orientable {
+                family: Family::Horizontal
+            }
+        )
+    });
+    let mut sorted = groups.clone();
+    sorted.sort();
+    sorted.dedup();
+    let problem = if !horizontal {
+        Some(
+            "`joins` needs `orientable(family: horizontal)`: its sides are its facing's".to_owned(),
+        )
+    } else if sorted.len() != groups.len() {
+        Some("`joins` names a group twice".to_owned())
+    } else if sorted.len() > game_voxel::MAX_JOINS || sorted.is_empty() {
+        Some(format!(
+            "`joins` names one to {} groups",
+            game_voxel::MAX_JOINS
+        ))
+    } else {
+        None
+    };
+    match problem {
+        Some(message) => Err(vec![ContentError::Component {
+            file: block.file.clone(),
+            line: placed.line,
+            col: placed.col,
+            at: "joins".to_owned(),
+            message,
+        }]),
+        None => Ok(sorted),
     }
 }
 

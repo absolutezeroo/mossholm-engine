@@ -619,3 +619,34 @@ fn a_configured_admin_stays_admin_when_a_grant_ends() {
     );
     assert_eq!(rights.until_ms, None);
 }
+
+/// ADR 0041 (review of I1-I2): an editor's rights come from its role: a visitor may neither
+/// build nor interact, a player both; unknown rights, or no server rights, allow nothing.
+#[test]
+fn edit_rights_follow_the_role_and_fail_closed() {
+    use game_persistence::StoredGrants;
+    let app = app();
+    let server = app.world().resource::<ServerRights>();
+    let visitor = server.rights_with(
+        IdentityProvider::DevClient,
+        &StoredGrants {
+            role: Some("visitor".to_owned()),
+            capabilities: Vec::new(),
+        },
+        0,
+    );
+    let player = server.rights_of(IdentityProvider::DevClient);
+    assert_eq!(
+        crate::edit::edit_rights(Some(server), Some(&visitor)),
+        (false, false)
+    );
+    assert_eq!(
+        crate::edit::edit_rights(Some(server), Some(&player)),
+        (true, true)
+    );
+    assert_eq!(crate::edit::edit_rights(Some(server), None), (false, false));
+    assert_eq!(
+        crate::edit::edit_rights(None, Some(&player)),
+        (false, false)
+    );
+}

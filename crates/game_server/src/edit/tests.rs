@@ -1155,38 +1155,48 @@ fn a_mixed_cell_is_broken_a_part_at_a_time_and_sent_as_cells() {
     );
 }
 
-/// ADR 0041: an editor whose rights lack `mossholm.build` places and breaks nothing, one
-/// lacking `mossholm.interact` interacts with nothing: refused before the reach, nothing
-/// changed.
+/// ADR 0041: each edit needs its own capability: without `mossholm.build` placing and
+/// breaking are refused while interacting is judged by the rules; without `mossholm.interact`,
+/// the reverse. Refused before the reach, nothing changed.
 #[test]
 fn an_editor_without_the_capability_is_refused() {
-    let mut f = fixture();
-    let before = f.world.clone();
-    let mut forbidden = editor(f.feet).unwrap();
-    forbidden.may_build = false;
-    forbidden.may_interact = false;
-    let interact = Edit::Interact {
+    let interact = |f: &Fixture| Edit::Interact {
         block: BlockPos::new(3, 0, 0),
         face: game_voxel::Face::PosY,
         hit: [128, 255, 128],
         expected: f.stone,
     };
-    for edit in [brk(3, 0, 0), interact] {
-        let players = [player_aabb(f.feet)];
-        let result = check_and_apply(
-            &mut EditContext {
-                world: &mut f.world,
-                registry: &f.registry,
-                players: &players,
-                residency: &mut ChunkResidency::default(),
-                caps: NO_CAP,
-                now: NOW,
-            },
-            edit,
-            Some(forbidden),
-            &mut EditLimiter::new(NOW, &EditLimits::default()),
-        );
-        assert_eq!(result, Err(EditRejection::Forbidden));
+    for (may_build, may_interact) in [(false, true), (true, false)] {
+        let mut f = fixture();
+        let before = f.world.clone();
+        let mut who = editor(f.feet).unwrap();
+        who.may_build = may_build;
+        who.may_interact = may_interact;
+        for edit in [brk(3, 0, 0), interact(&f)] {
+            let players = [player_aabb(f.feet)];
+            let result = check_and_apply(
+                &mut EditContext {
+                    world: &mut f.world,
+                    registry: &f.registry,
+                    players: &players,
+                    residency: &mut ChunkResidency::default(),
+                    caps: NO_CAP,
+                    now: NOW,
+                },
+                edit,
+                Some(who),
+                &mut EditLimiter::new(NOW, &EditLimits::default()),
+            );
+            let needs_build = matches!(edit, Edit::Break { .. });
+            if needs_build != may_build {
+                assert_eq!(result, Err(EditRejection::Forbidden), "{edit:?}");
+            } else {
+                // Allowed: judged by the rules (stone has no transition).
+                assert_ne!(result, Err(EditRejection::Forbidden), "{edit:?}");
+            }
+        }
+        if !may_build {
+            assert_eq!(f.world, before);
+        }
     }
-    assert_eq!(f.world, before);
 }
