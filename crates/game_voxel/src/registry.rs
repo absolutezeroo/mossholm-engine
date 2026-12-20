@@ -866,8 +866,18 @@ impl BlockRegistry {
             .state_ref(id)
             .and_then(|state| self.entry(state.block))
             .is_some_and(|entry| entry.connects_full_faces);
+        // A speleothem's stack (`connects_vertically`): bit 0 below, bit 1 above.
+        let vertical = self
+            .state_ref(id)
+            .and_then(|state| self.entry(state.block))
+            .is_some_and(|entry| entry.connects_vertically);
+        let faces: &[Face] = if vertical {
+            &[Face::NegY, Face::PosY]
+        } else {
+            &CONNECTION_FACES
+        };
         let mut mask = 0;
-        for (bit, face) in CONNECTION_FACES.into_iter().enumerate() {
+        for (bit, &face) in faces.iter().enumerate() {
             let Some(cell) = neighbour(face) else {
                 continue;
             };
@@ -1116,6 +1126,15 @@ impl BlockRegistry {
             _ => 0,
         };
         self.with_property(id, property, target)
+    }
+
+    /// Whether `block`'s connected variants are chosen by the cells below and above it (the
+    /// `tapered` component, caves step C7).
+    #[must_use]
+    pub fn type_connects_vertically(&self, block: BlockType) -> bool {
+        self.types
+            .get(usize::from(block.0))
+            .is_some_and(|entry| entry.connects_vertically)
     }
 
     /// Whether `block`'s sides also connect to full faces (its `connected` component).

@@ -17,8 +17,9 @@ use crate::ContentError;
 mod biomes;
 
 pub use biomes::{
-    CaveBiome, CaveClimate, CaveCover, CaveDepth, CavePatches, CaveScatter, CaveSurface,
-    MAX_CAVE_BIOMES, MAX_CAVE_DEPTH, MAX_CAVE_SCATTERS, MAX_GLOW_CHANCE,
+    CaveBiome, CaveClimate, CaveColumn, CaveCover, CaveDepth, CaveLength, CavePatches, CaveScatter,
+    CaveSurface, MAX_CAVE_BIOMES, MAX_CAVE_COLUMNS, MAX_CAVE_DEPTH, MAX_CAVE_SCATTERS,
+    MAX_COLUMN_LENGTH, MAX_GLOW_CHANCE, column_reach,
 };
 
 /// At most this many terms: the generator samples each term's noises for every cave chunk.

@@ -1,0 +1,8 @@
+// Appearance of `mossholm_survival:dripstone_spike` (client side, ADR 0022). Format:
+// `AppearanceEntry` in crates/game_content/src/appearance.rs; a texture is a file of
+// assets/textures/blocks/. Drawn as its part's boxes; provisional texture until the owner
+// paints speleothems.
+(
+    textures: all("stone"),
+    tint: (faces: [up, down, north, south, east, west], color: "#d9ae86"),
+)

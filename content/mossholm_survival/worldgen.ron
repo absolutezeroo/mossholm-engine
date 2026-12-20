@@ -4,7 +4,7 @@
 // frozen copy (crates/game_worldgen/tests/data/worldgen.ron), so tuning this file does not
 // move them. Preview a change: `cargo run -p game_worldgen --example worldmap -- --help`.
 (
-    version: 3,
+    version: 4,
     // Columns whose top block is at most `sea_level + 1` get `shore_block`.
     sea_level: 0,
     // Solid terrain below the surface layers.
@@ -181,6 +181,10 @@
                         threshold: -0.15,
                     )),
                 )),
+                // A few stone stalactites.
+                columns: [
+                    (block: "mossholm_survival:stone_spike", from: ceiling, length: (min: 1, max: 4), chance: 0.02, salt: "mossholm_survival:mossy_stalactites"),
+                ],
             ),
             (
                 // Warm dripstone under dry lands, on floors and ceilings.
@@ -195,6 +199,11 @@
                         threshold: 0.0,
                     )),
                 )),
+                // Dripstone forests: stalactites, and stalagmites rising under them.
+                columns: [
+                    (block: "mossholm_survival:dripstone_spike", from: ceiling, length: (min: 1, max: 6), chance: 0.07, salt: "mossholm_survival:dripstone_stalactites"),
+                    (block: "mossholm_survival:dripstone_spike", from: floor, length: (min: 1, max: 4), chance: 0.05, salt: "mossholm_survival:dripstone_stalagmites"),
+                ],
             ),
             (
                 // Deep down, violet crystals glowing in the rock.
@@ -204,6 +213,10 @@
                 scatter: [
                     (block: "mossholm_survival:glow_crystal", on: ceiling, chance: 0.015, salt: "mossholm_survival:ceiling_crystals"),
                     (block: "mossholm_survival:glow_crystal", on: floor, chance: 0.008, salt: "mossholm_survival:floor_crystals"),
+                ],
+                columns: [
+                    (block: "mossholm_survival:stone_spike", from: ceiling, length: (min: 1, max: 5), chance: 0.03, salt: "mossholm_survival:deep_stalactites"),
+                    (block: "mossholm_survival:stone_spike", from: floor, length: (min: 1, max: 3), chance: 0.02, salt: "mossholm_survival:deep_stalagmites"),
                 ],
             ),
         ],

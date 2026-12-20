@@ -60,7 +60,8 @@ pub(crate) struct ContentPreimage {
         Vec<u16>,
         Vec<[[u16; 2]; 4]>,
         Vec<[[u16; 2]; CONNECTION_VARIANTS]>,
-        bool,
+        // Its connection flags: bit 0 full faces, bit 1 vertical (a speleothem's stack).
+        u8,
         Option<u8>,
         Vec<String>,
         Vec<[u8; 3]>,
@@ -108,7 +109,7 @@ impl ContentPreimage {
                         registry.type_shape_sets(number).to_vec(),
                         registry.type_corner_shapes(number).to_vec(),
                         registry.type_connection_shapes(number).to_vec(),
-                        registry.type_connects_full_faces(number),
+                        crate::content_hash::connection_flags(registry, number),
                         registry.type_swing(number),
                         registry.type_joins(number).to_vec(),
                         registry
@@ -485,11 +486,12 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             connections.push(reader.take::<[[u16; 2]; CONNECTION_VARIANTS]>()?);
         }
         type_connections.push(connections);
-        let connects_full_faces = match reader.take::<u8>()? {
-            0 => false,
-            1 => true,
-            tag => return Err(SnapshotError::BadOption(tag)),
-        };
+        // Bit 0 full faces, bit 1 vertical (caves step C7); nothing else.
+        let flags = reader.take::<u8>()?;
+        if flags > 0b11 {
+            return Err(SnapshotError::BadOption(flags));
+        }
+        let (connects_full_faces, connects_vertically) = (flags & 1 != 0, flags & 2 != 0);
         // ADR 0041: the property an interact swings (the registry checks it).
         let swing = match reader.take::<u8>()? {
             0 => None,
@@ -535,6 +537,7 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             connects,
             support_on,
             connects_full_faces,
+            connects_vertically,
             swing,
             joins,
             light,

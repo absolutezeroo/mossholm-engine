@@ -135,6 +135,8 @@ fn new_caves() -> WorldGenerator {
         "mossholm_survival:bedrock",
         "mossholm_survival:oak_log",
         "mossholm_survival:oak_leaves",
+        "mossholm_survival:test_spike[half=bottom]",
+        "mossholm_survival:test_spike[half=top]",
     ]
     .iter()
     .map(|name| game_voxel::BlockDef {

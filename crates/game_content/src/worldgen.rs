@@ -13,10 +13,11 @@ mod caves;
 mod features;
 
 pub use caves::{
-    CaveBand, CaveBiome, CaveClimate, CaveCover, CaveDepth, CavePatches, CaveRegion, CaveScatter,
-    CaveSettings, CaveSurface, CaveTerm, MAX_CAVE_BIOMES, MAX_CAVE_CLEARANCE, MAX_CAVE_DEPTH,
-    MAX_CAVE_SCATTERS, MAX_CAVE_TAPER, MAX_CAVE_TERMS, MAX_GLOW_CHANCE, MIN_CAVE_WAVELENGTH,
-    cave_floor,
+    CaveBand, CaveBiome, CaveClimate, CaveColumn, CaveCover, CaveDepth, CaveLength, CavePatches,
+    CaveRegion, CaveScatter, CaveSettings, CaveSurface, CaveTerm, MAX_CAVE_BIOMES,
+    MAX_CAVE_CLEARANCE, MAX_CAVE_COLUMNS, MAX_CAVE_DEPTH, MAX_CAVE_SCATTERS, MAX_CAVE_TAPER,
+    MAX_CAVE_TERMS, MAX_COLUMN_LENGTH, MAX_GLOW_CHANCE, MIN_CAVE_WAVELENGTH, cave_floor,
+    column_reach,
 };
 pub use features::{
     Crown, FeatureSettings, GRID_CELLS, Groves, MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT,

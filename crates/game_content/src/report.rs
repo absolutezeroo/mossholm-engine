@@ -541,7 +541,8 @@ fn type_report(
         }
     }
     if !def.connections.is_empty() {
-        digest_input.push(u8::from(def.connects_full_faces));
+        digest_input
+            .push(u8::from(def.connects_full_faces) | u8::from(def.connects_vertically) << 1);
     }
     if let Some(index) = def.swing {
         digest_input.extend_from_slice(&[1, index]);

@@ -269,6 +269,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
             straight_post,
             ..
         } => connected_variants(post, arm, *straight_post).err(),
+        Component::Tapered { base, middle, tip } => tapered_parts(base, middle, tip).err(),
         // Step B3-5a: the needed area, checked as a `support` face's.
         Component::RequiresSupport { side, area, .. } => match area {
             Some(SupportSpec::None) => Some(
@@ -347,6 +348,7 @@ fn declares_shapes(block: &BlockEntry) -> bool {
                     | Component::RequiresSupport { .. }
                     | Component::Corners
                     | Component::Connected { .. }
+                    | Component::Tapered { .. }
             )
         })
 }
@@ -399,6 +401,14 @@ pub(super) fn compile(
         ),
         None => None,
     };
+    // A speleothem's stack (caves step C7): its three parts, turned per state.
+    let tapered = block
+        .components
+        .iter()
+        .find_map(|placed| match &placed.component {
+            Component::Tapered { base, middle, tip } => Some((base, middle, tip)),
+            _ => None,
+        });
     let mut shapes = Vec::new();
     let mut corners = Vec::new();
     let mut connections = Vec::new();
@@ -417,6 +427,15 @@ pub(super) fn compile(
                 state.support = common_support(variants);
                 state.occludes = 0;
                 connections.push(variants.clone());
+            }
+            if let Some((base, middle, tip)) = tapered {
+                let variants = tapered_variants(base, middle, tip, &values)?;
+                // Alone (no neighbour read), a segment is a tip.
+                state.collision = variants[0].collision.clone();
+                state.selection = variants[0].selection.clone();
+                state.support = common_support(&variants);
+                state.occludes = 0;
+                connections.push(variants);
             }
             Ok(state)
         });
@@ -533,6 +552,78 @@ pub(super) fn connected_variants(
         };
     }
     Ok(variants)
+}
+
+/// A speleothem's three parts (caves step C7), each one box at least, inside the cell and
+/// valid for both roles; `(base, middle, tip)`, authored as a stalagmite.
+pub(super) fn tapered_parts(
+    base: &[[u8; 6]],
+    middle: &[[u8; 6]],
+    tip: &[[u8; 6]],
+) -> Result<[Vec<Box16>; 3], String> {
+    let mut parts: [Vec<Box16>; 3] = Default::default();
+    for (slot, (name, boxes)) in
+        parts
+            .iter_mut()
+            .zip([("base", base), ("middle", middle), ("tip", tip)])
+    {
+        if boxes.is_empty() {
+            return Err(format!("`tapered` needs a `{name}` of one box at least"));
+        }
+        let boxes: Vec<Box16> = boxes.iter().copied().map(box_of).collect();
+        if boxes.iter().any(|one| one.max[1] > 16) {
+            return Err(format!(
+                "`tapered`'s `{name}` rises past the cell: a segment is one block tall"
+            ));
+        }
+        Shape::collision(boxes.clone()).map_err(|error| format!("{name}: {error}"))?;
+        Shape::selection(boxes.clone()).map_err(|error| format!("{name}: {error}"))?;
+        *slot = boxes;
+    }
+    Ok(parts)
+}
+
+/// A speleothem state's 16 variants, by the mask `BlockRegistry::connection_mask` reads for a
+/// vertical stack (bit 0: the cell below continues the stack, bit 1: the cell above does;
+/// the masks past 3 never occur and repeat them): on the side it is attached to (below a
+/// stalagmite, above a stalactite: `half=top`) rock and on the other more stack is the base,
+/// stack on both the middle, and nothing beyond it the tip; each part turned with the state.
+pub(super) fn tapered_variants(
+    base: &[[u8; 6]],
+    middle: &[[u8; 6]],
+    tip: &[[u8; 6]],
+    values: &BTreeMap<&str, &str>,
+) -> Result<[CornerShapes; game_voxel::CONNECTION_VARIANTS], String> {
+    let [base, middle, tip] = tapered_parts(base, middle, tip)?;
+    let turn = turn_of(values);
+    let flipped = is_flipped(values);
+    let part = |boxes: &[Box16]| -> Result<CornerShapes, String> {
+        let turned = |shape: Shape| {
+            shape
+                .turned(turn)
+                .ok_or_else(|| "a `tapered` part cannot turn with this state".to_owned())
+        };
+        Ok(CornerShapes {
+            collision: turned(Shape::collision(boxes.to_vec()).map_err(|e| e.to_string())?)?,
+            selection: turned(Shape::selection(boxes.to_vec()).map_err(|e| e.to_string())?)?,
+        })
+    };
+    let parts = [part(&base)?, part(&middle)?, part(&tip)?];
+    Ok(std::array::from_fn(|mask| {
+        let (below, above) = (mask & 1 != 0, mask & 2 != 0);
+        // The attached side and the free one, in the world.
+        let (attached, free) = if flipped {
+            (above, below)
+        } else {
+            (below, above)
+        };
+        let index = match (attached, free) {
+            (false, true) => 0,
+            (true, true) => 1,
+            (_, false) => 2,
+        };
+        parts[index].clone()
+    }))
 }
 
 /// `boxes` with every two arms across the post merged into one rail through it: equal on two
@@ -763,6 +854,7 @@ fn state_shapes(
             | Component::Swing { .. }
             | Component::Joins { .. }
             | Component::Connected { .. }
+            | Component::Tapered { .. }
             | Component::Light { .. }
             | Component::SkyCap { .. }
             | Component::Script { .. } => {}

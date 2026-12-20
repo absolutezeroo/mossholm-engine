@@ -212,6 +212,8 @@ fn cave_generator() -> WorldGenerator {
         "mossholm_survival:bedrock",
         "mossholm_survival:oak_log",
         "mossholm_survival:oak_leaves",
+        "mossholm_survival:test_spike[half=bottom]",
+        "mossholm_survival:test_spike[half=top]",
     ]);
     WorldGenerator::new(SEED, &settings, &registry).unwrap()
 }
@@ -219,10 +221,10 @@ fn cave_generator() -> WorldGenerator {
 /// GOLDEN (the caves step): chunks of the third frozen file in the caves' band, each holding
 /// cave air (checked). Same rules as [`GOLDEN`].
 const CAVE_GOLDEN: &[((i32, i32, i32), u64)] = &[
-    ((0, -2, 0), 0x9020A3BB448DA34B),
-    ((0, -3, 0), 0x5783262C1281F86A),
-    ((3, -3, -9), 0x1915F92C39E6078C),
-    ((-1, -2, -1), 0xCFC22F72C8E99699),
+    ((0, -2, 0), 0x9506C9152371ADD3),
+    ((0, -3, 0), 0xF97CCDFA6C2BE7FE),
+    ((3, -3, -9), 0x60C9FEA9389B05A1),
+    ((-1, -2, -1), 0x97B917480172E680),
     ((2, -4, -2), 0x21D3B9024F9EE53F),
 ];
 

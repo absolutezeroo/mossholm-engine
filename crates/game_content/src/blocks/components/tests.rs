@@ -908,3 +908,70 @@ fn a_cutout_block_is_flagged_and_never_opaque() {
         other => panic!("expected the opaque cutout refused, got {other:?}"),
     }
 }
+
+/// Caves step C7: a speleothem's segment shows the part its stack gives it, read from the
+/// cells below and above (never stored): the base against the rock, middles, the tip at the
+/// free end; a stalactite (`half=top`) the same upside down.
+#[test]
+fn a_speleothem_takes_its_part_from_its_stack() {
+    use game_voxel::{BlockId, Cell, Face, ShapeVariant};
+    let registry = crate::test_support::shipped_registry();
+    let id = |name: &str| registry.id_of(name).unwrap();
+    let up = id("mossholm_survival:dripstone_spike[half=bottom]");
+    let down = id("mossholm_survival:dripstone_spike[half=top]");
+    let stone = id("mossholm_survival:stone");
+    assert!(registry.derives_from_neighbours(up));
+    // The x span of the part `id` shows between `below` and `above`.
+    let part = |id: BlockId, below: BlockId, above: BlockId| {
+        let variant = registry.variant_at(id, |face| match face {
+            Face::NegY => Some(Cell::single(below)),
+            Face::PosY => Some(Cell::single(above)),
+            _ => Some(Cell::single(BlockId::AIR)),
+        });
+        assert!(matches!(variant, Some(ShapeVariant::Connected(_))));
+        let shape = registry.selection_at(id, variant);
+        let first = shape.boxes()[0];
+        (first.min[0], first.max[0])
+    };
+    let (base, middle, tip) = ((2, 14), (4, 12), (6, 10));
+    // A stalagmite: rock below and more stack above is the base.
+    assert_eq!(part(up, stone, up), base);
+    assert_eq!(part(up, up, up), middle);
+    assert_eq!(part(up, up, BlockId::AIR), tip);
+    // Alone on the rock: a tip.
+    assert_eq!(part(up, stone, BlockId::AIR), tip);
+    // A stalactite: rock above and more stack below is the base, the tip hangs.
+    assert_eq!(part(down, down, stone), base);
+    assert_eq!(part(down, down, down), middle);
+    assert_eq!(part(down, BlockId::AIR, down), tip);
+    // A stalactite meeting a stalagmite: both continue, a column.
+    assert_eq!(part(up, up, down), middle);
+    // It stands on what it grows from: a centred 4 × 4 the tip itself offers.
+    assert!(registry.stands_on(up, up) && registry.stands_on(up, stone));
+    assert!(registry.stands_on(down, down) && registry.stands_on(down, stone));
+    assert!(!registry.stands_on(up, BlockId::AIR));
+}
+
+/// `tapered` needs `half` and `connects`, and no other shape-giving component.
+#[test]
+fn a_speleothem_is_refused_where_its_stack_cannot_work() {
+    let tapered = "tapered(base: [(2, 0, 2, 14, 16, 14)], middle: [(4, 0, 4, 12, 16, 12)], tip: [(6, 0, 6, 10, 16, 10)])";
+    let alone = errors(&[block(
+        "spike",
+        &format!("(color: (1, 2, 3), opaque: false, components: [{tapered}])"),
+    )]);
+    assert_has(&alone, "`tapered` needs `connects`");
+    assert_has(&alone, "`tapered` needs `half`");
+    let with_slab = errors(&[block(
+        "spike",
+        &format!(
+            "(color: (1, 2, 3), opaque: false, components: [half, slab, connects(group: \"mossholm:g\"), {tapered}])"
+        ),
+    )]);
+    assert_has(&with_slab, "`tapered` and `slab` on one block");
+    let rising = errors(&[block(
+        "spike",
+        "(color: (1, 2, 3), opaque: false, components: [half, connects(group: \"mossholm:g\"), tapered(base: [(2, 0, 2, 14, 20, 14)], middle: [(4, 0, 4, 12, 16, 12)], tip: [(6, 0, 6, 10, 16, 10)])])",
+    )]);
+    assert_has(&rising, "rises past the cell");
+}

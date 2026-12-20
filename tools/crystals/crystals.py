@@ -1,0 +1,660 @@
+"""Generates the cave crystal models in the blocky style: square columns rising in tiers, each
+narrower than the one under it up to a small point, leaning satellites around a main column, and
+a collar of plates tipped outwards at the foot. Every part is a box (a voxel look), turned freely.
+
+Painted in neutral grey so one texture serves every crystal type: a type is the same model
+tinted with its own colour (the block's `tint`) and glowing with its own light
+(`light(color: ..)`). The painting: soft growth chevrons and streaks on the sides, edges that
+brighten in two steps, concentric rings on each tier's top. The alpha channel makes it translucent:
+clear in the heart of a face, denser at the edges and towards the root, like cut glass (the
+engine needs a translucent pass for non-liquid blocks, ADR 0017's planned `TRANSLUCENT`).
+
+Authored for a floor (growing up +Y from the cell's bottom face, centred in the cell); a ceiling
+flips it, a wall turns it. It turns by quarter turns only (like the terrain's random rotation),
+so the whole square of the cell is its room; roots sink at most 1/4 block into the supporting
+block, so a tilted column shows no gap at its foot. 32 px per block, like every block texture.
+
+Writes target/crystals/ (git-ignored): per model a grey atlas, the triangles as JSON, a
+Blockbench file (free format, mesh elements), and preview renders (`lineup.png`, `hero.png`).
+
+    python tools/crystals/crystals.py
+"""
+import base64
+import io
+import json
+import math
+import os
+import random
+import sys
+import uuid
+
+import numpy as np
+from PIL import Image, ImageFilter
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(REPO, 'tools', 'plants'))
+from soft import Noise  # noqa: E402
+
+OUT = os.path.join(REPO, 'target', 'crystals')
+PX = 32                     # texels per block
+MAX_SINK = 0.25             # how deep a root may go into the supporting block
+STEPS = 24                  # close quantised grey values: soft transitions
+G = 1 / 16                  # sizes are written in sixteenths of a block
+
+
+# ---- small vector helpers ------------------------------------------------------------------------
+def v(*c): return np.array(c, dtype=float)
+def norm(a): return a / np.linalg.norm(a)
+
+
+def basis(axis):
+    helper = v(1, 0, 0) if abs(axis[0]) < 0.9 else v(0, 0, 1)
+    u = norm(np.cross(helper, axis))
+    return u, np.cross(axis, u)
+
+
+def direction(tilt_deg, azimuth_deg):
+    t, a = math.radians(tilt_deg), math.radians(azimuth_deg)
+    return v(math.sin(t) * math.cos(a), math.cos(t), math.sin(t) * math.sin(a))
+
+
+# ---- geometry ------------------------------------------------------------------------------------
+class Face:
+    """A quad: p0 bottom-left, p1 bottom-right, p2 top-right, p3 top-left, seen from outside;
+    `w`, `h` its size in texels; `along` the height along its column (0 root, 1 point) at its
+    bottom and top edges, for the painting."""
+    def __init__(self, pts, normal, kind, along, seed):
+        self.pts, self.n, self.kind, self.along, self.seed = pts, normal, kind, along, seed
+        self.w = max(1, round(np.linalg.norm(pts[1] - pts[0]) * PX))
+        self.h = max(1, round(np.linalg.norm(pts[3] - pts[0]) * PX))
+
+
+class Model:
+    def __init__(self, name, budget, note):
+        self.name, self.budget, self.note = name, budget, note
+        self.faces = []
+        self.seed = 0
+
+    def _box(self, base, a, u, w, hu, hw, height, kind, along0, along1, sides=True):
+        """A box standing on `base` along axis `a`: its four sides and its top (its bottom is
+        always against the rock or the tier under it)."""
+        top = base + a * height
+        if sides:
+            for n, half_n, half_r in ((u, hu, hw), (w, hw, hu), (-u, hu, hw), (-w, hw, hu)):
+                r = np.cross(a, n)
+                p0 = base + n * half_n - r * half_r
+                p1 = base + n * half_n + r * half_r
+                self.seed += 1
+                self.faces.append(Face([p0, p1, p1 + a * height, p0 + a * height], n, kind,
+                                       (along0, along1), self.seed))
+        r = np.cross(u, a)
+        self.seed += 1
+        self.faces.append(Face([top - r * hw - u * hu, top + r * hw - u * hu,
+                                top + r * hw + u * hu, top - r * hw + u * hu], a, kind + '_top',
+                               (along1, along1), self.seed))
+
+    def column(self, xz, tilt, azimuth, tiers, spin=0.0, shift=None):
+        """A crystal: `tiers` of (width, height) in sixteenths, each standing centred on the one
+        under it (or moved by `shift[i]` sixteenths across), along an axis tilted by `tilt`
+        degrees towards `azimuth`, turned by `spin` about it."""
+        a = direction(tilt, azimuth)
+        u0, w0 = basis(a)
+        s = math.radians(spin)
+        u = u0 * math.cos(s) + w0 * math.sin(s)
+        w = np.cross(a, u)
+        half = tiers[0][0] * G / 2
+        drop = half * math.sqrt(2) * math.sin(math.radians(tilt)) + 1 / 64
+        base = v(xz[0], -drop, xz[1])
+        total = sum(h for _, h in tiers) * G
+        at = 0.0
+        for i, (width, height) in enumerate(tiers):
+            if shift and i and shift[i]:
+                base = base + u * shift[i][0] * G + w * shift[i][1] * G
+            hh = height * G
+            self._box(base, a, u, w, width * G / 2, width * G / 2, hh, 'side',
+                      at / total, (at + hh) / total)
+            base = base + a * hh
+            at += hh
+
+    def plate(self, xz, tilt, azimuth, width, thick, length):
+        """A plate of the collar: a flat box at the foot, tipped outwards by `tilt` degrees."""
+        a = direction(tilt, azimuth)
+        out = v(math.cos(math.radians(azimuth)), 0, math.sin(math.radians(azimuth)))
+        # Its thin side faces outwards and upwards, its broad face along the azimuth's tangent.
+        u = norm(out - a * np.dot(out, a))
+        w = np.cross(a, u)
+        drop = thick * G * math.sin(math.radians(tilt)) + width * G / 2 * 0.1 + 1 / 64
+        base = v(xz[0], -drop, xz[1])
+        self._box(base, a, u, w, thick * G / 2, width * G / 2, length * G, 'plate', 0.05, 0.35)
+
+    def triangles(self):
+        return 2 * len(self.faces)
+
+    def check(self):
+        """The cell rules: inside the cell's square (which a quarter turn keeps), at most one block
+        tall, roots at most MAX_SINK deep."""
+        pts = np.array([p for f in self.faces for p in f.pts])
+        reach = np.max(np.abs(pts[:, [0, 2]] - 0.5))
+        problems = []
+        if reach > 0.5 + 1e-6:
+            problems.append(f'reaches {reach:.3f} from the centre')
+        if pts[:, 1].max() > 1 + 1e-6:
+            problems.append(f'top {pts[:, 1].max():.3f}')
+        if pts[:, 1].min() < -MAX_SINK - 1e-6:
+            problems.append(f'root {pts[:, 1].min():.3f}')
+        if self.triangles() > self.budget:
+            problems.append(f'{self.triangles()} triangles over {self.budget}')
+        return reach, pts[:, 1].max(), problems
+
+
+def ring(m, n, radius, tilt, tiers_of, start=0.0, jitter=0, seed=0):
+    rng = random.Random(seed)
+    for k in range(n):
+        az = start + 360 * k / n + rng.uniform(-jitter, jitter)
+        x = 0.5 + radius * math.cos(math.radians(az))
+        z = 0.5 + radius * math.sin(math.radians(az))
+        m.column((x, z), tilt + rng.uniform(-jitter, jitter) * 0.3, az, tiers_of(k), spin=rng.uniform(0, 90))
+
+
+def collar(m, n, radius, tilt, size, start=0.0, seed=0):
+    rng = random.Random(seed)
+    for k in range(n):
+        az = start + 360 * k / n + rng.uniform(-12, 12)
+        x = 0.5 + radius * math.cos(math.radians(az))
+        z = 0.5 + radius * math.sin(math.radians(az))
+        w, t, ln = size
+        m.plate((x, z), tilt + rng.uniform(-8, 8), az, w + rng.choice((-1, 0, 0, 1)), t, ln + rng.choice((-1, 0, 1)))
+
+
+# ---- the models ----------------------------------------------------------------------------------
+# Budgets: every box costs 10 triangles (four sides and a top). Crystals are far rarer than plants
+# (a few percent of one cave biome's surfaces, against ten percent of the meadow for grass), so
+# they take more than the plants' 16-48: up to 160 for a large crystal. My call, not measured: the
+# G4 model-rendering measurements decide.
+def spire():
+    m = Model('crystal_spire', 160, 'large: a tall tiered column, a ring of leaning satellites, a collar')
+    m.column((0.5, 0.5), 0, 0, [(6, 7), (4, 3), (2, 4)], spin=45)
+    ring(m, 4, 2.8 * G, 24, lambda k: [(3, 6), (1.5, 3)] if k % 2 else [(2.5, 5), (1, 2)], start=10, jitter=10, seed=1)
+    collar(m, 4, 2.5 * G, 76, (6, 2, 3.5), start=55, seed=2)
+    return m
+
+
+def cluster():
+    m = Model('crystal_cluster', 160, 'large: a leaning group of tiered columns of every size, a collar')
+    m.column((0.46, 0.54), 8, 200, [(5, 7), (3, 3), (1.5, 3)], spin=20)
+    m.column((0.60, 0.40), 20, 320, [(4, 6), (2, 3)], spin=60)
+    m.column((0.64, 0.62), 36, 40, [(3, 5), (1.5, 2)], spin=10)
+    m.column((0.34, 0.36), 42, 225, [(2.5, 5), (1, 2)], spin=35)
+    m.column((0.34, 0.66), 58, 140, [(2.5, 4), (1, 2)], spin=70)
+    collar(m, 3, 2.5 * G, 76, (6, 2, 3.5), start=80, seed=12)
+    return m
+
+
+def bloom():
+    m = Model('crystal_bloom', 140, 'wide: columns opening like petals around a core, for walls and ceilings')
+    m.column((0.5, 0.5), 0, 0, [(4, 5), (2, 3)], spin=45)
+    ring(m, 5, 1.5 * G, 40, lambda k: [(3, 6), (1.5, 3)] if k % 2 == 0 else [(2.5, 5), (1, 2)], start=15, jitter=8, seed=21)
+    collar(m, 2, 1.6 * G, 78, (5, 2, 3), start=110, seed=22)
+    return m
+
+
+def shard():
+    m = Model('crystal_shard', 80, 'medium: a tiered column and two leaning companions, a plate')
+    m.column((0.48, 0.50), 10, 160, [(4, 6), (2.5, 3), (1, 2)], spin=30)
+    m.column((0.60, 0.58), 34, 20, [(2.5, 5), (1, 2)], spin=10)
+    m.column((0.40, 0.62), 50, 120, [(2, 3)], spin=55)
+    m.plate((0.40, 0.40), 76, 230, 5, 2, 3.5)
+    return m
+
+
+def bud():
+    m = Model('crystal_bud', 40, 'small: two little tiered points, for scattering densely')
+    m.column((0.50, 0.50), 8, 60, [(3, 4), (1.5, 2)], spin=25)
+    m.column((0.38, 0.58), 40, 150, [(2, 3), (1, 1.5)], spin=60)
+    return m
+
+
+MODELS = [spire, cluster, bloom, shard, bud]
+
+
+# ---- painting and atlas --------------------------------------------------------------------------
+def quant(val, alpha=1.0):
+    """A grey value on STEPS close steps and an alpha on 8: soft transitions, clean pixels."""
+    val = max(0.0, min(1.0, val))
+    q = round(val * STEPS) / STEPS
+    g = int(round(255 * q))
+    a = int(round(255 * round(max(0.0, min(1.0, alpha)) * 8) / 8))
+    # A barely cool shift in the shadows, warm in the lights: survives any tint.
+    return (max(0, g - 2 + int(4 * q)), g, min(255, g + 2 - int(4 * q)), a)
+
+
+def rim_of(w, h, x, y, bottom=False):
+    """1 on the face's edge, 0.45 one texel in, 0 deeper: an edge that brightens in two steps."""
+    d = min(x, w - 1 - x, y, *((h - 1 - y,) if bottom else ()))
+    return 1.0 if d == 0 else 0.45 if d == 1 else 0.0
+
+
+def paint_side(face, x, y):
+    """A gradient from a denser root to a clear bright point, faint streaks, soft growth chevrons,
+    edges that brighten and thicken like the rim of a glass."""
+    w, h = face.w, face.h
+    nz = Noise(face.seed, cell=3.0)
+    rng = random.Random(face.seed)
+    a0, a1 = face.along
+    along = a0 + (a1 - a0) * (1 - (y + 0.5) / h)
+    val = 0.60 + 0.28 * along ** 0.9
+    streak = nz(x, y, 0.6, 3.0)
+    val += 0.025 * streak
+    if w >= 5 and h >= 8:                                   # stacked growth chevrons, soft
+        period = 6 + rng.randint(0, 1)
+        phase = (y - 0.8 * abs(x - (w - 1) / 2) + rng.randint(0, period)) % period
+        val -= 0.04 * max(0.0, 1 - abs(phase - 1.0) / 1.2)
+        val += 0.02 * max(0.0, 1 - abs(phase - 2.4) / 1.0)
+    rim = rim_of(w, h, x, y)
+    val += 0.09 * rim
+    alpha = 0.42 + 0.22 * (1 - along) + 0.04 * streak + 0.36 * rim
+    return quant(val, min(alpha, 0.94))
+
+
+def paint_top(face, x, y):
+    """Concentric rings, softly: a light dense rim, a clearer ring, a light heart."""
+    w, h = face.w, face.h
+    r = min(x, y, w - 1 - x, h - 1 - y)
+    if min(w, h) <= 4:
+        return quant(0.90, 0.80)            # a needle's point: one value, never a hole
+    val = {0: 0.92, 1: 0.84}.get(r, 0.88 if r % 2 == 0 else 0.85)
+    alpha = {0: 0.92, 1: 0.70}.get(r, 0.58)
+    return quant(val, alpha)
+
+
+def paint_plate(face, x, y):
+    w, h = face.w, face.h
+    nz = Noise(face.seed, cell=2.5)
+    t = 1 - (y + 0.5) / h
+    val = 0.58 + 0.10 * t + 0.025 * nz(x, y, 1.0, 2.5)
+    rim = rim_of(w, h, x, y) if w > 3 else 0.0
+    return quant(val + 0.07 * rim, 0.80 + 0.12 * rim)
+
+
+def paint(face, img, U, V):
+    fn = {'side': paint_side, 'side_top': paint_top, 'plate': paint_plate, 'plate_top': paint_plate}[face.kind]
+    px = img.load()
+    for y in range(-1, face.h + 1):
+        for x in range(-1, face.w + 1):
+            cx, cy = min(max(x, 0), face.w - 1), min(max(y, 0), face.h - 1)   # margin = edge texel
+            px[U + 1 + x, V + 1 + y] = fn(face, cx, cy)
+
+
+def pack(faces, width):
+    order = sorted(range(len(faces)), key=lambda i: -(faces[i].h + 2))
+    places, x, y, row = {}, 0, 0, 0
+    for i in order:
+        w, h = faces[i].w + 2, faces[i].h + 2
+        if x + w > width:
+            x, y, row = 0, y + row, 0
+        places[i] = (x, y)
+        x, row = x + w, max(row, h)
+    height = 1
+    while height < y + row:
+        height *= 2
+    return places, height
+
+
+def build_atlas(model):
+    """Every face its own sprite (1 px margin), shelf-packed in the smallest power-of-two atlas."""
+    faces = model.faces
+    width, (places, height) = min(((w, pack(faces, w)) for w in (32, 64, 128)), key=lambda c: c[0] * c[1][1])
+    img = Image.new('RGBA', (width, height), (0, 0, 0, 0))
+    uvs = []
+    for i, f in enumerate(faces):
+        U, V = places[i]
+        paint(f, img, U, V)
+        uvs.append([(U + 1, V + 1 + f.h), (U + 1 + f.w, V + 1 + f.h), (U + 1 + f.w, V + 1), (U + 1, V + 1)])
+    return img, uvs
+
+
+# ---- outputs -------------------------------------------------------------------------------------
+def uid(s): return str(uuid.uuid5(uuid.NAMESPACE_URL, 'mossholm-crystals:' + s))
+
+
+def bbmodel(model, img, uvs):
+    buf = io.BytesIO()
+    img.save(buf, 'PNG')
+    verts, faces = {}, {}
+    for fi, (f, uv) in enumerate(zip(model.faces, uvs)):
+        keys, fuv = [], {}
+        for p, t in zip(f.pts, uv):
+            k = f'v{len(verts)}'
+            verts[k] = [round((p[0] - 0.5) * 16, 4), round(p[1] * 16, 4), round((p[2] - 0.5) * 16, 4)]
+            fuv[k] = [round(t[0], 4), round(t[1], 4)]
+            keys.append(k)
+        faces[f'f{fi}'] = {'uv': fuv, 'vertices': keys, 'texture': 0}
+    el = {'name': model.name, 'color': 0, 'origin': [0, 0, 0], 'rotation': [0, 0, 0],
+          'shading': 'flat', 'export': True, 'visibility': True, 'locked': False,
+          'render_order': 'default', 'allow_mirror_modeling': False,
+          'vertices': verts, 'faces': faces, 'type': 'mesh', 'uuid': uid(model.name)}
+    W, H = img.size
+    return {
+        'meta': {'format_version': '5.0', 'model_format': 'free', 'box_uv': False},
+        'name': model.name, 'resolution': {'width': W, 'height': H}, 'elements': [el],
+        'outliner': [el['uuid']],
+        'textures': [{'name': f'{model.name}.png', 'uuid': uid('tex:' + model.name), 'internal': True,
+                      'width': W, 'height': H, 'uv_width': W, 'uv_height': H,
+                      'source': 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode()}],
+    }
+
+
+def mesh_json(model, img, uvs):
+    tris = []
+    for f, uv in zip(model.faces, uvs):
+        for i in range(1, len(f.pts) - 1):
+            idx = (0, i, i + 1)
+            tris.append({'p': [[round(float(c), 5) for c in f.pts[k]] for k in idx],
+                         'uv': [[round(uv[k][0] / img.size[0], 5), round(uv[k][1] / img.size[1], 5)] for k in idx],
+                         'n': [round(float(c), 5) for c in f.n]})
+    return {'atlas': f'{model.name}.png', 'atlas_size': list(img.size), 'triangles': tris}
+
+
+# ---- preview renderer ----------------------------------------------------------------------------
+# Not the game's renderer: an approximation of the toon terrain (flat facets, three light bands,
+# block light by colour) to judge shapes and values before an engine model kind exists.
+TYPES = [
+    ('neutral', None),
+    ('amethyst', '#a77bff'),
+    ('rose quartz', '#ff9cc8'),
+    ('citrine', '#ffc653'),
+    ('emerald', '#45e09a'),
+    ('sapphire', '#5aa2ff'),
+    ('ruby', '#ff4f66'),
+    ('frost quartz', '#cfeeff'),
+]
+
+
+def hexc(c):
+    return np.array([int(c[i:i + 2], 16) for i in (1, 3, 5)], dtype=float) / 255 if c else np.ones(3)
+
+
+class Mesh:
+    """Triangles in world space, each with uv in a texture, a normal and a material."""
+    def __init__(self):
+        self.tris = []
+
+    def add(self, p, uv, n, tex, mat):
+        self.tris.append((np.array(p, dtype=float), np.array(uv, dtype=float), np.array(n, dtype=float), tex, mat))
+
+
+def place_model(mesh, model, uvs, tex, mat, at, yaw=0.0, mount='floor'):
+    """Adds `model` at block `at` (its cell's minimum corner), turned by yaw, mounted on a floor,
+    a ceiling, or a wall facing +Z."""
+    cy, sy = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+
+    def tf(p, is_dir=False):
+        x, y, z = (p[0], p[1], p[2]) if is_dir else (p[0] - 0.5, p[1], p[2] - 0.5)
+        x, z = x * cy - z * sy, x * sy + z * cy
+        if mount == 'ceiling':
+            y, z = -y, -z
+            off = v(0.5, 1.0, 0.5)
+        elif mount == 'wall':   # up becomes +Z, out of a wall on the cell's -Z face
+            y, z = -z, y
+            off = v(0.5, 0.5, 0.0)
+        else:
+            off = v(0.5, 0.0, 0.5)
+        r = v(x, y, z)
+        return r if is_dir else r + off + v(*at)
+
+    W, H = tex.size
+    for f, uv in zip(model.faces, uvs):
+        n = tf(f.n, True)
+        for i in range(1, len(f.pts) - 1):
+            idx = (0, i, i + 1)
+            mesh.add([tf(f.pts[k]) for k in idx], [(uv[k][0] / W, uv[k][1] / H) for k in idx], n, tex, mat)
+
+
+def add_block_faces(mesh, at, tex, faces=('up', 'north', 'east', 'west', 'south', 'down')):
+    x, y, z = at
+    quads = {
+        'up': ([(x, y + 1, z), (x + 1, y + 1, z), (x + 1, y + 1, z + 1), (x, y + 1, z + 1)], (0, 1, 0)),
+        'down': ([(x, y, z + 1), (x + 1, y, z + 1), (x + 1, y, z), (x, y, z)], (0, -1, 0)),
+        'south': ([(x, y, z + 1), (x + 1, y, z + 1), (x + 1, y + 1, z + 1), (x, y + 1, z + 1)], (0, 0, 1)),
+        'north': ([(x + 1, y, z), (x, y, z), (x, y + 1, z), (x + 1, y + 1, z)], (0, 0, -1)),
+        'east': ([(x + 1, y, z + 1), (x + 1, y, z), (x + 1, y + 1, z), (x + 1, y + 1, z + 1)], (1, 0, 0)),
+        'west': ([(x, y, z), (x, y, z + 1), (x, y + 1, z + 1), (x, y + 1, z)], (-1, 0, 0)),
+    }
+    uv = [(0, 1), (1, 1), (1, 0), (0, 0)]
+    for name in faces:
+        q, n = quads[name]
+        mesh.add([q[0], q[1], q[2]], [uv[0], uv[1], uv[2]], n, tex, {'kind': 'stone'})
+        mesh.add([q[0], q[2], q[3]], [uv[0], uv[2], uv[3]], n, tex, {'kind': 'stone'})
+
+
+def toon(ndl):
+    return np.where(ndl < 0.12, 0.55, np.where(ndl < 0.5, 0.78, 1.0))
+
+
+def render(mesh, eye, target, size, fov=32, scene='studio', lights=(), ss=2):
+    """Opaque triangles first with a depth buffer, then the crystals' faces, front and back, from
+    the farthest to the nearest, blended by their texture's alpha without writing depth."""
+    Wp, Hp = size[0] * ss, size[1] * ss
+    eye = v(*eye)
+    fwd = norm(v(*target) - eye)
+    right = norm(np.cross(fwd, v(0, 1, 0)))
+    up = np.cross(right, fwd)
+    f = 1 / math.tan(math.radians(fov) / 2)
+    aspect = Wp / Hp
+    color = np.zeros((Hp, Wp, 3))
+    emis = np.zeros((Hp, Wp, 3))
+    depth = np.full((Hp, Wp), np.inf)
+    yy = np.linspace(0, 1, Hp)[:, None, None]
+    if scene == 'studio':
+        color[:] = (v(0.23, 0.25, 0.30) * (1 - yy) + v(0.14, 0.15, 0.19) * yy)
+    else:
+        color[:] = (v(0.035, 0.04, 0.07) * (1 - yy) + v(0.015, 0.015, 0.03) * yy)
+    key = norm(v(-0.45, 0.85, 0.55))
+    tex_cache = {}
+
+    def raster(P, UV, tex):
+        rel = P - eye
+        xv, yv, zv = rel @ right, rel @ up, rel @ fwd
+        if np.any(zv < 0.05):
+            return None
+        sx = (xv * f / aspect / zv * 0.5 + 0.5) * Wp
+        sy = (0.5 - yv * f / zv * 0.5) * Hp
+        x0, x1 = int(max(0, math.floor(sx.min()))), int(min(Wp - 1, math.ceil(sx.max())))
+        y0, y1 = int(max(0, math.floor(sy.min()))), int(min(Hp - 1, math.ceil(sy.max())))
+        if x0 > x1 or y0 > y1:
+            return None
+        gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+        d = (sy[1] - sy[2]) * (sx[0] - sx[2]) + (sx[2] - sx[1]) * (sy[0] - sy[2])
+        if abs(d) < 1e-12:
+            return None
+        b0 = ((sy[1] - sy[2]) * (gx - sx[2]) + (sx[2] - sx[1]) * (gy - sy[2])) / d
+        b1 = ((sy[2] - sy[0]) * (gx - sx[2]) + (sx[0] - sx[2]) * (gy - sy[2])) / d
+        b2 = 1 - b0 - b1
+        inside = (b0 >= -1e-6) & (b1 >= -1e-6) & (b2 >= -1e-6)
+        z = 1 / (b0 / zv[0] + b1 / zv[1] + b2 / zv[2])
+        m = inside & (z < depth[y0:y1 + 1, x0:x1 + 1])
+        if not m.any():
+            return None
+        u = (b0 * UV[0, 0] / zv[0] + b1 * UV[1, 0] / zv[1] + b2 * UV[2, 0] / zv[2]) * z
+        w = (b0 * UV[0, 1] / zv[0] + b1 * UV[1, 1] / zv[1] + b2 * UV[2, 1] / zv[2]) * z
+        if id(tex) not in tex_cache:
+            tex_cache[id(tex)] = np.asarray(tex.convert('RGBA'), dtype=float) / 255
+        T = tex_cache[id(tex)]
+        th, tw = T.shape[:2]
+        texel = T[np.clip((w * th).astype(int), 0, th - 1), np.clip((u * tw).astype(int), 0, tw - 1)]
+        wp = (b0[..., None] * P[0] / zv[0] + b1[..., None] * P[1] / zv[1] + b2[..., None] * P[2] / zv[2]) * z[..., None]
+        return (slice(y0, y1 + 1), slice(x0, x1 + 1)), m, z, texel, wp
+
+    def block_light(wp):
+        lit = np.zeros(wp.shape)
+        for pos, col, level in lights:
+            dist = np.abs(wp - v(*pos)).sum(-1)            # taxicab, like a flood fill
+            lit = np.maximum(lit, ((np.clip(level - dist, 0, 15) / 15) ** 1.5)[..., None] * col)
+        return lit
+
+    crystals = []
+    for P, UV, N, tex, mat in mesh.tris:
+        if mat['kind'] == 'crystal':
+            crystals.append((P, UV, N, tex, mat))
+            continue
+        r = raster(P, UV, tex)
+        if r is None:
+            continue
+        win, m, z, texel, wp = r
+        band = float(toon(np.array(max(0.0, float(np.dot(N, key))))))
+        albedo = texel[..., :3]
+        if scene == 'studio':
+            c = albedo * (0.30 + 0.70 * band) * v(1.0, 0.98, 0.95)
+        else:
+            c = albedo * (v(0.05, 0.06, 0.10) + block_light(wp) * (0.79 + 0.21 * abs(float(N[1]))))
+        color[win][m] = c[m]
+        depth[win][m] = z[m]
+
+    crystals.sort(key=lambda t: -float(np.dot(t[0].mean(0) - eye, fwd)))
+    for P, UV, N, tex, mat in crystals:
+        r = raster(P, UV, tex)
+        if r is None:
+            continue
+        win, m, z, texel, wp = r
+        back = float(np.dot(N, eye - P.mean(0))) < 0
+        n = -N if back else N
+        band = float(toon(np.array(max(0.0, float(np.dot(n, key))))))
+        albedo, alpha = texel[..., :3], texel[..., 3:4]
+        tint = mat['tint']
+        if scene == 'studio':
+            c = albedo * tint * (0.34 + 0.66 * band) * v(1.0, 0.98, 0.95)
+            e = np.zeros_like(c)
+        else:
+            c = albedo * tint * (0.58 + 0.42 * band)       # lit by its own light
+            e = albedo * tint * 0.9
+        if back:                                            # the inside, seen through the front
+            c, alpha = c * 0.72, alpha * 0.85
+        color[win][m] = (c * alpha + color[win] * (1 - alpha))[m]
+        emis[win][m] = (e * alpha + emis[win] * (1 - alpha))[m]
+    img = Image.fromarray((np.clip(color, 0, 1) * 255).astype(np.uint8))
+    if scene == 'cave':
+        glow = Image.fromarray((np.clip(emis, 0, 1) * 255).astype(np.uint8))
+        halo = np.asarray(glow.filter(ImageFilter.GaussianBlur(9 * ss)), dtype=float) / 255
+        halo2 = np.asarray(glow.filter(ImageFilter.GaussianBlur(28 * ss)), dtype=float) / 255
+        out = np.asarray(img, dtype=float) / 255 + halo * 0.5 + halo2 * 0.4
+        img = Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8))
+    return img.resize(size, Image.LANCZOS)
+
+
+def label(img, text, xy, size=16):
+    from PIL import ImageDraw, ImageFont
+    try:
+        font = ImageFont.truetype('C:/Windows/Fonts/segoeui.ttf', size)
+    except OSError:
+        font = ImageFont.load_default()
+    ImageDraw.Draw(img).text(xy, text, fill=(225, 228, 236), font=font)
+
+
+def lineup(built, stone):
+    cell = 260
+    cols, rows = len(TYPES), len(built)
+    sheet = Image.new('RGB', (cols * cell, rows * cell + 34), (20, 22, 28))
+    for c, (tname, _) in enumerate(TYPES):
+        label(sheet, tname, (c * cell + 10, 8), 18)
+    for r, (model, img, uvs) in enumerate(built):
+        for c, (tname, hx) in enumerate(TYPES):
+            mesh = Mesh()
+            add_block_faces(mesh, (0, -1, 0), stone, ('up', 'south', 'east'))
+            place_model(mesh, model, uvs, img, {'kind': 'crystal', 'tint': hexc(hx)}, (0, 0, 0), yaw=0)
+            pic = render(mesh, (1.95, 1.35, 2.45), (0.5, 0.42, 0.5), (cell, cell), fov=30)
+            sheet.paste(pic, (c * cell, r * cell + 34))
+        label(sheet, f'{model.name}  {model.triangles()} tris', (10, r * cell + 34 + cell - 26), 15)
+    return sheet
+
+
+def closeup(built, stone):
+    cell = 520
+    sheet = Image.new('RGB', (cell * 3, cell), (20, 22, 28))
+    for i, (model, img, uvs) in enumerate(built[:3]):
+        mesh = Mesh()
+        add_block_faces(mesh, (0, -1, 0), stone, ('up', 'south', 'east'))
+        place_model(mesh, model, uvs, img, {'kind': 'crystal', 'tint': np.ones(3)}, (0, 0, 0))
+        sheet.paste(render(mesh, (1.55, 1.15, 1.95), (0.5, 0.42, 0.5), (cell, cell), fov=30), (i * cell, 0))
+    return sheet
+
+
+def hero(built, stone):
+    """A cave corner: a stone floor and a back wall, crystals of several types on the floor, the
+    wall and an overhang, each lighting the stone with its colour."""
+    by = {m.name: (m, img, uvs) for m, img, uvs in built}
+    mesh = Mesh()
+    for x in range(-3, 5):
+        for z in range(-2, 4):
+            add_block_faces(mesh, (x, -1, z), stone, ('up',))
+    for x in range(-3, 5):
+        for y in range(0, 4):
+            add_block_faces(mesh, (x, y, -3), stone, ('south',))
+    for x in range(-3, 0):                 # a ledge on the left
+        add_block_faces(mesh, (x, 0, -2), stone, ('up', 'south', 'east'))
+    for x in range(2, 5):                  # an overhang on the right
+        add_block_faces(mesh, (x, 3, -2), stone, ('down', 'south', 'west'))
+    placed = [
+        # Amethyst heart of the room.
+        ('crystal_cluster', '#a77bff', (0, 0, -1), 20, 'floor'),
+        ('crystal_spire', '#a77bff', (1, 0, -2), 70, 'floor'),
+        ('crystal_bud', '#a77bff', (-1, 0, 0), 140, 'floor'),
+        ('crystal_bloom', '#a77bff', (1, 0, 0), 30, 'floor'),
+        ('crystal_bud', '#a77bff', (0, 0, 1), 200, 'floor'),
+        # Sapphire on the ledge.
+        ('crystal_bloom', '#5aa2ff', (-2, 1, -2), 0, 'floor'),
+        ('crystal_shard', '#5aa2ff', (-3, 1, -2), 210, 'floor'),
+        ('crystal_bud', '#5aa2ff', (-1, 1, -2), 90, 'floor'),
+        # Emerald corner.
+        ('crystal_cluster', '#45e09a', (3, 0, -1), 300, 'floor'),
+        ('crystal_shard', '#45e09a', (3, 0, 1), 120, 'floor'),
+        ('crystal_bud', '#45e09a', (2, 0, 1), 10, 'floor'),
+        ('crystal_bloom', '#45e09a', (4, 0, 0), 60, 'floor'),
+        # Rose quartz hanging from the overhang.
+        ('crystal_cluster', '#ff9cc8', (3, 2, -2), 120, 'ceiling'),
+        ('crystal_spire', '#ff9cc8', (2, 2, -2), 40, 'ceiling'),
+        ('crystal_bud', '#ff9cc8', (4, 2, -2), 40, 'ceiling'),
+        # Citrine in the wall.
+        ('crystal_bloom', '#ffc653', (0, 2, -2), 0, 'wall'),
+        ('crystal_shard', '#ffc653', (-1, 2, -2), 90, 'wall'),
+        ('crystal_bud', '#ffc653', (1, 1, -2), 0, 'wall'),
+        # A lone ruby in the foreground.
+        ('crystal_spire', '#ff4f66', (-2, 0, 2), 250, 'floor'),
+        ('crystal_bud', '#ff4f66', (-1, 0, 2), 250, 'floor'),
+    ]
+    lights = []
+    for name, hx, at, yaw, mount in placed:
+        m, img, uvs = by[name]
+        place_model(mesh, m, uvs, img, {'kind': 'crystal', 'tint': hexc(hx)}, at, yaw, mount)
+        c = v(*at) + v(0.5, 0.5, 0.5)
+        lights.append((c, np.clip(hexc(hx) * 1.1, 0, 1), 11))
+    return render(mesh, (1.6, 2.4, 6.0), (0.4, 0.8, -1.0), (1280, 760), fov=50, scene='cave', lights=lights)
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    stone = Image.open(os.path.join(REPO, 'content', 'mossholm_survival', 'assets', 'textures', 'blocks', 'stone.png'))
+    built, failed = [], False
+    for make in MODELS:
+        model = make()
+        reach, top, problems = model.check()
+        img, uvs = build_atlas(model)
+        img.save(os.path.join(OUT, f'{model.name}.png'))
+        with open(os.path.join(OUT, f'{model.name}.bbmodel'), 'w') as fh:
+            json.dump(bbmodel(model, img, uvs), fh)
+        with open(os.path.join(OUT, f'{model.name}.json'), 'w') as fh:
+            json.dump(mesh_json(model, img, uvs), fh)
+        flag = 'OK' if not problems else 'PROBLEM: ' + '; '.join(problems)
+        print(f'{model.name:16} {model.triangles():3} triangles (budget {model.budget}), '
+              f'reach {reach:.2f}, top {top:.2f}, atlas {img.size[0]}x{img.size[1]}  {flag}')
+        failed |= bool(problems)
+        built.append((model, img, uvs))
+    lineup(built, stone).save(os.path.join(OUT, 'lineup.png'))
+    closeup(built, stone).save(os.path.join(OUT, 'closeup.png'))
+    hero(built, stone).save(os.path.join(OUT, 'hero.png'))
+    print('previews:', os.path.join(OUT, 'lineup.png'), os.path.join(OUT, 'hero.png'))
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == '__main__':
+    main()

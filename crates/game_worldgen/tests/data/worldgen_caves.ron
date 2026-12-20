@@ -164,6 +164,11 @@
                 scatter: [
                     (block: "mossholm_survival:sand", on: floor, chance: 0.05, salt: "core:cave_crystals"),
                 ],
+                // Speleothems (step C7): stacks hanging from ceilings and rising from floors.
+                columns: [
+                    (block: "mossholm_survival:test_spike", from: ceiling, length: (min: 1, max: 6), chance: 0.08, salt: "core:stalactites"),
+                    (block: "mossholm_survival:test_spike", from: floor, length: (min: 1, max: 4), chance: 0.05, salt: "core:stalagmites"),
+                ],
             ),
             (
                 name: "core:deep_caves",

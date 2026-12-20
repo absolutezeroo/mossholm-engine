@@ -46,6 +46,7 @@ pub const GAME_BLOCK_FILES: &[(&str, &str)] = embed!("mossholm_survival", "block
     "copper_ore.ron",
     "dirt.ron",
     "dripstone_block.ron",
+    "dripstone_spike.ron",
     "glow_crystal.ron",
     "gold_ore.ron",
     "grass_block.ron",
@@ -64,6 +65,7 @@ pub const GAME_BLOCK_FILES: &[(&str, &str)] = embed!("mossholm_survival", "block
     "sand.ron",
     "stone.ron",
     "stone_slab.ron",
+    "stone_spike.ron",
     "stone_stairs.ron",
     "stone_wall.ron",
 );
@@ -81,6 +83,7 @@ pub const GAME_APPEARANCE_FILES: &[(&str, &str)] = embed!("mossholm_survival", "
     "copper_ore.ron",
     "dirt.ron",
     "dripstone_block.ron",
+    "dripstone_spike.ron",
     "glow_crystal.ron",
     "gold_ore.ron",
     "grass_block.ron",
@@ -99,6 +102,7 @@ pub const GAME_APPEARANCE_FILES: &[(&str, &str)] = embed!("mossholm_survival", "
     "sand.ron",
     "stone.ron",
     "stone_slab.ron",
+    "stone_spike.ron",
     "stone_stairs.ron",
     "stone_wall.ron",
 );
@@ -106,6 +110,7 @@ pub const GAME_APPEARANCE_FILES: &[(&str, &str)] = embed!("mossholm_survival", "
 /// `content/mossholm_survival/block_tags/` (block tags, ADR 0040), sorted; kept equal to the
 /// folder.
 pub const GAME_TAG_FILES: &[(&str, &str)] = embed!("mossholm_survival", "block_tags":
+    "speleothems.ron",
     "stone.ron",
     "wood.ron",
 );

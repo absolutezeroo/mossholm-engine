@@ -55,6 +55,17 @@ struct Biome {
     floor: Option<Cover>,
     ceiling: Option<Cover>,
     scatter: Box<[Scatter]>,
+    columns: Box<[ColumnDeco]>,
+}
+
+/// A speleothem decoration, resolved: its stalagmite and stalactite states.
+struct ColumnDeco {
+    bottom: BlockId,
+    top: BlockId,
+    from: CaveSurface,
+    length: (i32, i32),
+    chance: f32,
+    salt: u64,
 }
 
 struct Cover {
@@ -113,6 +124,8 @@ pub(crate) struct CaveChunk {
     /// `lo > hi`) and the column's limit (the band's top).
     columns: Box<[(i32, i32, i32)]>,
     terms: Box<[TermLattices]>,
+    /// How far the field reaches past the chunk up and down: bit `y - origin.y + reach`.
+    reach: i32,
 }
 
 impl Caves {
@@ -156,6 +169,23 @@ impl Caves {
                                 on: scatter.on,
                                 chance: scatter.chance,
                                 salt: hash::salt(&scatter.salt),
+                            })
+                        })
+                        .collect::<Result<_, WorldGenError>>()?,
+                    columns: biome
+                        .columns
+                        .iter()
+                        .map(|column| {
+                            let state = |half: &str| {
+                                block_id(registry, &format!("{}[half={half}]", column.block))
+                            };
+                            Ok(ColumnDeco {
+                                bottom: state("bottom")?,
+                                top: state("top")?,
+                                from: column.from,
+                                length: (column.length.min, column.length.max),
+                                chance: column.chance,
+                                salt: hash::salt(&column.salt),
                             })
                         })
                         .collect::<Result<_, WorldGenError>>()?,
@@ -227,6 +257,24 @@ impl Caves {
         }
     }
 
+    /// How far a chunk reads its caves above and below itself: none without cave biomes, one
+    /// cell for floors and ceilings, twice the longest speleothem for columns (a stalagmite's
+    /// length depends on the stalactite across its gap: both lie within two lengths of any of
+    /// its cells; at most 16, the field being 64 bits).
+    fn reach(&self) -> i32 {
+        if self.biomes.is_empty() {
+            return 0;
+        }
+        let columns = self
+            .biomes
+            .iter()
+            .flat_map(|biome| biome.columns.iter())
+            .map(|column| column.length.1)
+            .max()
+            .unwrap_or(0);
+        (2 * columns).clamp(1, 16)
+    }
+
     /// The lowest height a cave may reach.
     pub(crate) fn bottom(&self) -> i32 {
         self.bottom
@@ -244,7 +292,7 @@ impl Caves {
         let origin = pos.block(LocalPos::default());
         // With cave biomes, the cells one above and below the chunk matter too: a floor or a
         // ceiling in this chunk may face cave air in the next.
-        let reach = i32::from(!self.biomes.is_empty());
+        let reach = self.reach();
         let (y_min, y_max) = (origin.y - reach, origin.y + CHUNK_SIZE - 1 + reach);
         // The band first: a chunk no column of which reaches it costs no noise at all.
         let in_band = columns.shapes.iter().any(|shape| {
@@ -304,6 +352,7 @@ impl Caves {
         let chunk = CaveChunk {
             columns: ranges.into_boxed_slice(),
             terms,
+            reach,
         };
         (!prove || chunk.may_open()).then_some(chunk)
     }
@@ -322,10 +371,11 @@ impl Caves {
         skip_closed: bool,
     ) {
         let field = chunk.field(origin, skip_closed);
-        CaveChunk::write_air(&field, blocks);
+        chunk.write_air(&field, blocks);
         if self.biomes.is_empty() {
             return;
         }
+        let reach = chunk.reach as usize;
         for (i, &bits) in field.iter().enumerate() {
             let Some(column) = columns.columns.get(i).filter(|_| bits != 0) else {
                 continue;
@@ -337,7 +387,7 @@ impl Caves {
             let (x, z) = (origin.x + dx, origin.z + dz);
             for dy in 0..CHUNK_SIZE as usize {
                 // The cell's bit, and those of the cells above and below it.
-                let bit = dy + 1;
+                let bit = dy + reach;
                 let index = i + dy * COLUMNS;
                 if bits >> bit & 1 != 0 || blocks.get(index).is_none_or(|b| *b == BlockId::AIR) {
                     continue;
@@ -359,6 +409,118 @@ impl Caves {
                 }
             }
         }
+        self.place_columns(chunk, &field, origin, columns, blocks);
+    }
+
+    /// The speleothems of the chunk at `origin` (step C7): in each block column, every gap of
+    /// cave air the field holds whole (a ceiling and a floor of rock inside its reach) gets the
+    /// stalactite its ceiling's biome hangs there, then the stalagmite its floor's biome raises
+    /// in what is left; each chosen by a hash of its anchor cell, its length cut to the gap.
+    /// Pure: every chunk the gap crosses writes its own cells of the same stacks.
+    pub(crate) fn place_columns(
+        &self,
+        chunk: &CaveChunk,
+        field: &[u64],
+        origin: BlockPos,
+        columns: &ColumnData,
+        blocks: &mut [BlockId],
+    ) {
+        if self.biomes.iter().all(|biome| biome.columns.is_empty()) {
+            return;
+        }
+        let reach = chunk.reach;
+        let window = CHUNK_SIZE + 2 * reach;
+        let base = origin.y - reach;
+        for (i, &bits) in field.iter().enumerate() {
+            let Some(column) = columns.columns.get(i).filter(|_| bits != 0) else {
+                continue;
+            };
+            let (x, z) = (
+                origin.x + (i % CHUNK_SIZE as usize) as i32,
+                origin.z + (i / CHUNK_SIZE as usize) as i32,
+            );
+            let air = |y: i32| {
+                let bit = y - base;
+                (0..window).contains(&bit) && bits >> bit & 1 != 0
+            };
+            let mut y = base;
+            while y < base + window {
+                if !air(y) {
+                    y += 1;
+                    continue;
+                }
+                // A gap from `y` up to `top`; whole only if both ends are inside the window.
+                let mut top = y;
+                while air(top + 1) {
+                    top += 1;
+                }
+                let (floor, ceiling) = (y - 1, top + 1);
+                y = top + 1;
+                // An end outside the window: its stack cannot reach this chunk, and the gap is
+                // at least twice the longest stack (the window reaches that far), so nothing
+                // is cut: every chunk the stacks cross computes them alike.
+                let (floor_seen, ceiling_seen) = (floor >= base, ceiling < base + window);
+                let gap = if floor_seen && ceiling_seen {
+                    top - floor
+                } else {
+                    i32::MAX / 2
+                };
+                let hang = ceiling_seen
+                    .then(|| self.column_at(column, ceiling, x, z, CaveSurface::Ceiling))
+                    .flatten()
+                    .map(|(deco, length)| (deco.top, length.min(gap)));
+                let hung = hang.map_or(0, |(_, length)| length);
+                let rise = floor_seen
+                    .then(|| self.column_at(column, floor, x, z, CaveSurface::Floor))
+                    .flatten()
+                    .map(|(deco, length)| (deco.bottom, length.min(gap - hung)));
+                let mut write = |at: i32, block: BlockId| {
+                    let dy = at - origin.y;
+                    if (0..CHUNK_SIZE).contains(&dy)
+                        && let Some(cell) = blocks.get_mut(i + dy as usize * COLUMNS)
+                    {
+                        *cell = block;
+                    }
+                };
+                if let Some((block, length)) = hang {
+                    for k in 1..=length {
+                        write(ceiling - k, block);
+                    }
+                }
+                if let Some((block, length)) = rise {
+                    for k in 1..=length {
+                        write(floor + k, block);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The speleothem the biome of anchor cell `(x, y, z)` grows from that `surface`, and its
+    /// length: the first of its columns from that surface whose hash falls under its chance.
+    fn column_at(
+        &self,
+        column: &Column,
+        y: i32,
+        x: i32,
+        z: i32,
+        surface: CaveSurface,
+    ) -> Option<(&ColumnDeco, i32)> {
+        let biome = self.biome_at(column, y)?;
+        biome
+            .columns
+            .iter()
+            .filter(|deco| deco.from == surface)
+            .find_map(|deco| {
+                let cell = hash::splitmix64(
+                    hash::column(self.seed, deco.salt, x, z) ^ u64::from(y as u32),
+                );
+                // 24 bits: exact in `f32`, in [0, 1).
+                let roll = (cell >> 40) as f32 / 16_777_216.0;
+                let width = (deco.length.1 - deco.length.0 + 1).max(1) as u64;
+                let length = deco.length.0 + ((cell & 0xFFFF) % width) as i32;
+                (roll < deco.chance).then_some((deco, length))
+            })
     }
 
     /// The cave biome of cell `y` of `column`: the nearest climate point among the biomes whose
@@ -473,11 +635,12 @@ impl CaveChunk {
     }
 
     /// Cave air written into `blocks` (the chunk at `origin`) from `field`.
-    pub(crate) fn write_air(field: &[u64], blocks: &mut [BlockId]) {
+    pub(crate) fn write_air(&self, field: &[u64], blocks: &mut [BlockId]) {
+        let reach = self.reach as usize;
         for (i, &bits) in field.iter().enumerate() {
-            // Bits 1 to 32: the chunk's own cells.
+            // Bits `reach` to `reach + 31`: the chunk's own cells.
             for dy in 0..CHUNK_SIZE as usize {
-                if bits >> (dy + 1) & 1 != 0
+                if bits >> (dy + reach) & 1 != 0
                     && let Some(cell) = blocks.get_mut(i + dy * COLUMNS)
                 {
                     *cell = BlockId::AIR;
@@ -489,7 +652,7 @@ impl CaveChunk {
     /// The same, evaluating the field in every cell: the reference of the proofs.
     #[cfg(test)]
     pub(crate) fn carve_everywhere(&self, origin: BlockPos, blocks: &mut [BlockId]) {
-        Self::write_air(&self.field(origin, false), blocks);
+        self.write_air(&self.field(origin, false), blocks);
     }
 
     fn field_cells(&self, origin: BlockPos, field: &mut [u64], skip_closed: bool) {
@@ -557,7 +720,7 @@ impl CaveChunk {
                 if open && !keep {
                     // `y` is within one cell of the chunk: bit 0 to 33.
                     if let Some(bits) = field.get_mut(i) {
-                        *bits |= 1 << (y - origin.y + 1);
+                        *bits |= 1 << (y - origin.y + self.reach);
                     }
                 }
             }

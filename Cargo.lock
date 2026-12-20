@@ -3984,6 +3984,7 @@ version = "0.0.0"
 dependencies = [
  "blake3",
  "game_voxel",
+ "image",
  "insta",
  "postcard",
  "proptest",

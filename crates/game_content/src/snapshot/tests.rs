@@ -977,11 +977,11 @@ fn connected_variants_are_bounded_and_checked() {
             "group {group}, corners {corners}"
         );
     }
-    // A full-faces byte that is neither 0 nor 1.
+    // A connection flags byte past its two bits (full faces, vertical: caves step C7).
     let mut bad_flag = head(true, 0, 4);
     bad_flag.extend([0; 4 * CONNECTION_VARIANTS * 2]);
-    bad_flag.push(2);
-    assert_eq!(refused(&bad_flag), Err(SnapshotError::BadOption(2)));
+    bad_flag.push(4);
+    assert_eq!(refused(&bad_flag), Err(SnapshotError::BadOption(4)));
     // Four entries use the whole budget (one per id); a second type's one is past it.
     let mut over = head(true, 0, 4);
     over.extend([0; 4 * CONNECTION_VARIANTS * 2]);

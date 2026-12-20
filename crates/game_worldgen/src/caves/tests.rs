@@ -21,6 +21,8 @@ fn registry() -> BlockRegistry {
         "mossholm_survival:bedrock",
         "mossholm_survival:oak_log",
         "mossholm_survival:oak_leaves",
+        "mossholm_survival:test_spike[half=bottom]",
+        "mossholm_survival:test_spike[half=top]",
     ]
     .iter()
     .map(|name| BlockDef {
@@ -104,7 +106,8 @@ fn caves_only_change_cells_in_and_around_each_columns_band() {
                 at.y >= band.bottom - 1 && at.y <= limit + 1,
                 "{at:?} outside its band"
             );
-            if a == BlockId::AIR {
+            // Cave air, or a speleothem grown in it: inside the band.
+            if matches!(a, BlockId::AIR | SPIKE_UP | SPIKE_DOWN) {
                 assert!(
                     at.y >= band.bottom && at.y <= limit,
                     "{at:?} outside its band"
@@ -112,8 +115,12 @@ fn caves_only_change_cells_in_and_around_each_columns_band() {
                 carved += 1;
             } else {
                 assert_ne!(b, BlockId::AIR, "{at:?}: a cover in the air");
+                // Cave air, or a speleothem grown in it.
                 let mut air = |y: i32| {
-                    block_at(&with, &mut cache, BlockPos::new(at.x, y, at.z)) == BlockId::AIR
+                    matches!(
+                        block_at(&with, &mut cache, BlockPos::new(at.x, y, at.z)),
+                        BlockId::AIR | SPIKE_UP | SPIKE_DOWN
+                    )
                 };
                 assert!(
                     air(at.y + 1) || air(at.y - 1),
@@ -340,4 +347,56 @@ fn a_cell_proved_closed_holds_no_cave_air() {
         }
     }
     assert!(closed > 100 && open > 100, "{closed} closed, {open} open");
+}
+
+const SPIKE_UP: BlockId = BlockId(8);
+const SPIKE_DOWN: BlockId = BlockId(9);
+
+/// Speleothems (step C7) stand: every stalactite segment hangs from rock or the segment above
+/// it, every stalagmite segment stands on rock or the one below, a stack ends in cave air or
+/// meets the other kind (a column), and some stacks cross a chunk's vertical border.
+#[test]
+fn speleothems_hang_from_ceilings_and_rise_from_floors() {
+    let generator = caves();
+    let mut cache = std::collections::BTreeMap::new();
+    let (mut down, mut up, mut across) = (0, 0, 0);
+    for pos in sample() {
+        let chunk = generator.generate_chunk(pos);
+        for local in LocalPos::all() {
+            let block = chunk.get(local);
+            if block != SPIKE_UP && block != SPIKE_DOWN {
+                continue;
+            }
+            let at = pos.block(local);
+            let mut cell =
+                |dy: i32| block_at(&generator, &mut cache, BlockPos::new(at.x, at.y + dy, at.z));
+            let solid = |b: BlockId| b != BlockId::AIR && b != SPIKE_UP && b != SPIKE_DOWN;
+            if block == SPIKE_DOWN {
+                let above = cell(1);
+                assert!(
+                    above == SPIKE_DOWN || solid(above),
+                    "{at:?}: a stalactite hangs from {above:?}"
+                );
+                // It ends in cave air, meets a stalagmite, or fills the gap down to the floor.
+                down += 1;
+            } else {
+                let below = cell(-1);
+                assert!(
+                    below == SPIKE_UP || solid(below),
+                    "{at:?}: a stalagmite stands on {below:?}"
+                );
+                // It ends in cave air, meets a stalactite, or fills the gap up to the ceiling.
+                up += 1;
+            }
+            if local.y() == 0 && matches!(cell(-1), SPIKE_UP | SPIKE_DOWN)
+                || local.y() == 31 && matches!(cell(1), SPIKE_UP | SPIKE_DOWN)
+            {
+                across += 1;
+            }
+        }
+    }
+    assert!(
+        down > 100 && up > 50 && across > 0,
+        "{down} down, {up} up, {across} across"
+    );
 }

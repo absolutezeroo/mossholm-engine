@@ -1,0 +1,4 @@
+// Block tag `mossholm_survival:speleothems` (ADR 0040): stalactites and stalagmites. The
+// `tapered` blocks naming it as their `connects` group continue each other's stacks: a
+// segment's part (base, middle, tip) is read from the cells above and below it.
+(description: "Stalactites and stalagmites, whose stacks continue each other.")

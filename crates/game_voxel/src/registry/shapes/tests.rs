@@ -314,6 +314,7 @@ fn connected_registry() -> BlockRegistry {
         shapes: vec![shapes.clone()],
         connections: vec![fence_variants()],
         connects_full_faces: full_faces,
+        connects_vertically: false,
         ..BlockTypeDef::default()
     };
     BlockRegistry::with_types(

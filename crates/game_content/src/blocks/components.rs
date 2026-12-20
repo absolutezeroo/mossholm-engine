@@ -145,6 +145,19 @@ pub enum Component {
         #[serde(default = "keeps_its_post")]
         straight_post: bool,
     },
+    /// A speleothem's stack (caves step C7, ADR 0034 amendment): its `base` (the part attached
+    /// to the rock), `middle` and `tip` (boxes in sixteenths, authored as a stalagmite, rising
+    /// from the floor); the loader makes each state's variants, the part each segment shows
+    /// chosen when read by the cells below and above it (`BlockRegistry::connection_mask`,
+    /// blocks of its `connects` group): rock on the attached side and more stack on the other
+    /// is the base, stack on both the middle, nothing beyond the tip; `half=top` hangs it (a
+    /// stalactite). Needs `half` and `connects`; never with `corners`, `connected`, `shape`,
+    /// `orientable` or `slab`; nothing rises past the cell. Per type (root list only).
+    Tapered {
+        base: Vec<[u8; 6]>,
+        middle: Vec<[u8; 6]>,
+        tip: Vec<[u8; 6]>,
+    },
     /// The light the state emits (ADR 0042): `level` from 0 (dark: a permutation turning a
     /// lit state off) to 15, tinted by `color` (sRGB bytes, white when left out), each of red,
     /// green and blue scaled by it (`game_voxel::Emission::of_level`). Per state: a lit
@@ -238,6 +251,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Swing { .. }
         | Component::Joins { .. }
         | Component::Connected { .. }
+        | Component::Tapered { .. }
         | Component::Light { .. }
         | Component::SkyCap { .. } => Scope::Shared,
         Component::Script { .. } => Scope::Server,
@@ -260,6 +274,7 @@ impl Component {
             Self::Swing { .. } => "swing".to_owned(),
             Self::Joins { .. } => "joins".to_owned(),
             Self::Connected { .. } => "connected".to_owned(),
+            Self::Tapered { .. } => "tapered".to_owned(),
             Self::Light { .. } => "light".to_owned(),
             Self::SkyCap { .. } => "sky_cap".to_owned(),
             Self::Script { id, .. } => format!("script({id})"),
@@ -280,6 +295,7 @@ impl Component {
                 | Self::Swing { .. }
                 | Self::Joins { .. }
                 | Self::Connected { .. }
+                | Self::Tapered { .. }
                 | Self::SkyCap { .. }
         )
     }
@@ -324,6 +340,7 @@ impl Component {
             | Self::Swing { .. }
             | Self::Joins { .. }
             | Self::Connected { .. }
+            | Self::Tapered { .. }
             | Self::Light { .. }
             | Self::SkyCap { .. }
             | Self::Script { .. } => None,
@@ -393,6 +410,7 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Swing { .. }
             | Component::Joins { .. }
             | Component::Connected { .. }
+            | Component::Tapered { .. }
             | Component::Light { .. }
             | Component::SkyCap { .. }
             | Component::Script { .. } => {}
@@ -548,6 +566,15 @@ pub(super) fn type_connects_full_faces(block: &BlockEntry) -> bool {
             }
         )
     })
+}
+
+/// Whether the type is a speleothem's stack (`tapered`): its variants read the cells below
+/// and above it.
+pub(super) fn type_tapered(block: &BlockEntry) -> bool {
+    block
+        .components
+        .iter()
+        .any(|placed| matches!(placed.component, Component::Tapered { .. }))
 }
 
 /// The block's default values: its traits' defaults, then those its file declares.
@@ -771,6 +798,34 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                     format!(
                         "`connected` and `{other}` on one block: its shape is its post and arms"
                     ),
+                ));
+            }
+        }
+    }
+    // A speleothem's stack (caves step C7): its group says which blocks continue it, `half`
+    // which way it grows, and its shape is its three parts.
+    if has("tapered") {
+        for (needed, why) in [
+            ("connects", "the group says which blocks continue the stack"),
+            (
+                "half",
+                "`half` says whether it rises from the floor or hangs",
+            ),
+        ] {
+            if !has(needed) {
+                errors.push(error(
+                    None,
+                    "components".to_owned(),
+                    format!("`tapered` needs `{needed}`: {why}"),
+                ));
+            }
+        }
+        for other in ["corners", "connected", "shape", "orientable", "slab"] {
+            if has(other) {
+                errors.push(error(
+                    None,
+                    "components".to_owned(),
+                    format!("`tapered` and `{other}` on one block: its shape is its three parts"),
                 ));
             }
         }

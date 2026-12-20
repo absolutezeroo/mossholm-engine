@@ -95,6 +95,11 @@ Chosen option: **3**.
    - connections (`connects`) stay derived at use: a 4- or 6-bit neighbour mask selects one of
      the precomputed unioned shapes; never stored (`reports/Block states B1.md`).
 
+**Amendment (2026-12-20, caves step C7 of `docs/specs/caves.md`, research `reports/Cave biomes and speleothems.md`; status Proposed, written by the agent the owner delegated the caves to): vertical connections (speleothems).**
+- A connected type may read the cells **below and above** it instead of its four sides (`BlockTypeDef::connects_vertically`; `BlockRegistry::connection_mask` then gives bit 0 below, bit 1 above: a cell continues the stack when it holds a connected block of the same `connects` group). The variants stay derived when read, never stored (audit D04-2), through the one entry point every reader uses (`variant_at`: the mesher's padded sample, the simulation's collision, the aiming ray).
+- The `tapered(base, middle, tip)` component (needs `half` and `connects`; never with `corners`, `connected`, `shape`, `orientable` or `slab`; nothing past the cell) compiles each state's variants: on the side the state is attached to (below for `half=bottom`, above for `half=top`) rock and on the other more stack is the base, stack on both the middle, nothing beyond it the tip; each part turned with the state. Three parts, not Minecraft's five thickness states: a fourth part would need a cell two away, which no shape rule reads.
+- Encoding: the type's connection byte gains bit 1 (vertical); a fence's byte is unchanged, so no layout moves (folded into the unreleased content hash 3).
+
 > Summary: in the context of blocks that must stop being full cubes, facing one flag that
 > means five things, we choose per-consumer shapes of boxes on a 1/16 grid, compiled per state
 > into shared tables and turned by one local frame, to keep prediction exact and the full cube

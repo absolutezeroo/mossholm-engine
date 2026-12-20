@@ -68,6 +68,10 @@ pub struct BlockTypeDef {
     /// Whether its sides also connect to a neighbour offering a full face (a fence against a
     /// wall); meaningful with `connections` only.
     pub connects_full_faces: bool,
+    /// Whether its connected variants are chosen by the cells below and above it (bit 0 below,
+    /// bit 1 above: a speleothem's stack, the `tapered` component, caves step C7) instead of
+    /// its four sides; meaningful with `connections` only.
+    pub connects_vertically: bool,
     /// The property an interact swings (ADR 0041, the `swing` component: a gate), by its index
     /// in `properties`: three values, closed then open toward the front then toward the back;
     /// the type also has the reserved horizontal `facing`. `None`: no interaction changes it.
@@ -242,6 +246,7 @@ pub(super) struct TypeEntry {
     /// Per state index and mask, its collision and selection shapes' indexes.
     pub(super) connection_shapes: Vec<[[u16; 2]; CONNECTION_VARIANTS]>,
     pub(super) connects_full_faces: bool,
+    pub(super) connects_vertically: bool,
     pub(super) swing: Option<u8>,
     pub(super) joins: Vec<String>,
     /// As declared, empty when no state emits (equal meanings are equal values).
@@ -408,6 +413,9 @@ impl TypeEntry {
         {
             return Err(TypeError::BadConnections(name));
         }
+        if def.connects_vertically && def.connections.is_empty() {
+            return Err(TypeError::BadConnections(name));
+        }
         if def
             .shapes
             .iter()
@@ -439,6 +447,7 @@ impl TypeEntry {
             connections: def.connections,
             connection_shapes: Vec::new(),
             connects_full_faces: def.connects_full_faces,
+            connects_vertically: def.connects_vertically,
             swing: def.swing,
             joins: def.joins,
             light: if def.light.iter().all(|emission| emission.is_none()) {
@@ -468,6 +477,7 @@ impl TypeEntry {
             corners: self.corners.clone(),
             connections: self.connections.clone(),
             connects_full_faces: self.connects_full_faces,
+            connects_vertically: self.connects_vertically,
             swing: self.swing,
             joins: self.joins.clone(),
             light: self.light.clone(),

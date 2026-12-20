@@ -20,10 +20,22 @@ pub const MAX_CAVE_BIOMES: usize = 16;
 pub const MAX_CAVE_SCATTERS: usize = 8;
 /// The deepest a depth window reaches, in blocks below the column's top.
 pub const MAX_CAVE_DEPTH: i32 = 1024;
+/// The longest speleothem a `column` decoration grows, in blocks. A stalagmite's length
+/// depends on the stalactite above it in the same gap, so a chunk reads the caves twice this
+/// far above and below itself (its field holds 32 + 2 × 16 heights in 64 bits).
+pub const MAX_COLUMN_LENGTH: i32 = 8;
+/// At most this many column decorations per biome.
+pub const MAX_CAVE_COLUMNS: usize = 8;
 /// The highest chance of a scatter whose block emits light: every glowing cell costs the
 /// client's light engine (ADR 0042), so glow stays sparse.
 pub const MAX_GLOW_CHANCE: f32 = 0.02;
-const _: () = assert!(MAX_CAVE_BIOMES == 16 && MAX_CAVE_SCATTERS == 8 && MAX_CAVE_DEPTH == 1024);
+const _: () = assert!(
+    MAX_CAVE_BIOMES == 16
+        && MAX_CAVE_SCATTERS == 8
+        && MAX_CAVE_DEPTH == 1024
+        && MAX_COLUMN_LENGTH == 8
+        && MAX_CAVE_COLUMNS == 8
+);
 
 /// One cave biome.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
@@ -43,6 +55,48 @@ pub struct CaveBiome {
     /// Blocks scattered over the floor or the ceiling, replacing the cover there.
     #[serde(default)]
     pub scatter: Vec<CaveScatter>,
+    /// Speleothems: stacks hanging from the ceiling or rising from the floor (step C7).
+    #[serde(default)]
+    pub columns: Vec<CaveColumn>,
+}
+
+/// A speleothem decoration: from a ceiling (a stalactite, the block's `half=top` states) or a
+/// floor (a stalagmite, `half=bottom`), a stack of `length` blocks into the cave air, cut where
+/// the air ends; in one gap a stalactite comes first and a stalagmite takes what it leaves
+/// (they meet when it leaves nothing).
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CaveColumn {
+    /// A block type with `half` (its `[half=bottom]` and `[half=top]` states), by name: a
+    /// `tapered` speleothem, its segments standing on each other.
+    pub block: String,
+    pub from: CaveSurface,
+    /// 1 to 8 blocks.
+    pub length: CaveLength,
+    /// The chance of each floor or ceiling cell, 0 to 1.
+    pub chance: f32,
+    /// Name hashed into the seed: unique among every salt of the file.
+    pub salt: String,
+}
+
+/// A range of lengths, inclusive.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CaveLength {
+    pub min: i32,
+    pub max: i32,
+}
+
+/// The longest column any biome grows (0 without columns): how far a chunk reads the caves
+/// above and below itself.
+#[must_use]
+pub fn column_reach(biomes: &[CaveBiome]) -> i32 {
+    biomes
+        .iter()
+        .flat_map(|biome| &biome.columns)
+        .map(|column| column.length.max.clamp(0, MAX_COLUMN_LENGTH))
+        .max()
+        .unwrap_or(0)
 }
 
 /// A climate point, read against the column's temperature and humidity.
@@ -119,6 +173,9 @@ pub(super) fn salts(biomes: &[CaveBiome]) -> Vec<(String, &String)> {
                 format!("caves.biomes[{i}].scatter[{j}].salt"),
                 &scatter.salt,
             ));
+        }
+        for (j, column) in biome.columns.iter().enumerate() {
+            salts.push((format!("caves.biomes[{i}].columns[{j}].salt"), &column.salt));
         }
     }
     salts
@@ -230,6 +287,28 @@ pub(super) fn validate(
                     at("chance"),
                     "at most 0.02 for a block that emits light",
                 );
+            }
+        }
+        if biome.columns.len() > MAX_CAVE_COLUMNS {
+            push(errors, at("columns"), "at most 8 columns");
+        }
+        for (j, column) in biome.columns.iter().enumerate() {
+            let at = |what: &str| at(&format!("columns[{j}].{what}"));
+            for half in ["bottom", "top"] {
+                let state = format!("{}[half={half}]", column.block);
+                if registry.id_of(&state).is_none() {
+                    errors.push(ContentError::UnknownBlock {
+                        at: at("block"),
+                        name: state,
+                    });
+                }
+            }
+            let length = column.length;
+            if !(1 <= length.min && length.min <= length.max && length.max <= MAX_COLUMN_LENGTH) {
+                push(errors, at("length"), "1 <= min <= max <= 8 blocks");
+            }
+            if !(column.chance.is_finite() && (0.0..=1.0).contains(&column.chance)) {
+                push(errors, at("chance"), "a number from 0 to 1");
             }
         }
     }
