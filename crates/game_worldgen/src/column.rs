@@ -137,7 +137,7 @@ impl ColumnSampler {
         )
     }
 
-    fn chunk_column(&self, cx: i32, cz: i32) -> ColumnData {
+    pub(crate) fn chunk_column(&self, cx: i32, cz: i32) -> ColumnData {
         let chunk = ChunkPos::new(cx, 0, cz);
         let samples: Vec<_> = LocalPos::all()
             .take(COLUMNS)
@@ -188,32 +188,41 @@ fn top_block(shape: &Shape, noise: impl Fn(i32) -> f32) -> i32 {
         .unwrap_or(shape.band_bottom() - 1)
 }
 
-/// Bounded map `(cx, cz)` → `Arc<ColumnData>`, shared by every generating thread.
+/// Bounded map `(cx, cz)` → `Arc<T>`, a pure function of a chunk column shared by every
+/// generating thread: its `ColumnData`, and the features' anchors and merged view.
 ///
 /// The lock is held only for a map lookup or insert, never while computing: two threads
 /// may compute the same column at once, and both get the same value (pure function).
 // ponytail: one global `Mutex` and FIFO eviction (not LRU). Upgrade to a sharded map or an
 // LRU crate if a profile shows contention or recomputation.
-pub(crate) struct ColumnCache {
-    inner: Mutex<CacheInner>,
+pub(crate) struct ColumnCache<T = ColumnData> {
+    inner: Mutex<CacheInner<T>>,
     /// Entries kept, at least 1.
     capacity: usize,
 }
 
-impl Default for ColumnCache {
+impl<T> Default for ColumnCache<T> {
     fn default() -> Self {
         Self::new(DEFAULT_COLUMN_CACHE)
     }
 }
 
-#[derive(Default)]
-struct CacheInner {
-    map: HashMap<(i32, i32), Arc<ColumnData>>,
+struct CacheInner<T> {
+    map: HashMap<(i32, i32), Arc<T>>,
     /// Insertion order, for eviction. Never iterated to produce output.
     order: VecDeque<(i32, i32)>,
 }
 
-impl ColumnCache {
+impl<T> Default for CacheInner<T> {
+    fn default() -> Self {
+        Self {
+            map: HashMap::new(),
+            order: VecDeque::new(),
+        }
+    }
+}
+
+impl<T> ColumnCache<T> {
     /// Keeps at most `capacity` chunk columns (at least 1).
     pub(crate) fn new(capacity: usize) -> Self {
         Self {
@@ -222,12 +231,14 @@ impl ColumnCache {
         }
     }
 
-    pub(crate) fn get(&self, sampler: &ColumnSampler, cx: i32, cz: i32) -> Arc<ColumnData> {
+    /// The value of chunk column `(cx, cz)`, computed by `compute` (a pure function of the
+    /// column) when the cache does not hold it.
+    pub(crate) fn get(&self, cx: i32, cz: i32, compute: impl FnOnce() -> T) -> Arc<T> {
         let key = (cx, cz);
         if let Some(data) = self.lock().map.get(&key) {
             return Arc::clone(data);
         }
-        let data = Arc::new(sampler.chunk_column(cx, cz));
+        let data = Arc::new(compute());
         let mut inner = self.lock();
         if let Some(existing) = inner.map.get(&key) {
             return Arc::clone(existing);
@@ -244,7 +255,7 @@ impl ColumnCache {
 
     /// A panic while holding the lock cannot leave a wrong entry (entries are inserted
     /// whole), so a poisoned cache is still usable.
-    fn lock(&self) -> MutexGuard<'_, CacheInner> {
+    fn lock(&self) -> MutexGuard<'_, CacheInner<T>> {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -285,7 +296,7 @@ mod tests {
         let (mut moved, mut band, mut flipped) = (0, 0, 0);
         // Mountains (3, -9), plains and desert, a plains/mountains border (-4, 1).
         for (cx, cz) in [(0, 0), (3, -9), (3, -8), (-4, 1), (2, -2)] {
-            let data = cache.get(&sampler, cx, cz);
+            let data = cache.get(cx, cz, || sampler.chunk_column(cx, cz));
             assert!(data.solid_up_to < data.highest);
             for (i, (column, shape)) in data.columns.iter().zip(&data.shapes).enumerate() {
                 assert!(data.solid_up_to <= column.height, "{shape:?}");
@@ -318,13 +329,16 @@ mod tests {
         let sampler = sampler(7);
         const CAPACITY: usize = 16;
         let cache = ColumnCache::new(CAPACITY);
-        let first = cache.get(&sampler, 0, 0);
-        assert!(Arc::ptr_eq(&first, &cache.get(&sampler, 0, 0)));
+        let first = cache.get(0, 0, || sampler.chunk_column(0, 0));
+        assert!(Arc::ptr_eq(
+            &first,
+            &cache.get(0, 0, || sampler.chunk_column(0, 0))
+        ));
         for cx in 1..=CAPACITY as i32 {
-            cache.get(&sampler, cx, 0);
+            cache.get(cx, 0, || sampler.chunk_column(cx, 0));
         }
         assert_eq!(cache.lock().map.len(), CAPACITY);
-        let again = cache.get(&sampler, 0, 0);
+        let again = cache.get(0, 0, || sampler.chunk_column(0, 0));
         assert!(!Arc::ptr_eq(&first, &again), "evicted then recomputed");
         assert_eq!(first.columns, again.columns);
         assert_eq!(first.shapes, again.shapes);

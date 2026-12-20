@@ -124,6 +124,60 @@ fn golden_chunk_hashes() {
     assert_eq!(GOLDEN, actual.as_slice());
 }
 
+/// The second frozen file (step W5): the frozen terrain with oaks on the plains. Its goldens
+/// move only with an intended change of the trees' placement or shape, with human review;
+/// the terrain's goldens above stay as they were (no feature: no change).
+#[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
+fn tree_generator() -> WorldGenerator {
+    let settings = game_content::parse_worldgen(include_str!("data/worldgen_trees.ron")).unwrap();
+    let registry = registry(&[
+        "mossholm_survival:stone",
+        "mossholm_survival:dirt",
+        "mossholm_survival:grass_block",
+        "mossholm_survival:sand",
+        "mossholm_survival:bedrock",
+        "mossholm_survival:oak_log",
+        "mossholm_survival:oak_leaves",
+    ]);
+    WorldGenerator::new(SEED, &settings, &registry).unwrap()
+}
+
+/// GOLDEN (step W5): chunks of the second frozen file, each holding trees (checked), with
+/// canopies crossing their borders. Same rules as [`GOLDEN`].
+const TREE_GOLDEN: &[((i32, i32, i32), u64)] = &[
+    // Plains around the origin and two of its neighbours.
+    ((0, 0, 0), 0xD2DFF1E7CC439C00),
+    ((1, 0, 0), 0xEFC08EB175C081AE),
+    ((0, 0, 1), 0x7CA2BD48B283B767),
+    // Negative coordinates, and a dense grove (-2, 0, -2).
+    ((-1, 0, -1), 0xE40268515E867FE2),
+    ((-2, 0, -2), 0xA346F17A9B13BFB1),
+    ((0, 0, -3), 0x16E3A1B8A0CAEC64),
+];
+
+#[test]
+fn tree_golden_chunk_hashes() {
+    let generator = tree_generator();
+    let log = BlockId(6);
+    let actual: Vec<_> = TREE_GOLDEN
+        .iter()
+        .map(|&((x, y, z), _)| {
+            let chunk = generator.generate_chunk(ChunkPos::new(x, y, z));
+            assert!(
+                LocalPos::all().any(|local| chunk.get(local) == log),
+                "({x}, {y}, {z}) holds no tree"
+            );
+            ((x, y, z), chunk_hash(&chunk))
+        })
+        .collect();
+    if actual != TREE_GOLDEN {
+        for (pos, hash) in &actual {
+            println!("    ({pos:?}, {hash:#018X}),");
+        }
+    }
+    assert_eq!(TREE_GOLDEN, actual.as_slice());
+}
+
 #[test]
 fn deep_and_high_chunks_are_uniform() {
     let generator = generator(SEED);

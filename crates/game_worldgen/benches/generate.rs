@@ -27,6 +27,48 @@ fn new_generator() -> WorldGenerator {
 /// Shared generator: its column cache is warm after the first iteration.
 static GENERATOR: LazyLock<WorldGenerator> = LazyLock::new(new_generator);
 
+/// The shipped settings with a forest of oaks on the plains (step W5): a tree in most 8-block
+/// cells, denser than the shipped plains will be, to bound the cost from above.
+#[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
+static FOREST: LazyLock<WorldgenSettings> = LazyLock::new(|| {
+    let src = include_str!("../../../content/mossholm_survival/worldgen.ron");
+    let end = src.rfind(')').expect("the settings end with a parenthesis");
+    let forest = r#"
+        features: (
+            species: [(
+                name: "bench:oak",
+                log: "mossholm_survival:oak_log[axis=y]",
+                leaves: "mossholm_survival:oak_leaves",
+                trunk: straight(height: (min: 4, max: 6)),
+                crown: blob(radius: (min: 2, max: 3), height: (min: 3, max: 4), top: 1, skip: 0.4),
+            )],
+            placements: [(
+                biome: "core:plains",
+                salt: "bench:plains_oaks",
+                cell: 8,
+                spread: 3,
+                chance: 0.9,
+                groves: None,
+                max_slope: 3,
+                soil: ["mossholm_survival:grass_block"],
+                species: [(species: "bench:oak", weight: 1)],
+            )],
+        ),
+    "#;
+    game_content::load_worldgen(
+        &format!("{}{forest}{}", &src[..end], &src[end..]),
+        &REGISTRY,
+    )
+    .expect("the forest settings load")
+});
+
+#[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
+fn new_forest() -> WorldGenerator {
+    WorldGenerator::new(42, &FOREST, &REGISTRY).expect("the core pack has the forest's blocks")
+}
+
+static FOREST_GENERATOR: LazyLock<WorldGenerator> = LazyLock::new(new_forest);
+
 fn main() {
     divan::main();
 }
@@ -59,4 +101,23 @@ fn uniform(bencher: Bencher<'_, '_>, pos: ChunkPos) {
 #[divan::bench]
 fn bedrock(bencher: Bencher<'_, '_>) {
     bencher.bench(|| GENERATOR.generate_chunk(black_box(ChunkPos::new(-3, -16, 2))));
+}
+
+/// Surface chunks of a forest, its column data, anchors and merged view cached: the paste of
+/// the trees on top of the terrain.
+#[divan::bench(args = [ChunkPos::new(0, 0, 0), ChunkPos::new(-4, 0, 0), ChunkPos::new(3, 1, -9)])]
+fn forest(bencher: Bencher<'_, '_>, pos: ChunkPos) {
+    bencher.bench(|| FOREST_GENERATOR.generate_chunk(black_box(pos)));
+}
+
+/// Same on a fresh generator: the 3×3 chunk columns' data and anchors the view needs, the
+/// worst case at the edge of explored land.
+#[divan::bench(args = [ChunkPos::new(0, 0, 0), ChunkPos::new(-4, 0, 0), ChunkPos::new(3, 1, -9)])]
+fn forest_cold(bencher: Bencher<'_, '_>, pos: ChunkPos) {
+    bencher
+        .with_inputs(new_forest)
+        .bench_local_values(|generator| {
+            let chunk = generator.generate_chunk(black_box(pos));
+            (generator, chunk)
+        });
 }

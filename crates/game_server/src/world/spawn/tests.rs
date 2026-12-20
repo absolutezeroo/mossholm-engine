@@ -30,6 +30,52 @@ fn spawn_stands_on_the_generated_surface() {
     );
 }
 
+/// Step W5: in a wood, the spawn moves to the nearest column no tree covers, standing on its
+/// ground in air, every nearer column being covered.
+#[test]
+fn spawn_avoids_the_trees_and_takes_the_nearest_clear_column() {
+    let generator = crate::test_support::grove_generator();
+    let world = ServerWorld::new(crate::test_support::grove_generator(), 1).unwrap();
+    let feet = world.spawn.0.block();
+    let covered = |x: i32, z: i32| {
+        let (chunk, local) = BlockPos::new(x, 0, z).split();
+        generator.feature_tops(chunk.x, chunk.z)[local.index()] != generator.column(x, z).height
+    };
+    assert!(covered(0, 0), "the wood covers the origin");
+    assert!(!covered(feet.x, feet.z));
+    assert_eq!(feet.y, generator.column(feet.x, feet.z).height + 1);
+    let distance = feet.x * feet.x + feet.z * feet.z;
+    for z in -6..=6 {
+        for x in -6..=6 {
+            if (x * x + z * z, x, z) < (distance, feet.x, feet.z) {
+                assert!(covered(x, z), "({x}, {z}) is nearer and clear");
+            }
+        }
+    }
+    for dy in 0..2 {
+        assert_eq!(
+            world
+                .voxels
+                .block(BlockPos::new(feet.x, feet.y + dy, feet.z)),
+            Some(BlockId::AIR)
+        );
+    }
+}
+
+/// The search order (squared distance, then x, then z) and its fallback on the origin's
+/// highest block when every column is covered.
+#[test]
+fn the_nearest_clear_column_is_chosen_in_a_fixed_order() {
+    // Covered everywhere but (2, -1) and (-1, 2), both at distance² 5: x decides.
+    let clear = |x: i32, z: i32| (x, z) == (2, -1) || (x, z) == (-1, 2);
+    let (terrain, top) = (|_, _| 10, |x, z| if clear(x, z) { 10 } else { 17 });
+    assert_eq!(nearest_clear((0, 0), 4, terrain, top), (-1, 11, 2));
+    // From another origin, (2, -1) is nearer.
+    assert_eq!(nearest_clear((3, -1), 4, terrain, top), (2, 11, -1));
+    // Nothing clear within the radius: the origin, on its canopy.
+    assert_eq!(nearest_clear((40, 40), 4, terrain, top), (40, 18, 40));
+}
+
 #[test]
 fn spawn_area_is_generated_cached_and_pinned() {
     let generator = core_generator();

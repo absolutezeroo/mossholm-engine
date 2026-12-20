@@ -5,10 +5,9 @@ use game_protocol::{ChunkPayload, SkyMask, WorldToClient};
 use game_sim::VoxelWorld;
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage, ColumnMask,
-    LocalPos, is_sky_blocker,
 };
 
-use super::{ServerSky, SkyFacts, predicted_layers};
+use super::{ServerSky, SkyFacts, layers, predicted_layers};
 use crate::world::ChunkMessages;
 
 fn registry() -> BlockRegistry {
@@ -246,27 +245,67 @@ fn an_unloaded_chunk_stays_known_when_its_row_was_written() {
     assert_eq!(sky.open_mask(at(-10)), column(3, 5).complement());
 }
 
-/// Every block the shipped generator writes stops the sky (ADR 0042's open sky predicts from
-/// the tops on that promise; review of L5c-1).
-#[test]
-fn the_shipped_generator_writes_only_blockers() {
+/// Each layer's prediction, from `generator`'s tops, against the blockers it generates in that
+/// layer and the ones above, for chunk columns `columns` around the surface: returns how many
+/// block columns a feature raised above their terrain.
+fn assert_the_prediction_is_exact(
+    generator: &game_worldgen::WorldGenerator,
+    columns: &[(i32, i32)],
+) -> usize {
     let registry = registry();
+    let top = generator.column(0, 0).height;
+    let (surface, _) = BlockPos::new(0, top, 0).split();
+    let (bottom, _) = layers();
+    let mut raised = 0;
+    for &(cx, cz) in columns {
+        let tops = generator.column_tops(cx, cz);
+        let predicted = predicted_layers(&tops);
+        let mut above = ColumnMask::EMPTY;
+        for y in (surface.y - 2..=surface.y + 3).rev() {
+            let chunk = generator.generate_chunk(ChunkPos::new(cx, y, cz));
+            let blockers = game_voxel::blocker_columns(&chunk, None, &registry);
+            for z in 0..32_u16 {
+                for x in 0..32_u16 {
+                    if blockers.contains(x, z) {
+                        above.insert(x, z);
+                    }
+                }
+            }
+            let layer = usize::try_from(y - bottom).unwrap();
+            assert_eq!(predicted[layer], above, "layer {y} of ({cx}, {cz})");
+        }
+        raised += (0..1024)
+            .filter(|&i| {
+                tops[i as usize] > generator.column(cx * 32 + i % 32, cz * 32 + i / 32).height
+            })
+            .count();
+    }
+    raised
+}
+
+/// The server's sky prediction rests on `column_tops` being the highest generated sky blocker
+/// (review of L5c-1; step W5: trunks block the sky, leaves let it through): for the shipped
+/// generator, each predicted layer is exactly the generated blockers from it up.
+#[test]
+fn the_shipped_generators_prediction_is_its_generated_blockers() {
     let generator = crate::test_support::core_generator();
     let top = generator.column(0, 0).height;
     let (surface, _) = BlockPos::new(0, top, 0).split();
-    for dy in -2..=1 {
-        for (dx, dz) in [(0, 0), (5, -3), (-7, 9)] {
-            let chunk = generator.generate_chunk(surface.offset(dx, dy, dz));
-            for index in 0..32_768_u16 {
-                let block = chunk.get(LocalPos::from_index(index).unwrap());
-                assert!(
-                    block == BlockId::AIR || is_sky_blocker(&registry, block),
-                    "{:?} lets the sky through",
-                    registry.name(block)
-                );
-            }
-        }
-    }
+    let columns = [
+        (surface.x, surface.z),
+        (surface.x + 5, surface.z - 3),
+        (surface.x - 7, surface.z + 9),
+    ];
+    assert_the_prediction_is_exact(&generator, &columns);
+}
+
+/// Step W5: over a wood, the same, with many columns raised by trunks, so a chunk never loaded
+/// gets the sky it would have once generated.
+#[test]
+fn the_prediction_over_a_wood_is_the_generated_blockers() {
+    let generator = crate::test_support::grove_generator();
+    let raised = assert_the_prediction_is_exact(&generator, &[(0, 0), (1, -1), (-2, 1)]);
+    assert!(raised > 20, "{raised} columns under a trunk");
 }
 
 /// A column left by its last loaded chunk forgets the rows read for it (memory follows the

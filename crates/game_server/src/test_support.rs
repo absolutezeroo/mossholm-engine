@@ -114,6 +114,51 @@ pub(crate) fn core_generator() -> WorldGenerator {
     WorldGenerator::new(7, &worldgen, &registry).unwrap()
 }
 
+/// The shipped terrain under a dense wood of oaks on every biome (step W5): a tree in most
+/// 4-block cells, so the spawn column and its neighbours are covered.
+pub(crate) fn grove_generator() -> WorldGenerator {
+    let registry = game_content::test_support::shipped_registry();
+    let src = include_str!("../../../content/mossholm_survival/worldgen.ron");
+    let placement = |biome: &str, soil: &str| {
+        format!(
+            r#"(
+                biome: "{biome}",
+                salt: "test:{soil}_oaks",
+                cell: 4,
+                spread: 1,
+                chance: 1.0,
+                groves: None,
+                max_slope: 16,
+                soil: ["mossholm_survival:{soil}"],
+                species: [(species: "test:oak", weight: 1)],
+            ),"#
+        )
+    };
+    let section = format!(
+        r#"
+        features: (
+            species: [(
+                name: "test:oak",
+                log: "mossholm_survival:oak_log[axis=y]",
+                leaves: "mossholm_survival:oak_leaves",
+                trunk: straight(height: (min: 4, max: 6)),
+                crown: blob(radius: (min: 2, max: 3), height: (min: 3, max: 4), top: 1, skip: 0.2),
+            )],
+            placements: [{}{}{}],
+        ),
+        "#,
+        placement("core:plains", "grass_block"),
+        placement("core:desert", "sand"),
+        placement("core:mountains", "stone"),
+    );
+    let worldgen = game_content::load_worldgen(
+        &game_content::test_support::worldgen_with_features(src, &section),
+        &registry,
+    )
+    .unwrap();
+    WorldGenerator::new(7, &worldgen, &registry).unwrap()
+}
+
 /// The default configuration, its worlds in `worlds_dir` (as `VOXEL_WORLDS_DIR` sets it).
 pub(crate) fn worlds_config(worlds_dir: &Path) -> ServerConfig {
     let dir = worlds_dir.display().to_string();

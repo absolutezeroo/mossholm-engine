@@ -62,16 +62,62 @@ pub struct ServerWorld {
     pub sky: Vec<(ChunkPos, SkyFacts)>,
 }
 
-/// The spawn point: on top of the generated column [`SPAWN_COLUMN`], at the centre of the
-/// block, standing on the surface.
+/// How far from [`SPAWN_COLUMN`], in blocks, the spawn looks for a column no feature covers:
+/// a tree's largest reach (ADR 0015 amendment of 2026-12-20), a bound of the content format,
+/// not a setting.
+const SPAWN_SEARCH_RADIUS: i32 = game_content::MAX_FEATURE_REACH;
+
+/// The spawn point, at the centre of its block, standing on the generated surface of the
+/// column nearest [`SPAWN_COLUMN`] that no tree covers ([`nearest_clear`], step W5): never
+/// inside a trunk or a crown.
 pub fn spawn_feet(generator: &WorldGenerator) -> SubBlockPos {
-    let (x, z) = SPAWN_COLUMN;
     // ponytail: the spawn point is the generated surface; a player build over the spawn
     // column is not taken into account yet.
-    let surface = generator.column(x, z).height;
-    let corner = SubBlockPos::from_block(BlockPos::new(x, surface + 1, z));
+    let mut tops: BTreeMap<(i32, i32), Vec<i32>> = BTreeMap::new();
+    let (x, feet, z) = nearest_clear(
+        SPAWN_COLUMN,
+        SPAWN_SEARCH_RADIUS,
+        |x, z| generator.column(x, z).height,
+        |x, z| {
+            let (chunk, local) = BlockPos::new(x, 0, z).split();
+            tops.entry((chunk.x, chunk.z))
+                .or_insert_with(|| generator.feature_tops(chunk.x, chunk.z))
+                .get(local.index())
+                .copied()
+                // Never reached: 1,024 tops for 1,024 columns. Read as clear ground.
+                .unwrap_or_else(|| generator.column(x, z).height)
+        },
+    );
+    let corner = SubBlockPos::from_block(BlockPos::new(x, feet, z));
     let half = SUB_BLOCK_UNITS / 2;
     SubBlockPos::new(corner.x + half, corner.y, corner.z + half)
+}
+
+/// `(x, feet y, z)` of the column nearest `origin` (by squared distance, then x, then z)
+/// within `radius` blocks whose highest generated block (`top`) is its terrain top
+/// (`terrain`): nothing of a feature above it, so the player stands in air. A deterministic
+/// order, so every start picks the same column. When every column there is covered, `origin`
+/// itself, standing on its highest block (a canopy is solid).
+fn nearest_clear(
+    origin: (i32, i32),
+    radius: i32,
+    terrain: impl Fn(i32, i32) -> i32,
+    mut top: impl FnMut(i32, i32) -> i32,
+) -> (i32, i32, i32) {
+    let mut candidates: Vec<(i32, i32, i32)> = (-radius..=radius)
+        .flat_map(|dz| (-radius..=radius).map(move |dx| (dx * dx + dz * dz, dx, dz)))
+        .filter(|&(distance, ..)| distance <= radius * radius)
+        .collect();
+    candidates.sort_unstable();
+    for (_, dx, dz) in candidates {
+        let (x, z) = (origin.0 + dx, origin.1 + dz);
+        let ground = terrain(x, z);
+        if top(x, z) == ground {
+            return (x, ground + 1, z);
+        }
+    }
+    let (x, z) = origin;
+    (x, top(x, z).saturating_add(1), z)
 }
 
 /// Why the spawn area could not be made. A saved spawn chunk that cannot be read stops the

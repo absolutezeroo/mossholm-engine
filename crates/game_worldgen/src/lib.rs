@@ -16,6 +16,7 @@ mod biome;
 mod climate;
 mod column;
 mod density;
+mod features;
 mod hash;
 mod noise;
 mod spline;
@@ -29,6 +30,7 @@ pub use column::{Column, DEFAULT_COLUMN_CACHE};
 use biome::Layers;
 use column::{COLUMNS, ColumnCache, ColumnData, ColumnSampler};
 use density::LatticeColumn;
+use features::{FeatureView, Features, Surface, Tree};
 use game_content::{ContentError, WorldgenSettings};
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, ChunkStorage, LocalPos,
@@ -91,6 +93,13 @@ pub struct WorldGenerator {
     surface_depth: i32,
     /// Biome names, indexed by `Biome`.
     biome_names: Box<[String]>,
+    /// Trees (step W5); `None` when the settings place none: chunks are then exactly the
+    /// terrain, as before features existed.
+    features: Option<Features>,
+    /// Per chunk column, the trees anchored there (`Features::anchors`).
+    anchors: ColumnCache<Box<[Tree]>>,
+    /// Per chunk column, the trees reaching it and its tops (`Features::view`).
+    views: ColumnCache<FeatureView>,
 }
 
 /// Blocks resolved by name once, so content packs decide the ids.
@@ -157,11 +166,14 @@ impl WorldGenerator {
         };
         let sampler = ColumnSampler::new(seed, settings);
         let (min_height, max_height) = sampler.height_bounds();
+        let features = Features::new(seed, &settings.features, &settings.biomes, registry)?;
+        // A tree's anchor is above its column's top, its highest cell `up` above the anchor.
+        let highest = max_height + features.as_ref().map_or(0, |f| 1 + f.up);
         // Also bounds the size of the density lattice of a chunk column.
-        if min_height < WORLD_MIN_Y || max_height >= WORLD_MAX_Y {
+        if min_height < WORLD_MIN_Y || highest >= WORLD_MAX_Y {
             return Err(WorldGenError::OutOfWorld {
                 lowest: min_height,
-                highest: max_height,
+                highest,
             });
         }
         Ok(Self {
@@ -174,6 +186,9 @@ impl WorldGenerator {
             sea_level: settings.sea_level,
             surface_depth: settings.surface_depth,
             biome_names: settings.biomes.iter().map(|b| b.name.clone()).collect(),
+            features,
+            anchors: ColumnCache::default(),
+            views: ColumnCache::default(),
         })
     }
 
@@ -182,6 +197,8 @@ impl WorldGenerator {
     #[must_use]
     pub fn with_column_cache(mut self, capacity: usize) -> Self {
         self.columns = ColumnCache::new(capacity);
+        self.anchors = ColumnCache::new(capacity);
+        self.views = ColumnCache::new(capacity);
         self
     }
 
@@ -198,16 +215,40 @@ impl WorldGenerator {
         self.column_data(chunk).columns[local.index() % COLUMNS]
     }
 
-    /// The top solid block of each column of chunk column `(x, z)` (in chunks), indexed
-    /// `x + 32 z` like [`LocalPos::index`] in a layer: what the server's sky predicts for a
-    /// chunk never saved (ADR 0042, the open sky). Every generated solid stops the sky.
+    /// The highest generated sky blocker of each column of chunk column `(x, z)` (in
+    /// chunks), indexed `x + 32 z` like [`LocalPos::index`] in a layer: what the server's sky
+    /// predicts for a chunk never saved (ADR 0042, the open sky). Every terrain solid stops
+    /// the sky, and so does a feature's block that hides a vertical face (a trunk; leaves that
+    /// let light through do not, ADR 0042 amendment of 2026-12-20).
     #[must_use]
     pub fn column_tops(&self, x: i32, z: i32) -> Vec<i32> {
-        self.column_data(ChunkPos::new(x, 0, z))
-            .columns
-            .iter()
-            .map(|column| column.height)
-            .collect()
+        let chunk = ChunkPos::new(x, 0, z);
+        match self.feature_view(chunk) {
+            Some(view) => view.sky_tops.to_vec(),
+            None => self
+                .column_data(chunk)
+                .columns
+                .iter()
+                .map(|column| column.height)
+                .collect(),
+        }
+    }
+
+    /// The highest generated block of each column of chunk column `(x, z)` (in chunks),
+    /// terrain or feature (a tree's leaves included), indexed like [`Self::column_tops`]: a
+    /// column whose value is its terrain top (`Column::height`) holds no feature above it.
+    #[must_use]
+    pub fn feature_tops(&self, x: i32, z: i32) -> Vec<i32> {
+        let chunk = ChunkPos::new(x, 0, z);
+        match self.feature_view(chunk) {
+            Some(view) => view.tops.to_vec(),
+            None => self
+                .column_data(chunk)
+                .columns
+                .iter()
+                .map(|column| column.height)
+                .collect(),
+        }
     }
 
     /// The chunk at `pos`, compacted (canonical bytes). Chunks outside the world are air.
@@ -224,26 +265,64 @@ impl WorldGenerator {
         let has_bedrock = self.blocks.bedrock.is_some_and(|b| y_min <= b.top);
         // Early exits from the global bounds, before touching any column. A block is the default
         // one when it and the `surface_depth` blocks above it are solid.
-        if y_min > self.max_height {
+        // A tree reaches at most `1 + up` above its column's top.
+        let above = self.features.as_ref().map_or(0, |f| 1 + f.up);
+        if y_min > self.max_height + above {
             return air;
         }
         if !has_bedrock && y_max + depth <= self.min_height {
             return deep;
         }
 
-        // Same early exits with this chunk column's own bounds.
+        // Same early exits with this chunk column's own bounds. A chunk without terrain air
+        // holds no feature (they write into air only). A tree reaching this chunk column is
+        // anchored in one of the 3×3 around it, on a column at most that one's highest.
         let columns = self.column_data(pos);
-        if y_min > columns.highest {
+        let highest_anchor_ground = if self.features.is_some() {
+            pos.neighbourhood()
+                .into_iter()
+                .filter(|neighbour| neighbour.y == pos.y)
+                .map(|neighbour| self.column_data(neighbour).highest)
+                .max()
+                .unwrap_or(columns.highest)
+        } else {
+            columns.highest
+        };
+        if y_min > columns.highest.max(highest_anchor_ground + above) {
             return air;
         }
         if !has_bedrock && y_max + depth <= columns.solid_up_to {
             return deep;
         }
-        self.fill_chunk(pos, &columns)
+        let view = self.feature_view(pos);
+        if y_min > view.as_ref().map_or(columns.highest, |view| view.highest) {
+            return air;
+        }
+        self.fill_chunk(pos, &columns, view.as_deref())
     }
 
-    /// Every voxel of the chunk, without early exits.
-    fn fill_chunk(&self, pos: ChunkPos, columns: &ColumnData) -> ChunkStorage {
+    /// The trees reaching chunk column `pos` and its tops, `None` without features.
+    fn feature_view(&self, pos: ChunkPos) -> Option<Arc<FeatureView>> {
+        let features = self.features.as_ref()?;
+        Some(self.views.get(pos.x, pos.z, || {
+            let columns = self.column_data(pos);
+            features.view(pos.x, pos.z, &columns, |cx, cz| {
+                self.anchors.get(cx, cz, || {
+                    let columns = self.column_data(ChunkPos::new(cx, 0, cz));
+                    features.anchors(self.seed, cx, cz, &columns, self)
+                })
+            })
+        }))
+    }
+
+    /// Every voxel of the chunk, without early exits: the terrain, then the trees of `view`
+    /// into its air.
+    fn fill_chunk(
+        &self,
+        pos: ChunkPos,
+        columns: &ColumnData,
+        view: Option<&FeatureView>,
+    ) -> ChunkStorage {
         // Written column by column, top down, then built in one pass: never `set` (a palette
         // search per write) and `compact` (a pass over every voxel) on a growing storage.
         let mut blocks = vec![BlockId::AIR; CHUNK_VOLUME];
@@ -288,12 +367,29 @@ impl WorldGenerator {
                 }
             }
         }
+        if let (Some(features), Some(view)) = (&self.features, view) {
+            let origin = pos.block(LocalPos::default());
+            features.paste(view, origin.x, origin.y, origin.z, &mut blocks);
+        }
         ChunkStorage::from_fn(|at| blocks[at.index()])
     }
 
     /// Shared by the 32 vertical chunks of `chunk`'s column (only its x and z count).
     fn column_data(&self, chunk: ChunkPos) -> Arc<ColumnData> {
-        self.columns.get(&self.sampler, chunk.x, chunk.z)
+        self.columns.get(chunk.x, chunk.z, || {
+            self.sampler.chunk_column(chunk.x, chunk.z)
+        })
+    }
+
+    /// The block the terrain writes at a column's top (`Column::height`): bedrock where the
+    /// floor reaches it, else the column's top layer (a top solid block has air above it).
+    fn top_block_at(&self, column: &Column, x: i32, z: i32) -> BlockId {
+        match self.blocks.bedrock {
+            Some(b) if column.height <= b.top && column.height <= b.top_at(self.seed, x, z) => {
+                b.block
+            }
+            _ => self.layers(column).0,
+        }
     }
 
     /// Top and filler blocks of a column: the shore block near sea level, else its biome's.
@@ -305,6 +401,12 @@ impl WorldGenerator {
             }
             _ => (b.shore_block, b.shore_block),
         }
+    }
+}
+
+impl Surface for WorldGenerator {
+    fn surface_block(&self, column: &Column, x: i32, z: i32) -> BlockId {
+        self.top_block_at(column, x, z)
     }
 }
 
@@ -347,7 +449,7 @@ mod tests {
             for cy in -6..6 {
                 let pos = ChunkPos::new(cx, cy, cz);
                 let fast = generator.generate_chunk(pos);
-                assert_eq!(fast, generator.fill_chunk(pos, &columns), "{pos:?}");
+                assert_eq!(fast, generator.fill_chunk(pos, &columns, None), "{pos:?}");
                 match fast {
                     ChunkStorage::Uniform(_) => exits += 1,
                     _ => mixed += 1,
