@@ -6,13 +6,17 @@
 
 use bevy::{
     asset::embedded_asset,
-    pbr::{ExtendedMaterial, MaterialExtension},
+    mesh::MeshVertexBufferLayoutRef,
+    pbr::{ExtendedMaterial, MaterialExtension, MaterialExtensionKey, MaterialExtensionPipeline},
     prelude::*,
-    render::{render_resource::AsBindGroup, renderer::RenderDevice},
+    render::{
+        render_resource::{AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError},
+        renderer::RenderDevice,
+    },
     shader::ShaderRef,
 };
 
-use super::chunks::ChunkMaterial;
+use super::chunks::{ChunkMaterial, LIGHT, LIGHT_LOCATION};
 use super::textures::BlockTextures;
 use crate::toon::ToonLook;
 
@@ -36,8 +40,41 @@ pub struct TerrainExtension {
 }
 
 impl MaterialExtension for TerrainExtension {
+    /// The terrain's own vertex shader (ADR 0042): Bevy's forwards no attribute of its own to
+    /// the fragment, and the light (`chunks::LIGHT`) must arrive interpolated.
+    fn vertex_shader() -> ShaderRef {
+        SHADER.into()
+    }
+
     fn fragment_shader() -> ShaderRef {
         SHADER.into()
+    }
+
+    /// Adds the light to the vertex layout of the main pass. The prepass and shadow pipelines
+    /// call this too (`bevy_pbr` 0.20.1 `prepass/mod.rs`) with Bevy's own vertex shaders,
+    /// which read no light: their layout is left as Bevy made it (the buffer's stride already
+    /// spans the light, so their attributes still line up).
+    fn specialize(
+        _pipeline: &MaterialExtensionPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        layout: &MeshVertexBufferLayoutRef,
+        _key: MaterialExtensionKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        let ours = descriptor
+            .vertex
+            .shader
+            .path()
+            .is_some_and(|path| path.to_string() == SHADER);
+        if !ours {
+            return Ok(());
+        }
+        let light = layout
+            .0
+            .get_layout(&[LIGHT.at_shader_location(LIGHT_LOCATION)])?;
+        if let Some(buffer) = descriptor.vertex.buffers.first_mut() {
+            buffer.attributes.extend(light.attributes);
+        }
+        Ok(())
     }
 }
 
@@ -114,6 +151,24 @@ mod tests {
 
     /// The vertex colour carries the tint's sRGB bytes since step P6 (`chunks::to_bevy_mesh`):
     /// the shader must convert them to linear light, with Bevy's formula (`Color::to_linear`).
+    /// ADR 0042: the vertex shader takes the light at `chunks::LIGHT_LOCATION` and hands it to
+    /// the fragment, which lights the surface with it.
+    #[test]
+    fn the_shader_reads_the_light_at_its_location() {
+        let line = format!(
+            "@location({}) light: vec4<f32>,",
+            super::super::chunks::LIGHT_LOCATION
+        );
+        assert_eq!(
+            SOURCE.matches(&line).count(),
+            2,
+            "the input and the varyings"
+        );
+        assert!(
+            SOURCE.contains("toon_shade_lit(pbr_input, in.color.a, varyings.light, toon_look)")
+        );
+    }
+
     #[test]
     fn shader_converts_the_srgb_tint() {
         for part in [

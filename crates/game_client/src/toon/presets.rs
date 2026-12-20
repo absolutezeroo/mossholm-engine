@@ -86,6 +86,8 @@ impl ToonPreset {
                 rim_width: 0.3,
                 ao_min: 0.65,
                 ao_exponent: 0.75,
+                block_light: 1.0,
+                darkness: 0.04,
                 outline: OutlineSettings {
                     enabled: false,
                     thickness: 1,
@@ -111,6 +113,8 @@ impl ToonPreset {
                 rim_width: 0.25,
                 ao_min: 0.7,
                 ao_exponent: 0.6,
+                block_light: 1.0,
+                darkness: 0.04,
                 outline: OutlineSettings {
                     enabled: false,
                     thickness: 2,
@@ -135,6 +139,8 @@ impl ToonPreset {
                 rim_width: 0.4,
                 ao_min: 0.75,
                 ao_exponent: 0.5,
+                block_light: 1.0,
+                darkness: 0.04,
                 outline: OutlineSettings {
                     enabled: false,
                     thickness: 1,

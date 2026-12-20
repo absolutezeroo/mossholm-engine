@@ -383,12 +383,13 @@ pub fn ray_cell<'r>(world: &VoxelWorld, registry: &'r BlockRegistry, pos: BlockP
     }
 }
 
-// The terrain vertex layout, 24 bytes per vertex (56 before step P6 of
-// `reports/Rendering performance.md`; ADR 0022, amendment of 2026-12-09). Bevy's attribute ids
-// with smaller formats: Bevy's own mesh, prepass and shadow vertex shaders read them unchanged,
-// as `vec3`/`vec2`/`vec4<f32>` (a vertex input only has to be a float when the format is a
-// float or normalized format; WebGPU drops or fills the components that differ, wgpu-core 30
-// `validation.rs`), so there is no custom vertex shader. Every chunk mesh has exactly this
+// The terrain vertex layout, 28 bytes per vertex (56 before step P6 of
+// `reports/Rendering performance.md`, ADR 0022 amendment of 2026-12-09; 24 until ADR 0042's
+// light). Bevy's attribute ids with smaller formats: Bevy's own prepass and shadow vertex
+// shaders read them unchanged, as `vec3`/`vec2`/`vec4<f32>` (a vertex input only has to be a
+// float when the format is a float or normalized format; WebGPU drops or fills the components
+// that differ, wgpu-core 30 `validation.rs`); the main pass's vertex shader is the terrain's
+// own, which also reads [`LIGHT`]. Every chunk mesh has exactly this
 // layout and `u32` indices: the vertex layout is part of the pipeline key and of the GPU slab
 // a mesh lives in, so a second layout would split the one batch every chunk shares.
 
@@ -423,6 +424,21 @@ const COLOR: MeshVertexAttribute = MeshVertexAttribute {
     format: VertexFormat::Unorm8x4,
     ..Mesh::ATTRIBUTE_COLOR
 };
+
+/// `Unorm8x4` (4 bytes, ADR 0042): the vertex's smooth light, red, green and blue block light
+/// and sky light, each 0..=255 (17 a level, `ChunkMesh::light`). Not one of Bevy's attributes:
+/// only the terrain's own vertex shader reads it, at [`LIGHT_LOCATION`] of the main pass
+/// (`material::TerrainExtension::specialize`); Bevy's prepass and shadow shaders never do.
+/// With it a chunk vertex is 28 bytes.
+pub const LIGHT: MeshVertexAttribute = MeshVertexAttribute::new(
+    "Mossholm_Light",
+    0x4d4f_5353_4c49_4748,
+    VertexFormat::Unorm8x4,
+);
+
+/// The shader location of [`LIGHT`] in the terrain's vertex shader (`terrain.wesl`), past
+/// Bevy's (0 to 7).
+pub const LIGHT_LOCATION: u32 = 8;
 
 // Texture layers travel as `u8` (converted exactly to a half float): packs have at most 256.
 const _: () = assert!(game_content::MAX_TEXTURE_LAYERS <= 256);
@@ -477,6 +493,7 @@ pub fn to_bevy_mesh(mesh: ChunkMesh, appearances: &BlockAppearances) -> BuiltMes
     .with_inserted_attribute(UV_0, uvs)
     .with_inserted_attribute(UV_1, textures)
     .with_inserted_attribute(COLOR, colors)
+    .with_inserted_attribute(LIGHT, VertexAttributeValues::Unorm8x4(mesh.light))
     .with_inserted_indices(Indices::U32(mesh.indices));
     // Bevy computes a mesh's bounds only from `Float32x3` positions (`MeshAabb::get_aabb`,
     // bevy_camera 0.20.1), so without this the chunk gets no `Aabb` and is never culled.
@@ -598,6 +615,7 @@ mod tests {
         uvs: Vec<[f32; 2]>,
         textures: Vec<[f32; 2]>,
         colors: Vec<[u8; 4]>,
+        light: Vec<[u8; 4]>,
     }
 
     /// Decodes `mesh` as the GPU does: half floats widened, `Snorm8` as `c / 127` (at least
@@ -679,6 +697,9 @@ mod tests {
         let VertexAttributeValues::Unorm8x4(colors) = attribute(Mesh::ATTRIBUTE_COLOR) else {
             panic!("COLOR is not Unorm8x4");
         };
+        let VertexAttributeValues::Unorm8x4(light) = attribute(LIGHT) else {
+            panic!("LIGHT is not Unorm8x4");
+        };
         Decoded {
             positions: positions
                 .iter()
@@ -691,6 +712,7 @@ mod tests {
             uvs: uvs.iter().map(|&uv| uv.map(f32::from)).collect(),
             textures: textures.iter().map(|&t| t.map(f32::from)).collect(),
             colors: colors.clone(),
+            light: light.clone(),
         }
     }
 
@@ -743,6 +765,8 @@ mod tests {
         assert_eq!(decoded.textures, [[255.0, 3.0], [0.0, 0.0]]);
         // The sRGB tint bytes, open corner; an unknown id is untinted white, fully occluded.
         assert_eq!(decoded.colors, [[255, 0, 7, 255], [255, 255, 255, 0]]);
+        // ADR 0042: the light goes through as its bytes.
+        assert_eq!(decoded.light, [[255; 4], [0, 17, 34, 255]]);
         assert_eq!(
             bevy_mesh.final_aabb,
             Some(Aabb3d::from_min_max([0.0, 0.0, 17.0], [32.0, 32.0, 31.0]))
@@ -822,13 +846,15 @@ mod tests {
             (Mesh::ATTRIBUTE_UV_0.id, VertexFormat::Float16x2),
             (Mesh::ATTRIBUTE_UV_1.id, VertexFormat::Float16x2),
             (Mesh::ATTRIBUTE_COLOR.id, VertexFormat::Unorm8x4),
+            (LIGHT.id, VertexFormat::Unorm8x4),
         ];
         let mut longest_uv = 0.0_f32;
         for padded in &chunks {
             let reference = mesh_greedy(padded, &registry, &looks);
             assert!(!reference.is_empty());
             let bevy_mesh = to_bevy_mesh(reference.clone(), &looks).expect("faces");
-            assert_eq!(bevy_mesh.get_vertex_size(), 24);
+            // 24 bytes, and the light's 4 since ADR 0042.
+            assert_eq!(bevy_mesh.get_vertex_size(), 28);
             let layout: Vec<_> = bevy_mesh
                 .attributes()
                 .map(|(attribute, _)| (attribute.id, attribute.format))

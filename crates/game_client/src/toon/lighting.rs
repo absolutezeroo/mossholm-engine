@@ -85,6 +85,10 @@ pub struct ToonLook {
     pub rim_width: f32,
     pub ao_min: f32,
     pub ao_exponent: f32,
+    /// [`ToonSettings::block_light`].
+    pub block_light: f32,
+    /// [`ToonSettings::darkness`].
+    pub darkness: f32,
 }
 
 impl ToonLook {
@@ -108,6 +112,8 @@ impl ToonLook {
             rim_width: finite_clamp(settings.rim_width, 0.01, 1.0),
             ao_min: finite_clamp(settings.ao_min, 0.0, 1.0),
             ao_exponent: finite_clamp(settings.ao_exponent, 0.1, 4.0),
+            block_light: finite_clamp(settings.block_light, 0.0, 4.0),
+            darkness: finite_clamp(settings.darkness, 0.0, 1.0),
         }
     }
 }
@@ -209,9 +215,11 @@ mod tests {
                 "rim_width: f32,",
                 "ao_min: f32,",
                 "ao_exponent: f32,",
+                "block_light: f32,",
+                "darkness: f32,",
             ]
         );
-        // Two vec4 (32 bytes) and ten 4-byte scalars, rounded up to 16 bytes.
+        // Two vec4 (32 bytes) and twelve 4-byte scalars, rounded up to 16 bytes.
         assert_eq!(ToonLook::min_size().get(), 80);
     }
 
@@ -230,17 +238,19 @@ mod tests {
     }
 
     /// Every material shader imports the module, binds the uniform at [`TOON_LOOK_BINDING`]
-    /// and lights through `toon_shade`, never Bevy's `apply_pbr_lighting` directly.
+    /// and lights through `toon_shade` (the terrain through `toon_shade_lit`, which adds the
+    /// voxel light to it, ADR 0042), never Bevy's `apply_pbr_lighting` directly.
     #[test]
     fn every_material_lights_through_the_shared_function() {
         let binding = format!("@binding({TOON_LOOK_BINDING})\nvar<uniform> toon_look: ToonLook;");
-        for (name, source) in [("terrain.wesl", TERRAIN), ("character.wesl", CHARACTER)] {
+        for (name, source, shade) in [
+            ("terrain.wesl", TERRAIN, "toon_shade_lit"),
+            ("character.wesl", CHARACTER, "toon_shade"),
+        ] {
             let source = source.replace("\r\n", "\n");
-            for part in [
-                "import game_client::toon::lighting::{ToonLook, toon_shade};",
-                binding.as_str(),
-                "toon_shade(pbr_input, ",
-            ] {
+            let import = format!("import game_client::toon::lighting::{{ToonLook, {shade}}};");
+            let call = format!("{shade}(pbr_input, ");
+            for part in [import.as_str(), binding.as_str(), call.as_str()] {
                 assert!(source.contains(part), "{name} must contain `{part}`");
             }
             assert!(

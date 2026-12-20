@@ -88,6 +88,13 @@ pub struct ToonSettings {
     /// Curve of the AO levels between the two: 1 linear, below 1 softer (corners stay
     /// lighter), above 1 harder.
     pub ao_exponent: f32,
+    /// Brightness of a surface at full block light (level 15), as a factor of its albedo
+    /// (ADR 0042): a torch-lit wall at 1 is about as bright as the shadow side of a day
+    /// (0 to 4).
+    pub block_light: f32,
+    /// Light factor left where neither the sky nor a block lights a surface (ADR 0042): a
+    /// cave far from any opening is this dark, never black (0 to 1).
+    pub darkness: f32,
     pub outline: OutlineSettings,
 }
 

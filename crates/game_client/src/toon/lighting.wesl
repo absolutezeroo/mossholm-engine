@@ -47,6 +47,10 @@ struct ToonLook {
     // AO light factor at a fully occluded corner, and the curve of the levels.
     ao_min: f32,
     ao_exponent: f32,
+    // ADR 0042: the albedo factor of full block light, and the light left where neither
+    // the sky nor a block lights a surface.
+    block_light: f32,
+    darkness: f32,
 }
 
 // `game_client::toon::ToonLighting::shader_mode` (checked by a test).
@@ -149,4 +153,25 @@ fn toon_shade(pbr_input: PbrInput, ao: f32, look: ToonLook) -> vec4<f32> {
         return apply_pbr_lighting(occluded);
     }
     return toon_lighting(occluded, look);
+}
+
+// ADR 0042: the brightness of a light level `level` (0 dark to 1 at level 15), Minecraft's
+// curve: each level down dims the light by more than the last, 0.2 at half the levels.
+fn light_curve(level: vec4<f32>) -> vec4<f32> {
+    let clamped = clamp(level, vec4<f32>(0.0), vec4<f32>(1.0));
+    return clamped / (vec4<f32>(4.0) - 3.0 * clamped);
+}
+
+// `toon_shade` lit by the voxel light of the fragment (ADR 0042): `light` is the cell's red,
+// green and blue block light and its sky light, each 0 to 1, interpolated (smooth light).
+// The sun and ambient reach a surface only as far as the sky does (a cave far from any
+// opening keeps `look.darkness` of them), and a block's light lights the albedo in its own
+// colour; each channel takes the brighter of the two, so daylight hides a torch as it should.
+fn toon_shade_lit(pbr_input: PbrInput, ao: f32, light: vec4<f32>, look: ToonLook) -> vec4<f32> {
+    let daylit = toon_shade(pbr_input, ao, look);
+    let curve = light_curve(light);
+    let albedo = pbr_input.material.base_color.rgb * ao_light(ao, look);
+    let from_sky = daylit.rgb * max(curve.a, look.darkness);
+    let from_blocks = albedo * curve.rgb * look.block_light;
+    return vec4<f32>(max(from_sky, from_blocks), daylit.a);
 }

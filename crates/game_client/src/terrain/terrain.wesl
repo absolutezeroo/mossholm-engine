@@ -4,7 +4,8 @@
 // use the deferred renderer).
 //
 // Vertex data (`game_client::terrain::chunks::to_bevy_mesh`, 24 bytes per vertex since step
-// P6; Bevy's vertex shader widens every attribute to f32, so this shader sees plain floats):
+// P6, 28 with ADR 0042's light; the vertex shader below widens every attribute to f32, so this
+// shader sees plain floats):
 // - `uv`: tiling coordinates in blocks (UV_0), wrapped by the `Repeat` sampler, never rotated
 //   by the mesher (image right x image down, `FACES` in `game_voxel/src/mesher.rs`);
 // - `uv_b`: (texture layer, face flags) as floats (UV_1), constant over a quad; interpolated,
@@ -15,12 +16,14 @@
 //   curve (`ToonSettings::ao_min`, `ao_exponent`).
 
 import bevy_pbr::render::{
+    mesh_functions,
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{alpha_discard, main_pass_post_lighting_processing},
     forward_io::{VertexOutput, FragmentOutput},
+    view_transformations::position_world_to_clip,
 };
 import bevy_render::color_operations::srgb_to_linear;
-import game_client::toon::lighting::{ToonLook, toon_shade};
+import game_client::toon::lighting::{ToonLook, toon_shade_lit};
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100)
 var block_textures: texture_2d_array<f32>;
@@ -120,11 +123,79 @@ fn turn(p: vec2<f32>, quarter_turns: u32) -> vec2<f32> {
     return select(once, -once, quarter_turns >= 2u);
 }
 
+// The terrain's vertex input (ADR 0042): Bevy's locations (`forward_io::Vertex`) for what a
+// chunk mesh carries (`game_client::terrain::chunks`: no tangents, no skinning, no morphs),
+// and the light past them at `chunks::LIGHT_LOCATION` (8, checked by a test).
+struct TerrainVertex {
+    @builtin(instance_index) instance_index: u32,
+    @location(0) position: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) uv_b: vec2<f32>,
+    @location(5) color: vec4<f32>,
+    @location(8) light: vec4<f32>,
+};
+
+// What the fragment receives: the `VertexOutput` fields a chunk uses, at Bevy's locations, and
+// the light, interpolated (smooth light).
+struct TerrainVaryings {
+    @builtin(position) position: vec4<f32>,
+    @location(0) world_position: vec4<f32>,
+    @location(1) world_normal: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) uv_b: vec2<f32>,
+    @location(5) color: vec4<f32>,
+    @location(6) @interpolate(flat) instance_index: u32,
+    @location(8) light: vec4<f32>,
+};
+
+// Bevy 0.20.1's mesh vertex shader (`bevy_pbr` `render/mesh.wesl`) for a chunk mesh, plus the
+// light.
+@vertex
+fn vertex(vertex: TerrainVertex) -> TerrainVaryings {
+    var out: TerrainVaryings;
+    let world_from_local = mesh_functions::get_world_from_local(vertex.instance_index);
+    out.world_normal = mesh_functions::mesh_normal_local_to_world(
+        vertex.normal,
+        vertex.instance_index,
+    );
+    out.world_position = mesh_functions::mesh_position_local_to_world(
+        world_from_local,
+        vec4<f32>(vertex.position, 1.0),
+    );
+    out.position = position_world_to_clip(out.world_position.xyz);
+    out.uv = vertex.uv;
+    out.uv_b = vertex.uv_b;
+    out.color = vertex.color;
+    out.instance_index = vertex.instance_index;
+    out.light = vertex.light;
+    return out;
+}
+
+// Bevy's `VertexOutput` from the terrain's, for `pbr_input_from_standard_material`: each
+// field the pipeline's shader defs give it.
+fn bevy_varyings(varyings: TerrainVaryings) -> VertexOutput {
+    var out: VertexOutput;
+    out.position = varyings.position;
+    out.world_position = varyings.world_position;
+    out.world_normal = varyings.world_normal;
+    @if(VERTEX_UVS_A)
+    out.uv = varyings.uv;
+    @if(VERTEX_UVS_B)
+    out.uv_b = varyings.uv_b;
+    @if(VERTEX_COLORS)
+    out.color = varyings.color;
+    @if(VERTEX_OUTPUT_INSTANCE_INDEX)
+    out.instance_index = varyings.instance_index;
+    return out;
+}
+
 @fragment
 fn fragment(
-    in: VertexOutput,
+    varyings: TerrainVaryings,
     @builtin(front_facing) is_front: bool,
 ) -> FragmentOutput {
+    let in = bevy_varyings(varyings);
     var pbr_input = pbr_input_from_standard_material(in, is_front);
 
     let layer = u32(round(in.uv_b.x));
@@ -171,8 +242,10 @@ fn fragment(
     );
 
     var out: FragmentOutput;
-    // The AO level (`color.a`) darkens the albedo inside `toon_shade`, with the preset's curve.
-    out.color = toon_shade(pbr_input, in.color.a, toon_look);
+    // The AO level (`color.a`) darkens the albedo inside `toon_shade`, with the preset's curve;
+    // the voxel light (ADR 0042) decides how much of the sun and ambient, and of the blocks'
+    // own light, reaches the surface.
+    out.color = toon_shade_lit(pbr_input, in.color.a, varyings.light, toon_look);
     // Fog, and tonemapping when the camera is not HDR.
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
     return out;
