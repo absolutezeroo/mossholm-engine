@@ -9,6 +9,7 @@
 // `color` is only the map colour; the in-game look is in assets/blocks/cobblestone_wall.ron.
 (
     color: (119, 119, 123),
+    tags: ["mossholm_survival:stone"],
     components: [
         connects(group: "mossholm_survival:stone"),
         connected(post: [(4, 0, 4, 12, 16, 12)], arm: [(5, 0, 0, 11, 14, 8)], straight_post: false),

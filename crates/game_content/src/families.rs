@@ -66,6 +66,10 @@ pub struct Shape {
     #[serde(default)]
     pub comment: Vec<String>,
     pub components: Vec<String>,
+    /// The block tags its members join (ADR 0040; `{group}` is the material's group, the
+    /// material class a wall or a fence joins: `tags: ["{group}"]`).
+    #[serde(default)]
+    pub tags: Vec<String>,
 }
 
 /// What one member does differently from its material and shape; each field left out keeps
@@ -194,7 +198,11 @@ pub fn expand(
                 continue;
             };
             let member = format!("{material_name}_{shape_name}");
-            let writes_group = shape.components.iter().any(|c| c.contains(GROUP));
+            let writes_group = shape
+                .components
+                .iter()
+                .chain(&shape.tags)
+                .any(|text| text.contains(GROUP));
             if writes_group && material.group.is_none() {
                 errors.push(FamilyError::MissingGroup {
                     material: material_name.clone(),
@@ -264,9 +272,22 @@ pub fn expand(
             .iter()
             .map(|component| component.replace(GROUP, group))
             .collect();
+        let tags: Vec<String> = shape
+            .tags
+            .iter()
+            .map(|tag| tag.replace(GROUP, group))
+            .collect();
         files.push(GeneratedFile {
             path: format!("blocks/{member}.ron"),
-            text: block_file(&first_line, &block, member, comment, color, &components),
+            text: block_file(
+                &first_line,
+                &block,
+                member,
+                comment,
+                color,
+                &tags,
+                &components,
+            ),
         });
         files.push(GeneratedFile {
             path: format!("assets/blocks/{member}.ron"),
@@ -335,6 +356,17 @@ fn check_texts(family: &FamilyFile, errors: &mut Vec<FamilyError>) {
                 ));
             }
         }
+        // A tag is written between quotes: an id or `{group}`, nothing a quote could end.
+        for tag in &shape.tags {
+            let id = tag.replace(GROUP, "ns:group");
+            if !game_voxel::is_valid_name(&id) {
+                errors.push(invalid(
+                    format!("shape `{}`'s tag", shape.name),
+                    tag,
+                    "is not a `namespace:name` id or `{group}`",
+                ));
+            }
+        }
         comment(
             &format!("shape `{}`'s comment", shape.name),
             &shape.comment,
@@ -372,6 +404,7 @@ fn block_file(
     member: &str,
     comment: &[String],
     color: (u8, u8, u8),
+    tags: &[String],
     components: &[String],
 ) -> String {
     let mut text = format!(
@@ -384,9 +417,12 @@ fn block_file(
         "// `color` is only the map colour; the in-game look is in assets/blocks/{member}.ron.\n"
     ));
     let (r, g, b) = color;
-    text.push_str(&format!(
-        "(\n    color: ({r}, {g}, {b}),\n    components: [\n"
-    ));
+    text.push_str(&format!("(\n    color: ({r}, {g}, {b}),\n"));
+    if !tags.is_empty() {
+        let quoted: Vec<String> = tags.iter().map(|tag| format!("\"{tag}\"")).collect();
+        text.push_str(&format!("    tags: [{}],\n", quoted.join(", ")));
+    }
+    text.push_str("    components: [\n");
     for component in components {
         text.push_str(&format!("        {component},\n"));
     }

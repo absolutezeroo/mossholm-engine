@@ -303,3 +303,35 @@ fn a_shape_writes_its_materials_group() {
     );
     assert!(!files.iter().any(|f| f.text.contains("{group}")));
 }
+
+/// ADR 0040 (step T4): a shape's `tags` give its members their material's tag (`{group}`), in
+/// their block file; a tag that is no id is refused before anything is written.
+#[test]
+fn a_shape_gives_its_members_their_materials_tag() {
+    let mut tagged = family();
+    tagged.shapes[0].tags.push("{group}".to_owned());
+    tagged.materials[0].group = Some("mossholm:stone".to_owned());
+    tagged.materials[1].group = Some("mossholm:earth".to_owned());
+    let files = expand(&tagged, "mossholm", "families/test.ron").unwrap();
+    let text = |path: &str| &files.iter().find(|f| f.path == path).unwrap().text;
+    assert!(
+        text("blocks/stone_slab.ron").contains("\n    tags: [\"mossholm:stone\"],\n"),
+        "{}",
+        text("blocks/stone_slab.ron")
+    );
+    assert!(text("blocks/dirt_slab.ron").contains("\n    tags: [\"mossholm:earth\"],\n"));
+
+    let mut bad = family();
+    bad.shapes[0]
+        .tags
+        .push(r#"x"], solid: false, tags: ["y"#.to_owned());
+    let Err(errors) = expand(&bad, "mossholm", "families/test.ron") else {
+        panic!("a tag that is no id must be refused");
+    };
+    assert!(
+        errors
+            .iter()
+            .any(|e| matches!(e, FamilyError::InvalidText { .. })),
+        "{errors:?}"
+    );
+}

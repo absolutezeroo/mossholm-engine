@@ -8,6 +8,7 @@
 // `color` is only the map colour; the in-game look is in assets/blocks/oak_planks_fence.ron.
 (
     color: (162, 130, 78),
+    tags: ["mossholm_survival:wood"],
     components: [
         connects(group: "mossholm_survival:wood"),
         connected(post: [(6, 0, 6, 10, 16, 10)], arm: [(7, 6, 0, 9, 9, 6), (7, 12, 0, 9, 15, 6)]),

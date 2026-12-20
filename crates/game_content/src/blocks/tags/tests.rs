@@ -328,3 +328,23 @@ fn more_tag_memberships_than_ids_are_refused() {
         "{found:?}"
     );
 }
+
+/// ADR 0034's witness T4 with ADR 0040: a fence of another pack naming the game's wood tag as
+/// its group joins the game's fence (both depend on the tag's pack); a fence of another group
+/// does not.
+#[test]
+fn fences_of_two_packs_sharing_a_group_tag_join() {
+    let fence =
+        |group: &str| format!(r#"(color: (1, 2, 3), components: [connects(group: "{group}")])"#);
+    let mut game = pack("game", &[], &[]);
+    game.blocks.push(("oak_fence.ron", fence("game:wood")));
+    game.blocks.push(("stone_fence.ron", fence("game:stone")));
+    game.tags = vec![("wood.ron", "()"), ("stone.ron", "()")];
+    let mut mods = pack("mods", &["game"], &[]);
+    mods.blocks.push(("birch_fence.ron", fence("game:wood")));
+    let registry = load(&[game, mods]).unwrap().registry;
+    let id = |name: &str| registry.id_of(name).unwrap();
+    assert!(registry.connects(id("mods:birch_fence"), id("game:oak_fence")));
+    assert!(registry.connects(id("game:oak_fence"), id("mods:birch_fence")));
+    assert!(!registry.connects(id("mods:birch_fence"), id("game:stone_fence")));
+}

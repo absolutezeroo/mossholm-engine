@@ -1084,7 +1084,14 @@ fn a_block_tag_goes_through_the_snapshot() {
     let packs = packs.unwrap();
     let server = &packs.registry;
     assert_eq!(server.tag_defs().len(), 1);
-    assert_eq!(server.tag_defs()[0].members, ["mossholm_survival:boulder"]);
+    assert_eq!(
+        server.tag_defs()[0].members,
+        [
+            "mossholm_survival:boulder",
+            "mossholm_survival:cobblestone_wall",
+            "mossholm_survival:stone_wall"
+        ]
+    );
     let flower = server.id_of("mossholm_survival:flower").unwrap();
     let boulder = server.id_of("mossholm_survival:boulder").unwrap();
     let stone = server.id_of("mossholm_survival:stone").unwrap();
