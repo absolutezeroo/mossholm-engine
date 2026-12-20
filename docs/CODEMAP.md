@@ -35,7 +35,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `mesher`, `mesher::greedy`, `game_content::appearance`, `game_client::terrain::chunks`
 - **`cell`** `crates/game_voxel/src/cell.rs`: Cells of two parts (ADR 0036 and its amendment of 2026-12-18, step M2): a cell holds one block, or two slab halves of different materials on opposite sides of it (an oak slab below, a stone slab above), each breakable on its own.
   - uses: `chunk::storage`, `registry`, `shape`, `spatial::raycast`
-  - used by: `chunk::connectivity`, `chunk::supports`, `light::sky`, `light::world`, `mesher`, `mesher::greedy`, `registry`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::world`, `game_client::net::edits`, `game_client::net::world_sync` and 4 more
+  - used by: `chunk::connectivity`, `chunk::supports`, `light::sky`, `light::world`, `mesher`, `mesher::greedy`, `registry`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::edit::trace`, `game_sim::world`, `game_client::debug::edit_decisions` and 9 more
 - **`chunk`** `crates/game_voxel/src/chunk.rs`: What a chunk holds: paletted block storage, its validated byte encoding, the compressed form of those bytes (zstd), which columns differ between two versions of a chunk, the removal of missing content from its two layers, the support checks it owes, and which of its faces see each other (cave culling).
 - **`chunk::codec`** `crates/game_voxel/src/chunk/codec.rs`: Byte encoding of `ChunkStorage`, shared by the network and the disk (ADR 0005).
   - uses: `chunk::storage`, `spatial::coords`
@@ -54,7 +54,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_server::world::missing_content`
 - **`chunk::storage`** `crates/game_voxel/src/chunk/storage.rs`: Paletted chunk storage (ADR 0005).
   - uses: `spatial::coords`
-  - used by: `appearance`, `cell`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `chunk::connectivity`, `chunk::removal`, `chunk::supports`, `light::sky`, `light::world`, `mesher`, `mesher::greedy` and 36 more
+  - used by: `appearance`, `cell`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `chunk::connectivity`, `chunk::removal`, `chunk::supports`, `light::sky`, `light::world`, `mesher`, `mesher::greedy` and 39 more
 - **`chunk::supports`** `crates/game_voxel/src/chunk/supports.rs`: The support checks a chunk owes (ADR 0038): which of its cells need a support, judged against what the chunk itself holds, and which wait for a neighbour across one of its faces.
   - uses: `cell`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::raycast`
   - used by: `game_server::edit::updates`, `game_server::world::acquire`, `game_server::world::check`, `game_server::world::spawn`
@@ -79,7 +79,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_client::terrain::chunks`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
   - uses: `cell`, `chunk::storage`, `light`, `registry::state`, `shape`, `spatial::raycast`
-  - used by: `cell`, `chunk::connectivity`, `chunk::supports`, `light::sky`, `light::world`, `mesher`, `mesher::greedy`, `registry::state`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks` and 54 more
+  - used by: `cell`, `chunk::connectivity`, `chunk::supports`, `light::sky`, `light::world`, `mesher`, `mesher::greedy`, `registry::state`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks` and 55 more
 - **`registry::shapes`** `crates/game_voxel/src/registry/shapes.rs`: The registry's shape tables (ADR 0034, step B3-1a): every state's `StateShapes`, deduplicated.
   - uses: `shape`, `spatial::raycast`
   - used by: `game_content::content_hash`, `game_content::report`, `game_content::snapshot`
@@ -95,13 +95,13 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
-  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `shape` and 53 more
+  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `shape` and 58 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `shape`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::physics::collision`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_client::coords`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::units`, `game_server::edit` and 5 more
 - **`spatial::raycast`** `crates/game_voxel/src/spatial/raycast.rs`: Voxel raycast (Amanatides & Woo DDA), modeled on fenomas/fast-voxel-raycast.
   - uses: `shape`, `spatial::coords`
-  - used by: `appearance`, `cell`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `registry`, `registry::shapes`, `shape` and 17 more
+  - used by: `appearance`, `cell`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `registry`, `registry::shapes`, `shape` and 19 more
 
 ## xtask
 
@@ -220,7 +220,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `snapshot`, `game_client::net::pre_game`, `game_server::world::database`
 - **`describe`** `crates/game_content/src/describe.rs`: What the registry says of one block state (owner's audit V3, D12: O01-b, reused by O02's block inspector): its canonical key, id, flags and the support each face offers.
   - uses: `game_voxel::chunk::storage`, `game_voxel::light`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::raycast`
-  - used by: `report`
+  - used by: `report`, `game_client::debug::inspector`, `game_client::debug::remote::status`
 - **`families`** `crates/game_content/src/families.rs`: Block families generated offline (the owner's audit D05, `reports/Familles de blocs générées.md`, the owner's choices of 2026-12-19): one family file describes materials and shapes, and `expand` writes, for each member a family lists, the ordinary block file and appearance file an author would write by hand.
   - uses: `game_voxel::registry`, `(crate root)`
 - **`listing`** `crates/game_content/src/listing.rs`: How a folder of definitions is listed for the loaders (`blocks/`, `assets/blocks/`, `assets/textures/blocks/`, and the packs of a content folder): the pure half of the callers' `read_dir`, so the server, the client and the tools list folders the same way.
@@ -263,7 +263,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 Client <-> server network protocol: message types and versioning.
 
 - **`(crate root)`** `crates/game_protocol/src/lib.rs`
-  - used by: `lan`, `lan::discovery`, `game_net::protocol`, `game_client::debug::overlay`, `game_client::debug::remote::status`, `game_server::lan::tokens`
+  - used by: `lan`, `lan::discovery`, `game_net::protocol`, `game_client::debug::inspector`, `game_client::debug::overlay`, `game_client::debug::remote::status`, `game_server::lan::tokens`
 - **`command`** `crates/game_protocol/src/command.rs`: Commands on the wire (step D5-3, ADR 0031; protocol v12): the client sends the raw line it typed, `ClientIntent::Command`, and the server answers `WorldToClient::CommandReply`.
   - used by: `command::text`, `edit`, `world`, `game_client::console`, `game_client::console::text`, `game_client::player::control`, `game_server::command::spec`, `game_server::commands`, `game_server::commands::builtin`, `game_server::commands::console`, `game_server::commands::limiter`, `game_server::commands::names` and 2 more
 - **`command::text`** `crates/game_protocol/src/command/text.rs`: Command replies as English text, pure (no I/O): what the client's console shows and what the dedicated server's operator console prints (step D5-6).
@@ -271,7 +271,7 @@ Client <-> server network protocol: message types and versioning.
   - used by: `game_client::console::text`, `game_server::commands::console`
 - **`edit`** `crates/game_protocol/src/edit.rs`: Block edits: the client's intent (client -> server, reliable ordered intent channel) and the server's answer (`WorldToClient::EditAck`, `WorldToClient::BlockChanged`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `command`
-  - used by: `world`, `game_sim::edit::resolve`, `game_sim::placement`, `game_net::protocol`, `game_bots::behaviour`, `game_bots::bot`, `game_client::console`, `game_client::debug::views`, `game_client::net::view_distance`, `game_client::net::world_sync`, `game_client::player::aim`, `game_client::player::control` and 4 more
+  - used by: `world`, `game_sim::edit::resolve`, `game_sim::placement`, `game_net::protocol`, `game_bots::behaviour`, `game_bots::bot`, `game_client::console`, `game_client::debug::inspector`, `game_client::debug::views`, `game_client::net::edit_trace`, `game_client::net::view_distance`, `game_client::net::world_sync` and 7 more
 - **`input`** `crates/game_protocol/src/input.rs`: Per-tick player inputs (client -> server, unreliable and redundant channel).
   - used by: `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `game_bots::behaviour`, `game_bots::bot`, `game_client::player::control`, `game_server::commands::noclip`, `game_server::session::join`
 - **`lan`** `crates/game_protocol/src/lan.rs`: The LAN token exchange (step LAN-2 of `reports/First game menu M0.md`, ADR 0018 amendment of 2026-12-12; protocol v10).
@@ -376,14 +376,17 @@ Deterministic simulation shared by the server (authority) and the client (predic
 - **`ambiguity`** `crates/game_sim/src/ambiguity.rs`: Schedule ambiguities: two systems of one schedule that touch the same data (one of them writing it) with no order between them, so which runs first changes from one build or run to the next.
 - **`edit`** `crates/game_sim/src/edit.rs`: Block edit rules (break / place), shared by client prediction and the authoritative server.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `(crate root)`, `edit::resolve`, `world`
-  - used by: `edit::resolve`, `game_bots::behaviour`, `game_bots::config`, `game_client::net::edits`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control`, `game_server::edit`
+  - used by: `edit::resolve`, `game_bots::behaviour`, `game_bots::config`, `game_client::net::edit_trace`, `game_client::net::edits`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control`, `game_server::edit`
 - **`edit::resolve`** `crates/game_sim/src/edit/resolve.rs`: Where a placement goes and what it writes (step B3-2b, ADR 0035): `resolve_place`, the one function the client predicts with and the server decides with.
-  - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_voxel::spatial::raycast`, `game_protocol::edit`, `edit`, `physics::collision`, `placement`, `world`
-  - used by: `edit`, `game_client::player::aim`, `game_client::terrain::chunks`
+  - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_voxel::spatial::raycast`, `game_protocol::edit`, `edit`, `edit::trace`, `physics::collision`, `placement`, `world`
+  - used by: `edit`, `game_client::debug::inspector`, `game_client::player::aim`, `game_client::terrain::chunks`
+- **`edit::trace`** `crates/game_sim/src/edit/trace.rs`: A placement's decision, step by step (owner's audit V3, D12 O02-a): what `resolve_place` read and which branch it took, for the block inspector (the client's own prediction) and the server's decisions.
+  - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`
+  - used by: `edit::resolve`, `game_client::debug::inspector`, `game_client::net::edit_trace`, `game_client::player::control`
 - **`physics`** `crates/game_sim/src/physics.rs`: Player physics: the axis-by-axis AABB sweep, the integer trig table, the pure player controller and its ECS wiring (ADR 0008).
 - **`physics::collision`** `crates/game_sim/src/physics/collision.rs`: Axis-by-axis sweep of a box through the voxel world (ADR 0008, Minecraft method).
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `world`
-  - used by: `edit::resolve`, `physics::player`, `game_client::terrain::chunks`, `game_server::session::abilities`, `game_server::session::placement`
+  - used by: `edit::resolve`, `physics::player`, `game_client::debug::inspector`, `game_client::terrain::chunks`, `game_server::session::abilities`, `game_server::session::placement`
 - **`physics::movement`** `crates/game_sim/src/physics/movement.rs`: ECS wiring of the player controller: components and the `SimSet::Movement` systems.
   - uses: `game_voxel::spatial::fixed`, `game_protocol::input`, `(crate root)`, `physics::player`, `world`
   - used by: `(crate root)`, `game_net::input`, `game_net::protocol`, `game_bots::behaviour`, `game_client::character::animation`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::debug::views`, `game_client::net::players`, `game_client::player::control`, `game_client::terrain::meshing`, `game_server::commands::noclip` and 7 more
@@ -397,7 +400,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `edit::resolve`
 - **`world`** `crates/game_sim/src/world.rs`: Voxel world as seen by the simulation.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`
-  - used by: `edit`, `edit::resolve`, `physics::collision`, `physics::movement`, `physics::player`, `game_client::debug::diagnostics`, `game_client::debug::status`, `game_client::net::pre_game`, `game_client::net::world_sync`, `game_client::player::aim`, `game_client::player::camera`, `game_client::player::control` and 20 more
+  - used by: `edit`, `edit::resolve`, `physics::collision`, `physics::movement`, `physics::player`, `game_client::debug::diagnostics`, `game_client::debug::inspector`, `game_client::debug::status`, `game_client::net::pre_game`, `game_client::net::world_sync`, `game_client::player::aim`, `game_client::player::camera` and 21 more
 
 ## game_worldgen
 
@@ -482,7 +485,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `game_protocol::lan::discovery`, `game_sim`, `game_net`, `game_net::connection`, `app_state`, `character`, `console`, `content`, `debug`, `lan`, `menu`, `menu::multiplayer`, `net`, `player`, `player::camera`, `session`, `settings::disk`, `settings::view`, `stop`, `terrain::chunks`, `terrain::culling`, `terrain::light`, `terrain::material`, `terrain::meshing`, `terrain::sight`, `terrain::slabs`, `toon`, `toon::lighting`, `toon::outline`, `ui`
   - used by: `game_client (bin)`, `game`
 - **`app_state`** `crates/game_client/src/app_state.rs`: The client's top-level state (ADR 0028, step M0-1): the title menu, a session with a server, or leaving one.
-  - used by: `(crate root)`, `console`, `debug::remote::menu`, `menu`, `menu::loading`, `menu::multiplayer`, `menu::saving`, `net::connection`, `net::pre_game`, `player::camera`, `session`, `terrain::chunks` and 4 more
+  - used by: `(crate root)`, `console`, `debug::remote::menu`, `menu`, `menu::loading`, `menu::multiplayer`, `menu::saving`, `net`, `net::connection`, `net::pre_game`, `player::camera`, `session` and 5 more
 - **`character`** `crates/game_client/src/character.rs`: Modular voxel characters (step 1 of the pipeline in the "Optimized modular voxel characters" report): the skeleton glb is spawned once per player through `WorldAssetRoot`, the parts of its look become rigid children of the bones, and one shared `AnimationGraph` drives every character from its simulated motion.
   - uses: `game_content::character`, `character::animation`, `character::assets`, `character::light`, `character::material`, `character::spawn`, `content`
   - used by: `(crate root)`, `character::assets`, `character::spawn`
@@ -519,21 +522,27 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `character::light`, `debug::views`, `net::players`, `player::aim`, `player::control`, `terrain::chunks`
 - **`debug`** `crates/game_client/src/debug.rs`: Developer tools, mostly behind the F3 modifier (Minecraft style, `reports/Debug tooling.md`): a plain F3 tap toggles the text overlay, F3+key runs a debug action (graphs, gizmo views, copy position, view distance, help); F4 alone toggles the free camera.
   - uses: `game_sim`, `debug::chord`, `debug::diagnostics`, `debug::free_camera`, `debug::graph`, `debug::overlay`, `debug::remote`, `debug::views`
-  - used by: `(crate root)`, `debug::chord`, `debug::diagnostics`, `debug::graph`, `debug::overlay`, `debug::server_metrics`, `debug::views`, `settings::layer`, `settings::sections`
+  - used by: `(crate root)`, `debug::chord`, `debug::diagnostics`, `debug::graph`, `debug::overlay`, `debug::server_metrics`, `debug::views`, `net::edit_trace`, `settings::layer`, `settings::sections`
 - **`debug::chord`** `crates/game_client/src/debug/chord.rs`: The F3 modifier.
   - uses: `debug`
   - used by: `console`, `debug`, `debug::overlay`, `menu::pause`
 - **`debug::diagnostics`** `crates/game_client/src/debug/diagnostics.rs`: Client metrics in Bevy's `DiagnosticsStore`, under `client/...`, sampled once per frame: the history the debug graphs plot and the agent channel's telemetry records.
   - uses: `game_sim::world`, `debug`, `terrain::chunks`, `terrain::material`, `terrain::meshing`, `terrain::meshing::queue`
   - used by: `debug`, `debug::graph`
+- **`debug::edit_decisions`** `crates/game_client/src/debug/edit_decisions.rs`: The integrated server's decisions on the host's edits (single player, owner's audit V3, D12 O02-c): why it refused an edit and what it read when it decided, which the wire does not carry (`EditResult::Rejected` names a cell, never a reason).
+  - uses: `game_voxel::cell`, `game_voxel::spatial::coords`, `net::edit_trace`
+  - used by: `net`, `net::edit_trace`, `game::integrated`
 - **`debug::free_camera`** `crates/game_client/src/debug/free_camera.rs`: F4 free camera: detaches the camera from the player to look around, with Bevy's own controller (`bevy::camera_controller::free_camera`, feature `bevy/free_camera`).
   - uses: `player::aim`, `player::camera`
   - used by: `console`, `debug`, `debug::overlay`, `debug::remote::camera`, `player::camera`, `settings::layer`, `settings::sections`
 - **`debug::graph`** `crates/game_client/src/debug/graph.rs`: Debug graphs: a bar graph of any `DiagnosticPath` history, with a fixed vertical scale, horizontal budget lines and a min/avg/p99 label.
   - uses: `debug`, `debug::diagnostics`, `debug::server_metrics`, `terrain::meshing`
   - used by: `debug`
+- **`debug::inspector`** `crates/game_client/src/debug/inspector.rs`: The block inspector (owner's audit V3, D12 O02): what the client knows of the block under the crosshair, and of the local player's last edits, in the F3 overlay and `game/status`.
+  - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_content::describe`, `game_protocol`, `game_protocol::edit`, `game_sim::edit::resolve`, `game_sim::edit::trace`, `game_sim::physics::collision`, `game_sim::world`, `net::edit_trace`, `player::aim`
+  - used by: `debug::overlay`, `debug::remote::status`, `debug::status`
 - **`debug::overlay`** `crates/game_client/src/debug/overlay.rs`: F3 debug overlay, like Minecraft's: a text panel in the top-left corner with performance, player, target and world state.
-  - uses: `game_voxel::spatial::fixed`, `game_voxel::spatial::raycast`, `game_protocol`, `game_sim::physics::movement`, `game_sim::physics::player`, `debug`, `debug::chord`, `debug::free_camera`, `debug::server_metrics`, `debug::status`, `player::control`, `units`
+  - uses: `game_voxel::spatial::fixed`, `game_voxel::spatial::raycast`, `game_protocol`, `game_sim::physics::movement`, `game_sim::physics::player`, `debug`, `debug::chord`, `debug::free_camera`, `debug::inspector`, `debug::server_metrics`, `debug::status`, `player::control`, `units`
   - used by: `debug`, `debug::remote::status`
 - **`debug::remote`** `crates/game_client/src/debug/remote.rs`: Local debug channel for AI coding agents and scripts (feature `debug_remote`, ADR 0027): the Bevy Remote Protocol (JSON-RPC 2.0 over HTTP POST) on `127.0.0.1` only, with the method table pruned to read-only built-ins plus our `game/*` methods.
   - uses: `debug::remote::camera`, `debug::remote::http`, `debug::remote::key`, `debug::remote::look`, `debug::remote::menu`, `debug::remote::screenshot`, `debug::remote::status`, `debug::remote::telemetry`, `debug::remote::toon`
@@ -557,7 +566,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `debug::remote`, `debug::remote_settings`
   - used by: `debug::remote`, `debug::remote::telemetry`
 - **`debug::remote::status`** `crates/game_client/src/debug/remote/status.rs`: `game/status`: the F3 overlay's data (`DebugStatus`) as JSON, in display units (blocks, blocks per second, degrees, milliseconds), with the raw fixed-point values where they matter for a bug report.
-  - uses: `game_protocol`, `debug::overlay`, `debug::remote`, `debug::server_metrics`, `debug::status`, `units`
+  - uses: `game_content::describe`, `game_protocol`, `debug::inspector`, `debug::overlay`, `debug::remote`, `debug::server_metrics`, `debug::status`, `units`
   - used by: `debug::remote`, `debug::remote::telemetry`
 - **`debug::remote::telemetry`** `crates/game_client/src/debug/remote/telemetry.rs`: `game/telemetry`: time series as JSON Lines, for an agent to read with `tail`, `jq` or Python.
   - uses: `debug::remote`, `debug::remote::screenshot`, `debug::remote::status`, `debug::remote_settings`, `debug::status`
@@ -571,7 +580,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `debug`
   - used by: `debug::graph`, `debug::overlay`, `debug::remote::status`, `debug::status`, `game::integrated`
 - **`debug::status`** `crates/game_client/src/debug/status.rs`: What the client knows about itself, gathered in one place: the F3 overlay formats it as text (`overlay.rs`), the agent channel's `game/status` serializes it (`remote/status.rs`, feature `debug_remote`), and its telemetry samples it.
-  - uses: `game_voxel::spatial::fixed`, `game_voxel::spatial::raycast`, `game_sim`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `debug::server_metrics`, `net::view_distance`, `player::aim`, `player::camera`, `player::control`, `settings::view`, `terrain::chunks`, `terrain::meshing::queue`
+  - uses: `game_voxel::spatial::fixed`, `game_voxel::spatial::raycast`, `game_sim`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `debug::inspector`, `debug::server_metrics`, `net::edit_trace`, `net::view_distance`, `player::aim`, `player::camera`, `player::control`, `settings::view`, `terrain::chunks`, `terrain::meshing::queue`
   - used by: `debug::overlay`, `debug::remote::status`, `debug::remote::telemetry`
 - **`debug::views`** `crates/game_client/src/debug/views.rs`: Gizmo debug views, each in its own `GizmoConfigGroup` toggled by its chord (off at start): - F3+G chunk borders: the player's 32³ chunk and its neighbours within `DebugSettings::chunk_border_radius`; - F3+B collision boxes: the simulation box (`game_sim::player_aabb`) of every entity with a `SimPos`.
   - uses: `game_voxel::spatial::coords`, `game_protocol::edit`, `game_sim::physics::movement`, `game_sim::physics::player`, `coords`, `debug`, `player::control`, `settings::view`, `toon`
@@ -604,7 +613,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `menu`, `session`, `ui::button`, `ui::theme`
   - used by: `menu`, `menu::create`, `menu::loading`, `menu::multiplayer`, `menu::pause`, `menu::saving`, `menu::solo`, `game`
 - **`net`** `crates/game_client/src/net.rs`: The client side of the network: the connection to the server, the world it pushes (chunks) and the player entities it replicates. game_sim runs on the client for prediction only, through game_net's bridges (`NetClientPlugin`).
-  - uses: `net::connection`, `net::edits`, `net::players`, `net::pre_game`, `net::view_distance`, `net::world_sync`, `session`
+  - uses: `app_state`, `debug::edit_decisions`, `net::connection`, `net::edit_trace`, `net::edits`, `net::players`, `net::pre_game`, `net::view_distance`, `net::world_sync`, `session`
   - used by: `(crate root)`
 - **`net::connection`** `crates/game_client/src/net/connection.rs`: Connecting to the server.
   - uses: `game_net::connection`, `game_net::protocol`, `app_state`, `session`
@@ -612,6 +621,9 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
 - **`net::discovery`** `crates/game_client/src/net/discovery.rs`: LAN discovery, the guest's side (step LAN-3c, ADR 0018 amendment of 2026-12-12): while the Multiplayer screen is shown, a socket that joined `DISCOVERY_GROUP` on `DISCOVERY_PORT` hears the worlds hosts announce (`game_server::lan::Announcer`), and `LanWorlds` lists them: the world's name and the address to join (the datagram's source and the announced port).
   - uses: `game_protocol::lan`, `game_protocol::lan::discovery`
   - used by: `menu::multiplayer`
+- **`net::edit_trace`** `crates/game_client/src/net/edit_trace.rs`: The block inspector's history of the local player's edits (owner's audit V3, D12 O02-b): for each click, what the client predicted (and, for a placement, every step of the shared resolver, `game_sim::try_edit_traced`) and what the server answered, kept apart.
+  - uses: `game_voxel::cell`, `game_voxel::spatial::coords`, `game_protocol::edit`, `game_sim::edit`, `game_sim::edit::trace`, `debug`, `debug::edit_decisions`
+  - used by: `debug::edit_decisions`, `debug::inspector`, `debug::status`, `net`, `net::world_sync`, `player::control`
 - **`net::edits`** `crates/game_client/src/net/edits.rs`: Predicted block edits (ADR 0014, Minecraft's sequence model): the client applies its edit at once, sends it with an increasing `seq`, and keeps the prediction until the server acknowledges that `seq`.
   - uses: `game_voxel::cell`, `game_voxel::spatial::coords`, `game_sim::edit`
   - used by: `net`, `net::world_sync`, `player::control`
@@ -628,21 +640,21 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `game_protocol::edit`, `game_net::protocol`, `settings::view`
   - used by: `debug::status`, `net`, `net::world_sync`, `toon::fog`
 - **`net::world_sync`** `crates/game_client/src/net/world_sync.rs`: Chunks and block changes pushed by the server (ADR 0014) into the client's `VoxelWorld` and the meshing queue, and the acks that settle the client's predicted edits.
-  - uses: `game_voxel::cell`, `game_voxel::chunk::codec`, `game_voxel::chunk::storage`, `game_voxel::light::world`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_protocol::edit`, `game_protocol::world`, `game_sim::world`, `game_net::protocol`, `console`, `net::edits`, `net::view_distance`, `session`, `terrain::chunks`, `terrain::light`, `terrain::meshing`, `terrain::meshing::pacing`, `terrain::meshing::queue`
-  - used by: `net`
+  - uses: `game_voxel::cell`, `game_voxel::chunk::codec`, `game_voxel::chunk::storage`, `game_voxel::light::world`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_protocol::edit`, `game_protocol::world`, `game_sim::world`, `game_net::protocol`, `console`, `net::edit_trace`, `net::edits`, `net::view_distance`, `session`, `terrain::chunks`, `terrain::light`, `terrain::meshing`, `terrain::meshing::pacing`, `terrain::meshing::queue`
+  - used by: `net`, `player::control`
 - **`player`** `crates/game_client/src/player.rs`: The local player: control and simulation glue, third-person camera, block aiming and its crosshair, and when the controls read the keys and the mouse (`input_gate`).
   - uses: `player::aim`, `player::camera`, `player::control`, `player::crosshair`
   - used by: `(crate root)`
 - **`player::aim`** `crates/game_client/src/player/aim.rs`: Block targeting in either view (first person or the orbit): the ray goes from the camera through the screen centre, but starts at the character's depth and the reach is measured from the character's eye (report "Local playable voxel loop", third-person targeting section).
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_protocol::edit`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::world`, `coords`, `player::camera`, `player::input_gate`, `session`, `terrain::chunks`, `units`
-  - used by: `debug::free_camera`, `debug::status`, `menu::pause`, `player`, `player::control`
+  - used by: `debug::free_camera`, `debug::inspector`, `debug::status`, `menu::pause`, `player`, `player::control`
 - **`player::camera`** `crates/game_client/src/player/camera.rs`: Hand-written player camera (no Bevy 0.20 crate offers one, see the "Local playable voxel loop" report): first person at the eyes, or a third-person orbit (F5 switches, the `orbit_camera.first_person` setting picks the start): mouse yaw/pitch, scroll zoom in third person (except while the local player flies: the wheel sets the fly speed then, `control::scroll_fly_speed`), pivot at eye height above the `CameraTarget`, voxel collision "fast in, slow out".
   - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::edit`, `game_sim::physics::player`, `game_sim::world`, `app_state`, `debug::free_camera`, `player::camera::eye`, `player::control`, `player::input_gate`, `terrain::chunks`, `units`
   - used by: `(crate root)`, `character::light`, `console`, `debug::free_camera`, `debug::remote::look`, `debug::status`, `menu::pause`, `net::players`, `player`, `player::aim`, `player::control`, `settings::layer` and 3 more
 - **`player::camera::eye`** `crates/game_client/src/player/camera/eye.rs`: The eye's smoothing over steps (ADR 0008 amendment of 2026-12-19, step S3): when the player steps onto a slab or follows the ground down a stair, its feet move half a block within one tick; the eye lags behind and catches up at a fixed rate, as Quake's and Source's views do, so the view does not pop.
   - used by: `player::camera`
 - **`player::control`** `crates/game_client/src/player/control.rs`: Local player: keyboard + camera yaw sampled into the networked input at each tick, which game_net hands to `game_sim` (prediction) and sends to the server; drawn interpolated between ticks; block editing; the fly toggle (double tap of Space, ADR 0026) and the fly speed level (mouse wheel while flying, ADR 0026 amendment of 2026-12-09).
-  - uses: `game_voxel::chunk::storage`, `game_voxel::light::world`, `game_voxel::registry`, `game_protocol::command`, `game_protocol::edit`, `game_protocol::input`, `game_sim`, `game_sim::edit`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `game_net::input`, `game_net::protocol`, `console`, `coords`, `net::edits`, `player::aim`, `player::camera`, `player::input_gate`, `session`, `terrain::chunks`, `terrain::light`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::light::world`, `game_voxel::registry`, `game_protocol::command`, `game_protocol::edit`, `game_protocol::input`, `game_sim`, `game_sim::edit`, `game_sim::edit::trace`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `game_net::input`, `game_net::protocol`, `console`, `coords`, `net::edit_trace`, `net::edits`, `net::world_sync`, `player::aim`, `player::camera`, `player::input_gate`, `session`, `terrain::chunks`, `terrain::light`
   - used by: `debug::overlay`, `debug::status`, `debug::views`, `menu::loading`, `net::players`, `player`, `player::camera`, `settings::layer`, `settings::sections`, `terrain::meshing`, `toon::held_light`
 - **`player::crosshair`** `crates/game_client/src/player/crosshair.rs`: The crosshair: an image at the centre of the screen, where the aiming ray goes in both views (`aim`: the ray goes from the camera through the screen centre).
   - uses: `game_content::pack`, `net::pre_game`, `player::input_gate`, `ui::theme`
@@ -797,12 +809,15 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `config::disk`, `metrics::file`, `startup`, `world::database`, `world::folder`, `world::missing_content`, `game_server (bin)`, `game::integrated`, `game::solo`
 - **`edit`** `crates/game_server/src/edit.rs`: Block edit requests (ADR 0014, INV-01/02): each `ClientIntent::EditRequest` is checked against the server's own state, applied through the shared rules (`game_sim::try_edit`), sent as `BlockChanged` to the clients holding the chunk, and answered with an `EditAck` on the `World` channel.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_protocol::edit`, `game_protocol::player`, `game_protocol::world`, `game_sim`, `game_sim::edit`, `game_sim::physics::player`, `game_sim::world`, `commands`, `edit::updates`, `roles::capability`, `streaming::stream`, `world`, `world::save`, `world::sky`, `world::unload`
-  - used by: `(crate root)`, `config::settings`, `intents`, `metrics::tick`, `session::join`, `session::pre_game`
+  - used by: `(crate root)`, `config::settings`, `edit::decisions`, `intents`, `metrics::tick`, `session::join`, `session::pre_game`
+- **`edit::decisions`** `crates/game_server/src/edit/decisions.rs`: The server's decisions on edit requests, handed outside (owner's audit V3, D12 O02-c): each verdict with its typed reason and what the server read when it decided (the cell the edit changes, its content and its chunk's revision then), which the wire does not carry (`EditResult::Rejected` names a cell read after the whole frame, never a reason).
+  - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_protocol::edit`, `edit`
+  - used by: `intents`, `game::integrated`
 - **`edit::updates`** `crates/game_server/src/edit/updates.rs`: Block updates (step B1-10b, ADR 0033, ADR 0029): a block that needs a support breaks when the neighbour across its needed face stops offering a support covering its needed area (`BlockRegistry::stands_on`, step B3-5a: the same rule as placing).
   - uses: `game_voxel::chunk::supports`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::world`
   - used by: `config::settings`, `edit`, `intents`, `metrics::tick`, `world::generation`, `world::limits`, `world::spawn`, `world::unload`
 - **`intents`** `crates/game_server/src/intents.rs`: The single reader of `ClientIntent` (INV-02): each connected client's intents of a frame, routed to their owner.
-  - uses: `game_voxel::spatial::fixed`, `game_protocol::edit`, `game_protocol::world`, `game_sim`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `game_net::protocol`, `commands`, `commands::limiter`, `edit`, `edit::updates`, `session::join`, `session::pre_game`, `shutdown`, `streaming::stream`, `world`, `world::limits`, `world::save`, `world::sky`, `world::unload`
+  - uses: `game_voxel::spatial::fixed`, `game_protocol::edit`, `game_protocol::world`, `game_sim`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `game_net::protocol`, `commands`, `commands::limiter`, `edit`, `edit::decisions`, `edit::updates`, `session::identity`, `session::join`, `session::pre_game`, `shutdown`, `streaming::stream`, `world`, `world::limits`, `world::save`, `world::sky`, `world::unload`
   - used by: `(crate root)`, `commands`, `session`, `streaming::stream`, `world::generation`, `world::sky`
 - **`lan`** `crates/game_server/src/lan.rs`: Open to LAN (step LAN-1 of `reports/First game menu M0.md`, ADR 0018 amendment of 2026-12-12): a UDP socket added to an already started netcode server, on the machine's private address, and the guards lightyear 0.31.0 lacks.
   - uses: `commands`, `config::exposure`
@@ -859,7 +874,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `commands`, `session::join`
 - **`session::identity`** `crates/game_server/src/session/identity.rs`: Who a connected link is (step S4c-4 of `reports/Player persistence S4c.md`, ADR 0018 amendment "host link", INV-28): an `IdentityKey` resolved from the link alone, never from a game message.
   - uses: `game_protocol::lan`, `game_persistence::player`
-  - used by: `commands`, `commands::noclip`, `commands::permissions`, `session::pre_game`, `game::integrated`
+  - used by: `commands`, `commands::noclip`, `commands::permissions`, `intents`, `session::pre_game`, `game::integrated`
 - **`session::ids`** `crates/game_server/src/session/ids.rs`: The `PlayerId` allocator (step S4c-5a of `reports/Player persistence S4c.md`, decision 2): the tick gives each new player the next id, written with its rows in the tick's batch.
   - uses: `game_protocol::player`
   - used by: `session::join`, `world::database`
@@ -964,7 +979,7 @@ The player's executable.
 - **`(crate root)`** `crates/game/src/main.rs`
   - uses: `game_client`, `game_client::content`, `game_client::menu::title`, `game_client::settings::disk`, `game_client::stop`, `game_server::config::disk`, `game_server::signals`, `game_server::startup`, `integrated`, `lan`, `solo`
 - **`integrated`** `crates/game/src/integrated.rs`: The integrated server (ADR 0018): the dedicated server's app, built and run on its own thread, linked to the client app by lightyear's in-memory crossbeam transport.
-  - uses: `game_voxel::registry`, `game_content::missing`, `game_net::protocol`, `game_client::app_state`, `game_client::debug::server_metrics`, `game_client::menu`, `game_client::net::connection`, `game_client::session`, `game_server`, `game_server::config::settings`, `game_server::metrics`, `game_server::metrics::publish`, `game_server::session::identity`, `game_server::session::pre_game`, `game_server::shutdown`, `game_server::startup`, `game_server::world::database`, `game_server::world::folder`, `lan`
+  - uses: `game_voxel::registry`, `game_content::missing`, `game_net::protocol`, `game_client::app_state`, `game_client::debug::edit_decisions`, `game_client::debug::server_metrics`, `game_client::menu`, `game_client::net::connection`, `game_client::session`, `game_server`, `game_server::config::settings`, `game_server::edit::decisions`, `game_server::metrics`, `game_server::metrics::publish`, `game_server::session::identity`, `game_server::session::pre_game`, `game_server::shutdown`, `game_server::startup`, `game_server::world::database`, `game_server::world::folder`, `lan`
   - used by: `(crate root)`, `solo`
 - **`lan`** `crates/game/src/lan.rs`: Open to LAN in the `game` binary (steps LAN-1 and LAN-2, ADR 0018 amendment of 2026-12-12): the client's pause menu asks (`game_client::OpenLan`), the server thread reserves the invitation port (TCP), opens its started netcode server to UDP on the same port number (`game_server::lan::open_lan`), starts the token service with a fresh access code and answers with the address and the code; the connection filter (`LanGate`) then lets guests through.
   - uses: `game_net::protocol`, `game_client::app_state`, `game_client::lan`, `game_client::session`, `game_server::lan`, `game_server::lan::discovery`, `game_server::lan::tokens`

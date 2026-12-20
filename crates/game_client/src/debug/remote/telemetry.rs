@@ -403,6 +403,7 @@ mod tests {
             rtt: None,
             jitter: None,
             server: None,
+            inspector: crate::debug::inspector::InspectorStatus::default(),
         };
         TelemetryLine {
             t_ms,

@@ -6,8 +6,10 @@
 
 pub mod chord;
 pub mod diagnostics;
+pub mod edit_decisions;
 pub mod free_camera;
 pub mod graph;
+pub mod inspector;
 pub mod overlay;
 #[cfg(feature = "debug_remote")]
 pub mod remote;
@@ -124,6 +126,10 @@ pub struct DebugSettings {
     /// `research_notes/Rendering performance/view_distance_scaling.md`); 1 tests every chunk
     /// every frame.
     pub visible_chunks_frames: u32,
+    /// The local player's last edits the block inspector keeps (owner's audit V3, D12 O02-b:
+    /// the prediction, a placement's resolver steps, the server's answer), shown by the F3
+    /// overlay and `game/status`; 0 turns the trace off (the prediction then runs untraced).
+    pub edit_trace: usize,
 }
 
 impl Default for DebugSettings {
@@ -178,6 +184,7 @@ impl Default for DebugSettings {
             collision_box_color: Color::srgb(1.0, 0.25, 0.25),
             gpu_timings: cfg!(feature = "debug_remote"),
             visible_chunks_frames: 8,
+            edit_trace: 16,
         }
     }
 }

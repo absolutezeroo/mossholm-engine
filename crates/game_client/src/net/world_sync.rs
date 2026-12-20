@@ -29,6 +29,7 @@ use lightyear::prelude::client::Disconnect;
 use lightyear::prelude::{MessageReceiver, MessageSender};
 
 use crate::console::{CommandNamesArrived, CommandReplied};
+use crate::net::edit_trace::EditTrace;
 use crate::net::edits::PredictedEdits;
 use crate::net::view_distance::GrantedViewDistance;
 
@@ -198,7 +199,7 @@ impl ChunkRevisions {
         &self.stale
     }
 
-    #[cfg(test)]
+    /// The revision held of chunk `pos`, if it is held.
     pub fn get(&self, pos: ChunkPos) -> Option<ChunkRevision> {
         self.held.get(&pos).copied()
     }
@@ -262,6 +263,7 @@ fn apply_world_messages(
     mut chunks: ChunkMeshes<'_, '_>,
     mut light: ResMut<'_, TerrainLight>,
     mut commands: Commands<'_, '_>,
+    mut trace: Option<ResMut<'_, EditTrace>>,
 ) {
     for (link, mut receiver, _) in &mut links {
         inbox
@@ -278,6 +280,7 @@ fn apply_world_messages(
         registry: &blocks,
         revisions: &mut revisions,
         predicted: predicted.reborrow(),
+        trace: trace.as_mut().map(ResMut::reborrow),
         unloads: &mut inbox.unloads,
         queue: chunks.queue.reborrow(),
         light: &mut light.0,
@@ -392,6 +395,9 @@ fn apply_world_messages(
         revisions.held.remove(&pos);
         revisions.stale.remove(&pos);
         predicted.chunk_replaced(pos);
+        if let Some(trace) = trace.as_mut() {
+            trace.chunk_replaced(pos);
+        }
         chunks.unload(pos);
         unloaded += 1;
     }
@@ -437,6 +443,8 @@ struct Arrivals<'a> {
     registry: &'a BlockRegistry,
     revisions: &'a mut ChunkRevisions,
     predicted: Mut<'a, PredictedEdits>,
+    /// The block inspector's edits (audit D12 O02-b), told each answer and replaced chunk.
+    trace: Option<Mut<'a, EditTrace>>,
     /// The inbox's pending unloads ([`WorldInbox`]).
     unloads: &'a mut BTreeSet<ChunkPos>,
     queue: Mut<'a, MeshQueue>,
@@ -499,6 +507,9 @@ impl Arrivals<'_> {
                 self.revisions.held.insert(pos, revision);
                 self.revisions.stale.remove(&pos);
                 self.predicted.chunk_replaced(pos);
+                if let Some(trace) = self.trace.as_mut() {
+                    trace.chunk_replaced(pos);
+                }
                 self.queue.chunk_loaded(pos);
                 self.loaded += 1;
             }
@@ -587,6 +598,24 @@ impl Arrivals<'_> {
                 return;
             }
         };
+        // The inspector records the answer as sent, a refusal's cell even when it is unusable.
+        if let Some(trace) = self.trace.as_mut() {
+            let answer = match result {
+                EditResult::Accepted => None,
+                EditResult::Rejected {
+                    pos,
+                    actual,
+                    actual_second,
+                } => Some((
+                    pos,
+                    Cell {
+                        first: actual,
+                        second: actual_second,
+                    },
+                )),
+            };
+            trace.answered(seq, answer);
+        }
         let refused = match result {
             EditResult::Accepted => None,
             EditResult::Rejected {

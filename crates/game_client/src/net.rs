@@ -4,6 +4,7 @@
 
 pub mod connection;
 pub mod discovery;
+pub mod edit_trace;
 pub mod edits;
 pub mod invitation;
 mod players;
@@ -12,6 +13,8 @@ mod pre_game;
 pub use pre_game::ClientPhase;
 pub mod view_distance;
 mod world_sync;
+
+pub use world_sync::ChunkRevisions;
 
 #[cfg(test)]
 mod tests;
@@ -24,6 +27,27 @@ pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<world_sync::ChunkRevisions>(app);
     crate::session::reset_on_leave::<edits::PredictedEdits>(app);
     crate::session::reset_on_leave::<view_distance::GrantedViewDistance>(app);
+    // The block inspector's edits (audit D12 O02-b): emptied, its capacity kept.
+    app.init_resource::<edit_trace::EditTrace>()
+        .add_systems(
+            OnExit(crate::app_state::AppState::Session),
+            (
+                edit_trace::clear_edit_trace,
+                // A session's decisions never reach the next one's edits (their `seq`s start
+                // again at 0): the `game` binary inserts a new feed with each session.
+                |mut commands: Commands<'_, '_>| {
+                    commands.remove_resource::<crate::debug::edit_decisions::EditDecisionFeed>();
+                },
+            )
+                .in_set(crate::session::SessionReset),
+        )
+        // Single player: the integrated server's decisions on the host's edits (audit D12
+        // O02-c), whose feed the `game` binary inserts with each session.
+        .add_systems(
+            PreUpdate,
+            crate::debug::edit_decisions::read_edit_decisions
+                .run_if(resource_exists::<crate::debug::edit_decisions::EditDecisionFeed>),
+        );
     app.add_plugins((
         connection::plugin,
         world_sync::plugin,

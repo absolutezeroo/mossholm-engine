@@ -187,6 +187,7 @@ impl Scene {
                 &mut self.messages,
                 Requester {
                     link: Entity::PLACEHOLDER,
+                    host: false,
                     editor: Some(editor),
                     limiter: &mut limiter,
                 },
@@ -317,6 +318,7 @@ fn an_edit_in_a_chunk_without_its_cached_message_is_refused_before_anything_chan
         &mut scene.messages,
         Requester {
             link: Entity::PLACEHOLDER,
+            host: false,
             editor: Some(Editor {
                 feet: game_voxel::SubBlockPos::from_block(BlockPos::new(2, 1, 2)),
                 player: game_protocol::PlayerId::new(1).unwrap(),

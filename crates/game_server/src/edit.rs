@@ -47,6 +47,11 @@ use game_voxel::{
     Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos,
 };
 
+mod decisions;
+
+pub(crate) use decisions::EditDecisionSink;
+pub use decisions::{EditDecision, ObservedEdit, publish_edit_decisions};
+
 use crate::streaming::ChunkStream;
 use crate::world::{
     ChunkMessages, ChunkResidency, ChunkSaves, EditRecord, ModifiedCaps, chunk_payload,
@@ -398,6 +403,8 @@ pub(crate) fn plugin(app: &mut App) {
 /// The connection an edit request came from.
 pub(crate) struct Requester<'a> {
     pub link: Entity,
+    /// The link is the `game` binary's host ([`crate::HostLink`]): for [`EditDecision::host`].
+    pub host: bool,
     /// Its player, `None` if it has none.
     pub editor: Option<Editor>,
     pub limiter: &'a mut EditLimiter,
@@ -421,6 +428,9 @@ pub(crate) struct FrameEdits {
     /// The world cannot be saved now (`ChunkSaves::accepts_edits`): every edit is refused
     /// (an edit that is not journaled would be lost, or worse, half saved).
     not_saving: bool,
+    /// Every request's decision, in order, when a binary asked for them
+    /// ([`FrameEdits::trace_decisions`], audit D12 O02-c); `None`: nothing recorded.
+    decisions: Option<Vec<EditDecision>>,
 }
 
 impl FrameEdits {
@@ -430,6 +440,19 @@ impl FrameEdits {
             not_saving,
             ..Self::default()
         }
+    }
+
+    /// Records every request's decision this frame ([`FrameEdits::take_decisions`]).
+    pub(crate) fn trace_decisions(&mut self) {
+        self.decisions = Some(Vec::new());
+    }
+
+    /// The frame's decisions, in order (empty unless [`FrameEdits::trace_decisions`]).
+    pub(crate) fn take_decisions(&mut self) -> Vec<EditDecision> {
+        self.decisions
+            .as_mut()
+            .map(std::mem::take)
+            .unwrap_or_default()
     }
 
     /// Checks and applies request `seq` of `from`, updating the cached chunk in `messages`.
@@ -443,9 +466,12 @@ impl FrameEdits {
     ) {
         let Requester {
             link,
+            host,
             editor,
             limiter,
         } = from;
+        // What the server reads when it decides (audit D12 O02-c), only when asked for.
+        let mut observed = None;
         // A refusal names a cell, with the server's block there: the aimed one (from the
         // message alone) until the checks decided the cell the edit changes, that one after
         // (`check`: never before the reach, or the answer would describe the world far away).
@@ -453,6 +479,13 @@ impl FrameEdits {
             Err(rejection) => (Err(rejection), edit.targeted()),
             Ok(cell) => {
                 let chunk = cell.chunk();
+                if self.decisions.is_some() {
+                    observed = ctx.world.cell(cell).map(|held| ObservedEdit {
+                        pos: cell,
+                        cell: held,
+                        revision: messages.revision(chunk),
+                    });
+                }
                 let result = if self.not_saving {
                     Err(EditRejection::NotSaving)
                 } else if ctx.world.chunk(chunk).is_some() && messages.revision(chunk).is_none() {
@@ -477,6 +510,17 @@ impl FrameEdits {
                 (result, cell)
             }
         };
+        if let Some(decisions) = self.decisions.as_mut() {
+            decisions.push(EditDecision {
+                link,
+                host,
+                seq,
+                edit,
+                refusal: result.err(),
+                observed,
+                rank: decisions.len(),
+            });
+        }
         let rejected = match result {
             Ok(applied) => {
                 limiter.accepted = limiter.accepted.saturating_add(1);

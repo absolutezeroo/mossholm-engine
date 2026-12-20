@@ -35,6 +35,7 @@ use game_voxel::{
 
 use crate::collision_in;
 
+use super::trace::{Obstruction, PlaceBranch, PlaceObserver, PlaceStep};
 use super::{EditError, loaded_block};
 use crate::VoxelWorld;
 
@@ -74,6 +75,26 @@ pub fn resolve_place(
     aim: &PlaceAim,
     players: &[Aabb],
 ) -> Result<Resolution, EditError> {
+    resolve_place_traced(world, registry, against, face, block, aim, players, &mut ())
+}
+
+/// [`resolve_place`], telling `observer` each step it takes (owner's audit V3, D12 O02-a:
+/// the block inspector's explanation of a placement). The result never depends on the
+/// observer; with `()` this is [`resolve_place`] itself.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "resolve_place's arguments and the observer of its steps"
+)]
+pub fn resolve_place_traced<O: PlaceObserver>(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    against: BlockPos,
+    face: Face,
+    block: BlockId,
+    aim: &PlaceAim,
+    players: &[Aabb],
+    observer: &mut O,
+) -> Result<Resolution, EditError> {
     if registry.name(block).is_none() {
         return Err(EditError::UnknownBlock(block));
     }
@@ -83,44 +104,88 @@ pub fn resolve_place(
     // In the world and loaded first (`loaded_block`), then its whole cell.
     let aimed = loaded_block(world, against)?;
     let aimed_cell = world.cell(against).ok_or(EditError::NotLoaded(against))?;
-    if !hit_on_selection(
+    observer.step(PlaceStep::Aimed {
+        pos: against,
+        cell: aimed_cell,
+    });
+    let on_selection = hit_on_selection(
         &aimed_selection(world, registry, aimed_cell, against),
         face,
         aim.hit,
-    ) {
+    );
+    observer.step(PlaceStep::Hit { on_selection });
+    if !on_selection {
         return Err(EditError::TargetChanged);
     }
     let incoming = crate::placement_state(registry, block, face, aim);
+    observer.step(PlaceStep::Incoming { state: incoming });
     // Only a single cell is completed or paired: a mixed one is full.
     let single = !aimed_cell.is_mixed();
-    let (pos, state, cell) = if registry.is(aimed, BlockFlags::REPLACEABLE) {
-        (against, incoming, Cell::single(incoming))
+    // The cell there before is the one already read (`aimed_cell`, `there_cell`): the trace
+    // costs the untraced resolver no lookup.
+    let (branch, pos, before, state, cell) = if registry.is(aimed, BlockFlags::REPLACEABLE) {
+        (
+            PlaceBranch::ReplaceAimed,
+            against,
+            aimed_cell,
+            incoming,
+            Cell::single(incoming),
+        )
     } else if let Some(double) = completed_by_click(registry, aimed, block, face).filter(|_| single)
     {
-        (against, double, Cell::single(double))
+        (
+            PlaceBranch::CompleteAimed,
+            against,
+            aimed_cell,
+            double,
+            Cell::single(double),
+        )
     } else if let Some((half, cell)) =
         paired_by_click(registry, aimed, block, face).filter(|_| single)
     {
-        (against, half, cell)
+        (PlaceBranch::PairAimed, against, aimed_cell, half, cell)
     } else {
-        if !registry.is(aimed, BlockFlags::SOLID) {
+        let solid = registry.is(aimed, BlockFlags::SOLID);
+        observer.step(PlaceStep::Against { solid });
+        if !solid {
             return Err(EditError::NoSupport);
         }
         let pos = face.neighbor(against);
         let there = loaded_block(world, pos)?;
         let there_cell = world.cell(pos).ok_or(EditError::NotLoaded(pos))?;
+        observer.step(PlaceStep::Beside {
+            pos,
+            cell: there_cell,
+        });
         if there == BlockId::AIR || registry.is(there, BlockFlags::REPLACEABLE) {
-            (pos, incoming, Cell::single(incoming))
+            (
+                PlaceBranch::Beside,
+                pos,
+                there_cell,
+                incoming,
+                Cell::single(incoming),
+            )
         } else if there_cell.is_mixed() {
             return Err(EditError::Occupied);
         } else if let Some(double) = completed_by(registry, there, incoming) {
-            (pos, double, Cell::single(double))
+            (
+                PlaceBranch::CompleteBeside,
+                pos,
+                there_cell,
+                double,
+                Cell::single(double),
+            )
         } else if let Some(cell) = paired_with(registry, there, incoming) {
-            (pos, incoming, cell)
+            (PlaceBranch::PairBeside, pos, there_cell, incoming, cell)
         } else {
             return Err(EditError::Occupied);
         }
     };
+    observer.step(PlaceStep::Destination {
+        branch,
+        pos,
+        before,
+    });
     // A block that needs a support stands only on one (step B1-10): the neighbour across its
     // needed face offers a support covering its needed area (step B3-5a, ADR 0034).
     // A mixed cell supports with its two parts together (step M6a).
@@ -128,14 +193,27 @@ pub fn resolve_place(
         let across = need.face.neighbor(pos);
         loaded_block(world, across)?;
         let neighbour = world.cell(across).ok_or(EditError::NotLoaded(across))?;
-        if !registry.stands_on_cell(state, neighbour) {
+        let stands = registry.stands_on_cell(state, neighbour);
+        observer.step(PlaceStep::Support {
+            needs: need.face,
+            across,
+            neighbour,
+            stands,
+        });
+        if !stands {
             return Err(EditError::NoSupport);
         }
     }
     // The state written, with the corner it forms there (step B3-6b).
-    if state_obstructs(world, registry, state, pos, players)
-        || neighbours_obstruct(world, registry, pos, cell, players)
-    {
+    let obstruction = if state_obstructs(world, registry, state, pos, players) {
+        Obstruction::WrittenState
+    } else if neighbours_obstruct(world, registry, pos, cell, players) {
+        Obstruction::Neighbour
+    } else {
+        Obstruction::Free
+    };
+    observer.step(PlaceStep::Players(obstruction));
+    if obstruction != Obstruction::Free {
         return Err(EditError::ObstructedByPlayer);
     }
     Ok(Resolution { pos, state, cell })

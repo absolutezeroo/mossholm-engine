@@ -479,6 +479,7 @@ impl Quotas {
             &mut self.messages,
             Requester {
                 link: Entity::from_raw_u32(link).unwrap(),
+                host: false,
                 editor: editor_of(link, feet),
                 limiter: &mut *limiter,
             },
@@ -584,6 +585,7 @@ fn a_refused_edit_in_a_new_chunk_uses_no_quota() {
         &mut q.messages,
         Requester {
             link: Entity::from_raw_u32(1).unwrap(),
+            host: false,
             editor: editor_of(1, feet),
             limiter: &mut a,
         },
@@ -684,6 +686,7 @@ fn a_refusal_ack_carries_the_block_after_the_whole_frame() {
             &mut messages,
             Requester {
                 link,
+                host: false,
                 editor: editor(feet),
                 limiter,
             },
@@ -767,6 +770,7 @@ fn changes_and_acks_go_only_to_clients_holding_the_chunk() {
         &mut messages,
         Requester {
             link,
+            host: false,
             editor: editor(f.feet),
             limiter: &mut limiter,
         },
@@ -841,6 +845,7 @@ fn accepted_edits_are_journaled_and_nothing_is_accepted_when_not_saving() {
             &mut messages,
             Requester {
                 link,
+                host: false,
                 editor: editor(f.feet),
                 limiter: &mut limiter,
             },
@@ -962,6 +967,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
             &mut q.messages,
             Requester {
                 link: Entity::from_raw_u32(1).unwrap(),
+                host: false,
                 editor: editor_of(1, feet),
                 limiter,
             },
@@ -998,6 +1004,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
         &mut q.messages,
         Requester {
             link: Entity::from_raw_u32(1).unwrap(),
+            host: false,
             editor: editor_of(1, feet),
             limiter: &mut limiter,
         },
@@ -1089,6 +1096,7 @@ fn a_mixed_cell_is_broken_a_part_at_a_time_and_sent_as_cells() {
             &mut messages,
             Requester {
                 link,
+                host: false,
                 editor: editor(f.feet),
                 limiter: &mut limiter,
             },
@@ -1199,4 +1207,135 @@ fn an_editor_without_the_capability_is_refused() {
             assert_eq!(f.world, before);
         }
     }
+}
+
+/// One frame for [`decisions_hold_what_the_server_read_when_it_decided`]: link A breaks X
+/// (accepted), then C (refused by its cooldown), then link B breaks C (accepted). Returns the
+/// frame, with its decisions recorded when `traced`.
+fn frame_of_three(traced: bool) -> (FrameEdits, VoxelWorld, [Entity; 2]) {
+    let mut f = fixture();
+    let (x, c) = (BlockPos::new(21, 0, 0), BlockPos::new(20, 0, 0));
+    let pos = c.chunk();
+    let mut messages = ChunkMessages(BTreeMap::from([(
+        pos,
+        chunk_data(pos, f.world.chunk(pos).unwrap()).unwrap(),
+    )]));
+    let near = SubBlockPos::new(19 * U + U / 2, U, U / 2);
+    let players = [player_aabb(near)];
+    let links = [
+        Entity::from_raw_u32(1).unwrap(),
+        Entity::from_raw_u32(2).unwrap(),
+    ];
+    let mut limiters = [
+        EditLimiter::new(NOW, &EditLimits::default()),
+        EditLimiter::new(NOW, &EditLimits::default()),
+    ];
+    let mut frame = FrameEdits::default();
+    if traced {
+        frame.trace_decisions();
+    }
+    for (who, seq, block) in [(0, 6, x), (0, 7, c), (1, 9, c)] {
+        frame.request(
+            &mut EditContext {
+                world: &mut f.world,
+                registry: &f.registry,
+                players: &players,
+                residency: &mut ChunkResidency::default(),
+                caps: NO_CAP,
+                now: NOW,
+            },
+            &mut messages,
+            Requester {
+                link: links[who],
+                host: who == 0,
+                editor: editor(near),
+                limiter: &mut limiters[who],
+            },
+            seq,
+            Edit::Break { block },
+        );
+    }
+    (frame, f.world, links)
+}
+
+/// Audit D12 O02-c: a decision keeps its typed reason and what the server read when it
+/// decided (the cell and its chunk's revision then), which the ack cannot tell: A's second
+/// edit is refused while C still holds stone at revision 1, though its ack, built after the
+/// frame, says air. Recording decisions changes nothing else in the frame.
+#[test]
+fn decisions_hold_what_the_server_read_when_it_decided() {
+    let (mut traced, world, [a, b]) = frame_of_three(true);
+    let stone = traced
+        .decisions
+        .as_ref()
+        .and_then(|decisions| decisions.first())
+        .and_then(|decision| decision.observed)
+        .map(|observed| observed.cell)
+        .expect("the first decision read its cell");
+    let (x, c) = (BlockPos::new(21, 0, 0), BlockPos::new(20, 0, 0));
+    let observed = |pos, revision| {
+        Some(ObservedEdit {
+            pos,
+            cell: stone,
+            revision: Some(ChunkRevision(revision)),
+        })
+    };
+    let acks: Vec<_> = traced.acks(&world, |_, _| true).collect();
+    assert_eq!(
+        acks.get(1),
+        Some(&(
+            a,
+            WorldToClient::EditAck {
+                seq: 7,
+                result: EditResult::Rejected {
+                    pos: c,
+                    actual: BlockId::AIR,
+                    actual_second: BlockId::AIR,
+                }
+            }
+        ))
+    );
+    assert_eq!(
+        traced.take_decisions(),
+        [
+            EditDecision {
+                link: a,
+                host: true,
+                seq: 6,
+                edit: Edit::Break { block: x },
+                refusal: None,
+                observed: observed(x, 0),
+                rank: 0,
+            },
+            EditDecision {
+                link: a,
+                host: true,
+                seq: 7,
+                edit: Edit::Break { block: c },
+                refusal: Some(EditRejection::Rule(EditError::Cooldown)),
+                observed: observed(c, 1),
+                rank: 1,
+            },
+            EditDecision {
+                link: b,
+                host: false,
+                seq: 9,
+                edit: Edit::Break { block: c },
+                refusal: None,
+                observed: observed(c, 1),
+                rank: 2,
+            },
+        ]
+    );
+    // Taken once.
+    assert_eq!(traced.take_decisions(), []);
+    // Untraced: nothing recorded, the same changes and acks.
+    let (mut plain, plain_world, _) = frame_of_three(false);
+    assert_eq!(plain.take_decisions(), []);
+    assert_eq!(plain_world, world);
+    assert_eq!(plain.records, traced.records);
+    assert_eq!(
+        plain.acks(&plain_world, |_, _| true).collect::<Vec<_>>(),
+        traced.acks(&world, |_, _| true).collect::<Vec<_>>()
+    );
 }

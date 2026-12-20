@@ -39,6 +39,9 @@ section! {
         gpu_timings: bool = Any,
         /// Frames over which the chunks in view are counted (a slice of them per frame).
         visible_chunks_frames: u32 = 1..=240,
+        /// The local player's last edits the block inspector keeps, shown by the F3 overlay
+        /// (read at start-up); 0 turns the edit trace off.
+        edit_trace: usize = 0..=256,
     }
 }
 

@@ -42,6 +42,9 @@ use bevy::prelude::{
     OnExit, Query, Res, ResMut, Resource, State, Update, With, World, default, resource_exists,
 };
 use crossbeam_channel::{Receiver, Sender, TryRecvError};
+use game_client::edit_decisions::{
+    EditDecisionPublisher, ObservedCell, ServerEditDecision, edit_decisions_feed,
+};
 use game_client::server_metrics::{
     ServerMetricsPublisher, ServerMetricsSample, ServerTickTimes, server_metrics_feed,
     show_server_metrics,
@@ -52,7 +55,9 @@ use game_client::{
 };
 use game_content::ConsentToken;
 use game_net::PROTOCOL_ID;
-use game_server::{HostLink, LoadedWorld, OpenedStore, PackWorldgen, ServerConfig, ServerMetrics};
+use game_server::{
+    EditDecision, HostLink, LoadedWorld, OpenedStore, PackWorldgen, ServerConfig, ServerMetrics,
+};
 use game_voxel::BlockRegistry;
 
 use crate::lan::{
@@ -90,13 +95,14 @@ pub struct WorldSettings {
 }
 
 /// What links the server thread to the client: the server half of the in-memory link, the
-/// per-session key, and the LAN channels.
+/// per-session key, the LAN channels, and the mailbox of the host's edit decisions.
 struct ThreadLinks {
     link: CrossbeamIo,
     key: Key,
     lan_commands: Receiver<LanCommand>,
     lan_replies: Sender<LanReply>,
     lan_gate: Arc<AtomicBool>,
+    edit_decisions: EditDecisionPublisher,
 }
 
 /// The content's registry and the pack's generator settings ([`game_server::load_content`]).
@@ -326,6 +332,8 @@ pub fn start(client: &mut World, settings: WorldSettings) -> anyhow::Result<Serv
     let (started, started_rx) = crossbeam_channel::bounded(1);
     let stop = Arc::new(AtomicBool::new(false));
     let (metrics, metrics_feed) = server_metrics_feed();
+    // The host's edit decisions, for its block inspector (audit D12 O02-c).
+    let (edit_decisions, edit_decisions_feed) = edit_decisions_feed();
     // "Open to LAN" (step LAN-1): requests one way, answers the other, never waited on.
     let (lan_commands, lan_commands_rx) = crossbeam_channel::bounded(4);
     let (lan_replies_tx, lan_replies) = crossbeam_channel::bounded(4);
@@ -335,6 +343,7 @@ pub fn start(client: &mut World, settings: WorldSettings) -> anyhow::Result<Serv
         lan_commands: lan_commands_rx,
         lan_replies: lan_replies_tx,
         lan_gate: Arc::new(AtomicBool::new(false)),
+        edit_decisions,
     };
     let thread = std::thread::Builder::new()
         .name("server".to_owned())
@@ -349,6 +358,7 @@ pub fn start(client: &mut World, settings: WorldSettings) -> anyhow::Result<Serv
     });
     // This session's mailbox (`plugin` registered the diagnostics once).
     client.insert_resource(metrics_feed);
+    client.insert_resource(edit_decisions_feed);
     // This session plays a world in this process: the pause menu saves and quits rather than
     // disconnects (removed with the session's other state, `SessionReset`).
     client.insert_resource(LocalWorld);
@@ -484,6 +494,20 @@ fn metrics_sample(metrics: &ServerMetrics) -> ServerMetricsSample {
     }
 }
 
+/// The client's view of a server decision on one of its host's edits (audit D12 O02-c):
+/// the reason in the server's words, what it read when it decided.
+fn host_decision(decision: &EditDecision) -> ServerEditDecision {
+    ServerEditDecision {
+        seq: decision.seq,
+        refusal: decision.refusal.map(|refusal| refusal.to_string()),
+        observed: decision.observed.map(|observed| ObservedCell {
+            pos: observed.pos,
+            cell: observed.cell,
+            revision: observed.revision.map(|revision| revision.0),
+        }),
+    }
+}
+
 /// The server thread: opens the world, runs the dedicated server's app on an in-memory link
 /// instead of a socket, then closes the world, whatever happened in between. A failure is
 /// also sent to the client (`Progress::Failed`): before the netcode server started, nothing
@@ -616,6 +640,14 @@ fn run_world(
     // Never blocks the tick: a latest-wins mailbox (INV-09).
     game_server::publish_metrics(&mut app, move |snapshot| {
         metrics.publish(metrics_sample(snapshot));
+    });
+    // The host's edit decisions go to its block inspector (audit D12 O02-c); a guest's
+    // `seq`s are its own, never shown here. Never blocks the tick either.
+    let mut edit_decisions = links.edit_decisions;
+    game_server::publish_edit_decisions(&mut app, move |decision| {
+        if decision.host {
+            edit_decisions.publish(host_decision(decision));
+        }
     });
     spawn.insert_into(&mut app);
     app.finish();

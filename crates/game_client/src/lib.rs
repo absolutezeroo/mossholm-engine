@@ -32,6 +32,9 @@ use game_sim::{LocalTickPlugin, SimPlugin};
 
 /// The client's top-level state: title menu, session, leaving (ADR 0028).
 pub use app_state::AppState;
+/// The integrated server's decisions on the host's edits, for the block inspector (single
+/// player, audit D12 O02-c): the `game` binary publishes them.
+pub use debug::edit_decisions;
 /// The local agent debug channel (ADR 0027): the `game` binary adds its integrated server's
 /// methods with `debug_remote::add_method` (step D4).
 #[cfg(feature = "debug_remote")]

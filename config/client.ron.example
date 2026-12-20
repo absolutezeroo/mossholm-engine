@@ -37,6 +37,10 @@
         // Frames over which the chunks in view are counted (a slice of them per frame).
         // Range: 1 to 240.
         // visible_chunks_frames: 8,
+        // The local player's last edits the block inspector keeps, shown by the F3 overlay
+        // (read at start-up); 0 turns the edit trace off.
+        // Range: 0 to 256.
+        // edit_trace: 16,
     ),
     // The F4 free camera.
     free_camera: (

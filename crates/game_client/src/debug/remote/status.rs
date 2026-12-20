@@ -4,11 +4,13 @@
 
 use bevy::prelude::*;
 use bevy_remote::BrpResult;
+use game_content::StateDescription;
 use game_protocol::PROTOCOL_VERSION;
 use serde::Serialize;
 use serde_json::Value;
 
 use super::{add_method, to_result};
+use crate::debug::inspector::InspectorStatus;
 use crate::debug::overlay::{cardinal, face_name, fly_speed_scale, fly_top_speed, yaw_degrees};
 use crate::debug::server_metrics::ServerMetricsSample;
 use crate::debug::status::{ConnectionState, DebugStatus, StatusSource};
@@ -46,6 +48,98 @@ pub struct StatusJson {
     /// The integrated server (single player only): absent against a remote server.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub server: Option<ServerJson>,
+    /// The block inspector (audit D12 O02): the block under the crosshair and the local
+    /// player's last edits, newest first.
+    pub inspector: InspectorJson,
+}
+
+/// The block inspector (`debug::inspector`).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct InspectorJson {
+    pub target: Option<InspectedBlockJson>,
+    pub edits: Vec<InspectedEditJson>,
+}
+
+/// One block state as the registry describes it (`game_content::describe_state`).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct StateJson {
+    pub id: u16,
+    /// Its canonical key, properties included.
+    pub key: String,
+    /// The id of its state (another one for an alias row).
+    pub canonical: u16,
+    pub flags: Vec<&'static str>,
+    /// The support each face offers, in `west, east, down, up, north, south` order.
+    pub support: [&'static str; 6],
+    /// Red, green and blue light emitted.
+    pub emission: [u8; 3],
+}
+
+impl From<&StateDescription> for StateJson {
+    fn from(state: &StateDescription) -> Self {
+        Self {
+            id: state.id.0,
+            key: state.key.clone(),
+            canonical: state.canonical.0,
+            flags: state.flag_names(),
+            support: state.support_names(),
+            emission: state.emission.channels(),
+        }
+    }
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct InspectedBlockJson {
+    pub block: [i32; 3],
+    /// The block hit (a mixed cell's part the hit lands on).
+    pub state: StateJson,
+    pub block_type: Option<String>,
+    /// The namespace of its key: the pack that defines it.
+    pub pack: String,
+    pub other_part: Option<StateJson>,
+    pub selection_boxes: usize,
+    pub collision_boxes: usize,
+}
+
+/// One traced edit in words: the prediction and the server's answer kept apart.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct InspectedEditJson {
+    /// `null`: refused by the client, not sent.
+    pub seq: Option<u32>,
+    pub tick: u32,
+    pub action: String,
+    pub prediction: String,
+    /// A placement's resolver steps, in order.
+    pub steps: Vec<String>,
+    pub server: String,
+}
+
+impl From<&InspectorStatus> for InspectorJson {
+    fn from(inspector: &InspectorStatus) -> Self {
+        Self {
+            target: inspector.target.as_ref().map(|block| InspectedBlockJson {
+                block: [block.pos.x, block.pos.y, block.pos.z],
+                state: StateJson::from(&block.state),
+                block_type: block.block_type.clone(),
+                pack: block.pack.clone(),
+                other_part: block.other_part.as_ref().map(StateJson::from),
+                selection_boxes: block.selection_boxes,
+                collision_boxes: block.collision_boxes,
+            }),
+            edits: inspector
+                .edits
+                .iter()
+                .map(|edit| InspectedEditJson {
+                    seq: edit.seq,
+                    tick: edit.tick,
+                    action: edit.action.clone(),
+                    prediction: edit.prediction.clone(),
+                    steps: edit.steps.clone(),
+                    server: edit.server.clone(),
+                })
+                .collect(),
+        }
+    }
 }
 
 /// The integrated server's last sample (`debug::server_metrics`). Its tick times are those
@@ -310,6 +404,7 @@ impl From<&DebugStatus> for StatusJson {
                 finished: status.mesh_queue.finished,
             },
             server: status.server.as_ref().map(ServerJson::from),
+            inspector: InspectorJson::from(&status.inspector),
         }
     }
 }
@@ -396,6 +491,7 @@ mod tests {
                 edits_accepted: 2,
                 ..ServerMetricsSample::default()
             }),
+            inspector: crate::debug::inspector::InspectorStatus::default(),
         }
     }
 

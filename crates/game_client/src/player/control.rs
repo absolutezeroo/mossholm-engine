@@ -17,8 +17,8 @@ use bevy::{
 use game_net::{IntentChannel, LocalInputMarker, MoveAction, MoveActionState, WriteMoveInput};
 use game_protocol::{ClientIntent, CommandOutcome, MoveInput};
 use game_sim::{
-    Blocks, Edit, EditCooldown, MoveAbilities, MoveState, PrevSimPos, SimPos, Tick, VoxelWorld,
-    fly_speed_level, player_aabb, try_edit_by,
+    Blocks, Edit, EditCooldown, MoveAbilities, MoveState, PlaceTrace, PrevSimPos, SimPos, Tick,
+    VoxelWorld, fly_speed_level, player_aabb, try_edit_by, try_edit_traced,
 };
 use game_voxel::{BlockFlags, BlockId, BlockRegistry};
 use lightyear::prelude::client::Client;
@@ -26,6 +26,8 @@ use lightyear::prelude::{Connected, MessageSender, is_in_rollback};
 
 use crate::console::CommandReplied;
 use crate::coords::sub_block_to_vec3;
+use crate::net::ChunkRevisions;
+use crate::net::edit_trace::{EditTrace, ServerAnswer, TracedEdit};
 use crate::net::edits::PredictedEdits;
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::{self, OrbitCamera};
@@ -512,7 +514,9 @@ fn edit_from_mouse(
 /// Predicts `edit`: applies it now if the shared rules (`game_sim::try_edit`, the function
 /// the server runs) accept it, remeshes, sends it as an `EditRequest`, and lets the server's
 /// ack settle it (`net::edits`). Without a connection, or with too many unanswered edits,
-/// nothing is edited.
+/// nothing is edited. The block inspector's [`EditTrace`] keeps each click (audit D12 O02-b):
+/// the prediction with a placement's resolver steps (`game_sim::try_edit_traced`, the same
+/// rules), or the client's own refusal, which is never sent.
 #[expect(
     clippy::too_many_arguments,
     reason = "a Bevy system: each parameter is a resource it uses"
@@ -528,6 +532,10 @@ pub fn predict_edit(
     mut predicted: ResMut<'_, PredictedEdits>,
     mut light: ResMut<'_, crate::terrain::light::TerrainLight>,
     mut senders: Query<'_, '_, &mut MessageSender<ClientIntent>, (With<Client>, With<Connected>)>,
+    (trace, revisions): (
+        Option<ResMut<'_, EditTrace>>,
+        Option<Res<'_, ChunkRevisions>>,
+    ),
 ) {
     let (Some(edit), Ok(mut sender)) = (edit, senders.single_mut()) else {
         return;
@@ -541,16 +549,48 @@ pub fn predict_edit(
         .iter()
         .find(|(_, local)| *local)
         .map(|(pos, _)| player_aabb(pos.0));
-    let Ok(applied) = try_edit_by(
-        &mut world,
-        &blocks,
-        edit,
-        &bodies,
-        actor.as_ref(),
-        &mut cooldown.0,
-        *tick,
-    ) else {
-        // ponytail: a refused edit is silent until there is UI feedback.
+    // Traced only while the inspector keeps edits: `try_edit_by` is the untraced resolver.
+    let mut trace = trace.filter(|trace| trace.enabled());
+    let mut steps = PlaceTrace::default();
+    let result = if trace.is_some() {
+        try_edit_traced(
+            &mut world,
+            &blocks,
+            edit,
+            &bodies,
+            actor.as_ref(),
+            &mut cooldown.0,
+            *tick,
+            &mut steps,
+        )
+    } else {
+        try_edit_by(
+            &mut world,
+            &blocks,
+            edit,
+            &bodies,
+            actor.as_ref(),
+            &mut cooldown.0,
+            *tick,
+        )
+    };
+    let mut traced = |seq: Option<u32>, answer: ServerAnswer, held_revision: Option<u32>| {
+        if let Some(trace) = trace.as_mut() {
+            trace.record(TracedEdit {
+                tick: tick.0,
+                edit,
+                seq,
+                prediction: result,
+                steps: std::mem::take(&mut steps.steps),
+                held_revision,
+                answer,
+                confirmed: None,
+            });
+        }
+    };
+    let Ok(applied) = result else {
+        // A refusal by the client's own rules is not sent: the inspector says so.
+        traced(None, ServerAnswer::NotSent, None);
         return;
     };
     // The light follows the cell written (ADR 0042), before any mesh reads it.
@@ -563,6 +603,11 @@ pub fn predict_edit(
     let lit = light.0.take_changed();
     let seq = predicted.predict(applied);
     sender.send::<IntentChannel>(ClientIntent::EditRequest { seq, edit });
+    let held = revisions
+        .as_ref()
+        .and_then(|revisions| revisions.get(applied.pos.chunk()))
+        .map(|revision| revision.0);
+    traced(Some(seq), ServerAnswer::Awaiting, held);
     // Within this frame, so the edit shows at once on every chunk it touches; the other
     // chunks whose light changed are meshed again asynchronously (ADR 0042 amendment).
     let now: std::collections::BTreeSet<_> = applied.pos.chunks_to_remesh().collect();

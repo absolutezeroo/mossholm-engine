@@ -8,12 +8,15 @@
 //! position before calling this function.
 
 mod resolve;
+mod trace;
 
 pub use game_protocol::Edit;
 use game_voxel::{Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, SUB_BLOCK_UNITS};
 pub use resolve::{
-    Resolution, part_at, resolve_interact, resolve_place, selection_in, without_part,
+    Resolution, part_at, resolve_interact, resolve_place, resolve_place_traced, selection_in,
+    without_part,
 };
+pub use trace::{MAX_PLACE_STEPS, Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace};
 
 use crate::{Tick, VoxelWorld};
 
@@ -126,6 +129,35 @@ pub fn try_edit_by(
     cooldown: &mut EditCooldown,
     now: Tick,
 ) -> Result<Applied, EditError> {
+    try_edit_traced(
+        world,
+        registry,
+        edit,
+        players,
+        actor,
+        cooldown,
+        now,
+        &mut (),
+    )
+}
+
+/// [`try_edit_by`], telling `observer` the steps a placement's resolver takes
+/// ([`resolve_place_traced`]; owner's audit V3, D12 O02-a). The result never depends on the
+/// observer: the client's block inspector traces its own prediction with it.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "try_edit_by's arguments and the observer of a placement's steps"
+)]
+pub fn try_edit_traced<O: PlaceObserver>(
+    world: &mut VoxelWorld,
+    registry: &BlockRegistry,
+    edit: Edit,
+    players: &[Aabb],
+    actor: Option<&Aabb>,
+    cooldown: &mut EditCooldown,
+    now: Tick,
+    observer: &mut O,
+) -> Result<Applied, EditError> {
     if !cooldown.is_ready(now) {
         return Err(EditError::Cooldown);
     }
@@ -188,8 +220,9 @@ pub fn try_edit_by(
         } => {
             // The cell written: a mixed one too since step M6d (the wire, the disk and the
             // client carry them).
-            let Resolution { pos, cell, .. } =
-                resolve_place(world, registry, against, face, block, &aim, players)?;
+            let Resolution { pos, cell, .. } = resolve_place_traced(
+                world, registry, against, face, block, &aim, players, observer,
+            )?;
             (pos, cell)
         }
         Edit::Interact {

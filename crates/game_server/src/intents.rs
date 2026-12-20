@@ -15,10 +15,10 @@ use crate::commands::{
     CommandLimiter, FrameCommands, MAX_COMMANDS_PER_FRAME, Rights, ServerRights,
 };
 use crate::edit::{
-    BlockUpdates, EditContext, EditLimiter, EditLimits, Editor, FrameEdits,
+    BlockUpdates, EditContext, EditDecisionSink, EditLimiter, EditLimits, Editor, FrameEdits,
     MAX_EDIT_REQUESTS_PER_FRAME, Requester,
 };
-use crate::session::{Joining, LinkPhase, SessionPlayer};
+use crate::session::{HostLink, Joining, LinkPhase, SessionPlayer};
 use crate::streaming::ChunkStream;
 use crate::world::{ChunkMessages, ChunkResidency, ChunkSaves, ServerSky, WorldLimits};
 
@@ -52,6 +52,7 @@ pub(crate) fn handle_intents(
             &mut MessageReceiver<ClientIntent>,
             &mut EditLimiter,
             Option<&Rights>,
+            Has<HostLink>,
         ),
         With<ClientOf>,
     >,
@@ -71,11 +72,12 @@ pub(crate) fn handle_intents(
     world_limits: Res<'_, WorldLimits>,
     mut saves: ResMut<'_, ChunkSaves>,
     mut updates: ResMut<'_, BlockUpdates>,
-    (mut frame_commands, mut command_limiters, server_rights, mut sky): (
+    (mut frame_commands, mut command_limiters, server_rights, mut sky, mut decision_sink): (
         ResMut<'_, FrameCommands>,
         Query<'_, '_, &mut CommandLimiter>,
         Option<Res<'_, ServerRights>>,
         ResMut<'_, ServerSky>,
+        Option<ResMut<'_, EditDecisionSink>>,
     ),
 ) {
     let max_requests = limits
@@ -84,7 +86,11 @@ pub(crate) fn handle_intents(
     // Every player's box, built at the frame's first edit request only.
     let mut bodies: Option<Vec<Aabb>> = None;
     let mut frame = FrameEdits::new(!saves.accepts_edits());
-    for (link, mut receiver, mut limiter, rights) in &mut links {
+    // A binary asked for the decisions (audit D12 O02-c: the `game` binary's inspector).
+    if decision_sink.is_some() {
+        frame.trace_decisions();
+    }
+    for (link, mut receiver, mut limiter, rights, host) in &mut links {
         if !receiver.has_messages() {
             continue;
         }
@@ -127,6 +133,7 @@ pub(crate) fn handle_intents(
                     };
                     let from = Requester {
                         link,
+                        host,
                         editor,
                         limiter: &mut limiter,
                     };
@@ -213,6 +220,11 @@ pub(crate) fn handle_intents(
     for (link, ack) in acks {
         if let Ok((mut sender, _)) = senders.get_mut(link) {
             sender.send::<WorldChannel>(ack);
+        }
+    }
+    if let Some(sink) = decision_sink.as_mut() {
+        for decision in frame.take_decisions() {
+            (sink.0)(&decision);
         }
     }
 }

@@ -1801,3 +1801,5 @@ fn a_speleothem_never_widens_around_a_player() {
         &[player([3.0, 1.0, 5.5])]
     ));
 }
+
+mod trace;

@@ -142,6 +142,8 @@ pub fn status_lines(status: &DebugStatus) -> Vec<String> {
         "Block: {}",
         status.holding.as_deref().unwrap_or("none")
     ));
+    // The block inspector (audit D12 O02): the block aimed at, the last edits.
+    lines.extend(super::inspector::overlay_lines(&status.inspector));
     lines.push(String::new());
 
     let queue = status.mesh_queue;
@@ -605,6 +607,7 @@ mod tests {
             rtt: None,
             jitter: None,
             server: None,
+            inspector: crate::debug::inspector::InspectorStatus::default(),
         };
         assert_eq!(
             status_lines(&status),

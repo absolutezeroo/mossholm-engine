@@ -18,7 +18,9 @@ use game_voxel::{RayHit, SubBlockPos};
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, Connecting, PingManager};
 
+use super::inspector::InspectorStatus;
 use super::server_metrics::{LatestServerMetrics, ServerMetricsSample};
+use crate::net::edit_trace::EditTrace;
 use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::OrbitCamera;
@@ -59,6 +61,9 @@ pub struct DebugStatus {
     /// The integrated server's last metrics (single player only, `server_metrics`); `None`
     /// against a remote server or before the first sample.
     pub server: Option<ServerMetricsSample>,
+    /// The block inspector (audit D12 O02): the block under the crosshair and the local
+    /// player's last edits.
+    pub inspector: InspectorStatus,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -163,8 +168,12 @@ pub struct StatusSource<'w, 's> {
     queue: Res<'w, MeshQueue>,
     tick: Res<'w, Tick>,
     connections: ConnectionQuery<'w, 's>,
-    /// Present only in single player.
-    server: Option<Res<'w, LatestServerMetrics>>,
+    /// The integrated server's metrics (present only in single player) and the block
+    /// inspector's edits (one field: a `SystemParam` holds at most 16).
+    extras: (
+        Option<Res<'w, LatestServerMetrics>>,
+        Option<Res<'w, EditTrace>>,
+    ),
 }
 
 impl StatusSource<'_, '_> {
@@ -240,7 +249,18 @@ impl StatusSource<'_, '_> {
             connection,
             rtt: ping.map(PingManager::rtt),
             jitter: ping.map(PingManager::jitter),
-            server: self.server.as_ref().and_then(|latest| latest.0),
+            server: self.extras.0.as_ref().and_then(|latest| latest.0),
+            inspector: self
+                .blocks
+                .as_ref()
+                .map_or_else(InspectorStatus::default, |blocks| {
+                    InspectorStatus::gather(
+                        &self.world,
+                        blocks,
+                        target.as_ref(),
+                        self.extras.1.as_deref(),
+                    )
+                }),
         }
     }
 }
