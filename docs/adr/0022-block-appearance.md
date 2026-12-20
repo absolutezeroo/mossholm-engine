@@ -100,7 +100,7 @@ Chosen option: **1**.
 - A visual before/after per stage (screenshots in the PR, human review).
 - Prototype measurements before stage E: frame time and memory at 1,800 chunks, compressed versus plain vertices (cracks between chunks).
 
-**Amendment (2026-12-20, step W5, status Proposed): stage D starts with the cutout bucket only (leaves).** The owner chose see-through leaves for the first trees.
+**Amendment (2026-12-20, step W5, accepted by the owner on 2026-12-20): stage D starts with the cutout bucket only (leaves).** The owner chose see-through leaves for the first trees.
 - `render: opaque | cutout` in the block's gameplay file (default `opaque`; part of the content preimage, so `CONTENT_HASH_VERSION` moves). A `cutout` block occludes none of its faces (light and culling treat it as glass: every face against it is drawn), and its faces go to a **second mesh** per chunk; `translucent` waits for water.
 - A second shared terrain material, `AlphaMode::Mask(0.5)`, for every chunk's cutout mesh: one batch per material, as the ADR planned. Its own fragment for the prepass and the shadow pass samples the texture array and discards (Bevy's stock prepass reads `StandardMaterial`'s base colour texture, not our array); the opaque material keeps its depth-only fast paths.
 - Outlines: the cutout prepass writes normal alpha 0, so the outline pass draws no line inside leaves (every alpha hole would be an edge); the canopy's silhouette against the sky keeps its line where the opaque terrain behind it draws one. Checked on screenshots with the owner.

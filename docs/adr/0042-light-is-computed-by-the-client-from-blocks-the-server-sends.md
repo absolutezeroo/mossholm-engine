@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Accepted (amended 2026-12-20, twice)
+status: Accepted (amended 2026-12-20, three times)
 date: 2026-12-20
 decision-makers: owner
 consulted: Claude (research `reports/Lumière des blocs et dynamique.md`, notes in `research_notes/Lumière des blocs et dynamique/`)
@@ -174,7 +174,7 @@ left to L5).
 
 ## Amendment (2026-12-20): light through leaves, step W5
 
-Status Proposed. The ADR left open "whether sky light loses a level through leaves"; the owner chose a fixed cap (2026-12-20, research `reports/Trees as world generation features.md`).
+Accepted by the owner on 2026-12-20. The ADR left open "whether sky light loses a level through leaves"; the owner chose a fixed cap (2026-12-20, research `reports/Trees as world generation features.md`).
 
 - A block state may declare **`sky_cap(level)`** (1 to 14, a component of the content preimage, so `CONTENT_HASH_VERSION` moves): such a cell occludes no face for light (cutout leaves occlude nothing), sky light **entering** it is at most `level`, and sky light falling from one such cell into another below keeps its level (an even shade inside a canopy, whatever its depth, as Veloren's floor). Out of the canopy the usual rules apply (only 15 falls without loss; elsewhere one level less per step). Block light crosses it as it crosses air: a torch loses nothing more.
 - The rule stays local to a pair of cells (`sent`), so the oracle (`flood_light`) and the per-chunk engine share it; the engine's column fill stops at a capped cell as at a blocker, and its upper bound for a downward step in the sky becomes the level itself.
