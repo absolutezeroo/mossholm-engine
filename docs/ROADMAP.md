@@ -205,7 +205,6 @@ rule as V3: update a line when it moves, never drop one.
 | I4 | Inventory UI (bevy_ui), hotbar from the inventory | I3 |
 | I5+ | Tags and recipes, loot tables, Wasm item hooks | I4, Phase 6 |
 | B5 | Block entities: doors as states, signs, chests with sessions, furnace | I3 |
-| Characters | Blocky humanoid with layered pixel skins (ADR 0043, accepted 2026-12-20; the owner's choice of 2026-12-20, variant M1 of `target/study/blocky_proto/`; research `reports/Personnage modulaire low poly pixel.md`). Steps: **CH1** the content format (`game_content::skins`: body shapes, skin layers, tint channels, palettes of ramps, geometry parts, validation, `validate_look`, the pure `composite_texel`; done 2026-12-20); **CH2** the generator in `tools/` (CH2a done 2026-12-20: `tools/character_models/blocky.py` writes `characters/player.ron`, the layers under `skins/slim/`, `models/player/slim.bbmodel` and review looks in `target/character_models/`, 20 boxes, 240 triangles, layout 128 x 64, 8 layers; the test `the_shipped_player_and_its_layers_validate`; CH2b: the `.glb` with the clips, and the skill `voxel-character-art` rewritten); **CH3** the client's shared layered material and per-player row behind the `MeshTag`; **CH4** the appearance on the wire and in the player row (protocol bump, server validation); **CH5** proven on the real game (looks, distances), the voxel humanoid retired. Held items on `item_r`/`item_l` and equipment parts with `hides` follow | I0 for held items |
 
 ## Phase 6: mods
 

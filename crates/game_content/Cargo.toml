@@ -29,8 +29,6 @@ postcard.workspace = true
 zstd.workspace = true
 
 [dev-dependencies]
-# Decodes the shipped skin layers in `skins/tests.rs` (the crate itself decodes no image).
-image.workspace = true
 # The preimage golden (`snapshot/tests.rs`), watched by `cargo xtask protocol-check`.
 insta.workspace = true
 # The id assignment property test (`blocks/ids.rs`).
