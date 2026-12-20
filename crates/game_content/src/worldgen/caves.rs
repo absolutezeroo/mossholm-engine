@@ -24,9 +24,18 @@ pub const MIN_CAVE_WAVELENGTH: f32 = 16.0;
 pub const MAX_CAVE_CLEARANCE: i32 = 64;
 /// The most blocks over which chambers grow to full size below the band's top.
 pub const MAX_CAVE_TAPER: i32 = 256;
+/// The most noise octaves all the terms sample together (a chunk in the band samples each
+/// octave at about 400 lattice nodes): the work bound of a pack, about three times a dense
+/// set of every kind.
+pub const MAX_CAVE_OCTAVES: u32 = 32;
 // The validation messages spell these bounds out (`&'static str`): changing a constant must
 // change its message too.
-const _: () = assert!(MAX_CAVE_TERMS == 8 && MAX_CAVE_CLEARANCE == 64 && MAX_CAVE_TAPER == 256);
+const _: () = assert!(
+    MAX_CAVE_TERMS == 8
+        && MAX_CAVE_CLEARANCE == 64
+        && MAX_CAVE_TAPER == 256
+        && MAX_CAVE_OCTAVES == 32
+);
 
 /// `caves: (band: (..), region: .., terms: [..])`; left out, no cave is carved.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
@@ -46,7 +55,8 @@ pub struct CaveSettings {
 pub struct CaveBand {
     /// The lowest y a cave may reach: above the bedrock layers, inside the world.
     pub bottom: i32,
-    /// Blocks of rock kept between caves and the terrain band: 0 to 64.
+    /// Blocks of rock kept between caves and the terrain band: 1 to 64 (the band's own bottom
+    /// block may be air: a clearance of at least one keeps every column's top block).
     pub clearance: i32,
 }
 
@@ -179,8 +189,8 @@ pub(super) fn validate_caves(caves: &CaveSettings, floor: i32, errors: &mut Vec<
             "a height inside the world, above the bedrock layers",
         );
     }
-    if !(0..=MAX_CAVE_CLEARANCE).contains(&band.clearance) {
-        push(errors, "caves.band.clearance".into(), "0 to 64");
+    if !(1..=MAX_CAVE_CLEARANCE).contains(&band.clearance) {
+        push(errors, "caves.band.clearance".into(), "1 to 64");
     }
     let unit = |v: f32| v.is_finite() && (-1.0..=1.0).contains(&v);
     if let Some(region) = &caves.region {
@@ -214,7 +224,15 @@ pub(super) fn validate_caves(caves: &CaveSettings, floor: i32, errors: &mut Vec<
             let before = errors.len();
             check_noise(errors, |what| at(&format!("{field}.{what}")), noise);
             // Only a valid noise has a meaningful wavelength.
-            let valid = errors.len() == before && noise.lacunarity > 0.0;
+            // Each octave at most as long as the one before: the finest is the last.
+            if errors.len() == before && noise.lacunarity < 1.0 {
+                push(
+                    errors,
+                    at(&format!("{field}.lacunarity")),
+                    "at least 1 (cave octaves grow finer)",
+                );
+            }
+            let valid = errors.len() == before;
             if valid
                 && y_valid
                 && finest_wavelength(noise, y_scale).is_none_or(|w| w < MIN_CAVE_WAVELENGTH)
@@ -254,6 +272,18 @@ pub(super) fn validate_caves(caves: &CaveSettings, floor: i32, errors: &mut Vec<
             _ => {}
         }
     }
+    let octaves: u32 = caves
+        .terms
+        .iter()
+        .flat_map(|term| term.noises().into_iter().map(|(_, noise)| noise.octaves))
+        .sum();
+    if octaves > MAX_CAVE_OCTAVES {
+        push(
+            errors,
+            "caves.terms".into(),
+            "at most 32 noise octaves over all the terms (the work of a chunk)",
+        );
+    }
     if !caves
         .terms
         .iter()
@@ -272,10 +302,11 @@ fn push(errors: &mut Vec<ContentError>, at: String, expected: &'static str) {
     errors.push(ContentError::OutOfRange { at, expected });
 }
 
-/// The lowest y caves may reach in a world whose floor is `bedrock_layers` thick.
+/// The lowest y caves may reach in a world whose floor is `bedrock_layers` thick: above the
+/// bedrock, and never the world's lowest layer (a cave there would open onto the void).
 #[must_use]
 pub fn cave_floor(bedrock_layers: Option<i32>) -> i32 {
-    WORLD_MIN_Y + bedrock_layers.unwrap_or(0)
+    WORLD_MIN_Y + bedrock_layers.unwrap_or(0).max(1)
 }
 
 #[cfg(test)]

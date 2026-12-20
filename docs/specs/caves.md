@@ -6,7 +6,7 @@ The cave system of the roadmap's Caves row, delegated by the owner on 2026-12-20
 
 Taken by default (the report's A1 to A14), each revisable by the owner:
 
-- Noise kinds on the generator's 4×8×4 lattice: `tunnels` and `noodles` (two ridged noises combined per voxel, `max(|a|, |b|) < width`), `chambers` and `pillars` (combined at the lattice nodes), a 2D region mask. No worms, no carvers; canyons later as a pulled graph.
+- Noise kinds on the generator's 4×8×4 lattice: `tunnels` and `noodles` (two ridged noises combined per voxel, `max(|a|, |b|) < width`), `chambers` and `pillars` (one interpolated noise each, compared per voxel), a 2D region mask. No worms, no carvers; canyons later as a pulled graph.
 - A closed set of engine kinds with bounded parameters in an optional `caves` section of `worldgen.ron`; validation lists every error.
 - Carve after stratification; caves sealed from above (below each column's own density band minus a clearance of 8); bottom −256 by default; cliff-side openings accepted.
 - A per-chunk cave lattice with a one-node ring; uniform-stone exits become proofs (band, region mask, corner hull of the stored nodes).

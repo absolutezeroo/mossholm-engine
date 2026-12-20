@@ -167,6 +167,13 @@ impl Caves {
     ) -> Option<CaveChunk> {
         let origin = pos.block(LocalPos::default());
         let (y_min, y_max) = (origin.y, origin.y + CHUNK_SIZE - 1);
+        // The band first: a chunk no column of which reaches it costs no noise at all.
+        let in_band = columns.shapes.iter().any(|shape| {
+            y_min.max(self.bottom) <= y_max.min(shape.band_bottom() - 1 - self.clearance)
+        });
+        if !in_band {
+            return None;
+        }
         let region = self.region_values(origin.x, origin.z);
         let mut ranges = Vec::with_capacity(COLUMNS);
         let (mut lo, mut hi) = (i32::MAX, i32::MIN);
@@ -274,8 +281,22 @@ impl CaveChunk {
         lo <= hi && self.terms.iter().any(|term| term.may_open(cx, cz, lo, hi))
     }
 
-    /// Writes cave air into `blocks` (the chunk at `origin`, indexed like `LocalPos::index`).
+    /// Writes cave air into `blocks` (the chunk at `origin`, indexed like `LocalPos::index`),
+    /// skipping the lattice cells their proof closes: part of the output (sound proofs change
+    /// nothing, tested against [`Self::carve_everywhere`]; a proof change once caves ship is a
+    /// `GENERATOR_VERSION` bump).
     pub(crate) fn carve(&self, origin: game_voxel::BlockPos, blocks: &mut [BlockId]) {
+        self.carve_cells(origin, blocks, true);
+    }
+
+    /// The same, evaluating the field in every cell: the reference the proofs are tested
+    /// against.
+    #[cfg(test)]
+    pub(crate) fn carve_everywhere(&self, origin: game_voxel::BlockPos, blocks: &mut [BlockId]) {
+        self.carve_cells(origin, blocks, false);
+    }
+
+    fn carve_cells(&self, origin: game_voxel::BlockPos, blocks: &mut [BlockId], skip_closed: bool) {
         let noises: usize = self.terms.iter().map(TermLattices::noises).sum();
         let mut buffers: Vec<LatticeColumn> =
             (0..noises).map(|_| LatticeColumn::default()).collect();
@@ -283,7 +304,7 @@ impl CaveChunk {
         // lattice cell's own proof (4 × 8 × 4 blocks) skips the heights it closes.
         let cells = (CHUNK_SIZE / CELL_XZ) as usize;
         let open: Vec<bool> = (0..cells * cells)
-            .map(|c| self.cell_column_may_open(c % cells, c / cells))
+            .map(|c| !skip_closed || self.cell_column_may_open(c % cells, c / cells))
             .collect();
         let (y0, layers) = self
             .terms
@@ -294,7 +315,7 @@ impl CaveChunk {
             .map(|c| {
                 let (cx, cz, cy) = (c % cells, c / cells % cells, c / (cells * cells));
                 let y = y0 + cy as i32 * CELL_Y;
-                self.terms.iter().any(|term| term.may_open(cx, cz, y, y))
+                !skip_closed || self.terms.iter().any(|term| term.may_open(cx, cz, y, y))
             })
             .collect();
         for (i, &(lo, hi, limit)) in self.columns.iter().enumerate() {
@@ -373,7 +394,8 @@ impl TermLattices {
                 let gated = gate
                     .as_ref()
                     .is_none_or(|(_, threshold)| next() > *threshold);
-                Some(gated && a.abs().max(b.abs()) < *width)
+                // Both near zero; a noise that is not a number opens nothing.
+                Some(gated && a.abs() < *width && b.abs() < *width)
             }
             Self::Chambers {
                 threshold, taper, ..

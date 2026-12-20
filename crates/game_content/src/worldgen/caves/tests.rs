@@ -193,12 +193,16 @@ fn the_band_clears_the_bedrock_and_stays_in_the_world() {
     };
     // The shipped floor holds 3 bedrock layers from the world's bottom.
     let floor = game_voxel::WORLD_MIN_Y + 3;
-    assert!(at(floor, 0).is_empty());
-    assert_eq!(at(floor - 1, 0), ["caves.band.bottom"]);
-    assert_eq!(at(game_voxel::WORLD_MAX_Y, 0), ["caves.band.bottom"]);
+    assert!(at(floor, 1).is_empty());
+    assert_eq!(at(floor - 1, 1), ["caves.band.bottom"]);
+    assert_eq!(at(game_voxel::WORLD_MAX_Y, 1), ["caves.band.bottom"]);
     assert!(at(0, 64).is_empty());
-    assert_eq!(at(0, -1), ["caves.band.clearance"]);
-    assert_eq!(cave_floor(None), game_voxel::WORLD_MIN_Y);
+    assert!(at(0, 1).is_empty());
+    // A clearance of 0 could carve a column's top block (its terrain band's bottom may be air).
+    assert_eq!(at(0, 0), ["caves.band.clearance"]);
+    assert_eq!(at(0, 65), ["caves.band.clearance"]);
+    // Without bedrock, never the world's lowest layer.
+    assert_eq!(cave_floor(None), game_voxel::WORLD_MIN_Y + 1);
 }
 
 #[test]
@@ -220,6 +224,9 @@ fn terms_must_carve_and_are_capped() {
         if let CaveTerm::Tunnels { a, b, .. } = &mut term {
             a.salt = format!("test:a_{i}");
             b.salt = format!("test:b_{i}");
+            // One octave each: the count's cap, not the octaves', is under test.
+            a.octaves = 1;
+            b.octaves = 1;
         }
         term
     };
@@ -247,4 +254,43 @@ fn cave_salts_are_unique_with_every_other_salt() {
         paths(&s),
         ["caves.region.noise.salt", "caves.terms[0].tunnels.b.salt"]
     );
+}
+
+/// Octaves grow finer (a lacunarity of at least 1: below it the "finest" octave would be the
+/// first, and the 16-block rule would read the wrong one), and all terms together sample at
+/// most 32 octaves (the work bound of a chunk).
+#[test]
+fn octaves_grow_finer_and_are_bounded() {
+    let mut s = caves();
+    if let CaveTerm::Tunnels { a, .. } = &mut terms(&mut s)[0] {
+        a.lacunarity = 0.5;
+    }
+    assert_eq!(paths(&s), ["caves.terms[0].tunnels.a.lacunarity"]);
+    let mut s = caves();
+    if let CaveTerm::Tunnels { a, .. } = &mut terms(&mut s)[0] {
+        // Every octave as long as the first: 32 blocks, 64 at y_scale 0.5.
+        a.lacunarity = 1.0;
+        a.period = 32.0;
+        a.octaves = 4;
+    }
+    assert!(paths(&s).is_empty(), "{:?}", paths(&s));
+    // Long periods, many octaves: each noise valid, the sum past 32.
+    let mut s = caves();
+    for term in terms(&mut s) {
+        match term {
+            CaveTerm::Chambers { noise, .. } => {
+                noise.octaves = 12;
+                noise.period = 65_536.0;
+            }
+            CaveTerm::Tunnels { a, b, .. } => {
+                // 8192 halved 8 times is 32 blocks: each noise valid on its own.
+                a.octaves = 9;
+                b.octaves = 9;
+                a.period = 8192.0;
+                b.period = 8192.0;
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(paths(&s), ["caves.terms"]);
 }

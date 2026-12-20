@@ -116,7 +116,7 @@ impl DensityNoise {
     }
 
     /// Block coordinates are exact in `f32` (|x| < 2^24), and so is `y * 0.5` (a power of
-    /// two keeps `y * y_scale` exact).
+    /// two keeps `y * y_scale` exact; a cave term's other scales round, the same everywhere).
     pub(crate) fn sample(&self, x: i32, y: i32, z: i32) -> f32 {
         self.noise
             .sample(x as f32, y as f32 * self.y_scale, z as f32)

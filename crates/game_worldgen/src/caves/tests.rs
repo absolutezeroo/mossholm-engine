@@ -54,15 +54,21 @@ fn sample() -> Vec<ChunkPos> {
     chunks
 }
 
-/// The chunk with the caves carved without any proof (the reference).
+/// The chunk with the caves carved without any proof: the terrain and trees, then the field
+/// evaluated in every cell (the reference every proof and exit is tested against).
 fn reference(generator: &WorldGenerator, pos: ChunkPos) -> ChunkStorage {
     let columns = generator.column_data(pos);
     let view = generator.feature_view(pos);
-    let cave = generator
+    let terrain = generator.fill_chunk(pos, &columns, view.as_deref(), None);
+    let mut blocks: Vec<BlockId> = LocalPos::all().map(|local| terrain.get(local)).collect();
+    if let Some(cave) = generator
         .caves
         .as_ref()
-        .and_then(|caves| caves.chunk(pos, &columns, false));
-    generator.fill_chunk(pos, &columns, view.as_deref(), cave.as_ref())
+        .and_then(|caves| caves.chunk(pos, &columns, false))
+    {
+        cave.carve_everywhere(pos.block(LocalPos::default()), &mut blocks);
+    }
+    ChunkStorage::from_fn(|local| blocks[local.index()])
 }
 
 /// Carving only turns cells into air, only inside each column's band (between the band's
@@ -126,7 +132,7 @@ fn a_chunk_proved_cave_free_holds_no_cave_air() {
                 proved += 1;
                 let origin = pos.block(LocalPos::default());
                 let mut blocks = vec![BlockId(1); game_voxel::CHUNK_VOLUME];
-                cave.carve(origin, &mut blocks);
+                cave.carve_everywhere(origin, &mut blocks);
                 assert!(
                     blocks.iter().all(|&b| b == BlockId(1)),
                     "{pos:?} proved but carved"
@@ -261,7 +267,7 @@ fn a_cell_proved_closed_holds_no_cave_air() {
         };
         let origin = pos.block(LocalPos::default());
         let mut blocks = vec![BlockId(1); game_voxel::CHUNK_VOLUME];
-        cave.carve(origin, &mut blocks);
+        cave.carve_everywhere(origin, &mut blocks);
         for cz in 0..8 {
             for cx in 0..8 {
                 if cave.cell_column_may_open(cx, cz) {
