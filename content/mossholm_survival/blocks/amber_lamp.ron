@@ -1,0 +1,8 @@
+// Block `mossholm_survival:amber_lamp`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// A full block that glows (ADR 0042): a warm light of level 15, tinted amber, lighting the
+// cells around it in every direction. Its texture is provisional until the owner paints one.
+// `color` is only the map colour; the in-game look is in assets/blocks/amber_lamp.ron.
+(
+    color: (232, 176, 96),
+    components: [light(level: 15, color: (255, 196, 120))],
+)

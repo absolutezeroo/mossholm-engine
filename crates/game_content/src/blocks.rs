@@ -569,6 +569,7 @@ mod tests {
             names,
             [
                 "mossholm:air",
+                "mossholm_survival:amber_lamp",
                 "mossholm_survival:bedrock",
                 "mossholm_survival:coal_ore",
                 "mossholm_survival:cobblestone",

@@ -74,7 +74,7 @@ rpc game/key '{"keys":["F3","Digit1"]}'           # frame-time graph
 rpc game/key '{"keys":["ShiftLeft","KeyW"],"duration_ms":5000}'   # sprint forward 5 s of real time
 ```
 
-Bevy `KeyCode` names, physical keys (`KeyW` is the key labelled Z on AZERTY). Keys go down in order, one per frame, stay down `frames` (1 to 600, default 1) frames after the last, or `duration_ms` (1 to 60000) of real time, then are released. Give one or the other. The result says how many frames it takes (`{"frames":4}`) or echoes the duration (`{"duration_ms":5000}`).
+Bevy `KeyCode` names, physical keys (`KeyW` is the key labelled Z on AZERTY). `MouseLeft`, `MouseRight` and `MouseMiddle` are the mouse buttons: a script breaks and places blocks with them (`{"key":"MouseLeft"}` first: it grabs the cursor, which an edit needs, with the window focused; then `MouseRight` places the held block on the targeted face). Keys go down in order, one per frame, stay down `frames` (1 to 600, default 1) frames after the last, or `duration_ms` (1 to 60000) of real time, then are released. Give one or the other. The result says how many frames it takes (`{"frames":4}`) or echoes the duration (`{"duration_ms":5000}`).
 
 Movement advances per 30 Hz simulation tick, not per frame: 60 frames is 1 s at 60 FPS but 0.5 s at 120 FPS, so the player moves half as far. Use `duration_ms` whenever a distance matters (repro steps, benchmarks): the release comes at the first frame past the duration, so the hold is exact to a frame. Up to 4 keys per request, 8 requests playing at once. The chords are listed by F3+H (`crates/game_client/AGENTS.md`, Debug); F4 toggles the free camera.
 

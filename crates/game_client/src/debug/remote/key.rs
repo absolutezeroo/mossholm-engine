@@ -14,7 +14,10 @@
 //!
 //! Injected as `KeyboardInput` messages before Bevy's input systems, so they go through the
 //! same path as the keyboard: the F3 chord reader, `ButtonInput<KeyCode>`, the player input.
-//! Physical keys: on AZERTY, `KeyW` is the key labelled Z.
+//! Physical keys: on AZERTY, `KeyW` is the key labelled Z. The mouse buttons are named
+//! `MouseLeft`, `MouseRight` and `MouseMiddle`, injected as `MouseButtonInput` the same way
+//! (breaking and placing blocks as a click does; the first click of a session may only grab
+//! the cursor).
 
 use std::time::Duration;
 
@@ -22,6 +25,7 @@ use bevy::{
     input::{
         ButtonState, InputSystems,
         keyboard::{Key, KeyboardInput, NativeKey},
+        mouse::MouseButtonInput,
     },
     prelude::*,
     reflect::{
@@ -91,7 +95,7 @@ pub enum Hold {
 /// Keys of one request being played.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyBatch {
-    pub keys: Vec<KeyCode>,
+    pub keys: Vec<Press>,
     pub hold: Hold,
     /// Frames played so far.
     pub age: u32,
@@ -115,10 +119,23 @@ impl KeyBatch {
 #[derive(Resource, Default, Debug)]
 pub struct KeyInjections(pub Vec<KeyBatch>);
 
-/// A `KeyCode` from its variant name (`"KeyW"`), through reflection: `KeyCode` has no serde
-/// impl without the `bevy/serialize` feature. Only unit variants (not `Unidentified`).
-pub fn parse_key(name: &str) -> Option<KeyCode> {
-    KeyCode::from_reflect(&DynamicEnum::new(name, DynamicVariant::Unit))
+/// One key or mouse button of a request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Press {
+    Key(KeyCode),
+    Mouse(MouseButton),
+}
+
+/// A key from its `KeyCode` variant name (`"KeyW"`), through reflection: `KeyCode` has no
+/// serde impl without the `bevy/serialize` feature. Only unit variants (not `Unidentified`).
+/// `MouseLeft`, `MouseRight` and `MouseMiddle` are the mouse buttons.
+pub fn parse_key(name: &str) -> Option<Press> {
+    match name {
+        "MouseLeft" => Some(Press::Mouse(MouseButton::Left)),
+        "MouseRight" => Some(Press::Mouse(MouseButton::Right)),
+        "MouseMiddle" => Some(Press::Mouse(MouseButton::Middle)),
+        _ => KeyCode::from_reflect(&DynamicEnum::new(name, DynamicVariant::Unit)).map(Press::Key),
+    }
 }
 
 /// Checks `params` into a batch.
@@ -221,7 +238,8 @@ fn inject_keys(
     mut injections: ResMut<'_, KeyInjections>,
     time: Res<'_, Time<Real>>,
     windows: Query<'_, '_, Entity, With<PrimaryWindow>>,
-    mut input: MessageWriter<'_, KeyboardInput>,
+    mut keyboard: MessageWriter<'_, KeyboardInput>,
+    mut mouse: MessageWriter<'_, MouseButtonInput>,
 ) {
     if injections.0.is_empty() {
         return;
@@ -230,15 +248,27 @@ fn inject_keys(
     let window = windows.single().unwrap_or(Entity::PLACEHOLDER);
     injections.0.retain_mut(|batch| {
         let age = usize::try_from(batch.age).unwrap_or(usize::MAX);
+        let mut send = |press: Press, state: ButtonState| match press {
+            Press::Key(key) => {
+                keyboard.write(keyboard_input(key, state, window));
+            }
+            Press::Mouse(button) => {
+                mouse.write(MouseButtonInput {
+                    button,
+                    state,
+                    window,
+                });
+            }
+        };
         if let Some(&key) = batch.keys.get(age) {
-            input.write(keyboard_input(key, ButtonState::Pressed, window));
+            send(key, ButtonState::Pressed);
             if age + 1 == batch.keys.len() {
                 batch.last_press = Some(now);
             }
         }
         if batch.releases(now) {
             for &key in batch.keys.iter().rev() {
-                input.write(keyboard_input(key, ButtonState::Released, window));
+                send(key, ButtonState::Released);
             }
             return false;
         }
@@ -250,6 +280,7 @@ fn inject_keys(
 #[cfg(test)]
 mod tests {
     use bevy::input::keyboard::{KeyboardFocusLost, keyboard_input_system};
+    use bevy::input::mouse::mouse_button_input_system;
     use bevy::time::TimeUpdateStrategy;
     use serde_json::json;
 
@@ -258,10 +289,18 @@ mod tests {
 
     #[test]
     fn key_names_are_bevy_keycode_variants() {
-        assert_eq!(parse_key("KeyW"), Some(KeyCode::KeyW));
-        assert_eq!(parse_key("F3"), Some(KeyCode::F3));
-        assert_eq!(parse_key("Digit1"), Some(KeyCode::Digit1));
-        assert_eq!(parse_key("ShiftLeft"), Some(KeyCode::ShiftLeft));
+        assert_eq!(parse_key("KeyW"), Some(Press::Key(KeyCode::KeyW)));
+        assert_eq!(parse_key("F3"), Some(Press::Key(KeyCode::F3)));
+        assert_eq!(parse_key("Digit1"), Some(Press::Key(KeyCode::Digit1)));
+        assert_eq!(parse_key("ShiftLeft"), Some(Press::Key(KeyCode::ShiftLeft)));
+        assert_eq!(
+            parse_key("MouseRight"),
+            Some(Press::Mouse(MouseButton::Right))
+        );
+        assert_eq!(
+            parse_key("MouseLeft"),
+            Some(Press::Mouse(MouseButton::Left))
+        );
         assert_eq!(parse_key("w"), None);
         assert_eq!(parse_key("Unidentified"), None);
         assert_eq!(parse_key(""), None);
@@ -317,7 +356,7 @@ mod tests {
                 &settings
             ),
             Ok(KeyBatch {
-                keys: vec![KeyCode::F3, KeyCode::KeyG],
+                keys: vec![Press::Key(KeyCode::F3), Press::Key(KeyCode::KeyG)],
                 hold: Hold::Frames(3),
                 age: 0,
                 last_press: None,
@@ -348,19 +387,24 @@ mod tests {
     struct Fired(Vec<DebugAction>);
 
     /// Bevy's keyboard input system, the F3 chord reader and the injector.
-    fn app() -> App {
+    pub(super) fn app() -> App {
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
             .add_message::<KeyboardInput>()
+            .add_message::<MouseButtonInput>()
             .add_message::<KeyboardFocusLost>()
             .add_message::<DebugAction>()
             .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
             .init_resource::<ButtonInput<Key>>()
             .init_resource::<DebugSettings>()
             .init_resource::<RemoteSettings>()
             .init_resource::<Fired>()
             .add_plugins(chord::plugin)
-            .add_systems(PreUpdate, keyboard_input_system.in_set(InputSystems))
+            .add_systems(
+                PreUpdate,
+                (keyboard_input_system, mouse_button_input_system).in_set(InputSystems),
+            )
             .add_systems(
                 Update,
                 |mut actions: MessageReader<'_, '_, DebugAction>, mut fired: ResMut<'_, Fired>| {
@@ -378,7 +422,7 @@ mod tests {
     #[derive(Resource)]
     struct KeyHandler(bevy::ecs::system::SystemId<In<Option<Value>>, BrpResult>);
 
-    fn request(app: &mut App, params: Value) -> BrpResult {
+    pub(super) fn request(app: &mut App, params: Value) -> BrpResult {
         let id = app.world().resource::<KeyHandler>().0;
         app.world_mut().run_system_with(id, Some(params)).unwrap()
     }
@@ -486,5 +530,31 @@ mod tests {
         }
         let error = request(&mut app, json!({"key": "KeyW"})).unwrap_err();
         assert_eq!(error.code, bevy_remote::error_codes::INVALID_PARAMS);
+    }
+}
+
+#[cfg(test)]
+mod mouse_tests {
+    use serde_json::json;
+
+    use super::tests::{app, request};
+    use super::*;
+
+    /// A mouse button goes down and up through `ButtonInput<MouseButton>`, as a click does
+    /// (placing a block in a scripted check of the real game).
+    #[test]
+    fn a_mouse_button_is_pressed_then_released() {
+        let mut app = app();
+        request(&mut app, json!({"key": "MouseRight", "frames": 2})).unwrap();
+        let mut pressed = Vec::new();
+        for _ in 0..4 {
+            app.update();
+            pressed.push(
+                app.world()
+                    .resource::<ButtonInput<MouseButton>>()
+                    .pressed(MouseButton::Right),
+            );
+        }
+        assert_eq!(pressed, [true, true, false, false]);
     }
 }

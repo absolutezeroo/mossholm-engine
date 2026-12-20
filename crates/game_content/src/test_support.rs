@@ -36,6 +36,7 @@ pub const ENGINE_BLOCK_FILES: &[(&str, &str)] = embed!("mossholm", "blocks": "ai
 /// `content/mossholm_survival/blocks/`, sorted by file name like a disk listing. A test keeps
 /// it equal to the folder: adding a block file means adding its line here.
 pub const GAME_BLOCK_FILES: &[(&str, &str)] = embed!("mossholm_survival", "blocks":
+    "amber_lamp.ron",
     "bedrock.ron",
     "coal_ore.ron",
     "cobblestone.ron",
@@ -66,6 +67,7 @@ pub const GAME_BLOCK_FILES: &[(&str, &str)] = embed!("mossholm_survival", "block
 /// `content/mossholm_survival/assets/blocks/` (block appearances), sorted; kept equal to the
 /// folder.
 pub const GAME_APPEARANCE_FILES: &[(&str, &str)] = embed!("mossholm_survival", "assets/blocks":
+    "amber_lamp.ron",
     "bedrock.ron",
     "coal_ore.ron",
     "cobblestone.ron",
@@ -109,6 +111,7 @@ pub const GAME_FAMILY_FILES: &[(&str, &str)] = embed!("mossholm_survival", "fami
 /// The file names of `content/mossholm_survival/assets/textures/blocks/`, sorted; kept equal
 /// to the folder.
 pub const GAME_TEXTURE_FILES: &[&str] = &[
+    "amber_lamp.png",
     "bedrock.png",
     "clay.png",
     "coal_ore.png",
