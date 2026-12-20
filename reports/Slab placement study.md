@@ -1,6 +1,6 @@
 # Slab placement study: what a click means before B3
 
-The owner's engine audit (`docs/MOSSHOLM_AUDIT_CONCEPTION_V3.md`, 2026-12-16, "first mandate")
+The owner's engine audit (`../docs/MOSSHOLM_V4/MOSSHOLM_AUDIT_CONCEPTION_V3.md`, 2026-12-16, "first mandate")
 asks for a read-only trace of one scenario, a slab completed in its own cell, from the click
 to the restored world, comparing today's neighbour placement with a second half placed in the
 same cell. This study answers it on the code at `805350f` (2026-12-17). Nothing here changes a

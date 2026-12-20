@@ -1,6 +1,6 @@
 # Development tools O01 and O02: first read-only pass (audit V3.1, F12.1)
 
-The owner's audit `docs/MOSSHOLM_AUDIT_CONCEPTION_V3.md` (version 3.1, D12 and F12.1) asks for a
+The owner's audit `../docs/MOSSHOLM_V4/MOSSHOLM_AUDIT_CONCEPTION_V3.md` (version 3.1, D12 and F12.1) asks for a
 first read-only pass on O01 (Content Validator) and O02 (Block Inspector): what the repository
 already answers, the first piece of information it cannot give, and where it would have to be
 captured. Done by an agent on 2026-12-17 at `1dfdc66` (the B3-3 collision work uncommitted then,
