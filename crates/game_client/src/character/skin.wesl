@@ -4,9 +4,9 @@
 // (`game_client::toon::lighting`). Mirrors `game_client::character::skin::SkinData::texel`,
 // which the tests hold equal to `game_content::composite_texel`.
 //
-// Forward fragment only (`game_client::character::skin_material::SkinExtension`): the vertex
-// stage stays Bevy's mesh shader and the prepass `StandardMaterial`'s, which masks by the glTF
-// texture (the default look) until step CH3c gives the prepass each look's coverage.
+// The forward fragment (`game_client::character::skin_material::SkinExtension`): the vertex
+// stage stays Bevy's mesh shader; the depth, normal and shadow passes run `skin_prepass.wesl`,
+// which discards exactly the texels this one discards (step CH3c).
 
 import bevy_pbr::render::{
     pbr_fragment::pbr_input_from_standard_material,

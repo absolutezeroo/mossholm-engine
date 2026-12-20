@@ -27,6 +27,8 @@ use game_content::RAMP_LEN;
 
 /// `skin.wesl`, embedded in the binary like the other shaders (engine code, not pack content).
 const SHADER: &str = "embedded://game_client/character/skin.wesl";
+/// `skin_prepass.wesl`: the depth, normal and shadow passes, masked by each look's coverage.
+const PREPASS_SHADER: &str = "embedded://game_client/character/skin_prepass.wesl";
 
 pub type SkinMaterial = ExtendedMaterial<StandardMaterial, SkinExtension>;
 
@@ -69,6 +71,12 @@ pub struct SkinInfo {
 impl MaterialExtension for SkinExtension {
     fn fragment_shader() -> ShaderRef {
         SHADER.into()
+    }
+
+    /// The prepass and shadow fragment: a texel no layer of the look covers is discarded as
+    /// the main pass discards it (step CH3c), never by the glTF texture's alpha.
+    fn prepass_fragment_shader() -> ShaderRef {
+        PREPASS_SHADER.into()
     }
 }
 
@@ -148,6 +156,7 @@ pub fn ramps_image(data: &SkinData) -> Image {
 
 pub(super) fn plugin(app: &mut App) {
     embedded_asset!(app, "skin.wesl");
+    embedded_asset!(app, "skin_prepass.wesl");
     app.add_plugins(MaterialPlugin::<SkinMaterial>::default());
 }
 
@@ -191,6 +200,55 @@ mod tests {
             SHADER.strip_prefix("embedded://game_client/"),
             Some("character/skin.wesl")
         );
+    }
+
+    /// The prepass discards exactly where the main pass does: every layer of the look walked,
+    /// a texel kept as soon as one covers it, the same row layout; and its normal keeps alpha 1
+    /// so players stay outlined.
+    #[test]
+    fn the_prepass_masks_by_the_looks_coverage() {
+        use super::super::skin::{LAYERS_AT, LOOK_WORDS};
+        const PREPASS: &str = include_str!("skin_prepass.wesl");
+        let parts: Vec<String> = vec![
+            format!("const LOOK_WORDS: u32 = {LOOK_WORDS}u;"),
+            format!("const LAYERS_AT: u32 = {LAYERS_AT}u;"),
+            format!(
+                "const MAX_SKIN_LAYERS: u32 = {}u;",
+                game_content::MAX_SKIN_LAYERS
+            ),
+            "textureLoad(skin_layers, at, looks[base + LAYERS_AT + slot], 0).a != 0u".into(),
+            "covered(in.uv, get_tag(in.instance_index) >> 16u)".into(),
+            "@if(MAY_DISCARD)\n    discard_holes(in);".into(),
+            "out.normal = vec4(normalize(in.world_normal) * 0.5 + vec3(0.5), 1.0);".into(),
+            "@binding(112)".into(),
+            "@binding(114)".into(),
+            "@binding(115)".into(),
+        ];
+        let source = PREPASS.replace("\r\n", "\n");
+        for part in &parts {
+            assert!(
+                source.contains(part.as_str()),
+                "skin_prepass.wesl lost `{part}`"
+            );
+        }
+        // The main pass and the prepass read the shape's numbers through one struct.
+        let info = |text: &str| {
+            let start = text.find("struct SkinInfo").unwrap();
+            text[start..start + text[start..].find('}').unwrap()].to_owned()
+        };
+        assert_eq!(info(&source), info(&SOURCE.replace("\r\n", "\n")));
+        assert_eq!(
+            PREPASS_SHADER.strip_prefix("embedded://game_client/"),
+            Some("character/skin_prepass.wesl")
+        );
+        assert!(matches!(
+            SkinExtension::prepass_fragment_shader(),
+            ShaderRef::Path(_)
+        ));
+        assert!(matches!(
+            SkinExtension::prepass_vertex_shader(),
+            ShaderRef::Default
+        ));
     }
 
     /// The images hold exactly the data's texels, as arrays even with one layer.
