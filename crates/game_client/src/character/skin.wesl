@@ -38,7 +38,8 @@ var<storage, read> looks: array<u32>;
 
 // `game_client::character::skin_material::SkinInfo`.
 struct SkinInfo {
-    layout: vec2<u32>,
+    // `layout` is a WGSL reserved word.
+    layout_size: vec2<u32>,
     channels: u32,
     fixed_base: u32,
 }
@@ -54,7 +55,7 @@ const MAX_SKIN_LAYERS: u32 = 8u;
 
 // The colour of the look's texel under `uv`, alpha 0 where no layer covers it.
 fn skin_texel(uv: vec2<f32>, look: u32) -> vec4<f32> {
-    let at = min(vec2<u32>(floor(uv * vec2<f32>(skin_info.layout))), skin_info.layout - vec2(1u));
+    let at = min(vec2<u32>(floor(uv * vec2<f32>(skin_info.layout_size))), skin_info.layout_size - vec2(1u));
     let base = look * LOOK_WORDS;
     var slot = min(looks[base], MAX_SKIN_LAYERS);
     loop {

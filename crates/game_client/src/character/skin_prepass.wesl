@@ -17,7 +17,8 @@ var skin_layers: texture_2d_array<u32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(114)
 var<storage, read> looks: array<u32>;
 struct SkinInfo {
-    layout: vec2<u32>,
+    // `layout` is a WGSL reserved word.
+    layout_size: vec2<u32>,
     channels: u32,
     fixed_base: u32,
 }
@@ -32,7 +33,7 @@ const MAX_SKIN_LAYERS: u32 = 8u;
 // Whether a layer of the look covers the texel under `uv` (`skin.wesl`'s `skin_texel` has
 // alpha 1 exactly there).
 fn covered(uv: vec2<f32>, look: u32) -> bool {
-    let at = min(vec2<u32>(floor(uv * vec2<f32>(skin_info.layout))), skin_info.layout - vec2(1u));
+    let at = min(vec2<u32>(floor(uv * vec2<f32>(skin_info.layout_size))), skin_info.layout_size - vec2(1u));
     let base = look * LOOK_WORDS;
     let count = min(looks[base], MAX_SKIN_LAYERS);
     for (var slot = 0u; slot < count; slot += 1u) {

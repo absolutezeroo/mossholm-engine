@@ -43,6 +43,12 @@ once the client stopped reading (M0-3a).
 - **A click focuses only a `TabIndex` entity** (`PointerFocusPlugin`, 0.20.1): on anything else
   the bubbling `AcquireFocus` reaches the window and clears the focus. Text fields without
   `TabIndex` could never be typed into (found by the owner on the real game, 2026-12-12).
+- **A shader compiles only when the game builds its pipeline.** Tests that read a `.wesl` as text
+  pass on a shader that does not compile: `skin.wesl` and `skin_prepass.wesl` named a struct field
+  `layout`, a WGSL reserved word, and the players were not drawn (found on the real game, step
+  CH3d of ADR 0043). Run the game and read its log after any new or changed shader; a mirror test
+  of a shader struct also refuses WGSL reserved words
+  (`skin_material::tests::the_skin_info_struct_matches_and_uses_no_reserved_word`).
 
 ## 3. Track state explicitly, never infer it
 

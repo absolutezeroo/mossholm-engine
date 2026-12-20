@@ -177,7 +177,7 @@ impl SkinAssets<'_, '_> {
                 ramps: self.images.add(ramps_image(data)),
                 looks: buffer.clone(),
                 info: SkinInfo {
-                    layout: UVec2::new(u32::from(data.layout.0), u32::from(data.layout.1)),
+                    layout_size: UVec2::new(u32::from(data.layout.0), u32::from(data.layout.1)),
                     channels: data.channels,
                     fixed_base: data.fixed_base,
                 },

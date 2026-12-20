@@ -61,7 +61,7 @@ pub struct SkinExtension {
 #[derive(ShaderType, Reflect, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SkinInfo {
     /// The skin layout, in texels.
-    pub layout: UVec2,
+    pub layout_size: UVec2,
     /// Player channels: texel codes below it read the look's rows.
     pub channels: u32,
     /// The ramp table's first fixed row.
@@ -249,6 +249,193 @@ mod tests {
             SkinExtension::prepass_vertex_shader(),
             ShaderRef::Default
         ));
+    }
+
+    /// `SkinInfo` in both shaders has the Rust struct's fields, in order and with matching
+    /// types, and none is a WGSL reserved word: a reserved word only fails when the game
+    /// builds the pipeline (`layout` did, found on the real game in step CH3d).
+    #[test]
+    fn the_skin_info_struct_matches_and_uses_no_reserved_word() {
+        use crate::toon::shader_struct_fields;
+        // WGSL's reserved words (W3C WGSL, "Reserved Words").
+        const RESERVED: &[&str] = &[
+            "NULL",
+            "Self",
+            "abstract",
+            "active",
+            "alignas",
+            "alignof",
+            "as",
+            "asm",
+            "asm_fragment",
+            "async",
+            "attribute",
+            "auto",
+            "await",
+            "become",
+            "cast",
+            "catch",
+            "class",
+            "co_await",
+            "co_return",
+            "co_yield",
+            "coherent",
+            "column_major",
+            "common",
+            "compile",
+            "compile_fragment",
+            "concept",
+            "const_cast",
+            "consteval",
+            "constexpr",
+            "constinit",
+            "crate",
+            "debugger",
+            "decltype",
+            "delete",
+            "demote",
+            "demote_to_helper",
+            "do",
+            "dynamic_cast",
+            "enum",
+            "explicit",
+            "export",
+            "extends",
+            "extern",
+            "external",
+            "fallthrough",
+            "filter",
+            "final",
+            "finally",
+            "friend",
+            "from",
+            "fxgroup",
+            "get",
+            "goto",
+            "groupshared",
+            "highp",
+            "impl",
+            "implements",
+            "import",
+            "inline",
+            "instanceof",
+            "interface",
+            "layout",
+            "lowp",
+            "macro",
+            "macro_rules",
+            "match",
+            "mediump",
+            "meta",
+            "mod",
+            "module",
+            "move",
+            "mut",
+            "mutable",
+            "namespace",
+            "new",
+            "nil",
+            "noexcept",
+            "noinline",
+            "nointerpolation",
+            "non_coherent",
+            "noncoherent",
+            "noperspective",
+            "null",
+            "nullptr",
+            "of",
+            "operator",
+            "package",
+            "packoffset",
+            "partition",
+            "pass",
+            "patch",
+            "pixelfragment",
+            "precise",
+            "precision",
+            "premerge",
+            "priv",
+            "protected",
+            "pub",
+            "public",
+            "readonly",
+            "ref",
+            "regardless",
+            "register",
+            "reinterpret_cast",
+            "require",
+            "resource",
+            "restrict",
+            "self",
+            "set",
+            "shared",
+            "sizeof",
+            "smooth",
+            "snorm",
+            "static",
+            "static_assert",
+            "static_cast",
+            "std",
+            "subroutine",
+            "super",
+            "target",
+            "template",
+            "this",
+            "thread_local",
+            "throw",
+            "trait",
+            "try",
+            "type",
+            "typedef",
+            "typeid",
+            "typename",
+            "typeof",
+            "union",
+            "unless",
+            "unorm",
+            "unsafe",
+            "unsized",
+            "use",
+            "using",
+            "varying",
+            "virtual",
+            "volatile",
+            "wgsl",
+            "where",
+            "with",
+            "writeonly",
+            "yield",
+        ];
+        let expected = [
+            "layout_size: vec2<u32>,",
+            "channels: u32,",
+            "fixed_base: u32,",
+        ];
+        let info = SkinInfo {
+            layout_size: UVec2::ZERO,
+            channels: 0,
+            fixed_base: 0,
+        };
+        let SkinInfo {
+            layout_size: _,
+            channels: _,
+            fixed_base: _,
+        } = info; // the Rust struct has exactly these fields
+        for (name, source) in [
+            ("skin.wesl", SOURCE),
+            ("skin_prepass.wesl", include_str!("skin_prepass.wesl")),
+        ] {
+            let source = source.replace("\r\n", "\n");
+            let fields = shader_struct_fields(&source, "SkinInfo");
+            assert_eq!(fields, expected, "{name}");
+            for field in fields {
+                let word = field.split(':').next().unwrap_or_default().trim();
+                assert!(
+                    !RESERVED.contains(&word),
+                    "{name}: `{word}` is a WGSL reserved word"
+                );
+            }
+        }
     }
 
     /// The images hold exactly the data's texels, as arrays even with one layer.
