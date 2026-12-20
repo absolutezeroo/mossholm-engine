@@ -20,7 +20,7 @@ use crate::edit::{
 };
 use crate::session::{Joining, LinkPhase, SessionPlayer};
 use crate::streaming::ChunkStream;
-use crate::world::{ChunkMessages, ChunkResidency, ChunkSaves, WorldLimits};
+use crate::world::{ChunkMessages, ChunkResidency, ChunkSaves, ServerSky, WorldLimits};
 
 pub(crate) fn plugin(app: &mut App) {
     // Off while stopping: the world being saved stops changing.
@@ -71,10 +71,11 @@ pub(crate) fn handle_intents(
     world_limits: Res<'_, WorldLimits>,
     mut saves: ResMut<'_, ChunkSaves>,
     mut updates: ResMut<'_, BlockUpdates>,
-    (mut frame_commands, mut command_limiters, server_rights): (
+    (mut frame_commands, mut command_limiters, server_rights, mut sky): (
         ResMut<'_, FrameCommands>,
         Query<'_, '_, &mut CommandLimiter>,
         Option<Res<'_, ServerRights>>,
+        ResMut<'_, ServerSky>,
     ),
 ) {
     let max_requests = limits
@@ -187,6 +188,10 @@ pub(crate) fn handle_intents(
     );
     // Each changed chunk re-encoded once, before the journal reads its checkpoint bytes.
     frame.encode(&mut messages, &world);
+    // The masks below a changed column; sent by `world::send_sky_changes` after this.
+    frame.update_sky(&mut sky, &world, &blocks.0, &mut messages);
+    // Their stored rows ride this tick's batch, with the edits that changed them.
+    saves.record_sky(sky.take_rows());
     // Journaled before anything is sent: committed with this tick (`commit_chunk_saves`).
     frame.journal(&mut saves, world_limits.checkpoint_edits(), *tick);
     // ponytail: no disconnection past a rejection threshold yet: lightyear 0.31.0 does not

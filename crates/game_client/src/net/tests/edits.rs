@@ -14,7 +14,7 @@ use bevy::time::TimeUpdateStrategy;
 use game_protocol::Edit;
 use game_server::streaming::{Interest, StreamingLimits};
 use game_server::world::ChunkGenerator;
-use game_server::{ChunkMessages, ServerPlugin, ServerWorld, SpawnPoint, chunk_data};
+use game_server::{ChunkMessages, ServerPlugin, ServerWorld, SkyFacts, SpawnPoint, chunk_data};
 use game_sim::{SimPos, TICK_DURATION, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, SUB_BLOCK_UNITS};
 use game_voxel::{BlockRegistry, Face, SubBlockPos};
@@ -91,7 +91,14 @@ pub(super) fn flat_world(
         voxels,
         messages: ChunkMessages(messages),
         spawn: SpawnPoint(SubBlockPos::new(u / 2, u, u / 2)),
-        generator: ChunkGenerator::from_fn(move |pos| flat_chunk(stone, pos)),
+        // The floor's top at block y = 0 in every column.
+        generator: ChunkGenerator::from_fn(move |pos| flat_chunk(stone, pos))
+            .with_tops(|_, _| vec![0; 1024].into()),
+        // Blockers read from the server's `Blocks` (inserted first).
+        sky: spawn_area
+            .iter()
+            .map(|&pos| (pos, SkyFacts::default()))
+            .collect(),
         spawn_area,
         on_disk: Vec::new(),
         supports: Vec::new(),
@@ -172,9 +179,10 @@ impl Game {
 
         let mut server = App::new();
         server.add_plugins((MinimalPlugins, ServerPlugin));
-        world(stone).insert_into(&mut server);
+        // The registry first: the world's sky reads its blockers from it.
         game_server::insert_world_registry(&mut server, registry.clone())
             .expect("the core registry's snapshot builds");
+        world(stone).insert_into(&mut server);
         server.insert_resource(limits);
         server.finish();
         server.cleanup();
@@ -1004,4 +1012,80 @@ fn a_refused_lamps_light_goes_with_its_rollback() {
         "rolled back"
     );
     assert_eq!(light(&game), Some([0; 3]), "its light went with it");
+}
+
+/// ADR 0042 step L5, end to end: a roof the clients do not hold (two layers above their
+/// stack) closes the sky of every chunk below it on the server, which sends each holder a
+/// `SkyChanged`; the clients' light under it goes dark, and comes back when it goes.
+#[test]
+fn a_roof_above_the_held_chunks_darkens_them_through_the_servers_sky() {
+    let registry = game_content::test_support::shipped_registry();
+    let stone = registry.id_of("mossholm_survival:stone").unwrap();
+    let mut game = Game::with_registry(registry);
+    // In the stack top the clients hold (layer 1), in the middle of the roofed columns.
+    let cell = BlockPos::new(5, 40, 5);
+    let sky = |game: &Game, i: usize| {
+        game.clients[i]
+            .0
+            .world()
+            .resource::<crate::terrain::light::TerrainLight>()
+            .0
+            .light(cell)
+            .map(|light| light[3])
+    };
+    game.step_until(|game| (0..2).all(|i| sky(game, i).is_some()));
+    for i in 0..2 {
+        assert_eq!(sky(&game, i), Some(15), "client {i}: under the open sky");
+    }
+    let roofs: Vec<ChunkPos> = (-1..=1)
+        .flat_map(|x| (-1..=1).map(move |z| ChunkPos::new(x, 2, z)))
+        .collect();
+    let set_roof = |game: &mut Game, block: BlockId| {
+        let world = game.server.world_mut();
+        world.resource_scope(|world, mut sky: Mut<'_, game_server::ServerSky>| {
+            for &pos in &roofs {
+                let chunk = ChunkStorage::Uniform(block);
+                let message = chunk_data(pos, &chunk).unwrap();
+                world.resource_mut::<ChunkMessages>().0.insert(pos, message);
+                world.resource_mut::<VoxelWorld>().insert_chunk(pos, chunk);
+                let blockers = if block == BlockId::AIR {
+                    game_voxel::ColumnMask::EMPTY
+                } else {
+                    game_voxel::ColumnMask::FULL
+                };
+                let mut messages = world.resource_mut::<ChunkMessages>();
+                sky.integrate(pos, blockers, SkyFacts::default(), &mut messages);
+            }
+        });
+    };
+    set_roof(&mut game, stone);
+    game.step_until(|game| (0..2).all(|i| sky(game, i) == Some(0)));
+    set_roof(&mut game, BlockId::AIR);
+    game.step_until(|game| (0..2).all(|i| sky(game, i) == Some(15)));
+}
+
+/// ADR 0042 step L5: a player's edit that opens a column (the floor's only blocker there)
+/// opens it in the mask of the loaded chunk below, in the server's cached message.
+#[test]
+fn breaking_a_columns_only_blocker_opens_it_below_on_the_server() {
+    let mut game = Game::new();
+    let below = ChunkPos::new(0, -1, 0);
+    let cached = |game: &Game| match game
+        .server
+        .world()
+        .resource::<ChunkMessages>()
+        .0
+        .get(&below)
+    {
+        Some(game_protocol::WorldToClient::ChunkData { sky, .. }) => *sky,
+        other => panic!("no chunk data: {other:?}"),
+    };
+    assert_eq!(cached(&game), game_protocol::SkyMask::Closed);
+    game.edit(0, Edit::Break { block: NEAR });
+    game.step_until(|game| {
+        game.pending(0) == 0 && Game::block(&game.clients[1].0, NEAR) == Some(BlockId::AIR)
+    });
+    let mut open = game_voxel::ColumnMask::EMPTY;
+    open.insert(2, 0);
+    assert_eq!(cached(&game), game_protocol::SkyMask::of(open));
 }

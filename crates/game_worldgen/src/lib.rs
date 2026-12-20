@@ -198,6 +198,18 @@ impl WorldGenerator {
         self.column_data(chunk).columns[local.index() % COLUMNS]
     }
 
+    /// The top solid block of each column of chunk column `(x, z)` (in chunks), indexed
+    /// `x + 32 z` like [`LocalPos::index`] in a layer: what the server's sky predicts for a
+    /// chunk never saved (ADR 0042, the open sky). Every generated solid stops the sky.
+    #[must_use]
+    pub fn column_tops(&self, x: i32, z: i32) -> Vec<i32> {
+        self.column_data(ChunkPos::new(x, 0, z))
+            .columns
+            .iter()
+            .map(|column| column.height)
+            .collect()
+    }
+
     /// The chunk at `pos`, compacted (canonical bytes). Chunks outside the world are air.
     #[must_use]
     pub fn generate_chunk(&self, pos: ChunkPos) -> ChunkStorage {
@@ -343,6 +355,31 @@ mod tests {
             }
         }
         assert!(exits > 0 && mixed > 0, "{exits} uniform, {mixed} mixed");
+    }
+
+    /// A column's top is the highest block the generator writes there: solid at the top,
+    /// air everywhere above it (the server's sky reads the tops for chunks never saved).
+    #[test]
+    fn column_tops_are_the_highest_generated_blocks() {
+        let generator = generator();
+        for (cx, cz) in [(0, 0), (3, -9), (-31, 7)] {
+            let tops = generator.column_tops(cx, cz);
+            assert_eq!(tops.len(), COLUMNS);
+            for (lx, lz) in [(0_u16, 0_u16), (5, 17), (31, 31), (12, 3)] {
+                let top = tops[usize::from(lx + 32 * lz)];
+                let x = cx * 32 + i32::from(lx);
+                let z = cz * 32 + i32::from(lz);
+                assert_eq!(top, generator.column(x, z).height);
+                let block = |y: i32| {
+                    let (chunk, local) = BlockPos::new(x, y, z).split();
+                    generator.generate_chunk(chunk).get(local)
+                };
+                assert_ne!(block(top), BlockId::AIR, "({x}, {top}, {z})");
+                for y in top + 1..top + 70 {
+                    assert_eq!(block(y), BlockId::AIR, "({x}, {y}, {z})");
+                }
+            }
+        }
     }
 
     /// Mountains get overhangs: column (-966, 240), in chunk column (-31, 7), has air under

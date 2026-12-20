@@ -22,8 +22,9 @@ use sqlx::sqlite::SqliteConnection;
 use sqlx::{ConnectOptions, Connection};
 use tokio::task::JoinSet;
 
+use crate::chunk::{MASK_BYTES, column_from, mask_from_db};
 use crate::database::{block_id_from_db, reader_options};
-use crate::{ChunkBlob, ChunkKey, DbError, DbSettings, IdentityKey, JournalEdit};
+use crate::{ChunkBlob, ChunkKey, DbError, DbSettings, IdentityKey, JournalEdit, SkyRow};
 
 #[cfg(any(test, feature = "test-support"))]
 mod manual;
@@ -87,7 +88,16 @@ pub(crate) enum LoadRequest {
         identity: IdentityKey,
         reply: Sender<PlayerLoadAnswer>,
     },
+    Sky {
+        chunk: ChunkKey,
+        reply: Sender<SkyAnswer>,
+    },
 }
+
+/// The answer to a sky load: the stored sky rows of a chunk's column from it up to the
+/// world's top, in key order (bottom first). [`DbError::Corrupt`]: a row this build cannot
+/// read; any other error is transient.
+pub type SkyAnswer = Result<Vec<(ChunkKey, SkyRow)>, DbError>;
 
 /// The server's side of the load queue: cloned into each acquire task.
 #[derive(Clone, Debug)]
@@ -106,6 +116,26 @@ impl ChunkLoads {
             .await
             .map_err(|_| DbError::Closed)?;
         answer.recv().await.map_err(|_| DbError::Closed)?
+    }
+
+    /// The stored sky rows of `chunk`'s column from it up (ADR 0042 step L5), read like
+    /// [`ChunkLoads::load`]: for a task on a pool, never in a system.
+    pub async fn load_sky(&self, chunk: ChunkKey) -> SkyAnswer {
+        let (reply, answer) = async_channel::bounded(1);
+        self.requests
+            .send(LoadRequest::Sky { chunk, reply })
+            .await
+            .map_err(|_| DbError::Closed)?;
+        answer.recv().await.map_err(|_| DbError::Closed)?
+    }
+
+    /// [`ChunkLoads::load_sky`], blocking the calling thread: start-up only, and tests.
+    pub fn load_sky_blocking(&self, chunk: ChunkKey) -> SkyAnswer {
+        let (reply, answer) = async_channel::bounded(1);
+        self.requests
+            .send_blocking(LoadRequest::Sky { chunk, reply })
+            .map_err(|_| DbError::Closed)?;
+        answer.recv_blocking().map_err(|_| DbError::Closed)?
     }
 
     /// [`ChunkLoads::load`], blocking the calling thread: start-up only (the spawn area,
@@ -205,11 +235,70 @@ async fn serve_loads(mut connection: SqliteConnection, requests: Receiver<LoadRe
                 }
                 let _ = reply.send(result).await;
             }
+            LoadRequest::Sky { chunk, reply } => {
+                if reply.is_closed() {
+                    continue;
+                }
+                let result = load_sky_with(&mut connection, chunk).await;
+                if let Err(e) = &result {
+                    tracing::warn!(
+                        chunk = ?chunk.pos(),
+                        error = %e,
+                        "world database: sky load failed"
+                    );
+                }
+                let _ = reply.send(result).await;
+            }
         }
     }
     if let Err(e) = connection.close().await {
         tracing::warn!(error = %e, "world database: closing a reader failed");
     }
+}
+
+/// The most sky rows a column holds: one per chunk layer of the world (32), with room.
+const SKY_ROWS_LIMIT_SQL: i64 = 64;
+/// A stored mask's length, as SQL compares it.
+const MASK_LEN_SQL: i64 = MASK_BYTES as i64;
+
+/// The stored sky rows of `chunk`'s column from it up to the world's top (one statement: one
+/// snapshot). Masks are fetched only at their exact length.
+async fn load_sky_with(connection: &mut SqliteConnection, chunk: ChunkKey) -> SkyAnswer {
+    let (first, last) = column_from(chunk);
+    let rows: Vec<(i64, Option<Vec<u8>>, Option<Vec<u8>>)> = sqlx::query_as(
+        "SELECT key, CASE WHEN length(columns) = ?3 THEN columns END, \
+         CASE WHEN length(generated) = ?3 THEN generated END \
+         FROM chunk_sky WHERE key BETWEEN ?1 AND ?2 ORDER BY key LIMIT ?4",
+    )
+    .bind(first)
+    .bind(last)
+    .bind(MASK_LEN_SQL)
+    .bind(SKY_ROWS_LIMIT_SQL)
+    .fetch_all(&mut *connection)
+    .await?;
+    rows.into_iter()
+        .map(|(key, columns, generated)| {
+            let key = ChunkKey::from_db("chunk_sky", key)?;
+            let mask = |bytes: Option<Vec<u8>>| {
+                bytes.map_or_else(
+                    || {
+                        Err(DbError::corrupt(
+                            "chunk_sky",
+                            format!("a mask of {:?} that is not {MASK_BYTES} bytes", key.pos()),
+                        ))
+                    },
+                    |bytes| mask_from_db(&bytes),
+                )
+            };
+            Ok((
+                key,
+                SkyRow {
+                    columns: mask(columns)?,
+                    generated: mask(generated)?,
+                },
+            ))
+        })
+        .collect()
 }
 
 /// [`load_with`] with nothing between its statements: a chunk read on a connection of the

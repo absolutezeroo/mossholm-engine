@@ -8,14 +8,14 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use game_voxel::ChunkRevision;
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
-use crate::chunk::{Checkpoint, ChunkBlob, ChunkKey, JournalEdit};
+use crate::chunk::{Checkpoint, ChunkBlob, ChunkKey, JournalEdit, SkyWrite, mask_to_db};
 use crate::{DbError, TickBatch};
 
 #[cfg(test)]
 mod tests;
 
 /// What the server promises about a batch, checked before anything is written: a chunk has
-/// at most one checkpoint, and a checkpoint of a chunk edited in this batch is at the revision
+/// at most one sky write and at most one checkpoint, and a checkpoint of a chunk edited in this batch is at the revision
 /// of its last edit (its bytes are the chunk at the end of the tick). Otherwise the checkpoint
 /// would delete journal rows its bytes do not contain, or report a revision that is not the
 /// one on disk.
@@ -23,6 +23,15 @@ pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
     let mut last_edit = BTreeMap::<ChunkKey, ChunkRevision>::new();
     for edit in &batch.edits {
         last_edit.insert(edit.chunk, edit.revision);
+    }
+    let mut skies = BTreeSet::new();
+    for write in &batch.sky {
+        if !skies.insert(write.chunk) {
+            return Err(DbError::InvalidBatch(format!(
+                "two sky writes of chunk {:?} in one tick",
+                write.chunk.pos()
+            )));
+        }
     }
     let mut checkpointed = BTreeSet::new();
     for checkpoint in &batch.checkpoints {
@@ -118,6 +127,36 @@ pub(super) async fn write_checkpoints(
             .bind(checkpoint.chunk.get())
             .execute(&mut **tx)
             .await?;
+    }
+    Ok(())
+}
+
+/// The tick's sky writes (ADR 0042 step L5): each chunk's row set (upsert) or deleted.
+pub(super) async fn write_sky(
+    tx: &mut Transaction<'static, Sqlite>,
+    writes: &[SkyWrite],
+) -> Result<(), DbError> {
+    for write in writes {
+        match write.row {
+            Some(row) => {
+                sqlx::query(
+                    "INSERT INTO chunk_sky (key, columns, generated) VALUES (?1, ?2, ?3) \
+                     ON CONFLICT (key) DO UPDATE SET columns = excluded.columns, \
+                     generated = excluded.generated",
+                )
+                .bind(write.chunk.get())
+                .bind(mask_to_db(row.columns))
+                .bind(mask_to_db(row.generated))
+                .execute(&mut **tx)
+                .await?;
+            }
+            None => {
+                sqlx::query("DELETE FROM chunk_sky WHERE key = ?1")
+                    .bind(write.chunk.get())
+                    .execute(&mut **tx)
+                    .await?;
+            }
+        }
     }
     Ok(())
 }

@@ -17,7 +17,9 @@
 //! carry players and blocks, some blocks only, a few players only. One tick in three with
 //! players also carries a permission change (step D5-5b, a sequence of its own): a role set,
 //! replaced or cleared, a grant given, renewed or revoked, by the console or a player,
-//! always valid. It prints `sent N` before
+//! always valid. A tick with edits also sets or deletes a stored sky row (ADR 0042 step L5, a
+//! sequence of its own) of a chunk it edits, compared through the real sky load.
+//! It prints `sent N` before
 //! tick `N` is handed to the writer and `acked N` once its `TickCommitted` is read. The parent
 //! kills it (`Child::kill`: `TerminateProcess` on Windows, `SIGKILL` on Unix) after a seeded
 //! number of acknowledged ticks, then reopens the world the way a restarted server does
@@ -82,8 +84,11 @@ use game_persistence::{
     PlayerSnapshot, Request, SendError, StoredPlayer, TickBatch, WorldDb, failpoints,
 };
 use game_persistence::{PermissionActor, PermissionChange, StoredCapability, StoredGrants};
+use game_persistence::{SkyRow, SkyWrite};
 use game_protocol::{ChunkPayload, EncodedChunk, PlayerId};
-use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos, SubBlockPos};
+use game_voxel::{
+    BlockId, ChunkPos, ChunkRevision, ChunkStorage, ColumnMask, LocalPos, SubBlockPos,
+};
 
 /// Chunks the workload edits.
 const CHUNKS: i32 = 6;
@@ -186,6 +191,9 @@ struct Workload {
     /// The second parts' own sequence (step M5): the other parts draw the same numbers as
     /// before it was added.
     parts_rng: Rng,
+    /// The stored sky rows' own sequence (ADR 0042 step L5), and each chunk's row.
+    sky_rng: Rng,
+    sky: Vec<Option<SkyRow>>,
 }
 
 impl Workload {
@@ -210,6 +218,8 @@ impl Workload {
             permission_rng: Rng(seed ^ 0x5045_524D_4953),
             audit_rows: 0,
             parts_rng: Rng(seed ^ 0x0050_4152_5453),
+            sky_rng: Rng(seed ^ 0x0053_4B59),
+            sky: vec![None; CHUNKS as usize],
         }
     }
 
@@ -227,7 +237,35 @@ impl Workload {
             return batch;
         }
         self.next_chunks(&mut batch);
+        self.next_sky(&mut batch);
         batch
+    }
+
+    /// The tick's sky rows (ADR 0042 step L5, on their own sequence): in a tick with edits,
+    /// the first chunk it edited gets its row set (random masks) or, when it has one, now and
+    /// then deleted; as the server, at most one write per chunk.
+    fn next_sky(&mut self, batch: &mut TickBatch) {
+        let rng = &mut self.sky_rng;
+        let Some(first) = batch.edits.first() else {
+            return;
+        };
+        let x = first.chunk.pos().x;
+        let model = &mut self.sky[x as usize];
+        let row = if model.is_some() && rng.below(3) == 0 {
+            None
+        } else {
+            let mask =
+                |rng: &mut Rng| ColumnMask::from_rows(std::array::from_fn(|_| rng.next() as u32));
+            Some(SkyRow {
+                columns: mask(rng),
+                generated: mask(rng),
+            })
+        };
+        *model = row;
+        batch.sky.push(SkyWrite {
+            chunk: first.chunk,
+            row,
+        });
     }
 
     /// The tick's player rows, valid as the server's: a join now and then (the session one
@@ -691,6 +729,8 @@ struct Found {
     grants: Vec<(i64, String, Option<i64>)>,
     /// Rows of `permission_audit`.
     audit_rows: i64,
+    /// Each chunk's stored sky row, as a sky load of its column answers it.
+    sky: Vec<Option<SkyRow>>,
 }
 
 /// Whether the permission tables are the model's (step D5-5b): roles, grants and as many
@@ -745,7 +785,13 @@ fn check(seed: u64, dir: &Path, acked: u32, sent: u32) {
         if same_revisions(&workload.chunks, &found.chunks)
             && same_players(&workload.players, &found)
         {
-            // The same tick count, whole: its permission changes rode its transaction.
+            // The same tick count, whole: its sky rows rode its transaction.
+            assert_eq!(
+                workload.sky, found.sky,
+                "seed {seed}: after {ticks} ticks, the chunks and players are right and the \
+                 sky rows wrong"
+            );
+            // Its permission changes too.
             assert!(
                 same_permissions(&workload, &found),
                 "seed {seed}: after {ticks} ticks, the chunks and players are right and the \
@@ -844,6 +890,18 @@ fn read(seed: u64, path: &Path) -> Found {
             (storage, parts, revision)
         }));
     }
+    // Each chunk's column through the real sky load: its own row only (one chunk a column).
+    let mut sky = Vec::new();
+    for x in 0..CHUNKS {
+        let rows = loads
+            .load_sky_blocking(key(x))
+            .unwrap_or_else(|e| panic!("seed {seed}: the sky of chunk {x} does not load: {e}"));
+        assert!(rows.len() <= 1, "seed {seed}: sky rows of another chunk");
+        sky.push(rows.first().map(|&(chunk, row)| {
+            assert_eq!(chunk, key(x), "seed {seed}");
+            row
+        }));
+    }
     let mut players = Vec::new();
     for (provider, subject, player) in rows.identities {
         assert_eq!(
@@ -880,6 +938,7 @@ fn read(seed: u64, path: &Path) -> Found {
         roles: rows.roles,
         grants: rows.grants,
         audit_rows: rows.audit_rows,
+        sky,
     }
 }
 
@@ -1019,7 +1078,8 @@ fn kills_at_each_kill_point_leave_whole_ticks() {
 
 /// The first seed from `from` (and its first tick within 150) whose tick creates a player,
 /// joins another, saves one, writes journal rows and checkpoints, and changes a player's
-/// permissions (step D5-5b: written last, in the same transaction): a kill inside it must
+/// permissions (step D5-5b: written last, in the same transaction) and sky rows (ADR 0042 step
+/// L5): a kill inside it must
 /// show none of them, a kill after its `COMMIT` all of them. Every tick passes every kill
 /// point once (no batch is empty), so the tick is the pass.
 fn tick_with_every_row(from: u64) -> (u64, u32) {
@@ -1033,6 +1093,7 @@ fn tick_with_every_row(from: u64) -> (u64, u32) {
                 && !batch.edits.is_empty()
                 && !batch.checkpoints.is_empty()
                 && !batch.permissions.is_empty()
+                && !batch.sky.is_empty()
             {
                 return (seed, tick);
             }

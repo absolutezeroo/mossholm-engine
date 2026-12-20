@@ -37,12 +37,12 @@
 //! (`journal.rs`), the confirmations (`confirm.rs`, one map for chunks, one for players), the
 //! first saves (`first_save.rs`) and the player rows (`players.rs`).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 use game_persistence::{
     Checkpoint, ChunkBlob, ChunkKey, DbClient, JournalEdit, NewPlayer, Outcome, PermissionChange,
-    PlayerJoin, PlayerSave, Reply, Request, RequestId, SendError, TickBatch,
+    PlayerJoin, PlayerSave, Reply, Request, RequestId, SendError, SkyRow, SkyWrite, TickBatch,
 };
 use game_protocol::{PlayerId, WorldToClient};
 use game_sim::Tick;
@@ -94,6 +94,9 @@ pub struct EditRecord {
 pub struct ChunkSaves {
     /// The tick's journal rows, in the order the edits were applied.
     edits: Vec<JournalEdit>,
+    /// The tick's stored sky rows (ADR 0042 step L5): each chunk's latest, `None` to delete.
+    /// Each comes from an edit of its chunk in the same tick, so it is confirmed with it.
+    sky: BTreeMap<ChunkPos, Option<SkyRow>>,
     /// Chunks whose checkpoint the tick's batch must carry.
     due: BTreeSet<ChunkPos>,
     /// Loaded chunks with a checkpoint committed or queued (FIFO writer: a queued checkpoint
@@ -133,6 +136,7 @@ impl ChunkSaves {
         !self.halted
             && (self.carry.is_some()
                 || !self.edits.is_empty()
+                || !self.sky.is_empty()
                 || !self.due.is_empty()
                 || self.players.has_pending())
     }
@@ -350,6 +354,20 @@ impl ChunkSaves {
         }
     }
 
+    /// The tick's changes of stored sky rows (`ServerSky::take_rows`), after its edits: they
+    /// ride the tick's batch, after its checkpoints, and keep their chunk unconfirmed (never
+    /// unloaded) until that batch is confirmed, as a journal row does. Nothing while halted
+    /// (edits are refused).
+    pub fn record_sky(&mut self, rows: impl IntoIterator<Item = (ChunkPos, Option<SkyRow>)>) {
+        if self.halted {
+            return;
+        }
+        for (pos, row) in rows {
+            self.confirmations.recorded(pos);
+            self.sky.insert(pos, row);
+        }
+    }
+
     /// The bookkeeping of a checkpoint of `pos` put in the tick's batch: it deletes every
     /// journal row of the chunk, and commits before any later edit (FIFO writer).
     fn checkpointed(&mut self, pos: ChunkPos) {
@@ -374,6 +392,16 @@ impl ChunkSaves {
         self.now = schedule.now;
         let mut batch = TickBatch {
             edits: std::mem::take(&mut self.edits),
+            // In the world: each comes from an edit there (`check_and_apply`).
+            sky: std::mem::take(&mut self.sky)
+                .into_iter()
+                .filter_map(|(pos, row)| {
+                    Some(SkyWrite {
+                        chunk: ChunkKey::of(pos)?,
+                        row,
+                    })
+                })
+                .collect(),
             ..Default::default()
         };
         self.players.take_into(&mut batch);
@@ -418,6 +446,7 @@ impl ChunkSaves {
         if self.halted {
             // Edits and joins are refused: only rows recorded before the halt can be here.
             self.edits.clear();
+            self.sky.clear();
             self.due.clear();
             self.players.clear_pending();
             return;
@@ -464,6 +493,7 @@ impl ChunkSaves {
     /// Without a world database (tests): nothing is kept, nothing waits for a save.
     fn discard(&mut self) {
         self.edits.clear();
+        self.sky.clear();
         self.due.clear();
         self.confirmations.clear_unconfirmed();
         self.players.clear_pending();
@@ -532,6 +562,7 @@ fn batch_chunks(batch: &TickBatch) -> Vec<ChunkPos> {
                 .iter()
                 .map(|checkpoint| checkpoint.chunk.pos()),
         )
+        .chain(batch.sky.iter().map(|write| write.chunk.pos()))
         .collect();
     chunks.sort_unstable();
     chunks.dedup();

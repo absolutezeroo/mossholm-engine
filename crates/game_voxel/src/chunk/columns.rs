@@ -67,6 +67,12 @@ impl ColumnMask {
         self.0.iter().all(|&row| row == 0)
     }
 
+    /// The columns not in the set.
+    #[must_use]
+    pub fn complement(self) -> Self {
+        Self(self.0.map(|row| !row))
+    }
+
     /// The columns of either set.
     #[must_use]
     pub fn union(self, other: Self) -> Self {

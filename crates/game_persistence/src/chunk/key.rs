@@ -37,14 +37,6 @@ impl ChunkKey {
 
     /// A key read from the database, which is untrusted: it must be exactly the key of a
     /// chunk inside the world, else [`DbError::Corrupt`].
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the key walk uses `from_raw` (a damaged row is skipped, not an error): \
-                      kept and tested for the first read that must refuse"
-        )
-    )]
     pub(crate) fn from_db(table: &'static str, raw: i64) -> Result<Self, DbError> {
         Self::from_raw(raw).ok_or_else(|| {
             DbError::corrupt(

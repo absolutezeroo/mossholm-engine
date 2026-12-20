@@ -30,7 +30,9 @@ pub(crate) mod test_support;
 mod writer;
 
 pub use batch::TickBatch;
-pub use chunk::{Checkpoint, ChunkBlob, ChunkCodec, ChunkKey, JournalEdit, SavedChunk};
+pub use chunk::{
+    Checkpoint, ChunkBlob, ChunkCodec, ChunkKey, JournalEdit, SavedChunk, SkyRow, SkyWrite,
+};
 pub use database::OpenInfo;
 pub use error::{DbError, OpenError, SendError};
 pub use peek::peek_meta;
@@ -56,7 +58,8 @@ pub use settings::{
 };
 pub use writer::{
     ChunkLoads, DbClient, LoadAnswer, MAX_JOURNAL_ROWS, PendingPlayerLoad, PlayerLoadAnswer,
-    PlayerLoads, PlayerLookup, StoredChunk, StoredPlayer, TryLoadError, WorldDb, WriterThread,
+    PlayerLoads, PlayerLookup, SkyAnswer, StoredChunk, StoredPlayer, TryLoadError, WorldDb,
+    WriterThread,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use writer::{ManualPlayerLoad, ManualPlayerLoads, manual_player_loads};

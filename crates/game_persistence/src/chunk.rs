@@ -7,10 +7,13 @@
 mod batch;
 mod blob;
 mod key;
+mod sky;
 
 pub use batch::{Checkpoint, JournalEdit, SavedChunk};
 pub use blob::{ChunkBlob, ChunkCodec};
 pub use key::ChunkKey;
+pub(crate) use sky::{MASK_BYTES, column_from, mask_from_db, mask_to_db};
+pub use sky::{SkyRow, SkyWrite};
 
 #[cfg(test)]
 mod tests;

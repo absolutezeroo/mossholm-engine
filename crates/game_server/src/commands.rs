@@ -24,7 +24,7 @@
 mod builtin;
 mod console;
 mod limiter;
-mod names;
+pub(crate) mod names;
 mod noclip;
 mod permissions;
 

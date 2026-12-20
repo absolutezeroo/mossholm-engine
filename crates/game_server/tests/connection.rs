@@ -253,6 +253,8 @@ impl Net {
         let mut server = App::new();
         server.add_plugins((MinimalPlugins, ServerPlugin));
         server.insert_resource(join);
+        // The registry first: the spawn area's sky reads its blockers from it.
+        game_server::insert_world_registry(&mut server, registry.clone()).unwrap();
         let generator = WorldGenerator::new(7, &worldgen(&registry), &registry).unwrap();
         match database {
             Some((client, loads, (player_loads, player_ids))) => {
@@ -278,7 +280,6 @@ impl Net {
                 }
             }
         }
-        game_server::insert_world_registry(&mut server, registry.clone()).unwrap();
         if lan_identities {
             server.insert_resource(game_server::LanIdentities);
         }
@@ -1736,6 +1737,94 @@ fn edits_survive_restarts_in_the_spawn_area_and_beyond() {
         net.server.world().resource::<ChunkGeneration>().quarantined,
         0,
         "the journal replays on the restored revision"
+    );
+    drop(net);
+    writer.shutdown().unwrap();
+}
+
+/// ADR 0042 step L5, end to end on a real file: a player's edit that takes the only blocker
+/// out of a chunk's column writes that chunk's stored sky row in the tick's batch (its
+/// columns now and as generated), read back by the column's sky load (review of L5c: no test
+/// covered the server's rows).
+#[test]
+fn an_edit_opening_a_column_stores_its_chunks_sky_row() {
+    use game_persistence::{ChunkKey, DbSettings, WorldDb};
+    use game_voxel::{BlockId, BlockPos, is_sky_blocker};
+
+    let dir = TempDir::new("sky_row");
+    let path = dir.path().join("world.sqlite");
+    let (mut net, writer) = Net::with_database(
+        WorldDb::open(&path, DbSettings::default()).unwrap(),
+        NetOptions::default(),
+    );
+    net.own_player();
+    // A column whose only blocker in its chunk has air above it: a surface block at a
+    // chunk's bottom layer, around the spawn chunk.
+    let spawn = net.spawn_chunk();
+    let (chunk, block) = {
+        let world = net.server.world();
+        let voxels = world.resource::<VoxelWorld>();
+        let registry = &world.resource::<Blocks>().0;
+        let blocks = |chunk: ChunkPos, x: u16, z: u16| {
+            (0..32_u16)
+                .filter(|&y| {
+                    let id = voxels
+                        .block(chunk.block(LocalPos::new(x, y, z).unwrap()))
+                        .unwrap_or(BlockId::AIR);
+                    is_sky_blocker(registry, id)
+                })
+                .collect::<Vec<u16>>()
+        };
+        let mut found = None;
+        'search: for dy in -2..=1 {
+            for dx in -1..=1 {
+                for dz in -1..=1 {
+                    let chunk = spawn.offset(dx, dy, dz);
+                    if voxels.chunk(chunk).is_none() {
+                        continue;
+                    }
+                    for x in 2..30_u16 {
+                        for z in 2..30_u16 {
+                            if let [y] = blocks(chunk, x, z)[..] {
+                                let block = chunk.block(LocalPos::new(x, y, z).unwrap());
+                                let above = BlockPos::new(block.x, block.y + 1, block.z);
+                                if voxels.block(above) == Some(BlockId::AIR) {
+                                    found = Some((chunk, block));
+                                    break 'search;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        found.expect("a column with one blocker in its chunk near the spawn")
+    };
+    // Standing on it, the eyes well within reach.
+    let u = game_voxel::SUB_BLOCK_UNITS;
+    net.teleport(SubBlockPos::new(
+        block.x * u + u / 2,
+        (block.y + 1) * u,
+        block.z * u + u / 2,
+    ));
+    net.step();
+    break_and_save(&mut net, 0, block);
+    let loads = net
+        .server
+        .world()
+        .resource::<game_server::world::WorldLoads>()
+        .0
+        .clone();
+    let rows = loads
+        .load_sky_blocking(ChunkKey::of(chunk).unwrap())
+        .unwrap();
+    let (key, row) = rows.first().copied().expect("the chunk's sky row");
+    assert_eq!(key, ChunkKey::of(chunk).unwrap());
+    let (_, local) = block.split();
+    assert!(!row.columns.contains(local.x(), local.z()), "opened now");
+    assert!(
+        row.generated.contains(local.x(), local.z()),
+        "blocked as generated"
     );
     drop(net);
     writer.shutdown().unwrap();

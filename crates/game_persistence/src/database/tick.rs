@@ -1,6 +1,6 @@
 //! The tick commit (steps S4b-2, S4c-2 and D5-5b): one [`TickBatch`] in one `BEGIN IMMEDIATE`
-//! transaction, in the order new players, joins, journal rows, checkpoints, player saves,
-//! permission changes; the
+//! transaction, in the order new players, joins, journal rows, checkpoints, stored sky
+//! columns, player saves, permission changes; the
 //! journal halted by any failure; the kill points between the steps; the rows' timestamps.
 //! What each step writes is in `chunks.rs`, `players.rs` and `permissions.rs`.
 
@@ -76,6 +76,7 @@ impl Database {
         chunks::write_edits(tx, &batch.edits, &self.next_seq).await?;
         failpoints::point(failpoints::TICK_EDITS_WRITTEN);
         chunks::write_checkpoints(tx, &batch.checkpoints).await?;
+        chunks::write_sky(tx, &batch.sky).await?;
         failpoints::point(failpoints::TICK_CHUNKS_WRITTEN);
         // The players at the end of the tick, in the world state this transaction holds.
         players::write_saves(tx, &batch.player_saves, now_ms).await?;

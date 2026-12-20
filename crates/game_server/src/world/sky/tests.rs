@@ -1,0 +1,300 @@
+use std::collections::BTreeMap;
+
+use game_persistence::SkyRow;
+use game_protocol::{ChunkPayload, SkyMask, WorldToClient};
+use game_sim::VoxelWorld;
+use game_voxel::{
+    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage, ColumnMask,
+    LocalPos, is_sky_blocker,
+};
+
+use super::{ServerSky, SkyFacts, predicted_layers};
+use crate::world::ChunkMessages;
+
+fn registry() -> BlockRegistry {
+    game_content::test_support::shipped_registry()
+}
+
+fn stone(registry: &BlockRegistry) -> BlockId {
+    registry.id_of("mossholm_survival:stone").unwrap()
+}
+
+/// Facts with every column's top at `y`.
+fn tops_at(y: i32) -> SkyFacts {
+    SkyFacts {
+        predicted: Some(predicted_layers(&[y; 1024])),
+        ..SkyFacts::default()
+    }
+}
+
+/// A cached `ChunkData` for each of `chunks`, with an open mask.
+fn messages(chunks: &[ChunkPos]) -> ChunkMessages {
+    ChunkMessages(
+        chunks
+            .iter()
+            .map(|&pos| {
+                let message = WorldToClient::ChunkData {
+                    pos,
+                    revision: ChunkRevision(0),
+                    payload: ChunkPayload::Uniform(BlockId::AIR),
+                    parts: None,
+                    sky: SkyMask::Open,
+                };
+                (pos, message)
+            })
+            .collect::<BTreeMap<_, _>>(),
+    )
+}
+
+fn mask_of(messages: &ChunkMessages, pos: ChunkPos) -> SkyMask {
+    match messages.0.get(&pos) {
+        Some(WorldToClient::ChunkData { sky, .. }) => *sky,
+        other => panic!("no chunk data for {pos:?}: {other:?}"),
+    }
+}
+
+fn at(y: i32) -> ChunkPos {
+    ChunkPos::new(0, y, 0)
+}
+
+/// Column `(x, z)` alone.
+fn column(x: u16, z: u16) -> ColumnMask {
+    let mut mask = ColumnMask::EMPTY;
+    mask.insert(x, z);
+    mask
+}
+
+/// The prediction is monotone, and a layer's blockers are the columns whose top reaches it.
+#[test]
+fn the_predicted_layers_are_the_columns_reaching_each_layer() {
+    let tops: Vec<i32> = (0..1024)
+        .map(|i| if i % 32 < 16 { 40 } else { 10 })
+        .collect();
+    let predicted = predicted_layers(&tops);
+    assert_eq!(predicted.len(), 32, "layers -16 to 15");
+    let layer = |y: i32| predicted[usize::try_from(y + 16).unwrap()];
+    assert_eq!(layer(-1), ColumnMask::FULL);
+    assert_eq!(layer(0), ColumnMask::FULL);
+    assert_eq!(layer(2), ColumnMask::EMPTY);
+    let mut low_half = ColumnMask::EMPTY;
+    for z in 0..32 {
+        for x in 0..16 {
+            low_half.insert(x, z);
+        }
+    }
+    assert_eq!(layer(1), low_half);
+    for y in -16..15 {
+        assert_eq!(layer(y).union(layer(y + 1)), layer(y), "monotone at {y}");
+    }
+}
+
+/// A layer not loaded is predicted: under the ground every column is closed, above it open;
+/// a loaded layer answers for itself.
+#[test]
+fn the_generator_predicts_the_layers_not_loaded() {
+    let mut messages = messages(&[at(-1), at(0)]);
+    let mut sky = ServerSky::default();
+    sky.integrate(at(-1), ColumnMask::EMPTY, tops_at(10), &mut messages);
+    assert_eq!(mask_of(&messages, at(-1)), SkyMask::Closed);
+    // Layer 0 loaded without a blocker: its own blockers count, not the generator's top.
+    sky.integrate(at(0), ColumnMask::EMPTY, tops_at(10), &mut messages);
+    assert_eq!(mask_of(&messages, at(-1)), SkyMask::Open);
+    assert_eq!(mask_of(&messages, at(0)), SkyMask::Open);
+}
+
+/// A chunk arriving above changes the masks of every loaded chunk below it, a layer not
+/// loaded skipped (review of L5c-1: the walk stopped there), each recorded once as a change.
+#[test]
+fn a_chunk_arriving_above_closes_the_sky_of_every_loaded_chunk_below() {
+    let mut messages = messages(&[at(-3), at(-1), at(0), at(1)]);
+    let mut sky = ServerSky::default();
+    for y in [-3, -1, 0] {
+        sky.integrate(at(y), ColumnMask::EMPTY, SkyFacts::default(), &mut messages);
+    }
+    assert!(sky.take_changes().is_empty(), "nothing changed yet");
+    sky.integrate(at(1), ColumnMask::FULL, SkyFacts::default(), &mut messages);
+    assert_eq!(mask_of(&messages, at(1)), SkyMask::Open);
+    for y in [0, -1, -3] {
+        assert_eq!(mask_of(&messages, at(y)), SkyMask::Closed, "layer {y}");
+    }
+    assert_eq!(
+        sky.take_changes().into_iter().collect::<Vec<_>>(),
+        vec![
+            (at(-3), SkyMask::Closed),
+            (at(-1), SkyMask::Closed),
+            (at(0), SkyMask::Closed)
+        ]
+    );
+}
+
+/// A block put in a column of a loaded chunk closes that column below and records the
+/// chunk's stored row; broken, it opens it again and the row is deleted (back to its
+/// generated blockers). Two changes in one column of a frame walk down once.
+#[test]
+fn a_roof_built_and_broken_changes_the_mask_below_and_the_stored_row() {
+    let registry = registry();
+    let stone = stone(&registry);
+    let mut world = VoxelWorld::default();
+    world.insert_chunk(at(0), ChunkStorage::Uniform(BlockId::AIR));
+    world.insert_chunk(at(1), ChunkStorage::Uniform(BlockId::AIR));
+    let mut messages = messages(&[at(0), at(1)]);
+    let mut sky = ServerSky::default();
+    sky.integrate(at(0), ColumnMask::EMPTY, SkyFacts::default(), &mut messages);
+    sky.integrate(at(1), ColumnMask::EMPTY, SkyFacts::default(), &mut messages);
+
+    let roof = BlockPos::new(3, 40, 5);
+    let second = BlockPos::new(3, 50, 5);
+    for pos in [roof, second] {
+        world.set_cell(pos, Cell::single(stone)).unwrap();
+        sky.cell_changed(&world, &registry, pos);
+    }
+    sky.flush(&mut messages);
+    assert_eq!(
+        mask_of(&messages, at(0)),
+        SkyMask::of(column(3, 5).complement())
+    );
+    assert_eq!(sky.take_changes().len(), 1);
+    assert_eq!(
+        sky.take_rows().into_iter().collect::<Vec<_>>(),
+        vec![(
+            at(1),
+            Some(SkyRow {
+                columns: column(3, 5),
+                generated: ColumnMask::EMPTY
+            })
+        )]
+    );
+
+    for pos in [roof, second] {
+        world.set_cell(pos, Cell::single(BlockId::AIR)).unwrap();
+        sky.cell_changed(&world, &registry, pos);
+    }
+    sky.flush(&mut messages);
+    assert_eq!(mask_of(&messages, at(0)), SkyMask::Open);
+    assert_eq!(
+        sky.take_changes().into_iter().collect::<Vec<_>>(),
+        vec![(at(0), SkyMask::Open)]
+    );
+    assert_eq!(
+        sky.take_rows().into_iter().collect::<Vec<_>>(),
+        vec![(at(1), None)]
+    );
+}
+
+/// A chunk not loaded with a stored row counts by its row, not by the prediction: an
+/// acquire brings its column's rows. What this run knows already is newer.
+#[test]
+fn a_stored_row_stands_for_its_chunk_not_loaded() {
+    let mut messages = messages(&[at(0)]);
+    let mut sky = ServerSky::default();
+    // Layer 1 predicted full (tops at 40), but its row says a shaft was dug in column (3, 5).
+    let dug = column(3, 5).complement();
+    let facts = SkyFacts {
+        rows: vec![(
+            at(1),
+            SkyRow {
+                columns: dug,
+                generated: ColumnMask::FULL,
+            },
+        )],
+        ..tops_at(40)
+    };
+    sky.integrate(at(0), ColumnMask::EMPTY, facts, &mut messages);
+    assert_eq!(mask_of(&messages, at(0)), SkyMask::of(column(3, 5)));
+    // A later acquire's older row of layer 1 does not replace what is known.
+    let mut more = self::messages(&[at(-1)]);
+    let older = SkyFacts {
+        rows: vec![(
+            at(1),
+            SkyRow {
+                columns: ColumnMask::FULL,
+                generated: ColumnMask::FULL,
+            },
+        )],
+        ..tops_at(40)
+    };
+    sky.integrate(at(-1), ColumnMask::EMPTY, older, &mut more);
+    assert_eq!(sky.open_mask(at(0)), column(3, 5));
+}
+
+/// A chunk unloaded with blockers changed from its generated ones stays known as stored
+/// (its row is on disk); one without, or never changed, is predicted again. The tops go with
+/// the last loaded chunk of their column, counted whether or not the first had them.
+#[test]
+fn an_unloaded_chunk_stays_known_when_its_row_was_written() {
+    let registry = registry();
+    let stone = stone(&registry);
+    let mut world = VoxelWorld::default();
+    for y in [0, 1] {
+        world.insert_chunk(at(y), ChunkStorage::Uniform(BlockId::AIR));
+    }
+    let mut messages = messages(&[at(0), at(1)]);
+    let mut sky = ServerSky::default();
+    sky.integrate(at(0), ColumnMask::EMPTY, SkyFacts::default(), &mut messages);
+    sky.integrate(at(1), ColumnMask::EMPTY, tops_at(-100), &mut messages);
+    let roof = BlockPos::new(3, 40, 5);
+    world.set_cell(roof, Cell::single(stone)).unwrap();
+    sky.cell_changed(&world, &registry, roof);
+    sky.flush(&mut messages);
+    sky.unloaded(at(1));
+    assert_eq!(sky.loaded(), 1);
+    // Layer 1 is no longer loaded: its stored blockers answer, not the prediction (open).
+    assert_eq!(sky.open_mask(at(0)), column(3, 5).complement());
+    sky.unloaded(at(0));
+    assert_eq!(sky.loaded(), 0);
+    // The tops went with the last chunk of their column: nothing predicted below.
+    assert_eq!(sky.open_mask(at(-10)), column(3, 5).complement());
+}
+
+/// Every block the shipped generator writes stops the sky (ADR 0042's open sky predicts from
+/// the tops on that promise; review of L5c-1).
+#[test]
+fn the_shipped_generator_writes_only_blockers() {
+    let registry = registry();
+    let generator = crate::test_support::core_generator();
+    let top = generator.column(0, 0).height;
+    let (surface, _) = BlockPos::new(0, top, 0).split();
+    for dy in -2..=1 {
+        for (dx, dz) in [(0, 0), (5, -3), (-7, 9)] {
+            let chunk = generator.generate_chunk(surface.offset(dx, dy, dz));
+            for index in 0..32_768_u16 {
+                let block = chunk.get(LocalPos::from_index(index).unwrap());
+                assert!(
+                    block == BlockId::AIR || is_sky_blocker(&registry, block),
+                    "{:?} lets the sky through",
+                    registry.name(block)
+                );
+            }
+        }
+    }
+}
+
+/// A column left by its last loaded chunk forgets the rows read for it (memory follows the
+/// loaded columns: review of L5c), but keeps those this run wrote.
+#[test]
+fn a_column_left_forgets_the_rows_it_read_but_not_those_it_wrote() {
+    let registry = registry();
+    let stone = stone(&registry);
+    let mut world = VoxelWorld::default();
+    world.insert_chunk(at(0), ChunkStorage::Uniform(BlockId::AIR));
+    let mut messages = messages(&[at(0)]);
+    let mut sky = ServerSky::default();
+    let read = SkyFacts {
+        rows: vec![(
+            at(2),
+            SkyRow {
+                columns: column(1, 1),
+                generated: ColumnMask::EMPTY,
+            },
+        )],
+        ..SkyFacts::default()
+    };
+    sky.integrate(at(0), ColumnMask::EMPTY, read, &mut messages);
+    let roof = BlockPos::new(3, 10, 5);
+    world.set_cell(roof, Cell::single(stone)).unwrap();
+    sky.cell_changed(&world, &registry, roof);
+    sky.flush(&mut messages);
+    sky.unloaded(at(0));
+    // Layer 0's own row (written) stays known; layer 2's (read) is forgotten.
+    assert_eq!(sky.open_mask(at(-1)), column(3, 5).complement());
+}

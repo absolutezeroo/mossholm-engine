@@ -693,6 +693,21 @@ impl FrameEdits {
         }
     }
 
+    /// Tells the sky the frame's changed cells (ADR 0042 step L5): a column that starts or
+    /// stops holding a blocker changes the masks of the loaded chunks below it.
+    pub(crate) fn update_sky(
+        &self,
+        sky: &mut crate::world::ServerSky,
+        world: &VoxelWorld,
+        registry: &BlockRegistry,
+        messages: &mut ChunkMessages,
+    ) {
+        for record in &self.records {
+            sky.cell_changed(world, registry, record.pos);
+        }
+        sky.flush(messages);
+    }
+
     /// The frame's changes, in order (tests).
     #[cfg(test)]
     pub(crate) fn records(&self) -> impl Iterator<Item = &EditRecord> {

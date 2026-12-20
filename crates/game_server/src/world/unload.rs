@@ -230,6 +230,7 @@ fn unload_idle_chunks(
     limits: Res<'_, WorldLimits>,
     mut saves: ResMut<'_, ChunkSaves>,
     mut updates: Option<ResMut<'_, crate::edit::BlockUpdates>>,
+    mut sky: Option<ResMut<'_, super::ServerSky>>,
 ) {
     let batch: Vec<ChunkPos> = round_robin(&messages.0, residency.cursor)
         .take(SWEEP_PER_TICK)
@@ -267,6 +268,9 @@ fn unload_idle_chunks(
             // Its owed checks go: its next load rebuilds them (ADR 0038).
             if let Some(updates) = updates.as_deref_mut() {
                 updates.catch_up.unloaded(pos);
+            }
+            if let Some(sky) = sky.as_deref_mut() {
+                sky.unloaded(pos);
             }
             unloaded += 1;
         }

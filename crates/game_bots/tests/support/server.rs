@@ -9,7 +9,9 @@ use bevy::prelude::*;
 use game_net::{DEV_PRIVATE_KEY, PROTOCOL_ID};
 use game_server::streaming::{Interest, StreamingLimits};
 use game_server::world::ChunkGenerator;
-use game_server::{ChunkMessages, JoinLimits, ServerPlugin, ServerWorld, SpawnPoint, chunk_data};
+use game_server::{
+    ChunkMessages, JoinLimits, ServerPlugin, ServerWorld, SkyFacts, SpawnPoint, chunk_data,
+};
 use game_sim::VoxelWorld;
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos,
@@ -58,7 +60,14 @@ fn flat_world(stone: BlockId) -> ServerWorld {
         voxels,
         messages: ChunkMessages(messages),
         spawn: SpawnPoint(SubBlockPos::new(u / 2, u, u / 2)),
-        generator: ChunkGenerator::from_fn(move |pos| flat_chunk(stone, pos)),
+        // The floor's top at block y = 0 in every column.
+        generator: ChunkGenerator::from_fn(move |pos| flat_chunk(stone, pos))
+            .with_tops(|_, _| vec![0; 1024].into()),
+        // Blockers read from the server's `Blocks` (inserted first).
+        sky: spawn_area
+            .iter()
+            .map(|&pos| (pos, SkyFacts::default()))
+            .collect(),
         spawn_area,
         on_disk: Vec::new(),
         supports: Vec::new(),
@@ -82,8 +91,9 @@ pub fn server(now: Instant, join: JoinLimits) -> (App, SocketAddr) {
             interest: Interest::new(2, 1).unwrap(),
             ..StreamingLimits::default()
         });
-    flat_world(stone).insert_into(&mut server);
+    // The registry first: the world's sky reads its blockers from it.
     game_server::insert_world_registry(&mut server, registry).unwrap();
+    flat_world(stone).insert_into(&mut server);
     server.finish();
     server.cleanup();
     server

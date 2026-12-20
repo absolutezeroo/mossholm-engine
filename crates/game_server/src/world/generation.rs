@@ -47,11 +47,12 @@ use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{Task, TaskPool, TaskPoolBuilder};
 use game_protocol::WorldToClient;
-use game_sim::{Tick, VoxelWorld};
+use game_sim::{Blocks, Tick, VoxelWorld};
 use game_voxel::{ChunkPos, ChunkStorage};
 use game_worldgen::WorldGenerator;
 
 use super::acquire::{Acquire, Acquired, ChunkCells, SavedBlocks, acquire};
+use super::sky::{ColumnTops, ServerSky, SkyFacts};
 use super::{
     ChunkMessages, ChunkPayloadError, ChunkResidency, ChunkSaves, Retained, WorldDatabase,
     WorldLimits, WorldLoads, chunk_data, round_robin, ticks_since,
@@ -134,22 +135,58 @@ pub fn auto_generation_threads(cores: usize) -> usize {
 /// The function that generates a chunk: the world generator in the server, a stand-in in
 /// tests (one that blocks, to show that the tick does not). Cheap to clone (an `Arc`).
 #[derive(Resource, Clone)]
-pub struct ChunkGenerator(Arc<dyn Fn(ChunkPos) -> ChunkStorage + Send + Sync>);
+pub struct ChunkGenerator {
+    generate: Arc<dyn Fn(ChunkPos) -> ChunkStorage + Send + Sync>,
+    /// The top solid block of each column of a chunk column, for the sky (ADR 0042 step L5);
+    /// `None`: a stand-in whose chunks never loaded block no sky.
+    tops: Option<Arc<TopsFn>>,
+}
+
+/// The tops of chunk column `(x, z)`, indexed `x + 32 z` (see [`ChunkGenerator::with_tops`]).
+type TopsFn = dyn Fn(i32, i32) -> ColumnTops + Send + Sync;
 
 impl ChunkGenerator {
-    /// [`WorldGenerator::generate_chunk`]: takes `&self`, safe on any thread.
+    /// [`WorldGenerator::generate_chunk`]: takes `&self`, safe on any thread; the sky reads
+    /// its [`WorldGenerator::column_tops`].
     pub fn new(generator: Arc<WorldGenerator>) -> Self {
-        Self(Arc::new(move |pos| generator.generate_chunk(pos)))
+        let tops = Arc::clone(&generator);
+        Self {
+            generate: Arc::new(move |pos| generator.generate_chunk(pos)),
+            tops: Some(Arc::new(move |x, z| tops.column_tops(x, z).into())),
+        }
     }
 
-    /// Any generation function; it must return a compacted chunk (see `chunk_data`).
+    /// Any generation function; it must return a compacted chunk (see `chunk_data`). Its
+    /// chunks never loaded block no sky unless [`Self::with_tops`] says where they do.
     pub fn from_fn(generate: impl Fn(ChunkPos) -> ChunkStorage + Send + Sync + 'static) -> Self {
-        Self(Arc::new(generate))
+        Self {
+            generate: Arc::new(generate),
+            tops: None,
+        }
+    }
+
+    /// This generator with `tops`: the top solid block of each column of chunk column
+    /// `(x, z)`, indexed `x + 32 z` (its generated chunks must agree: every solid at or below
+    /// it, nothing above).
+    #[must_use]
+    pub fn with_tops(
+        mut self,
+        tops: impl Fn(i32, i32) -> ColumnTops + Send + Sync + 'static,
+    ) -> Self {
+        self.tops = Some(Arc::new(tops));
+        self
     }
 
     /// Chunk `pos`, generated on the calling thread.
     pub(crate) fn generate(&self, pos: ChunkPos) -> ChunkStorage {
-        (self.0)(pos)
+        (self.generate)(pos)
+    }
+
+    /// The tops of chunk column `(x, z)` on the calling thread; `None` without them or when the
+    /// generator panicked (the sky then predicts no blocker there).
+    pub(crate) fn tops(&self, x: i32, z: i32) -> Option<ColumnTops> {
+        let tops = self.tops.as_ref()?;
+        catch_unwind(AssertUnwindSafe(|| tops(x, z))).ok()
     }
 }
 
@@ -552,6 +589,7 @@ pub(crate) fn collect_generated(
     mut saves: ResMut<'_, ChunkSaves>,
     mut updates: ResMut<'_, BlockUpdates>,
     tick: Res<'_, Tick>,
+    mut sky: SkyInputs<'_>,
 ) {
     let cap = limits.results_per_tick();
     let generation = &mut *generation;
@@ -621,12 +659,14 @@ pub(crate) fn collect_generated(
                 chunk,
                 message,
                 supports,
+                sky: facts,
             } => {
                 let chunk = ChunkCells {
                     blocks: chunk,
                     parts: None,
                 };
                 integrate(&mut world, &mut messages, pos, chunk, message);
+                sky.integrate(&world, &mut messages, pos, facts);
                 // Its borders are judged once both sides are known (ADR 0038).
                 updates.catch_up.integrated(
                     pos,
@@ -646,8 +686,10 @@ pub(crate) fn collect_generated(
                 message,
                 journal_rows,
                 supports,
+                sky: facts,
             } => {
                 integrate(&mut world, &mut messages, pos, chunk, message);
+                sky.integrate(&world, &mut messages, pos, facts);
                 // The checks it owes (ADR 0038): caught up after the queue, under a budget.
                 updates.catch_up.integrated(
                     pos,
@@ -691,6 +733,47 @@ pub(crate) fn collect_generated(
             }
         }
     }
+}
+
+/// The server's sky and the registry its blockers are computed with when the acquire had
+/// none (tests; without one either, no blocker).
+#[derive(SystemParam)]
+pub(crate) struct SkyInputs<'w> {
+    sky: ResMut<'w, ServerSky>,
+    blocks: Option<Res<'w, Blocks>>,
+}
+
+impl SkyInputs<'_> {
+    /// Tells the sky that `pos`, just put into `world`, arrived with `facts`.
+    fn integrate(
+        &mut self,
+        world: &VoxelWorld,
+        messages: &mut ChunkMessages,
+        pos: ChunkPos,
+        facts: SkyFacts,
+    ) {
+        let blockers = facts.blockers.unwrap_or_else(|| {
+            self.blocks
+                .as_ref()
+                .map_or(game_voxel::ColumnMask::EMPTY, |blocks| {
+                    world_blockers(world, &blocks.0, pos)
+                })
+        });
+        self.sky.integrate(pos, blockers, facts, messages);
+    }
+}
+
+/// The blocker columns of loaded chunk `pos` (`ColumnMask::EMPTY` when it is not loaded).
+pub(crate) fn world_blockers(
+    world: &VoxelWorld,
+    registry: &game_voxel::BlockRegistry,
+    pos: ChunkPos,
+) -> game_voxel::ColumnMask {
+    world
+        .chunk(pos)
+        .map_or(game_voxel::ColumnMask::EMPTY, |chunk| {
+            game_voxel::blocker_columns(chunk, world.second_layer(pos).map(|l| &**l), registry)
+        })
 }
 
 /// Puts an acquired chunk into the loaded world: its blocks and its message, always together.

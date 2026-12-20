@@ -25,6 +25,7 @@ mod limits;
 mod missing_content;
 mod prefill;
 mod save;
+mod sky;
 mod spawn;
 mod store;
 mod unload;
@@ -83,6 +84,7 @@ pub use save::{
     MAX_CHECKPOINT_AGE_TICKS, MAX_CHECKPOINT_EDITS, MAX_CHECKPOINTS_PER_TICK,
     MAX_JOURNAL_ROWS_TOTAL, MAX_UNLOAD_WAITS, MIN_JOURNAL_ROWS,
 };
+pub use sky::{ColumnTops, PredictedLayers, ServerSky, SkyFacts, predicted_layers};
 pub use spawn::{
     DEFAULT_SPAWN_PREGEN_RADIUS, MAX_SPAWN_PREGEN_RADIUS, ServerWorld, SpawnAreaError, SpawnPoint,
     spawn_area, spawn_feet,
@@ -129,6 +131,7 @@ pub(crate) fn plugin(app: &mut App) {
         unload::plugin,
         database::plugin,
         save::plugin,
+        sky::plugin,
     ));
 }
 
@@ -258,7 +261,8 @@ pub(crate) fn chunk_data_at(
         revision,
         payload: chunk_payload(chunk)?,
         parts: parts.map(chunk_payload).transpose()?,
-        // ADR 0042 step L5: the open sky, computed by the server's sky (`world/sky.rs`).
+        // Open until the server's sky integrates the chunk (`ServerSky::integrate`, ADR 0042
+        // step L5): every chunk entering `ChunkMessages` goes through it.
         sky: game_protocol::SkyMask::Open,
     })
 }

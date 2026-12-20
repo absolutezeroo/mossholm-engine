@@ -10,16 +10,18 @@
 //! this run), any other error is retried later.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use game_persistence::{ChunkKey, ChunkLoads, DbError, LoadAnswer, StoredChunk};
+use game_persistence::{ChunkKey, ChunkLoads, DbError, LoadAnswer, SkyAnswer, SkyRow, StoredChunk};
 use game_protocol::WorldToClient;
 use game_voxel::{
     BlockId, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage, LocalPos, SupportNeeds,
-    SupportScan, scan_supports,
+    SupportScan, blocker_columns, scan_supports,
 };
 
 use super::generation::{GenerationError, generate};
+use super::sky::{SkyFacts, predicted_layers};
 use super::{ChunkGenerator, ChunkPayloadError, chunk_data_at};
 
 /// What to do with a load's answer.
@@ -118,6 +120,32 @@ impl SavedBlocks {
         }
     }
 
+    /// The open sky's facts of `cells` in chunk `pos` (ADR 0042 step L5): its blocker
+    /// columns (only with a registry: without one, computed on the tick), its chunk column's
+    /// predicted layers from `generator`'s tops, and the stored `rows` of its column.
+    pub(crate) fn sky(
+        &self,
+        cells: &ChunkCells,
+        pos: ChunkPos,
+        generator: &ChunkGenerator,
+        rows: Vec<(ChunkPos, SkyRow)>,
+    ) -> SkyFacts {
+        SkyFacts {
+            blockers: match self {
+                Self::Any => None,
+                Self::Of { registry, .. } => Some(blocker_columns(
+                    &cells.blocks,
+                    cells.parts.as_ref(),
+                    registry,
+                )),
+            },
+            predicted: generator
+                .tops(pos.x, pos.z)
+                .map(|tops| predicted_layers(&tops)),
+            rows,
+        }
+    }
+
     fn known(&self, block: BlockId) -> bool {
         match self {
             Self::Any => true,
@@ -179,6 +207,8 @@ pub(crate) enum Acquired {
         message: WorldToClient,
         /// The support checks it owes across its borders (ADR 0038).
         supports: SupportScan,
+        /// What it tells the sky (ADR 0042 step L5).
+        sky: SkyFacts,
     },
     /// Read from the database: its `ChunkData` carries the saved revision.
     Loaded {
@@ -189,6 +219,8 @@ pub(crate) enum Acquired {
         /// The support checks it owes: its interior cells already unsupported and its
         /// borders (ADR 0038).
         supports: SupportScan,
+        /// What it tells the sky (ADR 0042 step L5).
+        sky: SkyFacts,
     },
     /// The generator panicked or the chunk could not be encoded (bugs): never loaded.
     Failed(GenerationError),
@@ -216,14 +248,18 @@ pub(crate) async fn acquire(
     saved: SavedBlocks,
 ) -> Acquire {
     let started = Instant::now();
-    let lookup = match (loads, ChunkKey::of(pos)) {
+    let lookup = match (&loads, ChunkKey::of(pos)) {
         (Some(loads), Some(key)) => Some(loads.load(key).await),
         // No database, or a chunk outside the world (never saved, never generated anyway).
         _ => None,
     };
     // Answered lookups only (found or not): a failure is counted as a failed load.
     let lookup_wait = matches!(lookup, Some(Ok(_))).then(|| started.elapsed());
-    let outcome = finish(pos, decide(lookup), &generator, &saved);
+    let sky = match (loads, ChunkKey::of(pos)) {
+        (Some(loads), Some(key)) => Some(loads.load_sky(key).await),
+        _ => None,
+    };
+    let outcome = finish(pos, decide(lookup), &generator, &saved, sky_rows(pos, sky));
     Acquire {
         outcome,
         elapsed: started.elapsed(),
@@ -238,14 +274,61 @@ pub(crate) fn acquire_blocking(
     generator: &ChunkGenerator,
     saved: &SavedBlocks,
 ) -> Acquired {
-    let lookup = match (loads, ChunkKey::of(pos)) {
-        (Some(loads), Some(key)) => Some(loads.load_blocking(key)),
-        _ => None,
+    let (lookup, sky) = match (loads, ChunkKey::of(pos)) {
+        (Some(loads), Some(key)) => (
+            Some(loads.load_blocking(key)),
+            Some(loads.load_sky_blocking(key)),
+        ),
+        _ => (None, None),
     };
-    finish(pos, decide(lookup), generator, saved)
+    finish(pos, decide(lookup), generator, saved, sky_rows(pos, sky))
 }
 
-fn finish(pos: ChunkPos, next: Next, generator: &ChunkGenerator, saved: &SavedBlocks) -> Acquired {
+/// Whether an unreadable sky row was logged at `warn` this run (later ones at `debug`: one
+/// damaged row would otherwise warn at every acquire of its column).
+static WARNED_SKY_ROWS: AtomicBool = AtomicBool::new(false);
+
+/// The stored sky rows of `pos`'s column from a sky load's answer: none without a database;
+/// an unreadable row is not worth a quarantine (it only darkens or lights the sky): the
+/// column's rows are ignored, with one `warn` a run; any other error is transient (acquire
+/// again).
+fn sky_rows(pos: ChunkPos, answer: Option<SkyAnswer>) -> Result<Vec<(ChunkPos, SkyRow)>, DbError> {
+    match answer {
+        None => Ok(Vec::new()),
+        Some(Ok(rows)) => Ok(rows
+            .into_iter()
+            .map(|(key, row)| (key.pos(), row))
+            .collect()),
+        Some(Err(error @ DbError::Corrupt { .. })) => {
+            if WARNED_SKY_ROWS.swap(true, Ordering::Relaxed) {
+                bevy::log::debug!(?pos, %error, "stored sky rows unreadable");
+            } else {
+                bevy::log::warn!(
+                    ?pos,
+                    %error,
+                    "stored sky rows unreadable: the generator's sky is used for their columns \
+                     (later ones logged at debug)"
+                );
+            }
+            Ok(Vec::new())
+        }
+        Some(Err(error)) => Err(error),
+    }
+}
+
+fn finish(
+    pos: ChunkPos,
+    next: Next,
+    generator: &ChunkGenerator,
+    saved: &SavedBlocks,
+    sky: Result<Vec<(ChunkPos, SkyRow)>, DbError>,
+) -> Acquired {
+    let rows = match (&next, sky) {
+        // A load that failed is retried (or quarantined) whatever the sky's answer.
+        (Next::Quarantine(_) | Next::Retry(_), _) => Vec::new(),
+        (_, Ok(rows)) => rows,
+        (_, Err(error)) => return Acquired::Retry(error),
+    };
     match next {
         Next::Generate => match generate(generator, pos) {
             Ok((chunk, message)) => {
@@ -254,10 +337,12 @@ fn finish(pos: ChunkPos, next: Next, generator: &ChunkGenerator, saved: &SavedBl
                     parts: None,
                 };
                 let supports = saved.scan(&cells, true);
+                let sky = saved.sky(&cells, pos, generator, rows);
                 Acquired::Generated {
                     chunk: cells.blocks,
                     message,
                     supports,
+                    sky,
                 }
             }
             Err(error) => Acquired::Failed(error),
@@ -267,11 +352,13 @@ fn finish(pos: ChunkPos, next: Next, generator: &ChunkGenerator, saved: &SavedBl
             match restore(pos, stored, saved) {
                 Ok((chunk, message)) => {
                     let supports = saved.scan(&chunk, false);
+                    let sky = saved.sky(&chunk, pos, generator, rows);
                     Acquired::Loaded {
                         chunk,
                         message,
                         journal_rows,
                         supports,
+                        sky,
                     }
                 }
                 Err(error) => Acquired::Quarantined(UnreadableChunk::Restore(error)),

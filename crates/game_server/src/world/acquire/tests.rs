@@ -12,7 +12,7 @@ use game_voxel::{BlockId, Cell, ChunkPos, ChunkRevision, ChunkStorage, LocalPos}
 
 use super::{
     Acquired, ChunkCells, Next, RestoreError, SavedBlocks, UnreadableChunk, acquire_blocking,
-    decide, restore,
+    decide, finish, restore, sky_rows,
 };
 use crate::test_support::{TempDir, uniform_checkpoint};
 use crate::world::ChunkGenerator;
@@ -345,4 +345,59 @@ fn a_saved_chunk_is_loaded_an_unreadable_one_quarantined_and_neither_is_generate
         "the never-saved chunk was"
     );
     writer.shutdown().unwrap();
+}
+
+/// ADR 0042 step L5: a sky load that failed for a while is acquired again, never generated
+/// without its rows; an unreadable row is ignored (the chunk still loads); rows read come with
+/// the chunk.
+#[test]
+fn a_sky_answer_is_retried_ignored_or_carried() {
+    use game_persistence::SkyRow;
+    use game_voxel::ColumnMask;
+
+    let generator = ChunkGenerator::from_fn(|_| ChunkStorage::Uniform(BlockId::AIR));
+    let pos = ChunkPos::new(0, 0, 0);
+    let above = ChunkPos::new(0, 1, 0);
+    let row = SkyRow {
+        columns: ColumnMask::FULL,
+        generated: ColumnMask::EMPTY,
+    };
+    let acquired = |answer| {
+        finish(
+            pos,
+            Next::Generate,
+            &generator,
+            &SavedBlocks::Any,
+            sky_rows(pos, answer),
+        )
+    };
+    assert!(matches!(
+        acquired(Some(Err(DbError::Closed))),
+        Acquired::Retry(DbError::Closed)
+    ));
+    let corrupt = DbError::Corrupt {
+        table: "chunk_sky",
+        detail: "a mask of 3 bytes".to_owned(),
+    };
+    assert!(matches!(
+        acquired(Some(Err(corrupt))),
+        Acquired::Generated { sky, .. } if sky.rows.is_empty()
+    ));
+    let read = vec![(ChunkKey::of(above).unwrap(), row)];
+    assert!(matches!(
+        acquired(Some(Ok(read))),
+        Acquired::Generated { sky, .. } if sky.rows == vec![(above, row)]
+    ));
+    assert!(matches!(acquired(None), Acquired::Generated { .. }));
+    // A load that failed is retried whatever the sky said.
+    assert!(matches!(
+        finish(
+            pos,
+            Next::Retry(DbError::Closed),
+            &generator,
+            &SavedBlocks::Any,
+            sky_rows(pos, Some(Ok(Vec::new()))),
+        ),
+        Acquired::Retry(_)
+    ));
 }

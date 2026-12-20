@@ -7,14 +7,15 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use game_persistence::{ChunkLoads, DbError};
-use game_sim::VoxelWorld;
-use game_voxel::{BlockPos, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos, SupportScan};
+use game_sim::{Blocks, VoxelWorld};
+use game_voxel::{BlockPos, ChunkPos, ColumnMask, SUB_BLOCK_UNITS, SubBlockPos, SupportScan};
 use game_worldgen::WorldGenerator;
 
 use super::acquire::{Acquired, UnreadableChunk, acquire_blocking};
 use super::acquire::{ChunkCells, SavedBlocks};
-use super::generation::GenerationError;
+use super::generation::{GenerationError, world_blockers};
 use super::prefill::cylinder;
+use super::sky::{ServerSky, SkyFacts};
 use super::{ChunkGenerator, ChunkMessages, ChunkResidency, ChunkSaves};
 
 /// Block column players spawn on: the world origin.
@@ -56,6 +57,9 @@ pub struct ServerWorld {
     /// The support checks each spawn chunk owes (ADR 0038), in `ChunkPos` order: caught up in
     /// the first ticks.
     pub supports: Vec<(ChunkPos, SupportScan)>,
+    /// What each spawn chunk tells the sky (ADR 0042 step L5), in `ChunkPos` order: given to
+    /// the [`ServerSky`] when the world goes into the app.
+    pub sky: Vec<(ChunkPos, SkyFacts)>,
 }
 
 /// The spawn point: on top of the generated column [`SPAWN_COLUMN`], at the centre of the
@@ -124,45 +128,51 @@ impl ServerWorld {
         let mut messages = BTreeMap::new();
         let mut on_disk = Vec::new();
         let mut supports = Vec::new();
+        let mut sky = Vec::new();
         let area = spawn_area(feet.block().chunk(), pregen_radius);
         for &pos in &area {
-            let (chunk, message, owed) = match acquire_blocking(pos, loads, &generator, saved) {
-                Acquired::Generated {
-                    chunk,
-                    message,
-                    supports,
-                } => (
-                    ChunkCells {
-                        blocks: chunk,
-                        parts: None,
-                    },
-                    message,
-                    supports,
-                ),
-                Acquired::Loaded {
-                    chunk,
-                    message,
-                    journal_rows,
-                    supports,
-                } => {
-                    on_disk.push((pos, journal_rows));
-                    (chunk, message, supports)
-                }
-                Acquired::Failed(error) => {
-                    return Err(SpawnAreaError::Generation { pos, error });
-                }
-                Acquired::Quarantined(error) => {
-                    return Err(SpawnAreaError::Unreadable { pos, error });
-                }
-                Acquired::Retry(error) => {
-                    return Err(SpawnAreaError::Load { pos, error });
-                }
-            };
+            let (chunk, message, owed, facts) =
+                match acquire_blocking(pos, loads, &generator, saved) {
+                    Acquired::Generated {
+                        chunk,
+                        message,
+                        supports,
+                        sky,
+                    } => (
+                        ChunkCells {
+                            blocks: chunk,
+                            parts: None,
+                        },
+                        message,
+                        supports,
+                        sky,
+                    ),
+                    Acquired::Loaded {
+                        chunk,
+                        message,
+                        journal_rows,
+                        supports,
+                        sky,
+                    } => {
+                        on_disk.push((pos, journal_rows));
+                        (chunk, message, supports, sky)
+                    }
+                    Acquired::Failed(error) => {
+                        return Err(SpawnAreaError::Generation { pos, error });
+                    }
+                    Acquired::Quarantined(error) => {
+                        return Err(SpawnAreaError::Unreadable { pos, error });
+                    }
+                    Acquired::Retry(error) => {
+                        return Err(SpawnAreaError::Load { pos, error });
+                    }
+                };
             messages.insert(pos, message);
             chunk.insert_into(&mut voxels, pos);
             if !owed.is_empty() {
                 supports.push((pos, owed));
             }
+            sky.push((pos, facts));
         }
         Ok(Self {
             voxels,
@@ -172,6 +182,7 @@ impl ServerWorld {
             spawn_area: area.into_iter().collect(),
             on_disk,
             supports,
+            sky,
         })
     }
 
@@ -212,8 +223,27 @@ impl ServerWorld {
                 waiting, "support checks owed by the spawn area: caught up in the first ticks"
             );
         }
-        app.insert_resource(self.voxels)
-            .insert_resource(self.messages)
+        // The spawn chunks' masks: every one in first, whatever the order (each arrival sets
+        // the loaded chunks below it). Blockers the acquire could not compute (no registry:
+        // tests) are read from the app's `Blocks`.
+        let mut messages = self.messages;
+        let mut sky = ServerSky::default();
+        {
+            let registry = app.world().get_resource::<Blocks>().map(|blocks| &blocks.0);
+            for (pos, facts) in self.sky {
+                let blockers = facts.blockers.unwrap_or_else(|| {
+                    registry.map_or(ColumnMask::EMPTY, |registry| {
+                        world_blockers(&self.voxels, registry, pos)
+                    })
+                });
+                sky.integrate(pos, blockers, facts, &mut messages);
+            }
+        }
+        // Nobody holds a chunk yet: nothing to tell.
+        sky.take_changes();
+        app.insert_resource(sky)
+            .insert_resource(self.voxels)
+            .insert_resource(messages)
             .insert_resource(self.spawn)
             .insert_resource(self.generator)
             .insert_resource(ChunkResidency::pinned(self.spawn_area));

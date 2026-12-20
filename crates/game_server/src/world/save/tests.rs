@@ -1075,3 +1075,53 @@ fn a_checkpoint_carries_the_second_layer_to_the_database_and_back() {
     assert_eq!(cells.parts.map(|layer| layer.get(local)), Some(BlockId(11)));
     writer.shutdown().unwrap();
 }
+
+/// A stored sky row (ADR 0042 step L5) rides the tick's batch, keeps its chunk unconfirmed
+/// until that batch is confirmed (review of L5c: as a journal row, whatever else the batch
+/// holds), counts as unsent, goes whole into a batch a full queue refused, and nothing is
+/// kept once the saves halted.
+#[test]
+fn a_sky_row_rides_the_batch_and_keeps_its_chunk_unconfirmed() {
+    use game_persistence::{SkyRow, SkyWrite};
+    use game_voxel::ColumnMask;
+
+    let pos = chunk_x(0);
+    let messages = messages_with(pos, 1, 0);
+    let mut saves = ChunkSaves::default();
+    saves.mark_on_disk(pos, 0);
+    let row = SkyRow {
+        columns: ColumnMask::FULL,
+        generated: ColumnMask::EMPTY,
+    };
+    saves.record_sky([(pos, Some(row))]);
+    assert!(saves.has_unsent());
+    assert!(saves.is_unconfirmed(pos));
+    saves.send_with(&messages, DUE_ONLY, |request| {
+        Err(SendError::Full(Box::new(request)))
+    });
+    assert!(saves.has_unsent(), "carried");
+    let mut sent = None;
+    saves.send_with(&messages, DUE_ONLY, |request| {
+        sent = Some(request);
+        Ok(RequestId(7))
+    });
+    match sent {
+        Some(Request::CommitTick(batch)) => assert_eq!(
+            batch.sky,
+            vec![SkyWrite {
+                chunk: ChunkKey::of(pos).unwrap(),
+                row: Some(row),
+            }]
+        ),
+        other => panic!("{other:?}"),
+    }
+    assert!(!saves.has_unsent());
+    assert!(saves.is_unconfirmed(pos));
+    assert!(saves.on_reply(&committed(7, &[])));
+    assert!(!saves.is_unconfirmed(pos));
+
+    saves.halt("test");
+    saves.record_sky([(chunk_x(1), None)]);
+    assert!(!saves.has_unsent());
+    assert!(!saves.is_unconfirmed(chunk_x(1)));
+}

@@ -5,20 +5,24 @@
 //! none after it, so a player is never saved in a world state that was not saved. The rows
 //! themselves are chunk types (`chunk/batch.rs`) and player types (`player/batch.rs`).
 
-use crate::chunk::{Checkpoint, JournalEdit};
+use crate::chunk::{Checkpoint, JournalEdit, SkyWrite};
 use crate::permission::PermissionChange;
 use crate::player::{NewPlayer, PlayerJoin, PlayerSave};
 
 /// What a tick saves, in the order it is written: new players first (anything citing a
 /// player comes after its row), then joins, the block edits in the order the server applied
 /// them, the checkpoints chosen for the tick (each holding the chunk's bytes at the end of the
-/// tick, every edit of the tick included), the player saves, then the permission changes.
+/// tick, every edit of the tick included), the stored sky columns, the player saves, then the
+/// permission changes.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct TickBatch {
     pub new_players: Vec<NewPlayer>,
     pub joins: Vec<PlayerJoin>,
     pub edits: Vec<JournalEdit>,
     pub checkpoints: Vec<Checkpoint>,
+    /// The chunks whose stored sky columns change (ADR 0042 step L5), at most one write per
+    /// chunk, written after the checkpoints.
+    pub sky: Vec<SkyWrite>,
     pub player_saves: Vec<PlayerSave>,
     /// Changes of players' roles and grants (step D5-5b), in the order the server made them,
     /// each with its audit row.
@@ -33,6 +37,7 @@ impl TickBatch {
             && self.joins.is_empty()
             && self.edits.is_empty()
             && self.checkpoints.is_empty()
+            && self.sky.is_empty()
             && self.player_saves.is_empty()
             && self.permissions.is_empty()
     }
