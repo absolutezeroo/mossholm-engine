@@ -93,7 +93,12 @@ mod tests {
             world.insert_chunk(ChunkPos::new(x, 0, 0), ChunkStorage::default());
         }
         for x in [-1, 0] {
-            light.arrive(ChunkPos::new(x, 0, 0), &WorldChunks(&world), &registry);
+            light.arrive(
+                ChunkPos::new(x, 0, 0),
+                game_voxel::ColumnMask::FULL,
+                &WorldChunks(&world),
+                &registry,
+            );
         }
         let hood = LightHood::collect(&light, ChunkPos::new(0, 0, 0));
         assert_eq!(hood.light_at(BlockPos::new(-1, 3, 3)), [0, 0, 0, 15]);

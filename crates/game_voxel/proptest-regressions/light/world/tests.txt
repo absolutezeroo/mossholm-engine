@@ -6,3 +6,4 @@
 # everyone who runs the test benefits from these saved cases.
 cc 474fe6e590161dd07e9dbe2345896d980fff23b3b1869a0f6c6e128f6bf90a31 # shrinks to events = [Arrive(3, 1525922106566205680), Change([1, 17, 15], 1)]
 cc 05668d3a48cba6f9950722ef4b44307ae7b2859b2b3853a065c1d3f8bdb7d72f # shrinks to events = [Arrive(2, 0), Arrive(0, 0), Leave(2)]
+cc 5669a47cfbd05dd51370e5cbf8520e76a534bca9c2ec66b6596053458f3db827 # shrinks to events = [Arrive(4, 0, 24860320875454), Arrive(0, 13100075840966245085, 2394343641054292914), Leave(4)]

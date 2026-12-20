@@ -1,36 +1,91 @@
-//! The client's light, kept per chunk (ADR 0042 amendment of 2026-12-20): computed once when a
-//! chunk arrives and changed only where blocks change, always equal to [`flood_light`] over
-//! the loaded chunks (a cell of a chunk not loaded counts as [`LightCell::BLOCKING`]).
+//! The client's light, kept per chunk (ADR 0042 and its amendments of 2026-12-20): computed
+//! once when a chunk arrives and changed only where blocks or the sky change, always equal to
+//! [`flood_light`] over the loaded chunks (a cell of a chunk not loaded counts as
+//! [`LightCell::BLOCKING`]) with the sky's sources.
 //!
-//! Three events change it: [`LightWorld::arrive`] (the chunk's emitters flood out, its
-//! neighbours' border light floods in: light only grows, since its cells were blocking while
-//! unknown), [`LightWorld::change`] (one cell's blocks changed: every cell whose light could
-//! have come through it is cleared, then the light that remains floods back, Starlight's
-//! decrease then increase), and [`LightWorld::leave`] (its cells become unknown: the light its
-//! neighbours received through it is cleared the same way). Only the block channels run until
-//! step L5 brings the open sky; the sky channel stays dark.
+//! A cell's **seed** is what it holds before anything spreads: its emission in the block
+//! channels; in the sky channel, 15 for a top cell of a held chunk whose chunk above is not
+//! held, in a column its open mask (the server's, step L5) says the sky reaches, unless the
+//! cell hides its top face. Below the top of a held stack the sky falls at 15 without loss.
+//!
+//! Events: [`LightWorld::arrive`] (the chunk's seeds and its neighbours' border light flood
+//! in; the sky falls down each open column at once, then only its shadow edges spread; the
+//! chunk below stops being a stack top), [`LightWorld::change`] (one cell changed: every cell
+//! whose light could have come through it is cleared, then the light that remains floods
+//! back, Starlight's decrease then increase), [`LightWorld::set_sky`] (a chunk's open mask
+//! changed: its top cells are seeded again) and [`LightWorld::leave`] (its cells become
+//! unknown: the light its neighbours received through it is cleared, and the chunk below
+//! becomes a stack top). A cell whose own seed explains its light is never cleared, so a
+//! stack top that takes over a column's sky costs nothing.
 //!
 //! [`flood_light`]: super::flood_light
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use super::region::{Light, LightCell, emission_channel, sent};
+use super::region::{Light, LightCell, SKY, emission_channel, sent};
 use super::{Emission, MAX_LIGHT_LEVEL};
 use crate::Cell;
-use crate::chunk::storage::ChunkStorage;
+use crate::chunk::columns::ColumnMask;
+use crate::chunk::storage::{BlockId, ChunkStorage};
 use crate::registry::BlockRegistry;
 use crate::spatial::coords::{BlockPos, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, LocalPos};
 use crate::spatial::raycast::Face;
 
-/// The channels the engine runs: red, green, blue (the sky waits for step L5).
-const BLOCK_CHANNELS: usize = 3;
+/// The channels: red, green, blue block light, then the sky.
+const CHANNELS: usize = 4;
+
+/// A chunk's side, in cells.
+const SIDE: usize = CHUNK_SIZE as usize;
+
+/// The highest local coordinate.
+const LAST: u16 = (CHUNK_SIZE - 1) as u16;
+
+/// A cell's top face bit and bottom face bit.
+const UP: u8 = 1 << Face::PosY as u8;
+const DOWN: u8 = 1 << Face::NegY as u8;
 
 /// Where the engine reads cells, one at a time: what light needs of each, `None` for a cell of
 /// a chunk not loaded. Tests and benches give cells directly; the game gives its chunks
 /// ([`ChunkSource`]) and the engine reads them a chunk at a time.
 pub trait CellSource {
     fn cell(&mut self, pos: BlockPos) -> Option<LightCell>;
+
+    /// Every cell of chunk `pos`; `None` when it is not loaded. Read one at a time unless the
+    /// source knows better.
+    fn chunk_cells(&mut self, pos: ChunkPos) -> Option<ChunkLightCells> {
+        LocalPos::all()
+            .map(|local| self.cell(pos.block(local)))
+            .collect::<Option<Vec<_>>>()
+            .map(ChunkLightCells::Each)
+    }
+}
+
+/// What light needs of every cell of a chunk: one cell everywhere, or each in storage order.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum ChunkLightCells {
+    Uniform(LightCell),
+    Each(Vec<LightCell>),
+}
+
+impl ChunkLightCells {
+    /// The cell at storage index `index`.
+    #[must_use]
+    pub fn get(&self, index: usize) -> Option<LightCell> {
+        match self {
+            Self::Uniform(cell) => (index < CHUNK_VOLUME).then_some(*cell),
+            Self::Each(cells) => cells.get(index).copied(),
+        }
+    }
+
+    /// The one cell of a uniform chunk.
+    #[must_use]
+    pub const fn uniform(&self) -> Option<LightCell> {
+        match self {
+            Self::Uniform(cell) => Some(*cell),
+            Self::Each(_) => None,
+        }
+    }
 }
 
 /// The blocks of a chunk as the engine reads them: its first layer and its second, if any
@@ -62,26 +117,86 @@ impl<'a> Reader<'a> {
             cache: Vec::with_capacity(27),
         }
     }
-}
 
-impl CellSource for Reader<'_> {
-    fn cell(&mut self, pos: BlockPos) -> Option<LightCell> {
-        let (chunk, local) = pos.split();
-        let found = match self.cache.iter().find(|(at, _)| *at == chunk) {
+    fn found(&mut self, chunk: ChunkPos) -> Option<ChunkCells<'a>> {
+        match self.cache.iter().find(|(at, _)| *at == chunk) {
             Some((_, found)) => *found,
             None => {
                 let found = self.chunks.chunk(chunk);
                 self.cache.push((chunk, found));
                 found
             }
-        }?;
+        }
+    }
+}
+
+impl CellSource for Reader<'_> {
+    fn cell(&mut self, pos: BlockPos) -> Option<LightCell> {
+        let (chunk, local) = pos.split();
+        let found = self.found(chunk)?;
         let cell = Cell {
             first: found.blocks.get(local),
             second: found
                 .seconds
-                .map_or(crate::BlockId::AIR, |seconds| seconds.get(local)),
+                .map_or(BlockId::AIR, |seconds| seconds.get(local)),
         };
         Some(light_cell(self.registry, cell))
+    }
+
+    /// One registry lookup per distinct block of the chunk (a few, through the palette), not
+    /// per cell; a mixed cell is read whole.
+    fn chunk_cells(&mut self, pos: ChunkPos) -> Option<ChunkLightCells> {
+        let found = self.found(pos)?;
+        let registry = self.registry;
+        // One block everywhere: one lookup.
+        if found.seconds.is_none()
+            && let Some(&[only]) = found.blocks.palette()
+        {
+            return Some(ChunkLightCells::Uniform(light_cell(
+                registry,
+                Cell::single(only),
+            )));
+        }
+        // A paletted chunk: one lookup per palette entry, then its indices read in order.
+        if found.seconds.is_none()
+            && let ChunkStorage::Paletted(paletted) = found.blocks
+        {
+            let table: Vec<LightCell> = paletted
+                .palette
+                .iter()
+                .map(|&id| light_cell(registry, Cell::single(id)))
+                .collect();
+            return Some(ChunkLightCells::Each(
+                (0..CHUNK_VOLUME)
+                    .map(|i| {
+                        table
+                            .get(paletted.read(i))
+                            .copied()
+                            .unwrap_or(LightCell::BLOCKING)
+                    })
+                    .collect(),
+            ));
+        }
+        let mut memo: Vec<(BlockId, LightCell)> = Vec::new();
+        Some(ChunkLightCells::Each(
+            LocalPos::all()
+                .map(|local| {
+                    let first = found.blocks.get(local);
+                    let second = found
+                        .seconds
+                        .map_or(BlockId::AIR, |seconds| seconds.get(local));
+                    if second != BlockId::AIR {
+                        return light_cell(registry, Cell { first, second });
+                    }
+                    if let Some((_, cell)) = memo.iter().find(|(id, _)| *id == first) {
+                        return *cell;
+                    }
+                    let cell = light_cell(registry, Cell::single(first));
+                    memo.push((first, cell));
+                    cell
+                })
+                .collect::<Vec<_>>(),
+        ))
     }
 }
 
@@ -112,6 +227,22 @@ enum Channel {
 }
 
 impl Channel {
+    /// The channel of these levels, one per cell in storage order: one level when they are
+    /// all the same.
+    fn from_levels(levels: &[u8]) -> Self {
+        let first = levels.first().copied().unwrap_or(0);
+        if levels.iter().all(|&level| level == first) {
+            return Self::Uniform(first);
+        }
+        let mut nibbles = Box::new([0_u8; CHUNK_VOLUME / 2]);
+        for (byte, pair) in nibbles.iter_mut().zip(levels.chunks(2)) {
+            let low = pair.first().copied().unwrap_or(0);
+            let high = pair.get(1).copied().unwrap_or(0);
+            *byte = low | high << 4;
+        }
+        Self::Nibbles(nibbles)
+    }
+
     fn get(&self, index: usize) -> u8 {
         match self {
             Self::Uniform(level) => *level,
@@ -162,12 +293,17 @@ impl Channel {
             *self = Self::Uniform(level);
         }
     }
+
+    /// Whether every cell is at `level` or above (only known of a uniform channel).
+    fn at_least(&self, level: u8) -> bool {
+        matches!(self, Self::Uniform(uniform) if *uniform >= level)
+    }
 }
 
 /// A chunk's light: its four channels (red, green, blue, sky).
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct ChunkLight {
-    channels: [Channel; 4],
+    channels: [Channel; CHANNELS],
 }
 
 impl ChunkLight {
@@ -185,7 +321,7 @@ impl ChunkLight {
             .map(|channel| channel.get(local.index()))
     }
 
-    /// The bytes it keeps for its channels (a uniform one counts as one byte).
+    /// The bytes it keeps for its channels (a uniform one counts as none).
     #[must_use]
     pub fn heap_bytes(&self) -> usize {
         self.channels
@@ -204,6 +340,12 @@ pub struct LightWorld {
     /// Shared with the mesh tasks as the blocks are: a write copies a chunk only while a task
     /// holds it (`Arc::make_mut`).
     chunks: BTreeMap<ChunkPos, Arc<ChunkLight>>,
+    /// Each held chunk's open mask: the columns the sky reaches above its top (step L5).
+    skies: BTreeMap<ChunkPos, ColumnMask>,
+    /// Each held chunk's shields: per face (`Face as usize`), its border cells that hide that
+    /// face, so no light enters them from across it (`face_uv` coordinates). A face shielded
+    /// whole is skipped at once.
+    shields: BTreeMap<ChunkPos, [ColumnMask; 6]>,
     /// The chunks the event in progress changed, compacted when it ends.
     touched: BTreeSet<ChunkPos>,
     /// The chunks whose padded sample (the chunk and one cell beyond) holds a cell whose light
@@ -213,6 +355,85 @@ pub struct LightWorld {
 
 /// Cells to raise, one list per level (drained from 15 down).
 type Buckets = [Vec<BlockPos>; 16];
+
+/// The storage index of local cell (x, y, z).
+const fn index(x: usize, y: usize, z: usize) -> usize {
+    x + z * SIDE + y * SIDE * SIDE
+}
+
+/// A border cell's place on face `face`, as two coordinates of a [`ColumnMask`].
+const fn face_uv(face: Face, local: LocalPos) -> (u16, u16) {
+    match face {
+        Face::NegX | Face::PosX => (local.z(), local.y()),
+        Face::NegY | Face::PosY => (local.x(), local.z()),
+        Face::NegZ | Face::PosZ => (local.x(), local.y()),
+    }
+}
+
+/// Whether `local` lies on face `face` of its chunk.
+const fn on_face(face: Face, local: LocalPos) -> bool {
+    match face {
+        Face::NegX => local.x() == 0,
+        Face::PosX => local.x() == LAST,
+        Face::NegY => local.y() == 0,
+        Face::PosY => local.y() == LAST,
+        Face::NegZ => local.z() == 0,
+        Face::PosZ => local.z() == LAST,
+    }
+}
+
+/// The cell of the neighbouring chunk across `face` that touches border cell `local`.
+fn across(face: Face, local: LocalPos) -> LocalPos {
+    let (x, y, z) = (local.x(), local.y(), local.z());
+    let (x, y, z) = match face {
+        Face::NegX => (LAST, y, z),
+        Face::PosX => (0, y, z),
+        Face::NegY => (x, LAST, z),
+        Face::PosY => (x, 0, z),
+        Face::NegZ => (x, y, LAST),
+        Face::PosZ => (x, y, 0),
+    };
+    LocalPos::new(x, y, z).unwrap_or(local)
+}
+
+/// The most a cell at `level` sends across `face` in `channel`: 15 falling in the sky, one
+/// less otherwise.
+const fn most_sent(channel: usize, face: Face, level: u8) -> u8 {
+    if channel == SKY && matches!(face, Face::NegY) && level == MAX_LIGHT_LEVEL {
+        level
+    } else {
+        level.saturating_sub(1)
+    }
+}
+
+/// The shields of a chunk whose cells are `cells` (storage order): its border cells only.
+fn shields_of(cells: &ChunkLightCells) -> [ColumnMask; 6] {
+    if let Some(cell) = cells.uniform() {
+        return Face::ALL.map(|face| {
+            if cell.occludes & (1 << face as u8) != 0 {
+                ColumnMask::FULL
+            } else {
+                ColumnMask::EMPTY
+            }
+        });
+    }
+    let mut shields = [ColumnMask::EMPTY; 6];
+    for face in Face::ALL {
+        let Some(shield) = shields.get_mut(face as usize) else {
+            continue;
+        };
+        for local in face_locals(face) {
+            if cells
+                .get(local.index())
+                .is_some_and(|cell| cell.occludes & (1 << face as u8) != 0)
+            {
+                let (u, v) = face_uv(face, local);
+                shield.insert(u, v);
+            }
+        }
+    }
+    shields
+}
 
 impl LightWorld {
     /// The light of chunk `pos`, if it is held.
@@ -231,6 +452,12 @@ impl LightWorld {
     #[must_use]
     pub fn contains(&self, pos: ChunkPos) -> bool {
         self.chunks.contains_key(&pos)
+    }
+
+    /// The open mask chunk `pos` was given, if it is held.
+    #[must_use]
+    pub fn sky(&self, pos: ChunkPos) -> Option<ColumnMask> {
+        self.skies.get(&pos).copied()
     }
 
     /// The chunks whose mesh reads a cell whose light changed since the last call (a chunk
@@ -264,6 +491,49 @@ impl LightWorld {
         light.channels.get(channel).map(|c| c.get(local.index()))
     }
 
+    fn channel(&self, pos: ChunkPos, channel: usize) -> Option<&Channel> {
+        self.chunks.get(&pos)?.channels.get(channel)
+    }
+
+    /// Whether held chunk `pos`'s face `face` is shielded whole (no light enters across it).
+    fn shielded_whole(&self, pos: ChunkPos, face: Face) -> bool {
+        self.shields
+            .get(&pos)
+            .and_then(|shields| shields.get(face as usize))
+            .is_some_and(|shield| *shield == ColumnMask::FULL)
+    }
+
+    /// Whether border cell `cell` of a held chunk hides face `face` (light from across it does
+    /// not enter).
+    fn shielded(&self, cell: BlockPos, face: Face) -> bool {
+        let (chunk, local) = cell.split();
+        let (u, v) = face_uv(face, local);
+        self.shields
+            .get(&chunk)
+            .and_then(|shields| shields.get(face as usize))
+            .is_some_and(|shield| shield.contains(u, v))
+    }
+
+    /// Keeps the shields of `pos`'s chunk in step with its cell `cell`.
+    fn reshield(&mut self, pos: BlockPos, cell: LightCell) {
+        let (chunk, local) = pos.split();
+        let Some(shields) = self.shields.get_mut(&chunk) else {
+            return;
+        };
+        for face in Face::ALL {
+            if on_face(face, local)
+                && let Some(shield) = shields.get_mut(face as usize)
+            {
+                let (u, v) = face_uv(face, local);
+                if cell.occludes & (1 << face as u8) != 0 {
+                    shield.insert(u, v);
+                } else {
+                    shield.remove(u, v);
+                }
+            }
+        }
+    }
+
     fn set_level(&mut self, pos: BlockPos, channel: usize, level: u8) {
         let (chunk, local) = pos.split();
         // Read first: a chunk a mesh task holds is copied only for a real change.
@@ -281,10 +551,9 @@ impl LightWorld {
         self.touched.insert(chunk);
         // Every chunk whose padded sample holds the cell: its own, and those across each
         // border it lies on.
-        let last = (CHUNK_SIZE - 1) as u16;
         let reach = |coordinate: u16| match coordinate {
             0 => -1..=0,
-            c if c == last => 0..=1,
+            LAST => 0..=1,
             _ => 0..=0,
         };
         for dy in reach(local.y()) {
@@ -294,6 +563,12 @@ impl LightWorld {
                 }
             }
         }
+    }
+
+    /// Records that every cell of chunk `pos` may have changed: its mesh and its 26
+    /// neighbours' read it.
+    fn changed_whole(&mut self, pos: ChunkPos) {
+        self.changed.extend(pos.neighbourhood());
     }
 
     /// Compacts every chunk the event changed.
@@ -313,10 +588,33 @@ impl LightWorld {
         }
     }
 
-    /// Chunk `pos` arrived, its blocks readable in `chunks`: its light flows out, its
-    /// neighbours' flows in. Already held: nothing. Not generic, so it runs at this crate's
-    /// optimisation level whatever the caller's.
-    pub fn arrive(&mut self, pos: ChunkPos, chunks: &dyn ChunkSource, registry: &BlockRegistry) {
+    /// What cell `pos` (holding `cell`) holds in `channel` before anything spreads: its
+    /// emission; in the sky, 15 for an open top cell of a stack top (module doc).
+    fn seed(&self, pos: BlockPos, cell: LightCell, channel: usize) -> u8 {
+        if channel != SKY {
+            return emission_channel(cell.emission, channel);
+        }
+        let (chunk, local) = pos.split();
+        let open = local.y() == LAST
+            && cell.occludes & UP == 0
+            && !self.chunks.contains_key(&chunk.offset(0, 1, 0))
+            && self
+                .skies
+                .get(&chunk)
+                .is_some_and(|mask| mask.contains(local.x(), local.z()));
+        if open { MAX_LIGHT_LEVEL } else { 0 }
+    }
+
+    /// Chunk `pos` arrived with open mask `sky`, its blocks readable in `chunks`: its light
+    /// flows out, its neighbours' flows in. Already held: nothing. Not generic, so it runs at
+    /// this crate's optimisation level whatever the caller's.
+    pub fn arrive(
+        &mut self,
+        pos: ChunkPos,
+        sky: ColumnMask,
+        chunks: &dyn ChunkSource,
+        registry: &BlockRegistry,
+    ) {
         // Most chunks hold no lamp: their palettes say so without reading 32,768 cells.
         let emits = |storage: &ChunkStorage| {
             storage
@@ -326,10 +624,11 @@ impl LightWorld {
         let scan = chunks
             .chunk(pos)
             .is_some_and(|found| emits(found.blocks) || found.seconds.is_some_and(emits));
-        self.arrive_with(pos, &mut Reader::new(chunks, registry), scan);
+        self.arrive_with(pos, sky, &mut Reader::new(chunks, registry), scan);
     }
 
-    /// The cell at `pos` changed from `old`, the chunks now hold the new one ([`Self::change_cells`]).
+    /// The cell at `pos` changed from `old`, the chunks now hold the new one
+    /// ([`Self::change_cells`]).
     pub fn change(
         &mut self,
         pos: BlockPos,
@@ -345,29 +644,41 @@ impl LightWorld {
         self.leave_cells(pos, &mut Reader::new(chunks, registry));
     }
 
-    /// Whether block channel `channel` of chunk `pos` is dark in every cell (one level, 0);
-    /// `None` when the chunk is not held.
-    fn dark(&self, pos: ChunkPos, channel: usize) -> Option<bool> {
-        let light = self.chunks.get(&pos)?;
-        Some(matches!(
-            light.channels.get(channel),
-            Some(Channel::Uniform(0))
-        ))
+    /// Chunk `pos`'s open mask is now `sky` ([`Self::set_sky_cells`]).
+    pub fn set_sky(
+        &mut self,
+        pos: ChunkPos,
+        sky: ColumnMask,
+        chunks: &dyn ChunkSource,
+        registry: &BlockRegistry,
+    ) {
+        self.set_sky_cells(pos, sky, &mut Reader::new(chunks, registry));
     }
 
     /// [`Self::arrive`] reading cells one at a time (tests, benches).
-    pub fn arrive_cells(&mut self, pos: ChunkPos, source: &mut impl CellSource) {
-        self.arrive_with(pos, source, true);
+    pub fn arrive_cells(&mut self, pos: ChunkPos, sky: ColumnMask, source: &mut impl CellSource) {
+        self.arrive_with(pos, sky, source, true);
     }
 
     /// [`Self::arrive_cells`], its cells read for emitters only when `scan` (the caller knows
     /// none emits otherwise).
-    fn arrive_with(&mut self, pos: ChunkPos, source: &mut impl CellSource, scan: bool) {
+    fn arrive_with(
+        &mut self,
+        pos: ChunkPos,
+        sky: ColumnMask,
+        source: &mut impl CellSource,
+        scan: bool,
+    ) {
         if self.chunks.contains_key(&pos) {
             return;
         }
         self.chunks.insert(pos, Arc::new(ChunkLight::dark()));
-        for channel in 0..BLOCK_CHANNELS {
+        self.skies.insert(pos, sky);
+        let cells = source.chunk_cells(pos);
+        if let Some(cells) = &cells {
+            self.shields.insert(pos, shields_of(cells));
+        }
+        for channel in 0..SKY {
             let mut buckets = Buckets::default();
             for local in LocalPos::all().filter(|_| scan) {
                 let cell = pos.block(local);
@@ -379,24 +690,293 @@ impl LightWorld {
                     push(&mut buckets, cell, seed);
                 }
             }
-            // The border cells of held neighbours send their light in (a neighbour dark in this
-            // channel sends nothing: skipped whole).
-            for face in Face::ALL {
-                if self.dark(pos.adjacent(face), channel) != Some(false) {
+            self.inflow(pos, channel, &mut buckets);
+            self.increase(source, channel, &mut buckets);
+        }
+        if let Some(cells) = cells {
+            self.arrive_sky(pos, &cells, source);
+        }
+        // The chunk below is no longer a stack top: its sources there go, where the sky does
+        // not reach it through this chunk as well.
+        let below = pos.offset(0, -1, 0);
+        // Only a lit chunk below whose mask gave it sources can lose any.
+        let may_lose = self.chunks.contains_key(&below)
+            && !matches!(self.channel(below, SKY), Some(Channel::Uniform(0)))
+            && self.skies.get(&below).is_some_and(|mask| !mask.is_empty());
+        if may_lose {
+            let lost: Vec<BlockPos> = top_cells(below)
+                .filter(|&cell| {
+                    let beneath = self.level(cell, SKY).unwrap_or(0);
+                    if beneath == 0 {
+                        return false;
+                    }
+                    let above = Face::PosY.neighbor(cell);
+                    let still = match (source.cell(above), source.cell(cell)) {
+                        (Some(upper), Some(lower)) => sent(
+                            upper,
+                            lower,
+                            Face::NegY,
+                            SKY,
+                            self.level(above, SKY).unwrap_or(0),
+                        ),
+                        _ => 0,
+                    };
+                    still < beneath
+                })
+                .collect();
+            self.reseed(lost, SKY, source);
+        }
+        self.compact_touched();
+    }
+
+    /// The border cells of held neighbours send their light into chunk `pos` (a neighbour dark
+    /// in this channel sends nothing; one no brighter than a chunk at one level cannot raise
+    /// it: skipped whole).
+    fn inflow(&mut self, pos: ChunkPos, channel: usize, buckets: &mut Buckets) {
+        let Some(here) = self.chunks.get(&pos).cloned() else {
+            return;
+        };
+        let Some(here_channel) = here.channels.get(channel) else {
+            return;
+        };
+        let shields = self.shields.get(&pos).copied().unwrap_or_default();
+        for face in Face::ALL {
+            let beyond = pos.adjacent(face);
+            let Some(there) = self.chunks.get(&beyond).cloned() else {
+                continue;
+            };
+            let Some(there_channel) = there.channels.get(channel) else {
+                continue;
+            };
+            match there_channel {
+                Channel::Uniform(0) => continue,
+                Channel::Uniform(level) if here_channel.at_least(*level) => continue,
+                _ => {}
+            }
+            let shield = shields.get(face as usize).copied().unwrap_or_default();
+            if shield == ColumnMask::FULL {
+                continue;
+            }
+            // Light coming in crosses the face the other way.
+            let inward = face.opposite();
+            for local in face_locals(face) {
+                let (u, v) = face_uv(face, local);
+                if shield.contains(u, v) {
                     continue;
                 }
-                for cell in face_cells(pos, face) {
-                    let beyond = face.neighbor(cell);
-                    if let Some(level) = self.level(beyond, channel)
-                        && level > 0
-                    {
-                        push(&mut buckets, beyond, level);
+                let from = across(face, local);
+                let level = there_channel.get(from.index());
+                if level == 0
+                    || here_channel.get(local.index()) >= most_sent(channel, inward, level)
+                {
+                    continue;
+                }
+                push(buckets, beyond.block(from), level);
+            }
+        }
+    }
+
+    /// The sky of a chunk that just arrived: 15 down every column the sky enters at its top
+    /// (from a held chunk above, or its open mask when none is held), in one pass over its
+    /// cells; then only the shadow edges and the borders spread.
+    fn arrive_sky(&mut self, pos: ChunkPos, cells: &ChunkLightCells, source: &mut impl CellSource) {
+        let above = pos.offset(0, 1, 0);
+        let above_held = self.chunks.contains_key(&above);
+        let mask = self.skies.get(&pos).copied().unwrap_or_default();
+        // Where the sky enters each column at the top: from the held chunk above (its bottom
+        // cell at 15, not hiding its bottom face: its shield says), else from the open mask.
+        let upper = above_held
+            .then(|| self.chunks.get(&above).cloned())
+            .flatten();
+        let upper_shield = self
+            .shields
+            .get(&above)
+            .and_then(|shields| shields.get(Face::NegY as usize))
+            .copied()
+            .unwrap_or_default();
+        let enters = |x: usize, z: usize, top: LightCell| {
+            let (lx, lz) = (x as u16, z as u16);
+            if top.occludes & UP != 0 {
+                return false;
+            }
+            match &upper {
+                Some(upper) => {
+                    upper
+                        .channels
+                        .get(SKY)
+                        .is_some_and(|c| c.get(index(x, 0, z)) == MAX_LIGHT_LEVEL)
+                        && !upper_shield.contains(lx, lz)
+                }
+                None => !above_held && mask.contains(lx, lz),
+            }
+        };
+        // One cell everywhere, falling through, the sky entering every column: all at 15.
+        let all_enter = cells.uniform().is_some_and(|only| {
+            only.occludes & (UP | DOWN) == 0
+                && (0..SIDE).all(|z| (0..SIDE).all(|x| enters(x, z, only)))
+        });
+        // An array only when not all lit (the edges inside read it).
+        let mut sky = if all_enter {
+            vec![MAX_LIGHT_LEVEL]
+        } else {
+            vec![0; CHUNK_VOLUME]
+        };
+        // Per column (x + 32 z), the lowest lit cell: `SIDE` when the sky does not enter it;
+        // every cell from there to the top is at 15, every cell below dark.
+        let mut stops = vec![if all_enter { 0 } else { SIDE }; SIDE * SIDE];
+        for z in (0..SIDE).filter(|_| !all_enter) {
+            for x in 0..SIDE {
+                let Some(top) = cells.get(index(x, SIDE - 1, z)) else {
+                    continue;
+                };
+                if !enters(x, z, top) {
+                    continue;
+                }
+                let mut y = SIDE - 1;
+                loop {
+                    if let Some(level) = sky.get_mut(index(x, y, z)) {
+                        *level = MAX_LIGHT_LEVEL;
+                    }
+                    if let Some(stop) = stops.get_mut(x + z * SIDE) {
+                        *stop = y;
+                    }
+                    if y == 0 {
+                        break;
+                    }
+                    let (here, below) = (cells.get(index(x, y, z)), cells.get(index(x, y - 1, z)));
+                    let falls = matches!((here, below), (Some(here), Some(below))
+                        if here.occludes & DOWN == 0 && below.occludes & UP == 0);
+                    if !falls {
+                        break;
+                    }
+                    y -= 1;
+                }
+            }
+        }
+        let filled = if all_enter {
+            Channel::Uniform(MAX_LIGHT_LEVEL)
+        } else {
+            Channel::from_levels(&sky)
+        };
+        let lit = !matches!(filled, Channel::Uniform(0));
+        if let Some(light) = self.chunks.get_mut(&pos) {
+            Arc::make_mut(light).channels[SKY] = filled;
+        }
+        if lit {
+            self.changed_whole(pos);
+        }
+        let mut buckets = Buckets::default();
+        // The faces across which light may still raise a held neighbour: one already lit at
+        // the most this chunk can send (15 falling down, 14 elsewhere) takes nothing.
+        let opens = Face::ALL.map(|face| {
+            let most = if face == Face::NegY {
+                MAX_LIGHT_LEVEL
+            } else {
+                MAX_LIGHT_LEVEL - 1
+            };
+            let beyond = pos.adjacent(face);
+            self.channel(beyond, SKY)
+                .is_some_and(|there| !there.at_least(most))
+                && !self.shielded_whole(beyond, face.opposite())
+        });
+        let open = |face: Face| opens[face as usize];
+        // A chunk lit evenly has no edge inside: only its borders may send light on.
+        let even = !matches!(self.channel(pos, SKY), Some(Channel::Nibbles(_)));
+        // Across each open face: the neighbour's light there and its shield facing this chunk.
+        let beyond: [Option<Arc<ChunkLight>>; 6] =
+            Face::ALL.map(|face| self.chunks.get(&pos.adjacent(face)).cloned());
+        let beyond_shield: [ColumnMask; 6] = Face::ALL.map(|face| {
+            self.shields
+                .get(&pos.adjacent(face))
+                .and_then(|shields| shields.get(face.opposite() as usize))
+                .copied()
+                .unwrap_or_default()
+        });
+        // Whether border cell `local` (at `level`, holding `cell`) may still raise the cell
+        // across `face`.
+        let sends_out = |face: Face, local: LocalPos, level: u8, cell: LightCell| {
+            if !open(face) || cell.occludes & (1 << face as u8) != 0 {
+                return false;
+            }
+            let (u, v) = face_uv(face, local);
+            if beyond_shield
+                .get(face as usize)
+                .is_some_and(|shield| shield.contains(u, v))
+            {
+                return false;
+            }
+            let there = beyond
+                .get(face as usize)
+                .and_then(Option::as_ref)
+                .and_then(|light| light.channels.get(SKY))
+                .map_or(MAX_LIGHT_LEVEL, |c| c.get(across(face, local).index()));
+            there < most_sent(SKY, face, level)
+        };
+        // Inside: a lit cell beside a dark one that can take its light spreads (the shadow
+        // edges): only where a neighbouring column stops higher, under an overhang, so the
+        // columns' stops give them without reading every cell.
+        let stop = |x: usize, z: usize| stops.get(x + z * SIDE).copied().unwrap_or(SIDE);
+        let sideways: [(Face, i32, i32); 4] = [
+            (Face::NegX, -1, 0),
+            (Face::PosX, 1, 0),
+            (Face::NegZ, 0, -1),
+            (Face::PosZ, 0, 1),
+        ];
+        for z in (0..SIDE).filter(|_| !even) {
+            for x in 0..SIDE {
+                let here = stop(x, z);
+                for &(face, dx, dz) in &sideways {
+                    let (nx, nz) = (x as i32 + dx, z as i32 + dz);
+                    if !(0..SIDE as i32).contains(&nx) || !(0..SIDE as i32).contains(&nz) {
+                        continue;
+                    }
+                    let (nx, nz) = (nx as usize, nz as usize);
+                    // Lit here, dark there: the heights from this stop to that one.
+                    for y in here..stop(nx, nz) {
+                        let (Some(cell), Some(next)) =
+                            (cells.get(index(x, y, z)), cells.get(index(nx, y, nz)))
+                        else {
+                            continue;
+                        };
+                        if cell.occludes & (1 << face as u8) == 0
+                            && next.occludes & (1 << face.opposite() as u8) == 0
+                            && let Some(local) = LocalPos::new(x as u16, y as u16, z as u16)
+                        {
+                            push(&mut buckets, pos.block(local), MAX_LIGHT_LEVEL);
+                        }
                     }
                 }
             }
-            self.increase(source, channel, &mut buckets);
         }
-        self.compact_touched();
+        // On the borders: lit cells toward a neighbour they can still raise.
+        for face in Face::ALL.into_iter().filter(|&face| !even && open(face)) {
+            for local in face_locals(face) {
+                let level = sky.get(local.index()).copied().unwrap_or(0);
+                if level > 0
+                    && cells
+                        .get(local.index())
+                        .is_some_and(|cell| sends_out(face, local, level, cell))
+                {
+                    push(&mut buckets, pos.block(local), level);
+                }
+            }
+        }
+        if even && sky.first().is_some_and(|&level| level > 0) {
+            let level = sky.first().copied().unwrap_or(0);
+            for face in Face::ALL.into_iter().filter(|&face| open(face)) {
+                for local in face_locals(face) {
+                    if cells
+                        .get(local.index())
+                        .is_some_and(|cell| sends_out(face, local, level, cell))
+                    {
+                        push(&mut buckets, pos.block(local), level);
+                    }
+                }
+            }
+        }
+        // Out of the chunk: what the neighbours send in.
+        self.inflow(pos, SKY, &mut buckets);
+        self.increase(source, SKY, &mut buckets);
     }
 
     /// The cell at `pos` changed from `old` to what `source` now reads there: every cell
@@ -412,7 +992,8 @@ impl LightWorld {
         if new == old {
             return;
         }
-        for channel in 0..BLOCK_CHANNELS {
+        self.reshield(pos, new);
+        for channel in 0..CHANNELS {
             let mut buckets = Buckets::default();
             let mut removal = Vec::new();
             let before = self.level(pos, channel).unwrap_or(0);
@@ -428,7 +1009,7 @@ impl LightWorld {
             );
             self.decrease(source, channel, removal, &mut buckets);
             // Its own light, and its neighbours' into it.
-            let seed = emission_channel(new.emission, channel);
+            let seed = self.seed(pos, new, channel);
             if seed > self.level(pos, channel).unwrap_or(0) {
                 self.set_level(pos, channel, seed);
                 push(&mut buckets, pos, seed);
@@ -446,26 +1027,79 @@ impl LightWorld {
         self.compact_touched();
     }
 
-    /// Chunk `pos` leaves; call it while `source` still reads its blocks. The light its
-    /// neighbours received through it is cleared and what remains floods back.
-    pub fn leave_cells(&mut self, pos: ChunkPos, source: &mut impl CellSource) {
-        if !self.chunks.contains_key(&pos) {
+    /// Chunk `pos`'s open mask is now `sky`: its top cells are seeded again, when it is a
+    /// stack top (with a held chunk above, the mask seeds nothing). Not held: nothing.
+    pub fn set_sky_cells(&mut self, pos: ChunkPos, sky: ColumnMask, source: &mut impl CellSource) {
+        let Some(old) = self.skies.get(&pos).copied() else {
+            return;
+        };
+        if old == sky {
             return;
         }
-        let mut removals: Vec<(usize, Vec<(BlockPos, u8)>)> = Vec::new();
-        let mut all_buckets: Vec<Buckets> = Vec::new();
-        for channel in 0..BLOCK_CHANNELS {
+        self.skies.insert(pos, sky);
+        if self.chunks.contains_key(&pos.offset(0, 1, 0)) {
+            return;
+        }
+        let differ: Vec<BlockPos> = top_cells(pos)
+            .filter(|cell| {
+                let (_, local) = cell.split();
+                old.contains(local.x(), local.z()) != sky.contains(local.x(), local.z())
+            })
+            .collect();
+        self.reseed(differ, SKY, source);
+        self.compact_touched();
+    }
+
+    /// Chunk `pos` leaves; call it while `source` still reads its blocks. The light its
+    /// neighbours received through it is cleared and what remains floods back; the chunk below
+    /// becomes a stack top.
+    pub fn leave_cells(&mut self, pos: ChunkPos, source: &mut impl CellSource) {
+        // Out first: the seeds the clearing reads are those of the world without it.
+        let Some(gone) = self.chunks.remove(&pos) else {
+            return;
+        };
+        self.skies.remove(&pos);
+        for channel in 0..CHANNELS {
+            // A chunk dark in a channel neither lit nor let through anything there.
+            if gone
+                .channels
+                .get(channel)
+                .is_none_or(|c| matches!(c, Channel::Uniform(0)))
+            {
+                continue;
+            }
             let mut removal = Vec::new();
             let mut buckets = Buckets::default();
-            // A chunk dark in this channel neither lit nor let through anything there.
-            let dark = self.dark(pos, channel) == Some(true);
-            for face in Face::ALL.into_iter().filter(|_| !dark) {
+            for face in Face::ALL {
+                let beyond = pos.adjacent(face);
+                // Nothing came through to a dark neighbour, nor to one shielded whole, nor to
+                // one lit beyond what this chunk could send it (15 falling, 14 elsewhere).
+                let most = if channel == SKY && face == Face::NegY {
+                    MAX_LIGHT_LEVEL
+                } else {
+                    MAX_LIGHT_LEVEL - 1
+                };
+                let untouched = match self.channel(beyond, channel) {
+                    None | Some(Channel::Uniform(0)) => true,
+                    Some(Channel::Uniform(there)) => *there > most,
+                    Some(Channel::Nibbles(_)) => false,
+                };
+                if untouched || self.shielded_whole(beyond, face.opposite()) {
+                    continue;
+                }
                 for cell in face_cells(pos, face) {
-                    let (Some(inside), Some(level)) =
-                        (source.cell(cell), self.level(cell, channel))
-                    else {
+                    let (_, local) = cell.split();
+                    let level = gone.get(local)[channel];
+                    let next = face.neighbor(cell);
+                    if level == 0 || self.shielded(next, face.opposite()) {
+                        continue;
+                    }
+                    let Some(inside) = source.cell(cell) else {
                         continue;
                     };
+                    // Only the clearing: what floods back comes from the cleared cells'
+                    // other neighbours, pushed by the decrease.
+                    let mut ignored = Buckets::default();
                     self.clear_from(
                         cell,
                         inside,
@@ -474,20 +1108,84 @@ impl LightWorld {
                         channel,
                         source,
                         &mut removal,
-                        &mut buckets,
+                        &mut ignored,
                     );
+                    for (level, cells) in ignored.into_iter().enumerate() {
+                        if level > 0 && removal.last().is_some_and(|(at, _)| *at == next) {
+                            for cell in cells {
+                                push(&mut buckets, cell, u8::try_from(level).unwrap_or(0));
+                            }
+                        }
+                    }
                 }
             }
-            removals.push((channel, removal));
-            all_buckets.push(buckets);
-        }
-        self.chunks.remove(&pos);
-        for ((channel, removal), mut buckets) in removals.into_iter().zip(all_buckets) {
             self.decrease(source, channel, removal, &mut buckets);
             self.increase(source, channel, &mut buckets);
         }
+        // The chunk below takes the sky where its mask opens.
+        let below = pos.offset(0, -1, 0);
+        if self.chunks.contains_key(&below) {
+            let gained: Vec<BlockPos> = top_cells(below)
+                .filter(|&cell| {
+                    let seed = source
+                        .cell(cell)
+                        .map_or(0, |inside| self.seed(cell, inside, SKY));
+                    seed > self.level(cell, SKY).unwrap_or(0)
+                })
+                .collect();
+            self.reseed(gained, SKY, source);
+        }
+        self.shields.remove(&pos);
         self.touched.remove(&pos);
         self.compact_touched();
+    }
+
+    /// The seeds of `cells` changed in `channel` (the cells themselves did not): each one
+    /// whose light its old seed explained is cleared with what came through it, then every
+    /// seed and what remains flood back.
+    fn reseed(&mut self, cells: Vec<BlockPos>, channel: usize, source: &mut impl CellSource) {
+        if cells.is_empty() {
+            return;
+        }
+        let mut buckets = Buckets::default();
+        let mut removal = Vec::new();
+        let mut kept = Vec::with_capacity(cells.len());
+        for pos in cells {
+            let Some(cell) = source.cell(pos) else {
+                continue;
+            };
+            let before = self.level(pos, channel).unwrap_or(0);
+            if before > 0 {
+                self.set_level(pos, channel, 0);
+                self.clear_around(
+                    pos,
+                    cell,
+                    before,
+                    channel,
+                    source,
+                    &mut removal,
+                    &mut buckets,
+                );
+            }
+            kept.push((pos, cell));
+        }
+        self.decrease(source, channel, removal, &mut buckets);
+        for (pos, cell) in kept {
+            let seed = self.seed(pos, cell, channel);
+            if seed > self.level(pos, channel).unwrap_or(0) {
+                self.set_level(pos, channel, seed);
+                push(&mut buckets, pos, seed);
+            }
+            for face in Face::ALL {
+                let next = face.neighbor(pos);
+                if let Some(level) = self.level(next, channel)
+                    && level > 0
+                {
+                    push(&mut buckets, next, level);
+                }
+            }
+        }
+        self.increase(source, channel, &mut buckets);
     }
 
     /// Clears every face neighbour of `pos` whose light could have come from it (`cell`,
@@ -512,8 +1210,8 @@ impl LightWorld {
     }
 
     /// The neighbour of `pos` across `face`: cleared and queued for removal when its light
-    /// could have come from `pos` (`cell` at `level`), else queued to flood back. Its own
-    /// emission is put back at once.
+    /// could have come from `pos` (`cell` at `level`) and its own seed does not explain it,
+    /// else queued to flood back. A cleared cell's own seed is put back at once.
     #[expect(
         clippy::too_many_arguments,
         reason = "one step of the decrease, kept in one place"
@@ -536,11 +1234,11 @@ impl LightWorld {
         if there == 0 {
             return;
         }
+        let seed = self.seed(next, next_cell, channel);
         let could = sent(cell, next_cell, face, channel, level);
-        if could > 0 && there <= could {
+        if seed < there && could > 0 && there <= could {
             self.set_level(next, channel, 0);
             removal.push((next, there));
-            let seed = emission_channel(next_cell.emission, channel);
             if seed > 0 {
                 self.set_level(next, channel, seed);
                 push(buckets, next, seed);
@@ -578,9 +1276,19 @@ impl LightWorld {
                 };
                 for face in Face::ALL {
                     let next = face.neighbor(pos);
-                    let (Some(there), Some(next_cell)) =
-                        (self.level(next, channel), source.cell(next))
-                    else {
+                    let Some(there) = self.level(next, channel) else {
+                        continue;
+                    };
+                    // The most it could send: 15 falling, one less elsewhere.
+                    let most = if channel == SKY && face == Face::NegY && level == MAX_LIGHT_LEVEL {
+                        level
+                    } else {
+                        level - 1
+                    };
+                    if there >= most {
+                        continue;
+                    }
+                    let Some(next_cell) = source.cell(next) else {
                         continue;
                     };
                     let level = sent(cell, next_cell, face, channel, level);
@@ -602,21 +1310,30 @@ fn push(buckets: &mut Buckets, pos: BlockPos, level: u8) {
 
 /// The cells of chunk `pos` on its face `face`.
 fn face_cells(pos: ChunkPos, face: Face) -> impl Iterator<Item = BlockPos> {
-    let last = (CHUNK_SIZE - 1) as u16;
+    face_locals(face).map(move |local| pos.block(local))
+}
+
+/// The local cells of a chunk's face `face`.
+fn face_locals(face: Face) -> impl Iterator<Item = LocalPos> {
     let fixed = match face {
         Face::NegX | Face::NegY | Face::NegZ => 0,
-        Face::PosX | Face::PosY | Face::PosZ => last,
+        Face::PosX | Face::PosY | Face::PosZ => LAST,
     };
-    (0..=last).flat_map(move |a| {
-        (0..=last).filter_map(move |b| {
+    (0..=LAST).flat_map(move |a| {
+        (0..=LAST).filter_map(move |b| {
             let (x, y, z) = match face {
                 Face::NegX | Face::PosX => (fixed, a, b),
                 Face::NegY | Face::PosY => (a, fixed, b),
                 Face::NegZ | Face::PosZ => (a, b, fixed),
             };
-            LocalPos::new(x, y, z).map(|local| pos.block(local))
+            LocalPos::new(x, y, z)
         })
     })
+}
+
+/// The top layer of chunk `pos`.
+fn top_cells(pos: ChunkPos) -> impl Iterator<Item = BlockPos> {
+    face_cells(pos, Face::PosY)
 }
 
 #[cfg(test)]

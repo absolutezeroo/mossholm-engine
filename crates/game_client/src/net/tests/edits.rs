@@ -924,6 +924,8 @@ fn a_lamps_light_follows_it_on_every_client() {
             .resource::<crate::terrain::light::TerrainLight>()
             .0
             .light(above)
+            // The block channels: the sky's is the stack's own (ADR 0042 step L5).
+            .map(|light| [light[0], light[1], light[2]])
     };
     game.edit(
         0,
@@ -939,7 +941,7 @@ fn a_lamps_light_follows_it_on_every_client() {
     });
     // The opaque lamp sends its own light out of every face: 14 red one cell above.
     for i in 0..2 {
-        assert_eq!(light(&game, i), Some([14, 0, 0, 0]), "client {i}");
+        assert_eq!(light(&game, i), Some([14, 0, 0]), "client {i}");
     }
     for _ in 0..30 {
         game.step();
@@ -949,7 +951,7 @@ fn a_lamps_light_follows_it_on_every_client() {
         game.pending(0) == 0 && Game::block(&game.clients[1].0, cell) == Some(BlockId::AIR)
     });
     for i in 0..2 {
-        assert_eq!(light(&game, i), Some([0; 4]), "client {i}");
+        assert_eq!(light(&game, i), Some([0; 3]), "client {i}");
     }
 }
 
@@ -977,6 +979,8 @@ fn a_refused_lamps_light_goes_with_its_rollback() {
             .resource::<crate::terrain::light::TerrainLight>()
             .0
             .light(above)
+            // The block channels: the sky's is the stack's own (ADR 0042 step L5).
+            .map(|light| [light[0], light[1], light[2]])
     };
     game.edit(
         0,
@@ -992,12 +996,12 @@ fn a_refused_lamps_light_goes_with_its_rollback() {
         Some(lamp),
         "predicted"
     );
-    assert_eq!(light(&game), Some([0, 0, 14, 0]), "lit while predicted");
+    assert_eq!(light(&game), Some([0, 0, 14]), "lit while predicted");
     game.step_until(|game| game.pending(0) == 0);
     assert_eq!(
         Game::block(&game.clients[0].0, cell),
         Some(BlockId::AIR),
         "rolled back"
     );
-    assert_eq!(light(&game), Some([0; 4]), "its light went with it");
+    assert_eq!(light(&game), Some([0; 3]), "its light went with it");
 }

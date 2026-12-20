@@ -481,8 +481,13 @@ impl Arrivals<'_> {
                     None => self.world.insert_chunk(pos, chunk.blocks),
                 };
                 if !same {
-                    self.light
-                        .arrive(pos, &WorldChunks(&self.world), self.registry);
+                    self.light.arrive(
+                        pos,
+                        // Until the server sends each chunk's open mask (ADR 0042 step L5).
+                        game_voxel::ColumnMask::FULL,
+                        &WorldChunks(&self.world),
+                        self.registry,
+                    );
                 }
                 self.revisions.held.insert(pos, revision);
                 self.revisions.stale.remove(&pos);

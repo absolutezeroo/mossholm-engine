@@ -56,6 +56,9 @@ pub struct LightRegion {
     size: [usize; 3],
     cells: Vec<LightCell>,
     sky_above: Vec<bool>,
+    /// Cells the sky enters at 15 through their top face besides the region's open top (the
+    /// top of a held stack of chunks, step L5); empty: none.
+    sky_sources: Vec<bool>,
 }
 
 impl LightRegion {
@@ -75,7 +78,18 @@ impl LightRegion {
                 size,
                 cells,
                 sky_above,
+                sky_sources: Vec::new(),
             })
+    }
+
+    /// The region with `sources`, one flag per cell in its order: cells the sky enters at 15
+    /// through their top face (unless they hide it); `None` when the length is not the cells'.
+    #[must_use]
+    pub fn with_sky_sources(mut self, sources: Vec<bool>) -> Option<Self> {
+        (sources.len() == self.cells.len()).then(|| {
+            self.sky_sources = sources;
+            self
+        })
     }
 
     /// Its size, (x, y, z).
@@ -126,8 +140,9 @@ impl LightRegion {
         let [sx, sy, sz] = self.size;
         let layer = sx * sz;
         let top = index / layer + 1 == sy;
-        let open = self.sky_above.get(index % layer).copied().unwrap_or(false);
-        if top && open && cell.occludes & (1 << Face::PosY as u8) == 0 {
+        let open = top && self.sky_above.get(index % layer).copied().unwrap_or(false);
+        let source = self.sky_sources.get(index).copied().unwrap_or(false);
+        if (open || source) && cell.occludes & (1 << Face::PosY as u8) == 0 {
             MAX_LIGHT_LEVEL
         } else {
             0

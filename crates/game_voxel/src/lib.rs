@@ -25,8 +25,9 @@ pub use chunk::removal::{RemovedBlocks, remove_blocks};
 pub use chunk::storage::{BlockId, ChunkRevision, ChunkStorage, Paletted};
 pub use chunk::supports::{SupportNeeds, SupportScan, scan_supports};
 pub use light::{
-    CellSource, ChunkCells, ChunkLight, ChunkSource, Emission, Light, LightCell, LightRegion,
-    LightWorld, MAX_LIGHT_LEVEL, MAX_REGION_CELLS, SKY, flood_light, light_cell, reference_light,
+    CellSource, ChunkCells, ChunkLight, ChunkLightCells, ChunkSource, Emission, Light, LightCell,
+    LightRegion, LightWorld, MAX_LIGHT_LEVEL, MAX_REGION_CELLS, SKY, blocker_columns, flood_light,
+    is_sky_blocker, light_cell, reference_light,
 };
 pub use mesher::{
     ChunkMesh, Neighbourhood, PaddedChunk, mesh_greedy, mesh_known_empty, mesh_naive, texture_axes,

@@ -149,7 +149,7 @@ fn engine_world(cell: impl Fn(i32, i32, i32) -> LightCell) -> (Cells, game_voxel
     let mut world = game_voxel::LightWorld::default();
     for chunk in centre.neighbourhood() {
         if chunk != centre {
-            world.arrive_cells(chunk, &mut cells);
+            world.arrive_cells(chunk, game_voxel::ColumnMask::EMPTY, &mut cells);
         }
     }
     (cells, world)
@@ -193,7 +193,7 @@ fn engine_arrive(bencher: Bencher<'_, '_>, name: &str) {
     bencher
         .with_inputs(|| world.clone())
         .bench_local_values(|mut world| {
-            world.arrive_cells(centre, black_box(&mut cells));
+            world.arrive_cells(centre, game_voxel::ColumnMask::EMPTY, black_box(&mut cells));
             world
         });
 }
@@ -203,7 +203,7 @@ fn engine_arrive(bencher: Bencher<'_, '_>, name: &str) {
 fn engine_change(bencher: Bencher<'_, '_>, name: &str) {
     let (mut cells, mut world) = engine_fixture(name);
     let centre = game_voxel::ChunkPos::new(0, 0, 0);
-    world.arrive_cells(centre, &mut cells);
+    world.arrive_cells(centre, game_voxel::ColumnMask::EMPTY, &mut cells);
     let at = game_voxel::BlockPos::new(0, 0, 0);
     let old = torch();
     if let Some(chunk) = cells.0.get_mut(&centre)
@@ -255,7 +255,7 @@ fn terrain() -> (Terrain, game_voxel::BlockRegistry, game_voxel::LightWorld) {
     let mut world = game_voxel::LightWorld::default();
     for pos in centre.neighbourhood() {
         if pos != centre {
-            world.arrive(pos, &chunks, &registry);
+            world.arrive(pos, game_voxel::ColumnMask::FULL, &chunks, &registry);
         }
     }
     (chunks, registry, world)
@@ -268,7 +268,12 @@ fn flying_arrive(bencher: Bencher<'_, '_>) {
     bencher
         .with_inputs(|| world.clone())
         .bench_local_values(|mut world| {
-            world.arrive(centre, black_box(&chunks), &registry);
+            world.arrive(
+                centre,
+                game_voxel::ColumnMask::FULL,
+                black_box(&chunks),
+                &registry,
+            );
             world
         });
 }
@@ -277,7 +282,7 @@ fn flying_arrive(bencher: Bencher<'_, '_>) {
 fn flying_leave(bencher: Bencher<'_, '_>) {
     let (chunks, registry, mut world) = terrain();
     let centre = game_voxel::ChunkPos::new(0, 0, 0);
-    world.arrive(centre, &chunks, &registry);
+    world.arrive(centre, game_voxel::ColumnMask::FULL, &chunks, &registry);
     bencher
         .with_inputs(|| world.clone())
         .bench_local_values(|mut world| {
@@ -334,13 +339,64 @@ fn lamp_chunk_arrive(bencher: Bencher<'_, '_>) {
     let mut world = game_voxel::LightWorld::default();
     for pos in centre.neighbourhood() {
         if pos != centre {
-            world.arrive(pos, &chunks, &registry);
+            world.arrive(pos, game_voxel::ColumnMask::FULL, &chunks, &registry);
         }
     }
     bencher
         .with_inputs(|| world.clone())
         .bench_local_values(|mut world| {
-            world.arrive(centre, black_box(&chunks), &registry);
+            world.arrive(
+                centre,
+                game_voxel::ColumnMask::FULL,
+                black_box(&chunks),
+                &registry,
+            );
+            world
+        });
+}
+
+/// A surface chunk arriving under the open sky (the common case when walking or flying low):
+/// bumpy stone ground in its lower half, air above, its neighbours the same, the game's path.
+#[divan::bench]
+fn surface_arrive(bencher: Bencher<'_, '_>) {
+    let registry = fixtures::opaque_registry(&["bench:stone"]);
+    let centre = game_voxel::ChunkPos::new(0, 0, 0);
+    let ground = |pos: game_voxel::BlockPos| {
+        let height = 12 + (pos.x * 7 + pos.z * 13).rem_euclid(9);
+        if pos.y < height {
+            game_voxel::BlockId(1)
+        } else {
+            game_voxel::BlockId::AIR
+        }
+    };
+    let chunks = Terrain(
+        centre
+            .neighbourhood()
+            .into_iter()
+            .map(|pos| {
+                (
+                    pos,
+                    game_voxel::ChunkStorage::from_fn(|local| ground(pos.block(local))),
+                )
+            })
+            .collect(),
+    );
+    let mut world = game_voxel::LightWorld::default();
+    // From the top down, as a stack is streamed from the sky (each top open, then covered).
+    let mut order: Vec<game_voxel::ChunkPos> = centre.neighbourhood().to_vec();
+    order.sort_by_key(|pos| std::cmp::Reverse(pos.y));
+    for pos in order.into_iter().filter(|&pos| pos != centre) {
+        world.arrive(pos, game_voxel::ColumnMask::FULL, &chunks, &registry);
+    }
+    bencher
+        .with_inputs(|| world.clone())
+        .bench_local_values(|mut world| {
+            world.arrive(
+                centre,
+                game_voxel::ColumnMask::FULL,
+                black_box(&chunks),
+                &registry,
+            );
             world
         });
 }
