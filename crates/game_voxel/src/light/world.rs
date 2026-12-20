@@ -680,15 +680,8 @@ impl LightWorld {
         }
         for channel in 0..SKY {
             let mut buckets = Buckets::default();
-            for local in LocalPos::all().filter(|_| scan) {
-                let cell = pos.block(local);
-                let seed = source
-                    .cell(cell)
-                    .map_or(0, |c| emission_channel(c.emission, channel));
-                if seed > 0 {
-                    self.set_level(cell, channel, seed);
-                    push(&mut buckets, cell, seed);
-                }
+            if scan && let Some(cells) = &cells {
+                self.seed_chunk(pos, cells, channel, &mut buckets);
             }
             self.inflow(pos, channel, &mut buckets);
             self.increase(source, channel, &mut buckets);
@@ -1248,57 +1241,22 @@ impl LightWorld {
         }
     }
 
-    /// Clears, from each cleared cell, the neighbours whose light could have come from it.
+    /// Clears, from each cleared cell, the neighbours whose light could have come from it
+    /// (`clear_from`'s rule, through the chunks' levels copied into arrays: `window.rs`).
     fn decrease(
         &mut self,
         source: &mut impl CellSource,
         channel: usize,
-        mut removal: Vec<(BlockPos, u8)>,
+        removal: Vec<(BlockPos, u8)>,
         buckets: &mut Buckets,
     ) {
-        while let Some((pos, level)) = removal.pop() {
-            let Some(cell) = source.cell(pos) else {
-                continue;
-            };
-            self.clear_around(pos, cell, level, channel, source, &mut removal, buckets);
-        }
+        self.decrease_windowed(source, channel, removal, buckets);
     }
 
-    /// Floods the queued cells' light out, brightest first.
+    /// Spreads the light of the cells in `buckets` in `channel`, brightest first, through
+    /// the chunks' levels copied into arrays (`window.rs`).
     fn increase(&mut self, source: &mut impl CellSource, channel: usize, buckets: &mut Buckets) {
-        for level in (1..=MAX_LIGHT_LEVEL).rev() {
-            while let Some(pos) = buckets.get_mut(usize::from(level)).and_then(Vec::pop) {
-                if self.level(pos, channel) != Some(level) {
-                    continue;
-                }
-                let Some(cell) = source.cell(pos) else {
-                    continue;
-                };
-                for face in Face::ALL {
-                    let next = face.neighbor(pos);
-                    let Some(there) = self.level(next, channel) else {
-                        continue;
-                    };
-                    // The most it could send: 15 falling, one less elsewhere.
-                    let most = if channel == SKY && face == Face::NegY && level == MAX_LIGHT_LEVEL {
-                        level
-                    } else {
-                        level - 1
-                    };
-                    if there >= most {
-                        continue;
-                    }
-                    let Some(next_cell) = source.cell(next) else {
-                        continue;
-                    };
-                    let level = sent(cell, next_cell, face, channel, level);
-                    if level > there {
-                        self.set_level(next, channel, level);
-                        push(buckets, next, level);
-                    }
-                }
-            }
-        }
+        self.increase_windowed(source, channel, buckets);
     }
 }
 
@@ -1335,6 +1293,8 @@ fn face_locals(face: Face) -> impl Iterator<Item = LocalPos> {
 fn top_cells(pos: ChunkPos) -> impl Iterator<Item = BlockPos> {
     face_cells(pos, Face::PosY)
 }
+
+mod window;
 
 #[cfg(test)]
 mod tests;
