@@ -25,14 +25,26 @@ pub struct BuiltMesh {
     pub opaque: Option<Mesh>,
     /// Faces of cutout blocks (leaves): drawn with the cutout material.
     pub cutout: Option<Mesh>,
+    /// Which of the chunk's faces see each other (cave culling, `super::super::sight`);
+    /// `None`: forget it (the chunk left).
+    pub sight: Option<game_voxel::FaceConnectivity>,
 }
 
 impl BuiltMesh {
-    /// No visible face at all.
+    /// No visible face at all, and no connectivity: the chunk left.
     pub const NONE: Self = Self {
         opaque: None,
         cutout: None,
+        sight: None,
     };
+
+    /// No visible face, sight through it `sight` (a chunk [`super::known_empty`]).
+    pub fn empty(sight: game_voxel::FaceConnectivity) -> Self {
+        Self {
+            sight: Some(sight),
+            ..Self::NONE
+        }
+    }
 }
 
 /// Chunks waiting for a mesh, being meshed, or meshed and waiting for upload.

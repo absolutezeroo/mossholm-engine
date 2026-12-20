@@ -6,5 +6,6 @@ pub mod culling;
 pub mod light;
 pub mod material;
 pub mod meshing;
+pub mod sight;
 pub mod slabs;
 pub mod textures;

@@ -22,7 +22,7 @@ use bevy::{
 use game_sim::VoxelWorld;
 use game_voxel::{
     BlockAppearances, BlockId, BlockPos, BlockRegistry, ChunkMesh, ChunkPos, ChunkStorage,
-    Neighbourhood, PaddedChunk, RayCell, mesh_greedy,
+    FaceConnectivity, Neighbourhood, PaddedChunk, RayCell, mesh_greedy,
 };
 
 use super::culling::GpuCulling;
@@ -127,6 +127,11 @@ impl ChunkEntities {
         self.map.get(&(pos, bucket)).map(|chunk| &chunk.handle)
     }
 
+    /// Every chunk mesh entity with its chunk, in no order.
+    pub fn entities(&self) -> impl Iterator<Item = (ChunkPos, Entity)> + '_ {
+        self.order.iter().map(|&((pos, _), entity)| (pos, entity))
+    }
+
     /// The entities of slice `index` of `count`: every `count`-th one from `index`, without
     /// visiting the others (a slice iterator's `step_by` jumps). Over `count` calls with
     /// `index` from 0 to `count - 1`, each entity of an unchanged set comes once.
@@ -209,7 +214,9 @@ impl Appearances {
 pub struct PackLooks(pub game_content::PackAppearances);
 
 pub fn plugin(app: &mut App) {
+    // `ChunkMeshes` writes the chunks' sight (cave culling) with their meshes.
     app.init_resource::<ChunkEntities>()
+        .init_resource::<super::sight::ChunkSight>()
         .init_resource::<Appearances>();
     // Chunk entities carry `DespawnOnExit(AppState::Session)`; their table and the looks
     // (resolved against the session's registry) go too (ADR 0028, step M0-2).
@@ -229,6 +236,7 @@ pub struct ChunkMeshes<'w, 's> {
     pub appearances: Res<'w, Appearances>,
     entities: ResMut<'w, ChunkEntities>,
     pub queue: ResMut<'w, MeshQueue>,
+    sight: ResMut<'w, super::sight::ChunkSight>,
 }
 
 impl ChunkMeshes<'_, '_> {
@@ -253,7 +261,8 @@ impl ChunkMeshes<'_, '_> {
             if known_empty(world, registry, pos) {
                 self.queue.meshed_now(pos);
                 self.queue.count_skipped();
-                self.apply(pos, BuiltMesh::NONE);
+                let sight = super::sight::sight_of_unmeshed(world, registry, pos);
+                self.apply(pos, BuiltMesh::empty(sight));
             } else if neighbours_ready(world, pos) {
                 self.queue.meshed_now(pos);
                 jobs.push(pos);
@@ -297,6 +306,7 @@ impl ChunkMeshes<'_, '_> {
     pub fn apply(&mut self, pos: ChunkPos, mesh: BuiltMesh) {
         self.apply_bucket(pos, Bucket::Opaque, mesh.opaque);
         self.apply_bucket(pos, Bucket::Cutout, mesh.cutout);
+        self.sight.set(pos, mesh.sight);
     }
 
     fn apply_bucket(&mut self, pos: ChunkPos, bucket: Bucket, mesh: Option<Mesh>) {
@@ -359,9 +369,15 @@ pub fn build_mesh(
         .with_seconds(layers)
         .with_light(hood.center(), |p| light.light_at(p));
     let (opaque, cutout) = mesh_greedy(&padded, registry, appearances).split_cutout(registry);
+    // Which faces see each other through the chunk (cave culling), from its own two layers.
+    let center = hood.center();
+    let sight = hood.chunk(center).map_or(FaceConnectivity::ALL, |blocks| {
+        game_voxel::face_connectivity(blocks, layers.chunk(center), registry)
+    });
     BuiltMesh {
         opaque: to_bevy_mesh(opaque, appearances),
         cutout: to_bevy_mesh(cutout, appearances),
+        sight: Some(sight),
     }
 }
 

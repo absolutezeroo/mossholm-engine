@@ -146,6 +146,7 @@ pub fn build_app(
         .add_plugins((
             terrain::material::plugin,
             terrain::culling::plugin,
+            terrain::sight::plugin,
             terrain::slabs::plugin,
             toon::plugin,
         ))

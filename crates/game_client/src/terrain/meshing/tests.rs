@@ -64,6 +64,7 @@ fn some_mesh() -> BuiltMesh {
             RenderAssetUsages::RENDER_WORLD,
         )),
         cutout: None,
+        sight: None,
     }
 }
 

@@ -54,6 +54,15 @@ impl<C: Borrow<ChunkStorage>> Neighbourhood<C> {
         self.center
     }
 
+    /// Chunk `pos` of the neighbourhood, if held.
+    pub fn chunk(&self, pos: ChunkPos) -> Option<&ChunkStorage> {
+        let index = self.center.neighbourhood_index(pos)?;
+        self.chunks
+            .get(index)
+            .and_then(Option::as_ref)
+            .map(<C as Borrow<ChunkStorage>>::borrow)
+    }
+
     /// The same chunks, borrowed: what [`PaddedChunk::from_neighbourhood`] takes.
     pub fn borrowed(&self) -> Neighbourhood<&ChunkStorage> {
         Neighbourhood {

@@ -21,6 +21,7 @@ pub use cell::Cell;
 pub use chunk::codec::{CHUNK_FORMAT_VERSION, DecodeError, MAX_ENCODED_CHUNK_LEN};
 pub use chunk::columns::{ColumnLayers, ColumnMask};
 pub use chunk::compression::{CHUNK_ZSTD_LEVEL, CompressError, MAX_COMPRESSED_CHUNK_LEN};
+pub use chunk::connectivity::{FaceConnectivity, face_connectivity};
 pub use chunk::removal::{RemovedBlocks, remove_blocks};
 pub use chunk::storage::{BlockId, ChunkRevision, ChunkStorage, Paletted};
 pub use chunk::supports::{SupportNeeds, SupportScan, scan_supports};
