@@ -27,9 +27,16 @@ worldmap: top-down PNG map of a region of the world generator.
   --scale N         blocks per pixel (default 4)
   --layer L         biome | height | continentalness | erosion | temperature | humidity |
                     trees (the biomes, dark where a tree covers the column: use --scale 1) |
+                    slice (horizontal cut at --y: blocks by map colour, cave air dark) |
                     section (vertical cut along x through the centre, y = 0 in the middle)
                     (default biome)
+  --y N             height of the slice layer (default 0)
   --out PATH        PNG to write (default worldmap-<layer>.png)
+  --worldgen FILE   generate with these settings instead of the game pack's worldgen.ron
+                    (checked against the content's blocks)
+  --census R        no image: count uniform chunks and compressed sizes per chunk layer over
+                    the (2R + 1)² chunk columns around --center (the caves' C0 baseline)
+  --layers LO,HI    chunk layers the census counts (default -8,4)
   --content DIR     content folder: every pack in a folder named after it, the game
                     pack's worldgen.ron generating (default the repo's content/)";
 
@@ -40,6 +47,8 @@ enum Layer {
     Climate(ClimateInput),
     /// The biomes, with the columns a feature covers (step W5) drawn dark.
     Trees,
+    /// A horizontal cut at a height (the caves' C0 preview).
+    Slice,
     Section,
 }
 
@@ -53,6 +62,7 @@ impl Layer {
             "temperature" => Self::Climate(ClimateInput::Temperature),
             "humidity" => Self::Climate(ClimateInput::Humidity),
             "trees" => Self::Trees,
+            "slice" => Self::Slice,
             "section" => Self::Section,
             _ => return None,
         })
@@ -63,6 +73,8 @@ impl Layer {
 #[derive(Clone, Copy, Debug)]
 struct View {
     layer: Layer,
+    /// The slice layer's height.
+    y: i32,
     center: (i32, i32),
     size: u32,
     scale: u32,
@@ -82,12 +94,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut seed = 42;
     let mut view = View {
         layer: Layer::Biome,
+        y: 0,
         center: (0, 0),
         size: 512,
         scale: 4,
     };
     let mut layer_name = "biome".to_owned();
     let mut out = None;
+    let mut worldgen = None;
+    let mut census_radius = None;
+    let mut layers = (-8, 4);
     let mut content = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
 
     let mut args = std::env::args().skip(1);
@@ -112,6 +128,13 @@ fn main() -> Result<(), Box<dyn Error>> {
                 layer_name = value;
             }
             "--out" => out = Some(PathBuf::from(value)),
+            "--y" => view.y = value.parse()?,
+            "--worldgen" => worldgen = Some(PathBuf::from(value)),
+            "--census" => census_radius = Some(value.parse::<i32>()?),
+            "--layers" => {
+                let (lo, hi) = value.split_once(',').ok_or("--layers takes LO,HI")?;
+                layers = (lo.trim().parse()?, hi.trim().parse()?);
+            }
             "--content" => content = PathBuf::from(value),
             _ => return Err(format!("unknown option {flag}\n\n{USAGE}").into()),
         }
@@ -120,8 +143,22 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err("--size must be 1 to 8192 and --scale 1 to 65536".into());
     }
 
-    let (registry, settings) = load_content(&content)?;
+    let (registry, mut settings) = load_content(&content)?;
+    if let Some(path) = worldgen {
+        let src = std::fs::read_to_string(&path)
+            .map_err(|e| format!("reading {}: {e}", path.display()))?;
+        settings = game_content::load_worldgen(&src, &registry)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+    }
     let generator = WorldGenerator::new(seed, &settings, &registry)?;
+    if let Some(radius) = census_radius {
+        if !(0..=64).contains(&radius) || layers.0 > layers.1 {
+            return Err("--census takes 0 to 64, --layers LO <= HI".into());
+        }
+        let text = census(&generator, view.center, radius, layers)?;
+        std::io::Write::write_all(&mut std::io::stdout(), text.as_bytes())?;
+        return Ok(());
+    }
 
     let started = std::time::Instant::now();
     let image = render(&generator, &registry, &settings, view);
@@ -150,6 +187,7 @@ fn render(
     let sea_level = settings.sea_level;
     match view.layer {
         Layer::Section => section(generator, registry, sea_level, view),
+        Layer::Slice => slice(generator, registry, sea_level, view),
         _ => top_down(
             generator,
             &biome_colors(settings, registry),
@@ -248,8 +286,8 @@ fn top_down(
                     color
                 }
             }
-            // Drawn by `section`, never here.
-            Layer::Section => MISSING,
+            // Drawn by `section` and `slice`, never here.
+            Layer::Section | Layer::Slice => MISSING,
         };
         Rgb(color)
     })
@@ -284,7 +322,102 @@ fn section(
     })
 }
 
+/// A horizontal cut at `view.y`: each column's block there by its map colour; air below the
+/// column's top (a cave) dark, above it sky or sea.
+fn slice(
+    generator: &WorldGenerator,
+    registry: &BlockRegistry,
+    sea_level: i32,
+    view: View,
+) -> RgbImage {
+    let (cx, cz) = view.center;
+    let mut chunks: BTreeMap<ChunkPos, ChunkStorage> = BTreeMap::new();
+    RgbImage::from_fn(view.size, view.size, |px, py| {
+        let (x, z) = (view.world(cx, px), view.world(cz, py));
+        let pos = BlockPos::new(x, view.y, z);
+        let (chunk, local) = pos.split();
+        let block = chunks
+            .entry(chunk)
+            .or_insert_with(|| generator.generate_chunk(chunk))
+            .get(local);
+        let color = if !pos.is_in_world() {
+            OUTSIDE
+        } else if block == BlockId::AIR {
+            if view.y < generator.column(x, z).height {
+                CAVE
+            } else if view.y <= sea_level {
+                WATER
+            } else {
+                SKY
+            }
+        } else {
+            registry.color(block).unwrap_or(MISSING)
+        };
+        Rgb(color)
+    })
+}
+
+/// Per chunk layer over the chunk columns within `radius` of `center` (in chunks): how many
+/// chunks are uniform, and the compressed sizes of the others (the bytes a chunk costs on the
+/// wire and on disk). The caves' C0 baseline (`docs/specs/caves.md`).
+fn census(
+    generator: &WorldGenerator,
+    center: (i32, i32),
+    radius: i32,
+    layers: (i32, i32),
+) -> Result<String, Box<dyn Error>> {
+    let (ccx, ccz) = (center.0.div_euclid(32), center.1.div_euclid(32));
+    let mut out = String::from(
+        "layer   chunks  uniform  uniform%   mixed p50   p95   max bytes   ms/chunk\n",
+    );
+    let (mut all_chunks, mut all_uniform, mut all_bytes) = (0_usize, 0_usize, 0_usize);
+    for cy in (layers.0..=layers.1).rev() {
+        let (mut uniform, mut sizes) = (0_usize, Vec::new());
+        let started = std::time::Instant::now();
+        let mut chunks = 0;
+        for cz in ccz - radius..=ccz + radius {
+            for cx in ccx - radius..=ccx + radius {
+                let chunk = generator.generate_chunk(ChunkPos::new(cx, cy, cz));
+                chunks += 1;
+                let bytes = chunk.encode_compressed()?.len();
+                all_bytes += bytes;
+                if matches!(chunk, ChunkStorage::Uniform(_)) {
+                    uniform += 1;
+                } else {
+                    sizes.push(bytes);
+                }
+            }
+        }
+        let ms = started.elapsed().as_secs_f64() * 1000.0 / chunks as f64;
+        sizes.sort_unstable();
+        let at = |q: f64| {
+            sizes
+                .get(((sizes.len() as f64 - 1.0) * q).round() as usize)
+                .copied()
+                .unwrap_or(0)
+        };
+        out.push_str(&format!(
+            "{cy:>5} {chunks:>8} {uniform:>8} {:>8.1}% {:>11} {:>5} {:>5} {:>13.3}\n",
+            100.0 * uniform as f64 / chunks as f64,
+            at(0.5),
+            at(0.95),
+            sizes.last().copied().unwrap_or(0),
+            ms
+        ));
+        all_chunks += chunks;
+        all_uniform += uniform;
+    }
+    out.push_str(&format!(
+        "total {all_chunks} chunks, {:.1}% uniform, {all_bytes} compressed bytes ({:.0} per chunk)\n",
+        100.0 * all_uniform as f64 / all_chunks.max(1) as f64,
+        all_bytes as f64 / all_chunks.max(1) as f64
+    ));
+    Ok(out)
+}
+
 const WATER: [u8; 3] = [52, 110, 190];
+/// Air below its column's top: a cave (the slice layer).
+const CAVE: [u8; 3] = [24, 20, 30];
 const COAST: [u8; 3] = [20, 40, 90];
 /// A column a tree covers (the trees layer).
 const TREE: [u8; 3] = [24, 72, 28];
@@ -511,10 +644,12 @@ mod tests {
             "temperature",
             "humidity",
             "trees",
+            "slice",
             "section",
         ] {
             let view = View {
                 layer: Layer::parse(name).unwrap(),
+                y: 0,
                 center: (-100, 50),
                 size: 64,
                 scale: 4,
@@ -531,5 +666,41 @@ mod tests {
                 .collect();
             assert_eq!(hashes[0], hashes[1], "{name}");
         }
+    }
+}
+
+#[cfg(test)]
+mod census_tests {
+    use super::*;
+
+    /// The census counts every chunk of its area and layer range, uniform or not, the same on
+    /// two fresh generators.
+    #[test]
+    fn the_census_counts_every_chunk_of_its_area() {
+        let registry = game_content::test_support::shipped_registry();
+        let settings = game_content::load_worldgen(
+            include_str!("../../../content/mossholm_survival/worldgen.ron"),
+            &registry,
+        )
+        .unwrap();
+        let run = || {
+            let generator = WorldGenerator::new(42, &settings, &registry).unwrap();
+            census(&generator, (0, 0), 1, (-5, -3)).unwrap()
+        };
+        let text = run();
+        // 3 layers of 3 × 3 chunk columns.
+        assert!(text.contains("total 27 chunks"), "{text}");
+        // Deep stone at layer -5: every chunk uniform.
+        assert!(
+            text.lines()
+                .any(|l| l.trim_start().starts_with("-5") && l.contains("100.0%")),
+            "{text}"
+        );
+        let numbers = |t: &str| {
+            t.lines()
+                .map(|l| l.split_whitespace().take(3).collect::<Vec<_>>().join(" "))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(numbers(&text), numbers(&run()));
     }
 }
