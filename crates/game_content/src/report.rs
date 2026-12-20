@@ -535,6 +535,9 @@ fn type_report(
     if !def.connections.is_empty() {
         digest_input.push(u8::from(def.connects_full_faces));
     }
+    if let Some(index) = def.swing {
+        digest_input.extend_from_slice(&[1, index]);
+    }
     // What its states need to stand (step B3-5a), each distinct need once.
     let needs: BTreeSet<String> = tally
         .states
@@ -704,6 +707,8 @@ fn type_def_len(
             .map(|index| varint_len(usize::from(*index)))
             .sum::<usize>()
         + 1
+        // The swung property (ADR 0041): an option of one byte.
+        + if def.swing.is_some() { 2 } else { 1 }
 }
 
 /// The preimage bytes of the shape tables (`content_hash::encode_shape_tables`).

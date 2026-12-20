@@ -67,6 +67,10 @@ pub struct BlockTypeDef {
     /// Whether its sides also connect to a neighbour offering a full face (a fence against a
     /// wall); meaningful with `connections` only.
     pub connects_full_faces: bool,
+    /// The property an interact swings (ADR 0041, the `swing` component: a gate), by its index
+    /// in `properties`: three values, closed then open toward the front then toward the back;
+    /// the type also has the reserved horizontal `facing`. `None`: no interaction changes it.
+    pub swing: Option<u8>,
 }
 
 /// A removed value of a property and the current value its keys resolve to.
@@ -157,6 +161,11 @@ pub enum TypeError {
     /// a member that is no type, members unsorted or repeated (ADR 0040).
     #[error("block tag {0:?}: invalid name or members")]
     InvalidTag(String),
+    /// Its swung property is not one of three values, or it has no horizontal `facing`.
+    #[error(
+        "block type {0:?}: its swing names no property of three values beside a horizontal `facing`"
+    )]
+    BadSwing(String),
     #[error("block type {block:?} stands on tag {tag:?}, which the registry's table lacks")]
     UnknownSupportTag { block: String, tag: String },
 }
@@ -206,6 +215,7 @@ pub(super) struct TypeEntry {
     /// Per state index and mask, its collision and selection shapes' indexes.
     pub(super) connection_shapes: Vec<[[u16; 2]; CONNECTION_VARIANTS]>,
     pub(super) connects_full_faces: bool,
+    pub(super) swing: Option<u8>,
 }
 
 impl TypeEntry {
@@ -249,6 +259,21 @@ impl TypeEntry {
         }
         if def.properties.len() > MAX_PROPERTIES {
             return Err(TypeError::TooManyProperties(name));
+        }
+        // ADR 0041: a swung property of three values (closed, toward the front, toward the
+        // back), on a block with the four-valued `facing` its sides are read from.
+        if let Some(index) = def.swing {
+            let swung = def
+                .properties
+                .get(usize::from(index))
+                .is_some_and(|property| property.values.len() == 3 && property.name != "facing");
+            let faced = def
+                .properties
+                .iter()
+                .any(|property| property.name == "facing" && property.values.len() == 4);
+            if !swung || !faced {
+                return Err(TypeError::BadSwing(name));
+            }
         }
         // The count first, with `checked_mul`, before any table is sized from it: a hostile
         // pack's 16 properties of 64 values never expands.
@@ -355,6 +380,7 @@ impl TypeEntry {
             connections: def.connections,
             connection_shapes: Vec::new(),
             connects_full_faces: def.connects_full_faces,
+            swing: def.swing,
         })
     }
 
@@ -376,6 +402,7 @@ impl TypeEntry {
             corners: self.corners.clone(),
             connections: self.connections.clone(),
             connects_full_faces: self.connects_full_faces,
+            swing: self.swing,
         }
     }
 

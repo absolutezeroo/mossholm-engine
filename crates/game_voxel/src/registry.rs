@@ -1006,6 +1006,41 @@ impl BlockRegistry {
 
     /// Whether `block`'s sides also connect to full faces (its `connected` component).
     #[must_use]
+    /// The property an interact swings for type `block` (ADR 0041), by index; `None` for none.
+    pub fn type_swing(&self, block: BlockType) -> Option<u8> {
+        self.types
+            .get(usize::from(block.0))
+            .and_then(|entry| entry.swing)
+    }
+
+    /// The face `id`'s block faces (its horizontal `facing`: north is -Z), `None` without one.
+    pub fn front_face(&self, id: BlockId) -> Option<Face> {
+        let block = self.block_type(id)?;
+        let facing = self.property_id(block, "facing")?;
+        match self.value_name(id, facing)? {
+            "north" => Some(Face::NegZ),
+            "east" => Some(Face::PosX),
+            "south" => Some(Face::PosZ),
+            "west" => Some(Face::NegX),
+            _ => None,
+        }
+    }
+
+    /// The state an interact turns `id` into (ADR 0041, the `swing` component): closed opens
+    /// away from the player, toward the back when `actor_in_front` (the actor stands on the
+    /// side the block faces), else toward the front; open closes. `None` for a block nothing
+    /// swings.
+    pub fn swung(&self, id: BlockId, actor_in_front: bool) -> Option<BlockId> {
+        let block = self.block_type(id)?;
+        let property = PropertyId(self.type_swing(block)?);
+        let target = match self.value(id, property)? {
+            0 if actor_in_front => 2,
+            0 => 1,
+            _ => 0,
+        };
+        self.with_property(id, property, target)
+    }
+
     pub fn type_connects_full_faces(&self, block: BlockType) -> bool {
         self.types
             .get(usize::from(block.0))

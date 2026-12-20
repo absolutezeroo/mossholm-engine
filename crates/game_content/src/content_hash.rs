@@ -121,6 +121,11 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
             }
         }
         out.push(u8::from(registry.type_connects_full_faces(number)));
+        // ADR 0041: the property an interact swings (an option of its index).
+        match registry.type_swing(number) {
+            None => out.push(0),
+            Some(index) => out.extend_from_slice(&[1, index]),
+        }
     }
     // The state each id names: none for an untyped registry (no row list at all).
     if types.is_empty() {

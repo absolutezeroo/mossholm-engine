@@ -634,3 +634,79 @@ fn the_audit_fixture_uses_every_component_and_its_limits_hold() {
         "`connects` is the same for every state: it belongs in the root `components` list",
     );
 }
+
+const GATE: &str = r#"(
+    color: (1, 2, 3),
+    properties: { "open": enum(["closed", "front", "back"]) },
+    components: [orientable(family: horizontal), swing(property: "open")],
+)"#;
+
+/// ADR 0041: `swing` names an enum of three values; an interact opens a closed gate away from
+/// the player and closes an open one, the facing untouched; the swing goes through the
+/// snapshot.
+#[test]
+fn a_swing_opens_away_from_the_player_and_closes() {
+    let registry = crate::load_core_pack(
+        CORE_DIR,
+        CORE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, color: (0, 0, 0))"),
+            ("gate.ron", GATE),
+        ],
+    )
+    .unwrap();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    let closed = id("mossholm:gate[facing=east,open=closed]");
+    assert_eq!(registry.front_face(closed), Some(game_voxel::Face::PosX));
+    assert_eq!(
+        registry.swung(closed, true),
+        Some(id("mossholm:gate[facing=east,open=back]")),
+        "a player in front opens it toward the back"
+    );
+    assert_eq!(
+        registry.swung(closed, false),
+        Some(id("mossholm:gate[facing=east,open=front]"))
+    );
+    for open in ["front", "back"] {
+        let state = id(&format!("mossholm:gate[facing=east,open={open}]"));
+        assert_eq!(registry.swung(state, true), Some(closed));
+        assert_eq!(registry.swung(state, false), Some(closed));
+    }
+    assert_eq!(registry.swung(game_voxel::BlockId::AIR, true), None);
+    let built = crate::build_snapshot(&registry).unwrap();
+    let verified =
+        crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
+    assert_eq!(verified.registry(), &registry.without_aliases());
+}
+
+/// A `swing` without a horizontal facing, naming an undeclared property, or a property that is
+/// not three values, is refused at its line.
+#[test]
+fn a_swing_is_refused_where_it_cannot_work() {
+    let refused = |src: &str| {
+        let result = crate::load_core_pack(
+            CORE_DIR,
+            CORE_MANIFEST,
+            &[
+                ("air.ron", "(solid: false, color: (0, 0, 0))"),
+                ("gate.ron", src),
+            ],
+        );
+        match result {
+            Err(crate::LoadError::Invalid(errors)) => errors
+                .iter()
+                .any(|e| matches!(e, ContentError::Component { at, .. } if at == "swing")),
+            other => panic!("expected content errors, got {other:?}"),
+        }
+    };
+    assert!(refused(
+        &GATE.replace("orientable(family: horizontal), ", "")
+    ));
+    assert!(refused(&GATE.replace(
+        r#"swing(property: "open")"#,
+        r#"swing(property: "shut")"#
+    )));
+    assert!(refused(
+        &GATE.replace(r#"enum(["closed", "front", "back"])"#, "bool")
+    ));
+}

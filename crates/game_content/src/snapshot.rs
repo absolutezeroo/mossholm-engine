@@ -61,6 +61,7 @@ pub(crate) struct ContentPreimage {
         Vec<[[u16; 2]; 4]>,
         Vec<[[u16; 2]; CONNECTION_VARIANTS]>,
         bool,
+        Option<u8>,
     )>,
     rows: Vec<Option<(u16, u16)>>,
     shapes: Vec<Vec<([u8; 3], [u8; 3])>>,
@@ -105,6 +106,7 @@ impl ContentPreimage {
                         registry.type_corner_shapes(number).to_vec(),
                         registry.type_connection_shapes(number).to_vec(),
                         registry.type_connects_full_faces(number),
+                        registry.type_swing(number),
                     )
                 })
                 .collect(),
@@ -474,6 +476,12 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             1 => true,
             tag => return Err(SnapshotError::BadOption(tag)),
         };
+        // ADR 0041: the property an interact swings (the registry checks it).
+        let swing = match reader.take::<u8>()? {
+            0 => None,
+            1 => Some(reader.take::<u8>()?),
+            tag => return Err(SnapshotError::BadOption(tag)),
+        };
         shape_refs = shape_refs
             .saturating_add(set_count.saturating_mul(2))
             .saturating_add(corner_count.saturating_mul(8))
@@ -485,6 +493,7 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             connects,
             support_on,
             connects_full_faces,
+            swing,
             ..BlockTypeDef::default()
         });
     }

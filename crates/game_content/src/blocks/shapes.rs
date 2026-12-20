@@ -258,6 +258,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Replaceable
         | Component::Connects { .. }
         | Component::Corners
+        | Component::Swing { .. }
         | Component::Script { .. } => None,
         Component::Connected {
             post,
@@ -756,6 +757,7 @@ fn state_shapes(
             | Component::Replaceable
             | Component::Connects { .. }
             | Component::Corners
+            | Component::Swing { .. }
             | Component::Connected { .. }
             | Component::Script { .. } => {}
         }

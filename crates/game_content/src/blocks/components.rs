@@ -117,6 +117,12 @@ pub enum Component {
     /// one both together), and `BlockRegistry::corner_at` picks one from the front and back
     /// neighbours. Needs `orientable(family: horizontal)`. Per type (root list only).
     Corners,
+    /// An interact swings `property` (ADR 0041, a gate): an enum of three values declared in
+    /// `properties`, read by position, closed then open toward the front then toward the
+    /// back; from closed it opens away from the player, open it closes. The type needs
+    /// `orientable(family: horizontal)` (the sides are its facing's). Its one owner (ADR 0041:
+    /// one owner per property). Per type (root list only).
+    Swing { property: String },
     /// A connected block, a fence (ADR 0034 amendment of 2026-12-19): its `post` (boxes in
     /// sixteenths, the state's own shapes) and one `arm` toward its local front (north, −Z);
     /// the loader makes its 16 variants, the post with the arm turned toward each side its
@@ -212,6 +218,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Shape { .. }
         | Component::Support { .. }
         | Component::Corners
+        | Component::Swing { .. }
         | Component::Connected { .. } => Scope::Shared,
         Component::Script { .. } => Scope::Server,
     }
@@ -230,6 +237,7 @@ impl Component {
             Self::Shape { .. } => "shape".to_owned(),
             Self::Support { .. } => "support".to_owned(),
             Self::Corners => "corners".to_owned(),
+            Self::Swing { .. } => "swing".to_owned(),
             Self::Connected { .. } => "connected".to_owned(),
             Self::Script { id, .. } => format!("script({id})"),
         }
@@ -246,6 +254,7 @@ impl Component {
                 | Self::RequiresSupport { .. }
                 | Self::Connects { .. }
                 | Self::Corners
+                | Self::Swing { .. }
                 | Self::Connected { .. }
         )
     }
@@ -287,6 +296,7 @@ impl Component {
             | Self::Shape { .. }
             | Self::Support { .. }
             | Self::Corners
+            | Self::Swing { .. }
             | Self::Connected { .. }
             | Self::Script { .. } => None,
         }
@@ -352,11 +362,71 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Shape { .. }
             | Component::Support { .. }
             | Component::Corners
+            | Component::Swing { .. }
             | Component::Connected { .. }
             | Component::Script { .. } => {}
         }
     }
     connects
+}
+
+/// The property its `swing` names (ADR 0041), as an index into `properties` (the type's, its
+/// traits' included): a property the file declares, an enum of exactly three values, on a
+/// block with `orientable(family: horizontal)`; each mistake an error at the component's line.
+pub(super) fn type_swing(
+    block: &BlockEntry,
+    properties: &[game_voxel::PropertyDef],
+) -> Result<Option<u8>, Vec<ContentError>> {
+    let Some(placed) = block
+        .components
+        .iter()
+        .find(|placed| matches!(placed.component, Component::Swing { .. }))
+    else {
+        return Ok(None);
+    };
+    let Component::Swing { property } = &placed.component else {
+        return Ok(None);
+    };
+    let error = |message: String| {
+        vec![ContentError::Component {
+            file: block.file.clone(),
+            line: placed.line,
+            col: placed.col,
+            at: "swing".to_owned(),
+            message,
+        }]
+    };
+    let horizontal = block.components.iter().any(|other| {
+        matches!(
+            other.component,
+            Component::Orientable {
+                family: Family::Horizontal
+            }
+        )
+    });
+    if !horizontal {
+        return Err(error(
+            "`swing` needs `orientable(family: horizontal)`: it opens away from the player, \
+             toward the side its facing names"
+                .to_owned(),
+        ));
+    }
+    if !block.properties.contains_key(property) {
+        return Err(error(format!(
+            "`swing` names `{property}`, which is no property declared in `properties`"
+        )));
+    }
+    let index = properties
+        .iter()
+        .position(|def| def.name == *property)
+        .and_then(|index| u8::try_from(index).ok());
+    match (index, properties.iter().find(|def| def.name == *property)) {
+        (Some(index), Some(def)) if def.values.len() == 3 => Ok(Some(index)),
+        _ => Err(error(format!(
+            "`swing` needs `{property}` to be an enum of three values: closed, then open toward \
+             the front, then toward the back"
+        ))),
+    }
 }
 
 /// The default of `connected`'s `full_faces`: a fence joins a wall beside it (the owner's

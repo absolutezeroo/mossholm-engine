@@ -184,8 +184,9 @@ fn the_preimage_layout_is_pinned() {
         &[2, 8],
         b"core:air",
         // No property, no default value, no group, no block it stands on, no declared shapes,
-        // no corners (B3-6a), no connected variants and no full faces (fences).
-        &[0, 0, 0, 0, 0, 0, 0, 0, 9],
+        // no corners (B3-6a), no connected variants and no full faces (fences), no swing (ADR
+        // 0041).
+        &[0, 0, 0, 0, 0, 0, 0, 0, 0, 9],
         b"core:lamp",
         &[1, 3],
         b"lit",
@@ -199,8 +200,8 @@ fn the_preimage_layout_is_pinned() {
         // The blocks it stands on (B3-5a), then its two states' declared shape sets.
         &[1, 9],
         b"core:lamp",
-        // Its two states' sets, no corners, no connected variants, no full faces.
-        &[2, 0, 1, 0, 0, 0],
+        // Its two states' sets, no corners, no connected variants, no full faces, no swing.
+        &[2, 0, 1, 0, 0, 0, 0],
         &[3, 1, 0, 0, 1, 1, 0, 1, 1, 1],
         // The shape tables: empty, full, the lower half; one footprint (rows 7 and 8 hold
         // 0x0180, a varint of two bytes); the lamp's two sets (declared first), then air's.
@@ -260,8 +261,9 @@ fn a_typed_snapshot_past_its_bounds_is_refused_while_decoding() {
         })
     ));
     // The lamp's property count (after the air type: name, no property, no default).
-    // (since the fences, also no connected variants and no full faces: two more bytes)
-    let properties_at = types_at + 1 + (1 + 8 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1) + (1 + 9);
+    // (since the fences, also no connected variants and no full faces: two more bytes; since
+    // ADR 0041, no swing: one more)
+    let properties_at = types_at + 1 + (1 + 8 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1) + (1 + 9);
     assert_eq!(canonical.get(properties_at), Some(&1));
     assert!(matches!(
         refused(&with(properties_at, 17)),
@@ -700,7 +702,7 @@ fn a_bad_need_option_or_group_is_refused() {
     ));
     // Each list within the types (two), but the lists together past the ids (three): the
     // air type and the lamp both name both types.
-    let air_type: &[u8] = b"\x08core:air\x00\x00\x00\x00\x00\x00\x00\x00\x09";
+    let air_type: &[u8] = b"\x08core:air\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09";
     let air_at = canonical
         .windows(air_type.len())
         .position(|window| window == air_type)
@@ -820,8 +822,9 @@ fn declared_shape_sets_are_bounded_by_states_and_ids() {
     hostile.extend([1, b't', 2]); // name, two properties
     hostile.extend([1, b'p', 2, 1, b'a', 1, b'b']);
     hostile.extend([1, b'q', 2, 1, b'a', 1, b'b']);
-    // No default, group, `on`; four sets, no corners, no connected variants, no full faces.
-    hostile.extend([0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0]);
+    // No default, group, `on`; four sets, no corners, no connected variants, no full faces,
+    // no swing.
+    hostile.extend([0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0]);
     hostile.extend([1, b'u', 0, 0, 0, 0, 1, 0]); // no property; one set past the budget
     assert!(matches!(
         refused(&hostile),
@@ -861,7 +864,7 @@ fn corner_variants_are_bounded_and_checked() {
     // Four entries use the whole budget (one per id); a second type's one is past it.
     let mut over = head(4);
     over.extend([0; 4 * 8]);
-    over.extend([0, 0]); // no connected variants, no full faces
+    over.extend([0, 0, 0]); // no connected variants, no full faces, no swing
     over.extend([1, b'u', 0, 0, 0, 0, 0, 1]); // no property, sets; one corner entry
     assert!(matches!(
         refused(&over),
@@ -972,7 +975,7 @@ fn connected_variants_are_bounded_and_checked() {
     // Four entries use the whole budget (one per id); a second type's one is past it.
     let mut over = head(true, 0, 4);
     over.extend([0; 4 * CONNECTION_VARIANTS * 2]);
-    over.push(0); // no full faces
+    over.extend([0, 0]); // no full faces, no swing
     over.extend([1, b'u', 0, 0, 1, 3, b'a', b':', b'g', 0, 0, 0, 1]); // one entry
     assert!(matches!(
         refused(&over),
