@@ -314,7 +314,13 @@ fn section(
         let color = if !pos.is_in_world() {
             OUTSIDE
         } else if block == BlockId::AIR {
-            if y <= sea_level { WATER } else { SKY }
+            if y < generator.column(pos.x, pos.z).height {
+                CAVE
+            } else if y <= sea_level {
+                WATER
+            } else {
+                SKY
+            }
         } else {
             registry.color(block).unwrap_or(MISSING)
         };

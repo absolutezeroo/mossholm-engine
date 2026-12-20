@@ -38,8 +38,8 @@ use game_voxel::CHUNK_SIZE;
 use crate::noise::Noise3d;
 
 /// Lattice cell, in blocks.
-const CELL_XZ: i32 = 4;
-const CELL_Y: i32 = 8;
+pub(crate) const CELL_XZ: i32 = 4;
+pub(crate) const CELL_Y: i32 = 8;
 /// Nodes along x or z for one chunk column, both borders included.
 const NODES_XZ: usize = (CHUNK_SIZE / CELL_XZ + 1) as usize;
 
@@ -187,6 +187,36 @@ impl Lattice {
             (first..=last)
                 .map(|iy| lerp(along_x(iy as usize, iz), along_x(iy as usize, iz + 1), fz)),
         );
+    }
+
+    /// The lowest and highest of the 8 nodes around lattice cell `(ix, iy, iz)` (x and z cells
+    /// 0 to 7, `iy` from the lowest layer): every interpolated value of the cell lies between
+    /// them up to rounding, trilinear interpolation being a convex combination of its corners
+    /// (the caves' proofs, step C3). `None` past the lattice.
+    pub(crate) fn cell_range(&self, ix: usize, iy: usize, iz: usize) -> Option<(f32, f32)> {
+        let at = |x: usize, y: usize, z: usize| {
+            self.values.get(x + NODES_XZ * (z + NODES_XZ * y)).copied()
+        };
+        let mut range = (f32::INFINITY, f32::NEG_INFINITY);
+        for (dx, dy, dz) in [
+            (0, 0, 0),
+            (1, 0, 0),
+            (0, 1, 0),
+            (1, 1, 0),
+            (0, 0, 1),
+            (1, 0, 1),
+            (0, 1, 1),
+            (1, 1, 1),
+        ] {
+            let value = at(ix + dx, iy + dy, iz + dz)?;
+            range = (range.0.min(value), range.1.max(value));
+        }
+        Some(range)
+    }
+
+    /// The world y of the lowest node layer and the number of cells along y.
+    pub(crate) fn cells_y(&self) -> (i32, usize) {
+        (self.y0, (self.layers - 1).max(0) as usize)
     }
 
     /// Trilinear interpolation at one block (through `column`, so bit-identical to it).

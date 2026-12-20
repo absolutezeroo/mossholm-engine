@@ -13,6 +13,7 @@
 //! only; clients receive chunks. Rules: `crates/game_worldgen/AGENTS.md`.
 
 mod biome;
+mod caves;
 mod climate;
 mod column;
 mod density;
@@ -28,6 +29,7 @@ pub use climate::Climate;
 pub use column::{Column, DEFAULT_COLUMN_CACHE};
 
 use biome::Layers;
+use caves::{CaveChunk, Caves};
 use column::{COLUMNS, ColumnCache, ColumnData, ColumnSampler};
 use density::LatticeColumn;
 use features::{FeatureView, Features, Surface, Tree};
@@ -96,6 +98,8 @@ pub struct WorldGenerator {
     /// Trees (step W5); `None` when the settings place none: chunks are then exactly the
     /// terrain, as before features existed.
     features: Option<Features>,
+    /// Caves (`caves`); `None` without a `caves` section: chunks are then exactly as before.
+    caves: Option<Caves>,
     /// Per chunk column, the trees anchored there (`Features::anchors`).
     anchors: ColumnCache<Box<[Tree]>>,
     /// Per chunk column, the trees reaching it and its tops (`Features::view`).
@@ -187,6 +191,7 @@ impl WorldGenerator {
             surface_depth: settings.surface_depth,
             biome_names: settings.biomes.iter().map(|b| b.name.clone()).collect(),
             features,
+            caves: settings.caves.as_ref().map(|caves| Caves::new(seed, caves)),
             anchors: ColumnCache::default(),
             views: ColumnCache::default(),
         })
@@ -270,7 +275,12 @@ impl WorldGenerator {
         if y_min > self.max_height + above {
             return air;
         }
-        if !has_bedrock && y_max + depth <= self.min_height {
+        // Below every surface and under the caves' band (or without caves): solid.
+        let below_caves = self
+            .caves
+            .as_ref()
+            .is_none_or(|caves| y_max < caves.bottom());
+        if !has_bedrock && y_max + depth <= self.min_height && below_caves {
             return deep;
         }
 
@@ -291,14 +301,19 @@ impl WorldGenerator {
         if y_min > columns.highest.max(highest_anchor_ground + above) {
             return air;
         }
-        if !has_bedrock && y_max + depth <= columns.solid_up_to {
+        // Below its columns' terrain, solid unless a cave may be there (`caves` proves it).
+        let cave = self
+            .caves
+            .as_ref()
+            .and_then(|caves| caves.chunk(pos, &columns, true));
+        if !has_bedrock && y_max + depth <= columns.solid_up_to && cave.is_none() {
             return deep;
         }
         let view = self.feature_view(pos);
         if y_min > view.as_ref().map_or(columns.highest, |view| view.highest) {
             return air;
         }
-        self.fill_chunk(pos, &columns, view.as_deref())
+        self.fill_chunk(pos, &columns, view.as_deref(), cave.as_ref())
     }
 
     /// The trees reaching chunk column `pos` and its tops, `None` without features.
@@ -315,13 +330,15 @@ impl WorldGenerator {
         }))
     }
 
-    /// Every voxel of the chunk, without early exits: the terrain, then the trees of `view`
-    /// into its air.
+    /// Every voxel of the chunk, without early exits: the terrain, the trees of `view` into its
+    /// air, then the caves of `cave` (carved after stratification: a cave floor keeps the rock
+    /// the layers gave it; tree cells never reach the band, written above each column's band).
     fn fill_chunk(
         &self,
         pos: ChunkPos,
         columns: &ColumnData,
         view: Option<&FeatureView>,
+        cave: Option<&CaveChunk>,
     ) -> ChunkStorage {
         // Written column by column, top down, then built in one pass: never `set` (a palette
         // search per write) and `compact` (a pass over every voxel) on a growing storage.
@@ -370,6 +387,9 @@ impl WorldGenerator {
         if let (Some(features), Some(view)) = (&self.features, view) {
             let origin = pos.block(LocalPos::default());
             features.paste(view, origin.x, origin.y, origin.z, &mut blocks);
+        }
+        if let Some(cave) = cave {
+            cave.carve(pos.block(LocalPos::default()), &mut blocks);
         }
         ChunkStorage::from_fn(|at| blocks[at.index()])
     }
@@ -449,7 +469,11 @@ mod tests {
             for cy in -6..6 {
                 let pos = ChunkPos::new(cx, cy, cz);
                 let fast = generator.generate_chunk(pos);
-                assert_eq!(fast, generator.fill_chunk(pos, &columns, None), "{pos:?}");
+                assert_eq!(
+                    fast,
+                    generator.fill_chunk(pos, &columns, None, None),
+                    "{pos:?}"
+                );
                 match fast {
                     ChunkStorage::Uniform(_) => exits += 1,
                     _ => mixed += 1,

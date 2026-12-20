@@ -32,7 +32,6 @@ static GENERATOR: LazyLock<WorldGenerator> = LazyLock::new(new_generator);
 #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
 static FOREST: LazyLock<WorldgenSettings> = LazyLock::new(|| {
     let src = include_str!("../../../content/mossholm_survival/worldgen.ron");
-    let end = src.rfind(')').expect("the settings end with a parenthesis");
     let forest = r#"
         features: (
             species: [(
@@ -56,7 +55,7 @@ static FOREST: LazyLock<WorldgenSettings> = LazyLock::new(|| {
         ),
     "#;
     game_content::load_worldgen(
-        &format!("{}{forest}{}", &src[..end], &src[end..]),
+        &game_content::test_support::worldgen_with_features(src, forest),
         &REGISTRY,
     )
     .expect("the forest settings load")
@@ -120,4 +119,39 @@ fn forest_cold(bencher: Bencher<'_, '_>, pos: ChunkPos) {
             let chunk = generator.generate_chunk(black_box(pos));
             (generator, chunk)
         });
+}
+
+/// The third frozen file (terrain, trees, every cave kind) with plain test blocks.
+#[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
+fn new_caves() -> WorldGenerator {
+    let settings = game_content::parse_worldgen(include_str!("../tests/data/worldgen_caves.ron"))
+        .expect("the frozen cave settings parse");
+    let defs = [
+        "mossholm:air",
+        "mossholm_survival:stone",
+        "mossholm_survival:dirt",
+        "mossholm_survival:grass_block",
+        "mossholm_survival:sand",
+        "mossholm_survival:bedrock",
+        "mossholm_survival:oak_log",
+        "mossholm_survival:oak_leaves",
+    ]
+    .iter()
+    .map(|name| game_voxel::BlockDef {
+        name: (*name).to_owned(),
+        flags: game_voxel::BlockFlags::SOLID,
+        color: [0; 3],
+    })
+    .collect();
+    let registry = BlockRegistry::new(defs).expect("a valid registry");
+    WorldGenerator::new(42, &settings, &registry).expect("the cave settings build")
+}
+
+static CAVE_GENERATOR: LazyLock<WorldGenerator> = LazyLock::new(new_caves);
+
+/// Chunks in the caves' band, column data cached: lattices of every term, the proof, the
+/// carving (a cave chunk; a deep one; one under the plains).
+#[divan::bench(args = [ChunkPos::new(0, -2, 0), ChunkPos::new(3, -3, -9), ChunkPos::new(0, -5, 0)])]
+fn caves(bencher: Bencher<'_, '_>, pos: ChunkPos) {
+    bencher.bench(|| CAVE_GENERATOR.generate_chunk(black_box(pos)));
 }

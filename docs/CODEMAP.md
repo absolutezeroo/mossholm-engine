@@ -51,7 +51,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_server::world::missing_content`
 - **`chunk::storage`** `crates/game_voxel/src/chunk/storage.rs`: Paletted chunk storage (ADR 0005).
   - uses: `spatial::coords`
-  - used by: `appearance`, `cell`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `chunk::removal`, `chunk::supports`, `light::sky`, `light::world`, `mesher`, `mesher::greedy`, `registry` and 34 more
+  - used by: `appearance`, `cell`, `chunk::codec`, `chunk::columns`, `chunk::compression`, `chunk::removal`, `chunk::supports`, `light::sky`, `light::world`, `mesher`, `mesher::greedy`, `registry` and 35 more
 - **`chunk::supports`** `crates/game_voxel/src/chunk/supports.rs`: The support checks a chunk owes (ADR 0038): which of its cells need a support, judged against what the chunk itself holds, and which wait for a neighbour across one of its faces.
   - uses: `cell`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::raycast`
   - used by: `game_server::edit::updates`, `game_server::world::acquire`, `game_server::world::check`, `game_server::world::spawn`
@@ -92,7 +92,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
-  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `shape`, `spatial::fixed` and 48 more
+  - used by: `appearance`, `chunk::codec`, `chunk::columns`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `shape`, `spatial::fixed` and 50 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `shape`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::physics::collision`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_client::coords`, `game_client::debug::overlay`, `game_client::debug::status`, `game_client::units`, `game_server::edit` and 5 more
@@ -166,7 +166,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 
 - **`(crate root)`** `crates/game_content/src/lib.rs`
   - uses: `game_voxel::registry`
-  - used by: `appearance`, `blocks`, `blocks::components`, `blocks::components::parse`, `blocks::packs`, `blocks::properties`, `blocks::shapes`, `blocks::tags`, `character`, `config::error`, `config::source`, `families` and 8 more
+  - used by: `appearance`, `blocks`, `blocks::components`, `blocks::components::parse`, `blocks::packs`, `blocks::properties`, `blocks::shapes`, `blocks::tags`, `character`, `config::error`, `config::source`, `families` and 9 more
 - **`appearance`** `crates/game_content/src/appearance.rs`: `assets/blocks/<name>.ron`: how each block looks (ADR 0022), client-side data kept apart from the gameplay definition in `blocks/<name>.ron`.
   - uses: `game_voxel::appearance`, `game_voxel::chunk::storage`, `game_voxel::mesher`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `(crate root)`, `blocks::shapes`, `pack`
   - used by: `report`, `test_support`, `game_client::content`, `game_client::terrain::chunks`, `game_client::terrain::textures`
@@ -240,8 +240,11 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 - **`test_support`** `crates/game_content/src/test_support.rs`: The shipped packs embedded at compile time (`include_str!`), for the tests, benches and examples of crates that do not read the disk (`game_worldgen` is pure): the engine pack `mossholm` and the game pack `mossholm_survival` (ADR 0039).
   - uses: `game_voxel::registry`, `(crate root)`, `appearance`, `blocks::packs`
 - **`worldgen`** `crates/game_content/src/worldgen.rs`: `worldgen.ron`: the world generator's settings (noises, splines, density band, biomes) as plain data.
-  - uses: `game_voxel::registry`, `(crate root)`, `worldgen::features`
-  - used by: `worldgen::features`, `game_worldgen`, `game_worldgen::biome`, `game_worldgen::climate`, `game_worldgen::column`, `game_worldgen::density`, `game_worldgen::features`, `game_worldgen::noise`, `game_server::startup`, `game_server::world::database`, `game_server::world::folder`, `game_server::world::folder::meta`
+  - uses: `game_voxel::registry`, `(crate root)`, `worldgen::caves`, `worldgen::features`
+  - used by: `worldgen::caves`, `worldgen::features`, `game_worldgen`, `game_worldgen::biome`, `game_worldgen::climate`, `game_worldgen::column`, `game_worldgen::density`, `game_worldgen::features`, `game_worldgen::noise`, `game_server::startup`, `game_server::world::database`, `game_server::world::folder` and 1 more
+- **`worldgen::caves`** `crates/game_content/src/worldgen/caves.rs`: The `caves` section of `worldgen.ron` (ADR 0015 caves amendment, plan `docs/specs/caves.md`, step C1): where caves may be (a band below each column's own terrain, an optional region mask) and the engine kinds that carve them (`tunnels`, `noodles`, `chambers`, `pillars`), each with bounded parameters.
+  - uses: `game_voxel::spatial::coords`, `(crate root)`, `worldgen`
+  - used by: `worldgen`, `game_worldgen::caves`
 - **`worldgen::features`** `crates/game_content/src/worldgen/features.rs`: The `features` section of `worldgen.ron` (ADR 0015 amendment of 2026-12-20, step W5): tree species, each an engine shape kind with bounded integer ranges, and where each biome grows them.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `(crate root)`, `worldgen`
   - used by: `worldgen`, `game_worldgen::features`, `game_server::world::spawn`
@@ -392,20 +395,23 @@ Deterministic simulation shared by the server (authority) and the client (predic
 Procedural world generation: a pure function of (seed, settings, block registry, chunk position).
 
 - **`(crate root)`** `crates/game_worldgen/src/lib.rs`
-  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content`, `game_content::worldgen`, `biome`, `column`, `density`, `features`, `hash`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content`, `game_content::worldgen`, `biome`, `caves`, `column`, `density`, `features`, `hash`
   - used by: `biome`, `features`, `game_server::startup`, `game_server::world::folder::meta`, `game_server::world::generation`, `game_server::world::prefill`, `game_server::world::spawn`
 - **`biome`** `crates/game_worldgen/src/biome.rs`: Biomes: the nearest climate point in a small table (Voronoi, as in Luanti), read from `worldgen.ron`.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_content::worldgen`, `(crate root)`, `climate`
   - used by: `(crate root)`, `column`, `features`
+- **`caves`** `crates/game_worldgen/src/caves.rs`: Caves (ADR 0015 caves amendment, plan `docs/specs/caves.md`, steps C2 to C4): carved after stratification, from `worldgen.ron`'s `caves` (`game_content::CaveSettings`).
+  - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_content::worldgen::caves`, `column`, `density`, `noise`
+  - used by: `(crate root)`
 - **`climate`** `crates/game_worldgen/src/climate.rs`: Climate: four 2D noise fields sampled per block column (report "Network server and procedural generation", Minecraft 1.18 reduced).
   - uses: `game_content::worldgen`, `noise`
   - used by: `biome`, `column`
 - **`column`** `crates/game_worldgen/src/column.rs`: Per-column terrain: climate → splines → W2 surface height and density shape, then the 3D density lattice and the actual top solid block, plus the biome.
   - uses: `game_voxel::spatial::coords`, `game_content::worldgen`, `biome`, `climate`, `density`, `noise`, `spline`
-  - used by: `(crate root)`, `features`, `game_server::config::settings`
+  - used by: `(crate root)`, `caves`, `features`, `game_server::config::settings`
 - **`density`** `crates/game_worldgen/src/density.rs`: 3D density in a band around the surface (Minecraft 1.18 reduced): overhangs and small cliffs on top of the W2 heightmap.
   - uses: `game_voxel::spatial::coords`, `game_content::worldgen`, `noise`
-  - used by: `(crate root)`, `column`
+  - used by: `(crate root)`, `caves`, `column`
 - **`features`** `crates/game_worldgen/src/features.rs`: Placed features (ADR 0015 amendment of 2026-12-20, step W5): trees, from the `features` section of `worldgen.ron` (`game_content::FeatureSettings`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content`, `game_content::worldgen`, `game_content::worldgen::features`, `(crate root)`, `biome`, `column`, `hash`, `noise`
   - used by: `(crate root)`
@@ -413,7 +419,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - used by: `(crate root)`, `features`, `noise`
 - **`noise`** `crates/game_worldgen/src/noise.rs`: Façade over the noise library (`fastnoise-lite` 1.1.1): the only module that names it, so swapping libraries touches this file and the golden hashes, nothing else.
   - uses: `game_content::worldgen`, `hash`
-  - used by: `climate`, `column`, `density`, `features`
+  - used by: `caves`, `climate`, `column`, `density`, `features`
 - **`spline`** `crates/game_worldgen/src/spline.rs`: Monotone cubic Hermite splines with Steffen's tangents (M.
   - used by: `column`
 

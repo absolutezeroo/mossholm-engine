@@ -178,6 +178,61 @@ fn tree_golden_chunk_hashes() {
     assert_eq!(TREE_GOLDEN, actual.as_slice());
 }
 
+/// The third frozen file (the caves step): terrain, trees and every cave kind. Its goldens move
+/// only with an intended change of the caves, with human review; the terrain's and the trees'
+/// stay as they were (no caves: no change).
+#[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
+fn cave_generator() -> WorldGenerator {
+    let settings = game_content::parse_worldgen(include_str!("data/worldgen_caves.ron")).unwrap();
+    let registry = registry(&[
+        "mossholm_survival:stone",
+        "mossholm_survival:dirt",
+        "mossholm_survival:grass_block",
+        "mossholm_survival:sand",
+        "mossholm_survival:bedrock",
+        "mossholm_survival:oak_log",
+        "mossholm_survival:oak_leaves",
+    ]);
+    WorldGenerator::new(SEED, &settings, &registry).unwrap()
+}
+
+/// GOLDEN (the caves step): chunks of the third frozen file in the caves' band, each holding
+/// cave air (checked). Same rules as [`GOLDEN`].
+const CAVE_GOLDEN: &[((i32, i32, i32), u64)] = &[
+    ((0, -2, 0), 0xF5986E2E95008B84),
+    ((0, -3, 0), 0x79EDCF2BABAF9BF7),
+    ((3, -3, -9), 0x53E84E97A73AEAD2),
+    ((-1, -2, -1), 0xF691DB3EBC85BC10),
+    ((2, -4, -2), 0xAED7CB91D8655212),
+];
+
+#[test]
+fn cave_golden_chunk_hashes() {
+    let generator = cave_generator();
+    let actual: Vec<_> = CAVE_GOLDEN
+        .iter()
+        .map(|&((x, y, z), _)| {
+            let pos = ChunkPos::new(x, y, z);
+            let chunk = generator.generate_chunk(pos);
+            let carved = LocalPos::all().any(|local| {
+                chunk.get(local) == BlockId::AIR
+                    && pos.block(local).y
+                        < generator
+                            .column(pos.block(local).x, pos.block(local).z)
+                            .height
+            });
+            assert!(carved, "({x}, {y}, {z}) holds no cave");
+            ((x, y, z), chunk_hash(&chunk))
+        })
+        .collect();
+    if actual != CAVE_GOLDEN {
+        for (pos, hash) in &actual {
+            println!("    ({pos:?}, {hash:#018X}),");
+        }
+    }
+    assert_eq!(CAVE_GOLDEN, actual.as_slice());
+}
+
 #[test]
 fn deep_and_high_chunks_are_uniform() {
     let generator = generator(SEED);

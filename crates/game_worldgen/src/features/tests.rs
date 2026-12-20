@@ -448,7 +448,7 @@ fn early_exits_keep_every_tree() {
             let pos = ChunkPos::new(cx, cy, cz);
             assert_eq!(
                 generator.generate_chunk(pos),
-                generator.fill_chunk(pos, &columns, view.as_deref()),
+                generator.fill_chunk(pos, &columns, view.as_deref(), None),
                 "{pos:?}"
             );
         }
@@ -515,7 +515,7 @@ fn a_crown_from_a_higher_neighbour_column_is_never_cut() {
             let chunk = generator.generate_chunk(pos);
             assert_eq!(
                 chunk,
-                generator.fill_chunk(pos, &columns, view.as_deref()),
+                generator.fill_chunk(pos, &columns, view.as_deref(), None),
                 "{pos:?}"
             );
             let y_min = pos.block(LocalPos::default()).y;
