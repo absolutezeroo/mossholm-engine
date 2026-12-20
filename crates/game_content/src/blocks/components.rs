@@ -154,6 +154,9 @@ pub enum Component {
         #[serde(default)]
         color: Option<[u8; 3]>,
     },
+    /// The most sky light entering the block (ADR 0042 amendment of 2026-12-20: leaves), a
+    /// level from 1 to 14; block light crosses it as it crosses air. One per block type.
+    SkyCap { level: u8 },
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     Script {
         id: String,
@@ -235,7 +238,8 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Swing { .. }
         | Component::Joins { .. }
         | Component::Connected { .. }
-        | Component::Light { .. } => Scope::Shared,
+        | Component::Light { .. }
+        | Component::SkyCap { .. } => Scope::Shared,
         Component::Script { .. } => Scope::Server,
     }
 }
@@ -257,6 +261,7 @@ impl Component {
             Self::Joins { .. } => "joins".to_owned(),
             Self::Connected { .. } => "connected".to_owned(),
             Self::Light { .. } => "light".to_owned(),
+            Self::SkyCap { .. } => "sky_cap".to_owned(),
             Self::Script { id, .. } => format!("script({id})"),
         }
     }
@@ -275,6 +280,7 @@ impl Component {
                 | Self::Swing { .. }
                 | Self::Joins { .. }
                 | Self::Connected { .. }
+                | Self::SkyCap { .. }
         )
     }
 
@@ -319,6 +325,7 @@ impl Component {
             | Self::Joins { .. }
             | Self::Connected { .. }
             | Self::Light { .. }
+            | Self::SkyCap { .. }
             | Self::Script { .. } => None,
         }
     }
@@ -387,10 +394,25 @@ pub(super) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Joins { .. }
             | Component::Connected { .. }
             | Component::Light { .. }
+            | Component::SkyCap { .. }
             | Component::Script { .. } => {}
         }
     }
     connects
+}
+
+/// Its `sky_cap` level (ADR 0042 amendment of 2026-12-20), the last one written; a level
+/// outside 1 to 14 is reported by [`check`] and caps nothing here.
+pub(super) fn type_sky_cap(block: &BlockEntry) -> Option<u8> {
+    block
+        .components
+        .iter()
+        .rev()
+        .find_map(|placed| match placed.component {
+            Component::SkyCap { level } => Some(level),
+            _ => None,
+        })
+        .filter(|level| (1..game_voxel::MAX_LIGHT_LEVEL).contains(level))
 }
 
 /// The property its `swing` names (ADR 0041), as an index into `properties` (the type's, its
@@ -617,6 +639,18 @@ pub(super) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<ContentError
                     format!(
                         "light level {level} is past {}",
                         game_voxel::MAX_LIGHT_LEVEL
+                    ),
+                ));
+            }
+            if let Component::SkyCap { level } = &placed.component
+                && !(1..game_voxel::MAX_LIGHT_LEVEL).contains(level)
+            {
+                errors.push(error(
+                    Some(placed),
+                    at.clone(),
+                    format!(
+                        "sky cap {level} is not a level from 1 to {}",
+                        game_voxel::MAX_LIGHT_LEVEL - 1
                     ),
                 ));
             }

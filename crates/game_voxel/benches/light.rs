@@ -27,6 +27,7 @@ fn torch() -> LightCell {
     LightCell {
         occludes: 0,
         emission: Emission::of_level(14, [255, 170, 90]).expect("a valid level"),
+        ..LightCell::CLEAR
     }
 }
 

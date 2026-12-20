@@ -3,7 +3,8 @@
 //! colour), then (version 2, step B1-5, ADR 0033) the block types (name, properties with their
 //! values, default, connection group, step B1-10, the blocks it stands on, step B3-5a, the
 //! declared shape set of each state, step B3-1a, and its corner variants' shapes, step B3-6a), the state each id names, and the shape tables (ADR 0034). Built from the registry's lists, never from a
-//! `HashMap`: the same registry always gives the same hash, on every machine. Aliases are
+//! `HashMap`: the same registry always gives the same hash, on every machine. Version 3 (ADR
+//! 0042 amendment of 2026-12-20) adds each block type's sky cap after its light. Aliases are
 //! never hashed nor sent (a registry and its `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
@@ -19,7 +20,7 @@ use game_voxel::{BlockRegistry, BlockType, ShapeTables};
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 2;
+pub const CONTENT_HASH_VERSION: u8 = 3;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -137,6 +138,11 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
         varint(light.len(), out);
         for emission in light {
             out.extend_from_slice(&emission.channels());
+        }
+        // ADR 0042 amendment of 2026-12-20 (version 3): its sky cap, an option of one byte.
+        match registry.type_sky_cap(number) {
+            None => out.push(0),
+            Some(level) => out.extend_from_slice(&[1, level]),
         }
     }
     // The state each id names: none for an untyped registry (no row list at all).

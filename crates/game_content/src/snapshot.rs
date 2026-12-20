@@ -64,6 +64,7 @@ pub(crate) struct ContentPreimage {
         Option<u8>,
         Vec<String>,
         Vec<[u8; 3]>,
+        Option<u8>,
     )>,
     rows: Vec<Option<(u16, u16)>>,
     shapes: Vec<Vec<([u8; 3], [u8; 3])>>,
@@ -115,6 +116,7 @@ impl ContentPreimage {
                             .iter()
                             .map(|emission| emission.channels())
                             .collect(),
+                        registry.type_sky_cap(number),
                     )
                 })
                 .collect(),
@@ -516,6 +518,12 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
                     .ok_or(SnapshotError::BadLight([red, green, blue]))?,
             );
         }
+        // ADR 0042 amendment of 2026-12-20: its sky cap (the registry checks its level).
+        let sky_cap = match reader.take::<u8>()? {
+            0 => None,
+            1 => Some(reader.take::<u8>()?),
+            tag => return Err(SnapshotError::BadOption(tag)),
+        };
         shape_refs = shape_refs
             .saturating_add(set_count.saturating_mul(2))
             .saturating_add(corner_count.saturating_mul(8))
@@ -530,6 +538,7 @@ fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
             swing,
             joins,
             light,
+            sky_cap,
             ..BlockTypeDef::default()
         });
     }

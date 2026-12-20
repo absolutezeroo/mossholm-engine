@@ -8,12 +8,14 @@ const OPAQUE: LightCell = LightCell::BLOCKING;
 const SLAB: LightCell = LightCell {
     occludes: 1 << Face::NegY as u8,
     emission: Emission::NONE,
+    ..LightCell::CLEAR
 };
 
 fn lamp(red: u8, green: u8, blue: u8) -> LightCell {
     LightCell {
         occludes: 0,
         emission: Emission::new(red, green, blue).unwrap(),
+        ..LightCell::CLEAR
     }
 }
 
@@ -99,6 +101,7 @@ fn an_opaque_lamp_lights_its_neighbours_but_lets_nothing_through() {
     let glowing = LightCell {
         occludes: ALL_FACES,
         emission: Emission::new(10, 10, 10).unwrap(),
+        ..LightCell::CLEAR
     };
     // A bright lamp left of the opaque one: its light does not cross the opaque lamp.
     let region = region(
@@ -208,6 +211,7 @@ fn a_closed_sky_or_a_top_that_hides_its_top_lets_no_sky_in() {
             LightCell {
                 occludes: 1 << Face::PosY as u8,
                 emission: Emission::NONE,
+                ..LightCell::CLEAR
             },
         )],
         true,
@@ -228,15 +232,18 @@ fn arbitrary_cell() -> impl Strategy<Value = LightCell> {
     prop_oneof![
         6 => Just(LightCell::CLEAR),
         3 => Just(LightCell::BLOCKING),
+        2 => (0_u8..64, 1_u8..15).prop_map(|(occludes, sky_cap)| LightCell {
+            occludes,
+            sky_cap,
+            ..LightCell::CLEAR
+        }),
         2 => (0_u8..64).prop_map(|occludes| LightCell {
             occludes,
-            emission: Emission::NONE,
-        }),
+            emission: Emission::NONE, ..LightCell::CLEAR }),
         1 => (0_u8..64, 0_u8..=15, 0_u8..=15, 0_u8..=15).prop_map(|(occludes, r, g, b)| {
             LightCell {
                 occludes,
-                emission: Emission::new(r, g, b).unwrap(),
-            }
+                emission: Emission::new(r, g, b).unwrap(), ..LightCell::CLEAR }
         }),
     ]
 }

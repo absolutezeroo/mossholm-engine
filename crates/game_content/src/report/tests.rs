@@ -148,7 +148,7 @@ content report, format 5
 packs: mossholm 0.1.0
 ids: 4 / 65536
 block types: 3
-preimage: 241 / 4194304 bytes (shared 4, shape tables 33, tag table 1)
+preimage: 244 / 4194304 bytes (shared 4, shape tables 33, tag table 1)
 longest key: 24 / 96 bytes, mossholm:lamp[lit=false]
 shape tables: 2 shapes, 0 footprints, 2 sets
 texture layers: not checked
@@ -158,7 +158,7 @@ block mossholm:air
   states: 1
   ids: 1
   longest key: 12 bytes, mossholm:air
-  preimage: 44 bytes
+  preimage: 45 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:air
@@ -170,7 +170,7 @@ block mossholm:lamp
   property lit: false true (default true)
   ids: 2
   longest key: 24 bytes, mossholm:lamp[lit=false]
-  preimage: 111 bytes
+  preimage: 112 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:lamp
@@ -182,7 +182,7 @@ block mossholm:stone
   states: 1
   ids: 1
   longest key: 14 bytes, mossholm:stone
-  preimage: 48 bytes
+  preimage: 49 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:stone

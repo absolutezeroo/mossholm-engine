@@ -72,6 +72,15 @@ fn lamp(red: u8, green: u8, blue: u8) -> LightCell {
     LightCell {
         occludes: 0,
         emission: Emission::new(red, green, blue).unwrap(),
+        ..LightCell::CLEAR
+    }
+}
+
+/// Leaves (ADR 0042 amendment of 2026-12-20): occluding nothing, the sky entering them capped.
+fn leaf(cap: u8) -> LightCell {
+    LightCell {
+        sky_cap: cap,
+        ..LightCell::CLEAR
     }
 }
 
@@ -171,6 +180,7 @@ fn an_opaque_lamp_lights_across_a_border() {
     let glowing = LightCell {
         occludes: ALL_FACES,
         emission: Emission::new(9, 0, 9).unwrap(),
+        ..LightCell::CLEAR
     };
     let at = BlockPos::new(-1, 4, -1);
     let old = cells.set(at, glowing).unwrap();
@@ -192,12 +202,14 @@ fn random_chunk(seed: u64) -> Vec<LightCell> {
                 8 => LightCell {
                     occludes: (state >> 8) as u8 & ALL_FACES,
                     emission: Emission::NONE,
+                    ..LightCell::CLEAR
                 },
                 9 => lamp(
                     (state >> 8) as u8 & 15,
                     (state >> 12) as u8 & 15,
                     (state >> 16) as u8 & 15,
                 ),
+                10..=11 => leaf(1 + ((state >> 8) % 14) as u8),
                 _ => LightCell::CLEAR,
             }
         })
@@ -580,6 +592,82 @@ fn the_sky_falls_through_a_stack_and_a_roof_shades_it() {
     assert_eq!(world.light(BlockPos::new(5, 0, 5)).map(|l| l[3]), Some(0));
 }
 
+/// ADR 0042 amendment of 2026-12-20: a canopy of leaves capped at 11 under the open sky
+/// shades evenly inside (11 in every leaf layer), the ground under it is lit from the canopy
+/// and from the side, and a torch's light crosses a leaf as it crosses air.
+#[test]
+fn leaves_cap_the_sky_evenly_and_let_block_light_through() {
+    let mut cells = Cells::default();
+    let mut skies = BTreeMap::new();
+    let mut world = LightWorld::default();
+    for pos in STACKS {
+        cells.0.insert(pos, empty_chunk());
+        skies.insert(pos, ColumnMask::FULL);
+        world.arrive_cells(pos, ColumnMask::FULL, &mut cells);
+    }
+    // A canopy three leaves thick over (-6..6) × (-6..6), y 40 to 42.
+    for x in -6..6 {
+        for z in -6..6 {
+            for y in 40..43 {
+                let at = BlockPos::new(x, y, z);
+                let old = cells.set(at, leaf(11)).unwrap();
+                world.change_cells(at, old, &mut cells);
+            }
+        }
+    }
+    check_with_sky(&world, &cells, &skies);
+    let sky = |world: &LightWorld, at: BlockPos| world.light(at).map(|l| l[3]);
+    for y in 40..43 {
+        assert_eq!(
+            sky(&world, BlockPos::new(0, y, 0)),
+            Some(11),
+            "leaf layer {y}"
+        );
+    }
+    // Under the middle, the canopy's 11 falls one level a block, below the side's light.
+    assert!(sky(&world, BlockPos::new(0, 39, 0)).is_some_and(|level| level == 10));
+    // A torch beside a leaf: one level a step, as through air.
+    let torch = BlockPos::new(-8, 41, 0);
+    let old = cells.set(torch, lamp(14, 0, 0)).unwrap();
+    world.change_cells(torch, old, &mut cells);
+    check_with_sky(&world, &cells, &skies);
+    assert_eq!(
+        world.light(BlockPos::new(-6, 41, 0)).map(|l| l[0]),
+        Some(12)
+    );
+}
+
+/// A chunk arriving with a leaf in a shaft one block wide, and another at a shaft's top (rock all around, so no light
+/// comes from the side): the sky falls down the shaft and enters the leaf at its cap; below
+/// it, one level less a block (the column fill stops above the leaf and leaves it to the
+/// flood).
+#[test]
+fn the_sky_enters_a_leaf_in_a_shaft_at_its_cap() {
+    let pos = ChunkPos::new(0, 0, 0);
+    let mut chunk = vec![LightCell::BLOCKING; CHUNK_VOLUME];
+    for y in 0..32_u16 {
+        let at = LocalPos::new(5, y, 5).unwrap().index();
+        chunk[at] = if y == 20 { leaf(11) } else { LightCell::CLEAR };
+        // A second shaft whose top cell is a leaf, under the open sky.
+        let top = LocalPos::new(9, y, 9).unwrap().index();
+        chunk[top] = if y == 31 { leaf(9) } else { LightCell::CLEAR };
+    }
+    let mut cells = Cells::default();
+    cells.0.insert(pos, chunk);
+    let skies = BTreeMap::from([(pos, ColumnMask::FULL)]);
+    let mut world = LightWorld::default();
+    world.arrive_cells(pos, ColumnMask::FULL, &mut cells);
+    check_with_sky(&world, &cells, &skies);
+    let sky = |y: i32| world.light(BlockPos::new(5, y, 5)).map(|l| l[3]);
+    assert_eq!(sky(21), Some(15));
+    assert_eq!(sky(20), Some(11));
+    assert_eq!(sky(19), Some(10));
+    assert_eq!(sky(10), Some(1));
+    let second = |y: i32| world.light(BlockPos::new(9, y, 9)).map(|l| l[3]);
+    assert_eq!(second(31), Some(9), "a capped top cell takes its cap");
+    assert_eq!(second(30), Some(8));
+}
+
 /// A random open mask: all, none, or columns by `seed`.
 fn random_mask(seed: u64) -> ColumnMask {
     match seed % 4 {
@@ -613,7 +701,7 @@ fn arbitrary_sky_event() -> impl Strategy<Value = SkyEvent> {
         4 => (0..8_usize, any::<u64>(), any::<u64>())
             .prop_map(|(chunk, blocks, sky)| SkyEvent::Arrive(chunk, blocks, sky)),
         1 => (0..8_usize).prop_map(SkyEvent::Leave),
-        3 => ((-32..32_i32, 0..64_i32, -32..32_i32), 0..4_u8)
+        3 => ((-32..32_i32, 0..64_i32, -32..32_i32), 0..5_u8)
             .prop_map(|((x, y, z), kind)| SkyEvent::Change([x, y, z], kind)),
         2 => (0..8_usize, any::<u64>()).prop_map(|(chunk, sky)| SkyEvent::Sky(chunk, sky)),
     ]
@@ -632,8 +720,11 @@ fn airy_chunk(seed: u64) -> Vec<LightCell> {
                 6 => LightCell {
                     occludes: (state >> 8) as u8 & ALL_FACES,
                     emission: Emission::NONE,
+                    ..LightCell::CLEAR
                 },
                 7 => lamp(12, 3, 9),
+                // Leaves, often enough to stack into canopies.
+                8..=15 => leaf(8 + ((state >> 8) % 6) as u8),
                 _ => LightCell::CLEAR,
             }
         })
@@ -674,7 +765,8 @@ proptest! {
                         0 => LightCell::CLEAR,
                         1 => LightCell::BLOCKING,
                         2 => lamp(14, 7, 3),
-                        _ => LightCell { occludes: 1 << Face::NegY as u8, emission: Emission::NONE },
+                        3 => leaf(11),
+                        _ => LightCell { occludes: 1 << Face::NegY as u8, emission: Emission::NONE, ..LightCell::CLEAR },
                     };
                     if let Some(old) = cells.set(pos, cell) {
                         world.change_cells(pos, old, &mut cells);

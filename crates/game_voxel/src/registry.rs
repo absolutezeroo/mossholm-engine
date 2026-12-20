@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 use crate::Cell;
 use crate::chunk::storage::BlockId;
-use crate::light::Emission;
+use crate::light::{Emission, MAX_LIGHT_LEVEL};
 use crate::shape::{
     ALL_FACES, CONNECTION_FACES, CONNECTION_VARIANTS, Corner, FaceSupport, Need, Shape,
     ShapeVariant, StateShapes, face_axis,
@@ -1025,6 +1025,19 @@ impl BlockRegistry {
             && self.front_face(id).is_some_and(across)
     }
 
+    /// The most sky light entering a cell of `id` (ADR 0042 amendment of 2026-12-20: light
+    /// through leaves): its type's `sky_cap`, else [`MAX_LIGHT_LEVEL`] (no cap; air, a
+    /// placeholder, an unknown id).
+    #[must_use]
+    pub fn sky_cap(&self, id: BlockId) -> u8 {
+        self.state_of
+            .get(usize::from(id.0))
+            .copied()
+            .flatten()
+            .and_then(|state| self.types.get(usize::from(state.block.0))?.sky_cap)
+            .unwrap_or(MAX_LIGHT_LEVEL)
+    }
+
     /// The light `id` emits (ADR 0042): its state's, from its type's `light`; none for air, a
     /// placeholder, an unknown id or an untyped registry.
     #[must_use]
@@ -1050,6 +1063,13 @@ impl BlockRegistry {
         self.types
             .get(usize::from(block.0))
             .map_or(&[], |entry| entry.light.as_slice())
+    }
+
+    /// Type `block`'s sky cap (ADR 0042 amendment of 2026-12-20), `None` without one.
+    pub fn type_sky_cap(&self, block: BlockType) -> Option<u8> {
+        self.types
+            .get(usize::from(block.0))
+            .and_then(|entry| entry.sky_cap)
     }
 
     /// The groups type `block`'s sides join (ADR 0041).

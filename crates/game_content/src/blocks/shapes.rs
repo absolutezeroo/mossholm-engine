@@ -261,6 +261,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Swing { .. }
         | Component::Joins { .. }
         | Component::Light { .. }
+        | Component::SkyCap { .. }
         | Component::Script { .. } => None,
         Component::Connected {
             post,
@@ -763,6 +764,7 @@ fn state_shapes(
             | Component::Joins { .. }
             | Component::Connected { .. }
             | Component::Light { .. }
+            | Component::SkyCap { .. }
             | Component::Script { .. } => {}
         }
     }

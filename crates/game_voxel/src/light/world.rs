@@ -209,12 +209,17 @@ pub fn light_cell(registry: &BlockRegistry, cell: Cell) -> LightCell {
         return LightCell {
             occludes: registry.occluded_faces(cell.first),
             emission: first,
+            sky_cap: registry.sky_cap(cell.first),
         };
     }
     let (a, b) = (first.channels(), registry.emission(cell.second).channels());
     LightCell {
         occludes: registry.cell_occluded_faces(cell),
         emission: Emission::new(a[0].max(b[0]), a[1].max(b[1]), a[2].max(b[2])).unwrap_or(first),
+        // The darker part's: a capped half shades the cell.
+        sky_cap: registry
+            .sky_cap(cell.first)
+            .min(registry.sky_cap(cell.second)),
     }
 }
 
@@ -399,7 +404,8 @@ fn across(face: Face, local: LocalPos) -> LocalPos {
 /// The most a cell at `level` sends across `face` in `channel`: 15 falling in the sky, one
 /// less otherwise.
 const fn most_sent(channel: usize, face: Face, level: u8) -> u8 {
-    if channel == SKY && matches!(face, Face::NegY) && level == MAX_LIGHT_LEVEL {
+    // Falling, the sky may keep its level (at 15, or between capped cells).
+    if channel == SKY && matches!(face, Face::NegY) {
         level
     } else {
         level.saturating_sub(1)
@@ -602,7 +608,7 @@ impl LightWorld {
                 .skies
                 .get(&chunk)
                 .is_some_and(|mask| mask.contains(local.x(), local.z()));
-        if open { MAX_LIGHT_LEVEL } else { 0 }
+        if open { cell.sky_cap } else { 0 }
     }
 
     /// Chunk `pos` arrived with open mask `sky`, its blocks readable in `chunks`: its light
@@ -787,9 +793,10 @@ impl LightWorld {
             .and_then(|shields| shields.get(Face::NegY as usize))
             .copied()
             .unwrap_or_default();
+        // A capped top cell takes its cap, not 15: the column fill below skips it.
         let enters = |x: usize, z: usize, top: LightCell| {
             let (lx, lz) = (x as u16, z as u16);
-            if top.occludes & UP != 0 {
+            if top.occludes & UP != 0 || top.caps_sky() {
                 return false;
             }
             match &upper {
@@ -806,6 +813,7 @@ impl LightWorld {
         // One cell everywhere, falling through, the sky entering every column: all at 15.
         let all_enter = cells.uniform().is_some_and(|only| {
             only.occludes & (UP | DOWN) == 0
+                && !only.caps_sky()
                 && (0..SIDE).all(|z| (0..SIDE).all(|x| enters(x, z, only)))
         });
         // An array only when not all lit (the edges inside read it).
@@ -817,11 +825,28 @@ impl LightWorld {
         // Per column (x + 32 z), the lowest lit cell: `SIDE` when the sky does not enter it;
         // every cell from there to the top is at 15, every cell below dark.
         let mut stops = vec![if all_enter { 0 } else { SIDE }; SIDE * SIDE];
+        // Cells the column fill leaves to the flood: a lit cell above a capped one (the sky
+        // enters the cap from it), and a capped top cell under the open sky, at its cap.
+        let mut capped: Vec<(BlockPos, u8)> = Vec::new();
         for z in (0..SIDE).filter(|_| !all_enter) {
             for x in 0..SIDE {
                 let Some(top) = cells.get(index(x, SIDE - 1, z)) else {
                     continue;
                 };
+                if top.caps_sky()
+                    && top.occludes & UP == 0
+                    && upper.is_none()
+                    && !above_held
+                    && mask.contains(x as u16, z as u16)
+                {
+                    if let Some(level) = sky.get_mut(index(x, SIDE - 1, z)) {
+                        *level = top.sky_cap;
+                    }
+                    if let Some(local) = LocalPos::new(x as u16, LAST, z as u16) {
+                        capped.push((pos.block(local), top.sky_cap));
+                    }
+                    continue;
+                }
                 if !enters(x, z, top) {
                     continue;
                 }
@@ -839,6 +864,12 @@ impl LightWorld {
                     let (here, below) = (cells.get(index(x, y, z)), cells.get(index(x, y - 1, z)));
                     let falls = matches!((here, below), (Some(here), Some(below))
                         if here.occludes & DOWN == 0 && below.occludes & UP == 0);
+                    if falls && below.is_some_and(LightCell::caps_sky) {
+                        if let Some(local) = LocalPos::new(x as u16, y as u16, z as u16) {
+                            capped.push((pos.block(local), MAX_LIGHT_LEVEL));
+                        }
+                        break;
+                    }
                     if !falls {
                         break;
                     }
@@ -859,6 +890,9 @@ impl LightWorld {
             self.changed_whole(pos);
         }
         let mut buckets = Buckets::default();
+        for (cell, level) in capped {
+            push(&mut buckets, cell, level);
+        }
         // The faces across which light may still raise a held neighbour: one already lit at
         // the most this chunk can send (15 falling down, 14 elsewhere) takes nothing.
         let opens = Face::ALL.map(|face| {

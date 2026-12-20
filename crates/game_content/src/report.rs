@@ -723,6 +723,8 @@ fn type_def_len(
         // Each state's light (ADR 0042): three bytes a state, or none.
         + varint_len(def.light.len())
         + 3 * def.light.len()
+        // Its sky cap (ADR 0042 amendment of 2026-12-20): an option of one byte.
+        + if def.sky_cap.is_some() { 2 } else { 1 }
 }
 
 /// The preimage bytes of the shape tables (`content_hash::encode_shape_tables`).

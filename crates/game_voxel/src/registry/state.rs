@@ -79,6 +79,9 @@ pub struct BlockTypeDef {
     /// Each state's light (ADR 0042, the `light` component), in state index order; empty for
     /// a type none of whose states emits (the registry keeps it so when every state is dark).
     pub light: Vec<Emission>,
+    /// The `sky_cap` component (ADR 0042 amendment of 2026-12-20, light through leaves): sky
+    /// light entering any of its cells is at most this level (1 to 14); `None`: no cap.
+    pub sky_cap: Option<u8>,
 }
 
 /// The most groups a type's sides may join (ADR 0041; the snapshot's bound).
@@ -186,6 +189,10 @@ pub enum TypeError {
     /// Its light lists neither none nor exactly one emission per state (ADR 0042).
     #[error("block type {0:?}: its light does not give one emission per state")]
     LightCount(String),
+    /// Its sky cap is not a level from 1 to 14 (15 caps nothing, 0 would block the sky: an
+    /// occluding block does that).
+    #[error("block type {0:?}: its sky cap is not a level from 1 to 14")]
+    BadSkyCap(String),
     #[error("block type {block:?} stands on tag {tag:?}, which the registry's table lacks")]
     UnknownSupportTag { block: String, tag: String },
 }
@@ -239,6 +246,7 @@ pub(super) struct TypeEntry {
     pub(super) joins: Vec<String>,
     /// As declared, empty when no state emits (equal meanings are equal values).
     pub(super) light: Vec<Emission>,
+    pub(super) sky_cap: Option<u8>,
 }
 
 impl TypeEntry {
@@ -389,6 +397,12 @@ impl TypeEntry {
         if !def.light.is_empty() && def.light.len() != count {
             return Err(TypeError::LightCount(name));
         }
+        if def
+            .sky_cap
+            .is_some_and(|cap| !(1..crate::light::MAX_LIGHT_LEVEL).contains(&cap))
+        {
+            return Err(TypeError::BadSkyCap(name));
+        }
         if !def.connections.is_empty()
             && (def.connections.len() != count || def.connects.is_none() || !def.corners.is_empty())
         {
@@ -432,6 +446,7 @@ impl TypeEntry {
             } else {
                 def.light
             },
+            sky_cap: def.sky_cap,
         })
     }
 
@@ -456,6 +471,7 @@ impl TypeEntry {
             swing: self.swing,
             joins: self.joins.clone(),
             light: self.light.clone(),
+            sky_cap: self.sky_cap,
         }
     }
 

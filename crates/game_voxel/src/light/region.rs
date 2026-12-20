@@ -17,12 +17,16 @@ use crate::light::{Emission, MAX_LIGHT_LEVEL};
 use crate::shape::ALL_FACES;
 use crate::spatial::raycast::Face;
 
-/// What light needs of a cell: the faces it occludes and the light it emits.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+/// What light needs of a cell: the faces it occludes, the light it emits and the most sky
+/// light it lets in.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct LightCell {
     /// One bit per face it hides whole (`1 << face as u8`): light does not cross them.
     pub occludes: u8,
     pub emission: Emission,
+    /// The most sky light entering it (ADR 0042 amendment of 2026-12-20: leaves);
+    /// [`MAX_LIGHT_LEVEL`]: no cap.
+    pub sky_cap: u8,
 }
 
 impl LightCell {
@@ -30,12 +34,27 @@ impl LightCell {
     pub const BLOCKING: Self = Self {
         occludes: ALL_FACES,
         emission: Emission::NONE,
+        sky_cap: MAX_LIGHT_LEVEL,
     };
     /// A cell light crosses freely, emitting nothing: air.
     pub const CLEAR: Self = Self {
         occludes: 0,
         emission: Emission::NONE,
+        sky_cap: MAX_LIGHT_LEVEL,
     };
+
+    /// Whether it caps the sky light entering it.
+    #[must_use]
+    pub const fn caps_sky(self) -> bool {
+        self.sky_cap < MAX_LIGHT_LEVEL
+    }
+}
+
+impl Default for LightCell {
+    /// Air.
+    fn default() -> Self {
+        Self::CLEAR
+    }
 }
 
 /// A cell's light: red, green and blue block light, then sky light ([`SKY`]), each a level 0
@@ -143,7 +162,7 @@ impl LightRegion {
         let open = top && self.sky_above.get(index % layer).copied().unwrap_or(false);
         let source = self.sky_sources.get(index).copied().unwrap_or(false);
         if (open || source) && cell.occludes & (1 << Face::PosY as u8) == 0 {
-            MAX_LIGHT_LEVEL
+            cell.sky_cap
         } else {
             0
         }
@@ -169,12 +188,16 @@ pub(super) fn sent(
         if !leaves {
             return 0;
         }
-        // Sky light falls without loss.
-        return if face == Face::NegY && level == MAX_LIGHT_LEVEL {
+        // Sky light falls without loss at 15, and from one capped cell into another (an even
+        // shade inside a canopy); it enters a capped cell at its cap at most.
+        let falls = face == Face::NegY
+            && (level == MAX_LIGHT_LEVEL || (source.caps_sky() && target.caps_sky()));
+        let out = if falls {
             level
         } else {
             level.saturating_sub(1)
         };
+        return out.min(target.sky_cap);
     }
     let out = if leaves {
         level

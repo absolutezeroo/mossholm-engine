@@ -249,8 +249,9 @@ impl LightWorld {
                     let Some(there) = window.level(next_slot, next) else {
                         continue;
                     };
-                    // The most it could send: 15 falling, one less elsewhere.
-                    let most = if channel == SKY && face == Face::NegY && level == MAX_LIGHT_LEVEL {
+                    // The most it could send: its level falling (15, or between capped cells),
+                    // one less elsewhere.
+                    let most = if channel == SKY && face == Face::NegY {
                         level
                     } else {
                         level - 1

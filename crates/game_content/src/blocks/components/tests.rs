@@ -810,3 +810,48 @@ fn a_permutation_turns_a_root_light_off() {
         .unwrap();
     assert!(registry.type_light(dead).is_empty());
 }
+
+/// ADR 0042 amendment of 2026-12-20: `sky_cap` caps the sky entering every state of its type;
+/// a level outside 1 to 14 is refused at its line.
+#[test]
+fn a_sky_cap_is_read_per_type_and_bounded() {
+    let registry = crate::load_core_pack(
+        CORE_DIR,
+        CORE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, color: (0, 0, 0))"),
+            (
+                "leaves.ron",
+                "(color: (1, 1, 1), opaque: false, components: [sky_cap(level: 11)])",
+            ),
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        registry.sky_cap(registry.id_of("mossholm:leaves").unwrap()),
+        11
+    );
+    assert_eq!(registry.sky_cap(game_voxel::BlockId::AIR), 15);
+    for level in [0, 15] {
+        let src = format!("(color: (1, 1, 1),\n components: [sky_cap(level: {level})])");
+        let result = crate::load_core_pack(
+            CORE_DIR,
+            CORE_MANIFEST,
+            &[
+                ("air.ron", "(solid: false, color: (0, 0, 0))"),
+                ("leaves.ron", &src),
+            ],
+        );
+        match result {
+            Err(LoadError::Invalid(errors)) => assert!(
+                errors.iter().any(|e| matches!(
+                    e,
+                    ContentError::Component { line: 2, message, .. }
+                        if message.contains("sky cap")
+                )),
+                "{errors:?}"
+            ),
+            other => panic!("expected content errors for {level}, got {other:?}"),
+        }
+    }
+}

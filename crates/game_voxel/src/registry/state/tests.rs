@@ -44,6 +44,7 @@ fn air_type() -> BlockTypeDef {
         swing: None,
         joins: Vec::new(),
         light: Vec::new(),
+        sky_cap: None,
     }
 }
 
@@ -66,6 +67,7 @@ fn furnace_type() -> BlockTypeDef {
         swing: None,
         joins: Vec::new(),
         light: Vec::new(),
+        sky_cap: None,
     }
 }
 
@@ -183,6 +185,7 @@ fn bad_types_and_keys_are_refused() {
         swing: None,
         joins: Vec::new(),
         light: Vec::new(),
+        sky_cap: None,
     };
     let refused = |def: BlockTypeDef| BlockRegistry::with_types(vec![air()], vec![air_type(), def]);
     // 5 × 5 × 5 = 125 states: refused before any table is sized.
@@ -283,6 +286,7 @@ fn arbitrary_type() -> impl Strategy<Value = BlockTypeDef> {
             swing: None,
             joins: Vec::new(),
             light: Vec::new(),
+            sky_cap: None,
         })
     })
 }
@@ -686,4 +690,48 @@ fn each_state_emits_its_own_light() {
         BlockRegistry::with_types(defs, vec![air_type(), short]),
         Err(RegistryError::Type(TypeError::LightCount(_)))
     ));
+}
+
+/// ADR 0042 amendment of 2026-12-20 (leaves): a type's sky cap is read for each of its
+/// states, absent elsewhere (15: no cap), and only levels 1 to 14 are a cap.
+#[test]
+fn a_types_sky_cap_is_read_for_its_states_and_bounded() {
+    let defs: Vec<BlockDef> = std::iter::once(air())
+        .chain(keys(&furnace_type()).iter().map(|key| block(key)))
+        .collect();
+    let capped = BlockTypeDef {
+        sky_cap: Some(11),
+        ..furnace_type()
+    };
+    let registry = BlockRegistry::with_types(defs.clone(), vec![air_type(), capped]).unwrap();
+    let id = |key: &str| registry.id_of(key).unwrap();
+    assert_eq!(
+        registry.sky_cap(id("mossholm:furnace[facing=east,lit=true]")),
+        11
+    );
+    assert_eq!(
+        registry.sky_cap(id("mossholm:furnace[facing=west,lit=false]")),
+        11
+    );
+    assert_eq!(
+        registry.sky_cap(BlockId::AIR),
+        crate::light::MAX_LIGHT_LEVEL
+    );
+    assert_eq!(
+        registry.sky_cap(BlockId(u16::MAX)),
+        crate::light::MAX_LIGHT_LEVEL
+    );
+    for cap in [0, 15, 200] {
+        let refused = BlockTypeDef {
+            sky_cap: Some(cap),
+            ..furnace_type()
+        };
+        assert!(
+            matches!(
+                BlockRegistry::with_types(defs.clone(), vec![air_type(), refused]),
+                Err(RegistryError::Type(TypeError::BadSkyCap(_)))
+            ),
+            "{cap}"
+        );
+    }
 }
