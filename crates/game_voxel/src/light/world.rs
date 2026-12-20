@@ -316,7 +316,16 @@ impl LightWorld {
     /// neighbours' flows in. Already held: nothing. Not generic, so it runs at this crate's
     /// optimisation level whatever the caller's.
     pub fn arrive(&mut self, pos: ChunkPos, chunks: &dyn ChunkSource, registry: &BlockRegistry) {
-        self.arrive_cells(pos, &mut Reader::new(chunks, registry));
+        // Most chunks hold no lamp: their palettes say so without reading 32,768 cells.
+        let emits = |storage: &ChunkStorage| {
+            storage
+                .palette()
+                .is_none_or(|ids| ids.iter().any(|&id| !registry.emission(id).is_none()))
+        };
+        let scan = chunks
+            .chunk(pos)
+            .is_some_and(|found| emits(found.blocks) || found.seconds.is_some_and(emits));
+        self.arrive_with(pos, &mut Reader::new(chunks, registry), scan);
     }
 
     /// The cell at `pos` changed from `old`, the chunks now hold the new one ([`Self::change_cells`]).
@@ -335,15 +344,31 @@ impl LightWorld {
         self.leave_cells(pos, &mut Reader::new(chunks, registry));
     }
 
+    /// Whether block channel `channel` of chunk `pos` is dark in every cell (one level, 0);
+    /// `None` when the chunk is not held.
+    fn dark(&self, pos: ChunkPos, channel: usize) -> Option<bool> {
+        let light = self.chunks.get(&pos)?;
+        Some(matches!(
+            light.channels.get(channel),
+            Some(Channel::Uniform(0))
+        ))
+    }
+
     /// [`Self::arrive`] reading cells one at a time (tests, benches).
     pub fn arrive_cells(&mut self, pos: ChunkPos, source: &mut impl CellSource) {
+        self.arrive_with(pos, source, true);
+    }
+
+    /// [`Self::arrive_cells`], its cells read for emitters only when `scan` (the caller knows
+    /// none emits otherwise).
+    fn arrive_with(&mut self, pos: ChunkPos, source: &mut impl CellSource, scan: bool) {
         if self.chunks.contains_key(&pos) {
             return;
         }
         self.chunks.insert(pos, Arc::new(ChunkLight::dark()));
         for channel in 0..BLOCK_CHANNELS {
             let mut buckets = Buckets::default();
-            for local in LocalPos::all() {
+            for local in LocalPos::all().filter(|_| scan) {
                 let cell = pos.block(local);
                 let seed = source
                     .cell(cell)
@@ -353,8 +378,12 @@ impl LightWorld {
                     push(&mut buckets, cell, seed);
                 }
             }
-            // The border cells of held neighbours send their light in.
+            // The border cells of held neighbours send their light in (a neighbour dark in this
+            // channel sends nothing: skipped whole).
             for face in Face::ALL {
+                if self.dark(pos.adjacent(face), channel) != Some(false) {
+                    continue;
+                }
                 for cell in face_cells(pos, face) {
                     let beyond = face.neighbor(cell);
                     if let Some(level) = self.level(beyond, channel)
@@ -422,7 +451,9 @@ impl LightWorld {
         for channel in 0..BLOCK_CHANNELS {
             let mut removal = Vec::new();
             let mut buckets = Buckets::default();
-            for face in Face::ALL {
+            // A chunk dark in this channel neither lit nor let through anything there.
+            let dark = self.dark(pos, channel) == Some(true);
+            for face in Face::ALL.into_iter().filter(|_| !dark) {
                 for cell in face_cells(pos, face) {
                     let (Some(inside), Some(level)) =
                         (source.cell(cell), self.level(cell, channel))

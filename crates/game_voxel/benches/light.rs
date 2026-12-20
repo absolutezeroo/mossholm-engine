@@ -218,3 +218,70 @@ fn engine_change(bencher: Bencher<'_, '_>, name: &str) {
             world
         });
 }
+
+#[path = "support/fixtures.rs"]
+mod fixtures;
+
+/// The game's path for flying over terrain: 27 chunks without a lamp (stone below y 0, air
+/// above), the centre one arriving, then leaving.
+struct Terrain(std::collections::BTreeMap<game_voxel::ChunkPos, game_voxel::ChunkStorage>);
+
+impl game_voxel::ChunkSource for Terrain {
+    fn chunk(&self, pos: game_voxel::ChunkPos) -> Option<game_voxel::ChunkCells<'_>> {
+        self.0.get(&pos).map(|blocks| game_voxel::ChunkCells {
+            blocks,
+            seconds: None,
+        })
+    }
+}
+
+fn terrain() -> (Terrain, game_voxel::BlockRegistry, game_voxel::LightWorld) {
+    let registry = fixtures::opaque_registry(&["bench:stone"]);
+    let centre = game_voxel::ChunkPos::new(0, 0, 0);
+    let chunks = Terrain(
+        centre
+            .neighbourhood()
+            .into_iter()
+            .map(|pos| {
+                let fill = if pos.y < 0 {
+                    game_voxel::BlockId(1)
+                } else {
+                    game_voxel::BlockId::AIR
+                };
+                (pos, game_voxel::ChunkStorage::from_fn(|_| fill))
+            })
+            .collect(),
+    );
+    let mut world = game_voxel::LightWorld::default();
+    for pos in centre.neighbourhood() {
+        if pos != centre {
+            world.arrive(pos, &chunks, &registry);
+        }
+    }
+    (chunks, registry, world)
+}
+
+#[divan::bench]
+fn flying_arrive(bencher: Bencher<'_, '_>) {
+    let (chunks, registry, world) = terrain();
+    let centre = game_voxel::ChunkPos::new(0, 0, 0);
+    bencher
+        .with_inputs(|| world.clone())
+        .bench_local_values(|mut world| {
+            world.arrive(centre, black_box(&chunks), &registry);
+            world
+        });
+}
+
+#[divan::bench]
+fn flying_leave(bencher: Bencher<'_, '_>) {
+    let (chunks, registry, mut world) = terrain();
+    let centre = game_voxel::ChunkPos::new(0, 0, 0);
+    world.arrive(centre, &chunks, &registry);
+    bencher
+        .with_inputs(|| world.clone())
+        .bench_local_values(|mut world| {
+            world.leave(centre, black_box(&chunks), &registry);
+            world
+        });
+}
