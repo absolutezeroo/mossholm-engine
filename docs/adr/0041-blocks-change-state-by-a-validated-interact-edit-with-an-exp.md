@@ -1,8 +1,8 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted
 date: 2026-12-20
-decision-makers: project owner
+decision-makers: project owner (accepted 2026-12-20)
 consulted: Claude agent (research `reports/Interaction et portillons.md`, notes in `research_notes/Interaction et portillons/`)
 ---
 
