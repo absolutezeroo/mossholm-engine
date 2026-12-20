@@ -62,7 +62,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_client::terrain::chunks`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
   - uses: `cell`, `chunk::storage`, `registry::state`, `shape`, `spatial::raycast`
-  - used by: `cell`, `chunk::supports`, `mesher`, `mesher::greedy`, `registry::state`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::ids`, `game_content::blocks::packs` and 42 more
+  - used by: `cell`, `chunk::supports`, `mesher`, `mesher::greedy`, `registry::state`, `registry::state_key`, `game_content`, `game_content::appearance`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::ids`, `game_content::blocks::packs` and 43 more
 - **`registry::shapes`** `crates/game_voxel/src/registry/shapes.rs`: The registry's shape tables (ADR 0034, step B3-1a): every state's `StateShapes`, deduplicated.
   - uses: `shape`, `spatial::raycast`
   - used by: `game_content::content_hash`, `game_content::report`, `game_content::snapshot`
@@ -590,7 +590,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `player::aim`, `player::camera`, `player::control`, `player::crosshair`
   - used by: `(crate root)`
 - **`player::aim`** `crates/game_client/src/player/aim.rs`: Block targeting in either view (first person or the orbit): the ray goes from the camera through the screen centre, but starts at the character's depth and the reach is measured from the character's eye (report "Local playable voxel loop", third-person targeting section).
-  - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_protocol::edit`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::world`, `coords`, `player::camera`, `player::input_gate`, `session`, `terrain::chunks`, `units`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_protocol::edit`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::world`, `coords`, `player::camera`, `player::input_gate`, `session`, `terrain::chunks`, `units`
   - used by: `debug::free_camera`, `debug::status`, `menu::pause`, `player`, `player::control`
 - **`player::camera`** `crates/game_client/src/player/camera.rs`: Hand-written player camera (no Bevy 0.20 crate offers one, see the "Local playable voxel loop" report): first person at the eyes, or a third-person orbit (F5 switches, the `orbit_camera.first_person` setting picks the start): mouse yaw/pitch, scroll zoom in third person (except while the local player flies: the wheel sets the fly speed then, `control::scroll_fly_speed`), pivot at eye height above the `CameraTarget`, voxel collision "fast in, slow out".
   - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::edit`, `game_sim::physics::player`, `game_sim::world`, `app_state`, `debug::free_camera`, `player::camera::eye`, `player::control`, `player::input_gate`, `terrain::chunks`, `units`
@@ -752,7 +752,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::chunk::supports`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::world`
   - used by: `config::settings`, `edit`, `intents`, `metrics::tick`, `world::generation`, `world::limits`, `world::spawn`, `world::unload`
 - **`intents`** `crates/game_server/src/intents.rs`: The single reader of `ClientIntent` (INV-02): each connected client's intents of a frame, routed to their owner.
-  - uses: `game_voxel::spatial::fixed`, `game_protocol::edit`, `game_protocol::world`, `game_sim`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `game_net::protocol`, `commands`, `commands::limiter`, `edit`, `edit::updates`, `session::join`, `session::pre_game`, `shutdown`, `streaming::stream`, `world`, `world::limits`, `world::save`, `world::unload`
+  - uses: `game_voxel::spatial::fixed`, `game_protocol::edit`, `game_protocol::world`, `game_sim`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `game_net::protocol`, `commands`, `commands::limiter`, `edit`, `edit::updates`, `roles::capability`, `session::join`, `session::pre_game`, `shutdown`, `streaming::stream`, `world`, `world::limits`, `world::save`, `world::unload`
   - used by: `(crate root)`, `commands`, `session`, `streaming::stream`, `world::generation`
 - **`lan`** `crates/game_server/src/lan.rs`: Open to LAN (step LAN-1 of `reports/First game menu M0.md`, ADR 0018 amendment of 2026-12-12): a UDP socket added to an already started netcode server, on the machine's private address, and the guards lightyear 0.31.0 lacks.
   - uses: `commands`, `config::exposure`
@@ -794,7 +794,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `player_interest`
 - **`roles`** `crates/game_server/src/roles.rs`: Capabilities and ranked roles (step D5-2, ADR 0031): the pure core, without Bevy or storage.
 - **`roles::capability`** `crates/game_server/src/roles/capability.rs`: Capabilities: registered once at start-up, each given a small id (in registration order, like block ids within a run; never stored: storage uses names), checked through a bitset.
-  - used by: `command::spec`, `commands`, `commands::noclip`, `roles::role`, `roles::rules`, `session::abilities`, `startup`
+  - used by: `command::spec`, `commands`, `commands::noclip`, `intents`, `roles::role`, `roles::rules`, `session::abilities`, `startup`
 - **`roles::role`** `crates/game_server/src/roles/role.rs`: Roles: ranked bundles of capabilities, built once from their definitions with their parents' capabilities and the capabilities registered with them by default, and their quotas (the fly speed, step D5-5d), inherited from the nearest role that sets one.
   - uses: `game_persistence::permission`, `game_sim::physics::player`, `roles::capability`
   - used by: `commands`, `commands::permissions`, `config::settings`, `roles::rules`, `startup`

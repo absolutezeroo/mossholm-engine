@@ -5,7 +5,7 @@
 
 use bevy::prelude::*;
 use game_protocol::{Edit, PlaceAim};
-use game_voxel::{BlockId, BlockPos, RayCell, RayHit, raycast_cells};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, RayCell, RayHit, raycast_cells};
 
 use crate::player::camera::{CameraTarget, EYE_HEIGHT, OrbitCamera};
 use game_sim::{Blocks, VoxelWorld};
@@ -152,6 +152,25 @@ pub fn break_edit(world: &VoxelWorld, hit: &RayHit) -> Option<Edit> {
         });
     }
     Some(Edit::Break { block: hit.block })
+}
+
+/// The interact for a click on `hit` (ADR 0041) when the aimed block has a transition (a
+/// `swing`: a gate), carrying the state the client sees there; `None` for any other block
+/// (the click then places), a mixed cell, or a hit without a face.
+pub fn interact_edit(world: &VoxelWorld, blocks: &BlockRegistry, hit: &RayHit) -> Option<Edit> {
+    let cell = world.cell(hit.block)?;
+    if cell.is_mixed() {
+        return None;
+    }
+    blocks
+        .block_type(cell.first)
+        .and_then(|block| blocks.type_swing(block))?;
+    Some(Edit::Interact {
+        block: hit.block,
+        face: hit.face?,
+        hit: hit_fraction(hit),
+        expected: cell.first,
+    })
 }
 
 /// The placement of `block` (its default state) for a click on `hit` (ADR 0035, step B3-2b):
@@ -332,6 +351,51 @@ mod tests {
     /// Step M6c: a click on a mixed cell breaks the part its hit lands on (`BreakPart` with
     /// the entry point in 1/256 of the cell), a click on a single block the whole block, and a
     /// mixed cell hit from inside (no face) breaks nothing.
+    /// ADR 0041: a click on a block with a transition (a gate) is an interact carrying the
+    /// state seen there; on any other block, nothing (the click places).
+    #[test]
+    fn a_click_on_a_gate_is_an_interact_with_the_state_seen() {
+        use game_content::test_support::{CORE_DIR, CORE_MANIFEST};
+        use game_voxel::{ChunkPos, ChunkStorage, Face};
+        let gate = r#"(color: (1, 2, 3),
+            properties: { "open": enum(["closed", "front", "back"]) },
+            components: [orientable(family: horizontal), swing(property: "open")])"#;
+        let registry = game_content::load_core_pack(
+            CORE_DIR,
+            CORE_MANIFEST,
+            &[
+                ("air.ron", "(solid: false, color: (0, 0, 0))"),
+                ("gate.ron", gate),
+                ("stone.ron", "(color: (1, 1, 1))"),
+            ],
+        )
+        .unwrap();
+        let mut world = VoxelWorld::default();
+        world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
+        let (at_gate, at_stone) = (BlockPos::new(1, 1, 1), BlockPos::new(2, 1, 1));
+        let closed = registry
+            .id_of("mossholm:gate[facing=north,open=closed]")
+            .unwrap();
+        world.set_block(at_gate, closed);
+        world.set_block(at_stone, registry.id_of("mossholm:stone").unwrap());
+        let hit = |block: BlockPos| RayHit {
+            block,
+            face: Some(Face::PosY),
+            point: [block.x as f32 + 0.5, 2.0, block.z as f32 + 0.25],
+            distance: 1.0,
+        };
+        assert_eq!(
+            interact_edit(&world, &registry, &hit(at_gate)),
+            Some(Edit::Interact {
+                block: at_gate,
+                face: Face::PosY,
+                hit: [128, 255, 64],
+                expected: closed,
+            })
+        );
+        assert_eq!(interact_edit(&world, &registry, &hit(at_stone)), None);
+    }
+
     #[test]
     fn a_click_on_a_mixed_cell_breaks_the_part_it_hits() {
         use game_voxel::{Cell, ChunkPos, ChunkStorage, Face};

@@ -11,6 +11,13 @@ pub const MAX_CAPABILITY_NAME_LEN: usize = 64;
 /// cheat: held by nobody in a world that forbids cheats.
 pub const FLY: &str = "mossholm.fly";
 
+/// Placing and breaking blocks (ADR 0041 checks it on every `Place`, `Break` and `BreakPart`).
+pub const BUILD: &str = "mossholm.build";
+
+/// Interacting with blocks, opening a gate (ADR 0041): players and above, never visitors (the
+/// owner's choice of 2026-12-20).
+pub const INTERACT: &str = "mossholm.interact";
+
 /// The capability to noclip (ADR 0031, step D5-8b): `/noclip`, and the simulation honours
 /// `MoveInput::NOCLIP` while flying. A cheat; useless without [`FLY`] (noclip only while
 /// flying).
@@ -43,7 +50,13 @@ pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
         false,
     ),
     ("mossholm.chat", "Send chat messages", "visitor", false),
-    ("mossholm.build", "Place and break blocks", "player", false),
+    (BUILD, "Place and break blocks", "player", false),
+    (
+        INTERACT,
+        "Interact with blocks (open and close gates)",
+        "player",
+        false,
+    ),
     ("mossholm.kick", "Disconnect a player", "moderator", false),
     ("mossholm.see_hidden", "See spectators", "moderator", false),
     (

@@ -18,7 +18,7 @@ use game_net::{IntentChannel, LocalInputMarker, MoveAction, MoveActionState, Wri
 use game_protocol::{ClientIntent, CommandOutcome, MoveInput};
 use game_sim::{
     Blocks, Edit, EditCooldown, MoveAbilities, MoveState, PrevSimPos, SimPos, Tick, VoxelWorld,
-    fly_speed_level, player_aabb, try_edit,
+    fly_speed_level, player_aabb, try_edit_by,
 };
 use game_voxel::{BlockFlags, BlockId, BlockRegistry};
 use lightyear::prelude::client::Client;
@@ -468,7 +468,8 @@ pub fn placeable_blocks(registry: &BlockRegistry) -> impl Iterator<Item = BlockI
         .filter(|&id| registry.is(id, BlockFlags::PLACEABLE))
 }
 
-/// Left click breaks the targeted block, right click places the selected block (its default
+/// Left click breaks the targeted block, right click interacts with a block that has a
+/// transition (a gate, ADR 0041) unless sneaking, else places the selected block (its default
 /// state) by clicking the targeted face, with the camera's aim (`aim::place_edit`; where it
 /// goes is the shared resolver's call, ADR 0035): the edit for [`predict_edit`]. Reach was
 /// already checked by the aiming.
@@ -489,14 +490,19 @@ fn edit_from_mouse(
     if mouse.just_pressed(MouseButton::Left) {
         crate::player::aim::break_edit(&world, &hit)
     } else if mouse.just_pressed(MouseButton::Right) {
+        // Sneaking (the movement's key): placing against an interactive block, and a slab
+        // clicked on a side goes vertical (step M1).
+        let sneak = keys.pressed(KeyCode::ControlLeft);
+        if !sneak && let Some(interact) = crate::player::aim::interact_edit(&world, &blocks, &hit) {
+            return Some(interact);
+        }
         let orbit = cameras.single().ok()?;
         crate::player::aim::place_edit(
             &hit,
             placeable_blocks(&blocks).nth(selected.0)?,
             orbit.move_yaw(),
             orbit.pitch,
-            // Sneaking (the movement's key): a slab clicked on a side goes vertical (step M1).
-            keys.pressed(KeyCode::ControlLeft),
+            sneak,
         )
     } else {
         None
@@ -514,7 +520,7 @@ fn edit_from_mouse(
 pub fn predict_edit(
     In(edit): In<Option<Edit>>,
     tick: Res<'_, Tick>,
-    players: Query<'_, '_, &SimPos>,
+    players: Query<'_, '_, (&SimPos, Has<LocalPlayer>)>,
     mut cooldown: ResMut<'_, LocalEditCooldown>,
     mut world: ResMut<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
@@ -528,8 +534,21 @@ pub fn predict_edit(
     if predicted.is_full() {
         return;
     }
-    let bodies: Vec<_> = players.iter().map(|pos| player_aabb(pos.0)).collect();
-    let Ok(applied) = try_edit(&mut world, &blocks, edit, &bodies, &mut cooldown.0, *tick) else {
+    let bodies: Vec<_> = players.iter().map(|(pos, _)| player_aabb(pos.0)).collect();
+    // The local player's own box: an interact opens away from it (ADR 0041), as the server's.
+    let actor = players
+        .iter()
+        .find(|(_, local)| *local)
+        .map(|(pos, _)| player_aabb(pos.0));
+    let Ok(applied) = try_edit_by(
+        &mut world,
+        &blocks,
+        edit,
+        &bodies,
+        actor.as_ref(),
+        &mut cooldown.0,
+        *tick,
+    ) else {
         // ponytail: a refused edit is silent until there is UI feedback.
         return;
     };

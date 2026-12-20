@@ -106,6 +106,10 @@ pub enum EditRejection {
     RateLimited,
     #[error("the connection has no player")]
     NoPlayer,
+    /// The player's rights lack the capability the edit needs (ADR 0041: `mossholm.build` to
+    /// place and break, `mossholm.interact` to interact).
+    #[error("the player may not do this")]
+    Forbidden,
     #[error("block {0:?} is outside the world")]
     OutOfWorld(BlockPos),
     #[error("chunk of block {0:?} is not loaded on the server")]
@@ -210,6 +214,10 @@ fn eye(feet: SubBlockPos) -> [i64; 3] {
 pub struct Editor {
     pub feet: SubBlockPos,
     pub player: PlayerId,
+    /// Whether its rights hold `mossholm.build` (placing, breaking) and `mossholm.interact`
+    /// (ADR 0041), checked before the reach; `false` when its rights are unknown (fail closed).
+    pub may_build: bool,
+    pub may_interact: bool,
 }
 
 /// What an edit is checked against and applied to: the server's world and the state the rules
@@ -275,6 +283,13 @@ fn check(
         return Err(EditRejection::RateLimited);
     }
     let editor = editor.ok_or(EditRejection::NoPlayer)?;
+    let allowed = match edit {
+        Edit::Interact { .. } => editor.may_interact,
+        Edit::Place { .. } | Edit::Break { .. } | Edit::BreakPart { .. } => editor.may_build,
+    };
+    if !allowed {
+        return Err(EditRejection::Forbidden);
+    }
     let targeted = edit.targeted();
     // `game_sim::try_edit` checks this again: here first, on purpose, so that the reach is
     // never measured against a cell that is not there (an out-of-world or unloaded target is

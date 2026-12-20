@@ -27,6 +27,8 @@ fn editor_of(link: u32, feet: SubBlockPos) -> Option<Editor> {
     Some(Editor {
         feet,
         player: player(link),
+        may_build: true,
+        may_interact: true,
     })
 }
 
@@ -1151,4 +1153,40 @@ fn a_mixed_cell_is_broken_a_part_at_a_time_and_sent_as_cells() {
             revision: ChunkRevision(4),
         }
     );
+}
+
+/// ADR 0041: an editor whose rights lack `mossholm.build` places and breaks nothing, one
+/// lacking `mossholm.interact` interacts with nothing: refused before the reach, nothing
+/// changed.
+#[test]
+fn an_editor_without_the_capability_is_refused() {
+    let mut f = fixture();
+    let before = f.world.clone();
+    let mut forbidden = editor(f.feet).unwrap();
+    forbidden.may_build = false;
+    forbidden.may_interact = false;
+    let interact = Edit::Interact {
+        block: BlockPos::new(3, 0, 0),
+        face: game_voxel::Face::PosY,
+        hit: [128, 255, 128],
+        expected: f.stone,
+    };
+    for edit in [brk(3, 0, 0), interact] {
+        let players = [player_aabb(f.feet)];
+        let result = check_and_apply(
+            &mut EditContext {
+                world: &mut f.world,
+                registry: &f.registry,
+                players: &players,
+                residency: &mut ChunkResidency::default(),
+                caps: NO_CAP,
+                now: NOW,
+            },
+            edit,
+            Some(forbidden),
+            &mut EditLimiter::new(NOW, &EditLimits::default()),
+        );
+        assert_eq!(result, Err(EditRejection::Forbidden));
+    }
+    assert_eq!(f.world, before);
 }

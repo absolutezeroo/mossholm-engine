@@ -11,11 +11,14 @@ use game_voxel::Aabb;
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageReceiver, MessageSender};
 
-use crate::commands::{CommandLimiter, FrameCommands, MAX_COMMANDS_PER_FRAME};
+use crate::commands::{
+    CommandLimiter, FrameCommands, MAX_COMMANDS_PER_FRAME, Rights, ServerRights,
+};
 use crate::edit::{
     BlockUpdates, EditContext, EditLimiter, EditLimits, Editor, FrameEdits,
     MAX_EDIT_REQUESTS_PER_FRAME, Requester,
 };
+use crate::roles::{BUILD, INTERACT};
 use crate::session::{Joining, LinkPhase, SessionPlayer};
 use crate::streaming::ChunkStream;
 use crate::world::{ChunkMessages, ChunkResidency, ChunkSaves, WorldLimits};
@@ -45,7 +48,12 @@ pub(crate) fn handle_intents(
     mut links: Query<
         '_,
         '_,
-        (Entity, &mut MessageReceiver<ClientIntent>, &mut EditLimiter),
+        (
+            Entity,
+            &mut MessageReceiver<ClientIntent>,
+            &mut EditLimiter,
+            Option<&Rights>,
+        ),
         With<ClientOf>,
     >,
     mut senders: Query<
@@ -64,9 +72,10 @@ pub(crate) fn handle_intents(
     world_limits: Res<'_, WorldLimits>,
     mut saves: ResMut<'_, ChunkSaves>,
     mut updates: ResMut<'_, BlockUpdates>,
-    (mut frame_commands, mut command_limiters): (
+    (mut frame_commands, mut command_limiters, server_rights): (
         ResMut<'_, FrameCommands>,
         Query<'_, '_, &mut CommandLimiter>,
+        Option<Res<'_, ServerRights>>,
     ),
 ) {
     let max_requests = limits
@@ -75,7 +84,7 @@ pub(crate) fn handle_intents(
     // Every player's box, built at the frame's first edit request only.
     let mut bodies: Option<Vec<Aabb>> = None;
     let mut frame = FrameEdits::new(!saves.accepts_edits());
-    for (link, mut receiver, mut limiter) in &mut links {
+    for (link, mut receiver, mut limiter, rights) in &mut links {
         if !receiver.has_messages() {
             continue;
         }
@@ -84,9 +93,19 @@ pub(crate) fn handle_intents(
             .iter()
             .find(|(_, owner, _)| owner.is_some_and(|o| o.owner == link))
             .and_then(|(pos, _, session)| {
+                // What its rights allow (ADR 0041); unknown rights allow nothing.
+                let holds = |name: &str| {
+                    server_rights
+                        .as_ref()
+                        .and_then(|server| server.capabilities.id(name))
+                        .zip(rights)
+                        .is_some_and(|(id, rights)| rights.capabilities.contains(id))
+                };
                 session.map(|session| Editor {
                     feet: pos.0,
                     player: session.player,
+                    may_build: holds(BUILD),
+                    may_interact: holds(INTERACT),
                 })
             });
         let (mut requests, mut acks, mut command_lines) = (0_usize, 0_usize, 0_usize);
