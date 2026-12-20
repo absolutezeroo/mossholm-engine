@@ -2,5 +2,4 @@
 // crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/.
 (
     textures: all("sand"),
-    // No random rotation: the texture has a light direction (wind ripples) and tiles with itself.
 )

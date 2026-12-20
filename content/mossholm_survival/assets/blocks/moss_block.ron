@@ -3,7 +3,6 @@
 // assets/textures/blocks/. Provisional: the grass top's greyscale texture tinted moss green,
 // until the owner paints moss.
 (
-    textures: all("grass_block_top"),
+    textures: all("moss_block"),
     tint: (faces: [up, down, north, south, east, west], color: "#5e8a3a"),
-    random_rotation: [up, down, north, south, east, west],
 )

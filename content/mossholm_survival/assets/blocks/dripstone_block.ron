@@ -3,7 +3,7 @@
 // assets/textures/blocks/. Provisional: stone tinted a warm sandy brown, until the owner paints
 // dripstone.
 (
-    textures: all("stone"),
+    textures: all("dripstone_block"),
     tint: (faces: [up, down, north, south, east, west], color: "#d9ae86"),
     random_rotation: [up, down],
 )

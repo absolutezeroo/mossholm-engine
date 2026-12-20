@@ -2,6 +2,6 @@
 // `AppearanceEntry` in crates/game_content/src/appearance.rs; a texture is a file of
 // assets/textures/blocks/.
 (
-    textures: all("amber_lamp"),
+    textures: top_bottom_side(top: "amber_block_top", bottom: "amber_block_top", side: "amber_block_side"),
     random_rotation: [up, down, north, south, east, west],
 )
