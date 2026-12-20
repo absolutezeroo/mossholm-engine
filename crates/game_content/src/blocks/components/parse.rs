@@ -27,6 +27,9 @@ pub(in crate::blocks) struct BlockFile<'a> {
     pub breakable: bool,
     #[serde(default = "yes")]
     pub placeable: bool,
+    /// The render bucket (ADR 0022 stage D): `opaque` when left out.
+    #[serde(default)]
+    pub render: crate::blocks::Render,
     pub color: [u8; 3],
     #[serde(default)]
     pub properties: BTreeMap<String, PropertyKind>,

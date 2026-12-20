@@ -102,6 +102,9 @@ pub enum ContentError {
     WrongNamespace { name: String, pack: String },
     #[error("block `{0}` is defined twice")]
     Duplicate(String),
+    /// ADR 0022 stage D: a cutout block has holes, so it may not hide its neighbours' faces.
+    #[error("block `{0}` is drawn cutout but declared opaque: write `opaque: false`")]
+    OpaqueCutout(String),
     #[error("block name `{name}` is {len} bytes, past the {max} a name may have", max = game_voxel::MAX_BLOCK_NAME_LEN)]
     NameTooLong { name: String, len: usize },
     #[error("expected the `{CORE_PACK_ID}` pack, found `{0}`")]

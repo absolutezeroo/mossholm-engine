@@ -58,10 +58,13 @@ fn task(mesh: BuiltMesh) -> Task<BuiltMesh> {
 }
 
 fn some_mesh() -> BuiltMesh {
-    Some(Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::RENDER_WORLD,
-    ))
+    BuiltMesh {
+        opaque: Some(Mesh::new(
+            PrimitiveTopology::TriangleList,
+            RenderAssetUsages::RENDER_WORLD,
+        )),
+        cutout: None,
+    }
 }
 
 fn collect_until_finished(queue: &mut MeshQueue) {
@@ -241,7 +244,7 @@ fn no_new_task_while_all_slots_are_busy() {
         [NextChunk::Mesh(ORIGIN)]
     );
     assert_eq!(queue.pending_len(), 1, "the other chunk keeps waiting");
-    queue.start(ORIGIN, task(None));
+    queue.start(ORIGIN, task(BuiltMesh::NONE));
     assert!(take(&mut queue, &world, &registry, &view).is_empty());
     assert_eq!(queue.pending_len(), 1, "the other chunk keeps waiting");
 }
@@ -253,7 +256,7 @@ fn an_air_chunk_needs_no_task_and_no_neighbours() {
     let mut world = VoxelWorld::default();
     world.insert_chunk(ORIGIN, ChunkStorage::default());
     let mut queue = queue_for(&world, 1);
-    queue.start(ChunkPos::new(9, 9, 9), task(None)); // every slot busy
+    queue.start(ChunkPos::new(9, 9, 9), task(BuiltMesh::NONE)); // every slot busy
     queue.pend(ORIGIN);
     assert_eq!(
         take(&mut queue, &world, &registry, &ViewPoint::nearest(ORIGIN)),
@@ -304,15 +307,20 @@ fn a_buried_opaque_chunk_needs_no_task() {
 fn uploads_come_nearest_first_and_leave_the_queue() {
     let mut queue = MeshQueue::with_max_in_flight(1);
     for x in 0..5 {
-        queue.finished.insert(ChunkPos::new(x, 0, 0), None);
+        queue
+            .finished
+            .insert(ChunkPos::new(x, 0, 0), BuiltMesh::NONE);
     }
     let view = ViewPoint::nearest(ChunkPos::new(4, 0, 0));
     let order: Vec<i32> = queue.upload_order(&view).iter().map(|p| p.x).collect();
     assert_eq!(order, [4, 3, 2, 1, 0]);
-    assert_eq!(queue.take_finished(ChunkPos::new(4, 0, 0)), Some(None));
-    assert_eq!(
-        queue.take_finished(ChunkPos::new(4, 0, 0)),
-        None,
+    assert!(
+        queue
+            .take_finished(ChunkPos::new(4, 0, 0))
+            .is_some_and(|mesh| mesh.opaque.is_none() && mesh.cutout.is_none())
+    );
+    assert!(
+        queue.take_finished(ChunkPos::new(4, 0, 0)).is_none(),
         "taken once"
     );
     assert_eq!(queue.upload_order(&view).len(), 4);
@@ -532,13 +540,13 @@ fn ready_chunks_are_reranked_only_when_the_view_moves() {
 fn a_synchronous_remesh_discards_older_async_results() {
     let mut queue = MeshQueue::with_max_in_flight(4);
     // Finished but not uploaded yet when the edit lands.
-    queue.start(ORIGIN, task(None));
+    queue.start(ORIGIN, task(BuiltMesh::NONE));
     collect_until_finished(&mut queue);
     assert_eq!(queue.finished.len(), 1);
     queue.meshed_now(ORIGIN);
     assert!(queue.is_idle());
     // Still in flight when the edit lands: the task is dropped (cancelled).
-    queue.start(ORIGIN, task(None));
+    queue.start(ORIGIN, task(BuiltMesh::NONE));
     queue.meshed_now(ORIGIN);
     assert!(queue.is_idle());
 }
@@ -549,9 +557,9 @@ fn reloading_a_neighbour_discards_older_async_results() {
     queue.chunk_loaded(ORIGIN);
     queue.chunk_loaded(ChunkPos::new(1, 0, 0));
     queue.fresh.clear();
-    queue.start(ORIGIN, task(None));
+    queue.start(ORIGIN, task(BuiltMesh::NONE));
     collect_until_finished(&mut queue);
-    queue.start(ChunkPos::new(1, 0, 0), task(None));
+    queue.start(ChunkPos::new(1, 0, 0), task(BuiltMesh::NONE));
     queue.chunk_loaded(ChunkPos::new(1, 1, 1));
     assert!(queue.finished.is_empty() && queue.in_flight.is_empty());
     assert!(queue.fresh.contains(&ORIGIN));
@@ -562,11 +570,14 @@ fn a_new_task_replaces_an_older_result_of_the_same_chunk() {
     let mut queue = MeshQueue::with_max_in_flight(4);
     queue.start(ORIGIN, task(some_mesh()));
     collect_until_finished(&mut queue);
-    queue.start(ORIGIN, task(None));
+    queue.start(ORIGIN, task(BuiltMesh::NONE));
     collect_until_finished(&mut queue);
     assert_eq!(queue.upload_order(&ViewPoint::nearest(ORIGIN)), [ORIGIN]);
     let upload = queue.take_finished(ORIGIN).expect("one finished mesh");
-    assert!(upload.is_none(), "the older mesh must not be shown");
+    assert!(
+        upload.opaque.is_none() && upload.cutout.is_none(),
+        "the older mesh must not be shown"
+    );
 }
 
 /// Bumpy stone terrain crossing chunk borders (x and z in `-2..2`, y in `-1..=0`), in a

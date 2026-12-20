@@ -20,7 +20,7 @@ use crate::Cell;
 use crate::appearance::{BlockAppearance, BlockAppearances, FaceFlags, FaceTexture};
 use crate::chunk::storage::{BlockId, ChunkStorage};
 use crate::light::{Light, MAX_LIGHT_LEVEL};
-use crate::registry::BlockRegistry;
+use crate::registry::{BlockFlags, BlockRegistry};
 use crate::spatial::coords::{BlockPos, ChunkPos, LocalPos};
 use crate::spatial::raycast::Face;
 
@@ -224,6 +224,66 @@ pub struct ChunkMesh {
 impl ChunkMesh {
     pub fn is_empty(&self) -> bool {
         self.indices.is_empty()
+    }
+
+    /// The quads of cutout blocks taken out (ADR 0022 stage D, amendment of 2026-12-20:
+    /// leaves): `(opaque, cutout)`, each quad whole and in order, its indices renumbered. Both
+    /// meshers emit every quad as 4 vertices and 6 indices in order, each quad of one block
+    /// (a greedy quad merges one look and one bucket only, `FaceKey`), so a quad goes where
+    /// its first vertex's block draws.
+    #[must_use]
+    pub fn split_cutout(self, registry: &BlockRegistry) -> (Self, Self) {
+        let cutout = |block: BlockId| registry.flags(block).contains(BlockFlags::CUTOUT);
+        if !self.blocks.iter().any(|&block| cutout(block)) {
+            return (self, Self::default());
+        }
+        let (mut opaque, mut holes) = (Self::default(), Self::default());
+        for (quad, indices) in self.indices.as_chunks::<6>().0.iter().enumerate() {
+            let first = quad * 4;
+            let Some(&block) = self.blocks.get(first) else {
+                continue;
+            };
+            let target = if cutout(block) {
+                &mut holes
+            } else {
+                &mut opaque
+            };
+            // Fewer than 2^32 vertices per chunk (at most 6 faces × 4 × 32768).
+            let base = target.positions.len() as u32;
+            for vertex in first..first + 4 {
+                if let (
+                    Some(&p),
+                    Some(&n),
+                    Some(&uv),
+                    Some(&ao),
+                    Some(&light),
+                    Some(&b),
+                    Some(&t),
+                ) = (
+                    self.positions.get(vertex),
+                    self.normals.get(vertex),
+                    self.uvs.get(vertex),
+                    self.ao.get(vertex),
+                    self.light.get(vertex),
+                    self.blocks.get(vertex),
+                    self.textures.get(vertex),
+                ) {
+                    target.positions.push(p);
+                    target.normals.push(n);
+                    target.uvs.push(uv);
+                    target.ao.push(ao);
+                    target.light.push(light);
+                    target.blocks.push(b);
+                    target.textures.push(t);
+                }
+            }
+            target.indices.extend(
+                indices
+                    .iter()
+                    .map(|&index| index.wrapping_sub(first as u32) + base),
+            );
+        }
+        (opaque, holes)
     }
 }
 

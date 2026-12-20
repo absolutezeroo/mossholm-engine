@@ -18,7 +18,7 @@ use bevy::{
 
 use super::{ToonSettings, finite_clamp};
 use crate::character::material::{CharacterMaterial, CharacterMaterials};
-use crate::terrain::chunks::ChunkMaterial;
+use crate::terrain::chunks::{ChunkMaterial, CutoutMaterial};
 use crate::terrain::material::TerrainMaterial;
 
 /// `lighting.wesl`, embedded in the binary like the material shaders. Its import path is
@@ -158,19 +158,30 @@ pub fn plugin(app: &mut App) {
 /// character materials are the few of [`CharacterMaterials`] (one per source material).
 pub fn sync_materials(
     settings: Res<'_, ToonSettings>,
-    terrain: Option<Res<'_, ChunkMaterial>>,
+    (terrain, cutout): (
+        Option<Res<'_, ChunkMaterial>>,
+        Option<Res<'_, CutoutMaterial>>,
+    ),
     characters: Option<Res<'_, CharacterMaterials>>,
     terrain_materials: Option<ResMut<'_, Assets<TerrainMaterial>>>,
     character_materials: Option<ResMut<'_, Assets<CharacterMaterial>>>,
 ) {
     let look = ToonLook::new(&settings);
-    if let (Some(handle), Some(mut materials)) = (terrain, terrain_materials)
-        && materials
-            .get(&handle.0)
-            .is_some_and(|material| material.extension.toon != look)
-        && let Some(mut material) = materials.get_mut(&handle.0)
-    {
-        material.extension.toon = look;
+    if let Some(mut materials) = terrain_materials {
+        // The opaque and the cutout terrain (ADR 0022 stage D).
+        let handles = [
+            terrain.as_ref().map(|material| &material.0),
+            cutout.as_ref().map(|material| &material.0),
+        ];
+        for handle in handles.into_iter().flatten() {
+            if materials
+                .get(handle)
+                .is_some_and(|material| material.extension.toon != look)
+                && let Some(mut material) = materials.get_mut(handle)
+            {
+                material.extension.toon = look;
+            }
+        }
     }
     if let (Some(characters), Some(mut materials)) = (characters, character_materials) {
         for handle in characters.materials() {

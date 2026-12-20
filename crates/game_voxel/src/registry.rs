@@ -78,6 +78,9 @@ impl BlockFlags {
     /// (ADR 0033, step B1-6b). Bit 5 stays reserved for `LIQUID` (ADR 0017, ADR 0033
     /// decision 7).
     pub const REPLACEABLE: Self = Self(1 << 6);
+    /// Drawn in the cutout bucket (ADR 0022 stage D, amendment of 2026-12-20: leaves): its
+    /// texture's transparent texels are holes. Never with `OPAQUE` (`game_content` refuses it).
+    pub const CUTOUT: Self = Self(1 << 7);
 
     /// What an id without definition behaves like: solid and opaque so nothing falls through
     /// or shows holes, never breakable nor placeable so the original block survives untouched.
@@ -91,7 +94,8 @@ impl BlockFlags {
             | Self::BREAKABLE.0
             | Self::PLACEABLE.0
             | Self::UNKNOWN.0
-            | Self::REPLACEABLE.0,
+            | Self::REPLACEABLE.0
+            | Self::CUTOUT.0,
     );
 
     pub const fn contains(self, other: Self) -> bool {

@@ -40,7 +40,7 @@ use super::{
 };
 use crate::appearance::{BlockAppearances, FaceFlags, FaceTexture};
 use crate::chunk::storage::BlockId;
-use crate::registry::BlockRegistry;
+use crate::registry::{BlockFlags, BlockRegistry};
 use crate::shape::ALL_FACES;
 
 /// Cells along a chunk edge.
@@ -72,7 +72,7 @@ pub fn mesh_greedy(
     let mut slices = Slices::new();
     let mut mesh = ChunkMesh::default();
     for axes in &FACES {
-        slices.fill(axes, &columns, padded, appearances);
+        slices.fill(axes, &columns, padded, registry, appearances);
         slices.merge(axes, padded, &mut mesh);
     }
     for &p in &columns.boxed {
@@ -196,12 +196,20 @@ impl Columns {
 
 /// Everything a face's vertices carry apart from positions and UVs: faces merge only when
 /// their keys are equal. Bits 0..16 texture layer, 16..24 flags, 24..48 tint (r, g, b),
-/// 48..56 the AO of corners c0..c3, 2 bits each; then each corner's light (ADR 0042).
+/// 48..56 the AO of corners c0..c3, 2 bits each, bit 56 the cutout bucket (ADR 0022 stage D:
+/// a face of a cutout block never merges with an opaque one of the same look); then each
+/// corner's light (ADR 0042).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 struct FaceKey(u64, [[u8; 4]; 4]);
 
 impl FaceKey {
-    fn new(texture: FaceTexture, tint: [u8; 3], aos: [u8; 4], lights: [[u8; 4]; 4]) -> Self {
+    fn new(
+        texture: FaceTexture,
+        tint: [u8; 3],
+        aos: [u8; 4],
+        lights: [[u8; 4]; 4],
+        cutout: bool,
+    ) -> Self {
         let [r, g, b] = tint.map(u64::from);
         let ao = aos.iter().enumerate().fold(0, |packed, (i, &ao)| {
             packed | (u64::from(ao & 3) << (2 * i))
@@ -212,7 +220,8 @@ impl FaceKey {
                 | (r << 24)
                 | (g << 32)
                 | (b << 40)
-                | (ao << 48),
+                | (ao << 48)
+                | (u64::from(cutout) << 56),
             lights,
         )
     }
@@ -257,6 +266,7 @@ impl Slices {
         axes: &FaceAxes,
         columns: &Columns,
         padded: &PaddedChunk,
+        registry: &BlockRegistry,
         appearances: &BlockAppearances,
     ) {
         self.rows.fill(0);
@@ -291,6 +301,7 @@ impl Slices {
                         appearance.tint,
                         corner_aos(axes, add(p, normal), |c| columns.is_opaque(c)),
                         corner_lights(axes, add(p, normal), |c| columns.is_opaque(c), padded),
+                        registry.flags(block).contains(BlockFlags::CUTOUT),
                     );
                     let (slice, u, v) = (bit - 1, q[ua] - 1, q[va] - 1);
                     self.rows[slice * SIZE + v] |= 1u32 << u;
@@ -431,6 +442,8 @@ mod tests {
     const STAIRS: BlockId = BlockId(7);
     /// Past the end of the registry and of the appearances: opaque, missing texture.
     const UNKNOWN: BlockId = BlockId(99);
+    /// Leaves (ADR 0022 stage D): the glass's look, in the cutout bucket.
+    const LEAVES: BlockId = BlockId(8);
 
     const PALETTE: [BlockId; 8] = [
         STONE, STONE_TWIN, RED_STONE, GRASS, GLASS, SLAB, STAIRS, UNKNOWN,
@@ -464,6 +477,12 @@ mod tests {
                         max: [16, 16, 16],
                     },
                 ]),
+            ),
+            // ADR 0022 stage D: leaves, looking exactly like the glass, in the cutout bucket.
+            (
+                "test:leaves",
+                BlockFlags::SOLID.union(BlockFlags::CUTOUT),
+                None,
             ),
         ])
     }
@@ -518,6 +537,7 @@ mod tests {
             glass,
             slab,
             stairs,
+            glass,
         ])
     }
 
@@ -666,6 +686,56 @@ mod tests {
 
     /// Glass hides nothing and darkens nothing, an unknown id is opaque with the missing
     /// texture: same surface as the naive mesh in a mix of both on stone.
+    /// ADR 0022 stage D: leaves (cutout) beside glass of the very same look never merge into
+    /// one quad, and splitting the mesh puts every leaves quad in the cutout bucket and every
+    /// other in the opaque one, the faces unchanged.
+    #[test]
+    fn a_cutout_face_never_merges_with_an_opaque_one_and_splits_off() {
+        let mut blocks = stone_at(cuboid([0, 0, 0], [16, 1, 16]));
+        blocks.extend(cuboid([2, 1, 2], [6, 2, 6]).map(|p| (p, GLASS)));
+        blocks.extend(cuboid([6, 1, 2], [10, 2, 6]).map(|p| (p, LEAVES)));
+        let (_, greedy) = assert_same_surface(ORIGIN, &blocks);
+        let registry = registry();
+        let appearances = appearances();
+        let all = unit_faces(&greedy, &appearances);
+        let (opaque, cutout) = greedy.clone().split_cutout(&registry);
+        assert!(!cutout.is_empty() && !opaque.is_empty());
+        assert!(cutout.blocks.iter().all(|&block| block == LEAVES));
+        assert!(opaque.blocks.iter().all(|&block| block != LEAVES));
+        assert_eq!(quads(&opaque) + quads(&cutout), quads(&greedy));
+        // Every leaves top face, and only those, is cut out: 4 × 4 cells looking up.
+        let up_area = |mesh: &ChunkMesh| -> f32 {
+            mesh.positions
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(mesh.normals.as_chunks::<4>().0)
+                .filter(|(_, normals)| normals[0] == [0.0, 1.0, 0.0])
+                .map(|(corners, _)| {
+                    let span = |axis: usize| {
+                        let values = corners.iter().map(|corner| corner[axis]);
+                        values.clone().fold(f32::MIN, f32::max) - values.fold(f32::MAX, f32::min)
+                    };
+                    span(0) * span(2)
+                })
+                .sum()
+        };
+        assert_eq!(up_area(&cutout), 16.0);
+        let mut parts = unit_faces(&opaque, &appearances);
+        parts.extend(unit_faces(&cutout, &appearances));
+        parts.sort();
+        assert_eq!(parts, all);
+        // A mesh without cutout blocks is kept whole.
+        let plain = mesh_greedy(
+            &sample_blocks(ORIGIN, &stone_at([[1, 1, 1]])),
+            &registry,
+            &appearances,
+        );
+        let (kept, none) = plain.clone().split_cutout(&registry);
+        assert!(none.is_empty());
+        assert_eq!(kept.positions, plain.positions);
+    }
+
     #[test]
     fn glass_and_unknown_blocks() {
         let mut blocks = stone_at(cuboid([0, 0, 0], [16, 2, 16]));
@@ -711,15 +781,18 @@ mod tests {
             flags: FaceFlags(0xa5),
         };
         let lights = [[255, 0, 17, 34], [1, 2, 3, 4], [0; 4], [255; 4]];
-        let key = FaceKey::new(texture, [1, 2, 3], [3, 0, 2, 1], lights);
+        let key = FaceKey::new(texture, [1, 2, 3], [3, 0, 2, 1], lights, false);
         assert_eq!(key.texture(), texture);
         assert_eq!(key.aos(), [3, 0, 2, 1]);
         assert_eq!(key.lights(), lights);
-        assert_ne!(key, FaceKey::new(texture, [1, 2, 4], [3, 0, 2, 1], lights));
+        assert_ne!(
+            key,
+            FaceKey::new(texture, [1, 2, 4], [3, 0, 2, 1], lights, false)
+        );
         // Light alone keeps two faces apart (ADR 0042).
         assert_ne!(
             key,
-            FaceKey::new(texture, [1, 2, 3], [3, 0, 2, 1], [[255; 4]; 4])
+            FaceKey::new(texture, [1, 2, 3], [3, 0, 2, 1], [[255; 4]; 4], false)
         );
     }
 

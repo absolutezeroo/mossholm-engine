@@ -30,6 +30,17 @@ pub use shapes::{LocalFace, ShapeSpec, SupportSpec};
 pub(crate) use shapes::{orientation_of, turn_of};
 pub use tags::BlockTag;
 
+/// The render bucket of a block (ADR 0022 stage D, amendment of 2026-12-20): `opaque` (the
+/// default) or `cutout`, whose textures' transparent texels are holes (leaves). A cutout block
+/// is never `opaque`: it hides none of its neighbours' faces.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Render {
+    #[default]
+    Opaque,
+    Cutout,
+}
+
 /// One block, the contents of `blocks/<name>.ron` (ADR 0011, amendment of 2026-12-08):
 ///
 /// ```ron
@@ -53,6 +64,8 @@ pub struct BlockEntry {
     pub opaque: bool,
     pub breakable: bool,
     pub placeable: bool,
+    /// The render bucket (ADR 0022 stage D): `BlockFlags::CUTOUT` on every state when cutout.
+    pub render: Render,
     /// Map colour, sRGB 0-255: one colour per block for maps (the `worldmap` example, a
     /// future minimap) and other flat uses; terrain rendering uses the textures instead.
     pub color: [u8; 3],
@@ -113,7 +126,8 @@ impl BlockEntry {
                         self.placeable && index == default,
                         BlockFlags::PLACEABLE,
                     ))
-                    .union(flag(replaceable, BlockFlags::REPLACEABLE)),
+                    .union(flag(replaceable, BlockFlags::REPLACEABLE))
+                    .union(flag(self.render == Render::Cutout, BlockFlags::CUTOUT)),
                     color: self.color,
                 }
             })
@@ -165,6 +179,7 @@ fn parse_block_files<S: AsRef<str>>(
                 opaque: shell.opaque,
                 breakable: shell.breakable,
                 placeable: shell.placeable,
+                render: shell.render,
                 color: shell.color,
                 properties: shell.properties,
                 default: shell.default,
@@ -207,6 +222,9 @@ pub fn validate(pack: &PackManifest, blocks: &[BlockEntry]) -> Vec<ContentError>
         }
         if !seen.insert(block.name.as_str()) {
             errors.push(ContentError::Duplicate(block.name.clone()));
+        }
+        if block.render == Render::Cutout && block.opaque {
+            errors.push(ContentError::OpaqueCutout(block.name.clone()));
         }
         errors.extend(components::check(pack, block));
     }
@@ -498,6 +516,7 @@ mod tests {
             opaque: true,
             breakable: true,
             placeable: true,
+            render: crate::blocks::Render::Opaque,
             color: [1, 2, 3],
             file: format!("{CORE_DIR}/blocks/test.ron"),
             properties: BTreeMap::new(),
@@ -601,6 +620,7 @@ mod tests {
                 "mossholm_survival:gravel",
                 "mossholm_survival:iron_ore",
                 // Oriented since step B1-9: one id per axis, `y` the default (placeable) one.
+                "mossholm_survival:oak_leaves",
                 "mossholm_survival:oak_log[axis=x]",
                 "mossholm_survival:oak_log[axis=y]",
                 "mossholm_survival:oak_log[axis=z]",

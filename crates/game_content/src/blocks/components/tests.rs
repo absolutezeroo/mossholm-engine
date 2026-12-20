@@ -855,3 +855,56 @@ fn a_sky_cap_is_read_per_type_and_bounded() {
         }
     }
 }
+
+/// ADR 0022 stage D: `render: cutout` puts every state of the block in the cutout bucket
+/// (`BlockFlags::CUTOUT`, through the snapshot as through the content), and a cutout block
+/// declared opaque is refused.
+#[test]
+fn a_cutout_block_is_flagged_and_never_opaque() {
+    let files = [
+        ("air.ron", "(solid: false, color: (0, 0, 0))"),
+        (
+            "leaves.ron",
+            r#"(color: (1, 1, 1), opaque: false, render: cutout,
+                properties: { "persistent": bool })"#,
+        ),
+    ];
+    let registry = crate::load_core_pack(CORE_DIR, CORE_MANIFEST, &files).unwrap();
+    for key in [
+        "mossholm:leaves[persistent=false]",
+        "mossholm:leaves[persistent=true]",
+    ] {
+        assert!(
+            registry
+                .flags(registry.id_of(key).unwrap())
+                .contains(game_voxel::BlockFlags::CUTOUT),
+            "{key}"
+        );
+    }
+    assert!(
+        !registry
+            .flags(game_voxel::BlockId::AIR)
+            .contains(game_voxel::BlockFlags::CUTOUT)
+    );
+    let built = crate::build_snapshot(&registry).unwrap();
+    let verified =
+        crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
+    assert_eq!(verified.registry(), &registry.without_aliases());
+    let opaque = crate::load_core_pack(
+        CORE_DIR,
+        CORE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, color: (0, 0, 0))"),
+            ("leaves.ron", "(color: (1, 1, 1), render: cutout)"),
+        ],
+    );
+    match opaque {
+        Err(LoadError::Invalid(errors)) => assert!(
+            errors.iter().any(
+                |e| matches!(e, ContentError::OpaqueCutout(name) if name == "mossholm:leaves")
+            ),
+            "{errors:?}"
+        ),
+        other => panic!("expected the opaque cutout refused, got {other:?}"),
+    }
+}

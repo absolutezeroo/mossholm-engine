@@ -205,7 +205,10 @@ mod tests {
     fn spawn_chunk(app: &mut App, x: i32, bundle: impl Bundle) {
         let entity = app.world_mut().spawn(bundle).id();
         app.world_mut().resource_mut::<ChunkEntities>().insert(
-            game_voxel::ChunkPos::new(x, 0, 0),
+            (
+                game_voxel::ChunkPos::new(x, 0, 0),
+                crate::terrain::chunks::Bucket::Opaque,
+            ),
             entity,
             Handle::default(),
             MeshSize::default(),

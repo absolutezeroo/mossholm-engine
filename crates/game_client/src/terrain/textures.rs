@@ -271,20 +271,79 @@ fn mask_mip_chain(level0: &[u8], size: u32) -> Vec<u8> {
 
 fn chain(level0: &[u8], size: u32, alpha_weighted: bool) -> Vec<u8> {
     let mut chain = level0.to_vec();
+    // A texture with holes (ADR 0022 stage D: a cutout block's leaves): each mip keeps the
+    // share of texels past the cutoff that mip 0 has, or the holes would close at distance.
+    let coverage = (alpha_weighted
+        && level0
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|texel| texel[3] < u8::MAX))
+    .then(|| coverage_of(level0));
     let (mut level, mut size) = (level0.to_vec(), size);
     while size > 1 {
         level = downsample(&level, size, alpha_weighted);
         size /= 2;
+        if let Some(target) = coverage {
+            keep_coverage(&mut level, target);
+        }
         chain.extend_from_slice(&level);
     }
     chain
 }
 
+/// The share of `rgba`'s texels the cutout material keeps (alpha at least its cutoff).
+fn coverage_of(rgba: &[u8]) -> f32 {
+    let texels = rgba.len() / 4;
+    if texels == 0 {
+        return 0.0;
+    }
+    let kept = rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|texel| f32::from(texel[3]) / 255.0 >= super::material::CUTOUT_ALPHA_CUTOFF)
+        .count();
+    kept as f32 / texels as f32
+}
+
+/// Scales `level`'s alpha so its coverage comes as near `target` as one scale can bring it
+/// (Castaño's coverage-preserving mipmaps, "Computing Alpha Mipmaps", 2010: a bisection on the
+/// scale; alpha clamped to 0..=255).
+fn keep_coverage(level: &mut [u8], target: f32) {
+    let scaled = |level: &[u8], scale: f32| -> Vec<u8> {
+        level
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|texel| {
+                let alpha = (f32::from(texel[3]) * scale).round().clamp(0.0, 255.0) as u8;
+                [texel[0], texel[1], texel[2], alpha]
+            })
+            .collect()
+    };
+    let (mut low, mut high) = (0.0_f32, 4.0_f32);
+    for _ in 0..16 {
+        let middle = (low + high) / 2.0;
+        if coverage_of(&scaled(level, middle)) < target {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    let best = [low, high]
+        .into_iter()
+        .min_by(|a, b| {
+            let error = |scale: f32| (coverage_of(&scaled(level, scale)) - target).abs();
+            error(*a).total_cmp(&error(*b))
+        })
+        .unwrap_or(1.0);
+    level.copy_from_slice(&scaled(level, best));
+}
+
 /// Halves a `size`² RGBA8 sRGB image with a 2×2 box filter, averaged in **linear** light
 /// (averaging sRGB bytes darkens every mip) and, if `alpha_weighted`, weighted by alpha, so
 /// the colour of a fully transparent texel never bleeds into its neighbours.
-// ponytail: plain alpha average; cutout textures (leaves, stage D) need a coverage-preserving
-// alpha rule, or their holes close at distance.
 fn downsample(src: &[u8], size: u32, alpha_weighted: bool) -> Vec<u8> {
     let half = size / 2;
     let mut out = Vec::with_capacity((half * half * 4) as usize);
@@ -348,9 +407,50 @@ mod tests {
     fn transparent_texels_do_not_bleed_their_colour() {
         // Two invisible red texels and two opaque blue ones: blue at half coverage.
         let rgba = [255, 0, 0, 0, 0, 0, 255, 255, 255, 0, 0, 0, 0, 0, 255, 255];
-        assert_eq!(mip_chain(&rgba, 2)[16..], [0, 0, 255, 128]);
+        // The colour only: the alpha is the coverage rule's (stage D) to choose.
+        assert_eq!(mip_chain(&rgba, 2)[16..19], [0, 0, 255]);
         // Fully transparent stays transparent black.
         assert_eq!(mip_chain(&[9, 9, 9, 0].repeat(4), 2)[16..], [0, 0, 0, 0]);
+    }
+
+    /// ADR 0022 stage D: a texture with holes keeps, in each mip, about the share of kept
+    /// texels its mip 0 has; a plain average would close them (here 70 % kept, which the
+    /// plain average turns into far more).
+    #[test]
+    fn a_cutout_textures_mips_keep_their_coverage() {
+        // Holes in clumps, from a position hash: 30 % of the texels.
+        let level0: Vec<u8> = (0..32_u32 * 32)
+            .flat_map(|i| {
+                let (x, y) = (i % 32 / 3, i / 32 / 3);
+                let h = (x.wrapping_mul(0x9e37_79b1) ^ y.wrapping_mul(0x85eb_ca77)) >> 7;
+                let alpha = if h % 10 < 3 { 0 } else { 255 };
+                [40, 140, 40, alpha]
+            })
+            .collect();
+        let target = coverage_of(&level0);
+        assert!((0.6..0.8).contains(&target), "{target}");
+        let chain = mip_chain(&level0, 32);
+        let mut at = 32 * 32 * 4;
+        let mut plain = level0.clone();
+        for size in [16_usize, 8, 4] {
+            let level = &chain[at..at + size * size * 4];
+            assert!(
+                (coverage_of(level) - target).abs() < 0.12,
+                "mip {size}: {} for {target}",
+                coverage_of(level)
+            );
+            plain = downsample(&plain, (size * 2) as u32, true);
+            at += size * size * 4;
+        }
+        // The plain average of the last level kept: holes closed.
+        assert!(
+            coverage_of(&plain) > target + 0.15,
+            "{}",
+            coverage_of(&plain)
+        );
+        // A texture without holes is unchanged by the rule.
+        let opaque = [7, 7, 7, 255].repeat(32 * 32);
+        assert_eq!(mip_chain(&opaque, 32)[32 * 32 * 4..][..4], [7, 7, 7, 255]);
     }
 
     #[test]

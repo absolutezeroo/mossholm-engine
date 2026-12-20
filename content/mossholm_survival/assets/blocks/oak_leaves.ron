@@ -1,0 +1,10 @@
+// Appearance of `mossholm_survival:oak_leaves` (client side, ADR 0022). Format:
+// `AppearanceEntry` in crates/game_content/src/appearance.rs; a texture is a file of
+// assets/textures/blocks/. Turned at random on every face, as Hytale does, so a canopy shows no
+// repeated pattern.
+(
+    textures: all("oak_leaves"),
+    // oak_leaves.png is greyscale: this default tint colours it until biome tint (ADR 0019).
+    tint: (faces: [up, down, north, south, east, west], color: "#6aa13f"),
+    random_rotation: [up, down, north, south, east, west],
+)

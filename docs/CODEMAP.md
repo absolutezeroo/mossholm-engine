@@ -653,7 +653,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
 - **`stop`** `crates/game_client/src/stop.rs`: Who turns the operating system's stop requests (Ctrl+C, a closed console) into `AppExit` (step S4b-8 of `reports/Chunk persistence S4b.md`).
   - used by: `(crate root)`, `game_client (bin)`, `game`
 - **`terrain`** `crates/game_client/src/terrain.rs`: The world on screen: chunk meshes, built as the server's chunks arrive, drawn with the block texture array (ADR 0022).
-- **`terrain::chunks`** `crates/game_client/src/terrain/chunks.rs`: Chunk meshes: one entity per non-empty chunk, all sharing one material.
+- **`terrain::chunks`** `crates/game_client/src/terrain/chunks.rs`: Chunk meshes: one entity per non-empty chunk and render bucket (ADR 0022 stage D: opaque faces, and cutout faces of leaves), each bucket's entities sharing one material.
   - uses: `game_voxel::appearance`, `game_voxel::chunk::storage`, `game_voxel::light::world`, `game_voxel::mesher`, `game_voxel::mesher::greedy`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_content::appearance`, `game_sim::edit::resolve`, `game_sim::physics::collision`, `game_sim::world`, `app_state`, `coords`, `session`, `terrain::culling`, `terrain::light`, `terrain::material`, `terrain::meshing`, `terrain::meshing::queue`
   - used by: `(crate root)`, `debug::diagnostics`, `debug::status`, `net::pre_game`, `net::world_sync`, `player::aim`, `player::camera`, `player::control`, `terrain::culling`, `terrain::material`, `terrain::meshing`, `toon::lighting`
 - **`terrain::culling`** `crates/game_client/src/terrain/culling.rs`: GPU-only frustum culling of chunk meshes: chunk entities get Bevy's `NoCpuCulling` (0.19+) when the GPU culls meshes itself.
@@ -664,7 +664,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - used by: `(crate root)`, `character::light`, `net::world_sync`, `player::control`, `terrain::chunks`, `terrain::meshing`
 - **`terrain::material`** `crates/game_client/src/terrain/material.rs`: The terrain material: Bevy's `StandardMaterial` (shadows, fog, and the reference PBR lighting) extended with the block texture array (ADR 0022) and the shared toon lighting's `ToonLook` (step P7, `crate::toon::lighting`).
   - uses: `terrain::chunks`, `terrain::textures`, `toon::held_light`, `toon::lighting`
-  - used by: `(crate root)`, `debug::diagnostics`, `terrain::chunks`, `toon::lighting`
+  - used by: `(crate root)`, `debug::diagnostics`, `terrain::chunks`, `terrain::textures`, `toon::lighting`
 - **`terrain::meshing`** `crates/game_client/src/terrain/meshing.rs`: Async chunk meshing (ADR 0014): a loaded chunk waits in `MeshQueue` until its 26 neighbours are loaded, takes them as shared snapshots on the main thread (27 `Arc`s, no copy), then is sampled, meshed and turned into a Bevy `Mesh` on the `AsyncComputeTaskPool`, and uploaded within a per-frame main-thread time budget (`MeshingSettings`).
   - uses: `game_voxel::mesher`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::physics::movement`, `game_sim::world`, `player::camera`, `player::control`, `session`, `terrain::chunks`, `terrain::light`
   - used by: `(crate root)`, `debug::diagnostics`, `debug::graph`, `net::world_sync`, `settings::layer`, `settings::sections`, `terrain::chunks`, `terrain::meshing::pacing`, `terrain::meshing::queue`, `terrain::slabs`
@@ -678,7 +678,7 @@ Bevy game client: cartoon voxel rendering, input, local player prediction, inter
   - uses: `terrain::meshing`
   - used by: `(crate root)`
 - **`terrain::textures`** `crates/game_client/src/terrain/textures.rs`: The block texture array (ADR 0022): every block texture of the packs as one layer of a `texture_2d_array`, 32×32 sRGB, with a mip chain built here on the CPU (Bevy 0.20's GPU mip generator rejects `Rgba8UnormSrgb`).
-  - uses: `game_content::appearance`
+  - uses: `game_content::appearance`, `terrain::material`
   - used by: `content`, `terrain::material`
 - **`toon`** `crates/game_client/src/toon.rs`: The cartoon look (step P7 of `reports/Rendering performance.md`, skill `toon-rendering`), as a look-dev with switchable presets so the owner can pick the style from screenshots:
   - uses: `toon::fog`, `toon::held_light`, `toon::lighting`, `toon::outline`

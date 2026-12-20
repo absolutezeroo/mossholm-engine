@@ -18,8 +18,22 @@ use game_voxel::{BlockRegistry, ChunkPos};
 use super::pacing::{ViewPoint, next_upload_estimate};
 use super::{known_empty, neighbours};
 
-/// A chunk's Bevy mesh, built off the main thread; `None` when the chunk has no visible face.
-pub type BuiltMesh = Option<Mesh>;
+/// A chunk's Bevy meshes, built off the main thread, one per render bucket (ADR 0022 stage D):
+/// `None` where the chunk has no visible face of that bucket.
+#[derive(Default)]
+pub struct BuiltMesh {
+    pub opaque: Option<Mesh>,
+    /// Faces of cutout blocks (leaves): drawn with the cutout material.
+    pub cutout: Option<Mesh>,
+}
+
+impl BuiltMesh {
+    /// No visible face at all.
+    pub const NONE: Self = Self {
+        opaque: None,
+        cutout: None,
+    };
+}
 
 /// Chunks waiting for a mesh, being meshed, or meshed and waiting for upload.
 ///

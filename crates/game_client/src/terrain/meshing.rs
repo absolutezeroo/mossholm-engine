@@ -205,7 +205,7 @@ pub fn run_meshing(
     let min_cos = settings.rerank_degrees.clamp(0.0, 180.0).to_radians().cos();
     for next in chunks.queue.take_ready(&world, registry, &view, min_cos) {
         match next {
-            NextChunk::Empty(pos) => chunks.apply(pos, None),
+            NextChunk::Empty(pos) => chunks.apply(pos, BuiltMesh::NONE),
             NextChunk::Mesh(pos) => {
                 // The 27 chunks are shared, not copied: 27 reference counts on the main
                 // thread (an edit meanwhile copies the chunk it changes, `VoxelWorld`). The

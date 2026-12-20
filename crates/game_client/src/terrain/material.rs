@@ -1,7 +1,9 @@
 //! The terrain material: Bevy's `StandardMaterial` (shadows, fog, and the reference PBR
 //! lighting) extended with the block texture array (ADR 0022) and the shared toon lighting's
-//! [`ToonLook`] (step P7, `crate::toon::lighting`). One instance shared by every chunk, so
-//! draws batch.
+//! [`ToonLook`] (step P7, `crate::toon::lighting`). One instance shared by every chunk's
+//! opaque faces, so draws batch, and one more, `AlphaMode::Mask`, shared by every chunk's
+//! cutout faces (ADR 0022 stage D, amendment of 2026-12-20: leaves), with its own prepass
+//! fragment (`terrain_prepass.wesl`) that discards the holes the main pass discards.
 //! Windowed app only: a headless app meshes chunks without drawing them.
 
 use bevy::{
@@ -16,7 +18,7 @@ use bevy::{
     shader::ShaderRef,
 };
 
-use super::chunks::{ChunkMaterial, LIGHT, LIGHT_LOCATION};
+use super::chunks::{ChunkMaterial, CutoutMaterial, LIGHT, LIGHT_LOCATION};
 use super::textures::BlockTextures;
 use crate::toon::ToonLook;
 use crate::toon::held_light::{HeldLightBuffer, held_light_buffer};
@@ -25,6 +27,23 @@ use bevy::render::storage::ShaderBuffer;
 /// `terrain.wesl`, embedded in the binary: shaders are engine code, not pack content (the
 /// asset server's default source is the content folder).
 const SHADER: &str = "embedded://game_client/terrain/terrain.wesl";
+
+/// `terrain_prepass.wesl`: the prepass and shadow fragment of both terrain materials.
+const PREPASS_SHADER: &str = "embedded://game_client/terrain/terrain_prepass.wesl";
+
+/// `block_uv.wesl`, imported by both terrain shaders as `game_client::terrain::block_uv`.
+const BLOCK_UV_SHADER: &str = "embedded://game_client/terrain/block_uv.wesl";
+
+/// The alpha below which a cutout texel is a hole (`AlphaMode::Mask`), mirrored by
+/// `terrain_prepass.wesl`'s `ALPHA_CUTOFF` (checked by a test).
+pub const CUTOUT_ALPHA_CUTOFF: f32 = 0.5;
+
+/// Keeps `block_uv.wesl` loaded: it is only ever imported, never a pipeline's own shader
+/// (as `toon::lighting` keeps its module).
+#[derive(Resource, Debug)]
+struct BlockUvLibrary(
+    #[expect(dead_code, reason = "held only to keep the shader library loaded")] Handle<Shader>,
+);
 
 pub type TerrainMaterial = ExtendedMaterial<StandardMaterial, TerrainExtension>;
 
@@ -54,6 +73,12 @@ impl MaterialExtension for TerrainExtension {
 
     fn fragment_shader() -> ShaderRef {
         SHADER.into()
+    }
+
+    /// The terrain's prepass and shadow fragment (ADR 0022 stage D): Bevy's samples
+    /// `StandardMaterial`'s base colour texture, not the block texture array.
+    fn prepass_fragment_shader() -> ShaderRef {
+        PREPASS_SHADER.into()
     }
 
     /// Adds the light to the vertex layout of the main pass. The prepass and shadow pipelines
@@ -86,11 +111,15 @@ impl MaterialExtension for TerrainExtension {
 
 pub fn plugin(app: &mut App) {
     embedded_asset!(app, "terrain.wesl");
-    app.add_plugins(MaterialPlugin::<TerrainMaterial>::default())
+    embedded_asset!(app, "terrain_prepass.wesl");
+    embedded_asset!(app, "block_uv.wesl");
+    let library = app.world().resource::<AssetServer>().load(BLOCK_UV_SHADER);
+    app.insert_resource(BlockUvLibrary(library))
+        .add_plugins(MaterialPlugin::<TerrainMaterial>::default())
         .add_systems(Startup, create_material);
 }
 
-/// Uploads the texture array and creates the shared material. The CPU copy of the textures
+/// Uploads the texture array and creates the shared materials (opaque and cutout). The CPU copy of the textures
 /// is dropped once uploaded (`RenderAssetUsages::RENDER_WORLD`) and the [`BlockTextures`]
 /// resource removed: a startup system that reads it runs `.before(create_material)`.
 pub fn create_material(
@@ -112,7 +141,7 @@ pub fn create_material(
         None => info!("block textures: {layers} array layers"),
     }
     let array = images.add(textures.to_image());
-    commands.insert_resource(ChunkMaterial(materials.add(TerrainMaterial {
+    let opaque = TerrainMaterial {
         base: StandardMaterial {
             base_color: Color::WHITE,
             perceptual_roughness: 1.0,
@@ -125,7 +154,11 @@ pub fn create_material(
             toon: ToonLook::default(),
             held_light: held_light_buffer(held_light.as_deref()),
         },
-    })));
+    };
+    let mut cutout = opaque.clone();
+    cutout.base.alpha_mode = AlphaMode::Mask(CUTOUT_ALPHA_CUTOFF);
+    commands.insert_resource(ChunkMaterial(materials.add(opaque)));
+    commands.insert_resource(CutoutMaterial(materials.add(cutout)));
     commands.remove_resource::<BlockTextures>();
 }
 
@@ -135,7 +168,47 @@ pub fn create_material(
 mod tests {
     use game_voxel::{BlockPos, FaceFlags, random_quarter_turns};
 
-    const SOURCE: &str = include_str!("terrain.wesl");
+    use super::{BLOCK_UV_SHADER, CUTOUT_ALPHA_CUTOFF, PREPASS_SHADER};
+
+    /// The terrain shader with the module it imports (`block_uv.wesl`): what its tests read.
+    const SOURCE: &str = concat!(include_str!("terrain.wesl"), include_str!("block_uv.wesl"));
+    const PREPASS: &str = include_str!("terrain_prepass.wesl");
+
+    /// ADR 0022 stage D: the prepass discards below the cutout material's own cutoff, turns
+    /// the texture with the main pass's function, and marks cutout faces for no outline.
+    #[test]
+    fn the_prepass_cuts_the_holes_the_main_pass_cuts() {
+        assert!(PREPASS.contains(&format!(
+            "const ALPHA_CUTOFF: f32 = {CUTOUT_ALPHA_CUTOFF:?};"
+        )));
+        for part in [
+            "import game_client::terrain::block_uv::{face_turns, turn};",
+            "if alpha < ALPHA_CUTOFF {",
+            "@if(MAY_DISCARD)\n    outlined = 0.0;",
+            "@binding(100)\nvar block_textures: texture_2d_array<f32>;",
+            "@binding(101)\nvar block_sampler: sampler;",
+        ] {
+            assert!(
+                PREPASS.replace("\r\n", "\n").contains(part),
+                "terrain_prepass.wesl lost `{part}`"
+            );
+        }
+        assert!(
+            SOURCE.contains("face_turns(in.world_position.xyz, in.world_normal, in_block, flags)"),
+            "the main pass turns through the shared function"
+        );
+        assert_eq!(
+            PREPASS_SHADER.strip_prefix("embedded://game_client/"),
+            Some("terrain/terrain_prepass.wesl")
+        );
+        assert_eq!(
+            BLOCK_UV_SHADER
+                .strip_prefix("embedded://")
+                .and_then(|path| path.strip_suffix(".wesl"))
+                .map(|path| path.replace('/', "::")),
+            Some("game_client::terrain::block_uv".to_owned())
+        );
+    }
 
     #[test]
     fn shader_flags_are_the_face_flags() {

@@ -10,13 +10,14 @@ use game_voxel::{BlockFlags, BlockId, BlockRegistry, Emission, Face, FaceSupport
 pub const FACE_NAMES: [&str; 6] = ["west", "east", "down", "up", "north", "south"];
 
 /// Every flag with its name, in bit order.
-const FLAGS: [(BlockFlags, &str); 6] = [
+const FLAGS: [(BlockFlags, &str); 7] = [
     (BlockFlags::SOLID, "SOLID"),
     (BlockFlags::OPAQUE, "OPAQUE"),
     (BlockFlags::BREAKABLE, "BREAKABLE"),
     (BlockFlags::PLACEABLE, "PLACEABLE"),
     (BlockFlags::UNKNOWN, "UNKNOWN"),
     (BlockFlags::REPLACEABLE, "REPLACEABLE"),
+    (BlockFlags::CUTOUT, "CUTOUT"),
 ];
 
 /// One state as the registry sees it ([`describe_state`]).
@@ -77,7 +78,7 @@ pub fn describe_state(registry: &BlockRegistry, id: BlockId) -> Option<StateDesc
 }
 
 /// The names of the flags set in `flags`, in bit order (`SOLID`, `OPAQUE`, `BREAKABLE`,
-/// `PLACEABLE`, `UNKNOWN`, `REPLACEABLE`).
+/// `PLACEABLE`, `UNKNOWN`, `REPLACEABLE`, `CUTOUT`).
 #[must_use]
 pub fn flag_names(flags: BlockFlags) -> Vec<&'static str> {
     FLAGS

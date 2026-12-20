@@ -1,6 +1,7 @@
-//! Chunk meshes: one entity per non-empty chunk, all sharing one material. Built off the main
-//! thread as chunks load ([`super::meshing`]), rebuilt within the frame when an edit touches
-//! them.
+//! Chunk meshes: one entity per non-empty chunk and render bucket (ADR 0022 stage D: opaque
+//! faces, and cutout faces of leaves), each bucket's entities sharing one material. Built off
+//! the main thread as chunks load ([`super::meshing`]), rebuilt within the frame when an edit
+//! touches them.
 
 use super::light::LightHood;
 use game_voxel::LightWorld;
@@ -63,16 +64,24 @@ impl MeshSize {
     }
 }
 
-/// Mesh entity of each chunk that has visible faces, with the running totals of their sizes
+/// A render bucket (ADR 0022 stage D): a chunk has a mesh entity per bucket with faces.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Bucket {
+    Opaque,
+    /// Faces of cutout blocks (leaves), drawn with [`CutoutMaterial`].
+    Cutout,
+}
+
+/// Mesh entity of each chunk and bucket that has visible faces, with the running totals of their sizes
 /// (read when each mesh is put in the scene, while it still holds its data: stage 3 of
 /// `research_notes/Rendering performance/view_distance_scaling.md`, no walk of every chunk
 /// entity per frame).
 #[derive(Resource, Default)]
 pub struct ChunkEntities {
-    map: HashMap<ChunkPos, ChunkEntity>,
+    map: HashMap<(ChunkPos, Bucket), ChunkEntity>,
     /// Every chunk entity, in no order (removed by `swap_remove`, each entry's place kept in
     /// its `ChunkEntity::slot`): a per-frame diagnostic walks one slice of it, never all.
-    order: Vec<(ChunkPos, Entity)>,
+    order: Vec<((ChunkPos, Bucket), Entity)>,
     totals: MeshSize,
 }
 
@@ -87,7 +96,7 @@ struct ChunkEntity {
 }
 
 impl ChunkEntities {
-    /// Number of chunks that currently have a mesh entity.
+    /// Number of chunk mesh entities (a chunk with leaves has two: one per bucket).
     pub fn len(&self) -> usize {
         self.map.len()
     }
@@ -97,16 +106,25 @@ impl ChunkEntities {
         self.totals
     }
 
-    /// Chunks that currently have a mesh entity.
+    /// Chunks that currently have an opaque mesh entity.
     #[cfg(test)]
     pub fn positions(&self) -> impl Iterator<Item = ChunkPos> + '_ {
-        self.map.keys().copied()
+        self.map
+            .keys()
+            .filter(|(_, bucket)| *bucket == Bucket::Opaque)
+            .map(|&(pos, _)| pos)
     }
 
-    /// The mesh of chunk `pos`, if it has an entity.
+    /// The opaque mesh of chunk `pos`, if it has one.
     #[cfg(test)]
     pub fn handle(&self, pos: ChunkPos) -> Option<&Handle<Mesh>> {
-        self.map.get(&pos).map(|chunk| &chunk.handle)
+        self.bucket_handle(pos, Bucket::Opaque)
+    }
+
+    /// The mesh of chunk `pos` in `bucket`, if it has one.
+    #[cfg(test)]
+    pub fn bucket_handle(&self, pos: ChunkPos, bucket: Bucket) -> Option<&Handle<Mesh>> {
+        self.map.get(&(pos, bucket)).map(|chunk| &chunk.handle)
     }
 
     /// The entities of slice `index` of `count`: every `count`-th one from `index`, without
@@ -120,12 +138,19 @@ impl ChunkEntities {
             .map(|&(_, entity)| entity)
     }
 
-    /// Records `entity` as the mesh entity of chunk `pos` (`ChunkMeshes::apply`, tests).
-    pub fn insert(&mut self, pos: ChunkPos, entity: Entity, handle: Handle<Mesh>, size: MeshSize) {
+    /// Records `entity` as the mesh entity of chunk `pos` in `bucket` (`ChunkMeshes::apply`,
+    /// tests).
+    pub fn insert(
+        &mut self,
+        (pos, bucket): (ChunkPos, Bucket),
+        entity: Entity,
+        handle: Handle<Mesh>,
+        size: MeshSize,
+    ) {
         let slot = self.order.len();
-        self.order.push((pos, entity));
+        self.order.push(((pos, bucket), entity));
         self.map.insert(
-            pos,
+            (pos, bucket),
             ChunkEntity {
                 entity,
                 handle,
@@ -136,9 +161,9 @@ impl ChunkEntities {
         self.totals.add(size);
     }
 
-    /// Forgets chunk `pos`'s entity, if any, and returns it for despawning.
-    fn remove(&mut self, pos: ChunkPos) -> Option<Entity> {
-        let removed = self.map.remove(&pos)?;
+    /// Forgets chunk `pos`'s entity in `bucket`, if any, and returns it for despawning.
+    fn remove(&mut self, key: (ChunkPos, Bucket)) -> Option<Entity> {
+        let removed = self.map.remove(&key)?;
         self.totals.subtract(removed.size);
         self.order.swap_remove(removed.slot);
         // The last entry moved into the freed place: record its new slot.
@@ -155,6 +180,11 @@ impl ChunkEntities {
 /// [`super::material`] in the windowed app; absent headless, where meshes are not drawn.
 #[derive(Resource)]
 pub struct ChunkMaterial(pub Handle<TerrainMaterial>);
+
+/// The material shared by every chunk's cutout faces (ADR 0022 stage D: leaves), the
+/// terrain's with `AlphaMode::Mask`: one batch for them too. Created with [`ChunkMaterial`].
+#[derive(Resource)]
+pub struct CutoutMaterial(pub Handle<TerrainMaterial>);
 
 /// Marks a chunk's mesh entity (one per chunk with visible faces, [`ChunkEntities`]).
 #[derive(Component, Debug, Default)]
@@ -193,6 +223,7 @@ pub struct ChunkMeshes<'w, 's> {
     commands: Commands<'w, 's>,
     meshes: ResMut<'w, Assets<Mesh>>,
     material: Option<Res<'w, ChunkMaterial>>,
+    cutout: Option<Res<'w, CutoutMaterial>>,
     /// Whether the GPU frustum-culls meshes; absent headless (`super::culling`).
     culling: Option<Res<'w, GpuCulling>>,
     pub appearances: Res<'w, Appearances>,
@@ -222,7 +253,7 @@ impl ChunkMeshes<'_, '_> {
             if known_empty(world, registry, pos) {
                 self.queue.meshed_now(pos);
                 self.queue.count_skipped();
-                self.apply(pos, None);
+                self.apply(pos, BuiltMesh::NONE);
             } else if neighbours_ready(world, pos) {
                 self.queue.meshed_now(pos);
                 jobs.push(pos);
@@ -257,15 +288,21 @@ impl ChunkMeshes<'_, '_> {
     // streaming (S1, S2) makes it visible.
     pub fn unload(&mut self, pos: ChunkPos) {
         self.queue.chunk_unloaded(pos);
-        self.apply(pos, None);
+        self.apply(pos, BuiltMesh::NONE);
     }
 
-    /// Shows `mesh` as the mesh of chunk `pos`, replacing the previous one in place; `None`
-    /// removes it. Only an asset insert and an entity spawn or despawn: the mesh was built
-    /// off the main thread.
+    /// Shows `mesh`'s buckets as the meshes of chunk `pos`, replacing the previous ones in
+    /// place; a bucket's `None` removes its mesh. Only asset inserts and entity spawns or
+    /// despawns: the meshes were built off the main thread.
     pub fn apply(&mut self, pos: ChunkPos, mesh: BuiltMesh) {
+        self.apply_bucket(pos, Bucket::Opaque, mesh.opaque);
+        self.apply_bucket(pos, Bucket::Cutout, mesh.cutout);
+    }
+
+    fn apply_bucket(&mut self, pos: ChunkPos, bucket: Bucket, mesh: Option<Mesh>) {
+        let key = (pos, bucket);
         let Some(mesh) = mesh else {
-            if let Some(entity) = self.entities.remove(pos) {
+            if let Some(entity) = self.entities.remove(key) {
                 // The mesh asset goes with the last handle, dropped with the map entry.
                 self.commands.entity(entity).despawn();
             }
@@ -274,7 +311,7 @@ impl ChunkMeshes<'_, '_> {
         // Built off the main thread, not extracted yet: the data is there.
         let size = MeshSize::of(&mesh).unwrap_or_default();
         let entities = &mut *self.entities;
-        if let Some(chunk) = entities.map.get_mut(&pos) {
+        if let Some(chunk) = entities.map.get_mut(&key) {
             entities.totals.subtract(chunk.size);
             entities.totals.add(size);
             chunk.size = size;
@@ -291,15 +328,19 @@ impl ChunkMeshes<'_, '_> {
             Transform::from_translation(origin),
         ));
         // Created at startup, before any mesh is ready; absent headless.
-        if let Some(material) = &self.material {
-            entity.insert(MeshMaterial3d(material.0.clone()));
+        let material = match bucket {
+            Bucket::Opaque => self.material.as_ref().map(|material| &material.0),
+            Bucket::Cutout => self.cutout.as_ref().map(|material| &material.0),
+        };
+        if let Some(material) = material {
+            entity.insert(MeshMaterial3d(material.clone()));
         }
         // In the spawn frame, so the chunk is never CPU-culled nor extracted again for it;
         // chunks spawned before the render world answered get it from `super::culling`.
         if self.culling.as_ref().is_some_and(|c| c.is_supported()) {
             entity.insert(NoCpuCulling);
         }
-        self.entities.insert(pos, entity.id(), handle, size);
+        self.entities.insert(key, entity.id(), handle, size);
     }
 }
 
@@ -317,7 +358,11 @@ pub fn build_mesh(
     let padded = PaddedChunk::from_neighbourhood(hood)
         .with_seconds(layers)
         .with_light(hood.center(), |p| light.light_at(p));
-    to_bevy_mesh(mesh_greedy(&padded, registry, appearances), appearances)
+    let (opaque, cutout) = mesh_greedy(&padded, registry, appearances).split_cutout(registry);
+    BuiltMesh {
+        opaque: to_bevy_mesh(opaque, appearances),
+        cutout: to_bevy_mesh(cutout, appearances),
+    }
 }
 
 /// Unloaded chunks read as air: only for chunks outside the world (meshing waits for loaded
@@ -445,7 +490,7 @@ const _: () = assert!(game_content::MAX_TEXTURE_LAYERS <= 256);
 
 /// The Bevy mesh of `mesh` in the terrain vertex layout (the constants above), `None` for a
 /// mesh without faces.
-pub fn to_bevy_mesh(mesh: ChunkMesh, appearances: &BlockAppearances) -> BuiltMesh {
+pub fn to_bevy_mesh(mesh: ChunkMesh, appearances: &BlockAppearances) -> Option<Mesh> {
     if mesh.is_empty() {
         return None;
     }
@@ -590,12 +635,24 @@ mod tests {
         let positions: Vec<ChunkPos> = (0..10).map(|x| ChunkPos::new(x, 0, 0)).collect();
         for &pos in &positions {
             let entity = world.spawn_empty().id();
-            entities.insert(pos, entity, Handle::default(), MeshSize::default());
+            entities.insert(
+                (pos, Bucket::Opaque),
+                entity,
+                Handle::default(),
+                MeshSize::default(),
+            );
         }
         for index in [0, 4, 9] {
-            assert!(entities.remove(positions[index]).is_some());
+            assert!(
+                entities
+                    .remove((positions[index], Bucket::Opaque))
+                    .is_some()
+            );
         }
-        assert!(entities.remove(positions[0]).is_none(), "already removed");
+        assert!(
+            entities.remove((positions[0], Bucket::Opaque)).is_none(),
+            "already removed"
+        );
         let mut seen: Vec<Entity> = (0..3).flat_map(|index| entities.slice(index, 3)).collect();
         seen.sort();
         let mut all: Vec<Entity> = entities.map.values().map(|chunk| chunk.entity).collect();

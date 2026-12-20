@@ -891,11 +891,12 @@ mod tests {
     fn shipped_core_appearances_load() {
         let registry = core_registry();
         let resolved = load_appearances(&[game_looks()], &registry).unwrap();
-        // Water and leaves wait for the cutout and translucent buckets.
-        for unused in ["water", "oak_leaves"] {
-            let unused = format!("mossholm_survival:{unused}");
-            assert!(!resolved.textures.contains(&unused), "{unused}");
-        }
+        // Water waits for the translucent bucket.
+        assert!(
+            !resolved
+                .textures
+                .contains(&"mossholm_survival:water".to_owned())
+        );
         let layer = |name: &str| {
             let name = format!("mossholm_survival:{name}");
             let i = resolved.textures.iter().position(|t| *t == name).unwrap();
